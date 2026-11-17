@@ -225,6 +225,8 @@ export default defineConfig({
       'src/lib/founder-gate/__tests__/quest-state.test.ts',
       'src/lib/founder-gate/__tests__/pot.test.ts',
       'src/app/api/founder/mark/__tests__/route.test.ts',
+      'src/lib/founder-gate/__tests__/acts.test.ts',
+      'src/actions/__tests__/founder-gate-acts.test.ts',
       'scripts/__tests__/look-row.test.mjs',
       'src/lib/wa/__tests__/jwt.test.ts',
       'src/lib/wa/__tests__/oidc.test.ts',

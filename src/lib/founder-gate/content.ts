@@ -517,3 +517,13 @@ export const FRUIT_TO = [
   { id: 'keep', label: 'Keep it', line: 'You keep this fruit in your bed for now. It will still be here when you come back to give it away.' },
 ] as const
 export type FruitTo = (typeof FRUIT_TO)[number]['id']
+
+/**
+ * Where an introduction note sends the person, in one place (gate-acts build). Wendell answered board question
+ * gate-acts-links-1 with A on 2026-11-17: his pay-what-feels-right booking page, for both kinds. Swap a value here to
+ * change the destination. A null link shows its key as "Opens once Wendell adds the link". The payment links are
+ * derived from the handles in PAY (acts.ts); both pages were checked on 2026-11-17 to show his name.
+ */
+export const GATE_ACT_LINKS: { intro: { work: string | null; podcast: string | null } } = {
+  intro: { work: LINKS.coachingFree, podcast: LINKS.coachingFree },
+}
