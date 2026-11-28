@@ -39,18 +39,36 @@ npm run wa:woka
 python3 public/wa/check_assets.py --woka public/wa/woka/sheets/argyra/bold-heart.png
 ```
 
-### Heaven sect looks
+### Heaven sect looks and parts
 
 `catalog-sect.json` lists the 25 Heaven sect characters (six Elders, eighteen disciples and one guest look) drawn
 from the sect style kit. Each has a stock sheet in `woka/sheets/sect/` (96x128) and a tall one in
-`woka/sheets-tall/sect/` (96x256, 32x64 cells) that the wa-tall fork reads with `?fh=64`. The picker shows the
-disciples and the guest look as a "Heaven sect" collection. The Elders are NPCs only: no player, guests included, can
-pick, save or be echoed one (Wendell, 2026-11-28). Their ids start `wa:sect:`, and choosing one saves `waWokaId` only: it never changes a
-player's nation or archetype. `npm run wa:woka` rewrites `catalog.json` only, so it leaves this file alone.
+`woka/sheets-tall/sect/` (96x256, 32x64 cells) that the wa-tall fork reads with `?fh=64`. These whole looks are for
+NPCs only: no player, guests included, can pick, save or be echoed one (Wendell, 2026-11-28: "players even guests
+shouldn't be able to play elders", and the appearance "follows the woka steps"). Their ids start `wa:sect:`.
+`npm run wa:woka` rewrites `catalog.json` only, so it leaves this file alone.
+
+Players build a sect appearance in the woka steps instead. `layers/catalog-sect.json` lists the sect parts in
+`woka/sect-parts/`, all 96x256 for the tall cell:
+
+- **body:** 12 body types, female and male in six skin tones. The face and eyes are drawn in the body, as the
+  sorceress parts do, so there is no eyes step.
+- **hair:** 7 styles in 5 colours.
+- **clothes:** robe, gown, tunic and cloak in the five nation colours. Choosing one never changes the player's
+  nation.
+- **hat:** straw hat, headband, hairpin and crown.
+- **accessory:** 11 held items.
+
+`loadWokaLayerCatalog()` appends these parts, and `loadWokaLayerCatalog(path, null)` reads the main parts alone. The
+parts are split from the kit by `wa-sprites/tools/sect_layers.py` in the project files. WorkAdventure stacks the
+steps body, eyes, hair, clothes, hat, accessory, so a long braid or tail sits under the clothes. The sect parts and
+the Argyran sorceress parts are drawn on different heads, so a sect body with sorceress hair (or the other way
+round) does not line up.
 
 ```sh
 python3 public/wa/check_assets.py --woka public/wa/woka/sheets/sect/*.png
 python3 public/wa/check_assets.py --woka --fh 64 public/wa/woka/sheets-tall/sect/*.png
+python3 public/wa/check_assets.py --woka --fh 64 public/wa/woka/sect-parts/*/*.png
 ```
 
 ## Two contracts, both enforced

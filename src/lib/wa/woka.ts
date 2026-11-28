@@ -16,6 +16,7 @@ import { parseAvatarConfig, type AvatarConfig } from '@/lib/avatar-utils'
 import {
   WOKA_LAYER_ORDER,
   findLayerTexture,
+  isSectPart,
   layerTexturesForIds,
   type WokaLayerCatalog,
   type WokaLayerTexture,
@@ -65,11 +66,13 @@ export function isSectLook(texture: { id: string }): boolean {
 }
 
 /**
- * Wendell, 2026-11-28: "players even guests shouldn't be able to play elders". The Elders stay in the catalog for
- * NPC use, but no player can pick, save or be echoed one.
+ * Wendell, 2026-11-28: "players even guests shouldn't be able to play elders", and "changing the appearance also
+ * follows the woka steps". The whole sect looks (Elders, disciples, the guest sample) stay in the catalog for NPC
+ * use. Players build a sect appearance from the sect parts in the body, hair, clothes, hat and accessory steps, so
+ * no player can pick, save or be echoed a whole sect look.
  */
 export function isPlayableLook(texture: { id: string; kind?: string }): boolean {
-  return !(isSectLook(texture) && texture.kind === 'npc-elder')
+  return !isSectLook(texture)
 }
 
 /**
@@ -127,7 +130,6 @@ export function wokaListFromCatalog(
   const defaultLookUrl =
     `${absolute('/api/woka/compose', publicUrl)}?body=${encodeURIComponent(bodyId)}` +
     `&clothes=${encodeURIComponent(clothesId)}${tall ? `&fh=${frameHeight}` : ''}`
-  const sectLooks = catalog.textures.filter((texture) => isSectLook(texture) && isPlayableLook(texture))
   const list: WokaList = {
     woka: {
       required: true,
@@ -146,41 +148,27 @@ export function wokaListFromCatalog(
                   url: withFh(absolute(texture.path, publicUrl)),
                 })),
         },
-        // The Heaven sect characters from the sect style kit, drawn for the tall cell like the sorceress parts.
-        ...(sectLooks.length > 0
-          ? [
-              {
-                name: 'Heaven sect',
-                textures: sectLooks.map((texture) => ({
-                  id: texture.id,
-                  name: texture.name,
-                  url: withFh(absolute(texture.path, publicUrl)),
-                })),
-              },
-            ]
-          : []),
       ],
     },
   }
   if (layers) {
+    const listed = (textures: WokaLayerTexture[]) =>
+      textures.map((texture) => ({
+        id: texture.id,
+        name: texture.name,
+        url: withFh(absolute(texture.path, publicUrl)),
+      }))
     for (const part of WOKA_LAYER_ORDER) {
-      // Wendell, 2026-11-25: "show just the argyran parts". Only the sorceress parts are built to work with the
-      // tall cell, so the picker offers those and leaves out a part type that has none (eyes, hat).
-      const textures = layers.parts[part].filter(isArgyranPart)
-      if (textures.length === 0) continue
-      list[part] = {
-        required: part === 'body',
-        collections: [
-          {
-            name: `${catalog.collection} · ${part}`,
-            textures: textures.map((texture) => ({
-              id: texture.id,
-              name: texture.name,
-              url: withFh(absolute(texture.path, publicUrl)),
-            })),
-          },
-        ],
-      }
+      // Wendell, 2026-11-25: "show just the argyran parts". Only parts drawn for the tall cell are offered: the
+      // sorceress parts and, since 2026-11-28, the Heaven sect parts. A part type with neither (eyes) is left out.
+      const argyran = layers.parts[part].filter(isArgyranPart)
+      const sect = layers.parts[part].filter(isSectPart)
+      const collections = [
+        ...(argyran.length > 0 ? [{ name: `${catalog.collection} · ${part}`, textures: listed(argyran) }] : []),
+        ...(sect.length > 0 ? [{ name: `Heaven sect · ${part}`, textures: listed(sect) }] : []),
+      ]
+      if (collections.length === 0) continue
+      list[part] = { required: part === 'body', collections }
     }
   }
   return list
@@ -359,13 +347,6 @@ export function avatarConfigForTexture(
   if (!texture || !isPlayableLook(texture)) return null
 
   const raw = readRawConfig(existingAvatarConfig)
-  if (isSectLook(texture)) {
-    // A sect look is how the player appears, not who they are: keep the nation, archetype and the rest as they were.
-    delete raw.waLayers
-    raw.waWokaId = texture.id
-    return JSON.stringify(raw)
-  }
-
   const existing = parseAvatarConfig(existingAvatarConfig ?? null)
   const next: AvatarConfig = {
     nationKey: texture.nationKey,
@@ -398,7 +379,8 @@ export function avatarConfigForLayers(
 
   const existing = parseAvatarConfig(existingAvatarConfig ?? null)
   const raw = readRawConfig(existingAvatarConfig)
-  const clothes = textures.find((texture) => texture.part === 'clothes')
+  // Sect clothes are how the player appears, not who they are: their nation colours never set the character sheet.
+  const clothes = textures.find((texture) => texture.part === 'clothes' && !isSectPart(texture))
   const nationKey = existing?.nationKey || clothes?.nationKey || ''
   const archetypeKey = existing?.archetypeKey || clothes?.archetypeKey || ''
   if (!nationKey || !archetypeKey) {

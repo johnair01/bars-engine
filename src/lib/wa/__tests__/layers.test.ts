@@ -30,21 +30,25 @@ describe('woka layer catalog', () => {
       for (const texture of layers.parts[part]) {
         const meta = await sharp(`public${texture.path}`).metadata()
         expect(meta.width, texture.id).toBe(96)
-        // stock sheets are 96x128 (fh=32); sorceress pilot art is 96x256 (fh=64)
+        // stock sheets are 96x128 (fh=32); sorceress and sect part art is 96x256 (fh=64)
         expect([128, 256], texture.id).toContain(meta.height)
       }
     }
   })
 
-  it('offers only the Argyran sorceress parts in the picker', () => {
+  it('offers the Argyran sorceress parts and the Heaven sect parts in the picker', () => {
     const list = wokaListFromCatalog(presets, 'https://bars.test', layers)
-    // Wendell, 2026-11-25: "show just the argyran parts". Eyes and hat have no sorceress art, so they are left out.
-    expect(Object.keys(list)).toEqual(['woka', 'body', 'hair', 'clothes', 'accessory'])
-    for (const part of ['body', 'hair', 'clothes', 'accessory'] as const) {
-      const textures = list[part]!.collections[0].textures
-      expect(textures.length, part).toBeGreaterThan(0)
-      for (const texture of textures) expect(texture.url, texture.id).toContain('/wa/woka/sorceress/')
+    // Wendell, 2026-11-25: "show just the argyran parts"; 2026-11-28: the sect appearance "follows the woka steps".
+    // Only parts drawn for the tall cell are offered. Eyes have neither, so that step is left out.
+    expect(Object.keys(list)).toEqual(['woka', 'body', 'hair', 'clothes', 'hat', 'accessory'])
+    for (const part of ['body', 'hair', 'clothes', 'hat', 'accessory'] as const) {
+      for (const collection of list[part]!.collections) {
+        expect(collection.textures.length, part).toBeGreaterThan(0)
+        const dir = collection.name.startsWith('Heaven sect') ? '/wa/woka/sect-parts/' : '/wa/woka/sorceress/'
+        for (const texture of collection.textures) expect(texture.url, texture.id).toContain(dir)
+      }
     }
+    expect(list.hat!.collections.map((collection) => collection.name)).toEqual(['Heaven sect · hat'])
     expect(list.body.required).toBe(true)
   })
 

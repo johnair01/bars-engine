@@ -1,0 +1,552 @@
+{
+  "version": 1,
+  "collection": "Heaven sect",
+  "about": "Heaven sect player parts, split from the sect style kit (recipe/sect/players.py) into the six WorkAdventure layers by wa-sprites/tools/sect_layers.py. 96 x 256 sheets, 32 x 64 cells, for the wa-tall fork (?fh=64). No eyes part: the eyes are drawn in the body, as the sorceress parts do.",
+  "license": "CC0",
+  "frameHeight": 64,
+  "order": [
+    "body",
+    "eyes",
+    "hair",
+    "clothes",
+    "hat",
+    "accessory"
+  ],
+  "parts": {
+    "body": [
+      {
+        "id": "wa:body:sect-female-skin1",
+        "name": "Sect · Female · Skin 1",
+        "path": "/wa/woka/sect-parts/body/female-skin1.png",
+        "part": "body",
+        "tone": "skin1"
+      },
+      {
+        "id": "wa:body:sect-female-skin2",
+        "name": "Sect · Female · Skin 2",
+        "path": "/wa/woka/sect-parts/body/female-skin2.png",
+        "part": "body",
+        "tone": "skin2"
+      },
+      {
+        "id": "wa:body:sect-female-skin3",
+        "name": "Sect · Female · Skin 3",
+        "path": "/wa/woka/sect-parts/body/female-skin3.png",
+        "part": "body",
+        "tone": "skin3"
+      },
+      {
+        "id": "wa:body:sect-female-skin4",
+        "name": "Sect · Female · Skin 4",
+        "path": "/wa/woka/sect-parts/body/female-skin4.png",
+        "part": "body",
+        "tone": "skin4"
+      },
+      {
+        "id": "wa:body:sect-female-skin5",
+        "name": "Sect · Female · Skin 5",
+        "path": "/wa/woka/sect-parts/body/female-skin5.png",
+        "part": "body",
+        "tone": "skin5"
+      },
+      {
+        "id": "wa:body:sect-female-skin6",
+        "name": "Sect · Female · Skin 6",
+        "path": "/wa/woka/sect-parts/body/female-skin6.png",
+        "part": "body",
+        "tone": "skin6"
+      },
+      {
+        "id": "wa:body:sect-male-skin1",
+        "name": "Sect · Male · Skin 1",
+        "path": "/wa/woka/sect-parts/body/male-skin1.png",
+        "part": "body",
+        "tone": "skin1"
+      },
+      {
+        "id": "wa:body:sect-male-skin2",
+        "name": "Sect · Male · Skin 2",
+        "path": "/wa/woka/sect-parts/body/male-skin2.png",
+        "part": "body",
+        "tone": "skin2"
+      },
+      {
+        "id": "wa:body:sect-male-skin3",
+        "name": "Sect · Male · Skin 3",
+        "path": "/wa/woka/sect-parts/body/male-skin3.png",
+        "part": "body",
+        "tone": "skin3"
+      },
+      {
+        "id": "wa:body:sect-male-skin4",
+        "name": "Sect · Male · Skin 4",
+        "path": "/wa/woka/sect-parts/body/male-skin4.png",
+        "part": "body",
+        "tone": "skin4"
+      },
+      {
+        "id": "wa:body:sect-male-skin5",
+        "name": "Sect · Male · Skin 5",
+        "path": "/wa/woka/sect-parts/body/male-skin5.png",
+        "part": "body",
+        "tone": "skin5"
+      },
+      {
+        "id": "wa:body:sect-male-skin6",
+        "name": "Sect · Male · Skin 6",
+        "path": "/wa/woka/sect-parts/body/male-skin6.png",
+        "part": "body",
+        "tone": "skin6"
+      }
+    ],
+    "eyes": [],
+    "hair": [
+      {
+        "id": "wa:hair:sect-crop-black",
+        "name": "Sect · Cropped · Black",
+        "path": "/wa/woka/sect-parts/hair/crop-black.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-crop-brown",
+        "name": "Sect · Cropped · Brown",
+        "path": "/wa/woka/sect-parts/hair/crop-brown.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-crop-rust",
+        "name": "Sect · Cropped · Rust",
+        "path": "/wa/woka/sect-parts/hair/crop-rust.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-crop-straw",
+        "name": "Sect · Cropped · Straw",
+        "path": "/wa/woka/sect-parts/hair/crop-straw.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-crop-silver",
+        "name": "Sect · Cropped · Silver",
+        "path": "/wa/woka/sect-parts/hair/crop-silver.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-topknot-black",
+        "name": "Sect · Topknot · Black",
+        "path": "/wa/woka/sect-parts/hair/topknot-black.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-topknot-brown",
+        "name": "Sect · Topknot · Brown",
+        "path": "/wa/woka/sect-parts/hair/topknot-brown.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-topknot-rust",
+        "name": "Sect · Topknot · Rust",
+        "path": "/wa/woka/sect-parts/hair/topknot-rust.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-topknot-straw",
+        "name": "Sect · Topknot · Straw",
+        "path": "/wa/woka/sect-parts/hair/topknot-straw.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-topknot-silver",
+        "name": "Sect · Topknot · Silver",
+        "path": "/wa/woka/sect-parts/hair/topknot-silver.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-shaved-black",
+        "name": "Sect · Shaved · Black",
+        "path": "/wa/woka/sect-parts/hair/shaved-black.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-shaved-brown",
+        "name": "Sect · Shaved · Brown",
+        "path": "/wa/woka/sect-parts/hair/shaved-brown.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-shaved-rust",
+        "name": "Sect · Shaved · Rust",
+        "path": "/wa/woka/sect-parts/hair/shaved-rust.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-shaved-straw",
+        "name": "Sect · Shaved · Straw",
+        "path": "/wa/woka/sect-parts/hair/shaved-straw.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-shaved-silver",
+        "name": "Sect · Shaved · Silver",
+        "path": "/wa/woka/sect-parts/hair/shaved-silver.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-long-black",
+        "name": "Sect · Long and loose · Black",
+        "path": "/wa/woka/sect-parts/hair/long-black.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-long-brown",
+        "name": "Sect · Long and loose · Brown",
+        "path": "/wa/woka/sect-parts/hair/long-brown.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-long-rust",
+        "name": "Sect · Long and loose · Rust",
+        "path": "/wa/woka/sect-parts/hair/long-rust.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-long-straw",
+        "name": "Sect · Long and loose · Straw",
+        "path": "/wa/woka/sect-parts/hair/long-straw.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-long-silver",
+        "name": "Sect · Long and loose · Silver",
+        "path": "/wa/woka/sect-parts/hair/long-silver.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-bun-black",
+        "name": "Sect · High bun with pin · Black",
+        "path": "/wa/woka/sect-parts/hair/bun-black.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-bun-brown",
+        "name": "Sect · High bun with pin · Brown",
+        "path": "/wa/woka/sect-parts/hair/bun-brown.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-bun-rust",
+        "name": "Sect · High bun with pin · Rust",
+        "path": "/wa/woka/sect-parts/hair/bun-rust.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-bun-straw",
+        "name": "Sect · High bun with pin · Straw",
+        "path": "/wa/woka/sect-parts/hair/bun-straw.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-bun-silver",
+        "name": "Sect · High bun with pin · Silver",
+        "path": "/wa/woka/sect-parts/hair/bun-silver.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-braid-black",
+        "name": "Sect · Long braid · Black",
+        "path": "/wa/woka/sect-parts/hair/braid-black.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-braid-brown",
+        "name": "Sect · Long braid · Brown",
+        "path": "/wa/woka/sect-parts/hair/braid-brown.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-braid-rust",
+        "name": "Sect · Long braid · Rust",
+        "path": "/wa/woka/sect-parts/hair/braid-rust.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-braid-straw",
+        "name": "Sect · Long braid · Straw",
+        "path": "/wa/woka/sect-parts/hair/braid-straw.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-braid-silver",
+        "name": "Sect · Long braid · Silver",
+        "path": "/wa/woka/sect-parts/hair/braid-silver.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-twin-black",
+        "name": "Sect · Twin buns · Black",
+        "path": "/wa/woka/sect-parts/hair/twin-black.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-twin-brown",
+        "name": "Sect · Twin buns · Brown",
+        "path": "/wa/woka/sect-parts/hair/twin-brown.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-twin-rust",
+        "name": "Sect · Twin buns · Rust",
+        "path": "/wa/woka/sect-parts/hair/twin-rust.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-twin-straw",
+        "name": "Sect · Twin buns · Straw",
+        "path": "/wa/woka/sect-parts/hair/twin-straw.png",
+        "part": "hair"
+      },
+      {
+        "id": "wa:hair:sect-twin-silver",
+        "name": "Sect · Twin buns · Silver",
+        "path": "/wa/woka/sect-parts/hair/twin-silver.png",
+        "part": "hair"
+      }
+    ],
+    "clothes": [
+      {
+        "id": "wa:clothes:sect-robe-pyrakanth",
+        "name": "Sect robe · Pyrakanth",
+        "path": "/wa/woka/sect-parts/clothes/robe-pyrakanth.png",
+        "part": "clothes",
+        "nationKey": "pyrakanth"
+      },
+      {
+        "id": "wa:clothes:sect-robe-lamenth",
+        "name": "Sect robe · Lamenth",
+        "path": "/wa/woka/sect-parts/clothes/robe-lamenth.png",
+        "part": "clothes",
+        "nationKey": "lamenth"
+      },
+      {
+        "id": "wa:clothes:sect-robe-virelune",
+        "name": "Sect robe · Virelune",
+        "path": "/wa/woka/sect-parts/clothes/robe-virelune.png",
+        "part": "clothes",
+        "nationKey": "virelune"
+      },
+      {
+        "id": "wa:clothes:sect-robe-meridia",
+        "name": "Sect robe · Meridia",
+        "path": "/wa/woka/sect-parts/clothes/robe-meridia.png",
+        "part": "clothes",
+        "nationKey": "meridia"
+      },
+      {
+        "id": "wa:clothes:sect-robe-argyra",
+        "name": "Sect robe · Argyra",
+        "path": "/wa/woka/sect-parts/clothes/robe-argyra.png",
+        "part": "clothes",
+        "nationKey": "argyra"
+      },
+      {
+        "id": "wa:clothes:sect-gown-pyrakanth",
+        "name": "Flowing gown · Pyrakanth",
+        "path": "/wa/woka/sect-parts/clothes/gown-pyrakanth.png",
+        "part": "clothes",
+        "nationKey": "pyrakanth"
+      },
+      {
+        "id": "wa:clothes:sect-gown-lamenth",
+        "name": "Flowing gown · Lamenth",
+        "path": "/wa/woka/sect-parts/clothes/gown-lamenth.png",
+        "part": "clothes",
+        "nationKey": "lamenth"
+      },
+      {
+        "id": "wa:clothes:sect-gown-virelune",
+        "name": "Flowing gown · Virelune",
+        "path": "/wa/woka/sect-parts/clothes/gown-virelune.png",
+        "part": "clothes",
+        "nationKey": "virelune"
+      },
+      {
+        "id": "wa:clothes:sect-gown-meridia",
+        "name": "Flowing gown · Meridia",
+        "path": "/wa/woka/sect-parts/clothes/gown-meridia.png",
+        "part": "clothes",
+        "nationKey": "meridia"
+      },
+      {
+        "id": "wa:clothes:sect-gown-argyra",
+        "name": "Flowing gown · Argyra",
+        "path": "/wa/woka/sect-parts/clothes/gown-argyra.png",
+        "part": "clothes",
+        "nationKey": "argyra"
+      },
+      {
+        "id": "wa:clothes:sect-tunic-pyrakanth",
+        "name": "Tunic and trousers · Pyrakanth",
+        "path": "/wa/woka/sect-parts/clothes/tunic-pyrakanth.png",
+        "part": "clothes",
+        "nationKey": "pyrakanth"
+      },
+      {
+        "id": "wa:clothes:sect-tunic-lamenth",
+        "name": "Tunic and trousers · Lamenth",
+        "path": "/wa/woka/sect-parts/clothes/tunic-lamenth.png",
+        "part": "clothes",
+        "nationKey": "lamenth"
+      },
+      {
+        "id": "wa:clothes:sect-tunic-virelune",
+        "name": "Tunic and trousers · Virelune",
+        "path": "/wa/woka/sect-parts/clothes/tunic-virelune.png",
+        "part": "clothes",
+        "nationKey": "virelune"
+      },
+      {
+        "id": "wa:clothes:sect-tunic-meridia",
+        "name": "Tunic and trousers · Meridia",
+        "path": "/wa/woka/sect-parts/clothes/tunic-meridia.png",
+        "part": "clothes",
+        "nationKey": "meridia"
+      },
+      {
+        "id": "wa:clothes:sect-tunic-argyra",
+        "name": "Tunic and trousers · Argyra",
+        "path": "/wa/woka/sect-parts/clothes/tunic-argyra.png",
+        "part": "clothes",
+        "nationKey": "argyra"
+      },
+      {
+        "id": "wa:clothes:sect-cloak-pyrakanth",
+        "name": "Travel cloak over robe · Pyrakanth",
+        "path": "/wa/woka/sect-parts/clothes/cloak-pyrakanth.png",
+        "part": "clothes",
+        "nationKey": "pyrakanth"
+      },
+      {
+        "id": "wa:clothes:sect-cloak-lamenth",
+        "name": "Travel cloak over robe · Lamenth",
+        "path": "/wa/woka/sect-parts/clothes/cloak-lamenth.png",
+        "part": "clothes",
+        "nationKey": "lamenth"
+      },
+      {
+        "id": "wa:clothes:sect-cloak-virelune",
+        "name": "Travel cloak over robe · Virelune",
+        "path": "/wa/woka/sect-parts/clothes/cloak-virelune.png",
+        "part": "clothes",
+        "nationKey": "virelune"
+      },
+      {
+        "id": "wa:clothes:sect-cloak-meridia",
+        "name": "Travel cloak over robe · Meridia",
+        "path": "/wa/woka/sect-parts/clothes/cloak-meridia.png",
+        "part": "clothes",
+        "nationKey": "meridia"
+      },
+      {
+        "id": "wa:clothes:sect-cloak-argyra",
+        "name": "Travel cloak over robe · Argyra",
+        "path": "/wa/woka/sect-parts/clothes/cloak-argyra.png",
+        "part": "clothes",
+        "nationKey": "argyra"
+      }
+    ],
+    "hat": [
+      {
+        "id": "wa:hat:sect-straw-hat",
+        "name": "Sect · Straw hat",
+        "path": "/wa/woka/sect-parts/hat/straw-hat.png",
+        "part": "hat"
+      },
+      {
+        "id": "wa:hat:sect-headband",
+        "name": "Sect · Headband",
+        "path": "/wa/woka/sect-parts/hat/headband.png",
+        "part": "hat"
+      },
+      {
+        "id": "wa:hat:sect-hairpin",
+        "name": "Sect · Hairpin",
+        "path": "/wa/woka/sect-parts/hat/hairpin.png",
+        "part": "hat"
+      },
+      {
+        "id": "wa:hat:sect-crown",
+        "name": "Sect · Small crown",
+        "path": "/wa/woka/sect-parts/hat/crown.png",
+        "part": "hat"
+      }
+    ],
+    "accessory": [
+      {
+        "id": "wa:accessory:sect-jian",
+        "name": "Sect · Straight sword",
+        "path": "/wa/woka/sect-parts/accessory/jian.png",
+        "part": "accessory"
+      },
+      {
+        "id": "wa:accessory:sect-dao",
+        "name": "Sect · Broad sabre",
+        "path": "/wa/woka/sect-parts/accessory/dao.png",
+        "part": "accessory"
+      },
+      {
+        "id": "wa:accessory:sect-spear",
+        "name": "Sect · Spear",
+        "path": "/wa/woka/sect-parts/accessory/spear.png",
+        "part": "accessory"
+      },
+      {
+        "id": "wa:accessory:sect-staff",
+        "name": "Sect · Walking staff",
+        "path": "/wa/woka/sect-parts/accessory/staff.png",
+        "part": "accessory"
+      },
+      {
+        "id": "wa:accessory:sect-shield",
+        "name": "Sect · Rattan shield",
+        "path": "/wa/woka/sect-parts/accessory/shield.png",
+        "part": "accessory"
+      },
+      {
+        "id": "wa:accessory:sect-lantern",
+        "name": "Sect · Lit lantern",
+        "path": "/wa/woka/sect-parts/accessory/lantern.png",
+        "part": "accessory"
+      },
+      {
+        "id": "wa:accessory:sect-scroll",
+        "name": "Sect · Closed scroll",
+        "path": "/wa/woka/sect-parts/accessory/scroll.png",
+        "part": "accessory"
+      },
+      {
+        "id": "wa:accessory:sect-book",
+        "name": "Sect · Bound book",
+        "path": "/wa/woka/sect-parts/accessory/book.png",
+        "part": "accessory"
+      },
+      {
+        "id": "wa:accessory:sect-fan",
+        "name": "Sect · Open fan",
+        "path": "/wa/woka/sect-parts/accessory/fan.png",
+        "part": "accessory"
+      },
+      {
+        "id": "wa:accessory:sect-mirror",
+        "name": "Sect · Bronze mirror",
+        "path": "/wa/woka/sect-parts/accessory/mirror.png",
+        "part": "accessory"
+      },
+      {
+        "id": "wa:accessory:sect-drum",
+        "name": "Sect · Pellet drum",
+        "path": "/wa/woka/sect-parts/accessory/drum.png",
+        "part": "accessory"
+      }
+    ]
+  }
+}

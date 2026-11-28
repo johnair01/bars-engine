@@ -1,7 +1,11 @@
+import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { WOKA_LAYER_ORDER, isSectPart, loadWokaLayerCatalog, type WokaLayerPart } from '../layer-catalog'
 import {
+  avatarConfigForLayers,
   avatarConfigForTexture,
+  findTexture,
   isPlayableLook,
   isSectLook,
   loadWokaCatalog,
@@ -142,57 +146,79 @@ const sectCatalog: WokaCatalog = {
 }
 
 describe('wa heaven sect looks', () => {
-  it('lists the sect as its own collection and keeps it out of the preset one', () => {
+  it('keeps every whole sect look out of the picker, the Elders included', () => {
     const list = wokaListFromCatalog(sectCatalog, 'https://bars.test')
-    expect(list.woka.collections.map((collection) => collection.name)).toEqual(['Calrunia', 'Heaven sect'])
-    expect(list.woka.collections[0].textures.some(isSectLook)).toBe(false)
-    expect(list.woka.collections[1].textures.map((texture) => texture.id)).toEqual([
-      'wa:sect:d01',
-      'wa:sect:guest-argyra-bold-heart',
-    ])
+    expect(list.woka.collections.map((collection) => collection.name)).toEqual(['Calrunia'])
+    expect(list.woka.collections.flatMap((collection) => collection.textures).some(isSectLook)).toBe(false)
   })
 
-  it('points the tall picker at the 64 px sheets', () => {
-    const list = wokaListFromCatalog(sectCatalog, 'https://bars.test', undefined, 64)
-    expect(list.woka.collections[1].textures[0].url).toBe(
-      'https://bars.test/wa/woka/sheets-tall/sect/d01.png?fh=64',
-    )
+  it('lets no player pick, save or be echoed a whole sect look, guests included', () => {
+    for (const id of ['wa:sect:shaman', 'wa:sect:d01', 'wa:sect:guest-argyra-bold-heart']) {
+      expect(isPlayableLook(findTexture(sectCatalog, id)!)).toBe(false)
+      expect(avatarConfigForTexture(sectCatalog, id, null)).toBeNull()
+      expect(resolveRequestedWoka(sectCatalog, [id])).toEqual([])
+      expect(resolveWokaForPlayer(sectCatalog, JSON.stringify({ waWokaId: id }))).toBeNull()
+    }
   })
 
-  it('saves a sect look without touching the character sheet', () => {
-    const existing = JSON.stringify({
-      nationKey: 'lamenth',
-      archetypeKey: 'still-point',
-      domainKey: 'leadership',
-      waLayers: ['wa:body:masculine-tan'],
-    })
-    const saved = JSON.parse(avatarConfigForTexture(sectCatalog, 'wa:sect:d01', existing)!)
-    expect(saved).toEqual({
-      nationKey: 'lamenth',
-      archetypeKey: 'still-point',
-      domainKey: 'leadership',
-      waWokaId: 'wa:sect:d01',
-    })
-    expect(resolveWokaForPlayer(sectCatalog, JSON.stringify(saved))?.id).toBe('wa:sect:d01')
-  })
-
-  it('keeps the Elders away from every player, guests included', () => {
-    expect(isPlayableLook({ id: 'wa:sect:shaman', kind: 'npc-elder' })).toBe(false)
-    const list = wokaListFromCatalog(sectCatalog, 'https://bars.test')
-    expect(list.woka.collections.flatMap((collection) => collection.textures).some((t) => t.id === 'wa:sect:shaman')).toBe(
-      false,
-    )
-    expect(avatarConfigForTexture(sectCatalog, 'wa:sect:shaman', null)).toBeNull()
-    expect(resolveRequestedWoka(sectCatalog, ['wa:sect:shaman'])).toEqual([])
-    expect(resolveWokaForPlayer(sectCatalog, JSON.stringify({ waWokaId: 'wa:sect:shaman' }))).toBeNull()
-  })
-
-  it('reads the shipped sect catalog beside the main one', () => {
+  it('reads the shipped sect catalog beside the main one, for NPCs', () => {
     const shipped = loadWokaCatalog()
     const sect = shipped.textures.filter(isSectLook)
     expect(sect).toHaveLength(25)
     expect(sect.every((texture) => texture.path.startsWith('/wa/woka/sheets/sect/'))).toBe(true)
     const mainOnly = loadWokaCatalog(path.join(process.cwd(), 'public', 'wa', 'woka', 'catalog.json'), null)
     expect(mainOnly.textures.some(isSectLook)).toBe(false)
+  })
+})
+
+describe('wa heaven sect parts in the woka steps', () => {
+  const layers = loadWokaLayerCatalog()
+  const sectIds = (part: WokaLayerPart) => layers.parts[part].filter(isSectPart).map((texture) => texture.id)
+
+  it('ships body types, hair, clothes, hats and accessories for the sect', () => {
+    expect(sectIds('body')).toHaveLength(12)
+    expect(sectIds('hair')).toHaveLength(35)
+    expect(sectIds('clothes')).toHaveLength(20)
+    expect(sectIds('hat')).toHaveLength(4)
+    expect(sectIds('accessory')).toHaveLength(11)
+    expect(sectIds('eyes')).toHaveLength(0)
+    const all = WOKA_LAYER_ORDER.flatMap((part) => layers.parts[part])
+    expect(new Set(all.map((texture) => texture.id)).size).toBe(all.length)
+    for (const texture of all.filter(isSectPart)) {
+      expect(existsSync(path.join(process.cwd(), 'public', texture.path))).toBe(true)
+    }
+    const mainOnly = loadWokaLayerCatalog(path.join(process.cwd(), 'public', 'wa', 'woka', 'layers', 'catalog.json'), null)
+    expect(WOKA_LAYER_ORDER.some((part) => mainOnly.parts[part].some(isSectPart))).toBe(false)
+  })
+
+  it('offers each sect part as its own collection in its step', () => {
+    const list = wokaListFromCatalog(catalog, 'https://bars.test', layers, 64)
+    for (const part of ['body', 'hair', 'clothes', 'hat', 'accessory'] as const) {
+      const sect = list[part]?.collections.find((collection) => collection.name === `Heaven sect · ${part}`)
+      expect(sect?.textures.map((texture) => texture.id)).toEqual(sectIds(part))
+    }
+    expect(list.eyes).toBeUndefined()
+    expect(list.body?.required).toBe(true)
+    expect(list.body?.collections.find((c) => c.name === 'Heaven sect · body')?.textures[0].url).toBe(
+      'https://bars.test/wa/woka/sect-parts/body/female-skin1.png?fh=64',
+    )
+  })
+
+  it('saves a sect appearance as layers and leaves the character sheet alone', () => {
+    const ids = [
+      'wa:body:sect-male-skin4',
+      'wa:hair:sect-crop-black',
+      'wa:clothes:sect-robe-pyrakanth',
+      'wa:hat:sect-straw-hat',
+      'wa:accessory:sect-jian',
+    ]
+    const existing = JSON.stringify({ nationKey: 'lamenth', archetypeKey: 'still-point', waWokaId: 'wa:sect:d01' })
+    const saved = JSON.parse(avatarConfigForLayers(layers, ids, existing)!)
+    expect(saved).toMatchObject({ nationKey: 'lamenth', archetypeKey: 'still-point', waLayers: ids })
+    expect(saved.waWokaId).toBeUndefined()
+
+    const fresh = JSON.parse(avatarConfigForLayers(layers, ids, JSON.stringify({ archetypeKey: 'still-point' }))!)
+    expect(fresh.nationKey).toBeUndefined()
+    expect(fresh.waLayers).toEqual(ids)
   })
 })

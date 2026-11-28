@@ -5,7 +5,7 @@
  * into their serverless bundle (notably `/api/woka/list`). The compositor lives
  * in `layers.ts`.
  */
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
 export const WOKA_LAYER_ORDER = [
@@ -40,8 +40,15 @@ export type WokaLayerCatalog = {
 export type WokaLayerSelection = Partial<Record<WokaLayerPart, WokaLayerTexture>>
 
 const LAYER_CATALOG_PATH = path.join(process.cwd(), 'public', 'wa', 'woka', 'layers', 'catalog.json')
+/** The Heaven sect parts, split from the sect style kit by wa-sprites/tools/sect_layers.py. */
+const SECT_LAYER_CATALOG_PATH = path.join(process.cwd(), 'public', 'wa', 'woka', 'layers', 'catalog-sect.json')
 
-export function loadWokaLayerCatalog(catalogPath = LAYER_CATALOG_PATH): WokaLayerCatalog {
+/** A layer part split from the Heaven sect style kit. The files live in public/wa/woka/sect-parts/. */
+export function isSectPart(texture: { path: string }): boolean {
+  return texture.path.includes('/woka/sect-parts/')
+}
+
+function readLayerCatalog(catalogPath: string): WokaLayerCatalog {
   const raw = JSON.parse(readFileSync(catalogPath, 'utf8')) as WokaLayerCatalog
   for (const part of WOKA_LAYER_ORDER) {
     if (!Array.isArray(raw.parts?.[part])) {
@@ -49,6 +56,23 @@ export function loadWokaLayerCatalog(catalogPath = LAYER_CATALOG_PATH): WokaLaye
     }
   }
   return raw
+}
+
+/**
+ * The layer parts. The default load also appends the Heaven sect parts, so
+ * the picker steps, the compositor and saving all see one list.
+ */
+export function loadWokaLayerCatalog(
+  catalogPath = LAYER_CATALOG_PATH,
+  sectPath: string | null = catalogPath === LAYER_CATALOG_PATH ? SECT_LAYER_CATALOG_PATH : null,
+): WokaLayerCatalog {
+  const catalog = readLayerCatalog(catalogPath)
+  if (!sectPath || !existsSync(sectPath)) return catalog
+  const sect = readLayerCatalog(sectPath)
+  const parts = Object.fromEntries(
+    WOKA_LAYER_ORDER.map((part) => [part, [...catalog.parts[part], ...sect.parts[part]]]),
+  ) as Record<WokaLayerPart, WokaLayerTexture[]>
+  return { ...catalog, parts }
 }
 
 export function findLayerTexture(
