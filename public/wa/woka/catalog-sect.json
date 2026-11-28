@@ -1,0 +1,209 @@
+{
+  "version": 1,
+  "collection": "Heaven sect",
+  "about": "Heaven sect characters from the sect style kit v1.1 (16x32 cells drawn at 2x). sheets-tall/sect holds the 96x256 sheets the wa-tall fork reads with ?fh=64 (walk columns only, the kit's sit column dropped); sheets/sect holds the 96x128 stock fallback. Choosing one is a look only: it is saved as waWokaId and never changes a player's nation or archetype.",
+  "source": "sect-npcs/style-kit/sheets (project files), converted by the sect woka converter",
+  "license": "CC0",
+  "textures": [
+    {
+      "id": "wa:sect:architect",
+      "name": "Architect Elder",
+      "path": "/wa/woka/sheets/sect/architect.png",
+      "nationKey": "sect",
+      "archetypeKey": "architect",
+      "kind": "npc-elder"
+    },
+    {
+      "id": "wa:sect:challenger",
+      "name": "Challenger Elder",
+      "path": "/wa/woka/sheets/sect/challenger.png",
+      "nationKey": "sect",
+      "archetypeKey": "challenger",
+      "kind": "npc-elder"
+    },
+    {
+      "id": "wa:sect:diplomat",
+      "name": "Diplomat Elder",
+      "path": "/wa/woka/sheets/sect/diplomat.png",
+      "nationKey": "sect",
+      "archetypeKey": "diplomat",
+      "kind": "npc-elder"
+    },
+    {
+      "id": "wa:sect:regent",
+      "name": "Regent Elder",
+      "path": "/wa/woka/sheets/sect/regent.png",
+      "nationKey": "sect",
+      "archetypeKey": "regent",
+      "kind": "npc-elder"
+    },
+    {
+      "id": "wa:sect:sage",
+      "name": "Sage Elder",
+      "path": "/wa/woka/sheets/sect/sage.png",
+      "nationKey": "sect",
+      "archetypeKey": "sage",
+      "kind": "npc-elder"
+    },
+    {
+      "id": "wa:sect:shaman",
+      "name": "Shaman Elder",
+      "path": "/wa/woka/sheets/sect/shaman.png",
+      "nationKey": "sect",
+      "archetypeKey": "shaman",
+      "kind": "npc-elder"
+    },
+    {
+      "id": "wa:sect:d01",
+      "name": "Rakivan Pyrelith",
+      "path": "/wa/woka/sheets/sect/d01.png",
+      "nationKey": "pyrakanth",
+      "archetypeKey": "bold-heart",
+      "kind": "npc-disciple"
+    },
+    {
+      "id": "wa:sect:d02",
+      "name": "Solareth Merinsol",
+      "path": "/wa/woka/sheets/sect/d02.png",
+      "nationKey": "lamenth",
+      "archetypeKey": "danger-walker",
+      "kind": "npc-disciple"
+    },
+    {
+      "id": "wa:sect:d03",
+      "name": "Wyeyrel Livrel",
+      "path": "/wa/woka/sheets/sect/d03.png",
+      "nationKey": "virelune",
+      "archetypeKey": "truth-seer",
+      "kind": "npc-disciple"
+    },
+    {
+      "id": "wa:sect:d04",
+      "name": "Olviath Gaelith",
+      "path": "/wa/woka/sheets/sect/d04.png",
+      "nationKey": "meridia",
+      "archetypeKey": "devoted-guardian",
+      "kind": "npc-disciple"
+    },
+    {
+      "id": "wa:sect:d05",
+      "name": "Velelth Thyssel",
+      "path": "/wa/woka/sheets/sect/d05.png",
+      "nationKey": "argyra",
+      "archetypeKey": "still-point",
+      "kind": "npc-disciple"
+    },
+    {
+      "id": "wa:sect:d06",
+      "name": "Kanokh Volarn",
+      "path": "/wa/woka/sheets/sect/d06.png",
+      "nationKey": "pyrakanth",
+      "archetypeKey": "joyful-connector",
+      "kind": "npc-disciple"
+    },
+    {
+      "id": "wa:sect:d07",
+      "name": "Lamoran Merenoth",
+      "path": "/wa/woka/sheets/sect/d07.png",
+      "nationKey": "lamenth",
+      "archetypeKey": "decisive-storm",
+      "kind": "npc-disciple"
+    },
+    {
+      "id": "wa:sect:d08",
+      "name": "Velirel Lirenvey",
+      "path": "/wa/woka/sheets/sect/d08.png",
+      "nationKey": "virelune",
+      "archetypeKey": "subtle-influence",
+      "kind": "npc-disciple"
+    },
+    {
+      "id": "wa:sect:d09",
+      "name": "Torinden Olvern",
+      "path": "/wa/woka/sheets/sect/d09.png",
+      "nationKey": "meridia",
+      "archetypeKey": "bold-heart",
+      "kind": "npc-disciple"
+    },
+    {
+      "id": "wa:sect:d10",
+      "name": "Sylsel Thyssel",
+      "path": "/wa/woka/sheets/sect/d10.png",
+      "nationKey": "argyra",
+      "archetypeKey": "danger-walker",
+      "kind": "npc-disciple"
+    },
+    {
+      "id": "wa:sect:d11",
+      "name": "Kivaven Zaravok",
+      "path": "/wa/woka/sheets/sect/d11.png",
+      "nationKey": "pyrakanth",
+      "archetypeKey": "truth-seer",
+      "kind": "npc-disciple"
+    },
+    {
+      "id": "wa:sect:d12",
+      "name": "Elminor Solameth",
+      "path": "/wa/woka/sheets/sect/d12.png",
+      "nationKey": "lamenth",
+      "archetypeKey": "devoted-guardian",
+      "kind": "npc-disciple"
+    },
+    {
+      "id": "wa:sect:d13",
+      "name": "Sylelov Brevilor",
+      "path": "/wa/woka/sheets/sect/d13.png",
+      "nationKey": "virelune",
+      "archetypeKey": "still-point",
+      "kind": "npc-disciple"
+    },
+    {
+      "id": "wa:sect:d14",
+      "name": "Gavarend Gaelith",
+      "path": "/wa/woka/sheets/sect/d14.png",
+      "nationKey": "meridia",
+      "archetypeKey": "joyful-connector",
+      "kind": "npc-disciple"
+    },
+    {
+      "id": "wa:sect:d15",
+      "name": "Thalrath Venmir",
+      "path": "/wa/woka/sheets/sect/d15.png",
+      "nationKey": "argyra",
+      "archetypeKey": "decisive-storm",
+      "kind": "npc-disciple"
+    },
+    {
+      "id": "wa:sect:d16",
+      "name": "Zaroran Ashvorn",
+      "path": "/wa/woka/sheets/sect/d16.png",
+      "nationKey": "pyrakanth",
+      "archetypeKey": "subtle-influence",
+      "kind": "npc-disciple"
+    },
+    {
+      "id": "wa:sect:d17",
+      "name": "Selirel Thelonir",
+      "path": "/wa/woka/sheets/sect/d17.png",
+      "nationKey": "lamenth",
+      "archetypeKey": "bold-heart",
+      "kind": "npc-disciple"
+    },
+    {
+      "id": "wa:sect:d18",
+      "name": "Viroven Renveld",
+      "path": "/wa/woka/sheets/sect/d18.png",
+      "nationKey": "virelune",
+      "archetypeKey": "danger-walker",
+      "kind": "npc-disciple"
+    },
+    {
+      "id": "wa:sect:guest-argyra-bold-heart",
+      "name": "Guest · Argyra Bold Heart",
+      "path": "/wa/woka/sheets/sect/guest-argyra-bold-heart.png",
+      "nationKey": "argyra",
+      "archetypeKey": "bold-heart",
+      "kind": "player-sample"
+    }
+  ]
+}

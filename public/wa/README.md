@@ -39,6 +39,42 @@ npm run wa:woka
 python3 public/wa/check_assets.py --woka public/wa/woka/sheets/argyra/bold-heart.png
 ```
 
+### Heaven sect looks and parts
+
+`catalog-sect.json` lists the 25 Heaven sect characters (six Elders, eighteen disciples and one guest look) drawn
+from the sect style kit. Each has a stock sheet in `woka/sheets/sect/` (96x128) and a tall one in
+`woka/sheets-tall/sect/` (96x256, 32x64 cells) that the wa-tall fork reads with `?fh=64`. These whole looks are for
+NPCs only: no player, guests included, can pick, save or be echoed one (Wendell, 2026-11-28: "players even guests
+shouldn't be able to play elders", and the appearance "follows the woka steps"). Their ids start `wa:sect:`.
+`npm run wa:woka` rewrites `catalog.json` only, so it leaves this file alone.
+
+Players build a sect appearance in the woka steps instead. `layers/catalog-sect.json` lists the sect parts in
+`woka/sect-parts/`, all 96x256 for the tall cell:
+
+- **body:** 12 body types, female and male in six skin tones. The face and eyes are drawn in the body, so there is
+  no eyes step.
+- **hair:** 5 styles in 5 colours.
+- **clothes:** robe, gown, tunic and cloak in the five nation colours. Choosing one never changes the player's
+  nation.
+- **hat:** straw hat, headband, hairpin and crown, plus long hair and the braid in 5 colours. WorkAdventure stacks
+  the steps body, eyes, hair, clothes, hat, accessory, so hair drawn in the hair step would hide its tail under the
+  clothes. In the hat step the tail draws over them, as the style kit draws it. A player with long hair or the braid
+  can't also wear a hat.
+- **accessory:** 11 held items.
+
+`loadWokaLayerCatalog()` appends these parts, and `loadWokaLayerCatalog(path, null)` reads the main parts alone. The
+parts are split from the kit by `wa-sprites/tools/sect_layers.py` in the project files. The steps list the sect parts
+only. The first step offers two starter looks, `STARTER_LOOKS` in `src/lib/wa/woka.ts`: a female and a male sect
+disciple, each saved as its sect parts. The Argyran sorceress look and its parts were removed on 2026-11-28
+(Wendell: "we can totally lose the sorceress Argyran"). A guest or a saved look that still names them opens as the
+male starter or as the matching sect parts (`RETIRED_LAYER_IDS` in `layer-catalog.ts`).
+
+```sh
+python3 public/wa/check_assets.py --woka public/wa/woka/sheets/sect/*.png
+python3 public/wa/check_assets.py --woka --fh 64 public/wa/woka/sheets-tall/sect/*.png
+python3 public/wa/check_assets.py --woka --fh 64 public/wa/woka/sect-parts/*/*.png
+```
+
 ## Two contracts, both enforced
 
 A map has to satisfy the client (`wa_export.py`, below) **and** the art (`check_assets.py`, and
