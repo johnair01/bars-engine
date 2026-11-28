@@ -27,6 +27,8 @@ import { oauthConfigured, resourceMetadataUrl, verifyAccessToken } from '@/lib/m
 import { createHash } from 'node:crypto'
 import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
 import { steerTicket } from '@/lib/work/queue'
+import { postChatTicket } from '@/lib/work/chat-ticket'
+import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
 import { latestDoc } from '@/lib/board/store'
 import { decodePicture, valueAt } from '@/lib/board/pictures'
 import { checkVisible, listOpen, readAnswers } from '@/lib/board/mcp-reads'
@@ -47,7 +49,7 @@ export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
 const SERVER_NAME = 'council-board'
-const SERVER_VERSION = '1.9.0'
+const SERVER_VERSION = '1.10.0'
 const MAX_LIVE_FILES = 50
 /** 2026-07-28 is stateless: each request names its version in `_meta`. The older three still open with `initialize`. */
 const MODERN_VERSIONS = ['2026-07-28']
@@ -371,6 +373,58 @@ const TOOLS = [
       required: ['id', 'lane'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'put_content',
+    title: 'Push callsheets, loops and ledger files',
+    description: 'What board/push_content.py does for named files, with no shell: store each file in the board content '
+      + 'store and point its repo path at the hash, so pipeline_status and the other pipeline tools read it. The paths are '
+      + 'the script\'s own allow list (callsheets, loops, ledger, mechanics, faces.yaml and the rest); the two board pages '
+      + 'and any other path are refused. Each answer is written, same or refused, and a written one names the sha it '
+      + 'replaced, so a push can be undone by pushing the old text. It never removes a path. dry checks and writes nothing.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        files: {
+          type: 'array', minItems: 1, maxItems: MAX_CONTENT_FILES,
+          items: {
+            type: 'object',
+            properties: {
+              path: { type: 'string', description: 'The repo path, e.g. `council/callsheets/sect-battle.md` or `council/loops/sect-battle.json`.' },
+              text: { type: 'string', description: 'The file as text.' },
+              base64: { type: 'string', description: 'The file as base64, for a picture.' },
+            },
+            required: ['path'],
+          },
+        },
+        by: { type: 'string', description: 'Who pushed it, e.g. a thread name.' },
+        dry: { type: 'boolean', description: 'true checks every file and writes nothing.' },
+      },
+      required: ['files'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'post_ticket',
+    title: 'Make a work ticket from a chat ruling',
+    description: 'Write one work ticket, state ready, from a ruling Wendell gave in a chat or thread instead of on a board '
+      + 'row. It is the record an answered row writes, with basis chat and his words, the source and the time kept on it. '
+      + 'It shows with the other tickets (list_tickets, the harbour) and steer_ticket moves or holds it. A ticket with no '
+      + 'ruling or no source is refused, and so is a second one with the same ruling, source and title.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'What the ticket is, a few words.' },
+        brief: { type: 'string', description: 'What the worker does, written as a `then` line is.' },
+        ruling: { type: 'string', description: 'His words, quoted exactly.' },
+        source: { type: 'string', description: 'Where he said it: the thread or chat and the message id.' },
+        at: { type: 'string', description: 'When he said it, ISO 8601. Defaults to now.' },
+        lanes: { type: 'array', items: { type: 'string' }, description: 'The lanes in order; default claude, then freebuff.' },
+        by: { type: 'string', description: 'The session posting it.' },
+      },
+      required: ['title', 'brief', 'ruling', 'source'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   },
   {
     name: 'close_read',
@@ -921,6 +975,24 @@ function shamanIntake(args: Record<string, unknown>): ToolResult {
 const byOf = (args: Record<string, unknown>) => typeof args.by === 'string' && args.by.trim() ? args.by.trim().slice(0, 80) : undefined
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 400)
 
+async function putContentTool(args: Record<string, unknown>): Promise<ToolResult> {
+  const files = Array.isArray(args.files) ? args.files.slice(0, MAX_CONTENT_FILES) : []
+  if (files.length === 0) return bad('put_content needs files: [{path, text} or {path, base64}]')
+  try {
+    const r = await putContent(files as never, args.dry === true)
+    const out = { board: 'council', dry: args.dry === true, by: byOf(args), ...r }
+    const wrote = r.results.some(x => x.status !== 'refused')
+    return r.mismatched.length || !wrote ? { content: [text(out)], isError: true } : ok(out)
+  } catch (e) { return bad(errText(e)) }
+}
+
+async function postTicketTool(args: Record<string, unknown>): Promise<ToolResult> {
+  try {
+    const r = await postChatTicket(db, args)
+    return r.ok ? ok({ board: 'council', ticket: { id: r.id, lane: r.lane, state: r.state } }) : bad(r.error)
+  } catch (e) { return bad(errText(e)) }
+}
+
 async function putLiveFiles(args: Record<string, unknown>): Promise<ToolResult> {
   const files = Array.isArray(args.files) ? args.files.slice(0, MAX_LIVE_FILES) : []
   if (files.length === 0) return bad('put_live_files needs files: [{path, text} or {path, base64}]')
@@ -1038,6 +1110,8 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'faces_lens') return facesLens(args)
   if (name === 'shaman_intake') return shamanIntake(args)
   if (name === 'put_live_files') return putLiveFiles(args)
+  if (name === 'put_content') return putContentTool(args)
+  if (name === 'post_ticket') return postTicketTool(args)
   if (name === 'read_live_file') return readLiveFileTool(args)
   if (name === 'list_live_files') {
     const game = typeof args.game === 'string' && args.game.trim() ? args.game.trim() : undefined
@@ -1081,7 +1155,7 @@ async function lookTool(name: string, args: Record<string, unknown>, params: Rec
  * @route POST /api/mcp
  * @entity SYSTEM
  * @description The Council Board's MCP server, Streamable HTTP with JSON answers: post_rows, read_rows, put_picture,
- *   read_picture, list_pictures, post_board_docs, read_answers, list_open, check_visible, list_tickets, steer_ticket,
+ *   read_picture, list_pictures, post_board_docs, read_answers, list_open, check_visible, list_tickets, post_ticket, steer_ticket, put_content,
  *   close_read, close_say, whoami, the look card (show_look, answer_look, ask_look; resources/read draws it), the live game files (put_live_files, read_live_file,
  *   list_live_files, revert_live_file, remove_live_file), and the pipeline door's nine (pipeline_status, pipeline_next, loop_checks,
  *   asset_brief, asset_verify, canon_lookup, ontology_profile, mechanic_eval, faces_lens), shaman_intake, and the
