@@ -10,7 +10,7 @@
  * Saving textures therefore writes `Player.avatarConfig`, and the portrait,
  * spatial walker, and WorkAdventure avatar all follow one stored choice.
  */
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { parseAvatarConfig, type AvatarConfig } from '@/lib/avatar-utils'
 import {
@@ -29,6 +29,8 @@ export type WokaTexture = {
   archetypeKey: string
   genderKey?: AvatarConfig['genderKey']
   provisional?: boolean
+  /** Set on Heaven sect looks (npc-elder, npc-disciple, player-sample). */
+  kind?: string
 }
 
 export type WokaCatalog = {
@@ -53,13 +55,31 @@ export type WokaList = Record<
 >
 
 const CATALOG_PATH = path.join(process.cwd(), 'public', 'wa', 'woka', 'catalog.json')
+const SECT_CATALOG_PATH = path.join(process.cwd(), 'public', 'wa', 'woka', 'catalog-sect.json')
 
-export function loadWokaCatalog(catalogPath = CATALOG_PATH): WokaCatalog {
+/** Heaven sect looks carry this id prefix. Choosing one changes the walker only, never the character sheet. */
+export const SECT_LOOK_PREFIX = 'wa:sect:'
+
+export function isSectLook(texture: { id: string }): boolean {
+  return texture.id.startsWith(SECT_LOOK_PREFIX)
+}
+
+/**
+ * The woka catalog, with the Heaven sect looks appended when `catalog-sect.json` is present. Pass `sectPath: null`
+ * to read the main catalog alone.
+ */
+export function loadWokaCatalog(
+  catalogPath = CATALOG_PATH,
+  sectPath: string | null = catalogPath === CATALOG_PATH ? SECT_CATALOG_PATH : null,
+): WokaCatalog {
   const raw = JSON.parse(readFileSync(catalogPath, 'utf8')) as WokaCatalog
   if (!Array.isArray(raw.textures) || raw.textures.length === 0) {
     throw new Error(`woka catalog at ${catalogPath} has no textures`)
   }
-  return raw
+  if (!sectPath || !existsSync(sectPath)) return raw
+  const sect = JSON.parse(readFileSync(sectPath, 'utf8')) as WokaCatalog
+  const looks = (sect.textures ?? []).filter(isSectLook)
+  return { ...raw, textures: [...raw.textures, ...looks] }
 }
 
 function absolute(pathOrUrl: string, publicUrl: string): string {
@@ -99,6 +119,7 @@ export function wokaListFromCatalog(
   const defaultLookUrl =
     `${absolute('/api/woka/compose', publicUrl)}?body=${encodeURIComponent(bodyId)}` +
     `&clothes=${encodeURIComponent(clothesId)}${tall ? `&fh=${frameHeight}` : ''}`
+  const sectLooks = catalog.textures.filter(isSectLook)
   const list: WokaList = {
     woka: {
       required: true,
@@ -109,12 +130,27 @@ export function wokaListFromCatalog(
           // Without it (older callers and tests) the preset sheets are still listed.
           textures: layers
             ? [{ id: ARGYRAN_DEFAULT_LOOK.id, name: ARGYRAN_DEFAULT_LOOK.name, url: defaultLookUrl }]
-            : catalog.textures.map((texture) => ({
-                id: texture.id,
-                name: texture.name,
-                url: withFh(absolute(texture.path, publicUrl)),
-              })),
+            : catalog.textures
+                .filter((texture) => !isSectLook(texture))
+                .map((texture) => ({
+                  id: texture.id,
+                  name: texture.name,
+                  url: withFh(absolute(texture.path, publicUrl)),
+                })),
         },
+        // The Heaven sect characters from the sect style kit, drawn for the tall cell like the sorceress parts.
+        ...(sectLooks.length > 0
+          ? [
+              {
+                name: 'Heaven sect',
+                textures: sectLooks.map((texture) => ({
+                  id: texture.id,
+                  name: texture.name,
+                  url: withFh(absolute(texture.path, publicUrl)),
+                })),
+              },
+            ]
+          : []),
       ],
     },
   }
@@ -249,6 +285,7 @@ export function resolveWokaForPlayer(
     findTexture(catalog, textureId(parsed.nationKey, parsed.archetypeKey)) ??
     catalog.textures.find(
       (texture) =>
+        !isSectLook(texture) &&
         texture.nationKey === parsed.nationKey &&
         texture.archetypeKey === parsed.archetypeKey,
     ) ??
@@ -313,8 +350,15 @@ export function avatarConfigForTexture(
   const texture = findTexture(catalog, id)
   if (!texture) return null
 
-  const existing = parseAvatarConfig(existingAvatarConfig ?? null)
   const raw = readRawConfig(existingAvatarConfig)
+  if (isSectLook(texture)) {
+    // A sect look is how the player appears, not who they are: keep the nation, archetype and the rest as they were.
+    delete raw.waLayers
+    raw.waWokaId = texture.id
+    return JSON.stringify(raw)
+  }
+
+  const existing = parseAvatarConfig(existingAvatarConfig ?? null)
   const next: AvatarConfig = {
     nationKey: texture.nationKey,
     archetypeKey: texture.archetypeKey,

@@ -1,6 +1,9 @@
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   avatarConfigForTexture,
+  isSectLook,
+  loadWokaCatalog,
   requestedTextureIds,
   resolveRequestedWoka,
   resolveWokaForPlayer,
@@ -103,5 +106,73 @@ describe('wa woka catalog', () => {
       characterTextureIds: `${textureId('argyra', 'bold-heart')}, , ${textureId('argyra', 'bold-heart')}`,
     })
     expect(requestedTextureIds(params)).toEqual([textureId('argyra', 'bold-heart')])
+  })
+})
+
+const sectCatalog: WokaCatalog = {
+  ...catalog,
+  textures: [
+    ...catalog.textures,
+    {
+      id: 'wa:sect:shaman',
+      name: 'Shaman Elder',
+      path: '/wa/woka/sheets/sect/shaman.png',
+      nationKey: 'sect',
+      archetypeKey: 'shaman',
+      kind: 'npc-elder',
+    },
+    {
+      id: 'wa:sect:guest-argyra-bold-heart',
+      name: 'Guest · Argyra Bold Heart',
+      path: '/wa/woka/sheets/sect/guest-argyra-bold-heart.png',
+      nationKey: 'argyra',
+      archetypeKey: 'bold-heart',
+      kind: 'player-sample',
+    },
+  ],
+}
+
+describe('wa heaven sect looks', () => {
+  it('lists the sect as its own collection and keeps it out of the preset one', () => {
+    const list = wokaListFromCatalog(sectCatalog, 'https://bars.test')
+    expect(list.woka.collections.map((collection) => collection.name)).toEqual(['Calrunia', 'Heaven sect'])
+    expect(list.woka.collections[0].textures.some(isSectLook)).toBe(false)
+    expect(list.woka.collections[1].textures.map((texture) => texture.id)).toEqual([
+      'wa:sect:shaman',
+      'wa:sect:guest-argyra-bold-heart',
+    ])
+  })
+
+  it('points the tall picker at the 64 px sheets', () => {
+    const list = wokaListFromCatalog(sectCatalog, 'https://bars.test', undefined, 64)
+    expect(list.woka.collections[1].textures[0].url).toBe(
+      'https://bars.test/wa/woka/sheets-tall/sect/shaman.png?fh=64',
+    )
+  })
+
+  it('saves a sect look without touching the character sheet', () => {
+    const existing = JSON.stringify({
+      nationKey: 'lamenth',
+      archetypeKey: 'still-point',
+      domainKey: 'leadership',
+      waLayers: ['wa:body:masculine-tan'],
+    })
+    const saved = JSON.parse(avatarConfigForTexture(sectCatalog, 'wa:sect:shaman', existing)!)
+    expect(saved).toEqual({
+      nationKey: 'lamenth',
+      archetypeKey: 'still-point',
+      domainKey: 'leadership',
+      waWokaId: 'wa:sect:shaman',
+    })
+    expect(resolveWokaForPlayer(sectCatalog, JSON.stringify(saved))?.id).toBe('wa:sect:shaman')
+  })
+
+  it('reads the shipped sect catalog beside the main one', () => {
+    const shipped = loadWokaCatalog()
+    const sect = shipped.textures.filter(isSectLook)
+    expect(sect).toHaveLength(25)
+    expect(sect.every((texture) => texture.path.startsWith('/wa/woka/sheets/sect/'))).toBe(true)
+    const mainOnly = loadWokaCatalog(path.join(process.cwd(), 'public', 'wa', 'woka', 'catalog.json'), null)
+    expect(mainOnly.textures.some(isSectLook)).toBe(false)
   })
 })

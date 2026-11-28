@@ -39,6 +39,19 @@ npm run wa:woka
 python3 public/wa/check_assets.py --woka public/wa/woka/sheets/argyra/bold-heart.png
 ```
 
+### Heaven sect looks
+
+`catalog-sect.json` lists the 25 Heaven sect characters (six Elders, eighteen disciples and one guest look) drawn
+from the sect style kit. Each has a stock sheet in `woka/sheets/sect/` (96x128) and a tall one in
+`woka/sheets-tall/sect/` (96x256, 32x64 cells) that the wa-tall fork reads with `?fh=64`. The picker shows them as
+a "Heaven sect" collection. Their ids start `wa:sect:`, and choosing one saves `waWokaId` only: it never changes a
+player's nation or archetype. `npm run wa:woka` rewrites `catalog.json` only, so it leaves this file alone.
+
+```sh
+python3 public/wa/check_assets.py --woka public/wa/woka/sheets/sect/*.png
+python3 public/wa/check_assets.py --woka --fh 64 public/wa/woka/sheets-tall/sect/*.png
+```
+
 ## Two contracts, both enforced
 
 A map has to satisfy the client (`wa_export.py`, below) **and** the art (`check_assets.py`, and
