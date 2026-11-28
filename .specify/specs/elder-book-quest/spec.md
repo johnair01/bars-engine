@@ -75,15 +75,15 @@ One Elder on the Heaven sect map offers one approved book quest, and the note th
 
 - **FR-012** One link record maps the Elder to the quest: `elder-shaman` to book `alter-ego-effect`, quest title "Embodiment Exercise", with the quest id resolved at read time and a fallback to the title if the id is archived. It is data in the repo, so changing the Elder or the quest (positions `ebq-elder`, `ebq-quest`) is one edit.
 - **FR-013** Only a quest whose status is `active` (approved) is offered. If the quest is not active when read, the Elder offers nothing and the mark does not show; the player sees no error.
-- **FR-014** Accept records the claim against the signed-in player using the existing quest-claim path (not a new table), so the quest shows on that player's side of the sect quest board. A guest who presses Accept is offered the choice to sign in or to keep walking; the offer stays open. (How a guest keeps a note is a board question, see Open questions.)
+- **FR-014** Accept records the claim against the signed-in player using the existing quest-claim path (not a new table), so the quest shows on that player's side of the sect quest board. A guest may press Accept and walk on without an account; the offer stays open. Signing in is asked only at save (FR-017).
 - **FR-015** "Read the book's words" shows the quest's own description from admin/books, unaltered, one tap from the offer.
 
 ### The note and the BAR
 
 - **FR-016** After Accept, the Elder's offer ends and a "Write what changed" box waits at the Elder or on the player's quest list, available on return. The player does the exercise off screen; nothing on the map checks that they did.
-- **FR-017** Saving the note creates a BAR owned by the player, linked to the claimed quest, through the existing create-BAR server action, with the player's own text unchanged and no form fields beyond the note.
+- **FR-017** A guest who presses save on the note is sent to sign-in (Wendell, `ebq-guest-note-1`, B, 2026-11-28); the note is held in the browser through sign-in and saved when they return, and is never lost if they close the prompt. A signed-in player's save creates a BAR owned by the player, linked to the claimed quest, through the existing create-BAR server action, with the player's own text unchanged and no form fields beyond the note.
 - **FR-018** The panel never asks for the note before the player has accepted, and "skip" is always available.
-- **FR-019** Nation and archetype: when the player has neither, the panel does not block the save (see Open questions for the route); it never invents values for them.
+- **FR-019** Nation and archetype (Wendell's steer on `ebq-no-nation-1`, 2026-11-28: "A player who signs up with the map needs to have a way to complete their character creation. They should be able to keep the bar but they should have a constant prompt to finish their character creation"): a player who signed up through the map keeps the BAR even with no nation or archetype, so the BAR route is relaxed for notes tied to a quest. The panel never invents values. A persistent, non-blocking prompt to finish character creation shows on the map and the panel until they finish, linking to the existing creator; it can be walked past and never gates the quest or the save. Exact placement and wording of the prompt are not settled and go to Wendell's look.
 
 ### Checks
 
@@ -109,12 +109,11 @@ One Elder on the Heaven sect map offers one approved book quest, and the note th
 - `provenance_effects`: the quest comes from admin/books approved by a steward; the BAR earns the card by existing rules; no money or paywall touched.
 - `risks_and_tests`: see How we will know it failed.
 - `implementation_translation`: WA map action area plus openWebsite, a bars-engine panel route, three small API routes, one data file for lines and one for the link.
-- `decision_or_open_authority`: the two Open questions below; everything else stands on the record.
+- `decision_or_open_authority`: none open; his answers to `ebq-guest-note-1` and `ebq-no-nation-1` are in FR-017 and FR-019.
 
 ## Open questions
 
-- [NEEDS CLARIFICATION: what a guest keeps when they write a note without an account | board: ebq-guest-note-1]
-- [NEEDS CLARIFICATION: how a player with no nation or archetype saves the note | board: ebq-no-nation-1]
+None open. Both questions are answered: `ebq-guest-note-1` (B, FR-017) and `ebq-no-nation-1` (steer, FR-019).
 
 ## Reserved items
 
@@ -132,7 +131,7 @@ Prose and a person's name: the Elder's lines (FR-008, FR-009) and the authorship
 - [ ] FR-020 and FR-021 checks pass.
 - [ ] A picture of the Elder with her mark and of the offer panel, in a look row (no GitHub link on the row).
 - [ ] Cookie test result recorded (FR-003).
-- [ ] Anything only Wendell can confirm is on the board: lines, label, guest note, no-nation route.
+- [ ] Anything only Wendell can confirm is on the board: lines, label, and the look of the finish-your-character prompt.
 
 ## Out of scope
 
