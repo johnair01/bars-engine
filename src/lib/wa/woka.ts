@@ -65,6 +65,14 @@ export function isSectLook(texture: { id: string }): boolean {
 }
 
 /**
+ * Wendell, 2026-11-28: "players even guests shouldn't be able to play elders". The Elders stay in the catalog for
+ * NPC use, but no player can pick, save or be echoed one.
+ */
+export function isPlayableLook(texture: { id: string; kind?: string }): boolean {
+  return !(isSectLook(texture) && texture.kind === 'npc-elder')
+}
+
+/**
  * The woka catalog, with the Heaven sect looks appended when `catalog-sect.json` is present. Pass `sectPath: null`
  * to read the main catalog alone.
  */
@@ -119,7 +127,7 @@ export function wokaListFromCatalog(
   const defaultLookUrl =
     `${absolute('/api/woka/compose', publicUrl)}?body=${encodeURIComponent(bodyId)}` +
     `&clothes=${encodeURIComponent(clothesId)}${tall ? `&fh=${frameHeight}` : ''}`
-  const sectLooks = catalog.textures.filter(isSectLook)
+  const sectLooks = catalog.textures.filter((texture) => isSectLook(texture) && isPlayableLook(texture))
   const list: WokaList = {
     woka: {
       required: true,
@@ -246,7 +254,7 @@ export function resolveRequestedWoka(catalog: WokaCatalog, ids: string[]): WokaT
   for (const id of ids) {
     if (seen.has(id)) continue
     const texture = findTexture(catalog, id)
-    if (!texture) continue
+    if (!texture || !isPlayableLook(texture)) continue
     seen.add(id)
     textures.push(texture)
   }
@@ -276,7 +284,7 @@ export function resolveWokaForPlayer(
 
   if (typeof raw.waWokaId === 'string') {
     const explicit = findTexture(catalog, raw.waWokaId)
-    if (explicit) return explicit
+    if (explicit && isPlayableLook(explicit)) return explicit
   }
 
   const parsed = parseAvatarConfig(avatarConfig)
@@ -348,7 +356,7 @@ export function avatarConfigForTexture(
   existingAvatarConfig?: string | null,
 ): string | null {
   const texture = findTexture(catalog, id)
-  if (!texture) return null
+  if (!texture || !isPlayableLook(texture)) return null
 
   const raw = readRawConfig(existingAvatarConfig)
   if (isSectLook(texture)) {

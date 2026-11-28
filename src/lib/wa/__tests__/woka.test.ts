@@ -2,6 +2,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   avatarConfigForTexture,
+  isPlayableLook,
   isSectLook,
   loadWokaCatalog,
   requestedTextureIds,
@@ -122,6 +123,14 @@ const sectCatalog: WokaCatalog = {
       kind: 'npc-elder',
     },
     {
+      id: 'wa:sect:d01',
+      name: 'Rakivan Pyrelith',
+      path: '/wa/woka/sheets/sect/d01.png',
+      nationKey: 'pyrakanth',
+      archetypeKey: 'disciple',
+      kind: 'npc-disciple',
+    },
+    {
       id: 'wa:sect:guest-argyra-bold-heart',
       name: 'Guest · Argyra Bold Heart',
       path: '/wa/woka/sheets/sect/guest-argyra-bold-heart.png',
@@ -138,7 +147,7 @@ describe('wa heaven sect looks', () => {
     expect(list.woka.collections.map((collection) => collection.name)).toEqual(['Calrunia', 'Heaven sect'])
     expect(list.woka.collections[0].textures.some(isSectLook)).toBe(false)
     expect(list.woka.collections[1].textures.map((texture) => texture.id)).toEqual([
-      'wa:sect:shaman',
+      'wa:sect:d01',
       'wa:sect:guest-argyra-bold-heart',
     ])
   })
@@ -146,7 +155,7 @@ describe('wa heaven sect looks', () => {
   it('points the tall picker at the 64 px sheets', () => {
     const list = wokaListFromCatalog(sectCatalog, 'https://bars.test', undefined, 64)
     expect(list.woka.collections[1].textures[0].url).toBe(
-      'https://bars.test/wa/woka/sheets-tall/sect/shaman.png?fh=64',
+      'https://bars.test/wa/woka/sheets-tall/sect/d01.png?fh=64',
     )
   })
 
@@ -157,14 +166,25 @@ describe('wa heaven sect looks', () => {
       domainKey: 'leadership',
       waLayers: ['wa:body:masculine-tan'],
     })
-    const saved = JSON.parse(avatarConfigForTexture(sectCatalog, 'wa:sect:shaman', existing)!)
+    const saved = JSON.parse(avatarConfigForTexture(sectCatalog, 'wa:sect:d01', existing)!)
     expect(saved).toEqual({
       nationKey: 'lamenth',
       archetypeKey: 'still-point',
       domainKey: 'leadership',
-      waWokaId: 'wa:sect:shaman',
+      waWokaId: 'wa:sect:d01',
     })
-    expect(resolveWokaForPlayer(sectCatalog, JSON.stringify(saved))?.id).toBe('wa:sect:shaman')
+    expect(resolveWokaForPlayer(sectCatalog, JSON.stringify(saved))?.id).toBe('wa:sect:d01')
+  })
+
+  it('keeps the Elders away from every player, guests included', () => {
+    expect(isPlayableLook({ id: 'wa:sect:shaman', kind: 'npc-elder' })).toBe(false)
+    const list = wokaListFromCatalog(sectCatalog, 'https://bars.test')
+    expect(list.woka.collections.flatMap((collection) => collection.textures).some((t) => t.id === 'wa:sect:shaman')).toBe(
+      false,
+    )
+    expect(avatarConfigForTexture(sectCatalog, 'wa:sect:shaman', null)).toBeNull()
+    expect(resolveRequestedWoka(sectCatalog, ['wa:sect:shaman'])).toEqual([])
+    expect(resolveWokaForPlayer(sectCatalog, JSON.stringify({ waWokaId: 'wa:sect:shaman' }))).toBeNull()
   })
 
   it('reads the shipped sect catalog beside the main one', () => {
