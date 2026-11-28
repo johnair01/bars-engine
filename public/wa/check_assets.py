@@ -2,6 +2,7 @@
 
 usage: python3 check_assets.py <map dir> [--lang dojo-language.json]
        python3 check_assets.py --woka sprites/monk-woka.png [...]
+       python3 check_assets.py --woka --fh 64 woka/sheets-tall/sect/*.png   (tall sheets for the wa-tall fork)
        (generators call check_map(), check_language(), check_woka() directly, before writing)
 
 The rules are written out in docs/WA_ASSET_CONTRACT.md. What is checked here is the part a machine can
@@ -20,6 +21,8 @@ PNG_SIG = b"\x89PNG\r\n\x1a\n"
 # Tiled packs three flags into the high bits of a gid; the tile number is the rest.
 GID_MASK = 0x0FFFFFFF
 WOKA_W, WOKA_H, WOKA_FRAMES, WOKA_FACINGS = 96, 128, 3, 4
+# The wa-tall play fork reads ?fh=64 and cuts 32x64 cells, so its sheets are twice as tall.
+WOKA_FRAME_HEIGHTS = (32, 64)
 
 
 def png_size(path):
@@ -129,9 +132,15 @@ def check_map(tmj, map_dir):
     return errs
 
 
-def check_woka(paths):
-    """Walkers are a fixed layout: 3 frames across, 4 facings down, left, right, up."""
+def check_woka(paths, frame_height=32):
+    """Walkers are a fixed layout: 3 frames across, 4 facings down, left, right, up.
+
+    frame_height 32 is stock WorkAdventure (96x128). 64 is the wa-tall fork's ?fh=64 cell (96x256).
+    """
     errs = []
+    if frame_height not in WOKA_FRAME_HEIGHTS:
+        return [f"frame height {frame_height} is not one WorkAdventure reads: use one of {WOKA_FRAME_HEIGHTS}"]
+    want_h = WOKA_FACINGS * frame_height
     for path in paths:
         if not os.path.isfile(path):
             errs.append(f"{path} is missing: the map names a walker that does not exist")
@@ -141,9 +150,9 @@ def check_woka(paths):
         except ValueError as error:
             errs.append(f"{path} cannot be read as a PNG: {error}")
             continue
-        if (w, h) != (WOKA_W, WOKA_H):
-            errs.append(f"{os.path.basename(path)} is {w}x{h}: WorkAdventure walkers are {WOKA_W}x{WOKA_H} "
-                        f"({WOKA_FRAMES} frames x {WOKA_FACINGS} facings, 32 px each)")
+        if (w, h) != (WOKA_W, want_h):
+            errs.append(f"{os.path.basename(path)} is {w}x{h}: WorkAdventure walkers at frame height {frame_height} "
+                        f"are {WOKA_W}x{want_h} ({WOKA_FRAMES} frames x {WOKA_FACINGS} facings, 32x{frame_height} px each)")
     return errs
 
 
@@ -184,7 +193,17 @@ def main(argv):
         return 2
     errs = []
     if argv[0] == "--woka":
-        errs = check_woka([a for a in argv[1:] if not a.startswith("--")])
+        rest = argv[1:]
+        frame_height = 32
+        if "--fh" in rest:
+            i = rest.index("--fh")
+            try:
+                frame_height = int(rest[i + 1])
+            except (IndexError, ValueError):
+                print("--fh needs a number: 32 or 64")
+                return 2
+            rest = rest[:i] + rest[i + 2:]
+        errs = check_woka([a for a in rest if not a.startswith("--")], frame_height)
     else:
         map_dir = os.path.abspath(argv[0])
         lang = None
