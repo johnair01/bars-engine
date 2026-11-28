@@ -1,11 +1,14 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
+import reactPlugin from "eslint-plugin-react";
+import reactHooksPlugin from "eslint-plugin-react-hooks";
 
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   {
+    plugins: { react: reactPlugin, "react-hooks": reactHooksPlugin },
     rules: {
       "@typescript-eslint/no-explicit-any": "warn",
       "@typescript-eslint/no-unused-vars": "warn",
@@ -28,8 +31,12 @@ const eslintConfig = defineConfig([
     // Agent worktrees and generated files:
     ".claude/**",
     "prisma/generated/**",
+    // The MCP Apps client, vendored as one string by scripts/mcp/vendor-ext-apps.mjs.
+    "src/lib/board/look-app/ext-apps-bundle.generated.ts",
     // Bundles that `npm run build` writes into public/ (gitignored; minified, not project source):
     "public/ontology-game/**",
+    // The inkjs runtime copied beside the Lantern Walk notices (minified vendor file):
+    "public/wa/lantern-walk/ink.js",
     // Vendor / third-party dirs:
     "LibreSprite/**",
     "backend/.venv/**",

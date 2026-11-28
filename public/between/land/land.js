@@ -42,7 +42,6 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as skClone } from "three/addons/utils/SkeletonUtils.js";
 import { buildHollow, mergeStatic, mergeByParent, rng, hash } from "../hollow.js";
 import { installPaint } from "../paint.js";
-import { stance, clipWeights, FADE, CRATE_SIT, SEAT_PAD } from "../stance.js";
 import { read, sheet, locations } from "../../calrunia/episode-sheet.js";
 import { plan, strongStart, secretsHere, takeHome, friendHere } from "./place.js";
 import { withDraft, people } from "../../calrunia/episode-draft.js";
@@ -51,7 +50,7 @@ import * as FF from "./friends-fire.js";
 import * as FS from "./fire-song.js";
 import * as CH from "./chamber.js";
 import { makeCultSeated } from "./cult-seat.js";
-import { cultPick } from "../cult/pick.js";
+import { cultPick, cultLook } from "../cult/pick.js";
 import { kept as keptPieces, SAMPLE as KEPT_SAMPLE } from "../kept.js";
 import { mountRoom, densityOf, STATES } from "../block-room.js";
 import { mountRoad } from "./road.js";
@@ -83,7 +82,7 @@ const step = m => { const e = $("#loadStep"); if (e) e.textContent = m; };
 const renderer = new THREE.WebGLRenderer({ antialias: !LOW, powerPreference: "high-performance" });
 renderer.setPixelRatio(Math.min(devicePixelRatio, LOW ? 1.5 : 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = ROAD ? 1.45 : 1.1;
 $("#stage").appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
@@ -366,7 +365,7 @@ function friendOf(md, charge) {
 }
 
 /* ===================================================================================================
-   The figure: the Between's own (wardrobe.js), carrying the round's toolbag
+   The figure: the cultivation figure (cult/), carrying the round's toolbag
    =================================================================================================== */
 function toolbagGroup(M) {
   const g = new THREE.Group();
@@ -384,30 +383,7 @@ function toolbagGroup(M) {
   g.scale.setScalar(0.82);
   return g;
 }
-/* Sitting on what is under you (the Friends' Fire's crates): stance.js's CRATE_SIT bent over whatever the clips left,
-   eased in by w, and the hips brought to rest SEAT_PAD over the seat's top, measured each frame as garden.js does, so any
-   build lands on the crate. `lean` tips the chest forward a little more (a laugh, a listen). */
-function seatPoser(obj, holder) {
-  const bones = {}; for (const n of ["hips", "hipL", "hipR", "kneeL", "kneeR", "shoulderL", "shoulderR", "elbowL", "elbowR", "spine", "neck"]) { const b = obj.getObjectByName(n); if (b) bones[n] = { b, q: b.quaternion.clone() }; }
-  const hipsY = bones.hips ? bones.hips.b.position.y : 0;
-  const qe = new THREE.Quaternion(), tq = new THREE.Quaternion(), eu = new THREE.Euler(), sv = V(0, 0, 0);
-  let w = 0;
-  return {
-    bones,
-    get w() { return w; },
-    apply(dt, want, seatTop, T, lean = 0, strum = 0) {
-      w += ((want ? 1 : 0) - w) * Math.min(1, dt * 5); if (!want && w < 0.01) w = 0;
-      if (!bones.hipL || w <= 0) return;
-      for (const [n, x, y, z] of CRATE_SIT) { const B = bones[n]; if (!B) continue;
-        let bx = x; if (n === "spine") bx += lean + Math.sin(T * 1.4) * 0.025; if (n === "neck") bx -= lean * 0.6; if (n === "elbowR") bx += Math.sin(T * 14) * 0.18 * strum;
-        tq.copy(B.q).multiply(qe.setFromEuler(eu.set(bx, y, z, "XYZ"))); B.b.quaternion.slerp(tq, w); }
-      const hb = bones.hips.b, cur = hb.position.y; hb.position.y = hipsY; holder.updateMatrixWorld(true);
-      const hw = hb.getWorldPosition(sv).y - holder.position.y, sy = hb.parent.getWorldScale(sv).y || 1;
-      hb.position.y = cur + (hipsY - (hw - (seatTop + SEAT_PAD)) / sy - cur) * w;
-    },
-  };
-}
-/* The friends round the fire: Average Dusk in each seat's look, sat on their crates, breathing; Oriel holds the guitar. */
+/* The friends round the fire: the cultivation figure in each seat's outfit, sat on their crates, breathing; Oriel holds the guitar. */
 async function makeFriends(ff) {
   const out = []; let i = 0;
   for (const seat of FF.SEATS) { if (seat.who === "you") continue;
@@ -437,9 +413,11 @@ async function makeCultFigure(M) {
 }
 /* the cultivation walker, wrapped in makeFigure's shape. The pack is an empty group on the back; the road hangs its bundle there. */
 async function makeRoadFigure() {
-  let who = Q.get("who"); if (who !== "m" && who !== "f") { try { who = sessionStorage.getItem("hj-who"); } catch (e) { who = null; } }
+  const picked = cultLook();   // the figure she made at the mirror walks the road (hj-character-creator-1 A, hj-comb-look-1 A)
+  let who = Q.get("who"); if (who !== "m" && who !== "f") who = picked.body; if (who !== "m" && who !== "f") { try { who = sessionStorage.getItem("hj-who"); } catch (e) { who = null; } }
   const { makeWalker } = await import("../cult/walker.js");   // loaded only on the road, so other places do not fetch the cult bodies
-  const W = await makeWalker({ who: who === "m" ? "m" : "f", outfit: "B2h", underwrap: true });
+  const { body: _b, outfit: _o, ...look } = picked;           // the road keeps its travel robe; build, skin, height and hair come from the mirror
+  const W = await makeWalker({ who: who === "m" ? "m" : "f", outfit: "B2h", underwrap: true, look });
   scene.add(W.holder);
   const bag = new THREE.Group(); bag.position.set(0, 0.92, -0.16); W.holder.add(bag);
   const { packGroup } = await import("./pack.js"); bag.add(packGroup(THREE));   // a bundle, not the toolbag's box
@@ -573,7 +551,7 @@ async function build() {
     state.fog = state.ch.fog; state.flies = null; state.rain = null;
   } else {
   // the forest (the Wood land) under the week's weather; dusk, green through the canopy
-  state.fog = scene.fog = new THREE.FogExp2(0x4c5c58, 0.042); scene.background = new THREE.Color(0x4c5c58);
+  state.fog = scene.fog = new THREE.FogExp2(0x4c5c58, ROAD ? 0.022 : 0.042); scene.background = new THREE.Color(0x4c5c58);
   state.sky = duskSky(V(-0.4, 0.15, -1), 0x3a4440, 0x8a9888, 0x4a4660, 0x9ab890);
   state.hemi = new THREE.HemisphereLight(0xa8c0c8, 0x3c4030, 1.6); scene.add(state.hemi);
   const dusk = new THREE.DirectionalLight(0xc0dcc0, 1.4); dusk.position.set(-6, 10, -14); scene.add(dusk);
@@ -602,7 +580,11 @@ async function build() {
     });
   }
   if (has("sounding-stump")) stump(M, V(0, groundH(0, 0), 0));
-  if (has("music-bar")) musicBar();
+  if (has("music-bar")) {
+    const before = scene.children.length; musicBar();
+    /* the road's walk reads the road, not the song: the hanging staff and its notes crossed the caption and the view (Wendell on ep0-walk-look-2, "muddy") */
+    if (ROAD) for (const o of scene.children.slice(before)) o.visible = false;
+  }
   // the forest beyond, kept off the way in and the arch
   const away = (x, z) => (Math.abs(x) < 3.2 && z > 4 && z < 14) || Math.hypot(x - ARCH.x, z - ARCH.z) < 3.5 || (Math.abs(x + Math.max(0, -z - CLR) * 0.25) < 2.6 && z < -CLR + 2 && z > -CLR - 12);
   for (let i = 0, n = LOW ? 55 : 95; i < n; i++) { const a = r() * 6.28, d = CLR + 3.5 + Math.pow(r(), 0.8) * 30, x = Math.cos(a) * d, z = Math.sin(a) * d; if (away(x, z)) continue;
@@ -1112,7 +1094,7 @@ function frame() {
   // the rain stops where a song is played to its end; the light warms a little
   const rk = Math.min(state.done ? 0 : 1, state.block ? state.block.rain() : 1); state.rainK += (rk - state.rainK) * Math.min(1, dt * 0.5);
   if (state.rain) { state.rain.mat.opacity = 0.32 * state.rainK; state.rain.lines.visible = state.rainK > 0.02; if (state.rain.lines.visible) state.rain.update(T, me.pos); }
-  if (state.fog && !SHX && !FFX) { state.fog.density = 0.03 + 0.012 * state.rainK + (state.block ? state.block.fogAdd() : 0); if (state.warm) state.warm.intensity = (0.5 + (1 - state.rainK) * 0.9) * (state.block ? state.block.lightK() : 1); }
+  if (state.fog && !SHX && !FFX) { state.fog.density = (ROAD ? 0.016 : 0.03) + 0.012 * state.rainK + (state.block ? state.block.fogAdd() : 0); if (state.warm) state.warm.intensity = (0.5 + (1 - state.rainK) * 0.9) * (state.block ? state.block.lightK() : 1); }
   if (state.block) state.block.frame(dt, T);
   if (state.ch) state.ch.frame(dt, T);
   if (state.flies) state.flies.material.opacity = 0.65 + Math.sin(T * 1.7) * 0.25;
@@ -1129,6 +1111,10 @@ function frame() {
     await build();
     // previews: stand at the stump, or open with the song done
     if (Q.get("at") === "stump") { me.pos.set(0, 0, STUMP_R + 0.6); me.yaw = Math.PI; camYaw = 0.35; }
+    if (ROAD && /^r[1-4]$/.test(Q.get("at") || "")) {   // the road's four stops for the looks: the arch end, the bend, the letter, the road's far end
+      const stop = { r1: [7.6, Math.PI], r2: [6.4, Math.PI], r3: [4.6, Math.PI], r4: [1.6, Math.PI] }[Q.get("at")], rz = stop[0];
+      me.pos.set(state.road.roadX(rz), 0, rz); me.yaw = stop[1]; camYaw = 0;
+    }
     if (Q.get("at") === "out") { me.pos.set(0, 0, -CLR + 1.6); me.yaw = Math.PI; camYaw = 0; }
     if (SHX && Q.get("at") === "balance") { me.pos.set(SH.BALANCE.x + 0.35, 0, SH.BALANCE.z + 1.05); me.yaw = Math.PI; camYaw = 0.5; }
     if (SHX && Q.get("at") === "bridge") { me.pos.set(SH.BRIDGE_END.x + 0.6, 0, SH.BRIDGE_END.z + 0.2); me.yaw = -Math.PI / 2; camYaw = -1.0; }
@@ -1172,7 +1158,7 @@ function frame() {
     $("#loading").classList.add("gone"); setTimeout(() => { $("#loading").hidden = true; }, 900);
     $("#hud").hidden = false;
     if (WALK && PLACE === "clearing" && !Q.get("at")) caption("The first of four lands their charge made: this clearing, then the Scale-House, the Friends' Fire and the keeping chamber.", 7);
-    for (const s of state.ep.start) caption(s, Math.max(5, s.split(" ").length * 0.38));
+    if (!ROAD) for (const s of state.ep.start) caption(s, Math.max(5, s.split(" ").length * 0.38));
     if (WALK && CHX) caption("The arch you came in by leads home to the nook, and on to the Hollow, whenever you are done here.", 6);
     if (CHX && !state.block) caption(state.kept.length ? "The keeping chamber. What the cold left stands here, in the order it cleared." : "The keeping chamber, still bare. What the cold leaves when a block clears will stand here.", 6);
     if (FFX) { caption("The road home, at the homeroom's rim.", 5); caption("Round the fire, someone is tuning a guitar, and the others laugh at something said.", 6); }
