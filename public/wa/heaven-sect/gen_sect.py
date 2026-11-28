@@ -455,7 +455,7 @@ RAILL = {}     # hall id -> {'dark': [...], 'lit': [...]} tile layers, and the a
 if RAIL:
     ry, rx0 = RAIL['y'], RAIL['x0']
     for k, h in enumerate(RAIL['halls']):
-        x = rx0 + 2 * k
+        x = RAIL['xs'][k] if RAIL.get('xs') else rx0 + 2 * k   # 'xs': lantern columns, so the rail can stand either side of the gate and leave its way clear
         for dx in (0, 1):
             if blocked(x + dx, ry): problems.append(f'lantern rail square {x + dx},{ry} is not free')
         dark, lit = [0] * N, [0] * N
