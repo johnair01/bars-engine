@@ -51,8 +51,8 @@ shouldn't be able to play elders", and the appearance "follows the woka steps").
 Players build a sect appearance in the woka steps instead. `layers/catalog-sect.json` lists the sect parts in
 `woka/sect-parts/`, all 96x256 for the tall cell:
 
-- **body:** 12 body types, female and male in six skin tones. The face and eyes are drawn in the body, as the
-  sorceress parts do, so there is no eyes step.
+- **body:** 12 body types, female and male in six skin tones. The face and eyes are drawn in the body, so there is
+  no eyes step.
 - **hair:** 5 styles in 5 colours.
 - **clothes:** robe, gown, tunic and cloak in the five nation colours. Choosing one never changes the player's
   nation.
@@ -64,9 +64,10 @@ Players build a sect appearance in the woka steps instead. `layers/catalog-sect.
 
 `loadWokaLayerCatalog()` appends these parts, and `loadWokaLayerCatalog(path, null)` reads the main parts alone. The
 parts are split from the kit by `wa-sprites/tools/sect_layers.py` in the project files. The steps list the sect parts
-only. The Argyran sorceress parts are drawn on a slimmer figure with a smaller head, so any mix of the two sets
-misaligns. The sorceress stays whole in the first step (`ARGYRAN_DEFAULT_LOOK`), and its parts stay in `catalog.json`
-so saved looks still resolve.
+only. The first step offers two starter looks, `STARTER_LOOKS` in `src/lib/wa/woka.ts`: a female and a male sect
+disciple, each saved as its sect parts. The Argyran sorceress look and its parts were removed on 2026-11-28
+(Wendell: "we can totally lose the sorceress Argyran"). A guest or a saved look that still names them opens as the
+male starter or as the matching sect parts (`RETIRED_LAYER_IDS` in `layer-catalog.ts`).
 
 ```sh
 python3 public/wa/check_assets.py --woka public/wa/woka/sheets/sect/*.png

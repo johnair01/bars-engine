@@ -86,12 +86,39 @@ export function findLayerTexture(
   return undefined
 }
 
+/**
+ * The Argyran sorceress parts, retired on 2026-11-28 (Wendell: "we can totally lose the sorceress Argyran"), and the
+ * Heaven sect part that now stands in for each, so a look saved with them still opens. null drops the part.
+ */
+const RETIRED_LAYER_IDS: Record<string, string | null> = {
+  'wa:body:masculine-tan': 'wa:body:sect-male-skin3',
+  'wa:hair:topknot-black': 'wa:hair:sect-topknot-black',
+  'wa:hair:topknot-brown': 'wa:hair:sect-topknot-brown',
+  'wa:hair:topknot-auburn': 'wa:hair:sect-topknot-rust',
+  'wa:hair:topknot-silver': 'wa:hair:sect-topknot-silver',
+  'wa:clothes:argyra:ceremonial': 'wa:clothes:sect-robe-argyra',
+  'wa:accessory:bold-heart-sorceress': null,
+}
+
+export function isRetiredLayerId(id: string): boolean {
+  return id in RETIRED_LAYER_IDS
+}
+
+/** Swap retired part ids for the parts that replaced them. */
+export function currentLayerIds(ids: string[]): string[] {
+  return ids.flatMap((id) => {
+    if (!isRetiredLayerId(id)) return [id]
+    const next = RETIRED_LAYER_IDS[id]
+    return next ? [next] : []
+  })
+}
+
 export function layerTexturesForIds(
   catalog: WokaLayerCatalog,
   ids: string[],
 ): WokaLayerTexture[] | null {
   const byPart = new Map<WokaLayerPart, WokaLayerTexture>()
-  for (const id of ids) {
+  for (const id of currentLayerIds(ids)) {
     const texture = findLayerTexture(catalog, id)
     if (!texture) return null
     if (byPart.has(texture.part)) return null

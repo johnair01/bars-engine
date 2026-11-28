@@ -1,7 +1,7 @@
 {
   "version": 1,
   "collection": "Heaven sect",
-  "about": "Heaven sect player parts, split from the sect style kit (recipe/sect/players.py) into the six WorkAdventure layers by wa-sprites/tools/sect_layers.py. 96 x 256 sheets, 32 x 64 cells, for the wa-tall fork (?fh=64). No eyes part: the eyes are drawn in the body, as the sorceress parts do. Long hair and the braid are in the hat step, so their tails draw over the clothes.",
+  "about": "Heaven sect player parts, split from the sect style kit (recipe/sect/players.py) into the six WorkAdventure layers by wa-sprites/tools/sect_layers.py. 96 x 256 sheets, 32 x 64 cells, for the wa-tall fork (?fh=64). No eyes part: the eyes are drawn in the body. Long hair and the braid are in the hat step, so their tails draw over the clothes.",
   "license": "CC0",
   "frameHeight": 64,
   "order": [

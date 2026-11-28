@@ -16,6 +16,7 @@ import { parseAvatarConfig, type AvatarConfig } from '@/lib/avatar-utils'
 import {
   WOKA_LAYER_ORDER,
   findLayerTexture,
+  isRetiredLayerId,
   isSectPart,
   layerTexturesForIds,
   type WokaLayerCatalog,
@@ -99,18 +100,32 @@ function absolute(pathOrUrl: string, publicUrl: string): string {
 }
 
 /**
- * The one whole-character choice the picker offers (Wendell, 2026-11-25: "the artifacts from the other WOKA need to
- * go so we're only building from parts that actually work"). It is not a sheet of its own: it stands for the tan
- * Argyran body in the ceremonial robe, so choosing it is the same as building that look from the parts.
+ * The whole-character choices in the picker's first step. Neither is a sheet of its own: each stands for a set of
+ * Heaven sect parts, so choosing one is the same as building that look in the steps. Wendell, 2026-11-28: "we can
+ * totally lose the sorceress Argyran", so these replaced the Argyran sorceress look.
  */
-export const ARGYRAN_DEFAULT_LOOK = {
-  id: 'wa:look:argyran-sorceress',
-  name: 'Argyran Sorceress',
-  layerIds: ['wa:body:masculine-tan', 'wa:clothes:argyra:ceremonial'],
-} as const
+export const STARTER_LOOKS = [
+  {
+    id: 'wa:look:sect-disciple-female',
+    name: 'Sect disciple · Female',
+    layerIds: ['wa:body:sect-female-skin3', 'wa:hair:sect-bun-black', 'wa:clothes:sect-robe-argyra'],
+  },
+  {
+    id: 'wa:look:sect-disciple-male',
+    name: 'Sect disciple · Male',
+    layerIds: ['wa:body:sect-male-skin3', 'wa:hair:sect-topknot-black', 'wa:clothes:sect-robe-argyra'],
+  },
+] as const
 
-export function isArgyranDefaultLook(id: string): boolean {
-  return id === ARGYRAN_DEFAULT_LOOK.id
+/** The retired Argyran sorceress look. A guest's browser may still send it, so it opens as the male starter. */
+const RETIRED_LOOKS: Record<string, string> = {
+  'wa:look:argyran-sorceress': 'wa:look:sect-disciple-male',
+}
+
+/** The parts a whole-look id stands for, or null when the id is not a starter look. */
+export function starterLookLayerIds(id: string): string[] | null {
+  const look = STARTER_LOOKS.find((item) => item.id === (RETIRED_LOOKS[id] ?? id))
+  return look ? [...look.layerIds] : null
 }
 
 export function wokaListFromCatalog(
@@ -126,20 +141,20 @@ export function wokaListFromCatalog(
   // pusher zod schema (wokaList = z.record(wokaPartType)).
   const tall = frameHeight !== 32
   const withFh = (p: string) => (tall ? p.replace('/woka/sheets/', '/woka/sheets-tall/') : p) + (tall ? `?fh=${frameHeight}` : '')
-  const [bodyId, clothesId] = ARGYRAN_DEFAULT_LOOK.layerIds
-  const defaultLookUrl =
-    `${absolute('/api/woka/compose', publicUrl)}?body=${encodeURIComponent(bodyId)}` +
-    `&clothes=${encodeURIComponent(clothesId)}${tall ? `&fh=${frameHeight}` : ''}`
+  const starterLookUrl = (layerIds: readonly string[]) =>
+    `${absolute('/api/woka/compose', publicUrl)}?` +
+    layerIds.map((id) => `${id.split(':')[1]}=${encodeURIComponent(id)}`).join('&') +
+    (tall ? `&fh=${frameHeight}` : '')
   const list: WokaList = {
     woka: {
       required: true,
       collections: [
         {
-          name: layers ? 'Argyra' : catalog.collection,
-          // With the layer catalog present the picker offers one whole look, the Argyran sorceress, and the parts.
-          // Without it (older callers and tests) the preset sheets are still listed.
+          name: layers ? 'Heaven sect' : catalog.collection,
+          // With the layer catalog present the picker offers the starter looks and the parts. Without it (older
+          // callers and tests) the preset sheets are still listed.
           textures: layers
-            ? [{ id: ARGYRAN_DEFAULT_LOOK.id, name: ARGYRAN_DEFAULT_LOOK.name, url: defaultLookUrl }]
+            ? STARTER_LOOKS.map((look) => ({ id: look.id, name: look.name, url: starterLookUrl(look.layerIds) }))
             : catalog.textures
                 .filter((texture) => !isSectLook(texture))
                 .map((texture) => ({
@@ -159,11 +174,8 @@ export function wokaListFromCatalog(
         url: withFh(absolute(texture.path, publicUrl)),
       }))
     for (const part of WOKA_LAYER_ORDER) {
-      // Wendell, 2026-11-25: "show just the argyran parts", so only parts drawn for the tall cell are offered.
-      // 2026-11-28 ("How do we smooth the rough edges?"): the sorceress parts are drawn on a slimmer, smaller-headed
-      // figure than the sect parts, so any mix of the two sets misaligns. The steps offer the sect parts alone, and
-      // the sorceress stays whole in the first step (ARGYRAN_DEFAULT_LOOK). A part type with no sect art (eyes) is
-      // left out.
+      // Only parts drawn for the tall cell are offered, which since 2026-11-28 means the Heaven sect parts. A part
+      // type with no sect art (eyes) is left out.
       const sect = layers.parts[part].filter(isSectPart)
       const collections = sect.length > 0 ? [{ name: `Heaven sect · ${part}`, textures: listed(sect) }] : []
       if (collections.length === 0) continue
@@ -171,14 +183,6 @@ export function wokaListFromCatalog(
     }
   }
   return list
-}
-
-/**
- * A layer part drawn for the tall Argyran sorceress. The files live in public/wa/woka/sorceress/. They stay in the
- * catalog so the Argyran whole look and saved selections resolve, but the picker steps no longer list them.
- */
-export function isArgyranPart(texture: { path: string }): boolean {
-  return texture.path.includes('/woka/sorceress/')
 }
 
 export function textureId(nationKey: string, archetypeKey: string): string {
@@ -225,11 +229,12 @@ export function resolveRequestedCharacter(
   layers: WokaLayerCatalog,
   ids: string[],
 ): { textures: Array<WokaTexture | WokaLayerTexture>; valid: boolean } {
-  if (ids.some(isArgyranDefaultLook)) {
-    const textures = layerTexturesForIds(layers, [...ARGYRAN_DEFAULT_LOOK.layerIds])
+  const starter = ids.map(starterLookLayerIds).find(Boolean)
+  if (starter) {
+    const textures = layerTexturesForIds(layers, starter)
     return { textures: textures ?? [], valid: Boolean(textures) }
   }
-  const hasLayerId = ids.some((id) => Boolean(findLayerTexture(layers, id)))
+  const hasLayerId = ids.some((id) => Boolean(findLayerTexture(layers, id)) || isRetiredLayerId(id))
   if (hasLayerId) {
     const textures = layerTexturesForIds(layers, ids)
     return { textures: textures ?? [], valid: Boolean(textures) }

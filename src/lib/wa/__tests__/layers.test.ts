@@ -14,7 +14,7 @@ import {
   loadWokaCatalog,
   resolveWokaLayersForPlayer,
   wokaListFromCatalog,
-  ARGYRAN_DEFAULT_LOOK,
+  STARTER_LOOKS,
   resolveRequestedCharacter,
 } from '../woka'
 
@@ -38,8 +38,7 @@ describe('woka layer catalog', () => {
 
   it('offers only the Heaven sect parts in the steps, so every mix lines up', () => {
     const list = wokaListFromCatalog(presets, 'https://bars.test', layers)
-    // Wendell, 2026-11-25: "show just the argyran parts"; 2026-11-28: the sect appearance "follows the woka steps", and
-    // the sorceress parts, drawn on another figure, stay whole in the first step so they can't be mixed in.
+    // Wendell, 2026-11-28: the sect appearance "follows the woka steps", and "we can totally lose the sorceress Argyran".
     expect(Object.keys(list)).toEqual(['woka', 'body', 'hair', 'clothes', 'hat', 'accessory'])
     for (const part of ['body', 'hair', 'clothes', 'hat', 'accessory'] as const) {
       expect(list[part]!.collections.map((collection) => collection.name)).toEqual([`Heaven sect · ${part}`])
@@ -50,19 +49,37 @@ describe('woka layer catalog', () => {
     expect(list.body.required).toBe(true)
   })
 
-  it('offers one whole look, the Argyran sorceress, instead of the 40 preset sheets', () => {
+  it('offers the two sect starter looks instead of the 40 preset sheets', () => {
     const list = wokaListFromCatalog(presets, 'https://bars.test', layers, 64)
     const textures = list.woka.collections[0].textures
-    expect(textures).toHaveLength(1)
-    expect(textures[0].id).toBe(ARGYRAN_DEFAULT_LOOK.id)
-    expect(textures[0].url).toContain('/api/woka/compose?body=wa%3Abody%3Amasculine-tan')
-    expect(textures[0].url).toContain('&fh=64')
+    expect(textures.map((texture) => texture.id)).toEqual(['wa:look:sect-disciple-female', 'wa:look:sect-disciple-male'])
+    expect(textures[1].url).toBe(
+      'https://bars.test/api/woka/compose?body=wa%3Abody%3Asect-male-skin3&hair=wa%3Ahair%3Asect-topknot-black' +
+        '&clothes=wa%3Aclothes%3Asect-robe-argyra&fh=64',
+    )
+    for (const look of STARTER_LOOKS) expect(layerTexturesForIds(layers, [...look.layerIds]), look.id).not.toBeNull()
   })
 
-  it('reads a guest pick of that look back as its two parts', () => {
-    const r = resolveRequestedCharacter(presets, layers, [ARGYRAN_DEFAULT_LOOK.id])
+  it('reads a guest pick of a starter look back as its parts', () => {
+    const r = resolveRequestedCharacter(presets, layers, ['wa:look:sect-disciple-female'])
     expect(r.valid).toBe(true)
-    expect(r.textures.map((t) => t.id)).toEqual([...ARGYRAN_DEFAULT_LOOK.layerIds])
+    expect(r.textures.map((t) => t.id)).toEqual([...STARTER_LOOKS[0].layerIds])
+  })
+
+  it('opens the retired Argyran sorceress as the sect parts that replaced it', () => {
+    const guest = resolveRequestedCharacter(presets, layers, ['wa:look:argyran-sorceress'])
+    expect(guest.valid).toBe(true)
+    expect(guest.textures.map((t) => t.id)).toEqual([...STARTER_LOOKS[1].layerIds])
+
+    const saved = JSON.stringify({
+      waLayers: ['wa:body:masculine-tan', 'wa:hair:topknot-auburn', 'wa:clothes:argyra:ceremonial', 'wa:accessory:bold-heart-sorceress'],
+    })
+    expect(resolveWokaLayersForPlayer(layers, saved)?.map((texture) => texture.id)).toEqual([
+      'wa:body:sect-male-skin3',
+      'wa:hair:sect-topknot-rust',
+      'wa:clothes:sect-robe-argyra',
+    ])
+    expect(WOKA_LAYER_ORDER.some((part) => layers.parts[part].some((t) => t.path.includes('/woka/sorceress/')))).toBe(false)
   })
 
   it('seeds clothes, hat, and sash from nation x archetype', () => {
@@ -125,7 +142,7 @@ describe('layer persistence', () => {
   })
 
   it('saves a look for a player with no nation or archetype, without inventing a sheet', () => {
-    const ids = ['wa:body:masculine-tan', 'wa:clothes:argyra:ceremonial']
+    const ids = ['wa:body:sect-male-skin3', 'wa:clothes:sect-robe-argyra']
     const config = avatarConfigForLayers(layers, ids, null)
     expect(config).toBeTruthy()
     const parsed = JSON.parse(config!)
