@@ -177,9 +177,13 @@ describe('wa heaven sect parts in the woka steps', () => {
 
   it('ships body types, hair, clothes, hats and accessories for the sect', () => {
     expect(sectIds('body')).toHaveLength(12)
-    expect(sectIds('hair')).toHaveLength(35)
+    expect(sectIds('hair')).toHaveLength(25)
     expect(sectIds('clothes')).toHaveLength(20)
-    expect(sectIds('hat')).toHaveLength(4)
+    // four hats, plus long hair and the braid in five colours: their tails hang over the clothes, and WorkAdventure
+    // draws the hat step over the clothes but the hair step under them
+    expect(sectIds('hat')).toHaveLength(14)
+    expect(sectIds('hat')).toContain('wa:hat:sect-braid-rust')
+    expect(sectIds('hair').some((id) => /sect-(long|braid)-/.test(id))).toBe(false)
     expect(sectIds('accessory')).toHaveLength(11)
     expect(sectIds('eyes')).toHaveLength(0)
     const all = WOKA_LAYER_ORDER.flatMap((part) => layers.parts[part])
@@ -194,12 +198,12 @@ describe('wa heaven sect parts in the woka steps', () => {
   it('offers each sect part as its own collection in its step', () => {
     const list = wokaListFromCatalog(catalog, 'https://bars.test', layers, 64)
     for (const part of ['body', 'hair', 'clothes', 'hat', 'accessory'] as const) {
-      const sect = list[part]?.collections.find((collection) => collection.name === `Heaven sect · ${part}`)
-      expect(sect?.textures.map((texture) => texture.id)).toEqual(sectIds(part))
+      expect(list[part]?.collections.map((collection) => collection.name)).toEqual([`Heaven sect · ${part}`])
+      expect(list[part]?.collections[0].textures.map((texture) => texture.id)).toEqual(sectIds(part))
     }
     expect(list.eyes).toBeUndefined()
     expect(list.body?.required).toBe(true)
-    expect(list.body?.collections.find((c) => c.name === 'Heaven sect · body')?.textures[0].url).toBe(
+    expect(list.body?.collections[0].textures[0].url).toBe(
       'https://bars.test/wa/woka/sect-parts/body/female-skin1.png?fh=64',
     )
   })

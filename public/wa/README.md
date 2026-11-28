@@ -53,17 +53,20 @@ Players build a sect appearance in the woka steps instead. `layers/catalog-sect.
 
 - **body:** 12 body types, female and male in six skin tones. The face and eyes are drawn in the body, as the
   sorceress parts do, so there is no eyes step.
-- **hair:** 7 styles in 5 colours.
+- **hair:** 5 styles in 5 colours.
 - **clothes:** robe, gown, tunic and cloak in the five nation colours. Choosing one never changes the player's
   nation.
-- **hat:** straw hat, headband, hairpin and crown.
+- **hat:** straw hat, headband, hairpin and crown, plus long hair and the braid in 5 colours. WorkAdventure stacks
+  the steps body, eyes, hair, clothes, hat, accessory, so hair drawn in the hair step would hide its tail under the
+  clothes. In the hat step the tail draws over them, as the style kit draws it. A player with long hair or the braid
+  can't also wear a hat.
 - **accessory:** 11 held items.
 
 `loadWokaLayerCatalog()` appends these parts, and `loadWokaLayerCatalog(path, null)` reads the main parts alone. The
-parts are split from the kit by `wa-sprites/tools/sect_layers.py` in the project files. WorkAdventure stacks the
-steps body, eyes, hair, clothes, hat, accessory, so a long braid or tail sits under the clothes. The sect parts and
-the Argyran sorceress parts are drawn on different heads, so a sect body with sorceress hair (or the other way
-round) does not line up.
+parts are split from the kit by `wa-sprites/tools/sect_layers.py` in the project files. The steps list the sect parts
+only. The Argyran sorceress parts are drawn on a slimmer figure with a smaller head, so any mix of the two sets
+misaligns. The sorceress stays whole in the first step (`ARGYRAN_DEFAULT_LOOK`), and its parts stay in `catalog.json`
+so saved looks still resolve.
 
 ```sh
 python3 public/wa/check_assets.py --woka public/wa/woka/sheets/sect/*.png

@@ -36,19 +36,17 @@ describe('woka layer catalog', () => {
     }
   })
 
-  it('offers the Argyran sorceress parts and the Heaven sect parts in the picker', () => {
+  it('offers only the Heaven sect parts in the steps, so every mix lines up', () => {
     const list = wokaListFromCatalog(presets, 'https://bars.test', layers)
-    // Wendell, 2026-11-25: "show just the argyran parts"; 2026-11-28: the sect appearance "follows the woka steps".
-    // Only parts drawn for the tall cell are offered. Eyes have neither, so that step is left out.
+    // Wendell, 2026-11-25: "show just the argyran parts"; 2026-11-28: the sect appearance "follows the woka steps", and
+    // the sorceress parts, drawn on another figure, stay whole in the first step so they can't be mixed in.
     expect(Object.keys(list)).toEqual(['woka', 'body', 'hair', 'clothes', 'hat', 'accessory'])
     for (const part of ['body', 'hair', 'clothes', 'hat', 'accessory'] as const) {
-      for (const collection of list[part]!.collections) {
-        expect(collection.textures.length, part).toBeGreaterThan(0)
-        const dir = collection.name.startsWith('Heaven sect') ? '/wa/woka/sect-parts/' : '/wa/woka/sorceress/'
-        for (const texture of collection.textures) expect(texture.url, texture.id).toContain(dir)
+      expect(list[part]!.collections.map((collection) => collection.name)).toEqual([`Heaven sect · ${part}`])
+      for (const texture of list[part]!.collections[0].textures) {
+        expect(texture.url, texture.id).toContain('/wa/woka/sect-parts/')
       }
     }
-    expect(list.hat!.collections.map((collection) => collection.name)).toEqual(['Heaven sect · hat'])
     expect(list.body.required).toBe(true)
   })
 

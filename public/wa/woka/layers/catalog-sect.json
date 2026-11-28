@@ -1,7 +1,7 @@
 {
   "version": 1,
   "collection": "Heaven sect",
-  "about": "Heaven sect player parts, split from the sect style kit (recipe/sect/players.py) into the six WorkAdventure layers by wa-sprites/tools/sect_layers.py. 96 x 256 sheets, 32 x 64 cells, for the wa-tall fork (?fh=64). No eyes part: the eyes are drawn in the body, as the sorceress parts do.",
+  "about": "Heaven sect player parts, split from the sect style kit (recipe/sect/players.py) into the six WorkAdventure layers by wa-sprites/tools/sect_layers.py. 96 x 256 sheets, 32 x 64 cells, for the wa-tall fork (?fh=64). No eyes part: the eyes are drawn in the body, as the sorceress parts do. Long hair and the braid are in the hat step, so their tails draw over the clothes.",
   "license": "CC0",
   "frameHeight": 64,
   "order": [
@@ -192,36 +192,6 @@
         "part": "hair"
       },
       {
-        "id": "wa:hair:sect-long-black",
-        "name": "Sect · Long and loose · Black",
-        "path": "/wa/woka/sect-parts/hair/long-black.png",
-        "part": "hair"
-      },
-      {
-        "id": "wa:hair:sect-long-brown",
-        "name": "Sect · Long and loose · Brown",
-        "path": "/wa/woka/sect-parts/hair/long-brown.png",
-        "part": "hair"
-      },
-      {
-        "id": "wa:hair:sect-long-rust",
-        "name": "Sect · Long and loose · Rust",
-        "path": "/wa/woka/sect-parts/hair/long-rust.png",
-        "part": "hair"
-      },
-      {
-        "id": "wa:hair:sect-long-straw",
-        "name": "Sect · Long and loose · Straw",
-        "path": "/wa/woka/sect-parts/hair/long-straw.png",
-        "part": "hair"
-      },
-      {
-        "id": "wa:hair:sect-long-silver",
-        "name": "Sect · Long and loose · Silver",
-        "path": "/wa/woka/sect-parts/hair/long-silver.png",
-        "part": "hair"
-      },
-      {
         "id": "wa:hair:sect-bun-black",
         "name": "Sect · High bun with pin · Black",
         "path": "/wa/woka/sect-parts/hair/bun-black.png",
@@ -249,36 +219,6 @@
         "id": "wa:hair:sect-bun-silver",
         "name": "Sect · High bun with pin · Silver",
         "path": "/wa/woka/sect-parts/hair/bun-silver.png",
-        "part": "hair"
-      },
-      {
-        "id": "wa:hair:sect-braid-black",
-        "name": "Sect · Long braid · Black",
-        "path": "/wa/woka/sect-parts/hair/braid-black.png",
-        "part": "hair"
-      },
-      {
-        "id": "wa:hair:sect-braid-brown",
-        "name": "Sect · Long braid · Brown",
-        "path": "/wa/woka/sect-parts/hair/braid-brown.png",
-        "part": "hair"
-      },
-      {
-        "id": "wa:hair:sect-braid-rust",
-        "name": "Sect · Long braid · Rust",
-        "path": "/wa/woka/sect-parts/hair/braid-rust.png",
-        "part": "hair"
-      },
-      {
-        "id": "wa:hair:sect-braid-straw",
-        "name": "Sect · Long braid · Straw",
-        "path": "/wa/woka/sect-parts/hair/braid-straw.png",
-        "part": "hair"
-      },
-      {
-        "id": "wa:hair:sect-braid-silver",
-        "name": "Sect · Long braid · Silver",
-        "path": "/wa/woka/sect-parts/hair/braid-silver.png",
         "part": "hair"
       },
       {
@@ -477,6 +417,66 @@
         "id": "wa:hat:sect-crown",
         "name": "Sect · Small crown",
         "path": "/wa/woka/sect-parts/hat/crown.png",
+        "part": "hat"
+      },
+      {
+        "id": "wa:hat:sect-long-black",
+        "name": "Sect · Long and loose · Black",
+        "path": "/wa/woka/sect-parts/hat/long-black.png",
+        "part": "hat"
+      },
+      {
+        "id": "wa:hat:sect-long-brown",
+        "name": "Sect · Long and loose · Brown",
+        "path": "/wa/woka/sect-parts/hat/long-brown.png",
+        "part": "hat"
+      },
+      {
+        "id": "wa:hat:sect-long-rust",
+        "name": "Sect · Long and loose · Rust",
+        "path": "/wa/woka/sect-parts/hat/long-rust.png",
+        "part": "hat"
+      },
+      {
+        "id": "wa:hat:sect-long-straw",
+        "name": "Sect · Long and loose · Straw",
+        "path": "/wa/woka/sect-parts/hat/long-straw.png",
+        "part": "hat"
+      },
+      {
+        "id": "wa:hat:sect-long-silver",
+        "name": "Sect · Long and loose · Silver",
+        "path": "/wa/woka/sect-parts/hat/long-silver.png",
+        "part": "hat"
+      },
+      {
+        "id": "wa:hat:sect-braid-black",
+        "name": "Sect · Long braid · Black",
+        "path": "/wa/woka/sect-parts/hat/braid-black.png",
+        "part": "hat"
+      },
+      {
+        "id": "wa:hat:sect-braid-brown",
+        "name": "Sect · Long braid · Brown",
+        "path": "/wa/woka/sect-parts/hat/braid-brown.png",
+        "part": "hat"
+      },
+      {
+        "id": "wa:hat:sect-braid-rust",
+        "name": "Sect · Long braid · Rust",
+        "path": "/wa/woka/sect-parts/hat/braid-rust.png",
+        "part": "hat"
+      },
+      {
+        "id": "wa:hat:sect-braid-straw",
+        "name": "Sect · Long braid · Straw",
+        "path": "/wa/woka/sect-parts/hat/braid-straw.png",
+        "part": "hat"
+      },
+      {
+        "id": "wa:hat:sect-braid-silver",
+        "name": "Sect · Long braid · Silver",
+        "path": "/wa/woka/sect-parts/hat/braid-silver.png",
         "part": "hat"
       }
     ],

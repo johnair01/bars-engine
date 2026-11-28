@@ -159,14 +159,13 @@ export function wokaListFromCatalog(
         url: withFh(absolute(texture.path, publicUrl)),
       }))
     for (const part of WOKA_LAYER_ORDER) {
-      // Wendell, 2026-11-25: "show just the argyran parts". Only parts drawn for the tall cell are offered: the
-      // sorceress parts and, since 2026-11-28, the Heaven sect parts. A part type with neither (eyes) is left out.
-      const argyran = layers.parts[part].filter(isArgyranPart)
+      // Wendell, 2026-11-25: "show just the argyran parts", so only parts drawn for the tall cell are offered.
+      // 2026-11-28 ("How do we smooth the rough edges?"): the sorceress parts are drawn on a slimmer, smaller-headed
+      // figure than the sect parts, so any mix of the two sets misaligns. The steps offer the sect parts alone, and
+      // the sorceress stays whole in the first step (ARGYRAN_DEFAULT_LOOK). A part type with no sect art (eyes) is
+      // left out.
       const sect = layers.parts[part].filter(isSectPart)
-      const collections = [
-        ...(argyran.length > 0 ? [{ name: `${catalog.collection} · ${part}`, textures: listed(argyran) }] : []),
-        ...(sect.length > 0 ? [{ name: `Heaven sect · ${part}`, textures: listed(sect) }] : []),
-      ]
+      const collections = sect.length > 0 ? [{ name: `Heaven sect · ${part}`, textures: listed(sect) }] : []
       if (collections.length === 0) continue
       list[part] = { required: part === 'body', collections }
     }
@@ -174,7 +173,10 @@ export function wokaListFromCatalog(
   return list
 }
 
-/** A layer part drawn for the tall Argyran sorceress. The files live in public/wa/woka/sorceress/. */
+/**
+ * A layer part drawn for the tall Argyran sorceress. The files live in public/wa/woka/sorceress/. They stay in the
+ * catalog so the Argyran whole look and saved selections resolve, but the picker steps no longer list them.
+ */
 export function isArgyranPart(texture: { path: string }): boolean {
   return texture.path.includes('/woka/sorceress/')
 }
