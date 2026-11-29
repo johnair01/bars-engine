@@ -8,11 +8,12 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as FG from './figure.js';
+import { MIX } from './cultwalk.js';
 
 // every number a later round may tune. s: metres tall; ax: the shaft's axis in file units [x, z]; roll: degrees about the shaft
 // (234 = the measured edge to the strike); back: how far behind the chest bone the shaft rides, and its lean over the right shoulder
 export const GUANDAO = {
-  file: 'guandao.glb', clips: 'guandao-clips.json', s: 1.5, ax: [0.029, 0], roll: 234, edge: { x: 1, z: 0 },
+  file: 'guandao.glb', clips: 'guandao-clips.json', grip: 'guandao-grip.json', s: 1.5, ax: [0.029, 0], roll: 234, edge: { x: 1, z: 0 },
   keys: { j: 'chop', k: 'thrust', l: 'sweep' }, order: ['chop', 'thrust', 'sweep'],
   blendIn: 0.2, blendOut: 0.3, rate: 1,
   back: { off: 0.16, mid: 0.72, lean: 0.22, up: 0.95 },
@@ -42,7 +43,12 @@ export async function buildProp(base) {
 // walker: cultWalker's api (X, CR, live, hold). parent: the group the figure lives in (heaven's scene at the origin).
 export async function guandao(walker, base = import.meta.url) {
   const X = walker.X, F = X.F, k = F.stature / 1.75, { f, l } = F.fr, up = V(0, 1, 0);
-  const [{ prop, edgeLocal }, CL] = await Promise.all([buildProp(base), fetch(new URL(GUANDAO.clips, base)).then(r => r.json())]);
+  const [{ prop, edgeLocal }, CL, GRIP] = await Promise.all([buildProp(base), fetch(new URL(GUANDAO.clips, base)).then(r => r.json()),
+    fetch(new URL(GUANDAO.grip, base)).then(r => r.ok ? r.json() : null).catch(() => null)]);
+  // the clips were fitted on the female body. Another body (the male: longer arms, wider shoulders) holds the same clip pose with
+  // its wrists 5 to 7 cm off the shaft, so GRIP carries where the clip's two wrists sit in the prop's own frame (gR, gL, metres); on
+  // such a body the prop is shifted until its right wrist sits there and the left arm is solved onto its own grip point (ikArm)
+  const refit = MIX.gender !== 'f' && !!GRIP;
   X.scene.add(prop);
   const names = GUANDAO.order.filter(n => CL[n]);
 
@@ -52,13 +58,15 @@ export async function guandao(walker, base = import.meta.url) {
     rq: F.root.quaternion.clone(), rp: F.root.position.clone() };
   F.root.quaternion.identity(); FG.pose(F, 'stand'); const rootY = F.root.position.y, hips0 = F.bones.hips.position.clone();
   const Mi = new THREE.Matrix4(), Pm = new THREE.Matrix4();
-  const bake = {};
+  const bake = {}, grip = {}, PmI = new THREE.Matrix4();
   for (const n of names) {
     bake[n] = CL[n].frames.map(fr => {
       for (const b in fr.bones) if (F.bones[b]) F.bones[b].quaternion.fromArray(fr.bones[b]);
       F.bones.hips.position.copy(fr.hips ? V().fromArray(fr.hips) : hips0); F.root.updateMatrixWorld(true);
       Pm.fromArray(fr.prop); const rel = Mi.copy(F.bones.wristR.matrixWorld).invert().multiply(Pm).clone();
       const q = {}; for (const b in fr.bones) if (F.bones[b]) q[b] = new THREE.Quaternion().fromArray(fr.bones[b]);
+      PmI.copy(Pm).invert(); const gR = wp(F.bones.wristR).applyMatrix4(PmI).toArray(), gL = wp(F.bones.wristL).applyMatrix4(PmI).toArray();
+      (grip[n] ||= []).push({ gR, gL });
       return { q, hip: F.bones.hips.position.clone(), rel };
     });
   }
@@ -92,7 +100,22 @@ export async function guandao(walker, base = import.meta.url) {
     // the prop's place on the wrist, lerped number by number: the baked wrist turns are not all unit length, so the matrices carry a
     // little shear that a decompose and compose would drop (it moved the blade by up to 5 cm)
     const rel = new THREE.Matrix4(); for (let e = 0; e < 16; e++) rel.elements[e] = a.rel.elements[e] + (b.rel.elements[e] - a.rel.elements[e]) * u;
-    return { q, hip: a.hip.clone().lerp(b.hip, u), rel }; };
+    let g = null; if (refit && GRIP[n]) { const ga = GRIP[n][i], gb = GRIP[n][j], mix = (x, y) => V().fromArray(x).lerp(V().fromArray(y), u); g = { gR: mix(ga.gR, gb.gR), gL: mix(ga.gL, gb.gL) }; }
+    return { q, hip: a.hip.clone().lerp(b.hip, u), rel, g }; };
+  // two-bone arm solve: the wrist goes to T (by weight w), the elbow stays on the side the clip put it. s is 'L' or 'R'
+  const ikArm = (s, T, w = 1) => {
+    const sh = wp(F.bones['shoulder' + s]), el = wp(F.bones['elbow' + s]), wr = wp(F.bones['wrist' + s]), a = el.distanceTo(sh), b = wr.distanceTo(el);
+    const tg = wr.clone().lerp(T, w), dir = tg.clone().sub(sh), d = Math.min(dir.length(), (a + b) * 0.995); dir.normalize();
+    const x = (a * a + d * d - b * b) / (2 * d), h = Math.sqrt(Math.max(0, a * a - x * x)), pole = el.clone().sub(sh); pole.addScaledVector(dir, -pole.dot(dir)).normalize();
+    const E = sh.clone().addScaledVector(dir, x).addScaledVector(pole, h);
+    FG.aim(F, 'shoulder' + s, 'elbow' + s, E.sub(sh)); FG.aim(F, 'elbow' + s, 'wrist' + s, tg.sub(wp(F.bones['elbow' + s])));
+  };
+  // the held prop for one frame: on a body the clips were not fitted on, shift it so the right wrist sits at its grip point, then
+  // bring the left wrist to its own (weight w eases the left arm in and out of the strike)
+  const holdFit = (A, M, w = 1) => {
+    if (!A.g) return M;
+    const wR = wp(F.bones.wristR), at0 = A.g.gR.clone().applyMatrix4(M); M.elements[12] += wR.x - at0.x; M.elements[13] += wR.y - at0.y; M.elements[14] += wR.z - at0.z;
+    ikArm('L', A.g.gL.clone().applyMatrix4(M), w); return M; };
 
   let S = null; // the strike under way: { name, t, from, ground, dur }
   const idle = () => { const P = walker.CR.poseOf('Idle_Loop', 0); return { q: P.q, hip: P.hip }; };
@@ -110,14 +133,14 @@ export async function guandao(walker, base = import.meta.url) {
       const u = ease(S.t / t1), A = at(S.name, 0);
       poseTo(S.from.q, S.from.hip); F.root.position.y = S.from.y; F.root.updateMatrixWorld(true); const c = carryNow(new THREE.Matrix4());
       blendPose(S.from, A, u); F.root.position.y = S.from.y + (yStrike - S.from.y) * u; F.root.updateMatrixWorld(true);
-      setProp(mixMat(c, handNow(A.rel, new THREE.Matrix4()), u, M2));
+      setProp(mixMat(c, holdFit(A, handNow(A.rel, new THREE.Matrix4()), u), u, M2));
     } else if (S.t < t2) { // the strike: the clip itself
-      const A = at(S.name, (S.t - t1) * GUANDAO.rate); poseTo(A.q, A.hip); F.root.position.y = yStrike; F.root.updateMatrixWorld(true); setProp(handNow(A.rel, M2));
+      const A = at(S.name, (S.t - t1) * GUANDAO.rate); poseTo(A.q, A.hip); F.root.position.y = yStrike; F.root.updateMatrixWorld(true); setProp(holdFit(A, handNow(A.rel, M2)));
     } else { // back to the idle, the weapon back over her shoulder
       const u = ease(Math.min(1, (S.t - t2) / blendOut)), A = at(S.name, S.dur * GUANDAO.rate - 1e-3), I = idle(), yIdle = S.ground + (walker.standY?.() ?? rootY);
       poseTo(I.q, I.hip); F.root.position.y = yIdle; F.root.updateMatrixWorld(true); const c = carryNow(new THREE.Matrix4());
       blendPose(A, I, u); F.root.position.y = yStrike + (yIdle - yStrike) * u; F.root.updateMatrixWorld(true);
-      setProp(mixMat(handNow(A.rel, new THREE.Matrix4()), c, u, M2));
+      setProp(mixMat(holdFit(A, handNow(A.rel, new THREE.Matrix4()), 1 - u), c, u, M2));
       if (S.t >= t3) { S = null; walker.hold = false; }
     }
     F.mesh.skeleton.update(); walker.live.step(dt);
@@ -125,5 +148,5 @@ export async function guandao(walker, base = import.meta.url) {
   // the edge's direction in the world now (for checks): the measured rim's outward normal through the prop's matrix
   const edgeWorld = () => edgeLocal.clone().transformDirection(prop.matrixWorld);
   let next = 0; const cycle = () => strike(names[next++ % names.length]);
-  return { prop, strike, cycle, update, busy: () => !!S, state: () => S && { name: S.name, t: S.t }, edgeWorld, names, bake };
+  return { prop, grip, strike, cycle, update, busy: () => !!S, state: () => S && { name: S.name, t: S.t }, edgeWorld, names, bake };
 }

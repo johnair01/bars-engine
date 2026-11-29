@@ -28,6 +28,15 @@
   .pads { position: fixed; z-index: 5; right: 12px; bottom: calc(62px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 8px; }
   .pads button { min-width: 64px; min-height: 48px; border-radius: 24px; border: 2px solid var(--paper); background: var(--ink); color: var(--paper); font-weight: 700; }
   .pads button[aria-pressed="true"] { background: var(--red); }
+  /* the strikes sit under the right thumb: three big buttons in an arc above the pads, shown whenever the guandao is loaded */
+  .strikes { position: fixed; z-index: 6; right: calc(12px + env(safe-area-inset-right, 0px)); bottom: calc(118px + env(safe-area-inset-bottom, 0px)); width: 176px; height: 150px; display: none; touch-action: none; }
+  .strikes.on { display: block; }
+  .strikes button { position: absolute; width: 72px; height: 72px; border-radius: 36px; border: 3px solid var(--paper); background: var(--red); color: var(--paper); font-weight: 800; font-size: .95rem; touch-action: none; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; box-shadow: 0 2px 8px rgba(0,0,0,.45); }
+  .strikes button:active, .strikes button.hit { transform: scale(.92); background: var(--ink); }
+  .strikes button[data-strike="chop"] { right: 0; bottom: 0; }
+  .strikes button[data-strike="thrust"] { right: 90px; bottom: 28px; }
+  .strikes button[data-strike="sweep"] { right: 18px; bottom: 80px; }
+  body.top .strikes { display: none; }
 </style>
 <script type="importmap">{"imports":{
   "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -41,7 +50,8 @@
 <a class="sheetLink" href="/between/sheet.html">Your BARs</a>
 <div class="hint">WASD or arrows to walk, Shift to run, Space to jump, J, K or L to chop, thrust or sweep the guandao; tap the ground to walk there; drag to look round.</div>
 <div class="stick" id="stickBase" aria-label="Walk stick"><div id="stickKnob"></div></div>
-<div class="pads"><button id="runBtn" aria-pressed="false">Run</button><button id="hopBtn">Jump</button><button id="inwardBtn" aria-pressed="false">Look inward</button><button id="strikeBtn">Strike</button></div>
+<div class="pads"><button id="runBtn" aria-pressed="false">Run</button><button id="hopBtn">Jump</button><button id="inwardBtn" aria-pressed="false">Look inward</button></div>
+<div class="strikes" id="strikes" aria-label="Guandao strikes"><button data-strike="chop" aria-label="Chop">Chop</button><button data-strike="thrust" aria-label="Thrust">Thrust</button><button data-strike="sweep" aria-label="Sweep">Sweep</button></div>
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -133,7 +143,7 @@ let belly = null;
 // The guandao (weapons-cult-1, his A on wp-cult-hands-look-7): on her back while she walks; J, K, L or the Strike button play the
 // baked chop, thrust and sweep with the measured edge to the strike (cult/guandao.js). She stands still while a strike plays.
 let gd = null;
-walking.then(async w => { if (w?.X?.F) gd = await guandao(w); }).catch(e => console.warn('guandao', e));
+walking.then(async w => { if (w?.X?.F) { gd = await guandao(w); document.getElementById('strikes').classList.add('on'); } }).catch(e => console.warn('guandao', e));
 walking.then(async w => {
   if (!w?.X?.F) return;
   belly = makeBellyGlow(S, w.X.F);
@@ -222,7 +232,17 @@ function setInward(on) {
 document.getElementById('inwardBtn').onclick = () => setInward(!inward);
 addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' || e.repeat) return; if (e.key.toLowerCase() === 'i') setInward(!inward); });
 addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' || e.repeat || !gd) return; const n = GUANDAO.keys[e.key.toLowerCase()]; if (n) gd.strike(n); });
-document.getElementById('strikeBtn').onclick = () => gd?.cycle();
+// touch: the three strike buttons fire on pointerdown (no 300 ms click wait), and a tap during a strike is held and played the moment it ends,
+// so the attacks never need the keyboard and a quick second tap is not lost. The stick still walks with the other thumb.
+let queuedStrike = null;
+{ const box = document.getElementById('strikes');
+  const fire = n => { if (!gd) return; if (gd.busy()) queuedStrike = n; else gd.strike(n); };
+  box.querySelectorAll('button').forEach(b => {
+    b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); fire(b.dataset.strike); b.classList.add('hit'); });
+    const up = () => b.classList.remove('hit'); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
+    b.addEventListener('contextmenu', e => e.preventDefault());
+  });
+}
 document.getElementById('runBtn').onclick = e => { input.run = !input.run; e.currentTarget.setAttribute('aria-pressed', input.run); };
 addEventListener('keyup', e => input.keys.delete(e.key.toLowerCase()));
 let down = null; const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -256,7 +276,7 @@ function simulate(dt) {
   if (dressAll) dressAll(dt);
   for (const h of frameHooks) h(dt);
   if (walker) walker.update(dt);
-  if (gd) gd.update(dt);
+  if (gd) { if (queuedStrike && !gd.busy()) { const n = queuedStrike; queuedStrike = null; gd.strike(n); } gd.update(dt); }
   if (belly) belly.update(dt);
   placeSun(sun, A.position);
   S.fog = topView ? null : fog; R.render(S, topView ? top : cam);
