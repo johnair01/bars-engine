@@ -3,7 +3,7 @@
  * implementation translation): one player's state for "the first harvest" is none, offered, held or met.
  * The offerer is one field, so the Elder can change later with no rebuild; it holds the Diplomat Elder today, as the
  * council recommended, and that pick is not ruled by Wendell. No line a player reads lives here: the offer's wording is
- * a placeholder until he gives it. Pure: each act takes the record and returns a new one, like farm.ts.
+ * a placeholder until he gives it (look row ffq-offerer-look-1 asks who offers and shows the stand-in line). Pure: each act takes the record and returns a new one, like farm.ts.
  */
 
 export type QuestState = 'none' | 'offered' | 'held' | 'met'
