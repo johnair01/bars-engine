@@ -50,8 +50,9 @@ describe('founder support scripted run', () => {
   it('records holes and never a quiet pass', () => {
     for (const i of [0, 1, 2]) {
       const ids = run(i).holes.map((h) => h.id)
-      expect(ids.length).toBeGreaterThan(5)
+      expect(ids.length).toBeGreaterThan(4)
       expect(ids).not.toContain('H-till-mana')
+      expect(ids).not.toContain('H-elder-line')
       expect(ids).not.toContain('H-marks')
       expect(ids).not.toContain('H-ripen-by-mark')
       expect(ids).not.toContain('H-harvest-crop')
