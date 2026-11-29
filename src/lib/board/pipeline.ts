@@ -172,7 +172,7 @@ export type LoopDeft = {
   run?: string
 }
 
-export type Loop = { strand?: string; callsheet?: string; deft?: LoopDeft }
+export type Loop = { strand?: string; callsheet?: string; spec?: string; deft?: LoopDeft }
 
 /** A strand's loop file, as make_loop.py wrote it. */
 export async function readLoop(strand: string): Promise<{ path: string; loop: Loop | null; error: string | null }> {
@@ -255,6 +255,8 @@ export type NextStage = { stage: string; gate: string; command: string | null; s
 export type Standing = {
   strand: string
   sheet: { path: string; found: boolean }
+  /** The strand's spec kit in the store: the folder, and which of spec.md, plan.md and tasks.md it holds. */
+  spec: { folder: string; found: string[] }
   stage: { id: string; source: string } | null
   signed: SignedLine[]
   gaps: Gap[]
@@ -304,6 +306,9 @@ function nextSteps(text: string): { steps: string[]; line: number } | null {
   return { steps: kept, line: start + 1 }
 }
 
+/** The spec kit files whose Signed lines count toward a strand's stage. */
+const SPEC_KIT = ['spec.md', 'plan.md', 'tasks.md']
+
 async function standingOf(strand: string): Promise<{ status: Standing; deft: LoopDeft | null }> {
   const { path: loops, loop, error: loopError } = await readLoop(strand)
   const sheetPath = (loop && typeof loop.callsheet === 'string' && loop.callsheet) || `council/callsheets/${strand}.md`
@@ -320,6 +325,21 @@ async function standingOf(strand: string): Promise<{ status: Standing; deft: Loo
     }))
     : []
 
+  // The spec kit lives in the store beside the callsheet (2026-11-29), so a thread stores it with put_content and needs
+  // no push access to the repo it lands in. A loop may name its folder; otherwise it is .specify/specs/<strand>.
+  const specFolder = (loop && typeof loop.spec === 'string' && loop.spec.replace(/\/+$/, '')) || `.specify/specs/${strand}`
+  const specFound: string[] = []
+  const specFiles: string[] = []
+  for (const name of SPEC_KIT) {
+    const path = `${specFolder}/${name}`
+    const text = await readText(path)
+    if (!text) continue
+    specFound.push(name)
+    specFiles.push(path)
+    for (const b of signedBullets(text))
+      signed.push({ stage: b.stage, line: `- ${b.stage}: ${b.rest}`, date: b.date, source: `${path}:${b.at}` })
+  }
+
   const order = pipeline.stages.map((s) => s.id)
   let stage: Standing['stage'] = null
   for (const s of signed) {
@@ -329,6 +349,9 @@ async function standingOf(strand: string): Promise<{ status: Standing; deft: Loo
   }
 
   const at = stage ? order.indexOf(stage.id) : -1
+  const specAt = order.indexOf('spec')
+  if (specAt >= 0 && at >= specAt && !specFound.includes('spec.md'))
+    notes.push(`${stage?.id} is signed but ${specFolder}/spec.md is not in the store; store it with put_content`)
   if (!stage && sheetText) notes.push(`no Signed line in ${sheetPath}, so the door names the pipeline's first stage`)
   const nextStage = pipeline.stages[at + 1] ?? null
   const next: NextStage | null = nextStage
@@ -346,11 +369,12 @@ async function standingOf(strand: string): Promise<{ status: Standing; deft: Loo
   for (const c of deft?.checks ?? [])
     if (c.holds === 'no') gaps.push({ check: c.id, sentence: c.note ?? '', source: loops })
 
-  const files = [loops, sheetPath, PIPELINE]
+  const files = [loops, sheetPath, ...specFiles, PIPELINE]
   return {
     status: {
       strand,
       sheet: { path: sheetPath, found: Boolean(sheetText) },
+      spec: { folder: specFolder, found: specFound },
       stage,
       signed,
       gaps,
@@ -384,6 +408,9 @@ function cap(out: string[]): string[] {
 export function statusLines(s: Standing): string[] {
   const out: string[] = []
   out.push(`strand ${s.strand}: ${s.sheet.found ? s.sheet.path : `${s.sheet.path} (not in the store)`}`)
+  out.push(s.spec.found.length
+    ? `spec: ${s.spec.folder} (${s.spec.found.join(', ')})`
+    : `spec: ${s.spec.folder} (not in the store)`)
   out.push(s.stage
     ? `stage: ${s.stage.id} (signed, ${s.stage.source})`
     : `stage: none signed (${s.sheet.path})`)

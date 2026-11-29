@@ -7,7 +7,7 @@ import * as THREE from 'three';
 // fallMult times harder (platformer skill: fall gravity 1.8 x rise, range 1.3-2.5), so the figure hangs at the top and
 // comes down with weight. Time in the air = (v0 / g) (1 + 1 / sqrt(fallMult)).
 export const MOVE = {
-  walk: 1.3, run: 4.2, stair: 0.55, stairRun: 1.1, accel: 10, decel: 14,
+  walk: 1.3, run: 6.0, /* robe-run-clips-1 B: Shift plays the library Sprint clip at 0.85 of its own speed (cultwalk.js CLIPSPEED); was 3.4 for the robe gait */ stair: 0.55, stairRun: 1.1, accel: 10, decel: 14,
   jumpV: 4.0, gravity: 10.8, fallMult: 1.8, coyote: 0.12, buffer: 0.14, airControl: 0.35, stepDown: 0.35, landStep: 0.45,
 };
 // the follow camera: a spring arm from a pivot at the head. dist is what the player last zoomed to; the arm shortens

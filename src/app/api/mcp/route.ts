@@ -26,7 +26,7 @@ import { givenToken, tokenMatches } from '@/lib/council/token'
 import { oauthConfigured, resourceMetadataUrl, verifyAccessToken } from '@/lib/mcp-oauth'
 import { createHash } from 'node:crypto'
 import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
-import { steerTicket } from '@/lib/work/queue'
+import { closeTicket, steerTicket } from '@/lib/work/queue'
 import { postChatTicket } from '@/lib/work/chat-ticket'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
 import { latestDoc } from '@/lib/board/store'
@@ -375,11 +375,28 @@ const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
+    name: 'close_ticket',
+    title: 'Close a ticket whose work is done',
+    description: 'The council\'s close move (POST /api/work/:id/close), written to the store at once: shut a held, failed, '
+      + 'ready or claimed ticket whose work is already done, which a claim\'s `done` refuses. `result` is the pull request '
+      + 'link, the look row, or one line saying no code was needed; a pull request link is kept as the ticket\'s draft. '
+      + 'Use it as the last step of any work that answered a ticket, however the work was picked up. A done ticket is left alone.',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' },
+        result: { type: 'string', description: 'The pull request link, the look row, or one line saying no code was needed.' } },
+      required: ['id', 'result'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
     name: 'put_content',
-    title: 'Push callsheets, loops and ledger files',
+    title: 'Push callsheets, loops, spec kits and ledger files',
     description: 'What board/push_content.py does for named files, with no shell: store each file in the board content '
       + 'store and point its repo path at the hash, so pipeline_status and the other pipeline tools read it. The paths are '
-      + 'the script\'s own allow list (callsheets, loops, ledger, mechanics, faces.yaml and the rest); the two board pages '
+      + 'the script\'s own allow list (callsheets, loops, ledger, mechanics, faces.yaml and the rest), and a quest\'s spec '
+      + 'kit at .specify/specs/<strand>/spec.md (plan.md, tasks.md and the rest), whose Signed lines pipeline_status counts '
+      + 'beside the callsheet\'s, so a quest moves through spec with no push to the repo; the two board pages '
       + 'and any other path are refused. Each answer is written, same or refused, and a written one names the sha it '
       + 'replaced, so a push can be undone by pushing the old text. It never removes a path. dry checks and writes nothing.',
     inputSchema: {
@@ -831,7 +848,7 @@ async function listTickets(args: Record<string, unknown>): Promise<ToolResult> {
   const lane = typeof args.lane === 'string' && args.lane ? args.lane : undefined
   const state = typeof args.state === 'string' && args.state ? args.state : undefined
   const tickets = await db.workTicket.findMany({ where: { lane, state }, orderBy: { createdAt: 'desc' }, take: 100,
-    select: { id: true, title: true, lane: true, lanes: true, state: true, claimedBy: true, attempts: true, createdAt: true } })
+    select: { id: true, title: true, lane: true, lanes: true, state: true, claimedBy: true, attempts: true, result: true, createdAt: true } })
   return ok({ board: 'council', tickets })
 }
 
@@ -840,6 +857,13 @@ async function steerTool(args: Record<string, unknown>): Promise<ToolResult> {
   const r = await steerTicket(db, args.id, args.lane, 'mcp')
   if (!r.ok) return bad(r.error)
   return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes } })
+}
+
+async function closeTool(args: Record<string, unknown>): Promise<ToolResult> {
+  if (typeof args.id !== 'string' || typeof args.result !== 'string') return bad('close_ticket needs id and result')
+  const r = await closeTicket(db, args.id, args.result.slice(0, 2000), 'mcp')
+  if (!r.ok) return bad(r.error)
+  return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, result: r.ticket.result } })
 }
 
 async function pipelineStatusTool(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1064,6 +1088,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'post_board_docs') return postBoardDocs(args)
   if (name === 'list_tickets') return listTickets(args)
   if (name === 'steer_ticket') return steerTool(args)
+  if (name === 'close_ticket') return closeTool(args)
   if (name === 'read_answers') {
     const ids = Array.isArray(args.ids)
       ? args.ids.filter((v): v is string => typeof v === 'string' && v.trim() !== '').slice(0, MAX_IDS)
@@ -1155,7 +1180,7 @@ async function lookTool(name: string, args: Record<string, unknown>, params: Rec
  * @route POST /api/mcp
  * @entity SYSTEM
  * @description The Council Board's MCP server, Streamable HTTP with JSON answers: post_rows, read_rows, put_picture,
- *   read_picture, list_pictures, post_board_docs, read_answers, list_open, check_visible, list_tickets, post_ticket, steer_ticket, put_content,
+ *   read_picture, list_pictures, post_board_docs, read_answers, list_open, check_visible, list_tickets, post_ticket, steer_ticket, close_ticket, put_content,
  *   close_read, close_say, whoami, the look card (show_look, answer_look, ask_look; resources/read draws it), the live game files (put_live_files, read_live_file,
  *   list_live_files, revert_live_file, remove_live_file), and the pipeline door's nine (pipeline_status, pipeline_next, loop_checks,
  *   asset_brief, asset_verify, canon_lookup, ontology_profile, mechanic_eval, faces_lens), shaman_intake, and the

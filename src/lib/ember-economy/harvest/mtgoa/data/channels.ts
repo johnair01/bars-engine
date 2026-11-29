@@ -68,7 +68,17 @@ export function nextInCycle(element: Element): Element {
 /** A bag of channel energy, keyed by element. Missing keys read as 0. */
 export type ChannelPool = Partial<Record<Element, number>>;
 
-/** Compound emotions documented in Core Architecture § Six Unpacking Questions. */
+/**
+ * INCORRECT. DO NOT USE. See docs/DEPRECATED_COMPOUND_EMOTIONS.md.
+ *
+ * Wendell, 2026-11-28: "Shame isn't water plus metal... Shame isn't an emotional
+ * alchemy emotion. Or rather all the dissatisfied states are the emotional
+ * experiences of shame." Emotional Alchemy has five channel emotions (Joy, Anger,
+ * Neutrality, Fear, Sadness) and no compound emotions. This table was harvested from
+ * an older repo and cites a "Core Architecture" doc that is not in the record.
+ *
+ * @deprecated Incorrect against Emotional Alchemy canon. Do not use or copy.
+ */
 export const COMPOUND_EMOTIONS: Record<string, Element[]> = {
   Betrayal: ["Water", "Fire"], // sadness + anger
   Shame: ["Water", "Metal"], // sadness + fear
