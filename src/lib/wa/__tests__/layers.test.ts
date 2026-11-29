@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import path from 'node:path'
 import sharp from 'sharp'
 import {
   composeWokaLayers,
@@ -139,6 +140,29 @@ describe('layer persistence', () => {
     expect(parsed.domainKey).toBe('leadership')
     expect(parsed.waWokaId).toBeUndefined()
     expect(resolveWokaLayersForPlayer(layers, config)?.map((texture) => texture.id)).toEqual(ids)
+  })
+
+  it('composes sect clothes with the variant cut for the body presentation', async () => {
+    const femaleIds = ['wa:body:sect-female-skin3', 'wa:clothes:sect-robe-argyra']
+    const maleIds = ['wa:body:sect-male-skin3', 'wa:clothes:sect-robe-argyra']
+    const female = layerTexturesForIds(layers, femaleIds)
+    const male = layerTexturesForIds(layers, maleIds)
+    expect(female).toBeTruthy()
+    expect(male).toBeTruthy()
+    // The ids stay the shared sheet's — the variant resolves on the path only.
+    expect(female!.find((t) => t.part === 'clothes')!.id).toBe('wa:clothes:sect-robe-argyra')
+    expect(male!.find((t) => t.part === 'clothes')!.id).toBe('wa:clothes:sect-robe-argyra')
+    expect(female!.find((t) => t.part === 'clothes')!.path).toBe('/wa/woka/sect-parts/clothes/robe-argyra-f.png')
+    expect(male!.find((t) => t.part === 'clothes')!.path).toBe('/wa/woka/sect-parts/clothes/robe-argyra-m.png')
+    // Variant files exist and keep the sheet contract.
+    for (const p of ['/wa/woka/sect-parts/clothes/robe-argyra-f.png', '/wa/woka/sect-parts/clothes/robe-argyra-m.png']) {
+      const meta = await sharp(path.join(process.cwd(), 'public', p.replace(/^\//, ''))).metadata()
+      expect(meta.width, p).toBe(96)
+      expect(meta.height, p).toBe(256)
+    }
+    // A body without a presentation keeps the shared sheet.
+    const plain = layerTexturesForIds(layers, ['wa:body:deep', 'wa:clothes:virelune:still-point'])
+    expect(plain!.find((t) => t.part === 'clothes')!.path).toBe('/wa/woka/layers/clothes/virelune-still-point.png')
   })
 
   it('saves a look for a player with no nation or archetype, without inventing a sheet', () => {
