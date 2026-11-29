@@ -111,6 +111,8 @@ def plaque_img(text):
 
 labels = [r['label'] for r in LEVEL['rooms']] + [e['label'] for e in LEVEL['exits']]
 labels += [d['name'] for r in LEVEL['rooms'] for d in r.get('desks', [])]
+PLC = LEVEL.get('places')
+if PLC: labels += [PLC['garden']['label'], PLC['board']['label'], PLC['village']['label']]
 pimgs = [plaque_img(t) for t in labels]
 cols = max(wt for _, wt in pimgs)
 sign_sheet = Image.new('RGBA', (cols * SP, len(pimgs) * SP), (0, 0, 0, 0))
@@ -408,6 +410,36 @@ for e in LEVEL['exits']:
     put_plaque(e['label'], *e['plaque_at'])
     must[f'exit to {e["label"]}'] = (x + w // 2, y + h // 2)
     zones.append((e['label'], x, y, w, h, {'exitUrl': e['exitUrl'], 'role': e['id']}))
+
+# ---- the commons' places: a community garden, a mission board, the road to your own village ----
+if PLC:
+    prng = random.Random(SEED + 11)
+    gd = PLC['garden']; soil = BASE['fills']['soil']; pw, ph = gd['plot_w'], gd['plot_h']
+    for (px, py), state in zip(gd['plots'], gd['state']):
+        keep(px - 1, py - 1, pw + 2, ph + 2)                      # a one-square lane round each plot stays open
+        for dy in range(ph):
+            for dx in range(pw):
+                L['ground'][I(px + dx, py + dy)] = gid(soil['sheet'], *soil['tiles'][(px + dx + py + dy) % len(soil['tiles'])])
+                if state == 'ripe': stamp(prng.choice(('cabbage', 'pumpkin')), px + dx, py + dy)
+                elif state == 'young': stamp(prng.choice(('sprout', 'sprout_b')), px + dx, py + dy)
+    put_plaque(gd['label'], *gd['plaque_at']); keep(gd['plaque_at'][0], gd['plaque_at'][1], 4, 1)
+    xs = [p[0] for p in gd['plots']]; ys = [p[1] for p in gd['plots']]
+    zones.append((gd['label'], min(xs), min(ys), max(xs) + pw - min(xs), max(ys) + ph - min(ys), {'role': gd['id']}))
+    must['Community Garden: lane between plots'] = (min(xs) + pw + 1, min(ys) + 1)
+    must['Community Garden: west edge'] = (min(xs) - 1, min(ys))
+    mb = PLC['board']; bx, by = mb['at']
+    stamp('board_sign', bx, by); stamp('board_shelf', bx + 1, by - 1); stamp('board_sign_b', bx + 2, by)
+    put_plaque(mb['label'], *mb['plaque_at']); keep(bx - 1, by + 1, 5, 2)
+    zones.append((mb['label'], bx - 1, by + 1, 5, 2, {'role': mb['id']}))
+    must['Mission Board: before the board'] = (bx + 1, by + 2)
+    vl = PLC['village']; vx, vy, vw, vh = vl['box']; dirt = BASE['fills']['dirt']
+    for yy in range(vy, vy + vh):
+        for xx in range(vx, vx + vw):
+            L['ground'][I(xx, yy)] = gid(dirt['sheet'], *dirt['tiles'][(xx + yy) % len(dirt['tiles'])])
+    keep(vx, vy - 2, vw, vh + 2)
+    stamp('torii', *vl['torii_at']); put_plaque(vl['label'], *vl['plaque_at'])
+    zones.append((vl['label'], vx, vy, vw, vh, {'role': vl['id']}))
+    must['Your Village: end of the road'] = (vx + vw - 1, vy + 1)
 
 # ---- the grove: a border of pine, bamboo and broad trees, open at the exits; garden pieces in the gaps ----
 ring = []
