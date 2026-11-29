@@ -181,19 +181,22 @@ LG = lambda i: sheets['lit']['gid0'] + i
 
 # ---- door plaques: each door label drawn as a wooden board in the sect's plaque style ----
 DOORS = LANG.get('doors', {}).get('list', [])
+PL = LANG.get('places', {})
+PLACE_LABELS = [PL[k] for k in ('farm', 'mission_board', 'village_path') if k in PL]
+SIGNS = DOORS + PLACE_LABELS            # every wooden plaque on the map, doors first
 PQ = json.load(open(os.path.join(HERE, '../heaven-sect/sect-base.json')))['plaque']
 font = ImageFont.truetype(PQ['font'], PQ['px'])
 PLAQUE = {}
-if DOORS:
+if SIGNS:
     pimgs = []
-    for d in DOORS:
+    for d in SIGNS:
         tw = int(font.getlength(d['label'])) + 8; wt = -(-tw // SP)
         im = Image.new('RGBA', (wt * SP, SP), (0, 0, 0, 0)); dr = ImageDraw.Draw(im); dr.fontmode = '1'
         dr.rectangle([0, 2, wt * SP - 1, SP - 3], fill=hex_rgb(PQ['wood']) + (255,), outline=hex_rgb(PQ['edge']) + (255,))
         dr.text(((wt * SP - tw) // 2 + 4, 3), d['label'], font=font, fill=hex_rgb(PQ['ink']) + (255,))
         pimgs.append((im, wt))
     sheet = Image.new('RGBA', (max(wt for _, wt in pimgs) * SP, len(pimgs) * SP), (0, 0, 0, 0))
-    for row, (d, (im, wt)) in enumerate(zip(DOORS, pimgs)): sheet.paste(im, (0, row * SP)); PLAQUE[d['label']] = (row, wt)
+    for row, (d, (im, wt)) in enumerate(zip(SIGNS, pimgs)): sheet.paste(im, (0, row * SP)); PLAQUE[d['label']] = (row, wt)
     big = sheet.resize((sheet.width * K, sheet.height * K), Image.NEAREST)
     fn = 'tiles/calrunian-dojo-signs.png'; big.save(os.path.join(OUT, fn))
     cols, rows = big.width // T, big.height // T
@@ -320,6 +323,42 @@ for d in DOORS:
         box = (x, y, d['w'], 1); py = y + 1; px = x
     for k in range(wt): L['over2'][I(px + k, py)] = gid('signs', k, row); taken[I(px + k, py)] = True
     door_areas.append((d, box))
+# the sect's three places (chh-slice-look-1, answer B): farm plots, a mission board, a village path. Laid out, not
+# built into: nothing a player makes lives in them yet. Marked taken before the grove and the garden scatter run.
+place_areas = []
+
+
+def plaque(label, x, y):
+    row, wt = PLAQUE[label]
+    for k in range(wt): L['over2'][I(x + k, y)] = gid('signs', k, row); taken[I(x + k, y)] = True
+    return wt
+
+
+if PL:
+    fm = PL['farm']; pw, ph = fm['plot_w'], fm['plot_h']; soil = LANG['fills']['soil']['tiles']; ss = LANG['fills']['soil']['sheet']
+    for (px, py) in fm['plots']:
+        for yy in range(-1, ph + 1):
+            for xx in range(-1, pw + 1): taken[I(px + xx, py + yy)] = True     # a one-square lane round each plot stays open
+        state = fm['state'][f'{px},{py}']
+        for dy in range(ph):
+            for dx in range(pw):
+                L['ground'][I(px + dx, py + dy)] = gid(ss, *soil[(px + dx + py + dy) % len(soil)])
+                if state == 'ripe': stamp(rnd.choice(('cabbage', 'pumpkin')), px + dx, py + dy)
+                elif state == 'young': stamp(rnd.choice(('sprout', 'sprout_b')), px + dx, py + dy)
+    plaque(fm['label'], *fm['plaque_at'])
+    fx, fy = fm['plots'][0]; xs = [p[0] for p in fm['plots']]; ys = [p[1] for p in fm['plots']]
+    place_areas.append((fm['label'], min(xs), min(ys), max(xs) + pw - min(xs), max(ys) + ph - min(ys), fm['id']))
+    mb = PL['mission_board']; bx, by = mb['at']
+    stamp('notice_board', bx, by); stamp('notice_shelf', bx + 1, by - 1); stamp('notice_board', bx + 2, by); plaque(mb['label'], *mb['plaque_at'])
+    for xx in range(bx - 1, bx + 4): taken[I(xx, by + 1)] = True
+    place_areas.append((mb['label'], bx - 1, by + 1, 5, 2, mb['id']))
+    vp = PL['village_path']; v0, v1, w0, w1 = vp['x0'], vp['x1'], vp['y0'], vp['y1']
+    dirt = LANG['fills']['dirt']
+    for yy in range(w0, w1 + 1):
+        for xx in range(v0, v1 + 1):
+            L['ground'][I(xx, yy)] = gid(dirt['sheet'], *dirt['tiles'][(xx + yy) % len(dirt['tiles'])]); taken[I(xx, yy)] = True
+    tx, ty = vp['torii_at']; stamp('torii', tx, ty); plaque(vp['label'], tx + 3 - 3, ty - 1)
+    place_areas.append((vp['label'], v0, w0, v1 - v0 + 1, w1 - w0 + 1, vp['id']))
 # the grove: a ring of pine, bamboo and broad trees round the compound, open at the gate
 ring = []
 for x in range(0, W, 2): ring += [(x, 0), (x, H - 3)]
@@ -374,6 +413,8 @@ must = {'dojo door': (21, 17), 'before Master Yun': (21, 10), 'medallion': (22, 
         'thatched hall door': (4, 27), 'timber hall door': (38, 27)}
 must.update({f'stance panel {k + 1}': (x, 6) for k, x in enumerate(FH['panel_xs'])})
 must['lantern post'] = (24, 31)
+if PL:
+    must.update({'farm lane': (5, 8), 'ripe plot edge': (5, 4), 'before the mission board': (bx, by + 2), 'village path end': (v1, w0 + 1)})
 must.update({f'door to {d["label"]}': (b[0] + 1, b[1]) for d, b in door_areas})
 problems = [f'{k} {v} not reachable from the gate' for k, v in must.items() if v not in R]
 rule = LANG['rules']
@@ -404,6 +445,8 @@ areas = [area(1, 'Dojo floor', 11, 4, 22, 13, 'practice-floor'), area(2, 'Stance
          area(6, 'Compound gate', GATE_X[0], H - 3, GATE_X[1] - GATE_X[0], 3, 'arrival'),
          area(7, 'Waymark', 12, 7, 20, 1, 'stance-waymark')]
 areas += [area(8 + k, f'Stance {k + 1}', x, FH['stand_y'], 1, 2, f'stance-{k + 1}') for k, x in enumerate(FH['panel_xs'])]
+for k, (nm, x, y, w, h, rid) in enumerate(place_areas):
+    areas.append(area(30 + k, nm, x, y, w, h, rid))
 for k, (d, (x, y, w, h)) in enumerate(door_areas):
     a = area(14 + k, d['label'], x, y, w, h, d['id'])
     a['properties'].append({'name': 'exitUrl', 'type': 'string', 'value': f"{LANG['doors']['court']}#{d['arrive']}"})
@@ -416,7 +459,7 @@ layers = [tl(1, 'ground', L['ground']), tl(2, 'detail', L['detail']),
 layers[4:4] = [tl(19, 'glow', L['glow'])] + [tl(20 + k, f'lit{k}', LIT[k], visible=False) for k in LIT]   # after floorLayer, before over1
 tmj = {'compressionlevel': -1, 'height': H, 'width': W, 'infinite': False, 'orientation': 'orthogonal', 'renderorder': 'right-down',
        'tiledversion': '1.10.2', 'tileheight': T, 'tilewidth': T, 'type': 'map', 'version': '1.10', 'nextlayerid': 30,
-       'nextobjectid': len(areas) + 1, 'layers': layers, 'tilesets': tilesets,
+       'nextobjectid': 40, 'layers': layers, 'tilesets': tilesets,
        'properties': [{'name': 'mapName', 'type': 'string', 'value': 'Calrunian Dojo'},
                       {'name': 'script', 'type': 'string', 'value': 'dojo.js'},
                       {'name': 'mapDescription', 'type': 'string', 'value': 'Master Yun\'s dojo in the sect, first slice. Art: Ninja Adventure Asset Pack (Pixel-boy and AAA), CC0.'},
