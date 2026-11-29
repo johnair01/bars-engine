@@ -391,10 +391,12 @@ const TOOLS = [
   },
   {
     name: 'put_content',
-    title: 'Push callsheets, loops and ledger files',
+    title: 'Push callsheets, loops, spec kits and ledger files',
     description: 'What board/push_content.py does for named files, with no shell: store each file in the board content '
       + 'store and point its repo path at the hash, so pipeline_status and the other pipeline tools read it. The paths are '
-      + 'the script\'s own allow list (callsheets, loops, ledger, mechanics, faces.yaml and the rest); the two board pages '
+      + 'the script\'s own allow list (callsheets, loops, ledger, mechanics, faces.yaml and the rest), and a quest\'s spec '
+      + 'kit at .specify/specs/<strand>/spec.md (plan.md, tasks.md and the rest), whose Signed lines pipeline_status counts '
+      + 'beside the callsheet\'s, so a quest moves through spec with no push to the repo; the two board pages '
       + 'and any other path are refused. Each answer is written, same or refused, and a written one names the sha it '
       + 'replaced, so a push can be undone by pushing the old text. It never removes a path. dry checks and writes nothing.',
     inputSchema: {
