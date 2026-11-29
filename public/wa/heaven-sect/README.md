@@ -20,7 +20,7 @@ Edge and the Inner Island maps are not built yet.
 No line a player reads lists the six Elders or uses any other word for them. The Steward hands a new player one lantern
 from the Elder of the north-west hall (`elder-shaman`'s room); walking into that hall opens her sheet and gives the
 first chore (`elder_meet` in `guide.ink`). The player's state is two `WA.player.state` keys, `elders_met` (hall ids)
-and `elder_waiting` (`{hall, line}`). The level file's `rail` block draws six lanterns by the gate, three each side of the gate's way (`xs` lists their columns; the aisle through the torii stays clear, Wendell 2026-11-28: "The gate needs to be able to be walked through") (`rail-<id>-dark` and
+and `elder_waiting` (`{hall, line}`). The level file's `rail` block draws six lanterns by the gate, three each side of the gate's way, and the gate itself is the house sheet's torii scaled 2x (6 tiles wide, 4 tall, a 2-tile opening, `big_gate` in `gen_sect.py`) so a 2-tile-tall walker passes under the lintel (`xs` lists their columns; the aisle through the torii stays clear, Wendell 2026-11-28: "The gate needs to be able to be walked through") (`rail-<id>-dark` and
 `rail-<id>-lit` layers, one `Rail <id>` area each); `guide.js` lights the ones that wait or have been met and shows a
 line on standing at one. Only the first Elder's order and chore are held by the record (council `sect-elders-meet-1`);
 the five dark lanterns' "lights when" lines are drafts, and nothing lights them yet. The map's hall labels still carry

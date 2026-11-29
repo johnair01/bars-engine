@@ -130,6 +130,15 @@ if GUIDE:
     hbig = hs.resize((hs.width * K, hs.height * K), Image.NEAREST)
     hbig.save(os.path.join(OUT, 'tiles/hint.png')); add_sheet('hint', hbig, 'tiles/hint.png')
 
+# the sect gate, drawn big (Wendell, 2026-11-28: "make that gate bigger now that we have the larger sprites"): the 3x2 torii of
+# the house sheet scaled 2x, 6 tiles wide and 4 tall, so a 2-tile-tall walker passes under the lintel with its head clear.
+# Its opening is 2 tiles wide; each post is 2 tiles thick.
+_t = BASE['stamps']['torii']; _h = sheets[_t['sheet']]['img']
+_g = _h.crop((_t['x'] * T, _t['y'] * T, (_t['x'] + _t['w']) * T, (_t['y'] + _t['h']) * T))
+_gb = _g.resize((_g.width * 2, _g.height * 2), Image.NEAREST)
+_gb.save(os.path.join(OUT, 'tiles/gate-big.png')); add_sheet('gateBig', _gb, 'tiles/gate-big.png')
+GATE_W, GATE_H = _gb.width // T, _gb.height // T
+
 
 def gid(sheet, x, y):
     s = sheets[sheet]; return s['gid0'] + y * s['cols'] + x
@@ -185,6 +194,14 @@ def stamp(name, x, y, force=False):
             else:
                 L['detail'][i] = g
                 if s.get('collide', True): block(x + dx, y + dy)
+
+
+def big_gate(x, y):
+    for dy in range(GATE_H):
+        for dx in range(GATE_W):
+            i = I(x + dx, y + dy); L['over1'][i] = gid('gateBig', dx, dy); taken[i] = True
+    for dx in (0, 1, GATE_W - 2, GATE_W - 1):   # the posts' feet are solid; the opening between them is not
+        for dy in (GATE_H - 2, GATE_H - 1): block(x + dx, y + dy)
 
 
 def put_plaque(text, x, y):
@@ -294,10 +311,10 @@ for r in LEVEL['rooms']:
     if kind['wall'] is None:
         fill(kind['floor'], x0, y0, w, h); keep(x0, y0, w, h)
         gx = LEVEL['start']['x'] - 1
-        stamp('torii', gx, y0 + h - 2)
+        big_gate(gx - 1, y0 + h - GATE_H)   # 6 wide: its two-tile opening is the start column and the one beside it
         stamp('notice_board', gx - 6, y0 + 2)
         for (px, py) in ((x0 + 1, y0 + 1), (x0 + w - 4, y0 + 1)): stamp('plum', px, py)
-        stamp('jar', gx - 3, y0 + h - 2); stamp('jar', gx + 4, y0 + h - 2)
+        stamp('jar', gx - 3, y0 + h - 2); stamp('jar', gx + 6, y0 + h - 2)
         put_plaque(r['label'], gx - 7, y0 + h - 1)
         zones.append((r['label'], x0, y0, w, h, {'role': r['id'], 'seats': r['seats']}))
         must[r['label']] = (x0 + w // 2, y0 + h // 2)
