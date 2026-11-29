@@ -16,6 +16,7 @@ import { parsePacket, isPlayerId } from '@/lib/founder-gate/packet-record'
 import { makeWord } from '@/lib/founder-gate/payment-word'
 import { SEEDS, courierLine, type Seed } from '@/lib/founder-gate/content'
 import { CHANNELS } from '@/lib/between/crops'
+import { newQuest, offer as offerQuest, hold as holdQuest, meet as meetQuest, type QuestRecord, type QuestState } from '@/lib/founder-gate/quest-state'
 import type { Channel } from '@/lib/coaching/unpacking-walk'
 
 /** The $11 book, in cents. A stand-in amount: no real money moves. */
@@ -36,7 +37,7 @@ export const PLACES: ReadonlyArray<{ kind: PlaceKind; domain: Seed['domain']; la
   { kind: 'show', domain: 'Raise Awareness', label: 'show the walk or the book to one person' },
   { kind: 'work', domain: 'Direct Action', label: 'work with him' },
 ]
-export type QuestState = 'none' | 'offered' | 'held' | 'met'
+export type { QuestState } from '@/lib/founder-gate/quest-state'
 
 /* ───── Stand-ins, each swappable by a real run ───── */
 
@@ -74,7 +75,14 @@ export interface World {
 export function standIns(): World {
   const words = new Map<string, string>()
   const farms = new Map<string, Farm>()
-  const quests = new Map<string, QuestState>()
+  const quests = new Map<string, QuestRecord>()
+  /** The real state record (quest-state.ts) moves the quest; a step out of order throws, as the real store would refuse it. */
+  const apply = (r: QuestRecord, to: QuestState, id: string): QuestRecord => {
+    const on = 'run'
+    const res = to === 'offered' ? offerQuest(r, { giftRef: `run-${id}`, on }) : to === 'held' ? holdQuest(r, { on }) : to === 'met' ? meetQuest(r, { on }) : null
+    if (!res || !res.ok) throw new MissingPiece(5, `quest state refused ${r.state} to ${to}: ${res?.why ?? 'no such move'}`)
+    return res.record
+  }
   const items: Array<{ playerId: string; line: string }> = []
   const marks = new Map<string, string[]>()
   let shipped = 0
@@ -94,7 +102,7 @@ export function standIns(): World {
       owner: (w) => words.get(w),
     },
     farms: { get: (id) => farms.get(id), put: (id, f) => void farms.set(id, f) },
-    quests: { get: (id) => quests.get(id) ?? 'none', set: (id, s) => void quests.set(id, s) },
+    quests: { get: (id) => (quests.get(id) ?? newQuest()).state, set: (id, s) => void quests.set(id, apply(quests.get(id) ?? newQuest(), s, id)) },
     pot: { add: (playerId, line) => void items.push({ playerId, line }), items },
     marks: { add: (p, b, m) => void marks.set(`${p}/${b}`, [...(marks.get(`${p}/${b}`) ?? []), m]), get: (p, b) => marks.get(`${p}/${b}`) ?? [] },
     shared: { get shipped() { return shipped }, markShipped: () => void (shipped += 1) },
@@ -189,8 +197,9 @@ export function runChain(name: string, seed: number, choice: Choice, world: Worl
     /* 5. The Diplomat Elder offers the first quest. Quest state: none, offered, held, met. */
     if (world.quests.get(owner) !== 'none') throw new MissingPiece(5, 'quest state was not none before the offer')
     world.quests.set(owner, 'offered')
-    log(5, 'the Diplomat Elder offers "the first harvest" (state offered)', ['QuestBook (stand-in)'], ['QuestBook offered (stand-in)'])
-    hole('H-quest-state', 5, 'No record of a quest\'s state (none, offered, held, met) and no Diplomat Elder line that offers it', 'none (spec draft: pass founder-first-quest-1_2026-11-18, not in git)')
+    log(5, 'the Diplomat Elder offers "the first harvest" (state offered)', ['quest-state.ts'], ['quest record offered'])
+    /* H-quest-state's record is closed: quest-state.ts (pure) and quest-state-server.ts (BetweenPrivate row) hold the state. The offer's wording is not. */
+    hole('H-elder-line', 5, 'The Diplomat Elder\'s line that offers the first harvest is a placeholder: its wording is his to give, and the offerer itself (Diplomat or Shaman Elder) is unruled', 'src/lib/founder-gate/quest-state.ts offerer field')
     const ripened = ripenByMark(farm, { barId, ref: `run-ripe-${owner}`, today })
     if (!ripened.ok) throw new MissingPiece(5, `farm.ripenByMark refused: ${ripened.why}`)
     farm = ripened.farm
