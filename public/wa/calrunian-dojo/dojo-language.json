@@ -480,10 +480,10 @@
   ]
  },
  "places": {
-  "about": "The sect's three places (Wendell, 2026-11-29, chh-slice-look-1 answer B, 'Lay out the sect first'): farm plots, a mission board, a village path. Laid out only: nothing a player makes lives in them yet. Each has a wooden plaque in the sect's plaque style and a named area with a role, so the later build (BAR-as-crop, delegation, the village) finds its place by name.",
+  "about": "The dojo's three places (Wendell, 2026-11-29: chh-slice-look-1 answer B, then in chat): the dojo is the shared commons; each player's own nook, farm and village are their own instances, reached from here, not drawn in it. So the plots are the COMMUNITY GARDEN that everyone here tends together, the mission board is shared, and the village path is the road to YOUR village (a per-player instance, not built, so no exit yet). Laid out only: nothing a player makes lives in them yet. Each has a wooden plaque and a named area with a role.",
   "farm": {
-   "label": "Farm Plots",
-   "id": "farm-plots",
+   "label": "Community Garden",
+   "id": "community-garden",
    "plots": [
     [
      2,
@@ -524,7 +524,7 @@
     "2,9": "empty",
     "7,9": "empty"
    },
-   "about": "Six plots on the west lawn in two columns, ripe, young or empty (picture only; no state is kept yet)."
+   "about": "Six shared plots on the west lawn, tended by whoever is in the dojo (multiplayer). Ripe, young or empty is picture only; no state is kept yet. A player's own farm is a separate instance."
   },
   "mission_board": {
    "label": "Mission Board",
@@ -540,8 +540,8 @@
    "about": "A notice board in the courtyard, east of the dojo door: two boards and a pigeonhole shelf between them. Standing before it will list the missions allies take on."
   },
   "village_path": {
-   "label": "Village Path",
-   "id": "village-path",
+   "label": "Your Village",
+   "id": "your-village",
    "x0": 36,
    "x1": 43,
    "y0": 19,
@@ -550,7 +550,7 @@
     39,
     19
    ],
-   "about": "A dirt road from the courtyard's east corner through the grove to the village. The village map is not built, so the road has no exit yet."
+   "about": "A dirt road from the courtyard's east corner under a torii to the player's own village, a per-player instance. Not built, so the road has no exit yet."
   }
  }
 }
