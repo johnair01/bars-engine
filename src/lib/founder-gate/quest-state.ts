@@ -1,9 +1,9 @@
 /**
  * The first quest's state record (hole H-quest-state; pass founder-first-quest-1_2026-11-18, Architect and the
  * implementation translation): one player's state for "the first harvest" is none, offered, held or met.
- * The offerer is one field, so the Elder can change later with no rebuild; it holds the Diplomat Elder today, as the
- * council recommended, and that pick is not ruled by Wendell. No line a player reads lives here: the offer's wording is
- * a placeholder until he gives it (look row ffq-offerer-look-1 asks who offers and shows the stand-in line). Pure: each act takes the record and returns a new one, like farm.ts.
+ * The offerer is one field, so the Elder can change later with no rebuild. Wendell ruled it on ffq-offerer-look-1
+ * (2026-11-29, "A, The Diplomat Elder"): the Diplomat Elder offers. The offer's wording is a draft in Claude's words
+ * (OFFER_LINE below), not his; he can replace it. Pure: each act takes the record and returns a new one, like farm.ts.
  */
 
 export type QuestState = 'none' | 'offered' | 'held' | 'met'
@@ -11,11 +11,20 @@ export const QUEST_ORDER: ReadonlyArray<QuestState> = ['none', 'offered', 'held'
 export type Offerer = 'diplomat' | 'shaman' | 'architect' | 'challenger' | 'regent' | 'sage'
 export const FIRST_HARVEST = 'first-harvest'
 
+/**
+ * DRAFT WORDING, not Wendell's: what the Diplomat Elder says when his mark ripens the player's crop. It names the
+ * player's own gift and leaves the choice with them (no ask, no debt; the player is the hero of their own story).
+ * `{gift}` is replaced by the player's gift ref label at the call site. Replace this string when he gives his own.
+ */
+export const OFFER_LINE =
+  'Your gift ripened a crop in the common garden. The harvest is yours to carry or leave; take the basket if you want to see where it goes.'
+export const OFFER_LINE_IS_DRAFT = true
+
 export type QuestStep = { state: QuestState; on: string }
 export type QuestRecord = {
   quest: typeof FIRST_HARVEST
   state: QuestState
-  /** The Elder who offers it. A field, not a branch: the Diplomat Elder fills it until he rules. */
+  /** The Elder who offers it. A field, not a branch. Ruled 2026-11-29: the Diplomat Elder. */
   offerer: Offerer
   /** The gift whose mark opened the quest; absent while the state is none. */
   giftRef: string | null
