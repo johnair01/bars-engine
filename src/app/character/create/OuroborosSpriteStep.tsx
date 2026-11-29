@@ -31,17 +31,16 @@ type Props = {
   frameHeight?: number
 }
 
+// The first outfit is the male sect disciple starter (STARTER_LOOKS in woka.ts); the nation sets the robe colour.
 const PART_SEEDS: Partial<Record<WokaLayerPart, string>> = {
-  body: 'wa:body:warm',
-  eyes: 'wa:eyes:ink',
-  hair: 'wa:hair:black',
+  body: 'wa:body:sect-male-skin3',
+  hair: 'wa:hair:sect-topknot-black',
 }
 
 function defaultId(
   catalog: WokaLayerCatalog,
   part: WokaLayerPart,
   nationKey?: string | null,
-  archetypeKey?: string | null,
 ): string | undefined {
   const options = catalog.parts[part]
   // Seeded ids are suggestions only: a slug that misses the catalog (e.g. a
@@ -49,11 +48,9 @@ function defaultId(
   // never save an id the server would reject.
   const seededId =
     PART_SEEDS[part] ??
-    (part === 'clothes' && nationKey && archetypeKey
-      ? `wa:clothes:${nationKey}:${archetypeKey}`
-      : undefined) ??
-    (part === 'hat' && nationKey ? `wa:hat:${nationKey}` : undefined) ??
-    (part === 'accessory' && archetypeKey ? `wa:accessory:${archetypeKey}` : undefined)
+    (part === 'clothes' ? `wa:clothes:sect-robe-${nationKey || 'argyra'}` : undefined)
+  // Hats and accessories start empty: the player adds them.
+  if (part === 'hat' || part === 'accessory') return undefined
   return options.find((texture) => texture.id === seededId)?.id ?? options[0]?.id
 }
 
@@ -61,14 +58,13 @@ function initialSelection(
   catalog: WokaLayerCatalog,
   initialLayers?: string[] | null,
   nationKey?: string | null,
-  archetypeKey?: string | null,
 ): Partial<Record<WokaLayerPart, string>> {
   const selection: Partial<Record<WokaLayerPart, string>> = {}
   for (const part of PARTS) {
     const saved = initialLayers
       ?.map((id) => catalog.parts[part].find((texture) => texture.id === id))
       .find(Boolean)
-    const id = saved?.id ?? defaultId(catalog, part, nationKey, archetypeKey)
+    const id = saved?.id ?? defaultId(catalog, part, nationKey)
     if (id) selection[part] = id
   }
   return selection
@@ -111,7 +107,7 @@ export function OuroborosSpriteStep({
   frameHeight = 32,
 }: Props) {
   const [selection, setSelection] = useState(() =>
-    initialSelection(catalog, initialLayers, nationKey, archetypeKey),
+    initialSelection(catalog, initialLayers, nationKey),
   )
   const [activePart, setActivePart] = useState<WokaLayerPart>('body')
   const [error, setError] = useState<string | null>(null)
@@ -162,10 +158,11 @@ export function OuroborosSpriteStep({
             <div
               role="img"
               aria-label="Your character preview"
-              className="mx-auto h-40 w-32 rounded-lg border border-zinc-800 bg-zinc-900"
+              className="mx-auto w-32 rounded-lg border border-zinc-800 bg-zinc-900"
               style={{
+                height: `${frameHeight * 3}px`,
                 backgroundImage: `url(${preview})`,
-                backgroundSize: '288px 384px',
+                backgroundSize: `288px ${4 * frameHeight * 3}px`,
                 backgroundPosition: '-96px 0',
                 imageRendering: 'pixelated',
               }}

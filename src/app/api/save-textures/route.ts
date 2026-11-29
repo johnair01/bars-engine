@@ -8,11 +8,9 @@ import type { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { findPlayerByIdentifier, playerNotFoundResponse } from '@/lib/wa/player-lookup'
 import { adminApiAuthorized, adminApiErrorResponse } from '@/lib/wa/admin-auth'
-import { findLayerTexture, loadWokaLayerCatalog } from '@/lib/wa/layer-catalog'
+import { findLayerTexture, isRetiredLayerId, isSectPart, loadWokaLayerCatalog } from '@/lib/wa/layer-catalog'
 import {
   avatarConfigForLayers,
-  avatarConfigForTexture,
-  loadWokaCatalog,
   starterLookLayerIds,
 } from '@/lib/wa/woka'
 
@@ -52,9 +50,13 @@ export async function POST(request: NextRequest) {
   )
   if (!player) return playerNotFoundResponse(userIdentifier)
 
-  const catalog = loadWokaCatalog()
   const layers = loadWokaLayerCatalog()
-  const layerIds = textures.filter((id) => findLayerTexture(layers, id))
+  // Players save sect parts only. The old monk parts and the whole-sheet presets are retired (Wendell, 2026-11-29).
+  const found = textures.map((id) => findLayerTexture(layers, id))
+  if (found.some((texture) => texture && !isSectPart(texture))) {
+    return Response.json({ error: 'that woka part is retired; pick Heaven sect parts' }, { status: 400 })
+  }
+  const layerIds = textures.filter((id) => findLayerTexture(layers, id) || isRetiredLayerId(id))
 
   let avatarConfig: string | null
   if (layerIds.length > 0) {
@@ -66,13 +68,7 @@ export async function POST(request: NextRequest) {
       return Response.json({ error: 'unknown or incomplete woka layer selection' }, { status: 400 })
     }
   } else {
-    if (textures.length !== 1) {
-      return Response.json({ error: 'a woka preset must be a single texture' }, { status: 400 })
-    }
-    avatarConfig = avatarConfigForTexture(catalog, textures[0], player.avatarConfig)
-    if (!avatarConfig) {
-      return Response.json({ error: `unknown woka texture: ${textures[0]}` }, { status: 400 })
-    }
+    return Response.json({ error: `unknown woka texture: ${textures[0]}` }, { status: 400 })
   }
 
   await db.player.update({

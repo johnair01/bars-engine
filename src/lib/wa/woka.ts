@@ -128,6 +128,36 @@ export function starterLookLayerIds(id: string): string[] | null {
   return look ? [...look.layerIds] : null
 }
 
+/**
+ * A look saved before the sect parts, or one of the old whole-sheet presets, drew the Ninja Adventure monk. It now
+ * opens as a sect disciple in the player's nation robe (female or male by the saved gender key), so no player is
+ * drawn as the old figure.
+ */
+export function sectStarterIdsFor(layers: WokaLayerCatalog, avatarConfig: string | null | undefined): string[] {
+  const parsed = parseAvatarConfig(avatarConfig ?? null)
+  const starter = STARTER_LOOKS[parsed?.genderKey === 'female' ? 0 : 1]
+  const robe = parsed?.nationKey ? `wa:clothes:sect-robe-${parsed.nationKey}` : null
+  return starter.layerIds.map((id) => (id.startsWith('wa:clothes:') && robe && findLayerTexture(layers, robe) ? robe : id))
+}
+
+/**
+ * The look to draw for a signed-in player: their saved sect parts, or the sect disciple that stands in for an old
+ * monk look or a preset sheet. A player who has chosen nothing and has no nation gets null and meets the picker.
+ */
+export function resolvePlayerLook(
+  layers: WokaLayerCatalog,
+  avatarConfig: string | null | undefined,
+): WokaLayerTexture[] | null {
+  if (!avatarConfig?.trim()) return null
+  const saved = resolveWokaLayersForPlayer(layers, avatarConfig)
+  if (saved && saved.every(isSectPart)) return saved
+  const extras = readWokaExtras(avatarConfig)
+  const parsed = parseAvatarConfig(avatarConfig)
+  const hadOldLook = Boolean(saved) || Boolean(extras.waWokaId) || Boolean(parsed?.nationKey && parsed.archetypeKey)
+  if (!hadOldLook) return null
+  return layerTexturesForIds(layers, sectStarterIdsFor(layers, avatarConfig))
+}
+
 export function wokaListFromCatalog(
   catalog: WokaCatalog,
   publicUrl: string,
@@ -237,10 +267,18 @@ export function resolveRequestedCharacter(
   const hasLayerId = ids.some((id) => Boolean(findLayerTexture(layers, id)) || isRetiredLayerId(id))
   if (hasLayerId) {
     const textures = layerTexturesForIds(layers, ids)
+    // A guest's browser may still hold the old monk parts; they open as the male starter.
+    if (textures && !textures.every(isSectPart)) return openAsMaleStarter(layers)
     return { textures: textures ?? [], valid: Boolean(textures) }
   }
-  const textures = resolveRequestedWoka(catalog, ids)
-  return { textures, valid: textures.length > 0 }
+  // An old whole-sheet preset a guest's browser still holds opens as the male starter too.
+  if (resolveRequestedWoka(catalog, ids).length > 0) return openAsMaleStarter(layers)
+  return { textures: [], valid: false }
+}
+
+function openAsMaleStarter(layers: WokaLayerCatalog): { textures: WokaLayerTexture[]; valid: boolean } {
+  const textures = layerTexturesForIds(layers, [...STARTER_LOOKS[1].layerIds])
+  return { textures: textures ?? [], valid: Boolean(textures) }
 }
 
 export function resolveRequestedWoka(catalog: WokaCatalog, ids: string[]): WokaTexture[] {
