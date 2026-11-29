@@ -53,7 +53,7 @@ export async function ripenGiftCrop(m: { playerId: string; giftRef: string; ref:
  * His mark, whole (ruled by Wendell on fh-triggers-look-1, A, 2026-11-29: "Your mark ripens the crop and offers the quest").
  * The mark plants the gift's crop, ripens it, and the Diplomat Elder offers "the first harvest". Every step is safe to
  * repeat: the same mark twice plants once, ripens once and offers once, so a mark that failed part-way retries cleanly.
- * The Elder's wording is not written here; it stays a placeholder until he gives it.
+ * The Elder's line is ELDER_OFFER_LINE in quest-state.ts (his pick, ffl-elder-words-2 C).
  */
 export async function markGift(m: { playerId: string; word: string; ref: string }): Promise<{ planted: boolean; ripened: boolean; offered: boolean; why?: string }> {
   const planted = await growGiftCrop(m)
