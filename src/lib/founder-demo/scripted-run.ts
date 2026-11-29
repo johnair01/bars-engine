@@ -241,7 +241,7 @@ export function runChain(name: string, seed: number, choice: Choice, world: Worl
       world.pot.add(owner, hv.harvest.line)
       world.quests.set(owner, 'met')
       log(7, 'the harvest went to the common pot; quest met; no step asked for money', [], ['Pot (stand-in)', 'QuestBook met'])
-      hole('H-pot', 7, 'The common pot has no store and no picture; the shelf of jars beside it is the shared count and is not drawn', 'none')
+      hole('H-pot', 7, 'The common pot has a record and a store (pot.ts, pot-server.ts) but no picture; the shelf of jars beside it is the shared count and is not drawn', 'src/lib/founder-gate/pot-server.ts carryToPot')
     }
 
     /* 8. Planting the seed is the move: the player's own word grows a second crop on their own farm only. */
