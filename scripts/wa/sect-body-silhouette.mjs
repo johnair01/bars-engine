@@ -48,6 +48,8 @@ const argv = process.argv.slice(2)
 const apply = argv.includes('--apply')
 const outIdx = argv.indexOf('--out')
 const outDir = outIdx >= 0 ? path.resolve(repoRoot, argv[outIdx + 1]) : null
+const strengthIdx = argv.indexOf('--strength')
+const strength = strengthIdx >= 0 ? Math.max(1, Math.min(2, Number(argv[strengthIdx + 1]) || 2)) : 2
 
 const BODY_DIR = path.join(repoRoot, 'public/wa/woka/sect-parts/body')
 
@@ -120,8 +122,38 @@ function rowExtent(buf, blob, y) {
   return min === Infinity ? null : { min, max }
 }
 
-/** Reshape one cell's head. mode: 'female' | 'male'. Returns px moved. */
-function reshapeCell(buf, cx, cy, mode) {
+/** One jaw-edge move across the qualifying rows of the CURRENT buffer. */
+function jawPass(buf, cx, cy, mode, rows, minY) {
+  let moved = 0
+  for (const r of rows) {
+    if (r.y < minY) continue
+    const width = r.max - r.min + 1
+    if (width < Math.max(6, Math.round(r.maxWidth * 0.7))) continue
+    const [lr, lg, lb, la] = px(buf, r.min, r.y)
+    const [rr, rg, rb, ra] = px(buf, r.max, r.y)
+    if (mode === 'female') {
+      // Outline moves inward: clear the edge, recolor the new edge with it.
+      if (r.min > cx && la >= 40) {
+        setPx(buf, r.min, r.y, [0, 0, 0, 0]); setPx(buf, r.min + 1, r.y, [lr, lg, lb, la]); moved++
+      }
+      if (r.max < cx + CELL - 1 && ra >= 40) {
+        setPx(buf, r.max, r.y, [0, 0, 0, 0]); setPx(buf, r.max - 1, r.y, [rr, rg, rb, ra]); moved++
+      }
+    } else {
+      // Outline extends outward: copy the edge (outline) pixel out by 1px.
+      if (r.min - 1 >= cx && la >= 40 && px(buf, r.min - 1, r.y)[3] < 40) {
+        setPx(buf, r.min - 1, r.y, [lr, lg, lb, la]); moved++
+      }
+      if (r.max + 1 <= cx + CELL - 1 && ra >= 40 && px(buf, r.max + 1, r.y)[3] < 40) {
+        setPx(buf, r.max + 1, r.y, [rr, rg, rb, ra]); moved++
+      }
+    }
+  }
+  return moved
+}
+
+/** Reshape one cell's head. mode: 'female' | 'male'. strength: 1 or 2 passes. */
+function reshapeCell(buf, cx, cy, mode, strength = 2) {
   const blob = headBlob(buf, cx, cy)
   if (!blob || blob.length < 60) return { moved: 0, note: 'no head blob' }
   const feats = featureRows(buf, blob)
@@ -133,48 +165,56 @@ function reshapeCell(buf, cx, cy, mode) {
   const jawStart = eyeBottom + 1
   if (headBottom - jawStart < 2) return { moved: 0, note: 'jaw range too small' }
 
-  // Width profile from the ORIGINAL blob so every row decides on the same data.
-  const rows = []
-  for (let y = jawStart; y <= headBottom; y++) rows.push({ y, ...(rowExtent(buf, blob, y) ?? { min: null, max: null }) })
-  const real = rows.filter(r => r.min !== null)
-  const maxWidth = Math.max(...real.map(r => r.max - r.min + 1))
+  // Width profile from the CURRENT buffer, refreshed before each pass.
+  const profile = () => {
+    const rows = []
+    const maxWidth = Math.max(...(function () {
+      let m = 0
+      for (let y = jawStart; y <= headBottom; y++) {
+        const e = rowExtent(buf, blob, y)
+        if (e) m = Math.max(m, e.max - e.min + 1)
+      }
+      return [m]
+    })())
+    for (let y = jawStart; y <= headBottom; y++) {
+      const e = rowExtent(buf, blob, y)
+      rows.push(e ? { y, maxWidth, ...e } : null)
+    }
+    return rows.filter(Boolean)
+  }
 
   let moved = 0
-  for (const r of real) {
-    const width = r.max - r.min + 1
-    // Reshape every substantial jaw row (>=70% of the widest row); the thin
-    // chin-tip rows below are left alone (female chin rounding handles them).
-    if (width < Math.max(6, Math.round(maxWidth * 0.7))) continue
-    const [lr, lg, lb, la] = px(buf, r.min, r.y)
-    const [rr, rg, rb, ra] = px(buf, r.max, r.y)
-    if (mode === 'female') {
-      // Outline moves inward: clear the edge, recolor the new edge with it.
-      if (r.min > cx && r.min + 1 <= r.max) {
-        const inner = px(buf, r.min + 1, r.y)
-        if (la >= 40) { setPx(buf, r.min, r.y, [0, 0, 0, 0]); setPx(buf, r.min + 1, r.y, [lr, lg, lb, la]); moved++ }
-        void inner
-      }
-      if (r.max < cx + CELL - 1 && r.max - 1 >= r.min) {
-        if (ra >= 40) { setPx(buf, r.max, r.y, [0, 0, 0, 0]); setPx(buf, r.max - 1, r.y, [rr, rg, rb, ra]); moved++ }
-      }
-    } else {
-      // Outline extends outward: copy the edge (outline) pixel out by 1px.
-      if (r.min - 1 >= cx && px(buf, r.min - 1, r.y)[3] < 40 && la >= 40) {
-        setPx(buf, r.min - 1, r.y, [lr, lg, lb, la]); moved++
-      }
-      if (r.max + 1 <= cx + CELL - 1 && px(buf, r.max + 1, r.y)[3] < 40 && ra >= 40) {
-        setPx(buf, r.max + 1, r.y, [rr, rg, rb, ra]); moved++
-      }
-    }
-  }
+  // Pass 1: the full jaw band. Pass 2 (strength 2): only the rows below the
+  // blush band (eyeBottom+3), so the cheeks and blush keep their width.
+  moved += jawPass(buf, cx, cy, mode, profile(), jawStart)
+  if (strength >= 2) moved += jawPass(buf, cx, cy, mode, profile(), eyeBottom + 3)
 
   if (mode === 'female') {
     // Round the chin: clear the outermost pixel of the two bottom-most rows.
-    const bottomRows = real.slice(-2)
-    for (const r of bottomRows) {
-      for (const edgeX of [r.max, r.min]) {
+    const ysNow = [...new Set(blob.map(([, y]) => y))].sort((a, b) => a - b)
+    const bottom = ysNow[ysNow.length - 1]
+    for (const y of [bottom - 1, bottom]) {
+      const e = rowExtent(buf, blob, y)
+      if (!e) continue
+      for (const edgeX of [e.max, e.min]) {
         if (edgeX <= cx || edgeX >= cx + CELL) continue
-        if (px(buf, edgeX, r.y)[3] >= 40) { setPx(buf, edgeX, r.y, [0, 0, 0, 0]); moved++ }
+        if (px(buf, edgeX, y)[3] >= 40) { setPx(buf, edgeX, y, [0, 0, 0, 0]); moved++ }
+      }
+    }
+  } else if (strength >= 2) {
+    // Square the chin: widen the two bottom rows by 1px per side (outline
+    // copies outward; vertical support is checked so no floating stub).
+    const ysNow = [...new Set(blob.map(([, y]) => y))].sort((a, b) => a - b)
+    const bottom = ysNow[ysNow.length - 1]
+    for (const y of [bottom - 1, bottom]) {
+      const e = rowExtent(buf, blob, y)
+      if (!e) continue
+      for (const [edgeX, dir] of [[e.min, -1], [e.max, 1]]) {
+        const toX = edgeX + dir
+        if (toX < cx || toX >= cx + CELL) continue
+        if (px(buf, edgeX, y)[3] < 40) continue
+        if (px(buf, edgeX, y - 1)[3] < 40 && px(buf, edgeX, y + 1)[3] < 40) continue
+        if (px(buf, toX, y)[3] < 40) { setPx(buf, toX, y, px(buf, edgeX, y)); moved++ }
       }
     }
   }
@@ -226,7 +266,7 @@ for (const f of files) {
   const cells = []
   for (let cy = 0; cy < ROWS * 64; cy += 64) {
     for (let cx = 0; cx < COLS * CELL; cx += CELL) {
-      const r = reshapeCell(after, cx, cy, mode)
+      const r = reshapeCell(after, cx, cy, mode, strength)
       total += r.moved
       cells.push(`${cx / CELL},${cy / 64}:${r.moved}${r.note ? ' (' + r.note + ')' : ''}`)
     }
@@ -245,7 +285,7 @@ for (const f of files) {
 }
 
 for (const r of report) {
-  console.log(`${r.file}  mode=${r.mode}  moved=${r.moved}px  ${r.problems.length ? 'PROBLEMS:' : 'ok'}`)
+  console.log(`${r.file}  mode=${r.mode}  strength=${strength}  moved=${r.moved}px  ${r.problems.length ? 'PROBLEMS:' : 'ok'}`)
   for (const p of r.problems) console.log('  !', p)
   if (process.env.VERBOSE) console.log('   cells:', r.cells.join('  '))
 }
