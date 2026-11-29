@@ -113,6 +113,50 @@
      4
     ]
    }
+  },
+  "soil": {
+   "sheet": "floor",
+   "tiles": [
+    [
+     1,
+     8
+    ],
+    [
+     6,
+     9
+    ],
+    [
+     1,
+     8
+    ],
+    [
+     6,
+     9
+    ]
+   ],
+   "about": "tilled earth: plain furrowed brown, laid as a rectangular bed so a plot reads at a glance"
+  },
+  "dirt": {
+   "sheet": "floor",
+   "tiles": [
+    [
+     1,
+     8
+    ],
+    [
+     6,
+     9
+    ],
+    [
+     1,
+     8
+    ],
+    [
+     6,
+     9
+    ]
+   ],
+   "about": "plain furrowed earth for the village path"
   }
  },
  "stamps": {
@@ -308,6 +352,63 @@
    "over_rows": 2,
    "collide": false,
    "about": "a sect gate; walkers pass under it (same piece as ../heaven-sect/sect-base.json)"
+  },
+  "sprout": {
+   "sheet": "nature",
+   "x": 8,
+   "y": 10,
+   "w": 1,
+   "h": 1,
+   "over_rows": 0,
+   "collide": false,
+   "about": "a young leafy sprout in a plot"
+  },
+  "sprout_b": {
+   "sheet": "nature",
+   "x": 9,
+   "y": 10,
+   "w": 1,
+   "h": 1,
+   "over_rows": 0,
+   "collide": false
+  },
+  "cabbage": {
+   "sheet": "nature",
+   "x": 10,
+   "y": 9,
+   "w": 1,
+   "h": 1,
+   "over_rows": 0,
+   "collide": false,
+   "about": "a ripe cabbage"
+  },
+  "pumpkin": {
+   "sheet": "nature",
+   "x": 9,
+   "y": 9,
+   "w": 1,
+   "h": 1,
+   "over_rows": 0,
+   "collide": false,
+   "about": "a ripe pumpkin"
+  },
+  "notice_board": {
+   "sheet": "element",
+   "x": 0,
+   "y": 2,
+   "w": 2,
+   "h": 1,
+   "over_rows": 0,
+   "about": "a wooden board with a paper pinned to it: the mission board"
+  },
+  "notice_shelf": {
+   "sheet": "element",
+   "x": 7,
+   "y": 0,
+   "w": 1,
+   "h": 2,
+   "over_rows": 0,
+   "about": "the pigeonhole shelf in the middle of the mission board, one slot for each mission"
   }
  },
  "rules": {
@@ -377,5 +478,79 @@
     "arrive": "from-dojo-east"
    }
   ]
+ },
+ "places": {
+  "about": "The dojo's three places (Wendell, 2026-11-29: chh-slice-look-1 answer B, then in chat): the dojo is the shared commons; each player's own nook, farm and village are their own instances, reached from here, not drawn in it. So the plots are the COMMUNITY GARDEN that everyone here tends together, the mission board is shared, and the village path is the road to YOUR village (a per-player instance, not built, so no exit yet). Laid out only: nothing a player makes lives in them yet. Each has a wooden plaque and a named area with a role.",
+  "farm": {
+   "label": "Community Garden",
+   "id": "community-garden",
+   "plots": [
+    [
+     2,
+     3
+    ],
+    [
+     7,
+     3
+    ],
+    [
+     2,
+     6
+    ],
+    [
+     7,
+     6
+    ],
+    [
+     2,
+     9
+    ],
+    [
+     7,
+     9
+    ]
+   ],
+   "plot_w": 3,
+   "plot_h": 2,
+   "plaque_at": [
+    3,
+    11
+   ],
+   "state": {
+    "2,3": "ripe",
+    "7,3": "young",
+    "2,6": "young",
+    "7,6": "empty",
+    "2,9": "empty",
+    "7,9": "empty"
+   },
+   "about": "Six shared plots on the west lawn, tended by whoever is in the dojo (multiplayer). Ripe, young or empty is picture only; no state is kept yet. A player's own farm is a separate instance."
+  },
+  "mission_board": {
+   "label": "Mission Board",
+   "id": "mission-board",
+   "at": [
+    28,
+    21
+   ],
+   "plaque_at": [
+    28,
+    19
+   ],
+   "about": "A notice board in the courtyard, east of the dojo door: two boards and a pigeonhole shelf between them. Standing before it will list the missions allies take on."
+  },
+  "village_path": {
+   "label": "Your Village",
+   "id": "your-village",
+   "x0": 36,
+   "x1": 43,
+   "y0": 19,
+   "y1": 21,
+   "torii_at": [
+    39,
+    19
+   ],
+   "about": "A dirt road from the courtyard's east corner under a torii to the player's own village, a per-player instance. Not built, so the road has no exit yet."
+  }
  }
 }
