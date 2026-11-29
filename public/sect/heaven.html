@@ -39,9 +39,9 @@
 <div class="stops" id="stops"></div>
 <div class="views"><button id="watchBtn">Walk to the Watch</button><button id="crestBtn">Climb to the crest</button><select id="roomSel" aria-label="Walk into a room"><option value="">Rooms…</option></select><button id="topBtn">From above</button></div>
 <a class="sheetLink" href="/between/sheet.html">Your BARs</a>
-<div class="hint">WASD or arrows to walk, Shift to run, Space to jump; tap the ground to walk there; drag to look round.</div>
+<div class="hint">WASD or arrows to walk, Shift to run, Space to jump, J, K or L to chop, thrust or sweep the guandao; tap the ground to walk there; drag to look round.</div>
 <div class="stick" id="stickBase" aria-label="Walk stick"><div id="stickKnob"></div></div>
-<div class="pads"><button id="runBtn" aria-pressed="false">Run</button><button id="hopBtn">Jump</button><button id="inwardBtn" aria-pressed="false">Look inward</button></div>
+<div class="pads"><button id="runBtn" aria-pressed="false">Run</button><button id="hopBtn">Jump</button><button id="inwardBtn" aria-pressed="false">Look inward</button><button id="strikeBtn">Strike</button></div>
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -56,6 +56,7 @@ import { avatar, step, groundAt } from './heaven/walk.js';
 import { atmosphere, placeSun } from './heaven/atmo.js';
 import { CREST_STAIR, stairTread, TREAD } from './heaven/crag.js';
 import { cultWalker } from './cult/cultwalk.js';
+import { guandao, GUANDAO } from './cult/guandao.js';
 import { cameraRig, MOVE, touchStick, forgetKeysOnBlur } from './heaven/move.js';
 import { wayColliders } from './heaven/crag.js';
 import { traineeWalk } from './heaven/trainee.js';
@@ -129,6 +130,10 @@ const walking = cultWalker(S, A, { groundAt })
 // The belly glow (cultivated character T008): the signed-in player's sheet count from the passport, brighter by layer, one
 // pulse when a layer opened since the figure was last here. A guest, or a passport with no sheet yet, shows the faint ember.
 let belly = null;
+// The guandao (weapons-cult-1, his A on wp-cult-hands-look-7): on her back while she walks; J, K, L or the Strike button play the
+// baked chop, thrust and sweep with the measured edge to the strike (cult/guandao.js). She stands still while a strike plays.
+let gd = null;
+walking.then(async w => { if (w?.X?.F) gd = await guandao(w); }).catch(e => console.warn('guandao', e));
 walking.then(async w => {
   if (!w?.X?.F) return;
   belly = makeBellyGlow(S, w.X.F);
@@ -216,6 +221,8 @@ function setInward(on) {
 }
 document.getElementById('inwardBtn').onclick = () => setInward(!inward);
 addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' || e.repeat) return; if (e.key.toLowerCase() === 'i') setInward(!inward); });
+addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' || e.repeat || !gd) return; const n = GUANDAO.keys[e.key.toLowerCase()]; if (n) gd.strike(n); });
+document.getElementById('strikeBtn').onclick = () => gd?.cycle();
 document.getElementById('runBtn').onclick = e => { input.run = !input.run; e.currentTarget.setAttribute('aria-pressed', input.run); };
 addEventListener('keyup', e => input.keys.delete(e.key.toLowerCase()));
 let down = null; const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -241,7 +248,7 @@ function simulate(dt) {
   prev.copy(A.position);
   const yaw = Math.atan2(cam.position.x - orbit.target.x, cam.position.z - orbit.target.z);
   if (roadLeg > 0 && !input.target) { if (input.keys.size || roadLeg >= walkRoute.length - 1) roadLeg = -1; else { roadLeg++; const [x, z] = walkRoute[roadLeg]; input.target = new THREE.Vector3(x, 0, z); } }
-  step(A, input, dt, yaw);
+  if (gd?.busy()) { input.target = null; input.jump = false; } else step(A, input, dt, yaw); // a strike roots her to the spot
   const d = A.position.clone().sub(prev);
   if (d.lengthSq() > 4 || rig.pending) { rig.pending = false; rig.adopt(); } // a jump to a stop or a room: keep the view it set up
   if (!topView) { if (rig.free && (input.keys.size || input.stick || input.target)) rig.free = false; rig.update(A, dt, Math.hypot(d.x, d.z) / Math.max(dt, 1e-3)); }
@@ -249,6 +256,7 @@ function simulate(dt) {
   if (dressAll) dressAll(dt);
   for (const h of frameHooks) h(dt);
   if (walker) walker.update(dt);
+  if (gd) gd.update(dt);
   if (belly) belly.update(dt);
   placeSun(sun, A.position);
   S.fog = topView ? null : fog; R.render(S, topView ? top : cam);
@@ -292,7 +300,7 @@ function shot(name) {
   rig.free = true; cam.position.copy(w(ANCHOR_VIEW.cam)); orbit.target.copy(w(ANCHOR_VIEW.look)); orbit.update();
   hud.where.textContent = 'The great court'; hud.what.textContent = 'Inside the gate, at eye height, looking up the court to the hall.'; input.target = null;
 }
-window.heaven = { belly: () => belly, introspect: on => belly?.introspect(on), rig, input, MOVE, simulate, R, S, /* robe-run-1: robecheck.js renders its own close camera */ manual: false, walking, walker: () => walker, walkToWatch, walkToCrest, roadLeg: () => roadLeg, stopWalk: () => { roadLeg = -1; input.target = null; }, shot, ready, jump, enter, A, cam, orbit, models, topCam: top, setTop: v => { if (v !== topView) document.getElementById('topBtn').click(); }, sun, fog };
+window.heaven = { belly: () => belly, introspect: on => belly?.introspect(on), rig, input, MOVE, simulate, R, S, /* robe-run-1: robecheck.js renders its own close camera */ manual: false, walking, walker: () => walker, walkToWatch, walkToCrest, guandao: () => gd, roadLeg: () => roadLeg, stopWalk: () => { roadLeg = -1; input.target = null; }, shot, ready, jump, enter, A, cam, orbit, models, topCam: top, setTop: v => { if (v !== topView) document.getElementById('topBtn').click(); }, sun, fog };
 requestAnimationFrame(frame);
 if (TRAINEE) traineeWalk({ S, A, cam, orbit, rig, input, ready, walking, stop: Q.get('stop'), hooks: frameHooks, people: () => dressAll, walker: () => walker }).catch(e => console.warn('trainee walk', e));
 </script>
