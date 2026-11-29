@@ -55,7 +55,7 @@ import { people } from './heaven/people.js';
 import { avatar, step, groundAt } from './heaven/walk.js';
 import { atmosphere, placeSun } from './heaven/atmo.js';
 import { CREST_STAIR, stairTread, TREAD } from './heaven/crag.js';
-import { cultWalker, GAIT } from './cult/cultwalk.js';
+import { cultWalker } from './cult/cultwalk.js';
 import { cameraRig, MOVE, touchStick, forgetKeysOnBlur } from './heaven/move.js';
 import { wayColliders } from './heaven/crag.js';
 import { traineeWalk } from './heaven/trainee.js';
@@ -124,7 +124,7 @@ const A = avatar(S);
 // cultivation figure walking with planted feet (cult/cultwalk.js), one step per tread on the pilgrim stair.
 let dressAll = null, walker = null;
 const ready = people(S, gl, { court: GREAT.G }).then(f => { dressAll = f; }).catch(e => console.warn('people', e));
-const walking = cultWalker(S, A, { groundAt, tread: stairTread, stepOn: (x, z) => stairTread(x, z) ? TREAD : GAIT.step })
+const walking = cultWalker(S, A, { groundAt })
   .then(w => { walker = w; return w; }).catch(e => { console.warn('cultivation figure', e); A.children.forEach(c => { c.visible = true; }); });
 // The belly glow (cultivated character T008): the signed-in player's sheet count from the passport, brighter by layer, one
 // pulse when a layer opened since the figure was last here. A guest, or a passport with no sheet yet, shows the faint ember.
@@ -292,7 +292,7 @@ function shot(name) {
   rig.free = true; cam.position.copy(w(ANCHOR_VIEW.cam)); orbit.target.copy(w(ANCHOR_VIEW.look)); orbit.update();
   hud.where.textContent = 'The great court'; hud.what.textContent = 'Inside the gate, at eye height, looking up the court to the hall.'; input.target = null;
 }
-window.heaven = { belly: () => belly, introspect: on => belly?.introspect(on), rig, input, MOVE, simulate, manual: false, walking, walker: () => walker, walkToWatch, walkToCrest, roadLeg: () => roadLeg, stopWalk: () => { roadLeg = -1; input.target = null; }, shot, ready, jump, enter, A, cam, orbit, models, topCam: top, setTop: v => { if (v !== topView) document.getElementById('topBtn').click(); }, sun, fog };
+window.heaven = { belly: () => belly, introspect: on => belly?.introspect(on), rig, input, MOVE, simulate, R, S, /* robe-run-1: robecheck.js renders its own close camera */ manual: false, walking, walker: () => walker, walkToWatch, walkToCrest, roadLeg: () => roadLeg, stopWalk: () => { roadLeg = -1; input.target = null; }, shot, ready, jump, enter, A, cam, orbit, models, topCam: top, setTop: v => { if (v !== topView) document.getElementById('topBtn').click(); }, sun, fog };
 requestAnimationFrame(frame);
 if (TRAINEE) traineeWalk({ S, A, cam, orbit, rig, input, ready, walking, stop: Q.get('stop'), hooks: frameHooks, people: () => dressAll, walker: () => walker }).catch(e => console.warn('trainee walk', e));
 </script>
