@@ -4,6 +4,7 @@
  "owner_note": "The map in map-storage is owned by the WorkAdventure map editor: it is edited in the client, and the editor writes the .tmj and the .wam. This language stays the contract for the art and the room rules; gen_dojo.py is a seeder, not the source of truth.",
  "src_px": 16,
  "scale": 2,
+ "native_sheets": ["yun"],
  "sheets": {
   "house": "src16/TilesetHouse.png",
   "nature": "src16/TilesetNature.png",
@@ -11,7 +12,7 @@
   "element": "src16/TilesetElement.png",
   "ifloor": "src16/TilesetInteriorFloor.png",
   "wall": "src16/TilesetWallSimple.png",
-  "yun": "src16/MasterSheet.png"
+  "yun": "src16/YunSect.png"
  },
  "recolor": {
   "about": "The one banner drawn in purple is redrawn in the water element's colours from public/ui/tokens.css (--ui-water #1a3a5c, --ui-water-glow #1a7a8a); the aesthetic contract allows no invented purples.",

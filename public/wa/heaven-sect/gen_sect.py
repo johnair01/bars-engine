@@ -52,8 +52,9 @@ def add_sheet(name, big, fn):
 
 for name, rel in BASE['sheets'].items():
     im = Image.open(os.path.join(HERE, rel)).convert('RGBA')
-    im = im.crop((0, 0, im.width // SP * SP, im.height // SP * SP))
-    big = im.resize((im.width * K, im.height * K), Image.NEAREST)
+    sp, k = (T, 1) if name in BASE.get('native_sheets', []) else (SP, K)   # a native sheet is already drawn at 32 px (the sect looks)
+    im = im.crop((0, 0, im.width // sp * sp, im.height // sp * sp))
+    big = im.resize((im.width * k, im.height * k), Image.NEAREST)
     for rc in BASE['recolor'].values():
         if not isinstance(rc, dict) or rc.get('sheet') != name: continue
         th = colorsys.rgb_to_hsv(*[c / 255 for c in hex_rgb(rc['hue_to'])])[0]
@@ -397,7 +398,7 @@ canvas = Image.new('RGBA', (W * T, H * T), (20, 14, 11, 255))
 for name in ('ground', 'detail', 'floorLayer'):
     for i, g in enumerate(L[name]):
         if g: canvas.alpha_composite(tile_img(g), ((i % W) * T, (i // W) * T))
-monk = Image.open(os.path.join(HERE, '../calrunian-dojo/sprites/monk-woka.png')).convert('RGBA')
+monk = Image.open(os.path.join(HERE, '../woka/sheets/sect/d01.png')).convert('RGBA')   # a sect disciple (d01)
 walkers = [(sx, sy - 2, 3)]
 for rid, pts in seats_at.items():           # a few students sitting, so a seat reads as a seat
     for (x, y) in pts[: (3 if rid == 'founders-hall' else 2)]: walkers.append((x, y, 3))

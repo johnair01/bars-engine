@@ -3,7 +3,7 @@ usage: python3 gen_dojo.py [--seed N] [--out DIR] [--lit 1,3] [--frame 0-3]   (-
 Reads dojo-language.json (named pieces, fills and walkable-scale rules) and writes, into DIR (default: here):
   tiles/*.png        each source sheet drawn up to 32 px tiles (nearest neighbour)
   calrunian-dojo.tmj one orthogonal 32 px map: ground, detail, collisions, floorLayer, over1, over2, start, areas
-  sprites/*-woka.png walker sheets (96x128, 3 frames x 4 facings) for Master Yun and a monk student
+  sprites/*-woka.png walker sheets (96x128, 3 frames x 4 facings) for Master Yun and a monk student (legacy Ninja Adventure sources of the Calrunian woka catalog; the scenes draw the sect looks, see build_yun.py)
   render.png         the whole map drawn as the player would see it, with a walker at the gate
 The layout code places names from the language, never raw tile numbers, and checks itself before writing:
 every place a player must reach is reachable from the gate, and doors and corridors keep the rule widths."""
@@ -44,8 +44,9 @@ def hex_rgb(h):
 sheets, tilesets, firstgid = {}, [], 1
 for name, rel in LANG['sheets'].items():
     im = Image.open(os.path.join(HERE, rel)).convert('RGBA')
-    im = im.crop((0, 0, im.width // SP * SP, im.height // SP * SP))
-    big = im.resize((im.width * K, im.height * K), Image.NEAREST)
+    sp, k = (T, 1) if name in LANG.get('native_sheets', []) else (SP, K)   # a native sheet is already drawn at 32 px (the sect looks)
+    im = im.crop((0, 0, im.width // sp * sp, im.height // sp * sp))
+    big = im.resize((im.width * k, im.height * k), Image.NEAREST)
     for rc in LANG['recolor'].values():
         if not isinstance(rc, dict) or rc.get('sheet') != name: continue
         th = colorsys.rgb_to_hsv(*[c / 255 for c in hex_rgb(rc['hue_to'])])[0]
@@ -471,7 +472,7 @@ if '--lit' in args:   # picture only: show these banners lit, as a player who st
     for k in args[args.index('--lit') + 1].split(','):
         for i, g in enumerate(LIT[int(k)]):
             if g: canvas.alpha_composite(tile_img(g), ((i % W) * T, (i // W) * T))
-walker = monk.crop((32, 96, 64, 128))       # the monk student, facing north into the compound
+walker = Image.open(os.path.join(HERE, '../woka/sheets/sect/d01.png')).convert('RGBA').crop((32, 96, 64, 128))   # a sect disciple (d01), facing north into the compound
 canvas.alpha_composite(walker, (21 * T + 16, (H - 4) * T))
 for name in ('over1', 'over2'):
     for i, g in enumerate(L[name]):

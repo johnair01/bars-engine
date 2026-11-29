@@ -2,6 +2,7 @@
   "about": "Shared design language for every 2D Heaven Sect map. A level file (levels/*.json) names its rooms, seats and exits and may override any piece here; changing a level file redraws only that level. Source art: Ninja Adventure Asset Pack by Pixel-boy and AAA, CC0 (../calrunian-dojo/src16/LICENSE-CC0.txt), 16 px tiles drawn up 2x to WorkAdventure's 32 px.",
   "src_px": 16,
   "scale": 2,
+  "native_sheets": ["yun"],
   "sheets": {
     "house": "../calrunian-dojo/src16/TilesetHouse.png",
     "nature": "../calrunian-dojo/src16/TilesetNature.png",
@@ -9,7 +10,7 @@
     "element": "../calrunian-dojo/src16/TilesetElement.png",
     "ifloor": "../calrunian-dojo/src16/TilesetInteriorFloor.png",
     "wall": "../calrunian-dojo/src16/TilesetWallSimple.png",
-    "yun": "../calrunian-dojo/src16/MasterSheet.png"
+    "yun": "../calrunian-dojo/src16/YunSect.png"
   },
   "recolor": {
     "about": "The one banner drawn in purple is redrawn in the water element's colours from public/ui/tokens.css (--ui-water-glow #1a7a8a); the aesthetic contract allows no invented purples.",

@@ -54,6 +54,14 @@
       "kind": "npc-elder"
     },
     {
+      "id": "wa:sect:yun",
+      "name": "Master Yun",
+      "path": "/wa/woka/sheets/sect/yun.png",
+      "nationKey": "meridia",
+      "archetypeKey": "dojo-master",
+      "kind": "npc-master"
+    },
+    {
       "id": "wa:sect:d01",
       "name": "Rakivan Pyrelith",
       "path": "/wa/woka/sheets/sect/d01.png",
