@@ -40,6 +40,15 @@
     "board": {"label": "Mission Board", "id": "mission-board", "at": [30, 62], "plaque_at": [30, 60]},
     "village": {"label": "Your Village", "id": "your-village", "box": [79, 64, 17, 3], "torii_at": [85, 64], "plaque_at": [85, 63], "about": "The road to the player's own village, a per-player instance. Not built, so it has no exit yet."}
   },
+  "first_hour": {
+    "about": "The first hour's pieces, moved from the old Calrunian Dojo (bars #1029) into the court's dojo room (Wendell, 2026-11-29, chh-landing-switch-1: move first-hour pieces, then switch). A paper lantern inside the dojo door, six stance banners that light for a player who stands beneath one, the Waymark and Master Yun areas that dojo.js reads. Light is animation, never a recolour. Walking on costs nothing.",
+    "room": "dojo",
+    "gold": "#ffbe46",
+    "frame_ms": 180,
+    "lantern_at": [28, 51],
+    "stand_dy": 2,
+    "script": "heaven-sect-court.js"
+  },
   "arrivals": {
     "about": "Named landing spots for doors in other maps (WorkAdventure start layers, reached as heaven-sect-court.wam#<id>). Each lands outside the named room's first door. The Calrunian Dojo's four doors lead here (Wendell, 2026-11-25: doors off the existing dojo to the new rooms).",
     "from-dojo-founders": "founders-hall",

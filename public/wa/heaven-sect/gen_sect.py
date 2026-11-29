@@ -1,5 +1,5 @@
 """Generate a 2D Heaven Sect map for the WorkAdventure world from two design-language files.
-usage: python3 gen_sect.py [--level levels/heaven-sect-court.json] [--seed N] [--out DIR]
+usage: python3 gen_sect.py [--level levels/heaven-sect-court.json] [--seed N] [--out DIR] [--lit 1,3] [--frame 0-3]   (--lit and --frame change only the render)
 
 sect-base.json  the shared language: sheets, fills, wall colours, named stamps, plaque style, walk rules, room grammar
 levels/*.json   one level: its rooms (kind, box, doors, seats), paved walks and labelled exits to other maps
@@ -15,6 +15,7 @@ from collections import deque
 from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))          # public/wa: the rules every map here must keep
 from wa_export import apply as wa_apply, check as wa_check  # noqa: E402
 args = sys.argv[1:]
@@ -124,6 +125,23 @@ sign_fn = f'tiles/{MAP}-signs.png'
 sign_big.save(os.path.join(OUT, sign_fn))
 add_sheet('signs', sign_big, sign_fn)
 
+# ---- the first hour's light: a derived sheet "lit" of 4-frame Tiled animations (see lit_art.py) ----
+FH = LEVEL.get('first_hour')
+LITFIRST, LIT_GID0 = {}, 0
+if FH:
+    import lit_art
+    _art = lit_art.draw(T, SP, hex_rgb(FH['gold']), FH['frame_ms'], sheets['house']['img'])
+    LITFIRST, _tl, _an = _art['first'], _art['tiles'], _art['anim']
+    _cols = 12
+    _im = Image.new('RGBA', (_cols * T, -(-len(_tl) // _cols) * T), (0, 0, 0, 0))
+    for i, t in enumerate(_tl): _im.alpha_composite(t, ((i % _cols) * T, (i // _cols) * T))
+    _im.save(os.path.join(OUT, 'tiles/lit.png'))
+    LIT_GID0 = firstgid
+    add_sheet('lit', _im, 'tiles/lit.png')
+    tilesets[-1]['tiles'] = [{'id': i, 'animation': [{'tileid': j, 'duration': FH['frame_ms']} for j in js]} for i, js in _an.items()]
+    LIT_ANIM = _an
+LG = lambda i: LIT_GID0 + i
+
 
 def gid(sheet, x, y):
     s = sheets[sheet]; return s['gid0'] + y * s['cols'] + x
@@ -131,7 +149,8 @@ def gid(sheet, x, y):
 
 # ---- layers ----
 N = W * H
-L = {n: [0] * N for n in ('ground', 'detail', 'collisions', 'floorLayer', 'over1', 'over2', 'start')}
+L = {n: [0] * N for n in ('ground', 'detail', 'collisions', 'floorLayer', 'glow', 'over1', 'over2', 'start')}
+LIT = {}          # stance number -> hidden layer data (banner lit and a pool on the standing square)
 taken = [False] * N
 I = lambda x, y: y * W + x
 COLL = gid('wall', 2, 2)  # any non-zero tile marks a blocked square; the layer is hidden in play
@@ -276,6 +295,26 @@ def furnish(r, ix, iy, iw, ih):
         side = [(ix + 1, my - 1 + 2 * k) for k in range(n // 2)] + [(ix + iw - 2, my - 1 + 2 * k) for k in range(n - n // 2)]
         for (x, y) in side: seat(rid, x, y)
         stamp('weapon_rack', ix + 1, iy + ih - 3); stamp('dummy', ix + iw - 3, iy + 3); stamp('dummy', ix + 3, iy + 3)
+        if FH and FH['room'] == rid:
+            # first hour: a lit lantern inside the door, six lightable banners, the Waymark and Master Yun's circle
+            lx, ly = FH['lantern_at']
+            for yy in range(ly - 1, ly + 3):
+                if L['detail'][I(lx, yy)] or L['over1'][I(lx, yy)]: problems.append(f'lantern square {lx},{yy} is taken')
+            L['over1'][I(lx, ly)] = LG(LITFIRST['lantern_head']); L['detail'][I(lx, ly + 1)] = LG(LITFIRST['lantern_post']); block(lx, ly + 1)
+            for dy in range(-1, 2):
+                for dx in range(-1, 2): L['glow'][I(lx + dx, ly + dy)] = LG(LITFIRST['glow'][(dy + 1) * 3 + dx + 1])
+            for yy in range(ly, ly + 2): taken[I(lx, yy)] = True
+            must['lantern post'] = (lx - 1, ly + 1)
+            sy_ = iy + FH['stand_dy']
+            xs = [ix + 2 + k * step + (k >= 3) * 2 for k in range(6)]
+            for k, x in enumerate(xs):
+                lay = [0] * N
+                lay[I(x, iy)] = LG(LITFIRST[('banner', k, 0)]); lay[I(x, iy + 1)] = LG(LITFIRST[('banner', k, 1)]); lay[I(x, sy_)] = LG(LITFIRST['pool'])
+                LIT[k + 1] = lay
+                zones.append((f'Stance {k + 1}', x, sy_, 1, 2, {'role': f'stance-{k + 1}'}))
+                must[f'stance panel {k + 1}'] = (x, sy_)
+            zones.append(('Waymark', xs[0] - 1, sy_ + 2, xs[-1] - xs[0] + 3, 1, {'role': 'stance-waymark'}))
+            zones.append(('Master Yun', cx - 2, iy + 5, 5, 2, {'role': 'npc-yun'}))
     elif kind == 'tea':
         k = 0
         while ix + 1 + k * 3 + 2 <= ix + iw - 1:
@@ -511,10 +550,12 @@ layers = [tl(1, 'ground', L['ground']), tl(2, 'detail', L['detail']),
           tl(7, 'start', L['start'], visible=False),
           *[tl(9 + k, aid, data, [prop('startLayer', True)], visible=False) for k, (aid, data) in enumerate(arrivals.items())],
           {'id': 8, 'name': 'areas', 'type': 'objectgroup', 'x': 0, 'y': 0, 'opacity': 1, 'visible': True, 'draworder': 'topdown', 'objects': areas}]
+if FH:
+    layers[4:4] = [tl(40, 'glow', L['glow'])] + [tl(41 + k - 1, f'lit{k}', LIT[k], visible=False) for k in sorted(LIT)]   # after floorLayer, before over1
 tmj = {'compressionlevel': -1, 'height': H, 'width': W, 'infinite': False, 'orientation': 'orthogonal', 'renderorder': 'right-down',
-       'tiledversion': '1.10.2', 'tileheight': T, 'tilewidth': T, 'type': 'map', 'version': '1.10', 'nextlayerid': 9 + len(arrivals),
+       'tiledversion': '1.10.2', 'tileheight': T, 'tilewidth': T, 'type': 'map', 'version': '1.10', 'nextlayerid': 50 if FH else 9 + len(arrivals),
        'nextobjectid': len(areas) + 1, 'layers': layers, 'tilesets': tilesets,
-       'properties': [prop('mapName', LEVEL['title']),
+       'properties': [prop('mapName', LEVEL['title']), *([prop('script', FH['script'])] if FH else []),
                       prop('mapDescription', 'The Heaven Sect, first 2D map: labelled meeting rooms and doors to other maps. Art: Ninja Adventure Asset Pack (Pixel-boy and AAA), CC0.'),
                       prop('generator', f'gen_sect.py --level levels/{MAP}.json --seed {SEED}')]}
 # WorkAdventure reads this map differently from how Tiled draws it (floorLayer must be an Object Layer,
@@ -527,7 +568,11 @@ json.dump(tmj, open(os.path.join(OUT, f'{MAP}.tmj'), 'w'), separators=(',', ':')
 
 
 # ---- render ----
+FRAME = int(opt('--frame', 0))     # picture only: which animation frame of the first hour's light to draw
+
+
 def tile_img(g):
+    if FH and LIT_GID0 and g >= LIT_GID0 and (g - LIT_GID0) in LIT_ANIM: g = LIT_GID0 + LIT_ANIM[g - LIT_GID0][FRAME % 4]
     for name, s in sorted(sheets.items(), key=lambda kv: -kv[1]['gid0']):
         if g >= s['gid0']:
             k = g - s['gid0']; x, y = k % s['cols'], k // s['cols']
@@ -542,8 +587,11 @@ def tinted(sheet, k):
 
 
 canvas = Image.new('RGBA', (W * T, H * T), (20, 14, 11, 255))
-for name in ('ground', 'detail', 'floorLayer'):
+for name in ('ground', 'detail', 'floorLayer', 'glow'):
     for i, g in enumerate(L[name]):
+        if g: canvas.alpha_composite(tile_img(g), ((i % W) * T, (i // W) * T))
+for k in (opt('--lit', '').split(',') if FH and opt('--lit', '') else []):   # picture only: banners lit, as a player who stood under them sees
+    for i, g in enumerate(LIT[int(k)]):
         if g: canvas.alpha_composite(tile_img(g), ((i % W) * T, (i // W) * T))
 monk = Image.open(os.path.join(HERE, '../calrunian-dojo/sprites/monk-woka.png')).convert('RGBA')
 walkers = [(sx, sy - 2, 3)]
