@@ -77,8 +77,9 @@ def desks_sheet():
 SHEET_DRAWN = {'@motes': motes_sheet, '@desks': desks_sheet}
 for name, rel in BASE['sheets'].items():
     im = SHEET_DRAWN[rel]() if rel in SHEET_DRAWN else Image.open(os.path.join(HERE, rel)).convert('RGBA')
-    im = im.crop((0, 0, im.width // SP * SP, im.height // SP * SP))
-    big = im.resize((im.width * K, im.height * K), Image.NEAREST)
+    sp, k = (T, 1) if name in BASE.get('native_sheets', []) else (SP, K)   # a native sheet is already drawn at 32 px (the sect looks)
+    im = im.crop((0, 0, im.width // sp * sp, im.height // sp * sp))
+    big = im.resize((im.width * k, im.height * k), Image.NEAREST)
     for rc in BASE['recolor'].values():
         if not isinstance(rc, dict) or rc.get('sheet') != name: continue
         th = colorsys.rgb_to_hsv(*[c / 255 for c in hex_rgb(rc['hue_to'])])[0]
@@ -141,41 +142,6 @@ if FH:
     tilesets[-1]['tiles'] = [{'id': i, 'animation': [{'tileid': j, 'duration': FH['frame_ms']} for j in js]} for i, js in _an.items()]
     LIT_ANIM = _an
 LG = lambda i: LIT_GID0 + i
-
-# ---- the accepted sprites: the Heaven sect characters (woka/catalog-sect.json) in place of the Ninja Adventure monk ----
-# (Wendell, 2026-11-29, chh-court-first-hour-look-1: "We need to use the accepted sprites"). A level turns this on with
-# "sprites": "sect". Master Yun is composed from sect-parts (a dojo master, not one of the six Elders); students are the
-# disciple sheets. Sheets are 96x256, 32x64 cells; rows face down, left, right, up.
-SECT = LEVEL.get('sprites') == 'sect'
-YUN_TILES = {}
-if SECT:
-    _ysheet = Image.open(os.path.join(HERE, 'sprites/master-yun-sect.png')).convert('RGBA')
-    _cell = _ysheet.crop((32, 0, 64, 64))                          # facing down, standing frame
-    _yim = Image.new('RGBA', (2 * T, T), (0, 0, 0, 0))
-    _yim.alpha_composite(_cell.crop((0, 0, 32, 32)), (0, 0)); _yim.alpha_composite(_cell.crop((0, 32, 32, 64)), (T, 0))
-    _yim.save(os.path.join(OUT, 'tiles/master-yun-sect.png'))
-    add_sheet('yun_sect', _yim, 'tiles/master-yun-sect.png')
-    YUN_TILES = {'head': sheets['yun_sect']['gid0'], 'body': sheets['yun_sect']['gid0'] + 1}
-_DISC = {}
-
-
-def disciple(k):
-    """Disciple sheet number k (1-18), cached."""
-    k = k % 18 + 1
-    if k not in _DISC: _DISC[k] = Image.open(os.path.join(HERE, f'../woka/sheets-tall/sect/d{k:02d}.png')).convert('RGBA')
-    return _DISC[k]
-
-
-FACE_ROW = {'down': 0, 'left': 1, 'right': 2, 'up': 3}
-
-
-def sect_walker(k, face='down', frame=1):
-    return disciple(k).crop((frame * 32, FACE_ROW[face] * 64, frame * 32 + 32, FACE_ROW[face] * 64 + 64))
-
-
-def put_sect(canvas, k, x, y, face='down', frame=1):
-    canvas.alpha_composite(sect_walker(k, face, frame), (int(x * T), int(y * T) + T - 8 - 64))   # feet at the square's foot
-
 
 def gid(sheet, x, y):
     s = sheets[sheet]; return s['gid0'] + y * s['cols'] + x
@@ -324,12 +290,8 @@ def furnish(r, ix, iy, iw, ih):
             for dx in range(4): L['ground'][I(cx - 2 + dx, my + dy)] = gid(f['sheet'], f['x'] + dx, f['y'] + dy)
         step = max(2, (iw - 4) // 6)
         for k in range(6): stamp(f'banner_{k + 1}', ix + 2 + k * step + (k >= 3) * 2, iy)
-        yx = cx
-        if SECT:                                   # the accepted sprite: two tiles tall, head over, feet blocked; one column off the banners' standing squares
-            yx = cx - 2
-            L['over1'][I(yx, iy + 2)] = YUN_TILES['head']; L['detail'][I(yx, iy + 3)] = YUN_TILES['body']; block(yx, iy + 3); taken[I(yx, iy + 3)] = True
-        else:
-            stamp('master_yun', cx, iy + 3)
+        yx = cx - 2 if FH and FH['room'] == rid else cx      # the first hour's banners stand on cx; Yun keeps one column off their squares
+        stamp('master_yun', yx, iy + 2)
         must[f'{r["label"]}: before Master Yun'] = (yx, iy + 5)
         side = [(ix + 1, my - 1 + 2 * k) for k in range(n // 2)] + [(ix + iw - 2, my - 1 + 2 * k) for k in range(n - n // 2)]
         for (x, y) in side: seat(rid, x, y)
@@ -632,16 +594,14 @@ for name in ('ground', 'detail', 'floorLayer', 'glow'):
 for k in (opt('--lit', '').split(',') if FH and opt('--lit', '') else []):   # picture only: banners lit, as a player who stood under them sees
     for i, g in enumerate(LIT[int(k)]):
         if g: canvas.alpha_composite(tile_img(g), ((i % W) * T, (i // W) * T))
-monk = Image.open(os.path.join(HERE, '../calrunian-dojo/sprites/monk-woka.png')).convert('RGBA')
+monk = Image.open(os.path.join(HERE, '../woka/sheets-tall/sect/d01.png')).convert('RGBA')   # a sect disciple (d01)
 walkers = [(sx, sy - 2, 3)]
 for rid, pts in seats_at.items():           # a few students sitting, so a seat reads as a seat
     for (x, y) in pts[: (3 if rid == 'founders-hall' else 2)]: walkers.append((x, y, 3))
-for n, (x, y, facing) in enumerate(walkers):
-    if SECT: put_sect(canvas, n * 5 + 2, x, y)               # a disciple, a different one each
-    else: canvas.alpha_composite(monk.crop((32, facing * 32, 64, facing * 32 + 32)), (x * T, y * T - 6))
-for n, (x, y, tint) in enumerate(people):                 # staff at their desks
-    if SECT: put_sect(canvas, n * 3 + 1, x, y)
-    else: canvas.alpha_composite(tinted(monk, tint).crop((0, 3 * 32, 32, 4 * 32)), (x * T, y * T - 6))
+for (x, y, facing) in walkers:
+    canvas.alpha_composite(monk.crop((32, facing * 64, 64, facing * 64 + 64)), (x * T, y * T - 6 - 32))
+for (x, y, tint) in people:                 # staff at their desks
+    canvas.alpha_composite(tinted(monk, tint).crop((0, 3 * 64, 32, 4 * 64)), (x * T, y * T - 6 - 32))
 for name in ('over1', 'over2'):
     for i, g in enumerate(L[name]):
         if g: canvas.alpha_composite(tile_img(g), ((i % W) * T, (i // W) * T))
@@ -663,7 +623,7 @@ if LEVEL.get('walk'):
         for i, g in enumerate(L[name]):
             if g: top.alpha_composite(tile_img(g), ((i % W) * T, (i // W) * T))
     for (x, y, tint) in people:                          # staff at their desks, under the roof tiles like the walkers
-        base.alpha_composite(tinted(monk, tint).crop((0, 3 * 32, 32, 4 * 32)), (x * T, y * T - 6))
+        base.alpha_composite(tinted(monk, tint).crop((0, 3 * 64, 32, 4 * 64)), (x * T, y * T - 6 - 32))
     msheet = sheets['motes']['img']
 
     def trace(points, per=2):                         # one square per step, `per` frames a square
