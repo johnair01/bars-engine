@@ -15,11 +15,13 @@ from collections import deque
 from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))          # public/wa: the rules every map here must keep
+from wa_export import apply as wa_apply, check as wa_check  # noqa: E402
 args = sys.argv[1:]
 opt = lambda k, d: args[args.index(k) + 1] if k in args else d
 BASE = json.load(open(os.path.join(HERE, 'sect-base.json')))
 LEVEL = json.load(open(os.path.join(HERE, opt('--level', 'levels/heaven-sect-court.json'))))
-for key in ('fills', 'stamps', 'walls', 'rules', 'room_kinds'):      # a level may override any base piece
+for key in ('sheets', 'fills', 'stamps', 'walls', 'rules', 'room_kinds'):      # a level may override any base piece
     BASE[key].update(LEVEL.get(key, {}))
 SEED = int(opt('--seed', LEVEL.get('seed', 7)))
 OUT = opt('--out', HERE)
@@ -50,8 +52,30 @@ def add_sheet(name, big, fn):
     firstgid += cols * rows
 
 
+def motes_sheet():
+    """Three 16 px frames of a spirit: a soft water-teal light (#1a7a8a, ui-water-glow) with a pale core."""
+    im = Image.new('RGBA', (SP * 3, SP), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    for f, r in enumerate((3, 4, 3)):
+        cx, cy = f * SP + 8, 8 + (1 - f % 2)
+        d.ellipse([cx - r - 2, cy - r - 2, cx + r + 2, cy + r + 2], fill=(26, 122, 138, 70))
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(60, 170, 185, 170))
+        d.ellipse([cx - 1, cy - 1, cx + 1, cy + 1], fill=(235, 250, 245, 255))
+    return im
+
+
+def desks_sheet():
+    """One desk, two 16 px tiles wide: a wooden top with a sheet of paper and a lamp. The name plate is a plaque drawn beside it."""
+    im = Image.new('RGBA', (SP * 2, SP), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    d.rectangle([1, 3, SP * 2 - 2, SP - 2], fill=(138, 92, 58, 255), outline=(80, 50, 30, 255))
+    d.rectangle([3, 5, SP * 2 - 4, SP - 5], fill=(168, 118, 76, 255))
+    d.rectangle([6, 6, 14, 10], fill=(240, 230, 205, 255), outline=(120, 100, 80, 255))
+    d.ellipse([SP * 2 - 10, 5, SP * 2 - 5, 10], fill=(250, 214, 120, 255))
+    return im
+
+
+SHEET_DRAWN = {'@motes': motes_sheet, '@desks': desks_sheet}
 for name, rel in BASE['sheets'].items():
-    im = Image.open(os.path.join(HERE, rel)).convert('RGBA')
+    im = SHEET_DRAWN[rel]() if rel in SHEET_DRAWN else Image.open(os.path.join(HERE, rel)).convert('RGBA')
     im = im.crop((0, 0, im.width // SP * SP, im.height // SP * SP))
     big = im.resize((im.width * K, im.height * K), Image.NEAREST)
     for rc in BASE['recolor'].values():
@@ -86,6 +110,7 @@ def plaque_img(text):
 
 
 labels = [r['label'] for r in LEVEL['rooms']] + [e['label'] for e in LEVEL['exits']]
+labels += [d['name'] for r in LEVEL['rooms'] for d in r.get('desks', [])]
 pimgs = [plaque_img(t) for t in labels]
 cols = max(wt for _, wt in pimgs)
 sign_sheet = Image.new('RGBA', (cols * SP, len(pimgs) * SP), (0, 0, 0, 0))
@@ -112,6 +137,9 @@ problems = []
 
 
 def block(x, y): L['collisions'][I(x, y)] = COLL
+
+
+def blocked_sq(x, y): return L['collisions'][I(x, y)] != 0
 
 
 def keep(x0, y0, w, h):
@@ -153,6 +181,16 @@ def stamp(name, x, y, force=False):
                 if s.get('collide', True): block(x + dx, y + dy)
 
 
+def stamp_free(name, x, y):
+    """Draw a piece inside an already-blocked square (the cloister garth): the picture goes down, collision is already set."""
+    s = BASE['stamps'][name]
+    for dy in range(s['h']):
+        for dx in range(s['w']):
+            i = I(x + dx, y + dy); g = gid(s['sheet'], s['x'] + dx, s['y'] + dy)
+            if dy < s.get('over_rows', 0): L['over1'][i] = g
+            else: L['detail'][i] = g
+
+
 def put_plaque(text, x, y):
     row, wt = PLAQUE[text]      # a plaque wt source tiles wide spans wt map tiles once drawn up
     for k in range(wt):
@@ -181,6 +219,7 @@ for name, (x, y, w, h) in ((k, v) for k, v in LEVEL['paths'].items() if k != 'ab
 must = {}        # name -> square that must be reachable from the start
 seats_at = {}    # room id -> list of seat squares
 zones = []       # (name, x, y, w, h, props)
+people = []      # (x, y, tint) staff standing at their desks, drawn in the render and the walk
 
 
 def seat(rid, x, y):
@@ -250,6 +289,70 @@ def furnish(r, ix, iy, iw, ih):
         stamp('altar_table', cx - 1, iy + 2)
         seat(rid, cx - 1, iy + 3); seat(rid, cx, iy + 3)
         stamp('jar', ix + 1, iy + 1); stamp('jar', ix + iw - 2, iy + 1)
+    elif kind == 'mote_well':
+        # the well at the centre on dark stone, a ring of motes above it, seats round it, the ladder plate on the north wall
+        wx, wy = cx - 1, iy + ih // 2 - 1
+        for dy in range(-2, 4):
+            for dx in range(-3, 5):
+                L['ground'][I(wx + dx, wy + dy)] = gid('ifloor', 11 + (wx + dx) % 4, 12 + (wy + dy) % 4)
+        stamp('mote_well', wx, wy)
+        for k, (mx, my, nm) in enumerate(((-2, -1, 'mote'), (3, 0, 'mote_2'), (-1, 3, 'mote_3'), (2, -2, 'mote_2'))):
+            L['over1'][I(wx + mx, wy + my)] = gid('motes', int(nm[-1]) - 1 if nm != 'mote' else 0, 0)
+        stamp('notice_board', cx - 1, iy)
+        ring = [(wx - 2, wy), (wx - 2, wy + 1), (wx + 3, wy), (wx + 3, wy + 1), (wx, wy + 3), (wx + 1, wy + 3)]
+        for (x, y) in ring[:n]: seat(rid, x, y)
+        must[f'{r["label"]}: at the well'] = (wx, wy + 2)
+        must[f'{r["label"]}: before the ladder plate'] = (cx, iy + 1)
+        stamp('plant_pot', ix, iy); stamp('plant_pot', ix + iw - 1, iy)
+        stamp('bookshelf', ix + 2, iy); stamp('jar', ix + iw - 3, iy + 1); stamp('fern', ix + 1, iy + ih - 1); stamp('fern', ix + iw - 2, iy + ih - 1)
+    elif kind == 'cloister':
+        # a garden court at the centre (blocked, planted), the round walked about it, seats on the outer edge, the plate on the north wall
+        gw, gh = 7, 6
+        gx0, gy0 = cx - gw // 2, iy + (ih - gh) // 2
+        fill('grass', gx0, gy0, gw, gh)
+        for yy in range(gy0, gy0 + gh):
+            for xx in range(gx0, gx0 + gw): taken[I(xx, yy)] = True; block(xx, yy)
+        stamp_free('plum', gx0 + 2, gy0 + 1)
+        for (dx, dy, nm) in ((0, 0, 'fern'), (gw - 1, 0, 'bush'), (0, gh - 1, 'bush'), (gw - 1, gh - 1, 'fern'), (1, gh - 1, 'pebble_rock'), (gw - 2, 0, 'pebble_rock')):
+            stamp_free(nm, gx0 + dx, gy0 + dy)
+        stamp('notice_board', cx - 1, iy)
+        mid = iy + ih // 2
+        for (x, y) in ((ix, mid - 1), (ix, mid + 1), (ix + iw - 1, mid - 1), (ix + iw - 1, mid + 1))[:n]: seat(rid, x, y)
+        must[f'{r["label"]}: on the round, north'] = (cx, iy + 1)
+        must[f'{r["label"]}: on the round, south'] = (cx, iy + ih - 2)
+        must[f'{r["label"]}: before the plate'] = (cx, iy + 1)
+        stamp('plant_pot', ix, iy); stamp('plant_pot', ix + iw - 1, iy)
+        stamp('jar', ix + 2, iy + 1); stamp('jar', ix + iw - 3, iy + 1)
+        stamp('fern', ix, iy + ih - 1); stamp('fern', ix + iw - 1, iy + ih - 1)
+    elif kind == 'staff_hall':
+        # named desks: each desk 2 wide with its name plate on the square below it, the person standing behind (north of) it.
+        # A desk with "present": false has its chair pushed back and nobody there. Desk and person squares are blocked;
+        # the aisle between the rows stays open, and every person keeps 2 squares clear round them (rules.clear_round_npc).
+        x0, y0 = r['box'][0], r['box'][1]
+        own = {}
+        for dk in r['desks']:
+            dx, dy = x0 + dk['at'][0], y0 + dk['at'][1]
+            stamp('desk', dx, dy)
+            _, wt = PLAQUE[dk['name']]
+            put_plaque(dk['name'], dx - (wt - 2) // 2, dy + 1)
+            px, py = dx, dy - 1
+            if dk.get('present', True):
+                keep(px, py, 1, 1); block(px, py); people.append((px, py, len(people) % 4))
+            else:
+                stamp('chair', px, py)
+            own[dk['name']] = ({(dx, dy), (dx + 1, dy)}, (px, py))
+            must[f'{r["label"]}: before {dk["name"]}\'s desk'] = (dx, dy + 2)
+            zones.append((f'Desk: {dk["name"]}', px, py, 2, 2, {'role': f'desk-{dk["name"].lower()}'}))
+        clear = RULE['clear_round_npc']
+        for dk in r['desks']:
+            if not dk.get('present', True): continue
+            mine, (px, py) = own[dk['name']]
+            for ax in range(-clear, clear + 1):
+                for ay in range(-clear, clear + 1):
+                    m = (px + ax, py + ay)
+                    if (ax or ay) and blocked_sq(*m) and m not in mine:
+                        problems.append(f'{dk["name"]} has {m} blocked inside the {clear}-square clear space')
+        stamp('plant_pot', ix, iy + ih - 2); stamp('plant_pot', ix + iw - 1, iy + ih - 2)
     elif kind == 'court':
         pass
 
@@ -382,6 +485,12 @@ tmj = {'compressionlevel': -1, 'height': H, 'width': W, 'infinite': False, 'orie
        'properties': [prop('mapName', LEVEL['title']),
                       prop('mapDescription', 'The Heaven Sect, first 2D map: labelled meeting rooms and doors to other maps. Art: Ninja Adventure Asset Pack (Pixel-boy and AAA), CC0.'),
                       prop('generator', f'gen_sect.py --level levels/{MAP}.json --seed {SEED}')]}
+# WorkAdventure reads this map differently from how Tiled draws it (floorLayer must be an Object Layer,
+# collision is a tile property, a collided start tile spawns a player in a wall). See ../wa_export.py.
+for _c in wa_apply(tmj): print('wa_export:', _c)
+_wa = wa_check(tmj)
+if _wa:
+    print('WORKADVENTURE RULES FAILED:'); [print(' -', e) for e in _wa]; sys.exit(1)
 json.dump(tmj, open(os.path.join(OUT, f'{MAP}.tmj'), 'w'), separators=(',', ':'))
 
 
@@ -391,6 +500,13 @@ def tile_img(g):
         if g >= s['gid0']:
             k = g - s['gid0']; x, y = k % s['cols'], k // s['cols']
             return s['img'].crop((x * T, y * T, x * T + T, y * T + T))
+
+
+def tinted(sheet, k):
+    """The walker with its colours swapped, so staff at their desks are told apart (the look Wendell answered A on)."""
+    r, g, b, a = sheet.split()
+    ch = [(r, g, b), (b, g, r), (g, r, b), (r, b, g)][k % 4]
+    return Image.merge('RGBA', (*ch, a))
 
 
 canvas = Image.new('RGBA', (W * T, H * T), (20, 14, 11, 255))
@@ -403,6 +519,8 @@ for rid, pts in seats_at.items():           # a few students sitting, so a seat 
     for (x, y) in pts[: (3 if rid == 'founders-hall' else 2)]: walkers.append((x, y, 3))
 for (x, y, facing) in walkers:
     canvas.alpha_composite(monk.crop((32, facing * 32, 64, facing * 32 + 32)), (x * T, y * T - 6))
+for (x, y, tint) in people:                 # staff at their desks
+    canvas.alpha_composite(tinted(monk, tint).crop((0, 3 * 32, 32, 4 * 32)), (x * T, y * T - 6))
 for name in ('over1', 'over2'):
     for i, g in enumerate(L[name]):
         if g: canvas.alpha_composite(tile_img(g), ((i % W) * T, (i // W) * T))
@@ -410,3 +528,72 @@ canvas.convert('RGB').save(os.path.join(OUT, f'{MAP}-render.png'))
 seats = sum(len(v) for k, v in seats_at.items() if not k.endswith('-dais'))
 print(f'ok: {MAP} {W}x{H} tiles at {T} px, seed {SEED}; {len(LEVEL["rooms"])} rooms, {seats} seats, {len(LEVEL["exits"])} exits; '
       f'{len(must)} named squares reachable from the start ({len(R)} walkable)')
+
+# ---- a moving look, when the level has a "walk": a visitor walks the points, one spirit rises over the well ----
+if LEVEL.get('walk'):
+    WK = LEVEL['walk']
+    pts = WK.get('points', []); cx0, cy0, cw, ch = WK['crop']
+    base = Image.new('RGBA', (W * T, H * T), (20, 14, 11, 255))
+    for name in ('ground', 'detail', 'floorLayer'):
+        for i, g in enumerate(L[name]):
+            if g: base.alpha_composite(tile_img(g), ((i % W) * T, (i // W) * T))
+    top = Image.new('RGBA', base.size, (0, 0, 0, 0))
+    for name in ('over1', 'over2'):
+        for i, g in enumerate(L[name]):
+            if g: top.alpha_composite(tile_img(g), ((i % W) * T, (i // W) * T))
+    for (x, y, tint) in people:                          # staff at their desks, under the roof tiles like the walkers
+        base.alpha_composite(tinted(monk, tint).crop((0, 3 * 32, 32, 4 * 32)), (x * T, y * T - 6))
+    msheet = sheets['motes']['img']
+
+    def trace(points, per=2):                         # one square per step, `per` frames a square
+        out = []
+        for (a, b) in zip(points, points[1:]):
+            n = max(abs(b[0] - a[0]), abs(b[1] - a[1]))
+            face = 1 if b[1] < a[1] else 3 if b[1] > a[1] else 2 if b[0] < a[0] else 0
+            for k in range(n * per): out.append((a[0] + (b[0] - a[0]) * k / (n * per), a[1] + (b[1] - a[1]) * k / (n * per), face))
+        return out
+    path = trace(pts) if len(pts) > 1 else []
+    path += [path[-1]] * 20 if path else []
+    dloop = WK.get('daemon')                          # a daemon walks its round: the points, laps times
+    dpath = []
+    if dloop:
+        dpts = dloop['points'] * dloop.get('laps', 1)
+        dpts = dpts + [dloop['points'][0]] if dloop.get('close', True) else dpts
+        dpath = trace(dpts)
+        when = dloop.get('starts_when_visitor_at')      # the daemon sets off when the visitor first reaches this square
+        if when and path:
+            first = next((k for k, (px_, py_, _) in enumerate(path) if abs(px_ - when[0]) < 0.5 and abs(py_ - when[1]) < 0.5), 0)
+            dpath = [dpath[0]] * first + dpath
+    well = next((r for r in LEVEL['rooms'] if r['kind'] == 'mote_well'), None)
+    total = max(len(path), len(dpath))
+    if well:
+        bx, by, bw, bh = well['box']
+        wx, wy = bx + 1 + (bw - 2) // 2 - 1, by + 1 + (bh - 2) // 2 - 1
+    daemon_sheet = monk.copy(); dp = daemon_sheet.load()      # the daemon: the walker redrawn in water-teal, with a glow under it
+    for yy in range(daemon_sheet.height):
+        for xx in range(daemon_sheet.width):
+            r_, g_, b_, a_ = dp[xx, yy]
+            if a_:
+                v = (r_ + g_ + b_) // 3
+                dp[xx, yy] = (int(40 + v * 0.35), int(120 + v * 0.55), int(135 + v * 0.55), 235)
+    frames = []
+    for f in range(total):
+        im = base.copy()
+        if path:
+            x, y, facing = path[min(f, len(path) - 1)]
+            im.alpha_composite(monk.crop(((f // 3 % 4) * 32, facing * 32, (f // 3 % 4) * 32 + 32, facing * 32 + 32)), (int(x * T), int(y * T) - 6))
+        if dpath:
+            x, y, facing = dpath[min(f, len(dpath) - 1)]
+            glow = Image.new('RGBA', (T * 2, T * 2), (0, 0, 0, 0)); ImageDraw.Draw(glow).ellipse([4, 14, T * 2 - 4, T * 2 - 2], fill=(26, 122, 138, 90))
+            im.alpha_composite(glow, (int(x * T) - T // 2, int(y * T) - 2))
+            im.alpha_composite(daemon_sheet.crop(((f // 3 % 4) * 32, facing * 32, (f // 3 % 4) * 32 + 32, facing * 32 + 32)), (int(x * T), int(y * T) - 6))
+        im.alpha_composite(top)
+        if well:
+            for m in range(3):                        # spirits drift up from the well and fade
+                t = ((f + m * 14) % 42) / 42
+                sp = msheet.crop((m * T, 0, m * T + T, T)).copy()
+                sp.putalpha(sp.getchannel('A').point(lambda v, t=t: int(v * (1 - t))))
+                im.alpha_composite(sp, ((wx + 1 + m - 1) * T, int((wy + 0.6 - 2.6 * t) * T)))
+        frames.append(im.crop((cx0 * T, cy0 * T, (cx0 + cw) * T, (cy0 + ch) * T)).convert('RGB').resize((cw * T // 2, ch * T // 2), Image.NEAREST))
+    frames[0].save(os.path.join(OUT, f'{MAP}-walk.gif'), save_all=True, append_images=frames[1:], duration=90, loop=0, optimize=True)
+    print(f'ok: {MAP}-walk.gif, {len(frames)} frames')
