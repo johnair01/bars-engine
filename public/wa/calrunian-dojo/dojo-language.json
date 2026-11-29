@@ -296,9 +296,9 @@
    "x": 0,
    "y": 0,
    "w": 1,
-   "h": 1,
-   "over_rows": 0,
-   "about": "Master Yun, standing, facing the floor"
+   "h": 2,
+   "over_rows": 1,
+   "about": "Master Yun at the tall 32x64 size, standing, facing the floor; the head tile draws over the player"
   },
   "torii": {
    "sheet": "house",

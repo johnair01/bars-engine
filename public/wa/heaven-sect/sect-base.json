@@ -62,7 +62,7 @@
     "banner_4": {"sheet": "house", "x": 25, "y": 20, "w": 1, "h": 2, "over_rows": 0},
     "banner_5": {"sheet": "house", "x": 26, "y": 20, "w": 1, "h": 2, "over_rows": 0},
     "banner_6": {"sheet": "house", "x": 27, "y": 20, "w": 1, "h": 2, "over_rows": 0, "recolor": "house_banner_violet"},
-    "master_yun": {"sheet": "yun", "x": 0, "y": 0, "w": 1, "h": 1, "over_rows": 0}
+    "master_yun": {"sheet": "yun", "x": 0, "y": 0, "w": 1, "h": 2, "over_rows": 1}
   },
   "plaque": {
     "about": "Room names are drawn into a signs tileset as wooden plaques, so a player reads the name in the world itself. Plaques sit on the wall beside the door.",

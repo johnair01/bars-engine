@@ -231,7 +231,7 @@ def furnish(r, ix, iy, iw, ih):
             for dx in range(4): L['ground'][I(cx - 2 + dx, my + dy)] = gid(f['sheet'], f['x'] + dx, f['y'] + dy)
         step = max(2, (iw - 4) // 6)
         for k in range(6): stamp(f'banner_{k + 1}', ix + 2 + k * step + (k >= 3) * 2, iy)
-        stamp('master_yun', cx, iy + 3)
+        stamp('master_yun', cx, iy + 2)
         must[f'{r["label"]}: before Master Yun'] = (cx, iy + 5)
         side = [(ix + 1, my - 1 + 2 * k) for k in range(n // 2)] + [(ix + iw - 2, my - 1 + 2 * k) for k in range(n - n // 2)]
         for (x, y) in side: seat(rid, x, y)
@@ -398,12 +398,12 @@ canvas = Image.new('RGBA', (W * T, H * T), (20, 14, 11, 255))
 for name in ('ground', 'detail', 'floorLayer'):
     for i, g in enumerate(L[name]):
         if g: canvas.alpha_composite(tile_img(g), ((i % W) * T, (i // W) * T))
-monk = Image.open(os.path.join(HERE, '../woka/sheets/sect/d01.png')).convert('RGBA')   # a sect disciple (d01)
+monk = Image.open(os.path.join(HERE, '../woka/sheets-tall/sect/d01.png')).convert('RGBA')   # a sect disciple (d01)
 walkers = [(sx, sy - 2, 3)]
 for rid, pts in seats_at.items():           # a few students sitting, so a seat reads as a seat
     for (x, y) in pts[: (3 if rid == 'founders-hall' else 2)]: walkers.append((x, y, 3))
 for (x, y, facing) in walkers:
-    canvas.alpha_composite(monk.crop((32, facing * 32, 64, facing * 32 + 32)), (x * T, y * T - 6))
+    canvas.alpha_composite(monk.crop((32, facing * 64, 64, facing * 64 + 64)), (x * T, y * T - 6 - 32))
 for name in ('over1', 'over2'):
     for i, g in enumerate(L[name]):
         if g: canvas.alpha_composite(tile_img(g), ((i % W) * T, (i // W) * T))

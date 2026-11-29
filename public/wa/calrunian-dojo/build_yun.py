@@ -31,10 +31,11 @@ def compose():
     return tall, stock
 
 
-def tile_sheet(stock):
-    """128x224 like the old master sheet at 32 px, with Yun standing (facing down) in the first tile, rest empty."""
+def tile_sheet(tall):
+    """128x224 like the old master sheet at 32 px. Yun stands (facing down) at the tall 32x64 size: head in the first
+    tile, feet in the tile under it (Wendell, yun-sect-look-1: "Seems a little small in the room")."""
     sheet = Image.new('RGBA', (128, 224), (0, 0, 0, 0))
-    sheet.paste(stock.crop((32, 0, 64, 32)), (0, 0))
+    sheet.paste(tall.crop((32, 0, 64, 64)), (0, 0))
     return sheet
 
 
@@ -42,5 +43,5 @@ if __name__ == '__main__':
     tall, stock = compose()
     tall.save(os.path.join(WOKA, 'sheets-tall', 'sect', 'yun.png'))
     stock.save(os.path.join(WOKA, 'sheets', 'sect', 'yun.png'))
-    tile_sheet(stock).save(os.path.join(HERE, 'src16', 'YunSect.png'))
+    tile_sheet(tall).save(os.path.join(HERE, 'src16', 'YunSect.png'))
     print('wrote yun.png (tall and stock) and src16/YunSect.png')

@@ -298,7 +298,7 @@ L['over1'][I(*LANT)] = LG(FIRST['lantern_head']); L['detail'][I(25, 31)] = LG(FI
 for dy in range(-1, 2):
     for dx in range(-1, 2): L['glow'][I(LANT[0] + dx, LANT[1] + dy)] = LG(FIRST['glow'][(dy + 1) * 3 + dx + 1])
 for y in range(29, 32): taken[I(25, y)] = True
-stamp('master_yun', 21, 8)
+stamp('master_yun', 21, 7)       # two tiles tall: head over, feet on the square the ring checks
 stamp('weapon_rack', 12, 14)
 stamp('bench', 29, 15)
 for (x, y) in ((31, 8), (31, 11), (12, 8), (12, 11)): stamp('dummy', x, y)
@@ -472,8 +472,8 @@ if '--lit' in args:   # picture only: show these banners lit, as a player who st
     for k in args[args.index('--lit') + 1].split(','):
         for i, g in enumerate(LIT[int(k)]):
             if g: canvas.alpha_composite(tile_img(g), ((i % W) * T, (i // W) * T))
-walker = Image.open(os.path.join(HERE, '../woka/sheets/sect/d01.png')).convert('RGBA').crop((32, 96, 64, 128))   # a sect disciple (d01), facing north into the compound
-canvas.alpha_composite(walker, (21 * T + 16, (H - 4) * T))
+walker = Image.open(os.path.join(HERE, '../woka/sheets-tall/sect/d01.png')).convert('RGBA').crop((32, 192, 64, 256))   # a sect disciple (d01), facing north into the compound
+canvas.alpha_composite(walker, (21 * T + 16, (H - 4) * T - 32))
 for name in ('over1', 'over2'):
     for i, g in enumerate(L[name]):
         if g: t = tile_img(g); canvas.alpha_composite(t, ((i % W) * T, (i // W) * T))
