@@ -179,11 +179,59 @@ function accents(map, groundAt) {
   return grp;
 }
 
+// ---- second layer: carved panels on the plaster, moss on the stone, water outside the grounds -------------------------------
+function carved() { // a lattice-and-border relief drawn as a darker plaster panel
+  return tex((g, S, R) => {
+    g.fillStyle = '#d8cbae'; g.fillRect(0, 0, S, S); g.strokeStyle = '#8f7f62'; g.lineWidth = 6; g.strokeRect(8, 8, S - 16, S - 16); g.lineWidth = 2; g.strokeRect(22, 22, S - 44, S - 44);
+    g.lineWidth = 3; const c = S / 2; for (let i = 1; i <= 4; i++) { g.beginPath(); g.moveTo(c, 40 + i * 12); g.lineTo(S - 40 - i * 12, c); g.lineTo(c, S - 40 - i * 12); g.lineTo(40 + i * 12, c); g.closePath(); g.stroke(); }
+    g.fillStyle = '#a3322a'; g.beginPath(); g.arc(c, c, 9, 0, 7); g.fill(); speckle(g, 500, 1.5, 0, 40, S, R);
+  }, 128);
+}
+function mossTex() {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), R = rng(41);
+  for (let i = 0; i < 260; i++) { const x = 64 + (R() - 0.5) * 110 * Math.sqrt(R()), y = 64 + (R() - 0.5) * 110 * Math.sqrt(R()), d = Math.hypot(x - 64, y - 64); g.fillStyle = `rgba(${70 + R() * 30},${110 + R() * 40},${60},${Math.max(0.1, 0.9 - d / 70)})`; g.beginPath(); g.arc(x, y, 2 + R() * 4, 0, 7); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function accents2(map, groundAt) {
+  const grp = new THREE.Group(), R = rng(77), panelTex = carved(), moss = new THREE.MeshStandardMaterial({ map: mossTex(), transparent: true, roughness: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
+  const panel = new THREE.MeshStandardMaterial({ map: panelTex, roughness: 0.95 });
+  // a carved panel every 3 m along each parapet and the middle wall, on both faces, one terrace-step above the floor it stands on
+  for (const s of map.solids.filter(q => q.role === 'parapet' || q.role === 'wall')) {
+    const w = s.x1 - s.x0, d = s.z1 - s.z0, alongX = w > d, len = alongX ? w : d, th = alongX ? d : w, n = Math.floor(len / 3); if (n < 1) continue;
+    const base = s.role === 'wall' ? 3.0 : s.y1 - 0.5; // the wall W-mid is 6 m tall: its panels sit at mid height; a parapet's sit on its visible metre
+    const ph = s.role === 'wall' ? 1.6 : 0.6, pw = Math.min(1.4, 3 * 0.55);
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n; for (const side of [-1, 1]) {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), panel); m.receiveShadow = true;
+        if (alongX) { m.position.set(s.x0 + t * len, base, (side < 0 ? s.z0 - 0.012 : s.z1 + 0.012)); m.rotation.y = side < 0 ? Math.PI : 0; }
+        else { m.position.set(side < 0 ? s.x0 - 0.012 : s.x1 + 0.012, base, s.z0 + t * len); m.rotation.y = side < 0 ? -Math.PI / 2 : Math.PI / 2; }
+        grp.add(m);
+      }
+    }
+  }
+  // moss: soft patches on flagstone terrace tops near their edges and on the lower stair treads' shaded corners
+  for (const s of map.solids.filter(q => q.role === 'terrace' || q.role === 'landing')) {
+    const w = s.x1 - s.x0, d = s.z1 - s.z0, k = Math.round(w * d / 60); const tops = s.top;
+    for (let i = 0; i < k; i++) {
+      const edge = R() < 0.5, x = edge ? (R() < 0.5 ? s.x0 + 0.8 : s.x1 - 0.8) : s.x0 + R() * w, z = edge ? s.z0 + R() * d : (R() < 0.5 ? s.z0 + 0.8 : s.z1 - 0.8), r = 0.7 + R() * 1.3;
+      if (Math.abs(groundAt(x, z) - tops) > 0.05) continue; // only where this terrace's own top is the ground, never on a stair or a ramp
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2), moss); m.rotation.set(-Math.PI / 2, 0, R() * 6); m.position.set(x, tops + 0.012, z); grp.add(m);
+    }
+  }
+  // water: two still ponds and a stream outside the 84 x 60 m grounds, so the map gains no ground
+  const water = new THREE.MeshStandardMaterial({ color: 0x4f7f95, metalness: 0.55, roughness: 0.12, transparent: true, opacity: 0.88 });
+  for (const [x, z, a, b] of [[-62, 42, 14, 7], [58, 40, 11, 6]]) { const p = new THREE.Mesh(new THREE.CircleGeometry(1, 40), water); p.scale.set(a, b, 1); p.rotation.x = -Math.PI / 2; p.position.set(x, 0.02, z); grp.add(p); }
+  const stream = new THREE.Mesh(new THREE.PlaneGeometry(4, 90), water); stream.rotation.x = -Math.PI / 2; stream.position.set(-62, 0.015, -4); grp.add(stream);
+  const rocks = new THREE.MeshStandardMaterial({ color: 0x8f8a7c, roughness: 1, flatShading: true });
+  for (let i = 0; i < 30; i++) { const a = R() * 6.28, rr = new THREE.Mesh(new THREE.DodecahedronGeometry(0.4 + R() * 0.5, 0), rocks), pnd = i % 2 ? [-62, 42, 14, 7] : [58, 40, 11, 6]; rr.position.set(pnd[0] + Math.cos(a) * (pnd[2] + 0.4), 0.15, pnd[1] + Math.sin(a) * (pnd[3] + 0.4)); rr.castShadow = true; grp.add(rr); }
+  return grp;
+}
+
 // ---- entry point: the page calls this after buildGreybox ---------------------------------------------------------------
 export function dress(map, groundAt, grey, scene, lights) {
   reskin(grey);
   const root = new THREE.Group(); root.name = 'dress';
-  root.add(ground(map, grey), hills(map), scatter(map), accents(map, groundAt)); scene.add(root);
+  root.add(ground(map, grey), hills(map), scatter(map), accents(map, groundAt), accents2(map, groundAt)); scene.add(root);
   sky(scene);
   // evening-gold light: a lower, warmer sun and a cooler sky fill
   lights.hemi.color.set(0xcfe0ee); lights.hemi.groundColor.set(0x8d7a5a); lights.hemi.intensity = 1.25; lights.ambient.intensity = 0.35;
