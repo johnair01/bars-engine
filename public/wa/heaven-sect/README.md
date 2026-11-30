@@ -12,7 +12,10 @@ plaque sheet) and `<map>-render.png`. It refuses to write a map whose rooms are 
 doors or walks are under the rule widths, whose seat count differs from the level, or where any seat, door or exit
 cannot be reached from the start.
 
-Rooms are meeting zones (`jitsiRoom`, `focusable`). Exits are `exitUrl` areas: the Lantern Walk exists; the Forest
+Rooms are `focusable` areas. Only one is a meeting room, the Founder's Hall (Wendell, 2026-11-30): it carries no
+`jitsiRoom` property, and `heaven-sect-court.js` opens its Jitsi room (`meet.masteringallyship.com`) while the admin has
+the hall booked. The switch is `WaMeetingRoom` on bars-engine, read with `GET /api/wa/meeting-room` and written by an
+admin from the action bar (`POST`, room token checked). The `oddboro-*.tmj` maps still carry old zones; they are not live. Exits are `exitUrl` areas: the Lantern Walk exists; the Forest
 Edge and the Inner Island maps are not built yet.
 
 Art: Ninja Adventure Asset Pack by Pixel-boy and AAA, CC0 (`../calrunian-dojo/src16/LICENSE-CC0.txt`).

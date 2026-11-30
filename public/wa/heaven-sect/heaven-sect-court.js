@@ -9,6 +9,61 @@ const KEY = 'fh_lit';                         // comma list of lit banner number
 const GOLD = '#ffbe46', WATER = '#1a3a5c';    // lantern gold and the water element, as the Lantern Walk notices carry
 
 WA.onInit().then(async () => {
+  // The one meeting room. Wendell, 2026-11-30: ONE room for now, bookable, switched on and off by the admin from inside the
+  // game. On: the Founder's Hall is booked, its Jitsi room opens for whoever is inside, and its regular features (its NPCs
+  // and quests) pause. Off: the hall is an ordinary room. The state lives on bars-engine (WaMeetingRoom); the admin's
+  // button below posts the switch with their room token, and the server refuses anyone who is not an admin.
+  const MEETING = 'https://bars-engine.vercel.app/api/wa/meeting-room';
+  const ROOM = 'founders-hall', HALL = "Founder's Hall";
+  const JITSI = 'https://meet.masteringallyship.com/';   // self-hosted on the box; needs the meet. DNS record
+  let meeting = { on: false }, inHall = false, shown = false;
+
+  const apply = async (next) => {
+    const was = meeting.on;
+    meeting = next;
+    if (inHall && meeting.on && !shown) {
+      shown = true;
+      say('fh-meeting', 'The hall is booked' + (meeting.title ? ': ' + meeting.title : '') + '. The room is open in the meeting window.', 8000);
+      WA.nav.openCoWebSite(JITSI + meeting.jitsiRoom, true, 'camera; microphone; display-capture; fullscreen', 70, 1, true, true).catch(() => {});
+    }
+    if (shown && !meeting.on) {
+      shown = false;
+      WA.nav.closeCoWebSite().catch(() => {});
+      if (was && inHall) say('fh-meeting', 'The meeting has ended. The hall is open again.', 6000);
+    }
+  };
+  const poll = () => fetch(MEETING + '?room=' + ROOM, { cache: 'no-store' }).then((r) => r.json()).then((s) => apply(s)).catch(() => {});
+  WA.room.area.onEnter(HALL).subscribe(() => { inHall = true; poll(); });
+  WA.room.area.onLeave(HALL).subscribe(() => {
+    inHall = false;
+    if (shown) { shown = false; WA.nav.closeCoWebSite().catch(() => {}); }
+  });
+  poll();
+  setInterval(poll, 20000);
+
+  // Admin only: a button in the action bar books or ends the meeting. WA.player.tags comes from the sign-in (role admin).
+  if ((WA.player.tags || []).includes('admin')) {
+    WA.ui.actionBar.addButton({
+      id: 'meeting-switch',
+      label: 'Meeting room: on / off',
+      callback: async () => {
+        const next = !meeting.on;
+        try {
+          const r = await fetch(MEETING, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ room: ROOM, on: next, title: next ? 'Admin meeting' : undefined, userRoomToken: WA.player.userRoomToken }),
+          });
+          const s = await r.json();
+          if (!r.ok) throw new Error(s.error || r.status);
+          await apply(s);
+          say('fh-meeting-admin', next ? 'The hall is booked. Anyone inside joins the meeting.' : 'The meeting is off. The hall is open again.', 5000);
+        } catch (e) {
+          say('fh-meeting-admin', 'The meeting switch did not save: ' + e.message, 7000);
+        }
+      },
+    });
+  }
+
   const readLit = () => String(WA.player.state[KEY] || '').split(',').filter(Boolean);
   const lit = new Set(readLit());
   lit.forEach((k) => WA.room.showLayer('lit' + k));

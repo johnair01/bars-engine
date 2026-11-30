@@ -5638,3 +5638,17 @@ model WorldKitAttempt {
   @@index([playerId, createdAt])
   @@map("world_kit_attempts")
 }
+
+/// A WorkAdventure meeting room's switch. One row per room key (today only "founders-hall"). While `on`
+/// (and `until`, if set, has not passed) the room is booked: its regular features pause and its Jitsi room opens.
+/// Written only by an admin, from inside the game (POST /api/wa/meeting-room).
+model WaMeetingRoom {
+  id        String    @id
+  on        Boolean   @default(false)
+  title     String?
+  until     DateTime?
+  updatedAt DateTime  @updatedAt
+  updatedBy String?
+
+  @@map("wa_meeting_rooms")
+}

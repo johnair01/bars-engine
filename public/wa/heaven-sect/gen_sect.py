@@ -439,7 +439,7 @@ for r in LEVEL['rooms']:
     for (sx, sy) in seats_at.get(r['id'], []): must[f'{r["label"]} seat {sx},{sy}'] = (sx, sy)
     props = {'role': r['id'], 'seats': r['seats']}
     if kind['meeting']:
-        props.update({'jitsiRoom': f'{MAP}-{r["id"]}', 'focusable': True})
+        props.update({'focusable': True})  # no jitsiRoom: the one meeting room is switched by the script (heaven-sect-court.js, bars/api/wa/meeting-room)
     zones.append((r['label'], x0 + 1, y0 + 1, iw, ih, props))
     have = len(seats_at.get(r['id'], []))
     if have != r['seats']: problems.append(f'{r["label"]} drew {have} seats, the level asks {r["seats"]}')
