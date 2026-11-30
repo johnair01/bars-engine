@@ -52,8 +52,8 @@ WA.onInit().then(async () => {
   // ---- book quest givers (Wendell, bqp-giver-look-3, answer A, 2026-11-30: the AQAL quadrant picks the giver) ----
   // The Forest Walk is an I quest, so a teacher who walked it gives it, on the road to your village. Move It (Gather
   // Resources Campaign, week 2) is a We quest, so a spirit who needs it gives it, at the forest edge. The spirit is
-  // one of the cave's elemental spirits (Wood here), not the spirit of a person; once met it evolves into a daemon
-  // (Wendell, bqp-return-visit-look-1, Steer, 2026-11-30). Quest text is the book's (Mastering the Game of Allyship, Appendix B), quoted unaltered
+  // one of the cave's elemental spirits (Wood here), not the spirit of a person; it evolves across visits, gas, core,
+  // hologram, living creature, ally (Wendell, bqp-return-visit-look-1 and -look-2, 2026-11-30). Quest text is the book's (Mastering the Game of Allyship, Appendix B), quoted unaltered
   // from src/lib/book-quests/mtgoa-appendix-b.json; a test checks the two copies match. The figures' own lines are
   // PLACEHOLDERS written by an agent, marked as such on screen, until Wendell writes them. Nothing is assigned until
   // the player presses to take it; walking on changes no state (positions bqp-not-today-free, bhq-tried-is-report).
@@ -99,19 +99,32 @@ WA.onInit().then(async () => {
       done: 'You have walked it once. The forest is wider than one walk.',
     },
     'Forest Spirit': {
-      'tried': 'Someone is warmer tonight. I have grown. I am a daemon now.',
-      'chose-not': 'You said it straight. I can wait. I am still a spirit, and still low on wood.',
-      'nothing-changed': 'Then it did not reach them yet. I am still here, a spirit, and still cold.',
-      done: 'You fed a spirit, and a spirit can grow. Ask me what it is like to stay in the cold, if you want to know.',
+      'tried': 'Warmer. I feel myself drawing in.',
+      'chose-not': 'You said it straight. I can wait. I am still here, drawing in a little.',
+      'nothing-changed': 'Then it did not reach them yet. I am still here, a little denser than before.',
+      done: 'I am here. Sit with me, if you like.',
     },
   };
-  // A spirit is an elemental spirit that can evolve into a daemon. Once the player has reported back, it stands as a
-  // daemon, for that player only, and the quest mark stays hidden.
-  const BECOMES_DAEMON = { 'Forest Spirit': 'daemon-giver-move-it' };
+  // The Forest Spirit is a cave spirit, never a person, and it evolves across visits (Wendell, bqp-return-visit-look-2,
+  // Change it, 2026-11-30: "Gas to core to hologram to living creature to ally"; the cave's stages, content/ontology-game/
+  // cave/spirit-forms.js). Stage 0 is a gas while the quest is held or offered. The first report draws it in to its core
+  // (stage 1). After that, sitting with it moves it one stage on, at most once a day (an agent's reading of "across
+  // visits", for Wendell to rule on), through hologram (2) and living creature (3) to ally (4). Each stage is a layer on the
+  // map; the script shows one per player. Nothing checks or scores the player's word; a visit that is skipped costs nothing.
+  const STAGE_LAYER = { 'Forest Spirit': (k) => `spirit-giver-move-it-${k}` };
+  const SIT = {
+    2: 'I am clearer. You can see the shape I will have.',
+    3: 'I am alive now. Thank you for sitting with me.',
+    4: 'I am with you. Call me when you need wood, or a witness.',
+  };
+  const today = () => new Date().toISOString().slice(0, 10);
   const settled = (g) => ENDINGS.some((e) => e.id === WA.player.state[g.key]);
+  const stageOf = (g) => (settled(g) ? Math.min(4, Math.max(1, Number(WA.player.state[g.key + '_stage']) || 1)) : 0);
   const showFigure = (area, g) => {
     if (WA.player.state[g.key]) WA.room.hideLayer(g.mark);
-    if (BECOMES_DAEMON[area] && settled(g)) WA.room.showLayer(BECOMES_DAEMON[area]);
+    if (!STAGE_LAYER[area]) return;
+    const k = stageOf(g);
+    for (let i = 0; i <= 4; i++) { if (i === k) WA.room.showLayer(STAGE_LAYER[area](i)); else WA.room.hideLayer(STAGE_LAYER[area](i)); }
   };
   // The quest mark (Wendell on bqp-givers-build-look-1: "We should have an animation that signals when a NPC has a
   // quest available"): a gold diamond bobs over a giver while that giver has a quest this player has not taken. The
@@ -119,7 +132,8 @@ WA.onInit().then(async () => {
   for (const [area, g] of Object.entries(GIVERS)) {
     let action = null;
     showFigure(area, g);
-    const save = (v) => WA.player.state.saveVariable(g.key, v, { persist: true, public: false, scope: 'world' });
+    const save1 = (k, v) => WA.player.state.saveVariable(k, v, { persist: true, public: false, scope: 'world' });
+    const save = (v) => save1(g.key, v);
     const report = () => {
       WA.ui.openPopup(area, `${g.who}${PLACEHOLDER}: What happened?`, ENDINGS.map((e) => ({
         label: e.label,
@@ -127,6 +141,7 @@ WA.onInit().then(async () => {
         callback: async (popup) => {
           popup.close();
           await save(e.id);
+          if (STAGE_LAYER[area]) await save1(g.key + '_stage', 1);
           showFigure(area, g);
           say('bq-giver', `${g.who}${PLACEHOLDER}: ${REPLY[area][e.id]}`, 16000);
         },
@@ -137,7 +152,21 @@ WA.onInit().then(async () => {
       const held = state === 'held';
       const line = held ? g.back : settled(g) ? REPLY[area].done : g.line;
       say('bq-giver', `${g.who}${PLACEHOLDER}: ${line}`, 14000);
-      if (settled(g)) return;
+      if (settled(g)) {
+        // A settled spirit can be sat with, once a day, until it is an ally.
+        if (!STAGE_LAYER[area] || stageOf(g) >= 4) return;
+        action = WA.ui.displayActionMessage({
+          message: 'Press SPACE to sit with the spirit. Or walk on: nothing is lost.',
+          callback: async () => {
+            if (WA.player.state[g.key + '_sat'] === today()) { say('bq-giver', `${g.who}${PLACEHOLDER}: I am resting. Come back another day.`, 8000); return; }
+            const next = stageOf(g) + 1;
+            await save1(g.key + '_stage', next); await save1(g.key + '_sat', today());
+            showFigure(area, g);
+            say('bq-giver', `${g.who}${PLACEHOLDER}: ${SIT[next]}`, 14000);
+          },
+        });
+        return;
+      }
       action = WA.ui.displayActionMessage({
         message: held ? `Press SPACE to tell them what happened. Or walk on: nothing is lost.` : `Press SPACE to ${g.take}. Or walk on: nothing is lost.`,
         callback: async () => {

@@ -107,12 +107,20 @@ describe('the return visit (Wendell, bqp-givers-build-look-2, answer A)', () => 
     expect(script).toMatch(/Replies are PLACEHOLDERS/)
   })
 
-  it('draws the met spirit as a daemon, not a person, on a layer that starts hidden and is shown per player', () => {
-    const layer = tmj.layers.find((l: { name: string }) => l.name === 'daemon-giver-move-it')
-    expect(layer.visible).toBe(false)
-    expect(layer.data.filter((g: number) => g !== 0)).toHaveLength(2)
-    expect(script).toContain("'Forest Spirit': 'daemon-giver-move-it'")
-    expect(script).not.toMatch(/person-giver|BECOMES_PERSON|still a person/)
-    expect(script).toMatch(/WA\.room\.showLayer\(BECOMES_DAEMON\[area\]\)/)
+  it('draws the spirit once per stage of its arc, gas to ally, never as a person, with only the gas visible at first', () => {
+    const names = [0, 1, 2, 3, 4].map((k) => `spirit-giver-move-it-${k}`)
+    names.forEach((n, k) => {
+      const layer = tmj.layers.find((l: { name: string }) => l.name === n)
+      expect(layer.visible).toBe(k === 0)
+      expect(layer.data.filter((g: number) => g !== 0)).toHaveLength(2)
+    })
+    expect(script).toContain("'Forest Spirit': (k) => `spirit-giver-move-it-${k}`")
+    expect(script).not.toMatch(/person-giver|daemon-giver|BECOMES_|still a person/)
+  })
+
+  it('moves the spirit on one stage per day, from core (after a report) to ally, and never past it', () => {
+    expect(script).toMatch(/Math\.min\(4,/)
+    expect(script).toMatch(/_sat'\] === today\(\)/)
+    for (const k of [2, 3, 4]) expect(script).toMatch(new RegExp(`\\b${k}: '`))
   })
 })

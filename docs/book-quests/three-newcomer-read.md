@@ -22,3 +22,9 @@ Falsifiers (the read fails, and the lines go back to Wendell):
 - Two of three cannot say what the spirit needs.
 - Two of three would do nothing real next, or name something that is not a resource.
 - Any reader says a line judged them.
+
+## Added for the staged spirit (2026-11-30)
+
+The spirit now changes across visits: gas, core, hologram, living creature, ally. Show each reader the five pictures in
+order (`/mnt/project-files/looks/bqp-spirit-stages-1/chart.jpg`) and ask: "Is this one thing growing, or five things?"
+and "Which of these could you walk up to?" Falsifier: two of three read it as five different things, or call any stage a person.
