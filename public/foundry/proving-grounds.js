@@ -107,7 +107,7 @@ async function makeWalker(key) {
   if (walker) { scene.remove(walker.holder); }
   const fig = stand(c.gltf, HEIGHT, c.man.yaw), clips = c.clips;
   const mixer = new THREE.AnimationMixer(fig.figure), find = (...res) => { for (const re of res) { const n = Object.keys(clips).find(x => re.test(x)); if (n) return clips[n]; } return null; };
-  const A = { idle: find(/^Idle_Loop$/, /^idle/i), walk: find(/^Walk_Loop$/, /^walk/i), run: find(/^Jog_Fwd_Loop$/, /^jog/i, /^run/i), strike: find(/^Punch_Jab$/, /^Sword_Attack$/) };
+  const A = { idle: find(/^Idle_Loop$/, /^idle/i), walk: find(/^Walk_Loop$/, /^walk/i), run: find(/^Jog_Fwd_Loop$/, /^jog/i, /^run/i), strike: find(/^front_kick/i, /^Punch_Jab$/, /^Sword_Attack$/) };
   const act = {}; for (const k in A) if (A[k]) { act[k] = mixer.clipAction(A[k]); act[k].play(); act[k].setEffectiveWeight(k === 'idle' ? 1 : 0); }
   if (act.strike) { act.strike.setLoop(THREE.LoopOnce, 1); act.strike.clampWhenFinished = true; act.strike.stop(); }
   fig.meshes.forEach(m => { m.userData.orig = m.material; });

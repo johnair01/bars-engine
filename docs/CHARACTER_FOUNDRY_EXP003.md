@@ -7,7 +7,7 @@ Harness: `/foundry/proving-grounds.html` (static, no database). Code: `public/fo
 - Not reusable as is: `public/sect/cult/clips.js` retarget is bound to the UBC cultivation figure's bone names, so `core.js` has a generic world-turn adapter. The WAVE Room (`walk-room.js`) runs three r128 with a vendored GLTFLoader that cannot read meshopt files, so it needs a loader upgrade before it can take the Tripo model. Not attempted.
 
 ## Inputs
-Both uploads are copied byte for byte (sha256 in the manifest). Neither matches the brief's description: `warrior_character_3d_model.glb` is a 5,120 triangle static mesh (no skeleton, no animation); `female_warrior_3d_model.glb` is 4,982 triangles with 78 joints and no embedded animation. No embedded front kick exists in either file.
+Uploads are copied byte for byte (sha256 in the manifest). Update 2026-11-30 12:44: Wendell sent a second warrior file, `warrior_character_3d_model_v2.glb`: 5,120 triangles, 78 joints, embedded `front_kick_02` (1.38 s). It replaces the static mesh in the harness. The earlier female file has 4,982 triangles, 78 joints and no animation.
 
 ## Baseline (before any repair): see the Council record and `baseline.json`
 Run `window.__foundry.runBaseline()` in the page for deformation and foot numbers.

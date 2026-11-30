@@ -13,13 +13,13 @@
     },
     {
       "key": "tripo-warrior",
-      "label": "Tripo warrior (static mesh)",
-      "file": "warrior_character_3d_model.glb",
-      "sha256": "76b0e6037c40c4b9ee8753c340b228ce9f1c239a948a1d88857396146e730f8b",
-      "adapter": null,
-      "origin": "Wendell's upload, 2026-11-30",
-      "yaw": -90,
-      "facing": "+x in the file; the harness turns its copy -90 degrees to face +z"
+      "label": "Tripo warrior (rigged, front kick)",
+      "file": "warrior_character_3d_model_v2.glb",
+      "sha256": "b23e2333acf359a7159d0f3b7eb96e9132ef0af709600a8f5246a349ef17259b",
+      "adapter": "ual-tripo",
+      "origin": "Wendell's second upload, 2026-11-30 (replaces the static mesh)",
+      "yaw": 0,
+      "facing": "+z in the file; no turn needed"
     },
     {
       "key": "mpfb-c",
