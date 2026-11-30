@@ -153,6 +153,18 @@ def roof(P, w, d, y, ex=0.9, rise=1.35, rows=1, lift=0.42, ridgeIn=0.6, lite=Fal
             j, i = divmod(vi, M2 + 1); uv.data[pi * 4 + k].uv = (i / N * w * 2.2, j / R2 * 6)
     bm = bmesh.new(); bm.from_mesh(rmesh); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5); bm.to_mesh(rmesh); bm.free()  # ridge corners coincide
     rm = P.add(rmesh, 'tile')
+    # the underside: the same grid 0.16 m lower, facing down, with a fascia board closing the eave edge, so the roof reads as a shell
+    # with boards under it and not a single skin over a dark hollow (Wendell 2026-11-30: "a lot of open space there")
+    if True:
+        nv = len(verts); uverts = [(vx, vy, vz - 0.16) for vx, vy, vz in verts]
+        ufaces = [tuple(nv + k for k in reversed(f)) for f in faces]
+        ufaces += [(i, i + 1, nv + i + 1, nv + i) for i in range(M2)]  # fascia along the eave row (j = 0)
+        um = _mesh('soffit', verts + uverts, ufaces)
+        bm = bmesh.new(); bm.from_mesh(um); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5); bm.to_mesh(um); bm.free()
+        uvl = um.uv_layers.new(name='UVMap')
+        for pl in um.polygons:
+            for k in pl.loop_indices: c = um.vertices[um.loops[k].vertex_index].co; uvl.data[k].uv = ((c.x + 0.37 * c.y) / 3, (c.y - 0.29 * c.x + c.z) / 3)  # a skewed planar projection so flat and upright faces both get area
+        P.add(um, 'plaster')
     for p in rm.data.polygons: p.use_smooth = True
     tube(P, eave[:-1], 0.07, 'tileM', closed=True)
     step = 12 if lite else 4  # rafter ends every few points round the eave
@@ -213,6 +225,7 @@ def hall(P, w=8, d=5, ph=3.2, stage='full', lit=False, tiers=1, seed=1, openFron
             for t in range(3): box(P, 0.14 + 0.08 * t, 0.07, 0.14, 'brkG' if t % 2 else 'brk', bx, FL + ph + 0.04 + 0.075 * t, d / 2 - 0.2 + 0.1 * t)
             bx += w / (bays * 2)
     RY = FL + ph + 0.22
+    if stage in ('half', 'full'): box(P, w + 0.1, 0.34, d + 0.1, 'plaster', 0, FL + ph + 0.06, 0)  # a lid over the beam line
     if tiers == 2 and stage == 'full':
         roof(P, w, d, RY, ex=1.0, rise=0.5, ridgeIn=1.0)
         w2, d2, y2, h2 = w * 0.62, d * 0.62, RY + 0.45, ph * 0.55
