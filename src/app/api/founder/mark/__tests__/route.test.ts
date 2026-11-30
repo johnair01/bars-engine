@@ -4,7 +4,7 @@ vi.mock('server-only', () => ({}))
 const eng = vi.hoisted(() => ({ markPayment: vi.fn(), previewNote: vi.fn() }))
 vi.mock('@/lib/founder-gate/mark-payment-server', () => eng)
 
-vi.mock('@/lib/founder-gate/gift-crop-server', () => ({ growGiftCrop: vi.fn(async () => ({ planted: true })) }))
+vi.mock('@/lib/founder-gate/gift-crop-server', () => ({ markGift: vi.fn(async () => ({ planted: true, ripened: true, offered: true })) }))
 
 import { GET, POST } from '../route'
 

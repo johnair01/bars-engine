@@ -199,7 +199,7 @@ export function runChain(name: string, seed: number, choice: Choice, world: Worl
     world.quests.set(owner, 'offered')
     log(5, 'the Diplomat Elder offers "the first harvest" (state offered)', ['quest-state.ts'], ['quest record offered'])
     /* H-quest-state's record is closed: quest-state.ts (pure) and quest-state-server.ts (BetweenPrivate row) hold the state. The offer's wording is not. */
-    hole('H-elder-line', 5, 'The Diplomat Elder\'s line that offers the first harvest is a placeholder: its wording is his to give, and the offerer itself (Diplomat or Shaman Elder) is unruled', 'src/lib/founder-gate/quest-state.ts offerer field')
+    hole('H-elder-line', 5, 'The Diplomat Elder\'s line that offers the first harvest is a placeholder: its wording is his to give (the Diplomat Elder as offerer is ruled, ffq-offerer-look-1)', 'src/lib/founder-gate/quest-state.ts offerer field')
     const ripened = ripenByMark(farm, { barId, ref: `run-ripe-${owner}`, today })
     if (!ripened.ok) throw new MissingPiece(5, `farm.ripenByMark refused: ${ripened.why}`)
     farm = ripened.farm

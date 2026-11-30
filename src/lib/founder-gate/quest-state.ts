@@ -2,8 +2,8 @@
  * The first quest's state record (hole H-quest-state; pass founder-first-quest-1_2026-11-18, Architect and the
  * implementation translation): one player's state for "the first harvest" is none, offered, held or met.
  * The offerer is one field, so the Elder can change later with no rebuild; it holds the Diplomat Elder today, as the
- * council recommended, and that pick is not ruled by Wendell. No line a player reads lives here: the offer's wording is
- * a placeholder until he gives it. Pure: each act takes the record and returns a new one, like farm.ts.
+ * council recommended; Wendell ruled it on ffq-offerer-look-1 (A, "The Diplomat Elder", 2026-11-29). No line a player
+ * reads lives here: the offer's wording is a PLACEHOLDER until he gives it, and nothing may present one as his. Pure: each act takes the record and returns a new one, like farm.ts.
  */
 
 export type QuestState = 'none' | 'offered' | 'held' | 'met'
@@ -15,7 +15,7 @@ export type QuestStep = { state: QuestState; on: string }
 export type QuestRecord = {
   quest: typeof FIRST_HARVEST
   state: QuestState
-  /** The Elder who offers it. A field, not a branch: the Diplomat Elder fills it until he rules. */
+  /** The Elder who offers it. A field, not a branch: the Diplomat Elder fills it (ruled), and a later ruling changes the field, not the code. */
   offerer: Offerer
   /** The gift whose mark opened the quest; absent while the state is none. */
   giftRef: string | null
