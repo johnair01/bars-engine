@@ -77,7 +77,7 @@ def desks_sheet():
 SHEET_DRAWN = {'@motes': motes_sheet, '@desks': desks_sheet}
 for name, rel in BASE['sheets'].items():
     im = SHEET_DRAWN[rel]() if rel in SHEET_DRAWN else Image.open(os.path.join(HERE, rel)).convert('RGBA')
-    sp, k = (T, 1) if name in BASE.get('native_sheets', []) else (SP, K)   # a native sheet is already drawn at 32 px (the sect looks)
+    sp, k = (T, 1) if name in BASE.get('native_sheets', []) + LEVEL.get('native_sheets', []) else (SP, K)   # a native sheet is already drawn at 32 px (the sect looks)
     im = im.crop((0, 0, im.width // sp * sp, im.height // sp * sp))
     big = im.resize((im.width * k, im.height * k), Image.NEAREST)
     for rc in BASE['recolor'].values():
@@ -480,6 +480,19 @@ if PLC:
     stamp('torii', *vl['torii_at']); put_plaque(vl['label'], *vl['plaque_at'])
     zones.append((vl['label'], vx, vy, vw, vh, {'role': vl['id']}))
     must['Your Village: end of the road'] = (vx + vw - 1, vy + 1)
+
+# ---- book quest givers (bqp-giver-look-3, A: the quadrant a quest works in picks its giver) ----
+# Each giver stands on one square (head over it, feet blocked), keeps 2 squares clear round them, and has a named area
+# in front that the level's script reads: stepping in hears the giver, walking on costs nothing.
+for gv in LEVEL.get('givers', []):
+    if not isinstance(gv, dict): continue
+    gx, gy = gv['at']
+    ax, ay, aw, ah = gv['area']
+    if not can_stamp(gv['stamp'], gx, gy): problems.append(f'{gv["label"]}: square {gx},{gy} is taken')
+    stamp(gv['stamp'], gx, gy)
+    keep(ax, ay, aw, ah)
+    zones.append((gv['label'], ax, ay, aw, ah, {'role': gv['id'], 'quest': gv['quest'], 'giver': gv['giver']}))
+    must[f'{gv["label"]}: before them'] = (gx, gy + 2)
 
 # ---- the grove: a border of pine, bamboo and broad trees, open at the exits; garden pieces in the gaps ----
 ring = []
