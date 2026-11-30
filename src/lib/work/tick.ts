@@ -1,6 +1,6 @@
 import 'server-only'
 import type { PrismaClient } from '@prisma/client'
-import { dryLanes, beatLane, returnLapsed, unholdTicket } from './queue'
+import { dryLanes, beatLane, returnLapsed, unholdTicket, pushTicket } from './queue'
 import { LANE_WORKERS } from './lanes'
 import { openWakeWindow, wakePickup } from './wake'
 
@@ -119,7 +119,31 @@ async function unholdNextLook(db: PrismaClient, now: Date): Promise<string | nul
   return r.ok ? pick.title : null
 }
 
-export type TickResult = { fired: number; ready: number; live: number; reason: string; woke?: string; unheld?: string }
+
+/**
+ * Self-ticket for an empty deck (Wendell, 2026-11-30: "How will you know when a failure has happened and when you open a
+ * ticket to solve it"). An idle tick with nothing ready, nothing live and no held "Next look:" to lift is the failure:
+ * on 2026-11-29/30 about a dozen hourly workers reported "deck empty" and nobody acted. The tick files one ready ticket
+ * a UTC day so the next worker restocks the deck instead of reporting it.
+ */
+export function deckEmptyDraft(now: Date) {
+  const day = now.toISOString().slice(0, 10)
+  return {
+    sourceKey: `deck-empty:${day}`,
+    title: `Restock the empty Claude lane (${day})`,
+    brief: [
+      `The tick found nothing ready, nothing live and no held "Next look:" ticket to lift on ${day}. The deck is empty and no one has restocked it.`,
+      'In six-faces-council: read the live goals with python3 council/goal_pass.py cascade, then write up to four goal-tied looks for his game as',
+      'a JSON list of {goal, strand, step, brief} (each goal said, picked or live; strands he has said yes to; each brief ends in a look row with a picture)',
+      'and file them with python3 council/goal_pass.py hold <file>. Then steer them ready. Name in your close why the goal pass had not filed any.',
+      'Do not file more than four, and stay under the $5 a day cap (position self-start-daily-cap-5usd).',
+    ].join('\n'),
+    basis: { rows: [], answer: 'tick', label: 'Deck empty', steer: '', savedAt: day },
+    lanes: ['claude' as const],
+  }
+}
+
+export type TickResult = { fired: number; ready: number; live: number; reason: string; woke?: string; unheld?: string; filed?: string }
 
 export async function tick(db: PrismaClient, opts: { now?: Date; dry?: boolean } = {}): Promise<TickResult> {
   const now = opts.now ?? new Date()
@@ -148,6 +172,9 @@ export async function tick(db: PrismaClient, opts: { now?: Date; dry?: boolean }
         await beatLane(db, 'tick', `idle: lifted "${unheld}"`, now)
         return { ...base, fired: 0, reason: 'lifted-next-look', unheld }
       }
+      const { ticket, created } = await pushTicket(db, deckEmptyDraft(now))
+      await beatLane(db, 'tick', `deck empty: ${created ? 'filed' : 'already filed'} ${ticket.id}`, now)
+      return { ...base, fired: 0, reason: 'deck-empty', filed: ticket.id }
     }
     const reason = ready === 0 ? 'nothing-ready' : out.has(TICK_LANE) ? 'lane-dry' : cooldownOpen ? 'cooldown' : 'no-free-slot'
     await beatLane(db, 'tick', `${reason}: ${ready} ready, ${live} live`, now)

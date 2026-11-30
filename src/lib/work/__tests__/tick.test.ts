@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 vi.mock('@/lib/db', () => ({ db: {} }))
-import { costOf, decideFires, passRank, pickNextLook, shouldWake, strandOf } from '../tick'
+import { deckEmptyDraft, costOf, decideFires, passRank, pickNextLook, shouldWake, strandOf } from '../tick'
 
 describe('orchestrator tick: how many workers to start', () => {
   const base = { ready: 8, live: 0, dry: false, cooldownOpen: false }
@@ -72,5 +72,16 @@ describe('orchestrator tick: the wake backstop', () => {
   it('does nothing when no ticket is ready or on a dry run', () => {
     expect(shouldWake({ oldestReadyAt: null, now, dry: false })).toBe(false)
     expect(shouldWake({ oldestReadyAt: ago(90), now, dry: true })).toBe(false)
+  })
+})
+
+describe('empty deck: the tick files its own restock ticket', () => {
+  it('files one ready Claude-lane ticket per UTC day', () => {
+    const a = deckEmptyDraft(new Date('2026-11-30T03:07:00Z'))
+    const b = deckEmptyDraft(new Date('2026-11-30T09:07:00Z'))
+    expect(a.sourceKey).toBe('deck-empty:2026-11-30')
+    expect(b.sourceKey).toBe(a.sourceKey)
+    expect(a.lanes).toEqual(['claude'])
+    expect(a.state).toBeUndefined()
   })
 })
