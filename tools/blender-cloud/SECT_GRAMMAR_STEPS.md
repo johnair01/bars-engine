@@ -51,3 +51,11 @@ The same run writes a `.glb` for the game and a `.blend` for hand fixes.
 - The `.glb` was not loaded into the game.
 - The mesh QA gate (floating parts, normals) was not run.
 - Only two of kit.js's builders are ported: hall and paifang. Pine, banner, crag and the rest are not.
+
+## Round 2 (2026-11-30, after his yes on `bge-steps-look-1`)
+
+- Ported to `sect_grammar.py`, number for number: `pine`, `banner` and `crag` (kit.js pine and banner, crag.js `cragRock`: the ledged pillar cliff with warm facets and ledge pines and bushes). Card: `cards/kit-pieces.json`. The crag differs from the live one in two ways: it has no `heightAt` (the face stops at `bot` metres, and the piece stands with that foot on the ground) and a flat cap closes its top.
+- Textures: `sect_textures.py` redraws kit.js's canvas textures (stone courses, paving, plaster, the teal-and-gold beam, tile channels, lattice doors lit and unlit, bark, banner, the plaque lettering) with the same seeds and call order, and writes `sect_tex/*.png`. Run it once; `sect_grammar.py` wears them. The glTF drops the tile bump map; Blender renders it.
+- Gate in the live sect: `cards/gate-thunder.json` (the 9 by 6.5 m Thunder gate) became `public/sect/heaven/models/sect-gate-thunder.glb`. `BLENDER_PLACES` in `layout.js` names it; `heaven.html` stands it where world.js tagged the three.js gate and hides that one. `?blender=0` shows the three.js gate.
+- QA (blender-asset-qa, game profile) on `gate-1`: pass, no errors. Fixed on the way: missing UVs, bump map colour space, zero-length roof edges, hidden bottom faces z-fighting what they rest on, a plaque plane 0.5 mm off its board. Accepted warnings: UV overlap (every face uses 0..1 like BoxGeometry, so these meshes are not for baking) and four hidden back-to-back contacts.
+- Not checked: the crag and pine card fails the z-fight check between the dark and light needle pads (kit.js lifts the light pad 0.018 h; same rule, accepted); the crag was not set beside the live crag.

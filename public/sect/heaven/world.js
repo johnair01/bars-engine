@@ -84,9 +84,9 @@ export function hall(G, x, z, w, d, h, { col = PAL.plaster, door = PAL.wood, roo
   roof(G, x, z, w, d, h, roofRise ?? Math.min(w, d) * 0.32);
 }
 
-export function paifang(G, x, z, w = 7, h = 5, col = PAL.plaster) {
+export function paifang(G, x, z, w = 7, h = 5, col = PAL.plaster, place = null) {
   for (const sx of [-1, 1]) pushCollider(G, x + sx * w / 2, z, 0.6, 0.6, 0, h);
-  const P = kpaifang(M(), { w, h, plaque: '天門' }); P.position.set(x, 0, z); P.rotation.y = Math.PI; G.add(P);
+  const P = kpaifang(M(), { w, h, plaque: '天門' }); P.position.set(x, 0, z); P.rotation.y = Math.PI; if (place) P.userData.place = place; G.add(P);
 }
 
 // ---------- terrain ----------
@@ -231,7 +231,7 @@ export function room(E, R, tag = R.key, court = null, where = null) {
 export function places(S, rooms) {
   const inside = (G, x, z, key, where) => { const H = new THREE.Group(); H.position.set(x, 0, z); H.rotation.y = Math.PI; G.add(H); room(H, rooms[key], key, null, where); };
   // Thunder gate: the paifang across the axis
-  { const G = frame(S, P.gate, 0, AXIS[7]); paifang(G, 0, 0, 9, 6.5); box(G, -9, 6, 5, 4, 3, PAL.plaster); }
+  { const G = frame(S, P.gate, 0, AXIS[7]); paifang(G, 0, 0, 9, 6.5, PAL.plaster, 'thunder-gate'); box(G, -9, 6, 5, 4, 3, PAL.plaster); }
   // Arrival court: gatehouse, arrival hall (12 bunks), notice wall
   { const G = frame(S, P.arrival, 12, P.summit); inside(G, 0, 10, 'arrival-hall', 'The arrival court'); hall(G, -12, -6, 7, 6, 3.4); box(G, 10, -8, 6, 0.4, 2.2, PAL.paper); }
   // Great court (round 11): drawn toward the anchor painting at eye height (anchor.js); round 10's censer and post bell are gone.
