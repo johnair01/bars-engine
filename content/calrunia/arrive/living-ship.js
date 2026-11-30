@@ -11,7 +11,6 @@
 // Tap or click where to walk; tap a spirit, the den or the bud to go to it. Drag turns the view, pinch or the wheel brings it
 // nearer. Built into public/calrunia/arrive/ by scripts/build-calrunia-arrive.mjs; three.js 0.160 as in the Between.
 import * as THREE from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
@@ -335,16 +334,20 @@ const player = { group: new THREE.Group(), pos: new THREE.Vector3(-1.1, FLOOR_Y,
 player.group.position.copy(player.pos); player.group.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI); scene.add(player.group);
 const START = { island: [0.5, IC.z + IR - 2.5], den: [IC.x + DEN.x - 1.2, IC.z + DEN.z + 3.8], bud: [IC.x + BUD.x + 2.4, IC.z + BUD.z + 2.2] }[params.get("at")];
 if (START) { player.pos.set(START[0], TOP, START[1]); player.group.position.copy(player.pos); }
-new GLTFLoader().loadAsync("/between/m/player.glb").then((g) => {
-  const obj = g.scene; obj.updateMatrixWorld(true);
-  const box = new THREE.Box3(); obj.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; if (o.isSkinnedMesh) { o.computeBoundingBox(); box.union(o.boundingBox.clone().applyMatrix4(o.matrixWorld)); } else box.expandByObject(o); } });
-  const k = 1.75 / Math.max(box.max.y - box.min.y, 0.01); obj.scale.setScalar(k); obj.position.y = -box.min.y * k;
-  player.group.add(obj);
-  player.mixer = new THREE.AnimationMixer(obj);
-  for (const n of ["Walk", "Idle"]) { const c = g.animations.find((a) => a.name === n); if (c) player.acts[n] = player.mixer.clipAction(c); }
-  if (player.acts.Idle) player.acts.Idle.play();
-  state.model = "player.glb";
-}).catch((e) => {
+// The player is the cultivation figure (Wendell, 2026-11-30 on arr-next-step-look-1: "Still using the dusk model which has been
+// deprecated"). It is built in the page by public/between/cult/walker.js, as the coaching walk does; it follows player.group.
+let cult = null;
+(async () => {
+  const { makeWalker } = await import("/between/cult/walker.js");
+  const { cultPick } = await import("/between/cult/pick.js");
+  const w = await makeWalker({ who: cultPick(), outfit: "B2" });
+  w.holder.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(w.holder), h = box.max.y - box.min.y;
+  if (h > 0.5 && Math.abs(h - 1.75) > 0.1) w.holder.scale.setScalar(1.75 / h);
+  w.holder.position.copy(player.pos); w.holder.quaternion.copy(player.group.quaternion);
+  scene.add(w.holder); cult = w;
+  state.model = "cultivation:" + w.who;
+})().catch((e) => {
   // a figure of light stands in, so the page still works
   add(new THREE.CapsuleGeometry(0.28, 1.1, 4, 8), glow(0xf2ede4, 0.6), 0, 0.85, 0, { parent: player.group });
   state.model = "fallback: " + e.message;
@@ -527,7 +530,7 @@ function frame() {
   }
   player.pos.y += (heightAt(player.pos.x, player.pos.z) - player.pos.y) * damp(12, dt);
   player.group.position.copy(player.pos);
-  if (player.mixer) player.mixer.update(dt);
+  if (cult) { cult.holder.position.copy(player.pos); cult.holder.quaternion.copy(player.group.quaternion); cult.update(dt, player.route.length > 0); }
   // no spirit to greet a stranger: the ship itself says where to begin, once, and again when its bud is tapped
   if (!leader && NEXT[state.status] && !greeted && t > 2.5) { greeted = true; say(budAnchor(), null, LINES[state.status], greetLink()); }
   // the leading spirit

@@ -3,7 +3,7 @@
 // (src/lib/passport/passport.ts, compiled here so the browser runs the same validatePassport as the contract test), the
 // fragment reader (public/passport/arrive.js), the guest fold (public/passport/guest.js), the ship's record (cave/vessel.js), the
 // world read from them (ship-world.js) and the Chapter 1 fixture for ?demo=1. three.js 0.160 comes from jsDelivr, as in the
-// Between; the player's figure is the Between's /between/m/player.glb.
+// Between; the player's figure is the cultivation walker (/between/cult/walker.js).
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -46,7 +46,8 @@ const html = `<!doctype html>
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+  "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.8.3/build/index.module.js"
 } }
 </script>
 </head>
