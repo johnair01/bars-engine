@@ -25,8 +25,8 @@ describe('wa map resolution', () => {
     expect(details.editable).toBe(true)
   })
 
-  it('falls back to the dojo WAM', () => {
+  it('falls back to the court WAM', () => {
     const details = resolveMapForPlayUri('https://world.masteringallyship.com/', false)
-    expect(details.wamUrl).toContain('/calrunian-dojo/calrunian-dojo.wam')
+    expect(details.wamUrl).toContain('/heaven-sect/heaven-sect-court.wam')
   })
 })
