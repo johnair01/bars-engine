@@ -21,12 +21,12 @@ export function ringHeight(deg) {
 }
 
 export const COURTS = [
-  { key: 'shaman', deg: 135, tri: '☷', name: "Shaman Elder's court", bend: 'cave mouth, fire circle', col: '#6f6a5e' },
-  { key: 'challenger', deg: 90, tri: '☲', name: "Challenger Elder's court", bend: 'cliff-edge arena, forge', col: '#c4512f' },
-  { key: 'regent', deg: 180, tri: '☱', name: "Regent Elder's court", bend: 'still pond, hall of records', col: '#4a6f95' },
-  { key: 'architect', deg: -135, tri: '☰', name: "Architect Elder's court", bend: 'timber yard, crane', col: '#b8954a' },
-  { key: 'diplomat', deg: 45, tri: '☴', name: "Diplomat Elder's court", bend: 'tea garden, guest rooms', col: '#5f8f45' },
-  { key: 'sage', deg: -45, tri: '☶', name: "Sage Elder's crag", bend: 'no yard: crooked path, library cave', col: '#9aa3ad' },
+  { key: 'shaman', deg: 135, tri: '☷', name: "North-west Elder's court", bend: 'cave mouth, fire circle', col: '#6f6a5e' },
+  { key: 'challenger', deg: 90, tri: '☲', name: "West Elder's court", bend: 'cliff-edge arena, forge', col: '#c4512f' },
+  { key: 'regent', deg: 180, tri: '☱', name: "South-west Elder's court", bend: 'still pond, hall of records', col: '#4a6f95' },
+  { key: 'architect', deg: -135, tri: '☰', name: "North-east Elder's court", bend: 'timber yard, crane', col: '#b8954a' },
+  { key: 'diplomat', deg: 45, tri: '☴', name: "East Elder's court", bend: 'tea garden, guest rooms', col: '#5f8f45' },
+  { key: 'sage', deg: -45, tri: '☶', name: "South-east Elder's crag", bend: 'no yard: crooked path, library cave', col: '#9aa3ad' },
 ];
 for (const c of COURTS) { c.at = ringAt(c.deg); c.h = ringHeight(c.deg); }
 // The Sage's court stands on its crag, pushed out from the ring, at +110.
@@ -95,13 +95,13 @@ export const ROUTE = [
   [[1690, 1150], 'The road. The summit is in view from the first step.'],
   [[1450, 640], 'Thunder gate. The Steward senior meets you.'],
   [[ar[0], ar[1] + 40], 'Arrival court. Your bunk for the first nights.'],
-  [[1040, 735], 'Great court. The Shaman Elder hands you a bucket.'],
+  [[1040, 735], 'Great court. The North-west Elder hands you a bucket.'],
   [[sp[0] - 60, sp[1] + 30], 'The spring. Fill it; the forest gate stands open.'],
   [[860, 92], 'Forest edge. A wild spirit stirs.'],
   [[sp[0] + 40, sp[1] + 40], 'Vessel cells. The first sit on your island.'],
   [[1062, 585], 'Refectory. You meet your team of three.'],
   [[690, 710], "Exiles' rows. Your house, your lit door."],
-  [[sh[0], sh[1]], "Shaman's court. First class: the Arrival rank."],
+  [[sh[0], sh[1]], "North-west Elder's court. First class: the Arrival rank."],
   [[905, 805], 'Dojo. Root sparring with your team.'],
 ].map(([p, text], i) => ({ n: i + 1, at: m(p), text }));
 

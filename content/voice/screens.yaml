@@ -9,3 +9,12 @@ screens:
       - src/lib/tap-the-vein/paths.ts
     after:
       - tap-the-vein/free-write
+  - id: sect/intro
+    files:
+      - content/onboarding-story-intro.md
+    after: []
+  - id: sect/court
+    files:
+      - public/wa/heaven-sect/levels/heaven-sect-court.json
+    after:
+      - sect/intro
