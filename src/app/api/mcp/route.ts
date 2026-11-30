@@ -29,7 +29,8 @@ import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
 import { closeTicket, steerTicket } from '@/lib/work/queue'
 import { postChatTicket } from '@/lib/work/chat-ticket'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
-import { latestDoc } from '@/lib/board/store'
+import { latestDoc, findDocs } from '@/lib/board/store'
+import type { DocMatch } from '@/lib/board/find-docs'
 import { decodePicture, valueAt } from '@/lib/board/pictures'
 import { checkVisible, listOpen, readAnswers } from '@/lib/board/mcp-reads'
 import { closeRead, closeSay } from '@/lib/close/chat'
@@ -146,6 +147,25 @@ const TOOLS = [
         collection: { type: 'string', description: 'The collection to read, `rows` unless given.' },
       },
       required: ['ids'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'find_records',
+    title: 'Find board documents by words',
+    description: 'Find documents when you do not hold the exact id: search a collection (`records` unless given) by words '
+      + 'from the title, id, path or body, such as a title typed whole. Every word must match. Answers the id, title, kind, '
+      + 'status, path and a short snippet for each hit, best first; read the whole document with read_rows and that id. '
+      + 'Filter by kind or status, or give no query to list the newest.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Words from the title, id, path or body, e.g. `foundry inheritance sit stand`.' },
+        collection: { type: 'string', description: 'The collection to search, `records` unless given.' },
+        kind: { type: 'string', description: 'Only documents of this kind, e.g. `research`.' },
+        status: { type: 'string', description: 'Only documents with this status, e.g. `draft`.' },
+        limit: { type: 'integer', minimum: 1, maximum: 100, description: 'Most hits to answer; 20 unless given.' },
+      },
     },
     annotations: { readOnlyHint: true },
   },
@@ -777,7 +797,26 @@ async function readRows(args: Record<string, unknown>): Promise<ToolResult> {
   const collection = typeof args.collection === 'string' && args.collection.trim() ? args.collection : 'rows'
   const found = await Promise.all(ids.map((id) => latestDoc('council', collection, id)))
   const docs = Object.fromEntries(ids.map((id, i) => [id, found[i]]))
-  return ok({ board: 'council', collection, docs })
+  // An id that holds nothing may be a near miss, so offer the closest documents instead of a bare null.
+  const missing = ids.filter((_, i) => found[i] === null)
+  let didYouMean: Record<string, DocMatch[]> | undefined
+  if (missing.length > 0) {
+    try {
+      const guesses = Object.fromEntries(await Promise.all(missing.map(async (id) =>
+        [id, await findDocs('council', collection, { query: id, limit: 5 })] as const)))
+      const named = Object.fromEntries(Object.entries(guesses).filter(([, v]) => v.length > 0))
+      if (Object.keys(named).length > 0) didYouMean = named
+    } catch { /* suggestions are a courtesy; the read itself stands */ }
+  }
+  return ok({ board: 'council', collection, docs, ...(didYouMean ? { didYouMean } : {}) })
+}
+
+async function findRecords(args: Record<string, unknown>): Promise<ToolResult> {
+  const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
+  const collection = str(args.collection) ?? 'records'
+  const limit = typeof args.limit === 'number' && Number.isFinite(args.limit) ? Math.trunc(args.limit) : undefined
+  const hits = await findDocs('council', collection, { query: str(args.query), kind: str(args.kind), status: str(args.status), limit })
+  return ok({ board: 'council', collection, count: hits.length, hits })
 }
 
 async function putPicture(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1085,6 +1124,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   const name = LEGACY_TOOL_NAMES[rawName] ?? rawName
   if (name === 'post_rows') return postRows(args)
   if (name === 'read_rows') return readRows(args)
+  if (name === 'find_records') return findRecords(args)
   if (name === 'put_picture') return putPicture(args)
   if (name === 'read_picture') return readPicture(args)
   if (name === 'list_pictures') return listPicturesTool(args)
@@ -1183,7 +1223,7 @@ async function lookTool(name: string, args: Record<string, unknown>, params: Rec
  * @route POST /api/mcp
  * @entity SYSTEM
  * @description The Council Board's MCP server, Streamable HTTP with JSON answers: post_rows, read_rows, put_picture,
- *   read_picture, list_pictures, post_board_docs, read_answers, list_open, check_visible, list_tickets, post_ticket, steer_ticket, close_ticket, put_content,
+ *   find_records, read_picture, list_pictures, post_board_docs, read_answers, list_open, check_visible, list_tickets, post_ticket, steer_ticket, close_ticket, put_content,
  *   close_read, close_say, whoami, the look card (show_look, answer_look, ask_look; resources/read draws it), the live game files (put_live_files, read_live_file,
  *   list_live_files, revert_live_file, remove_live_file), and the pipeline door's nine (pipeline_status, pipeline_next, loop_checks,
  *   asset_brief, asset_verify, canon_lookup, ontology_profile, mechanic_eval, faces_lens), shaman_intake, and the

@@ -1,5 +1,6 @@
 import 'server-only'
 import { db } from '@/lib/db'
+import { BODY_HEAD_CHARS, matchDocs, type DocHead, type DocMatch } from '@/lib/board/find-docs'
 
 export type Docs = Record<string, Record<string, Record<string, unknown>>>
 
@@ -62,6 +63,21 @@ export async function latestDoc(board: string, collection: string, docId: string
     where: { board, collection, docId }, orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }], select: { data: true },
   })
   return (row?.data as Record<string, unknown> | undefined) ?? null
+}
+
+/**
+ * Find the latest documents of one collection by words in their id, title, path or body start. Reads only the small
+ * fields (never a whole document), so a collection of long records stays far under the 5 MB answer limit.
+ */
+export async function findDocs(board: string, collection: string,
+  opts: { query?: string; kind?: string; status?: string; limit?: number } = {}): Promise<DocMatch[]> {
+  const heads = await db.$queryRaw<DocHead[]>`
+    SELECT DISTINCT ON (doc_id) doc_id AS "docId", data->>'title' AS title, data->>'path' AS path,
+      data->>'kind' AS kind, data->>'status' AS status, left(data->>'body', ${BODY_HEAD_CHARS}) AS body,
+      received_at AS "receivedAt"
+    FROM board_saves WHERE board = ${board} AND collection = ${collection}
+    ORDER BY doc_id, received_at DESC, id DESC`
+  return matchDocs(heads, opts)
 }
 
 export async function lastPull(board: string) {
