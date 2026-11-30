@@ -99,7 +99,7 @@ function chainStep(ch, T1, fps, dt) {
         const want = t.clone().sub(tp).normalize(), has = b.clone().sub(a), L = has.length() || 1, am = ch.cfg.ang[0] + (ch.cfg.ang[1] - ch.cfg.ang[0]) * (j - 1) / Math.max(1, N - 2), th = want.angleTo(has);
         if (th > am) { const ax = V().crossVectors(want, has); if (ax.lengthSq() > 1e-12) b.copy(a).addScaledVector(want.applyAxisAngle(ax.normalize(), am), L); } }
       // robe-run-1, the leg capsules: a node inside a thigh or shin (the leg's own outline plus a gap) goes out of it, and loses its speed into the leg
-      const nrm = ch.collide ? ch.collide(b, j) : null; if (nrm) { const vn = v[j * 3] * nrm.x + v[j * 3 + 1] * nrm.y + v[j * 3 + 2] * nrm.z; if (vn < 0) { v[j * 3] -= vn * nrm.x; v[j * 3 + 1] -= vn * nrm.y; v[j * 3 + 2] -= vn * nrm.z; } }
+      const nrm = ch.collide ? ch.collide(b, j, ch) : null; if (nrm) { const vn = v[j * 3] * nrm.x + v[j * 3 + 1] * nrm.y + v[j * 3 + 2] * nrm.z; if (vn < 0) { v[j * 3] -= vn * nrm.x; v[j * 3 + 1] -= vn * nrm.y; v[j * 3 + 2] -= vn * nrm.z; } }
       b.toArray(x, j * 3); } }
   ch.T0 = T1;
 }
@@ -149,6 +149,7 @@ export const SKIRT = { cols: 16, n: 5, hz: 1.7, zeta: 0.32, max: 0.15, from: 0.3
   // column's node, so in a lunge the two sides of a slit could not part more than 10 percent and the leg pushed through the sheet instead of out
   // of the slit. Rendered with the ring off or at 1.8 (frame 34 of the chop), the slits open and the leg leaves through them; 1.8 keeps the
   // ring's work against spikes (a node still cannot run away from its neighbour) and lets a slit open as wide as a stepped-out leg needs.
+  tri: { cols: 5, rows: 6 }, // lunge-look-3: triangles near a slit are kept out of the legs too (triPush); null = vertices only
   ring: [0.7, 1.8, 3] }; // [lo, hi, sweeps]; null keeps the columns free (the old robe) // skin: the robe points' own clearance off the legs (the backstop)
 // anim-robe-look-4: below the hip the robe is half re-hung from the thighs to the pelvis (a robe is not a pair of trousers): a point's skin
 // weights move `hm` of the way to the hips bone, from just under the hips (u = 0) to the knee (u = 1). A front panel then goes with its
@@ -179,6 +180,44 @@ export function rehangRobe(X, hm = ROBE_HANG.hm, front = ROBE_HANG.front) {
       const idx = [SI.getX(i), SI.getY(i), SI.getZ(i), SI.getW(i)], w = [SW.getX(i), SW.getY(i), SW.getZ(i), SW.getW(i)].map(x => x * (1 - u));
       let k = idx.indexOf(hi); if (k < 0) { k = w.indexOf(Math.min(...w)); idx[k] = hi; w[k] = 0; } w[k] += u; SI.setXYZW(i, ...idx); SW.setXYZW(i, ...w); }
     SI.needsUpdate = SW.needsUpdate = true; pt.frontPts = nf; } }
+// wp-cult-robe-lunge-look-3 (his note on look 2: "the slits on the side of the robe aren't acting as slits. The hem is still holding things together").
+// Cause, measured: the columns were found from each point's angle about the hips, but the mesh's cuts (shells.js skirt: one dropped quad column at the
+// front and each side) sit at column CENTRES on that angle (a = 4.0, 8.0, 16.0), not at the gaps skirt.slits names (3.5, 7.5, 15.5). So both edges of
+// every cut followed the same single chain column: the cut was drawn but the two sides of it were one panel and could not part. Here the cuts are read
+// from the index buffer (a quad column with no diagonal at the hem row is a cut), matched in order to SKIRT.slits, and the columns are laid out by the
+// mesh's own ring index between them, so each cut lands exactly on a gap and its two edges follow different columns.
+function ringColumns(pt, hips, K) {
+  const nT = 72, n = pt.world.length / 3; if (n % nT || !pt.geo || !pt.geo.index) return null;
+  const rows = n / nT, I = pt.geo.index.array, has = new Set(); for (let k = 0; k < I.length; k += 3) for (let c = 0; c < 3; c++) { const p = I[k + c], q = I[k + (c + 1) % 3]; has.add(Math.min(p, q) * 65536 + Math.max(p, q)); }
+  const absent = (r, t) => { const b = r * nT + (t + 1) % nT, c = (r + 1) * nT + t; return !has.has(Math.min(b, c) * 65536 + Math.max(b, c)); };
+  const r = rows - 2, cut = []; for (let t = 0; t < nT; t++) if (absent(r, t)) cut.push(t);
+  if (cut.length !== K.slits.length) return null;
+  const top = cut.map(t => { let rr = r; while (rr > 0 && absent(rr - 1, t)) rr--; return rr; }); // the first row of dropped quads, per cut (the slit's top)
+  const ang = t => { const i = (rows - 1) * nT + t, a = ((Math.atan2(pt.world[i * 3 + 2] - hips.z, pt.world[i * 3] - hips.x) / (2 * Math.PI) + 1) % 1 * K.cols + (K.off ?? 0.5)) % K.cols; return a; };
+  const dir = Math.sign(((ang(1) - ang(0) + K.cols * 1.5) % K.cols) - K.cols / 2) || 1; // +1 when the column number grows with the mesh's ring index
+  const A = cut.map(t => ang(t)), order = A.map((a, i) => i).sort((p, q) => A[p] - A[q]), gaps = [...K.slits].sort((p, q) => p - q), tgt = new Array(cut.length);
+  order.forEach((ci, k) => { tgt[ci] = gaps[k] + 0.5; });
+  const aT = new Float32Array(nT), m = cut.length; // cut centres, ascending in t: tgt[i] at u = cut[i] + 0.5
+  for (let s = 0; s < m; s++) { const s2 = (s + 1) % m, u0 = cut[s] + 0.5; let arc = cut[s2] + 0.5 - u0; if (arc <= 0) arc += nT;
+    const dist = (((tgt[s2] - tgt[s]) * dir) % K.cols + K.cols) % K.cols || K.cols;
+    for (let t = 0; t < nT; t++) { let du = t - u0; if (du < 0) du += nT; if (du < arc) aT[t] = ((tgt[s] + dir * dist * du / arc) % K.cols + K.cols) % K.cols; } }
+  // the cut's separate columns fade in from the slit's top down: above it the mesh is whole, and two edges pulled apart there would tear the quads between them
+  const sf = new Float32Array(n).fill(1), fade = K.slitFade ?? 4;
+  for (let i = 0; i < n; i++) { const t = i % nT, ri = (i / nT) | 0; let best = 0; for (let s = 0; s < m; s++) { let d = Math.abs(t - (cut[s] + 0.5)); d = Math.min(d, nT - d); if (d < 3) best = Math.max(best, 1 - d / 3); if (d < 3) { const f = THREE.MathUtils.clamp((ri - (top[s] - fade)) / fade, 0, 1); sf[i] = Math.min(sf[i], f); } } }
+  const out = new Float32Array(n); for (let i = 0; i < n; i++) out[i] = aT[i % nT]; return { a: out, sf, cut, top };
+}
+// wp-cult-robe-lunge-look-3: the leg push moves points, not the cloth between them. Beside a slit the two edges of a panel straddle a thigh, and a triangle
+// whose three points are all outside the leg can still run through it (measured: 7 cm deep at the side slit's top, in the lunge). After each push pass, the
+// middle of every triangle near a slit, and of its edges, is tested against the legs' own outline (mix.js legOut); a sample inside it moves out, and the
+// triangle's points move with it, so the cloth between them is clear of the leg too.
+const _tp = V();
+function triPush(X, ch, W) {
+  if (!ch.tris || !W) return 0; const I = ch.tris, g = SKIRT.skin * 0.5 * X.F.stature / 1.75; let moved = 0; const o = V(), p = V(), D = V();
+  const sample = (ids, wts) => { p.set(0, 0, 0); for (let k = 0; k < ids.length; k++) { p.x += W[ids[k] * 3] * wts; p.y += W[ids[k] * 3 + 1] * wts; p.z += W[ids[k] * 3 + 2] * wts; }
+    for (const s of ['L', 'R']) { const q = M.legOut(X.legR[s], p); if (!q) continue; const r = q.r + g; if (q.d < r && q.d > 1e-5) { D.copy(p).sub(q.o).multiplyScalar(r / q.d - 1); for (const id of ids) { W[id * 3] += D.x; W[id * 3 + 1] += D.y; W[id * 3 + 2] += D.z; } moved++; p.add(D); } } };
+  for (let k = 0; k < I.length; k += 3) { const a = I[k], b = I[k + 1], c = I[k + 2]; sample([a, b, c], 1 / 3); sample([a, b], 0.5); sample([b, c], 0.5); sample([a, c], 0.5); }
+  return moved;
+}
 function skirtOf(X, pt) {
   // pt.world is in the figure's fit frame, the bones are in heaven's: take the knee and the hips' centre from the fit frame itself
   const F = X.F, n = pt.world.length / 3, K = SKIRT, hip = wp(F.bones.hipL), leg = hip.distanceTo(wp(F.bones.kneeL));
@@ -186,27 +225,33 @@ function skirtOf(X, pt) {
   for (let i = 0; i < n; i++) { const y = pt.world[i * 3 + 1]; yLow = Math.min(yLow, y); if (Math.abs(y - X.yHip) < 0.06) { cx += pt.world[i * 3]; cz += pt.world[i * 3 + 2]; cn++; } }
   const hips = V(cx / (cn || 1), 0, cz / (cn || 1));
   const j0 = new Uint16Array(n), wj = new Float32Array(n), c0 = new Uint16Array(n), wc = new Float32Array(n), r = new Float32Array(n);
+  const aRing = ringColumns(pt, hips, K); // wp-cult-robe-lunge-look-3: the column a mesh point follows, read from the mesh's own cuts
   for (let i = 0; i < n; i++) { const x = pt.world[i * 3], y = pt.world[i * 3 + 1], z = pt.world[i * 3 + 2];
     const u = THREE.MathUtils.clamp((yTop - y) / (yTop - yLow || 1), 0, 1), f = u * (K.n - 1); j0[i] = Math.min(K.n - 2, Math.floor(f)); wj[i] = f - j0[i];
-    const a = ((Math.atan2(z - hips.z, x - hips.x) / (2 * Math.PI) + 1) % 1 * K.cols + (K.off ?? 0.5)) % K.cols; c0[i] = Math.floor(a) % K.cols; wc[i] = a - Math.floor(a);
-    if (K.slits.includes(c0[i])) wc[i] = ramp(0.5 - K.slitHalf, 0.5 + K.slitHalf, wc[i]); // the cut: a point beside it follows one column only; a narrow band blends so no long sliver spans the gap
+    const a = aRing ? aRing.a[i] : ((Math.atan2(z - hips.z, x - hips.x) / (2 * Math.PI) + 1) % 1 * K.cols + (K.off ?? 0.5)) % K.cols; c0[i] = Math.floor(a) % K.cols; wc[i] = a - Math.floor(a);
+    if (K.slits.includes(c0[i])) wc[i] += (ramp(0.5 - K.slitHalf, 0.5 + K.slitHalf, wc[i]) - wc[i]) * (aRing ? aRing.sf[i] : 1); // the cut: a point beside it follows one column only; a narrow band blends so no long sliver spans the gap
     r[i] = ramp(0, K.soft, u); } // the first quarter of the drop stays skinned
   const cfg = { n: K.n, hz: K.hz, zeta: K.zeta, max: K.max, ang: K.ang };
   // each column's place round the hips against the feet's forward line (fit frame): frontness 1 straight ahead, side = which side of the midline
   const fw = X.robeFw || V(0, 0, 1), gcone = THREE.MathUtils.degToRad(K.gather?.cone ?? 70), front = new Float32Array(K.cols), side = new Float32Array(K.cols);
-  for (let c = 0; c < K.cols; c++) { const ang = (c - (K.off ?? 0.5)) / K.cols * 2 * Math.PI, dx = Math.cos(ang), dz = Math.sin(ang);
+  const dirX = new Float32Array(K.cols), dirZ = new Float32Array(K.cols); if (aRing) for (let i = 0; i < n; i++) { const w = [[c0[i], 1 - wc[i]], [(c0[i] + 1) % K.cols, wc[i]]], vx = pt.world[i * 3] - hips.x, vz = pt.world[i * 3 + 2] - hips.z, l = Math.hypot(vx, vz) || 1; for (const [c, ww] of w) { dirX[c] += ww * vx / l; dirZ[c] += ww * vz / l; } }
+  for (let c = 0; c < K.cols; c++) { const ang = (c - (K.off ?? 0.5)) / K.cols * 2 * Math.PI, dl = Math.hypot(dirX[c], dirZ[c]), dx = aRing && dl > 1e-6 ? dirX[c] / dl : Math.cos(ang), dz = aRing && dl > 1e-6 ? dirZ[c] / dl : Math.sin(ang);
     front[c] = 1 - ramp(gcone * 0.6, gcone, Math.acos(THREE.MathUtils.clamp(dx * fw.x + dz * fw.z, -1, 1))); side[c] = Math.sign(dz * fw.x - dx * fw.z) || 0; }
   const collide = X.legR ? legCapsules(X) : null;
-  return { skirt: true, X, cfg, front, side, N: K.n, j0, wj, c0, wc, r, cols: Array.from({ length: K.cols }, () => ({ cfg, N: K.n, x: null, v: null, T0: null, len: null, collide })) };
+  let tris = null; if (aRing) { const nT = 72, I = pt.geo.index.array, near = i => { const t = i % nT, ri = (i / nT) | 0; for (let s = 0; s < aRing.cut.length; s++) { let d = Math.abs(t - (aRing.cut[s] + 0.5)); d = Math.min(d, nT - d); if (d <= (K.tri?.cols ?? 5) && ri >= aRing.top[s] - (K.tri?.rows ?? 6)) return true; } return false; };
+    const out = []; for (let k = 0; k < I.length; k += 3) if (near(I[k]) || near(I[k + 1]) || near(I[k + 2])) out.push(I[k], I[k + 1], I[k + 2]); tris = Uint32Array.from(out); }
+  return { skirt: true, tris, X, cfg, front, side, N: K.n, j0, wj, c0, wc, r, cols: Array.from({ length: K.cols }, () => ({ cfg, N: K.n, x: null, v: null, T0: null, len: null, collide })) };
 }
 // robe-run-1: the capsules are the legs' own outlines (mix.js legProfile, per 2 cm and 15 degrees round the bone), not round tubes.
 // A node closer to a thigh or shin bone than that leg's skin that way plus SKIRT.gap is moved straight out from the bone; the
 // unit push direction goes back to chainStep, which takes the node's speed into the leg away.
 function legCapsules(X) {
   const o = V(), g = SKIRT.gap * X.F.stature / 1.75;
-  return b => { if (!SKIRT.cap) return null; let n = null;
-    for (const s of ['L', 'R']) { const q = M.legOut(X.legR[s], b); if (!q) continue; const r = q.r + g;
-      if (q.d < r && q.d > 1e-5) { o.copy(b).sub(q.o); b.copy(q.o).addScaledVector(o, r / q.d); n = o.normalize().clone(); } }
+  return (b, j, col) => { if (!SKIRT.cap) return null; let n = null;
+    for (const s of ['L', 'R']) { const q = M.legOut(X.legR[s], b); if (!q) continue; const r = q.r + g; const mem = M.SIDE.on && col ? (col.mem || (col.mem = { L: new Float32Array(col.N * 3), R: new Float32Array(col.N * 3) }))[s] : null;
+      if (q.d < r && q.d > 1e-5) { o.copy(b).sub(q.o); const sd = mem ? M.legSide(X, s, mem, j) : null; // lunge-look-3: a node goes out on the side it hung on at the stand
+        if (sd && o.dot(sd) < 0) { b.copy(q.o).addScaledVector(sd, r); n = sd.clone(); } else { b.copy(q.o).addScaledVector(o, r / q.d); n = o.normalize().clone(); } }
+      else if (mem && !mem[j * 3]) M.legRemember(X, s, mem, j, q); }
     return n; };
 }
 // clothing-bones-look-5: in the air the hem may swing wider (it lags the body's fall and opens, as the gate figure's try 3 did);
@@ -336,7 +381,7 @@ export function live(X, { drag = true } = {}) {
     // robe-run-1: the backstop. The capsules hold the chain bones off the legs; the points between two bones can still cut a corner
     // into a thigh, so with SKIRT.cap the robe's own points are pushed off the legs as well (mix.js pushLegs, outward only, tented)
     if (SKIRT.cap && SKIRT_ON) M.PUSH.robe = SKIRT.skin; else delete M.PUSH.robe;
-    M.legFrame(X); for (let k = 0; k < SKIRT.passes; k++) { M.legPush(X); if (k < RELAX.rounds && RELAX.sweeps) for (const pt of X.parts) if (pt.name === 'robe') relaxEdges(pt); } M.legFrame(X, false); if (drag) pushOff(X, st); M.showLive(X);
+    M.legFrame(X); for (let k = 0; k < SKIRT.passes; k++) { M.legPush(X); if (SKIRT.tri) for (const s of st) if (s.pt.name === 'robe' && s.ch && s.ch.tris) triPush(X, s.ch, s.pt.settled); if (k < RELAX.rounds && RELAX.sweeps) for (const pt of X.parts) if (pt.name === 'robe') relaxEdges(pt); } M.legFrame(X, false); if (drag) pushOff(X, st); M.showLive(X);
   };
   return { step, reset };
 }
