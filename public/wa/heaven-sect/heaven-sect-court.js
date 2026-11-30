@@ -79,20 +79,69 @@ WA.onInit().then(async () => {
     },
   };
   const PLACEHOLDER = ' (placeholder words)';
+  // The return visit (Wendell, bqp-givers-build-look-2, answer A, 2026-11-30). Back at the giver, the player says what
+  // happened, in the book's own terms for it (positions bhq-tried-is-report, bhq-named-endings): "I tried it", "I chose
+  // not to", "Nothing changed". All three end the quest the same way and cost nothing: the giver answers each without
+  // judging, and the quest mark does not return. Only the player's own word is recorded; nothing checks it.
+  // The key holds 'held' until a report, then the ending.
+  const ENDINGS = [
+    { id: 'tried', label: 'I tried it' },
+    { id: 'chose-not', label: 'I chose not to' },
+    { id: 'nothing-changed', label: 'Nothing changed' },
+  ];
+  // Replies are PLACEHOLDERS written by an agent, one per ending, none of them a verdict.
+  const REPLY = {
+    'Village Teacher': {
+      'tried': 'Good. Now you know which one jumps first for you. Come back when another one does.',
+      'chose-not': 'That is a real answer. The walk is still here, whenever you want it.',
+      'nothing-changed': 'Then you have seen what it looks like when nothing moves. That is something too.',
+      done: 'You have walked it once. The forest is wider than one walk.',
+    },
+    'Forest Spirit': {
+      'tried': 'Someone is warmer tonight. I will tell you my name.',
+      'chose-not': 'You said it straight. I can wait. I am still a person you have not met.',
+      'nothing-changed': 'Then it did not reach them yet. I am still here, and I am still cold.',
+      done: 'You met me. Ask me what it is like to stay in the cold, if you want to know.',
+    },
+  };
+  // A spirit is a person not yet met (need-form). Once the player has reported back, the spirit stands as the person,
+  // for that player only, and the quest mark stays hidden.
+  const BECOMES_PERSON = { 'Forest Spirit': 'person-giver-move-it' };
+  const settled = (g) => ENDINGS.some((e) => e.id === WA.player.state[g.key]);
+  const showFigure = (area, g) => {
+    if (WA.player.state[g.key]) WA.room.hideLayer(g.mark);
+    if (BECOMES_PERSON[area] && settled(g)) WA.room.showLayer(BECOMES_PERSON[area]);
+  };
   // The quest mark (Wendell on bqp-givers-build-look-1: "We should have an animation that signals when a NPC has a
   // quest available"): a gold diamond bobs over a giver while that giver has a quest this player has not taken. The
   // map draws it on its own layer; hiding it is local to this player.
   for (const [area, g] of Object.entries(GIVERS)) {
     let action = null;
-    if (WA.player.state[g.key] === 'held') WA.room.hideLayer(g.mark);
+    showFigure(area, g);
+    const save = (v) => WA.player.state.saveVariable(g.key, v, { persist: true, public: false, scope: 'world' });
+    const report = () => {
+      WA.ui.openPopup(area, `${g.who}${PLACEHOLDER}: What happened?`, ENDINGS.map((e) => ({
+        label: e.label,
+        className: 'primary',
+        callback: async (popup) => {
+          popup.close();
+          await save(e.id);
+          showFigure(area, g);
+          say('bq-giver', `${g.who}${PLACEHOLDER}: ${REPLY[area][e.id]}`, 16000);
+        },
+      })));
+    };
     WA.room.area.onEnter(area).subscribe(() => {
-      const held = WA.player.state[g.key] === 'held';
-      say('bq-giver', `${g.who}${PLACEHOLDER}: ${held ? g.back : g.line}`, 14000);
-      if (held) return;
+      const state = WA.player.state[g.key];
+      const held = state === 'held';
+      const line = held ? g.back : settled(g) ? REPLY[area].done : g.line;
+      say('bq-giver', `${g.who}${PLACEHOLDER}: ${line}`, 14000);
+      if (settled(g)) return;
       action = WA.ui.displayActionMessage({
-        message: `Press SPACE to ${g.take}. Or walk on: nothing is lost.`,
+        message: held ? `Press SPACE to tell them what happened. Or walk on: nothing is lost.` : `Press SPACE to ${g.take}. Or walk on: nothing is lost.`,
         callback: async () => {
-          await WA.player.state.saveVariable(g.key, 'held', { persist: true, public: false, scope: 'world' });
+          if (held) { report(); return; }
+          await save('held');
           WA.room.hideLayer(g.mark);
           say('bq-giver', `${g.task} (${g.source})`, 20000);
         },

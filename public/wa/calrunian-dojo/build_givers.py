@@ -51,4 +51,6 @@ def tile_sheet(fig):
 if __name__ == '__main__':
     tile_sheet(compose(TEACHER)).save(os.path.join(HERE, 'src16', 'GiverTeacherSect.png'))
     tile_sheet(spirit_light(compose(SPIRIT))).save(os.path.join(HERE, 'src16', 'GiverSpiritSect.png'))
-    print('wrote src16/GiverTeacherSect.png and src16/GiverSpiritSect.png')
+    # The spirit once met: the same figure in full colour, a person (need-form spirit -> person, positions bqp-need-own-voice).
+    tile_sheet(compose(SPIRIT)).save(os.path.join(HERE, 'src16', 'GiverSpiritMetSect.png'))
+    print('wrote src16/GiverTeacherSect.png, GiverSpiritSect.png and GiverSpiritMetSect.png')
