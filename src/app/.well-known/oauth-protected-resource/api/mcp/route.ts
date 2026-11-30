@@ -3,7 +3,7 @@
  * client that got a 401 from /api/mcp can find where to sign in. The path-inserted form of the URL is the one the 401's
  * WWW-Authenticate header gives.
  */
-import { publicOrigin, resourceUrl, SCOPE } from '@/lib/mcp-oauth'
+import { publicOrigin, resourceUrl, SCOPES_SUPPORTED } from '@/lib/mcp-oauth'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -13,7 +13,7 @@ export function GET() {
     {
       resource: resourceUrl(),
       authorization_servers: [publicOrigin()],
-      scopes_supported: [SCOPE],
+      scopes_supported: SCOPES_SUPPORTED,
       bearer_methods_supported: ['header'],
       resource_name: 'Council Board',
     },
