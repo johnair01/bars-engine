@@ -98,19 +98,23 @@ WA.onInit().then(async () => {
       done: 'You have walked it once. The forest is wider than one walk.',
     },
     'Forest Spirit': {
-      'tried': 'Someone is warmer tonight. I will tell you my name.',
-      'chose-not': 'You said it straight. I can wait. I am still a person you have not met.',
-      'nothing-changed': 'Then it did not reach them yet. I am still here, and I am still cold.',
-      done: 'You met me. Ask me what it is like to stay in the cold, if you want to know.',
+      'tried': 'Warmer. I feel it drawing me in.',
+      'chose-not': 'You said it straight. I can wait.',
+      'nothing-changed': 'Then it did not reach them yet. I am still here.',
+      done: 'I am denser than I was. Sit with me a while, if you like.',
     },
   };
-  // A spirit is a person not yet met (need-form). Once the player has reported back, the spirit stands as the person,
-  // for that player only, and the quest mark stays hidden.
-  const BECOMES_PERSON = { 'Forest Spirit': 'person-giver-move-it' };
+  // The Forest Spirit is a cave spirit, never a person (Wendell, bqp-return-visit-look-1, steer: "Spirits really need to
+  // be the spirits we developed in the cave. They aren't spirits of people they are the elemental spirits that can evolve
+  // into daemons"). It starts as a gas, a cloud of motes. Once the player has reported back it draws in to its core,
+  // the cave's next stage (content/ontology-game/cave/spirit-forms.js: gas, core, hologram, creature, ally; a spirit
+  // unfolds by sitting). That is for that player only, and the quest mark stays hidden. Daemons and later stages are
+  // not built here.
+  const UNFOLDS = { 'Forest Spirit': 'core-giver-move-it' };
   const settled = (g) => ENDINGS.some((e) => e.id === WA.player.state[g.key]);
   const showFigure = (area, g) => {
     if (WA.player.state[g.key]) WA.room.hideLayer(g.mark);
-    if (BECOMES_PERSON[area] && settled(g)) WA.room.showLayer(BECOMES_PERSON[area]);
+    if (UNFOLDS[area] && settled(g)) WA.room.showLayer(UNFOLDS[area]);
   };
   // The quest mark (Wendell on bqp-givers-build-look-1: "We should have an animation that signals when a NPC has a
   // quest available"): a gold diamond bobs over a giver while that giver has a quest this player has not taken. The

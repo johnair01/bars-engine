@@ -165,7 +165,7 @@ if LEVEL.get('givers'):
     add_sheet('questmark', _qm, 'tiles/questmark.png')
     tilesets[-1]['tiles'] = [{'id': 0, 'animation': [{'tileid': j, 'duration': 160} for j in (0, 1, 2, 3)]}]
 QM_LAYERS = {}    # giver id -> layer data holding its mark
-MET_LAYERS = {}   # giver id -> layer data holding the figure once met (hidden until the script shows it)
+CORE_LAYERS = {}   # giver id -> layer data holding the spirit's core stage, once a player has reported back (hidden until the script shows it)
 
 def gid(sheet, x, y):
     s = sheets[sheet]; return s['gid0'] + y * s['cols'] + x
@@ -515,9 +515,9 @@ for gv in LEVEL.get('givers', []):
     if not can_stamp(gv['stamp'], gx, gy): problems.append(f'{gv["label"]}: square {gx},{gy} is taken')
     stamp(gv['stamp'], gx, gy)
     QM_LAYERS[gv['id']] = [0] * N; QM_LAYERS[gv['id']][I(gx, gy - 1)] = QM_GID0   # the mark floats over the head
-    if gv.get('met_stamp'):     # the same square, drawn as the person the spirit becomes once met; the script shows it per player
-        ms = BASE['stamps'][gv['met_stamp']]; MET_LAYERS[gv['id']] = [0] * N
-        for dy in range(ms['h']): MET_LAYERS[gv['id']][I(gx, gy + dy)] = gid(ms['sheet'], ms['x'], ms['y'] + dy)
+    if gv.get('core_stamp'):     # the same square, drawn as the spirit's core stage, shown per player once they report back
+        ms = BASE['stamps'][gv['core_stamp']]; CORE_LAYERS[gv['id']] = [0] * N
+        for dy in range(ms['h']): CORE_LAYERS[gv['id']][I(gx, gy + dy)] = gid(ms['sheet'], ms['x'], ms['y'] + dy)
     keep(ax, ay, aw, ah)
     zones.append((gv['label'], ax, ay, aw, ah, {'role': gv['id'], 'quest': gv['quest'], 'giver': gv['giver']}))
     must[f'{gv["label"]}: before them'] = (gx, gy + 2)
@@ -590,14 +590,14 @@ layers = [tl(1, 'ground', L['ground']), tl(2, 'detail', L['detail']),
           tl(3, 'collisions', L['collisions'], [prop('collides', True)], visible=False),
           {'id': 4, 'name': 'floorLayer', 'type': 'objectgroup', 'x': 0, 'y': 0, 'opacity': 1, 'visible': True, 'draworder': 'topdown', 'objects': []}, tl(5, 'over1', L['over1']), tl(6, 'over2', L['over2']),
           *[tl(60 + k, f'quest-{gid_}', data) for k, (gid_, data) in enumerate(QM_LAYERS.items())],
-          *[tl(70 + k, f'person-{gid_}', data, visible=False) for k, (gid_, data) in enumerate(MET_LAYERS.items())],
+          *[tl(70 + k, f'core-{gid_}', data, visible=False) for k, (gid_, data) in enumerate(CORE_LAYERS.items())],
           tl(7, 'start', L['start'], visible=False),
           *[tl(9 + k, aid, data, [prop('startLayer', True)], visible=False) for k, (aid, data) in enumerate(arrivals.items())],
           {'id': 8, 'name': 'areas', 'type': 'objectgroup', 'x': 0, 'y': 0, 'opacity': 1, 'visible': True, 'draworder': 'topdown', 'objects': areas}]
 if FH:
     layers[4:4] = [tl(40, 'glow', L['glow'])] + [tl(41 + k - 1, f'lit{k}', LIT[k], visible=False) for k in sorted(LIT)]   # after floorLayer, before over1
 tmj = {'compressionlevel': -1, 'height': H, 'width': W, 'infinite': False, 'orientation': 'orthogonal', 'renderorder': 'right-down',
-       'tiledversion': '1.10.2', 'tileheight': T, 'tilewidth': T, 'type': 'map', 'version': '1.10', 'nextlayerid': (71 + len(MET_LAYERS)) if QM_LAYERS else 50 if FH else 9 + len(arrivals),
+       'tiledversion': '1.10.2', 'tileheight': T, 'tilewidth': T, 'type': 'map', 'version': '1.10', 'nextlayerid': (71 + len(CORE_LAYERS)) if QM_LAYERS else 50 if FH else 9 + len(arrivals),
        'nextobjectid': len(areas) + 1, 'layers': layers, 'tilesets': tilesets,
        'properties': [prop('mapName', LEVEL['title']), *([prop('script', FH['script'])] if FH else []),
                       prop('mapDescription', 'The Heaven Sect, first 2D map: labelled meeting rooms and doors to other maps. Art: Ninja Adventure Asset Pack (Pixel-boy and AAA), CC0.'),
@@ -649,12 +649,12 @@ for (x, y, tint) in people:                 # staff at their desks
 for name in ('over1', 'over2'):
     for i, g in enumerate(L[name]):
         if g: canvas.alpha_composite(tile_img(g), ((i % W) * T, (i // W) * T))
-if '--met' in sys.argv:      # picture only: draw the figure as a player who has met it sees it
-    for data in MET_LAYERS.values():
+if '--core' in sys.argv:      # picture only: draw the spirit as a player who has reported back sees it
+    for data in CORE_LAYERS.values():
         for i, g in enumerate(data):
             if g: canvas.alpha_composite(tile_img(g), ((i % W) * T, (i // W) * T))
 for gid_, data in QM_LAYERS.items():
-    if '--met' in sys.argv and gid_ in MET_LAYERS: continue     # a met figure has no quest mark
+    if '--core' in sys.argv and gid_ in CORE_LAYERS: continue     # a spirit that has unfolded has no quest mark
     for i, g in enumerate(data):
         if g: canvas.alpha_composite(tile_img(g), ((i % W) * T, (i // W) * T))
 canvas.convert('RGB').save(os.path.join(OUT, f'{MAP}-render.png'))

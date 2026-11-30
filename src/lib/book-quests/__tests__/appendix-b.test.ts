@@ -107,11 +107,13 @@ describe('the return visit (Wendell, bqp-givers-build-look-2, answer A)', () => 
     expect(script).toMatch(/Replies are PLACEHOLDERS/)
   })
 
-  it('draws the met spirit as a person on a layer that starts hidden and is shown per player', () => {
-    const layer = tmj.layers.find((l: { name: string }) => l.name === 'person-giver-move-it')
+  it('draws the reported-back spirit at its cave core stage, never as a person, on a layer that starts hidden and is shown per player', () => {
+    const layer = tmj.layers.find((l: { name: string }) => l.name === 'core-giver-move-it')
     expect(layer.visible).toBe(false)
     expect(layer.data.filter((g: number) => g !== 0)).toHaveLength(2)
-    expect(script).toContain("'Forest Spirit': 'person-giver-move-it'")
-    expect(script).toMatch(/WA\.room\.showLayer\(BECOMES_PERSON\[area\]\)/)
+    expect(script).toContain("'Forest Spirit': 'core-giver-move-it'")
+    expect(script).toMatch(/WA\.room\.showLayer\(UNFOLDS\[area\]\)/)
+    expect(script).not.toMatch(/BECOMES_PERSON|person-giver/)
+    expect(script).not.toMatch(/BECOMES_PERSON|person-giver/)
   })
 })
