@@ -29,6 +29,14 @@ builds the archive without uploading. The operator guide is
 
 ## Woka sheets (player characters)
 
+> **Deprecated figure (Wendell, 2026-11-29: use the accepted sprites).** The sheets in `woka/sheets/<nation>/`,
+> `woka/sheets-tall/<nation>/`, `woka/catalog.json` and the parts in `woka/layers/{body,eyes,hair,clothes,hat,accessory}/`
+> are palette variants of the Ninja Adventure monk. No player picks, saves or is drawn as them: the picker, the
+> character-create step and `/api/room/access` offer the Heaven sect parts only, and a saved or guest look that names
+> an old part opens as a sect disciple in the player's nation robe (`resolvePlayerLook`, `sectStarterIdsFor` in
+> `src/lib/wa/woka.ts`). The files stay so an old id still reads; `npm run wa:woka` and `npm run wa:layers` rebuild
+> them and are kept for that only. New player art goes in `woka/sect-parts/`.
+
 `public/wa/woka/` is the WorkAdventure avatar catalog. A texture is a 96x128
 sheet (3 frames x 4 facings, 32 px cells); the texture id carries the nation and
 archetype (`wa:argyra:bold-heart`) so a WorkAdventure choice becomes

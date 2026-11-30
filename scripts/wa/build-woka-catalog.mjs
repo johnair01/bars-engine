@@ -1,5 +1,9 @@
 #!/usr/bin/env node
 /**
+ * DEPRECATED 2026-11-29 (Wendell: use the accepted sprites). This builds the Ninja Adventure monk variants, which no
+ * player is offered or drawn as any more; it is kept so old ids still read. New player art goes in
+ * public/wa/woka/sect-parts/ (see public/wa/README.md).
+ *
  * Build the WorkAdventure woka catalog from Calrunian walker sheets.
  *
  *   npm run wa:woka

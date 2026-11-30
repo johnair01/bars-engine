@@ -7,7 +7,7 @@ import { db } from '@/lib/db'
 import { getPlaybookForArchetype } from '@/actions/playbook'
 import { ALLYSHIP_DOMAINS } from '@/lib/allyship-domains'
 import { slugifyName } from '@/lib/avatar-utils'
-import { layerIdsFromAvatarConfig, loadWokaLayerCatalog } from '@/lib/wa/layer-catalog'
+import { layerIdsFromAvatarConfig, loadPlayerLayerCatalog } from '@/lib/wa/layer-catalog'
 
 /**
  * @page /character/create
@@ -57,8 +57,9 @@ export default async function CharacterCreatePage({
 
   const selectedNation = nations.find((nation) => nation.id === state.answers.nationId)
   const selectedArchetype = archetypes.find((archetype) => archetype.id === state.answers.archetypeId)
-  const spriteCatalog = loadWokaLayerCatalog()
-  const spriteFrameHeight = Number(process.env.WA_WOKA_FRAME_HEIGHT ?? 32) === 64 ? 64 : 32
+  const spriteCatalog = loadPlayerLayerCatalog()
+  // The sect parts are drawn for the tall cell, so the picker always composes and previews at 64.
+  const spriteFrameHeight = 64
   const initialLayers = layerIdsFromAvatarConfig(player.avatarConfig)
 
   return (
