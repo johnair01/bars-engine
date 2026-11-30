@@ -32,11 +32,21 @@ export class MissingPiece extends Error {
 /* ───── The three places and the kinds of help ───── */
 
 export type PlaceKind = 'introduce' | 'show' | 'work'
-export const PLACES: ReadonlyArray<{ kind: PlaceKind; domain: Seed['domain']; label: string }> = [
-  { kind: 'introduce', domain: 'Skillful Organizing', label: 'introduce him to one person' },
-  { kind: 'show', domain: 'Raise Awareness', label: 'show the walk or the book to one person' },
-  { kind: 'work', domain: 'Direct Action', label: 'work with him' },
-]
+/**
+ * The three places on the path (H-places, closed): each stop reads its words from the real SEEDS entry of its kind of
+ * help, so no new line is written here. A stop is what the harvest is carried past; taking it writes who and which day.
+ */
+export const PLACES = (
+  [
+    { kind: 'introduce', domain: 'Skillful Organizing', label: 'introduce him to one person' },
+    { kind: 'show', domain: 'Raise Awareness', label: 'show the walk or the book to one person' },
+    { kind: 'work', domain: 'Direct Action', label: 'work with him' },
+  ] as const
+).map((p) => {
+  const seed = SEEDS.find((x) => x.domain === p.domain)
+  if (!seed) throw new MissingPiece(6, `no SEEDS entry for ${p.domain}`)
+  return { ...p, title: seed.title, line: seed.front, back: seed.back, actLabel: seed.actLabel }
+}) as ReadonlyArray<{ kind: PlaceKind; domain: Seed['domain']; label: string; title: string; line: string; back: string; actLabel: string }>
 export type { QuestState } from '@/lib/founder-gate/quest-state'
 
 /* ───── Stand-ins, each swappable by a real run ───── */
@@ -214,12 +224,11 @@ export function runChain(name: string, seed: number, choice: Choice, world: Worl
     world.farms.put(owner, farm)
     /* H-harvest-crop is closed: pick keeps the crop and its marks on the Harvest, and markShipped lands on a picked crop. */
     if (!hv.harvest.crop || !hv.harvest.marks?.length) throw new MissingPiece(6, 'the picked crop lost its family, form or marks')
-    hole('H-places', 6, 'The three places (introduce, show, work) have no content a player can reach, and no picture', 'SEEDS[].back and .nextStep name the acts; nothing places them on the path')
     const visits = choice.place === 'leave-at-second' ? PLACES.slice(0, 2) : choice.place === 'none' ? PLACES : PLACES
     let taken: (typeof PLACES)[number] | null = null
     let left = false
     for (const [i, pl] of visits.entries()) {
-      log(6, `carried the harvest past place ${i + 1}: ${pl.label}`, [`SEEDS ${pl.domain}`], [])
+      log(6, `carried the harvest past place ${i + 1}: ${pl.label} (${pl.title}: "${pl.line}")`, [`SEEDS ${pl.domain}`], [])
       if (choice.place === pl.kind) { taken = pl; break }
       if (choice.place === 'leave-at-second' && i === 1) { left = true; break }
     }

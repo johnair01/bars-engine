@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { RUNS, runChain, render, standIns, MissingPiece } from '../scripted-run'
+import { RUNS, runChain, render, standIns, MissingPiece, PLACES } from '../scripted-run'
 
 const run = (i: number) => runChain(RUNS[i].name, RUNS[i].seed, RUNS[i].choice)
 
 describe('founder support scripted run', () => {
+  it('H-places is closed: three places carry the real seed words and the run no longer lists the hole', () => {
+    expect(PLACES.map((p) => p.kind)).toEqual(['introduce', 'show', 'work'])
+    for (const p of PLACES) { expect(p.line.length).toBeGreaterThan(20); expect(p.actLabel.length).toBeGreaterThan(3) }
+    for (let i = 0; i < RUNS.length; i++) expect(render(run(i))).not.toContain('H-places')
+  })
   it('is deterministic: the same seed prints the same run', () => {
     expect(render(run(0))).toBe(render(run(0)))
   })
@@ -50,8 +55,9 @@ describe('founder support scripted run', () => {
   it('records holes and never a quiet pass', () => {
     for (const i of [0, 1, 2]) {
       const ids = run(i).holes.map((h) => h.id)
-      expect(ids.length).toBeGreaterThan(4)
+      expect(ids.length).toBeGreaterThan(3)
       expect(ids).not.toContain('H-till-mana')
+      expect(ids).not.toContain('H-places')
       expect(ids).not.toContain('H-elder-line')
       expect(ids).not.toContain('H-marks')
       expect(ids).not.toContain('H-ripen-by-mark')
