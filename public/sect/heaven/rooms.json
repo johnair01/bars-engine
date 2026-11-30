@@ -606,7 +606,7 @@
  },
  "elder": {
   "key": "elder",
-  "title": "The Shaman Elder's house, at the cave mouth",
+  "title": "The North-west Elder's house, at the cave mouth",
   "sub": "The founder's plan bent by one Elder: low, earthen, the mountain itself for a back wall.",
   "Wd": 14,
   "D": 10,
@@ -875,7 +875,7 @@
    [
     6.1,
     4.6,
-    "Shaman Elder",
+    "North-west Elder",
     "#5b3a22"
    ],
    [
@@ -936,7 +936,7 @@
  },
  "lieutenant": {
   "key": "lieutenant",
-  "title": "A lieutenant's room: Virelune, in the Shaman's court",
+  "title": "A lieutenant's room: Virelune, in the North-west Elder's court",
   "sub": "One of thirty. Your team's mentor lives here; the room is the nation, the walls are the founder's.",
   "Wd": 5.5,
   "D": 4.5,
@@ -1202,7 +1202,7 @@
  },
  "elder-challenger": {
   "key": "elder-challenger",
-  "title": "The Challenger Elder's house, at the forge",
+  "title": "The West Elder's house, at the forge",
   "Wd": 14,
   "D": 10,
   "Ht": 3.6,
@@ -1387,7 +1387,7 @@
    [
     8.0,
     5.2,
-    "Challenger Elder",
+    "West Elder",
     "#c4512f"
    ],
    [
@@ -1433,7 +1433,7 @@
  },
  "elder-regent": {
   "key": "elder-regent",
-  "title": "The Regent Elder's house, the hall of records",
+  "title": "The South-west Elder's house, the hall of records",
   "Wd": 14,
   "D": 10,
   "Ht": 3.4,
@@ -1638,7 +1638,7 @@
    [
     10.9,
     4.9,
-    "Regent Elder",
+    "South-west Elder",
     "#4a6f95"
    ],
    [
@@ -1667,7 +1667,7 @@
    ]
   ],
   "does": [
-   "Your name is already on a shelf. The Regent finds it without looking.",
+   "Your name is already on a shelf. The South-west Elder finds it without looking.",
    "The register on the desk is where a rank becomes true. The Elder writes it; the founder signs it.",
    "Nobody walks through the basin. You walk round it, and you see yourself in it on the way.",
    "The copyists are students working off a debt. The water clock tells them when they may stop."
@@ -1684,7 +1684,7 @@
  },
  "elder-architect": {
   "key": "elder-architect",
-  "title": "The Architect Elder's house, beside the timber yard",
+  "title": "The North-east Elder's house, beside the timber yard",
   "Wd": 14,
   "D": 10,
   "Ht": 4.4,
@@ -1881,7 +1881,7 @@
    [
     8.6,
     4.6,
-    "Architect Elder",
+    "North-east Elder",
     "#b8954a"
    ],
    [
@@ -1911,7 +1911,7 @@
   ],
   "does": [
    "The model on the table is the sect, every court to scale. Your bunk is on it, as a pin.",
-   "The Architect asks what you would build, then hands you a chisel and a joint to finish first.",
+   "The North-east Elder asks what you would build, then hands you a chisel and a joint to finish first.",
    "The loft is the only room in the sect with a ladder. The Elder sleeps above the work.",
    "Beams in the stack are seasoning for halls that are not drawn yet. Some have your team's mark."
   ],
@@ -1927,7 +1927,7 @@
  },
  "elder-diplomat": {
   "key": "elder-diplomat",
-  "title": "The Diplomat Elder's house, the tea room and guest rooms",
+  "title": "The East Elder's house, the tea room and guest rooms",
   "Wd": 14,
   "D": 10,
   "Ht": 3.2,
@@ -2240,7 +2240,7 @@
    [
     5.6,
     3.0,
-    "Diplomat Elder",
+    "East Elder",
     "#5f8f45"
    ],
    [
@@ -2269,7 +2269,7 @@
    ]
   ],
   "does": [
-   "The Diplomat sleeps by the door, so whoever arrives in the night is met by a person, not a latch.",
+   "The East Elder sleeps by the door, so whoever arrives in the night is met by a person, not a latch.",
    "Six cushions round the tea table, one for each Elder. When they meet, they meet here.",
    "The garden window is a whole wall open at sitting height. Tea is poured looking at the garden.",
    "The guest rooms are for visitors from the settlements. You may be asked to give up your bunk for one."
@@ -2286,7 +2286,7 @@
  },
  "elder-sage": {
   "key": "elder-sage",
-  "title": "The Sage Elder's library cave, on the crag",
+  "title": "The South-east Elder's library cave, on the crag",
   "Wd": 10,
   "D": 8,
   "Ht": 3.0,
@@ -2483,7 +2483,7 @@
    [
     6.0,
     5.8,
-    "Sage Elder",
+    "South-east Elder",
     "#9aa3ad"
    ],
    [
@@ -2513,9 +2513,9 @@
   ],
   "does": [
    "There is no yard and no gate. The path to the door bends three times, and the door is off-centre.",
-   "One seat, and the Sage is in it. You stand. Most students leave before being spoken to.",
+   "One seat, and the South-east Elder is in it. You stand. Most students leave before being spoken to.",
    "The window is the whole south wall above the sill: cloud sea, the summit, and the road you came by.",
-   "The scrolls are not catalogued. The Sage says the finding is the reading."
+   "The scrolls are not catalogued. The South-east Elder says the finding is the reading."
   ],
   "size": "10 m by 8 m, 3.0 m to the beam",
   "doors": [

@@ -4,7 +4,7 @@
  * @description The chat half of the game master's marking surface (gm-mark-surface-1, Wendell answered C, 2026-11-21).
  *   He pastes a payment note into a Claude session; the session calls this and tells him whose farm it grew. Body:
  *   {note, cents, ref}. The ref is his reference for the payment (payer and day), so marking twice writes once.
- *   A note with no word, or a word nobody owns, marks nothing and says so.
+ *   A mark plants the gift crop, ripens it and has the Diplomat Elder offer the first harvest (all safe to repeat). A note with no word, or a word nobody owns, marks nothing and says so.
  * @permissions COUNCIL_MENU_TOKEN, as a bearer token or a bare Authorization header (a write never takes the URL)
  * @example POST /api/founder/mark {"note":"for the book fern-07","cents":1100,"ref":"venmo 2026-11-23 J. Doe"}
  *
@@ -16,7 +16,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { givenToken, tokenMatches } from '@/lib/council/token'
 import { markPayment, previewNote } from '@/lib/founder-gate/mark-payment-server'
-import { growGiftCrop } from '@/lib/founder-gate/gift-crop-server'
+import { markGift } from '@/lib/founder-gate/gift-crop-server'
 import { isCents, isRef } from '@/lib/founder-gate/mark-payment'
 
 export const dynamic = 'force-dynamic'
@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
   if (!isCents(body.cents)) return NextResponse.json({ error: 'cents: whole cents, 1 to 10000000' }, { status: 400 })
   if (!isRef(body.ref)) return NextResponse.json({ error: 'ref: the payer and the day, 1 to 80 characters' }, { status: 400 })
   const result = await markPayment({ ref: body.ref, note: body.note, cents: body.cents })
-  const crop = result.kind === 'marked' || result.kind === 'already' ? await growGiftCrop({ playerId: result.playerId, word: result.word, ref: result.ref }) : null
+  const crop = result.kind === 'marked' || result.kind === 'already' ? await markGift({ playerId: result.playerId, word: result.word, ref: result.ref }) : null
   const status = result.kind === 'marked' ? 201 : result.kind === 'already' ? 200 : 422
   return NextResponse.json({ result, crop }, { status, headers: NO_STORE })
 }
