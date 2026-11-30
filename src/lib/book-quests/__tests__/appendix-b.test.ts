@@ -94,3 +94,24 @@ describe('the quest mark (Wendell on bqp-givers-build-look-1: a quest-available 
     expect(script).toMatch(/WA\.room\.hideLayer\(g\.mark\)/)
   })
 })
+
+describe('the return visit (Wendell, bqp-givers-build-look-2, answer A)', () => {
+  const tmj = JSON.parse(readFileSync(path.join(COURT, 'heaven-sect-court.tmj'), 'utf8'))
+  const script = readFileSync(path.join(COURT, 'heaven-sect-court.js'), 'utf8')
+
+  it('offers the three named endings, each answered by both givers, none a penalty', () => {
+    for (const id of ['tried', 'chose-not', 'nothing-changed']) {
+      expect(script).toContain(`id: '${id}'`)
+      expect(script.match(new RegExp(`'${id}':`, 'g'))).toHaveLength(2)
+    }
+    expect(script).toMatch(/Replies are PLACEHOLDERS/)
+  })
+
+  it('draws the met spirit as a person on a layer that starts hidden and is shown per player', () => {
+    const layer = tmj.layers.find((l: { name: string }) => l.name === 'person-giver-move-it')
+    expect(layer.visible).toBe(false)
+    expect(layer.data.filter((g: number) => g !== 0)).toHaveLength(2)
+    expect(script).toContain("'Forest Spirit': 'person-giver-move-it'")
+    expect(script).toMatch(/WA\.room\.showLayer\(BECOMES_PERSON\[area\]\)/)
+  })
+})
