@@ -3,7 +3,7 @@
 // harness (core.js) with the shared library's Idle, Walk and Jog; gravity, the jump and the follow camera are Heaven's
 // move.js, imported and never edited. The horizontal step is this page's own, because Heaven's walk.js reads the live sect.
 //
-// URL: ?cam=CAM-03 opens on a camera stop; ?walk=1 starts walking; ?clean=1 hides the controls (pictures).
+// URL: ?grey=1 shows the greybox without the dressing (dress.js); ?marks=1 keeps the anchor rings in the dressed scene; ?cam=CAM-03 opens on a camera stop; ?walk=1 starts walking; ?clean=1 hides the controls (pictures).
 // window.__bm drives it from outside: cam(id), teleport(x, z), walkRoute(legs) and fps(ms) (the Playwright walk uses them).
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -11,6 +11,7 @@ import { manifest, CHAR_BASE, loadGLB, stand, bakeShared } from '../core.js';
 import { MOVE, vertical, motion, cameraRig, touchStick, forgetKeysOnBlur } from '/sect/heaven/move.js';
 import { world, grid, waypoints } from './nav.js';
 import { buildGreybox } from './greybox.js';
+import { dress } from './dress.js';
 
 const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search);
 if (Q.get('clean')) document.body.classList.add('clean');
@@ -22,10 +23,11 @@ const SPEED = { walk: M.walk_mps, run: M.run_mps, stair: M.stair_mps, stairRun: 
 const R = new THREE.WebGLRenderer({ antialias: true }); R.setPixelRatio(Math.min(devicePixelRatio, 2)); R.setSize(innerWidth, innerHeight);
 R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; R.outputColorSpace = THREE.SRGBColorSpace; $('stage').appendChild(R.domElement);
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0xc9d4d8); scene.fog = new THREE.Fog(0xc9d4d8, 90, 220);
-scene.add(new THREE.HemisphereLight(0xeef2f4, 0x8a7a62, 1.6), new THREE.AmbientLight(0xffffff, 0.5));
+const hemi = new THREE.HemisphereLight(0xeef2f4, 0x8a7a62, 1.6), amb = new THREE.AmbientLight(0xffffff, 0.5); scene.add(hemi, amb);
 const sun = new THREE.DirectionalLight(0xfff3df, 2.2); sun.position.set(-30, 60, 25); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -50, right: 50, top: 40, bottom: -40, near: 1, far: 160 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.06; scene.add(sun);
 const { root: grey, labels } = buildGreybox(map, W.groundAt); scene.add(grey);
+if (Q.get('grey') !== '1') dress(map, W.groundAt, grey, scene, { hemi, ambient: amb, sun }); // the dressed scene is the default; ?grey=1 shows the bare map
 
 const cam = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 400);
 const plan = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 300); let active = cam;

@@ -1,7 +1,8 @@
 // Bare Mountain greybox (Env Foundry Exp 001): walks the Tripo warrior round route.json at walk and run, up and down the summit stair,
 // onto the kerbs and the block, with the page's own step; writes walk-report.json and four follow-camera pictures to OUT.
 // Serve public/ first: (cd public && python3 -m http.server 8765). Run: node tools/foundry/bare_mountain_walk.mjs <OUT>
-import { createRequire } from 'module'; const { chromium } = createRequire(import.meta.url)('playwright'); // the container's global Playwright, which ESM import cannot resolve import fs from 'fs';
+import { createRequire } from 'module'; const { chromium } = createRequire(import.meta.url)('playwright'); // the container's global Playwright, which ESM import cannot resolve
+import fs from 'fs';
 const OUT = process.argv[2];
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'] });

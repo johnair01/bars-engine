@@ -15,7 +15,7 @@ const OUT = process.argv[2], TRY = process.env.CAMS ? JSON.parse(process.env.CAM
   const res = await p.evaluate(async TRY => {
     const THREE = await import('three'); const { map, W, scene } = window.__bm; if (TRY) map.cameras = TRY;
     const solids = []; const byId = new Map();
-    scene.traverse(o => { if (o.userData?.solid) { solids.push(o); byId.set(o.userData.solid.id, o); } });
+    scene.traverse(o => { if (o.userData?.solid) { solids.push(o); byId.set(o.userData.solid.id, o); } else if (o.userData?.decor && o.isMesh) solids.push(o); }); // decor that can hide something (gate roof, tree boughs) counts as an occluder
     const ray = new THREE.Raycaster(); const FRAMES = { portrait: 390 / 844, landscape: 16 / 9 };
     const pts = id => { // sample points of one must_see item
       const a = map.anchors.find(k => k.id === id);
