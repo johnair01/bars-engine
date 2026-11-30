@@ -1,0 +1,9 @@
+# Foundry Publication Bridge
+
+## Requirements
+
+- FR-001 Publish authorized image files through the Council Gateway or a private owner upload page.
+- FR-002 Preserve originals and verify both hashes against stored bytes. Enforce the existing 3 MiB limit on published images.
+- FR-003 Attach visual evidence to stable research IDs with source, classification, role, related images, strands, milestones and decisions. The research record stays authoritative for its own status.
+- FR-004 List and search existing Council research records by ordinary language. Return IDs for subsequent reads and return image content through MCP.
+- FR-005 Require a fresh session to discover Sit / Stand, inspect both original images, explain intent, distinguish requirements from hypotheses and propose an isolated playable proof before bulk preservation.
