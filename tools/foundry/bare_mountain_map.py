@@ -26,22 +26,23 @@ LANDING = 1.8                    # one landing per 6 m flight pair, deeper than 
 RAIL = 0.3                       # rail and parapet thickness
 
 METRICS = {
-    'figure_height_m': {'value': 1.70, 'basis': 'controller', 'source': 'public/foundry/proving-grounds.js HEIGHT 1.7; WAVE room player_height_m 1.7; cultivation figures 1.66 and 1.75 (cultwalk.js)', 'bible_says': '1.8 m (1E.3), 1.7 m (1E.2B), 1.0u with u undefined in metres (1B.1); text says 1.5-1.8 m is inconsistent'},
-    'capsule_radius_m': {'value': 0.35, 'basis': 'controller', 'source': 'public/sect/heaven/walk.js RADIUS'},
-    'step_up_m': {'value': 0.36, 'basis': 'controller', 'source': 'public/foundry/proving-grounds.js walkStep: a rise over 0.36 m blocks'},
-    'step_down_m': {'value': 0.35, 'basis': 'controller', 'source': 'public/sect/heaven/move.js MOVE.stepDown: a drop over it starts a fall'},
-    'jump_apex_m': {'value': round(4.0 ** 2 / (2 * 10.8), 3), 'basis': 'controller', 'source': 'move.js jumpV 4.0, gravity 10.8: v0^2 / 2g'},
-    'walk_mps': {'value': 1.3, 'basis': 'controller', 'source': 'move.js MOVE.walk'},
-    'run_mps': {'value': 3.4, 'basis': 'controller', 'source': 'Heaven robe-gait run (move.js comment) and the Foundry baseline speed; MOVE.run 6.0 is the cultivation sprint, too fast for the Tripo jog clip'},
-    'stair_mps': {'value': 0.55, 'basis': 'controller', 'source': 'move.js MOVE.stair'},
-    'riser_m': {'value': round(RISER, 4), 'basis': 'controller', 'source': 'crag.js 0.17 m risers; 35 risers make exactly 6 m', 'bible_says': '0.167u (1B.1; 0.28 m at u = 1.7 m), 0.17-0.20 m (1E.2B)'},
-    'tread_m': {'value': TREAD, 'basis': 'controller', 'source': 'crag.js TREAD', 'bible_says': '0.30-0.34 m (1E.2B)'},
+    'figure_height_m': {'value': 1.70, 'basis': 'bible', 'bible': 'v0.10 measured figure', 'source': 'public/foundry/proving-grounds.js HEIGHT 1.7; WAVE room player_height_m 1.7; cultivation figures 1.66 and 1.75 (cultwalk.js)', 'bible_says': '1.8 m (1E.3), 1.7 m (1E.2B), 1.0u with u undefined in metres (1B.1); text says 1.5-1.8 m is inconsistent'},
+    'capsule_radius_m': {'value': 0.35, 'basis': 'bible', 'bible': 'v0.10 measured figure', 'source': 'public/sect/heaven/walk.js RADIUS'},
+    'step_up_m': {'value': 0.36, 'basis': 'bible', 'bible': 'v0.10 measured figure', 'source': 'public/foundry/proving-grounds.js walkStep: a rise over 0.36 m blocks'},
+    'step_down_m': {'value': 0.35, 'basis': 'bible', 'bible': 'v0.10 measured figure', 'source': 'public/sect/heaven/move.js MOVE.stepDown: a drop over it starts a fall'},
+    'jump_apex_m': {'value': round(4.0 ** 2 / (2 * 10.8), 3), 'basis': 'bible', 'bible': 'v0.10 measured figure', 'source': 'move.js jumpV 4.0, gravity 10.8: v0^2 / 2g'},
+    'walk_mps': {'value': 1.3, 'basis': 'bible', 'bible': 'v0.10 measured figure', 'source': 'move.js MOVE.walk'},
+    'run_mps': {'value': 3.4, 'basis': 'bible', 'bible': 'v0.10 measured figure', 'source': 'Heaven robe-gait run (move.js comment) and the Foundry baseline speed; MOVE.run 6.0 is the cultivation sprint, too fast for the Tripo jog clip'},
+    'stair_mps': {'value': 0.55, 'basis': 'bible', 'bible': 'v0.10 measured figure', 'source': 'move.js MOVE.stair'},
+    'riser_m': {'value': round(RISER, 4), 'basis': 'bible', 'bible': 'v0.10 measured figure', 'source': 'crag.js 0.17 m risers; 35 risers make exactly 6 m', 'bible_says': '0.167u (1B.1; 0.28 m at u = 1.7 m), 0.17-0.20 m (1E.2B)'},
+    'tread_m': {'value': TREAD, 'basis': 'bible', 'bible': 'v0.10 measured figure', 'source': 'crag.js TREAD', 'bible_says': '0.30-0.34 m (1E.2B)'},
     'landing_m': {'value': LANDING, 'basis': 'interpreted'},
     'primary_width_m': {'value': 4.0, 'basis': 'interpreted', 'source': 'two figures pass with partner practice clearance'},
-    'min_clear_width_m': {'value': 2.7, 'basis': 'bible', 'source': '1E.3 walking lanes >= 1.5 player heights (2.7 m)', 'bible_says': '2.7 m (1E.3), 2.6 m (1E.2B), 3.0 m (1E.2B checklist), 1.5u (1B.1)'},
-    'accessible_ramp_grade': {'value': '1:8', 'basis': 'bible', 'source': '1B.1 Ramp (1:8) gentle / accessible'},
+    'min_clear_width_m': {'value': 2.7, 'basis': 'bible', 'bible': 'v0.10 measured figure', 'source': '1E.3 walking lanes >= 1.5 player heights (2.7 m)', 'bible_says': '2.7 m (1E.3), 2.6 m (1E.2B), 3.0 m (1E.2B checklist), 1.5u (1B.1)'},
+    'accessible_ramp_grade': {'value': '1:8', 'basis': 'bible', 'bible': 'v0.10 measured figure', 'source': '1B.1 Ramp (1:8) gentle / accessible'},
     'parapet_height_m': {'value': 1.0, 'basis': 'interpreted'},
-    'camera_clearance_m': {'value': 4.0, 'basis': 'bible', 'source': '1E.2B camera clearance >= 4.0 m (printed, unverified there)'},
+    'eye_height_m': {'value': 1.55, 'basis': 'bible', 'bible': 'v0.10 measured figure', 'source': 'Heaven follow camera (CAM.head)'},
+    'camera_near_clear_m': {'value': 2.0, 'basis': 'bible', 'bible': 'v0.10 camera stop rule', 'source': 'no solid within 2 m of the lens covers more than one fifth of the picture; camera clearance 4.0 m (1E.2B) is retired'},
 }
 H = 6.0  # one level
 
@@ -196,7 +197,7 @@ ZONES = [
     {'id': 'north_terrace', 'name': 'North Terrace', 'pattern': ['Passage', 'Vista'], 'level': 'L6', 'bounds': [-16, -30, 16, -22], 'affordances': ['cross', 'overlook the arena'], 'basis': 'interpreted', 'note': '1E.3 draws an unlabelled seventh node north of the arena; read here as an overlook joining the two +6 terraces'},
     {'id': 'traversal', 'name': 'Traversal Course', 'pattern': ['Arena'], 'level': 'L6', 'bounds': [16, -30, 42, -8], 'affordances': ['stairs', 'ramps', 'obstacles', 'jump'], 'basis': 'bible'},
     {'id': 'summit', 'name': 'Summit', 'pattern': ['Vista'], 'level': 'L12', 'bounds': [32, -30, 42, -20], 'affordances': ['look out', 'rest'], 'basis': 'bible', 'note': '1E.3 places traversal at +6 to +12; the +12 top is made a separate optional station'},
-    {'id': 'ramp_route', 'name': 'Ramp Path', 'pattern': ['Passage'], 'level': 'L0-L6', 'bounds': [29.5, -8, 42, 18], 'affordances': ['climb without stairs'], 'basis': 'interpreted'},
+    {'id': 'ramp_route', 'name': 'Ramp Path', 'pattern': ['Passage'], 'level': 'L0-L6', 'bounds': [29.5, -8, 42, 18], 'affordances': ['climb without stairs'], 'kind': 'connector', 'basis': 'interpreted'},
 ]
 
 NODES = [{'id': z['id'], 'zone': z['id']} for z in ZONES if z['id'] != 'ramp_route']
@@ -221,21 +222,22 @@ ZONE_ANCHOR = {'entrance': 'A-orient', 'lineup': 'A-inspect', 'locomotion': 'A-l
 
 CAMERAS = [
     {'id': 'CAM-00', 'purpose': 'plan: the whole map from above', 'ortho': True, 'position': [0, 120, 0.01], 'target': [0, 0, 0], 'fov': 50},
-    {'id': 'CAM-01', 'purpose': 'arrival: the loop seen from the entrance', 'position': [0, 7.5, 37], 'target': [0, 2, -6], 'fov': 50},
-    {'id': 'CAM-02', 'purpose': 'lineup: three figures at eye height', 'position': [-29, 1.6, 21.5], 'target': [-29, 1.0, 14], 'fov': 45},
-    {'id': 'CAM-03', 'purpose': 'locomotion: the lane side on', 'position': [28, 1.6, 33], 'target': [28, 0.9, 24.5], 'fov': 50},
-    {'id': 'CAM-04', 'purpose': 'arena: the practice floor from the north terrace', 'position': [0, 10.5, -27], 'target': [0, 0.5, -2], 'fov': 50},
-    {'id': 'CAM-05', 'purpose': 'stillness: the meditation circle', 'position': [-19, 9.5, -11], 'target': [-29, 6.5, -19], 'fov': 50},
-    {'id': 'CAM-06', 'purpose': 'traversal: kerbs, block, stair to the summit', 'position': [22, 10, -1], 'target': [30, 6.5, -14], 'fov': 55},
-    {'id': 'CAM-07', 'purpose': 'summit: the view back over the grounds', 'position': [33.4, 13.6, -21.0], 'target': [0, 1, 0], 'fov': 55},
-    {'id': 'CAM-08', 'purpose': 'ramp path: the switchback from the lane', 'position': [46, 16, 20], 'target': [36.5, 4.4, 5], 'fov': 55},
+    {'id': 'CAM-01', 'purpose': 'arrival: the loop seen from the entrance', 'position': [0, 8, 29.4], 'target': [0, 0, 0], 'fov': 78, 'must_see': ['A-orient', 'arena', 'p-north-s']},
+    {'id': 'CAM-02', 'purpose': 'lineup: three figures side by side from the entrance side', 'position': [-29, 3.0, 29.5], 'target': [-29, 1.0, 14], 'fov': 78, 'must_see': ['A-plinth-1', 'A-plinth-2', 'A-plinth-3']},
+    {'id': 'CAM-03', 'purpose': 'locomotion: the lane end-on from its west end', 'position': [14.2, 2.6, 24.5], 'target': [38, 0.0, 24.5], 'fov': 70, 'must_see': ['A-lane-start', 'A-lane-end']},
+    {'id': 'CAM-04', 'purpose': 'arena: the practice floor from the north terrace', 'position': [0, 14, -29], 'target': [0, 0, 2], 'fov': 75, 'must_see': ['arena', 'A-arena-centre', 'A-pair-a', 'A-pair-b']},
+    {'id': 'CAM-05', 'purpose': 'stillness: the meditation circle', 'position': [-19, 9.5, -11], 'target': [-29, 6.5, -19], 'fov': 50, 'must_see': ['A-sit-1', 'A-sit-2', 'A-sit-3']},
+    {'id': 'CAM-06', 'purpose': 'traversal: the two kerbs and the block, end-on from the west', 'position': [17.4, 9.0, -12], 'target': [27, 6.2, -12], 'fov': 65, 'must_see': ['kerb-1', 'kerb-2', 'block-1']},
+    {'id': 'CAM-07', 'purpose': 'summit: the view back over the grounds', 'position': [35, 16, -26], 'target': [0, 2, 4], 'fov': 72, 'must_see': ['arena', 'plinth-2']},
+    {'id': 'CAM-08', 'purpose': 'ramp path: the switchback seen from above the lane', 'position': [36, 26, 29.5], 'target': [36, 2, 5], 'fov': 60, 'must_see': ['R1', 'R2', 'R3', 'L2']},
 ]
 
 doc = {
     'id': 'bare-mountain-proving-grounds',
-    'version': '1.0.0',
+    'version': '1.1.0',
+    'bible': 'Calrunian Environment Art Bible v0.10',
     'status': 'greybox map; validated by validate.mjs, see report.json',
-    'supersedes': 'bare_mountain_draft.json 0.1 (draft_unvalidated)',
+    'supersedes': 'bare_mountain_draft.json 0.1 (draft_unvalidated); map 1.0.0 (its camera stops failed the Bible v0.10 stop rule: seven moved)',
     'intent': 'neutral reusable embodied character validation',
     'regional_context': 'Argyra / Heaven Sect inspiration; canonical placement left undecided (Bible v0.9 leaves it open)',
     'units': {'world': 'metres', 'axes': 'x east, z south, y up; origin at the arena centre on the ground', 'facing_deg': '0 north (-z), 90 east, 180 south, 270 west'},

@@ -1,6 +1,6 @@
 {
  "map": "bare-mountain-proving-grounds",
- "version": "1.0.0",
+ "version": "1.1.0",
  "cell_m": 0.25,
  "checks": {
   "all_destinations_reachable": "pass",
@@ -384,30 +384,36 @@
   {
    "id": "CAM-01",
    "purpose": "arrival: the loop seen from the entrance",
-   "height_above_ground_m": "outside the map (open air beyond the cliff edge)",
-   "line_of_sight": "clear",
-   "hit": null
+   "height_above_ground_m": 8,
+   "line_of_sight": "blocked",
+   "hit": {
+    "at_m": 29.9,
+    "by": "ground"
+   }
   },
   {
    "id": "CAM-02",
-   "purpose": "lineup: three figures at eye height",
-   "height_above_ground_m": 1.6,
+   "purpose": "lineup: three figures side by side from the entrance side",
+   "height_above_ground_m": 3,
    "line_of_sight": "clear",
    "hit": null
   },
   {
    "id": "CAM-03",
-   "purpose": "locomotion: the lane side on",
-   "height_above_ground_m": "outside the map (open air beyond the cliff edge)",
+   "purpose": "locomotion: the lane end-on from its west end",
+   "height_above_ground_m": 2.6,
    "line_of_sight": "clear",
    "hit": null
   },
   {
    "id": "CAM-04",
    "purpose": "arena: the practice floor from the north terrace",
-   "height_above_ground_m": 4.5,
-   "line_of_sight": "clear",
-   "hit": null
+   "height_above_ground_m": 8,
+   "line_of_sight": "blocked",
+   "hit": {
+    "at_m": 33.7,
+    "by": "ground"
+   }
   },
   {
    "id": "CAM-05",
@@ -418,24 +424,30 @@
   },
   {
    "id": "CAM-06",
-   "purpose": "traversal: kerbs, block, stair to the summit",
-   "height_above_ground_m": 10,
-   "line_of_sight": "clear",
-   "hit": null
+   "purpose": "traversal: the two kerbs and the block, end-on from the west",
+   "height_above_ground_m": 3,
+   "line_of_sight": "blocked",
+   "hit": {
+    "at_m": 9.1,
+    "by": "ground"
+   }
   },
   {
    "id": "CAM-07",
    "purpose": "summit: the view back over the grounds",
-   "height_above_ground_m": 1.6,
+   "height_above_ground_m": 4,
    "line_of_sight": "clear",
    "hit": null
   },
   {
    "id": "CAM-08",
-   "purpose": "ramp path: the switchback from the lane",
-   "height_above_ground_m": "outside the map (open air beyond the cliff edge)",
-   "line_of_sight": "clear",
-   "hit": null
+   "purpose": "ramp path: the switchback seen from above the lane",
+   "height_above_ground_m": 26,
+   "line_of_sight": "blocked",
+   "hit": {
+    "at_m": 31.5,
+    "by": "ground"
+   }
   }
  ],
  "anchors": [

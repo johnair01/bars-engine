@@ -77,7 +77,8 @@ report.checks.stairs = Object.entries(stairs).map(([id, t]) => {
 report.checks.ramps = map.solids.filter(s => s.kind === 'ramp').map(s => { const len = /x/.test(s.axis) ? s.x1 - s.x0 : s.z1 - s.z0, g = (s.yb - s.ya) / len; return { id: s.id, length_m: len, rise_m: r2(s.yb - s.ya), grade: '1:' + r2(1 / g), ok: g <= 1 / 8 + 1e-9 }; });
 for (const r of report.checks.ramps) if (!r.ok) fail('ramp_grade', r.id);
 
-// 6. cameras: the camera stands in open air, and nothing solid crosses the line to what it looks at
+// 6. cameras (Bible v0.10, 1E.4): the lens stands inside the map, 0.25 m or more above the ground, and the stop names what it must see.
+// The sight line to the target point is reported but is not a pass test; the frame tests (phone upright, landscape, near occluders) are tools/foundry/bare_mountain_cams.mjs.
 const solidAt = (x, y, z) => { if (y < W.groundAt(x, z) - 0.02) return 'ground'; for (const b of W.blockers) if (x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1 && y >= b.y0 && y <= b.y1) return b.id; return null; };
 for (const c of map.cameras) {
   if (c.ortho) { report.cameras.push({ id: c.id, ortho: true, clear: true }); continue; }
@@ -85,7 +86,9 @@ for (const c of map.cameras) {
   for (let t = 0; t <= D - 0.3; t += 0.1) { const f = t / D, h = solidAt(px + (tx - px) * f, py + (ty - py) * f, pz + (tz - pz) * f); if (h) { hit = { at_m: r2(t), by: h }; break; } }
   const air = W.inside(px, pz) ? r2(py - W.groundAt(px, pz)) : 'outside the map (open air beyond the cliff edge)';
   report.cameras.push({ id: c.id, purpose: c.purpose, height_above_ground_m: air, line_of_sight: hit ? 'blocked' : 'clear', hit });
-  if (hit) fail('camera_sight', c.id + ' ' + hit.by);
+  const Bd = map.bounds; if (px < Bd.x0 || px > Bd.x1 || pz < Bd.z0 || pz > Bd.z1) fail('camera_bounds', c.id + ' lens outside the map');
+  else if (py < W.groundAt(px, pz) + 0.25) fail('camera_height', c.id + ' lens under 0.25 m above the ground');
+  if (!(c.must_see || []).length) fail('camera_must_see', c.id + ' has no must_see list');
 }
 
 // 7. levels and scale: zones sit at their stated level; the footprint and arena match the Bible's stated metrics
