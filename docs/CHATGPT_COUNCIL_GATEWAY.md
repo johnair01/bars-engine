@@ -58,6 +58,18 @@ question; questions go on the board as rows, not into chat.
 - D: "Generate a small image and store it with put_picture, then list_pictures." Unverified; see T008.
 - E: repeat A, B and C on the iPhone.
 
+## ChatGPT's client-ID metadata document (2026-11-30 fix)
+
+ChatGPT sends `client_id=https://chatgpt.com/oauth/client.json` (stable redirect `https://chatgpt.com/connector_platform_oauth_redirect`)
+or, for servers that do not return `iss`, `https://chatgpt.com/oauth/{callback_id}/client.json` with redirect
+`https://chatgpt.com/connector/oauth/{callback_id}`. This server does not advertise
+`authorization_response_iss_parameter_supported`, so expect the callback-id form. The document lists
+`token_endpoint_auth_methods_supported: ["none","private_key_jwt"]` and keeps `token_endpoint_auth_method: "private_key_jwt"`
+as the legacy singular preference. `resolveClient` used to reject any singular value other than `none`, which showed as
+"This client is not known. Its client_id did not resolve." It now follows OpenAI's rule: the plural list governs when
+present and must include `none` (this server's only method, so the intersection is `none`); the singular field is read
+only when there is no plural list. PKCE S256, the exact redirect URI match, `resource` and scopes are unchanged.
+
 ## Known limits
 
 - ChatGPT availability on Plus, iOS use, write-call confirmations, `search`/`fetch` requirement and MCP skills or
