@@ -126,7 +126,7 @@ export const SKIRT = { cols: 16, n: 5, hz: 1.7, zeta: 0.32, max: 0.15, from: 0.3
   // robe-run-1 (his A on robe-research-look-1, 2026-11-20: "Bone chains with leg capsules and a leash"). The leash is `max` above, a node's
   // reach off its skinned place growing from the waist to the hem; `ang` caps how far a segment turns off its skinned direction (radians,
   // first segment to hem); `cap` turns on the leg capsules, which push every chain node out of the thigh and shin it hangs over, `gap` clear.
-  ang: [0.3, 0.75], cap: true, gap: 0.02, skin: 0.02, /* robe-sprint-look-4: was 0.006, under the trousers' own thickness (up to 1.7 cm off the leg skin), so the grey cloth shook through the robe */
+  ang: [0.3, 0.75], cap: true, gap: 0.05, /* wp-cult-robe-fix-1 (his steer, 2026-11-30: a light lift of the front panel as the knee bends, plus capsules pushing the leg out): gap 0.02 -> 0.05 */ skin: 0.02, /* robe-sprint-look-4: was 0.006, under the trousers' own thickness (up to 1.7 cm off the leg skin), so the grey cloth shook through the robe */
   // robe-sprint-look-1 C (2026-11-21, "fix the robe on the legs first"): one leg push per frame leaves points inside a thigh or knee at the
   // sprint (the left leg's push can shove a point into the right, and the tent hands a point a neighbour's push). Each pass starts from the
   // last, so four settle it: 0 points inside a leg in 190 frames (one pass: 5 in 38).
@@ -151,7 +151,7 @@ export const SKIRT = { cols: 16, n: 5, hz: 1.7, zeta: 0.32, max: 0.15, from: 0.3
 // from the pelvis too and the whole skirt leaned back as one piece. `front` is the hm of the front panel (within `cone` degrees of the
 // feet's forward line, eased to the sides); the back and sides keep hm. front = hm is the old robe. The skin weights the figure was built
 // with are kept on the part (pt.skin0), so a second call re-hangs from them instead of compounding.
-export const ROBE_HANG = { hm: 1, front: 0.55, cone: 70 }; // front 0.55: round 8, the front panel keeps some thigh weight so the knee pushes it
+export const ROBE_HANG = { hm: 1, front: 0.2, cone: 70 }; // front 0.55: round 8, the front panel keeps some thigh weight so the knee pushes it
 export function rehangRobe(X, hm = ROBE_HANG.hm, front = ROBE_HANG.front) {
   const F = X.F, yK = X.yHip - wp(F.bones.hipL).distanceTo(wp(F.bones.kneeL)); // the knee in the fit frame, as skirtOf finds it
   // the feet's forward line, read once at the build (the fit frame), and the hips' centre from the robe's own points, as skirtOf finds it
