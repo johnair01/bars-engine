@@ -24,6 +24,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { givenToken, tokenMatches } from '@/lib/council/token'
 import { oauthConfigured, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
+import { getContract, listApplicableMoves, getFixture } from '@/lib/cultivation/contract/gateway'
 import { createHash } from 'node:crypto'
 import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
 import { closeTicket, steerTicket } from '@/lib/work/queue'
@@ -566,6 +567,39 @@ const TOOLS = [
       properties: { strand: STRAND },
       required: ['strand'],
     },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'get_bar_cultivation_contract',
+    title: 'The shared BAR cultivation contract',
+    description: 'Answer the shared BAR cultivation contract: the six unpacking questions, the five elements with their '
+      + 'satisfied and dissatisfied names, the emotional logic of each, the six reservations, the operations (plant, tend, '
+      + 'choose a move, practice, confirm), the four outcomes and the fifteen moves. Read only; no player data.',
+    inputSchema: { type: 'object', properties: {} },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'list_applicable_bar_moves',
+    title: 'Moves for what a player feels and wants',
+    description: 'List the Emotional Alchemy moves that start in an element the player feels now and land in one they '
+      + 'want, in the contract\'s order, with each move\'s practice question, and name the wanted elements no single move reaches.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        current: { type: 'array', items: { type: 'string' }, description: 'Elements felt now, e.g. ["metal","water","fire"].' },
+        desired: { type: 'array', items: { type: 'string' }, description: 'Elements wanted, e.g. ["fire","wood"].' },
+        learned: { type: 'array', items: { type: 'string' }, description: 'Optional: only these move ids.' },
+      },
+      required: ['current', 'desired'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'get_cultivation_fixture',
+    title: 'The Workshop golden fixture',
+    description: 'Answer the sanitized Workshop fixture: its events from planting to the player\'s confirm, and the '
+      + 'public result for each of the four outcomes. Read only.',
+    inputSchema: { type: 'object', properties: {} },
     annotations: { readOnlyHint: true },
   },
   {
@@ -1287,6 +1321,12 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'mechanic_eval') return mechanicEval(args)
   if (name === 'faces_lens') return facesLens(args)
   if (name === 'shaman_intake') return shamanIntake(args)
+  if (name === 'get_bar_cultivation_contract') return ok(getContract())
+  if (name === 'list_applicable_bar_moves') {
+    const r = listApplicableMoves(args)
+    return 'error' in r ? bad(r.error as string) : ok(r)
+  }
+  if (name === 'get_cultivation_fixture') return ok(getFixture())
   if (name === 'put_live_files') return putLiveFiles(args)
   if (name === 'put_content') return putContentTool(args)
   if (name === 'post_ticket') return postTicketTool(args)
