@@ -59,6 +59,7 @@ WA.onInit().then(async () => {
   const GIVERS = {
     'Village Teacher': {
       key: 'bq_forest-walk',
+      mark: 'quest-giver-forest-walk',
       who: 'Village teacher',
       line: 'I walked blind for years. Name the one that jumps first, and come tell me.',
       back: 'You came back. Which one jumped first today?',
@@ -68,6 +69,7 @@ WA.onInit().then(async () => {
     },
     'Forest Spirit': {
       key: 'bq_gather-resources-2',
+      mark: 'quest-giver-move-it',
       who: 'A spirit at the forest edge',
       line: 'People bring me nice words. I’m out of firewood.',
       back: 'You came back. Tell me what moved, if anything did.',
@@ -77,8 +79,12 @@ WA.onInit().then(async () => {
     },
   };
   const PLACEHOLDER = ' (placeholder words)';
+  // The quest mark (Wendell on bqp-givers-build-look-1: "We should have an animation that signals when a NPC has a
+  // quest available"): a gold diamond bobs over a giver while that giver has a quest this player has not taken. The
+  // map draws it on its own layer; hiding it is local to this player.
   for (const [area, g] of Object.entries(GIVERS)) {
     let action = null;
+    if (WA.player.state[g.key] === 'held') WA.room.hideLayer(g.mark);
     WA.room.area.onEnter(area).subscribe(() => {
       const held = WA.player.state[g.key] === 'held';
       say('bq-giver', `${g.who}${PLACEHOLDER}: ${held ? g.back : g.line}`, 14000);
@@ -87,6 +93,7 @@ WA.onInit().then(async () => {
         message: `Press SPACE to ${g.take}. Or walk on: nothing is lost.`,
         callback: async () => {
           await WA.player.state.saveVariable(g.key, 'held', { persist: true, public: false, scope: 'world' });
+          WA.room.hideLayer(g.mark);
           say('bq-giver', `${g.task} (${g.source})`, 20000);
         },
       });

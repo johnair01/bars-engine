@@ -78,3 +78,19 @@ describe('the two givers on the Heaven Sect court', () => {
     expect(script).toMatch(/const PLACEHOLDER = ' \(placeholder words\)'/)
   })
 })
+
+describe('the quest mark (Wendell on bqp-givers-build-look-1: a quest-available animation)', () => {
+  const tmj = JSON.parse(readFileSync(path.join(COURT, 'heaven-sect-court.tmj'), 'utf8'))
+  const script = readFileSync(path.join(COURT, 'heaven-sect-court.js'), 'utf8')
+
+  it('draws an animated mark on its own layer for each giver, which the script hides once the quest is held', () => {
+    const mark = tmj.tilesets.find((t: { name: string }) => t.name === 'questmark')
+    expect(mark.tiles[0].animation).toHaveLength(4)
+    for (const id of ['giver-forest-walk', 'giver-move-it']) {
+      const layer = tmj.layers.find((l: { name: string }) => l.name === `quest-${id}`)
+      expect(layer.data.filter((g: number) => g === mark.firstgid)).toHaveLength(1)
+      expect(script).toContain(`mark: 'quest-${id}'`)
+    }
+    expect(script).toMatch(/WA\.room\.hideLayer\(g\.mark\)/)
+  })
+})
