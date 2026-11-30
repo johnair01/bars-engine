@@ -7,7 +7,7 @@
   "textures": [
     {
       "id": "wa:sect:architect",
-      "name": "Architect Elder",
+      "name": "North-east Elder",
       "path": "/wa/woka/sheets/sect/architect.png",
       "nationKey": "sect",
       "archetypeKey": "architect",
@@ -15,7 +15,7 @@
     },
     {
       "id": "wa:sect:challenger",
-      "name": "Challenger Elder",
+      "name": "West Elder",
       "path": "/wa/woka/sheets/sect/challenger.png",
       "nationKey": "sect",
       "archetypeKey": "challenger",
@@ -23,7 +23,7 @@
     },
     {
       "id": "wa:sect:diplomat",
-      "name": "Diplomat Elder",
+      "name": "East Elder",
       "path": "/wa/woka/sheets/sect/diplomat.png",
       "nationKey": "sect",
       "archetypeKey": "diplomat",
@@ -31,7 +31,7 @@
     },
     {
       "id": "wa:sect:regent",
-      "name": "Regent Elder",
+      "name": "South-west Elder",
       "path": "/wa/woka/sheets/sect/regent.png",
       "nationKey": "sect",
       "archetypeKey": "regent",
@@ -39,7 +39,7 @@
     },
     {
       "id": "wa:sect:sage",
-      "name": "Sage Elder",
+      "name": "South-east Elder",
       "path": "/wa/woka/sheets/sect/sage.png",
       "nationKey": "sect",
       "archetypeKey": "sage",
@@ -47,7 +47,7 @@
     },
     {
       "id": "wa:sect:shaman",
-      "name": "Shaman Elder",
+      "name": "North-west Elder",
       "path": "/wa/woka/sheets/sect/shaman.png",
       "nationKey": "sect",
       "archetypeKey": "shaman",

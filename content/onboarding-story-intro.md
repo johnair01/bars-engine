@@ -17,7 +17,7 @@ A new player who finishes these four cards can answer three questions. What is t
 **Cultivation here means training your emotional energy.** Every feeling carries energy. In Calrunia that energy takes shape as spirits. A trained student can turn the dread before a hard phone call into the first sentence they say. The same practice works in your own life.
 
 ### Beat 3 — Tension: who teaches
-**Six Elders teach in the sect, one in each hall of the court.** The Elder of the north-west hall reads feeling. The Elder of the west hall tests the edge. The Elder of the south-west hall keeps the rules. The Elder of the north-east hall builds structure. The Elder of the east hall brings people together. The Elder of the south-east hall sees the whole pattern.
+**Six Elders teach in the sect, one in each hall of the court.** The north-west Elder reads feeling. The west Elder tests the edge. The south-west Elder keeps the rules. The north-east Elder builds structure. The east Elder brings people together. The south-east Elder sees the whole pattern.
 
 ### Beat 4 — Integration: what you get
 **You start as an Initiate, the first of six ranks.** First you shape your character. Then you learn the basic moves, each one a short practice you can use today. Last, you choose the Elder whose way fits you. You leave with a starter share of vibeulons, the sect's coin of emotional energy.
