@@ -137,6 +137,14 @@ export const SKIRT = { cols: 16, n: 5, hz: 1.7, zeta: 0.32, max: 0.15, from: 0.3
   // robe-sprint round 8 (target R1, a side-view sprint photograph; critic deepseek-flash): air 3 and ring [0.7, 1.1, 3] took the sprint's
   // front swing from 1 to 9 degrees and the back to 41 with the tears down (1428 -> 1086). 8 nodes a column (round 3) scored no better.
   air: 3,
+  // wp-cult-robe-fix-1 (his answer, 2026-11-29: "a mix of light gathering of the front panels as the knee bends and pushing the leg out with
+  // capsules"). In a lunge the front thigh runs forward and out while the panels hang from the pelvis, and the slits part round it, so the
+  // grey trouser shows at the knee. The capsules (cap, above) keep the cloth off the leg; this adds the gathering, scaled by how far a thigh
+  // has swung (from..full, as a fraction of the thigh's length): the front columns' targets move `fwd` m forward over the knee and `lat` m
+  // sideways (lat is negative: the front panels spread to wrap the thigh's width), and the columns either side of each slit (slits above;
+  // the nearest at full, the next at half) move `slit` m along the ring toward the slit, so a side slit closes over a leg stepped out wide.
+  // cone is the degrees either side of straight ahead that count as front, eased to the sides. on: false is the robe without the gathering.
+  gather: { fwd: 0.14, lat: -0.17, slit: 0.08, from: 0.12, full: 0.7, cone: 70, on: true },
   ring: [0.7, 1.1, 3] }; // [lo, hi, sweeps]; null keeps the columns free (the old robe) // skin: the robe points' own clearance off the legs (the backstop)
 // anim-robe-look-4: below the hip the robe is half re-hung from the thighs to the pelvis (a robe is not a pair of trousers): a point's skin
 // weights move `hm` of the way to the hips bone, from just under the hips (u = 0) to the knee (u = 1). A front panel then goes with its
@@ -180,8 +188,15 @@ function skirtOf(X, pt) {
     if (K.slits.includes(c0[i])) wc[i] = ramp(0.5 - K.slitHalf, 0.5 + K.slitHalf, wc[i]); // the cut: a point beside it follows one column only; a narrow band blends so no long sliver spans the gap
     r[i] = ramp(0, K.soft, u); } // the first quarter of the drop stays skinned
   const cfg = { n: K.n, hz: K.hz, zeta: K.zeta, max: K.max, ang: K.ang };
+  // each column's place round the hips against the feet's forward line (fit frame): frontness 1 straight ahead, side = which side of the midline
+  const fw = X.robeFw || V(0, 0, 1), gcone = THREE.MathUtils.degToRad(K.gather?.cone ?? 70), front = new Float32Array(K.cols), side = new Float32Array(K.cols);
+  for (let c = 0; c < K.cols; c++) { const ang = (c - (K.off ?? 0.5)) / K.cols * 2 * Math.PI, dx = Math.cos(ang), dz = Math.sin(ang);
+    front[c] = 1 - ramp(gcone * 0.6, gcone, Math.acos(THREE.MathUtils.clamp(dx * fw.x + dz * fw.z, -1, 1))); side[c] = Math.sign(dz * fw.x - dx * fw.z) || 0; }
+  // the columns beside each slit (k and k+1, then their neighbours at half weight) and the way along the ring that closes it: +1 toward higher columns
+  const edge = new Float32Array(K.cols), tan = Array.from({ length: K.cols }, (_, c) => { const a = (c - (K.off ?? 0.5)) / K.cols * 2 * Math.PI; return [-Math.sin(a), Math.cos(a)]; });
+  for (const k of K.slits) { const add = (c, v) => { c = (c + K.cols) % K.cols; if (Math.abs(v) > Math.abs(edge[c])) edge[c] = v; }; add(k, 1); add(k + 1, -1); add(k - 1, 0.5); add(k + 2, -0.5); }
   const collide = X.legR ? legCapsules(X) : null;
-  return { skirt: true, X, cfg, N: K.n, j0, wj, c0, wc, r, cols: Array.from({ length: K.cols }, () => ({ cfg, N: K.n, x: null, v: null, T0: null, len: null, collide })) };
+  return { skirt: true, X, cfg, front, side, edge, tan, N: K.n, j0, wj, c0, wc, r, cols: Array.from({ length: K.cols }, () => ({ cfg, N: K.n, x: null, v: null, T0: null, len: null, collide })) };
 }
 // robe-run-1: the capsules are the legs' own outlines (mix.js legProfile, per 2 cm and 15 degrees round the bone), not round tubes.
 // A node closer to a thigh or shin bone than that leg's skin that way plus SKIRT.gap is moved straight out from the bone; the
@@ -200,14 +215,32 @@ function skirtOut(ch, W, fps, dt) {
   if (ch.X && ch.X.legR) M.legFrame(ch.X); // the capsules read the posed legs, one matrix inverse per segment per frame
   try { return skirtSwing(ch, W, fps, dt); } finally { if (ch.X && ch.X.legR) M.legFrame(ch.X, false); }
 }
+// wp-cult-robe-fix-1: the gathering, once a frame. flex is how far the more forward thigh has swung ahead of the feet's forward line and spread
+// how far the more splayed one has swung off the vertical (both as a fraction of the thigh, eased from..full); 0 at a stand.
+const _lat = V(), _tan = V();
+function gatherFlex(ch) {
+  const G = SKIRT.gather, F = ch.X.F; if (!G || !G.on || !ch.front) return null;
+  const fw = (ch.X.robeFw || V(0, 0, 1)).clone().applyQuaternion(F.root.quaternion).setY(0).normalize();
+  let fx = 0, sp = 0; for (const s of ['L', 'R']) { const h = wp(F.bones['hip' + s]), k = wp(F.bones['knee' + s]), len = h.distanceTo(k) || 1, d = k.sub(h); fx = Math.max(fx, d.dot(fw) / len); sp = Math.max(sp, Math.hypot(d.x, d.z) / len); }
+  return { fw, flex: ramp(G.from, G.full, fx), spread: ramp(G.from, G.full, sp) };
+}
+function gatherFront(ch, T, c, gf) {
+  if (!gf) return;
+  const G = SKIRT.gather, { fw, flex, spread } = gf, N = ch.N, w = ch.front[c] * flex, e = ch.edge[c] * spread * G.slit; _lat.set(-fw.z, 0, fw.x);
+  if (w <= 0 && !e) return; const tg = _tan.set(ch.tan[c][0], 0, ch.tan[c][1]).applyQuaternion(ch.X.F.root.quaternion);
+  for (let j = 1; j < N; j++) { const h = Math.min(1, j / (N - 2)) * 0.6 + 0.4; // the first node (the waist) stays; the lower ones take most of it
+    for (let k = 0; k < 3; k++) T[j * 3 + k] += h * (w * (G.fwd * fw.getComponent(k) - G.lat * ch.side[c] * _lat.getComponent(k)) + e * tg.getComponent(k)); }
+}
 function skirtSwing(ch, W, fps, dt) {
   ch.cfg.max = SKIRT.max * (MOOD.air ? 1.6 : 1); ch.cfg.ang = SKIRT.ang; ch.cfg.zeta = SKIRT.zeta + 0.4 * (1 - MOOD.land); ch.cfg.hz = SKIRT.hz; ch.cfg.air = SKIRT.air;
   const { N, cols } = ch, C = cols.length, n = W.length / 3, T = cols.map(() => new Float32Array(N * 3)), cnt = cols.map(() => new Float32Array(N));
   for (let i = 0; i < n; i++) for (const [c, wc] of [[ch.c0[i], 1 - ch.wc[i]], [(ch.c0[i] + 1) % C, ch.wc[i]]]) for (const [j, wj] of [[ch.j0[i], 1 - ch.wj[i]], [ch.j0[i] + 1, ch.wj[i]]]) {
     const w = wc * wj; if (w <= 0) continue; cnt[c][j] += w; for (let k = 0; k < 3; k++) T[c][j * 3 + k] += w * W[i * 3 + k]; }
+  const gf = gatherFlex(ch);
   for (let c = 0; c < C; c++) { for (let j = 0; j < N; j++) for (let k = 0; k < 3; k++) T[c][j * 3 + k] /= cnt[c][j] || 1;
     // a node nobody points at (a gap in the robe, a slit) takes the line down from the node above
     for (let j = 1; j < N; j++) if (!cnt[c][j]) for (let k = 0; k < 3; k++) T[c][j * 3 + k] = T[c][j * 3 - 3 + k] + (k === 1 ? -0.1 : 0);
+    gatherFront(ch, T[c], c, gf);
     chainStep(cols[c], T[c], fps, dt); }
   if (SKIRT.ring) ringPass(ch, fps);
   // each column's segments, turned from their target to their swung place
