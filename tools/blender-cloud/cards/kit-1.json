@@ -1,0 +1,6 @@
+{"name": "kit-1",
+ "says": "A pine on a lean, a hanging banner with the trigram of Heaven, and the mountain gate's banner post beside it.",
+ "pieces": [{"kind": "pine", "at": [-5, 0], "h": 9, "lean": 0.15, "seed": 3},
+            {"kind": "pine", "at": [5, 1], "h": 6.5, "lean": -0.1, "seed": 5},
+            {"kind": "banner", "at": [0, 0], "h": 3.2, "w": 0.8}],
+ "camera": {"from": [3, 17, 4.5], "look": [0, 0, 4], "lens": 40}}

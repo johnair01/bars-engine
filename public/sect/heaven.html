@@ -116,6 +116,10 @@ const models = Promise.all(['Stone_Fire_Pit.glb', 'Ceramic_Pot.glb', 'Antique_Ce
     if (sz.z > sz.y && sz.z >= sz.x) b.rotation.x = -Math.PI / 2; else if (sz.x > sz.y) b.rotation.z = Math.PI / 2; // the scan's long axis stands up
     b.updateMatrixWorld(true); bb = new THREE.Box3().setFromObject(b); sz = bb.getSize(new THREE.Vector3()); const k = 0.75 / sz.y; b.scale.setScalar(k);
     const c = bb.getCenter(new THREE.Vector3()); b.position.set(at[0] - c.x * k, at[1] - bb.min.y * k, at[2] - c.z * k); f.E.add(b); window.heaven && (window.heaven.censer = b); }).catch(e => console.warn('censer', e));
+  // 2026-11-30: the gate built by the Blender grammar (tools/blender-cloud/sect_grammar.py, card cards/gate-1.json): the
+  // paifang with the through-hall behind it, same rules as kit.js, standing in the great court beside the three.js gate's
+  // approach so the two can be compared in the world. Front faces +z like every kit piece. Remove this block to drop it.
+  load('gate-blender.glb').then(b => { b.position.set(-14, 0, 14); (GREAT.G || S).add(b); window.heaven && (window.heaven.blenderGate = b); }).catch(e => console.warn('blender gate', e));
   for (const [x, z] of axisMarks()) { const l = lan.clone(); l.scale.setScalar(1.3); l.position.set(x, heightAt(x, z) - 0.05, z); S.add(l); }
 }).catch(e => console.warn('models', e));
 

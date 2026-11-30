@@ -1,0 +1,4 @@
+{"name": "crag-1",
+ "says": "The summit crag: a rock tower of pillars that step out in ledges as it falls, the paifang standing on its crown.",
+ "pieces": [{"kind": "crag", "at": [0, 0], "rim": 38, "drop": 72}],
+ "camera": {"from": [140, 150, 30], "look": [0, 0, 35], "lens": 28}}

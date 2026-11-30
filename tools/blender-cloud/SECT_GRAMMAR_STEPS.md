@@ -39,6 +39,14 @@ The same run writes a `.glb` for the game and a `.blend` for hand fixes.
 - AI lane: copies the `.glb` into `public/sect/heaven/models/` and places it with `layout.js`, in a bars-engine pull request with the `ship-next` label.
 - He checks: the piece in the live world.
 
+## What round 2 added (2026-11-30, after "Yes, build places this way")
+
+- Builders now ported number for number: `pine`, `banner` and `crag` join `hall` and `paifang`. The pine's trunk path is a uniform Catmull-Rom curve where kit.js uses three's centripetal one, so a pine's lean can differ by a few centimetres. Card knobs: pine `h`, `lean`, `seed`; banner `h`, `w`; crag `rim`, `drop`. Cards: `cards/kit-1.json`, `cards/crag-1.json`.
+- Textures: `sect_textures.py` redraws kit.js's canvases (stone courses, plinth, paving, earth, plaster, the teal-and-gold beam, tile channels, lattice doors, bark, banner) with the same seeds and sizes into `textures/*.png`. `sect_grammar.py` wears them as image textures with kit.js's repeats, and the GLB carries them. Run `python3 tools/blender-cloud/sect_textures.py` once when kit.js's painting rules change.
+- The plaque still has no lettering (kit.js paints it with a CJK font the cloud does not have).
+- The QA gate (`.claude/skills/blender-asset-qa`, profile `game`) ran on the gate: 276 meshes, no flipped normals, no non-manifold or degenerate parts, every part has a UV map. It reports 20 coplanar pairs (column and drum bottoms resting on the plinth, never seen) and 80 floating parts (the rafter ends, which kit.js places 0.1 m under the eave tile). Both are kit.js's own placement and were left as it has them.
+- The gate's `.glb` is `public/sect/heaven/models/gate-blender.glb`. `heaven.html` loads it into the great court at local (-14, 0, 14) so it can be compared in the world; delete the marked block in `heaven.html` to drop it.
+
 ## What the first run showed
 
 - The gate card built 276 parts, 12,092 triangles, 10.9 by 13.5 by 7.0 metres.
@@ -47,7 +55,6 @@ The same run writes a `.glb` for the game and a `.blend` for hand fixes.
 
 ## Not checked
 
-- The Blender gate was not set beside a picture of the live three.js gate.
-- The `.glb` was not loaded into the game.
-- The mesh QA gate (floating parts, normals) was not run.
-- Only two of kit.js's builders are ported: hall and paifang. Pine, banner, crag and the rest are not.
+- Crag was built from its own rules but not set beside the live crag, which is cut to the terrain and needs the heightfield.
+- Pine needle pads and branches follow kit.js's random sequence; they were checked by eye against the three.js pine, not by number.
+- The `.glb` in the live sect was not walked through with the avatar (no collision was added for it).
