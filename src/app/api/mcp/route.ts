@@ -29,15 +29,17 @@ import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
 import { closeTicket, steerTicket } from '@/lib/work/queue'
 import { postChatTicket } from '@/lib/work/chat-ticket'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
-import { latestDoc, findDocs } from '@/lib/board/store'
+import { findDocs, findResearch, latestDoc, listResearchReferences } from '@/lib/board/store'
 import type { DocMatch } from '@/lib/board/find-docs'
+import { FoundryInputError, publishFoundryImage, verifiedReference } from '@/lib/board/foundry-images'
+import { readFoundryAttachment } from '@/lib/board/foundry-attachments'
 import { decodePicture, valueAt } from '@/lib/board/pictures'
 import { checkVisible, listOpen, readAnswers } from '@/lib/board/mcp-reads'
 import { closeRead, closeSay } from '@/lib/close/chat'
 import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, readLookResource, showLook, type AppResult }
   from '@/lib/board/look-app/look'
 import { isText, listLiveFiles, livePathError, liveUrl, putLiveFile, readLiveFile, removeLiveFile, revertLiveFile, type PutResult } from '@/lib/live/store'
-import { listPictures, liftInlinePictures, readPictureBytes, shaFromUrl, storePicture, type StoredPicture }
+import { MAX_PICTURE_BYTES, listPictures, liftInlinePictures, readPictureBytes, shaFromUrl, storePicture, type StoredPicture }
   from '@/lib/board/picture-store'
 import { listSkills, readSkillFile, skillEntry, parseSkillUri, SERVED } from '@/lib/mcp/skills'
 import { bookQuests, listBooks } from '@/lib/mcp/book-quests'
@@ -151,12 +153,62 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   {
+    name: 'search_research',
+    title: 'List or search Council research',
+    description: 'Discover research by ordinary-language terms in titles, text, tags, strands and related concepts. Omit query to list. Read a result with read_rows, collection records.',
+    inputSchema: {
+      type: 'object',
+      properties: { query: { type: 'string', maxLength: 300 }, limit: { type: 'integer', minimum: 1, maximum: 50 }, offset: { type: 'integer', minimum: 0 } },
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'list_research_references',
+    title: 'List research visual references',
+    description: 'Read the attached visual references, provenance and hashes for a research record. Call read_picture with namespace private-reference, the reference ID as docId, and the published or original SHA-256.',
+    inputSchema: {
+      type: 'object',
+      properties: { researchId: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 50 }, offset: { type: 'integer', minimum: 0 } },
+      required: ['researchId'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'publish_research_image',
+    title: 'Publish an authorized research image attachment',
+    description: 'After the user authorizes publication, preserve one attached PNG, JPEG, GIF or WebP as a private Council visual reference linked to an existing research record. Use the Council owner upload page if the file is unavailable to the host.',
+    _meta: { 'openai/fileParams': ['file'] },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        file: {
+          type: 'object',
+          properties: { file_id: { type: 'string' }, download_url: { type: 'string' }, mime_type: { type: 'string' }, file_name: { type: 'string' } },
+          required: ['file_id', 'download_url'],
+        },
+        researchId: { type: 'string' },
+        title: { type: 'string' },
+        source: { type: 'string', description: 'Original author or generation identifier and originating thread or work.' },
+        classification: { type: 'string' },
+        role: { type: 'string', enum: ['overview', 'detail', 'reference'] },
+        overviewReferenceId: { type: 'string', description: 'Required for a detail. Use the overview reference ID for the same research.' },
+        expectedOriginalSha: { type: 'string' },
+        strands: { type: 'string', description: 'Comma-separated strand IDs.' },
+        milestones: { type: 'string', description: 'Comma-separated milestone IDs.' },
+        decisions: { type: 'string', description: 'Comma-separated decision IDs.' },
+      },
+      required: ['file', 'researchId', 'title', 'source', 'classification', 'role'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  },
+  {
     name: 'find_records',
     title: 'Find board documents by words',
     description: 'Find documents when you do not hold the exact id: search a collection (`records` unless given) by words '
       + 'from the title, id, path or body, such as a title typed whole. Every word must match. Answers the id, title, kind, '
       + 'status, path and a short snippet for each hit, best first; read the whole document with read_rows and that id. '
-      + 'Filter by kind or status, or give no query to list the newest.',
+      + 'Filter by kind or status, or give no query to list the newest. For research with tags, strands and visual '
+      + 'references, use search_research.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -200,8 +252,9 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
+        namespace: { type: 'string', enum: ['stills', 'private-reference'], description: 'Use private-reference for a Foundry receipt hash.' },
         sha: { type: 'string', description: 'The sha256, or the board URL that names it.' },
-        docId: { type: 'string', description: 'A row or step whose field holds the picture.' },
+        docId: { type: 'string', description: 'A row or step ID, or the visual reference ID when namespace is private-reference.' },
         field: { type: 'string', description: 'The field that holds it, e.g. `still`.' },
         collection: { type: 'string', description: '`rows` unless given.' },
         type: { type: 'string', description: 'The mime type, when the store does not hold one.' },
@@ -833,8 +886,57 @@ async function putPicture(args: Record<string, unknown>): Promise<ToolResult> {
   return ok(stored.picture)
 }
 
+function researchPage(args: Record<string, unknown>) {
+  const limit = typeof args.limit === 'number' && Number.isInteger(args.limit) ? Math.max(1, Math.min(args.limit, 50)) : 10
+  const offset = typeof args.offset === 'number' && Number.isSafeInteger(args.offset) ? Math.max(0, args.offset) : 0
+  return { limit, offset }
+}
+
+async function searchResearch(args: Record<string, unknown>): Promise<ToolResult> {
+  const query = typeof args.query === 'string' ? args.query.trim() : ''
+  if (query.length > 300) return bad('The research query is limited to 300 characters.')
+  const { limit, offset } = researchPage(args)
+  const matches = await findResearch(query, limit + 1, offset)
+  return ok({ records: matches.slice(0, limit), nextOffset: matches.length > limit ? offset + limit : null })
+}
+
+async function listResearchImages(args: Record<string, unknown>): Promise<ToolResult> {
+  if (typeof args.researchId !== 'string' || !args.researchId.trim()) return bad('Supply a research ID.')
+  const { limit, offset } = researchPage(args)
+  const matches = await listResearchReferences(args.researchId, limit + 1, offset)
+  return ok({ references: matches.slice(0, limit), nextOffset: matches.length > limit ? offset + limit : null })
+}
+
+async function publishResearchImage(args: Record<string, unknown>): Promise<ToolResult> {
+  try {
+    const { bytes, fileId } = await readFoundryAttachment(args.file)
+    const source = typeof args.source === 'string' ? args.source.trim() : ''
+    if (!source) return bad('Supply the source of the image.')
+    return ok(await publishFoundryImage(bytes, { ...args, source: `${source} (host file ${fileId})` }))
+  } catch (error) {
+    if (error instanceof FoundryInputError) return bad(error.message)
+    throw error
+  }
+}
+
 async function readPicture(args: Record<string, unknown>): Promise<ToolResult> {
   const asked = typeof args.sha === 'string' ? args.sha.trim() : ''
+  if (args.namespace === 'private-reference') {
+    if (!/^[0-9a-f]{64}$/i.test(asked)) return bad('A private reference requires its SHA-256.')
+    const sha = asked.toLowerCase()
+    if (typeof args.docId !== 'string' || !args.docId.startsWith('foundry-image-')) {
+      return bad('Supply the visual reference ID as docId.')
+    }
+    const reference = await latestDoc('council', 'records', args.docId)
+    const hashes = [reference?.original, reference?.published].map(image => (image as { sha?: string } | undefined)?.sha)
+    if (reference?.recordType !== 'visual-reference' || !hashes.includes(sha)) {
+      return bad('The SHA-256 is not attached to this visual reference.')
+    }
+    const got = await verifiedReference(sha)
+    if (!got) return bad('The private reference was not found.')
+    if (got.bytes.length > MAX_PICTURE_BYTES) return bad('This original exceeds the MCP picture limit. Use the published hash or the Council owner download.')
+    return { content: [pictureContent(got.bytes, got.type)], isError: false }
+  }
   let sha = /^[0-9a-f]{64}$/i.test(asked) ? asked.toLowerCase() : shaFromUrl(asked) ?? ''
 
   if (!sha && typeof args.docId === 'string' && args.docId.trim() && typeof args.field === 'string' && args.field.trim()) {
@@ -1123,6 +1225,9 @@ const LEGACY_TOOL_NAMES: Record<string, string> = {
 async function callTool(rawName: string, args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const name = LEGACY_TOOL_NAMES[rawName] ?? rawName
   if (name === 'post_rows') return postRows(args)
+  if (name === 'search_research') return searchResearch(args)
+  if (name === 'list_research_references') return listResearchImages(args)
+  if (name === 'publish_research_image') return publishResearchImage(args)
   if (name === 'read_rows') return readRows(args)
   if (name === 'find_records') return findRecords(args)
   if (name === 'put_picture') return putPicture(args)
@@ -1222,8 +1327,8 @@ async function lookTool(name: string, args: Record<string, unknown>, params: Rec
 /**
  * @route POST /api/mcp
  * @entity SYSTEM
- * @description The Council Board's MCP server, Streamable HTTP with JSON answers: post_rows, read_rows, find_records, put_picture,
- *   read_picture, list_pictures, post_board_docs, read_answers, list_open, check_visible, list_tickets, post_ticket, steer_ticket, close_ticket, put_content,
+ * @description The Council Board's MCP server, Streamable HTTP with JSON answers: post_rows, read_rows, put_picture,
+ *   find_records, read_picture, list_pictures, post_board_docs, read_answers, list_open, check_visible, list_tickets, post_ticket, steer_ticket, close_ticket, put_content,
  *   close_read, close_say, whoami, the look card (show_look, answer_look, ask_look; resources/read draws it), the live game files (put_live_files, read_live_file,
  *   list_live_files, revert_live_file, remove_live_file), and the pipeline door's nine (pipeline_status, pipeline_next, loop_checks,
  *   asset_brief, asset_verify, canon_lookup, ontology_profile, mechanic_eval, faces_lens), shaman_intake, and the
