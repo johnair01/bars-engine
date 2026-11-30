@@ -62,6 +62,19 @@ class GateTest(unittest.TestCase):
         self.assertEqual(g.check_string("Plant a seed today", "a")[0][1], "banned word")
         self.assertEqual(g.check_string("Pull a streamer", "a")[0][1], "struck word")
 
+    def test_a_multi_word_struck_stand_in_fails_as_a_phrase(self):
+        g = make([entry("elder of the north-west hall", shown_on=["a"], struck_for=["shaman elder"])])
+        out = g.check_string("The Shaman Elder sits here", "a")
+        self.assertEqual(out[0][1], "struck word")
+        self.assertEqual(g.check_string("The Elder of the north-west hall sits here", "a"), [])
+
+    def test_sect_screens_hold_the_six_elder_names_not_the_faces(self):
+        g = voice_gate.Gate()
+        for f in ("content/onboarding-story-intro.md", "public/wa/heaven-sect/levels/heaven-sect-court.json"):
+            self.assertTrue(g.screens_of(f), f)
+        self.assertEqual(len([e for e in g.lex if e["word"].startswith("elder of the ")]), 6)
+        self.assertIn("struck word", [r[1] for r in g.check_string("Shaman Elder", "sect/court")])
+
     def test_a_line_he_rewrote_fails_and_a_line_marked_by_anyone_else_does_not(self):
         bank = [{"old": "Pull  the one that fits", "new": "Pick the card that fits", "marked_by": "wendell", "at": "2026-11-17"},
                 {"old": "Some agent line here", "new": "x", "marked_by": None, "at": "2026-11-17"}]
