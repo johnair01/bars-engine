@@ -124,15 +124,15 @@ async function unholdNextLook(db: PrismaClient, now: Date): Promise<string | nul
  * Self-ticket for an empty deck (Wendell, 2026-11-30: "How will you know when a failure has happened and when you open a
  * ticket to solve it"). An idle tick with nothing ready, nothing live and no held "Next look:" to lift is the failure:
  * on 2026-11-29/30 about a dozen hourly workers reported "deck empty" and nobody acted. The tick files one ready ticket
- * a UTC day so the next worker restocks the deck instead of reporting it.
+ * an empty hour, and none while an earlier one is still open, so the next worker restocks the deck instead of reporting it.
  */
 export function deckEmptyDraft(now: Date) {
-  const day = now.toISOString().slice(0, 10)
+  const day = now.toISOString().slice(0, 13) // the UTC hour: the tick runs hourly, so one restock ticket per empty hour
   return {
     sourceKey: `deck-empty:${day}`,
-    title: `Restock the empty Claude lane (${day})`,
+    title: `Restock the empty Claude lane (${day}:00Z)`,
     brief: [
-      `The tick found nothing ready, nothing live and no held "Next look:" ticket to lift on ${day}. The deck is empty and no one has restocked it.`,
+      `The tick found nothing ready, nothing live and no held "Next look:" ticket to lift at ${day}:00Z. The deck is empty and no one has restocked it.`,
       'In six-faces-council: read the live goals with python3 council/goal_pass.py cascade, then write up to four goal-tied looks for his game as',
       'a JSON list of {goal, strand, step, brief} (each goal said, picked or live; strands he has said yes to; each brief ends in a look row with a picture)',
       'and file them with python3 council/goal_pass.py hold <file>. Then steer them ready. Name in your close why the goal pass had not filed any.',
@@ -172,9 +172,13 @@ export async function tick(db: PrismaClient, opts: { now?: Date; dry?: boolean }
         await beatLane(db, 'tick', `idle: lifted "${unheld}"`, now)
         return { ...base, fired: 0, reason: 'lifted-next-look', unheld }
       }
-      const { ticket, created } = await pushTicket(db, deckEmptyDraft(now))
-      await beatLane(db, 'tick', `deck empty: ${created ? 'filed' : 'already filed'} ${ticket.id}`, now)
-      return { ...base, fired: 0, reason: 'deck-empty', filed: ticket.id }
+      // Level-triggered (research-restock-road-commons-2026-11-26): look at the state, not the last event. One open at a time.
+      const open = await db.workTicket.findFirst({ where: { lane: TICK_LANE, sourceKey: { startsWith: 'deck-empty:' }, state: { in: ['ready', 'claimed', 'held'] } }, select: { id: true } })
+      if (!open) {
+        const { ticket } = await pushTicket(db, deckEmptyDraft(now))
+        await beatLane(db, 'tick', `deck empty: filed ${ticket.id}`, now)
+        return { ...base, fired: 0, reason: 'deck-empty', filed: ticket.id }
+      }
     }
     const reason = ready === 0 ? 'nothing-ready' : out.has(TICK_LANE) ? 'lane-dry' : cooldownOpen ? 'cooldown' : 'no-free-slot'
     await beatLane(db, 'tick', `${reason}: ${ready} ready, ${live} live`, now)

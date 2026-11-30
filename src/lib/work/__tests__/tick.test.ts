@@ -76,11 +76,12 @@ describe('orchestrator tick: the wake backstop', () => {
 })
 
 describe('empty deck: the tick files its own restock ticket', () => {
-  it('files one ready Claude-lane ticket per UTC day', () => {
+  it('files one ready Claude-lane ticket per empty hour', () => {
     const a = deckEmptyDraft(new Date('2026-11-30T03:07:00Z'))
     const b = deckEmptyDraft(new Date('2026-11-30T09:07:00Z'))
-    expect(a.sourceKey).toBe('deck-empty:2026-11-30')
-    expect(b.sourceKey).toBe(a.sourceKey)
+    expect(a.sourceKey).toBe('deck-empty:2026-11-30T03')
+    expect(b.sourceKey).toBe('deck-empty:2026-11-30T09')
+    expect(deckEmptyDraft(new Date('2026-11-30T03:52:00Z')).sourceKey).toBe(a.sourceKey)
     expect(a.lanes).toEqual(['claude'])
     expect(a.state).toBeUndefined()
   })
