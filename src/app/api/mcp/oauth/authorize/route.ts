@@ -2,13 +2,14 @@
  * Authorize endpoint of the MCP sign-in. GET checks the request, sends a signed-out visitor to /login (which returns
  * here), and shows one consent page to a signed-in bars-engine admin. POST carries the admin's answer: the consent
  * form holds a signed copy of the request bound to that admin, so only the page they were shown can approve it.
- * Anyone who is not an admin is refused, because the MCP server writes to the Council Board.
+ * Anyone who is not an admin is refused. The person picks the grant: read and write (scope `council`) or read-only
+ * (`council:read`); a request for read-only alone is offered read-only only.
  */
 import { NextRequest, NextResponse } from 'next/server'
 import { getCurrentPlayer } from '@/lib/auth'
 import {
-  createCode, oauthConfigured, pkceChallengeValid, publicOrigin, readRequest, resolveClient, resourceUrl, signRequest,
-  type AuthRequest,
+  createCode, grantsOffered, oauthConfigured, pkceChallengeValid, publicOrigin, readRequest, resolveClient, resourceUrl,
+  SCOPE, SCOPE_READ, signRequest, type AuthRequest,
 } from '@/lib/mcp-oauth'
 
 export const runtime = 'nodejs'
@@ -59,12 +60,20 @@ export async function GET(req: NextRequest) {
   if (!isAdmin(player))
     return page(403, 'Admins only', `<h1>This account is not a bars-engine admin</h1><p>Signed in as <code>${esc(player.name)}</code>. The Council Board's MCP server writes to the board, so only an admin may connect to it.</p>`)
 
-  const request: AuthRequest = { clientId: client.clientId, redirectUri, codeChallenge: challenge, state, resource }
+  // A client that asks for council:read alone is offered the read-only grant and no other.
+  const offered = grantsOffered(q.get('scope'))
+  const request: AuthRequest = { clientId: client.clientId, redirectUri, codeChallenge: challenge, state, resource, offered }
+  const who = `<code>${esc(player.name)}</code>. It returns to <code>${esc(new URL(redirectUri).host)}</code>.`
+  const buttons = offered === 'read'
+    ? `<button name="decision" value="approve_read">Connect read-only</button>`
+    : `<button name="decision" value="approve">Connect (read and write)</button><button name="decision" value="approve_read">Connect read-only</button>`
   return page(200, 'Connect to the Council Board',
     `<h1>Let <code>${esc(client.name)}</code> use the Council Board?</h1>`
-    + `<p>It will read and write board rows, pictures, tickets and live game files as <code>${esc(player.name)}</code>. It returns to <code>${esc(new URL(redirectUri).host)}</code>.</p>`
+    + (offered === 'read'
+      ? `<p>It will only read board rows, pictures, tickets, pipeline status and live game files as ${who} It cannot post, answer, steer, close or change anything.</p>`
+      : `<p>With read and write it will read and write board rows, pictures, tickets and live game files as ${who} Read-only lets it read and nothing else.</p>`)
     + `<form method="post" action="/api/mcp/oauth/authorize"><input type="hidden" name="request" value="${esc(signRequest(request, player.id))}">`
-    + `<button name="decision" value="approve">Connect</button><button class="no" name="decision" value="deny">Cancel</button></form>`)
+    + `${buttons}<button class="no" name="decision" value="deny">Cancel</button></form>`)
 }
 
 export async function POST(req: NextRequest) {
@@ -76,6 +85,11 @@ export async function POST(req: NextRequest) {
   const form = await req.formData()
   const request = readRequest(String(form.get('request') ?? ''), player.id)
   if (!request) return page(400, 'Expired', '<h1>This page expired</h1><p>Start the connection again from Claude.</p>')
-  if (form.get('decision') !== 'approve') return bounce(request.redirectUri, { error: 'access_denied', state: request.state })
-  return bounce(request.redirectUri, { code: createCode(request, player.id), state: request.state })
+  const decision = form.get('decision')
+  // The read-only grant is always allowed; the full grant only when the page that was drawn offered it.
+  if (decision === 'approve_read')
+    return bounce(request.redirectUri, { code: createCode(request, player.id, SCOPE_READ), state: request.state })
+  if (decision === 'approve' && request.offered !== 'read')
+    return bounce(request.redirectUri, { code: createCode(request, player.id, SCOPE), state: request.state })
+  return bounce(request.redirectUri, { error: 'access_denied', state: request.state })
 }

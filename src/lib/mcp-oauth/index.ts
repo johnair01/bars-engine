@@ -27,6 +27,29 @@ export const REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60
 export const CODE_TTL_SECONDS = 60
 export const REQUEST_TTL_SECONDS = 10 * 60
 export const SCOPE = 'council'
+/** Read-only grant: the board's read tools, skills and resources, and nothing that writes. */
+export const SCOPE_READ = 'council:read'
+export const SCOPES_SUPPORTED = [SCOPE, SCOPE_READ]
+export type Grant = typeof SCOPE | typeof SCOPE_READ
+
+/** What a request may be granted: `read` only when it asks for council:read alone; otherwise the person may choose either. */
+export function grantsOffered(scope: string | undefined | null): 'read' | 'both' {
+  const asked = (scope ?? '').split(/\s+/).filter(Boolean)
+  if (asked.length > 0 && asked.every((x) => x === SCOPE_READ)) return 'read'
+  return 'both'
+}
+
+/**
+ * Tools a council:read token may call. A deny-by-default list kept here, not read from each tool's readOnlyHint, so a
+ * hint added to a writing tool cannot open it. A test keeps this list and the tools' hints in step.
+ */
+export const READ_ONLY_TOOLS: readonly string[] = [
+  'read_rows', 'read_picture', 'list_pictures', 'list_tickets', 'pipeline_status', 'read_answers', 'pipeline_next',
+  'loop_checks', 'asset_brief', 'check_visible', 'asset_verify', 'list_open', 'canon_lookup', 'ontology_profile',
+  'mechanic_eval', 'faces_lens', 'shaman_intake', 'read_live_file', 'list_live_files', 'list_books', 'book_quests',
+  'whoami', 'show_look',
+]
+export const toolAllowedFor = (scope: string, tool: string): boolean => scope === SCOPE || READ_ONLY_TOOLS.includes(tool)
 
 /** The public origin. Fixed by environment so the token's audience does not move with the request's Host header. */
 export function publicOrigin(): string {
@@ -102,7 +125,7 @@ export function registerClient(meta: unknown): { ok: true; body: Record<string, 
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],
       token_endpoint_auth_method: 'none',
-      scope: SCOPE,
+      scope: SCOPES_SUPPORTED.join(' '),
     },
   }
 }
@@ -163,6 +186,8 @@ export type AuthRequest = {
   codeChallenge: string
   state?: string
   resource?: string
+  /** The grants the consent page may offer, fixed when the page is drawn and signed into the form. */
+  offered?: 'read' | 'both'
 }
 
 /** A request the consent form carries from page to POST. Bound to the person looking at it, so a stolen form is useless. */
@@ -177,24 +202,28 @@ export function readRequest(token: string, playerId: string): AuthRequest | null
     clientId: String(p.clientId), redirectUri: String(p.redirectUri), codeChallenge: String(p.codeChallenge),
     state: typeof p.state === 'string' ? p.state : undefined,
     resource: typeof p.resource === 'string' ? p.resource : undefined,
+    offered: p.offered === 'read' ? 'read' : 'both',
   }
 }
 
-export function createCode(req: AuthRequest, playerId: string): string {
-  return issue('code', { sub: playerId, cid: req.clientId, ru: req.redirectUri, cc: req.codeChallenge }, CODE_TTL_SECONDS, publicOrigin())
+export function createCode(req: AuthRequest, playerId: string, grant: Grant = SCOPE): string {
+  return issue('code', { sub: playerId, cid: req.clientId, ru: req.redirectUri, cc: req.codeChallenge, scope: grant }, CODE_TTL_SECONDS, publicOrigin())
 }
 
 export type TokenSet = { access_token: string; token_type: 'Bearer'; expires_in: number; refresh_token: string; scope: string }
 
-function tokens(playerId: string, clientId: string): TokenSet {
+function tokens(playerId: string, clientId: string, grant: Grant): TokenSet {
   return {
-    access_token: issue('at', { sub: playerId, cid: clientId, scope: SCOPE }, ACCESS_TTL_SECONDS, resourceUrl()),
+    access_token: issue('at', { sub: playerId, cid: clientId, scope: grant }, ACCESS_TTL_SECONDS, resourceUrl()),
     token_type: 'Bearer',
     expires_in: ACCESS_TTL_SECONDS,
-    refresh_token: issue('rt', { sub: playerId, cid: clientId, scope: SCOPE }, REFRESH_TTL_SECONDS, publicOrigin()),
-    scope: SCOPE,
+    refresh_token: issue('rt', { sub: playerId, cid: clientId, scope: grant }, REFRESH_TTL_SECONDS, publicOrigin()),
+    scope: grant,
   }
 }
+
+/** A token's grant. A token with no scope claim, or one this module does not know, is read-only. */
+const grantOf = (p: JwtPayload): Grant => (p.scope === SCOPE ? SCOPE : SCOPE_READ)
 
 export type Exchange = { ok: true; tokens: TokenSet } | { ok: false; error: string; description: string }
 
@@ -204,19 +233,19 @@ export function exchangeCode(code: string, verifier: string, clientId: string, r
   if (p.cid !== clientId || p.ru !== redirectUri) return { ok: false, error: 'invalid_grant', description: 'client_id or redirect_uri differs from the request' }
   if (!/^[A-Za-z0-9\-._~]{43,128}$/.test(verifier) || !verifyPkce(verifier, String(p.cc)))
     return { ok: false, error: 'invalid_grant', description: 'code_verifier does not match the code_challenge' }
-  return { ok: true, tokens: tokens(String(p.sub), clientId) }
+  return { ok: true, tokens: tokens(String(p.sub), clientId, grantOf(p)) }
 }
 
 export function exchangeRefresh(refresh: string, clientId: string): Exchange {
   const p = read(refresh, 'rt', publicOrigin())
   if (!p || p.cid !== clientId) return { ok: false, error: 'invalid_grant', description: 'the refresh token is wrong or has expired' }
-  return { ok: true, tokens: tokens(String(p.sub), clientId) }
+  return { ok: true, tokens: tokens(String(p.sub), clientId, grantOf(p)) }
 }
 
 /** The person an access token names, or null. The audience must be this MCP endpoint (RFC 8707). */
-export function verifyAccessToken(token: string): { playerId: string; clientId: string } | null {
+export function verifyAccessToken(token: string): { playerId: string; clientId: string; scope: Grant } | null {
   const p = read(token, 'at', resourceUrl())
-  return p && typeof p.sub === 'string' ? { playerId: p.sub, clientId: String(p.cid ?? '') } : null
+  return p && typeof p.sub === 'string' ? { playerId: p.sub, clientId: String(p.cid ?? ''), scope: grantOf(p) } : null
 }
 
 export function pkceChallengeValid(challenge: string): boolean {

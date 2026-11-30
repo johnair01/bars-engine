@@ -1,0 +1,68 @@
+# Council Gateway: ChatGPT as a Council environment
+
+Spec kit: `.specify/specs/council-gateway/`. ChatGPT connects straight to the existing MCP endpoint. No gateway, no
+second server, no new database. Status: server change built and tested locally; connection from ChatGPT not yet tried
+(it needs the change shipped, then Wendell's account).
+
+## Handoff for ChatGPT Plugin Creator
+
+**Endpoint:** `https://bars-engine.vercel.app/api/mcp`, MCP streamable HTTP (POST, JSON answers; GET returns 405 by
+design, no SSE stream). Protocols: 2026-07-28 and earlier on the same endpoint.
+
+**Authentication:** OAuth 2.1, authorization code with PKCE S256, public client (`token_endpoint_auth_method: none`).
+Client registration by Client ID Metadata Document or dynamic registration. Leave client ID and secret blank.
+- Protected-resource metadata: `https://bars-engine.vercel.app/.well-known/oauth-protected-resource/api/mcp`
+- Server metadata: `https://bars-engine.vercel.app/.well-known/oauth-authorization-server`
+- Authorization `/api/mcp/oauth/authorize`, token `/api/mcp/oauth/token`, registration `/api/mcp/oauth/register`
+- Scopes: `council` (read and write) and `council:read` (read only). Ask for `council`. The sign-in page requires a
+  bars-engine admin account and shows "Connect (read and write)" and "Connect read-only"; press the first.
+- Access token one hour, refresh 30 days. Credentials never go in a manifest.
+
+**Manifest and MCP config (per OpenAI's plugin docs; field names come from a summarized page, so check them against
+the Plugin Creator form):**
+
+```json
+// plugin.json
+{ "name": "council-board", "version": "0.1.0",
+  "description": "Council Board of the six Game Master faces: read the pipeline, canon and rows; post rows, pictures and tickets." }
+```
+```json
+// mcp.json
+{ "mcpServers": { "council-board": { "type": "streamable-http", "url": "https://bars-engine.vercel.app/api/mcp" } } }
+```
+
+**Skills and instructions:** do not copy them. The server publishes `six-faces` (and others) over `skills/list` and
+`skills/get`. In the plugin's instructions put one line: "At the start of a Council task, call pipeline_status and read
+the six-faces skill from this server; the server's copy is canonical." If ChatGPT does not read MCP skills (unverified),
+the fallback is to have it call `faces_lens` and `canon_lookup`, which return the same lenses and canon.
+
+**Tool inventory (37):** read: read_rows, read_picture, list_pictures, list_tickets, pipeline_status, read_answers,
+pipeline_next, loop_checks, asset_brief, check_visible, asset_verify, list_open, canon_lookup, ontology_profile,
+mechanic_eval, faces_lens, shaman_intake, read_live_file, list_live_files, list_books, book_quests, whoami, show_look.
+Write: post_rows, put_picture, post_board_docs, steer_ticket, close_ticket, put_content, post_ticket, close_read,
+close_say, put_live_files, revert_live_file, remove_live_file, answer_look, ask_look.
+(`answer_look` and `ask_look` save Wendell's own answer; the model must not call them for him.)
+
+**Operating discipline for the plugin's instructions** (instructions, not security): read freely; post rows and
+pictures only with his go-ahead in the chat; never call close_ticket, remove_live_file, revert_live_file,
+put_live_files, answer_look or ask_look without his explicit yes in the same chat; run the reach test before any
+question; questions go on the board as rows, not into chat.
+
+## Acceptance prompts
+
+- A: "Call whoami on the Council Board and list the tools you can see." Expect `signedInVia: oauth`, 37 tools.
+- B: "Call pipeline_status for strand <an existing strand> and paste the raw response." Expect real MCP output.
+- C: "Post one question row, id `cg-chatgpt-test-1`, pass `council-gateway-test`, lane `chatgpt-ios`, kind questions,
+  with options yes and no. Then read_rows it back and call check_visible." Wendell authorizes in the same message.
+  A malformed row should be refused by the server's validation.
+- D: "Generate a small image and store it with put_picture, then list_pictures." Unverified; see T008.
+- E: repeat A, B and C on the iPhone.
+
+## Known limits
+
+- ChatGPT availability on Plus, iOS use, write-call confirmations, `search`/`fetch` requirement and MCP skills or
+  resources support are not stated in the docs read. The phone test settles them.
+- `remove_live_file` asks for confirmation by elicitation, which ChatGPT may not support. `destructiveHint` is false on
+  the write tools, so ChatGPT may not ask first.
+- Claude and agents are unchanged: the council bearer token and existing `council` sign-ins keep full access.
+- Revoke by rotating `MCP_OAUTH_SECRET` (ends every sign-in, Claude's included).
