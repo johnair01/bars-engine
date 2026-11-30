@@ -41,3 +41,10 @@ export async function updatePlayerQuest(playerId: string, change: (q: QuestRecor
 export const offerFirstHarvest = (playerId: string, giftRef: string) => updatePlayerQuest(playerId, q => offer(q, { giftRef, on: today() }))
 export const takeBasket = (playerId: string) => updatePlayerQuest(playerId, q => hold(q, { on: today() }))
 export const meetFirstHarvest = (playerId: string) => updatePlayerQuest(playerId, q => meet(q, { on: today() }))
+
+/** One player's quest by player id alone, for a screen that only reads it. */
+export async function loadQuestFor(playerId: string): Promise<QuestRecord> {
+  const [{ db }, { ensureHome }] = await Promise.all([import('@/lib/db'), import('@/lib/between/store')])
+  const { home } = await ensureHome(playerId)
+  return home ? loadQuest(db, home.id, playerId) : newQuest()
+}
