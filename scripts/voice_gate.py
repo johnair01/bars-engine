@@ -105,8 +105,11 @@ class Gate:
             if exact and tok not in exact:
                 continue
             yield tok, e, "word"
-        # Multi-word entries ("clean up", "wake up") match as phrases.
+        # Multi-word entries ("clean up", "wake up") and multi-word struck_for stand-ins ("Shaman Elder") match as phrases.
         low = fold(text)
+        for spelling, e in self.struck.items():
+            if " " in spelling and re.search(r"\b" + re.escape(spelling) + r"\b", low):
+                yield spelling, e, "struck"
         for spelling, e in self.entries.items():
             if " " in spelling and re.search(r"\b" + re.escape(spelling) + r"\b", low):
                 yield spelling, e, "word"
