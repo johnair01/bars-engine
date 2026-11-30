@@ -51,8 +51,9 @@ WA.onInit().then(async () => {
   }
   // ---- book quest givers (Wendell, bqp-giver-look-3, answer A, 2026-11-30: the AQAL quadrant picks the giver) ----
   // The Forest Walk is an I quest, so a teacher who walked it gives it, on the road to your village. Move It (Gather
-  // Resources Campaign, week 2) is a We quest, so a spirit who needs it gives it, at the forest edge, standing for the
-  // person the quest reaches. Quest text is the book's (Mastering the Game of Allyship, Appendix B), quoted unaltered
+  // Resources Campaign, week 2) is a We quest, so a spirit who needs it gives it, at the forest edge. The spirit is
+  // one of the cave's elemental spirits (Wood here), not the spirit of a person; once met it evolves into a daemon
+  // (Wendell, bqp-return-visit-look-1, Steer, 2026-11-30). Quest text is the book's (Mastering the Game of Allyship, Appendix B), quoted unaltered
   // from src/lib/book-quests/mtgoa-appendix-b.json; a test checks the two copies match. The figures' own lines are
   // PLACEHOLDERS written by an agent, marked as such on screen, until Wendell writes them. Nothing is assigned until
   // the player presses to take it; walking on changes no state (positions bqp-not-today-free, bhq-tried-is-report).
@@ -70,8 +71,8 @@ WA.onInit().then(async () => {
     'Forest Spirit': {
       key: 'bq_gather-resources-2',
       mark: 'quest-giver-move-it',
-      who: 'A spirit at the forest edge',
-      line: 'People bring me nice words. I’m out of firewood.',
+      who: 'A Wood spirit at the forest edge',
+      line: 'People bring me nice words. I’m a Wood spirit, and I’m out of firewood.',
       back: 'You came back. Tell me what moved, if anything did.',
       take: 'help them',
       task: 'Transfer one real resource to someone who needs it. It has to cost you something. Capture what moved.',
@@ -98,19 +99,19 @@ WA.onInit().then(async () => {
       done: 'You have walked it once. The forest is wider than one walk.',
     },
     'Forest Spirit': {
-      'tried': 'Someone is warmer tonight. I will tell you my name.',
-      'chose-not': 'You said it straight. I can wait. I am still a person you have not met.',
-      'nothing-changed': 'Then it did not reach them yet. I am still here, and I am still cold.',
-      done: 'You met me. Ask me what it is like to stay in the cold, if you want to know.',
+      'tried': 'Someone is warmer tonight. I have grown. I am a daemon now.',
+      'chose-not': 'You said it straight. I can wait. I am still a spirit, and still low on wood.',
+      'nothing-changed': 'Then it did not reach them yet. I am still here, a spirit, and still cold.',
+      done: 'You fed a spirit, and a spirit can grow. Ask me what it is like to stay in the cold, if you want to know.',
     },
   };
-  // A spirit is a person not yet met (need-form). Once the player has reported back, the spirit stands as the person,
-  // for that player only, and the quest mark stays hidden.
-  const BECOMES_PERSON = { 'Forest Spirit': 'person-giver-move-it' };
+  // A spirit is an elemental spirit that can evolve into a daemon. Once the player has reported back, it stands as a
+  // daemon, for that player only, and the quest mark stays hidden.
+  const BECOMES_DAEMON = { 'Forest Spirit': 'daemon-giver-move-it' };
   const settled = (g) => ENDINGS.some((e) => e.id === WA.player.state[g.key]);
   const showFigure = (area, g) => {
     if (WA.player.state[g.key]) WA.room.hideLayer(g.mark);
-    if (BECOMES_PERSON[area] && settled(g)) WA.room.showLayer(BECOMES_PERSON[area]);
+    if (BECOMES_DAEMON[area] && settled(g)) WA.room.showLayer(BECOMES_DAEMON[area]);
   };
   // The quest mark (Wendell on bqp-givers-build-look-1: "We should have an animation that signals when a NPC has a
   // quest available"): a gold diamond bobs over a giver while that giver has a quest this player has not taken. The

@@ -8,11 +8,12 @@ as it stands, says what it needs and what the quest asks, before Wendell writes 
 Who: three people who have never seen the sect or the book, one at a time. Show each only the lines below, in this
 order, on a plain page. Do not explain the game.
 
-1. Spirit at the forest edge: "People bring me nice words. I'm out of firewood."
+1. Spirit at the forest edge: "People bring me nice words. I'm a Wood spirit, and I'm out of firewood."
 2. The quest card: "Transfer one real resource to someone who needs it. It has to cost you something. Capture what moved."
-3. After the report, spirit: "Someone is warmer tonight. I will tell you my name." (or the two other endings' lines)
+3. After the report, spirit: "Someone is warmer tonight. I have grown. I am a daemon now." (or the two other endings' lines)
 
 Ask each reader, in their own words, and write down the answers verbatim:
+- Is the spirit a person, or something else? (It should read as an elemental spirit, never the ghost of a person.)
 - What does the spirit need?
 - What would you do next, in real life?
 - Would you feel judged if you walked away? Which line made you feel that?

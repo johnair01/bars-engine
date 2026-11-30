@@ -515,7 +515,7 @@ for gv in LEVEL.get('givers', []):
     if not can_stamp(gv['stamp'], gx, gy): problems.append(f'{gv["label"]}: square {gx},{gy} is taken')
     stamp(gv['stamp'], gx, gy)
     QM_LAYERS[gv['id']] = [0] * N; QM_LAYERS[gv['id']][I(gx, gy - 1)] = QM_GID0   # the mark floats over the head
-    if gv.get('met_stamp'):     # the same square, drawn as the person the spirit becomes once met; the script shows it per player
+    if gv.get('met_stamp'):     # the same square, drawn as the daemon the spirit evolves into once met; the script shows it per player
         ms = BASE['stamps'][gv['met_stamp']]; MET_LAYERS[gv['id']] = [0] * N
         for dy in range(ms['h']): MET_LAYERS[gv['id']][I(gx, gy + dy)] = gid(ms['sheet'], ms['x'], ms['y'] + dy)
     keep(ax, ay, aw, ah)
@@ -590,7 +590,7 @@ layers = [tl(1, 'ground', L['ground']), tl(2, 'detail', L['detail']),
           tl(3, 'collisions', L['collisions'], [prop('collides', True)], visible=False),
           {'id': 4, 'name': 'floorLayer', 'type': 'objectgroup', 'x': 0, 'y': 0, 'opacity': 1, 'visible': True, 'draworder': 'topdown', 'objects': []}, tl(5, 'over1', L['over1']), tl(6, 'over2', L['over2']),
           *[tl(60 + k, f'quest-{gid_}', data) for k, (gid_, data) in enumerate(QM_LAYERS.items())],
-          *[tl(70 + k, f'person-{gid_}', data, visible=False) for k, (gid_, data) in enumerate(MET_LAYERS.items())],
+          *[tl(70 + k, f'daemon-{gid_}', data, visible=False) for k, (gid_, data) in enumerate(MET_LAYERS.items())],
           tl(7, 'start', L['start'], visible=False),
           *[tl(9 + k, aid, data, [prop('startLayer', True)], visible=False) for k, (aid, data) in enumerate(arrivals.items())],
           {'id': 8, 'name': 'areas', 'type': 'objectgroup', 'x': 0, 'y': 0, 'opacity': 1, 'visible': True, 'draworder': 'topdown', 'objects': areas}]
