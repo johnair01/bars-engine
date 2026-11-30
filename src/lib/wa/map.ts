@@ -67,7 +67,7 @@ export function resolveMapForPlayUri(playUri: string, editable: boolean): MapDet
   return {
     wamUrl: WA_DOJO_WAM_URL,
     authenticationMandatory: false,
-    roomName: 'Calrunian Dojo',
+    roomName: 'The Heaven Sect',
     group: 'calrunia',
     contactPage: null,
     opidLogoutRedirectUrl: null,

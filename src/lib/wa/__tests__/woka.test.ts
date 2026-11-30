@@ -164,7 +164,7 @@ describe('wa heaven sect looks', () => {
   it('reads the shipped sect catalog beside the main one, for NPCs', () => {
     const shipped = loadWokaCatalog()
     const sect = shipped.textures.filter(isSectLook)
-    expect(sect).toHaveLength(25)
+    expect(sect).toHaveLength(26)
     expect(sect.every((texture) => texture.path.startsWith('/wa/woka/sheets/sect/'))).toBe(true)
     const mainOnly = loadWokaCatalog(path.join(process.cwd(), 'public', 'wa', 'woka', 'catalog.json'), null)
     expect(mainOnly.textures.some(isSectLook)).toBe(false)
