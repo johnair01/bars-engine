@@ -1,0 +1,599 @@
+{
+ "map": "bare-mountain-proving-grounds",
+ "version": "1.0.0",
+ "cell_m": 0.25,
+ "checks": {
+  "all_destinations_reachable": "pass",
+  "stair_free_route": {
+   "reaches_all_but": [
+    "A-summit"
+   ],
+   "expected_stairs_only": [
+    "A-summit"
+   ],
+   "result": "pass"
+  },
+  "loop_width": "pass",
+  "stairs": [
+   {
+    "id": "S1",
+    "treads": 35,
+    "riser_m": 0.1715,
+    "tread_m": 0.28,
+    "ok": true
+   },
+   {
+    "id": "S2",
+    "treads": 35,
+    "riser_m": 0.1715,
+    "tread_m": 0.28,
+    "ok": true
+   },
+   {
+    "id": "S3",
+    "treads": 35,
+    "riser_m": 0.1715,
+    "tread_m": 0.28,
+    "ok": true
+   },
+   {
+    "id": "S4",
+    "treads": 35,
+    "riser_m": 0.1715,
+    "tread_m": 0.28,
+    "ok": true
+   }
+  ],
+  "ramps": [
+   {
+    "id": "R1",
+    "length_m": 20,
+    "rise_m": 2.5,
+    "grade": "1:8",
+    "ok": true
+   },
+   {
+    "id": "R2",
+    "length_m": 20,
+    "rise_m": 2.5,
+    "grade": "1:8",
+    "ok": true
+   },
+   {
+    "id": "R3",
+    "length_m": 8,
+    "rise_m": 1,
+    "grade": "1:8",
+    "ok": true
+   }
+  ],
+  "levels": [
+   {
+    "zone": "entrance",
+    "level": "L0",
+    "y": 0,
+    "ok": true
+   },
+   {
+    "zone": "lineup",
+    "level": "L0",
+    "y": 0,
+    "ok": true
+   },
+   {
+    "zone": "locomotion",
+    "level": "L0",
+    "y": 0,
+    "ok": true
+   },
+   {
+    "zone": "arena",
+    "level": "L0",
+    "y": 0.17,
+    "ok": true
+   },
+   {
+    "zone": "stillness",
+    "level": "L6",
+    "y": 6,
+    "ok": true
+   },
+   {
+    "zone": "north_terrace",
+    "level": "L6",
+    "y": 6,
+    "ok": true
+   },
+   {
+    "zone": "traversal",
+    "level": "L6",
+    "y": 6,
+    "ok": true
+   },
+   {
+    "zone": "summit",
+    "level": "L12",
+    "y": 12,
+    "ok": true
+   }
+  ],
+  "scale": {
+   "footprint_m": [
+    84,
+    60
+   ],
+   "bible_footprint_m": [
+    84,
+    60
+   ],
+   "arena_diameter_m": 24,
+   "bible_arena_m": 24
+  },
+  "walkable_area_m2": 4656
+ },
+ "routes": {
+  "from_spawn_m": {
+   "A-spawn": 0,
+   "A-orient": 4,
+   "A-plinth-1": 39.38,
+   "A-plinth-2": 34.38,
+   "A-plinth-3": 29.38,
+   "A-inspect": 32.31,
+   "A-lane-start": 18.04,
+   "A-lane-end": 40.04,
+   "A-arena-centre": 29,
+   "A-pair-a": 29.83,
+   "A-pair-b": 29.83,
+   "A-form-1": 26.22,
+   "A-form-2": 26.32,
+   "A-form-3": 36.07,
+   "A-form-4": 35.97,
+   "A-sit-1": 56.01,
+   "A-sit-2": 60.09,
+   "A-sit-3": 58.54,
+   "A-north-vista": 78.31,
+   "A-trav-kerbs": 72.41,
+   "A-summit": 81.23,
+   "A-ramp-mid": 67.35
+  },
+  "from_spawn_without_stairs_m": {
+   "A-spawn": 0,
+   "A-orient": 4,
+   "A-plinth-1": 39.38,
+   "A-plinth-2": 34.38,
+   "A-plinth-3": 29.38,
+   "A-inspect": 32.31,
+   "A-lane-start": 18.04,
+   "A-lane-end": 40.04,
+   "A-arena-centre": 29,
+   "A-pair-a": 29.83,
+   "A-pair-b": 29.83,
+   "A-form-1": 26.22,
+   "A-form-2": 26.32,
+   "A-form-3": 36.07,
+   "A-form-4": 35.97,
+   "A-sit-1": 187.11,
+   "A-sit-2": 187.76,
+   "A-sit-3": 184.01,
+   "A-north-vista": 156.87,
+   "A-trav-kerbs": 124.77,
+   "A-summit": null,
+   "A-ramp-mid": 67.35
+  },
+  "primary_loop": {
+   "length_m": 269.65,
+   "bible_says_m": 220,
+   "min_clear_width_m": 2.7,
+   "walk_time_s": 207.42,
+   "legs": [
+    {
+     "from": "A-spawn",
+     "to": "A-inspect",
+     "length_m": 32.31,
+     "min_clear_width_m": 6.7,
+     "via": []
+    },
+    {
+     "from": "A-inspect",
+     "to": "A-sit-1",
+     "length_m": 40.76,
+     "min_clear_width_m": 3.7,
+     "via": [
+      "S1"
+     ]
+    },
+    {
+     "from": "A-sit-1",
+     "to": "A-north-vista",
+     "length_m": 32.73,
+     "min_clear_width_m": 7.7,
+     "via": []
+    },
+    {
+     "from": "A-north-vista",
+     "to": "A-trav-kerbs",
+     "length_m": 34,
+     "min_clear_width_m": 2.7,
+     "via": []
+    },
+    {
+     "from": "A-trav-kerbs",
+     "to": "A-ramp-mid",
+     "length_m": 58.4,
+     "min_clear_width_m": 2.7,
+     "via": [
+      "causeway",
+      "R3",
+      "L2",
+      "R2",
+      "L1"
+     ]
+    },
+    {
+     "from": "A-ramp-mid",
+     "to": "A-lane-end",
+     "length_m": 31.41,
+     "min_clear_width_m": 3.2,
+     "via": [
+      "L1",
+      "R1"
+     ]
+    },
+    {
+     "from": "A-lane-end",
+     "to": "A-lane-start",
+     "length_m": 22,
+     "min_clear_width_m": 6.7,
+     "via": []
+    },
+    {
+     "from": "A-lane-start",
+     "to": "A-spawn",
+     "length_m": 18.04,
+     "min_clear_width_m": 6.7,
+     "via": []
+    }
+   ]
+  }
+ },
+ "edges": [
+  {
+   "id": "e1",
+   "from": "entrance",
+   "to": "arena",
+   "kind": "flat",
+   "route": "primary",
+   "length_m": 25,
+   "via_used": true
+  },
+  {
+   "id": "e2",
+   "from": "entrance",
+   "to": "lineup",
+   "kind": "flat",
+   "route": "loop",
+   "length_m": 30.66,
+   "via_used": true
+  },
+  {
+   "id": "e3",
+   "from": "entrance",
+   "to": "locomotion",
+   "kind": "flat",
+   "route": "loop",
+   "length_m": 17.62,
+   "via_used": true
+  },
+  {
+   "id": "e4",
+   "from": "lineup",
+   "to": "stillness",
+   "kind": "stair",
+   "route": "loop",
+   "length_m": 40.76,
+   "via_used": true
+  },
+  {
+   "id": "e5",
+   "from": "stillness",
+   "to": "north_terrace",
+   "kind": "flat",
+   "route": "loop",
+   "length_m": 32.73,
+   "via_used": true
+  },
+  {
+   "id": "e6",
+   "from": "north_terrace",
+   "to": "traversal",
+   "kind": "flat",
+   "route": "loop",
+   "length_m": 34,
+   "via_used": true
+  },
+  {
+   "id": "e7",
+   "from": "traversal",
+   "to": "locomotion",
+   "kind": "ramp",
+   "route": "loop",
+   "length_m": 106.74,
+   "via_used": true
+  },
+  {
+   "id": "e8",
+   "from": "stillness",
+   "to": "north_apron",
+   "kind": "stair",
+   "route": "secondary",
+   "length_m": 30.24,
+   "via_used": true
+  },
+  {
+   "id": "e9",
+   "from": "north_apron",
+   "to": "traversal",
+   "kind": "stair",
+   "route": "secondary",
+   "length_m": 29.17,
+   "via_used": true
+  },
+  {
+   "id": "e10",
+   "from": "north_apron",
+   "to": "arena",
+   "kind": "flat",
+   "route": "secondary",
+   "length_m": 16,
+   "via_used": true
+  },
+  {
+   "id": "e11",
+   "from": "lineup",
+   "to": "arena",
+   "kind": "flat",
+   "route": "secondary",
+   "length_m": 37.7,
+   "via_used": true
+  },
+  {
+   "id": "e12",
+   "from": "locomotion",
+   "to": "arena",
+   "kind": "flat",
+   "route": "secondary",
+   "length_m": 33.54,
+   "via_used": true
+  },
+  {
+   "id": "e13",
+   "from": "traversal",
+   "to": "summit",
+   "kind": "stair",
+   "route": "optional",
+   "length_m": 31.07,
+   "via_used": true
+  }
+ ],
+ "cameras": [
+  {
+   "id": "CAM-00",
+   "ortho": true,
+   "clear": true
+  },
+  {
+   "id": "CAM-01",
+   "purpose": "arrival: the loop seen from the entrance",
+   "height_above_ground_m": "outside the map (open air beyond the cliff edge)",
+   "line_of_sight": "clear",
+   "hit": null
+  },
+  {
+   "id": "CAM-02",
+   "purpose": "lineup: three figures at eye height",
+   "height_above_ground_m": 1.6,
+   "line_of_sight": "clear",
+   "hit": null
+  },
+  {
+   "id": "CAM-03",
+   "purpose": "locomotion: the lane side on",
+   "height_above_ground_m": "outside the map (open air beyond the cliff edge)",
+   "line_of_sight": "clear",
+   "hit": null
+  },
+  {
+   "id": "CAM-04",
+   "purpose": "arena: the practice floor from the north terrace",
+   "height_above_ground_m": 4.5,
+   "line_of_sight": "clear",
+   "hit": null
+  },
+  {
+   "id": "CAM-05",
+   "purpose": "stillness: the meditation circle",
+   "height_above_ground_m": 3.5,
+   "line_of_sight": "clear",
+   "hit": null
+  },
+  {
+   "id": "CAM-06",
+   "purpose": "traversal: kerbs, block, stair to the summit",
+   "height_above_ground_m": 10,
+   "line_of_sight": "clear",
+   "hit": null
+  },
+  {
+   "id": "CAM-07",
+   "purpose": "summit: the view back over the grounds",
+   "height_above_ground_m": 1.6,
+   "line_of_sight": "clear",
+   "hit": null
+  },
+  {
+   "id": "CAM-08",
+   "purpose": "ramp path: the switchback from the lane",
+   "height_above_ground_m": "outside the map (open air beyond the cliff edge)",
+   "line_of_sight": "clear",
+   "hit": null
+  }
+ ],
+ "anchors": [
+  {
+   "id": "A-spawn",
+   "y": 0,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-orient",
+   "y": 0,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-plinth-1",
+   "y": 0.17,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-plinth-2",
+   "y": 0.17,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-plinth-3",
+   "y": 0.17,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-inspect",
+   "y": 0,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-lane-start",
+   "y": 0,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-lane-end",
+   "y": 0,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-arena-centre",
+   "y": 0.17,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-pair-a",
+   "y": 0.17,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-pair-b",
+   "y": 0.17,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-form-1",
+   "y": 0.17,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-form-2",
+   "y": 0.17,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-form-3",
+   "y": 0.17,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-form-4",
+   "y": 0.17,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-sit-1",
+   "y": 6,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-sit-2",
+   "y": 6,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-sit-3",
+   "y": 6,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-north-vista",
+   "y": 6,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-trav-kerbs",
+   "y": 6,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-summit",
+   "y": 12,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-ramp-mid",
+   "y": 2.5,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  }
+ ],
+ "failures": [],
+ "result": "pass"
+}
