@@ -34,3 +34,10 @@ describe('first quest state', () => {
     expect(asQuest({ state: 'bogus', history: 'x' }).state).toBe('none')
   })
 })
+
+describe('the Elder offer line', () => {
+  it('holds the line Wendell picked on ffl-elder-words-2', async () => {
+    const { ELDER_OFFER_LINE } = await import('../quest-state')
+    expect(ELDER_OFFER_LINE).toBe('Come in off the path. Your crop came up, so set this basket by the door and fill it from your bed. The pot in the hall is empty until you bring something.')
+  })
+})
