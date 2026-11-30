@@ -453,6 +453,19 @@ def main():
     rx, ry = (int(v) for v in res.split('x')); sc.render.resolution_x, sc.render.resolution_y = rx, ry
     sc.view_settings.view_transform = 'AgX'; sc.render.filepath = os.path.join(out, f'{name}.png')
     bpy.ops.render.render(write_still=True)
+    if '--phone' in argv and card.get('phone'):  # a 390 x 844 frame at a 1.6 m eye, 26 mm on a 36 mm sensor; the silhouette box is measured from alpha
+        import numpy as np
+        ph = card['phone']; g.hide_render = True
+        pcam = bpy.data.objects.new('phone', bpy.data.cameras.new('phone')); pcam.data.lens = 26; pcam.data.sensor_fit = 'HORIZONTAL'; pcam.data.sensor_width = 36
+        pcam.location = B(ph.get('x', 0), 1.6, ph['dist'] + ph.get('d', 0) / 2); sc.collection.objects.link(pcam)
+        pl = Vector(B(0, ph.get('look_h', 2.0), 0)); pcam.rotation_euler = (pl - pcam.location).to_track_quat('-Z', 'Y').to_euler()
+        keep = (sc.camera, sc.render.resolution_x, sc.render.resolution_y, sc.render.film_transparent, sc.render.image_settings.color_mode, sc.render.filepath)
+        sc.camera = pcam; sc.render.resolution_x, sc.render.resolution_y = 390, 844; sc.render.film_transparent = True; sc.render.image_settings.color_mode = 'RGBA'
+        sc.render.filepath = os.path.join(out, f'{name}-phone.png'); bpy.ops.render.render(write_still=True)
+        im = bpy.data.images.load(sc.render.filepath); a = np.array(im.pixels[:]).reshape(844, 390, 4)[:, :, 3] > 0.5  # rows run bottom to top
+        ys, xs_ = np.where(a); report['phone'] = {'frame': [390, 844], 'bbox': [int(xs_.min()), int(844 - 1 - ys.max()), int(xs_.max()), int(844 - 1 - ys.min())], 'dist_m': ph['dist']}
+        bpy.data.images.remove(im); sc.camera, sc.render.resolution_x, sc.render.resolution_y, sc.render.film_transparent, sc.render.image_settings.color_mode, sc.render.filepath = keep
+        g.hide_render = False
     # count and check what was built
     tris, parts, lo, hi = 0, 0, Vector((1e9,) * 3), Vector((-1e9,) * 3)
     dg = bpy.context.evaluated_depsgraph_get()

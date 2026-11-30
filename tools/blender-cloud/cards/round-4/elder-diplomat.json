@@ -1,0 +1,38 @@
+{
+ "name": "elder-diplomat",
+ "says": "The East Elder's house, Diplomat, the tea room and guest rooms, doors lit (14 m by 10 m room, closed shell: the door is painted, interiors are not built).",
+ "pieces": [
+  {
+   "kind": "hall",
+   "at": [
+    0,
+    0
+   ],
+   "w": 13,
+   "d": 9,
+   "ph": 2.5,
+   "stage": "full",
+   "through": false,
+   "openFront": false,
+   "lit": true
+  }
+ ],
+ "camera": {
+  "from": [
+   15.9,
+   22.0,
+   11.4
+  ],
+  "look": [
+   0,
+   0,
+   1.7600000000000002
+  ],
+  "lens": 35
+ },
+ "phone": {
+  "dist": 12,
+  "d": 9,
+  "look_h": 1.76
+ }
+}
