@@ -49,4 +49,51 @@ WA.onInit().then(async () => {
       say('fh-lit', 'Lit. It stays lit for you.', 6000);
     });
   }
+  // ---- book quest givers (Wendell, bqp-giver-look-3, answer A, 2026-11-30: the AQAL quadrant picks the giver) ----
+  // The Forest Walk is an I quest, so a teacher who walked it gives it, on the road to your village. Move It (Gather
+  // Resources Campaign, week 2) is a We quest, so a spirit who needs it gives it, at the forest edge, standing for the
+  // person the quest reaches. Quest text is the book's (Mastering the Game of Allyship, Appendix B), quoted unaltered
+  // from src/lib/book-quests/mtgoa-appendix-b.json; a test checks the two copies match. The figures' own lines are
+  // PLACEHOLDERS written by an agent, marked as such on screen, until Wendell writes them. Nothing is assigned until
+  // the player presses to take it; walking on changes no state (positions bqp-not-today-free, bhq-tried-is-report).
+  const GIVERS = {
+    'Village Teacher': {
+      key: 'bq_forest-walk',
+      who: 'Village teacher',
+      line: 'I walked blind for years. Name the one that jumps first, and come tell me.',
+      back: 'You came back. Which one jumped first today?',
+      take: 'take The Forest Walk',
+      task: 'Once a day, after a moment where you tried to help, name which daemon was running in you. Just name it. Don’t manage it.',
+      source: 'The Forest Walk, Mastering the Game of Allyship, Appendix B',
+    },
+    'Forest Spirit': {
+      key: 'bq_gather-resources-2',
+      who: 'A spirit at the forest edge',
+      line: 'People bring me nice words. I’m out of firewood.',
+      back: 'You came back. Tell me what moved, if anything did.',
+      take: 'help them',
+      task: 'Transfer one real resource to someone who needs it. It has to cost you something. Capture what moved.',
+      source: 'Gather Resources Campaign, week 2, Mastering the Game of Allyship, Appendix B',
+    },
+  };
+  const PLACEHOLDER = ' (placeholder words)';
+  for (const [area, g] of Object.entries(GIVERS)) {
+    let action = null;
+    WA.room.area.onEnter(area).subscribe(() => {
+      const held = WA.player.state[g.key] === 'held';
+      say('bq-giver', `${g.who}${PLACEHOLDER}: ${held ? g.back : g.line}`, 14000);
+      if (held) return;
+      action = WA.ui.displayActionMessage({
+        message: `Press SPACE to ${g.take}. Or walk on: nothing is lost.`,
+        callback: async () => {
+          await WA.player.state.saveVariable(g.key, 'held', { persist: true, public: false, scope: 'world' });
+          say('bq-giver', `${g.task} (${g.source})`, 20000);
+        },
+      });
+    });
+    WA.room.area.onLeave(area).subscribe(() => {
+      if (action) { action.remove(); action = null; }
+      WA.ui.banner.closeBanner().catch(() => {});
+    });
+  }
 });
