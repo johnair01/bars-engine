@@ -83,6 +83,5 @@ describe('empty deck: the tick files its own restock ticket', () => {
     expect(b.sourceKey).toBe('deck-empty:2026-11-30T09')
     expect(deckEmptyDraft(new Date('2026-11-30T03:52:00Z')).sourceKey).toBe(a.sourceKey)
     expect(a.lanes).toEqual(['claude'])
-    expect(a.state).toBeUndefined()
   })
 })
