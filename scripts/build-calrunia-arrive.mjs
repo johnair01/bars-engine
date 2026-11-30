@@ -13,10 +13,12 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(path.join(root, p), 'utf8');
 const inline = (code) => code.replace(/<\/script/gi, '<\\/script');
 
-const passportTs = ts.transpileModule(read('src/lib/passport/passport.ts'), {
-  compilerOptions: { target: ts.ScriptTarget.ES2019, module: ts.ModuleKind.CommonJS },
-}).outputText;
-const check = `(function () { var exports = {}, module = { exports: exports };\n${passportTs}\nwindow.__calruniaPassportCheck = module.exports; })();`;
+const cjs = (p) => ts.transpileModule(read(p), { compilerOptions: { target: ts.ScriptTarget.ES2019, module: ts.ModuleKind.CommonJS } }).outputText;
+// passport.ts imports gainQi from the cultivation sheet (no imports of its own), so the page carries that module too and
+// answers passport.ts's require() for it. Without it the page throws on load and shows nothing.
+const check = `(function () { var sheet = (function () { var exports = {}, module = { exports: exports };\n${cjs('src/lib/cultivation/sheet.ts')}\nreturn module.exports; })();
+var require = function (id) { if (id === "@/lib/cultivation/sheet") return sheet; throw new Error("arrive page: no module " + id); };
+var exports = {}, module = { exports: exports };\n${cjs('src/lib/passport/passport.ts')}\nwindow.__calruniaPassportCheck = module.exports; })();`;
 const demo = JSON.stringify(JSON.parse(read('fixtures/passport/valid/chapter1-sprout.json')));
 
 const css = `

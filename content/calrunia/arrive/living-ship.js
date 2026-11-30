@@ -72,6 +72,10 @@ const LINES = {
   refused: "Your passport didn’t come through this link, so you’ve arrived with what this phone already holds. The ship is yours all the same.",
 };
 
+// A stranger with no passport gets a way forward with the greeting: the WAVE room, where the first spirit is made.
+const NEXT = { none: 1, unreadable: 1, refused: 1 };
+const greetLink = () => (NEXT[state.status] ? { href: "/ontology-game/cave", text: "Start in the WAVE room" } : undefined);
+
 // ---- page --------------------------------------------------------------------------------------------------------------
 const rootEl = document.getElementById("arrive-root"), canvas = document.getElementById("arrive-scene");
 const bubble = document.createElement("div"); bubble.className = "arr-bubble"; bubble.setAttribute("role", "status"); bubble.hidden = true; rootEl.appendChild(bubble);
@@ -403,7 +407,7 @@ const ACTS = {
   },
   chamber(c) { say(c.group.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 2.2, 0)), leadName, c.ch.label ? "This room grew from “" + c.ch.label + "”." : "This room grew from something you worked through."); },
   spirit(S) {
-    if (S === leader) { say(S.pos, leadName, LINES[state.status] || LINES.returning); return; }
+    if (S === leader) { say(S.pos, leadName, LINES[state.status] || LINES.returning, greetLink()); return; }
     say(S.pos, S.sp.name, S.haunt ? S.haunt.says : "I live here now.");
   },
 };
@@ -501,7 +505,7 @@ function aimCamera(dt, snap) {
 }
 
 // ---- the first minute: the spirit comes to the door, speaks, then leads you over the stones -----------------------------
-const clock = new THREE.Clock(); let t = 0;
+const clock = new THREE.Clock(); let t = 0, greeted = false;
 const UP = new THREE.Vector3(0, 1, 0), qWant = new THREE.Quaternion(), tmp = new THREE.Vector3();
 function moveToward(pos, to, speed, dt) { tmp.subVectors(to, pos); const d = tmp.length(); if (d < 1e-3) return 0; pos.addScaledVector(tmp, Math.min(1, speed * dt / d)); return d; }
 function faceGroup(g, dx, dz, dt, rate = 8, off = 0) { if (Math.abs(dx) + Math.abs(dz) < 1e-4) return; qWant.setFromAxisAngle(UP, Math.atan2(dx, dz) + off); g.quaternion.rotateTowards(qWant, rate * dt); }
@@ -524,11 +528,13 @@ function frame() {
   player.pos.y += (heightAt(player.pos.x, player.pos.z) - player.pos.y) * damp(12, dt);
   player.group.position.copy(player.pos);
   if (player.mixer) player.mixer.update(dt);
+  // no spirit to greet a stranger: the ship itself says where to begin, once, and again when its bud is tapped
+  if (!leader && NEXT[state.status] && !greeted && t > 2.5) { greeted = true; say(budAnchor(), null, LINES[state.status], greetLink()); }
   // the leading spirit
   if (leader) {
     const P = player.pos;
     if (leader.mode === "wait" && t > 1.0) { leader.mode = "come"; leader.to.set(0.9, 1.1, ZW - 1.4); if (START) { leader.mode = "follow"; leader.pos.set(P.x + 1.4, 1.2, P.z - 1); } }
-    if (leader.mode === "come" && moveToward(leader.pos, leader.to, 3.2, dt) < 0.05) { leader.mode = "greet"; if (!speaker) say(leader.pos, leadName, LINES[state.status] || LINES.returning); }
+    if (leader.mode === "come" && moveToward(leader.pos, leader.to, 3.2, dt) < 0.05) { leader.mode = "greet"; if (!speaker) say(leader.pos, leadName, LINES[state.status] || LINES.returning, greetLink()); }
     if (leader.mode === "greet" && (player.route.length || (state.bubble === null && t > 4))) leader.mode = "follow";
     if (leader.mode === "follow") {
       // a step ahead of you on the way you are walking, else at your side
