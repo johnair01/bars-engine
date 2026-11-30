@@ -165,6 +165,7 @@ if LEVEL.get('givers'):
     add_sheet('questmark', _qm, 'tiles/questmark.png')
     tilesets[-1]['tiles'] = [{'id': 0, 'animation': [{'tileid': j, 'duration': 160} for j in (0, 1, 2, 3)]}]
 QM_LAYERS = {}    # giver id -> layer data holding its mark
+FIG_LAYERS = []   # (name, data, visible): figures that change once met
 
 def gid(sheet, x, y):
     s = sheets[sheet]; return s['gid0'] + y * s['cols'] + x
@@ -512,7 +513,19 @@ for gv in LEVEL.get('givers', []):
     gx, gy = gv['at']
     ax, ay, aw, ah = gv['area']
     if not can_stamp(gv['stamp'], gx, gy): problems.append(f'{gv["label"]}: square {gx},{gy} is taken')
-    stamp(gv['stamp'], gx, gy)
+    if gv.get('met_stamp'):
+        # a giver who changes once met draws on two layers of its own: the spirit, shown; the person, hidden until the
+        # player has reported back (the court script swaps them). Collision stays the same square.
+        for key, nm, vis in (('spirit', gv['stamp'], True), ('person', gv['met_stamp'], False)):
+            data = [0] * N
+            for dy in range(BASE['stamps'][nm]['h']):
+                data[I(gx, gy + dy)] = gid(BASE['stamps'][nm]['sheet'], BASE['stamps'][nm]['x'], BASE['stamps'][nm]['y'] + dy)
+            FIG_LAYERS.append((f'{key}-{gv["id"]}', data, vis))
+        for dy in range(BASE['stamps'][gv['stamp']]['h']):
+            taken[I(gx, gy + dy)] = True
+            if dy >= BASE['stamps'][gv['stamp']].get('over_rows', 0): block(gx, gy + dy)
+    else:
+        stamp(gv['stamp'], gx, gy)
     QM_LAYERS[gv['id']] = [0] * N; QM_LAYERS[gv['id']][I(gx, gy - 1)] = QM_GID0   # the mark floats over the head
     keep(ax, ay, aw, ah)
     zones.append((gv['label'], ax, ay, aw, ah, {'role': gv['id'], 'quest': gv['quest'], 'giver': gv['giver']}))
@@ -585,6 +598,7 @@ areas = [{'id': i + 1, 'name': name, 'type': 'area', 'x': x * T, 'y': y * T, 'wi
 layers = [tl(1, 'ground', L['ground']), tl(2, 'detail', L['detail']),
           tl(3, 'collisions', L['collisions'], [prop('collides', True)], visible=False),
           {'id': 4, 'name': 'floorLayer', 'type': 'objectgroup', 'x': 0, 'y': 0, 'opacity': 1, 'visible': True, 'draworder': 'topdown', 'objects': []}, tl(5, 'over1', L['over1']), tl(6, 'over2', L['over2']),
+          *[tl(70 + k, nm, data, visible=vis) for k, (nm, data, vis) in enumerate(FIG_LAYERS)],
           *[tl(60 + k, f'quest-{gid_}', data) for k, (gid_, data) in enumerate(QM_LAYERS.items())],
           tl(7, 'start', L['start'], visible=False),
           *[tl(9 + k, aid, data, [prop('startLayer', True)], visible=False) for k, (aid, data) in enumerate(arrivals.items())],
@@ -592,7 +606,7 @@ layers = [tl(1, 'ground', L['ground']), tl(2, 'detail', L['detail']),
 if FH:
     layers[4:4] = [tl(40, 'glow', L['glow'])] + [tl(41 + k - 1, f'lit{k}', LIT[k], visible=False) for k in sorted(LIT)]   # after floorLayer, before over1
 tmj = {'compressionlevel': -1, 'height': H, 'width': W, 'infinite': False, 'orientation': 'orthogonal', 'renderorder': 'right-down',
-       'tiledversion': '1.10.2', 'tileheight': T, 'tilewidth': T, 'type': 'map', 'version': '1.10', 'nextlayerid': (60 + len(QM_LAYERS)) if QM_LAYERS else 50 if FH else 9 + len(arrivals),
+       'tiledversion': '1.10.2', 'tileheight': T, 'tilewidth': T, 'type': 'map', 'version': '1.10', 'nextlayerid': (70 + len(FIG_LAYERS)) if QM_LAYERS else 50 if FH else 9 + len(arrivals),
        'nextobjectid': len(areas) + 1, 'layers': layers, 'tilesets': tilesets,
        'properties': [prop('mapName', LEVEL['title']), *([prop('script', FH['script'])] if FH else []),
                       prop('mapDescription', 'The Heaven Sect, first 2D map: labelled meeting rooms and doors to other maps. Art: Ninja Adventure Asset Pack (Pixel-boy and AAA), CC0.'),
@@ -644,7 +658,8 @@ for (x, y, tint) in people:                 # staff at their desks
 for name in ('over1', 'over2'):
     for i, g in enumerate(L[name]):
         if g: canvas.alpha_composite(tile_img(g), ((i % W) * T, (i // W) * T))
-for data in QM_LAYERS.values():
+MET = '--met' in args    # picture only: draw the figures as a player who has reported back sees them (no quest mark)
+for data in [d for nm, d, v in FIG_LAYERS if v != MET] + ([] if MET else list(QM_LAYERS.values())):
     for i, g in enumerate(data):
         if g: canvas.alpha_composite(tile_img(g), ((i % W) * T, (i // W) * T))
 canvas.convert('RGB').save(os.path.join(OUT, f'{MAP}-render.png'))

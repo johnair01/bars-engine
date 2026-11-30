@@ -94,3 +94,26 @@ describe('the quest mark (Wendell on bqp-givers-build-look-1: a quest-available 
     expect(script).toMatch(/WA\.room\.hideLayer\(g\.mark\)/)
   })
 })
+
+describe('the return visit (Wendell, bqp-givers-build-look-2, answer A)', () => {
+  const tmj = JSON.parse(readFileSync(path.join(COURT, 'heaven-sect-court.tmj'), 'utf8'))
+  const script = readFileSync(path.join(COURT, 'heaven-sect-court.js'), 'utf8')
+
+  it('draws the forest spirit and the person it becomes on two layers, the person hidden until met', () => {
+    const spirit = tmj.layers.find((l: { name: string }) => l.name === 'spirit-giver-move-it')
+    const person = tmj.layers.find((l: { name: string }) => l.name === 'person-giver-move-it')
+    expect(spirit.visible).toBe(true)
+    expect(person.visible).toBe(false)
+    expect(spirit.data.filter((g: number) => g > 0)).toHaveLength(2)
+    expect(person.data.filter((g: number) => g > 0)).toHaveLength(2)
+    expect(script).toContain("spirit: 'spirit-giver-move-it'")
+    expect(script).toContain("person: 'person-giver-move-it'")
+  })
+
+  it('lets a holder report back, saves met, and counts "nothing changed" and "I chose not to" with no penalty', () => {
+    expect(script).toMatch(/saveVariable\(g\.key, 'met'/)
+    expect(script).toContain('“Nothing changed” and “I chose not to” count')
+    expect(script).toMatch(/hideLayer\(g\.spirit\)/)
+    expect(script).toMatch(/showLayer\(g\.person\)/)
+  })
+})

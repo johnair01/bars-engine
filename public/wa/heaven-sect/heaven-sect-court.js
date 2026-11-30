@@ -63,6 +63,8 @@ WA.onInit().then(async () => {
       who: 'Village teacher',
       line: 'I walked blind for years. Name the one that jumps first, and come tell me.',
       back: 'You came back. Which one jumped first today?',
+      report: 'tell them which one jumped',
+      met: 'Thank you for telling me. Come back any day you want to name another.',
       take: 'take The Forest Walk',
       task: 'Once a day, after a moment where you tried to help, name which daemon was running in you. Just name it. Don’t manage it.',
       source: 'The Forest Walk, Mastering the Game of Allyship, Appendix B',
@@ -73,6 +75,10 @@ WA.onInit().then(async () => {
       who: 'A spirit at the forest edge',
       line: 'People bring me nice words. I’m out of firewood.',
       back: 'You came back. Tell me what moved, if anything did.',
+      report: 'tell them what moved',
+      met: 'You came back. I am not only a spirit now. Thank you, I have wood.',
+      person: 'person-giver-move-it',
+      spirit: 'spirit-giver-move-it',
       take: 'help them',
       task: 'Transfer one real resource to someone who needs it. It has to cost you something. Capture what moved.',
       source: 'Gather Resources Campaign, week 2, Mastering the Game of Allyship, Appendix B',
@@ -82,13 +88,35 @@ WA.onInit().then(async () => {
   // The quest mark (Wendell on bqp-givers-build-look-1: "We should have an animation that signals when a NPC has a
   // quest available"): a gold diamond bobs over a giver while that giver has a quest this player has not taken. The
   // map draws it on its own layer; hiding it is local to this player.
+  // The return visit (Wendell, bqp-givers-build-look-2, answer A: "Yes, ship it and build the return visit"): a player who
+  // holds a quest and comes back may report what happened. Any report counts, including "nothing changed" and "I chose
+  // not to" (positions bhq-tried-is-report, bhq-named-endings: no penalty). Reporting sets the quest to 'met'; the
+  // spirit then shows as the person the quest reached (the person's layer replaces the spirit's, for this player).
+  const showMet = (g) => {
+    if (!g.person) return;
+    WA.room.hideLayer(g.spirit);
+    WA.room.showLayer(g.person);
+  };
   for (const [area, g] of Object.entries(GIVERS)) {
     let action = null;
-    if (WA.player.state[g.key] === 'held') WA.room.hideLayer(g.mark);
+    const state0 = WA.player.state[g.key];
+    if (state0 === 'held' || state0 === 'met') WA.room.hideLayer(g.mark);
+    if (state0 === 'met') showMet(g);
     WA.room.area.onEnter(area).subscribe(() => {
-      const held = WA.player.state[g.key] === 'held';
-      say('bq-giver', `${g.who}${PLACEHOLDER}: ${held ? g.back : g.line}`, 14000);
-      if (held) return;
+      const state = WA.player.state[g.key];
+      say('bq-giver', `${g.who}${PLACEHOLDER}: ${state === 'met' ? g.met : state === 'held' ? g.back : g.line}`, 14000);
+      if (state === 'met') return;
+      if (state === 'held') {
+        action = WA.ui.displayActionMessage({
+          message: `Press SPACE to ${g.report}. “Nothing changed” and “I chose not to” count. Or walk on.`,
+          callback: async () => {
+            await WA.player.state.saveVariable(g.key, 'met', { persist: true, public: false, scope: 'world' });
+            showMet(g);
+            say('bq-giver', `${g.who}${PLACEHOLDER}: ${g.met}`, 14000);
+          },
+        });
+        return;
+      }
       action = WA.ui.displayActionMessage({
         message: `Press SPACE to ${g.take}. Or walk on: nothing is lost.`,
         callback: async () => {
