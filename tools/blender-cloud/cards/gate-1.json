@@ -1,0 +1,5 @@
+{"name": "gate-1",
+ "says": "The mountain gate: a red three-bay paifang on a paved approach, a gate hall behind it you walk through.",
+ "pieces": [{"kind": "paifang", "at": [0, 0], "w": 7, "h": 4.6, "stage": "full"},
+            {"kind": "hall", "at": [0, -9], "w": 9, "d": 5, "stage": "full", "through": true}],
+ "camera": {"from": [8, 13, 3.2], "look": [0, -3, 3.2], "lens": 32}}
