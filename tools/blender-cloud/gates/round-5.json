@@ -1,0 +1,68 @@
+{
+ "round": "round-5: the six Elders' houses read apart (per-face dress), after his b on bge-places-look-3",
+ "written": "2026-12-01, before any dress knob or card change of this round",
+ "rules": {
+  "R1-R8": "every round-4 rule still holds for the six Elders' houses, unchanged. Dress must stay inside the envelope: same footprint, same height, same triangle budget.",
+  "D1 whole-house colour": "on the phone render, the mean colour (0 to 255 RGB, silhouette pixels) of every pair of the six Elders' houses differs by at least 25",
+  "D2 roof colour": "on the phone render, the mean colour of the top 40 percent of each silhouette (the roof) differs by at least 25 for every pair of the six",
+  "D3 the face's own colour": "each card's dress.mark equals its court's col in public/sect/heaven/layout.js COURTS (the canon colour of that face)",
+  "D4 file size": "each GLB at most 2.5 MB, so tinted textures do not bloat the game download"
+ },
+ "dress_knobs": "a card piece may carry dress: {wall, roof, col, base, mark, rail}. wall tints the plaster, roof the tile, col the columns, base the plinth, mark hangs a banner in the face's colour on the front, rail (-1 or 1) puts a low rail on that side.",
+ "places": {
+  "elder-shaman": {
+   "room": "elder",
+   "Wd": 14,
+   "D": 10,
+   "Ht": 3.2,
+   "phone_dist": 12
+  },
+  "elder-challenger": {
+   "room": "elder-challenger",
+   "Wd": 14,
+   "D": 10,
+   "Ht": 3.6,
+   "phone_dist": 12
+  },
+  "elder-regent": {
+   "room": "elder-regent",
+   "Wd": 14,
+   "D": 10,
+   "Ht": 3.4,
+   "phone_dist": 12
+  },
+  "elder-architect": {
+   "room": "elder-architect",
+   "Wd": 14,
+   "D": 10,
+   "Ht": 4.4,
+   "phone_dist": 12
+  },
+  "elder-diplomat": {
+   "room": "elder-diplomat",
+   "Wd": 14,
+   "D": 10,
+   "Ht": 3.2,
+   "phone_dist": 12
+  },
+  "elder-sage": {
+   "room": "elder-sage",
+   "Wd": 10,
+   "D": 8,
+   "Ht": 3.0,
+   "phone_dist": 12
+  }
+ },
+ "courts": {
+  "elder-shaman": "shaman",
+  "elder-challenger": "challenger",
+  "elder-regent": "regent",
+  "elder-architect": "architect",
+  "elder-diplomat": "diplomat",
+  "elder-sage": "sage"
+ },
+ "not_covered": [
+  "Whether each house reads as its Elder's to his eye: the numbers say the houses differ, not that the difference means the right thing.",
+  "The interiors and the door."
+ ]
+}
