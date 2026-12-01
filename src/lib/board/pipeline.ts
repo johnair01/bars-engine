@@ -255,8 +255,9 @@ export type NextStage = { stage: string; gate: string; command: string | null; s
 export type Standing = {
   strand: string
   sheet: { path: string; found: boolean }
-  /** The strand's spec kit in the store: the folder, and which of spec.md, plan.md and tasks.md it holds. */
-  spec: { folder: string; found: string[] }
+  /** The strand's spec kit in the store: the folder, which of spec.md, plan.md and tasks.md it holds, and the handoff
+   * an agent picks the work up from when the kit carries one. */
+  spec: { folder: string; found: string[]; handoff: string | null }
   stage: { id: string; source: string } | null
   signed: SignedLine[]
   gaps: Gap[]
@@ -339,6 +340,11 @@ async function standingOf(strand: string): Promise<{ status: Standing; deft: Loo
     for (const b of signedBullets(text))
       signed.push({ stage: b.stage, line: `- ${b.stage}: ${b.rest}`, date: b.date, source: `${path}:${b.at}` })
   }
+  // The handoff travels with the kit but never counts toward a stage: it carries the steps an agent takes next, not one
+  // of his Signed lines. pipeline_status names it so a session finds the brief without a checkout.
+  const handoffPath = `${specFolder}/handoff.md`
+  const handoffFound = Boolean(await readText(handoffPath))
+  if (handoffFound) specFiles.push(handoffPath)
 
   const order = pipeline.stages.map((s) => s.id)
   let stage: Standing['stage'] = null
@@ -374,7 +380,7 @@ async function standingOf(strand: string): Promise<{ status: Standing; deft: Loo
     status: {
       strand,
       sheet: { path: sheetPath, found: Boolean(sheetText) },
-      spec: { folder: specFolder, found: specFound },
+      spec: { folder: specFolder, found: specFound, handoff: handoffFound ? handoffPath : null },
       stage,
       signed,
       gaps,
@@ -411,6 +417,9 @@ export function statusLines(s: Standing): string[] {
   out.push(s.spec.found.length
     ? `spec: ${s.spec.folder} (${s.spec.found.join(', ')})`
     : `spec: ${s.spec.folder} (not in the store)`)
+  out.push(s.spec.handoff
+    ? `handoff: ${s.spec.handoff}`
+    : `handoff: none (${s.spec.folder}/handoff.md not in the store)`)
   out.push(s.stage
     ? `stage: ${s.stage.id} (signed, ${s.stage.source})`
     : `stage: none signed (${s.sheet.path})`)
