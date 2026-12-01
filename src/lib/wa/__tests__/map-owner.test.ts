@@ -38,9 +38,9 @@ describe('WorkAdventure worlds name an owner', () => {
     expect(hasWam, `${name} is owned by the ${owner as Owner}`).toBe(owner === 'editor')
   })
 
-  it('the workroom is the only world the client may edit', () => {
+  it('the client may edit the workroom and the dojo the owner handed to the editor, and no generated world', () => {
     const editable = worlds.filter(w => ownerOf(w.folder).owner === 'editor').map(w => w.name)
-    expect(editable).toEqual(['workroom'])
+    expect(editable).toEqual(['calrunian-dojo', 'workroom'])
   })
 
   it("the workroom's WAM points at its own map", () => {
