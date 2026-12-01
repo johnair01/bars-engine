@@ -545,6 +545,14 @@ export function cordGLSL(C) { const f = v => v.toFixed(4), v2 = a => `vec2(${f(a
     float xl = mix(${f(C.va[0])}, ${f(C.vl[0])}, (p.y - ${f(C.va[1])}) / ${f(C.vl[1] - C.va[1])}), xr = mix(${f(C.va[0])}, ${f(C.vr[0])}, (p.y - ${f(C.va[1])}) / ${f(C.vr[1] - C.va[1])});
     if (p.y > ${f(C.va[1])} && p.x > xl && p.x < xr) return 0.0; if (p.x >= xr && p.x < xr + ${f(C.lw)}) return 1.0; if (p.x <= xl && p.x > xl - ${f(C.lw)}) return 1.0; return -1.0; }
   const vec3 lsCordC = vec3(${f(c.r)}, ${f(c.g)}, ${f(c.b)});`; }
+// Round 3A's collar: the dark band of the lapels carries on up round the sides and back of the neck to `top`, a stand
+// collar (Wendell 2026-12-01: "the cloth that should be going up the neck in the reference isn't"). Outside the V it is
+// painted the lapel's slate on Vesper's neck; `col` is the lapel as rendered, `soft` the edge.
+export function collarParams() { return Object.assign({ top: 1.44, soft: 0.003, col: '#4a4b52', front: 0.04 }, globalThis.DR_COLLAR || {}); }
+function collarGLSL() { if (globalThis.DR_COLLAR === false || globalThis.DR_CORD === false) return ''; const C = collarParams(), c = new THREE.Color(C.col);
+  return `
+        { float vq = lsVee(vRest); bool front = vRest.z > ${C.front.toFixed(4)} && vq < 0.5 && vq > -0.5;
+          if (!front) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)}), 1.0 - smoothstep(${(C.top - C.soft).toFixed(4)}, ${C.top.toFixed(4)}, vRest.y)); }`; }
 // Vesper's own stand collar sits above the A2 neckline, which Round 3A draws open to the skin: it is painted as his neck
 export function paintNeck(F, R) {
   const B = F.lm.bw;
@@ -570,8 +578,8 @@ export function paintNeck(F, R) {
         float lsW = clamp((vNeck - 0.25) / 0.75, 0.0, 1.0); if (vNeck > 0.01 && diffuseColor.b > diffuseColor.r * 1.05) lsW = 1.0; lsW = max(lsW, (1.0 - smoothstep(lsP.x, lsP.y, vYZ.x)) * smoothstep(lsP.z, lsP.z + 0.02, vYZ.y)); float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(diffuseColor.rgb, lsU * clamp(lum / 0.12, 0.88, 1.0), lsW);${globalThis.DR_CORD === false ? '' : ` // Vesper's own collar flap lies in the garment's V facing up, so it catches the key light as a pale wedge; below the
         // neck's base it takes a shade of the neck tone, close to the garment's skin-painted V around it
         if (lsVee(vRest) > -0.5 && lsVee(vRest) < 0.5 && vRest.y < ${(globalThis.DR_FLAPCUT ?? 1.405).toFixed(3)} && vRest.z > 0.03) diffuseColor.rgb = lsU * ${(globalThis.DR_FLAPK ?? 0.8).toFixed(3)};
-        diffuseColor.rgb = mix(diffuseColor.rgb, lsCordC, lsCord(vRest));`}`); };
-    m.customProgramCacheKey = () => 'lsneck7' + JSON.stringify(globalThis.DR_CORD ?? 1); pt.m.material = m;
+        diffuseColor.rgb = mix(diffuseColor.rgb, lsCordC, lsCord(vRest));${collarGLSL()}`}`); };
+    m.customProgramCacheKey = () => 'lsneck8' + JSON.stringify(globalThis.DR_CORD ?? 1) + JSON.stringify(globalThis.DR_COLLAR ?? 1); pt.m.material = m;
   }
 }
 // The crotch of a Tripo rig hangs between the thighs: its vertices are split between both thigh bones, so a wide stance
@@ -925,16 +933,16 @@ export function skirtBones(F, { cols = 12, n = 4, top = null, blend = 0.1, gap =
   return { cols, n, y0: +y0.toFixed(3), hem: hem.map(x => +x.toFixed(3)), caps: caps.map(c => [c.name, +c.r0.toFixed(3), +c.r1.toFixed(3)]), rw, bones: sk.bones.length };
 }
 export function skirtSolve(F, { hang = [0.3, 0.7, 0.9, 1], iters = 3 } = {}) {
-  const R = F.skirtRig; if (!R || globalThis.DR_NOSOLVE) return null; const o = globalThis.DR_SOLVE || {}; hang = o.hang || hang; iters = o.iters ?? iters; const capK = o.capK ?? 0.88;
+  const R = F.skirtRig; if (!R || globalThis.DR_NOSOLVE) return null; const o = globalThis.DR_SOLVE || {}; hang = o.hang || hang; iters = o.iters ?? 6; const capK = o.capK ?? 1, kmin = o.kmin ?? 0.5, smooth = o.smooth ?? 2, droop = o.droop ?? 0.6;
   F.holder.updateMatrixWorld(true);
   const hq = R.hip.getWorldQuaternion(new THREE.Quaternion()), dq = hq.clone().multiply(R.hipQ0.clone().invert());
   const f0 = F.fr.f.clone().setY(0).normalize(), f1 = F.fr.f.clone().applyQuaternion(dq).setY(0).normalize(), yaw = new THREE.Quaternion().setFromUnitVectors(f0, f1);
   const caps = R.caps.map(c => ({ a: wp(c.a), b: wp(c.b), r0: c.r0, r1: c.r1 }));
-  const out = (p, k) => { let hit = 0; for (let ci = 0; ci < caps.length; ci++) { const c = caps[ci], kk = k[ci]; const ab = c.b.clone().sub(c.a), t = Math.max(0, Math.min(1, p.clone().sub(c.a).dot(ab) / ab.lengthSq())), q = c.a.clone().addScaledVector(ab, t), r = (c.r0 + (c.r1 - c.r0) * t) * kk * capK, dd = p.distanceTo(q);
+  const out = (p, k) => { let hit = 0; for (let ci = 0; ci < caps.length; ci++) { const c = caps[ci], kk = Math.max(kmin, k[ci]); const ab = c.b.clone().sub(c.a), t = Math.max(0, Math.min(1, p.clone().sub(c.a).dot(ab) / ab.lengthSq())), q = c.a.clone().addScaledVector(ab, t), r = (c.r0 + (c.r1 - c.r0) * t) * kk * capK, dd = p.distanceTo(q);
       if (dd < r) { const dir = dd > 1e-6 ? p.clone().sub(q).divideScalar(dd) : F.fr.f.clone(); p.copy(q).addScaledVector(dir, r); hit++; } } return hit; };
   // row by row round the hips: each column's tip is pushed out of the legs, then a column's push is spread to its
   // neighbours (the largest of its own, 0.6 of the next, 0.25 of the one after), so a panel lifts as one piece over a thigh
-  let hits = 0; const pq = new THREE.Quaternion(), cq = new THREE.Quaternion(), C = R.chains.length, spread = o.spread || [1, 0.6, 0.25];
+  let hits = 0; const pq = new THREE.Quaternion(), cq = new THREE.Quaternion(), C = R.chains.length, spread = o.spread || [1, 0.3];
   for (let j = 0; j < R.n; j++) {
     const rows = R.chains.map(ch => { const b = ch.bones[j]; b.quaternion.identity(); b.updateMatrixWorld(true);
       const head = wp(b), rigid = b.localToWorld(b.userData.tip.clone()).sub(head).normalize(), len = b.userData.len;
@@ -942,9 +950,16 @@ export function skirtSolve(F, { hang = [0.3, 0.7, 0.9, 1], iters = 3 } = {}) {
       const free = head.clone().addScaledVector(d, len), tip = free.clone(), mid = V();
       for (let k = 0; k < iters; k++) { let h = out(tip, b.userData.kT); mid.copy(head).lerp(tip, 0.5); const h2 = out(mid, b.userData.kM); if (h2) tip.copy(head).addScaledVector(mid.sub(head).normalize(), len); h += h2; tip.sub(head).setLength(len).add(head); hits += h; if (!h) break; }
       return { b, head, rigid, len, free, push: tip.clone().sub(free) }; });
-    rows.forEach((r, c) => { let best = r.push.clone(); for (let s = 1; s < spread.length; s++) for (const cc of [c - s, c + s]) { const q = rows[(cc + C) % C].push.clone().multiplyScalar(spread[s]); if (q.lengthSq() > best.lengthSq()) best = q; }
-      const tip = r.free.clone().add(best); out(tip, r.b.userData.kT); tip.sub(r.head).setLength(r.len).add(r.head);
-      const nd = tip.sub(r.head).normalize(); r.b.parent.getWorldQuaternion(pq); cq.setFromUnitVectors(r.rigid, nd).multiply(pq); r.b.quaternion.copy(pq.invert().multiply(cq)); r.b.updateMatrixWorld(true); });
+    let tips = rows.map((r, c) => { let best = r.push.clone(); for (let s = 1; s < spread.length; s++) for (const cc of [c - s, c + s]) { const q = rows[(cc + C) % C].push.clone().multiplyScalar(spread[s]); if (q.lengthSq() > best.lengthSq()) best = q; }
+      const tip = r.free.clone().add(best); out(tip, r.b.userData.kT); return tip.sub(r.head).setLength(r.len).add(r.head); });
+    // the cloth is one sheet: each column's direction is eased toward its neighbours', then pushed out of the legs again,
+    // so a column that catches a thigh carries its neighbours with it instead of standing out as a spike
+    for (let it = 0; it < smooth; it++) { const D = tips.map((tp, c) => tp.clone().sub(rows[c].head).normalize());
+      tips = rows.map((r, c) => { const d = D[c].clone().multiplyScalar(2).add(D[(c + 1) % C]).add(D[(c - 1 + C) % C]).normalize(), tp = r.head.clone().addScaledVector(d, r.len); out(tp, r.b.userData.kT); return tp.sub(r.head).setLength(r.len).add(r.head); }); }
+    // cloth falls: no tip rises above its head by more than `droop` of its length (droop -1 leaves it free)
+    if (droop > -1) tips.forEach((tp, c) => { const r = rows[c], cap = r.head.y - droop * r.len; if (tp.y > cap) { tp.y = cap; const h = tp.clone().sub(r.head); h.y = 0; const rr = Math.sqrt(Math.max(0, r.len * r.len - (cap - r.head.y) ** 2)); tp.copy(r.head).add(h.setLength(rr)).setY(cap); } });
+    rows.forEach((r, c) => { const tip = tips[c];
+      const nd = tip.clone().sub(r.head).normalize(); r.b.parent.getWorldQuaternion(pq); cq.setFromUnitVectors(r.rigid, nd).multiply(pq); r.b.quaternion.copy(pq.invert().multiply(cq)); r.b.updateMatrixWorld(true); });
   }
   for (const m of F.meshes) m.skeleton.update(); return hits;
 }
