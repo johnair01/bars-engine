@@ -1,0 +1,319 @@
+// Intimate Sect courtyards, the first dressed round (Bible v1.1, step 5, toward 1E.1D: the recommended answer on
+// efx-sect-reference-q-1). This file only changes how the map looks. Nothing here adds ground, a wall or a route: the walk
+// still reads map.json through nav.js, solids are only re-skinned, and the fall guards (draw false) are never drawn.
+// Added pieces sit on a solid (lanterns on posts, vines on wall tops, a teapot on a table), up out of reach (the
+// pavilion roof, the blossom canopy), flat on the floor (rings, petals, cushions), or outside the map bounds (cliffs, sky).
+//
+// The sect's look, read from 1E.1D (Bible v1.1, "The Intimate Sect's look"): warm cream-pink carved stone with round
+// arches and gold line inlay; pale flagstones with petals; concentric gold rings on the practice floor; rose-maroon
+// banners with a gold emblem; warm box lanterns; a pink blossom canopy and flowering vines; a timber pavilion with a
+// ribbed roof; a golden low sun, a lavender-pink sky, and cliffs with waterfalls in haze. Every texture is drawn here.
+// Decor that can hide something from a camera carries userData.decor, so place_cams.mjs counts it as an occluder.
+import * as THREE from 'three';
+
+const rng = seed => { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); };
+const canvas = (w, h = w) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
+const toTex = (c, srgb = true) => { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+const speckle = (g, n, r, amt, S, R, H = S) => { for (let i = 0; i < n; i++) { const v = (R() - 0.5) * amt; g.fillStyle = `rgba(${v > 0 ? '255,248,240' : '60,30,30'},${Math.abs(v) / 255})`; g.fillRect(R() * S, R() * H, 1 + R() * r, 1 + R() * r); } };
+
+// ---- palette: one place for every colour this round reads from 1E.1D ---------------------------------------------------
+const C = {
+  stone: [234, 220, 208], stoneDeep: [212, 190, 178], mortar: '#b89c94', gold: '#d9b25a', goldGlow: '#f0c56a',
+  flag: [238, 228, 220], joint: '#bfa9a2', petal: ['#f2a7b8', '#e98ba3', '#f7c4cf'],
+  banner: '#8e3a46', bannerDeep: '#6e2a36', timber: '#8a5a3a', timberDeep: '#5e3c26', cushion: 0xb5545f,
+  leaf: [92, 128, 72], blossom: [0xf0a6bb, 0xe98aa4, 0xf6c2cf, 0xdc7f98],
+};
+
+// ---- textures --------------------------------------------------------------------------------------------------------
+const T = {};
+function carvedStone(S = 256) { // soft-edged courses of warm cream-pink stone, thin mortar, faint veining: one tile is 2 m
+  const [c, g] = canvas(S), R = rng(11), rows = 3, h = S / rows; g.fillStyle = C.mortar; g.fillRect(0, 0, S, S);
+  for (let r = 0; r < rows; r++) {
+    const n = 2 + (r % 2), w = S / n, off = (r % 2) * w * 0.5;
+    for (let i = -1; i <= n; i++) {
+      const v = (R() - 0.5) * 16, [a, b, d] = C.stone; g.fillStyle = `rgb(${a + v},${b + v},${d + v})`;
+      g.beginPath(); g.roundRect(i * w + off + 2, r * h + 2, w - 4, h - 4, 7); g.fill();
+      const gr = g.createLinearGradient(0, r * h, 0, r * h + h); gr.addColorStop(0, 'rgba(255,245,235,.25)'); gr.addColorStop(1, 'rgba(120,80,70,.12)'); g.fillStyle = gr; g.beginPath(); g.roundRect(i * w + off + 2, r * h + 2, w - 4, h - 4, 7); g.fill();
+    }
+  }
+  speckle(g, 1400, 1.5, 34, S, R); return toTex(c);
+}
+function flagstones(S = 512) { // pale irregular slabs, thin low-contrast joints, pink petals: one tile is 8 m
+  const [c, g] = canvas(S), R = rng(13); g.fillStyle = C.joint; g.fillRect(0, 0, S, S); let y = 0;
+  while (y < S - 4) {
+    const h = Math.min(S - y, 40 + R() * 46); let x = -R() * 50;
+    while (x < S) { const w = 46 + R() * 80, v = (R() - 0.5) * 14, [a, b, d] = C.flag; g.fillStyle = `rgb(${a + v},${b + v - 2},${d + v - 3})`; g.beginPath(); g.roundRect(x + 1.5, y + 1.5, w - 3, h - 3, 5); g.fill(); x += w; }
+    y += h;
+  }
+  speckle(g, 2600, 1.4, 22, S, R);
+  for (let i = 0; i < 70; i++) { g.fillStyle = C.petal[i % 3]; g.save(); g.translate(R() * S, R() * S); g.rotate(R() * 6); g.beginPath(); g.ellipse(0, 0, 3 + R() * 2.5, 1.6 + R(), 0, 0, 7); g.fill(); g.restore(); }
+  return toTex(c);
+}
+// a façade of round arches, one arch per tile; lit: the opening glows warm (a lived-in arcade), else a shallow blind arch
+function arcade(lit, S = 256) {
+  const [c, g] = canvas(S), [e, ge] = canvas(S), R = rng(lit ? 31 : 37);
+  g.fillStyle = C.mortar; g.fillRect(0, 0, S, S);
+  const rows = 4, h = S / rows; for (let r = 0; r < rows; r++) for (let i = -1; i < 3; i++) { const w = S / 2, v = (R() - 0.5) * 14, [a, b, d] = C.stone; g.fillStyle = `rgb(${a + v},${b + v},${d + v})`; g.beginPath(); g.roundRect(i * w + (r % 2) * w / 2 + 2, r * h + 2, w - 4, h - 4, 6); g.fill(); }
+  speckle(g, 900, 1.5, 30, S, R);
+  ge.fillStyle = '#000'; ge.fillRect(0, 0, S, S);
+  const cx = S / 2, top = S * 0.16, half = S * (lit ? 0.3 : 0.27), spring = top + half; // canvas y grows down: the arch's crown is at `top`
+  const archPath = (k = 0) => { g.beginPath(); g.moveTo(cx - half - k, S); g.lineTo(cx - half - k, spring); g.arc(cx, spring, half + k, Math.PI, 0); g.lineTo(cx + half + k, S); };
+  archPath(10); g.fillStyle = `rgb(${C.stoneDeep.join(',')})`; g.fill(); // the voussoir ring, a step deeper
+  if (lit) {
+    archPath(); const gr = g.createLinearGradient(0, top, 0, S); gr.addColorStop(0, '#5a3426'); gr.addColorStop(0.55, '#8a5232'); gr.addColorStop(1, '#e0a25a'); g.fillStyle = gr; g.fill();
+    ge.beginPath(); ge.moveTo(cx - half, S); ge.lineTo(cx - half, spring); ge.arc(cx, spring, half, Math.PI, 0); ge.lineTo(cx + half, S); const ee = ge.createLinearGradient(0, top, 0, S); ee.addColorStop(0, '#1a0c04'); ee.addColorStop(1, '#a8601e'); ge.fillStyle = ee; ge.fill();
+  } else { archPath(); g.fillStyle = 'rgba(150,110,100,.38)'; g.fill(); }
+  for (const [ctx, col, lw] of [[g, C.gold, 3], [ge, '#6a4a10', 3]]) { // the gold line round the arch and the band under the coping
+    ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(cx - half - 16, S); ctx.lineTo(cx - half - 16, spring); ctx.arc(cx, spring, half + 16, Math.PI, 0); ctx.lineTo(cx + half + 16, S); ctx.stroke();
+    ctx.fillStyle = col; ctx.fillRect(0, S * 0.045, S, 3);
+  }
+  return { map: toTex(c), emissiveMap: toTex(e) };
+}
+function rings(S = 512) { // the practice floor: pale stone with concentric gold rings and four short spokes, on the disc's own UVs
+  const [c, g] = canvas(S), R = rng(17), m = S / 2; g.fillStyle = `rgb(${C.flag.join(',')})`; g.fillRect(0, 0, S, S); speckle(g, 3000, 1.6, 24, S, R);
+  for (const [r, w] of [[0.97, 7], [0.86, 3], [0.66, 4], [0.47, 3], [0.28, 3], [0.1, 3]]) { g.strokeStyle = C.gold; g.lineWidth = w; g.beginPath(); g.arc(m, m, r * m, 0, 7); g.stroke(); }
+  g.lineWidth = 2; for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; g.beginPath(); g.moveTo(m + Math.cos(a) * 0.47 * m, m + Math.sin(a) * 0.47 * m); g.lineTo(m + Math.cos(a) * 0.66 * m, m + Math.sin(a) * 0.66 * m); g.stroke(); }
+  for (let i = 0; i < 26; i++) { g.fillStyle = C.petal[i % 3]; g.beginPath(); g.ellipse(R() * S, R() * S, 4, 2, R() * 3, 0, 7); g.fill(); }
+  const t = toTex(c); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t;
+}
+function bannerTex() { // rose-maroon cloth, a gold border and a gold emblem (a circle over a three-stroke flame)
+  const [c, g] = canvas(64, 192); g.fillStyle = C.banner; g.fillRect(0, 0, 64, 192); g.fillStyle = C.bannerDeep; g.fillRect(0, 170, 64, 22);
+  g.strokeStyle = C.gold; g.lineWidth = 3; g.strokeRect(5, 4, 54, 160); g.lineWidth = 3; g.beginPath(); g.arc(32, 62, 13, 0, 7); g.stroke();
+  g.beginPath(); g.moveTo(32, 80); g.lineTo(32, 128); g.moveTo(22, 96); g.quadraticCurveTo(32, 110, 42, 96); g.moveTo(24, 122); g.lineTo(40, 122); g.stroke();
+  g.fillStyle = C.gold; g.beginPath(); g.moveTo(0, 192); g.lineTo(32, 172); g.lineTo(64, 192); g.fill(); return toTex(c);
+}
+function timberTex() { const [c, g] = canvas(64, 256), R = rng(19); g.fillStyle = C.timber; g.fillRect(0, 0, 64, 256); for (let i = 0; i < 40; i++) { g.strokeStyle = `rgba(60,34,18,${0.15 + R() * 0.25})`; g.lineWidth = 1 + R() * 2; const x = R() * 64; g.beginPath(); g.moveTo(x, 0); g.bezierCurveTo(x + 4, 90, x - 4, 170, x + 2, 256); g.stroke(); } return toTex(c); }
+function shelfTex() { // a lit bookcase: timber frame, rows of warm spines
+  const [c, g] = canvas(256, 128), R = rng(23); g.fillStyle = C.timberDeep; g.fillRect(0, 0, 256, 128);
+  for (let r = 0; r < 4; r++) { let x = 6; const y = 6 + r * 30; g.fillStyle = '#3a2416'; g.fillRect(4, y, 248, 26); while (x < 246) { const w = 4 + R() * 7, h = 16 + R() * 8; g.fillStyle = ['#8e3a46', '#c99a52', '#6d7a52', '#e2d0c4', '#5a4a6a'][Math.floor(R() * 5)]; g.fillRect(x, y + 26 - h, w, h); x += w + 1; } }
+  return toTex(c);
+}
+function veins() { // stone figures: pale stone with glowing gold veins
+  const [c, g] = canvas(256), R = rng(29); g.fillStyle = '#e8dcd2'; g.fillRect(0, 0, 256, 256); speckle(g, 900, 2, 30, 256, R);
+  g.strokeStyle = C.goldGlow; for (let i = 0; i < 26; i++) { g.lineWidth = 1 + R() * 2; g.beginPath(); let x = R() * 256, y = R() * 256; g.moveTo(x, y); for (let k = 0; k < 5; k++) { x += (R() - 0.5) * 70; y += (R() - 0.5) * 70; g.lineTo(x, y); } g.stroke(); }
+  return toTex(c);
+}
+function textures() {
+  if (T.ready) return T; T.ready = true;
+  T.stone = carvedStone(); T.flag = flagstones(); T.lit = arcade(true); T.blind = arcade(false); T.rings = rings();
+  T.banner = bannerTex(); T.timber = timberTex(); T.shelf = shelfTex(); T.veins = veins();
+  return T;
+}
+const M = {};
+const mat = (key, o) => (M[key] = M[key] || new THREE.MeshStandardMaterial({ roughness: 0.88, metalness: 0, ...o }));
+const GOLD = () => mat('gold', { color: 0xdcb866, metalness: 0.2, roughness: 0.5, emissive: 0x4a3008, emissiveIntensity: 0.6 }); // matte gold (Bible: gold with nothing to reflect reads brown)
+const LIT = () => mat('lit', { color: 0xffe2a8, emissive: 0xffa848, emissiveIntensity: 1.6 });
+export const veinStone = () => mat('veins', { map: textures().veins, roughness: 0.55, emissive: 0x2a1a06, emissiveIntensity: 0.4 });
+
+// UVs in metres: vertical faces repeat every `span` metres along their length and run 0..1 up the face; tops tile every 2 m
+function faceUV(g, w, h, d, span = 2, vh = h) {
+  const uv = g.attributes.uv, dims = [[d, vh], [d, vh], [w / 2, d / 2], [w / 2, d / 2], [w, vh], [w, vh]]; // +x -x +y -y +z -z
+  for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) { const i = f * 4 + k, [a, b] = dims[f], vert = f < 2 || f > 3; uv.setXY(i, uv.getX(i) * (vert ? a / span : a), uv.getY(i) * (vert ? b / vh : b)); }
+  uv.needsUpdate = true;
+}
+function planarUV(g, tile = 8) { const p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / tile, p.getZ(i) / tile); uv.needsUpdate = true; }
+
+// ---- re-skin every greybox solid by role; geometry and position are kept -------------------------------------------------
+function reskin(grey) {
+  const t = textures();
+  const stone = mat('stone', { map: t.stone }), flag = mat('flag', { map: t.flag }), top = mat('top', { map: t.flag, color: 0xf4ece6 });
+  const lit = mat('arcade', { map: t.lit.map, emissiveMap: t.lit.emissiveMap, emissive: 0xffffff, emissiveIntensity: 1.1 });
+  const blind = mat('blind', { map: t.blind.map, emissiveMap: t.blind.emissiveMap, emissive: 0xffffff, emissiveIntensity: 0.5 });
+  const timber = mat('timber', { map: t.timber }), shelf = mat('shelf', { map: t.shelf, emissive: 0x3a2008, emissiveIntensity: 0.5 });
+  const water = mat('water', { color: 0x8fb8c4, roughness: 0.15, metalness: 0.1 });
+  for (const m of grey.children) if (m.isMesh && m.geometry.type === 'PlaneGeometry') { // the greybox's ground plane: flagstones, one tile per 8 m
+    m.geometry = m.geometry.clone(); const p = m.geometry.attributes.position, uv = m.geometry.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / 8, p.getY(i) / 8); uv.needsUpdate = true; m.material = mat('floor', { map: t.flag, color: 0xfff6f0 });
+  }
+  for (const m of grey.children) {
+    const s = m.userData.solid; if (!s) continue;
+    if (s.draw === false) { m.visible = false; continue; } // a fall guard is collision for the body, never drawn (Bible v1.1)
+    if (s.kind === 'disc') { m.material = [stone, mat('rings', { map: t.rings }), stone]; continue; }
+    if (s.kind === 'ramp') { planarUV(m.geometry, 8); m.material = flag; continue; }
+    if (s.role === 'floor') { m.geometry = m.geometry.clone(); planarUV(m.geometry, 8); m.material = flag; continue; }
+    const w = s.x1 - s.x0, d = s.z1 - s.z0, h = (s.kind === 'blocker' ? s.y1 : s.top) - s.y0;
+    m.geometry = m.geometry.clone();
+    if (s.role === 'terrace') { // the pavilion terrace's face to the court is a lit arcade, one arch in 3.1 m; the shrine's a blind one
+      faceUV(m.geometry, w, h, d, s.level === 'L3' ? 3.1 : 2.6); const face = s.level === 'L3' ? lit : blind;
+      m.material = [face, face, top, top, face, face];
+    } else if (s.role === 'wall') { faceUV(m.geometry, w, h, d, 4.2); m.material = [blind, blind, stone, stone, blind, blind]; }
+    else if (s.role === 'kerb') { faceUV(m.geometry, w, h, d, 3.1); m.material = [lit, lit, top, top, lit, lit]; } // the kerb stands on the arcade's line, so it wears it
+    else if (s.role === 'shelf') { faceUV(m.geometry, w, h, d, w, h); m.material = [timber, timber, timber, timber, shelf, timber]; }
+    else if (s.role === 'water') { faceUV(m.geometry, w, h, d); m.material = [stone, stone, water, stone, stone, stone]; }
+    else if (s.role === 'table') { faceUV(m.geometry, w, h, d, 1.4); const legs = mat('tableside', { map: t.timber, color: 0xf0c8a8 }); m.material = [legs, legs, top, top, legs, legs]; } // a stone top on warm timber, as 1E.1D's tea tables
+    else if (s.role === 'tree_trunk') { m.visible = false; } // drawn by blossomTree()
+    else if (s.role === 'post' && s.y0 > 1) { m.material = timber; } // the pavilion's posts
+    else if (s.role === 'stair') { faceUV(m.geometry, w, h, d); m.material = [stone, stone, top, stone, stone, stone]; }
+    else { faceUV(m.geometry, w, h, d); m.material = stone; }
+  }
+}
+
+// ---- trims: gold nosings, gold copings, rings and petals ---------------------------------------------------------------------
+function inst(geo, material, list) { const o = new THREE.InstancedMesh(geo, material, list.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(); list.forEach(([p, s, r], i) => { q.setFromEuler(new THREE.Euler(0, r || 0, 0)); m4.compose(p, q, s); o.setMatrixAt(i, m4); }); o.castShadow = true; return o; }
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+function trims(map) {
+  const out = [];
+  // every tread keeps a flush matte gold nosing on the edge that faces the foot of its stair (his ruling, efx-bible-v1-nosing-q-2)
+  const by = {}; for (const t of map.solids.filter(s => s.role === 'stair')) (by[t.stair] = by[t.stair] || []).push(t);
+  const nose = [];
+  for (const list of Object.values(by)) {
+    const a = list[0], b = list[1] || a, alongZ = (a.z1 - a.z0) < (a.x1 - a.x0), cen = s => alongZ ? (s.z0 + s.z1) / 2 : (s.x0 + s.x1) / 2, dir = Math.sign(cen(b) - cen(a)) || 1;
+    for (const t of list) nose.push(alongZ ? [V((t.x0 + t.x1) / 2, t.top + 0.004, dir > 0 ? t.z0 + 0.03 : t.z1 - 0.03), V(t.x1 - t.x0 - 0.03, 0.012, 0.06)] : [V(dir > 0 ? t.x0 + 0.03 : t.x1 - 0.03, t.top + 0.004, (t.z0 + t.z1) / 2), V(0.06, 0.012, t.z1 - t.z0 - 0.03)]);
+  }
+  out.push(inst(new THREE.BoxGeometry(1, 1, 1), GOLD(), nose));
+  // a gold coping on every wall, parapet, kerb and seat wall: the cap 1E.1D outlines its stone with
+  const cap = [];
+  for (const s of map.solids) if (s.kind === 'blocker' && /^(wall|parapet|kerb|seat_wall)$/.test(s.role) && s.draw !== false) cap.push([V((s.x0 + s.x1) / 2, s.y1 + 0.03, (s.z0 + s.z1) / 2), V(s.x1 - s.x0 + 0.06, 0.06, s.z1 - s.z0 + 0.06)]);
+  out.push(inst(new THREE.BoxGeometry(1, 1, 1), GOLD(), cap));
+  return out;
+}
+
+// ---- lanterns, banners, cushions ----------------------------------------------------------------------------------------
+function lantern(x, y, z, k = 1, hang = false) { // a warm box lantern: a lit box in a dark timber frame under a small roof
+  const g = new THREE.Group(), fr = mat('frame', { color: 0x4a2e1c }), add = (geo, m, yy) => { const o = new THREE.Mesh(geo, m); o.position.y = yy; g.add(o); return o; };
+  add(new THREE.BoxGeometry(0.34, 0.42, 0.34), LIT(), 0.25); for (const yy of [0.04, 0.47]) add(new THREE.BoxGeometry(0.4, 0.05, 0.4), fr, yy);
+  for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const p = add(new THREE.BoxGeometry(0.04, 0.44, 0.04), fr, 0.25); p.position.x = dx * 0.18; p.position.z = dz * 0.18; }
+  add(new THREE.ConeGeometry(0.33, 0.16, 4), GOLD(), 0.56).rotation.y = Math.PI / 4;
+  if (hang) add(new THREE.CylinderGeometry(0.01, 0.01, 0.3), fr, 0.75);
+  g.scale.setScalar(k); g.position.set(x, y, z); return g;
+}
+function banner(x, y, z, ry, w = 0.9, h = 2.6) { const b = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat('banner', { map: textures().banner, side: THREE.DoubleSide })); b.position.set(x, y - h / 2, z); b.rotation.y = ry; const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, w + 0.2), GOLD()); rod.rotation.z = Math.PI / 2; rod.position.set(0, h / 2, 0.02); b.add(rod); return b; }
+function props(map, groundAt) {
+  const grp = new THREE.Group(), S = id => map.solids.find(s => s.id === id);
+  // lanterns: on the kerb posts over the court, at the foot of each stair, on the seat walls and on every table
+  for (const s of map.solids.filter(s => s.role === 'post' && s.y0 < 1)) grp.add(lantern((s.x0 + s.x1) / 2, s.y1 + 0.02, (s.z0 + s.z1) / 2, 0.9));
+  for (const id of ['p-S1-w0', 'p-S1-e0', 'p-S2-w', 'p-S2-e', 'p-R1-w0', 'p-R1-e0']) { const s = S(id); if (s) grp.add(lantern((s.x0 + s.x1) / 2, s.y1 + 0.02, s.z1 - 0.2, 0.85)); }
+  for (const s of map.solids.filter(s => s.role === 'seat_wall')) { const along = s.x1 - s.x0 > s.z1 - s.z0; for (const end of [0, 1]) grp.add(lantern(along ? (end ? s.x1 - 0.3 : s.x0 + 0.3) : (s.x0 + s.x1) / 2, s.y1 + 0.02, along ? (s.z0 + s.z1) / 2 : (end ? s.z1 - 0.3 : s.z0 + 0.3), 0.7)); }
+  for (const s of map.solids.filter(s => s.role === 'table')) {
+    const cx = (s.x0 + s.x1) / 2, cz = (s.z0 + s.z1) / 2, y = s.y1;
+    grp.add(lantern(cx + 0.3, y, cz - 0.3, 0.55));
+    const pot = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 8), mat('pot', { color: 0x8a5a3a, roughness: 0.4 })); pot.scale.y = 0.8; pot.position.set(cx - 0.25, y + 0.1, cz + 0.15); grp.add(pot);
+    for (let i = 0; i < 3; i++) { const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.04, 0.07, 10), mat('cup', { color: 0xf0e6da })); cup.position.set(cx - 0.45 + i * 0.3, y + 0.035, cz + 0.45); grp.add(cup); }
+    const runner = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.01, s.z1 - s.z0 + 0.5), mat('banner', { map: textures().banner, side: THREE.DoubleSide })); runner.position.set(cx, y + 0.006, cz); grp.add(runner);
+  }
+  // cushions on the floor at every seat (flat: a figure walks over them)
+  for (const a of map.anchors.filter(a => a.kind === 'sit')) { const c = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.12, 0.62), mat('cushion', { color: C.cushion, roughness: 0.95 })); c.position.set(a.x, groundAt(a.x, a.z) + 0.06, a.z); c.rotation.y = a.facing_deg * Math.PI / 180; c.castShadow = true; grp.add(c); }
+  for (const k of map.solids.filter(s => s.role === 'kerb')) { const rail = new THREE.Mesh(new THREE.BoxGeometry(k.x1 - k.x0, 0.1, 0.12), mat('timber', {})); rail.position.set((k.x0 + k.x1) / 2, 4.0, (k.z0 + k.z1) / 2); grp.add(rail);
+    const bal = []; for (let x = k.x0 + 0.3; x < k.x1 - 0.2; x += 0.45) bal.push([V(x, 3.72, (k.z0 + k.z1) / 2), V(0.06, 0.56, 0.06)]); grp.add(inst(new THREE.BoxGeometry(1, 1, 1), mat('timber', {}), bal)); }
+  // banners: on the arcade between the kerb posts, and on the shrine's east wall and the court walls
+  const kerbPosts = map.solids.filter(s => s.role === 'post' && s.y0 < 1).map(s => (s.x0 + s.x1) / 2).sort((a, b) => a - b);
+  for (let i = 0; i + 1 < kerbPosts.length; i++) { const mid = (kerbPosts[i] + kerbPosts[i + 1]) / 2; if (Math.abs(mid) > 3 && (i % 2 === 0)) grp.add(banner(mid, 3.2, -13.97, 0, 0.8, 2.2)); }
+  for (const [x, y, z, ry] of [[-7.77, 4.0, -18, Math.PI / 2], [-7.77, 4.0, -14.5, Math.PI / 2], [-23.57, 4.4, 2, Math.PI / 2], [-23.57, 4.4, 10, Math.PI / 2], [23.57, 4.4, -18.5, -Math.PI / 2], [8.23, 3.0, -9, Math.PI / 2], [7.77, 3.0, -9, -Math.PI / 2], [-12, 4.6, -25.57, 0], [-21.5, 4.6, -25.57, 0]]) grp.add(banner(x, y, z, ry));
+  return grp;
+}
+
+// ---- green: the blossom canopy, vines along the wall tops, potted plants on the seat walls --------------------------------------
+function blossomTree(x, y, z, k = 1, lean = 0) {
+  const g = new THREE.Group(), bark = mat('bark', { color: 0x5a3a2a, roughness: 1 });
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22 * k, 0.4 * k, 3.4 * k, 7), bark); trunk.position.y = 1.7 * k; trunk.rotation.z = lean; g.add(trunk);
+  const R = rng(Math.round(x * 13 + z * 7) + 5), pinks = C.blossom.map((c, i) => mat('bl' + i, { color: c, roughness: 0.95, flatShading: true, emissive: 0x3a1018, emissiveIntensity: 0.25 }));
+  for (let i = 0; i < 22; i++) { // clumps over a wide, low dome, the outer ones drooping
+    const a = R() * 6.28, r = R() * 4.2 * k, h = (3.4 + 1.6 * (1 - r / (4.2 * k)) + (R() - 0.5) * 0.8) * k;
+    const c = new THREE.Mesh(new THREE.IcosahedronGeometry((0.9 + R() * 0.8) * k, 1), pinks[i % pinks.length]); c.scale.y = 0.62; c.position.set(Math.cos(a) * r + Math.sin(lean) * -2 * k, h, Math.sin(a) * r); c.castShadow = true; c.userData.decor = true; g.add(c);
+  }
+  for (let i = 0; i < 5; i++) { const br = new THREE.Mesh(new THREE.CylinderGeometry(0.06 * k, 0.12 * k, 2.6 * k, 5), bark); const a = i * 1.26; br.position.set(Math.cos(a) * 1.1 * k, 3.6 * k, Math.sin(a) * 1.1 * k); br.rotation.set(Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9); g.add(br); }
+  g.position.set(x, y, z); return g;
+}
+function vines(map) { // flowering vines: low green mounds along the wall tops with pink and white flowers, hanging a little down the face
+  const leaf = [], flower = [], R = rng(41);
+  for (const s of map.solids.filter(s => s.kind === 'blocker' && (s.role === 'wall' || s.role === 'parapet') && s.y1 > 2.2)) { // none on the shrine's 1.86 m parapets: a mound there filled CAM-05's corner
+    const along = s.x1 - s.x0 > s.z1 - s.z0, len = along ? s.x1 - s.x0 : s.z1 - s.z0; if (s.role === 'wall' && /gate/.test(s.id) === false && R() < 0.15) continue;
+    for (let d = 0.5; d < len - 0.3; d += 0.9 + R() * 1.6) {
+      if (R() < 0.35) continue;
+      const x = along ? s.x0 + d : (s.x0 + s.x1) / 2, z = along ? (s.z0 + s.z1) / 2 : s.z0 + d, sc = 0.25 + R() * 0.25;
+      leaf.push([V(x, s.y1 + 0.12, z), V(sc * 1.4, sc * 0.8, sc * 1.4)]);
+      for (let k = 0; k < 2; k++) { const side = R() < 0.5 ? -1 : 1, hang = 0.3 + R() * 1.1; const t = (s.role === 'wall' ? 0.24 : 0.17); leaf.push([V(x + (along ? (R() - 0.5) * 0.4 : side * t), s.y1 - hang * 0.45, z + (along ? side * t : (R() - 0.5) * 0.4)), V(along ? 0.38 : 0.07, hang * 0.5, along ? 0.07 : 0.38)]); }
+      for (let k = 0; k < 7; k++) flower.push([V(x + (R() - 0.5) * sc * 2, s.y1 + 0.15 + R() * 0.3 - (R() < 0.4 ? R() * 0.8 : 0), z + (R() - 0.5) * sc * 2), V(0.09, 0.09, 0.09)]);
+    }
+  }
+  const g = new THREE.Group();
+  g.add(inst(new THREE.IcosahedronGeometry(1, 0), mat('leaf', { color: 0x7fa05e, roughness: 1, flatShading: true, emissive: 0x1a2410, emissiveIntensity: 0.4 }), leaf));
+  const fl = inst(new THREE.IcosahedronGeometry(1, 0), mat('flower', { color: 0xf7d6de, emissive: 0x402028, emissiveIntensity: 0.3 }), flower); fl.castShadow = false; g.add(fl);
+  return g;
+}
+function pots(map) { // potted plants and flower beds on the seat walls and at the stair cheeks
+  const grp = new THREE.Group(), R = rng(43), pot = mat('potc', { color: 0xb46a4a, roughness: 0.9 }), leaf = mat('leaf', {}), fl = mat('flower', {});
+  const put = (x, y, z, k = 1) => { const g = new THREE.Group(); const p = new THREE.Mesh(new THREE.CylinderGeometry(0.22 * k, 0.16 * k, 0.3 * k, 10), pot); p.position.y = 0.15 * k; g.add(p);
+    for (let i = 0; i < 9; i++) { const l = new THREE.Mesh(new THREE.IcosahedronGeometry(0.12 * k, 1), leaf); l.scale.y = 0.7; l.position.set((R() - 0.5) * 0.42 * k, 0.34 * k + R() * 0.16 * k, (R() - 0.5) * 0.42 * k); g.add(l); }
+    for (let i = 0; i < 10; i++) { const f = new THREE.Mesh(new THREE.IcosahedronGeometry(0.045 * k, 0), fl); f.position.set((R() - 0.5) * 0.45 * k, 0.42 * k + R() * 0.14 * k, (R() - 0.5) * 0.45 * k); g.add(f); }
+    g.position.set(x, y, z); grp.add(g); };
+  for (const s of map.solids.filter(s => s.role === 'seat_wall')) { const along = s.x1 - s.x0 > s.z1 - s.z0, len = along ? s.x1 - s.x0 : s.z1 - s.z0; for (const f of [0.35, 0.65]) put(along ? s.x0 + len * f : (s.x0 + s.x1) / 2, s.y1, along ? (s.z0 + s.z1) / 2 : s.z0 + len * f, 1.1); }
+  for (const id of ['p-S1-w1', 'p-S1-e1', 'p-shrine-s0', 'p-shrine-s1', 'p-shrine-s2']) { const s = map.solids.find(q => q.id === id); if (s) put((s.x0 + s.x1) / 2, s.y1, (s.z0 + s.z1) / 2, 1); }
+  return grp;
+}
+
+// ---- the pavilion: timber over the four posts, a ribbed and gently curved roof, a rail at the eaves -------------------------------
+function pavilion(map) {
+  const posts = map.solids.filter(s => s.id.startsWith('pav-post')); if (!posts.length) return new THREE.Group();
+  const x0 = Math.min(...posts.map(s => s.x0)), x1 = Math.max(...posts.map(s => s.x1)), z0 = Math.min(...posts.map(s => s.z0)), z1 = Math.max(...posts.map(s => s.z1)), top = posts[0].y1;
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, span = Math.max(x1 - x0, z1 - z0), g = new THREE.Group(), tm = mat('timber', {}), roofM = mat('roof', { color: 0xe0c49c, roughness: 0.8, side: THREE.DoubleSide, emissive: 0x3a2410, emissiveIntensity: 0.3 });
+  for (const [w, d, y] of [[x1 - x0 + 0.4, 0.3, top - 0.15], [0.3, z1 - z0 + 0.4, top - 0.15]]) for (const k of [-1, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, 0.3, d), tm); b.position.set(cx + (d > w ? k * (x1 - x0) / 2 : 0), y, cz + (w > d ? k * (z1 - z0) / 2 : 0)); g.add(b); }
+  // the roof: a low curved dome on a square plan, swept up at the corners, with eight timber ribs and a finial
+  const R0 = span * 0.9, rise = 2.6, seg = 48, geo = new THREE.SphereGeometry(1, seg, 12, 0, Math.PI * 2, 0, Math.PI / 2), p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(z, x), sq = 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))) ** 0.35, corner = Math.abs(Math.sin(2 * a)); p.setXYZ(i, x * R0 * sq, y * rise + (1 - y) * corner * 0.0 + (y < 0.25 ? (0.25 - y) * 1.6 * (1 - corner) * -0.6 : 0), z * R0 * sq); }
+  geo.computeVertexNormals(); const roof = new THREE.Mesh(geo, roofM); roof.position.set(cx, top, cz); roof.castShadow = true; roof.userData.decor = true; g.add(roof);
+  for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, curve = new THREE.CatmullRomCurve3([0, 0.3, 0.6, 0.85, 1].map(t => { const r = Math.cos(t * Math.PI / 2), sq = 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))) ** 0.35; return V(cx + Math.cos(a) * r * R0 * sq, top + Math.sin(t * Math.PI / 2) * rise + 0.06, cz + Math.sin(a) * r * R0 * sq); }));
+    const rib = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.09, 6), tm); rib.castShadow = true; g.add(rib); }
+  const fin = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.8, 8), GOLD()); fin.position.set(cx, top + rise + 0.4, cz); g.add(fin);
+  g.add(lantern(cx, top - 1.1, cz, 0.9, true));
+  for (const [x, z] of [[x0 + 0.2, z1 - 0.2], [x1 - 0.2, z1 - 0.2]]) g.add(lantern(x, top - 0.95, z + 0.2, 0.7, true));
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 + 1.2, 0.04, z1 - z0 + 1.2), tm); deck.position.set(cx, 3.0857 + 0.02, cz); deck.receiveShadow = true; g.add(deck);
+  return g;
+}
+
+// ---- beyond the walls: lavender-pink sky, warm haze, cliffs with waterfalls and stone arches -------------------------------------
+function sky(scene) {
+  const [c, g] = canvas(16, 256), gr = g.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, '#b0a8d8'); gr.addColorStop(0.3, '#d6bfdc'); gr.addColorStop(0.62, '#eec4cc'); gr.addColorStop(0.82, '#f7d8c4'); gr.addColorStop(1, '#f6e2d0'); g.fillStyle = gr; g.fillRect(0, 0, 16, 256);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; scene.background = t; scene.fog = new THREE.Fog(0xeed8d6, 42, 170);
+}
+function cliffs() {
+  const grp = new THREE.Group(), R = rng(7), rock = [0xbab2c2, 0xaaa2b6, 0xc8bec8, 0x9e98ae].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 1, flatShading: true }));
+  const green = new THREE.MeshStandardMaterial({ color: 0x7f9a6a, roughness: 1, flatShading: true });
+  // a ring of tall faceted cliff pillars beyond the walls, tallest to the north and east (behind the pavilion in 1E.1D)
+  for (let i = 0; i < 40; i++) {
+    const a = (i / 40) * Math.PI * 2 + R() * 0.1, north = Math.max(0, -Math.cos(a)) * 0.6 + Math.max(0, Math.sin(a)) * 0.4, d = 70 + R() * 60, h = 26 + R() * 50 * (0.4 + north), r = 6 + R() * 8;
+    const x = Math.sin(a) * d, z = Math.cos(a) * d * 1.05; let y0 = -6, rr = r;
+    for (let t = 0, n = 2 + Math.floor(R() * 2); t < n; t++) { const th = h / n * (0.8 + R() * 0.4), geo = new THREE.CylinderGeometry(rr * 0.85, rr, th, 6, 3), pp = geo.attributes.position; for (let k = 0; k < pp.count; k++) { const f = 0.8 + R() * 0.4; pp.setX(k, pp.getX(k) * f); pp.setZ(k, pp.getZ(k) * f); } geo.computeVertexNormals();
+      const m = new THREE.Mesh(geo, rock[Math.floor(R() * rock.length)]); m.position.set(x + (R() - 0.5) * rr * 0.3, y0 + th / 2, z + (R() - 0.5) * rr * 0.3); m.rotation.y = R() * 6; grp.add(m); y0 += th; rr *= 0.75; }
+    const cap = new THREE.Mesh(new THREE.IcosahedronGeometry(rr * 1.2, 1), green); cap.scale.y = 0.45; cap.position.set(x, y0, z); grp.add(cap);
+  }
+  // waterfalls down the north and north-east cliffs, and stone arches standing on the far ridges
+  const [c, g] = canvas(64, 256), Rw = rng(12); g.fillStyle = '#d8e6ee'; g.fillRect(0, 0, 64, 256); for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(255,255,255,${0.3 + Rw() * 0.5})`; g.fillRect(Rw() * 64, Rw() * 256, 1 + Rw() * 3, 10 + Rw() * 40); }
+  const wt = toTex(c); wt.repeat.set(1, 3); const wm = new THREE.MeshBasicMaterial({ map: wt, transparent: true, opacity: 0.9, fog: false, color: 0xf4f0f4 }); // out of the haze, so the falls read as water behind the pavilion as 1E.1D paints them
+  for (const [x, z, w, h] of [[26, -78, 4, 44], [40, -70, 3, 36], [58, -50, 3.4, 34], [8, -86, 2.6, 40], [-24, -76, 2.4, 30]]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(w, h), wm); f.position.set(x, h / 2 - 4, z); f.lookAt(0, h / 2 - 4, 0); grp.add(f); }
+  const tick = () => { wt.offset.y -= 0.01; requestAnimationFrame(tick); }; tick();
+  for (const [x, y, z, s, ry] of [[30, 48, -88, 8, 0.4], [56, 42, -66, 6, 1.0], [-6, 52, -96, 7, 0.1]]) { const arch = new THREE.Mesh(new THREE.TorusGeometry(s, s * 0.18, 6, 18, Math.PI), rock[2]); arch.position.set(x, y, z); arch.rotation.y = ry; grp.add(arch); }
+  // a floor of flagstone beyond the walls, so no edge of the world shows over a wall top
+  const fl = textures().flag.clone(); fl.needsUpdate = true; fl.repeat.set(30, 30); const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), new THREE.MeshStandardMaterial({ map: fl, color: 0xd8c4bc, roughness: 1 })); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.03; grp.add(ground);
+  return grp;
+}
+
+// ---- the shrine: a glowing gold sigil in a lit arch over the altar ---------------------------------------------------------------
+function shrine(map) {
+  const a = map.solids.find(s => s.id === 'shrine-altar'), grp = new THREE.Group(); if (!a) return grp;
+  const cx = (a.x0 + a.x1) / 2, [c, g] = canvas(256); g.fillStyle = '#000'; g.fillRect(0, 0, 256, 256); g.strokeStyle = '#ffd27a'; g.lineWidth = 7;
+  g.beginPath(); g.arc(128, 110, 70, 0, 7); g.stroke(); g.beginPath(); g.arc(128, 110, 46, 0, 7); g.stroke(); g.beginPath(); g.moveTo(128, 40); g.lineTo(128, 230); g.moveTo(84, 196); g.quadraticCurveTo(128, 150, 172, 196); g.stroke();
+  const sig = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), new THREE.MeshBasicMaterial({ map: toTex(c), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  sig.position.set(cx, 3.6, -25.57); grp.add(sig);
+  const glow = new THREE.PointLight(0xffb860, 6, 9, 1.6); glow.position.set(cx, 3, -23.5); grp.add(glow);
+  grp.add(lantern(a.x0 + 0.3, a.y1, (a.z0 + a.z1) / 2, 0.6), lantern(a.x1 - 0.3, a.y1, (a.z0 + a.z1) / 2, 0.6));
+  return grp;
+}
+
+export function dress(map, groundAt, grey, scene, lights) {
+  reskin(grey);
+  const root = new THREE.Group(); root.name = 'dress';
+  const pav = map.solids.find(s => s.id === 'tree-shrine'), tea = map.solids.find(s => s.id === 'tree-tea');
+  root.add(...trims(map), props(map, groundAt), vines(map), pots(map), pavilion(map), cliffs(), shrine(map));
+  if (pav) root.add(blossomTree((pav.x0 + pav.x1) / 2, pav.y0, (pav.z0 + pav.z1) / 2, 1.25, -0.12));
+  if (tea) root.add(blossomTree((tea.x0 + tea.x1) / 2, tea.y0, (tea.z0 + tea.z1) / 2, 1.2, 0.1));
+  scene.add(root); sky(scene);
+  // a golden low sun from the east over the pavilion, a warm lavender fill, warm lantern light at the arcade and the tables
+  lights.hemi.color.set(0xf2d6e4); lights.hemi.groundColor.set(0xc49a86); lights.hemi.intensity = 0.8; lights.ambient.color?.set(0xffe6d4); lights.ambient.intensity = 0.15;
+  lights.sun.color.set(0xffbe78); lights.sun.intensity = 3.6; lights.sun.position.set(48, 20, 14);
+  for (const [x, y, z, i] of [[0, 2.2, -12.5, 8], [12, 2.2, -12.4, 7], [-12, 2.2, -12.4, 5], [12, 5, -20, 6], [-17, 1.6, 0, 4], [-12.5, 1.6, 6.5, 4]]) { const L = new THREE.PointLight(0xffb060, i, 10, 1.6); L.position.set(x, y, z); root.add(L); }
+  if (lights.renderer) { lights.renderer.toneMapping = THREE.ACESFilmicToneMapping; lights.renderer.toneMappingExposure = 1.1; }
+  const marks = new URLSearchParams(location.search).get('marks') === '1';
+  if (!marks) for (const o of grey.children) if (o.userData.anchor || o.isLine) o.visible = false; // anchor rings and zone outlines are map aids
+  return root;
+}

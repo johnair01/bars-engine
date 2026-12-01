@@ -10,12 +10,14 @@ import { manifest, CHAR_BASE, loadGLB, stand, bakeShared } from '../core.js';
 import { MOVE, vertical, motion, cameraRig } from '/sect/heaven/move.js';
 import { world, grid, waypoints } from '../bare-mountain/nav.js';
 import { buildGreybox } from '../bare-mountain/greybox.js';
+import { dress, veinStone } from './dress.js';
 
 const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search);
 if (Q.get('clean')) document.body.classList.add('clean');
 const map = await (await fetch('/foundry/intimate-sect/map.json')).json();
 const W = world(map), M = W.M;
-const SHOW_LABELS = Q.get('marks') !== '0' && !Q.get('clean'); // zone names are a map aid; look pictures carry none (Bible v1.0)
+const GREY = Q.get('grey') === '1'; // the dressed scene is the default (Bible v1.1 dressing round 1); ?grey=1 shows the bare map
+const SHOW_LABELS = (GREY && Q.get('marks') !== '0' && !Q.get('clean')) || Q.get('marks') === '1'; // zone names are a map aid; look pictures carry none
 const SPEED = { walk: M.walk_mps, run: M.run_mps, stair: M.stair_mps, stairRun: MOVE.stairRun };
 
 // ---- scene, light, the greybox ------------------------------------------------------------------------------------
@@ -27,6 +29,7 @@ const sun = new THREE.DirectionalLight(0xfff3df, 2.2); sun.position.set(-30, 60,
 Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 36, bottom: -36, near: 1, far: 160 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.06; scene.add(sun);
 // a solid with draw false is collision only (Bible v1.1: the fall guard over the kerb); the walker still reads it through W
 const { root: grey, labels } = buildGreybox({ ...map, solids: map.solids.filter(s => s.draw !== false) }, W.groundAt); scene.add(grey);
+if (!GREY) dress(map, W.groundAt, grey, scene, { hemi, ambient: amb, sun, renderer: R });
 
 const cam = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 400);
 const plan = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 300); let active = cam;
@@ -163,6 +166,19 @@ function legTo(fromId, toId, { avoidStairs = false } = {}) {
   return { from: fromId, to: toId, points: path.length > 1 ? waypoints(G, path) : [], metres: +s.dist[G.at(b.x, b.z)].toFixed(2) };
 }
 
+// stone figures veined with gold (Bible v1.1, the sect's look): the sparring pair, and the people at the pavilion and the shrine.
+// They are decor, as at Bare Mountain (page.js makeStatues): no solid, so the walk and the camera stops are unchanged.
+async function makeStatues() {
+  const man = (await manifest()).characters.find(c => c.key === 'tripo-warrior'), { gltf } = await loadGLB(CHAR_BASE + man.file);
+  const clip = gltf.animations.find(c => /^idle/i.test(c.name)) || gltf.animations[0], stone = veinStone();
+  const marks = map.anchors.filter(a => a.kind === 'partner' || ['A-pav-1', 'A-pav-2', 'A-pav-3', 'A-shrine-1', 'A-study-1'].includes(a.id));
+  marks.forEach((a, i) => {
+    const fig = stand(gltf, M.figure_height_m, man.yaw || 0); fig.meshes.forEach(m => { m.material = stone; });
+    if (clip) { const mx = new THREE.AnimationMixer(fig.figure), act = mx.clipAction(clip); act.play(); mx.setTime(clip.duration * (0.15 + 0.7 * ((i * 0.37) % 1))); }
+    fig.holder.position.set(a.x, W.groundAt(a.x, a.z), a.z); fig.holder.rotation.y = Math.PI - a.facing_deg * Math.PI / 180; scene.add(fig.holder);
+  });
+}
+
 // ---- the loop -----------------------------------------------------------------------------------------------------
 const clock = new THREE.Clock(); let frames = 0, owed = 0;
 R.setAnimationLoop(() => {
@@ -186,6 +202,7 @@ window.__bm = { map, W, scene, cam, orbit, state, input, setCam, setMode, walkRo
 setCam(Q.get('cam') || 'CAM-01');
 $('where').textContent = 'Loading the Tripo warrior…';
 makeWalker().then(async () => {
+  if (!GREY) await makeStatues().catch(e => state.errors.push('statues: ' + e));
   if (Q.get('walk')) setMode('walk'); else setCam(state.camId);
   document.body.dataset.ready = '1';
 }).catch(e => { state.errors.push(String(e)); $('where').textContent = 'Could not load the walker: ' + e.message; document.body.dataset.ready = 'error'; });
