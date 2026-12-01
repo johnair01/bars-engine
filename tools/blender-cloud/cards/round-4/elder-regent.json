@@ -1,6 +1,6 @@
 {
  "name": "elder-regent",
- "says": "The South-west Elder's house, Regent, the hall of records (14 m by 10 m room, closed shell: the door is painted, interiors are not built).",
+ "says": "The South-west Elder's house, Regent, the hall of records, dressed in its court's colour #4a6f95 (closed shell: the door is painted, interiors are not built).",
  "pieces": [
   {
    "kind": "hall",
@@ -13,7 +13,14 @@
    "ph": 2.7,
    "stage": "full",
    "through": false,
-   "openFront": false
+   "openFront": false,
+   "dress": {
+    "wall": "#8aa9c9",
+    "roof": "#2f4f7a",
+    "col": "#1f3550",
+    "mark": "#4a6f95",
+    "base": "#5a7a9a"
+   }
   }
  ],
  "camera": {

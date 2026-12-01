@@ -36,4 +36,21 @@ for i, a in enumerate(els):
     for b in els[i + 1:]:
         dh = heights[a] - heights[b]; dr = gates['places'][a]['Ht'] - gates['places'][b]['Ht']
         chk(abs(dh - dr) <= 0.15, f'R7 {a} vs {b}: built {dh:+.2f} m, rooms {dr:+.2f} m')
+if 'courts' in gates:
+    import re
+    lay = open(os.path.join(os.path.dirname(__file__), '..', '..', 'public/sect/heaven/layout.js')).read()
+    cols = dict(re.findall(r"key: '(\w+)'.*?col: '(#\w+)'", lay))
+    for n, face in gates['courts'].items():
+        try: mark = json.load(open(os.path.join(cards, n + '.json')))['pieces'][0].get('dress', {}).get('mark')
+        except Exception: mark = None
+        chk(mark is not None and mark.lower() == cols.get(face, '').lower(), f'D3 {n}: mark {mark} vs {face} court {cols.get(face)}')
+        gp = os.path.join(root, n, n + '.glb')
+        chk(os.path.exists(gp) and os.path.getsize(gp) <= 2.5e6, f'D4 {n}: glb {os.path.getsize(gp) / 1e6:.2f} MB' if os.path.exists(gp) else f'D4 {n}: glb missing')
+    ph = {n: json.load(open(os.path.join(root, n, 'report.json'))).get('phone', {}) for n in gates['courts'] if os.path.exists(os.path.join(root, n, 'report.json'))}
+    for key, tag in (('mean_rgb', 'D1'), ('roof_rgb', 'D2')):
+        ns = [n for n in ph if key in ph[n]]
+        for i, a in enumerate(ns):
+            for b in ns[i + 1:]:
+                dist = sum((x - y) ** 2 for x, y in zip(ph[a][key], ph[b][key])) ** 0.5
+                chk(dist >= 25, f'{tag} {a} vs {b}: colour distance {dist:.1f}')
 print('GATES', 'FAIL ' + str(len(fails)) if fails else 'ALL PASS'); sys.exit(1 if fails else 0)

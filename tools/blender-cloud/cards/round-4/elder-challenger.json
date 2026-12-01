@@ -1,6 +1,6 @@
 {
  "name": "elder-challenger",
- "says": "The West Elder's house, Challenger, at the forge (14 m by 10 m room, closed shell: the door is painted, interiors are not built).",
+ "says": "The West Elder's house, Challenger, at the forge, dressed in its court's colour #c4512f (closed shell: the door is painted, interiors are not built).",
  "pieces": [
   {
    "kind": "hall",
@@ -13,7 +13,15 @@
    "ph": 2.9,
    "stage": "full",
    "through": false,
-   "openFront": false
+   "openFront": false,
+   "dress": {
+    "wall": "#d9b9a0",
+    "roof": "#9a1f1f",
+    "col": "#2f2622",
+    "mark": "#c4512f",
+    "rail": -1,
+    "base": "#a8584a"
+   }
   }
  ],
  "camera": {

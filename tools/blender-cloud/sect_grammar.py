@@ -40,21 +40,31 @@ def _lin(c):
     return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
 def hexlin(h):
     h = h.lstrip('#'); return [_lin(int(h[i:i + 2], 16) / 255) for i in (0, 2, 4)]
-def _img(png):
-    if png in _I: return _I[png]
+def _img(png, tint=None):
+    if (png, tint) in _I: return _I[(png, tint)]
     fn = {'door_lit': 'doorLit'}.get(png, png); p = os.path.join(TEXDIR, fn + '.png')
-    if not os.path.exists(p): _I[png] = None; return None
-    im = bpy.data.images.load(p); im.name = png; im.pack(); _I[png] = im; return im
-def mat(name):
-    if name in _M: return _M[name]
-    m = bpy.data.materials.new(name); m.use_nodes = True
-    lin = hexlin(COL[name]); nt = m.node_tree; p = nt.nodes.get('Principled BSDF')
+    if not os.path.exists(p): _I[(png, tint)] = None; return None
+    im = bpy.data.images.load(p); im.name = png if not tint else f'{png}~{tint}'
+    if tint:  # recolour: keep the texture's light and dark, move its mean colour to the tint (round 5, per-face dress)
+        import numpy as np
+        px = np.array(im.pixels[:], dtype=np.float32).reshape(-1, 4); lum = px[:, :3].mean(axis=1); k = lum / max(float(lum.mean()), 1e-4)
+        t = np.array(hexlin(tint), dtype=np.float32)  # pixels are linear, so the tint must be too
+        px[:, :3] = np.clip(px[:, :3] * 0.05 + t[None, :] * k[:, None] * 0.95, 0, 1)
+        im2 = bpy.data.images.new(im.name + '.t', im.size[0], im.size[1], alpha=True); im2.pixels = px.ravel().tolist(); im2.file_format = 'PNG'; bpy.data.images.remove(im); im = im2
+    im.pack(); _I[(png, tint)] = im; return im
+DRESS = {}
+def mat(key):
+    if key in _M: return _M[key]
+    name, _, tint = key.partition('~'); tint = tint or None
+    if name.startswith('@'): COL[name] = name[1:]  # '@#c4512f': a flat colour made on the spot
+    m = bpy.data.materials.new(key); m.use_nodes = True
+    lin = hexlin(tint or COL[name]); nt = m.node_tree; p = nt.nodes.get('Principled BSDF')
     p.inputs['Base Color'].default_value = (*lin, 1); p.inputs['Roughness'].default_value = ROUGH.get(name, 0.9)
     if name == 'brass': p.inputs['Metallic'].default_value = 0.65
     if name == 'brkG': p.inputs['Metallic'].default_value = 0.2
     if name == 'rock': # crag: flat-shaded vertex colours, the way crag.js paints facets
         ca = nt.nodes.new('ShaderNodeVertexColor'); ca.layer_name = 'Col'; nt.links.new(ca.outputs['Color'], p.inputs['Base Color']); p.inputs['Roughness'].default_value = 0.95
-    im = _img(TEX[name][0]) if (USE_TEX and name in TEX) else None
+    im = _img(TEX[name][0], tint) if (USE_TEX and name in TEX) else None
     if im:
         tc = nt.nodes.new('ShaderNodeTexCoord'); mp = nt.nodes.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (*TEX[name][1], 1)
         tx = nt.nodes.new('ShaderNodeTexImage'); tx.image = im; tx.interpolation = 'Closest' if name in ('banner',) else 'Linear'
@@ -69,14 +79,14 @@ def mat(name):
         if name in ('tile', 'banner'): m.use_backface_culling = False
     elif name == 'doorLit':
         p.inputs['Emission Color'].default_value = (*lin, 1); p.inputs['Emission Strength'].default_value = 1.1
-    m.diffuse_color = (*lin, 1); _M[name] = m; return m
+    m.diffuse_color = (*lin, 1); _M[key] = m; return m
 
 # ---- a piece is a collection of meshes under one empty, so it can be placed and turned like a three.js Group
 class Piece:
     def __init__(self, name):
         self.root = bpy.data.objects.new(name, None); bpy.context.scene.collection.objects.link(self.root); self.n = 0
     def add(self, me, m, loc=(0, 0, 0), rot=None):
-        self.n += 1; o = bpy.data.objects.new(f'{self.root.name}.{self.n:03d}', me); o.data.materials.append(mat(m))
+        self.n += 1; o = bpy.data.objects.new(f'{self.root.name}.{self.n:03d}', me); o.data.materials.append(mat(DRESS.get(m, m)))
         o.location = B(*loc)
         if rot: o.rotation_euler = rot
         o.parent = self.root; bpy.context.scene.collection.objects.link(o); return o
@@ -187,7 +197,7 @@ def roof(P, w, d, y, ex=0.9, rise=1.35, rows=1, lift=0.42, ridgeIn=0.6, lite=Fal
         tube(P, pts, 0.08, 'tileM')
 
 # ---- the hall (kit.js hall()): plinth, frame, half, full, or open (a pavilion). tiers 2 adds an upper storey.
-def hall(P, w=8, d=5, ph=3.2, stage='full', lit=False, tiers=1, seed=1, openFront=False, lite=False, through=False):
+def _hall(P, w=8, d=5, ph=3.2, stage='full', lit=False, tiers=1, seed=1, openFront=False, lite=False, through=False):
     s = [seed]
     def rnd(): s[0] = (s[0] * 16807) % 2147483647; return s[0] / 2147483647
     base = 0.7; FL = base
@@ -234,6 +244,20 @@ def hall(P, w=8, d=5, ph=3.2, stage='full', lit=False, tiers=1, seed=1, openFron
         roof(P, w2, d2, y2 + h2 + 0.15, ex=0.9, rise=1.6)
     else:
         roof(P, w, d, RY, rise=min(2.4, 0.3 * (w + d) / 2 + 0.6), rows=0.35 if stage == 'half' else 1, lite=lite)
+
+def hall(P, dress=None, **kw):
+    # Round 5: per-face dress, all inside the plinth and under the ridge so the size gates stay true.
+    # dress: wall tints the plaster, roof the tile, col the columns, base the plinth, mark hangs a banner in the face's colour, rail (-1 or 1) adds a low rail on that side.
+    global DRESS
+    dr = dress or {}; DRESS = {m: f'{m}~{dr[k]}' for k, m in (('wall', 'plaster'), ('roof', 'tile'), ('col', 'lacR'), ('base', 'plinth')) if dr.get(k)}
+    try: _hall(P, **kw)
+    finally: DRESS = {}
+    w, d, ph = kw.get('w', 8), kw.get('d', 5), kw.get('ph', 3.2); FL = 0.7
+    if dr.get('mark'): plane(P, min(1.3, w * 0.12), ph * 0.6, '@' + dr['mark'], 0, FL + ph * 0.5, d / 2 - 0.2 + 0.02)
+    if dr.get('rail'):
+        sx = dr['rail'] * (w / 2 + 0.38)
+        box(P, 0.08, 0.08, d - 0.2, 'raw', sx, FL + 1.05, 0)
+        for i in range(max(2, round(d / 1.6)) + 1): box(P, 0.08, 0.97, 0.08, 'raw', sx, FL + 0.485, -d / 2 + 0.1 + i * (d - 0.2) / max(2, round(d / 1.6)))
 
 # ---- the paifang (kit.js paifang()): an open ceremonial gateway of three bays
 def paifang(P, w=7, h=4.6, stage='full', **_):
@@ -463,7 +487,9 @@ def main():
         sc.camera = pcam; sc.render.resolution_x, sc.render.resolution_y = 390, 844; sc.render.film_transparent = True; sc.render.image_settings.color_mode = 'RGBA'
         sc.render.filepath = os.path.join(out, f'{name}-phone.png'); bpy.ops.render.render(write_still=True)
         im = bpy.data.images.load(sc.render.filepath); a = np.array(im.pixels[:]).reshape(844, 390, 4)[:, :, 3] > 0.5  # rows run bottom to top
-        ys, xs_ = np.where(a); report['phone'] = {'frame': [390, 844], 'bbox': [int(xs_.min()), int(844 - 1 - ys.max()), int(xs_.max()), int(844 - 1 - ys.min())], 'dist_m': ph['dist']}
+        ys, xs_ = np.where(a); rgba = np.array(im.pixels[:]).reshape(844, 390, 4); top = int(ys.max() - 0.4 * (ys.max() - ys.min()))  # rows run bottom to top: the roof is the top 40 percent
+        enc = lambda arr: [round(float(v) * 255, 1) for v in (np.where(arr <= 0.0031308, arr * 12.92, 1.055 * np.power(np.clip(arr, 1e-6, 1), 1 / 2.4) - 0.055))]
+        report['phone'] = {'mean_rgb': enc(rgba[:, :, :3][a].mean(axis=0)), 'roof_rgb': enc(rgba[:, :, :3][a & (np.arange(844)[:, None] >= top)].mean(axis=0)), 'frame': [390, 844], 'bbox': [int(xs_.min()), int(844 - 1 - ys.max()), int(xs_.max()), int(844 - 1 - ys.min())], 'dist_m': ph['dist']}
         bpy.data.images.remove(im); sc.camera, sc.render.resolution_x, sc.render.resolution_y, sc.render.film_transparent, sc.render.image_settings.color_mode, sc.render.filepath = keep
         g.hide_render = False
     # count and check what was built
