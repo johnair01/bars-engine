@@ -347,11 +347,9 @@ function banners(map) {
   for (const [pid, xs, side] of rows) {
     const s = id(pid); if (!s) continue; const z = side > 0 ? s.z1 + 0.03 : s.z0 - 0.03, top = s.y1 - 0.3;
     for (const x of xs) { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 2.3), face); m.position.set(x, top - 1.15, z); if (side < 0) m.rotation.y = Math.PI; m.userData.decor = true; grp.add(m); }
-    // stone lanterns on the parapet's top, one between each pair of banners
+    // stone lanterns on the parapet's top (on its coping), one between each pair of banners
     for (let i = 0; i < xs.length; i++) { const x = xs[i] + (i + 1 < xs.length ? (xs[i + 1] - xs[i]) / 2 : 2.5), zc = (s.z0 + s.z1) / 2; if (x < s.x0 + 0.4 || x > s.x1 - 0.4) continue;
-      const b = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.3, 0.28), mat('stone3', null, { color: 0xb4aebd })); b.position.set(x, s.y1 + 0.15, zc);
-      const l = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.26, 0.24), new THREE.MeshStandardMaterial({ color: 0xffe0a0, emissive: 0xffa43c, emissiveIntensity: 1.1 })); l.position.set(x, s.y1 + 0.43, zc);
-      const c = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.16, 4), STONE()); c.position.set(x, s.y1 + 0.64, zc); c.rotation.y = Math.PI / 4; grp.add(b, l, c); }
+      const L = bigLantern(x, s.y1 + 0.22, zc, 1.1); L.userData.decor = true; grp.add(L); } // round 6 (gap 4): chunky lanterns, knee to waist high
   }
   return grp;
 }
@@ -402,15 +400,31 @@ function stairTrim(map) {
   }
   inst.count = n; inst.instanceMatrix.needsUpdate = true; return inst;
 }
-function fallsBehindGate() { // two sheets pouring down dark cliffs on each side of the gate platform, in view from the entrance
+function fallsBehindGate() { // round 6 (gaps-round6.md 5): stacked cliff pillars either side of the gate, a stone aqueduct arching from
+  // each cliff toward the gate platform, and a sheet of water pouring from each aqueduct's end, as 1E.1A frames its gate
   const grp = new THREE.Group(), c = document.createElement('canvas'); c.width = 64; c.height = 256; const g = c.getContext('2d'), R = rng(31);
   g.fillStyle = '#b8e0f0'; g.fillRect(0, 0, 64, 256); for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(255,255,255,${0.3 + R() * 0.5})`; g.fillRect(R() * 64, R() * 256, 1 + R() * 3, 10 + R() * 40); }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 2); t.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: 0.92 });
+  const m = new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: 0.92 }), tx = textures(), cut = mat('aq6', tx.limestone, { color: 0xe4dce2 });
+  const arches = (n, span, h, pier) => { // a wall pierced by n round-headed openings, extruded into a deck
+    const w = n * span + pier, sh = new THREE.Shape(); sh.moveTo(-w / 2, 0); sh.lineTo(w / 2, 0); sh.lineTo(w / 2, h); sh.lineTo(-w / 2, h); sh.lineTo(-w / 2, 0);
+    const r = (span - pier) / 2; for (let i = 0; i < n; i++) { const cx = -w / 2 + pier + r + i * span, hp = new THREE.Path(); hp.moveTo(cx - r, 0); hp.lineTo(cx - r, h - r - 1.6); hp.absarc(cx, h - r - 1.6, r, Math.PI, 0, true); hp.lineTo(cx + r, 0); hp.lineTo(cx - r, 0); sh.holes.push(hp); }
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: 3, bevelEnabled: false }); geo.translate(0, 0, -1.5); return geo; };
   for (const sx of [-1, 1]) {
-    const cliff = faceted(24, 40, 12, 90 + sx); cliff.position.set(sx * 40, 14, -58); grp.add(cliff);
-    const f = new THREE.Mesh(new THREE.PlaneGeometry(5, 44), m); f.position.set(sx * 40, 14, -51.6); grp.add(f);
-    const mist = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudPuff(), transparent: true, opacity: 0.85, fog: false })); mist.scale.set(26, 9, 1); mist.position.set(sx * 40, -6, -51); grp.add(mist);
+    // the cliff: stacked faceted pillars, each a little narrower and set back, with gold trees on the ledges
+    const stack = [[16, 24, 14, 0, 12, 0], [13, 20, 12, -1.5, 34, -1], [10, 16, 10, 1, 52, -2], [7, 10, 7, -0.5, 65, -2.5]]; // tall enough to rise over the gate's pillars from the entrance
+    stack.forEach(([w, h, d, ox, y, oz], i) => { const b = faceted(w, h, d, 90 + sx * 7 + i); b.position.set(sx * (26 + ox), y, -84 + oz); grp.add(b);
+      grp.add(bonsai(sx * (26 + ox) - sx * (w / 2 - 1.5), y + h / 2, -84 + oz + d / 2 - 1.5, 1.6 + 0.4 * (i % 2))); });
+    const pier = faceted(6, 40, 7, 95 + sx); pier.position.set(sx * 42, 14, -74); grp.add(pier);
+    // the aqueduct: three arches on the cliff's shoulder reaching in over the gate, a deck with a gold line
+    const aq = new THREE.Mesh(arches(3, 6, 12, 1.4), cut); aq.position.set(sx * 13, 50, -82); aq.castShadow = aq.receiveShadow = true; grp.add(aq);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(20.8, 0.8, 3.6), cut); deck.position.set(sx * 13, 62.4, -82); deck.castShadow = true; grp.add(deck);
+    const band = new THREE.Mesh(new THREE.BoxGeometry(20.9, 0.14, 3.7), GOLD()); band.position.set(sx * 13, 61.95, -82); grp.add(band);
+    const leg = faceted(4, 50, 4, 97 + sx); leg.position.set(sx * 7.5, 25, -82); grp.add(leg);
+    // the falls: one sheet down the cliff face, one from the aqueduct's outer end
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 60), m); f.position.set(sx * 26, 30, -76.8); grp.add(f);
+    const f2 = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 52), m); f2.position.set(sx * 20, 24, -80.2); grp.add(f2);
+    for (const [x, sc] of [[sx * 26, 26], [sx * 20, 14]]) { const mist = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudPuff(), transparent: true, opacity: 0.85, fog: false })); mist.scale.set(sc, sc * 0.35, 1); mist.position.set(x, -4, -78); grp.add(mist); }
   }
   const tick = () => { t.offset.y -= 0.012; requestAnimationFrame(tick); }; tick(); return grp;
 }
@@ -449,7 +463,9 @@ function inlay() {
   const flat = (geo, x, z, ry = 0, y = 0.008) => { const m = new THREE.Mesh(geo, g); m.rotation.set(-Math.PI / 2, 0, ry); m.position.set(x, y, z); m.receiveShadow = true; grp.add(m); };
   for (const dx of [-1.6, 1.6]) flat(new THREE.PlaneGeometry(0.14, 15), dx, 18.5); // two lines from the spawn to the arena's edge
   const star = s => { const sh = new THREE.Shape(); for (let i = 0; i < 8; i++) { const r = i % 2 ? s * 0.28 : s, a = i * Math.PI / 4; sh[i ? 'lineTo' : 'moveTo'](Math.sin(a) * r, Math.cos(a) * r); } return new THREE.ShapeGeometry(sh); };
-  flat(star(2.4), 0, -2, Math.PI / 4, 0.18); // on the arena disc's top
+  flat(star(5.5), 0, -2, Math.PI / 4, 0.18); // round 6 (gap 6): a large compass star on the arena disc's top, as 1E.1A draws it
+  const dia = (o, i) => { const sh = new THREE.Shape(); sh.moveTo(0, o); sh.lineTo(o, 0); sh.lineTo(0, -o); sh.lineTo(-o, 0); sh.lineTo(0, o); const h = new THREE.Path(); h.moveTo(0, i); h.lineTo(i, 0); h.lineTo(0, -i); h.lineTo(-i, 0); h.lineTo(0, i); sh.holes.push(h); return new THREE.ShapeGeometry(sh); };
+  flat(dia(3.6, 3.3), 0, -2, 0, 0.19); // the inner diamond round the star's heart
   const loz = () => { const sh = new THREE.Shape(); sh.moveTo(0, 1.4); sh.lineTo(0.7, 0); sh.lineTo(0, -1.4); sh.lineTo(-0.7, 0); sh.lineTo(0, 1.4); const h = new THREE.Path(); h.moveTo(0, 1.1); h.lineTo(0.5, 0); h.lineTo(0, -1.1); h.lineTo(-0.5, 0); h.lineTo(0, 1.1); sh.holes.push(h); return new THREE.ShapeGeometry(sh); };
   for (const z of [22, 16]) for (const dx of [-5, 5]) flat(loz(), dx, z);
   for (const dx of [-9, 9]) flat(new THREE.PlaneGeometry(0.14, 12), dx, 20); // the forecourt's side lines
@@ -464,8 +480,9 @@ export function dress(map, groundAt, grey, scene, lights) {
   sky(scene);
   // evening-gold light: a lower, warmer sun and a cooler sky fill
   // round 5: a low warm sun from the west raking across the floor, a lavender sky fill, filmic tone mapping (gaps-round5.md, gap 1)
-  lights.hemi.color.set(0xb4c0ea); lights.hemi.groundColor.set(0xb9a99c); lights.hemi.intensity = 0.85; lights.ambient.intensity = 0.15;
-  lights.sun.color.set(0xffc98a); lights.sun.intensity = 3.8; lights.sun.position.set(-55, 30, 30);
+  // round 6: the reference's stone reads cool grey-lavender in the light and warm only at its sunlit edges, so the sun is paler and the bounce cooler
+  lights.hemi.color.set(0xb4c0ea); lights.hemi.groundColor.set(0xa4a2b6); lights.hemi.intensity = 0.9; lights.ambient.intensity = 0.15;
+  lights.sun.color.set(0xffe4c8); lights.sun.intensity = 3.2; lights.sun.position.set(-55, 30, 30);
   if (lights.renderer) { lights.renderer.toneMapping = THREE.ACESFilmicToneMapping; lights.renderer.toneMappingExposure = 1.0; }
   // the greybox's own marks go away: anchor rings and zone outlines (?marks=1 brings them back). The anchors themselves stay in map.json.
   const marks = new URLSearchParams(location.search).get('marks');
