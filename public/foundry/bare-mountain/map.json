@@ -1,6 +1,6 @@
 {
  "id": "bare-mountain-proving-grounds",
- "version": "1.2.0",
+ "version": "1.3.0",
  "bible": "Calrunian Environment Art Bible v0.10",
  "status": "greybox map; validated by validate.mjs, see report.json",
  "supersedes": "bare_mountain_draft.json 0.1 (draft_unvalidated); map 1.0.0 (its camera stops failed the Bible v0.10 stop rule: seven moved)",
@@ -13,7 +13,7 @@
  },
  "bounds": {
   "x0": -42,
-  "z0": -30,
+  "z0": -58,
   "x1": 42,
   "z1": 30
  },
@@ -132,6 +132,12 @@
    "y": 6.0,
    "basis": "bible",
    "note": "1E.3 +6 m: stillness, traversal base; north terrace added here (interpreted)"
+  },
+  {
+   "id": "L10",
+   "y": 10.1136,
+   "basis": "interpreted",
+   "note": "map 1.3.0: the gate platform, 24 risers over the north terrace (efx-dressed-look-9, his A)"
   },
   {
    "id": "L12",
@@ -323,6 +329,28 @@
    "note": "1E.3 places traversal at +6 to +12; the +12 top is made a separate optional station"
   },
   {
+   "id": "gate",
+   "name": "Gate",
+   "pattern": [
+    "Threshold",
+    "Vista"
+   ],
+   "level": "L10",
+   "bounds": [
+    -11.2,
+    -55.6,
+    11.2,
+    -36.7
+   ],
+   "affordances": [
+    "climb",
+    "pass the portal",
+    "look back over the grounds"
+   ],
+   "basis": "interpreted",
+   "note": "map 1.3.0: the 1E.1A gate made walkable (efx-dressed-look-9, his A)"
+  },
+  {
    "id": "ramp_route",
    "name": "Ramp Path",
    "pattern": [
@@ -379,6 +407,10 @@
    {
     "id": "summit",
     "zone": "summit"
+   },
+   {
+    "id": "gate",
+    "zone": "gate"
    }
   ],
   "edges": [
@@ -521,6 +553,18 @@
     "source": "1E.1A's broad stair up to the gate (map 1.2.0)"
    },
    {
+    "id": "e15",
+    "from": "north_terrace",
+    "to": "gate",
+    "kind": "stair",
+    "via": [
+     "S8"
+    ],
+    "route": "optional",
+    "basis": "interpreted",
+    "source": "1E.1A's gate stair (map 1.3.0, his A on efx-dressed-look-9)"
+   },
+   {
     "id": "e13",
     "from": "traversal",
     "to": "summit",
@@ -542,7 +586,8 @@
    "stillness": "A-sit-1",
    "north_terrace": "A-north-vista",
    "traversal": "A-trav-kerbs",
-   "summit": "A-summit"
+   "summit": "A-summit",
+   "gate": "A-gate"
   },
   "primary_loop": [
    "A-spawn",
@@ -2985,6 +3030,318 @@
    "stair": "S7"
   },
   {
+   "id": "T-gate",
+   "kind": "slab",
+   "x0": -27.2,
+   "z0": -58,
+   "x1": 27.2,
+   "z1": -30,
+   "y0": 0.0,
+   "top": 6.0,
+   "role": "terrace",
+   "level": "L6"
+  },
+  {
+   "id": "S8-t00",
+   "kind": "slab",
+   "x0": -11.2,
+   "x1": 11.2,
+   "z0": -30.28,
+   "z1": -30.0,
+   "y0": 0.0,
+   "top": 6.1714,
+   "role": "stair",
+   "stair": "S8"
+  },
+  {
+   "id": "S8-t01",
+   "kind": "slab",
+   "x0": -11.2,
+   "x1": 11.2,
+   "z0": -30.56,
+   "z1": -30.28,
+   "y0": 0.0,
+   "top": 6.3429,
+   "role": "stair",
+   "stair": "S8"
+  },
+  {
+   "id": "S8-t02",
+   "kind": "slab",
+   "x0": -11.2,
+   "x1": 11.2,
+   "z0": -30.84,
+   "z1": -30.56,
+   "y0": 0.0,
+   "top": 6.5143,
+   "role": "stair",
+   "stair": "S8"
+  },
+  {
+   "id": "S8-t03",
+   "kind": "slab",
+   "x0": -11.2,
+   "x1": 11.2,
+   "z0": -31.12,
+   "z1": -30.84,
+   "y0": 0.0,
+   "top": 6.6857,
+   "role": "stair",
+   "stair": "S8"
+  },
+  {
+   "id": "S8-t04",
+   "kind": "slab",
+   "x0": -11.2,
+   "x1": 11.2,
+   "z0": -31.4,
+   "z1": -31.12,
+   "y0": 0.0,
+   "top": 6.8571,
+   "role": "stair",
+   "stair": "S8"
+  },
+  {
+   "id": "S8-t05",
+   "kind": "slab",
+   "x0": -11.2,
+   "x1": 11.2,
+   "z0": -31.68,
+   "z1": -31.4,
+   "y0": 0.0,
+   "top": 7.0286,
+   "role": "stair",
+   "stair": "S8"
+  },
+  {
+   "id": "S8-t06",
+   "kind": "slab",
+   "x0": -11.2,
+   "x1": 11.2,
+   "z0": -31.96,
+   "z1": -31.68,
+   "y0": 0.0,
+   "top": 7.2,
+   "role": "stair",
+   "stair": "S8"
+  },
+  {
+   "id": "S8-t07",
+   "kind": "slab",
+   "x0": -11.2,
+   "x1": 11.2,
+   "z0": -32.24,
+   "z1": -31.96,
+   "y0": 0.0,
+   "top": 7.3714,
+   "role": "stair",
+   "stair": "S8"
+  },
+  {
+   "id": "S8-t08",
+   "kind": "slab",
+   "x0": -11.2,
+   "x1": 11.2,
+   "z0": -32.52,
+   "z1": -32.24,
+   "y0": 0.0,
+   "top": 7.5429,
+   "role": "stair",
+   "stair": "S8"
+  },
+  {
+   "id": "S8-t09",
+   "kind": "slab",
+   "x0": -11.2,
+   "x1": 11.2,
+   "z0": -32.8,
+   "z1": -32.52,
+   "y0": 0.0,
+   "top": 7.7143,
+   "role": "stair",
+   "stair": "S8"
+  },
+  {
+   "id": "S8-t10",
+   "kind": "slab",
+   "x0": -11.2,
+   "x1": 11.2,
+   "z0": -33.08,
+   "z1": -32.8,
+   "y0": 0.0,
+   "top": 7.8857,
+   "role": "stair",
+   "stair": "S8"
+  },
+  {
+   "id": "S8-t11",
+   "kind": "slab",
+   "x0": -11.2,
+   "x1": 11.2,
+   "z0": -33.36,
+   "z1": -33.08,
+   "y0": 0.0,
+   "top": 8.0571,
+   "role": "stair",
+   "stair": "S8"
+  },
+  {
+   "id": "S8-t12",
+   "kind": "slab",
+   "x0": -11.2,
+   "x1": 11.2,
+   "z0": -33.64,
+   "z1": -33.36,
+   "y0": 0.0,
+   "top": 8.2286,
+   "role": "stair",
+   "stair": "S8"
+  },
+  {
+   "id": "S8-t13",
+   "kind": "slab",
+   "x0": -11.2,
+   "x1": 11.2,
+   "z0": -33.92,
+   "z1": -33.64,
+   "y0": 0.0,
+   "top": 8.4,
+   "role": "stair",
+   "stair": "S8"
+  },
+  {
+   "id": "S8-t14",
+   "kind": "slab",
+   "x0": -11.2,
+   "x1": 11.2,
+   "z0": -34.2,
+   "z1": -33.92,
+   "y0": 0.0,
+   "top": 8.5714,
+   "role": "stair",
+   "stair": "S8"
+  },
+  {
+   "id": "S8-t15",
+   "kind": "slab",
+   "x0": -11.2,
+   "x1": 11.2,
+   "z0": -34.48,
+   "z1": -34.2,
+   "y0": 0.0,
+   "top": 8.7429,
+   "role": "stair",
+   "stair": "S8"
+  },
+  {
+   "id": "S8-t16",
+   "kind": "slab",
+   "x0": -11.2,
+   "x1": 11.2,
+   "z0": -34.76,
+   "z1": -34.48,
+   "y0": 0.0,
+   "top": 8.9143,
+   "role": "stair",
+   "stair": "S8"
+  },
+  {
+   "id": "S8-t17",
+   "kind": "slab",
+   "x0": -11.2,
+   "x1": 11.2,
+   "z0": -35.04,
+   "z1": -34.76,
+   "y0": 0.0,
+   "top": 9.0857,
+   "role": "stair",
+   "stair": "S8"
+  },
+  {
+   "id": "S8-t18",
+   "kind": "slab",
+   "x0": -11.2,
+   "x1": 11.2,
+   "z0": -35.32,
+   "z1": -35.04,
+   "y0": 0.0,
+   "top": 9.2571,
+   "role": "stair",
+   "stair": "S8"
+  },
+  {
+   "id": "S8-t19",
+   "kind": "slab",
+   "x0": -11.2,
+   "x1": 11.2,
+   "z0": -35.6,
+   "z1": -35.32,
+   "y0": 0.0,
+   "top": 9.4286,
+   "role": "stair",
+   "stair": "S8"
+  },
+  {
+   "id": "S8-t20",
+   "kind": "slab",
+   "x0": -11.2,
+   "x1": 11.2,
+   "z0": -35.88,
+   "z1": -35.6,
+   "y0": 0.0,
+   "top": 9.6,
+   "role": "stair",
+   "stair": "S8"
+  },
+  {
+   "id": "S8-t21",
+   "kind": "slab",
+   "x0": -11.2,
+   "x1": 11.2,
+   "z0": -36.16,
+   "z1": -35.88,
+   "y0": 0.0,
+   "top": 9.7714,
+   "role": "stair",
+   "stair": "S8"
+  },
+  {
+   "id": "S8-t22",
+   "kind": "slab",
+   "x0": -11.2,
+   "x1": 11.2,
+   "z0": -36.44,
+   "z1": -36.16,
+   "y0": 0.0,
+   "top": 9.9429,
+   "role": "stair",
+   "stair": "S8"
+  },
+  {
+   "id": "S8-t23",
+   "kind": "slab",
+   "x0": -11.2,
+   "x1": 11.2,
+   "z0": -36.72,
+   "z1": -36.44,
+   "y0": 0.0,
+   "top": 10.1143,
+   "role": "stair",
+   "stair": "S8"
+  },
+  {
+   "id": "gate-deck",
+   "kind": "slab",
+   "x0": -11.2,
+   "z0": -55.6,
+   "x1": 11.2,
+   "z1": -36.72,
+   "y0": 0.0,
+   "top": 10.1143,
+   "role": "terrace",
+   "level": "L10"
+  },
+  {
    "id": "R1",
    "kind": "ramp",
    "x0": 39,
@@ -3500,6 +3857,129 @@
    "role": "parapet"
   },
   {
+   "id": "gate-cheek-w",
+   "kind": "blocker",
+   "x0": -27.2,
+   "z0": -55.6,
+   "x1": -11.2,
+   "z1": -30.0,
+   "y0": 0.0,
+   "y1": 11.1143,
+   "role": "parapet"
+  },
+  {
+   "id": "gate-jamb-w",
+   "kind": "blocker",
+   "x0": -13.8,
+   "z0": -48.7,
+   "x1": -5.28,
+   "z1": -38.0,
+   "y0": 0.0,
+   "y1": 35.1143,
+   "role": "wall",
+   "note": "the portal ring"
+  },
+  {
+   "id": "gate-fin-w",
+   "kind": "blocker",
+   "x0": -7.68,
+   "z0": -55.6,
+   "x1": -5.76,
+   "z1": -52.9,
+   "y0": 0.0,
+   "y1": 18.1143,
+   "role": "wall"
+  },
+  {
+   "id": "gate-cheek-e",
+   "kind": "blocker",
+   "x0": 11.2,
+   "z0": -55.6,
+   "x1": 27.2,
+   "z1": -30.0,
+   "y0": 0.0,
+   "y1": 11.1143,
+   "role": "parapet"
+  },
+  {
+   "id": "gate-jamb-e",
+   "kind": "blocker",
+   "x0": 5.28,
+   "z0": -48.7,
+   "x1": 13.8,
+   "z1": -38.0,
+   "y0": 0.0,
+   "y1": 35.1143,
+   "role": "wall",
+   "note": "the portal ring"
+  },
+  {
+   "id": "gate-fin-e",
+   "kind": "blocker",
+   "x0": 5.76,
+   "z0": -55.6,
+   "x1": 7.68,
+   "z1": -52.9,
+   "y0": 0.0,
+   "y1": 18.1143,
+   "role": "wall"
+  },
+  {
+   "id": "gate-altar",
+   "kind": "blocker",
+   "x0": -4.0,
+   "z0": -54.3,
+   "x1": 4.0,
+   "z1": -50.5,
+   "y0": 0.0,
+   "y1": 12.0343,
+   "role": "altar"
+  },
+  {
+   "id": "p-gate-n",
+   "kind": "blocker",
+   "x0": -11.2,
+   "z0": -55.9,
+   "x1": 11.2,
+   "z1": -55.6,
+   "y0": 0.0,
+   "y1": 11.1143,
+   "role": "parapet"
+  },
+  {
+   "id": "p-still-n",
+   "kind": "blocker",
+   "x0": -42,
+   "z0": -30.3,
+   "x1": -27.2,
+   "z1": -30,
+   "y0": 0.0,
+   "y1": 7.0,
+   "role": "parapet"
+  },
+  {
+   "id": "p-trav-n",
+   "kind": "blocker",
+   "x0": 27.2,
+   "z0": -30.3,
+   "x1": 32,
+   "z1": -30,
+   "y0": 0.0,
+   "y1": 7.0,
+   "role": "parapet"
+  },
+  {
+   "id": "p-sum-n",
+   "kind": "blocker",
+   "x0": 32,
+   "z0": -30.3,
+   "x1": 42,
+   "z1": -30,
+   "y0": 0.0,
+   "y1": 13.0,
+   "role": "parapet"
+  },
+  {
    "id": "gate-w",
    "kind": "blocker",
    "x0": -3.4,
@@ -3788,6 +4268,16 @@
    "facing_deg": 240,
    "zone": "summit",
    "radius_m": 1.0
+  },
+  {
+   "id": "A-gate",
+   "kind": "vista",
+   "x": 0,
+   "z": -42,
+   "facing_deg": 180,
+   "zone": "gate",
+   "radius_m": 1.0,
+   "note": "in the portal, looking back over the grounds"
   },
   {
    "id": "A-ramp-mid",

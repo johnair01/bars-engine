@@ -299,11 +299,11 @@ function gateBackdrop() { // round 6, toward 1E.1A (gaps-round6.md 1 and 2): a s
   const blk = (w, h, d, x, y, z, m = cut) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); metreUV(o.geometry, w, h, d); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; grp.add(o); return o; };
   // round 7 (his A on efx-dressed-look-8): the gate sits on the north terrace, its stair foot at the terrace's back edge (z -30)
   // so the gate stair carries on where S5 lands; a foundation fills the 6 m under it down to the ground
-  blk(34, 3.75, 24, gx, -1.875, gz - 4); blk(34.3, 0.12, 24.3, gx, 0.02, gz - 4, GOLD());
+  blk(34, 3.75, 17.5, gx, -1.875, gz - 0.75); blk(34.3, 0.12, 17.8, gx, 0.02, gz - 0.75, GOLD()); // map 1.3.0: T-gate, z -30..-58
   // the platform: two cheek blocks either side of the stair and a deck behind it, all cut stone with a gold line under the coping
   for (const sx of [-1, 1]) { blk(10, base, 16, gx + sx * 12, base / 2, gz); blk(10.3, 0.4, 16.3, gx + sx * 12, base + 0.2, gz); blk(10.32, 0.1, 16.32, gx + sx * 12, base - 0.15, gz, GOLD()); }
   blk(14, base, 8.5, gx, base / 2, gz - 3.75);
-  const N = 12; for (let i = 0; i < N; i++) { const h = base / N, d = 6.5 / N; blk(14, h * (i + 1), d, gx, h * (i + 1) / 2, gz + 8 - d * (i + 0.5)); blk(14, 0.04, 0.06, gx, h * (i + 1) + 0.02, gz + 8 - d * i - 0.03, GOLD()); }
+  const N = 0; for (let i = 0; i < N; i++) { // map 1.3.0: the gate stair is the map's S8 (24 Bible risers), drawn by the greybox and reskin; this decor stair is off const h = base / N, d = 6.5 / N; blk(14, h * (i + 1), d, gx, h * (i + 1) / 2, gz + 8 - d * (i + 0.5)); blk(14, 0.04, 0.06, gx, h * (i + 1) + 0.02, gz + 8 - d * i - 0.03, GOLD()); }
   // the portal: an outer stepped jamb behind a thick chamfered ring, a double gold frame, a glowing crystal over an altar
   const ring = (o, i) => { const sh = new THREE.Shape(); sh.moveTo(-o[0], 0); sh.lineTo(-o[0], o[1]); sh.lineTo(-o[0] * 0.45, o[2]); sh.lineTo(0, o[3]); sh.lineTo(o[0] * 0.45, o[2]); sh.lineTo(o[0], o[1]); sh.lineTo(o[0], 0); sh.lineTo(-o[0], 0);
     const h = new THREE.Path(); h.moveTo(-i[0], 0); h.lineTo(-i[0], i[1]); h.lineTo(-i[0] * 0.45, i[2]); h.lineTo(0, i[3]); h.lineTo(i[0] * 0.45, i[2]); h.lineTo(i[0], i[1]); h.lineTo(i[0], 0); h.lineTo(-i[0], 0); sh.holes.push(h); return sh; };
