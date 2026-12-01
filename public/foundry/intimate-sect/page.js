@@ -176,12 +176,15 @@ function aim(bone, child, dir) { // turn a bone so its bone-to-child line points
   const q = new THREE.Quaternion().setFromUnitVectors(_b.sub(_a).normalize(), dir.clone().normalize()); bone.parent.getWorldQuaternion(_pq);
   bone.quaternion.premultiply(_pq.clone().invert().multiply(q).multiply(_pq)); bone.updateWorldMatrix(false, true);
 }
-function pose(fig, how) { // how: 'chair' (on a seat block, hands toward the table) or 'lotus' (cross-legged on a cushion, hands on the knees)
+function pose(fig, how) { // how: 'chair' (on a seat block, hands toward the table), 'lotus' (cross-legged, hands on the knees), 'stand' (arms down from the A-pose) or 'rail' (forearms out on a rail)
   const B = fig.bones, ry = fig.holder.rotation.y, F = new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry)), Lf = new THREE.Vector3().crossVectors(UP, F), D = UP.clone().negate();
   const v = (...t) => t.reduce((s, [k, w]) => s.addScaledVector(k, w), new THREE.Vector3());
   for (const [s, side] of [['L', 1], ['R', -1]]) {
     if (how === 'chair') { aim(B[s + '_Thigh'], B[s + '_Calf'], v([F, 1], [Lf, side * 0.08], [D, 0.12])); aim(B[s + '_Calf'], B[s + '_Foot'], v([D, 1], [F, 0.18]));
       aim(B[s + '_Upperarm'], B[s + '_Forearm'], v([D, 0.85], [F, 0.45], [Lf, side * 0.12])); aim(B[s + '_Forearm'], B[s + '_Hand'], v([F, 1], [UP, 0.3], [Lf, -side * 0.3])); }
+    else if (how === 'stand' || how === 'rail') { aim(B[s + '_Thigh'], B[s + '_Calf'], v([D, 1], [Lf, side * 0.06])); aim(B[s + '_Calf'], B[s + '_Foot'], v([D, 1]));
+      if (how === 'stand') { aim(B[s + '_Upperarm'], B[s + '_Forearm'], v([D, 1], [Lf, side * 0.12], [F, 0.08])); aim(B[s + '_Forearm'], B[s + '_Hand'], v([D, 0.6], [F, 0.7], [Lf, -side * 0.25])); }
+      else { aim(B[s + '_Upperarm'], B[s + '_Forearm'], v([D, 0.75], [F, 0.6], [Lf, side * 0.15])); aim(B[s + '_Forearm'], B[s + '_Hand'], v([F, 1], [Lf, -side * 0.35])); } }
     else { aim(B[s + '_Thigh'], B[s + '_Calf'], v([F, 0.7], [Lf, side * 0.7], [D, 0.12])); aim(B[s + '_Calf'], B[s + '_Foot'], v([Lf, -side * 1], [F, 0.3]));
       aim(B[s + '_Upperarm'], B[s + '_Forearm'], v([D, 1], [F, 0.25], [Lf, side * 0.2])); aim(B[s + '_Forearm'], B[s + '_Hand'], v([F, 0.8], [Lf, side * 0.45], [D, 0.35])); }
   }
@@ -193,16 +196,23 @@ function sparArcs(a, b) { // thin gold ribbons swept around the sparring pair, t
   }
 }
 async function makeStatues() {
-  const all = (await manifest()).characters, kinds = {};
-  for (const key of ['tripo-warrior', 'tripo-female']) { const man = all.find(c => c.key === key); if (!man) continue; const { gltf } = await loadGLB(CHAR_BASE + man.file); kinds[key] = { man, gltf, clip: gltf.animations.find(c => /^idle/i.test(c.name)) || gltf.animations[0] }; }
-  const stone = veinStone(), A = id => map.anchors.find(a => a.id === id);
-  const place = (key, x, z, deg, how, i, h = 0.42, at = null) => {
-    const K = kinds[key] || kinds['tripo-warrior'], fig = stand(K.gltf, M.figure_height_m * (key === 'tripo-female' ? 0.95 : 1), K.man.yaw || 0); fig.meshes.forEach(m => { m.material = stone; });
+  // Round 6 (his A on efx-sect-dressed-look-4, "Clothed living people next"): the sect's people are living and clothed, as 1E.1D
+  // paints them: cream and rose-maroon tunics with gold trim, sashes, dark and pale hair, warm skin. Three Tripo cultivators
+  // (his 11-30 ruling: Tripo makes characters), rigged by Tripo on the warrior's skeleton, so pose() bends them as it bent the
+  // stone figures. Only the sparring pair keep the warriors, for the warrior's kick clip. Decor, no solid: the walk is unchanged.
+  const all = (await manifest()).characters, kinds = {}, PEOPLE = ['sect-man-a', 'sect-woman-b', 'sect-woman-c'];
+  await Promise.all(['tripo-warrior', 'tripo-female', ...PEOPLE].map(async key => { const man = all.find(c => c.key === key); if (!man) return; const { gltf } = await loadGLB(CHAR_BASE + man.file); kinds[key] = { man, gltf, clip: gltf.animations.find(c => /^idle/i.test(c.name)) || gltf.animations[0] }; })); // fetched side by side
+  const A = id => map.anchors.find(a => a.id === id), H = { 'tripo-female': 0.95, 'sect-man-a': 1.0, 'sect-woman-b': 0.95, 'sect-woman-c': 0.94 };
+  const who = i => PEOPLE[i % PEOPLE.length];
+  const place = (key, x, z, deg, how, i, h = 0.42, at = null, y = null, yaw = null) => {
+    const K = kinds[key] || kinds['tripo-warrior'], fig = stand(K.gltf, M.figure_height_m * (H[key] || 1), yaw ?? (K.man.yaw || 0));
     if (K.clip && !how) { const mx = new THREE.AnimationMixer(fig.figure), act = mx.clipAction(K.clip); act.play(); mx.setTime(K.clip.duration * (at ?? (0.15 + 0.7 * ((i * 0.37) % 1)))); }
     // a seated figure starts from the rest pose (the warrior's clip frames lean back and kick), then pose() bends it
-    const gy = W.groundAt(x, z), ry = Math.PI - deg * Math.PI / 180; fig.holder.rotation.y = ry; fig.holder.position.set(x, gy, z); scene.add(fig.holder);
+    const gy = y ?? W.groundAt(x, z), ry = Math.PI - deg * Math.PI / 180; fig.holder.rotation.y = ry; fig.holder.position.set(x, gy, z); scene.add(fig.holder);
+    (state.placed = state.placed || []).push({ key, deg, how: how || 'clip', fig });
     if (!how) return fig;
     pose(fig, how); fig.holder.updateMatrixWorld(true);
+    if (how === 'stand' || how === 'rail') { const f = new THREE.Vector3(); (fig.bones.L_Foot || fig.bones.Hip).getWorldPosition(f); fig.holder.position.y += gy + 0.07 - f.y; return fig; } // straightened legs reach lower than the A-pose's
     const hip = new THREE.Vector3(); (fig.bones.L_Thigh || fig.bones.Hip).getWorldPosition(hip);
     const seatTop = gy + (how === 'chair' ? h : 0.1), F = new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry));
     fig.holder.position.y += seatTop + 0.07 - hip.y; fig.holder.position.x += x - hip.x - F.x * 0.12; fig.holder.position.z += z - hip.z - F.z * 0.12;
@@ -210,24 +220,37 @@ async function makeStatues() {
     return fig;
   };
   let i = 0;
-  // the sparring pair on the ring, and a reader at the study table, standing
-  for (const id of ['A-spar-a', 'A-spar-b']) { const a = A(id); if (a) place(id === 'A-spar-b' ? 'tripo-female' : 'tripo-warrior', a.x, a.z, a.facing_deg, null, i++, 0.42, id === 'A-spar-a' ? 0.668 : null); } // the warrior caught mid-kick
+  // the sparring pair on the ring, standing in the warriors' kick clip
+  // the sparring pair: two of the sect's people play the warriors' clips (Tripo names the bones alike, so a clip binds by name)
+  // each clip turns the Hip in its own file's frame, so the turn that faces the figure forward is measured per clip (eyes against neck)
+  for (const [id, key, from, yaw] of [['A-spar-a', 'sect-man-a', 'tripo-warrior', 180], ['A-spar-b', 'sect-woman-c', 'tripo-female', 270]]) { const a = A(id); if (!a) continue;
+    if (kinds[key] && kinds[from]) kinds[key].clip = kinds[from].clip; place(key, a.x, a.z, a.facing_deg, null, i++, 0.42, id === 'A-spar-a' ? 0.668 : null, null, yaw); if (kinds[key]) kinds[key].clip = null; } // the man caught mid-kick
   sparArcs(A('A-spar-a'), A('A-spar-b'));
-  { const a = A('A-study-1'); if (a) place('tripo-female', a.x, a.z - 0.15, a.facing_deg, 'chair', i++); } // the reader seated at the study table
-  // the tea tables: the map's seat on the east side, and two more around each table (north and west), as 1E.1D's groups
+  { const a = A('A-study-1'); if (a) place('sect-woman-b', a.x, a.z - 0.15, a.facing_deg, 'chair', i++); } // the reader seated at the study table
+  // the tea tables: the map's seat on the east side, and two more around each table (north and west), turned to each other
+  let t0 = 0;
   for (const t of map.solids.filter(s => /^tea-table/.test(s.id))) {
     const cx = (t.x0 + t.x1) / 2, cz = (t.z0 + t.z1) / 2, r = (t.x1 - t.x0) / 2 + 0.6;
-    for (const [dx, dz, deg, key] of [[r, 0, 270, 'tripo-warrior'], [0, -r, 180, 'tripo-female'], [-r, 0, 90, 'tripo-female']]) place(key, cx + dx, cz + dz, deg, 'chair', i++);
+    // the first table sits in the arrival view; its east seat stood in the middle of that view, over the ring, so its third
+    // person sits south-east instead, at the frame's edge with her back half turned, as 1E.1D's foreground woman sits
+    const seats = t0 === 0 ? [[r * 0.72, r * 0.72, 315], [0, -r, 180], [-r, 0, 90]] : [[r, 0, 270], [0, -r, 180], [-r, 0, 90]];
+    seats.forEach(([dx, dz, deg], k) => place(who(t0 + k + (t0 === 0 ? 1 : 0)), cx + dx, cz + dz, deg, 'chair', i++)); t0++;
   }
-  // the shrine: one meditating in the arch before the altar, two seated to the sides; the pavilion: people seated facing its centre
-  for (const [id, how, key] of [['A-shrine-1', 'lotus', 'tripo-female'], ['A-shrine-2', 'lotus', 'tripo-warrior'], ['A-shrine-3', 'lotus', 'tripo-female']]) { const a = A(id); if (a) place(key, a.x, a.z, a.facing_deg, how, i++); }
-  const pv = map.solids.filter(s => s.id.startsWith('pav-post')), pcx = pv.length ? (Math.min(...pv.map(s => s.x0)) + Math.max(...pv.map(s => s.x1))) / 2 : 3.4, pcz = pv.length ? (Math.min(...pv.map(s => s.z0)) + Math.max(...pv.map(s => s.z1))) / 2 : -7.8;
-  // the pavilion: 1E.1D's people sit at its front rail looking down on the ring, so two sit at the south rail (not at the back,
-  // where round 3 put one out of sight) and one stands at the rail's east end. Decor only; A-pav-1..3 stay the map's sit anchors.
+  // the shrine: one meditating in the arch before the altar, two seated to the sides
+  for (const [id, key] of [['A-shrine-1', 'sect-woman-c'], ['A-shrine-2', 'sect-man-a'], ['A-shrine-3', 'sect-woman-b']]) { const a = A(id); if (a) place(key, a.x, a.z, a.facing_deg, 'lotus', i++); }
+  const pv = map.solids.filter(s => s.id.startsWith('pav-post')), pcx = pv.length ? (Math.min(...pv.map(s => s.x0)) + Math.max(...pv.map(s => s.x1))) / 2 : 3.4;
+  // the pavilion: 1E.1D's people sit at its front rail looking down on the ring; two sit at the south rail, one stands at its east end
   const rail = map.solids.find(s => s.id === 'pav-post-3'), rz = rail ? rail.z0 - 0.75 : -5.9;
-  place('tripo-female', pcx - 1.5, rz, 180, 'chair', i++, 0.62); // a tall rail stool, so her head clears the pavilion's front guard from the courts below
-  place('tripo-warrior', pcx + 0.1, rz + 0.15, 180, null, i++, 0.42, 0.3);
-  { const a = A('A-pav-3'); if (a) place('tripo-warrior', a.x, rz + 0.15, 180, null, i++); } // one standing at the rail looking over the ring, as 1E.1D's man at the right of the pavilion
+  // the pavilion's guard hides anyone seated behind it from the courts, so its four people stand at the front rail, as
+  // 1E.1D's people lean over it, two and two turned to each other
+  [[-2.3, 'sect-woman-c', 160], [-1.0, 'sect-man-a', 200], [0.9, 'sect-woman-b', 165], [2.2, 'sect-man-a', 195]].forEach(([dx, key, deg]) => place(key, pcx + dx, rz + 0.2, deg, 'rail', i++));
+  // the balconies (map 1.4.0; his look-4 named them empty): two talk on the shrine balcony, one leans on the east hall's rail
+  const top = id => { const s = map.solids.find(q => q.id === id); return s ? s.y1 : null; };
+  const sb = top('U-shrine-bal'), hb = top('U-hall-bal'), gb = top('U-gallery-bal');
+  if (sb != null) { place('sect-woman-b', -9.3, -8.95, 125, 'stand', i++, 0.42, null, sb); place('sect-man-a', -8.4, -8.85, 235, 'stand', i++, 0.42, null, sb); }
+  if (hb != null) place('sect-woman-c', 9.15, -10.4, 270, 'rail', i++, 0.42, null, hb);
+  if (gb != null) place('sect-man-a', -5.8, -4.75, 180, 'rail', i++, 0.42, null, gb);
+  state.people = i;
 }
 
 // ---- the loop -----------------------------------------------------------------------------------------------------
@@ -251,7 +274,7 @@ window.__bm = { map, W, scene, cam, orbit, state, input, setCam, setMode, walkRo
   renderer: R };
 
 setCam(Q.get('cam') || 'CAM-01');
-$('where').textContent = 'Loading the Tripo warrior…';
+$('where').textContent = 'Loading the sect…';
 makeWalker().then(async () => {
   if (!GREY) await makeStatues().catch(e => state.errors.push('statues: ' + e));
   if (Q.get('walk')) setMode('walk'); else setCam(state.camId);

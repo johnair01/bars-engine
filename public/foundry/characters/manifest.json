@@ -28,6 +28,42 @@
       "sha256": "1ce5fcf4da867c9ceff5ac306e5a1cbaa88efbc9fe53297ed847243c06c8c188",
       "adapter": null,
       "origin": "Experiment 001, exp001-mpfb/glb/C_mpfb_cultivation.glb"
+    },
+    {
+      "key": "sect-man-a",
+      "label": "Sect cultivator, man, cream tunic and maroon sash (Tripo text-to-model, rigged)",
+      "file": "sect-man-a.glb",
+      "sha256": "b6b28a7481b3dd717660b3d564ef18115b8f7900664be40b96f4b1c5feec52e4",
+      "adapter": "ual-tripo",
+      "origin": "Tripo Studio model 01a23326-8795-7e6e-b39c-db1b92b6913a, made 2026-12-01 for the Intimate Sect courts (efx-sect-dressed-look-5)",
+      "yaw": 270,
+      "facing": "+x in the rest pose's eyes (eye midpoint measured against the neck in the scene, round 6); the harness turns its copy 270 degrees to face +z. A borrowed tripo-warrior clip drives the Hip in the warrior's frame, so a figure playing it turns 180 instead",
+      "original_sha256": "fb074a3bc49040772aff4a57f2cbf742dc8a8bd788ab876b580fa968812db060",
+      "derived": "gltf-transform 4 simplify --ratio 0.38 --error 0.002, then meshopt (about 6k triangles from 15.7k, for phones with 20 people on screen); the Tripo original is kept in project files env-foundry-exp001/intimate-sect/dressed-r5/tripo-originals/"
+    },
+    {
+      "key": "sect-woman-b",
+      "label": "Sect cultivator, woman, dark braid, cream tunic and maroon shawl (Tripo text-to-model, rigged)",
+      "file": "sect-woman-b.glb",
+      "sha256": "e1874435f9cca6d564584ffc24ff8b775cb3d2df16dbd98a4893adb906a179c1",
+      "adapter": "ual-tripo",
+      "origin": "Tripo Studio model 01a23326-a662-71a7-9d76-704415228d2e, made 2026-12-01 for the Intimate Sect courts (efx-sect-dressed-look-5)",
+      "yaw": 270,
+      "facing": "+x in the rest pose's eyes (eye midpoint measured against the neck in the scene, round 6); the harness turns its copy 270 degrees to face +z. A borrowed tripo-warrior clip drives the Hip in the warrior's frame, so a figure playing it turns 180 instead",
+      "original_sha256": "384dec4ba18d7cc5adcd7734dc629d647dd61328b8ec743bacae2598f182c1ec",
+      "derived": "gltf-transform 4 simplify --ratio 0.38 --error 0.002, then meshopt (about 6k triangles from 15.7k, for phones with 20 people on screen); the Tripo original is kept in project files env-foundry-exp001/intimate-sect/dressed-r5/tripo-originals/"
+    },
+    {
+      "key": "sect-woman-c",
+      "label": "Sect cultivator, woman, pale hair, maroon tunic with gold trim (Tripo text-to-model, rigged)",
+      "file": "sect-woman-c.glb",
+      "sha256": "409bd765c015022c817f7b5649551620c23dae9c5d549ef35720b0afa3633f7f",
+      "adapter": "ual-tripo",
+      "origin": "Tripo Studio model 01a23326-a5c9-7741-9a24-ba7abcc32417, made 2026-12-01 for the Intimate Sect courts (efx-sect-dressed-look-5)",
+      "yaw": 270,
+      "facing": "+x in the rest pose's eyes (eye midpoint measured against the neck in the scene, round 6); the harness turns its copy 270 degrees to face +z. A borrowed tripo-warrior clip drives the Hip in the warrior's frame, so a figure playing it turns 180 instead",
+      "original_sha256": "00ca7925508ba54c5833ce9adf01eaafc845e5546ff05fcb320936c2a73d2fba",
+      "derived": "gltf-transform 4 simplify --ratio 0.38 --error 0.002, then meshopt (about 6k triangles from 15.7k, for phones with 20 people on screen); the Tripo original is kept in project files env-foundry-exp001/intimate-sect/dressed-r5/tripo-originals/"
     }
   ]
 }
