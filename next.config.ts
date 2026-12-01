@@ -97,6 +97,8 @@ const nextConfig: NextConfig = {
       { source: '/calrunia/arrive', has: [{ type: 'query', key: 'deck', value: 'trade' }], destination: '/calrunia/deck/index.html' },
       { source: '/calrunia/arrive', destination: '/calrunia/arrive/index.html' },
       { source: '/calrunia/deck', destination: '/calrunia/deck/index.html' },
+      // Environment Foundry Exp 001: the Bare Mountain Proving Grounds greybox, drawn from map.json.
+      { source: '/foundry/bare-mountain', destination: '/foundry/bare-mountain/index.html' },
     ];
   },
 };

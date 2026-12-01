@@ -1,0 +1,54 @@
+{
+ "name": "kit-pieces",
+ "pieces": [
+  {
+   "kind": "pine",
+   "at": [
+    -6,
+    0
+   ],
+   "h": 9,
+   "seed": 3
+  },
+  {
+   "kind": "pine",
+   "at": [
+    -2,
+    0
+   ],
+   "h": 6,
+   "lean": 0.3,
+   "seed": 8
+  },
+  {
+   "kind": "banner",
+   "at": [
+    2,
+    0
+   ]
+  },
+  {
+   "kind": "crag",
+   "at": [
+    10,
+    -30
+   ],
+   "bot": 70,
+   "top": 90.4
+  }
+ ],
+ "camera": {
+  "from": [
+   30,
+   40,
+   16
+  ],
+  "look": [
+   8,
+   -8,
+   9
+  ],
+  "lens": 30
+ },
+ "says": "A pine pair, a banner and a short crag, built from the kit.js and crag.js rules."
+}

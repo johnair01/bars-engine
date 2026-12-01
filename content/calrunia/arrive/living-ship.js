@@ -11,7 +11,6 @@
 // Tap or click where to walk; tap a spirit, the den or the bud to go to it. Drag turns the view, pinch or the wheel brings it
 // nearer. Built into public/calrunia/arrive/ by scripts/build-calrunia-arrive.mjs; three.js 0.160 as in the Between.
 import * as THREE from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
@@ -71,6 +70,10 @@ const LINES = {
   unreadable: "Your passport didn’t come through this link, so you’ve arrived with what this phone already holds. The ship is yours all the same.",
   refused: "Your passport didn’t come through this link, so you’ve arrived with what this phone already holds. The ship is yours all the same.",
 };
+
+// A stranger with no passport gets a way forward with the greeting: the WAVE room, where the first spirit is made.
+const NEXT = { none: 1, unreadable: 1, refused: 1 };
+const greetLink = () => (NEXT[state.status] ? { href: "/ontology-game/cave", text: "Start in the WAVE room" } : undefined);
 
 // ---- page --------------------------------------------------------------------------------------------------------------
 const rootEl = document.getElementById("arrive-root"), canvas = document.getElementById("arrive-scene");
@@ -331,16 +334,20 @@ const player = { group: new THREE.Group(), pos: new THREE.Vector3(-1.1, FLOOR_Y,
 player.group.position.copy(player.pos); player.group.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI); scene.add(player.group);
 const START = { island: [0.5, IC.z + IR - 2.5], den: [IC.x + DEN.x - 1.2, IC.z + DEN.z + 3.8], bud: [IC.x + BUD.x + 2.4, IC.z + BUD.z + 2.2] }[params.get("at")];
 if (START) { player.pos.set(START[0], TOP, START[1]); player.group.position.copy(player.pos); }
-new GLTFLoader().loadAsync("/between/m/player.glb").then((g) => {
-  const obj = g.scene; obj.updateMatrixWorld(true);
-  const box = new THREE.Box3(); obj.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; if (o.isSkinnedMesh) { o.computeBoundingBox(); box.union(o.boundingBox.clone().applyMatrix4(o.matrixWorld)); } else box.expandByObject(o); } });
-  const k = 1.75 / Math.max(box.max.y - box.min.y, 0.01); obj.scale.setScalar(k); obj.position.y = -box.min.y * k;
-  player.group.add(obj);
-  player.mixer = new THREE.AnimationMixer(obj);
-  for (const n of ["Walk", "Idle"]) { const c = g.animations.find((a) => a.name === n); if (c) player.acts[n] = player.mixer.clipAction(c); }
-  if (player.acts.Idle) player.acts.Idle.play();
-  state.model = "player.glb";
-}).catch((e) => {
+// The player is the cultivation figure (Wendell, 2026-11-30 on arr-next-step-look-1: "Still using the dusk model which has been
+// deprecated"). It is built in the page by public/between/cult/walker.js, as the coaching walk does; it follows player.group.
+let cult = null;
+(async () => {
+  const { makeWalker } = await import("/between/cult/walker.js");
+  const { cultPick } = await import("/between/cult/pick.js");
+  const w = await makeWalker({ who: cultPick(), outfit: "B2" });
+  w.holder.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(w.holder), h = box.max.y - box.min.y;
+  if (h > 0.5 && Math.abs(h - 1.75) > 0.1) w.holder.scale.setScalar(1.75 / h);
+  w.holder.position.copy(player.pos); w.holder.quaternion.copy(player.group.quaternion);
+  scene.add(w.holder); cult = w;
+  state.model = "cultivation:" + w.who;
+})().catch((e) => {
   // a figure of light stands in, so the page still works
   add(new THREE.CapsuleGeometry(0.28, 1.1, 4, 8), glow(0xf2ede4, 0.6), 0, 0.85, 0, { parent: player.group });
   state.model = "fallback: " + e.message;
@@ -403,7 +410,7 @@ const ACTS = {
   },
   chamber(c) { say(c.group.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 2.2, 0)), leadName, c.ch.label ? "This room grew from “" + c.ch.label + "”." : "This room grew from something you worked through."); },
   spirit(S) {
-    if (S === leader) { say(S.pos, leadName, LINES[state.status] || LINES.returning); return; }
+    if (S === leader) { say(S.pos, leadName, LINES[state.status] || LINES.returning, greetLink()); return; }
     say(S.pos, S.sp.name, S.haunt ? S.haunt.says : "I live here now.");
   },
 };
@@ -501,7 +508,7 @@ function aimCamera(dt, snap) {
 }
 
 // ---- the first minute: the spirit comes to the door, speaks, then leads you over the stones -----------------------------
-const clock = new THREE.Clock(); let t = 0;
+const clock = new THREE.Clock(); let t = 0, greeted = false;
 const UP = new THREE.Vector3(0, 1, 0), qWant = new THREE.Quaternion(), tmp = new THREE.Vector3();
 function moveToward(pos, to, speed, dt) { tmp.subVectors(to, pos); const d = tmp.length(); if (d < 1e-3) return 0; pos.addScaledVector(tmp, Math.min(1, speed * dt / d)); return d; }
 function faceGroup(g, dx, dz, dt, rate = 8, off = 0) { if (Math.abs(dx) + Math.abs(dz) < 1e-4) return; qWant.setFromAxisAngle(UP, Math.atan2(dx, dz) + off); g.quaternion.rotateTowards(qWant, rate * dt); }
@@ -523,12 +530,14 @@ function frame() {
   }
   player.pos.y += (heightAt(player.pos.x, player.pos.z) - player.pos.y) * damp(12, dt);
   player.group.position.copy(player.pos);
-  if (player.mixer) player.mixer.update(dt);
+  if (cult) { cult.holder.position.copy(player.pos); cult.holder.quaternion.copy(player.group.quaternion); cult.update(dt, player.route.length > 0); }
+  // no spirit to greet a stranger: the ship itself says where to begin, once, and again when its bud is tapped
+  if (!leader && NEXT[state.status] && !greeted && t > 2.5) { greeted = true; say(budAnchor(), null, LINES[state.status], greetLink()); }
   // the leading spirit
   if (leader) {
     const P = player.pos;
     if (leader.mode === "wait" && t > 1.0) { leader.mode = "come"; leader.to.set(0.9, 1.1, ZW - 1.4); if (START) { leader.mode = "follow"; leader.pos.set(P.x + 1.4, 1.2, P.z - 1); } }
-    if (leader.mode === "come" && moveToward(leader.pos, leader.to, 3.2, dt) < 0.05) { leader.mode = "greet"; if (!speaker) say(leader.pos, leadName, LINES[state.status] || LINES.returning); }
+    if (leader.mode === "come" && moveToward(leader.pos, leader.to, 3.2, dt) < 0.05) { leader.mode = "greet"; if (!speaker) say(leader.pos, leadName, LINES[state.status] || LINES.returning, greetLink()); }
     if (leader.mode === "greet" && (player.route.length || (state.bubble === null && t > 4))) leader.mode = "follow";
     if (leader.mode === "follow") {
       // a step ahead of you on the way you are walking, else at your side
