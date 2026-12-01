@@ -12,6 +12,8 @@ export default defineConfig({
       'src/lib/world-kit/__tests__/gate.test.ts',
       'src/lib/cultivation/__tests__/sheet.test.ts',
       'src/lib/cultivation/__tests__/belly-rules.test.ts',
+      'src/lib/cultivation/__tests__/promotion.test.ts',
+      'src/lib/cultivation/contract/__tests__/contract.test.ts',
       'src/lib/mtgoa-course/__tests__/course-foundation.test.ts',
       'src/lib/ontology-game/__tests__/claim-code.test.ts',
       'src/lib/wake-up/__tests__/check-content.test.ts',
