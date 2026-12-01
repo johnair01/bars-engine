@@ -237,6 +237,7 @@ export default defineConfig({
       'src/lib/wa/__tests__/woka.test.ts',
       'src/lib/wa/__tests__/layers.test.ts',
       'src/lib/wa/__tests__/map.test.ts',
+      'src/lib/wa/__tests__/dojo-narration.test.ts',
       'src/lib/wa/__tests__/player-lookup.test.ts',
       'src/lib/wa/__tests__/test-accounts.test.ts',
       'src/lib/wa/__tests__/test-signin.test.ts',

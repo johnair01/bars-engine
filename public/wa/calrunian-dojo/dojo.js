@@ -17,7 +17,74 @@ WA.onInit().then(async () => {
   const lit = new Set(readLit());
   lit.forEach((k) => WA.room.showLayer('lit' + k));
 
-  const say = (id, text, ms) => WA.ui.banner.openBanner({ id, text, bgColor: WATER, textColor: GOLD, closable: true, timeToClose: ms });
+  // Narration (pass calrunia-voice-look-3, answer A, 2026-12-01). Three lines are said by the place itself, in three
+  // zones: the lantern beside the gate path, the centre stone, the banner wall. The rule: one panel at a time, five
+  // seconds of reading before another line cuts in, each line once. A line that has to wait plays only if its player
+  // is still in its zone, so a sprinter who leaves the stone's zone drops the stone line and it plays on the next pass.
+  // Yun's own lines are unchanged and wait behind the stone line.
+  // The lines are agent drafts, not Wendell's words (board look calrunia-voice-look-3).
+  const MIN_READ = 5000;
+  const NARRATION = {
+    lantern: { text: 'The lantern beside the gate path has burned since the last tide. Nobody at Calrunia has had to relight it.', ms: 8000 },
+    stone: { text: 'Yun swept around the centre stone before you came in. Walk across it when you are ready.', ms: 8000 },
+    banners: { text: 'Six banners hang along the north wall of the dojo. Whichever one you stand beneath lights for you.', ms: 10000 },
+  };
+  const TOLD = 'fh_told';                       // comma list of narration lines already played, kept for the player
+  const told = new Set(String(WA.player.state[TOLD] || '').split(',').filter(Boolean));
+  const inZone = new Set();
+  let current = null;                           // { id, at, zone } : the panel on screen
+  let pending = [];                             // lines waiting for the five seconds to pass, in the order they were said
+  let timer = null;
+  let cameThroughYun = false;
+
+  const closePanel = () => { current = null; WA.ui.banner.closeBanner().catch(() => {}); };
+  const present = (req) => {
+    current = { id: req.id, at: Date.now(), zone: req.zone };
+    WA.ui.banner.openBanner({ id: req.id, text: req.text, bgColor: WATER, textColor: GOLD, closable: true, timeToClose: req.ms });
+    if (req.told) {
+      told.add(req.told);
+      WA.player.state.saveVariable(TOLD, [...told].sort().join(','), { persist: true, public: false, scope: 'world' }).catch(() => {});
+    }
+  };
+  const flush = () => {
+    timer = null;
+    while (pending.length) {
+      const req = pending.shift();
+      if ((!req.zone || inZone.has(req.zone)) && !(req.told && told.has(req.told))) { present(req); break; }
+    }
+    if (pending.length) timer = setTimeout(flush, MIN_READ);
+  };
+  // Say a line. If a panel is still inside its five seconds the line waits its turn behind the lines already waiting.
+  const say = (req) => {
+    if (req.told && told.has(req.told)) return;
+    const wait = current ? current.at + MIN_READ - Date.now() : 0;
+    if (wait > 0 || pending.length) {
+      pending.push(req);
+      if (!timer) timer = setTimeout(flush, Math.max(wait, 0));
+      return;
+    }
+    present(req);
+  };
+  // Leaving a zone drops a line still waiting for it and closes its panel once the five seconds have passed.
+  const leave = (zone) => {
+    inZone.delete(zone);
+    pending = pending.filter((r) => r.zone !== zone);
+    if (current && current.zone === zone) {
+      const wait = current.at + MIN_READ - Date.now();
+      const shown = current;
+      if (wait > 0) setTimeout(() => { if (current === shown) closePanel(); }, wait);
+      else closePanel();
+    }
+  };
+  const enter = (zone) => inZone.add(zone);
+
+  // The lantern beside the gate path, in view as the player leaves the spawn.
+  WA.room.area.onEnter('Lantern').subscribe(() => { enter('Lantern'); say({ id: 'fh-lantern', zone: null, told: 'lantern', ...NARRATION.lantern }); });
+  WA.room.area.onLeave('Lantern').subscribe(() => inZone.delete('Lantern'));   // a line already up runs its eight seconds
+
+  // The centre stone lies inside Yun's circle. Its line holds the panel for five seconds before Yun's own line can cut it.
+  WA.room.area.onEnter('Centre stone').subscribe(() => { enter('Centre stone'); say({ id: 'fh-stone', zone: 'Centre stone', told: 'stone', ...NARRATION.stone }); });
+  WA.room.area.onLeave('Centre stone').subscribe(() => leave('Centre stone'));
 
   // Master Yun. Fixed lines, written by hand (Wendell, 2026-11-25: scripted for now, fresh lines later; no sign says so,
   // board row wfh-guide-author-1, answer C). He speaks only when a player steps into his circle, never moves them,
@@ -29,19 +96,19 @@ WA.onInit().then(async () => {
   };
   let inYun = false;
   WA.room.area.onEnter('Master Yun').subscribe(() => {
-    inYun = true;
-    say('fh-yun', lit.size ? YUN.back : YUN.first, 10000);
+    inYun = true; cameThroughYun = true; enter('Master Yun');
+    say({ id: 'fh-yun', zone: 'Master Yun', text: lit.size ? YUN.back : YUN.first, ms: 10000 });
   });
-  WA.room.area.onLeave('Master Yun').subscribe(() => { inYun = false; WA.ui.banner.closeBanner().catch(() => {}); });
+  WA.room.area.onLeave('Master Yun').subscribe(() => { inYun = false; leave('Master Yun'); });
 
-  // The waymark: one plain line as the newcomer reaches the stance wall, answered by acting or by walking on.
-  let told = false;
+  // The banner wall: its line plays once, only when no banner is lit and the player did not come through Yun's circle,
+  // where Yun has already spoken of the banners.
   WA.room.area.onEnter('Waymark').subscribe(() => {
-    if (told || lit.size || inYun) return;               // once a banner is lit the question has been answered
-    told = true;
-    say('fh-waymark', 'Six banners hang on this wall. Stand beneath one and it lights. Or walk on: nothing is lost.', 12000);
+    enter('Waymark');
+    if (lit.size || inYun || cameThroughYun) return;
+    say({ id: 'fh-waymark', zone: 'Waymark', told: 'banners', ...NARRATION.banners });
   });
-  WA.room.area.onLeave('Waymark').subscribe(() => WA.ui.banner.closeBanner().catch(() => {}));
+  WA.room.area.onLeave('Waymark').subscribe(() => leave('Waymark'));
 
   // The first lit banner finishes Yun's first quest, 'first-light' (src/lib/wa/quest-table.ts). The finish is kept in
   // this browser (localStorage), so a guest who signs in later on the same browser is still paid (board look
@@ -73,7 +140,7 @@ WA.onInit().then(async () => {
       lit.add(String(k));
       // persist keeps the key across a reload; it was read back after a reload in the cloud bot test (callsheet)
       await WA.player.state.saveVariable(KEY, [...lit].sort().join(','), { persist: true, public: false, scope: 'world' });
-      say('fh-lit', 'Lit. It stays lit for you.', 6000);
+      say({ id: 'fh-lit', zone: null, text: 'Lit. It stays lit for you.', ms: 6000 });
     });
   }
 });
