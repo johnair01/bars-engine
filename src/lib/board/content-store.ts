@@ -67,7 +67,7 @@ export function allowedPath(p: string): boolean {
 
 export const TYPES = new Set(['text/html; charset=utf-8', 'application/json', 'text/markdown; charset=utf-8',
   'text/yaml; charset=utf-8',
-  'image/jpeg', 'image/png', 'image/gif', 'image/webp'])
+  'image/jpeg', 'image/png', 'image/gif', 'image/webp', 'model/gltf-binary'])
 
 /** Blob tokens the project already uses for other stores; the board's store is any other one. */
 const OTHER_STORES = new Set(['BLOB_READ_WRITE_TOKEN', 'FAMILY_ROOM_BLOB_READ_WRITE_TOKEN'])

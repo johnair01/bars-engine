@@ -39,7 +39,7 @@ import { closeRead, closeSay } from '@/lib/close/chat'
 import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, readLookResource, showLook, type AppResult }
   from '@/lib/board/look-app/look'
 import { isText, listLiveFiles, livePathError, liveUrl, putLiveFile, readLiveFile, removeLiveFile, revertLiveFile, type PutResult } from '@/lib/live/store'
-import { MAX_PICTURE_BYTES, listPictures, liftInlinePictures, readPictureBytes, shaFromUrl, storePicture, type StoredPicture }
+import { MAX_PICTURE_BYTES, listPictures, pictureUrl, sha256Of, liftInlinePictures, readPictureBytes, shaFromUrl, storePicture, type StoredPicture }
   from '@/lib/board/picture-store'
 import { listSkills, readSkillFile, skillEntry, parseSkillUri, SERVED } from '@/lib/mcp/skills'
 import { bookQuests, listBooks } from '@/lib/mcp/book-quests'
@@ -72,6 +72,7 @@ type RpcId = string | number | null
 type ToolContent =
   | { type: 'text'; text: string }
   | { type: 'image'; data: string; mimeType: string }
+  | { type: 'resource'; resource: { uri: string; mimeType: string; blob: string } }
 type ToolResult = { content: ToolContent[]; isError: boolean }
 
 const text = (value: unknown): ToolContent => ({
@@ -82,6 +83,15 @@ const ok = (value: unknown): ToolResult => ({ content: [text(value)], isError: f
 const bad = (message: string): ToolResult => ({ content: [text(message)], isError: true })
 const pictureContent = (bytes: Uint8Array, type: string): ToolContent =>
   ({ type: 'image', data: Buffer.from(bytes).toString('base64'), mimeType: type })
+/** A stored picture as image content, or a stored model as an embedded resource with its sha256 and link beside it. */
+const storedContent = (bytes: Uint8Array, type: string): ToolContent[] => {
+  if (!type.startsWith('model/')) return [pictureContent(bytes, type)]
+  const sha = sha256Of(bytes)
+  return [
+    text({ sha, type, size: bytes.length, url: pictureUrl(sha, type) }),
+    { type: 'resource', resource: { uri: pictureUrl(sha, type), mimeType: type, blob: Buffer.from(bytes).toString('base64') } },
+  ]
+}
 
 const STRAND = {
   type: 'string',
@@ -224,14 +234,16 @@ const TOOLS = [
   {
     name: 'put_picture',
     title: 'Store a board picture',
-    description: 'Store one picture under its sha256 and answer the link the board serves it at: '
-      + '`https://bars-engine.vercel.app/board/stills/sha/<sha256>.<ext>`, which the seal accepts. One picture per call, '
-      + 'under 3 MB decoded, as png, jpeg, gif or webp.',
+    description: 'Store one picture or one 3D model under its sha256 and answer the link the board serves it at: '
+      + '`https://bars-engine.vercel.app/board/stills/sha/<sha256>.<ext>`, which the seal accepts. One file per call, '
+      + 'under 3 MB decoded, as png, jpeg, gif or webp, or as a binary glTF (type model/gltf-binary, ext glb). '
+      + 'Give sha256 to have the store refuse bytes that hash to anything else.',
     inputSchema: {
       type: 'object',
       properties: {
         data: { type: 'string', description: 'The picture as base64, or as a data:image/...;base64 URI.' },
-        type: { type: 'string', description: 'image/png, image/jpeg, image/gif or image/webp; read from a data URI when absent.' },
+        type: { type: 'string', description: 'image/png, image/jpeg, image/gif, image/webp or model/gltf-binary; read from a data URI when absent.' },
+        sha256: { type: 'string', description: 'The sha256 you expect; a mismatch stores nothing.' },
         round: { type: 'string', description: 'The stills round it belongs to, e.g. `2026-11-12-farm-build-1`.' },
         maker: { type: 'string', description: 'The thread or lane that made it.' },
         path: {
@@ -247,7 +259,7 @@ const TOOLS = [
   {
     name: 'read_picture',
     title: 'See a board picture',
-    description: 'Answer one stored picture as image content, by its sha256 or by the row and field that names it, so a '
+    description: 'Answer one stored picture as image content (a stored GLB as an embedded resource with its sha256 and link), by its sha256 or by the row and field that names it, so a '
       + 'client can look at the frame instead of trusting a link.',
     inputSchema: {
       type: 'object',
@@ -883,6 +895,7 @@ async function putPicture(args: Record<string, unknown>): Promise<ToolResult> {
   const stored = await storePicture({
     data,
     type: typeof args.type === 'string' ? args.type : undefined,
+    sha256: typeof args.sha256 === 'string' ? args.sha256 : undefined,
     round: typeof args.round === 'string' ? args.round : undefined,
     maker: typeof args.maker === 'string' ? args.maker : 'mcp',
     path: typeof args.path === 'string' ? args.path : undefined,
@@ -962,8 +975,8 @@ async function readPicture(args: Record<string, unknown>): Promise<ToolResult> {
 
   const got = await readPictureBytes(sha)
   if (!got) return bad(`the content store does not hold ${sha}`)
-  const type = typeof args.type === 'string' && args.type.startsWith('image/') ? args.type : got.type
-  return { content: [pictureContent(got.bytes, type)], isError: false }
+  const type = typeof args.type === 'string' && args.type.startsWith('image/') && !got.type.startsWith('model/') ? args.type : got.type
+  return { content: storedContent(got.bytes, type), isError: false }
 }
 
 async function listPicturesTool(args: Record<string, unknown>): Promise<ToolResult> {

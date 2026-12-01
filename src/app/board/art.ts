@@ -7,7 +7,7 @@ import { NextResponse } from 'next/server'
 import { readFile, readObject } from '@/lib/board/content-store'
 import { UI_TOKENS } from '@/lib/ui/tokens-link'
 
-const TYPES: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp' }
+const TYPES: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', glb: 'model/gltf-binary' }
 
 /** The repo path a /board/stills/ request names, or null. A bare `<hash>.<ext>` is a board still (board/stills/,
  * named by its content, so it never changes); `sha/<sha256>.<ext>` is a stored object by its full hash, pushed by
@@ -15,7 +15,7 @@ const TYPES: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', p
 export function artPath(parts: string[]): string | null {
   let p: string
   try { p = parts.map(decodeURIComponent).join('/') } catch { return null }
-  if (!/\.(jpe?g|png|gif|webp)$/i.test(p) || p.includes('..') || p.includes('//') || /[^A-Za-z0-9._\/ -]/.test(p)) return null
+  if (!/\.(jpe?g|png|gif|webp|glb)$/i.test(p) || p.includes('..') || p.includes('//') || /[^A-Za-z0-9._\/ -]/.test(p)) return null
   // A look's references are not the board's to publish: /board/refs serves them to the owner and to a session, and this
   // route must not become the way round that gate. Found live on 2026-11-09, minutes after the first reference landed:
   // a refs path answered 200 here while /board/refs answered 401 to the same caller.

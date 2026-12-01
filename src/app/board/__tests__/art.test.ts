@@ -5,6 +5,9 @@ import { setBackend } from '@/lib/board/content-store'
 import { memoryBackend } from '@/lib/board/__tests__/memory-backend'
 
 describe('artPath', () => {
+  it('serves a model by its full hash', () => {
+    expect(artPath(['sha', 'a'.repeat(64) + '.glb'])).toBe('sha/' + 'a'.repeat(64) + '.glb')
+  })
   it('passes board stills and callsheet stills, nothing else', () => {
     expect(artPath(['94a1067981bd2ba3.jpg'])).toBe('board/stills/94a1067981bd2ba3.jpg')
     expect(artPath('council/callsheets/stills/2026-10-30-cultivation-parts-2/frames/a.png'.split('/')))

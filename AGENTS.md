@@ -43,6 +43,6 @@ environment").
   `read_picture`, `list_pictures`, `post_board_docs`, `whoami`, and the pipeline door's `pipeline_status`, `pipeline_next`,
   `loop_checks`, `asset_brief`, `asset_verify`, `canon_lookup`, `ontology_profile`, `mechanic_eval` and `faces_lens`, and the
   library's quests read only (`list_books`, `book_quests`, `src/lib/mcp/book-quests.ts`) for agents with no shell, gated by `COUNCIL_MENU_TOKEN`. It writes through `sessionWrite`, and
-  `src/lib/board/picture-store.ts` stores each picture once under its sha256, so the row rule and the picture gate stay the
+  `src/lib/board/picture-store.ts` stores each picture, or binary glTF model (`model/gltf-binary`, under 3 MB), once under its sha256, so the row rule and the picture gate stay the
   board's own (the council's `docs/mcp-board.md`). The door reads, it does not judge: `src/lib/board/pipeline.ts` reads
   the loop, the callsheet, the canon and a round's `judge.json` receipt, which `council/judge/run_loop.py` writes.

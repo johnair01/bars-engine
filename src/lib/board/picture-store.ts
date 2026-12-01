@@ -18,6 +18,9 @@ export const PICTURE_TYPES: Record<string, string> = {
   'image/gif': 'gif',
   'image/webp': 'webp',
 }
+/** A 3D model the store also holds under its sha256 (a binary glTF), so another environment can fetch the exact bytes. */
+export const ASSET_TYPES: Record<string, string> = { 'model/gltf-binary': 'glb' }
+const STORE_TYPES: Record<string, string> = { ...PICTURE_TYPES, ...ASSET_TYPES }
 
 /** Vercel refuses a request body over 4.5 MB, and base64 adds a third, so one picture stays under 3 MB decoded. */
 export const MAX_PICTURE_BYTES = 3 * 1024 * 1024
@@ -29,13 +32,14 @@ export const ART_LIMIT = 2000
 export const PICTURE_BASE = 'https://bars-engine.vercel.app'
 
 const DATA_IMG = /^data:(image\/(?:png|jpe?g|gif|webp));base64,([\s\S]+)$/i
+const DATA_GLB = /^data:(model\/gltf-binary);base64,([\s\S]+)$/i
 const SHA = /^[0-9a-f]{64}$/
 const STILLS = 'council/callsheets/stills/'
 
 export type StoredPicture = { sha: string; type: string; size: number; url: string; round?: string; path?: string }
 export type ArtEntry = StoredPicture & { at: string; maker: string }
 
-const ext = (type: string) => PICTURE_TYPES[type] ?? 'png'
+const ext = (type: string) => STORE_TYPES[type] ?? 'png'
 export const sha256Of = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
 
 /** The link a stored picture is served at, by hash or under its repo path. */
@@ -51,19 +55,34 @@ export function shaFromUrl(value: string): string | null {
   return m ? m[1].toLowerCase() : null
 }
 
-/** A data URI's bytes, or raw base64 with the type given; a sentence says what is wrong. */
-export function decodePictureData(data: string, type?: string): { type: string; bytes: Buffer } | { error: string } {
+/** A GLB starts with the magic `glTF`, version 2, and a header length that equals the file's. */
+function glbError(bytes: Uint8Array): string | null {
+  const b = Buffer.from(bytes)
+  if (b.length < 20 || b.toString('latin1', 0, 4) !== 'glTF') return 'this is not a binary glTF: it does not start with the glTF magic'
+  if (b.readUInt32LE(4) !== 2) return `this glTF is version ${b.readUInt32LE(4)}; the store takes version 2`
+  if (b.readUInt32LE(8) !== b.length) return `the glTF header says ${b.readUInt32LE(8)} bytes but ${b.length} arrived; the upload was cut or padded`
+  return null
+}
+
+/** A data URI's bytes, or raw base64 with the type given; a sentence says what is wrong. A `sha256` given must match. */
+export function decodePictureData(data: string, type?: string, sha256?: string): { type: string; bytes: Buffer } | { error: string } {
   const text = data.trim()
-  const uri = DATA_IMG.exec(text)
+  const uri = DATA_IMG.exec(text) ?? DATA_GLB.exec(text)
   const mime = (uri ? uri[1] : type ?? '').toLowerCase()
-  if (!PICTURE_TYPES[mime])
-    return { error: `a picture is ${Object.keys(PICTURE_TYPES).join(', ')}; this one says ${mime || 'nothing'}` }
+  if (!STORE_TYPES[mime])
+    return { error: `a picture is ${Object.keys(STORE_TYPES).join(', ')}; this one says ${mime || 'nothing'}` }
   const b64 = (uri ? uri[2] : text).replace(/\s+/g, '')
   if (!b64) return { error: 'the picture is empty' }
   const bytes = Buffer.from(b64, 'base64')
   if (!bytes.length) return { error: 'the picture is not base64' }
   if (bytes.length > MAX_PICTURE_BYTES)
     return { error: `the picture is ${bytes.length} bytes; the most one call carries is ${MAX_PICTURE_BYTES}` }
+  if (ASSET_TYPES[mime]) {
+    const why = glbError(bytes)
+    if (why) return { error: why }
+  }
+  if (sha256 && sha256.trim().toLowerCase() !== sha256Of(bytes))
+    return { error: `the bytes hash to ${sha256Of(bytes)}, not the ${sha256.trim()} you gave; nothing was stored` }
   return { type: mime, bytes }
 }
 
@@ -94,9 +113,9 @@ async function writeIndex(entries: ArtEntry[]): Promise<void> {
 }
 
 /** Store one picture and answer its link; a refusal is a sentence for the caller. */
-export async function storePicture(input: { data: string; type?: string; round?: string; maker?: string; path?: string }):
+export async function storePicture(input: { data: string; type?: string; round?: string; maker?: string; path?: string; sha256?: string }):
     Promise<{ picture?: StoredPicture; error?: string }> {
-  const decoded = decodePictureData(input.data, input.type)
+  const decoded = decodePictureData(input.data, input.type, input.sha256)
   if ('error' in decoded) return { error: decoded.error }
   const path = input.path?.trim() || undefined
   if (path && (!path.startsWith(STILLS) || !allowedPath(path)))
@@ -128,7 +147,8 @@ export async function readPictureBytes(sha: string): Promise<{ bytes: Uint8Array
   const got = await readObject(sha)
   if (!got) return null
   const bytes = new Uint8Array(await new Response(got.body).arrayBuffer())
-  const type = got.type && PICTURE_TYPES[got.type] ? got.type : 'image/png'
+  const isGlb = bytes.length > 4 && Buffer.from(bytes.subarray(0, 4)).toString('latin1') === 'glTF'
+  const type = isGlb ? 'model/gltf-binary' : got.type && PICTURE_TYPES[got.type] ? got.type : 'image/png'
   return { bytes, type }
 }
 

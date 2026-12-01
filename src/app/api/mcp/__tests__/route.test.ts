@@ -229,6 +229,28 @@ describe('the board MCP server', () => {
     expect(pictures.map((p) => p.sha)).toContain(stored.sha)
   })
 
+  it('stores a GLB under its sha256, refuses a bad one, and reads it back as a resource', async () => {
+    const glb = Buffer.alloc(32)
+    glb.write('glTF', 0, 'latin1'); glb.writeUInt32LE(2, 4); glb.writeUInt32LE(32, 8); glb.fill(7, 20)
+    const sha = createHash('sha256').update(glb).digest('hex')
+    const put = await call('put_picture', { data: glb.toString('base64'), type: 'model/gltf-binary', sha256: sha })
+    expect(put.result?.isError).toBe(false)
+    const stored = payload(put)
+    expect(stored.sha).toBe(sha)
+    expect(String(stored.url)).toBe(`https://bars-engine.vercel.app/board/stills/sha/${sha}.glb`)
+
+    const seen = await call('read_picture', { sha })
+    const blob = seen.result?.content?.find((c) => c.type === "resource") as unknown as { resource: { blob: string; mimeType: string } }
+    expect(blob.resource.mimeType).toBe('model/gltf-binary')
+    expect(Buffer.from(blob.resource.blob, 'base64').equals(glb)).toBe(true)
+
+    const wrong = await call('put_picture', { data: glb.toString('base64'), type: 'model/gltf-binary', sha256: '0'.repeat(64) })
+    expect(wrong.result?.isError).toBe(true)
+    const notGlb = await call('put_picture', { data: Buffer.from('hello world, not a model at all').toString('base64'), type: 'model/gltf-binary' })
+    expect(notGlb.result?.isError).toBe(true)
+    expect(notGlb.result?.content?.[0]?.text).toContain('glTF')
+  })
+
   it('refuses a picture type it cannot serve', async () => {
     const put = await call('put_picture', { data: 'data:image/bmp;base64,AAAA' })
     expect(put.result?.isError).toBe(true)
