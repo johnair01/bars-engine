@@ -1,8 +1,8 @@
 {
  "id": "intimate-sect-courtyards",
- "version": "1.1.0",
- "supersedes": "map 1.0.0: five camera stops failed the Bible v1.0 camera stop rule and moved; the ramp rails now step with the ramps",
- "bible": "Calrunian Environment Art Bible v1.0",
+ "version": "1.2.0",
+ "supersedes": "map 1.1.0: the pavilion kerb gains an unseen fall guard (Bible v1.1); 1.1.0 moved five camera stops and stepped the ramp rails",
+ "bible": "Calrunian Environment Art Bible v1.1",
  "status": "greybox map; validated by validate.mjs, see report.json",
  "intent": "a small walled sect of courtyards for social play: arrive, watch, join, decline, withdraw, make, gather, return",
  "references": {
@@ -1069,6 +1069,18 @@
    "role": "kerb"
   },
   {
+   "id": "k-pav-s1-guard",
+   "kind": "blocker",
+   "x0": -7.8,
+   "z0": -14.3,
+   "x1": -2.3,
+   "z1": -14.0,
+   "y0": 3.428557142857143,
+   "y1": 4.2857,
+   "role": "fall_guard",
+   "draw": false
+  },
+  {
    "id": "k-pav-s1-post0",
    "kind": "blocker",
    "x0": -7.8,
@@ -1111,6 +1123,18 @@
    "y0": 0.0,
    "y1": 3.4286,
    "role": "kerb"
+  },
+  {
+   "id": "k-pav-s2-guard",
+   "kind": "blocker",
+   "x0": 2.3,
+   "z0": -14.3,
+   "x1": 20.6,
+   "z1": -14.0,
+   "y0": 3.428557142857143,
+   "y1": 4.2857,
+   "role": "fall_guard",
+   "draw": false
   },
   {
    "id": "k-pav-s2-post0",
@@ -1954,6 +1978,6 @@
   "slab": "a solid box from y0 to top; its top is ground",
   "disc": "a solid cylinder from y0 to top; its top is ground",
   "ramp": "a solid wedge; ground rises from ya to yb along axis",
-  "blocker": "a solid box from y0 to y1 that is never ground (walls, kerbs, posts, tables, water)"
+  "blocker": "a solid box from y0 to y1 that is never ground (walls, kerbs, posts, tables, water); draw false means collision only"
  }
 }

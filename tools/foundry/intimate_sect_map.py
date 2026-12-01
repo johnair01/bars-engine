@@ -31,6 +31,7 @@ WALL_T = 0.4              # interpreted: courtyard wall thickness
 ARCADE = 3.2              # interpreted: courtyard wall height, under the 1E.1D arcade springing
 SEAT_WALL = 0.9           # interpreted: a wall a watcher sits on and sees over (eye 1.55 m)
 OPEN = 3.2                # interpreted: an opening between courts, over the Bible's 2.7 m narrowest lane
+GUARD = 1.2               # Bible v1.1: an unseen fall guard over a kerb, to 1.2 m over the terrace (jump apex 0.74 m + the walker's 0.3 m foot margin, rounded up)
 
 METRICS = {
     'figure_height_m': {'value': 1.70, 'basis': 'bible', 'source': 'Bible v1.0 measured figure'},
@@ -168,6 +169,9 @@ wall('W-study-practice', 7.8, -14.0, 8.2, 6.0, ARCADE, gaps=[(-4.0, -4.0 + OPEN)
 # ---- edges: the pavilion's south edge is seen from below, so a kerb with posts (his ruling); the shrine's edge is a 1 m guard
 def kerb(id, x0, x1, z0, z1, base):
     blocker(id, x0, z0, x1, z1, 0.0, base + KERB, 'kerb')
+    # Bible v1.1 (map 1.2.0): the kerb is for the eye, the guard is for the body. A running jump cleared the bare kerb and dropped
+    # 3.09 m; a walking jump landed inside it (tools/foundry/intimate_sect_kerb.mjs). Collision only: draw false, so nothing shows.
+    blocker(f'{id}-guard', x0, z0, x1, z1, base + KERB, base + GUARD, 'fall_guard', draw=False)
     n = max(1, int((x1 - x0) // 2.4))
     for i in range(n + 1):
         x = x0 + (x1 - x0) * i / n
@@ -270,9 +274,9 @@ CAMERAS = [
 
 doc = {
     'id': 'intimate-sect-courtyards',
-    'version': '1.1.0',
-    'supersedes': 'map 1.0.0: five camera stops failed the Bible v1.0 camera stop rule and moved; the ramp rails now step with the ramps',
-    'bible': 'Calrunian Environment Art Bible v1.0',
+    'version': '1.2.0',
+    'supersedes': 'map 1.1.0: the pavilion kerb gains an unseen fall guard (Bible v1.1); 1.1.0 moved five camera stops and stepped the ramp rails',
+    'bible': 'Calrunian Environment Art Bible v1.1',
     'status': 'greybox map; validated by validate.mjs, see report.json',
     'intent': 'a small walled sect of courtyards for social play: arrive, watch, join, decline, withdraw, make, gather, return',
     'references': {'1E.1D': 'inspiration: social richness; circulation and camera clearance need proof (manifest note)', '1E.2C': 'study: camera inspiration', '1C.3': 'pattern library'},
@@ -290,7 +294,7 @@ doc = {
         'slab': 'a solid box from y0 to top; its top is ground',
         'disc': 'a solid cylinder from y0 to top; its top is ground',
         'ramp': 'a solid wedge; ground rises from ya to yb along axis',
-        'blocker': 'a solid box from y0 to y1 that is never ground (walls, kerbs, posts, tables, water)',
+        'blocker': 'a solid box from y0 to y1 that is never ground (walls, kerbs, posts, tables, water); draw false means collision only',
     },
 }
 OUT.parent.mkdir(parents=True, exist_ok=True)

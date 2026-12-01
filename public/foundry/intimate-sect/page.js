@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { manifest, CHAR_BASE, loadGLB, stand, bakeShared } from '../core.js';
-import { MOVE, vertical, motion, cameraRig, touchStick, forgetKeysOnBlur } from '/sect/heaven/move.js';
+import { MOVE, vertical, motion, cameraRig } from '/sect/heaven/move.js';
 import { world, grid, waypoints } from '../bare-mountain/nav.js';
 import { buildGreybox } from '../bare-mountain/greybox.js';
 
@@ -25,7 +25,8 @@ const scene = new THREE.Scene(); scene.background = new THREE.Color(0xc9d4d8); s
 const hemi = new THREE.HemisphereLight(0xeef2f4, 0x8a7a62, 1.6), amb = new THREE.AmbientLight(0xffffff, 0.5); scene.add(hemi, amb);
 const sun = new THREE.DirectionalLight(0xfff3df, 2.2); sun.position.set(-30, 60, 25); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 36, bottom: -36, near: 1, far: 160 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.06; scene.add(sun);
-const { root: grey, labels } = buildGreybox(map, W.groundAt); scene.add(grey);
+// a solid with draw false is collision only (Bible v1.1: the fall guard over the kerb); the walker still reads it through W
+const { root: grey, labels } = buildGreybox({ ...map, solids: map.solids.filter(s => s.draw !== false) }, W.groundAt); scene.add(grey);
 
 const cam = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 400);
 const plan = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 300); let active = cam;
@@ -50,10 +51,28 @@ function setCam(id) {
 for (const c of map.cameras) { const b = document.createElement('button'); b.className = 'btn'; b.type = 'button'; b.dataset.cam = c.id; b.textContent = c.ortho ? 'Plan' : c.id.replace('CAM-0', 'Cam '); b.onclick = () => setCam(c.id); $('cams').appendChild(b); }
 
 // ---- the walker ---------------------------------------------------------------------------------------------------
-const input = { keys: new Set(), stick: null, jump: false }; forgetKeysOnBlur(input); touchStick(input, $('stickBase'), $('stickKnob'));
+const input = { keys: new Set(), stick: null, jump: false }; touchControls(input, $('stickBase'), $('stickKnob'), $('jump'));
 addEventListener('keydown', e => { const k = e.key.toLowerCase(); input.keys.add(k); if (k === ' ') { input.jump = true; e.preventDefault(); } if (k.startsWith('arrow')) e.preventDefault(); });
 addEventListener('keyup', e => input.keys.delete(e.key.toLowerCase()));
-$('jump').onclick = () => { input.jump = true; };
+
+// Bare Mountain's phone fix (bars-engine #1128), carried here: the Jump button acts on pointerdown, so it works while a finger holds the
+// stick, and a new touch on the stick always takes it over.
+function touchControls(inp, base, knob, jumpBtn) {
+  const R = 46; let id = null, cx = 0, cy = 0;
+  const release = () => { id = null; inp.stick = null; knob.style.transform = ''; };
+  const set = e => { let dx = e.clientX - cx, dy = e.clientY - cy; const L = Math.hypot(dx, dy); if (L > R) { dx *= R / L; dy *= R / L; }
+    knob.style.transform = `translate(${dx}px, ${dy}px)`; const k = Math.min(1, Math.hypot(dx, dy) / R), dead = k < 0.18 ? 0 : k;
+    inp.stick = dead ? { x: dx / R, y: -dy / R } : { x: 0, y: 0 }; };
+  base.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); id = e.pointerId; try { base.setPointerCapture(id); } catch (_) { /* a synthetic pointer has no capture */ }
+    const b = base.getBoundingClientRect(); cx = b.left + b.width / 2; cy = b.top + b.height / 2; set(e); });
+  base.addEventListener('pointermove', e => { if (e.pointerId === id) set(e); });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) base.addEventListener(t, e => { if (e.pointerId === id) release(); });
+  const forget = () => { release(); inp.keys.clear(); }; addEventListener('blur', forget); document.addEventListener('visibilitychange', () => { if (document.hidden) forget(); });
+  jumpBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); inp.jump = true; });
+  jumpBtn.addEventListener('click', e => { if (e.detail === 0) inp.jump = true; });
+  for (const el of [base, jumpBtn, $('mode')]) el.addEventListener('contextmenu', e => e.preventDefault());
+  document.addEventListener('gesturestart', e => e.preventDefault());
+}
 let walker = null, rig = null;
 const WALKER = Q.get('char') || 'tripo-warrior';
 async function makeWalker() {
@@ -145,11 +164,14 @@ function legTo(fromId, toId, { avoidStairs = false } = {}) {
 }
 
 // ---- the loop -----------------------------------------------------------------------------------------------------
-const clock = new THREE.Clock(); let frames = 0;
+const clock = new THREE.Clock(); let frames = 0, owed = 0;
 R.setAnimationLoop(() => {
-  const dt = Math.min(clock.getDelta(), 1 / 20); frames++;
+  const rawDt = clock.getDelta(), dt = Math.min(rawDt, 1 / 20); frames++;
   if (walker && state.mode === 'walk') {
-    const { dir, running } = playerDir(); step(dt, dir, running); rig.update({ position: walker.A.position, rotation: { y: walker.heading + Math.PI }, userData: walker.A.userData }, dt, walker.speed);
+    // fixed 1/60 s steps of real time (#1128), so a slow phone does not slow the figure
+    owed = Math.min(owed + rawDt, 0.25); const { dir, running } = playerDir();
+    while (owed >= 1 / 60) { step(1 / 60, dir, running); owed -= 1 / 60; }
+    rig.update({ position: walker.A.position, rotation: { y: walker.heading + Math.PI }, userData: walker.A.userData }, dt, walker.speed);
     const P = walker.A.position; $('where').textContent = `${zoneAt(P.x, P.z, P.y)} · ${P.y.toFixed(1)} m`;
   } else { if (walker) walker.mixer.update(dt); if (active === cam) orbit.update(); }
   for (const l of labels) l.visible = SHOW_LABELS && (active === plan || l.position.distanceTo(cam.position) > 12); // a label close to the lens hides
@@ -158,7 +180,7 @@ R.setAnimationLoop(() => {
 const fps = ms => new Promise(res => { const f0 = frames, t0 = performance.now(); setTimeout(() => res(+((frames - f0) * 1000 / (performance.now() - t0)).toFixed(1)), ms); });
 
 window.__bm = { map, W, scene, cam, orbit, state, input, setCam, setMode, walkRoute, legTo, fps, step,
-  get walker() { return walker; }, teleport: (x, z, heading) => { const P = walker.A.position; P.set(x, W.groundAt(x, z), z); motion(walker.A).air = false; if (heading != null) walker.heading = walker.A.rotation.y = heading; },
+  get walker() { return walker; }, get rig() { return rig; }, motion, teleport: (x, z, heading) => { const P = walker.A.position; P.set(x, W.groundAt(x, z), z); motion(walker.A).air = false; if (heading != null) walker.heading = walker.A.rotation.y = heading; },
   renderer: R };
 
 setCam(Q.get('cam') || 'CAM-01');

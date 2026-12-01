@@ -1,6 +1,6 @@
 {
  "map": "intimate-sect-courtyards",
- "version": "1.1.0",
+ "version": "1.2.0",
  "cell_m": 0.25,
  "checks": {
   "all_destinations_reachable": "pass",
