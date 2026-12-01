@@ -153,5 +153,7 @@ describe('the picture gate (a look he cannot see is refused)', () => {
     expect(lookErrors('x-look-1', { look: true, still, href: 'https://bars-engine.vercel.app/board/look?t=x' })[0]).toMatch(/names no picture/)
     expect(lookErrors('x-look-1', { look: true, still, href: 'https://bars-engine.vercel.app/board/look?t=x&i=a.jpg',
       href2: 'https://bars-engine.vercel.app/between' })).toEqual([])
+    expect(lookErrors('x-look-1', { look: true, still, href: 'https://bars-engine.vercel.app/live/vesper-a2/' })).toEqual([])
+    expect(lookErrors('x-look-1', { look: true, still, href: 'https://bars-engine.vercel.app/live/' })[0]).toMatch(/app page/)
   })
 })
