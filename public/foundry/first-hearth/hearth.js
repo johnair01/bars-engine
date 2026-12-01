@@ -40,13 +40,74 @@ export const SIZES = {                                           // bounded: thr
 export const SIZE_ORDER = ['small', 'middle', 'large'];
 export const BASE = 0.7, TREAD = 0.28, RISERS = 3;               // kit.js plinth height; Bible v1.0 tread (his ruling, 0.28 m)
 
+// ---- hall@2: the five Basic Moves (pass first-hearth-moves-1_2026-12-01) ------------------------------------------------
+// Each move asks one question, writes one private move BAR and raises one stage. The record's names and questions are
+// bars-engine src/lib/allyship-deck/move-library.ts; the channels are src/lib/quest-grammar/elements.ts; the Clean Up
+// answers are the fifteen canonical moves of src/lib/quest-grammar/move-engine.ts, copied by id and name (the vitest file
+// checks the copy against the source). The plain lines (ask, gloss) are the council's words; his look judges them.
+export const CONSTRUCTOR_2 = { id: 'hall', version: 2, source: 'public/sect/heaven/kit.js hall() + public/foundry/first-hearth/build.js' };
+export const BOUND_KEYS = { 1: ['size', 'door'], 2: ['element', 'opening', 'heart', 'size', 'door'] };
+export const MOVES = [
+  { key: 'wakeUp', name: 'Wake Up', question: 'What is happening?', output: 'awareness', sets: 'element', ask: 'When you hold this wish, what stirs?' },
+  { key: 'openUp', name: 'Open Up', question: 'What energy is trying to get through?', output: 'experience', sets: 'opening', ask: 'How much of the world should come in?' },
+  { key: 'cleanUp', name: 'Clean Up', question: 'What move is missing?', output: 'insight', sets: 'heart', ask: 'What could this feeling turn into?' },
+  { key: 'growUp', name: 'Grow Up', question: 'Who must I become?', output: 'wisdom', sets: 'size', ask: 'Who is this place for?' },
+  { key: 'showUp', name: 'Show Up', question: 'What shall I create?', output: 'artifact', sets: 'door', ask: 'Which way should the door face?' },
+];
+/** The five elements and their channels (elements.ts), each a stone the player can touch; 'bare' is "Leave it unnamed". */
+export const ELEMENTS = {
+  metal: { channel: 'Fear', gloss: 'On edge, alert', material: 'silver and bronze', stone: '#b9bcc0' },
+  water: { channel: 'Sadness', gloss: 'Missing something', material: 'black lacquer', stone: '#3d4a5c' },
+  wood: { channel: 'Joy', gloss: 'Alive, delighted', material: 'cedar', stone: '#6f8a4a' },
+  fire: { channel: 'Anger', gloss: "Something's in the way", material: 'red lacquer', stone: '#9a3326' },
+  earth: { channel: 'Neutrality', gloss: 'Steady, seeing the whole', material: 'rammed earth', stone: '#b08a52' },
+  bare: { channel: null, gloss: 'Leave it unnamed', material: 'bare timber', stone: '#c9a77a' },
+};
+export const ELEMENT_ORDER = ['metal', 'water', 'wood', 'fire', 'earth'];
+/** The canonical moves, by id and name exactly as move-engine.ts spells them; `to` is the element the charge becomes. */
+export const CANONICAL = [
+  { id: 'metal_transcend', name: 'Step Through (Wonder-Excitement)', from: 'metal', to: 'metal' },
+  { id: 'water_transcend', name: 'Reclaim Meaning', from: 'water', to: 'water' },
+  { id: 'wood_transcend', name: 'Commit to Growth', from: 'wood', to: 'wood' },
+  { id: 'fire_transcend', name: 'Achieve Breakthrough (Triumph)', from: 'fire', to: 'fire' },
+  { id: 'earth_transcend', name: 'Stabilize Coherence', from: 'earth', to: 'earth' },
+  { id: 'wood_fire', name: 'Declare Intention', from: 'wood', to: 'fire' },
+  { id: 'fire_earth', name: 'Integrate Gains', from: 'fire', to: 'earth' },
+  { id: 'earth_metal', name: 'Reveal Stakes', from: 'earth', to: 'metal' },
+  { id: 'metal_water', name: 'Deepen Value', from: 'metal', to: 'water' },
+  { id: 'water_wood', name: 'Renew Vitality', from: 'water', to: 'wood' },
+  { id: 'wood_earth', name: 'Consolidate Energy', from: 'wood', to: 'earth' },
+  { id: 'fire_metal', name: 'Temper Action', from: 'fire', to: 'metal' },
+  { id: 'earth_water', name: 'Reopen Sensitivity', from: 'earth', to: 'water' },
+  { id: 'metal_wood', name: 'Activate Hope', from: 'metal', to: 'wood' },
+  { id: 'water_fire', name: 'Mobilize Grief', from: 'water', to: 'fire' },
+];
+/** The thing at the hall's heart (and its small twin on the ridge), by the element the charge becomes. */
+export const HEARTS = { fire: 'a brazier', water: 'a basin', wood: 'a young tree', metal: 'a bell', earth: 'a standing stone', open: 'a lantern' };
+export const OPEN_HEART = { id: 'open-heart', name: 'Keep the heart open', from: 'bare', to: 'open' };
+/** Clean Up's three answers for an element (Transcend first, then the two that move it), or the one for an unnamed stone. */
+export const cleanOptions = el => el === 'bare' ? [OPEN_HEART] : CANONICAL.filter(m => m.from === el);
+export const heartOf = id => (id === OPEN_HEART.id ? OPEN_HEART : CANONICAL.find(m => m.id === id)) || null;
+export const OPENINGS = { door: 'hall', through: 'gate hall', open: 'pavilion' };
+export const OPENING_ORDER = ['door', 'through', 'open'];
+export const OPENING_WORD = { door: 'A door', through: 'Walk right through', open: 'Open on every side' };
+export const SCALE = { me: 'small', two: 'middle', many: 'large' };
+export const SCALE_WORD = { me: 'Me', two: 'Me and one other', many: 'A gathering' };
+const SIZE_WORDS = { small: 'small', middle: 'middling', large: 'large' };
+/** The hall's kind, named from its form and material alone, never from the feeling (Shaman). */
+export function kindOf(p) {
+  const h = heartOf(p.heart), e = ELEMENTS[p.element || 'fire'];
+  return `a ${SIZE_WORDS[p.size]} ${e.material} ${OPENINGS[p.opening || 'door']}` + (h ? ` with ${HEARTS[h.to]} at its heart` : '');
+}
+
 /** Refuses anything outside the bounds: { ok, params } or { ok: false, why }. */
 export function checkParams(recipe, p) {
   const b = recipe && recipe.bounds;
   if (!b) return { ok: false, why: 'no-recipe' };
-  if (!p || !b.size.includes(p.size)) return { ok: false, why: 'size-out-of-bounds' };
-  if (!b.door.includes(p.door)) return { ok: false, why: 'door-out-of-bounds' };
-  return { ok: true, params: { size: p.size, door: p.door } };
+  const keys = BOUND_KEYS[recipe.constructor && recipe.constructor.version] || BOUND_KEYS[1], out = {};
+  for (const k of keys) { if (!p || !b[k] || !b[k].includes(p[k])) return { ok: false, why: k + '-out-of-bounds' }; out[k] = p[k]; }
+  if (keys.includes('heart') && !cleanOptions(out.element).some(m => m.id === out.heart)) return { ok: false, why: 'heart-out-of-bounds' };
+  return { ok: true, params: out };
 }
 
 /**
@@ -61,27 +122,40 @@ export function checkParams(recipe, p) {
  *   reach     the footprint including the stair (what must fit the plot)
  */
 export function layout(params) {
-  const S = SIZES[params.size], { w, d, ph } = S, FL = BASE;
+  const S = SIZES[params.size], { w, d, ph } = S, FL = BASE, opening = params.opening || 'door';
   const bays = Math.max(3, Math.round(w / 2.2)), xs = [];
   for (let i = 0; i <= bays; i++) xs.push(-w / 2 + 0.2 + i * (w - 0.4) / bays);
   const pw = w + 1.0, pd = d + 1.0, plinth = { x0: -pw / 2, x1: pw / 2, z0: -pd / 2, z1: pd / 2, y: FL + 0.02 };
   // the open bays: kit.js openFront leaves every front bay but the two end ones without a door plane
   const open = []; for (let i = 1; i < bays - 1; i++) open.push([xs[i], xs[i + 1]]);
   const gx0 = open[0][0] + 0.17, gx1 = open[open.length - 1][1] - 0.17;
-  const stair = []; for (let k = 0; k < RISERS; k++) {
-    const y = FL * (RISERS - k) / (RISERS + 1) + 0.02 * (k === 0 ? 1 : 0);
-    stair.push({ x0: gx0 - 0.1, x1: gx1 + 0.1, z0: pd / 2 + k * TREAD, z1: pd / 2 + (k + 1) * TREAD, y: +(FL * (RISERS - k) / RISERS - FL / RISERS + 0.0).toFixed(3) });
-    void y;
+  // the openings: a door hall opens at the front, a gate hall front and back, a pavilion on every side (one stair each)
+  const sides = opening === 'open' ? ['s', 'n', 'e', 'w'] : opening === 'through' ? ['s', 'n'] : ['s'];
+  const gz0 = -d / 2 + 0.7, gz1 = d / 2 - 0.7, stairs = [], mouths = [];
+  // tread heights: the top tread sits one riser below the floor (0.525, 0.35, 0.175 above the ground)
+  const ty = k => +(FL * (RISERS - k) / (RISERS + 1)).toFixed(3);
+  for (const s of sides) for (let k = 0; k < RISERS; k++) {
+    const a = k * TREAD, b = (k + 1) * TREAD;
+    const r = s === 's' ? { x0: gx0 - 0.1, x1: gx1 + 0.1, z0: pd / 2 + a, z1: pd / 2 + b } : s === 'n' ? { x0: gx0 - 0.1, x1: gx1 + 0.1, z0: -pd / 2 - b, z1: -pd / 2 - a }
+      : s === 'e' ? { x0: pw / 2 + a, x1: pw / 2 + b, z0: gz0, z1: gz1 } : { x0: -pw / 2 - b, x1: -pw / 2 - a, z0: gz0, z1: gz1 };
+    stairs.push({ ...r, y: ty(k), side: s, k });
   }
-  // tread heights: 0.467, 0.233, 0 above the ground would leave a 0.233 lip at the plinth; the top tread sits one riser below the floor
-  stair.forEach((t, k) => { t.y = +(FL * (RISERS - k) / (RISERS + 1)).toFixed(3); });
+  // a mouth: the strip just outside the plinth's edge where a stair meets it, so the edge there is a step, not a wall
+  for (const s of sides) mouths.push(s === 's' ? { x0: gx0, x1: gx1, z0: pd / 2 - 0.01, z1: pd / 2 + 0.4 } : s === 'n' ? { x0: gx0, x1: gx1, z0: -pd / 2 - 0.4, z1: -pd / 2 + 0.01 }
+    : s === 'e' ? { x0: pw / 2 - 0.01, x1: pw / 2 + 0.4, z0: gz0 + 0.1, z1: gz1 - 0.1 } : { x0: -pw / 2 - 0.4, x1: -pw / 2 + 0.01, z0: gz0 + 0.1, z1: gz1 - 0.1 });
+  const stair = stairs.filter(t => t.side === 's');
   const H = FL + ph, walls = [];
   const wall = (x0, x1, z0, z1, y0 = FL, y1 = H) => walls.push({ x0, x1, z0, z1, y0, y1 });
-  wall(-w / 2, w / 2, -d / 2 + 0.1, -d / 2 + 0.3);                                 // back wall
-  for (const sx of [-1, 1]) wall(sx > 0 ? w / 2 - 0.3 : -w / 2 + 0.1, sx > 0 ? w / 2 - 0.1 : -w / 2 + 0.3, -d / 2, d / 2); // side walls
-  wall(xs[0] - 0.1, xs[1] - 0.17, d / 2 - 0.3, d / 2 - 0.12);                     // the closed front bays (door planes, solid)
-  wall(xs[bays - 1] + 0.17, xs[bays] + 0.1, d / 2 - 0.3, d / 2 - 0.12);
+  if (opening !== 'open') {
+    if (opening === 'through') { const a = xs[2] + 0.17; wall(a, w / 2, -d / 2 + 0.1, -d / 2 + 0.3); wall(-w / 2, -a, -d / 2 + 0.1, -d / 2 + 0.3); } // the back wall, split at the middle bay (kit.js through)
+    else wall(-w / 2, w / 2, -d / 2 + 0.1, -d / 2 + 0.3);                           // back wall
+    for (const sx of [-1, 1]) wall(sx > 0 ? w / 2 - 0.3 : -w / 2 + 0.1, sx > 0 ? w / 2 - 0.1 : -w / 2 + 0.3, -d / 2, d / 2); // side walls
+    wall(xs[0] - 0.1, xs[1] - 0.17, d / 2 - 0.3, d / 2 - 0.12);                   // the closed front bays (door planes, solid)
+    wall(xs[bays - 1] + 0.17, xs[bays] + 0.1, d / 2 - 0.3, d / 2 - 0.12);
+  }
   for (const x of xs) for (const z of [-d / 2 + 0.2, d / 2 - 0.2]) wall(x - 0.18, x + 0.18, z - 0.18, z + 0.18); // columns
+  const heartAt = [0, FL, -d / 4], heartObj = heartOf(params.heart);
+  if (heartObj) wall(-0.38, 0.38, -d / 4 - 0.38, -d / 4 + 0.38, FL, FL + 1.8);     // the thing at the heart is solid
   const roof = { x0: -w / 2 - 0.9, x1: w / 2 + 0.9, z0: -d / 2 - 0.9, z1: d / 2 + 0.9, y0: H + 0.2, y1: H + 3 };
   const inside = { x0: -w / 2 + 0.3, x1: w / 2 - 0.3, z0: -d / 2 + 0.3, z1: d / 2 - 0.3 };
   const spots = [
@@ -89,9 +163,13 @@ export function layout(params) {
     { id: 'reading-sill', takes: 'small', at: [w / 2 - 0.75, FL + 0.82, -d / 2 + 0.55], face: 0, name: 'the reading sill' },
     { id: 'floor', takes: 'floor', at: [-w / 4, FL, -d / 6], face: 0, name: 'the floor' },
   ];
-  const reach = { x0: plinth.x0, x1: plinth.x1, z0: plinth.z0, z1: stair[stair.length - 1].z1 };
-  return { params: { ...params }, size: S, hall: { w, d, ph, stage: 'full', openFront: true, seed: 1 + SIZE_ORDER.indexOf(params.size), lite: true },
-    floorY: FL + 0.02, plinth, stair, gate: [gx0, gx1], walls, roof, inside, spots, reach, entry: [(gx0 + gx1) / 2, reach.z1 + 0.8] };
+  const all = [plinth, ...stairs], reach = { x0: Math.min(...all.map(r => r.x0)), x1: Math.max(...all.map(r => r.x1)), z0: Math.min(...all.map(r => r.z0)), z1: Math.max(...all.map(r => r.z1)) };
+  const hallArgs = { w, d, ph, stage: opening === 'open' ? 'open' : 'full', openFront: opening === 'door', through: opening === 'through', seed: 1 + SIZE_ORDER.indexOf(params.size), lite: true };
+  const RY = FL + ph + 0.22, rise = Math.min(2.4, 0.3 * (w + d) / 2 + 0.6);
+  return { params: { ...params }, size: S, hall: hallArgs, kind: kindOf(params), element: params.element || 'fire', opening,
+    floorY: FL + 0.02, plinth, stair, stairs, mouths, sides, gate: [gx0, gx1], walls, roof, inside, spots, reach,
+    heart: heartObj ? { at: heartAt, id: heartObj.id, becomes: heartObj.to, finial: [0, RY + rise + 0.05, 0] } : null,
+    entry: [(gx0 + gx1) / 2, stair[stair.length - 1].z1 + 0.8] };
 }
 
 // ---- the hall placed on a plot: local <-> world, the ground, what is solid ---------------------------------------------
@@ -114,13 +192,13 @@ export function placed(plot, L) {
   const F = frame(plot, L.params.door);
   const groundAt = (x, z) => { const [lx, lz] = F.toLocal(x, z);
     if (inRect(L.plinth, lx, lz)) return L.floorY;
-    for (const t of L.stair) if (inRect(t, lx, lz)) return t.y;
+    for (const t of L.stairs || L.stair) if (inRect(t, lx, lz)) return t.y;
     return null; };
   const solid = (x, z, y, r = 0.28) => { const [lx, lz] = F.toLocal(x, z);
     for (const b of L.walls) if (y + 0.2 > b.y0 && y + 0.2 < b.y1 && inRect(b, lx, lz, r)) return true;
     // the plinth's edge is a step too high except where the stair meets it
     if (inRect(L.plinth, lx, lz, r) && !inRect(L.plinth, lx, lz) && y < L.floorY - 0.3) {
-      const atStair = L.stair.some(t => inRect(t, lx, lz, 0.02)) || (lz > L.plinth.z1 - 0.01 && lx > L.gate[0] && lx < L.gate[1]);
+      const atStair = (L.stairs || L.stair).some(t => inRect(t, lx, lz, 0.02)) || (L.mouths || []).some(m => inRect(m, lx, lz));
       if (!atStair) return true; }
     return false; };
   const box = b => { const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, [x, z] = F.toWorld(cx, cz);
