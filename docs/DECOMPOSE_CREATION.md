@@ -48,3 +48,10 @@ Audit findings (gaps, not new machinery):
 - A plain `claim` takes the oldest ready ticket in the lane, so a fresh ticket queues behind 20+ older ready ones; `claim --id` is the way a brief names its ticket, and the ticket brief must say so. No worker started on its own: the tick cannot start workers (known).
 - The ticket's `rests on` is empty and carries only a short brief; Wendell's full work order lives in the research record, so the ticket links to it by id only. `post_ticket` has no field for a parent record or look id.
 - `claimTicket` checks only `ready`, so nothing stops a worker claiming a ticket whose research is still draft.
+
+## Second run: Nook Asset Decomposition 002, the coin table set
+Source b77d6a99, `public/between/coin-table.js` lines 112-127 and 138-144; spec `.specify/specs/nook-asset-decomposition-002/`. Factory `public/foundry/coin-table-set/factory.js` (`makeCoin`, `makeLowTable`, `makeCushion`, `RECIPE`, `NOOK_COIN_LAYOUT`, `COIN_REST`); frozen original `legacy.js`; proof page `/foundry/coin-table-set/`; harness `tools/foundry/coin_table_set_render.mjs`.
+- Intrinsic frame: metres, origin on the floor under the object's centre; the table top is at 0.32 m, a coin's middle sits 0.005 m above it. The Nook keeps where it stands, the glow, marks, toss animation and casting.
+- Parity (report.json): 11 meshes, structural match, 0 differing pixels (max channel delta 0) from three cameras; coins share geometry and materials as in the Nook; instances independent. Real `mount()` old file versus new file, same stub room: 19 meshes identical, 0 pixels differ (`renders/nook-mount-parity.json`).
+- GLBs (coin, low table, cushion, set) reload with matching bounds; byte counts and SHA-256 in `renders/report.json`. Binary store gap unchanged: bars #1117/#1118 not shipped, so the GLBs travel in this pull request.
+- Not checked: `scripts/local/check.sh --build` (no local Postgres or node_modules in this container), a live Nook session on a phone, the casting flow.
