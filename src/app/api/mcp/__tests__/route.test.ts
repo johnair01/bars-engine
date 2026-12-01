@@ -3,6 +3,11 @@ import { NextRequest } from 'next/server'
 
 // The route reaches the board's store, which imports 'server-only'; every sibling suite stubs it the same way.
 vi.mock('server-only', () => ({}))
+const wake = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/work/wake', async (orig) => ({
+  ...(await orig<typeof import('@/lib/work/wake')>()),
+  wakePickupAfter: wake,
+}))
 
 import { createHash } from 'node:crypto'
 // The steer tools write the work queue; the suite gives them a one-ticket store.
@@ -113,6 +118,7 @@ describe('the board MCP server', () => {
 
   beforeEach(() => {
     process.env.COUNCIL_MENU_TOKEN = KEY
+    wake.mockClear()
     mem = memory()
     setBackend(mem)
   })
@@ -169,6 +175,8 @@ describe('the board MCP server', () => {
     const args = { title: 'Build battle tools', brief: 'Build put_content.', ruling: 'Yes, build both', source: 'thread cmsg_1', at: '2026-11-28T22:26:24Z', by: 'test' }
     const made = payload(await call('post_ticket', args)) as { ticket: { id: string; lane: string; state: string } }
     expect(made.ticket).toMatchObject({ lane: 'claude', state: 'ready' })
+    expect(wake).toHaveBeenCalledTimes(1)
+    expect(wake).toHaveBeenCalledWith(`MCP chat ticket ${made.ticket.id}`)
     expect((tix.rows[0].basis as Record<string, unknown>)).toMatchObject({ basis: 'chat', ruling: 'Yes, build both', source: 'thread cmsg_1' })
     const listed = payload(await call('list_tickets', {})) as { tickets: { title: string }[] }
     expect(listed.tickets.map((t) => t.title)).toContain('Build battle tools')
@@ -181,6 +189,17 @@ describe('the board MCP server', () => {
     const none = await call('post_ticket', { ...args, ruling: ' ', title: 'Other' })
     expect(none.result?.isError).toBe(true)
     expect(tix.rows).toHaveLength(1)
+    expect(wake).toHaveBeenCalledTimes(1)
+  })
+
+  it('post_ticket does not wake Claude for a non-Claude ticket', async () => {
+    tix.rows = []
+    const made = payload(await call('post_ticket', {
+      title: 'Build a fixture', brief: 'Build a test fixture.', ruling: 'Yes',
+      source: 'thread freebuff-test', lanes: ['freebuff'],
+    })) as { ticket: { lane: string; state: string } }
+    expect(made.ticket).toMatchObject({ lane: 'freebuff', state: 'ready' })
+    expect(wake).not.toHaveBeenCalled()
   })
 
   it('steer_ticket writes the store at once, and refuses a claimed ticket', async () => {
