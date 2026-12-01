@@ -1,3 +1,4 @@
+// @ts-nocheck -- tests a plain JS module (hearth.js) whose results are unions; tsc cannot narrow them
 import { describe, expect, it } from 'vitest'
 // The First Hearth (public/foundry/first-hearth/hearth.js): Assembly, Manifestation, Inscription, Inheritance as rules.
 // Pass first-hearth-build-1_2026-12-01 (six-faces-council) set these falsifiers; each test names the face that asked.
