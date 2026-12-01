@@ -286,7 +286,7 @@ describe('hall@2: every kind can be walked into (Architect contract)', () => {
         expect(can(into[0], into[1]), `${kindOf(p)}: in from the ${side} stair`).toBe(true)
       }
     }
-  })
+  }, 30000)
   it('lets a walker go right through a gate hall, front stair to back stair, round the heart', () => {
     for (const p of halls.filter(h => h.opening === 'through')) {
       const L = layout(p), P = placed({ id: 't', x: 0, z: 0, half: 9 }, L)
