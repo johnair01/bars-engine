@@ -30,7 +30,7 @@ const OUT = process.argv[2];
   const sum = l => ({ seconds: +l.reduce((a, r) => a + r.seconds, 0).toFixed(1), metres: +l.reduce((a, r) => a + r.metres, 0).toFixed(1), stairSeconds: +l.reduce((a, r) => a + r.stairSeconds, 0).toFixed(1), arrived: l.filter(r => r.arrived).length + '/' + l.length, stuck: l.flatMap(r => r.stuck) });
   res.totals = { walk: sum(res.walk), run: sum(res.runLoop), stairFree: sum(res.free), stairFreeRun: sum(res.freeRun), stairs: sum(res.stairs), anchorsFromSpawn: res.seats.filter(s => s.arrived).length + '/' + res.seats.length };
   await p.evaluate(() => __bm.setMode('walk'));
-  for (const [n, x, z, h] of [['walk-gate', 0, 20.5, Math.PI], ['walk-tea', -12, 9, Math.PI * 1.5], ['walk-practice', 0, 4.5, Math.PI], ['walk-pavilion-stair', 0, -8, Math.PI], ['walk-pavilion', 6, -17, Math.PI * 0.5], ['walk-ramp', 22.2, 4, Math.PI], ['walk-shrine', -11.2, -7, Math.PI]]) {
+  for (const [n, x, z, h] of [['walk-gate', 0, 16.0, Math.PI], ['walk-tea', -9, 7.5, Math.PI * 1.5], ['walk-practice', 0, 7.5, Math.PI], ['walk-pavilion-stair', 8.1, 1.5, Math.PI], ['walk-pavilion', -2, -6.6, Math.PI * 0.5], ['walk-ramp', 11.65, 13, Math.PI], ['walk-shrine', -10.6, 4, Math.PI]]) {
     await p.evaluate(([x, z, h]) => { __bm.teleport(x, z, h); __bm.setMode('walk'); }, [x, z, h]); await p.waitForTimeout(1500);
     await p.screenshot({ path: `${OUT}/${n}.png` });
   }

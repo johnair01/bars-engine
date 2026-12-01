@@ -50,7 +50,7 @@
      "A-tea-2": {
       "points": 7,
       "inframe": 7,
-      "visible": 7
+      "visible": 6
      },
      "A-tea-3": {
       "points": 7,
@@ -70,7 +70,7 @@
      "A-tea-2": {
       "points": 7,
       "inframe": 7,
-      "visible": 7
+      "visible": 6
      },
      "A-tea-3": {
       "points": 7,
@@ -78,7 +78,7 @@
       "visible": 7
      }
     },
-    "near": 0
+    "near": 0.063
    }
   },
   "pass": true
@@ -91,8 +91,8 @@
     "items": {
      "practice": {
       "points": 5,
-      "inframe": 5,
-      "visible": 5
+      "inframe": 3,
+      "visible": 3
      },
      "A-spar-a": {
       "points": 7,
@@ -112,7 +112,7 @@
      "practice": {
       "points": 5,
       "inframe": 5,
-      "visible": 5
+      "visible": 4
      },
      "A-spar-a": {
       "points": 7,
@@ -148,8 +148,8 @@
      },
      "A-tea-watch": {
       "points": 7,
-      "inframe": 7,
-      "visible": 7
+      "inframe": 6,
+      "visible": 6
      }
     },
     "near": 0
@@ -168,11 +168,11 @@
      },
      "A-tea-watch": {
       "points": 7,
-      "inframe": 7,
-      "visible": 7
+      "inframe": 6,
+      "visible": 6
      }
     },
-    "near": 0.016
+    "near": 0
    }
   },
   "pass": true
@@ -186,17 +186,17 @@
      "A-shrine-1": {
       "points": 7,
       "inframe": 7,
-      "visible": 7
+      "visible": 6
      },
      "A-shrine-2": {
       "points": 7,
-      "inframe": 7,
-      "visible": 7
+      "inframe": 6,
+      "visible": 6
      },
      "A-shrine-3": {
       "points": 7,
-      "inframe": 7,
-      "visible": 7
+      "inframe": 6,
+      "visible": 6
      }
     },
     "near": 0
@@ -206,7 +206,7 @@
      "A-shrine-1": {
       "points": 7,
       "inframe": 7,
-      "visible": 7
+      "visible": 6
      },
      "A-shrine-2": {
       "points": 7,
@@ -242,8 +242,8 @@
      },
      "study-table": {
       "points": 9,
-      "inframe": 6,
-      "visible": 6
+      "inframe": 9,
+      "visible": 9
      }
     },
     "near": 0
@@ -279,8 +279,8 @@
     "items": {
      "A-pav-1": {
       "points": 7,
-      "inframe": 7,
-      "visible": 7
+      "inframe": 6,
+      "visible": 6
      },
      "A-pav-2": {
       "points": 7,
@@ -289,8 +289,8 @@
      },
      "A-pav-3": {
       "points": 7,
-      "inframe": 7,
-      "visible": 6
+      "inframe": 5,
+      "visible": 5
      }
     },
     "near": 0
@@ -310,7 +310,7 @@
      "A-pav-3": {
       "points": 7,
       "inframe": 7,
-      "visible": 6
+      "visible": 7
      }
     },
     "near": 0
@@ -326,13 +326,8 @@
     "items": {
      "R2": {
       "points": 9,
-      "inframe": 9,
-      "visible": 9
-     },
-     "L2": {
-      "points": 9,
-      "inframe": 9,
-      "visible": 9
+      "inframe": 6,
+      "visible": 6
      }
     },
     "near": 0
@@ -341,13 +336,8 @@
     "items": {
      "R2": {
       "points": 9,
-      "inframe": 9,
-      "visible": 9
-     },
-     "L2": {
-      "points": 9,
-      "inframe": 9,
-      "visible": 9
+      "inframe": 6,
+      "visible": 6
      }
     },
     "near": 0.027

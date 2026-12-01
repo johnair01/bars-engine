@@ -5,7 +5,7 @@
 import { createRequire } from 'module'; import { writeFileSync } from 'fs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 export const VIEWS = [ // ref: the Bible picture this view is framed against; position and target in map metres
-  { id: 'V-1D', ref: '1E.1D', why: 'from a tea table: the shrine terrace at the left, the practice court in the centre, the pavilion on its terrace at the top right', position: [-12, 2.4, 1], target: [4, 2.6, -14], fov: 64 },
+  { id: 'V-1D', ref: '1E.1D', why: 'from a tea table: the shrine on its steps at the left, the sunken ring in the centre, the pavilion on the arcade at the top right (map 1.3.0; map 1.2.0 stood at (-12, 2.4, 1))', position: [-8.4, 2.1, 5.2], target: [2.0, 1.8, -6.0], fov: 64 },
 ];
 const OUT = process.argv[2] || '.', views = process.argv[3] ? JSON.parse(process.argv[3]) : VIEWS, extra = process.argv[4] || '';
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });

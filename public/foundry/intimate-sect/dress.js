@@ -139,7 +139,7 @@ function reskin(grey) {
     else if (s.role === 'kerb') { faceUV(m.geometry, w, h, d, 3.1); m.material = [lit, lit, top, top, lit, lit]; } // the kerb stands on the arcade's line, so it wears it
     else if (s.role === 'shelf') { faceUV(m.geometry, w, h, d, w, h); m.material = [timber, timber, timber, timber, shelf, timber]; }
     else if (s.role === 'water') { faceUV(m.geometry, w, h, d); m.material = [stone, stone, water, stone, stone, stone]; }
-    else if (s.role === 'table') { faceUV(m.geometry, w, h, d, 1.4); const legs = mat('tableside', { map: t.timber, color: 0xf0c8a8 }); m.material = [legs, legs, top, top, legs, legs]; } // a stone top on warm timber, as 1E.1D's tea tables
+    else if (s.role === 'table') { faceUV(m.geometry, w, h, d, 1.4); m.material = [stone, stone, top, top, stone, stone]; } // map 1.3.0 round: carved stone, as 1E.1D's tea tables (the timber box read as a crate beside the reference)
     else if (s.role === 'tree_trunk') { m.visible = false; } // drawn by blossomTree()
     else if (s.role === 'post' && s.y0 > 1) { m.material = timber; } // the pavilion's posts
     else if (s.role === 'stair') { faceUV(m.geometry, w, h, d); m.material = [stone, stone, top, stone, stone, stone]; }
@@ -181,7 +181,7 @@ function props(map, groundAt) {
   const grp = new THREE.Group(), S = id => map.solids.find(s => s.id === id);
   // lanterns: on the kerb posts over the court, at the foot of each stair, on the seat walls and on every table
   for (const s of map.solids.filter(s => s.role === 'post' && s.y0 < 1)) grp.add(lantern((s.x0 + s.x1) / 2, s.y1 + 0.02, (s.z0 + s.z1) / 2, 0.9));
-  for (const id of ['p-S1-w0', 'p-S1-e0', 'p-S2-w', 'p-S2-e', 'p-R1-w0', 'p-R1-e0']) { const s = S(id); if (s) grp.add(lantern((s.x0 + s.x1) / 2, s.y1 + 0.02, s.z1 - 0.2, 0.85)); }
+  for (const id of ['p-S1-w0', 'p-S1-e0', 'p-S2-e', 'p-R1-e0', 'p-R0-w1', 'p-R0-e1']) { const s = S(id); if (s) grp.add(lantern((s.x0 + s.x1) / 2, s.y1 + 0.02, s.z1 - 0.2, 0.85)); }
   for (const s of map.solids.filter(s => s.role === 'seat_wall')) { const along = s.x1 - s.x0 > s.z1 - s.z0; for (const end of [0, 1]) grp.add(lantern(along ? (end ? s.x1 - 0.3 : s.x0 + 0.3) : (s.x0 + s.x1) / 2, s.y1 + 0.02, along ? (s.z0 + s.z1) / 2 : (end ? s.z1 - 0.3 : s.z0 + 0.3), 0.7)); }
   for (const s of map.solids.filter(s => s.role === 'table')) {
     const cx = (s.x0 + s.x1) / 2, cz = (s.z0 + s.z1) / 2, y = s.y1;
@@ -192,12 +192,14 @@ function props(map, groundAt) {
   }
   // cushions on the floor at every seat (flat: a figure walks over them)
   for (const a of map.anchors.filter(a => a.kind === 'sit')) { const c = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.12, 0.62), mat('cushion', { color: C.cushion, roughness: 0.95 })); c.position.set(a.x, groundAt(a.x, a.z) + 0.06, a.z); c.rotation.y = a.facing_deg * Math.PI / 180; c.castShadow = true; grp.add(c); }
-  for (const k of map.solids.filter(s => s.role === 'kerb')) { const rail = new THREE.Mesh(new THREE.BoxGeometry(k.x1 - k.x0, 0.1, 0.12), mat('timber', {})); rail.position.set((k.x0 + k.x1) / 2, 4.0, (k.z0 + k.z1) / 2); grp.add(rail);
-    const bal = []; for (let x = k.x0 + 0.3; x < k.x1 - 0.2; x += 0.45) bal.push([V(x, 3.72, (k.z0 + k.z1) / 2), V(0.06, 0.56, 0.06)]); grp.add(inst(new THREE.BoxGeometry(1, 1, 1), mat('timber', {}), bal)); }
+  for (const k of map.solids.filter(s => s.role === 'kerb')) { const rail = new THREE.Mesh(new THREE.BoxGeometry(k.x1 - k.x0, 0.1, 0.12), mat('timber', {})); rail.position.set((k.x0 + k.x1) / 2, k.y1 + 0.57, (k.z0 + k.z1) / 2); grp.add(rail);
+    const bal = []; for (let x = k.x0 + 0.3; x < k.x1 - 0.2; x += 0.45) bal.push([V(x, k.y1 + 0.29, (k.z0 + k.z1) / 2), V(0.06, 0.56, 0.06)]); grp.add(inst(new THREE.BoxGeometry(1, 1, 1), mat('timber', {}), bal)); }
   // banners: on the arcade between the kerb posts, and on the shrine's east wall and the court walls
-  const kerbPosts = map.solids.filter(s => s.role === 'post' && s.y0 < 1).map(s => (s.x0 + s.x1) / 2).sort((a, b) => a - b);
-  for (let i = 0; i + 1 < kerbPosts.length; i++) { const mid = (kerbPosts[i] + kerbPosts[i + 1]) / 2; if (Math.abs(mid) > 3 && (i % 2 === 0)) grp.add(banner(mid, 3.2, -13.97, 0, 0.8, 2.2)); }
-  for (const [x, y, z, ry] of [[-7.77, 4.0, -18, Math.PI / 2], [-7.77, 4.0, -14.5, Math.PI / 2], [-23.57, 4.4, 2, Math.PI / 2], [-23.57, 4.4, 10, Math.PI / 2], [23.57, 4.4, -18.5, -Math.PI / 2], [8.23, 3.0, -9, Math.PI / 2], [7.77, 3.0, -9, -Math.PI / 2], [-12, 4.6, -25.57, 0], [-21.5, 4.6, -25.57, 0]]) grp.add(banner(x, y, z, ry));
+  // map 1.3.0: read from the map (the arcade face is the pavilion terrace's south edge), no longer fixed to map 1.2.0's numbers
+  const kerbSolids = map.solids.filter(s => s.role === 'kerb'), L3 = map.levels.find(l => l.id === 'L3').y, LC = (map.levels.find(l => l.id === 'LC') || { y: 0 }).y;
+  const kerbPosts = map.solids.filter(s => s.role === 'post' && s.y0 < 1).map(s => (s.x0 + s.x1) / 2).sort((a, b) => a - b), faceZ = kerbSolids.length ? Math.max(...kerbSolids.map(k => k.z1)) + 0.03 : 0;
+  for (let i = 0; i + 1 < kerbPosts.length; i++) { const mid = (kerbPosts[i] + kerbPosts[i + 1]) / 2; if (i % 2 === 0) grp.add(banner(mid, L3 - 0.15, faceZ, 0, 0.8, 1.9)); }
+  for (const [x, y, z, ry, w, h] of [[-6.03, L3 + 1.1, -6.6, -Math.PI / 2, 0.9, 2.2], [-6.03, L3 + 1.1, -9.6, -Math.PI / 2, 0.9, 2.2], [-11.97, LC + 4.0, 6, Math.PI / 2], [-11.97, LC + 4.0, 9.6, Math.PI / 2], [12.97, L3 + 2.0, -8, -Math.PI / 2, 0.9, 1.9], [-9.4, 4.9, -11.57, 0, 0.9, 2.6], [8.5, L3 + 2.2, -11.57, 0, 0.9, 2.0], [11.0, L3 + 2.2, -11.57, 0, 0.9, 2.0]]) grp.add(banner(x, y, z, ry, w, h));
   return grp;
 }
 
@@ -237,7 +239,7 @@ function pots(map) { // potted plants and flower beds on the seat walls and at t
     for (let i = 0; i < 10; i++) { const f = new THREE.Mesh(new THREE.IcosahedronGeometry(0.045 * k, 0), fl); f.position.set((R() - 0.5) * 0.45 * k, 0.42 * k + R() * 0.14 * k, (R() - 0.5) * 0.45 * k); g.add(f); }
     g.position.set(x, y, z); grp.add(g); };
   for (const s of map.solids.filter(s => s.role === 'seat_wall')) { const along = s.x1 - s.x0 > s.z1 - s.z0, len = along ? s.x1 - s.x0 : s.z1 - s.z0; for (const f of [0.35, 0.65]) put(along ? s.x0 + len * f : (s.x0 + s.x1) / 2, s.y1, along ? (s.z0 + s.z1) / 2 : s.z0 + len * f, 1.1); }
-  for (const id of ['p-S1-w1', 'p-S1-e1', 'p-shrine-s0', 'p-shrine-s1', 'p-shrine-s2']) { const s = map.solids.find(q => q.id === id); if (s) put((s.x0 + s.x1) / 2, s.y1, (s.z0 + s.z1) / 2, 1); }
+  for (const id of ['p-S1-w1', 'p-S1-e1', 'p-R0-w0', 'p-R0-e0', 'p-S2-e']) { const s = map.solids.find(q => q.id === id); if (s) put((s.x0 + s.x1) / 2, s.y1, (s.z0 + s.z1) / 2, 1); }
   return grp;
 }
 
@@ -256,7 +258,7 @@ function pavilion(map) {
   const fin = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.8, 8), GOLD()); fin.position.set(cx, top + rise + 0.4, cz); g.add(fin);
   g.add(lantern(cx, top - 1.1, cz, 0.9, true));
   for (const [x, z] of [[x0 + 0.2, z1 - 0.2], [x1 - 0.2, z1 - 0.2]]) g.add(lantern(x, top - 0.95, z + 0.2, 0.7, true));
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 + 1.2, 0.04, z1 - z0 + 1.2), tm); deck.position.set(cx, 3.0857 + 0.02, cz); deck.receiveShadow = true; g.add(deck);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 + 1.2, 0.04, z1 - z0 + 1.2), tm); deck.position.set(cx, posts[0].y0 + 0.02, cz); deck.receiveShadow = true; g.add(deck);
   return g;
 }
 
@@ -294,8 +296,8 @@ function shrine(map) {
   const cx = (a.x0 + a.x1) / 2, [c, g] = canvas(256); g.fillStyle = '#000'; g.fillRect(0, 0, 256, 256); g.strokeStyle = '#ffd27a'; g.lineWidth = 7;
   g.beginPath(); g.arc(128, 110, 70, 0, 7); g.stroke(); g.beginPath(); g.arc(128, 110, 46, 0, 7); g.stroke(); g.beginPath(); g.moveTo(128, 40); g.lineTo(128, 230); g.moveTo(84, 196); g.quadraticCurveTo(128, 150, 172, 196); g.stroke();
   const sig = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), new THREE.MeshBasicMaterial({ map: toTex(c), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-  sig.position.set(cx, 3.6, -25.57); grp.add(sig);
-  const glow = new THREE.PointLight(0xffb860, 6, 9, 1.6); glow.position.set(cx, 3, -23.5); grp.add(glow);
+  sig.position.set(cx, a.y0 + 2.75, a.z0 + 0.03); grp.add(sig);
+  const glow = new THREE.PointLight(0xffb860, 6, 9, 1.6); glow.position.set(cx, a.y0 + 2.15, a.z0 + 2.1); grp.add(glow);
   grp.add(lantern(a.x0 + 0.3, a.y1, (a.z0 + a.z1) / 2, 0.6), lantern(a.x1 - 0.3, a.y1, (a.z0 + a.z1) / 2, 0.6));
   return grp;
 }
@@ -311,7 +313,7 @@ export function dress(map, groundAt, grey, scene, lights) {
   // a golden low sun from the east over the pavilion, a warm lavender fill, warm lantern light at the arcade and the tables
   lights.hemi.color.set(0xf2d6e4); lights.hemi.groundColor.set(0xc49a86); lights.hemi.intensity = 0.8; lights.ambient.color?.set(0xffe6d4); lights.ambient.intensity = 0.15;
   lights.sun.color.set(0xffbe78); lights.sun.intensity = 3.6; lights.sun.position.set(48, 20, 14);
-  for (const [x, y, z, i] of [[0, 2.2, -12.5, 8], [12, 2.2, -12.4, 7], [-12, 2.2, -12.4, 5], [12, 5, -20, 6], [-17, 1.6, 0, 4], [-12.5, 1.6, 6.5, 4]]) { const L = new THREE.PointLight(0xffb060, i, 10, 1.6); L.position.set(x, y, z); root.add(L); }
+  for (const [x, y, z, i] of [[0, 1.8, -3.6, 8], [-3.8, 1.8, -3.6, 6], [3.8, 1.8, -3.6, 6], [3.4, 5.0, -7.8, 6], [-7.9, 1.6, 3.6, 4], [-10.4, 1.6, 6.4, 4], [-8.8, 3.0, -8, 4], [8, 1.8, 3.9, 4]]) { const L = new THREE.PointLight(0xffb060, i, 10, 1.6); L.position.set(x, y, z); root.add(L); }
   if (lights.renderer) { lights.renderer.toneMapping = THREE.ACESFilmicToneMapping; lights.renderer.toneMappingExposure = 1.1; }
   const marks = new URLSearchParams(location.search).get('marks') === '1';
   if (!marks) for (const o of grey.children) if (o.userData.anchor || o.isLine) o.visible = false; // anchor rings and zone outlines are map aids

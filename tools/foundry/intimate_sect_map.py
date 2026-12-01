@@ -7,7 +7,7 @@ Scene). A change to the place is a change here, with a new version number, and e
 This agent read only BIBLE_v1_0.md and the Bible's art sheets (source/lib). The pattern is tools/foundry/bare_mountain_map.py;
 nothing here edits Bare Mountain.
 
-Units are metres. x runs east, z runs south, y is up. The origin is the centre of the practice court on the ground.
+Units are metres. x runs east, z runs south, y is up. The origin is the centre of the practice ring on its floor.
 Every number carries its basis:
   bible        - stated in Bible v1.0 (the measured figure table, the level rule, the stair-free rule, his three rulings)
   controller   - read from the movement code the Bible's table cites
@@ -54,12 +54,14 @@ METRICS = {
     'wall_height_m': {'value': ARCADE, 'basis': 'interpreted', 'source': '1E.1D arcade walls, read at about two figure heights'},
     'seat_wall_m': {'value': SEAT_WALL, 'basis': 'interpreted', 'source': '1E.1D tea table edge: a watcher sees the sparring over it'},
 }
-L1 = round(5 * RISER, 4)    # the shrine: 5 risers, 0.857 m
-L3 = round(18 * RISER, 4)   # the pavilion terrace: 18 risers, 3.086 m (the same count as Bare Mountain's north terrace)
+LC = round(4 * RISER, 4)    # map 1.3.0: the courts, four risers over the ring floor (0.686 m), as 1E.1D steps down into its ring
+L1 = round(9 * RISER, 4)    # the shrine: five risers over the courts (1.543 m)
+L3 = round(16 * RISER, 4)   # the pavilion terrace: 16 risers over the ring floor (2.743 m), twelve over the courts
 LEVELS = [
-    {'id': 'L0', 'y': 0.0, 'basis': 'interpreted', 'note': 'courts: forecourt, gate court, tea, practice, study'},
-    {'id': 'L1', 'y': L1, 'basis': 'interpreted', 'note': 'the shrine nook, five risers up as 1E.1D raises its alcove shrine on a short stair'},
-    {'id': 'L3', 'y': L3, 'basis': 'interpreted', 'note': 'the pavilion terrace, 18 risers, as 1E.1D sets its pavilion on an arcade over the practice floor'},
+    {'id': 'L0', 'y': 0.0, 'basis': 'interpreted', 'note': 'the practice ring floor, sunk four risers under the courts (map 1.3.0)'},
+    {'id': 'LC', 'y': LC, 'basis': 'interpreted', 'note': 'courts: forecourt, gate court, tea, study'},
+    {'id': 'L1', 'y': L1, 'basis': 'interpreted', 'note': 'the shrine nook, five risers over the tea court, as 1E.1D raises its alcove shrine on a short stair'},
+    {'id': 'L3', 'y': L3, 'basis': 'interpreted', 'note': 'the pavilion terrace, the arcade over the ring floor, as 1E.1D sets its pavilion on an arcade over the practice floor'},
 ]
 
 solids, anchors = [], []
@@ -107,66 +109,81 @@ def wall(id, x0, z0, x1, z1, top, gaps=(), axis=None, role='wall'):
         else: blocker(f'{id}-{i}', x0, p, x1, q, 0.0, top, role)
 
 # ---- step 2, the spatial graph, and step 3, the dimensioned map ------------------------------------------------------
-# Three columns (west x -24..-8, middle -8..8, east 8..24) and four rows (north z -26..-14, middle -14..6, south 6..18,
-# forecourt 18..26). Hub topology (1C.4): the practice court is the hub every court opens onto; a loop runs round it.
-BOUNDS = {'x0': -24, 'z0': -26, 'x1': 24, 'z1': 26}   # 48 m by 52 m: "small" read as about half Bare Mountain's side (interpreted)
-slab('ground', -24, -26, 24, 26, 0.0, 'floor')
+# map 1.3.0 (his B on efx-sect-dressed-look-1, "Pull the courts together"): the courts close in toward 1E.1D's scale. The
+# practice court is a sunken ring with steps down into it from three sides (south, west, east), the pavilion stands on the
+# arcade at the ring's north edge, and the shrine sits on its steps at the ring's north-west. Map 1.2.0 spread the same
+# rooms over 48 m by 52 m; 1.3.0 holds them in 25.8 m by 30 m, with the shrine, the ring and the pavilion inside about 18 m.
+# Levels: the ring floor is the ground (y 0); the courts round it stand four risers up (LC), as 1E.1D steps down to its ring.
+BOUNDS = {'x0': -12.4, 'z0': -12.0, 'x1': 13.4, 'z1': 18.0}   # 25.8 m by 30 m (map 1.2.0: 48 m by 52 m)
+slab('ground', BOUNDS['x0'], BOUNDS['z0'], BOUNDS['x1'], BOUNDS['z1'], 0.0, 'floor', level='L0')
 
-# the shrine nook (L1, west, north): a refuge (Nook), raised five risers, reached by a stair and a 1:8 ramp
-SH = (-23.6, -25.6, -8.2, -12.0)
+# the practice ring (L0): a sunken court, 10 m by 9 m, with the sparring circle on its floor (Arena, Circle)
+PIT = (-5.0, -4.5, 5.0, 4.5)
+NB = 3                                     # three treads down from the courts to the ring floor, the fourth riser is the court edge
+OUTER = (PIT[0] - NB * TREAD, PIT[1], PIT[2] + NB * TREAD, PIT[3] + NB * TREAD)
+disc('practice', 0, 0, 4.0, 0.01, 'arena_floor')
+# R0: the ring's stair-free way in, from the gate court down to the ring floor at 1:8, east of the axis
+R0X = (2.3, 5.0)
+R0Z1 = round(PIT[3] + LC * RAMP, 4)        # 9.986
+ramp('R0', R0X[0], PIT[3], R0X[1], R0Z1, '+z', 0.0, LC)
+# the steps down into the ring on three sides: concentric bands, tread k one riser over tread k - 1
+for k in range(1, NB + 1):
+    o0, o1, top = (k - 1) * TREAD, k * TREAD, k * RISER
+    slab(f'S0-w{k}', round(PIT[0] - o1, 4), PIT[1], round(PIT[0] - o0, 4), round(PIT[3] + o1, 4), top, 'stair', stair='S0w')
+    slab(f'S0-e{k}', round(PIT[2] + o0, 4), PIT[1], round(PIT[2] + o1, 4), round(PIT[3] + o1, 4), top, 'stair', stair='S0e')
+    slab(f'S0-s{k}a', round(PIT[0] - o1, 4), round(PIT[3] + o0, 4), R0X[0], round(PIT[3] + o1, 4), top, 'stair', stair='S0s')
+    slab(f'S0-s{k}b', R0X[1], round(PIT[3] + o0, 4), round(PIT[2] + o1, 4), round(PIT[3] + o1, 4), top, 'stair', stair='S0s')
+# the courts (LC) round the ring: tea court west, study court east, gate court south
+X0, X1 = -12.0, 13.0                       # inside the perimeter walls
+slab('C-west', X0, PIT[1], OUTER[0], BOUNDS['z1'], LC, 'floor', level='LC')
+slab('C-east', OUTER[2], PIT[1], X1, BOUNDS['z1'], LC, 'floor', level='LC')
+slab('C-south-a', OUTER[0], OUTER[3], R0X[0], R0Z1, LC, 'floor', level='LC')
+slab('C-south-b', R0X[1], OUTER[3], OUTER[2], R0Z1, LC, 'floor', level='LC')
+slab('C-south', OUTER[0], R0Z1, OUTER[2], BOUNDS['z1'], LC, 'floor', level='LC')
+
+# the shrine (L1, north-west, at the ring's corner): a refuge (Nook) five risers over the tea court, as 1E.1D's alcove shrine
+SH = (X0, -11.6, -6.0, PIT[1])
 slab('T-shrine', SH[0], SH[1], SH[2], SH[3], L1, 'terrace', level='L1')
-# the pavilion terrace (L3, middle and east, north): a vista and gathering place over the practice court
-PV = (-7.8, -25.6, 23.6, -14.0)
+# the pavilion terrace (L3): the arcade along the ring's north edge, the pavilion on it (map 1.2.0 set the pavilion 9 m back)
+PV = (-5.6, -11.6, X1, PIT[1])
 slab('T-pavilion', PV[0], PV[1], PV[2], PV[3], L3, 'terrace', level='L3')
 
-# the practice court's floor: a disc one riser up so its edge reads (Arena, Circle)
-disc('practice', 0, -1.5, 5.5, RISER, 'arena_floor')
-
 # ---- stairs and ramps (connector zones) ------------------------------------------------------------------------------
-# S1: practice court up to the pavilion, climbing north, 18 risers in one flight, 4 m wide
-S1X = (-2.0, 2.0)
-S1Z0 = round(-14.0 + 18 * TREAD, 4)       # first riser at z -8.96
-end = stair('S1', S1X, S1Z0, '-z', 0.0, 18)
-assert abs(end - (-14.0)) < 1e-6, end
-# R2: the pavilion's stair-free route, along the study court's east wall, climbing north 24.69 m at 1:8, then a landing
+# S1: the study court up to the pavilion terrace, climbing north, 12 risers in one flight, 3 m wide
+S1X = (6.6, 9.6)
+S1Z0 = round(PIT[1] + 12 * TREAD, 4)       # first riser at z -1.14
+end = stair('S1', S1X, S1Z0, '-z', LC, 12)
+assert abs(end - PIT[1]) < 1e-6, end
+# R2: the pavilion's stair-free route, along the east wall, climbing north 16.46 m at 1:8 straight onto the terrace
 RW = 2.7
-R2X = (23.6 - RW, 23.6)
-R2Z1 = 14.0
-R2Z0 = round(R2Z1 - L3 * RAMP, 4)        # -10.69
-ramp('R2', R2X[0], R2Z0, R2X[1], R2Z1, '-z', 0.0, L3)
-slab('L2', R2X[0], -14.0, R2X[1], R2Z0, L3, 'landing', ramp_route=True)
-# S2: the shrine stair, 5 risers climbing north from the tea court's north end
-S2X = (-20.0, -16.0)
-end = stair('S2', S2X, round(SH[3] + 5 * TREAD, 4), '-z', 0.0, 5)
+R2X = (X1 - RW, X1)
+R2Z1 = round(PIT[1] + (L3 - LC) * RAMP, 4)  # 11.957
+ramp('R2', R2X[0], PIT[1], R2X[1], R2Z1, '-z', LC, L3)
+# S2: the shrine stair, 5 risers climbing north from the tea court
+S2X = (-9.0, SH[2])
+end = stair('S2', S2X, round(SH[3] + 5 * TREAD, 4), '-z', LC, 5)
 assert abs(end - SH[3]) < 1e-6, end
-# R1: the shrine's stair-free route, 6.86 m at 1:8, climbing north
-R1X = (-12.6, -12.6 + RW)
-R1Z0 = SH[3]
-R1Z1 = round(SH[3] + L1 * RAMP, 4)      # -5.14
-ramp('R1', R1X[0], R1Z0, R1X[1], R1Z1, '-z', 0.0, L1)
+# R1: the shrine's stair-free route, 6.86 m at 1:8 along the west wall, climbing north
+R1X = (X0, X0 + RW)
+R1Z1 = round(SH[3] + (L1 - LC) * RAMP, 4)  # 2.357
+ramp('R1', R1X[0], SH[3], R1X[1], R1Z1, '-z', LC, L1)
 
-# ---- walls: the perimeter, the courts, the gate ---------------------------------------------------------------------
+# ---- walls: the perimeter, the gate ----------------------------------------------------------------------------------
 TOP = 5.0
-blocker('W-west', -24, -26, -23.6, 26, 0.0, TOP, 'wall')
-blocker('W-east', 23.6, -26, 24, 26, 0.0, TOP, 'wall')
-blocker('W-north', -24, -26, 24, -25.6, 0.0, L3 + 2.4, 'wall')
+blocker('W-west', BOUNDS['x0'], BOUNDS['z0'], X0, BOUNDS['z1'], 0.0, TOP, 'wall')
+blocker('W-east', X1, BOUNDS['z0'], BOUNDS['x1'], BOUNDS['z1'], 0.0, TOP, 'wall')
+blocker('W-north', BOUNDS['x0'], BOUNDS['z0'], BOUNDS['x1'], SH[1], 0.0, L3 + 2.4, 'wall')
 # the moon gate wall: the forecourt (approach) meets the gate court through one opening (Threshold)
-wall('W-gate', -23.6, 17.8, 23.6, 18.2, ARCADE, gaps=[(-OPEN / 2, OPEN / 2)])
-blocker('gate-post-w', -OPEN / 2 - 0.8, 17.6, -OPEN / 2, 18.4, 0.0, 4.4, 'gate_post')
-blocker('gate-post-e', OPEN / 2, 17.6, OPEN / 2 + 0.8, 18.4, 0.0, 4.4, 'gate_post')
-# gate court to tea court (west) and to study court (east): arcade walls with one opening each
-wall('W-tea-gate', -8.2, 6.0, -7.8, 17.8, ARCADE, gaps=[(10.0, 10.0 + OPEN)])
-wall('W-study-gate', 7.8, 6.0, 8.2, 17.8, ARCADE, gaps=[(10.0, 10.0 + OPEN)])
-# gate court to practice court: a seat wall a figure sees over, with a 6 m opening on the axis
-wall('W-practice-s', -7.8, 5.8, 7.8, 6.2, SEAT_WALL, gaps=[(-3.0, 3.0)], role='seat_wall')
-# tea court to practice court: a seat wall with one opening (watch, join, decline)
-wall('W-tea-practice', -8.2, -6.0, -7.8, 6.0, SEAT_WALL, gaps=[(-1.6, 1.6)], role='seat_wall')
-# west column to the north: the shrine's side wall and the pavilion's west wall
-blocker('W-shrine-e', -8.2, -25.6, -7.8, SH[3], 0.0, L3 + 1.2, 'wall')
-# study court to practice court: arcade wall with one opening
-wall('W-study-practice', 7.8, -14.0, 8.2, 6.0, ARCADE, gaps=[(-4.0, -4.0 + OPEN)])
+GZ = (14.2, 14.6)
+wall('W-gate', X0, GZ[0], X1, GZ[1], LC + ARCADE, gaps=[(-OPEN / 2, OPEN / 2)])
+blocker('gate-post-w', -OPEN / 2 - 0.8, GZ[0] - 0.2, -OPEN / 2, GZ[1] + 0.2, 0.0, LC + 4.4, 'gate_post')
+blocker('gate-post-e', OPEN / 2, GZ[0] - 0.2, OPEN / 2 + 0.8, GZ[1] + 0.2, 0.0, LC + 4.4, 'gate_post')
+# the shrine's east wall, between the shrine and the pavilion terrace
+blocker('W-shrine-e', SH[2], SH[1], PV[0], SH[3], 0.0, L3 + 1.2, 'wall')
+# a seat wall between the tea court and the gate court, with one opening (watch, join, decline)
+wall('W-tea-gate', X0, 11.0, OUTER[0], 11.4, LC + SEAT_WALL, gaps=[(-9.6, -6.6)], role='seat_wall')
 
-# ---- edges: the pavilion's south edge is seen from below, so a kerb with posts (his ruling); the shrine's edge is a 1 m guard
+# ---- edges: the pavilion's south edge is seen from below, so a kerb with posts and the unseen guard (Bible v1.1) -------
 def kerb(id, x0, x1, z0, z1, base):
     blocker(id, x0, z0, x1, z1, 0.0, base + KERB, 'kerb')
     # Bible v1.1 (map 1.2.0): the kerb is for the eye, the guard is for the body. A running jump cleared the bare kerb and dropped
@@ -176,106 +193,108 @@ def kerb(id, x0, x1, z0, z1, base):
     for i in range(n + 1):
         x = x0 + (x1 - x0) * i / n
         blocker(f'{id}-post{i}', max(x0, x - 0.2), z0, min(x1, x + 0.2), z1, 0.0, base + P, 'post')
-kerb('k-pav-s1', PV[0], S1X[0] - 0.3, -14.3, -14.0, L3)    # on the terrace top, just inside its edge
-kerb('k-pav-s2', S1X[1] + 0.3, R2X[0] - 0.3, -14.3, -14.0, L3)
+kerb('k-pav-s1', PV[0], S1X[0] - 0.3, PIT[1] - 0.3, PIT[1], L3)    # on the terrace top, just inside its edge
 # S1's cheek walls, stepped, each 1 m over the highest tread beside it
-for i in range(3):
+for i in range(2):
     za, zb = S1Z0 - i * 6 * TREAD, S1Z0 - (i + 1) * 6 * TREAD
-    top = (i + 1) * 6 * RISER + P
+    top = LC + (i + 1) * 6 * RISER + P
     blocker(f'p-S1-w{i}', S1X[0] - 0.3, zb, S1X[0], za, 0.0, top, 'parapet')
     blocker(f'p-S1-e{i}', S1X[1], zb, S1X[1] + 0.3, za, 0.0, top, 'parapet')
-# R2's inner rail, and the landing's west rail
-ramp_rail('p-R2-w', R2X[0] - 0.3, R2X[0], R2Z1, R2Z0, 0.0, L3, 6)  # map 1.1.0: stepped (see ramp_rail)
-blocker('p-L2-w', R2X[0] - 0.3, -14.0, R2X[0], R2Z0, 0.0, L3 + P, 'parapet')
-# the shrine's south edge: a 1 m guard except at S2 and R1 (no view from below needs it open: it is the refuge)
-for i, (a, b) in enumerate(((SH[0], S2X[0]), (S2X[1], R1X[0] - 0.3), (R1X[1] + 0.3, SH[2]))):
-    blocker(f'p-shrine-s{i}', a, SH[3], b, SH[3] + 0.3, 0.0, L1 + P, 'parapet')
-# R1's side rails and S2's cheeks (a 0.86 m drop is over step_down)
-ramp_rail('p-R1-w', R1X[0] - 0.3, R1X[0], R1Z1, R1Z0, 0.0, L1, 2)
-ramp_rail('p-R1-e', R1X[1], R1X[1] + 0.3, R1Z1, R1Z0, 0.0, L1, 2)
-blocker('p-S2-w', S2X[0] - 0.3, SH[3], S2X[0], SH[3] + 5 * TREAD, 0.0, L1 + P, 'parapet')
-blocker('p-S2-e', S2X[1], SH[3], S2X[1] + 0.3, SH[3] + 5 * TREAD, 0.0, L1 + P, 'parapet')
+blocker('p-S1-gap', S1X[1] + 0.3, PIT[1] - 0.3, R2X[0] - 0.3, PIT[1], 0.0, L3 + P, 'parapet')  # closes the head between S1 and R2's rail
+# R2's inner rail, stepped with the ramp
+ramp_rail('p-R2-w', R2X[0] - 0.3, R2X[0], R2Z1, PIT[1], LC, L3, 6)
+# R0's rails: it runs down between the south steps and the court
+ramp_rail('p-R0-w', R0X[0] - 0.3, R0X[0], PIT[3], R0Z1, 0.0, LC, 2)
+ramp_rail('p-R0-e', R0X[1], R0X[1] + 0.3, PIT[3], R0Z1, 0.0, LC, 2)
+# R1's rail and S2's east cheek (a 0.86 m drop is over step_down)
+ramp_rail('p-R1-e', R1X[1], R1X[1] + 0.3, R1Z1, SH[3], LC, L1, 2)
+blocker('p-S2-e', SH[2], SH[3], OUTER[0], SH[3] + 5 * TREAD, 0.0, L1 + P, 'parapet')
+# the shrine's south edge between R1's rail and S2 is closed by them; S2 runs from R1's rail to the shrine's east wall
+assert abs(S2X[0] - (R1X[1] + 0.3)) < 1e-6
 
 # ---- functional objects (only what blocks is a solid) ----------------------------------------------------------------
-TEA = [(-18.0, -1.0), (-13.0, 6.0), (-18.5, 12.5)]
+TEA = [(-7.9, 3.6), (-10.4, 6.4), (-7.9, 8.8)]
 for i, (x, z) in enumerate(TEA):
-    blocker(f'tea-table-{i + 1}', x - 0.7, z - 0.7, x + 0.7, z + 0.7, 0.0, 0.75, 'table')
-blocker('study-table', 12.0, 1.6, 18.0, 3.0, 0.0, 0.75, 'table')
-blocker('study-shelf', 9.0, -13.6, 15.0, -13.0, 0.0, 2.2, 'shelf')
-blocker('shrine-altar', -18.0, -25.6, -14.0, -24.4, L1, L1 + 1.2, 'altar')
-blocker('pool', 3.6, 13.0, 6.8, 16.6, 0.0, 0.45, 'water', note='a pool, never ground (1E.2C)')
-blocker('tree-tea', -22.4, 16.0, -21.6, 16.8, 0.0, 3.0, 'tree_trunk')
-blocker('tree-shrine', -10.6, -24.4, -9.8, -23.6, L1, L1 + 3.0, 'tree_trunk')
-PAV = (12.0, -20.0)  # the pavilion roof on four posts, 6 m square
-for i, (dx, dz) in enumerate(((-3, -3), (3, -3), (-3, 3), (3, 3))):
+    blocker(f'tea-table-{i + 1}', x - 0.7, z - 0.7, x + 0.7, z + 0.7, 0.0, LC + 0.75, 'table')
+blocker('study-table', 6.8, 3.5, 9.3, 4.4, 0.0, LC + 0.75, 'table')
+blocker('study-shelf', 9.4, 0.4, 10.0, 3.0, 0.0, LC + 2.2, 'shelf')
+blocker('shrine-altar', -10.0, SH[1], -7.6, SH[1] + 1.2, L1, L1 + 1.2, 'altar')
+blocker('pool', -10.6, 12.2, -7.6, 13.6, 0.0, LC + 0.45, 'water', note='a pool, never ground (1E.2C)')
+blocker('tree-tea', -11.8, 12.6, -11.0, 13.4, LC, LC + 3.0, 'tree_trunk')
+blocker('tree-shrine', -11.6, -11.0, -10.8, -10.2, L1, L1 + 3.0, 'tree_trunk')
+PAV = (3.4, -7.8)  # the pavilion roof on four posts, 5.4 m square, its front posts at the arcade's edge
+for i, (dx, dz) in enumerate(((-2.7, -2.7), (2.7, -2.7), (-2.7, 2.7), (2.7, 2.7))):
     x, z = PAV[0] + dx, PAV[1] + dz
-    blocker(f'pav-post-{i + 1}', x - 0.2, z - 0.2, x + 0.2, z + 0.2, L3, L3 + 3.0, 'post')
+    blocker(f'pav-post-{i + 1}', round(x - 0.2, 4), round(z - 0.2, 4), round(x + 0.2, 4), round(z + 0.2, 4), L3, L3 + 3.0, 'post')
 
 # ---- anchors ----------------------------------------------------------------------------------------------------------
 def anchor(id, kind, x, z, facing, zone, r=0.6, **k):
     anchors.append({'id': id, 'kind': kind, 'x': x, 'z': z, 'facing_deg': facing, 'zone': zone, 'radius_m': r, **k})
-anchor('A-spawn', 'spawn', 0, 23.5, 0, 'forecourt')
-anchor('A-orient', 'orient', 0, 11.0, 0, 'gate_court', r=1.0, note='the practice court shows over the seat wall')
+anchor('A-spawn', 'spawn', 0, 16.3, 0, 'forecourt')
+anchor('A-orient', 'orient', 0, 11.6, 0, 'gate_court', r=1.0, note='the ring shows below, the pavilion over it')
 for i, (x, z) in enumerate(TEA):
-    anchor(f'A-tea-{i + 1}', 'sit', x + 1.3, z, 270, 'tea_court', r=0.5, note='a seat at the table')
-anchor('A-tea-watch', 'watch', -9.6, -3.5, 90, 'tea_court', r=0.6, note='at the seat wall, watching the sparring (decline or wait)')
-anchor('A-practice', 'practice', 0, -1.5, 0, 'practice_court', r=1.2)
-anchor('A-spar-a', 'partner', -1.8, -1.5, 90, 'practice_court', pair='A-spar-b')
-anchor('A-spar-b', 'partner', 1.8, -1.5, 270, 'practice_court', pair='A-spar-a')
-anchor('A-gate-watch', 'watch', -5.0, 7.4, 0, 'gate_court', r=0.6, note='behind the south seat wall')
+    anchor(f'A-tea-{i + 1}', 'sit', round(x + 1.3, 2), z, 270, 'tea_court', r=0.5, note='a seat at the table')
+anchor('A-tea-watch', 'watch', -6.6, -2.2, 90, 'tea_court', r=0.6, note='at the top of the west steps, watching the sparring (decline or wait)')
+anchor('A-practice', 'practice', 0, 0, 0, 'practice_court', r=1.2)
+anchor('A-spar-a', 'partner', -1.8, 0, 90, 'practice_court', pair='A-spar-b')
+anchor('A-spar-b', 'partner', 1.8, 0, 270, 'practice_court', pair='A-spar-a')
+anchor('A-gate-watch', 'watch', -3.5, 6.6, 0, 'gate_court', r=0.6, note='at the top of the south steps')
+SC = (-8.8, -7.4)  # the shrine's sitting circle
 for i, a in enumerate((90, 210, 330)):
-    anchor(f'A-shrine-{i + 1}', 'sit', round(-16 + 2.0 * math.cos(math.radians(a)), 2), round(-19 + 2.0 * math.sin(math.radians(a)), 2), (a + 180) % 360, 'shrine', r=0.6)
-anchor('A-study-1', 'make', 15.0, 0.6, 180, 'study_court', r=0.6)
-anchor('A-study-2', 'make', 15.0, 4.0, 0, 'study_court', r=0.6)
-anchor('A-pav-vista', 'vista', 2.6, -16.0, 180, 'pavilion', r=0.8, note='over the kerb onto the practice court')
+    anchor(f'A-shrine-{i + 1}', 'sit', round(SC[0] + 1.8 * math.cos(math.radians(a)), 2), round(SC[1] + 1.8 * math.sin(math.radians(a)), 2), (a + 180) % 360, 'shrine', r=0.6)
+anchor('A-study-1', 'make', 8.05, 2.6, 180, 'study_court', r=0.6)
+anchor('A-study-2', 'make', 8.05, 5.3, 0, 'study_court', r=0.6)
+anchor('A-pav-vista', 'vista', -3.0, -6.6, 180, 'pavilion', r=0.8, note='over the kerb onto the ring')
 for i, (dx, dz) in enumerate(((0, -1.5), (-1.5, 1.2), (1.5, 1.2))):
     anchor(f'A-pav-{i + 1}', 'sit', PAV[0] + dx, PAV[1] + dz, 0, 'pavilion', r=0.5)
 
 ZONES = [
-    {'id': 'forecourt', 'name': 'Forecourt', 'pattern': ['Passage'], 'level': 'L0', 'bounds': [-23.6, 18.2, 23.6, 26], 'affordances': ['approach', 'return'], 'basis': 'interpreted'},
-    {'id': 'gate_court', 'name': 'Gate Court', 'pattern': ['Threshold', 'Junction'], 'level': 'L0', 'bounds': [-7.8, 6.2, 7.8, 17.8], 'affordances': ['arrive', 'choose a court', 'watch over the seat wall'], 'basis': 'interpreted'},
-    {'id': 'tea_court', 'name': 'Tea Court', 'pattern': ['Circle'], 'level': 'L0', 'bounds': [-23.6, -12.0, -8.2, 17.8], 'affordances': ['sit together', 'watch', 'decline'], 'basis': 'interpreted', 'source': '1E.1D foreground tea tables'},
-    {'id': 'practice_court', 'name': 'Practice Court', 'pattern': ['Arena', 'Circle'], 'level': 'L0', 'bounds': [-7.8, -14.0, 7.8, 5.8], 'affordances': ['spar', 'join', 'be watched'], 'basis': 'interpreted', 'source': '1E.1D sparring circle'},
+    {'id': 'forecourt', 'name': 'Forecourt', 'pattern': ['Passage'], 'level': 'LC', 'bounds': [X0, GZ[1], X1, BOUNDS['z1']], 'affordances': ['approach', 'return'], 'basis': 'interpreted'},
+    {'id': 'gate_court', 'name': 'Gate Court', 'pattern': ['Threshold', 'Junction'], 'level': 'LC', 'bounds': [OUTER[0], OUTER[3], X1, GZ[0]], 'affordances': ['arrive', 'choose a court', 'watch from the top of the steps'], 'basis': 'interpreted'},
+    {'id': 'tea_court', 'name': 'Tea Court', 'pattern': ['Circle'], 'level': 'LC', 'bounds': [X0, SH[3], OUTER[0], GZ[0]], 'affordances': ['sit together', 'watch', 'decline'], 'basis': 'interpreted', 'source': '1E.1D foreground tea tables over the ring steps'},
+    {'id': 'practice_court', 'name': 'Practice Ring', 'pattern': ['Arena', 'Circle'], 'level': 'L0', 'bounds': [OUTER[0], PIT[1], OUTER[2], OUTER[3]], 'affordances': ['spar', 'join', 'be watched'], 'basis': 'interpreted', 'source': '1E.1D sunken sparring circle, steps on three sides'},
     {'id': 'shrine', 'name': 'Shrine Nook', 'pattern': ['Nook'], 'level': 'L1', 'bounds': [SH[0], SH[1], SH[2], SH[3]], 'affordances': ['sit', 'withdraw'], 'basis': 'interpreted', 'source': '1E.1D alcove shrine on steps'},
-    {'id': 'study_court', 'name': 'Study Court', 'pattern': ['Workshop'], 'level': 'L0', 'bounds': [8.2, -14.0, 23.6, 17.8], 'affordances': ['make', 'read', 'work side by side'], 'basis': 'interpreted', 'source': '1E.1D scroll room behind the arcade'},
-    {'id': 'pavilion', 'name': 'Pavilion Terrace', 'pattern': ['Vista', 'Circle'], 'level': 'L3', 'bounds': [PV[0], PV[1], PV[2], PV[3]], 'affordances': ['gather', 'look out', 'watch from above'], 'basis': 'interpreted', 'source': '1E.1D pavilion on the arcade'},
-    {'id': 'shrine_way', 'name': 'Shrine Way', 'pattern': ['Passage'], 'level': 'L0-L1', 'bounds': [-23.6, -12.0, -8.2, -5.1], 'affordances': ['climb by stair or ramp'], 'kind': 'connector', 'basis': 'bible'},
-    {'id': 'pavilion_stair', 'name': 'Pavilion Stair', 'pattern': ['Passage'], 'level': 'L0-L3', 'bounds': [S1X[0], -14.0, S1X[1], S1Z0], 'affordances': ['climb'], 'kind': 'connector', 'basis': 'bible'},
-    {'id': 'pavilion_ramp', 'name': 'Pavilion Ramp', 'pattern': ['Passage'], 'level': 'L0-L3', 'bounds': [R2X[0], -14.0, R2X[1], R2Z1], 'affordances': ['climb without stairs'], 'kind': 'connector', 'basis': 'bible'},
+    {'id': 'study_court', 'name': 'Study Court', 'pattern': ['Workshop'], 'level': 'LC', 'bounds': [OUTER[2], PIT[1], R2X[0], OUTER[3]], 'affordances': ['make', 'read', 'work side by side'], 'basis': 'interpreted', 'source': '1E.1D scroll room by the arcade'},
+    {'id': 'pavilion', 'name': 'Pavilion Terrace', 'pattern': ['Vista', 'Circle'], 'level': 'L3', 'bounds': [PV[0], PV[1], PV[2], PV[3]], 'affordances': ['gather', 'look out', 'watch from above'], 'basis': 'interpreted', 'source': '1E.1D pavilion on the arcade over the ring'},
+    {'id': 'shrine_way', 'name': 'Shrine Way', 'pattern': ['Passage'], 'level': 'LC-L1', 'bounds': [X0, SH[3], OUTER[0], R1Z1], 'affordances': ['climb by stair or ramp'], 'kind': 'connector', 'basis': 'bible'},
+    {'id': 'pavilion_stair', 'name': 'Pavilion Stair', 'pattern': ['Passage'], 'level': 'LC-L3', 'bounds': [S1X[0], PIT[1], S1X[1], S1Z0], 'affordances': ['climb'], 'kind': 'connector', 'basis': 'bible'},
+    {'id': 'pavilion_ramp', 'name': 'Pavilion Ramp', 'pattern': ['Passage'], 'level': 'LC-L3', 'bounds': [R2X[0], PIT[1], R2X[1], R2Z1], 'affordances': ['climb without stairs'], 'kind': 'connector', 'basis': 'bible'},
+    {'id': 'ring_ramp', 'name': 'Ring Ramp', 'pattern': ['Passage'], 'level': 'LC-L0', 'bounds': [R0X[0], PIT[3], R0X[1], R0Z1], 'affordances': ['go down without stairs'], 'kind': 'connector', 'basis': 'bible'},
 ]
 NODES = [{'id': z['id'], 'zone': z['id']} for z in ZONES if z.get('kind') != 'connector']
 EDGES = [
-    {'id': 'e1', 'from': 'forecourt', 'to': 'gate_court', 'kind': 'flat', 'route': 'primary', 'via': ['ground'], 'basis': 'interpreted', 'note': 'the moon gate (Threshold)'},
-    {'id': 'e2', 'from': 'gate_court', 'to': 'practice_court', 'kind': 'flat', 'route': 'primary', 'basis': 'interpreted'},
+    {'id': 'e1', 'from': 'forecourt', 'to': 'gate_court', 'kind': 'flat', 'route': 'primary', 'basis': 'interpreted', 'note': 'the moon gate (Threshold)'},
+    {'id': 'e2', 'from': 'gate_court', 'to': 'practice_court', 'kind': 'stair', 'via': ['S0s'], 'route': 'primary', 'basis': 'interpreted', 'note': 'the south steps down into the ring'},
+    {'id': 'e2r', 'from': 'gate_court', 'to': 'practice_court', 'kind': 'ramp', 'via': ['R0'], 'route': 'loop', 'basis': 'bible', 'note': 'stair-free rule'},
     {'id': 'e3', 'from': 'gate_court', 'to': 'tea_court', 'kind': 'flat', 'route': 'loop', 'basis': 'interpreted'},
     {'id': 'e4', 'from': 'gate_court', 'to': 'study_court', 'kind': 'flat', 'route': 'loop', 'basis': 'interpreted'},
-    {'id': 'e5', 'from': 'tea_court', 'to': 'practice_court', 'kind': 'flat', 'route': 'loop', 'basis': 'interpreted', 'note': 'the seat wall opening'},
-    {'id': 'e6', 'from': 'study_court', 'to': 'practice_court', 'kind': 'flat', 'route': 'loop', 'basis': 'interpreted'},
+    {'id': 'e5', 'from': 'tea_court', 'to': 'practice_court', 'kind': 'stair', 'via': ['S0w'], 'route': 'loop', 'basis': 'interpreted', 'note': 'the west steps'},
+    {'id': 'e6', 'from': 'study_court', 'to': 'practice_court', 'kind': 'stair', 'via': ['S0e'], 'route': 'loop', 'basis': 'interpreted', 'note': 'the east steps'},
     {'id': 'e7', 'from': 'tea_court', 'to': 'shrine', 'kind': 'ramp', 'via': ['R1'], 'route': 'loop', 'basis': 'bible', 'note': 'stair-free rule'},
     {'id': 'e8', 'from': 'tea_court', 'to': 'shrine', 'kind': 'stair', 'via': ['S2'], 'route': 'secondary', 'basis': 'interpreted'},
-    {'id': 'e9', 'from': 'practice_court', 'to': 'pavilion', 'kind': 'stair', 'via': ['S1'], 'route': 'primary', 'basis': 'interpreted'},
-    {'id': 'e10', 'from': 'study_court', 'to': 'pavilion', 'kind': 'ramp', 'via': ['R2'], 'route': 'loop', 'basis': 'bible', 'note': 'stair-free rule'},
+    {'id': 'e9', 'from': 'study_court', 'to': 'pavilion', 'kind': 'stair', 'via': ['S1'], 'route': 'primary', 'basis': 'interpreted'},
+    {'id': 'e10', 'from': 'gate_court', 'to': 'pavilion', 'kind': 'ramp', 'via': ['R2'], 'route': 'loop', 'basis': 'bible', 'note': 'stair-free rule'},
 ]
 ZONE_ANCHOR = {'forecourt': 'A-spawn', 'gate_court': 'A-orient', 'tea_court': 'A-tea-1', 'practice_court': 'A-practice', 'shrine': 'A-shrine-1',
                'study_court': 'A-study-2', 'pavilion': 'A-pav-1'}
 LOOP = ['A-spawn', 'A-orient', 'A-tea-watch', 'A-shrine-1', 'A-practice', 'A-pav-vista', 'A-pav-1', 'A-study-1', 'A-orient', 'A-spawn']
 
 CAMERAS = [
-    {'id': 'CAM-00', 'purpose': 'plan: the whole map from above', 'ortho': True, 'position': [0, 120, 0.01], 'target': [0, 0, 0], 'fov': 50},
-    {'id': 'CAM-01', 'purpose': 'arrival: the practice court seen through the moon gate', 'position': [0, 2.0, 21.0], 'target': [0, 0.6, -2.0], 'fov': 60, 'must_see': ['A-orient', 'practice']},
-    {'id': 'CAM-02', 'purpose': 'tea court: the three tables from the shrine edge', 'position': [-14.0, 4.6, -12.6], 'target': [-15.5, 0.4, 7.0], 'fov': 60, 'moved': 'map 1.1.0: from the south-west corner, where the tea tree and two walls within 2 m hid A-tea-3', 'must_see': ['A-tea-1', 'A-tea-2', 'A-tea-3']},
-    {'id': 'CAM-03', 'purpose': 'practice: the sparring pair from the pavilion', 'position': [0, 9.0, -20.0], 'target': [0, 0.3, -1.5], 'fov': 60, 'moved': 'map 1.1.0: from the terrace back, where the terrace edge hid the near half of the practice floor', 'must_see': ['practice', 'A-spar-a', 'A-spar-b']},
-    {'id': 'CAM-04', 'purpose': 'watch: the sparring over the tea seat wall', 'position': [-14.0, 2.2, -5.0], 'target': [0, 0.9, -1.5], 'fov': 60, 'moved': 'map 1.1.0: from 1 m behind A-tea-watch at eye height, which stood inside its own mark', 'must_see': ['A-spar-a', 'A-spar-b', 'A-tea-watch']},
-    {'id': 'CAM-05', 'purpose': 'shrine: the sitting circle from the shrine way', 'position': [-11.0, 3.4, -9.0], 'target': [-16.0, 1.0, -19.0], 'fov': 60, 'must_see': ['A-shrine-1', 'A-shrine-2', 'A-shrine-3']},
-    {'id': 'CAM-06', 'purpose': 'study: both sides of the table from above its east end', 'position': [19.5, 4.5, 9.5], 'target': [14.0, 0.5, 2.3], 'fov': 60, 'moved': 'map 1.1.0: from the gate side, where the table hid the far seat', 'must_see': ['A-study-1', 'A-study-2', 'study-table']},
-    {'id': 'CAM-07', 'purpose': 'pavilion: the gathering under the roof, from the stair head', 'position': [1.5, L3 + 2.4, -15.0], 'target': [12.0, L3 + 0.6, -20.0], 'fov': 60, 'must_see': ['A-pav-1', 'A-pav-2', 'A-pav-3']},
-    {'id': 'CAM-08', 'purpose': 'ramp: the pavilion ramp from its foot', 'position': [22.25, 3.5, 17.2], 'target': [22.25, 2.0, -12.0], 'fov': 60, 'moved': 'map 1.1.0: from across the study court, where the ramp rail hid the ramp', 'must_see': ['R2', 'L2']},
+    {'id': 'CAM-00', 'purpose': 'plan: the whole map from above', 'ortho': True, 'position': [0.5, 120, 3.01], 'target': [0.5, 0, 3.0], 'fov': 50},
+    {'id': 'CAM-01', 'purpose': 'arrival: the ring and the pavilion seen through the moon gate', 'position': [0, LC + 1.6, 17.4], 'target': [0, 0.8, -2.0], 'fov': 60, 'must_see': ['A-orient', 'practice']},
+    {'id': 'CAM-02', 'purpose': 'tea court: the three tables from the shrine edge', 'position': [-7.0, L1 + 2.2, -6.0], 'target': [-8.8, LC, 6.5], 'fov': 60, 'must_see': ['A-tea-1', 'A-tea-2', 'A-tea-3']},
+    {'id': 'CAM-03', 'purpose': 'practice: the sparring pair from the pavilion', 'position': [-4.6, L3 + 3.4, -6.4], 'target': [0.3, 0.0, 0.6], 'fov': 60, 'must_see': ['practice', 'A-spar-a', 'A-spar-b']},
+    {'id': 'CAM-04', 'purpose': 'watch: the sparring from the top of the west steps', 'position': [-8.3, LC + 2.0, -2.8], 'target': [0, -1.6, 0], 'fov': 60, 'must_see': ['A-spar-a', 'A-spar-b', 'A-tea-watch']},
+    {'id': 'CAM-05', 'purpose': 'shrine: the sitting circle from the shrine stair', 'position': [-8.8, L1 + 2.6, -1.0], 'target': [-8.8, L1 + 0.2, -8.0], 'fov': 60, 'must_see': ['A-shrine-1', 'A-shrine-2', 'A-shrine-3']},
+    {'id': 'CAM-06', 'purpose': 'study: both sides of the table from above its east end', 'position': [9.6, LC + 3.4, 8.6], 'target': [8.0, LC + 0.3, 3.9], 'fov': 60, 'must_see': ['A-study-1', 'A-study-2', 'study-table']},
+    {'id': 'CAM-07', 'purpose': 'pavilion: the gathering under the roof, from beside the ramp head', 'position': [10.5, L3 + 2.4, -9.0], 'target': [3.4, L3 + 0.6, -7.8], 'fov': 60, 'must_see': ['A-pav-1', 'A-pav-2', 'A-pav-3']},
+    {'id': 'CAM-08', 'purpose': 'ramp: the pavilion ramp from its foot', 'position': [11.65, LC + 2.8, 14.0], 'target': [11.65, 2.2, -4.5], 'fov': 60, 'must_see': ['R2']},
 ]
 
 doc = {
     'id': 'intimate-sect-courtyards',
-    'version': '1.2.0',
-    'supersedes': 'map 1.1.0: the pavilion kerb gains an unseen fall guard (Bible v1.1); 1.1.0 moved five camera stops and stepped the ramp rails',
+    'version': '1.3.0',
+    'supersedes': 'map 1.2.0 (his B on efx-sect-dressed-look-1, pull the courts together): 48 m by 52 m became 25.8 m by 30 m; the practice court is a ring sunk four risers with steps on three sides and a 1:8 ramp; the pavilion stands on the arcade at the ring edge. Map 1.2.0, after 1.1.0: the pavilion kerb gains an unseen fall guard (Bible v1.1); 1.1.0 moved five camera stops and stepped the ramp rails',
     'bible': 'Calrunian Environment Art Bible v1.1',
     'status': 'greybox map; validated by validate.mjs, see report.json',
     'intent': 'a small walled sect of courtyards for social play: arrive, watch, join, decline, withdraw, make, gather, return',
