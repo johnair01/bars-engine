@@ -4,7 +4,7 @@ Research: `nook-asset-decomposition-001-record-book` (Council records). Inherits
 `design-bible-inheritance-contract-v0-1`. Player inspiration and aligned action: Wendell's work order (project thread cmsg_01Y9jo1XreKCFpgVe5y9A3pN6NNavZCABRUw9CDw3ooKVN).
 
 ## Scope
-The Record Book only. Coins, table, cushion, open/closed articulation, notebook functions and village integration are later experiments.
+The Record Book only. By his B on nook-record-book-look-1 (2026-12-01) the closed form and open/close articulation are in scope. Coins, table, cushion, notebook functions and village integration are later experiments.
 
 ## Requirements
 - FR-1 The book is callable on its own: `public/foundry/record-book/factory.js` `makeRecordBook({makeCanvas, placement})`.

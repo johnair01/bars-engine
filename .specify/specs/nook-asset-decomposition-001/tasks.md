@@ -7,5 +7,6 @@
 - [x] T6 Phone-playable proof page, two contexts, original toggle
 - [x] T7 vitest record-book-factory.test.ts
 - [x] T8 docs/DECOMPOSE_CREATION.md
+- [x] T8b Round 2 (his B): closed form and open/close articulation in the factory, page button, closed GLB
 - [ ] T9 Wendell plays it and answers the look (acceptance, revision or continuation)
 - [ ] T10 After ship: publish GLB through the binary store (needs bars #1117/#1118) and verify retrieval

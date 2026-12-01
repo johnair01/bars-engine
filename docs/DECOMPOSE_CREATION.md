@@ -24,8 +24,13 @@ First run: Nook Asset Decomposition 001, the Record Book. Spec: `.specify/specs/
 
 ## Artifacts and hashes (source b77d6a99)
 - Parity harness: `tools/foundry/record_book_render.mjs`; report `public/foundry/record-book/renders/report.json`: structural match true, 8 meshes, 0 differing pixels (max channel delta 0), textures byte-identical, instances independent.
-- GLB `public/foundry/record-book/record-book.glb`: 22,352 bytes, SHA-256 `6e78f431ffaf7d63baf58bfde022678d65573f08587b89695edd412b7cc774fb`; 8 meshes, 96 triangles, 2 baked PNG textures; reloaded with GLTFLoader, bounding box matches the live factory book (0.3968 x 0.0693 x 0.4150 m). Limits: textures are baked PNG, emissive page glow survives as emissiveMap only if the viewer supports it; the exported frame is intrinsic (no tilt, no scale).
+- GLB `public/foundry/record-book/record-book.glb`: 22,372 bytes, SHA-256 `6e78f431ffaf7d63baf58bfde022678d65573f08587b89695edd412b7cc774fb`; 8 meshes, 96 triangles, 2 baked PNG textures; reloaded with GLTFLoader, bounding box matches the live factory book (0.3968 x 0.0693 x 0.4150 m). Limits: textures are baked PNG, emissive page glow survives as emissiveMap only if the viewer supports it; the exported frame is intrinsic (no tilt, no scale).
 - three@0.170.0 for both the page and the harness.
+
+- GLB closed `public/foundry/record-book/record-book-closed.glb`: 22,260 bytes, SHA-256 `a2665bb67eb5af19511924a5b53e5580bf069cb6d8a982c8f57428ddee52fd8a`; reloaded, bounds 0.2295 x 0.0590 x 0.4150 m match the live closed book.
+
+## Articulation (round 2, his B on nook-record-book-look-1: "Want a version that opens and closes")
+`makeRecordBook({open})` and `book.userData.setOpen(t)`, t = 1 open (the approved book, still 0 pixels different), t = 0 closed. The right half swings over the left about the spine (hinge 0.16 rad to pi), lifted 0.047 m so the page blocks meet; the spine rounds to the stack thickness (x2.46); the ribbon leaves between the pages. Compare loop: art-sheet (open, 3/4, half, 1/4, closed, Nook-propped closed) read against the open book for colour, thickness and overlap; fixed the stack lift until no cover floats and no block pierces a cover. Left to his call: the closed cover is plain cloth (no title or mark was ever approved); stack thickness follows the approved page blocks (0.059 m closed).
 
 ## Binary publication
 The board's `put_picture` refuses the GLB: "a picture is image/png, image/jpeg, image/gif, image/webp; this one says model/gltf-binary" (checked 2026-12-01). bars #1117 (put_picture accepts GLB) and #1118 (chunked foundry-files) are ship-next and not shipped. Until they ship, the GLB is retrievable from this pull request and, after the daily ship, from `/foundry/record-book/record-book.glb`. Renders (PNG) were stored with `put_picture` and are retrievable by their sha256 URLs (see the look).

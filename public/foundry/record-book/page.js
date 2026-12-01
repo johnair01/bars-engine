@@ -22,7 +22,7 @@ const stations = {};
   const wall = new THREE.Mesh(new THREE.BoxGeometry(3, 2.6, 0.1), M(0x6b4a36)); wall.position.set(0, 1.3, -0.4); g.add(wall);
   const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.04, 0.34), M(0x7a5032)); shelf.position.set(0, 1.15, -0.2); g.add(shelf);
   const lamp = new THREE.PointLight(0xffc890, 1.1, 4, 2); lamp.position.set(0.5, 1.7, 0.4); g.add(lamp);
-  const mk = kind => { const b = kind === "legacy" ? legacyBook(new THREE.Vector3(), 0) : makeRecordBook({ placement: PLACEMENTS.nook }); b.position.set(0, 1.27, -0.17); return b; };
+  const mk = kind => { const b = kind === "legacy" ? legacyBook(new THREE.Vector3(), 0) : makeRecordBook({ placement: PLACEMENTS.nook, open: 0 }); b.position.set(0, 1.27, -0.17); return b; };
   stations.shelf = { g, label: "The shelf", look: new THREE.Vector3(-3.2, 1.27, -1.77), stand: new THREE.Vector3(-3.2, 1.55, -0.2), book: mk("new"), mk, legacyOK: true, ctx: "Nook placement: propped, as on the shelf" };
   g.worldToLocal && null; scene.add(stations.shelf.book); stations.shelf.book.position.add(g.position);
 }
@@ -32,7 +32,7 @@ const stations = {};
   const top = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.05, 0.7), M(0xb9b4aa, 0.7)); top.position.set(0, 0.75, 0); g.add(top);
   for (const [x, z] of [[-.55, -.3], [.55, -.3], [-.55, .3], [.55, .3]]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.75, 8), M(0x8d8a84)); l.position.set(x, 0.375, z); g.add(l); }
   const lamp = new THREE.PointLight(0xe8eef8, 1.0, 4, 2); lamp.position.set(0, 1.9, 0.3); g.add(lamp);
-  const book = makeRecordBook({ placement: PLACEMENTS.table }); book.position.set(3.2, 0.78, -1.6); scene.add(book);
+  const book = makeRecordBook({ placement: PLACEMENTS.table, open: 0 }); book.position.set(3.2, 0.78, -1.6); scene.add(book);
   stations.table = { g, label: "The reading table", look: new THREE.Vector3(3.2, 0.8, -1.6), stand: new THREE.Vector3(3.2, 1.45, -0.55), book, ctx: "Neutral table: lying flat" };
 }
 
@@ -44,16 +44,20 @@ function setSay(t) { $("say").textContent = t; }
 function sync() {
   const n = mode === "walk" ? near() : at; if (n) at = n;
   $("where").textContent = mode === "inspect" ? stations[at].label + ": " + stations[at].ctx : "Between the shelf and the table";
-  $("inspect").hidden = !(mode === "walk" && n); $("other").hidden = mode !== "inspect"; $("back").hidden = mode !== "inspect"; $("compare").hidden = !(mode === "inspect" && at === "shelf");
+  $("inspect").hidden = !(mode === "walk" && n); $("other").hidden = mode !== "inspect"; $("back").hidden = mode !== "inspect"; $("compare").hidden = !(mode === "inspect" && at === "shelf" && stations.shelf.book.userData.open === 1); $("fold").hidden = mode !== "inspect"; $("fold").textContent = stations[at].book.userData.open > 0.5 ? "Close it" : "Open it";
 }
 function swapShelf(old) {
-  const s = stations.shelf, pos = s.book.position.clone(); scene.remove(s.book);
-  s.book = s.mk(old ? "legacy" : "new"); s.book.position.copy(pos); scene.add(s.book); showOld = old; $("compare").textContent = old ? "Show the recovered book" : "Show the original";
+  const s = stations.shelf, pos = s.book.position.clone(), op = s.book.userData.open === undefined ? 1 : s.book.userData.open; scene.remove(s.book);
+  s.book = s.mk(old ? "legacy" : "new"); if (s.book.userData.setOpen) s.book.userData.setOpen(op); s.book.position.copy(pos); scene.add(s.book); showOld = old; $("compare").textContent = old ? "Show the recovered book" : "Show the original";
 }
 $("inspect").onclick = () => { mode = "inspect"; orbit = { yaw: 0, pitch: 0.55, r: 0.9 }; setSay("Drag to turn the book. Carry it across to see it on the table."); sync(); };
 $("back").onclick = () => { mode = "walk"; if (showOld) swapShelf(false); setSay("Walk to the book. Drag the pad to move."); sync(); };
 $("other").onclick = () => { if (showOld) swapShelf(false); at = at === "shelf" ? "table" : "shelf"; orbit = { yaw: 0, pitch: at === "shelf" ? 0.55 : 0.9, r: 0.9 }; sync(); };
 $("compare").onclick = () => swapShelf(!showOld);
+// the book opens and closes: ease the hinge to the other end
+const anim = {}; const ease = t => t * t * (3 - 2 * t);
+function fold(k, to, ms = 700) { const b = stations[k].book; if (!b.userData.setOpen) return; anim[k] = { from: b.userData.open, to, t0: performance.now(), ms, b }; }
+$("fold").onclick = () => { const b = stations[at].book; fold(at, b.userData.open > 0.5 ? 0 : 1); setSay(b.userData.open > 0.5 ? "It closes on its ribbon." : "Drag to turn the book. Carry it across to see it on the table."); setTimeout(sync, 800); };
 
 // walking: the pad moves you, a drag on the world turns you (walk) or the book (inspect)
 const stick = $("stick"), knob = $("knob"); let sv = { x: 0, y: 0 }, sid = null;
@@ -73,6 +77,7 @@ const keys = {}; addEventListener("keydown", e => { keys[e.key] = 1; }); addEven
 let last = performance.now();
 function frame(t) {
   const dt = Math.min(0.05, (t - last) / 1000); last = t;
+  for (const k in anim) { const a = anim[k], u = Math.min(1, (t - a.t0) / a.ms); a.b.userData.setOpen(a.from + (a.to - a.from) * ease(u)); if (u >= 1) delete anim[k]; }
   if (mode === "walk") {
     const f = -sv.y + (keys.ArrowUp || keys.w ? 1 : 0) - (keys.ArrowDown || keys.s ? 1 : 0), s = sv.x + (keys.ArrowRight || keys.d ? 1 : 0) - (keys.ArrowLeft || keys.a ? 1 : 0);
     player.p.x += (-Math.sin(player.yaw) * f + Math.cos(player.yaw) * s) * 1.8 * dt; player.p.z += (-Math.cos(player.yaw) * f - Math.sin(player.yaw) * s) * 1.8 * dt;
@@ -87,6 +92,6 @@ function frame(t) {
 }
 addEventListener("resize", () => { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); });
 // hooks for the render harness and for tests
-window.__rb = { THREE, scene, cam, renderer, stations, recipe: RECIPE, makeRecordBook, legacyBook, PLACEMENTS,
+window.__rb = { setOpen: (k, v) => stations[k].book.userData.setOpen(v), THREE, scene, cam, renderer, stations, recipe: RECIPE, makeRecordBook, legacyBook, PLACEMENTS,
   go(k, o) { at = k; mode = "inspect"; orbit = Object.assign({ yaw: 0, pitch: 0.55, r: 0.9 }, o || {}); sync(); }, old: swapShelf, state: () => ({ mode, at, showOld, p: player.p.toArray() }) };
 sync(); document.body.dataset.ready = "1"; requestAnimationFrame(frame);

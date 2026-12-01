@@ -35,6 +35,21 @@ describe('the record book factory', () => {
   })
 })
 
+describe('opening and closing', () => {
+  it('open = 1 is the approved open book and open = 0 lies closed', () => {
+    const o = makeRecordBook({ makeCanvas }) as any, c = makeRecordBook({ makeCanvas, open: 0 }) as any
+    expect(o.userData.open).toBe(1); expect(c.userData.open).toBe(0)
+    const L = (b: any) => b.children.find((x: any) => x.name === 'LeftHalf'), Rt = (b: any) => b.children.find((x: any) => x.name === 'RightHalf')
+    expect(Rt(o).rotation.z).toBeCloseTo(0.16); expect(L(o).rotation.z).toBeCloseTo(-0.16); expect(Rt(o).position.y).toBe(0)
+    expect(Rt(c).rotation.z).toBeCloseTo(Math.PI); expect(L(c).rotation.z).toBeCloseTo(0); expect(Rt(c).position.y).toBeCloseTo(0.047)
+  })
+  it('setOpen moves one book between the two forms and clamps', () => {
+    const b = makeRecordBook({ makeCanvas }) as any
+    b.userData.setOpen(-3); expect(b.userData.open).toBe(0); b.userData.setOpen(0.5); expect(b.userData.open).toBe(0.5); b.userData.setOpen(9); expect(b.userData.open).toBe(1)
+    const sp = b.children.find((x: any) => x.geometry && x.geometry.type === 'CylinderGeometry'); expect(sp.scale.x).toBe(1)
+  })
+})
+
 describe('the Nook still uses it', () => {
   const src = readFileSync(join(root, 'public/between/coin-table.js'), 'utf8')
   it('builds the book from the factory and keeps hit-box and placement in the table', () => {

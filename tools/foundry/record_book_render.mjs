@@ -35,6 +35,18 @@ const sha = b => createHash('sha256').update(b).digest('hex');
   });
   writeFileSync(`${OUT}/before-legacy-nook-constructor.png`, Buffer.from(res.uo.split(',')[1], 'base64')); writeFileSync(`${OUT}/after-factory-nook-placement.png`, Buffer.from(res.un.split(',')[1], 'base64'));
   delete res.uo; delete res.un; report.parity = res;
+  // 1b. articulation: open = 1 equals the approved book; the swing sequence is rendered for the compare loop
+  const art = await p.evaluate(async () => {
+    const { THREE, makeRecordBook, PLACEMENTS, renderer } = window.__rb;
+    const scene = new THREE.Scene(); scene.background = new THREE.Color(0x201812); scene.add(new THREE.HemisphereLight(0xfff0d8, 0x2a1c14, 1.1)); const dl = new THREE.DirectionalLight(0xffffff, 1.2); dl.position.set(1, 2, 2); scene.add(dl);
+    const cam = new THREE.PerspectiveCamera(35, 1, 0.01, 10); cam.position.set(0.28, 0.5, 0.55); cam.lookAt(0, 0.02, 0);
+    renderer.setSize(420, 420, false); const out = [], boxes = [];
+    for (const t of [1, 0.75, 0.5, 0.25, 0]) { const b = makeRecordBook({ open: t }); scene.add(b); renderer.render(scene, cam); out.push(renderer.domElement.toDataURL('image/png')); const bx = new THREE.Box3().setFromObject(b); boxes.push({ t, min: bx.min.toArray().map(x => +x.toFixed(4)), max: bx.max.toArray().map(x => +x.toFixed(4)) }); scene.remove(b); }
+    // propped in the Nook, closed
+    const nb = makeRecordBook({ open: 0, placement: PLACEMENTS.nook }); scene.add(nb); cam.position.set(0.4, 0.7, 0.8); renderer.render(scene, cam); out.push(renderer.domElement.toDataURL('image/png'));
+    return { out, boxes };
+  });
+  art.out.forEach((u, i) => writeFileSync(`${OUT}/art-${i}.png`, Buffer.from(u.split(',')[1], 'base64'))); report.articulation = art.boxes;
   // 2. GLB export, then reload it
   const glb = await p.evaluate(async () => {
     const { THREE, makeRecordBook, PLACEMENTS, renderer } = window.__rb;
@@ -53,8 +65,15 @@ const sha = b => createHash('sha256').update(b).digest('hex');
   });
   const glbBytes = Buffer.from(glb.b64, 'base64'); writeFileSync(`${OUT}/record-book.glb`, glbBytes); writeFileSync(`${OUT}/reloaded-glb-render.png`, Buffer.from(glb.reloaded.split(',')[1], 'base64'));
   report.glb = { file: 'record-book.glb', bytes: glbBytes.length, sha256: sha(glbBytes), meshes: glb.meshes, triangles: glb.tris, texturedMeshes: glb.textured, size: glb.size, liveSize: glb.liveSize, reloadedOk: glb.meshes === 7 || glb.meshes > 0 };
+  const gc = await p.evaluate(async () => {
+    const { THREE, makeRecordBook } = window.__rb; const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js'); const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+    const buf = await new GLTFExporter().parseAsync(makeRecordBook({ open: 0 }), { binary: true }); const bytes = new Uint8Array(buf); let bin = ''; for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    const g = await new GLTFLoader().parseAsync(buf, ''); let meshes = 0; g.scene.traverse(o => o.isMesh && meshes++); const sz = new THREE.Box3().setFromObject(g.scene).getSize(new THREE.Vector3()), sz0 = new THREE.Box3().setFromObject(makeRecordBook({ open: 0 })).getSize(new THREE.Vector3());
+    return { b64: btoa(bin), meshes, size: sz.toArray(), liveSize: sz0.toArray() };
+  });
+  const cb = Buffer.from(gc.b64, 'base64'); writeFileSync(`${OUT}/record-book-closed.glb`, cb); report.glbClosed = { file: 'record-book-closed.glb', bytes: cb.length, sha256: sha(cb), meshes: gc.meshes, size: gc.size, liveSize: gc.liveSize };
   // 3. phone shots through the playable page
-  const shots = [['walk-start', () => {}], ['walk-near', 'WALK'], ['inspect-shelf', () => __rb.go('shelf', { yaw: 0.35, pitch: 0.6, r: 0.9 })], ['inspect-shelf-close', () => __rb.go('shelf', { yaw: -0.3, pitch: 0.45, r: 0.6 })], ['inspect-table', () => __rb.go('table', { yaw: 0.35, pitch: 0.8, r: 0.9 })], ['inspect-table-close', () => __rb.go('table', { yaw: -0.4, pitch: 0.5, r: 0.6 })], ['shelf-original', () => { __rb.go('shelf', { yaw: 0.35, pitch: 0.6, r: 0.9 }); __rb.old(true); }]];
+  const shots = [['shelf-closed', () => { __rb.go('shelf', { yaw: 0.35, pitch: 0.6, r: 0.9 }); __rb.setOpen('shelf', 0); }], ['shelf-open', () => __rb.setOpen('shelf', 1)], ['table-closed', () => { __rb.go('table', { yaw: 0.35, pitch: 0.8, r: 0.9 }); __rb.setOpen('table', 0); }], ['table-open', () => __rb.setOpen('table', 1)], ['table-closed-close', () => { __rb.go('table', { yaw: -0.5, pitch: 0.45, r: 0.55 }); __rb.setOpen('table', 0); }],['walk-start', () => {}], ['walk-near', 'WALK'], ['inspect-shelf', () => __rb.go('shelf', { yaw: 0.35, pitch: 0.6, r: 0.9 })], ['inspect-shelf-close', () => __rb.go('shelf', { yaw: -0.3, pitch: 0.45, r: 0.6 })], ['inspect-table', () => __rb.go('table', { yaw: 0.35, pitch: 0.8, r: 0.9 })], ['inspect-table-close', () => __rb.go('table', { yaw: -0.4, pitch: 0.5, r: 0.6 })], ['shelf-original', () => { __rb.go('shelf', { yaw: 0.35, pitch: 0.6, r: 0.9 }); __rb.old(true); }]];
   for (const [n, f] of shots) { if (f === 'WALK') { await p.evaluate(() => document.body.classList.remove('clean')); await p.keyboard.down('ArrowUp'); await p.waitForTimeout(900); await p.keyboard.up('ArrowUp'); await p.waitForTimeout(300); await p.screenshot({ path: `${OUT}/${n}.png` }); await p.evaluate(() => document.body.classList.add('clean')); continue; } await p.evaluate(f); await p.waitForTimeout(500); await p.screenshot({ path: `${OUT}/${n}.png` }); }
   await b.close(); writeFileSync(`${OUT}/report.json`, JSON.stringify(report, null, 2)); console.log(JSON.stringify(report, null, 2));
 })();
