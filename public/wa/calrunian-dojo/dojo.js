@@ -34,6 +34,17 @@ WA.onInit().then(async () => {
   });
   WA.room.area.onLeave('Master Yun').subscribe(() => { inYun = false; WA.ui.banner.closeBanner().catch(() => {}); });
 
+  // The arrival line. A stranger spawns inside the compound gate with no sign of where to go (guest walk, 2026-12-01:
+  // the camera screen and the stock tutorial come first, then bare paving). One plain line names the door and the
+  // person behind it, shows once per visit and closes when they walk on. Agent-drafted wording; swap it freely.
+  let arrived = false;
+  WA.room.area.onEnter('Compound gate').subscribe(() => {
+    if (arrived || lit.size) return;                     // a returning player already knows the way
+    arrived = true;
+    say('fh-arrive', 'The dojo door is straight ahead, past the lantern. Master Yun is inside. Walk up to him.', 12000);
+  });
+  WA.room.area.onLeave('Compound gate').subscribe(() => WA.ui.banner.closeBanner().catch(() => {}));
+
   // The waymark: one plain line as the newcomer reaches the stance wall, answered by acting or by walking on.
   let told = false;
   WA.room.area.onEnter('Waymark').subscribe(() => {
