@@ -99,6 +99,8 @@ const nextConfig: NextConfig = {
       { source: '/calrunia/deck', destination: '/calrunia/deck/index.html' },
       // Environment Foundry Exp 001: the Bare Mountain Proving Grounds greybox, drawn from map.json.
       { source: '/foundry/bare-mountain', destination: '/foundry/bare-mountain/index.html' },
+      // The fresh-agent test of the Environment Art Bible v1.0: the Intimate Sect courtyards greybox.
+      { source: '/foundry/intimate-sect', destination: '/foundry/intimate-sect/index.html' },
     ];
   },
 };

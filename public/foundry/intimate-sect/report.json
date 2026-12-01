@@ -1,0 +1,517 @@
+{
+ "map": "intimate-sect-courtyards",
+ "version": "1.1.0",
+ "cell_m": 0.25,
+ "checks": {
+  "all_destinations_reachable": "pass",
+  "stair_free_route": {
+   "reaches_all_but": [],
+   "expected_stairs_only": [],
+   "result": "pass"
+  },
+  "loop_width": "pass",
+  "stairs": [
+   {
+    "id": "S1",
+    "treads": 18,
+    "riser_m": 0.1715,
+    "tread_m": 0.28,
+    "ok": true
+   },
+   {
+    "id": "S2",
+    "treads": 5,
+    "riser_m": 0.1715,
+    "tread_m": 0.28,
+    "ok": true
+   }
+  ],
+  "ramps": [
+   {
+    "id": "R2",
+    "length_m": 24.6856,
+    "rise_m": 3.09,
+    "grade": "1:8",
+    "ok": true
+   },
+   {
+    "id": "R1",
+    "length_m": 6.8568,
+    "rise_m": 0.86,
+    "grade": "1:8",
+    "ok": true
+   }
+  ],
+  "levels": [
+   {
+    "zone": "forecourt",
+    "level": "L0",
+    "y": 0,
+    "ok": true
+   },
+   {
+    "zone": "gate_court",
+    "level": "L0",
+    "y": 0,
+    "ok": true
+   },
+   {
+    "zone": "tea_court",
+    "level": "L0",
+    "y": 0,
+    "ok": true
+   },
+   {
+    "zone": "practice_court",
+    "level": "L0",
+    "y": 0.17,
+    "ok": true
+   },
+   {
+    "zone": "shrine",
+    "level": "L1",
+    "y": 0.86,
+    "ok": true
+   },
+   {
+    "zone": "study_court",
+    "level": "L0",
+    "y": 0,
+    "ok": true
+   },
+   {
+    "zone": "pavilion",
+    "level": "L3",
+    "y": 3.09,
+    "ok": true
+   }
+  ],
+  "scale": {
+   "footprint_m": [
+    48,
+    52
+   ]
+  },
+  "walkable_area_m2": 2109
+ },
+ "routes": {
+  "from_spawn_m": {
+   "A-spawn": 0,
+   "A-orient": 12.5,
+   "A-tea-1": 31.88,
+   "A-tea-2": 22.81,
+   "A-tea-3": 24.88,
+   "A-tea-watch": 31.04,
+   "A-practice": 25,
+   "A-spar-a": 25.83,
+   "A-spar-b": 25.72,
+   "A-gate-watch": 18.32,
+   "A-shrine-1": 47.13,
+   "A-shrine-2": 50.85,
+   "A-shrine-3": 49.51,
+   "A-study-1": 32.87,
+   "A-study-2": 27.76,
+   "A-pav-vista": 40.54,
+   "A-pav-1": 52.02,
+   "A-pav-2": 49.49,
+   "A-pav-3": 52.49
+  },
+  "from_spawn_without_stairs_m": {
+   "A-spawn": 0,
+   "A-orient": 12.5,
+   "A-tea-1": 31.88,
+   "A-tea-2": 22.81,
+   "A-tea-3": 24.88,
+   "A-tea-watch": 31.04,
+   "A-practice": 25,
+   "A-spar-a": 25.83,
+   "A-spar-b": 25.72,
+   "A-gate-watch": 18.32,
+   "A-shrine-1": 47.13,
+   "A-shrine-2": 50.85,
+   "A-shrine-3": 49.51,
+   "A-study-1": 32.87,
+   "A-study-2": 27.76,
+   "A-pav-vista": 79.34,
+   "A-pav-1": 72.12,
+   "A-pav-2": 72.58,
+   "A-pav-3": 69.58
+  },
+  "primary_loop": {
+   "length_m": 174.04,
+   "min_clear_width_m": 2.7,
+   "walk_time_s": 133.88,
+   "legs": [
+    {
+     "from": "A-spawn",
+     "to": "A-orient",
+     "length_m": 12.5,
+     "min_clear_width_m": 3.2,
+     "via": []
+    },
+    {
+     "from": "A-orient",
+     "to": "A-tea-watch",
+     "length_m": 18.54,
+     "min_clear_width_m": 3.2,
+     "via": []
+    },
+    {
+     "from": "A-tea-watch",
+     "to": "A-shrine-1",
+     "length_m": 16.09,
+     "min_clear_width_m": 3.7,
+     "via": [
+      "R1"
+     ]
+    },
+    {
+     "from": "A-shrine-1",
+     "to": "A-practice",
+     "length_m": 27.61,
+     "min_clear_width_m": 3.2,
+     "via": [
+      "R1"
+     ]
+    },
+    {
+     "from": "A-practice",
+     "to": "A-pav-vista",
+     "length_m": 15.54,
+     "min_clear_width_m": 3.7,
+     "via": [
+      "S1"
+     ]
+    },
+    {
+     "from": "A-pav-vista",
+     "to": "A-pav-1",
+     "length_m": 11.78,
+     "min_clear_width_m": 3.7,
+     "via": []
+    },
+    {
+     "from": "A-pav-1",
+     "to": "A-study-1",
+     "length_m": 36.48,
+     "min_clear_width_m": 2.7,
+     "via": [
+      "S1"
+     ]
+    },
+    {
+     "from": "A-study-1",
+     "to": "A-orient",
+     "length_m": 23.01,
+     "min_clear_width_m": 2.7,
+     "via": []
+    },
+    {
+     "from": "A-orient",
+     "to": "A-spawn",
+     "length_m": 12.5,
+     "min_clear_width_m": 3.2,
+     "via": []
+    }
+   ]
+  }
+ },
+ "edges": [
+  {
+   "id": "e1",
+   "from": "forecourt",
+   "to": "gate_court",
+   "kind": "flat",
+   "route": "primary",
+   "length_m": 12.5,
+   "via_used": true
+  },
+  {
+   "id": "e2",
+   "from": "gate_court",
+   "to": "practice_court",
+   "kind": "flat",
+   "route": "primary",
+   "length_m": 12.5,
+   "via_used": true
+  },
+  {
+   "id": "e3",
+   "from": "gate_court",
+   "to": "tea_court",
+   "kind": "flat",
+   "route": "loop",
+   "length_m": 23.48,
+   "via_used": true
+  },
+  {
+   "id": "e4",
+   "from": "gate_court",
+   "to": "study_court",
+   "kind": "flat",
+   "route": "loop",
+   "length_m": 17.9,
+   "via_used": true
+  },
+  {
+   "id": "e5",
+   "from": "tea_court",
+   "to": "practice_court",
+   "kind": "flat",
+   "route": "loop",
+   "length_m": 16.96,
+   "via_used": true
+  },
+  {
+   "id": "e6",
+   "from": "study_court",
+   "to": "practice_court",
+   "kind": "flat",
+   "route": "loop",
+   "length_m": 18.16,
+   "via_used": true
+  },
+  {
+   "id": "e7",
+   "from": "tea_court",
+   "to": "shrine",
+   "kind": "ramp",
+   "route": "loop",
+   "length_m": 19.71,
+   "via_used": true
+  },
+  {
+   "id": "e8",
+   "from": "tea_court",
+   "to": "shrine",
+   "kind": "stair",
+   "route": "secondary",
+   "length_m": 16.31,
+   "via_used": true
+  },
+  {
+   "id": "e9",
+   "from": "practice_court",
+   "to": "pavilion",
+   "kind": "stair",
+   "route": "primary",
+   "length_m": 27.02,
+   "via_used": true
+  },
+  {
+   "id": "e10",
+   "from": "study_court",
+   "to": "pavilion",
+   "kind": "ramp",
+   "route": "loop",
+   "length_m": 54.47,
+   "via_used": true
+  }
+ ],
+ "cameras": [
+  {
+   "id": "CAM-00",
+   "ortho": true,
+   "clear": true
+  },
+  {
+   "id": "CAM-01",
+   "purpose": "arrival: the practice court seen through the moon gate",
+   "height_above_ground_m": 2,
+   "line_of_sight": "clear",
+   "hit": null
+  },
+  {
+   "id": "CAM-02",
+   "purpose": "tea court: the three tables from the shrine edge",
+   "height_above_ground_m": 3.74,
+   "line_of_sight": "clear",
+   "hit": null
+  },
+  {
+   "id": "CAM-03",
+   "purpose": "practice: the sparring pair from the pavilion",
+   "height_above_ground_m": 5.91,
+   "line_of_sight": "clear",
+   "hit": null
+  },
+  {
+   "id": "CAM-04",
+   "purpose": "watch: the sparring over the tea seat wall",
+   "height_above_ground_m": 2.2,
+   "line_of_sight": "clear",
+   "hit": null
+  },
+  {
+   "id": "CAM-05",
+   "purpose": "shrine: the sitting circle from the shrine way",
+   "height_above_ground_m": 2.92,
+   "line_of_sight": "clear",
+   "hit": null
+  },
+  {
+   "id": "CAM-06",
+   "purpose": "study: both sides of the table from above its east end",
+   "height_above_ground_m": 4.5,
+   "line_of_sight": "blocked",
+   "hit": {
+    "at_m": 9.3,
+    "by": "study-table"
+   }
+  },
+  {
+   "id": "CAM-07",
+   "purpose": "pavilion: the gathering under the roof, from the stair head",
+   "height_above_ground_m": 2.4,
+   "line_of_sight": "clear",
+   "hit": null
+  },
+  {
+   "id": "CAM-08",
+   "purpose": "ramp: the pavilion ramp from its foot",
+   "height_above_ground_m": 3.5,
+   "line_of_sight": "blocked",
+   "hit": {
+    "at_m": 22.3,
+    "by": "ground"
+   }
+  }
+ ],
+ "anchors": [
+  {
+   "id": "A-spawn",
+   "y": 0,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-orient",
+   "y": 0,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-tea-1",
+   "y": 0,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-tea-2",
+   "y": 0,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-tea-3",
+   "y": 0,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-tea-watch",
+   "y": 0,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-practice",
+   "y": 0.17,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-spar-a",
+   "y": 0.17,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-spar-b",
+   "y": 0.17,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-gate-watch",
+   "y": 0,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-shrine-1",
+   "y": 0.86,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-shrine-2",
+   "y": 0.86,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-shrine-3",
+   "y": 0.86,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-study-1",
+   "y": 0,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-study-2",
+   "y": 0,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-pav-vista",
+   "y": 3.09,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-pav-1",
+   "y": 3.09,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-pav-2",
+   "y": 3.09,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  },
+  {
+   "id": "A-pav-3",
+   "y": 3.09,
+   "flat": true,
+   "fits": true,
+   "cellOk": true
+  }
+ ],
+ "failures": [],
+ "result": "pass"
+}

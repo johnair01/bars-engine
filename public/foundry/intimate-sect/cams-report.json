@@ -1,0 +1,358 @@
+[
+ {
+  "id": "CAM-01",
+  "fails": [],
+  "frames": {
+   "portrait": {
+    "items": {
+     "A-orient": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 7
+     },
+     "practice": {
+      "points": 5,
+      "inframe": 5,
+      "visible": 3
+     }
+    },
+    "near": 0
+   },
+   "landscape": {
+    "items": {
+     "A-orient": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 7
+     },
+     "practice": {
+      "points": 5,
+      "inframe": 5,
+      "visible": 3
+     }
+    },
+    "near": 0
+   }
+  },
+  "pass": true
+ },
+ {
+  "id": "CAM-02",
+  "fails": [],
+  "frames": {
+   "portrait": {
+    "items": {
+     "A-tea-1": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 7
+     },
+     "A-tea-2": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 7
+     },
+     "A-tea-3": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 7
+     }
+    },
+    "near": 0
+   },
+   "landscape": {
+    "items": {
+     "A-tea-1": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 7
+     },
+     "A-tea-2": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 7
+     },
+     "A-tea-3": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 7
+     }
+    },
+    "near": 0
+   }
+  },
+  "pass": true
+ },
+ {
+  "id": "CAM-03",
+  "fails": [],
+  "frames": {
+   "portrait": {
+    "items": {
+     "practice": {
+      "points": 5,
+      "inframe": 5,
+      "visible": 5
+     },
+     "A-spar-a": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 7
+     },
+     "A-spar-b": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 7
+     }
+    },
+    "near": 0
+   },
+   "landscape": {
+    "items": {
+     "practice": {
+      "points": 5,
+      "inframe": 5,
+      "visible": 5
+     },
+     "A-spar-a": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 7
+     },
+     "A-spar-b": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 7
+     }
+    },
+    "near": 0
+   }
+  },
+  "pass": true
+ },
+ {
+  "id": "CAM-04",
+  "fails": [],
+  "frames": {
+   "portrait": {
+    "items": {
+     "A-spar-a": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 7
+     },
+     "A-spar-b": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 7
+     },
+     "A-tea-watch": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 7
+     }
+    },
+    "near": 0
+   },
+   "landscape": {
+    "items": {
+     "A-spar-a": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 7
+     },
+     "A-spar-b": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 7
+     },
+     "A-tea-watch": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 7
+     }
+    },
+    "near": 0.016
+   }
+  },
+  "pass": true
+ },
+ {
+  "id": "CAM-05",
+  "fails": [],
+  "frames": {
+   "portrait": {
+    "items": {
+     "A-shrine-1": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 7
+     },
+     "A-shrine-2": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 7
+     },
+     "A-shrine-3": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 7
+     }
+    },
+    "near": 0
+   },
+   "landscape": {
+    "items": {
+     "A-shrine-1": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 7
+     },
+     "A-shrine-2": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 7
+     },
+     "A-shrine-3": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 7
+     }
+    },
+    "near": 0
+   }
+  },
+  "pass": true
+ },
+ {
+  "id": "CAM-06",
+  "fails": [],
+  "frames": {
+   "portrait": {
+    "items": {
+     "A-study-1": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 4
+     },
+     "A-study-2": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 7
+     },
+     "study-table": {
+      "points": 9,
+      "inframe": 6,
+      "visible": 6
+     }
+    },
+    "near": 0
+   },
+   "landscape": {
+    "items": {
+     "A-study-1": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 4
+     },
+     "A-study-2": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 7
+     },
+     "study-table": {
+      "points": 9,
+      "inframe": 9,
+      "visible": 9
+     }
+    },
+    "near": 0
+   }
+  },
+  "pass": true
+ },
+ {
+  "id": "CAM-07",
+  "fails": [],
+  "frames": {
+   "portrait": {
+    "items": {
+     "A-pav-1": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 7
+     },
+     "A-pav-2": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 7
+     },
+     "A-pav-3": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 6
+     }
+    },
+    "near": 0
+   },
+   "landscape": {
+    "items": {
+     "A-pav-1": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 7
+     },
+     "A-pav-2": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 7
+     },
+     "A-pav-3": {
+      "points": 7,
+      "inframe": 7,
+      "visible": 6
+     }
+    },
+    "near": 0
+   }
+  },
+  "pass": true
+ },
+ {
+  "id": "CAM-08",
+  "fails": [],
+  "frames": {
+   "portrait": {
+    "items": {
+     "R2": {
+      "points": 9,
+      "inframe": 9,
+      "visible": 9
+     },
+     "L2": {
+      "points": 9,
+      "inframe": 9,
+      "visible": 9
+     }
+    },
+    "near": 0
+   },
+   "landscape": {
+    "items": {
+     "R2": {
+      "points": 9,
+      "inframe": 9,
+      "visible": 9
+     },
+     "L2": {
+      "points": 9,
+      "inframe": 9,
+      "visible": 9
+     }
+    },
+    "near": 0.027
+   }
+  },
+  "pass": true
+ }
+]
