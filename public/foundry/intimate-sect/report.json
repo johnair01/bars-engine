@@ -1,6 +1,6 @@
 {
  "map": "intimate-sect-courtyards",
- "version": "1.3.0",
+ "version": "1.4.0",
  "cell_m": 0.25,
  "checks": {
   "all_destinations_reachable": "pass",
@@ -120,7 +120,7 @@
     30
    ]
   },
-  "walkable_area_m2": 572
+  "walkable_area_m2": 566
  },
  "routes": {
   "from_spawn_m": {
@@ -408,6 +408,13 @@
    "id": "CAM-07",
    "purpose": "pavilion: the gathering under the roof, from beside the ramp head",
    "height_above_ground_m": 2.4,
+   "line_of_sight": "clear",
+   "hit": null
+  },
+  {
+   "id": "CAM-09",
+   "purpose": "gorge: the bridge and the falls beyond it, from the pavilion terrace",
+   "height_above_ground_m": 1.6,
    "line_of_sight": "clear",
    "hit": null
   },

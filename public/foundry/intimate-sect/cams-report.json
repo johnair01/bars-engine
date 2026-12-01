@@ -191,7 +191,7 @@
      "A-shrine-2": {
       "points": 7,
       "inframe": 6,
-      "visible": 6
+      "visible": 4
      },
      "A-shrine-3": {
       "points": 7,
@@ -211,7 +211,7 @@
      "A-shrine-2": {
       "points": 7,
       "inframe": 7,
-      "visible": 7
+      "visible": 5
      },
      "A-shrine-3": {
       "points": 7,
@@ -311,6 +311,43 @@
       "points": 7,
       "inframe": 7,
       "visible": 7
+     }
+    },
+    "near": 0
+   }
+  },
+  "pass": true
+ },
+ {
+  "id": "CAM-09",
+  "fails": [],
+  "frames": {
+   "portrait": {
+    "items": {
+     "G-falls-1": {
+      "points": 9,
+      "inframe": 9,
+      "visible": 9
+     },
+     "G-falls-2": {
+      "points": 9,
+      "inframe": 9,
+      "visible": 9
+     }
+    },
+    "near": 0
+   },
+   "landscape": {
+    "items": {
+     "G-falls-1": {
+      "points": 9,
+      "inframe": 9,
+      "visible": 9
+     },
+     "G-falls-2": {
+      "points": 9,
+      "inframe": 9,
+      "visible": 9
      }
     },
     "near": 0

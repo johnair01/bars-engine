@@ -172,7 +172,15 @@ ramp('R1', R1X[0], SH[3], R1X[1], R1Z1, '-z', LC, L1)
 TOP = 5.0
 blocker('W-west', BOUNDS['x0'], BOUNDS['z0'], X0, BOUNDS['z1'], 0.0, TOP, 'wall')
 blocker('W-east', X1, BOUNDS['z0'], BOUNDS['x1'], BOUNDS['z1'], 0.0, TOP, 'wall')
-blocker('W-north', BOUNDS['x0'], BOUNDS['z0'], BOUNDS['x1'], SH[1], 0.0, L3 + 2.4, 'wall')
+# map 1.4.0 (his A on efx-sect-dressed-look-3): the north wall opens behind the pavilion onto the gorge, a balustrade between the
+# shrine's upper storey (west) and the east hall (east); the wall stays whole where an upper storey stands on it
+UF = round(L3 + 3.2, 4)    # interpreted: the upper-storey floor, one arcade height over the pavilion terrace (5.943 m), as 1E.1D's balconies stand a storey over its arcade
+UH = 3.0                   # interpreted: an upper storey's height to its eaves
+HALL_X0 = 9.6              # the east hall's west face on the pavilion terrace (CAM-07 stands 1.1 m west of it)
+blocker('W-north-w', BOUNDS['x0'], BOUNDS['z0'], PV[0], SH[1], 0.0, UF, 'wall')
+blocker('W-north-e', HALL_X0, BOUNDS['z0'], BOUNDS['x1'], SH[1], 0.0, UF, 'wall')
+blocker('W-north-bal', PV[0], BOUNDS['z0'], HALL_X0, SH[1], 0.0, L3 + P, 'balustrade', note='the gorge rail: 1 m, the drop beyond is the gorge, seen from no walkable place below')
+blocker('W-north-bal-guard', PV[0], BOUNDS['z0'], HALL_X0, SH[1], L3 + P, L3 + GUARD, 'fall_guard', draw=False)
 # the moon gate wall: the forecourt (approach) meets the gate court through one opening (Threshold)
 GZ = (14.2, 14.6)
 wall('W-gate', X0, GZ[0], X1, GZ[1], LC + ARCADE, gaps=[(-OPEN / 2, OPEN / 2)])
@@ -182,6 +190,45 @@ blocker('gate-post-e', OPEN / 2, GZ[0] - 0.2, OPEN / 2 + 0.8, GZ[1] + 0.2, 0.0, 
 blocker('W-shrine-e', SH[2], SH[1], PV[0], SH[3], 0.0, L3 + 1.2, 'wall')
 # a seat wall between the tea court and the gate court, with one opening (watch, join, decline)
 wall('W-tea-gate', X0, 11.0, OUTER[0], 11.4, LC + SEAT_WALL, gaps=[(-9.6, -6.6)], role='seat_wall')
+
+# ---- map 1.4.0: upper storeys, balconies and bridges, read from 1E.1D (its left wing rises a storey over the shrine alcove, a
+# railed balcony runs along it, and an arched bridge crosses toward the pavilion with the falls seen under it). None is walkable:
+# every piece is a blocker whose underside stands over the reach of any body on the ground below (feet + 1.7 m), so the walk is
+# unchanged and no fall guard is needed (Bible v1.1 asks guards only of walkable edges).
+US_Z = (-13.6, -9.4)       # the shrine's upper storey runs from over the gorge rim to 2.2 m over the shrine terrace (the altar's alcove under it)
+blocker('U-shrine', BOUNDS['x0'], US_Z[0], PV[0], US_Z[1], UF, UF + UH, 'upper_storey', level='U', note='over the shrine alcove; not walkable')
+for i, x in enumerate((X0 + 0.1, PV[0] - 0.4)):   # two piers carry its front, one on the shrine terrace by the west wall, one on the shrine's east wall
+    blocker(f'U-shrine-pier-{i + 1}', round(x, 4), US_Z[1] - 0.4, round(x + 0.4, 4), US_Z[1], L1 if i == 0 else 0.0, UF, 'pier')
+blocker('U-shrine-bal', X0 + 0.5, US_Z[1], PV[0], US_Z[1] + 0.8, UF - 0.3, UF, 'balcony', note='a balcony with a rail over the shrine')
+blocker('U-shrine-bal-rail', X0 + 0.5, US_Z[1] + 0.7, PV[0], US_Z[1] + 0.8, UF, UF + P, 'balcony_rail')
+# the gallery: a narrow upper storey along the shrine's east wall, from the shrine's upper storey south toward the courts
+GL = (PV[0] - 0.8, US_Z[1], PV[0] + 0.4, -5.2)
+blocker('U-gallery', GL[0], GL[1], GL[2], GL[3], UF, UF + UH - 0.4, 'upper_storey', level='U', note='over the shrine wall; not walkable')
+blocker('U-gallery-pier', GL[0] + 0.4, GL[3] - 0.4, GL[2] - 0.4, GL[3], 0.0, UF, 'pier')
+blocker('U-gallery-bal', GL[0], GL[3], GL[2], GL[3] + 0.8, UF - 0.3, UF, 'balcony')
+blocker('U-gallery-bal-rail', GL[0], GL[3] + 0.7, GL[2], GL[3] + 0.8, UF, UF + P, 'balcony_rail')
+# the east hall: two storeys in the pavilion terrace's north-east corner, its upper storey reaching out over the gorge rim
+blocker('U-hall-lower', HALL_X0, SH[1], X1, -9.8, L3, UF, 'wall', note='the east hall, its ground storey on the pavilion terrace')
+blocker('U-hall', HALL_X0, US_Z[0], BOUNDS['x1'], -9.8, UF, UF + UH, 'upper_storey', level='U', note='not walkable')
+blocker('U-hall-bal', HALL_X0 - 0.8, -11.6, HALL_X0, -9.8, UF - 0.3, UF, 'balcony')
+blocker('U-hall-bal-rail', HALL_X0 - 0.8, -11.6, HALL_X0 - 0.7, -9.8, UF, UF + P, 'balcony_rail')
+# the bridge: from the shrine's upper storey to the east hall's, behind the pavilion and over the gorge rim, deck at the upper floor
+BR = (-12.95, -12.15)      # 0.8 m out from the north wall's face, so the falls show under its arch from the courts
+blocker('B-gorge', PV[0], BR[0] - 0.45, HALL_X0, BR[1] + 0.45, UF - 0.3, UF, 'bridge', note='an arched bridge between upper storeys; not walkable')
+blocker('B-gorge-rail-n', PV[0], BR[0] - 0.45, HALL_X0, BR[0] - 0.35, UF, UF + P, 'balcony_rail')
+blocker('B-gorge-rail-s', PV[0], BR[1] + 0.35, HALL_X0, BR[1] + 0.45, UF, UF + P, 'balcony_rail')
+
+# ---- map 1.4.0: the waterfall gorge beyond the pavilion (north-east), outside the walls and the map bounds, never ground -----
+GD = -14.0                 # interpreted: the gorge floor 14 m under the courts, deep enough that its falls read tall from the tea court
+GX = (-5.6, 30.0)          # the gorge's width, from behind the pavilion's west end to the north-east
+blocker('G-rim', BOUNDS['x0'], -14.4, GX[1], BOUNDS['z0'], GD, 0.0, 'cliff', note='the sect stands on this face; the gorge drops from it')
+blocker('G-river', GX[0], -50.0, GX[1], -14.4, GD - 0.4, GD, 'water', note='the river on the gorge floor')
+blocker('G-west', -40.0, -70.0, GX[0], -14.4, GD, 6.0, 'cliff', note='low behind the shrine, so the upper storey holds the sky line as in 1E.1D')
+blocker('G-east', GX[1], -70.0, 60.0, -14.4, GD, 18.0, 'cliff')
+blocker('G-back', GX[0], -66.0, GX[1], -50.0, GD, 32.0, 'cliff', note='the gorge head, 38 m behind the north wall, so its falls read tall over the pavilion rail from the tea court')
+for i, (x, w, top) in enumerate(((2.0, 4.0, 32.0), (11.0, 3.2, 30.0), (20.5, 2.6, 27.0))):
+    blocker(f'G-falls-{i + 1}', x - w / 2, -50.0, x + w / 2, -49.6, GD, top, 'falls', note='a waterfall down the gorge head')
+blocker('G-falls-4', GX[1] - 0.4, -34.0, GX[1], -30.0, GD, 17.0, 'falls', note='a fall down the east wall of the gorge')
 
 # ---- edges: the pavilion's south edge is seen from below, so a kerb with posts and the unseen guard (Bible v1.1) -------
 def kerb(id, x0, x1, z0, z1, base):
@@ -221,7 +268,7 @@ blocker('study-shelf', 9.4, 0.4, 10.0, 3.0, 0.0, LC + 2.2, 'shelf')
 blocker('shrine-altar', -10.0, SH[1], -7.6, SH[1] + 1.2, L1, L1 + 1.2, 'altar')
 blocker('pool', -10.6, 12.2, -7.6, 13.6, 0.0, LC + 0.45, 'water', note='a pool, never ground (1E.2C)')
 blocker('tree-tea', -11.8, 12.6, -11.0, 13.4, LC, LC + 3.0, 'tree_trunk')
-blocker('tree-shrine', -11.6, -11.0, -10.8, -10.2, L1, L1 + 3.0, 'tree_trunk')
+blocker('tree-shrine', -11.8, -8.4, -11.0, -7.6, L1, L1 + 3.0, 'tree_trunk', note='map 1.4.0: moved 2.6 m forward, out from under the upper storey')
 PAV = (3.4, -7.8)  # the pavilion roof on four posts, 5.4 m square, its front posts at the arcade's edge
 for i, (dx, dz) in enumerate(((-2.7, -2.7), (2.7, -2.7), (-2.7, 2.7), (2.7, 2.7))):
     x, z = PAV[0] + dx, PAV[1] + dz
@@ -288,13 +335,14 @@ CAMERAS = [
     {'id': 'CAM-05', 'purpose': 'shrine: the sitting circle from the shrine stair', 'position': [-8.8, L1 + 2.6, -1.0], 'target': [-8.8, L1 + 0.2, -8.0], 'fov': 60, 'must_see': ['A-shrine-1', 'A-shrine-2', 'A-shrine-3']},
     {'id': 'CAM-06', 'purpose': 'study: both sides of the table from above its east end', 'position': [9.6, LC + 3.4, 8.6], 'target': [8.0, LC + 0.3, 3.9], 'fov': 60, 'must_see': ['A-study-1', 'A-study-2', 'study-table']},
     {'id': 'CAM-07', 'purpose': 'pavilion: the gathering under the roof, from beside the ramp head', 'position': [10.5, L3 + 2.4, -9.0], 'target': [3.4, L3 + 0.6, -7.8], 'fov': 60, 'must_see': ['A-pav-1', 'A-pav-2', 'A-pav-3']},
+    {'id': 'CAM-09', 'purpose': 'gorge: the bridge and the falls beyond it, from the pavilion terrace', 'position': [-3.6, L3 + 1.6, -6.0], 'target': [7.0, 8.0, -50.0], 'fov': 60, 'must_see': ['G-falls-1', 'G-falls-2'], 'note': 'the bridge deck is seen from below here, so its top-surface points cannot count; the landscape frame sees it'},
     {'id': 'CAM-08', 'purpose': 'ramp: the pavilion ramp from its foot', 'position': [11.65, LC + 2.8, 14.0], 'target': [11.65, 2.2, -4.5], 'fov': 60, 'must_see': ['R2']},
 ]
 
 doc = {
     'id': 'intimate-sect-courtyards',
-    'version': '1.3.0',
-    'supersedes': 'map 1.2.0 (his B on efx-sect-dressed-look-1, pull the courts together): 48 m by 52 m became 25.8 m by 30 m; the practice court is a ring sunk four risers with steps on three sides and a 1:8 ramp; the pavilion stands on the arcade at the ring edge. Map 1.2.0, after 1.1.0: the pavilion kerb gains an unseen fall guard (Bible v1.1); 1.1.0 moved five camera stops and stepped the ramp rails',
+    'version': '1.4.0',
+    'supersedes': 'map 1.3.0 (his A on efx-sect-dressed-look-3, upper storeys and gorge): an upper storey over the shrine and a gallery along its east wall, the east hall in the pavilion terrace corner, railed balconies on all three, an arched bridge between them behind the pavilion, and the waterfall gorge beyond the north wall, which opens to a 1 m balustrade behind the pavilion; the shrine tree moves 2.6 m forward. Map 1.3.0, map 1.2.0 (his B on efx-sect-dressed-look-1, pull the courts together): 48 m by 52 m became 25.8 m by 30 m; the practice court is a ring sunk four risers with steps on three sides and a 1:8 ramp; the pavilion stands on the arcade at the ring edge. Map 1.2.0, after 1.1.0: the pavilion kerb gains an unseen fall guard (Bible v1.1); 1.1.0 moved five camera stops and stepped the ramp rails',
     'bible': 'Calrunian Environment Art Bible v1.1',
     'status': 'greybox map; validated by validate.mjs, see report.json',
     'intent': 'a small walled sect of courtyards for social play: arrive, watch, join, decline, withdraw, make, gather, return',

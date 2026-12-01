@@ -1,7 +1,7 @@
 {
  "id": "intimate-sect-courtyards",
- "version": "1.3.0",
- "supersedes": "map 1.2.0 (his B on efx-sect-dressed-look-1, pull the courts together): 48 m by 52 m became 25.8 m by 30 m; the practice court is a ring sunk four risers with steps on three sides and a 1:8 ramp; the pavilion stands on the arcade at the ring edge. Map 1.2.0, after 1.1.0: the pavilion kerb gains an unseen fall guard (Bible v1.1); 1.1.0 moved five camera stops and stepped the ramp rails",
+ "version": "1.4.0",
+ "supersedes": "map 1.3.0 (his A on efx-sect-dressed-look-3, upper storeys and gorge): an upper storey over the shrine and a gallery along its east wall, the east hall in the pavilion terrace corner, railed balconies on all three, an arched bridge between them behind the pavilion, and the waterfall gorge beyond the north wall, which opens to a 1 m balustrade behind the pavilion; the shrine tree moves 2.6 m forward. Map 1.3.0, map 1.2.0 (his B on efx-sect-dressed-look-1, pull the courts together): 48 m by 52 m became 25.8 m by 30 m; the practice court is a ring sunk four risers with steps on three sides and a 1:8 ramp; the pavilion stands on the arcade at the ring edge. Map 1.2.0, after 1.1.0: the pavilion kerb gains an unseen fall guard (Bible v1.1); 1.1.0 moved five camera stops and stepped the ramp rails",
  "bible": "Calrunian Environment Art Bible v1.1",
  "status": "greybox map; validated by validate.mjs, see report.json",
  "intent": "a small walled sect of courtyards for social play: arrive, watch, join, decline, withdraw, make, gather, return",
@@ -1061,15 +1061,50 @@
    "role": "wall"
   },
   {
-   "id": "W-north",
+   "id": "W-north-w",
    "kind": "blocker",
    "x0": -12.4,
+   "z0": -12.0,
+   "x1": -5.6,
+   "z1": -11.6,
+   "y0": 0.0,
+   "y1": 5.9429,
+   "role": "wall"
+  },
+  {
+   "id": "W-north-e",
+   "kind": "blocker",
+   "x0": 9.6,
    "z0": -12.0,
    "x1": 13.4,
    "z1": -11.6,
    "y0": 0.0,
-   "y1": 5.1429,
+   "y1": 5.9429,
    "role": "wall"
+  },
+  {
+   "id": "W-north-bal",
+   "kind": "blocker",
+   "x0": -5.6,
+   "z0": -12.0,
+   "x1": 9.6,
+   "z1": -11.6,
+   "y0": 0.0,
+   "y1": 3.7429,
+   "role": "balustrade",
+   "note": "the gorge rail: 1 m, the drop beyond is the gorge, seen from no walkable place below"
+  },
+  {
+   "id": "W-north-bal-guard",
+   "kind": "blocker",
+   "x0": -5.6,
+   "z0": -12.0,
+   "x1": 9.6,
+   "z1": -11.6,
+   "y0": 3.7429,
+   "y1": 3.9429,
+   "role": "fall_guard",
+   "draw": false
   },
   {
    "id": "W-gate-0",
@@ -1147,6 +1182,298 @@
    "y0": 0.0,
    "y1": 1.5857,
    "role": "seat_wall"
+  },
+  {
+   "id": "U-shrine",
+   "kind": "blocker",
+   "x0": -12.4,
+   "z0": -13.6,
+   "x1": -5.6,
+   "z1": -9.4,
+   "y0": 5.9429,
+   "y1": 8.9429,
+   "role": "upper_storey",
+   "level": "U",
+   "note": "over the shrine alcove; not walkable"
+  },
+  {
+   "id": "U-shrine-pier-1",
+   "kind": "blocker",
+   "x0": -11.9,
+   "z0": -9.8,
+   "x1": -11.5,
+   "z1": -9.4,
+   "y0": 1.5429,
+   "y1": 5.9429,
+   "role": "pier"
+  },
+  {
+   "id": "U-shrine-pier-2",
+   "kind": "blocker",
+   "x0": -6.0,
+   "z0": -9.8,
+   "x1": -5.6,
+   "z1": -9.4,
+   "y0": 0.0,
+   "y1": 5.9429,
+   "role": "pier"
+  },
+  {
+   "id": "U-shrine-bal",
+   "kind": "blocker",
+   "x0": -11.5,
+   "z0": -9.4,
+   "x1": -5.6,
+   "z1": -8.6,
+   "y0": 5.6429,
+   "y1": 5.9429,
+   "role": "balcony",
+   "note": "a balcony with a rail over the shrine"
+  },
+  {
+   "id": "U-shrine-bal-rail",
+   "kind": "blocker",
+   "x0": -11.5,
+   "z0": -8.7,
+   "x1": -5.6,
+   "z1": -8.6,
+   "y0": 5.9429,
+   "y1": 6.9429,
+   "role": "balcony_rail"
+  },
+  {
+   "id": "U-gallery",
+   "kind": "blocker",
+   "x0": -6.4,
+   "z0": -9.4,
+   "x1": -5.2,
+   "z1": -5.2,
+   "y0": 5.9429,
+   "y1": 8.5429,
+   "role": "upper_storey",
+   "level": "U",
+   "note": "over the shrine wall; not walkable"
+  },
+  {
+   "id": "U-gallery-pier",
+   "kind": "blocker",
+   "x0": -6.0,
+   "z0": -5.6,
+   "x1": -5.6,
+   "z1": -5.2,
+   "y0": 0.0,
+   "y1": 5.9429,
+   "role": "pier"
+  },
+  {
+   "id": "U-gallery-bal",
+   "kind": "blocker",
+   "x0": -6.4,
+   "z0": -5.2,
+   "x1": -5.2,
+   "z1": -4.4,
+   "y0": 5.6429,
+   "y1": 5.9429,
+   "role": "balcony"
+  },
+  {
+   "id": "U-gallery-bal-rail",
+   "kind": "blocker",
+   "x0": -6.4,
+   "z0": -4.5,
+   "x1": -5.2,
+   "z1": -4.4,
+   "y0": 5.9429,
+   "y1": 6.9429,
+   "role": "balcony_rail"
+  },
+  {
+   "id": "U-hall-lower",
+   "kind": "blocker",
+   "x0": 9.6,
+   "z0": -11.6,
+   "x1": 13.0,
+   "z1": -9.8,
+   "y0": 2.7429,
+   "y1": 5.9429,
+   "role": "wall",
+   "note": "the east hall, its ground storey on the pavilion terrace"
+  },
+  {
+   "id": "U-hall",
+   "kind": "blocker",
+   "x0": 9.6,
+   "z0": -13.6,
+   "x1": 13.4,
+   "z1": -9.8,
+   "y0": 5.9429,
+   "y1": 8.9429,
+   "role": "upper_storey",
+   "level": "U",
+   "note": "not walkable"
+  },
+  {
+   "id": "U-hall-bal",
+   "kind": "blocker",
+   "x0": 8.8,
+   "z0": -11.6,
+   "x1": 9.6,
+   "z1": -9.8,
+   "y0": 5.6429,
+   "y1": 5.9429,
+   "role": "balcony"
+  },
+  {
+   "id": "U-hall-bal-rail",
+   "kind": "blocker",
+   "x0": 8.8,
+   "z0": -11.6,
+   "x1": 8.9,
+   "z1": -9.8,
+   "y0": 5.9429,
+   "y1": 6.9429,
+   "role": "balcony_rail"
+  },
+  {
+   "id": "B-gorge",
+   "kind": "blocker",
+   "x0": -5.6,
+   "z0": -13.4,
+   "x1": 9.6,
+   "z1": -11.7,
+   "y0": 5.6429,
+   "y1": 5.9429,
+   "role": "bridge",
+   "note": "an arched bridge between upper storeys; not walkable"
+  },
+  {
+   "id": "B-gorge-rail-n",
+   "kind": "blocker",
+   "x0": -5.6,
+   "z0": -13.4,
+   "x1": 9.6,
+   "z1": -13.3,
+   "y0": 5.9429,
+   "y1": 6.9429,
+   "role": "balcony_rail"
+  },
+  {
+   "id": "B-gorge-rail-s",
+   "kind": "blocker",
+   "x0": -5.6,
+   "z0": -11.8,
+   "x1": 9.6,
+   "z1": -11.7,
+   "y0": 5.9429,
+   "y1": 6.9429,
+   "role": "balcony_rail"
+  },
+  {
+   "id": "G-rim",
+   "kind": "blocker",
+   "x0": -12.4,
+   "z0": -14.4,
+   "x1": 30.0,
+   "z1": -12.0,
+   "y0": -14.0,
+   "y1": 0.0,
+   "role": "cliff",
+   "note": "the sect stands on this face; the gorge drops from it"
+  },
+  {
+   "id": "G-river",
+   "kind": "blocker",
+   "x0": -5.6,
+   "z0": -50.0,
+   "x1": 30.0,
+   "z1": -14.4,
+   "y0": -14.4,
+   "y1": -14.0,
+   "role": "water",
+   "note": "the river on the gorge floor"
+  },
+  {
+   "id": "G-west",
+   "kind": "blocker",
+   "x0": -40.0,
+   "z0": -70.0,
+   "x1": -5.6,
+   "z1": -14.4,
+   "y0": -14.0,
+   "y1": 6.0,
+   "role": "cliff",
+   "note": "low behind the shrine, so the upper storey holds the sky line as in 1E.1D"
+  },
+  {
+   "id": "G-east",
+   "kind": "blocker",
+   "x0": 30.0,
+   "z0": -70.0,
+   "x1": 60.0,
+   "z1": -14.4,
+   "y0": -14.0,
+   "y1": 18.0,
+   "role": "cliff"
+  },
+  {
+   "id": "G-back",
+   "kind": "blocker",
+   "x0": -5.6,
+   "z0": -66.0,
+   "x1": 30.0,
+   "z1": -50.0,
+   "y0": -14.0,
+   "y1": 32.0,
+   "role": "cliff",
+   "note": "the gorge head, 38 m behind the north wall, so its falls read tall over the pavilion rail from the tea court"
+  },
+  {
+   "id": "G-falls-1",
+   "kind": "blocker",
+   "x0": 0.0,
+   "z0": -50.0,
+   "x1": 4.0,
+   "z1": -49.6,
+   "y0": -14.0,
+   "y1": 32.0,
+   "role": "falls",
+   "note": "a waterfall down the gorge head"
+  },
+  {
+   "id": "G-falls-2",
+   "kind": "blocker",
+   "x0": 9.4,
+   "z0": -50.0,
+   "x1": 12.6,
+   "z1": -49.6,
+   "y0": -14.0,
+   "y1": 30.0,
+   "role": "falls",
+   "note": "a waterfall down the gorge head"
+  },
+  {
+   "id": "G-falls-3",
+   "kind": "blocker",
+   "x0": 19.2,
+   "z0": -50.0,
+   "x1": 21.8,
+   "z1": -49.6,
+   "y0": -14.0,
+   "y1": 27.0,
+   "role": "falls",
+   "note": "a waterfall down the gorge head"
+  },
+  {
+   "id": "G-falls-4",
+   "kind": "blocker",
+   "x0": 29.6,
+   "z0": -34.0,
+   "x1": 30.0,
+   "z1": -30.0,
+   "y0": -14.0,
+   "y1": 17.0,
+   "role": "falls",
+   "note": "a fall down the east wall of the gorge"
   },
   {
    "id": "k-pav-s1",
@@ -1516,13 +1843,14 @@
   {
    "id": "tree-shrine",
    "kind": "blocker",
-   "x0": -11.6,
-   "z0": -11.0,
-   "x1": -10.8,
-   "z1": -10.2,
+   "x0": -11.8,
+   "z0": -8.4,
+   "x1": -11.0,
+   "z1": -7.6,
    "y0": 1.5429,
    "y1": 4.5429,
-   "role": "tree_trunk"
+   "role": "tree_trunk",
+   "note": "map 1.4.0: moved 2.6 m forward, out from under the upper storey"
   },
   {
    "id": "pav-post-1",
@@ -1906,6 +2234,26 @@
     "A-pav-2",
     "A-pav-3"
    ]
+  },
+  {
+   "id": "CAM-09",
+   "purpose": "gorge: the bridge and the falls beyond it, from the pavilion terrace",
+   "position": [
+    -3.6,
+    4.3429,
+    -6.0
+   ],
+   "target": [
+    7.0,
+    8.0,
+    -50.0
+   ],
+   "fov": 60,
+   "must_see": [
+    "G-falls-1",
+    "G-falls-2"
+   ],
+   "note": "the bridge deck is seen from below here, so its top-surface points cannot count; the landscape frame sees it"
   },
   {
    "id": "CAM-08",
