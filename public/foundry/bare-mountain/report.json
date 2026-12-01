@@ -1,11 +1,15 @@
 {
  "map": "bare-mountain-proving-grounds",
- "version": "1.3.0",
+ "version": "1.4.0",
  "cell_m": 0.25,
  "checks": {
   "all_destinations_reachable": "pass",
   "stair_free_route": {
    "reaches_all_but": [
+    "A-sit-1",
+    "A-sit-2",
+    "A-sit-3",
+    "A-north-vista",
     "A-summit",
     "A-gate"
    ],
@@ -13,7 +17,7 @@
     "A-summit",
     "A-gate"
    ],
-   "result": "pass"
+   "result": "fail"
   },
   "loop_width": "pass",
   "stairs": [
@@ -47,7 +51,21 @@
    },
    {
     "id": "S5",
-    "treads": 35,
+    "treads": 18,
+    "riser_m": 0.1715,
+    "tread_m": 0.28,
+    "ok": true
+   },
+   {
+    "id": "S9",
+    "treads": 17,
+    "riser_m": 0.1715,
+    "tread_m": 0.28,
+    "ok": true
+   },
+   {
+    "id": "S10",
+    "treads": 17,
     "riser_m": 0.1715,
     "tread_m": 0.28,
     "ok": true
@@ -130,8 +148,8 @@
    },
    {
     "zone": "north_terrace",
-    "level": "L6",
-    "y": 6,
+    "level": "L3",
+    "y": 3.09,
     "ok": true
    },
    {
@@ -148,8 +166,8 @@
    },
    {
     "zone": "gate",
-    "level": "L10",
-    "y": 10.11,
+    "level": "L7",
+    "y": 7.2,
     "ok": true
    }
   ],
@@ -165,7 +183,7 @@
    "arena_diameter_m": 24,
    "bible_arena_m": 24
   },
-  "walkable_area_m2": 5082
+  "walkable_area_m2": 5072
  },
  "routes": {
   "from_spawn_m": {
@@ -188,8 +206,8 @@
    "A-sit-2": 60.09,
    "A-sit-3": 58.54,
    "A-north-vista": 55,
-   "A-trav-kerbs": 85.3,
-   "A-summit": 88.46,
+   "A-trav-kerbs": 85.15,
+   "A-summit": 86.26,
    "A-gate": 69,
    "A-ramp-mid": 67.35
   },
@@ -209,20 +227,20 @@
    "A-form-2": 27.36,
    "A-form-3": 37.11,
    "A-form-4": 37,
-   "A-sit-1": 189.8,
-   "A-sit-2": 190.45,
-   "A-sit-3": 186.7,
-   "A-north-vista": 157.69,
+   "A-sit-1": null,
+   "A-sit-2": null,
+   "A-sit-3": null,
+   "A-north-vista": null,
    "A-trav-kerbs": 124.77,
    "A-summit": null,
    "A-gate": null,
    "A-ramp-mid": 67.35
   },
   "primary_loop": {
-   "length_m": 271.31,
+   "length_m": 273.36,
    "bible_says_m": 220,
    "min_clear_width_m": 2.7,
-   "walk_time_s": 208.7,
+   "walk_time_s": 210.27,
    "legs": [
     {
      "from": "A-spawn",
@@ -235,7 +253,7 @@
      "from": "A-inspect",
      "to": "A-sit-1",
      "length_m": 40.76,
-     "min_clear_width_m": 7.7,
+     "min_clear_width_m": 4.2,
      "via": [
       "S1"
      ]
@@ -244,13 +262,15 @@
      "from": "A-sit-1",
      "to": "A-north-vista",
      "length_m": 33.56,
-     "min_clear_width_m": 7.7,
-     "via": []
+     "min_clear_width_m": 4.2,
+     "via": [
+      "S9"
+     ]
     },
     {
      "from": "A-north-vista",
      "to": "A-trav-kerbs",
-     "length_m": 34.82,
+     "length_m": 36.87,
      "min_clear_width_m": 2.7,
      "via": []
     },
@@ -335,7 +355,7 @@
    "id": "e5",
    "from": "stillness",
    "to": "north_terrace",
-   "kind": "flat",
+   "kind": "stair",
    "route": "loop",
    "length_m": 33.56,
    "via_used": true
@@ -344,9 +364,9 @@
    "id": "e6",
    "from": "north_terrace",
    "to": "traversal",
-   "kind": "flat",
+   "kind": "stair",
    "route": "loop",
-   "length_m": 34.82,
+   "length_m": 36.87,
    "via_used": true
   },
   {
@@ -364,7 +384,7 @@
    "to": "north_apron",
    "kind": "stair",
    "route": "secondary",
-   "length_m": 38.88,
+   "length_m": 36.69,
    "via_used": true
   },
   {
@@ -373,7 +393,7 @@
    "to": "traversal",
    "kind": "stair",
    "route": "secondary",
-   "length_m": 40.3,
+   "length_m": 40.15,
    "via_used": true
   },
   {
@@ -464,7 +484,7 @@
   {
    "id": "CAM-04",
    "purpose": "arena: the practice floor from the north terrace",
-   "height_above_ground_m": 8,
+   "height_above_ground_m": 10.91,
    "line_of_sight": "blocked",
    "hit": {
     "at_m": 33.7,
@@ -635,7 +655,7 @@
   },
   {
    "id": "A-north-vista",
-   "y": 6,
+   "y": 3.09,
    "flat": true,
    "fits": true,
    "cellOk": true
@@ -656,7 +676,7 @@
   },
   {
    "id": "A-gate",
-   "y": 10.11,
+   "y": 7.2,
    "flat": true,
    "fits": true,
    "cellOk": true
@@ -669,6 +689,11 @@
    "cellOk": true
   }
  ],
- "failures": [],
- "result": "pass"
+ "failures": [
+  {
+   "check": "stair_free_route",
+   "why": "A-sit-1,A-sit-2,A-sit-3,A-north-vista,A-summit,A-gate"
+  }
+ ],
+ "result": "fail"
 }
