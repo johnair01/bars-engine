@@ -41,6 +41,11 @@
   .stick { width: 110px; height: 110px; border-radius: 55px; background: rgba(30,20,20,.35); border: 2px solid var(--paper); position: relative; touch-action: none; visibility: hidden; }
   .stick div { position: absolute; left: 31px; top: 31px; width: 44px; height: 44px; border-radius: 22px; background: var(--paper); opacity: .92; }
   body[data-mode="walk"] .stick { visibility: visible; }
+  .pad { display: none; flex-direction: column; gap: 8px; align-items: center; touch-action: none; }
+  body[data-mode="walk"] .pad { display: flex; }
+  .pad button { width: 52px; height: 52px; border-radius: 26px; border: 2px solid var(--paper); background: rgba(30,20,20,.45); color: var(--paper); font-size: .8rem; font-weight: 700; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .pad button[aria-pressed="true"] { background: var(--teal); }
+  .pad .zoom { display: flex; gap: 8px; } .pad .zoom button { width: 44px; height: 44px; font-size: 1.2rem; }
   .acts { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
   body.tray-open .dock { display: none; }
   #hint { position: fixed; z-index: 4; left: 12px; bottom: calc(140px + env(safe-area-inset-bottom, 0px)); font-size: .8rem; background: var(--glass); border-radius: 10px; padding: 6px 10px; max-width: min(300px, calc(100vw - 24px)); }
@@ -55,11 +60,16 @@
 <div id="stage"></div>
 <div class="hud"><b>The First Hearth</b><span id="where">Loading the meadow…</span></div>
 <div id="line" role="status" aria-live="polite"></div>
-<div id="hint">Walk: WASD or the stick. Drag to look round. Every step has a button too.</div>
+<div id="hint">Walk: WASD or the stick. Shift runs, Space jumps, wheel or Q/E zooms. Drag to look round. Every step has a button too.</div>
 <div id="tray" aria-label="Your hand and your plan"></div>
 <div id="ghost" class="card wish"></div>
 <div class="dock">
   <div class="stick" id="stickBase" aria-label="Walk stick"><div id="stickKnob"></div></div>
+  <div class="pad" id="pad" aria-label="Run, jump and zoom">
+    <div class="zoom"><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomIn" aria-label="Zoom in">+</button></div>
+    <button id="runBtn" aria-pressed="false" aria-label="Run (hold or tap to keep running)">Run</button>
+    <button id="jumpBtn" aria-label="Jump">Jump</button>
+  </div>
   <div class="acts" id="acts"></div>
 </div>
 <script type="module" src="/foundry/first-hearth/page.js"></script>
