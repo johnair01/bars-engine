@@ -161,6 +161,64 @@ def fatal(errs):
     return [e for e in errs if not e.startswith("note:")]
 
 
+def check_elder_quest(map_dir, tmj, tmj_path):
+    """A map with `script: elder-quest.js` owes its pieces (spec elder-book-quest, FR-021): the lines file exists
+    beside it, the elder is one of the map's rooms, the lines are whole, and the lines' questTitle matches the link
+    record the level carries. Each miss names the file, so a map that would speak of a quest with nothing behind it
+    never publishes. The link record itself lives in src/lib/wa/elder-quest.ts; the level's quest block repeats the
+    quest title so this check can hold without importing TypeScript."""
+    errs = []
+    props = {p["name"]: p.get("value") for p in tmj.get("properties", [])}
+    if props.get("script") != "elder-quest.js":
+        return errs
+    lines_path = os.path.join(map_dir, "elder-lines.json")
+    if not os.path.exists(lines_path):
+        return [f"{lines_path}: the map's elder-quest script has no lines file"]
+    try:
+        with open(lines_path) as f:
+            lines = json.load(f)
+    except (OSError, ValueError) as e:
+        return [f"{lines_path}: unreadable ({e})"]
+    rooms = set()
+    for l in tmj.get("layers", []):
+        if l.get("name") != "areas":
+            continue
+        for o in l.get("objects", []):
+            for p in o.get("properties", []):
+                if p.get("name") == "role":
+                    rooms.add(p.get("value"))
+    elder = lines.get("elder")
+    if elder not in rooms:
+        errs.append(f"{lines_path}: elder {elder!r} is not one of the map's rooms")
+    first = lines.get("first")
+    if not isinstance(first, list) or not first:
+        errs.append(f"{lines_path}: no first-visit lines")
+    else:
+        for line in first:
+            if not isinstance(line, str) or not line.strip():
+                errs.append(f"{lines_path}: a first-visit line is empty")
+    ret = lines.get("return")
+    if not isinstance(ret, list) or not ret:
+        errs.append(f"{lines_path}: no return lines")
+    if not lines.get("writtenAheadLine"):
+        errs.append(f"{lines_path}: no writtenAheadLine (FR-010: the voice carries it)")
+    stem = os.path.splitext(os.path.basename(tmj_path))[0]
+    level_path = os.path.join(map_dir, "levels", stem + ".json")
+    if not os.path.exists(level_path):
+        errs.append(f"{level_path}: no level file to read the link record from")
+    else:
+        try:
+            with open(level_path) as f:
+                q = (json.load(f) or {}).get("quest") or {}
+            if not q.get("questTitle"):
+                errs.append(f"{level_path}: the quest block names no questTitle")
+            elif lines.get("questTitle") and lines["questTitle"] != q["questTitle"]:
+                errs.append(f"{lines_path}: questTitle {lines['questTitle']!r} does not match the link record {q['questTitle']!r}")
+        except (OSError, ValueError) as e:
+            errs.append(f"{level_path}: unreadable ({e})")
+    return errs
+
+
 def run_all(map_dir, lang=None):
     """Everything above, for one map directory."""
     errs = []
@@ -175,7 +233,9 @@ def run_all(map_dir, lang=None):
             break
     if tmj_path:
         with open(tmj_path) as f:
-            errs += check_map(json.load(f), map_dir)
+            tmj = json.load(f)
+            errs += check_map(tmj, map_dir)
+            errs += check_elder_quest(map_dir, tmj, tmj_path)
     else:
         errs.append(f"no .tmj in {map_dir}: nothing to check the art against")
     wokas = []
