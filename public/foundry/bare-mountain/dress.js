@@ -129,7 +129,7 @@ function sky(scene) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; scene.background = t; scene.fog = new THREE.Fog(0xd6d6ea, 55, 300); // round 5: lavender haze from 55 m
 }
 function hills(map) {
-  const R = rng(5), grp = new THREE.Group(), rockMat = new THREE.MeshStandardMaterial({ color: 0x9a96aa, roughness: 1, flatShading: true }), snow = new THREE.MeshStandardMaterial({ color: 0xf4f6fb, roughness: 1, flatShading: true });
+  const R = rng(5), grp = new THREE.Group(), rockMat = new THREE.MeshStandardMaterial({ color: 0x8d90ac, roughness: 1, flatShading: true, fog: false }), snow = new THREE.MeshStandardMaterial({ color: 0xe2e8f4, roughness: 1, flatShading: true, fog: false }); // round 6 loop: the far range is out of the haze, as 1E.1C paints it clear
   const pillarMats = [0xa59db4, 0x968fa8, 0xb3aabd, 0x8c869f].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 1, flatShading: true }));
   for (let i = 0; i < 46; i++) { // round 5: near cliff pillars, the reference's stacked columns with flat tops and gold trees
     const a = (i / 46) * Math.PI * 2 + R() * 0.12, d = 92 + R() * 60, h = 30 + R() * 55 * (0.6 + 0.4 * Math.max(0, -Math.cos(a))), r = 7 + R() * 9;
@@ -144,13 +144,22 @@ function hills(map) {
     if (R() < 0.6) grp.add(bonsai(x, y0, z, 2.2 + R() * 1.5));
   }
   for (let i = 0; i < 22; i++) { // massifs rising out of the cloud sea, taller to the north, the far ones snow-capped
-    const a = (i / 22) * Math.PI * 2 + R() * 0.25, dist = 240 + R() * 90, h = 70 + R() * 90 * (0.5 + 0.5 * Math.max(0, -Math.cos(a))), w = 38 + R() * 38;
+    const a = (i / 22) * Math.PI * 2 + R() * 0.25, dist = 240 + R() * 90, h = 90 + R() * 150 * (0.4 + 0.6 * Math.max(0, -Math.cos(a))), w = 42 + R() * 40;
     const g = new THREE.ConeGeometry(w, h, 6, 3), p = g.attributes.position; for (let k = 0; k < p.count; k++) p.setX(k, p.getX(k) + (R() - 0.5) * 9), p.setZ(k, p.getZ(k) + (R() - 0.5) * 9); g.computeVertexNormals();
     const m = new THREE.Mesh(g, rockMat), x = Math.sin(a) * dist * 1.2, z = Math.cos(a) * dist; m.position.set(x, h / 2 - 22, z); grp.add(m);
-    if (dist > 250) { const cap = new THREE.Mesh(new THREE.ConeGeometry(w * 0.34, h * 0.32, 6, 1), snow); cap.position.set(x, h - 22 - h * 0.16 + 0.2, z); grp.add(cap); }
+    if (h > 110) { const cap = new THREE.Mesh(new THREE.ConeGeometry(w * 0.5, h * 0.46, 6, 1), snow); cap.position.set(x, h - 22 - h * 0.23 + 0.6, z); cap.rotation.y = m.rotation.y; grp.add(cap); }
   }
   for (let i = 0; i < 14; i++) { const a = R() * 6.28, d = 100 + R() * 80, c = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudPuff(), transparent: true, opacity: 0.85, fog: false })); c.scale.set(60 + R() * 60, 20 + R() * 14, 1); c.position.set(Math.sin(a) * d * 1.2, -4 + R() * 26, Math.cos(a) * d); grp.add(c); }
   for (let i = 0; i < 18; i++) { const a = R() * 6.28, d = 200 + R() * 60, c = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudPuff(), transparent: true, opacity: 0.9, fog: false })); c.scale.set(90 + R() * 80, 30 + R() * 20, 1); c.position.set(Math.sin(a) * d, 60 + R() * 70, Math.cos(a) * d); grp.add(c); }
+  // round 6 loop: two hero peaks, snow on their upper half, where 1E.1C and 1E.1A put a summit above the walls
+  for (const [x, z, h, w, rot] of [[128, -272, 250, 120, 0.3], [70, -300, 170, 90, 1.1], [-150, -260, 200, 100, 0.7], [190, -230, 150, 80, 2.0]]) {
+    const g = new THREE.ConeGeometry(w, h, 7, 4), pp = g.attributes.position; for (let k = 0; k < pp.count; k++) { const yy = pp.getY(k); if (yy < h / 2 - 1) { pp.setX(k, pp.getX(k) + (R() - 0.5) * w * 0.22); pp.setZ(k, pp.getZ(k) + (R() - 0.5) * w * 0.22); } } g.computeVertexNormals();
+    const m = new THREE.Mesh(g, rockMat); m.position.set(x, h / 2 - 30, z); m.rotation.y = rot; grp.add(m);
+    const cg = new THREE.ConeGeometry(w * 0.47, h * 0.47, 7, 2), cp = cg.attributes.position; for (let k = 0; k < cp.count; k++) { if (cp.getY(k) < 0) { cp.setX(k, cp.getX(k) * (0.85 + R() * 0.3)); cp.setY(k, cp.getY(k) - R() * h * 0.08); cp.setZ(k, cp.getZ(k) * (0.85 + R() * 0.3)); } } cg.computeVertexNormals();
+    const cap = new THREE.Mesh(cg, snow); cap.position.set(x, h - 30 - h * 0.235 + 0.8, z); cap.rotation.y = rot; grp.add(cap);
+  }
+  for (const [x, y, z, w] of [[-60, 70, -190, 110], [40, 95, -220, 130], [120, 60, -200, 90], [-20, 120, -260, 150], [160, 110, -240, 120]]) { const c = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudPuff(), transparent: true, opacity: 0.9, fog: false })); c.scale.set(w, w * 0.32, 1); c.position.set(x, y, z); grp.add(c); } // round 6 loop: clouds in the northern sky round the summits
+  for (let i = 0; i < 44; i++) { const a = (i / 44) * 6.28 + R() * 0.1, d = 170 + R() * 50, c = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudPuff(), transparent: true, opacity: 0.95, fog: false })); c.scale.set(80 + R() * 50, 22 + R() * 12, 1); c.position.set(Math.sin(a) * d * 1.15, 6 + R() * 22, Math.cos(a) * d); grp.add(c); } // round 6 loop: a cloud bank round the island at the massifs' feet
   return grp;
 }
 let puff; function cloudPuff() { if (puff) return puff; const c = document.createElement('canvas'); c.width = 256; c.height = 96; const g = c.getContext('2d'), R = rng(3); for (let i = 0; i < 26; i++) { const x = 30 + R() * 196, y = 40 + R() * 24, r = 16 + R() * 26, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); } return (puff = new THREE.CanvasTexture(c)); }
@@ -295,9 +304,10 @@ function gateBackdrop() { // round 6, toward 1E.1A (gaps-round6.md 1 and 2): a s
   // the portal: an outer stepped jamb behind a thick chamfered ring, a double gold frame, a glowing crystal over an altar
   const ring = (o, i) => { const sh = new THREE.Shape(); sh.moveTo(-o[0], 0); sh.lineTo(-o[0], o[1]); sh.lineTo(-o[0] * 0.45, o[2]); sh.lineTo(0, o[3]); sh.lineTo(o[0] * 0.45, o[2]); sh.lineTo(o[0], o[1]); sh.lineTo(o[0], 0); sh.lineTo(-o[0], 0);
     const h = new THREE.Path(); h.moveTo(-i[0], 0); h.lineTo(-i[0], i[1]); h.lineTo(-i[0] * 0.45, i[2]); h.lineTo(0, i[3]); h.lineTo(i[0] * 0.45, i[2]); h.lineTo(i[0], i[1]); h.lineTo(i[0], 0); h.lineTo(-i[0], 0); sh.holes.push(h); return sh; };
-  const O = [7.4, 10, 15, 16.2], I = [3.3, 8.4, 11.6, 12.4];
-  const outer = new THREE.Mesh(new THREE.ExtrudeGeometry(ring([8.6, 10.2, 16, 17.4], [7, 9.6, 14.6, 15.6]), { depth: 2.4, bevelEnabled: true, bevelSize: 0.3, bevelThickness: 0.3, bevelSegments: 1 }), STONE()); outer.position.set(gx, base, gz - 3.4); outer.castShadow = true; grp.add(outer);
-  const arch = new THREE.Mesh(new THREE.ExtrudeGeometry(ring(O, I), { depth: 4.0, bevelEnabled: true, bevelSize: 0.9, bevelThickness: 0.9, bevelSegments: 1 }), STONE()); arch.position.set(gx, base, gz - 2); arch.castShadow = true; grp.add(arch);
+  const O = [7.4, 10, 15, 16.2], I = [3.3, 8.4, 11.6, 12.4], ptx = t.limestone.clone(); ptx.repeat.set(0.075, 0.075); ptx.needsUpdate = true; // round 6 loop: block joints on the portal, as 1E.1A cuts it
+  const portalM = new THREE.MeshStandardMaterial({ map: ptx, color: 0xe8e3ee, roughness: 0.9, flatShading: true });
+  const outer = new THREE.Mesh(new THREE.ExtrudeGeometry(ring([8.6, 10.2, 16, 17.4], [7, 9.6, 14.6, 15.6]), { depth: 2.4, bevelEnabled: true, bevelSize: 0.3, bevelThickness: 0.3, bevelSegments: 1 }), portalM); outer.position.set(gx, base, gz - 3.4); outer.castShadow = true; grp.add(outer);
+  const arch = new THREE.Mesh(new THREE.ExtrudeGeometry(ring(O, I), { depth: 4.0, bevelEnabled: true, bevelSize: 0.9, bevelThickness: 0.9, bevelSegments: 1 }), portalM); arch.position.set(gx, base, gz - 2); arch.castShadow = true; grp.add(arch);
   const goldM = new THREE.MeshStandardMaterial({ color: 0xe8c070, metalness: 0.6, roughness: 0.35, emissive: 0x8a6420, emissiveIntensity: 0.35 });
   for (const [o, i] of [[[4.5, 8.9, 12.4, 13.4], [3.9, 8.6, 12, 12.9]], [[6.6, 9.8, 14.4, 15.5], [6.1, 9.5, 14, 15.0]]]) { const f = new THREE.Mesh(new THREE.ExtrudeGeometry(ring(o, i), { depth: 0.2, bevelEnabled: false }), goldM); f.position.set(gx, base, gz + 2.95); grp.add(f); }
   blk(5, 1.2, 2.4, gx, base + 0.6, gz - 6); for (const sx of [-1, 1]) { const fin = faceted(1.2, 5, 3.4, 60 + sx); fin.position.set(gx + sx * 4.2, base + 2.5, gz - 8); grp.add(fin); }
@@ -420,7 +430,7 @@ function fallsBehindGate() { // round 6 (gaps-round6.md 5): stacked cliff pillar
     const aq = new THREE.Mesh(arches(3, 6, 12, 1.4), cut); aq.position.set(sx * 13, 50, -82); aq.castShadow = aq.receiveShadow = true; grp.add(aq);
     const deck = new THREE.Mesh(new THREE.BoxGeometry(20.8, 0.8, 3.6), cut); deck.position.set(sx * 13, 62.4, -82); deck.castShadow = true; grp.add(deck);
     const band = new THREE.Mesh(new THREE.BoxGeometry(20.9, 0.14, 3.7), GOLD()); band.position.set(sx * 13, 61.95, -82); grp.add(band);
-    const leg = faceted(4, 50, 4, 97 + sx); leg.position.set(sx * 7.5, 25, -82); grp.add(leg);
+    const leg = faceted(4, 50, 4, 97 + sx); leg.position.set(sx * 11, 25, -82); grp.add(leg);
     // the falls: one sheet down the cliff face, one from the aqueduct's outer end
     const f = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 60), m); f.position.set(sx * 26, 30, -76.8); grp.add(f);
     const f2 = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 52), m); f2.position.set(sx * 20, 24, -80.2); grp.add(f2);
@@ -460,23 +470,47 @@ function coping(map) {
 // centre, and diamond lozenges either side of the path. Flat on the ground, nothing to walk into.
 function inlay() {
   const grp = new THREE.Group(), g = new THREE.MeshStandardMaterial({ color: 0xc9a050, metalness: 0.3, roughness: 0.5, emissive: 0x6a4a14, emissiveIntensity: 0.5, polygonOffset: true, polygonOffsetFactor: -2 });
-  const flat = (geo, x, z, ry = 0, y = 0.008) => { const m = new THREE.Mesh(geo, g); m.rotation.set(-Math.PI / 2, 0, ry); m.position.set(x, y, z); m.receiveShadow = true; grp.add(m); };
+  const flat = (geo, x, z, ry = 0, y = 0.008, mm = g) => { const m = new THREE.Mesh(geo, mm); m.rotation.set(-Math.PI / 2, 0, ry); m.position.set(x, y, z); m.receiveShadow = true; grp.add(m); };
   for (const dx of [-1.6, 1.6]) flat(new THREE.PlaneGeometry(0.14, 15), dx, 18.5); // two lines from the spawn to the arena's edge
   const star = s => { const sh = new THREE.Shape(); for (let i = 0; i < 8; i++) { const r = i % 2 ? s * 0.28 : s, a = i * Math.PI / 4; sh[i ? 'lineTo' : 'moveTo'](Math.sin(a) * r, Math.cos(a) * r); } return new THREE.ShapeGeometry(sh); };
   flat(star(5.5), 0, -2, Math.PI / 4, 0.18); // round 6 (gap 6): a large compass star on the arena disc's top, as 1E.1A draws it
+  flat(star(5.1), 0, -2, Math.PI / 4, 0.2, new THREE.MeshStandardMaterial({ color: 0xd2ccd8, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -4 })); // stone fill: 1E.1A's star is stone edged in gold
   const dia = (o, i) => { const sh = new THREE.Shape(); sh.moveTo(0, o); sh.lineTo(o, 0); sh.lineTo(0, -o); sh.lineTo(-o, 0); sh.lineTo(0, o); const h = new THREE.Path(); h.moveTo(0, i); h.lineTo(i, 0); h.lineTo(0, -i); h.lineTo(-i, 0); h.lineTo(0, i); sh.holes.push(h); return new THREE.ShapeGeometry(sh); };
-  flat(dia(3.6, 3.3), 0, -2, 0, 0.19); // the inner diamond round the star's heart
+  flat(dia(3.6, 3.3), 0, -2, 0, 0.21); // the inner diamond round the star's heart
   const loz = () => { const sh = new THREE.Shape(); sh.moveTo(0, 1.4); sh.lineTo(0.7, 0); sh.lineTo(0, -1.4); sh.lineTo(-0.7, 0); sh.lineTo(0, 1.4); const h = new THREE.Path(); h.moveTo(0, 1.1); h.lineTo(0.5, 0); h.lineTo(0, -1.1); h.lineTo(-0.5, 0); h.lineTo(0, 1.1); sh.holes.push(h); return new THREE.ShapeGeometry(sh); };
   for (const z of [22, 16]) for (const dx of [-5, 5]) flat(loz(), dx, z);
   for (const dx of [-9, 9]) flat(new THREE.PlaneGeometry(0.14, 12), dx, 20); // the forecourt's side lines
   return grp;
 }
 
+// round 6 loop: the terrace walls as 1E.1A cuts them: big chamfered blocks standing proud of the wall face, in offset courses,
+// each a slightly different grey. They hug their own wall (not decor), so the camera check reads them as that wall.
+function ashlar(map) {
+  const R = rng(61), sh = new THREE.Shape(), W0 = 1, H0 = 1; sh.moveTo(-0.5, -0.5); sh.lineTo(0.5, -0.5); sh.lineTo(0.5, 0.5); sh.lineTo(-0.5, 0.5); sh.lineTo(-0.5, -0.5);
+  const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.06, bevelEnabled: true, bevelSize: 0.09, bevelThickness: 0.1, bevelSegments: 1 });
+  const mt = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, flatShading: true }), faces = [], id = i => map.solids.find(q => q.id === i);
+  const add = (s, axis, at, a0, a1, y0, y1, out) => s && faces.push({ axis, at, a0, a1, y0, y1, out });
+  const st = id('T-still'), no = id('T-north'), tr = id('T-trav'), su = id('T-summit');
+  add(st, 'z', st.z1, st.x0, st.x1, 0, st.top, 1); add(st, 'x', st.x1, no.z1, st.z1, 0, st.top, 1);
+  add(no, 'z', no.z1, no.x0, no.x1, 0, no.top, 1);
+  add(tr, 'z', tr.z1, tr.x0, tr.x1, 0, tr.top, 1); add(tr, 'x', tr.x0, no.z1, tr.z1, 0, tr.top, -1);
+  add(su, 'z', su.z1, su.x0, su.x1, tr.top, su.top, 1); add(su, 'x', su.x0, su.z0, su.z1, tr.top, su.top, -1);
+  const list = [];
+  for (const f of faces) { const rows = Math.round((f.y1 - f.y0) / 1.25), rh = (f.y1 - f.y0) / rows;
+    for (let r = 0; r < rows; r++) { let a = f.a0 - (r % 2) * 1.1; while (a < f.a1) { const w = 1.8 + R() * 1.6, b0 = Math.max(a, f.a0), b1 = Math.min(a + w, f.a1); if (b1 - b0 > 0.4) list.push([f, (b0 + b1) / 2, b1 - b0, f.y0 + rh * (r + 0.5), rh]); a += w; } } }
+  const inst = new THREE.InstancedMesh(geo, mt, list.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
+  list.forEach(([f, a, w, y, h], i) => { const ry = f.axis === 'z' ? (f.out > 0 ? 0 : Math.PI) : (f.out > 0 ? Math.PI / 2 : -Math.PI / 2);
+    const pos = f.axis === 'z' ? new THREE.Vector3(a, y, f.at + f.out * 0.02) : new THREE.Vector3(f.at + f.out * 0.02, y, a);
+    q.setFromAxisAngle(up, ry); m4.compose(pos, q, new THREE.Vector3(w - 0.22, h - 0.2, 1)); inst.setMatrixAt(i, m4);
+    const k = 0.86 + R() * 0.12; c.setRGB(0.80 * k, 0.79 * k, 0.84 * k); inst.setColorAt(i, c); });
+  inst.castShadow = inst.receiveShadow = true; inst.instanceMatrix.needsUpdate = true; return inst;
+}
+
 // ---- entry point: the page calls this after buildGreybox ---------------------------------------------------------------
 export function dress(map, groundAt, grey, scene, lights) {
   reskin(grey);
   const root = new THREE.Group(); root.name = 'dress';
-  root.add(ground(map, grey), hills(map), scatter(map), accents(map, groundAt), accents2(map, groundAt), layer3(map, groundAt), stairTrim(map), fallsBehindGate(), coping(map), inlay()); scene.add(root); // round 5: practitioners() gave way to stone Tripo figures (page.js makeStatues)
+  root.add(ground(map, grey), hills(map), scatter(map), accents(map, groundAt), accents2(map, groundAt), layer3(map, groundAt), stairTrim(map), fallsBehindGate(), coping(map), inlay(), ashlar(map)); scene.add(root); // round 5: practitioners() gave way to stone Tripo figures (page.js makeStatues)
   sky(scene);
   // evening-gold light: a lower, warmer sun and a cooler sky fill
   // round 5: a low warm sun from the west raking across the floor, a lavender sky fill, filmic tone mapping (gaps-round5.md, gap 1)

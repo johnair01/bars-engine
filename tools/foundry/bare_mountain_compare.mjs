@@ -6,8 +6,8 @@
 import { createRequire } from 'module'; import { writeFileSync } from 'fs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 export const VIEWS = [ // ref: the Bible picture this view is framed against; position and target in map metres
-  { id: 'V-1A', ref: '1E.1A', why: 'gate and arena from the entrance, eye at standing height on the forecourt', position: [0, 2.2, 22], target: [0, 9, -40], fov: 62 },
-  { id: 'V-1C', ref: '1E.1C', why: 'the arena at standing height with the gate and the mountains behind', position: [-16, 2.4, 8], target: [10, 7, -42], fov: 62 },
+  { id: 'V-1A', ref: '1E.1A', why: 'gate and arena from the arena rim, eye a little above standing height as at the top of the 1E.1A stair (moved from z 22 in round 6: the reference stands at the arena edge)', position: [0, 3.0, 14], target: [0, 6, -40], fov: 62 },
+  { id: 'V-1C', ref: '1E.1C', why: 'the arena at standing height with the gate and the mountains behind (moved back in round 6 so the summit shows over the wall, as in the reference)', position: [-20, 2.4, 14], target: [12, 9, -45], fov: 62 },
   { id: 'V-1E', ref: '1E.1E', why: 'high over the grounds toward the gate and the cliffs', position: [-30, 22, 26], target: [5, 2, -15], fov: 70 },
 ];
 const OUT = process.argv[2] || '.', views = process.argv[3] ? JSON.parse(process.argv[3]) : VIEWS;
