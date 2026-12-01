@@ -28,6 +28,7 @@ import { createHash } from 'node:crypto'
 import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
 import { closeTicket, steerTicket } from '@/lib/work/queue'
 import { postChatTicket } from '@/lib/work/chat-ticket'
+import { contractGaps, contractLine, contractOf } from '@/lib/work/contract'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
 import { findDocs, findResearch, latestDoc, listResearchReferences } from '@/lib/board/store'
 import type { DocMatch } from '@/lib/board/find-docs'
@@ -52,7 +53,7 @@ export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
 const SERVER_NAME = 'council-board'
-const SERVER_VERSION = '1.10.0'
+const SERVER_VERSION = '1.11.0'
 const MAX_LIVE_FILES = 50
 /** 2026-07-28 is stateless: each request names its version in `_meta`. The older three still open with `initialize`. */
 const MODERN_VERSIONS = ['2026-07-28']
@@ -500,7 +501,8 @@ const TOOLS = [
     description: 'Write one work ticket, state ready, from a ruling Wendell gave in a chat or thread instead of on a board '
       + 'row. It is the record an answered row writes, with basis chat and his words, the source and the time kept on it. '
       + 'It shows with the other tickets (list_tickets, the harbour) and steer_ticket moves or holds it. A ticket with no '
-      + 'ruling or no source is refused, and so is a second one with the same ruling, source and title.',
+      + 'ruling or no source is refused, and so is a second one with the same ruling, source and title. Give repo, files and '
+      + 'done so every lane can work it; a ticket without them stays out of the Freebuff and DeepAI lanes.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -511,10 +513,23 @@ const TOOLS = [
         at: { type: 'string', description: 'When he said it, ISO 8601. Defaults to now.' },
         lanes: { type: 'array', items: { type: 'string' }, description: 'The lanes in order; default claude, then freebuff.' },
         by: { type: 'string', description: 'The session posting it.' },
+        repo: { type: 'string', description: 'The repo a lane works in, owner/name, e.g. `johnair01/bars-engine`.' },
+        files: { type: 'array', items: { type: 'string' }, description: 'The paths a lane may change.' },
+        done: { type: 'string', description: 'One sentence a check can test, saying when the work is done.' },
+        goal: { type: 'string', description: 'The goal it serves, a LensGoal id such as `career-q1`.' },
       },
       required: ['title', 'brief', 'ruling', 'source'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
+    name: 'ticket_check',
+    title: 'What a ticket lacks',
+    description: 'Answer a ticket\'s contract (repo, files a lane may change, what done looks like, the goal it serves), '
+      + 'what it lacks, and which lanes may take it meanwhile. Fill a gap by posting the missing lines in its brief or '
+      + 'steering it to a lane that can finish it.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'The ticket id from list_tickets.' } }, required: ['id'] },
+    annotations: { readOnlyHint: true },
   },
   {
     name: 'close_read',
@@ -997,8 +1012,17 @@ async function listTickets(args: Record<string, unknown>): Promise<ToolResult> {
   const lane = typeof args.lane === 'string' && args.lane ? args.lane : undefined
   const state = typeof args.state === 'string' && args.state ? args.state : undefined
   const tickets = await db.workTicket.findMany({ where: { lane, state }, orderBy: { createdAt: 'desc' }, take: 100,
-    select: { id: true, title: true, lane: true, lanes: true, state: true, claimedBy: true, attempts: true, result: true, createdAt: true } })
-  return ok({ board: 'council', tickets })
+    select: { id: true, title: true, brief: true, basis: true, lane: true, lanes: true, state: true, claimedBy: true, attempts: true, result: true, createdAt: true } })
+  return ok({ board: 'council', tickets: tickets.map(({ brief, basis, ...t }) => ({ ...t, lacks: contractGaps(contractOf(basis, brief)) })) })
+}
+
+async function ticketCheck(args: Record<string, unknown>): Promise<ToolResult> {
+  if (typeof args.id !== 'string' || !args.id.trim()) return bad('ticket_check needs id')
+  const t = await db.workTicket.findUnique({ where: { id: args.id.trim() } })
+  if (!t) return bad(`No ticket ${args.id}`)
+  const contract = contractOf(t.basis, t.brief)
+  return ok({ board: 'council', ticket: { id: t.id, title: t.title, state: t.state, lane: t.lane, lanes: t.lanes },
+    contract, lacks: contractGaps(contract), line: contractLine(contract) })
 }
 
 async function steerTool(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1240,6 +1264,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'list_pictures') return listPicturesTool(args)
   if (name === 'post_board_docs') return postBoardDocs(args)
   if (name === 'list_tickets') return listTickets(args)
+  if (name === 'ticket_check') return ticketCheck(args)
   if (name === 'steer_ticket') return steerTool(args)
   if (name === 'close_ticket') return closeTool(args)
   if (name === 'read_answers') {
