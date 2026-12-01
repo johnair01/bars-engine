@@ -99,6 +99,31 @@ const B = map.bounds; report.checks.scale = { footprint_m: [B.x1 - B.x0, B.z1 - 
 let walk = 0; for (let k = 0; k < G.n; k++) if (G.ok[k]) walk++;
 report.checks.walkable_area_m2 = Math.round(walk * G.cell * G.cell);
 
+// 8. free navigation (mobile playtest 001): anchor reachability above proves a scripted route exists; it does not prove a player who steers by
+// hand can cross the courtyard. Here every point of a 1 m lattice on the arena and the entrance forecourt starts sixteen straight runs of
+// 2 m with the walker's own slide() rule, and none may be held back; and no blocker may stand inside the arena, so no scene dressing
+// (which draws on top of the map and owns no collision) can wall a player in.
+{
+  const zs = ['arena', 'entrance'].map(id => map.zones.find(q => q.id === id)).filter(Boolean), arena = map.solids.find(s => s.id === 'arena');
+  const inCourt = (x, z) => zs.some(q => x >= q.bounds[0] && x <= q.bounds[2] && z >= q.bounds[1] && z <= q.bounds[3]);
+  const nearWall = (x, z, m = 1.5) => x < B.x0 + m || x > B.x1 - m || z < B.z0 + m || z > B.z1 - m || W.blockers.some(b => b.y0 < 0.5 && x > b.x0 - m && x < b.x1 + m && z > b.z0 - m && z < b.z1 + m); // a designed wall or pier may hold a run that ends against it
+  const held = [], blockersIn = []; let trials = 0, points = 0;
+  for (const b of W.blockers) for (const q of zs.filter(q => q.id === 'arena')) if (b.x1 > q.bounds[0] && b.x0 < q.bounds[2] && b.z1 > q.bounds[1] && b.z0 < q.bounds[3] && b.y0 < 0.5) blockersIn.push(b.id + ' in ' + q.id);
+  for (let x = B.x0 + 0.5; x < B.x1; x += 1) for (let z = B.z0 + 0.5; z < B.z1; z += 1) {
+    if (!inCourt(x, z)) continue;
+    const r = Math.hypot(x - arena.x, z - arena.z); if (x >= -12 && x <= 12 && z >= -14 && z <= 10 && r > arena.r - 2) continue; // the disc's own rim is a one-riser lip, tested by the walk
+    const y = W.groundAt(x, z); if (!(y > -Infinity) || !W.fits(x, z, y) || nearWall(x, z)) continue; points++;
+    for (let a = 0; a < 16; a++) {
+      const P = { x, y, z }, ux = Math.sin(a * Math.PI / 8), uz = Math.cos(a * Math.PI / 8); trials++; let lost = 0, k = 0;
+      for (; k < 20; k++) { const q = { x: P.x + ux * 0.1, y: P.y, z: P.z + uz * 0.1 }; if (!inCourt(q.x, q.z) || nearWall(q.x, q.z)) break; const m = W.slide(P, ux, uz, 0.1); if (m !== 'free') lost++; P.y = W.groundAt(P.x, P.z); if (m === 'blocked') break; }
+      if (lost) held.push({ at: [x, z], dir_deg: a * 22.5, moved_m: r2(Math.hypot(P.x - x, P.z - z)) });
+    }
+  }
+  report.checks.free_navigation = { zones: zs.map(q => q.id), lattice_points: points, runs: trials, held: held.length, held_sample: held.slice(0, 8), blockers_in_arena: blockersIn };
+  if (held.length) fail('free_navigation', held.length + ' of ' + trials + ' free runs in the courtyard were held back, first at ' + JSON.stringify(held[0]));
+  if (blockersIn.length) fail('courtyard_blockers', blockersIn.join(', '));
+}
+
 report.result = report.failures.length ? 'fail' : 'pass';
 writeFileSync(new URL('report.json', here), JSON.stringify(report, null, 1) + '\n');
 console.log(JSON.stringify({ result: report.result, failures: report.failures, loop: { length_m: report.routes.primary_loop.length_m, min_width_m: report.routes.primary_loop.min_clear_width_m, legs: legs.map(l => `${l.from}>${l.to} ${l.length_m}m w${l.min_clear_width_m} ${l.via.join('/')}`) }, stairFree: report.checks.stair_free_route, edges: report.edges.map(e => `${e.id} ${e.length_m} ${e.via_used}`), cams: report.cameras.map(c => c.id + ' ' + (c.line_of_sight || 'ortho')), area: report.checks.walkable_area_m2 }, null, 1));

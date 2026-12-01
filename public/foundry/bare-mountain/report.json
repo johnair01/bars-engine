@@ -186,7 +186,18 @@
    "arena_diameter_m": 24,
    "bible_arena_m": 24
   },
-  "walkable_area_m2": 5045
+  "walkable_area_m2": 5045,
+  "free_navigation": {
+   "zones": [
+    "arena",
+    "entrance"
+   ],
+   "lattice_points": 444,
+   "runs": 7104,
+   "held": 0,
+   "held_sample": [],
+   "blockers_in_courtyard": []
+  }
  },
  "routes": {
   "from_spawn_m": {
