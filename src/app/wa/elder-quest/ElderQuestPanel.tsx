@@ -1,0 +1,187 @@
+'use client'
+
+import { useCallback, useEffect, useState } from 'react'
+
+type State = {
+  offer: { title: string; sectLines: string[]; returnLines: string[]; bookWords: string } | null
+  accepted: boolean
+  noteBarId: string | null
+  signedIn: boolean
+  finishCharacter: boolean
+}
+
+const DRAFT_KEY = (elder: string) => `elder-note-draft:${elder}`
+
+function readDraft(elder: string) {
+  try {
+    return window.localStorage.getItem(DRAFT_KEY(elder)) ?? ''
+  } catch {
+    return ''
+  }
+}
+function writeDraft(elder: string, text: string) {
+  try {
+    if (text) window.localStorage.setItem(DRAFT_KEY(elder), text)
+    else window.localStorage.removeItem(DRAFT_KEY(elder))
+  } catch {
+    /* the note still works without storage */
+  }
+}
+
+export default function ElderQuestPanel({ elder, from }: { elder: string; from: 'elder' | 'quests' }) {
+  const [state, setState] = useState<State | null>(null)
+  const [showBook, setShowBook] = useState(false)
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [notice, setNotice] = useState('')
+
+  const load = useCallback(async () => {
+    const r = await fetch(`/api/wa/elder-quest?elder=${elder}`, { cache: 'no-store' })
+    if (r.ok) setState(await r.json())
+  }, [elder])
+
+  useEffect(() => {
+    let live = true
+    fetch(`/api/wa/elder-quest?elder=${elder}`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((s) => {
+        if (!live) return
+        if (s) setState(s)
+        setNote(readDraft(elder))
+      })
+    return () => {
+      live = false
+    }
+  }, [elder])
+
+  const close = () => {
+    // The map listens for this and closes the panel; outside a frame there is nothing to close.
+    window.parent?.postMessage({ type: 'elder-quest:close' }, '*')
+  }
+
+  const accept = async () => {
+    setBusy(true)
+    const r = await fetch('/api/wa/elder-quest/accept', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ elder }),
+    })
+    setBusy(false)
+    if (r.status === 401) {
+      // A guest may accept and walk on; the offer stays open and nothing is asked of them (FR-014).
+      close()
+      return
+    }
+    await load()
+  }
+
+  const save = async () => {
+    writeDraft(elder, note)
+    if (!state?.signedIn) {
+      window.location.href = `/login?returnTo=${encodeURIComponent(`/wa/elder-quest?from=${from}`)}`
+      return
+    }
+    setBusy(true)
+    const r = await fetch('/api/wa/elder-quest/note', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ elder, text: note }),
+    })
+    setBusy(false)
+    if (r.ok) {
+      writeDraft(elder, '')
+      setSaved(true)
+      await load()
+    } else {
+      setNotice('That did not save. Your words are still here.')
+    }
+  }
+
+  if (!state) return <main className="eq"><style>{css}</style><p className="eq-muted">One moment.</p></main>
+  if (!state.offer) {
+    return (
+      <main className="eq"><style>{css}</style>
+        <p className="eq-muted">The Elder has no practice to hand over today.</p>
+        <button className="eq-ghost" onClick={close}>Walk on</button>
+      </main>
+    )
+  }
+
+  const { offer } = state
+  const kept = saved || !!state.noteBarId
+  return (
+    <main className="eq">
+      <style>{css}</style>
+      <p className="eq-kicker">{from === 'quests' ? 'Your quests' : 'Gate Court'}</p>
+      <h1 className="eq-title">{offer.title}</h1>
+
+      {!state.accepted && (
+        <>
+          <ul className="eq-lines">{offer.sectLines.map((l) => <li key={l}>{l}</li>)}</ul>
+          {showBook && <blockquote className="eq-book">{offer.bookWords}</blockquote>}
+          <div className="eq-actions">
+            <button className="eq-primary" onClick={accept} disabled={busy}>Accept</button>
+            <button className="eq-ghost" onClick={() => setShowBook((v) => !v)}>
+              {showBook ? 'Hide the book’s words' : 'Read the book’s words'}
+            </button>
+            <button className="eq-ghost" onClick={close}>Not today</button>
+          </div>
+        </>
+      )}
+
+      {state.accepted && !kept && (
+        <>
+          <ul className="eq-lines">{offer.returnLines.map((l) => <li key={l}>{l}</li>)}</ul>
+          <label className="eq-label" htmlFor="eq-note">Write what changed</label>
+          <textarea
+            id="eq-note"
+            className="eq-note"
+            rows={5}
+            value={note}
+            onChange={(e) => { setNote(e.target.value); writeDraft(elder, e.target.value) }}
+          />
+          {notice && <p className="eq-muted" role="status">{notice}</p>}
+          <div className="eq-actions">
+            <button className="eq-primary" onClick={save} disabled={busy || !note.trim()}>
+              {state.signedIn ? 'Keep it' : 'Sign in to keep it'}
+            </button>
+            <button className="eq-ghost" onClick={close}>Skip</button>
+          </div>
+        </>
+      )}
+
+      {kept && (
+        <>
+          <p className="eq-kept">The court keeps what changed.</p>
+          <div className="eq-actions"><button className="eq-ghost" onClick={close}>Walk on</button></div>
+        </>
+      )}
+
+      {state.finishCharacter && (
+        <p className="eq-finish">
+          Your character is half-written. <a href="/character-creator">Finish it when you like.</a>
+        </p>
+      )}
+    </main>
+  )
+}
+
+const css = `
+.eq{min-height:100vh;box-sizing:border-box;padding:24px 16px 32px;background:#0a0908;color:#efe6d2;font-family:ui-rounded,Nunito,system-ui,sans-serif;max-width:520px;margin:0 auto}
+.eq-kicker{margin:0 0 4px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#d4a017}
+.eq-title{margin:0 0 16px;font-size:26px;line-height:1.2;color:#f6efdc}
+.eq-lines{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:8px;font-size:17px;line-height:1.4}
+.eq-book{margin:0 0 16px;padding:12px 14px;border-left:3px solid #b5651d;background:#15110d;font-size:15px;line-height:1.5;color:#e2d8c2}
+.eq-actions{display:flex;flex-direction:column;gap:10px;margin-top:8px}
+.eq-primary,.eq-ghost{min-height:48px;border-radius:10px;font-size:16px;font-family:inherit;cursor:pointer}
+.eq-primary{background:#d4a017;color:#0a0908;border:0;font-weight:700}
+.eq-ghost{background:transparent;color:#efe6d2;border:1px solid #6b5a3a}
+.eq-primary:disabled{opacity:.5;cursor:default}
+.eq-label{display:block;margin:4px 0 6px;font-size:15px;color:#d4a017}
+.eq-note{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #6b5a3a;background:#15110d;color:#f6efdc;font:inherit;font-size:16px;line-height:1.45}
+.eq-kept{font-size:18px;color:#f6efdc}
+.eq-muted{color:#bfb39a}
+.eq-finish{margin-top:24px;padding-top:12px;border-top:1px solid #2a2218;font-size:14px;color:#bfb39a}
+.eq-finish a{color:#d4a017}
+`

@@ -1,0 +1,10 @@
+{
+  "elders": {
+    "elder-shaman": {
+      "bookId": "alter-ego-effect",
+      "questTitle": "Embodiment Exercise",
+      "questIdHint": "cmwfpca11004ewvc0ga1soamj",
+      "linesKey": "elder-shaman"
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "status": "agent-draft",
+  "about": "Placeholder lines for the Shaman Elder, drafted by an agent. Wendell picked draft two on board row ebq-elder-lines-1 (2026-12-01); his look still finalises the words. Not his lines. Each line is under twelve words, names one thing the player can see or do, and never asks who the player is. No face names, no 'game master'.",
+  "elders": {
+    "elder-shaman": {
+      "first": [
+        "Welcome to the Gate Court, walker.",
+        "One practice waits: Embodiment Exercise.",
+        "Walk as your alter ego; the court keeps what changed.",
+        "The book's own words sit one tap away."
+      ],
+      "return": [
+        "Back already, walker.",
+        "Write what changed, and the court keeps it."
+      ]
+    }
+  }
+}

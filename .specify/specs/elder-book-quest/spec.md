@@ -26,7 +26,7 @@ One Elder on the Heaven sect map offers one approved book quest, and the note th
 | Which Elder | The Shaman Elder (`elder-shaman`, north-west hall), because the quest works through the body. | position `ebq-elder` (flippable) |
 | Wording | The Elder speaks the quest in a sect voice; the book's own wording is one tap away. Waits on the nation translation rules only if he flips this. | position `ebq-wording` (flippable) |
 | Sect quests only | NPCs give only sect quests at first; community quests start on the community board; only he or a steward approves a quest into the sect. | Wendell, 2026-11-28 |
-| Elders never play | The Elder is never playable, even by guests; her lines are scripted, not model-written, and a sect figure is labelled as one. | Wendell (NPC lines deterministic, 2026-11-25); first-hour pass |
+| Elders never play | The Elder is never playable, even by guests; her lines are scripted, not model-written. No sign or caption marks her; the scripted voice carries it. | Wendell (NPC lines deterministic, 2026-11-25); first-hour pass; `ebq-author-label-1` C, 2026-12-01 |
 | Accept first | Nothing is assigned until the player presses Accept; walking away costs nothing. | first-hour pass (waymark-walk, "walk on passes any waymark") |
 | Medium | 2D, stock WorkAdventure scripting plus a bars-engine panel; no engine fork. | callsheet intake; `wa-sprite-character-link` "Stock WA" |
 | No Elder words for faces | Player-facing lines say Elder and sect, never "game master" or face names. | Wendell, 2026-11-26 (`sect-elders-meet`) |
@@ -68,7 +68,7 @@ One Elder on the Heaven sect map offers one approved book quest, and the note th
 - **FR-007** A quest mark shows over the Elder while she has a quest the viewing player has not accepted, and is gone for a player who has accepted or finished it. The mark carries a text label as well as its icon, and respects reduced motion.
 - **FR-008** Pressing Space beside her opens her offer: three or four short scripted lines in a sect voice, under twelve words each, naming one thing the player can see or do; the quest title; Accept, "Read the book's words", and "Not today". Lines never ask who the player is or what they feel, and never name a face or "game master".
 - **FR-009** Her lines live in one data file beside the map (`public/wa/heaven-sect/`), deterministic, one version for first visit and one for a return; no model call at request time.
-- **FR-010** A sign or label marks her as a sect figure whose lines are written ahead, in the manner the first-hour pass proposed (exact form is Wendell's, see Reserved items).
+- **FR-010** No sign, caption or label marks her (Wendell, `ebq-author-label-1`, C "Voice carries it, no label", 2026-12-01). The scripted voice carries it; the first-hour test that nobody calls her a person still runs (see How we will know it failed). The lines file records `status: agent-draft` in its data so the build and a reader of the repo can tell; the player never sees that word.
 - **FR-011** She is not selectable as an avatar and has no player presence in any list.
 
 ### The quest (hole 3 and the quest link)
@@ -80,10 +80,10 @@ One Elder on the Heaven sect map offers one approved book quest, and the note th
 
 ### The note and the BAR
 
-- **FR-016** After Accept, the Elder's offer ends and a "Write what changed" box waits at the Elder or on the player's quest list, available on return. The player does the exercise off screen; nothing on the map checks that they did.
+- **FR-016** After Accept, the Elder's offer ends and a "Write what changed" box waits in both places, and either opens it (Wendell, `ebq-note-where-1`, A "Both places", 2026-12-01): at the Elder (a second Space prompt on her, shown once the player has accepted) and on the player's quest list. Both open the same panel state, so what the player wrote in one place is there in the other. Available on return. The player does the exercise off screen; nothing on the map checks that they did.
 - **FR-017** A guest who presses save on the note is sent to sign-in (Wendell, `ebq-guest-note-1`, B, 2026-11-28); the note is held in the browser through sign-in and saved when they return, and is never lost if they close the prompt. A signed-in player's save creates a BAR owned by the player, linked to the claimed quest, through the existing create-BAR server action, with the player's own text unchanged and no form fields beyond the note.
 - **FR-018** The panel never asks for the note before the player has accepted, and "skip" is always available.
-- **FR-019** Nation and archetype (Wendell's steer on `ebq-no-nation-1`, 2026-11-28: "A player who signs up with the map needs to have a way to complete their character creation. They should be able to keep the bar but they should have a constant prompt to finish their character creation"): a player who signed up through the map keeps the BAR even with no nation or archetype, so the BAR route is relaxed for notes tied to a quest. The panel never invents values. A persistent, non-blocking prompt to finish character creation shows on the map and the panel until they finish, linking to the existing creator; it can be walked past and never gates the quest or the save. Exact placement and wording of the prompt are not settled and go to Wendell's look.
+- **FR-019** Nation and archetype (Wendell's steer on `ebq-no-nation-1`, 2026-11-28: "A player who signs up with the map needs to have a way to complete their character creation. They should be able to keep the bar but they should have a constant prompt to finish their character creation"): a player who signed up through the map keeps the BAR even with no nation or archetype, so the BAR route is relaxed for notes tied to a quest. The panel never invents values. A persistent, non-blocking prompt to finish character creation shows in the panel only, until they finish, linking to the existing creator (Wendell, `ebq-character-prompt-1`, B "Panel only", 2026-12-01: no map badge). It never gates the quest or the save. The wording is not settled and goes to Wendell's look.
 
 ### Checks
 
@@ -117,7 +117,7 @@ None open. Both questions are answered: `ebq-guest-note-1` (B, FR-017) and `ebq-
 
 ## Reserved items
 
-Prose and a person's name: the Elder's lines (FR-008, FR-009) and the authorship label (FR-010) are canonical prose and wait for Wendell's look before they ship; the build uses placeholder lines marked as such. No money, paywall or consent record is touched.
+Prose and a person's name: the Elder's lines (FR-008, FR-009) are canonical prose and wait for Wendell's look. His answer to `ebq-elder-lines-1` (B, "Draft two reads right", 2026-12-01) makes draft two the shipped placeholder: "Welcome to the Gate Court, walker." / "One practice waits: Embodiment Exercise." / "Walk as your alter ego; the court keeps what changed." / "The book's own words sit one tap away." It stays marked `agent-draft` in the data and is never presented as his lines; his look still finalises the words. FR-010's label is dropped, so no authorship label remains reserved. No money, paywall or consent record is touched.
 
 ## How we will know it failed
 
@@ -129,9 +129,13 @@ Prose and a person's name: the Elder's lines (FR-008, FR-009) and the authorship
 
 - [ ] `scripts/local/check.sh --build` green, named in the pull request.
 - [ ] FR-020 and FR-021 checks pass.
-- [ ] A picture of the Elder with her mark and of the offer panel, in a look row (no GitHub link on the row).
+- [ ] A picture of the Elder with her mark and of the offer panel (the map half waits behind the book-quest stack, see Build log), in a look row (no GitHub link on the row).
 - [ ] Cookie test result recorded (FR-003).
-- [ ] Anything only Wendell can confirm is on the board: lines, label, and the look of the finish-your-character prompt.
+- [ ] Anything only Wendell can confirm is on the board: the final lines and the wording of the finish-your-character prompt.
+
+## Build log
+
+- 2026-12-01 slice 1 (this branch): link record, lines file, offer/accept/note server functions, the three routes, the panel page with both note entry points as panel states, vitest for FR-020. Not built: the map entity and its two Space prompts (FR-006, FR-007, FR-016's map half) because `public/wa/heaven-sect/heaven-sect-court.js` is being changed by the book-quest stack (#1072, #1079, #1081, #1083); they land after that stack ships. FR-003 cookie test and FR-021 map check wait with the map.
 
 ## Out of scope
 
