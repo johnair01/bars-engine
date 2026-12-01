@@ -129,7 +129,7 @@ function sky(scene) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; scene.background = t; scene.fog = new THREE.Fog(0xd6d6ea, 55, 300); // round 5: lavender haze from 55 m
 }
 function hills(map) {
-  const R = rng(5), grp = new THREE.Group(), rockMat = new THREE.MeshStandardMaterial({ emissive: 0x4a4e68, color: 0x8a8fab, roughness: 1, flatShading: true, fog: false }), snow = new THREE.MeshStandardMaterial({ color: 0xe2e8f4, roughness: 1, flatShading: true, fog: false }); // round 6 loop: the far range is out of the haze, as 1E.1C paints it clear
+  const R = rng(5), grp = new THREE.Group(), rockMat = new THREE.MeshStandardMaterial({ emissive: 0x383c56, color: 0x7f85a2, roughness: 1, flatShading: true, fog: false }), snow = new THREE.MeshStandardMaterial({ color: 0xf2f5fb, emissive: 0x4a4e58, roughness: 1, flatShading: true, fog: false }); // round 9 loop: rock a step darker and snow brighter, so the cap reads as snow against rock as 1E.1C paints it // round 6 loop: the far range is out of the haze, as 1E.1C paints it clear
   const pillarMats = [0xa59db4, 0x968fa8, 0xb3aabd, 0x8c869f].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 1, flatShading: true }));
   for (let i = 0; i < 46; i++) { // round 5: near cliff pillars, the reference's stacked columns with flat tops and gold trees
     const a = (i / 46) * Math.PI * 2 + R() * 0.12, d = 92 + R() * 60, h = 30 + R() * 55 * (0.6 + 0.4 * Math.max(0, -Math.cos(a))), r = 7 + R() * 9;
@@ -152,7 +152,7 @@ function hills(map) {
   for (let i = 0; i < 14; i++) { const a = R() * 6.28, d = 100 + R() * 80, c = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudPuff(), transparent: true, opacity: 0.85, fog: false })); c.scale.set(60 + R() * 60, 20 + R() * 14, 1); c.position.set(Math.sin(a) * d * 1.2, -4 + R() * 26, Math.cos(a) * d); grp.add(c); }
   for (let i = 0; i < 18; i++) { const a = R() * 6.28, d = 200 + R() * 60, c = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudPuff(), transparent: true, opacity: 0.9, fog: false })); c.scale.set(90 + R() * 80, 30 + R() * 20, 1); c.position.set(Math.sin(a) * d, 60 + R() * 70, Math.cos(a) * d); grp.add(c); }
   // round 6 loop: two hero peaks, snow on their upper half, where 1E.1C and 1E.1A put a summit above the walls
-  for (const [x, z, h, w, rot] of [[128, -272, 250, 120, 0.3], [-15, -310, 270, 135, 1.1], [-150, -260, 200, 100, 0.7], [190, -230, 150, 80, 2.0]]) {
+  for (const [x, z, h, w, rot] of [[128, -272, 250, 120, 0.3], [-120, -310, 270, 135, 1.1], [-150, -260, 200, 100, 0.7], [190, -230, 150, 80, 2.0]]) {
     const g = new THREE.ConeGeometry(w, h, 10, 7).toNonIndexed(), pp = g.attributes.position, jit = new Map(); for (let k = 0; k < pp.count; k++) { const yy = pp.getY(k); if (yy < h / 2 - 1) { const key = `${pp.getX(k).toFixed(2)},${yy.toFixed(2)},${pp.getZ(k).toFixed(2)}`; if (!jit.has(key)) jit.set(key, [(R() - 0.5) * w * 0.34, (R() - 0.5) * h * 0.06, (R() - 0.5) * w * 0.34]); const j = jit.get(key); pp.setXYZ(k, pp.getX(k) + j[0], yy + j[1], pp.getZ(k) + j[2]); } } g.computeVertexNormals(); // round 7: craggier, as 1E.1C paints its summit
     const m = new THREE.Mesh(g, rockMat); m.position.set(x, h / 2 - 30, z); m.rotation.y = rot; grp.add(m);
     const cg = new THREE.ConeGeometry(w * 0.34, h * 0.34, 7, 2), cp = cg.attributes.position; for (let k = 0; k < cp.count; k++) { if (cp.getY(k) < 0) { cp.setX(k, cp.getX(k) * (0.85 + R() * 0.3)); cp.setY(k, cp.getY(k) - R() * h * 0.08); cp.setZ(k, cp.getZ(k) * (0.85 + R() * 0.3)); } } cg.computeVertexNormals();
@@ -303,7 +303,8 @@ function gateBackdrop() { // round 6, toward 1E.1A (gaps-round6.md 1 and 2): a s
   // the platform: two cheek blocks either side of the stair and a deck behind it, all cut stone with a gold line under the coping
   for (const sx of [-1, 1]) { blk(10, base, 16, gx + sx * 12, base / 2, gz); blk(10.3, 0.4, 16.3, gx + sx * 12, base + 0.2, gz); blk(10.32, 0.1, 16.32, gx + sx * 12, base - 0.15, gz, GOLD()); }
   blk(14, base, 8.5, gx, base / 2, gz - 3.75);
-  const N = 0; for (let i = 0; i < N; i++) { // map 1.3.0: the gate stair is the map's S8 (24 Bible risers), drawn by the greybox and reskin; this decor stair is off const h = base / N, d = 6.5 / N; blk(14, h * (i + 1), d, gx, h * (i + 1) / 2, gz + 8 - d * (i + 0.5)); blk(14, 0.04, 0.06, gx, h * (i + 1) + 0.02, gz + 8 - d * i - 0.03, GOLD()); }
+  // map 1.3.0: the gate stair is the map's S8 (24 Bible risers), drawn by the greybox and reskin; this decor stair is off
+  const N = 0; for (let i = 0; i < N; i++) { const h = base / N, d = 6.5 / N; blk(14, h * (i + 1), d, gx, h * (i + 1) / 2, gz + 8 - d * (i + 0.5)); blk(14, 0.04, 0.06, gx, h * (i + 1) + 0.02, gz + 8 - d * i - 0.03, GOLD()); }
   // the portal: an outer stepped jamb behind a thick chamfered ring, a double gold frame, a glowing crystal over an altar
   const ring = (o, i) => { const sh = new THREE.Shape(); sh.moveTo(-o[0], 0); sh.lineTo(-o[0], o[1]); sh.lineTo(-o[0] * 0.45, o[2]); sh.lineTo(0, o[3]); sh.lineTo(o[0] * 0.45, o[2]); sh.lineTo(o[0], o[1]); sh.lineTo(o[0], 0); sh.lineTo(-o[0], 0);
     const h = new THREE.Path(); h.moveTo(-i[0], 0); h.lineTo(-i[0], i[1]); h.lineTo(-i[0] * 0.45, i[2]); h.lineTo(0, i[3]); h.lineTo(i[0] * 0.45, i[2]); h.lineTo(i[0], i[1]); h.lineTo(i[0], 0); h.lineTo(-i[0], 0); sh.holes.push(h); return sh; };
@@ -402,7 +403,8 @@ function layer3(map, groundAt) {
 // gate, and practitioners at stance on the arena floor. Nothing here is solid; the map and the walk are unchanged.
 function stairTrim(map) {
   const treads = map.solids.filter(s => s.role === 'stair'), by = {}; for (const t of treads) (by[t.stair] = by[t.stair] || []).push(t);
-  const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), GOLD(), treads.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3(); let n = 0;
+  // round 9: a matte gold, since GOLD()'s metalness has no environment to reflect and read as dark brown bars across 1E.1A's foreground stair
+  const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat('nosing', null, { color: 0xd9b866, metalness: 0.15, roughness: 0.55 }), treads.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3(); let n = 0;
   for (const list of Object.values(by)) {
     const a = list[0], b = list[1] || list[0], narrowZ = (a.z1 - a.z0) < (a.x1 - a.x0), cen = s => narrowZ ? (s.z0 + s.z1) / 2 : (s.x0 + s.x1) / 2, d = Math.sign(cen(b) - cen(a)) || 1;
     for (const t of list) { // the nosing sits on the tread's low edge, the one facing the foot of the stair
@@ -456,9 +458,10 @@ function practitioners() { // eight robed figures at stance round the arena's go
 
 // ---- fifth layer (round 5, after his 40% on round 4): a coping course with a gold strip on every parapet and wall, so the
 // retaining walls read as cut stone with gold edging (gaps-round5.md, gap 5). Decor only; collision still reads the map.
+const GATE_HIDDEN = /^gate-(cheek|jamb|fin|altar)-/; // map 1.3.0 collision that gateBackdrop() draws
 function coping(map) {
   const grp = new THREE.Group(), st = mat('cope', textures().limestone, { color: 0xf4eef2 }), gold = GOLD();
-  for (const s of map.solids.filter(q => q.role === 'parapet' || q.role === 'wall')) {
+  for (const s of map.solids.filter(q => (q.role === 'parapet' || q.role === 'wall') && !GATE_HIDDEN.test(q.id))) { // the gate's hidden collision boxes get no cap (a 35 m jamb left gold slabs in the sky)
     const w = s.x1 - s.x0, d = s.z1 - s.z0, cx = (s.x0 + s.x1) / 2, cz = (s.z0 + s.z1) / 2;
     const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.24, 0.22, d + 0.24), st); cap.position.set(cx, s.y1 + 0.11, cz); cap.castShadow = cap.receiveShadow = true; grp.add(cap); // not decor: it caps its own parapet, and the check would read it as hiding that parapet
     const band = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.07, d + 0.08), gold); band.position.set(cx, s.y1 - 0.06, cz); grp.add(band);
@@ -512,6 +515,9 @@ function ashlar(map) {
 // ---- entry point: the page calls this after buildGreybox ---------------------------------------------------------------
 export function dress(map, groundAt, grey, scene, lights) {
   reskin(grey);
+  // map 1.3.0: the gate's cheeks, jambs, fins and altar are collision for the portal gateBackdrop() draws; their plain boxes stood
+  // over the portal ring (the jambs are 35 m tall), so the greybox copies hide and the map keeps them as solids for the walk
+  for (const o of grey.children) if (GATE_HIDDEN.test(o.userData.solid?.id || '')) o.visible = false;
   const root = new THREE.Group(); root.name = 'dress';
   root.add(ground(map, grey), hills(map), scatter(map), accents(map, groundAt), accents2(map, groundAt), layer3(map, groundAt), stairTrim(map), fallsBehindGate(), coping(map), inlay(), ashlar(map)); scene.add(root); // round 5: practitioners() gave way to stone Tripo figures (page.js makeStatues)
   sky(scene);

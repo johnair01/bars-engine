@@ -6,8 +6,8 @@
 import { createRequire } from 'module'; import { writeFileSync } from 'fs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 export const VIEWS = [ // ref: the Bible picture this view is framed against; position and target in map metres
-  { id: 'V-1A', ref: '1E.1A', why: 'gate and arena from the foot of the dais stair, looking up it and over the arena to the gate stair (map 1.2.0; 1E.1A is painted from below a stair that rises to the arena)', position: [0, 2.6, 15.2], target: [0, 2.2, -40], fov: 64 },
-  { id: 'V-1C', ref: '1E.1C', why: 'the arena at standing height with the gate and the mountains behind (moved back in round 6 so the summit shows over the wall, as in the reference)', position: [-17, 2.4, 14], target: [-9, 10, -45], fov: 62 },
+  { id: 'V-1A', ref: '1E.1A', why: 'gate and arena from the foot of the dais stair, looking up it and over the arena to the gate stair (map 1.2.0; 1E.1A is painted from below a stair that rises to the arena)', position: [0, 2.4, 19], target: [0, 0.6, -40], fov: 80 }, // round 9: back to the foot of S7 (z 19), wider, so its risers fill the foreground and sky shows over the portal, as in 1E.1A,
+  { id: 'V-1C', ref: '1E.1C', why: 'the arena at standing height with the gate and the mountains behind (moved back in round 6 so the summit shows over the wall, as in the reference)', position: [-12, 2.4, 16], target: [-15, 10, -45], fov: 70 }, // round 9: turned west so the moved summit (x -120) stands top left and the gate is cut by the right edge, as 1E.1C composes them,
   { id: 'V-1E', ref: '1E.1E', why: 'high over the grounds toward the gate and the cliffs', position: [-30, 22, 26], target: [5, 2, -15], fov: 70 },
 ];
 const OUT = process.argv[2] || '.', views = process.argv[3] ? JSON.parse(process.argv[3]) : VIEWS;

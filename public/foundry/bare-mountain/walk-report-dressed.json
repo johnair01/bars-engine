@@ -42,7 +42,7 @@
   {
    "from": "A-north-vista",
    "to": "A-trav-kerbs",
-   "seconds": 29.68,
+   "seconds": 29.7,
    "metres": 34.5,
    "stairSeconds": 0,
    "airSeconds": 0,
@@ -55,7 +55,7 @@
   {
    "from": "A-trav-kerbs",
    "to": "A-ramp-mid",
-   "seconds": 45.37,
+   "seconds": 45.4,
    "metres": 57.5,
    "stairSeconds": 0,
    "airSeconds": 0,
@@ -81,7 +81,7 @@
   {
    "from": "A-lane-end",
    "to": "A-lane-start",
-   "seconds": 16.87,
+   "seconds": 16.88,
    "metres": 21.85,
    "stairSeconds": 0,
    "airSeconds": 0,
@@ -100,7 +100,7 @@
    "airSeconds": 0,
    "stuck": [],
    "arrived": true,
-   "missBy_m": 0.31,
+   "missBy_m": 0.32,
    "endY": 0,
    "falls": []
   }
@@ -148,7 +148,7 @@
   {
    "from": "A-north-vista",
    "to": "A-trav-kerbs",
-   "seconds": 11.35,
+   "seconds": 11.37,
    "metres": 34.51,
    "stairSeconds": 0,
    "airSeconds": 0,
@@ -174,7 +174,7 @@
   {
    "from": "A-ramp-mid",
    "to": "A-lane-end",
-   "seconds": 10.6,
+   "seconds": 10.58,
    "metres": 31.15,
    "stairSeconds": 0,
    "airSeconds": 0,
@@ -206,7 +206,7 @@
    "airSeconds": 0,
    "stuck": [],
    "arrived": true,
-   "missBy_m": 0.31,
+   "missBy_m": 0.3,
    "endY": 0,
    "falls": []
   }
@@ -242,6 +242,52 @@
    "falls": []
   }
  ],
+ "gateMetres": 14,
+ "gate": [
+  {
+   "from": "A-north-vista",
+   "to": "A-gate",
+   "seconds": 17.68,
+   "metres": 13.76,
+   "stairSeconds": 12.18,
+   "airSeconds": 0,
+   "stuck": [],
+   "arrived": true,
+   "missBy_m": 0.38,
+   "endY": 10.114,
+   "falls": []
+  }
+ ],
+ "gateDown": [
+  {
+   "from": "A-gate",
+   "to": "A-north-vista",
+   "seconds": 17.7,
+   "metres": 13.77,
+   "stairSeconds": 12.2,
+   "airSeconds": 0,
+   "stuck": [],
+   "arrived": true,
+   "missBy_m": 0.17,
+   "endY": 6,
+   "falls": []
+  }
+ ],
+ "gateRun": [
+  {
+   "from": "A-north-vista",
+   "to": "A-gate",
+   "seconds": 8.18,
+   "metres": 13.76,
+   "stairSeconds": 6,
+   "airSeconds": 0,
+   "stuck": [],
+   "arrived": true,
+   "missBy_m": 0.39,
+   "endY": 10.114,
+   "falls": []
+  }
+ ],
  "obst": [
   {
    "id": "kerb-1",
@@ -264,12 +310,12 @@
    "endY": 6
   }
  ],
- "wallMs": 90897,
+ "wallMs": 76056,
  "falls": [],
  "errors": [],
  "totals": {
   "walk": {
-   "seconds": 225,
+   "seconds": 225.1,
    "metres": 267.5,
    "stairSeconds": 17.8,
    "arrived": "8/8",
@@ -295,7 +341,28 @@
    "stairSeconds": 18.8,
    "arrived": "1/1",
    "stuck": []
+  },
+  "gate": {
+   "seconds": 17.7,
+   "metres": 13.8,
+   "stairSeconds": 12.2,
+   "arrived": "1/1",
+   "stuck": []
+  },
+  "gateDown": {
+   "seconds": 17.7,
+   "metres": 13.8,
+   "stairSeconds": 12.2,
+   "arrived": "1/1",
+   "stuck": []
+  },
+  "gateRun": {
+   "seconds": 8.2,
+   "metres": 13.8,
+   "stairSeconds": 6,
+   "arrived": "1/1",
+   "stuck": []
   }
  },
- "fpsWalk": 0.7
+ "fpsWalk": 0.5
 }

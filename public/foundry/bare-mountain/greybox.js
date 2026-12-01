@@ -56,7 +56,7 @@ export function buildGreybox(map, groundAt) {
       m = new THREE.Mesh(rampGeometry(s), mat(ROLE.ramp));
     } else {
       const top = s.kind === 'blocker' ? s.y1 : s.top, h = Math.max(0.02, top - s.y0);
-      let c = ROLE[s.role] ?? levelColour(s.top);
+      let c = ROLE[s.role] ?? levelColour(top); // a blocker has y1, not top (map 1.3.0 gate-altar has no ROLE colour)
       if (s.role === 'stair') { c = 0xdcd0b6; treadN++; } // one colour: alternating treads striped the flight's side wall
       const inset = s.role === 'floor' || s.role === 'terrace' ? 0 : 0.012; // drawn 12 mm inside its map footprint, so no face is coplanar with a terrace face; collision still reads the map
       m = new THREE.Mesh(new THREE.BoxGeometry(s.x1 - s.x0 - 2 * inset, h - inset, s.z1 - s.z0 - 2 * inset), mat(c));
