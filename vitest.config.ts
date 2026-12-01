@@ -93,6 +93,7 @@ export default defineConfig({
       'src/lib/__tests__/vitest-include-registration.test.ts',
       'src/lib/book-quests/__tests__/appendix-b.test.ts',
       'src/app/api/board/saves/__tests__/route-voice.test.ts',
+      'src/lib/board/__tests__/character-rig.test.ts',
       'src/lib/board/__tests__/rows.test.ts',
       'src/lib/board/__tests__/find-docs.test.ts',
       'src/lib/__tests__/local-db-guard.test.ts',
