@@ -8,9 +8,16 @@ Two reusable techniques (Foundry Experiment Refine Embodiment 001):
            rest of its mesh moves away, which draws a thin spike. Repair: rebind those vertices to the
            dominant joint of the other vertices in the same mesh (or a joint you name).
 
-  collar   Make a structured garment edge (a layered neckline) move as one piece. Inside a region, the left and
-           right shoulder-joint weights are pulled toward each other (coherence) and a fraction of the shoulder
-           weight moves to an anchor joint (torso), faded smoothly to nothing at the region's boundary.
+  collar   Make a structured garment edge (a layered neckline) move as one piece. A config either holds the
+           original single recipe (left and right shoulder weights pulled together, a fraction moved to the torso)
+           or a list of `passes`, applied in order:
+             anchor    inside a region (height floor, half-width, optional front-only fade), move the named
+                       joints' weight to an anchor joint (`shed`: joint -> fraction kept), so a garment panel
+                       follows the torso instead of an arm or shoulder;
+             transfer  inside a region, blend the vertex's weights toward the weights of the nearest vertices
+                       of another mesh (the skin it wraps), leaving out the joints named in `exclude`, so a
+                       collar rim follows the neck under it.
+           Every pass fades smoothly to nothing at its region boundary.
 
 The tool edits only the JOINTS_0 / WEIGHTS_0 bytes of the glTF binary, in place and at the same size, so
 geometry, texture, skeleton and animation bytes stay identical to the input. It writes a new file and never
@@ -135,6 +142,90 @@ def collar(g, cfg):
     raise SystemExit('collar mesh %r not found' % cfg['mesh'])
 
 
+def _region(P, c, corner='min'):
+    """Smooth 0..1 mask: height above y_min, |x| under x_max, optionally z (front) above front_only.
+    corner 'min' fades on the nearer boundary; 'product' multiplies the height and width fades (softer corners)."""
+    if corner == 'min':
+        t = _smooth(np.minimum(c['x_max'] - np.abs(P[:, 0]), P[:, 1] - c['y_min']) / c['blend'])
+    else:
+        t = _smooth((P[:, 1] - c['y_min']) / c['blend']) * _smooth((c['x_max'] - np.abs(P[:, 0])) / c['blend'])
+    if c.get('front_only') is not None:
+        t = t * _smooth((P[:, 2] - c['front_only']) / c.get('front_blend', c['blend']))
+    return t * c.get('strength', 1.0)
+
+
+def _write(J, W, vi, ids):
+    items = sorted(((k, w) for k, w in ids.items() if w > 1e-5), key=lambda kv: -kv[1])[:4]
+    tot = sum(w for _, w in items)
+    for k in range(4):
+        if k < len(items):
+            J[vi, k], W[vi, k] = items[k][0], items[k][1] / tot
+        else:
+            J[vi, k], W[vi, k] = 0, 0.0
+
+
+def _prims(g, name):
+    for mesh, at in g.skinned_primitives():
+        if mesh == name:
+            return at
+    raise SystemExit('mesh %r not found' % name)
+
+
+def anchor_pass(g, c):
+    """Move the `shed` joints' weight (joint -> fraction kept) to `anchor` inside the region. If both
+    `pair` joints are named, their weights are first pulled toward their mean (`coherence`, default 1)."""
+    names = g.joint_names(); at = _prims(g, c['mesh'])
+    P, J, W = g.view(at['POSITION']), g.view(at['JOINTS_0']), g.view(at['WEIGHTS_0'])
+    t = _region(P, c); an = names.index(c['anchor'])
+    shed = {names.index(b): k for b, k in c['shed'].items()}
+    pair = [names.index(b) for b in c.get('pair', [])]
+    n = 0
+    for vi in np.where(t > 0)[0]:
+        ids = {int(J[vi, k]): float(W[vi, k]) for k in range(4) if W[vi, k] > 0}
+        if len(pair) == 2:
+            wl, wr = ids.get(pair[0], 0.0), ids.get(pair[1], 0.0); a = c.get('coherence', 1.0) * t[vi]; S = wl + wr
+            if S > 0:
+                ids[pair[0]], ids[pair[1]] = (1 - a) * wl + a * S / 2, (1 - a) * wr + a * S / 2
+        for b, keep in shed.items():
+            w = ids.get(b, 0.0)
+            if w > 0:
+                give = w * (1 - keep) * t[vi]; ids[b] = w - give; ids[an] = ids.get(an, 0.0) + give
+        _write(J, W, vi, ids); n += 1
+    return {'pass': 'anchor', 'mesh': c['mesh'], 'vertices_changed': n}
+
+
+def transfer_pass(g, c):
+    """Blend weights inside the region toward the inverse-distance mix of the `k` nearest vertices of `source`."""
+    names = g.joint_names(); at, src = _prims(g, c['mesh']), _prims(g, c['source'])
+    P, J, W = g.view(at['POSITION']), g.view(at['JOINTS_0']), g.view(at['WEIGHTS_0'])
+    SP, SJ, SW = g.view(src['POSITION']), g.view(src['JOINTS_0']), g.view(src['WEIGHTS_0'])
+    r = _region(P, c, 'product'); ex = {names.index(b) for b in c.get('exclude', [])}
+    n = 0
+    for vi in np.where(r > 0)[0]:
+        d = np.linalg.norm(SP - P[vi], axis=1); nn = np.argsort(d)[:c.get('k', 4)]; iw = 1 / (d[nn] + 1e-4); iw /= iw.sum()
+        tgt = {}
+        for s_, wq in zip(nn, iw):
+            for k in range(4):
+                if int(SJ[s_, k]) not in ex:
+                    tgt[int(SJ[s_, k])] = tgt.get(int(SJ[s_, k]), 0.0) + wq * float(SW[s_, k])
+        ts = sum(tgt.values())
+        if ts <= 0:
+            continue
+        ids = {int(J[vi, k]): float(W[vi, k]) * (1 - r[vi]) for k in range(4) if W[vi, k] > 0}
+        for b, w in tgt.items():
+            ids[b] = ids.get(b, 0.0) + r[vi] * w / ts
+        _write(J, W, vi, ids); n += 1
+    return {'pass': 'transfer', 'mesh': c['mesh'], 'source': c['source'], 'vertices_changed': n}
+
+
+def garment(g, cfg):
+    out = []
+    for c in cfg['passes']:
+        c = dict(c); c.setdefault('mesh', cfg.get('mesh'))
+        out.append(transfer_pass(g, c) if c['kind'] == 'transfer' else anchor_pass(g, c))
+    return out
+
+
 def _apply_collar(P, J, W, t, sl, sr, an, cfg):
     c, s = cfg['coherence'], cfg['shoulder_scale']
     moved = []
@@ -176,7 +267,8 @@ def main():
     if o.orphan:
         rep['orphan'] = fix_orphans(g, o.reassign)
     if o.collar:
-        rep['collar'] = collar(g, json.load(open(o.collar)))
+        cfg = json.load(open(o.collar))
+        rep['collar'] = garment(g, cfg) if 'passes' in cfg else collar(g, cfg)
     if o.out == o.glb:
         raise SystemExit('refusing to overwrite the input')
     g.save(o.out)

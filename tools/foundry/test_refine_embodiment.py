@@ -49,5 +49,20 @@ def test_orphan_and_collar():
             assert abs(ids.get(2, 0) - ids.get(3, 0)) < 1e-4  # left and right shoulder weights now match on the interior vertex
 
 
+def test_passes():
+    with tempfile.TemporaryDirectory() as d:
+        src = os.path.join(d, 'a.glb'); make_glb(src)
+        g = R.Glb(src)
+        rep = R.garment(g, {'mesh': 'mesh', 'passes': [
+            {'kind': 'anchor', 'y_min': 0.7, 'x_max': 0.1, 'blend': 0.05, 'anchor': 'spine', 'shed': {'L_sh': 0, 'R_sh': 0}},
+            {'kind': 'transfer', 'source': 'mesh', 'y_min': 0.85, 'x_max': 0.1, 'blend': 0.05, 'exclude': ['orphan']}]})
+        assert [r['pass'] for r in rep] == ['anchor', 'transfer']
+        for _, at in g.skinned_primitives():
+            Wt, Jt = g.view(at['WEIGHTS_0']), g.view(at['JOINTS_0'])
+            assert np.allclose(Wt.sum(1)[Wt.sum(1) > 0], 1.0, atol=1e-5)
+            ids = {int(Jt[9, k]): float(Wt[9, k]) for k in range(4) if Wt[9, k] > 0}
+            assert ids.get(2, 0) + ids.get(3, 0) < 0.3  # an interior vertex moved most shoulder weight to the anchor
+
+
 if __name__ == '__main__':
-    test_orphan_and_collar(); print('ok')
+    test_orphan_and_collar(); test_passes(); print('ok')

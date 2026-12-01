@@ -39,6 +39,15 @@ Measure (Blender 5.2, `python3 council/tools/blender_here.py setup`, then `blend
 - **Limits.** Reduces, does not remove, the collapse; the sleeve edge and the lower lapel are untouched. No pose-specific corrective shape was needed or tried.
 - **Do not apply.** An asymmetric neckline (off-centre closure), a collar that should follow the head (a raised hood), or a region that includes the sleeve root.
 
+## Recipe B2: Anchored garment panel with a neck-following rim (round 2, after fre001-look-1 B)
+
+- **Why.** Recipe B left the lapels torn in `climb` and `agree`: the front chest panel also carries `L_Upperarm` / `R_Upperarm` weight (16 to 59 percent at x 0.05 to 0.09), so raising an arm drags the lapel away from the V.
+- **Operation.** A config with `passes`, applied in order (`refine_embodiment.py` `anchor_pass`, `transfer_pass`). (1) anchor: clavicle weight to `Spine02` over the neckline and upper chest (y over 0.70, |x| under 0.09, fade 0.05). (2) anchor: upper-arm weight to `Spine02` on the middle panel only (|x| under 0.055); the sleeve seam keeps its arm weight, or the armpit tears (seen in round 2 with |x| under 0.10). (3, 4) transfer: the collar rim (y over 0.765) blends toward the weights of the neck skin under it (`tripo_part_1`), 0.75 at the front and 0.5 at the back, leaving out the skin's clavicle weights.
+- **Config.** `tools/foundry/refine_embodiment_vesper_v2.json`.
+- **Validation.** Neckline residual (heights over 0.74), mean over clips: original 4.96 mm, Recipe B 2.89, panel passes alone 1.98. The rim passes raise it to 5.24 because the rim now turns with the neck; that metric measures rigidity, so the close-ups decide. Edge stretch in `tripo_part_3`: no new edge over 2.0x in afraid or agree; edges over 1.5x rise from 2 to 6 (afraid), 176 to 200 (climb), at the rim and the chest-shoulder join.
+- **Tried and dropped.** Full rim transfer at strength 1 front and back: the shoulders lift with the head (a flat shelf in `afraid` 18). Front rim at strength 1: the rim's inner band shows across the neck in `climb` 28 to 30. Upper-arm shed to |x| 0.10: armpit tear in `climb` 30 side.
+- **Left for a person's eye.** With the rim outside the neck, its pale inner edge shows beside the neck in `climb` 28 to 30 and `agree` 54; the original hid it by sinking into the neck. A thin back-rim shard by the ear in `agree` 64 is smaller than the original's but remains.
+
 ## Not checked
 
 Skin-through-cloth intersections were not measured; `public/between/cult/mix.js` `pokes()` works on the cultivation parts figure (covered-body mask, rays), not on a single-material skinned GLB, and was not adapted. Intersections and silhouette were judged on close-ups only. Pose-specific corrective shapes were not tried because weights alone gave the gain.
