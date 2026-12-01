@@ -14,7 +14,15 @@
    "stage": "full",
    "through": false,
    "openFront": false,
-   "lit": true
+   "lit": true,
+   "dress": {
+    "wall": "#82c095",
+    "roof": "#356947",
+    "beam": "#3f9e5c",
+    "column": "#306e43",
+    "mark": "lantern",
+    "markC": "#e6c36a"
+   }
   }
  ],
  "camera": {

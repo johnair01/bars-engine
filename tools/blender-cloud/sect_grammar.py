@@ -35,6 +35,13 @@ TEX = {'stone': ('stone', (3, 1)), 'plinth': ('plinth', (3, 1)), 'paving': ('pav
        'doorLit': ('door_lit', (1, 1)), 'tile_bump': ('tile_bump', (1, 1)), 'bark': ('bark', (2, 3)), 'banner': ('banner', (1, 1)), 'plaque': ('plaque', (1, 1))}
 TEXDIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sect_tex')
 USE_TEX = True
+TINT = {}  # dress material name -> the base material it tints
+def dressed(base, hexcol, key):
+    n = f'{base}~{key}'
+    if n not in COL: COL[n] = hexcol; ROUGH[n] = ROUGH.get(base, 0.9); TINT[n] = base; TEX[n] = TEX[base] if base in TEX else None
+    if TEX[n] is None: del TEX[n]
+    return n
+TILE = ['tile', 'tileM']  # the roof materials roof() reads; hall() swaps them for a face's dress
 _M = {}; _I = {}
 def _lin(c):
     return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
@@ -59,14 +66,18 @@ def mat(name):
         tc = nt.nodes.new('ShaderNodeTexCoord'); mp = nt.nodes.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (*TEX[name][1], 1)
         tx = nt.nodes.new('ShaderNodeTexImage'); tx.image = im; tx.interpolation = 'Closest' if name in ('banner',) else 'Linear'
         nt.links.new(tc.outputs['UV'], mp.inputs['Vector']); nt.links.new(mp.outputs['Vector'], tx.inputs['Vector'])
-        nt.links.new(tx.outputs['Color'], p.inputs['Base Color'])
+        if name in TINT:  # a face's dress colour multiplies the texture, so the stone courses and tile rows still show
+            mx = nt.nodes.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.blend_type = 'MULTIPLY'; mx.inputs['Factor'].default_value = 1.0
+            mx.inputs['B'].default_value = (*lin, 1); bw = nt.nodes.new('ShaderNodeRGBToBW'); gn = nt.nodes.new('ShaderNodeMath'); gn.operation = 'MULTIPLY'; gn.inputs[1].default_value = 2.2  # the texture's grain as grey, lifted, so the dress colour is the hue
+            nt.links.new(tx.outputs['Color'], bw.inputs['Color']); nt.links.new(bw.outputs['Val'], gn.inputs[0]); cm = nt.nodes.new('ShaderNodeCombineColor'); [nt.links.new(gn.outputs['Value'], cm.inputs[i]) for i in range(3)]; nt.links.new(cm.outputs['Color'], mx.inputs['A']); nt.links.new(mx.outputs['Result'], p.inputs['Base Color'])
+        else: nt.links.new(tx.outputs['Color'], p.inputs['Base Color'])
         if name == 'doorLit':
             nt.links.new(tx.outputs['Color'], p.inputs['Emission Color']); p.inputs['Emission Strength'].default_value = 1.1
         if name == 'tile':  # kit.js bumps the tile channels with the same canvas (bumpScale 2.5); the glTF drops bump, Blender renders it
             bp = nt.nodes.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = 0.5; bp.inputs['Distance'].default_value = 0.05
             bt = nt.nodes.new('ShaderNodeTexImage'); bt.image = _img('tile_bump'); bt.image.colorspace_settings.name = 'Non-Color'; nt.links.new(mp.outputs['Vector'], bt.inputs['Vector'])
             nt.links.new(bt.outputs['Color'], bp.inputs['Height']); nt.links.new(bp.outputs['Normal'], p.inputs['Normal'])
-        if name in ('tile', 'banner'): m.use_backface_culling = False
+        if name in ('tile', 'banner') or TINT.get(name) in ('tile', 'banner'): m.use_backface_culling = False
     elif name == 'doorLit':
         p.inputs['Emission Color'].default_value = (*lin, 1); p.inputs['Emission Strength'].default_value = 1.1
     m.diffuse_color = (*lin, 1); _M[name] = m; return m
@@ -152,7 +163,7 @@ def roof(P, w, d, y, ex=0.9, rise=1.35, rows=1, lift=0.42, ridgeIn=0.6, lite=Fal
         for k, vi in enumerate(f):
             j, i = divmod(vi, M2 + 1); uv.data[pi * 4 + k].uv = (i / N * w * 2.2, j / R2 * 6)
     bm = bmesh.new(); bm.from_mesh(rmesh); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5); bm.to_mesh(rmesh); bm.free()  # ridge corners coincide
-    rm = P.add(rmesh, 'tile')
+    rm = P.add(rmesh, TILE[0])
     # the underside: the same grid 0.16 m lower, facing down, with a fascia board closing the eave edge, so the roof reads as a shell
     # with boards under it and not a single skin over a dark hollow (Wendell 2026-11-30: "a lot of open space there")
     if True:
@@ -166,7 +177,7 @@ def roof(P, w, d, y, ex=0.9, rise=1.35, rows=1, lift=0.42, ridgeIn=0.6, lite=Fal
             for k in pl.loop_indices: c = um.vertices[um.loops[k].vertex_index].co; uvl.data[k].uv = ((c.x + 0.37 * c.y) / 3, (c.y - 0.29 * c.x + c.z) / 3)  # a skewed planar projection so flat and upright faces both get area
         P.add(um, 'plaster')
     for p in rm.data.polygons: p.use_smooth = True
-    tube(P, eave[:-1], 0.07, 'tileM', closed=True)
+    tube(P, eave[:-1], 0.07, TILE[1], closed=True)
     step = 12 if lite else 4  # rafter ends every few points round the eave
     for i in range(0, len(eave) - 1, max(1, step * len(eave) // 300)):
         px, py, pz = eave[i]; cyl(P, 0.035, 0.035, 0.02, 'raftEnd', px, py - 0.1, pz, 6)
@@ -178,16 +189,41 @@ def roof(P, w, d, y, ex=0.9, rise=1.35, rows=1, lift=0.42, ridgeIn=0.6, lite=Fal
                 o = box(P, 0.08, 0.08, (b - a).length, 'raw', 0, 0, 0); o.location = (a + b) / 2
                 o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = (b - a).to_track_quat('Y', 'Z'); x += 0.55
         return
-    box(P, 2 * rW + 0.4, 0.26, 0.26, 'tileM', 0, top + 0.09, 0)
+    box(P, 2 * rW + 0.4, 0.26, 0.26, TILE[1], 0, top + 0.09, 0)
     for sx in (-1, 1):  # curled ridge ends: an arc of 1.2 half-turns, tipped outward
         cx, cy = sx * (rW + 0.2), top + 0.3; pts = []
         for k in range(13):
             a = -0.6 + (math.pi * 1.2) * k / 12; ang = a if sx < 0 else math.pi - a
             pts.append((cx + 0.22 * math.cos(ang), cy + 0.22 * math.sin(ang) - 0.1, 0))
-        tube(P, pts, 0.08, 'tileM')
+        tube(P, pts, 0.08, TILE[1])
+    return top
 
 # ---- the hall (kit.js hall()): plinth, frame, half, full, or open (a pavilion). tiers 2 adds an upper storey.
-def hall(P, w=8, d=5, ph=3.2, stage='full', lit=False, tiers=1, seed=1, openFront=False, lite=False, through=False):
+# ---- a face's mark: one shape on the ridge and a matching shield over the door. All six marks stand to the same height
+# (0.56 m over the ridge line, under the curled ridge ends), so a mark never changes how tall a house is; the Elders still differ only by their rooms' heights.
+def ridge_mark(P, kind, top, col, w, d, FL, ph):
+    m = dressed('brass', col, 'mark' + col); y0 = top + 0.22; H = 0.34  # the ridge beam's upper face
+    if kind == 'ring':  # Shaman: a drum ring, three round drums stacked
+        for i in range(3): cyl(P, 0.2 - 0.04 * i, 0.2 - 0.04 * i, H / 3, m, 0, y0 + H / 3 * (i + 0.5), 0, 14)
+    elif kind == 'square':  # Architect: a square block set on a lower plinth
+        box(P, 0.5, H * 0.35, 0.5, m, 0, y0 + H * 0.175, 0); box(P, 0.3, H * 0.65, 0.3, m, 0, y0 + H * 0.35 + H * 0.325, 0)
+    elif kind == 'spike':  # Challenger: a tall spear point
+        cyl(P, 0.0, 0.17, H, m, 0, y0 + H / 2, 0, 4)
+    elif kind == 'crown':  # Regent: three points on a band
+        cyl(P, 0.24, 0.24, 0.1, m, 0, y0 + 0.05, 0, 12)
+        for x in (-0.15, 0, 0.15): cyl(P, 0.0, 0.07, H - 0.1, m, x, y0 + 0.1 + (H - 0.1) / 2, 0, 6)
+    elif kind == 'lantern':  # Diplomat: an open-sided lantern on a short post
+        cyl(P, 0.03, 0.03, 0.1, m, 0, y0 + 0.05, 0, 6); box(P, 0.26, 0.2, 0.26, m, 0, y0 + 0.19, 0); cyl(P, 0.0, 0.22, 0.1, m, 0, y0 + 0.29, 0, 4)
+    elif kind == 'orb':  # Sage: a stepped dome
+        cyl(P, 0.1, 0.16, 0.1, m, 0, y0 + 0.05, 0, 14); cyl(P, 0.14, 0.14, 0.14, m, 0, y0 + 0.17, 0, 14); cyl(P, 0.0, 0.14, 0.1, m, 0, y0 + 0.29, 0, 14)  # a stepped dome
+    box(P, 0.9, 0.42, 0.06, m, 0, FL + ph - 0.15, d / 2 + 0.1)  # the shield over the middle door, in front of the lintel beam
+
+def hall(P, w=8, d=5, ph=3.2, stage='full', lit=False, tiers=1, seed=1, openFront=False, lite=False, through=False, dress=None):
+    dr = dress or {}; PL, PT, LC = 'plaster', 'painted', 'lacR'  # dress knobs: wall, beam, column and roof colours, and a mark on the ridge, set per face on the card
+    if dr.get('wall'): PL = dressed(PL, dr['wall'], 'wall' + dr['wall'])
+    if dr.get('beam'): PT = dressed('painted', dr['beam'], 'beam' + dr['beam'])
+    if dr.get('column'): LC = dressed('lacR', dr['column'], 'col' + dr['column'])
+    TILE[0], TILE[1] = ('tile', 'tileM') if not dr.get('roof') else (dressed('tile', dr['roof'], 'roof' + dr['roof']), dressed('tileM', dr['roof'], 'roofM' + dr['roof']))
     s = [seed]
     def rnd(): s[0] = (s[0] * 16807) % 2147483647; return s[0] / 2147483647
     base = 0.7; FL = base
@@ -195,25 +231,25 @@ def hall(P, w=8, d=5, ph=3.2, stage='full', lit=False, tiers=1, seed=1, openFron
     if stage == 'plinth':
         for i in range(3): box(P, 0.35, 0.3, 4 + rnd() * 2, 'raw', -w / 2 + 1 + i * 0.4, base + 0.15 + (i % 2) * 0.3, 0)
         return
-    fin = stage in ('full', 'open'); colM = 'lacR' if fin else 'raw'
+    fin = stage in ('full', 'open'); colM = LC if fin else 'raw'
     bays = 3 if through else max(3, round(w / 2.2)); xs = [-w / 2 + 0.2 + i * (w - 0.4) / bays for i in range(bays + 1)]
     zs = [-d / 2 + 0.2, d / 2 - 0.2]
     for x in xs:
         for z in zs: cyl(P, 0.16, 0.17, ph, colM, x, FL + ph / 2, z, top=False); cyl(P, 0.21, 0.24, 0.16, 'drum', x, FL + 0.08, z)
-    for z in zs: box(P, w + 0.2, 0.3, 0.28, 'painted' if fin else 'raw', 0, FL + ph - 0.15, z)
-    for x in (xs[0], xs[-1]): box(P, 0.28, 0.3, d, 'painted' if fin else 'raw', x, FL + ph - 0.15, 0)
+    for z in zs: box(P, w + 0.2, 0.3, 0.28, PT if fin else 'raw', 0, FL + ph - 0.15, z)
+    for x in (xs[0], xs[-1]): box(P, 0.28, 0.3, d, PT if fin else 'raw', x, FL + ph - 0.15, 0)
     if stage in ('frame', 'half'):  # scaffold poles and lashed ledgers along the front
         x = -w / 2 - 0.5
         while x <= w / 2 + 0.6: cyl(P, 0.05, 0.05, ph + 2.2, 'raw', x, FL + (ph + 2.2) / 2, d / 2 + 0.9, 6); x += 1.6
         for yy in (1.4, 2.8, ph + 1.0): box(P, w + 1.4, 0.08, 0.08, 'raw', 0, FL + yy, d / 2 + 0.9)
         box(P, w + 1.4, 0.06, 0.6, 'raw', 0, FL + 2.8, d / 2 + 0.7)
     if stage == 'frame': return
-    if stage != 'open' and not through: box(P, w - 0.4, ph - 0.3, 0.2, 'plaster', 0, FL + (ph - 0.3) / 2, -d / 2 + 0.2)
+    if stage != 'open' and not through: box(P, w - 0.4, ph - 0.3, 0.2, PL, 0, FL + (ph - 0.3) / 2, -d / 2 + 0.2)
     if stage != 'open' and through:
         for sg in (-1, 1):
-            a = xs[2] + 0.17; b = w / 2 - 0.2; box(P, b - a, ph - 0.3, 0.2, 'plaster', sg * (a + b) / 2, FL + (ph - 0.3) / 2, -d / 2 + 0.2)
+            a = xs[2] + 0.17; b = w / 2 - 0.2; box(P, b - a, ph - 0.3, 0.2, PL, sg * (a + b) / 2, FL + (ph - 0.3) / 2, -d / 2 + 0.2)
     for sx in ([-1] if stage == 'half' else [] if stage == 'open' else [-1, 1]):
-        box(P, 0.2, ph - 0.3, d - 0.4, 'plaster', sx * (w / 2 - 0.2), FL + (ph - 0.3) / 2, 0)
+        box(P, 0.2, ph - 0.3, d - 0.4, PL, sx * (w / 2 - 0.2), FL + (ph - 0.3) / 2, 0)
     if stage == 'full':
         for i in range(bays):
             if openFront and 0 < i < bays - 1: continue
@@ -225,15 +261,17 @@ def hall(P, w=8, d=5, ph=3.2, stage='full', lit=False, tiers=1, seed=1, openFron
             for t in range(3): box(P, 0.14 + 0.08 * t, 0.07, 0.14, 'brkG' if t % 2 else 'brk', bx, FL + ph + 0.04 + 0.075 * t, d / 2 - 0.2 + 0.1 * t)
             bx += w / (bays * 2)
     RY = FL + ph + 0.22
-    if stage in ('half', 'full'): box(P, w + 0.1, 0.34, d + 0.1, 'plaster', 0, FL + ph + 0.06, 0)  # a lid over the beam line
+    if stage in ('half', 'full'): box(P, w + 0.1, 0.34, d + 0.1, PL, 0, FL + ph + 0.06, 0)  # a lid over the beam line
     if tiers == 2 and stage == 'full':
         roof(P, w, d, RY, ex=1.0, rise=0.5, ridgeIn=1.0)
         w2, d2, y2, h2 = w * 0.62, d * 0.62, RY + 0.45, ph * 0.55
-        box(P, w2, h2, d2, 'plaster', 0, y2 + h2 / 2, 0); plane(P, w2 * 0.8, h2 * 0.7, 'doorLit' if lit else 'door', 0, y2 + h2 / 2, d2 / 2 + 0.01)
+        box(P, w2, h2, d2, PL, 0, y2 + h2 / 2, 0); plane(P, w2 * 0.8, h2 * 0.7, 'doorLit' if lit else 'door', 0, y2 + h2 / 2, d2 / 2 + 0.01)
         for x, z in ((-1, -1), (1, -1), (-1, 1), (1, 1)): cyl(P, 0.13, 0.13, h2, 'lacR', x * w2 / 2, y2 + h2 / 2, z * d2 / 2)
         roof(P, w2, d2, y2 + h2 + 0.15, ex=0.9, rise=1.6)
     else:
-        roof(P, w, d, RY, rise=min(2.4, 0.3 * (w + d) / 2 + 0.6), rows=0.35 if stage == 'half' else 1, lite=lite)
+        top = roof(P, w, d, RY, rise=min(2.4, 0.3 * (w + d) / 2 + 0.6), rows=0.35 if stage == 'half' else 1, lite=lite)
+        if dr.get('mark') and top: ridge_mark(P, dr['mark'], top, dr.get('markC', '#c9a55a'), w, d, FL, ph)
+    TILE[0], TILE[1] = 'tile', 'tileM'
 
 # ---- the paifang (kit.js paifang()): an open ceremonial gateway of three bays
 def paifang(P, w=7, h=4.6, stage='full', **_):

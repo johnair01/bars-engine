@@ -13,7 +13,15 @@
    "ph": 2.3,
    "stage": "full",
    "through": false,
-   "openFront": false
+   "openFront": false,
+   "dress": {
+    "wall": "#78c0c0",
+    "roof": "#2c696c",
+    "beam": "#2f9e9e",
+    "column": "#266e6e",
+    "mark": "orb",
+    "markC": "#e6c36a"
+   }
   }
  ],
  "camera": {
