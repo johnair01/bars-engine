@@ -5,24 +5,23 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { manifest, CHAR_BASE, loadGLB, stand, bakeShared } from '../core.js';
-import { MOVE, vertical, motion, cameraRig, touchStick, forgetKeysOnBlur } from '/sect/heaven/move.js';
+import { MOVE, CAM, vertical, motion, cameraRig, touchStick, forgetKeysOnBlur } from '/sect/heaven/move.js';
 import { pine, RND } from '/sect/heaven/kit.js';
 import * as H from './hearth.js';
 import { buildHall, buildLantern, buildStakes, mats } from './build.js';
 
 const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search);
 if (Q.get('clean')) document.body.classList.add('clean');
-const PLAYER = Q.get('player') || 'fixture-player', KEY = 'first-hearth.v1.' + PLAYER;
+const PLAYER = Q.get('player') || 'fixture-player', KEY = 'first-hearth.v2.' + PLAYER;
 const PLOTS = [{ id: 'plot-a', x: 0, z: 0, half: 6, name: 'the first plot' }, { id: 'plot-b', x: 16, z: -2, half: 5, name: 'the second plot' }];
 const SPAWN = { x: 0, z: 10.5, heading: Math.PI };
-const SIZE_WORD = { small: 'Small', middle: 'Middle', large: 'Large' };
 const ls = { get: () => { try { return localStorage.getItem(KEY); } catch (_) { return null; } }, set: v => { try { localStorage.setItem(KEY, v); } catch (_) { /* private mode: play on, unsaved */ } },
   del: () => { try { localStorage.removeItem(KEY); } catch (_) { /* nothing to clear */ } } };
 if (Q.get('reset')) ls.del();
 let store = H.load(ls.get(), PLAYER);
 const persist = () => ls.set(H.save(store));
 const hand = H.fixtureHand(PLAYER), earned = H.fixtureEarned();
-const state = { mode: 'view', raising: false, errors: [], quest: null, pick: null, picked: null, tray: null, lastLine: '', walking: false };
+const state = { mode: 'view', raising: false, errors: [], quest: null, pick: null, answers: {}, suggested: {}, step: 0, turn: 's', tray: null, lastLine: '', walking: false };
 
 // ---- scene: a meadow, two plots, pines at the edge ------------------------------------------------------------------
 const R = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: !!Q.get('clean') }); R.setPixelRatio(Math.min(devicePixelRatio, 2)); R.setSize(innerWidth, innerHeight);
@@ -66,6 +65,13 @@ const last = () => { const l = creations(); return l[l.length - 1] || null; };
 const input = { keys: new Set(), stick: null, jump: false }; forgetKeysOnBlur(input); touchStick(input, $('stickBase'), $('stickKnob'));
 addEventListener('keydown', e => { if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return; const k = e.key.toLowerCase(); input.keys.add(k); if (k === ' ') { input.jump = true; e.preventDefault(); } if (k.startsWith('arrow')) e.preventDefault(); });
 addEventListener('keyup', e => input.keys.delete(e.key.toLowerCase()));
+// run, jump and zoom while walking: Shift/Space/wheel/Q,E on a keyboard; Run (tap to keep running, again to stop), Jump and +/- on a phone. Pinch and wheel go through OrbitControls.
+const zoomBy = f => { if (!rig) return; rig.dist = Math.min(CAM.max, Math.max(CAM.min, rig.dist * f)); rig.hands = 0; };
+{ const run = $('runBtn'), jump = $('jumpBtn');
+  run.addEventListener('pointerdown', e => { e.preventDefault(); input.run = !input.run; run.setAttribute('aria-pressed', input.run); });
+  jump.addEventListener('pointerdown', e => { e.preventDefault(); input.jump = true; });
+  $('zoomIn').addEventListener('pointerdown', e => { e.preventDefault(); zoomBy(0.75); }); $('zoomOut').addEventListener('pointerdown', e => { e.preventDefault(); zoomBy(1.33); });
+  addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (state.mode === 'walk' && !/INPUT|TEXTAREA/.test((e.target || {}).tagName || '')) { if (k === 'e' || k === '=' || k === '+') zoomBy(0.75); if (k === 'q' || k === '-') zoomBy(1.33); } }); }
 let walker = null, rig = null; const WALKER = Q.get('char') || 'tripo-warrior', FIG_H = 1.7;
 async function makeWalker() {
   const man = (await manifest()).characters.find(c => c.key === WALKER), { gltf } = await loadGLB(CHAR_BASE + man.file);
@@ -104,7 +110,7 @@ function playerDir() {
   if (input.stick) { sx += input.stick.x; sy += input.stick.y; }
   const L = Math.hypot(sx, sy); if (L > 1) { sx /= L; sy /= L; }
   const a = Math.atan2(cam.position.x - orbit.target.x, cam.position.z - orbit.target.z), fx = -Math.sin(a), fz = -Math.cos(a);
-  return { dir: { x: fx * sy - fz * sx, z: fz * sy + fx * sx }, running: input.keys.has('shift') };
+  return { dir: { x: fx * sy - fz * sx, z: fz * sy + fx * sx }, running: input.keys.has('shift') || !!input.run || (input.stick && Math.hypot(input.stick.x, input.stick.y) > 0.93) };
 }
 const insideOf = () => { if (!walker) return null; const P = walker.A.position;
   for (const h of halls.values()) if (h.P.isInside(P.x, P.z) && P.y > H.layout(h.L.params).floorY - 0.15) return h; return null; };
@@ -125,7 +131,7 @@ function routeTo(h, dest) { // dest: 'door' | 'centre'; from wherever the walker
   const gx = (L.gate[0] + L.gate[1]) / 2, hw = L.plinth.x1 + 1.3, front = L.reach.z1 + 1.6;
   if (lz < L.reach.z1 + 0.6) { const side = lx >= 0 ? 1 : -1; wp.push([side * hw, lz]); wp.push([side * hw, front]); } // round the hall's side to its front
   wp.push([gx, front]); wp.push(L.entry); wp.push([gx, L.inside.z1 - 0.6]);
-  if (dest === 'centre') wp.push([gx, 0]);
+  if (dest === 'centre') wp.push([gx, (0.7 + L.inside.z1) / 2]);   // in front of the heart, which holds the centre
   return wp.map(([a, b]) => { const [x, z] = F.toWorld(a, b); return { x, z }; });
 }
 function pathStep(dt) { // one frame of the autopilot; returns true when it has arrived
@@ -147,31 +153,64 @@ async function walkInTo(id, dest = 'centre', opts = {}) {
 // ---- the hand and the plan: Assembly ------------------------------------------------------------------------------------
 const lineEl = $('line'); let lineT = 0;
 function say(t, ms = 6000) { state.lastLine = t; lineEl.textContent = t; lineEl.classList.add('on'); clearTimeout(lineT); lineT = setTimeout(() => lineEl.classList.remove('on'), ms); }
-const WHY = { 'not-a-wish': 'Only a wish can lie on a plan.', 'not-yours': 'That one is not yours.', 'same-as-source': 'That is the plan you wrote down. Change the size or the door so it is a new hall.',
-  invalid: 'That hall will not fit on this plot with its stair. Pick a smaller size or turn the door.', occupied: 'A hall already stands on this plot.', 'size-out-of-bounds': 'That size is not on the plan.', 'door-out-of-bounds': 'That door is not on the plan.' };
+const WHY = { 'not-a-wish': 'Only a wish can lie on a plan.', 'not-yours': 'That one is not yours.', 'same-as-source': 'That is the hall you wrote down. Change one answer so it is a new hall.',
+  invalid: 'That hall will not fit on this plot with its stairs. Pick a smaller one or turn the door.', occupied: 'A hall already stands on this plot.' };
+const PLAN = H.HALL_RECIPE_2;
+const plotNow = () => PLOTS[creations().length >= 1 ? 1 : 0];
+const recipeNow = () => creations().length >= 1 ? store.bars[creations()[0].inscribedRecipeId] : PLAN;
+function startMoves(quest, from = {}) { state.quest = quest; state.answers = { ...from }; state.suggested = {}; state.step = Object.keys(from).length;
+  state.turn = from.showUp || quest.starts.door || 's'; state.tray = 'moves'; preview(); render(); }
 function layWish(id) {
-  const w = hand.find(x => x.id === id), r = H.compose(w, H.HALL_RECIPE, PLAYER);
+  const w = hand.find(x => x.id === id), r = H.compose(w, PLAN, PLAYER);
   if (!r.ok) { say(r.line || WHY[r.why] || 'That does not go on this plan.'); const el = document.querySelector(`[data-wish="${id}"]`); if (el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); } return r; }
-  state.quest = r.quest; state.picked = { ...r.quest.starts }; state.pick = null; say('The wish lies on the plan. It has turned the plan toward ' + (r.quest.steered.map(s => s.why).join(' and ') || 'your own choosing') + '.');
-  showStakes(); render(); return r;
+  state.pick = null; startMoves(r.quest);
+  say('The wish lies on the plan. Five moves raise the hall; each answer changes it.'); return r;
 }
-let stakes = null;
-function showStakes() { if (stakes) { scene.remove(stakes); stakes = null; } const p = state.picked; if (!p || state.raising) return;
-  const plot = PLOTS[creations().length >= 1 ? 1 : 0]; stakes = buildStakes(plot, p, H.fitsPlot(plot, p)); scene.add(stakes); lookAtPlot(plot); }
-function choose(k, v) { state.picked = { ...state.picked, [k]: v }; showStakes(); render(); }
 
-// Manifestation: the hall rises in four stages, each a real stage of kit.js hall()
-async function raiseHall(params) {
-  const second = creations().length >= 1, plot = PLOTS[second ? 1 : 0];
-  const recipe = second ? store.bars[creations()[0].inscribedRecipeId] : H.HALL_RECIPE, quest = second ? H.questFromRecipe(recipe, PLAYER).quest : state.quest;
-  const r = H.raise(store, { owner: PLAYER, plot, quest, recipe, params, at: Date.now() });
-  if (!r.ok) { say(WHY[r.why] || 'The plan will not raise that.'); return r; }
-  persist(); state.tray = null; state.raising = true; if (stakes) { scene.remove(stakes); stakes = null; } render();
-  lookAtPlot(plot, { span: 11 });
+// ---- the five Basic Moves: one card each, one tap each (pass first-hearth-moves-1_2026-12-01) -----------------------------
+// Wake Up sets the stone, Open Up the opening, Clean Up the heart, Grow Up the size, Show Up the facing and the raise. Nothing
+// is lit on Wake Up; Open Up, Grow Up and the door show a ghost the player still taps (recorded suggested: true). Rest here
+// keeps the stage reached. The preview only reads layout(); only Raise and Rest here write.
+const SCALE_OF = Object.fromEntries(Object.entries(H.SCALE).map(([k, v]) => [v, k]));
+const ghostOf = key => key === 'openUp' ? state.quest.starts.opening : key === 'growUp' ? SCALE_OF[state.quest.starts.size] : key === 'showUp' ? state.quest.starts.door : null;
+const walked = () => H.walkMoves({ owner: PLAYER, quest: state.quest, answers: state.answers, suggested: state.suggested, at: Date.now() });
+let previewG = null, stakes = null;
+function clearPreview() { if (previewG) { scene.remove(previewG); previewG = null; } if (stakes) { scene.remove(stakes); stakes = null; } }
+function preview() { clearPreview(); if (!state.quest || state.raising) return;
+  const plot = plotNow(), w = walked(), p = { ...w.params, door: state.turn || w.params.door }, n = w.bars.length;
+  stakes = buildStakes(plot, p, H.fitsPlot(plot, p)); scene.add(stakes);
+  if (n) { previewG = buildHall(plot, p, H.STAGE_AFTER[n]); scene.add(previewG); }
+  lookAtPlot(plot, { span: 13 }); }
+function answer(key, a) {
+  state.answers[key] = a; state.suggested[key] = a === ghostOf(key);
+  const order = H.MOVES.map(m => m.key); for (const k of order.slice(order.indexOf(key) + 1)) if (k !== 'showUp') delete state.answers[k]; // a changed answer orphans the later ones
+  state.step = order.indexOf(key) + 1; preview(); render();
+}
+function back() { const order = H.MOVES.map(m => m.key); if (state.step > 0) { state.step--; delete state.answers[order[state.step]]; } preview(); render(); }
+function restHere() {
+  const w = walked(), r = H.rest(store, { owner: PLAYER, plot: plotNow(), quest: state.quest, moves: w.bars, at: Date.now() });
+  if (!r.ok) { say(WHY[r.why] || 'Not here.'); return r; }
+  persist(); state.tray = null; state.quest = null; clearPreview(); mountRest(r.rest);
+  say(w.bars.length ? 'The hall rests as it stands. It is a whole place; come back to it when you like.' : 'The plot rests, staked out. Come back to it when you like.'); render(); return r;
+}
+const rests = new Map(); // plot id -> group
+function mountRest(rs) { const plot = PLOTS.find(p => p.id === rs.plotId); if (rests.has(plot.id)) scene.remove(rests.get(plot.id));
+  const g = H.STAGE_AFTER[rs.moveIds.length] === 'none' ? buildStakes(plot, rs.params, true) : buildHall(plot, rs.params, rs.stage); scene.add(g); rests.set(plot.id, g); }
+function goOn() { const rs = store.rests && store.rests[plotNow().id]; if (!rs) return; scene.remove(rests.get(rs.plotId)); rests.delete(rs.plotId); startMoves(rs.quest, rs.answers); }
+
+// Manifestation: the five move BARs and the raise; the hall finishes rising from the stage the preview reached
+async function raiseHall() {
+  state.answers.showUp = state.turn; state.suggested.showUp = state.turn === ghostOf('showUp');
+  const w = walked(); if (!w.ok) { say('That answer is not on the plan.'); return w; }
+  const second = creations().length >= 1, plot = plotNow(), recipe = recipeNow();
+  const r = H.raise(store, { owner: PLAYER, plot, quest: state.quest, recipe, params: w.params, moves: w.bars, at: Date.now() });
+  if (!r.ok) { delete state.answers.showUp; say(WHY[r.why] || 'The plan will not raise that.'); return r; }
+  persist(); state.tray = null; state.raising = true; clearPreview(); if (rests.has(plot.id)) { scene.remove(rests.get(plot.id)); rests.delete(plot.id); } render();
+  lookAtPlot(plot, { span: 12 });
   const c = r.creation, fast = !!Q.get('fast');
-  for (const stage of ['plinth', 'frame', 'half']) { mountHall(c, stage); await new Promise(res => setTimeout(res, fast ? 30 : 1100)); }
+  for (const stage of ['frame', 'half']) { mountHall(c, stage); await new Promise(res => setTimeout(res, fast ? 30 : 900)); }
   mountHall(c, 'full'); state.raising = false; state.quest = null; render();
-  say(second ? 'A second shelter stands, raised from your own plan. The first hall is where you left it.' : 'Your hall stands. Walk in.');
+  say((second ? 'A second hall stands, raised from your own plan. The first is where you left it. ' : 'Your hall stands. ') + 'It is ' + H.kindOf(c.params) + '.');
   return r;
 }
 
@@ -180,46 +219,55 @@ function hang() { const h = insideOf() || halls.get(last().id), c = store.creati
   if (!r.ok) { say(r.line || 'Not here.'); return r; } persist(); mountHall(c, 'full'); say('The lantern hangs from the beam. It was earned by a kept agreement, so nothing was spent.'); render(); return r; }
 function writeDown() { const h = insideOf(); if (!h) { say('Step inside first: the plan is written in the hall.'); return null; }
   const r = H.inscribe(store, h.id, PLAYER, Date.now()); if (!r.ok) { say(r.line || 'Not now.'); return r; } persist();
-  say(r.fresh ? 'The plan is written down. Your wish’s words stay with you.' : 'The plan is already written down.'); render(); return r; }
-function openSecond() { const first = creations()[0], plan = store.bars[first.inscribedRecipeId]; state.picked = { ...plan.used }; state.tray = 'second'; showStakes(); render(); }
+  say(r.fresh ? 'The plan is written down. Your wish’s words stay with you, and so does what stirred.' : 'The plan is already written down.'); render(); return r; }
+function openSecond() { const first = creations()[0], plan = store.bars[first.inscribedRecipeId]; startMoves(H.questFromRecipe(plan, PLAYER).quest); }
 
 // ---- the tray and the buttons ---------------------------------------------------------------------------------------------
 const tray = $('tray'), acts = $('acts');
-const chooser = () => `<div class="choose"><label>Size</label>${H.SIZE_ORDER.map(s => `<button class="btn" type="button" data-size="${s}" aria-pressed="${state.picked.size === s}">${SIZE_WORD[s]}</button>`).join('')}</div>
-  <div class="choose"><label>Door faces</label>${H.DOORS.map(d => `<button class="btn" type="button" data-door="${d}" aria-pressed="${state.picked.door === d}">${H.DOOR_WORD[d][0].toUpperCase() + H.DOOR_WORD[d].slice(1)}</button>`).join('')}</div>`;
+function moveCard() {
+  const m = H.MOVES[state.step], k = m && m.key, g = k && ghostOf(k), w = walked(), kind = w.bars.length ? H.kindOf({ ...w.params, door: state.turn }) : '';
+  const opt = (a, label, extra = '') => `<button class="btn ans${a === g ? ' ghost' : ''}" type="button" data-move="${k}" data-a="${a}" ${extra}>${label}</button>`;
+  let body = '';
+  if (k === 'wakeUp') body = `<div class="stones">${H.ELEMENT_ORDER.map(e => `<button class="stone" type="button" data-move="wakeUp" data-a="${e}" style="--c:${H.ELEMENTS[e].stone}"><i></i>${H.ELEMENTS[e].gloss}</button>`).join('')}</div>
+    <div class="row">${opt('bare', H.ELEMENTS.bare.gloss)}</div>`;
+  else if (k === 'openUp') body = `<div class="row">${H.OPENING_ORDER.map(o => opt(o, H.OPENING_WORD[o])).join('')}</div>`;
+  else if (k === 'cleanUp') body = `<div class="row">${H.cleanOptions(state.answers.wakeUp).map(o => opt(o.id, `${o.name}: ${H.HEARTS[o.to]}`)).join('')}</div>`;
+  else if (k === 'growUp') body = `<div class="row">${Object.keys(H.SCALE).map(s => opt(s, H.SCALE_WORD[s])).join('')}</div>`;
+  else if (k === 'showUp') body = `<div class="row"><button class="btn" type="button" id="turn">Turn the door: ${H.DOOR_WORD[state.turn]}</button><button class="btn warm" type="button" id="raise">Raise</button></div>`;
+  return `<h2>${m.name} <small>${state.step + 1} of 5</small></h2><p class="ask">${m.ask}</p>${body}
+    <div class="row foot">${state.step ? '<button class="btn quiet" type="button" id="back">Back</button>' : ''}<button class="btn quiet" type="button" id="rest">Rest here</button>${kind ? `<span class="kind">${kind}</span>` : ''}</div>`;
+}
 function render() {
   const cs = creations(), first = cs[0], second = cs[1], inside = insideOf(), here = inside && store.creations[inside.id];
+  const resting = store.rests && store.rests[plotNow().id];
   let t = '';
-  if (!first && !state.raising) {
-    if (!state.quest) t = `<h2>Your hand</h2><p>Drag a wish onto the plan. Or tap a wish, then tap the plan.</p><div class="row">${hand.map(w => `<button class="card wish" type="button" data-wish="${w.id}" aria-pressed="${state.pick === w.id}"><b>A wish</b>${w.text}</button>`).join('')}
-      <div class="card plan" id="plan" role="button" tabindex="0"><b>${H.HALL_RECIPE.title}</b>A plan that raises a place. Lay a wish here.</div></div>`;
-    else t = `<h2>${state.quest.title}</h2><div class="card quest"><b>The wish and the plan, together</b>${state.quest.steered.map(s => s.why).join('; ') || 'Your own choosing'}. Nothing is spent.</div>${chooser()}
-      <div class="row"><button class="btn warm" type="button" id="raise">Raise it</button><button class="btn" type="button" id="back" style="background:transparent;color:var(--ink);border-color:var(--ink)">Take the wish back</button></div>`;
-  } else if (state.tray === 'second' && !state.raising) {
-    t = `<h2>Raise a shelter from your plan</h2><div class="card quest"><b>The hall as I raised it</b>Same constructor, your values. Change a size or a door and raise it on the second plot. The first hall stays.</div>${chooser()}
-      <div class="row"><button class="btn warm" type="button" id="raise">Raise it</button><button class="btn" type="button" id="close" style="background:transparent;color:var(--ink);border-color:var(--ink)">Not yet</button></div>`;
-  }
-  tray.innerHTML = t; tray.classList.toggle('on', !!t); document.body.classList.toggle('tray-open', !!t);
+  if (state.tray === 'moves' && state.quest && !state.raising) t = moveCard();
+  else if (!first && !state.raising && !resting) t = `<h2>Your hand</h2><p>Drag a wish onto the plan. Or tap a wish, then tap the plan.</p><div class="row">${hand.map(w => `<button class="card wish" type="button" data-wish="${w.id}" aria-pressed="${state.pick === w.id}"><b>A wish</b>${w.text}</button>`).join('')}
+      <div class="card plan" id="plan" role="button" tabindex="0"><b>${PLAN.title}</b>A plan that raises a place. Lay a wish here.</div></div>`;
+  tray.innerHTML = t; tray.classList.toggle('on', !!t); tray.classList.toggle('moves', state.tray === 'moves'); document.body.classList.toggle('tray-open', !!t);
   const b = [];
-  if (!state.raising && first && !state.tray) {
-    const target = second || first;
-    if (!inside || inside.id !== target.id) b.push(`<button class="btn warm" type="button" id="walkin">Walk me ${second ? 'to the new hall' : 'in'}</button>`);
-    if (second && (!inside || inside.id !== first.id)) b.push(`<button class="btn" type="button" id="walkfirst">Walk me to the first hall</button>`);
-    if (here && !here.placed['beam-hook']) b.push(`<button class="btn" type="button" id="hang">Hang it here</button>`);
-    if (here && here.id === first.id && !first.inscribedRecipeId) b.push(`<button class="btn warm" type="button" id="write">Write down how you built this</button>`);
-    if (first.inscribedRecipeId && !second) b.push(`<button class="btn warm" type="button" id="again">Raise a second shelter</button>`);
+  if (!state.raising && state.tray !== 'moves') {
+    if (resting) b.push(`<button class="btn warm" type="button" id="goon">Go on building</button>`);
+    if (first) {
+      const target = second || first;
+      if (!inside || inside.id !== target.id) b.push(`<button class="btn warm" type="button" id="walkin">Walk me ${second ? 'to the new hall' : 'in'}</button>`);
+      if (second && (!inside || inside.id !== first.id)) b.push(`<button class="btn" type="button" id="walkfirst">Walk me to the first hall</button>`);
+      if (here && !here.placed['beam-hook']) b.push(`<button class="btn" type="button" id="hang">Hang it here</button>`);
+      if (here && here.id === first.id && !first.inscribedRecipeId) b.push(`<button class="btn warm" type="button" id="write">Write down how you built this</button>`);
+      if (first.inscribedRecipeId && !second && !resting) b.push(`<button class="btn warm" type="button" id="again">Raise a second hall</button>`);
+    }
   }
   acts.innerHTML = b.join('');
-  const P = walker && walker.A.position; $('where').textContent = state.raising ? 'The hall is rising…' : !first ? 'The meadow. Two plots, nothing built.' : here ? (here.id === first.id ? 'Inside your first hall' : 'Inside the second hall') : P && P.x > 8 ? 'The second plot' : 'The first plot';
+  const P = walker && walker.A.position; $('where').textContent = state.raising ? 'The hall is rising…' : state.tray === 'moves' ? 'Building on ' + plotNow().name : !first ? (resting ? 'The first plot, resting' : 'The meadow. Two plots, nothing built.') : here ? (here.id === first.id ? 'Inside your first hall' : 'Inside the second hall') : P && P.x > 8 ? 'The second plot' : 'The first plot';
 }
 tray.addEventListener('click', e => { const t = e.target.closest('button, .card.plan'); if (!t) return;
   if (t.dataset.wish) { state.pick = state.pick === t.dataset.wish ? null : t.dataset.wish; render(); return; }
   if (t.id === 'plan') { if (state.pick) layWish(state.pick); else say('Pick a wish first, then tap the plan.'); return; }
-  if (t.dataset.size) return choose('size', t.dataset.size); if (t.dataset.door) return choose('door', t.dataset.door);
-  if (t.id === 'raise') raiseHall(state.picked); if (t.id === 'back') { state.quest = null; state.picked = null; if (stakes) { scene.remove(stakes); stakes = null; } render(); }
-  if (t.id === 'close') { state.tray = null; if (stakes) { scene.remove(stakes); stakes = null; } render(); } });
+  if (t.dataset.move) return answer(t.dataset.move, t.dataset.a);
+  if (t.id === 'turn') { state.turn = H.DOORS[(H.DOORS.indexOf(state.turn) + 1) % 4]; preview(); render(); return; }
+  if (t.id === 'raise') raiseHall(); if (t.id === 'back') back(); if (t.id === 'rest') restHere(); });
 acts.addEventListener('click', e => { const t = e.target.closest('button'); if (!t) return; const cs = creations();
-  if (t.id === 'walkin') walkInTo((cs[1] || cs[0]).id); if (t.id === 'walkfirst') walkInTo(cs[0].id); if (t.id === 'hang') hang(); if (t.id === 'write') writeDown(); if (t.id === 'again') openSecond(); });
+  if (t.id === 'walkin') walkInTo((cs[1] || cs[0]).id); if (t.id === 'walkfirst') walkInTo(cs[0].id); if (t.id === 'hang') hang(); if (t.id === 'write') writeDown(); if (t.id === 'again') openSecond(); if (t.id === 'goon') goOn(); });
 // the drag: a wish follows the finger and lands on the plan card
 const ghost = $('ghost'); let drag = null;
 tray.addEventListener('pointerdown', e => { const w = e.target.closest('.card.wish'); if (!w) return; drag = { id: w.dataset.wish, x: e.clientX, y: e.clientY, moved: false, html: w.innerHTML }; });
@@ -243,11 +291,12 @@ R.setAnimationLoop(() => {
 });
 const fps = ms => new Promise(res => { const f0 = frames, t0 = performance.now(); setTimeout(() => res(+((frames - f0) * 1000 / (performance.now() - t0)).toFixed(1)), ms); });
 
-window.__fh = { H, store: () => store, halls, hand, state, input, W, cam, orbit, scene, PLOTS, renderer: R, say, render, layWish, choose, raiseHall, hang, writeDown, openSecond, walkInTo, walkPath, setMode, lookAtPlot, step, fps, insideOf, routeTo, creations, persist,
+window.__fh = { H, store: () => store, halls, hand, state, input, W, cam, orbit, scene, PLOTS, renderer: R, say, render, layWish, answer, back, restHere, goOn, raiseHall, hang, writeDown, openSecond, walkInTo, walkPath, setMode, lookAtPlot, step, fps, insideOf, routeTo, creations, persist,
   get walker() { return walker; }, get rig() { return rig; },
   teleport: (x, z, heading) => { const P = walker.A.position; P.set(x, W.groundAt(x, z), z); motion(walker.A).air = false; if (heading != null) walker.heading = walker.A.rotation.y = heading; } };
 
-for (const c of creations()) mountHall(c);                                 // a reload stands every hall again, from the store
+for (const c of creations()) mountHall(c);
+for (const rs of Object.values(store.rests || {})) mountRest(rs);           // a resting plot stands at its stage again                                 // a reload stands every hall again, from the store
 $('where').textContent = 'Loading the walker…';
 makeWalker().then(() => { render();
   if (creations().length) { lookAtPlot(PLOTS[0]); } else lookAtPlot(PLOTS[0]);
