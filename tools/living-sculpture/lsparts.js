@@ -1097,3 +1097,50 @@ export function armClear(F, { margin = globalThis.DR_ARMGAP ?? 0.016, iters = 14
   if (key) { (F.armCache ||= new Map()).set(key, { L: B.shoulderL.quaternion.clone().multiply(q0.L.clone().invert()), R: B.shoulderR.quaternion.clone().multiply(q0.R.clone().invert()) }); }
   return out;
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// The skirt as one sheet of cloth (his B on lsr-slice1-look-5: round the walk panel over the forward thigh and close the
+// side gap in horse stance). The skirt bones move the cloth in columns, so a column lifted by a thigh stays a flat plate
+// past the knee, and neighbouring columns part, opening ragged holes the trousers show through. After the bones, the
+// skirt's own vertices are relaxed as cloth: each keeps its rest distance to its mesh neighbours (no tearing), falls
+// under a small gravity (a panel past the knee hangs down), stays outside the leg capsules, and the rows at the sash are
+// held where the bones put them.
+export function clothRelax(F, o = {}) {
+  const P = Object.assign({ iters: 40, g: 0.001, gap: 0.008, pin: 0.06, stiff: 1, capK: 1, liftK: 0.5, sew: 0.035 }, globalThis.DR_CLOTH || {}, o);
+  if (globalThis.DR_CLOTH === false || !F.skirtRig) return null;
+  const dr = F.dressParts.find(p => !p.trou); if (!dr) return null; const m = dr.m, L = F.lm; F.holder.updateMatrixWorld(true);
+  if (!dr.cloth) { // particles: one per welded skirt vertex, edges from the skirt's triangles
+    const keyOf = j => posKey(dr.world, j, 4000), pid = new Map(), parts = [], vOf = [];
+    const isS = j => dr.role[j] === 'skirt' || dr.role[j] === 'tail' || (dr.role[j] === 'trim' && dr.world[j * 3 + 1] < L.waistY);
+    const I = m.geometry.index.array; const used = new Set(I);
+    for (const j of used) { if (!isS(j)) continue; const k = keyOf(j); let p = pid.get(k); if (p === undefined) { p = parts.length; pid.set(k, p); parts.push({ js: [], y: dr.world[j * 3 + 1] }); } parts[p].js.push(j); vOf[j] = p; }
+    const E = new Map(); for (let t = 0; t < I.length; t += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { const pa = vOf[I[t + a]], pb = vOf[I[t + b]]; if (pa === undefined || pb === undefined || pa === pb) continue; const k = pa < pb ? pa + ',' + pb : pb + ',' + pa; if (!E.has(k)) E.set(k, [Math.min(pa, pb), Math.max(pa, pb)]); }
+    // a vertex that shares a triangle with non-skirt cloth (sash, robe) is held
+    const held = new Uint8Array(parts.length); for (let t = 0; t < I.length; t += 3) { const s = [0, 1, 2].map(c => isS(I[t + c])); if (s.some(x => x) && !s.every(x => x)) for (let c = 0; c < 3; c++) if (vOf[I[t + c]] !== undefined) held[vOf[I[t + c]]] = 1; }
+    const top = Math.max(...parts.map(p => p.y)); parts.forEach((p, k) => { if (p.y > top - P.pin) held[k] = 1; });
+    // the side slits: where two open edges of the skirt lie within `sew` of each other at rest and are not already joined,
+    // they are sewn (held at their rest distance), so a thigh pushes the cloth out instead of through the opening
+    let sewn = 0; { const cnt = new Map(); for (let t = 0; t < I.length; t += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { const pa = vOf[I[t + a]], pb = vOf[I[t + b]]; if (pa === undefined || pb === undefined || pa === pb) continue; const k = pa < pb ? pa + ',' + pb : pb + ',' + pa; cnt.set(k, (cnt.get(k) || 0) + 1); }
+      const bnd = new Set(); for (const [k, c] of cnt) if (c === 1) for (const x of k.split(',')) bnd.add(+x);
+      const nb = new Map(); for (const [a, b] of E.values()) { (nb.get(a) || nb.set(a, new Set()).get(a)).add(b); (nb.get(b) || nb.set(b, new Set()).get(b)).add(a); }
+      const near2 = (a, b) => { const A = nb.get(a) || new Set(); if (A.has(b)) return true; for (const x of A) if ((nb.get(x) || new Set()).has(b)) return true; return false; };
+      const B = [...bnd], pos = k => { const j = parts[k].js[0]; return V(dr.world[j * 3], dr.world[j * 3 + 1], dr.world[j * 3 + 2]); };
+      for (let i = 0; i < B.length; i++) { const pa = pos(B[i]); let best = -1, bd = P.sew; for (let k = 0; k < B.length; k++) { if (k === i || near2(B[i], B[k])) continue; const d = pa.distanceTo(pos(B[k])); if (d < bd) { bd = d; best = k; } }
+        if (best >= 0 && B[i] < B[best]) { E.set('s' + B[i] + ',' + B[best], [B[i], B[best]]); sewn++; } } }
+    const edges = [...E.values()].map(([a, b]) => { const ja = parts[a].js[0], jb = parts[b].js[0]; return [a, b, Math.hypot(dr.world[ja * 3] - dr.world[jb * 3], dr.world[ja * 3 + 1] - dr.world[jb * 3 + 1], dr.world[ja * 3 + 2] - dr.world[jb * 3 + 2])]; });
+    dr.cloth = { parts, edges, held, sewn }; }
+  const { parts, edges, held, sewn } = dr.cloth, n = parts.length, X = new Float32Array(n * 3), v = V();
+  for (let k = 0; k < n; k++) { const j = parts[k].js[0]; v.fromBufferAttribute(m.geometry.attributes.position, j); m.applyBoneTransform(j, v); v.applyMatrix4(m.matrixWorld); X.set([v.x, v.y, v.z], k * 3); }
+  // the trousers puff out most where a thigh is raised (horse stance), so a thigh's capsule grows with its lift from hanging
+  const caps = F.skirtRig.caps.map(c => { const a = wp(c.a), b = wp(c.b), lift = Math.min(1, Math.acos(Math.max(-1, Math.min(1, b.clone().sub(a).normalize().y * -1))) / (Math.PI / 2)), k = P.capK + (/^hip/.test(c.name) ? P.liftK * lift * lift : 0); return { a, b, r0: c.r0 * k + P.gap, r1: c.r1 * k + P.gap }; });
+  const q = V(), p = V(), ab = V();
+  for (let it = 0; it < P.iters; it++) {
+    for (let k = 0; k < n; k++) if (!held[k]) X[k * 3 + 1] -= P.g;
+    for (const [a, b, r] of edges) { const dx = X[b * 3] - X[a * 3], dy = X[b * 3 + 1] - X[a * 3 + 1], dz = X[b * 3 + 2] - X[a * 3 + 2], d = Math.hypot(dx, dy, dz) || 1e-9, c = (d - r) / d * P.stiff, wa = held[a] ? 0 : 1, wb = held[b] ? 0 : 1, ws = wa + wb; if (!ws) continue;
+      X[a * 3] += dx * c * wa / ws; X[a * 3 + 1] += dy * c * wa / ws; X[a * 3 + 2] += dz * c * wa / ws; X[b * 3] -= dx * c * wb / ws; X[b * 3 + 1] -= dy * c * wb / ws; X[b * 3 + 2] -= dz * c * wb / ws; }
+    for (let k = 0; k < n; k++) { if (held[k]) continue; p.fromArray(X, k * 3);
+      for (const c of caps) { ab.copy(c.b).sub(c.a); const t = Math.max(0, Math.min(1, p.clone().sub(c.a).dot(ab) / ab.lengthSq())); q.copy(c.a).addScaledVector(ab, t); const r = c.r0 + (c.r1 - c.r0) * t, d = p.distanceTo(q); if (d < r) p.sub(q).setLength(r).add(q); }
+      X.set([p.x, p.y, p.z], k * 3); } }
+  let moved = 0; for (let k = 0; k < n; k++) { if (held[k]) continue; v.fromArray(X, k * 3); for (const j of parts[k].js) setWorld(m, j, v); moved++; }
+  m.geometry.attributes.position.needsUpdate = true; return { n, edges: edges.length, sewn, moved };
+}
