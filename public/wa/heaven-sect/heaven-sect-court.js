@@ -108,18 +108,23 @@ WA.onInit().then(async () => {
   // The Forest Spirit is a cave spirit, never a person, and it evolves across visits (Wendell, bqp-return-visit-look-2,
   // Change it, 2026-11-30: "Gas to core to hologram to living creature to ally"; the cave's stages, content/ontology-game/
   // cave/spirit-forms.js). Stage 0 is a gas while the quest is held or offered. The first report draws it in to its core
-  // (stage 1). After that, sitting with it moves it one stage on, at most once a day (an agent's reading of "across
-  // visits", for Wendell to rule on), through hologram (2) and living creature (3) to ally (4). Each stage is a layer on the
+  // (stage 1). After that, each sitting with it (at most one a day) counts on the cave's ladder, so it moves on
+  // through hologram (2) and living creature (3) to ally (4). Each stage is a layer on the
   // map; the script shows one per player. Nothing checks or scores the player's word; a visit that is skipped costs nothing.
   const STAGE_LAYER = { 'Forest Spirit': (k) => `spirit-giver-move-it-${k}` };
   const SIT = {
+    between: 'You came and sat. I am gathering. Come again.',
     2: 'I am clearer. You can see the shape I will have.',
     3: 'I am alive now. Thank you for sitting with me.',
     4: 'I am with you. Call me when you need wood, or a witness.',
   };
   const today = () => new Date().toISOString().slice(0, 10);
   const settled = (g) => ENDINGS.some((e) => e.id === WA.player.state[g.key]);
-  const stageOf = (g) => (settled(g) ? Math.min(4, Math.max(1, Number(WA.player.state[g.key + '_stage']) || 1)) : 0);
+  // Stages follow the cave's sitting ladder (Wendell, 2026-10-18; positions sic-unfold-by-sitting, bqp-stages-follow-sitting-ladder):
+  // core at 2 sittings, hologram at 4, creature at 6, ally at 8. The report back is sitting 1 and shows the core at once
+  // (his B on bqp-return-visit-look-2: gas to core on the first report); each sit after that is one more, once a day.
+  const sitsOf = (g) => (settled(g) ? Math.max(1, Number(WA.player.state[g.key + '_sits']) || 1) : 0);
+  const stageOf = (g) => { const n = sitsOf(g); return n === 0 ? 0 : Math.min(4, Math.max(1, Math.floor(n / 2))); };
   const showFigure = (area, g) => {
     if (WA.player.state[g.key]) WA.room.hideLayer(g.mark);
     if (!STAGE_LAYER[area]) return;
@@ -141,7 +146,7 @@ WA.onInit().then(async () => {
         callback: async (popup) => {
           popup.close();
           await save(e.id);
-          if (STAGE_LAYER[area]) await save1(g.key + '_stage', 1);
+          if (STAGE_LAYER[area]) await save1(g.key + '_sits', 1);
           showFigure(area, g);
           say('bq-giver', `${g.who}${PLACEHOLDER}: ${REPLY[area][e.id]}`, 16000);
         },
@@ -159,10 +164,11 @@ WA.onInit().then(async () => {
           message: 'Press SPACE to sit with the spirit. Or walk on: nothing is lost.',
           callback: async () => {
             if (WA.player.state[g.key + '_sat'] === today()) { say('bq-giver', `${g.who}${PLACEHOLDER}: I am resting. Come back another day.`, 8000); return; }
-            const next = stageOf(g) + 1;
-            await save1(g.key + '_stage', next); await save1(g.key + '_sat', today());
+            const before = stageOf(g);
+            await save1(g.key + '_sits', sitsOf(g) + 1); await save1(g.key + '_sat', today());
             showFigure(area, g);
-            say('bq-giver', `${g.who}${PLACEHOLDER}: ${SIT[next]}`, 14000);
+            const now = stageOf(g);
+            say('bq-giver', `${g.who}${PLACEHOLDER}: ${now > before ? SIT[now] : SIT.between}`, 14000);
           },
         });
         return;
