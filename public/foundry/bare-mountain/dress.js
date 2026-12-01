@@ -262,7 +262,7 @@ function accents2(map, groundAt) {
     }
   }
   // moss: soft patches on flagstone terrace tops near their edges and on the lower stair treads' shaded corners
-  for (const s of map.solids.filter(q => q.role === 'terrace' || q.role === 'landing')) {
+  for (const s of map.solids.filter(q => (q.role === 'terrace' || q.role === 'landing') && !q.dais)) { // round 10: never on the dais, which V-1A stands below (1E.1A's stand is clean stone)
     const w = s.x1 - s.x0, d = s.z1 - s.z0, k = Math.round(w * d / 60); const tops = s.top;
     for (let i = 0; i < k; i++) {
       const edge = R() < 0.5, x = edge ? (R() < 0.5 ? s.x0 + 0.8 : s.x1 - 0.8) : s.x0 + R() * w, z = edge ? s.z0 + R() * d : (R() < 0.5 ? s.z0 + 0.8 : s.z1 - 0.8), r = 0.7 + R() * 1.3;
@@ -294,12 +294,13 @@ function faceted(w, h, d, seed, mat0) { // a box with jittered vertices: the ref
   for (let i = 0; i < p.count; i++) { p.setX(i, p.getX(i) + (r() - 0.5) * 0.35); p.setY(i, p.getY(i) + (r() - 0.5) * 0.25); p.setZ(i, p.getZ(i) + (r() - 0.5) * 0.35); }
   g.computeVertexNormals(); const m = new THREE.Mesh(g, mat0 || STONE()); m.castShadow = m.receiveShadow = true; return m;
 }
+const NT = 18 * 6 / 35; // map 1.4.0: the north terrace's top, 18 risers (bare_mountain_map.py NT)
 function gateBackdrop() { // round 6, toward 1E.1A (gaps-round6.md 1 and 2): a stair between cheek blocks up to a thick stepped portal
   const grp = new THREE.Group(), gx = 0, gz = -42.8, base = 2.5, t = textures(), cut = mat('cut6', t.limestone, { color: 0xdfe0ea });
   const blk = (w, h, d, x, y, z, m = cut) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); metreUV(o.geometry, w, h, d); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; grp.add(o); return o; };
   // round 7 (his A on efx-dressed-look-8): the gate sits on the north terrace, its stair foot at the terrace's back edge (z -30)
   // so the gate stair carries on where S5 lands; a foundation fills the 6 m under it down to the ground
-  blk(34, 3.75, 17.5, gx, -1.875, gz - 0.75); blk(34.3, 0.12, 17.8, gx, 0.02, gz - 0.75, GOLD()); // map 1.3.0: T-gate, z -30..-58
+  blk(34, NT / 1.6, 17.5, gx, -NT / 3.2, gz - 0.75); blk(34.3, 0.12, 17.8, gx, 0.02, gz - 0.75, GOLD()); // T-gate, z -30..-58, from the ground up to the north terrace (map 1.4.0: L3)
   // the platform: two cheek blocks either side of the stair and a deck behind it, all cut stone with a gold line under the coping
   for (const sx of [-1, 1]) { blk(10, base, 16, gx + sx * 12, base / 2, gz); blk(10.3, 0.4, 16.3, gx + sx * 12, base + 0.2, gz); blk(10.32, 0.1, 16.32, gx + sx * 12, base - 0.15, gz, GOLD()); }
   blk(14, base, 8.5, gx, base / 2, gz - 3.75);
@@ -326,7 +327,7 @@ function gateBackdrop() { // round 6, toward 1E.1A (gaps-round6.md 1 and 2): a s
     grp.add(bonsai(gx + sx * 14.5, base + 0.4, gz + 5.5, 1.3));
     grp.add(bigLantern(gx + sx * 7.6, 0, gz + 8.6, 1.6));
   }
-  grp.scale.setScalar(1.6); grp.position.set(gx * (1 - 1.6), 6, gz * (1 - 1.6)); // round 7: on the terrace (L6) // the gate stands larger than the first round drew it
+  grp.scale.setScalar(1.6); grp.position.set(gx * (1 - 1.6), NT, gz * (1 - 1.6)); // on the north terrace (map 1.4.0: L3, his B on efx-dressed-look-10) // the gate stands larger than the first round drew it
   return grp;
 }
 function bigLantern(x, y, z, k = 1) { // round 6 (gaps-round6.md 4): a chunky stone lantern, a lit box under a stone hat, knee to waist high
@@ -441,6 +442,7 @@ function fallsBehindGate() { // round 6 (gaps-round6.md 5): stacked cliff pillar
     const f2 = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 52), m); f2.position.set(sx * 20, 24, -80.2); grp.add(f2);
     for (const [x, sc] of [[sx * 26, 26], [sx * 20, 14]]) { const mist = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudPuff(), transparent: true, opacity: 0.85, fog: false })); mist.scale.set(sc, sc * 0.35, 1); mist.position.set(x, -4, -78); grp.add(mist); }
   }
+  grp.position.y = NT - 6; // map 1.4.0: the cliffs and aqueducts drop with the gate, so they frame it as they did at L6
   const tick = () => { t.offset.y -= 0.012; requestAnimationFrame(tick); }; tick(); return grp;
 }
 function practitioners() { // eight robed figures at stance round the arena's gold ring, facing the centre, each with a raised forearm
@@ -500,6 +502,8 @@ function ashlar(map) {
   add(st, 'z', st.z1, st.x0, st.x1, 0, st.top, 1); add(st, 'x', st.x1, nw.z1, st.z1, 0, st.top, 1);
   add(nw, 'z', nw.z1, nw.x0, nw.x1 - 0.3, 0, nw.top, 1); add(ne, 'z', ne.z1, ne.x0 + 0.3, ne.x1, 0, ne.top, 1); // map 1.2.0: the wings either side of the gate stair
   add(tr, 'z', tr.z1, tr.x0, tr.x1, 0, tr.top, 1); add(tr, 'x', tr.x0, nw.z1, tr.z1, 0, tr.top, -1);
+  // map 1.4.0: stillness and traversal stand 17 risers over the lowered north terrace; their walls above it get the same courses
+  const l6 = id('L6x'); add(st, 'x', st.x1, st.z0, nw.z1, nw.top, st.top, 1); add(tr, 'x', tr.x0, tr.z0, nw.z1, nw.top, tr.top, -1); add(l6, 'x', l6.x0, l6.z0, l6.z1, nw.top, l6.top, -1);
   add(su, 'z', su.z1, su.x0, su.x1, tr.top, su.top, 1); add(su, 'x', su.x0, su.z0, su.z1, tr.top, su.top, -1);
   const list = [];
   for (const f of faces) { const rows = Math.round((f.y1 - f.y0) / 1.25), rh = (f.y1 - f.y0) / rows;

@@ -95,13 +95,13 @@ def stair(id, across, start, axis, y0, flights=(18, 17)):
 # ---- footprint and levels ------------------------------------------------------------------------------------------
 BOUNDS = {'x0': -42, 'z0': -58, 'x1': 42, 'z1': 30}   # 84 x 88 m: 1E.3's 84 x 60 m (basis: bible) plus 28 m north for the gate (map 1.3.0, his A on efx-dressed-look-9)
 slab('ground', -42, -30, 42, 30, 0.0, 'floor')
-slab('T-still', -42, -30, -16, -8, H, 'terrace', level='L6')
+slab('T-still', -42, -27.3, -16, -8, H, 'terrace', level='L6')  # map 1.4.0: its back 2.7 m strip is now the ramp R4
 # map 1.2.0 (Wendell's A on efx-dressed-look-7, 2026-12-01): the north terrace opens in the middle for a broad stair up to
 # the gate, as 1E.1A draws it. The terrace is now a west wing, an east wing and a back strip behind the stairwell.
 GS = (-4.0, 4.0)       # the gate stair's width on x: 8 m, two primary widths (basis: interpreted, 1E.1A's broad stair)
 slab('T-north-w', -16, -30, GS[0], -22, NT, 'terrace', level='L3')
 slab('T-north-e', GS[1], -30, 16, -22, NT, 'terrace', level='L3')
-slab('T-trav', 16, -30, 42, -8, H, 'terrace', level='L6')
+slab('T-trav', 16, -24.3, 42, -8, H, 'terrace', level='L6')  # map 1.4.0: its back strip is now the folded ramp R5, L5, R6
 slab('T-summit', 32, -30, 42, -20, 2 * H, 'terrace', level='L12')
 
 # ---- the arena: 24 m across (1E.3), one riser above the court so its edge reads ---------------------------------
@@ -118,17 +118,28 @@ end = stair('S2', (-22, -18), -4.4, '-x', 0.0)         # north apron up to still
 assert abs(end - (-16.0)) < 1e-6, end
 end = stair('S3', (-22, -18), 4.4, '+x', 0.0)          # north apron up to traversal
 assert abs(end - 16.0) < 1e-6, end
-end = stair('S4', (-26, -22), 20.4, '+x', H)           # traversal up to summit, climbing east
+end = stair('S4', (-24, -20), 20.4, '+x', H)           # traversal up to summit, climbing east (map 1.4.0: 2 m south, for R6)
 assert abs(end - 32.0) < 1e-6, end
 end = stair('S5', GS, -14.0, '-z', 0.0, flights=(18,))  # the gate stair: north apron up through the north terrace (map 1.2.0; 18 risers in 1.4.0)
 slab('T-north-c', GS[0], -30, GS[1], end, NT, 'terrace', level='L3')
-# map 1.4.0: the north terrace sits 17 risers below stillness and traversal, so a stair at each end of it climbs to them
-NS = (-29.6, -25.6)   # the connecting stairs' span on z: 4 m
-end = stair('S9', NS, -16.0 + 17 * TREAD, '-x', NT, flights=(17,))   # north terrace up to stillness, climbing west
-assert abs(end - (-16.0)) < 1e-6, end
-end = stair('S10', NS, 16.0 - 17 * TREAD, '+x', NT, flights=(17,))   # north terrace up to traversal, climbing east
-assert abs(end - 16.0) < 1e-6, end
 GATE_STAIR_TOP = end
+# map 1.4.0: the north terrace sits 17 risers (2.91 m) below stillness and traversal. Two 1:8 ramps join it to them, so the
+# stair-free route the Bible asks for (1B.1, 1:8 ramp) still reaches stillness and the north terrace from the spawn.
+RW = 2.7                       # ramp width: the Bible's minimum clear width
+DROP = round(H - NT, 4)        # 2.914 m
+# R4: along the back of stillness, climbing west from the north terrace's west end (23.3 m), then a landing onto stillness
+R4X = math.floor((-16.0 - DROP * 8) * 100) / 100
+ramp('R4', R4X, -30, -16, -30 + RW, '-x', NT, H)
+slab('L4', -42, -30, R4X, -30 + RW, H, 'landing', ramp_route=True)
+# R5, L5, R6: folded behind traversal (the summit stands where a straight ramp would run): east 13.3 m, a turn, west back
+R5X1 = 29.3
+r5 = (R5X1 - 16.0) / 8
+ramp('R5', 16, -30, R5X1, -30 + RW, '+x', NT, NT + r5)
+slab('L5', R5X1, -30, 32, -30 + 2 * RW + RAIL, NT + r5, 'landing', ramp_route=True)
+R6X0 = math.floor((R5X1 - (DROP - r5) * 8) * 100) / 100
+ramp('R6', R6X0, -30 + RW + RAIL, R5X1, -30 + 2 * RW + RAIL, '-x', NT + r5, H)
+slab('L6x', 16, -30 + RW + RAIL, R6X0, -24.3, H, 'landing', ramp_route=True)
+
 # the arena dais (map 1.2.0): the rise 1E.1A's viewer stands on, five risers up from the court and five down to the arena
 DAIS = (-5.0, 5.0)
 end = stair('S6', DAIS, 10.0, '+z', RISER, flights=(5,))   # up from the arena's south rim
@@ -163,13 +174,16 @@ rail('p-still-s1', -42, -8.3, -24, -8, H); rail('p-still-s2', -20, -8.3, -16, -8
 rail('p-still-e', -16.3, -18, -16, -8, H)
 # north terrace
 rail('p-north-s1', -16, -22.3, GS[0] - 0.4, -22, NT); rail('p-north-s2', GS[1] + 0.4, -22.3, 16, -22, NT)
-rail('p-north-cw', GS[0] - 0.3, GATE_STAIR_TOP, GS[0], -22, NT); rail('p-north-ce', GS[1], GATE_STAIR_TOP, GS[1] + 0.3, -22, NT)
+# map 1.4.0: S5 now tops out at z -19.04, so the middle of the terrace stands 2.96 m proud of the wings; these rails guard its sides
+NC = sorted((GATE_STAIR_TOP, -22.0))
+rail('p-north-cw', GS[0] - 0.3, NC[0], GS[0], NC[1], NT); rail('p-north-ce', GS[1], NC[0], GS[1] + 0.3, NC[1], NT)
 # map 1.4.0: stillness and traversal now stand 17 risers over the north terrace, so their edges to it get rails except at S9 and S10,
 # and S9 and S10 get cheek walls on the terrace side
-rail('p-still-ne1', -16.3, -30, -16, NS[0], H); rail('p-still-ne2', -16.3, NS[1], -16, -22, H)
-rail('p-trav-nw1', 16, -30, 16.3, NS[0], H); rail('p-trav-nw2', 16, NS[1], 16.3, -22, H)
-for nm, x0, x1 in (('S9', -16.0, -16.0 + 17 * TREAD), ('S10', 16.0 - 17 * TREAD, 16.0)):
-    rail(f'p-{nm}-n', x0, NS[0] - 0.3, x1, NS[0], H); rail(f'p-{nm}-s', x0, NS[1], x1, NS[1] + 0.3, H)
+rail('p-still-ne', -16.3, -27.0, -16, -22, H); rail('p-trav-nw', 16, -27.0, 16.3, -22, H)
+# the ramps' inner walls: R4 below stillness, R5 below R6 and the landing L6x, R6 below traversal and S4
+rail('p-R4-s', R4X, -27.3, -16, -27.0, H)
+rail('p-R5-s', 16, -27.3, R5X1, -27.0, H)
+rail('p-R6-s', R6X0, -24.3, 32, -24.0, 2 * H)
 # the gate stair's cheek walls below the terrace: stepped, each 1 m over the highest tread beside it
 for i in range(3):
     za, zb = -14.0 - i * 2.0, -14.0 - (i + 1) * 2.0
@@ -185,12 +199,12 @@ rail('p-trav-s1', 16, -8.3, 29.5, -8, H); rail('p-trav-s2', 33.5, -8.3, 42, -8, 
 rail('p-trav-w', 16, -18, 16.3, -8, H)
 # summit
 rail('p-sum-s', 32, -20.3, 42, -20, 2 * H)
-rail('p-sum-w1', 32, -30, 32.3, -26, 2 * H); rail('p-sum-w2', 32, -22, 32.3, -20, 2 * H)
+rail('p-sum-w1', 32, -30, 32.3, -24, 2 * H)
 # stair rails
 rail('p-S1-w', -24, -8, -23.7, 3.6, H); rail('p-S1-e', -20.3, -8, -20, 3.6, H)
 rail('p-S2-s', -16, -18.3, -4.4, -18, H)
 rail('p-S3-s', 4.4, -18.3, 16, -18, H)
-rail('p-S4-n', 20.4, -26, 32, -25.7, 2 * H); rail('p-S4-s', 20.4, -22.3, 32, -22, 2 * H)
+rail('p-S4-s', 20.4, -20.0, 32, -19.7, 2 * H)  # map 1.4.0: p-R6-s is S4's north wall
 # ramp route
 rail('p-R2-w', 35, -5, 35.3, 15, 5.0); rail('p-L1-w', 35, -8, 35.3, -5, 2.5)
 rail('p-L2-s', 29.5, 17.7, 38, 18, 5.0); rail('p-L2-e', 37.7, 15, 38, 17.7, 5.0)
@@ -269,8 +283,8 @@ EDGES = [
     {'id': 'e2', 'from': 'entrance', 'to': 'lineup', 'kind': 'flat', 'route': 'loop', 'basis': 'bible', 'source': 'draft json; 1E.3'},
     {'id': 'e3', 'from': 'entrance', 'to': 'locomotion', 'kind': 'flat', 'route': 'loop', 'basis': 'bible', 'source': 'draft json; 1E.3'},
     {'id': 'e4', 'from': 'lineup', 'to': 'stillness', 'kind': 'stair', 'via': ['S1'], 'route': 'loop', 'basis': 'bible', 'source': 'draft json lineup-stillness; 1E.3 2-5'},
-    {'id': 'e5', 'from': 'stillness', 'to': 'north_terrace', 'kind': 'stair', 'via': ['S9'], 'route': 'loop', 'basis': 'interpreted', 'source': 'closes the loop at +6 so the +6 level has a stair-free route', 'note': 'map 1.4.0: the north terrace dropped to L3 (his B on efx-dressed-look-10), so this edge climbs S9'},
-    {'id': 'e6', 'from': 'north_terrace', 'to': 'traversal', 'kind': 'stair', 'via': ['S10'], 'route': 'loop', 'basis': 'interpreted', 'note': 'map 1.4.0: the north terrace dropped to L3 (his B on efx-dressed-look-10), so this edge climbs S10'},
+    {'id': 'e5', 'from': 'stillness', 'to': 'north_terrace', 'kind': 'ramp', 'via': ['R4'], 'route': 'loop', 'basis': 'interpreted', 'source': 'closes the loop at +6 so the +6 level has a stair-free route', 'note': 'map 1.4.0: the north terrace dropped to L3 (his B on efx-dressed-look-10), so this edge climbs the 1:8 ramp R4'},
+    {'id': 'e6', 'from': 'north_terrace', 'to': 'traversal', 'kind': 'ramp', 'via': ['R5', 'R6'], 'route': 'loop', 'basis': 'interpreted', 'note': 'map 1.4.0: the north terrace dropped to L3 (his B on efx-dressed-look-10), so this edge climbs the folded 1:8 ramp R5, L5, R6'},
     {'id': 'e7', 'from': 'traversal', 'to': 'locomotion', 'kind': 'ramp', 'via': ['R1', 'L1', 'R2', 'L2', 'R3', 'causeway'], 'route': 'loop', 'accessible': True, 'basis': 'bible', 'source': 'draft json traversal-locomotion; 1E.3 3-6; 1B.1 ramp 1:8'},
     {'id': 'e8', 'from': 'stillness', 'to': 'north_apron', 'kind': 'stair', 'via': ['S2', 'S5'], 'route': 'secondary', 'basis': 'bible', 'source': 'draft json stillness-arena'},
     {'id': 'e9', 'from': 'north_apron', 'to': 'traversal', 'kind': 'stair', 'via': ['S3', 'S5'], 'route': 'secondary', 'basis': 'bible', 'source': 'draft json arena-traversal'},
@@ -287,13 +301,13 @@ ZONE_ANCHOR = {'entrance': 'A-orient', 'lineup': 'A-inspect', 'locomotion': 'A-l
 
 CAMERAS = [
     {'id': 'CAM-00', 'purpose': 'plan: the whole map from above', 'ortho': True, 'position': [0, 120, 0.01], 'target': [0, 0, 0], 'fov': 50},
-    {'id': 'CAM-01', 'purpose': 'arrival: the loop seen from the entrance', 'position': [0, 8, 29.4], 'target': [0, 0, 0], 'fov': 78, 'must_see': ['A-orient', 'arena', 'p-north-s1']},
+    {'id': 'CAM-01', 'purpose': 'arrival: the loop seen from the entrance', 'position': [0, 8, 29.4], 'target': [0, 0, 0], 'fov': 78, 'must_see': ['A-orient', 'arena', 'T-north-c'], 'note': 'map 1.4.0: the 3 m north terrace parapet now stands behind the 7 m walls of S2 and S3, so the stop checks the terrace seen through the gate stair'},
     {'id': 'CAM-02', 'purpose': 'lineup: three figures side by side from the entrance side', 'position': [-29, 3.0, 29.5], 'target': [-29, 1.0, 14], 'fov': 78, 'must_see': ['A-plinth-1', 'A-plinth-2', 'A-plinth-3']},
     {'id': 'CAM-03', 'purpose': 'locomotion: the lane end-on from its west end', 'position': [14.2, 2.6, 24.5], 'target': [38, 0.0, 24.5], 'fov': 70, 'must_see': ['A-lane-start', 'A-lane-end']},
     {'id': 'CAM-04', 'purpose': 'arena: the practice floor from the north terrace', 'position': [0, 14, -29], 'target': [0, 0, 2], 'fov': 75, 'must_see': ['arena', 'A-arena-centre', 'A-pair-a', 'A-pair-b']},
     {'id': 'CAM-05', 'purpose': 'stillness: the meditation circle', 'position': [-19, 9.5, -11], 'target': [-29, 6.5, -19], 'fov': 50, 'must_see': ['A-sit-1', 'A-sit-2', 'A-sit-3']},
     {'id': 'CAM-06', 'purpose': 'traversal: the two kerbs and the block, end-on from the west', 'position': [17.4, 9.0, -12], 'target': [27, 6.2, -12], 'fov': 65, 'must_see': ['kerb-1', 'kerb-2', 'block-1']},
-    {'id': 'CAM-07', 'purpose': 'summit: the view back over the grounds', 'position': [35, 16, -26], 'target': [0, 2, 4], 'fov': 72, 'must_see': ['arena', 'plinth-2']},
+    {'id': 'CAM-07', 'purpose': 'summit: the view back over the grounds', 'position': [36, 16, -22.5], 'target': [0, 1, 4], 'fov': 72, 'must_see': ['arena', 'plinth-2']},
     {'id': 'CAM-08', 'purpose': 'ramp path: the switchback seen from above the lane', 'position': [36, 26, 29.5], 'target': [36, 2, 5], 'fov': 60, 'must_see': ['R1', 'R2', 'R3', 'L2']},
 ]
 

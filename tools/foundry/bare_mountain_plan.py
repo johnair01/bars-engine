@@ -30,5 +30,5 @@ for sid, (x, z) in {'S1': (-22, -2), 'S2': (-10, -20), 'S3': (10, -20), 'S4': (2
 x0, y0 = P(-40, 30); g.line([x0, y0 + 25, x0 + 20 * S, y0 + 25], fill='#2b2118', width=3)
 for i in range(5): g.line([x0 + i * 5 * S, y0 + 19, x0 + i * 5 * S, y0 + 31], fill='#2b2118', width=2)
 g.text((x0 + 20 * S + 8, y0 + 17), '20 m', fill='#2b2118', font=F)
-g.text((PAD, 18), 'Bare Mountain Proving Grounds, map 1.0.0: 84 m by 60 m, levels 0, +6 and +12 m. Teal line: the primary loop. Red dots: anchors. Green: 1:8 ramps.', fill='#2b2118', font=F)
+g.text((PAD, 18), f"Bare Mountain Proving Grounds, map {M['version']}: 84 m by 88 m, levels 0, +3, +6, +7 and +12 m. " + 'Teal line: the primary loop. Red dots: anchors. Green: 1:8 ramps.', fill='#2b2118', font=F)
 out = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else D / 'plan.png'; im.save(out); print(out, im.size)
