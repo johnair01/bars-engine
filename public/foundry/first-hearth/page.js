@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { manifest, CHAR_BASE, loadGLB, stand, bakeShared } from '../core.js';
-import { MOVE, vertical, motion, cameraRig, touchStick, forgetKeysOnBlur } from '/sect/heaven/move.js';
+import { MOVE, CAM, vertical, motion, cameraRig, touchStick, forgetKeysOnBlur } from '/sect/heaven/move.js';
 import { pine, RND } from '/sect/heaven/kit.js';
 import * as H from './hearth.js';
 import { buildHall, buildLantern, buildStakes, mats } from './build.js';
@@ -66,6 +66,13 @@ const last = () => { const l = creations(); return l[l.length - 1] || null; };
 const input = { keys: new Set(), stick: null, jump: false }; forgetKeysOnBlur(input); touchStick(input, $('stickBase'), $('stickKnob'));
 addEventListener('keydown', e => { if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return; const k = e.key.toLowerCase(); input.keys.add(k); if (k === ' ') { input.jump = true; e.preventDefault(); } if (k.startsWith('arrow')) e.preventDefault(); });
 addEventListener('keyup', e => input.keys.delete(e.key.toLowerCase()));
+// run, jump and zoom while walking: Shift/Space/wheel/Q,E on a keyboard; Run (tap to keep running, again to stop), Jump and +/- on a phone. Pinch and wheel go through OrbitControls.
+const zoomBy = f => { if (!rig) return; rig.dist = Math.min(CAM.max, Math.max(CAM.min, rig.dist * f)); rig.hands = 0; };
+{ const run = $('runBtn'), jump = $('jumpBtn');
+  run.addEventListener('pointerdown', e => { e.preventDefault(); input.run = !input.run; run.setAttribute('aria-pressed', input.run); });
+  jump.addEventListener('pointerdown', e => { e.preventDefault(); input.jump = true; });
+  $('zoomIn').addEventListener('pointerdown', e => { e.preventDefault(); zoomBy(0.75); }); $('zoomOut').addEventListener('pointerdown', e => { e.preventDefault(); zoomBy(1.33); });
+  addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (state.mode === 'walk' && !/INPUT|TEXTAREA/.test((e.target || {}).tagName || '')) { if (k === 'e' || k === '=' || k === '+') zoomBy(0.75); if (k === 'q' || k === '-') zoomBy(1.33); } }); }
 let walker = null, rig = null; const WALKER = Q.get('char') || 'tripo-warrior', FIG_H = 1.7;
 async function makeWalker() {
   const man = (await manifest()).characters.find(c => c.key === WALKER), { gltf } = await loadGLB(CHAR_BASE + man.file);
@@ -104,7 +111,7 @@ function playerDir() {
   if (input.stick) { sx += input.stick.x; sy += input.stick.y; }
   const L = Math.hypot(sx, sy); if (L > 1) { sx /= L; sy /= L; }
   const a = Math.atan2(cam.position.x - orbit.target.x, cam.position.z - orbit.target.z), fx = -Math.sin(a), fz = -Math.cos(a);
-  return { dir: { x: fx * sy - fz * sx, z: fz * sy + fx * sx }, running: input.keys.has('shift') };
+  return { dir: { x: fx * sy - fz * sx, z: fz * sy + fx * sx }, running: input.keys.has('shift') || !!input.run || (input.stick && Math.hypot(input.stick.x, input.stick.y) > 0.93) };
 }
 const insideOf = () => { if (!walker) return null; const P = walker.A.position;
   for (const h of halls.values()) if (h.P.isInside(P.x, P.z) && P.y > H.layout(h.L.params).floorY - 0.15) return h; return null; };
