@@ -365,11 +365,11 @@ function pavilion(map) {
 // ---- beyond the walls: lavender-pink sky, warm haze, cliffs with waterfalls and stone arches -------------------------------------
 function sky(scene) {
   const [c, g] = canvas(16, 256), gr = g.createLinearGradient(0, 0, 0, 256);
-  gr.addColorStop(0, '#b0a8d8'); gr.addColorStop(0.3, '#d6bfdc'); gr.addColorStop(0.62, '#eec4cc'); gr.addColorStop(0.82, '#f7d8c4'); gr.addColorStop(1, '#f6e2d0'); g.fillStyle = gr; g.fillRect(0, 0, 16, 256);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; scene.background = t; scene.fog = new THREE.Fog(0xeed8d6, 42, 170);
+  gr.addColorStop(0, '#d9c2c8'); gr.addColorStop(0.3, '#efcdbe'); gr.addColorStop(0.62, '#f8d9b4'); gr.addColorStop(0.82, '#fbe6c4'); gr.addColorStop(1, '#fcefd8'); g.fillStyle = gr; g.fillRect(0, 0, 16, 256); // a warm gold haze, as 1E.1D paints it (round 3's lavender read cool beside it)
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; scene.background = t; scene.fog = new THREE.Fog(0xf4dcc4, 42, 170);
 }
 function cliffs() {
-  const grp = new THREE.Group(), R = rng(7), rock = [0xbab2c2, 0xaaa2b6, 0xc8bec8, 0x9e98ae].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 1, flatShading: true }));
+  const grp = new THREE.Group(), R = rng(7), rock = [0xc8b8b4, 0xbaa8a6, 0xd4c4bc, 0xae9e9e].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 1, flatShading: true }));
   const green = new THREE.MeshStandardMaterial({ color: 0x7f9a6a, roughness: 1, flatShading: true });
   // a ring of tall faceted cliff pillars beyond the walls, tallest to the north and east (behind the pavilion in 1E.1D)
   for (let i = 0; i < 40; i++) {
@@ -411,7 +411,7 @@ export function dress(map, groundAt, grey, scene, lights) {
   if (tea) root.add(blossomTree((tea.x0 + tea.x1) / 2, tea.y0, (tea.z0 + tea.z1) / 2, 1.2, 0.1));
   scene.add(root); sky(scene);
   // a golden low sun from the east over the pavilion, a warm lavender fill, warm lantern light at the arcade and the tables
-  lights.hemi.color.set(0xf2d6e4); lights.hemi.groundColor.set(0xc49a86); lights.hemi.intensity = 0.6; lights.ambient.color?.set(0xffe6d4); lights.ambient.intensity = 0.15;
+  lights.hemi.color.set(0xf8dcc4); lights.hemi.groundColor.set(0xc8986e); lights.hemi.intensity = 0.7; lights.ambient.color?.set(0xffe6d4); lights.ambient.intensity = 0.15;
   lights.sun.color.set(0xffb468); lights.sun.intensity = 4.2; lights.sun.position.set(48, 20, 14);
   for (const [x, y, z, i] of [[0, 1.8, -3.6, 8], [-3.8, 1.8, -3.6, 6], [3.8, 1.8, -3.6, 6], [3.4, 5.0, -7.8, 6], [-7.9, 1.6, 3.6, 4], [-10.4, 1.6, 6.4, 4], [-8.8, 3.0, -8, 4], [8, 1.8, 3.9, 4]]) { const L = new THREE.PointLight(0xffb060, i, 10, 1.6); L.position.set(x, y, z); root.add(L); }
   if (lights.renderer) { lights.renderer.toneMapping = THREE.ACESFilmicToneMapping; lights.renderer.toneMappingExposure = 1.02; }

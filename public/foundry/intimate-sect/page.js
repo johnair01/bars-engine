@@ -186,6 +186,12 @@ function pose(fig, how) { // how: 'chair' (on a seat block, hands toward the tab
       aim(B[s + '_Upperarm'], B[s + '_Forearm'], v([D, 1], [F, 0.25], [Lf, side * 0.2])); aim(B[s + '_Forearm'], B[s + '_Hand'], v([F, 0.8], [Lf, side * 0.45], [D, 0.35])); }
   }
 }
+function sparArcs(a, b) { // thin gold ribbons swept around the sparring pair, the motion trails 1E.1D paints round its kicks (decor, no solid)
+  if (!a || !b) return; const mat = new THREE.MeshBasicMaterial({ color: 0xf3c873, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
+  for (const [o, r, y, arc, rx, ry, rz] of [[a, 1.1, 1.15, 2.2, 1.2, 0.4, 0.2], [a, 0.8, 0.7, 1.6, 1.5, -0.6, 0.5], [b, 1.0, 1.3, 1.9, 1.1, 2.6, -0.3], [b, 0.7, 0.9, 1.4, 1.7, 3.4, 0.4]]) {
+    const m = new THREE.Mesh(new THREE.TorusGeometry(r, 0.065, 5, 40, arc), mat); m.position.set(o.x, W.groundAt(o.x, o.z) + y, o.z); m.rotation.set(rx, ry, rz); scene.add(m);
+  }
+}
 async function makeStatues() {
   const all = (await manifest()).characters, kinds = {};
   for (const key of ['tripo-warrior', 'tripo-female']) { const man = all.find(c => c.key === key); if (!man) continue; const { gltf } = await loadGLB(CHAR_BASE + man.file); kinds[key] = { man, gltf, clip: gltf.animations.find(c => /^idle/i.test(c.name)) || gltf.animations[0] }; }
@@ -206,6 +212,7 @@ async function makeStatues() {
   let i = 0;
   // the sparring pair on the ring, and a reader at the study table, standing
   for (const id of ['A-spar-a', 'A-spar-b']) { const a = A(id); if (a) place(id === 'A-spar-b' ? 'tripo-female' : 'tripo-warrior', a.x, a.z, a.facing_deg, null, i++, 0.42, id === 'A-spar-a' ? 0.668 : null); } // the warrior caught mid-kick
+  sparArcs(A('A-spar-a'), A('A-spar-b'));
   { const a = A('A-study-1'); if (a) place('tripo-female', a.x, a.z - 0.15, a.facing_deg, 'chair', i++); } // the reader seated at the study table
   // the tea tables: the map's seat on the east side, and two more around each table (north and west), as 1E.1D's groups
   for (const t of map.solids.filter(s => /^tea-table/.test(s.id))) {
@@ -215,8 +222,12 @@ async function makeStatues() {
   // the shrine: one meditating in the arch before the altar, two seated to the sides; the pavilion: people seated facing its centre
   for (const [id, how, key] of [['A-shrine-1', 'lotus', 'tripo-female'], ['A-shrine-2', 'lotus', 'tripo-warrior'], ['A-shrine-3', 'lotus', 'tripo-female']]) { const a = A(id); if (a) place(key, a.x, a.z, a.facing_deg, how, i++); }
   const pv = map.solids.filter(s => s.id.startsWith('pav-post')), pcx = pv.length ? (Math.min(...pv.map(s => s.x0)) + Math.max(...pv.map(s => s.x1))) / 2 : 3.4, pcz = pv.length ? (Math.min(...pv.map(s => s.z0)) + Math.max(...pv.map(s => s.z1))) / 2 : -7.8;
-  for (const [id, key] of [['A-pav-1', 'tripo-warrior'], ['A-pav-2', 'tripo-female']]) { const a = A(id); if (!a) continue; const deg = (Math.atan2(pcx - a.x, pcz - a.z) * 180 / Math.PI); place(key, a.x, a.z, 180 - deg, 'chair', i++); }
-  { const a = A('A-pav-3'); if (a) place('tripo-warrior', a.x, a.z, 180, null, i++); } // one standing at the rail looking over the ring, as 1E.1D's man at the right of the pavilion
+  // the pavilion: 1E.1D's people sit at its front rail looking down on the ring, so two sit at the south rail (not at the back,
+  // where round 3 put one out of sight) and one stands at the rail's east end. Decor only; A-pav-1..3 stay the map's sit anchors.
+  const rail = map.solids.find(s => s.id === 'pav-post-3'), rz = rail ? rail.z0 - 0.75 : -5.9;
+  place('tripo-female', pcx - 1.5, rz, 180, 'chair', i++, 0.62); // a tall rail stool, so her head clears the pavilion's front guard from the courts below
+  place('tripo-warrior', pcx + 0.1, rz + 0.15, 180, null, i++, 0.42, 0.3);
+  { const a = A('A-pav-3'); if (a) place('tripo-warrior', a.x, rz + 0.15, 180, null, i++); } // one standing at the rail looking over the ring, as 1E.1D's man at the right of the pavilion
 }
 
 // ---- the loop -----------------------------------------------------------------------------------------------------
