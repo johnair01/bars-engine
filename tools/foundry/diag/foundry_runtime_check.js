@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- standalone node diagnostic script */
 // Loads each Vesper variant with the existing Foundry runtime (public/foundry/core.js), carries the shared Idle and Walk
 // clips with the existing 'ual-tripo' adapter, and samples the skinned vertices of the hair part and the collar region.
 // node foundry_runtime_check.js <baseURL> <out.json> name=path ...
