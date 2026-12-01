@@ -1,0 +1,11 @@
+# Tasks
+- [x] T1 Verify source against main (b77d6a99): book is lines 128-148 of coin-table.js, nested in mount(B, opts).
+- [x] T2 factory.js + RECIPE + PLACEMENTS
+- [x] T3 coin-table.js uses the factory (3 lines added, 19 removed)
+- [x] T4 legacy.js frozen copy; parity harness: 0 pixels differ, structural match, textures byte-identical
+- [x] T5 GLB export and reload (96 triangles, 8 meshes, 2 baked textures)
+- [x] T6 Phone-playable proof page, two contexts, original toggle
+- [x] T7 vitest record-book-factory.test.ts
+- [x] T8 docs/DECOMPOSE_CREATION.md
+- [ ] T9 Wendell plays it and answers the look (acceptance, revision or continuation)
+- [ ] T10 After ship: publish GLB through the binary store (needs bars #1117/#1118) and verify retrieval

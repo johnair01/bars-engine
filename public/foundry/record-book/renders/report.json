@@ -1,0 +1,31 @@
+{
+  "source": "public/between/coin-table.js book(pos,yaw)",
+  "sourceCommit": "b77d6a9953872b420ef1e2b0287425aabf913b71",
+  "parity": {
+    "structural": true,
+    "meshes": 8,
+    "pixelsDifferent": 0,
+    "maxChannelDelta": 0,
+    "texturesIdentical": true,
+    "independent": true
+  },
+  "glb": {
+    "file": "record-book.glb",
+    "bytes": 22352,
+    "sha256": "6e78f431ffaf7d63baf58bfde022678d65573f08587b89695edd412b7cc774fb",
+    "meshes": 8,
+    "triangles": 96,
+    "texturedMeshes": 2,
+    "size": [
+      0.39680273478840644,
+      0.0693109826650838,
+      0.4150000035762787
+    ],
+    "liveSize": [
+      0.3968027347884065,
+      0.0693109826650838,
+      0.4150000035762787
+    ],
+    "reloadedOk": true
+  }
+}
