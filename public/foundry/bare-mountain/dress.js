@@ -276,41 +276,52 @@ function accents2(map, groundAt) {
 const GOLD = () => mat('gold', null, { color: 0xb8913f, metalness: 0.6, roughness: 0.45 });
 const STONE = () => mat('stone3', null, { color: 0xb4aebd, roughness: 0.95, flatShading: true });
 function bannerTex() {
-  return tex((g, S) => { g.fillStyle = '#9d2f3a'; g.fillRect(0, 0, S, S * 2); g.strokeStyle = '#d9b45a'; g.lineWidth = 6; g.strokeRect(10, 10, S - 20, S * 2 - 20);
-    g.fillStyle = '#d9b45a'; g.beginPath(); g.moveTo(S / 2, S * 0.55); g.lineTo(S * 0.78, S); g.lineTo(S / 2, S * 1.45); g.lineTo(S * 0.22, S); g.closePath(); g.fill();
-    g.fillStyle = '#9d2f3a'; g.beginPath(); g.moveTo(S / 2, S * 0.75); g.lineTo(S * 0.62, S); g.lineTo(S / 2, S * 1.25); g.lineTo(S * 0.38, S); g.closePath(); g.fill(); }, 128);
+  return tex((g, S) => { g.fillStyle = '#ece3d2'; g.fillRect(0, 0, S, S * 2); g.strokeStyle = '#c29a48'; g.lineWidth = 6; g.strokeRect(10, 10, S - 20, S * 2 - 20);
+    g.fillStyle = '#c29a48'; g.beginPath(); g.moveTo(S / 2, S * 0.55); g.lineTo(S * 0.78, S); g.lineTo(S / 2, S * 1.45); g.lineTo(S * 0.22, S); g.closePath(); g.fill();
+    g.fillStyle = '#ece3d2'; g.beginPath(); g.moveTo(S / 2, S * 0.75); g.lineTo(S * 0.62, S); g.lineTo(S / 2, S * 1.25); g.lineTo(S * 0.38, S); g.closePath(); g.fill(); }, 128);
 }
 function faceted(w, h, d, seed, mat0) { // a box with jittered vertices: the reference's cut-stone look
   const g = new THREE.BoxGeometry(w, h, d, 2, 2, 2), p = g.attributes.position, r = rng(seed);
   for (let i = 0; i < p.count; i++) { p.setX(i, p.getX(i) + (r() - 0.5) * 0.35); p.setY(i, p.getY(i) + (r() - 0.5) * 0.25); p.setZ(i, p.getZ(i) + (r() - 0.5) * 0.35); }
   g.computeVertexNormals(); const m = new THREE.Mesh(g, mat0 || STONE()); m.castShadow = m.receiveShadow = true; return m;
 }
-function gateBackdrop() {
-  const grp = new THREE.Group(), gx = 0, gz = -45, base = 9;
-  const plat = faceted(34, base, 16, 4); plat.position.set(gx, base / 2 - 0.2, gz); grp.add(plat);
-  for (let i = 0; i < 6; i++) { const st = faceted(12, 0.5, 1.1, 20 + i); st.position.set(gx, i * 1.5 + 0.3, gz + 8.6 - i * 0.6 + 4.2 - 4.2 + (5 - i) * 0.0); grp.add(st); }
-  // the portal: a pointed-arch ring extruded from a shape with a hole, gold edged, with a glowing crystal in the opening
-  const sh = new THREE.Shape(); sh.moveTo(-6, 0); sh.lineTo(-6, 9); sh.lineTo(0, 15); sh.lineTo(6, 9); sh.lineTo(6, 0); sh.lineTo(-6, 0);
-  const hole = new THREE.Path(); hole.moveTo(-3.2, 0); hole.lineTo(-3.2, 8.2); hole.lineTo(0, 11.8); hole.lineTo(3.2, 8.2); hole.lineTo(3.2, 0); hole.lineTo(-3.2, 0); sh.holes.push(hole);
-  const arch = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 4.2, bevelEnabled: true, bevelSize: 0.5, bevelThickness: 0.5, bevelSegments: 1 }), STONE()); arch.position.set(gx, base - 0.3, gz - 1.2); arch.castShadow = true; grp.add(arch);
-  // round 5: a gold frame round the opening on the portal's front face, as 1E.1A draws it
-  const fr = new THREE.Shape(); fr.moveTo(-4.1, 0); fr.lineTo(-4.1, 8.6); fr.lineTo(0, 13.2); fr.lineTo(4.1, 8.6); fr.lineTo(4.1, 0); fr.lineTo(-4.1, 0);
-  const fh = new THREE.Path(); fh.moveTo(-3.2, 0); fh.lineTo(-3.2, 8.2); fh.lineTo(0, 11.8); fh.lineTo(3.2, 8.2); fh.lineTo(3.2, 0); fh.lineTo(-3.2, 0); fr.holes.push(fh);
-  const edge = new THREE.Mesh(new THREE.ExtrudeGeometry(fr, { depth: 0.25, bevelEnabled: false }), new THREE.MeshStandardMaterial({ color: 0xe8c070, metalness: 0.6, roughness: 0.35, emissive: 0x8a6420, emissiveIntensity: 0.35 })); edge.position.set(gx, base - 0.3, gz + 3.55); grp.add(edge);
-  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(1.3, 0), new THREE.MeshStandardMaterial({ color: 0xfff0c0, emissive: 0xffc860, emissiveIntensity: 1.4 })); crystal.scale.y = 1.8; crystal.position.set(gx, base + 4.2, gz); grp.add(crystal);
+function gateBackdrop() { // round 6, toward 1E.1A (gaps-round6.md 1 and 2): a stair between cheek blocks up to a thick stepped portal
+  const grp = new THREE.Group(), gx = 0, gz = -45, base = 9, t = textures(), cut = mat('cut6', t.limestone, { color: 0xe9e1e6 });
+  const blk = (w, h, d, x, y, z, m = cut) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); metreUV(o.geometry, w, h, d); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; grp.add(o); return o; };
+  // the platform: two cheek blocks either side of the stair and a deck behind it, all cut stone with a gold line under the coping
+  for (const sx of [-1, 1]) { blk(10, base, 16, gx + sx * 12, base / 2, gz); blk(10.3, 0.4, 16.3, gx + sx * 12, base + 0.2, gz); blk(10.32, 0.1, 16.32, gx + sx * 12, base - 0.15, gz, GOLD()); }
+  blk(14, base, 8.5, gx, base / 2, gz - 3.75);
+  const N = 12; for (let i = 0; i < N; i++) { const h = base / N, d = 6.5 / N; blk(14, h * (i + 1), d, gx, h * (i + 1) / 2, gz + 8 - d * (i + 0.5)); blk(14, 0.04, 0.06, gx, h * (i + 1) + 0.02, gz + 8 - d * i - 0.03, GOLD()); }
+  // the portal: an outer stepped jamb behind a thick chamfered ring, a double gold frame, a glowing crystal over an altar
+  const ring = (o, i) => { const sh = new THREE.Shape(); sh.moveTo(-o[0], 0); sh.lineTo(-o[0], o[1]); sh.lineTo(-o[0] * 0.45, o[2]); sh.lineTo(0, o[3]); sh.lineTo(o[0] * 0.45, o[2]); sh.lineTo(o[0], o[1]); sh.lineTo(o[0], 0); sh.lineTo(-o[0], 0);
+    const h = new THREE.Path(); h.moveTo(-i[0], 0); h.lineTo(-i[0], i[1]); h.lineTo(-i[0] * 0.45, i[2]); h.lineTo(0, i[3]); h.lineTo(i[0] * 0.45, i[2]); h.lineTo(i[0], i[1]); h.lineTo(i[0], 0); h.lineTo(-i[0], 0); sh.holes.push(h); return sh; };
+  const O = [7.4, 10, 15, 16.2], I = [3.3, 8.4, 11.6, 12.4];
+  const outer = new THREE.Mesh(new THREE.ExtrudeGeometry(ring([8.6, 10.2, 16, 17.4], [7, 9.6, 14.6, 15.6]), { depth: 2.4, bevelEnabled: true, bevelSize: 0.3, bevelThickness: 0.3, bevelSegments: 1 }), STONE()); outer.position.set(gx, base, gz - 3.4); outer.castShadow = true; grp.add(outer);
+  const arch = new THREE.Mesh(new THREE.ExtrudeGeometry(ring(O, I), { depth: 4.0, bevelEnabled: true, bevelSize: 0.9, bevelThickness: 0.9, bevelSegments: 1 }), STONE()); arch.position.set(gx, base, gz - 2); arch.castShadow = true; grp.add(arch);
+  const goldM = new THREE.MeshStandardMaterial({ color: 0xe8c070, metalness: 0.6, roughness: 0.35, emissive: 0x8a6420, emissiveIntensity: 0.35 });
+  for (const [o, i] of [[[4.5, 8.9, 12.4, 13.4], [3.9, 8.6, 12, 12.9]], [[6.6, 9.8, 14.4, 15.5], [6.1, 9.5, 14, 15.0]]]) { const f = new THREE.Mesh(new THREE.ExtrudeGeometry(ring(o, i), { depth: 0.2, bevelEnabled: false }), goldM); f.position.set(gx, base, gz + 2.95); grp.add(f); }
+  blk(5, 1.2, 2.4, gx, base + 0.6, gz - 6); for (const sx of [-1, 1]) { const fin = faceted(1.2, 5, 3.4, 60 + sx); fin.position.set(gx + sx * 4.2, base + 2.5, gz - 8); grp.add(fin); }
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(1.1, 0), new THREE.MeshStandardMaterial({ color: 0xfff0c0, emissive: 0xffc860, emissiveIntensity: 1.4 })); crystal.scale.y = 2.0; crystal.position.set(gx, base + 6.5, gz); grp.add(crystal);
   const glow = new THREE.PointLight(0xffc870, 60, 40, 2); glow.position.set(gx, base + 4.2, gz + 2); grp.add(glow);
-  // guardian statues: robed standing figures in pale stone, facing the grounds
-  for (const sx of [-10, 10]) {
-    const st = new THREE.Group(), robe = new THREE.Mesh(new THREE.ConeGeometry(1.1, 3.4, 6), STONE()), head = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 6), STONE()), arm = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 1.7, 6), STONE());
-    robe.position.y = 1.7; head.position.y = 3.7; arm.position.set(sx > 0 ? -0.7 : 0.7, 2.6, 0.55); arm.rotation.set(1.1, 0, sx > 0 ? 0.5 : -0.5);
-    const ped = faceted(3, 1.2, 3, 30 + sx); ped.position.y = 0.6; st.add(ped, robe, head, arm); robe.position.y += 1.2; head.position.y += 1.2; arm.position.y += 1.2; st.position.set(gx + sx, base - 0.2, gz + 6); st.traverse(o => { if (o.isMesh) o.castShadow = true; }); grp.add(st);
+  // two tall pillars either side of the portal, gold-capped, each carrying a cream banner on a gold bracket
+  const bt = bannerTex(), cloth = new THREE.MeshStandardMaterial({ map: bt, roughness: 0.8, side: THREE.DoubleSide });
+  for (const sx of [-1, 1]) {
+    const px = gx + sx * 10.5, pil = faceted(2.2, 15, 2.2, 70 + sx); pil.position.set(px, base + 7.5, gz + 1.5); grp.add(pil);
+    blk(2.8, 0.5, 2.8, px, base + 15.25, gz + 1.5, GOLD()); blk(2.6, 1.2, 2.6, px, base + 16.1, gz + 1.5);
+    blk(3.2, 0.25, 0.25, px, base + 12.6, gz + 2.9, GOLD()); const ban = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 6), cloth); ban.position.set(px, base + 9.5, gz + 3.0); grp.add(ban);
+    grp.add(bonsai(gx + sx * 14.5, base + 0.4, gz + 5.5, 1.3));
+    grp.add(bigLantern(gx + sx * 7.6, 0, gz + 8.6, 1.6));
   }
-  // two gold trees on the platform's front corners
-  for (const sx of [-14, 14]) grp.add(bonsai(gx + sx, base - 0.2, gz + 5.5, 1.3));
-  // two seated guardians, larger than the standing ones, on thrones either side of the portal, hands on knees
-  for (const sx of [-1, 1]) grp.add(seated(gx + sx * 8.5, base - 0.2, gz + 1, sx));
   grp.scale.setScalar(1.6); grp.position.set(gx * (1 - 1.6), 0, gz * (1 - 1.6)); // the gate stands larger than the first round drew it
   return grp;
+}
+function bigLantern(x, y, z, k = 1) { // round 6 (gaps-round6.md 4): a chunky stone lantern, a lit box under a stone hat, knee to waist high
+  const g = new THREE.Group(), st = STONE(), lit = new THREE.MeshStandardMaterial({ color: 0xffe6b0, emissive: 0xffa43c, emissiveIntensity: 1.3 });
+  const add = (geo, m, yy, ry = 0) => { const o = new THREE.Mesh(geo, m); o.position.y = yy; o.rotation.y = ry; o.castShadow = true; g.add(o); };
+  add(new THREE.BoxGeometry(0.55, 0.5, 0.55), st, 0.25); add(new THREE.BoxGeometry(0.3, 0.25, 0.3), st, 0.62);
+  add(new THREE.BoxGeometry(0.5, 0.45, 0.5), lit, 0.97); add(new THREE.BoxGeometry(0.56, 0.05, 0.56), GOLD(), 0.74); add(new THREE.BoxGeometry(0.56, 0.05, 0.56), GOLD(), 1.2);
+  add(new THREE.ConeGeometry(0.5, 0.35, 4), st, 1.4, Math.PI / 4);
+  g.scale.setScalar(k); g.position.set(x, y, z); return g;
 }
 function seated(x, y, z, sx) { // a throne block, a robed body seated on it, a head with a crown, forearms resting on the knees
   const g = new THREE.Group(), st = STONE(), gold = GOLD();
