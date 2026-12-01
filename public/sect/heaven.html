@@ -47,7 +47,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { heightAt, ROUTE, P, COURTS, FAR_ROAD, WATCH } from './heaven/layout.js';
+import { heightAt, ROUTE, P, COURTS, FAR_ROAD, WATCH, BLENDER_PLACES } from './heaven/layout.js';
 import { terrain, court, places, forest, routePosts, axisMarks, interiors, floors, colliders, GREAT } from './heaven/world.js';
 import { ANCHOR_VIEW } from './heaven/anchor.js';
 import { farLand } from './heaven/far.js';
@@ -93,6 +93,13 @@ routePosts(S);
 const draco = new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/gltf/');
 const gl = new GLTFLoader().setDRACOLoader(draco);
 const load = f => gl.loadAsync('./heaven/models/' + f).then(g => { g.scene.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } }); return g.scene; });
+// Blender-built places (layout.js BLENDER_PLACES): stand each GLB where world.js tagged its three.js twin, hide the twin's meshes.
+// ?blender=0 keeps the three.js pieces. Colliders are world.js's, untouched.
+if (Q.get('blender') !== '0') for (const bp of BLENDER_PLACES) {
+  let twin = null; S.traverse(o => { if (o.userData.place === bp.place) twin = o; });
+  if (!twin) continue;
+  load(bp.file).then(g => { twin.updateWorldMatrix(true, false); g.position.copy(twin.position); g.rotation.copy(twin.rotation); twin.parent.add(g); twin.visible = false; g.userData.place = bp.place + ':blender'; }).catch(e => console.warn('Blender place failed, three.js piece kept:', bp.file, e.message));
+}
 const models = Promise.all(['Stone_Fire_Pit.glb', 'Ceramic_Pot.glb', 'Antique_Ceramic_Vase_01.glb', 'Japanese_Stone_Lantern.glb'].map(load)).then(([pit, pot, vase, lan]) => {
   const elder = interiors.find(r => r.key === 'elder');
   if (elder) {

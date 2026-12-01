@@ -1,8 +1,9 @@
 """Sect grammar in Blender: a place card (JSON) becomes a built, rendered, exported piece of the Heaven sect.
 
-The rules are kit.js's (public/sect/heaven/kit.js), ported number for number: the hall at five stages, the paifang
-gateway, the hip roof with lifted eave corners. Nothing is modelled by hand or by eye; every shape comes from a
-builder and the numbers on the card. To steer, change a number on the card and run it again.
+The rules are kit.js's (public/sect/heaven/kit.js) and crag.js's, ported number for number: the hall at five stages, the
+paifang gateway, the hip roof with lifted eave corners, the pine, the banner and the crag's ledged cliff. Surfaces wear
+the textures sect_textures.py draws by kit.js's canvas rules (run it once; PNGs live in sect_tex/). Nothing is modelled
+by hand or by eye; every shape comes from a builder and the numbers on the card. To steer, change a number on the card and run it again.
 
 Run (Blender 5.2.2, headless):
   blender -b --factory-startup -P tools/blender-cloud/sect_grammar.py -- card.json OUTDIR [--samples 24] [--res 1280x720]
@@ -25,18 +26,48 @@ def B(x, y, z): return (x, -z, y)
 COL = {'stone': '#9d968c', 'plinth': '#d8d1c2', 'paving': '#8f887d', 'earth': '#7d6a52', 'plaster': '#8f4a3b',
        'lacR': '#86281f', 'wood': '#4a3326', 'raw': '#b08a5e', 'drum': '#cfc7b6', 'brass': '#b08f50',
        'painted': '#2f5d5c', 'brk': '#2f5d5c', 'brkG': '#9a7a3f', 'tile': '#3a3d42', 'tileM': '#34373c',
-       'raftEnd': '#c8a457', 'door': '#2a1d17', 'doorLit': '#ffcf86'}
-ROUGH = {'lacR': 0.5, 'brass': 0.4, 'tile': 0.7, 'tileM': 0.65}
-_M = {}
+       'raftEnd': '#c8a457', 'door': '#2a1d17', 'doorLit': '#ffcf86', 'rock': '#c3b8a3'}
+ROUGH = {'lacR': 0.5, 'brass': 0.4, 'tile': 0.7, 'tileM': 0.65, 'wood': 0.7, 'raw': 0.85, 'plaque': 0.5}
+COL.update({'bark': '#4b372a', 'banner': '#8a2a1f', 'ndD': '#2c4234', 'ndL': '#4e6e4f', 'pineC': '#3f5a3a', 'bush': '#56704a', 'bannerC': '#8a2a1f', 'plaque': '#b08f50'})
+# kit.js materials that carry a canvas texture: name -> (png in sect_tex/, repeat [u, v])
+TEX = {'stone': ('stone', (3, 1)), 'plinth': ('plinth', (3, 1)), 'paving': ('paving', (8, 6)), 'earth': ('earth', (6, 6)),
+       'plaster': ('plaster', (1, 1)), 'painted': ('painted', (1, 1)), 'tile': ('tile', (1, 1)), 'door': ('door', (1, 1)),
+       'doorLit': ('door_lit', (1, 1)), 'tile_bump': ('tile_bump', (1, 1)), 'bark': ('bark', (2, 3)), 'banner': ('banner', (1, 1)), 'plaque': ('plaque', (1, 1))}
+TEXDIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sect_tex')
+USE_TEX = True
+_M = {}; _I = {}
+def _lin(c):
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+def hexlin(h):
+    h = h.lstrip('#'); return [_lin(int(h[i:i + 2], 16) / 255) for i in (0, 2, 4)]
+def _img(png):
+    if png in _I: return _I[png]
+    fn = {'door_lit': 'doorLit'}.get(png, png); p = os.path.join(TEXDIR, fn + '.png')
+    if not os.path.exists(p): _I[png] = None; return None
+    im = bpy.data.images.load(p); im.name = png; im.pack(); _I[png] = im; return im
 def mat(name):
     if name in _M: return _M[name]
     m = bpy.data.materials.new(name); m.use_nodes = True
-    h = COL[name].lstrip('#'); rgb = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
-    lin = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb]
-    p = m.node_tree.nodes.get('Principled BSDF')
+    lin = hexlin(COL[name]); nt = m.node_tree; p = nt.nodes.get('Principled BSDF')
     p.inputs['Base Color'].default_value = (*lin, 1); p.inputs['Roughness'].default_value = ROUGH.get(name, 0.9)
     if name == 'brass': p.inputs['Metallic'].default_value = 0.65
-    if name == 'doorLit':
+    if name == 'brkG': p.inputs['Metallic'].default_value = 0.2
+    if name == 'rock': # crag: flat-shaded vertex colours, the way crag.js paints facets
+        ca = nt.nodes.new('ShaderNodeVertexColor'); ca.layer_name = 'Col'; nt.links.new(ca.outputs['Color'], p.inputs['Base Color']); p.inputs['Roughness'].default_value = 0.95
+    im = _img(TEX[name][0]) if (USE_TEX and name in TEX) else None
+    if im:
+        tc = nt.nodes.new('ShaderNodeTexCoord'); mp = nt.nodes.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (*TEX[name][1], 1)
+        tx = nt.nodes.new('ShaderNodeTexImage'); tx.image = im; tx.interpolation = 'Closest' if name in ('banner',) else 'Linear'
+        nt.links.new(tc.outputs['UV'], mp.inputs['Vector']); nt.links.new(mp.outputs['Vector'], tx.inputs['Vector'])
+        nt.links.new(tx.outputs['Color'], p.inputs['Base Color'])
+        if name == 'doorLit':
+            nt.links.new(tx.outputs['Color'], p.inputs['Emission Color']); p.inputs['Emission Strength'].default_value = 1.1
+        if name == 'tile':  # kit.js bumps the tile channels with the same canvas (bumpScale 2.5); the glTF drops bump, Blender renders it
+            bp = nt.nodes.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = 0.5; bp.inputs['Distance'].default_value = 0.05
+            bt = nt.nodes.new('ShaderNodeTexImage'); bt.image = _img('tile_bump'); bt.image.colorspace_settings.name = 'Non-Color'; nt.links.new(mp.outputs['Vector'], bt.inputs['Vector'])
+            nt.links.new(bt.outputs['Color'], bp.inputs['Height']); nt.links.new(bp.outputs['Normal'], p.inputs['Normal'])
+        if name in ('tile', 'banner'): m.use_backface_culling = False
+    elif name == 'doorLit':
         p.inputs['Emission Color'].default_value = (*lin, 1); p.inputs['Emission Strength'].default_value = 1.1
     m.diffuse_color = (*lin, 1); _M[name] = m; return m
 
@@ -53,18 +84,37 @@ class Piece:
 def _mesh(name, verts, faces):
     me = bpy.data.meshes.new(name); me.from_pydata(verts, [], faces); me.update(); return me
 
-def box(P, w, h, d, m, x, y, z):  # kit.js box(): size w (x), h (up), d (depth), centred at (x, y, z)
-    bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1.0); bmesh.ops.scale(bm, vec=(w, d, h), verts=bm.verts)
+def box(P, w, h, d, m, x, y, z):  # kit.js box(): size w (x), h (up), d (depth), centred at (x, y, z); every face takes UVs 0..1 like BoxGeometry
+    bm = bmesh.new(); uvl = bm.loops.layers.uv.new('UVMap'); bmesh.ops.create_cube(bm, size=1.0)
+    for f in bm.faces:
+        n = f.normal; ax = max(range(3), key=lambda i: abs(n[i]))
+        for l in f.loops:
+            c = l.vert.co; a, b = ((c.x, c.z) if ax == 1 else (c.y, c.z) if ax == 0 else (c.x, c.y))
+            l[uvl].uv = ((-a if n[ax] < 0 and ax == 1 else a) + 0.5, b + 0.5)
+    bmesh.ops.scale(bm, vec=(w, d, h), verts=bm.verts)
+    if any(abs(y - h / 2 - r) < 1e-6 for r in (0.0, 0.7)):  # resting on the ground or the plinth: the hidden bottom face z-fights what it rests on
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.normal.z < -0.99], context='FACES_ONLY')
     me = bpy.data.meshes.new('box'); bm.to_mesh(me); bm.free(); return P.add(me, m, (x, y, z))
 
-def cyl(P, r0, r1, h, m, x, y, z, s=12):  # kit.js cyl(): r0 top radius, r1 bottom radius
+def cyl(P, r0, r1, h, m, x, y, z, s=12, top=True):  # kit.js cyl(): r0 top radius, r1 bottom radius
+    # QA fixes over a plain cone: the bottom cap is dropped (it only ever rests on a floor, and it z-fights whatever it rests on),
+    # the top cap is triangulated, and the sides carry cylinder UVs (u round, v up).
     bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=True, segments=s, radius1=r1, radius2=r0, depth=h)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.normal.z < -0.99 or (not top and f.normal.z > 0.99)], context='FACES_ONLY')
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+    uvl = bm.loops.layers.uv.new('UVMap')
+    for f in bm.faces:
+        for l in f.loops:
+            c = l.vert.co; ang = math.atan2(c.y, c.x) / (2 * math.pi) + 0.5
+            l[uvl].uv = (ang, c.z / h + 0.5) if len(f.verts) == 4 else (c.x / (2 * max(r0, r1)) + 0.5, c.y / (2 * max(r0, r1)) + 0.5)
     me = bpy.data.meshes.new('cyl'); bm.to_mesh(me); bm.free()
     for p in me.polygons: p.use_smooth = len(p.vertices) == 4
     return P.add(me, m, (x, y, z))
 
 def plane(P, w, h, m, x, y, z):  # a vertical plane facing the front (+z in three)
     me = _mesh('plane', [(-w / 2, 0, -h / 2), (w / 2, 0, -h / 2), (w / 2, 0, h / 2), (-w / 2, 0, h / 2)], [(0, 1, 2, 3)])
+    uv = me.uv_layers.new(name='UVMap')
+    for k, c in enumerate(((0, 0), (1, 0), (1, 1), (0, 1))): uv.data[k].uv = c
     return P.add(me, m, (x, y, z))
 
 def tube(P, pts3, r, m, closed=False):  # a curve through three.js points with a round section (the eave drip tile)
@@ -97,7 +147,12 @@ def roof(P, w, d, y, ex=0.9, rise=1.35, rows=1, lift=0.42, ridgeIn=0.6, lite=Fal
     for j in range(min(R2, Rr)):
         for i in range(M2):
             a = j * (M2 + 1) + i; b = a + 1; c = a + M2 + 1; dd = b + M2 + 1; faces.append((a, c, dd, b))
-    rm = P.add(_mesh('roof', verts, faces), 'tile')
+    rmesh = _mesh('roof', verts, faces); uv = rmesh.uv_layers.new(name='UVMap')  # kit.js: u = t * w * 2.2, v = row * 6 / rows
+    for pi, f in enumerate(faces):
+        for k, vi in enumerate(f):
+            j, i = divmod(vi, M2 + 1); uv.data[pi * 4 + k].uv = (i / N * w * 2.2, j / R2 * 6)
+    bm = bmesh.new(); bm.from_mesh(rmesh); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5); bm.to_mesh(rmesh); bm.free()  # ridge corners coincide
+    rm = P.add(rmesh, 'tile')
     for p in rm.data.polygons: p.use_smooth = True
     tube(P, eave[:-1], 0.07, 'tileM', closed=True)
     step = 12 if lite else 4  # rafter ends every few points round the eave
@@ -132,7 +187,7 @@ def hall(P, w=8, d=5, ph=3.2, stage='full', lit=False, tiers=1, seed=1, openFron
     bays = 3 if through else max(3, round(w / 2.2)); xs = [-w / 2 + 0.2 + i * (w - 0.4) / bays for i in range(bays + 1)]
     zs = [-d / 2 + 0.2, d / 2 - 0.2]
     for x in xs:
-        for z in zs: cyl(P, 0.16, 0.17, ph, colM, x, FL + ph / 2, z); cyl(P, 0.21, 0.24, 0.16, 'drum', x, FL + 0.08, z)
+        for z in zs: cyl(P, 0.16, 0.17, ph, colM, x, FL + ph / 2, z, top=False); cyl(P, 0.21, 0.24, 0.16, 'drum', x, FL + 0.08, z)
     for z in zs: box(P, w + 0.2, 0.3, 0.28, 'painted' if fin else 'raw', 0, FL + ph - 0.15, z)
     for x in (xs[0], xs[-1]): box(P, 0.28, 0.3, d, 'painted' if fin else 'raw', x, FL + ph - 0.15, 0)
     if stage in ('frame', 'half'):  # scaffold poles and lashed ledgers along the front
@@ -174,12 +229,181 @@ def paifang(P, w=7, h=4.6, stage='full', **_):
     box(P, w + 0.6, 0.34, 0.32, 'painted' if stage == 'full' else 'raw', 0, h - 0.4, 0)
     box(P, w * 0.42, 0.28, 0.3, 'painted' if stage == 'full' else 'raw', 0, h - 1.15, 0)
     if stage != 'full': return
-    box(P, 1.5, 0.62, 0.06, 'brass', 0, h - 0.78, 0.2); box(P, 1.36, 0.48, 0.02, 'door', 0, h - 0.78, 0.235)  # plaque, no lettering yet
+    box(P, 1.5, 0.62, 0.06, 'brass', 0, h - 0.78, 0.2); plane(P, 1.5, 0.62, 'plaque', 0, h - 0.78, 0.2335)  # the board and its lettering
     bx, k = -w / 2, 0
     while bx <= w / 2 + 0.01: box(P, 0.16, 0.12, 0.3, 'brkG' if k % 2 else 'brk', bx, h - 0.16, 0); bx += w / 12; k += 1
     roof(P, w + 0.4, 0.6, h - 0.15, ex=0.7, rise=0.55, lift=0.9, ridgeIn=1)
 
-BUILDERS = {'hall': hall, 'paifang': paifang}
+# ---- three-space helpers for the organic pieces: geometry is built in kit.js's y-up frame, then turned into Blender's z-up
+# with one matrix (a proper rotation, so face winding survives).
+from mathutils import Matrix, Euler
+C3 = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+def RND(seed):  # kit.js RND: s = s * 16807 % 2147483647
+    st = [seed]
+    def r(): st[0] = (st[0] * 16807) % 2147483647; return st[0] / 2147483647
+    return r
+def hash_(n):  # crag.js hash
+    x = math.sin(n * 127.1 + 311.7) * 43758.5453; return x - math.floor(x)
+
+class CatmullRom:  # three's CatmullRomCurve3 (centripetal), with getPointAt (arc-length parameter, 200 divisions)
+    def __init__(self, pts, alpha=0.5):
+        self.p = [Vector(p) for p in pts]; self.alpha = alpha; n = len(self.p) - 1
+        self.cache = [self.point(i / 2000) for i in range(2001)]; L = [0.0]
+        for a, b in zip(self.cache, self.cache[1:]): L.append(L[-1] + (b - a).length)
+        self.len = L
+    def point(self, t):
+        p = self.p; n = len(p) - 1; f = n * t; i = min(int(math.floor(f)), n - 1); w = f - i
+        p1, p2 = p[i], p[i + 1]; p0 = p[i - 1] if i > 0 else p1 + (p1 - p2); p3 = p[i + 2] if i + 2 <= n else p2 + (p2 - p1)
+        def knot(a, b): return max((b - a).length ** self.alpha, 1e-4)
+        t0, t1, t2, t3 = 0.0, knot(p0, p1), 0, 0; t1 = knot(p0, p1); t2 = t1 + knot(p1, p2); t3 = t2 + knot(p2, p3)
+        tt = t1 + (t2 - t1) * w
+        def lerp(a, b, ta, tb): return a + (b - a) * ((tt - ta) / (tb - ta))
+        A1 = lerp(p0, p1, t0, t1); A2 = lerp(p1, p2, t1, t2); A3 = lerp(p2, p3, t2, t3)
+        B1 = lerp(A1, A2, t0, t2); B2 = lerp(A2, A3, t1, t3)
+        return lerp(B1, B2, t1, t2)
+    def at(self, u):  # getPointAt
+        u = min(1.0, max(0.0, u)); tgt = u * self.len[-1]; lo, hi = 0, len(self.len) - 1
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if self.len[mid] < tgt: lo = mid + 1
+            else: hi = mid
+        i = lo
+        if i == 0: return self.cache[0].copy()
+        seg = self.len[i] - self.len[i - 1]; f = (tgt - self.len[i - 1]) / seg if seg > 0 else 0
+        return self.cache[i - 1].lerp(self.cache[i], f)
+
+def tube3(centres, radii, radial, cap=False):
+    """A round tube through three-space centres (parallel-transport rings). Returns (verts, faces)."""
+    verts, faces = [], []; n = len(centres)
+    tg0 = (centres[1] - centres[0]).normalized(); ref = Vector((0, 0, 1)) if abs(tg0.z) < 0.9 else Vector((1, 0, 0)); nrm = tg0.cross(ref).normalized()
+    for i, c in enumerate(centres):
+        tg = ((centres[min(n - 1, i + 1)] - centres[max(0, i - 1)])).normalized()
+        nrm = (nrm - tg * nrm.dot(tg)).normalized(); bn = tg.cross(nrm)
+        r = radii[i] if isinstance(radii, list) else radii
+        for k in range(radial):
+            a = 2 * math.pi * k / radial; verts.append(c + (nrm * math.cos(a) + bn * math.sin(a)) * r)
+    for i in range(n - 1):
+        for k in range(radial):
+            a = i * radial + k; b = i * radial + (k + 1) % radial; faces.append((a, b, b + radial, a + radial))
+    return verts, faces
+
+def mesh3(verts, faces, name='m'):  # three-space verts -> a Blender-frame mesh
+    me = _mesh(name, [tuple(C3 @ Vector(v)) for v in verts], faces); return me
+
+def ico(): # THREE.IcosahedronGeometry(1, 0): 12 verts, 20 faces
+    t = (1 + 5 ** 0.5) / 2; v = [(-1, t, 0), (1, t, 0), (-1, -t, 0), (1, -t, 0), (0, -1, t), (0, 1, t), (0, -1, -t), (0, 1, -t), (t, 0, -1), (t, 0, 1), (-t, 0, -1), (-t, 0, 1)]
+    v = [Vector(p).normalized() for p in v]
+    f = [(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6), (7, 1, 8), (3, 9, 4), (3, 4, 2),
+         (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1)]
+    return v, f
+
+# ---- the pine (kit.js pine()): a bending trunk with bark, level branches, pads of needles (dark below, lit above)
+def pine(P, h=9.0, lean=0.15, seed=3, lite=False, **_):
+    rnd = RND(seed); tp = []
+    for i in range(7):
+        u = i / 6; tp.append(Vector((math.sin(lean) * h * u * u * 1.4 + (rnd() - 0.5) * 0.12 * h * u, h * 0.82 * u, (rnd() - 0.5) * 0.1 * h * u)))
+    tc = CatmullRom(tp); cs = [tc.at(i / 16) for i in range(17)]
+    radii = []; Y = h * 0.82
+    for c in cs: yy = c.y / Y; radii.append(0.06 * h * (1 - 0.55 * yy))  # kit.js tapers each ring by 1 - 0.55 * (y / trunk height)
+    v, f = tube3(cs, radii, 6); P.add(mesh3(v, f, 'trunk'), 'bark')
+    pads = []; nb = 5 + int(math.floor(rnd() * 2)); bv, bf = [], []
+    for b in range(nb):
+        u = 0.45 + 0.55 * b / (nb - 1); o = tc.at(min(1, u))
+        ang = (1 if b % 2 else -1) * (0.6 + 0.9 * rnd()) + (rnd() - 0.5); ln = h * (0.42 - 0.25 * (u - 0.45))
+        d = Vector((math.cos(ang), 0.15 + 0.2 * rnd(), math.sin(ang) * 0.6)).normalized(); e = o + d * ln; mid = o.lerp(e, 0.5) + Vector((0, -0.05 * h, 0))
+        pts = [(o * (1 - t) ** 2 + mid * 2 * (1 - t) * t + e * t * t) for t in [k / 6 for k in range(7)]]
+        v, f = tube3(pts, 0.018 * h, 5); off = len(bv); bv += v; bf += [tuple(i + off for i in q) for q in f]; pads.append((e, ln * 0.5))
+    P.add(mesh3(bv, bf, 'branches'), 'bark')
+    pads.append((tc.at(1) + Vector((0, 0.04 * h, 0)), h * 0.2))
+    NT = 20 if lite else 60; iv, ifc = ico(); dv, df, lv, lf = [], [], [], []
+    for c, rad in pads:
+        for i in range(NT):
+            a = rnd() * 6.283; rr = math.sqrt(rnd()) * rad; s = h * (0.026 + 0.02 * rnd())
+            q = Euler((rnd(), rnd() * 6, rnd()), 'ZYX').to_matrix()  # three's XYZ euler = Rx Ry Rz = Blender's ZYX
+            p = Vector((c.x + math.cos(a) * rr, c.y + (rnd() - 0.5) * 0.03 * h - 0.025 * h * (rr / rad), c.z + math.sin(a) * rr * 0.75))
+            for sc, up, vv, ff in (((s * 1.4, s * 0.4, s), 0, dv, df), ((s * 1.2, s * 0.3, s * 0.9), 0.018 * h, lv, lf)):
+                off = len(vv); vv += [q @ Vector((x * sc[0], y * sc[1], z * sc[2])) + p + Vector((0, up, 0)) for x, y, z in iv]; ff += [tuple(k + off for k in t) for t in ifc]
+    for vv, ff, mname, nm in ((dv, df, 'ndD', 'needlesD'), (lv, lf, 'ndL', 'needlesL')):
+        me = mesh3(vv, ff, nm); P.add(me, mname)
+
+# ---- the banner (kit.js banner()): the trigram of Heaven, three unbroken lines, on a pole
+def banner(P, h=3.2, w=0.8, col='#8a2a1f', **_):
+    cyl(P, 0.05, 0.06, h + 1.4, 'wood', 0, (h + 1.4) / 2, 0, 6)
+    verts, faces, uvs = [], [], []
+    for j in range(9):
+        y = -h / 2 + h * j / 8
+        for i in range(2): verts.append((-w / 2 + w * i, y, 0.08 * math.sin(y * 1.6)))
+    for j in range(8): faces.append((2 * j, 2 * j + 1, 2 * j + 3, 2 * j + 2))
+    me = mesh3(verts, faces, 'cloth'); uv = me.uv_layers.new(name='UVMap')
+    for pi, f in enumerate(faces):
+        for k, vi in enumerate(f): uv.data[pi * 4 + k].uv = (vi % 2, (vi // 2) / 8)
+    o = P.add(me, 'banner', (w / 2 + 0.06, h / 2 + 1.2, 0))
+
+# ---- the crag (crag.js cragRock()): a ring of ~5 m pillars stepping out in ledges of 7.5 m, warm stone facets shaded by
+# their turn toward the court, pines and bushes rooted in the ledges. Local frame: the summit's axis at the origin.
+# What changes from the live crag: no heightAt, so the face ends at `bot` (m) instead of under the ground; a flat cap
+# closes the top where the live crag carries the crown halls. top/bot are heights in crag.js's metres (live crag: 90.4 to 18).
+N_TH = 58
+def cragNoise(th): return 0.5 * math.sin(th * 3 + 0.7) + 0.3 * math.sin(th * 7 + 2.1) + 0.2 * math.sin(th * 13 + 4.4)
+def rimAt(th, rim=38): return rim + cragNoise(th) * 7
+def pillar(th): u = ((th / (math.pi * 2)) % 1 + 1) % 1; return int(math.floor(u * N_TH))
+def cliffR(th, y, rim=38):
+    k = pillar(th); slope = 3.2 + 1.6 * cragNoise(th * 3 + 1); ledge = int(math.floor((90 - y) / 7.5)); lean = (hash_(k * 3.1) - 0.5) * 0.06
+    out = 1.4 + hash_(k) * 3.6 + hash_(k * 7 + ledge * 13) * 1.1 + ledge * 0.35
+    return rimAt(th, rim) + max(0, 90 - y) / slope + out + (90 - y) * lean
+
+def crag(P, rim=38, top=90.4, bot=40.0, face=(0.0, 1.0), trees=True, **_):
+    # the piece stands with its foot (bot) on the ground, so heights below are crag.js's, minus bot
+    NT = N_TH * 4; levels = []; y = 90.4
+    while y > max(bot, 18): 
+        if y <= top + 1e-9: levels.append(y)
+        y -= 1.25
+    NY = len(levels); tones = [hexlin(h) for h in ('#ddd1bb', '#d1c5ae', '#c3b8a3', '#b5ab98')]; shade = hexlin('#a7a8ad'); fx, fz = face; fl = math.hypot(fx, fz)
+    def Vt(j, i):
+        th = i / NT * math.pi * 2; yy = levels[j]; r = rimAt(th, rim) - 3 if j == 0 else cliffR(th, yy, rim)
+        return (math.cos(th) * r, yy, math.sin(th) * r)
+    grid = [[Vt(j, i) for i in range(NT + 1)] for j in range(NY)]; verts, faces, cols = [], [], []
+    for i in range(NT):
+        k = pillar((i + 0.5) / NT * math.pi * 2)
+        for j in range(NY - 1):
+            a, b, d, e = grid[j][i], grid[j][i + 1], grid[j + 1][i], grid[j + 1][i + 1]
+            ledge = int(math.floor((90 - levels[j]) / 7.5)); c = list(tones[int(math.floor(hash_(k * 5 + ledge * 3) * 4))])
+            if pillar(i / NT * math.pi * 2) != pillar((i + 1) / NT * math.pi * 2): c = [v * 0.78 for v in c]
+            if j == 0 and top >= 90.4: c = hexlin('#a9a79f')
+            streak = 0.82 if hash_(i * 1.7) > 0.86 else 1; c = [v * streak * (1 - max(0, (8 - (levels[j] - 30)) * 0.02 if levels[j] - 30 < 8 else 0)) for v in c]
+            for p, q, r in ((a, d, b), (b, d, e)):
+                pv, qv, rv = Vector(p), Vector(q), Vector(r); n = (qv - pv).cross(rv - pv); o = pv + qv + rv
+                if n.x * o.x + n.z * o.z < 0: q, r = r, q; qv, rv = rv, qv; n = (qv - pv).cross(rv - pv)
+                n.normalize(); fv = (n.x * fx + n.z * fz) / fl; cc = list(c)
+                if fv < 0: t = min(0.3, -fv * 0.4); cc = [x + (s - x) * t for x, s in zip(cc, shade)]
+                else: cc = [x * (1 + fv * 0.14) for x in cc]
+                if n.y > 0.5: cc = [x * 1.08 for x in cc]
+                off = len(verts); verts += [p, q, r]; faces.append((off, off + 1, off + 2)); cols.append(cc)
+    ring = [grid[0][i] for i in range(NT)]; cv = len(verts); verts += ring + [(0, grid[0][0][1], 0)]  # the cap
+    for i in range(NT): faces.append((cv + NT, cv + (i + 1) % NT, cv + i)); cols.append(hexlin('#a9a79f'))
+    verts = [(x, y - bot, z) for x, y, z in verts]
+    me = mesh3(verts, faces, 'cragRock'); ca = me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER')
+    for pi, f in enumerate(me.polygons):
+        for li in f.loop_indices: ca.data[li].color = (*cols[pi], 1)
+    P.add(me, 'rock')
+    if not trees: return
+    pv, pf, bv, bfc = [], [], [], []; npn, nbn = 0, 0; iv, ifc = ico()
+    for n in range(400):
+        if not (npn < 90 or nbn < 140): break
+        th = hash_(n * 3.3) * math.pi * 2; ledge = 1 + int(math.floor(hash_(n * 5.9) * 6)); yy = 90 - ledge * 7.5 + 0.2
+        if yy > top or yy < bot: continue
+        r = cliffR(th, yy + 0.6, rim) - 0.6; x, z = math.cos(th) * r, math.sin(th) * r; s = 0.8 + hash_(n * 2.2) * 1.2
+        if hash_(n * 9.1) < 0.45 and npn < 90:  # cone pine: radius 1, height 2.6, base on the ledge, 7 sides
+            off = len(pv); sc = (s * 1.1, s * 1.5, s * 1.1); pv += [Vector((x + math.cos(2 * math.pi * k / 7) * sc[0], yy, z + math.sin(2 * math.pi * k / 7) * sc[2])) for k in range(7)] + [Vector((x, yy + 2.6 * sc[1], z))]
+            pf += [(off + k, off + 7, off + (k + 1) % 7) for k in range(7)]; npn += 1
+            pv[off:] = [Vector((p.x, p.y - bot, p.z)) for p in pv[off:]]
+        elif nbn < 140:
+            off = len(bv); sc = (s * 1.3, s * 0.7, s * 1.3); bv += [Vector((x + vx * sc[0], yy + 0.3 + vy * sc[1], z + vz * sc[2])) for vx, vy, vz in iv]; bfc += [tuple(k + off for k in t) for t in ifc]; nbn += 1
+            bv[off:] = [Vector((p.x, p.y - bot, p.z)) for p in bv[off:]]
+    if pv: P.add(mesh3(pv, pf, 'cragPines'), 'pineC')
+    if bv: P.add(mesh3(bv, bfc, 'cragBushes'), 'bush')
+
+BUILDERS = {'hall': hall, 'paifang': paifang, 'pine': pine, 'banner': banner, 'crag': crag}
 
 def label(text, x, y):  # a plain word under a piece, for a steering sheet
     cu = bpy.data.curves.new('label', 'FONT'); cu.body = text; cu.size = 1.4; cu.align_x = 'CENTER'
