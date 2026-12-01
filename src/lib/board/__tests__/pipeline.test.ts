@@ -206,6 +206,35 @@ describe('the standing', () => {
     expect(out.join('\n')).toContain('gap finger_pad_gap: "hand isn\'t convincingly picking up the sword"')
   })
 
+  it('notes a signed spec stage whose spec kit is not in the store', async () => {
+    const s = await pipelineStatus('hand-grip')
+    expect(s.spec).toEqual({ folder: '.specify/specs/hand-grip', found: [] })
+    expect(s.notes.join('\n')).toContain('.specify/specs/hand-grip/spec.md is not in the store')
+    expect(statusLines(s).join('\n')).toContain('spec: .specify/specs/hand-grip (not in the store)')
+  })
+
+  it('reads the spec kit from the store and counts its Signed lines', async () => {
+    setBackend(memoryBackend(seed({
+      '.specify/specs/hand-grip/spec.md': '# Spec: hand grip\n\nBody.\n\n## Signed\n\n- spec: architect, regent (2026-11-13)\n',
+      '.specify/specs/hand-grip/tasks.md': '# Tasks\n\n## Signed\n\n- assets: regent, architect (2026-11-20)\n',
+    })).backend)
+    const s = await pipelineStatus('hand-grip')
+    expect(s.spec.found).toEqual(['spec.md', 'tasks.md'])
+    expect(s.stage).toEqual({ id: 'assets', source: '.specify/specs/hand-grip/tasks.md:5' })
+    expect(s.notes.join('\n')).not.toContain('not in the store')
+    expect(s.files).toContain('.specify/specs/hand-grip/spec.md')
+    expect(statusLines(s).join('\n')).toContain('spec: .specify/specs/hand-grip (spec.md, tasks.md)')
+  })
+
+  it('reads the spec kit from the folder the loop names', async () => {
+    setBackend(memoryBackend(seed({
+      'council/loops/hand-grip.json': JSON.stringify({ ...LOOP, spec: '.specify/specs/grip/' }),
+      '.specify/specs/grip/spec.md': '# Spec\n',
+    })).backend)
+    const s = await pipelineStatus('hand-grip')
+    expect(s.spec).toEqual({ folder: '.specify/specs/grip', found: ['spec.md'] })
+  })
+
   it('answers one next stage', async () => {
     const n = await pipelineNext('hand-grip')
     expect(n.stage?.id).toBe('spec')

@@ -1,0 +1,8 @@
+{"name": "hall-stages",
+ "says": "One hall at its four building stages, left to right: cleared base, frame, half-built, finished.",
+ "labels": true,
+ "pieces": [{"kind": "hall", "at": [-21, 0], "stage": "plinth", "label": "plinth"},
+            {"kind": "hall", "at": [-7, 0], "stage": "frame", "label": "frame"},
+            {"kind": "hall", "at": [7, 0], "stage": "half", "label": "half"},
+            {"kind": "hall", "at": [21, 0], "stage": "full", "label": "full"}],
+ "camera": {"from": [0, 46, 15], "look": [0, 0, 1.5], "lens": 30}}

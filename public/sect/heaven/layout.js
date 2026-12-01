@@ -21,12 +21,12 @@ export function ringHeight(deg) {
 }
 
 export const COURTS = [
-  { key: 'shaman', deg: 135, tri: '☷', name: "Shaman Elder's court", bend: 'cave mouth, fire circle', col: '#6f6a5e' },
-  { key: 'challenger', deg: 90, tri: '☲', name: "Challenger Elder's court", bend: 'cliff-edge arena, forge', col: '#c4512f' },
-  { key: 'regent', deg: 180, tri: '☱', name: "Regent Elder's court", bend: 'still pond, hall of records', col: '#4a6f95' },
-  { key: 'architect', deg: -135, tri: '☰', name: "Architect Elder's court", bend: 'timber yard, crane', col: '#b8954a' },
-  { key: 'diplomat', deg: 45, tri: '☴', name: "Diplomat Elder's court", bend: 'tea garden, guest rooms', col: '#5f8f45' },
-  { key: 'sage', deg: -45, tri: '☶', name: "Sage Elder's crag", bend: 'no yard: crooked path, library cave', col: '#9aa3ad' },
+  { key: 'shaman', deg: 135, tri: '☷', name: "North-west Elder's court", bend: 'cave mouth, fire circle', col: '#6f6a5e' },
+  { key: 'challenger', deg: 90, tri: '☲', name: "West Elder's court", bend: 'cliff-edge arena, forge', col: '#c4512f' },
+  { key: 'regent', deg: 180, tri: '☱', name: "South-west Elder's court", bend: 'still pond, hall of records', col: '#4a6f95' },
+  { key: 'architect', deg: -135, tri: '☰', name: "North-east Elder's court", bend: 'timber yard, crane', col: '#b8954a' },
+  { key: 'diplomat', deg: 45, tri: '☴', name: "East Elder's court", bend: 'tea garden, guest rooms', col: '#5f8f45' },
+  { key: 'sage', deg: -45, tri: '☶', name: "South-east Elder's crag", bend: 'no yard: crooked path, library cave', col: '#9aa3ad' },
 ];
 for (const c of COURTS) { c.at = ringAt(c.deg); c.h = ringHeight(c.deg); }
 // The Sage's court stands on its crag, pushed out from the ring, at +110.
@@ -95,13 +95,13 @@ export const ROUTE = [
   [[1690, 1150], 'The road. The summit is in view from the first step.'],
   [[1450, 640], 'Thunder gate. The Steward senior meets you.'],
   [[ar[0], ar[1] + 40], 'Arrival court. Your bunk for the first nights.'],
-  [[1040, 735], 'Great court. The Shaman Elder hands you a bucket.'],
+  [[1040, 735], 'Great court. The North-west Elder hands you a bucket.'],
   [[sp[0] - 60, sp[1] + 30], 'The spring. Fill it; the forest gate stands open.'],
   [[860, 92], 'Forest edge. A wild spirit stirs.'],
   [[sp[0] + 40, sp[1] + 40], 'Vessel cells. The first sit on your island.'],
   [[1062, 585], 'Refectory. You meet your team of three.'],
   [[690, 710], "Exiles' rows. Your house, your lit door."],
-  [[sh[0], sh[1]], "Shaman's court. First class: the Arrival rank."],
+  [[sh[0], sh[1]], "North-west Elder's court. First class: the Arrival rank."],
   [[905, 805], 'Dojo. Root sparring with your team.'],
 ].map(([p, text], i) => ({ n: i + 1, at: m(p), text }));
 
@@ -321,3 +321,17 @@ const _PB = (() => { const { flights, landings } = PILGRIM; let a = 1e9, b = -1e
   for (const f of flights) for (const p of [f.a, [f.a[0] + f.ux * f.s1, f.a[1] + f.uz * f.s1]]) { a = Math.min(a, p[0]); b = Math.max(b, p[0]); c = Math.min(c, p[1]); d = Math.max(d, p[1]); }
   for (const l of landings) { a = Math.min(a, l.x - l.r); b = Math.max(b, l.x + l.r); c = Math.min(c, l.z - l.r); d = Math.max(d, l.z + l.r); }
   return [a - 25, b + 25, c - 25, d + 25]; })();
+
+// Round 2 of the Blender grammar (tools/blender-cloud/sect_grammar.py): places built in Blender from kit.js's own rules and
+// exported as GLB. `place` names a piece world.js tags (userData.place); heaven.html hides that piece's three.js meshes and
+// stands the GLB in the same spot and turn. Colliders stay as world.js made them. Add ?blender=0 to the page to see the
+// three.js piece instead.
+export const BLENDER_PLACES = [
+  { place: 'thunder-gate', file: 'sect-gate-thunder.glb', card: 'tools/blender-cloud/cards/gate-thunder.json' },
+  // Round 3. `turn` is degrees added to the twin's yaw: world.js halls keep their door on local -z, the kit's hall faces +z.
+  { place: 'court-gate', file: 'sect-court-gate.glb', card: 'tools/blender-cloud/cards/court-gate.json' },
+  { place: 'forest-gate', file: 'sect-forest-gate.glb', card: 'tools/blender-cloud/cards/forest-gate.json' },
+  { place: 'court-hall', file: 'sect-court-hall.glb', card: 'tools/blender-cloud/cards/court-hall.json', turn: 180 },
+  { place: 'spring-hall', file: 'sect-spring-hall.glb', card: 'tools/blender-cloud/cards/spring-hall.json', turn: 180 },
+  { place: 'arrival-gatehouse', file: 'sect-arrival-gatehouse.glb', card: 'tools/blender-cloud/cards/arrival-gatehouse.json', turn: 180 },
+];

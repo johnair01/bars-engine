@@ -10,14 +10,22 @@ const tix = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[] }))
 vi.mock('@/lib/db', () => ({
   db: {
     workTicket: {
-      findUnique: async ({ where }: { where: { id: string } }) => tix.rows.find((t) => t.id === where.id) ?? null,
+      findUnique: async ({ where }: { where: { id?: string; sourceKey?: string } }) =>
+        tix.rows.find((t) => (where.id ? t.id === where.id : t.sourceKey === where.sourceKey)) ?? null,
+      create: async ({ data }: { data: Record<string, unknown> }) => {
+        const t = { id: `new${tix.rows.length + 1}`, state: 'ready', ...data }
+        tix.rows.push(t)
+        return t
+      },
       findMany: async () => tix.rows,
+      groupBy: async () => [],
       update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
         const t = tix.rows.find((x) => x.id === where.id)!
         Object.assign(t, data)
         return t
       },
     },
+    workLane: { findMany: async () => [] },
   },
 }))
 
@@ -74,6 +82,25 @@ const call = (name: string, args: Record<string, unknown>) => rpc('tools/call', 
 const payload = (r: Rpc) => JSON.parse(r.result?.content?.[0]?.text ?? '{}') as Record<string, unknown>
 
 describe('the board MCP server', () => {
+  it('advertises an attachment field and returns only linked private bytes as MCP image content', async () => {
+    const listed = await rpc('tools/list')
+    expect(listed.result?.tools).toContainEqual(expect.objectContaining({
+      name: 'publish_research_image', _meta: { 'openai/fileParams': ['file'] },
+    }))
+
+    const sha = createHash('sha256').update(PNG).digest('hex')
+    const docId = 'foundry-image-test'
+    docs.set(`records/${docId}`, { recordType: 'visual-reference', original: { sha } })
+    mem.files.set(`refs/${sha}`, PNG)
+    const plain = await call('read_picture', { sha })
+    expect(plain.result?.isError).toBe(true)
+    const unlinked = await call('read_picture', { namespace: 'private-reference', sha, docId: 'foundry-image-unknown' })
+    expect(unlinked.result?.isError).toBe(true)
+    const found = await call('read_picture', { namespace: 'private-reference', sha, docId })
+    expect(found.result?.content).toEqual([{ type: 'image', data: PNG.toString('base64'), mimeType: 'image/png' }])
+    docs.delete(`records/${docId}`)
+  })
+
   it('names why list_open could not read, instead of a blank 500', async () => {
     // The live server answered list_open with a blank 500 for weeks; every caller fell back to other tools and the
     // pile stayed invisible. The tool now says which read failed and still returns the parts it could reach.
@@ -101,7 +128,59 @@ describe('the board MCP server', () => {
     expect(names).toContain('list_pictures')
     expect(names).toContain('post_board_docs')
     expect(names).toContain('steer_ticket')
+    expect(names).toContain('close_ticket')
     expect(names).toContain('list_tickets')
+  })
+
+  it('put_content stores callsheets and loops, answers same the second time, and refuses pages and strangers', async () => {
+    const files = [
+      { path: 'council/callsheets/sect-battle.md', text: '# Sect battle\n' },
+      { path: 'council/loops/sect-battle.json', text: '{"strand":"sect-battle"}' },
+    ]
+    const first = payload(await call('put_content', { files, by: 'test' })) as { results: { status: string; replaced: unknown }[]; mismatched: string[] }
+    expect(first.results.map((r) => r.status)).toEqual(['written', 'written'])
+    expect(first.results[0].replaced).toBeNull()
+    expect(first.mismatched).toEqual([])
+    const { readText } = await import('@/lib/board/content-store')
+    expect(await readText('council/callsheets/sect-battle.md')).toBe('# Sect battle\n')
+    const second = payload(await call('put_content', { files })) as { results: { status: string }[] }
+    expect(second.results.map((r) => r.status)).toEqual(['same', 'same'])
+    const changed = payload(await call('put_content', { files: [{ path: files[0].path, text: '# v2\n' }] })) as { results: { status: string; replaced: string }[] }
+    expect(changed.results[0].status).toBe('written')
+    expect(changed.results[0].replaced).toMatch(/^[0-9a-f]{64}$/)
+    const dry = payload(await call('put_content', { files: [{ path: files[0].path, text: '# v3\n' }], dry: true })) as { results: { status: string }[] }
+    expect(dry.results[0].status).toBe('written')
+    expect(await readText(files[0].path)).toBe('# v2\n')
+    const stored = new Map(mem.files)
+    const refused = await call('put_content', { files: [
+      { path: 'board/council-board.html', text: '<p>x</p>' },
+      { path: 'src/app/evil.md', text: 'x' },
+      { path: 'council/callsheets/../x.md', text: 'x' },
+      { path: 'council/loops/bad.json', text: '{nope' },
+    ] })
+    expect(refused.result?.isError).toBe(true)
+    const body = payload(refused) as { results: { status: string }[] }
+    expect(body.results.every((r) => r.status === 'refused')).toBe(true)
+    expect([...mem.files.keys()]).toEqual([...stored.keys()])
+  })
+
+  it('post_ticket makes a chat ticket, refuses a duplicate and a missing ruling, and steer_ticket holds it', async () => {
+    tix.rows = []
+    const args = { title: 'Build battle tools', brief: 'Build put_content.', ruling: 'Yes, build both', source: 'thread cmsg_1', at: '2026-11-28T22:26:24Z', by: 'test' }
+    const made = payload(await call('post_ticket', args)) as { ticket: { id: string; lane: string; state: string } }
+    expect(made.ticket).toMatchObject({ lane: 'claude', state: 'ready' })
+    expect((tix.rows[0].basis as Record<string, unknown>)).toMatchObject({ basis: 'chat', ruling: 'Yes, build both', source: 'thread cmsg_1' })
+    const listed = payload(await call('list_tickets', {})) as { tickets: { title: string }[] }
+    expect(listed.tickets.map((t) => t.title)).toContain('Build battle tools')
+    const held = await call('steer_ticket', { id: made.ticket.id, lane: 'hold' })
+    expect(held.result?.isError).toBeFalsy()
+    expect(tix.rows[0].state).toBe('held')
+    const dup = await call('post_ticket', args)
+    expect(dup.result?.isError).toBe(true)
+    expect(dup.result?.content?.[0].text).toMatch(/duplicate/)
+    const none = await call('post_ticket', { ...args, ruling: ' ', title: 'Other' })
+    expect(none.result?.isError).toBe(true)
+    expect(tix.rows).toHaveLength(1)
   })
 
   it('steer_ticket writes the store at once, and refuses a claimed ticket', async () => {
@@ -117,6 +196,22 @@ describe('the board MCP server', () => {
     expect(tix.rows[1].lane).toBe('claude')
     const listed = await rpc('tools/call', { name: 'list_tickets', arguments: {} })
     expect(listed.result?.content?.[0].text).toContain('t1')
+  })
+
+  it('close_ticket closes a held ticket with its result, needs a result, and leaves a done one alone', async () => {
+    tix.rows = [
+      { id: 'h1', title: 'x', state: 'held', lane: 'claude', lanes: ['claude'], attempts: 3, basis: {} },
+      { id: 'd1', title: 'y', state: 'done', lane: 'claude', lanes: ['claude'], basis: {} },
+    ]
+    const empty = await rpc('tools/call', { name: 'close_ticket', arguments: { id: 'h1', result: ' ' } })
+    expect(empty.result?.isError).toBe(true)
+    expect(tix.rows[0].state).toBe('held')
+    const closed = await rpc('tools/call', { name: 'close_ticket',
+      arguments: { id: 'h1', result: 'https://github.com/johnair01/bars-engine/pull/1045' } })
+    expect(closed.result?.isError).toBe(false)
+    expect(tix.rows[0]).toMatchObject({ state: 'done', result: 'https://github.com/johnair01/bars-engine/pull/1045' })
+    const again = await rpc('tools/call', { name: 'close_ticket', arguments: { id: 'd1', result: 'no code was needed' } })
+    expect(again.result?.isError).toBe(true)
   })
 
   it('stores a picture, shows it back as image content, and lists it', async () => {

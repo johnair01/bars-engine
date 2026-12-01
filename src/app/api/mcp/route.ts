@@ -11,21 +11,38 @@
  * `/board/stills/sha/<sha256>.<ext>`, the link the seal reads. The art index beside the manifest lets a client with no
  * checkout list what the server stored; council/callsheets/stills/ART.jsonl on main stays the record.
  *
+ * It serves MCP 2026-07-28 (stateless: server/discover, a version in each request's _meta) and the older
+ * versions that open with initialize, on the same endpoint. It publishes the council skill over the skills extension
+ * (src/lib/mcp/skills.ts): skills/list, skills/get and resources/read on skill:// URIs.
+ *
  * Auth is COUNCIL_MENU_TOKEN, as `Authorization: Bearer <key>`, a bare header or `?token=`, the same three shapes
- * src/lib/council/token.ts reads for every other council call.
+ * src/lib/council/token.ts reads for every other council call. A claude.ai connector signs in with OAuth instead
+ * (src/lib/mcp-oauth, /api/mcp/oauth/*): its access token is a Bearer token naming this endpoint as its audience, and
+ * a 401 carries the WWW-Authenticate header that points the client at the sign-in (RFC 9728).
  */
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { givenToken, tokenMatches } from '@/lib/council/token'
+import { oauthConfigured, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
 import { createHash } from 'node:crypto'
 import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
-import { steerTicket } from '@/lib/work/queue'
-import { latestDoc } from '@/lib/board/store'
+import { closeTicket, steerTicket } from '@/lib/work/queue'
+import { postChatTicket } from '@/lib/work/chat-ticket'
+import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
+import { findDocs, findResearch, latestDoc, listResearchReferences } from '@/lib/board/store'
+import type { DocMatch } from '@/lib/board/find-docs'
+import { FoundryInputError, publishFoundryImage, verifiedReference } from '@/lib/board/foundry-images'
+import { readFoundryAttachment } from '@/lib/board/foundry-attachments'
 import { decodePicture, valueAt } from '@/lib/board/pictures'
 import { checkVisible, listOpen, readAnswers } from '@/lib/board/mcp-reads'
 import { closeRead, closeSay } from '@/lib/close/chat'
-import { listPictures, liftInlinePictures, readPictureBytes, shaFromUrl, storePicture, type StoredPicture }
+import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, readLookResource, showLook, type AppResult }
+  from '@/lib/board/look-app/look'
+import { isText, listLiveFiles, livePathError, liveUrl, putLiveFile, readLiveFile, removeLiveFile, revertLiveFile, type PutResult } from '@/lib/live/store'
+import { MAX_PICTURE_BYTES, listPictures, liftInlinePictures, readPictureBytes, shaFromUrl, storePicture, type StoredPicture }
   from '@/lib/board/picture-store'
+import { listSkills, readSkillFile, skillEntry, parseSkillUri, SERVED } from '@/lib/mcp/skills'
+import { bookQuests, listBooks } from '@/lib/mcp/book-quests'
 import {
   assetBrief, canonBlock, evaluateMechanic, faceLens, nextLines, ontologyProfile, pipelineNext, pipelineStatus,
   readLoop, refusalLines, statusLines, verifyRound,
@@ -35,13 +52,20 @@ export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
 const SERVER_NAME = 'council-board'
-const SERVER_VERSION = '1.5.0'
+const SERVER_VERSION = '1.10.0'
+const MAX_LIVE_FILES = 50
+/** 2026-07-28 is stateless: each request names its version in `_meta`. The older three still open with `initialize`. */
+const MODERN_VERSIONS = ['2026-07-28']
 const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05']
+const META_VERSION = 'io.modelcontextprotocol/protocolVersion'
+const SKILLS_EXT = 'io.modelcontextprotocol/skills'
+/** How long a client may cache the tool list, the skills and their files: one deploy changes them, so ten minutes. */
+const CACHE = { ttlMs: 600_000, cacheScope: 'public' as const }
 const NO_STORE = { 'Cache-Control': 'no-store' }
 const MAX_ROWS = 100
 const MAX_IDS = 50
 const MAX_DOCS = 50
-const DESIGN_FACES = ['shaman', 'architect', 'challenger', 'regent', 'diplomat', 'sage']
+const DESIGN_FACES = ['shaman', 'challenger', 'regent', 'architect', 'diplomat', 'sage']
 const BOARD_DOC_COLLECTIONS = new Set(['lists', 'steps', 'contacts', 'shows', 'records'])
 
 type RpcId = string | number | null
@@ -129,6 +153,75 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   {
+    name: 'search_research',
+    title: 'List or search Council research',
+    description: 'Discover research by ordinary-language terms in titles, text, tags, strands and related concepts. Omit query to list. Read a result with read_rows, collection records.',
+    inputSchema: {
+      type: 'object',
+      properties: { query: { type: 'string', maxLength: 300 }, limit: { type: 'integer', minimum: 1, maximum: 50 }, offset: { type: 'integer', minimum: 0 } },
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'list_research_references',
+    title: 'List research visual references',
+    description: 'Read the attached visual references, provenance and hashes for a research record. Call read_picture with namespace private-reference, the reference ID as docId, and the published or original SHA-256.',
+    inputSchema: {
+      type: 'object',
+      properties: { researchId: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 50 }, offset: { type: 'integer', minimum: 0 } },
+      required: ['researchId'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'publish_research_image',
+    title: 'Publish an authorized research image attachment',
+    description: 'After the user authorizes publication, preserve one attached PNG, JPEG, GIF or WebP as a private Council visual reference linked to an existing research record. Use the Council owner upload page if the file is unavailable to the host.',
+    _meta: { 'openai/fileParams': ['file'] },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        file: {
+          type: 'object',
+          properties: { file_id: { type: 'string' }, download_url: { type: 'string' }, mime_type: { type: 'string' }, file_name: { type: 'string' } },
+          required: ['file_id', 'download_url'],
+        },
+        researchId: { type: 'string' },
+        title: { type: 'string' },
+        source: { type: 'string', description: 'Original author or generation identifier and originating thread or work.' },
+        classification: { type: 'string' },
+        role: { type: 'string', enum: ['overview', 'detail', 'reference'] },
+        overviewReferenceId: { type: 'string', description: 'Required for a detail. Use the overview reference ID for the same research.' },
+        expectedOriginalSha: { type: 'string' },
+        strands: { type: 'string', description: 'Comma-separated strand IDs.' },
+        milestones: { type: 'string', description: 'Comma-separated milestone IDs.' },
+        decisions: { type: 'string', description: 'Comma-separated decision IDs.' },
+      },
+      required: ['file', 'researchId', 'title', 'source', 'classification', 'role'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  },
+  {
+    name: 'find_records',
+    title: 'Find board documents by words',
+    description: 'Find documents when you do not hold the exact id: search a collection (`records` unless given) by words '
+      + 'from the title, id, path or body, such as a title typed whole. Every word must match. Answers the id, title, kind, '
+      + 'status, path and a short snippet for each hit, best first; read the whole document with read_rows and that id. '
+      + 'Filter by kind or status, or give no query to list the newest. For research with tags, strands and visual '
+      + 'references, use search_research.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Words from the title, id, path or body, e.g. `foundry inheritance sit stand`.' },
+        collection: { type: 'string', description: 'The collection to search, `records` unless given.' },
+        kind: { type: 'string', description: 'Only documents of this kind, e.g. `research`.' },
+        status: { type: 'string', description: 'Only documents with this status, e.g. `draft`.' },
+        limit: { type: 'integer', minimum: 1, maximum: 100, description: 'Most hits to answer; 20 unless given.' },
+      },
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
     name: 'put_picture',
     title: 'Store a board picture',
     description: 'Store one picture under its sha256 and answer the link the board serves it at: '
@@ -159,8 +252,9 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
+        namespace: { type: 'string', enum: ['stills', 'private-reference'], description: 'Use private-reference for a Foundry receipt hash.' },
         sha: { type: 'string', description: 'The sha256, or the board URL that names it.' },
-        docId: { type: 'string', description: 'A row or step whose field holds the picture.' },
+        docId: { type: 'string', description: 'A row or step ID, or the visual reference ID when namespace is private-reference.' },
         field: { type: 'string', description: 'The field that holds it, e.g. `still`.' },
         collection: { type: 'string', description: '`rows` unless given.' },
         type: { type: 'string', description: 'The mime type, when the store does not hold one.' },
@@ -354,6 +448,75 @@ const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
+    name: 'close_ticket',
+    title: 'Close a ticket whose work is done',
+    description: 'The council\'s close move (POST /api/work/:id/close), written to the store at once: shut a held, failed, '
+      + 'ready or claimed ticket whose work is already done, which a claim\'s `done` refuses. `result` is the pull request '
+      + 'link, the look row, or one line saying no code was needed; a pull request link is kept as the ticket\'s draft. '
+      + 'Use it as the last step of any work that answered a ticket, however the work was picked up. A done ticket is left alone.',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' },
+        result: { type: 'string', description: 'The pull request link, the look row, or one line saying no code was needed.' } },
+      required: ['id', 'result'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'put_content',
+    title: 'Push callsheets, loops, spec kits and ledger files',
+    description: 'What board/push_content.py does for named files, with no shell: store each file in the board content '
+      + 'store and point its repo path at the hash, so pipeline_status and the other pipeline tools read it. The paths are '
+      + 'the script\'s own allow list (callsheets, loops, ledger, mechanics, faces.yaml and the rest), and a quest\'s spec '
+      + 'kit at .specify/specs/<strand>/spec.md (plan.md, tasks.md and the rest), whose Signed lines pipeline_status counts '
+      + 'beside the callsheet\'s, so a quest moves through spec with no push to the repo; the two board pages '
+      + 'and any other path are refused. Each answer is written, same or refused, and a written one names the sha it '
+      + 'replaced, so a push can be undone by pushing the old text. It never removes a path. dry checks and writes nothing.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        files: {
+          type: 'array', minItems: 1, maxItems: MAX_CONTENT_FILES,
+          items: {
+            type: 'object',
+            properties: {
+              path: { type: 'string', description: 'The repo path, e.g. `council/callsheets/sect-battle.md` or `council/loops/sect-battle.json`.' },
+              text: { type: 'string', description: 'The file as text.' },
+              base64: { type: 'string', description: 'The file as base64, for a picture.' },
+            },
+            required: ['path'],
+          },
+        },
+        by: { type: 'string', description: 'Who pushed it, e.g. a thread name.' },
+        dry: { type: 'boolean', description: 'true checks every file and writes nothing.' },
+      },
+      required: ['files'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'post_ticket',
+    title: 'Make a work ticket from a chat ruling',
+    description: 'Write one work ticket, state ready, from a ruling Wendell gave in a chat or thread instead of on a board '
+      + 'row. It is the record an answered row writes, with basis chat and his words, the source and the time kept on it. '
+      + 'It shows with the other tickets (list_tickets, the harbour) and steer_ticket moves or holds it. A ticket with no '
+      + 'ruling or no source is refused, and so is a second one with the same ruling, source and title.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'What the ticket is, a few words.' },
+        brief: { type: 'string', description: 'What the worker does, written as a `then` line is.' },
+        ruling: { type: 'string', description: 'His words, quoted exactly.' },
+        source: { type: 'string', description: 'Where he said it: the thread or chat and the message id.' },
+        at: { type: 'string', description: 'When he said it, ISO 8601. Defaults to now.' },
+        lanes: { type: 'array', items: { type: 'string' }, description: 'The lanes in order; default claude, then freebuff.' },
+        by: { type: 'string', description: 'The session posting it.' },
+      },
+      required: ['title', 'brief', 'ruling', 'source'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
     name: 'close_read',
     title: 'Read the evening close',
     description: 'Show the closing ritual for a date (today in Pacific time unless given), at the move it is on: the same text the board page draws, then what a reply may say. Starts the close from the day\'s work tickets if none exists.',
@@ -418,27 +581,194 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   {
+    name: 'put_live_files',
+    title: 'Publish live game files',
+    description: 'Publish a game prototype\'s files so they are live at once at https://bars-engine.vercel.app/live/<game>/<file>, '
+      + 'with no pull request, no lint and no build. Each file is text or base64. Each answer names the earlier version, '
+      + 'which revert_live_file brings back. The page runs sandboxed: it cannot use a player\'s sign-in.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        files: {
+          type: 'array',
+          minItems: 1,
+          maxItems: MAX_LIVE_FILES,
+          items: {
+            type: 'object',
+            properties: {
+              path: { type: 'string', description: '`<game>/<file>`, e.g. `lantern-walk/index.html` or `lantern-walk/js/walk.js`.' },
+              text: { type: 'string', description: 'The file as text (html, js, css, json, tmj, md, svg).' },
+              base64: { type: 'string', description: 'The file as base64, for pictures, models, sound and wasm.' },
+            },
+            required: ['path'],
+          },
+        },
+        by: { type: 'string', description: 'Who published it, e.g. `box:deepseek` or a thread name. Kept with the version.' },
+      },
+      required: ['files'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'read_live_file',
+    title: 'Read a live game file',
+    description: 'Read one live game file as it is served now: text for text files, base64 otherwise, with its sha.',
+    inputSchema: {
+      type: 'object',
+      properties: { path: { type: 'string', description: '`<game>/<file>`, e.g. `lantern-walk/index.html`.' } },
+      required: ['path'],
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: 'list_live_files',
+    title: 'List live game files',
+    description: 'List the live games, or one game\'s files with each sha, size and time, and the earlier versions of each.',
+    inputSchema: {
+      type: 'object',
+      properties: { game: { type: 'string', description: 'A game slug, e.g. `lantern-walk`. Leave out for every game.' } },
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: 'revert_live_file',
+    title: 'Revert a live game file',
+    description: 'Point a live file back at one of its earlier versions (a sha list_live_files shows under history).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: '`<game>/<file>`.' },
+        sha: { type: 'string', description: 'The earlier version\'s sha256.' },
+        by: { type: 'string', description: 'Who reverted it.' },
+      },
+      required: ['path', 'sha'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'remove_live_file',
+    title: 'Remove a live game file',
+    description: 'Stop serving a live file. Its versions stay, so revert_live_file brings it back.',
+    inputSchema: {
+      type: 'object',
+      properties: { path: { type: 'string', description: '`<game>/<file>`.' } },
+      required: ['path'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'list_books',
+    title: 'List the library\'s books',
+    description: 'Every book in the library (admin/books) with its id, slug, status and how many of its quests are draft, active (approved) or archived. Read only.',
+    inputSchema: { type: 'object', properties: {} },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'book_quests',
+    title: 'Read one book\'s quests',
+    description: 'The quests made from one book, so the map can offer them through an NPC. Name the book by id, slug or title; status is active (approved, the default), draft, archived or all. Read only.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        book: { type: 'string', description: 'The book\'s id, slug or title (part of a title works when it names one book).' },
+        status: { type: 'string', enum: ['active', 'draft', 'archived', 'all'], description: 'Which quests; active by default.' },
+        limit: { type: 'integer', minimum: 1, maximum: 200, description: 'At most this many quests, oldest first; 50 by default.' },
+      },
+      required: ['book'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
     name: 'whoami',
     title: 'Which board this key reaches',
     description: 'Name the board, the server, the deployment and the tools, so a client can prove its key works.',
     inputSchema: { type: 'object', properties: {} },
     annotations: { readOnlyHint: true },
   },
+  ...LOOK_TOOLS,
 ]
 
-function refused(req: NextRequest): NextResponse | null {
+type Principal = { via: 'council-token' } | { via: 'oauth'; playerId: string; clientId: string; scope: typeof SCOPE | typeof SCOPE_READ }
+
+/** The council token and a `council` grant read and write; a `council:read` grant reads only. */
+const scopeOf = (who: Principal): string => (who.via === 'oauth' ? who.scope : SCOPE)
+
+function unauthorized(): NextResponse {
+  return NextResponse.json({ error: 'Unauthorized' }, {
+    status: 401,
+    headers: { ...NO_STORE, 'WWW-Authenticate': `Bearer resource_metadata="${resourceMetadataUrl()}"` },
+  })
+}
+
+/** Who is calling: the council token (agents) or an OAuth access token (a claude.ai connector); otherwise a refusal. */
+function authenticate(req: NextRequest): Principal | NextResponse {
   const secret = process.env.COUNCIL_MENU_TOKEN
+  const given = givenToken(req)
+  if (secret && tokenMatches(given, secret)) return { via: 'council-token' }
+  if (given && oauthConfigured()) {
+    const who = verifyAccessToken(given)
+    if (who) return { via: 'oauth', ...who }
+  }
   if (!secret) return NextResponse.json({ error: 'COUNCIL_MENU_TOKEN not configured' }, { status: 503, headers: NO_STORE })
-  if (!tokenMatches(givenToken(req), secret)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE })
-  return null
+  return unauthorized()
 }
 
-function rpcResult(id: RpcId, result: unknown) {
-  return NextResponse.json({ jsonrpc: '2.0', id, result }, { headers: NO_STORE })
+function rpcResult(id: RpcId, result: Record<string, unknown>) {
+  // Every 2026-07-28 result says whether it is complete; an older client ignores the field.
+  return NextResponse.json({ jsonrpc: '2.0', id, result: { resultType: 'complete', ...result } }, { headers: NO_STORE })
 }
 
-function rpcError(id: RpcId, code: number, message: string) {
-  return NextResponse.json({ jsonrpc: '2.0', id, error: { code, message } }, { headers: NO_STORE })
+function rpcError(id: RpcId, code: number, message: string, status = 200, data?: unknown) {
+  const error = data === undefined ? { code, message } : { code, message, data }
+  return NextResponse.json({ jsonrpc: '2.0', id, error }, { status, headers: NO_STORE })
+}
+
+const INSTRUCTIONS = 'The Council Board on bars-engine. Store a picture with put_picture, post a question, position, '
+  + 'term, cause or battle with post_rows, and see one back with read_picture. Every row carries its pass and a '
+  + 'lane naming the environment that posted it. Run the reach test first (council/faces.yaml in '
+  + 'six-faces-council, or the six-faces skill this server publishes). A question for Wendell is a row, never a line '
+  + 'in a pull request. A round starts at pipeline_status and asset_brief, and asset_verify reads the judge receipt '
+  + 'before its look posts.'
+
+const CAPABILITIES = {
+  tools: { listChanged: false },
+  resources: {},
+  extensions: { [SKILLS_EXT]: {} },
+}
+
+/** The skills extension's methods and the resource reads behind them; null when the method is not one of them. */
+async function skillsMethod(id: RpcId, method: string, params: Record<string, unknown>, missing: number) {
+  const uri = typeof params.uri === 'string' ? params.uri : ''
+  switch (method) {
+    case 'skills/list':
+      return rpcResult(id, { skills: await listSkills(), ...CACHE })
+    case 'skills/get': {
+      const parsed = parseSkillUri(uri)
+      const skill = parsed && parsed.rel === 'SKILL.md' ? await skillEntry(parsed.name) : null
+      if (!skill) return rpcError(id, -32602, `No skill at ${uri || '(no uri)'}`, missing)
+      return rpcResult(id, { skill, ...CACHE })
+    }
+    case 'resources/list': {
+      const skills = await listSkills()
+      const resources = skills.flatMap((s) => s.resources.map((r) => ({
+        uri: r.uri, name: r.uri.replace('skill://', ''), size: r.size,
+        mimeType: r.uri.endsWith('.md') ? 'text/markdown' : 'text/plain',
+      })))
+      return rpcResult(id, { resources: [LOOK_RESOURCE, ...resources], ...CACHE })
+    }
+    case 'resources/templates/list':
+      return rpcResult(id, { resourceTemplates: [], ...CACHE })
+    case 'resources/read': {
+      // The look card's page (MCP Apps): one ui:// resource, drawn beside show_look's answer.
+      const card = readLookResource(uri)
+      if (card) return rpcResult(id, { ...card, ...CACHE })
+      const file = await readSkillFile(uri)
+      if (!file) return rpcError(id, -32602, `Resource not found: ${uri || '(no uri)'}`, missing)
+      return rpcResult(id, { contents: [file], ...CACHE })
+    }
+    default:
+      return null
+  }
 }
 
 /** A look is a design look when it carries `look` (or kind look) and names a face. */
@@ -520,7 +850,31 @@ async function readRows(args: Record<string, unknown>): Promise<ToolResult> {
   const collection = typeof args.collection === 'string' && args.collection.trim() ? args.collection : 'rows'
   const found = await Promise.all(ids.map((id) => latestDoc('council', collection, id)))
   const docs = Object.fromEntries(ids.map((id, i) => [id, found[i]]))
-  return ok({ board: 'council', collection, docs })
+  // An id that holds nothing may be a near miss, so offer the closest documents instead of a bare null.
+  const missing = ids.filter((_, i) => found[i] === null)
+  let didYouMean: Record<string, DocMatch[]> | undefined
+  if (missing.length > 0) {
+    try {
+      const guesses = Object.fromEntries(await Promise.all(missing.map(async (id) =>
+        [id, await findDocs('council', collection, { query: id, limit: 5 })] as const)))
+      const named = Object.fromEntries(Object.entries(guesses).filter(([, v]) => v.length > 0))
+      if (Object.keys(named).length > 0) didYouMean = named
+    } catch { /* suggestions are a courtesy; the read itself stands */ }
+  }
+  return ok({ board: 'council', collection, docs, ...(didYouMean ? { didYouMean } : {}) })
+}
+
+async function findRecords(args: Record<string, unknown>): Promise<ToolResult> {
+  const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
+  const collection = str(args.collection) ?? 'records'
+  const limit = typeof args.limit === 'number' && Number.isFinite(args.limit) ? Math.trunc(args.limit) : undefined
+  let hits: DocMatch[]
+  try {
+    hits = await findDocs('council', collection, { query: str(args.query), kind: str(args.kind), status: str(args.status), limit })
+  } catch (e) {
+    return bad(`find_records could not search ${collection}: ${errText(e)}`)
+  }
+  return ok({ board: 'council', collection, count: hits.length, hits })
 }
 
 async function putPicture(args: Record<string, unknown>): Promise<ToolResult> {
@@ -537,8 +891,57 @@ async function putPicture(args: Record<string, unknown>): Promise<ToolResult> {
   return ok(stored.picture)
 }
 
+function researchPage(args: Record<string, unknown>) {
+  const limit = typeof args.limit === 'number' && Number.isInteger(args.limit) ? Math.max(1, Math.min(args.limit, 50)) : 10
+  const offset = typeof args.offset === 'number' && Number.isSafeInteger(args.offset) ? Math.max(0, args.offset) : 0
+  return { limit, offset }
+}
+
+async function searchResearch(args: Record<string, unknown>): Promise<ToolResult> {
+  const query = typeof args.query === 'string' ? args.query.trim() : ''
+  if (query.length > 300) return bad('The research query is limited to 300 characters.')
+  const { limit, offset } = researchPage(args)
+  const matches = await findResearch(query, limit + 1, offset)
+  return ok({ records: matches.slice(0, limit), nextOffset: matches.length > limit ? offset + limit : null })
+}
+
+async function listResearchImages(args: Record<string, unknown>): Promise<ToolResult> {
+  if (typeof args.researchId !== 'string' || !args.researchId.trim()) return bad('Supply a research ID.')
+  const { limit, offset } = researchPage(args)
+  const matches = await listResearchReferences(args.researchId, limit + 1, offset)
+  return ok({ references: matches.slice(0, limit), nextOffset: matches.length > limit ? offset + limit : null })
+}
+
+async function publishResearchImage(args: Record<string, unknown>): Promise<ToolResult> {
+  try {
+    const { bytes, fileId } = await readFoundryAttachment(args.file)
+    const source = typeof args.source === 'string' ? args.source.trim() : ''
+    if (!source) return bad('Supply the source of the image.')
+    return ok(await publishFoundryImage(bytes, { ...args, source: `${source} (host file ${fileId})` }))
+  } catch (error) {
+    if (error instanceof FoundryInputError) return bad(error.message)
+    throw error
+  }
+}
+
 async function readPicture(args: Record<string, unknown>): Promise<ToolResult> {
   const asked = typeof args.sha === 'string' ? args.sha.trim() : ''
+  if (args.namespace === 'private-reference') {
+    if (!/^[0-9a-f]{64}$/i.test(asked)) return bad('A private reference requires its SHA-256.')
+    const sha = asked.toLowerCase()
+    if (typeof args.docId !== 'string' || !args.docId.startsWith('foundry-image-')) {
+      return bad('Supply the visual reference ID as docId.')
+    }
+    const reference = await latestDoc('council', 'records', args.docId)
+    const hashes = [reference?.original, reference?.published].map(image => (image as { sha?: string } | undefined)?.sha)
+    if (reference?.recordType !== 'visual-reference' || !hashes.includes(sha)) {
+      return bad('The SHA-256 is not attached to this visual reference.')
+    }
+    const got = await verifiedReference(sha)
+    if (!got) return bad('The private reference was not found.')
+    if (got.bytes.length > MAX_PICTURE_BYTES) return bad('This original exceeds the MCP picture limit. Use the published hash or the Council owner download.')
+    return { content: [pictureContent(got.bytes, got.type)], isError: false }
+  }
   let sha = /^[0-9a-f]{64}$/i.test(asked) ? asked.toLowerCase() : shaFromUrl(asked) ?? ''
 
   if (!sha && typeof args.docId === 'string' && args.docId.trim() && typeof args.field === 'string' && args.field.trim()) {
@@ -594,7 +997,7 @@ async function listTickets(args: Record<string, unknown>): Promise<ToolResult> {
   const lane = typeof args.lane === 'string' && args.lane ? args.lane : undefined
   const state = typeof args.state === 'string' && args.state ? args.state : undefined
   const tickets = await db.workTicket.findMany({ where: { lane, state }, orderBy: { createdAt: 'desc' }, take: 100,
-    select: { id: true, title: true, lane: true, lanes: true, state: true, claimedBy: true, attempts: true, createdAt: true } })
+    select: { id: true, title: true, lane: true, lanes: true, state: true, claimedBy: true, attempts: true, result: true, createdAt: true } })
   return ok({ board: 'council', tickets })
 }
 
@@ -603,6 +1006,13 @@ async function steerTool(args: Record<string, unknown>): Promise<ToolResult> {
   const r = await steerTicket(db, args.id, args.lane, 'mcp')
   if (!r.ok) return bad(r.error)
   return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes } })
+}
+
+async function closeTool(args: Record<string, unknown>): Promise<ToolResult> {
+  if (typeof args.id !== 'string' || typeof args.result !== 'string') return bad('close_ticket needs id and result')
+  const r = await closeTicket(db, args.id, args.result.slice(0, 2000), 'mcp')
+  if (!r.ok) return bad(r.error)
+  return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, result: r.ticket.result } })
 }
 
 async function pipelineStatusTool(args: Record<string, unknown>): Promise<ToolResult> {
@@ -735,6 +1145,72 @@ function shamanIntake(args: Record<string, unknown>): ToolResult {
   return ok({ board: 'council', face: 'shaman', theme: r.theme, doubt, underneath: r.moving, next_step: r.step })
 }
 
+const byOf = (args: Record<string, unknown>) => typeof args.by === 'string' && args.by.trim() ? args.by.trim().slice(0, 80) : undefined
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 400)
+
+async function putContentTool(args: Record<string, unknown>): Promise<ToolResult> {
+  const files = Array.isArray(args.files) ? args.files.slice(0, MAX_CONTENT_FILES) : []
+  if (files.length === 0) return bad('put_content needs files: [{path, text} or {path, base64}]')
+  try {
+    const r = await putContent(files as never, args.dry === true)
+    const out = { board: 'council', dry: args.dry === true, by: byOf(args), ...r }
+    const wrote = r.results.some(x => x.status !== 'refused')
+    return r.mismatched.length || !wrote ? { content: [text(out)], isError: true } : ok(out)
+  } catch (e) { return bad(errText(e)) }
+}
+
+async function postTicketTool(args: Record<string, unknown>): Promise<ToolResult> {
+  try {
+    const r = await postChatTicket(db, args)
+    return r.ok ? ok({ board: 'council', ticket: { id: r.id, lane: r.lane, state: r.state } }) : bad(r.error)
+  } catch (e) { return bad(errText(e)) }
+}
+
+async function putLiveFiles(args: Record<string, unknown>): Promise<ToolResult> {
+  const files = Array.isArray(args.files) ? args.files.slice(0, MAX_LIVE_FILES) : []
+  if (files.length === 0) return bad('put_live_files needs files: [{path, text} or {path, base64}]')
+  const by = byOf(args)
+  const published: PutResult[] = [], refused: string[] = []
+  for (const raw of files) {
+    const f = (raw ?? {}) as Record<string, unknown>
+    const path = typeof f.path === 'string' ? f.path.trim() : ''
+    const why = livePathError(path)
+    if (why) { refused.push(why); continue }
+    let bytes: Uint8Array
+    if (typeof f.text === 'string') bytes = new TextEncoder().encode(f.text)
+    else if (typeof f.base64 === 'string') bytes = new Uint8Array(Buffer.from(f.base64, 'base64'))
+    else { refused.push(`${path}: send text or base64`); continue }
+    try { published.push(await putLiveFile(path, bytes, by)) } catch (e) { refused.push(errText(e)) }
+  }
+  const out = { published, refused }
+  return published.length ? ok(out) : { content: [text(out)], isError: true }
+}
+
+async function readLiveFileTool(args: Record<string, unknown>): Promise<ToolResult> {
+  const path = typeof args.path === 'string' ? args.path.trim() : ''
+  const why = livePathError(path)
+  if (why) return bad(why)
+  const got = await readLiveFile(path)
+  if (!got) return bad(`${path}: not live (list_live_files shows what is)`)
+  const bytes = new Uint8Array(await new Response(got.body).arrayBuffer())
+  return ok({ path, sha: got.entry.sha, type: got.entry.type, at: got.entry.at, url: liveUrl(path),
+    ...(isText(path) ? { text: new TextDecoder().decode(bytes) } : { base64: Buffer.from(bytes).toString('base64') }) })
+}
+
+async function revertLiveFileTool(args: Record<string, unknown>): Promise<ToolResult> {
+  const path = typeof args.path === 'string' ? args.path.trim() : ''
+  const sha = typeof args.sha === 'string' ? args.sha.trim() : ''
+  if (!/^[0-9a-f]{64}$/.test(sha)) return bad('revert_live_file needs sha: a 64-character sha256 from list_live_files')
+  try { return ok(await revertLiveFile(path, sha, byOf(args))) } catch (e) { return bad(errText(e)) }
+}
+
+async function removeLiveFileTool(args: Record<string, unknown>): Promise<ToolResult> {
+  const path = typeof args.path === 'string' ? args.path.trim() : ''
+  const why = livePathError(path)
+  if (why) return bad(why)
+  try { return ok(await removeLiveFile(path)) } catch (e) { return bad(errText(e)) }
+}
+
 /**
  * The tools' first names had a dot (pipeline.status). The Anthropic API accepts only ^[a-zA-Z0-9_-]{1,128}$ for a
  * tool name, so a client that forwards the list (Wizardgenie) got a 400. The dotted names still work on tools/call.
@@ -751,16 +1227,21 @@ const LEGACY_TOOL_NAMES: Record<string, string> = {
   'faces.lens': 'faces_lens',
 }
 
-async function callTool(rawName: string, args: Record<string, unknown>): Promise<ToolResult> {
+async function callTool(rawName: string, args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const name = LEGACY_TOOL_NAMES[rawName] ?? rawName
   if (name === 'post_rows') return postRows(args)
+  if (name === 'search_research') return searchResearch(args)
+  if (name === 'list_research_references') return listResearchImages(args)
+  if (name === 'publish_research_image') return publishResearchImage(args)
   if (name === 'read_rows') return readRows(args)
+  if (name === 'find_records') return findRecords(args)
   if (name === 'put_picture') return putPicture(args)
   if (name === 'read_picture') return readPicture(args)
   if (name === 'list_pictures') return listPicturesTool(args)
   if (name === 'post_board_docs') return postBoardDocs(args)
   if (name === 'list_tickets') return listTickets(args)
   if (name === 'steer_ticket') return steerTool(args)
+  if (name === 'close_ticket') return closeTool(args)
   if (name === 'read_answers') {
     const ids = Array.isArray(args.ids)
       ? args.ids.filter((v): v is string => typeof v === 'string' && v.trim() !== '').slice(0, MAX_IDS)
@@ -786,6 +1267,11 @@ async function callTool(rawName: string, args: Record<string, unknown>): Promise
       return ok({ board: 'council', asOf: new Date().toISOString(), totalQuestions: 0, questions: [], battleTurns: [], readyTickets: {}, failed: [{ read: 'list_open', detail }] })
     }
   }
+  if (name === 'list_books') return ok(await listBooks())
+  if (name === 'book_quests') {
+    const r = await bookQuests(args)
+    return 'error' in r ? bad(r.error + ('matches' in r && r.matches ? `: ${JSON.stringify(r.matches)}` : '')) : ok(r)
+  }
   if (name === 'close_read') return ok(await closeRead(db, typeof args.date === 'string' ? args.date : undefined))
   if (name === 'close_say') {
     if (typeof args.say !== 'string' || !args.say.trim()) return bad('close_say needs say: what he replies at this step')
@@ -801,6 +1287,16 @@ async function callTool(rawName: string, args: Record<string, unknown>): Promise
   if (name === 'mechanic_eval') return mechanicEval(args)
   if (name === 'faces_lens') return facesLens(args)
   if (name === 'shaman_intake') return shamanIntake(args)
+  if (name === 'put_live_files') return putLiveFiles(args)
+  if (name === 'put_content') return putContentTool(args)
+  if (name === 'post_ticket') return postTicketTool(args)
+  if (name === 'read_live_file') return readLiveFileTool(args)
+  if (name === 'list_live_files') {
+    const game = typeof args.game === 'string' && args.game.trim() ? args.game.trim() : undefined
+    try { return ok(await listLiveFiles(game)) } catch (e) { return bad(errText(e)) }
+  }
+  if (name === 'revert_live_file') return revertLiveFileTool(args)
+  if (name === 'remove_live_file') return removeLiveFileTool(args)
   if (name === 'whoami') {
     return ok({
       board: 'council',
@@ -808,20 +1304,40 @@ async function callTool(rawName: string, args: Record<string, unknown>): Promise
       version: SERVER_VERSION,
       endpoint: '/api/mcp',
       store: 'bars-engine',
+      signedInVia: who.via,
+      ...(who.via === 'oauth' ? { player: who.playerId, client: who.clientId, scope: who.scope } : {}),
       deployment: process.env.VERCEL_DEPLOYMENT_ID ?? null,
-      tools: TOOLS.map((t) => t.name),
+      tools: TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)).map((t) => t.name),
+      protocols: [...MODERN_VERSIONS, ...PROTOCOL_VERSIONS],
+      skills: [...SERVED],
     })
   }
   return bad(`unknown tool: ${name}`)
 }
 
 /**
+ * The look card's tools and the confirm before remove_live_file (src/lib/board/look-app/look.ts). They answer whole
+ * results: structuredContent and _meta for the card, or a 2026-07-28 input_required result for an elicitation.
+ * The request state is signed with the council key, which refused() has already checked is set.
+ */
+async function lookTool(name: string, args: Record<string, unknown>, params: Record<string, unknown>): Promise<AppResult | null> {
+  const secret = process.env.COUNCIL_MENU_TOKEN ?? ''
+  if (name === 'show_look') return showLook(args)
+  if (name === 'answer_look') return answerLook(args)
+  if (name === 'ask_look') return askLook(args, params, secret)
+  if (name === 'remove_live_file') return confirmRemove(args, params, secret)
+  return null
+}
+
+/**
  * @route POST /api/mcp
  * @entity SYSTEM
  * @description The Council Board's MCP server, Streamable HTTP with JSON answers: post_rows, read_rows, put_picture,
- *   read_picture, list_pictures, post_board_docs, read_answers, list_open, check_visible, list_tickets, steer_ticket,
- *   close_read, close_say, whoami, and the pipeline door's nine (pipeline_status, pipeline_next, loop_checks,
- *   asset_brief, asset_verify, canon_lookup, ontology_profile, mechanic_eval, faces_lens) and shaman_intake
+ *   find_records, read_picture, list_pictures, post_board_docs, read_answers, list_open, check_visible, list_tickets, post_ticket, steer_ticket, close_ticket, put_content,
+ *   close_read, close_say, whoami, the look card (show_look, answer_look, ask_look; resources/read draws it), the live game files (put_live_files, read_live_file,
+ *   list_live_files, revert_live_file, remove_live_file), and the pipeline door's nine (pipeline_status, pipeline_next, loop_checks,
+ *   asset_brief, asset_verify, canon_lookup, ontology_profile, mechanic_eval, faces_lens), shaman_intake, and the
+ *   library's quests, read only (list_books, book_quests)
  * @permissions COUNCIL_MENU_TOKEN, as Authorization: Bearer <key>, a bare header or ?token=
  * @energyCost 0 (the board's store, no model call)
  * @dimensions WHO:agent, WHAT:SYSTEM, WHERE:council board, ENERGY:0
@@ -830,8 +1346,8 @@ async function callTool(rawName: string, args: Record<string, unknown>): Promise
  * @agentDiscoverable false
  */
 export async function POST(req: NextRequest) {
-  const no = refused(req)
-  if (no) return no
+  const who = authenticate(req)
+  if (who instanceof NextResponse) return who
 
   let body: unknown
   try {
@@ -851,40 +1367,74 @@ export async function POST(req: NextRequest) {
     ? (message.params as Record<string, unknown>)
     : {}
 
+  // A 2026-07-28 request names its version in params._meta and the MCP-Protocol-Version header; an older client
+  // opened with `initialize` and sends neither in the body. One endpoint serves both eras.
+  const meta = params._meta && typeof params._meta === 'object' ? (params._meta as Record<string, unknown>) : {}
+  const bodyVersion = typeof meta[META_VERSION] === 'string' ? (meta[META_VERSION] as string) : ''
+  const headerVersion = req.headers.get('mcp-protocol-version') ?? ''
+  const modern = bodyVersion !== ''
+  if (modern) {
+    if (headerVersion && headerVersion !== bodyVersion)
+      return rpcError(id, -32020, 'MCP-Protocol-Version header does not match _meta protocolVersion', 400)
+    if (!MODERN_VERSIONS.includes(bodyVersion))
+      return rpcError(id, -32022, 'Unsupported protocol version', 400,
+        { supported: [...MODERN_VERSIONS, ...PROTOCOL_VERSIONS], requested: bodyVersion })
+    const headerMethod = req.headers.get('mcp-method')
+    if (headerMethod && headerMethod !== method)
+      return rpcError(id, -32020, 'Mcp-Method header does not match the method', 400)
+  }
+  // 2026-07-28 answers a lookup miss and an unknown method with an HTTP status too; older clients read only the body.
+  const missing = modern ? 400 : 200
+
+  const skills = await skillsMethod(id, method, params, missing)
+  if (skills) return skills
+
   switch (method) {
+    case 'server/discover':
+      return rpcResult(id, {
+        supportedVersions: [...MODERN_VERSIONS, ...PROTOCOL_VERSIONS],
+        capabilities: CAPABILITIES,
+        _meta: { 'io.modelcontextprotocol/serverInfo': { name: SERVER_NAME, title: 'Council Board', version: SERVER_VERSION } },
+        instructions: INSTRUCTIONS,
+        ...CACHE,
+      })
     case 'initialize': {
       const asked = typeof params.protocolVersion === 'string' ? params.protocolVersion : ''
       const protocolVersion = PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0]
       return rpcResult(id, {
         protocolVersion,
-        capabilities: { tools: { listChanged: false } },
+        capabilities: CAPABILITIES,
         serverInfo: { name: SERVER_NAME, title: 'Council Board', version: SERVER_VERSION },
-        instructions: 'The Council Board on bars-engine. Store a picture with put_picture, post a question, position, '
-          + 'term, cause or battle with post_rows, and see one back with read_picture. Every row carries its pass and a '
-          + 'lane naming the environment that posted it. Run the reach test first (council/faces.yaml in '
-          + 'six-faces-council). A question for Wendell is a row, never a line in a pull request. A round starts at '
-          + 'pipeline_status and asset_brief, and asset_verify reads the judge receipt before its look posts.',
+        instructions: INSTRUCTIONS,
       })
     }
     case 'notifications/initialized':
     case 'notifications/cancelled':
       return new NextResponse(null, { status: 202, headers: NO_STORE })
-    case 'ping':
+    case 'ping': // removed in 2026-07-28; kept for older clients
       return rpcResult(id, {})
     case 'tools/list':
-      return rpcResult(id, { tools: TOOLS })
+      return rpcResult(id, { tools: TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...CACHE })
     case 'tools/call': {
       const rawName = params.name
       const name = typeof rawName === 'string' ? rawName : ''
       const args = params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments)
         ? (params.arguments as Record<string, unknown>)
         : {}
-      if (!name) return rpcError(id, -32602, 'tools/call needs the tool name')
-      const result = await callTool(name, args)
+      if (!name) return rpcError(id, -32602, 'tools/call needs the tool name', missing)
+      // Enforced before any handler runs, the look card's included: a read-only grant reaches the read tools only.
+      if (!toolAllowedFor(scopeOf(who), LEGACY_TOOL_NAMES[name] ?? name))
+        return NextResponse.json(
+          { jsonrpc: '2.0', id, error: { code: -32003, message: `${name} writes to the board; this connection is read-only (scope ${SCOPE_READ})` } },
+          { status: 403, headers: { ...NO_STORE, 'WWW-Authenticate': `Bearer error="insufficient_scope", scope="${SCOPE}", resource_metadata="${resourceMetadataUrl()}"` } },
+        )
+      const look = await lookTool(name, args, params)
+      if (look) return rpcResult(id, look)
+      const result = await callTool(name, args, who)
       return rpcResult(id, { content: result.content, isError: result.isError })
     }
     default:
-      return rpcError(id, -32601, `Method not found: ${method || '(none)'}`)
+      return rpcError(id, -32601, `Method not found: ${method || '(none)'}`, modern ? 404 : 200)
   }
 }
 
@@ -902,6 +1452,24 @@ export async function POST(req: NextRequest) {
 export function GET() {
   return NextResponse.json(
     { error: 'POST only: this MCP server answers a POST with JSON and serves no SSE stream' },
+    { status: 405, headers: { ...NO_STORE, Allow: 'POST' } },
+  )
+}
+
+/**
+ * @route DELETE /api/mcp
+ * @entity SYSTEM
+ * @description Answered 405: the server keeps no session to end (MCP 2026-07-28 removed sessions)
+ * @permissions COUNCIL_MENU_TOKEN
+ * @energyCost 0
+ * @dimensions WHO:agent, WHAT:SYSTEM, WHERE:council board, ENERGY:0
+ * @relationships SYSTEM (board store)
+ * @example DELETE /api/mcp
+ * @agentDiscoverable false
+ */
+export function DELETE() {
+  return NextResponse.json(
+    { error: 'POST only: this MCP server keeps no session' },
     { status: 405, headers: { ...NO_STORE, Allow: 'POST' } },
   )
 }

@@ -16,6 +16,7 @@ import { lastPull, latestDoc, latestDocs, settledSeq, unrecordedSaves } from '@/
 import { writeBoardSeal } from '@/lib/tap-the-vein/board-seal'
 import { setAsideFromBoard } from '@/lib/tap-the-vein/board-set-aside'
 import { ticketFromSave } from '@/lib/work/from-save'
+import { carryAnswer, groupTicket, planFromStore, rehomeTickets } from '@/lib/board/look-group-db'
 import { readyDraftsAfterSave } from '@/lib/board/ready-drafts'
 import { wakePickupAfter } from '@/lib/work/wake'
 import { PAGE_PATHS, pushedSha } from '@/lib/board/content-store'
@@ -111,7 +112,21 @@ export async function POST(req: NextRequest) {
       })
     : await db.boardSave.create({ data: { ...data, data: doc as object }, select: { receivedAt: true } })
   // Push from the board: his answer to a council question goes to the work lanes as it is saved (work queues, slice 1).
-  const work = await ticketFromSave(db, board, collection, docId, doc)
+  // Related looks answer as one (look groups): the answer carries to the open looks in its group, a compost with a
+  // survivor moves its tickets there instead of orphaning them, and a look that supersedes others takes their tickets.
+  let plan = null
+  if (board === 'council' && collection === 'questions') {
+    try { plan = await planFromStore(db, board, docId, await latestDoc(board, 'rows', docId), doc) }
+    catch (e) { console.error('[board] look group plan failed', docId, e) }
+  }
+  const work = plan?.skipTicket ? null : await ticketFromSave(db, board, collection, docId, doc)
+  if (plan) {
+    try {
+      if (plan.carryTo.length) await carryAnswer(db, board, docId, plan.carryTo, doc)
+      if (plan.rehome) await rehomeTickets(db, plan.rehome.from, plan.rehome.to)
+      if (work?.created && plan.carryTo.length) await groupTicket(db, work.id, [docId, ...plan.carryTo])
+    } catch (e) { console.error('[board] look group carry failed', docId, e) }
+  }
   // His answer starts the work: a new Claude-lane ticket wakes the pickup now, not at the next hourly run.
   if (work?.created && work.lane === 'claude' && work.state !== 'held')
     wakePickupAfter(collection === 'steps' ? `card ${docId} sent to a face` : collection === 'positions' ? `Claude Takes It on ${docId}` : `answer to ${docId}`)
