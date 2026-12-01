@@ -1,0 +1,3230 @@
+{
+ "id": "bare-mountain-proving-grounds",
+ "version": "1.1.0",
+ "bible": "Calrunian Environment Art Bible v0.10",
+ "status": "greybox map; validated by validate.mjs, see report.json",
+ "supersedes": "bare_mountain_draft.json 0.1 (draft_unvalidated); map 1.0.0 (its camera stops failed the Bible v0.10 stop rule: seven moved)",
+ "intent": "neutral reusable embodied character validation",
+ "regional_context": "Argyra / Heaven Sect inspiration; canonical placement left undecided (Bible v0.9 leaves it open)",
+ "units": {
+  "world": "metres",
+  "axes": "x east, z south, y up; origin at the arena centre on the ground",
+  "facing_deg": "0 north (-z), 90 east, 180 south, 270 west"
+ },
+ "bounds": {
+  "x0": -42,
+  "z0": -30,
+  "x1": 42,
+  "z1": 30
+ },
+ "metrics": {
+  "figure_height_m": {
+   "value": 1.7,
+   "basis": "bible",
+   "bible": "v0.10 measured figure",
+   "source": "public/foundry/proving-grounds.js HEIGHT 1.7; WAVE room player_height_m 1.7; cultivation figures 1.66 and 1.75 (cultwalk.js)",
+   "bible_says": "1.8 m (1E.3), 1.7 m (1E.2B), 1.0u with u undefined in metres (1B.1); text says 1.5-1.8 m is inconsistent"
+  },
+  "capsule_radius_m": {
+   "value": 0.35,
+   "basis": "bible",
+   "bible": "v0.10 measured figure",
+   "source": "public/sect/heaven/walk.js RADIUS"
+  },
+  "step_up_m": {
+   "value": 0.36,
+   "basis": "bible",
+   "bible": "v0.10 measured figure",
+   "source": "public/foundry/proving-grounds.js walkStep: a rise over 0.36 m blocks"
+  },
+  "step_down_m": {
+   "value": 0.35,
+   "basis": "bible",
+   "bible": "v0.10 measured figure",
+   "source": "public/sect/heaven/move.js MOVE.stepDown: a drop over it starts a fall"
+  },
+  "jump_apex_m": {
+   "value": 0.741,
+   "basis": "bible",
+   "bible": "v0.10 measured figure",
+   "source": "move.js jumpV 4.0, gravity 10.8: v0^2 / 2g"
+  },
+  "walk_mps": {
+   "value": 1.3,
+   "basis": "bible",
+   "bible": "v0.10 measured figure",
+   "source": "move.js MOVE.walk"
+  },
+  "run_mps": {
+   "value": 3.4,
+   "basis": "bible",
+   "bible": "v0.10 measured figure",
+   "source": "Heaven robe-gait run (move.js comment) and the Foundry baseline speed; MOVE.run 6.0 is the cultivation sprint, too fast for the Tripo jog clip"
+  },
+  "stair_mps": {
+   "value": 0.55,
+   "basis": "bible",
+   "bible": "v0.10 measured figure",
+   "source": "move.js MOVE.stair"
+  },
+  "riser_m": {
+   "value": 0.1714,
+   "basis": "bible",
+   "bible": "v0.10 measured figure",
+   "source": "crag.js 0.17 m risers; 35 risers make exactly 6 m",
+   "bible_says": "0.167u (1B.1; 0.28 m at u = 1.7 m), 0.17-0.20 m (1E.2B)"
+  },
+  "tread_m": {
+   "value": 0.28,
+   "basis": "bible",
+   "bible": "v0.10 measured figure",
+   "source": "crag.js TREAD",
+   "bible_says": "0.30-0.34 m (1E.2B)"
+  },
+  "landing_m": {
+   "value": 1.8,
+   "basis": "interpreted"
+  },
+  "primary_width_m": {
+   "value": 4.0,
+   "basis": "interpreted",
+   "source": "two figures pass with partner practice clearance"
+  },
+  "min_clear_width_m": {
+   "value": 2.7,
+   "basis": "bible",
+   "bible": "v0.10 measured figure",
+   "source": "1E.3 walking lanes >= 1.5 player heights (2.7 m)",
+   "bible_says": "2.7 m (1E.3), 2.6 m (1E.2B), 3.0 m (1E.2B checklist), 1.5u (1B.1)"
+  },
+  "accessible_ramp_grade": {
+   "value": "1:8",
+   "basis": "bible",
+   "bible": "v0.10 measured figure",
+   "source": "1B.1 Ramp (1:8) gentle / accessible"
+  },
+  "parapet_height_m": {
+   "value": 1.0,
+   "basis": "interpreted"
+  },
+  "eye_height_m": {
+   "value": 1.55,
+   "basis": "bible",
+   "bible": "v0.10 measured figure",
+   "source": "Heaven follow camera (CAM.head)"
+  },
+  "camera_near_clear_m": {
+   "value": 2.0,
+   "basis": "bible",
+   "bible": "v0.10 camera stop rule",
+   "source": "no solid within 2 m of the lens covers more than one fifth of the picture; camera clearance 4.0 m (1E.2B) is retired"
+  }
+ },
+ "levels": [
+  {
+   "id": "L0",
+   "y": 0.0,
+   "basis": "bible",
+   "note": "1E.3 main elevation 0 m: entrance, lineup, locomotion, arena"
+  },
+  {
+   "id": "L6",
+   "y": 6.0,
+   "basis": "bible",
+   "note": "1E.3 +6 m: stillness, traversal base; north terrace added here (interpreted)"
+  },
+  {
+   "id": "L12",
+   "y": 12.0,
+   "basis": "bible",
+   "note": "1E.3 +12 m: traversal top (summit)"
+  }
+ ],
+ "zones": [
+  {
+   "id": "entrance",
+   "name": "Entrance",
+   "pattern": [
+    "Threshold",
+    "Vista"
+   ],
+   "level": "L0",
+   "bounds": [
+    -8,
+    20,
+    8,
+    30
+   ],
+   "affordances": [
+    "arrive",
+    "orient"
+   ],
+   "basis": "bible"
+  },
+  {
+   "id": "lineup",
+   "name": "Character Lineup",
+   "pattern": [
+    "Workshop"
+   ],
+   "level": "L0",
+   "bounds": [
+    -40,
+    8,
+    -18,
+    28
+   ],
+   "affordances": [
+    "inspect",
+    "compare"
+   ],
+   "basis": "bible"
+  },
+  {
+   "id": "locomotion",
+   "name": "Locomotion Lane",
+   "pattern": [
+    "Passage"
+   ],
+   "level": "L0",
+   "bounds": [
+    14,
+    19,
+    42,
+    30
+   ],
+   "affordances": [
+    "walk",
+    "run",
+    "turn"
+   ],
+   "basis": "bible"
+  },
+  {
+   "id": "arena",
+   "name": "Practice Arena",
+   "pattern": [
+    "Arena",
+    "Circle"
+   ],
+   "level": "L0",
+   "bounds": [
+    -12,
+    -14,
+    12,
+    10
+   ],
+   "affordances": [
+    "practice",
+    "partner practice",
+    "watch from the edge"
+   ],
+   "basis": "bible"
+  },
+  {
+   "id": "north_apron",
+   "name": "North Apron",
+   "pattern": [
+    "Junction"
+   ],
+   "level": "L0",
+   "bounds": [
+    -16,
+    -22,
+    16,
+    -14
+   ],
+   "affordances": [
+    "choose",
+    "climb"
+   ],
+   "basis": "interpreted"
+  },
+  {
+   "id": "stillness",
+   "name": "Stillness Terrace",
+   "pattern": [
+    "Nook"
+   ],
+   "level": "L6",
+   "bounds": [
+    -42,
+    -30,
+    -16,
+    -8
+   ],
+   "affordances": [
+    "sit",
+    "meditate",
+    "withdraw"
+   ],
+   "basis": "bible"
+  },
+  {
+   "id": "north_terrace",
+   "name": "North Terrace",
+   "pattern": [
+    "Passage",
+    "Vista"
+   ],
+   "level": "L6",
+   "bounds": [
+    -16,
+    -30,
+    16,
+    -22
+   ],
+   "affordances": [
+    "cross",
+    "overlook the arena"
+   ],
+   "basis": "interpreted",
+   "note": "1E.3 draws an unlabelled seventh node north of the arena; read here as an overlook joining the two +6 terraces"
+  },
+  {
+   "id": "traversal",
+   "name": "Traversal Course",
+   "pattern": [
+    "Arena"
+   ],
+   "level": "L6",
+   "bounds": [
+    16,
+    -30,
+    42,
+    -8
+   ],
+   "affordances": [
+    "stairs",
+    "ramps",
+    "obstacles",
+    "jump"
+   ],
+   "basis": "bible"
+  },
+  {
+   "id": "summit",
+   "name": "Summit",
+   "pattern": [
+    "Vista"
+   ],
+   "level": "L12",
+   "bounds": [
+    32,
+    -30,
+    42,
+    -20
+   ],
+   "affordances": [
+    "look out",
+    "rest"
+   ],
+   "basis": "bible",
+   "note": "1E.3 places traversal at +6 to +12; the +12 top is made a separate optional station"
+  },
+  {
+   "id": "ramp_route",
+   "name": "Ramp Path",
+   "pattern": [
+    "Passage"
+   ],
+   "level": "L0-L6",
+   "bounds": [
+    29.5,
+    -8,
+    42,
+    18
+   ],
+   "affordances": [
+    "climb without stairs"
+   ],
+   "kind": "connector",
+   "basis": "interpreted"
+  }
+ ],
+ "graph": {
+  "nodes": [
+   {
+    "id": "entrance",
+    "zone": "entrance"
+   },
+   {
+    "id": "lineup",
+    "zone": "lineup"
+   },
+   {
+    "id": "locomotion",
+    "zone": "locomotion"
+   },
+   {
+    "id": "arena",
+    "zone": "arena"
+   },
+   {
+    "id": "north_apron",
+    "zone": "north_apron"
+   },
+   {
+    "id": "stillness",
+    "zone": "stillness"
+   },
+   {
+    "id": "north_terrace",
+    "zone": "north_terrace"
+   },
+   {
+    "id": "traversal",
+    "zone": "traversal"
+   },
+   {
+    "id": "summit",
+    "zone": "summit"
+   }
+  ],
+  "edges": [
+   {
+    "id": "e1",
+    "from": "entrance",
+    "to": "arena",
+    "kind": "flat",
+    "route": "primary",
+    "basis": "bible",
+    "source": "draft json entrance-arena; 1E.3 spoke 1-4"
+   },
+   {
+    "id": "e2",
+    "from": "entrance",
+    "to": "lineup",
+    "kind": "flat",
+    "route": "loop",
+    "basis": "bible",
+    "source": "draft json; 1E.3"
+   },
+   {
+    "id": "e3",
+    "from": "entrance",
+    "to": "locomotion",
+    "kind": "flat",
+    "route": "loop",
+    "basis": "bible",
+    "source": "draft json; 1E.3"
+   },
+   {
+    "id": "e4",
+    "from": "lineup",
+    "to": "stillness",
+    "kind": "stair",
+    "via": [
+     "S1"
+    ],
+    "route": "loop",
+    "basis": "bible",
+    "source": "draft json lineup-stillness; 1E.3 2-5"
+   },
+   {
+    "id": "e5",
+    "from": "stillness",
+    "to": "north_terrace",
+    "kind": "flat",
+    "route": "loop",
+    "basis": "interpreted",
+    "source": "closes the loop at +6 so the +6 level has a stair-free route"
+   },
+   {
+    "id": "e6",
+    "from": "north_terrace",
+    "to": "traversal",
+    "kind": "flat",
+    "route": "loop",
+    "basis": "interpreted"
+   },
+   {
+    "id": "e7",
+    "from": "traversal",
+    "to": "locomotion",
+    "kind": "ramp",
+    "via": [
+     "R1",
+     "L1",
+     "R2",
+     "L2",
+     "R3",
+     "causeway"
+    ],
+    "route": "loop",
+    "accessible": true,
+    "basis": "bible",
+    "source": "draft json traversal-locomotion; 1E.3 3-6; 1B.1 ramp 1:8"
+   },
+   {
+    "id": "e8",
+    "from": "stillness",
+    "to": "north_apron",
+    "kind": "stair",
+    "via": [
+     "S2"
+    ],
+    "route": "secondary",
+    "basis": "bible",
+    "source": "draft json stillness-arena"
+   },
+   {
+    "id": "e9",
+    "from": "north_apron",
+    "to": "traversal",
+    "kind": "stair",
+    "via": [
+     "S3"
+    ],
+    "route": "secondary",
+    "basis": "bible",
+    "source": "draft json arena-traversal"
+   },
+   {
+    "id": "e10",
+    "from": "north_apron",
+    "to": "arena",
+    "kind": "flat",
+    "route": "secondary",
+    "basis": "interpreted"
+   },
+   {
+    "id": "e11",
+    "from": "lineup",
+    "to": "arena",
+    "kind": "flat",
+    "route": "secondary",
+    "basis": "bible",
+    "source": "1E.3 spoke 2-4 (not in the draft json)"
+   },
+   {
+    "id": "e12",
+    "from": "locomotion",
+    "to": "arena",
+    "kind": "flat",
+    "route": "secondary",
+    "basis": "bible",
+    "source": "1E.3 spoke 3-4 (not in the draft json)"
+   },
+   {
+    "id": "e13",
+    "from": "traversal",
+    "to": "summit",
+    "kind": "stair",
+    "via": [
+     "S4"
+    ],
+    "route": "optional",
+    "basis": "bible",
+    "source": "1E.3 traversal +6 to +12"
+   }
+  ],
+  "zone_anchor": {
+   "entrance": "A-orient",
+   "lineup": "A-inspect",
+   "locomotion": "A-lane-start",
+   "arena": "A-arena-centre",
+   "north_apron": null,
+   "stillness": "A-sit-1",
+   "north_terrace": "A-north-vista",
+   "traversal": "A-trav-kerbs",
+   "summit": "A-summit"
+  },
+  "primary_loop": [
+   "A-spawn",
+   "A-inspect",
+   "A-sit-1",
+   "A-north-vista",
+   "A-trav-kerbs",
+   "A-ramp-mid",
+   "A-lane-end",
+   "A-lane-start",
+   "A-spawn"
+  ]
+ },
+ "solids": [
+  {
+   "id": "ground",
+   "kind": "slab",
+   "x0": -42,
+   "z0": -30,
+   "x1": 42,
+   "z1": 30,
+   "y0": 0.0,
+   "top": 0.0,
+   "role": "floor"
+  },
+  {
+   "id": "T-still",
+   "kind": "slab",
+   "x0": -42,
+   "z0": -30,
+   "x1": -16,
+   "z1": -8,
+   "y0": 0.0,
+   "top": 6.0,
+   "role": "terrace",
+   "level": "L6"
+  },
+  {
+   "id": "T-north",
+   "kind": "slab",
+   "x0": -16,
+   "z0": -30,
+   "x1": 16,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 6.0,
+   "role": "terrace",
+   "level": "L6"
+  },
+  {
+   "id": "T-trav",
+   "kind": "slab",
+   "x0": 16,
+   "z0": -30,
+   "x1": 42,
+   "z1": -8,
+   "y0": 0.0,
+   "top": 6.0,
+   "role": "terrace",
+   "level": "L6"
+  },
+  {
+   "id": "T-summit",
+   "kind": "slab",
+   "x0": 32,
+   "z0": -30,
+   "x1": 42,
+   "z1": -20,
+   "y0": 0.0,
+   "top": 12.0,
+   "role": "terrace",
+   "level": "L12"
+  },
+  {
+   "id": "arena",
+   "kind": "disc",
+   "x": 0,
+   "z": -2,
+   "r": 12,
+   "y0": 0.0,
+   "top": 0.1714,
+   "role": "arena_floor"
+  },
+  {
+   "id": "plinth-1",
+   "kind": "disc",
+   "x": -34,
+   "z": 14,
+   "r": 0.9,
+   "y0": 0.0,
+   "top": 0.1714,
+   "role": "plinth"
+  },
+  {
+   "id": "plinth-2",
+   "kind": "disc",
+   "x": -29,
+   "z": 14,
+   "r": 0.9,
+   "y0": 0.0,
+   "top": 0.1714,
+   "role": "plinth"
+  },
+  {
+   "id": "plinth-3",
+   "kind": "disc",
+   "x": -24,
+   "z": 14,
+   "r": 0.9,
+   "y0": 0.0,
+   "top": 0.1714,
+   "role": "plinth"
+  },
+  {
+   "id": "S1-t00",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": 3.32,
+   "z1": 3.6,
+   "y0": 0.0,
+   "top": 0.1714,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t01",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": 3.04,
+   "z1": 3.32,
+   "y0": 0.0,
+   "top": 0.3429,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t02",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": 2.76,
+   "z1": 3.04,
+   "y0": 0.0,
+   "top": 0.5143,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t03",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": 2.48,
+   "z1": 2.76,
+   "y0": 0.0,
+   "top": 0.6857,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t04",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": 2.2,
+   "z1": 2.48,
+   "y0": 0.0,
+   "top": 0.8571,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t05",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": 1.92,
+   "z1": 2.2,
+   "y0": 0.0,
+   "top": 1.0286,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t06",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": 1.64,
+   "z1": 1.92,
+   "y0": 0.0,
+   "top": 1.2,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t07",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": 1.36,
+   "z1": 1.64,
+   "y0": 0.0,
+   "top": 1.3714,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t08",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": 1.08,
+   "z1": 1.36,
+   "y0": 0.0,
+   "top": 1.5429,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t09",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": 0.8,
+   "z1": 1.08,
+   "y0": 0.0,
+   "top": 1.7143,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t10",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": 0.52,
+   "z1": 0.8,
+   "y0": 0.0,
+   "top": 1.8857,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t11",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": 0.24,
+   "z1": 0.52,
+   "y0": 0.0,
+   "top": 2.0571,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t12",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": -0.04,
+   "z1": 0.24,
+   "y0": 0.0,
+   "top": 2.2286,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t13",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": -0.32,
+   "z1": -0.04,
+   "y0": 0.0,
+   "top": 2.4,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t14",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": -0.6,
+   "z1": -0.32,
+   "y0": 0.0,
+   "top": 2.5714,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t15",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": -0.88,
+   "z1": -0.6,
+   "y0": 0.0,
+   "top": 2.7429,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t16",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": -1.16,
+   "z1": -0.88,
+   "y0": 0.0,
+   "top": 2.9143,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t17",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": -1.44,
+   "z1": -1.16,
+   "y0": 0.0,
+   "top": 3.0857,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-landing",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": -3.24,
+   "z1": -1.44,
+   "y0": 0.0,
+   "top": 3.0857,
+   "role": "landing",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t18",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": -3.52,
+   "z1": -3.24,
+   "y0": 0.0,
+   "top": 3.2571,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t19",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": -3.8,
+   "z1": -3.52,
+   "y0": 0.0,
+   "top": 3.4286,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t20",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": -4.08,
+   "z1": -3.8,
+   "y0": 0.0,
+   "top": 3.6,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t21",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": -4.36,
+   "z1": -4.08,
+   "y0": 0.0,
+   "top": 3.7714,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t22",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": -4.64,
+   "z1": -4.36,
+   "y0": 0.0,
+   "top": 3.9429,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t23",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": -4.92,
+   "z1": -4.64,
+   "y0": 0.0,
+   "top": 4.1143,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t24",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": -5.2,
+   "z1": -4.92,
+   "y0": 0.0,
+   "top": 4.2857,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t25",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": -5.48,
+   "z1": -5.2,
+   "y0": 0.0,
+   "top": 4.4571,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t26",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": -5.76,
+   "z1": -5.48,
+   "y0": 0.0,
+   "top": 4.6286,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t27",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": -6.04,
+   "z1": -5.76,
+   "y0": 0.0,
+   "top": 4.8,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t28",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": -6.32,
+   "z1": -6.04,
+   "y0": 0.0,
+   "top": 4.9714,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t29",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": -6.6,
+   "z1": -6.32,
+   "y0": 0.0,
+   "top": 5.1429,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t30",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": -6.88,
+   "z1": -6.6,
+   "y0": 0.0,
+   "top": 5.3143,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t31",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": -7.16,
+   "z1": -6.88,
+   "y0": 0.0,
+   "top": 5.4857,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t32",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": -7.44,
+   "z1": -7.16,
+   "y0": 0.0,
+   "top": 5.6571,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t33",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": -7.72,
+   "z1": -7.44,
+   "y0": 0.0,
+   "top": 5.8286,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t34",
+   "kind": "slab",
+   "x0": -24,
+   "x1": -20,
+   "z0": -8.0,
+   "z1": -7.72,
+   "y0": 0.0,
+   "top": 6.0,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S2-t00",
+   "kind": "slab",
+   "x0": -4.68,
+   "x1": -4.4,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 0.1714,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t01",
+   "kind": "slab",
+   "x0": -4.96,
+   "x1": -4.68,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 0.3429,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t02",
+   "kind": "slab",
+   "x0": -5.24,
+   "x1": -4.96,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 0.5143,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t03",
+   "kind": "slab",
+   "x0": -5.52,
+   "x1": -5.24,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 0.6857,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t04",
+   "kind": "slab",
+   "x0": -5.8,
+   "x1": -5.52,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 0.8571,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t05",
+   "kind": "slab",
+   "x0": -6.08,
+   "x1": -5.8,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 1.0286,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t06",
+   "kind": "slab",
+   "x0": -6.36,
+   "x1": -6.08,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 1.2,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t07",
+   "kind": "slab",
+   "x0": -6.64,
+   "x1": -6.36,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 1.3714,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t08",
+   "kind": "slab",
+   "x0": -6.92,
+   "x1": -6.64,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 1.5429,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t09",
+   "kind": "slab",
+   "x0": -7.2,
+   "x1": -6.92,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 1.7143,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t10",
+   "kind": "slab",
+   "x0": -7.48,
+   "x1": -7.2,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 1.8857,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t11",
+   "kind": "slab",
+   "x0": -7.76,
+   "x1": -7.48,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 2.0571,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t12",
+   "kind": "slab",
+   "x0": -8.04,
+   "x1": -7.76,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 2.2286,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t13",
+   "kind": "slab",
+   "x0": -8.32,
+   "x1": -8.04,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 2.4,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t14",
+   "kind": "slab",
+   "x0": -8.6,
+   "x1": -8.32,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 2.5714,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t15",
+   "kind": "slab",
+   "x0": -8.88,
+   "x1": -8.6,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 2.7429,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t16",
+   "kind": "slab",
+   "x0": -9.16,
+   "x1": -8.88,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 2.9143,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t17",
+   "kind": "slab",
+   "x0": -9.44,
+   "x1": -9.16,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 3.0857,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-landing",
+   "kind": "slab",
+   "x0": -11.24,
+   "x1": -9.44,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 3.0857,
+   "role": "landing",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t18",
+   "kind": "slab",
+   "x0": -11.52,
+   "x1": -11.24,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 3.2571,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t19",
+   "kind": "slab",
+   "x0": -11.8,
+   "x1": -11.52,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 3.4286,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t20",
+   "kind": "slab",
+   "x0": -12.08,
+   "x1": -11.8,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 3.6,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t21",
+   "kind": "slab",
+   "x0": -12.36,
+   "x1": -12.08,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 3.7714,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t22",
+   "kind": "slab",
+   "x0": -12.64,
+   "x1": -12.36,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 3.9429,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t23",
+   "kind": "slab",
+   "x0": -12.92,
+   "x1": -12.64,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 4.1143,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t24",
+   "kind": "slab",
+   "x0": -13.2,
+   "x1": -12.92,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 4.2857,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t25",
+   "kind": "slab",
+   "x0": -13.48,
+   "x1": -13.2,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 4.4571,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t26",
+   "kind": "slab",
+   "x0": -13.76,
+   "x1": -13.48,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 4.6286,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t27",
+   "kind": "slab",
+   "x0": -14.04,
+   "x1": -13.76,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 4.8,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t28",
+   "kind": "slab",
+   "x0": -14.32,
+   "x1": -14.04,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 4.9714,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t29",
+   "kind": "slab",
+   "x0": -14.6,
+   "x1": -14.32,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 5.1429,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t30",
+   "kind": "slab",
+   "x0": -14.88,
+   "x1": -14.6,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 5.3143,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t31",
+   "kind": "slab",
+   "x0": -15.16,
+   "x1": -14.88,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 5.4857,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t32",
+   "kind": "slab",
+   "x0": -15.44,
+   "x1": -15.16,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 5.6571,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t33",
+   "kind": "slab",
+   "x0": -15.72,
+   "x1": -15.44,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 5.8286,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t34",
+   "kind": "slab",
+   "x0": -16.0,
+   "x1": -15.72,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 6.0,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S3-t00",
+   "kind": "slab",
+   "x0": 4.4,
+   "x1": 4.68,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 0.1714,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t01",
+   "kind": "slab",
+   "x0": 4.68,
+   "x1": 4.96,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 0.3429,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t02",
+   "kind": "slab",
+   "x0": 4.96,
+   "x1": 5.24,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 0.5143,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t03",
+   "kind": "slab",
+   "x0": 5.24,
+   "x1": 5.52,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 0.6857,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t04",
+   "kind": "slab",
+   "x0": 5.52,
+   "x1": 5.8,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 0.8571,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t05",
+   "kind": "slab",
+   "x0": 5.8,
+   "x1": 6.08,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 1.0286,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t06",
+   "kind": "slab",
+   "x0": 6.08,
+   "x1": 6.36,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 1.2,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t07",
+   "kind": "slab",
+   "x0": 6.36,
+   "x1": 6.64,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 1.3714,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t08",
+   "kind": "slab",
+   "x0": 6.64,
+   "x1": 6.92,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 1.5429,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t09",
+   "kind": "slab",
+   "x0": 6.92,
+   "x1": 7.2,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 1.7143,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t10",
+   "kind": "slab",
+   "x0": 7.2,
+   "x1": 7.48,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 1.8857,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t11",
+   "kind": "slab",
+   "x0": 7.48,
+   "x1": 7.76,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 2.0571,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t12",
+   "kind": "slab",
+   "x0": 7.76,
+   "x1": 8.04,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 2.2286,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t13",
+   "kind": "slab",
+   "x0": 8.04,
+   "x1": 8.32,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 2.4,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t14",
+   "kind": "slab",
+   "x0": 8.32,
+   "x1": 8.6,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 2.5714,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t15",
+   "kind": "slab",
+   "x0": 8.6,
+   "x1": 8.88,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 2.7429,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t16",
+   "kind": "slab",
+   "x0": 8.88,
+   "x1": 9.16,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 2.9143,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t17",
+   "kind": "slab",
+   "x0": 9.16,
+   "x1": 9.44,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 3.0857,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-landing",
+   "kind": "slab",
+   "x0": 9.44,
+   "x1": 11.24,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 3.0857,
+   "role": "landing",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t18",
+   "kind": "slab",
+   "x0": 11.24,
+   "x1": 11.52,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 3.2571,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t19",
+   "kind": "slab",
+   "x0": 11.52,
+   "x1": 11.8,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 3.4286,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t20",
+   "kind": "slab",
+   "x0": 11.8,
+   "x1": 12.08,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 3.6,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t21",
+   "kind": "slab",
+   "x0": 12.08,
+   "x1": 12.36,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 3.7714,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t22",
+   "kind": "slab",
+   "x0": 12.36,
+   "x1": 12.64,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 3.9429,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t23",
+   "kind": "slab",
+   "x0": 12.64,
+   "x1": 12.92,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 4.1143,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t24",
+   "kind": "slab",
+   "x0": 12.92,
+   "x1": 13.2,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 4.2857,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t25",
+   "kind": "slab",
+   "x0": 13.2,
+   "x1": 13.48,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 4.4571,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t26",
+   "kind": "slab",
+   "x0": 13.48,
+   "x1": 13.76,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 4.6286,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t27",
+   "kind": "slab",
+   "x0": 13.76,
+   "x1": 14.04,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 4.8,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t28",
+   "kind": "slab",
+   "x0": 14.04,
+   "x1": 14.32,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 4.9714,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t29",
+   "kind": "slab",
+   "x0": 14.32,
+   "x1": 14.6,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 5.1429,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t30",
+   "kind": "slab",
+   "x0": 14.6,
+   "x1": 14.88,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 5.3143,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t31",
+   "kind": "slab",
+   "x0": 14.88,
+   "x1": 15.16,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 5.4857,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t32",
+   "kind": "slab",
+   "x0": 15.16,
+   "x1": 15.44,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 5.6571,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t33",
+   "kind": "slab",
+   "x0": 15.44,
+   "x1": 15.72,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 5.8286,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S3-t34",
+   "kind": "slab",
+   "x0": 15.72,
+   "x1": 16.0,
+   "z0": -22,
+   "z1": -18,
+   "y0": 0.0,
+   "top": 6.0,
+   "role": "stair",
+   "stair": "S3"
+  },
+  {
+   "id": "S4-t00",
+   "kind": "slab",
+   "x0": 20.4,
+   "x1": 20.68,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 6.1714,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t01",
+   "kind": "slab",
+   "x0": 20.68,
+   "x1": 20.96,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 6.3429,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t02",
+   "kind": "slab",
+   "x0": 20.96,
+   "x1": 21.24,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 6.5143,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t03",
+   "kind": "slab",
+   "x0": 21.24,
+   "x1": 21.52,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 6.6857,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t04",
+   "kind": "slab",
+   "x0": 21.52,
+   "x1": 21.8,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 6.8571,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t05",
+   "kind": "slab",
+   "x0": 21.8,
+   "x1": 22.08,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 7.0286,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t06",
+   "kind": "slab",
+   "x0": 22.08,
+   "x1": 22.36,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 7.2,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t07",
+   "kind": "slab",
+   "x0": 22.36,
+   "x1": 22.64,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 7.3714,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t08",
+   "kind": "slab",
+   "x0": 22.64,
+   "x1": 22.92,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 7.5429,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t09",
+   "kind": "slab",
+   "x0": 22.92,
+   "x1": 23.2,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 7.7143,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t10",
+   "kind": "slab",
+   "x0": 23.2,
+   "x1": 23.48,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 7.8857,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t11",
+   "kind": "slab",
+   "x0": 23.48,
+   "x1": 23.76,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 8.0571,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t12",
+   "kind": "slab",
+   "x0": 23.76,
+   "x1": 24.04,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 8.2286,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t13",
+   "kind": "slab",
+   "x0": 24.04,
+   "x1": 24.32,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 8.4,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t14",
+   "kind": "slab",
+   "x0": 24.32,
+   "x1": 24.6,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 8.5714,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t15",
+   "kind": "slab",
+   "x0": 24.6,
+   "x1": 24.88,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 8.7429,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t16",
+   "kind": "slab",
+   "x0": 24.88,
+   "x1": 25.16,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 8.9143,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t17",
+   "kind": "slab",
+   "x0": 25.16,
+   "x1": 25.44,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 9.0857,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-landing",
+   "kind": "slab",
+   "x0": 25.44,
+   "x1": 27.24,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 9.0857,
+   "role": "landing",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t18",
+   "kind": "slab",
+   "x0": 27.24,
+   "x1": 27.52,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 9.2571,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t19",
+   "kind": "slab",
+   "x0": 27.52,
+   "x1": 27.8,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 9.4286,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t20",
+   "kind": "slab",
+   "x0": 27.8,
+   "x1": 28.08,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 9.6,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t21",
+   "kind": "slab",
+   "x0": 28.08,
+   "x1": 28.36,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 9.7714,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t22",
+   "kind": "slab",
+   "x0": 28.36,
+   "x1": 28.64,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 9.9429,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t23",
+   "kind": "slab",
+   "x0": 28.64,
+   "x1": 28.92,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 10.1143,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t24",
+   "kind": "slab",
+   "x0": 28.92,
+   "x1": 29.2,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 10.2857,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t25",
+   "kind": "slab",
+   "x0": 29.2,
+   "x1": 29.48,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 10.4571,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t26",
+   "kind": "slab",
+   "x0": 29.48,
+   "x1": 29.76,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 10.6286,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t27",
+   "kind": "slab",
+   "x0": 29.76,
+   "x1": 30.04,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 10.8,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t28",
+   "kind": "slab",
+   "x0": 30.04,
+   "x1": 30.32,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 10.9714,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t29",
+   "kind": "slab",
+   "x0": 30.32,
+   "x1": 30.6,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 11.1429,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t30",
+   "kind": "slab",
+   "x0": 30.6,
+   "x1": 30.88,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 11.3143,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t31",
+   "kind": "slab",
+   "x0": 30.88,
+   "x1": 31.16,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 11.4857,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t32",
+   "kind": "slab",
+   "x0": 31.16,
+   "x1": 31.44,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 11.6571,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t33",
+   "kind": "slab",
+   "x0": 31.44,
+   "x1": 31.72,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 11.8286,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "S4-t34",
+   "kind": "slab",
+   "x0": 31.72,
+   "x1": 32.0,
+   "z0": -26,
+   "z1": -22,
+   "y0": 0.0,
+   "top": 12.0,
+   "role": "stair",
+   "stair": "S4"
+  },
+  {
+   "id": "R1",
+   "kind": "ramp",
+   "x0": 39,
+   "z0": -5,
+   "x1": 42,
+   "z1": 15,
+   "axis": "-z",
+   "ya": 0.0,
+   "yb": 2.5,
+   "y0": 0.0,
+   "role": "ramp"
+  },
+  {
+   "id": "L1",
+   "kind": "slab",
+   "x0": 35,
+   "z0": -8,
+   "x1": 42,
+   "z1": -5,
+   "y0": 0.0,
+   "top": 2.5,
+   "role": "landing",
+   "ramp_route": true
+  },
+  {
+   "id": "R2",
+   "kind": "ramp",
+   "x0": 35,
+   "z0": -5,
+   "x1": 38,
+   "z1": 15,
+   "axis": "+z",
+   "ya": 2.5,
+   "yb": 5.0,
+   "y0": 0.0,
+   "role": "ramp"
+  },
+  {
+   "id": "L2",
+   "kind": "slab",
+   "x0": 29.5,
+   "z0": 15,
+   "x1": 38,
+   "z1": 18,
+   "y0": 0.0,
+   "top": 5.0,
+   "role": "landing",
+   "ramp_route": true
+  },
+  {
+   "id": "R3",
+   "kind": "ramp",
+   "x0": 29.5,
+   "z0": 7,
+   "x1": 33.5,
+   "z1": 15,
+   "axis": "-z",
+   "ya": 5.0,
+   "yb": 6.0,
+   "y0": 0.0,
+   "role": "ramp"
+  },
+  {
+   "id": "causeway",
+   "kind": "slab",
+   "x0": 29.5,
+   "z0": -8,
+   "x1": 33.5,
+   "z1": 7,
+   "y0": 0.0,
+   "top": 6.0,
+   "role": "causeway"
+  },
+  {
+   "id": "W-mid",
+   "kind": "blocker",
+   "x0": 38,
+   "z0": -5,
+   "x1": 39,
+   "z1": 15,
+   "y0": 0.0,
+   "y1": 6.0,
+   "role": "wall",
+   "note": "between R1 and R2"
+  },
+  {
+   "id": "p-still-s1",
+   "kind": "blocker",
+   "x0": -42,
+   "z0": -8.3,
+   "x1": -24,
+   "z1": -8,
+   "y0": 0.0,
+   "y1": 7.0,
+   "role": "parapet"
+  },
+  {
+   "id": "p-still-s2",
+   "kind": "blocker",
+   "x0": -20,
+   "z0": -8.3,
+   "x1": -16,
+   "z1": -8,
+   "y0": 0.0,
+   "y1": 7.0,
+   "role": "parapet"
+  },
+  {
+   "id": "p-still-e",
+   "kind": "blocker",
+   "x0": -16.3,
+   "z0": -18,
+   "x1": -16,
+   "z1": -8,
+   "y0": 0.0,
+   "y1": 7.0,
+   "role": "parapet"
+  },
+  {
+   "id": "p-north-s",
+   "kind": "blocker",
+   "x0": -16,
+   "z0": -22.3,
+   "x1": 16,
+   "z1": -22,
+   "y0": 0.0,
+   "y1": 7.0,
+   "role": "parapet"
+  },
+  {
+   "id": "p-trav-s1",
+   "kind": "blocker",
+   "x0": 16,
+   "z0": -8.3,
+   "x1": 29.5,
+   "z1": -8,
+   "y0": 0.0,
+   "y1": 7.0,
+   "role": "parapet"
+  },
+  {
+   "id": "p-trav-s2",
+   "kind": "blocker",
+   "x0": 33.5,
+   "z0": -8.3,
+   "x1": 42,
+   "z1": -8,
+   "y0": 0.0,
+   "y1": 7.0,
+   "role": "parapet"
+  },
+  {
+   "id": "p-trav-w",
+   "kind": "blocker",
+   "x0": 16,
+   "z0": -18,
+   "x1": 16.3,
+   "z1": -8,
+   "y0": 0.0,
+   "y1": 7.0,
+   "role": "parapet"
+  },
+  {
+   "id": "p-sum-s",
+   "kind": "blocker",
+   "x0": 32,
+   "z0": -20.3,
+   "x1": 42,
+   "z1": -20,
+   "y0": 0.0,
+   "y1": 13.0,
+   "role": "parapet"
+  },
+  {
+   "id": "p-sum-w1",
+   "kind": "blocker",
+   "x0": 32,
+   "z0": -30,
+   "x1": 32.3,
+   "z1": -26,
+   "y0": 0.0,
+   "y1": 13.0,
+   "role": "parapet"
+  },
+  {
+   "id": "p-sum-w2",
+   "kind": "blocker",
+   "x0": 32,
+   "z0": -22,
+   "x1": 32.3,
+   "z1": -20,
+   "y0": 0.0,
+   "y1": 13.0,
+   "role": "parapet"
+  },
+  {
+   "id": "p-S1-w",
+   "kind": "blocker",
+   "x0": -24,
+   "z0": -8,
+   "x1": -23.7,
+   "z1": 3.6,
+   "y0": 0.0,
+   "y1": 7.0,
+   "role": "parapet"
+  },
+  {
+   "id": "p-S1-e",
+   "kind": "blocker",
+   "x0": -20.3,
+   "z0": -8,
+   "x1": -20,
+   "z1": 3.6,
+   "y0": 0.0,
+   "y1": 7.0,
+   "role": "parapet"
+  },
+  {
+   "id": "p-S2-s",
+   "kind": "blocker",
+   "x0": -16,
+   "z0": -18.3,
+   "x1": -4.4,
+   "z1": -18,
+   "y0": 0.0,
+   "y1": 7.0,
+   "role": "parapet"
+  },
+  {
+   "id": "p-S3-s",
+   "kind": "blocker",
+   "x0": 4.4,
+   "z0": -18.3,
+   "x1": 16,
+   "z1": -18,
+   "y0": 0.0,
+   "y1": 7.0,
+   "role": "parapet"
+  },
+  {
+   "id": "p-S4-n",
+   "kind": "blocker",
+   "x0": 20.4,
+   "z0": -26,
+   "x1": 32,
+   "z1": -25.7,
+   "y0": 0.0,
+   "y1": 13.0,
+   "role": "parapet"
+  },
+  {
+   "id": "p-S4-s",
+   "kind": "blocker",
+   "x0": 20.4,
+   "z0": -22.3,
+   "x1": 32,
+   "z1": -22,
+   "y0": 0.0,
+   "y1": 13.0,
+   "role": "parapet"
+  },
+  {
+   "id": "p-R2-w",
+   "kind": "blocker",
+   "x0": 35,
+   "z0": -5,
+   "x1": 35.3,
+   "z1": 15,
+   "y0": 0.0,
+   "y1": 6.0,
+   "role": "parapet"
+  },
+  {
+   "id": "p-L1-w",
+   "kind": "blocker",
+   "x0": 35,
+   "z0": -8,
+   "x1": 35.3,
+   "z1": -5,
+   "y0": 0.0,
+   "y1": 3.5,
+   "role": "parapet"
+  },
+  {
+   "id": "p-L2-s",
+   "kind": "blocker",
+   "x0": 29.5,
+   "z0": 17.7,
+   "x1": 38,
+   "z1": 18,
+   "y0": 0.0,
+   "y1": 6.0,
+   "role": "parapet"
+  },
+  {
+   "id": "p-L2-e",
+   "kind": "blocker",
+   "x0": 37.7,
+   "z0": 15,
+   "x1": 38,
+   "z1": 17.7,
+   "y0": 0.0,
+   "y1": 6.0,
+   "role": "parapet"
+  },
+  {
+   "id": "p-L2-n",
+   "kind": "blocker",
+   "x0": 33.5,
+   "z0": 15,
+   "x1": 35,
+   "z1": 15.3,
+   "y0": 0.0,
+   "y1": 6.0,
+   "role": "parapet"
+  },
+  {
+   "id": "p-L2-w",
+   "kind": "blocker",
+   "x0": 29.5,
+   "z0": 15,
+   "x1": 29.8,
+   "z1": 17.7,
+   "y0": 0.0,
+   "y1": 6.0,
+   "role": "parapet"
+  },
+  {
+   "id": "p-R3-w",
+   "kind": "blocker",
+   "x0": 29.5,
+   "z0": 7,
+   "x1": 29.8,
+   "z1": 15,
+   "y0": 0.0,
+   "y1": 7.0,
+   "role": "parapet"
+  },
+  {
+   "id": "p-R3-e",
+   "kind": "blocker",
+   "x0": 33.2,
+   "z0": 7,
+   "x1": 33.5,
+   "z1": 15,
+   "y0": 0.0,
+   "y1": 7.0,
+   "role": "parapet"
+  },
+  {
+   "id": "p-C-w",
+   "kind": "blocker",
+   "x0": 29.5,
+   "z0": -8,
+   "x1": 29.8,
+   "z1": 7,
+   "y0": 0.0,
+   "y1": 7.0,
+   "role": "parapet"
+  },
+  {
+   "id": "p-C-e",
+   "kind": "blocker",
+   "x0": 33.2,
+   "z0": -8,
+   "x1": 33.5,
+   "z1": 7,
+   "y0": 0.0,
+   "y1": 7.0,
+   "role": "parapet"
+  },
+  {
+   "id": "gate-w",
+   "kind": "blocker",
+   "x0": -3.4,
+   "z0": 28.6,
+   "x1": -2.2,
+   "z1": 29.8,
+   "y0": 0.0,
+   "y1": 4.2,
+   "role": "gate_post"
+  },
+  {
+   "id": "gate-e",
+   "kind": "blocker",
+   "x0": 2.2,
+   "z0": 28.6,
+   "x1": 3.4,
+   "z1": 29.8,
+   "y0": 0.0,
+   "y1": 4.2,
+   "role": "gate_post"
+  },
+  {
+   "id": "kerb-1",
+   "kind": "slab",
+   "x0": 20,
+   "z0": -13,
+   "x1": 22,
+   "z1": -11,
+   "y0": 0.0,
+   "top": 6.1714,
+   "role": "obstacle",
+   "test": "one riser: walk up"
+  },
+  {
+   "id": "kerb-2",
+   "kind": "slab",
+   "x0": 23,
+   "z0": -13,
+   "x1": 25,
+   "z1": -11,
+   "y0": 0.0,
+   "top": 6.3429,
+   "role": "obstacle",
+   "test": "two risers (0.34 m): walk up, under step_up"
+  },
+  {
+   "id": "block-1",
+   "kind": "slab",
+   "x0": 26,
+   "z0": -13,
+   "x1": 28,
+   "z1": -11,
+   "y0": 0.0,
+   "top": 6.5,
+   "role": "obstacle",
+   "test": "0.5 m: blocks walking, a jump (apex 0.74 m) clears it"
+  },
+  {
+   "id": "pillar-1",
+   "kind": "blocker",
+   "x0": 21.65,
+   "z0": -17.35,
+   "x1": 22.35,
+   "z1": -16.65,
+   "y0": 6.0,
+   "y1": 8.2,
+   "role": "obstacle",
+   "test": "a pillar: walk round it"
+  },
+  {
+   "id": "lantern-still",
+   "kind": "blocker",
+   "x0": -25.2,
+   "z0": -15.2,
+   "x1": -24.8,
+   "z1": -14.8,
+   "y0": 6.0,
+   "y1": 7.1,
+   "role": "lantern"
+  },
+  {
+   "id": "tree-still",
+   "kind": "blocker",
+   "x0": -38.4,
+   "z0": -26.4,
+   "x1": -37.6,
+   "z1": -25.6,
+   "y0": 6.0,
+   "y1": 9.0,
+   "role": "tree_trunk"
+  }
+ ],
+ "anchors": [
+  {
+   "id": "A-spawn",
+   "kind": "spawn",
+   "x": 0,
+   "z": 27,
+   "facing_deg": 0,
+   "zone": "entrance",
+   "radius_m": 0.6
+  },
+  {
+   "id": "A-orient",
+   "kind": "orient",
+   "x": 0,
+   "z": 23,
+   "facing_deg": 0,
+   "zone": "entrance",
+   "radius_m": 1.0,
+   "note": "the whole loop is in view from here"
+  },
+  {
+   "id": "A-plinth-1",
+   "kind": "display",
+   "x": -34,
+   "z": 14,
+   "facing_deg": 180,
+   "zone": "lineup",
+   "radius_m": 0.8
+  },
+  {
+   "id": "A-plinth-2",
+   "kind": "display",
+   "x": -29,
+   "z": 14,
+   "facing_deg": 180,
+   "zone": "lineup",
+   "radius_m": 0.8
+  },
+  {
+   "id": "A-plinth-3",
+   "kind": "display",
+   "x": -24,
+   "z": 14,
+   "facing_deg": 180,
+   "zone": "lineup",
+   "radius_m": 0.8
+  },
+  {
+   "id": "A-inspect",
+   "kind": "inspect",
+   "x": -29,
+   "z": 19,
+   "facing_deg": 0,
+   "zone": "lineup",
+   "radius_m": 1.0
+  },
+  {
+   "id": "A-lane-start",
+   "kind": "lane_start",
+   "x": 17,
+   "z": 24.5,
+   "facing_deg": 90,
+   "zone": "locomotion",
+   "radius_m": 0.6
+  },
+  {
+   "id": "A-lane-end",
+   "kind": "lane_end",
+   "x": 39,
+   "z": 24.5,
+   "facing_deg": 270,
+   "zone": "locomotion",
+   "radius_m": 0.6,
+   "note": "turn here and walk back"
+  },
+  {
+   "id": "A-arena-centre",
+   "kind": "practice",
+   "x": 0,
+   "z": -2,
+   "facing_deg": 0,
+   "zone": "arena",
+   "radius_m": 1.5
+  },
+  {
+   "id": "A-pair-a",
+   "kind": "partner",
+   "x": -2,
+   "z": -2,
+   "facing_deg": 90,
+   "zone": "arena",
+   "radius_m": 0.6,
+   "pair": "A-pair-b"
+  },
+  {
+   "id": "A-pair-b",
+   "kind": "partner",
+   "x": 2,
+   "z": -2,
+   "facing_deg": 270,
+   "zone": "arena",
+   "radius_m": 0.6,
+   "pair": "A-pair-a"
+  },
+  {
+   "id": "A-form-1",
+   "kind": "practice",
+   "x": 4.95,
+   "z": 2.95,
+   "facing_deg": 0,
+   "zone": "arena",
+   "radius_m": 0.6
+  },
+  {
+   "id": "A-form-2",
+   "kind": "practice",
+   "x": -4.95,
+   "z": 2.95,
+   "facing_deg": 0,
+   "zone": "arena",
+   "radius_m": 0.6
+  },
+  {
+   "id": "A-form-3",
+   "kind": "practice",
+   "x": -4.95,
+   "z": -6.95,
+   "facing_deg": 0,
+   "zone": "arena",
+   "radius_m": 0.6
+  },
+  {
+   "id": "A-form-4",
+   "kind": "practice",
+   "x": 4.95,
+   "z": -6.95,
+   "facing_deg": 0,
+   "zone": "arena",
+   "radius_m": 0.6
+  },
+  {
+   "id": "A-sit-1",
+   "kind": "sit",
+   "x": -29.0,
+   "z": -16.8,
+   "facing_deg": 270,
+   "zone": "stillness",
+   "radius_m": 0.7,
+   "note": "seated or kneeling meditation"
+  },
+  {
+   "id": "A-sit-2",
+   "kind": "sit",
+   "x": -30.91,
+   "z": -20.1,
+   "facing_deg": 30,
+   "zone": "stillness",
+   "radius_m": 0.7,
+   "note": "seated or kneeling meditation"
+  },
+  {
+   "id": "A-sit-3",
+   "kind": "sit",
+   "x": -27.09,
+   "z": -20.1,
+   "facing_deg": 150,
+   "zone": "stillness",
+   "radius_m": 0.7,
+   "note": "seated or kneeling meditation"
+  },
+  {
+   "id": "A-north-vista",
+   "kind": "vista",
+   "x": 0,
+   "z": -26,
+   "facing_deg": 180,
+   "zone": "north_terrace",
+   "radius_m": 1.0
+  },
+  {
+   "id": "A-trav-kerbs",
+   "kind": "test",
+   "x": 23.5,
+   "z": -9.5,
+   "facing_deg": 0,
+   "zone": "traversal",
+   "radius_m": 0.8
+  },
+  {
+   "id": "A-summit",
+   "kind": "vista",
+   "x": 35.5,
+   "z": -22,
+   "facing_deg": 240,
+   "zone": "summit",
+   "radius_m": 1.0
+  },
+  {
+   "id": "A-ramp-mid",
+   "kind": "rest",
+   "x": 38.5,
+   "z": -6.5,
+   "facing_deg": 270,
+   "zone": "ramp_route",
+   "radius_m": 0.8,
+   "note": "landing L1, half way up"
+  }
+ ],
+ "cameras": [
+  {
+   "id": "CAM-00",
+   "purpose": "plan: the whole map from above",
+   "ortho": true,
+   "position": [
+    0,
+    120,
+    0.01
+   ],
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "fov": 50
+  },
+  {
+   "id": "CAM-01",
+   "purpose": "arrival: the loop seen from the entrance",
+   "position": [
+    0,
+    8,
+    29.4
+   ],
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "fov": 78,
+   "must_see": [
+    "A-orient",
+    "arena",
+    "p-north-s"
+   ]
+  },
+  {
+   "id": "CAM-02",
+   "purpose": "lineup: three figures side by side from the entrance side",
+   "position": [
+    -29,
+    3.0,
+    29.5
+   ],
+   "target": [
+    -29,
+    1.0,
+    14
+   ],
+   "fov": 78,
+   "must_see": [
+    "A-plinth-1",
+    "A-plinth-2",
+    "A-plinth-3"
+   ]
+  },
+  {
+   "id": "CAM-03",
+   "purpose": "locomotion: the lane end-on from its west end",
+   "position": [
+    14.2,
+    2.6,
+    24.5
+   ],
+   "target": [
+    38,
+    0.0,
+    24.5
+   ],
+   "fov": 70,
+   "must_see": [
+    "A-lane-start",
+    "A-lane-end"
+   ]
+  },
+  {
+   "id": "CAM-04",
+   "purpose": "arena: the practice floor from the north terrace",
+   "position": [
+    0,
+    14,
+    -29
+   ],
+   "target": [
+    0,
+    0,
+    2
+   ],
+   "fov": 75,
+   "must_see": [
+    "arena",
+    "A-arena-centre",
+    "A-pair-a",
+    "A-pair-b"
+   ]
+  },
+  {
+   "id": "CAM-05",
+   "purpose": "stillness: the meditation circle",
+   "position": [
+    -19,
+    9.5,
+    -11
+   ],
+   "target": [
+    -29,
+    6.5,
+    -19
+   ],
+   "fov": 50,
+   "must_see": [
+    "A-sit-1",
+    "A-sit-2",
+    "A-sit-3"
+   ]
+  },
+  {
+   "id": "CAM-06",
+   "purpose": "traversal: the two kerbs and the block, end-on from the west",
+   "position": [
+    17.4,
+    9.0,
+    -12
+   ],
+   "target": [
+    27,
+    6.2,
+    -12
+   ],
+   "fov": 65,
+   "must_see": [
+    "kerb-1",
+    "kerb-2",
+    "block-1"
+   ]
+  },
+  {
+   "id": "CAM-07",
+   "purpose": "summit: the view back over the grounds",
+   "position": [
+    35,
+    16,
+    -26
+   ],
+   "target": [
+    0,
+    2,
+    4
+   ],
+   "fov": 72,
+   "must_see": [
+    "arena",
+    "plinth-2"
+   ]
+  },
+  {
+   "id": "CAM-08",
+   "purpose": "ramp path: the switchback seen from above the lane",
+   "position": [
+    36,
+    26,
+    29.5
+   ],
+   "target": [
+    36,
+    2,
+    5
+   ],
+   "fov": 60,
+   "must_see": [
+    "R1",
+    "R2",
+    "R3",
+    "L2"
+   ]
+  }
+ ],
+ "kinds": {
+  "slab": "a solid box from y0 to top; its top is ground",
+  "disc": "a solid cylinder from y0 to top; its top is ground",
+  "ramp": "a solid wedge; ground rises from ya to yb along axis",
+  "blocker": "a solid box from y0 to y1 that is never ground (rails, posts, pillars, trunks)"
+ }
+}
