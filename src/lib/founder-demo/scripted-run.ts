@@ -238,8 +238,7 @@ export function runChain(name: string, seed: number, choice: Choice, world: Worl
       const s = SEEDS.find((x) => x.domain === taken!.domain)
       if (!s) throw new MissingPiece(7, `no SEEDS entry for ${taken.domain}`)
       seeds.push({ kind: taken.kind, seedDomain: s.domain, who: `scripted-person-${seed}`, day: '2026-11-21', act: s.act })
-      log(7, `took "${taken.label}": wrote who and day, received the ${s.title} seed`, ['SEEDS'], ['seed list (stand-in)'])
-      hole('H-act-record', 7, 'Nowhere to write "who and which day" for a taken place: the gate-acts build (CampaignLead.actionsJson) is a plan on a draft, not code, and it stores no person\'s name', 'handoff gate-acts/build-handoff.md (not built)')
+      log(7, `took "${taken.label}": sealed the ${s.act} act on the card (an ActEntry: act, day, status 'sealed'; no name is stored), received the ${s.title} seed`, ['SEEDS', 'sealGateAct'], ['CampaignLead.actionsJson entry (shape only: the run has no database)'])
     } else if (left) {
       log(7, 'left at the second place and never returned; nothing written', [], [])
     } else {
@@ -266,7 +265,7 @@ export function runChain(name: string, seed: number, choice: Choice, world: Worl
       farm = p2.farm
       world.farms.put(owner, farm)
       log(8, `the player said it did the act; a second crop (${cropName(second)}, ${bedLabel(second)}) grows on its own farm`, ['farm.till', 'farm.plant'], [`farm slot ${slot}`])
-      hole('H-say-it', 8, 'No interface where the player says "I did the act" and the line becomes a plant: the card back only seals', 'none')
+      hole('H-seal-to-plant', 8, 'The card back now takes the player\'s word ("I left it", "I handed it on") and keeps it as a sealed card, but the seal writes the lead and no crop: nothing carries a gate seal to the player\'s own farm once they have an account', 'src/actions/founder-gate-acts.ts sealGateAct (no farm write)')
     } else {
       log(8, 'no seed, so no second crop and no later prompt', [], [])
     }
