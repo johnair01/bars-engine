@@ -73,7 +73,7 @@ export async function findDocs(board: string, collection: string,
   opts: { query?: string; kind?: string; status?: string; limit?: number } = {}): Promise<DocMatch[]> {
   const heads = await db.$queryRaw<DocHead[]>`
     SELECT DISTINCT ON (doc_id) doc_id AS "docId", data->>'title' AS title, data->>'path' AS path,
-      data->>'kind' AS kind, data->>'status' AS status, left(data->>'body', ${BODY_HEAD_CHARS}) AS body,
+      data->>'kind' AS kind, data->>'status' AS status, left(data->>'body', ${BODY_HEAD_CHARS}::int) AS body,
       received_at AS "receivedAt"
     FROM board_saves WHERE board = ${board} AND collection = ${collection}
     ORDER BY doc_id, received_at DESC, id DESC`

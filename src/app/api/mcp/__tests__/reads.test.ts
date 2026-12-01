@@ -101,4 +101,11 @@ describe('board MCP read_answers and list_open', () => {
     store.findDocs.mockResolvedValue([])
     expect((await payload(await call('read_rows', { ids: ['zzz'] }))).data).not.toHaveProperty('didYouMean')
   })
+
+  it('find_records answers an error result, not a crash, when the search fails', async () => {
+    store.findDocs.mockRejectedValue(new Error('function left(text, bigint) does not exist'))
+    const body = await (await call('find_records', { query: 'sit stand' })).json()
+    expect(body.result.isError).toBe(true)
+    expect(body.result.content[0].text).toContain('find_records could not search records')
+  })
 })

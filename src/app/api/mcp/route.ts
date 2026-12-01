@@ -868,7 +868,12 @@ async function findRecords(args: Record<string, unknown>): Promise<ToolResult> {
   const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
   const collection = str(args.collection) ?? 'records'
   const limit = typeof args.limit === 'number' && Number.isFinite(args.limit) ? Math.trunc(args.limit) : undefined
-  const hits = await findDocs('council', collection, { query: str(args.query), kind: str(args.kind), status: str(args.status), limit })
+  let hits: DocMatch[]
+  try {
+    hits = await findDocs('council', collection, { query: str(args.query), kind: str(args.kind), status: str(args.status), limit })
+  } catch (e) {
+    return bad(`find_records could not search ${collection}: ${errText(e)}`)
+  }
   return ok({ board: 'council', collection, count: hits.length, hits })
 }
 
