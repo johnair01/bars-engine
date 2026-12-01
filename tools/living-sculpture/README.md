@@ -65,3 +65,11 @@ python3 cmp.py sheet.jpg "A2=out/final/st-front.png" "Vesper=out/final/b0-front.
 Shoot each recipe subject in a fresh page (one job file each) when the sheet must be exact. In one long page a recipe
 applied after a posed clip can pick up state from the clip and open a spike at the hem. About 20 seconds a subject on
 SwiftShader.
+
+## Body read (look 3)
+
+`bodyTo` in `lsparts.js` replaces `chestTo` as the shape passed to `dressFrom`: chest section, waist let-out, forearm
+and sleeve thickness, all matched to Vesper. Tune with `DR_BODY` (`zc`, `hx`, `fy0`, `fy1`, `keepK`, `waist`, `wy0`,
+`wy1`, `wy2`, `fore`, `upper`); `DR_BODY: false` returns to `chestTo` alone. `DR_CHESTWIN` moves the bust paint window
+and `DR_CHESTPAINT` sets how hard it pulls. `./run5.sh out/r7` reshoots everything; the look-3 sheets are in
+`living-sculpture-recipe-parts-001/round6/`.

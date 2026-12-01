@@ -81,8 +81,12 @@ carried from the Round 3A figure.** Target: Round 3A (`drive-assets-2026-11-30/x
 ## What is his call (stated on look 2, not fixed)
 
 1. Raised-thigh poses (kneel, long stride): put the skirt panels on bone chains, or accept the slit read.
-2. Body read: the source arms are thin and feminine and some painted bust light remains on Vesper's male body; 3A is a
-   feminine study.
+2. Body read: answered C on look 2 and built for look 3. `bodyTo` (seam 1, before binding) presses the bust back,
+   draws the chest front toward an elliptic section 0.115 m deep and 0.19 m half-wide from 1.06 to 1.37 m (layers keep
+   12% of their own offset), lets the waist out 20% across from 0.96 to 1.30 m, and thickens the forearm 15% and the
+   sleeve over the upper arm 16% about the bone axis. The bust paint inside the chest window is pulled to the robe's
+   mean value (clamp 0.4 to 2.5; green pendant texels kept). Measured first: Vesper's hands match the source's in length
+   and width, so the hands are left as they are.
 3. Light set: the harness uses one warm light rig; 3A is a grey studio. Values were matched by ratio, not absolute.
 
 ## Done when

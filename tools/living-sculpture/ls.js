@@ -77,7 +77,7 @@ async function dressed(name) {
     const sb = n => { let b; S.root.traverse(o => { if (o.isBone && o.name === n) b = o; }); return b.getWorldPosition(new THREE.Vector3()); };
     const neckY = sb('NeckTwist01').y - 0.01, wl = sb('L_Hand'), wr = sb('R_Hand');
     const keep = globalThis.DR_HANDS === 'vesper' ? (v => v.y < neckY && v.distanceTo(wl) > 0.035 && v.distanceTo(wr) > 0.035) : (v => v.y < neckY);
-    F.dress = await LS.dressFrom(F, S, globalThis.DR_KEEP ? globalThis.DR_KEEP(sb) : keep, { simplify: globalThis.DR_SIMP ?? 0.28, err: globalThis.DR_ERR ?? 0.05, lock: globalThis.DR_LOCK ?? true, flat: globalThis.DR_FLAT ?? true, shape: globalThis.DR_SHAPE ? globalThis.DR_SHAPE(F, sb) : LS.chestTo(F, globalThis.DR_CHEST || {}) });
+    F.dress = await LS.dressFrom(F, S, globalThis.DR_KEEP ? globalThis.DR_KEEP(sb) : keep, { simplify: globalThis.DR_SIMP ?? 0.28, err: globalThis.DR_ERR ?? 0.05, lock: globalThis.DR_LOCK ?? true, flat: globalThis.DR_FLAT ?? true, shape: globalThis.DR_SHAPE ? globalThis.DR_SHAPE(F, sb) : (globalThis.DR_BODY === false ? LS.chestTo(F, globalThis.DR_CHEST || {}) : LS.bodyTo(F, { ...(globalThis.DR_BODY || {}), chest: globalThis.DR_CHEST || {} })) });
     if (globalThis.DR_PROFILE) globalThis.__PROF = LS.profile(F);
     if (globalThis.DR_SPLIT) { // the second piece: trousers to the waist from the second Tripo garment
       const S2 = await LS.loadSource(globalThis.DR_SPLIT); globalThis.__S2 = S2;

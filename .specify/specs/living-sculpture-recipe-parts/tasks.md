@@ -14,4 +14,6 @@
 - [x] T12 `splitPieces`: cut the skirt from its stitch, hip-to-thigh weights, no arm weight, drop leftover islands.
 - [x] T13 Layer order: `pressUnder` plus a 15% draw toward each thigh axis at rest; `drapeOver` after each pose or clip.
 - [x] T14 Retest horse, hem 0.33, hem 0.45, flare 0.04, arms up, kneel, two walk phases (`run5.sh`, one page each).
-- [ ] T15 Post lsr-slice1-look-2; act on his answer (skirt bone chains, or ship as is).
+- [x] T15 Post lsr-slice1-look-2; he picked C (fix the body read first).
+- [x] T16 `bodyTo`: chest section, waist let-out, forearm and sleeve thickness; bust paint flattened (round 6).
+- [ ] T17 Post lsr-slice1-look-3; act on his answer.

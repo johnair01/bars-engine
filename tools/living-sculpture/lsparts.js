@@ -265,7 +265,7 @@ export async function dressFrom(F, S, keep, opts = {}) {
       for (let c = 0; c < 4; c++) { const w = SW.getComponent(i, c); if (!w) continue; const b = SI.getComponent(i, c), M = carry[b]; if (!M) continue; acc.addScaledVector(tmp.copy(v).applyMatrix4(M), w); wsum += w; }
       if (wsum > 0) acc.divideScalar(wsum); else acc.copy(v);
       keepV[i] = keep(v, i, sm) ? 1 : 0;
-      if (opts.shape) opts.shape(acc, v);
+      if (opts.shape) opts.shape(acc, v, i, sm);
       acc.applyMatrix4(inv); pos.set([acc.x, acc.y, acc.z], i * 3);
       for (let c = 0; c < 4; c++) { const b = SI.getComponent(i, c), j = byName.get(sb[b]?.name); si[i * 4 + c] = j ?? 0; sw[i * 4 + c] = j == null ? 0 : SW.getComponent(i, c); }
     }
@@ -302,6 +302,36 @@ export function chestTo(F, { cap = 0.104, keep = 0.15, y0 = 1.15, y1 = 1.34, x0 
   return (p) => { const d = p.clone().sub(B.hips), x = Math.abs(d.dot(l)), z = d.dot(f); if (z <= cap) return;
     const wy = sm(y0, y0 + 0.05, p.y) * (1 - sm(y1 - 0.05, y1, p.y)), wx = 1 - sm(x0, x1, x), w = wy * wx; if (!w) return;
     p.addScaledVector(f, -(z - cap) * (1 - keep) * w); };
+}
+
+// the body read (his C on lsr-slice1-look-2): the A2 set was cut for Round 3A's feminine study, Vesper is a man.
+// Three region deforms on top of chestTo, each matched to Vesper's own measures:
+// 1. chest: the bust is pressed back (chestTo) and the hollow under it is filled toward an elliptic chest section, so the
+//    front runs straight from the chest to the sash as Vesper's does; 2. waist: the pinch above the sash is let out
+//    toward Vesper's waist width; 3. arms: the forearm and the sleeve over the upper arm are thickened about the bone
+//    axis (Vesper's forearm is about 12% thicker than the source's), tapering to the wrist so the hands keep their size.
+export function bodyTo(F, o = {}) {
+  const B = F.lm.bw, f = F.fr.f, l = F.fr.l, press = chestTo(F, { x0: 0.14, x1: 0.19, ...(o.chest || {}) }), sm = (a, b, t) => { t = Math.min(1, Math.max(0, (t - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const fill = o.fill ?? 0.9, zc = o.zc ?? 0.115, hx = o.hx ?? 0.19, fy0 = o.fy0 ?? 1.06, fy1 = o.fy1 ?? 1.37;
+  const wk = o.waist ?? 0.2, wy0 = o.wy0 ?? 0.96, wy1 = o.wy1 ?? 1.08, wy2 = o.wy2 ?? 1.3;
+  const fk = o.fore ?? 0.15, uk = o.upper ?? 0.16, ARMB = /Upperarm|Forearm|Hand|Finger|Thumb|Index|Mid|Ring|Pinky/;
+  const armW = (i, sm2) => { const SI = sm2.geometry.attributes.skinIndex, SW = sm2.geometry.attributes.skinWeight; let a = 0; for (let c = 0; c < 4; c++) if (ARMB.test(sm2.skeleton.bones[SI.getComponent(i, c)]?.name || '')) a += SW.getComponent(i, c); return a; };
+  const thick = (p, a, b, k, t0, t1) => { const ab = b.clone().sub(a), t = p.clone().sub(a).dot(ab) / ab.lengthSq(); if (t < -0.1 || t > 1) return false;
+    const w = k * sm(-0.1, t0, t) * (1 - sm(t1, 1, t)); if (!w) return false; const q = a.clone().addScaledVector(ab, t); p.sub(q).multiplyScalar(1 + w).add(q); return true; };
+  return (p, v, i, sm2) => {
+    const aw = sm2 ? armW(i, sm2) : 0;
+    if (aw > 0.5) { const s = p.clone().sub(B.hips).dot(l) >= 0 ? 'L' : 'R';
+      if (!thick(p, B['elbow' + s], B['wrist' + s], fk * aw, 0.05, 0.75)) thick(p, B['shoulder' + s], B['elbow' + s], uk * aw, 0.25, 1.0); return; }
+    press(p);
+    const d = p.clone().sub(B.hips), x = d.dot(l), ax = Math.abs(x), z = d.dot(f);
+    // waist: let the pinch out across, away from the centre line
+    const ww = wk * sm(wy0, wy1, p.y) * (1 - sm(wy1 + 0.04, wy2, p.y)) * (1 - sm(0.16, 0.2, ax)) * (1 - aw * 2);
+    if (ww > 0) p.addScaledVector(l, x * ww);
+    // chest: inside the window the front surface is drawn toward an elliptic section of a flat male chest; layers keep
+    // a share (keepK) of their own offset from it so the lapel and the wrap overlap do not collapse into one sheet
+    if (z > 0.02 && ax < hx) { const zt = zc * Math.sqrt(1 - (ax / hx) ** 2), w = fill * sm(fy0, fy0 + 0.05, p.y) * (1 - sm(fy1 - 0.04, fy1, p.y)) * (1 - sm(hx - 0.04, hx, ax)) * (1 - aw * 2);
+      if (w > 0) { const kk = o.keepK ?? 0.12, zn = zt + (z - zt) * kk; p.addScaledVector(f, (zn - z) * w); } }
+  };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -428,7 +458,7 @@ function paintDress(F, R) {
     { const K = new Float32Array(n); if (F.split && !pt.trou) for (let i = 0; i < n; i++) K[i] = pt.role[i] === 'skirt' ? 1 : 0; G.setAttribute('lsSkirt', new THREE.BufferAttribute(K, 1)); }
     { const B = F.lm.bw, ch = new Float32Array(n), sm = (a, b, t) => { t = Math.min(1, Math.max(0, (t - a) / (b - a))); return t * t * (3 - 2 * t); };
       for (let i = 0; i < n; i++) { const p = V().fromArray(pt.world, i * 3), d = p.clone().sub(B.hips), x = Math.abs(d.dot(F.fr.l)), z = d.dot(F.fr.f);
-        ch[i] = z > 0.03 ? sm(1.12, 1.18, p.y) * (1 - sm(1.31, 1.36, p.y)) * (1 - sm(0.09, 0.14, x)) : 0; }
+        const CW = globalThis.DR_CHESTWIN || [1.08, 1.14, 1.32, 1.37, 0.15, 0.2]; ch[i] = z > 0.02 ? sm(CW[0], CW[1], p.y) * (1 - sm(CW[2], CW[3], p.y)) * (1 - sm(CW[4], CW[5], x)) : 0; }
       G.setAttribute('lsChest', new THREE.BufferAttribute(ch, 1)); }
     const m3t = mean3(F)[5], trou = m3t ? new THREE.Color(Math.min(1, m3t.r * 1.5 + 0.02), Math.min(1, m3t.g * 1.5 + 0.02), Math.min(1, m3t.b * 1.5 + 0.02)).multiply(new THREE.Color(0.98, 0.97, 1.02)) : new THREE.Color(0.05, 0.05, 0.05);
     const m3 = mean3(F), robeL = m3[1] ? 0.2126 * m3[1].r + 0.7152 * m3[1].g + 0.0722 * m3[1].b : 0.4;
@@ -466,8 +496,8 @@ function paintDress(F, R) {
             float warm = clamp((c.r - c.b) / max(lum, 1e-3) * 1.5, 0.0, 1.0), w = (1.0 - smoothstep(0.03, 0.11, lum)) * (1.0 - warm) * lsLift;
             diffuseColor.rgb = mix(c, (vec3(lum) * 2.2 + 0.045) * vec3(0.98, 0.97, 1.02), w * (1.0 - step(0.5, vSkirt))); }
           // the chest: Tripo painted a bust's light and shadow; inside the chest window the robe's painted value is pulled
-          // toward the robe's mean so Vesper's flatter chest is not drawn back in by paint
-          if (vChest > 0.0 && rl == 1) { float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb *= mix(1.0, clamp(lsRobeL / max(lum, 1e-3), 0.7, 1.5), vChest * 0.75); }
+          // toward the robe's mean so Vesper's flatter chest is not drawn back in by paint (green texels are the pendant: kept)
+          if (vChest > 0.0 && rl == 1 && diffuseColor.g < diffuseColor.r * 1.02) { float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb *= mix(1.0, clamp(lsRobeL / max(lum, 1e-3), 0.4, 2.5), vChest * ${(globalThis.DR_CHESTPAINT ?? 1.0).toFixed(3)}); }
           // a moved hem stretches the faces that join it to the trousers: they take the trousers' colour
           if (lsHemMoved > 0.5 && vJoin > 0.99) diffuseColor.rgb = lsTrou;
           else if (rl > 0) {
@@ -503,8 +533,8 @@ export function paintNeck(F, R) {
     m.onBeforeCompile = sh => { sh.uniforms.lsU = { value: t };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float lsNeck; varying float vNeck;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvNeck = lsNeck;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 lsU; varying float vNeck;').replace('#include <map_fragment>', `#include <map_fragment>
-        if (vNeck > 0.5 || (vNeck > 0.01 && diffuseColor.b > diffuseColor.r * 1.05)) { float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = lsU * clamp(lum / 0.12, 0.6, 1.0); }`); };
-    m.customProgramCacheKey = () => 'lsneck3'; pt.m.material = m;
+        if (vNeck > 0.5 || (vNeck > 0.01 && diffuseColor.b > diffuseColor.r * 1.05)) { float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = lsU * clamp(lum / 0.12, 0.88, 1.0); }`); };
+    m.customProgramCacheKey = () => 'lsneck4'; pt.m.material = m;
   }
 }
 // The crotch of a Tripo rig hangs between the thighs: its vertices are split between both thigh bones, so a wide stance
