@@ -526,15 +526,22 @@ export function paintNeck(F, R) {
     if (!pt.matN) pt.matN = pt.m.material;
     if (!R) { pt.m.material = pt.matN; continue; }
     const n = pt.role.length, flag = new Float32Array(n); let any = 0;
-    for (let i = 0; i < n; i++) { const y = pt.world[i * 3 + 1], c = pt.cls[i]; if (c !== 'skin' && c !== 'dark' && y < B.neck.y + 0.08) { flag[i] = 1; any++; } else if (y < B.neck.y + 0.14) { flag[i] = 0.25; any++; } }
+    for (let i = 0; i < n; i++) { const y = pt.world[i * 3 + 1], c = pt.cls[i]; if ((c !== 'skin' && c !== 'dark' && y < B.neck.y + 0.08) || pt.role[i] === 'neckskin' || false) { flag[i] = 1; any++; }  else if (y < B.neck.y + 0.14) { flag[i] = 0.25; any++; } }
     if (!any) continue;
     pt.m.geometry.setAttribute('lsNeck', new THREE.BufferAttribute(flag, 1));
-    const m = pt.matN.clone(), t = F.skinPair ? F.skinPair[0].clone() : new THREE.Color(R.robe.underwrap);
-    m.onBeforeCompile = sh => { sh.uniforms.lsU = { value: t };
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float lsNeck; varying float vNeck;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvNeck = lsNeck;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 lsU; varying float vNeck;').replace('#include <map_fragment>', `#include <map_fragment>
-        if (vNeck > 0.5 || (vNeck > 0.01 && diffuseColor.b > diffuseColor.r * 1.05)) { float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = lsU * clamp(lum / 0.12, 0.88, 1.0); }`); };
-    m.customProgramCacheKey = () => 'lsneck4'; pt.m.material = m;
+    // the neck's front below the jaw is painted by height in the fragment (rest height and depth are linear across a
+    // face, so the edge is a smooth line, not the zigzag of per-vertex flags on low-poly faces)
+    const yz = new Float32Array(n * 2); for (let i = 0; i < n; i++) { yz[i * 2] = pt.world[i * 3 + 1]; yz[i * 2 + 1] = pt.world[i * 3 + 2]; } pt.m.geometry.setAttribute('lsYZ', new THREE.BufferAttribute(yz, 2));
+    // the paint takes the neck's own skin (its texture is darker than the arms'), so the painted collar meets it without a seam
+    let t = F.skinPair ? F.skinPair[0].clone() : new THREE.Color(R.robe.underwrap);
+    { const UV = pt.m.geometry.attributes.uv, a = [0, 0, 0]; let k = 0; for (let i = 0; i < n; i++) { const y = pt.world[i * 3 + 1]; if (pt.cls[i] !== 'skin' || y < B.neck.y + 0.06 || y > B.neck.y + 0.1 || pt.world[i * 3 + 2] < B.neck.z) continue; const c = new THREE.Color(...sample(F.T, UV.getX(i), UV.getY(i))).convertSRGBToLinear(); a[0] += c.r; a[1] += c.g; a[2] += c.b; k++; }
+      if (k > 5 && globalThis.DR_NECKTONE !== false) t = new THREE.Color(a[0] / k, a[1] / k, a[2] / k); pt.neckTone = k; }
+    const m = pt.matN.clone();
+    const NP = globalThis.DR_NECKPAINT || [0.0, 0.07, 0.0]; m.onBeforeCompile = sh => { sh.uniforms.lsU = { value: t }; sh.uniforms.lsP = { value: new THREE.Vector3(B.neck.y + NP[0], B.neck.y + NP[1], B.neck.z + NP[2]) };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float lsNeck; attribute vec2 lsYZ; varying float vNeck; varying vec2 vYZ;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvNeck = lsNeck; vYZ = lsYZ;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 lsU; uniform vec3 lsP; varying float vNeck; varying vec2 vYZ;').replace('#include <map_fragment>', `#include <map_fragment>
+        float lsW = clamp((vNeck - 0.25) / 0.75, 0.0, 1.0); if (vNeck > 0.01 && diffuseColor.b > diffuseColor.r * 1.05) lsW = 1.0; lsW = max(lsW, (1.0 - smoothstep(lsP.x, lsP.y, vYZ.x)) * smoothstep(lsP.z, lsP.z + 0.02, vYZ.y)); float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(diffuseColor.rgb, lsU * clamp(lum / 0.12, 0.88, 1.0), lsW);`); };
+    m.customProgramCacheKey = () => 'lsneck6'; pt.m.material = m;
   }
 }
 // The crotch of a Tripo rig hangs between the thighs: its vertices are split between both thigh bones, so a wide stance
@@ -737,3 +744,136 @@ export function drapeOver(F, { reach = globalThis.DR_REACH ?? 0.07, back = 0.12,
   return n;
 }
 export function restoreDrape(F) { if (!F.drape0) return; F.dressParts.forEach((pt, k) => { pt.m.geometry.attributes.position.array.set(F.drape0[k]); pt.m.geometry.attributes.position.needsUpdate = true; }); }
+
+// ---------------------------------------------------------------------------------------------------------------
+// One neck (his note on lsr-slice1-look-3, "The neck has a number of problems"). The dressed figure had two necks: the
+// A2 garment's own skin-painted neck stub, cut at its neck bone, and Vesper's neck, whose bottom edge sits 7 cm higher at
+// the back (the rest of his neck belongs to the hidden torso part) and carries his own stand collar at the front. The
+// gap showed as a dark notch at the back and a crease line at the front. Here Vesper's collar is laid onto the neck
+// column, and the stub's top edge is carried up to Vesper's neck edge by angle, taking that edge's bone weights.
+const posKey = (w, j, s = 2000) => Math.round(w[j * 3] * s) + ',' + Math.round(w[j * 3 + 1] * s) + ',' + Math.round(w[j * 3 + 2] * s);
+function boundary(pt) { const I = pt.m.geometry.index.array, E = new Map(), K = j => posKey(pt.world, j);
+  for (let t = 0; t < I.length; t += 3) for (const [u, v] of [[0, 1], [1, 2], [2, 0]]) { const a = K(I[t + u]), b = K(I[t + v]), k = a < b ? a + '|' + b : b + '|' + a; E.set(k, (E.get(k) || 0) + 1); }
+  const keys = new Set(); for (const [k, c] of E) if (c === 1) for (const s of k.split('|')) keys.add(s);
+  const used = new Set(I), out = []; for (const j of used) if (keys.has(K(j))) out.push(j); return out; }
+function moveRest(pt, i, p) { setWorld(pt.m, i, p); pt.world[i * 3] = p.x; pt.world[i * 3 + 1] = p.y; pt.world[i * 3 + 2] = p.z; }
+export function neckStitch(F, { band = [1.40, 1.44], r0 = 0.046, under = 0.004, out = 0.0015, fall = 0.05, collarY = 0.035, backA = 0.45, smoothY = 1.445, smoothIt = 4, hug = 0.006, tuck = 0.006 } = {}) {
+  const B = F.lm.bw, head = F.parts.find(p => p.idx === 1), dr = F.dressParts.find(p => !p.trou); if (!head || !dr) return null;
+  F.holder.updateMatrixWorld(true);
+  // the neck column: the middle of Vesper's neck skin just under the jaw
+  let x0 = 9, x1 = -9, z0 = 9, z1 = -9; for (let i = 0; i < head.role.length; i++) { const y = head.world[i * 3 + 1]; if (y < band[0] || y > band[1] || head.cls[i] !== 'skin') continue; const x = head.world[i * 3], z = head.world[i * 3 + 2]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+  const C = V((x0 + x1) / 2, 0, (z0 + z1) / 2), rx = Math.max(r0, (x1 - x0) / 2), rz = Math.max(r0, (z1 - z0) / 2);
+  const ang = p => Math.atan2(p.x - C.x, p.z - C.z), ell = a => { const s = Math.sin(a), c = Math.cos(a); return 1 / Math.sqrt((s / rx) ** 2 + (c / rz) ** 2); };
+  // 1. Vesper's stand collar onto the column. The collar is a folded shell (an outer and an inner layer), so pulling or
+  // smoothing it left folds; instead every point below the band is put on the neck's ellipse at its own angle and
+  // height, so the layers become one surface (the inner one faces in and is culled), easing back to the neck over the band
+  let flat = 0; const yTop = band[1] + 0.01;
+  for (let i = 0; i < head.role.length; i++) { const p = V().fromArray(head.world, i * 3); if (p.y > yTop) continue; const r = Math.hypot(p.x - C.x, p.z - C.z); if (r > 0.1 || r < 0.004) continue;
+    const a = ang(p), R = ell(a), t = p.y <= band[0] ? 1 : (yTop - p.y) / (yTop - band[0]), w = t * t * (3 - 2 * t), nr = r + (R - r) * w;
+    moveRest(head, i, V(C.x + Math.sin(a) * nr, p.y, C.z + Math.cos(a) * nr)); flat++; }
+  // 2. Vesper's neck edge, by angle (36 bins), and the bone weights there
+  // Vesper's parts are closed shells (Tripo caps each segment), so the neck's edge is the rim of its cap: per angle, the lowest point that stands near the column's ellipse
+  const vb = []; for (let i = 0; i < head.role.length; i++) { const p = V().fromArray(head.world, i * 3); if (p.y > band[1] + 0.04) continue; const r = Math.hypot(p.x - C.x, p.z - C.z); if (r > 0.09 || r < 0.75 * ell(ang(p))) continue; vb.push(i); }
+  const bins = Array.from({ length: 36 }, () => null), bi = a => ((Math.floor((a + Math.PI) / (2 * Math.PI) * 36) % 36) + 36) % 36;
+  for (const i of vb) { const p = V().fromArray(head.world, i * 3), k = bi(ang(p)); if (!bins[k] || p.y < bins[k].p.y) bins[k] = { p, i }; }
+  for (let s = 0; s < 3; s++) for (let k = 0; k < 36; k++) if (!bins[k]) { const a = bins[(k + 35) % 36], b = bins[(k + 1) % 36]; if (a && b) bins[k] = { p: a.p.clone().lerp(b.p, 0.5), i: a.i }; else bins[k] = a || b; }
+  // 3. the garment's neckline by angle: its highest open edge near the column
+  const db = boundary(dr).filter(i => { const p = V().fromArray(dr.world, i * 3); return p.y > band[0] - 0.12 && Math.hypot(p.x - C.x, p.z - C.z) < 0.1; });
+  const edge = new Array(36).fill(null); for (const i of db) { const p = V().fromArray(dr.world, i * 3), k = bi(ang(p)); if (!edge[k] || p.y > edge[k].y) edge[k] = p; }
+  for (let s = 0; s < 3; s++) for (let k = 0; k < 36; k++) if (!edge[k]) edge[k] = edge[(k + 35) % 36] || edge[(k + 1) % 36];
+  // 4. where the neckline sits below Vesper's neck edge (the back), the neck goes on down inside the collar: the rim and
+  // the cap under it drop to under the neckline, and the neck above eases into it over `fall`
+  const drop = bins.map((e, k) => e && edge[k] ? Math.max(0, e.p.y - (edge[k].y - under)) : 0); let moved = 0;
+  const back = k => Math.abs((k + 0.5) / 36 * 2 * Math.PI - Math.PI) > backA * Math.PI; // only the back: in front the neckline is the V the garment opens on purpose
+  const sm = drop.map((_, k) => { if (!back(k)) return 0; let m = 0; for (let d = -2; d <= 2; d++) m = Math.max(m, drop[(k + d + 36) % 36] * (1 - Math.abs(d) * 0.15)); return m; });
+  for (let i = 0; i < head.role.length; i++) { const p = V().fromArray(head.world, i * 3), k = bi(ang(p)), d = sm[k], e = bins[k]; if (!d || !e || p.y > e.p.y + fall) continue;
+    const t = p.y <= e.p.y + 0.002 ? 1 : 1 - (p.y - e.p.y) / fall, s2 = t * t * (3 - 2 * t); moveRest(head, i, V(p.x, p.y - d * s2, p.z)); head.role[i] = 'neckskin'; moved++; }
+  // 5. at the back the collar stood off the neck, a dark gap at each side: its edge and the cloth under it are drawn in
+  // toward the neck, to `hug` off it, easing out over `fall`
+  let hugged = 0; { const keyS = new Set(db.map(i => posKey(dr.world, i)));
+    for (let i = 0; i < dr.role.length; i++) { const p = V().fromArray(dr.world, i * 3), a = ang(p), k = bi(a); if (!back(k) && !back((k + 2) % 36) && !back((k + 34) % 36)) continue;
+      const e = edge[k]; if (!e || p.y > e.y + 0.003 || p.y < e.y - fall) continue; const r = Math.hypot(p.x - C.x, p.z - C.z), R = ell(a) + hug; if (r <= R || r > 0.12) continue;
+      const t = keyS.has(posKey(dr.world, i)) ? 1 : 1 - (e.y - p.y) / fall, s2 = t * t * (3 - 2 * t), nr = r + (R - r) * s2;
+      moveRest(dr, i, V(C.x + (p.x - C.x) * nr / r, p.y, C.z + (p.z - C.z) * nr / r)); hugged++; } }
+  // 6. in front, the garment's own skin-painted neck stub crossed Vesper's neck in a zigzag of two skins: where Vesper's
+  // neck covers it, the stub goes inside his neck
+  let tucked = 0; for (let i = 0; i < dr.role.length; i++) { if (dr.cls[i] !== 'skin' && dr.role[i] !== 'skin') continue; const p = V().fromArray(dr.world, i * 3), a = ang(p), k = bi(a), e = bins[k]; if (!e || p.y < e.p.y - 0.004) continue;
+    const r = Math.hypot(p.x - C.x, p.z - C.z), R = ell(a) - tuck; if (r > 0.1 || r <= R) continue; moveRest(dr, i, V(C.x + (p.x - C.x) * R / r, p.y, C.z + (p.z - C.z) * R / r)); tucked++; }
+  const SI = dr.m.geometry.attributes.skinIndex, SW = dr.m.geometry.attributes.skinWeight, sameSk = head.m.skeleton === dr.m.skeleton, ring = db.length, fell = moved + ':' + hugged + ':' + tucked;
+  SI.needsUpdate = SW.needsUpdate = true; for (const pt of [head, dr]) { pt.m.geometry.attributes.position.needsUpdate = true; pt.m.geometry.computeVertexNormals(); pt.pos0 = pt.m.geometry.attributes.position.array.slice(); }
+  return { C: [+C.x.toFixed(3), +C.z.toFixed(3)], rx: +rx.toFixed(3), rz: +rz.toFixed(3), flat, vEdge: vb.length, ring, fell, sameSk, holes: bins.filter(b => !b).length };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Skirt panel bones (his A on lsr-slice1-look-3, "Give the skirt panels bones"; the chains of #868 / clothing-bones-look-1
+// carried onto Vesper). The skirt hangs on `cols` columns of `n` bones round the hips, children of the hip bone. Each
+// frame (skirtSolve) every bone is turned, top down: it starts from where the bone above carries it, leans toward its own
+// rest hang (turned only with the body's heading, so the cloth falls instead of swinging with the pelvis), and is then
+// pushed out of the leg capsules (thigh and shin, measured off the trousers), keeping its length. A point of the skirt
+// follows the two columns either side of it by angle, and in each the two bones either side of it by height.
+const sstep = (e0, e1, t) => { t = Math.min(1, Math.max(0, (t - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+export function skirtBones(F, { cols = 12, n = 4, top = null, blend = 0.1, gap = 0.014 } = {}) {
+  if (F.skirtRig) return F.skirtRig;
+  F.resetAll(); F.holder.updateMatrixWorld(true);
+  const L = F.lm, B = L.bw, f = F.fr.f, l = F.fr.l, sk = F.meshes[0].skeleton, hip = sk.bones.find(b => b.name === 'Hip'), hipI = sk.bones.indexOf(hip);
+  const d = F.dressParts.find(p => !p.trou), used = new Set(d.m.geometry.index.array), y0 = top ?? L.hipY;
+  const H = B.hips, ang = p => { const q = p.clone().sub(H); return Math.atan2(q.dot(l), q.dot(f)); }, rad = p => { const q = p.clone().sub(H); return Math.hypot(q.dot(l), q.dot(f)); };
+  const step = 2 * Math.PI / cols, wrap = a => ((a % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
+  const SK = new Set(['skirt', 'trim']), pts = []; for (const i of used) if (SK.has(d.role[i])) { const p = V().fromArray(d.world, i * 3); if (p.y < y0 + 0.02) pts.push(p); }
+  // each column's hem and its radius by height (the outermost skirt point near its angle)
+  const colA = [], hem = [], prof = [];
+  for (let c = 0; c < cols; c++) { const a = c * step; colA.push(a); const near = pts.filter(p => Math.abs(wrap(ang(p) - a)) < step * 0.75); let h = 9; for (const p of near) h = Math.min(h, p.y); hem.push(h);
+    prof.push(y => { let r = 0, w = 0.035; for (let k = 0; k < 3 && !r; k++, w *= 2) for (const p of near) if (Math.abs(p.y - y) < w) r = Math.max(r, rad(p)); return r || 0.12; }); }
+  // the leg capsules: thigh (hip to knee) and shin (knee to ankle), radius by the trousers round each, tapered
+  const tr = F.dressParts.filter(p => p.trou), caps = [];
+  for (const s of ['L', 'R']) for (const [a, b, ja, jb] of [['hip' + s, 'knee' + s, s + '_Thigh', s + '_Calf'], ['knee' + s, 'ankle' + s, s + '_Calf', s + '_Foot']]) {
+    const A = B[a], Bb = B[b], ab = Bb.clone().sub(A), L2 = ab.lengthSq(), r = [[], []];
+    for (const pt of tr) { const u2 = new Set(pt.m.geometry.index.array); for (const i of u2) { if (pt.role[i] !== 'trousers') continue; const p = V().fromArray(pt.world, i * 3), t = p.clone().sub(A).dot(ab) / L2; if (t < 0.05 || t > 0.95) continue;
+      if ((p.x - H.x) * (s === 'L' ? 1 : -1) * Math.sign(l.x || 1) < -0.02) continue; const o = A.clone().addScaledVector(ab, t), dd = p.distanceTo(o); if (dd > 0.2) continue; r[t < 0.5 ? 0 : 1].push(dd); } }
+    const q = a => { a.sort((x, y) => x - y); return a.length ? a[Math.floor(a.length * 0.85)] : 0.07; };
+    caps.push({ a: sk.bones.find(x => x.name === ja), b: sk.bones.find(x => x.name === jb), r0: q(r[0]) + gap, r1: q(r[1]) + gap, name: a + '-' + b }); }
+  // the bones: made in the rest pose, each with the hip's rotation, so a bone's rest matrix times its inverse matches the hip's
+  const M = new THREE.Matrix4().multiplyMatrices(hip.matrixWorld, sk.boneInverses[hipI]), hipQ0 = hip.getWorldQuaternion(new THREE.Quaternion());
+  const chains = []; const first = sk.bones.length;
+  for (let c = 0; c < cols; c++) { const a = colA[c], dir = f.clone().multiplyScalar(Math.cos(a)).addScaledVector(l, Math.sin(a)), nodes = [];
+    for (let j = 0; j <= n; j++) { const y = y0 + (hem[c] - y0) * j / n; nodes.push(V(H.x, y, H.z).addScaledVector(dir, prof[c](y))); }
+    let parent = hip; const bones = [];
+    for (let j = 0; j < n; j++) { const b = new THREE.Bone(); b.name = `Skirt_${c}_${j}`; parent.add(b); parent.updateMatrixWorld(true); b.position.copy(parent.worldToLocal(nodes[j].clone())); b.updateMatrixWorld(true);
+      b.userData.tip = b.worldToLocal(nodes[j + 1].clone()); b.userData.rest = nodes[j + 1].clone().sub(nodes[j]); b.userData.len = b.userData.rest.length(); b.userData.rest.normalize(); b.userData.Q0 = b.getWorldQuaternion(new THREE.Quaternion());
+      bones.push(b); parent = b; }
+    chains.push({ a, bones, nodes }); }
+  for (const ch of chains) for (const b of ch.bones) { sk.bones.push(b); sk.boneInverses.push(new THREE.Matrix4().copy(b.matrixWorld).invert().premultiply(M)); }
+  sk.boneMatrices = new Float32Array(sk.bones.length * 16); if (sk.boneTexture) { sk.boneTexture.dispose(); sk.boneTexture = null; }
+  // the skirt's weights: the chains below y0, eased in from the old weights over `blend`
+  const idx = (c, j) => first + ((c + cols) % cols) * n + Math.min(n - 1, Math.max(0, j));
+  const SI = d.m.geometry.attributes.skinIndex, SW = d.m.geometry.attributes.skinWeight; let rw = 0;
+  for (let i = 0; i < d.role.length; i++) { if (!SK.has(d.role[i])) continue; const p = V().fromArray(d.world, i * 3); if (p.y > y0) continue;
+    const w = sstep(0, blend, y0 - p.y), cf = wrap(ang(p)) / step, c0 = Math.floor(cf), fc = cf - c0, want = new Map();
+    for (const [c, wc] of [[c0, 1 - fc], [c0 + 1, fc]]) { const cc = (c + cols) % cols, u = Math.min(n, Math.max(0, (y0 - p.y) / (y0 - hem[cc]) * n)), s = Math.min(n - 1, Math.max(0, Math.floor(u - 0.5))), fu = Math.min(1, Math.max(0, u - 0.5 - s));
+      for (const [b, x] of [[idx(cc, s), (1 - fu) * wc], [idx(cc, s + 1), fu * wc]]) if (x > 0) want.set(b, (want.get(b) || 0) + x); }
+    const all = new Map(); for (let k = 0; k < 4; k++) { const x = SW.getComponent(i, k); if (x) all.set(SI.getComponent(i, k), (all.get(SI.getComponent(i, k)) || 0) + x * (1 - w)); }
+    for (const [b, x] of want) all.set(b, (all.get(b) || 0) + x * w);
+    const e = [...all.entries()].sort((x, y) => y[1] - x[1]).slice(0, 4), tot = e.reduce((q, [, x]) => q + x, 0);
+    for (let k = 0; k < 4; k++) { SI.setComponent(i, k, e[k] ? e[k][0] : 0); SW.setComponent(i, k, e[k] ? e[k][1] / tot : 0); } setWorld(d.m, i, p); rw++; }
+  SI.needsUpdate = SW.needsUpdate = true; d.m.geometry.attributes.position.needsUpdate = true; d.pos0 = d.m.geometry.attributes.position.array.slice();
+  F.skirtRig = { chains, caps, hip, hipQ0, cols, n, y0, hem, rw, first };
+  return { cols, n, y0: +y0.toFixed(3), hem: hem.map(x => +x.toFixed(3)), caps: caps.map(c => [c.name, +c.r0.toFixed(3), +c.r1.toFixed(3)]), rw, bones: sk.bones.length };
+}
+export function skirtSolve(F, { hang = [0.25, 0.5, 0.65, 0.75], iters = 3, sideTo = 0.5 } = {}) {
+  const R = F.skirtRig; if (!R || globalThis.DR_NOSOLVE) return null; const o = globalThis.DR_SOLVE || {}; hang = o.hang || hang; iters = o.iters ?? iters;
+  F.holder.updateMatrixWorld(true);
+  const hq = R.hip.getWorldQuaternion(new THREE.Quaternion()), dq = hq.clone().multiply(R.hipQ0.clone().invert());
+  const f0 = F.fr.f.clone().setY(0).normalize(), f1 = F.fr.f.clone().applyQuaternion(dq).setY(0).normalize(), yaw = new THREE.Quaternion().setFromUnitVectors(f0, f1);
+  const caps = R.caps.map(c => ({ a: wp(c.a), b: wp(c.b), r0: c.r0, r1: c.r1 }));
+  const out = (p) => { let hit = 0; for (const c of caps) { const ab = c.b.clone().sub(c.a), t = Math.max(0, Math.min(1, p.clone().sub(c.a).dot(ab) / ab.lengthSq())), q = c.a.clone().addScaledVector(ab, t), r = c.r0 + (c.r1 - c.r0) * t, dd = p.distanceTo(q);
+      if (dd < r) { p.copy(q).addScaledVector(dd > 1e-6 ? p.clone().sub(q).divideScalar(dd) : F.fr.f, r); hit++; } } return hit; };
+  let hits = 0; const pq = new THREE.Quaternion(), cq = new THREE.Quaternion();
+  for (const ch of R.chains) ch.bones.forEach((b, j) => {
+    b.quaternion.identity(); b.updateMatrixWorld(true);
+    const head = wp(b), rigid = b.localToWorld(b.userData.tip.clone()).sub(head).normalize(), len = b.userData.len;
+    const want = b.userData.rest.clone().applyQuaternion(yaw), d = rigid.clone().lerp(want, hang[Math.min(j, hang.length - 1)]).normalize();
+    const tip = head.clone().addScaledVector(d, len), mid = V();
+    for (let k = 0; k < iters; k++) { let h = out(tip); mid.copy(head).lerp(tip, 0.5); const h2 = out(mid); if (h2) tip.copy(head).addScaledVector(mid.sub(head).normalize(), len); h += h2; tip.sub(head).setLength(len).add(head); hits += h; if (!h) break; }
+    const nd = tip.sub(head).normalize(); b.parent.getWorldQuaternion(pq); cq.setFromUnitVectors(rigid, nd).multiply(pq); b.quaternion.copy(pq.invert().multiply(cq)); b.updateMatrixWorld(true); });
+  for (const m of F.meshes) m.skeleton.update(); return hits;
+}

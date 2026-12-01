@@ -1,0 +1,4 @@
+[{"subject":"B0","pose":"stand","view":"front","file":"b0neck-front.png","opts":{"ty":1.42,"dist":1.3}},
+ {"subject":"B0","pose":"stand","view":"side","file":"b0neck-side.png","opts":{"ty":1.42,"dist":1.3}},
+ {"subject":"B0","pose":"stand","view":"q","file":"b0neck-q.png","opts":{"ty":1.42,"dist":1.3}},
+ {"subject":"B0","pose":"stand","view":"back","file":"b0neck-back.png","opts":{"ty":1.42,"dist":1.3}}]
