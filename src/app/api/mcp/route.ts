@@ -47,12 +47,13 @@ import {
   assetBrief, canonBlock, evaluateMechanic, faceLens, nextLines, ontologyProfile, pipelineNext, pipelineStatus,
   readLoop, refusalLines, statusLines, verifyRound,
 } from '@/lib/board/pipeline'
+import { callSpriteTool, SPRITE_TOOLS } from '@/lib/wa/sprite-tools'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
 const SERVER_NAME = 'council-board'
-const SERVER_VERSION = '1.10.0'
+const SERVER_VERSION = '1.11.0'
 const MAX_LIVE_FILES = 50
 /** 2026-07-28 is stateless: each request names its version in `_meta`. The older three still open with `initialize`. */
 const MODERN_VERSIONS = ['2026-07-28']
@@ -686,6 +687,7 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   ...LOOK_TOOLS,
+  ...SPRITE_TOOLS,
 ]
 
 type Principal = { via: 'council-token' } | { via: 'oauth'; playerId: string; clientId: string; scope: typeof SCOPE | typeof SCOPE_READ }
@@ -728,7 +730,8 @@ const INSTRUCTIONS = 'The Council Board on bars-engine. Store a picture with put
   + 'lane naming the environment that posted it. Run the reach test first (council/faces.yaml in '
   + 'six-faces-council, or the six-faces skill this server publishes). A question for Wendell is a row, never a line '
   + 'in a pull request. A round starts at pipeline_status and asset_brief, and asset_verify reads the judge receipt '
-  + 'before its look posts.'
+  + 'before its look posts. A character is composed with compose_sprite, from the parts list_sprite_parts answers: the '
+  + 'tall 96x256 sheet and the stock 96x128 one, with the recipe and every source hash, and nothing published.'
 
 const CAPABILITIES = {
   tools: { listChanged: false },
@@ -1287,6 +1290,9 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'mechanic_eval') return mechanicEval(args)
   if (name === 'faces_lens') return facesLens(args)
   if (name === 'shaman_intake') return shamanIntake(args)
+  // The character manufacturing's three: the parts a character is built from, one part's own sheet, and one composition.
+  if (name === 'list_sprite_parts' || name === 'read_sprite_part' || name === 'compose_sprite')
+    return (await callSpriteTool(name, args)) ?? bad(`unknown tool: ${name}`)
   if (name === 'put_live_files') return putLiveFiles(args)
   if (name === 'put_content') return putContentTool(args)
   if (name === 'post_ticket') return postTicketTool(args)
@@ -1337,7 +1343,8 @@ async function lookTool(name: string, args: Record<string, unknown>, params: Rec
  *   close_read, close_say, whoami, the look card (show_look, answer_look, ask_look; resources/read draws it), the live game files (put_live_files, read_live_file,
  *   list_live_files, revert_live_file, remove_live_file), and the pipeline door's nine (pipeline_status, pipeline_next, loop_checks,
  *   asset_brief, asset_verify, canon_lookup, ontology_profile, mechanic_eval, faces_lens), shaman_intake, and the
- *   library's quests, read only (list_books, book_quests)
+ *   library's quests, read only (list_books, book_quests), and the character manufacturing's three (list_sprite_parts,
+ *   read_sprite_part, compose_sprite)
  * @permissions COUNCIL_MENU_TOKEN, as Authorization: Bearer <key>, a bare header or ?token=
  * @energyCost 0 (the board's store, no model call)
  * @dimensions WHO:agent, WHAT:SYSTEM, WHERE:council board, ENERGY:0
