@@ -197,11 +197,21 @@ def roof(P, w, d, y, ex=0.9, rise=1.35, rows=1, lift=0.42, ridgeIn=0.6, lite=Fal
         tube(P, pts, 0.08, 'tileM')
 
 # ---- the hall (kit.js hall()): plinth, frame, half, full, or open (a pavilion). tiers 2 adds an upper storey.
-def _hall(P, w=8, d=5, ph=3.2, stage='full', lit=False, tiers=1, seed=1, openFront=False, lite=False, through=False):
+def _hall(P, w=8, d=5, ph=3.2, stage='full', lit=False, tiers=1, seed=1, openFront=False, lite=False, through=False, door=None):
+    # door: {x, w}: a doorway cut through the front at x (metres from the hall's centre), w wide. Round 6: the plinth is notched to ground level
+    # so the way in is flat, the columns and front doors stand clear of it, and a paved strip runs back to the rear wall.
     s = [seed]
+    dx, dw = (door['x'], door['w']) if door else (0, 0)
     def rnd(): s[0] = (s[0] * 16807) % 2147483647; return s[0] / 2147483647
     base = 0.7; FL = base
-    box(P, w + 1.0, base, d + 1.0, 'plinth', 0, base / 2, 0); box(P, w + 1.0, 0.02, d + 1.0, 'paving', 0, base + 0.01, 0)
+    if door:
+        a, b = dx - dw / 2, dx + dw / 2; L, R_ = -(w + 1.0) / 2, (w + 1.0) / 2; zb = -d / 2 + 0.1; zf = d / 2 + 0.5; zk = -(d + 1.0) / 2
+        for x0, x1 in ((L, a), (b, R_)):
+            box(P, x1 - x0, base, d + 1.0, 'plinth', (x0 + x1) / 2, base / 2, 0); box(P, x1 - x0 - 0.02, 0.02, d + 1.0, 'paving', (x0 + x1) / 2 + (-0.01 if x1 == a else 0.01), base + 0.01, 0)
+        box(P, dw, base, zb - zk, 'plinth', dx, base / 2, (zb + zk) / 2); box(P, dw, 0.02, zb - zk, 'paving', dx, base + 0.01, (zb + zk) / 2)
+        box(P, dw, 0.03, zf - zb, 'paving', dx, 0.015, (zf + zb) / 2)  # the flat way in, at ground level
+    else:
+        box(P, w + 1.0, base, d + 1.0, 'plinth', 0, base / 2, 0); box(P, w + 1.0, 0.02, d + 1.0, 'paving', 0, base + 0.01, 0)
     if stage == 'plinth':
         for i in range(3): box(P, 0.35, 0.3, 4 + rnd() * 2, 'raw', -w / 2 + 1 + i * 0.4, base + 0.15 + (i % 2) * 0.3, 0)
         return
@@ -209,7 +219,9 @@ def _hall(P, w=8, d=5, ph=3.2, stage='full', lit=False, tiers=1, seed=1, openFro
     bays = 3 if through else max(3, round(w / 2.2)); xs = [-w / 2 + 0.2 + i * (w - 0.4) / bays for i in range(bays + 1)]
     zs = [-d / 2 + 0.2, d / 2 - 0.2]
     for x in xs:
-        for z in zs: cyl(P, 0.16, 0.17, ph, colM, x, FL + ph / 2, z, top=False); cyl(P, 0.21, 0.24, 0.16, 'drum', x, FL + 0.08, z)
+        for z in zs:
+            if door and z > 0 and abs(x - dx) < dw / 2 + 0.17: continue  # no front column in the doorway
+            cyl(P, 0.16, 0.17, ph, colM, x, FL + ph / 2, z, top=False); cyl(P, 0.21, 0.24, 0.16, 'drum', x, FL + 0.08, z)
     for z in zs: box(P, w + 0.2, 0.3, 0.28, 'painted' if fin else 'raw', 0, FL + ph - 0.15, z)
     for x in (xs[0], xs[-1]): box(P, 0.28, 0.3, d, 'painted' if fin else 'raw', x, FL + ph - 0.15, 0)
     if stage in ('frame', 'half'):  # scaffold poles and lashed ledgers along the front
@@ -228,7 +240,9 @@ def _hall(P, w=8, d=5, ph=3.2, stage='full', lit=False, tiers=1, seed=1, openFro
         for i in range(bays):
             if openFront and 0 < i < bays - 1: continue
             if through and i == 1: continue
-            plane(P, xs[i + 1] - xs[i] - 0.34, ph - 0.5, 'doorLit' if lit else 'door', (xs[i] + xs[i + 1]) / 2, FL + (ph - 0.5) / 2 + 0.05, d / 2 - 0.22)
+            lo_, hi_ = xs[i] + 0.17, xs[i + 1] - 0.17
+            segs = [(lo_, hi_)] if not door else [(a_, b_) for a_, b_ in ((lo_, min(hi_, dx - dw / 2)), (max(lo_, dx + dw / 2), hi_)) if b_ - a_ > 0.05]
+            for a_, b_ in segs: plane(P, b_ - a_, ph - 0.5, 'doorLit' if lit else 'door', (a_ + b_) / 2, FL + (ph - 0.5) / 2 + 0.05, d / 2 - 0.22)
     if fin:  # bracket sets under the eave, stepping out in three tiers
         bx = -w / 2
         while bx <= w / 2 + 0.01:
@@ -253,7 +267,11 @@ def hall(P, dress=None, **kw):
     try: _hall(P, **kw)
     finally: DRESS = {}
     w, d, ph = kw.get('w', 8), kw.get('d', 5), kw.get('ph', 3.2); FL = 0.7
-    if dr.get('mark'): plane(P, min(1.3, w * 0.12), ph * 0.6, '@' + dr['mark'], 0, FL + ph * 0.5, d / 2 - 0.2 + 0.02)
+    dr_ = kw.get('door'); mx = 0
+    if dr_:  # the hung mark moves off the doorway, to the side with more wall
+        left, right = dr_['x'] - dr_['w'] / 2 + w / 2, w / 2 - (dr_['x'] + dr_['w'] / 2)
+        mx = dr_['x'] - dr_['w'] / 2 - 0.9 if left >= right else dr_['x'] + dr_['w'] / 2 + 0.9
+    if dr.get('mark'): plane(P, min(1.3, w * 0.12), ph * 0.6, '@' + dr['mark'], mx, FL + ph * 0.5, d / 2 - 0.2 + 0.02)
     if dr.get('rail'):
         sx = dr['rail'] * (w / 2 + 0.38)
         box(P, 0.08, 0.08, d - 0.2, 'raw', sx, FL + 1.05, 0)
@@ -502,6 +520,23 @@ def main():
         o.evaluated_get(dg).to_mesh_clear()
     report.update({'triangles': tris, 'parts': parts, 'bounds_m': [round(v, 2) for v in (hi - lo)],
                    'png': f'{name}.png', 'glb': f'{name}.glb'})
+    pc0 = card['pieces'][0]
+    if pc0.get('door'):  # round 6: shoot rays in through the doorway from 3 m in front; they must reach the rear wall at every height, and miss nothing at a wall bay beside it
+        from mathutils.bvhtree import BVHTree
+        verts, polys = [], []
+        for o in sc.objects:
+            if o.type != 'MESH' or o.name == 'ground' or o.hide_render: continue
+            me = o.evaluated_get(dg).to_mesh(); base = len(verts); verts += [o.matrix_world @ v.co for v in me.vertices]
+            for pl in me.polygons: polys.append(tuple(base + i for i in pl.vertices))
+            o.evaluated_get(dg).to_mesh_clear()
+        tree = BVHTree.FromPolygons(verts, polys); dd = pc0['d']; dxx, dww = pc0['door']['x'], pc0['door']['w']
+        def reach(x, y):  # distance in from the front line z = d/2 + 3 along three's -z, which is Blender's +y
+            hit = tree.ray_cast(Vector((x, -(dd / 2 + 3), y)), Vector((0, 1, 0)))
+            return None if hit[0] is None else round(hit[3] - 3, 2)
+        ys_ = [0.3, 1.0, 1.8, 2.2]
+        report['door'] = {'x': dxx, 'w': dww, 'rear_wall_at': round(dd - 0.2, 2),
+                          'through': {str(y): [reach(dxx + o, y) for o in (-dww * 0.4, 0, dww * 0.4)] for y in ys_},
+                          'beside': {str(y): reach(dxx + dww / 2 + 0.9 if dxx + dww / 2 + 0.9 < pc0['w'] / 2 - 0.5 else dxx - dww / 2 - 0.9, y) for y in ys_}}
     g.select_set(False); bpy.data.objects.remove(g)
     bpy.ops.export_scene.gltf(filepath=os.path.join(out, f'{name}.glb'), export_format='GLB', export_lights=False, export_cameras=False)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, f'{name}.blend'))

@@ -335,3 +335,12 @@ export const BLENDER_PLACES = [
   { place: 'spring-hall', file: 'sect-spring-hall.glb', card: 'tools/blender-cloud/cards/spring-hall.json', turn: 180 },
   { place: 'arrival-gatehouse', file: 'sect-arrival-gatehouse.glb', card: 'tools/blender-cloud/cards/arrival-gatehouse.json', turn: 180 },
 ];
+
+// Round 6: the six Elders' houses, built in Blender with a doorway (tools/blender-cloud/cards/round-4/elder-*.json). Each stands in its
+// room's own frame (the room's centre on the ground, the door on the south wall), so the doorway sits on the live room's door gap and
+// the walker goes in at ground level. From outside the room shows this shell and hides its own walls and roof; inside it is the reverse.
+// Add ?blender=0 to the page to see the three.js houses. Keys are the room tags world.js gives the Elders' rooms.
+export const BLENDER_ELDERS = {
+  'elder': 'sect-elder-shaman.glb', 'elder-challenger': 'sect-elder-challenger.glb', 'elder-regent': 'sect-elder-regent.glb',
+  'elder-architect': 'sect-elder-architect.glb', 'elder-diplomat': 'sect-elder-diplomat.glb', 'elder-sage': 'sect-elder-sage.glb',
+};

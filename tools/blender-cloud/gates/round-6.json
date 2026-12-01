@@ -1,0 +1,62 @@
+{
+ "round": "round-6: the six Elders' houses get a doorway you can walk through, after his A on bge-elders-dress-look-1",
+ "written": "2026-12-01, before the door was cut",
+ "rules": {
+  "R1-R7": "every round-4 and round-5 rule still holds for the six Elders' houses: same footprint, same height, same triangle budget, still apart by colour (D1-D4).",
+  "R8 a doorway, not an open front": "the card names door {x, w} and still has through false and openFront false. The door is at the same x as the first stop of that room's route in rooms.json, measured from the room's centre, and 1.6 m wide for the Sage, 2.0 m for the others.",
+  "R9 the way in is clear": "rays shot in through the doorway from 3 m in front, at heights 0.3, 1.0, 1.8 and 2.2 m, at the door's left, middle and right fifth, all reach the rear wall (within 0.5 m of d - 0.2 in from the front line). Nothing blocks the way in.",
+  "R10 the wall beside it is still a wall": "a ray at the same four heights 0.9 m beside the door stops before the rear wall, so the doorway is a gap and not a missing front."
+ },
+ "places": {
+  "elder-shaman": {
+   "room": "elder",
+   "Wd": 14,
+   "D": 10,
+   "Ht": 3.2,
+   "phone_dist": 12
+  },
+  "elder-challenger": {
+   "room": "elder-challenger",
+   "Wd": 14,
+   "D": 10,
+   "Ht": 3.6,
+   "phone_dist": 12
+  },
+  "elder-regent": {
+   "room": "elder-regent",
+   "Wd": 14,
+   "D": 10,
+   "Ht": 3.4,
+   "phone_dist": 12
+  },
+  "elder-architect": {
+   "room": "elder-architect",
+   "Wd": 14,
+   "D": 10,
+   "Ht": 4.4,
+   "phone_dist": 12
+  },
+  "elder-diplomat": {
+   "room": "elder-diplomat",
+   "Wd": 14,
+   "D": 10,
+   "Ht": 3.2,
+   "phone_dist": 12
+  },
+  "elder-sage": {
+   "room": "elder-sage",
+   "Wd": 10,
+   "D": 8,
+   "Ht": 3.0,
+   "phone_dist": 12
+  }
+ },
+ "courts": {
+  "elder-shaman": "shaman",
+  "elder-challenger": "challenger",
+  "elder-regent": "regent",
+  "elder-architect": "architect",
+  "elder-diplomat": "diplomat",
+  "elder-sage": "sage"
+ }
+}

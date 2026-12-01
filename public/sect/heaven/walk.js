@@ -93,6 +93,9 @@ export function step(A, input, dt, camYaw) {
   }
   vertical(A, input, dt, groundAt(p.x, p.z));
   const r = inside(p);
-  for (const it of interiors) it.roof.visible = it !== r;
+  // Round 6: a room with a Blender shell (layout.js BLENDER_ELDERS) shows the shell, and not its own walls and roof, from outside;
+  // inside, it is the plan's own walls and roof-less room again.
+  for (const it of interiors) { const out = it !== r; it.roof.visible = out && !it.shell;
+    if (it.shell) { it.shell.visible = out; for (const w of it.walls) w.visible = !out; } }
   return r;
 }

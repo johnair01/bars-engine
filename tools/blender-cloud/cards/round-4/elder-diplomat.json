@@ -1,6 +1,6 @@
 {
  "name": "elder-diplomat",
- "says": "The East Elder's house, Diplomat, the tea room and guest rooms, doors lit, dressed in its court's colour #5f8f45 (closed shell: the door is painted, interiors are not built).",
+ "says": "The East Elder's house, Diplomat, the tea room and guest rooms, doors lit, dressed in its court's colour #5f8f45 (a real doorway at ground level; interiors are the live room).",
  "pieces": [
   {
    "kind": "hall",
@@ -21,6 +21,10 @@
     "col": "#2f6a3a",
     "mark": "#5f8f45",
     "base": "#5f9a50"
+   },
+   "door": {
+    "x": -1.0,
+    "w": 2.0
    }
   }
  ],

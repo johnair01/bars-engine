@@ -191,11 +191,12 @@ export function court(S, c, rooms) {
 // Room plan coords: x across (0..Wd), y from the north wall (0) to the south door wall (D). Local +z is south.
 export function room(E, R, tag = R.key, court = null, where = null) {
   const roofCol = PAL.roof;
-  const ox = R.Wd / 2, oz = R.D / 2;
+  const ox = R.Wd / 2, oz = R.D / 2, walls = [];  // walls: the plan's wall and post boxes, so a Blender shell can stand in for them from outside (heaven.html, walk.js)
   const add = (x, y, w, d, h, col, o = {}) => {
     const b = dressed(w, h, d, col);
     const lx = x + w / 2 - ox, lz = y + d / 2 - oz, y0 = o.y0 || 0;
     b.position.set(lx, y0 + h / 2, lz); b.castShadow = true; b.receiveShadow = true; E.add(b);
+    if (o.wall) walls.push(b);
     if (o.collide !== false) pushCollider(E, lx, lz, w, d, y0, h);
     return b;
   };
@@ -206,7 +207,7 @@ export function room(E, R, tag = R.key, court = null, where = null) {
     for (const [, x, y, w, d, col] of R.floor || []) add(x, y, w, d, 0.02, col, { y0: 0.06, collide: false });
   for (const it of R.items) {
     const [k, , x, y, w, d, h, col, y0 = 0] = it;
-    if (k === 'w' || k === 'c' || k === '0') add(x, y, w, d, k === 'w' ? h : R.Ht, col, { y0 });
+    if (k === 'w' || k === 'c' || k === '0') add(x, y, w, d, k === 'w' ? h : R.Ht, col, { y0, wall: true });
     else add(x, y, w, d, h, col, { collide: h > 0.5 || y0 > 0, y0 });
   }
   // the people who live here, as plain robed figures; 'you' is the avatar and is not drawn
@@ -229,7 +230,7 @@ export function room(E, R, tag = R.key, court = null, where = null) {
   const rf = new THREE.Group(); E.add(rf);
   kroof(rf, M(), { w: R.Wd, d: R.D, y: top, ex: 0.9, rise: Math.min(2.2, Math.min(R.Wd, R.D) * 0.3), lite: true });
   const F = wf(E);
-  interiors.push({ x: F.x, z: F.z, c: F.c, s: F.s, hw: R.Wd / 2 + 0.3, hd: R.D / 2 + 0.3, y: F.y, roof: rf, key: tag, R, E, court, where });
+  interiors.push({ x: F.x, z: F.z, c: F.c, s: F.s, hw: R.Wd / 2 + 0.3, hd: R.D / 2 + 0.3, y: F.y, roof: rf, key: tag, R, E, court, where, walls, shell: null });
   return E;
 }
 

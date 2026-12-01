@@ -1,6 +1,6 @@
 {
  "name": "elder-sage",
- "says": "The South-east Elder's library, Sage, smaller and quiet on the crag, dressed in its court's colour #9aa3ad (closed shell: the door is painted, interiors are not built).",
+ "says": "The South-east Elder's library, Sage, smaller and quiet on the crag, dressed in its court's colour #9aa3ad (a real doorway at ground level; interiors are the live room).",
  "pieces": [
   {
    "kind": "hall",
@@ -20,6 +20,10 @@
     "col": "#5a626a",
     "base": "#c4ccd8",
     "mark": "#9aa3ad"
+   },
+   "door": {
+    "x": -3.4,
+    "w": 1.6
    }
   }
  ],

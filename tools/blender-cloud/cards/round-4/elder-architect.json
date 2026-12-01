@@ -1,6 +1,6 @@
 {
  "name": "elder-architect",
- "says": "The North-east Elder's house, Architect, the tallest, beside the timber yard, dressed in its court's colour #b8954a (closed shell: the door is painted, interiors are not built).",
+ "says": "The North-east Elder's house, Architect, the tallest, beside the timber yard, dressed in its court's colour #b8954a (a real doorway at ground level; interiors are the live room).",
  "pieces": [
   {
    "kind": "hall",
@@ -20,6 +20,10 @@
     "col": "#8a6a32",
     "mark": "#b8954a",
     "base": "#c9a24a"
+   },
+   "door": {
+    "x": 0.0,
+    "w": 2.0
    }
   }
  ],

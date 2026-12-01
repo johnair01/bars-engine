@@ -1,6 +1,6 @@
 {
  "name": "elder-shaman",
- "says": "The North-west Elder's house, Shaman, low and earthen at the cave mouth, dressed in its court's colour #6f6a5e (closed shell: the door is painted, interiors are not built).",
+ "says": "The North-west Elder's house, Shaman, low and earthen at the cave mouth, dressed in its court's colour #6f6a5e (a real doorway at ground level; interiors are the live room).",
  "pieces": [
   {
    "kind": "hall",
@@ -20,6 +20,10 @@
     "col": "#4a3a2c",
     "base": "#4e4a30",
     "mark": "#6f6a5e"
+   },
+   "door": {
+    "x": -1.5,
+    "w": 2.0
    }
   }
  ],

@@ -25,6 +25,13 @@ for name, g in gates['places'].items():
     qp = os.path.join(root, name, 'qa.json')
     q = json.load(open(qp)) if os.path.exists(qp) else None
     chk(bool(q and q.get('pass') and not q.get('errors')), f'R5 {name}: QA ' + (f'pass={q.get("pass")} errors={len(q.get("errors", []))}' if q else 'missing'))
+    if 'R9 the way in is clear' in gates['rules']:
+        dr = r.get('door'); card_door = pc.get('door'); rr = R.get('route') or [[0]]
+        chk(bool(card_door) and abs((card_door['x'] + g['Wd'] / 2) - rr[0][0]) <= 0.01 and card_door['w'] == (1.6 if name == 'elder-sage' else 2.0), f'R8 {name}: door {card_door} vs route start x {rr[0][0]}')
+        if not dr: chk(False, f'R9 {name}: no door report'); continue
+        reach = [v for vs in dr['through'].values() for v in vs]; rear = dr['rear_wall_at']
+        chk(all(v is not None and abs(v - rear) <= 0.5 for v in reach), f'R9 {name}: rays through the door reach {sorted(set(reach))} (rear wall at {rear})')
+        chk(all(v is not None and v < rear - 0.5 for v in dr['beside'].values()), f'R10 {name}: beside the door the rays stop at {sorted(set(dr["beside"].values()), key=str)}')
     ph = r.get('phone')
     if not ph: chk(False, f'R6 {name}: no phone render'); continue
     W, H = ph['frame']; x0, y0, x1, y1 = ph['bbox']
