@@ -460,12 +460,15 @@ function paintDress(F, R) {
       for (let i = 0; i < n; i++) { const p = V().fromArray(pt.world, i * 3), d = p.clone().sub(B.hips), x = Math.abs(d.dot(F.fr.l)), z = d.dot(F.fr.f);
         const CW = globalThis.DR_CHESTWIN || [1.08, 1.14, 1.32, 1.37, 0.15, 0.2]; ch[i] = z > 0.02 ? sm(CW[0], CW[1], p.y) * (1 - sm(CW[2], CW[3], p.y)) * (1 - sm(CW[4], CW[5], x)) : 0; }
       G.setAttribute('lsChest', new THREE.BufferAttribute(ch, 1)); }
+    G.setAttribute('lsRest', new THREE.BufferAttribute(new Float32Array(pt.world), 3));
+    const CP = cordParams();
     const m3t = mean3(F)[5], trou = m3t ? new THREE.Color(Math.min(1, m3t.r * 1.5 + 0.02), Math.min(1, m3t.g * 1.5 + 0.02), Math.min(1, m3t.b * 1.5 + 0.02)).multiply(new THREE.Color(0.98, 0.97, 1.02)) : new THREE.Color(0.05, 0.05, 0.05);
     const m3 = mean3(F), robeL = m3[1] ? 0.2126 * m3[1].r + 0.7152 * m3[1].g + 0.0722 * m3[1].b : 0.4;
     // the texture is sRGB; the shader works on linear diffuse, so reference values are converted
     if (!F.skinPair) { const vs = avgClass(F.T, F.parts.filter(p => !p.dress && p.group === 'arm'), 'skin', F.T), ds = avgClass(F.T2, F.dressParts, 'skin', F.T2);
       F.skinPair = [vs.clone().convertSRGBToLinear(), ds.clone().convertSRGBToLinear()]; }
     const col = c => new THREE.Color(c); // three converts hex to linear (ColorManagement)
+    const skinV = F.skinPair[0].clone().multiplyScalar(globalThis.DR_VEESKIN ?? 1); // the V's skin: Vesper's own
     // A2 is the garment as Tripo painted it from Round 3A, so A2 leaves the paint as made; another recipe moves each role
     // by the ratio of its colour to the A2 colour. Skin takes Vesper's own skin.
     const A = A2, rat = (a, b) => { const x = col(a), y = col(b); return new THREE.Color(Math.min(3, x.r / Math.max(y.r, 1e-3)), Math.min(3, x.g / Math.max(y.g, 1e-3)), Math.min(3, x.b / Math.max(y.b, 1e-3))); };
@@ -475,13 +478,17 @@ function paintDress(F, R) {
     const m = pt.mat0.clone(); m.roughness = 0.9; m.metalness = 0; m.flatShading = pt.mat0.flatShading;
     if (F.split) m.side = THREE.DoubleSide; // Tripo wound some skirt faces inward; with trousers under it, a culled face shows them
     m.onBeforeCompile = sh => {
-      sh.uniforms.lsT = { value: target.map(c => c || new THREE.Color(0, 0, 0)) }; sh.uniforms.lsMean = { value: meanL }; sh.uniforms.lsLift = { value: globalThis.DR_LIFT ?? 1 }; sh.uniforms.lsRobeL = { value: robeL }; sh.uniforms.lsHemMoved = { value: R.robe.hem !== A2.robe.hem ? 1 : 0 }; sh.uniforms.lsTrou = { value: trou }; sh.uniforms.lsRobeM = { value: m3[1] || new THREE.Color(0.4, 0.35, 0.3) };
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float lsRole; attribute float lsChest; attribute float lsJoin; attribute float lsSkirt; flat varying float vRole; varying float vChest; varying float vJoin; varying float vSkirt;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRole = lsRole; vChest = lsChest; vJoin = lsJoin; vSkirt = lsSkirt;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 lsT[11]; uniform float lsMean[11]; uniform float lsLift; uniform float lsRobeL; uniform float lsHemMoved; uniform vec3 lsTrou; uniform vec3 lsRobeM; flat varying float vRole; varying float vChest; varying float vJoin; varying float vSkirt;')
+      sh.uniforms.lsT = { value: target.map(c => c || new THREE.Color(0, 0, 0)) }; sh.uniforms.lsMean = { value: meanL }; sh.uniforms.lsLift = { value: globalThis.DR_LIFT ?? 1 }; sh.uniforms.lsRobeL = { value: robeL }; sh.uniforms.lsHemMoved = { value: R.robe.hem !== A2.robe.hem ? 1 : 0 }; sh.uniforms.lsTrou = { value: trou }; sh.uniforms.lsRobeM = { value: m3[1] || new THREE.Color(0.4, 0.35, 0.3) }; sh.uniforms.lsSkinV = { value: skinV };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float lsRole; attribute float lsChest; attribute float lsJoin; attribute float lsSkirt; attribute vec3 lsRest; varying vec3 vRest; flat varying float vRole; varying float vChest; varying float vJoin; varying float vSkirt;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRole = lsRole; vChest = lsChest; vJoin = lsJoin; vSkirt = lsSkirt; vRest = lsRest;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 lsT[11]; uniform float lsMean[11]; uniform float lsLift; uniform float lsRobeL; uniform float lsHemMoved; uniform vec3 lsTrou; uniform vec3 lsRobeM; uniform vec3 lsSkinV; flat varying float vRole; varying float vChest; varying float vJoin; varying float vSkirt; varying vec3 vRest;' + (globalThis.DR_CORD === false ? '' : cordGLSL(CP)))
         .replace('#include <map_fragment>', `#include <map_fragment>
         {
           int rl = int(floor(vRole + 0.5));
+          float vee = ${globalThis.DR_CORD === false ? '-1.0' : 'lsVee(vRest)'};
+          // the lapel bands take a slate texel, so the grade and the recipe's trim colour below treat them as Tripo's slate
+          bool jade = diffuseColor.g > diffuseColor.r * 1.08 && diffuseColor.g > diffuseColor.b * 1.08;
+          if (vee > 0.5 && vSkirt < 0.5 && !jade) diffuseColor.rgb = vec3(0.05, 0.05, 0.058);
           // the cut skirt: Tripo painted the trousers it once covered onto the skirt's inside and its back; dark texels on
           // the skirt piece take the robe's mean colour at a shadowed value
           if (vSkirt > 0.5) { vec3 c = diffuseColor.rgb; float lum = dot(c, vec3(0.2126, 0.7152, 0.0722)), rl0 = dot(lsRobeM, vec3(0.2126, 0.7152, 0.0722));
@@ -496,8 +503,8 @@ function paintDress(F, R) {
             float warm = clamp((c.r - c.b) / max(lum, 1e-3) * 1.5, 0.0, 1.0), w = (1.0 - smoothstep(0.03, 0.11, lum)) * (1.0 - warm) * lsLift;
             diffuseColor.rgb = mix(c, (vec3(lum) * 2.2 + 0.045) * vec3(0.98, 0.97, 1.02), w * (1.0 - step(0.5, vSkirt))); }
           // the chest: Tripo painted a bust's light and shadow; inside the chest window the robe's painted value is pulled
-          // toward the robe's mean so Vesper's flatter chest is not drawn back in by paint (green texels are the pendant: kept)
-          if (vChest > 0.0 && rl == 1 && diffuseColor.g < diffuseColor.r * 1.02) { float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb *= mix(1.0, clamp(lsRobeL / max(lum, 1e-3), 0.4, 2.5), vChest * ${(globalThis.DR_CHESTPAINT ?? 1.0).toFixed(3)}); }
+          // toward the robe's mean so Vesper's flatter chest is not drawn back in by paint (green texels are the pendant and slate is the lapel: both kept)
+          if (vChest > 0.0 && rl == 1 && diffuseColor.g < diffuseColor.r * 1.02) { float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb *= mix(1.0, clamp(lsRobeL / max(lum, 1e-3), 0.4, 2.5), vChest * (1.0 - slateW) * ${(globalThis.DR_CHESTPAINT ?? 1.0).toFixed(3)}); }
           // a moved hem stretches the faces that join it to the trousers: they take the trousers' colour
           if (lsHemMoved > 0.5 && vJoin > 0.99) diffuseColor.rgb = lsTrou;
           else if (rl > 0) {
@@ -506,9 +513,12 @@ function paintDress(F, R) {
             else if (rl == 6 || rl == 7) t = mix(t, lsT[5], slateW);
             diffuseColor.rgb *= t;
           }
+          // inside the V the garment shows skin (the pendant's green texels are kept), then the cord over it
+          if (vee > -0.5 && vee < 0.5 && !jade) diffuseColor.rgb = lsSkinV;
+          ${globalThis.DR_CORD === false ? '' : 'diffuseColor.rgb = mix(diffuseColor.rgb, lsCordC, lsCord(vRest));'}
         }`);
     };
-    m.customProgramCacheKey = () => 'lsdress6';
+    m.customProgramCacheKey = () => 'lsdress7' + JSON.stringify(globalThis.DR_CORD ?? 1);
     pt.m.material = m;
   }
 }
@@ -518,6 +528,23 @@ export function debugDressRoles(F) {
     for (let i = 0; i < n; i++) { k.set(C[pt.role[i]] || '#f0f'); c.set([k.r, k.g, k.b], i * 3); }
     pt.m.geometry.setAttribute('color', new THREE.BufferAttribute(c, 3)); pt.m.material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }); }
 }
+// Round 3A's neckline (his note on lsr-slice1-look-3, "the neck has a number of problems"): skin inside the V down to
+// the pendant, a thin cord from each side of the neck to the pendant, and BOTH lapels trimmed dark. Tripo painted one
+// dark lapel and a skin flap with the cord on it, which the body fit stretched into a wide ribbon. These are painted in
+// rest space (x, y on the front) so the lines stay thin whatever the faces under them do. Tune with DR_CORD.
+export function cordParams() { const d = { a: [-0.031, 1.418], b: [0.035, 1.418], e: [0.002, 1.322], w: 0.0017, col: '#b06a2a', vl: [-0.044, 1.428], vr: [0.048, 1.428], va: [0.002, 1.31], lw: 0.028, top: 1.445 };
+  // measured on Vesper in the A2 set: neck centre x 0.002, radius 0.046; the pendant's top at (0.002, 1.33) once centred
+  return Object.assign(d, globalThis.DR_CORD || {}); }
+export function cordGLSL(C) { const f = v => v.toFixed(4), v2 = a => `vec2(${f(a[0])}, ${f(a[1])})`, c = new THREE.Color(C.col);
+  return `
+  float lsSeg(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h); }
+  float lsCord(vec3 p) { if (p.z < 0.0 || p.y < ${f(C.e[1] - 0.01)} || p.y > ${f(C.top)}) return 0.0; float d = min(lsSeg(p.xy, ${v2(C.a)}, ${v2(C.e)}), lsSeg(p.xy, ${v2(C.b)}, ${v2(C.e)}));
+    return 1.0 - smoothstep(${f(C.w * 0.6)}, ${f(C.w)}, d); }
+  // -1 outside the neckline, 0 inside the V (skin), 1 on a lapel band (both are painted, so they match in width and edge)
+  float lsVee(vec3 p) { if (p.z < 0.0 || p.y > ${f(C.top)} || p.y < ${f(C.va[1] - 0.012)}) return -1.0;
+    float xl = mix(${f(C.va[0])}, ${f(C.vl[0])}, (p.y - ${f(C.va[1])}) / ${f(C.vl[1] - C.va[1])}), xr = mix(${f(C.va[0])}, ${f(C.vr[0])}, (p.y - ${f(C.va[1])}) / ${f(C.vr[1] - C.va[1])});
+    if (p.y > ${f(C.va[1])} && p.x > xl && p.x < xr) return 0.0; if (p.x >= xr && p.x < xr + ${f(C.lw)}) return 1.0; if (p.x <= xl && p.x > xl - ${f(C.lw)}) return 1.0; return -1.0; }
+  const vec3 lsCordC = vec3(${f(c.r)}, ${f(c.g)}, ${f(c.b)});`; }
 // Vesper's own stand collar sits above the A2 neckline, which Round 3A draws open to the skin: it is painted as his neck
 export function paintNeck(F, R) {
   const B = F.lm.bw;
@@ -531,17 +558,20 @@ export function paintNeck(F, R) {
     pt.m.geometry.setAttribute('lsNeck', new THREE.BufferAttribute(flag, 1));
     // the neck's front below the jaw is painted by height in the fragment (rest height and depth are linear across a
     // face, so the edge is a smooth line, not the zigzag of per-vertex flags on low-poly faces)
-    const yz = new Float32Array(n * 2); for (let i = 0; i < n; i++) { yz[i * 2] = pt.world[i * 3 + 1]; yz[i * 2 + 1] = pt.world[i * 3 + 2]; } pt.m.geometry.setAttribute('lsYZ', new THREE.BufferAttribute(yz, 2));
+    const yz = new Float32Array(n * 2); for (let i = 0; i < n; i++) { yz[i * 2] = pt.world[i * 3 + 1]; yz[i * 2 + 1] = pt.world[i * 3 + 2]; } pt.m.geometry.setAttribute('lsYZ', new THREE.BufferAttribute(yz, 2)); pt.m.geometry.setAttribute('lsRest', new THREE.BufferAttribute(new Float32Array(pt.world), 3));
     // the paint takes the neck's own skin (its texture is darker than the arms'), so the painted collar meets it without a seam
     let t = F.skinPair ? F.skinPair[0].clone() : new THREE.Color(R.robe.underwrap);
     { const UV = pt.m.geometry.attributes.uv, a = [0, 0, 0]; let k = 0; for (let i = 0; i < n; i++) { const y = pt.world[i * 3 + 1]; if (pt.cls[i] !== 'skin' || y < B.neck.y + 0.06 || y > B.neck.y + 0.1 || pt.world[i * 3 + 2] < B.neck.z) continue; const c = new THREE.Color(...sample(F.T, UV.getX(i), UV.getY(i))).convertSRGBToLinear(); a[0] += c.r; a[1] += c.g; a[2] += c.b; k++; }
       if (k > 5 && globalThis.DR_NECKTONE !== false) t = new THREE.Color(a[0] / k, a[1] / k, a[2] / k); pt.neckTone = k; }
     const m = pt.matN.clone();
     const NP = globalThis.DR_NECKPAINT || [0.0, 0.07, 0.0]; m.onBeforeCompile = sh => { sh.uniforms.lsU = { value: t }; sh.uniforms.lsP = { value: new THREE.Vector3(B.neck.y + NP[0], B.neck.y + NP[1], B.neck.z + NP[2]) };
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float lsNeck; attribute vec2 lsYZ; varying float vNeck; varying vec2 vYZ;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvNeck = lsNeck; vYZ = lsYZ;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 lsU; uniform vec3 lsP; varying float vNeck; varying vec2 vYZ;').replace('#include <map_fragment>', `#include <map_fragment>
-        float lsW = clamp((vNeck - 0.25) / 0.75, 0.0, 1.0); if (vNeck > 0.01 && diffuseColor.b > diffuseColor.r * 1.05) lsW = 1.0; lsW = max(lsW, (1.0 - smoothstep(lsP.x, lsP.y, vYZ.x)) * smoothstep(lsP.z, lsP.z + 0.02, vYZ.y)); float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(diffuseColor.rgb, lsU * clamp(lum / 0.12, 0.88, 1.0), lsW);`); };
-    m.customProgramCacheKey = () => 'lsneck6'; pt.m.material = m;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float lsNeck; attribute vec2 lsYZ; attribute vec3 lsRest; varying float vNeck; varying vec2 vYZ; varying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvNeck = lsNeck; vYZ = lsYZ; vRest = lsRest;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 lsU; uniform vec3 lsP; varying float vNeck; varying vec2 vYZ; varying vec3 vRest;' + (globalThis.DR_CORD === false ? '' : cordGLSL(cordParams()))).replace('#include <map_fragment>', `#include <map_fragment>
+        float lsW = clamp((vNeck - 0.25) / 0.75, 0.0, 1.0); if (vNeck > 0.01 && diffuseColor.b > diffuseColor.r * 1.05) lsW = 1.0; lsW = max(lsW, (1.0 - smoothstep(lsP.x, lsP.y, vYZ.x)) * smoothstep(lsP.z, lsP.z + 0.02, vYZ.y)); float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(diffuseColor.rgb, lsU * clamp(lum / 0.12, 0.88, 1.0), lsW);${globalThis.DR_CORD === false ? '' : ` // Vesper's own collar flap lies in the garment's V facing up, so it catches the key light as a pale wedge; below the
+        // neck's base it takes a shade of the neck tone, close to the garment's skin-painted V around it
+        if (lsVee(vRest) > -0.5 && lsVee(vRest) < 0.5 && vRest.y < ${(globalThis.DR_FLAPCUT ?? 1.405).toFixed(3)} && vRest.z > 0.03) diffuseColor.rgb = lsU * ${(globalThis.DR_FLAPK ?? 0.8).toFixed(3)};
+        diffuseColor.rgb = mix(diffuseColor.rgb, lsCordC, lsCord(vRest));`}`); };
+    m.customProgramCacheKey = () => 'lsneck7' + JSON.stringify(globalThis.DR_CORD ?? 1); pt.m.material = m;
   }
 }
 // The crotch of a Tripo rig hangs between the thighs: its vertices are split between both thigh bones, so a wide stance
@@ -826,6 +856,14 @@ export function neckStitch(F, { band = [1.40, 1.44], r0 = 0.046, under = 0.004, 
   return { C: [+C.x.toFixed(3), +C.z.toFixed(3)], rx: +rx.toFixed(3), rz: +rz.toFixed(3), flat, vEdge: vb.length, ring, fell, sameSk, holes: bins.filter(b => !b).length };
 }
 
+// Tripo hung the pendant 2.6 cm to Vesper's right of his centre line; Round 3A hangs it on the centre, at the point of
+// the V. The garment's front round it moves over by that much, fully within `r0` of the pendant and easing out by `r1`.
+export function centrePendant(F, { c = [-0.024, 1.318], dx = 0.026, r0 = 0.03, r1 = 0.06, z0 = 0.06 } = {}) {
+  const dr = F.dressParts.find(p => !p.trou); if (!dr) return 0; let n = 0;
+  for (let i = 0; i < dr.role.length; i++) { const p = V().fromArray(dr.world, i * 3); if (p.z < z0) continue; const d = Math.hypot(p.x - c[0], p.y - c[1]); if (d > r1) continue;
+    const t = d <= r0 ? 1 : 1 - (d - r0) / (r1 - r0), w = t * t * (3 - 2 * t); moveRest(dr, i, V(p.x + dx * w, p.y, p.z)); n++; }
+  dr.m.geometry.attributes.position.needsUpdate = true; dr.m.geometry.computeVertexNormals(); dr.pos0 = dr.m.geometry.attributes.position.array.slice(); return n;
+}
 // ---------------------------------------------------------------------------------------------------------------
 // Skirt panel bones (his A on lsr-slice1-look-3, "Give the skirt panels bones"; the chains of #868 / clothing-bones-look-1
 // carried onto Vesper). The skirt hangs on `cols` columns of `n` bones round the hips, children of the hip bone. Each
