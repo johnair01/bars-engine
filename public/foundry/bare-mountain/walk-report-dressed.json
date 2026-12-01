@@ -29,34 +29,34 @@
   {
    "from": "A-sit-1",
    "to": "A-north-vista",
-   "seconds": 24.53,
-   "metres": 31.68,
+   "seconds": 25.12,
+   "metres": 32.4,
    "stairSeconds": 0,
    "airSeconds": 0,
    "stuck": [],
    "arrived": true,
-   "missBy_m": 0.21,
+   "missBy_m": 0.19,
    "endY": 6,
    "falls": []
   },
   {
    "from": "A-north-vista",
    "to": "A-trav-kerbs",
-   "seconds": 29.03,
-   "metres": 33.58,
+   "seconds": 29.68,
+   "metres": 34.5,
    "stairSeconds": 0,
    "airSeconds": 0,
    "stuck": [],
    "arrived": true,
-   "missBy_m": 0.08,
+   "missBy_m": 0.09,
    "endY": 6,
    "falls": []
   },
   {
    "from": "A-trav-kerbs",
    "to": "A-ramp-mid",
-   "seconds": 45.47,
-   "metres": 57.52,
+   "seconds": 45.37,
+   "metres": 57.5,
    "stairSeconds": 0,
    "airSeconds": 0,
    "stuck": [],
@@ -81,7 +81,7 @@
   {
    "from": "A-lane-end",
    "to": "A-lane-start",
-   "seconds": 16.88,
+   "seconds": 16.87,
    "metres": 21.85,
    "stairSeconds": 0,
    "airSeconds": 0,
@@ -100,7 +100,7 @@
    "airSeconds": 0,
    "stuck": [],
    "arrived": true,
-   "missBy_m": 0.32,
+   "missBy_m": 0.31,
    "endY": 0,
    "falls": []
   }
@@ -135,21 +135,21 @@
   {
    "from": "A-sit-1",
    "to": "A-north-vista",
-   "seconds": 9.33,
-   "metres": 31.73,
+   "seconds": 9.55,
+   "metres": 32.42,
    "stairSeconds": 0,
    "airSeconds": 0,
    "stuck": [],
    "arrived": true,
-   "missBy_m": 0.19,
+   "missBy_m": 0.18,
    "endY": 6,
    "falls": []
   },
   {
    "from": "A-north-vista",
    "to": "A-trav-kerbs",
-   "seconds": 11.08,
-   "metres": 33.54,
+   "seconds": 11.35,
+   "metres": 34.51,
    "stairSeconds": 0,
    "airSeconds": 0,
    "stuck": [],
@@ -161,13 +161,13 @@
   {
    "from": "A-trav-kerbs",
    "to": "A-ramp-mid",
-   "seconds": 17.28,
-   "metres": 57.57,
+   "seconds": 17.27,
+   "metres": 57.55,
    "stairSeconds": 0,
    "airSeconds": 0,
    "stuck": [],
    "arrived": true,
-   "missBy_m": 0.28,
+   "missBy_m": 0.27,
    "endY": 2.5,
    "falls": []
   },
@@ -206,7 +206,7 @@
    "airSeconds": 0,
    "stuck": [],
    "arrived": true,
-   "missBy_m": 0.3,
+   "missBy_m": 0.31,
    "endY": 0,
    "falls": []
   }
@@ -231,9 +231,9 @@
   {
    "from": "A-summit",
    "to": "A-trav-kerbs",
-   "seconds": 36.03,
+   "seconds": 36.05,
    "metres": 30.37,
-   "stairSeconds": 18.75,
+   "stairSeconds": 18.77,
    "airSeconds": 0,
    "stuck": [],
    "arrived": true,
@@ -264,20 +264,20 @@
    "endY": 6
   }
  ],
- "wallMs": 33364,
+ "wallMs": 90897,
  "falls": [],
  "errors": [],
  "totals": {
   "walk": {
-   "seconds": 223.9,
-   "metres": 265.9,
+   "seconds": 225,
+   "metres": 267.5,
    "stairSeconds": 17.8,
    "arrived": "8/8",
    "stuck": []
   },
   "run": {
-   "seconds": 87.3,
-   "metres": 266,
+   "seconds": 87.7,
+   "metres": 267.6,
    "stairSeconds": 8.6,
    "arrived": "8/8",
    "stuck": []
@@ -297,5 +297,5 @@
    "stuck": []
   }
  },
- "fpsWalk": 2.2
+ "fpsWalk": 0.7
 }
