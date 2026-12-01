@@ -35,9 +35,20 @@ and still walk, raise its arms, take horse stance and kneel. This is a slice, no
   trim or trousers colour, so the lapel band and the trouser puff follow the recipe.
 - Proven dials (`pictures/seam1-recipe-dials.jpg`): hem 0.45 and 0.36, sash height 0.11 with tails 0.55, trousers loose
   0.07 with flare 0.04, a full palette swap. Each one walks.
-- Limit: Tripo makes the skirt and trousers as one shell. A wide stance webs the crotch, a large hem lengthen (0.33)
-  tears, and a flare opens notches at the hem (`pictures/limit-one-shell-skirt.jpg`). These need a variant piece: a
-  separate skirt layer from Tripo segmenting or a second Tripo garment. That is a cost call for Wendell.
+- Limit of one shell: Tripo makes the skirt and trousers as one shell. A wide stance webs the crotch, a large hem
+  lengthen (0.33) tears, and a flare opens notches at the hem (`pictures/limit-one-shell-skirt.jpg`).
+- Variant piece (his A on lsr-slice1-look-1, 2026-12-01): two pieces. A second Tripo garment, painted from the 3A
+  picture with the skirt removed (Tripo model 01a231ed-c413-7847-bda0-7c2af94e46d7, rigged 01a231ef-360d-76e1-b182-0378a64e06a6),
+  gives full trousers to the waist (`DR_SPLIT`). The first garment keeps the robe, sash, tails and the skirt, cut at its
+  old stitch to the trousers (`splitPieces`). The skirt hangs from the hip bone, blending to each thigh by depth, and
+  carries no arm weight. Layer order trousers < skirt: at rest the trousers above the local hem are pressed inside the
+  skirt and drawn 15% toward each thigh axis (`pressUnder`); after each pose or clip, a skirt vertex a thigh has come
+  through is laid back over the trousers (`drapeOver`).
+  Result (`pictures/seam1-two-pieces-*.jpg`): standing shows no trousers through the skirt; horse stance no longer
+  webs; hem 0.33, hem 0.45 and flare 0.04 hold.
+- Limit of two pieces (`pictures/limit-two-pieces-stride-kneel.jpg`): a thigh raised far forward (the kneel clip, the
+  long walk stride) comes out in front of the skirt's front panel, with a ragged edge where the drape gives up. The next
+  step is bone chains in the skirt panels (the #868 skirt chains), so each panel follows the thigh under it. That is his call.
 
 ## Seam 2: how the body takes the UAL clips
 
@@ -67,9 +78,9 @@ carried from the Round 3A figure.** Target: Round 3A (`drive-assets-2026-11-30/x
   Vesper's chest line, Vesper's blue stand collar painted as neck so the neckline reads open as in 3A.
 - Sylva is absent: no approved picture or model of her is reachable from a cloud thread.
 
-## What is his call (stated on the look, not fixed)
+## What is his call (stated on look 2, not fixed)
 
-1. Pay for a layered skirt (a variant piece) so horse stance, hem lengthen and flare stop tearing.
+1. Raised-thigh poses (kneel, long stride): put the skirt panels on bone chains, or accept the slit read.
 2. Body read: the source arms are thin and feminine and some painted bust light remains on Vesper's male body; 3A is a
    feminine study.
 3. Light set: the harness uses one warm light rig; 3A is a grey studio. Values were matched by ratio, not absolute.

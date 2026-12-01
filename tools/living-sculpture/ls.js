@@ -79,15 +79,28 @@ async function dressed(name) {
     const keep = globalThis.DR_HANDS === 'vesper' ? (v => v.y < neckY && v.distanceTo(wl) > 0.035 && v.distanceTo(wr) > 0.035) : (v => v.y < neckY);
     F.dress = await LS.dressFrom(F, S, globalThis.DR_KEEP ? globalThis.DR_KEEP(sb) : keep, { simplify: globalThis.DR_SIMP ?? 0.28, err: globalThis.DR_ERR ?? 0.05, lock: globalThis.DR_LOCK ?? true, flat: globalThis.DR_FLAT ?? true, shape: globalThis.DR_SHAPE ? globalThis.DR_SHAPE(F, sb) : LS.chestTo(F, globalThis.DR_CHEST || {}) });
     if (globalThis.DR_PROFILE) globalThis.__PROF = LS.profile(F);
+    if (globalThis.DR_SPLIT) { // the second piece: trousers to the waist from the second Tripo garment
+      const S2 = await LS.loadSource(globalThis.DR_SPLIT); globalThis.__S2 = S2;
+      const b2 = n => { let b; S2.root.traverse(o => { if (o.isBone && o.name === n) b = o; }); return b.getWorldPosition(new THREE.Vector3()); };
+      const ax = (p, a, b) => { const ab = b.clone().sub(a), t = Math.max(0, Math.min(1, p.clone().sub(a).dot(ab) / ab.lengthSq())); return p.distanceTo(a.clone().addScaledVector(ab, t)); };
+      const top = (b2('Waist').y + b2('Hip').y) / 2 + 0.03 - (globalThis.DR_TROU_CUT ?? 0.045);
+      const arm = ['L', 'R'].map(s => [b2(s + '_Forearm'), b2(s + '_Hand'), b2(s + '_Upperarm')]);
+      const ARMB = /Upperarm|Forearm|Hand|Finger|Thumb|Index|Mid|Ring|Pinky|Clavicle/;
+      const keep2 = (v, i, sm) => { const SI = sm.geometry.attributes.skinIndex, SW = sm.geometry.attributes.skinWeight; let aw = 0; for (let c = 0; c < 4; c++) if (ARMB.test(sm.skeleton.bones[SI.getComponent(i, c)]?.name || '')) aw += SW.getComponent(i, c); return aw < 0.1 && keep2a(v); };
+      const keep2a = v => v.y < top && arm.every(([e, h, u]) => ax(v, e, h) > 0.06 && v.distanceTo(h) > 0.1 && ax(v, u, e) > 0.06);
+      const tr = await LS.dressFrom(F, S2, keep2, { simplify: globalThis.DR_SIMP ?? 0.28, err: globalThis.DR_ERR ?? 0.05, lock: true, flat: true });
+      for (const m of tr) m.userData.trou = true; F.dress.push(...tr);
+    }
   }
-  if (!F.dressParts) { await LS.addDressParts(F); if (globalThis.DR_CROTCH !== false) console.warn('crotch', LS.crotchFix(F, globalThis.DR_CROTCH || {})); }
+  if (!F.dressParts) { await LS.addDressParts(F); if (globalThis.DR_SPLIT) { console.warn('split', JSON.stringify(LS.splitPieces(F, globalThis.DR_SKW || {}))); if (globalThis.DR_PRESS !== false) console.warn('press', JSON.stringify(LS.pressUnder(F, globalThis.DR_PRESS || {}))); } if (globalThis.DR_CROTCH !== false) console.warn('crotch', LS.crotchFix(F, globalThis.DR_CROTCH || {})); }
   if (name === 'DRDBG') { LS.applyDressRecipe(F, null); LS.debugDressRoles(F); }
   else { const rc = /^DR(\d*)$/.test(name) && name !== 'DR0' ? JSON.parse(JSON.stringify(LS.A2)) : null;
     const ovr = globalThis.DR_RECIPES?.[name] || globalThis.LS_OVR; if (rc && ovr) for (const k in ovr) Object.assign(rc[k], ovr[k]);
     LS.applyDressRecipe(F, rc); LS.paintNeck(F, rc); if (globalThis.DR_DEBUG) LS.debugDressRoles(F); }
   const HIDE = globalThis.DR_HIDE || [18, 23, 2, 24, 17, 20, 21, 0, 19];
   for (const pt of F.parts) pt.m.visible = !(name !== 'B0' && HIDE.includes(pt.idx));
-  for (const m of F.dress) m.visible = name !== 'B0';
+  if (globalThis.DR_TROURED) for (const m of F.dress) if (m.userData.trou) m.material = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+  for (const m of F.dress) m.visible = name !== 'B0' && !(globalThis.DR_HIDETROU && m.userData.trou) && !(globalThis.DR_HIDEA2 && !m.userData.trou);
   return { name, holder: F.holder, fr: F.fr, root: F.root, F,
     reset() { F.resetAll(); }, aim(a, b, d) { aimBone(F.bones[a], F.bones[b], d.clone().normalize()); },
     bone: k => F.bones[k], moving() {}, pokes() { return LS.pokes(F); } };
@@ -120,7 +133,7 @@ function ground(s) {
 function pose(s, name, ph = 0) {
   if (s.unkneel) s.unkneel();
   if (name === 'kneel' && s.kneel) { s.holder.position.set(0,0,0); s.kneel(); return ground(s); }
-  s.reset(); const { f, l } = s.fr;
+  s.reset(); if (name === 'rest') return ground(s); const { f, l } = s.fr;
   const d = (x, y, z) => V().addScaledVector(l, x).addScaledVector(UP, y).addScaledVector(f, z);
   for (const [k, sg] of [['L', 1], ['R', -1]]) {
     const A = (a, b, v) => s.aim(a + k, b + k, v);
@@ -146,10 +159,15 @@ function shot(view, { W = 600, H = 900, ty = 0.88, dist = 7.2, fov = 16, mid = n
 
 window.LSC = {
   async load(which) { if (S) scene.remove(S.holder); S = /^DR/.test(which) ? await dressed(which) : /^(B0|LS|DBG|SEG)/.test(which) ? await lsSubject(which) : await oldFigure(which); scene.add(S.holder); pose(S, 'stand'); return { h: ground(S).max.y }; },
-  pose(name, ph) { const b = pose(S, name, ph); return { h: b.max.y - b.min.y }; },
+  pose(name, ph) { if (S.F?.split) LS.restoreDrape(S.F); let b = pose(S, name, ph); if (S.F?.split && globalThis.DR_DRAPE !== false) { console.warn('drape', LS.drapeOver(S.F)); b = ground(S); } return { h: b.max.y - b.min.y }; },
   async clip(name, t) { const F = S.F; if (!globalThis.__U) globalThis.__U = await CL.loadLib('sect/cult/ual.glb');
     F.resetAll(); const FG = await import('./sect/cult/figure.js'); if (!S.R) { F.mesh.skeleton.update = F.mesh.skeleton.update.bind(F.mesh.skeleton); S.R = CL.retarget(F, globalThis.__U); }
-    S.R.apply(S.R.poseOf(name, t)); for (const m of F.meshes) m.skeleton.update(); const b = ground(S); return { h: b.max.y - b.min.y }; },
-  shot, pokes: () => S.pokes(),
+    if (F.split) LS.restoreDrape(F); S.R.apply(S.R.poseOf(name, t)); for (const m of F.meshes) m.skeleton.update(); let b = ground(S); if (F.split && globalThis.DR_DRAPE !== false) { console.warn('drape', LS.drapeOver(F)); b = ground(S); } return { h: b.max.y - b.min.y }; },
+  probe(view, nx, ny, { W = 600, H = 900, ty = 0.88, dist = 7.2, fov = 16 } = {}) { const { f, l } = S.fr;
+    const dir = { front: f, back: f.clone().negate(), side: l.clone(), q: f.clone().multiplyScalar(0.75).addScaledVector(l, 0.66).normalize() }[view];
+    const tgt = V(0, ty, 0), cam = new THREE.PerspectiveCamera(fov, W / H, 0.05, 50); cam.position.copy(tgt).addScaledVector(dir, dist).add(V(0, 0.12, 0)); cam.lookAt(tgt); cam.updateMatrixWorld(true);
+    const rc = new THREE.Raycaster(); rc.setFromCamera({ x: nx, y: ny }, cam); const ms = []; S.holder.traverse(o => { if (o.isMesh && o.visible) ms.push(o); });
+    return rc.intersectObjects(ms, false).slice(0, 6).map(h => { const pt = S.F.parts.find(p => p.m === h.object); return [h.object.name, +h.distance.toFixed(3), pt ? [h.face.a, h.face.b, h.face.c].map(k => pt.role[k]).join('/') : '', h.face.normal.dot(rc.ray.direction) > 0 ? 'back' : 'front']; }); },
+  shot, pokes: () => S.pokes(), dbg: () => LS.outsideSkirt(S.F),
 };
 window.READY = true;

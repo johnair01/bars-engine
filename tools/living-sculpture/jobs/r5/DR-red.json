@@ -1,0 +1,1 @@
+[{"subject": "DR", "pose": "stand", "view": "q", "file": "red-q.png", "opts": {"ty": 0.95, "dist": 3.6}}, {"subject": "DR", "pose": "stand", "view": "back", "file": "red-back.png", "opts": {"ty": 0.95, "dist": 3.6}}, {"subject": "DR", "pose": "horse", "view": "front", "file": "red-horse.png", "opts": {"ty": 0.75, "dist": 3.4}}]

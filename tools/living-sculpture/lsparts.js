@@ -312,9 +312,10 @@ export function chestTo(F, { cap = 0.104, keep = 0.15, y0 = 1.15, y1 = 1.34, x0 
 export async function addDressParts(F) {
   if (F.dressParts) return F.dressParts;
   F.holder.updateMatrixWorld(true);
-  const L = F.lm, B = L.bw, l = F.fr.l, f = F.fr.f, T = await texPixels(F.dress[0].material.map); F.T2 = T;
+  const L = F.lm, B = L.bw, l = F.fr.l, f = F.fr.f, T0 = await texPixels(F.dress[0].material.map); F.T2 = T0;
   const out = [];
   for (const m of F.dress) {
+    const T = m.userData.trou ? await texPixels(m.material.map) : T0;
     const G = m.geometry, P = G.attributes.position, UV = G.attributes.uv, I = G.index.array, n = P.count;
     const votes = Array.from({ length: n }, () => ({}));
     for (let t = 0; t < I.length; t += 3) { const a = I[t], b = I[t + 1], c = I[t + 2];
@@ -327,14 +328,20 @@ export async function addDressParts(F) {
     const world = new Float32Array(n * 3), v = V();
     for (let i = 0; i < n; i++) { v.fromBufferAttribute(P, i); m.applyBoneTransform(i, v); v.applyMatrix4(m.matrixWorld); world.set([v.x, v.y, v.z], i * 3); }
     const role = new Array(n), fore = new Float32Array(n);
-    for (let i = 0; i < n; i++) { v.fromArray(world, i * 3); const k = Math.max(1, ccnt[i]); v.userData = { c: [ccol[i * 3] / k, ccol[i * 3 + 1] / k, ccol[i * 3 + 2] / k] }; const r = dressRole(F, v, cls[i]); role[i] = r.role; fore[i] = r.fore; }
+    for (let i = 0; i < n; i++) { v.fromArray(world, i * 3); const k = Math.max(1, ccnt[i]); v.userData = { c: [ccol[i * 3] / k, ccol[i * 3 + 1] / k, ccol[i * 3 + 2] / k] }; const r = m.userData.trou ? trouRole(F, v, cls[i]) : dressRole(F, v, cls[i]); role[i] = r.role; fore[i] = r.fore; }
     // a UV seam splits a vertex into copies at one position; the copies must take one role, or a deform opens the seam
     { const groups = new Map(); for (let i = 0; i < n; i++) { const k = [0, 1, 2].map(c => Math.round(world[i * 3 + c] * 2e4)).join(','); (groups.get(k) || groups.set(k, []).get(k)).push(i); }
       for (const g of groups.values()) { if (g.length < 2) continue; const cnt = {}; for (const i of g) cnt[role[i]] = (cnt[role[i]] || 0) + 1; const r = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0][0]; for (const i of g) role[i] = r; } }
-    out.push({ m, idx: 100, group: 'body', dress: true, cls, role, fore, world, pos0: P.array.slice() });
+    const col = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const k = Math.max(1, ccnt[i]); col.set([ccol[i * 3] / k, ccol[i * 3 + 1] / k, ccol[i * 3 + 2] / k], i * 3); }
+    out.push({ m, T, col, idx: 100, group: 'body', dress: true, trou: !!m.userData.trou, cls, role, fore, world, pos0: P.array.slice() });
   }
   F.dressParts = out; F.parts.push(...out);
   return out;
+}
+// the second garment (trousers to the waist): below the knee it is read like the first; above, it is all trousers
+function trouRole(F, p, cl) {
+  if (p.y < F.lm.kneeY - 0.08) return dressRole(F, p, cl);
+  return { role: cl === 'skin' ? 'skin' : 'trousers', fore: 0 };
 }
 function dressRole(F, p, cl) {
   const L = F.lm, B = L.bw, d = p.clone().sub(B.hips), x = d.dot(F.fr.l), z = d.dot(F.fr.f);
@@ -362,7 +369,7 @@ function dressRole(F, p, cl) {
   return { role: 'skirt', fore: 0 };
 }
 export function applyDressRecipe(F, R, base = A2) {
-  F.resetAll(); F.recipe = R;
+  F.resetAll(); F.recipe = R; F.drape0 = null;
   const parts = F.dressParts;
   for (const pt of parts) { pt.m.geometry.attributes.position.array.set(pt.pos0); pt.m.geometry.attributes.position.needsUpdate = true; pt.m.geometry.computeVertexNormals(); }
   if (R) deformDress(F, R, base);
@@ -402,11 +409,11 @@ function deformDress(F, R, A) {
 // palette: value from the painted texel, hue from the recipe colour of the role; skin takes Vesper's own skin colour
 const DROLE = { robe: 1, sleeve: 1, skirt: 1, trim: 2, sash: 4, tail: 4, trousers: 5, wrap: 6, band: 7, shoe: 8, bracer: 9, skin: 10 };
 function avgClass(T, parts, want, useT) { const acc = [0, 0, 0]; let n = 0;
-  for (const pt of parts) { const UV = pt.m.geometry.attributes.uv; for (let i = 0; i < pt.role.length; i++) if (pt.role[i] === want) { const c = sample(useT, UV.getX(i), UV.getY(i)); if (colourClass(c) !== 'skin') continue; acc[0] += c[0]; acc[1] += c[1]; acc[2] += c[2]; n++; } }
+  for (const pt of parts) { const UV = pt.m.geometry.attributes.uv; for (let i = 0; i < pt.role.length; i++) if (pt.role[i] === want) { const c = sample(pt.T || useT, UV.getX(i), UV.getY(i)); if (colourClass(c) !== 'skin') continue; acc[0] += c[0]; acc[1] += c[1]; acc[2] += c[2]; n++; } }
   return new THREE.Color(acc[0] / n, acc[1] / n, acc[2] / n); }
 function mean3(F) { if (F.mean3) return F.mean3; const acc = Array.from({ length: 11 }, () => [0, 0, 0, 0]);
   for (const q of F.dressParts) { const UV = q.m.geometry.attributes.uv, used = new Uint8Array(q.role.length); for (const i of q.m.geometry.index.array) used[i] = 1;
-    for (let i = 0; i < q.role.length; i++) { const r = DROLE[q.role[i]]; if (!r || !used[i]) continue; const c = new THREE.Color(...sample(F.T2, UV.getX(i), UV.getY(i))).convertSRGBToLinear(); const a = acc[r]; a[0] += c.r; a[1] += c.g; a[2] += c.b; a[3]++; } }
+    for (let i = 0; i < q.role.length; i++) { const r = DROLE[q.role[i]]; if (!r || !used[i]) continue; const c = new THREE.Color(...sample(q.T || F.T2, UV.getX(i), UV.getY(i))).convertSRGBToLinear(); const a = acc[r]; a[0] += c.r; a[1] += c.g; a[2] += c.b; a[3]++; } }
   return F.mean3 = acc.map(a => a[3] ? new THREE.Color(a[0] / a[3], a[1] / a[3], a[2] / a[3]) : null); }
 function paintDress(F, R) {
   for (const pt of F.dressParts) {
@@ -418,6 +425,7 @@ function paintDress(F, R) {
     { const J = new Float32Array(n), I = G.index.array; // the faces that join the skirt's hem to the trousers
       for (let t = 0; t < I.length; t += 3) { const r = [0, 1, 2].map(k => pt.role[I[t + k]]); if (r.includes('trousers') && (r.includes('skirt') || r.includes('trim'))) for (let k = 0; k < 3; k++) J[I[t + k]] = 1; }
       G.setAttribute('lsJoin', new THREE.BufferAttribute(J, 1)); }
+    { const K = new Float32Array(n); if (F.split && !pt.trou) for (let i = 0; i < n; i++) K[i] = pt.role[i] === 'skirt' ? 1 : 0; G.setAttribute('lsSkirt', new THREE.BufferAttribute(K, 1)); }
     { const B = F.lm.bw, ch = new Float32Array(n), sm = (a, b, t) => { t = Math.min(1, Math.max(0, (t - a) / (b - a))); return t * t * (3 - 2 * t); };
       for (let i = 0; i < n; i++) { const p = V().fromArray(pt.world, i * 3), d = p.clone().sub(B.hips), x = Math.abs(d.dot(F.fr.l)), z = d.dot(F.fr.f);
         ch[i] = z > 0.03 ? sm(1.12, 1.18, p.y) * (1 - sm(1.31, 1.36, p.y)) * (1 - sm(0.09, 0.14, x)) : 0; }
@@ -435,14 +443,19 @@ function paintDress(F, R) {
     const target = [null, rat(R.robe.color, A.robe.color), rat(R.robe.trim, A.robe.trim), rat(R.robe.underwrap, A.robe.underwrap), rat(R.sash.color, A.sash.color), rat(R.trousers.color, A.trousers.color), rat(R.legwraps.color, A.legwraps.color), rat(R.legwraps.band, A.legwraps.band), rat(R.shoes.color, A.shoes.color), rat(R.robe.bracer, A.robe.bracer), skinR];
     const meanL = new Array(11).fill(1);
     const m = pt.mat0.clone(); m.roughness = 0.9; m.metalness = 0; m.flatShading = pt.mat0.flatShading;
+    if (F.split) m.side = THREE.DoubleSide; // Tripo wound some skirt faces inward; with trousers under it, a culled face shows them
     m.onBeforeCompile = sh => {
-      sh.uniforms.lsT = { value: target.map(c => c || new THREE.Color(0, 0, 0)) }; sh.uniforms.lsMean = { value: meanL }; sh.uniforms.lsLift = { value: globalThis.DR_LIFT ?? 1 }; sh.uniforms.lsRobeL = { value: robeL }; sh.uniforms.lsHemMoved = { value: R.robe.hem !== A2.robe.hem ? 1 : 0 }; sh.uniforms.lsTrou = { value: trou };
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float lsRole; attribute float lsChest; attribute float lsJoin; flat varying float vRole; varying float vChest; varying float vJoin;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRole = lsRole; vChest = lsChest; vJoin = lsJoin;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 lsT[11]; uniform float lsMean[11]; uniform float lsLift; uniform float lsRobeL; uniform float lsHemMoved; uniform vec3 lsTrou; flat varying float vRole; varying float vChest; varying float vJoin;')
+      sh.uniforms.lsT = { value: target.map(c => c || new THREE.Color(0, 0, 0)) }; sh.uniforms.lsMean = { value: meanL }; sh.uniforms.lsLift = { value: globalThis.DR_LIFT ?? 1 }; sh.uniforms.lsRobeL = { value: robeL }; sh.uniforms.lsHemMoved = { value: R.robe.hem !== A2.robe.hem ? 1 : 0 }; sh.uniforms.lsTrou = { value: trou }; sh.uniforms.lsRobeM = { value: m3[1] || new THREE.Color(0.4, 0.35, 0.3) };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float lsRole; attribute float lsChest; attribute float lsJoin; attribute float lsSkirt; flat varying float vRole; varying float vChest; varying float vJoin; varying float vSkirt;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRole = lsRole; vChest = lsChest; vJoin = lsJoin; vSkirt = lsSkirt;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 lsT[11]; uniform float lsMean[11]; uniform float lsLift; uniform float lsRobeL; uniform float lsHemMoved; uniform vec3 lsTrou; uniform vec3 lsRobeM; flat varying float vRole; varying float vChest; varying float vJoin; varying float vSkirt;')
         .replace('#include <map_fragment>', `#include <map_fragment>
         {
           int rl = int(floor(vRole + 0.5));
+          // the cut skirt: Tripo painted the trousers it once covered onto the skirt's inside and its back; dark texels on
+          // the skirt piece take the robe's mean colour at a shadowed value
+          if (vSkirt > 0.5) { vec3 c = diffuseColor.rgb; float lum = dot(c, vec3(0.2126, 0.7152, 0.0722)), rl0 = dot(lsRobeM, vec3(0.2126, 0.7152, 0.0722));
+            diffuseColor.rgb = mix(c, lsRobeM * clamp(lum / max(rl0, 1e-3), 0.86, 1.0), 1.0 - smoothstep(rl0 * 0.5, rl0 * 0.8, lum)); }
           // the texel says slate or not: a cool dark texel in a robe or wrap region is slate cloth (the lapel band, the
           // trouser puff over the wraps), so it takes the trim or the trousers colour of the recipe
           float slateW; { vec3 c = diffuseColor.rgb; float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -451,7 +464,7 @@ function paintDress(F, R) {
           // neutral charcoal. Cool dark texels are lifted to that grey, warm darks (bracers, shoes, wrap bands) are not.
           { vec3 c = diffuseColor.rgb; float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
             float warm = clamp((c.r - c.b) / max(lum, 1e-3) * 1.5, 0.0, 1.0), w = (1.0 - smoothstep(0.03, 0.11, lum)) * (1.0 - warm) * lsLift;
-            diffuseColor.rgb = mix(c, (vec3(lum) * 2.2 + 0.045) * vec3(0.98, 0.97, 1.02), w); }
+            diffuseColor.rgb = mix(c, (vec3(lum) * 2.2 + 0.045) * vec3(0.98, 0.97, 1.02), w * (1.0 - step(0.5, vSkirt))); }
           // the chest: Tripo painted a bust's light and shadow; inside the chest window the robe's painted value is pulled
           // toward the robe's mean so Vesper's flatter chest is not drawn back in by paint
           if (vChest > 0.0 && rl == 1) { float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb *= mix(1.0, clamp(lsRobeL / max(lum, 1e-3), 0.7, 1.5), vChest * 0.75); }
@@ -459,13 +472,13 @@ function paintDress(F, R) {
           if (lsHemMoved > 0.5 && vJoin > 0.99) diffuseColor.rgb = lsTrou;
           else if (rl > 0) {
             vec3 t = lsT[rl];
-            if (rl == 1) t = mix(t, lsT[2], slateW);
+            if (rl == 1 && vSkirt < 0.5) t = mix(t, lsT[2], slateW);
             else if (rl == 6 || rl == 7) t = mix(t, lsT[5], slateW);
             diffuseColor.rgb *= t;
           }
         }`);
     };
-    m.customProgramCacheKey = () => 'lsdress4';
+    m.customProgramCacheKey = () => 'lsdress6';
     pt.m.material = m;
   }
 }
@@ -515,3 +528,182 @@ export function crotchFix(F, { a = 0.7, xw = 0.09, top = 0.0, bot = 0.28 } = {})
     SI.needsUpdate = SW.needsUpdate = true; }
   return n;
 }
+
+// Write a vertex so it renders at a world position under its current weights and the current pose (the loaded pose of a
+// Tripo rig is not its bind pose, so new weights or a world-space move must be solved through the blended bone matrix)
+const _m = new THREE.Matrix4(), _b = new THREE.Matrix4(), _s = new THREE.Matrix4();
+export function setWorld(m, i, w) {
+  const sk = m.skeleton, SI = m.geometry.attributes.skinIndex, SW = m.geometry.attributes.skinWeight; _s.set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+  for (let c = 0; c < 4; c++) { const x = SW.getComponent(i, c); if (!x) continue; const k = SI.getComponent(i, c); _b.multiplyMatrices(sk.bones[k].matrixWorld, sk.boneInverses[k]);
+    for (let e = 0; e < 16; e++) _s.elements[e] += _b.elements[e] * x; }
+  _m.copy(m.matrixWorld).multiply(m.bindMatrixInverse).multiply(_s).multiply(m.bindMatrix).invert();
+  const v = w.clone().applyMatrix4(_m); m.geometry.attributes.position.setXYZ(i, v.x, v.y, v.z);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Two pieces instead of one shell (his A on lsr-slice1-look-1): the legs come from the second Tripo garment (full
+// trousers to the waist), and the first garment keeps only what lies above the legs: robe, sash, tails and the skirt,
+// cut where it was stitched to its trousers. The skirt then hangs from the hips: its weight goes from the hip bone at
+// the sash toward each thigh by depth, the two sides blended across the centre line like cloth.
+export function splitPieces(F, { a = 0.85, xw = 0.08, blend = 0.22, pw = 1.2 } = {}) {
+  const LEG = new Set(['trousers', 'wrap', 'band', 'shoe']), L = F.lm, B = L.bw;
+  const sk = F.meshes[0].skeleton, bi = n => sk.bones.findIndex(b => b.name === n);
+  const HIP = bi('Hip'), TL = bi('L_Thigh'), TR = bi('R_Thigh');
+  const sm = (e0, e1, t) => { t = Math.min(1, Math.max(0, (t - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+  let hem0 = 9; for (const pt of F.dressParts) if (!pt.trou) for (let i = 0; i < pt.role.length; i++) if (pt.role[i] === 'skirt') hem0 = Math.min(hem0, pt.world[i * 3 + 1]);
+  // the trousers' rest positions and weights, for the skirt to borrow
+  let TW = null;
+  { const pts = []; for (const pt of F.dressParts) { if (!pt.trou) continue; const SI = pt.m.geometry.attributes.skinIndex, SW = pt.m.geometry.attributes.skinWeight;
+      for (let i = 0; i < pt.role.length; i++) if (pt.role[i] === 'trousers') { const w = new Map(); for (let c = 0; c < 4; c++) { const x2 = SW.getComponent(i, c); if (x2) w.set(SI.getComponent(i, c), (w.get(SI.getComponent(i, c)) || 0) + x2); } pts.push([pt.world[i * 3], pt.world[i * 3 + 1], pt.world[i * 3 + 2], w]); } }
+    if (pts.length) TW = { near(p) { let best = null, bd = 1e9; for (const q of pts) { const d = (q[0] - p.x) ** 2 + (q[1] - p.y) ** 2 * 4 + (q[2] - p.z) ** 2; if (d < bd) { bd = d; best = q[3]; } } return best; } }; }
+  F.split = true; const top = L.waistY - 0.03; let cut = 0, rw = 0, back = 0;
+  // the trousers carry no arm weight at all: a sliver of it sends trouser faces up with the arms in a raised pose
+  { const AR = /Upperarm|Forearm|Hand|Finger|Thumb|Index|Mid|Ring|Pinky|Clavicle/;
+    for (const pt of F.dressParts) { if (!pt.trou) continue; const SI = pt.m.geometry.attributes.skinIndex, SW = pt.m.geometry.attributes.skinWeight;
+      for (let i = 0; i < pt.role.length; i++) { let s = 0, a = 0; for (let c = 0; c < 4; c++) { const w = SW.getComponent(i, c); if (!w) continue; if (AR.test(sk.bones[SI.getComponent(i, c)]?.name || '')) { a += w; SW.setComponent(i, c, 0); } else s += w; }
+        if (!a) continue; if (s < 1e-4) { SI.setComponent(i, 0, HIP); SW.setComponent(i, 0, 1); s = 1; } for (let c = 0; c < 4; c++) SW.setComponent(i, c, SW.getComponent(i, c) / s); setWorld(pt.m, i, V().fromArray(pt.world, i * 3)); }
+      SI.needsUpdate = SW.needsUpdate = true; pt.m.geometry.attributes.position.needsUpdate = true; } }
+  for (const pt of F.dressParts) {
+    if (pt.trou) continue;
+    // in the first garment, only slate cloth below the skirt's top is trousers: the skirt's own shadow is warm beige
+    const SI0 = pt.m.geometry.attributes.skinIndex, SW0 = pt.m.geometry.attributes.skinWeight, ARMB = /Upperarm|Forearm|Hand|Finger|Thumb|Index|Mid|Ring|Pinky/;
+    const armW = i => { let a = 0; for (let c = 0; c < 4; c++) if (ARMB.test(sk.bones[SI0.getComponent(i, c)]?.name || '')) a += SW0.getComponent(i, c); return a; };
+    // the hands hang beside the thighs; Tripo also gave the skirt beside them arm weight, which in horse stance drags that
+    // cloth forward with the arms into a shelf. Only skin-coloured texels or texels at the wrist stay hand
+    const isHand = i => { const p = V().fromArray(pt.world, i * 3); return armW(i) > (globalThis.DR_HANDW ?? 0.6) || pt.cls[i] === 'skin' || p.distanceTo(B.wristL) < 0.07 || p.distanceTo(B.wristR) < 0.07; };
+    const hand = new Uint8Array(pt.role.length); for (let i = 0; i < pt.role.length; i++) if (armW(i) > 0.1 && isHand(i)) hand[i] = 1;
+    for (let i = 0; i < pt.role.length; i++) if (hand[i] && LEG.has(pt.role[i])) pt.role[i] = 'skin';
+    // the one-shell garment has no cloth under its skirt, so any dark texel above the skirt's local hem is the skirt
+    // painted dark (Tripo drew the trousers through it): the hem height per 10 degrees around the hips
+    const ang = p => { const d = p.clone().sub(B.hips); return Math.floor(((Math.atan2(d.dot(F.fr.l), d.dot(F.fr.f)) + Math.PI) / (2 * Math.PI)) * 36) % 36; };
+    const hemA = new Array(36).fill(9); for (let i = 0; i < pt.role.length; i++) if (pt.role[i] === 'skirt') { const p = V().fromArray(pt.world, i * 3), k = ang(p); hemA[k] = Math.min(hemA[k], p.y); }
+    for (let k = 0; k < 36; k++) if (hemA[k] > 8) hemA[k] = Math.min(hemA[(k + 35) % 36], hemA[(k + 1) % 36]);
+    // ...and only on the outer shell: the stitched crotch bridge inside it lies nearer the hips' axis than the skirt
+    const rad = p => { const d = p.clone().sub(B.hips); d.y = 0; return d.length(); }, band = y => Math.round(y / 0.05);
+    const rmax = new Map(); for (let i = 0; i < pt.role.length; i++) if (pt.role[i] === 'skirt') { const p = V().fromArray(pt.world, i * 3), key = ang(p) + ':' + band(p.y); rmax.set(key, Math.max(rmax.get(key) || 0, rad(p))); }
+    const rOf = p => { let r = 0; for (const dk of [-1, 0, 1]) for (const db of [-1, 0, 1]) r = Math.max(r, rmax.get(((ang(p) + dk + 36) % 36) + ':' + (band(p.y) + db)) || 0); return r; };
+    for (let i = 0; i < pt.role.length; i++) { if (pt.role[i] !== 'trousers' || hand[i]) continue; const p = V().fromArray(pt.world, i * 3); const bridge = Math.abs(p.clone().sub(B.hips).dot(F.fr.l)) < 0.09 && p.y < L.hipY - 0.12 && rad(p) < 0.8 * rOf(p); if (p.y > hemA[ang(p)] + 0.015 && !bridge) { pt.role[i] = 'skirt'; back++; } }
+    for (let i = 0; i < pt.role.length; i++) { if (pt.role[i] !== 'trousers') continue; const y = pt.world[i * 3 + 1]; if (y < L.kneeY - 0.02) continue;
+      const c = pt.col.subarray(i * 3, i * 3 + 3), lum = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+      if (c[0] > c[2] + 0.015 && lum > 0.12) { pt.role[i] = 'skirt'; back++; } }
+    const G = pt.m.geometry, I = G.index.array, keep = [];
+    for (let t = 0; t < I.length; t += 3) { if ([0, 1, 2].some(k => LEG.has(pt.role[I[t + k]]) || pt.world[I[t + k] * 3 + 1] < L.kneeY - 0.02)) { cut++; continue; } keep.push(I[t], I[t + 1], I[t + 2]); }
+    // the cut leaves small islands of the old crotch bridge hanging between the legs: drop any piece of few faces that
+    // lies wholly below the hips (keyed by position, since seams duplicate vertices)
+    { const key = j => pt.world.slice(j * 3, j * 3 + 3).map(x => Math.round(x * 2000)).join(','), par = new Map(), fd = a => { while (par.get(a) !== a) { par.set(a, par.get(par.get(a))); a = par.get(a); } return a; };
+      const kv = keep.map(key); for (const k of kv) if (!par.has(k)) par.set(k, k);
+      for (let t = 0; t < kv.length; t += 3) { const a = fd(kv[t]); par.set(fd(kv[t + 1]), a); par.set(fd(kv[t + 2]), a); }
+      const cnt = new Map(), top = new Map(); for (let t = 0; t < kv.length; t += 3) { const r = fd(kv[t]); cnt.set(r, (cnt.get(r) || 0) + 1); top.set(r, Math.max(top.get(r) ?? -9, ...[0, 1, 2].map(k => pt.world[keep[t + k] * 3 + 1]))); }
+      const k2 = []; let isl = 0; for (let t = 0; t < kv.length; t += 3) { const r = fd(kv[t]); if (cnt.get(r) < 60 && top.get(r) < L.hipY - 0.02) { isl++; continue; } k2.push(keep[t], keep[t + 1], keep[t + 2]); }
+      keep.length = 0; keep.push(...k2); cut += isl; }
+    G.setIndex(new THREE.BufferAttribute(Uint32Array.from(keep), 1));
+    const SI = G.attributes.skinIndex, SW = G.attributes.skinWeight;
+    for (let i = 0; i < pt.role.length; i++) { const r = pt.role[i]; if (r !== 'skirt' && r !== 'trim' && r !== 'tail') continue;
+      const p = V().fromArray(pt.world, i * 3); if (p.y > top) continue;
+      const depth = Math.min(1, (top - p.y) / (top - hem0)), x = p.clone().sub(B.hips).dot(F.fr.l);
+      const k = r === 'tail' ? 0 : a * Math.pow(depth, pw), tL = sm(-xw, xw, x);
+      let want = new Map([[HIP, 1 - k], [TL, k * tL], [TR, k * (1 - tL)]]);
+      // cloth over the trousers moves with them: the skirt takes the weights of the nearest trouser vertex, except near
+      // the centre line, where the two thighs pull apart and the panel takes the even blend above
+      const nt = TW && r !== 'tail' ? TW.near(p) : null;
+      if (nt) { const c = sm(xw * 0.6, xw * 1.6, Math.abs(x)), w2 = new Map();
+        for (const [b, x1] of want) w2.set(b, x1 * (1 - c));
+        for (const [b, x1] of nt) w2.set(b, (w2.get(b) || 0) + x1 * c * k + (b === HIP ? 0 : 0));
+        w2.set(HIP, (w2.get(HIP) || 0) + c * (1 - k)); want = w2; }
+      const mix = sm(0, blend, depth), w = new Map();
+      for (let c = 0; c < 4; c++) { const b = SI.getComponent(i, c), x0 = SW.getComponent(i, c); if (x0 && !ARMB.test(sk.bones[b]?.name || '')) w.set(b, (w.get(b) || 0) + x0 * (1 - mix)); }
+      if (!w.size) w.set(HIP, 1e-3);
+      for (const [b, x1] of want) if (x1) w.set(b, (w.get(b) || 0) + x1 * mix);
+      const e = [...w.entries()].sort((p1, p2) => p2[1] - p1[1]).slice(0, 4), s = e.reduce((q, [, x2]) => q + x2, 0);
+      for (let c = 0; c < 4; c++) { SI.setComponent(i, c, e[c] ? e[c][0] : 0); SW.setComponent(i, c, e[c] ? e[c][1] / s : 0); } rw++;
+      setWorld(pt.m, i, p); }
+    SI.needsUpdate = SW.needsUpdate = true; pt.m.geometry.attributes.position.needsUpdate = true; pt.pos0 = pt.m.geometry.attributes.position.array.slice();
+  }
+  return { cut, rw, hem0, back };
+}
+
+// Layer order trousers < skirt: in the rest pose, a trouser vertex above the hem that lies outward of the skirt along
+// the ray from the body's vertical axis is pressed back inside it, so the trousers' hip puff never shows through.
+export function pressUnder(F, { gap = 0.008, shrink = globalThis.DR_SHRINK ?? 0.15 } = {}) {
+  const sideOf = p => (p.clone().sub(F.lm.bw.hips).dot(F.fr.l) >= 0 ? 'L' : 'R');
+  const B = F.lm.bw, tri = [];
+  for (const pt of F.dressParts) { if (pt.trou) continue; const I = pt.m.geometry.index.array;
+    for (let t = 0; t < I.length; t += 3) { const r = [0, 1, 2].map(k => pt.role[I[t + k]]); if (!r.every(x => x === 'skirt' || x === 'trim' || x === 'tail' || x === 'sash' || x === 'robe')) continue;
+      for (let k = 0; k < 3; k++) tri.push(pt.world[I[t + k] * 3], pt.world[I[t + k] * 3 + 1], pt.world[I[t + k] * 3 + 2]); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(tri), 3)); const bvh = new MeshBVH(g);
+  const ray = new THREE.Ray(), inv = new THREE.Matrix4(), tmp = V(); let n = 0;
+  const sm = (e0, e1, t) => { t = Math.min(1, Math.max(0, (t - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+  const ang = p => Math.floor(((Math.atan2(p.x - B.hips.x, p.z - B.hips.z) + Math.PI) / (2 * Math.PI)) * 36) % 36;
+  const hemA = new Array(36).fill(9); for (let t = 0; t < tri.length; t += 3) { const p = V(tri[t], tri[t + 1], tri[t + 2]), k = ang(p); hemA[k] = Math.min(hemA[k], p.y); }
+  for (let r = 0; r < 3; r++) for (let k = 0; k < 36; k++) if (hemA[k] > 8) hemA[k] = Math.min(hemA[(k + 35) % 36], hemA[(k + 1) % 36]);
+  const hemAt = p => hemA[ang(p)];
+  for (const pt of F.dressParts) { if (!pt.trou) continue; const P = pt.m.geometry.attributes.position; inv.copy(pt.m.matrixWorld).invert();
+    for (let i = 0; i < pt.role.length; i++) { const p = V().fromArray(pt.world, i * 3); if (p.y > F.lm.waistY) continue;
+      const o = V(B.hips.x, p.y, B.hips.z), d = p.clone().sub(o), dist = d.length(); if (dist < 1e-3) continue;
+      ray.origin.copy(o); ray.direction.copy(d).normalize(); const h = bvh.raycastFirst(ray, THREE.DoubleSide);
+      if (!h || h.distance > dist - gap) continue;
+      const q = o.clone().addScaledVector(ray.direction, Math.max(0.02, h.distance - gap)); pt.world.set([q.x, q.y, q.z], i * 3);
+      setWorld(pt.m, i, q); n++; }
+    // a pressed vertex can still span a face that bulges out past a concave stretch of the skirt: test each trouser
+    // face's centroid on the same ray and press its corners in by the excess, a few rounds
+    const I = pt.m.geometry.index.array, moved = new Set();
+    for (let it = 0; it < (globalThis.DR_PRESS_IT ?? 0); it++) { let f = 0;
+      for (let t = 0; t < I.length; t += 3) { const c = V(); for (let k = 0; k < 3; k++) c.add(tmp.fromArray(pt.world, I[t + k] * 3)); c.multiplyScalar(1 / 3); if (c.y > F.lm.waistY) continue;
+        const o = V(B.hips.x, c.y, B.hips.z), d = c.clone().sub(o), dist = d.length(); if (dist < 1e-3) continue;
+        ray.origin.copy(o); ray.direction.copy(d).normalize(); const h = bvh.raycastFirst(ray, THREE.DoubleSide);
+        if (!h || h.distance > dist - gap) continue; const ex = dist - (h.distance - gap); f++;
+        for (let k = 0; k < 3; k++) { const j = I[t + k], p = V().fromArray(pt.world, j * 3), r = V(p.x - B.hips.x, 0, p.z - B.hips.z), rl = r.length(); if (rl < 0.03) continue;
+          p.addScaledVector(r.normalize(), -Math.min(ex, rl - 0.02)); pt.world.set([p.x, p.y, p.z], j * 3); moved.add(j); } }
+      if (!f) break; }
+    // the rest pose is not a pose she stands in: once the thighs turn, trouser cloth near the skirt can come out through
+    // it. Above the skirt's local hem the trousers are hidden anyway, so they are drawn in toward each thigh's axis
+    if (shrink) for (let i = 0; i < pt.role.length; i++) { const p = V().fromArray(pt.world, i * 3), hy = hemAt(p); if (p.y > F.lm.waistY + 0.02 || p.y < hy) continue;
+      const s = sideOf(p), { o } = axisDist(p, B['hip' + s], B['knee' + s]), k = shrink * sm(hy, hy + 0.06, p.y);
+      p.x += (o.x - p.x) * k; p.z += (o.z - p.z) * k; pt.world.set([p.x, p.y, p.z], i * 3); moved.add(i); }
+    for (const j of moved) setWorld(pt.m, j, V().fromArray(pt.world, j * 3)); n += moved.size;
+    P.needsUpdate = true; pt.pos0 = P.array.slice(); }
+  return { pressed: n };
+}
+export function outsideSkirt(F) { // debug: trousers vertices (rest) still outward of the skirt along the axis ray
+  const B = F.lm.bw, tri = []; F.holder.updateMatrixWorld(true);
+  const wpos = (pt, i) => { const v = V().fromBufferAttribute(pt.m.geometry.attributes.position, i); pt.m.applyBoneTransform(i, v); return v.applyMatrix4(pt.m.matrixWorld); };
+  for (const pt of F.dressParts) { if (pt.trou) continue; const I = pt.m.geometry.index.array;
+    for (let t = 0; t < I.length; t += 3) { const r = [0, 1, 2].map(k => pt.role[I[t + k]]); if (!r.every(x => x === 'skirt' || x === 'trim' || x === 'tail')) continue; for (let k = 0; k < 3; k++) { const v = wpos(pt, I[t + k]); tri.push(v.x, v.y, v.z); } } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(tri), 3)); const bvh = new MeshBVH(g), ray = new THREE.Ray();
+  const out = []; for (const pt of F.dressParts) { if (!pt.trou) continue; const used = new Uint8Array(pt.role.length); for (const i of pt.m.geometry.index.array) used[i] = 1;
+    for (let i = 0; i < pt.role.length; i++) { if (!used[i]) continue; const p = wpos(pt, i); const o = V(B.hips.x, p.y, B.hips.z), d = p.clone().sub(o), dist = d.length(); ray.origin.copy(o); ray.direction.copy(d).normalize(); const h = bvh.raycastFirst(ray, THREE.DoubleSide);
+      if (h && h.distance < dist - 0.002) out.push([pt.role[i], +p.x.toFixed(3), +p.y.toFixed(3), +p.z.toFixed(3), +(dist - h.distance).toFixed(3)]); } }
+  return { n: out.length, sample: out.slice(0, 12), hips: B.hips.toArray().map(x => +x.toFixed(3)), waistY: F.lm.waistY };
+}
+
+// Layer order in a pose (trousers < skirt): after a pose or clip, a skirt vertex that a thigh has come through is laid
+// back over it. Along the level ray from the hips' vertical axis, the trousers' farthest surface within reach decides
+// where the cloth sits. It writes the posed position through setWorld, so it is undone by restoreDrape before the next pose.
+export function drapeOver(F, { reach = globalThis.DR_REACH ?? 0.07, back = 0.12, gap = 0.012 } = {}) {
+  F.holder.updateMatrixWorld(true);
+  const wpos = (m, i) => { const v = V().fromBufferAttribute(m.geometry.attributes.position, i); m.applyBoneTransform(i, v); return v.applyMatrix4(m.matrixWorld); };
+  if (!F.drape0) F.drape0 = F.dressParts.map(pt => pt.m.geometry.attributes.position.array.slice());
+  const tri = []; for (const pt of F.dressParts) { if (!pt.trou) continue; const I = pt.m.geometry.index.array, cache = new Map(), w = j => { if (!cache.has(j)) cache.set(j, wpos(pt.m, j)); return cache.get(j); };
+    for (let t = 0; t < I.length; t += 3) for (let k = 0; k < 3; k++) { const v = w(I[t + k]); tri.push(v.x, v.y, v.z); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(tri), 3)); const bvh = new MeshBVH(g), ray = new THREE.Ray();
+  const bn = nm => F.meshes[0].skeleton.bones.find(b => b.name === nm).getWorldPosition(V()), hips = bn('Hip'); let n = 0, moved = false;
+  const legs = ['L', 'R'].map(s => [bn(s + '_Thigh'), bn(s + '_Calf'), bn(s + '_Foot')]);
+  const segP = (p, a, b) => { const ab = b.clone().sub(a), t = Math.max(0, Math.min(1, p.clone().sub(a).dot(ab) / ab.lengthSq())); return a.clone().addScaledVector(ab, t); };
+  const axis = p => { let best = null, bd = 9; for (const [t, k, f] of legs) for (const q of [segP(p, t, k), segP(p, k, f)]) { const d = q.distanceTo(p); if (d < bd) { bd = d; best = q; } } return best; };
+  const deep = globalThis.DR_DEEP ?? 0.12;
+  for (const pt of F.dressParts) { if (pt.trou) continue; const used = new Uint8Array(pt.role.length); for (const i of pt.m.geometry.index.array) used[i] = 1;
+    for (let i = 0; i < pt.role.length; i++) { const r = pt.role[i]; if (!used[i] || (r !== 'skirt' && r !== 'trim')) continue;
+      const p = wpos(pt.m, i), o = V(hips.x, p.y, hips.z), d = p.clone().sub(o), dist = d.length(); if (dist < 0.02 || p.y > hips.y + 0.05) continue;
+      ray.origin.copy(o); ray.direction.copy(d).normalize(); const hs = bvh.raycast(ray, THREE.DoubleSide);
+      let far = 0; for (const h of hs) if (h.distance > dist - back && h.distance < dist + reach) far = Math.max(far, h.distance);
+      if (far + gap > dist) { p.copy(o).addScaledVector(ray.direction, far + gap); moved = true; } else moved = false;
+      // a thigh raised forward (kneel, a walk stride) runs along that ray: there the cloth is put on the nearest trouser
+      // surface, on its outer side (face normal, checked against the thigh axis since Tripo winds some faces inward)
+      if (deep) { const c = bvh.closestPointToPoint(p, {}, 0, deep); if (c) { const gi = k => (g.index ? g.index.getX(c.faceIndex * 3 + k) : c.faceIndex * 3 + k) * 3, A = V().fromArray(tri, gi(0)), Bv = V().fromArray(tri, gi(1)), C = V().fromArray(tri, gi(2));
+        const nn = Bv.clone().sub(A).cross(C.clone().sub(A)).normalize(), s = p.x - hips.x >= 0 ? 1 : -1, ax = axis(c.point); if (nn.dot(c.point.clone().sub(ax)) < 0) nn.negate();
+        if (nn.dot(p.clone().sub(c.point)) < gap) { p.copy(c.point).addScaledVector(nn, gap); moved = true; } } }
+      if (!moved) continue; setWorld(pt.m, i, p); n++; }
+    pt.m.geometry.attributes.position.needsUpdate = true; }
+  return n;
+}
+export function restoreDrape(F) { if (!F.drape0) return; F.dressParts.forEach((pt, k) => { pt.m.geometry.attributes.position.array.set(F.drape0[k]); pt.m.geometry.attributes.position.needsUpdate = true; }); }

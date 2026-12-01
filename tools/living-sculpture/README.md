@@ -36,11 +36,23 @@ ln -s /tmp/lsc/deps/node_modules /tmp/lsc/www/nm
 cp <bars>/tools/living-sculpture/{ls.html,ls.js,lsparts.js,mods.js} /tmp/lsc/www/
 cp vesper.glb /tmp/lsc/www/          # SHA-256 122c90f29e728bb7accaa8372b7ceb50f0ba79f88cd3271cb3d99ee54b6f1fe8
 cp a2src-rigged.glb /tmp/lsc/www/a2src.glb   # SHA-256 73115da6dd6c76c759e50656b955ad63c2c110021b905711a1fd806d49a8f3ff
+cp a2trou2-rigged.glb /tmp/lsc/www/a2trou2.glb  # SHA-256 67a033043323fb96cfb7dbd6a20c5efb70fd0b9714c522e5655849e1d112bd0f
+cp shoot.cjs cmp.py sheet.py dbg.cjs recipes.json run5.sh sheets5.sh /tmp/lsc/ && cp -r jobs /tmp/lsc/
 ```
+
+The trousers piece is Tripo model `01a231ef-360d-76e1-b182-0378a64e06a6` (rigged), saved at
+`living-sculpture-recipe-parts-001/tripo/a2trou2-rigged.glb`.
 
 The two GLBs are not committed. Vesper lives in the project files at `refine-embodiment-001/specimen/vesper.glb`. The A2
 set is Tripo model `01a231c6-7f19-7ba2-8b88-c78134b810bd` (rigged), saved at
 `living-sculpture-recipe-parts-001/tripo/a2src-rigged.glb`. Both move to the model store once it ships.
+
+## Two pieces (look 2)
+
+Set `DR_SPLIT: "a2trou2.glb"` to wear the separate trousers under the cut skirt. `./run5.sh out/r5` shoots every file in
+`jobs/r5/` in its own page; `./sheets5.sh out/r5` builds the five look sheets. Debug: `DR_TROURED` (trousers red),
+`DR_HIDETROU`, `DR_DRAPE: false`, `DR_REACH`, `DR_DEEP`, `DR_SHRINK`, `DR_SKW` (skirt weights), and
+`node dbg.cjs "<expression>"` with `LSC.probe(view, nx, ny)` or `LSC.dbg()`.
 
 ## Run
 
