@@ -224,7 +224,8 @@ async function makeStatues() {
   // the sparring pair: two of the sect's people play the warriors' clips (Tripo names the bones alike, so a clip binds by name)
   // each clip turns the Hip in its own file's frame, so the turn that faces the figure forward is measured per clip (eyes against neck)
   for (const [id, key, from, yaw] of [['A-spar-a', 'sect-man-a', 'tripo-warrior', 180], ['A-spar-b', 'sect-woman-c', 'tripo-female', 270]]) { const a = A(id); if (!a) continue;
-    if (kinds[key] && kinds[from]) kinds[key].clip = kinds[from].clip; place(key, a.x, a.z, a.facing_deg, null, i++, 0.42, id === 'A-spar-a' ? 0.668 : null, null, yaw); if (kinds[key]) kinds[key].clip = null; } // the man caught mid-kick
+    const clip = kinds[from] && kinds[from].clip; if (kinds[key]) kinds[key].clip = clip;
+    place(key, a.x, a.z, a.facing_deg, clip ? null : 'stand', i++, 0.42, id === 'A-spar-a' ? 0.668 : null, null, clip ? yaw : null); if (kinds[key]) kinds[key].clip = null; } // the female warrior's file holds no clip, so his partner stands square to him // the man caught mid-kick
   sparArcs(A('A-spar-a'), A('A-spar-b'));
   { const a = A('A-study-1'); if (a) place('sect-woman-b', a.x, a.z - 0.15, a.facing_deg, 'chair', i++); } // the reader seated at the study table
   // the tea tables: the map's seat on the east side, and two more around each table (north and west), turned to each other
