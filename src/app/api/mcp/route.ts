@@ -28,6 +28,7 @@ import { createHash } from 'node:crypto'
 import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
 import { closeTicket, steerTicket } from '@/lib/work/queue'
 import { postChatTicket } from '@/lib/work/chat-ticket'
+import { wakePickupAfter } from '@/lib/work/wake'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
 import { findDocs, findResearch, latestDoc, listResearchReferences } from '@/lib/board/store'
 import type { DocMatch } from '@/lib/board/find-docs'
@@ -50,6 +51,8 @@ import {
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
+// The shared pickup wake batches for two minutes after the response.
+export const maxDuration = 180
 
 const SERVER_NAME = 'council-board'
 const SERVER_VERSION = '1.10.0'
@@ -1162,6 +1165,7 @@ async function putContentTool(args: Record<string, unknown>): Promise<ToolResult
 async function postTicketTool(args: Record<string, unknown>): Promise<ToolResult> {
   try {
     const r = await postChatTicket(db, args)
+    if (r.ok && r.lane === 'claude' && r.state === 'ready') wakePickupAfter(`MCP chat ticket ${r.id}`)
     return r.ok ? ok({ board: 'council', ticket: { id: r.id, lane: r.lane, state: r.state } }) : bad(r.error)
   } catch (e) { return bad(errText(e)) }
 }
