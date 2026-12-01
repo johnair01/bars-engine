@@ -1,6 +1,6 @@
 {
  "map": "bare-mountain-proving-grounds",
- "version": "1.1.0",
+ "version": "1.2.0",
  "cell_m": 0.25,
  "checks": {
   "all_destinations_reachable": "pass",
@@ -31,6 +31,13 @@
    },
    {
     "id": "S3",
+    "treads": 35,
+    "riser_m": 0.1715,
+    "tread_m": 0.28,
+    "ok": true
+   },
+   {
+    "id": "S5",
     "treads": 35,
     "riser_m": 0.1715,
     "tread_m": 0.28,
@@ -129,7 +136,7 @@
    "arena_diameter_m": 24,
    "bible_arena_m": 24
   },
-  "walkable_area_m2": 4656
+  "walkable_area_m2": 4639
  },
  "routes": {
   "from_spawn_m": {
@@ -151,7 +158,7 @@
    "A-sit-1": 56.01,
    "A-sit-2": 60.09,
    "A-sit-3": 58.54,
-   "A-north-vista": 78.31,
+   "A-north-vista": 53,
    "A-trav-kerbs": 72.41,
    "A-summit": 81.23,
    "A-ramp-mid": 67.35
@@ -197,7 +204,7 @@
      "from": "A-inspect",
      "to": "A-sit-1",
      "length_m": 40.76,
-     "min_clear_width_m": 3.7,
+     "min_clear_width_m": 6.2,
      "via": [
       "S1"
      ]
@@ -326,7 +333,7 @@
    "to": "north_apron",
    "kind": "stair",
    "route": "secondary",
-   "length_m": 30.24,
+   "length_m": 34.58,
    "via_used": true
   },
   {
@@ -335,7 +342,7 @@
    "to": "traversal",
    "kind": "stair",
    "route": "secondary",
-   "length_m": 29.17,
+   "length_m": 36,
    "via_used": true
   },
   {
@@ -363,6 +370,15 @@
    "kind": "flat",
    "route": "secondary",
    "length_m": 33.54,
+   "via_used": true
+  },
+  {
+   "id": "e14",
+   "from": "north_terrace",
+   "to": "north_apron",
+   "kind": "stair",
+   "route": "secondary",
+   "length_m": 8,
    "via_used": true
   },
   {

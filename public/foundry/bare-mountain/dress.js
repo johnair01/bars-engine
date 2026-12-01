@@ -353,7 +353,7 @@ function bonsai(x, y, z, k = 1) {
 function banners(map) {
   const grp = new THREE.Group(), tx = bannerTex(), face = new THREE.MeshStandardMaterial({ map: tx, roughness: 0.8, side: THREE.DoubleSide }), id = i => map.solids.find(s => s.id === i);
   // [parapet id, x positions, side]: banners hang down the terrace wall on the arena side, from the parapet's top
-  const rows = [['p-north-s', [-12, -6, 6, 12], 1], ['p-still-s1', [-38, -33, -28], 1], ['p-trav-s1', [19, 25], 1], ['p-S2-s', [-12, -8], 1], ['p-S3-s', [8, 12], 1]];
+  const rows = [['p-north-s', [-12, -7], 1], ['p-north-se', [7, 12], 1], ['p-still-s1', [-38, -33, -28], 1], ['p-trav-s1', [19, 25], 1], ['p-S2-s', [-12, -8], 1], ['p-S3-s', [8, 12], 1]];
   for (const [pid, xs, side] of rows) {
     const s = id(pid); if (!s) continue; const z = side > 0 ? s.z1 + 0.03 : s.z0 - 0.03, top = s.y1 - 0.3;
     for (const x of xs) { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 2.3), face); m.position.set(x, top - 1.15, z); if (side < 0) m.rotation.y = Math.PI; m.userData.decor = true; grp.add(m); }
@@ -492,7 +492,7 @@ function ashlar(map) {
   const add = (s, axis, at, a0, a1, y0, y1, out) => s && faces.push({ axis, at, a0, a1, y0, y1, out });
   const st = id('T-still'), no = id('T-north'), tr = id('T-trav'), su = id('T-summit');
   add(st, 'z', st.z1, st.x0, st.x1, 0, st.top, 1); add(st, 'x', st.x1, no.z1, st.z1, 0, st.top, 1);
-  add(no, 'z', no.z1, no.x0, no.x1, 0, no.top, 1);
+  add(no, 'z', no.z1, no.x0, -3.4, 0, no.top, 1); add(no, 'z', no.z1, 3.4, no.x1, 0, no.top, 1); // round 7: the grand stair S5 opens the wall between x -3.4 and 3.4
   add(tr, 'z', tr.z1, tr.x0, tr.x1, 0, tr.top, 1); add(tr, 'x', tr.x0, no.z1, tr.z1, 0, tr.top, -1);
   add(su, 'z', su.z1, su.x0, su.x1, tr.top, su.top, 1); add(su, 'x', su.x0, su.z0, su.z1, tr.top, su.top, -1);
   const list = [];

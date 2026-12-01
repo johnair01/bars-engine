@@ -111,6 +111,8 @@ end = stair('S2', (-22, -18), -4.4, '-x', 0.0)         # north apron up to still
 assert abs(end - (-16.0)) < 1e-6, end
 end = stair('S3', (-22, -18), 4.4, '+x', 0.0)          # north apron up to traversal
 assert abs(end - 16.0) < 1e-6, end
+end = stair('S5', (-3.4, 3.4), -10.4, '-z', 0.0)       # the grand stair: arena rim up through the north terrace wall to the gate (round 7)
+assert abs(end - (-22.0)) < 1e-6, end
 end = stair('S4', (-26, -22), 20.4, '+x', H)           # traversal up to summit, climbing east
 assert abs(end - 32.0) < 1e-6, end
 
@@ -131,7 +133,7 @@ def rail(id, x0, z0, x1, z1, top):
 rail('p-still-s1', -42, -8.3, -24, -8, H); rail('p-still-s2', -20, -8.3, -16, -8, H)
 rail('p-still-e', -16.3, -18, -16, -8, H)
 # north terrace
-rail('p-north-s', -16, -22.3, 16, -22, H)
+rail('p-north-s', -16, -22.3, -3.4, -22, H); rail('p-north-se', 3.4, -22.3, 16, -22, H)   # opened for the grand stair S5
 # traversal terrace
 rail('p-trav-s1', 16, -8.3, 29.5, -8, H); rail('p-trav-s2', 33.5, -8.3, 42, -8, H)
 rail('p-trav-w', 16, -18, 16.3, -8, H)
@@ -142,6 +144,8 @@ rail('p-sum-w1', 32, -30, 32.3, -26, 2 * H); rail('p-sum-w2', 32, -22, 32.3, -20
 rail('p-S1-w', -24, -8, -23.7, 3.6, H); rail('p-S1-e', -20.3, -8, -20, 3.6, H)
 rail('p-S2-s', -16, -18.3, -4.4, -18, H)
 rail('p-S3-s', 4.4, -18.3, 16, -18, H)
+# the grand stair's cheek walls (a metre of clear floor is left between each cheek wall and the first tread of S2 and S3)
+rail('p-S5-w', -3.4, -22, -3.1, -10.4, H); rail('p-S5-e', 3.1, -22, 3.4, -10.4, H)
 rail('p-S4-n', 20.4, -26, 32, -25.7, 2 * H); rail('p-S4-s', 20.4, -22.3, 32, -22, 2 * H)
 # ramp route
 rail('p-R2-w', 35, -5, 35.3, 15, 5.0); rail('p-L1-w', 35, -8, 35.3, -5, 2.5)
@@ -209,11 +213,12 @@ EDGES = [
     {'id': 'e5', 'from': 'stillness', 'to': 'north_terrace', 'kind': 'flat', 'route': 'loop', 'basis': 'interpreted', 'source': 'closes the loop at +6 so the +6 level has a stair-free route'},
     {'id': 'e6', 'from': 'north_terrace', 'to': 'traversal', 'kind': 'flat', 'route': 'loop', 'basis': 'interpreted'},
     {'id': 'e7', 'from': 'traversal', 'to': 'locomotion', 'kind': 'ramp', 'via': ['R1', 'L1', 'R2', 'L2', 'R3', 'causeway'], 'route': 'loop', 'accessible': True, 'basis': 'bible', 'source': 'draft json traversal-locomotion; 1E.3 3-6; 1B.1 ramp 1:8'},
-    {'id': 'e8', 'from': 'stillness', 'to': 'north_apron', 'kind': 'stair', 'via': ['S2'], 'route': 'secondary', 'basis': 'bible', 'source': 'draft json stillness-arena'},
-    {'id': 'e9', 'from': 'north_apron', 'to': 'traversal', 'kind': 'stair', 'via': ['S3'], 'route': 'secondary', 'basis': 'bible', 'source': 'draft json arena-traversal'},
+    {'id': 'e8', 'from': 'stillness', 'to': 'north_apron', 'kind': 'stair', 'via': ['S2', 'S5'], 'route': 'secondary', 'basis': 'bible', 'source': 'draft json stillness-arena'},
+    {'id': 'e9', 'from': 'north_apron', 'to': 'traversal', 'kind': 'stair', 'via': ['S3', 'S5'], 'route': 'secondary', 'basis': 'bible', 'source': 'draft json arena-traversal'},
     {'id': 'e10', 'from': 'north_apron', 'to': 'arena', 'kind': 'flat', 'route': 'secondary', 'basis': 'interpreted'},
     {'id': 'e11', 'from': 'lineup', 'to': 'arena', 'kind': 'flat', 'route': 'secondary', 'basis': 'bible', 'source': '1E.3 spoke 2-4 (not in the draft json)'},
     {'id': 'e12', 'from': 'locomotion', 'to': 'arena', 'kind': 'flat', 'route': 'secondary', 'basis': 'bible', 'source': '1E.3 spoke 3-4 (not in the draft json)'},
+    {'id': 'e14', 'from': 'north_terrace', 'to': 'north_apron', 'kind': 'stair', 'via': ['S5'], 'route': 'secondary', 'basis': 'interpreted', 'source': 'round 7: the grand stair from the arena rim up to the gate platform, as 1E.1A draws it (efx-dressed-look-7, his A)'},
     {'id': 'e13', 'from': 'traversal', 'to': 'summit', 'kind': 'stair', 'via': ['S4'], 'route': 'optional', 'basis': 'bible', 'source': '1E.3 traversal +6 to +12'},
 ]
 LOOP = ['A-spawn', 'A-inspect', 'A-sit-1', 'A-north-vista', 'A-trav-kerbs', 'A-ramp-mid', 'A-lane-end', 'A-lane-start', 'A-spawn']
@@ -234,10 +239,10 @@ CAMERAS = [
 
 doc = {
     'id': 'bare-mountain-proving-grounds',
-    'version': '1.1.0',
+    'version': '1.2.0',
     'bible': 'Calrunian Environment Art Bible v0.10',
     'status': 'greybox map; validated by validate.mjs, see report.json',
-    'supersedes': 'bare_mountain_draft.json 0.1 (draft_unvalidated); map 1.0.0 (its camera stops failed the Bible v0.10 stop rule: seven moved)',
+    'supersedes': 'map 1.1.0 (a 6 m north terrace wall between the arena and the gate); bare_mountain_draft.json 0.1 (draft_unvalidated); map 1.0.0 (its camera stops failed the Bible v0.10 stop rule: seven moved)',
     'intent': 'neutral reusable embodied character validation',
     'regional_context': 'Argyra / Heaven Sect inspiration; canonical placement left undecided (Bible v0.9 leaves it open)',
     'units': {'world': 'metres', 'axes': 'x east, z south, y up; origin at the arena centre on the ground', 'facing_deg': '0 north (-z), 90 east, 180 south, 270 west'},
