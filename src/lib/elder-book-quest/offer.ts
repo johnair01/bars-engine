@@ -7,13 +7,18 @@
  */
 import { db } from '@/lib/db'
 import link from './link.json'
-import lines from './lines.json'
+import { cardFor, type KeepSlot } from '@/lib/book-quests/translate'
 
 export type ElderOffer = {
   questId: string
   title: string
+  /** The Calrunian sign, the card's name for the quest (translation grammar slot 1). */
+  sign: string
+  /** Her call before Accept (slot 2), the act after Accept (slot 3), her return lines (slot 4). */
   sectLines: string[]
+  act: string
   returnLines: string[]
+  keep: KeepSlot
   bookWords: string
 }
 
@@ -23,11 +28,12 @@ export type ElderQuestState = {
   accepted: boolean
   /** The player's saved note BAR id, once written. */
   noteBarId: string | null
+  /** The achievement named on the card, once the note is kept. */
+  achievement: string | null
 }
 
-type LinkRecord = { bookId: string; questTitle: string; questIdHint: string; linesKey: string }
+type LinkRecord = { bookId: string; questTitle: string; questIdHint: string; cardId: string }
 const links = link.elders as Record<string, LinkRecord>
-const lineSets = lines.elders as Record<string, { first: string[]; return: string[] }>
 
 export function knownElder(elder: unknown): elder is string {
   return typeof elder === 'string' && Object.prototype.hasOwnProperty.call(links, elder)
@@ -58,18 +64,21 @@ export async function findElderQuest(elder: string) {
 
 export async function getElderState(elder: string, playerId: string | null): Promise<ElderQuestState> {
   const quest = await findElderQuest(elder)
-  const set = lineSets[elder]
+  const card = cardFor(links[elder]?.cardId ?? '')
   const offer: ElderOffer | null =
-    quest && set
+    quest && card
       ? {
           questId: quest.id,
           title: quest.title,
-          sectLines: set.first,
-          returnLines: set.return,
+          sign: card.sign,
+          sectLines: card.call,
+          act: card.act,
+          returnLines: card.return,
+          keep: card.keep,
           bookWords: quest.description,
         }
       : null
-  if (!offer || !playerId) return { elder, offer, accepted: false, noteBarId: null }
+  if (!offer || !playerId) return { elder, offer, accepted: false, noteBarId: null, achievement: null }
   const claim = await db.playerQuest.findUnique({
     where: { playerId_questId: { playerId, questId: offer.questId } },
     select: { id: true, inputs: true },
@@ -83,7 +92,7 @@ export async function getElderState(elder: string, playerId: string | null): Pro
       /* inputs is free text for other quests */
     }
   }
-  return { elder, offer, accepted: !!claim, noteBarId }
+  return { elder, offer, accepted: !!claim, noteBarId, achievement: noteBarId ? offer.keep.achievement : null }
 }
 
 /** Accept records the claim for the player with the existing PlayerQuest row. Idempotent. */
@@ -116,10 +125,11 @@ export async function saveElderNote(elder: string, playerId: string, text: unkno
     select: { id: true },
   })
   if (!claim) return { error: 'not_accepted' as const } // FR-018: no note before Accept
+  const card = cardFor(links[elder]?.cardId ?? '')
   const bar = await db.customBar.create({
     data: {
       creatorId: playerId,
-      title: quest.title,
+      title: card?.keep.barTitle ?? quest.title,
       description: body,
       type: 'vibe',
       visibility: 'private',
@@ -131,7 +141,7 @@ export async function saveElderNote(elder: string, playerId: string, text: unkno
   })
   await db.playerQuest.update({
     where: { id: claim.id },
-    data: { inputs: JSON.stringify({ noteBarId: bar.id }) },
+    data: { inputs: JSON.stringify({ noteBarId: bar.id, achievement: card?.keep.achievement ?? null }) },
   })
   return { ok: true as const, barId: bar.id }
 }

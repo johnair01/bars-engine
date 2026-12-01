@@ -94,6 +94,8 @@ export default defineConfig({
       'src/app/api/board/saves/__tests__/route-voice.test.ts',
       'src/lib/board/__tests__/rows.test.ts',
       'src/lib/elder-book-quest/__tests__/offer.test.ts',
+      'src/lib/book-quests/__tests__/translate.test.ts',
+    'src/lib/book-quests/__tests__/translate.test.ts',
       'src/lib/board/__tests__/find-docs.test.ts',
       'src/lib/__tests__/local-db-guard.test.ts',
       'src/lib/__tests__/board-save-contract.test.ts',

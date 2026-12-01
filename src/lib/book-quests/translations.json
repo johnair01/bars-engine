@@ -1,0 +1,126 @@
+{
+  "status": "agent-draft",
+  "about": "Calrunian cards for book quests, drafted by an agent from the grammar in .specify/specs/elder-book-quest/translation-grammar.md. Not Wendell's words; his look finalises them. Each card keeps the source quest by id or title, so the book's own words stay one tap away.",
+  "cards": {
+    "embodiment-exercise": {
+      "source": { "book": "alter-ego-effect", "title": "Embodiment Exercise" },
+      "sign": "The Borrowed Stride",
+      "call": [
+        "Pick one walker you admire.",
+        "Cross the Gate Court as them, five minutes.",
+        "Bring nothing. Your own feet are enough."
+      ],
+      "act": "Walk the Gate Court for five minutes as the walker you picked.",
+      "return": [
+        "Back already, walker.",
+        "How did your steps change? Any answer counts."
+      ],
+      "keep": { "barTitle": "The Borrowed Stride, first walk", "achievement": "First Stride", "line": "You walked it. The court keeps your mark." }
+    },
+    "forest-walk": {
+      "source": { "appendixB": "forest-walk" },
+      "sign": "The Forest Walk",
+      "call": [
+        "After you try to help, stop for ten seconds.",
+        "Say aloud which daemon just walked in.",
+        "Naming it is the whole move."
+      ],
+      "act": "After your next try at helping, say the daemon's name aloud. One word.",
+      "return": [
+        "Which daemon walked in today?",
+        "One line is plenty. Any name counts."
+      ],
+      "keep": { "barTitle": "The Forest Walk, day one", "achievement": "Named One", "line": "You named it while it ran. The court keeps your mark." }
+    },
+    "shaman-read": {
+      "source": { "appendixB": "shaman-read" },
+      "sign": "Call the Weather",
+      "call": [
+        "Something charged will land on you soon.",
+        "Before you answer, name it: anger, fear, sadness, joy, neutral.",
+        "Name it quietly. The naming is the move."
+      ],
+      "act": "At your next charged moment, name the weather first, then answer.",
+      "return": [
+        "What was the weather? What did you offer after?",
+        "One line counts."
+      ],
+      "keep": { "barTitle": "Call the Weather, day one", "achievement": "Weather Reader", "line": "You read the weather before you spoke. The court keeps your mark." }
+    },
+    "challengers-question": {
+      "source": { "appendixB": "challengers-question" },
+      "sign": "The Thirty-Second Pause",
+      "call": [
+        "Next time you feel the rush to react, stop.",
+        "Count thirty seconds. The pause is the move.",
+        "Then ask the question nobody is asking."
+      ],
+      "act": "Next time you feel the rush to react, wait thirty seconds first.",
+      "return": [
+        "Did the pause change your question?",
+        "Any pause counts. Say what you asked."
+      ],
+      "keep": { "barTitle": "The Thirty-Second Pause, day one", "achievement": "Thirty Held", "line": "You held thirty seconds. The court keeps your mark." }
+    },
+    "regents-inventory": {
+      "source": { "appendixB": "regents-inventory" },
+      "sign": "The Standing Ledger",
+      "call": [
+        "Take one page and one quiet session.",
+        "List what gives you standing here: access, ties, position.",
+        "The ledger starts with what you already hold."
+      ],
+      "act": "Take one page. Write the first five things that give you standing here.",
+      "return": [
+        "Show the court your first five.",
+        "Any number counts."
+      ],
+      "keep": { "barTitle": "The Standing Ledger, first page", "achievement": "Ledger Opened", "line": "Your ledger has a first page. The court keeps your mark." }
+    },
+    "architects-blueprint": {
+      "source": { "appendixB": "architects-blueprint" },
+      "sign": "The Hidden Beam",
+      "call": [
+        "Every room has a beam nobody mentions.",
+        "Find the one assumption holding a situation up.",
+        "Name it to yourself first, exactly."
+      ],
+      "act": "Pick one situation. Write the assumption holding it up in one sentence.",
+      "return": [
+        "What was the beam?",
+        "One sentence counts. A wrong guess counts too."
+      ],
+      "keep": { "barTitle": "The Hidden Beam, first find", "achievement": "Beam Found", "line": "You found a beam. The court keeps your mark." }
+    },
+    "diplomats-bridge": {
+      "source": { "appendixB": "diplomats-bridge" },
+      "sign": "The Open Door",
+      "call": [
+        "Choose one situation this week.",
+        "Go in asking what the other person sees.",
+        "Leave the winning at the door."
+      ],
+      "act": "Go into one situation and ask one question about the other side's view.",
+      "return": [
+        "What did you learn on the other side?",
+        "One line counts, even a small one."
+      ],
+      "keep": { "barTitle": "The Open Door, first visit", "achievement": "Door Opened", "line": "You went in to learn. The court keeps your mark." }
+    },
+    "sages-principle": {
+      "source": { "appendixB": "sages-principle" },
+      "sign": "The Game Beneath",
+      "call": [
+        "Every room runs a game.",
+        "Before you speak, name it: power, strategy, harmony.",
+        "Name it silently. Then speak."
+      ],
+      "act": "Walk into your next room and name its game before you speak.",
+      "return": [
+        "Which game was running?",
+        "One word counts."
+      ],
+      "keep": { "barTitle": "The Game Beneath, day one", "achievement": "Game Named", "line": "You saw the game before you spoke. The court keeps your mark." }
+    }
+  }
+}

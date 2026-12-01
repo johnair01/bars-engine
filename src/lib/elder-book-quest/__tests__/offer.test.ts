@@ -12,7 +12,7 @@ const { db } = vi.hoisted(() => {
 })
 vi.mock('@/lib/db', () => ({ db }))
 
-import lines from '../lines.json'
+import { cards, cardStatus } from '@/lib/book-quests/translate'
 import { getElderState, acceptElderQuest, saveElderNote, knownElder } from '../offer'
 
 const quest = { id: 'q1', title: 'Embodiment Exercise', description: 'The book words.', status: 'active' }
@@ -81,6 +81,7 @@ describe('accept and note (FR-014, FR-017, FR-018)', () => {
     expect(data.description).toBe(text)
     expect(data.parentId).toBe('q1')
     expect(data.visibility).toBe('private')
+    expect(data.title).toBe('The Borrowed Stride, first walk')
   })
   it('refuses an empty note', async () => {
     expect(await saveElderNote('elder-shaman', 'p1', '   ')).toEqual({ error: 'empty' })
@@ -88,14 +89,22 @@ describe('accept and note (FR-014, FR-017, FR-018)', () => {
 })
 
 describe('her lines (FR-008, FR-010)', () => {
-  const all = Object.values(lines.elders).flatMap((e) => [...e.first, ...e.return])
+  const card = cards['embodiment-exercise']
+  const all = [...card.call, ...card.return]
   it('each line is under twelve words', () => {
     for (const l of all) expect(l.split(/\s+/).length).toBeLessThan(12)
   })
   it('names no face and no "game master"', () => {
-    for (const l of all) expect(l).not.toMatch(/game master|shaman|architect|challenger|regent|diplomat|sage/i)
+    for (const l of [...all, card.sign, card.act, card.keep.line]) expect(l).not.toMatch(/game master|shaman|architect|challenger|regent|diplomat|sage/i)
   })
   it('is marked agent-draft in data', () => {
-    expect(lines.status).toBe('agent-draft')
+    expect(cardStatus).toBe('agent-draft')
+  })
+  it('the offer carries the card: sign, act and keep', async () => {
+    db.customBar.findFirst.mockResolvedValueOnce(quest)
+    const s = await getElderState('elder-shaman', null)
+    expect(s.offer?.sign).toBe('The Borrowed Stride')
+    expect(s.offer?.act).toMatch(/five minutes/)
+    expect(s.offer?.keep.achievement).toBe('First Stride')
   })
 })

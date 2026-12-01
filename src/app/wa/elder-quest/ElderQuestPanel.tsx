@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useState } from 'react'
 
 type State = {
-  offer: { title: string; sectLines: string[]; returnLines: string[]; bookWords: string } | null
+  offer: { title: string; sign: string; sectLines: string[]; act: string; returnLines: string[]; keep: { barTitle: string; achievement: string; line: string }; bookWords: string } | null
   accepted: boolean
   noteBarId: string | null
+  achievement?: string | null
   signedIn: boolean
   finishCharacter: boolean
 }
@@ -114,7 +115,7 @@ export default function ElderQuestPanel({ elder, from }: { elder: string; from: 
     <main className="eq">
       <style>{css}</style>
       <p className="eq-kicker">{from === 'quests' ? 'Your quests' : 'Gate Court'}</p>
-      <h1 className="eq-title">{offer.title}</h1>
+      <h1 className="eq-title">{offer.sign}</h1>
 
       {!state.accepted && (
         <>
@@ -132,6 +133,7 @@ export default function ElderQuestPanel({ elder, from }: { elder: string; from: 
 
       {state.accepted && !kept && (
         <>
+          <p className="eq-act"><span className="eq-act-tag">Your move</span>{offer.act}</p>
           <ul className="eq-lines">{offer.returnLines.map((l) => <li key={l}>{l}</li>)}</ul>
           <label className="eq-label" htmlFor="eq-note">Write what changed</label>
           <textarea
@@ -153,7 +155,12 @@ export default function ElderQuestPanel({ elder, from }: { elder: string; from: 
 
       {kept && (
         <>
-          <p className="eq-kept">The court keeps what changed.</p>
+          <div className="eq-seal" role="status">
+            <span className="eq-seal-mark" aria-hidden="true">★</span>
+            <p className="eq-seal-name">{offer.keep.achievement}</p>
+            <p className="eq-kept">{offer.keep.line}</p>
+            <p className="eq-seal-bar">Kept as a BAR: {offer.keep.barTitle}</p>
+          </div>
           <div className="eq-actions"><button className="eq-ghost" onClick={close}>Walk on</button></div>
         </>
       )}
@@ -180,7 +187,13 @@ const css = `
 .eq-primary:disabled{opacity:.5;cursor:default}
 .eq-label{display:block;margin:4px 0 6px;font-size:15px;color:#d4a017}
 .eq-note{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #6b5a3a;background:#15110d;color:#f6efdc;font:inherit;font-size:16px;line-height:1.45}
-.eq-kept{font-size:18px;color:#f6efdc}
+.eq-act{margin:0 0 16px;padding:12px 14px;border-radius:10px;background:#1d160d;border:1px solid #6b5a3a;font-size:17px;line-height:1.4;color:#f6efdc}
+.eq-act-tag{display:block;margin-bottom:4px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#d4a017}
+.eq-seal{margin:8px 0 12px;padding:20px 16px;border-radius:14px;text-align:center;background:radial-gradient(circle at 50% 0%,#3a2a0c,#15110d 70%);border:1px solid #d4a017}
+.eq-seal-mark{display:block;font-size:34px;line-height:1;color:#d4a017}
+.eq-seal-name{margin:8px 0 4px;font-size:26px;font-weight:700;color:#f6efdc}
+.eq-seal-bar{margin:12px 0 0;font-size:14px;color:#bfb39a}
+.eq-kept{margin:0;font-size:18px;color:#f6efdc}
 .eq-muted{color:#bfb39a}
 .eq-finish{margin-top:24px;padding-top:12px;border-top:1px solid #2a2218;font-size:14px;color:#bfb39a}
 .eq-finish a{color:#d4a017}
