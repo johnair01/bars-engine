@@ -1,0 +1,55 @@
+# Living Sculpture recipe parts: render harness
+
+This harness dresses Vesper (the approved Living Sculpture body) in the Tripo-made A2 training wrap, moves the garment
+by an outfit recipe, plays UAL clips on it, and shoots the sheets for a look. Spec:
+`.specify/specs/living-sculpture-recipe-parts/spec.md`.
+
+It is a test bench, not game code. Nothing in `src/` or a live page imports it.
+
+## Files
+
+- `ls.html`, `ls.js`: the page. `LSC.load(subject)`, `LSC.pose(name)`, `LSC.clip(name, t)`, `LSC.shot(view, opts)`,
+  `LSC.pokes()`.
+- `lsparts.js`: the seams. `dressFrom` carries each source garment vertex onto Vesper's skeleton by bone name.
+  `addDressParts` gives each vertex a role by region. `applyDressRecipe` deforms by the recipe's difference from A2 and
+  repaints by role. `VESPER_BONES` maps Vesper's Tripo bones onto the names `public/sect/cult/clips.js` reads.
+- `mods.js`: the compatibility diagnostic's palette and shader helpers (lsc001), still imported by `ls.js`.
+- `shoot.cjs`: Playwright runner. `cmp.py`: crops each picture to the figure and sets them side by side at one height.
+  `sheet.py`: plain grid sheets.
+- `recipes.json`: the recipe dials shown on the look (A2 is the identity; each entry overrides A2 fields).
+- `jobs/final.json`: the full set of pictures for the look.
+
+## Subjects
+
+`B0` Vesper as approved. `DR` Vesper in the A2 set with recipe A2. `DR0` the raw carried garment. `DRDBG` the roles as
+flat colours. `DR2` to `DR5` come from `recipes.json`. Set `DR_DEBUG` to paint roles over any recipe.
+
+## Rebuild (cloud or local)
+
+```
+mkdir -p /tmp/lsc/www /tmp/lsc/deps
+cd /tmp/lsc/deps && npm init -y && npm i three@0.169.0 three-mesh-bvh@0.8.3 meshoptimizer@0.22.0
+cp -r <bars>/public/between/cult /tmp/lsc/www/cult
+cp <bars>/public/between/look-data.js /tmp/lsc/www/
+mkdir -p /tmp/lsc/www/sect && cp -r <bars>/public/sect/cult /tmp/lsc/www/sect/cult
+ln -s /tmp/lsc/deps/node_modules /tmp/lsc/www/nm
+cp <bars>/tools/living-sculpture/{ls.html,ls.js,lsparts.js,mods.js} /tmp/lsc/www/
+cp vesper.glb /tmp/lsc/www/          # SHA-256 122c90f29e728bb7accaa8372b7ceb50f0ba79f88cd3271cb3d99ee54b6f1fe8
+cp a2src-rigged.glb /tmp/lsc/www/a2src.glb   # SHA-256 73115da6dd6c76c759e50656b955ad63c2c110021b905711a1fd806d49a8f3ff
+```
+
+The two GLBs are not committed. Vesper lives in the project files at `refine-embodiment-001/specimen/vesper.glb`. The A2
+set is Tripo model `01a231c6-7f19-7ba2-8b88-c78134b810bd` (rigged), saved at
+`living-sculpture-recipe-parts-001/tripo/a2src-rigged.glb`. Both move to the model store once it ships.
+
+## Run
+
+```
+cd <bars>/tools/living-sculpture
+LSCVARS="{\"DR_RECIPES\":$(cat recipes.json)}" PAGE=ls.html NODE_PATH=$(npm root -g) node shoot.cjs out/final jobs/final.json
+python3 cmp.py sheet.jpg "A2=out/final/st-front.png" "Vesper=out/final/b0-front.png"
+```
+
+Shoot each recipe subject in a fresh page (one job file each) when the sheet must be exact. In one long page a recipe
+applied after a posed clip can pick up state from the clip and open a spike at the hem. About 20 seconds a subject on
+SwiftShader.

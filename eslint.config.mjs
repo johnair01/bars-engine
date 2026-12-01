@@ -40,6 +40,8 @@ const eslintConfig = defineConfig([
     // Vendor / third-party dirs:
     "LibreSprite/**",
     "backend/.venv/**",
+    // Living Sculpture render harness: a Playwright test bench run outside the app (tools/living-sculpture/README.md):
+    "tools/living-sculpture/**",
     // Design handoff bundle — vendored reference material, not project source:
     "design/**",
     // Ontology Alchemy Game: browser-global React source carried over from its claude.ai
