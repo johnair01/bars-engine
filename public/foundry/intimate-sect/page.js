@@ -179,9 +179,11 @@ function aim(bone, child, dir) { // turn a bone so its bone-to-child line points
 function pose(fig, how) { // how: 'chair' (on a seat block, hands toward the table), 'lotus' (cross-legged, hands on the knees), 'stand' (arms down from the A-pose) or 'rail' (forearms out on a rail)
   const B = fig.bones, ry = fig.holder.rotation.y, F = new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry)), Lf = new THREE.Vector3().crossVectors(UP, F), D = UP.clone().negate();
   const v = (...t) => t.reduce((s, [k, w]) => s.addScaledVector(k, w), new THREE.Vector3());
+  // round 7b (the Player daemon: 1E.1D's drinkers lean in to the table): a seated drinker's spine leans a little toward the table
+  if (how === 'hold' || how === 'sip') aim(B.Spine01, B.NeckTwist01 || B.Head, v([UP, 1], [F, 0.32]));
   for (const [s, side] of [['L', 1], ['R', -1]]) {
     if (how === 'chair' || how === 'hold' || how === 'sip') { aim(B[s + '_Thigh'], B[s + '_Calf'], v([F, 1], [Lf, side * 0.08], [D, 0.12])); aim(B[s + '_Calf'], B[s + '_Foot'], v([D, 1], [F, 0.18]));
-      if (how === 'sip' && s === 'R') { aim(B[s + '_Upperarm'], B[s + '_Forearm'], v([D, 1], [F, 0.45], [Lf, side * 0.18])); aim(B[s + '_Forearm'], B[s + '_Hand'], v([UP, 1], [F, 0.45], [Lf, -side * 0.55])); } // the cup raised to the lips
+      if (how === 'sip' && s === 'R') { aim(B[s + '_Upperarm'], B[s + '_Forearm'], v([D, 1], [F, 0.6], [Lf, side * 0.1])); aim(B[s + '_Forearm'], B[s + '_Hand'], v([UP, 1], [F, 0.12], [Lf, -side * 0.75])); } // the cup raised to the lips (round 7b: the Player daemon saw it held at the chest)
       else aim(B[s + '_Upperarm'], B[s + '_Forearm'], v([D, 0.85], [F, 0.45], [Lf, side * 0.12])), aim(B[s + '_Forearm'], B[s + '_Hand'], v([F, 1], [UP, 0.3], [Lf, -side * 0.3])); }
     else if (how === 'stand' || how === 'rail' || how === 'talk' || how === 'standsip') { aim(B[s + '_Thigh'], B[s + '_Calf'], v([D, 1], [Lf, side * 0.06])); aim(B[s + '_Calf'], B[s + '_Foot'], v([D, 1]));
       if (how === 'talk' && s === 'R') { aim(B[s + '_Upperarm'], B[s + '_Forearm'], v([D, 0.55], [F, 0.75], [Lf, side * 0.35])); aim(B[s + '_Forearm'], B[s + '_Hand'], v([UP, 0.75], [F, 0.8], [Lf, side * 0.25])); } // an open hand raised as she speaks, big enough to read from the courts
@@ -260,6 +262,8 @@ async function makeStatues() {
     const seats = t0 === 0 ? [[r * 0.72, r * 0.72, 315, 'hold'], [0, -r, 180, 'sip'], [-r * 0.72, -r * 0.72, 135, 'hold']] : [[r, 0, 270, 'sip'], [0, -r, 180, 'hold'], [-r, 0, 90, 'sip'], [0, r, 0, 'hold']];
     seats.forEach(([dx, dz, deg, how], k) => place(who(t0 + k + (t0 === 0 ? 1 : 0)), cx + dx, cz + dz, deg, how, i++)); t0++;
   }
+  // round 7b (the Player daemon: the middle floor reads empty beside 1E.1D): two stand at the top of the west steps, watching the ring
+  { const a = A('A-tea-watch'); if (a) { place('sect-woman-c', a.x - 0.2, a.z - 0.45, 100, 'stand', i++); place('sect-man-a', a.x + 0.1, a.z + 0.45, 80, 'standsip', i++); } }
   // the shrine: one meditating in the arch before the altar, two seated to the sides
   for (const [id, key] of [['A-shrine-1', 'sect-woman-c'], ['A-shrine-2', 'sect-man-a'], ['A-shrine-3', 'sect-woman-b']]) { const a = A(id); if (a) place(key, a.x, a.z, a.facing_deg, 'lotus', i++); }
   const pv = map.solids.filter(s => s.id.startsWith('pav-post')), pcx = pv.length ? (Math.min(...pv.map(s => s.x0)) + Math.max(...pv.map(s => s.x1))) / 2 : 3.4;
