@@ -56,6 +56,17 @@
     "from-dojo-west": "elder-shaman",
     "from-dojo-east": "elder-architect"
   },
+  "native_sheets": ["giver_teacher", "giver_spirit"],
+  "sheets": {"giver_teacher": "../calrunian-dojo/src16/GiverTeacherSect.png", "giver_spirit": "../calrunian-dojo/src16/GiverSpiritSect.png"},
+  "stamps": {
+    "giver_teacher": {"sheet": "giver_teacher", "x": 0, "y": 0, "w": 1, "h": 2, "over_rows": 1, "about": "the village teacher who walked The Forest Walk (calrunian-dojo/build_givers.py)"},
+    "giver_spirit": {"sheet": "giver_spirit", "x": 0, "y": 0, "w": 1, "h": 2, "over_rows": 1, "about": "a forest-edge spirit who needs a quest, drawn in water-teal light (calrunian-dojo/build_givers.py)"}
+  },
+  "givers": [
+    "The first two book quest givers (Wendell, bqp-giver-look-3, answer A, 2026-11-30: the AQAL quadrant a quest works in picks its giver). Quests are Mastering the Game of Allyship, Appendix B, parsed in src/lib/book-quests/. Their spoken lines are placeholders in heaven-sect-court.js until Wendell writes them.",
+    {"id": "giver-forest-walk", "label": "Village Teacher", "giver": "teacher", "quest": "forest-walk", "stamp": "giver_teacher", "at": [91, 60], "area": [89, 62, 5, 2]},
+    {"id": "giver-move-it", "label": "Forest Spirit", "giver": "spirit-needer", "quest": "gather-resources/2", "stamp": "giver_spirit", "at": [21, 4], "area": [17, 5, 5, 3]}
+  ],
   "exits": [
     {"id": "to-calrunian-dojo", "label": "Calrunian Dojo", "box": [46, 78, 4, 2], "exitUrl": "https://world.masteringallyship.com/_/global/world.masteringallyship.com/~/calrunian-dojo/calrunian-dojo.wam", "plaque_at": [39, 75]},
     {"id": "to-forest-edge", "label": "Forest Edge", "box": [17, 0, 3, 2], "exitUrl": "forest-edge.tmj", "built": false, "plaque_at": [20, 2]},

@@ -3,6 +3,7 @@ import type { PrismaClient } from '@prisma/client'
 import { dryLanes, beatLane, returnLapsed, unholdTicket, pushTicket } from './queue'
 import { LANE_WORKERS } from './lanes'
 import { openWakeWindow, wakePickup } from './wake'
+import { ROAD_STRANDS, nextStage, stageDraft } from './stage-road'
 
 /**
  * The orchestrator's tick (Wendell, 2026-11-19). It reads the Claude lane (ready tickets, live claims, the cooldown) and
@@ -143,6 +144,33 @@ export function deckEmptyDraft(now: Date) {
   }
 }
 
+/**
+ * The restock road (pass restock-road-ouroboros-2026-11-26, step 3). Reads the stage tickets again at filing time, files
+ * one stage for the first yes-strand with nothing open, and stays under the $5 day cap counted over every self-started ticket.
+ */
+async function fileStage(db: PrismaClient, now: Date): Promise<string | null> {
+  const since = new Date(now.getTime() - 24 * 60 * 60 * 1000)
+  const spent = await db.workTicket.findMany({
+    where: { lane: TICK_LANE, state: { in: ['ready', 'claimed', 'done', 'failed'] }, updatedAt: { gt: since },
+      OR: [{ title: { startsWith: NEXT_LOOK_PREFIX } }, { sourceKey: { startsWith: 'stage:' } }] },
+    select: { basis: true },
+  })
+  const spentUsd = spent.reduce((n, t) => n + costOf(t), 0)
+  const tickets = await db.workTicket.findMany({ where: { lane: TICK_LANE, sourceKey: { startsWith: 'stage:' } }, select: { sourceKey: true, state: true, result: true, createdAt: true } })
+  const nextLooks = await db.workTicket.findMany({ where: { lane: TICK_LANE, title: { startsWith: NEXT_LOOK_PREFIX }, state: { in: ['ready', 'claimed'] } }, select: { sourceKey: true } })
+  const busy = new Set(nextLooks.map(t => strandOf(t.sourceKey)).filter((s): s is string => !!s))
+  for (const { strand, start } of ROAD_STRANDS) {
+    if (busy.has(strand)) continue
+    const step = nextStage(strand, start, tickets)
+    if (!step || 'stop' in step) continue // a stop is posted as a stop card by the worker that sees the third redirect
+    const draft = stageDraft(strand, step.stage, step.round, now)
+    if (spentUsd + costOf(draft) > SELF_START_DAILY_CAP_USD) return null
+    const { ticket, created } = await pushTicket(db, draft)
+    if (created) return ticket.id
+  }
+  return null
+}
+
 export type TickResult = { fired: number; ready: number; live: number; reason: string; woke?: string; unheld?: string; filed?: string }
 
 export async function tick(db: PrismaClient, opts: { now?: Date; dry?: boolean } = {}): Promise<TickResult> {
@@ -171,6 +199,11 @@ export async function tick(db: PrismaClient, opts: { now?: Date; dry?: boolean }
       if (unheld) {
         await beatLane(db, 'tick', `idle: lifted "${unheld}"`, now)
         return { ...base, fired: 0, reason: 'lifted-next-look', unheld }
+      }
+      const road = await fileStage(db, now)
+      if (road) {
+        await beatLane(db, 'tick', `road: filed ${road}`, now)
+        return { ...base, fired: 0, reason: 'road-stage', filed: road }
       }
       // Level-triggered (research-restock-road-commons-2026-11-26): look at the state, not the last event. One open at a time.
       const open = await db.workTicket.findFirst({ where: { lane: TICK_LANE, sourceKey: { startsWith: 'deck-empty:' }, state: { in: ['ready', 'claimed', 'held'] } }, select: { id: true } })

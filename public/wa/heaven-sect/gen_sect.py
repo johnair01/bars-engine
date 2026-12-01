@@ -77,7 +77,7 @@ def desks_sheet():
 SHEET_DRAWN = {'@motes': motes_sheet, '@desks': desks_sheet}
 for name, rel in BASE['sheets'].items():
     im = SHEET_DRAWN[rel]() if rel in SHEET_DRAWN else Image.open(os.path.join(HERE, rel)).convert('RGBA')
-    sp, k = (T, 1) if name in BASE.get('native_sheets', []) else (SP, K)   # a native sheet is already drawn at 32 px (the sect looks)
+    sp, k = (T, 1) if name in BASE.get('native_sheets', []) + LEVEL.get('native_sheets', []) else (SP, K)   # a native sheet is already drawn at 32 px (the sect looks)
     im = im.crop((0, 0, im.width // sp * sp, im.height // sp * sp))
     big = im.resize((im.width * k, im.height * k), Image.NEAREST)
     for rc in BASE['recolor'].values():
@@ -142,6 +142,29 @@ if FH:
     tilesets[-1]['tiles'] = [{'id': i, 'animation': [{'tileid': j, 'duration': FH['frame_ms']} for j in js]} for i, js in _an.items()]
     LIT_ANIM = _an
 LG = lambda i: LIT_GID0 + i
+
+# ---- the quest mark: a 4-frame lantern-gold diamond that bobs and pulses over a giver who has a quest to give ----
+# Wendell on bqp-givers-build-look-1 (B): "We should have an animation that signals when a NPC has a quest available".
+# Drawn here, not taken from the pack. One tile, four frames; the level's script hides a giver's mark once that
+# player holds the quest.
+QM_GID0, QM_FRAMES = 0, []
+if LEVEL.get('givers'):
+    from PIL import ImageFilter
+    gold = hex_rgb(LEVEL.get('quest_mark_gold', '#ffbe46'))
+    _qm = Image.new('RGBA', (4 * T, T), (0, 0, 0, 0))
+    for f, (dy, halo) in enumerate(((0, 70), (-2, 110), (-4, 150), (-2, 110))):
+        cell = Image.new('RGBA', (T, T), (0, 0, 0, 0)); d = ImageDraw.Draw(cell)
+        cx, cy = T // 2, T // 2 + 2 + dy
+        glow = Image.new('RGBA', (T, T), (0, 0, 0, 0)); ImageDraw.Draw(glow).ellipse([cx - 13, cy - 13, cx + 13, cy + 13], fill=(*gold, halo))
+        cell.alpha_composite(glow.filter(ImageFilter.GaussianBlur(3)))
+        d.polygon([(cx, cy - 11), (cx + 8, cy), (cx, cy + 11), (cx - 8, cy)], fill=(*gold, 255), outline=(120, 70, 20, 255))
+        d.polygon([(cx, cy - 6), (cx + 3, cy), (cx, cy + 3), (cx - 3, cy)], fill=(255, 244, 210, 255))
+        _qm.alpha_composite(cell, (f * T, 0))
+    _qm.save(os.path.join(OUT, 'tiles/questmark.png'))
+    QM_GID0 = firstgid
+    add_sheet('questmark', _qm, 'tiles/questmark.png')
+    tilesets[-1]['tiles'] = [{'id': 0, 'animation': [{'tileid': j, 'duration': 160} for j in (0, 1, 2, 3)]}]
+QM_LAYERS = {}    # giver id -> layer data holding its mark
 
 def gid(sheet, x, y):
     s = sheets[sheet]; return s['gid0'] + y * s['cols'] + x
@@ -481,6 +504,20 @@ if PLC:
     zones.append((vl['label'], vx, vy, vw, vh, {'role': vl['id']}))
     must['Your Village: end of the road'] = (vx + vw - 1, vy + 1)
 
+# ---- book quest givers (bqp-giver-look-3, A: the quadrant a quest works in picks its giver) ----
+# Each giver stands on one square (head over it, feet blocked), keeps 2 squares clear round them, and has a named area
+# in front that the level's script reads: stepping in hears the giver, walking on costs nothing.
+for gv in LEVEL.get('givers', []):
+    if not isinstance(gv, dict): continue
+    gx, gy = gv['at']
+    ax, ay, aw, ah = gv['area']
+    if not can_stamp(gv['stamp'], gx, gy): problems.append(f'{gv["label"]}: square {gx},{gy} is taken')
+    stamp(gv['stamp'], gx, gy)
+    QM_LAYERS[gv['id']] = [0] * N; QM_LAYERS[gv['id']][I(gx, gy - 1)] = QM_GID0   # the mark floats over the head
+    keep(ax, ay, aw, ah)
+    zones.append((gv['label'], ax, ay, aw, ah, {'role': gv['id'], 'quest': gv['quest'], 'giver': gv['giver']}))
+    must[f'{gv["label"]}: before them'] = (gx, gy + 2)
+
 # ---- the grove: a border of pine, bamboo and broad trees, open at the exits; garden pieces in the gaps ----
 ring = []
 for x in range(0, W, 2): ring += [(x, 0), (x, H - 2)]
@@ -548,13 +585,14 @@ areas = [{'id': i + 1, 'name': name, 'type': 'area', 'x': x * T, 'y': y * T, 'wi
 layers = [tl(1, 'ground', L['ground']), tl(2, 'detail', L['detail']),
           tl(3, 'collisions', L['collisions'], [prop('collides', True)], visible=False),
           {'id': 4, 'name': 'floorLayer', 'type': 'objectgroup', 'x': 0, 'y': 0, 'opacity': 1, 'visible': True, 'draworder': 'topdown', 'objects': []}, tl(5, 'over1', L['over1']), tl(6, 'over2', L['over2']),
+          *[tl(60 + k, f'quest-{gid_}', data) for k, (gid_, data) in enumerate(QM_LAYERS.items())],
           tl(7, 'start', L['start'], visible=False),
           *[tl(9 + k, aid, data, [prop('startLayer', True)], visible=False) for k, (aid, data) in enumerate(arrivals.items())],
           {'id': 8, 'name': 'areas', 'type': 'objectgroup', 'x': 0, 'y': 0, 'opacity': 1, 'visible': True, 'draworder': 'topdown', 'objects': areas}]
 if FH:
     layers[4:4] = [tl(40, 'glow', L['glow'])] + [tl(41 + k - 1, f'lit{k}', LIT[k], visible=False) for k in sorted(LIT)]   # after floorLayer, before over1
 tmj = {'compressionlevel': -1, 'height': H, 'width': W, 'infinite': False, 'orientation': 'orthogonal', 'renderorder': 'right-down',
-       'tiledversion': '1.10.2', 'tileheight': T, 'tilewidth': T, 'type': 'map', 'version': '1.10', 'nextlayerid': 50 if FH else 9 + len(arrivals),
+       'tiledversion': '1.10.2', 'tileheight': T, 'tilewidth': T, 'type': 'map', 'version': '1.10', 'nextlayerid': (60 + len(QM_LAYERS)) if QM_LAYERS else 50 if FH else 9 + len(arrivals),
        'nextobjectid': len(areas) + 1, 'layers': layers, 'tilesets': tilesets,
        'properties': [prop('mapName', LEVEL['title']), *([prop('script', FH['script'])] if FH else []),
                       prop('mapDescription', 'The Heaven Sect, first 2D map: labelled meeting rooms and doors to other maps. Art: Ninja Adventure Asset Pack (Pixel-boy and AAA), CC0.'),
@@ -574,6 +612,7 @@ FRAME = int(opt('--frame', 0))     # picture only: which animation frame of the 
 
 def tile_img(g):
     if FH and LIT_GID0 and g >= LIT_GID0 and (g - LIT_GID0) in LIT_ANIM: g = LIT_GID0 + LIT_ANIM[g - LIT_GID0][FRAME % 4]
+    if QM_GID0 and g == QM_GID0: g = QM_GID0 + FRAME % 4
     for name, s in sorted(sheets.items(), key=lambda kv: -kv[1]['gid0']):
         if g >= s['gid0']:
             k = g - s['gid0']; x, y = k % s['cols'], k // s['cols']
@@ -604,6 +643,9 @@ for (x, y, tint) in people:                 # staff at their desks
     canvas.alpha_composite(tinted(monk, tint).crop((0, 3 * 64, 32, 4 * 64)), (x * T, y * T - 6 - 32))
 for name in ('over1', 'over2'):
     for i, g in enumerate(L[name]):
+        if g: canvas.alpha_composite(tile_img(g), ((i % W) * T, (i // W) * T))
+for data in QM_LAYERS.values():
+    for i, g in enumerate(data):
         if g: canvas.alpha_composite(tile_img(g), ((i % W) * T, (i // W) * T))
 canvas.convert('RGB').save(os.path.join(OUT, f'{MAP}-render.png'))
 seats = sum(len(v) for k, v in seats_at.items() if not k.endswith('-dais'))

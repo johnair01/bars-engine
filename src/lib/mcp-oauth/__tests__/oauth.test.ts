@@ -99,6 +99,69 @@ describe('client-ID metadata documents', () => {
   })
 })
 
+describe('ChatGPT client-ID metadata document', () => {
+  // Verbatim shape of https://chatgpt.com/oauth/client.json (2026-11-30): the singular field prefers private_key_jwt.
+  const CHATGPT_ID = 'https://chatgpt.com/oauth/client.json'
+  const CHATGPT_REDIRECT = 'https://chatgpt.com/connector_platform_oauth_redirect'
+  const chatgptDoc = (over: Record<string, unknown> = {}) => ({
+    client_id: CHATGPT_ID, client_uri: 'https://chatgpt.com/', redirect_uris: [CHATGPT_REDIRECT],
+    token_endpoint_auth_method: 'private_key_jwt', token_endpoint_auth_methods_supported: ['none', 'private_key_jwt'],
+    grant_types: ['authorization_code', 'refresh_token', 'urn:ietf:params:oauth:grant-type:jwt-bearer'], response_types: ['code'],
+    client_name: 'ChatGPT', token_endpoint_auth_signing_alg: 'RS256', jwks_uri: 'https://chatgpt.com/oauth/jwks.json', ...over,
+  })
+  const serve = (doc: Record<string, unknown>) => (async () => new Response(JSON.stringify(doc))) as unknown as typeof fetch
+
+  it('resolves: the plural list offers none, so the legacy private_key_jwt preference does not reject it', async () => {
+    const c = await resolveClient(CHATGPT_ID, serve(chatgptDoc()))
+    expect(c).toMatchObject({ clientId: CHATGPT_ID, name: 'ChatGPT', redirectUris: [CHATGPT_REDIRECT] })
+  })
+  it('resolves the callback-id document and its redirect', async () => {
+    const id = 'https://chatgpt.com/oauth/cb_123/client.json'
+    const r = 'https://chatgpt.com/connector/oauth/cb_123'
+    expect((await resolveClient(id, serve(chatgptDoc({ client_id: id, redirect_uris: [r] }))))?.redirectUris).toEqual([r])
+  })
+  it('still refuses a document that cannot use none', async () => {
+    expect(await resolveClient(CHATGPT_ID, serve(chatgptDoc({ token_endpoint_auth_methods_supported: ['private_key_jwt'] })))).toBeNull()
+    expect(await resolveClient(CHATGPT_ID, serve(chatgptDoc({ token_endpoint_auth_methods_supported: 'none' })))).toBeNull()
+    const { token_endpoint_auth_methods_supported: _drop, ...legacy } = chatgptDoc()
+    expect(await resolveClient(CHATGPT_ID, serve(legacy))).toBeNull() // singular only, and it is private_key_jwt
+    expect(await resolveClient(CHATGPT_ID, serve(chatgptDoc({ token_endpoint_auth_method: undefined, token_endpoint_auth_methods_supported: undefined })))).not.toBeNull()
+  })
+  it('still refuses a mismatched client_id and a non-https or fragment redirect', async () => {
+    expect(await resolveClient(CHATGPT_ID, serve(chatgptDoc({ client_id: 'https://evil.example/client.json' })))).toBeNull()
+    expect(await resolveClient(CHATGPT_ID, serve(chatgptDoc({ redirect_uris: ['http://chatgpt.com/cb'] })))).toBeNull()
+  })
+
+  it('runs the whole flow: authorize page, PKCE, resource, redirect check, token without a client assertion', async () => {
+    vi.stubGlobal('fetch', serve(chatgptDoc()))
+    try {
+      const url = (extra: Record<string, string> = {}) => authorizeUrl(CHATGPT_ID, { redirect_uri: CHATGPT_REDIRECT, scope: 'council', ...extra })
+      const page = await authorizeGet(new NextRequest(url()))
+      expect(page.status).toBe(200)
+      expect(await page.text()).toContain('Connect (read and write)')
+      // A redirect URI the document does not list is still refused, and nothing redirects.
+      const bad = await authorizeGet(new NextRequest(url({ redirect_uri: 'https://chatgpt.com/other' })))
+      expect(bad.status).toBe(400)
+      // PKCE is still required.
+      expect((await authorizeGet(new NextRequest(url({ code_challenge_method: 'plain' })))).headers.get('location')).toContain('error=invalid_request')
+      const request = /name="request" value="([^"]+)"/.exec(await (await authorizeGet(new NextRequest(url()))).text())![1]
+      const done = await authorizePost(form(`${ORIGIN}/api/mcp/oauth/authorize`, { request, decision: 'approve' }, { origin: ORIGIN }))
+      const back = new URL(done.headers.get('location')!)
+      expect(back.origin + back.pathname).toBe(CHATGPT_REDIRECT)
+      const tokenRes = await tokenPost(form(`${ORIGIN}/api/mcp/oauth/token`, {
+        grant_type: 'authorization_code', code: back.searchParams.get('code')!, code_verifier: VERIFIER, client_id: CHATGPT_ID,
+        redirect_uri: CHATGPT_REDIRECT, resource: `${ORIGIN}/api/mcp`,
+      }))
+      expect(tokenRes.status).toBe(200)
+      const t = (await tokenRes.json()) as { access_token: string; scope: string }
+      expect(t.scope).toBe('council')
+      expect((await mcp({ authorization: `Bearer ${t.access_token}` })).status).toBe(200)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})
+
 describe('the sign-in flow', () => {
   it('gives claude.ai a token that the MCP route accepts, and whoami names the player', async () => {
     const { tokenRes } = await fullFlow()

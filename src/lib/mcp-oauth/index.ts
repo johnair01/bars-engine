@@ -44,7 +44,7 @@ export function grantsOffered(scope: string | undefined | null): 'read' | 'both'
  * hint added to a writing tool cannot open it. A test keeps this list and the tools' hints in step.
  */
 export const READ_ONLY_TOOLS: readonly string[] = [
-  'read_rows', 'read_picture', 'list_pictures', 'list_tickets', 'pipeline_status', 'read_answers', 'pipeline_next',
+  'search_research', 'list_research_references', 'read_rows', 'find_records', 'read_picture', 'list_pictures', 'list_tickets', 'pipeline_status', 'read_answers', 'pipeline_next',
   'loop_checks', 'asset_brief', 'check_visible', 'asset_verify', 'list_open', 'canon_lookup', 'ontology_profile',
   'mechanic_eval', 'faces_lens', 'shaman_intake', 'read_live_file', 'list_live_files', 'list_books', 'book_quests',
   'whoami', 'show_look', 'ticket_check', 'graph_neighbors', 'frontier',
@@ -145,6 +145,19 @@ function privateHost(host: string): boolean {
 }
 
 /**
+ * This server's token endpoint takes public clients only (`none`, PKCE S256). A metadata document may still name other
+ * methods: ChatGPT's lists `none` and `private_key_jwt` and keeps `private_key_jwt` as the legacy singular preference.
+ * The client picks from the intersection of its own list and ours, so a document is acceptable when it can use `none`.
+ * The plural list governs when present; the singular field is read only when there is no plural list.
+ */
+function publicClientAllowed(doc: Record<string, unknown>): boolean {
+  const plural = doc.token_endpoint_auth_methods_supported
+  if (plural !== undefined) return Array.isArray(plural) && plural.includes('none')
+  const single = doc.token_endpoint_auth_method
+  return single === undefined || single === null || single === '' || single === 'none'
+}
+
+/**
  * Find a client from its client_id: either a client-ID metadata document (the id is an https URL whose JSON names that
  * same URL and its redirect URIs) or an id this server issued by registration.
  */
@@ -166,7 +179,7 @@ export async function resolveClient(clientId: string, fetcher: typeof fetch = fe
       const doc = JSON.parse(text) as Record<string, unknown>
       const uris = Array.isArray(doc.redirect_uris) ? doc.redirect_uris.filter((u): u is string => typeof u === 'string') : []
       if (doc.client_id !== clientId || uris.length === 0 || !uris.every(redirectUriAllowed)) return null
-      if (doc.token_endpoint_auth_method && doc.token_endpoint_auth_method !== 'none') return null
+      if (!publicClientAllowed(doc)) return null
       const name = typeof doc.client_name === 'string' && doc.client_name.trim() ? doc.client_name.trim().slice(0, 80) : url.hostname
       return { clientId, name, redirectUris: uris }
     } catch {

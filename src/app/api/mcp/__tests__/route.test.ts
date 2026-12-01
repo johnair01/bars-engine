@@ -82,6 +82,25 @@ const call = (name: string, args: Record<string, unknown>) => rpc('tools/call', 
 const payload = (r: Rpc) => JSON.parse(r.result?.content?.[0]?.text ?? '{}') as Record<string, unknown>
 
 describe('the board MCP server', () => {
+  it('advertises an attachment field and returns only linked private bytes as MCP image content', async () => {
+    const listed = await rpc('tools/list')
+    expect(listed.result?.tools).toContainEqual(expect.objectContaining({
+      name: 'publish_research_image', _meta: { 'openai/fileParams': ['file'] },
+    }))
+
+    const sha = createHash('sha256').update(PNG).digest('hex')
+    const docId = 'foundry-image-test'
+    docs.set(`records/${docId}`, { recordType: 'visual-reference', original: { sha } })
+    mem.files.set(`refs/${sha}`, PNG)
+    const plain = await call('read_picture', { sha })
+    expect(plain.result?.isError).toBe(true)
+    const unlinked = await call('read_picture', { namespace: 'private-reference', sha, docId: 'foundry-image-unknown' })
+    expect(unlinked.result?.isError).toBe(true)
+    const found = await call('read_picture', { namespace: 'private-reference', sha, docId })
+    expect(found.result?.content).toEqual([{ type: 'image', data: PNG.toString('base64'), mimeType: 'image/png' }])
+    docs.delete(`records/${docId}`)
+  })
+
   it('names why list_open could not read, instead of a blank 500', async () => {
     // The live server answered list_open with a blank 500 for weeks; every caller fell back to other tools and the
     // pile stayed invisible. The tool now says which read failed and still returns the parts it could reach.

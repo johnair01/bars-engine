@@ -36,11 +36,12 @@ the Plugin Creator form):**
 the six-faces skill from this server; the server's copy is canonical." If ChatGPT does not read MCP skills (unverified),
 the fallback is to have it call `faces_lens` and `canon_lookup`, which return the same lenses and canon.
 
-**Tool inventory (37):** read: read_rows, read_picture, list_pictures, list_tickets, pipeline_status, read_answers,
+**Tool inventory (40):** read: read_rows, read_picture, list_pictures, list_tickets, pipeline_status, read_answers,
 pipeline_next, loop_checks, asset_brief, check_visible, asset_verify, list_open, canon_lookup, ontology_profile,
-mechanic_eval, faces_lens, shaman_intake, read_live_file, list_live_files, list_books, book_quests, whoami, show_look.
+mechanic_eval, faces_lens, shaman_intake, read_live_file, list_live_files, list_books, book_quests, whoami, show_look,
+search_research, list_research_references.
 Write: post_rows, put_picture, post_board_docs, steer_ticket, close_ticket, put_content, post_ticket, close_read,
-close_say, put_live_files, revert_live_file, remove_live_file, answer_look, ask_look.
+close_say, put_live_files, revert_live_file, remove_live_file, answer_look, ask_look, publish_research_image.
 (`answer_look` and `ask_look` save Wendell's own answer; the model must not call them for him.)
 
 **Operating discipline for the plugin's instructions** (instructions, not security): read freely; post rows and
@@ -50,13 +51,25 @@ question; questions go on the board as rows, not into chat.
 
 ## Acceptance prompts
 
-- A: "Call whoami on the Council Board and list the tools you can see." Expect `signedInVia: oauth`, 37 tools.
+- A: "Call whoami on the Council Board and list the tools you can see." Expect `signedInVia: oauth`, 40 tools with a write grant.
 - B: "Call pipeline_status for strand <an existing strand> and paste the raw response." Expect real MCP output.
 - C: "Post one question row, id `cg-chatgpt-test-1`, pass `council-gateway-test`, lane `chatgpt-ios`, kind questions,
   with options yes and no. Then read_rows it back and call check_visible." Wendell authorizes in the same message.
   A malformed row should be refused by the server's validation.
 - D: "Generate a small image and store it with put_picture, then list_pictures." Unverified; see T008.
 - E: repeat A, B and C on the iPhone.
+
+## ChatGPT's client-ID metadata document (2026-11-30 fix)
+
+ChatGPT sends `client_id=https://chatgpt.com/oauth/client.json` (stable redirect `https://chatgpt.com/connector_platform_oauth_redirect`)
+or, for servers that do not return `iss`, `https://chatgpt.com/oauth/{callback_id}/client.json` with redirect
+`https://chatgpt.com/connector/oauth/{callback_id}`. This server does not advertise
+`authorization_response_iss_parameter_supported`, so expect the callback-id form. The document lists
+`token_endpoint_auth_methods_supported: ["none","private_key_jwt"]` and keeps `token_endpoint_auth_method: "private_key_jwt"`
+as the legacy singular preference. `resolveClient` used to reject any singular value other than `none`, which showed as
+"This client is not known. Its client_id did not resolve." It now follows OpenAI's rule: the plural list governs when
+present and must include `none` (this server's only method, so the intersection is `none`); the singular field is read
+only when there is no plural list. PKCE S256, the exact redirect URI match, `resource` and scopes are unchanged.
 
 ## Known limits
 
@@ -66,3 +79,17 @@ question; questions go on the board as rows, not into chat.
   the write tools, so ChatGPT may not ask first.
 - Claude and agents are unchanged: the council bearer token and existing `council` sign-ins keep full access.
 - Revoke by rotating `MCP_OAUTH_SECRET` (ends every sign-in, Claude's included).
+
+### Foundry visual references
+
+After the Gateway with the Foundry bridge is deployed, refresh the connector's tool list. Use
+`publish_research_image` with a write grant and a user-authorized image file. The host must supply a temporary
+HTTPS download URL on `oaiusercontent.com` or a subdomain and a file ID. A legacy inline generation ID alone
+cannot be downloaded by this tool. If the host cannot supply a file, the Council owner can select one or more
+originals at [/board/foundry-upload](https://bars-engine.vercel.app/board/foundry-upload).
+
+Use `search_research` with an ordinary-language query, or omit the query to list. Read the study with
+`read_rows` in the `records` collection. Use `list_research_references` for provenance and hashes, then
+call `read_picture` with `namespace: "private-reference"`, the returned reference ID as `docId`, and the
+desired `sha`. The response is an image content block. Originals above 3 MiB can be opened by the Council
+owner using the receipt's download path. The published image stays within 3 MiB.

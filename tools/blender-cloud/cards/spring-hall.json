@@ -1,0 +1,30 @@
+{
+ "name": "spring-hall",
+ "says": "A spring hall: the bathhouse and the infirmary beside the spring pool, each 10 m by 8 m with walls 3.6 m to the eave.",
+ "pieces": [
+  {
+   "kind": "hall",
+   "at": [
+    0,
+    0
+   ],
+   "w": 9,
+   "d": 7,
+   "ph": 2.9,
+   "stage": "full"
+  }
+ ],
+ "camera": {
+  "from": [
+   12,
+   19,
+   6
+  ],
+  "look": [
+   0,
+   0,
+   2.4
+  ],
+  "lens": 35
+ }
+}

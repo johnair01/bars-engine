@@ -1,5 +1,6 @@
 import 'server-only'
 import { db } from '@/lib/db'
+import { BODY_HEAD_CHARS, matchDocs, type DocHead, type DocMatch } from '@/lib/board/find-docs'
 
 export type Docs = Record<string, Record<string, Record<string, unknown>>>
 
@@ -72,6 +73,21 @@ export async function latestSource(board: string, collection: string, docId: str
   return row?.source ?? null
 }
 
+/**
+ * Find the latest documents of one collection by words in their id, title, path or body start. Reads only the small
+ * fields (never a whole document), so a collection of long records stays far under the 5 MB answer limit.
+ */
+export async function findDocs(board: string, collection: string,
+  opts: { query?: string; kind?: string; status?: string; limit?: number } = {}): Promise<DocMatch[]> {
+  const heads = await db.$queryRaw<DocHead[]>`
+    SELECT DISTINCT ON (doc_id) doc_id AS "docId", data->>'title' AS title, data->>'path' AS path,
+      data->>'kind' AS kind, data->>'status' AS status, left(data->>'body', ${BODY_HEAD_CHARS}::int) AS body,
+      received_at AS "receivedAt"
+    FROM board_saves WHERE board = ${board} AND collection = ${collection}
+    ORDER BY doc_id, received_at DESC, id DESC`
+  return matchDocs(heads, opts)
+}
+
 export async function lastPull(board: string) {
   return db.boardPull.findFirst({ where: { board }, orderBy: { at: 'desc' }, select: { at: true, record: true } })
 }
@@ -132,4 +148,48 @@ export async function settledSeq(board: string, now = Date.now()): Promise<numbe
   const r = await db.boardSave.findFirst({ where: { board, receivedAt: { lt: new Date(now - SETTLE_MS) } },
     orderBy: { seq: 'desc' }, select: { seq: true } })
   return r ? Number(r.seq) : 0
+}
+
+/** Current research records, including legacy drafts whose title is only in the Markdown body. */
+export async function findResearch(query: string, limit: number, offset: number) {
+  return db.$queryRaw<{ id: string; title: string; status: string | null; excerpt: string | null; score: number }[]>`
+    WITH heads AS (
+      SELECT DISTINCT ON (doc_id) doc_id, data
+      FROM board_saves WHERE board = 'council' AND collection = 'records'
+      ORDER BY doc_id, received_at DESC, id DESC
+    ), references_by_study AS (
+      SELECT data->>'researchId' AS study, string_agg(concat_ws(' ', data->>'title', data->>'classification',
+        data->>'strands', data->>'milestones', data->>'decisions'), ' ') AS terms
+      FROM heads WHERE data->>'recordType' = 'visual-reference' GROUP BY 1
+    ), studies AS (
+      SELECT doc_id,
+        coalesce(nullif(data->>'title', ''), nullif(ltrim(split_part(data->>'body', chr(10), 1), '# '), ''), doc_id) AS title,
+        data->>'status' AS status, data->>'body' AS body,
+        setweight(to_tsvector('english', concat_ws(' ', data->>'title', doc_id)), 'A')
+        || setweight(to_tsvector('english', concat_ws(' ', data->>'tags', data->>'strand', data->>'strands',
+             data->>'concepts', data->>'relatedConcepts', terms)), 'B')
+        || setweight(to_tsvector('english', coalesce(data->>'body', '')), 'C') AS document
+      FROM heads LEFT JOIN references_by_study ON study = doc_id
+      WHERE data->>'kind' = 'research' AND data->>'recordType' IS DISTINCT FROM 'visual-reference'
+    ), words AS (
+      SELECT to_tsquery('simple', coalesce(string_agg(quote_literal(word), ' | '), '')) AS query
+      FROM unnest(tsvector_to_array(to_tsvector('english', ${query}))) AS word
+    )
+    SELECT doc_id AS id, left(title, 300) AS title, status, left(body, 360) AS excerpt,
+      ts_rank(document, words.query) AS score
+    FROM studies CROSS JOIN words
+    WHERE ${query} = '' OR document @@ words.query
+    ORDER BY score DESC, lower(left(title, 300)), doc_id
+    LIMIT ${limit} OFFSET ${offset}`
+}
+
+export async function listResearchReferences(researchId: string, limit: number, offset: number) {
+  return db.$queryRaw<{ id: string; data: Record<string, unknown> }[]>`
+    SELECT doc_id AS id, data FROM (
+      SELECT DISTINCT ON (doc_id) doc_id, data FROM board_saves
+      WHERE board = 'council' AND collection = 'records'
+      ORDER BY doc_id, received_at DESC, id DESC
+    ) heads
+    WHERE data->>'recordType' = 'visual-reference' AND data->>'researchId' = ${researchId}
+    ORDER BY doc_id LIMIT ${limit} OFFSET ${offset}`
 }
