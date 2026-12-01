@@ -26,8 +26,7 @@ describe('offer (FR-013)', () => {
   it('returns the offer when the quest is active', async () => {
     db.customBar.findFirst.mockResolvedValueOnce(quest)
     const s = await getElderState('elder-shaman', null)
-    expect(s.offer?.title).toBe('Embodiment Exercise')
-    expect(s.offer?.bookWords).toBe('The book words.')
+    expect(s.offer?.sign).toBe('The Borrowed Stride')
     expect(s.accepted).toBe(false)
   })
   it('only ever asks for an active quest', async () => {
@@ -90,21 +89,24 @@ describe('accept and note (FR-014, FR-017, FR-018)', () => {
 
 describe('her lines (FR-008, FR-010)', () => {
   const card = cards['embodiment-exercise']
-  const all = [...card.call, ...card.return]
-  it('each line is under twelve words', () => {
-    for (const l of all) expect(l.split(/\s+/).length).toBeLessThan(12)
+  const all = [...Object.values(card.moves).flat(), ...card.return]
+  it('each line is under twelve words, the move under seventeen', () => {
+    for (const l of all) expect(l.split(/\s+/).length).toBeLessThan(17)
+    for (const l of [...card.moves.wakeUp, ...card.moves.cleanUp, ...card.return]) expect(l.split(/\s+/).length).toBeLessThan(12)
   })
   it('names no face and no "game master"', () => {
-    for (const l of [...all, card.sign, card.act, card.keep.line]) expect(l).not.toMatch(/game master|shaman|architect|challenger|regent|diplomat|sage/i)
+    for (const l of [...all, card.sign, card.keep.line]) expect(l).not.toMatch(/game master|shaman|architect|challenger|regent|diplomat|sage/i)
   })
   it('is marked agent-draft in data', () => {
     expect(cardStatus).toBe('agent-draft')
   })
-  it('the offer carries the card: sign, act and keep', async () => {
+  it('the offer carries the five moves and the keep, and never the book', async () => {
     db.customBar.findFirst.mockResolvedValueOnce(quest)
     const s = await getElderState('elder-shaman', null)
     expect(s.offer?.sign).toBe('The Borrowed Stride')
-    expect(s.offer?.act).toMatch(/five minutes/)
+    expect(Object.keys(s.offer!.moves)).toEqual(['wakeUp', 'openUp', 'cleanUp', 'growUp', 'showUp'])
+    expect(s.offer?.moves.showUp[0]).toMatch(/five minutes/)
     expect(s.offer?.keep.achievement).toBe('First Stride')
+    expect(JSON.stringify(s.offer)).not.toMatch(/book|The book words|Embodiment Exercise/i)
   })
 })

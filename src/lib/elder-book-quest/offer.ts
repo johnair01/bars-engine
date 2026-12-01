@@ -7,19 +7,16 @@
  */
 import { db } from '@/lib/db'
 import link from './link.json'
-import { cardFor, type KeepSlot } from '@/lib/book-quests/translate'
+import { cardFor, type KeepSlot, type Moves } from '@/lib/book-quests/translate'
 
 export type ElderOffer = {
   questId: string
-  title: string
-  /** The Calrunian sign, the card's name for the quest (translation grammar slot 1). */
+  /** The Calrunian sign, the card's name for the quest. The player never sees the book's title or words. */
   sign: string
-  /** Her call before Accept (slot 2), the act after Accept (slot 3), her return lines (slot 4). */
-  sectLines: string[]
-  act: string
+  /** The five moves in order: Wake Up, Open Up, Clean Up, Grow Up, Show Up (translation grammar R1). */
+  moves: Moves
   returnLines: string[]
   keep: KeepSlot
-  bookWords: string
 }
 
 export type ElderQuestState = {
@@ -69,13 +66,10 @@ export async function getElderState(elder: string, playerId: string | null): Pro
     quest && card
       ? {
           questId: quest.id,
-          title: quest.title,
           sign: card.sign,
-          sectLines: card.call,
-          act: card.act,
+          moves: card.moves,
           returnLines: card.return,
           keep: card.keep,
-          bookWords: quest.description,
         }
       : null
   if (!offer || !playerId) return { elder, offer, accepted: false, noteBarId: null, achievement: null }

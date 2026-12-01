@@ -2,8 +2,11 @@
 
 import { useCallback, useEffect, useState } from 'react'
 
+type MoveKey = 'wakeUp' | 'openUp' | 'cleanUp' | 'growUp' | 'showUp'
+const MOVE_LABEL: Record<MoveKey, string> = { wakeUp: 'Wake Up', openUp: 'Open Up', cleanUp: 'Clean Up', growUp: 'Grow Up', showUp: 'Show Up' }
+
 type State = {
-  offer: { title: string; sign: string; sectLines: string[]; act: string; returnLines: string[]; keep: { barTitle: string; achievement: string; line: string }; bookWords: string } | null
+  offer: { sign: string; moves: Record<MoveKey, string[]>; returnLines: string[]; keep: { barTitle: string; achievement: string; line: string } } | null
   accepted: boolean
   noteBarId: string | null
   achievement?: string | null
@@ -31,7 +34,6 @@ function writeDraft(elder: string, text: string) {
 
 export default function ElderQuestPanel({ elder, from }: { elder: string; from: 'elder' | 'quests' }) {
   const [state, setState] = useState<State | null>(null)
-  const [showBook, setShowBook] = useState(false)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -119,13 +121,9 @@ export default function ElderQuestPanel({ elder, from }: { elder: string; from: 
 
       {!state.accepted && (
         <>
-          <ul className="eq-lines">{offer.sectLines.map((l) => <li key={l}>{l}</li>)}</ul>
-          {showBook && <blockquote className="eq-book">{offer.bookWords}</blockquote>}
+          <Moves offer={offer} keys={['wakeUp', 'openUp']} />
           <div className="eq-actions">
-            <button className="eq-primary" onClick={accept} disabled={busy}>Accept</button>
-            <button className="eq-ghost" onClick={() => setShowBook((v) => !v)}>
-              {showBook ? 'Hide the book’s words' : 'Read the book’s words'}
-            </button>
+            <button className="eq-primary" onClick={accept} disabled={busy}>Teach me</button>
             <button className="eq-ghost" onClick={close}>Not today</button>
           </div>
         </>
@@ -133,8 +131,8 @@ export default function ElderQuestPanel({ elder, from }: { elder: string; from: 
 
       {state.accepted && !kept && (
         <>
-          <p className="eq-act"><span className="eq-act-tag">Your move</span>{offer.act}</p>
-          <ul className="eq-lines">{offer.returnLines.map((l) => <li key={l}>{l}</li>)}</ul>
+          <Moves offer={offer} keys={['cleanUp', 'growUp', 'showUp']} />
+          <ul className="eq-lines eq-return">{offer.returnLines.map((l) => <li key={l}>{l}</li>)}</ul>
           <label className="eq-label" htmlFor="eq-note">Write what changed</label>
           <textarea
             id="eq-note"
@@ -174,12 +172,24 @@ export default function ElderQuestPanel({ elder, from }: { elder: string; from: 
   )
 }
 
+function Moves({ offer, keys }: { offer: NonNullable<State['offer']>; keys: MoveKey[] }) {
+  return (
+    <div className="eq-moves">
+      {keys.map((k) => (
+        <section key={k} className={`eq-move eq-move-${k}`}>
+          <h2 className="eq-move-tag">{MOVE_LABEL[k]}</h2>
+          <ul className="eq-lines">{offer.moves[k].map((l) => <li key={l}>{l}</li>)}</ul>
+        </section>
+      ))}
+    </div>
+  )
+}
+
 const css = `
 .eq{min-height:100vh;box-sizing:border-box;padding:24px 16px 32px;background:#0a0908;color:#efe6d2;font-family:ui-rounded,Nunito,system-ui,sans-serif;max-width:520px;margin:0 auto}
 .eq-kicker{margin:0 0 4px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#d4a017}
 .eq-title{margin:0 0 16px;font-size:26px;line-height:1.2;color:#f6efdc}
 .eq-lines{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:8px;font-size:17px;line-height:1.4}
-.eq-book{margin:0 0 16px;padding:12px 14px;border-left:3px solid #b5651d;background:#15110d;font-size:15px;line-height:1.5;color:#e2d8c2}
 .eq-actions{display:flex;flex-direction:column;gap:10px;margin-top:8px}
 .eq-primary,.eq-ghost{min-height:48px;border-radius:10px;font-size:16px;font-family:inherit;cursor:pointer}
 .eq-primary{background:#d4a017;color:#0a0908;border:0;font-weight:700}
@@ -187,6 +197,12 @@ const css = `
 .eq-primary:disabled{opacity:.5;cursor:default}
 .eq-label{display:block;margin:4px 0 6px;font-size:15px;color:#d4a017}
 .eq-note{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #6b5a3a;background:#15110d;color:#f6efdc;font:inherit;font-size:16px;line-height:1.45}
+.eq-moves{display:grid;gap:14px;margin:0 0 16px}
+.eq-move{margin:0;padding:12px 14px;border-radius:10px;background:#15110d;border:1px solid #2a2218}
+.eq-move-showUp{background:#1d160d;border-color:#6b5a3a}
+.eq-move-tag{margin:0 0 6px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;font-weight:600;color:#d4a017}
+.eq-move .eq-lines{margin:0;font-size:16px}
+.eq-return{color:#e2d8c2}
 .eq-act{margin:0 0 16px;padding:12px 14px;border-radius:10px;background:#1d160d;border:1px solid #6b5a3a;font-size:17px;line-height:1.4;color:#f6efdc}
 .eq-act-tag{display:block;margin-bottom:4px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#d4a017}
 .eq-seal{margin:8px 0 12px;padding:20px 16px;border-radius:14px;text-align:center;background:radial-gradient(circle at 50% 0%,#3a2a0c,#15110d 70%);border:1px solid #d4a017}

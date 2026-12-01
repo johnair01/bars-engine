@@ -1,126 +1,287 @@
 {
   "status": "agent-draft",
-  "about": "Calrunian cards for book quests, drafted by an agent from the grammar in .specify/specs/elder-book-quest/translation-grammar.md. Not Wendell's words; his look finalises them. Each card keeps the source quest by id or title, so the book's own words stay one tap away.",
+  "about": "Calrunian cards for book quests, drafted by an agent from the grammar in .specify/specs/elder-book-quest/translation-grammar.md. Not Wendell's words; his look finalises them. `source` is internal: the player never sees the book. Each card is five moves in order: Wake Up, Open Up, Clean Up, Grow Up, Show Up.",
   "cards": {
     "embodiment-exercise": {
-      "source": { "book": "alter-ego-effect", "title": "Embodiment Exercise" },
+      "source": {
+        "book": "alter-ego-effect",
+        "title": "Embodiment Exercise"
+      },
       "sign": "The Borrowed Stride",
-      "call": [
-        "Pick one walker you admire.",
-        "Cross the Gate Court as them, five minutes.",
-        "Bring nothing. Your own feet are enough."
-      ],
-      "act": "Walk the Gate Court for five minutes as the walker you picked.",
+      "moves": {
+        "wakeUp": [
+          "You chose to learn the Borrowed Stride.",
+          "Walk as someone you admire. Notice what shifts."
+        ],
+        "openUp": [
+          "This gets you a bearing you can wear into any room."
+        ],
+        "cleanUp": [
+          "You need no costume and no practice run.",
+          "Walk the far edge of the court if eyes bother you."
+        ],
+        "growUp": [
+          "Start with five minutes, shoulders first.",
+          "Elders say: copy the walk before you copy the mood."
+        ],
+        "showUp": [
+          "Walk the Gate Court for five minutes as your chosen walker."
+        ]
+      },
       "return": [
         "Back already, walker.",
         "How did your steps change? Any answer counts."
       ],
-      "keep": { "barTitle": "The Borrowed Stride, first walk", "achievement": "First Stride", "line": "You walked it. The court keeps your mark." }
+      "keep": {
+        "barTitle": "The Borrowed Stride, first walk",
+        "achievement": "First Stride",
+        "line": "You walked it. The court keeps your mark."
+      }
     },
     "forest-walk": {
-      "source": { "appendixB": "forest-walk" },
+      "source": {
+        "appendixB": "forest-walk"
+      },
       "sign": "The Forest Walk",
-      "call": [
-        "After you try to help, stop for ten seconds.",
-        "Say aloud which daemon just walked in.",
-        "Naming it is the whole move."
-      ],
-      "act": "After your next try at helping, say the daemon's name aloud. One word.",
+      "moves": {
+        "wakeUp": [
+          "You chose to learn which daemon is driving.",
+          "Name it while it runs. That is the whole skill."
+        ],
+        "openUp": [
+          "Naming a daemon loosens its grip on your next move."
+        ],
+        "cleanUp": [
+          "You need no fix and no plan. Naming is enough.",
+          "If the answer is unclear, a guess counts."
+        ],
+        "growUp": [
+          "Each day, name your daemon after you tried to help.",
+          "Elders say: meet the daemon that arrives first."
+        ],
+        "showUp": [
+          "After your next try at helping, say the daemon's name aloud. One word."
+        ]
+      },
       "return": [
         "Which daemon walked in today?",
         "One line is plenty. Any name counts."
       ],
-      "keep": { "barTitle": "The Forest Walk, day one", "achievement": "Named One", "line": "You named it while it ran. The court keeps your mark." }
+      "keep": {
+        "barTitle": "The Forest Walk, day one",
+        "achievement": "Named One",
+        "line": "You named it while it ran. The court keeps your mark."
+      }
     },
     "shaman-read": {
-      "source": { "appendixB": "shaman-read" },
+      "source": {
+        "appendixB": "shaman-read"
+      },
       "sign": "Call the Weather",
-      "call": [
-        "Something charged will land on you soon.",
-        "Before you answer, name it: anger, fear, sadness, joy, neutral.",
-        "Name it quietly. The naming is the move."
-      ],
-      "act": "At your next charged moment, name the weather first, then answer.",
+      "moves": {
+        "wakeUp": [
+          "You chose to learn to read the weather in a room.",
+          "Anger, fear, sadness, joy or neutral: name which one runs."
+        ],
+        "openUp": [
+          "Naming the weather lets you choose what you offer next."
+        ],
+        "cleanUp": [
+          "You need not fix the weather. Only name it.",
+          "Name it quietly if saying it aloud feels too much."
+        ],
+        "growUp": [
+          "Try it on a small charge first, like a late reply.",
+          "Elders say: weather named is weather half-met."
+        ],
+        "showUp": [
+          "At your next charged moment, name the weather first, then answer."
+        ]
+      },
       "return": [
         "What was the weather? What did you offer after?",
         "One line counts."
       ],
-      "keep": { "barTitle": "Call the Weather, day one", "achievement": "Weather Reader", "line": "You read the weather before you spoke. The court keeps your mark." }
+      "keep": {
+        "barTitle": "Call the Weather, day one",
+        "achievement": "Weather Reader",
+        "line": "You read the weather before you spoke. The court keeps your mark."
+      }
     },
     "challengers-question": {
-      "source": { "appendixB": "challengers-question" },
+      "source": {
+        "appendixB": "challengers-question"
+      },
       "sign": "The Thirty-Second Pause",
-      "call": [
-        "Next time you feel the rush to react, stop.",
-        "Count thirty seconds. The pause is the move.",
-        "Then ask the question nobody is asking."
-      ],
-      "act": "Next time you feel the rush to react, wait thirty seconds first.",
+      "moves": {
+        "wakeUp": [
+          "You chose to learn the pause.",
+          "Count thirty seconds before you react. Then ask what nobody asks."
+        ],
+        "openUp": [
+          "The pause turns a reflex into a question worth asking."
+        ],
+        "cleanUp": [
+          "You need no perfect question. Any honest one works.",
+          "A pause that ends in silence still counts."
+        ],
+        "growUp": [
+          "Try the pause on small rushes first, like a text.",
+          "Elders say: the pause is the move."
+        ],
+        "showUp": [
+          "Next time you feel the rush to react, wait thirty seconds first."
+        ]
+      },
       "return": [
         "Did the pause change your question?",
         "Any pause counts. Say what you asked."
       ],
-      "keep": { "barTitle": "The Thirty-Second Pause, day one", "achievement": "Thirty Held", "line": "You held thirty seconds. The court keeps your mark." }
+      "keep": {
+        "barTitle": "The Thirty-Second Pause, day one",
+        "achievement": "Thirty Held",
+        "line": "You held thirty seconds. The court keeps your mark."
+      }
     },
     "regents-inventory": {
-      "source": { "appendixB": "regents-inventory" },
+      "source": {
+        "appendixB": "regents-inventory"
+      },
       "sign": "The Standing Ledger",
-      "call": [
-        "Take one page and one quiet session.",
-        "List what gives you standing here: access, ties, position.",
-        "The ledger starts with what you already hold."
-      ],
-      "act": "Take one page. Write the first five things that give you standing here.",
+      "moves": {
+        "wakeUp": [
+          "You chose to learn what gives you standing.",
+          "List access, ties and position you already hold."
+        ],
+        "openUp": [
+          "Seeing your standing lets you act from it with ease."
+        ],
+        "cleanUp": [
+          "You need no proof. The ledger starts with what you hold.",
+          "Five lines are plenty. Any number counts."
+        ],
+        "growUp": [
+          "Write for one quiet session, with one page.",
+          "Elders say: standing you can name is standing you can use."
+        ],
+        "showUp": [
+          "Take one page. Write the first five things that give you standing here."
+        ]
+      },
       "return": [
         "Show the court your first five.",
         "Any number counts."
       ],
-      "keep": { "barTitle": "The Standing Ledger, first page", "achievement": "Ledger Opened", "line": "Your ledger has a first page. The court keeps your mark." }
+      "keep": {
+        "barTitle": "The Standing Ledger, first page",
+        "achievement": "Ledger Opened",
+        "line": "Your ledger has a first page. The court keeps your mark."
+      }
     },
     "architects-blueprint": {
-      "source": { "appendixB": "architects-blueprint" },
+      "source": {
+        "appendixB": "architects-blueprint"
+      },
       "sign": "The Hidden Beam",
-      "call": [
-        "Every room has a beam nobody mentions.",
-        "Find the one assumption holding a situation up.",
-        "Name it to yourself first, exactly."
-      ],
-      "act": "Pick one situation. Write the assumption holding it up in one sentence.",
+      "moves": {
+        "wakeUp": [
+          "You chose to learn where a room hides its beam.",
+          "Every situation rests on one assumption nobody says."
+        ],
+        "openUp": [
+          "Naming the beam shows you where a situation can move."
+        ],
+        "cleanUp": [
+          "You need no certainty. Your best guess is enough.",
+          "Name it to yourself first, exactly."
+        ],
+        "growUp": [
+          "Each day, ask what holds one situation up.",
+          "Elders say: the quiet assumption bears the most weight."
+        ],
+        "showUp": [
+          "Pick one situation. Write the assumption holding it up in one sentence."
+        ]
+      },
       "return": [
         "What was the beam?",
         "One sentence counts. A wrong guess counts too."
       ],
-      "keep": { "barTitle": "The Hidden Beam, first find", "achievement": "Beam Found", "line": "You found a beam. The court keeps your mark." }
+      "keep": {
+        "barTitle": "The Hidden Beam, first find",
+        "achievement": "Beam Found",
+        "line": "You found a beam. The court keeps your mark."
+      }
     },
     "diplomats-bridge": {
-      "source": { "appendixB": "diplomats-bridge" },
+      "source": {
+        "appendixB": "diplomats-bridge"
+      },
       "sign": "The Open Door",
-      "call": [
-        "Choose one situation this week.",
-        "Go in asking what the other person sees.",
-        "Leave the winning at the door."
-      ],
-      "act": "Go into one situation and ask one question about the other side's view.",
+      "moves": {
+        "wakeUp": [
+          "You chose to learn to enter a room and listen.",
+          "Go in asking what the other person sees."
+        ],
+        "openUp": [
+          "Asking first turns a standoff into a place to meet."
+        ],
+        "cleanUp": [
+          "You need no strategy. One question is enough.",
+          "Leave the winning at the door."
+        ],
+        "growUp": [
+          "Pick a low-stakes room for your first try.",
+          "Elders say: the question matters more than the answer."
+        ],
+        "showUp": [
+          "Go into one situation and ask one question about the other side's view."
+        ]
+      },
       "return": [
         "What did you learn on the other side?",
         "One line counts, even a small one."
       ],
-      "keep": { "barTitle": "The Open Door, first visit", "achievement": "Door Opened", "line": "You went in to learn. The court keeps your mark." }
+      "keep": {
+        "barTitle": "The Open Door, first visit",
+        "achievement": "Door Opened",
+        "line": "You went in to learn. The court keeps your mark."
+      }
     },
     "sages-principle": {
-      "source": { "appendixB": "sages-principle" },
+      "source": {
+        "appendixB": "sages-principle"
+      },
       "sign": "The Game Beneath",
-      "call": [
-        "Every room runs a game.",
-        "Before you speak, name it: power, strategy, harmony.",
-        "Name it silently. Then speak."
-      ],
-      "act": "Walk into your next room and name its game before you speak.",
+      "moves": {
+        "wakeUp": [
+          "You chose to learn to see the game in a room.",
+          "Name it before you speak: power, strategy or harmony."
+        ],
+        "openUp": [
+          "Seeing the game lets you choose your move within it."
+        ],
+        "cleanUp": [
+          "You need no verdict. A guess at the game is enough.",
+          "Name it silently if the room is tense."
+        ],
+        "growUp": [
+          "Name the game in three rooms this week.",
+          "Elders say: the game you see changes the one you play."
+        ],
+        "showUp": [
+          "Walk into your next room and name its game before you speak."
+        ]
+      },
       "return": [
         "Which game was running?",
         "One word counts."
       ],
-      "keep": { "barTitle": "The Game Beneath, day one", "achievement": "Game Named", "line": "You saw the game before you spoke. The court keeps your mark." }
+      "keep": {
+        "barTitle": "The Game Beneath, day one",
+        "achievement": "Game Named",
+        "line": "You saw the game before you spoke. The court keeps your mark."
+      }
     }
   }
 }

@@ -7,16 +7,30 @@ describe('Calrunian translation grammar', () => {
     it(`${id} passes the lint`, () => expect(lintCard(id, card)).toEqual([]))
   }
   it('holds the eight quests the Elder and the givers can offer', () => expect(Object.keys(cards)).toHaveLength(8))
-  it('the lint catches book voice', () => {
+  it('the lint catches book voice, face names and a card that points to its book', () => {
+    const base = cards['embodiment-exercise']
     const bad: CalrunianCard = {
-      ...cards['embodiment-exercise'],
+      ...base,
       sign: 'Shaman Journal',
-      act: 'Reflect on your journey and identify insights about yourself over the next several weeks of your whole living.',
+      moves: {
+        ...base.moves,
+        wakeUp: ['The book says to reflect on your journey.', 'Read chapter two first.'],
+        showUp: ['Reflect on your journey and identify insights about yourself over the next several weeks of your whole living.'],
+      },
     }
     const found = lintCard('bad', bad).join('\n')
-    expect(found).toMatch(/face word "shaman"/)
-    expect(found).toMatch(/"reflect"/)
+    expect(found).toMatch(/clunky word "shaman"/)
+    expect(found).toMatch(/word "reflect"/)
+    expect(found).toMatch(/word "book"/)
+    expect(found).toMatch(/word "chapter"/)
     expect(found).toMatch(/over 16 words/)
     expect(found).toMatch(/names nothing/)
+    expect(found).toMatch(/You chose to learn/)
+  })
+  it('every card runs the five moves, and the Elders advise inside Grow Up', () => {
+    for (const c of Object.values(cards)) {
+      expect(Object.keys(c.moves)).toEqual(['wakeUp', 'openUp', 'cleanUp', 'growUp', 'showUp'])
+      expect(c.moves.growUp[1]).toMatch(/^Elders say:/)
+    }
   })
 })
