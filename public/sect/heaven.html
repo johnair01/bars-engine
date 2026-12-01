@@ -47,7 +47,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { heightAt, ROUTE, P, COURTS, FAR_ROAD, WATCH } from './heaven/layout.js';
+import { heightAt, ROUTE, P, COURTS, FAR_ROAD, WATCH, BLENDER_PLACES } from './heaven/layout.js';
 import { terrain, court, places, forest, routePosts, axisMarks, interiors, floors, colliders, GREAT } from './heaven/world.js';
 import { ANCHOR_VIEW } from './heaven/anchor.js';
 import { farLand } from './heaven/far.js';
@@ -55,7 +55,7 @@ import { people } from './heaven/people.js';
 import { avatar, step, groundAt } from './heaven/walk.js';
 import { atmosphere, placeSun } from './heaven/atmo.js';
 import { CREST_STAIR, stairTread, TREAD } from './heaven/crag.js';
-import { cultWalker, GAIT } from './cult/cultwalk.js';
+import { cultWalker } from './cult/cultwalk.js';
 import { cameraRig, MOVE, touchStick, forgetKeysOnBlur } from './heaven/move.js';
 import { wayColliders } from './heaven/crag.js';
 import { traineeWalk } from './heaven/trainee.js';
@@ -93,6 +93,14 @@ routePosts(S);
 const draco = new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/gltf/');
 const gl = new GLTFLoader().setDRACOLoader(draco);
 const load = f => gl.loadAsync('./heaven/models/' + f).then(g => { g.scene.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } }); return g.scene; });
+// Blender-built places (layout.js BLENDER_PLACES): stand each GLB where world.js tagged its three.js twin, hide the twin's meshes.
+// ?blender=0 keeps the three.js pieces. Colliders are world.js's, untouched.
+if (Q.get('blender') !== '0') for (const bp of BLENDER_PLACES) {
+  const twins = []; S.traverse(o => { if (o.userData.place === bp.place) twins.push(o); });
+  if (!twins.length) continue;
+  load(bp.file).then(g => { for (const twin of twins) { const c = twins.length > 1 ? g.clone(true) : g; twin.updateWorldMatrix(true, false); c.position.copy(twin.position); c.rotation.copy(twin.rotation); c.rotation.y += (bp.turn || 0) * Math.PI / 180; twin.parent.add(c); twin.visible = false; c.userData.place = bp.place + ':blender'; } }).catch(e => console.warn('Blender place failed, three.js piece kept:', bp.file, e.message));
+}
+
 const models = Promise.all(['Stone_Fire_Pit.glb', 'Ceramic_Pot.glb', 'Antique_Ceramic_Vase_01.glb', 'Japanese_Stone_Lantern.glb'].map(load)).then(([pit, pot, vase, lan]) => {
   const elder = interiors.find(r => r.key === 'elder');
   if (elder) {
@@ -124,7 +132,7 @@ const A = avatar(S);
 // cultivation figure walking with planted feet (cult/cultwalk.js), one step per tread on the pilgrim stair.
 let dressAll = null, walker = null;
 const ready = people(S, gl, { court: GREAT.G }).then(f => { dressAll = f; }).catch(e => console.warn('people', e));
-const walking = cultWalker(S, A, { groundAt, tread: stairTread, stepOn: (x, z) => stairTread(x, z) ? TREAD : GAIT.step })
+const walking = cultWalker(S, A, { groundAt })
   .then(w => { walker = w; return w; }).catch(e => { console.warn('cultivation figure', e); A.children.forEach(c => { c.visible = true; }); });
 // The belly glow (cultivated character T008): the signed-in player's sheet count from the passport, brighter by layer, one
 // pulse when a layer opened since the figure was last here. A guest, or a passport with no sheet yet, shows the faint ember.
@@ -292,7 +300,7 @@ function shot(name) {
   rig.free = true; cam.position.copy(w(ANCHOR_VIEW.cam)); orbit.target.copy(w(ANCHOR_VIEW.look)); orbit.update();
   hud.where.textContent = 'The great court'; hud.what.textContent = 'Inside the gate, at eye height, looking up the court to the hall.'; input.target = null;
 }
-window.heaven = { belly: () => belly, introspect: on => belly?.introspect(on), rig, input, MOVE, simulate, manual: false, walking, walker: () => walker, walkToWatch, walkToCrest, roadLeg: () => roadLeg, stopWalk: () => { roadLeg = -1; input.target = null; }, shot, ready, jump, enter, A, cam, orbit, models, topCam: top, setTop: v => { if (v !== topView) document.getElementById('topBtn').click(); }, sun, fog };
+window.heaven = { belly: () => belly, introspect: on => belly?.introspect(on), rig, input, MOVE, simulate, R, S, /* robe-run-1: robecheck.js renders its own close camera */ manual: false, walking, walker: () => walker, walkToWatch, walkToCrest, roadLeg: () => roadLeg, stopWalk: () => { roadLeg = -1; input.target = null; }, shot, ready, jump, enter, A, cam, orbit, models, topCam: top, setTop: v => { if (v !== topView) document.getElementById('topBtn').click(); }, sun, fog };
 requestAnimationFrame(frame);
 if (TRAINEE) traineeWalk({ S, A, cam, orbit, rig, input, ready, walking, stop: Q.get('stop'), hooks: frameHooks, people: () => dressAll, walker: () => walker }).catch(e => console.warn('trainee walk', e));
 </script>

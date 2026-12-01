@@ -258,7 +258,7 @@ async function main() {
     }
   }
 
-  console.log(`\n${accepted.length} file(s) copied to public/wa/woka/sorceress/. Next: npm run wa:assets to rebuild the layer catalog, then deploy bars-engine.`)
+  console.log(`\n${accepted.length} file(s) copied to public/wa/woka/sorceress/. Next: add their entries to public/wa/woka/layers/catalog.json, then deploy bars-engine.`)
 }
 
 main().catch((err) => {

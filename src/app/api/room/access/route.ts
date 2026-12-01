@@ -17,8 +17,7 @@ import {
   loadWokaCatalog,
   requestedTextureIds,
   resolveRequestedCharacter,
-  resolveWokaForPlayer,
-  resolveWokaLayersForPlayer,
+  resolvePlayerLook,
   wokaDetail,
 } from '@/lib/wa/woka'
 
@@ -94,9 +93,8 @@ export async function GET(request: NextRequest) {
 
   const catalog = loadWokaCatalog()
   const layers = loadWokaLayerCatalog()
-  const layerLook = resolveWokaLayersForPlayer(layers, player.avatarConfig)
-  const look = layerLook ? null : resolveWokaForPlayer(catalog, player.avatarConfig)
-  const textures = layerLook ?? (look ? [look] : [])
+  // Always sect parts: an old monk look or a preset sheet opens as the sect disciple that replaced it.
+  const textures = resolvePlayerLook(layers, player.avatarConfig) ?? []
   const tags = tagsForPlayer(player)
   const canEdit = canEditForPlayer(player)
 

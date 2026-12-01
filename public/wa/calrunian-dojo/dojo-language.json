@@ -4,6 +4,7 @@
  "owner_note": "The map in map-storage is owned by the WorkAdventure map editor: it is edited in the client, and the editor writes the .tmj and the .wam. This language stays the contract for the art and the room rules; gen_dojo.py is a seeder, not the source of truth.",
  "src_px": 16,
  "scale": 2,
+ "native_sheets": ["yun"],
  "sheets": {
   "house": "src16/TilesetHouse.png",
   "nature": "src16/TilesetNature.png",
@@ -11,7 +12,7 @@
   "element": "src16/TilesetElement.png",
   "ifloor": "src16/TilesetInteriorFloor.png",
   "wall": "src16/TilesetWallSimple.png",
-  "yun": "src16/MasterSheet.png"
+  "yun": "src16/YunSect.png"
  },
  "recolor": {
   "about": "The one banner drawn in purple is redrawn in the water element's colours from public/ui/tokens.css (--ui-water #1a3a5c, --ui-water-glow #1a7a8a); the aesthetic contract allows no invented purples.",
@@ -113,6 +114,50 @@
      4
     ]
    }
+  },
+  "soil": {
+   "sheet": "floor",
+   "tiles": [
+    [
+     1,
+     8
+    ],
+    [
+     6,
+     9
+    ],
+    [
+     1,
+     8
+    ],
+    [
+     6,
+     9
+    ]
+   ],
+   "about": "tilled earth: plain furrowed brown, laid as a rectangular bed so a plot reads at a glance"
+  },
+  "dirt": {
+   "sheet": "floor",
+   "tiles": [
+    [
+     1,
+     8
+    ],
+    [
+     6,
+     9
+    ],
+    [
+     1,
+     8
+    ],
+    [
+     6,
+     9
+    ]
+   ],
+   "about": "plain furrowed earth for the village path"
   }
  },
  "stamps": {
@@ -295,9 +340,9 @@
    "x": 0,
    "y": 0,
    "w": 1,
-   "h": 1,
-   "over_rows": 0,
-   "about": "Master Yun, standing, facing the floor"
+   "h": 2,
+   "over_rows": 1,
+   "about": "Master Yun at the tall 32x64 size, standing, facing the floor; the head tile draws over the player"
   },
   "torii": {
    "sheet": "house",
@@ -308,6 +353,63 @@
    "over_rows": 2,
    "collide": false,
    "about": "a sect gate; walkers pass under it (same piece as ../heaven-sect/sect-base.json)"
+  },
+  "sprout": {
+   "sheet": "nature",
+   "x": 8,
+   "y": 10,
+   "w": 1,
+   "h": 1,
+   "over_rows": 0,
+   "collide": false,
+   "about": "a young leafy sprout in a plot"
+  },
+  "sprout_b": {
+   "sheet": "nature",
+   "x": 9,
+   "y": 10,
+   "w": 1,
+   "h": 1,
+   "over_rows": 0,
+   "collide": false
+  },
+  "cabbage": {
+   "sheet": "nature",
+   "x": 10,
+   "y": 9,
+   "w": 1,
+   "h": 1,
+   "over_rows": 0,
+   "collide": false,
+   "about": "a ripe cabbage"
+  },
+  "pumpkin": {
+   "sheet": "nature",
+   "x": 9,
+   "y": 9,
+   "w": 1,
+   "h": 1,
+   "over_rows": 0,
+   "collide": false,
+   "about": "a ripe pumpkin"
+  },
+  "notice_board": {
+   "sheet": "element",
+   "x": 0,
+   "y": 2,
+   "w": 2,
+   "h": 1,
+   "over_rows": 0,
+   "about": "a wooden board with a paper pinned to it: the mission board"
+  },
+  "notice_shelf": {
+   "sheet": "element",
+   "x": 7,
+   "y": 0,
+   "w": 1,
+   "h": 2,
+   "over_rows": 0,
+   "about": "the pigeonhole shelf in the middle of the mission board, one slot for each mission"
   }
  },
  "rules": {
@@ -315,6 +417,20 @@
   "corridor_min": 3,
   "door_min": 2,
   "clear_round_npc": 2
+ },
+ "first_hour": {
+  "about": "First-hour slice (pass wa-first-hour-1_2026-11-25). A derived sheet \"lit\" is drawn by gen_dojo.py: the paper lantern at the gate (flame flicker, a 3x3 glow that breathes), and per stance banner a lit banner with a pulsing gold halo and a pulsing pool. Light is animation (Tiled tile animation, 4 frames), not a recolour (Wendell, wfh-first-slice-look-1). One hidden layer per panel (lit1..lit6) holds that panel lit; dojo.js shows the layer for a player when they stand in the matching Stance area, and keeps it in their persisted state. Gold is the lantern gold of the Lantern Walk notices.",
+  "gold": "#ffbe46",
+  "panel_xs": [
+   13,
+   16,
+   19,
+   24,
+   27,
+   30
+  ],
+  "stand_y": 6,
+  "frame_ms": 180
  },
  "doors": {
   "about": "Doors out of the dojo to rooms of the Heaven Sect court (Wendell, 2026-11-25: doors off the existing dojo to the new rooms). Each door is an exit area with a wooden plaque in the sect's plaque style (../heaven-sect/sect-base.json); the court lands the walker outside the named room (its arrivals list). A torii door is a gate in the lawn at [x, y]; a hall door is the step in front of an existing hall, w squares wide.",
@@ -363,5 +479,79 @@
     "arrive": "from-dojo-east"
    }
   ]
+ },
+ "places": {
+  "about": "The dojo's three places (Wendell, 2026-11-29: chh-slice-look-1 answer B, then in chat): the dojo is the shared commons; each player's own nook, farm and village are their own instances, reached from here, not drawn in it. So the plots are the COMMUNITY GARDEN that everyone here tends together, the mission board is shared, and the village path is the road to YOUR village (a per-player instance, not built, so no exit yet). Laid out only: nothing a player makes lives in them yet. Each has a wooden plaque and a named area with a role.",
+  "farm": {
+   "label": "Community Garden",
+   "id": "community-garden",
+   "plots": [
+    [
+     2,
+     3
+    ],
+    [
+     7,
+     3
+    ],
+    [
+     2,
+     6
+    ],
+    [
+     7,
+     6
+    ],
+    [
+     2,
+     9
+    ],
+    [
+     7,
+     9
+    ]
+   ],
+   "plot_w": 3,
+   "plot_h": 2,
+   "plaque_at": [
+    3,
+    11
+   ],
+   "state": {
+    "2,3": "ripe",
+    "7,3": "young",
+    "2,6": "young",
+    "7,6": "empty",
+    "2,9": "empty",
+    "7,9": "empty"
+   },
+   "about": "Six shared plots on the west lawn, tended by whoever is in the dojo (multiplayer). Ripe, young or empty is picture only; no state is kept yet. A player's own farm is a separate instance."
+  },
+  "mission_board": {
+   "label": "Mission Board",
+   "id": "mission-board",
+   "at": [
+    28,
+    21
+   ],
+   "plaque_at": [
+    28,
+    19
+   ],
+   "about": "A notice board in the courtyard, east of the dojo door: two boards and a pigeonhole shelf between them. Standing before it will list the missions allies take on."
+  },
+  "village_path": {
+   "label": "Your Village",
+   "id": "your-village",
+   "x0": 36,
+   "x1": 43,
+   "y0": 19,
+   "y1": 21,
+   "torii_at": [
+    39,
+    19
+   ],
+   "about": "A dirt road from the courtyard's east corner under a torii to the player's own village, a per-player instance. Not built, so the road has no exit yet."
+  }
  }
 }

@@ -23,20 +23,26 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { givenToken, tokenMatches } from '@/lib/council/token'
-import { oauthConfigured, resourceMetadataUrl, verifyAccessToken } from '@/lib/mcp-oauth'
+import { oauthConfigured, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
 import { createHash } from 'node:crypto'
 import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
-import { steerTicket } from '@/lib/work/queue'
-import { latestDoc } from '@/lib/board/store'
+import { closeTicket, steerTicket } from '@/lib/work/queue'
+import { postChatTicket } from '@/lib/work/chat-ticket'
+import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
+import { findDocs, findResearch, latestDoc, listResearchReferences } from '@/lib/board/store'
+import type { DocMatch } from '@/lib/board/find-docs'
+import { FoundryInputError, publishFoundryImage, verifiedReference } from '@/lib/board/foundry-images'
+import { readFoundryAttachment } from '@/lib/board/foundry-attachments'
 import { decodePicture, valueAt } from '@/lib/board/pictures'
 import { checkVisible, listOpen, readAnswers } from '@/lib/board/mcp-reads'
 import { closeRead, closeSay } from '@/lib/close/chat'
 import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, readLookResource, showLook, type AppResult }
   from '@/lib/board/look-app/look'
 import { isText, listLiveFiles, livePathError, liveUrl, putLiveFile, readLiveFile, removeLiveFile, revertLiveFile, type PutResult } from '@/lib/live/store'
-import { listPictures, liftInlinePictures, readPictureBytes, shaFromUrl, storePicture, type StoredPicture }
+import { MAX_PICTURE_BYTES, listPictures, liftInlinePictures, readPictureBytes, shaFromUrl, storePicture, type StoredPicture }
   from '@/lib/board/picture-store'
 import { listSkills, readSkillFile, skillEntry, parseSkillUri, SERVED } from '@/lib/mcp/skills'
+import { bookQuests, listBooks } from '@/lib/mcp/book-quests'
 import {
   assetBrief, canonBlock, evaluateMechanic, faceLens, nextLines, ontologyProfile, pipelineNext, pipelineStatus,
   readLoop, refusalLines, statusLines, verifyRound,
@@ -46,7 +52,7 @@ export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
 const SERVER_NAME = 'council-board'
-const SERVER_VERSION = '1.8.0'
+const SERVER_VERSION = '1.10.0'
 const MAX_LIVE_FILES = 50
 /** 2026-07-28 is stateless: each request names its version in `_meta`. The older three still open with `initialize`. */
 const MODERN_VERSIONS = ['2026-07-28']
@@ -59,7 +65,7 @@ const NO_STORE = { 'Cache-Control': 'no-store' }
 const MAX_ROWS = 100
 const MAX_IDS = 50
 const MAX_DOCS = 50
-const DESIGN_FACES = ['shaman', 'architect', 'challenger', 'regent', 'diplomat', 'sage']
+const DESIGN_FACES = ['shaman', 'challenger', 'regent', 'architect', 'diplomat', 'sage']
 const BOARD_DOC_COLLECTIONS = new Set(['lists', 'steps', 'contacts', 'shows', 'records'])
 
 type RpcId = string | number | null
@@ -147,6 +153,75 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   {
+    name: 'search_research',
+    title: 'List or search Council research',
+    description: 'Discover research by ordinary-language terms in titles, text, tags, strands and related concepts. Omit query to list. Read a result with read_rows, collection records.',
+    inputSchema: {
+      type: 'object',
+      properties: { query: { type: 'string', maxLength: 300 }, limit: { type: 'integer', minimum: 1, maximum: 50 }, offset: { type: 'integer', minimum: 0 } },
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'list_research_references',
+    title: 'List research visual references',
+    description: 'Read the attached visual references, provenance and hashes for a research record. Call read_picture with namespace private-reference, the reference ID as docId, and the published or original SHA-256.',
+    inputSchema: {
+      type: 'object',
+      properties: { researchId: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 50 }, offset: { type: 'integer', minimum: 0 } },
+      required: ['researchId'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'publish_research_image',
+    title: 'Publish an authorized research image attachment',
+    description: 'After the user authorizes publication, preserve one attached PNG, JPEG, GIF or WebP as a private Council visual reference linked to an existing research record. Use the Council owner upload page if the file is unavailable to the host.',
+    _meta: { 'openai/fileParams': ['file'] },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        file: {
+          type: 'object',
+          properties: { file_id: { type: 'string' }, download_url: { type: 'string' }, mime_type: { type: 'string' }, file_name: { type: 'string' } },
+          required: ['file_id', 'download_url'],
+        },
+        researchId: { type: 'string' },
+        title: { type: 'string' },
+        source: { type: 'string', description: 'Original author or generation identifier and originating thread or work.' },
+        classification: { type: 'string' },
+        role: { type: 'string', enum: ['overview', 'detail', 'reference'] },
+        overviewReferenceId: { type: 'string', description: 'Required for a detail. Use the overview reference ID for the same research.' },
+        expectedOriginalSha: { type: 'string' },
+        strands: { type: 'string', description: 'Comma-separated strand IDs.' },
+        milestones: { type: 'string', description: 'Comma-separated milestone IDs.' },
+        decisions: { type: 'string', description: 'Comma-separated decision IDs.' },
+      },
+      required: ['file', 'researchId', 'title', 'source', 'classification', 'role'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  },
+  {
+    name: 'find_records',
+    title: 'Find board documents by words',
+    description: 'Find documents when you do not hold the exact id: search a collection (`records` unless given) by words '
+      + 'from the title, id, path or body, such as a title typed whole. Every word must match. Answers the id, title, kind, '
+      + 'status, path and a short snippet for each hit, best first; read the whole document with read_rows and that id. '
+      + 'Filter by kind or status, or give no query to list the newest. For research with tags, strands and visual '
+      + 'references, use search_research.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Words from the title, id, path or body, e.g. `foundry inheritance sit stand`.' },
+        collection: { type: 'string', description: 'The collection to search, `records` unless given.' },
+        kind: { type: 'string', description: 'Only documents of this kind, e.g. `research`.' },
+        status: { type: 'string', description: 'Only documents with this status, e.g. `draft`.' },
+        limit: { type: 'integer', minimum: 1, maximum: 100, description: 'Most hits to answer; 20 unless given.' },
+      },
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
     name: 'put_picture',
     title: 'Store a board picture',
     description: 'Store one picture under its sha256 and answer the link the board serves it at: '
@@ -177,8 +252,9 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
+        namespace: { type: 'string', enum: ['stills', 'private-reference'], description: 'Use private-reference for a Foundry receipt hash.' },
         sha: { type: 'string', description: 'The sha256, or the board URL that names it.' },
-        docId: { type: 'string', description: 'A row or step whose field holds the picture.' },
+        docId: { type: 'string', description: 'A row or step ID, or the visual reference ID when namespace is private-reference.' },
         field: { type: 'string', description: 'The field that holds it, e.g. `still`.' },
         collection: { type: 'string', description: '`rows` unless given.' },
         type: { type: 'string', description: 'The mime type, when the store does not hold one.' },
@@ -372,6 +448,75 @@ const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
+    name: 'close_ticket',
+    title: 'Close a ticket whose work is done',
+    description: 'The council\'s close move (POST /api/work/:id/close), written to the store at once: shut a held, failed, '
+      + 'ready or claimed ticket whose work is already done, which a claim\'s `done` refuses. `result` is the pull request '
+      + 'link, the look row, or one line saying no code was needed; a pull request link is kept as the ticket\'s draft. '
+      + 'Use it as the last step of any work that answered a ticket, however the work was picked up. A done ticket is left alone.',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' },
+        result: { type: 'string', description: 'The pull request link, the look row, or one line saying no code was needed.' } },
+      required: ['id', 'result'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'put_content',
+    title: 'Push callsheets, loops, spec kits and ledger files',
+    description: 'What board/push_content.py does for named files, with no shell: store each file in the board content '
+      + 'store and point its repo path at the hash, so pipeline_status and the other pipeline tools read it. The paths are '
+      + 'the script\'s own allow list (callsheets, loops, ledger, mechanics, faces.yaml and the rest), and a quest\'s spec '
+      + 'kit at .specify/specs/<strand>/spec.md (plan.md, tasks.md and the rest), whose Signed lines pipeline_status counts '
+      + 'beside the callsheet\'s, so a quest moves through spec with no push to the repo; the two board pages '
+      + 'and any other path are refused. Each answer is written, same or refused, and a written one names the sha it '
+      + 'replaced, so a push can be undone by pushing the old text. It never removes a path. dry checks and writes nothing.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        files: {
+          type: 'array', minItems: 1, maxItems: MAX_CONTENT_FILES,
+          items: {
+            type: 'object',
+            properties: {
+              path: { type: 'string', description: 'The repo path, e.g. `council/callsheets/sect-battle.md` or `council/loops/sect-battle.json`.' },
+              text: { type: 'string', description: 'The file as text.' },
+              base64: { type: 'string', description: 'The file as base64, for a picture.' },
+            },
+            required: ['path'],
+          },
+        },
+        by: { type: 'string', description: 'Who pushed it, e.g. a thread name.' },
+        dry: { type: 'boolean', description: 'true checks every file and writes nothing.' },
+      },
+      required: ['files'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'post_ticket',
+    title: 'Make a work ticket from a chat ruling',
+    description: 'Write one work ticket, state ready, from a ruling Wendell gave in a chat or thread instead of on a board '
+      + 'row. It is the record an answered row writes, with basis chat and his words, the source and the time kept on it. '
+      + 'It shows with the other tickets (list_tickets, the harbour) and steer_ticket moves or holds it. A ticket with no '
+      + 'ruling or no source is refused, and so is a second one with the same ruling, source and title.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'What the ticket is, a few words.' },
+        brief: { type: 'string', description: 'What the worker does, written as a `then` line is.' },
+        ruling: { type: 'string', description: 'His words, quoted exactly.' },
+        source: { type: 'string', description: 'Where he said it: the thread or chat and the message id.' },
+        at: { type: 'string', description: 'When he said it, ISO 8601. Defaults to now.' },
+        lanes: { type: 'array', items: { type: 'string' }, description: 'The lanes in order; default claude, then freebuff.' },
+        by: { type: 'string', description: 'The session posting it.' },
+      },
+      required: ['title', 'brief', 'ruling', 'source'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
     name: 'close_read',
     title: 'Read the evening close',
     description: 'Show the closing ritual for a date (today in Pacific time unless given), at the move it is on: the same text the board page draws, then what a reply may say. Starts the close from the day\'s work tickets if none exists.',
@@ -512,6 +657,28 @@ const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
+    name: 'list_books',
+    title: 'List the library\'s books',
+    description: 'Every book in the library (admin/books) with its id, slug, status and how many of its quests are draft, active (approved) or archived. Read only.',
+    inputSchema: { type: 'object', properties: {} },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'book_quests',
+    title: 'Read one book\'s quests',
+    description: 'The quests made from one book, so the map can offer them through an NPC. Name the book by id, slug or title; status is active (approved, the default), draft, archived or all. Read only.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        book: { type: 'string', description: 'The book\'s id, slug or title (part of a title works when it names one book).' },
+        status: { type: 'string', enum: ['active', 'draft', 'archived', 'all'], description: 'Which quests; active by default.' },
+        limit: { type: 'integer', minimum: 1, maximum: 200, description: 'At most this many quests, oldest first; 50 by default.' },
+      },
+      required: ['book'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
     name: 'whoami',
     title: 'Which board this key reaches',
     description: 'Name the board, the server, the deployment and the tools, so a client can prove its key works.',
@@ -521,7 +688,10 @@ const TOOLS = [
   ...LOOK_TOOLS,
 ]
 
-type Principal = { via: 'council-token' } | { via: 'oauth'; playerId: string; clientId: string }
+type Principal = { via: 'council-token' } | { via: 'oauth'; playerId: string; clientId: string; scope: typeof SCOPE | typeof SCOPE_READ }
+
+/** The council token and a `council` grant read and write; a `council:read` grant reads only. */
+const scopeOf = (who: Principal): string => (who.via === 'oauth' ? who.scope : SCOPE)
 
 function unauthorized(): NextResponse {
   return NextResponse.json({ error: 'Unauthorized' }, {
@@ -680,7 +850,31 @@ async function readRows(args: Record<string, unknown>): Promise<ToolResult> {
   const collection = typeof args.collection === 'string' && args.collection.trim() ? args.collection : 'rows'
   const found = await Promise.all(ids.map((id) => latestDoc('council', collection, id)))
   const docs = Object.fromEntries(ids.map((id, i) => [id, found[i]]))
-  return ok({ board: 'council', collection, docs })
+  // An id that holds nothing may be a near miss, so offer the closest documents instead of a bare null.
+  const missing = ids.filter((_, i) => found[i] === null)
+  let didYouMean: Record<string, DocMatch[]> | undefined
+  if (missing.length > 0) {
+    try {
+      const guesses = Object.fromEntries(await Promise.all(missing.map(async (id) =>
+        [id, await findDocs('council', collection, { query: id, limit: 5 })] as const)))
+      const named = Object.fromEntries(Object.entries(guesses).filter(([, v]) => v.length > 0))
+      if (Object.keys(named).length > 0) didYouMean = named
+    } catch { /* suggestions are a courtesy; the read itself stands */ }
+  }
+  return ok({ board: 'council', collection, docs, ...(didYouMean ? { didYouMean } : {}) })
+}
+
+async function findRecords(args: Record<string, unknown>): Promise<ToolResult> {
+  const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
+  const collection = str(args.collection) ?? 'records'
+  const limit = typeof args.limit === 'number' && Number.isFinite(args.limit) ? Math.trunc(args.limit) : undefined
+  let hits: DocMatch[]
+  try {
+    hits = await findDocs('council', collection, { query: str(args.query), kind: str(args.kind), status: str(args.status), limit })
+  } catch (e) {
+    return bad(`find_records could not search ${collection}: ${errText(e)}`)
+  }
+  return ok({ board: 'council', collection, count: hits.length, hits })
 }
 
 async function putPicture(args: Record<string, unknown>): Promise<ToolResult> {
@@ -697,8 +891,57 @@ async function putPicture(args: Record<string, unknown>): Promise<ToolResult> {
   return ok(stored.picture)
 }
 
+function researchPage(args: Record<string, unknown>) {
+  const limit = typeof args.limit === 'number' && Number.isInteger(args.limit) ? Math.max(1, Math.min(args.limit, 50)) : 10
+  const offset = typeof args.offset === 'number' && Number.isSafeInteger(args.offset) ? Math.max(0, args.offset) : 0
+  return { limit, offset }
+}
+
+async function searchResearch(args: Record<string, unknown>): Promise<ToolResult> {
+  const query = typeof args.query === 'string' ? args.query.trim() : ''
+  if (query.length > 300) return bad('The research query is limited to 300 characters.')
+  const { limit, offset } = researchPage(args)
+  const matches = await findResearch(query, limit + 1, offset)
+  return ok({ records: matches.slice(0, limit), nextOffset: matches.length > limit ? offset + limit : null })
+}
+
+async function listResearchImages(args: Record<string, unknown>): Promise<ToolResult> {
+  if (typeof args.researchId !== 'string' || !args.researchId.trim()) return bad('Supply a research ID.')
+  const { limit, offset } = researchPage(args)
+  const matches = await listResearchReferences(args.researchId, limit + 1, offset)
+  return ok({ references: matches.slice(0, limit), nextOffset: matches.length > limit ? offset + limit : null })
+}
+
+async function publishResearchImage(args: Record<string, unknown>): Promise<ToolResult> {
+  try {
+    const { bytes, fileId } = await readFoundryAttachment(args.file)
+    const source = typeof args.source === 'string' ? args.source.trim() : ''
+    if (!source) return bad('Supply the source of the image.')
+    return ok(await publishFoundryImage(bytes, { ...args, source: `${source} (host file ${fileId})` }))
+  } catch (error) {
+    if (error instanceof FoundryInputError) return bad(error.message)
+    throw error
+  }
+}
+
 async function readPicture(args: Record<string, unknown>): Promise<ToolResult> {
   const asked = typeof args.sha === 'string' ? args.sha.trim() : ''
+  if (args.namespace === 'private-reference') {
+    if (!/^[0-9a-f]{64}$/i.test(asked)) return bad('A private reference requires its SHA-256.')
+    const sha = asked.toLowerCase()
+    if (typeof args.docId !== 'string' || !args.docId.startsWith('foundry-image-')) {
+      return bad('Supply the visual reference ID as docId.')
+    }
+    const reference = await latestDoc('council', 'records', args.docId)
+    const hashes = [reference?.original, reference?.published].map(image => (image as { sha?: string } | undefined)?.sha)
+    if (reference?.recordType !== 'visual-reference' || !hashes.includes(sha)) {
+      return bad('The SHA-256 is not attached to this visual reference.')
+    }
+    const got = await verifiedReference(sha)
+    if (!got) return bad('The private reference was not found.')
+    if (got.bytes.length > MAX_PICTURE_BYTES) return bad('This original exceeds the MCP picture limit. Use the published hash or the Council owner download.')
+    return { content: [pictureContent(got.bytes, got.type)], isError: false }
+  }
   let sha = /^[0-9a-f]{64}$/i.test(asked) ? asked.toLowerCase() : shaFromUrl(asked) ?? ''
 
   if (!sha && typeof args.docId === 'string' && args.docId.trim() && typeof args.field === 'string' && args.field.trim()) {
@@ -754,7 +997,7 @@ async function listTickets(args: Record<string, unknown>): Promise<ToolResult> {
   const lane = typeof args.lane === 'string' && args.lane ? args.lane : undefined
   const state = typeof args.state === 'string' && args.state ? args.state : undefined
   const tickets = await db.workTicket.findMany({ where: { lane, state }, orderBy: { createdAt: 'desc' }, take: 100,
-    select: { id: true, title: true, lane: true, lanes: true, state: true, claimedBy: true, attempts: true, createdAt: true } })
+    select: { id: true, title: true, lane: true, lanes: true, state: true, claimedBy: true, attempts: true, result: true, createdAt: true } })
   return ok({ board: 'council', tickets })
 }
 
@@ -763,6 +1006,13 @@ async function steerTool(args: Record<string, unknown>): Promise<ToolResult> {
   const r = await steerTicket(db, args.id, args.lane, 'mcp')
   if (!r.ok) return bad(r.error)
   return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes } })
+}
+
+async function closeTool(args: Record<string, unknown>): Promise<ToolResult> {
+  if (typeof args.id !== 'string' || typeof args.result !== 'string') return bad('close_ticket needs id and result')
+  const r = await closeTicket(db, args.id, args.result.slice(0, 2000), 'mcp')
+  if (!r.ok) return bad(r.error)
+  return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, result: r.ticket.result } })
 }
 
 async function pipelineStatusTool(args: Record<string, unknown>): Promise<ToolResult> {
@@ -898,6 +1148,24 @@ function shamanIntake(args: Record<string, unknown>): ToolResult {
 const byOf = (args: Record<string, unknown>) => typeof args.by === 'string' && args.by.trim() ? args.by.trim().slice(0, 80) : undefined
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 400)
 
+async function putContentTool(args: Record<string, unknown>): Promise<ToolResult> {
+  const files = Array.isArray(args.files) ? args.files.slice(0, MAX_CONTENT_FILES) : []
+  if (files.length === 0) return bad('put_content needs files: [{path, text} or {path, base64}]')
+  try {
+    const r = await putContent(files as never, args.dry === true)
+    const out = { board: 'council', dry: args.dry === true, by: byOf(args), ...r }
+    const wrote = r.results.some(x => x.status !== 'refused')
+    return r.mismatched.length || !wrote ? { content: [text(out)], isError: true } : ok(out)
+  } catch (e) { return bad(errText(e)) }
+}
+
+async function postTicketTool(args: Record<string, unknown>): Promise<ToolResult> {
+  try {
+    const r = await postChatTicket(db, args)
+    return r.ok ? ok({ board: 'council', ticket: { id: r.id, lane: r.lane, state: r.state } }) : bad(r.error)
+  } catch (e) { return bad(errText(e)) }
+}
+
 async function putLiveFiles(args: Record<string, unknown>): Promise<ToolResult> {
   const files = Array.isArray(args.files) ? args.files.slice(0, MAX_LIVE_FILES) : []
   if (files.length === 0) return bad('put_live_files needs files: [{path, text} or {path, base64}]')
@@ -962,13 +1230,18 @@ const LEGACY_TOOL_NAMES: Record<string, string> = {
 async function callTool(rawName: string, args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const name = LEGACY_TOOL_NAMES[rawName] ?? rawName
   if (name === 'post_rows') return postRows(args)
+  if (name === 'search_research') return searchResearch(args)
+  if (name === 'list_research_references') return listResearchImages(args)
+  if (name === 'publish_research_image') return publishResearchImage(args)
   if (name === 'read_rows') return readRows(args)
+  if (name === 'find_records') return findRecords(args)
   if (name === 'put_picture') return putPicture(args)
   if (name === 'read_picture') return readPicture(args)
   if (name === 'list_pictures') return listPicturesTool(args)
   if (name === 'post_board_docs') return postBoardDocs(args)
   if (name === 'list_tickets') return listTickets(args)
   if (name === 'steer_ticket') return steerTool(args)
+  if (name === 'close_ticket') return closeTool(args)
   if (name === 'read_answers') {
     const ids = Array.isArray(args.ids)
       ? args.ids.filter((v): v is string => typeof v === 'string' && v.trim() !== '').slice(0, MAX_IDS)
@@ -994,6 +1267,11 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       return ok({ board: 'council', asOf: new Date().toISOString(), totalQuestions: 0, questions: [], battleTurns: [], readyTickets: {}, failed: [{ read: 'list_open', detail }] })
     }
   }
+  if (name === 'list_books') return ok(await listBooks())
+  if (name === 'book_quests') {
+    const r = await bookQuests(args)
+    return 'error' in r ? bad(r.error + ('matches' in r && r.matches ? `: ${JSON.stringify(r.matches)}` : '')) : ok(r)
+  }
   if (name === 'close_read') return ok(await closeRead(db, typeof args.date === 'string' ? args.date : undefined))
   if (name === 'close_say') {
     if (typeof args.say !== 'string' || !args.say.trim()) return bad('close_say needs say: what he replies at this step')
@@ -1010,6 +1288,8 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'faces_lens') return facesLens(args)
   if (name === 'shaman_intake') return shamanIntake(args)
   if (name === 'put_live_files') return putLiveFiles(args)
+  if (name === 'put_content') return putContentTool(args)
+  if (name === 'post_ticket') return postTicketTool(args)
   if (name === 'read_live_file') return readLiveFileTool(args)
   if (name === 'list_live_files') {
     const game = typeof args.game === 'string' && args.game.trim() ? args.game.trim() : undefined
@@ -1025,9 +1305,9 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       endpoint: '/api/mcp',
       store: 'bars-engine',
       signedInVia: who.via,
-      ...(who.via === 'oauth' ? { player: who.playerId, client: who.clientId } : {}),
+      ...(who.via === 'oauth' ? { player: who.playerId, client: who.clientId, scope: who.scope } : {}),
       deployment: process.env.VERCEL_DEPLOYMENT_ID ?? null,
-      tools: TOOLS.map((t) => t.name),
+      tools: TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)).map((t) => t.name),
       protocols: [...MODERN_VERSIONS, ...PROTOCOL_VERSIONS],
       skills: [...SERVED],
     })
@@ -1053,10 +1333,11 @@ async function lookTool(name: string, args: Record<string, unknown>, params: Rec
  * @route POST /api/mcp
  * @entity SYSTEM
  * @description The Council Board's MCP server, Streamable HTTP with JSON answers: post_rows, read_rows, put_picture,
- *   read_picture, list_pictures, post_board_docs, read_answers, list_open, check_visible, list_tickets, steer_ticket,
+ *   find_records, read_picture, list_pictures, post_board_docs, read_answers, list_open, check_visible, list_tickets, post_ticket, steer_ticket, close_ticket, put_content,
  *   close_read, close_say, whoami, the look card (show_look, answer_look, ask_look; resources/read draws it), the live game files (put_live_files, read_live_file,
  *   list_live_files, revert_live_file, remove_live_file), and the pipeline door's nine (pipeline_status, pipeline_next, loop_checks,
- *   asset_brief, asset_verify, canon_lookup, ontology_profile, mechanic_eval, faces_lens) and shaman_intake
+ *   asset_brief, asset_verify, canon_lookup, ontology_profile, mechanic_eval, faces_lens), shaman_intake, and the
+ *   library's quests, read only (list_books, book_quests)
  * @permissions COUNCIL_MENU_TOKEN, as Authorization: Bearer <key>, a bare header or ?token=
  * @energyCost 0 (the board's store, no model call)
  * @dimensions WHO:agent, WHAT:SYSTEM, WHERE:council board, ENERGY:0
@@ -1133,7 +1414,7 @@ export async function POST(req: NextRequest) {
     case 'ping': // removed in 2026-07-28; kept for older clients
       return rpcResult(id, {})
     case 'tools/list':
-      return rpcResult(id, { tools: TOOLS, ...CACHE })
+      return rpcResult(id, { tools: TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...CACHE })
     case 'tools/call': {
       const rawName = params.name
       const name = typeof rawName === 'string' ? rawName : ''
@@ -1141,6 +1422,12 @@ export async function POST(req: NextRequest) {
         ? (params.arguments as Record<string, unknown>)
         : {}
       if (!name) return rpcError(id, -32602, 'tools/call needs the tool name', missing)
+      // Enforced before any handler runs, the look card's included: a read-only grant reaches the read tools only.
+      if (!toolAllowedFor(scopeOf(who), LEGACY_TOOL_NAMES[name] ?? name))
+        return NextResponse.json(
+          { jsonrpc: '2.0', id, error: { code: -32003, message: `${name} writes to the board; this connection is read-only (scope ${SCOPE_READ})` } },
+          { status: 403, headers: { ...NO_STORE, 'WWW-Authenticate': `Bearer error="insufficient_scope", scope="${SCOPE}", resource_metadata="${resourceMetadataUrl()}"` } },
+        )
       const look = await lookTool(name, args, params)
       if (look) return rpcResult(id, look)
       const result = await callTool(name, args, who)

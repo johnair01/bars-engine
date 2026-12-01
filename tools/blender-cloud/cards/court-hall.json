@@ -1,0 +1,31 @@
+{
+ "name": "court-hall",
+ "says": "The court's teaching hall at the back of the yard: 20 m wide and 12 m deep, walls 5.2 m to the eave, in the sect's finished timber and tile.",
+ "pieces": [
+  {
+   "kind": "hall",
+   "at": [
+    0,
+    0
+   ],
+   "w": 19,
+   "d": 11,
+   "ph": 4.5,
+   "stage": "full",
+   "through": false
+  }
+ ],
+ "camera": {
+  "from": [
+   22,
+   34,
+   12
+  ],
+  "look": [
+   0,
+   0,
+   4.5
+  ],
+  "lens": 35
+ }
+}

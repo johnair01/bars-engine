@@ -21,7 +21,7 @@ No line a player reads lists the six Elders or uses any other word for them. The
 from the Elder of the north-west hall (`elder-shaman`'s room); walking into that hall opens her sheet and gives the
 first chore (`elder_meet` in `guide.ink`). The player's state is two `WA.player.state` keys, `elders_met` (hall ids)
 and `elder_waiting` (`{hall, line}`). The level file's `rail` block draws six lanterns by the gate (`rail-<id>-dark` and
-`rail-<id>-lit` layers, one `Rail <id>` area each); `guide.js` lights the ones that wait or have been met and shows a
+`rail-<id>-lit` layers, one `Rail <id>` area each); `heaven-sect-court.js` (its Gate Steward section) lights the ones that wait or have been met and shows a
 line on standing at one. Only the first Elder's order and chore are held by the record (council `sect-elders-meet-1`);
 the five dark lanterns' "lights when" lines are drafts, and nothing lights them yet. The map's hall labels still carry
 role names (`Shaman Elder` ...), a second change.
@@ -42,3 +42,32 @@ figure is the `pyrakanth/still-point` Woka frame drawn as a tile. `python3 gen_s
 path into the render for a picture.
 
 Art: Ninja Adventure Asset Pack by Pixel-boy and AAA, CC0 (`../calrunian-dojo/src16/LICENSE-CC0.txt`).
+
+## The Oddboro office (first room: the Mote Well)
+
+`levels/oddboro-mote-well.json` is the agent office's first level, on the same base (new room kind `mote_well`, new
+pieces `mote` and `mote_well`). 40x30 tiles, a 16x15 room (interior 14x13, 30% over the 10x9 office minimum), a 3-wide
+door and hall, six seats round the well, the ladder plate on the north wall, the Cloister Round as a named exit that is
+not built. A level with a `walk` also writes `<map>-walk.gif`: a visitor walks in and spirits rise over the well.
+The `motes` sheet is drawn by `gen_sect.py`, not taken from the pack. The well rim is a placeholder statue until the
+WizardGenie tiles land (`/mnt/project-files/calrunian-dojo/round-3/`).
+
+### The Cloister Round (second room)
+
+`levels/oddboro-cloister.json`: new room kind `cloister` (a planted garden at the centre, a covered round about it, four
+seats on the outer edge, the round's plate on the north wall). Interior 13x12, so a 15x14 box, at the scale Wendell
+answered on odb-mote-well-look-3. The west exit goes back to the Mote Well; the Staff Hall exit is named, not built.
+Its `walk` block has a `daemon` loop: one daemon (the walker redrawn in water-teal, with a glow under it) walks the
+round once in `oddboro-cloister-walk.gif`. The walk code now works with or without a well.
+
+### The whole office on one map (the Staff Hall, and the three rooms joined)
+
+`levels/oddboro-office.json` puts the Mote Well, the Cloister Round and the Staff Hall on one 58x30 map along one 4-wide
+hall, west to east in the order a worker climbs. Each room keeps the box and plan Wendell answered on (Mote Well
+16x15, Cloister 15x14, Staff Hall 15x14 with a 13x12 inside). New room kind `staff_hall`: six named desks in two rows of
+three, each person standing behind a desk, an empty desk with its chair pushed back, name plates drawn through the plaque
+system, a 3-row aisle. New pieces `desk` (drawn by `gen_sect.py`, added by a level with `"sheets": {"desks": "@desks"}`
+so the other maps' output does not change) and `chair`. The generator now checks that each person has
+`rules.clear_round_npc` (2) squares clear round them and that every desk can be reached from the hall. The walk GIF can
+start the daemon when the visitor reaches a named square (`daemon.starts_when_visitor_at`).
+The standalone Staff Hall sketch (`/mnt/project-files/oddboro-office/staff-hall-1/gen_staffhall.py`) is replaced by this.

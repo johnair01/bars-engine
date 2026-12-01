@@ -1,9 +1,9 @@
 """Generate the Calrunian Dojo map for the WorkAdventure world from the design language.
-usage: python3 gen_dojo.py [--seed N] [--out DIR]
+usage: python3 gen_dojo.py [--seed N] [--out DIR] [--lit 1,3] [--frame 0-3]   (--lit and --frame only change render.png)
 Reads dojo-language.json (named pieces, fills and walkable-scale rules) and writes, into DIR (default: here):
   tiles/*.png        each source sheet drawn up to 32 px tiles (nearest neighbour)
   calrunian-dojo.tmj one orthogonal 32 px map: ground, detail, collisions, floorLayer, over1, over2, start, areas
-  sprites/*-woka.png walker sheets (96x128, 3 frames x 4 facings) for Master Yun and a monk student
+  sprites/*-woka.png walker sheets (96x128, 3 frames x 4 facings) for Master Yun and a monk student (legacy Ninja Adventure sources of the Calrunian woka catalog; the scenes draw the sect looks, see build_yun.py)
   render.png         the whole map drawn as the player would see it, with a walker at the gate
 The layout code places names from the language, never raw tile numbers, and checks itself before writing:
 every place a player must reach is reachable from the gate, and doors and corridors keep the rule widths."""
@@ -44,8 +44,9 @@ def hex_rgb(h):
 sheets, tilesets, firstgid = {}, [], 1
 for name, rel in LANG['sheets'].items():
     im = Image.open(os.path.join(HERE, rel)).convert('RGBA')
-    im = im.crop((0, 0, im.width // SP * SP, im.height // SP * SP))
-    big = im.resize((im.width * K, im.height * K), Image.NEAREST)
+    sp, k = (T, 1) if name in LANG.get('native_sheets', []) else (SP, K)   # a native sheet is already drawn at 32 px (the sect looks)
+    im = im.crop((0, 0, im.width // sp * sp, im.height // sp * sp))
+    big = im.resize((im.width * k, im.height * k), Image.NEAREST)
     for rc in LANG['recolor'].values():
         if not isinstance(rc, dict) or rc.get('sheet') != name: continue
         th = colorsys.rgb_to_hsv(*[c / 255 for c in hex_rgb(rc['hue_to'])])[0]
@@ -67,21 +68,136 @@ for name, rel in LANG['sheets'].items():
     firstgid += cols * rows
 
 
+# ---- derived sheet "lit": light drawn as animation, 4 frames each (Tiled tile animation, which WorkAdventure plays) ----
+# the paper lantern at the gate (flame flickers, glow breathes over 3x3 tiles), and for each stance banner a lit
+# version whose gold halo pulses, with a pulsing pool on the standing square. Lantern gold, as the notices carry.
+FH = LANG['first_hour']
+GOLD = hex_rgb(FH['gold'])
+NF, DUR = 4, FH['frame_ms']
+tiles_lit, anim_lit = [], {}          # tile images in sheet order; first-frame index -> frame indices
+
+
+def add_frames(frames):
+    first = len(tiles_lit); tiles_lit.extend(frames); anim_lit[first] = list(range(first, first + len(frames))); return first
+
+
+def px16(rows):
+    """16x16 art from {(x,y): colour}, drawn up 2x with nearest neighbour as the contract asks."""
+    im = Image.new('RGBA', (SP, SP), (0, 0, 0, 0)); p = im.load()
+    for (x, y), c in rows.items(): p[x, y] = c + (255,)
+    return im.resize((T, T), Image.NEAREST)
+
+
+OUTL, CAP, WOOD, RED = (70, 36, 18), (150, 60, 30), (110, 60, 30), (190, 50, 40)
+BODY_ROWS = {4: (5, 10), 5: (4, 11), 6: (3, 12), 7: (3, 12), 8: (3, 12), 9: (3, 12), 10: (4, 11), 11: (5, 10)}
+CORES = [(6, 9, 6, 9), (6, 9, 6, 8), (6, 9, 7, 9), (7, 9, 6, 9)]       # core x0,x1,y0,y1 per frame: the flame moves
+FILLS = [((255, 190, 70), (255, 238, 170)), ((250, 175, 60), (255, 228, 150)), ((255, 196, 80), (255, 244, 185)), ((246, 170, 56), (255, 232, 160))]
+
+
+def lantern_head(f):
+    d = {}
+    for x, y in ((7, 0), (8, 0), (7, 1), (8, 1)): d[(x, y)] = OUTL
+    for y in (2, 3):
+        for x in range(4, 12): d[(x, y)] = OUTL if (y == 2 or x in (4, 11)) else CAP
+    mid, core = FILLS[f]
+    for y, (x0, x1) in BODY_ROWS.items():
+        for x in range(x0, x1 + 1):
+            edge = x in (x0, x1) or y in (4, 11)
+            d[(x, y)] = OUTL if edge else mid
+    cx0, cx1, cy0, cy1 = CORES[f]
+    for y in range(cy0, cy1 + 1):
+        for x in range(cx0, cx1 + 1): d[(x, y)] = core
+    for y in (12, 13):
+        for x in range(4, 12): d[(x, y)] = OUTL if (y == 13 or x in (4, 11)) else CAP
+    for y in (14, 15): d[(7, y)] = RED; d[(8, y)] = RED
+    return px16(d)
+
+
+def lantern_post():
+    d = {}
+    for y in range(0, 14):
+        d[(7, y)] = OUTL; d[(8, y)] = WOOD
+    for y in (13, 14, 15):
+        for x in range(4, 12): d[(x, y)] = OUTL if (y == 15 or x in (4, 11)) else WOOD
+    return px16(d)
+
+
+def pulse(f, lo, hi):
+    return int(lo + (hi - lo) * (0.5 + 0.5 * __import__('math').sin(2 * 3.14159 * f / NF)))
+
+
+def lit_banner(tile, k):
+    px = tile.load(); out = Image.new('RGBA', tile.size, (0, 0, 0, 0)); o = out.load()
+    for y in range(tile.height):
+        for x in range(tile.width):
+            if px[x, y][3]: continue
+            if any(0 <= x + dx < tile.width and 0 <= y + dy < tile.height and px[x + dx, y + dy][3]
+                   for dx in (-2, -1, 0, 1, 2) for dy in (-2, -1, 0, 1, 2)): o[x, y] = GOLD + (k,)
+    for y in range(tile.height):
+        for x in range(tile.width):
+            r, g, b, a = px[x, y]
+            if a: o[x, y] = (min(255, int(r * 1.15 + 25)), min(255, int(g * 1.1 + 15)), min(255, int(b * 0.9)), a)
+    return out
+
+
+def pool(k):
+    im = Image.new('RGBA', (T, T), (0, 0, 0, 0)); pp = im.load()
+    for y in range(T):
+        for x in range(T):
+            dd = ((x - T / 2) ** 2 + ((y - T / 2) * 1.5) ** 2) ** 0.5
+            if dd < T * 0.47: pp[x, y] = GOLD + (int(k * (1 - dd / (T * 0.47))) + 40,)
+    return im
+
+
+def glow_tiles(f):
+    amp = (215, 255, 175, 240)[f]; R = 1.5 * T
+    big = Image.new('RGBA', (3 * T, 3 * T), (0, 0, 0, 0)); gp = big.load()
+    for y in range(3 * T):
+        for x in range(3 * T):
+            dd = ((x - 1.5 * T) ** 2 + (y - 1.5 * T) ** 2) ** 0.5
+            if dd < R: gp[x, y] = GOLD + (int(amp * (1 - dd / R) ** 1.1),)
+    return [big.crop((cx * T, cy * T, cx * T + T, cy * T + T)) for cy in range(3) for cx in range(3)]
+
+
+FIRST = {}
+FIRST['lantern_head'] = add_frames([lantern_head(f) for f in range(NF)])
+FIRST['lantern_post'] = len(tiles_lit); tiles_lit.append(lantern_post())
+gl = [glow_tiles(f) for f in range(NF)]
+FIRST['glow'] = [add_frames([gl[f][i] for f in range(NF)]) for i in range(9)]
+for k in range(6):
+    for r in range(2):
+        src = sheets['house']['img'].crop(((22 + k) * T, (20 + r) * T, (23 + k) * T, (21 + r) * T))
+        FIRST[('banner', k, r)] = add_frames([lit_banner(src, (210, 140, 80, 140)[f]) for f in range(NF)])
+FIRST['pool'] = add_frames([pool((170, 120, 70, 120)[f]) for f in range(NF)])
+LITCOLS = 12
+lit_im = Image.new('RGBA', (LITCOLS * T, -(-len(tiles_lit) // LITCOLS) * T), (0, 0, 0, 0))
+for i, t in enumerate(tiles_lit): lit_im.alpha_composite(t, ((i % LITCOLS) * T, (i // LITCOLS) * T))
+lit_im.save(os.path.join(OUT, 'tiles/lit.png'))
+tilesets.append({'firstgid': firstgid, 'name': 'lit', 'image': 'tiles/lit.png', 'imagewidth': lit_im.width, 'imageheight': lit_im.height,
+                 'tilewidth': T, 'tileheight': T, 'tilecount': LITCOLS * (lit_im.height // T), 'columns': LITCOLS, 'margin': 0, 'spacing': 0,
+                 'tiles': [{'id': i, 'animation': [{'tileid': j, 'duration': DUR} for j in js]} for i, js in anim_lit.items()]})
+sheets['lit'] = {'gid0': firstgid, 'cols': LITCOLS, 'img': lit_im}
+firstgid += LITCOLS * (lit_im.height // T)
+LG = lambda i: sheets['lit']['gid0'] + i
+
 # ---- door plaques: each door label drawn as a wooden board in the sect's plaque style ----
 DOORS = LANG.get('doors', {}).get('list', [])
+PL = LANG.get('places', {})
+PLACE_LABELS = [PL[k] for k in ('farm', 'mission_board', 'village_path') if k in PL]
+SIGNS = DOORS + PLACE_LABELS            # every wooden plaque on the map, doors first
 PQ = json.load(open(os.path.join(HERE, '../heaven-sect/sect-base.json')))['plaque']
 font = ImageFont.truetype(PQ['font'], PQ['px'])
 PLAQUE = {}
-if DOORS:
+if SIGNS:
     pimgs = []
-    for d in DOORS:
+    for d in SIGNS:
         tw = int(font.getlength(d['label'])) + 8; wt = -(-tw // SP)
         im = Image.new('RGBA', (wt * SP, SP), (0, 0, 0, 0)); dr = ImageDraw.Draw(im); dr.fontmode = '1'
         dr.rectangle([0, 2, wt * SP - 1, SP - 3], fill=hex_rgb(PQ['wood']) + (255,), outline=hex_rgb(PQ['edge']) + (255,))
         dr.text(((wt * SP - tw) // 2 + 4, 3), d['label'], font=font, fill=hex_rgb(PQ['ink']) + (255,))
         pimgs.append((im, wt))
     sheet = Image.new('RGBA', (max(wt for _, wt in pimgs) * SP, len(pimgs) * SP), (0, 0, 0, 0))
-    for row, (d, (im, wt)) in enumerate(zip(DOORS, pimgs)): sheet.paste(im, (0, row * SP)); PLAQUE[d['label']] = (row, wt)
+    for row, (d, (im, wt)) in enumerate(zip(SIGNS, pimgs)): sheet.paste(im, (0, row * SP)); PLAQUE[d['label']] = (row, wt)
     big = sheet.resize((sheet.width * K, sheet.height * K), Image.NEAREST)
     fn = 'tiles/calrunian-dojo-signs.png'; big.save(os.path.join(OUT, fn))
     cols, rows = big.width // T, big.height // T
@@ -97,7 +213,7 @@ def gid(sheet, x, y):
 
 # ---- layers ----
 N = W * H
-L = {n: [0] * N for n in ('ground', 'detail', 'collisions', 'floorLayer', 'over1', 'over2', 'start')}
+L = {n: [0] * N for n in ('ground', 'detail', 'collisions', 'floorLayer', 'glow', 'over1', 'over2', 'start')}
 taken = [False] * N
 I = lambda x, y: y * W + x
 COLL = gid('wall', 2, 2)  # any non-zero tile marks a blocked square; the layer is hidden in play
@@ -178,7 +294,14 @@ nine('wall', *DOJO, gaps=set(DOOR))
 # six stance panels along the north wall, one per master (beat a5-stance-on-empty)
 for k, x in enumerate((13, 16, 19, 24, 27, 30)):
     stamp(f'stance_panel_{k + 1}', x, 4)
-stamp('master_yun', 21, 8)
+# the lantern post beside the gate path: lit, in view of the spawn, the first thing a newcomer can walk to
+assert all(not taken[I(25, y)] for y in (29, 30, 31)), 'lantern square taken'
+LANT = (25, 30)                               # head tile; the post stands under it and is the one blocked square
+L['over1'][I(*LANT)] = LG(FIRST['lantern_head']); L['detail'][I(25, 31)] = LG(FIRST['lantern_post']); block(25, 31)
+for dy in range(-1, 2):
+    for dx in range(-1, 2): L['glow'][I(LANT[0] + dx, LANT[1] + dy)] = LG(FIRST['glow'][(dy + 1) * 3 + dx + 1])
+for y in range(29, 32): taken[I(25, y)] = True
+stamp('master_yun', 21, 7)       # two tiles tall: head over, feet on the square the ring checks
 stamp('weapon_rack', 12, 14)
 stamp('bench', 29, 15)
 for (x, y) in ((31, 8), (31, 11), (12, 8), (12, 11)): stamp('dummy', x, y)
@@ -201,6 +324,42 @@ for d in DOORS:
         box = (x, y, d['w'], 1); py = y + 1; px = x
     for k in range(wt): L['over2'][I(px + k, py)] = gid('signs', k, row); taken[I(px + k, py)] = True
     door_areas.append((d, box))
+# the sect's three places (chh-slice-look-1, answer B): farm plots, a mission board, a village path. Laid out, not
+# built into: nothing a player makes lives in them yet. Marked taken before the grove and the garden scatter run.
+place_areas = []
+
+
+def plaque(label, x, y):
+    row, wt = PLAQUE[label]
+    for k in range(wt): L['over2'][I(x + k, y)] = gid('signs', k, row); taken[I(x + k, y)] = True
+    return wt
+
+
+if PL:
+    fm = PL['farm']; pw, ph = fm['plot_w'], fm['plot_h']; soil = LANG['fills']['soil']['tiles']; ss = LANG['fills']['soil']['sheet']
+    for (px, py) in fm['plots']:
+        for yy in range(-1, ph + 1):
+            for xx in range(-1, pw + 1): taken[I(px + xx, py + yy)] = True     # a one-square lane round each plot stays open
+        state = fm['state'][f'{px},{py}']
+        for dy in range(ph):
+            for dx in range(pw):
+                L['ground'][I(px + dx, py + dy)] = gid(ss, *soil[(px + dx + py + dy) % len(soil)])
+                if state == 'ripe': stamp(rnd.choice(('cabbage', 'pumpkin')), px + dx, py + dy)
+                elif state == 'young': stamp(rnd.choice(('sprout', 'sprout_b')), px + dx, py + dy)
+    plaque(fm['label'], *fm['plaque_at'])
+    fx, fy = fm['plots'][0]; xs = [p[0] for p in fm['plots']]; ys = [p[1] for p in fm['plots']]
+    place_areas.append((fm['label'], min(xs), min(ys), max(xs) + pw - min(xs), max(ys) + ph - min(ys), fm['id']))
+    mb = PL['mission_board']; bx, by = mb['at']
+    stamp('notice_board', bx, by); stamp('notice_shelf', bx + 1, by - 1); stamp('notice_board', bx + 2, by); plaque(mb['label'], *mb['plaque_at'])
+    for xx in range(bx - 1, bx + 4): taken[I(xx, by + 1)] = True
+    place_areas.append((mb['label'], bx - 1, by + 1, 5, 2, mb['id']))
+    vp = PL['village_path']; v0, v1, w0, w1 = vp['x0'], vp['x1'], vp['y0'], vp['y1']
+    dirt = LANG['fills']['dirt']
+    for yy in range(w0, w1 + 1):
+        for xx in range(v0, v1 + 1):
+            L['ground'][I(xx, yy)] = gid(dirt['sheet'], *dirt['tiles'][(xx + yy) % len(dirt['tiles'])]); taken[I(xx, yy)] = True
+    tx, ty = vp['torii_at']; stamp('torii', tx, ty); plaque(vp['label'], tx + 3 - 3, ty - 1)
+    place_areas.append((vp['label'], v0, w0, v1 - v0 + 1, w1 - w0 + 1, vp['id']))
 # the grove: a ring of pine, bamboo and broad trees round the compound, open at the gate
 ring = []
 for x in range(0, W, 2): ring += [(x, 0), (x, H - 3)]
@@ -226,6 +385,13 @@ for nm, count in (('plum', 5), ('big_tree', 2), ('scholar_rock', 4), ('bamboo_ta
 for nm in ('bush', 'fern') * 14:
     x, y = rnd.randrange(2, W - 2), rnd.randrange(2, H - 2)
     if can_stamp(nm, x, y): stamp(nm, x, y)
+# six hidden layers, one per stance panel: the banner lit and a gold pool on the standing square (dojo.js shows
+# the layer for a player when they stand there). Walk-on is allowed: nothing here blocks the way past.
+LIT = {}
+for k, x in enumerate(FH['panel_xs']):
+    lay = [0] * N
+    lay[I(x, 4)] = LG(FIRST[('banner', k, 0)]); lay[I(x, 5)] = LG(FIRST[('banner', k, 1)]); lay[I(x, FH['stand_y'])] = LG(FIRST['pool'])
+    LIT[k + 1] = lay
 # the player starts at the gate
 for x in range(21, 23): L['start'][I(x, H - 2)] = gid('wall', 2, 2)
 
@@ -246,8 +412,11 @@ def reach(src):
 R = reach((21, H - 2))
 must = {'dojo door': (21, 17), 'before Master Yun': (21, 10), 'medallion': (22, 11),
         'thatched hall door': (4, 27), 'timber hall door': (38, 27)}
+must.update({f'stance panel {k + 1}': (x, 6) for k, x in enumerate(FH['panel_xs'])})
+must['lantern post'] = (24, 31)
+if PL:
+    must.update({'farm lane': (5, 8), 'ripe plot edge': (5, 4), 'before the mission board': (bx, by + 2), 'village path end': (v1, w0 + 1)})
 must.update({f'door to {d["label"]}': (b[0] + 1, b[1]) for d, b in door_areas})
-must.update({f'stance panel {k + 1}': (x, 6) for k, x in enumerate((13, 16, 19, 24, 27, 30))})
 problems = [f'{k} {v} not reachable from the gate' for k, v in must.items() if v not in R]
 rule = LANG['rules']
 if len(DOOR) < rule['door_min']: problems.append('dojo door narrower than door_min')
@@ -274,9 +443,13 @@ def area(i, name, x, y, w, h, role):
 areas = [area(1, 'Dojo floor', 11, 4, 22, 13, 'practice-floor'), area(2, 'Stance wall', 12, 4, 20, 3, 'stance-wall'),
          area(3, 'Master Yun', 19, 7, 5, 5, 'npc-yun'), area(4, 'Dojo gate', 20, 16, 4, 3, 'dojo-gate'),
          area(5, 'Courtyard', COURT[0], COURT[1], COURT[2] - COURT[0], COURT[3] - COURT[1], 'courtyard'),
-         area(6, 'Compound gate', GATE_X[0], H - 3, GATE_X[1] - GATE_X[0], 3, 'arrival')]
+         area(6, 'Compound gate', GATE_X[0], H - 3, GATE_X[1] - GATE_X[0], 3, 'arrival'),
+         area(7, 'Waymark', 12, 7, 20, 1, 'stance-waymark')]
+areas += [area(8 + k, f'Stance {k + 1}', x, FH['stand_y'], 1, 2, f'stance-{k + 1}') for k, x in enumerate(FH['panel_xs'])]
+for k, (nm, x, y, w, h, rid) in enumerate(place_areas):
+    areas.append(area(30 + k, nm, x, y, w, h, rid))
 for k, (d, (x, y, w, h)) in enumerate(door_areas):
-    a = area(7 + k, d['label'], x, y, w, h, d['id'])
+    a = area(14 + k, d['label'], x, y, w, h, d['id'])
     a['properties'].append({'name': 'exitUrl', 'type': 'string', 'value': f"{LANG['doors']['court']}#{d['arrive']}"})
     areas.append(a)
 layers = [tl(1, 'ground', L['ground']), tl(2, 'detail', L['detail']),
@@ -284,9 +457,10 @@ layers = [tl(1, 'ground', L['ground']), tl(2, 'detail', L['detail']),
           {'id': 4, 'name': 'floorLayer', 'type': 'objectgroup', 'x': 0, 'y': 0, 'opacity': 1, 'visible': True, 'draworder': 'topdown', 'objects': []}, tl(5, 'over1', L['over1']), tl(6, 'over2', L['over2']),
           tl(7, 'start', L['start'], visible=False),
           {'id': 8, 'name': 'areas', 'type': 'objectgroup', 'x': 0, 'y': 0, 'opacity': 1, 'visible': True, 'draworder': 'topdown', 'objects': areas}]
+layers[4:4] = [tl(19, 'glow', L['glow'])] + [tl(20 + k, f'lit{k}', LIT[k], visible=False) for k in LIT]   # after floorLayer, before over1
 tmj = {'compressionlevel': -1, 'height': H, 'width': W, 'infinite': False, 'orientation': 'orthogonal', 'renderorder': 'right-down',
-       'tiledversion': '1.10.2', 'tileheight': T, 'tilewidth': T, 'type': 'map', 'version': '1.10', 'nextlayerid': 9,
-       'nextobjectid': len(areas) + 1, 'layers': layers, 'tilesets': tilesets,
+       'tiledversion': '1.10.2', 'tileheight': T, 'tilewidth': T, 'type': 'map', 'version': '1.10', 'nextlayerid': 30,
+       'nextobjectid': 40, 'layers': layers, 'tilesets': tilesets,
        'properties': [{'name': 'mapName', 'type': 'string', 'value': 'Calrunian Dojo'},
                       {'name': 'script', 'type': 'string', 'value': 'dojo.js'},
                       {'name': 'mapDescription', 'type': 'string', 'value': 'Master Yun\'s dojo in the sect, first slice. Art: Ninja Adventure Asset Pack (Pixel-boy and AAA), CC0.'},
@@ -321,7 +495,12 @@ if _wa:
     print('RULES FAILED:'); [print(' -', e) for e in _wa]; sys.exit(1)
 
 # ---- render ----
+FRAME = int(args[args.index('--frame') + 1]) if '--frame' in args else 0   # picture only: which animation frame to draw
+
+
 def tile_img(g):
+    lg = sheets['lit']['gid0']
+    if g >= lg and (g - lg) in anim_lit: g = lg + anim_lit[g - lg][FRAME % NF]
     for name, s in sorted(sheets.items(), key=lambda kv: -kv[1]['gid0']):
         if g >= s['gid0']:
             k = g - s['gid0']; x, y = k % s['cols'], k // s['cols']
@@ -329,11 +508,15 @@ def tile_img(g):
 
 
 canvas = Image.new('RGBA', (W * T, H * T), (20, 14, 11, 255))
-for name in ('ground', 'detail'):
+for name in ('ground', 'detail', 'glow'):
     for i, g in enumerate(L[name]):
         if g: t = tile_img(g); canvas.alpha_composite(t, ((i % W) * T, (i // W) * T))
-walker = monk.crop((32, 96, 64, 128))       # the monk student, facing north into the compound
-canvas.alpha_composite(walker, (21 * T + 16, (H - 4) * T))
+if '--lit' in args:   # picture only: show these banners lit, as a player who stood under them would see them
+    for k in args[args.index('--lit') + 1].split(','):
+        for i, g in enumerate(LIT[int(k)]):
+            if g: canvas.alpha_composite(tile_img(g), ((i % W) * T, (i // W) * T))
+walker = Image.open(os.path.join(HERE, '../woka/sheets-tall/sect/d01.png')).convert('RGBA').crop((32, 192, 64, 256))   # a sect disciple (d01), facing north into the compound
+canvas.alpha_composite(walker, (21 * T + 16, (H - 4) * T - 32))
 for name in ('over1', 'over2'):
     for i, g in enumerate(L[name]):
         if g: t = tile_img(g); canvas.alpha_composite(t, ((i % W) * T, (i // W) * T))

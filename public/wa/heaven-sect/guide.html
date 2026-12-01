@@ -7,7 +7,7 @@ button{display:block;width:100%;margin:.5rem 0;padding:.6rem .9rem;background:#2
 button:hover,button:focus-visible{border-color:#ffbe46;outline:none}
 #x{display:none}
 .choices{display:grid;gap:.5rem}
-/* overlay mode: a dialogue sheet that rises from the bottom of the game screen, over the map (WA.ui.website.open, see guide.js) */
+/* overlay mode: a dialogue sheet that rises from the bottom of the game screen, over the map (WA.ui.website.open, see heaven-sect-court.js) */
 .ov,.ov body{background:transparent;min-height:0;height:100%}
 .ov main{position:fixed;left:50%;bottom:0;transform:translateX(-50%);width:min(760px,100%);max-width:none;box-sizing:border-box;max-height:100%;overflow-y:auto;margin:0;
  background:#1c1612;border:2px solid #6b5436;border-bottom:none;border-radius:12px 12px 0 0;padding:1rem 1.25rem 1.1rem;font-size:17px;box-shadow:0 -6px 24px rgba(0,0,0,.45)}
@@ -80,7 +80,7 @@ function start() {
       try { WA.ui.website.getAll().then(function (all) { all.forEach(function (w) { if (String(w.url).indexOf('guide.html') >= 0) w.close(); }); }); } catch (e) {}
       try { WA.nav.closeCoWebSite(); } catch (e) {}
     }
-    if (q.get('at') === 'elder-shaman') { story.ChoosePathString('elder_meet'); }   // the first Elder's own sheet, opened by guide.js in her hall
+    if (q.get('at') === 'elder-shaman') { story.ChoosePathString('elder_meet'); }   // the first Elder's own sheet, opened by heaven-sect-court.js in her hall
     render();
     (q.get('pick') || '').split(',').filter(Boolean).forEach(function (n) { story.ChooseChoiceIndex(+n); render(); });
   });

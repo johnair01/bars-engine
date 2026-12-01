@@ -1,5 +1,5 @@
 """Generate a 2D Heaven Sect map for the WorkAdventure world from two design-language files.
-usage: python3 gen_sect.py [--level levels/heaven-sect-court.json] [--seed N] [--out DIR]
+usage: python3 gen_sect.py [--level levels/heaven-sect-court.json] [--seed N] [--out DIR] [--lit 1,3] [--frame 0-3]   (--lit and --frame change only the render)
 
 sect-base.json  the shared language: sheets, fills, wall colours, named stamps, plaque style, walk rules, room grammar
 levels/*.json   one level: its rooms (kind, box, doors, seats), paved walks and labelled exits to other maps
@@ -15,11 +15,14 @@ from collections import deque
 from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.dirname(HERE))          # public/wa: the rules every map here must keep
+from wa_export import apply as wa_apply, check as wa_check  # noqa: E402
 args = sys.argv[1:]
 opt = lambda k, d: args[args.index(k) + 1] if k in args else d
 BASE = json.load(open(os.path.join(HERE, 'sect-base.json')))
 LEVEL = json.load(open(os.path.join(HERE, opt('--level', 'levels/heaven-sect-court.json'))))
-for key in ('fills', 'stamps', 'walls', 'rules', 'room_kinds'):      # a level may override any base piece
+for key in ('sheets', 'fills', 'stamps', 'walls', 'rules', 'room_kinds'):      # a level may override any base piece
     BASE[key].update(LEVEL.get(key, {}))
 SEED = int(opt('--seed', LEVEL.get('seed', 7)))
 OUT = opt('--out', HERE)
@@ -50,10 +53,33 @@ def add_sheet(name, big, fn):
     firstgid += cols * rows
 
 
+def motes_sheet():
+    """Three 16 px frames of a spirit: a soft water-teal light (#1a7a8a, ui-water-glow) with a pale core."""
+    im = Image.new('RGBA', (SP * 3, SP), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    for f, r in enumerate((3, 4, 3)):
+        cx, cy = f * SP + 8, 8 + (1 - f % 2)
+        d.ellipse([cx - r - 2, cy - r - 2, cx + r + 2, cy + r + 2], fill=(26, 122, 138, 70))
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(60, 170, 185, 170))
+        d.ellipse([cx - 1, cy - 1, cx + 1, cy + 1], fill=(235, 250, 245, 255))
+    return im
+
+
+def desks_sheet():
+    """One desk, two 16 px tiles wide: a wooden top with a sheet of paper and a lamp. The name plate is a plaque drawn beside it."""
+    im = Image.new('RGBA', (SP * 2, SP), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    d.rectangle([1, 3, SP * 2 - 2, SP - 2], fill=(138, 92, 58, 255), outline=(80, 50, 30, 255))
+    d.rectangle([3, 5, SP * 2 - 4, SP - 5], fill=(168, 118, 76, 255))
+    d.rectangle([6, 6, 14, 10], fill=(240, 230, 205, 255), outline=(120, 100, 80, 255))
+    d.ellipse([SP * 2 - 10, 5, SP * 2 - 5, 10], fill=(250, 214, 120, 255))
+    return im
+
+
+SHEET_DRAWN = {'@motes': motes_sheet, '@desks': desks_sheet}
 for name, rel in BASE['sheets'].items():
-    im = Image.open(os.path.join(HERE, rel)).convert('RGBA')
-    im = im.crop((0, 0, im.width // SP * SP, im.height // SP * SP))
-    big = im.resize((im.width * K, im.height * K), Image.NEAREST)
+    im = SHEET_DRAWN[rel]() if rel in SHEET_DRAWN else Image.open(os.path.join(HERE, rel)).convert('RGBA')
+    sp, k = (T, 1) if name in BASE.get('native_sheets', []) + LEVEL.get('native_sheets', []) else (SP, K)   # a native sheet is already drawn at 32 px (the sect looks)
+    im = im.crop((0, 0, im.width // sp * sp, im.height // sp * sp))
+    big = im.resize((im.width * k, im.height * k), Image.NEAREST)
     for rc in BASE['recolor'].values():
         if not isinstance(rc, dict) or rc.get('sheet') != name: continue
         th = colorsys.rgb_to_hsv(*[c / 255 for c in hex_rgb(rc['hue_to'])])[0]
@@ -89,6 +115,9 @@ GUIDE = LEVEL.get('guide')
 RAIL = LEVEL.get('rail') if GUIDE else None
 PATHS, pathlayers = {}, []
 labels = [r['label'] for r in LEVEL['rooms']] + [e['label'] for e in LEVEL['exits']]
+labels += [d['name'] for r in LEVEL['rooms'] for d in r.get('desks', [])]
+PLC = LEVEL.get('places')
+if PLC: labels += [PLC['garden']['label'], PLC['board']['label'], PLC['village']['label']]
 pimgs = [plaque_img(t) for t in labels]
 cols = max(wt for _, wt in pimgs)
 sign_sheet = Image.new('RGBA', (cols * SP, len(pimgs) * SP), (0, 0, 0, 0))
@@ -130,6 +159,45 @@ if GUIDE:
     hbig = hs.resize((hs.width * K, hs.height * K), Image.NEAREST)
     hbig.save(os.path.join(OUT, 'tiles/hint.png')); add_sheet('hint', hbig, 'tiles/hint.png')
 
+# ---- the first hour's light: a derived sheet "lit" of 4-frame Tiled animations (see lit_art.py) ----
+FH = LEVEL.get('first_hour')
+LITFIRST, LIT_GID0 = {}, 0
+if FH:
+    import lit_art
+    _art = lit_art.draw(T, SP, hex_rgb(FH['gold']), FH['frame_ms'], sheets['house']['img'])
+    LITFIRST, _tl, _an = _art['first'], _art['tiles'], _art['anim']
+    _cols = 12
+    _im = Image.new('RGBA', (_cols * T, -(-len(_tl) // _cols) * T), (0, 0, 0, 0))
+    for i, t in enumerate(_tl): _im.alpha_composite(t, ((i % _cols) * T, (i // _cols) * T))
+    _im.save(os.path.join(OUT, 'tiles/lit.png'))
+    LIT_GID0 = firstgid
+    add_sheet('lit', _im, 'tiles/lit.png')
+    tilesets[-1]['tiles'] = [{'id': i, 'animation': [{'tileid': j, 'duration': FH['frame_ms']} for j in js]} for i, js in _an.items()]
+    LIT_ANIM = _an
+LG = lambda i: LIT_GID0 + i
+
+# ---- the quest mark: a 4-frame lantern-gold diamond that bobs and pulses over a giver who has a quest to give ----
+# Wendell on bqp-givers-build-look-1 (B): "We should have an animation that signals when a NPC has a quest available".
+# Drawn here, not taken from the pack. One tile, four frames; the level's script hides a giver's mark once that
+# player holds the quest.
+QM_GID0, QM_FRAMES = 0, []
+if LEVEL.get('givers'):
+    from PIL import ImageFilter
+    gold = hex_rgb(LEVEL.get('quest_mark_gold', '#ffbe46'))
+    _qm = Image.new('RGBA', (4 * T, T), (0, 0, 0, 0))
+    for f, (dy, halo) in enumerate(((0, 70), (-2, 110), (-4, 150), (-2, 110))):
+        cell = Image.new('RGBA', (T, T), (0, 0, 0, 0)); d = ImageDraw.Draw(cell)
+        cx, cy = T // 2, T // 2 + 2 + dy
+        glow = Image.new('RGBA', (T, T), (0, 0, 0, 0)); ImageDraw.Draw(glow).ellipse([cx - 13, cy - 13, cx + 13, cy + 13], fill=(*gold, halo))
+        cell.alpha_composite(glow.filter(ImageFilter.GaussianBlur(3)))
+        d.polygon([(cx, cy - 11), (cx + 8, cy), (cx, cy + 11), (cx - 8, cy)], fill=(*gold, 255), outline=(120, 70, 20, 255))
+        d.polygon([(cx, cy - 6), (cx + 3, cy), (cx, cy + 3), (cx - 3, cy)], fill=(255, 244, 210, 255))
+        _qm.alpha_composite(cell, (f * T, 0))
+    _qm.save(os.path.join(OUT, 'tiles/questmark.png'))
+    QM_GID0 = firstgid
+    add_sheet('questmark', _qm, 'tiles/questmark.png')
+    tilesets[-1]['tiles'] = [{'id': 0, 'animation': [{'tileid': j, 'duration': 160} for j in (0, 1, 2, 3)]}]
+QM_LAYERS = {}    # giver id -> layer data holding its mark
 
 def gid(sheet, x, y):
     s = sheets[sheet]; return s['gid0'] + y * s['cols'] + x
@@ -138,7 +206,8 @@ def gid(sheet, x, y):
 # ---- layers ----
 N = W * H
 HINT = [0] * N
-L = {n: [0] * N for n in ('ground', 'detail', 'collisions', 'floorLayer', 'over1', 'over2', 'start')}
+L = {n: [0] * N for n in ('ground', 'detail', 'collisions', 'floorLayer', 'glow', 'over1', 'over2', 'start')}
+LIT = {}          # stance number -> hidden layer data (banner lit and a pool on the standing square)
 taken = [False] * N
 I = lambda x, y: y * W + x
 COLL = gid('wall', 2, 2)  # any non-zero tile marks a blocked square; the layer is hidden in play
@@ -146,6 +215,9 @@ problems = []
 
 
 def block(x, y): L['collisions'][I(x, y)] = COLL
+
+
+def blocked_sq(x, y): return L['collisions'][I(x, y)] != 0
 
 
 def keep(x0, y0, w, h):
@@ -187,6 +259,16 @@ def stamp(name, x, y, force=False):
                 if s.get('collide', True): block(x + dx, y + dy)
 
 
+def stamp_free(name, x, y):
+    """Draw a piece inside an already-blocked square (the cloister garth): the picture goes down, collision is already set."""
+    s = BASE['stamps'][name]
+    for dy in range(s['h']):
+        for dx in range(s['w']):
+            i = I(x + dx, y + dy); g = gid(s['sheet'], s['x'] + dx, s['y'] + dy)
+            if dy < s.get('over_rows', 0): L['over1'][i] = g
+            else: L['detail'][i] = g
+
+
 def put_plaque(text, x, y):
     row, wt = PLAQUE[text]      # a plaque wt source tiles wide spans wt map tiles once drawn up
     for k in range(wt):
@@ -215,6 +297,7 @@ for name, (x, y, w, h) in ((k, v) for k, v in LEVEL['paths'].items() if k != 'ab
 must = {}        # name -> square that must be reachable from the start
 seats_at = {}    # room id -> list of seat squares
 zones = []       # (name, x, y, w, h, props)
+people = []      # (x, y, tint) staff standing at their desks, drawn in the render and the walk
 
 
 def seat(rid, x, y):
@@ -264,11 +347,32 @@ def furnish(r, ix, iy, iw, ih):
             for dx in range(4): L['ground'][I(cx - 2 + dx, my + dy)] = gid(f['sheet'], f['x'] + dx, f['y'] + dy)
         step = max(2, (iw - 4) // 6)
         for k in range(6): stamp(f'banner_{k + 1}', ix + 2 + k * step + (k >= 3) * 2, iy)
-        stamp('master_yun', cx, iy + 3)
-        must[f'{r["label"]}: before Master Yun'] = (cx, iy + 5)
+        yx = cx - 2 if FH and FH['room'] == rid else cx      # the first hour's banners stand on cx; Yun keeps one column off their squares
+        stamp('master_yun', yx, iy + 2)
+        must[f'{r["label"]}: before Master Yun'] = (yx, iy + 5)
         side = [(ix + 1, my - 1 + 2 * k) for k in range(n // 2)] + [(ix + iw - 2, my - 1 + 2 * k) for k in range(n - n // 2)]
         for (x, y) in side: seat(rid, x, y)
         stamp('weapon_rack', ix + 1, iy + ih - 3); stamp('dummy', ix + iw - 3, iy + 3); stamp('dummy', ix + 3, iy + 3)
+        if FH and FH['room'] == rid:
+            # first hour: a lit lantern inside the door, six lightable banners, the Waymark and Master Yun's circle
+            lx, ly = FH['lantern_at']
+            for yy in range(ly - 1, ly + 3):
+                if L['detail'][I(lx, yy)] or L['over1'][I(lx, yy)]: problems.append(f'lantern square {lx},{yy} is taken')
+            L['over1'][I(lx, ly)] = LG(LITFIRST['lantern_head']); L['detail'][I(lx, ly + 1)] = LG(LITFIRST['lantern_post']); block(lx, ly + 1)
+            for dy in range(-1, 2):
+                for dx in range(-1, 2): L['glow'][I(lx + dx, ly + dy)] = LG(LITFIRST['glow'][(dy + 1) * 3 + dx + 1])
+            for yy in range(ly, ly + 2): taken[I(lx, yy)] = True
+            must['lantern post'] = (lx - 1, ly + 1)
+            sy_ = iy + FH['stand_dy']
+            xs = [ix + 2 + k * step + (k >= 3) * 2 for k in range(6)]
+            for k, x in enumerate(xs):
+                lay = [0] * N
+                lay[I(x, iy)] = LG(LITFIRST[('banner', k, 0)]); lay[I(x, iy + 1)] = LG(LITFIRST[('banner', k, 1)]); lay[I(x, sy_)] = LG(LITFIRST['pool'])
+                LIT[k + 1] = lay
+                zones.append((f'Stance {k + 1}', x, sy_, 1, 2, {'role': f'stance-{k + 1}'}))
+                must[f'stance panel {k + 1}'] = (x, sy_)
+            zones.append(('Waymark', xs[0] - 1, sy_ + 2, xs[-1] - xs[0] + 3, 1, {'role': 'stance-waymark'}))
+            zones.append(('Master Yun', yx - 2, iy + 5, 5, 2, {'role': 'npc-yun'}))
     elif kind == 'tea':
         k = 0
         while ix + 1 + k * 3 + 2 <= ix + iw - 1:
@@ -284,6 +388,70 @@ def furnish(r, ix, iy, iw, ih):
         stamp('altar_table', cx - 1, iy + 2)
         seat(rid, cx - 1, iy + 3); seat(rid, cx, iy + 3)
         stamp('jar', ix + 1, iy + 1); stamp('jar', ix + iw - 2, iy + 1)
+    elif kind == 'mote_well':
+        # the well at the centre on dark stone, a ring of motes above it, seats round it, the ladder plate on the north wall
+        wx, wy = cx - 1, iy + ih // 2 - 1
+        for dy in range(-2, 4):
+            for dx in range(-3, 5):
+                L['ground'][I(wx + dx, wy + dy)] = gid('ifloor', 11 + (wx + dx) % 4, 12 + (wy + dy) % 4)
+        stamp('mote_well', wx, wy)
+        for k, (mx, my, nm) in enumerate(((-2, -1, 'mote'), (3, 0, 'mote_2'), (-1, 3, 'mote_3'), (2, -2, 'mote_2'))):
+            L['over1'][I(wx + mx, wy + my)] = gid('motes', int(nm[-1]) - 1 if nm != 'mote' else 0, 0)
+        stamp('notice_board', cx - 1, iy)
+        ring = [(wx - 2, wy), (wx - 2, wy + 1), (wx + 3, wy), (wx + 3, wy + 1), (wx, wy + 3), (wx + 1, wy + 3)]
+        for (x, y) in ring[:n]: seat(rid, x, y)
+        must[f'{r["label"]}: at the well'] = (wx, wy + 2)
+        must[f'{r["label"]}: before the ladder plate'] = (cx, iy + 1)
+        stamp('plant_pot', ix, iy); stamp('plant_pot', ix + iw - 1, iy)
+        stamp('bookshelf', ix + 2, iy); stamp('jar', ix + iw - 3, iy + 1); stamp('fern', ix + 1, iy + ih - 1); stamp('fern', ix + iw - 2, iy + ih - 1)
+    elif kind == 'cloister':
+        # a garden court at the centre (blocked, planted), the round walked about it, seats on the outer edge, the plate on the north wall
+        gw, gh = 7, 6
+        gx0, gy0 = cx - gw // 2, iy + (ih - gh) // 2
+        fill('grass', gx0, gy0, gw, gh)
+        for yy in range(gy0, gy0 + gh):
+            for xx in range(gx0, gx0 + gw): taken[I(xx, yy)] = True; block(xx, yy)
+        stamp_free('plum', gx0 + 2, gy0 + 1)
+        for (dx, dy, nm) in ((0, 0, 'fern'), (gw - 1, 0, 'bush'), (0, gh - 1, 'bush'), (gw - 1, gh - 1, 'fern'), (1, gh - 1, 'pebble_rock'), (gw - 2, 0, 'pebble_rock')):
+            stamp_free(nm, gx0 + dx, gy0 + dy)
+        stamp('notice_board', cx - 1, iy)
+        mid = iy + ih // 2
+        for (x, y) in ((ix, mid - 1), (ix, mid + 1), (ix + iw - 1, mid - 1), (ix + iw - 1, mid + 1))[:n]: seat(rid, x, y)
+        must[f'{r["label"]}: on the round, north'] = (cx, iy + 1)
+        must[f'{r["label"]}: on the round, south'] = (cx, iy + ih - 2)
+        must[f'{r["label"]}: before the plate'] = (cx, iy + 1)
+        stamp('plant_pot', ix, iy); stamp('plant_pot', ix + iw - 1, iy)
+        stamp('jar', ix + 2, iy + 1); stamp('jar', ix + iw - 3, iy + 1)
+        stamp('fern', ix, iy + ih - 1); stamp('fern', ix + iw - 1, iy + ih - 1)
+    elif kind == 'staff_hall':
+        # named desks: each desk 2 wide with its name plate on the square below it, the person standing behind (north of) it.
+        # A desk with "present": false has its chair pushed back and nobody there. Desk and person squares are blocked;
+        # the aisle between the rows stays open, and every person keeps 2 squares clear round them (rules.clear_round_npc).
+        x0, y0 = r['box'][0], r['box'][1]
+        own = {}
+        for dk in r['desks']:
+            dx, dy = x0 + dk['at'][0], y0 + dk['at'][1]
+            stamp('desk', dx, dy)
+            _, wt = PLAQUE[dk['name']]
+            put_plaque(dk['name'], dx - (wt - 2) // 2, dy + 1)
+            px, py = dx, dy - 1
+            if dk.get('present', True):
+                keep(px, py, 1, 1); block(px, py); people.append((px, py, len(people) % 4))
+            else:
+                stamp('chair', px, py)
+            own[dk['name']] = ({(dx, dy), (dx + 1, dy)}, (px, py))
+            must[f'{r["label"]}: before {dk["name"]}\'s desk'] = (dx, dy + 2)
+            zones.append((f'Desk: {dk["name"]}', px, py, 2, 2, {'role': f'desk-{dk["name"].lower()}'}))
+        clear = RULE['clear_round_npc']
+        for dk in r['desks']:
+            if not dk.get('present', True): continue
+            mine, (px, py) = own[dk['name']]
+            for ax in range(-clear, clear + 1):
+                for ay in range(-clear, clear + 1):
+                    m = (px + ax, py + ay)
+                    if (ax or ay) and blocked_sq(*m) and m not in mine:
+                        problems.append(f'{dk["name"]} has {m} blocked inside the {clear}-square clear space')
+        stamp('plant_pot', ix, iy + ih - 2); stamp('plant_pot', ix + iw - 1, iy + ih - 2)
     elif kind == 'court':
         pass
 
@@ -350,6 +518,49 @@ if GUIDE:
     tx, ty, tw, th = GUIDE['talk']
     zones.append((GUIDE['label'], tx, ty, tw, th, {'role': GUIDE['id']}))
     must[GUIDE['label'] + ' (stand-at)'] = (gx0, gy0 + 1)
+# ---- the commons' places: a community garden, a mission board, the road to your own village ----
+if PLC:
+    prng = random.Random(SEED + 11)
+    gd = PLC['garden']; soil = BASE['fills']['soil']; pw, ph = gd['plot_w'], gd['plot_h']
+    for (px, py), state in zip(gd['plots'], gd['state']):
+        keep(px - 1, py - 1, pw + 2, ph + 2)                      # a one-square lane round each plot stays open
+        for dy in range(ph):
+            for dx in range(pw):
+                L['ground'][I(px + dx, py + dy)] = gid(soil['sheet'], *soil['tiles'][(px + dx + py + dy) % len(soil['tiles'])])
+                if state == 'ripe': stamp(prng.choice(('cabbage', 'pumpkin')), px + dx, py + dy)
+                elif state == 'young': stamp(prng.choice(('sprout', 'sprout_b')), px + dx, py + dy)
+    put_plaque(gd['label'], *gd['plaque_at']); keep(gd['plaque_at'][0], gd['plaque_at'][1], 4, 1)
+    xs = [p[0] for p in gd['plots']]; ys = [p[1] for p in gd['plots']]
+    zones.append((gd['label'], min(xs), min(ys), max(xs) + pw - min(xs), max(ys) + ph - min(ys), {'role': gd['id']}))
+    must['Community Garden: lane between plots'] = (min(xs) + pw + 1, min(ys) + 1)
+    must['Community Garden: west edge'] = (min(xs) - 1, min(ys))
+    mb = PLC['board']; bx, by = mb['at']
+    stamp('board_sign', bx, by); stamp('board_shelf', bx + 1, by - 1); stamp('board_sign_b', bx + 2, by)
+    put_plaque(mb['label'], *mb['plaque_at']); keep(bx - 1, by + 1, 5, 2)
+    zones.append((mb['label'], bx - 1, by + 1, 5, 2, {'role': mb['id']}))
+    must['Mission Board: before the board'] = (bx + 1, by + 2)
+    vl = PLC['village']; vx, vy, vw, vh = vl['box']; dirt = BASE['fills']['dirt']
+    for yy in range(vy, vy + vh):
+        for xx in range(vx, vx + vw):
+            L['ground'][I(xx, yy)] = gid(dirt['sheet'], *dirt['tiles'][(xx + yy) % len(dirt['tiles'])])
+    keep(vx, vy - 2, vw, vh + 2)
+    stamp('torii', *vl['torii_at']); put_plaque(vl['label'], *vl['plaque_at'])
+    zones.append((vl['label'], vx, vy, vw, vh, {'role': vl['id']}))
+    must['Your Village: end of the road'] = (vx + vw - 1, vy + 1)
+
+# ---- book quest givers (bqp-giver-look-3, A: the quadrant a quest works in picks its giver) ----
+# Each giver stands on one square (head over it, feet blocked), keeps 2 squares clear round them, and has a named area
+# in front that the level's script reads: stepping in hears the giver, walking on costs nothing.
+for gv in LEVEL.get('givers', []):
+    if not isinstance(gv, dict): continue
+    gx, gy = gv['at']
+    ax, ay, aw, ah = gv['area']
+    if not can_stamp(gv['stamp'], gx, gy): problems.append(f'{gv["label"]}: square {gx},{gy} is taken')
+    stamp(gv['stamp'], gx, gy)
+    QM_LAYERS[gv['id']] = [0] * N; QM_LAYERS[gv['id']][I(gx, gy - 1)] = QM_GID0   # the mark floats over the head
+    keep(ax, ay, aw, ah)
+    zones.append((gv['label'], ax, ay, aw, ah, {'role': gv['id'], 'quest': gv['quest'], 'giver': gv['giver']}))
+    must[f'{gv["label"]}: before them'] = (gx, gy + 2)
 
 # ---- the grove: a border of pine, bamboo and broad trees, open at the exits; garden pieces in the gaps ----
 ring = []
@@ -482,19 +693,27 @@ areas = [{'id': i + 1, 'name': name, 'type': 'area', 'x': x * T, 'y': y * T, 'wi
 layers = [tl(1, 'ground', L['ground']), tl(2, 'detail', L['detail'])] + [tl(10 + k, f'path-{hid}', pathlayers[k], visible=False) for k, hid in enumerate(PATHS)] + [
           tl(3, 'collisions', L['collisions'], [prop('collides', True)], visible=False),
           {'id': 4, 'name': 'floorLayer', 'type': 'objectgroup', 'x': 0, 'y': 0, 'opacity': 1, 'visible': True, 'draworder': 'topdown', 'objects': []}, tl(5, 'over1', L['over1']), tl(6, 'over2', L['over2']),
+          *[tl(60 + k, f'quest-{gid_}', data) for k, (gid_, data) in enumerate(QM_LAYERS.items())],
           tl(7, 'start', L['start'], visible=False),
           *([tl(30, 'hint-new', HINT, visible=False)] if GUIDE else []),
           *[tl(40 + 2 * k, f'rail-{hid}-dark', v['dark']) for k, (hid, v) in enumerate(RAILL.items())],
           *[tl(41 + 2 * k, f'rail-{hid}-lit', v['lit'], visible=False) for k, (hid, v) in enumerate(RAILL.items())],
           *[tl(9 + k, aid, data, [prop('startLayer', True)], visible=False) for k, (aid, data) in enumerate(arrivals.items())],
           {'id': 8, 'name': 'areas', 'type': 'objectgroup', 'x': 0, 'y': 0, 'opacity': 1, 'visible': True, 'draworder': 'topdown', 'objects': areas}]
+if FH:
+    layers[4:4] = [tl(40, 'glow', L['glow'])] + [tl(41 + k - 1, f'lit{k}', LIT[k], visible=False) for k in sorted(LIT)]   # after floorLayer, before over1
 tmj = {'compressionlevel': -1, 'height': H, 'width': W, 'infinite': False, 'orientation': 'orthogonal', 'renderorder': 'right-down',
-       'tiledversion': '1.10.2', 'tileheight': T, 'tilewidth': T, 'type': 'map', 'version': '1.10', 'nextlayerid': max(9 + len(arrivals), 40 + 2 * len(RAILL) + 1, 31),
+       'tiledversion': '1.10.2', 'tileheight': T, 'tilewidth': T, 'type': 'map', 'version': '1.10', 'nextlayerid': max(9 + len(arrivals), 40 + 2 * len(RAILL) + 1, 31, (60 + len(QM_LAYERS)) if QM_LAYERS else 50 if FH else 0) + 1,
        'nextobjectid': len(areas) + 1, 'layers': layers, 'tilesets': tilesets,
-       'properties': [prop('mapName', LEVEL['title']),
-                      *([prop('script', 'guide.js')] if GUIDE else []),
+       'properties': [prop('mapName', LEVEL['title']), *([prop('script', FH['script'])] if FH else []),
                       prop('mapDescription', 'The Heaven Sect, first 2D map: labelled meeting rooms and doors to other maps. Art: Ninja Adventure Asset Pack (Pixel-boy and AAA), CC0.'),
                       prop('generator', f'gen_sect.py --level levels/{MAP}.json --seed {SEED}')]}
+# WorkAdventure reads this map differently from how Tiled draws it (floorLayer must be an Object Layer,
+# collision is a tile property, a collided start tile spawns a player in a wall). See ../wa_export.py.
+for _c in wa_apply(tmj): print('wa_export:', _c)
+_wa = wa_check(tmj)
+if _wa:
+    print('WORKADVENTURE RULES FAILED:'); [print(' -', e) for e in _wa]; sys.exit(1)
 json.dump(tmj, open(os.path.join(OUT, f'{MAP}.tmj'), 'w'), separators=(',', ':'))
 if GUIDE:
     rail = [{'id': h['id'], 'place': h['place'], 'lights': h['lights'], 'waiting': h.get('waiting'), 'dark': f'rail-{h["id"]}-dark', 'lit': f'rail-{h["id"]}-lit', 'area': RAILL[h['id']]['area']} for h in RAIL['halls']] if RAIL else []
@@ -507,23 +726,40 @@ if GUIDE:
 
 
 # ---- render ----
+FRAME = int(opt('--frame', 0))     # picture only: which animation frame of the first hour's light to draw
+
+
 def tile_img(g):
+    if FH and LIT_GID0 and g >= LIT_GID0 and (g - LIT_GID0) in LIT_ANIM: g = LIT_GID0 + LIT_ANIM[g - LIT_GID0][FRAME % 4]
+    if QM_GID0 and g == QM_GID0: g = QM_GID0 + FRAME % 4
     for name, s in sorted(sheets.items(), key=lambda kv: -kv[1]['gid0']):
         if g >= s['gid0']:
             k = g - s['gid0']; x, y = k % s['cols'], k // s['cols']
             return s['img'].crop((x * T, y * T, x * T + T, y * T + T))
 
 
+def tinted(sheet, k):
+    """The walker with its colours swapped, so staff at their desks are told apart (the look Wendell answered A on)."""
+    r, g, b, a = sheet.split()
+    ch = [(r, g, b), (b, g, r), (g, r, b), (r, b, g)][k % 4]
+    return Image.merge('RGBA', (*ch, a))
+
+
 canvas = Image.new('RGBA', (W * T, H * T), (20, 14, 11, 255))
-for name in ('ground', 'detail', 'floorLayer'):
+for name in ('ground', 'detail', 'floorLayer', 'glow'):
     for i, g in enumerate(L[name]):
         if g: canvas.alpha_composite(tile_img(g), ((i % W) * T, (i // W) * T))
-monk = Image.open(os.path.join(HERE, '../calrunian-dojo/sprites/monk-woka.png')).convert('RGBA')
+for k in (opt('--lit', '').split(',') if FH and opt('--lit', '') else []):   # picture only: banners lit, as a player who stood under them sees
+    for i, g in enumerate(LIT[int(k)]):
+        if g: canvas.alpha_composite(tile_img(g), ((i % W) * T, (i // W) * T))
+monk = Image.open(os.path.join(HERE, '../woka/sheets-tall/sect/d01.png')).convert('RGBA')   # a sect disciple (d01)
 walkers = [(sx, sy - 2, 3)]
 for rid, pts in seats_at.items():           # a few students sitting, so a seat reads as a seat
     for (x, y) in pts[: (3 if rid == 'founders-hall' else 2)]: walkers.append((x, y, 3))
 for (x, y, facing) in walkers:
-    canvas.alpha_composite(monk.crop((32, facing * 32, 64, facing * 32 + 32)), (x * T, y * T - 6))
+    canvas.alpha_composite(monk.crop((32, facing * 64, 64, facing * 64 + 64)), (x * T, y * T - 6 - 32))
+for (x, y, tint) in people:                 # staff at their desks
+    canvas.alpha_composite(tinted(monk, tint).crop((0, 3 * 64, 32, 4 * 64)), (x * T, y * T - 6 - 32))
 if GUIDE and '--hint' in args:
     for i, g in enumerate(HINT):
         if g: canvas.alpha_composite(tile_img(g), ((i % W) * T, (i // W) * T))
@@ -531,13 +767,85 @@ LIT_RAIL = (opt('--lit-rail', '') or '').split(',')    # hall ids whose rail lan
 for hid, v in RAILL.items():
     for i, g in enumerate(v['lit'] if hid in LIT_RAIL else v['dark']):
         if g: canvas.alpha_composite(tile_img(g), ((i % W) * T, (i // W) * T))
-LIT = opt('--lit', None)
-if LIT and LIT in PATHS:
-    for (x, y) in PATHS[LIT]: canvas.alpha_composite(tile_img(gid('glow', 0, 0)), (x * T, y * T))
+LITPATH = opt('--lit', None)
+if LITPATH and LITPATH in PATHS:
+    for (x, y) in PATHS[LITPATH]: canvas.alpha_composite(tile_img(gid('glow', 0, 0)), (x * T, y * T))
 for name in ('over1', 'over2'):
     for i, g in enumerate(L[name]):
+        if g: canvas.alpha_composite(tile_img(g), ((i % W) * T, (i // W) * T))
+for data in QM_LAYERS.values():
+    for i, g in enumerate(data):
         if g: canvas.alpha_composite(tile_img(g), ((i % W) * T, (i // W) * T))
 canvas.convert('RGB').save(os.path.join(OUT, f'{MAP}-render.png'))
 seats = sum(len(v) for k, v in seats_at.items() if not k.endswith('-dais'))
 print(f'ok: {MAP} {W}x{H} tiles at {T} px, seed {SEED}; {len(LEVEL["rooms"])} rooms, {seats} seats, {len(LEVEL["exits"])} exits; '
       f'{len(must)} named squares reachable from the start ({len(R)} walkable)')
+
+# ---- a moving look, when the level has a "walk": a visitor walks the points, one spirit rises over the well ----
+if LEVEL.get('walk'):
+    WK = LEVEL['walk']
+    pts = WK.get('points', []); cx0, cy0, cw, ch = WK['crop']
+    base = Image.new('RGBA', (W * T, H * T), (20, 14, 11, 255))
+    for name in ('ground', 'detail', 'floorLayer'):
+        for i, g in enumerate(L[name]):
+            if g: base.alpha_composite(tile_img(g), ((i % W) * T, (i // W) * T))
+    top = Image.new('RGBA', base.size, (0, 0, 0, 0))
+    for name in ('over1', 'over2'):
+        for i, g in enumerate(L[name]):
+            if g: top.alpha_composite(tile_img(g), ((i % W) * T, (i // W) * T))
+    for (x, y, tint) in people:                          # staff at their desks, under the roof tiles like the walkers
+        base.alpha_composite(tinted(monk, tint).crop((0, 3 * 64, 32, 4 * 64)), (x * T, y * T - 6 - 32))
+    msheet = sheets['motes']['img']
+
+    def trace(points, per=2):                         # one square per step, `per` frames a square
+        out = []
+        for (a, b) in zip(points, points[1:]):
+            n = max(abs(b[0] - a[0]), abs(b[1] - a[1]))
+            face = 1 if b[1] < a[1] else 3 if b[1] > a[1] else 2 if b[0] < a[0] else 0
+            for k in range(n * per): out.append((a[0] + (b[0] - a[0]) * k / (n * per), a[1] + (b[1] - a[1]) * k / (n * per), face))
+        return out
+    path = trace(pts) if len(pts) > 1 else []
+    path += [path[-1]] * 20 if path else []
+    dloop = WK.get('daemon')                          # a daemon walks its round: the points, laps times
+    dpath = []
+    if dloop:
+        dpts = dloop['points'] * dloop.get('laps', 1)
+        dpts = dpts + [dloop['points'][0]] if dloop.get('close', True) else dpts
+        dpath = trace(dpts)
+        when = dloop.get('starts_when_visitor_at')      # the daemon sets off when the visitor first reaches this square
+        if when and path:
+            first = next((k for k, (px_, py_, _) in enumerate(path) if abs(px_ - when[0]) < 0.5 and abs(py_ - when[1]) < 0.5), 0)
+            dpath = [dpath[0]] * first + dpath
+    well = next((r for r in LEVEL['rooms'] if r['kind'] == 'mote_well'), None)
+    total = max(len(path), len(dpath))
+    if well:
+        bx, by, bw, bh = well['box']
+        wx, wy = bx + 1 + (bw - 2) // 2 - 1, by + 1 + (bh - 2) // 2 - 1
+    daemon_sheet = monk.copy(); dp = daemon_sheet.load()      # the daemon: the walker redrawn in water-teal, with a glow under it
+    for yy in range(daemon_sheet.height):
+        for xx in range(daemon_sheet.width):
+            r_, g_, b_, a_ = dp[xx, yy]
+            if a_:
+                v = (r_ + g_ + b_) // 3
+                dp[xx, yy] = (int(40 + v * 0.35), int(120 + v * 0.55), int(135 + v * 0.55), 235)
+    frames = []
+    for f in range(total):
+        im = base.copy()
+        if path:
+            x, y, facing = path[min(f, len(path) - 1)]
+            im.alpha_composite(monk.crop(((f // 3 % 4) * 32, facing * 32, (f // 3 % 4) * 32 + 32, facing * 32 + 32)), (int(x * T), int(y * T) - 6))
+        if dpath:
+            x, y, facing = dpath[min(f, len(dpath) - 1)]
+            glow = Image.new('RGBA', (T * 2, T * 2), (0, 0, 0, 0)); ImageDraw.Draw(glow).ellipse([4, 14, T * 2 - 4, T * 2 - 2], fill=(26, 122, 138, 90))
+            im.alpha_composite(glow, (int(x * T) - T // 2, int(y * T) - 2))
+            im.alpha_composite(daemon_sheet.crop(((f // 3 % 4) * 32, facing * 32, (f // 3 % 4) * 32 + 32, facing * 32 + 32)), (int(x * T), int(y * T) - 6))
+        im.alpha_composite(top)
+        if well:
+            for m in range(3):                        # spirits drift up from the well and fade
+                t = ((f + m * 14) % 42) / 42
+                sp = msheet.crop((m * T, 0, m * T + T, T)).copy()
+                sp.putalpha(sp.getchannel('A').point(lambda v, t=t: int(v * (1 - t))))
+                im.alpha_composite(sp, ((wx + 1 + m - 1) * T, int((wy + 0.6 - 2.6 * t) * T)))
+        frames.append(im.crop((cx0 * T, cy0 * T, (cx0 + cw) * T, (cy0 + ch) * T)).convert('RGB').resize((cw * T // 2, ch * T // 2), Image.NEAREST))
+    frames[0].save(os.path.join(OUT, f'{MAP}-walk.gif'), save_all=True, append_images=frames[1:], duration=90, loop=0, optimize=True)
+    print(f'ok: {MAP}-walk.gif, {len(frames)} frames')

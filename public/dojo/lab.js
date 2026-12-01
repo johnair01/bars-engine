@@ -159,6 +159,19 @@ body.position.y = .85; placeholder.add(body)
 const head = new THREE.Mesh(new THREE.SphereGeometry(.22,12,8), new THREE.MeshStandardMaterial({color:0xf1d4af}))
 head.position.y = 1.58; placeholder.add(head); player.add(placeholder)
 let mixer, walkAction
+// Foundry Experiment 003: ?character=<key from /foundry/characters/manifest.json> stands that candidate in this room in place of the
+// production traveller. Same room, same controls, same persistence (none); only the figure differs. No parameter, no change.
+const foundryKey = new URLSearchParams(location.search).get('character')
+if (foundryKey && /^[a-z0-9-]+$/.test(foundryKey)) {
+  import('/foundry/core.js').then(async core => {
+    const r = await core.loadPortable(foundryKey, 1.55)
+    r.meshes.forEach(o => { o.frustumCulled = false })
+    player.remove(placeholder); player.add(r.holder)
+    mixer = r.mixer
+    if (r.walk) { walkAction = mixer.clipAction(r.walk); walkAction.play(); walkAction.paused = true }
+    window.__foundryCharacter = { key: foundryKey, notes: r.notes, hasWalk: !!r.walk }
+  }).catch(e => { console.error(e); status.textContent = 'That test character could not load; showing the simple traveller.' })
+} else
 new GLTFLoader().load('/between/m/player.glb', gltf => {
   const figure = gltf.scene
   figure.updateMatrixWorld(true)

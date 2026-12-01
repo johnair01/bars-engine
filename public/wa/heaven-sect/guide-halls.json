@@ -18,7 +18,7 @@
    ]
   },
   "elder-shaman": {
-   "label": "Shaman Elder",
+   "label": "North-west Elder",
    "layer": "path-elder-shaman",
    "to": [
     432,
@@ -26,7 +26,7 @@
    ]
   },
   "elder-challenger": {
-   "label": "Challenger Elder",
+   "label": "West Elder",
    "layer": "path-elder-challenger",
    "to": [
     432,
@@ -34,7 +34,7 @@
    ]
   },
   "elder-regent": {
-   "label": "Regent Elder",
+   "label": "South-west Elder",
    "layer": "path-elder-regent",
    "to": [
     432,
@@ -42,7 +42,7 @@
    ]
   },
   "elder-architect": {
-   "label": "Architect Elder",
+   "label": "North-east Elder",
    "layer": "path-elder-architect",
    "to": [
     2576,
@@ -50,7 +50,7 @@
    ]
   },
   "elder-diplomat": {
-   "label": "Diplomat Elder",
+   "label": "East Elder",
    "layer": "path-elder-diplomat",
    "to": [
     2576,
@@ -58,7 +58,7 @@
    ]
   },
   "elder-sage": {
-   "label": "Sage Elder",
+   "label": "South-east Elder",
    "layer": "path-elder-sage",
    "to": [
     2576,
