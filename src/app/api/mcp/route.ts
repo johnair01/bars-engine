@@ -67,7 +67,7 @@ const NO_STORE = { 'Cache-Control': 'no-store' }
 const MAX_ROWS = 100
 const MAX_IDS = 50
 const MAX_DOCS = 50
-const DESIGN_FACES = ['shaman', 'architect', 'challenger', 'regent', 'diplomat', 'sage']
+const DESIGN_FACES = ['shaman', 'challenger', 'regent', 'architect', 'diplomat', 'sage']
 const BOARD_DOC_COLLECTIONS = new Set(['lists', 'steps', 'contacts', 'shows', 'records'])
 
 type RpcId = string | number | null
