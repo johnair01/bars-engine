@@ -45,10 +45,13 @@ METRICS = {
     'camera_near_clear_m': {'value': 2.0, 'basis': 'bible', 'bible': 'v0.10 camera stop rule', 'source': 'no solid within 2 m of the lens covers more than one fifth of the picture; camera clearance 4.0 m (1E.2B) is retired'},
 }
 H = 6.0  # one level
+NT = round(18 * RISER, 4)  # map 1.4.0 (Wendell's B on efx-dressed-look-10, "Lower the north terrace to 3 m"): 18 risers, 3.09 m
 
 LEVELS = [
     {'id': 'L0', 'y': 0.0, 'basis': 'bible', 'note': '1E.3 main elevation 0 m: entrance, lineup, locomotion, arena'},
     {'id': 'L6', 'y': 6.0, 'basis': 'bible', 'note': '1E.3 +6 m: stillness, traversal base; north terrace added here (interpreted)'},
+    {'id': 'L3', 'y': round(18 * 6.0 / 35, 4), 'basis': 'interpreted', 'note': 'map 1.4.0: the north terrace and the gate foundation, 18 risers, so the gate stair shows from the arena as 1E.1C paints it (efx-dressed-look-10, his B)'},
+    {'id': 'L7', 'y': round(36 * 6.0 / 35 + 6 * 6.0 / 35, 4), 'basis': 'interpreted', 'note': 'map 1.4.0: the gate platform, 24 risers over the north terrace (map 1.3.0 had it at L10)'},
     {'id': 'L12', 'y': 12.0, 'basis': 'bible', 'note': '1E.3 +12 m: traversal top (summit)'},
 ]
 
@@ -90,11 +93,15 @@ def stair(id, across, start, axis, y0, flights=(18, 17)):
     return round(pos, 4)
 
 # ---- footprint and levels ------------------------------------------------------------------------------------------
-BOUNDS = {'x0': -42, 'z0': -30, 'x1': 42, 'z1': 30}   # 84 x 60 m, 1E.3 key metric (basis: bible)
+BOUNDS = {'x0': -42, 'z0': -58, 'x1': 42, 'z1': 30}   # 84 x 88 m: 1E.3's 84 x 60 m (basis: bible) plus 28 m north for the gate (map 1.3.0, his A on efx-dressed-look-9)
 slab('ground', -42, -30, 42, 30, 0.0, 'floor')
-slab('T-still', -42, -30, -16, -8, H, 'terrace', level='L6')
-slab('T-north', -16, -30, 16, -22, H, 'terrace', level='L6')
-slab('T-trav', 16, -30, 42, -8, H, 'terrace', level='L6')
+slab('T-still', -42, -27.3, -16, -8, H, 'terrace', level='L6')  # map 1.4.0: its back 2.7 m strip is now the ramp R4
+# map 1.2.0 (Wendell's A on efx-dressed-look-7, 2026-12-01): the north terrace opens in the middle for a broad stair up to
+# the gate, as 1E.1A draws it. The terrace is now a west wing, an east wing and a back strip behind the stairwell.
+GS = (-4.0, 4.0)       # the gate stair's width on x: 8 m, two primary widths (basis: interpreted, 1E.1A's broad stair)
+slab('T-north-w', -16, -30, GS[0], -22, NT, 'terrace', level='L3')
+slab('T-north-e', GS[1], -30, 16, -22, NT, 'terrace', level='L3')
+slab('T-trav', 16, -24.3, 42, -8, H, 'terrace', level='L6')  # map 1.4.0: its back strip is now the folded ramp R5, L5, R6
 slab('T-summit', 32, -30, 42, -20, 2 * H, 'terrace', level='L12')
 
 # ---- the arena: 24 m across (1E.3), one riser above the court so its edge reads ---------------------------------
@@ -111,8 +118,43 @@ end = stair('S2', (-22, -18), -4.4, '-x', 0.0)         # north apron up to still
 assert abs(end - (-16.0)) < 1e-6, end
 end = stair('S3', (-22, -18), 4.4, '+x', 0.0)          # north apron up to traversal
 assert abs(end - 16.0) < 1e-6, end
-end = stair('S4', (-26, -22), 20.4, '+x', H)           # traversal up to summit, climbing east
+end = stair('S4', (-24, -20), 20.4, '+x', H)           # traversal up to summit, climbing east (map 1.4.0: 2 m south, for R6)
 assert abs(end - 32.0) < 1e-6, end
+end = stair('S5', GS, -14.0, '-z', 0.0, flights=(18,))  # the gate stair: north apron up through the north terrace (map 1.2.0; 18 risers in 1.4.0)
+slab('T-north-c', GS[0], -30, GS[1], end, NT, 'terrace', level='L3')
+GATE_STAIR_TOP = end
+# map 1.4.0: the north terrace sits 17 risers (2.91 m) below stillness and traversal. Two 1:8 ramps join it to them, so the
+# stair-free route the Bible asks for (1B.1, 1:8 ramp) still reaches stillness and the north terrace from the spawn.
+RW = 2.7                       # ramp width: the Bible's minimum clear width
+DROP = round(H - NT, 4)        # 2.914 m
+# R4: along the back of stillness, climbing west from the north terrace's west end (23.3 m), then a landing onto stillness
+R4X = math.floor((-16.0 - DROP * 8) * 100) / 100
+ramp('R4', R4X, -30, -16, -30 + RW, '-x', NT, H)
+slab('L4', -42, -30, R4X, -30 + RW, H, 'landing', ramp_route=True)
+# R5, L5, R6: folded behind traversal (the summit stands where a straight ramp would run): east 13.3 m, a turn, west back
+R5X1 = 29.3
+r5 = (R5X1 - 16.0) / 8
+ramp('R5', 16, -30, R5X1, -30 + RW, '+x', NT, NT + r5)
+slab('L5', R5X1, -30, 32, -30 + 2 * RW + RAIL, NT + r5, 'landing', ramp_route=True)
+R6X0 = math.floor((R5X1 - (DROP - r5) * 8) * 100) / 100
+ramp('R6', R6X0, -30 + RW + RAIL, R5X1, -30 + 2 * RW + RAIL, '-x', NT + r5, H)
+slab('L6x', 16, -30 + RW + RAIL, R6X0, -24.3, H, 'landing', ramp_route=True)
+
+# the arena dais (map 1.2.0): the rise 1E.1A's viewer stands on, five risers up from the court and five down to the arena
+DAIS = (-5.0, 5.0)
+end = stair('S6', DAIS, 10.0, '+z', RISER, flights=(5,))   # up from the arena's south rim
+slab('dais', DAIS[0], end, DAIS[1], end + 3.2, RISER * 6, 'landing', dais=True)
+DAIS_Z = (10.0, end + 3.2)
+end = stair('S7', DAIS, DAIS_Z[1] + 6 * TREAD, '-z', 0.0, flights=(6,))   # up from the court, climbing north
+assert abs(end - DAIS_Z[1]) < 1e-6, end
+# the gate (map 1.3.0, Wendell's A on efx-dressed-look-9, "Let players climb to the gate"): the north terrace runs on under the
+# gate as a foundation; a 22.4 m stair S8 climbs from the terrace's back edge (z -30) 24 risers to the gate platform, where the
+# portal stands. Footprints match dress.js gateBackdrop (gz -42.8, scale 1.6), so the dressed gate is what a player walks on.
+GW = (-11.2, 11.2)
+slab('T-gate', -27.2, -58, 27.2, -30, NT, 'terrace', level='L3')
+end = stair('S8', GW, -30.0, '-z', NT, flights=(24,))
+GATE_TOP = round(NT + 24 * RISER, 4)
+slab('gate-deck', GW[0], -55.6, GW[1], end, GATE_TOP, 'terrace', level='L7')
 
 # ---- the 1:8 ramp route, locomotion (0) up to traversal (+6): 20 m + 20 m + 8 m of ramp ------------------------------
 ramp('R1', 39, -5, 42, 15, '-z', 0.0, 2.5)
@@ -131,24 +173,57 @@ def rail(id, x0, z0, x1, z1, top):
 rail('p-still-s1', -42, -8.3, -24, -8, H); rail('p-still-s2', -20, -8.3, -16, -8, H)
 rail('p-still-e', -16.3, -18, -16, -8, H)
 # north terrace
-rail('p-north-s', -16, -22.3, 16, -22, H)
+rail('p-north-s1', -16, -22.3, GS[0] - 0.4, -22, NT); rail('p-north-s2', GS[1] + 0.4, -22.3, 16, -22, NT)
+# map 1.4.0: S5 now tops out at z -19.04, so the middle of the terrace stands 2.96 m proud of the wings; these rails guard its sides
+NC = sorted((GATE_STAIR_TOP, -22.0))
+rail('p-north-cw', GS[0] - 0.3, NC[0], GS[0], NC[1], NT); rail('p-north-ce', GS[1], NC[0], GS[1] + 0.3, NC[1], NT)
+# map 1.4.0: stillness and traversal now stand 17 risers over the north terrace, so their edges to it get rails except at S9 and S10,
+# and S9 and S10 get cheek walls on the terrace side
+rail('p-still-ne', -16.3, -27.0, -16, -22, H); rail('p-trav-nw', 16, -27.0, 16.3, -22, H)
+# the ramps' inner walls: R4 below stillness, R5 below R6 and the landing L6x, R6 below traversal and S4
+rail('p-R4-s', R4X, -27.3, -16, -27.0, H)
+rail('p-R5-s', 16, -27.3, R5X1, -27.0, H)
+rail('p-R6-s', R6X0, -24.3, 32, -24.0, 2 * H)
+# the gate stair's cheek walls below the terrace: stepped, each 1 m over the highest tread beside it
+for i in range(3):
+    za, zb = -14.0 - i * 2.0, -14.0 - (i + 1) * 2.0
+    top = min(NT, (abs(zb + 14.0) // TREAD + 1) * RISER)
+    blocker(f'p-S5-w{i}', GS[0] - 0.3, zb, GS[0], za, 0.0, round(top + P, 4), 'parapet')
+    blocker(f'p-S5-e{i}', GS[1], zb, GS[1] + 0.3, za, 0.0, round(top + P, 4), 'parapet')
+# the dais's cheek blocks, as 1E.1A puts at its stair's sides
+for sx in (-1, 1):
+    x0, x1 = (DAIS[0] - 0.6, DAIS[0]) if sx < 0 else (DAIS[1], DAIS[1] + 0.6)
+    blocker(f'dais-cheek-{"w" if sx < 0 else "e"}', x0, 10.0, x1, DAIS_Z[1] + 6 * TREAD, 0.0, round(RISER * 6 + P, 4), 'parapet')
 # traversal terrace
 rail('p-trav-s1', 16, -8.3, 29.5, -8, H); rail('p-trav-s2', 33.5, -8.3, 42, -8, H)
 rail('p-trav-w', 16, -18, 16.3, -8, H)
 # summit
 rail('p-sum-s', 32, -20.3, 42, -20, 2 * H)
-rail('p-sum-w1', 32, -30, 32.3, -26, 2 * H); rail('p-sum-w2', 32, -22, 32.3, -20, 2 * H)
+rail('p-sum-w1', 32, -30, 32.3, -24, 2 * H)
 # stair rails
 rail('p-S1-w', -24, -8, -23.7, 3.6, H); rail('p-S1-e', -20.3, -8, -20, 3.6, H)
 rail('p-S2-s', -16, -18.3, -4.4, -18, H)
 rail('p-S3-s', 4.4, -18.3, 16, -18, H)
-rail('p-S4-n', 20.4, -26, 32, -25.7, 2 * H); rail('p-S4-s', 20.4, -22.3, 32, -22, 2 * H)
+rail('p-S4-s', 20.4, -20.0, 32, -19.7, 2 * H)  # map 1.4.0: p-R6-s is S4's north wall
 # ramp route
 rail('p-R2-w', 35, -5, 35.3, 15, 5.0); rail('p-L1-w', 35, -8, 35.3, -5, 2.5)
 rail('p-L2-s', 29.5, 17.7, 38, 18, 5.0); rail('p-L2-e', 37.7, 15, 38, 17.7, 5.0)
 rail('p-L2-n', 33.5, 15, 35, 15.3, 5.0); rail('p-L2-w', 29.5, 15, 29.8, 17.7, 5.0)
 rail('p-R3-w', 29.5, 7, 29.8, 15, H); rail('p-R3-e', 33.2, 7, 33.5, 15, H)
 rail('p-C-w', 29.5, -8, 29.8, 7, H); rail('p-C-e', 33.2, -8, 33.5, 7, H)
+
+# the gate: its cheek blocks either side of S8, the portal's jambs, the altar, the fins behind it, the deck's back rail,
+# and rails where the old north edge (z -30) drops to nothing beside the gate's foundation
+for sx, nm in ((-1, 'w'), (1, 'e')):
+    lo, hi = sorted((sx * 11.2, sx * 27.2))
+    blocker(f'gate-cheek-{nm}', lo, -55.6, hi, -30.0, 0.0, round(GATE_TOP + P, 4), 'parapet')
+    lo, hi = sorted((sx * 5.28, sx * 13.8))
+    blocker(f'gate-jamb-{nm}', lo, -48.7, hi, -38.0, 0.0, GATE_TOP + 25.0, 'wall', note='the portal ring')
+    lo, hi = sorted((sx * 5.76, sx * 7.68))
+    blocker(f'gate-fin-{nm}', lo, -55.6, hi, -52.9, 0.0, GATE_TOP + 8.0, 'wall')
+blocker('gate-altar', -4.0, -54.3, 4.0, -50.5, 0.0, GATE_TOP + 1.92, 'altar')
+rail('p-gate-n', GW[0], -55.9, GW[1], -55.6, GATE_TOP)
+rail('p-still-n', -42, -30.3, -16.3, -30, H); rail('p-trav-n', 16.3, -30.3, 32, -30, H)  # map 1.4.0: on to the north terrace, which now sits below; rail('p-sum-n', 32, -30.3, 42, -30, 2 * H)
 
 # ---- the threshold at the entrance: two posts, a 4.4 m opening -------------------------------------------------------
 blocker('gate-w', -3.4, 28.6, -2.2, 29.8, 0.0, 4.2, 'gate_post')
@@ -182,9 +257,10 @@ for i, a in enumerate((45, 135, 225, 315)):
     anchor(f'A-form-{i + 1}', 'practice', round(7 * math.cos(math.radians(a)), 2), round(-2 + 7 * math.sin(math.radians(a)), 2), 0, 'arena')
 for i, a in enumerate((90, 210, 330)):
     anchor(f'A-sit-{i + 1}', 'sit', round(-29 + 2.2 * math.cos(math.radians(a)), 2), round(-19 + 2.2 * math.sin(math.radians(a)), 2), (a + 180) % 360, 'stillness', r=0.7, note='seated or kneeling meditation')
-anchor('A-north-vista', 'vista', 0, -26, 180, 'north_terrace', r=1.0)
+anchor('A-north-vista', 'vista', 0, -28, 180, 'north_terrace', r=1.0)  # map 1.2.0: back 2 m, clear of the gate stair's top
 anchor('A-trav-kerbs', 'test', 23.5, -9.5, 0, 'traversal', r=0.8)
 anchor('A-summit', 'vista', 35.5, -22, 240, 'summit', r=1.0)
+anchor('A-gate', 'vista', 0, -42, 180, 'gate', r=1.0, note='in the portal, looking back over the grounds')
 anchor('A-ramp-mid', 'rest', 38.5, -6.5, 270, 'ramp_route', r=0.8, note='landing L1, half way up')
 
 ZONES = [
@@ -194,9 +270,10 @@ ZONES = [
     {'id': 'arena', 'name': 'Practice Arena', 'pattern': ['Arena', 'Circle'], 'level': 'L0', 'bounds': [-12, -14, 12, 10], 'affordances': ['practice', 'partner practice', 'watch from the edge'], 'basis': 'bible'},
     {'id': 'north_apron', 'name': 'North Apron', 'pattern': ['Junction'], 'level': 'L0', 'bounds': [-16, -22, 16, -14], 'affordances': ['choose', 'climb'], 'basis': 'interpreted'},
     {'id': 'stillness', 'name': 'Stillness Terrace', 'pattern': ['Nook'], 'level': 'L6', 'bounds': [-42, -30, -16, -8], 'affordances': ['sit', 'meditate', 'withdraw'], 'basis': 'bible'},
-    {'id': 'north_terrace', 'name': 'North Terrace', 'pattern': ['Passage', 'Vista'], 'level': 'L6', 'bounds': [-16, -30, 16, -22], 'affordances': ['cross', 'overlook the arena'], 'basis': 'interpreted', 'note': '1E.3 draws an unlabelled seventh node north of the arena; read here as an overlook joining the two +6 terraces'},
+    {'id': 'north_terrace', 'name': 'North Terrace', 'pattern': ['Passage', 'Vista'], 'level': 'L3', 'bounds': [-16, -30, 16, -22], 'affordances': ['cross', 'overlook the arena'], 'basis': 'interpreted', 'note': '1E.3 draws an unlabelled seventh node north of the arena; read here as an overlook joining the two +6 terraces'},
     {'id': 'traversal', 'name': 'Traversal Course', 'pattern': ['Arena'], 'level': 'L6', 'bounds': [16, -30, 42, -8], 'affordances': ['stairs', 'ramps', 'obstacles', 'jump'], 'basis': 'bible'},
     {'id': 'summit', 'name': 'Summit', 'pattern': ['Vista'], 'level': 'L12', 'bounds': [32, -30, 42, -20], 'affordances': ['look out', 'rest'], 'basis': 'bible', 'note': '1E.3 places traversal at +6 to +12; the +12 top is made a separate optional station'},
+    {'id': 'gate', 'name': 'Gate', 'pattern': ['Threshold', 'Vista'], 'level': 'L7', 'bounds': [-11.2, -55.6, 11.2, -36.7], 'affordances': ['climb', 'pass the portal', 'look back over the grounds'], 'basis': 'interpreted', 'note': 'map 1.3.0: the 1E.1A gate made walkable (efx-dressed-look-9, his A)'},
     {'id': 'ramp_route', 'name': 'Ramp Path', 'pattern': ['Passage'], 'level': 'L0-L6', 'bounds': [29.5, -8, 42, 18], 'affordances': ['climb without stairs'], 'kind': 'connector', 'basis': 'interpreted'},
 ]
 
@@ -206,35 +283,37 @@ EDGES = [
     {'id': 'e2', 'from': 'entrance', 'to': 'lineup', 'kind': 'flat', 'route': 'loop', 'basis': 'bible', 'source': 'draft json; 1E.3'},
     {'id': 'e3', 'from': 'entrance', 'to': 'locomotion', 'kind': 'flat', 'route': 'loop', 'basis': 'bible', 'source': 'draft json; 1E.3'},
     {'id': 'e4', 'from': 'lineup', 'to': 'stillness', 'kind': 'stair', 'via': ['S1'], 'route': 'loop', 'basis': 'bible', 'source': 'draft json lineup-stillness; 1E.3 2-5'},
-    {'id': 'e5', 'from': 'stillness', 'to': 'north_terrace', 'kind': 'flat', 'route': 'loop', 'basis': 'interpreted', 'source': 'closes the loop at +6 so the +6 level has a stair-free route'},
-    {'id': 'e6', 'from': 'north_terrace', 'to': 'traversal', 'kind': 'flat', 'route': 'loop', 'basis': 'interpreted'},
+    {'id': 'e5', 'from': 'stillness', 'to': 'north_terrace', 'kind': 'ramp', 'via': ['R4'], 'route': 'loop', 'basis': 'interpreted', 'source': 'closes the loop at +6 so the +6 level has a stair-free route', 'note': 'map 1.4.0: the north terrace dropped to L3 (his B on efx-dressed-look-10), so this edge climbs the 1:8 ramp R4'},
+    {'id': 'e6', 'from': 'north_terrace', 'to': 'traversal', 'kind': 'ramp', 'via': ['R5', 'R6'], 'route': 'loop', 'basis': 'interpreted', 'note': 'map 1.4.0: the north terrace dropped to L3 (his B on efx-dressed-look-10), so this edge climbs the folded 1:8 ramp R5, L5, R6'},
     {'id': 'e7', 'from': 'traversal', 'to': 'locomotion', 'kind': 'ramp', 'via': ['R1', 'L1', 'R2', 'L2', 'R3', 'causeway'], 'route': 'loop', 'accessible': True, 'basis': 'bible', 'source': 'draft json traversal-locomotion; 1E.3 3-6; 1B.1 ramp 1:8'},
-    {'id': 'e8', 'from': 'stillness', 'to': 'north_apron', 'kind': 'stair', 'via': ['S2'], 'route': 'secondary', 'basis': 'bible', 'source': 'draft json stillness-arena'},
-    {'id': 'e9', 'from': 'north_apron', 'to': 'traversal', 'kind': 'stair', 'via': ['S3'], 'route': 'secondary', 'basis': 'bible', 'source': 'draft json arena-traversal'},
+    {'id': 'e8', 'from': 'stillness', 'to': 'north_apron', 'kind': 'stair', 'via': ['S2', 'S5'], 'route': 'secondary', 'basis': 'bible', 'source': 'draft json stillness-arena'},
+    {'id': 'e9', 'from': 'north_apron', 'to': 'traversal', 'kind': 'stair', 'via': ['S3', 'S5'], 'route': 'secondary', 'basis': 'bible', 'source': 'draft json arena-traversal'},
     {'id': 'e10', 'from': 'north_apron', 'to': 'arena', 'kind': 'flat', 'route': 'secondary', 'basis': 'interpreted'},
     {'id': 'e11', 'from': 'lineup', 'to': 'arena', 'kind': 'flat', 'route': 'secondary', 'basis': 'bible', 'source': '1E.3 spoke 2-4 (not in the draft json)'},
     {'id': 'e12', 'from': 'locomotion', 'to': 'arena', 'kind': 'flat', 'route': 'secondary', 'basis': 'bible', 'source': '1E.3 spoke 3-4 (not in the draft json)'},
+    {'id': 'e14', 'from': 'north_apron', 'to': 'north_terrace', 'kind': 'stair', 'via': ['S5'], 'route': 'primary', 'basis': 'interpreted', 'source': "1E.1A's broad stair up to the gate (map 1.2.0)"},
+    {'id': 'e15', 'from': 'north_terrace', 'to': 'gate', 'kind': 'stair', 'via': ['S8'], 'route': 'optional', 'basis': 'interpreted', 'source': "1E.1A's gate stair (map 1.3.0, his A on efx-dressed-look-9)"},
     {'id': 'e13', 'from': 'traversal', 'to': 'summit', 'kind': 'stair', 'via': ['S4'], 'route': 'optional', 'basis': 'bible', 'source': '1E.3 traversal +6 to +12'},
 ]
 LOOP = ['A-spawn', 'A-inspect', 'A-sit-1', 'A-north-vista', 'A-trav-kerbs', 'A-ramp-mid', 'A-lane-end', 'A-lane-start', 'A-spawn']
 ZONE_ANCHOR = {'entrance': 'A-orient', 'lineup': 'A-inspect', 'locomotion': 'A-lane-start', 'arena': 'A-arena-centre', 'north_apron': None,
-               'stillness': 'A-sit-1', 'north_terrace': 'A-north-vista', 'traversal': 'A-trav-kerbs', 'summit': 'A-summit'}
+               'stillness': 'A-sit-1', 'north_terrace': 'A-north-vista', 'traversal': 'A-trav-kerbs', 'summit': 'A-summit', 'gate': 'A-gate'}
 
 CAMERAS = [
     {'id': 'CAM-00', 'purpose': 'plan: the whole map from above', 'ortho': True, 'position': [0, 120, 0.01], 'target': [0, 0, 0], 'fov': 50},
-    {'id': 'CAM-01', 'purpose': 'arrival: the loop seen from the entrance', 'position': [0, 8, 29.4], 'target': [0, 0, 0], 'fov': 78, 'must_see': ['A-orient', 'arena', 'p-north-s']},
+    {'id': 'CAM-01', 'purpose': 'arrival: the loop seen from the entrance', 'position': [0, 8, 29.4], 'target': [0, 0, 0], 'fov': 78, 'must_see': ['A-orient', 'arena', 'T-north-c'], 'note': 'map 1.4.0: the 3 m north terrace parapet now stands behind the 7 m walls of S2 and S3, so the stop checks the terrace seen through the gate stair'},
     {'id': 'CAM-02', 'purpose': 'lineup: three figures side by side from the entrance side', 'position': [-29, 3.0, 29.5], 'target': [-29, 1.0, 14], 'fov': 78, 'must_see': ['A-plinth-1', 'A-plinth-2', 'A-plinth-3']},
     {'id': 'CAM-03', 'purpose': 'locomotion: the lane end-on from its west end', 'position': [14.2, 2.6, 24.5], 'target': [38, 0.0, 24.5], 'fov': 70, 'must_see': ['A-lane-start', 'A-lane-end']},
     {'id': 'CAM-04', 'purpose': 'arena: the practice floor from the north terrace', 'position': [0, 14, -29], 'target': [0, 0, 2], 'fov': 75, 'must_see': ['arena', 'A-arena-centre', 'A-pair-a', 'A-pair-b']},
     {'id': 'CAM-05', 'purpose': 'stillness: the meditation circle', 'position': [-19, 9.5, -11], 'target': [-29, 6.5, -19], 'fov': 50, 'must_see': ['A-sit-1', 'A-sit-2', 'A-sit-3']},
     {'id': 'CAM-06', 'purpose': 'traversal: the two kerbs and the block, end-on from the west', 'position': [17.4, 9.0, -12], 'target': [27, 6.2, -12], 'fov': 65, 'must_see': ['kerb-1', 'kerb-2', 'block-1']},
-    {'id': 'CAM-07', 'purpose': 'summit: the view back over the grounds', 'position': [35, 16, -26], 'target': [0, 2, 4], 'fov': 72, 'must_see': ['arena', 'plinth-2']},
+    {'id': 'CAM-07', 'purpose': 'summit: the view back over the grounds', 'position': [36, 16, -22.5], 'target': [0, 1, 4], 'fov': 72, 'must_see': ['arena', 'plinth-2']},
     {'id': 'CAM-08', 'purpose': 'ramp path: the switchback seen from above the lane', 'position': [36, 26, 29.5], 'target': [36, 2, 5], 'fov': 60, 'must_see': ['R1', 'R2', 'R3', 'L2']},
 ]
 
 doc = {
     'id': 'bare-mountain-proving-grounds',
-    'version': '1.1.0',
+    'version': '1.4.0',
     'bible': 'Calrunian Environment Art Bible v0.10',
     'status': 'greybox map; validated by validate.mjs, see report.json',
     'supersedes': 'bare_mountain_draft.json 0.1 (draft_unvalidated); map 1.0.0 (its camera stops failed the Bible v0.10 stop rule: seven moved)',

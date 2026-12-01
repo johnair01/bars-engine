@@ -17,6 +17,7 @@ const $ = id => document.getElementById(id), Q = new URLSearchParams(location.se
 if (Q.get('clean')) document.body.classList.add('clean');
 const map = await (await fetch('/foundry/bare-mountain/map.json')).json();
 const W = world(map), M = W.M;
+const SHOW_LABELS = Q.get('grey') === '1' || !!Q.get('marks'); // zone names are a map aid: the dressed scene hides them (?marks=1 shows them)
 const SPEED = { walk: M.walk_mps, run: M.run_mps, stair: M.stair_mps, stairRun: MOVE.stairRun };
 
 // ---- scene, light, the greybox ------------------------------------------------------------------------------------
@@ -27,7 +28,7 @@ const hemi = new THREE.HemisphereLight(0xeef2f4, 0x8a7a62, 1.6), amb = new THREE
 const sun = new THREE.DirectionalLight(0xfff3df, 2.2); sun.position.set(-30, 60, 25); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -50, right: 50, top: 40, bottom: -40, near: 1, far: 160 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.06; scene.add(sun);
 const { root: grey, labels } = buildGreybox(map, W.groundAt); scene.add(grey);
-if (Q.get('grey') !== '1') dress(map, W.groundAt, grey, scene, { hemi, ambient: amb, sun }); // the dressed scene is the default; ?grey=1 shows the bare map
+if (Q.get('grey') !== '1') dress(map, W.groundAt, grey, scene, { hemi, ambient: amb, sun, renderer: R }); // the dressed scene is the default; ?grey=1 shows the bare map
 
 const cam = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 400);
 const plan = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 300); let active = cam;
@@ -85,6 +86,20 @@ async function makeLineup() {
   return out;
 }
 let lineup = [];
+
+// round 5: practitioners in pale stone on the arena's practice and partner marks (dressed scene only). The figure is the Tripo
+// warrior, the clay route's output, held at a different moment of its front kick on each mark so the stances differ.
+async function makeStatues() {
+  const man = (await manifest()).characters.find(c => c.key === 'tripo-warrior'), { gltf } = await loadGLB(CHAR_BASE + man.file);
+  const clip = gltf.animations[0], stone = new THREE.MeshStandardMaterial({ color: 0xe6ddd6, roughness: 0.6, flatShading: true });
+  const marks = map.anchors.filter(a => (a.kind === 'practice' || a.kind === 'partner') && a.id !== 'A-arena-centre');
+  marks.forEach((a, i) => {
+    const fig = stand(gltf, M.figure_height_m, man.yaw || 0); fig.meshes.forEach(m => { m.material = stone; });
+    if (clip) { const mx = new THREE.AnimationMixer(fig.figure), act = mx.clipAction(clip); act.play(); mx.setTime(clip.duration * (0.15 + 0.7 * ((i * 0.37) % 1))); }
+    const face = a.kind === 'partner' ? a.facing_deg : Math.atan2(-a.x, -(a.z + 2)) * 180 / Math.PI; // partners face each other; forms face the arena centre
+    fig.holder.position.set(a.x, W.groundAt(a.x, a.z), a.z); fig.holder.rotation.y = a.kind === 'partner' ? Math.PI - face * Math.PI / 180 : face * Math.PI / 180; scene.add(fig.holder);
+  });
+}
 
 // one step of the walker: dir is a world direction {x, z} (length 0 to 1), from the keys, the stick or the autopilot
 function step(dt, dir, running) {
@@ -171,7 +186,7 @@ R.setAnimationLoop(() => {
     const P = walker.A.position; $('where').textContent = `${zoneAt(P.x, P.z, P.y)} · ${P.y.toFixed(1)} m`;
   } else { if (walker) walker.mixer.update(dt); if (active === cam) orbit.update(); }
   for (const f of lineup) f.mixer.update(dt);
-  for (const l of labels) l.visible = active === plan || l.position.distanceTo(cam.position) > 12; // a label close to the lens hides
+  for (const l of labels) l.visible = SHOW_LABELS && (active === plan || l.position.distanceTo(cam.position) > 12); // a label close to the lens hides
   R.render(scene, active);
 });
 const fps = ms => new Promise(res => { const f0 = frames, t0 = performance.now(); setTimeout(() => res(+((frames - f0) * 1000 / (performance.now() - t0)).toFixed(1)), ms); });
@@ -184,6 +199,7 @@ setCam(Q.get('cam') || 'CAM-01');
 $('where').textContent = 'Loading the Tripo warrior…';
 makeWalker().then(async () => {
   lineup = await makeLineup().catch(e => { state.errors.push('lineup: ' + e); return []; });
+  if (Q.get('grey') !== '1') await makeStatues().catch(e => state.errors.push('statues: ' + e));
   if (Q.get('walk')) setMode('walk'); else setCam(state.camId);
   document.body.dataset.ready = '1';
 }).catch(e => { state.errors.push(String(e)); $('where').textContent = 'Could not load the walker: ' + e.message; document.body.dataset.ready = 'error'; });

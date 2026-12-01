@@ -29,7 +29,7 @@ const reach = {}, reachNoStairs = {};
 for (const a of map.anchors) { const k = cellOf(a.id); reach[a.id] = isFinite(any.dist[k]) ? r2(any.dist[k]) : null; reachNoStairs[a.id] = isFinite(flat.dist[k]) ? r2(flat.dist[k]) : null; }
 report.checks.all_destinations_reachable = Object.values(reach).every(v => v !== null) ? 'pass' : 'fail';
 const stairOnly = Object.keys(reachNoStairs).filter(k => reachNoStairs[k] === null);
-report.checks.stair_free_route = { reaches_all_but: stairOnly, expected_stairs_only: ['A-summit'], result: stairOnly.join() === 'A-summit' ? 'pass' : 'fail' };
+report.checks.stair_free_route = { reaches_all_but: stairOnly, expected_stairs_only: ['A-summit', 'A-gate'], result: stairOnly.join() === 'A-summit,A-gate' ? 'pass' : 'fail' }; // map 1.3.0: the gate, like the summit, is a stair-only station
 report.routes.from_spawn_m = reach; report.routes.from_spawn_without_stairs_m = reachNoStairs;
 if (report.checks.all_destinations_reachable !== 'pass') fail('reachable', Object.keys(reach).filter(k => reach[k] === null).join());
 if (report.checks.stair_free_route.result !== 'pass') fail('stair_free_route', stairOnly.join());

@@ -29,34 +29,34 @@
   {
    "from": "A-sit-1",
    "to": "A-north-vista",
-   "seconds": 24.53,
-   "metres": 31.68,
+   "seconds": 25.12,
+   "metres": 32.4,
    "stairSeconds": 0,
    "airSeconds": 0,
    "stuck": [],
    "arrived": true,
-   "missBy_m": 0.21,
+   "missBy_m": 0.19,
    "endY": 6,
    "falls": []
   },
   {
    "from": "A-north-vista",
    "to": "A-trav-kerbs",
-   "seconds": 29.03,
-   "metres": 33.58,
+   "seconds": 29.7,
+   "metres": 34.5,
    "stairSeconds": 0,
    "airSeconds": 0,
    "stuck": [],
    "arrived": true,
-   "missBy_m": 0.08,
+   "missBy_m": 0.09,
    "endY": 6,
    "falls": []
   },
   {
    "from": "A-trav-kerbs",
    "to": "A-ramp-mid",
-   "seconds": 45.47,
-   "metres": 57.52,
+   "seconds": 45.4,
+   "metres": 57.5,
    "stairSeconds": 0,
    "airSeconds": 0,
    "stuck": [],
@@ -135,21 +135,21 @@
   {
    "from": "A-sit-1",
    "to": "A-north-vista",
-   "seconds": 9.33,
-   "metres": 31.73,
+   "seconds": 9.55,
+   "metres": 32.42,
    "stairSeconds": 0,
    "airSeconds": 0,
    "stuck": [],
    "arrived": true,
-   "missBy_m": 0.19,
+   "missBy_m": 0.18,
    "endY": 6,
    "falls": []
   },
   {
    "from": "A-north-vista",
    "to": "A-trav-kerbs",
-   "seconds": 11.08,
-   "metres": 33.54,
+   "seconds": 11.37,
+   "metres": 34.51,
    "stairSeconds": 0,
    "airSeconds": 0,
    "stuck": [],
@@ -161,20 +161,20 @@
   {
    "from": "A-trav-kerbs",
    "to": "A-ramp-mid",
-   "seconds": 17.28,
-   "metres": 57.57,
+   "seconds": 17.27,
+   "metres": 57.55,
    "stairSeconds": 0,
    "airSeconds": 0,
    "stuck": [],
    "arrived": true,
-   "missBy_m": 0.28,
+   "missBy_m": 0.27,
    "endY": 2.5,
    "falls": []
   },
   {
    "from": "A-ramp-mid",
    "to": "A-lane-end",
-   "seconds": 10.6,
+   "seconds": 10.58,
    "metres": 31.15,
    "stairSeconds": 0,
    "airSeconds": 0,
@@ -231,14 +231,60 @@
   {
    "from": "A-summit",
    "to": "A-trav-kerbs",
-   "seconds": 36.03,
+   "seconds": 36.05,
    "metres": 30.37,
-   "stairSeconds": 18.75,
+   "stairSeconds": 18.77,
    "airSeconds": 0,
    "stuck": [],
    "arrived": true,
    "missBy_m": 0.06,
    "endY": 6,
+   "falls": []
+  }
+ ],
+ "gateMetres": 14,
+ "gate": [
+  {
+   "from": "A-north-vista",
+   "to": "A-gate",
+   "seconds": 17.68,
+   "metres": 13.76,
+   "stairSeconds": 12.18,
+   "airSeconds": 0,
+   "stuck": [],
+   "arrived": true,
+   "missBy_m": 0.38,
+   "endY": 10.114,
+   "falls": []
+  }
+ ],
+ "gateDown": [
+  {
+   "from": "A-gate",
+   "to": "A-north-vista",
+   "seconds": 17.7,
+   "metres": 13.77,
+   "stairSeconds": 12.2,
+   "airSeconds": 0,
+   "stuck": [],
+   "arrived": true,
+   "missBy_m": 0.17,
+   "endY": 6,
+   "falls": []
+  }
+ ],
+ "gateRun": [
+  {
+   "from": "A-north-vista",
+   "to": "A-gate",
+   "seconds": 8.18,
+   "metres": 13.76,
+   "stairSeconds": 6,
+   "airSeconds": 0,
+   "stuck": [],
+   "arrived": true,
+   "missBy_m": 0.39,
+   "endY": 10.114,
    "falls": []
   }
  ],
@@ -264,20 +310,20 @@
    "endY": 6
   }
  ],
- "wallMs": 33364,
+ "wallMs": 76056,
  "falls": [],
  "errors": [],
  "totals": {
   "walk": {
-   "seconds": 223.9,
-   "metres": 265.9,
+   "seconds": 225.1,
+   "metres": 267.5,
    "stairSeconds": 17.8,
    "arrived": "8/8",
    "stuck": []
   },
   "run": {
-   "seconds": 87.3,
-   "metres": 266,
+   "seconds": 87.7,
+   "metres": 267.6,
    "stairSeconds": 8.6,
    "arrived": "8/8",
    "stuck": []
@@ -295,7 +341,28 @@
    "stairSeconds": 18.8,
    "arrived": "1/1",
    "stuck": []
+  },
+  "gate": {
+   "seconds": 17.7,
+   "metres": 13.8,
+   "stairSeconds": 12.2,
+   "arrived": "1/1",
+   "stuck": []
+  },
+  "gateDown": {
+   "seconds": 17.7,
+   "metres": 13.8,
+   "stairSeconds": 12.2,
+   "arrived": "1/1",
+   "stuck": []
+  },
+  "gateRun": {
+   "seconds": 8.2,
+   "metres": 13.8,
+   "stairSeconds": 6,
+   "arrived": "1/1",
+   "stuck": []
   }
  },
- "fpsWalk": 2.2
+ "fpsWalk": 0.5
 }
