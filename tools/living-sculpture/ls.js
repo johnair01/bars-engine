@@ -168,6 +168,6 @@ window.LSC = {
     const tgt = V(0, ty, 0), cam = new THREE.PerspectiveCamera(fov, W / H, 0.05, 50); cam.position.copy(tgt).addScaledVector(dir, dist).add(V(0, 0.12, 0)); cam.lookAt(tgt); cam.updateMatrixWorld(true);
     const rc = new THREE.Raycaster(); rc.setFromCamera({ x: nx, y: ny }, cam); const ms = []; S.holder.traverse(o => { if (o.isMesh && o.visible) ms.push(o); });
     return rc.intersectObjects(ms, false).slice(0, 6).map(h => { const pt = S.F.parts.find(p => p.m === h.object); return [h.object.name, +h.distance.toFixed(3), pt ? [h.face.a, h.face.b, h.face.c].map(k => pt.role[k]).join('/') : '', h.face.normal.dot(rc.ray.direction) > 0 ? 'back' : 'front']; }); },
-  shot, pokes: () => S.pokes(), dbg: () => LS.outsideSkirt(S.F), S: () => S, LS, THREE,
+  shot, pokes: () => S.pokes(), dbg: () => LS.outsideSkirt(S.F), S: () => S, LS, THREE, R, scene,
 };
 window.READY = true;
