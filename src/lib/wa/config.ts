@@ -57,10 +57,11 @@ export const WA_MAP_STORAGE_PUBLIC_URL = withoutTrailingSlash(
     'https://world.masteringallyship.com/map-storage',
 )
 
-/** The map a player lands on when no room URL names one. */
+/** The map a player lands on when no room URL names one: the Heaven Sect court (the commons). Moved from the old dojo 2026-11-29. */
 export const WA_DOJO_WAM_URL =
-  process.env.WA_DOJO_WAM_URL ||
-  `${WA_MAP_STORAGE_PUBLIC_URL}/calrunian-dojo/calrunian-dojo.wam`
+  // WA_LANDING_WAM_URL, not the old WA_DOJO_WAM_URL: production still holds the old dojo in that variable.
+  process.env.WA_LANDING_WAM_URL ||
+  `${WA_MAP_STORAGE_PUBLIC_URL}/heaven-sect/heaven-sect-court.wam`
 
 /** Tags that open the in-room editor and the GM surfaces. */
 export const WA_EDITOR_TAGS = ['admin', 'editor', 'gm']

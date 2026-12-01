@@ -1,0 +1,29 @@
+{
+ "name": "forest-gate",
+ "says": "The forest gate: a small paifang 5 m wide and 4.2 m high where the spring path meets the forest, the live sect's plain red.",
+ "pieces": [
+  {
+   "kind": "paifang",
+   "at": [
+    0,
+    0
+   ],
+   "w": 5,
+   "h": 4.2,
+   "stage": "full"
+  }
+ ],
+ "camera": {
+  "from": [
+   7,
+   13,
+   3.2
+  ],
+  "look": [
+   0,
+   0,
+   2.2
+  ],
+  "lens": 35.3
+ }
+}

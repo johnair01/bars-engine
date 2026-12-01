@@ -75,6 +75,19 @@ export function loadWokaLayerCatalog(
   return { ...catalog, parts }
 }
 
+/**
+ * The parts a player can pick from: the Heaven sect parts alone. The old parts, cut from the Ninja Adventure dojo
+ * walker, stay in the catalog so a saved look that names one can still be read and moved to the sect (Wendell,
+ * 2026-11-29: use the accepted sprites and chase down every place still using the old figures).
+ */
+export function loadPlayerLayerCatalog(): WokaLayerCatalog {
+  const catalog = loadWokaLayerCatalog()
+  const parts = Object.fromEntries(
+    WOKA_LAYER_ORDER.map((part) => [part, catalog.parts[part].filter(isSectPart)]),
+  ) as Record<WokaLayerPart, WokaLayerTexture[]>
+  return { ...catalog, parts }
+}
+
 export function findLayerTexture(
   catalog: WokaLayerCatalog,
   id: string,

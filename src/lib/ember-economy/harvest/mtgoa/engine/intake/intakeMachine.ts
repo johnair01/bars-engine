@@ -32,6 +32,8 @@ export const FEELINGS: Feeling[] = [
   { id: "afraid", label: "Afraid · anxious", channels: ["Metal"], blurb: "The need to stay sharp, to control." },
   { id: "numb", label: "Numb · stuck in the middle", channels: ["Earth"], blurb: "Frozen between sides, unable to move." },
   { id: "restless", label: "Restless · blocked from growing", channels: ["Wood"], blurb: "Wanting to reach but held back." },
+  // INCORRECT, DO NOT USE: "betrayed" and "ashamed" come from COMPOUND_EMOTIONS, which
+  // Wendell ruled wrong on 2026-11-28 (docs/DEPRECATED_COMPOUND_EMOTIONS.md).
   { id: "betrayed", label: "Betrayed", channels: COMPOUND_EMOTIONS.Betrayal, blurb: "Sadness and anger braided together." },
   { id: "ashamed", label: "Ashamed", channels: COMPOUND_EMOTIONS.Shame, blurb: "Sadness and fear braided together." },
 ];

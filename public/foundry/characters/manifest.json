@@ -1,0 +1,33 @@
+{
+  "note": "Original files, byte for byte (sha256 below). The harness never writes to them. Experiment 003, Character Foundry.",
+  "characters": [
+    {
+      "key": "tripo-female",
+      "label": "Tripo female warrior (rigged)",
+      "file": "female_warrior_3d_model.glb",
+      "sha256": "75e6b03cac09e000a0f299ff857eb4f906566daf66c39683cce6da9e898ad8dd",
+      "adapter": "ual-tripo",
+      "origin": "Wendell's upload, 2026-11-30",
+      "yaw": -90,
+      "facing": "+x in the file; the harness turns its copy -90 degrees to face +z"
+    },
+    {
+      "key": "tripo-warrior",
+      "label": "Tripo warrior (rigged, front kick)",
+      "file": "warrior_character_3d_model_v2.glb",
+      "sha256": "b23e2333acf359a7159d0f3b7eb96e9132ef0af709600a8f5246a349ef17259b",
+      "adapter": "ual-tripo",
+      "origin": "Wendell's second upload, 2026-11-30 (replaces the static mesh)",
+      "yaw": 0,
+      "facing": "+z in the file; no turn needed"
+    },
+    {
+      "key": "mpfb-c",
+      "label": "MPFB C cultivation",
+      "file": "C_mpfb_cultivation.glb",
+      "sha256": "1ce5fcf4da867c9ceff5ac306e5a1cbaa88efbc9fe53297ed847243c06c8c188",
+      "adapter": null,
+      "origin": "Experiment 001, exp001-mpfb/glb/C_mpfb_cultivation.glb"
+    }
+  ]
+}

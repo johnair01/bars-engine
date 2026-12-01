@@ -16,7 +16,9 @@ import {
   wokaListFromCatalog,
   STARTER_LOOKS,
   resolveRequestedCharacter,
+  resolvePlayerLook,
 } from '../woka'
+import { isSectPart, loadPlayerLayerCatalog } from '../layer-catalog'
 
 const layers = loadWokaLayerCatalog()
 const presets = loadWokaCatalog()
@@ -167,3 +169,41 @@ describe('layer persistence', () => {
   })
 })
 
+
+describe('no player is drawn as the old monk', () => {
+  const player = loadPlayerLayerCatalog()
+
+  it('lists only sect parts for a player to pick', () => {
+    for (const part of WOKA_LAYER_ORDER) {
+      expect(player.parts[part].every(isSectPart), part).toBe(true)
+    }
+    expect(player.parts.body.length).toBe(12)
+  })
+
+  it('opens an old monk look, or a nation x archetype sheet, as a sect disciple in the nation robe', () => {
+    const oldLayers = JSON.stringify({ nationKey: 'lamenth', archetypeKey: 'still-point', waLayers: ['wa:body:warm', 'wa:clothes:lamenth:still-point'] })
+    const presetOnly = JSON.stringify({ nationKey: 'lamenth', archetypeKey: 'still-point', genderKey: 'female' })
+    for (const config of [oldLayers, presetOnly]) {
+      const look = resolvePlayerLook(layers, config)!
+      expect(look.every(isSectPart), config).toBe(true)
+      expect(look.map((t) => t.id)).toContain('wa:clothes:sect-robe-lamenth')
+    }
+    expect(resolvePlayerLook(layers, presetOnly)![0].id).toBe('wa:body:sect-female-skin3')
+    expect(resolvePlayerLook(layers, oldLayers)![0].id).toBe('wa:body:sect-male-skin3')
+  })
+
+  it('keeps a saved sect look and sends a player with nothing saved to the picker', () => {
+    const saved = ['wa:body:sect-male-skin4', 'wa:hair:sect-crop-black', 'wa:clothes:sect-robe-pyrakanth']
+    expect(resolvePlayerLook(layers, JSON.stringify({ waLayers: saved }))!.map((t) => t.id)).toEqual(saved)
+    expect(resolvePlayerLook(layers, null)).toBeNull()
+    expect(resolvePlayerLook(layers, '{}')).toBeNull()
+  })
+
+  it('opens a guest\'s old monk parts or preset id as the male starter', () => {
+    for (const ids of [['wa:body:warm', 'wa:clothes:argyra:bold-heart'], ['wa:argyra:bold-heart']]) {
+      const r = resolveRequestedCharacter(presets, layers, ids)
+      expect(r.valid, ids.join()).toBe(true)
+      expect(r.textures.map((t) => t.id)).toEqual([...STARTER_LOOKS[1].layerIds])
+    }
+  })
+})

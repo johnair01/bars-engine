@@ -3,19 +3,15 @@
 import { revalidatePath } from 'next/cache'
 import { getCurrentPlayer } from '@/lib/auth'
 import { db } from '@/lib/db'
-import { loadWokaLayerCatalog } from '@/lib/wa/layer-catalog'
-import {
-  avatarConfigForLayers,
-  avatarConfigForTexture,
-  loadWokaCatalog,
-} from '@/lib/wa/woka'
+import { loadPlayerLayerCatalog } from '@/lib/wa/layer-catalog'
+import { avatarConfigForLayers } from '@/lib/wa/woka'
 
 export type SaveCharacterSpriteInput =
   | { textureId: string }
   | { textureIds: string[] }
 
 export type SaveCharacterSpriteResult =
-  | { success: true; avatarConfig: string; wokaId?: string; layers?: string[] }
+  | { success: true; avatarConfig: string; layers?: string[] }
   | { success: false; error: 'unauthorized' | 'unknown_texture' | 'no_player' }
 
 /**
@@ -37,23 +33,18 @@ export async function saveCharacterSprite(
   if (!row) return { success: false, error: 'no_player' }
 
   let avatarConfig: string | null = null
-  let wokaId: string | undefined
   let layers: string[] | undefined
 
   if ('textureIds' in input) {
     const ids = input.textureIds.map((id) => id.trim()).filter(Boolean)
     if (ids.length === 0) return { success: false, error: 'unknown_texture' }
-    const catalog = loadWokaLayerCatalog()
+    const catalog = loadPlayerLayerCatalog()
     avatarConfig = avatarConfigForLayers(catalog, ids, row.avatarConfig)
     if (!avatarConfig) return { success: false, error: 'unknown_texture' }
     layers = ids
   } else {
-    const id = input.textureId.trim()
-    if (!id) return { success: false, error: 'unknown_texture' }
-    const catalog = loadWokaCatalog()
-    avatarConfig = avatarConfigForTexture(catalog, id, row.avatarConfig)
-    if (!avatarConfig) return { success: false, error: 'unknown_texture' }
-    wokaId = id
+    // Whole-sheet presets are retired; a player builds a look from the sect parts.
+    return { success: false, error: 'unknown_texture' }
   }
 
   await db.player.update({
@@ -65,5 +56,5 @@ export async function saveCharacterSprite(
   revalidatePath('/character/[shareToken]', 'page')
   revalidatePath('/')
 
-  return { success: true, avatarConfig, wokaId, layers }
+  return { success: true, avatarConfig, layers }
 }

@@ -82,6 +82,25 @@ const call = (name: string, args: Record<string, unknown>) => rpc('tools/call', 
 const payload = (r: Rpc) => JSON.parse(r.result?.content?.[0]?.text ?? '{}') as Record<string, unknown>
 
 describe('the board MCP server', () => {
+  it('advertises an attachment field and returns only linked private bytes as MCP image content', async () => {
+    const listed = await rpc('tools/list')
+    expect(listed.result?.tools).toContainEqual(expect.objectContaining({
+      name: 'publish_research_image', _meta: { 'openai/fileParams': ['file'] },
+    }))
+
+    const sha = createHash('sha256').update(PNG).digest('hex')
+    const docId = 'foundry-image-test'
+    docs.set(`records/${docId}`, { recordType: 'visual-reference', original: { sha } })
+    mem.files.set(`refs/${sha}`, PNG)
+    const plain = await call('read_picture', { sha })
+    expect(plain.result?.isError).toBe(true)
+    const unlinked = await call('read_picture', { namespace: 'private-reference', sha, docId: 'foundry-image-unknown' })
+    expect(unlinked.result?.isError).toBe(true)
+    const found = await call('read_picture', { namespace: 'private-reference', sha, docId })
+    expect(found.result?.content).toEqual([{ type: 'image', data: PNG.toString('base64'), mimeType: 'image/png' }])
+    docs.delete(`records/${docId}`)
+  })
+
   it('names why list_open could not read, instead of a blank 500', async () => {
     // The live server answered list_open with a blank 500 for weeks; every caller fell back to other tools and the
     // pile stayed invisible. The tool now says which read failed and still returns the parts it could reach.
@@ -109,6 +128,7 @@ describe('the board MCP server', () => {
     expect(names).toContain('list_pictures')
     expect(names).toContain('post_board_docs')
     expect(names).toContain('steer_ticket')
+    expect(names).toContain('close_ticket')
     expect(names).toContain('list_tickets')
   })
 
@@ -176,6 +196,22 @@ describe('the board MCP server', () => {
     expect(tix.rows[1].lane).toBe('claude')
     const listed = await rpc('tools/call', { name: 'list_tickets', arguments: {} })
     expect(listed.result?.content?.[0].text).toContain('t1')
+  })
+
+  it('close_ticket closes a held ticket with its result, needs a result, and leaves a done one alone', async () => {
+    tix.rows = [
+      { id: 'h1', title: 'x', state: 'held', lane: 'claude', lanes: ['claude'], attempts: 3, basis: {} },
+      { id: 'd1', title: 'y', state: 'done', lane: 'claude', lanes: ['claude'], basis: {} },
+    ]
+    const empty = await rpc('tools/call', { name: 'close_ticket', arguments: { id: 'h1', result: ' ' } })
+    expect(empty.result?.isError).toBe(true)
+    expect(tix.rows[0].state).toBe('held')
+    const closed = await rpc('tools/call', { name: 'close_ticket',
+      arguments: { id: 'h1', result: 'https://github.com/johnair01/bars-engine/pull/1045' } })
+    expect(closed.result?.isError).toBe(false)
+    expect(tix.rows[0]).toMatchObject({ state: 'done', result: 'https://github.com/johnair01/bars-engine/pull/1045' })
+    const again = await rpc('tools/call', { name: 'close_ticket', arguments: { id: 'd1', result: 'no code was needed' } })
+    expect(again.result?.isError).toBe(true)
   })
 
   it('stores a picture, shows it back as image content, and lists it', async () => {

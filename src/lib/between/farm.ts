@@ -18,15 +18,21 @@ export const WATER_COST = 1
 export const STARTING_MANA = 50
 
 export type Note = { on: string; line: string }
+/** A mark the game master set on a crop: the gift seen, then the book shipped (A3). `ref` is his own reference, so a mark lands once. */
+export type MarkKind = 'gift' | 'ripe' | 'shipped'
+export type Mark = { kind: MarkKind; ref: string; on: string }
 export type Plant = {
   barId: string; line: string; plantedAt: string; plantedOn: string
   tendedDays: number; lastTendedOn: string | null; untendedSince: string | null
   notes: Note[]; ripe: boolean
   /** The satisfaction crop (family x form). Absent means the generic pod. */
   crop?: Crop
+  /** The game master's marks (H-marks): a gift mark when the crop is planted for the player, a shipped mark when the book goes out. */
+  marks?: Mark[]
 }
 export type Slot = { state: 'tilled' | 'planted' | 'weeded'; clearedAt: string; plant: Plant | null }
-export type Harvest = { fromBarId: string; line: string; notes: Note[]; pickedOn: string; vibeulon: 1; quests: string[] }
+/** `crop` and `marks` travel with a picked crop (H-harvest-crop), so its family and form survive and a later mark can still land on it. */
+export type Harvest = { fromBarId: string; line: string; notes: Note[]; pickedOn: string; vibeulon: 1; quests: string[]; crop?: Crop; marks?: Mark[] }
 /**
  * The tool box and the satchel (farm-toolbox-look-2 and farm-toolbox-dir-look-2, answered A on 2026-11-22). The box at the
  * gate holds every tool and seed the player has, 24 places, shown only when opened. The satchel is the ring round the hand:
@@ -162,10 +168,90 @@ export function pick(farm: Farm, i: number, today: string): Result {
   if (!s0?.plant?.ripe) return fail(farm, 'Not full yet')
   const f = clone(farm)
   const p = s0.plant
-  const harvest: Harvest = { fromBarId: p.barId, line: p.line, notes: p.notes, pickedOn: today, vibeulon: 1, quests: [] }
+  const harvest: Harvest = { fromBarId: p.barId, line: p.line, notes: p.notes, pickedOn: today, vibeulon: 1, quests: [], ...(p.crop ? { crop: p.crop } : {}), ...(p.marks?.length ? { marks: p.marks } : {}) }
   f.slots[String(i)] = { ...f.slots[String(i)], state: 'tilled', plant: null }
   f.harvests.push(harvest)
   return { farm: f, ok: true, mint: 1, harvest }
+}
+
+const isRefStr = (r: unknown): r is string => typeof r === 'string' && r.length > 0 && r.length <= 120
+
+/** The game master's gift mark planted a crop for this ref already. */
+const hasMark = (farm: Farm, kind: MarkKind, ref: string) =>
+  Object.values(farm.slots).some(s => s.plant?.marks?.some(m => m.kind === kind && m.ref === ref)) ||
+  farm.harvests.some(h => h.marks?.some(m => m.kind === kind && m.ref === ref))
+
+/**
+ * The game master's mark plants a crop for a player who sent a gift (H-till-mana, H-marks). The mark tills the first
+ * bare slot at no mana cost, since the player did not choose to spend it, plants the crop with the gift mark on it, and
+ * leaves the player's mana as it was. Marking the same ref again changes nothing and still answers ok.
+ */
+export function plantByMark(farm: Farm, a: { ref: string; barId: string; line: string; crop?: unknown; now: string; today: string }): Result & { slot?: number } {
+  if (!isRefStr(a.ref)) return fail(farm, 'A reference')
+  const l = words(a.line)
+  if (!a.barId || !l) return fail(farm, 'A BAR and one line')
+  if (!okDate(a.today)) return fail(farm, 'No date')
+  if (hasMark(farm, 'gift', a.ref)) return { farm, ok: true, mint: 0 }
+  if (Object.values(farm.slots).some(x => x.plant?.barId === a.barId)) return fail(farm, 'That BAR is already planted')
+  let slot = -1
+  for (let i = 0; i < SLOTS; i++) if (!farm.slots[String(i)]) { slot = i; break }
+  if (slot < 0) return fail(farm, 'No bare slot on the farm')
+  const f = clone(farm)
+  const crop = isCrop(a.crop) ? { crop: { family: a.crop.family, form: a.crop.form } } : {}
+  f.slots[String(slot)] = {
+    state: 'planted', clearedAt: a.now,
+    plant: { barId: a.barId, line: l, plantedAt: a.now, plantedOn: a.today, tendedDays: 0, lastTendedOn: null, untendedSince: null, notes: [], ripe: false, ...crop, marks: [{ kind: 'gift', ref: a.ref, on: a.today }] },
+  }
+  return { farm: f, ok: true, mint: 0, slot }
+}
+
+/**
+ * The shipped mark: the book went out, and the same crop gets its second mark (A3). `barId` names the crop; the same ref
+ * twice changes nothing. A crop already picked is gone from the bed, so that is refused for the picker to handle.
+ */
+export function markShipped(farm: Farm, a: { barId: string; ref: string; today: string }): Result {
+  if (!isRefStr(a.ref)) return fail(farm, 'A reference')
+  if (!okDate(a.today)) return fail(farm, 'No date')
+  if (hasMark(farm, 'shipped', a.ref)) return { farm, ok: true, mint: 0 }
+  const mark: Mark = { kind: 'shipped', ref: a.ref, on: a.today }
+  const k = Object.keys(farm.slots).find(key => farm.slots[key].plant?.barId === a.barId)
+  if (k) {
+    const f = clone(farm)
+    const p = f.slots[k].plant!
+    p.marks = [...(p.marks ?? []), mark]
+    return { farm: f, ok: true, mint: 0 }
+  }
+  /* The crop was picked already (H-harvest-crop): its harvest keeps the marks, so the second mark lands there. */
+  const h = farm.harvests.findIndex(x => x.fromBarId === a.barId)
+  if (h < 0) return fail(farm, 'No crop with that BAR')
+  const f = clone(farm)
+  f.harvests[h].marks = [...(f.harvests[h].marks ?? []), mark]
+  return { farm: f, ok: true, mint: 0 }
+}
+
+/**
+ * The game master's mark ripens the crop (H-ripen-by-mark). The player says nothing: his mark is the sign that the gift
+ * is real, so the crop is full at once, with a note naming it and a ripe mark on it. The same ref twice changes nothing;
+ * a crop that is already full takes the mark and stays as it was.
+ */
+export function ripenByMark(farm: Farm, a: { barId: string; ref: string; today: string }): Result {
+  if (!isRefStr(a.ref)) return fail(farm, 'A reference')
+  if (!okDate(a.today)) return fail(farm, 'No date')
+  if (hasMark(farm, 'ripe', a.ref)) return { farm, ok: true, mint: 0 }
+  const k = Object.keys(farm.slots).find(key => farm.slots[key].plant?.barId === a.barId)
+  if (!k) return fail(farm, 'No crop with that BAR')
+  const f = clone(farm)
+  const p = f.slots[k].plant!
+  if (f.slots[k].state === 'weeded') f.slots[k].state = 'planted'
+  if (!p.ripe) {
+    p.notes.push({ on: a.today, line: 'Marked by the game master' })
+    p.tendedDays = GROW_DAYS
+    p.ripe = true
+    p.lastTendedOn = a.today
+    p.untendedSince = null
+  }
+  p.marks = [...(p.marks ?? []), { kind: 'ripe', ref: a.ref, on: a.today }]
+  return { farm: f, ok: true, mint: 0 }
 }
 
 const SATCHEL_ENTRY = /^(tool:(hoe|watering-can|trowel|sickle|gloves)|seed:[A-Za-z0-9_.:-]{1,80})$/

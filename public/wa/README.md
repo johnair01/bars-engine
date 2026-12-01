@@ -29,6 +29,14 @@ builds the archive without uploading. The operator guide is
 
 ## Woka sheets (player characters)
 
+> **Deprecated figure (Wendell, 2026-11-29: use the accepted sprites).** The sheets in `woka/sheets/<nation>/`,
+> `woka/sheets-tall/<nation>/`, `woka/catalog.json` and the parts in `woka/layers/{body,eyes,hair,clothes,hat,accessory}/`
+> are palette variants of the Ninja Adventure monk. No player picks, saves or is drawn as them: the picker, the
+> character-create step and `/api/room/access` offer the Heaven sect parts only, and a saved or guest look that names
+> an old part opens as a sect disciple in the player's nation robe (`resolvePlayerLook`, `sectStarterIdsFor` in
+> `src/lib/wa/woka.ts`). The files stay so an old id still reads; `npm run wa:woka` and `npm run wa:layers` rebuild
+> them and are kept for that only. New player art goes in `woka/sect-parts/`.
+
 `public/wa/woka/` is the WorkAdventure avatar catalog. A texture is a 96x128
 sheet (3 frames x 4 facings, 32 px cells); the texture id carries the nation and
 archetype (`wa:argyra:bold-heart`) so a WorkAdventure choice becomes
@@ -41,11 +49,13 @@ python3 public/wa/check_assets.py --woka public/wa/woka/sheets/argyra/bold-heart
 
 ### Heaven sect looks and parts
 
-`catalog-sect.json` lists the 25 Heaven sect characters (six Elders, eighteen disciples and one guest look) drawn
+`catalog-sect.json` lists the 26 Heaven sect characters (six Elders, Master Yun, eighteen disciples and one guest look) drawn
 from the sect style kit. Each has a stock sheet in `woka/sheets/sect/` (96x128) and a tall one in
 `woka/sheets-tall/sect/` (96x256, 32x64 cells) that the wa-tall fork reads with `?fh=64`. These whole looks are for
 NPCs only: no player, guests included, can pick, save or be echoed one (Wendell, 2026-11-28: "players even guests
-shouldn't be able to play elders", and the appearance "follows the woka steps"). Their ids start `wa:sect:`.
+shouldn't be able to play elders", and the appearance "follows the woka steps"). Their ids start `wa:sect:`. Master Yun, the dojo master (`wa:sect:yun`, kind `npc-master`), is not an Elder: he is
+composed from the sect parts by `calrunian-dojo/build_yun.py` (silver topknot, slate tunic with a gold sash, a jian), and
+the dojo and the court draw him from `calrunian-dojo/src16/YunSect.png` (a native 32 px sheet, `native_sheets` in the language files).
 `npm run wa:woka` rewrites `catalog.json` only, so it leaves this file alone.
 
 Players build a sect appearance in the woka steps instead. `layers/catalog-sect.json` lists the sect parts in

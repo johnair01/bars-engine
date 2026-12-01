@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { newFarm, till, plant, water, ripen, reclear, pick, settle, enter, setSatchel, satchelOf, DEFAULT_SATCHEL, TILL_COST, STARTING_MANA, type Farm } from '../farm'
+import { newFarm, till, plant, water, ripen, reclear, pick, settle, enter, setSatchel, satchelOf, DEFAULT_SATCHEL, plantByMark, markShipped, ripenByMark, TILL_COST, STARTING_MANA, type Farm } from '../farm'
 
 const day = (n: number) => new Date(Date.UTC(2026, 10, 1 + n)).toISOString().slice(0, 10)
 const ok = (r: { ok: boolean; why?: string; farm: Farm }) => { expect(r.why).toBeUndefined(); return r.farm }
@@ -80,5 +80,72 @@ describe('the satchel (farm-toolbox)', () => {
   it('leaves the original farm unchanged and costs nothing', () => {
     const f = newFarm(), r = setSatchel(f, ['tool:hoe'])
     expect(f.kit).toBeUndefined(); expect(r.mint).toBe(0); expect(r.farm.mana).toBe(f.mana)
+  })
+})
+
+describe('the game master\'s mark on the farm (H-till-mana, H-marks)', () => {
+  const gift = { ref: 'venmo-1', barId: 'gift-1', line: 'ship a book', crop: { family: 'joy', form: 'own' }, now: 'n', today: day(0) }
+  it('plants on the first bare slot without spending the player\'s mana, and records the gift mark', () => {
+    const r = plantByMark(newFarm(), gift)
+    expect(r.why).toBeUndefined()
+    expect(r.farm.mana).toBe(STARTING_MANA)
+    expect(r.slot).toBe(0)
+    expect(r.farm.slots['0'].plant!.marks).toEqual([{ kind: 'gift', ref: 'venmo-1', on: day(0) }])
+    expect(r.farm.slots['0'].plant!.crop).toEqual({ family: 'joy', form: 'own' })
+  })
+  it('skips slots the player already tilled', () => {
+    const f = ok(till(newFarm(), 0, 'n'))
+    expect(plantByMark(f, gift).slot).toBe(1)
+  })
+  it('the same ref twice plants once', () => {
+    const a = plantByMark(newFarm(), gift)
+    const b = plantByMark(a.farm, { ...gift, barId: 'gift-2' })
+    expect(b.ok).toBe(true)
+    expect(Object.keys(b.farm.slots)).toHaveLength(1)
+  })
+  it('the shipped mark lands on the same crop once', () => {
+    const a = plantByMark(newFarm(), gift)
+    const s = markShipped(a.farm, { barId: 'gift-1', ref: 'ship-1', today: day(3) })
+    expect(s.farm.slots['0'].plant!.marks!.map(m => m.kind)).toEqual(['gift', 'shipped'])
+    expect(markShipped(s.farm, { barId: 'gift-1', ref: 'ship-1', today: day(4) }).farm.slots['0'].plant!.marks).toHaveLength(2)
+    expect(markShipped(a.farm, { barId: 'nope', ref: 'ship-2', today: day(3) }).ok).toBe(false)
+  })
+  it('refuses a mark with no reference, no line or a full field', () => {
+    expect(plantByMark(newFarm(), { ...gift, ref: '' }).ok).toBe(false)
+    expect(plantByMark(newFarm(), { ...gift, line: ' ' }).ok).toBe(false)
+  })
+  it('his mark ripens the crop at once, without a line from the player, and lands once (H-ripen-by-mark)', () => {
+    const a = plantByMark(newFarm(), gift)
+    const r = ripenByMark(a.farm, { barId: 'gift-1', ref: 'ripe-1', today: day(1) })
+    const p = r.farm.slots['0'].plant!
+    expect(r.ok).toBe(true)
+    expect(p.ripe).toBe(true)
+    expect(p.notes).toEqual([{ on: day(1), line: 'Marked by the game master' }])
+    expect(p.marks!.map(m => m.kind)).toEqual(['gift', 'ripe'])
+    expect(ripenByMark(r.farm, { barId: 'gift-1', ref: 'ripe-1', today: day(2) }).farm).toEqual(r.farm)
+    expect(ripenByMark(a.farm, { barId: 'nope', ref: 'ripe-2', today: day(1) }).ok).toBe(false)
+    expect(ripenByMark(a.farm, { barId: 'gift-1', ref: '', today: day(1) }).ok).toBe(false)
+  })
+  it('clears weeds when it ripens a crop the weeds had covered', () => {
+    const a = plantByMark(newFarm(), gift)
+    const weeded = settle(a.farm, day(5))
+    expect(weeded.slots['0'].state).toBe('weeded')
+    expect(ripenByMark(weeded, { barId: 'gift-1', ref: 'ripe-1', today: day(5) }).farm.slots['0'].state).toBe('planted')
+  })
+  it('a picked crop keeps its family, form and marks, and still takes the shipped mark (H-harvest-crop)', () => {
+    const a = plantByMark(newFarm(), gift)
+    const r = ripenByMark(a.farm, { barId: 'gift-1', ref: 'ripe-1', today: day(1) })
+    const h = pick(r.farm, 0, day(2))
+    expect(h.harvest!.crop).toEqual({ family: 'joy', form: 'own' })
+    expect(h.harvest!.marks!.map(m => m.kind)).toEqual(['gift', 'ripe'])
+    const s = markShipped(h.farm, { barId: 'gift-1', ref: 'ship-1', today: day(3) })
+    expect(s.ok).toBe(true)
+    expect(s.farm.harvests[0].marks!.map(m => m.kind)).toEqual(['gift', 'ripe', 'shipped'])
+    expect(markShipped(s.farm, { barId: 'gift-1', ref: 'ship-1', today: day(4) }).farm.harvests[0].marks).toHaveLength(3)
+  })
+  it('a plain pick has no crop or marks to carry', () => {
+    const h = pick(ok(ripen(planted(), 5, 'sent it', day(1))), 5, day(1))
+    expect(h.harvest!.crop).toBeUndefined()
+    expect(h.harvest!.marks).toBeUndefined()
   })
 })
