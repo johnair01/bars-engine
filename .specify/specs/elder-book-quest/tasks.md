@@ -58,11 +58,17 @@ Ordered, each with the thing that proves it done. `spec.md` is the contract; `pl
 - [ ] T009 [claude] The checks run and named in the PR: `scripts/local/check.sh` green (vitest includes T004's
       file), the generators green (T006), `check_assets.py` green (T007). *Done when*: the pull request names each
       result.
-- [ ] T010 [claude] The cookie test result recorded (FR-003). From the world, open the panel as a signed-in
+- [x] T010 [claude] The cookie test result recorded (FR-003). From the world, open the panel as a signed-in
       player and as a guest; record whether `bars_player_id` arrives, in the pull request. *Done when*: the PR names
-      both results and which identity path carried each.
+      both results and which identity path carried each. **Done 2026-12-01**: recorded on PR #1161
+      (comment 7326479758). Top-level (the sign-in return path) the cookie arrives and the panel reads
+      authenticated; inside the world's co-web iframe it does not (third-party context), and the panel's
+      `?waToken=` -> `x-wa-token` path carries identity there instead.
 - [ ] T011 [wendell] The look row (Definition of done). A picture of the Elder with her mark and of the offer
       panel, posted as a look (no GitHub link on the row). *Done when*: the look is on the board and answered.
+      The panel half went up as `ebq-panel-look-1` (steered, 2026-12-01: the book-to-card translation is the
+      redesign strand's row, `ebq-panel-look-3`). The map half is posted as `ebq-hall-look-1` (2026-12-01, pass
+      `elder-book-quest-build-1`), picture sha 6d52a757; the seal is his.
 - [ ] T012 [wendell] The reserved prose look: her final lines (the return version and any re-voicing of draft
       two) and the character prompt's wording and placement inside the panel. *Done when*: his look is answered and
       the placeholders come down.
