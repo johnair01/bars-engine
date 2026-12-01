@@ -154,12 +154,13 @@ export function layout(params) {
     wall(xs[bays - 1] + 0.17, xs[bays] + 0.1, d / 2 - 0.3, d / 2 - 0.12);
   }
   for (const x of xs) for (const z of [-d / 2 + 0.2, d / 2 - 0.2]) wall(x - 0.18, x + 0.18, z - 0.18, z + 0.18); // columns
-  const heartAt = [0, FL, -d / 4], heartObj = heartOf(params.heart);
-  if (heartObj) wall(-0.38, 0.38, -d / 4 - 0.38, -d / 4 + 0.38, FL, FL + 1.8);     // the thing at the heart is solid
+  // the heart stands at the centre, so a gate hall is walked round it and a pavilion shows it from every side (Architect (4))
+  const heartAt = [0, FL, 0], heartObj = heartOf(params.heart);
+  if (heartObj) wall(-0.38, 0.38, -0.38, 0.38, FL, FL + 1.8);                      // the thing at the heart is solid
   const roof = { x0: -w / 2 - 0.9, x1: w / 2 + 0.9, z0: -d / 2 - 0.9, z1: d / 2 + 0.9, y0: H + 0.2, y1: H + 3 };
   const inside = { x0: -w / 2 + 0.3, x1: w / 2 - 0.3, z0: -d / 2 + 0.3, z1: d / 2 - 0.3 };
   const spots = [
-    { id: 'beam-hook', takes: 'hang', at: [0, H - 0.75, -d / 6], face: 0, name: 'the hook on the beam' },
+    { id: 'beam-hook', takes: 'hang', at: [0, H - 0.75, heartObj ? d / 5 : -d / 6], face: 0, name: 'the hook on the beam' }, // over the threshold when the heart holds the centre
     { id: 'reading-sill', takes: 'small', at: [w / 2 - 0.75, FL + 0.82, -d / 2 + 0.55], face: 0, name: 'the reading sill' },
     { id: 'floor', takes: 'floor', at: [-w / 4, FL, -d / 6], face: 0, name: 'the floor' },
   ];
@@ -219,6 +220,63 @@ export const HALL_RECIPE = {
   inspires: { reflect: { door: 'e', why: 'a door to the morning' }, read: { spot: 'reading-sill', why: 'a sill to read at' }, gather: { size: 'large', why: 'room for others' }, small: { size: 'small', why: 'small and close' } },
 };
 
+/**
+ * hall@2: the plan the five Basic Moves fill (pass first-hearth-moves-1_2026-12-01, Sage (e)). Its parent is hall@1, which stays
+ * readable and untouched. Defaults hold only what may be suggested (opening, size, door): nothing is lit on Wake Up, and the
+ * heart follows the stone, so neither has a default (Sage (b)).
+ */
+export const HALL_RECIPE_2 = {
+  id: 'bar:recipe:hearth-hall@2', kind: 'recipe', title: 'A hall the five moves raise', raises: 'place',
+  constructor: { ...CONSTRUCTOR_2 },
+  bounds: { element: [...ELEMENT_ORDER, 'bare'], opening: [...OPENING_ORDER], heart: [...CANONICAL.map(m => m.id), OPEN_HEART.id], size: [...SIZE_ORDER], door: [...DOORS] },
+  defaults: { opening: 'door', size: 'middle', door: 's' }, scope: 'commons', parentRecipeId: HALL_RECIPE.id,
+  inspires: { ...HALL_RECIPE.inspires },
+};
+
+/** The stage a hall shows after n moves are answered (Architect, stage per move): plinth, frame, frame with its heart, half, full. */
+export const STAGE_AFTER = ['none', 'plinth', 'frame', 'frame', 'half', 'full'];
+/** The values a preview stands on after some moves: the answers so far over the quest's starting values (ghosts, not answers). */
+export function previewParams(answers, starts = {}) {
+  const p = { element: 'bare', opening: 'door', size: 'middle', door: 's', ...starts, ...answers };
+  if (!answers.heart) delete p.heart;
+  return p;
+}
+/** The answer a move gives, as a value of the hall: Grow Up answers me/two/many and sets the size. */
+const valueOf = (key, answer) => key === 'growUp' ? SCALE[answer] : answer;
+
+/**
+ * One move BAR (Architect's schema): private, chained to the quest and the move before it. Its id hashes the owner, the quest,
+ * the move, the answer and the previous id, so changing an earlier answer orphans the later BARs and never rewrites them.
+ * Only the Wake Up BAR carries the channel word; Clean Up carries the canonical move id.
+ */
+export function moveBar({ owner, quest, key, answer, prevId = null, suggested = false, at = 0 }) {
+  const m = MOVES.find(x => x.key === key); if (!m) return null;
+  const id = 'bar:move:' + hash({ owner, q: quest.id, key, answer, prevId });
+  const bar = { id, kind: 'move', move: m.name, key, output: m.output, owner, scope: 'private', questId: quest.id,
+    parentIds: prevId ? [quest.id, prevId] : [quest.id], question: m.ask, answer, sets: m.sets, value: valueOf(key, answer), suggested: !!suggested, at };
+  if (key === 'wakeUp') { bar.element = answer; bar.channel = (ELEMENTS[answer] || {}).channel || null; }
+  if (key === 'cleanUp') bar.canonicalMoveId = answer === OPEN_HEART.id ? null : answer;
+  return bar;
+}
+
+/**
+ * Walk a quest through the moves answered so far, in order. answers: { wakeUp, openUp, cleanUp, growUp, showUp } (any prefix).
+ * { ok, bars, params, stage } or { ok: false, why, move }: an answer the plan does not hold is refused, never replaced.
+ */
+export function walkMoves({ owner, quest, answers, suggested = {}, at = 0 }) {
+  const bars = [], vals = {}; let prev = null;
+  for (const m of MOVES) {
+    const a = answers[m.key]; if (a == null) break;
+    const v = valueOf(m.key, a);
+    const ok = m.key === 'wakeUp' ? !!ELEMENTS[a] : m.key === 'openUp' ? OPENING_ORDER.includes(a) : m.key === 'cleanUp' ? cleanOptions(vals.element).some(o => o.id === a)
+      : m.key === 'growUp' ? !!SCALE[a] : DOORS.includes(a);
+    if (!ok) return { ok: false, why: m.sets + '-out-of-bounds', move: m.key };
+    vals[m.sets] = v;
+    const b = moveBar({ owner, quest, key: m.key, answer: a, prevId: prev, suggested: suggested[m.key], at }); bars.push(b); prev = b.id;
+  }
+  return { ok: true, bars, params: previewParams(vals, quest.starts), answered: vals, stage: STAGE_AFTER[bars.length] };
+}
+
 /** The fixture hand: two wishes of the player's (fixtures, not live BARs), so the plan can take one and refuse the other. */
 export function fixtureHand(owner) {
   return [
@@ -256,7 +314,7 @@ export function questFromRecipe(recipe, owner) {
 }
 
 // ---- the store: one player's creations, BARs and evidence; JSON in, JSON out ------------------------------------------
-export function emptyStore(owner) { return { schema: SCHEMA, owner, creations: {}, bars: {}, plots: {}, events: [] }; }
+export function emptyStore(owner) { return { schema: SCHEMA, owner, creations: {}, bars: {}, plots: {}, rests: {}, events: [] }; }
 export const load = (raw, owner) => { try { const s = JSON.parse(raw); if (s && s.schema === SCHEMA && s.owner === owner) return s; } catch (_) { /* a bad write starts fresh */ } return emptyStore(owner); };
 export const save = s => JSON.stringify(s);
 const ev = (s, e) => { s.events.push(e); };
@@ -265,25 +323,58 @@ const ev = (s, e) => { s.events.push(e); };
  * Raise a hall on a plot from a quest and a recipe. Idempotent: the id is a hash of owner, plot, recipe id, constructor
  * version and the parameters, so a second press with the same values returns the same creation ({ fresh: false }).
  */
-export function raise(store, { owner, plot, quest, recipe, params, at = 0 }) {
+const CONSTRUCTORS = { 1: CONSTRUCTOR, 2: CONSTRUCTOR_2 };
+/** A recipe raises only with a constructor this file holds, and with exactly the bound keys of that version (Regent: hall@1 stays hall@1). */
+export function constructorOk(recipe) {
+  const c = recipe && recipe.constructor, k = c && CONSTRUCTORS[c.version];
+  if (!k || c.id !== k.id || !recipe.bounds) return false;
+  return canon(Object.keys(recipe.bounds).sort()) === canon([...BOUND_KEYS[c.version]].sort());
+}
+export function raise(store, { owner, plot, quest, recipe, params, moves = null, at = 0 }) {
   if (owner !== store.owner) return { ok: false, why: 'not-yours' };
   if (!quest || quest.owner !== owner || quest.recipeId !== recipe.id) return { ok: false, why: 'no-quest' };
+  if (!constructorOk(recipe)) return { ok: false, why: 'constructor-version' };
   const chk = checkParams(recipe, params); if (!chk.ok) return chk;
-  if (recipe.constructor.id !== CONSTRUCTOR.id || recipe.constructor.version !== CONSTRUCTOR.version) return { ok: false, why: 'constructor-version' };
+  // hall@2 is raised by its five moves: the move BARs must be this quest's, chained, and agree with the values raised
+  if (recipe.constructor.version === 2) {
+    if (!moves || moves.length !== MOVES.length) return { ok: false, why: 'moves-missing' };
+    for (let i = 0; i < moves.length; i++) { const b = moves[i], m = MOVES[i];
+      if (!b || b.kind !== 'move' || b.key !== m.key || b.owner !== owner || b.questId !== quest.id || (i && b.parentIds[1] !== moves[i - 1].id) || b.value !== chk.params[m.sets])
+        return { ok: false, why: 'moves-disagree', move: m.key }; }
+  }
   const p = chk.params, id = 'creation:' + hash({ owner, plot: plot.id, recipe: recipe.id, v: recipe.constructor.version, p });
   if (store.creations[id]) return { ok: true, fresh: false, creation: store.creations[id] };
   const held = store.plots[plot.id]; if (held) return { ok: false, why: 'occupied', by: held };
   if (!fitsPlot(plot, p)) return { ok: false, why: 'invalid' };
   if (recipe.parentRecipeId && recipe.used && canon(recipe.used) === canon(p)) return { ok: false, why: 'same-as-source' };
   const L = layout(p);
+  const moveIds = moves ? moves.map(b => b.id) : [];
   const creation = { id, schema: SCHEMA, owner, scope: 'private', plotId: plot.id,
-    sources: { questId: quest.id, barIds: [...quest.parentIds], recipeId: recipe.id, parentRecipeId: recipe.parentRecipeId || null },
+    sources: { questId: quest.id, barIds: [...quest.parentIds], recipeId: recipe.id, parentRecipeId: recipe.parentRecipeId || null, moveIds },
     constructor: { ...recipe.constructor }, params: p, hall: L.hall,
     placement: { x: plot.x, z: plot.z, yaw: DOOR_YAW[p.door] }, evidence: { raisedAt: at, enteredAt: null }, placed: {}, inscribedRecipeId: null };
   store.creations[id] = creation; store.plots[plot.id] = id;
-  store.bars[quest.id] = quest; if (!store.bars[recipe.id]) store.bars[recipe.id] = recipe;
+  store.bars[quest.id] = { ...quest, completedAt: at, creationId: id }; if (!store.bars[recipe.id]) store.bars[recipe.id] = recipe;
+  if (moves) moves.forEach((b, i) => { store.bars[b.id] = i === moves.length - 1 ? { ...b, creationId: id } : { ...b }; });
+  if (store.rests && store.rests[plot.id]) delete store.rests[plot.id];
   ev(store, { kind: 'raised', creationId: id, at });
   return { ok: true, fresh: true, creation };
+}
+
+/**
+ * Rest here (Shaman; Sage (c)): keep the hall at the stage the moves reached. The plot shows that stage as a whole place, the
+ * move BARs so far are kept, and nothing is marked unfinished. Coming back walks on from the same quest. { ok, rest }.
+ */
+export function rest(store, { owner, plot, quest, moves = [], at = 0 }) {
+  if (owner !== store.owner) return { ok: false, why: 'not-yours' };
+  if (!quest || quest.owner !== owner) return { ok: false, why: 'no-quest' };
+  if (store.plots[plot.id]) return { ok: false, why: 'occupied', by: store.plots[plot.id] };
+  for (let i = 0; i < moves.length; i++) if (moves[i].questId !== quest.id || moves[i].key !== MOVES[i].key) return { ok: false, why: 'moves-disagree', move: MOVES[i].key };
+  const answers = Object.fromEntries(moves.map(b => [b.key, b.answer])), vals = Object.fromEntries(moves.map(b => [b.sets, b.value]));
+  const r = { plotId: plot.id, questId: quest.id, quest, moveIds: moves.map(b => b.id), answers, stage: STAGE_AFTER[moves.length], params: previewParams(vals, quest.starts), at };
+  store.rests = store.rests || {}; store.rests[plot.id] = r; for (const b of moves) store.bars[b.id] = { ...b };
+  ev(store, { kind: 'rested', plotId: plot.id, stage: r.stage, at });
+  return { ok: true, rest: r };
 }
 
 /** The walker stood inside: evidence, once. */
@@ -326,12 +417,15 @@ export function inscribe(store, id, me, at = 0) {
   if (c.owner !== me) return { ok: false, why: 'not-yours' };
   if (c.evidence.enteredAt == null) return { ok: false, why: 'not-inside', line: 'Step inside first: the plan is written in the hall.' };
   if (c.inscribedRecipeId) return { ok: true, fresh: false, recipe: store.bars[c.inscribedRecipeId] };
-  const base = store.bars[c.sources.recipeId] || HALL_RECIPE;
+  const v2 = c.constructor.version === 2, base = store.bars[c.sources.recipeId] || (v2 ? HALL_RECIPE_2 : HALL_RECIPE);
+  // hall@2: the plan keeps construction values only. The stone and the heart it held are not carried forward as defaults: the
+  // second plot asks Wake Up again, because a feeling copied forward becomes a trait (Challenger; Sage (e)).
+  const defaults = { ...c.params }; if (v2) { delete defaults.element; delete defaults.heart; }
   const recipe = { id: 'bar:recipe:inscribed:' + hash({ c: c.id }), kind: 'recipe', owner: me, scope: 'private',
     title: 'The hall as I raised it', raises: base.raises, constructor: { ...c.constructor }, bounds: base.bounds,
-    defaults: { ...c.params }, used: { ...c.params }, inspires: {}, parentRecipeId: base.id,
+    defaults, used: { ...c.params }, inspires: {}, parentRecipeId: base.id,
     evidence: { creationId: c.id, enteredAt: c.evidence.enteredAt, furnished: Object.values(c.placed).filter(Boolean).map(e => e.item) },
-    privateRefs: c.sources.barIds.filter(b => b !== base.id), inscribedAt: at };
+    privateRefs: [...c.sources.barIds.filter(b => b !== base.id), ...(c.sources.moveIds || [])], inscribedAt: at };
   store.bars[recipe.id] = recipe; c.inscribedRecipeId = recipe.id;
   ev(store, { kind: 'inscribed', creationId: c.id, recipeId: recipe.id, at });
   return { ok: true, fresh: true, recipe };
