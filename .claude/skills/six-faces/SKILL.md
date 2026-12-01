@@ -1,6 +1,6 @@
 ---
 name: six-faces
-description: Convene the six Game Master faces (Shaman, Architect, Challenger, Regent, Diplomat, Sage) as a council on a project question, or run a term pass that finds, tests and records emergent terms and their usage. Use when Wendell says "get the six on this", "six-face pass", "let the faces weigh in", asks for new terms, a glossary pass or naming, or when a decision needs deliberation from the Integral altitudes. Reads council/faces.yaml; never improvises a lens. Also use it before asking Wendell any question whose answer changes what gets built: the question goes through the reach test first, and what survives goes to the board.
+description: Convene the six Game Master faces (Shaman, Challenger, Regent, Architect, Diplomat, Sage) as a council on a project question, or run a term pass that finds, tests and records emergent terms and their usage. Use when Wendell says "get the six on this", "six-face pass", "let the faces weigh in", asks for new terms, a glossary pass or naming, or when a decision needs deliberation from the Integral altitudes. Reads council/faces.yaml; never improvises a lens. Also use it before asking Wendell any question whose answer changes what gets built: the question goes through the reach test first, and what survives goes to the board.
 ---
 
 # Six faces, as a council
@@ -83,7 +83,7 @@ digest never stands in for them. The Architect's tool for the frame is the game-
    `## Game frame` section follows the Anchor (see "Game frame first" above).
 4. **Every agent casts the I Ching first.** Wendell, 2026-10-03: *"all agents should be casting the I Ching
    and using its wisdom to inform their decisions (not unlike flirtcraft)"*. Run `python3 council/iching/cast.py
-   shaman architect challenger regent diplomat sage`, one cast each by the three-coin method (Wendell on the
+   shaman challenger regent architect diplomat sage`, one cast each by the three-coin method (Wendell on the
    board: "We actually want to do a simulation of the coin method and then map to the reading"). Changing
    lines give the hexagram it becomes, and the cast maps to both readings. Each cast carries Wendell's reading from flirtcraft (its name, what it shows, its image and its
    situation) beside the traditional lines and trigrams. Each face opens its section with its hexagram and
