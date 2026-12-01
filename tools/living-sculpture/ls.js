@@ -159,15 +159,15 @@ function shot(view, { W = 600, H = 900, ty = 0.88, dist = 7.2, fov = 16, mid = n
 
 window.LSC = {
   async load(which) { if (S) scene.remove(S.holder); S = /^DR/.test(which) ? await dressed(which) : /^(B0|LS|DBG|SEG)/.test(which) ? await lsSubject(which) : await oldFigure(which); scene.add(S.holder); pose(S, 'stand'); return { h: ground(S).max.y }; },
-  pose(name, ph) { if (S.F?.split) LS.restoreDrape(S.F); let b = pose(S, name, ph); if (S.F?.skirtRig && S.name !== 'B0') { console.warn('solve', LS.skirtSolve(S.F)); b = ground(S); } if (S.F?.split && (S.F.skirtRig ? globalThis.DR_DRAPE === true : globalThis.DR_DRAPE !== false)) { console.warn('drape', LS.drapeOver(S.F)); b = ground(S); } return { h: b.max.y - b.min.y }; },
+  pose(name, ph) { if (S.F?.split) LS.restoreDrape(S.F); let b = pose(S, name, ph); if (S.F?.skirtRig && S.name !== 'B0') { console.warn('solve', LS.skirtSolve(S.F)); b = ground(S); } if (S.F?.split && globalThis.DR_DRAPE !== false) { console.warn('drape', LS.drapeOver(S.F)); b = ground(S); } if (S.F?.skirtRig && globalThis.DR_TUCK !== false) console.warn('tuck', LS.trouserTuck(S.F)); return { h: b.max.y - b.min.y }; },
   async clip(name, t) { const F = S.F; if (!globalThis.__U) globalThis.__U = await CL.loadLib('sect/cult/ual.glb');
     F.resetAll(); const FG = await import('./sect/cult/figure.js'); if (!S.R) { F.mesh.skeleton.update = F.mesh.skeleton.update.bind(F.mesh.skeleton); S.R = CL.retarget(F, globalThis.__U); }
-    if (F.split) LS.restoreDrape(F); S.R.apply(S.R.poseOf(name, t)); for (const m of F.meshes) m.skeleton.update(); let b = ground(S); if (F.skirtRig) { console.warn('solve', LS.skirtSolve(F)); b = ground(S); } if (F.split && (F.skirtRig ? globalThis.DR_DRAPE === true : globalThis.DR_DRAPE !== false)) { console.warn('drape', LS.drapeOver(F)); b = ground(S); } return { h: b.max.y - b.min.y }; },
+    if (F.split) LS.restoreDrape(F); S.R.apply(S.R.poseOf(name, t)); for (const m of F.meshes) m.skeleton.update(); let b = ground(S); if (F.skirtRig) { console.warn('solve', LS.skirtSolve(F)); b = ground(S); } if (F.split && globalThis.DR_DRAPE !== false) { console.warn('drape', LS.drapeOver(F)); b = ground(S); } if (F.skirtRig && globalThis.DR_TUCK !== false) console.warn('tuck', LS.trouserTuck(F)); return { h: b.max.y - b.min.y }; },
   probe(view, nx, ny, { W = 600, H = 900, ty = 0.88, dist = 7.2, fov = 16 } = {}) { const { f, l } = S.fr;
     const dir = { front: f, back: f.clone().negate(), side: l.clone(), q: f.clone().multiplyScalar(0.75).addScaledVector(l, 0.66).normalize() }[view];
     const tgt = V(0, ty, 0), cam = new THREE.PerspectiveCamera(fov, W / H, 0.05, 50); cam.position.copy(tgt).addScaledVector(dir, dist).add(V(0, 0.12, 0)); cam.lookAt(tgt); cam.updateMatrixWorld(true);
     const rc = new THREE.Raycaster(); rc.setFromCamera({ x: nx, y: ny }, cam); const ms = []; S.holder.traverse(o => { if (o.isMesh && o.visible) ms.push(o); });
     return rc.intersectObjects(ms, false).slice(0, 6).map(h => { const pt = S.F.parts.find(p => p.m === h.object); return [h.object.name, +h.distance.toFixed(3), pt ? [h.face.a, h.face.b, h.face.c].map(k => pt.role[k]).join('/') : '', h.face.normal.dot(rc.ray.direction) > 0 ? 'back' : 'front']; }); },
-  shot, pokes: () => S.pokes(), dbg: () => LS.outsideSkirt(S.F),
+  shot, pokes: () => S.pokes(), dbg: () => LS.outsideSkirt(S.F), S: () => S, LS, THREE,
 };
 window.READY = true;

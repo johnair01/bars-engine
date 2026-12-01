@@ -716,7 +716,7 @@ export function outsideSkirt(F) { // debug: trousers vertices (rest) still outwa
 // Layer order in a pose (trousers < skirt): after a pose or clip, a skirt vertex that a thigh has come through is laid
 // back over it. Along the level ray from the hips' vertical axis, the trousers' farthest surface within reach decides
 // where the cloth sits. It writes the posed position through setWorld, so it is undone by restoreDrape before the next pose.
-export function drapeOver(F, { reach = globalThis.DR_REACH ?? 0.07, back = 0.12, gap = 0.012 } = {}) {
+export function drapeOver(F, { reach = globalThis.DR_REACH ?? 0.07, back = 0.12, gap = globalThis.DR_DRAPEGAP ?? (F.skirtRig ? 0.035 : 0.012), maxMove = globalThis.DR_DRAPEMAX ?? (F.skirtRig ? 0.05 : 9) } = {}) {
   F.holder.updateMatrixWorld(true);
   const wpos = (m, i) => { const v = V().fromBufferAttribute(m.geometry.attributes.position, i); m.applyBoneTransform(i, v); return v.applyMatrix4(m.matrixWorld); };
   if (!F.drape0) F.drape0 = F.dressParts.map(pt => pt.m.geometry.attributes.position.array.slice());
@@ -730,7 +730,7 @@ export function drapeOver(F, { reach = globalThis.DR_REACH ?? 0.07, back = 0.12,
   const deep = globalThis.DR_DEEP ?? 0.12;
   for (const pt of F.dressParts) { if (pt.trou) continue; const used = new Uint8Array(pt.role.length); for (const i of pt.m.geometry.index.array) used[i] = 1;
     for (let i = 0; i < pt.role.length; i++) { const r = pt.role[i]; if (!used[i] || (r !== 'skirt' && r !== 'trim')) continue;
-      const p = wpos(pt.m, i), o = V(hips.x, p.y, hips.z), d = p.clone().sub(o), dist = d.length(); if (dist < 0.02 || p.y > hips.y + 0.05) continue;
+      const p = wpos(pt.m, i), p0 = p.clone(), o = V(hips.x, p.y, hips.z), d = p.clone().sub(o), dist = d.length(); if (dist < 0.02 || p.y > hips.y + 0.05) continue;
       ray.origin.copy(o); ray.direction.copy(d).normalize(); const hs = bvh.raycast(ray, THREE.DoubleSide);
       let far = 0; for (const h of hs) if (h.distance > dist - back && h.distance < dist + reach) far = Math.max(far, h.distance);
       if (far + gap > dist) { p.copy(o).addScaledVector(ray.direction, far + gap); moved = true; } else moved = false;
@@ -739,7 +739,29 @@ export function drapeOver(F, { reach = globalThis.DR_REACH ?? 0.07, back = 0.12,
       if (deep) { const c = bvh.closestPointToPoint(p, {}, 0, deep); if (c) { const gi = k => (g.index ? g.index.getX(c.faceIndex * 3 + k) : c.faceIndex * 3 + k) * 3, A = V().fromArray(tri, gi(0)), Bv = V().fromArray(tri, gi(1)), C = V().fromArray(tri, gi(2));
         const nn = Bv.clone().sub(A).cross(C.clone().sub(A)).normalize(), s = p.x - hips.x >= 0 ? 1 : -1, ax = axis(c.point); if (nn.dot(c.point.clone().sub(ax)) < 0) nn.negate();
         if (nn.dot(p.clone().sub(c.point)) < gap) { p.copy(c.point).addScaledVector(nn, gap); moved = true; } } }
-      if (!moved) continue; setWorld(pt.m, i, p); n++; }
+      // with skirt bones the bones carry the large moves: the drape only closes the last few centimetres, so a thigh that
+      // runs along the ray cannot throw a flap of cloth out sideways
+      if (!moved || p.distanceTo(p0) > maxMove) continue; setWorld(pt.m, i, p); n++; }
+    pt.m.geometry.attributes.position.needsUpdate = true; }
+  return n;
+}
+// The other half of the layer order in a pose: trouser cloth that still comes out through the skirt (the puffed thigh
+// between two skirt columns) is drawn back under it along the same level ray from the hips' axis. Only the last few
+// centimetres (maxMove): a thigh that has truly come out in front of the skirt is left for the bones, never crushed.
+export function trouserTuck(F, { gap = globalThis.DR_TUCKGAP ?? 0.02, maxMove = globalThis.DR_TUCKMAX ?? 0.1 } = {}) {
+  F.holder.updateMatrixWorld(true);
+  const wpos = (m, i) => { const v = V().fromBufferAttribute(m.geometry.attributes.position, i); m.applyBoneTransform(i, v); return v.applyMatrix4(m.matrixWorld); };
+  if (!F.drape0) F.drape0 = F.dressParts.map(pt => pt.m.geometry.attributes.position.array.slice());
+  const tri = []; for (const pt of F.dressParts) { if (pt.trou) continue; const I = pt.m.geometry.index.array, cache = new Map(), w = j => { if (!cache.has(j)) cache.set(j, wpos(pt.m, j)); return cache.get(j); };
+    for (let t = 0; t < I.length; t += 3) { if (![0, 1, 2].every(k => { const r = pt.role[I[t + k]]; return r === 'skirt' || r === 'trim'; })) continue; for (let k = 0; k < 3; k++) { const v = w(I[t + k]); tri.push(v.x, v.y, v.z); } } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(tri), 3)); const bvh = new MeshBVH(g), ray = new THREE.Ray();
+  const hips = F.meshes[0].skeleton.bones.find(b => b.name === 'Hip').getWorldPosition(V()); let n = 0;
+  for (const pt of F.dressParts) { if (!pt.trou) continue; const used = new Uint8Array(pt.role.length); for (const i of pt.m.geometry.index.array) used[i] = 1;
+    for (let i = 0; i < pt.role.length; i++) { if (!used[i] || pt.role[i] !== 'trousers') continue; const p = wpos(pt.m, i); if (p.y > hips.y + 0.05) continue;
+      const o = V(hips.x, p.y, hips.z), d = p.clone().sub(o), dist = d.length(); if (dist < 0.03) continue;
+      ray.origin.copy(o); ray.direction.copy(d).normalize(); const h = bvh.raycastFirst(ray, THREE.DoubleSide);
+      if (!h) continue; const want = Math.max(0.03, h.distance - gap); if (want >= dist || dist - want > maxMove) continue;
+      setWorld(pt.m, i, o.addScaledVector(ray.direction, want)); n++; }
     pt.m.geometry.attributes.position.needsUpdate = true; }
   return n;
 }
@@ -819,7 +841,7 @@ export function skirtBones(F, { cols = 12, n = 4, top = null, blend = 0.1, gap =
   const d = F.dressParts.find(p => !p.trou), used = new Set(d.m.geometry.index.array), y0 = top ?? L.hipY;
   const H = B.hips, ang = p => { const q = p.clone().sub(H); return Math.atan2(q.dot(l), q.dot(f)); }, rad = p => { const q = p.clone().sub(H); return Math.hypot(q.dot(l), q.dot(f)); };
   const step = 2 * Math.PI / cols, wrap = a => ((a % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
-  const SK = new Set(['skirt', 'trim']), pts = []; for (const i of used) if (SK.has(d.role[i])) { const p = V().fromArray(d.world, i * 3); if (p.y < y0 + 0.02) pts.push(p); }
+  const SK = new Set(['skirt', 'trim', 'tail']), pts = []; for (const i of used) if (d.role[i] === 'skirt' || d.role[i] === 'trim') { const p = V().fromArray(d.world, i * 3); if (p.y < y0 + 0.02) pts.push(p); }
   // each column's hem and its radius by height (the outermost skirt point near its angle)
   const colA = [], hem = [], prof = [];
   for (let c = 0; c < cols; c++) { const a = c * step; colA.push(a); const near = pts.filter(p => Math.abs(wrap(ang(p) - a)) < step * 0.75); let h = 9; for (const p of near) h = Math.min(h, p.y); hem.push(h);
@@ -842,6 +864,11 @@ export function skirtBones(F, { cols = 12, n = 4, top = null, blend = 0.1, gap =
       b.userData.tip = b.worldToLocal(nodes[j + 1].clone()); b.userData.rest = nodes[j + 1].clone().sub(nodes[j]); b.userData.len = b.userData.rest.length(); b.userData.rest.normalize(); b.userData.Q0 = b.getWorldQuaternion(new THREE.Quaternion());
       bones.push(b); parent = b; }
     chains.push({ a, bones, nodes }); }
+  // each bone keeps the clearance it has at rest: a capsule shrinks for a bone whose rest tip (or middle) already sits
+  // inside it, so standing pushes nothing and only a leg that moves toward the cloth pushes it
+  const capD = (c, p) => { const A = wp(c.a), ab = wp(c.b).sub(A), t = Math.max(0, Math.min(1, p.clone().sub(A).dot(ab) / ab.lengthSq())); return [p.distanceTo(A.addScaledVector(ab, t)), c.r0 + (c.r1 - c.r0) * t]; };
+  for (const ch of chains) ch.bones.forEach((b, j) => { const tip = ch.nodes[j + 1], mid = ch.nodes[j].clone().lerp(tip, 0.5);
+    b.userData.kT = caps.map(c => { const [d0, r] = capD(c, tip); return Math.min(1, 0.97 * d0 / r); }); b.userData.kM = caps.map(c => { const [d0, r] = capD(c, mid); return Math.min(1, 0.97 * d0 / r); }); });
   for (const ch of chains) for (const b of ch.bones) { sk.bones.push(b); sk.boneInverses.push(new THREE.Matrix4().copy(b.matrixWorld).invert().premultiply(M)); }
   sk.boneMatrices = new Float32Array(sk.bones.length * 16); if (sk.boneTexture) { sk.boneTexture.dispose(); sk.boneTexture = null; }
   // the skirt's weights: the chains below y0, eased in from the old weights over `blend`
@@ -859,21 +886,27 @@ export function skirtBones(F, { cols = 12, n = 4, top = null, blend = 0.1, gap =
   F.skirtRig = { chains, caps, hip, hipQ0, cols, n, y0, hem, rw, first };
   return { cols, n, y0: +y0.toFixed(3), hem: hem.map(x => +x.toFixed(3)), caps: caps.map(c => [c.name, +c.r0.toFixed(3), +c.r1.toFixed(3)]), rw, bones: sk.bones.length };
 }
-export function skirtSolve(F, { hang = [0.25, 0.5, 0.65, 0.75], iters = 3, sideTo = 0.5 } = {}) {
-  const R = F.skirtRig; if (!R || globalThis.DR_NOSOLVE) return null; const o = globalThis.DR_SOLVE || {}; hang = o.hang || hang; iters = o.iters ?? iters;
+export function skirtSolve(F, { hang = [0.3, 0.7, 0.9, 1], iters = 3 } = {}) {
+  const R = F.skirtRig; if (!R || globalThis.DR_NOSOLVE) return null; const o = globalThis.DR_SOLVE || {}; hang = o.hang || hang; iters = o.iters ?? iters; const capK = o.capK ?? 0.88;
   F.holder.updateMatrixWorld(true);
   const hq = R.hip.getWorldQuaternion(new THREE.Quaternion()), dq = hq.clone().multiply(R.hipQ0.clone().invert());
   const f0 = F.fr.f.clone().setY(0).normalize(), f1 = F.fr.f.clone().applyQuaternion(dq).setY(0).normalize(), yaw = new THREE.Quaternion().setFromUnitVectors(f0, f1);
   const caps = R.caps.map(c => ({ a: wp(c.a), b: wp(c.b), r0: c.r0, r1: c.r1 }));
-  const out = (p) => { let hit = 0; for (const c of caps) { const ab = c.b.clone().sub(c.a), t = Math.max(0, Math.min(1, p.clone().sub(c.a).dot(ab) / ab.lengthSq())), q = c.a.clone().addScaledVector(ab, t), r = c.r0 + (c.r1 - c.r0) * t, dd = p.distanceTo(q);
-      if (dd < r) { p.copy(q).addScaledVector(dd > 1e-6 ? p.clone().sub(q).divideScalar(dd) : F.fr.f, r); hit++; } } return hit; };
-  let hits = 0; const pq = new THREE.Quaternion(), cq = new THREE.Quaternion();
-  for (const ch of R.chains) ch.bones.forEach((b, j) => {
-    b.quaternion.identity(); b.updateMatrixWorld(true);
-    const head = wp(b), rigid = b.localToWorld(b.userData.tip.clone()).sub(head).normalize(), len = b.userData.len;
-    const want = b.userData.rest.clone().applyQuaternion(yaw), d = rigid.clone().lerp(want, hang[Math.min(j, hang.length - 1)]).normalize();
-    const tip = head.clone().addScaledVector(d, len), mid = V();
-    for (let k = 0; k < iters; k++) { let h = out(tip); mid.copy(head).lerp(tip, 0.5); const h2 = out(mid); if (h2) tip.copy(head).addScaledVector(mid.sub(head).normalize(), len); h += h2; tip.sub(head).setLength(len).add(head); hits += h; if (!h) break; }
-    const nd = tip.sub(head).normalize(); b.parent.getWorldQuaternion(pq); cq.setFromUnitVectors(rigid, nd).multiply(pq); b.quaternion.copy(pq.invert().multiply(cq)); b.updateMatrixWorld(true); });
+  const out = (p, k) => { let hit = 0; for (let ci = 0; ci < caps.length; ci++) { const c = caps[ci], kk = k[ci]; const ab = c.b.clone().sub(c.a), t = Math.max(0, Math.min(1, p.clone().sub(c.a).dot(ab) / ab.lengthSq())), q = c.a.clone().addScaledVector(ab, t), r = (c.r0 + (c.r1 - c.r0) * t) * kk * capK, dd = p.distanceTo(q);
+      if (dd < r) { const dir = dd > 1e-6 ? p.clone().sub(q).divideScalar(dd) : F.fr.f.clone(); p.copy(q).addScaledVector(dir, r); hit++; } } return hit; };
+  // row by row round the hips: each column's tip is pushed out of the legs, then a column's push is spread to its
+  // neighbours (the largest of its own, 0.6 of the next, 0.25 of the one after), so a panel lifts as one piece over a thigh
+  let hits = 0; const pq = new THREE.Quaternion(), cq = new THREE.Quaternion(), C = R.chains.length, spread = o.spread || [1, 0.6, 0.25];
+  for (let j = 0; j < R.n; j++) {
+    const rows = R.chains.map(ch => { const b = ch.bones[j]; b.quaternion.identity(); b.updateMatrixWorld(true);
+      const head = wp(b), rigid = b.localToWorld(b.userData.tip.clone()).sub(head).normalize(), len = b.userData.len;
+      const want = b.userData.rest.clone().applyQuaternion(yaw), d = rigid.clone().lerp(want, hang[Math.min(j, hang.length - 1)]).normalize();
+      const free = head.clone().addScaledVector(d, len), tip = free.clone(), mid = V();
+      for (let k = 0; k < iters; k++) { let h = out(tip, b.userData.kT); mid.copy(head).lerp(tip, 0.5); const h2 = out(mid, b.userData.kM); if (h2) tip.copy(head).addScaledVector(mid.sub(head).normalize(), len); h += h2; tip.sub(head).setLength(len).add(head); hits += h; if (!h) break; }
+      return { b, head, rigid, len, free, push: tip.clone().sub(free) }; });
+    rows.forEach((r, c) => { let best = r.push.clone(); for (let s = 1; s < spread.length; s++) for (const cc of [c - s, c + s]) { const q = rows[(cc + C) % C].push.clone().multiplyScalar(spread[s]); if (q.lengthSq() > best.lengthSq()) best = q; }
+      const tip = r.free.clone().add(best); out(tip, r.b.userData.kT); tip.sub(r.head).setLength(r.len).add(r.head);
+      const nd = tip.sub(r.head).normalize(); r.b.parent.getWorldQuaternion(pq); cq.setFromUnitVectors(r.rigid, nd).multiply(pq); r.b.quaternion.copy(pq.invert().multiply(cq)); r.b.updateMatrixWorld(true); });
+  }
   for (const m of F.meshes) m.skeleton.update(); return hits;
 }
