@@ -84,6 +84,12 @@ export function hall(G, x, z, w, d, h, { col = PAL.plaster, door = PAL.wood, roo
   roof(G, x, z, w, d, h, roofRise ?? Math.min(w, d) * 0.32);
 }
 
+// A hall tagged as a place: its meshes sit in their own group at (x, z) so a Blender-built twin can stand in (layout.js BLENDER_PLACES).
+// Colliders are the same boxes hall() always pushed.
+export function hallPlace(G, x, z, w, d, h, place, opts) {
+  const H = new THREE.Group(); H.position.set(x, 0, z); H.userData.place = place; G.add(H); hall(H, 0, 0, w, d, h, opts); return H;
+}
+
 export function paifang(G, x, z, w = 7, h = 5, col = PAL.plaster, place = null) {
   for (const sx of [-1, 1]) pushCollider(G, x + sx * w / 2, z, 0.6, 0.6, 0, h);
   const P = kpaifang(M(), { w, h, plaque: '天門' }); P.position.set(x, 0, z); P.rotation.y = Math.PI; if (place) P.userData.place = place; G.add(P);
@@ -148,10 +154,10 @@ export function terrain(S) {
 export function court(S, c, rooms) {
   const G = frame(S, c.at, c.h, P.summit);
   if (!c.crag) {
-    paifang(G, 0, -24, 7, 4.6);
+    paifang(G, 0, -24, 7, 4.6, PAL.plaster, 'court-gate');
     box(G, 0, -8, 24, 20, 0.08, c.key === 'regent' ? '#7f9fb0' : '#d8c9a6', { collide: false, cast: false });
   }
-  hall(G, 0, 9, 20, 12, 5.2);
+  hallPlace(G, 0, 9, 20, 12, 5.2, 'court-hall');
   box(G, -9.5, -24.6, 0.8, 0.8, 8, c.col, { collide: true }); // the court's mark post, in its face's colour
   if (c.key === 'shaman') {
     const E = new THREE.Group(); E.position.set(-22, 0, -6); E.rotation.y = Math.PI / 2;
@@ -233,7 +239,7 @@ export function places(S, rooms) {
   // Thunder gate: the paifang across the axis
   { const G = frame(S, P.gate, 0, AXIS[7]); paifang(G, 0, 0, 9, 6.5, PAL.plaster, 'thunder-gate'); box(G, -9, 6, 5, 4, 3, PAL.plaster); }
   // Arrival court: gatehouse, arrival hall (12 bunks), notice wall
-  { const G = frame(S, P.arrival, 12, P.summit); inside(G, 0, 10, 'arrival-hall', 'The arrival court'); hall(G, -12, -6, 7, 6, 3.4); box(G, 10, -8, 6, 0.4, 2.2, PAL.paper); }
+  { const G = frame(S, P.arrival, 12, P.summit); inside(G, 0, 10, 'arrival-hall', 'The arrival court'); hallPlace(G, -12, -6, 7, 6, 3.4, 'arrival-gatehouse'); box(G, 10, -8, 6, 0.4, 2.2, PAL.paper); }
   // Great court (round 11): drawn toward the anchor painting at eye height (anchor.js); round 10's censer and post bell are gone.
   { const G = frame(S, P.great, 25, GREAT_FACE); GREAT.G = G; // round 14: turned left so the crag stands right
     Object.assign(GREAT, greatCourt(G, { collide: (x, z, w, d, y0, h) => pushCollider(G, x, z, w, d, y0, h) }));
@@ -258,10 +264,10 @@ export function places(S, rooms) {
   // The spring: pool, bathhouse, infirmary, the vessel cells
   { const G = frame(S, P.spring, 50, P.summit);
     const pool = new THREE.Mesh(new THREE.CircleGeometry(7, 40), mat('#5f8fa3', { roughness: 0.15, metalness: 0.1 })); pool.rotation.x = -Math.PI / 2; pool.position.set(-12, 0.06, 4); G.add(pool);
-    hall(G, 12, 10, 10, 8, 3.6); hall(G, 12, -6, 10, 8, 3.6);
+    hallPlace(G, 12, 10, 10, 8, 3.6, 'spring-hall'); hallPlace(G, 12, -6, 10, 8, 3.6, 'spring-hall');
     for (let i = 0; i < 6; i++) hall(G, -18 + i * 4.2, -14, 3.2, 3.2, 2.6, { roofRise: 1 }); }
   // The forest gate, and the edge
-  { const G = frame(S, P.forestGate, heightAt(...P.forestGate), P.edge); paifang(G, 0, 0, 5, 4.2, '#4c6a35'); }
+  { const G = frame(S, P.forestGate, heightAt(...P.forestGate), P.edge); paifang(G, 0, 0, 5, 4.2, '#4c6a35', 'forest-gate'); }
   // The cave mouth below the Shaman's court
   { const G = frame(S, P.caveMouth, heightAt(...P.caveMouth), COURTS[0].at); box(G, 0, 3, 14, 6, 9, '#5d584e'); box(G, 0, -0.2, 5, 0.4, 4, '#1f1b17', { collide: false }); }
 }

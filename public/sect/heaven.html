@@ -96,10 +96,11 @@ const load = f => gl.loadAsync('./heaven/models/' + f).then(g => { g.scene.trave
 // Blender-built places (layout.js BLENDER_PLACES): stand each GLB where world.js tagged its three.js twin, hide the twin's meshes.
 // ?blender=0 keeps the three.js pieces. Colliders are world.js's, untouched.
 if (Q.get('blender') !== '0') for (const bp of BLENDER_PLACES) {
-  let twin = null; S.traverse(o => { if (o.userData.place === bp.place) twin = o; });
-  if (!twin) continue;
-  load(bp.file).then(g => { twin.updateWorldMatrix(true, false); g.position.copy(twin.position); g.rotation.copy(twin.rotation); twin.parent.add(g); twin.visible = false; g.userData.place = bp.place + ':blender'; }).catch(e => console.warn('Blender place failed, three.js piece kept:', bp.file, e.message));
+  const twins = []; S.traverse(o => { if (o.userData.place === bp.place) twins.push(o); });
+  if (!twins.length) continue;
+  load(bp.file).then(g => { for (const twin of twins) { const c = twins.length > 1 ? g.clone(true) : g; twin.updateWorldMatrix(true, false); c.position.copy(twin.position); c.rotation.copy(twin.rotation); c.rotation.y += (bp.turn || 0) * Math.PI / 180; twin.parent.add(c); twin.visible = false; c.userData.place = bp.place + ':blender'; } }).catch(e => console.warn('Blender place failed, three.js piece kept:', bp.file, e.message));
 }
+
 const models = Promise.all(['Stone_Fire_Pit.glb', 'Ceramic_Pot.glb', 'Antique_Ceramic_Vase_01.glb', 'Japanese_Stone_Lantern.glb'].map(load)).then(([pit, pot, vase, lan]) => {
   const elder = interiors.find(r => r.key === 'elder');
   if (elder) {
