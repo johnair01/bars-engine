@@ -176,6 +176,8 @@ export default defineConfig({
       'src/lib/between/__tests__/crops.test.ts',
       'src/lib/between/__tests__/coin-connection.test.ts',
       'src/lib/__tests__/iching-struct.test.ts',
+      'src/lib/__tests__/iching-parity.test.ts',
+      'src/actions/__tests__/cast-iching-parity.test.ts',
       'src/lib/between/__tests__/two-move.test.ts',
       'src/lib/between/__tests__/record-book.test.ts',
       'src/lib/between/__tests__/friendcraft-deck.test.ts',
