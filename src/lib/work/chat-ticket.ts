@@ -15,7 +15,7 @@ const clip = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slic
 export async function postChatTicket(db: Db, a: Record<string, unknown>):
   Promise<{ ok: true; id: string; lane: string; state: string } | { ok: false; error: string }> {
   const title = clip(a.title, 200), brief = clip(a.brief, 20000), ruling = clip(a.ruling, 4000)
-  const source = clip(a.source, 300), by = clip(a.by, 120)
+  const source = clip(a.source, 300), by = clip(a.by, 120), postedAs = clip(a.postedAs, 200)
   if (!title) return { ok: false, error: 'post_ticket needs title' }
   if (!brief) return { ok: false, error: 'post_ticket needs brief: what the worker does, written as a `then` line is' }
   if (!ruling) return { ok: false, error: 'post_ticket needs ruling: his words, quoted exactly. A ticket with no ruling is refused.' }
@@ -27,7 +27,7 @@ export async function postChatTicket(db: Db, a: Record<string, unknown>):
   const r = await pushTicket(db, {
     sourceKey: `chat/${digest}`, title, brief,
     basis: { rows: [], answer: ruling, label: 'chat ruling', steer: '', savedAt: at,
-      basis: 'chat', ruling, source, at, ...(by ? { by } : {}), ...(Object.keys(contract).length ? { contract } : {}) } as never,
+      basis: 'chat', ruling, source, at, ...(by ? { by } : {}), ...(postedAs ? { postedAs } : {}), ...(Object.keys(contract).length ? { contract } : {}) } as never,
     lanes: cleanLanes(a.lanes),
   })
   if (!r.created) return { ok: false, error: `duplicate: this ruling, source and title already made ticket ${r.ticket.id}` }

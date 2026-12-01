@@ -29,8 +29,9 @@ import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
 import { closeTicket, steerTicket } from '@/lib/work/queue'
 import { postChatTicket } from '@/lib/work/chat-ticket'
 import { contractGaps, contractLine, contractOf } from '@/lib/work/contract'
+import { authorStamp } from '@/lib/board/author'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
-import { latestDoc } from '@/lib/board/store'
+import { latestDoc, latestSource } from '@/lib/board/store'
 import { decodePicture, valueAt } from '@/lib/board/pictures'
 import { checkVisible, listOpen, readAnswers } from '@/lib/board/mcp-reads'
 import { closeRead, closeSay } from '@/lib/close/chat'
@@ -758,7 +759,7 @@ async function unsealedPass(docId: string, data: Record<string, unknown>): Promi
   return null
 }
 
-async function postRows(args: Record<string, unknown>): Promise<ToolResult> {
+async function postRows(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const raw = args.docs
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_ROWS)
     return bad(`post_rows takes docs: one {docId, data} per row, at least one and at most ${MAX_ROWS}`)
@@ -780,8 +781,9 @@ async function postRows(args: Record<string, unknown>): Promise<ToolResult> {
     writes.push({ collection: 'rows', docId, mode: 'set', data: lifted.data })
   }
   const dry = args.dry === true
-  const result = await sessionWrite(db, writes, dry)
-  return ok({ board: 'council', dry, ...result, pictures })
+  const source = authorStamp(who, byOf(args))
+  const result = await sessionWrite(db, writes, dry, undefined, undefined, source)
+  return ok({ board: 'council', dry, ...result, pictures, postedAs: source })
 }
 
 async function readRows(args: Record<string, unknown>): Promise<ToolResult> {
@@ -791,8 +793,11 @@ async function readRows(args: Record<string, unknown>): Promise<ToolResult> {
   if (ids.length === 0) return bad('read_rows needs ids: the rows to read')
   const collection = typeof args.collection === 'string' && args.collection.trim() ? args.collection : 'rows'
   const found = await Promise.all(ids.map((id) => latestDoc('council', collection, id)))
+  const sources = await Promise.all(ids.map((id) => latestSource('council', collection, id)))
   const docs = Object.fromEntries(ids.map((id, i) => [id, found[i]]))
-  return ok({ board: 'council', collection, docs })
+  // Who wrote each latest save: `board` is his own page; `mcp:...` is a board-server write, an agent's hand.
+  const postedVia = Object.fromEntries(ids.map((id, i) => [id, sources[i]]))
+  return ok({ board: 'council', collection, docs, postedVia })
 }
 
 async function putPicture(args: Record<string, unknown>): Promise<ToolResult> {
@@ -840,7 +845,7 @@ async function listPicturesTool(args: Record<string, unknown>): Promise<ToolResu
   return ok({ pictures: await listPictures(round) })
 }
 
-async function postBoardDocs(args: Record<string, unknown>): Promise<ToolResult> {
+async function postBoardDocs(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const raw = args.docs
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_DOCS)
     return bad(`post_board_docs takes docs, at least one and at most ${MAX_DOCS}`)
@@ -858,8 +863,9 @@ async function postBoardDocs(args: Record<string, unknown>): Promise<ToolResult>
     writes.push(mode ? { collection, docId, mode, data } : { collection, docId, data })
   }
   const dry = args.dry === true
-  const result = await sessionWrite(db, writes, dry)
-  return ok({ board: 'council', dry, ...result })
+  const source = authorStamp(who, byOf(args))
+  const result = await sessionWrite(db, writes, dry, undefined, undefined, source)
+  return ok({ board: 'council', dry, ...result, postedAs: source })
 }
 
 async function listTickets(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1037,9 +1043,9 @@ async function putContentTool(args: Record<string, unknown>): Promise<ToolResult
   } catch (e) { return bad(errText(e)) }
 }
 
-async function postTicketTool(args: Record<string, unknown>): Promise<ToolResult> {
+async function postTicketTool(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   try {
-    const r = await postChatTicket(db, args)
+    const r = await postChatTicket(db, { ...args, postedAs: authorStamp(who, byOf(args)) })
     return r.ok ? ok({ board: 'council', ticket: { id: r.id, lane: r.lane, state: r.state } }) : bad(r.error)
   } catch (e) { return bad(errText(e)) }
 }
@@ -1107,12 +1113,12 @@ const LEGACY_TOOL_NAMES: Record<string, string> = {
 
 async function callTool(rawName: string, args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const name = LEGACY_TOOL_NAMES[rawName] ?? rawName
-  if (name === 'post_rows') return postRows(args)
+  if (name === 'post_rows') return postRows(args, who)
   if (name === 'read_rows') return readRows(args)
   if (name === 'put_picture') return putPicture(args)
   if (name === 'read_picture') return readPicture(args)
   if (name === 'list_pictures') return listPicturesTool(args)
-  if (name === 'post_board_docs') return postBoardDocs(args)
+  if (name === 'post_board_docs') return postBoardDocs(args, who)
   if (name === 'list_tickets') return listTickets(args)
   if (name === 'ticket_check') return ticketCheck(args)
   if (name === 'steer_ticket') return steerTool(args)
@@ -1164,7 +1170,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'shaman_intake') return shamanIntake(args)
   if (name === 'put_live_files') return putLiveFiles(args)
   if (name === 'put_content') return putContentTool(args)
-  if (name === 'post_ticket') return postTicketTool(args)
+  if (name === 'post_ticket') return postTicketTool(args, who)
   if (name === 'read_live_file') return readLiveFileTool(args)
   if (name === 'list_live_files') {
     const game = typeof args.game === 'string' && args.game.trim() ? args.game.trim() : undefined

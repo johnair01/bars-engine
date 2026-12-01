@@ -64,6 +64,14 @@ export async function latestDoc(board: string, collection: string, docId: string
   return (row?.data as Record<string, unknown> | undefined) ?? null
 }
 
+/** Who wrote a document's latest save: `board` for his own page, `mcp:<principal>` for a board-server write. */
+export async function latestSource(board: string, collection: string, docId: string) {
+  const row = await db.boardSave.findFirst({
+    where: { board, collection, docId }, orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }], select: { source: true },
+  })
+  return row?.source ?? null
+}
+
 export async function lastPull(board: string) {
   return db.boardPull.findFirst({ where: { board }, orderBy: { at: 'desc' }, select: { at: true, record: true } })
 }

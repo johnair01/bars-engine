@@ -90,7 +90,9 @@ export const docHash = (v: unknown) => createHash('sha256').update(canonical(v))
  */
 export async function sessionWrite(db: Pick<PrismaClient, 'boardSave'>, docs: SessionDoc[], dry = false,
     missing: (shas: string[]) => Promise<string[]> = missingObjects,
-    loads: (url: string) => Promise<boolean> = pictureLoads): Promise<SessionResult> {
+    loads: (url: string) => Promise<boolean> = pictureLoads,
+    /** Who wrote it, stamped by the server (src/lib/board/author.ts); `session` for the session-writes route. */
+    source = 'session'): Promise<SessionResult> {
   const out: SessionResult = { written: [], same: 0, refused: [] }
   for (const { collection, docId, mode = collection === 'rows' || collection === 'records' ? 'set' : 'update', data } of docs) {
     const key = `${collection}/${docId}`
@@ -124,7 +126,7 @@ export async function sessionWrite(db: Pick<PrismaClient, 'boardSave'>, docs: Se
     out.written.push(key)
     const landed = UNRECORDED_COLLECTIONS.has(collection)
     if (!dry) await db.boardSave.create({ data: {
-      board: 'council', collection, docId, data: next as object, source: 'session',
+      board: 'council', collection, docId, data: next as object, source,
       recordedAt: landed ? null : new Date(), record: landed ? null : 'session write; not an answer',
     } })
   }
