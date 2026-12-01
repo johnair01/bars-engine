@@ -128,11 +128,36 @@ def wood_ally():
     return cr
 
 
+def canon_stage(name):
+    """One stage of the canon Wood Shellback spirit (the spirit page's sprites, 3d-build/spirit-shellback-2026-10-14/sprite/,
+    copied to src16/spirit-wood/): cropped to its drawn pixels, shrunk to the cell's 32 px width, standing on the cell's floor.
+    Wendell on bqp-spirit-pace-1 (2026-12-01): "We need sprite versions of the spirits instead of the randomly generated
+    jade spirit. We don't have one of those in canon." The cave's family spirits are these; Wood is the forest's element."""
+    im = Image.open(os.path.join(HERE, 'src16', 'spirit-wood', f'wood-{name}.png')).convert('RGBA')
+    im = im.crop(im.getbbox())
+    k = min(32 / im.width, 60 / im.height) if im.height > im.width else 32 / im.width
+    size = (max(1, round(im.width * k)), max(1, round(im.height * k)))
+    im = im.resize(size, Image.LANCZOS)
+    cell = Image.new('RGBA', (32, 64), (0, 0, 0, 0))
+    cell.alpha_composite(im, ((32 - size[0]) // 2, 62 - size[1]))
+    # Pale light vanishes on the court's grass, so each stage gets a dark-green halo under it (a compare-and-adjust fix,
+    # looks/bqp-spirit-sprites-1): lights get a soft one, the bodied stages a ground shadow.
+    a = cell.split()[3]
+    halo = Image.new('RGBA', cell.size, (14, 60, 38, 0))
+    halo.putalpha(a.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(2)).point(lambda v: min(200, v * 2)))
+    halo.alpha_composite(cell)
+    d = ImageDraw.Draw(halo)
+    if name in ('creature', 'ascended'):
+        d.ellipse([4, 59, 28, 63], fill=(14, 60, 38, 120))
+        halo.alpha_composite(cell)
+    return halo
+
+
 def spirit_row():
-    """Six 32x64 cells: gas, core, hologram, creature, ally, empty."""
+    """Six 32x64 cells: gas, core, hologram, creature, ally (the page's "ascended"), empty."""
     sheet = Image.new('RGBA', (192, 224), (0, 0, 0, 0))
-    for k, fig in enumerate((wood_gas(), wood_gas(True), wood_hologram(), wood_mote(), wood_ally())):
-        sheet.paste(fig, (k * 32, 0))
+    for k, name in enumerate(('gas', 'core', 'hologram', 'creature', 'ascended')):
+        sheet.paste(canon_stage(name), (k * 32, 0))
     return sheet
 
 
