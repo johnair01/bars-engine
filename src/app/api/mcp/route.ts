@@ -32,6 +32,7 @@ import { contractGaps, contractLine, contractOf } from '@/lib/work/contract'
 import { authorStamp } from '@/lib/board/author'
 import { edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
+import { barTrace } from '@/lib/board/bar-trace'
 import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours } from '@/lib/board/edges-db'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
 import { latestDoc, latestSource } from '@/lib/board/store'
@@ -54,7 +55,7 @@ export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
 const SERVER_NAME = 'council-board'
-const SERVER_VERSION = '1.11.0'
+const SERVER_VERSION = '1.12.0'
 const MAX_LIVE_FILES = 50
 /** 2026-07-28 is stateless: each request names its version in `_meta`. The older three still open with `initialize`. */
 const MODERN_VERSIONS = ['2026-07-28']
@@ -483,6 +484,13 @@ const TOOLS = [
       type: 'object',
       properties: { goal: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 40 } },
     },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'bar_trace',
+    title: 'Trace a BAR through the game and the board',
+    description: 'Read one BAR (CustomBar id): its threads (quest to quest thread), the board rows, looks and assets that name it as `bar:<id>`, and the mechanic it carries. Read only; admin token.',
+    inputSchema: { type: 'object', properties: { bar: { type: 'string', description: 'The CustomBar id.' } }, required: ['bar'] },
     annotations: { readOnlyHint: true },
   },
   {
@@ -1182,6 +1190,10 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       if (typeof args.goal !== 'string' || !args.goal.trim()) return ok({ board: 'council', goals: await listGoals() })
       return ok({ board: 'council', ...(await goalFrontier(args.goal, typeof args.limit === 'number' ? args.limit : 15)) })
     } catch (e) { return bad(errText(e)) }
+  }
+  if (name === 'bar_trace') {
+    if (typeof args.bar !== 'string' || !args.bar.trim()) return bad('bar_trace needs bar')
+    try { const t = await barTrace(args.bar.trim()); return t ? ok({ board: 'council', ...t }) : bad(`no BAR ${args.bar}`) } catch (e) { return bad(errText(e)) }
   }
   if (name === 'graph_backfill') {
     try {
