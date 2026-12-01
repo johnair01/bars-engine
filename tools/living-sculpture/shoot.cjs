@@ -12,9 +12,9 @@ const srv = http.createServer((q, r) => { const p = path.join(root, decodeURICom
   for (const j of jobs) {
     if (j.subject !== cur) { const r = await pg.evaluate(s => LSC.load(s), j.subject); cur = j.subject; console.log('loaded', cur, JSON.stringify(r)); }
     const p = j.clip ? await pg.evaluate(([n, t]) => LSC.clip(n, t), [j.clip, j.t || 0]) : await pg.evaluate(([n, ph]) => LSC.pose(n, ph), [j.pose, j.ph || 0]);
-    const extra = j.pokes ? await pg.evaluate(() => LSC.pokes()) : null;
+    const extra = j.pokes ? await pg.evaluate(() => LSC.pokes()) : null; const hem = await pg.evaluate(() => LSC.LS.hemStats ? LSC.LS.hemStats(LSC.S().F) : null); console.log('hem', j.file, JSON.stringify(hem));
     const url = await pg.evaluate(([v, o]) => LSC.shot(v, o), [j.view, j.opts || {}]);
-    fs.writeFileSync(path.join(out, j.file), Buffer.from(url.split(',')[1], 'base64')); log.push({ ...j, ...p, pokes: extra });
+    fs.writeFileSync(path.join(out, j.file), Buffer.from(url.split(',')[1], 'base64')); log.push({ ...j, ...p, pokes: extra, hem });
   }
   fs.writeFileSync(path.join(out, 'log.json'), JSON.stringify(log, null, 1)); await b.close(); srv.close();
 })().catch(e => { console.error(e); process.exit(1); });

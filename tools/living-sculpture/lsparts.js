@@ -480,7 +480,13 @@ function paintDress(F, R) {
     m.onBeforeCompile = sh => {
       sh.uniforms.lsT = { value: target.map(c => c || new THREE.Color(0, 0, 0)) }; sh.uniforms.lsMean = { value: meanL }; sh.uniforms.lsLift = { value: globalThis.DR_LIFT ?? 1 }; sh.uniforms.lsRobeL = { value: robeL }; sh.uniforms.lsHemMoved = { value: R.robe.hem !== A2.robe.hem ? 1 : 0 }; sh.uniforms.lsTrou = { value: trou }; sh.uniforms.lsRobeM = { value: m3[1] || new THREE.Color(0.4, 0.35, 0.3) }; sh.uniforms.lsSkinV = { value: skinV };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float lsRole; attribute float lsChest; attribute float lsJoin; attribute float lsSkirt; attribute vec3 lsRest; varying vec3 vRest; flat varying float vRole; varying float vChest; varying float vJoin; varying float vSkirt;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRole = lsRole; vChest = lsChest; vJoin = lsJoin; vSkirt = lsSkirt; vRest = lsRest;');
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRole = lsRole; vChest = lsChest; vJoin = lsJoin; vSkirt = lsSkirt; vRest = lsRest;')
+        // the layer bias: the skirt is drawn as if `lsBias` nearer the eye (depth only, it stays where it is on screen), so
+        // where the coarse skirt and the coarse trousers cut into each other the skirt's own hem draws the line, not the
+        // sawtooth where two meshes cross; a thigh more than lsBias in front of the skirt still shows
+        .replace('#include <project_vertex>', '#include <project_vertex>\nif (lsSkirt > 0.5 && lsBias > 0.0) { mvPosition.xyz *= max(0.0, 1.0 - lsBias / length(mvPosition.xyz)); gl_Position = projectionMatrix * mvPosition; }')
+        .replace('#include <common>', '#include <common>\nuniform float lsBias;');
+      sh.uniforms.lsBias = { value: globalThis.DR_SKIRTBIAS ?? 0.03 };
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 lsT[11]; uniform float lsMean[11]; uniform float lsLift; uniform float lsRobeL; uniform float lsHemMoved; uniform vec3 lsTrou; uniform vec3 lsRobeM; uniform vec3 lsSkinV; flat varying float vRole; varying float vChest; varying float vJoin; varying float vSkirt; varying vec3 vRest;' + (globalThis.DR_CORD === false ? '' : cordGLSL(CP)))
         .replace('#include <map_fragment>', `#include <map_fragment>
         {
@@ -1106,7 +1112,7 @@ export function armClear(F, { margin = globalThis.DR_ARMGAP ?? 0.016, iters = 14
 // under a small gravity (a panel past the knee hangs down), stays outside the leg capsules, and the rows at the sash are
 // held where the bones put them.
 export function clothRelax(F, o = {}) {
-  const P = Object.assign({ iters: 40, g: 0.001, gap: 0.008, pin: 0.06, stiff: 1, capK: 1, liftK: 0.5, sew: 0.035 }, globalThis.DR_CLOTH || {}, o);
+  const P = Object.assign({ iters: 40, g: 0.001, gap: 0.008, pin: 0.06, stiff: 1, capK: 1, liftK: 0.5, sew: 0.035, hemBins: 40, hemGap: 0.08, leash: 0, leashUp: 0.03, leashRows: 3, smooth: 5, smoothIters: 12, bend: 0.5 }, globalThis.DR_CLOTH || {}, o);
   if (globalThis.DR_CLOTH === false || !F.skirtRig) return null;
   const dr = F.dressParts.find(p => !p.trou); if (!dr) return null; const m = dr.m, L = F.lm; F.holder.updateMatrixWorld(true);
   if (!dr.cloth) { // particles: one per welded skirt vertex, edges from the skirt's triangles
@@ -1126,11 +1132,35 @@ export function clothRelax(F, o = {}) {
       const near2 = (a, b) => { const A = nb.get(a) || new Set(); if (A.has(b)) return true; for (const x of A) if ((nb.get(x) || new Set()).has(b)) return true; return false; };
       const B = [...bnd], pos = k => { const j = parts[k].js[0]; return V(dr.world[j * 3], dr.world[j * 3 + 1], dr.world[j * 3 + 2]); };
       for (let i = 0; i < B.length; i++) { const pa = pos(B[i]); let best = -1, bd = P.sew; for (let k = 0; k < B.length; k++) { if (k === i || near2(B[i], B[k])) continue; const d = pa.distanceTo(pos(B[k])); if (d < bd) { bd = d; best = k; } }
-        if (best >= 0 && B[i] < B[best]) { E.set('s' + B[i] + ',' + B[best], [B[i], B[best]]); sewn++; } } }
+        if (best >= 0 && B[i] < B[best]) { E.set('s' + B[i] + ',' + B[best], [B[i], B[best]]); sewn++; } }
+      dr.clothBnd = bnd; }
     const edges = [...E.values()].map(([a, b]) => { const ja = parts[a].js[0], jb = parts[b].js[0]; return [a, b, Math.hypot(dr.world[ja * 3] - dr.world[jb * 3], dr.world[ja * 3 + 1] - dr.world[jb * 3 + 1], dr.world[ja * 3 + 2] - dr.world[jb * 3 + 2])]; });
-    dr.cloth = { parts, edges, held, sewn }; }
-  const { parts, edges, held, sewn } = dr.cloth, n = parts.length, X = new Float32Array(n * 3), v = V();
+    // the hem: the skirt is a closed shell, so its hem is the fold at the bottom, not an open edge. Around the hips' axis
+    // the skirt is cut into `hemBins` columns; in each, the particles within 2 cm of the column's lowest are the hem. The
+    // loop joins each column's hem to the next column's (`hemE`), skipping pairs that sit more than `hemGap` apart at rest
+    // (the side slits and the walk panel's sides are cuts, not jags)
+    let cx = 0, cz = 0; for (const p of parts) { const j = p.js[0]; cx += dr.world[j * 3]; cz += dr.world[j * 3 + 2]; } cx /= parts.length; cz /= parts.length;
+    const NB = P.hemBins, col = parts.map(p => { const j = p.js[0]; return Math.floor(((Math.atan2(dr.world[j * 3 + 2] - cz, dr.world[j * 3] - cx) + Math.PI) / (2 * Math.PI)) * NB) % NB; });
+    const low = new Array(NB).fill(9); parts.forEach((p, k) => { if (!held[k]) low[col[k]] = Math.min(low[col[k]], p.y); });
+    const hem = new Uint8Array(parts.length), byCol = Array.from({ length: NB }, () => []); parts.forEach((p, k) => { if (!held[k] && p.y < low[col[k]] + 0.02) { hem[k] = 1; byCol[col[k]].push(k); } });
+    const rp = k => { const j = parts[k].js[0]; return V(dr.world[j * 3], dr.world[j * 3 + 1], dr.world[j * 3 + 2]); };
+    const hemE = []; for (let c = 0; c < NB; c++) { const A = byCol[c], Bc = byCol[(c + 1) % NB]; if (!A.length || !Bc.length) continue;
+      let best = null; for (const a of A) for (const b of Bc) { const d = rp(a).distanceTo(rp(b)); if (!best || d < best[2]) best = [a, b, d]; }
+      if (best[2] < P.hemGap) hemE.push(best); }
+    for (let c = 0; c < NB; c++) { const A = byCol[c]; for (let i = 1; i < A.length; i++) hemE.push([A[0], A[i], rp(A[0]).distanceTo(rp(A[i]))]); }
+    const rest = new Float32Array(parts.length * 3); parts.forEach((p, k) => rest.set(rp(k).toArray(), k * 3));
+    // rows up from the hem (graph distance through the mesh), so the leash can loosen with height
+    const nbr = Array.from({ length: parts.length }, () => []); for (const [a, b] of edges) { nbr[a].push(b); nbr[b].push(a); }
+    const ring = new Int16Array(parts.length).fill(99), qq = []; for (let k = 0; k < parts.length; k++) if (hem[k]) { ring[k] = 0; qq.push(k); }
+    for (let h = 0; h < qq.length; h++) { const a = qq[h]; for (const b of nbr[a]) if (ring[b] > ring[a] + 1) { ring[b] = ring[a] + 1; qq.push(b); } }
+    // bend springs (Lander's third kind): each pair of a particle's neighbours that lie nearly opposite at rest keeps its
+    // rest distance, so a panel bends in a curve over a thigh instead of folding sharp at single edges
+    const bend = [], seen = new Set(); for (let k = 0; k < parts.length; k++) { const N = nbr[k]; for (let i = 0; i < N.length; i++) for (let j2 = i + 1; j2 < N.length; j2++) { const a = N[i], b = N[j2]; if (nbr[a].includes(b)) continue;
+      const pk = rp(k), u = rp(a).sub(pk), w = rp(b).sub(pk); if (u.normalize().dot(w.normalize()) > -0.85) continue; const key = a < b ? a + ',' + b : b + ',' + a; if (seen.has(key)) continue; seen.add(key); bend.push([a, b, rp(a).distanceTo(rp(b))]); } }
+    dr.cloth = { parts, edges, held, sewn, hem, hemE, ring, rest, bend }; }
+  const { parts, edges, held, sewn, hem, hemE, ring, rest, bend } = dr.cloth, n = parts.length, X = new Float32Array(n * 3), v = V();
   for (let k = 0; k < n; k++) { const j = parts[k].js[0]; v.fromBufferAttribute(m.geometry.attributes.position, j); m.applyBoneTransform(j, v); v.applyMatrix4(m.matrixWorld); X.set([v.x, v.y, v.z], k * 3); }
+  const X0 = X.slice(); // where the bones and the drape put each particle: the leash's anchor (Alan Wake's max distance)
   // the trousers puff out most where a thigh is raised (horse stance), so a thigh's capsule grows with its lift from hanging
   const caps = F.skirtRig.caps.map(c => { const a = wp(c.a), b = wp(c.b), lift = Math.min(1, Math.acos(Math.max(-1, Math.min(1, b.clone().sub(a).normalize().y * -1))) / (Math.PI / 2)), k = P.capK + (/^hip/.test(c.name) ? P.liftK * lift * lift : 0); return { a, b, r0: c.r0 * k + P.gap, r1: c.r1 * k + P.gap }; });
   const q = V(), p = V(), ab = V();
@@ -1138,9 +1168,39 @@ export function clothRelax(F, o = {}) {
     for (let k = 0; k < n; k++) if (!held[k]) X[k * 3 + 1] -= P.g;
     for (const [a, b, r] of edges) { const dx = X[b * 3] - X[a * 3], dy = X[b * 3 + 1] - X[a * 3 + 1], dz = X[b * 3 + 2] - X[a * 3 + 2], d = Math.hypot(dx, dy, dz) || 1e-9, c = (d - r) / d * P.stiff, wa = held[a] ? 0 : 1, wb = held[b] ? 0 : 1, ws = wa + wb; if (!ws) continue;
       X[a * 3] += dx * c * wa / ws; X[a * 3 + 1] += dy * c * wa / ws; X[a * 3 + 2] += dz * c * wa / ws; X[b * 3] -= dx * c * wb / ws; X[b * 3 + 1] -= dy * c * wb / ws; X[b * 3 + 2] -= dz * c * wb / ws; }
+    if (P.bend) for (const [a, b, r] of bend) { const dx = X[b * 3] - X[a * 3], dy = X[b * 3 + 1] - X[a * 3 + 1], dz = X[b * 3 + 2] - X[a * 3 + 2], d = Math.hypot(dx, dy, dz) || 1e-9, c = (d - r) / d * P.bend, wa = held[a] ? 0 : 1, wb = held[b] ? 0 : 1, ws = wa + wb; if (!ws) continue;
+      X[a * 3] += dx * c * wa / ws; X[a * 3 + 1] += dy * c * wa / ws; X[a * 3 + 2] += dz * c * wa / ws; X[b * 3] -= dx * c * wb / ws; X[b * 3 + 1] -= dy * c * wb / ws; X[b * 3 + 2] -= dz * c * wb / ws; }
     for (let k = 0; k < n; k++) { if (held[k]) continue; p.fromArray(X, k * 3);
       for (const c of caps) { ab.copy(c.b).sub(c.a); const t = Math.max(0, Math.min(1, p.clone().sub(c.a).dot(ab) / ab.lengthSq())); q.copy(c.a).addScaledVector(ab, t); const r = c.r0 + (c.r1 - c.r0) * t, d = p.distanceTo(q); if (d < r) p.sub(q).setLength(r).add(q); }
+      X.set([p.x, p.y, p.z], k * 3); }
+    // the leash (research test 1): a hem particle may not leave its anchor by more than `leash`, loosening by `leashUp`
+    // a row up from the hem, so a few particles cannot be dragged far from their neighbours
+    if (P.leash) for (let k = 0; k < n; k++) { if (held[k] || ring[k] > P.leashRows) continue; const lim = P.leash + P.leashUp * ring[k], dx = X[k * 3] - X0[k * 3], dy = X[k * 3 + 1] - X0[k * 3 + 1], dz = X[k * 3 + 2] - X0[k * 3 + 2], d = Math.hypot(dx, dy, dz);
+      if (d > lim) { const f = lim / d; X[k * 3] = X0[k * 3] + dx * f; X[k * 3 + 1] = X0[k * 3 + 1] + dy * f; X[k * 3 + 2] = X0[k * 3 + 2] + dz * f; } } }
+  // the hem smoothed along its loop (research test 2): Taubin passes (shrink then inflate) on each hem particle's move
+  // from rest, so the hem's own cut (corners, slits) is kept and only the jag between neighbours goes. The two rows above follow
+  // at their rest lengths, then the leg capsules push them back out, so smoothing cannot lay the hem into a thigh
+  if (P.smooth) { const hn = Array.from({ length: n }, () => []); for (const [a, b] of hemE) { hn[a].push(b); hn[b].push(a); }
+    const Y = new Float32Array(n * 3);
+    for (let s = 0; s < P.smooth * 2; s++) { const lam = s % 2 ? -0.53 : 0.5; Y.set(X);
+      for (let k = 0; k < n; k++) { if (!hem[k] || held[k] || hn[k].length < 1) continue; for (let c = 0; c < 3; c++) { let a = 0; for (const b of hn[k]) a += X[b * 3 + c] - rest[b * 3 + c]; Y[k * 3 + c] = X[k * 3 + c] + lam * (a / hn[k].length - (X[k * 3 + c] - rest[k * 3 + c])); } }
+      X.set(Y); }
+    for (let it = 0; it < P.smoothIters; it++) {
+      for (const [a, b, r] of edges) { if (ring[a] > 2 && ring[b] > 2) continue; const dx = X[b * 3] - X[a * 3], dy = X[b * 3 + 1] - X[a * 3 + 1], dz = X[b * 3 + 2] - X[a * 3 + 2], d = Math.hypot(dx, dy, dz) || 1e-9, c = (d - r) / d, wa = held[a] || hem[a] ? 0 : 1, wb = held[b] || hem[b] ? 0 : 1, ws = wa + wb; if (!ws) continue;
+        X[a * 3] += dx * c * wa / ws; X[a * 3 + 1] += dy * c * wa / ws; X[a * 3 + 2] += dz * c * wa / ws; X[b * 3] -= dx * c * wb / ws; X[b * 3 + 1] -= dy * c * wb / ws; X[b * 3 + 2] -= dz * c * wb / ws; } }
+    for (let k = 0; k < n; k++) { if (held[k] || ring[k] > 2) continue; p.fromArray(X, k * 3);
+      for (const c of caps) { ab.copy(c.b).sub(c.a); const t = Math.max(0, Math.min(1, p.clone().sub(c.a).dot(ab) / ab.lengthSq())); q.copy(c.a).addScaledVector(ab, t); const r = c.r0 + (c.r1 - c.r0) * t, d = p.distanceTo(q); if (d < r) p.sub(q).setLength(r).add(q); }
       X.set([p.x, p.y, p.z], k * 3); } }
+  dr.clothX = X; dr.clothX0 = X0;
   let moved = 0; for (let k = 0; k < n; k++) { if (held[k]) continue; v.fromArray(X, k * 3); for (const j of parts[k].js) setWorld(m, j, v); moved++; }
   m.geometry.attributes.position.needsUpdate = true; return { n, edges: edges.length, sewn, moved };
+}
+
+// The hem's numbers for the research tests: along the hem loop, the largest change in height step between neighbours
+// from rest (`jump`, cm), the mean step (`mean`), and the count of hem edges stretched past 1.5x rest (`long`). Read after a pose or clip.
+export function hemStats(F) {
+  const dr = F.dressParts?.find(p => !p.trou); if (!dr?.cloth || !dr.clothX) return null; const X = dr.clothX, { hemE } = dr.cloth;
+  const R = dr.cloth.rest; let jump = 0, sum = 0, long = 0; for (const [a, b, r] of hemE) { const dy = Math.abs((X[a * 3 + 1] - X[b * 3 + 1]) - (R[a * 3 + 1] - R[b * 3 + 1])), d = Math.hypot(X[a * 3] - X[b * 3], X[a * 3 + 1] - X[b * 3 + 1], X[a * 3 + 2] - X[b * 3 + 2]); jump = Math.max(jump, dy); sum += dy; if (r && d > 1.5 * r) long++; }
+  let drift = 0; for (let k = 0; k < dr.cloth.hem.length; k++) if (dr.cloth.hem[k]) drift = Math.max(drift, Math.hypot(X[k * 3] - dr.clothX0[k * 3], X[k * 3 + 1] - dr.clothX0[k * 3 + 1], X[k * 3 + 2] - dr.clothX0[k * 3 + 2]));
+  return { hemEdges: hemE.length, jump: +(jump * 100).toFixed(2), mean: +(sum / Math.max(1, hemE.length) * 100).toFixed(2), long, drift: +(drift * 100).toFixed(1) };
 }

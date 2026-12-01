@@ -73,3 +73,16 @@ and sleeve thickness, all matched to Vesper. Tune with `DR_BODY` (`zc`, `hx`, `f
 `wy1`, `wy2`, `fore`, `upper`); `DR_BODY: false` returns to `chestTo` alone. `DR_CHESTWIN` moves the bust paint window
 and `DR_CHESTPAINT` sets how hard it pulls. `./run5.sh out/r7` reshoots everything; the look-3 sheets are in
 `living-sculpture-recipe-parts-001/round6/`.
+
+## Hem leash and hem smoothing (look 8)
+
+His A on `lsr-slice1-look-7-research-1` ran research tests 1 and 2 (record `2026-12-01-game-cloth-reads-right`).
+`clothRelax` now finds the hem as the fold at the bottom of the closed skirt shell (40 columns round the hips), smooths
+each hem particle's move from rest along the loop (Taubin, `smooth: 5`, the two rows above follow over `smoothIters: 12`),
+and keeps bend springs between opposite neighbours (`bend: 0.5`). The leash (`leash`, metres, off by default) is there
+for the test; alone it did not lower the hem jump. The skirt draws with a 3 cm depth bias (`DR_SKIRTBIAS`, 0 turns it
+off). `LSC.LS.hemStats(F)` gives the hem numbers; `shoot.cjs` logs them per shot. `./runh.sh out/x name='{json}' ...`
+shoots `jobs/h/t.json` for each config in a fresh page. `jobs/f/` is the look-8 set (old: `DR_SKIRTBIAS: 0`,
+`DR_CLOTH: {smooth: 0, bend: 0}`).
+Tried and dropped: collision against the posed trouser mesh (along the leg axis and at triangle centres), opening the
+side slits round a raised thigh, larger thigh capsules (liftK 1 to 1.5), gravity 0.002 to 0.003.
