@@ -295,7 +295,7 @@ function faceted(w, h, d, seed, mat0) { // a box with jittered vertices: the ref
   g.computeVertexNormals(); const m = new THREE.Mesh(g, mat0 || STONE()); m.castShadow = m.receiveShadow = true; return m;
 }
 function gateBackdrop() { // round 6, toward 1E.1A (gaps-round6.md 1 and 2): a stair between cheek blocks up to a thick stepped portal
-  const grp = new THREE.Group(), gx = 0, gz = -45, base = 9, t = textures(), cut = mat('cut6', t.limestone, { color: 0xe9e1e6 });
+  const grp = new THREE.Group(), gx = 0, gz = -45, base = 3.75, t = textures(), cut = mat('cut6', t.limestone, { color: 0xe9e1e6 });
   const blk = (w, h, d, x, y, z, m = cut) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); metreUV(o.geometry, w, h, d); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; grp.add(o); return o; };
   // the platform: two cheek blocks either side of the stair and a deck behind it, all cut stone with a gold line under the coping
   for (const sx of [-1, 1]) { blk(10, base, 16, gx + sx * 12, base / 2, gz); blk(10.3, 0.4, 16.3, gx + sx * 12, base + 0.2, gz); blk(10.32, 0.1, 16.32, gx + sx * 12, base - 0.15, gz, GOLD()); }
@@ -353,7 +353,7 @@ function bonsai(x, y, z, k = 1) {
 function banners(map) {
   const grp = new THREE.Group(), tx = bannerTex(), face = new THREE.MeshStandardMaterial({ map: tx, roughness: 0.8, side: THREE.DoubleSide }), id = i => map.solids.find(s => s.id === i);
   // [parapet id, x positions, side]: banners hang down the terrace wall on the arena side, from the parapet's top
-  const rows = [['p-north-s', [-12, -6, 6, 12], 1], ['p-still-s1', [-38, -33, -28], 1], ['p-trav-s1', [19, 25], 1], ['p-S2-s', [-12, -8], 1], ['p-S3-s', [8, 12], 1]];
+  const rows = [['p-north-s1', [-13, -8], 1], ['p-north-s2', [8, 13], 1], ['p-still-s1', [-38, -33, -28], 1], ['p-trav-s1', [19, 25], 1], ['p-S2-s', [-12, -8], 1], ['p-S3-s', [8, 12], 1]];
   for (const [pid, xs, side] of rows) {
     const s = id(pid); if (!s) continue; const z = side > 0 ? s.z1 + 0.03 : s.z0 - 0.03, top = s.y1 - 0.3;
     for (const x of xs) { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 2.3), face); m.position.set(x, top - 1.15, z); if (side < 0) m.rotation.y = Math.PI; m.userData.decor = true; grp.add(m); }
@@ -490,10 +490,10 @@ function ashlar(map) {
   const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.06, bevelEnabled: true, bevelSize: 0.09, bevelThickness: 0.1, bevelSegments: 1 });
   const mt = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, flatShading: true }), faces = [], id = i => map.solids.find(q => q.id === i);
   const add = (s, axis, at, a0, a1, y0, y1, out) => s && faces.push({ axis, at, a0, a1, y0, y1, out });
-  const st = id('T-still'), no = id('T-north'), tr = id('T-trav'), su = id('T-summit');
-  add(st, 'z', st.z1, st.x0, st.x1, 0, st.top, 1); add(st, 'x', st.x1, no.z1, st.z1, 0, st.top, 1);
-  add(no, 'z', no.z1, no.x0, no.x1, 0, no.top, 1);
-  add(tr, 'z', tr.z1, tr.x0, tr.x1, 0, tr.top, 1); add(tr, 'x', tr.x0, no.z1, tr.z1, 0, tr.top, -1);
+  const st = id('T-still'), nw = id('T-north-w'), ne = id('T-north-e'), nc = id('T-north-c'), tr = id('T-trav'), su = id('T-summit');
+  add(st, 'z', st.z1, st.x0, st.x1, 0, st.top, 1); add(st, 'x', st.x1, nw.z1, st.z1, 0, st.top, 1);
+  add(nw, 'z', nw.z1, nw.x0, nw.x1 - 0.3, 0, nw.top, 1); add(ne, 'z', ne.z1, ne.x0 + 0.3, ne.x1, 0, ne.top, 1); // map 1.2.0: the wings either side of the gate stair
+  add(tr, 'z', tr.z1, tr.x0, tr.x1, 0, tr.top, 1); add(tr, 'x', tr.x0, nw.z1, tr.z1, 0, tr.top, -1);
   add(su, 'z', su.z1, su.x0, su.x1, tr.top, su.top, 1); add(su, 'x', su.x0, su.z0, su.z1, tr.top, su.top, -1);
   const list = [];
   for (const f of faces) { const rows = Math.round((f.y1 - f.y0) / 1.25), rh = (f.y1 - f.y0) / rows;

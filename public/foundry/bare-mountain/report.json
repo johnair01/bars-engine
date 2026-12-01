@@ -1,6 +1,6 @@
 {
  "map": "bare-mountain-proving-grounds",
- "version": "1.1.0",
+ "version": "1.2.0",
  "cell_m": 0.25,
  "checks": {
   "all_destinations_reachable": "pass",
@@ -39,6 +39,27 @@
    {
     "id": "S4",
     "treads": 35,
+    "riser_m": 0.1715,
+    "tread_m": 0.28,
+    "ok": true
+   },
+   {
+    "id": "S5",
+    "treads": 35,
+    "riser_m": 0.1715,
+    "tread_m": 0.28,
+    "ok": true
+   },
+   {
+    "id": "S6",
+    "treads": 5,
+    "riser_m": 0.1715,
+    "tread_m": 0.28,
+    "ok": true
+   },
+   {
+    "id": "S7",
+    "treads": 6,
     "riser_m": 0.1715,
     "tread_m": 0.28,
     "ok": true
@@ -129,7 +150,7 @@
    "arena_diameter_m": 24,
    "bible_arena_m": 24
   },
-  "walkable_area_m2": 4656
+  "walkable_area_m2": 4626
  },
  "routes": {
   "from_spawn_m": {
@@ -151,9 +172,9 @@
    "A-sit-1": 56.01,
    "A-sit-2": 60.09,
    "A-sit-3": 58.54,
-   "A-north-vista": 78.31,
-   "A-trav-kerbs": 72.41,
-   "A-summit": 81.23,
+   "A-north-vista": 55,
+   "A-trav-kerbs": 85.3,
+   "A-summit": 88.46,
    "A-ramp-mid": 67.35
   },
   "from_spawn_without_stairs_m": {
@@ -165,26 +186,26 @@
    "A-inspect": 32.31,
    "A-lane-start": 18.04,
    "A-lane-end": 40.04,
-   "A-arena-centre": 29,
-   "A-pair-a": 29.83,
-   "A-pair-b": 29.83,
-   "A-form-1": 26.22,
-   "A-form-2": 26.32,
-   "A-form-3": 36.07,
-   "A-form-4": 35.97,
-   "A-sit-1": 187.11,
-   "A-sit-2": 187.76,
-   "A-sit-3": 184.01,
-   "A-north-vista": 156.87,
+   "A-arena-centre": 33.97,
+   "A-pair-a": 33.35,
+   "A-pair-b": 33.14,
+   "A-form-1": 27.25,
+   "A-form-2": 27.36,
+   "A-form-3": 37.11,
+   "A-form-4": 37,
+   "A-sit-1": 189.8,
+   "A-sit-2": 190.45,
+   "A-sit-3": 186.7,
+   "A-north-vista": 157.69,
    "A-trav-kerbs": 124.77,
    "A-summit": null,
    "A-ramp-mid": 67.35
   },
   "primary_loop": {
-   "length_m": 269.65,
+   "length_m": 271.31,
    "bible_says_m": 220,
    "min_clear_width_m": 2.7,
-   "walk_time_s": 207.42,
+   "walk_time_s": 208.7,
    "legs": [
     {
      "from": "A-spawn",
@@ -197,7 +218,7 @@
      "from": "A-inspect",
      "to": "A-sit-1",
      "length_m": 40.76,
-     "min_clear_width_m": 3.7,
+     "min_clear_width_m": 4.7,
      "via": [
       "S1"
      ]
@@ -205,14 +226,14 @@
     {
      "from": "A-sit-1",
      "to": "A-north-vista",
-     "length_m": 32.73,
-     "min_clear_width_m": 7.7,
+     "length_m": 33.56,
+     "min_clear_width_m": 4.7,
      "via": []
     },
     {
      "from": "A-north-vista",
      "to": "A-trav-kerbs",
-     "length_m": 34,
+     "length_m": 34.82,
      "min_clear_width_m": 2.7,
      "via": []
     },
@@ -299,7 +320,7 @@
    "to": "north_terrace",
    "kind": "flat",
    "route": "loop",
-   "length_m": 32.73,
+   "length_m": 33.56,
    "via_used": true
   },
   {
@@ -308,7 +329,7 @@
    "to": "traversal",
    "kind": "flat",
    "route": "loop",
-   "length_m": 34,
+   "length_m": 34.82,
    "via_used": true
   },
   {
@@ -326,7 +347,7 @@
    "to": "north_apron",
    "kind": "stair",
    "route": "secondary",
-   "length_m": 30.24,
+   "length_m": 38.88,
    "via_used": true
   },
   {
@@ -335,7 +356,7 @@
    "to": "traversal",
    "kind": "stair",
    "route": "secondary",
-   "length_m": 29.17,
+   "length_m": 40.3,
    "via_used": true
   },
   {
@@ -363,6 +384,15 @@
    "kind": "flat",
    "route": "secondary",
    "length_m": 33.54,
+   "via_used": true
+  },
+  {
+   "id": "e14",
+   "from": "north_apron",
+   "to": "north_terrace",
+   "kind": "stair",
+   "route": "primary",
+   "length_m": 10,
    "via_used": true
   },
   {
