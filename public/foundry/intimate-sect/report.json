@@ -1,6 +1,6 @@
 {
  "map": "intimate-sect-courtyards",
- "version": "1.4.0",
+ "version": "1.4.1",
  "cell_m": 0.25,
  "checks": {
   "all_destinations_reachable": "pass",
@@ -415,6 +415,13 @@
    "id": "CAM-09",
    "purpose": "gorge: the bridge and the falls beyond it, from the pavilion terrace",
    "height_above_ground_m": 1.6,
+   "line_of_sight": "clear",
+   "hit": null
+  },
+  {
+   "id": "CAM-10",
+   "purpose": "tea drinkers: a seat at the first tea table, among the people drinking",
+   "height_above_ground_m": 1.17,
    "line_of_sight": "clear",
    "hit": null
   },

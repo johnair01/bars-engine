@@ -356,6 +356,33 @@
   "pass": true
  },
  {
+  "id": "CAM-10",
+  "fails": [],
+  "frames": {
+   "portrait": {
+    "items": {
+     "tea-table-1": {
+      "points": 9,
+      "inframe": 6,
+      "visible": 6
+     }
+    },
+    "near": 0
+   },
+   "landscape": {
+    "items": {
+     "tea-table-1": {
+      "points": 9,
+      "inframe": 9,
+      "visible": 9
+     }
+    },
+    "near": 0
+   }
+  },
+  "pass": true
+ },
+ {
   "id": "CAM-08",
   "fails": [],
   "frames": {

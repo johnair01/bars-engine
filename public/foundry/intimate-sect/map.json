@@ -1,7 +1,7 @@
 {
  "id": "intimate-sect-courtyards",
- "version": "1.4.0",
- "supersedes": "map 1.3.0 (his A on efx-sect-dressed-look-3, upper storeys and gorge): an upper storey over the shrine and a gallery along its east wall, the east hall in the pavilion terrace corner, railed balconies on all three, an arched bridge between them behind the pavilion, and the waterfall gorge beyond the north wall, which opens to a 1 m balustrade behind the pavilion; the shrine tree moves 2.6 m forward. Map 1.3.0, map 1.2.0 (his B on efx-sect-dressed-look-1, pull the courts together): 48 m by 52 m became 25.8 m by 30 m; the practice court is a ring sunk four risers with steps on three sides and a 1:8 ramp; the pavilion stands on the arcade at the ring edge. Map 1.2.0, after 1.1.0: the pavilion kerb gains an unseen fall guard (Bible v1.1); 1.1.0 moved five camera stops and stepped the ramp rails",
+ "version": "1.4.1",
+ "supersedes": "map 1.4.0 (his note on efx-sect-dressed-look-5): one camera stop added, CAM-10, a seat among the tea drinkers; no solid or anchor changed. Map 1.4.0, after map 1.3.0 (his A on efx-sect-dressed-look-3, upper storeys and gorge): an upper storey over the shrine and a gallery along its east wall, the east hall in the pavilion terrace corner, railed balconies on all three, an arched bridge between them behind the pavilion, and the waterfall gorge beyond the north wall, which opens to a 1 m balustrade behind the pavilion; the shrine tree moves 2.6 m forward. Map 1.3.0, map 1.2.0 (his B on efx-sect-dressed-look-1, pull the courts together): 48 m by 52 m became 25.8 m by 30 m; the practice court is a ring sunk four risers with steps on three sides and a 1:8 ramp; the pavilion stands on the arcade at the ring edge. Map 1.2.0, after 1.1.0: the pavilion kerb gains an unseen fall guard (Bible v1.1); 1.1.0 moved five camera stops and stepped the ramp rails",
  "bible": "Calrunian Environment Art Bible v1.1",
  "status": "greybox map; validated by validate.mjs, see report.json",
  "intent": "a small walled sect of courtyards for social play: arrive, watch, join, decline, withdraw, make, gather, return",
@@ -2254,6 +2254,24 @@
     "G-falls-2"
    ],
    "note": "the bridge deck is seen from below here, so its top-surface points cannot count; the landscape frame sees it"
+  },
+  {
+   "id": "CAM-10",
+   "purpose": "tea drinkers: a seat at the first tea table, among the people drinking",
+   "position": [
+    -7.9,
+    1.8557,
+    6.3
+   ],
+   "target": [
+    -7.3,
+    1.25,
+    1.0
+   ],
+   "fov": 54,
+   "must_see": [
+    "tea-table-1"
+   ]
   },
   {
    "id": "CAM-08",

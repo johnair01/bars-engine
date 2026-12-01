@@ -336,13 +336,18 @@ CAMERAS = [
     {'id': 'CAM-06', 'purpose': 'study: both sides of the table from above its east end', 'position': [9.6, LC + 3.4, 8.6], 'target': [8.0, LC + 0.3, 3.9], 'fov': 60, 'must_see': ['A-study-1', 'A-study-2', 'study-table']},
     {'id': 'CAM-07', 'purpose': 'pavilion: the gathering under the roof, from beside the ramp head', 'position': [10.5, L3 + 2.4, -9.0], 'target': [3.4, L3 + 0.6, -7.8], 'fov': 60, 'must_see': ['A-pav-1', 'A-pav-2', 'A-pav-3']},
     {'id': 'CAM-09', 'purpose': 'gorge: the bridge and the falls beyond it, from the pavilion terrace', 'position': [-3.6, L3 + 1.6, -6.0], 'target': [7.0, 8.0, -50.0], 'fov': 60, 'must_see': ['G-falls-1', 'G-falls-2'], 'note': 'the bridge deck is seen from below here, so its top-surface points cannot count; the landscape frame sees it'},
+    # map 1.4.1 (his note on efx-sect-dressed-look-5, "As well as a Camera among the tea drinkers"): the newcomer's place at the
+    # first tea table, the open south side, at a seated person's eye height 2 m back (the camera stop rule: no solid within 2 m
+    # covers a fifth of the picture; at 0.8 m the table covered 39%), looking across the table to the faces turned to it
+    # and on to the ring. V-1D (the compare view standing behind the table) stays as it was.
+    {'id': 'CAM-10', 'purpose': 'tea drinkers: a seat at the first tea table, among the people drinking', 'position': [-7.9, LC + 1.17, 6.3], 'target': [-7.3, 1.25, 1.0], 'fov': 54, 'must_see': ['tea-table-1']},
     {'id': 'CAM-08', 'purpose': 'ramp: the pavilion ramp from its foot', 'position': [11.65, LC + 2.8, 14.0], 'target': [11.65, 2.2, -4.5], 'fov': 60, 'must_see': ['R2']},
 ]
 
 doc = {
     'id': 'intimate-sect-courtyards',
-    'version': '1.4.0',
-    'supersedes': 'map 1.3.0 (his A on efx-sect-dressed-look-3, upper storeys and gorge): an upper storey over the shrine and a gallery along its east wall, the east hall in the pavilion terrace corner, railed balconies on all three, an arched bridge between them behind the pavilion, and the waterfall gorge beyond the north wall, which opens to a 1 m balustrade behind the pavilion; the shrine tree moves 2.6 m forward. Map 1.3.0, map 1.2.0 (his B on efx-sect-dressed-look-1, pull the courts together): 48 m by 52 m became 25.8 m by 30 m; the practice court is a ring sunk four risers with steps on three sides and a 1:8 ramp; the pavilion stands on the arcade at the ring edge. Map 1.2.0, after 1.1.0: the pavilion kerb gains an unseen fall guard (Bible v1.1); 1.1.0 moved five camera stops and stepped the ramp rails',
+    'version': '1.4.1',
+    'supersedes': 'map 1.4.0 (his note on efx-sect-dressed-look-5): one camera stop added, CAM-10, a seat among the tea drinkers; no solid or anchor changed. Map 1.4.0, after map 1.3.0 (his A on efx-sect-dressed-look-3, upper storeys and gorge): an upper storey over the shrine and a gallery along its east wall, the east hall in the pavilion terrace corner, railed balconies on all three, an arched bridge between them behind the pavilion, and the waterfall gorge beyond the north wall, which opens to a 1 m balustrade behind the pavilion; the shrine tree moves 2.6 m forward. Map 1.3.0, map 1.2.0 (his B on efx-sect-dressed-look-1, pull the courts together): 48 m by 52 m became 25.8 m by 30 m; the practice court is a ring sunk four risers with steps on three sides and a 1:8 ramp; the pavilion stands on the arcade at the ring edge. Map 1.2.0, after 1.1.0: the pavilion kerb gains an unseen fall guard (Bible v1.1); 1.1.0 moved five camera stops and stepped the ramp rails',
     'bible': 'Calrunian Environment Art Bible v1.1',
     'status': 'greybox map; validated by validate.mjs, see report.json',
     'intent': 'a small walled sect of courtyards for social play: arrive, watch, join, decline, withdraw, make, gather, return',

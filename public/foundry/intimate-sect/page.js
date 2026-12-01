@@ -10,7 +10,7 @@ import { manifest, CHAR_BASE, loadGLB, stand, bakeShared } from '../core.js';
 import { MOVE, vertical, motion, cameraRig } from '/sect/heaven/move.js';
 import { world, grid, waypoints } from '../bare-mountain/nav.js';
 import { buildGreybox } from '../bare-mountain/greybox.js';
-import { dress, veinStone, seatBlock } from './dress.js';
+import { dress, veinStone, seatBlock, teacup } from './dress.js';
 
 const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search);
 if (Q.get('clean')) document.body.classList.add('clean');
@@ -180,10 +180,13 @@ function pose(fig, how) { // how: 'chair' (on a seat block, hands toward the tab
   const B = fig.bones, ry = fig.holder.rotation.y, F = new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry)), Lf = new THREE.Vector3().crossVectors(UP, F), D = UP.clone().negate();
   const v = (...t) => t.reduce((s, [k, w]) => s.addScaledVector(k, w), new THREE.Vector3());
   for (const [s, side] of [['L', 1], ['R', -1]]) {
-    if (how === 'chair') { aim(B[s + '_Thigh'], B[s + '_Calf'], v([F, 1], [Lf, side * 0.08], [D, 0.12])); aim(B[s + '_Calf'], B[s + '_Foot'], v([D, 1], [F, 0.18]));
-      aim(B[s + '_Upperarm'], B[s + '_Forearm'], v([D, 0.85], [F, 0.45], [Lf, side * 0.12])); aim(B[s + '_Forearm'], B[s + '_Hand'], v([F, 1], [UP, 0.3], [Lf, -side * 0.3])); }
-    else if (how === 'stand' || how === 'rail') { aim(B[s + '_Thigh'], B[s + '_Calf'], v([D, 1], [Lf, side * 0.06])); aim(B[s + '_Calf'], B[s + '_Foot'], v([D, 1]));
-      if (how === 'stand') { aim(B[s + '_Upperarm'], B[s + '_Forearm'], v([D, 1], [Lf, side * 0.12], [F, 0.08])); aim(B[s + '_Forearm'], B[s + '_Hand'], v([D, 0.6], [F, 0.7], [Lf, -side * 0.25])); }
+    if (how === 'chair' || how === 'hold' || how === 'sip') { aim(B[s + '_Thigh'], B[s + '_Calf'], v([F, 1], [Lf, side * 0.08], [D, 0.12])); aim(B[s + '_Calf'], B[s + '_Foot'], v([D, 1], [F, 0.18]));
+      if (how === 'sip' && s === 'R') { aim(B[s + '_Upperarm'], B[s + '_Forearm'], v([D, 1], [F, 0.45], [Lf, side * 0.18])); aim(B[s + '_Forearm'], B[s + '_Hand'], v([UP, 1], [F, 0.45], [Lf, -side * 0.55])); } // the cup raised to the lips
+      else aim(B[s + '_Upperarm'], B[s + '_Forearm'], v([D, 0.85], [F, 0.45], [Lf, side * 0.12])), aim(B[s + '_Forearm'], B[s + '_Hand'], v([F, 1], [UP, 0.3], [Lf, -side * 0.3])); }
+    else if (how === 'stand' || how === 'rail' || how === 'talk' || how === 'standsip') { aim(B[s + '_Thigh'], B[s + '_Calf'], v([D, 1], [Lf, side * 0.06])); aim(B[s + '_Calf'], B[s + '_Foot'], v([D, 1]));
+      if (how === 'talk' && s === 'R') { aim(B[s + '_Upperarm'], B[s + '_Forearm'], v([D, 0.55], [F, 0.75], [Lf, side * 0.35])); aim(B[s + '_Forearm'], B[s + '_Hand'], v([UP, 0.75], [F, 0.8], [Lf, side * 0.25])); } // an open hand raised as she speaks, big enough to read from the courts
+      else if (how === 'standsip' && s === 'R') { aim(B[s + '_Upperarm'], B[s + '_Forearm'], v([D, 1], [F, 0.35], [Lf, side * 0.15])); aim(B[s + '_Forearm'], B[s + '_Hand'], v([UP, 0.7], [F, 0.7], [Lf, -side * 0.5])); } // a cup held at the chest
+      else if (how !== 'rail') { aim(B[s + '_Upperarm'], B[s + '_Forearm'], v([D, 1], [Lf, side * 0.12], [F, 0.08])); aim(B[s + '_Forearm'], B[s + '_Hand'], v([D, 0.6], [F, 0.7], [Lf, -side * 0.25])); }
       else { aim(B[s + '_Upperarm'], B[s + '_Forearm'], v([D, 0.75], [F, 0.6], [Lf, side * 0.15])); aim(B[s + '_Forearm'], B[s + '_Hand'], v([F, 1], [Lf, -side * 0.35])); } }
     else { aim(B[s + '_Thigh'], B[s + '_Calf'], v([F, 0.7], [Lf, side * 0.7], [D, 0.12])); aim(B[s + '_Calf'], B[s + '_Foot'], v([Lf, -side * 1], [F, 0.3]));
       aim(B[s + '_Upperarm'], B[s + '_Forearm'], v([D, 1], [F, 0.25], [Lf, side * 0.2])); aim(B[s + '_Forearm'], B[s + '_Hand'], v([F, 0.8], [Lf, side * 0.45], [D, 0.35])); }
@@ -204,7 +207,20 @@ async function makeStatues() {
   await Promise.all(['tripo-warrior', 'tripo-female', ...PEOPLE].map(async key => { const man = all.find(c => c.key === key); if (!man) return; const { gltf } = await loadGLB(CHAR_BASE + man.file); kinds[key] = { man, gltf, clip: gltf.animations.find(c => /^idle/i.test(c.name)) || gltf.animations[0] }; })); // fetched side by side
   const A = id => map.anchors.find(a => a.id === id), H = { 'tripo-female': 0.95, 'sect-man-a': 1.0, 'sect-woman-b': 0.95, 'sect-woman-c': 0.94 };
   const who = i => PEOPLE[i % PEOPLE.length];
-  const place = (key, x, z, deg, how, i, h = 0.42, at = null, y = null, yaw = null) => {
+  const STAND = ['stand', 'rail', 'talk', 'standsip'], SEAT = ['chair', 'hold', 'sip'];
+  const _h = new THREE.Vector3(), _m = new THREE.Vector3(), _e = new THREE.Vector3();
+  const palm = (fig, s) => { fig.bones[s + '_Hand'].getWorldPosition(_h); (fig.bones[s + '_Mid1'] || fig.bones[s + '_Hand']).getWorldPosition(_m); return _h.clone().lerp(_m, 0.7); };
+  const cup = (fig, at) => { const c = teacup(1.15); c.position.copy(at); c.position.y -= 0.03; scene.add(c); return c; }; // decor in world space: a posed figure never moves again
+  // round 7 (the Player daemon on look-5: hands never touch the rail): a forearm laid on the rail's top, the figure slid along its
+  // facing until the wrists rest over the rail's line. rail = { y: the top, axis: 'x' or 'z', v: the rail line's coordinate on that axis, n: the facing }
+  const lean = (fig, rail) => {
+    const B = fig.bones, F = rail.n; fig.holder.updateMatrixWorld(true);
+    for (const s of ['L', 'R']) { B[s + '_Forearm'].getWorldPosition(_e); B[s + '_Hand'].getWorldPosition(_h); const L = _e.distanceTo(_h), dy = Math.max(-L * 0.95, Math.min(L * 0.3, rail.y + 0.05 - _e.y));
+      const side = s === 'L' ? 1 : -1, Lf = new THREE.Vector3().crossVectors(UP, F); aim(B[s + '_Forearm'], B[s + '_Hand'], F.clone().multiplyScalar(Math.sqrt(L * L - dy * dy)).addScaledVector(Lf, side * 0.08).add(new THREE.Vector3(0, dy, 0))); }
+    fig.holder.updateMatrixWorld(true); const w = palm(fig, 'L').add(palm(fig, 'R')).multiplyScalar(0.5), ahead = (rail.v - w[rail.axis]) / (F[rail.axis] || 1);
+    fig.holder.position.addScaledVector(F, ahead + 0.02); fig.holder.updateMatrixWorld(true);
+  };
+  const place = (key, x, z, deg, how, i, h = 0.42, at = null, y = null, yaw = null, rail = null) => {
     const K = kinds[key] || kinds['tripo-warrior'], fig = stand(K.gltf, M.figure_height_m * (H[key] || 1), yaw ?? (K.man.yaw || 0));
     if (K.clip && !how) { const mx = new THREE.AnimationMixer(fig.figure), act = mx.clipAction(K.clip); act.play(); mx.setTime(K.clip.duration * (at ?? (0.15 + 0.7 * ((i * 0.37) % 1)))); }
     // a seated figure starts from the rest pose (the warrior's clip frames lean back and kick), then pose() bends it
@@ -212,11 +228,16 @@ async function makeStatues() {
     (state.placed = state.placed || []).push({ key, deg, how: how || 'clip', fig });
     if (!how) return fig;
     pose(fig, how); fig.holder.updateMatrixWorld(true);
-    if (how === 'stand' || how === 'rail') { const f = new THREE.Vector3(); (fig.bones.L_Foot || fig.bones.Hip).getWorldPosition(f); fig.holder.position.y += gy + 0.07 - f.y; return fig; } // straightened legs reach lower than the A-pose's
+    if (STAND.includes(how)) { const f = new THREE.Vector3(); (fig.bones.L_Foot || fig.bones.Hip).getWorldPosition(f); fig.holder.position.y += gy + 0.07 - f.y; fig.holder.updateMatrixWorld(true); // straightened legs reach lower than the A-pose's
+      if (how === 'rail' && rail) lean(fig, { ...rail, n: new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry)) });
+      if (how === 'standsip') cup(fig, palm(fig, 'R'));
+      return fig; }
     const hip = new THREE.Vector3(); (fig.bones.L_Thigh || fig.bones.Hip).getWorldPosition(hip);
-    const seatTop = gy + (how === 'chair' ? h : 0.1), F = new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry));
+    const seated = SEAT.includes(how), seatTop = gy + (seated ? h : 0.1), F = new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry));
     fig.holder.position.y += seatTop + 0.07 - hip.y; fig.holder.position.x += x - hip.x - F.x * 0.12; fig.holder.position.z += z - hip.z - F.z * 0.12;
-    if (how === 'chair') scene.add(seatBlock(x - F.x * 0.05, gy, z - F.z * 0.05, ry, h));
+    if (seated) scene.add(seatBlock(x - F.x * 0.05, gy, z - F.z * 0.05, ry, h));
+    fig.holder.updateMatrixWorld(true);
+    if (how === 'sip') cup(fig, palm(fig, 'R')); else if (how === 'hold') cup(fig, palm(fig, 'L').add(palm(fig, 'R')).multiplyScalar(0.5)); // 1E.1D's drinkers hold their cups
     return fig;
   };
   let i = 0;
@@ -231,11 +252,13 @@ async function makeStatues() {
   // the tea tables: the map's seat on the east side, and two more around each table (north and west), turned to each other
   let t0 = 0;
   for (const t of map.solids.filter(s => /^tea-table/.test(s.id))) {
-    const cx = (t.x0 + t.x1) / 2, cz = (t.z0 + t.z1) / 2, r = (t.x1 - t.x0) / 2 + 0.6;
+    const cx = (t.x0 + t.x1) / 2, cz = (t.z0 + t.z1) / 2, r = (t.x1 - t.x0) / 2 + 0.45; // round 7: drawn in 0.15 m, knees under the top, as 1E.1D's drinkers sit close
     // the first table sits in the arrival view; its east seat stood in the middle of that view, over the ring, so its third
     // person sits south-east instead, at the frame's edge with her back half turned, as 1E.1D's foreground woman sits
-    const seats = t0 === 0 ? [[r * 0.72, r * 0.72, 315], [0, -r, 180], [-r, 0, 90]] : [[r, 0, 270], [0, -r, 180], [-r, 0, 90]];
-    seats.forEach(([dx, dz, deg], k) => place(who(t0 + k + (t0 === 0 ? 1 : 0)), cx + dx, cz + dz, deg, 'chair', i++)); t0++;
+    // round 7 (his A on look-5, "dress on"): 1E.1D packs its tables, so the other two take a fourth seat on the south side; the
+    // first keeps its south side open (its west seat turns to north-west, into V-1D's left edge as 1E.1D's pale-haired woman sits), where the camera among the tea drinkers (CAM-10, his note) sits as the newcomer would
+    const seats = t0 === 0 ? [[r * 0.72, r * 0.72, 315, 'hold'], [0, -r, 180, 'sip'], [-r * 0.72, -r * 0.72, 135, 'hold']] : [[r, 0, 270, 'sip'], [0, -r, 180, 'hold'], [-r, 0, 90, 'sip'], [0, r, 0, 'hold']];
+    seats.forEach(([dx, dz, deg, how], k) => place(who(t0 + k + (t0 === 0 ? 1 : 0)), cx + dx, cz + dz, deg, how, i++)); t0++;
   }
   // the shrine: one meditating in the arch before the altar, two seated to the sides
   for (const [id, key] of [['A-shrine-1', 'sect-woman-c'], ['A-shrine-2', 'sect-man-a'], ['A-shrine-3', 'sect-woman-b']]) { const a = A(id); if (a) place(key, a.x, a.z, a.facing_deg, 'lotus', i++); }
@@ -244,13 +267,14 @@ async function makeStatues() {
   const rail = map.solids.find(s => s.id === 'pav-post-3'), rz = rail ? rail.z0 - 0.75 : -5.9;
   // the pavilion's guard hides anyone seated behind it from the courts, so its four people stand at the front rail, as
   // 1E.1D's people lean over it, two and two turned to each other
-  [[-2.3, 'sect-woman-c', 160], [-1.0, 'sect-man-a', 200], [0.9, 'sect-woman-b', 165], [2.2, 'sect-man-a', 195]].forEach(([dx, key, deg]) => place(key, pcx + dx, rz + 0.2, deg, 'rail', i++));
+  const fr = { y: 3.71, axis: 'z', v: -4.66 }; // the front rail's top, measured (round 7): the timber rail over the arcade kerb
+  [[-2.3, 'sect-woman-c', 172], [-1.0, 'sect-man-a', 188], [0.9, 'sect-woman-b', 175], [2.2, 'sect-man-a', 185]].forEach(([dx, key, deg]) => place(key, pcx + dx, rz + 0.2, deg, 'rail', i++, 0.42, null, null, null, fr));
   // the balconies (map 1.4.0; his look-4 named them empty): two talk on the shrine balcony, one leans on the east hall's rail
   const top = id => { const s = map.solids.find(q => q.id === id); return s ? s.y1 : null; };
   const sb = top('U-shrine-bal'), hb = top('U-hall-bal'), gb = top('U-gallery-bal');
-  if (sb != null) { place('sect-woman-b', -9.3, -8.95, 125, 'stand', i++, 0.42, null, sb); place('sect-man-a', -8.4, -8.85, 235, 'stand', i++, 0.42, null, sb); }
-  if (hb != null) place('sect-woman-c', 9.15, -10.4, 270, 'rail', i++, 0.42, null, hb);
-  if (gb != null) place('sect-man-a', -5.8, -4.75, 180, 'rail', i++, 0.42, null, gb);
+  if (sb != null) { place('sect-woman-b', -9.3, -8.95, 125, 'talk', i++, 0.42, null, sb); place('sect-man-a', -8.4, -8.85, 235, 'standsip', i++, 0.42, null, sb); }
+  if (hb != null) place('sect-woman-c', 9.25, -10.4, 270, 'rail', i++, 0.42, null, hb, null, { y: hb + 1.0, axis: 'x', v: 8.87 });
+  if (gb != null) place('sect-man-a', -5.8, -4.85, 180, 'rail', i++, 0.42, null, gb, null, { y: gb + 1.0, axis: 'z', v: -4.47 });
   state.people = i;
 }
 
