@@ -102,6 +102,7 @@ export default defineConfig({
       'src/lib/__tests__/board-save-contract.test.ts',
       'src/lib/board/__tests__/records.test.ts',
       'src/lib/board/__tests__/foundry-images.test.ts',
+      'src/lib/board/__tests__/foundry-files.test.ts',
       'src/lib/board/__tests__/resolved-fold.test.ts',
       'src/lib/chronicler/__tests__/ladder.test.ts',
       'src/lib/board/__tests__/encounter-beats.test.ts',
