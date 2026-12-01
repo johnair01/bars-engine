@@ -786,7 +786,7 @@ export function drapeOver(F, { reach = globalThis.DR_REACH ?? 0.07, back = 0.12,
 // The other half of the layer order in a pose: trouser cloth that still comes out through the skirt (the puffed thigh
 // between two skirt columns) is drawn back under it along the same level ray from the hips' axis. Only the last few
 // centimetres (maxMove): a thigh that has truly come out in front of the skirt is left for the bones, never crushed.
-export function trouserTuck(F, { gap = globalThis.DR_TUCKGAP ?? 0.02, maxMove = globalThis.DR_TUCKMAX ?? 0.1 } = {}) {
+export function trouserTuck(F, { gap = globalThis.DR_TUCKGAP ?? 0.03, maxMove = globalThis.DR_TUCKMAX ?? 0.16 } = {}) {
   F.holder.updateMatrixWorld(true);
   const wpos = (m, i) => { const v = V().fromBufferAttribute(m.geometry.attributes.position, i); m.applyBoneTransform(i, v); return v.applyMatrix4(m.matrixWorld); };
   if (!F.drape0) F.drape0 = F.dressParts.map(pt => pt.m.geometry.attributes.position.array.slice());
@@ -823,6 +823,7 @@ export function neckStitch(F, { band = [1.40, 1.44], r0 = 0.046, under = 0.004, 
   // the neck column: the middle of Vesper's neck skin just under the jaw
   let x0 = 9, x1 = -9, z0 = 9, z1 = -9; for (let i = 0; i < head.role.length; i++) { const y = head.world[i * 3 + 1]; if (y < band[0] || y > band[1] || head.cls[i] !== 'skin') continue; const x = head.world[i * 3], z = head.world[i * 3 + 2]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
   const C = V((x0 + x1) / 2, 0, (z0 + z1) / 2), rx = Math.max(r0, (x1 - x0) / 2), rz = Math.max(r0, (z1 - z0) / 2);
+  F.neckCol = { C, rx, rz };
   const ang = p => Math.atan2(p.x - C.x, p.z - C.z), ell = a => { const s = Math.sin(a), c = Math.cos(a); return 1 / Math.sqrt((s / rx) ** 2 + (c / rz) ** 2); };
   // 1. Vesper's stand collar onto the column. The collar is a folded shell (an outer and an inner layer), so pulling or
   // smoothing it left folds; instead every point below the band is put on the neck's ellipse at its own angle and
@@ -841,6 +842,7 @@ export function neckStitch(F, { band = [1.40, 1.44], r0 = 0.046, under = 0.004, 
   const db = boundary(dr).filter(i => { const p = V().fromArray(dr.world, i * 3); return p.y > band[0] - 0.12 && Math.hypot(p.x - C.x, p.z - C.z) < 0.1; });
   const edge = new Array(36).fill(null); for (const i of db) { const p = V().fromArray(dr.world, i * 3), k = bi(ang(p)); if (!edge[k] || p.y > edge[k].y) edge[k] = p; }
   for (let s = 0; s < 3; s++) for (let k = 0; k < 36; k++) if (!edge[k]) edge[k] = edge[(k + 35) % 36] || edge[(k + 1) % 36];
+  F.neckCol.edge = edge.map(p => p && p.clone()); F.neckCol.bins = bins.map(b => b && b.p.clone());
   // 4. where the neckline sits below Vesper's neck edge (the back), the neck goes on down inside the collar: the rim and
   // the cap under it drop to under the neckline, and the neck above eases into it over `fall`
   const drop = bins.map((e, k) => e && edge[k] ? Math.max(0, e.p.y - (edge[k].y - under)) : 0); let moved = 0;
@@ -962,4 +964,136 @@ export function skirtSolve(F, { hang = [0.3, 0.7, 0.9, 1], iters = 3 } = {}) {
       const nd = tip.clone().sub(r.head).normalize(); r.b.parent.getWorldQuaternion(pq); cq.setFromUnitVectors(r.rigid, nd).multiply(pq); r.b.quaternion.copy(pq.invert().multiply(cq)); r.b.updateMatrixWorld(true); });
   }
   for (const m of F.meshes) m.skeleton.update(); return hits;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The collar as cloth (his note on lsr-slice1-look-5, "Neck is still pretty bad. It doesn't read as cloth like other
+// reference or in the updated models"). Painting the slate up Vesper's neck gave a band with no edge, no thickness and no
+// stand-off: in Round 3A and the Round 8 model sheets the collar is a folded strip of cloth with its own thickness. At the
+// back it stands up round the neck, a little off it; over the shoulders it turns and lies down; in front it lies on the
+// chest as the lapel down to the V. Here that strip is built as its own skinned mesh: two edge curves (the fold, nearest
+// the neck, and the seam, where it meets the robe) are laid onto the rest body by rays, a rounded section is swept
+// between them, and each vertex takes the bone weights of the nearest robe vertex, so it moves with the robe.
+export function collarParams6() { return Object.assign({ yBack: 1.425, ySide: 1.432, gap: 0.006, tuck: 0.006, w: 0.03, T: 0.0065, lift: 0.0015, nU: 26, ring: 0.52, endT: 0.2, col: '#4f5059', over: 0.0025, fold: 0.0012, crease: 0, extend: 0.025, smooth: 6, edgeCol: '#9a9aa2', edgeK: 0.35 }, globalThis.DR_COLLAR6 || {}); }
+function rayTris(tris, o, d) { // nearest hit of a ray on a flat list of triangles [ax,ay,az,bx,...] ; returns [t, nx, ny, nz]
+  let best = null; const e1 = V(), e2 = V(), pv = V(), tv = V(), qv = V();
+  for (let k = 0; k < tris.length; k += 9) {
+    e1.set(tris[k + 3] - tris[k], tris[k + 4] - tris[k + 1], tris[k + 5] - tris[k + 2]); e2.set(tris[k + 6] - tris[k], tris[k + 7] - tris[k + 1], tris[k + 8] - tris[k + 2]);
+    pv.crossVectors(d, e2); const det = e1.dot(pv); if (Math.abs(det) < 1e-12) continue; const iv = 1 / det;
+    tv.set(o.x - tris[k], o.y - tris[k + 1], o.z - tris[k + 2]); const u = tv.dot(pv) * iv; if (u < 0 || u > 1) continue;
+    qv.crossVectors(tv, e1); const v = d.dot(qv) * iv; if (v < 0 || u + v > 1) continue; const t = e2.dot(qv) * iv; if (t <= 0) continue;
+    if (!best || t < best[0]) { const n = V().crossVectors(e1, e2).normalize(); if (n.dot(d) > 0) n.negate(); best = [t, n]; } }
+  return best; }
+export function collarBand(F, o = {}) {
+  const P = Object.assign(collarParams6(), o), K = cordParams(), dr = F.dressParts.find(p => !p.trou), head = F.parts.find(p => p.idx === 1);
+  if (!dr || !head || !F.neckCol) return null; F.holder.updateMatrixWorld(true);
+  if (F.collar) { F.collar.parent.remove(F.collar); F.collar = null; }
+  const { C, rx, rz } = F.neckCol, ell = a => 1 / Math.sqrt((Math.sin(a) / rx) ** 2 + (Math.cos(a) / rz) ** 2);
+  // the triangles near the neck, rest pose: robe (not trousers) and Vesper's neck
+  const tris = []; for (const pt of [dr, head]) { const I = pt.m.geometry.index.array, w = pt.world;
+    for (let t = 0; t < I.length; t += 3) { let ok = true; for (let c = 0; c < 3; c++) { const j = I[t + c], y = w[j * 3 + 1]; if (y < 1.2 || y > 1.56 || Math.hypot(w[j * 3] - C.x, w[j * 3 + 2] - C.z) > 0.22) ok = false; }
+      if (ok) for (let c = 0; c < 3; c++) tris.push(w[I[t + c] * 3], w[I[t + c] * 3 + 1], w[I[t + c] * 3 + 2]); } }
+  // where a guide point (x or angle, y) lands: a ray from outside, radial round the neck and straight back on the chest
+  const land = (g, dir) => { const o2 = g.clone().addScaledVector(dir, -0.4), h = rayTris(tris, o2, dir); return h ? o2.addScaledVector(dir, h[0]) : g.clone(); };
+  const sm = t => t * t * (3 - 2 * t), lerp = (a, b, t) => a + (b - a) * t;
+  const E0 = F.neckCol.edge, E = E0.map((_, k) => { let y = 0; for (let d = -2; d <= 2; d++) y += E0[(k + d + 36) % 36].y; return { y: y / 5 }; }), edgeY = a => { const f = (a + Math.PI) / (2 * Math.PI) * 36 - 0.5, k0 = ((Math.floor(f) % 36) + 36) % 36, k1 = (k0 + 1) % 36, t = f - Math.floor(f); return lerp(E[k0].y, E[k1].y, t); };
+  const vl = V(K.vl[0], K.vl[1], 0), va = V(K.va[0], K.va[1], 0);
+  const sides = [];
+  for (const sg of [-1, 1]) { // -1: the lapel on the figure's right (x < 0), which lies under; +1 his left, on top
+    const v0 = sg < 0 ? vl : V(K.vr[0], K.vr[1], 0), a1 = Math.atan2(v0.x - C.x, 0.04) , dl = va.clone().sub(v0), perp = V(-dl.y, dl.x, 0).normalize(); if (perp.x * sg < 0) perp.negate();
+    const vEnd = va.clone().addScaledVector(dl.clone().normalize(), P.extend);
+    const rows = [];
+    for (let k = 0; k <= P.nU; k++) { const u = k / P.nU; let gi, go, di, do_;
+      if (u <= P.ring) { const t = u / P.ring, a = lerp(sg * Math.PI, a1, sm(t)) , dirR = V(Math.sin(a), 0, Math.cos(a)), yi = lerp(P.yBack, P.ySide, sm(Math.min(1, t * 1.4))) * (1 - sm(Math.max(0, t - 0.6) / 0.4)) + v0.y * sm(Math.max(0, t - 0.6) / 0.4);
+        const ao = lerp(sg * Math.PI, Math.atan2(v0.x + perp.x * P.w - C.x, 0.02), sm(t)), eY = edgeY(ao) - P.tuck;
+        const yo = lerp(Math.min(eY, yi - 0.03), yi - P.w * 0.9, sm(Math.max(0, t - 0.5) / 0.5));
+        const fz = sm(Math.max(0, t - 0.55) / 0.45); // radial to straight back over the shoulder turn
+        di = dirR.clone().negate().lerp(V(0, 0, -1), fz).normalize(); do_ = V(Math.sin(ao), 0, Math.cos(ao)).negate().lerp(V(0, 0, -1), fz).normalize();
+        gi = V(C.x + Math.sin(a) * ell(a), yi, C.z + Math.cos(a) * ell(a)); go = V(C.x + Math.sin(ao) * ell(ao), yo, C.z + Math.cos(ao) * ell(ao));
+        if (fz > 0) { gi.x = lerp(gi.x, v0.x, fz); go.x = lerp(go.x, v0.x + perp.x * P.w, fz); }
+      } else { const t = (u - P.ring) / (1 - P.ring); gi = v0.clone().lerp(vEnd, t); go = gi.clone().addScaledVector(perp, P.w); di = do_ = V(0, 0, -1); }
+      const pi = land(gi, di), po = land(go, do_);
+      rows.push({ u, pi, po, di, do_ }); }
+    sides.push({ sg, rows }); }
+  // stand the fold off the neck by `gap` and lift the band off the robe by `lift`; the far ends taper to nothing
+  const path = [...sides[0].rows.slice().reverse().map(r => ({ ...r, sg: -1 })), ...sides[1].rows.slice(1).map(r => ({ ...r, sg: 1 }))];
+  // the rays land on a faceted body: the two edges are eased along the band so the cloth runs in one line
+  for (let it = 0; it < P.smooth; it++) for (const key of ['pi', 'po']) { const old = path.map(r => r[key].clone()); for (let r = 1; r < path.length - 1; r++) path[r][key] = old[r - 1].clone().add(old[r + 1]).multiplyScalar(0.25).addScaledVector(old[r], 0.5); }
+  // the pendant hangs in front of the crossing (3A): its stone and the cord's end come forward over the band
+  let pend = 0; { const c = V(K.va[0], K.va[1] - 0.015, 0); for (let i = 0; i < dr.role.length; i++) { const p = V().fromArray(dr.world, i * 3), q = dr.col; if (Math.hypot(p.x - c.x, p.y - c.y) > 0.045 || p.z < 0.06) continue;
+    if (!(q[i * 3 + 1] > q[i * 3] * 1.05 && q[i * 3 + 1] > q[i * 3 + 2] * 1.05)) continue; moveRest(dr, i, p.add(V(0, 0, P.T + P.over + 0.004))); pend++; }
+    if (pend) { dr.m.geometry.attributes.position.needsUpdate = true; dr.pos0 = dr.m.geometry.attributes.position.array.slice(); } }
+  const nA = 6, sec = []; // section across the band: fold (round), then out to the seam
+  const pos = [], Wsrc = [];
+  for (let r = 0; r < path.length; r++) { const R = path[r], prev = path[Math.max(0, r - 1)], next = path[Math.min(path.length - 1, r + 1)];
+    const tang = next.pi.clone().add(next.po).sub(prev.pi).sub(prev.po).normalize();
+    const pi = R.pi.clone().addScaledVector(R.di, -P.gap), po = R.po.clone().addScaledVector(R.do_, -P.lift);
+    const across = po.clone().sub(pi), nrm = V().crossVectors(tang, across).normalize(); if (nrm.dot(R.di.clone().negate().add(R.do_.clone().negate())) < 0) nrm.negate();
+    const endK = Math.min(1, (1 - R.u) / P.endT), T = P.T * sm(endK) + (R.sg > 0 ? P.over : 0) * (1 - R.u < 0.5 ? 1 : 0);
+    const cr = P.crease * Math.max(0, Math.sin(R.u * Math.PI * 7)) * sm(Math.max(0, Math.min(1, (P.ring + 0.05 - Math.abs(R.u - 0.3)) / 0.2))) ; // soft buckles where the band turns over the shoulder
+    const ring = [];
+    // back face (against the body), out across to the seam, up the front face, round the fold
+    for (let a = 0; a <= nA; a++) { const t = a / nA; ring.push(pi.clone().lerp(po, t)); }
+    for (let a = nA; a >= 0; a--) { const t = a / nA, bulge = Math.sin(Math.PI * t) * P.fold; ring.push(pi.clone().lerp(po, t).addScaledVector(nrm, T + bulge + cr * (1 - t))); }
+    { const m = pi.clone().addScaledVector(nrm, T / 2).addScaledVector(across.clone().normalize(), -T * 0.55); ring.push(m); }
+    sec.push(ring); }
+  const nr = sec[0].length; for (const ring of sec) for (const p of ring) pos.push(p.x, p.y, p.z);
+  // the fold catches the light in 3A: a lighter line along the collar's edge by the neck
+  const colA = []; { const base = new THREE.Color(P.col), hi = base.clone().lerp(new THREE.Color(P.edgeCol), P.edgeK); for (const ring of sec) ring.forEach((_, a) => { const c = a === nr - 1 || a === nr - 2 || a === 0 ? hi : base; colA.push(c.r, c.g, c.b); }); }
+  const idx = []; for (let r = 0; r < sec.length - 1; r++) for (let a = 0; a < nr; a++) { const a2 = (a + 1) % nr, i0 = r * nr + a, i1 = r * nr + a2, j0 = (r + 1) * nr + a, j1 = (r + 1) * nr + a2; idx.push(i0, j0, i1, i1, j0, j1); }
+  // bone weights: the nearest robe vertex (rest), so the collar rides with the robe's neckline
+  const n = pos.length / 3, si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), DSI = dr.m.geometry.attributes.skinIndex, DSW = dr.m.geometry.attributes.skinWeight, dn = dr.role.length;
+  for (let i = 0; i < n; i++) { let best = -1, bd = 1e9; for (let j = 0; j < dn; j++) { if (dr.role[j] === 'skin') continue; const dx = dr.world[j * 3] - pos[i * 3], dy = dr.world[j * 3 + 1] - pos[i * 3 + 1], dz = dr.world[j * 3 + 2] - pos[i * 3 + 2], d = dx * dx + dy * dy + dz * dz; if (d < bd) { bd = d; best = j; } }
+    for (let c = 0; c < 4; c++) { si[i * 4 + c] = DSI.getComponent(best, c); sw[i * 4 + c] = DSW.getComponent(best, c); } }
+  const inv = new THREE.Matrix4().copy(dr.m.matrixWorld).invert(), lp = new Float32Array(pos.length), v = V();
+  for (let i = 0; i < n; i++) { v.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]).applyMatrix4(inv); lp.set([v.x, v.y, v.z], i * 3); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(lp, 3)); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4)); g.setIndex(idx); g.computeVertexNormals(); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(colA), 3));
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, color: 0xffffff, roughness: 0.92, metalness: 0, side: THREE.DoubleSide, flatShading: !!P.flat });
+  const m = new THREE.SkinnedMesh(g, mat); m.name = 'collar'; m.frustumCulled = false; m.position.copy(dr.m.position); m.quaternion.copy(dr.m.quaternion); m.scale.copy(dr.m.scale);
+  dr.m.parent.add(m); m.updateMatrixWorld(true); m.bind(dr.m.skeleton, dr.m.bindMatrix); F.collar = m; F.meshes.push && 0;
+  return { pend, rows: sec.length, verts: n, tris: idx.length / 3, nearTris: tris.length / 9 };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Hands clear of the body (his note on lsr-slice1-look-5: "In the walking his hands are intersecting his body as well as
+// the kneel"; his rule from the weapon swings, 2026-11-26: limbs never intersect the body). The UAL clips were made for
+// a slimmer figure; on Vesper in the A2 wrap the forearms and hands sink into the skirt and sash in the walk, and into
+// the raised thigh in the kneel. After a pose, the forearm and hand are tested against the posed robe and trousers (arm
+// cloth left out), and where one sinks in, the upper arm turns at the shoulder just far enough to bring it out by
+// `margin`. The turn per clip and phase is kept (`F.armCache`) so the playable page pays for it once a phase.
+const ARMB = /Upperarm|Forearm|Hand|Finger|Thumb|Index|Mid|Ring|Pinky/;
+function bodyBVH(F) {
+  const tri = [], wv = V();
+  for (const pt of F.dressParts) { const m = pt.m, G = m.geometry, SI = G.attributes.skinIndex, SW = G.attributes.skinWeight, bn = m.skeleton.bones, I = G.index.array, n = SI.count;
+    const armW = new Float32Array(n); for (let i = 0; i < n; i++) for (let c = 0; c < 4; c++) if (ARMB.test(bn[SI.getComponent(i, c)]?.name || '')) armW[i] += SW.getComponent(i, c);
+    const cache = new Map(), w = j => { let v = cache.get(j); if (!v) { v = V().fromBufferAttribute(G.attributes.position, j); m.applyBoneTransform(j, v); v.applyMatrix4(m.matrixWorld); cache.set(j, v); } return v; };
+    for (let t = 0; t < I.length; t += 3) { if (armW[I[t]] > 0.25 || armW[I[t + 1]] > 0.25 || armW[I[t + 2]] > 0.25) continue; for (let k = 0; k < 3; k++) { const v = w(I[t + k]); tri.push(v.x, v.y, v.z); } } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(tri), 3)); return new MeshBVH(g);
+}
+export function armClear(F, { margin = globalThis.DR_ARMGAP ?? 0.016, iters = 14, maxA = 0.7, key = null } = {}) {
+  if (globalThis.DR_ARMCLEAR === false) return null;
+  const B = F.bones; F.holder.updateMatrixWorld(true);
+  if (key && F.armCache?.has(key)) { const c = F.armCache.get(key); for (const s of ['L', 'R']) { const b = B['shoulder' + s]; b.quaternion.premultiply(c[s]); b.updateMatrixWorld(true); } for (const m of F.meshes) m.skeleton.update(); return { cached: true }; }
+  const q0 = { L: B.shoulderL.quaternion.clone(), R: B.shoulderR.quaternion.clone() };
+  const bvh = bodyBVH(F), tgt = {}, sk = F.meshes[0].skeleton, bw = n => sk.bones.find(b => b.name === n);
+  const axes = [['Hip', 'Spine02'], ['Spine02', 'NeckTwist01'], ['L_Thigh', 'L_Calf'], ['R_Thigh', 'R_Calf'], ['L_Calf', 'L_Foot'], ['R_Calf', 'R_Foot']].map(([a, b]) => [bw(a), bw(b)]);
+  const segP = (p, a, b) => { const ab = b.clone().sub(a), t = Math.max(0, Math.min(1, p.clone().sub(a).dot(ab) / ab.lengthSq())); return a.clone().addScaledVector(ab, t); };
+  const axisAt = q => { let best = null, bd = 9; for (const [a, b] of axes) { const r = segP(q, wp(a), wp(b)), d = r.distanceTo(q); if (d < bd) { bd = d; best = r; } } return best; };
+  const out = {};
+  for (const s of ['L', 'R']) { let turned = 0, worst0 = null, k = 0;
+    for (; k < iters; k++) { const S = wp(B['shoulder' + s]), E = wp(B['elbow' + s]), W = wp(B['wrist' + s]), hb = B['wrist' + s], ch = hb.children.filter(c => c.isBone), Hd = ch.length ? W.clone().addScaledVector(ch.reduce((acc, c) => acc.add(wp(c)), V()).divideScalar(ch.length).sub(W).normalize(), 0.09) : W.clone().addScaledVector(W.clone().sub(E).normalize(), 0.09);
+      const pts = [[E, W, 0.35, 0.042], [E, W, 0.6, 0.038], [E, W, 0.85, 0.034], [E, W, 1, 0.031], [W, Hd, 0.35, 0.036], [W, Hd, 0.7, 0.032], [W, Hd, 1, 0.026]].map(([a, b, t, r]) => [a.clone().lerp(b, t), r]);
+      let worst = null;
+      for (const [p, r] of pts) { bvh.closestPointToPoint(p, tgt); const q = tgt.point.clone(), a = axisAt(q), out2 = q.clone().sub(a); const inside = p.distanceTo(a) < q.distanceTo(a) && p.clone().sub(a).dot(out2) > 0 || p.distanceTo(a) < q.distanceTo(a) * 0.5;
+        const sd = (inside ? -1 : 1) * p.distanceTo(q), need = r + margin - sd; if (need > 0 && (!worst || need > worst.need)) worst = { p, need, dir: inside ? out2.normalize() : p.clone().sub(q).normalize() }; }
+      if (k === 0) worst0 = worst ? +worst.need.toFixed(3) : 0;
+      if (!worst || turned > maxA) break;
+      const arm = worst.p.clone().sub(S), ax = V().crossVectors(arm, worst.dir); if (ax.lengthSq() < 1e-10) break; ax.normalize();
+      const perp = worst.dir.clone().sub(arm.clone().normalize().multiplyScalar(worst.dir.dot(arm.clone().normalize()))).length() * arm.length(), ang = Math.min(0.15, (worst.need + 0.002) / Math.max(0.05, perp));
+      const b = B['shoulder' + s], dq = new THREE.Quaternion().setFromAxisAngle(ax, ang), bwq = b.getWorldQuaternion(new THREE.Quaternion()), pw = b.parent.getWorldQuaternion(new THREE.Quaternion());
+      b.quaternion.copy(pw.invert().multiply(dq).multiply(bwq)); b.updateMatrixWorld(true); turned += ang; }
+    out[s] = { need0: worst0, turned: +turned.toFixed(3), it: k }; }
+  for (const m of F.meshes) m.skeleton.update();
+  if (key) { (F.armCache ||= new Map()).set(key, { L: B.shoulderL.quaternion.clone().multiply(q0.L.clone().invert()), R: B.shoulderR.quaternion.clone().multiply(q0.R.clone().invert()) }); }
+  return out;
 }
