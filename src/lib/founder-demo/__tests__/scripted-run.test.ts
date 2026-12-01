@@ -62,6 +62,8 @@ describe('founder support scripted run', () => {
       expect(ids).not.toContain('H-marks')
       expect(ids).not.toContain('H-ripen-by-mark')
       expect(ids).not.toContain('H-harvest-crop')
+      expect(ids).not.toContain('H-act-record')
+      expect(ids).not.toContain('H-say-it')
     }
   })
 })
