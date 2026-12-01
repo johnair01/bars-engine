@@ -1,6 +1,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { DRY_MS, firstLitLane, isLane, LANES, LANE_WORKERS, CAP_LIVE_MS, LEASE_MS, MAX_DRY_MS, routeLane, ticketKind, kindBars } from './lanes'
 import type { TicketDraft } from './ticket'
+import { writeTicketEdges } from '@/lib/board/edges-write'
 import { CONTRACT_LANES, contractOf, laneTakes, lanesForContract } from './contract'
 
 type Db = PrismaClient | Prisma.TransactionClient
@@ -41,6 +42,7 @@ export async function pushTicket(db: Db, t: TicketDraft) {
     data: { sourceKey: t.sourceKey, title: t.title, brief: t.brief, basis: t.basis as object, lanes: t.lanes, lane,
       ...(t.state === 'held' ? { state: 'held' } : {}) },
   })
+  await writeTicketEdges(db, ticket)
   return { ticket, created: true }
 }
 
@@ -149,6 +151,7 @@ export async function closeTicket(db: Db, id: string, result: string, by: string
     ...(pr ? { draft: { url: pr[0], label: `${pr[2]} #${pr[3]}` } } : {}) }
   const ticket = await db.workTicket.update({ where: { id }, data: {
     state: 'done', result, doneAt: now, leaseUntil: null, basis: basis as Prisma.InputJsonValue } })
+  await writeTicketEdges(db, ticket)
   return { ok: true as const, ticket }
 }
 

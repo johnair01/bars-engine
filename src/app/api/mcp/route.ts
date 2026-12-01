@@ -30,6 +30,9 @@ import { closeTicket, steerTicket } from '@/lib/work/queue'
 import { postChatTicket } from '@/lib/work/chat-ticket'
 import { contractGaps, contractLine, contractOf } from '@/lib/work/contract'
 import { authorStamp } from '@/lib/board/author'
+import { edgesOfRow } from '@/lib/board/edges'
+import { isLook } from '@/lib/board/session-write'
+import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours } from '@/lib/board/edges-db'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
 import { findDocs, findResearch, latestDoc, latestSource, listResearchReferences } from '@/lib/board/store'
 import type { DocMatch } from '@/lib/board/find-docs'
@@ -524,6 +527,46 @@ const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   },
   {
+    name: 'graph_neighbors',
+    title: 'What a node links to',
+    description: 'Answer the live links of one node: what it names (out) and what names it (in). A node is typed: '
+      + '`row:<id>` (a bare id reads as a row), `ticket:<id>`, `goal:<id>`, `record:<id>`, `pr:owner/repo#n`. Kinds: '
+      + 'blocks, serves, supersedes, answers, built_by, parent, posted_in, cites. Rows make links from their `parent`, '
+      + '`blocks`, `supersedes`, `goal`, `pr`, `pass` and `links: [{to, kind}]` fields when posted.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        node: { type: 'string', description: 'e.g. `fnl-look-2`, `ticket:cmw...`, `goal:career-q1`.' },
+        direction: { type: 'string', enum: ['out', 'in', 'both'] },
+        kind: { type: 'string' },
+        limit: { type: 'integer', minimum: 1, maximum: 100 },
+      },
+      required: ['node'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'frontier',
+    title: 'What blocks a goal',
+    description: 'Answer the open work that serves one of his goals or blocks something that does, ranked by how many '
+      + 'open things each one unblocks, with its title and the ticket working it. Give `goal` as a LensGoal id or stable '
+      + 'key; with no goal, answer his active goals so you can pick one. Restock and the morning goal pass read this '
+      + 'before searching.',
+    inputSchema: {
+      type: 'object',
+      properties: { goal: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 40 } },
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'graph_backfill',
+    title: 'Write the links the store already implies',
+    description: 'Write the links every saved row and ticket already names, in pages of up to 1000 rows. Run it with no '
+      + '`after`, then again with the `next` it answers until next is null. A second run adds nothing.',
+    inputSchema: { type: 'object', properties: { after: { type: 'string' }, take: { type: 'integer', minimum: 1, maximum: 1000 } } },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
     name: 'ticket_check',
     title: 'What a ticket lacks',
     description: 'Answer a ticket\'s contract (repo, files a lane may change, what done looks like, the goal it serves), '
@@ -856,7 +899,12 @@ async function postRows(args: Record<string, unknown>, who: Principal): Promise<
   const dry = args.dry === true
   const source = authorStamp(who, byOf(args))
   const result = await sessionWrite(db, writes, dry, undefined, undefined, source)
-  return ok({ board: 'council', dry, ...result, pictures, postedAs: source })
+  const edgeErrors = dry ? [] : await edgesAfterWrite(db, writes, result.written, source).catch(() => [])
+  // A look should name the goal it serves (goal or links), so the frontier can find it. Reported, not refused yet.
+  const noGoal = writes.filter(w => isLook(w.docId, w.data as Record<string, unknown>) && !edgesOfRow(w.docId, w.data as Record<string, unknown>).some(e => e.kind === 'serves')).map(w => w.docId)
+  return ok({ board: 'council', dry, ...result, pictures, postedAs: source,
+    ...(edgeErrors.length ? { edgeErrors } : {}),
+    ...(noGoal.length ? { lacksGoal: noGoal, note: 'Give each look `goal` (a LensGoal id from the frontier tool) so it shows on its goal\'s frontier.' } : {}) })
 }
 
 async function readRows(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1011,7 +1059,8 @@ async function postBoardDocs(args: Record<string, unknown>, who: Principal): Pro
   const dry = args.dry === true
   const source = authorStamp(who, byOf(args))
   const result = await sessionWrite(db, writes, dry, undefined, undefined, source)
-  return ok({ board: 'council', dry, ...result, postedAs: source })
+  const edgeErrors = dry ? [] : await edgesAfterWrite(db, writes, result.written, source).catch(() => [])
+  return ok({ board: 'council', dry, ...result, postedAs: source, ...(edgeErrors.length ? { edgeErrors } : {}) })
 }
 
 async function listTickets(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1271,6 +1320,25 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'post_board_docs') return postBoardDocs(args, who)
   if (name === 'list_tickets') return listTickets(args)
   if (name === 'ticket_check') return ticketCheck(args)
+  if (name === 'graph_neighbors') {
+    if (typeof args.node !== 'string' || !args.node.trim()) return bad('graph_neighbors needs node')
+    const dir = args.direction === 'out' || args.direction === 'in' ? args.direction : 'both'
+    const links = await neighbours(args.node, { direction: dir, kind: typeof args.kind === 'string' ? args.kind : undefined,
+      limit: typeof args.limit === 'number' ? args.limit : undefined })
+    return ok({ board: 'council', node: args.node, links })
+  }
+  if (name === 'frontier') {
+    try {
+      if (typeof args.goal !== 'string' || !args.goal.trim()) return ok({ board: 'council', goals: await listGoals() })
+      return ok({ board: 'council', ...(await goalFrontier(args.goal, typeof args.limit === 'number' ? args.limit : 15)) })
+    } catch (e) { return bad(errText(e)) }
+  }
+  if (name === 'graph_backfill') {
+    try {
+      return ok({ board: 'council', ...(await backfillEdges(db, { after: typeof args.after === 'string' ? args.after : undefined,
+        take: typeof args.take === 'number' ? args.take : undefined })) })
+    } catch (e) { return bad(errText(e)) }
+  }
   if (name === 'steer_ticket') return steerTool(args)
   if (name === 'close_ticket') return closeTool(args)
   if (name === 'read_answers') {
