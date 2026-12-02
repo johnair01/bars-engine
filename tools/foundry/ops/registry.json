@@ -31,7 +31,14 @@
       "manifestDir": "tools/foundry/ops/manifests",
       "record": "council/research/foundry-bridge-003.md",
       "spec": ".specify/specs/foundry-bridge-003/spec.md",
-      "needs": ["node>=20", "playwright", "chromium", "local postgres", "two fixture accounts", "COUNCIL_MENU_TOKEN for evidence"],
+      "needs": [
+        "node>=20",
+        "playwright",
+        "chromium",
+        "local postgres",
+        "two fixture accounts",
+        "COUNCIL_MENU_TOKEN for evidence"
+      ],
       "exitCodes": {
         "0": "pass",
         "1": "an assertion failed",
@@ -49,16 +56,39 @@
         "budgetSeconds": 900
       },
       "viewports": {
-        "desktop": { "width": 1280, "height": 800, "deviceScaleFactor": 2, "isMobile": false, "hasTouch": false },
-        "mobile": { "width": 390, "height": 844, "deviceScaleFactor": 2, "isMobile": true, "hasTouch": true }
+        "desktop": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 2,
+          "isMobile": false,
+          "hasTouch": false
+        },
+        "mobile": {
+          "width": 390,
+          "height": 844,
+          "deviceScaleFactor": 2,
+          "isMobile": true,
+          "hasTouch": true
+        }
       },
       "hosts": {
-        "default": ["localhost", "127.0.0.1", "::1"],
-        "hosted": ["bars-engine.vercel.app"],
+        "default": [
+          "localhost",
+          "127.0.0.1",
+          "::1"
+        ],
+        "hosted": [
+          "bars-engine.vercel.app"
+        ],
         "note": "A hosted host is opened only when the manifest lists it in `hosts` and the caller passes --hosted. A loopback base URL is required otherwise."
       },
       "chromium": {
-        "args": ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
+        "args": [
+          "--use-gl=angle",
+          "--use-angle=swiftshader",
+          "--enable-unsafe-swiftshader",
+          "--ignore-gpu-blocklist"
+        ],
         "note": "Software GL, the flags scripts/local/look-check.mjs and tools/foundry/*.mjs already use. Without them headless Chromium may hand a page a context that never renders, which is half of the font/WebGL screenshot timeout (.specify/specs/foundry-bridge-003/research.md)."
       },
       "writes": [
@@ -74,6 +104,26 @@
         "no merge or deploy",
         "no claim on a ticket"
       ]
+    },
+    "inventory-001": {
+      "id": "foundry/inventory-001@1",
+      "title": "Read-only host inventory",
+      "entry": "tools/foundry/ops/inventory.mjs",
+      "needs": [
+        "node>=20",
+        "git"
+      ],
+      "limits": {
+        "budgetSeconds": 15
+      },
+      "doesNot": [
+        "no inference",
+        "no runtime launch",
+        "no arbitrary command",
+        "no environment dump",
+        "no claim on a ticket"
+      ],
+      "spec": ".specify/specs/foundry-bridge-004/spec.md"
     }
   }
 }
