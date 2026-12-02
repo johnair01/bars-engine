@@ -116,9 +116,11 @@ describe('Foundry publication', () => {
     expect(baseline.referenceId.startsWith('foundry-model-')).toBe(true)
     expect(baseline.original).toEqual(baseline.published)
     expect(baseline.transformations).toEqual([])
+    // 400 triangles: the skinned mesh draws 900 indices (300), the second mesh has no indices and draws its
+    // 300 positions (100).
     expect(baseline.model).toEqual({
       version: 2, byteLength: model.length, generator: 'test foundry', meshes: 2, skinnedMeshes: 1,
-      joints: 4, triangles: 300, materials: 1, animations: ['front_kick_01', 'agree'],
+      joints: 4, triangles: 400, materials: 1, animations: ['front_kick_01', 'agree'],
     })
     expect((await verifiedReference(expectedOriginalSha))?.bytes.equals(model)).toBe(true)
 

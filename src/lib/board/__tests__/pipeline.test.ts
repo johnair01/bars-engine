@@ -243,7 +243,14 @@ describe('the standing', () => {
     const s = await pipelineStatus('hand-grip')
     expect(s.spec.handoff).toBe('.specify/specs/hand-grip/handoff.md')
     expect(s.files).toContain('.specify/specs/hand-grip/handoff.md')
-    expect(s.stage).toEqual({ id: 'spec', source: '.specify/specs/hand-grip/spec.md:5' })
+    // The callsheet and spec.md both sign spec; on a tie the first signature read stands, and the callsheet is read
+    // first. The handoff signs nothing.
+    expect(s.stage).toEqual({ id: 'spec', source: 'council/callsheets/hand-grip.md:15' })
+    expect(s.signed.map((line) => line.source)).toEqual([
+      'council/callsheets/hand-grip.md:14',
+      'council/callsheets/hand-grip.md:15',
+      '.specify/specs/hand-grip/spec.md:5',
+    ])
     expect(statusLines(s).join('\n')).toContain('handoff: .specify/specs/hand-grip/handoff.md')
   })
 
