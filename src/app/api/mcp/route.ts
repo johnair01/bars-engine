@@ -31,7 +31,8 @@ import { postChatTicket } from '@/lib/work/chat-ticket'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
 import { findDocs, findResearch, latestDoc, listResearchReferences } from '@/lib/board/store'
 import type { DocMatch } from '@/lib/board/find-docs'
-import { FoundryInputError, publishFoundryImage, verifiedReference } from '@/lib/board/foundry-images'
+import { FoundryInputError, MAX_FOUNDRY_SOURCE_BYTES, MODEL_TYPE, publishFoundryEvidence, verifiedReference }
+  from '@/lib/board/foundry-images'
 import { readFoundryAttachment } from '@/lib/board/foundry-attachments'
 import { decodePicture, valueAt } from '@/lib/board/pictures'
 import { checkVisible, listOpen, readAnswers } from '@/lib/board/mcp-reads'
@@ -47,12 +48,13 @@ import {
   assetBrief, canonBlock, evaluateMechanic, faceLens, nextLines, ontologyProfile, pipelineNext, pipelineStatus,
   readLoop, refusalLines, statusLines, verifyRound,
 } from '@/lib/board/pipeline'
+import { callSpriteTool, SPRITE_TOOLS } from '@/lib/wa/sprite-tools'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
 const SERVER_NAME = 'council-board'
-const SERVER_VERSION = '1.10.0'
+const SERVER_VERSION = '1.11.0'
 const MAX_LIVE_FILES = 50
 /** 2026-07-28 is stateless: each request names its version in `_meta`. The older three still open with `initialize`. */
 const MODERN_VERSIONS = ['2026-07-28']
@@ -72,6 +74,7 @@ type RpcId = string | number | null
 type ToolContent =
   | { type: 'text'; text: string }
   | { type: 'image'; data: string; mimeType: string }
+  | { type: 'resource'; resource: { uri: string; mimeType: string; blob: string } }
 type ToolResult = { content: ToolContent[]; isError: boolean }
 
 const text = (value: unknown): ToolContent => ({
@@ -82,6 +85,9 @@ const ok = (value: unknown): ToolResult => ({ content: [text(value)], isError: f
 const bad = (message: string): ToolResult => ({ content: [text(message)], isError: true })
 const pictureContent = (bytes: Uint8Array, type: string): ToolContent =>
   ({ type: 'image', data: Buffer.from(bytes).toString('base64'), mimeType: type })
+/** A model is not an image block: a client reads it as an embedded resource and saves the exact bytes. */
+const modelContent = (bytes: Uint8Array, type: string, name: string): ToolContent =>
+  ({ type: 'resource', resource: { uri: `council-model://${name}`, mimeType: type, blob: Buffer.from(bytes).toString('base64') } })
 
 const STRAND = {
   type: 'string',
@@ -165,7 +171,9 @@ const TOOLS = [
   {
     name: 'list_research_references',
     title: 'List research visual references',
-    description: 'Read the attached visual references, provenance and hashes for a research record. Call read_picture with namespace private-reference, the reference ID as docId, and the published or original SHA-256.',
+    description: 'Read the attached visual references and models, with their provenance, hashes and approval, for a research '
+      + 'record. Call read_picture with namespace private-reference for an image, or read_research_model for a GLB, with the '
+      + 'reference ID as docId and the original SHA-256.',
     inputSchema: {
       type: 'object',
       properties: { researchId: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 50 }, offset: { type: 'integer', minimum: 0 } },
@@ -174,9 +182,27 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   {
+    name: 'read_research_model',
+    title: 'Read a research 3D model',
+    description: 'Answer one stored Foundry model as an embedded resource, so a client can manufacture from the original '
+      + 'GLB instead of trusting a link. Read list_research_references for the model reference ID and its hash. A model is '
+      + 'kept exactly as it arrived; a baseline is never the refined version.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        docId: { type: 'string', description: 'The model reference ID from list_research_references.' },
+        sha: { type: 'string', description: 'The original SHA-256 the reference lists, or its published hash.' },
+      },
+      required: ['docId', 'sha'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
     name: 'publish_research_image',
     title: 'Publish an authorized research image attachment',
-    description: 'After the user authorizes publication, preserve one attached PNG, JPEG, GIF or WebP as a private Council visual reference linked to an existing research record. Use the Council owner upload page if the file is unavailable to the host.',
+    description: 'After the user authorizes publication, preserve one attached PNG, JPEG, GIF or WebP as a private Council '
+      + 'visual reference linked to an existing research record. A GLB supplied the same way is preserved whole as a model '
+      + 'reference, never re-encoded. Use the Council owner upload page when the host cannot supply the file.',
     _meta: { 'openai/fileParams': ['file'] },
     inputSchema: {
       type: 'object',
@@ -191,6 +217,9 @@ const TOOLS = [
         source: { type: 'string', description: 'Original author or generation identifier and originating thread or work.' },
         classification: { type: 'string' },
         role: { type: 'string', enum: ['overview', 'detail', 'reference'] },
+        approval: { type: 'string', enum: ['approved', 'candidate', 'unapproved'], description: 'The status the record gives it; the store never invents one.' },
+        baseline: { type: 'boolean', description: 'True for the immutable pre-refinement specimen a later reference refines.' },
+        derivedFrom: { type: 'string', description: 'The SHA-256 of the reference this one refines.' },
         overviewReferenceId: { type: 'string', description: 'Required for a detail. Use the overview reference ID for the same research.' },
         expectedOriginalSha: { type: 'string' },
         strands: { type: 'string', description: 'Comma-separated strand IDs.' },
@@ -318,8 +347,9 @@ const TOOLS = [
   {
     name: 'pipeline_status',
     title: 'Where a strand stands',
-    description: 'Answer a strand\'s callsheet, the stage it has signed, the open gaps the loop reports and the next gate, '
-      + 'in 40 lines or fewer, each fact naming the file it came from.',
+    description: 'Answer a strand\'s callsheet, the stage it has signed, the spec kit it carries and the handoff for its '
+      + 'agent, the open gaps the loop reports and the next gate, in 40 lines or fewer, each fact naming the file it came '
+      + 'from.',
     inputSchema: {
       type: 'object',
       properties: { strand: STRAND },
@@ -514,7 +544,8 @@ const TOOLS = [
     description: 'What board/push_content.py does for named files, with no shell: store each file in the board content '
       + 'store and point its repo path at the hash, so pipeline_status and the other pipeline tools read it. The paths are '
       + 'the script\'s own allow list (callsheets, loops, ledger, mechanics, faces.yaml and the rest), and a quest\'s spec '
-      + 'kit at .specify/specs/<strand>/spec.md (plan.md, tasks.md and the rest), whose Signed lines pipeline_status counts '
+      + 'kit at .specify/specs/<strand>/spec.md (plan.md, tasks.md, handoff.md and the rest), whose Signed lines '
+      + 'pipeline_status counts '
       + 'beside the callsheet\'s, so a quest moves through spec with no push to the repo; the two board pages '
       + 'and any other path are refused. Each answer is written, same or refused, and a written one names the sha it '
       + 'replaced, so a push can be undone by pushing the old text. It never removes a path. dry checks and writes nothing.',
@@ -732,6 +763,7 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   ...LOOK_TOOLS,
+  ...SPRITE_TOOLS,
 ]
 
 type Principal = { via: 'council-token' } | { via: 'oauth'; playerId: string; clientId: string; scope: typeof SCOPE | typeof SCOPE_READ }
@@ -774,7 +806,8 @@ const INSTRUCTIONS = 'The Council Board on bars-engine. Store a picture with put
   + 'lane naming the environment that posted it. Run the reach test first (council/faces.yaml in '
   + 'six-faces-council, or the six-faces skill this server publishes). A question for Wendell is a row, never a line '
   + 'in a pull request. A round starts at pipeline_status and asset_brief, and asset_verify reads the judge receipt '
-  + 'before its look posts.'
+  + 'before its look posts. A character is composed with compose_sprite, from the parts list_sprite_parts answers: the '
+  + 'tall 96x256 sheet and the stock 96x128 one, with the recipe and every source hash, and nothing published.'
 
 const CAPABILITIES = {
   tools: { listChanged: false },
@@ -962,12 +995,35 @@ async function publishResearchImage(args: Record<string, unknown>): Promise<Tool
   try {
     const { bytes, fileId } = await readFoundryAttachment(args.file)
     const source = typeof args.source === 'string' ? args.source.trim() : ''
-    if (!source) return bad('Supply the source of the image.')
-    return ok(await publishFoundryImage(bytes, { ...args, source: `${source} (host file ${fileId})` }))
+    if (!source) return bad('Supply the source of the file.')
+    return ok(await publishFoundryEvidence(bytes, { ...args, source: `${source} (host file ${fileId})` }))
   } catch (error) {
     if (error instanceof FoundryInputError) return bad(error.message)
     throw error
   }
+}
+
+/** A stored model is answerable as an embedded resource, so a client can manufacture from the original GLB instead of
+ * opening a link it cannot authenticate. The bytes are read back from the store and verified against the receipt's hash. */
+async function readResearchModel(args: Record<string, unknown>): Promise<ToolResult> {
+  const docId = typeof args.docId === 'string' ? args.docId.trim() : ''
+  if (!docId.startsWith('foundry-model-')) return bad('Supply the model reference ID as docId.')
+  const asked = typeof args.sha === 'string' ? args.sha.trim() : ''
+  if (!/^[0-9a-f]{64}$/i.test(asked)) return bad('A model reference requires its SHA-256.')
+  const sha = asked.toLowerCase()
+  const reference = await latestDoc('council', 'records', docId)
+  const hashes = [reference?.original, reference?.published]
+    .map(file => (file as { sha?: string } | undefined)?.sha)
+  if (reference?.recordType !== 'model-reference' || !hashes.includes(sha)) {
+    return bad('The SHA-256 is not attached to this model reference.')
+  }
+  const got = await verifiedReference(sha)
+  if (!got) return bad('The model reference was not found.')
+  if (got.type !== MODEL_TYPE) return bad('That reference holds an image. Read it with read_picture.')
+  if (got.bytes.length > MAX_FOUNDRY_SOURCE_BYTES) {
+    return bad('This model exceeds the MCP limit. Use the Council owner download.')
+  }
+  return { content: [modelContent(got.bytes, got.type, docId)], isError: false }
 }
 
 async function readPicture(args: Record<string, unknown>): Promise<ToolResult> {
@@ -975,10 +1031,14 @@ async function readPicture(args: Record<string, unknown>): Promise<ToolResult> {
   if (args.namespace === 'private-reference') {
     if (!/^[0-9a-f]{64}$/i.test(asked)) return bad('A private reference requires its SHA-256.')
     const sha = asked.toLowerCase()
-    if (typeof args.docId !== 'string' || !args.docId.startsWith('foundry-image-')) {
+    const docId = typeof args.docId === 'string' ? args.docId.trim() : ''
+    if (docId.startsWith('foundry-model-')) {
+      return bad('That reference is a 3D model. Read it with read_research_model.')
+    }
+    if (!docId.startsWith('foundry-image-')) {
       return bad('Supply the visual reference ID as docId.')
     }
-    const reference = await latestDoc('council', 'records', args.docId)
+    const reference = await latestDoc('council', 'records', docId)
     const hashes = [reference?.original, reference?.published].map(image => (image as { sha?: string } | undefined)?.sha)
     if (reference?.recordType !== 'visual-reference' || !hashes.includes(sha)) {
       return bad('The SHA-256 is not attached to this visual reference.')
@@ -1301,6 +1361,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'post_rows') return postRows(args)
   if (name === 'search_research') return searchResearch(args)
   if (name === 'list_research_references') return listResearchImages(args)
+  if (name === 'read_research_model') return readResearchModel(args)
   if (name === 'publish_research_image') return publishResearchImage(args)
   if (name === 'read_rows') return readRows(args)
   if (name === 'find_records') return findRecords(args)
@@ -1357,6 +1418,9 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'mechanic_eval') return mechanicEval(args)
   if (name === 'faces_lens') return facesLens(args)
   if (name === 'shaman_intake') return shamanIntake(args)
+  // The character manufacturing's three: the parts a character is built from, one part's own sheet, and one composition.
+  if (name === 'list_sprite_parts' || name === 'read_sprite_part' || name === 'compose_sprite')
+    return (await callSpriteTool(name, args)) ?? bad(`unknown tool: ${name}`)
   if (name === 'put_live_files') return putLiveFiles(args)
   if (name === 'put_content') return putContentTool(args)
   if (name === 'post_ticket') return postTicketTool(args)
@@ -1407,7 +1471,8 @@ async function lookTool(name: string, args: Record<string, unknown>, params: Rec
  *   close_read, close_say, farm_world_change, farm_world_read, whoami, the look card (show_look, answer_look, ask_look; resources/read draws it), the live game files (put_live_files, read_live_file,
  *   list_live_files, revert_live_file, remove_live_file), and the pipeline door's nine (pipeline_status, pipeline_next, loop_checks,
  *   asset_brief, asset_verify, canon_lookup, ontology_profile, mechanic_eval, faces_lens), shaman_intake, and the
- *   library's quests, read only (list_books, book_quests)
+ *   library's quests, read only (list_books, book_quests), and the character manufacturing's three (list_sprite_parts,
+ *   read_sprite_part, compose_sprite)
  * @permissions COUNCIL_MENU_TOKEN, as Authorization: Bearer <key>, a bare header or ?token=
  * @energyCost 0 (the board's store, no model call)
  * @dimensions WHO:agent, WHAT:SYSTEM, WHERE:council board, ENERGY:0
