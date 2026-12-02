@@ -100,7 +100,7 @@ export async function startHarness({ env, mount, ui, character = 'tripo-warrior'
     const moving = w.speed > 0.15, run = moving && running, tw = { idle: moving ? 0 : 1, walk: moving && !run ? 1 : 0, run: run ? 1 : 0 };
     for (const k in tw) if (act[k]) { w.w[k] += (tw[k] - w.w[k]) * Math.min(1, dt * 8); act[k].setEffectiveWeight(w.w[k]); }
     if (act.walk) act.walk.timeScale = Math.max(0.3, w.speed / D.speeds.walk); if (act.run) act.run.timeScale = Math.max(0.3, w.speed / D.speeds.run);
-    mixer.update(dt); return { air: m.air };
+    mixer.update(dt); if (D.afterStep) D.afterStep(h, dt); return { air: m.air };
   }
   // the player's direction: keys or stick, turned by the camera's bearing
   function playerDir() {
@@ -117,11 +117,11 @@ export async function startHarness({ env, mount, ui, character = 'tripo-warrior'
   const hud = () => { const P = A.position, lm = (D.landmarks || []).find(l => Math.hypot(P.x - l.x, P.z - l.z) <= l.r); if (ui.hud) ui.hud.textContent = `${lm ? lm.id : 'open ground'} · ${P.y.toFixed(1)} m · ${state.mode}`; };
   function frame() {
     const raw = clock.getDelta(), dt = Math.min(raw, 1 / 20); frames++;
-    owed = Math.min(owed + raw, 0.25); const { dir, running } = playerDir();
+    owed = Math.min(owed + raw, 0.25); const { dir, running } = D.lockMove && D.lockMove() ? { dir: { x: 0, z: 0 }, running: false } : playerDir();
     while (owed >= D.fixedDt) { step(D.fixedDt, dir, running); owed -= D.fixedDt; }
     if (state.mode === 'orbit') rig.hands = 0; // orbit: the camera stays where the player put it; follow turns it behind a moving figure
     rig.update({ position: A.position, rotation: { y: walker.heading + Math.PI }, userData: A.userData }, dt, walker.speed);
-    hud(); R.render(scene, cam);
+    hud(); R.render(scene, state.shotCam || cam);
   }
   R.setAnimationLoop(frame);
   const fps = ms => new Promise(res => { const f0 = frames, t0 = performance.now(); setTimeout(() => res(+((frames - f0) * 1000 / (performance.now() - t0)).toFixed(1)), ms); });
@@ -149,6 +149,7 @@ export async function startHarness({ env, mount, ui, character = 'tripo-warrior'
 
   const h = { env: D, state, input, controls, scene, cam, orbit, rig, walker, step, fps, teleport, renderProof, pose, poseDelta, provenance, act, setMode, renderer: R,
     get frames() { return frames; }, slide, dispose() { R.setAnimationLoop(null); controls.dispose(); R.dispose(); } };
+  h.fig = fig; h.mixer = mixer; h.THREE = THREE; // additive hooks for experiments (Embodied Harvest 001): env.afterStep(h, dt), env.lockMove(), state.shotCam
   window.__h = h; state.ready = true; document.body.dataset.ready = '1';
   return h;
 }
