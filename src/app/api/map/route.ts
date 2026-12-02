@@ -21,6 +21,7 @@ export async function GET(request: NextRequest) {
   const userId = request.nextUrl.searchParams.get('userId') ?? ''
 
   let editable = false
+  let guest = true
   if (userId) {
     const player = await db.player.findUnique({
       where: { id: userId },
@@ -30,8 +31,11 @@ export async function GET(request: NextRequest) {
         roles: { select: { role: { select: { key: true } } } },
       },
     })
-    if (player) editable = canEditForPlayer(player)
+    if (player) {
+      editable = canEditForPlayer(player)
+      guest = false
+    }
   }
 
-  return Response.json(resolveMapForPlayUri(playUri, editable))
+  return Response.json(resolveMapForPlayUri(playUri, editable, guest))
 }
