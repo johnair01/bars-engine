@@ -116,9 +116,11 @@ describe('Foundry publication', () => {
     expect(baseline.referenceId.startsWith('foundry-model-')).toBe(true)
     expect(baseline.original).toEqual(baseline.published)
     expect(baseline.transformations).toEqual([])
+    // Both meshes draw: the skinned primitive's 900 indices / 3 = 300 triangles, and the second mesh's 300 vertices,
+    // drawn without indices, are 300 / 3 = 100 more. A primitive's triangles come from its indices when it has them.
     expect(baseline.model).toEqual({
       version: 2, byteLength: model.length, generator: 'test foundry', meshes: 2, skinnedMeshes: 1,
-      joints: 4, triangles: 300, materials: 1, animations: ['front_kick_01', 'agree'],
+      joints: 4, triangles: 400, materials: 1, animations: ['front_kick_01', 'agree'],
     })
     expect((await verifiedReference(expectedOriginalSha))?.bytes.equals(model)).toBe(true)
 

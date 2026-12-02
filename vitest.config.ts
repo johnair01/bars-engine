@@ -10,6 +10,7 @@ export default defineConfig({
     include: [
       'src/lib/mcp-oauth/__tests__/oauth.test.ts',
       'src/lib/wa/__tests__/dojo-narration.test.ts',
+      'src/lib/wa/__tests__/sprite-assembly.test.ts',
       'src/lib/world-kit/__tests__/gate.test.ts',
       'src/lib/cultivation/__tests__/sheet.test.ts',
       'src/lib/cultivation/__tests__/belly-rules.test.ts',
