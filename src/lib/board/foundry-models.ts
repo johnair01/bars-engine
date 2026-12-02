@@ -47,13 +47,13 @@ export function readGlbSummary(bytes: Buffer): GlbSummary {
   const byteLength = bytes.readUInt32LE(8)
   if (byteLength !== bytes.length) throw new FoundryModelError('The GLB declares a length its own bytes do not have.')
 
-  let document: Document | null = null
+  let gltf: Document | null = null
   for (let offset = 12; offset + 8 <= bytes.length;) {
     const length = bytes.readUInt32LE(offset)
     const kind = bytes.readUInt32LE(offset + 4)
     const start = offset + 8
     if (length <= 0 || start + length > bytes.length) throw new FoundryModelError('A GLB chunk runs past the end of the file.')
-    if (kind === JSON_CHUNK && !document) {
+    if (kind === JSON_CHUNK && !gltf) {
       const text = bytes.subarray(start, start + length).toString('utf8').replace(/\u0000+$/g, '')
       let parsed: unknown
       try {
@@ -64,20 +64,20 @@ export function readGlbSummary(bytes: Buffer): GlbSummary {
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
         throw new FoundryModelError('The GLB JSON chunk is not a glTF document.')
       }
-      document = parsed as Document
+      gltf = parsed as Document
     }
     offset = start + length
   }
-  if (!document) throw new FoundryModelError('The GLB holds no JSON chunk.')
+  if (!gltf) throw new FoundryModelError('The GLB holds no JSON chunk.')
 
   const list = <T>(value: unknown): T[] => (Array.isArray(value) ? value as T[] : [])
-  const accessors = list<Accessor>(document.accessors)
+  const accessors = list<Accessor>(gltf.accessors)
   const count = (index: number | undefined) => {
     if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= accessors.length) return 0
     const value = accessors[index]?.count
     return typeof value === 'number' && Number.isFinite(value) ? Math.floor(value) : 0
   }
-  const meshes = list<Mesh>(document.meshes)
+  const meshes = list<Mesh>(gltf.meshes)
   let skinnedMeshes = 0
   let triangles = 0
   for (const mesh of meshes) {
@@ -88,19 +88,19 @@ export function readGlbSummary(bytes: Buffer): GlbSummary {
       triangles += Math.floor(vertices / 3)
     }
   }
-  const joints = list<Skin>(document.skins).reduce((total, skin) => total + (skin?.joints?.length ?? 0), 0)
-  const animations = list<Animation>(document.animations).map((animation, index) =>
+  const joints = list<Skin>(gltf.skins).reduce((total, skin) => total + (skin?.joints?.length ?? 0), 0)
+  const animations = list<Animation>(gltf.animations).map((animation, index) =>
     typeof animation?.name === 'string' && animation.name.trim() ? animation.name.trim() : `clip-${index + 1}`)
 
   return {
     version,
     byteLength,
-    generator: typeof document.asset?.generator === 'string' ? document.asset.generator : null,
+    generator: typeof gltf.asset?.generator === 'string' ? gltf.asset.generator : null,
     meshes: meshes.length,
     skinnedMeshes,
     joints,
     triangles,
-    materials: Array.isArray(document.materials) ? document.materials.length : 0,
+    materials: Array.isArray(gltf.materials) ? gltf.materials.length : 0,
     animations,
   }
 }
