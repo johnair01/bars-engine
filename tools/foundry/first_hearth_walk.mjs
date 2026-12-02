@@ -74,6 +74,23 @@ const rep = { steps: [], checks: {}, errors: [] }; const ok = (name, pass, detai
   await p.tap('#write'); const ins = await p.evaluate(() => { const s = __fh.store(), c = Object.values(s.creations)[0]; return { id: c.inscribedRecipeId, recipe: s.bars[c.inscribedRecipeId] }; });
   ok('writing down makes a recipe BAR with the constructor, its version, the values and the evidence, and not the wish’s words', ins.recipe && ins.recipe.constructor.id === 'hall' && ins.recipe.constructor.version === 1 && ins.recipe.used.size === 'middle' && ins.recipe.evidence.creationId === firstId && !JSON.stringify(ins.recipe).includes('read and reflect'), ins.recipe);
   await shot('10-written');
+  // ---- run, jump and zoom while walking between the halls (Wendell's note on first-hearth-look-2): the same buttons a phone has
+  await p.evaluate(() => { __fh.teleport(0, 10.5, Math.PI); __fh.setMode('walk'); });  await p.waitForTimeout(600);
+  const mv = await p.evaluate(async () => {
+    const f = __fh, P = f.walker.A.position, run = (running, n = 120) => { const x0 = P.x, z0 = P.z; for (let i = 0; i < n; i++) f.step(1 / 60, { x: 0, z: -1 }, running); return Math.hypot(P.x - x0, P.z - z0); };
+    f.teleport(8, 14, 0); const walked = run(false); f.teleport(8, 14, 0); const ran = run(true);
+    f.teleport(8, 14, 0); const y0 = P.y; let apex = y0; f.input.jump = true; for (let i = 0; i < 60; i++) { f.step(1 / 60, { x: 0, z: 0 }, false); apex = Math.max(apex, P.y); } const landed = P.y;
+    return { walked: +walked.toFixed(2), ran: +ran.toFixed(2), apex: +(apex - y0).toFixed(2), landedBack: Math.abs(landed - y0) < 0.01 };
+  });
+  ok('Run covers more ground than walking, and Jump rises and lands', mv.ran > mv.walked * 2 && mv.apex > 0.5 && mv.landedBack, mv);
+  const d0 = await p.evaluate(() => __fh.rig.dist);
+  await p.tap('#zoomOut'); const d1 = await p.evaluate(() => __fh.rig.dist); await p.tap('#zoomIn'); await p.tap('#zoomIn'); const d2 = await p.evaluate(() => __fh.rig.dist);
+  ok('the zoom buttons move the follow camera out and in', d1 > d0 && d2 < d1, { d0, d1, d2 });
+  await p.tap('#runBtn'); const pressed = await p.evaluate(() => ({ run: !!__fh.input.run, run2: __fh.input.run })); await p.tap('#runBtn'); const off = await p.evaluate(() => !!__fh.input.run);
+  ok('the Run button toggles running on and off', pressed.run && !off, { pressed, off });
+  const hop = await p.evaluate(async () => { const P = __fh.walker.A.position, y0 = P.y; document.getElementById('jumpBtn').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); let top = y0; for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 25)); top = Math.max(top, P.y); } return +(top - y0).toFixed(2); });
+  ok('the Jump button lifts the walking figure', hop > 0.3, { rise: hop });
+  await shot('09b-run-jump-zoom');
   // ---- reload: the hall stands from the store
   await ready(URL0); await p.waitForTimeout(800);
   const re = await p.evaluate(() => { const s = __fh.store(); return { halls: __fh.halls.size, ids: Object.keys(s.creations), lantern: [...__fh.halls.values()].every(h => !!h.lantern), plan: Object.values(s.creations)[0].inscribedRecipeId }; });
