@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#2a332f">
+<title>Embodied Harvest 002 · six strikes</title>
+<!-- Embodied Harvest 002 (store record embodied-harvest-002-horizontal-progressive): an isolated practice bay on the Foundry harness. The axe is a PRIMITIVE CANDIDATE,
+     the bay is greybox, the numbers are noncanon fixtures. Nothing here mints, spends mana or writes to a live farm. -->
+<style>
+  :root { --ink:#2b2118; --paper:#f3ead6; --red:#a3322a; --teal:#2f6f6a; --amber:#e09a3e; --glass:rgba(243,234,214,.92); }
+  html,body{margin:0;height:100%;overflow:hidden;background:#c9d4d8;font:15px/1.35 system-ui,sans-serif;color:var(--ink);overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  #stage canvas{display:block;touch-action:none}
+  .hud{position:fixed;z-index:5;left:12px;top:calc(10px + env(safe-area-inset-top,0px));max-width:calc(100vw - 24px);background:var(--glass);border-radius:12px;padding:6px 12px;pointer-events:none}
+  .hud b{display:block;font-size:1rem}.hud span{display:block;font-size:.85rem}#who{font-size:.7rem;opacity:.7}#tree{font-weight:700}
+  #log{position:fixed;z-index:5;right:12px;top:calc(10px + env(safe-area-inset-top,0px));width:min(46vw,300px);font-size:.72rem;background:var(--glass);border-radius:12px;padding:6px 10px;pointer-events:none;max-height:30vh;overflow:hidden}
+  .btn{min-height:44px;min-width:44px;border-radius:22px;border:2px solid var(--paper);background:var(--teal);color:var(--paper);font:inherit;font-weight:700;padding:0 14px;cursor:pointer}
+  .dock{position:fixed;z-index:5;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom,0px));display:flex;justify-content:space-between;align-items:flex-end;padding:0 14px;pointer-events:none}
+  .dock>*{pointer-events:auto}
+  .stick{width:110px;height:110px;border-radius:55px;background:rgba(30,20,20,.35);border:2px solid var(--paper);position:relative}
+  .stick div{position:absolute;left:31px;top:31px;width:44px;height:44px;border-radius:22px;background:var(--paper);opacity:.92;pointer-events:none}
+  .acts{display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+  #act{min-width:132px;min-height:64px;background:var(--red)} #act[disabled]{opacity:.45}
+  #jump{min-width:88px;min-height:48px;background:#586a62}
+</style>
+<script type="importmap">{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+}}</script>
+</head><body>
+<div id="stage"></div>
+<div class="hud"><b>Embodied Harvest 002 · six strikes</b><span id="tree"></span><span id="where">Loading…</span><span id="who"></span></div>
+<div id="log" aria-live="polite"></div>
+<div class="dock">
+  <div class="stick" id="stickBase" aria-label="Walk stick"><div id="stickKnob"></div></div>
+  <div class="acts"><button class="btn" id="camMode" type="button">Follow</button><button class="btn" id="jump" type="button">Jump</button><button class="btn" id="act" type="button">…</button></div>
+</div>
+<script type="module" src="./page.js"></script>
+</body></html>
