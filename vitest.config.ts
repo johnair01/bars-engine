@@ -25,6 +25,7 @@ export default defineConfig({
       'src/lib/between/__tests__/coin.test.ts',
       'src/lib/between/__tests__/first-tree.test.ts',
       'src/lib/between/__tests__/embodied-harvest.test.ts',
+      'src/lib/between/__tests__/embodied-harvest-002.test.ts',
       'src/lib/founder-demo/__tests__/scripted-run.test.ts',
       'src/lib/between/__tests__/coin-turn.test.ts',
       'src/lib/mtgoa-course/__tests__/receipt-handoffs.test.ts',

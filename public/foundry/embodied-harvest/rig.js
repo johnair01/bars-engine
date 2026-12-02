@@ -12,11 +12,52 @@ const KEYS = {
   windup:  { P: [0.05, 0.25, 1.30], d: [-0.35, 0.25, 0.90], e: [0.90, 0.05, 0.25], twist: -0.5 },
   contact: { P: [0.18, 0.05, 1.05], d: [0.78, -0.34, 0.44], e: [0.45, 0.0, -0.89], twist: 0.35 },
 }
+// Embodied Harvest 002: the horizontal sweep. A key is the right-hand grip point P, the handle's yaw `yaw` (degrees, 0 = straight
+// ahead, + = toward the character's right) and pitch, and the torso twist. The edge always faces the way the head travels in a
+// right-to-left sweep, square to the handle and level: e = (sin yaw, -cos yaw, 0). So the strike is a real arc in a level plane.
+export const HKEYS = Object.freeze({
+  ready:   { P: [0.18, -0.12, 1.15], yaw: 55, pitch: -15, twist: 0 },
+  windup:  { P: [0.18, 0.16, 1.05], yaw: 108, pitch: 6, twist: -0.75 },
+  contact: { P: [0.18, -0.14, 0.95], yaw: 24, pitch: -2, twist: 0.12 },
+  follow:  { P: [0.06, -0.02, 1.05], yaw: -55, pitch: -10, twist: 0.7 },  // only after the sixth (breaking) contact
+  miss:    { P: [0.12, -0.2, 0.95], yaw: 5, pitch: -6, twist: 0.38 },   // a sweep through empty air that slows on its own
+  rebound: { back: 0.045, yaw: 15, twist: -0.12 },                       // the push back off the trunk: hands toward the body, head back along its arc
+  // via poses, so the left hand can stay on the handle through the long arcs (searched on the rig's measured reach)
+  followVia:  { P: [0.12, 0.06, 1.15], yaw: -15, pitch: 0, twist: 0.4 },
+  breakVia:   { P: [0.06, -0.02, 1.15], yaw: -10, pitch: -10, twist: 0.35 },
+  missVia:    { P: [0.12, -0.2, 1.15], yaw: 45, pitch: 0, twist: 0.2 },
+})
+const D2R = Math.PI / 180
+const hk = k => { const y = k.yaw * D2R, p = k.pitch * D2R; return { P: k.P, d: [Math.cos(y) * Math.cos(p), Math.sin(y) * Math.cos(p), Math.sin(p)], e: [Math.sin(y), -Math.cos(y), 0], twist: k.twist } }
+const hlerp = (a, b, t) => ({ P: a.P.map((x, i) => x + (b.P[i] - x) * t), yaw: a.yaw + (b.yaw - a.yaw) * t, pitch: a.pitch + (b.pitch - a.pitch) * t, twist: a.twist + (b.twist - a.twist) * t })
+const via = (a, m, b, t) => (t < 0.5 ? hlerp(a, m, t * 2) : hlerp(m, b, t * 2 - 1))
+/** The rebound pose at 0..1 of the way out: hands pulled toward the body, head back along its arc, the torso giving a little. Never past the contact yaw. */
+export function reboundKey(u) { const K = HKEYS.contact, R = HKEYS.rebound, g = Math.sin(Math.PI / 2 * Math.min(1, Math.max(0, u))); return { P: [K.P[0] - R.back * g, K.P[1] + 0.01 * g, K.P[2]], yaw: K.yaw + R.yaw * g, pitch: K.pitch, twist: K.twist + R.twist * g } }
+/** The horizontal key at phase/progress; `outcome` picks where recover starts. Exported so a test can sweep it without THREE. */
+export function hKeyAt(phase, p, outcome) {
+  const q = p * p * (3 - 2 * p), H = HKEYS
+  if (phase === 'windup') return hlerp(H.ready, H.windup, q)
+  if (phase === 'strike') return hlerp(H.windup, H.contact, Math.pow(p, 1.6))
+  if (phase === 'impact') { const c = Math.sin(Math.PI * p) * 0.012; return { ...H.contact, P: [H.contact.P[0] - c, H.contact.P[1], H.contact.P[2]] } } // arms take the jolt; the edge does not advance
+  if (phase === 'rebound') return reboundKey(p)
+  if (phase === 'follow') return via(H.contact, H.followVia, H.follow, 1 - Math.pow(1 - p, 2))
+  if (phase === 'miss') return hlerp(H.contact, H.miss, 1 - Math.pow(1 - p, 2))
+  if (phase === 'recover') {
+    if (outcome === 'break') return via(H.follow, H.breakVia, H.ready, q)
+    if (outcome === 'miss') return via(H.miss, H.missVia, H.ready, q)
+    const from = outcome === 'cancel' ? H.windup : outcome ? reboundKey(1) : H.contact; return hlerp(from, H.ready, q)
+  }
+  return H.ready
+}
+/** Where the edge midpoint sits, and the way the edge faces, for a horizontal key, in the stance frame (f, r, u). */
+export function hEdge(k) { const K = hk(k), em = (AXE.head0 + AXE.head1) / 2; return { P: [0, 1, 2].map(i => K.P[i] + K.d[i] * em + K.e[i] * AXE.bladeReach), e: K.e } }
+
 const lerp = (a, b, t) => a + (b - a) * t
 const ease = t => t * t * (3 - 2 * t)
 const norm = v => { const L = Math.hypot(...v); return v.map(x => x / L) }
 
-export function makeRig(THREE, fig, holder) {
+export function makeRig(THREE, fig, holder, opts = {}) {
+  const horizontal = opts.swing === 'horizontal'
   const V = (a) => new THREE.Vector3(...a), bones = fig.bones
   const rest = {}
   for (const k of ['R_Upperarm', 'R_Forearm', 'R_Hand', 'L_Upperarm', 'L_Forearm', 'L_Hand', 'Waist', 'Spine01']) rest[k] = bones[k]
@@ -119,11 +160,11 @@ export function makeRig(THREE, fig, holder) {
    * Apply the pose on top of the animated idle. Called after the mixer each fixed step.
    * @returns the measured numbers of this instant (grip errors, edge point), for the receipts.
    */
-  function apply(phase, p, o, heading, amount = 1) {
+  function apply(phase, p, o, heading, amount = 1, outcome = null) {
     fingerSnap.forEach(([b, q]) => b.quaternion.copy(q)) // the idle clip does not drive fingers, so they are put back to rest before any curl
     if (amount <= 0) { axe.visible = false; fig.figure.updateMatrixWorld(true); return null }
     axe.visible = true
-    const F = frameOf(o, heading), K = keyAt(phase, p)
+    const F = frameOf(o, heading), K = horizontal ? hk(hKeyAt(phase, p, outcome)) : keyAt(phase, p)
     fig.figure.updateMatrixWorld(true)
     twistW(bones.Waist, K.twist * 0.55 * amount); twistW(bones.Spine01, K.twist * 0.45 * amount)
     fig.figure.updateMatrixWorld(true)
@@ -133,7 +174,7 @@ export function makeRig(THREE, fig, holder) {
     let rErr = 0
     for (let k = 0; k < 3; k++) { rErr = reach([bones.R_Forearm, bones.R_Upperarm], gripP, P); setW(bones.R_Hand, Qr); axe.updateMatrixWorld(true) }
     const S = gripS.getWorldPosition(new THREE.Vector3()); let lErr = 0
-    for (let k = 0; k < 3; k++) { lErr = reach([bones.L_Forearm, bones.L_Upperarm], palm.L, S); setW(bones.L_Hand, Ql); axe.updateMatrixWorld(true) }
+    for (let k = 0; k < (horizontal ? 6 : 3); k++) { lErr = reach([bones.L_Forearm, bones.L_Upperarm], palm.L, S, horizontal ? 40 : 14); setW(bones.L_Hand, Ql); axe.updateMatrixWorld(true) }
     const wholeAmount = amount
     if (wholeAmount > 0) for (const side of ['R', 'L']) { const hand = bones[side + '_Hand'], axisW = HA[side].w.clone().transformDirection(hand.matrixWorld).normalize(); for (const f of FING) curlAbout(side, f, curlA[side][f].a * wholeAmount, axisW) }
     fig.figure.updateMatrixWorld(true); axe.updateMatrixWorld(true)
@@ -149,10 +190,11 @@ export function makeRig(THREE, fig, holder) {
   const gripWorld = () => ({ primary: gripP.getWorldPosition(new THREE.Vector3()), support: gripS.getWorldPosition(new THREE.Vector3()) })
   /** The edge midpoint at the contact key for a stance at the origin facing +z (f = z, r = x): forward, sideways and height above the hand frame origin. Analytic, from KEYS. */
   function contactReach(feet = 0) {
+    if (horizontal) { const E = hEdge(HKEYS.contact); return { forward: E.P[0], right: E.P[1], height: E.P[2] + feet, edgeDir: [E.e[0], E.e[1]] } }
     const K0 = KEYS.contact, em = (AXE.head0 + AXE.head1) / 2, d = norm(K0.d), dot = d[0] * K0.e[0] + d[1] * K0.e[1] + d[2] * K0.e[2]
     const K = { P: K0.P, d, e: norm(K0.e.map((x, i) => x - d[i] * dot)) } // basis() squares the edge direction against the handle, so the placement does too
     const f = K.P[0] + K.d[0] * em + K.e[0] * AXE.bladeReach, r = K.P[1] + K.d[1] * em + K.e[1] * AXE.bladeReach, u = K.P[2] + K.d[2] * em + K.e[2] * AXE.bladeReach
     return { forward: f, right: r, height: u + feet }
   }
-  return { axe, apply, fingerGaps, palm, edgeWorld, gripWorld, contactReach, KEYS, handAxes: HA, bones, wp }
+  return { horizontal, axe, apply, fingerGaps, palm, edgeWorld, gripWorld, contactReach, KEYS, handAxes: HA, bones, wp }
 }

@@ -18,9 +18,12 @@ const done = (state, extra = {}) => ({ state, ok: true, mint: 0, ...extra })
 const words = (s) => (typeof s === 'string' ? s.trim().replace(/\s+/g, ' ') : '')
 
 /** A fresh isolated world: a free tent, a farm with trees, one house plan with an authored intention. */
-export function newWorld({ ownerId = 'fixture-player', trees = ['tree-1', 'tree-2'], intention = '', questId = 'quest-first-hearth-fixture', recipeId = 'recipe-small-hall-fixture' } = {}) {
+// `treeYield` and `requiredHits` are independent fixture parameters (Embodied Harvest 002). Left out, the world is the original
+// First Tree proof: four timber from one contact. They are not balance and are not derived from the house bill.
+export function newWorld({ ownerId = 'fixture-player', trees = ['tree-1', 'tree-2'], intention = '', questId = 'quest-first-hearth-fixture', recipeId = 'recipe-small-hall-fixture', treeYield = FIXTURE.treeYield, requiredHits = 1 } = {}) {
+  if (!Number.isInteger(treeYield) || treeYield < 1 || !Number.isInteger(requiredHits) || requiredHits < 1) throw new Error('treeYield and requiredHits are whole numbers of at least 1')
   const t = {}
-  for (const id of trees) t[id] = { id, ownerId, cultivated: false, harvested: false, evidenceIds: [], stock: FIXTURE.treeYield }
+  for (const id of trees) t[id] = { id, ownerId, cultivated: false, harvested: false, evidenceIds: [], stock: treeYield, yield: treeYield, requiredHits, hits: 0, reserved: false }
   return {
     fixture: FIXTURE, ownerId, tent: { present: true }, trees: t,
     axe: { capacity: 0, earned: 0, spent: 0 },
@@ -90,6 +93,36 @@ export function harvest(state, actor, treeId, key) {
   return done(s, { lot })
 }
 
+/**
+ * Embodied Harvest 002: one accepted axe contact on a tree. The first accepted contact reserves the tree's one unit of axe
+ * capacity (one earned entitlement buys the bounded run of contacts on this tree, not one per hit). Contacts 1 .. requiredHits-1
+ * only add damage: no lot, the tree stands. Contact number requiredHits fells the tree and writes one lot of the tree's whole
+ * yield. A contact on a felled tree, a repeated key, or a contact without capacity is refused and changes nothing.
+ * Returns { hit, final, lot? } on success.
+ */
+export function strike(state, actor, treeId, key) {
+  if (!owns(state, actor)) return refuse(state, 'Not your tree')
+  if (seen(state, key)) return done(state, { duplicate: true })
+  const tree = state.trees[treeId]
+  if (!tree) return refuse(state, 'No such tree')
+  if (tree.ownerId !== actor) return refuse(state, 'Not your tree')
+  if (tree.harvested) return refuse(state, 'This tree is already felled')
+  if (!tree.cultivated) return refuse(state, 'Cultivate the tree before the axe will serve')
+  const need = tree.requiredHits ?? 1, hits = tree.hits ?? 0
+  if (!tree.reserved && state.axe.capacity < 1) return refuse(state, 'No axe capacity earned')
+  const s = clone(state), t = s.trees[treeId]
+  if (!t.reserved) { s.axe.capacity -= 1; s.axe.spent += 1; t.reserved = true }
+  t.hits = hits + 1
+  if (t.hits < need) { remember(s, key, { type: 'strike', treeId, hit: t.hits, of: need }); return done(s, { hit: t.hits, final: false }) }
+  t.harvested = true
+  const qty = t.stock; t.stock = 0
+  s.lotSeq += 1
+  const lot = { id: `lot-${s.lotSeq}`, kind: 'timber', treeId, ownerId: actor, quantity: qty, remaining: qty, evidenceIds: [...t.evidenceIds], questId: s.project.questId, recipeId: s.project.recipeId, hits: t.hits }
+  s.lots.push(lot)
+  remember(s, key, { type: 'strike', treeId, hit: t.hits, of: need, final: true, lotId: lot.id, quantity: qty })
+  return done(s, { hit: t.hits, final: true, lot })
+}
+
 /** Partial deposit of a lot into the house project. Persistent; refuses over-deposit, foreign lots and repeats. */
 export function deposit(state, actor, lotId, quantity, key) {
   if (!owns(state, actor)) return refuse(state, 'Not your lot')
@@ -127,7 +160,12 @@ export function audit(state) {
   const bad = []
   const harvested = Object.values(state.trees).filter((t) => t.harvested)
   const lotTotal = state.lots.reduce((n, l) => n + l.quantity, 0)
-  if (lotTotal !== harvested.length * state.fixture.treeYield) bad.push('lots do not equal harvested yield')
+  if (lotTotal !== harvested.reduce((n, t) => n + (t.yield ?? state.fixture.treeYield), 0)) bad.push('lots do not equal harvested yield')
+  for (const t of Object.values(state.trees)) {
+    if ((t.hits ?? 0) > (t.requiredHits ?? 1)) bad.push(`${t.id} took more hits than it needs`)
+    if (t.harvested && t.requiredHits != null && t.hits != null && t.hits > 0 && t.hits !== t.requiredHits) bad.push(`${t.id} fell without its hits`)
+    if (!t.harvested && t.stock !== (t.yield ?? state.fixture.treeYield)) bad.push(`${t.id} lost timber while standing`)
+  }
   const remaining = state.lots.reduce((n, l) => n + l.remaining, 0)
   if (lotTotal - remaining !== state.project.deposited) bad.push('deposits do not equal what left the lots')
   if (state.project.deposits.reduce((n, d) => n + d.quantity, 0) !== state.project.deposited) bad.push('deposit list does not sum')
