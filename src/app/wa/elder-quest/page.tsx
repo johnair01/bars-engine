@@ -3,8 +3,8 @@
 /**
  * The Elder's panel over the WorkAdventure map (FR-002, FR-008, FR-015, FR-016,
  * FR-017, FR-018, FR-019). Opened by the map script with `?waToken=<jwt>` when
- * the player is signed in. The offer card carries her scripted lines (draft two,
- * placeholder), Accept, "Read the book's words" and "Not today"; after Accept a
+ * the player is signed in. The offer card is a Calrunian card (translation grammar: a sign and five moves,
+ * no book in the player's view), "Teach me" and "Not today"; after Accept a
  * "Write what changed" box waits, here and at the Elder (FR-016, both places).
  * A guest's note is held in this browser through sign-in and saved on return
  * (FR-017); skip is always available (FR-018); the character prompt is one top
@@ -19,7 +19,12 @@ type Offer = {
   title: string
   sectLines: string[]
   writtenAheadLine: string
-  bookWords: string | null
+  card: {
+    sign: string
+    moves: { wakeUp: string[]; openUp: string[]; cleanUp: string[]; growUp: string[]; showUp: string[] }
+    return: string[]
+    keep: { barTitle: string; achievement: string; line: string }
+  }
   placeholderLines: boolean
 }
 type State = {
@@ -41,7 +46,6 @@ export default function ElderQuestPanel() {
   const [state, setState] = useState<State | null>(null)
   const [loadError, setLoadError] = useState(false)
   const [accepted, setAccepted] = useState(false)
-  const [showBook, setShowBook] = useState(false)
   const [note, setNote] = useState('')
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -138,24 +142,24 @@ export default function ElderQuestPanel() {
       {!offer && <p style={body}>The Elder has no practice to offer today. Walk on; nothing is lost.</p>}
       {offer && (
         <section style={card}>
-          <h1 style={title}>{offer.title}</h1>
-          <p style={writtenAhead}>{offer.writtenAheadLine}</p>
+          <h1 style={title}>{offer.card.sign}</h1>
           <ul style={lines}>
-            {offer.sectLines.map((l, i) => <li key={i} style={line}>{l}</li>)}
+            {[...offer.card.moves.wakeUp, ...offer.card.moves.openUp].map((l, i) => <li key={i} style={line}>{l}</li>)}
           </ul>
+          {accepted && (
+            <ul style={lines}>
+              {[...offer.card.moves.cleanUp, ...offer.card.moves.growUp, ...offer.card.moves.showUp].map((l, i) => <li key={i} style={line}>{l}</li>)}
+            </ul>
+          )}
           {!accepted && (
             <div style={moves}>
-              <button style={primary} onClick={accept}>Accept</button>
-              <button style={ghost} onClick={() => setShowBook(true)}>Read the book&apos;s words</button>
+              <button style={primary} onClick={accept}>Teach me</button>
               <button style={ghost} onClick={close}>Not today</button>
             </div>
           )}
-          {showBook && offer.bookWords && (
-            <blockquote style={book}>{offer.bookWords}</blockquote>
-          )}
           {accepted && !saved && (
             <div style={noteBox}>
-              <label htmlFor="ebq-note" style={label}>Write what changed</label>
+              <label htmlFor="ebq-note" style={label}>{offer.card.return[0]}</label>
               <textarea
                 id="ebq-note"
                 style={textarea}
@@ -172,7 +176,9 @@ export default function ElderQuestPanel() {
               {!state.authenticated && <p style={muted}>Keeping it asks you to sign in; the note stays here until you are back.</p>}
             </div>
           )}
-          {saved && <p style={muted}>Kept. It is yours, in your satchel.</p>}
+          {saved && (
+            <p style={muted}>{offer.card.keep.achievement}. {offer.card.keep.line}</p>
+          )}
           {accepted && !saved && <p style={muted}>The Elder keeps the box open; the quest list holds it too.</p>}
         </section>
       )}
@@ -185,13 +191,11 @@ export default function ElderQuestPanel() {
 const page: React.CSSProperties = { minHeight: '100vh', background: '#141b1b', color: '#f3ead7', padding: 24, fontFamily: 'system-ui, sans-serif' }
 const card: React.CSSProperties = { background: '#faf3e3', color: '#141b1b', borderRadius: 12, padding: 20, maxWidth: 480, margin: '0 auto' }
 const title: React.CSSProperties = { fontSize: 20, margin: '0 0 8px' }
-const writtenAhead: React.CSSProperties = { fontSize: 12, color: '#6b6152', margin: '0 0 12px' }
 const lines: React.CSSProperties = { listStyle: 'none', padding: 0, margin: '0 0 16px' }
 const line: React.CSSProperties = { fontSize: 15, lineHeight: 1.5, margin: '4px 0' }
 const moves: React.CSSProperties = { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }
 const primary: React.CSSProperties = { background: '#141b1b', color: '#faf3e3', border: 0, borderRadius: 8, padding: '10px 16px', fontSize: 14, cursor: 'pointer' }
 const ghost: React.CSSProperties = { background: 'transparent', color: '#141b1b', border: '1px solid #141b1b55', borderRadius: 8, padding: '10px 16px', fontSize: 14, cursor: 'pointer' }
-const book: React.CSSProperties = { background: '#f1e7cf', borderLeft: '3px solid #b3985a', margin: '12px 0', padding: '10px 12px', fontSize: 13, whiteSpace: 'pre-wrap' }
 const noteBox: React.CSSProperties = { marginTop: 12 }
 const label: React.CSSProperties = { fontSize: 14, fontWeight: 600 }
 const textarea: React.CSSProperties = { width: '100%', boxSizing: 'border-box', marginTop: 6, padding: 10, borderRadius: 8, border: '1px solid #141b1b33', background: '#fffdf6', fontSize: 14, fontFamily: 'inherit' }
