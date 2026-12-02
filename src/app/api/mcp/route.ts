@@ -448,6 +448,52 @@ const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
+    name: 'farm_world_change',
+    title: 'Change a player\'s farm',
+    description: 'Answer a player\'s capture by changing their farm. DATA changes apply at once and show on the next load: '
+      + 'kind seed (a seed labeled with text, 60 characters, and an optional `line`, 280; it arrives as a sealed parcel on the farm shelf that the player opens into their satchel and then plants, so it takes no slot; `sign` is accepted as the same thing), note (text, 280) or object (object: lantern, bench, stone, flowers '
+      + 'or scarecrow, with optional text) on a slot 0 to 153 (a seed needs no slot). Anything that changes how the farm plays (mana, costs, '
+      + 'growing days, the land\'s shape, a new act, a new object) is a RULE: it is refused, kept on the player\'s farm '
+      + 'as a not-yet with its reason, and you bring it to Wendell as one board row. Send `ask` instead of `kind` to '
+      + 'file a rule request. Pass `before`, an https link to a picture of the place as it was.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        playerId: { type: 'string', description: 'The player whose farm it is.' },
+        captureId: { type: 'string', description: 'The capture (BAR or backlog item) this answers.' },
+        slot: { type: 'integer', minimum: 0, maximum: 153 },
+        kind: { type: 'string', description: 'seed, note or object.' },
+        text: { type: 'string' },
+        line: { type: 'string', description: 'A seed only: one line of words for the parcel card, 280 characters.' },
+        object: { type: 'string', description: 'lantern, bench, stone, flowers or scarecrow.' },
+        before: { type: 'string', description: 'https link to the before picture.' },
+        ask: { type: 'string', description: 'A rule-level request, in words, to keep as a not-yet.' },
+        lane: { type: 'string', description: 'The environment that made the change, e.g. claude-code.' },
+      },
+      required: ['playerId', 'captureId'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
+    name: 'farm_world_read',
+    title: 'Read a player\'s farm world',
+    description: 'Read what agents have changed on a player\'s farm: every change with its status and pictures, the '
+      + 'not-yets waiting on a rule decision, and the log. Pass `after` with `changeId` to attach the after picture, or '
+      + '`revert` with `changeId` to take a change back.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        playerId: { type: 'string' },
+        changeId: { type: 'string' },
+        after: { type: 'string', description: 'https link to the after picture; needs changeId.' },
+        revert: { type: 'boolean', description: 'true takes the change back; needs changeId.' },
+        lane: { type: 'string' },
+      },
+      required: ['playerId'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
     name: 'close_ticket',
     title: 'Close a ticket whose work is done',
     description: 'The council\'s close move (POST /api/work/:id/close), written to the store at once: shut a held, failed, '
@@ -1008,6 +1054,29 @@ async function steerTool(args: Record<string, unknown>): Promise<ToolResult> {
   return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes } })
 }
 
+async function farmWorldTool(name: string, args: Record<string, unknown>): Promise<ToolResult> {
+  const playerId = typeof args.playerId === 'string' ? args.playerId.trim() : ''
+  if (!playerId) return bad(`${name} needs playerId`)
+  // The farm lives in bars-engine's Between tables; load them only when a farm tool is called.
+  const { ensureHome } = await import('@/lib/between/store')
+  const { loadWorld, agentChange, agentAfter, agentRevert } = await import('@/lib/between/farm-world-store')
+  const { home } = await ensureHome(playerId).catch(() => ({ home: null }))
+  if (!home) return bad(`no homeroom for player ${playerId}`)
+  const now = new Date().toISOString()
+  const lane = typeof args.lane === 'string' ? args.lane : 'agent'
+  if (name === 'farm_world_change') {
+    const r = await agentChange(db, home.id, playerId, args, now)
+    if (r.tier === 'data') return ok({ tier: 'data', applied: true, ...(r.parcel !== undefined ? { parcel: r.parcel, note: 'A sealed parcel is on the player\'s shelf at the next load. They open it, then plant it.' } : { change: r.change, note: 'It shows on the player\'s next load.' }) })
+    if (r.tier === 'rule') return ok({ tier: 'rule', applied: false, notYet: r.notYet, why: r.why,
+      next: 'This is a rule-level change. It is kept on the farm as a not-yet. Bring it to Wendell as one board row.' })
+    return bad(r.why)
+  }
+  const id = typeof args.changeId === 'string' ? args.changeId : ''
+  if (id && args.revert === true) { const r = await agentRevert(db, home.id, playerId, id, lane, now); return r.ok ? ok({ reverted: id }) : bad(r.why ?? 'not reverted') }
+  if (id && args.after !== undefined) { const r = await agentAfter(db, home.id, playerId, id, args.after, now); return r.ok ? ok({ afterAttached: id }) : bad(r.why ?? 'not attached') }
+  return ok(await loadWorld(db, home.id, playerId))
+}
+
 async function closeTool(args: Record<string, unknown>): Promise<ToolResult> {
   if (typeof args.id !== 'string' || typeof args.result !== 'string') return bad('close_ticket needs id and result')
   const r = await closeTicket(db, args.id, args.result.slice(0, 2000), 'mcp')
@@ -1241,6 +1310,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'post_board_docs') return postBoardDocs(args)
   if (name === 'list_tickets') return listTickets(args)
   if (name === 'steer_ticket') return steerTool(args)
+  if (name === 'farm_world_change' || name === 'farm_world_read') return farmWorldTool(name, args)
   if (name === 'close_ticket') return closeTool(args)
   if (name === 'read_answers') {
     const ids = Array.isArray(args.ids)
@@ -1334,7 +1404,7 @@ async function lookTool(name: string, args: Record<string, unknown>, params: Rec
  * @entity SYSTEM
  * @description The Council Board's MCP server, Streamable HTTP with JSON answers: post_rows, read_rows, put_picture,
  *   find_records, read_picture, list_pictures, post_board_docs, read_answers, list_open, check_visible, list_tickets, post_ticket, steer_ticket, close_ticket, put_content,
- *   close_read, close_say, whoami, the look card (show_look, answer_look, ask_look; resources/read draws it), the live game files (put_live_files, read_live_file,
+ *   close_read, close_say, farm_world_change, farm_world_read, whoami, the look card (show_look, answer_look, ask_look; resources/read draws it), the live game files (put_live_files, read_live_file,
  *   list_live_files, revert_live_file, remove_live_file), and the pipeline door's nine (pipeline_status, pipeline_next, loop_checks,
  *   asset_brief, asset_verify, canon_lookup, ontology_profile, mechanic_eval, faces_lens), shaman_intake, and the
  *   library's quests, read only (list_books, book_quests)
