@@ -351,7 +351,9 @@ async function standingOf(strand: string): Promise<{ status: Standing; deft: Loo
   for (const s of signed) {
     const idx = order.indexOf(s.stage)
     if (idx < 0) continue
-    if (!stage || idx > order.indexOf(stage.id)) stage = { id: s.stage, source: s.source }
+    // A stage is named by the last record that signs it, and the kit's files are read after the callsheet, so a stage both
+    // carry takes the kit's Signed line: the contract check runs on the kit, not on the callsheet.
+    if (!stage || idx >= order.indexOf(stage.id)) stage = { id: s.stage, source: s.source }
   }
 
   const at = stage ? order.indexOf(stage.id) : -1
