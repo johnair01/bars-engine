@@ -1,0 +1,270 @@
+{
+ "steps": [
+  "01-hand",
+  "02-refusal",
+  "03-drag",
+  "04-quest",
+  "05-rising-frame",
+  "06-standing-walkmode",
+  "07-walking-in",
+  "08-inside",
+  "09-lantern",
+  "10-written",
+  "11-reloaded",
+  "12-second-tray",
+  "13-second-changed",
+  "14-second-raised",
+  "15-second-inside",
+  "r1-both-halls",
+  "r2-first-hall-door",
+  "r3-second-hall-door",
+  "r4-inside-first"
+ ],
+ "checks": {
+  "assembly refuses a wish that asks for an act": {
+   "pass": true,
+   "detail": "This plan raises a place. That wish asks for something to do, so it stays in your hand."
+  },
+  "dragging the wish onto the plan makes the quest": {
+   "pass": true,
+   "detail": {
+    "size": "middle",
+    "door": "e"
+   }
+  },
+  "one creation raised on plot a": {
+   "pass": true,
+   "detail": {
+    "size": "middle",
+    "door": "e"
+   }
+  },
+  "the stick walks the figure": {
+   "pass": true,
+   "detail": {
+    "from": [
+     0,
+     0,
+     10.5
+    ],
+    "to": [
+     0,
+     0,
+     10.24
+    ]
+   }
+  },
+  "walking in through the door puts the figure on the floor inside, and records it": {
+   "pass": true,
+   "detail": {
+    "inside": true,
+    "y": 0.72,
+    "pos": [
+     0.26,
+     0
+    ],
+    "entered": true,
+    "wallSeconds": 174
+   }
+  },
+  "the back and side walls stop the figure; the open bays let it out": {
+   "pass": true,
+   "detail": [
+    {
+     "name": "back wall",
+     "local": [
+      0,
+      -1.91
+     ],
+     "y": 0.72,
+     "insideBounds": true,
+     "blockedSeconds": 4.4
+    },
+    {
+     "name": "left wall",
+     "local": [
+      -2.4,
+      0
+     ],
+     "y": 0.72,
+     "insideBounds": true,
+     "blockedSeconds": 8.6
+    },
+    {
+     "name": "right wall",
+     "local": [
+      2.4,
+      0
+     ],
+     "y": 0.72,
+     "insideBounds": true,
+     "blockedSeconds": 12.8
+    },
+    {
+     "name": "front (the open bays)",
+     "local": [
+      0,
+      7.8
+     ],
+     "y": 0,
+     "insideBounds": false,
+     "blockedSeconds": 12.8
+    }
+   ]
+  },
+  "walking at the walls from outside never gets in except by the door": {
+   "pass": true,
+   "detail": [
+    {
+     "name": "behind",
+     "inside": false,
+     "y": 0
+    },
+    {
+     "name": "left",
+     "inside": false,
+     "y": 0
+    },
+    {
+     "name": "right",
+     "inside": false,
+     "y": 0
+    },
+    {
+     "name": "door side",
+     "inside": true,
+     "y": 0.72
+    }
+   ]
+  },
+  "the earned lantern hangs from the beam hook": {
+   "pass": true,
+   "detail": {
+    "beam-hook": {
+     "item": "lantern",
+     "owner": "fixture-player",
+     "at": 1796137874672
+    }
+   }
+  },
+  "writing down makes a recipe BAR with the constructor, its version, the values and the evidence, and not the wish’s words": {
+   "pass": true,
+   "detail": {
+    "id": "bar:recipe:inscribed:2d0b872f",
+    "kind": "recipe",
+    "owner": "fixture-player",
+    "scope": "private",
+    "title": "The hall as I raised it",
+    "raises": "place",
+    "constructor": {
+     "id": "hall",
+     "version": 1,
+     "source": "public/sect/heaven/kit.js hall()"
+    },
+    "bounds": {
+     "size": [
+      "small",
+      "middle",
+      "large"
+     ],
+     "door": [
+      "s",
+      "e",
+      "n",
+      "w"
+     ]
+    },
+    "defaults": {
+     "size": "middle",
+     "door": "e"
+    },
+    "used": {
+     "size": "middle",
+     "door": "e"
+    },
+    "inspires": {},
+    "parentRecipeId": "bar:recipe:hearth-hall@1",
+    "evidence": {
+     "creationId": "creation:2f87f0f3",
+     "enteredAt": 1796137831981,
+     "furnished": [
+      "lantern"
+     ]
+    },
+    "privateRefs": [
+     "bar:fixture:inspiration-read-reflect"
+    ],
+    "inscribedAt": 1796137890275
+   }
+  },
+  "after a reload the hall, its lantern and its written plan are still there": {
+   "pass": true,
+   "detail": {
+    "halls": 1,
+    "ids": [
+     "creation:2f87f0f3"
+    ],
+    "lantern": true,
+    "plan": "bar:recipe:inscribed:2d0b872f"
+   }
+  },
+  "raising the same values again is refused": {
+   "pass": true,
+   "detail": "That is the plan you wrote down. Change the size or the door so it is a new hall."
+  },
+  "a second building stands on the second plot from the written plan": {
+   "pass": true,
+   "detail": {
+    "params": {
+     "size": "large",
+     "door": "n"
+    },
+    "constructor": {
+     "id": "hall",
+     "version": 1,
+     "source": "public/sect/heaven/kit.js hall()"
+    },
+    "recipeId": "bar:recipe:inscribed:2d0b872f",
+    "parentRecipeId": "bar:recipe:hearth-hall@1"
+   }
+  },
+  "the second building varies the parameters": {
+   "pass": true,
+   "detail": {
+    "first": {
+     "size": "middle",
+     "door": "e"
+    },
+    "second": {
+     "size": "large",
+     "door": "n"
+    }
+   }
+  },
+  "the original farmhouse is unchanged": {
+   "pass": true,
+   "detail": {
+    "hashBefore": 624,
+    "plots": "plot-a"
+   }
+  },
+  "the figure walks into the second hall": {
+   "pass": true,
+   "detail": {
+    "r": {
+     "stuck": false,
+     "seconds": 21.4,
+     "wallMs": 1371
+    },
+    "inside": true,
+    "y": 0.72
+   }
+  },
+  "no coin event was written": {
+   "pass": true
+  }
+ },
+ "errors": [],
+ "fpsWalk": 1.4,
+ "coinEvents": 0
+}
