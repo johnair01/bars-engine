@@ -1,0 +1,2 @@
+# Plan
+Reuse tools/foundry/ops/registry.json and lib/receipt.mjs sealReceipt. Add inventory.mjs and node:test fixtures. Fixed PATH presence probes and bounded Ollama list only with loopback host forced, no model invocation. Use strict output projection. Review Box OS, actual worker dispatch and deployment before routing. Do not merge or deploy from this branch without review.
