@@ -244,6 +244,8 @@ export default defineConfig({
       'src/lib/founder-gate/__tests__/pot.test.ts',
       'src/app/api/founder/mark/__tests__/route.test.ts',
       'scripts/__tests__/look-row.test.mjs',
+      'tools/foundry/ops/__tests__/manifest.test.mjs',
+      'tools/foundry/ops/__tests__/receipt.test.mjs',
       'src/lib/wa/__tests__/jwt.test.ts',
       'src/lib/wa/__tests__/oidc.test.ts',
       'src/lib/wa/__tests__/woka.test.ts',
