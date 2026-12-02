@@ -63,6 +63,23 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   await tp(0, -9, 0); await touch('touchStart', [{ x: sx, y: sy, id: 1 }]); await touch('touchStart', [{ x: sx, y: sy, id: 1 }, { x: sx + 40, y: sy, id: 3 }]); await wait(100);
   res.takeover = await p.evaluate(() => __h.controls.log); await touch('touchEnd', []);
 
+  // ---- 2b. the jump animation, stepped deterministically: Start while rising, Loop while falling, Land on touchdown, then locomotion returns
+  for (const [name, stick, run] of [['standing', null, false], ['running', { x: 0, y: 1 }, true]]) {
+    const out = await p.evaluate(({ stick, run }) => { const h = __h, A = h.walker.A, P = A.position; h.teleport(0, -9, 0); h.input.stick = null; for (let i = 0; i < 40; i++) h.step(1 / 60, { x: 0, z: 0 }, false);
+      const idleP = h.pose(); h.input.stick = stick; const dir = stick ? { x: 0, z: 1 } : { x: 0, z: 0 }; for (let i = 0; i < (stick ? 60 : 0); i++) h.step(1 / 60, dir, run);
+      const base = P.y, rec = { phases: [], maxW: { jstart: 0, jloop: 0, jland: 0 }, airPoseDelta: 0, feetBelowGround: 0, minScaleY: 9, apex: 0 }; h.input.jump = true; let landedAt = -1, n = 0;
+      const gnd = () => h.env.groundAt(P.x, P.z), foot = () => Math.min(...['L_Foot', 'R_Foot', 'L_ToeBase', 'R_ToeBase'].map(b => h.bones[b] ? h.bones[b].getWorldPosition(new h.cam.position.constructor()).y : 9));
+      for (; n < 150; n++) { h.step(1 / 60, dir, run); const ph = h.walker.jump.phase; if (rec.phases[rec.phases.length - 1] !== ph) rec.phases.push(ph);
+        for (const k in rec.maxW) rec.maxW[k] = Math.max(rec.maxW[k], h.walker.w[k]); rec.apex = Math.max(rec.apex, P.y - base);
+        if (h.walker.A.userData.m.air) rec.airPoseDelta = Math.max(rec.airPoseDelta, h.poseDelta(idleP, h.pose())); h.walker.A.updateMatrixWorld(true); const f = foot(); if (!h.walker.A.userData.m.air) rec.feetBelowGround = Math.min(rec.feetBelowGround, f - gnd());
+        rec.minScaleY = Math.min(rec.minScaleY, A.scale.y); if (landedAt < 0 && ph === 'ground' && n > 5) landedAt = n; }
+      h.input.stick = null; for (let i = 0; i < 60; i++) h.step(1 / 60, { x: 0, z: 0 }, false); rec.idleAfter = +h.walker.w.idle.toFixed(2); rec.landedAfter_s = +(landedAt / 60).toFixed(2); rec.apex = +rec.apex.toFixed(2); rec.airPoseDelta = +rec.airPoseDelta.toFixed(3); rec.feetBelowGround = +rec.feetBelowGround.toFixed(3); return rec; }, { stick, run });
+    res['jumpAnim_' + name] = out;
+    must(out.phases.join('>').startsWith('ground>rise>fall>ground') || out.phases.join('>').startsWith('rise>fall>ground'), name + ' jump phases wrong: ' + out.phases.join('>'));
+    must(out.maxW.jstart > 0.5 && out.maxW.jloop > 0.5 && out.maxW.jland > 0.5, name + ' jump clips never took the pose: ' + JSON.stringify(out.maxW)); must(out.airPoseDelta > 0.3, name + ' air pose is the same as idle: ' + out.airPoseDelta);
+    must(out.idleAfter > 0.9, name + ' locomotion did not return after landing: ' + out.idleAfter); must(out.feetBelowGround > -0.08, name + ' feet sank through the ground: ' + out.feetBelowGround);
+  }
+
   // ---- 3. iOS long press: no selection, no callout, contextmenu and selectstart swallowed -------------------------------
   res.longPress = await p.evaluate(() => { const out = {}; for (const id of ['stickBase', 'jump', 'camMode']) { const el = document.getElementById(id), s = getComputedStyle(el);
     const ev = t => { const e = new Event(t, { bubbles: true, cancelable: true }); el.dispatchEvent(e); return e.defaultPrevented; };
