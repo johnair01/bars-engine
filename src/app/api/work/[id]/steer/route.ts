@@ -3,7 +3,8 @@
  * @entity SYSTEM
  * @description Steer a ticket to another lane, or hold it back. The write lands in the store at once: the harbour page's
  *   lantern drag and the board MCP server's `steer_ticket` tool both come here (src/lib/work/queue.ts steerTicket). Only
- *   a ready or held ticket can be steered; a claimed ticket is its crew's until it releases it. A steer to a lane
+ *   a ready or held ticket can be steered; a claimed ticket is its crew's until it releases it, and a lane whose lamp is
+ *   out is refused (the ticket would wait there with nothing said). A steer to a lane
  *   resets the ticket's lease and puts the lane first in the ticket's order.
  * @permissions COUNCIL_MENU_TOKEN, or the board owner's sign-in
  * @example POST /api/work/ckx123/steer {"lane":"freebuff"}   (or {"lane":"hold"})
