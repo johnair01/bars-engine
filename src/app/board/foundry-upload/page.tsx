@@ -20,6 +20,13 @@ export default async function FoundryUploadPage() {
         is <code className="break-all">.specify/specs/character-foundry-evidence-package/handoff.md</code> in this repo;
         pipeline_status names it too, as <code className="break-all">handoff:</code>.
       </p>
+      <p className="mb-4 text-sm">
+        Where the work stands, what is not done and the one line CI waits for is in the{' '}
+        <Link className="underline" href="/board/handover">
+          handover notes
+        </Link>
+        .
+      </p>
       {owner ? <FoundryUpload /> : (
         <p>
           Access is reserved for the Council Board owner.{' '}

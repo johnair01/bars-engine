@@ -40,6 +40,10 @@ const nextConfig: NextConfig = {
       "./public/wa/woka/layers/catalog.json",
       "./public/wa/woka/layers/catalog-sect.json",
     ],
+    // The handover notes the owner reads at /board/handover are a repo doc (src/lib/board/handover.ts names the path
+    // itself), so the build cannot trace it. Without this line the page works locally and answers "not in this deployment"
+    // in production, which src/lib/board/__tests__/handover.test.ts refuses.
+    "/board/handover": ["./docs/HANDOVER_FOUNDRY_AND_MCP_EVENTS.md"],
   },
   experimental: {
     serverActions: {
