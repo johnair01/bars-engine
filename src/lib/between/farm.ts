@@ -95,6 +95,29 @@ export function plant(farm: Farm, i: number, barId: string, line: string, now: s
   return { farm: f, ok: true, mint: 0 }
 }
 
+/**
+ * Till and plant in one act on bare earth. Every refusal is decided before mana moves, so a refused plant costs nothing;
+ * the 5 mana is taken only once the seed is in the ground.
+ */
+export function tillAndPlant(farm: Farm, i: number, barId: string, line: string, now: string, today: string, crop?: unknown): Result {
+  if (!inGrid(i)) return fail(farm, 'That slot is off the field')
+  if (farm.slots[String(i)]) return plant(farm, i, barId, line, now, today, crop)
+  if (farm.mana < TILL_COST) return fail(farm, 'Not enough mana to till')
+  const t = till(farm, i, now)
+  if (!t.ok) return t
+  const p = plant(t.farm, i, barId, line, now, today, crop)
+  return p.ok ? p : fail(farm, p.why ?? 'Could not plant')
+}
+
+/** Ids the field page mints for a seed typed as words (no BAR row behind them). Any other id must be a BAR the player holds. */
+export const isTypedSeedId = (id: string) => /^bar-[a-z0-9-]{1,60}$/.test(id)
+
+/** May this player plant this BAR? A typed seed id passes; a real id needs a row the player created that is active and not archived. */
+export function canPlantBar(barId: string, playerId: string, bar: { creatorId: string; status: string; archivedAt: Date | string | null } | null): boolean {
+  if (isTypedSeedId(barId)) return true
+  return !!bar && bar.creatorId === playerId && bar.status === 'active' && !bar.archivedAt
+}
+
 /** Water once per local day with 1 mana or an aligned action (which mints one vibeulon). Seven tended days bring it to full. */
 export function water(farm: Farm, i: number, how: 'mana' | { aligned: string }, today: string): Result {
   const s0 = inGrid(i) ? farm.slots[String(i)] : undefined
