@@ -42,10 +42,13 @@ def select(undertaking, requester=None):
     if undertaking not in UNDERTAKINGS:
         raise ValueError("unknown undertaking")
     prompt, grants = UNDERTAKINGS[undertaking]
+    # Offer only instruments granted for this undertaking, not the global menu.
+    permitted_names = {name for name, _ in grants}
+    offered = [tool for tool in TOOLS if tool["function"]["name"] in permitted_names]
     payload = {"model": MODEL, "stream": False, "keep_alive": "5m",
                "messages": [{"role": "system", "content": POLICY},
                             {"role": "user", "content": prompt}],
-               "tools": TOOLS,
+               "tools": offered,
                "options": {"temperature": 0, "seed": 42, "num_predict": 120, "num_ctx": 4096}}
     if requester is None:
         requester = urllib.request.urlopen
