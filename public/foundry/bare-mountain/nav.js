@@ -39,7 +39,17 @@ export function world(map) {
     for (const [dx, dz] of RING) if (groundAt(x + dx, z + dz) > y + UP) return false;
     return true;
   }
-  return { map, M, R, UP, DOWN, groundAt, surface, fits, blockers, grounds, camBoxes, inside };
+  // one horizontal move of k metres along the unit direction (ux, uz) from P ({x, y, z}), the walker's own rule: straight on if the
+  // body fits there, else slide along x, else along z, else stay. The page and validate.mjs both call it, so a free-navigation check
+  // runs the move the player gets. Returns 'free', 'slide' or 'blocked'; P changes in place on the first two.
+  function slide(P, ux, uz, k) {
+    const ok = (x, z) => fits(x, z, P.y) && groundAt(x, z) - P.y <= UP, nx = P.x + ux * k, nz = P.z + uz * k;
+    if (ok(nx, nz)) { P.x = nx; P.z = nz; return 'free'; }
+    if (ok(nx, P.z)) { P.x = nx; return 'slide'; }
+    if (ok(P.x, nz)) { P.z = nz; return 'slide'; }
+    return 'blocked';
+  }
+  return { map, M, R, UP, DOWN, groundAt, surface, fits, slide, blockers, grounds, camBoxes, inside };
 }
 
 // The walkable grid: cells of `cell` metres, each with its ground height, whether a body fits there and whether it is a stair
