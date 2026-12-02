@@ -65,7 +65,8 @@ describe('buildElderOffer', () => {
     expect(offer?.title).toBe('Embodiment Exercise')
     expect(offer?.sectLines).toEqual(LINES.first)
     expect(offer?.placeholderLines).toBe(true)
-    expect(offer?.bookWords).toBe('Walk as your alter ego.')
+    expect(offer?.card.sign).toBe('The Borrowed Stride')
+    expect(JSON.stringify(offer)).not.toContain('Walk as your alter ego.')
   })
 
   it('offers nothing when the quest is draft or archived (FR-013)', async () => {

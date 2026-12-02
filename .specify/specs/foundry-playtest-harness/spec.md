@@ -57,3 +57,12 @@ manifest with an adapter, the same query loads it.
 ## Not checked
 
 A real iPhone (Wendell's retest), Safari's long-press behaviour beyond the guards above, frame rate on a phone (software GL here ran about 10 fps), and the hosted URL (it exists after the daily ship merges).
+
+## Jump animation (2026-12-01.2)
+
+The first harness played no jump clip: Jump moved the body (move.js) while the figure kept its idle or walk pose. The harness now bakes the
+library's `Jump_Start`, `Jump_Loop` and `Jump_Land` onto the rig and drives them from the physics: Start while rising (begun past its crouch, 2.0x speed, because
+the body already left the ground), Loop while falling or after walking off an edge, Land on touchdown (2.4x, held 0.32 s), locomotion
+cross-fading back. A 4.5% height dip on landing adds weight. All tuning is the `JUMP` constant in `harness.js`. `harness_check.mjs` section 2b steps a standing and a running jump
+deterministically and checks the phase order, that every clip took the pose, that the air pose differs from idle, that the feet stay above ground and that locomotion returns;
+`tools/foundry/harness_jump_strip.mjs` makes the frame strip. Not applied: a crouch before takeoff, which would delay the physics and add input lag on a phone.
