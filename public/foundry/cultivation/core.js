@@ -7,8 +7,12 @@
 // whether its own existing ledger (First Tree's material bill) may proceed.
 
 import { PRACTICES, practiceFor, practicesForMove } from './registry.js'
+import { feelingOf, elementsOf } from './feelings.js'
 
-export const VERSION = '0.1.0-promotion-001'
+export const VERSION = '0.2.0-cardcraft-001'
+// Store schema: v1 (Promotion 001) held q2/q4 as bare elements; v2 (Cardcraft 001) also takes exact feeling ids
+// ('fire:stuck'). load() upgrades a v1 save in place without rewriting any answer, so nothing an old save holds is lost.
+export const STORE_V = 2
 export const ELEMENTS = Object.freeze(['wood', 'fire', 'earth', 'metal', 'water'])
 export const DOMAINS = Object.freeze(['SKILLFUL_ORGANIZING', 'RAISE_AWARENESS', 'DIRECT_ACTION', 'GATHERING_RESOURCES'])
 export const OUTCOMES = Object.freeze(['shift_confirmed', 'partial', 'no_shift', 'declined'])
@@ -22,7 +26,7 @@ const uniq = (a) => [...new Set(a)]
 
 export function newStore({ ownerId, moveTable }) {
   if (!ownerId) throw new Error('ownerId required')
-  return { v: 1, version: VERSION, rev: 0, ownerId, moveTable: slimTable(moveTable), creations: {}, bars: {}, mints: [], certs: [], keys: {}, seq: 0 }
+  return { v: STORE_V, version: VERSION, rev: 0, ownerId, moveTable: slimTable(moveTable), creations: {}, bars: {}, mints: [], certs: [], keys: {}, seq: 0 }
 }
 
 // Only what the resolver needs from the table, so a saved store stays small.
@@ -100,8 +104,10 @@ export function answer(store, actor, id, q, value, key, expectedRev) {
       v = { text, primaryDomain: primary, supportDomains: support, domainConfirmed: !!primary }
     }
     else if (q === 'q2' || q === 'q4') {
+      // Exact feeling ids ('metal:overwhelmed') or, as in v1, bare elements. The pick is kept as given; the element is derived.
+      const state = q === 'q2' ? 'satisfied' : 'dissatisfied'
       const list = uniq(Array.isArray(value) ? value : [])
-      if (!list.length || list.some((e) => !ELEMENTS.includes(e))) return { ok: false, why: 'Pick one or more of the five feelings' }
+      if (!list.length || list.some((e) => !feelingOf(e, state))) return { ok: false, why: 'Pick one or more feelings' }
       v = list
     } else if (q === 'q5') {
       const eff = effectiveElementKeys(s, id, q, null)
@@ -121,14 +127,15 @@ export function answer(store, actor, id, q, value, key, expectedRev) {
 
 function effectiveElementKeys(s, id) {
   const e = effectiveAnswers(s, id)
+  // One q5 key per chosen feeling, so two feelings of one element each get their own perceived object.
   return [...((e.q2 && e.q2.value) || []).map((x) => `satisfied:${x}`), ...((e.q4 && e.q4.value) || []).map((x) => `dissatisfied:${x}`)]
 }
 
 /** The canonical resolver: moves that start in a felt dissatisfaction (q4) and land in a wanted satisfaction (q2). Deterministic order. */
 export function availableMoves(store, id) {
   const e = effectiveAnswers(store, id)
-  const current = (e.q4 && e.q4.value) || []
-  const desired = (e.q2 && e.q2.value) || []
+  const current = elementsOf(e.q4 && e.q4.value, 'dissatisfied')
+  const desired = elementsOf(e.q2 && e.q2.value, 'satisfied')
   const order = { generative: 0, transcend: 1, control: 2 }
   const out = []
   for (const toward of desired) {
@@ -152,7 +159,7 @@ export function startRound(store, actor, id, moveId, practiceId, key, expectedRe
     if (p.move !== moveId) return { ok: false, why: 'No such practice for that move' }
     if (c.rounds.some((r) => r.status === 'practicing')) return { ok: false, why: 'Finish the practice in hand first' }
     const roundId = nextId(s, 'rd')
-    c.rounds.push({ id: roundId, moveId, practiceId: p.id, canonical: p.canonical, fixture: p.fixture, status: 'practicing', prompt: p.prompt, observation: '', states: { satisfied: [], dissatisfied: [] }, outcome: null, barId: null, mintId: null })
+    c.rounds.push({ id: roundId, moveId, practiceId: p.id, canonical: p.canonical, fixture: p.fixture, status: 'practicing', prompt: p.prompt, observation: '', states: { satisfied: [], dissatisfied: [] }, feelings: { satisfied: [], dissatisfied: [] }, outcome: null, barId: null, mintId: null })
     return { ok: true, roundId, prompt: p.prompt, practice: { id: p.id, canonical: p.canonical, experimental: !p.canonical, version: p.version, source: p.source } }
   })
 }
@@ -167,9 +174,11 @@ export function report(store, actor, id, roundId, { observation, satisfied = [],
     if (!OUTCOMES.includes(outcome)) return { ok: false, why: 'Say whether something moved: yes, a little, no, or rather not say' }
     const text = words(observation)
     if (outcome !== 'declined' && !text) return { ok: false, why: 'Say what you noticed, in your own words' }
-    if ([...satisfied, ...dissatisfied].some((e) => !ELEMENTS.includes(e))) return { ok: false, why: 'Not a feeling' }
+    if (satisfied.some((e) => !feelingOf(e, 'satisfied')) || dissatisfied.some((e) => !feelingOf(e, 'dissatisfied'))) return { ok: false, why: 'Not a feeling' }
     r.observation = outcome === 'declined' ? '' : text
-    r.states = { satisfied: uniq(satisfied), dissatisfied: uniq(dissatisfied) }
+    // Mixed states stay mixed: exact feelings as picked, plus the elements they stand on.
+    r.states = { satisfied: elementsOf(satisfied, 'satisfied'), dissatisfied: elementsOf(dissatisfied, 'dissatisfied') }
+    r.feelings = outcome === 'declined' ? { satisfied: [], dissatisfied: [] } : { satisfied: uniq(satisfied), dissatisfied: uniq(dissatisfied) }
     r.outcome = outcome
     r.status = 'reported'
     return { ok: true }
@@ -177,7 +186,7 @@ export function report(store, actor, id, roundId, { observation, satisfied = [],
 }
 
 /** Explicit BAR save. Only on the player's say, only for a reported round that has words, once per round. No decline, no auto-save. */
-export function saveBar(store, actor, id, roundId, { confirm }, key, expectedRev) {
+export function saveBar(store, actor, id, roundId, { confirm, text } = {}, key, expectedRev) {
   return mutate(store, actor, expectedRev, key, (s) => {
     const c = s.creations[id]
     const r = c && c.rounds.find((x) => x.id === roundId)
@@ -185,9 +194,11 @@ export function saveBar(store, actor, id, roundId, { confirm }, key, expectedRev
     if (confirm !== true) return { ok: false, why: 'Saving a BAR needs your explicit yes' }
     if (r.status !== 'reported') return { ok: false, why: r.status === 'saved' ? 'This round already has its BAR' : 'Report the practice first' }
     if (r.outcome === 'declined' || !r.observation) return { ok: false, why: 'Nothing to save: you chose not to say' }
+    // The BAR is editable before it is saved: the player's own edit replaces the observation; an empty edit keeps it.
+    if (words(text)) r.observation = words(text)
     const barId = `bar-${s.ownerId}-${r.id}`
     if (s.bars[barId]) return { ok: false, why: 'This round already has its BAR' }
-    s.bars[barId] = { id: barId, kind: 'reflection', ownerId: s.ownerId, creationId: id, roundId: r.id, moveId: r.moveId, practiceId: r.practiceId, text: r.observation, outcome: r.outcome, visibility: 'private' }
+    s.bars[barId] = { id: barId, kind: 'reflection', ownerId: s.ownerId, creationId: id, roundId: r.id, moveId: r.moveId, practiceId: r.practiceId, text: r.observation, outcome: r.outcome, feelings: r.feelings || r.states, visibility: 'private' }
     r.barId = barId
     r.status = 'saved'
     // Simulated linked mint: one per eligible confirmed fixture round. No wallet is touched; the id is stable so a replay cannot double it.
@@ -249,7 +260,7 @@ export function publicView(store) {
     version: store.version, rev: store.rev,
     creations: Object.values(store.creations).map((c) => ({
       id: c.id, parentId: c.parentId, status: c.status, answered: c.answered, aligned: c.aligned,
-      desired: (c.answers.q2) || [], current: (c.answers.q4) || [],
+      desired: elementsOf(c.answers.q2, 'satisfied'), current: elementsOf(c.answers.q4, 'dissatisfied'),
       rounds: c.rounds.map((r) => ({ id: r.id, moveId: r.moveId, practiceId: r.practiceId, canonical: r.canonical, status: r.status, outcome: r.outcome, states: r.states, barId: r.barId, mintId: r.mintId })),
     })),
     simulatedMints: store.mints.map((m) => ({ id: m.id, originId: m.originId, barId: m.barId, amount: m.amount, simulated: true })),
@@ -259,7 +270,16 @@ export function publicView(store) {
 export const save = (store) => JSON.stringify(store)
 export function load(text, ownerId) {
   const s = JSON.parse(text)
-  if (!s || s.v !== 1 || s.ownerId !== ownerId) throw new Error('Not your save')
+  if (!s || (s.v !== 1 && s.v !== STORE_V) || s.ownerId !== ownerId) throw new Error('Not your save')
+  return s.v === 1 ? migrateV1(s) : s
+}
+
+/** v1 to v2: bare-element answers stay as they are (feelingOf reads them with the labels the v1 card showed); each
+ *  reported round gains the `feelings` field from its element states. Nothing is dropped and no exact word is guessed. */
+export function migrateV1(old) {
+  const s = clone(old)
+  for (const c of Object.values(s.creations)) for (const r of c.rounds) if (!r.feelings) r.feelings = { satisfied: [...((r.states && r.states.satisfied) || [])], dissatisfied: [...((r.states && r.states.dissatisfied) || [])] }
+  s.v = STORE_V; s.migratedFrom = { v: 1, version: old.version }
   return s
 }
 

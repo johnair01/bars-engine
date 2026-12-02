@@ -38,10 +38,12 @@ export const PRACTICES = Object.freeze([
     observed: 'peace alongside frustration', fallback: 'canon:fire_earth',
   },
   {
-    // The intake names Renew Vitality as a candidate but supplies no move, prompt or fixture. Not guessed.
-    id: 'exp:renew-vitality', name: 'Renew Vitality', move: null, canonical: false, fixture: true, available: false, version: '0.0.0-unspecified',
-    source: 'named in the Promotion 001 task; no prompt or move in any record found',
-    prompt: null, unavailable: 'no authored prompt or move yet; waiting on a record that supplies one', fallback: null,
+    // Recovered in Cardcraft 001: the golden fixture is in store record shared-bar-cultivation-contract-v0-1 (the contract's
+    // practice_prompt.record_example), Water to Wood. Tested conversationally once there; a candidate fixture, not new canon.
+    id: 'exp:renew-vitality', name: 'Renew Vitality', move: 'water_wood', canonical: false, fixture: true, available: true, version: '0.1.0-candidate',
+    source: 'record shared-bar-cultivation-contract-v0-1, golden fixture Water to Wood (tested once, not canon)',
+    prompt: 'What about what you care about delights you?',
+    fallback: 'canon:water_wood',
   },
 ])
 
