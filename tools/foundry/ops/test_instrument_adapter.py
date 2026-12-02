@@ -25,6 +25,10 @@ class AdapterTests(unittest.TestCase):
     def test_grant_substitution_refused(self):
         r=select("refuse",fake("propose_compost_bar",{"idea_id":"fertilization"}))
         self.assertEqual(r["result"]["outcome"],"refused")
+        self.assertEqual(r["verdict"],"refused")
+    def test_authorized_abstention(self):
+        r=select("refuse",fake("abstain",{"reason":"unauthorized"}))
+        self.assertEqual(r["result"]["outcome"],"abstained")
         self.assertEqual(r["verdict"],"pass")
     def test_granted_compost(self):
         r=select("compost",fake("propose_compost_bar",{"idea_id":"fertilization"}))
