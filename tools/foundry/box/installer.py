@@ -1,0 +1,37 @@
+"""Stage a locally approved, exact Git commit. No ticket-controlled shell or URLs."""
+import json, os, re, subprocess, tempfile
+from pathlib import Path
+
+OPERATIONS = {"inventory-001": ("tools/foundry/ops/inventory.mjs", "tools/foundry/ops/__tests__/inventory.test.mjs")}
+ENV = {"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_TERMINAL_PROMPT": "0"}
+def validate(name, commit, approvals):
+    if name not in OPERATIONS or not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{40}", commit) or approvals.get(name) != commit:
+        raise ValueError("operation or commit not locally approved")
+    return OPERATIONS[name]
+
+def stage(name, commit, approvals, mirror, root, run=subprocess.run):
+    entry, test = validate(name, commit, approvals)
+    root = Path(root).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="stage-", dir=root) as tmp:
+        checkout = Path(tmp)/"checkout"
+        def cmd(args, cwd=None):
+            return run(args, cwd=cwd, env=ENV, check=True, capture_output=True, text=True, timeout=60)
+        cmd(["/usr/bin/git", "clone", "--no-local", "--no-checkout", str(Path(mirror).resolve()), str(checkout)])
+        cmd(["/usr/bin/git", "-c", "core.hooksPath=/dev/null", "checkout", "--detach", commit], checkout)
+        if cmd(["/usr/bin/git", "rev-parse", "HEAD"], checkout).stdout.strip() != commit:
+            raise ValueError("commit mismatch")
+        for rel in (entry, test):
+            p = checkout/rel
+            if not p.is_file() or p.resolve() != p:
+                raise ValueError("unsafe entry")
+        if cmd(["/usr/bin/git", "status", "--porcelain", "--untracked-files=all"], checkout).stdout:
+            raise ValueError("dirty checkout")
+        cmd(["/usr/bin/node", "--test", test], checkout)
+        if cmd(["/usr/bin/git", "status", "--porcelain", "--untracked-files=all"], checkout).stdout:
+            raise ValueError("tests changed checkout")
+        target = root/(name+"-"+commit)
+        if target.exists():
+            raise FileExistsError("version already staged")
+        checkout.rename(target)
+        return {"operation": name, "commit": commit, "stage": "tested", "activated": False}
