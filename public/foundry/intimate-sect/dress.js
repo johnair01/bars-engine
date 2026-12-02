@@ -217,6 +217,8 @@ function teaTable(s) {
   const lamp = lotus(1.3); lamp.position.set(cx + 0.05, y + 0.02, cz - 0.32); g.add(lamp);
   return g;
 }
+// a teacup for a hand (round 7: 1E.1D's drinkers hold their cups), the same clay cup the tables carry
+export function teacup(k = 1) { const c = lathe([[0, 0], [0.035, 0], [0.05, 0.06], [0.045, 0.065], [0, 0.065]], mat('teacup', { color: 0xa0683e, roughness: 0.4 }), 12); c.scale.setScalar(k); c.castShadow = true; return c; }
 // a stone seat block with a cushion, drawn under a seated figure (decor: no solid, as the figure)
 export function seatBlock(x, y, z, ry, h = 0.42) {
   const g = new THREE.Group(), b = new THREE.Mesh(new THREE.BoxGeometry(0.62, h - 0.06, 0.5), mat('seat', { map: textures().stone })), c = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.08, 0.46), mat('cushion', { color: C.cushion, roughness: 0.95 }));
