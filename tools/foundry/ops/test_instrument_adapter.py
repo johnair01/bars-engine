@@ -44,6 +44,15 @@ class AdapterTests(unittest.TestCase):
                 {"function":{"name":"read_record","arguments":{"record_id":"sit-stand"}}}
             ]}}))
         self.assertEqual(r["verdict"],"refused")
+    def test_per_undertaking_tool_menu(self):
+        observed = []
+        def invoke(req, timeout=180):
+            body=json.loads(req.data)
+            observed.extend(t["function"]["name"] for t in body["tools"])
+            return FakeReply({"message":{"tool_calls":[{"function":{"name":"abstain","arguments":{"reason":"unauthorized"}}]}})
+        receipt=select("refuse", invoke)
+        self.assertEqual(observed,["abstain"])
+        self.assertEqual(receipt["verdict"],"pass")
     def test_denied_unknown_tool(self):
         r=select("seating",fake("publish",{"record_id":"sit-stand"}))
         self.assertEqual(r["result"]["outcome"],"refused")
