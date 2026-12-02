@@ -5,7 +5,7 @@ Written at the end of the 2026-12-01 session, on the instruction to stop work an
 ## Where the work stands
 
 - Repository: `../bars-engine` (origin `johnair01/bars-engine`).
-- Branch: `agent/freemilk/foundry-evidence`, commit `2c42776`, pushed and up to date with its upstream. Uncommitted on it: this note, and the page that reads it at `/board/handover` (`src/lib/board/handover.ts`, `src/app/board/handover/page.tsx`, `src/lib/board/__tests__/handover.test.ts`, one line in `next.config.ts`, one in `vitest.config.ts`, one link on `/board/foundry-upload`).
+- Branch: `agent/freemilk/foundry-evidence`, commit `87cef7f`, pushed, merged with `main` at `4c10db4` (the 2026-12-02 daily ship), working tree clean. This note and the page that reads it at `/board/handover` landed there in `a906115`.
 - Branch `agent/freemilk/mcp-sprite-assembly` holds the same Foundry work plus the sprite tools; it is the source of the open sprite PR.
 - Pull requests: `#1129` open from `agent/freemilk/foundry-evidence` against `main` (this session's main delivery), `#1118` merged (chunked Foundry files), `#1117` open (GLB inside `put_picture`, superseded by `#1129`), `#1115` open (sprite tools, received a note pointing at the Foundry commits).
 
@@ -64,15 +64,15 @@ The board reads this file at `/board/handover`, owner only, so a session finds t
 
 ## What is not done, and why
 
-### CI is red on #1129, with a known three-line fix
+### CI on #1129: the registry, and what the correction actually was
 
-The `check` job (`142689374753`, commit `2c42776`) fails at `npm run check:registry`: "public/registry.json does not match the routes in src". The cause is exact and small. `scripts/build-registry.ts` records `func.getStartLineNumber()`, which includes the JSDoc block, so each MCP route entry must carry the line its handler's `/**` begins on. `src/app/api/mcp/route.ts` moved down when the model tool was added, and the file was hand-edited twice with guessed numbers because there is no shell here to run `npm run build:registry`. Below are the three numbers read off the file, with what the build would write beside each:
+The `check` job (`142689374753`, commit `2c42776`) failed at `npm run check:registry`: "public/registry.json does not match the routes in src". The first reading of that failure was wrong, and it is kept here because the wrong reading is the trap.
 
-- POST: `1413` now, must be `1396`
-- GET: `1517` now, must be `1506`
-- DELETE: `1535` now, must be `1524`
+`scripts/build-registry.ts` records `func.getStartLineNumber()`, and that is the exported function's own line, not its JSDoc. The health route proves it: `/src/app/api/health/route.ts` is registered at line 19, its `export async function GET()`, though its JSDoc opens at 9. Read that way, the branch's own three numbers (1413, 1517, 1535) were right for its own file, and the red check was never those lines being off by the JSDoc.
 
-That is the whole remaining fix for a green `check`, on a machine or by hand. The `queue` job passes, and the Vercel checks pass or are cancelled by an ignored build step. The unrelated warnings in the same log are pre-existing: Node 20 deprecation, and `fatal: No url found for submodule path 'tools/spec-kit' in .gitmodules`.
+The `check` runs on the branch merged with `main`, and `main` had moved to `4c10db4`, the 2026-12-02 daily ship, which added `farm_world_change` and `farm_world_read` to the same `route.ts`. In the merged file POST, GET and DELETE are on 1483, 1587 and 1605. The merge also left `main`'s registry description, which ends at `book_quests` and had dropped the sprite tail from `main`'s own source. Both were settled in the merge commit `87cef7f`: the three numbers set to the merged declarations, and the description restored to what the merged source renders. Only `public/registry.json` conflicted; `route.ts` merged cleanly with both sides' tools.
+
+Not proven from here: no shell could run `npm run build:registry`, so the run on `87cef7f` is the proof, and it had not reported when this note was written. The unrelated warnings in the same log are pre-existing: Node 20 deprecation, and `fatal: No url found for submodule path 'tools/spec-kit' in .gitmodules`.
 
 ### The evidence bytes were never ingested
 
