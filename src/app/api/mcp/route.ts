@@ -595,7 +595,7 @@ const TOOLS = [
         ruling: { type: 'string', description: 'His words, quoted exactly.' },
         source: { type: 'string', description: 'Where he said it: the thread or chat and the message id.' },
         at: { type: 'string', description: 'When he said it, ISO 8601. Defaults to now.' },
-        lanes: { type: 'array', items: { type: 'string' }, description: 'The lanes in order; default claude, then freebuff.' },
+        lanes: { type: 'array', items: { type: 'string' }, description: 'The lanes in order; default claude (Freebuff takes work only by a steer).' },
         by: { type: 'string', description: 'The session posting it.' },
       },
       required: ['title', 'brief', 'ruling', 'source'],

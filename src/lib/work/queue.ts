@@ -1,5 +1,5 @@
 import type { Prisma, PrismaClient } from '@prisma/client'
-import { DRY_MS, firstLitLane, isLane, LANES, LANE_WORKERS, CAP_LIVE_MS, LEASE_MS, MAX_DRY_MS, routeLane, ticketKind, kindBars } from './lanes'
+import { DRY_MS, firstLitLane, isLane, LANES, LANE_WORKERS, CAP_LIVE_MS, FREEBB_LANE, leaseMs, MAX_DRY_MS, routeLane, ticketKind, kindBars } from './lanes'
 import type { TicketDraft } from './ticket'
 import { fileStall } from './stall'
 import { EXECUTION_LANE, quarantineExpiredExecutions } from './execution-fence'
@@ -102,7 +102,7 @@ export async function claimTicket(db: Db, lane: string, by: string, now = new Da
       updatedAt: { gte: new Date(now.getTime() - CAP_LIVE_MS) } } })
     if (live >= LANE_WORKERS) return null
   }
-  const until = new Date(now.getTime() + LEASE_MS)
+  const until = new Date(now.getTime() + leaseMs(lane))
   // With an id, only that ticket may be taken (still ready, still in this lane); otherwise the lane's oldest.
   const rows = await db.$queryRaw<ClaimedTicket[]>`
     UPDATE "work_tickets" SET "state" = 'claimed', "claimed_by" = ${by}, "lease_until" = ${until},
@@ -212,7 +212,7 @@ export async function moveTicket(db: Db, id: string, lane: string | null, move: 
   const basis = (look || draft) && move === 'done'
     ? { ...((t.basis ?? {}) as object), ...(look ? { look } : {}), ...(draft ? { draft } : {}) } : undefined
   const data: Prisma.WorkTicketUpdateInput =
-    move === 'heartbeat' ? { leaseUntil: new Date(now.getTime() + LEASE_MS) }
+    move === 'heartbeat' ? { leaseUntil: new Date(now.getTime() + leaseMs(t.lane)) }
     : move === 'done' ? { state: 'done', result, doneAt: now, leaseUntil: null, ...(basis ? { basis } : {}) }
     : move === 'failed' ? { state: 'failed', result, leaseUntil: null }
     : move === 'release' && hold && (result ?? '').trim()
@@ -256,7 +256,7 @@ export async function setLaneDry(db: Db, lane: string, dry: boolean, note: strin
   const ready = await db.workTicket.findMany({ where: { lane, state: 'ready' }, select: { id: true, lanes: true } })
   let moved = 0
   for (const t of ready) {
-    const after = t.lanes.slice(t.lanes.indexOf(lane) + 1).filter(l => !out.has(l))
+    const after = t.lanes.slice(t.lanes.indexOf(lane) + 1).filter(l => !out.has(l) && l !== FREEBB_LANE)
     if (!after.length) continue
     await db.workTicket.update({ where: { id: t.id }, data: { lane: after[0] } })
     moved++

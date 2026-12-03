@@ -158,6 +158,7 @@ export default defineConfig({
       'src/lib/board/__tests__/ready-drafts.test.ts',
       'src/lib/board/__tests__/look-group.test.ts',
       'src/app/api/work/tickets/__tests__/route.test.ts',
+      'src/app/api/work/claim/__tests__/route.test.ts',
       'src/app/api/work/[id]/steer/__tests__/route.test.ts',
       'src/app/api/board/live/__tests__/route.test.ts',
       'src/app/api/board/receipts/__tests__/route.test.ts',
