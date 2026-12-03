@@ -22,7 +22,7 @@ def container_argv(raw, *, image, workspace, job_id):
         "/usr/bin/podman", "run", "--rm", "--name", "bars-"+job_id,
         "--pull=never", "--network=none", "--read-only",
         "--cap-drop=ALL", "--security-opt=no-new-privileges",
-        "--userns=keep-id", "--user=65532:65532",
+        "--userns=keep-id:uid=65532,gid=65532", "--user=65532:65532",
         "--pid=private", "--ipc=private", "--pids-limit=64",
         "--memory=512m", "--memory-swap=512m", "--cpus=1",
         "--ulimit=nofile=256:256", "--ulimit=core=0:0",
@@ -30,6 +30,6 @@ def container_argv(raw, *, image, workspace, job_id):
         "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=64m",
         "--mount=type=bind,src="+str(p)+",target=/workspace,ro=true",
         "--workdir=/workspace"+("/"+r["cwd"] if r["cwd"]!="." else ""),
-        "--entrypoint="+("/usr/bin/python3" if r["argv"][0]=="python3" else "/usr/bin/node"),
+        "--entrypoint="+("/usr/local/bin/python3" if r["argv"][0]=="python3" else "/usr/bin/node"),
         image, *r["argv"][1:]
     ]
