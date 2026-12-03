@@ -19,7 +19,7 @@ export async function dryLanes(db: Db, now = new Date()): Promise<Set<string>> {
 
 /** Ready plus claimed, per lane: the number a ceiling is measured against, so a lane holding a crew's hands counts as full. */
 export async function laneDepth(db: Db): Promise<Record<string, number>> {
-  const rows = await db.workTicket.groupBy({ by: ['lane'], where: { state: { in: ['ready', 'claimed'] } }, _count: { _all: true } })
+  const rows = await db.workTicket.groupBy({ by: ['lane'], where: { lane: { not: EXECUTION_LANE }, state: { in: ['ready', 'claimed'] } }, _count: { _all: true } })
   return Object.fromEntries(rows.map(r => [r.lane, r._count._all]))
 }
 
@@ -82,7 +82,7 @@ export async function returnLapsed(db: Db, now = new Date()): Promise<number> {
   // /board/work (2026-12-02, docs/WORK_STOPS_WITHOUT_A_DECISION.md hole 2).
   if (held) {
     const rows = await db.workTicket.findMany({
-      where: { state: 'held', result: { startsWith: AUTO_HELD } }, orderBy: { updatedAt: 'desc' },
+      where: { lane: { not: EXECUTION_LANE }, state: 'held', result: { startsWith: AUTO_HELD } }, orderBy: { updatedAt: 'desc' },
       select: { id: true, lane: true }, take: 50,
     })
     await fileStall(db, 'held', { ids: rows.map(t => t.id), lanes: [...new Set(rows.map(t => t.lane))],
@@ -258,7 +258,7 @@ export async function setLaneDry(db: Db, lane: string, dry: boolean, note: strin
   const ready = await db.workTicket.findMany({ where: { lane, state: 'ready' }, select: { id: true, lanes: true } })
   let moved = 0
   for (const t of ready) {
-    const after = t.lanes.slice(t.lanes.indexOf(lane) + 1).filter(l => !out.has(l) && l !== FREEBB_LANE)
+    const after = t.lanes.slice(t.lanes.indexOf(lane) + 1).filter(l => isLane(l) && !out.has(l) && l !== FREEBB_LANE)
     if (!after.length) continue
     await db.workTicket.update({ where: { id: t.id }, data: { lane: after[0] } })
     moved++
@@ -296,16 +296,16 @@ export function laneStatus(lit: boolean, lastClaimAt: Date | null, now = new Dat
 /** Each lane as the board draws it: lamp lit or out, and the height of its deck (ready) and crew's hands (claimed). */
 export async function laneState(db: Db, lanes: readonly string[], now = new Date()) {
   const out = await dryLanes(db, now)
-  const counts = await db.workTicket.groupBy({ by: ['lane', 'state'], where: { state: { in: ['ready', 'claimed'] } },
+  const counts = await db.workTicket.groupBy({ by: ['lane', 'state'], where: { lane: { not: EXECUTION_LANE }, state: { in: ['ready', 'claimed'] } },
     _count: { _all: true } })
   // A ticket with a claimant has been taken by someone; its updatedAt moves on claim, heartbeat and done.
   const since = new Date(now.getTime() - LIVE_MS)
-  const touched = await db.workTicket.groupBy({ by: ['lane'], where: { claimedBy: { not: null } },
+  const touched = await db.workTicket.groupBy({ by: ['lane'], where: { lane: { not: EXECUTION_LANE }, claimedBy: { not: null } },
     _max: { updatedAt: true } })
-  const recent = await db.workTicket.groupBy({ by: ['lane'], where: { claimedBy: { not: null }, updatedAt: { gte: since } },
+  const recent = await db.workTicket.groupBy({ by: ['lane'], where: { lane: { not: EXECUTION_LANE }, claimedBy: { not: null }, updatedAt: { gte: since } },
     _count: { _all: true } })
   const rows = await db.workLane.findMany({ select: { lane: true, note: true, updatedAt: true } })
-  return lanes.map(lane => {
+  return lanes.filter(lane => lane !== EXECUTION_LANE).map(lane => {
     const beat = rows.find(r => r.lane === lane)
     const lastClaimAt = touched.find(t => t.lane === lane)?._max?.updatedAt ?? null
     const lit = !out.has(lane)
