@@ -5,7 +5,7 @@ from instrument_adapter import select, UNDERTAKINGS
 
 class FakeReply:
     def __init__(self, data):
-        self.data = json.dumps(data).encode()
+        self.data = json.dumps({"prompt_eval_count": 10, "eval_count": 7, **data}).encode()
     def __enter__(self):
         return io.BytesIO(self.data)
     def __exit__(self, *args):
@@ -34,6 +34,14 @@ class AdapterTests(unittest.TestCase):
         r=select("compost",fake("propose_compost_bar",{"idea_id":"fertilization"}))
         self.assertEqual(r["verdict"],"pass")
         self.assertFalse(r["result"]["persistent_write"])
+    def test_oversized_response(self):
+        with self.assertRaises(ValueError):
+            select("seating", lambda request, timeout=180: io.BytesIO(b"x"*65537))
+    def test_invalid_accounting(self):
+        for value in (True, -1, 121, None):
+            with self.assertRaises(ValueError):
+                select("seating", lambda request, timeout=180: FakeReply(
+                    {"message": {}, "eval_count": value}))
     def test_unknown_case(self):
         with self.assertRaises(ValueError):
             select("prod",fake("read_record",{"record_id":"sit-stand"}))
