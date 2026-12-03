@@ -1,0 +1,39 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Surveyor 002A</title><style>
+body{margin:0;background:#142522;color:#e8eee7;font:16px system-ui}main{max-width:1000px;margin:auto;padding:16px}canvas{width:100%;height: min(58vh,520px);background:#203630;border-radius:12px;touch-action:none}button,select{font:inherit;padding:10px;background:#304b43;color:white;border:1px solid #77968a;border-radius:8px}input{width:100%}p{line-height:1.5}#info{white-space:pre-wrap} .controls{display:flex;flex-wrap:wrap;gap:8px}</style><main><h1>Surveyor · Evidence replay</h1><p>Original recorded configurations. Camera and jade marker are illustrative; no measured drone trajectory.</p><div class="controls"><select id="cases" aria-label="Environment"></select><button id="prev">Previous</button><button id="next">Next</button><button id="play">Play</button><button id="left">Rotate left</button><button id="right">Rotate right</button></div><canvas id="view" aria-label="Orthographic 3D candidate geometry"></canvas><input id="step" type="range" min="0" max="23" value="0" aria-label="Candidate"><p id="info" aria-live="polite"></p><p>Jade: verified · Amber: verifier rejection · Red: screened out · Gold: protected area. Each candidate is shown independently.</p></main><script>
+const data=__REPLAY_DATA__;
+const $=id=>document.getElementById(id),cv=$("view"),ctx=cv.getContext("2d");
+let ci=0,i=0,angle=.65,timer=null;
+data.forEach((r,j)=>{let o=document.createElement("option");o.value=j;o.textContent=r.case;$("cases").append(o)});
+function draw(){
+ const r=data[ci],f=r.fixture,e=r.events[i],c=e.candidate;
+ const w=cv.clientWidth,h=cv.clientHeight;cv.width=w*devicePixelRatio;cv.height=h*devicePixelRatio;ctx.scale(devicePixelRatio,devicePixelRatio);
+ const cx=(f.bounds.x0+f.bounds.x1)/2,cz=(f.bounds.z0+f.bounds.z1)/2;
+ const scale=Math.min(w,h)/Math.max(34,Math.hypot(c.x1-c.x0,c.z1-c.z0)*2.5);
+ const co=Math.cos(angle),si=Math.sin(angle);
+ function project(p){let x=p[0]-cx,z=p[2]-cz;return [w/2+(x*co-z*si)*scale,h*.52+(x*si+z*co)*scale*.52-p[1]*scale]}
+ let faces=[];
+ function face(points,color){faces.push({points,color,depth:points.reduce((s,p)=>s+(p[0]-cx)*si+(p[2]-cz)*co,0)/points.length})}
+ function solid(b,color){
+ let corners=[[b.x0,b.z0],[b.x1,b.z0],[b.x1,b.z1],[b.x0,b.z1]];
+ let top=corners.map(([x,z])=>{let y=b.top??b.y1??0;if(b.kind==="ramp"){let v=b.axis[1]==="x"?(x-b.x0)/(b.x1-b.x0):(z-b.z0)/(b.z1-b.z0);if(b.axis[0]==="-")v=1-v;y=b.ya+(b.yb-b.ya)*v}return [x,y,z]});
+ let bottom=corners.map(([x,z])=>[x,b.y0??0,z]);
+ for(let k=0;k<4;k++){let j=(k+1)%4;face([bottom[k],bottom[j],top[j],top[k]],color)}
+ face(top,color);
+ }
+ for(const b of f.fixed)solid(b,b.kind==="blocker"?"#9a774c":b.top===0?"#60756c":"#a2b5a1");
+ solid({...f.protected,top:.025,y0:.025},"#b99a46");
+ solid(c,e.result.verdict==="pass"?"#42c9a0":e.stage==="screen"?"#d26b68":"#e6a84c");
+ faces.sort((a,b)=>a.depth-b.depth);
+ for(const q of faces){ctx.beginPath();q.points.forEach((p,j)=>{let [x,y]=project(p);j?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.closePath();ctx.fillStyle=q.color;ctx.fill();ctx.strokeStyle="#263b35";ctx.stroke()}
+ let [x,y]=project([(c.x0+c.x1)/2,(c.ya+c.yb)/2+.8,(c.z0+c.z1)/2]);ctx.beginPath();ctx.arc(x,y,7,0,Math.PI*2);ctx.fillStyle="#b6ffda";ctx.fill();
+ $("step").value=i;$("info").textContent=(i+1)+"/"+r.events.length+" · "+e.edge+" · "+e.stage+" · "+e.result.verdict+"\n"+(e.result.failures||[]).join("; ")+"\n"+JSON.stringify(c)+"\nCase verified alternatives: "+r.passed.length;
+}
+function stop(){clearInterval(timer);timer=null;$("play").textContent="Play"}
+$("cases").onchange=()=>{stop();ci=+$("cases").value;i=0;draw()};
+$("step").oninput=()=>{stop();i=+$("step").value;draw()};
+$("prev").onclick=()=>{stop();i=Math.max(0,i-1);draw()};
+$("next").onclick=()=>{stop();i=Math.min(23,i+1);draw()};
+$("left").onclick=()=>{angle-=.3;draw()};$("right").onclick=()=>{angle+=.3;draw()};
+$("play").onclick=()=>{if(timer){stop();return}if(i===23)i=0;draw();$("play").textContent="Pause";timer=setInterval(()=>{if(i===23){stop();return}i++;draw()},700)};
+window.addEventListener("resize",draw);draw();
+</script></html>
