@@ -12,14 +12,16 @@ if [[ ! -d "$repo/.git" ]]; then
   git init -q "$repo"
 fi
 cd "$repo"
-git diff --quiet
-git diff --cached --quiet
+if git rev-parse --verify HEAD >/dev/null 2>&1; then
+  git diff --quiet
+  git diff --cached --quiet
+fi
 if ! git cat-file -e "$revision^{commit}" 2>/dev/null; then
   git fetch --depth=1 https://github.com/johnair01/bars-engine.git "$revision"
 fi
 git checkout --detach "$revision"
 test "$(git rev-parse HEAD)" = "$revision"
-key=$( { sha256sum package-lock.json package.json; node --version; npm --version; uname -m; } | sha256sum | cut -d' ' -f1)
+key=$( { git ls-files -z -- package-lock.json package.json "packages/*/package.json" | xargs -0 sha256sum; node --version; npm --version; uname -m; } | sha256sum | cut -d' ' -f1)
 if [[ ! -f "$state/dependency-key" || "$(cat "$state/dependency-key")" != "$key" || ! -x node_modules/.bin/tsc ]]; then
   rm -f "$state/dependency-key"
   npm ci --ignore-scripts
