@@ -28,6 +28,7 @@ export async function laneDepth(db: Db): Promise<Record<string, number>> {
  * lit lane with the shortest deck. A second push of the same answer is a no-op.
  */
 export async function pushTicket(db: Db, t: TicketDraft) {
+  if (t.sourceKey.startsWith('box-execution:')) throw new Error('Reserved execution source key')
   if (t.lanes.some(l => String(l) === EXECUTION_LANE)) throw new Error('Use execution-specific submission')
   const dry = await dryLanes(db)
   const lit = new Set(LANES.filter(l => !dry.has(l)))

@@ -25,6 +25,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { isBoardOwner } from '@/lib/board/owner'
 import { cleanLanes, councilCaller } from '@/lib/work/lanes'
+import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { pushTicket } from '@/lib/work/queue'
 
 export const dynamic = 'force-dynamic'
@@ -57,7 +58,7 @@ export async function GET(req: NextRequest) {
   const where = rows.length
     ? { lane, state, OR: rows.map(r => ({ basis: { path: ['rows'], array_contains: [r] } })) }
     : { lane, state }
-  const tickets = await db.workTicket.findMany({ where, orderBy: { createdAt: 'desc' }, take: rows.length ? 200 : 50,
+  const tickets = await db.workTicket.findMany({ where: { AND: [where, { lane: { not: EXECUTION_LANE } }] }, orderBy: { createdAt: 'desc' }, take: rows.length ? 200 : 50,
     select: { id: true, title: true, lane: true, lanes: true, state: true, claimedBy: true, leaseUntil: true,
       attempts: true, result: true, createdAt: true, basis: true } })
   return NextResponse.json({ tickets }, { headers: NO_STORE })
@@ -76,10 +77,10 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: 'Expected {rows?: string[], ids?: string[], draft: {url: a github.com pull request link, label?}}' }, { status: 400 })
   }
   const found = await db.workTicket.findMany({
-    where: { OR: [...rows.map(r => ({ basis: { path: ['rows'], array_contains: [r] } })), ...(ids.length ? [{ id: { in: ids } }] : [])] },
+    where: { lane: { not: EXECUTION_LANE }, OR: [...rows.map(r => ({ basis: { path: ['rows'], array_contains: [r] } })), ...(ids.length ? [{ id: { in: ids } }] : [])] },
     select: { id: true, basis: true }, take: 200 })
   for (const t of found) {
-    await db.workTicket.update({ where: { id: t.id }, data: { basis: { ...((t.basis ?? {}) as object), draft: { url, label } } } })
+    await db.workTicket.updateMany({ where: { id: t.id, lane: { not: EXECUTION_LANE } }, data: { basis: { ...((t.basis ?? {}) as object), draft: { url, label } } } })
   }
   return NextResponse.json({ updated: found.map(t => t.id) }, { headers: NO_STORE })
 }
