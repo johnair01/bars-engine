@@ -3,6 +3,7 @@ import { DRY_MS, firstLitLane, isLane, LANES, LANE_WORKERS, CAP_LIVE_MS, FREEBB_
 import type { TicketDraft } from './ticket'
 import { fileStall } from './stall'
 import { randomUUID } from 'node:crypto'
+import { eventsEnabled } from '@/lib/mcp-events/policy'
 import { FIXTURE_LANE, FIXTURE_SOURCE_PREFIX, emitTicketReady } from '@/lib/mcp-events/emit'
 
 type Db = PrismaClient | Prisma.TransactionClient
@@ -44,7 +45,7 @@ export async function pushTicket(db: Db, t: TicketDraft) {
   })
   // The Summoning Bell (src/lib/mcp-events): a ready ticket is announced once, under an id derived from the ticket, so
   // a receiver that retries cannot act twice. An announcement that fails never fails the ticket; the outbox keeps it.
-  if (ticket.state === 'ready') await emitTicketReady(db, ticket)
+  if (eventsEnabled() && ticket.state === 'ready') await emitTicketReady(db, ticket)
   return { ticket, created: true }
 }
 
