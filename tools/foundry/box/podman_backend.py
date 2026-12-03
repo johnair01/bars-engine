@@ -10,7 +10,7 @@ class PodmanBackend:
         if os.geteuid() == 0 or argv[:2] != ['/usr/bin/podman','run'] or '--name' not in argv or argv[argv.index('--name')+1] != name:
             raise ValueError('rootless approved plan required')
         self.name = name
-        self.env = {k:os.environ[k] for k in ('HOME','XDG_RUNTIME_DIR','PATH','USER','LOGNAME') if k in os.environ}
+        self.env = {k:os.environ[k] for k in ('HOME','XDG_RUNTIME_DIR','PATH','USER','LOGNAME','DBUS_SESSION_BUS_ADDRESS') if k in os.environ}
         self.selector = selectors.DefaultSelector()
         self.process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, env=self.env, start_new_session=True)
         for label in ('stdout','stderr'):
@@ -30,15 +30,20 @@ class PodmanBackend:
                 self.selector.unregister(key.fileobj)
         return chunks,self.process.poll()
     def control(self,*args):
-        return subprocess.run(['/usr/bin/podman',*args],env=self.env,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=10).returncode
+        return subprocess.run(['/usr/bin/podman',*args],env=self.env,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=None,timeout=15).returncode
     def stop_and_confirm(self):
         try:
-            # Stop the launching client before removing the named container.
+            # Ask Podman to remove the container before killing its attached client.
+            # Keep the claim if removal or client termination cannot be verified.
+            removed = self.control('rm','--force','--ignore',self.name)
             if self.process.poll() is None:
-                self.process.kill()
-                self.process.wait(timeout=5)
-            self.control('rm','--force','--ignore',self.name)
-            # Podman exists returns 1 for absent, 125 for infrastructure error.
+                try:
+                    self.process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    self.process.kill()
+                    self.process.wait(timeout=5)
+            if removed != 0:
+                return False
             return self.control('container','exists',self.name)==1
         except (OSError,subprocess.TimeoutExpired):
             return False
