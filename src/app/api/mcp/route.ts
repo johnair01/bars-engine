@@ -27,6 +27,10 @@ import { oauthConfigured, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor
 import { createHash } from 'node:crypto'
 import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
 import { closeTicket, steerTicket } from '@/lib/work/queue'
+import {
+  cancelExecution, submitExecution, executionStatus, executionLogs, executionCapabilities,
+  LOG_CHUNK_BYTES,
+} from '@/lib/work/execution'
 import { postChatTicket } from '@/lib/work/chat-ticket'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
 import { findDocs, findResearch, latestDoc, listResearchReferences } from '@/lib/board/store'
@@ -757,6 +761,55 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   {
+    name: 'exec_capabilities',
+    title: 'Execution capabilities',
+    description: 'Name the bounded execution profiles, resource limits and evidence permissions the Foundry execution gateway currently grants (spec box-execution-gateway).',
+    inputSchema: { type: 'object', properties: {} },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'exec_submit',
+    title: 'Submit bounded execution',
+    description: 'Queue one bounded execution on the Foundry VPS: repository johnair01/bars-engine at an exact commit, an execution profile, an argv (python3 or node plus arguments), a cwd inside the workspace, a timeout and an idempotency key. Answers the durable job id; the same key never executes twice. Slice 1 permits the podman-development and foundry-proof profiles only.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        undertaking: { type: 'string', description: 'The undertaking this job serves, e.g. `broken-road-003`.' },
+        request: { type: 'object', description: 'The full request: repository, commit (40 hex), profile, argv, cwd, timeout, idempotencyKey.' },
+      },
+      required: ['request'],
+    },
+  },
+  {
+    name: 'exec_status',
+    title: 'Execution status',
+    description: 'Answer one execution job: queued, running or terminal, its attempts, timing, exit code and failure class where they exist, and — terminal — its sealed receipt with the request fingerprint and stream hashes to verify.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'The job id exec_submit answered.' } }, required: ['id'] },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'exec_logs',
+    title: 'Execution logs',
+    description: 'Answer a bounded slice of one job stream (stdout or stderr), from a byte offset, at most 16 KiB per call; walk a stream by asking with the nextOffset. The answer carries the whole-stream sha256 so a client verifies the evidence end to end.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        stream: { type: 'string', enum: ['stdout', 'stderr'] },
+        offset: { type: 'integer', minimum: 0, description: 'Byte offset into the stored stream prefix; 0 unless walking.' },
+        limit: { type: 'integer', minimum: 1, description: 'Most bytes to answer; 16384 unless given.' },
+      },
+      required: ['id'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'exec_cancel',
+    title: 'Cancel execution',
+    description: 'Cancel one execution job and keep the evidence: a queued job is marked cancelled where it stands; a running job is stopped by the broker at its next heartbeat, and the cancelled receipt proves the tree was cleaned up.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+  },
+  {
     name: 'whoami',
     title: 'Which board this key reaches',
     description: 'Name the board, the server, the deployment and the tools, so a client can prove its key works.',
@@ -1372,6 +1425,11 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'post_board_docs') return postBoardDocs(args)
   if (name === 'list_tickets') return listTickets(args)
   if (name === 'steer_ticket') return steerTool(args)
+  if (name === 'exec_capabilities') return ok(executionCapabilities())
+  if (name === 'exec_submit') return execSubmitTool(args)
+  if (name === 'exec_status') return execStatusTool(args)
+  if (name === 'exec_logs') return execLogsTool(args)
+  if (name === 'exec_cancel') return execCancelTool(args)
   if (name === 'farm_world_change' || name === 'farm_world_read') return farmWorldTool(name, args)
   if (name === 'close_ticket') return closeTool(args)
   if (name === 'read_answers') {
@@ -1448,6 +1506,35 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     })
   }
   return bad(`unknown tool: ${name}`)
+}
+
+/** The bounded execution gateway's tools (spec box-execution-gateway): one durable queue, one broker. */
+function execSubmitTool(args: Record<string, unknown>) { return execCall(() =>
+  submitExecution(db, {
+    principal: 'mcp:council-board',
+    undertaking: typeof args.undertaking === 'string' ? args.undertaking.slice(0, 200) : undefined,
+    raw: args.request,
+  })) }
+function execStatusTool(args: Record<string, unknown>) { return execCall(() =>
+  executionStatus(db, { id: String(args.id ?? '') })) }
+function execLogsTool(args: Record<string, unknown>) {
+  const offset = Number.isFinite(args.offset) ? Math.max(0, Math.trunc(args.offset as number)) : 0
+  const limit = Math.min(Math.max(1, Number.isFinite(args.limit) ? Math.trunc(args.limit as number) : LOG_CHUNK_BYTES), LOG_CHUNK_BYTES)
+  return execCall(() => executionLogs(db, {
+    id: String(args.id ?? ''), stream: args.stream === 'stderr' ? 'stderr' : 'stdout', offset, limit,
+  })) }
+function execCancelTool(args: Record<string, unknown>) { return execCall(() =>
+  cancelExecution(db, { id: String(args.id ?? ''), principal: 'mcp:council-board' })) }
+
+async function execCall(run: () => Promise<unknown>): Promise<ToolResult> {
+  // Sleeping here would tie up one serverless invocation waiting for a broker; answer the stale-state
+  // sentence and have the client poll a running job (the same sentence every terminal API would give).
+  return run().then((r) => (r === null || r === undefined ? bad('no such job') : ok(r))).catch((e) => bad(execErrText(e)))
+}
+function execErrText(e: unknown): string {
+  const m = e instanceof Error ? e.message : String(e)
+  if (m.includes('Unauthorized')) return 'exec tools need an authenticated principal; this MCP connection named none'
+  return m
 }
 
 /**
