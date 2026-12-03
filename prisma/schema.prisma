@@ -5677,3 +5677,10 @@ model McpEventDelivery {
   @@index([state, nextAttemptAt], map: "mcp_event_deliveries_due_idx")
   @@map("mcp_event_deliveries")
 }
+
+model McpEventVerificationBudget {
+  id String @id
+  windowStart DateTime @map("window_start")
+  count Int
+  @@map("mcp_event_verification_budget")
+}
