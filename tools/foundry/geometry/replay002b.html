@@ -1,0 +1,32 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Surveyor 002B — Spatial awakening</title><style>body{background:#142522;color:#e5eee8;font:16px system-ui;margin:0}main{max-width:1000px;margin:auto;padding:20px}canvas{width:100%;height: min(65vh,650px);background:#203630;border-radius:12px}button,select{font:inherit;padding:10px;background:#304b43;color:white;border:1px solid #77968a;border-radius:8px}input{width:100%}.controls{display:flex;gap:8px;flex-wrap:wrap}</style><main><h1>Surveyor · Spatial awakening</h1><p>Recorded movement and bounded observations. Unknown space remains dark until sensed.</p><div class="controls"><select id="cases"></select><button id="play">Play</button><button id="prev">Previous</button><button id="next">Next</button><button id="left">Rotate left</button><button id="right">Rotate right</button><select id="speed"><option value="160">1×</option><option value="40">4×</option><option value="10">16×</option></select><label><input id="truth" type="checkbox" style="width:auto"> Ground truth overlay</label></div><canvas id="view"></canvas><input id="step" type="range" min="0" value="0"><p id="info"></p><p>Jade: observed free · Amber: observed obstruction · Pale jade: actual travelled path · White: current observations. Elevated surfaces are represented as blocked cells in this planar proof.</p></main><script>
+const data=__REPLAY_DATA__, $=id=>document.getElementById(id), cv=$("view"),ctx=cv.getContext("2d");
+let ci=0,i=0,a=.65,timer=null;
+data.forEach((r,j)=>{const o=document.createElement("option");o.value=j;o.textContent=r.case;$("cases").append(o)});
+function draw(){
+ const r=data[ci],e=r.events[i],b=r.fixture.bounds,w=cv.clientWidth,h=cv.clientHeight;
+ cv.width=w*devicePixelRatio;cv.height=h*devicePixelRatio;ctx.scale(devicePixelRatio,devicePixelRatio);
+ const s=Math.min(w,h)/38,cx=(b.x0+b.x1)/2,cz=(b.z0+b.z1)/2;
+ function p(x,z,y=0){x-=cx;z-=cz;return [w/2+(x*Math.cos(a)-z*Math.sin(a))*s,h*.5+(x*Math.sin(a)+z*Math.cos(a))*s*.65-y*s]}
+ function poly(ps,color){ctx.beginPath();ps.forEach((q,j)=>j?ctx.lineTo(...q):ctx.moveTo(...q));ctx.closePath();ctx.fillStyle=color;ctx.fill();ctx.strokeStyle="#203630";ctx.stroke()}
+ function cell(x,z,color){poly([p(x,z),p(x+1,z),p(x+1,z+1),p(x,z+1)],color)}
+ function line(ps,color,width){ctx.beginPath();ps.forEach((q,j)=>j?ctx.lineTo(...q):ctx.moveTo(...q));ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();ctx.lineWidth=1}
+ const known=new Map([[r.events[0].pose.join(","),true]]);
+ for(let k=0;k<=i;k++)for(const [q,v] of r.events[k].observations)known.set(q.join(","),v);
+ const truth=new Set(r.truth.map(q=>q.join(",")));
+ for(let x=b.x0;x<b.x1;x++)for(let z=b.z0;z<b.z1;z++){const key=[x,z].join(",");cell(x,z,known.has(key)?known.get(key)?"#387b69":"#b58a4e":$("truth").checked?(truth.has(key)?"#354f48":"#765b40"):"#293e37")}
+ line(r.events.slice(0,i+1).map(v=>p(v.pose[0]+.5,v.pose[1]+.5)),"#a4e6c8",2);
+ const [x,z]=e.pose,origin=p(x+.5,z+.5);
+ for(const [q,v] of e.observations)line([origin,p(q[0]+.5,q[1]+.5)],v?"#e0f6e5":"#efbd76",1);
+ const pos=p(x+.5,z+.5,.45);ctx.beginPath();ctx.arc(...pos,7,0,Math.PI*2);ctx.fillStyle="#b6ffda";ctx.fill();
+ $("step").max=r.events.length-1;$("step").value=i;
+ $("info").textContent=r.case+" · Step "+i+"/"+r.moves+" · Discovered "+[...known.values()].filter(Boolean).length+"/"+r.reachable+" reachable cells · "+(i===r.events.length-1?r.status:"investigating");
+}
+function stop(){clearInterval(timer);timer=null;$("play").textContent="Play"}
+function advance(){if(i>=data[ci].events.length-1){stop();return}i++;draw()}
+$("play").onclick=()=>{if(timer){stop();return}if(i===data[ci].events.length-1)i=0;draw();$("play").textContent="Pause";timer=setInterval(advance,+$("speed").value)};
+$("speed").onchange=()=>{if(timer){stop();$("play").click()}};
+$("cases").onchange=()=>{stop();ci=+$("cases").value;i=0;draw()};
+$("step").oninput=()=>{stop();i=+$("step").value;draw()};
+$("prev").onclick=()=>{stop();i=Math.max(0,i-1);draw()};$("next").onclick=()=>{stop();advance()};
+$("left").onclick=()=>{a-=.3;draw()};$("right").onclick=()=>{a+=.3;draw()};$("truth").onchange=draw;window.addEventListener("resize",draw);draw();
+</script></html>
