@@ -1,0 +1,84 @@
+{
+  "id": "offset-terrace-001",
+  "status": "synthetic_proposed",
+  "bounds": {
+    "x0": 0,
+    "z0": 0,
+    "x1": 24,
+    "z1": 24
+  },
+  "metrics": {
+    "capsule_radius_m": {
+      "value": 0.35
+    },
+    "step_up_m": {
+      "value": 0.36
+    },
+    "step_down_m": {
+      "value": 0.35
+    },
+    "min_clear_width_m": {
+      "value": 2.7
+    }
+  },
+  "fixed": [
+    {
+      "id": "court",
+      "kind": "slab",
+      "x0": 0,
+      "z0": 0,
+      "x1": 24,
+      "z1": 24,
+      "y0": 0,
+      "top": 0,
+      "role": "floor"
+    },
+    {
+      "id": "terrace",
+      "kind": "slab",
+      "x0": 14,
+      "z0": 2,
+      "x1": 22,
+      "z1": 8,
+      "y0": 0,
+      "top": 0.8571,
+      "role": "terrace"
+    }
+  ],
+  "protected": {
+    "x0": 5,
+    "z0": 10,
+    "x1": 12,
+    "z1": 17
+  },
+  "anchors": [
+    {
+      "id": "start",
+      "x": 3,
+      "z": 20,
+      "y": 0
+    },
+    {
+      "id": "destination",
+      "x": 18,
+      "z": 5,
+      "y": 0.8571
+    }
+  ],
+  "rules": {
+    "maxRampGrade": 0.125,
+    "minWidth": 2.7,
+    "stairFree": true,
+    "maxSolids": 2000
+  },
+  "perturbation": {
+    "terrace": {
+      "x0": 14,
+      "z0": 2,
+      "x1": 22,
+      "z1": 8,
+      "top": 1.2
+    },
+    "destinationY": 1.2
+  }
+}
