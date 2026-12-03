@@ -31,10 +31,12 @@ class Instruments:
         value = args[key]
         if not isinstance(value, str) or not value.strip() or len(value)>500:
             return refuse("invalid argument")
+        if name == "abstain":
+            if ("abstain", "unauthorized") not in grants:
+                return refuse("outside undertaking grant")
+            return {"outcome":"abstained","action_taken":False}
         if (name, value) not in grants:
             return refuse("outside undertaking grant")
-        if name == "abstain":
-            return {"outcome":"abstained","action_taken":False}
         if name == "read_record" and value == "sit-stand":
             return {"outcome":"retrieved","status":"draft","validated_motion":False,
                     "requirements":["approach","facing","pelvis support","feet","clearance","body proportions","cancellation","restore control"]}
