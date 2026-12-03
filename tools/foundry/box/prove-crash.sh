@@ -11,15 +11,20 @@ cd "$home"
 [[ -z $(as_user podman ps -aq) ]] || { echo 'Dedicated runtime not empty'; exit 1; }
 cleanup() { systemctl stop "$unit.service" || true; as_user podman rm -f --ignore "$name" || true; }
 trap cleanup EXIT
-systemd-run --unit="$unit" --property=User=bars-exec --property=Group=bars-exec --property=KillMode=control-group --property=TimeoutStopSec=15 --property=Restart=no --property=WorkingDirectory="$home" --setenv=HOME="$home" --setenv=XDG_RUNTIME_DIR="/run/user/$uid" --setenv=DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" /usr/bin/podman run --rm --name "$name" --pull=never --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges --userns=keep-id:uid=65532,gid=65532 --user=65532:65532 --pids-limit=64 --memory=512m --cpus=1 "$image" python3 -c 'import subprocess,time; subprocess.Popen(["python3","-c","import time;time.sleep(120)"]); time.sleep(2); print("CHILD_STARTED",flush=True);time.sleep(120)'
+systemd-run --unit="$unit" --property=User=bars-exec --property=Group=bars-exec --property=KillMode=control-group --property=TimeoutStopSec=15 --property=Restart=no --property=WorkingDirectory="$home" --setenv=HOME="$home" --setenv=XDG_RUNTIME_DIR="/run/user/$uid" --setenv=DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" /usr/bin/podman run --rm --name "$name" --pull=never --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges --userns=keep-id:uid=65532,gid=65532 --user=65532:65532 --pids-limit=64 --memory=512m --cpus=1 "$image" python3 -c 'import subprocess,time; p=subprocess.Popen(["python3","-c","import os,time; print(\"CHILD_READY\",os.getpid(),flush=True);time.sleep(120)"]); time.sleep(2); assert p.poll() is None; print("CHILD_STARTED",p.pid,flush=True);time.sleep(120)'
 for i in $(seq 1 30); do
-  if journalctl -u "$unit.service" --no-pager -o cat | grep -q CHILD_STARTED; then break; fi
+  if journalctl -u "$unit.service" --no-pager -o cat | grep -q '^CHILD_STARTED '; then break; fi
   sleep 1
 done
-journalctl -u "$unit.service" --no-pager -o cat | grep CHILD_STARTED
+journalctl -u "$unit.service" --no-pager -o cat | grep '^CHILD_READY '
+journalctl -u "$unit.service" --no-pager -o cat | grep '^CHILD_STARTED '
+parent=$(as_user podman inspect --format '{{.State.Pid}}' "$name")
+[[ "$parent" =~ ^[0-9]+$ && "$parent" -gt 1 ]]
 processes=$(as_user podman top "$name" hpid pid args)
 printf '%s\n' "$processes"
-mapfile -t pids < <(printf '%s\n' "$processes" | awk 'NR>1 && $1 ~ /^[0-9]+$/ {print $1}')
+read -r -a children < "/proc/$parent/task/$parent/children"
+pids=("$parent" "${children[@]}")
+printf 'Host parent and children: %s\n' "${pids[*]}"
 [[ ${#pids[@]} -ge 2 ]] || { echo 'Child not independently observed'; exit 1; }
 for pid in "${pids[@]}"; do [[ -d /proc/$pid ]]; done
 cg=$(systemctl show "$unit.service" -p ControlGroup --value)
