@@ -5,7 +5,11 @@
 <title>Cultivation Cardcraft</title>
 <!-- Cultivation Cardcraft 001 (store record cultivation-cardcraft-art-direction-001). Standalone: no world, no wallet.
      ?frame=1..6 opens one storyboard frame on a fixture; ?frame=7 is the moment after the BAR is kept. No ?frame plays
-     from the start and keeps a save in this browser. -->
+     from the start and keeps a save in this browser.
+     Cardcraft 002: saves under cultivation-cardcraft-v3. A v2 save (Cardcraft 001, same browser and same site) is
+     copied in once and upgraded; the v2 key is only read, never written, so the 001 page keeps its own save.
+     ?frame=8 Done for now, 9 the creations list, 10 the thread, 11 a quest draft, 12 the thread with two quests.
+     ?adapter=echo mounts with a fixture returnTo and shows what onExit hands back (contract check, no world). -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Marcellus&family=Caveat:wght@500&display=swap">
 <link rel="stylesheet" href="../../ui/tokens.css">
@@ -15,8 +19,8 @@
 <script type="module">
 import * as C from './core.js'
 import { mount } from './cardcraft.js'
-const ME = 'fixture-player', KEY = 'cultivation-cardcraft-v2'
-const q = new URLSearchParams(location.search), frame = Number(q.get('frame')) || 0
+const ME = 'fixture-player', KEY = 'cultivation-cardcraft-v3', OLD = 'cultivation-cardcraft-v2'
+const q = new URLSearchParams(location.search), frame = Number(q.get('frame')) || 0, echo = q.get('adapter') === 'echo'
 const table = await (await fetch('../../calrunia/move-table.json')).json()
 const store0 = () => C.newStore({ ownerId: ME, moveTable: table })
 let store, view = {}
@@ -24,15 +28,26 @@ const get = (k) => { try { return localStorage.getItem(k) } catch { return null 
 const put = (k, x) => { try { localStorage.setItem(k, x) } catch {} }
 
 if (frame) { ({ store, view } = storyboard(frame)) }
-else { try { store = C.load(get(KEY), ME) } catch { store = store0() }; const last = Object.keys(store.creations).slice(-1)[0]; if (last) view = { creationId: last, scene: 'want' } }
+else {
+  let from = null
+  try { store = C.load(get(KEY), ME); from = 'v3' } catch {
+    try { store = C.load(get(OLD), ME); from = 'v2'; put(KEY, C.save(store)) } catch { store = store0() }
+  }
+  window.cardcraftSaveFrom = from
+  view = Object.keys(store.creations).length ? { scene: 'list' } : {}
+}
+const returnTo = echo ? { scene: 'fixture-scene', pose: 'kneel', camera: [2, 1.6, 4], target: 'seed-bed', hand: 'empty' } : null
+const exits = []
 
 const ui = mount(document.getElementById('app'), {
-  actor: ME, storyboard: !!frame, view,
+  actor: ME, storyboard: !!frame, view, returnTo, campaign: null,
+  now: () => new Date().toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }),
+  onExit: echo ? (p) => { exits.push(p); document.getElementById('app').replaceChildren(Object.assign(document.createElement('pre'), { className: 'echo', textContent: 'Adapter contract check, no world attached. onExit received:\n' + JSON.stringify(p, null, 2) })); return true } : null,
   getStore: () => store,
   setStore: (s) => { store = s; if (!frame) put(KEY, C.save(s)) },
   onDraw: (v) => { document.body.dataset.scene = v.scene },
 })
-window.cardcraft = { get store() { return store }, ui }
+window.cardcraft = { get store() { return store }, ui, exits }
 
 // The storyboard fixture. Agent-drafted words, marked on the page; the feelings, domains and moves are the record's.
 function storyboard(f) {
@@ -58,7 +73,23 @@ function storyboard(f) {
   must(C.report(s, ME, id, rd, { observation: text, satisfied: ['wood:delighted'], dissatisfied: ['metal:overwhelmed'], outcome: 'shift_confirmed' }, k()))
   if (f === 6) return { store: s, view: { creationId: id, scene: 'bar' } }
   must(C.saveBar(s, ME, id, rd, { confirm: true }, k()))
-  return { store: s, view: { creationId: id, scene: 'bar' } }
+  if (f === 7) return { store: s, view: { creationId: id, scene: 'bar' } }
+  // Second round, canonical practice, kept: two BARs in one session.
+  const rd2 = must(C.startRound(s, ME, id, 'metal_wood', null, k())).roundId
+  must(C.report(s, ME, id, rd2, { observation: 'Asking one neighbour first is enough to start.', satisfied: ['earth:peace'], dissatisfied: [], outcome: 'partial' }, k()))
+  must(C.saveBar(s, ME, id, rd2, { confirm: true }, k()))
+  if (f === 8) return { store: s, view: { creationId: id, scene: 'done', from: 'bar' } }
+  must(C.endSession(s, ME, id, { synthesis: 'It gets lighter when it stops resting on me.', next: 'Ask Dana to co-host', at: 'Dec 2, 2026, 7:40 PM' }, k()))
+  const child = must(C.createCreation(s, ME, { title: 'Ask Dana to co-host', parentId: id }, k())).id
+  must(C.endSession(s, ME, child, {}, k()))
+  if (f === 9) return { store: s, view: { scene: 'list' } }
+  if (f === 10) return { store: s, view: { creationId: id, scene: 'thread' } }
+  const bars = Object.keys(s.bars)
+  if (f === 11) return { store: s, view: { creationId: id, scene: 'quest', questFrom: 'thread', draft: { quest: { sourceKind: 'aligned_action', goal: 'Host the first street supper with a co-host', criterion: 'Six neighbours sit down to eat on the corner', moveType: 'showUp', domain: 'DIRECT_ACTION', bars, relatesTo: null } } } }
+  const q1 = must(C.draftQuest(s, ME, id, { confirm: true, goal: 'Host the first street supper with a co-host', criterion: 'Six neighbours sit down to eat on the corner', moveType: 'showUp', domain: 'DIRECT_ACTION', sourceKind: 'aligned_action', sourceBarIds: bars }, k())).questId
+  must(C.draftQuest(s, ME, id, { confirm: true, goal: 'Learn the names of the people on my block', criterion: 'I can greet ten neighbours by name', moveType: 'openUp', domain: 'RAISE_AWARENESS', sourceKind: 'reservation', sourceBarIds: [bars[0]], relatesTo: q1 }, k()))
+  must(C.endSession(s, ME, id, {}, k()))
+  return { store: s, view: { creationId: id, scene: 'thread' } }
 }
 </script>
 </body></html>
