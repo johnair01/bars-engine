@@ -124,6 +124,33 @@
         "no claim on a ticket"
       ],
       "spec": ".specify/specs/foundry-bridge-004/spec.md"
+    },
+    "instrument-use": {
+      "id": "foundry/instrument-use@1",
+      "title": "Bounded synthetic evidence check",
+      "entry": "tools/foundry/ops/instrument_receipt.py",
+      "entryFunction": "execute",
+      "undertakings": [
+        "fertilization"
+      ],
+      "needs": [
+        "python3",
+        "local Ollama",
+        "qwen2.5:7b"
+      ],
+      "limits": {
+        "budgetSeconds": 200,
+        "modelCalls": 1,
+        "maxOutputTokens": 120
+      },
+      "doesNot": [
+        "no arbitrary command",
+        "no production write",
+        "no model-selected grants",
+        "no claim on a ticket"
+      ],
+      "spec": ".specify/specs/foundry-instrument-use/spec.md",
+      "activation": "pending trusted installer and worker integration"
     }
   }
 }
