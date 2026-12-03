@@ -63,7 +63,13 @@ export async function POST(req: NextRequest) {
       if (action === 'claim') {
         const claimant = drawerCaller(body) || 'box-broker'
         const job = await claimNextExecution(db, { claimant, now: new Date() })
-        return NextResponse.json({ ok: true, job }, { headers: NO_STORE })
+        if (!job) return NextResponse.json({ ok: true, job: null }, { headers: NO_STORE })
+        // Exactly the claim drawer shape the broker's transport binds: id, claimedBy, attempts and the
+        // basis (the request as stored plus its fingerprint), so its receipt binds the same evidence.
+        return NextResponse.json({ ok: true, job: {
+          id: job.id, claimedBy: job.claimedBy, attempts: job.attempts,
+          basis: { request: job.request, fingerprint: job.fingerprint },
+        } }, { headers: NO_STORE })
       }
       if (action === 'heartbeat') {
         const claimant = drawerCaller(body) || 'box-broker'
