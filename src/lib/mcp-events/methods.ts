@@ -11,7 +11,7 @@ import { db } from '@/lib/db'
 import {
   EVENTS_EXTENSION, EVENT_CATALOG, argumentFault, callbackUrlFault, filtersFrom, secretFault, subscriptionFault,
 } from './policy'
-import { createSubscription, listSubscriptions, revokeSubscription, subscriptionIdentity } from './store'
+import { createSubscription, listSubscriptions, revokeSubscription, subscriptionIdentity, reserveVerification } from './store'
 import { verifyCallback } from './deliver'
 
 type RpcId = string | number | null | undefined
@@ -45,6 +45,7 @@ export async function eventsMethod(
   missing: number,
   caller: EventsCaller,
   deps: {
+    reserve?: typeof reserveVerification
     verify?: typeof verifyCallback
     listSubscriptions?: typeof listSubscriptions
     createSubscription?: typeof createSubscription
@@ -79,6 +80,7 @@ export async function eventsMethod(
       const keyFault = secretFault(delivery.secret)
       if (urlFault || keyFault) return rpcError(id, -32602, urlFault ?? keyFault ?? 'Bad delivery', missing)
 
+      if (!(await (deps.reserve ?? reserveVerification)(db, caller.clientId))) return rpcError(id, -32000, 'Verification budget exhausted; retry next minute', 429)
       const subscriptionId = 'sub_' + subscriptionIdentity(caller.clientId, delivery.url, name, params.arguments).slice(0, 40)
       const check = await (deps.verify ?? verifyCallback)({ url: delivery.url, secret: delivery.secret, subscriptionId })
       if (!check.ok) {
