@@ -28,6 +28,7 @@ import { createHash } from 'node:crypto'
 import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
 import { closeTicket, steerTicket } from '@/lib/work/queue'
 import { postChatTicket } from '@/lib/work/chat-ticket'
+import { storedRoute } from '@/lib/work/lanes'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
 import { findDocs, findResearch, latestDoc, listResearchReferences } from '@/lib/board/store'
 import type { DocMatch } from '@/lib/board/find-docs'
@@ -469,7 +470,8 @@ const TOOLS = [
     description: 'The same move as the harbour page\'s lantern drag (POST /api/work/:id/steer), written to the store at '
       + 'once: send a ready or held ticket to the lane `lane` (claude, freebuff, deepai), or pass `hold` to hold it back. '
       + 'A claimed ticket is its crew\'s and is refused, and so is a lane whose lamp is out: hold the ticket or send it '
-      + 'to a lit lane.',
+      + 'to a lit lane. A design or picture ticket is refused deepai. A ticket with required lanes then requires the lane '
+      + 'it is steered to, alone.',
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' },
@@ -588,6 +590,8 @@ const TOOLS = [
         source: { type: 'string', description: 'Where he said it: the thread or chat and the message id.' },
         at: { type: 'string', description: 'When he said it, ISO 8601. Defaults to now.' },
         lanes: { type: 'array', items: { type: 'string' }, description: 'The lanes in order; default claude (Freebuff takes work only by a steer).' },
+        laneMode: { type: 'string', enum: ['prefer', 'require'], description: 'prefer (default): the lanes are a preference and a full or dry order overflows to the shortest lit deck. require: only these lanes; a full or dry one keeps the ticket waiting, ready, in its deck, and it never overflows.' },
+        kind: { type: 'string', enum: ['design', 'picture', 'build'], description: 'The kind of work, named outright. Omit it to infer the kind from the title and brief. Design and picture work never enter deepai.' },
         by: { type: 'string', description: 'The session posting it.' },
       },
       required: ['title', 'brief', 'ruling', 'source'],
@@ -1104,15 +1108,16 @@ async function listTickets(args: Record<string, unknown>): Promise<ToolResult> {
   const lane = typeof args.lane === 'string' && args.lane ? args.lane : undefined
   const state = typeof args.state === 'string' && args.state ? args.state : undefined
   const tickets = await db.workTicket.findMany({ where: { lane, state }, orderBy: { createdAt: 'desc' }, take: 100,
-    select: { id: true, title: true, lane: true, lanes: true, state: true, claimedBy: true, attempts: true, result: true, createdAt: true } })
-  return ok({ board: 'council', tickets })
+    select: { id: true, title: true, lane: true, lanes: true, state: true, claimedBy: true, attempts: true, result: true, createdAt: true, basis: true } })
+  // Each ticket carries its route (requested lanes, effective lane, kind, reason) when one was kept; the rest of basis stays out.
+  return ok({ board: 'council', tickets: tickets.map(({ basis, ...t }) => ({ ...t, route: storedRoute(basis) })) })
 }
 
 async function steerTool(args: Record<string, unknown>): Promise<ToolResult> {
   if (typeof args.id !== 'string' || typeof args.lane !== 'string') return bad('steer_ticket needs id and lane')
   const r = await steerTicket(db, args.id, args.lane, 'mcp')
   if (!r.ok) return bad(r.error)
-  return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes } })
+  return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes, route: storedRoute(r.ticket.basis) } })
 }
 
 async function farmWorldTool(name: string, args: Record<string, unknown>): Promise<ToolResult> {
@@ -1292,7 +1297,7 @@ async function putContentTool(args: Record<string, unknown>): Promise<ToolResult
 async function postTicketTool(args: Record<string, unknown>): Promise<ToolResult> {
   try {
     const r = await postChatTicket(db, args)
-    return r.ok ? ok({ board: 'council', ticket: { id: r.id, lane: r.lane, state: r.state } }) : bad(r.error)
+    return r.ok ? ok({ board: 'council', ticket: { id: r.id, lane: r.lane, state: r.state, lanes: r.lanes, route: r.route } }) : bad(r.error)
   } catch (e) { return bad(errText(e)) }
 }
 

@@ -130,6 +130,12 @@ export type TicketKind = 'picture' | 'design' | 'build'
 const PICTURE = /\b(robe|skirt|hem|tuck|regalia|garment|cloth|drape|gait|rig(ging)?|retarget|animation|animate|mocap|shader|texture|render|stills?|film|look row|picture|screenshot|magenta|band|mesh|glb|blender|cultivation figure|walk cycle)\b/i
 const DESIGN = /\b(fate[- ]clearing|design question|which (option|face)|decide|ruling|ontology|mechanic|should we|six[- ]face pass|council read|intake)\b/i
 /**
+ * Audit and review work reads as design too (2026-12-03, lane-routing-semantics): "Worlding Review 001 — Pipeline
+ * Inheritance" asked for a design audit, matched no keyword above, and was routed into DeepAI as a build. Only the title is
+ * read for these words, so a build brief that mentions a review in passing stays a build.
+ */
+const REVIEW_TITLE = /\b(review|audit|spec kit|design)\b/i
+/**
  * A board answer's ticket is titled with the question Wendell answered ("Ship the farm: seed parcels on the post...",
  * "Is this the pearl and rings you meant?"), so the keyword tests above never fire on it. Found 2026-11-23: six such
  * tickets (farm-parcel-on-post-look-2, cd-intake-art-1, bar-two-sides-sheet-look-2, ch1-open-date-1...) read as
@@ -141,18 +147,101 @@ export function ticketKind(title: string, brief = '', rows: string[] = []): Tick
   if (rows.some(r => LOOK_ROW.test(r))) return 'picture'
   const text = `${title}\n${brief}`
   if (PICTURE.test(title) || (PICTURE.test(text) && /\b(look|render|picture|still|film|screenshot)\b/i.test(text))) return 'picture'
-  if (DESIGN.test(title) || rows.length) return 'design'
+  if (DESIGN.test(title) || REVIEW_TITLE.test(title) || rows.length) return 'design'
   return 'build'
 }
 /** Lanes a kind of ticket may not enter: DeepAI takes only plain builds. */
 export const kindBars = (kind: TicketKind): string[] => (kind === 'build' ? [] : ['deepai'])
 
-export type RouteReason = 'order' | 'ceiling'
+export const TICKET_KINDS: readonly TicketKind[] = ['design', 'picture', 'build']
+export function isTicketKind(v: unknown): v is TicketKind {
+  return typeof v === 'string' && (TICKET_KINDS as readonly string[]).includes(v)
+}
+
+/**
+ * How a ticket's lanes are read (lane-routing-semantics, 2026-12-03). 'prefer' is the old meaning and stays the default:
+ * the lanes are an order of preference, and when every one is dry or at the ceiling the ticket overflows to the lit lane
+ * with the shortest deck. 'require' means only those lanes: a full or dry required lane keeps the ticket ready in its
+ * own deck, where it waits for a slot or the lamp, and it never overflows, is never handed on by a dry lane to a lane it
+ * did not name, and never falls back to a lane outside the list.
+ */
+export type LaneMode = 'prefer' | 'require'
+export const LANE_MODES: readonly LaneMode[] = ['prefer', 'require']
+
+export type RouteReason =
+  | 'order'          // prefer: the first lane in the order that is lit and under the ceiling
+  | 'ceiling'        // prefer: every lane in the order was dry or full; the lit lane with the shortest deck took it
+  | 'fallback'       // prefer: no lane was lit at all; the last lit-or-last lane of the order holds it until a lamp
+  | 'required'       // require: the first required lane that is lit and under the ceiling
+  | 'required-full'  // require: every lit required lane is at the ceiling; it waits ready in the first lit one
+  | 'required-dry'   // require: every required lane's lamp is out; it waits ready in the first one for the lamp
 
 /** Why a lane got the ticket: the next one in his order with room, or the ceiling picked the shortest deck. */
 export interface Route {
   lane: string
   reason: RouteReason
+}
+
+/** What a ticket asked for and what it got, kept on basis.route and returned by the API and the MCP tools. */
+export interface RouteRecord {
+  requested: string[]
+  mode: LaneMode
+  kind: TicketKind
+  kindSource: 'explicit' | 'inferred'
+  effective: string
+  reason: RouteReason | 'steered'
+  at: string
+}
+
+/** basis.route as it was stored, or null for a ticket made before routes were recorded. */
+export function storedRoute(basis: unknown): RouteRecord | null {
+  const r = (basis as { route?: unknown } | null)?.route as Partial<RouteRecord> | undefined
+  return r && typeof r === 'object' && typeof r.effective === 'string' ? (r as RouteRecord) : null
+}
+
+/** The ticket's kind: the one stored on its route, else inferred from title, brief and rows as before. */
+export function kindOf(t: { title: string; brief: string; basis: unknown }): TicketKind {
+  const r = storedRoute(t.basis)
+  if (r && isTicketKind(r.kind)) return r.kind
+  return ticketKind(t.title, t.brief, ((t.basis as { rows?: string[] } | null)?.rows) ?? [])
+}
+
+/** Lanes that only receive a ticket when they are the whole order: the closing lever's, the box's and Freebuff's. */
+const SOLO_ONLY = ['zo', CALRUNIAN_LANE, FREEBB_LANE]
+
+/**
+ * Check a ticket's routing request before anything is written. Unknown lanes, an unknown mode or kind, and a required
+ * list that leaves nothing the kind may enter are refused with a reason; nothing is quietly replaced by Claude. With no
+ * mode and no kind the answer is exactly the old behaviour (preferred lanes, inferred kind, a barred-only list sent to
+ * Claude).
+ */
+export function checkRouteRequest(input: { lanes?: unknown; laneMode?: unknown; kind?: unknown },
+  title: string, brief: string, rows: string[] = []):
+  { ok: true; lanes: Lane[]; mode: LaneMode; kind: TicketKind; kindSource: 'explicit' | 'inferred' } | { ok: false; error: string } {
+  const mode = input.laneMode ?? 'prefer'
+  if (!LANE_MODES.includes(mode as LaneMode)) return { ok: false, error: `laneMode must be one of ${LANE_MODES.join(', ')}` }
+  if (input.kind != null && input.kind !== '' && !isTicketKind(input.kind))
+    return { ok: false, error: `kind must be one of ${TICKET_KINDS.join(', ')}` }
+  // Preferred lanes keep the old leniency (an unknown name is dropped, an empty list means DEFAULT_LANES), so an existing
+  // client that names a lane this server lacks still gets its ticket. A required list is read strictly.
+  if (mode === 'require') {
+    if (!Array.isArray(input.lanes)) return { ok: false, error: 'laneMode require needs lanes: the lanes the ticket must stay in' }
+    const unknown = input.lanes.filter(l => !isLane(l))
+    if (unknown.length) return { ok: false, error: `unknown lane ${JSON.stringify(unknown[0])}: lanes are ${LANES.join(', ')}` }
+  }
+  const explicit = isTicketKind(input.kind)
+  const kind = explicit ? (input.kind as TicketKind) : ticketKind(title, brief, rows)
+  let lanes = cleanLanes(input.lanes)
+  if (mode === 'require') {
+    if (!(input.lanes as unknown[]).length) return { ok: false, error: 'laneMode require needs lanes: the lanes the ticket must stay in' }
+    const barred = kindBars(kind)
+    const kept = lanes.filter(l => !barred.includes(l))
+    if (!kept.length) return { ok: false, error: `a ${kind} ticket may not enter ${lanes.join(', ')}; require a lane it may enter` }
+    if (kept.length > 1 && kept.some(l => SOLO_ONLY.includes(l)))
+      return { ok: false, error: `${kept.filter(l => SOLO_ONLY.includes(l)).join(', ')} may only be required alone` }
+    lanes = kept
+  }
+  return { ok: true, lanes, mode: mode as LaneMode, kind, kindSource: explicit ? 'explicit' : 'inferred' }
 }
 
 /**
@@ -166,8 +255,20 @@ export interface Route {
  */
 export function routeLane(
   lanes: string[], lit: Set<string>, depth: Record<string, number>, ceiling = DECK_CEILING, kind: TicketKind = 'build',
+  mode: LaneMode = 'prefer',
 ): Route | null {
   const barred = kindBars(kind)
+  if (mode === 'require') {
+    // Required lanes: never overflow, never a lane outside the list, never a barred lane (checkRouteRequest refuses a
+    // list that leaves none). A full or dry lane keeps the ticket ready in its deck; the reason says which.
+    const order = lanes.filter(l => !barred.includes(l))
+    if (!order.length) return null
+    const room = order.find(l => lit.has(l) && (depth[l] ?? 0) < ceiling)
+    if (room) return { lane: room, reason: 'required' }
+    const litFull = order.find(l => lit.has(l))
+    if (litFull) return { lane: litFull, reason: 'required-full' }
+    return { lane: order[0], reason: 'required-dry' }
+  }
   if (barred.length) {
     lanes = lanes.filter(l => !barred.includes(l))
     // A picture or design ticket that named only DeepAI goes to Claude, the lane with a browser and a face to look.

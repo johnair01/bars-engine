@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client'
-import { DRY_MS, firstLitLane, isLane, LANES, LANE_WORKERS, CAP_LIVE_MS, FREEBB_LANE, leaseMs, MAX_DRY_MS, routeLane, ticketKind, kindBars } from './lanes'
+import { DRY_MS, firstLitLane, isLane, LANES, LANE_WORKERS, CAP_LIVE_MS, FREEBB_LANE, leaseMs, MAX_DRY_MS, routeLane, kindBars,
+  checkRouteRequest, kindOf, storedRoute, type RouteRecord } from './lanes'
 import type { TicketDraft } from './ticket'
 import { fileStall } from './stall'
 
@@ -22,25 +23,44 @@ export async function laneDepth(db: Db): Promise<Record<string, number>> {
   return Object.fromEntries(rows.map(r => [r.lane, r._count._all]))
 }
 
+/** A routing request refused before anything was written: an unknown required lane, mode or kind, or a barred lane. */
+export class RouteRequestError extends Error {}
+
 /**
- * Put a ticket in the queue: into the first lane of its order that is lit and under the ceiling, else the
- * lit lane with the shortest deck. A second push of the same answer is a no-op.
+ * Put a ticket in the queue. Preferred lanes (the default): the first lane of its order that is lit and under the
+ * ceiling, else the lit lane with the shortest deck. Required lanes: only those lanes, waiting ready in a full or dry one.
+ * What it asked for, what it got and why are kept on basis.route. A second push of the same answer is a no-op.
  */
 export async function pushTicket(db: Db, t: TicketDraft) {
+  const req = checkRouteRequest({ lanes: t.lanes, laneMode: t.laneMode, kind: t.kind }, t.title, t.brief, t.basis?.rows ?? [])
+  if (!req.ok) throw new RouteRequestError(req.error)
+  const { kind, mode } = req
+  const requested = [...t.lanes]
   const dry = await dryLanes(db)
   const lit = new Set(LANES.filter(l => !dry.has(l)))
-  const kind = ticketKind(t.title, t.brief, t.basis?.rows ?? [])
   // Picture builds and design questions never enter DeepAI (it timed out on 43 of 48, 2026-11-21); the stored order drops it.
-  const order = kindBars(kind).length ? (t.lanes.filter(l => !kindBars(kind).includes(l)).length ? t.lanes.filter(l => !kindBars(kind).includes(l)) : ['claude' as const]) : t.lanes
-  t = { ...t, lanes: order }
-  const lane = routeLane(t.lanes, lit, await laneDepth(db), undefined, kind)?.lane ?? firstLitLane(t.lanes, dry)
+  // A preferred order that named only DeepAI goes to Claude, as before; a required one was refused above.
+  const kept = req.lanes.filter(l => !kindBars(kind).includes(l))
+  const order = kept.length ? kept : ['claude' as const]
+  const routed = routeLane(order, lit, await laneDepth(db), undefined, kind, mode)
+  // No lane lit at all: the old fallback (first lit, else last, of the order), but never into a lane the order may only
+  // name alone. Found 2026-12-03: a design ticket ordered [claude, freebuff] with Claude dry fell back into Freebuff.
+  const fenced = order.length > 1 ? order.filter(l => l !== 'zo' && l !== FREEBB_LANE) : order
+  const lane = routed?.lane ?? firstLitLane(fenced.length ? fenced : order, dry)
   const existing = await db.workTicket.findUnique({ where: { sourceKey: t.sourceKey } })
   if (existing) return { ticket: existing, created: false }
+  const route: RouteRecord = { requested, mode, kind, kindSource: req.kindSource, effective: lane,
+    reason: routed?.reason ?? 'fallback', at: new Date().toISOString() }
   const ticket = await db.workTicket.create({
-    data: { sourceKey: t.sourceKey, title: t.title, brief: t.brief, basis: t.basis as object, lanes: t.lanes, lane,
-      ...(t.state === 'held' ? { state: 'held' } : {}) },
+    data: { sourceKey: t.sourceKey, title: t.title, brief: t.brief, basis: { ...(t.basis as object), route } as object,
+      lanes: order, lane, ...(t.state === 'held' ? { state: 'held' } : {}) },
   })
   return { ticket, created: true }
+}
+
+/** The routing a ticket carries, as the API and the MCP tools return it: null for a ticket made before routes were kept. */
+export function routeOf(t: { basis: unknown }) {
+  return storedRoute(t.basis)
 }
 
 /** A ticket claimed this many times without ever being closed stops coming back: it is held with a reason instead. */
@@ -180,10 +200,23 @@ export async function steerTicket(db: Db, id: string, to: string, by: string, no
   // hand) with nothing said: setLaneDry moves only the tickets already there (2026-12-02, hole 7).
   if (to !== 'hold' && (await dryLanes(db, now)).has(to))
     return { ok: false as const, status: 409, error: `The ${to} lane's lamp is out, so the ticket would wait there with nothing said. Steer it to a lit lane, or hold it.` }
-  const basis = { ...((t.basis ?? {}) as object), steered: { to, by, at: now.toISOString(), from: t.lane } }
+  // A design or picture ticket may not be steered into DeepAI either (lane-routing-semantics): the kind bar holds in
+  // every path, and no override of it exists. Ask for a build ticket instead if the work really is a plain build.
+  const kind = kindOf(t)
+  if (to !== 'hold' && kindBars(kind).includes(to))
+    return { ok: false as const, status: 409, error: `A ${kind} ticket may not enter the ${to} lane. Steer it to a lane that can do ${kind} work, or hold it.` }
+  const prior = storedRoute(t.basis)
+  // A steer is the one documented way past a required list: he (or the council) names the lane, so the ticket now
+  // requires that lane alone and still never overflows. A preferred ticket keeps its other lanes after the new one,
+  // without the lanes its kind may not enter.
+  const lanes = to === 'hold' ? t.lanes
+    : prior?.mode === 'require' ? [to]
+    : [to, ...t.lanes.filter(l => l !== to && !kindBars(kind).includes(l))]
+  const route = prior && to !== 'hold' ? { ...prior, effective: to, reason: 'steered' as const, at: now.toISOString() } : prior
+  const basis = { ...((t.basis ?? {}) as object), ...(route ? { route } : {}), steered: { to, by, at: now.toISOString(), from: t.lane } } as unknown as Prisma.InputJsonValue
   const data: Prisma.WorkTicketUpdateInput = to === 'hold'
     ? { state: 'held', claimedBy: null, leaseUntil: null, basis }
-    : { state: 'ready', lane: to, lanes: [to, ...t.lanes.filter(l => l !== to)], claimedBy: null, leaseUntil: null, basis }
+    : { state: 'ready', lane: to, lanes, claimedBy: null, leaseUntil: null, basis }
   const ticket = await db.workTicket.update({ where: { id }, data })
   return { ok: true as const, ticket }
 }
@@ -246,12 +279,15 @@ export async function setLaneDry(db: Db, lane: string, dry: boolean, note: strin
   if (!dry) return { lane, dry, moved: 0 }
   await returnLapsed(db, now)
   const out = await dryLanes(db, now)
-  const ready = await db.workTicket.findMany({ where: { lane, state: 'ready' }, select: { id: true, lanes: true } })
+  const ready = await db.workTicket.findMany({ where: { lane, state: 'ready' },
+    select: { id: true, lanes: true, title: true, brief: true, basis: true } })
   let moved = 0
   for (const t of ready) {
     // Freebuff is left out of the hand-on: its work is pulled only from that environment (2026-12-02), so a dry lane
-    // ahead of it must not pass work into it.
-    const after = t.lanes.slice(t.lanes.indexOf(lane) + 1).filter(l => !out.has(l) && l !== FREEBB_LANE)
+    // ahead of it must not pass work into it. A lane the ticket's kind may not enter is left out too, and a required
+    // ticket's lanes are its required list, so it is only ever handed to another lane it required.
+    const barred = kindBars(kindOf(t))
+    const after = t.lanes.slice(t.lanes.indexOf(lane) + 1).filter(l => !out.has(l) && l !== FREEBB_LANE && !barred.includes(l))
     if (!after.length) continue
     await db.workTicket.update({ where: { id: t.id }, data: { lane: after[0] } })
     moved++

@@ -4,7 +4,7 @@ vi.mock('server-only', () => ({}))
 const dbm = vi.hoisted(() => ({ workTicket: { findMany: vi.fn(), update: vi.fn() } }))
 vi.mock('@/lib/db', () => ({ db: dbm }))
 
-import { GET, PATCH } from '../route'
+import { GET, PATCH, POST } from '../route'
 
 const get = (query: string) => ({
   nextUrl: { searchParams: new URLSearchParams(query) },
@@ -58,5 +58,21 @@ describe('PATCH /api/work/tickets', () => {
   it('refuses a link that is not a github pull request, and a caller without the token', async () => {
     expect((await PATCH(patch({ rows: ['a'], draft: { url: 'https://example.com/x' } }))).status).toBe(400)
     expect((await PATCH(patch({ rows: ['a'], draft: { url: 'https://github.com/a/b/pull/1' } }, 'wrong'))).status).toBe(401)
+  })
+})
+
+describe('POST /api/work/tickets routing request', () => {
+  const post = (body: unknown) => ({ headers: new Headers({ authorization: 'Bearer menu' }), json: async () => body }) as never
+  const base = { sourceKey: 'x', title: 'Build it', brief: 'b' }
+  beforeEach(() => { vi.resetAllMocks(); process.env.COUNCIL_MENU_TOKEN = 'menu' })
+
+  it('refuses a bad laneMode, kind or required lane with 400 and writes nothing', async () => {
+    for (const extra of [{ laneMode: 'must' }, { kind: 'art' }, { laneMode: 'require', lanes: ['codex'] },
+      { laneMode: 'require', lanes: ['deepai'], kind: 'design' }]) {
+      const res = await POST(post({ ...base, ...extra }))
+      expect(res.status).toBe(400)
+      expect((await res.json()).error).toBeTruthy()
+    }
+    expect(dbm.workTicket.findMany).not.toHaveBeenCalled()
   })
 })

@@ -6,6 +6,11 @@
  *   tickets as they are saved (src/app/api/board/saves).
  * @permissions COUNCIL_MENU_TOKEN
  * @example POST /api/work/tickets {"sourceKey":"council/gates/wq-look-3@A","title":"...","brief":"...","basis":{"rows":["wq-look-3"]},"lanes":["claude","freebuff"],"state":"held"}
+ * @example POST /api/work/tickets {"sourceKey":"chat/x","title":"...","brief":"...","lanes":["claude"],"laneMode":"require","kind":"design"}
+ *   laneMode 'require' keeps the ticket in the named lanes only: a full or dry lane makes it wait there, ready, and it
+ *   never overflows. kind names design, picture or build work outright instead of reading it from the title. The reply's
+ *   ticket.route says what was requested, the lane it got, its kind and the reason (order, ceiling, fallback, required,
+ *   required-full, required-dry, steered).
  *
  * @route GET /api/work/tickets
  * @description The tickets of one lane or all, newest first (up to 50), for a session checking what is queued.
@@ -24,8 +29,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { isBoardOwner } from '@/lib/board/owner'
-import { cleanLanes, councilCaller } from '@/lib/work/lanes'
-import { pushTicket } from '@/lib/work/queue'
+import { checkRouteRequest, councilCaller } from '@/lib/work/lanes'
+import { pushTicket, routeOf } from '@/lib/work/queue'
 
 export const dynamic = 'force-dynamic'
 const NO_STORE = { 'Cache-Control': 'no-store' }
@@ -44,9 +49,15 @@ export async function POST(req: NextRequest) {
   // A council thread files a held ticket (a "Next look:" that waits for the tick, docs/loops.md); before 2026-11-25
   // the route dropped `state`, so every held filing arrived ready and skipped the tick's caps.
   const state = b?.state === 'held' ? 'held' as const : undefined
-  const r = await pushTicket(db, { sourceKey, title, brief, basis: basis as never, lanes: cleanLanes(b?.lanes), state })
-  return NextResponse.json({ created: r.created, ticket: { id: r.ticket.id, lane: r.ticket.lane, state: r.ticket.state } },
-    { status: r.created ? 201 : 200, headers: NO_STORE })
+  // laneMode ('prefer' default, or 'require') and kind ('design' | 'picture' | 'build', else inferred) are optional; a
+  // client that sends neither gets the old routing (lane-routing-semantics). A bad value is refused, never guessed.
+  const rows = Array.isArray((basis as { rows?: unknown }).rows) ? ((basis as { rows: unknown[] }).rows.filter(r => typeof r === 'string') as string[]) : []
+  const ask = checkRouteRequest({ lanes: b?.lanes, laneMode: b?.laneMode, kind: b?.kind }, title, brief, rows)
+  if (!ask.ok) return NextResponse.json({ error: ask.error }, { status: 400 })
+  const r = await pushTicket(db, { sourceKey, title, brief, basis: basis as never, lanes: ask.lanes, state,
+    laneMode: ask.mode, kind: ask.kindSource === 'explicit' ? ask.kind : undefined })
+  return NextResponse.json({ created: r.created, ticket: { id: r.ticket.id, lane: r.ticket.lane, state: r.ticket.state,
+    lanes: r.ticket.lanes, route: routeOf(r.ticket) } }, { status: r.created ? 201 : 200, headers: NO_STORE })
 }
 
 export async function GET(req: NextRequest) {
