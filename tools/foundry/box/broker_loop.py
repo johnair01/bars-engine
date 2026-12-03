@@ -15,8 +15,15 @@ IMAGE='docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453
 def run_once(transport,journal,mirror,staging,approved_commits):
     with (journal.root/'broker.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        if journal.unresolved():
-            raise RuntimeError('unresolved execution; reconciliation required')
+        for job_id,record in journal.unresolved():
+            if record.get('state')!='receipt':
+                raise RuntimeError('unresolved execution; reconciliation required')
+            if record['claim']['id']!=job_id or record['receipt']['jobId']!=job_id:
+                raise RuntimeError('journal identity mismatch')
+            if not transport.complete(record['claim'],record['receipt']):
+                raise RuntimeError('recovery not acknowledged')
+            journal.acknowledge(job_id)
+            return True
         job=transport.claim()
         if job is None: return False
         claim=dict(id=job['id'],claimant=job['claimedBy'],attempt=job['attempts'])
