@@ -17,9 +17,10 @@ function canonical(v: unknown): string {
   return JSON.stringify(v).replace(/[\u007f-\uffff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'))
 }
 export async function POST(req: NextRequest) {
-  const secret=process.env.BOX_EXECUTION_BROKER_TOKEN
-  if (process.env.BOX_EXECUTION_ENABLED!=='1' || !secret || secret.length<32) return reply({error:'Unavailable'},503)
-  if (!timingSafeEqual(digest(req.headers.get('authorization')||''),digest('Bearer '+secret))) return reply({error:'Unauthorized'},401)
+  const secretHash=process.env.BOX_EXECUTION_BROKER_SHA256
+  if (process.env.BOX_EXECUTION_ENABLED!=='1' || !secretHash || !/^[a-f0-9]{64}$/.test(secretHash)) return reply({error:'Unavailable'},503)
+  const bearer=req.headers.get('authorization')||''
+  if (!/^Bearer [a-f0-9]{64}$/.test(bearer) || !timingSafeEqual(digest(bearer.slice(7)),Buffer.from(secretHash,'hex'))) return reply({error:'Unauthorized'},401)
   const broker='box-001'
   const reader=req.body?.getReader()
   if (!reader) return reply({error:'Body required'},400)
