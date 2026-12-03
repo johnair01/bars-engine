@@ -23,8 +23,8 @@ CREATE TABLE "mcp_event_subscriptions" (
     CONSTRAINT "mcp_event_subscriptions_pkey" PRIMARY KEY ("id")
 );
 
-CREATE UNIQUE INDEX "mcp_event_subscriptions_client_url_key"
-    ON "mcp_event_subscriptions" ("client_id", "callback_url");
+CREATE UNIQUE INDEX "mcp_event_subscriptions_identity_key"
+    ON "mcp_event_subscriptions" ("client_id", "callback_url", "event_types", "filter");
 
 CREATE INDEX "mcp_event_subscriptions_state_idx"
     ON "mcp_event_subscriptions" ("state", "created_at");
