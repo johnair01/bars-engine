@@ -24,8 +24,16 @@ loginctl enable-linger "$account"
 systemctl start "user@$uid.service"
 cd "/home/$account"
 run() { runuser -u "$account" -- env -i HOME="/home/$account" USER="$account" LOGNAME="$account" PATH=/usr/bin:/bin XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" "$@"; }
-run podman info --format 'rootless={{.Host.Security.Rootless}} cgroup={{.Host.CgroupVersion}} manager={{.Host.CgroupManager}}'
-[[ $(run podman info --format '{{.Host.Security.Rootless}} {{.Host.CgroupVersion}} {{.Host.CgroupManager}}') == 'true v2 systemd' ]] || { echo 'Runtime isolation prerequisites failed'; exit 1; }
+run podman info --format json | python3 -c '
+import json,sys
+h=json.load(sys.stdin)["host"]
+rootless=h.get("security",{}).get("rootless")
+version=h.get("cgroupVersion")
+manager=h.get("cgroupManager")
+print(f"rootless={rootless} cgroup={version} manager={manager}")
+if rootless is not True or version not in ("v2","2",2) or manager!="systemd":
+    sys.exit("Runtime isolation prerequisites failed")
+'
 # Registry retrieval is authorized for bootstrap only; jobs remain offline.
 run podman pull docker.io/library/python:3.12-slim
 image=$(run podman image inspect docker.io/library/python:3.12-slim --format '{{index .RepoDigests 0}}')
