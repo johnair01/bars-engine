@@ -7,6 +7,7 @@ import { sealReceipt } from './lib/receipt.mjs'
 
 const names = ['ollama','llama-cli','llama-server','llamafile','vllm','python3']
 const validName = s => typeof s === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/.test(s)
+const validOperationId = s => typeof s === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}$/.test(s)
 const validDigest = s => typeof s === 'string' && /^(sha256:)?[a-f0-9]{64}$/.test(s)
 const finite = n => typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n : null
 const safe = fn => { try { return fn() } catch { return null } }
@@ -55,7 +56,7 @@ export function modelList(payload) {
 }
 export function registeredOperations(data) {
   if(!data || !data.operations || typeof data.operations!=='object')return null
-  return Object.entries(data.operations).filter(([key,v])=>validName(key)&&validName(v?.id))
+  return Object.entries(data.operations).filter(([key,v])=>validName(key)&&validOperationId(v?.id))
     .map(([key,v])=>({name:key,id:v.id,budgetSeconds:finite(v.limits?.budgetSeconds),dispatchVerified:null}))
     .sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0)
 }
