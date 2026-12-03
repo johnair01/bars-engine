@@ -194,8 +194,23 @@ export async function heartbeatExecution(db: Db, params: { id: string; claimant:
 export async function completeExecution(db: Db, params: { id: string; claimant: string; attempt: number; receipt: unknown; now?: Date }) {
   const now = params.now ?? new Date()
   const claim = await db.executionJob.findFirst({ where: { id: params.id, state: 'running', claimedBy: params.claimant } })
-  if (!claim) return { ok: false as const, reason: 'no live claim' }
   const receipt = validateReceipt(params.receipt)
+  if (!claim) {
+    // A lease that lapsed queued the job again; the drawer that lost the lease may still hand in the
+    // evidence it produced. Accept it only as the attempt the receipt binds, from the same claimant,
+    // and seal the late delivery on the receipt so a status reader knows the hand-in was not live.
+    const job = await db.executionJob.findUnique({ where: { id: params.id } })
+    if (!job || job.state !== 'queued' || receipt.attempt !== job.attempts || receipt.claimant !== params.claimant)
+      return { ok: false as const, reason: 'no live claim' }
+    const late = await db.executionJob.update({
+      where: { id: params.id },
+      data: { state: 'terminal', receipt: { ...receipt, lateDelivery: true } as unknown as object,
+        failureClass: failureClassOf(String(receipt.outcome)), doneAt: now, leaseUntil: null,
+        cancelRequested: false },
+    })
+    return { ok: true as const, job: late }
+  }
+
   if (receipt.jobId !== params.id) return { ok: false as const, reason: 'receipt binds another job id' }
   if (receipt.claimant !== params.claimant) return { ok: false as const, reason: 'receipt binds another claimant' }
   if (receipt.attempt !== claim.attempts) return { ok: false as const, reason: 'receipt binds another attempt' }
