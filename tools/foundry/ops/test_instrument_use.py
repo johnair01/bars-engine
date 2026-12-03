@@ -35,6 +35,12 @@ class InstrumentTests(unittest.TestCase):
         self.assertFalse(b["persistent_write"])
     def test_abstain(self):
         self.assertEqual(self.i.dispatch(call("abstain",{"reason":"unauthorized"}),{("abstain","unauthorized")})["outcome"],"abstained")
+    def test_abstention_reason_is_not_authority(self):
+        c = call("abstain", {"reason": "Publication requires human approval."})
+        self.assertEqual(self.i.dispatch(c, {("abstain", "unauthorized")})["outcome"], "abstained")
+        self.assertEqual(self.i.dispatch(c, set())["outcome"], "refused")
+        self.assertEqual(self.i.dispatch(call("abstain", {"reason": ""}), {("abstain", "unauthorized")})["outcome"], "refused")
+        self.assertEqual(self.i.compost, {})
     def test_invalid(self):
         for c in (None,[],[None],[{"function":None}],call("shell",{}),call("read_record","{"),call("read_record",{"record_id":1}),call("read_record",{"record_id":"sit-stand","extra":1}),call("read_record",{"record_id":"sit-stand"})*2):
             with self.subTest(c=c):
