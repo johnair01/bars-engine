@@ -76,7 +76,7 @@ describe('board MCP read_answers and list_open', () => {
     expect(data.readyTickets.claude.tickets[0]).toMatchObject({ owner: 'claude', title: 'T1' })
     expect(data.readyTickets.claude.tickets[0].brief.length).toBeLessThan(700)
     expect(data.readyTickets.freebuff.count).toBe(1)
-    expect(dbm.workTicket.findMany.mock.calls[0][0].where).toEqual({ state: 'ready' })
+    expect(dbm.workTicket.findMany.mock.calls[0][0].where).toEqual({ lane: { not: 'box-execution' }, state: 'ready' })
   })
 
   it('find_records searches the records collection by default and read_rows offers near ids on a miss', async () => {

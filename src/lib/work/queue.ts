@@ -36,7 +36,8 @@ export async function pushTicket(db: Db, t: TicketDraft) {
   // Picture builds and design questions never enter DeepAI (it timed out on 43 of 48, 2026-11-21); the stored order drops it.
   const order = kindBars(kind).length ? (t.lanes.filter(l => !kindBars(kind).includes(l)).length ? t.lanes.filter(l => !kindBars(kind).includes(l)) : ['claude' as const]) : t.lanes
   t = { ...t, lanes: order }
-  const lane = routeLane(t.lanes, lit, await laneDepth(db), undefined, kind)?.lane ?? firstLitLane(t.lanes, dry)
+  const fallbackOrder = t.lanes.length === 1 ? t.lanes : t.lanes.filter(l => l !== FREEBB_LANE)
+  const lane = routeLane(t.lanes, lit, await laneDepth(db), undefined, kind)?.lane ?? firstLitLane(fallbackOrder, dry)
   const existing = await db.workTicket.findUnique({ where: { sourceKey: t.sourceKey } })
   if (existing) return { ticket: existing, created: false }
   const ticket = await db.workTicket.create({
