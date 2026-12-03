@@ -9,7 +9,7 @@ vi.mock('@/lib/db', () => ({
     findUnique: async ({ where }: { where: { id: string } }) => m.rows.find((t) => t.id === where.id) ?? null,
     update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
       const t = m.rows.find((x) => x.id === where.id)!; Object.assign(t, data); return t },
-  } },
+  }, workLane: { findMany: async () => [] } },
 }))
 import { POST } from '../route'
 
