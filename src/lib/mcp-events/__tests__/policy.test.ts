@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  backoffMs, callbackUrlFault, filtersFrom, isPublicIp, MAX_BACKOFF_MS, MAX_PAYLOAD_BYTES, payloadBytes,
+  argumentFault, backoffMs, callbackUrlFault, filtersFrom, isPublicIp, MAX_BACKOFF_MS, MAX_PAYLOAD_BYTES, payloadBytes,
   secretFault, subscriptionFault,
 } from '../policy'
 
@@ -46,7 +46,7 @@ describe('subscription policy', () => {
   const delivery = { mode: 'webhook', url: 'https://receiver.example.com/hook', secret: 'whsec_MfK3y9b2Q0dC8x0m8h3jK7p2wq5v1n4z' }
 
   it('refuses an unknown event name', () => {
-    expect(subscriptionFault({ name: 'council.ticket.done', delivery })).toMatch(/No event named/)
+    expect(subscriptionFault({ name: 'council.ticket.unknown', delivery })).toMatch(/No event named/)
   })
 
   it('refuses poll and stream instead of leaving them to time out', () => {
@@ -58,6 +58,13 @@ describe('subscription policy', () => {
 
   it('takes a well-formed webhook subscription', () => {
     expect(subscriptionFault({ name: 'council.ticket.ready', delivery })).toBeNull()
+  })
+
+  it('requires an exact completion filter', () => {
+    expect(argumentFault('council.ticket.done', {})).toMatch(/exact ticketId/)
+    expect(argumentFault('council.ticket.done', { ticketId: 'cmx_test' })).toBeNull()
+    expect(argumentFault('council.ticket.done', { ticketId: '*' })).toMatch(/Invalid ticketId/)
+    expect(argumentFault('council.ticket.ready', { unexpected: true })).toMatch(/Unknown filter/)
   })
 
   it('reads lane filters and drops noise', () => {
