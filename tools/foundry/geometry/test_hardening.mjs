@@ -1,0 +1,12 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {verify} from './verify.mjs';
+const f=JSON.parse(readFileSync(new URL('./offset-terrace.json',import.meta.url)));
+const ramp={id:'r',kind:'ramp',x0:14,x1:22,z0:8,z1:15,axis:'-z',ya:0,yb:.8571,y0:0,role:'ramp'};
+const candidate=()=>[...structuredClone(f.fixed),{...ramp}];
+test('bidirectional gradual positive',()=>assert.equal(verify(candidate()).verdict,'pass'));
+test('discontinuous ramp join',()=>{const s=candidate();s[2].yb=.7;assert.equal(verify(s).verdict,'fail');});
+test('malformed axis objects',()=>{for(const axis of [42,{},[],null]){const s=candidate();s[2].axis=axis;assert.equal(verify(s).verdict,'fail');}});
+test('prototype geometry kinds',()=>{for(const kind of ['constructor','__proto__','toString']){const s=candidate();s[2].kind=kind;assert.equal(verify(s).verdict,'fail');}});
+test('diagonal narrow passage probe',()=>{const s=candidate();s.push({id:'wall-left',kind:'blocker',x0:14,x1:17.2,z0:9,z1:14,y0:0,y1:3,role:'wall'},{id:'wall-right',kind:'blocker',x0:19,x1:22,z0:9,z1:14,y0:0,y1:3,role:'wall'});assert.equal(verify(s).verdict,'fail');});
