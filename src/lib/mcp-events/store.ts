@@ -35,6 +35,7 @@ export type DeliveryRow = {
   callbackUrl: string
   secret: string
   clientId: string
+  leaseToken?: string
 }
 
 export async function createSubscription(db: EventsDb, input: {
@@ -137,44 +138,69 @@ export async function queueDeliveries(db: EventsDb, event: {
   return queued
 }
 
+/** Claim one delivery immediately before sending; expired leases can be recovered.
+ * At-least-once delivery: a crash after HTTP success may replay the same event id.
+ */
 export async function dueDeliveries(db: EventsDb, input: {
   now?: Date
   eventId?: string
   limit?: number
 }): Promise<DeliveryRow[]> {
   const now = input.now ?? new Date()
+  const token = randomUUID()
+  const until = new Date(now.getTime() + 120_000)
   return db.$queryRaw<DeliveryRow[]>`
+    WITH candidate AS (
+      SELECT d."id" FROM "mcp_event_deliveries" d
+      JOIN "mcp_event_subscriptions" s ON s."id" = d."subscription_id"
+      WHERE d."state" = 'pending' AND d."next_attempt_at" <= ${now}
+        AND (d."lease_until" IS NULL OR d."lease_until" <= ${now})
+        AND s."state" = 'active' AND s."expires_at" > ${now}
+        AND (${input.eventId ?? null}::text IS NULL OR d."event_id" = ${input.eventId ?? null})
+      ORDER BY d."next_attempt_at", d."id"
+      LIMIT 1 FOR UPDATE OF d SKIP LOCKED
+    ), claimed AS (
+      UPDATE "mcp_event_deliveries" d SET "lease_token" = ${token}, "lease_until" = ${until}
+      FROM candidate c WHERE d."id" = c."id" RETURNING d.*
+    )
     SELECT d."id", d."event_id" AS "eventId", d."subscription_id" AS "subscriptionId", d."type",
-      d."payload", d."state", d."attempts", s."callback_url" AS "callbackUrl", s."secret",
-      s."client_id" AS "clientId"
-    FROM "mcp_event_deliveries" d
-    JOIN "mcp_event_subscriptions" s ON s."id" = d."subscription_id"
-    WHERE d."state" = 'pending' AND d."next_attempt_at" <= ${now}
-      AND s."state" = 'active' AND s."expires_at" > ${now}
-      AND (${input.eventId ?? null}::text IS NULL OR d."event_id" = ${input.eventId ?? null})
-    ORDER BY d."next_attempt_at" ASC
-    LIMIT ${input.limit ?? 25}
+      d."payload", d."state", d."attempts", d."lease_token" AS "leaseToken",
+      s."callback_url" AS "callbackUrl", s."secret", s."client_id" AS "clientId"
+    FROM claimed d JOIN "mcp_event_subscriptions" s ON s."id" = d."subscription_id"
   `
+}
+
+export async function deliveryStillAuthorized(db: EventsDb, row: DeliveryRow): Promise<boolean> {
+  const rows = await db.$queryRaw<{ id: string }[]>`
+    SELECT d."id" FROM "mcp_event_deliveries" d
+    JOIN "mcp_event_subscriptions" s ON s."id" = d."subscription_id"
+    WHERE d."id" = ${row.id} AND d."lease_token" = ${row.leaseToken ?? ''}
+      AND d."lease_until" > now() AND s."state" = 'active' AND s."expires_at" > now()
+      AND s."secret" = ${row.secret}
+  `
+  return rows.length === 1
 }
 
 export async function closeDelivery(db: EventsDb, input: {
   id: string
+  leaseToken: string
   state: 'pending' | 'delivered' | 'failed'
   attempts: number
   status?: number | null
   error?: string | null
   nextAttemptAt?: Date | null
   now?: Date
-}): Promise<void> {
+}): Promise<boolean> {
   const now = input.now ?? new Date()
-  await db.$executeRaw`
+  const count = await db.$executeRaw`
     UPDATE "mcp_event_deliveries"
     SET "state" = ${input.state}, "attempts" = ${input.attempts}, "last_status" = ${input.status ?? null},
         "last_error" = ${input.error ? input.error.slice(0, 500) : null},
         "next_attempt_at" = ${input.nextAttemptAt ?? now},
-        "delivered_at" = ${input.state === 'delivered' ? now : null}
-    WHERE "id" = ${input.id}
+        "delivered_at" = ${input.state === 'delivered' ? now : null}, "lease_token" = NULL, "lease_until" = NULL
+    WHERE "id" = ${input.id} AND "lease_token" = ${input.leaseToken}
   `
+  return count === 1
 }
 
 /** The receipts a session reports: what is subscribed and what the outbox last did, secrets never included. */
