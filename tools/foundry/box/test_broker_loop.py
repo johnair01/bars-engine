@@ -60,7 +60,9 @@ class Integration(unittest.TestCase):
         with self.assertRaises(OSError): self.run_job()
         self.assertEqual(self.journal.unresolved()[0][1]['state'],'receipt')
         self.journal=Journal(self.root)
-        with self.assertRaises(RuntimeError): self.run_job()
+        self.transport.fail=False
+        self.assertTrue(self.run_job())
+        self.assertEqual(self.journal.unresolved(),[])
         self.assertEqual(self.transport.claims,1)
     def test_unapproved(self):
         with self.assertRaises(ValueError): self.run_job(set())
@@ -71,6 +73,13 @@ class Integration(unittest.TestCase):
         self.assertEqual(self.journal.unresolved()[0][1]['state'],'stopping')
         with self.assertRaises(RuntimeError): self.run_job()
         self.assertEqual(self.transport.claims,1)
+    def test_heartbeat_loss(self):
+        from broker_transport import LeaseGuard
+        from unittest.mock import Mock
+        transport=Mock()
+        transport.heartbeat.side_effect=[True,False]
+        with LeaseGuard(transport,{},interval=0.01) as guard:
+            self.assertTrue(guard.lost.wait(1))
     def test_lock(self):
         import fcntl
         with (self.root/'broker.lock').open('a') as lock:
