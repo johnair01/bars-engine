@@ -94,8 +94,8 @@ export function adopt(root,envelope,bytes,policy,nowMs,{checkpoint=()=>{}}={}){
       temp=path.join(dir,'.stage-'+randomUUID())
       writeNew(temp,data)
       check(sha256Hex(readFile(temp,loc.max))===v.artifactSha256,'staging-hash')
-      // Link exclusively, so an existing digest is never overwritten.
-      fs.linkSync(temp,final);fs.unlinkSync(temp);temp=null
+      // Exclusive per-operation lock and trusted directory prevent competing writes.
+      fs.renameSync(temp,final);temp=null
     }
     syncDir(dir)
     checkpoint('artifact-durable')
@@ -109,6 +109,7 @@ export function adopt(root,envelope,bytes,policy,nowMs,{checkpoint=()=>{}}={}){
     checkpoint('after-commit')
     const actual=current(dir,operation,loc.max)
     check(canonicalJson(actual)===canonicalJson(next),'readback-mismatch')
+    fs.rmdirSync(lock);locked=false;syncDir(dir)
     return result('pass',{stage:'stored-inert',state:actual})
   }catch(e){
     // After rename is attempted, a failure is not evidence of rollback.
@@ -116,15 +117,7 @@ export function adopt(root,envelope,bytes,policy,nowMs,{checkpoint=()=>{}}={}){
   }finally{
     if(temp)try{fs.unlinkSync(temp)}catch{}
     if(locked&&!commitStarted)try{fs.rmdirSync(lock);syncDir(dir)}catch{}
-    // Release only on a clean post-commit readback; unknown outcomes retain lock.
-    // See wrapper below for successful completion.
+    // Unknown post-commit outcomes retain the lock unless cleanup already began.
+    // An operator must inspect durable state before clearing a stale lock.
   }
-}
-// Explicit release after inspecting a committed pass; no stale lock stealing.
-export function acknowledgeAdoption(root,operation,policy,receipt){
-  const {dir,max}=locate(root,operation,policy)
-  check(receipt?.verdict==='pass'&&receipt.stage==='stored-inert'&&receipt.executionAuthorized===false&&sealReceipt(receipt).outputSha256===receipt.outputSha256,'invalid-receipt')
-  const actual=current(dir,operation,max)
-  check(canonicalJson(actual)===canonicalJson(receipt.state),'state-mismatch')
-  fs.rmdirSync(path.join(dir,'adoption.lock'));syncDir(dir)
 }
