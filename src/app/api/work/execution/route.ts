@@ -42,7 +42,7 @@ export async function POST(req: NextRequest) {
     const ok=await renewExecution(db,b.id,b.claimant,b.attempt,now,new Date(now.getTime()+60000))
     return reply({ok},ok?200:409)
   }
-  const ticket=await db.workTicket.findFirst({where:{id:b.id,lane:EXECUTION_LANE,claimedBy:b.claimant,attempts:b.attempt,state:{in:['claimed','done','failed']}}})
+  const ticket=await db.workTicket.findFirst({where:{id:b.id,lane:EXECUTION_LANE,claimedBy:b.claimant,attempts:b.attempt,state:{in:['claimed','held','done','failed']}}})
   if(!ticket) return reply({error:'Stale claim'},409)
   const basis=ticket.basis as {fingerprint:string;request:{commit:string;argv:string[]}}
   const r=b.receipt
