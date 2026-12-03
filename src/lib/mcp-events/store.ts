@@ -1,0 +1,193 @@
+/**
+ * The Summoning Bell's two tables, in bars-engine's own Postgres database.
+ *
+ * There is no second database and no second queue. A subscription is a callback URL and its signing secret; the
+ * outbox is one row per (subscription, event) so the same event can never be delivered to the same receiver twice
+ * under two ids. The tables come from `prisma/migrations/20261203190000_mcp_events`, and the queries here are plain
+ * parameterized SQL, which keeps the Prisma schema untouched until that model is ruled on (spec: Decision 2).
+ */
+import type { Prisma, PrismaClient } from '@prisma/client'
+import { randomUUID } from 'node:crypto'
+import { filtersFrom } from './policy'
+
+export type EventsDb = PrismaClient | Prisma.TransactionClient
+
+export type SubscriptionRow = {
+  id: string
+  clientId: string
+  eventTypes: string[]
+  callbackUrl: string
+  secret: string
+  filter: unknown
+  state: string
+  createdAt: Date
+  expiresAt: Date | null
+}
+
+export type DeliveryRow = {
+  id: string
+  eventId: string
+  subscriptionId: string
+  type: string
+  payload: unknown
+  state: string
+  attempts: number
+  callbackUrl: string
+  secret: string
+  clientId: string
+}
+
+export async function createSubscription(db: EventsDb, input: {
+  clientId: string
+  name: string
+  callbackUrl: string
+  secret: string
+  filter: unknown
+  now?: Date
+}): Promise<SubscriptionRow> {
+  const id = `sub_${randomUUID().replace(/-/g, '').slice(0, 24)}`
+  const now = input.now ?? new Date()
+  const rows = await db.$queryRaw<SubscriptionRow[]>`
+    INSERT INTO "mcp_event_subscriptions" ("id", "client_id", "event_types", "callback_url", "secret", "filter", "state", "created_at")
+    VALUES (${id}, ${input.clientId}, ARRAY[${input.name}]::TEXT[], ${input.callbackUrl}, ${input.secret},
+            ${JSON.stringify(input.filter)}::jsonb, 'active', ${now})
+    ON CONFLICT ("client_id", "callback_url") DO UPDATE
+      SET "event_types" = ARRAY[${input.name}]::TEXT[], "secret" = ${input.secret},
+          "filter" = ${JSON.stringify(input.filter)}::jsonb, "state" = 'active'
+    RETURNING "id", "client_id" AS "clientId", "event_types" AS "eventTypes", "callback_url" AS "callbackUrl",
+      "secret", "filter", "state", "created_at" AS "createdAt", "expires_at" AS "expiresAt"
+  `
+  const row = rows[0]
+  if (!row) throw new Error('The subscription was not stored')
+  return row
+}
+
+export async function listSubscriptions(db: EventsDb, clientId: string): Promise<SubscriptionRow[]> {
+  return db.$queryRaw<SubscriptionRow[]>`
+    SELECT "id", "client_id" AS "clientId", "event_types" AS "eventTypes", "callback_url" AS "callbackUrl",
+      "secret", "filter", "state", "created_at" AS "createdAt", "expires_at" AS "expiresAt"
+    FROM "mcp_event_subscriptions"
+    WHERE "client_id" = ${clientId} AND "state" = 'active'
+      AND ("expires_at" IS NULL OR "expires_at" > now())
+    ORDER BY "created_at" DESC
+  `
+}
+
+export async function revokeSubscription(db: EventsDb, input: {
+  clientId: string
+  id?: string
+  callbackUrl?: string
+}): Promise<number> {
+  const rows = await db.$queryRaw<{ id: string }[]>`
+    UPDATE "mcp_event_subscriptions" SET "state" = 'revoked'
+    WHERE "client_id" = ${input.clientId}
+      AND (${input.id ?? null}::text IS NULL OR "id" = ${input.id ?? null})
+      AND (${input.callbackUrl ?? null}::text IS NULL OR "callback_url" = ${input.callbackUrl ?? null})
+    RETURNING "id"
+  `
+  return rows.length
+}
+
+/** The active subscriptions an event reaches, by type and by the lane filter the subscriber asked for. */
+export async function subscriptionsFor(db: EventsDb, input: {
+  type: string
+  lanes: string[]
+}): Promise<SubscriptionRow[]> {
+  const rows = await db.$queryRaw<SubscriptionRow[]>`
+    SELECT "id", "client_id" AS "clientId", "event_types" AS "eventTypes", "callback_url" AS "callbackUrl",
+      "secret", "filter", "state", "created_at" AS "createdAt", "expires_at" AS "expiresAt"
+    FROM "mcp_event_subscriptions"
+    WHERE "state" = 'active' AND ${input.type} = ANY("event_types")
+      AND ("expires_at" IS NULL OR "expires_at" > now())
+  `
+  return rows.filter((s) => {
+    const wanted = filtersFrom(s.filter).lanes
+    return wanted.length === 0 || input.lanes.some((lane) => wanted.includes(lane))
+  })
+}
+
+/**
+ * Fan one event out into the outbox. `ON CONFLICT DO NOTHING` on (subscription, event id) is the duplicate guard:
+ * a replayed ticket transition or a retried request cannot make a second row, so no receiver can act twice.
+ */
+export async function queueDeliveries(db: EventsDb, event: {
+  eventId: string
+  type: string
+  payload: unknown
+  lanes: string[]
+}): Promise<number> {
+  const subs = await subscriptionsFor(db, { type: event.type, lanes: event.lanes })
+  let queued = 0
+  for (const sub of subs) {
+    const rows = await db.$queryRaw<{ id: string }[]>`
+      INSERT INTO "mcp_event_deliveries" ("id", "event_id", "subscription_id", "type", "payload", "state",
+        "attempts", "next_attempt_at", "created_at")
+      VALUES (${`dlv_${randomUUID().replace(/-/g, '').slice(0, 24)}`}, ${event.eventId}, ${sub.id}, ${event.type},
+        ${JSON.stringify(event.payload)}::jsonb, 'pending', 0, now(), now())
+      ON CONFLICT ("subscription_id", "event_id") DO NOTHING
+      RETURNING "id"
+    `
+    queued += rows.length
+  }
+  return queued
+}
+
+export async function dueDeliveries(db: EventsDb, input: {
+  now?: Date
+  eventId?: string
+  limit?: number
+}): Promise<DeliveryRow[]> {
+  const now = input.now ?? new Date()
+  return db.$queryRaw<DeliveryRow[]>`
+    SELECT d."id", d."event_id" AS "eventId", d."subscription_id" AS "subscriptionId", d."type",
+      d."payload", d."state", d."attempts", s."callback_url" AS "callbackUrl", s."secret",
+      s."client_id" AS "clientId"
+    FROM "mcp_event_deliveries" d
+    JOIN "mcp_event_subscriptions" s ON s."id" = d."subscription_id"
+    WHERE d."state" = 'pending' AND d."next_attempt_at" <= ${now}
+      AND s."state" = 'active'
+      AND (${input.eventId ?? null}::text IS NULL OR d."event_id" = ${input.eventId ?? null})
+    ORDER BY d."next_attempt_at" ASC
+    LIMIT ${input.limit ?? 25}
+  `
+}
+
+export async function closeDelivery(db: EventsDb, input: {
+  id: string
+  state: 'pending' | 'delivered' | 'failed'
+  attempts: number
+  status?: number | null
+  error?: string | null
+  nextAttemptAt?: Date | null
+  now?: Date
+}): Promise<void> {
+  const now = input.now ?? new Date()
+  await db.$executeRaw`
+    UPDATE "mcp_event_deliveries"
+    SET "state" = ${input.state}, "attempts" = ${input.attempts}, "last_status" = ${input.status ?? null},
+        "last_error" = ${input.error ? input.error.slice(0, 500) : null},
+        "next_attempt_at" = ${input.nextAttemptAt ?? now},
+        "delivered_at" = ${input.state === 'delivered' ? now : null}
+    WHERE "id" = ${input.id}
+  `
+}
+
+/** The receipts a session reports: what is subscribed and what the outbox last did, secrets never included. */
+export async function receiptSummary(db: EventsDb, limit = 20) {
+  const subscriptions = await db.$queryRaw<{
+    id: string; clientId: string; eventTypes: string[]; callbackUrl: string; state: string
+  }[]>`
+    SELECT "id", "client_id" AS "clientId", "event_types" AS "eventTypes", "callback_url" AS "callbackUrl", "state"
+    FROM "mcp_event_subscriptions" ORDER BY "created_at" DESC LIMIT ${limit}
+  `
+  const deliveries = await db.$queryRaw<{
+    id: string; eventId: string; subscriptionId: string; type: string; state: string; attempts: number
+    lastStatus: number | null; lastError: string | null; nextAttemptAt: Date; createdAt: Date; deliveredAt: Date | null
+  }[]>`
+    SELECT "id", "event_id" AS "eventId", "subscription_id" AS "subscriptionId", "type", "state", "attempts",
+      "last_status" AS "lastStatus", "last_error" AS "lastError", "next_attempt_at" AS "nextAttemptAt",
+      "created_at" AS "createdAt", "delivered_at" AS "deliveredAt"
+    FROM "mcp_event_deliveries" ORDER BY "created_at" DESC LIMIT ${limit}
+  `
+  return { subscriptions, deliveries }
+}
