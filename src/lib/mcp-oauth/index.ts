@@ -256,9 +256,9 @@ export function exchangeRefresh(refresh: string, clientId: string): Exchange {
 }
 
 /** The person an access token names, or null. The audience must be this MCP endpoint (RFC 8707). */
-export function verifyAccessToken(token: string): { playerId: string; clientId: string; scope: Grant } | null {
+export function verifyAccessToken(token: string): { playerId: string; clientId: string; scope: Grant; expiresAt: number } | null {
   const p = read(token, 'at', resourceUrl())
-  return p && typeof p.sub === 'string' ? { playerId: p.sub, clientId: String(p.cid ?? ''), scope: grantOf(p) } : null
+  return p && typeof p.sub === 'string' ? { playerId: p.sub, clientId: String(p.cid ?? ''), scope: grantOf(p), expiresAt: typeof p.exp === 'number' ? p.exp : 0 } : null
 }
 
 export function pkceChallengeValid(challenge: string): boolean {
