@@ -13,7 +13,7 @@ const nat = x => Number.isSafeInteger(x) && x>=0
 const check = (ok,reason) => {if(!ok)throw Error(reason)}
 const flags = fs.constants
 const exact = (x,ks) => x && typeof x==='object' && !Array.isArray(x) && Object.keys(x).length===ks.length && ks.every(k=>Object.hasOwn(x,k))
-const keys=['version','operation','revision','manifestSha256','artifactSha256','previous']
+const keys=['version','operation','revision','manifestSha256','envelopeSha256','artifactSha256','previous']
 function privateDir(p){
   const s=fs.lstatSync(p)
   check(s.isDirectory()&&!s.isSymbolicLink()&&(s.mode&0o077)===0&&s.uid===process.getuid(),'untrusted-directory')
@@ -38,11 +38,15 @@ function current(dir,operation,maxBytes){
   const s=JSON.parse(b.toString('utf8'))
   check(exact(s,keys)&&s.version===1&&s.operation===operation&&nat(s.revision),'bad-state')
   if(s.revision===0){
-    check(s.artifactSha256===null&&s.manifestSha256===null&&s.previous===null,'bad-genesis')
+    check(s.artifactSha256===null&&s.manifestSha256===null&&s.envelopeSha256===null&&s.previous===null,'bad-genesis')
   }else{
-    check(hash(s.artifactSha256)&&hash(s.manifestSha256)&&(s.previous===null||hash(s.previous)),'bad-state')
+    check(hash(s.artifactSha256)&&hash(s.manifestSha256)&&hash(s.envelopeSha256)&&(s.previous===null||hash(s.previous)),'bad-state')
     const data=readFile(path.join(dir,s.artifactSha256+'.blob'),maxBytes)
     check(sha256Hex(data)===s.artifactSha256,'active-artifact-corrupt')
+    const release=readFile(path.join(dir,s.envelopeSha256+'.release.json'),16384)
+    check(sha256Hex(release)===s.envelopeSha256,'active-release-corrupt')
+    const m=JSON.parse(release.toString('utf8')).manifest
+    check(sha256Hex(canonicalJson(m))===s.manifestSha256&&m.operation===operation&&m.revision===s.revision&&m.artifactSha256===s.artifactSha256,'release-state-mismatch')
   }
   return s
 }
@@ -62,7 +66,7 @@ export function provisionOperation(root,operation,policy){
   privateDir(root)
   const dir=path.join(root,operation)
   fs.mkdirSync(dir,{mode:0o700})
-  writeNew(path.join(dir,'active.json'),Buffer.from(canonicalJson({version:1,operation,revision:0,manifestSha256:null,artifactSha256:null,previous:null})))
+  writeNew(path.join(dir,'active.json'),Buffer.from(canonicalJson({version:1,operation,revision:0,manifestSha256:null,envelopeSha256:null,artifactSha256:null,previous:null})))
   syncDir(dir);syncDir(root)
 }
 export function readActive(root,operation,policy){
@@ -97,9 +101,21 @@ export function adopt(root,envelope,bytes,policy,nowMs,{checkpoint=()=>{}}={}){
       // Exclusive per-operation lock and trusted directory prevent competing writes.
       fs.renameSync(temp,final);temp=null
     }
+    // Preserve the signed envelope for later audit; readback is not execution authorization.
+    const release=Buffer.from(canonicalJson(envelope))
+    check(release.length<=16384,'release-too-large')
+    const envelopeSha256=sha256Hex(release)
+    const releasePath=path.join(dir,envelopeSha256+'.release.json')
+    try{check(readFile(releasePath,16384).equals(release),'stored-release-corrupt')}catch(e){
+      if(e.code!=='ENOENT')throw e
+      temp=path.join(dir,'.release-'+randomUUID())
+      writeNew(temp,release)
+      check(readFile(temp,16384).equals(release),'release-staging-hash')
+      fs.renameSync(temp,releasePath);temp=null
+    }
     syncDir(dir)
     checkpoint('artifact-durable')
-    const next={version:1,operation,revision:v.revision,manifestSha256:v.manifestSha256,artifactSha256:v.artifactSha256,previous:old.artifactSha256}
+    const next={version:1,operation,revision:v.revision,manifestSha256:v.manifestSha256,envelopeSha256,artifactSha256:v.artifactSha256,previous:old.artifactSha256}
     temp=path.join(dir,'.pointer-'+randomUUID())
     writeNew(temp,Buffer.from(canonicalJson(next)))
     checkpoint('before-commit')
