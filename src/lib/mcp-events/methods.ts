@@ -1,0 +1,128 @@
+/**
+ * The MCP methods behind the events extension: `events/list`, `events/subscribe`, `events/unsubscribe`.
+ *
+ * The route answers them on the same endpoint as the tools, because a client subscribes where it read the catalog.
+ * A subscription is taken only over webhook: ChatGPT opens no stream and answers no poll, so any other mode is
+ * refused with a sentence rather than left to time out.
+ */
+import { NextResponse } from 'next/server'
+import { randomUUID } from 'node:crypto'
+import { db } from '@/lib/db'
+import {
+  EVENTS_EXTENSION, EVENT_CATALOG, callbackUrlFault, filtersFrom, secretFault, subscriptionFault,
+} from './policy'
+import { createSubscription, listSubscriptions, revokeSubscription } from './store'
+import { verifyCallback } from './deliver'
+
+type RpcId = string | number | null | undefined
+export type EventsCaller = { clientId: string; canWrite: boolean }
+
+const NO_STORE = { 'Cache-Control': 'no-store' }
+
+function rpcResult(id: RpcId, result: Record<string, unknown>) {
+  return NextResponse.json({ jsonrpc: '2.0', id, result: { resultType: 'complete', ...result } }, { headers: NO_STORE })
+}
+
+function rpcError(id: RpcId, code: number, message: string, status: number, data?: Record<string, unknown>) {
+  return NextResponse.json(
+    { jsonrpc: '2.0', id, error: { code, message, ...(data ? { data } : {}) } },
+    { status, headers: NO_STORE },
+  )
+}
+
+function deliveryOf(params: Record<string, unknown>) {
+  const raw = params.delivery
+  return raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null
+}
+
+/** -32027 is SEP-3415's CallbackEndpointError; OpenAI's guide still shows -32015, so the data names both. */
+const CALLBACK_ENDPOINT_ERROR = -32027
+
+export async function eventsMethod(
+  id: RpcId,
+  method: string,
+  params: Record<string, unknown>,
+  missing: number,
+  caller: EventsCaller,
+  deps: {
+    verify?: typeof verifyCallback
+    listSubscriptions?: typeof listSubscriptions
+    createSubscription?: typeof createSubscription
+  } = {},
+): Promise<NextResponse | null> {
+  switch (method) {
+    case 'events/list': {
+      return rpcResult(id, {
+        events: EVENT_CATALOG.map((e) => ({
+          name: e.name,
+          description: e.description,
+          delivery: e.delivery,
+          inputSchema: e.inputSchema,
+          payloadSchema: e.payloadSchema,
+        })),
+        nextCursor: null,
+        extensions: { [EVENTS_EXTENSION]: { delivery: ['webhook'] } },
+      })
+    }
+    case 'events/subscribe': {
+      if (!caller.canWrite) {
+        return rpcError(id, -32003, 'events/subscribe needs a write grant; this connection is read-only', 403)
+      }
+      const fault = subscriptionFault({ name: params.name, delivery: params.delivery })
+      if (fault) return rpcError(id, -32602, fault, missing)
+      const name = params.name as string
+      const delivery = deliveryOf(params) as { mode: string; url: string; secret: string }
+      const urlFault = callbackUrlFault(delivery.url)
+      const keyFault = secretFault(delivery.secret)
+      if (urlFault || keyFault) return rpcError(id, -32602, urlFault ?? keyFault ?? 'Bad delivery', missing)
+
+      const check = await (deps.verify ?? verifyCallback)({ url: delivery.url, secret: delivery.secret })
+      if (!check.ok) {
+        return rpcError(id, CALLBACK_ENDPOINT_ERROR, `CallbackEndpointError: ${check.reason}`, missing, {
+          category: 'callback_endpoint_error',
+          reason: check.reason,
+          also: { openai: -32015, sep3415: CALLBACK_ENDPOINT_ERROR },
+        })
+      }
+      const subscription = await (deps.createSubscription ?? createSubscription)(db, {
+        clientId: caller.clientId,
+        name,
+        callbackUrl: delivery.url,
+        secret: delivery.secret,
+        filter: filtersFrom(params.arguments),
+      })
+      return rpcResult(id, {
+        id: subscription.id,
+        cursor: null,
+        truncated: false,
+        deliveryStatus: 'active',
+        subscription: { id: subscription.id, event: name, delivery: { mode: 'webhook', url: subscription.callbackUrl } },
+      })
+    }
+    case 'events/unsubscribe': {
+      const delivery = deliveryOf(params)
+      const callbackUrl = typeof delivery?.url === 'string' ? delivery.url : undefined
+      const subId = typeof params.subscriptionId === 'string' ? params.subscriptionId : undefined
+      if (!callbackUrl && !subId) return rpcError(id, -32602, 'events/unsubscribe needs the subscription id or its callback url', missing)
+      const revoked = await revokeSubscription(db, { clientId: caller.clientId, id: subId, callbackUrl })
+      return rpcResult(id, { revoked })
+    }
+    case 'events/subscriptions': {
+      // Not part of the extension: the receipts door a session or the owner's page reads. It never returns a secret.
+      const subs = await (deps.listSubscriptions ?? listSubscriptions)(db, caller.clientId)
+      return rpcResult(id, {
+        subscriptions: subs.map((s) => ({
+          id: s.id, eventTypes: s.eventTypes, callbackUrl: s.callbackUrl, filter: s.filter,
+          state: s.state, createdAt: s.createdAt, expiresAt: s.expiresAt,
+        })),
+      })
+    }
+    default:
+      return null
+  }
+}
+
+/** A subscription id a fixture receipt can name, without making one. */
+export function receiptId(): string {
+  return `evt_${randomUUID().replace(/-/g, '').slice(0, 12)}`
+}
