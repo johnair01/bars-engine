@@ -53,7 +53,7 @@ export async function completeExecution(db: PrismaClient, id: string, claimant: 
   const result = JSON.stringify(receipt)
   if (Buffer.byteLength(result)>1048576) throw new Error('receipt too large')
   const changed = await db.workTicket.updateMany({
-    where:{id,lane:EXECUTION_LANE,state:'claimed',claimedBy:claimant,attempts:attempt,leaseUntil:{gt:now}},
+    where:{id,lane:EXECUTION_LANE,claimedBy:claimant,attempts:attempt,OR:[{state:'claimed'},{state:'held',result:'Execution lease expired; independent cleanup verification required'}]},
     data:{state:receipt.outcome==='succeeded'?'done':'failed',result,doneAt:now,leaseUntil:null}
   })
   return changed.count===1
