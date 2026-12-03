@@ -7,7 +7,7 @@
  * parameterized SQL, which keeps the Prisma schema untouched until that model is ruled on (spec: Decision 2).
  */
 import type { Prisma, PrismaClient } from '@prisma/client'
-import { randomUUID } from 'node:crypto'
+import { randomUUID, createHash } from 'node:crypto'
 import { filtersFrom, DEFAULT_TTL_MS } from './policy'
 
 export type EventsDb = PrismaClient | Prisma.TransactionClient
@@ -49,11 +49,12 @@ export async function createSubscription(db: EventsDb, input: {
   const now = input.now ?? new Date()
   const expiresAt = new Date(now.getTime() + DEFAULT_TTL_MS)
   const filter = JSON.stringify(filtersFrom(input.filter))
+  const identity = createHash('sha256').update(JSON.stringify([input.clientId, input.callbackUrl, input.name, filter])).digest('hex')
   const rows = await db.$queryRaw<SubscriptionRow[]>`
-    INSERT INTO "mcp_event_subscriptions" ("id", "client_id", "event_types", "callback_url", "secret", "filter", "state", "created_at", "expires_at")
-    VALUES (${id}, ${input.clientId}, ARRAY[${input.name}]::TEXT[], ${input.callbackUrl}, ${input.secret},
+    INSERT INTO "mcp_event_subscriptions" ("id", "identity", "client_id", "event_types", "callback_url", "secret", "filter", "state", "created_at", "expires_at")
+    VALUES (${id}, ${identity}, ${input.clientId}, ARRAY[${input.name}]::TEXT[], ${input.callbackUrl}, ${input.secret},
             ${filter}::jsonb, 'active', ${now}, ${expiresAt})
-    ON CONFLICT ("client_id", "callback_url", "event_types", "filter") DO UPDATE
+    ON CONFLICT ("identity") DO UPDATE
       SET "secret" = ${input.secret}, "state" = 'active', "expires_at" = ${expiresAt}
     RETURNING "id", "client_id" AS "clientId", "event_types" AS "eventTypes", "callback_url" AS "callbackUrl",
       "secret", "filter", "state", "created_at" AS "createdAt", "expires_at" AS "expiresAt"
