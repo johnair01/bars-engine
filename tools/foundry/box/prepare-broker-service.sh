@@ -24,7 +24,8 @@ as_exec git --git-dir="$state/mirror.git" update-ref refs/heads/approved-proof "
 printf '%s\n' "$approved" > /etc/bars-execution/approved-commits
 chmod 644 /etc/bars-execution/approved-commits
 printf 'XDG_RUNTIME_DIR=/run/user/%s\nDBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%s/bus\n' "$uid" "$uid" > /etc/bars-execution/runtime.env
-chmod 600 /etc/bars-execution/runtime.env
+chmod 640 /etc/bars-execution/runtime.env
+chown root:bars-exec /etc/bars-execution/runtime.env
 sed "s|/opt/bars-execution/broker_service.py|$source/broker_service.py|" "$source/bars-execution-broker.service" > /etc/systemd/system/bars-execution-broker.service
 systemd-analyze verify /etc/systemd/system/bars-execution-broker.service
 systemctl daemon-reload
