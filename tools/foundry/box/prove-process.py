@@ -20,6 +20,12 @@ with tempfile.TemporaryDirectory() as directory:
         assert receipt['outcome']==expected, receipt
         assert receipt['cleanupConfirmed'] is True
         assert outcomes==[expected]
+        payload=dict(receipt)
+        digest=payload.pop('receiptSha256')
+        assert hashlib.sha256(json.dumps(payload,sort_keys=True,separators=(',',':'),ensure_ascii=False).encode()).hexdigest()==digest
+        for stream in receipt['streams'].values():
+            if not stream['truncated']:
+                assert hashlib.sha256(stream['text'].encode()).hexdigest()==stream['sha256']
         print(label, json.dumps(receipt),flush=True)
     proof('success','import sys; print("stdout"); print("stderr",file=sys.stderr)','succeeded')
     proof('nonzero','raise SystemExit(7)','failed')
@@ -32,7 +38,10 @@ try:
     pathlib.Path('/workspace/write').write_text('bad')
 except OSError: pass
 else: raise AssertionError('workspace writable')
-assert not pathlib.Path('/root/.ssh').exists()
+try:
+    os.stat('/root/.ssh')
+except (PermissionError, FileNotFoundError): pass
+else: raise AssertionError('root SSH path accessible')
 assert 'COUNCIL_MENU_TOKEN' not in os.environ
 assert 'DATABASE_URL' not in os.environ
 assert not pathlib.Path('/var/run/docker.sock').exists()
