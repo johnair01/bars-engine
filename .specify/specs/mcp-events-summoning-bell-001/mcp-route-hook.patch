@@ -1,0 +1,22 @@
+diff --git a/src/app/api/mcp/route.ts b/src/app/api/mcp/route.ts
+index 4d3f01e7..919909b6 100644
+--- a/src/app/api/mcp/route.ts
++++ b/src/app/api/mcp/route.ts
+@@ -813,7 +813,7 @@ const INSTRUCTIONS = 'The Council Board on bars-engine. Store a picture with put
+ const CAPABILITIES = {
+   tools: { listChanged: false },
+   resources: {},
+-  extensions: { [SKILLS_EXT]: {} },
++  extensions: { [SKILLS_EXT]: {}, 'io.modelcontextprotocol/events': { delivery: ['webhook'] } },
+ }
+ 
+ /** The skills extension's methods and the resource reads behind them; null when the method is not one of them. */
+@@ -1522,7 +1522,7 @@ export async function POST(req: NextRequest) {
+   // 2026-07-28 answers a lookup miss and an unknown method with an HTTP status too; older clients read only the body.
+   const missing = modern ? 400 : 200
+ 
+-  const skills = await skillsMethod(id, method, params, missing)
++  const skills = (await skillsMethod(id, method, params, missing)) ?? (method.startsWith('events/') ? await (await import('@/lib/mcp-events/methods')).eventsMethod(id, method, params, missing, { clientId: who.via === 'oauth' ? who.clientId : 'council-token', canWrite: scopeOf(who) === SCOPE }) : null)
+   if (skills) return skills
+ 
+   switch (method) {
