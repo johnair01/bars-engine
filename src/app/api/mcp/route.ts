@@ -767,7 +767,7 @@ const TOOLS = [
   ...SPRITE_TOOLS,
 ]
 
-type Principal = { via: 'council-token' } | { via: 'oauth'; playerId: string; clientId: string; scope: typeof SCOPE | typeof SCOPE_READ }
+type Principal = { via: 'council-token' } | { via: 'oauth'; playerId: string; clientId: string; scope: typeof SCOPE | typeof SCOPE_READ; expiresAt: number }
 
 /** The council token and a `council` grant read and write; a `council:read` grant reads only. */
 const scopeOf = (who: Principal): string => (who.via === 'oauth' ? who.scope : SCOPE)
@@ -1530,6 +1530,7 @@ export async function POST(req: NextRequest) {
     const response = await (await import('@/lib/mcp-events/methods')).eventsMethod(id, method, params, missing, {
       clientId: JSON.stringify([who.playerId, who.clientId]),
       canWrite: true,
+      authorizationExpiresAt: new Date(who.expiresAt * 1000),
     })
     if (response) return response
   }
