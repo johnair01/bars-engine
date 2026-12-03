@@ -1,6 +1,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client'
-import { DRY_MS, firstLitLane, isLane, LANES, LANE_WORKERS, CAP_LIVE_MS, LEASE_MS, MAX_DRY_MS, routeLane, ticketKind, kindBars } from './lanes'
+import { DRY_MS, firstLitLane, isLane, LANES, LANE_WORKERS, CAP_LIVE_MS, FREEBB_LANE, leaseMs, MAX_DRY_MS, routeLane, ticketKind, kindBars } from './lanes'
 import type { TicketDraft } from './ticket'
+import { fileStall } from './stall'
 
 type Db = PrismaClient | Prisma.TransactionClient
 
@@ -71,12 +72,26 @@ export async function returnLapsed(db: Db, now = new Date()): Promise<number> {
     where: lapsed,
     data: { state: 'ready', claimedBy: null, leaseUntil: null },
   })
-  return r.count + stalled.count + stale.count
+  const held = stalled.count + stale.count
+  // A hold is work that stopped: the row goes on the board, where he rules, instead of waiting for him to open
+  // /board/work (2026-12-02, docs/WORK_STOPS_WITHOUT_A_DECISION.md hole 2).
+  if (held) {
+    const rows = await db.workTicket.findMany({
+      where: { state: 'held', result: { startsWith: AUTO_HELD } }, orderBy: { updatedAt: 'desc' },
+      select: { id: true, lane: true }, take: 50,
+    })
+    await fileStall(db, 'held', { ids: rows.map(t => t.id), lanes: [...new Set(rows.map(t => t.lane))],
+      note: `${AUTO_HELD}: claimed ${MAX_ATTEMPTS} times and never closed` }, now)
+  }
+  return r.count + held
 }
 
 /**
  * Claim the oldest ready ticket in a lane (or the one named by `id`, if it is ready in that lane), inside one UPDATE ... WHERE id = (SELECT ... FOR UPDATE SKIP LOCKED), so two
  * workers in one lane never take the same ticket. Null when the lane's deck is empty.
+ *
+ * The claim is held for the lane's own lease: four hours in Freebuff, six elsewhere (2026-12-02). Only that lane's own
+ * environment may pull a Freebuff ticket in the first place (`lanePullRefusal`, POST /api/work/claim).
  */
 export async function claimTicket(db: Db, lane: string, by: string, now = new Date(), id?: string): Promise<ClaimedTicket | null> {
   await returnLapsed(db, now)
@@ -86,7 +101,7 @@ export async function claimTicket(db: Db, lane: string, by: string, now = new Da
       updatedAt: { gte: new Date(now.getTime() - CAP_LIVE_MS) } } })
     if (live >= LANE_WORKERS) return null
   }
-  const until = new Date(now.getTime() + LEASE_MS)
+  const until = new Date(now.getTime() + leaseMs(lane))
   // With an id, only that ticket may be taken (still ready, still in this lane); otherwise the lane's oldest.
   const rows = await db.$queryRaw<ClaimedTicket[]>`
     UPDATE "work_tickets" SET "state" = 'claimed', "claimed_by" = ${by}, "lease_until" = ${until},
@@ -161,6 +176,10 @@ export async function steerTicket(db: Db, id: string, to: string, by: string, no
   const t = await db.workTicket.findUnique({ where: { id } })
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.state !== 'ready' && t.state !== 'held') return { ok: false as const, status: 409, error: `The ticket is ${t.state}; only a ready or held ticket can be steered` }
+  // A steer into a lane whose lamp is out parks the ticket for the whole dry window (five hours, or the gate he set by
+  // hand) with nothing said: setLaneDry moves only the tickets already there (2026-12-02, hole 7).
+  if (to !== 'hold' && (await dryLanes(db, now)).has(to))
+    return { ok: false as const, status: 409, error: `The ${to} lane's lamp is out, so the ticket would wait there with nothing said. Steer it to a lit lane, or hold it.` }
   const basis = { ...((t.basis ?? {}) as object), steered: { to, by, at: now.toISOString(), from: t.lane } }
   const data: Prisma.WorkTicketUpdateInput = to === 'hold'
     ? { state: 'held', claimedBy: null, leaseUntil: null, basis }
@@ -187,7 +206,7 @@ export async function moveTicket(db: Db, id: string, lane: string | null, move: 
   const basis = (look || draft) && move === 'done'
     ? { ...((t.basis ?? {}) as object), ...(look ? { look } : {}), ...(draft ? { draft } : {}) } : undefined
   const data: Prisma.WorkTicketUpdateInput =
-    move === 'heartbeat' ? { leaseUntil: new Date(now.getTime() + LEASE_MS) }
+    move === 'heartbeat' ? { leaseUntil: new Date(now.getTime() + leaseMs(t.lane)) }
     : move === 'done' ? { state: 'done', result, doneAt: now, leaseUntil: null, ...(basis ? { basis } : {}) }
     : move === 'failed' ? { state: 'failed', result, leaseUntil: null }
     : move === 'release' && hold && (result ?? '').trim()
@@ -202,6 +221,10 @@ export async function moveTicket(db: Db, id: string, lane: string | null, move: 
           result: `${AUTO_HELD}: claimed ${t.attempts} times and released without a result (last: ${(result ?? '').trim().slice(0, 120) || 'no note'}). Lift the hold or steer it from the board.` }
     : { state: 'ready', claimedBy: null, leaseUntil: null, result }
   const ticket = await db.workTicket.update({ where: { id }, data })
+  // A failed or held ticket is work that stopped, so it files its row here, where the stop is seen (2026-12-02,
+  // docs/WORK_STOPS_WITHOUT_A_DECISION.md holes 2 and 4).
+  if (move === 'failed') await fileStall(db, 'failed', { ids: [t.id], lanes: [t.lane], note: ticket.result ?? undefined }, now)
+  else if (ticket.state === 'held') await fileStall(db, 'held', { ids: [t.id], lanes: [t.lane], note: ticket.result ?? undefined }, now)
   return { ok: true as const, ticket }
 }
 
@@ -226,7 +249,9 @@ export async function setLaneDry(db: Db, lane: string, dry: boolean, note: strin
   const ready = await db.workTicket.findMany({ where: { lane, state: 'ready' }, select: { id: true, lanes: true } })
   let moved = 0
   for (const t of ready) {
-    const after = t.lanes.slice(t.lanes.indexOf(lane) + 1).filter(l => !out.has(l))
+    // Freebuff is left out of the hand-on: its work is pulled only from that environment (2026-12-02), so a dry lane
+    // ahead of it must not pass work into it.
+    const after = t.lanes.slice(t.lanes.indexOf(lane) + 1).filter(l => !out.has(l) && l !== FREEBB_LANE)
     if (!after.length) continue
     await db.workTicket.update({ where: { id: t.id }, data: { lane: after[0] } })
     moved++

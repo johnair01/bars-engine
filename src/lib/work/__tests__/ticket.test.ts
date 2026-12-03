@@ -11,7 +11,7 @@ describe('ticketFromAnswer', () => {
   it('sends his answer with the gate line when the option names no brief', () => {
     const t = ticketFromAnswer('council', 'questions', 'wq-look-3', { choice: 'A', steer: '', savedAt: '2026-10-31T02:02:43Z' }, row)!
     expect(t.sourceKey).toBe('council/questions/wq-look-3@A')
-    expect(t.lanes).toEqual(['claude', 'freebuff'])
+    expect(t.lanes).toEqual(['claude'])
     expect(t.basis).toMatchObject({ rows: ['wq-look-3'], answer: 'A', label: 'Yes, build it this way' })
     expect(t.brief).toContain('Wendell answered wq-look-3 on the Council Board: Yes, build it this way.')
     expect(t.brief).toContain('python3 board/gates.py wq-look-3 --line --live')
@@ -37,7 +37,8 @@ describe('ticketFromAnswer', () => {
 describe('lanes', () => {
   it('cleans a lane list and never leaves it empty', () => {
     expect(cleanLanes(['claude', 'claude', 'nope'])).toEqual(['claude'])
-    expect(cleanLanes(undefined)).toEqual(['claude', 'freebuff'])
+    // Freebuff left the default order on 2026-12-02: it takes work only by a steer, never by a save in another lane.
+    expect(cleanLanes(undefined)).toEqual(['claude'])
   })
   it('takes the first lit lane, or the last when every lamp is out', () => {
     expect(firstLitLane(['claude', 'freebuff'], new Set(['claude']))).toBe('freebuff')
