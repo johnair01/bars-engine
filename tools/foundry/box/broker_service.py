@@ -5,6 +5,7 @@ from pathlib import Path
 from broker_journal import Journal
 from broker_transport import Transport
 from broker_loop import run_once
+from broker_startup import startup_cleanup
 
 def main():
     if os.geteuid()==0:
@@ -17,6 +18,7 @@ def main():
     token=(Path(os.environ["CREDENTIALS_DIRECTORY"])/"broker-token").read_text().strip()
     transport=Transport(token)
     journal=Journal(root/"journal")
+    startup_cleanup(journal)
     while True:
         worked=run_once(transport,journal,root/"mirror.git",root/"staging",approved)
         if not worked:
