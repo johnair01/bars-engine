@@ -23,6 +23,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { executionGrant, executionTool } from '@/lib/work/execution-access'
+import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
 import { oauthConfigured, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
 import { createHash } from 'node:crypto'
@@ -1110,7 +1111,7 @@ async function postBoardDocs(args: Record<string, unknown>): Promise<ToolResult>
 async function listTickets(args: Record<string, unknown>): Promise<ToolResult> {
   const lane = typeof args.lane === 'string' && args.lane ? args.lane : undefined
   const state = typeof args.state === 'string' && args.state ? args.state : undefined
-  const tickets = await db.workTicket.findMany({ where: { lane, state }, orderBy: { createdAt: 'desc' }, take: 100,
+  const tickets = await db.workTicket.findMany({ where: { AND: [{ lane, state }, { lane: { not: EXECUTION_LANE } }] }, orderBy: { createdAt: 'desc' }, take: 100,
     select: { id: true, title: true, lane: true, lanes: true, state: true, claimedBy: true, attempts: true, result: true, createdAt: true } })
   return ok({ board: 'council', tickets })
 }
