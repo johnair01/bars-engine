@@ -2,7 +2,9 @@
 
 Status: draft, design only. Nothing is built until Wendell reviews this kit (playbook: "Review audit/plan before
 implementation").
-Ticket: `cmx6z7a6v01pui0pd3gf3ib6a`. Audit: [`audit.md`](audit.md).
+Ticket: `cmx6z7a6v01pui0pd3gf3ib6a`. Audit: [`audit.md`](audit.md). Approved on `sa-inherit-001-review` (A).
+Amendment 1 ([`amendment-living-dungeon.md`](amendment-living-dungeon.md)) keeps this spec unchanged as Stage 0 of the
+Living Dungeon: the audience a subdued boss opens.
 Inherits: `store:shadow-alchemy-foundational-playbook-001`, `store:shadow-alchemy-bar-registry-001` (research ids, not
 runtime canon), `store:shared-bar-cultivation-contract-v0-1`, `store:shared-cultivation-promotion-implementation-001`.
 
