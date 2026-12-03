@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[[ $(id -u) == 0 ]] || { echo 'Run as root for transient service proof'; exit 1; }
+uid=$(id -u bars-exec)
+home=$(getent passwd bars-exec | cut -d: -f6)
+image='docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016'
+name="bars-$(tr -d - </proc/sys/kernel/random/uuid)"
+unit="box-crash-proof-${name#bars-}"
+as_user() { runuser -u bars-exec -- env -i HOME="$home" USER=bars-exec LOGNAME=bars-exec PATH=/usr/bin:/bin XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" "$@"; }
+cd "$home"
+[[ -z $(as_user podman ps -aq) ]] || { echo 'Dedicated runtime not empty'; exit 1; }
+cleanup() { systemctl stop "$unit.service" || true; as_user podman rm -f --ignore "$name" || true; }
+trap cleanup EXIT
+systemd-run --unit="$unit" --property=User=bars-exec --property=Group=bars-exec --property=KillMode=control-group --property=TimeoutStopSec=15 --property=Restart=no --property=WorkingDirectory="$home" --setenv=HOME="$home" --setenv=XDG_RUNTIME_DIR="/run/user/$uid" --setenv=DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" /usr/bin/podman run --rm --name "$name" --pull=never --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges --userns=keep-id:uid=65532,gid=65532 --user=65532:65532 --pids-limit=64 --memory=512m --cpus=1 "$image" python3 -c 'import subprocess,time; subprocess.Popen(["python3","-c","import time;time.sleep(120)"]); print("CHILD_STARTED",flush=True);time.sleep(120)'
+for i in $(seq 1 30); do
+  if journalctl -u "$unit.service" --no-pager -o cat | grep -q CHILD_STARTED; then break; fi
+  sleep 1
+done
+journalctl -u "$unit.service" --no-pager -o cat | grep CHILD_STARTED
+as_user podman top "$name" hpid pid args
+cg=$(systemctl show "$unit.service" -p ControlGroup --value)
+[[ "$cg" == /system.slice/"$unit.service" ]]
+systemctl kill --kill-whom=main --signal=SIGKILL "$unit.service"
+systemctl stop "$unit.service"
+[[ $(systemctl show "$unit.service" -p MainPID --value) == 0 ]]
+[[ ! -e "/sys/fs/cgroup$cg/cgroup.events" ]] || grep -qx 'populated 0' "/sys/fs/cgroup$cg/cgroup.events"
+as_user podman rm -f --ignore "$name"
+set +e
+as_user podman container exists "$name"
+rc=$?
+set -e
+[[ $rc == 1 ]]
+[[ -z $(as_user podman ps -aq) ]]
+echo CRASH_RUNTIME_PROOF_PASS
