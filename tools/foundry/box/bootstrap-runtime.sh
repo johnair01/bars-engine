@@ -6,12 +6,13 @@ command -v apt-get >/dev/null || { echo 'Unsupported package manager'; exit 1; }
 [[ $(stat -fc %T /sys/fs/cgroup) == cgroup2fs ]] || exit 1
 account=bars-exec
 if id "$account" >/dev/null 2>&1; then
-  echo 'Account already exists; inspect before reuse'; exit 1
+  [[ $(id -Gn "$account") == "$account" && $(getent passwd "$account" | cut -d: -f6) == "/home/$account" && $(getent passwd "$account" | cut -d: -f7) == /usr/sbin/nologin ]] || { echo 'Existing account does not match bootstrap policy'; exit 1; }
+  echo 'Resuming dedicated account bootstrap'
 fi
 echo '=== INSTALL PLAN ==='
 apt-get -s install --no-install-recommends podman uidmap slirp4netns fuse-overlayfs dbus-user-session
 apt-get install -y --no-install-recommends podman uidmap slirp4netns fuse-overlayfs dbus-user-session
-useradd --create-home --user-group --shell /usr/sbin/nologin "$account"
+id "$account" >/dev/null 2>&1 || useradd --create-home --user-group --shell /usr/sbin/nologin "$account"
 chmod 0700 "/home/$account"
 id "$account"
 [[ $(id -Gn "$account") == "$account" ]] || exit 1
@@ -21,6 +22,7 @@ done
 uid=$(id -u "$account")
 loginctl enable-linger "$account"
 systemctl start "user@$uid.service"
+cd "/home/$account"
 run() { runuser -u "$account" -- env -i HOME="/home/$account" USER="$account" LOGNAME="$account" PATH=/usr/bin:/bin XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" "$@"; }
 run podman info --format 'rootless={{.Host.Security.Rootless}} cgroup={{.Host.CgroupVersion}} manager={{.Host.CgroupManager}}'
 [[ $(run podman info --format '{{.Host.Security.Rootless}} {{.Host.CgroupVersion}} {{.Host.CgroupManager}}') == 'true v2 systemd' ]] || { echo 'Runtime isolation prerequisites failed'; exit 1; }
