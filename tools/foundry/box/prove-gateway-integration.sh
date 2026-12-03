@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 [[ $(id -u) != 0 ]] || { echo 'Run as unprivileged development user'; exit 1; }
-revision=7e0481421d22d551bfbff7e9e1d67b2b5d58bb76
+revision=2244982fed8b3eee35450f03695e5e70ec390a26
 umask 077
 state="$HOME/.cache/bars-compiler-census"
 mkdir -p "$state"
@@ -58,7 +58,7 @@ if python3 -B "$audit/queue_boundary_census.py" --root "$repo" > "$state/queue-b
 else
   failed=1
 fi
-echo "Census inventory only; classification and adversarial security review remain required."
+echo "Census inventory only; full classification and HTTP boundary review remain required."
 for scope in core mcp; do
   echo "=== CENSUS $scope ==="
   if timeout 180s env NODE_OPTIONS=--max-old-space-size=2048 node tools/foundry/box/compiler-census.cjs "$scope" > "$state/$scope.log" 2>&1; then
