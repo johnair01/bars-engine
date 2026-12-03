@@ -11,7 +11,7 @@ import { db } from '@/lib/db'
 import {
   EVENTS_EXTENSION, EVENT_CATALOG, argumentFault, callbackUrlFault, filtersFrom, secretFault, subscriptionFault,
 } from './policy'
-import { createSubscription, listSubscriptions, revokeSubscription } from './store'
+import { createSubscription, listSubscriptions, revokeSubscription, subscriptionIdentity } from './store'
 import { verifyCallback } from './deliver'
 
 type RpcId = string | number | null | undefined
@@ -36,7 +36,7 @@ function deliveryOf(params: Record<string, unknown>) {
 }
 
 /** -32027 is SEP-3415's CallbackEndpointError; OpenAI's guide still shows -32015, so the data names both. */
-const CALLBACK_ENDPOINT_ERROR = -32027
+const CALLBACK_ENDPOINT_ERROR = -32015
 
 export async function eventsMethod(
   id: RpcId,
@@ -78,12 +78,12 @@ export async function eventsMethod(
       const keyFault = secretFault(delivery.secret)
       if (urlFault || keyFault) return rpcError(id, -32602, urlFault ?? keyFault ?? 'Bad delivery', missing)
 
-      const check = await (deps.verify ?? verifyCallback)({ url: delivery.url, secret: delivery.secret })
+      const subscriptionId = 'sub_' + subscriptionIdentity(caller.clientId, delivery.url, name, params.arguments).slice(0, 40)
+      const check = await (deps.verify ?? verifyCallback)({ url: delivery.url, secret: delivery.secret, subscriptionId })
       if (!check.ok) {
         return rpcError(id, CALLBACK_ENDPOINT_ERROR, `CallbackEndpointError: ${check.reason}`, missing, {
           category: 'callback_endpoint_error',
-          reason: check.reason,
-          also: { openai: -32015, sep3415: CALLBACK_ENDPOINT_ERROR },
+          reason: 'challenge_failed',
         })
       }
       const subscription = await (deps.createSubscription ?? createSubscription)(db, {
@@ -97,8 +97,7 @@ export async function eventsMethod(
         id: subscription.id,
         cursor: null,
         truncated: false,
-        deliveryStatus: 'active',
-        subscription: { id: subscription.id, event: name, delivery: { mode: 'webhook', url: subscription.callbackUrl } },
+        refreshBefore: subscription.expiresAt?.toISOString(),
       })
     }
     case 'events/unsubscribe': {
