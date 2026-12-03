@@ -43,8 +43,12 @@ describe('the queue', () => {
     const tickets: Record<string, unknown>[] = []
     // Freebuff left the default order on 2026-12-02: its work is pulled only from that environment, so a save in
     // another lane passes over it (Claude is the order, then the ceiling's shortest lit deck).
+    // An answered row is design work, so DeepAI is barred too: with Claude dry it waits in Claude for the lamp, and the
+    // fallback never puts it in Freebuff (before 2026-12-03 it did).
     const db = fakeDb(tickets, [{ lane: 'claude', dry: true, dryUntil: null }])
-    expect((await pushTicket(db, draft)).ticket).toMatchObject({ lane: 'deepai' })
+    const first = (await pushTicket(db, draft)).ticket
+    expect(first).toMatchObject({ lane: 'claude' })
+    expect((first.basis as { route: { reason: string } }).route.reason).toBe('fallback')
     expect((await pushTicket(db, draft)).created).toBe(false)
     expect(tickets).toHaveLength(1)
     // A ticket that names Freebuff alone still goes there: that is a steer, or a filing from that environment.
@@ -124,7 +128,7 @@ describe('the queue', () => {
       expect((tickets[0].basis as unknown as { steered: { from: string; by: string } }).steered).toMatchObject({ from: 'claude', by: 'owner' })
     })
     it('adds a lane the ticket did not list', async () => {
-      const tickets = ready()
+      const tickets = ready().map(t => ({ ...t, basis: { rows: [] } }))
       await steerTicket(fakeDb(tickets), 'a', 'deepai', 'mcp')
       expect(tickets[0]).toMatchObject({ lane: 'deepai', lanes: ['deepai', 'claude', 'freebuff'] })
     })
@@ -180,12 +184,12 @@ describe('the ceiling', () => {
   it('sends the answer past a lane that is at the ceiling into the next lit lane in his order', async () => {
     const tickets = full('claude', 20)
     const db = fakeDb(tickets)
-    expect((await pushTicket(db, draft)).ticket).toMatchObject({ lane: 'deepai' })
+    expect((await pushTicket(db, build)).ticket).toMatchObject({ lane: 'deepai' })
   })
   it('counts a lane\'s claimed tickets against the ceiling, so 3 ready and 17 claimed is full', async () => {
     const tickets = [...full('claude', 3), ...full('claude', 17, 'claimed')]
     const db = fakeDb(tickets)
-    expect((await pushTicket(db, draft)).ticket).toMatchObject({ lane: 'deepai' })
+    expect((await pushTicket(db, build)).ticket).toMatchObject({ lane: 'deepai' })
   })
   it('keeps the first lane while it has room', async () => {
     const db = fakeDb(full('claude', 19))
@@ -248,12 +252,13 @@ describe('the ceiling', () => {
     expect(routeLane(['claude', 'freebuff'], new Set(['claude', 'freebuff']), { claude: 19 }))
       .toEqual({ lane: 'claude', reason: 'order' })
     // Freebuff is not in the order after 2026-12-02: a full Claude lane hands the ticket to the ceiling's shortest lit deck.
-    expect(routeLane(['claude', 'freebuff'], new Set(['claude', 'freebuff']), { claude: 20 }))
+    const lit = new Set(['claude', 'freebuff', 'deepai'])
+    expect(routeLane(['claude', 'freebuff'], lit, { claude: 20 }))
       .toEqual({ lane: 'deepai', reason: 'ceiling' })
-    expect(routeLane(['claude', 'freebuff'], new Set(['claude', 'freebuff']), { claude: 20, freebuff: 24 }))
+    expect(routeLane(['claude', 'freebuff'], lit, { claude: 20, freebuff: 24 }))
       .toEqual({ lane: 'deepai', reason: 'ceiling' })
-    expect(routeLane(['claude', 'freebuff'], new Set(['claude', 'freebuff']), { claude: 41, freebuff: 25 }))
-      .toEqual({ lane: 'deepai', reason: 'ceiling' })
+    expect(routeLane(['claude', 'freebuff'], lit, { claude: 41, deepai: 45 }))
+      .toEqual({ lane: 'claude', reason: 'ceiling' })
   })
 })
 

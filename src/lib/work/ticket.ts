@@ -1,5 +1,5 @@
 import { createHash } from 'crypto'
-import { cleanLanes, DEFAULT_LANES, type Lane } from './lanes'
+import { cleanLanes, DEFAULT_LANES, type Lane, type LaneMode, type TicketKind } from './lanes'
 
 /** The brief an answer runs: text, a list of steps, or a mapping keyed by answer. A mapping used to be stringified, so
  * a lane read `[object Object]` where its brief goes (council position bf-card-brief-lands-object-object, 2026-11-16). */
@@ -32,6 +32,10 @@ export interface TicketDraft {
   lanes: Lane[]
   /** 'held' makes the ticket rest until an unhold move; default ready. */
   state?: 'ready' | 'held'
+  /** 'require' keeps the ticket in `lanes` only, with no overflow (lane-routing-semantics); default 'prefer'. */
+  laneMode?: LaneMode
+  /** The kind the poster names; when absent it is inferred from title, brief and rows as before. */
+  kind?: TicketKind
 }
 
 const COUNCIL = 'wendell-britt/six-faces-council'
