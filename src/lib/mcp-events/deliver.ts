@@ -67,7 +67,6 @@ export async function pinnedFetch(raw: string, init: RequestInit, lookup: Lookup
       method: 'POST',
       agent: false,
       family: target.family,
-      autoSelectFamily: false,
       lookup: (_hostname, options, cb) => {
         if (options.all) cb(null, [target])
         else cb(null, target.address, target.family)
