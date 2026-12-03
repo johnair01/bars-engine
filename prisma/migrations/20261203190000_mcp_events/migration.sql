@@ -4,13 +4,15 @@
 -- queue: an outbox row is a receipt for one (subscription, event) pair, and the unique index is what makes a duplicate
 -- delivery impossible to enqueue twice.
 --
--- The Prisma schema is deliberately untouched in this change (see .specify/specs/mcp-events-summoning-bell-001,
--- Decision 2). These two tables are read and written with parameterized SQL in src/lib/mcp-events/store.ts.
+-- The models live in prisma/schema.prisma (McpEventSubscription, McpEventDelivery) and these statements are
+-- what `prisma migrate diff` derives from them; src/lib/mcp-events/store.ts is the only writer. The list column
+-- `event_types` is nullable at the database level because Prisma cannot declare NOT NULL on a scalar list, and the
+-- two must agree or `migrate dev` reports drift.
 
 CREATE TABLE "mcp_event_subscriptions" (
     "id" TEXT NOT NULL,
     "client_id" TEXT NOT NULL,
-    "event_types" TEXT[] NOT NULL,
+    "event_types" TEXT[],
     "callback_url" TEXT NOT NULL,
     "secret" TEXT NOT NULL,
     "filter" JSONB NOT NULL DEFAULT '{}',
