@@ -1,0 +1,11 @@
+# Tasks
+- [x] Retrieve canonical research, inventory registry and receipt implementation; audit existing Integral Steering and instrument adapter.
+- [x] Implement pure release validator and simulated adoption.
+- [x] Implement typed recovery recommendation, including stopped claimant.
+- [x] Implement separated qualification packets and structural evaluator for blocker diagnosis.
+- [x] Run Node tests: 18 new and 8 inherited, 26/26 passing in isolated environment.
+- [ ] Verify exact committed sources and review PR; resolve remaining authority/identity and deployment details.
+- [ ] Implement real trusted adoption/staging/rollback and durable state with security tests.
+- [ ] Establish signing authority and verifier, private assessments and actual runner.
+- [ ] Install reviewed bootstrap through authorized operator; verify box inventory receipt; then run registered Broken Road.
+- [ ] Formal Council gates and shipping process; no signature invented.
