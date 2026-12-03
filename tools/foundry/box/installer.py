@@ -32,12 +32,12 @@ def stage(name, commit, approvals, mirror, root, run=subprocess.run):
             raise ValueError("dirty checkout")
         if name == "instrument-use":
             ops = checkout/"tools/foundry/ops"
-            for filename in ("instrument_use.py", "instrument_adapter.py", "test_instrument_use.py", "test_instrument_adapter.py"):
+            for filename in ("instrument_use.py", "instrument_adapter.py", "test_instrument_use.py", "test_instrument_adapter.py", "instrument_verify.py", "test_instrument_verify.py"):
                 p = ops/filename
                 if not p.is_file() or p.resolve() != p:
                     raise ValueError("unsafe dependency")
             cmd(["/usr/bin/python3", "-B", "-m", "unittest", "-v",
-                 "test_instrument_use", "test_instrument_adapter", "test_instrument_receipt"], ops)
+                 "test_instrument_use", "test_instrument_adapter", "test_instrument_receipt", "test_instrument_verify"], ops)
         else:
             cmd(["/usr/bin/node", "--test", test], checkout)
         if cmd(["/usr/bin/git", "status", "--porcelain", "--untracked-files=all"], checkout).stdout:
