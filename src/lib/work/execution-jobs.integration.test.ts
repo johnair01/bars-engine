@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { PrismaClient } from '@prisma/client'
 import { submitExecution, claimExecution, completeExecution } from './execution-jobs'
+import { claimTicket, closeTicket, laneDepth, moveTicket, retryTicket, steerTicket, unholdTicket } from './queue'
 import { quarantineExpiredExecutions, renewExecution } from './execution-fence'
 
 test('execution queue concurrency on disposable PostgreSQL', async () => {
@@ -17,6 +18,12 @@ test('execution queue concurrency on disposable PostgreSQL', async () => {
     const tickets = await Promise.all(Array.from({length:12},()=>submitExecution(db,'test-requester',request)))
     assert.equal(new Set(tickets.map(t=>t.id)).size,1)
     await assert.rejects(submitExecution(db,'test-requester',{...request,timeout:31}),/idempotency conflict/)
+    const privateId = tickets[0].id
+    const before = await db.workTicket.findUniqueOrThrow({where:{id:privateId}})
+    assert.equal(Object.hasOwn(await laneDepth(db),'box-execution'),false)
+    await assert.rejects(claimTicket(db,'box-execution','ordinary'),/execution-specific/)
+    for (const result of [await closeTicket(db,privateId,'ordinary close','council'),await moveTicket(db,privateId,null,'done','ordinary done'),await retryTicket(db,privateId,'review','council'),await steerTicket(db,privateId,'claude','council'),await unholdTicket(db,privateId)]) assert.equal(result.ok,false)
+    assert.deepEqual(await db.workTicket.findUniqueOrThrow({where:{id:privateId}}),before)
     const now = new Date()
     const claims = await Promise.all(Array.from({length:12},(_,i)=>claimExecution(db,'broker-'+i,now)))
     const winners = claims.filter(c=>c!==null)
