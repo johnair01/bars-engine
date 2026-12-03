@@ -6,6 +6,9 @@ export function verify(solids,variant='base'){
   const f=structuredClone(fixture);
   if(variant==='raised'){Object.assign(f.fixed[1],f.perturbation.terrace);f.anchors[1].y=f.perturbation.destinationY;}
   else if(variant!=='base') throw Error('unknown variant');
+  return verifyFixture(solids,f,variant);
+}
+export function verifyFixture(solids,f,variant='custom'){
   const failures=[], fail=x=>failures.push(x);
   if(!Array.isArray(solids)||solids.length>f.rules.maxSolids) return {verdict:'fail',failures:['solid budget']};
   const ids=new Set(), shapes=new Set(), B=f.bounds,P=f.protected;
