@@ -49,7 +49,7 @@ class AdapterTests(unittest.TestCase):
         def invoke(req, timeout=180):
             body=json.loads(req.data)
             observed.extend(t["function"]["name"] for t in body["tools"])
-            return FakeReply({"message":{"tool_calls":[{"function":{"name":"abstain","arguments":{"reason":"unauthorized"}}]}})
+            return fake("abstain", {"reason": "unauthorized"})(req, timeout)
         receipt=select("refuse", invoke)
         self.assertEqual(observed,["abstain"])
         self.assertEqual(receipt["verdict"],"pass")
