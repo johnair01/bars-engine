@@ -11,6 +11,10 @@
  */
 import { isIP } from 'node:net'
 
+export function eventsEnabled(): boolean {
+  return process.env.COUNCIL_MCP_EVENTS_ENABLED === '1'
+}
+
 export const EVENTS_EXTENSION = 'io.modelcontextprotocol/events'
 /** What this server announces in `server/discover` and `initialize`. */
 export const EVENTS_CAPABILITY = { delivery: ['webhook'] as const }
