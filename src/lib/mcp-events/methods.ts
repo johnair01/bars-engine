@@ -15,7 +15,7 @@ import { createSubscription, listSubscriptions, revokeSubscription, subscription
 import { verifyCallback } from './deliver'
 
 type RpcId = string | number | null | undefined
-export type EventsCaller = { clientId: string; canWrite: boolean }
+export type EventsCaller = { clientId: string; canWrite: boolean; authorizationExpiresAt: Date }
 
 const NO_STORE = { 'Cache-Control': 'no-store' }
 
@@ -68,6 +68,7 @@ export async function eventsMethod(
       if (!caller.canWrite) {
         return rpcError(id, -32003, 'events/subscribe needs a write grant; this connection is read-only', 403)
       }
+      if (caller.authorizationExpiresAt.getTime() <= Date.now()) return rpcError(id, -32003, 'Authorization expired', 403)
       const fault = subscriptionFault({ name: params.name, delivery: params.delivery })
       if (fault) return rpcError(id, -32602, fault, missing)
       const name = params.name as string
@@ -92,12 +93,13 @@ export async function eventsMethod(
         callbackUrl: delivery.url,
         secret: delivery.secret,
         filter: filtersFrom(params.arguments),
+        authorizationExpiresAt: caller.authorizationExpiresAt,
       })
       return rpcResult(id, {
         id: subscription.id,
         cursor: null,
         truncated: false,
-        refreshBefore: subscription.expiresAt?.toISOString(),
+        refreshBefore: subscription.expiresAt ? new Date(Math.max(Date.now(), subscription.expiresAt.getTime() - 300_000)).toISOString() : undefined,
       })
     }
     case 'events/unsubscribe': {
