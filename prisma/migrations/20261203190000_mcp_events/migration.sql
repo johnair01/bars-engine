@@ -59,3 +59,10 @@ ALTER TABLE "mcp_event_deliveries"
     ADD CONSTRAINT "mcp_event_deliveries_subscription_id_fkey"
     FOREIGN KEY ("subscription_id") REFERENCES "mcp_event_subscriptions"("id")
     ON DELETE CASCADE ON UPDATE CASCADE;
+
+CREATE TABLE "mcp_event_verification_budget" (
+    "id" TEXT NOT NULL,
+    "window_start" TIMESTAMP(3) NOT NULL,
+    "count" INTEGER NOT NULL,
+    CONSTRAINT "mcp_event_verification_budget_pkey" PRIMARY KEY ("id")
+);
