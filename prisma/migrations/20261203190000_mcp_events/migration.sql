@@ -43,6 +43,8 @@ CREATE TABLE "mcp_event_deliveries" (
     "last_error" TEXT,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "delivered_at" TIMESTAMP(3),
+    "lease_token" TEXT,
+    "lease_until" TIMESTAMP(3),
 
     CONSTRAINT "mcp_event_deliveries_pkey" PRIMARY KEY ("id")
 );
