@@ -6,6 +6,7 @@ import { openWakeWindow, wakePickup } from './wake'
 import { fileStall } from './stall'
 import { ROAD_STRANDS, nextStage, stageDraft } from './stage-road'
 import { readText } from '@/lib/board/content-store'
+import { eventsEnabled } from '@/lib/mcp-events/policy'
 import { deliverPending } from '@/lib/mcp-events/deliver'
 
 /**
@@ -182,7 +183,7 @@ export async function tick(db: PrismaClient, opts: { now?: Date; dry?: boolean }
   const now = opts.now ?? new Date()
   // The Summoning Bell's retries ride this tick (src/lib/mcp-events): no second scheduler, no second queue. A failed
   // attempt is recorded on its own outbox row, so one bad receiver never stops the tick.
-  if (!opts.dry) { try { await deliverPending(db, { now, limit: 25 }) } catch { /* the row keeps its next attempt */ } }
+  if (eventsEnabled() && !opts.dry) { try { await deliverPending(db, { now, limit: 25 }) } catch { /* the row keeps its next attempt */ } }
   await returnLapsed(db, now)
   // The road runs every tick, not only an idle one (2026-12-01): a strand's next stage is filed when its last is done.
   const road = opts.dry ? null : await fileStage(db, now)
