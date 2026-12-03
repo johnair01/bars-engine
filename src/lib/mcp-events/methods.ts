@@ -9,7 +9,7 @@ import { NextResponse } from 'next/server'
 import { randomUUID } from 'node:crypto'
 import { db } from '@/lib/db'
 import {
-  EVENTS_EXTENSION, EVENT_CATALOG, callbackUrlFault, filtersFrom, secretFault, subscriptionFault,
+  EVENTS_EXTENSION, EVENT_CATALOG, argumentFault, callbackUrlFault, filtersFrom, secretFault, subscriptionFault,
 } from './policy'
 import { createSubscription, listSubscriptions, revokeSubscription } from './store'
 import { verifyCallback } from './deliver'
@@ -71,6 +71,8 @@ export async function eventsMethod(
       const fault = subscriptionFault({ name: params.name, delivery: params.delivery })
       if (fault) return rpcError(id, -32602, fault, missing)
       const name = params.name as string
+      const argsFault = argumentFault(name, params.arguments)
+      if (argsFault) return rpcError(id, -32602, argsFault, missing)
       const delivery = deliveryOf(params) as { mode: string; url: string; secret: string }
       const urlFault = callbackUrlFault(delivery.url)
       const keyFault = secretFault(delivery.secret)
@@ -100,6 +102,7 @@ export async function eventsMethod(
       })
     }
     case 'events/unsubscribe': {
+      if (!caller.canWrite) return rpcError(id, -32003, 'Write grant required', 403)
       const delivery = deliveryOf(params)
       const callbackUrl = typeof delivery?.url === 'string' ? delivery.url : undefined
       const subId = typeof params.subscriptionId === 'string' ? params.subscriptionId : undefined
