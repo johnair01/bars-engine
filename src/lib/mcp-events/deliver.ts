@@ -9,7 +9,7 @@
 import { lookup as dnsLookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
 import { request as httpsRequest } from 'node:https'
-import { randomUUID } from 'node:crypto'
+import { randomUUID, timingSafeEqual } from 'node:crypto'
 import type { DeliveryRow, EventsDb } from './store'
 import { closeDelivery, dueDeliveries, deliveryStillAuthorized, revokeSubscription } from './store'
 import {
@@ -244,6 +244,7 @@ export async function verifyCallback(input: {
   url: string
   secret: string
   challenge?: string
+  subscriptionId?: string
   now?: Date
   fetchImpl?: FetchLike
   lookup?: LookupLike
@@ -264,7 +265,7 @@ export async function verifyCallback(input: {
     const fault = await addressFault(url, input.lookup ?? defaultLookup)
     if (fault) return { ok: false, reason: fault }
   }
-  const body = JSON.stringify({ type: 'mcp.events.verification', extension: EVENTS_EXTENSION, challenge })
+  const body = JSON.stringify({ type: 'verification', challenge })
   const signed = signDelivery({ id: `msg_${challenge}`, body, secret: input.secret, now: input.now })
   let res: Response
   try {
@@ -278,7 +279,7 @@ export async function verifyCallback(input: {
         'webhook-id': signed.id,
         'webhook-timestamp': signed.timestamp,
         'webhook-signature': signed.signature,
-        'x-mcp-challenge': challenge,
+        'x-mcp-subscription-id': input.subscriptionId ?? 'sub_test',
         'x-mcp-extension': EVENTS_EXTENSION,
       },
       body,
@@ -287,20 +288,14 @@ export async function verifyCallback(input: {
     return { ok: false, reason: `The callback did not answer: ${e instanceof Error ? e.message : String(e)}` }
   }
   if (res.status < 200 || res.status >= 300) return { ok: false, reason: `The callback answered ${res.status}` }
-  const header = res.headers.get('x-mcp-challenge')
-  if (header === challenge) return { ok: true }
   const text = await res.text().catch(() => '')
   let echoed = ''
   try {
-    const parsed = text ? (JSON.parse(text) as Record<string, unknown>) : {}
+    const parsed = JSON.parse(text) as Record<string, unknown>
     echoed = typeof parsed.challenge === 'string' ? parsed.challenge : ''
-    if (!echoed && parsed.data && typeof parsed.data === 'object') {
-      const data = parsed.data as Record<string, unknown>
-      echoed = typeof data.challenge === 'string' ? data.challenge : ''
-    }
-  } catch {
-    echoed = ''
-  }
-  if (echoed === challenge) return { ok: true }
+  } catch { /* malformed response */ }
+  const expected = Buffer.from(challenge)
+  const actual = Buffer.from(echoed)
+  if (expected.length === actual.length && timingSafeEqual(expected, actual)) return { ok: true }
   return { ok: false, reason: 'The callback did not echo the challenge' }
 }
