@@ -18,6 +18,10 @@
  * @description Record the draft a ticket produced, so the harbour's steer card can link it: {"rows":["hq-talk-look-2"],
  *   "draft":{"url":"https://github.com/<owner>/<repo>/pull/834","label":"bars-engine #834"}}. Every ticket whose
  *   basis.rows names one of the rows (or `ids`) gets `basis.draft`. The url must be https on github.com.
+ *   It also sets the row a ticket waits on after filing (bars-engine #1202): {"ids":["cmx..."],
+ *   "basis":{"rows":["fab001-bridge-q1"]}} writes basis.rows, keeps the old rows under basis.rowsSet {at, by, from,
+ *   to}, and leaves basis.hold alone. Only a ready, claimed or held ticket takes a row; a done or failed one is named in
+ *   `skipped`. A body carrying both a draft and basis.rows does both.
  * @permissions COUNCIL_MENU_TOKEN
  * @agentDiscoverable false
  */
@@ -64,22 +68,40 @@ export async function GET(req: NextRequest) {
 }
 
 const DRAFT_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/
+/** The states whose basis may still gain a row: a ticket waiting on one is ready, claimed or held, never done or failed. */
+const RELINK_STATES = new Set(['ready', 'claimed', 'held'])
 
 export async function PATCH(req: NextRequest) {
   if (!councilCaller(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const b = (await req.json().catch(() => null)) as { rows?: unknown; ids?: unknown; draft?: { url?: unknown; label?: unknown } } | null
-  const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x.trim()).slice(0, 100) : [])
-  const rows = list(b?.rows), ids = list(b?.ids)
+  const b = (await req.json().catch(() => null)) as
+    { rows?: unknown; ids?: unknown; basis?: { rows?: unknown }; draft?: { url?: unknown; label?: unknown } } | null
+  const list = (v: unknown) => (Array.isArray(v)
+    ? v.filter((x): x is string => typeof x === 'string' && !!x.trim()).map(x => x.trim()).slice(0, 100) : [])
+  const rows = list(b?.rows), ids = list(b?.ids), relink = list(b?.basis?.rows)
   const url = typeof b?.draft?.url === 'string' ? b.draft.url.trim() : ''
   const label = typeof b?.draft?.label === 'string' ? b.draft.label.trim().slice(0, 80) : ''
-  if (!DRAFT_URL.test(url) || (!rows.length && !ids.length)) {
-    return NextResponse.json({ error: 'Expected {rows?: string[], ids?: string[], draft: {url: a github.com pull request link, label?}}' }, { status: 400 })
+  const hasDraft = DRAFT_URL.test(url)
+  if ((!rows.length && !ids.length) || (!hasDraft && !relink.length)) {
+    return NextResponse.json({ error: 'Expected {rows?: string[], ids?: string[], basis?: {rows: string[]}, draft?: {url: a github.com pull request link, label?}}: name a draft link or basis.rows to set' }, { status: 400 })
   }
   const found = await db.workTicket.findMany({
     where: { OR: [...rows.map(r => ({ basis: { path: ['rows'], array_contains: [r] } })), ...(ids.length ? [{ id: { in: ids } }] : [])] },
-    select: { id: true, basis: true }, take: 200 })
+    select: { id: true, basis: true, state: true }, take: 200 })
+  const updated: string[] = [], skipped: { id: string; state: string; why: string }[] = []
   for (const t of found) {
-    await db.workTicket.update({ where: { id: t.id }, data: { basis: { ...((t.basis ?? {}) as object), draft: { url, label } } } })
+    const basis = (t.basis ?? {}) as Record<string, unknown>
+    const next: Record<string, unknown> = { ...basis }
+    if (hasDraft) next.draft = { url, label }
+    if (relink.length) {
+      // A ticket can learn what it waits on after it was filed (#1202); basis.hold stays a separate field, since a hold is
+      // a decision only the board owner lifts and waiting on a row is not one.
+      if (!RELINK_STATES.has(t.state)) { skipped.push({ id: t.id, state: t.state, why: 'a row is set on a ready, claimed or held ticket' }); continue }
+      const from = Array.isArray(basis.rows) ? basis.rows : []
+      next.rows = relink
+      next.rowsSet = { at: new Date().toISOString(), by: 'council', from, to: relink }
+    }
+    await db.workTicket.update({ where: { id: t.id }, data: { basis: next as never } })
+    updated.push(t.id)
   }
-  return NextResponse.json({ updated: found.map(t => t.id) }, { headers: NO_STORE })
+  return NextResponse.json({ updated, skipped }, { headers: NO_STORE })
 }
