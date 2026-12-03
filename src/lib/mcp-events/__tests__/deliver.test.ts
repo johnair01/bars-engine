@@ -7,9 +7,10 @@ import type { DeliveryRow } from '../store'
 const SECRET = 'whsec_MfK3y9b2Q0dC8x0m8h3jK7p2wq5v1n4z'
 const PAYLOAD = {
   eventId: 'evt_abc',
-  type: 'council.ticket.ready',
-  createdAt: '2026-12-03T19:00:00.000Z',
+  name: 'council.ticket.ready',
+  timestamp: '2026-12-03T19:00:00.000Z',
   data: { ticketId: 'cmx_fixture', lane: 'mcp-events-fixture', state: 'ready' },
+  cursor: null,
 }
 
 type Seen = { method: string; url: string; headers: IncomingMessage['headers']; body: string }
@@ -121,22 +122,27 @@ describe('event delivery', () => {
 })
 
 describe('callback verification', () => {
-  it('takes a receiver that echoes the challenge in a header', async () => {
+  it('rejects a header-only echo', async () => {
     answer = (req, res) => {
       res.writeHead(200, { 'content-type': 'application/json', 'x-mcp-challenge': String(req.headers['x-mcp-challenge'] ?? '') })
       res.end('{}')
     }
     const out = await verifyCallback({ url: `${base}/hook`, secret: SECRET, challenge: 'chal_1', ...testOpts })
-    expect(out).toEqual({ ok: true })
+    expect(out.ok).toBe(false)
   })
 
   it('takes a receiver that echoes the challenge in the body', async () => {
     answer = (req, res) => {
       res.writeHead(200, { 'content-type': 'application/json' })
-      res.end(JSON.stringify({ challenge: String(req.headers['x-mcp-challenge'] ?? '') }))
+      void req
+      res.end(JSON.stringify({ challenge: JSON.parse(seen.at(-1)!.body).challenge }))
     }
-    const out = await verifyCallback({ url: `${base}/hook`, secret: SECRET, challenge: 'chal_2', ...testOpts })
+    const out = await verifyCallback({ url: `${base}/hook`, secret: SECRET, challenge: 'chal_2', subscriptionId: 'sub_expected', ...testOpts })
     expect(out).toEqual({ ok: true })
+    const request = seen.at(-1)!
+    expect(JSON.parse(request.body)).toEqual({ type: 'verification', challenge: 'chal_2' })
+    expect(request.headers['x-mcp-subscription-id']).toBe('sub_expected')
+    expect(verifyDelivery({ id: String(request.headers['webhook-id']), timestamp: String(request.headers['webhook-timestamp']), signature: String(request.headers['webhook-signature']), body: request.body, secret: SECRET })).toBe(true)
   })
 
   it('refuses a 2xx that does not echo the challenge', async () => {
