@@ -2,7 +2,10 @@
 import json, os, re, subprocess, tempfile
 from pathlib import Path
 
-OPERATIONS = {"inventory-001": ("tools/foundry/ops/inventory.mjs", "tools/foundry/ops/__tests__/inventory.test.mjs")}
+OPERATIONS = {
+    "inventory-001": ("tools/foundry/ops/inventory.mjs", "tools/foundry/ops/__tests__/inventory.test.mjs"),
+    "instrument-use": ("tools/foundry/ops/instrument_receipt.py", "tools/foundry/ops/test_instrument_receipt.py"),
+}
 ENV = {"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_TERMINAL_PROMPT": "0"}
 def validate(name, commit, approvals):
     if name not in OPERATIONS or not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{40}", commit) or approvals.get(name) != commit:
@@ -27,7 +30,16 @@ def stage(name, commit, approvals, mirror, root, run=subprocess.run):
                 raise ValueError("unsafe entry")
         if cmd(["/usr/bin/git", "status", "--porcelain", "--untracked-files=all"], checkout).stdout:
             raise ValueError("dirty checkout")
-        cmd(["/usr/bin/node", "--test", test], checkout)
+        if name == "instrument-use":
+            ops = checkout/"tools/foundry/ops"
+            for filename in ("instrument_use.py", "instrument_adapter.py", "test_instrument_use.py", "test_instrument_adapter.py"):
+                p = ops/filename
+                if not p.is_file() or p.resolve() != p:
+                    raise ValueError("unsafe dependency")
+            cmd(["/usr/bin/python3", "-B", "-m", "unittest", "-v",
+                 "test_instrument_use", "test_instrument_adapter", "test_instrument_receipt"], ops)
+        else:
+            cmd(["/usr/bin/node", "--test", test], checkout)
         if cmd(["/usr/bin/git", "status", "--porcelain", "--untracked-files=all"], checkout).stdout:
             raise ValueError("tests changed checkout")
         target = root/(name+"-"+commit)
