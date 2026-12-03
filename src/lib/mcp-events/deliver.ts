@@ -8,10 +8,12 @@
  */
 import { lookup as dnsLookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
+import { request as httpsRequest } from 'node:https'
+import { randomUUID } from 'node:crypto'
 import type { DeliveryRow, EventsDb } from './store'
 import { closeDelivery, dueDeliveries, revokeSubscription } from './store'
 import {
-  backoffMs, DELIVERY_TIMEOUT_MS, EVENTS_EXTENSION, isPublicIp, MAX_ATTEMPTS, MAX_PAYLOAD_BYTES,
+  callbackUrlFault, backoffMs, DELIVERY_TIMEOUT_MS, EVENTS_EXTENSION, isPublicIp, MAX_ATTEMPTS, MAX_PAYLOAD_BYTES,
   payloadBytes, VERIFY_TIMEOUT_MS,
 } from './policy'
 import { signDelivery } from './sign'
@@ -45,6 +47,61 @@ export async function addressFault(url: URL, lookup: LookupLike): Promise<string
   if (!rows.length) return `${host} resolves to no address`
   const bad = rows.find((r) => !isPublicIp(r.address))
   return bad ? `${host} resolves to ${bad.address}, which is not a public address` : null
+}
+
+/** Pin the actual TLS connection to a checked address; never let fetch resolve the host again.
+ * TLS certificate and Host verification still use the original URL hostname.
+ */
+export async function pinnedFetch(raw: string, init: RequestInit, lookup: LookupLike = defaultLookup): Promise<Response> {
+  const fault = callbackUrlFault(raw)
+  if (fault) throw new Error(fault)
+  const url = new URL(raw)
+  const host = url.hostname.replace(/^\\[|\\]$/g, '')
+  const rows = isIP(host) ? [{ address: host, family: isIP(host) }] : await lookup(host)
+  if (!rows.length || rows.some(r => !isPublicIp(r.address) || isIP(r.address) !== r.family)) {
+    throw new Error('Callback DNS did not resolve exclusively to permitted public addresses')
+  }
+  const target = rows[0]
+  return new Promise<Response>((resolve, reject) => {
+    const req = httpsRequest(url, {
+      method: 'POST',
+      agent: false,
+      family: target.family,
+      autoSelectFamily: false,
+      lookup: (_hostname, options, cb) => {
+        if (options.all) cb(null, [target])
+        else cb(null, target.address, target.family)
+      },
+      headers: Object.fromEntries(new Headers(init.headers).entries()),
+      signal: init.signal ?? undefined,
+    }, res => {
+      const chunks: Buffer[] = []
+      let size = 0
+      res.on('data', (chunk: Buffer) => {
+        size += chunk.length
+        if (size > 16384) { res.destroy(new Error('Callback response too large')); return }
+        chunks.push(chunk)
+      })
+      res.on('error', reject)
+      res.on('end', () => {
+        const headers = new Headers()
+        for (const [key, value] of Object.entries(res.headers)) {
+          if (typeof value === 'string') headers.set(key, value)
+          else if (Array.isArray(value)) for (const v of value) headers.append(key, v)
+        }
+        const status = res.statusCode ?? 500
+        resolve(new Response([204, 205, 304].includes(status) ? null : Buffer.concat(chunks), { status, headers }))
+      })
+    })
+    req.on('error', reject)
+    req.end(typeof init.body === 'string' ? init.body : undefined)
+  })
+}
+
+function transport(opts: { fetchImpl?: FetchLike; lookup?: LookupLike; allowPrivateAddresses?: boolean; allowInsecure?: boolean }): FetchLike {
+  if (process.env.NODE_ENV !== 'production' && opts.fetchImpl) return opts.fetchImpl
+  if (process.env.NODE_ENV !== 'production' && opts.allowPrivateAddresses && opts.allowInsecure) return defaultFetch
+  return (url, init) => pinnedFetch(url, init, opts.lookup ?? defaultLookup)
 }
 
 /** One delivery attempt. Pure about storage: it returns what happened and lets the caller record it. */
@@ -81,7 +138,7 @@ export async function deliverOnce(row: DeliveryRow, opts: {
   if (url.protocol !== 'https:' && !(opts.allowInsecure && process.env.NODE_ENV !== 'production')) {
     return fail('The callback URL is not https', null, true)
   }
-  if (!opts.allowPrivateAddresses) {
+  if (!(opts.allowPrivateAddresses && process.env.NODE_ENV !== 'production')) {
     const fault = await addressFault(url, opts.lookup ?? defaultLookup)
     if (fault) return fail(fault, null, true)
   }
@@ -89,7 +146,7 @@ export async function deliverOnce(row: DeliveryRow, opts: {
   const signed = signDelivery({ id: row.eventId, body, secret: row.secret, now })
   let res: Response
   try {
-    res = await (opts.fetchImpl ?? defaultFetch)(url.toString(), {
+    res = await transport(opts)(url.toString(), {
       method: 'POST',
       redirect: 'manual',
       signal: AbortSignal.timeout(opts.timeoutMs ?? DELIVERY_TIMEOUT_MS),
@@ -189,7 +246,7 @@ export async function verifyCallback(input: {
   allowPrivateAddresses?: boolean
   allowInsecure?: boolean
 }): Promise<{ ok: true } | { ok: false; reason: string }> {
-  const challenge = input.challenge ?? `chal_${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}`
+  const challenge = input.challenge ?? randomUUID()
   let url: URL
   try {
     url = new URL(input.url)
@@ -199,7 +256,7 @@ export async function verifyCallback(input: {
   if (url.protocol !== 'https:' && !(input.allowInsecure && process.env.NODE_ENV !== 'production')) {
     return { ok: false, reason: 'The callback URL is not https' }
   }
-  if (!input.allowPrivateAddresses) {
+  if (!(input.allowPrivateAddresses && process.env.NODE_ENV !== 'production')) {
     const fault = await addressFault(url, input.lookup ?? defaultLookup)
     if (fault) return { ok: false, reason: fault }
   }
@@ -207,7 +264,7 @@ export async function verifyCallback(input: {
   const signed = signDelivery({ id: `msg_${challenge}`, body, secret: input.secret, now: input.now })
   let res: Response
   try {
-    res = await (input.fetchImpl ?? defaultFetch)(url.toString(), {
+    res = await transport(input)(url.toString(), {
       method: 'POST',
       redirect: 'manual',
       signal: AbortSignal.timeout(VERIFY_TIMEOUT_MS),
