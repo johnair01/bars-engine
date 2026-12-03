@@ -118,6 +118,7 @@ export async function queueDeliveries(db: EventsDb, event: {
   type: string
   payload: unknown
   lanes: string[]
+  ticketId?: string
 }): Promise<number> {
   const subs = await subscriptionsFor(db, { type: event.type, lanes: event.lanes, ticketId: event.ticketId })
   let queued = 0
