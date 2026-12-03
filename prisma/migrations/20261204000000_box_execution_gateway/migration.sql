@@ -25,7 +25,7 @@ CREATE TABLE "execution_jobs" (
 );
 
 -- CreateIndex
-CREATE UNIQUE INDEX "execution_jobs_idempotency_key_key" ON "execution_jobs"("idempotency_key");
+CREATE UNIQUE INDEX "execution_jobs_idempotency_key_uq" ON "execution_jobs"("idempotency_key");
 
 -- CreateIndex
 CREATE INDEX "execution_jobs_state_created_at_idx" ON "execution_jobs"("state", "created_at");

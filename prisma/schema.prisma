@@ -5653,7 +5653,7 @@ model ExecutionJob {
   /// sha256 of the canonical request; the receipt binds it, so evidence cannot be replayed onto another job.
   fingerprint String
   /// One key names one job for good; a late duplicate answers the stored one and never executes twice.
-  idempotencyKey String @unique @map("idempotency_key")
+  idempotencyKey String @unique(map: "execution_jobs_idempotency_key_uq") @map("idempotency_key")
   /// queued | running | terminal
   state String @default("queued")
   submittedBy String @map("submitted_by")
