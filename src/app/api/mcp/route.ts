@@ -22,6 +22,7 @@
  */
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { executionGrant, executionTool } from '@/lib/work/execution-access'
 import { givenToken, tokenMatches } from '@/lib/council/token'
 import { oauthConfigured, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
 import { createHash } from 'node:crypto'
@@ -113,6 +114,12 @@ const ROW_DATA = {
     + '`still`, `image_url`, `files[].src` or `examples[].src` is stored first and the row keeps its link.',
   additionalProperties: true,
 }
+
+const BOX_TOOLS = [
+  {name:'box_capabilities',description:'Read approved Box execution capabilities.',inputSchema:{type:'object',properties:{}},annotations:{readOnlyHint:true}},
+  {name:'box_exec',description:'Submit an approved exact-revision isolated Python job.',inputSchema:{type:'object',additionalProperties:false,properties:{repository:{type:'string'},commit:{type:'string'},profile:{type:'string'},argv:{type:'array',items:{type:'string'}},cwd:{type:'string'},timeout:{type:'integer'},idempotencyKey:{type:'string'}},required:['repository','commit','profile','argv','cwd','timeout','idempotencyKey']},annotations:{readOnlyHint:false}},
+  ...['box_status','box_logs'].map(name=>({name,description:'Read your execution state and terminal receipt.',inputSchema:{type:'object',properties:{jobId:{type:'string'}},required:['jobId']},annotations:{readOnlyHint:true}})),
+]
 
 const TOOLS = [
   {
@@ -1359,6 +1366,9 @@ const LEGACY_TOOL_NAMES: Record<string, string> = {
 
 async function callTool(rawName: string, args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const name = LEGACY_TOOL_NAMES[rawName] ?? rawName
+  if (BOX_TOOLS.some(t=>t.name===name)) {
+    try { return ok(await executionTool(db,who,name,args)) } catch { return bad('Execution request refused') }
+  }
   if (name === 'post_rows') return postRows(args)
   if (name === 'search_research') return searchResearch(args)
   if (name === 'list_research_references') return listResearchImages(args)
@@ -1442,7 +1452,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       signedInVia: who.via,
       ...(who.via === 'oauth' ? { player: who.playerId, client: who.clientId, scope: who.scope } : {}),
       deployment: process.env.VERCEL_DEPLOYMENT_ID ?? null,
-      tools: TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)).map((t) => t.name),
+      tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(executionGrant(who) ? BOX_TOOLS : [])].map((t) => t.name),
       protocols: [...MODERN_VERSIONS, ...PROTOCOL_VERSIONS],
       skills: [...SERVED],
     })
