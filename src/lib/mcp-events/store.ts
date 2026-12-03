@@ -38,6 +38,10 @@ export type DeliveryRow = {
   leaseToken?: string
 }
 
+export function subscriptionIdentity(clientId: string, callbackUrl: string, name: string, filter: unknown): string {
+  return createHash('sha256').update(JSON.stringify([clientId, callbackUrl, name, JSON.stringify(filtersFrom(filter))])).digest('hex')
+}
+
 export async function createSubscription(db: EventsDb, input: {
   clientId: string
   name: string
@@ -46,11 +50,11 @@ export async function createSubscription(db: EventsDb, input: {
   filter: unknown
   now?: Date
 }): Promise<SubscriptionRow> {
-  const id = `sub_${randomUUID().replace(/-/g, '').slice(0, 24)}`
+  const identity = subscriptionIdentity(input.clientId, input.callbackUrl, input.name, input.filter)
+  const id = 'sub_' + identity.slice(0, 40)
   const now = input.now ?? new Date()
   const expiresAt = new Date(now.getTime() + DEFAULT_TTL_MS)
   const filter = JSON.stringify(filtersFrom(input.filter))
-  const identity = createHash('sha256').update(JSON.stringify([input.clientId, input.callbackUrl, input.name, filter])).digest('hex')
   const rows = await db.$queryRaw<SubscriptionRow[]>`
     INSERT INTO "mcp_event_subscriptions" ("id", "identity", "client_id", "event_types", "callback_url", "secret", "filter", "state", "created_at", "expires_at")
     VALUES (${id}, ${identity}, ${input.clientId}, ARRAY[${input.name}]::TEXT[], ${input.callbackUrl}, ${input.secret},
