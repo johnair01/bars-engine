@@ -42,6 +42,23 @@ export function subscriptionIdentity(clientId: string, callbackUrl: string, name
   return createHash('sha256').update(JSON.stringify([clientId, callbackUrl, name, JSON.stringify(filtersFrom(filter))])).digest('hex')
 }
 
+/** Fixed-window database-backed budget; shared by all serverless instances. */
+export async function reserveVerification(db: EventsDb, clientId: string): Promise<boolean> {
+  const key = createHash('sha256').update(clientId).digest('hex')
+  const rows = await db.$queryRaw<{ count: number }[]>`
+    INSERT INTO "mcp_event_verification_budget" ("id", "window_start", "count")
+    VALUES (${key}, date_trunc('minute', now()), 1)
+    ON CONFLICT ("id") DO UPDATE SET
+      "count" = CASE WHEN "mcp_event_verification_budget"."window_start" = date_trunc('minute', now())
+        THEN "mcp_event_verification_budget"."count" + 1 ELSE 1 END,
+      "window_start" = date_trunc('minute', now())
+    WHERE "mcp_event_verification_budget"."window_start" <> date_trunc('minute', now())
+      OR "mcp_event_verification_budget"."count" < 6
+    RETURNING "count"
+  `
+  return rows.length === 1
+}
+
 export async function createSubscription(db: EventsDb, input: {
   clientId: string
   name: string
