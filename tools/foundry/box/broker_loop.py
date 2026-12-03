@@ -5,6 +5,7 @@ import uuid
 from broker_transport import LeaseGuard
 from broker_workspace import prepare_workspace
 from broker_receipt import bind_receipt
+from broker_recovery import reconcile
 from execution_contract import validate
 from isolation_plan import container_argv
 from execution_adapter import supervise
@@ -12,12 +13,16 @@ from podman_backend import PodmanBackend
 
 IMAGE='docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016'
 
-def run_once(transport,journal,mirror,staging,approved_commits):
+def run_once(transport,journal,mirror,staging,approved_commits,confirm_quiescence=None):
     with (journal.root/'broker.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         for job_id,record in journal.unresolved():
             if record.get('state')!='receipt':
-                raise RuntimeError('unresolved execution; reconciliation required')
+                if confirm_quiescence is None:
+                    raise RuntimeError('unresolved execution; reconciliation required')
+                receipt=reconcile(record,confirm_quiescence=confirm_quiescence,image=IMAGE)
+                record.update(state='receipt',receipt=receipt)
+                journal.save(job_id,record)
             if record['claim']['id']!=job_id or record['receipt']['jobId']!=job_id:
                 raise RuntimeError('journal identity mismatch')
             if not transport.complete(record['claim'],record['receipt']):
@@ -29,9 +34,10 @@ def run_once(transport,journal,mirror,staging,approved_commits):
         claim=dict(id=job['id'],claimant=job['claimedBy'],attempt=job['attempts'])
         name=uuid.uuid4().hex
         record=dict(claim=claim,container='bars-'+name,state='claimed')
-        journal.save(claim['id'],record)
         basis=job['basis']
         request=validate(basis['request'])
+        record.update(commit=request['commit'],fingerprint=basis['fingerprint'])
+        journal.save(claim['id'],record)
         if request['argv'][0]!='python3': raise ValueError('runtime not approved')
         with LeaseGuard(transport,claim) as lease:
             with prepare_workspace(mirror,staging,request['commit'],approved_commits) as workspace:
