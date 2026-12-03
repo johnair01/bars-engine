@@ -42,13 +42,19 @@ export async function POST(req: NextRequest) {
     const ok=await renewExecution(db,b.id,b.claimant,b.attempt,now,new Date(now.getTime()+60000))
     return reply({ok},ok?200:409)
   }
-  const ticket=await db.workTicket.findFirst({where:{id:b.id,lane:EXECUTION_LANE,claimedBy:b.claimant,attempts:b.attempt,state:'claimed',leaseUntil:{gt:now}}})
+  const ticket=await db.workTicket.findFirst({where:{id:b.id,lane:EXECUTION_LANE,claimedBy:b.claimant,attempts:b.attempt,state:{in:['claimed','done','failed']}}})
   if(!ticket) return reply({error:'Stale claim'},409)
   const basis=ticket.basis as {fingerprint:string;request:{commit:string;argv:string[]}}
   const r=b.receipt
   if(!r || typeof r!=='object' || Array.isArray(r) || r.jobId!==b.id || r.claimant!==b.claimant || r.attempt!==b.attempt || r.commit!==basis.request.commit || r.requestFingerprint!==basis.fingerprint || r.image!==image || basis.request.argv[0]!=='python3') return reply({error:'Invalid provenance'},400)
   const {receiptSha256,...payload}=r
   if(typeof receiptSha256!=='string' || digest(canonical(payload)).toString('hex')!==receiptSha256) return reply({error:'Receipt hash mismatch'},400)
+  if (ticket.state==='done' || ticket.state==='failed') {
+    let stored
+    try { stored=JSON.parse(ticket.result || '') } catch { return reply({error:'Invalid stored receipt'},409) }
+    const ok=stored.receiptSha256===receiptSha256 && canonical(stored)===canonical(r)
+    return reply({ok},ok?200:409)
+  }
   try {
     const ok=await completeExecution(db,b.id,b.claimant,b.attempt,r,new Date())
     return reply({ok},ok?200:409)
