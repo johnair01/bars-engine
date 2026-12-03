@@ -8,7 +8,7 @@
  */
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { randomUUID } from 'node:crypto'
-import { filtersFrom } from './policy'
+import { filtersFrom, DEFAULT_TTL_MS } from './policy'
 
 export type EventsDb = PrismaClient | Prisma.TransactionClient
 
@@ -47,13 +47,14 @@ export async function createSubscription(db: EventsDb, input: {
 }): Promise<SubscriptionRow> {
   const id = `sub_${randomUUID().replace(/-/g, '').slice(0, 24)}`
   const now = input.now ?? new Date()
+  const expiresAt = new Date(now.getTime() + DEFAULT_TTL_MS)
+  const filter = JSON.stringify(filtersFrom(input.filter))
   const rows = await db.$queryRaw<SubscriptionRow[]>`
-    INSERT INTO "mcp_event_subscriptions" ("id", "client_id", "event_types", "callback_url", "secret", "filter", "state", "created_at")
+    INSERT INTO "mcp_event_subscriptions" ("id", "client_id", "event_types", "callback_url", "secret", "filter", "state", "created_at", "expires_at")
     VALUES (${id}, ${input.clientId}, ARRAY[${input.name}]::TEXT[], ${input.callbackUrl}, ${input.secret},
-            ${JSON.stringify(input.filter)}::jsonb, 'active', ${now})
-    ON CONFLICT ("client_id", "callback_url") DO UPDATE
-      SET "event_types" = ARRAY[${input.name}]::TEXT[], "secret" = ${input.secret},
-          "filter" = ${JSON.stringify(input.filter)}::jsonb, "state" = 'active'
+            ${filter}::jsonb, 'active', ${now}, ${expiresAt})
+    ON CONFLICT ("client_id", "callback_url", "event_types", "filter") DO UPDATE
+      SET "secret" = ${input.secret}, "state" = 'active', "expires_at" = ${expiresAt}
     RETURNING "id", "client_id" AS "clientId", "event_types" AS "eventTypes", "callback_url" AS "callbackUrl",
       "secret", "filter", "state", "created_at" AS "createdAt", "expires_at" AS "expiresAt"
   `
@@ -92,6 +93,7 @@ export async function revokeSubscription(db: EventsDb, input: {
 export async function subscriptionsFor(db: EventsDb, input: {
   type: string
   lanes: string[]
+  ticketId?: string
 }): Promise<SubscriptionRow[]> {
   const rows = await db.$queryRaw<SubscriptionRow[]>`
     SELECT "id", "client_id" AS "clientId", "event_types" AS "eventTypes", "callback_url" AS "callbackUrl",
@@ -101,8 +103,9 @@ export async function subscriptionsFor(db: EventsDb, input: {
       AND ("expires_at" IS NULL OR "expires_at" > now())
   `
   return rows.filter((s) => {
-    const wanted = filtersFrom(s.filter).lanes
-    return wanted.length === 0 || input.lanes.some((lane) => wanted.includes(lane))
+    const wanted = filtersFrom(s.filter)
+    return (!wanted.ticketId || wanted.ticketId === input.ticketId) &&
+      (wanted.lanes.length === 0 || input.lanes.some(lane => wanted.lanes.includes(lane)))
   })
 }
 
@@ -116,7 +119,7 @@ export async function queueDeliveries(db: EventsDb, event: {
   payload: unknown
   lanes: string[]
 }): Promise<number> {
-  const subs = await subscriptionsFor(db, { type: event.type, lanes: event.lanes })
+  const subs = await subscriptionsFor(db, { type: event.type, lanes: event.lanes, ticketId: event.ticketId })
   let queued = 0
   for (const sub of subs) {
     const rows = await db.$queryRaw<{ id: string }[]>`
@@ -145,7 +148,7 @@ export async function dueDeliveries(db: EventsDb, input: {
     FROM "mcp_event_deliveries" d
     JOIN "mcp_event_subscriptions" s ON s."id" = d."subscription_id"
     WHERE d."state" = 'pending' AND d."next_attempt_at" <= ${now}
-      AND s."state" = 'active'
+      AND s."state" = 'active' AND s."expires_at" > ${now}
       AND (${input.eventId ?? null}::text IS NULL OR d."event_id" = ${input.eventId ?? null})
     ORDER BY d."next_attempt_at" ASC
     LIMIT ${input.limit ?? 25}
