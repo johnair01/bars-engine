@@ -5670,6 +5670,8 @@ model McpEventDelivery {
   lastError      String?              @map("last_error")
   createdAt      DateTime             @default(now()) @map("created_at")
   deliveredAt    DateTime?            @map("delivered_at")
+  leaseToken     String?              @map("lease_token")
+  leaseUntil     DateTime?            @map("lease_until")
 
   @@unique([subscriptionId, eventId], map: "mcp_event_deliveries_subscription_event_key")
   @@index([state, nextAttemptAt], map: "mcp_event_deliveries_due_idx")
