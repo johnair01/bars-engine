@@ -767,7 +767,7 @@ const TOOLS = [
   ...SPRITE_TOOLS,
 ]
 
-type Principal = { via: 'council-token' } | { via: 'oauth'; playerId: string; clientId: string; scope: typeof SCOPE | typeof SCOPE_READ }
+type Principal = { via: 'council-token' } | { via: 'oauth'; playerId: string; clientId: string; scope: typeof SCOPE | typeof SCOPE_READ; expiresAt: number }
 
 /** The council token and a `council` grant read and write; a `council:read` grant reads only. */
 const scopeOf = (who: Principal): string => (who.via === 'oauth' ? who.scope : SCOPE)
@@ -810,10 +810,13 @@ const INSTRUCTIONS = 'The Council Board on bars-engine. Store a picture with put
   + 'before its look posts. A character is composed with compose_sprite, from the parts list_sprite_parts answers: the '
   + 'tall 96x256 sheet and the stock 96x128 one, with the recipe and every source hash, and nothing published.'
 
+// Opt-in until subscription authorization, callback transport and live delivery are verified.
+const EVENTS_ENABLED = process.env.COUNCIL_MCP_EVENTS_ENABLED === '1'
 const CAPABILITIES = {
   tools: { listChanged: false },
   resources: {},
-  extensions: { [SKILLS_EXT]: {} },
+  ...(EVENTS_ENABLED ? { events: {} } : {}),
+  extensions: { [SKILLS_EXT]: {}, ...(EVENTS_ENABLED ? { 'io.modelcontextprotocol/events': { delivery: ['webhook'] } } : {}) },
 }
 
 /** The skills extension's methods and the resource reads behind them; null when the method is not one of them. */
@@ -1523,6 +1526,14 @@ export async function POST(req: NextRequest) {
   const missing = modern ? 400 : 200
 
   const skills = await skillsMethod(id, method, params, missing)
+  if (!skills && EVENTS_ENABLED && method.startsWith('events/') && who.via === 'oauth' && scopeOf(who) === SCOPE) {
+    const response = await (await import('@/lib/mcp-events/methods')).eventsMethod(id, method, params, missing, {
+      clientId: JSON.stringify([who.playerId, who.clientId]),
+      canWrite: true,
+      authorizationExpiresAt: new Date(who.expiresAt * 1000),
+    })
+    if (response) return response
+  }
   if (skills) return skills
 
   switch (method) {

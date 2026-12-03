@@ -25,7 +25,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { isBoardOwner } from '@/lib/board/owner'
 import { cleanLanes, councilCaller } from '@/lib/work/lanes'
-import { pushTicket } from '@/lib/work/queue'
+import { eventsEnabled } from '@/lib/mcp-events/policy'
+import { pushTicket, pushFixtureTicket } from '@/lib/work/queue'
 
 export const dynamic = 'force-dynamic'
 const NO_STORE = { 'Cache-Control': 'no-store' }
@@ -34,8 +35,9 @@ export async function POST(req: NextRequest) {
   if (!councilCaller(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const b = (await req.json().catch(() => null)) as Record<string, unknown> | null
   const str = (k: string, max: number) => (typeof b?.[k] === 'string' ? (b[k] as string).trim().slice(0, max) : '')
-  const sourceKey = str('sourceKey', 300), title = str('title', 200), brief = str('brief', 20000)
-  if (!sourceKey || !title || !brief) return NextResponse.json({ error: 'Expected {sourceKey, title, brief, goal?, costUsd?, basis?, lanes?, state?}' }, { status: 400 })
+  if (b?.fixture === true && !eventsEnabled()) return NextResponse.json({ error: 'MCP Events proof is disabled' }, { status: 409, headers: NO_STORE })
+  if (b?.fixture === true) return NextResponse.json(await pushFixtureTicket(db, { by: str('by', 80) }), { status: 201, headers: NO_STORE })
+  const sourceKey = str('sourceKey', 300), title = str('title', 200), brief = str('brief', 20000); if (!sourceKey || !title || !brief) return NextResponse.json({ error: 'Expected {sourceKey, title, brief, goal?, costUsd?, basis?, lanes?, state?}, or {"fixture": true} to fire the Summoning Bell fixture' }, { status: 400 })
   // A held "Next look:" names the LensGoal it serves (`goal`) and may say what it costs (`costUsd`); both ride in basis,
   // where the tick reads them (src/lib/work/tick.ts), so no migration is needed.
   const goal = str('goal', 120)
