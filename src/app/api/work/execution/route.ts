@@ -33,7 +33,18 @@ const badText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /** The drawer's claim identity, exactly as its transport sends it (`claimedBy`). */
 function drawerCaller(body: Record<string, unknown>): string {
-  return (typeof body.claimedBy === 'string' && body.claimedBy.trim()) ? body.claimedBy.trim().slice(0, 200) : ''
+  const c = (typeof body.claimedBy === 'string' && body.claimedBy.trim()) ? body.claimedBy.trim().slice(0, 200) : ''
+  if (c) return c
+  // The broker's own claim object spells identity `claimant`; accept its spelling too.
+  if (typeof body.claimant === 'string' && body.claimant.trim()) return body.claimant.trim().slice(0, 200)
+  return 'box-broker'
+}
+/** The attempt number, however the drawer spells it (it sends `attempt`; the row keeps `attempts`). */
+function drawerAttempt(body: Record<string, unknown>): number {
+  for (const k of ['attempt', 'attempts']) {
+    if (typeof body[k] === 'number') return body[k] as number
+  }
+  return -1
 }
 
 function isDrawer(req: NextRequest): boolean {
@@ -72,15 +83,13 @@ export async function POST(req: NextRequest) {
         } }, { headers: NO_STORE })
       }
       if (action === 'heartbeat') {
-        const claimant = drawerCaller(body) || 'box-broker'
-        const attempt = typeof body.attempts === 'number' ? body.attempts : -1
-        const r = await heartbeatExecution(db, { id, claimant, attempt, now: new Date() })
+        const attempt = drawerAttempt(body)
+        const r = await heartbeatExecution(db, { id, claimant: drawerCaller(body), attempt, now: new Date() })
         return NextResponse.json(r, { status: r.ok ? 200 : 409, headers: NO_STORE })
       }
       // complete
-      const claimant = drawerCaller(body) || 'box-broker'
-      const attempt = typeof body.attempts === 'number' ? body.attempts : -1
-      const r = await completeExecution(db, { id, claimant, attempt, receipt: body.receipt, now: new Date() })
+      const attempt = drawerAttempt(body)
+      const r = await completeExecution(db, { id, claimant: drawerCaller(body), attempt, receipt: body.receipt, now: new Date() })
       return NextResponse.json(r, { status: r.ok ? 200 : 409, headers: NO_STORE })
     }
 
