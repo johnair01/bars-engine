@@ -1,4 +1,8 @@
 {
+ "solid_rule": {
+  "about": "What stops a player in a Heaven Sect map (Wendell, 2026-11-30, cw-court-solids-look-1, answer A). A stamp is solid unless its `collide` is false; its over_rows (the top rows drawn above the player) are never solid. Walls, room rings, trees, bamboo, rocks, tables, shelves, statues, banners, desks, Master Yun and the Mission Board's squares are solid. Walkable by design: chairs, cushions, bushes, ferns, garden crops and sprouts, and the torii, which a player walks through. The map's outer border is solid. gen_sect.py writes the solid squares to the hidden `collisions` layer and refuses a map where a door, seat or exit cannot be reached.",
+  "walkable_stamps": ["bush", "fern", "cushion", "chair", "sprout", "sprout_b", "cabbage", "pumpkin", "torii"]
+},
  "about": "Shared design language for every 2D Heaven Sect map. A level file (levels/*.json) names its rooms, seats and exits and may override any piece here; changing a level file redraws only that level. Source art: Ninja Adventure Asset Pack by Pixel-boy and AAA, CC0 (../calrunian-dojo/src16/LICENSE-CC0.txt), 16 px tiles drawn up 2x to WorkAdventure's 32 px.",
  "src_px": 16,
  "scale": 2,
