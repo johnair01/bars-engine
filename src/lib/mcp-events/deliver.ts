@@ -11,7 +11,7 @@ import { isIP } from 'node:net'
 import { request as httpsRequest } from 'node:https'
 import { randomUUID } from 'node:crypto'
 import type { DeliveryRow, EventsDb } from './store'
-import { closeDelivery, dueDeliveries, revokeSubscription } from './store'
+import { closeDelivery, dueDeliveries, deliveryStillAuthorized, revokeSubscription } from './store'
 import {
   callbackUrlFault, backoffMs, DELIVERY_TIMEOUT_MS, EVENTS_EXTENSION, isPublicIp, MAX_ATTEMPTS, MAX_PAYLOAD_BYTES,
   payloadBytes, VERIFY_TIMEOUT_MS,
@@ -204,20 +204,19 @@ export async function deliverPending(db: EventsDb, opts: {
   allowPrivateAddresses?: boolean
 } = {}): Promise<DeliveryRun> {
   const now = opts.now ?? new Date()
-  const rows = await dueDeliveries(db, { now, eventId: opts.eventId, limit: opts.limit })
   const run: DeliveryRun = { attempted: 0, delivered: 0, pending: 0, failed: 0, revoked: 0, refused: [] }
-  for (const row of rows) {
+  for (let i = 0; i < (opts.limit ?? 25); i++) {
+    const [row] = await dueDeliveries(db, { now: opts.now ?? new Date(), eventId: opts.eventId, limit: 1 })
+    if (!row || !row.leaseToken) break
+    if (!(await deliveryStillAuthorized(db, row))) continue
     const out = await deliverOnce(row, opts)
     run.attempted += 1
     if (out.state === 'delivered') run.delivered += 1
     else if (out.state === 'pending') run.pending += 1
     else run.failed += 1
-    if (out.revoked) {
-      run.revoked += 1
-      await revokeSubscription(db, { clientId: row.clientId, id: row.subscriptionId })
-    }
-    await closeDelivery(db, {
+    const recorded = await closeDelivery(db, {
       id: row.id,
+      leaseToken: row.leaseToken,
       state: out.state,
       attempts: out.attempt,
       status: out.status,
@@ -225,6 +224,11 @@ export async function deliverPending(db: EventsDb, opts: {
       nextAttemptAt: out.retryAt ?? now,
       now,
     })
+    if (!recorded) { run.refused.push(`${row.eventId}: delivery lease lost`); continue }
+    if (out.revoked) {
+      run.revoked += 1
+      await revokeSubscription(db, { clientId: row.clientId, id: row.subscriptionId })
+    }
     if (out.error) run.refused.push(`${row.eventId}: ${out.error}`)
   }
   return run
