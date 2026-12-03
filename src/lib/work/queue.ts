@@ -4,7 +4,7 @@ import type { TicketDraft } from './ticket'
 import { fileStall } from './stall'
 import { randomUUID } from 'node:crypto'
 import { eventsEnabled } from '@/lib/mcp-events/policy'
-import { FIXTURE_LANE, FIXTURE_SOURCE_PREFIX, emitTicketReady } from '@/lib/mcp-events/emit'
+import { FIXTURE_LANE, FIXTURE_SOURCE_PREFIX, emitTicketReady, enqueueTicketDone } from '@/lib/mcp-events/emit'
 
 type Db = PrismaClient | Prisma.TransactionClient
 
@@ -158,6 +158,19 @@ export async function unholdTicket(db: Db, id: string) {
   return { ok: true as const, ticket }
 }
 
+/** A completion and its subscriber outbox rows share one transaction. No HTTP inside it. */
+async function persistCompletion(db: Db, id: string, expectedState: string,
+  data: Prisma.WorkTicketUpdateInput, kind: 'worker' | 'manual') {
+  const write = async (tx: Db) => {
+    // Guard against another closer or worker changing the ticket after the initial read.
+    const ticket = await tx.workTicket.update({ where: { id, state: expectedState }, data })
+    if (eventsEnabled()) await enqueueTicketDone(tx, ticket, kind)
+    return ticket
+  }
+  if (!eventsEnabled()) return write(db)
+  return '$transaction' in db ? db.$transaction(tx => write(tx)) : write(db)
+}
+
 /**
  * Close a ticket the work behind it is already done for, whatever state it rests in (held, failed, ready or claimed).
  * Found 2026-11-19: a held or failed ticket answers `release` and `done` with 409, so a ticket built by hand stayed in
@@ -172,8 +185,8 @@ export async function closeTicket(db: Db, id: string, result: string, by: string
   const pr = result.match(/https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/)
   const basis = { ...((t.basis ?? {}) as object), closed: { by, at: now.toISOString(), from: t.state },
     ...(pr ? { draft: { url: pr[0], label: `${pr[2]} #${pr[3]}` } } : {}) }
-  const ticket = await db.workTicket.update({ where: { id }, data: {
-    state: 'done', result, doneAt: now, leaseUntil: null, basis: basis as Prisma.InputJsonValue } })
+  const ticket = await persistCompletion(db, id, t.state, {
+    state: 'done', result, doneAt: now, leaseUntil: null, basis: basis as Prisma.InputJsonValue }, 'manual')
   return { ok: true as const, ticket }
 }
 
@@ -252,7 +265,9 @@ export async function moveTicket(db: Db, id: string, lane: string | null, move: 
       ? { state: 'held', claimedBy: null, leaseUntil: null,
           result: `${AUTO_HELD}: claimed ${t.attempts} times and released without a result (last: ${(result ?? '').trim().slice(0, 120) || 'no note'}). Lift the hold or steer it from the board.` }
     : { state: 'ready', claimedBy: null, leaseUntil: null, result }
-  const ticket = await db.workTicket.update({ where: { id }, data })
+  const ticket = move === 'done'
+    ? await persistCompletion(db, id, 'claimed', data, 'worker')
+    : await db.workTicket.update({ where: { id }, data })
   // A failed or held ticket is work that stopped, so it files its row here, where the stop is seen (2026-12-02,
   // docs/WORK_STOPS_WITHOUT_A_DECISION.md holes 2 and 4).
   if (move === 'failed') await fileStall(db, 'failed', { ids: [t.id], lanes: [t.lane], note: ticket.result ?? undefined }, now)
