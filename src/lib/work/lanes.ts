@@ -6,8 +6,9 @@ import { givenToken, tokenMatches } from '@/lib/council/token'
  * two (`wq-two-lanes-first`); DeepAI Code opens as a third so its environment can pull from the same queue and be
  * measured beside the others. Each lane has its own token, so a leaked token reaches one lane: WORK_TOKEN_CLAUDE,
  * WORK_TOKEN_FREEBUFF, WORK_TOKEN_DEEPAI. Zo is the night crew: it opens as an explicit lane too (WORK_TOKEN_ZO), never in DEFAULT_LANES, and only
- * the closing ritual's lever (src/lib/close/lever.ts) puts tickets in it. COUNCIL_MENU_TOKEN (the council's own sessions) may act in any lane and push
- * tickets.
+ * the closing ritual's lever (src/lib/close/lever.ts) puts tickets in it. Freebuff is its own lane (2026-12-02): it opens as an
+ * explicit lane too, never in DEFAULT_LANES, and only its own environment pulls its tickets. COUNCIL_MENU_TOKEN (the council's own
+ * sessions) may act in any lane but Freebuff, and push tickets.
  */
 export const LANES = ['claude', 'freebuff', 'deepai', 'zo', 'calrunian'] as const
 export type Lane = (typeof LANES)[number]
@@ -19,17 +20,37 @@ export type Lane = (typeof LANES)[number]
  */
 export const CALRUNIAN_LANE = 'calrunian'
 /**
- * Where his answers go by themselves (`wq-who-routes`): Claude first, Freebuff when Claude runs dry. DeepAI is
- * deliberately not here. It opens as an explicit lane (a ticket naming it, or a claim from it) so its throughput and
- * quality can be measured before it carries work he did not route to it himself.
+ * The Freebuff lane is worked only while Freebuff is open (Wendell, 2026-12-02: "we should pull tickets away from
+ * freebuff. That can only be worked when freebuff is open (like this lane) so we should only pull things to that lane
+ * FROM that environment and it should release them if they go dormant for more than 4 hours"). So it is pulled by its own
+ * environment alone (`lanePullRefusal`) and never by preference or overflow (`routeLane`), and a claim there is a four-hour
+ * lease (`FREEBB_LEASE_MS`). What it does not pull waits for it rather than being taken by a lane that cannot work it.
  */
-export const DEFAULT_LANES: Lane[] = ['claude', 'freebuff']
+export const FREEBB_LANE = 'freebuff'
+/**
+ * Where his answers go by themselves (`wq-who-routes`): Claude first, then the shortest deck under the ceiling. Freebuff
+ * left this order on 2026-12-02 with the paragraph above: work can only be done there while Freebuff is open, so a save
+ * from another environment never makes work for it. DeepAI is deliberately not here either. It opens as an explicit lane
+ * (a ticket naming it, or a claim from it) so its throughput and quality can be measured before it carries work he did
+ * not route to it himself.
+ */
+export const DEFAULT_LANES: Lane[] = ['claude']
 /**
  * A claim holds a ticket this long; heartbeat extends it, and a lapsed lease returns the ticket to ready. Six hours
  * is the time a worker really takes on a ticket: at two hours a ticket under work lapsed and was claimed and announced
  * again (2026-11-18: 37 tickets went round 18 to 30 times).
  */
 export const LEASE_MS = 6 * 60 * 60 * 1000
+/**
+ * A Freebuff claim holds its ticket four hours, not six: a worker there that goes quiet gives the ticket back, so the
+ * environment being open only part of the day cannot keep work it is not doing (2026-12-02, the four hours above). The
+ * tickets it let lapse are the ones the 2026-11-17 waker took and could not act on.
+ */
+export const FREEBB_LEASE_MS = 4 * 60 * 60 * 1000
+/** How long a claim in this lane holds its ticket: four hours in Freebuff, the six-hour lease in every other lane. */
+export function leaseMs(lane: string): number {
+  return lane === FREEBB_LANE ? FREEBB_LEASE_MS : LEASE_MS
+}
 /**
  * A claim counts against the lane's worker cap only this long after its last touch (claim or heartbeat). The lease
  * still holds the ticket for LEASE_MS, so nobody else takes it, but a worker that shipped its pull request and never
@@ -65,6 +86,20 @@ export function laneCaller(req: NextRequest, lane: Lane): 'council' | 'lane' | n
 export function councilCaller(req: NextRequest): boolean {
   const council = process.env.COUNCIL_MENU_TOKEN
   return !!council && tokenMatches(givenToken(req), council)
+}
+
+/**
+ * Why a session may not pull a ticket in this lane, or null when it may (Wendell, 2026-12-02). Only Freebuff is fenced:
+ * its work can be done only while that environment is open, so only its own token pulls it (`who` 'lane', the token
+ * WORK_TOKEN_FREEBUFF). The council token reaches every other lane; a session holding it that took a Freebuff ticket would
+ * leave the work unworked behind it, which is what the 2026-11-17 waker did with tickets it could not act on. Steering the
+ * ticket to another lane is the way out, or the Freebuff environment pulls it itself.
+ */
+export function lanePullRefusal(lane: string, who: 'council' | 'lane'): string | null {
+  if (lane !== FREEBB_LANE || who === 'lane') return null
+  return `The ${FREEBB_LANE} lane is pulled only from Freebuff itself: its work can be done only while that environment `
+    + 'is open, so a council-token session cannot pull its tickets. Steer the ticket to another lane, or leave it for the '
+    + 'Freebuff environment.'
 }
 
 /** The ticket's lanes, cleaned: known lanes only, no repeats, never empty. */
@@ -126,7 +161,8 @@ export interface Route {
  * lanes ahead of it are full, so a maker no longer waits on a name being added to a constant.
  *
  * Zo stays out (spec FR-4): the closing lever keeps its monopoly, so zo can only receive a ticket whose order is
- * zo alone.
+ * zo alone. Freebuff stays out too (2026-12-02): it is worked only while that environment is open, so work reaches
+ * it from no other lane's order, ceiling or overflow — only a steer into it, or an order that names it alone.
  */
 export function routeLane(
   lanes: string[], lit: Set<string>, depth: Record<string, number>, ceiling = DECK_CEILING, kind: TicketKind = 'build',
@@ -138,15 +174,15 @@ export function routeLane(
     if (!lanes.length) lanes = ['claude']
     lit = new Set([...lit].filter(l => !barred.includes(l)))
   }
-  const zoOnly = lanes.length === 1 && lanes[0] === 'zo'
-  const calrunianOnly = lanes.length === 1 && lanes[0] === CALRUNIAN_LANE
-  const solo = zoOnly || calrunianOnly
-  const order = solo ? lanes : lanes.filter(l => l !== 'zo')
+  const solo = lanes.length === 1 && (lanes[0] === 'zo' || lanes[0] === CALRUNIAN_LANE || lanes[0] === FREEBB_LANE)
+  const order = solo ? lanes : lanes.filter(l => l !== 'zo' && l !== FREEBB_LANE)
+  if (!order.length) return null
   const room = order.find(l => lit.has(l) && (depth[l] ?? 0) < ceiling)
   if (room) return { lane: room, reason: 'order' }
   // His words: when no lane in the order is under the ceiling, the lit lane with the smallest deck takes it.
   // That pool is every lane, not the order, which is how a maker outside DEFAULT_LANES receives work at all.
-  const pool = solo ? order : [...new Set([...order, ...LANES])].filter(l => order.includes(l) || (l !== 'zo' && l !== CALRUNIAN_LANE))
+  const pool = solo ? order : [...new Set([...order, ...LANES])].filter(l =>
+    order.includes(l) || (l !== 'zo' && l !== CALRUNIAN_LANE && l !== FREEBB_LANE))
   const open = pool.filter(l => lit.has(l))
   if (!open.length) return null
   const byDepth = [...open].sort((a, b) => (depth[a] ?? 0) - (depth[b] ?? 0) || pool.indexOf(a) - pool.indexOf(b))
