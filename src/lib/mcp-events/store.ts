@@ -8,7 +8,7 @@
  */
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { randomUUID, createHash } from 'node:crypto'
-import { filtersFrom, DEFAULT_TTL_MS } from './policy'
+import { filtersFrom, DEFAULT_TTL_MS, MAX_ATTEMPTS } from './policy'
 
 export type EventsDb = PrismaClient | Prisma.TransactionClient
 
@@ -49,11 +49,13 @@ export async function createSubscription(db: EventsDb, input: {
   secret: string
   filter: unknown
   now?: Date
+  authorizationExpiresAt?: Date
 }): Promise<SubscriptionRow> {
   const identity = subscriptionIdentity(input.clientId, input.callbackUrl, input.name, input.filter)
   const id = 'sub_' + identity.slice(0, 40)
   const now = input.now ?? new Date()
-  const expiresAt = new Date(now.getTime() + DEFAULT_TTL_MS)
+  const expiresAt = new Date(Math.min(now.getTime() + DEFAULT_TTL_MS, input.authorizationExpiresAt?.getTime() ?? Infinity))
+  if (expiresAt <= now) throw new Error('Authorization expired')
   const filter = JSON.stringify(filtersFrom(input.filter))
   const rows = await db.$queryRaw<SubscriptionRow[]>`
     INSERT INTO "mcp_event_subscriptions" ("id", "identity", "client_id", "event_types", "callback_url", "secret", "filter", "state", "created_at", "expires_at")
@@ -151,24 +153,31 @@ export async function dueDeliveries(db: EventsDb, input: {
   limit?: number
 }): Promise<DeliveryRow[]> {
   const now = input.now ?? new Date()
+  // An abandoned sixth claim is terminal, rather than an infinite crash retry.
+  await db.$executeRaw`
+    UPDATE "mcp_event_deliveries" SET "state" = 'failed', "last_error" = 'Delivery attempt budget exhausted',
+      "lease_until" = NULL, "lease_token" = NULL
+    WHERE "state" = 'pending' AND "attempts" >= ${MAX_ATTEMPTS}
+      AND ("lease_until" IS NULL OR "lease_until" <= ${now})
+  `
   const token = randomUUID()
   const until = new Date(now.getTime() + 120_000)
   return db.$queryRaw<DeliveryRow[]>`
     WITH candidate AS (
       SELECT d."id" FROM "mcp_event_deliveries" d
       JOIN "mcp_event_subscriptions" s ON s."id" = d."subscription_id"
-      WHERE d."state" = 'pending' AND d."next_attempt_at" <= ${now}
+      WHERE d."state" = 'pending' AND d."next_attempt_at" <= ${now} AND d."attempts" < ${MAX_ATTEMPTS}
         AND (d."lease_until" IS NULL OR d."lease_until" <= ${now})
         AND s."state" = 'active' AND s."expires_at" > ${now}
         AND (${input.eventId ?? null}::text IS NULL OR d."event_id" = ${input.eventId ?? null})
       ORDER BY d."next_attempt_at", d."id"
       LIMIT 1 FOR UPDATE OF d SKIP LOCKED
     ), claimed AS (
-      UPDATE "mcp_event_deliveries" d SET "lease_token" = ${token}, "lease_until" = ${until}
+      UPDATE "mcp_event_deliveries" d SET "lease_token" = ${token}, "lease_until" = ${until}, "attempts" = d."attempts" + 1
       FROM candidate c WHERE d."id" = c."id" RETURNING d.*
     )
     SELECT d."id", d."event_id" AS "eventId", d."subscription_id" AS "subscriptionId", d."type",
-      d."payload", d."state", d."attempts", d."lease_token" AS "leaseToken",
+      d."payload", d."state", d."attempts" - 1 AS "attempts", d."lease_token" AS "leaseToken",
       s."callback_url" AS "callbackUrl", s."secret", s."client_id" AS "clientId"
     FROM claimed d JOIN "mcp_event_subscriptions" s ON s."id" = d."subscription_id"
   `
@@ -202,7 +211,7 @@ export async function closeDelivery(db: EventsDb, input: {
         "last_error" = ${input.error ? input.error.slice(0, 500) : null},
         "next_attempt_at" = ${input.nextAttemptAt ?? now},
         "delivered_at" = ${input.state === 'delivered' ? now : null}, "lease_token" = NULL, "lease_until" = NULL
-    WHERE "id" = ${input.id} AND "lease_token" = ${input.leaseToken}
+    WHERE "id" = ${input.id} AND "lease_token" = ${input.leaseToken} AND "lease_until" > now()
   `
   return count === 1
 }
