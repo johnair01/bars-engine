@@ -45,55 +45,40 @@ export type EventDefinition = {
   payloadSchema: JsonSchema
 }
 
-const TICKET_READY_INPUT: JsonSchema = {
+export const EVENT_TICKET_DONE = 'council.ticket.done'
+export const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000
+
+const TICKET_INPUT: JsonSchema = {
   type: 'object',
   properties: {
-    lanes: {
-      type: 'array',
-      items: { type: 'string' },
-      description: 'Only tickets that sit in one of these lanes. Omit for every lane.',
-    },
+    lanes: { type: 'array', items: { type: 'string' }, maxItems: 20 },
+    ticketId: { type: 'string', minLength: 1, maxLength: 128 },
   },
   additionalProperties: false,
 }
 
-const TICKET_READY_PAYLOAD: JsonSchema = {
-  type: 'object',
-  required: ['eventId', 'type', 'createdAt', 'data'],
-  properties: {
-    eventId: { type: 'string' },
-    type: { type: 'string', const: EVENT_TICKET_READY },
-    createdAt: { type: 'string', format: 'date-time' },
-    data: {
-      type: 'object',
-      required: ['ticketId', 'lane', 'state'],
-      properties: {
-        ticketId: { type: 'string' },
-        lane: { type: 'string' },
-        state: { type: 'string' },
-      },
-      additionalProperties: false,
+function ticketDataSchema(done: boolean): JsonSchema {
+  return {
+    type: 'object',
+    required: ['ticketId', 'lane', 'state', ...(done ? ['receiptRef', 'verificationStatus', 'completionKind'] : [])],
+    properties: {
+      ticketId: { type: 'string' }, lane: { type: 'string' },
+      state: { const: done ? 'done' : 'ready' },
+      ...(done ? {
+        receiptRef: { type: 'string' },
+        verificationStatus: { const: 'unverified' },
+        completionKind: { enum: ['worker', 'manual'] },
+      } : {}),
     },
-  },
-  additionalProperties: true,
+    additionalProperties: false,
+  }
 }
 
-/**
- * The events a client may subscribe to. `council.ticket.ready` is the smallest useful one: it announces that a
- * ticket exists to read, and carries ids only. It never carries the brief, because the brief is untrusted text and
- * the reader should fetch it with the Council tools it already has.
- */
 export const EVENT_CATALOG: EventDefinition[] = [
-  {
-    name: EVENT_TICKET_READY,
-    description:
-      'A Council work ticket became ready to be worked. The payload names the ticket id, its lane and its state; '
-      + 'read the ticket itself with the list_tickets tool. Delivery is idempotent: the event id is stable per ticket, '
-      + 'so a retry or a duplicate delivery must not be worked twice.',
-    delivery: ['webhook'] as const,
-    inputSchema: TICKET_READY_INPUT,
-    payloadSchema: TICKET_READY_PAYLOAD,
-  },
+  { name: EVENT_TICKET_READY, description: 'A new Council ticket is ready. Read the ticket for details.',
+    delivery: ['webhook'], inputSchema: TICKET_INPUT, payloadSchema: ticketDataSchema(false) },
+  { name: EVENT_TICKET_DONE, description: 'A Council ticket closed. Completion does not establish successful verification.',
+    delivery: ['webhook'], inputSchema: { ...TICKET_INPUT, required: ['ticketId'] }, payloadSchema: ticketDataSchema(true) },
 ]
 
 export function eventByName(name: string): EventDefinition | null {
@@ -170,6 +155,7 @@ export function callbackUrlFault(raw: unknown): string | null {
     return 'The delivery.url is not a URL.'
   }
   if (url.protocol !== 'https:') return 'The delivery.url must be https; a callback over http is refused.'
+  if (url.hash) return 'Callback fragments are not allowed.'
   if (url.username || url.password) return 'The delivery.url may not carry credentials.'
   const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '')
   if (LOCAL_HOSTNAMES.has(host)) return `The delivery.url names ${host}, which is not a public host.`
@@ -181,12 +167,22 @@ export function callbackUrlFault(raw: unknown): string | null {
 }
 
 /** Pure: the lanes a subscription asked for. An empty list means every lane. */
-export function filtersFrom(args: unknown): { lanes: string[] } {
-  const input = args && typeof args === 'object' ? (args as Record<string, unknown>) : {}
+export function filtersFrom(args: unknown): { lanes: string[]; ticketId?: string } {
+  const input = args && typeof args === 'object' ? args as Record<string, unknown> : {}
   const lanes = Array.isArray(input.lanes)
-    ? input.lanes.filter((l): l is string => typeof l === 'string' && !!l.trim()).map((l) => l.trim()).slice(0, 20)
+    ? [...new Set(input.lanes.filter((l): l is string => typeof l === 'string' && !!l.trim()).map(l => l.trim()))].sort().slice(0, 20)
     : []
-  return { lanes }
+  return { lanes, ...(typeof input.ticketId === 'string' && input.ticketId ? { ticketId: input.ticketId } : {}) }
+}
+
+export function argumentFault(name: string, args: unknown): string | null {
+  if (args !== undefined && (args === null || typeof args !== 'object' || Array.isArray(args))) return 'Invalid arguments'
+  const a = (args ?? {}) as Record<string, unknown>
+  if (Object.keys(a).some(k => k !== 'lanes' && k !== 'ticketId')) return 'Unknown filter'
+  if ('lanes' in a && (!Array.isArray(a.lanes) || a.lanes.length > 20 || a.lanes.some(x => typeof x !== 'string' || !x.trim() || x.length > 128))) return 'Invalid lanes'
+  if ('ticketId' in a && (typeof a.ticketId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(a.ticketId))) return 'Invalid ticketId'
+  if (name === EVENT_TICKET_DONE && !a.ticketId) return 'Completion requires an exact ticketId'
+  return null
 }
 
 /** Pure: why this subscription request may not be taken, or null. */
