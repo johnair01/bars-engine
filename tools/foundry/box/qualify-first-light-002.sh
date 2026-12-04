@@ -2,8 +2,14 @@
 set -euo pipefail
 [[ $(id -u) == 0 ]] || { echo 'Root required for broker staging'; exit 1; }
 revision=${1:?exact candidate revision}
-image=${2:?digest-pinned Node image}
-[[ "$revision" =~ ^[a-f0-9]{40}$ && "$image" =~ ^docker\.io/library/node@sha256:[a-f0-9]{64}$ ]]
+[[ "$revision" =~ ^[a-f0-9]{40}$ ]]
+image=${2:-}
+if [[ -z "$image" ]]; then
+  (cd /home/wb; runuser -u wb -- podman pull docker.io/library/node:22-bookworm-slim >&2)
+  image=$(cd /home/wb; runuser -u wb -- podman image inspect --format '{{index .RepoDigests 0}}' docker.io/library/node:22-bookworm-slim)
+fi
+[[ "$image" =~ ^docker\.io/library/node@sha256:[a-f0-9]{64}$ ]]
+printf "PINNED_NODE_IMAGE %s\n" "$image"
 export SYSTEMD_PAGER=cat
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
