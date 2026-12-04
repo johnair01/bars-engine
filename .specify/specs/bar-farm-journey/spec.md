@@ -2,7 +2,7 @@
 
 **Feature Branch**: `codex/bar-farm-loop`  
 **Created**: 2026-11-17  
-**Status**: Draft integration spec  
+**Status**: Draft; build authority under renewed review after Garden/Farm unification ruling
 **Input**: Wendell's request to own getting BAR sending, farm parcels, planting, and crops working together.
 
 game: yes
@@ -58,7 +58,7 @@ Where a seed has a crop family and form, the live farm preserves them through pl
 
 ### Functional Requirements
 
-- **FR-001**: One stable farm `itemId`, source identity `{sourceType: 'bar', sourceId: barId}`, and owner MUST connect send, parcel, satchel, plot, optional crop, and harvest records. Non-BAR parcels keep their own source type.
+- **FR-001**: One stable source BAR ID and owner MUST connect Garden cultivation, send, parcel, satchel, plot, optional crop, and harvest. Derived physical IDs must retain typed BAR provenance; non-BAR parcels keep their own source type. The authoritative storage shape is decided by an evidence-backed unification audit before implementation.
 - **FR-002**: Sending a BAR MUST be idempotent and create at most one actionable farm seed for that owner.
 - **FR-003**: The Seeds panel and parcel/satchel MUST show consistent states of the same seed, not independent inventories.
 - **FR-004**: Sending, parcel take/compost, and planting MUST preserve ownership and be atomic under retries and concurrent requests. Each transition must use a database transaction with a locked owner-item row or an equivalent compare-and-swap/version check; reading then rewriting JSON without a conflict check is insufficient.
@@ -73,13 +73,13 @@ Where a seed has a crop family and form, the live farm preserves them through pl
 ### Key Entities
 
 - **BAR**: The originating player-owned object; its ID remains the provenance key.
-- **Farm seed**: One logical item with `itemId`, source type/ID, owner, location, farm path, optional crop, and optional spec/PR links. The uniqueness rule is `(ownerId, sourceType, sourceId)` for BAR-sent items. Work status is separate from physical location.
+- **Farm seed**: One logical cultivation thread with source BAR ID, owner, physical location/path, optional crop, and optional spec/PR links. Any derived item ID preserves that BAR ID. Work status, emotional maturity, and physical location are distinct facts; the audit chooses their write authorities.
 - **Parcel / satchel entry / plot plant**: Successive locations of that item, not separate grants.
 - **Act record**: A separately evidenced real-world action; never inferred from tending or harvest.
 
 ### Transition contract
 
-For a BAR-sent item, physical locations are `parcel → satchel → plot → harvested` or `parcel → composted`. Pickup, open/charge, and clear are ordered farm-path steps while the item is in the player's care; they do not mint another item. The same `itemId` and typed source travel with it. Each write checks its expected current location/path and changes it once. A losing retry returns the current state or a clear refusal. The ticket uses `bar/<barId>` as its stable idempotency key and can be repaired after a failed write without repeating the physical grant.
+For a BAR-sent item, physical locations are `parcel → satchel → plot → harvested` or `parcel → composted`. Pickup, open/charge, and clear are ordered farm-path steps while the item is in the player's care; they do not mint another item. The same source BAR ID and any derived item ID travel with it. Garden and Farm must agree on shared cultivation facts; crop ripeness alone does not assert emotional maturity or a real act. Each write checks its expected current state and changes it once. A losing retry returns the current state or a clear refusal. The ticket uses `bar/<barId>` as its stable idempotency key and can be repaired after a failed write without repeating the physical grant.
 
 Optional crop data comes only from a player-chosen crop family/form recorded by the relevant gate/seed packet or another explicitly authorized source. The BAR work-type sort is not a crop family. A missing crop remains a plain plant. Harvest stores item ID, typed source, optional crop and links, but is an in-game result only; an external act needs its own evidence and event.
 
@@ -106,14 +106,14 @@ Optional crop data comes only from a player-chosen crop family/form recorded by 
 | Decision | Owner and source | Gate |
 |---|---|---|
 | Keep the five-move farm order, with Grow Up as an unbuilt slot | Wendell's `ffm-look-1` A, recorded in `farm-seed-item` | No implementation may reorder it without a Board steer. |
-| Use typed source identity and one canonical item for a BAR send | Integration Architect/Regent proposal prompted by the #732/#823 mismatch | Prove with source trace and concurrent-send test. |
+| Preserve typed source identity and one cultivation lifecycle across Garden/Farm | Accepted `first-spark-unified-cultivation-ruling`; earlier Architect/Regent `FarmItem` proposal is under review | Audit existing writers/data before choosing a new table or migration. |
 | Bridge send to a sealed parcel | Integration proposal; #732 creates no parcel | Implement after source stack reconciliation; prove in combined walkthrough. |
 | Carry crop data only from an explicit crop selection | #802 crop model and this spec's no-inference rule | Test crop-bearing and plain seeds. |
 | Keep compost's current irreversible disposition | Farm parcel source; player look still applies | A recovery change goes to the Board first. |
 
 ## Release order and gates
 
-The integration depends on open #732 and mainline farm behavior from merged #1046 and #1091. #802 closed without shipping; any crop work must be re-evaluated against the open shared cultivation contract #1103 and stacked adapters #1104. Reconcile ownership and till behavior with open #1174 without taking its unverified fixes as shipped. The pickup/open/stone actions remain **specified but unbuilt** in `farm-seed-item`; this integration owns building or bringing them in. First establish an exact tested combined stack, then complete the local journey and race tests. The live signed-in journey and physical-phone look remain release gates. This integration remains draft until the Council contract and combined build checks pass.
+The integration depends on open #732 and mainline farm behavior from merged #1046 and #1091. #802 closed without shipping; any crop work must be re-evaluated against the open shared cultivation contract #1103 and stacked adapters #1104. Reconcile ownership and till behavior with open #1174 without taking its unverified fixes as shipped. The accepted Garden/Farm unification ruling requires a source/data authority probe before selecting storage or assembling a combined branch. The pickup/open/stone actions remain **specified but unbuilt** in `farm-seed-item`; this integration owns building or bringing them in. The live signed-in journey and physical-phone look remain release gates. This integration remains draft until the renewed Council contract and combined build checks pass.
 
 ## Reserved items
 
@@ -142,7 +142,7 @@ This integration may arrange existing farm objects and carry authored BAR text, 
 
 ## How we will know it failed
 
-- **The cheap test, run before building:** Trace current main (including merged #1046/#1091), open #732 and #1174, and the cultivation boundary in open #1103/#1104; attempt a temporary combined stack and one BAR send → parcel → take → plant path. Include concurrent sends/takes, take versus compost, an unauthorized direct `plant` call, and a plain seed. Record the first broken seam and the farm's visible states.
+- **The cheap test, run before building:** Trace current main (including merged #1046/#1091), open #732/#1174 and #1103/#1104/#1169/#1172, plus the accepted Garden/Farm unification ruling. With one isolated owned BAR, compare Garden `CustomBar` state and spatial Farm state before/after plant, reload and return; exercise unauthorized direct plant and a plain seed. Record write authorities, identity/provenance, and the first divergence. Only then assemble the BAR → parcel → take → plant stack and race concurrent sends/takes and take versus compost.
 - **The result that stops the work:** Stop build on an unauthorized direct plant, a duplicate/orphan/lost item, dropped crop or BAR provenance, an inferred real-world act, or a change to the ruled pickup/open/stone order. Take any product choice needed to resolve the stop to the Board.
 
 ## Signed
@@ -151,5 +151,4 @@ This integration may arrange existing farm objects and carry authored BAR text, 
 - spec: architect, regent (2026-11-30; reviewed typed item, source authority and release gates)
 - clarify: sage (2026-11-30; reviewed current PR states and evidence ledger)
 - falsify: challenger (2026-11-30; signed the test design and hard stops, not the unrun result)
-- plan: architect, regent (2026-12-04; signed normalized item, migration, reconciliation and rollout plan; build proof remains owed)
-- analyze: sage, challenger (2026-12-04; signed Board authority, evidence ledger and falsification gates; combined run remains owed)
+- superseded review: architect, regent, sage, challenger signed the 2026-12-04 `FarmItem` plan and its evidence gates before the accepted Garden/Farm unification ruling was reconciled here. Revised plan/analyze signatures are pending; the old signatures do not authorize the next build task.

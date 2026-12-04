@@ -4,13 +4,13 @@
 
 ## Proof before build
 
-- [ ] T001 [claude] FR-001 FR-003 Refresh source trace for current main (merged #1046/#1091), open #732/#1174 and cultivation #1103/#1104, including optional crop and the direct plant route; record exact heads and overlapping files in `research.md`.
-- [ ] T002 [claude] FR-008 Resolve temporary-stack conflicts without publishing a build; run BAR → farm walkthrough and record first failing transition, persisted objects, and direct-plant bypass attempt.
-- [ ] T003 [claude] FR-001 FR-004 Add `FarmItem` to `prisma/schema.prisma` and a reviewed Prisma migration; test `migrate deploy` on an isolated local database before wiring routes.
+- [ ] T001 [claude] FR-001 FR-003 Audit current main's `CustomBar` Garden membership, EA triad and maturity writers against Farm plot/harvest, parcel/pouch and #732 work seeds; compare exact open #1103/#1104/#1169/#1172/#1174 heads and the accepted Garden/Farm ruling. Record source SHAs, existing-player-data paths, ownership and reward authorities.
+- [ ] T002 [claude] FR-008 In an isolated fixture/account, prove one existing owned BAR ID through Garden and spatial Farm plant, reload and return; try nonexistent/foreign BAR, duplicate plant, and direct plant bypass. Record which facts diverge before assembling #732.
+- [ ] T003 [claude] FR-001 FR-004 Decide authority from the T001/T002 evidence with renewed Architect/Regent and Sage/Challenger signoff. Compare adapting existing `CustomBar`/private stores with a normalized row and a compatibility projection; only then write any schema migration, prove `migrate deploy` and test races.
 
 ## P1 — BAR reaches a plot
 
-- [ ] T004 [claude] FR-001 FR-002 Join `sendToFarm` to exactly one sealed parcel with typed source `bar` and source ID `barId`, atomically with its work seed; preserve agent parcels and reconcile already-sent BARs.
+- [ ] T004 [claude] FR-001 FR-002 After T003, join `sendToFarm` to exactly one sealed parcel with typed source `bar` and source ID `barId`, atomically with its work seed; preserve agent parcels and reconcile already-sent BARs.
 - [ ] T005 [claude] FR-002 Produce a dry-run legacy seed reconciliation report, then support explicit idempotent resend or bounded adoption; ordinary farm reads must never create a parcel.
 - [ ] T006 [claude] FR-003 Reconcile Seeds panel and parcel/satchel states in `src/app/api/between/farm/route.ts` and `public/between/farm/farm.js`.
 - [ ] T007 [claude] FR-004 Close any direct `plant` ownership/path bypass found by T002, preserve authorized legacy planting and non-BAR parcels, and verify idempotency and concurrent take/plant with route and transition tests.
