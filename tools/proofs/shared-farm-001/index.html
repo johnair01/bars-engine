@@ -28,7 +28,10 @@
   .chip i { width: 28px; height: 28px; border-radius: 50%; display: inline-block; }
   .chip[aria-pressed="true"] { border-color: var(--ink); }
   .chip.out { opacity: .65; font-weight: 400; }
-  #field { display: grid; gap: 3px; background: var(--soil-dark); padding: 8px; border-radius: 12px; border: 6px solid #a5743f; }
+  #fieldwrap { overflow-x: auto; border-radius: 12px; }
+  #jump button { min-height: 44px; border-radius: 22px; padding: 0 14px; background: #fff; border: 2px solid var(--ink); font-weight: 700; color: var(--ink); }
+  .slot.block-edge { margin-left: 6px; }
+  #field { display: grid; min-width: min-content; gap: 3px; background: var(--soil-dark); padding: 8px; border-radius: 12px; border: 6px solid #a5743f; }
   .slot { aspect-ratio: 1; border-radius: 4px; background: #9c6b42; border: 0; padding: 0; min-height: 0; position: relative; }
   .slot.tilled { background: #6e4426; box-shadow: inset 0 -3px 0 rgba(0,0,0,.25); }
   .slot.weeded { background: #55703a; }
@@ -61,9 +64,10 @@
 
   <div class="cols">
     <section class="panel" aria-labelledby="field-h">
-      <h2 id="field-h">The shared field, 14 by 11</h2>
+      <h2 id="field-h">The shared field, 26 by 11</h2>
       <div class="row" id="who" aria-label="Acting as"></div>
-      <div id="field"></div>
+      <div class="row" id="jump" role="group" aria-label="Jump to ground"></div>
+      <div id="fieldwrap"><div id="field"></div></div>
     </section>
     <section class="panel" aria-labelledby="card-h">
       <h2 id="card-h"><span id="viewer">You</span>, looking</h2>
@@ -80,7 +84,7 @@
       </div>
       <h2>Who did what</h2>
       <ol id="log"></ol>
-      <p class="note">Harvest rewards are recorded once each and paid to nobody yet: who receives a shared harvest waits on Wendell.</p>
+      <p class="note">Each reward is recorded once. A picked harvest is recorded for its planter; this proof pays nobody.</p>
     </section>
   </div>
 </main>

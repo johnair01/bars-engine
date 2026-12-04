@@ -1,5 +1,5 @@
 // The proof page. Every rule comes from rules.js (the bundle of shared-farm.ts and world-graph.ts); this file only draws.
-import { S, W, CROP_FAMILY, COLS, ROWS } from './rules.js'
+import { S, W, CROP_FAMILY } from './rules.js'
 
 const PEOPLE = {
   'p-keeper': { name: 'Keeper', color: '#d9a441' },
@@ -110,12 +110,17 @@ function drawWho() {
 }
 
 function drawField() {
-  const el = $('field'); el.style.gridTemplateColumns = `repeat(${COLS}, minmax(0,1fr))`; el.innerHTML = ''
   const view = S.viewFor(farm, actor, day(today))
+  const cols = S.columnsOf(farm)
+  const el = $('field'); el.style.gridTemplateColumns = `repeat(${cols}, minmax(28px,1fr))`; el.innerHTML = ''
+  $('field-h').textContent = `The shared field, ${cols} by ${S.ROWS}`
   const crops = new Map((view?.crops ?? []).map(c => [c.i, c]))
   const tilled = new Set(view?.tilled ?? [])
-  for (let i = 0; i < COLS * ROWS; i++) {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'slot'
+  // Slot ids are stable; the grid is only a drawing of where each id sits now.
+  for (let r = 0; r < S.ROWS; r++) for (let col = 0; col < cols; col++) {
+    const i = S.slotAt(farm, r, col)
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'slot'; b.dataset.col = col
+    if (col >= S.BASE_COLS && (col - S.BASE_COLS) % S.BLOCK_COLS === 0) b.classList.add('block-edge')
     const c = crops.get(i)
     if (c) { b.classList.add(c.state === 'weeded' ? 'weeded' : 'tilled'); const fam = CROP_FAMILY[c.crop?.family]; const sz = 30 + 60 * (c.tendedDays / c.growDays)
       b.innerHTML = `<span class="c" style="background:${fam?.color ?? '#9c9'};inset:${50 - sz / 2}%"></span><span class="by" style="background:${PEOPLE[c.plantedBy]?.color}"></span>` }
@@ -124,6 +129,23 @@ function drawField() {
     b.setAttribute('aria-label', c ? `${CROP_FAMILY[c.crop?.family]?.name ?? 'Crop'} planted by ${nameOf(c.plantedBy)}` : tilled.has(i) ? 'Tilled soil' : 'Bare ground')
     b.onclick = () => { selected = i; draw() }
     el.append(b)
+  }
+  drawJump()
+}
+
+/** The jump control: one stop for the base ground and one for each member's three columns. */
+function drawJump() {
+  const box = $('jump'); box.innerHTML = ''
+  for (const st of S.jumpStops(farm)) {
+    const b = document.createElement('button'); b.type = 'button'
+    b.textContent = st.label === 'base' ? 'Base ground' : st.playerId ? `${nameOf(st.playerId)}'s ground` : 'Empty ground'
+    b.onclick = () => {
+      selected = st.firstSlot
+      const target = document.querySelector(`#field [data-col="${st.firstCol}"]`)
+      target?.scrollIntoView({ inline: 'start', block: 'nearest', behavior: 'smooth' })
+      draw()
+    }
+    box.append(b)
   }
 }
 
@@ -155,7 +177,7 @@ function drawCard() {
 }
 
 function drawLog() {
-  const items = farm.events.slice(-14).reverse().map(e => `<li>${nameOf(e.actor)} ${{ till: 'tilled', plant: 'planted', water: 'watered', ripen: 'ripened', reclear: 'cleared weeds on', pick: 'picked', share: 'shared their line on' }[e.act]} slot ${e.i}${e.mint ? ` (reward recorded, paid to nobody yet)` : ''}</li>`)
+  const items = farm.events.slice(-14).reverse().map(e => `<li>${nameOf(e.actor)} ${{ till: 'tilled', plant: 'planted', water: 'watered', ripen: 'ripened', reclear: 'cleared weeds on', pick: 'picked', share: 'shared their line on' }[e.act]} slot ${e.i}${e.mint ? ` (reward recorded)` : ''}</li>`)
   $('log').innerHTML = items.join('')
 }
 

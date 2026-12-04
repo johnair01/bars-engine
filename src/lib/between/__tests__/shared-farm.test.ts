@@ -148,7 +148,7 @@ describe('concurrent acts', () => {
   })
 })
 
-describe('reward idempotency, with no allocation invented', () => {
+describe('reward idempotency; the planter receives a harvest', () => {
   it('replaying an operation id answers the first result and mints nothing more', () => {
     let f = five()
     f = must(S.act(f, KEEPER, op({ act: 'till', i: 2 }), 'n', day(0)))
@@ -162,9 +162,9 @@ describe('reward idempotency, with no allocation invented', () => {
     expect(again.farm).toBe(once)
     // Even another member resending the same id (a shared retry queue) changes nothing.
     expect(S.act(once, D, pickOp, 'n', day(1)).farm).toBe(once)
-    expect(once.rewards).toEqual([{ opId: pickOp.opId, act: 'pick', i: 2, actor: C, amount: 1, fromBarId: 'b2', recipient: null }])
+    expect(once.rewards).toEqual([{ opId: pickOp.opId, act: 'pick', i: 2, actor: C, amount: 1, fromBarId: 'b2', recipient: B }])
   })
-  it('an aligned watering records its mint once and pays nobody', () => {
+  it('an aligned watering records its mint once, for the one who did it', () => {
     let f = five()
     f = must(S.act(f, KEEPER, op({ act: 'till', i: 4 }), 'n', day(0)))
     f = must(S.act(f, B, op({ act: 'plant', i: 4, barId: 'b4', line: 'four' }), 'n', day(0)))
@@ -172,7 +172,7 @@ describe('reward idempotency, with no allocation invented', () => {
     f = must(S.act(f, E, w, 'n', day(1)))
     f = S.act(f, E, w, 'n', day(1)).farm
     expect(f.rewards).toHaveLength(1)
-    expect(f.rewards[0].recipient).toBeNull()
+    expect(f.rewards[0].recipient).toBe(E)
   })
 })
 
@@ -239,5 +239,74 @@ describe('world graph: separate home and farm routes, remote Between portals', (
   it('a one-way edge is caught at load', () => {
     const bad: W.Graph = { places: g.places, portals: { ...g.portals, 'x': { id: 'x', from: 'home:p-keeper', to: 'between:g-cd', arrive: 'fire', back: 'cd>ab' } } }
     expect(W.check(bad)).toEqual(['x: return edge cd>ab does not lead back'])
+  })
+})
+
+describe('the growing field: three columns per member, 11 rows, 26 columns at most', () => {
+  const grow = (n: number) => {
+    let f = S.newSharedFarm('sf', KEEPER, 'n')
+    for (const p of [B, C, D, E].slice(0, n - 1)) { f = must(S.invite(f, KEEPER, p, day(0))); f = must(S.answer(f, p, true, 'n')) }
+    return f
+  }
+  it('one member tends 14 by 11, the private farm’s size; five tend 26 by 11', () => {
+    expect([1, 2, 3, 4, 5].map(n => S.columnsOf(grow(n)))).toEqual([14, 17, 20, 23, 26])
+    expect(S.columnsOf(grow(5))).toBe(S.MAX_COLS)
+    expect(S.slotCountOf(grow(1))).toBe(154)
+    expect(S.slotCountOf(grow(5))).toBe(26 * 11)
+  })
+  it('a slot id never changes when the field widens, and every id has one position', () => {
+    let f = grow(1)
+    f = must(S.act(f, KEEPER, op({ act: 'till', i: 153 }), 'n', day(0)))
+    f = must(S.act(f, KEEPER, op({ act: 'plant', i: 153, barId: 'edge', line: 'edge slot' }), 'n', day(0)))
+    const pos = S.slotPos(153)
+    f = must(S.answer(must(S.invite(f, KEEPER, B, day(0))), B, true, 'n'))
+    expect(S.slotPos(153)).toEqual(pos)
+    expect(S.slotAt(f, pos.row, pos.col)).toBe(153)
+    expect(S.viewFor(f, KEEPER, day(0))!.crops.map(c => c.i)).toEqual([153])
+    const seen = new Set<number>()
+    for (let r = 0; r < S.ROWS; r++) for (let c = 0; c < S.columnsOf(grow(5)); c++) { const id = S.slotAt(grow(5), r, c); expect(S.slotPos(id)).toMatchObject({ row: r, col: c }); seen.add(id) }
+    expect(seen.size).toBe(286)
+  })
+  it('ground a newcomer brings is refused until they arrive, and ids past the field are off it', () => {
+    const f = grow(1)
+    expect(S.act(f, KEEPER, op({ act: 'till', i: 154 }), 'n', day(0)).why).toBe('That slot is off the field')
+    expect(S.act(f, KEEPER, op({ act: 'till', i: -1 }), 'n', day(0)).why).toBe('That slot is off the field')
+    expect(S.act(grow(2), B, op({ act: 'till', i: 154 }), 'n', day(0)).ok).toBe(true)
+  })
+  it('a sixth member is refused and the field stays at 26 columns', () => {
+    const f = grow(5)
+    expect(S.invite(f, KEEPER, SIXTH, day(0)).why).toBe('Five tend this farm already')
+    expect(S.columnsOf(f)).toBe(26)
+  })
+  it('a member who leaves keeps their ground and crops; a newcomer takes the vacated block without widening', () => {
+    let f = grow(5)
+    const bBlock = f.blocks.findIndex(b => b.member === B)
+    const firstB = 121 + bBlock * 33
+    f = must(S.act(f, B, op({ act: 'till', i: firstB }), 'n', day(0)))
+    f = must(S.act(f, B, op({ act: 'plant', i: firstB, barId: 'b-leaves', line: 'stays' }), 'n', day(0)))
+    f = must(S.leave(f, B))
+    expect(S.columnsOf(f)).toBe(26)
+    expect(f.blocks[bBlock].member).toBeNull()
+    expect(S.viewFor(f, KEEPER, day(0))!.crops.map(c => c.i)).toEqual([firstB])
+    f = must(S.invite(f, KEEPER, SIXTH, day(0)))
+    f = must(S.answer(f, SIXTH, true, 'n'))
+    expect(S.columnsOf(f)).toBe(26)
+    expect(f.blocks[bBlock].member).toBe(SIXTH)
+    expect(f.blocks).toHaveLength(5)
+    expect(S.act(f, SIXTH, op({ act: 'water', i: firstB }), 'n', day(1)).ok).toBe(true)
+  })
+  it('the jump control names the base and each member’s block with the columns to scroll to', () => {
+    const f = grow(3)
+    const j = S.jumpStops(f)
+    expect(j.map(s => [s.playerId, s.firstCol, s.lastCol])).toEqual([[null, 0, 10], [KEEPER, 11, 13], [B, 14, 16], [C, 17, 19]])
+    expect(S.slotPos(j[2].firstSlot)).toMatchObject({ row: 0, col: 14, block: 1 })
+  })
+  it('the harvest goes to the planter, even when another member picks', () => {
+    let f = grow(3)
+    f = must(S.act(f, KEEPER, op({ act: 'till', i: 130 }), 'n', day(0)))
+    f = must(S.act(f, C, op({ act: 'plant', i: 130, barId: 'c-bar', line: 'cedar' }), 'n', day(0)))
+    f = must(S.act(f, C, op({ act: 'ripen', i: 130, line: 'did' }), 'n', day(0)))
+    f = must(S.act(f, B, op({ act: 'pick', i: 130 }), 'n', day(1)))
+    expect(f.rewards).toMatchObject([{ actor: B, recipient: C, amount: 1 }])
   })
 })
