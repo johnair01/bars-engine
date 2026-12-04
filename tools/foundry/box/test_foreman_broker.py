@@ -28,3 +28,10 @@ class BrokerTests(unittest.TestCase):
     def test_wrong_job(self):
         with self.assertRaises(ValueError): self.decide(job_id='other',status=status())
     def test_quarantine(self): self.assertEqual(self.decide(job_id='job-1',status=dict(jobId='job-1',state='quarantined')),'reconcile')
+
+    def test_live_ready_claimed(self):
+        for state in ('ready','claimed'):
+            self.assertEqual(self.decide(job_id='job-1',status=dict(jobId='job-1',state=state)),'observe')
+    def test_live_done(self):
+        s=status();s['state']='done'
+        self.assertEqual(self.decide(job_id='job-1',status=s),'publish')
