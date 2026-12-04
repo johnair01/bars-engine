@@ -30,7 +30,8 @@ def main():
         def others_running():
             out=_sp.run(['pgrep','-f','[b]ridge-src/broker_service.py'],capture_output=True,text=True).stdout.split()
             return any(int(pid)!=_pid.getpid() for pid in out)
-        if others_running(): return False
+        if others_running():
+            print('QUICKCHECK others_running=True', flush=True); return False
         from recovery_quiescence import confirm_quiescence as sealed_quiescence
         return sealed_quiescence(name,stop_barrier=lambda: not others_running())
     while True:
