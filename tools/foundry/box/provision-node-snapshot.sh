@@ -14,6 +14,10 @@ test "$(git -C "$stage/repo" rev-parse HEAD)" = "$revision"
 podman pull "$image"
 podman run --rm --pull=never --userns=keep-id --cap-drop=ALL --security-opt=no-new-privileges --memory=2048m --memory-swap=2048m --cpus=1 --volume "$stage/repo:/workspace:rw" --workdir /workspace "$image" npm ci --ignore-scripts
 podman run --rm --pull=never --network=none --userns=keep-id --cap-drop=ALL --security-opt=no-new-privileges --memory=2048m --memory-swap=2048m --cpus=1 --volume "$stage/repo:/workspace:rw" --workdir /workspace "$image" node node_modules/prisma/build/index.js generate
+podman run --rm --pull=never --network=none --userns=keep-id --cap-drop=ALL --security-opt=no-new-privileges --memory=2048m --memory-swap=2048m --cpus=1 --env NODE_OPTIONS=--max-old-space-size=1536 --volume "$stage/repo:/workspace:ro" --workdir /workspace "$image" node node_modules/tsx/dist/cli.mjs --test src/lib/work/execution-access.test.ts
+for scope in core mcp; do
+  podman run --rm --pull=never --network=none --userns=keep-id --cap-drop=ALL --security-opt=no-new-privileges --memory=2048m --memory-swap=2048m --cpus=1 --env NODE_OPTIONS=--max-old-space-size=1536 --volume "$stage/repo:/workspace:ro" --workdir /workspace "$image" node tools/foundry/box/compiler-census.cjs "$scope"
+done
 mkdir "$stage/snapshot"
 mv "$stage/repo/node_modules" "$stage/snapshot/"
 python3 - "$stage" "$revision" "$image" <<'PY'
