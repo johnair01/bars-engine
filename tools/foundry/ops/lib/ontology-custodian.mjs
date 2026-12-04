@@ -1,13 +1,12 @@
 // Candidate only: no live policy or activation changes.
 import fs from 'node:fs'
 import path from 'node:path'
-import {spawnSync,execFileSync} from 'node:child_process'
+import {execFileSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 import {readActive} from './adoption.mjs'
 import {validateRelease,recommendRecovery} from './cultivation.mjs'
 import {canonicalJson,sha256Hex,sealReceipt} from './receipt.mjs'
 const op='ontology-qualifier-001'
-const handler=fileURLToPath(new URL('../../ontology/handler.py',import.meta.url))
 const checkout=fileURLToPath(new URL('../../../../',import.meta.url))
 const sourceFiles=['tools/foundry/ontology/handler.py','tools/foundry/ontology/canonical.py','tools/foundry/ontology/qualifier.py','tools/foundry/ops/lib/ontology-custodian.mjs','tools/foundry/ops/lib/adoption.mjs','tools/foundry/ops/lib/cultivation.mjs','tools/foundry/ops/lib/receipt.mjs']
 // This checks byte consistency in an already trusted, immutable checkout. Git and
@@ -47,14 +46,12 @@ export function executeOntology({root,policy,ticketId,expectedRevision,expectedA
   const v=validateRelease(envelope,bytes,policy,nowMs,s.revision-1)
   check(v.ok&&v.manifestSha256===s.manifestSha256&&envelope.manifest.operation===op&&envelope.manifest.entry==='ontology/handler.py'&&envelope.manifest.scope==='read-only','release-not-current')
   if(!checkoutMatches(envelope.manifest.commit))return result('refused',{reason:'checkout-identity',recovery:recommendRecovery({kind:'conflict'})})
-  // No caller-selected interpreter, executable, environment or input path.
-  const child=spawnSync('/usr/bin/python3',['-I',handler],{input:bytes,env:{PATH:'/usr/bin:/bin',LANG:'C',HOME:'/nonexistent'},cwd:'/tmp',encoding:'utf8',timeout:Math.min(envelope.manifest.maxSeconds,15)*1000,maxBuffer:262144})
-  check(!child.error&&child.status===0&&!child.signal,'handler-failed')
-  const o=JSON.parse(child.stdout)
-  check(o.operation===op&&o.authorityGranted===false&&o.truthVerified===false,'invalid-observation')
-  check(unlocked(dir)&&canonicalJson(readActive(root,op,policy))===canonicalJson(s),'adoption-changed')
-  if(o.status==='refused'&&['dependency-version','dependency-unavailable'].includes(o.reason))return result('refused',{reason:o.reason,recovery:recommendRecovery({kind:'dependency'})})
-  check(o.status==='observed'&&typeof o.accepted==='boolean','handler-refused')
-  return result(o.accepted?'pass':'fail',{observation:o,revision:s.revision,artifactSha256:s.artifactSha256,commit:envelope.manifest.commit,isolation:'not-uid-isolated'})
+  // A matching Git checkout does not establish the identity of Python, its
+  // standard library, native libraries, or installed dependencies. The
+  // existing signed-release format carries no authenticated runtime identity.
+  // Refuse before spawning until the trusted Box supervisor can bind those
+  // bytes and the release; never accept a caller-supplied assertion instead.
+  return result('refused',{reason:'runtime-identity-unverified',recovery:recommendRecovery({kind:'dependency'})})
+
  }catch(e){return result('refused',{reason:'custodian-refused',recovery:recommendRecovery({kind:'conflict'})})}
 }
