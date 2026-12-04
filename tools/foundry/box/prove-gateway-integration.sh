@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 [[ $(id -u) != 0 ]] || { echo 'Run as unprivileged development user'; exit 1; }
-revision=2244982fed8b3eee35450f03695e5e70ec390a26
+revision=21709013a06504c7ede2d7ad81aca85d2b3b75cd
 umask 077
 state="$HOME/.cache/bars-compiler-census"
 mkdir -p "$state"
@@ -45,7 +45,7 @@ run_check() {
 }
 run_check access ./node_modules/.bin/tsx --test src/lib/work/execution-access.test.ts
 run_check queue-db bash tools/foundry/box/prove-execution-queue.sh
-run_check queue-routes ./node_modules/.bin/vitest run src/lib/work/__tests__ src/app/api/work/claim/__tests__/route.test.ts src/app/api/work/tickets/__tests__/route.test.ts src/lib/close/__tests__/store-chat.test.ts src/lib/board/__tests__/look-group.test.ts src/app/api/mcp/__tests__/reads.test.ts
+run_check queue-routes ./node_modules/.bin/vitest run src/lib/work/__tests__ src/app/api/work/claim/__tests__/route.test.ts src/app/api/work/tickets/__tests__/route.test.ts 'src/app/api/work/[id]/[move]/__tests__/route.test.ts' src/lib/close/__tests__/store-chat.test.ts src/lib/board/__tests__/look-group.test.ts src/app/api/mcp/__tests__/reads.test.ts
 run_check broker python3 -B -m unittest discover -s tools/foundry/box -p 'test_*.py'
 audit=$(mktemp -d)
 trap 'rm -rf -- "$audit"' EXIT
