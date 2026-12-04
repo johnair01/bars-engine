@@ -120,7 +120,7 @@ const ROW_DATA = {
 
 const QUALIFICATION_TOOLS = [
   { name: 'qualify_instrument', description: 'Run registered synthetic fixture qualification at an approved revision; does not activate.', inputSchema: { type: 'object', additionalProperties: false, properties: { instrument: { type: 'string', enum: ['foundry/instrument-use@1'] }, commit: { type: 'string', pattern: '^[a-f0-9]{40}$' }, idempotencyKey: { type: 'string', minLength: 16, maxLength: 128 } }, required: ['instrument', 'commit', 'idempotencyKey'] }, annotations: { readOnlyHint: false } },
-  { name: 'observe_qualification', description: 'Read your Box job checkpoint; pass since to omit unchanged state.', inputSchema: { type: 'object', additionalProperties: false, properties: { jobId: { type: 'string' }, since: { type: 'string', pattern: '^[a-f0-9]{64} }, required: ['jobId'] }, annotations: { readOnlyHint: true } }, } }, required: ['jobId'] }, annotations: { readOnlyHint: true } },
+  { name: 'observe_qualification', description: 'Read your Box job checkpoint; pass since to omit unchanged state.', inputSchema: { type: 'object', additionalProperties: false, properties: { jobId: { type: 'string' }, since: { type: 'string', pattern: '^[a-f0-9]{64}$' } }, required: ['jobId'] }, annotations: { readOnlyHint: true } },
 ]
 const BOX_TOOLS = [
   {name:'box_capabilities',description:'Read approved Box execution capabilities.',inputSchema:{type:'object',properties:{}},annotations:{readOnlyHint:true}},
