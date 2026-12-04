@@ -39,10 +39,11 @@ describe('the board MCP server on 2026-07-28', () => {
     expect(body.result?.cacheScope).toBe('public')
   })
 
-  it('lists tools with cache fields', async () => {
+  it('lists identity-dependent tools with private, zero-TTL cache fields', async () => {
     const { body } = await modern('tools/list')
     expect((body.result?.tools as unknown[]).length).toBeGreaterThan(20)
-    expect(body.result?.ttlMs).toBeGreaterThan(0)
+    expect(body.result?.cacheScope).toBe('private')
+    expect(body.result?.ttlMs).toBe(0)
   })
 
   it('refuses a header that disagrees with the body, and an unknown version', async () => {
