@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-require-imports -- a CommonJS script run by node, so require is the import. */
+/* eslint-disable @typescript-eslint/no-require-imports -- a CommonJS tool script */
 const ts=require(require('node:path').resolve('node_modules/typescript'));
 const path=require('node:path');
 const root=process.cwd();

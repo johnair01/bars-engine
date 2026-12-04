@@ -165,6 +165,8 @@ env_lines() {
   echo "export NEXT_PUBLIC_BASE_URL='http://localhost:$port'"
   echo "export BOARD_OWNER_PLAYER_ID='${BOARD_OWNER_PLAYER_ID_LOCAL:-test-admin}'"
   echo "export SKIP_NATION_GATE=1"
+  # Signs local sign-in sessions (src/lib/player-session.ts); shot.mjs signs its AS= cookie with the same value.
+  echo "export PLAYER_SESSION_SECRET='${PLAYER_SESSION_SECRET_LOCAL:-bars-engine-local-session-secret-not-for-production}'"
   [ -n "${BARS_LOCAL_AS:-}" ] && echo "export DEV_PLAYER_ID='$BARS_LOCAL_AS'"
   local council="${COUNCIL_DIR:-}"
   if [ -z "$council" ]; then
