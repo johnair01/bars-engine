@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
 const dbm = vi.hoisted(() => ({ $queryRaw: vi.fn(), workTicket: { findMany: vi.fn() } }))
-const store = vi.hoisted(() => ({ latestDoc: vi.fn(), findDocs: vi.fn() }))
+const store = vi.hoisted(() => ({ latestDoc: vi.fn(), findDocs: vi.fn(), findResearch: vi.fn() }))
 vi.mock('@/lib/db', () => ({ db: dbm }))
 vi.mock('@/lib/board/store', () => store)
 vi.mock('@/lib/board/session-write', () => ({ sessionWrite: vi.fn() }))
@@ -107,5 +107,19 @@ describe('board MCP read_answers and list_open', () => {
     const body = await (await call('find_records', { query: 'sit stand' })).json()
     expect(body.result.isError).toBe(true)
     expect(body.result.content[0].text).toContain('find_records could not search records')
+  })
+})
+
+describe('context foundry compact search', () => {
+  beforeEach(() => { vi.resetAllMocks(); process.env.COUNCIL_MENU_TOKEN = 'menu' })
+  it('keeps ranking, draft status and pagination, with explicit expansion', async () => {
+    const first = { id: 'seat', title: 'Sit / Stand', status: 'draft', score: 0.9, excerpt: 'original evidence' }
+    store.findResearch.mockResolvedValue([first, { ...first, id: 'other', score: 0.2 }])
+    const legacy = await payload(await call('search_research', { query: 'seat', limit: 1 }))
+    const compact = await payload(await call('search_research', { query: 'seat', limit: 1, resolution: 'compact' }))
+    expect(legacy.data).toEqual({ records: [first], nextOffset: 1 })
+    expect(compact.data).toEqual({ records: [{ id: 'seat', title: 'Sit / Stand', status: 'draft', score: 0.9 }], nextOffset: 1, expand: 'read_rows:records' })
+    expect(store.findResearch).toHaveBeenCalledWith('seat', 2, 0)
+    expect((await call('search_research', { resolution: 'compact' }, null)).status).toBe(401)
   })
 })
