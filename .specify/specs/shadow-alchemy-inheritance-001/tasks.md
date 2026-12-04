@@ -18,8 +18,9 @@
 - [x] T013 Extend the capability matrix to combat, inhabitants, summons, BAR verbs, changing places, superseded containers and the shared backend (section 3).
 - [x] T014 Contradictions 10–14, overlaps and preservation tests (sections 4, 5, 7).
 - [x] T015 Stage 1 spec `spec-stage1-dungeon-run.md`.
-- [ ] T016 Review gate: board row `ld-stage-review` (which stages to build after Stage 0).
-- [ ] T017 Stage 1 reducer, fixture, golden runs and tests (after T016; Stage 0 is built in #1192).
-- [ ] T018 Stage 2 brief: one real-time room on the bare-mountain foundry, ending in a look (after T016).
+- [x] T016 Review gate: board row `ld-stage-review`, answered A on 2026-12-04 (build Step 1, brief Step 2).
+- [x] T017 Stage 1 in `src/lib/living-dungeon/`: types, fixture, `layout()`, reducer, golden run and nine acceptance tests.
+- [x] T018 Stage 2 brief `brief-stage2-realtime-chamber.md`.
+- [ ] T021 Stage 2 build from that brief, ending in a look.
 - [ ] T019 Hand contradiction 14 and the candidate-BAR traps (public default, unfiltered `status`) to the P0 privacy work.
 - [ ] T020 Before any retirement: preservation tests 1–7 and a `localStorage` export path.

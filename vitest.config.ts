@@ -29,6 +29,7 @@ export default defineConfig({
       'src/lib/between/__tests__/first-tree.test.ts',
       'src/lib/founder-demo/__tests__/scripted-run.test.ts',
       'src/lib/shadow-alchemy/__tests__/session.test.ts',
+      'src/lib/living-dungeon/__tests__/dungeon.test.ts',
       'src/lib/between/__tests__/coin-turn.test.ts',
       'src/lib/mtgoa-course/__tests__/receipt-handoffs.test.ts',
       'src/lib/mtgoa-course/__tests__/round-two.test.ts',
