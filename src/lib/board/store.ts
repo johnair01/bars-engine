@@ -152,7 +152,7 @@ export async function findResearch(query: string, limit: number, offset: number)
     ), references_by_study AS (
       SELECT data->>'researchId' AS study, string_agg(concat_ws(' ', data->>'title', data->>'classification',
         data->>'strands', data->>'milestones', data->>'decisions'), ' ') AS terms
-      FROM heads WHERE data->>'recordType' = 'visual-reference' GROUP BY 1
+      FROM heads WHERE data->>'recordType' IN ('visual-reference', 'model-reference') GROUP BY 1
     ), studies AS (
       SELECT doc_id,
         coalesce(nullif(data->>'title', ''), nullif(ltrim(split_part(data->>'body', chr(10), 1), '# '), ''), doc_id) AS title,
@@ -162,7 +162,8 @@ export async function findResearch(query: string, limit: number, offset: number)
              data->>'concepts', data->>'relatedConcepts', terms)), 'B')
         || setweight(to_tsvector('english', coalesce(data->>'body', '')), 'C') AS document
       FROM heads LEFT JOIN references_by_study ON study = doc_id
-      WHERE data->>'kind' = 'research' AND coalesce(data->>'recordType', '') NOT IN ('visual-reference', 'foundry-file')
+      WHERE data->>'kind' = 'research'
+        AND coalesce(data->>'recordType', '') NOT IN ('visual-reference', 'model-reference', 'foundry-file')
     ), words AS (
       SELECT to_tsquery('simple', coalesce(string_agg(quote_literal(word), ' | '), '')) AS query
       FROM unnest(tsvector_to_array(to_tsvector('english', ${query}))) AS word
@@ -175,6 +176,8 @@ export async function findResearch(query: string, limit: number, offset: number)
     LIMIT ${limit} OFFSET ${offset}`
 }
 
+/** The references a research record carries: its images and its 3D models. A model is listed beside a picture so a client
+ * discovers everything attached to the study before it asks for the bytes. */
 export async function listResearchReferences(researchId: string, limit: number, offset: number) {
   return db.$queryRaw<{ id: string; data: Record<string, unknown> }[]>`
     SELECT doc_id AS id, data FROM (
@@ -182,6 +185,7 @@ export async function listResearchReferences(researchId: string, limit: number, 
       WHERE board = 'council' AND collection = 'records'
       ORDER BY doc_id, received_at DESC, id DESC
     ) heads
-    WHERE data->>'recordType' = 'visual-reference' AND data->>'researchId' = ${researchId}
+    WHERE coalesce(data->>'recordType', '') IN ('visual-reference', 'model-reference')
+      AND data->>'researchId' = ${researchId}
     ORDER BY doc_id LIMIT ${limit} OFFSET ${offset}`
 }

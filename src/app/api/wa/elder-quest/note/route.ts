@@ -50,7 +50,7 @@ export async function POST(request: NextRequest) {
     playerId: player.id,
     text,
     questId: offer.questId,
-    title: offer.title,
+    title: offer.card.keep.barTitle,
     elder,
   })
   if (out.error) return json({ error: out.error }, 400)
