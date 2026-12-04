@@ -47,6 +47,8 @@ Source heads read for this audit: main `eb1c14fb7b549050e7b837d1a8bccca9099a78cb
 
 ## MCP and cultivation authority review, 2026-12-04
 
+The exact-head writer matrix and bounded pure-rule probe are recorded in [authority-audit-2026-12-04.md](authority-audit-2026-12-04.md). T001 is complete as a source audit; T002 authenticated cross-surface proof remains open.
+
 - The live Council Gateway `whoami` reports server version `1.11.0`, OAuth `test-admin`, and no `get_bar_cultivation_contract`, `list_applicable_bar_moves`, or `get_cultivation_fixture` in its tool list. [#1103](https://github.com/johnair01/bars-engine/pull/1103) proposes those read tools but is open; the current admin-scoped MCP connection is not a player cultivation session.
 - The accepted Council record `first-spark-unified-cultivation-ruling` says Garden and Farm are one cultivation mechanic and requires an audit of schemas, writers, readers, migrations, tests and existing player data **before choosing authoritative storage**. The earlier `FarmItem` choice therefore cannot be the first build instruction.
 - Current main's `src/lib/garden/plant.ts` writes `CustomBar.gardenId`, the EA triad and `seedMetabolization`, and clears a Hand slot; `src/app/api/between/farm/route.ts` writes a private farm document and offers direct `plant`, while parcel/pouch writes use separate private documents. These are source observations, not proof of cross-surface consistency or safe concurrent writes.

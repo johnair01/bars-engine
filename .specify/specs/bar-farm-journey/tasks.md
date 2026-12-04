@@ -4,7 +4,7 @@
 
 ## Proof before build
 
-- [ ] T001 [claude] FR-001 FR-003 Audit current main's `CustomBar` Garden membership, EA triad and maturity writers against Farm plot/harvest, parcel/pouch and #732 work seeds; compare exact open #1103/#1104/#1169/#1172/#1174 heads and the accepted Garden/Farm ruling. Record source SHAs, existing-player-data paths, ownership and reward authorities.
+- [x] T001 [claude] FR-001 FR-003 Audit current main's `CustomBar` Garden membership, EA triad and maturity writers against Farm plot/harvest, parcel/pouch and #732 work seeds; compare exact open #1103/#1104/#1169/#1172/#1174 heads and the accepted Garden/Farm ruling. Source SHA, data paths, ownership/reward authority and first semantic divergence are in [authority-audit-2026-12-04.md](authority-audit-2026-12-04.md). Recheck moving heads before implementation.
 - [ ] T002 [claude] FR-008 In an isolated fixture/account, prove one existing owned BAR ID through Garden and spatial Farm plant, reload and return; try nonexistent/foreign BAR, duplicate plant, and direct plant bypass. Record which facts diverge before assembling #732.
 - [ ] T003 [claude] FR-001 FR-004 Decide authority from the T001/T002 evidence with renewed Architect/Regent and Sage/Challenger signoff. Compare adapting existing `CustomBar`/private stores with a normalized row and a compatibility projection; only then write any schema migration, prove `migrate deploy` and test races.
 
