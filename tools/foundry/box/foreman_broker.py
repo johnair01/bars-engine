@@ -1,11 +1,19 @@
 """Pure broker evidence adapter. Transport must authenticate status independently."""
-from execution_contract import validate, fingerprint
+from execution_contract import validate
+import hashlib
+import json
 from execution_evidence import seal_receipt
 from foreman import next_action
 import re
 
+def gateway_fingerprint(request):
+    """Match execution-jobs.ts normalize + JSON.stringify, not journal hash."""
+    request = validate(request)
+    ordered = {k: request[k] for k in ('repository','commit','profile','argv','cwd','timeout','idempotencyKey')}
+    return hashlib.sha256(json.dumps(ordered, separators=(',', ':'), ensure_ascii=False).encode('utf-8')).hexdigest()
+
 def normalize_state(state):
-    return {'ready':'queued','claimed':'running','done':'succeeded'}.get(state,state)
+    return {'ready':'queued','claimed':'running','done':'succeeded','held':'quarantined'}.get(state,state)
 
 def verified_terminal(request, job_id, status, expected_image):
     request = validate(request)
@@ -19,7 +27,7 @@ def verified_terminal(request, job_id, status, expected_image):
     if seal_receipt(body)['receiptSha256'] != digest:
         raise ValueError('receipt digest mismatch')
     if (body.get('jobId') != job_id or body.get('commit') != request['commit']
-        or body.get('requestFingerprint') != fingerprint(request)
+        or body.get('requestFingerprint') != gateway_fingerprint(request)
         or body.get('image') != expected_image
         or not re.fullmatch(r'[a-z0-9./:_-]+@sha256:[a-f0-9]{64}', expected_image)
         or body.get('backend') != 'podman' or body.get('cleanupConfirmed') is not True
