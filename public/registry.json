@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "generatedAt": "2026-12-01T12:51:36.318Z",
+  "generatedAt": "2026-12-04T18:39:00.000Z",
   "entities": {
     "BAR": {
       "name": "BAR",
@@ -479,7 +479,7 @@
     },
     {
       "sourceFile": "/src/app/api/health/route.ts",
-      "lineNumber": 19,
+      "lineNumber": 20,
       "params": [],
       "query": [],
       "relationships": [],
@@ -502,7 +502,7 @@
     },
     {
       "sourceFile": "/src/app/api/mcp/route.ts",
-      "lineNumber": 1483,
+      "lineNumber": 1541,
       "params": [],
       "query": [],
       "relationships": [],
@@ -529,7 +529,7 @@
     },
     {
       "sourceFile": "/src/app/api/mcp/route.ts",
-      "lineNumber": 1587,
+      "lineNumber": 1645,
       "params": [],
       "query": [],
       "relationships": [],
@@ -554,7 +554,7 @@
     },
     {
       "sourceFile": "/src/app/api/mcp/route.ts",
-      "lineNumber": 1605,
+      "lineNumber": 1663,
       "params": [],
       "query": [],
       "relationships": [],

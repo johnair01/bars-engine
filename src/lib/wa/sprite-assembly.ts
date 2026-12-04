@@ -183,6 +183,24 @@ export type ResolvedSpritePart = {
   texture: WokaLayerTexture
 }
 
+/** A name's words, so a name is matched on its word boundaries. Squashing alone made `male-skin3` name
+ * `Sect · Female · Skin 3` as well as `Sect · Male · Skin 3`, because "sectfemaleskin3" ends with "maleskin3". */
+function nameWords(name: string): string[] {
+  return name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+}
+
+/** Whether the asked words are a name's last words: `argyra` names `Sect robe · Argyra`, and `male-skin3` names
+ * `Sect · Male · Skin 3` and leaves the female body its own name. */
+function nameEndsWith(name: string, token: string): boolean {
+  const asked = squash(token)
+  const words = nameWords(name)
+  if (!asked || words.length === 0) return false
+  for (let start = 0; start < words.length; start += 1) {
+    if (squash(words.slice(start).join(' ')) === asked) return true
+  }
+  return false
+}
+
 function textureMatches(texture: WokaLayerTexture, token: string): boolean {
   const asked = squash(token)
   if (!asked) return false
@@ -192,13 +210,7 @@ function textureMatches(texture: WokaLayerTexture, token: string): boolean {
   if (squash(path.posix.basename(file)) === asked) return true
   const last = texture.id.split(':').pop() ?? ''
   if (squash(last) === asked) return true
-  // A short name matches the end of a part's name on whole words only: "male-skin3" is "Sect · Male · Skin 3",
-  // never "Sect · Female · Skin 3", whose squashed name also ends in "maleskin3".
-  const words = texture.name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
-  for (let start = 0; start < words.length; start++) {
-    if (words.slice(start).join('') === asked) return true
-  }
-  return false
+  return nameEndsWith(texture.name, token)
 }
 
 type Matched = { texture: WokaLayerTexture; replaced?: string } | { error: string }
