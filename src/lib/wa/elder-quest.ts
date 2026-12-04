@@ -10,6 +10,7 @@
  * offered; anything else offers nothing and shows no error (FR-013).
  */
 import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { mergeSeedMetabolization } from '@/lib/bar-seed-metabolization'
 import type { PrismaClient } from '@prisma/client'
@@ -110,33 +111,58 @@ export async function buildElderOffer(
  */
 export async function saveElderQuestNote(
   db: Db,
-  input: { playerId: string; text: string; questId: string; title: string; elder: string },
-): Promise<{ barId?: string; error?: string }> {
+  input: { playerId: string; text: string; questId: string; title: string; elder: string; requestId?: string },
+): Promise<{ barId?: string; error?: string; conflict?: boolean }> {
   const text = String(input?.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 280)
   if (!text) return { error: 'Write what changed first.' }
   if (!input.questId) return { error: 'No quest to link.' }
-  const takenAt = new Date().toISOString()
-  const bar = await db.customBar.create({
-    data: {
-      creatorId: input.playerId,
-      title: input.title,
-      description: text,
-      type: 'bar',
-      reward: 0,
-      visibility: 'private',
-      status: 'active',
-      plantSnapshot: { source: ELDER_QUEST_SOURCE, questId: input.questId, elder: input.elder, takenAt },
-      seedMetabolization: mergeSeedMetabolization(null, { soilKind: 'campaign', maturity: 'captured' }),
-      inputs: JSON.stringify({ source: ELDER_QUEST_SOURCE, sentence: text, ending: null, whatHappened: null }),
-    },
-    select: { id: true },
-  })
-  await db.playerQuest.upsert({
-    where: { playerId_questId: { playerId: input.playerId, questId: input.questId } },
-    create: { playerId: input.playerId, questId: input.questId, status: 'assigned' },
-    update: {},
-  })
-  return { barId: bar.id }
+  if (input.requestId !== undefined && (typeof input.requestId !== 'string' || !/^[A-Za-z0-9_-]{16,128}$/.test(input.requestId))) return { error: 'Invalid request ID.' }
+  const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
+  // Actor and request ID determine one row; payload is checked separately so a
+  // reused key cannot silently overwrite or return a different note.
+  const id = input.requestId ? `ebq_${digest([input.playerId, input.requestId])}` : undefined
+  const fingerprint = input.requestId ? digest([input.playerId, input.questId, input.elder, input.title, text]) : undefined
+  const data = {
+    ...(id ? { id } : {}),
+    creatorId: input.playerId,
+    title: input.title,
+    description: text,
+    type: 'bar',
+    reward: 0,
+    visibility: 'private',
+    status: 'active',
+    plantSnapshot: { source: ELDER_QUEST_SOURCE, questId: input.questId, elder: input.elder, takenAt: new Date().toISOString(), ...(fingerprint ? { requestFingerprint: fingerprint } : {}) },
+    seedMetabolization: mergeSeedMetabolization(null, { soilKind: 'campaign', maturity: 'captured' }),
+    inputs: JSON.stringify({ source: ELDER_QUEST_SOURCE, sentence: text, ending: null, whatHappened: null }),
+  }
+  const matches = (row: { creatorId: string; plantSnapshot: unknown } | null) => {
+    const snapshot = row?.plantSnapshot
+    return !!row && row.creatorId === input.playerId && !!snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot) && (snapshot as Record<string, unknown>).requestFingerprint === fingerprint
+  }
+  const existing = async () => id ? db.customBar.findUnique({ where: { id }, select: { creatorId: true, plantSnapshot: true } }) : null
+  try {
+    return await db.$transaction(async (tx) => {
+      if (id) {
+        const prior = await tx.customBar.findUnique({ where: { id }, select: { creatorId: true, plantSnapshot: true } })
+        if (prior) return matches(prior) ? { barId: id } : { error: 'Request ID was already used for a different note.', conflict: true }
+      }
+      const bar = await tx.customBar.create({ data, select: { id: true } })
+      await tx.playerQuest.upsert({
+        where: { playerId_questId: { playerId: input.playerId, questId: input.questId } },
+        create: { playerId: input.playerId, questId: input.questId, status: 'assigned' },
+        update: {},
+      })
+      return { barId: bar.id }
+    })
+  } catch (error) {
+    // A concurrent identical request can win the unique ID race. Only an
+    // actual matching committed row turns that failure into a successful retry.
+    if (id && (error as { code?: string })?.code === 'P2002') {
+      const prior = await existing()
+      if (prior) return matches(prior) ? { barId: id } : { error: 'Request ID was already used for a different note.', conflict: true }
+    }
+    throw error
+  }
 }
 
 /** The claim alone (FR-014): Accept records it against the signed-in player. */
