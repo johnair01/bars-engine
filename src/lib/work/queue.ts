@@ -1,5 +1,5 @@
 import type { Prisma, PrismaClient } from '@prisma/client'
-import { DRY_MS, firstLitLane, isLane, LANES, LANE_WORKERS, CAP_LIVE_MS, FREEBB_LANE, leaseMs, MAX_DRY_MS, routeLane, ticketKind, kindBars } from './lanes'
+import { DRY_MS, firstLitLane, isLane, LANES, LANE_WORKERS, CAP_LIVE_MS, FREEBB_LANE, CALRUNIAN_LANE, leaseMs, MAX_DRY_MS, routeLane, ticketKind, kindBars } from './lanes'
 import type { TicketDraft } from './ticket'
 import { fileStall } from './stall'
 
@@ -33,7 +33,12 @@ export async function pushTicket(db: Db, t: TicketDraft) {
   // Picture builds and design questions never enter DeepAI (it timed out on 43 of 48, 2026-11-21); the stored order drops it.
   const order = kindBars(kind).length ? (t.lanes.filter(l => !kindBars(kind).includes(l)).length ? t.lanes.filter(l => !kindBars(kind).includes(l)) : ['claude' as const]) : t.lanes
   t = { ...t, lanes: order }
-  const lane = routeLane(t.lanes, lit, await laneDepth(db), undefined, kind)?.lane ?? firstLitLane(t.lanes, dry)
+  // When no lane can take it now, it waits in the first lit lane of its order, never in a steered-only lane
+  // (zo, Calrunian, Freebuff) unless it named that lane alone: a design ticket whose Claude lane is dry used to fall
+  // into Freebuff here, which the 2026-12-02 rule forbids.
+  const steeredOnly = (l: string) => l === 'zo' || l === CALRUNIAN_LANE || l === FREEBB_LANE
+  const waitOrder = t.lanes.length > 1 && t.lanes.some(l => !steeredOnly(l)) ? t.lanes.filter(l => !steeredOnly(l)) : t.lanes
+  const lane = routeLane(t.lanes, lit, await laneDepth(db), undefined, kind)?.lane ?? firstLitLane(waitOrder, dry)
   const existing = await db.workTicket.findUnique({ where: { sourceKey: t.sourceKey } })
   if (existing) return { ticket: existing, created: false }
   const ticket = await db.workTicket.create({

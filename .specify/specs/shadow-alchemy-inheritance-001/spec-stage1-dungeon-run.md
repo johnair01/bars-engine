@@ -35,7 +35,7 @@ This stage tests the loop. It does not test how combat feels; that is Stage 2.
 | `resolve: 'subdued' \| 'fled'` | Abstract combat outcome. Subdued never means killed (sprout's rule). |
 | `use: 'strike' \| 'guard' \| 'evade'` | Optional, recorded only; three operations from the MC list. |
 | `take_drop` / `leave_drop` | Take the candidate draft into the run's satchel, or leave it. |
-| `audience: 'open' \| 'skip'` | After a subdued boss. `open` runs the Stage 0 reducer to its end. |
+| `audience: 'open' \| 'skip'` | After a subdued boss. `open` runs the Stage 0 reducer (`start`, `apply`, `replay` in `src/lib/shadow-alchemy/session.ts`, built in #1192) to its end. |
 | `enroll: 'ask' \| 'not_now'` | Only after an audience. The fixture's Gatekeeper answers yes or no from authored data. |
 | `summon` | In a later run's first chamber, if enrolled. Mirrors `DaemonSummon` fields (`daemonId`, `expiresAt` as a chamber count). |
 | `metabolize(draft, verb)` | `keep`, `work`, `plant`, `equip`, `compose_quest`, `install`; returns the named existing path and writes nothing. |
@@ -66,7 +66,7 @@ This stage tests the loop. It does not test how combat feels; that is Stage 2.
 
 ## Acceptance
 
-1. Golden cultivating run (seed 1): subdue, subdue, subdue boss, open audience, `shifted`, enroll → matches golden file.
+1. Golden cultivating run (seed 1): subdue, subdue, subdue boss, open audience, return `shift_confirmed`, enroll → matches golden file.
 2. Combat-only and fiction-only runs both end `complete` with no audience.
 3. Replay of each golden triple is byte-identical.
 4. `stop` from every state ends with no confirmed BAR.

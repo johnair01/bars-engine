@@ -22,7 +22,7 @@ a surface adapter is the next ticket once the shared contract has merged.
 
 ## Amendment 1 (Living Dungeon)
 
-7. Build Stage 0 first, exactly as approved. The Stage 1 reducer imports it.
+7. Stage 0 is built in #1192 (`src/lib/shadow-alchemy/`). The Stage 1 reducer imports it.
 8. After board row `ld-stage-review`: Stage 1 in `src/lib/living-dungeon/` (fixture, `layout()`, reducer, golden runs).
    About 500 lines with tests; one Sonnet session; no paid calls.
 9. Stage 2 is a separate brief: copy the strike contract into `src/lib/` with a test, one bare-mountain map, one monster,

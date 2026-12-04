@@ -13,7 +13,8 @@ Dungeon is the target experience, and the WAVE Room and Ontology Game are supers
 and whose standalone interfaces are not. Nothing is retired or deleted by this amendment.
 
 The Guardian's Adventure (`spec.md`) was approved on board row `sa-inherit-001-review` (answer A, 2026-12-03 03:43 UTC)
-and is not built yet. This amendment keeps that spec unchanged and places it inside the dungeon as Stage 0.
+and is now built as a headless proof in PR #1192 (`src/lib/shadow-alchemy/`). This amendment keeps that spec unchanged and
+places it inside the dungeon as Stage 0.
 
 ## 1. Discovery log (independence kept)
 
@@ -149,7 +150,7 @@ Retirement risk to name now: players' cave spirits, Big Mind meetings and WAVE o
 
 | Item | Overlap | Decision |
 |---|---|---|
-| Approved Guardian proof (ticket `cmx70fkvt01qvi0pd3gf3ib6a`) | audience, enrollment | Build as approved; it is Stage 0. |
+| Approved Guardian proof (ticket `cmx70fkvt01qvi0pd3gf3ib6a`) | audience, enrollment | Built in #1192; it is Stage 0. |
 | Embodied Harvest 002 (claimed, `ccr-embodied-harvest`) | strike contract | Read only; Stage 2 copies the contract, never edits that game. |
 | Weapon verbs spec | attack words | Stage 2 takes one verb from it. |
 | Sect battle | card hand | The hand is the loadout, not the combat. |
@@ -163,7 +164,7 @@ Retirement risk to name now: players' cave spirits, Big Mind meetings and WAVE o
 Each stage is the smallest part that answers one question. A later stage never starts until the one before it has a
 green test and a look where a look applies.
 
-**Stage 0: the Guardian's Adventure (approved).** `spec.md`, unchanged. In the dungeon it is the audience a subdued boss
+**Stage 0: the Guardian's Adventure (approved, built in #1192).** `spec.md`, unchanged. In the dungeon it is the audience a subdued boss
 opens. Question it answers: can the cultivation recipe run headless on existing parts?
 
 **Stage 1: one dungeon run, headless.** `spec-stage1-dungeon-run.md`. A pure seeded reducer over three chambers owned by

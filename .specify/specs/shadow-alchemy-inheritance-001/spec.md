@@ -1,6 +1,6 @@
 # Spec: Shadow Alchemy Inheritance 001 — the Guardian's Adventure (synthetic proof)
 
-Status: draft, design only. Nothing is built until Wendell reviews this kit (playbook: "Review audit/plan before
+Status: built as a headless proof after his answer A on `sa-inherit-001-review` (2026-12-03). Was: "Review audit/plan before
 implementation").
 Ticket: `cmx6z7a6v01pui0pd3gf3ib6a`. Audit: [`audit.md`](audit.md). Approved on `sa-inherit-001-review` (A).
 Amendment 1 ([`amendment-living-dungeon.md`](amendment-living-dungeon.md)) keeps this spec unchanged as Stage 0 of the
@@ -63,7 +63,7 @@ Tags are a design choice, labelled as such; the fixture may override them.
   triple yields a byte-identical transcript.
 - **FR3 Voluntary stop.** A `stop` event is accepted from every state and ends the run with `outcome: 'stopped'` and
   nothing harvested. A refusal at `permission` ends the run with `outcome: 'declined'`, treated as complete, not failed.
-- **FR4 Mixed and no change.** At `return` the player reports one of `shifted`, `mixed`, `none`. All three are valid
+- **FR4 Mixed and no change.** At `return` the player reports one of the contract outcomes `shift_confirmed`, `partial`, `no_shift`, `declined`. All are valid
   endings and reach `harvest`.
 - **FR5 No altitude.** No state field, event or output stores a developmental level for the player or the inhabitant.
   A face may appear only as the operation tag of a step. A test greps the transcript for any altitude field.
