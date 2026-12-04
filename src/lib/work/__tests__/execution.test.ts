@@ -7,7 +7,7 @@ import {
 const REQUEST = {
   repository: 'johnair01/bars-engine',
   commit: 'a'.repeat(40),
-  profile: 'podman-development',
+  profile: 'development',
   argv: ['python3', '-c', 'print("ok")'],
   cwd: '.',
   timeout: 60,

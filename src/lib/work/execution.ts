@@ -24,14 +24,16 @@ const RUNTIMES = new Set(['python3', 'node'])
 /** The full field set the broker validates — no extra field, no missing field. */
 const REQUEST_FIELDS = new Set(['repository', 'commit', 'profile', 'argv', 'cwd', 'timeout', 'idempotencyKey'])
 
-export type ExecutionProfile = 'podman-development' | 'foundry-proof'
+export type ExecutionProfile = 'development' | 'foundry-proof'
 
 /**
- * What each profile grants, in the words the broker enforces. `podman-development` is the broker's
+ * What each profile grants, in the words the broker enforces. `development` is the broker's
  * existing rootless Podman lane; `foundry-proof` is the narrowly scoped Foundry proof-execution profile.
  */
 export const PROFILES: Record<ExecutionProfile, { description: string; maxTimeout: number; registered: boolean }> = {
-  'podman-development': {
+  // `development` is the execution_contract.py name the qualified broker already enforces; this is its
+  // rootless Podman lane (exact approved commit, read-only bind, no network, digest-pinned image).
+  'development': {
     description: 'Rootless Podman on the box: exact approved commit, read-only bind, no network, digest-pinned image.',
     maxTimeout: 300,
     registered: false,
@@ -78,7 +80,7 @@ export function validateRequest(raw: unknown): ValidatedRequest {
   if (r.repository !== REPOSITORY) bad('untrusted repository')
   if (typeof r.commit !== 'string' || !/^[0-9a-f]{40}$/.test(r.commit)) bad('exact commit required')
   const profile = r.profile
-  if (profile !== 'podman-development' && profile !== 'foundry-proof') bad('unsupported profile')
+  if (profile !== 'development' && profile !== 'foundry-proof') bad('unsupported profile')
   const argv = r.argv
   if (!Array.isArray(argv) || argv.length < 1 || argv.length > 64) bad('invalid argv')
   for (const a of argv) {

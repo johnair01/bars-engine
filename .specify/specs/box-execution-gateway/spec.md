@@ -37,7 +37,7 @@ service) — it extends it, it does not replace it.
 
 ## Slice 1 profiles
 
-- `podman-development`: the broker's existing rootless Podman profile (exact commit from the approved
+- `development`: the broker's existing rootless Podman profile (exact commit from the approved
   list, read-only bind, no network, digest-pinned image).
 - `foundry-proof`: the narrowly scoped Foundry proof-execution profile; the broker runs the registered
   procedure for an approved proof job (slice 1: the Broken Road proof runner against its inherited

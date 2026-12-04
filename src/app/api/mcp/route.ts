@@ -770,7 +770,7 @@ const TOOLS = [
   {
     name: 'exec_submit',
     title: 'Submit bounded execution',
-    description: 'Queue one bounded execution on the Foundry VPS: repository johnair01/bars-engine at an exact commit, an execution profile, an argv (python3 or node plus arguments), a cwd inside the workspace, a timeout and an idempotency key. Answers the durable job id; the same key never executes twice. Slice 1 permits the podman-development and foundry-proof profiles only.',
+    description: 'Queue one bounded execution on the Foundry VPS: repository johnair01/bars-engine at an exact commit, an execution profile, an argv (python3 or node plus arguments), a cwd inside the workspace, a timeout and an idempotency key. Answers the durable job id; the same key never executes twice. Slice 1 permits the development (rootless Podman) and foundry-proof profiles only.',
     inputSchema: {
       type: 'object',
       properties: {
