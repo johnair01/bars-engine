@@ -84,6 +84,7 @@ const text = (value: unknown): ToolContent => ({
   text: typeof value === 'string' ? value : JSON.stringify(value, null, 2),
 })
 const ok = (value: unknown): ToolResult => ({ content: [text(value)], isError: false })
+const compactOk = (value: unknown): ToolResult => ({ content: [text(JSON.stringify(value))], isError: false })
 const bad = (message: string): ToolResult => ({ content: [text(message)], isError: true })
 const pictureContent = (bytes: Uint8Array, type: string): ToolContent =>
   ({ type: 'image', data: Buffer.from(bytes).toString('base64'), mimeType: type })
@@ -172,7 +173,7 @@ const TOOLS = [
     description: 'Discover research by ordinary-language terms in titles, text, tags, strands and related concepts. Omit query to list. Read a result with read_rows, collection records.',
     inputSchema: {
       type: 'object',
-      properties: { query: { type: 'string', maxLength: 300 }, limit: { type: 'integer', minimum: 1, maximum: 50 }, offset: { type: 'integer', minimum: 0 } },
+      properties: { query: { type: 'string', maxLength: 300 }, limit: { type: 'integer', minimum: 1, maximum: 50 }, offset: { type: 'integer', minimum: 0 }, resolution: { type: 'string', enum: ['standard', 'compact'] } },
     },
     annotations: { readOnlyHint: true },
   },
@@ -622,7 +623,7 @@ const TOOLS = [
     description: 'Answer a load profile from ontology/manifest.yaml and the eleven design-ontology fields the stage owes.',
     inputSchema: {
       type: 'object',
-      properties: { kind: { type: 'string', description: 'e.g. `game_design` or `council_deliberation`.' } },
+      properties: { kind: { type: 'string', description: 'e.g. `game_design` or `council_deliberation`.' }, resolution: { type: 'string', enum: ['standard', 'compact'] } },
       required: ['kind'],
     },
     annotations: { readOnlyHint: true },
@@ -990,7 +991,12 @@ async function searchResearch(args: Record<string, unknown>): Promise<ToolResult
   if (query.length > 300) return bad('The research query is limited to 300 characters.')
   const { limit, offset } = researchPage(args)
   const matches = await findResearch(query, limit + 1, offset)
-  return ok({ records: matches.slice(0, limit), nextOffset: matches.length > limit ? offset + limit : null })
+  const records = matches.slice(0, limit)
+  const nextOffset = matches.length > limit ? offset + limit : null
+  if (args.resolution === 'compact') {
+    return compactOk({ records: records.map(({ id, title, status, score }) => ({ id, title, status, score })), nextOffset, expand: 'read_rows:records' })
+  }
+  return ok({ records, nextOffset })
 }
 
 async function listResearchImages(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1221,6 +1227,10 @@ async function ontologyProfileTool(args: Record<string, unknown>): Promise<ToolR
   const kind = typeof args.kind === 'string' ? args.kind : ''
   const p = await ontologyProfile(kind)
   if (p.error) return bad(p.error)
+  if (args.resolution === 'compact') {
+    const { kinds, ...profile } = p
+    return compactOk({ ...profile, fields: Object.fromEntries(profile.fields.map(({ field, owner }) => [field, owner])), expand: 'ontology_profile:standard' })
+  }
   return ok(p)
 }
 
