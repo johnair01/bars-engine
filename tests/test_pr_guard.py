@@ -44,13 +44,13 @@ class PrGuard(unittest.TestCase):
         r = run_hook(d, f'{GH} "body"')
         self.assertEqual(r.returncode, 2, r.stderr)
 
-    def test_mixed_branch_allowed(self):
+    def test_code_only_branch_allowed(self):
         # code plus instruction files: nothing store-type
         d = make_branch(["src/app.py", "CLAUDE.md", "AGENTS.md"])
         r = run_hook(d, f'{GH} "body"')
         self.assertEqual(r.returncode, 0, r.stderr)
 
-    def test_code_with_store_rider_blocked(self):
+    def test_mixed_branch_blocked(self):
         # ruling pr-rider-rule-1: a spec kit never rides with its code
         d = make_branch(["src/app.py", ".specify/specs/x/spec.md"])
         r = run_hook(d, f'{GH} "body"')
@@ -58,6 +58,11 @@ class PrGuard(unittest.TestCase):
 
     def test_override_allowed(self):
         d = make_branch([".specify/specs/x/spec.md"])
+        r = run_hook(d, f'{GH} "body\nstore-exception: must ship in the repo"')
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_mixed_branch_with_store_exception_allowed(self):
+        d = make_branch(["src/app.py", ".specify/specs/x/spec.md"])
         r = run_hook(d, f'{GH} "body\nstore-exception: must ship in the repo"')
         self.assertEqual(r.returncode, 0, r.stderr)
 
