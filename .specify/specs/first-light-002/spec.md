@@ -1,0 +1,2 @@
+# First Light 002 — player execution authority
+Preserve legacy grant during migration. Explicit player IDs and opt-in canonical admin role authorize council OAuth clients; stewardship alone never grants authority. Player-based requester for new grants; originating client legacy receipts remain readable by original client. No broker, runtime or network changes. Fail closed on role lookup error. Before release verify revocation, cross-client ownership, cross-player denial, legacy receipt access and live second environment. Admin class remains off until explicitly activated.
