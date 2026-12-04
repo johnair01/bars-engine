@@ -13,7 +13,7 @@ const multipart = {...direct, storage:'base64-parts', parts:[{live_path:root+'a.
 function fixture(rows: unknown[] = [direct], files: Record<string, Buffer> = {[root+'a.png']:original,[root+'a.txt']:a,[root+'b.txt']:b}) {
   const manifest = Buffer.from(JSON.stringify({files:rows}))
   const path = 'fixture/manifest.json'
-  const all = {...files,[path]:manifest}
+  const all: Record<string, Buffer> = {...files,[path]:manifest}
   const read = async (p: string) => {
     const bytes = all[p]
     return bytes ? {entry:{sha:hash(bytes),size:bytes.length},body:new Response(new Uint8Array(bytes)).body!} : null
