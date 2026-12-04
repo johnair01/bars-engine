@@ -18,16 +18,19 @@ def container_argv(raw, *, image, workspace, job_id):
     cwd = (p / r["cwd"]).resolve(strict=True)
     if not cwd.is_dir() or not cwd.is_relative_to(p):
         raise ValueError("cwd escapes workspace")
+    node = r['argv'][0] == 'node'
+    memory = '2048m' if node else '512m'
     return [
         "/usr/bin/podman", "run", "--rm", "--name", "bars-"+job_id,
         "--pull=never", "--network=none", "--read-only",
         "--cap-drop=ALL", "--security-opt=no-new-privileges",
         "--userns=keep-id:uid=65532,gid=65532", "--user=65532:65532",
         "--pid=private", "--ipc=private", "--pids-limit=64",
-        "--memory=512m", "--memory-swap=512m", "--cpus=1",
+        "--memory="+memory, "--memory-swap="+memory, "--cpus=1",
         "--ulimit=nofile=256:256", "--ulimit=core=0:0",
         "--http-proxy=false", "--unsetenv-all",
         "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=64m",
+        *(["--env=NODE_OPTIONS=--max-old-space-size=1536"] if node else []),
         "--mount=type=bind,src="+str(p)+",target=/workspace,ro=true",
         "--workdir=/workspace"+("/"+r["cwd"] if r["cwd"]!="." else ""),
         "--entrypoint="+("/usr/local/bin/python3" if r["argv"][0]=="python3" else "/usr/local/bin/node"),
