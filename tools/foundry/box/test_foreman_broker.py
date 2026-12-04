@@ -1,5 +1,5 @@
 import unittest
-from execution_contract import fingerprint
+from foreman_broker import gateway_fingerprint as fingerprint
 from execution_evidence import seal_receipt
 from foreman_broker import decide, verified_terminal
 
@@ -35,3 +35,9 @@ class BrokerTests(unittest.TestCase):
     def test_live_done(self):
         s=status();s['state']='done'
         self.assertEqual(self.decide(job_id='job-1',status=s),'publish')
+
+    def test_live_fingerprint_vector(self):
+        req=dict(repository='johnair01/bars-engine',commit='36917aa4d8d9f77dcda69edc958eaf53dfe26383',profile='development',argv=['python3','-c',"print('foreman-idempotency-probe-003')"],cwd='.',timeout=20,idempotencyKey='foreman-idempotency-probe-003')
+        self.assertEqual(fingerprint(req),'4b41122faa8fb7d92619780a6d48f6cde88a1b83aa379ebcf60c30256bb8ed1c')
+    def test_held(self):
+        self.assertEqual(self.decide(job_id='job-1',status=dict(jobId='job-1',state='held')),'reconcile')
