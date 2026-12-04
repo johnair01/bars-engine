@@ -64,6 +64,15 @@ class Integration(unittest.TestCase):
         self.assertTrue(self.run_job())
         self.assertEqual(self.journal.unresolved(),[])
         self.assertEqual(self.transport.claims,1)
+    def test_node_refused_unless_registered_and_provisioned(self):
+        from registered_jobs import load
+        job=load()['qualify-mcp-compact']
+        for argv in (['node','-e','1'],list(job['argv'])):
+            JOB['basis']['request']=dict(JOB['basis']['request'],argv=argv,timeout=60)
+            self.addCleanup(JOB['basis']['request'].update,argv=['python3','-c','print(1)'])
+            with self.assertRaises(ValueError): self.run_job()
+            self.assertIsNone(self.transport.receipt)
+            self.journal.acknowledge('job-1')
     def test_unapproved(self):
         with self.assertRaises(ValueError): self.run_job(set())
         self.assertIsNone(self.transport.receipt)
