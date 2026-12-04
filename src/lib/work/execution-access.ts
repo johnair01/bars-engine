@@ -20,15 +20,18 @@ export async function executionGrant(db:Pick<PrismaClient,'playerRole'>,who:Prin
   const commits=(env.BOX_EXECUTION_APPROVED_COMMITS||'').split(',').filter(Boolean)
   if(!commits.length || commits.some(c=>! /^[a-f0-9]{40}$/.test(c))) return null
   const requester=explicit||admin ? createHash('sha256').update(JSON.stringify(['player-v1',who.playerId])).digest('hex') : legacyRequester
-  return {requester,legacyRequester,commits,clientHash}
+  const nodeImage=env.BOX_EXECUTION_NODE_IMAGE||''
+  const nodeCommits=(env.BOX_EXECUTION_NODE_COMMITS||'').split(',').filter(Boolean)
+  const nodeEnabled=env.BOX_EXECUTION_NODE_ENABLED==='1' && /^docker\.io\/library\/node@sha256:[a-f0-9]{64}$/.test(nodeImage) && nodeCommits.length>0 && nodeCommits.every(c=>/^[a-f0-9]{40}$/.test(c))
+  return {requester,legacyRequester,commits,clientHash,nodeCommits:nodeEnabled?nodeCommits:[]}
 }
 export async function executionTool(db:PrismaClient,who:Principal,name:string,args:Record<string,unknown>) {
   const grant=await executionGrant(db,who)
   if(!grant) throw new Error('Execution grant required')
-  if(name==='box_capabilities') return {profile:'development',runtime:'python3',approvedCommits:grant.commits,maxTimeout:300,network:'none',recovery:'quarantine'}
+  if(name==='box_capabilities') return {profile:'development',runtime:'python3',approvedCommits:grant.commits,nodeVerification:{enabled:grant.nodeCommits.length>0,approvedCommits:grant.nodeCommits},maxTimeout:300,network:'none',recovery:'quarantine'}
   if(name==='box_exec') {
     const request=args as Parameters<typeof submitExecution>[2]
-    if(!grant.commits.includes(request.commit) || !Array.isArray(request.argv) || request.argv[0]!=='python3') throw new Error('Target not approved')
+    if(!Array.isArray(request.argv) || !(request.argv[0]==='python3' ? grant.commits.includes(request.commit) : request.argv[0]==='node' && grant.nodeCommits.includes(request.commit))) throw new Error('Target not approved')
     const t=await submitExecution(db,grant.requester,request,grant.clientHash)
     return {jobId:t.id,state:t.state}
   }
