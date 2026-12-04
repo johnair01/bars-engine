@@ -1,5 +1,7 @@
 """Resolve an administrator-provisioned dependency snapshot; never install packages."""
 import json
+import os
+import stat
 import re
 import hashlib
 from pathlib import Path
@@ -22,5 +24,17 @@ def resolve_snapshot(root, workspace, commit, image):
     modules = snapshot / 'node_modules'
     if not modules.is_dir() or modules.resolve(strict=True) != modules:
         raise ValueError('dependency snapshot missing')
-    # Provisioning must make the entire snapshot immutable to the broker account.
+    for directory, dirs, files in os.walk(snapshot, followlinks=False):
+        for p in [Path(directory), *(Path(directory)/n for n in dirs+files)]:
+            st=p.lstat()
+            if st.st_uid != 0 or (not p.is_symlink() and st.st_mode & 0o022):
+                raise ValueError('dependency snapshot must be root-owned and non-writable')
+            if p.is_symlink() and not p.resolve(strict=True).is_relative_to(snapshot):
+                raise ValueError('dependency symlink escapes snapshot')
+            if not (stat.S_ISREG(st.st_mode) or stat.S_ISDIR(st.st_mode) or stat.S_ISLNK(st.st_mode)):
+                raise ValueError('unsupported dependency entry')
+    for p in [root, *root.parents]:
+        st=p.stat()
+        if st.st_uid != 0 or st.st_mode & 0o022:
+            raise ValueError('untrusted snapshot ancestor')
     return modules
