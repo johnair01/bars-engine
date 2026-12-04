@@ -23,7 +23,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import operationRegistry from '../../../../tools/foundry/ops/registry.json'
 import { db } from '@/lib/db'
-import { executionGrant, executionTool } from '@/lib/work/execution-access'
+import { executionGrant, executionTool, qualifyRegisteredInstrument, observeRegisteredQualification } from '@/lib/work/execution-access'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
 import { oauthConfigured, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
@@ -118,6 +118,10 @@ const ROW_DATA = {
   additionalProperties: true,
 }
 
+const QUALIFICATION_TOOLS = [
+  { name: 'qualify_instrument', description: 'Run registered synthetic fixture qualification at an approved revision; does not activate.', inputSchema: { type: 'object', additionalProperties: false, properties: { instrument: { type: 'string', enum: ['foundry/instrument-use@1'] }, commit: { type: 'string', pattern: '^[a-f0-9]{40}$' }, idempotencyKey: { type: 'string', minLength: 16, maxLength: 128 } }, required: ['instrument', 'commit', 'idempotencyKey'] }, annotations: { readOnlyHint: false } },
+  { name: 'observe_qualification', description: 'Read your Box job state and compact broker receipt.', inputSchema: { type: 'object', additionalProperties: false, properties: { jobId: { type: 'string' } }, required: ['jobId'] }, annotations: { readOnlyHint: true } },
+]
 const BOX_TOOLS = [
   {name:'box_capabilities',description:'Read approved Box execution capabilities.',inputSchema:{type:'object',properties:{}},annotations:{readOnlyHint:true}},
   {name:'box_exec',description:'Submit an approved exact-revision isolated Python job.',inputSchema:{type:'object',additionalProperties:false,properties:{repository:{type:'string'},commit:{type:'string'},profile:{type:'string'},argv:{type:'array',items:{type:'string'}},cwd:{type:'string'},timeout:{type:'integer'},idempotencyKey:{type:'string'}},required:['repository','commit','profile','argv','cwd','timeout','idempotencyKey']},annotations:{readOnlyHint:false}},
@@ -1397,6 +1401,13 @@ const LEGACY_TOOL_NAMES: Record<string, string> = {
 
 async function callTool(rawName: string, args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const name = LEGACY_TOOL_NAMES[rawName] ?? rawName
+  if (QUALIFICATION_TOOLS.some(t => t.name === name)) {
+    try {
+      if (name === 'qualify_instrument') return compactOk(await qualifyRegisteredInstrument(db, who, args))
+      if (Object.keys(args).join(',') !== 'jobId') return bad('Invalid observation fields')
+      return compactOk(await observeRegisteredQualification(db, who, args))
+    } catch { return bad('Qualification request refused') }
+  }
   if (BOX_TOOLS.some(t=>t.name===name)) {
     try { return ok(await executionTool(db,who,name,args)) } catch { return bad('Execution request refused') }
   }
@@ -1496,7 +1507,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       signedInVia: who.via,
       ...(who.via === 'oauth' ? { player: who.playerId, client: who.clientId, scope: who.scope } : {}),
       deployment: process.env.VERCEL_DEPLOYMENT_ID ?? null,
-      tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(executionGrant(who) ? BOX_TOOLS : [])].map((t) => t.name),
+      tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(executionGrant(who) ? [...BOX_TOOLS, ...QUALIFICATION_TOOLS] : [])].map((t) => t.name),
       protocols: [...MODERN_VERSIONS, ...PROTOCOL_VERSIONS],
       skills: [...SERVED],
     })
@@ -1609,7 +1620,7 @@ export async function POST(req: NextRequest) {
       const listed = compact
         ? allowed.filter(t => COMPACT_NAMES.has(t.name)).map(t => ({ name: t.name, description: COMPACT_DESCRIPTIONS[t.name], inputSchema: t.inputSchema, annotations: t.annotations }))
         : [...allowed, ...(executionGrant(who) ? BOX_TOOLS : [])]
-      return rpcResult(id, { tools: listed, cacheScope: 'private', ttlMs: 0 })
+      return rpcResult(id, { tools: [...listed, ...(executionGrant(who) ? QUALIFICATION_TOOLS : [])], cacheScope: 'private', ttlMs: 0 })
     }
     case 'tools/call': {
       const rawName = params.name
@@ -1625,7 +1636,7 @@ export async function POST(req: NextRequest) {
           { status: 403, headers: { ...NO_STORE, 'WWW-Authenticate': `Bearer error="insufficient_scope", scope="${SCOPE}", resource_metadata="${resourceMetadataUrl()}"` } },
         )
       const canonical = LEGACY_TOOL_NAMES[name] ?? name
-      if (compact && !COMPACT_NAMES.has(canonical))
+      if (compact && !COMPACT_NAMES.has(canonical) && !(executionGrant(who) && QUALIFICATION_TOOLS.some(t => t.name === canonical)))
         return rpcError(id, -32602, 'Tool not exposed by compact profile; use the full gateway.', missing)
       if (compact && (canonical === 'search_research' || canonical === 'ontology_profile') && args.resolution === undefined)
         args.resolution = 'compact'
