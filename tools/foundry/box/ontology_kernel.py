@@ -1,6 +1,6 @@
 """Candidate semantic boundary models; validation never grants authority."""
 from typing import Annotated, Literal
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator, field_validator
 
 Digest = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
 Commit = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{40}$")]
@@ -10,6 +10,13 @@ Count = Annotated[int, Field(ge=0)]
 class Contract(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", frozen=True, allow_inf_nan=False)
     version: Literal[1] = 1
+
+    @field_validator("version", mode="before")
+    @classmethod
+    def exact_version(cls, value):
+        if type(value) is not int or value != 1:
+            raise ValueError("version must be integer 1")
+        return value
 
 class ArtifactRef(Contract):
     sha256: Digest
