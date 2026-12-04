@@ -208,7 +208,7 @@ describe('the standing', () => {
 
   it('notes a signed spec stage whose spec kit is not in the store', async () => {
     const s = await pipelineStatus('hand-grip')
-    expect(s.spec).toEqual({ folder: '.specify/specs/hand-grip', found: [] })
+    expect(s.spec).toEqual({ folder: '.specify/specs/hand-grip', found: [], handoff: null })
     expect(s.notes.join('\n')).toContain('.specify/specs/hand-grip/spec.md is not in the store')
     expect(statusLines(s).join('\n')).toContain('spec: .specify/specs/hand-grip (not in the store)')
   })
@@ -232,7 +232,19 @@ describe('the standing', () => {
       '.specify/specs/grip/spec.md': '# Spec\n',
     })).backend)
     const s = await pipelineStatus('hand-grip')
-    expect(s.spec).toEqual({ folder: '.specify/specs/grip', found: ['spec.md'] })
+    expect(s.spec).toEqual({ folder: '.specify/specs/grip', found: ['spec.md'], handoff: null })
+  })
+
+  it('names the kit\'s handoff for the agent, and never counts it as a stage', async () => {
+    setBackend(memoryBackend(seed({
+      '.specify/specs/hand-grip/spec.md': '# Spec: hand grip\n\n## Signed\n\n- spec: architect, regent (2026-11-13)\n',
+      '.specify/specs/hand-grip/handoff.md': '# Handoff\n\nDo the thing, then prove it.\n',
+    })).backend)
+    const s = await pipelineStatus('hand-grip')
+    expect(s.spec.handoff).toBe('.specify/specs/hand-grip/handoff.md')
+    expect(s.files).toContain('.specify/specs/hand-grip/handoff.md')
+    expect(s.stage).toEqual({ id: 'spec', source: '.specify/specs/hand-grip/spec.md:5' })
+    expect(statusLines(s).join('\n')).toContain('handoff: .specify/specs/hand-grip/handoff.md')
   })
 
   it('answers one next stage', async () => {

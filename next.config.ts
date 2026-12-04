@@ -31,9 +31,19 @@ const nextConfig: NextConfig = {
     "/api/321/ingest": ["./public/**/*", "./content/**/*", "./docs/**/*", "./.specify/**/*"],
   },
   // The board's MCP server reads the council skill it publishes (src/lib/mcp/skills.ts) by a computed path, which the
-  // build cannot trace on its own.
+  // build cannot trace on its own. The sprite tools read the Heaven sect parts the same way (src/lib/wa/sprite-assembly.ts):
+  // one composition stacks those sheets, so the catalog and the parts must travel with the function.
   outputFileTracingIncludes: {
-    "/api/mcp": ["./.claude/skills/six-faces/**"],
+    "/api/mcp": [
+      "./.claude/skills/six-faces/**",
+      "./public/wa/woka/sect-parts/**",
+      "./public/wa/woka/layers/catalog.json",
+      "./public/wa/woka/layers/catalog-sect.json",
+    ],
+    // The handover notes the owner reads at /board/handover are a repo doc (src/lib/board/handover.ts names the path
+    // itself), so the build cannot trace it. Without this line the page works locally and answers "not in this deployment"
+    // in production, which src/lib/board/__tests__/handover.test.ts refuses.
+    "/board/handover": ["./docs/HANDOVER_FOUNDRY_AND_MCP_EVENTS.md"],
   },
   experimental: {
     serverActions: {
@@ -97,6 +107,8 @@ const nextConfig: NextConfig = {
       { source: '/calrunia/arrive', has: [{ type: 'query', key: 'deck', value: 'trade' }], destination: '/calrunia/deck/index.html' },
       { source: '/calrunia/arrive', destination: '/calrunia/arrive/index.html' },
       { source: '/calrunia/deck', destination: '/calrunia/deck/index.html' },
+      // Environment Foundry Exp 001: the Bare Mountain Proving Grounds greybox, drawn from map.json.
+      { source: '/foundry/bare-mountain', destination: '/foundry/bare-mountain/index.html' },
     ];
   },
 };

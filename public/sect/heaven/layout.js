@@ -321,3 +321,17 @@ const _PB = (() => { const { flights, landings } = PILGRIM; let a = 1e9, b = -1e
   for (const f of flights) for (const p of [f.a, [f.a[0] + f.ux * f.s1, f.a[1] + f.uz * f.s1]]) { a = Math.min(a, p[0]); b = Math.max(b, p[0]); c = Math.min(c, p[1]); d = Math.max(d, p[1]); }
   for (const l of landings) { a = Math.min(a, l.x - l.r); b = Math.max(b, l.x + l.r); c = Math.min(c, l.z - l.r); d = Math.max(d, l.z + l.r); }
   return [a - 25, b + 25, c - 25, d + 25]; })();
+
+// Round 2 of the Blender grammar (tools/blender-cloud/sect_grammar.py): places built in Blender from kit.js's own rules and
+// exported as GLB. `place` names a piece world.js tags (userData.place); heaven.html hides that piece's three.js meshes and
+// stands the GLB in the same spot and turn. Colliders stay as world.js made them. Add ?blender=0 to the page to see the
+// three.js piece instead.
+export const BLENDER_PLACES = [
+  { place: 'thunder-gate', file: 'sect-gate-thunder.glb', card: 'tools/blender-cloud/cards/gate-thunder.json' },
+  // Round 3. `turn` is degrees added to the twin's yaw: world.js halls keep their door on local -z, the kit's hall faces +z.
+  { place: 'court-gate', file: 'sect-court-gate.glb', card: 'tools/blender-cloud/cards/court-gate.json' },
+  { place: 'forest-gate', file: 'sect-forest-gate.glb', card: 'tools/blender-cloud/cards/forest-gate.json' },
+  { place: 'court-hall', file: 'sect-court-hall.glb', card: 'tools/blender-cloud/cards/court-hall.json', turn: 180 },
+  { place: 'spring-hall', file: 'sect-spring-hall.glb', card: 'tools/blender-cloud/cards/spring-hall.json', turn: 180 },
+  { place: 'arrival-gatehouse', file: 'sect-arrival-gatehouse.glb', card: 'tools/blender-cloud/cards/arrival-gatehouse.json', turn: 180 },
+];
