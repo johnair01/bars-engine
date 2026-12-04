@@ -16,6 +16,9 @@ def limits():
 def run(revision, suite):
     if not re.fullmatch(r'[0-9a-f]{40}', revision) or git('rev-parse', '--verify', revision+'^{commit}').decode().strip() != revision:
         raise ValueError('full exact commit required')
+    runner = git('show', f'{revision}:{BOX}/qualification_factory.py')
+    if Path(__file__).read_bytes() != runner:
+        raise ValueError('executing factory differs from selected revision')
     raw = git('show', f'{revision}:{BOX}/qualification_suites.json')
     manifest = json.loads(raw)
     if set(manifest) != {'version', 'suites'} or manifest['version'] != 1:
@@ -24,6 +27,19 @@ def run(revision, suite):
     modules, timeout = entry['modules'], entry['timeout_seconds']
     if set(entry) != {'modules', 'timeout_seconds'} or not isinstance(modules, list) or not modules or any(not isinstance(m, str) or not re.fullmatch(r'test_[a-z0-9_]+', m) for m in modules) or len(set(modules)) != len(modules) or type(timeout) is not int or not 1 <= timeout <= 120:
         raise ValueError('invalid suite')
+    tree = git('ls-tree', '-rz', revision, '--', BOX)
+    expected = []
+    for line in tree.split(b'\0'):
+        if not line:
+            continue
+        meta, path = line.split(b'\t', 1)
+        mode, kind, oid = meta.decode('ascii').split()
+        name = path.decode('utf-8')
+        if mode not in ('100644', '100755') or kind != 'blob' or not re.fullmatch(r'tools/foundry/box/[a-zA-Z0-9_./-]+', name) or any(p in ('', '.', '..') for p in name.split('/')):
+            raise ValueError('unsafe or non-regular source')
+        expected.append((name, oid))
+    if not expected:
+        raise ValueError('empty source tree')
     with tempfile.TemporaryDirectory(prefix='foundry-qualify-') as tmp:
         archive = subprocess.Popen(['git', '-C', str(ROOT), 'archive', revision, BOX], stdout=subprocess.PIPE)
         extract = subprocess.run(['tar', '-x', '-C', tmp], stdin=archive.stdout, capture_output=True)
@@ -31,10 +47,7 @@ def run(revision, suite):
         if archive.wait() or extract.returncode:
             raise RuntimeError('archive failed')
         sources = {}
-        for line in git('ls-tree', '-r', revision, '--', BOX).decode().splitlines():
-            meta, name = line.split('\t', 1); mode, kind, oid = meta.split()
-            if mode not in ('100644', '100755') or kind != 'blob':
-                raise ValueError('non-regular source')
+        for name, oid in expected:
             data = (Path(tmp)/name).read_bytes()
             if hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest() != oid:
                 raise ValueError('source mismatch')
