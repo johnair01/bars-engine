@@ -6,7 +6,7 @@
 // No DOM here, so node can test it (check.mjs).
 
 export function fresh(playerId) {
-  return { v: 1, playerId, met: {}, quests: {}, carrying: null, blocks: [], deeds: {} };
+  return { v: 1, playerId, met: {}, quests: {}, carrying: null, blocks: [], lamps: [], deeds: {} };
 }
 
 const byId = (list, id) => list.find(x => x.id === id);
@@ -39,7 +39,7 @@ function deed(S, resId, text) { (S.deeds[resId] ||= []).push(text); }
 
 function advance(V, S, qid) {
   const q = quest(V, qid), st = S.quests[qid], step = q.steps[st.step];
-  if (qid === 'q-thanks' && step.id === 'carry') S.carrying = { quest: qid, what: "the tea keeper's thanks" };
+  if (step.carry) S.carrying = { quest: qid, what: step.carry };
   st.step++;
   if (st.step >= q.steps.length) {
     st.status = 'done';
@@ -78,7 +78,24 @@ export function layBeam(V, S, line, now = Date.now()) {
   return b;
 }
 
-export function compost(S, blockId) { S.blocks = S.blocks.filter(b => b.id !== blockId); return S; }
+// hanging a lamp on the gate post: the same kind of act as a beam, on the gate's own slots. It counts only while the
+// lamp step of an open ask is the next one.
+export function hangLamp(V, S, line, now = Date.now()) {
+  S.lamps ||= [];
+  const slots = V.places['lamp-slots'];
+  if (S.lamps.length >= slots.length) return null;
+  const used = new Set(S.lamps.map(b => b.slot)), slot = slots.findIndex((_, i) => !used.has(i));
+  const b = { id: `lamp-${now}`, slot, line: String(line || '').slice(0, 120), at: now };
+  S.lamps.push(b);
+  for (const [qid, st] of Object.entries(S.quests)) {
+    if (st.status !== 'open') continue;
+    const step = quest(V, qid).steps[st.step];
+    if (step.do === 'build' && step.at === 'lamps') advance(V, S, qid);
+  }
+  return b;
+}
+
+export function compost(S, blockId) { S.blocks = S.blocks.filter(b => b.id !== blockId); S.lamps = (S.lamps || []).filter(b => b.id !== blockId); return S; }
 
 // the graph a page draws: the authored edges between residents, and this player's edges, one per resident they have
 // met, carrying the deeds as they are

@@ -54,3 +54,12 @@ with a day, a desire, ties to each other, and asks that come out of those ties.
    untouched until then.
 4. Not yet read: the Character Bible v1.1 anchor pixels (10a, 10b, 10d) in the Drive source; read them before any new
    character art. The broad and slight builds need their body files shipped before residents can differ in build.
+
+## Round 002 (2026-12-04): three more residents, a chain of asks
+
+His answer to `village-inhabitants-look-1` was "Grow the graph here". `residents.json` now holds six residents (a lamp
+keeper, a gate keeper and a road walker join the first three), seven authored ties and six asks. The asks chain: the lamp
+keeper's waits on the far-bed ask, the gate keeper's waits on the lamp keeper's, the road walker's waits on the gate
+keeper's, and his lands back at the tea keeper. A step can now carry something (`carry`), and a second build step hangs a
+lamp on the gate post (`hangLamp`, `lamp-slots`). `check.mjs` plays the whole chain. Live (a copy of `proof/`):
+https://bars-engine.vercel.app/live/village-inhabitants-002/index.html. Not checked: a sealed six-face design pass, a real phone.
