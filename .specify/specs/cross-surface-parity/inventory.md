@@ -4,7 +4,7 @@ At bars-engine main 572edb48; inherited Council record `cross-surface-founder-au
 
 | Capability | Backend source | 2D | 3D | Evidence / gap |
 |---|---|---|---|---|
-| Elder offer / quest accept / private note | specified | specified | local-demo | `src/lib/wa/elder-quest.ts`, `src/app/api/wa/elder-quest`, `public/wa/heaven-sect/elder-quest.js`; The `/parity/elder-village` candidate embeds the live `village-spatial-003` scene and the existing Elder panel; browser interaction and backend continuity are not verified. |
+| Elder offer / quest accept / private note | specified | specified | local-demo | `src/lib/wa/elder-quest.ts`, `src/app/api/wa/elder-quest`, `public/wa/heaven-sect/elder-quest.js`; The `/parity/elder-village` candidate embeds the live `village-spatial-003` scene and the existing Elder panel; Local Chromium exercised the shared panel and 3D wrapper against an isolated PostgreSQL database in both directions. This is not yet the 2D WorkAdventure host proof; optional 3D character assets were absent and the wrapper needed one reopen after a development reload. |
 | Identity, nation, archetype and lenses | specified | unknown | unknown | Shared account data exists; surface integration not verified. |
 | BAR create, edit, read, share, compost, provenance | specified | unknown | local-demo | Canonical CustomBar model exists; demo state is not proof of persistence. |
 | Emotional Alchemy and session exit | specified | unknown | local-demo | No cross-surface continuity evidence. |
