@@ -21,6 +21,7 @@
  * a 401 carries the WWW-Authenticate header that points the client at the sign-in (RFC 9728).
  */
 import { NextRequest, NextResponse } from 'next/server'
+import operationRegistry from '../../../../tools/foundry/ops/registry.json'
 import { db } from '@/lib/db'
 import { executionGrant, executionTool } from '@/lib/work/execution-access'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
@@ -124,6 +125,13 @@ const BOX_TOOLS = [
 ]
 
 const TOOLS = [
+  {
+    name: 'discover_instruments',
+    title: 'Discover registered Foundry instruments',
+    description: 'Read the canonical operation registry. Registration does not imply qualification or permission to execute.',
+    inputSchema: { type: 'object', properties: { query: { type: 'string', maxLength: 120 } } },
+    annotations: { readOnlyHint: true },
+  },
   {
     name: 'post_rows',
     title: 'Post Council Board rows',
@@ -819,7 +827,7 @@ const INSTRUCTIONS = 'The Council Board on bars-engine. Store a picture with put
   + 'before its look posts. A character is composed with compose_sprite, from the parts list_sprite_parts answers: the '
   + 'tall 96x256 sheet and the stock 96x128 one, with the recipe and every source hash, and nothing published.'
 
-const COMPACT_NAMES = new Set(['search_research', 'read_rows', 'ontology_profile', 'pipeline_status', 'pipeline_next', 'list_tickets'])
+const COMPACT_NAMES = new Set(['search_research', 'read_rows', 'ontology_profile', 'pipeline_status', 'pipeline_next', 'list_tickets', 'discover_instruments'])
 const COMPACT_DESCRIPTIONS: Record<string, string> = {
   search_research: 'Find research by words; compact index. Expand with read_rows.',
   read_rows: 'Read original records by IDs; collection records for research.',
@@ -827,6 +835,7 @@ const COMPACT_DESCRIPTIONS: Record<string, string> = {
   pipeline_status: 'Read strand status and blockers.',
   pipeline_next: 'Read next strand gate.',
   list_tickets: 'Find work by lane and state.',
+  discover_instruments: 'Find registered Foundry operations; registration is not execution authority.',
 }
 const COMPACT_INSTRUCTIONS = 'Council compact profile. Find research, inspect records, orient to gates and tickets. Use full gateway for other operations. Preserve source and authority.'
 
@@ -1390,6 +1399,19 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   const name = LEGACY_TOOL_NAMES[rawName] ?? rawName
   if (BOX_TOOLS.some(t=>t.name===name)) {
     try { return ok(await executionTool(db,who,name,args)) } catch { return bad('Execution request refused') }
+  }
+  if (name === 'discover_instruments') {
+    const query = typeof args.query === 'string' ? args.query.trim().toLowerCase() : ''
+    if (query.length > 120) return bad('Instrument query limited to 120 characters.')
+    const operations = Object.values(operationRegistry.operations).map(operation => ({
+      id: operation.id,
+      title: operation.title,
+      needs: operation.needs,
+      spec: operation.spec,
+      activation: 'activation' in operation ? operation.activation : 'not established by catalog',
+      invocation: 'not exposed by this discovery tool',
+    })).filter(operation => !query || query.split(/\s+/).every(word => JSON.stringify(operation).toLowerCase().includes(word)))
+    return compactOk({ source: 'tools/foundry/ops/registry.json', version: operationRegistry.version, operations })
   }
   if (name === 'post_rows') return postRows(args)
   if (name === 'search_research') return searchResearch(args)
