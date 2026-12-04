@@ -2,14 +2,14 @@
 import hashlib
 import hmac
 import json
-from typing import Literal
-from pydantic import Field, JsonValue, model_validator
+from typing import Annotated, Literal
+from pydantic import Field, JsonValue, StringConstraints, model_validator
 from ontology_kernel import Contract, Digest, Commit, Count, Identity
 
 class LegacyInstrumentReceipt(Contract):
     operation: Literal["instrument-use"]
     registry: Literal["foundry/instrument-use@1"]
-    ticketId: Identity
+    ticketId: Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,100}$")]
     commit: Commit
     undertaking: Literal["fertilization"]
     exitCode: Literal[0, 1]
