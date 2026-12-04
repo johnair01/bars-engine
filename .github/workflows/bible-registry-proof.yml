@@ -1,0 +1,41 @@
+name: Bible registry proof
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/bible-registry-proof.yml'
+      - 'src/lib/board/foundry-*.ts'
+      - 'src/lib/board/__tests__/foundry-*.test.ts'
+      - 'src/app/api/mcp/route.ts'
+permissions:
+  contents: read
+jobs:
+  proof:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'agent/chatgpt/bible-portability-001'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Generate registry and verify freshness
+        run: |
+          mkdir -p proof
+          git rev-parse HEAD > proof/revision.txt
+          npm run build:registry
+          npm run check:registry
+          git diff -- public/registry.json > proof/registry.patch
+          cp public/registry.json proof/registry.json
+      - name: Preserve generated registry
+        uses: actions/upload-artifact@v4
+        with:
+          name: bible-registry-proof
+          path: proof/
+          retention-days: 3
+      - name: Investigate resolver behavior
+        run: npx --no-install vitest run src/lib/board/__tests__/foundry-stored-reference.test.ts
