@@ -1,4 +1,4 @@
-// Village inhabitants 001: three residents in a block-built court. The authored village is residents.json (shared by
+// Village inhabitants 002: six residents in a block-built court. The authored village is residents.json (shared by
 // every player); what one player has done is state.js, saved under that player's own key. The bodies are the
 // cultivation figures (public/between/cult/player-body.js), never the retired grey figure or 003's stand-ins.
 import * as THREE from 'three';
@@ -44,17 +44,24 @@ function drawBeams() {
 }
 // empty slots shown as faint outlines while the beam quest is open
 const ghost = new THREE.Group(); scene.add(ghost);
+const lampGhost = new THREE.Group(); scene.add(lampGhost);
+let lamps = []; const [lw, lh, ld] = V.places['lamp-slot-size'];
+function drawLamps() {
+  lamps.forEach(b => b.removeFromParent()); lamps = [];
+  for (const b of (ST.lamps || [])) { const [x, y, z] = V.places['lamp-slots'][b.slot]; const m = block([x, y, z, lw, lh, ld, '#ffd27a']); m.material = new THREE.MeshStandardMaterial({ color: 0xffd27a, emissive: 0xffa640, emissiveIntensity: 0.9 }); lamps.push(m); }
+}
+for (const [x, y, z] of V.places['lamp-slots']) { const g = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(lw, lh, ld)), new THREE.LineBasicMaterial({ color: 0xffe0a0, transparent: true, opacity: 0.8 })); g.position.set(x, y + lh / 2, z); lampGhost.add(g); }
 for (const [x, y, z] of V.places['roof-slots']) { const g = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(bw, bh, bd)), new THREE.LineBasicMaterial({ color: 0xffe0a0, transparent: true, opacity: 0.55 })); g.position.set(x, y + bh / 2, z); ghost.add(g); }
 
 const cam = new THREE.PerspectiveCamera(50, 1, 0.05, 200), orbit = new OrbitControls(cam, renderer.domElement);
-cam.position.set(2, 11, 17); orbit.target.set(0, 0.8, 1); orbit.enableDamping = true; orbit.maxPolarAngle = 1.45; orbit.update();
+cam.position.set(3, 12, 19); orbit.target.set(2, 0.8, 3); orbit.enableDamping = true; orbit.maxPolarAngle = 1.45; orbit.update();
 function resize() { renderer.setSize(stage.clientWidth, stage.clientHeight); cam.aspect = stage.clientWidth / stage.clientHeight; cam.updateProjectionMatrix(); }
 new ResizeObserver(resize).observe(stage); resize();
 
 // ---- people ----
 const people = {};   // id -> { body, target, tag }
 const tagOf = id => { const d = document.createElement('div'); d.className = 'tag'; stage.append(d); return d; };
-const short = { 'res-01': 'Tea keeper', 'res-02': 'Joiner', 'res-03': 'Seed carrier' };
+const short = { 'res-01': 'Tea keeper', 'res-02': 'Joiner', 'res-03': 'Seed carrier', 'res-04': 'Lamp keeper', 'res-05': 'Gate keeper', 'res-06': 'Road walker' };
 async function build() {
   for (const r of V.residents) {
     const body = await makeCultBody({ who: r.figure.who, outfit: r.figure.outfit, look: r.figure.look, ring: new THREE.Color(r.figure.ring).getHex(), ringA: 0.7 });
@@ -73,7 +80,7 @@ function setTime(t) {
   for (const b of document.querySelectorAll('#times button')) b.classList.toggle('on', b.dataset.t === t);
   refresh();
 }
-function setPlayer(p) { playerId = p; load(); for (const b of document.querySelectorAll('#players button')) b.classList.toggle('on', b.dataset.p === p); drawBeams(); closePanel(); refresh(); }
+function setPlayer(p) { playerId = p; load(); for (const b of document.querySelectorAll('#players button')) b.classList.toggle('on', b.dataset.p === p); drawBeams(); drawLamps(); closePanel(); refresh(); }
 
 // ---- talk ----
 let talking = null, lastSaid = [];
@@ -97,6 +104,7 @@ function renderPanel() {
     <dt>Move</dt><dd>${MOVE[q.move] || 'none'}</dd><dt>Done when</dt><dd>${esc(q.steps.map(s => s.text).join(' Then: '))}</dd></dl>
     <button data-accept="${q.id}">Take it on</button></div>`).join('');
   const open = Object.entries(ST.quests).filter(([, s]) => s.status === 'open').map(([qid, s]) => { const q = S.quest(V, qid), step = q.steps[s.step];
+    if (step.do === 'build' && step.at === 'lamps' && id === 'res-04') return `<div class="offer"><h3>${esc(q.title)}</h3><div>${esc(step.text)}</div><input id="lampline" maxlength="120" placeholder="What does this lamp light the way to?"><button data-lamp="1">Hang the lamp</button></div>`;
     if (step.do === 'build' && id === 'res-02') return `<div class="offer"><h3>${esc(q.title)}</h3><div>${esc(step.text)}</div><input id="beamline" maxlength="120" placeholder="What does this beam hold up for you?"><button data-beam="1">Lay the beam</button></div>`;
     return `<div class="offer"><h3>${esc(q.title)}</h3><div>Next: ${esc(step.text)}</div></div>`; }).join('');
   panel.innerHTML = `<button class="close">Leave</button><h2>The ${esc(short[id].toLowerCase())}</h2>
@@ -110,20 +118,21 @@ function renderPanel() {
 panel.addEventListener('click', e => {
   const t = e.target; if (t.classList.contains('close')) return closePanel();
   if (t.dataset.accept) { S.accept(V, ST, t.dataset.accept); lastSaid = []; save(); renderPanel(); refresh(); }
+  if (t.dataset.lamp) { const line = $('#lampline').value.trim(); if (!line) { $('#lampline').focus(); return; } S.hangLamp(V, ST, line); lastSaid = [S.quest(V, 'q-bell').reply['res-04']]; save(); drawLamps(); renderPanel(); refresh(); }
   if (t.dataset.beam) { const line = $('#beamline').value.trim(); if (!line) { $('#beamline').focus(); return; } S.layBeam(V, ST, line); lastSaid = [S.quest(V, 'q-beam').reply['res-02']]; save(); drawBeams(); renderPanel(); refresh(); }
 });
 
 // ---- who knows whom ----
 function showGraph(on = graphBox.style.display !== 'block') {
   graphBox.style.display = on ? 'block' : 'none'; for (const P of Object.values(people)) P.tag.style.visibility = on ? 'hidden' : ''; if (!on) return;
-  const g = S.graph(V, ST), P = { 'res-01': [130, 70], 'res-02': [470, 70], 'res-03': [300, 330], you: [300, 175] };
-  const col = { owes: '#e7b66a', brings: '#8fc28a', strained: '#d9776a' };
+  const g = S.graph(V, ST), P = { 'res-01': [110, 60], 'res-02': [300, 40], 'res-03': [490, 60], 'res-04': [510, 300], 'res-05': [300, 350], 'res-06': [90, 300], you: [300, 195] };
+  const col = { owes: '#e7b66a', brings: '#8fc28a', strained: '#d9776a', relies: '#8fb2d9', counts: '#b79ad9' };
   const line = (a, b, c, dash, label, k = 0.5) => { const [x1, y1] = P[a], [x2, y2] = P[b], mx = x1 + (x2 - x1) * k, my = y1 + (y2 - y1) * k;
     return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="3" ${dash ? 'stroke-dasharray="7 6"' : ''} marker-end="url(#ar)"/><text x="${mx}" y="${my - 6}" fill="${c}" font-size="14" text-anchor="middle">${esc(label)}</text>`; };
   const svg = `<svg viewBox="0 0 600 400"><defs><marker id="ar" viewBox="0 0 10 10" refX="22" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#c9bba9"/></marker></defs>
     ${g.authored.map(e => line(e.from, e.to, col[e.kind] || '#ccc', false, e.kind)).join('')}
     ${g.yours.map(e => line('you', e.to, '#f2d27a', true, e.deeds.length ? `${e.deeds.length} done together` : 'met', 0.45)).join('')}
-    ${g.nodes.map(n => `<circle cx="${P[n.id][0]}" cy="${P[n.id][1]}" r="16" fill="${n.id === 'you' ? '#f2d27a' : V.residents.find(r => r.id === n.id).figure.ring}"/><text x="${P[n.id][0]}" y="${P[n.id][1] + (n.id === 'res-03' || n.id === 'you' ? 36 : -24)}" fill="#f3ece2" font-size="15" text-anchor="middle">${n.id === 'you' ? 'You (player ' + esc(playerId) + ')' : esc(short[n.id])}</text>`).join('')}</svg>`;
+    ${g.nodes.map(n => `<circle cx="${P[n.id][0]}" cy="${P[n.id][1]}" r="16" fill="${n.id === 'you' ? '#f2d27a' : V.residents.find(r => r.id === n.id).figure.ring}"/><text x="${P[n.id][0]}" y="${P[n.id][1] + (['res-04', 'res-05', 'res-06', 'you'].includes(n.id) ? 36 : -24)}" fill="#f3ece2" font-size="15" text-anchor="middle">${n.id === 'you' ? 'You (player ' + esc(playerId) + ')' : esc(short[n.id])}</text>`).join('')}</svg>`;
   graphBox.innerHTML = `<button class="close" data-gclose="1">Close</button> <span class="sub">Solid lines are the village's own ties, the same for every player. Dashed lines are yours.</span>${svg}`;
 }
 $('#gbtn').onclick = () => showGraph();
@@ -131,12 +140,13 @@ graphBox.addEventListener('click', e => e.target.dataset.gclose && showGraph(fal
 
 // ---- tags, dock ----
 function refresh() {
-  for (const r of V.residents) { const P = people[r.id]; if (!P) continue; const has = S.offers(V, ST, r.id, time).length, waits = Object.entries(ST.quests).some(([q, s]) => s.status === 'open' && S.quest(V, q).steps[s.step].to === r.id) || (r.id === 'res-02' && ST.quests['q-beam']?.status === 'open');
+  for (const r of V.residents) { const P = people[r.id]; if (!P) continue; const has = S.offers(V, ST, r.id, time).length, waits = Object.entries(ST.quests).some(([q, s]) => s.status === 'open' && S.quest(V, q).steps[s.step].to === r.id) || (r.id === 'res-02' && ST.quests['q-beam']?.status === 'open') || (r.id === 'res-04' && lampGhost.visible);
     P.tag.innerHTML = `${short[r.id]}${has ? ' <b>· has an ask</b>' : waits ? ' <b>· waiting on you</b>' : !ST.met[r.id] ? ' · not met' : ''}`; }
   if (people.you) people.you.tag.textContent = ST.carrying ? `You · carrying ${ST.carrying.what}` : 'You';
   ghost.visible = ST.quests['q-beam']?.status === 'open';
+  lampGhost.visible = Object.entries(ST.quests).some(([q, s]) => s.status === 'open' && S.quest(V, q).steps[s.step].at === 'lamps');
   const done = Object.values(ST.quests).filter(s => s.status === 'done').length;
-  status.textContent = `Player ${playerId} · ${time} · ${Object.keys(ST.met).length} of 3 met · ${done} of ${V.quests.length} asks done · tap a resident to talk`;
+  status.textContent = `Player ${playerId} · ${time} · ${Object.keys(ST.met).length} of ${V.residents.length} met · ${done} of ${V.quests.length} asks done · tap a resident to talk`;
 }
 function ui() {
   $('#times').innerHTML = V.clock.map(t => `<button data-t="${t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join(' ');
@@ -183,6 +193,7 @@ window.__api = {
   settle() { for (const P of Object.values(people)) if (P.target) { P.body.holder.position.set(P.target[0], 0, P.target[1]); if (P === people.you) P.target = null; } },
   talk(id) { const p = people[id].body.holder.position; people.you.body.holder.position.set(p.x + 1.1, 0, p.z + 0.9); openTalk(id); },
   accept(q) { S.accept(V, ST, q); save(); renderPanel(); refresh(); },
+  lamp(line) { S.hangLamp(V, ST, line); save(); drawLamps(); renderPanel(); refresh(); },
   beam(line) { S.layBeam(V, ST, line); save(); drawBeams(); renderPanel(); refresh(); },
   view(p, tg) { cam.position.set(...p); orbit.target.set(...tg); orbit.update(); },
   setTime, setPlayer, showGraph, closePanel, reset(p) { localStorage.removeItem(S.key(p)); },
