@@ -22,20 +22,20 @@ def main():
     import os as _os
     import subprocess as _sp
     import re as _re
+    pidfile=root/"broker.pid"
+    def register_self():
+        pidfile.write_text(str(_os.getpid()))
+    def others_running():
+        # The launcher identity is one pidfile: a live pid that is not this process is another broker.
+        try: other=int(pidfile.read_text().strip())
+        except Exception: return False
+        return other!=_os.getpid() and _pid.path.exists(f'/proc/{other}')
     def quiescence_gate(name):
-        # A service-stop barrier: the interrupted launcher cannot be alive, and no straggler
-        # container or sibling broker may still touch the runtime for this dedicated identity.
         if not _re.fullmatch(r'bars-[a-f0-9]{32}',name): return False
-        import os as _pid
-        def others_running():
-            out=_sp.run(['pgrep','-f','[b]ridge-src/broker_service.py'],capture_output=True,text=True).stdout.split()
-            hits=[pid for pid in out if int(pid)!=_pid.getpid()]
-            print('QUICKCHECK others=',hits, flush=True)
-            return bool(hits)
-        if others_running():
-            print('QUICKCHECK others_running=True', flush=True); return False
+        if others_running(): return False
         from recovery_quiescence import confirm_quiescence as sealed_quiescence
         return sealed_quiescence(name,stop_barrier=lambda: not others_running())
+    register_self()
     while True:
         worked=run_once(transport,journal,root/"mirror.git",root/"staging",approved,
             confirm_quiescence=quiescence_gate if _os.environ.get('BOX_EXECUTION_RECONCILE')=='confirm' else None)
