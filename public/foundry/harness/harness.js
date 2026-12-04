@@ -23,7 +23,10 @@ import { MOVE, CAM, vertical, motion, cameraRig } from '/sect/heaven/move.js';
 import { attachControls } from './controls.js';
 
 export const DEFAULTS = { walk: 1.6, run: 4.0, radius: 0.35, stepUp: 0.36, figureHeight: 1.7, fixedDt: 1 / 60 };
-export const HARNESS_VERSION = '2026-12-01.1';
+export const HARNESS_VERSION = '2026-12-01.2';
+// Jump animation, tuned against move.js physics (about 0.65 s in the air, apex 0.74 m). The library's Jump clips are long (Start 1.33 s,
+// Land 1.27 s), so Start is sped up and begun past its crouch (the body is already leaving the ground), and Land is a short cross-fade.
+export const JUMP = { startFrom: 0.28, startScale: 2.0, landScale: 2.4, landHold: 0.32, fade: 18, landDip: 0.045, dipSecs: 0.14 };
 
 export async function startHarness({ env, mount, ui, character = 'tripo-warrior' }) {
   const D = { ...DEFAULTS, ...env, speeds: { walk: DEFAULTS.walk, run: DEFAULTS.run, ...(env.speeds || {}) } };
@@ -47,14 +50,15 @@ export async function startHarness({ env, mount, ui, character = 'tripo-warrior'
   // ---- the character, loaded one way (core.js) -----------------------------------------------------------------
   const man = (await manifest()).characters.find(c => c.key === character); if (!man) throw new Error('no Foundry character ' + character);
   const { gltf, bytes } = await loadGLB(CHAR_BASE + man.file), fig = stand(gltf, D.figureHeight, man.yaw || 0), clips = Object.fromEntries(gltf.animations.map(a => [a.name, a]));
-  let bake = null; if (man.adapter) { bake = await bakeShared(fig, man.adapter, ['Idle_Loop', 'Walk_Loop', 'Jog_Fwd_Loop']); bake.clips.forEach(c => clips[c.name] = c); }
+  let bake = null; if (man.adapter) { bake = await bakeShared(fig, man.adapter, ['Idle_Loop', 'Walk_Loop', 'Jog_Fwd_Loop', 'Jump_Start', 'Jump_Loop', 'Jump_Land']); bake.clips.forEach(c => clips[c.name] = c); }
   const mixer = new THREE.AnimationMixer(fig.figure), act = {};
   for (const [k, n] of [['idle', 'Idle_Loop'], ['walk', 'Walk_Loop'], ['run', 'Jog_Fwd_Loop']]) if (clips[n]) { act[k] = mixer.clipAction(clips[n]); act[k].play(); act[k].setEffectiveWeight(k === 'idle' ? 1 : 0); }
+  for (const [k, n] of [['jstart', 'Jump_Start'], ['jloop', 'Jump_Loop'], ['jland', 'Jump_Land']]) if (clips[n]) { const a = act[k] = mixer.clipAction(clips[n]); a.setEffectiveWeight(0); if (k !== 'jloop') { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; } a.play(); a.paused = k !== 'jloop'; }
   const provenance = { harness: HARNESS_VERSION, character: { key: man.key, label: man.label, file: man.file, sha256: man.sha256, origin: man.origin, adapter: man.adapter, bytes },
     asset: measure(gltf), clipsPlaying: Object.keys(act), clipSource: man.adapter ? 'shared Universal Animation Library (/sect/cult/ual.glb) baked onto this rig by core.js bakeShared' : 'the file\'s own clips',
     bake: bake && bake.report, env: { id: env.id, label: env.label } };
   const A = fig.holder, sp = D.spawn;
-  const walker = { A, speed: 0, heading: sp.heading || 0, w: { idle: 1, walk: 0, run: 0 }, blocked: 0, falls: 0, falling: null };
+  const walker = { A, speed: 0, heading: sp.heading || 0, w: { idle: 1, walk: 0, run: 0, jstart: 0, jloop: 0, jland: 0 }, jump: { phase: 'ground', t: 0, landT: 9 }, blocked: 0, falls: 0, falling: null };
   A.position.set(sp.x, D.groundAt(sp.x, sp.z), sp.z); A.rotation.y = walker.heading; scene.add(A);
 
   // ---- input and camera ---------------------------------------------------------------------------------------
@@ -97,9 +101,18 @@ export async function startHarness({ env, mount, ui, character = 'tripo-warrior'
     const wasAir = m.air, jumped = input.jump; vertical(A, input, dt, D.groundAt(P.x, P.z));
     if (!wasAir && m.air && !jumped) w.falling = P.y; if (wasAir && !m.air && w.falling != null) { if (w.falling - P.y > 0.4) w.falls++; w.falling = null; }
     A.rotation.y = w.heading;
-    const moving = w.speed > 0.15, run = moving && running, tw = { idle: moving ? 0 : 1, walk: moving && !run ? 1 : 0, run: run ? 1 : 0 };
-    for (const k in tw) if (act[k]) { w.w[k] += (tw[k] - w.w[k]) * Math.min(1, dt * 8); act[k].setEffectiveWeight(w.w[k]); }
+    // jump phases: takeoff -> rise (Jump_Start) -> fall (Jump_Loop) -> landing (Jump_Land) -> ground. A fall off an edge goes straight to the loop.
+    const J = w.jump, one = k => { const a = act[k]; if (a) { a.reset(); a.paused = false; a.play(); } };
+    if (!wasAir && m.air) { J.phase = m.vy > 0 ? 'rise' : 'fall'; J.t = 0; J.landT = 9; if (J.phase === 'rise' && act.jstart) { one('jstart'); act.jstart.time = act.jstart.getClip().duration * JUMP.startFrom; act.jstart.timeScale = JUMP.startScale; } }
+    if (wasAir && !m.air) { J.phase = 'ground'; J.landT = 0; if (act.jland) { one('jland'); act.jland.timeScale = JUMP.landScale; } }
+    if (m.air) { J.t += dt; if (J.phase === 'rise' && m.vy <= 0) J.phase = 'fall'; } else J.landT += dt;
+    const landing = !m.air && J.landT < JUMP.landHold, air = m.air || landing;
+    const moving = w.speed > 0.15, run = moving && running, loc = air ? 0 : 1;
+    const tw = { idle: moving ? 0 : loc, walk: moving && !run ? loc : 0, run: run ? loc : 0, jstart: m.air && J.phase === 'rise' ? 1 : 0, jloop: m.air && J.phase === 'fall' ? 1 : 0, jland: landing ? 1 : 0 };
+    for (const k in tw) if (act[k]) { w.w[k] += (tw[k] - w.w[k]) * Math.min(1, dt * (k.startsWith('j') ? JUMP.fade : 8)); act[k].setEffectiveWeight(w.w[k]); }
     if (act.walk) act.walk.timeScale = Math.max(0.3, w.speed / D.speeds.walk); if (act.run) act.run.timeScale = Math.max(0.3, w.speed / D.speeds.run);
+    // a small dip as the feet land, on the figure's height only
+    const dip = !m.air && J.landT < JUMP.dipSecs ? JUMP.landDip * Math.sin(Math.PI * J.landT / JUMP.dipSecs) : 0; A.scale.y = fig.scale * (1 - dip);
     mixer.update(dt); return { air: m.air };
   }
   // the player's direction: keys or stick, turned by the camera's bearing
@@ -147,7 +160,7 @@ export async function startHarness({ env, mount, ui, character = 'tripo-warrior'
   const pose = () => { fig.figure.updateMatrixWorld(true); return poseKeys.map(n => fig.bones[n].getWorldQuaternion(new THREE.Quaternion()).toArray()); };
   const poseDelta = (a, b) => a.reduce((s, q, i) => s + (1 - Math.abs(q[0] * b[i][0] + q[1] * b[i][1] + q[2] * b[i][2] + q[3] * b[i][3])), 0);
 
-  const h = { env: D, state, input, controls, scene, cam, orbit, rig, walker, step, fps, teleport, renderProof, pose, poseDelta, provenance, act, setMode, renderer: R,
+  const h = { env: D, state, bones: fig.bones, JUMP, input, controls, scene, cam, orbit, rig, walker, step, fps, teleport, renderProof, pose, poseDelta, provenance, act, setMode, renderer: R,
     get frames() { return frames; }, slide, dispose() { R.setAnimationLoop(null); controls.dispose(); R.dispose(); } };
   window.__h = h; state.ready = true; document.body.dataset.ready = '1';
   return h;

@@ -13,14 +13,17 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { mergeSeedMetabolization } from '@/lib/bar-seed-metabolization'
 import type { PrismaClient } from '@prisma/client'
+import { cardFor, type CalrunianCard } from '@/lib/book-quests/translate'
 
-export type ElderQuestLink = { elder: string; book: string; questTitle: string }
+export type ElderQuestLink = { elder: string; book: string; questTitle: string; cardId: string }
 
 /** One Elder offers one approved book quest (positions `ebq-quest`, `ebq-elder`). */
 export const ELDER_QUEST_LINK: ElderQuestLink = {
   elder: 'elder-shaman',
   book: 'alter-ego-effect',
   questTitle: 'Embodiment Exercise',
+  /** The Calrunian card the player reads (translation grammar, ebq-panel-look-3 A). The book's words never reach the player. */
+  cardId: 'embodiment-exercise',
 }
 
 /** plantSnapshot source on the BAR the note creates, so the quest link is data, not a new table. */
@@ -54,7 +57,8 @@ export type ElderOffer = {
   title: string
   sectLines: string[]
   writtenAheadLine: string
-  bookWords: string | null
+  /** The card: a sign and five moves, a return and a keep (translation grammar R1). Internal `source` is not sent. */
+  card: Pick<CalrunianCard, 'sign' | 'moves' | 'return' | 'keep'>
   placeholderLines: boolean
 }
 
@@ -83,6 +87,8 @@ export async function buildElderOffer(
     select: { id: true, title: true, description: true, status: true },
   })
   if (!quest) return null
+  const card = cardFor(link.cardId)
+  if (!card) return null
   const lines = at.lines === undefined ? elderLines() : at.lines
   if (!lines) return null
   return {
@@ -90,7 +96,7 @@ export async function buildElderOffer(
     title: quest.title,
     sectLines: lines.first,
     writtenAheadLine: lines.writtenAheadLine,
-    bookWords: quest.description,
+    card: { sign: card.sign, moves: card.moves, return: card.return, keep: card.keep },
     placeholderLines: !!lines.placeholder,
   }
 }
