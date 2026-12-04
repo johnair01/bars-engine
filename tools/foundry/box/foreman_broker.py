@@ -4,6 +4,9 @@ from execution_evidence import seal_receipt
 from foreman import next_action
 import re
 
+def normalize_state(state):
+    return {'ready':'queued','claimed':'running','done':'succeeded'}.get(state,state)
+
 def verified_terminal(request, job_id, status, expected_image):
     request = validate(request)
     if not isinstance(status, dict) or status.get('jobId') != job_id:
@@ -23,7 +26,7 @@ def verified_terminal(request, job_id, status, expected_image):
         or type(body.get('attempt')) is not int or body['attempt'] < 1
         or body['attempt'] != status.get('attempts') or not body.get('claimant')):
         raise ValueError('receipt binding mismatch')
-    state = status.get('state')
+    state = normalize_state(status.get('state'))
     if state not in ('succeeded','failed') or body.get('outcome') != state:
         raise ValueError('terminal outcome mismatch')
     code = body.get('exitCode')
@@ -38,7 +41,7 @@ def decide(request, *, approved_commits, dependencies_ready, candidate_ready,
         raise ValueError('status is not bound to undertaking')
     if job_id and status is None:
         return 'observe'
-    state = 'none' if status is None else status.get('state')
+    state = 'none' if status is None else normalize_state(status.get('state'))
     verified = False
     if state in ('succeeded','failed'):
         verified_terminal(request,job_id,status,expected_image)
