@@ -503,12 +503,14 @@ const TOOLS = [
     title: 'Steer a ticket to another lane',
     description: 'The same move as the harbour page\'s lantern drag (POST /api/work/:id/steer), written to the store at '
       + 'once: send a ready or held ticket to the lane `lane` (claude, freebuff, deepai), or pass `hold` to hold it back. '
-      + 'A claimed ticket is its crew\'s and is refused, and so is a lane whose lamp is out: hold the ticket or send it '
+      + 'A claimed ticket is steered by force (its claim clears, attempts rise, the old holder\'s later move answers 409), '
+      + 'with an optional `reason` filed on it. A lane whose lamp is out is refused: hold the ticket or send it '
       + 'to a lit lane.',
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' },
-        lane: { type: 'string', description: 'claude, freebuff, deepai, or hold.' } },
+        lane: { type: 'string', description: 'claude, freebuff, deepai, or hold.' },
+        reason: { type: 'string', description: 'Optional: why, filed as basis.steered.reason.' } },
       required: ['id', 'lane'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -1156,7 +1158,7 @@ async function listTickets(args: Record<string, unknown>): Promise<ToolResult> {
 
 async function steerTool(args: Record<string, unknown>): Promise<ToolResult> {
   if (typeof args.id !== 'string' || typeof args.lane !== 'string') return bad('steer_ticket needs id and lane')
-  const r = await steerTicket(db, args.id, args.lane, 'mcp')
+  const r = await steerTicket(db, args.id, args.lane, 'mcp', new Date(), typeof args.reason === 'string' ? args.reason : null)
   if (!r.ok) return bad(r.error)
   return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes } })
 }

@@ -44,7 +44,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!who && !owner) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   if (owner && !OWNER_MOVES.has(move))
     return NextResponse.json({ error: `the owner signs unhold, close and retry; ${move} is a worker's move and stays its lane's` }, { status: 403 })
-  const b = (await req.json().catch(() => ({}))) as { result?: unknown; look?: unknown; aar?: unknown; hold?: unknown }
+  const b = (await req.json().catch(() => ({}))) as { result?: unknown; look?: unknown; aar?: unknown; hold?: unknown; by?: unknown; attempt?: unknown }
   const result = typeof b.result === 'string' ? b.result.slice(0, 2000) : null
   if (move === 'unhold') {
     const u = await unholdTicket(db, id)
@@ -71,7 +71,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (move === 'done' && !look && ticketKind(t.title, t.brief) === 'picture' && !/\bno look:/i.test(result ?? '')) {
     return NextResponse.json({ error: 'a picture ticket is done with look (the board row id of the look you posted), or a result saying "no look: <why>"' }, { status: 400 })
   }
-  const r = await moveTicket(db, id, who === 'lane' ? t.lane : null, move as 'done', result, new Date(), look, b.hold === true)
+  const r = await moveTicket(db, id, who === 'lane' ? t.lane : null, move as 'done', result, new Date(), look, b.hold === true,
+    { by: typeof b.by === 'string' ? b.by : null, attempt: typeof b.attempt === 'number' ? b.attempt : null })
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status })
   return NextResponse.json({ ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane,
     leaseUntil: r.ticket.leaseUntil, result: r.ticket.result } }, { headers: NO_STORE })
