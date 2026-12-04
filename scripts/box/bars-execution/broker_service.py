@@ -19,8 +19,20 @@ def main():
     transport=Transport(token)
     journal=Journal(root/"journal")
     startup_cleanup(journal)
+    import os as _os
+    import subprocess as _sp
+    import re as _re
+    def quiescence_gate(name):
+        # A service-stop barrier: the interrupted launcher cannot be alive, and no straggler
+        # container or sibling broker may still touch the runtime for this dedicated identity.
+        if not _re.fullmatch(r'bars-[a-f0-9]{32}',name): return False
+        if _sp.run(['pgrep','-f','broker_service.py'],stdout=_sp.DEVNULL).returncode==0: return False
+        from recovery_quiescence import confirm_quiescence as sealed_quiescence
+        return sealed_quiescence(name,stop_barrier=(
+            lambda: _sp.run(['pgrep','-f','broker_service.py'],stdout=_sp.DEVNULL).returncode!=0))
     while True:
-        worked=run_once(transport,journal,root/"mirror.git",root/"staging",approved)
+        worked=run_once(transport,journal,root/"mirror.git",root/"staging",approved,
+            confirm_quiescence=quiescence_gate if _os.environ.get('BOX_EXECUTION_RECONCILE')=='confirm' else None)
         if not worked:
             time.sleep(5)
 
