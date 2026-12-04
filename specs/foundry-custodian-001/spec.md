@@ -16,3 +16,9 @@ Gateway probe 65b58b3b-55bc-44ff-96a3-eabb219241e0 succeeded, cleanup confirmed,
 7. Real ST-002B.5 consumes registered ST-002B.4 receipt and adapter; independent ChatGPT retrieval of receipt and viewer.
 ## Deployment gate
 Human approves exact reviewed infrastructure release; no root deployment from experiment sandbox. No automatic approval of arbitrary code. No production credentials in sandbox. No paid inference.
+
+## FC-000 — Executable ontology kernel (prerequisite to FC-001B)
+Audit canonical Council ontology, existing Prisma/TypeScript contracts, Python validators and MCP schemas before introducing models. Reuse existing identities and semantics; no competing ontology store.
+Use pinned Pydantic v2 and transitive dependencies with hashes, installed during trusted image build, never fetched by isolated jobs. Validate strict versioned artifact, instrument, experiment, assertion, receipt and release contracts at trust boundaries. Forbid unknown fields, nonfinite values and implicit coercion; distinguish proposed claims from independently verified evidence. Generate deterministic JSON Schema and cross-language fixtures. Keep authorization, cryptographic integrity, filesystem safety and actual qualification in trusted enforcement code; model validation cannot grant authority.
+Gate: positive/negative/adversarial fixtures, schema drift checks, Python/TypeScript parity, version migration and historical receipt compatibility, measured validation overhead. Do not instantiate models per vertex/grid cell/route sample. Preserve compact computational structures.
+Sequence: FC-000 audit and kernel alongside FC-001A runtime qualification; FC-001B artifact registry consumes kernel; FC-001C outputs, FC-001D activation and FC-001E publication use same contracts; FC-001F live proof and FC-001A-M memory sweep. Consolidate privileged deployment after offline qualification. No automatic dependency installation or security-policy changes.
