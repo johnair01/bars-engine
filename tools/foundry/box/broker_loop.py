@@ -3,6 +3,7 @@ import fcntl
 import time
 import uuid
 from broker_transport import LeaseGuard
+from dependency_snapshot import resolve_snapshot
 from broker_workspace import prepare_workspace
 from broker_receipt import bind_receipt
 from broker_recovery import reconcile
@@ -13,7 +14,7 @@ from podman_backend import PodmanBackend
 
 IMAGE='docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016'
 
-def run_once(transport,journal,mirror,staging,approved_commits,confirm_quiescence=None, node_image=None, node_commits=frozenset()):
+def run_once(transport,journal,mirror,staging,approved_commits,confirm_quiescence=None, node_image=None, node_commits=frozenset(), dependency_root=None):
     with (journal.root/'broker.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         for job_id,record in journal.unresolved():
@@ -43,7 +44,12 @@ def run_once(transport,journal,mirror,staging,approved_commits,confirm_quiescenc
         with LeaseGuard(transport,claim) as lease:
             with prepare_workspace(mirror,staging,request['commit'],(approved_commits if request['argv'][0]=='python3' else node_commits)) as workspace:
                 if lease.lost.is_set(): raise RuntimeError('lease lost before launch')
-                argv=container_argv(request,image=image,workspace=str(workspace),job_id=name)
+                dependencies=None
+                if request['argv'][0]=='node':
+                    if dependency_root is None: raise ValueError('dependency snapshot root required')
+                    dependencies=resolve_snapshot(dependency_root,workspace,request['commit'],image)
+                    (workspace/'node_modules').mkdir(exist_ok=False)
+                argv=container_argv(request,image=image,workspace=str(workspace),job_id=name,dependencies=dependencies)
                 record.update(state='launching',workspace=str(workspace))
                 journal.save(claim['id'],record)
                 backend=PodmanBackend(argv,'bars-'+name)
