@@ -1,3 +1,4 @@
+import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import type { PrismaClient } from '@prisma/client'
 import { latestDoc } from '@/lib/board/store'
 import { sessionWrite } from '@/lib/board/session-write'
@@ -44,7 +45,7 @@ const base = { reversible: true, oneLane: true, endsInPrOrRow: true, merges: fal
 export async function collectDay(db: Pick<PrismaClient, 'workTicket'>, date: string): Promise<Item[]> {
   const { from, to } = dayWindow(date)
   const rows = await db.workTicket.findMany({
-    where: { OR: [{ state: 'done', doneAt: { gte: from, lt: to } }, { state: { in: ['claimed', 'ready'] } }] },
+    where: { lane: { not: EXECUTION_LANE }, OR: [{ state: 'done', doneAt: { gte: from, lt: to } }, { state: { in: ['claimed', 'ready'] } }] },
     orderBy: { createdAt: 'asc' }, take: 60,
     select: { id: true, title: true, state: true, result: true, brief: true },
   })

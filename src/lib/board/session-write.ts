@@ -21,7 +21,9 @@ export const UNRECORDED_COLLECTIONS = new Set(['rows'])
 const IMG = /\.(png|jpe?g|gif|webp)(\?|$)/i
 const DATA_IMG = /^data:image\/(png|jpe?g|gif|webp);base64,/i
 const BARS_ANY = /^https:\/\/bars-engine\.vercel\.app(\/|$)/i
-const BARS_OK = /^https:\/\/bars-engine\.vercel\.app\/board\/(look|stills)([/?]|$)/i
+// /live/<slug>/ is a page a thread uploads with put_live_files: it shows the look at once, before any ship, and a
+// playable look opens on it first (Wendell 2026-12-01: "If there is a playable HTML that should be what's linked").
+const BARS_OK = /^https:\/\/bars-engine\.vercel\.app\/(board\/(look|stills)([/?]|$)|live\/[^/?#]+)/i
 const PREVIEW = /^https:\/\/(?!bars-engine\.vercel\.app\/)[^/]+\.vercel\.app(\/|$)/i
 const isPicture = (u: unknown): u is string => typeof u === 'string' && (DATA_IMG.test(u) || (u.startsWith('https://') && IMG.test(u)))
 export const isLook = (docId: string, data: Record<string, unknown>) => data.look === true || /-look-\d+$/.test(docId)

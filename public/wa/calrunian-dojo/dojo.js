@@ -17,22 +17,49 @@ WA.onInit().then(async () => {
   const lit = new Set(readLit());
   lit.forEach((k) => WA.room.showLayer('lit' + k));
 
-  const say = (id, text, ms) => WA.ui.banner.openBanner({ id, text, bgColor: WATER, textColor: GOLD, closable: true, timeToClose: ms });
+  // One panel, many lines (look calrunia-voice-look-3, Wendell 2026-12-01, answer A "Build all three with this rule").
+  // WorkAdventure shows one banner at a time, and the centre stone lies inside Yun's circle, so a line played on entry and
+  // closed on leave is on screen for under a second. The rule: a line shown is held 5 s before any higher line cuts it;
+  // an equal or lower line waits until it ends; a waiting line speaks only if the player is still in its zone; the three
+  // place lines (lantern, centre stone, banner wall) play once per player, kept in saved state, and run out their own time
+  // so a walking player can read them. Only Yun's circle keeps its old rule: leaving it closes his own line, nothing else's.
+  const MIN_HOLD = 5000;
+  const TOLD = 'fh_told';
+  const told = new Set(String(WA.player.state[TOLD] || '').split(',').filter(Boolean));
+  let cur = null;                                         // the line now on the panel: { id, rank, t0, until }
+  const inZone = {}, waiting = {};
+  const live = () => cur && Date.now() < cur.until;
+  const show = (line) => {
+    cur = { id: line.id, rank: line.rank, t0: Date.now(), until: Date.now() + line.ms };
+    WA.ui.banner.openBanner({ id: line.id, text: line.text, bgColor: WATER, textColor: GOLD, closable: true, timeToClose: line.ms });
+    if (line.once) { told.add(line.id); WA.player.state.saveVariable(TOLD, [...told].join(','), { persist: true, public: false, scope: 'world' }); }
+  };
+  const speak = (zone, line) => {
+    if (line.once && told.has(line.id)) return;
+    if (!live()) return show(line);
+    const wait = (line.rank > cur.rank ? cur.t0 + MIN_HOLD : cur.until) - Date.now();
+    if (wait <= 0) return show(line);
+    waiting[zone] = true;
+    setTimeout(() => { if (waiting[zone] && inZone[zone]) { waiting[zone] = false; speak(zone, line); } }, wait);
+  };
+  const enter = (zone, line) => { inZone[zone] = true; speak(zone, line); };
+  const leave = (zone) => { inZone[zone] = false; waiting[zone] = false; };
 
   // Master Yun. Fixed lines, written by hand (Wendell, 2026-11-25: scripted for now, fresh lines later; no sign says so,
   // board row wfh-guide-author-1, answer C). He speaks only when a player steps into his circle, never moves them,
-  // and the banner closes by itself or by the player: closing it is "leave me be". A returning player (a banner
+  // and his line closes by itself or by the player: closing it is "leave me be". A returning player (a banner
   // already lit) hears a different line, so the place does not repeat itself word for word.
   const YUN = {
     first: 'Master Yun: Six banners hang behind me. Light one if you like. Or leave me be; the door stays open either way.',
     back: 'Master Yun: You were here before. Your light is still on the wall. The Lantern Walk begins past the gate, if you want a walk.',
   };
-  let inYun = false;
   WA.room.area.onEnter('Master Yun').subscribe(() => {
-    inYun = true;
-    say('fh-yun', lit.size ? YUN.back : YUN.first, 10000);
+    enter('Master Yun', { id: 'fh-yun', rank: 3, ms: 10000, text: lit.size ? YUN.back : YUN.first });
   });
-  WA.room.area.onLeave('Master Yun').subscribe(() => { inYun = false; WA.ui.banner.closeBanner().catch(() => {}); });
+  WA.room.area.onLeave('Master Yun').subscribe(() => {
+    leave('Master Yun');
+    if (live() && cur.id === 'fh-yun') { cur = null; WA.ui.banner.closeBanner().catch(() => {}); }   // only his own line
+  });
 
   // The arrival line. A stranger spawns inside the compound gate with no sign of where to go (guest walk, 2026-12-01:
   // the camera screen and the stock tutorial come first, then bare paving). One plain line names the door and the
@@ -45,14 +72,21 @@ WA.onInit().then(async () => {
   });
   WA.room.area.onLeave('Compound gate').subscribe(() => WA.ui.banner.closeBanner().catch(() => {}));
 
-  // The waymark: one plain line as the newcomer reaches the stance wall, answered by acting or by walking on.
-  let told = false;
+  // The three place lines, in the order a player walks from the gate. Written as drafts by an agent and picked on the
+  // board (calrunia-voice-look-2 and -3); the place speaks, no one named Calrunia does.
+  WA.room.area.onEnter('Lantern').subscribe(() => enter('Lantern', { id: 'cal-lantern', rank: 1, once: true, ms: 8000,
+    text: 'The lantern beside the gate path has burned since the last tide. Nobody at Calrunia has had to relight it.' }));
+  WA.room.area.onLeave('Lantern').subscribe(() => leave('Lantern'));
+  WA.room.area.onEnter('Centre stone').subscribe(() => enter('Centre stone', { id: 'cal-stone', rank: 2, once: true, ms: 9000,
+    text: 'Yun swept around the centre stone before you came in. Walk across it when you are ready.' }));
+  WA.room.area.onLeave('Centre stone').subscribe(() => leave('Centre stone'));
+  // The waymark: one plain line as the newcomer reaches the stance wall without passing Yun, answered by acting or by walking on.
   WA.room.area.onEnter('Waymark').subscribe(() => {
-    if (told || lit.size || inYun) return;               // once a banner is lit the question has been answered
-    told = true;
-    say('fh-waymark', 'Six banners hang on this wall. Stand beneath one and it lights. Or walk on: nothing is lost.', 12000);
+    if (lit.size || inZone['Master Yun']) { inZone['Waymark'] = true; return; }   // once a banner is lit the question has been answered
+    enter('Waymark', { id: 'cal-banners', rank: 1, once: true, ms: 12000,
+      text: 'Six banners hang along the north wall of the dojo. Whichever one you stand beneath lights for you.' });
   });
-  WA.room.area.onLeave('Waymark').subscribe(() => WA.ui.banner.closeBanner().catch(() => {}));
+  WA.room.area.onLeave('Waymark').subscribe(() => leave('Waymark'));
 
   // The first lit banner finishes Yun's first quest, 'first-light' (src/lib/wa/quest-table.ts). The finish is kept in
   // this browser (localStorage), so a guest who signs in later on the same browser is still paid (board look
@@ -77,6 +111,7 @@ WA.onInit().then(async () => {
   settle();
 
   for (let k = 1; k <= STANCES; k++) {
+    WA.room.area.onLeave('Stance ' + k).subscribe(() => leave('Stance ' + k));
     WA.room.area.onEnter('Stance ' + k).subscribe(async () => {
       WA.room.showLayer('lit' + k);
       if (!mem(DONE)) { mem(DONE, QUEST); settle(); }
@@ -84,7 +119,8 @@ WA.onInit().then(async () => {
       lit.add(String(k));
       // persist keeps the key across a reload; it was read back after a reload in the cloud bot test (callsheet)
       await WA.player.state.saveVariable(KEY, [...lit].sort().join(','), { persist: true, public: false, scope: 'world' });
-      say('fh-lit', 'Lit. It stays lit for you.', 6000);
+      inZone['Stance ' + k] = true;
+      speak('Stance ' + k, { id: 'fh-lit', rank: 4, ms: 6000, text: 'Lit. It stays lit for you.' });
     });
   }
 });
