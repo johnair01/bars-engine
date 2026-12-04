@@ -28,7 +28,7 @@ def main():
         if not _re.fullmatch(r'bars-[a-f0-9]{32}',name): return False
         import os as _pid
         def others_running():
-            out=_sp.run(['pgrep','-f','broker_service.py'],capture_output=True,text=True).stdout.split()
+            out=_sp.run(['pgrep','-f','[b]ridge-src/broker_service.py'],capture_output=True,text=True).stdout.split()
             return any(int(pid)!=_pid.getpid() for pid in out)
         if others_running(): return False
         from recovery_quiescence import confirm_quiescence as sealed_quiescence
