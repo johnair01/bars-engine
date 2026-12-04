@@ -1,0 +1,43 @@
+{
+  "status": "candidate-not-approved",
+  "python": "3.12",
+  "network": "none",
+  "packages": [
+    {
+      "name": "pydantic",
+      "version": "2.13.2",
+      "wheel": null,
+      "sha256": null,
+      "approval": null
+    },
+    {
+      "name": "pydantic-core",
+      "version": "2.46.2",
+      "wheel": null,
+      "sha256": null,
+      "approval": null
+    },
+    {
+      "name": "annotated-types",
+      "version": "0.7.0",
+      "wheel": null,
+      "sha256": null,
+      "approval": null
+    },
+    {
+      "name": "typing-extensions",
+      "version": "4.15.0",
+      "wheel": null,
+      "sha256": null,
+      "approval": null
+    },
+    {
+      "name": "typing-inspection",
+      "version": "0.4.2",
+      "wheel": null,
+      "sha256": null,
+      "approval": null
+    }
+  ],
+  "closureVerified": false
+}
