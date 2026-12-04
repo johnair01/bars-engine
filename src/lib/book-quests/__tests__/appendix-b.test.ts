@@ -119,7 +119,7 @@ describe('the return visit (Wendell, bqp-givers-build-look-2, answer A)', () => 
 
   it('moves the spirit on one stage per day, from core (after a report) to ally, and never past it', () => {
     expect(script).toMatch(/Math\.min\(4,/)
-    expect(script).toMatch(/_sat'\] === today\(\)/)
+    expect(script).toMatch(/_sat'\] !== today\(\)/)
     for (const k of [2, 3, 4]) expect(script).toMatch(new RegExp(`\\b${k}: '`))
   })
 })
