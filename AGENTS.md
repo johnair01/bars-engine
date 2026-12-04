@@ -46,3 +46,14 @@ environment").
   `src/lib/board/picture-store.ts` stores each picture once under its sha256, so the row rule and the picture gate stay the
   board's own (the council's `docs/mcp-board.md`). The door reads, it does not judge: `src/lib/board/pipeline.ts` reads
   the loop, the callsheet, the canon and a round's `judge.json` receipt, which `council/judge/run_loop.py` writes.
+
+## Where work lands
+
+Wendell, 2026-12-04: "SOME things really do need to be PRs to be useful (like If I'm making a link for the app that's customer facing) but a lot of it is internal work and agents not being smart around where changes and decisions should go."
+
+- The store is the default. Decisions, positions, questions, looks, research, audits, plans, spec kits, callsheets, ledger and loop records, receipts and playable prototypes go to the Council Board store, not into a pull request.
+- Open a pull request only when the change must ship in a codebase to work: product code that players or customers reach, scripts that sessions run from the repository, and instruction files agents read (CLAUDE.md, AGENTS.md, skills).
+- One pull request per ticket.
+- When unsure, put it in the store and ask the question as a board row. Never open a pull request to hold a decision.
+- Do not poll pull request status or checks in a loop; every call spends the shared GitHub allowance.
+- A spec kit never rides in a pull request with its code (row pr-rider-rule-1). The committed hook `.claude/hooks/pr-guard.py` blocks a pull request whose branch carries store-type files; an override is a line `store-exception: <why>` in the PR body.

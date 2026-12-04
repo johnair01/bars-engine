@@ -128,3 +128,7 @@ See [.cursor/rules/fail-fix-workflow.mdc](.cursor/rules/fail-fix-workflow.mdc).
 <!-- ooo:VERSION:0.14.0 -->
 
 Ouroboros (`ooo`): `.claude/skills/spec-workflow/SKILL.md`.
+
+## Where work lands
+
+See the "Where work lands" section in AGENTS.md; in short: the store is the default, a pull request only when the change must ship in a codebase to work, one PR per ticket, when unsure store it and ask a board row, never poll PR status. The hook `.claude/hooks/pr-guard.py` enforces the store-only block.
