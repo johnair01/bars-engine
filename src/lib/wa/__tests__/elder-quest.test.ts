@@ -35,8 +35,8 @@ function fakeDb(quest: typeof QUEST | null, book: { id: string } | null = BOOK):
   return {
     book: { findFirst: vi.fn(async () => book) },
     customBar: {
-      findFirst: vi.fn(async (a: { where?: { status?: string } }) =>
-        quest && (!a?.where?.status || quest.status === a.where.status) ? quest : null),
+      findFirst: vi.fn(async (a: { where?: { status?: string; creatorId?: string } }) =>
+        !a?.where?.creatorId && quest && (!a?.where?.status || quest.status === a.where.status) ? quest : null),
       findMany: vi.fn(async () => (quest ? [quest] : [])),
       create: vi.fn(async (a: { data: Record<string, unknown> }) => {
         calls.barCreate++
@@ -135,6 +135,8 @@ describe('buildElderQuestState', () => {
     expect(state.offer?.title).toBe('Embodiment Exercise')
     expect(state.authenticated).toBe(false)
     expect(state.accepted).toBe(false)
+    expect(state.playerQuestId).toBeNull()
+    expect(state.noteBarId).toBeNull()
     expect(db.playerQuest.findFirst).not.toHaveBeenCalled()
   })
 
@@ -143,7 +145,26 @@ describe('buildElderQuestState', () => {
     (db.playerQuest as unknown as { findFirst: unknown }).findFirst = vi.fn(async () => ({ id: 'pq1' }))
     const state = await buildElderQuestState(db, { playerId: 'p1' }, { nationId: 'n1', archetypeId: 'a1' })
     expect(state.accepted).toBe(true)
+    expect(state.noted).toBe(false)
     expect(state.characterIncomplete).toBe(false)
+  })
+
+  it('finds the owner’s quest-linked note even after acceptance', async () => {
+    const db = fakeDb(QUEST)
+    vi.mocked(db.playerQuest.findFirst).mockResolvedValue({ id: 'pq1' } as never)
+    vi.mocked(db.customBar.findFirst).mockImplementation(async (args: any) => {
+      if (args.where.creatorId) {
+        expect(args.where.creatorId).toBe('p1')
+        expect(args.where.AND).toEqual([
+          { plantSnapshot: { path: ['source'], equals: 'elder_book_quest' } },
+          { plantSnapshot: { path: ['questId'], equals: 'quest-1' } },
+        ])
+        return { id: 'bar-1' } as never
+      }
+      return QUEST as never
+    })
+    const state = await buildElderQuestState(db, { playerId: 'p1' }, null)
+    expect(state).toMatchObject({ accepted: true, noted: true, playerQuestId: 'pq1', noteBarId: 'bar-1' })
   })
 
   it('a player with no nation or archetype reads characterIncomplete (FR-019)', async () => {

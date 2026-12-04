@@ -157,6 +157,8 @@ export type ElderQuestState = {
   offer: ElderOffer | null
   accepted: boolean
   noted: boolean
+  playerQuestId: string | null
+  noteBarId: string | null
   characterIncomplete: boolean
   authenticated: boolean
 }
@@ -173,29 +175,37 @@ export async function buildElderQuestState(
   playerRow: { nationId: string | null; archetypeId: string | null } | null,
 ): Promise<ElderQuestState> {
   const offer = await buildElderOffer(db, ELDER_QUEST_LINK)
-  let accepted = false
-  let noted = false
+  let playerQuestId: string | null = null
+  let noteBarId: string | null = null
   if (who && offer) {
     const claim = await db.playerQuest.findFirst({
       where: { playerId: who.playerId, questId: offer.questId },
       select: { id: true },
     })
-    accepted = !!claim
-    if (!accepted) {
-      const note = await db.customBar.findFirst({
-        where: {
-          creatorId: who.playerId,
-          inputs: { contains: `"questId":"${offer.questId}"` },
-        },
-        select: { id: true },
-      })
-      noted = !!note
-    }
+    playerQuestId = claim?.id ?? null
+    // Notes are private BARs; the authoritative quest link lives in plantSnapshot.
+    // Check even when a claim exists: saving a note creates the claim as well.
+    const note = await db.customBar.findFirst({
+      where: {
+        creatorId: who.playerId,
+        type: 'bar',
+        archivedAt: null,
+        AND: [
+          { plantSnapshot: { path: ['source'], equals: ELDER_QUEST_SOURCE } },
+          { plantSnapshot: { path: ['questId'], equals: offer.questId } },
+        ],
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true },
+    })
+    noteBarId = note?.id ?? null
   }
   return {
     offer,
-    accepted,
-    noted,
+    accepted: playerQuestId !== null,
+    noted: noteBarId !== null,
+    playerQuestId,
+    noteBarId,
     characterIncomplete: !!playerRow && (!playerRow.nationId || !playerRow.archetypeId),
     authenticated: !!who,
   }
