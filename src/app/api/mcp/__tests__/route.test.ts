@@ -48,7 +48,13 @@ const KEY = 'test-council-key'
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')
 const PICTURE = `data:image/png;base64,${PNG.toString('base64')}`
 
-type Content = { type: string; text?: string; data?: string; mimeType?: string }
+type Content = {
+  type: string
+  text?: string
+  data?: string
+  mimeType?: string
+  resource?: { uri: string; mimeType: string; blob: string }
+}
 type Rpc = {
   result?: { content?: Content[]; isError?: boolean; tools?: { name: string }[] }
   error?: { code: number; message: string }
@@ -82,6 +88,50 @@ const call = (name: string, args: Record<string, unknown>) => rpc('tools/call', 
 const payload = (r: Rpc) => JSON.parse(r.result?.content?.[0]?.text ?? '{}') as Record<string, unknown>
 
 describe('the board MCP server', () => {
+  it('advertises an attachment field and returns only linked private bytes as MCP image content', async () => {
+    const listed = await rpc('tools/list')
+    expect(listed.result?.tools).toContainEqual(expect.objectContaining({
+      name: 'publish_research_image', _meta: { 'openai/fileParams': ['file'] },
+    }))
+
+    const sha = createHash('sha256').update(PNG).digest('hex')
+    const docId = 'foundry-image-test'
+    docs.set(`records/${docId}`, { recordType: 'visual-reference', original: { sha } })
+    mem.files.set(`refs/${sha}`, PNG)
+    const plain = await call('read_picture', { sha })
+    expect(plain.result?.isError).toBe(true)
+    const unlinked = await call('read_picture', { namespace: 'private-reference', sha, docId: 'foundry-image-unknown' })
+    expect(unlinked.result?.isError).toBe(true)
+    const found = await call('read_picture', { namespace: 'private-reference', sha, docId })
+    expect(found.result?.content).toEqual([{ type: 'image', data: PNG.toString('base64'), mimeType: 'image/png' }])
+    docs.delete(`records/${docId}`)
+  })
+
+  it('answers a stored model as an embedded resource, and never as an image block', async () => {
+    // A GLB cannot come back as image content, so a receiving session was left with a receipt it could not manufacture
+    // from. The model is answered as a resource holding the exact bytes the receipt hashed.
+    const model = Buffer.from('glTF', 'utf8')
+    const sha = createHash('sha256').update(model).digest('hex')
+    const docId = 'foundry-model-test'
+    docs.set(`records/${docId}`, { recordType: 'model-reference', original: { sha }, published: { sha } })
+    setBackend({
+      name: 'memory-model',
+      async read(key) {
+        return key === `refs/${sha}` ? { body: new Response(new Uint8Array(model)).body!, type: 'model/gltf-binary' } : null
+      },
+      async write() {},
+    })
+    const found = await call('read_research_model', { docId, sha })
+    expect(found.result?.isError).toBe(false)
+    expect(found.result?.content).toEqual([{
+      type: 'resource',
+      resource: { uri: `council-model://${docId}`, mimeType: 'model/gltf-binary', blob: model.toString('base64') },
+    }])
+    const asImage = await call('read_picture', { namespace: 'private-reference', sha, docId })
+    expect(asImage.result?.isError).toBe(true)
+    docs.delete(`records/${docId}`)
+  })
+
   it('names why list_open could not read, instead of a blank 500', async () => {
     // The live server answered list_open with a blank 500 for weeks; every caller fell back to other tools and the
     // pile stayed invisible. The tool now says which read failed and still returns the parts it could reach.

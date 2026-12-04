@@ -3,7 +3,7 @@
 // (src/lib/passport/passport.ts, compiled here so the browser runs the same validatePassport as the contract test), the
 // fragment reader (public/passport/arrive.js), the guest fold (public/passport/guest.js), the ship's record (cave/vessel.js), the
 // world read from them (ship-world.js) and the Chapter 1 fixture for ?demo=1. three.js 0.160 comes from jsDelivr, as in the
-// Between; the player's figure is the Between's /between/m/player.glb.
+// Between; the player's figure is the cultivation walker (/between/cult/walker.js).
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -13,10 +13,12 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(path.join(root, p), 'utf8');
 const inline = (code) => code.replace(/<\/script/gi, '<\\/script');
 
-const passportTs = ts.transpileModule(read('src/lib/passport/passport.ts'), {
-  compilerOptions: { target: ts.ScriptTarget.ES2019, module: ts.ModuleKind.CommonJS },
-}).outputText;
-const check = `(function () { var exports = {}, module = { exports: exports };\n${passportTs}\nwindow.__calruniaPassportCheck = module.exports; })();`;
+const cjs = (p) => ts.transpileModule(read(p), { compilerOptions: { target: ts.ScriptTarget.ES2019, module: ts.ModuleKind.CommonJS } }).outputText;
+// passport.ts imports gainQi from the cultivation sheet (no imports of its own), so the page carries that module too and
+// answers passport.ts's require() for it. Without it the page throws on load and shows nothing.
+const check = `(function () { var sheet = (function () { var exports = {}, module = { exports: exports };\n${cjs('src/lib/cultivation/sheet.ts')}\nreturn module.exports; })();
+var require = function (id) { if (id === "@/lib/cultivation/sheet") return sheet; throw new Error("arrive page: no module " + id); };
+var exports = {}, module = { exports: exports };\n${cjs('src/lib/passport/passport.ts')}\nwindow.__calruniaPassportCheck = module.exports; })();`;
 const demo = JSON.stringify(JSON.parse(read('fixtures/passport/valid/chapter1-sprout.json')));
 
 const css = `
@@ -44,7 +46,8 @@ const html = `<!doctype html>
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+  "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.8.3/build/index.module.js"
 } }
 </script>
 </head>
