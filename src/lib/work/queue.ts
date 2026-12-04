@@ -2,6 +2,7 @@ import type { Prisma, PrismaClient } from '@prisma/client'
 import { DRY_MS, firstLitLane, isLane, LANES, LANE_WORKERS, CAP_LIVE_MS, FREEBB_LANE, leaseMs, MAX_DRY_MS, routeLane, ticketKind, kindBars } from './lanes'
 import type { TicketDraft } from './ticket'
 import { fileStall } from './stall'
+import { EXECUTION_LANE, quarantineExpiredExecutions } from './execution-fence'
 
 type Db = PrismaClient | Prisma.TransactionClient
 
@@ -18,7 +19,7 @@ export async function dryLanes(db: Db, now = new Date()): Promise<Set<string>> {
 
 /** Ready plus claimed, per lane: the number a ceiling is measured against, so a lane holding a crew's hands counts as full. */
 export async function laneDepth(db: Db): Promise<Record<string, number>> {
-  const rows = await db.workTicket.groupBy({ by: ['lane'], where: { state: { in: ['ready', 'claimed'] } }, _count: { _all: true } })
+  const rows = await db.workTicket.groupBy({ by: ['lane'], where: { lane: { not: EXECUTION_LANE }, state: { in: ['ready', 'claimed'] } }, _count: { _all: true } })
   return Object.fromEntries(rows.map(r => [r.lane, r._count._all]))
 }
 
@@ -27,13 +28,16 @@ export async function laneDepth(db: Db): Promise<Record<string, number>> {
  * lit lane with the shortest deck. A second push of the same answer is a no-op.
  */
 export async function pushTicket(db: Db, t: TicketDraft) {
+  if (t.sourceKey.startsWith('box-execution:')) throw new Error('Reserved execution source key')
+  if (t.lanes.some(l => String(l) === EXECUTION_LANE)) throw new Error('Use execution-specific submission')
   const dry = await dryLanes(db)
   const lit = new Set(LANES.filter(l => !dry.has(l)))
   const kind = ticketKind(t.title, t.brief, t.basis?.rows ?? [])
   // Picture builds and design questions never enter DeepAI (it timed out on 43 of 48, 2026-11-21); the stored order drops it.
   const order = kindBars(kind).length ? (t.lanes.filter(l => !kindBars(kind).includes(l)).length ? t.lanes.filter(l => !kindBars(kind).includes(l)) : ['claude' as const]) : t.lanes
   t = { ...t, lanes: order }
-  const lane = routeLane(t.lanes, lit, await laneDepth(db), undefined, kind)?.lane ?? firstLitLane(t.lanes, dry)
+  const fallbackOrder = t.lanes.length === 1 ? t.lanes : t.lanes.filter(l => l !== FREEBB_LANE)
+  const lane = routeLane(t.lanes, lit, await laneDepth(db), undefined, kind)?.lane ?? firstLitLane(fallbackOrder, dry)
   const existing = await db.workTicket.findUnique({ where: { sourceKey: t.sourceKey } })
   if (existing) return { ticket: existing, created: false }
   const ticket = await db.workTicket.create({
@@ -54,7 +58,8 @@ export const AUTO_HELD = 'auto-held'
  * unhold or a steer from the board; it is not announced again.
  */
 export async function returnLapsed(db: Db, now = new Date()): Promise<number> {
-  const lapsed = { state: 'claimed', leaseUntil: { lt: now } }
+  await quarantineExpiredExecutions(db, now)
+  const lapsed = { lane: { not: EXECUTION_LANE }, state: 'claimed', leaseUntil: { lt: now } }
   const stalled = await db.workTicket.updateMany({
     where: { ...lapsed, attempts: { gte: MAX_ATTEMPTS } },
     data: { state: 'held', claimedBy: null, leaseUntil: null,
@@ -64,7 +69,7 @@ export async function returnLapsed(db: Db, now = new Date()): Promise<number> {
   // tickets at 90 to 106 claims sat at the head of the oldest-first deck, so every worker took one and ended with
   // nothing, and the 16 newer tickets never reached a lane) is held too, so it stops heading the deck.
   const stale = await db.workTicket.updateMany({
-    where: { state: 'ready', attempts: { gte: MAX_ATTEMPTS } },
+    where: { lane: { not: EXECUTION_LANE }, state: 'ready', attempts: { gte: MAX_ATTEMPTS } },
     data: { state: 'held', claimedBy: null, leaseUntil: null,
       result: `${AUTO_HELD}: claimed ${MAX_ATTEMPTS} or more times and never closed. Lift the hold or steer it from the board.` },
   })
@@ -77,7 +82,7 @@ export async function returnLapsed(db: Db, now = new Date()): Promise<number> {
   // /board/work (2026-12-02, docs/WORK_STOPS_WITHOUT_A_DECISION.md hole 2).
   if (held) {
     const rows = await db.workTicket.findMany({
-      where: { state: 'held', result: { startsWith: AUTO_HELD } }, orderBy: { updatedAt: 'desc' },
+      where: { lane: { not: EXECUTION_LANE }, state: 'held', result: { startsWith: AUTO_HELD } }, orderBy: { updatedAt: 'desc' },
       select: { id: true, lane: true }, take: 50,
     })
     await fileStall(db, 'held', { ids: rows.map(t => t.id), lanes: [...new Set(rows.map(t => t.lane))],
@@ -89,11 +94,9 @@ export async function returnLapsed(db: Db, now = new Date()): Promise<number> {
 /**
  * Claim the oldest ready ticket in a lane (or the one named by `id`, if it is ready in that lane), inside one UPDATE ... WHERE id = (SELECT ... FOR UPDATE SKIP LOCKED), so two
  * workers in one lane never take the same ticket. Null when the lane's deck is empty.
- *
- * The claim is held for the lane's own lease: four hours in Freebuff, six elsewhere (2026-12-02). Only that lane's own
- * environment may pull a Freebuff ticket in the first place (`lanePullRefusal`, POST /api/work/claim).
  */
 export async function claimTicket(db: Db, lane: string, by: string, now = new Date(), id?: string): Promise<ClaimedTicket | null> {
+  if (lane === EXECUTION_LANE) throw new Error('Use execution-specific claim')
   await returnLapsed(db, now)
   // A lane holds at most LANE_WORKERS live claims; the settle pass claims only to close, so it is not counted out.
   if (by !== 'settle') {
@@ -121,6 +124,7 @@ type Move = 'heartbeat' | 'done' | 'release' | 'failed'
 export async function unholdTicket(db: Db, id: string) {
   const t = await db.workTicket.findUnique({ where: { id } })
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
+  if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.state !== 'held') return { ok: false as const, status: 409, error: `The ticket is ${t.state}, not held` }
   const ticket = await db.workTicket.update({ where: { id }, data: { state: 'ready', attempts: 0, result: null } })
   return { ok: true as const, ticket }
@@ -136,6 +140,7 @@ export async function closeTicket(db: Db, id: string, result: string, by: string
   if (!result.trim()) return { ok: false as const, status: 400, error: 'close needs a result: the pull request link, or one line saying no code was needed' }
   const t = await db.workTicket.findUnique({ where: { id } })
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
+  if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.state === 'done') return { ok: false as const, status: 409, error: 'The ticket is already done' }
   const pr = result.match(/https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/)
   const basis = { ...((t.basis ?? {}) as object), closed: { by, at: now.toISOString(), from: t.state },
@@ -154,6 +159,7 @@ export async function closeTicket(db: Db, id: string, result: string, by: string
 export async function retryTicket(db: Db, id: string, aar: string, by: string, now = new Date()) {
   const t = await db.workTicket.findUnique({ where: { id } })
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
+  if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.state !== 'failed') return { ok: false as const, status: 409, error: `The ticket is ${t.state}, not failed` }
   const basis = (t.basis ?? {}) as Record<string, unknown>
   const attempts = Array.isArray(basis.attempts) ? (basis.attempts as unknown[]) : []
@@ -175,6 +181,7 @@ export async function steerTicket(db: Db, id: string, to: string, by: string, no
   if (to !== 'hold' && !isLane(to)) return { ok: false as const, status: 400, error: `to must be hold or one of ${LANES.join(', ')}` }
   const t = await db.workTicket.findUnique({ where: { id } })
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
+  if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.state !== 'ready' && t.state !== 'held') return { ok: false as const, status: 409, error: `The ticket is ${t.state}; only a ready or held ticket can be steered` }
   // A steer into a lane whose lamp is out parks the ticket for the whole dry window (five hours, or the gate he set by
   // hand) with nothing said: setLaneDry moves only the tickets already there (2026-12-02, hole 7).
@@ -193,6 +200,7 @@ export async function moveTicket(db: Db, id: string, lane: string | null, move: 
                                  result: string | null, now = new Date(), look: string | null = null, hold = false) {
   const t = await db.workTicket.findUnique({ where: { id } })
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
+  if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (lane && t.lane !== lane) return { ok: false as const, status: 403, error: `This ticket is in the ${t.lane} lane` }
   if (t.state !== 'claimed') return { ok: false as const, status: 409, error: `The ticket is ${t.state}, not claimed` }
   // `look` is the board row of the look this voyage brought home (homeport FR-006); the ring reads it from the basis.
@@ -238,6 +246,7 @@ export async function moveTicket(db: Db, id: string, lane: string | null, move: 
  */
 export async function setLaneDry(db: Db, lane: string, dry: boolean, note: string | null, now = new Date(),
                                  until: Date | null = null) {
+  if (lane === EXECUTION_LANE) throw new Error('Use execution-specific lane controls')
   // The renewal gate: when the lamp comes back on. Default five hours; he can name the hour instead, so a lane whose
   // usage is out overnight stays out until the morning rather than relighting at 3 a.m. and filling again.
   const dryUntil = !dry ? null
@@ -249,9 +258,7 @@ export async function setLaneDry(db: Db, lane: string, dry: boolean, note: strin
   const ready = await db.workTicket.findMany({ where: { lane, state: 'ready' }, select: { id: true, lanes: true } })
   let moved = 0
   for (const t of ready) {
-    // Freebuff is left out of the hand-on: its work is pulled only from that environment (2026-12-02), so a dry lane
-    // ahead of it must not pass work into it.
-    const after = t.lanes.slice(t.lanes.indexOf(lane) + 1).filter(l => !out.has(l) && l !== FREEBB_LANE)
+    const after = t.lanes.slice(t.lanes.indexOf(lane) + 1).filter(l => isLane(l) && !out.has(l) && l !== FREEBB_LANE)
     if (!after.length) continue
     await db.workTicket.update({ where: { id: t.id }, data: { lane: after[0] } })
     moved++
@@ -289,16 +296,16 @@ export function laneStatus(lit: boolean, lastClaimAt: Date | null, now = new Dat
 /** Each lane as the board draws it: lamp lit or out, and the height of its deck (ready) and crew's hands (claimed). */
 export async function laneState(db: Db, lanes: readonly string[], now = new Date()) {
   const out = await dryLanes(db, now)
-  const counts = await db.workTicket.groupBy({ by: ['lane', 'state'], where: { state: { in: ['ready', 'claimed'] } },
+  const counts = await db.workTicket.groupBy({ by: ['lane', 'state'], where: { lane: { not: EXECUTION_LANE }, state: { in: ['ready', 'claimed'] } },
     _count: { _all: true } })
   // A ticket with a claimant has been taken by someone; its updatedAt moves on claim, heartbeat and done.
   const since = new Date(now.getTime() - LIVE_MS)
-  const touched = await db.workTicket.groupBy({ by: ['lane'], where: { claimedBy: { not: null } },
+  const touched = await db.workTicket.groupBy({ by: ['lane'], where: { lane: { not: EXECUTION_LANE }, claimedBy: { not: null } },
     _max: { updatedAt: true } })
-  const recent = await db.workTicket.groupBy({ by: ['lane'], where: { claimedBy: { not: null }, updatedAt: { gte: since } },
+  const recent = await db.workTicket.groupBy({ by: ['lane'], where: { lane: { not: EXECUTION_LANE }, claimedBy: { not: null }, updatedAt: { gte: since } },
     _count: { _all: true } })
   const rows = await db.workLane.findMany({ select: { lane: true, note: true, updatedAt: true } })
-  return lanes.map(lane => {
+  return lanes.filter(lane => lane !== EXECUTION_LANE).map(lane => {
     const beat = rows.find(r => r.lane === lane)
     const lastClaimAt = touched.find(t => t.lane === lane)?._max?.updatedAt ?? null
     const lit = !out.has(lane)

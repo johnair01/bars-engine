@@ -1,0 +1,49 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { PrismaClient } from '@prisma/client'
+import { submitExecution, claimExecution, completeExecution } from './execution-jobs'
+import { claimTicket, closeTicket, laneDepth, moveTicket, retryTicket, steerTicket, unholdTicket } from './queue'
+import { quarantineExpiredExecutions, renewExecution } from './execution-fence'
+
+test('execution queue concurrency on disposable PostgreSQL', async () => {
+  const url = process.env.BOX_TEST_DATABASE_URL
+  assert.ok(url, 'disposable test database required')
+  const parsed = new URL(url)
+  assert.ok(['localhost','127.0.0.1'].includes(parsed.hostname))
+  assert.equal(parsed.pathname, '/bars_execution_test')
+  const db = new PrismaClient({datasources:{db:{url}}})
+  try {
+    assert.equal(await db.workTicket.count(),0,'database must be empty')
+    const request = {repository:'johnair01/bars-engine',commit:'a'.repeat(40),profile:'development',argv:['python3','-V'],cwd:'.',timeout:30,idempotencyKey:'integration-test-001'}
+    const tickets = await Promise.all(Array.from({length:12},()=>submitExecution(db,'test-requester',request)))
+    assert.equal(new Set(tickets.map(t=>t.id)).size,1)
+    await assert.rejects(submitExecution(db,'test-requester',{...request,timeout:31}),/idempotency conflict/)
+    const privateId = tickets[0].id
+    const before = await db.workTicket.findUniqueOrThrow({where:{id:privateId}})
+    assert.equal(Object.hasOwn(await laneDepth(db),'box-execution'),false)
+    await assert.rejects(claimTicket(db,'box-execution','ordinary'),/execution-specific/)
+    for (const result of [await closeTicket(db,privateId,'ordinary close','council'),await moveTicket(db,privateId,null,'done','ordinary done'),await retryTicket(db,privateId,'review','council'),await steerTicket(db,privateId,'claude','council'),await unholdTicket(db,privateId)]) assert.equal(result.ok,false)
+    assert.deepEqual(await db.workTicket.findUniqueOrThrow({where:{id:privateId}}),before)
+    const now = new Date()
+    const claims = await Promise.all(Array.from({length:12},(_,i)=>claimExecution(db,'broker-'+i,now)))
+    const winners = claims.filter(c=>c!==null)
+    assert.equal(winners.length,1)
+    const c = winners[0]!
+    const receipt = {outcome:'succeeded' as const,cleanupConfirmed:true as const,backend:'podman' as const,receiptSha256:'a'.repeat(64),jobId:c.id,claimant:c.claimedBy,attempt:c.attempts}
+    assert.equal(await completeExecution(db,c.id,c.claimedBy,c.attempts+1,{...receipt,attempt:c.attempts+1},now),false)
+    assert.equal(await completeExecution(db,c.id,'stale',{...receipt}.attempt,{...receipt,claimant:'stale'},now),false)
+    assert.equal(await completeExecution(db,c.id,c.claimedBy,c.attempts,receipt,now),true)
+    assert.equal(await completeExecution(db,c.id,c.claimedBy,c.attempts,receipt,now),false)
+    const second = await submitExecution(db,'other-requester',request)
+    assert.notEqual(second.id,c.id)
+    const d = await claimExecution(db,'broker',now)
+    assert.ok(d)
+    const expired = new Date(now.getTime()+60001)
+    assert.equal(await renewExecution(db,d.id,d.claimedBy,d.attempts,expired,new Date(expired.getTime()+1000)),false)
+    assert.equal((await quarantineExpiredExecutions(db,expired)).count,1)
+    assert.equal(await claimExecution(db,'other',expired),null)
+    assert.equal((await db.workTicket.findUniqueOrThrow({where:{id:d.id}})).state,'held')
+  } finally {
+    await db.$disconnect()
+  }
+})

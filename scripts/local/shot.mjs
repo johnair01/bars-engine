@@ -3,7 +3,7 @@
 // Called by `scripts/local/dev.sh shot /path ...`; docs/LOCAL_FIRST_TESTING.md, "Showing Wendell a change".
 //
 //   OUT=dir        where the pictures go (default .local-dev/shots/<timestamp>/)
-//   AS=test-admin  sign the browser in as this seeded player (sets the bars_player_id cookie)
+//   AS=test-admin  sign the browser in as this seeded player (sets a signed bars_player_id cookie)
 //   WIDTHS=390,1280  viewport widths; phone first (default 390 and 1280)
 //   FULL=1         capture the full page, not only the first screen
 //   WAIT=1500      extra milliseconds to wait after load (3D scenes, animations)
@@ -13,6 +13,7 @@
 import { createRequire } from 'node:module'
 import fs from 'node:fs'
 import path from 'node:path'
+import { localSessionCookieValue } from './session-cookie.mjs'
 
 const [base, ...paths] = process.argv.slice(2)
 if (!base || paths.length === 0) {
@@ -50,7 +51,7 @@ try {
     })
     if (process.env.AS) {
       const u = new URL(base)
-      await ctx.addCookies([{ name: 'bars_player_id', value: process.env.AS, domain: u.hostname, path: '/' }])
+      await ctx.addCookies([{ name: 'bars_player_id', value: localSessionCookieValue(process.env.AS, base), domain: u.hostname, path: '/' }])
     }
     const page = await ctx.newPage()
     const errors = []

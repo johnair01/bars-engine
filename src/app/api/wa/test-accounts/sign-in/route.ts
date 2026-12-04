@@ -10,6 +10,7 @@ import { hashPassword } from '@/lib/auth-utils'
 import { WA_ADMIN_API_TOKEN } from '@/lib/wa/config'
 import { checkSignInToken, safeReturnPath } from '@/lib/wa/test-signin'
 import { randomBytes } from 'node:crypto'
+import { setPlayerSessionCookie } from '@/lib/player-session'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -37,12 +38,7 @@ export async function GET(request: NextRequest) {
   await db.account.update({ where: { id: account.id }, data: { passwordHash: await hashPassword(randomBytes(18).toString('base64url')) } })
 
   const cookieStore = await cookies()
-  cookieStore.set('bars_player_id', account.players[0].id, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    path: '/',
-    maxAge: 60 * 60 * 2,
-  })
+  setPlayerSessionCookie(cookieStore, account.players[0].id, 60 * 60 * 2)
   const returnTo = safeReturnPath(request.nextUrl.searchParams.get('returnTo'))
   return Response.redirect(new URL(returnTo, request.nextUrl.origin), 303)
 }

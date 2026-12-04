@@ -18,6 +18,7 @@
  */
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { isBoardOwner } from '@/lib/board/owner'
 import { isLane, laneCaller } from '@/lib/work/lanes'
 import { ticketKind } from '@/lib/work/lanes'
@@ -34,7 +35,7 @@ const AAR = /^[A-Za-z0-9._:\/-]{3,300}$/
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string; move: string }> }) {
   const { id, move } = await params
   if (!MOVES.has(move)) return NextResponse.json({ error: 'move must be heartbeat, done, release, failed, unhold, retry or close' }, { status: 404 })
-  const t = await db.workTicket.findUnique({ where: { id }, select: { lane: true, title: true, brief: true } })
+  const t = await db.workTicket.findFirst({ where: { id, lane: { not: EXECUTION_LANE } }, select: { lane: true, title: true, brief: true } })
   if (!t) return NextResponse.json({ error: 'No such ticket' }, { status: 404 })
   const who = isLane(t.lane) ? laneCaller(req, t.lane) : null
   // The owner's own sign-in opens the three doors a held or failed ticket waits behind (2026-12-02: a decision only he
