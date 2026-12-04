@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 [[ $(id -u) != 0 ]] || { echo 'Run as unprivileged development user'; exit 1; }
-revision=21709013a06504c7ede2d7ad81aca85d2b3b75cd
+revision=12a0f3e16153dece06a9b366f8e7bf4f9f574a18
 umask 077
 state="$HOME/.cache/bars-compiler-census"
 mkdir -p "$state"
