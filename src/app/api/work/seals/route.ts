@@ -34,7 +34,7 @@ export async function GET(req: NextRequest) {
     }),
     db.workLane.findMany({ where: { dry: true }, select: { lane: true, dryUntil: true } }),
     // every ready ticket, whatever made it: the pickup claims the oldest first, so these are the cards ahead
-    db.workTicket.findMany({ where: { state: 'ready' }, select: { lane: true, createdAt: true }, take: 1000 }),
+    db.workTicket.findMany({ where: { lane: { not: 'box-execution' }, state: 'ready' }, select: { lane: true, createdAt: true }, take: 1000 }),
   ])
   const out = dry.filter(d => !d.dryUntil || d.dryUntil > now)
   return NextResponse.json({ now: now.toISOString(), nextPickup: nextPickup(now).toISOString(), seals: sealsFrom(tickets, out, now, ready) },
