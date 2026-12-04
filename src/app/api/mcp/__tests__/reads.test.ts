@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
 const dbm = vi.hoisted(() => ({ $queryRaw: vi.fn(), workTicket: { findMany: vi.fn() } }))
-const store = vi.hoisted(() => ({ latestDoc: vi.fn(), findDocs: vi.fn() }))
+const store = vi.hoisted(() => ({ latestDoc: vi.fn(), findDocs: vi.fn(), latestSource: vi.fn().mockResolvedValue(null) }))
 vi.mock('@/lib/db', () => ({ db: dbm }))
 vi.mock('@/lib/board/store', () => store)
 vi.mock('@/lib/board/session-write', () => ({ sessionWrite: vi.fn() }))

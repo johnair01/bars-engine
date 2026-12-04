@@ -360,7 +360,7 @@ describe('the Freebuff lane', () => {
   it('claims its ticket on the four-hour lease', async () => {
     const until: Date[] = []
     const d = {
-      workTicket: { updateMany: vi.fn(async () => ({ count: 0 })), count: vi.fn(async () => 0) },
+      workTicket: { updateMany: vi.fn(async () => ({ count: 0 })), count: vi.fn(async () => 0), findMany: vi.fn(async () => []) },
       $queryRaw: vi.fn(async (_strings: TemplateStringsArray, ...values: unknown[]) => {
         until.push(values[1] as Date); return [{ id: 't1' }] }),
     } as never
