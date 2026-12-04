@@ -24,6 +24,9 @@ def run(raw, versions=version):
         def invalid_constant(_): raise ValueError()
         data=json.loads(raw,object_pairs_hook=unique,parse_constant=invalid_constant)
         if not isinstance(data,dict) or set(data)!={'coverage','record'}: raise ValueError()
+        # Isolated Python omits the script directory; restore only the reviewed sibling path.
+        from pathlib import Path
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
         from canonical import qualify_coverage
         from qualifier import qualify
         coverage=qualify_coverage(data['coverage'])
