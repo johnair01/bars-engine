@@ -48,7 +48,8 @@ export async function observeRegisteredQualification(db: PrismaClient, who: Prin
   const receipt = result.receipt
   return { jobId: result.jobId, state: result.state, attempts: result.attempts,
     receipt: receipt ? { outcome: receipt.outcome, commit: receipt.commit, receiptSha256: receipt.receiptSha256,
-      cleanupConfirmed: receipt.cleanupConfirmed, backend: receipt.backend } : null,
+      cleanupConfirmed: receipt.cleanupConfirmed, backend: receipt.backend, exitCode: receipt.exitCode } : null,
     logsAvailable: result.logsAvailable, expand: 'box_status on full gateway',
-    scope: 'execution receipt projection; not instrument activation' }
+    scope: 'execution receipt projection; not instrument activation',
+    next: result.state === 'held' ? 'reconcile' : result.state === 'ready' || result.state === 'claimed' ? 'observe' : receipt ? 'verify_full_receipt' : 'inspect_full_status' }
 }
