@@ -123,3 +123,29 @@ describe('context foundry compact search', () => {
     expect((await call('search_research', { resolution: 'compact' }, null)).status).toBe(401)
   })
 })
+
+describe('compact connection profile', () => {
+  beforeEach(() => { vi.resetAllMocks(); process.env.COUNCIL_MENU_TOKEN = 'menu' })
+  const compactRpc = (method: string, params: Record<string, unknown> = {}, auth: string | null = 'Bearer menu') => POST({
+    nextUrl: { searchParams: new URLSearchParams('profile=compact') },
+    headers: new Headers(auth ? { authorization: auth } : {}),
+    json: async () => ({ jsonrpc: '2.0', id: 1, method, params }),
+  } as never)
+  it('exposes exactly six existing read tools and denies hidden calls', async () => {
+    const listed = await (await compactRpc('tools/list')).json()
+    expect(listed.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(['search_research','read_rows','ontology_profile','pipeline_status','pipeline_next','list_tickets'].sort())
+    const denied = await (await compactRpc('tools/call', { name: 'post_rows', arguments: {} })).json()
+    expect(denied.error.code).toBe(-32602)
+    expect((await compactRpc('tools/list', {}, null)).status).toBe(401)
+  })
+  it('defaults search to compact and three results; permits explicit expansion', async () => {
+    const record = { id: 'seat', title: 'Seat', status: 'draft', score: 1, excerpt: 'evidence' }
+    store.findResearch.mockResolvedValue([record])
+    const params = { name: 'search_research', arguments: { query: 'seat' } }
+    const result = await payload(await compactRpc('tools/call', params))
+    expect(result.data.records[0]).not.toHaveProperty('excerpt')
+    expect(store.findResearch).toHaveBeenCalledWith('seat', 4, 0)
+    const full = await payload(await compactRpc('tools/call', { ...params, arguments: { query: 'seat', resolution: 'standard' } }))
+    expect(full.data.records[0]).toEqual(record)
+  })
+})
