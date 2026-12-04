@@ -819,6 +819,17 @@ const INSTRUCTIONS = 'The Council Board on bars-engine. Store a picture with put
   + 'before its look posts. A character is composed with compose_sprite, from the parts list_sprite_parts answers: the '
   + 'tall 96x256 sheet and the stock 96x128 one, with the recipe and every source hash, and nothing published.'
 
+const COMPACT_NAMES = new Set(['search_research', 'read_rows', 'ontology_profile', 'pipeline_status', 'pipeline_next', 'list_tickets'])
+const COMPACT_DESCRIPTIONS: Record<string, string> = {
+  search_research: 'Find research by words; compact index. Expand with read_rows.',
+  read_rows: 'Read original records by IDs; collection records for research.',
+  ontology_profile: 'Read task ontology fields, owners and source paths.',
+  pipeline_status: 'Read strand status and blockers.',
+  pipeline_next: 'Read next strand gate.',
+  list_tickets: 'Find work by lane and state.',
+}
+const COMPACT_INSTRUCTIONS = 'Council compact profile. Find research, inspect records, orient to gates and tickets. Use full gateway for other operations. Preserve source and authority.'
+
 const CAPABILITIES = {
   tools: { listChanged: false },
   resources: {},
@@ -1505,6 +1516,7 @@ async function lookTool(name: string, args: Record<string, unknown>, params: Rec
 export async function POST(req: NextRequest) {
   const who = authenticate(req)
   if (who instanceof NextResponse) return who
+  const compact = req.nextUrl.searchParams.get('profile') === 'compact'
 
   let body: unknown
   try {
@@ -1552,7 +1564,7 @@ export async function POST(req: NextRequest) {
         supportedVersions: [...MODERN_VERSIONS, ...PROTOCOL_VERSIONS],
         capabilities: CAPABILITIES,
         _meta: { 'io.modelcontextprotocol/serverInfo': { name: SERVER_NAME, title: 'Council Board', version: SERVER_VERSION } },
-        instructions: INSTRUCTIONS,
+        instructions: compact ? COMPACT_INSTRUCTIONS : INSTRUCTIONS,
         ...CACHE,
       })
     case 'initialize': {
@@ -1562,7 +1574,7 @@ export async function POST(req: NextRequest) {
         protocolVersion,
         capabilities: CAPABILITIES,
         serverInfo: { name: SERVER_NAME, title: 'Council Board', version: SERVER_VERSION },
-        instructions: INSTRUCTIONS,
+        instructions: compact ? COMPACT_INSTRUCTIONS : INSTRUCTIONS,
       })
     }
     case 'notifications/initialized':
@@ -1570,8 +1582,13 @@ export async function POST(req: NextRequest) {
       return new NextResponse(null, { status: 202, headers: NO_STORE })
     case 'ping': // removed in 2026-07-28; kept for older clients
       return rpcResult(id, {})
-    case 'tools/list':
-      return rpcResult(id, { tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(executionGrant(who) ? BOX_TOOLS : [])], cacheScope: 'private', ttlMs: 0 })
+    case 'tools/list': {
+      const allowed = TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name))
+      const listed = compact
+        ? allowed.filter(t => COMPACT_NAMES.has(t.name)).map(t => ({ name: t.name, description: COMPACT_DESCRIPTIONS[t.name], inputSchema: t.inputSchema, annotations: t.annotations }))
+        : [...allowed, ...(executionGrant(who) ? BOX_TOOLS : [])]
+      return rpcResult(id, { tools: listed, cacheScope: 'private', ttlMs: 0 })
+    }
     case 'tools/call': {
       const rawName = params.name
       const name = typeof rawName === 'string' ? rawName : ''
@@ -1585,6 +1602,12 @@ export async function POST(req: NextRequest) {
           { jsonrpc: '2.0', id, error: { code: -32003, message: `${name} writes to the board; this connection is read-only (scope ${SCOPE_READ})` } },
           { status: 403, headers: { ...NO_STORE, 'WWW-Authenticate': `Bearer error="insufficient_scope", scope="${SCOPE}", resource_metadata="${resourceMetadataUrl()}"` } },
         )
+      const canonical = LEGACY_TOOL_NAMES[name] ?? name
+      if (compact && !COMPACT_NAMES.has(canonical))
+        return rpcError(id, -32602, 'Tool not exposed by compact profile; use the full gateway.', missing)
+      if (compact && (canonical === 'search_research' || canonical === 'ontology_profile') && args.resolution === undefined)
+        args.resolution = 'compact'
+      if (compact && canonical === 'search_research' && args.limit === undefined) args.limit = 3
       const look = await lookTool(name, args, params)
       if (look) return rpcResult(id, look)
       const result = await callTool(name, args, who)
