@@ -36,7 +36,7 @@ the Plugin Creator form):**
 the six-faces skill from this server; the server's copy is canonical." If ChatGPT does not read MCP skills (unverified),
 the fallback is to have it call `faces_lens` and `canon_lookup`, which return the same lenses and canon.
 
-**Tool inventory (45):** read: read_rows, read_picture, list_pictures, list_tickets, pipeline_status, read_answers,
+**Tool inventory (46):** read: read_rows, read_picture, read_research_model, list_pictures, list_tickets, pipeline_status, read_answers,
 pipeline_next, loop_checks, asset_brief, check_visible, asset_verify, list_open, canon_lookup, ontology_profile,
 mechanic_eval, faces_lens, shaman_intake, read_live_file, list_live_files, read_kit_file, list_kit_files, list_books, book_quests, whoami, show_look,
 search_research, list_research_references.
@@ -51,7 +51,7 @@ question; questions go on the board as rows, not into chat.
 
 ## Acceptance prompts
 
-- A: "Call whoami on the Council Board and list the tools you can see." Expect `signedInVia: oauth`, 40 tools with a write grant.
+- A: "Call whoami on the Council Board and list the tools you can see." Expect `signedInVia: oauth`, 41 tools with a write grant.
 - B: "Call pipeline_status for strand <an existing strand> and paste the raw response." Expect real MCP output.
 - C: "Post one question row, id `cg-chatgpt-test-1`, pass `council-gateway-test`, lane `chatgpt-ios`, kind questions,
   with options yes and no. Then read_rows it back and call check_visible." Wendell authorizes in the same message.
@@ -89,7 +89,25 @@ cannot be downloaded by this tool. If the host cannot supply a file, the Council
 originals at [/board/foundry-upload](https://bars-engine.vercel.app/board/foundry-upload).
 
 Use `search_research` with an ordinary-language query, or omit the query to list. Read the study with
-`read_rows` in the `records` collection. Use `list_research_references` for provenance and hashes, then
+`read_rows` in the `records` collection. Use `list_research_references` for provenance, hashes and approval, then
 call `read_picture` with `namespace: "private-reference"`, the returned reference ID as `docId`, and the
 desired `sha`. The response is an image content block. Originals above 3 MiB can be opened by the Council
 owner using the receipt's download path. The published image stays within 3 MiB.
+
+### Foundry model evidence
+
+A GLB is ingested as a model reference beside the pictures, through the same private store and the same
+research record: `/board/foundry-upload` takes the file itself, an approval status (`approved`, `candidate` or
+`unapproved`) and a baseline mark. The original bytes are stored under their own SHA-256 and never
+re-encoded, so a baseline is the specimen a later refinement is measured against; a refinement names that
+baseline's SHA-256 as `derivedFrom`. The receipt reports the model's own structure (joints, triangles,
+skinned meshes, clips) as the file declares it.
+
+A receiving session discovers the model with `list_research_references`, then calls `read_research_model`
+with the model reference ID as `docId` and its original `sha`. The answer is one embedded resource
+(`model/gltf-binary`) holding the exact bytes, so the session can manufacture from the original instead of
+opening a link it cannot authenticate.
+
+The ingest itself is the owner's: the package's brief for an agent, with each specimen's hash and the gates
+that prove it, is `.specify/specs/character-foundry-evidence-package/handoff.md` in the bars-engine repo, and
+`pipeline_status` names it as its `handoff:` line once the kit is in the store.

@@ -1,3 +1,6 @@
+import { compostLivingArchitecture1A } from '@/lib/board/foundry-visual-compost'
+import { reviewedBibleAssociation } from '@/lib/board/foundry-bible-backfill'
+import { registerReviewedStoredReference } from '@/lib/board/foundry-stored-registration'
 /**
  * The Council Board's MCP server (six-faces-council docs/mcp-board.md).
  *
@@ -22,6 +25,8 @@
  */
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { executionGrant, executionTool } from '@/lib/work/execution-access'
+import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
 import { oauthConfigured, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
 import { createHash } from 'node:crypto'
@@ -31,7 +36,8 @@ import { postChatTicket } from '@/lib/work/chat-ticket'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
 import { findDocs, findResearch, latestDoc, listResearchReferences } from '@/lib/board/store'
 import type { DocMatch } from '@/lib/board/find-docs'
-import { FoundryInputError, publishFoundryImage, verifiedReference } from '@/lib/board/foundry-images'
+import { FoundryInputError, MAX_FOUNDRY_SOURCE_BYTES, MODEL_TYPE, publishFoundryEvidence, verifiedReference }
+  from '@/lib/board/foundry-images'
 import { readFoundryAttachment } from '@/lib/board/foundry-attachments'
 import { decodePicture, valueAt } from '@/lib/board/pictures'
 import { checkVisible, listOpen, readAnswers } from '@/lib/board/mcp-reads'
@@ -50,6 +56,7 @@ import {
   assetBrief, canonBlock, evaluateMechanic, faceLens, nextLines, ontologyProfile, pipelineNext, pipelineStatus,
   readLoop, refusalLines, statusLines, verifyRound,
 } from '@/lib/board/pipeline'
+import { callSpriteTool, SPRITE_TOOLS } from '@/lib/wa/sprite-tools'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -68,13 +75,14 @@ const NO_STORE = { 'Cache-Control': 'no-store' }
 const MAX_ROWS = 100
 const MAX_IDS = 50
 const MAX_DOCS = 50
-const DESIGN_FACES = ['shaman', 'architect', 'challenger', 'regent', 'diplomat', 'sage']
+const DESIGN_FACES = ['shaman', 'challenger', 'regent', 'architect', 'diplomat', 'sage']
 const BOARD_DOC_COLLECTIONS = new Set(['lists', 'steps', 'contacts', 'shows', 'records'])
 
 type RpcId = string | number | null
 type ToolContent =
   | { type: 'text'; text: string }
   | { type: 'image'; data: string; mimeType: string }
+  | { type: 'resource'; resource: { uri: string; mimeType: string; blob: string } }
 type ToolResult = { content: ToolContent[]; isError: boolean }
 
 const text = (value: unknown): ToolContent => ({
@@ -85,6 +93,9 @@ const ok = (value: unknown): ToolResult => ({ content: [text(value)], isError: f
 const bad = (message: string): ToolResult => ({ content: [text(message)], isError: true })
 const pictureContent = (bytes: Uint8Array, type: string): ToolContent =>
   ({ type: 'image', data: Buffer.from(bytes).toString('base64'), mimeType: type })
+/** A model is not an image block: a client reads it as an embedded resource and saves the exact bytes. */
+const modelContent = (bytes: Uint8Array, type: string, name: string): ToolContent =>
+  ({ type: 'resource', resource: { uri: `council-model://${name}`, mimeType: type, blob: Buffer.from(bytes).toString('base64') } })
 
 const STRAND = {
   type: 'string',
@@ -110,6 +121,12 @@ const ROW_DATA = {
     + '`still`, `image_url`, `files[].src` or `examples[].src` is stored first and the row keeps its link.',
   additionalProperties: true,
 }
+
+const BOX_TOOLS = [
+  {name:'box_capabilities',description:'Read approved Box execution capabilities.',inputSchema:{type:'object',properties:{}},annotations:{readOnlyHint:true}},
+  {name:'box_exec',description:'Submit an approved exact-revision isolated Python job.',inputSchema:{type:'object',additionalProperties:false,properties:{repository:{type:'string'},commit:{type:'string'},profile:{type:'string'},argv:{type:'array',items:{type:'string'}},cwd:{type:'string'},timeout:{type:'integer'},idempotencyKey:{type:'string'}},required:['repository','commit','profile','argv','cwd','timeout','idempotencyKey']},annotations:{readOnlyHint:false}},
+  ...['box_status','box_logs'].map(name=>({name,description:'Read your execution state and terminal receipt.',inputSchema:{type:'object',properties:{jobId:{type:'string'}},required:['jobId']},annotations:{readOnlyHint:true}})),
+]
 
 const TOOLS = [
   {
@@ -168,7 +185,9 @@ const TOOLS = [
   {
     name: 'list_research_references',
     title: 'List research visual references',
-    description: 'Read the attached visual references, provenance and hashes for a research record. Call read_picture with namespace private-reference, the reference ID as docId, and the published or original SHA-256.',
+    description: 'Read the attached visual references and models, with their provenance, hashes and approval, for a research '
+      + 'record. Call read_picture with namespace private-reference for an image, or read_research_model for a GLB, with the '
+      + 'reference ID as docId and the original SHA-256.',
     inputSchema: {
       type: 'object',
       properties: { researchId: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 50 }, offset: { type: 'integer', minimum: 0 } },
@@ -177,9 +196,51 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   {
+    name: 'read_research_model',
+    title: 'Read a research 3D model',
+    description: 'Answer one stored Foundry model as an embedded resource, so a client can manufacture from the original '
+      + 'GLB instead of trusting a link. Read list_research_references for the model reference ID and its hash. A model is '
+      + 'kept exactly as it arrived; a baseline is never the refined version.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        docId: { type: 'string', description: 'The model reference ID from list_research_references.' },
+        sha: { type: 'string', description: 'The original SHA-256 the reference lists, or its published hash.' },
+      },
+      required: ['docId', 'sha'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'extract_aesthetic_bar',
+    title: 'Extract candidate aesthetic BAR evidence',
+    description: 'Extract a pinned Living Architecture 1A pilot BAR region. Returns provenance and native PNG evidence; no writes or approval.',
+    inputSchema: {
+      type: 'object',
+      properties: { barId: { type: 'string', maxLength: 80 } },
+      required: ['barId'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+  },
+  {
+    name: 'register_existing_bible_reference',
+    title: 'Register an existing reviewed Bible original',
+    description: 'Resolve one known Bible sheet from the pinned migration inventory. Defaults to dry run; false registers through the private Foundry evidence service. Requires Council write authority. No arbitrary source or approval arguments.',
+    inputSchema: {
+      type: 'object',
+      properties: { sheetId: { type: 'string' }, dryRun: { type: 'boolean', default: true } },
+      required: ['sheetId'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
     name: 'publish_research_image',
     title: 'Publish an authorized research image attachment',
-    description: 'After the user authorizes publication, preserve one attached PNG, JPEG, GIF or WebP as a private Council visual reference linked to an existing research record. Use the Council owner upload page if the file is unavailable to the host.',
+    description: 'After the user authorizes publication, preserve one attached PNG, JPEG, GIF or WebP as a private Council '
+      + 'visual reference linked to an existing research record. A GLB supplied the same way is preserved whole as a model '
+      + 'reference, never re-encoded. Use the Council owner upload page when the host cannot supply the file.',
     _meta: { 'openai/fileParams': ['file'] },
     inputSchema: {
       type: 'object',
@@ -194,6 +255,9 @@ const TOOLS = [
         source: { type: 'string', description: 'Original author or generation identifier and originating thread or work.' },
         classification: { type: 'string' },
         role: { type: 'string', enum: ['overview', 'detail', 'reference'] },
+        approval: { type: 'string', enum: ['approved', 'candidate', 'unapproved'], description: 'The status the record gives it; the store never invents one.' },
+        baseline: { type: 'boolean', description: 'True for the immutable pre-refinement specimen a later reference refines.' },
+        derivedFrom: { type: 'string', description: 'The SHA-256 of the reference this one refines.' },
         overviewReferenceId: { type: 'string', description: 'Required for a detail. Use the overview reference ID for the same research.' },
         expectedOriginalSha: { type: 'string' },
         strands: { type: 'string', description: 'Comma-separated strand IDs.' },
@@ -321,8 +385,9 @@ const TOOLS = [
   {
     name: 'pipeline_status',
     title: 'Where a strand stands',
-    description: 'Answer a strand\'s callsheet, the stage it has signed, the open gaps the loop reports and the next gate, '
-      + 'in 40 lines or fewer, each fact naming the file it came from.',
+    description: 'Answer a strand\'s callsheet, the stage it has signed, the spec kit it carries and the handoff for its '
+      + 'agent, the open gaps the loop reports and the next gate, in 40 lines or fewer, each fact naming the file it came '
+      + 'from.',
     inputSchema: {
       type: 'object',
       properties: { strand: STRAND },
@@ -441,12 +506,59 @@ const TOOLS = [
     title: 'Steer a ticket to another lane',
     description: 'The same move as the harbour page\'s lantern drag (POST /api/work/:id/steer), written to the store at '
       + 'once: send a ready or held ticket to the lane `lane` (claude, freebuff, deepai), or pass `hold` to hold it back. '
-      + 'A claimed ticket is its crew\'s and is refused.',
+      + 'A claimed ticket is its crew\'s and is refused, and so is a lane whose lamp is out: hold the ticket or send it '
+      + 'to a lit lane.',
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' },
         lane: { type: 'string', description: 'claude, freebuff, deepai, or hold.' } },
       required: ['id', 'lane'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'farm_world_change',
+    title: 'Change a player\'s farm',
+    description: 'Answer a player\'s capture by changing their farm. DATA changes apply at once and show on the next load: '
+      + 'kind seed (a seed labeled with text, 60 characters, and an optional `line`, 280; it arrives as a sealed parcel on the farm shelf that the player opens into their satchel and then plants, so it takes no slot; `sign` is accepted as the same thing), note (text, 280) or object (object: lantern, bench, stone, flowers '
+      + 'or scarecrow, with optional text) on a slot 0 to 153 (a seed needs no slot). Anything that changes how the farm plays (mana, costs, '
+      + 'growing days, the land\'s shape, a new act, a new object) is a RULE: it is refused, kept on the player\'s farm '
+      + 'as a not-yet with its reason, and you bring it to Wendell as one board row. Send `ask` instead of `kind` to '
+      + 'file a rule request. Pass `before`, an https link to a picture of the place as it was.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        playerId: { type: 'string', description: 'The player whose farm it is.' },
+        captureId: { type: 'string', description: 'The capture (BAR or backlog item) this answers.' },
+        slot: { type: 'integer', minimum: 0, maximum: 153 },
+        kind: { type: 'string', description: 'seed, note or object.' },
+        text: { type: 'string' },
+        line: { type: 'string', description: 'A seed only: one line of words for the parcel card, 280 characters.' },
+        object: { type: 'string', description: 'lantern, bench, stone, flowers or scarecrow.' },
+        before: { type: 'string', description: 'https link to the before picture.' },
+        ask: { type: 'string', description: 'A rule-level request, in words, to keep as a not-yet.' },
+        lane: { type: 'string', description: 'The environment that made the change, e.g. claude-code.' },
+      },
+      required: ['playerId', 'captureId'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
+    name: 'farm_world_read',
+    title: 'Read a player\'s farm world',
+    description: 'Read what agents have changed on a player\'s farm: every change with its status and pictures, the '
+      + 'not-yets waiting on a rule decision, and the log. Pass `after` with `changeId` to attach the after picture, or '
+      + '`revert` with `changeId` to take a change back.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        playerId: { type: 'string' },
+        changeId: { type: 'string' },
+        after: { type: 'string', description: 'https link to the after picture; needs changeId.' },
+        revert: { type: 'boolean', description: 'true takes the change back; needs changeId.' },
+        lane: { type: 'string' },
+      },
+      required: ['playerId'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
@@ -471,7 +583,8 @@ const TOOLS = [
     description: 'What board/push_content.py does for named files, with no shell: store each file in the board content '
       + 'store and point its repo path at the hash, so pipeline_status and the other pipeline tools read it. The paths are '
       + 'the script\'s own allow list (callsheets, loops, ledger, mechanics, faces.yaml and the rest), and a quest\'s spec '
-      + 'kit at .specify/specs/<strand>/spec.md (plan.md, tasks.md and the rest), whose Signed lines pipeline_status counts '
+      + 'kit at .specify/specs/<strand>/spec.md (plan.md, tasks.md, handoff.md and the rest), whose Signed lines '
+      + 'pipeline_status counts '
       + 'beside the callsheet\'s, so a quest moves through spec with no push to the repo; the two board pages '
       + 'and any other path are refused. Each answer is written, same or refused, and a written one names the sha it '
       + 'replaced, so a push can be undone by pushing the old text. It never removes a path. dry checks and writes nothing.',
@@ -512,7 +625,7 @@ const TOOLS = [
         ruling: { type: 'string', description: 'His words, quoted exactly.' },
         source: { type: 'string', description: 'Where he said it: the thread or chat and the message id.' },
         at: { type: 'string', description: 'When he said it, ISO 8601. Defaults to now.' },
-        lanes: { type: 'array', items: { type: 'string' }, description: 'The lanes in order; default claude, then freebuff.' },
+        lanes: { type: 'array', items: { type: 'string' }, description: 'The lanes in order; default claude (Freebuff takes work only by a steer).' },
         by: { type: 'string', description: 'The session posting it.' },
       },
       required: ['title', 'brief', 'ruling', 'source'],
@@ -767,6 +880,7 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   ...LOOK_TOOLS,
+  ...SPRITE_TOOLS,
 ]
 
 type Principal = { via: 'council-token' } | { via: 'oauth'; playerId: string; clientId: string; scope: typeof SCOPE | typeof SCOPE_READ }
@@ -809,7 +923,8 @@ const INSTRUCTIONS = 'The Council Board on bars-engine. Store a picture with put
   + 'lane naming the environment that posted it. Run the reach test first (council/faces.yaml in '
   + 'six-faces-council, or the six-faces skill this server publishes). A question for Wendell is a row, never a line '
   + 'in a pull request. A round starts at pipeline_status and asset_brief, and asset_verify reads the judge receipt '
-  + 'before its look posts.'
+  + 'before its look posts. A character is composed with compose_sprite, from the parts list_sprite_parts answers: the '
+  + 'tall 96x256 sheet and the stock 96x128 one, with the recipe and every source hash, and nothing published.'
 
 const CAPABILITIES = {
   tools: { listChanged: false },
@@ -993,16 +1108,50 @@ async function listResearchImages(args: Record<string, unknown>): Promise<ToolRe
   return ok({ references: matches.slice(0, limit), nextOffset: matches.length > limit ? offset + limit : null })
 }
 
+async function registerExistingBibleReference(args: Record<string, unknown>): Promise<ToolResult> {
+  if (Object.keys(args).some(k => k !== 'sheetId' && k !== 'dryRun') ||
+      typeof args.sheetId !== 'string' ||
+      (args.dryRun !== undefined && typeof args.dryRun !== 'boolean')) return bad('Supply a reviewed sheet ID and optional boolean dryRun.')
+  try {
+    return ok(await registerReviewedStoredReference(reviewedBibleAssociation(args.sheetId), args.dryRun !== false))
+  } catch (error) {
+    return bad(error instanceof Error ? error.message : 'Stored reference registration refused.')
+  }
+}
+
 async function publishResearchImage(args: Record<string, unknown>): Promise<ToolResult> {
   try {
     const { bytes, fileId } = await readFoundryAttachment(args.file)
     const source = typeof args.source === 'string' ? args.source.trim() : ''
-    if (!source) return bad('Supply the source of the image.')
-    return ok(await publishFoundryImage(bytes, { ...args, source: `${source} (host file ${fileId})` }))
+    if (!source) return bad('Supply the source of the file.')
+    return ok(await publishFoundryEvidence(bytes, { ...args, source: `${source} (host file ${fileId})` }))
   } catch (error) {
     if (error instanceof FoundryInputError) return bad(error.message)
     throw error
   }
+}
+
+/** A stored model is answerable as an embedded resource, so a client can manufacture from the original GLB instead of
+ * opening a link it cannot authenticate. The bytes are read back from the store and verified against the receipt's hash. */
+async function readResearchModel(args: Record<string, unknown>): Promise<ToolResult> {
+  const docId = typeof args.docId === 'string' ? args.docId.trim() : ''
+  if (!docId.startsWith('foundry-model-')) return bad('Supply the model reference ID as docId.')
+  const asked = typeof args.sha === 'string' ? args.sha.trim() : ''
+  if (!/^[0-9a-f]{64}$/i.test(asked)) return bad('A model reference requires its SHA-256.')
+  const sha = asked.toLowerCase()
+  const reference = await latestDoc('council', 'records', docId)
+  const hashes = [reference?.original, reference?.published]
+    .map(file => (file as { sha?: string } | undefined)?.sha)
+  if (reference?.recordType !== 'model-reference' || !hashes.includes(sha)) {
+    return bad('The SHA-256 is not attached to this model reference.')
+  }
+  const got = await verifiedReference(sha)
+  if (!got) return bad('The model reference was not found.')
+  if (got.type !== MODEL_TYPE) return bad('That reference holds an image. Read it with read_picture.')
+  if (got.bytes.length > MAX_FOUNDRY_SOURCE_BYTES) {
+    return bad('This model exceeds the MCP limit. Use the Council owner download.')
+  }
+  return { content: [modelContent(got.bytes, got.type, docId)], isError: false }
 }
 
 async function readPicture(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1010,10 +1159,14 @@ async function readPicture(args: Record<string, unknown>): Promise<ToolResult> {
   if (args.namespace === 'private-reference') {
     if (!/^[0-9a-f]{64}$/i.test(asked)) return bad('A private reference requires its SHA-256.')
     const sha = asked.toLowerCase()
-    if (typeof args.docId !== 'string' || !args.docId.startsWith('foundry-image-')) {
+    const docId = typeof args.docId === 'string' ? args.docId.trim() : ''
+    if (docId.startsWith('foundry-model-')) {
+      return bad('That reference is a 3D model. Read it with read_research_model.')
+    }
+    if (!docId.startsWith('foundry-image-')) {
       return bad('Supply the visual reference ID as docId.')
     }
-    const reference = await latestDoc('council', 'records', args.docId)
+    const reference = await latestDoc('council', 'records', docId)
     const hashes = [reference?.original, reference?.published].map(image => (image as { sha?: string } | undefined)?.sha)
     if (reference?.recordType !== 'visual-reference' || !hashes.includes(sha)) {
       return bad('The SHA-256 is not attached to this visual reference.')
@@ -1077,7 +1230,7 @@ async function postBoardDocs(args: Record<string, unknown>): Promise<ToolResult>
 async function listTickets(args: Record<string, unknown>): Promise<ToolResult> {
   const lane = typeof args.lane === 'string' && args.lane ? args.lane : undefined
   const state = typeof args.state === 'string' && args.state ? args.state : undefined
-  const tickets = await db.workTicket.findMany({ where: { lane, state }, orderBy: { createdAt: 'desc' }, take: 100,
+  const tickets = await db.workTicket.findMany({ where: { AND: [{ lane, state }, { lane: { not: EXECUTION_LANE } }] }, orderBy: { createdAt: 'desc' }, take: 100,
     select: { id: true, title: true, lane: true, lanes: true, state: true, claimedBy: true, attempts: true, result: true, createdAt: true } })
   return ok({ board: 'council', tickets })
 }
@@ -1087,6 +1240,29 @@ async function steerTool(args: Record<string, unknown>): Promise<ToolResult> {
   const r = await steerTicket(db, args.id, args.lane, 'mcp')
   if (!r.ok) return bad(r.error)
   return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes } })
+}
+
+async function farmWorldTool(name: string, args: Record<string, unknown>): Promise<ToolResult> {
+  const playerId = typeof args.playerId === 'string' ? args.playerId.trim() : ''
+  if (!playerId) return bad(`${name} needs playerId`)
+  // The farm lives in bars-engine's Between tables; load them only when a farm tool is called.
+  const { ensureHome } = await import('@/lib/between/store')
+  const { loadWorld, agentChange, agentAfter, agentRevert } = await import('@/lib/between/farm-world-store')
+  const { home } = await ensureHome(playerId).catch(() => ({ home: null }))
+  if (!home) return bad(`no homeroom for player ${playerId}`)
+  const now = new Date().toISOString()
+  const lane = typeof args.lane === 'string' ? args.lane : 'agent'
+  if (name === 'farm_world_change') {
+    const r = await agentChange(db, home.id, playerId, args, now)
+    if (r.tier === 'data') return ok({ tier: 'data', applied: true, ...(r.parcel !== undefined ? { parcel: r.parcel, note: 'A sealed parcel is on the player\'s shelf at the next load. They open it, then plant it.' } : { change: r.change, note: 'It shows on the player\'s next load.' }) })
+    if (r.tier === 'rule') return ok({ tier: 'rule', applied: false, notYet: r.notYet, why: r.why,
+      next: 'This is a rule-level change. It is kept on the farm as a not-yet. Bring it to Wendell as one board row.' })
+    return bad(r.why)
+  }
+  const id = typeof args.changeId === 'string' ? args.changeId : ''
+  if (id && args.revert === true) { const r = await agentRevert(db, home.id, playerId, id, lane, now); return r.ok ? ok({ reverted: id }) : bad(r.why ?? 'not reverted') }
+  if (id && args.after !== undefined) { const r = await agentAfter(db, home.id, playerId, id, args.after, now); return r.ok ? ok({ afterAttached: id }) : bad(r.why ?? 'not attached') }
+  return ok(await loadWorld(db, home.id, playerId))
 }
 
 async function closeTool(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1355,9 +1531,21 @@ const LEGACY_TOOL_NAMES: Record<string, string> = {
 
 async function callTool(rawName: string, args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const name = LEGACY_TOOL_NAMES[rawName] ?? rawName
+  if (BOX_TOOLS.some(t=>t.name===name)) {
+    try { return ok(await executionTool(db,who,name,args)) } catch { return bad('Execution request refused') }
+  }
   if (name === 'post_rows') return postRows(args)
   if (name === 'search_research') return searchResearch(args)
   if (name === 'list_research_references') return listResearchImages(args)
+  if (name === 'read_research_model') return readResearchModel(args)
+  if (name === 'extract_aesthetic_bar') {
+    if (typeof args.barId !== 'string' || Object.keys(args).some(key => key !== 'barId')) return bad('Expected only a pilot BAR ID.')
+    try {
+      const result = await compostLivingArchitecture1A(args.barId)
+      return { content: [text(result.receipt), pictureContent(result.bytes, 'image/png')], isError: false }
+    } catch { return bad('Pilot BAR extraction refused or source verification failed.') }
+  }
+  if (name === 'register_existing_bible_reference') return registerExistingBibleReference(args)
   if (name === 'publish_research_image') return publishResearchImage(args)
   if (name === 'read_rows') return readRows(args)
   if (name === 'find_records') return findRecords(args)
@@ -1367,6 +1555,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'post_board_docs') return postBoardDocs(args)
   if (name === 'list_tickets') return listTickets(args)
   if (name === 'steer_ticket') return steerTool(args)
+  if (name === 'farm_world_change' || name === 'farm_world_read') return farmWorldTool(name, args)
   if (name === 'close_ticket') return closeTool(args)
   if (name === 'read_answers') {
     const ids = Array.isArray(args.ids)
@@ -1413,6 +1602,9 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'mechanic_eval') return mechanicEval(args)
   if (name === 'faces_lens') return facesLens(args)
   if (name === 'shaman_intake') return shamanIntake(args)
+  // The character manufacturing's three: the parts a character is built from, one part's own sheet, and one composition.
+  if (name === 'list_sprite_parts' || name === 'read_sprite_part' || name === 'compose_sprite')
+    return (await callSpriteTool(name, args)) ?? bad(`unknown tool: ${name}`)
   if (name === 'put_live_files') return putLiveFiles(args)
   if (name === 'put_content') return putContentTool(args)
   if (name === 'post_ticket') return postTicketTool(args)
@@ -1441,7 +1633,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       signedInVia: who.via,
       ...(who.via === 'oauth' ? { player: who.playerId, client: who.clientId, scope: who.scope } : {}),
       deployment: process.env.VERCEL_DEPLOYMENT_ID ?? null,
-      tools: TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)).map((t) => t.name),
+      tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(executionGrant(who) ? BOX_TOOLS : [])].map((t) => t.name),
       protocols: [...MODERN_VERSIONS, ...PROTOCOL_VERSIONS],
       skills: [...SERVED],
     })
@@ -1468,10 +1660,11 @@ async function lookTool(name: string, args: Record<string, unknown>, params: Rec
  * @entity SYSTEM
  * @description The Council Board's MCP server, Streamable HTTP with JSON answers: post_rows, read_rows, put_picture,
  *   find_records, read_picture, list_pictures, post_board_docs, read_answers, list_open, check_visible, list_tickets, post_ticket, steer_ticket, close_ticket, put_content,
- *   close_read, close_say, whoami, the look card (show_look, answer_look, ask_look; resources/read draws it), the live game files (put_live_files, read_live_file,
+ *   close_read, close_say, farm_world_change, farm_world_read, whoami, the look card (show_look, answer_look, ask_look; resources/read draws it), the live game files (put_live_files, read_live_file,
  *   list_live_files, revert_live_file, remove_live_file), and the pipeline door's nine (pipeline_status, pipeline_next, loop_checks,
  *   asset_brief, asset_verify, canon_lookup, ontology_profile, mechanic_eval, faces_lens), shaman_intake, and the
- *   library's quests, read only (list_books, book_quests)
+ *   library's quests, read only (list_books, book_quests), and the character manufacturing's three (list_sprite_parts,
+ *   read_sprite_part, compose_sprite)
  * @permissions COUNCIL_MENU_TOKEN, as Authorization: Bearer <key>, a bare header or ?token=
  * @energyCost 0 (the board's store, no model call)
  * @dimensions WHO:agent, WHAT:SYSTEM, WHERE:council board, ENERGY:0
@@ -1548,7 +1741,7 @@ export async function POST(req: NextRequest) {
     case 'ping': // removed in 2026-07-28; kept for older clients
       return rpcResult(id, {})
     case 'tools/list':
-      return rpcResult(id, { tools: TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...CACHE })
+      return rpcResult(id, { tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(executionGrant(who) ? BOX_TOOLS : [])], cacheScope: 'private', ttlMs: 0 })
     case 'tools/call': {
       const rawName = params.name
       const name = typeof rawName === 'string' ? rawName : ''

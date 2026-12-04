@@ -6,6 +6,7 @@ import { hashPassword, verifyPassword } from '@/lib/auth-utils'
 import { claimPendingDeckBarForPlayer } from '@/lib/deck-bar'
 import { isSafeAppPath } from '@/lib/safe-return-to'
 import { createRequestId, logActionError } from '@/lib/mvp-observability'
+import { setPlayerSessionCookie } from '@/lib/player-session'
 
 /**
  * Plain MGA auth — signup + login for *Mastering the Game of Allyship*.
@@ -26,16 +27,8 @@ export type MgaAuthResult =
   | { success: true; redirectTo: string }
   | { error: string }
 
-const SESSION_COOKIE = 'bars_player_id'
-const SESSION_MAX_AGE = 60 * 60 * 24 * 30 // 30 days
-
 function setSession(playerId: string, cookieStore: Awaited<ReturnType<typeof cookies>>) {
-  cookieStore.set(SESSION_COOKIE, playerId, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    path: '/',
-    maxAge: SESSION_MAX_AGE,
-  })
+  setPlayerSessionCookie(cookieStore, playerId) // signed, 30 days
 }
 
 /** Where to land after auth: a safe returnTo, else NOW home. Never Conclave. */

@@ -2,6 +2,7 @@
 // doc from GET /api/between/farm and sends one act at a time. Style: one toon ramp, from the stills' make/farm.js (council 2026-11-09-farm-3).
 import * as THREE from 'three';
 import { barCard, sealSvg } from '../bar-card.js';
+import { createKit } from './kit.js';
 
 const COLS = 14, ROWS = 11, STEP = 0.9, SLOTS = COLS * ROWS, GROW = 7;
 const Q = new URLSearchParams(location.search);
@@ -285,6 +286,68 @@ function tag(x, y, z, lines) {   // a paper tag; its stake ends at the tag's bot
   lines.forEach((l, i) => { g.font = (i === 0 ? 'italic 40px' : 'bold 34px') + ' Georgia'; g.fillText(l, 160, (lines.length === 1 ? 88 : 64) + i * 48); });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const H = 0.3, m = new THREE.Mesh(new THREE.PlaneGeometry(0.64, H), new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide, toneMapped: false })); m.position.set(x, y, z);
   const bottom = y - H / 2, st = mesh(new THREE.CylinderGeometry(0.012, 0.012, bottom, 5), toon(PAL.woodDark), false); st.position.set(x, bottom / 2, z); const G = new THREE.Group(); G.add(m, st); return G; }
+// ---------- the world an agent changed (farm-world-write): seeds, notes and small objects on a slot, drawn from GET /api/between/farm `world` ----------
+const worldGroup = new THREE.Group(); worldGroup.name = 'world'; scene.add(worldGroup);
+function wrapLines(text, per = 16, max = 4) { const out = []; let cur = ''; for (const w of String(text).split(' ')) { if ((cur + ' ' + w).trim().length > per && cur) { out.push(cur); cur = w; } else cur = (cur + ' ' + w).trim(); } if (cur) out.push(cur); return out.slice(0, max); }
+function seedLabel(x, z, text) {   // a glowing seed on a small mound with its label standing above it; the words wrap to the label, never past it
+  const lines = wrapLines(text, 12), W = 1.15, H = 0.22 + lines.length * 0.2, y = 0.5 + H / 2;
+  const c = document.createElement('canvas'); c.width = 575; c.height = Math.round(575 * H / W); const g = c.getContext('2d'); g.fillStyle = '#fff6d8'; g.fillRect(0, 0, c.width, c.height);
+  g.strokeStyle = '#d9a43a'; g.lineWidth = 12; g.strokeRect(6, 6, c.width - 12, c.height - 12); g.fillStyle = '#2a1a12'; g.textAlign = 'center'; g.font = "bold 72px Georgia";
+  lines.forEach((l, i) => g.fillText(l, c.width / 2, c.height / (lines.length + 1) * (i + 1) + 26));
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide, toneMapped: false })); m.position.set(0, y, 0);
+  const G = new THREE.Group(); G.add(m);
+  const mound = mesh(new THREE.SphereGeometry(0.16, 10, 6), toon(PAL.bark), false); mound.scale.y = 0.35; G.add(mound);
+  const sd = new THREE.Mesh(new THREE.SphereGeometry(0.08, 14, 10), glow(PAL.seed)); sd.scale.set(0.8, 1.2, 0.8); sd.position.y = 0.17; G.add(sd);
+  const halo = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8), glow('#fff2c0', { transparent: true, opacity: 0.35, depthWrite: false })); halo.position.y = 0.17; G.add(halo);
+  const st = mesh(new THREE.CylinderGeometry(0.012, 0.012, y - H / 2 - 0.2, 5), toon(PAL.woodDark), false); st.position.y = 0.2 + (y - H / 2 - 0.2) / 2; G.add(st);
+  G.position.set(x, 0, z); G.rotation.y = -0.25; return G; }
+const WORLD_OBJECTS = {
+  lantern(G) { const post = mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.8, 6), toon(PAL.woodDark)); post.position.y = 0.4; const box = mesh(new THREE.BoxGeometry(0.16, 0.2, 0.16), toon(PAL.portal, { emissive: new THREE.Color('#ffb84a'), emissiveIntensity: 0.9 }), false); box.position.y = 0.9; const cap = mesh(new THREE.ConeGeometry(0.15, 0.1, 4), toon(PAL.woodDark)); cap.position.y = 1.05; cap.rotation.y = Math.PI / 4; G.add(post, box, cap); const l = new THREE.PointLight('#ffcf80', 0.8, 3); l.position.y = 0.9; G.add(l); },
+  bench(G) { const seat = mesh(new THREE.BoxGeometry(0.7, 0.06, 0.26), toon(PAL.wood)); seat.position.y = 0.3; G.add(seat); for (const k of [-1, 1]) { const leg = mesh(new THREE.BoxGeometry(0.06, 0.3, 0.22), toon(PAL.woodDark)); leg.position.set(k * 0.28, 0.15, 0); G.add(leg); } const back = mesh(new THREE.BoxGeometry(0.7, 0.2, 0.04), toon(PAL.wood)); back.position.set(0, 0.5, -0.11); G.add(back); },
+  stone(G) { const a = mesh(new THREE.IcosahedronGeometry(0.28, 0), toon('#9aa3a8')); a.scale.set(1.1, 0.8, 0.9); a.position.y = 0.2; const b = mesh(new THREE.IcosahedronGeometry(0.15, 0), toon('#b4bcc0')); b.position.set(0.3, 0.1, 0.12); G.add(a, b); },
+  flowers(G) { const cols = ['#e8607a', '#f2c544', '#b58cf0', '#fff6d8']; for (let i = 0; i < 7; i++) { const a = i * 2.1, r = 0.08 + (i % 3) * 0.08; const st = mesh(new THREE.CylinderGeometry(0.01, 0.012, 0.28, 4), toon(PAL.leafA), false); st.position.set(Math.cos(a) * r, 0.14, Math.sin(a) * r); const hd = mesh(new THREE.SphereGeometry(0.06, 8, 6), toon(cols[i % 4])); hd.position.set(Math.cos(a) * r, 0.3, Math.sin(a) * r); G.add(st, hd); } },
+  scarecrow(G) { const pole = mesh(new THREE.CylinderGeometry(0.025, 0.03, 1.1, 6), toon(PAL.wood)); pole.position.y = 0.55; const arm = mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.8, 6), toon(PAL.wood)); arm.rotation.z = Math.PI / 2; arm.position.y = 0.85; const head = mesh(new THREE.SphereGeometry(0.11, 10, 8), toon(PAL.pod)); head.position.y = 1.2; const hat = mesh(new THREE.ConeGeometry(0.14, 0.18, 8), toon(PAL.cloth)); hat.position.y = 1.36; const coat = mesh(new THREE.ConeGeometry(0.22, 0.5, 8), toon(PAL.cloth)); coat.position.y = 0.8; G.add(pole, arm, head, hat, coat); },
+};
+function drawWorld(world) {
+  for (const o of [...worldGroup.children]) worldGroup.remove(o);
+  for (const c of (world && world.changes) || []) {
+    if (!(c.slot >= 0 && c.slot < SLOTS)) continue; const [x, z] = slotXZ(c.slot);
+    if (c.kind === 'seed') worldGroup.add(seedLabel(x, z, c.text));
+    else if (c.kind === 'object' && WORLD_OBJECTS[c.object]) { const G = new THREE.Group(); G.position.set(x, 0, z); WORLD_OBJECTS[c.object](G); worldGroup.add(G); if (c.text) worldGroup.add(seedLabel(x + 0.45, z + 0.3, c.text)); }
+    else if (c.kind === 'note') { const p = mesh(new THREE.BoxGeometry(0.22, 0.01, 0.28), toon('#f3e6c8'), false); p.position.set(x, 0.06, z); p.rotation.y = 0.4; worldGroup.add(p); }
+  }
+}
+// ---------- the gate post: each sealed parcel hangs by a cord from a weathered post beside the gate, under its lit wax seal (his steer on farm-world-write-look-3: no shelf, a farm-native drop point) ----------
+const shelfGroup = new THREE.Group(); shelfGroup.name = 'gatepost'; scene.add(shelfGroup);
+const SHELF = V(GATE_W / 2 + 0.55, 0, FZ + 1.45); let PARCELS = [], SATCHEL = [], PSEL = null; const seals = [];
+function drawShelf() {
+  shelfGroup.clear(); seals.length = 0; if (!PARCELS.length) return;
+  const SHOWN = PARCELS.slice(0, 4), W = 0.3 + SHOWN.length * 0.42, T = '#8a7355', ARM_Y = 1.3;
+  // a leaning, weathered post with a cap, and an arm reaching toward the gate that the cords hang from
+  const post = mesh(new THREE.BoxGeometry(0.15, 1.5, 0.15), toon(T)); post.position.set(SHELF.x, 0.75, SHELF.z); post.rotation.z = 0.035; shelfGroup.add(post);
+  const cap = mesh(new THREE.BoxGeometry(0.2, 0.05, 0.2), toon(PAL.woodDark)); cap.position.set(SHELF.x - 0.03, 1.52, SHELF.z); shelfGroup.add(cap);
+  const arm = mesh(new THREE.BoxGeometry(W, 0.07, 0.07), toon(T)); arm.position.set(SHELF.x - W / 2, ARM_Y, SHELF.z); shelfGroup.add(arm);
+  const brace = mesh(new THREE.BoxGeometry(0.4, 0.05, 0.05), toon(PAL.woodDark)); brace.position.set(SHELF.x - 0.17, ARM_Y - 0.17, SHELF.z); brace.rotation.z = -Math.PI / 4; shelfGroup.add(brace);
+  SHOWN.forEach((p, n) => {
+    const G = new THREE.Group(); G.position.set(SHELF.x - 0.36 - n * 0.42, 0.78, SHELF.z); G.userData.parcel = p.id;
+    const wrap = mesh(new THREE.BoxGeometry(0.34, 0.26, 0.28), toon('#e9d9b4')); wrap.position.y = 0.13; wrap.userData.parcel = p.id;
+    const band = mesh(new THREE.BoxGeometry(0.36, 0.05, 0.3), toon(PAL.cloth), false); band.position.y = 0.13;
+    const cord = mesh(new THREE.BoxGeometry(0.05, 0.27, 0.3), toon(PAL.cloth), false); cord.position.y = 0.13;
+    const hang = mesh(new THREE.CylinderGeometry(0.012, 0.012, ARM_Y - 0.78 - 0.26, 5), toon(PAL.woodDark), false); hang.position.y = 0.26 + (ARM_Y - 0.78 - 0.26) / 2; hang.userData.parcel = p.id;
+    const wax = mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.03, 14), toon('#b3321f', { emissive: new THREE.Color('#ff7a3a'), emissiveIntensity: 0 }), false); wax.rotation.x = Math.PI / 2; wax.position.set(0, 0.2, 0.15); wax.userData.parcel = p.id;
+    const lit = new THREE.PointLight('#ff9a5a', 0, 1.6); lit.position.set(0, 0.28, 0.3);
+    G.add(wrap, band, cord, hang, wax, lit); shelfGroup.add(G); seals.push({ wax, lit, t0: performance.now() + n * 120 });
+    for (const o of [wrap, band, cord]) o.userData.parcel = p.id;
+  });
+}
+// lading-seal: the press lasts 0.3 s, then the wax lights over 0.15 s
+function sealFrame(now) { for (const s of seals) { const t = (now - s.t0) / 1000; if (t < 0) continue; const press = Math.min(1, t / 0.3), lightUp = Math.min(1, Math.max(0, (t - 0.3) / 0.15));
+  s.wax.scale.setScalar(1.5 - 0.5 * press); s.wax.material.emissiveIntensity = 0.9 * lightUp; s.lit.intensity = 0.7 * lightUp; } }
+function setParcels(j) { PARCELS = (j && j.parcels) || []; SATCHEL = (j && j.satchelSeeds) || []; kit.setSeeds(SATCHEL); if (PSEL && !PARCELS.some(p => p.id === PSEL)) PSEL = null; drawShelf(); }
+async function parcelAct(act) {
+  const r = await fetch('/api/between/farm/parcel', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: PSEL, act }) }); const j = await r.json().catch(() => ({}));
+  if (!r.ok) { say(j.error || 'The parcel stayed sealed'); return; } PSEL = null; setParcels({ parcels: (j.world && j.world.parcels) || [], satchelSeeds: j.satchelSeeds });
+  say(act === 'take' ? 'In your satchel. Till a slot, then plant it.' : 'Composted.'); renderCard(); }
 async function spirit(daemon, colour, x, z, hgt, hover = 0, stage = 'creature') {
   const SF = await spiritForms(); if (!SF) return null;
   try { const root = SF.buildForm(THREE, daemon, colour, { stage: 'gas' }); if (stage !== 'gas') await root.userData.unfold(stage, false);
@@ -326,19 +389,32 @@ async function api(body) {
 async function act(name, extra = {}) {
   if (name === 'till' || name === 'plant' || name === 'water' || name === 'reclear') { swing = 1; swingKind = name === 'till' ? 'till' : 'tend'; }
   const j = await api({ act: name, i: SEL, ...extra }); if (!j) return; if (name === 'pick') say('Picked. A harvest BAR and one vibeulon.'); else if (j.mint) say('One vibeulon minted.'); renderCard(); }
+// the tool box at the gate and the satchel ring (farm-toolbox-look-2): kit.js draws the chest, the panel and the ring
+const kit = createKit({ THREE, scene, camera, avatar, toon, mesh, PAL, V, FZ, GATE_W, $, esc, say, api, getFarm: () => FARM,
+  satchelOf: f => (f && f.kit && Array.isArray(f.kit.satchel) ? f.kit.satchel : ['tool:hoe', 'tool:watering-can']),
+  routeNear: (to, look) => { faceTo = look; routeTo(to); } });
+async function plantSeed(i, seedId) { swing = 1; swingKind = 'tend'; const j = await api({ act: 'plant-seed', i, seedId }); if (!j) return; SATCHEL = j.satchelSeeds || []; kit.setSeeds(SATCHEL); kit.seedGone(seedId); renderCard(); }
+const BASIC_MOVES = [['Wake Up', 'What is happening?'], ['Open Up', 'What energy is trying to get through?'], ['Clean Up', 'What move is missing?'], ['Grow Up', 'Who must I become?'], ['Show Up', 'What shall I create?']];
 function renderCard() {
+  if (PSEL != null) { const pc = PARCELS.find(x => x.id === PSEL); if (!pc) PSEL = null; else { card.hidden = false; card.className = 'card';
+    card.innerHTML = `<h2>${esc(pc.label)}</h2>${pc.line ? `<p>${esc(pc.line)}</p>` : ''}<p>The farm heard you.</p><div class="row"><button id="b-take">Put it in the satchel</button><button class="alt" id="b-not">Not yet</button><button class="alt" id="b-comp">Compost</button></div>`;
+    $('b-take').onclick = () => parcelAct('take'); $('b-comp').onclick = () => parcelAct('compost'); $('b-not').onclick = () => { PSEL = null; renderCard(); }; return; } }
   if (SEL == null) { card.hidden = true; return; } const s = FARM.slots[SEL], p = s && s.plant; card.hidden = false; card.className = 'card' + (deep != null ? ' deepen' : '');
   const inp = (id, ph) => `<div class="row"><input id="${id}" maxlength="280" placeholder="${ph}" aria-label="${ph}"></div>`; let h = '';
   if (!s) h = `<h2>Untilled earth</h2><p>Swing the hoe to break this slot into rows.</p><div class="row"><button id="b-till" ${FARM.mana < 5 ? 'disabled' : ''}>Till it · 5 mana</button><button class="alt" id="b-x">Close</button></div>`;
-  else if (s.state === 'tilled') h = `<h2>Soil</h2><p>Plant a BAR as a seed, with one line (one word is enough).</p>${QB.filter(b => !b.ended && !Object.values(FARM.slots).some(x => x && x.plant && x.plant.barId === b.id)).slice(0, 2).map(thumb).join('')}${inp('f-bar', 'The BAR to plant')}${inp('f-line', 'What you want from it')}<div class="row"><button id="b-plant">Kneel and plant</button><button class="alt" id="b-x">Close</button></div>`;
+  else if (s.state === 'tilled') h = `<h2>Soil</h2><p>Plant a BAR as a seed, with one line (one word is enough).</p>${SATCHEL.length ? `<h3>Plant from your satchel</h3><div class="row">${SATCHEL.map(x => `<button class="alt" data-seed="${esc(x.id)}">${esc(x.label)}</button>`).join('')}</div>` : ''}${QB.filter(b => !b.ended && !Object.values(FARM.slots).some(x => x && x.plant && x.plant.barId === b.id)).slice(0, 2).map(thumb).join('')}${inp('f-bar', 'The BAR to plant')}${inp('f-line', 'What you want from it')}<div class="row"><button id="b-plant">Kneel and plant</button><button class="alt" id="b-x">Close</button></div>`;
   else if (s.state === 'weeded') h = `<h2>${esc(p.line)}</h2><p>Weeds have crept over it. Your ${p.tendedDays} tended days wait underneath.</p>${inp('f-line', 'What kept you away?')}<div class="row"><button id="b-reclear" ${FARM.mana < 1 ? 'disabled' : ''}>Clear the weeds · 1 mana</button><button class="alt" id="b-x">Close</button></div>`;
   else if (p.ripe) h = `<h2>${esc(p.line)}</h2><p>Full. Ready to pick.</p>${qbById(p.barId) ? thumb(qbById(p.barId)) : ''}<div class="row"><button id="b-pick">Pick it</button><button class="alt" id="b-deep">Look closer</button><button class="alt" id="b-x">Close</button></div>`;
   else if (deep != null) h = `<div style="font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;color:#7a4a2c">A planted BAR, growing</div><h2 style="font-size:1.7rem;font-style:italic">${esc(p.line)}</h2><p>${p.tendedDays} of ${GROW} days. ${p.notes.length ? p.notes.map(n => `<i>${esc(n.line)}</i>`).join(', ') : ''}</p><b>What from today feeds this?</b>${inp('f-line', 'A line from your day')}<div class="row"><button id="b-aligned">Grow a leaf</button><button class="alt" id="b-ripe">It is done: ripen</button><button class="alt" id="b-x">Back to the field</button></div><p>The Protector is listening.</p>`;
-  else h = `<h2>${esc(p.line)}</h2><p>${p.tendedDays} of ${GROW} days.</p>${qbById(p.barId) ? thumb(qbById(p.barId)) : ''}<div class="row"><button id="b-water" ${FARM.mana < 1 ? 'disabled' : ''}>Water · 1 mana</button><button class="alt" id="b-deep">Look closer</button><button class="alt" id="b-x">Close</button></div>`;
+  else if (p.lastTendedOn === localDay()) { const left = GROW - p.tendedDays;
+    h = `<h2>${esc(p.line)}</h2><p><b>Watered today. Come back tomorrow.</b> ${p.tendedDays} of ${GROW} days, ${left} more waterings to go. Watering happens once a day.</p>${qbById(p.barId) ? thumb(qbById(p.barId)) : ''}<p>Want to work on it today? Pick a move, write one line, then ripen it.</p><div class="row" style="flex-wrap:wrap">${BASIC_MOVES.map(([n, q]) => `<button class="alt" data-move="${esc(q)}" title="${esc(q)}">${n}</button>`).join('')}</div>${inp('f-line', 'One line about what you did')}<div class="row"><button id="b-ripe">Ripen it</button><button class="alt" id="b-x">Close</button></div>`; }
+  else h = `<h2>${esc(p.line)}</h2><p>${p.tendedDays} of ${GROW} days. Water once a day.</p>${qbById(p.barId) ? thumb(qbById(p.barId)) : ''}<div class="row"><button id="b-water" ${FARM.mana < 1 ? 'disabled' : ''}>Water · 1 mana</button><button class="alt" id="b-deep">Ripen it</button><button class="alt" id="b-x">Close</button></div>`;
   card.innerHTML = h; const on = (id, f) => { const b = $(id); if (b) b.onclick = f; }; const val = id => ($(id) ? $(id).value.trim() : '');
   on('b-x', () => { if (deep != null) closeDeepen(); else { SEL = null; selRing.visible = false; renderCard(); } }); on('b-deep', () => openDeepen(SEL)); on('b-till', () => act('till'));
   on('b-plant', () => { const bar = val('f-bar'), line = val('f-line'); if (!bar || !line) return say('A BAR and one line.'); act('plant', { barId: ($('f-bar').dataset.barId && $('f-bar').value === short(qbById($('f-bar').dataset.barId).sentence)) ? $('f-bar').dataset.barId : 'bar-' + bar.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40) + '-' + Date.now().toString(36), line }); });
   card.querySelectorAll('[data-qb]').forEach(b => { b.onclick = () => { const q = qbById(b.dataset.qb); if (q) { if ($('f-bar')) { $('f-bar').value = short(q.sentence); $('f-bar').dataset.barId = q.id; } openCard(q); } }; });
+  for (const b of card.querySelectorAll('[data-seed]')) b.onclick = () => plantSeed(SEL, b.dataset.seed);
+  card.querySelectorAll('[data-move]').forEach(b => { b.onclick = () => { const f = $('f-line'); if (f) { f.placeholder = b.dataset.move; f.focus(); } }; });
   on('b-water', () => act('water')); on('b-reclear', () => { const line = val('f-line'); if (!line) return say('One line about what kept you away.'); act('reclear', { line }); });
   on('b-ripe', () => { const line = val('f-line'); if (!line) return say('One line about what you did.'); act('ripen', { line }); });
   on('b-aligned', () => { const line = val('f-line'); if (!line) return say('One line from your day.'); act('water', { aligned: 'line:' + line.slice(0, 60) }); }); on('b-pick', () => act('pick'));
@@ -347,9 +423,11 @@ function renderCard() {
 // ---------- input: tap a slot to walk to it and choose ----------
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 renderer.domElement.addEventListener('pointerdown', e => {
-  if (deep != null) return; ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); const p = V(); if (!ray.ray.intersectPlane(groundPlane, p)) return;
+  if (deep != null) return; ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); { if (ray.intersectObject(kit.chest, true).length && !kit.isOpen()) { SEL = null; selRing.visible = false; PSEL = null; renderCard(); kit.open(); return; } if (kit.isOpen()) return; }
+  { const hit = ray.intersectObjects(shelfGroup.children, true).find(h => h.object.userData.parcel); if (hit) { PSEL = hit.object.userData.parcel; SEL = null; selRing.visible = false; renderCard(); return; } } const p = V(); if (!ray.ray.intersectPlane(groundPlane, p)) return;
   const c = Math.round(p.x / STEP + (COLS - 1) / 2), r = Math.round(p.z / STEP + (ROWS - 1) / 2); if (c < 0 || c >= COLS || r < 0 || r >= ROWS) { faceTo = null; routeTo(V(Math.max(STREAM_X + 1.4, Math.min(10, p.x)), 0, Math.max(-7, Math.min(9, p.z)))); return; }
-  SEL = r * COLS + c; selRing.visible = true; const [x, z] = slotXZ(SEL); selRing.position.set(x, 0.13, z); walkTo(SEL); renderCard(); });
+  SEL = r * COLS + c; selRing.visible = true; const [x, z] = slotXZ(SEL); selRing.position.set(x, 0.13, z); walkTo(SEL); renderCard();
+  const hs = kit.heldSeed(); if (hs) { const sl = FARM.slots[SEL]; if (sl && sl.state === 'tilled') plantSeed(SEL, hs); else say(sl ? 'This bed is taken.' : 'Till this bed first, then plant.', 3000); } });
 $('homeBtn').onclick = () => { location.href = '/between/'; };
 
 // ---------- loop ----------
@@ -362,12 +440,12 @@ function tick() { const dt = Math.min(0.05, clock.getDelta()); const p = avatar.
   // the gate swings open as she comes near it, and closes behind her
   const near = Math.hypot(p.x, p.z - FZ) < 1.9; for (const g of gateLeaves) { g.open += ((near ? 1 : 0) - g.open) * Math.min(1, dt * 4); g.hinge.rotation.y = g.s * g.open * 1.45; }
   if (selRing.visible) selRing.scale.setScalar(1 + Math.sin(performance.now() / 300) * 0.06);
-  frame(dt); renderer.render(scene, camera); requestAnimationFrame(tick); }
+  sealFrame(performance.now()); kit.frame(dt, deep != null); frame(dt); renderer.render(scene, camera); requestAnimationFrame(tick); }
 
 // ---------- first entry: the whole field from above; later, a short walk-in ----------
 (async () => {
   const r = await fetch('/api/between/farm?today=' + localDay()); if (!r.ok) { $('loading').textContent = r.status === 401 ? 'Sign in to bars-engine to open your farm' : 'The farm could not open'; return; }
-  const j = await r.json(); FARM = j.farm; first = j.first; drawSlots(); fieldSpirits();
+  const j = await r.json(); FARM = j.farm; first = j.first; drawSlots(); drawWorld(j.world); setParcels(j); fieldSpirits();
   await Promise.all([api({ act: 'enter' }), loadCultivator(), loadQB()]);
   const IN = V(0, 0, FZ - 1.3);   // inside the gate, in front of the first row
   if (first) { camPos.set(0, 18, 14); camLook.set(0, 0, 0); say('Your own land, fenced and waiting. Every slot is bare earth until you till it.', 7000); avatar.position.set(0, 0, FZ + 2.2); setTimeout(() => { faceTo = V(0, 0, 0); routeTo(IN); }, 3500); }
@@ -375,4 +453,4 @@ function tick() { const dt = Math.min(0.05, clock.getDelta()); const p = avatar.
   $('loading').classList.add('gone'); tick();
   if (Q.get('deepen') != null) openDeepen(+Q.get('deepen'));
 })();
-window.__farm = { act, api, get farm() { return FARM; }, select: i => { SEL = i; selRing.visible = true; const [x, z] = slotXZ(i); selRing.position.set(x, 0.13, z); walkTo(i); renderCard(); }, openDeepen };
+window.__farm = { drawWorld, setParcels, openParcel: id => { PSEL = id; SEL = null; renderCard(); }, act, api, get farm() { return FARM; }, select: i => { SEL = i; selRing.visible = true; const [x, z] = slotXZ(i); selRing.position.set(x, 0.13, z); walkTo(i); renderCard(); }, openDeepen };
