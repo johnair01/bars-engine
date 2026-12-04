@@ -9,6 +9,7 @@ import {fileURLToPath} from 'node:url'
 import {canonicalJson,sha256Hex,sealReceipt} from '../lib/receipt.mjs'
 import {adopt,provisionOperation,readActive} from '../lib/adoption.mjs'
 import {executeOntology} from '../lib/ontology-custodian.mjs'
+import {ontologyBoxRequest} from '../lib/ontology-box-request.mjs'
 const op='ontology-qualifier-001', now=1000
 const A=generateKeyPairSync('ed25519'), V=generateKeyPairSync('ed25519')
 const pem=k=>k.export({type:'spki',format:'pem'})
@@ -45,4 +46,5 @@ test('modified handler is refused in an isolated checkout',t=>{
  assert.equal(result.status,0,result.stderr);assert.equal(JSON.parse(result.stdout).reason,'checkout-identity')
 })
 test('invalid approval signature is refused before adoption',t=>{const root=fixture(t);const before=readActive(root,op,policy);const release=envelope();release.approval=release.verification;assert.equal(adopt(root,release,bytes,policy,now).verdict,'refused');assert.deepEqual(readActive(root,op,policy),before)})
+test('signed release produces deterministic fixed Box request without execution authority',()=>{const release=envelope();const args={envelope:release,bytes,policy,nowMs:now,ticketId:'fixture-ticket'};const r=ontologyBoxRequest(args);assert.deepEqual(r,ontologyBoxRequest(args));assert.equal(r.commit,commit);assert.deepEqual(r.argv.slice(0,3),['python3','-I','tools/foundry/ontology/box_entry.py']);assert.deepEqual(Buffer.from(r.argv[3],'base64'),bytes);assert.match(r.idempotencyKey,/^ontology-[a-f0-9]{64}$/);release.approval=release.verification;assert.throws(()=>ontologyBoxRequest(args),/release/)})
 test('unbound runtime refuses before dispatch and preserves state',t=>{const root=fixture(t);install(root);const before=readActive(root,op,policy);const handler=fileURLToPath(new URL('../../ontology/handler.py',import.meta.url));const child=spawnSync('/usr/bin/python3',['-I',handler],{input:bytes,encoding:'utf8',env:{PATH:'/usr/bin:/bin',LANG:'C',HOME:'/nonexistent'},cwd:'/tmp'});assert.equal(child.status,0);const observation=JSON.parse(child.stdout);assert.equal(observation.authorityGranted,false);const r=run(root);assert.equal(r.verdict,'refused');assert.equal(r.reason,'runtime-identity-unverified');assert.equal(r.authorityGranted,false);assert.deepEqual(r,sealReceipt(r));assert.deepEqual(r,run(root));assert.deepEqual(readActive(root,op,policy),before)})
