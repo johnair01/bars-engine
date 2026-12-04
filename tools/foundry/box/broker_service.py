@@ -16,9 +16,11 @@ def main():
     approved=frozenset(config.read_text().split())
     if not approved or any(len(x)!=40 or any(c not in "0123456789abcdef" for c in x) for x in approved):
         raise ValueError("invalid approved commit list")
+    dependency_root=None
     node_image=None
     node_commits=frozenset()
     if os.environ.get('BOX_EXECUTION_NODE_ENABLED')=='1':
+        dependency_root=Path(os.environ['BOX_EXECUTION_DEPENDENCIES']).resolve(strict=True)
         node_image=os.environ.get('BOX_EXECUTION_NODE_IMAGE','')
         node_commits=frozenset(Path(os.environ['BOX_EXECUTION_NODE_APPROVALS']).read_text().split())
         if not re.fullmatch(r'docker\.io/library/node@sha256:[a-f0-9]{64}',node_image) or not node_commits or any(not re.fullmatch(r'[a-f0-9]{40}',c) for c in node_commits):
@@ -28,7 +30,7 @@ def main():
     journal=Journal(root/"journal")
     startup_cleanup(journal)
     while True:
-        worked=run_once(transport,journal,root/"mirror.git",root/"staging",approved,node_image=node_image,node_commits=node_commits)
+        worked=run_once(transport,journal,root/"mirror.git",root/"staging",approved,node_image=node_image,node_commits=node_commits,dependency_root=dependency_root)
         if not worked:
             time.sleep(5)
 
