@@ -28,7 +28,7 @@ export async function executionGrant(db:Pick<PrismaClient,'playerRole'>,who:Prin
 export async function executionTool(db:PrismaClient,who:Principal,name:string,args:Record<string,unknown>) {
   const grant=await executionGrant(db,who)
   if(!grant) throw new Error('Execution grant required')
-  if(name==='box_capabilities') return {profile:'development',runtime:'python3',approvedCommits:grant.commits,nodeVerification:{enabled:grant.nodeCommits.length>0,approvedCommits:grant.nodeCommits},maxTimeout:300,network:'none',recovery:'quarantine'}
+  if(name==='box_capabilities') return {profile:'development',runtime:'python3',approvedCommits:grant.commits,nodeVerification:{enabled:grant.nodeCommits.length>0,approvedCommits:grant.nodeCommits,memoryMiB:2048,defaultHeapMiB:1536},pythonMemoryMiB:512,maxTimeout:300,network:'none',recovery:'quarantine'}
   if(name==='box_exec') {
     const request=args as Parameters<typeof submitExecution>[2]
     if(!Array.isArray(request.argv) || !(request.argv[0]==='python3' ? grant.commits.includes(request.commit) : request.argv[0]==='node' && grant.nodeCommits.includes(request.commit))) throw new Error('Target not approved')
