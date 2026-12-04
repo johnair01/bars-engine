@@ -30,6 +30,6 @@ def container_argv(raw, *, image, workspace, job_id):
         "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=64m",
         "--mount=type=bind,src="+str(p)+",target=/workspace,ro=true",
         "--workdir=/workspace"+("/"+r["cwd"] if r["cwd"]!="." else ""),
-        "--entrypoint="+("/usr/local/bin/python3" if r["argv"][0]=="python3" else "/usr/bin/node"),
+        "--entrypoint="+("/usr/local/bin/python3" if r["argv"][0]=="python3" else "/usr/local/bin/node"),
         image, *r["argv"][1:]
     ]
