@@ -1,0 +1,155 @@
+// Character Foundry core (Experiment 003): load a GLB character, measure it, stand it on the ground at a set height, and
+// carry the shared Universal Animation Library clips (public/sect/cult/ual.glb, the library Heaven's cultivation figure
+// already plays) onto a skeleton that is not the UBC rig. The page code (proving-grounds.js) and the Triangle Dojo's
+// ?character= hook (public/dojo/lab.js) both use this one file, so a character is loaded one way everywhere.
+//
+// Needs an import map for 'three' and 'three/addons/'. Never writes to a character file; every call clones.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+
+export const CHAR_BASE = '/foundry/characters/';
+export const UAL_URL = '/sect/cult/ual.glb';
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
+const wq = o => o.getWorldQuaternion(Q()), wp = o => o.getWorldPosition(V());
+
+let manifestP;
+export const manifest = () => manifestP || (manifestP = fetch(CHAR_BASE + 'manifest.json').then(r => r.json()));
+const loader = () => { const l = new GLTFLoader(); l.setMeshoptDecoder(MeshoptDecoder); return l; };
+
+// Load one GLB. Returns the parsed glTF and what loading cost.
+export async function loadGLB(url) {
+  const t0 = performance.now(), buf = await (await fetch(url)).arrayBuffer(), t1 = performance.now();
+  const gltf = await new Promise((res, rej) => loader().parse(buf, url.replace(/[^/]*$/, ''), res, rej));
+  return { gltf, bytes: buf.byteLength, fetchMs: t1 - t0, parseMs: performance.now() - t1 };
+}
+
+// What the asset is: triangles, joints, materials, textures, clips, height. Read from the loaded scene, not the file.
+export function measure(gltf) {
+  const m = { triangles: 0, vertices: 0, meshes: 0, skinned: 0, joints: 0, materials: new Set(), textures: [], clips: [] };
+  const seen = new Set();
+  gltf.scene.traverse(o => {
+    if (o.isMesh) {
+      m.meshes++; const g = o.geometry;
+      m.vertices += g.attributes.position.count; m.triangles += (g.index ? g.index.count : g.attributes.position.count) / 3;
+      if (o.isSkinnedMesh) { m.skinned++; m.joints = Math.max(m.joints, o.skeleton.bones.length); }
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach(mat => {
+        m.materials.add(mat.uuid);
+        for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap']) {
+          const t = mat[k]; if (t && !seen.has(t.uuid)) { seen.add(t.uuid); const i = t.image; m.textures.push({ slot: k, w: i && i.width, h: i && i.height }); }
+        }
+      });
+    }
+  });
+  m.materials = m.materials.size; m.clips = gltf.animations.map(a => ({ name: a.name, seconds: +a.duration.toFixed(2), tracks: a.tracks.length }));
+  const box = new THREE.Box3().setFromObject(gltf.scene), s = box.getSize(V());
+  m.size = { x: +s.x.toFixed(3), y: +s.y.toFixed(3), z: +s.z.toFixed(3) }; m.triangles = Math.round(m.triangles);
+  return m;
+}
+
+// A fresh copy of the character, turned to face +z, scaled so its standing height is `height` metres and its feet are on y = 0. The returned
+// holder carries the scale; the figure inside keeps its own bones, so animation clips still bind by bone name.
+export function stand(gltf, height = 1.7, yawDeg = 0) {
+  const figure = cloneSkinned(gltf.scene); figure.rotation.y = yawDeg * Math.PI / 180; figure.updateMatrixWorld(true); // yawDeg turns a model that faces another way onto +z, on our copy only
+  const box = new THREE.Box3().setFromObject(figure), h = box.getSize(V()).y || 1, k = height / h;
+  const holder = new THREE.Group(); holder.add(figure); holder.scale.setScalar(k); figure.position.y -= box.min.y;
+  const meshes = [], bones = {}; figure.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; o.receiveShadow = true; meshes.push(o); } if (o.isBone) bones[o.name] = o; });
+  return { holder, figure, meshes, bones, scale: k };
+}
+
+// ---- the shared animation adapter ----------------------------------------------------------------------------------
+// Our own bone -> the library's bone (GLTFLoader drops the dots: DEF-thigh.L is DEF-thighL). Only the bones both rigs share
+// are driven; twist, finger, eye and face bones stay at rest. A different character rig adds its own table here.
+const MAPS = {
+  'ual-tripo': (() => {
+    const m = { Hip: 'DEF-hips', Waist: 'DEF-spine001', Spine01: 'DEF-spine002', Spine02: 'DEF-spine003', NeckTwist01: 'DEF-neck', Head: 'DEF-head' };
+    for (const s of ['L', 'R']) Object.assign(m, { [s + '_Clavicle']: 'DEF-shoulder' + s, [s + '_Upperarm']: 'DEF-upper_arm' + s, [s + '_Forearm']: 'DEF-forearm' + s,
+      [s + '_Hand']: 'DEF-hand' + s, [s + '_Thigh']: 'DEF-thigh' + s, [s + '_Calf']: 'DEF-shin' + s, [s + '_Foot']: 'DEF-foot' + s, [s + '_ToeBase']: 'DEF-toe' + s });
+    return { map: m, hips: 'Hip', footL: 'L_Foot', footR: 'R_Foot', toeL: 'L_ToeBase', toeR: 'R_ToeBase',
+      limbs: ['L', 'R'].flatMap(s => [[s + '_Upperarm', s + '_Forearm'], [s + '_Forearm', s + '_Hand'], [s + '_Thigh', s + '_Calf'], [s + '_Calf', s + '_Foot']]) };
+  })(),
+};
+export const adapterNames = () => Object.keys(MAPS);
+
+let ualP;
+export function loadUal() {
+  return ualP || (ualP = (async () => {
+    const g = await new GLTFLoader().loadAsync(UAL_URL), root = g.scene; root.updateMatrixWorld(true);
+    const B = {}; root.traverse(o => { if (o.isBone) B[o.name] = o; });
+    const rq = {}, rp = {}; for (const k in B) { rq[k] = wq(B[k]); rp[k] = wp(B[k]); }
+    return { root, B, rq, rp, clips: Object.fromEntries(g.animations.map(a => [a.name, a])), mixer: new THREE.AnimationMixer(root) };
+  })());
+}
+
+// Bake library clips onto `fig` (from stand()), for the named adapter. Each frame the library skeleton is posed, and each
+// shared bone takes the world turn the library bone made from its rest (torso, head, hands, feet), limbs then aimed along the
+// library's own bone direction. Returns { clips, report }; report has the per-clip foot and hip numbers the page records.
+export async function bakeShared(fig, adapter, names, fps = 30) {
+  const A = MAPS[adapter], U = await loadUal(); if (!A) throw new Error('no adapter ' + adapter);
+  const S = fig.figure, bones = fig.bones, hs = fig.holder.scale.clone();
+  fig.holder.scale.setScalar(1); fig.holder.updateMatrixWorld(true); // measure in the file's own units; call this before the holder is placed in a scene
+  const order = []; S.traverse(o => { if (o.isBone) order.push(o); });
+  const rest = new Map(order.map(b => [b, { q: b.quaternion.clone(), p: b.position.clone() }]));
+  const mapped = order.filter(b => A.map[b.name]), restW = {}, restP = {};
+  for (const b of mapped) { restW[b.name] = wq(b); restP[b.name] = wp(b); }
+  const hips = bones[A.hips];
+  // yaw that turns the library's forward (heel to toe) onto ours
+  const fwd = (a, b) => b.clone().sub(a);
+  const sf = fwd(U.rp['DEF-footL'], U.rp['DEF-toeL']).add(fwd(U.rp['DEF-footR'], U.rp['DEF-toeR'])); sf.y = 0; sf.normalize();
+  const of = fwd(restP[A.footL], restP[A.toeL]).add(fwd(restP[A.footR], restP[A.toeR])); of.y = 0; of.normalize();
+  const yaw = Q().setFromUnitVectors(sf, of), yawI = yaw.clone().invert();
+  const minY = (...n) => Math.min(...n);
+  const hipH = restP[A.hips].y - minY(restP[A.footL].y, restP[A.footR].y), srcH = U.rp['DEF-hips'].y - minY(U.rp['DEF-footL'].y, U.rp['DEF-footR'].y);
+  const sc = hipH / srcH;
+  const sample = (c, t) => { if (!U.act || U.act.getClip() !== c) { if (U.act) U.act.stop(); U.act = U.mixer.clipAction(c); U.act.play(); } U.mixer.setTime(t % c.duration); U.root.updateMatrixWorld(true); };
+  const D = n => yaw.clone().multiply(wq(U.B[n])).multiply(U.rq[n].clone().invert()).multiply(yawI);
+  const sdir = (a, b) => wp(U.B[b]).sub(wp(U.B[a])).applyQuaternion(yaw).normalize();
+  const setW = (b, want) => { b.quaternion.copy(wq(b.parent).invert().multiply(want)); b.updateMatrixWorld(true); };
+  const clips = [], report = {};
+  for (const name of names) {
+    const src = U.clips[name]; if (!src) continue;
+    const n = Math.max(2, Math.ceil(src.duration * fps)), times = new Float32Array(n + 1), qs = {}, hp = [];
+    mapped.forEach(b => qs[b.name] = []);
+    let lowToe = Infinity, lowFoot = Infinity, hipLo = Infinity, hipHi = -Infinity;
+    for (let i = 0; i <= n; i++) {
+      times[i] = i * src.duration / n; sample(src, times[i]);
+      for (const b of order) { const r = rest.get(b); b.quaternion.copy(r.q); b.position.copy(r.p); } S.updateMatrixWorld(true);
+      const d = wp(U.B['DEF-hips']).sub(U.rp['DEF-hips']).applyQuaternion(yaw).multiplyScalar(sc);
+      hips.position.copy(hips.parent.worldToLocal(restP[A.hips].clone().add(d))); S.updateMatrixWorld(true);
+      for (const b of order) {
+        const s = A.map[b.name]; if (!s) continue;
+        setW(b, D(s).multiply(restW[b.name]));
+        const lim = A.limbs.find(x => x[0] === b.name);
+        if (lim) { const c = bones[lim[1]], cur = wp(c).sub(wp(b)).normalize(), tgt = sdir(A.map[lim[0]], A.map[lim[1]]); setW(b, Q().setFromUnitVectors(cur, tgt).multiply(wq(b))); }
+      }
+      S.updateMatrixWorld(true);
+      for (const b of mapped) qs[b.name].push(...b.quaternion.toArray());
+      hp.push(...hips.position.toArray());
+      lowToe = Math.min(lowToe, wp(bones[A.toeL]).y, wp(bones[A.toeR]).y); lowFoot = Math.min(lowFoot, wp(bones[A.footL]).y, wp(bones[A.footR]).y);
+      const hy = wp(hips).y; hipLo = Math.min(hipLo, hy); hipHi = Math.max(hipHi, hy);
+    }
+    const tracks = mapped.map(b => new THREE.QuaternionKeyframeTrack(b.name + '.quaternion', times, qs[b.name]));
+    tracks.push(new THREE.VectorKeyframeTrack(hips.name + '.position', times, hp));
+    clips.push(new THREE.AnimationClip(name, src.duration, tracks));
+    report[name] = { seconds: +src.duration.toFixed(2), frames: n + 1, lowestToe_m: +(lowToe * fig.scale).toFixed(3), lowestFoot_m: +(lowFoot * fig.scale).toFixed(3), hipTravel_m: +((hipHi - hipLo) * fig.scale).toFixed(3) };
+  }
+  for (const b of order) { const r = rest.get(b); b.quaternion.copy(r.q); b.position.copy(r.p); }
+  fig.holder.scale.copy(hs); fig.holder.updateMatrixWorld(true);
+  return { clips, report, mapped: mapped.map(b => b.name) };
+}
+
+// The one call the Triangle Dojo makes: the named character, stood at `height`, with a Walk and an Idle clip (its own, or
+// carried from the library when its adapter says so). Resolves { holder, mixer, walk, idle, notes } or throws.
+export async function loadPortable(key, height = 1.55) {
+  const man = (await manifest()).characters.find(c => c.key === key); if (!man) throw new Error('no character ' + key);
+  const { gltf } = await loadGLB(CHAR_BASE + man.file), fig = stand(gltf, height, man.yaw || 0);
+  const clips = Object.fromEntries(gltf.animations.map(a => [a.name, a])), notes = [];
+  if (man.adapter && fig.meshes.some(m => m.isSkinnedMesh)) {
+    const b = await bakeShared(fig, man.adapter, ['Walk_Loop', 'Idle_Loop']); b.clips.forEach(c => clips[c.name] = c); notes.push('Walk and Idle carried from the shared library');
+  }
+  const pick = re => Object.values(clips).find(c => re.test(c.name));
+  const mixer = new THREE.AnimationMixer(fig.figure), walk = pick(/^walk/i), idle = pick(/^idle/i);
+  if (!walk) notes.push('no walk clip: the figure glides');
+  return { ...fig, mixer, walk, idle, notes };
+}

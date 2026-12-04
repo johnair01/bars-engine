@@ -65,7 +65,7 @@
   },
   "$defs": {
     "text": {"type": "string", "pattern": "\\S"},
-    "face": {"enum": ["shaman", "architect", "challenger", "regent", "diplomat", "sage"]},
+    "face": {"enum": ["shaman", "challenger", "regent", "architect", "diplomat", "sage"]},
     "channel": {"enum": ["wood", "fire", "earth", "metal", "water"]},
     "move_name": {"enum": ["claude_takes_it", "steer", "compost"]},
     "missing": {

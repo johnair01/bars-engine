@@ -19,7 +19,7 @@ scripts/local/dev.sh stop
 | --- | --- | --- |
 | App | Next.js 16 (`next dev --webpack`), TypeScript, Tailwind | `scripts/local/dev.sh dev` |
 | Database | PostgreSQL through Prisma 5 (`DATABASE_URL`; Accelerate `prisma+postgres://` in production) | one local server, one database per workspace |
-| Sign-in | a `bars_player_id` cookie naming a `Player` row (`src/lib/auth.ts`); email + password through `Account.passwordHash` | seeded `admin@admin.local` / `password`, player id `test-admin` |
+| Sign-in | a signed `bars_player_id` cookie naming a `Player` row (`src/lib/player-session.ts`, checked on every request by `src/proxy.ts`); email + password through `Account.passwordHash` | seeded `admin@admin.local` / `password`, player id `test-admin` |
 | Board | `/board/council` and `/board` wrap pages pushed from six-faces-council into a private Vercel Blob store; saves go to Postgres through `/api/board/*` | pages read from a six-faces-council checkout (`BOARD_CONTENT_DIR`); saves go to the local database |
 | Python backend | `backend/` (FastAPI, hosted on Render) for agent features | not started; features that need it degrade or show their error |
 | AI | OpenAI / Anthropic / AI Gateway keys, optional | used only if a key is in your `.env.local`; costs money, touches no live data |

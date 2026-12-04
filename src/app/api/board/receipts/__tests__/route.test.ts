@@ -58,4 +58,50 @@ describe('/api/board/receipts', () => {
     expect((await GET(get('menu'))).status).toBe(404)
     expect((await GET(get('menu', 'sha=zzz'))).status).toBe(400)
   })
+
+  /* Foundry Bridge 003: the same door, with the fields a browser run adds. The four numbers above stay where
+     council/tools/browser_gate.py reads them. */
+  const rich = {
+    ...clean,
+    operation: 'browser-verify',
+    verdict: 'pass',
+    exitCode: 0,
+    ticketId: 'cmx6czhv901j3i0pd3w5ikgn6',
+    manifestSha256: 'a'.repeat(64),
+    modelTokens: 0,
+    assertions: [{ name: 'owner-farm-desktop #1 goto', status: 'pass' }],
+    evidence: [{ viewport: 'desktop', sha256: 'b'.repeat(64), bytes: 1024, shot: 'shots/owner-farm-desktop.png' }],
+  }
+
+  it('stores the extended receipt a browser run posts, keeping the numbers the merge gate reads', async () => {
+    const res = await POST(post('Bearer menu', rich))
+    expect(res.status).toBe(201)
+    const data = dbm.boardSave.create.mock.calls[0][0].data
+    expect(data.board).toBe('browser-receipts')
+    expect(data.data).toMatchObject({
+      sha: SHA, passed: 101, failed: 0, skipped: 0, seconds: 151.6,
+      operation: 'browser-verify', verdict: 'pass', exitCode: 0, modelTokens: 0,
+    })
+    expect(data.data.assertions).toEqual([{ name: 'owner-farm-desktop #1 goto', status: 'pass' }])
+    expect(data.data.evidence[0].sha256).toBe('b'.repeat(64))
+  })
+
+  it('refuses a malformed extended field rather than storing half a receipt', async () => {
+    const bad = [
+      { ...rich, verdict: 'great' },
+      { ...rich, exitCode: 999 },
+      { ...rich, operation: '' },
+      { ...rich, manifestSha256: 'nope' },
+      { ...rich, modelTokens: -1 },
+      { ...rich, assertions: [{ name: '', status: 'pass' }] },
+      { ...rich, assertions: [{ name: 'ok', status: 'maybe' }] },
+      { ...rich, evidence: [{ viewport: 'desktop', sha256: 'nope', bytes: 1, shot: 'x.png' }] },
+      { ...rich, evidence: [{ viewport: 'desktop', sha256: 'c'.repeat(64), bytes: 1 }] },
+    ]
+    for (const body of bad) {
+      vi.resetAllMocks()
+      expect((await POST(post('Bearer menu', body))).status).toBe(400)
+      expect(dbm.boardSave.create).not.toHaveBeenCalled()
+    }
+  })
 })

@@ -3,6 +3,7 @@
 import { db } from '@/lib/db'
 import { cookies } from 'next/headers'
 import { revalidatePath } from 'next/cache'
+import { setPlayerSessionCookie } from '@/lib/player-session'
 
 /**
  * Dev only: Switch current user cookie
@@ -13,7 +14,7 @@ export async function switchIdentity(targetPlayerId: string) {
     }
 
     const cookieStore = await cookies()
-    cookieStore.set('bars_player_id', targetPlayerId)
+    setPlayerSessionCookie(cookieStore, targetPlayerId)
 
     revalidatePath('/')
     return { success: true }
