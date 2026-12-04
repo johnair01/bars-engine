@@ -53,14 +53,14 @@
       "wheel": "typing_inspection-0.4.2-py3-none-any.whl",
       "sha256": "4ed1cacbdc298c220f1bd249ed5287caa16f34d44ef4e9c3d0cbad5b521545e7",
       "approval": null,
-      "source": "https://github.com/bytedance/pdf-parser/blob/main/uv.lock",
-      "provenance": "Third-party lockfile; direct PyPI release page unavailable in retrieval",
+      "source": "https://github.com/pydantic/pydantic/blob/v2.13.2/uv.lock",
+      "provenance": "Publisher project lockfile; direct PyPI release page unavailable in retrieval",
       "artifactVerified": false,
       "availability": "unknown"
     }
   ],
   "closureVerified": false,
   "platform": "CPython 3.12, Linux x86_64, glibc >= 2.17; host compatibility not verified",
-  "closureNote": "Candidate dependencies consistent with upstream Pydantic and typing-inspection source metadata; complete wheel METADATA and offline installation not verified.",
+  "closureNote": "Candidate dependencies consistent with upstream Pydantic, pydantic-core and typing-inspection source metadata; complete wheel METADATA and offline installation not verified.",
   "runtimeVerified": false
 }
