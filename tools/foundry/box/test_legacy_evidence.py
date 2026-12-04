@@ -27,7 +27,7 @@ class LegacyTests(unittest.TestCase):
             inherit(fixture().replace(b"ticket-1",b"ticket-2"))
 
     def test_resealed_invalid(self):
-        for patch in (dict(passed=True),dict(expected=1.0),dict(verdict="fail"),dict(modelTokens=0),dict(authorized=True)):
+        for patch in (dict(passed=True),dict(expected=1.0),dict(verdict="fail"),dict(modelTokens=0),dict(authorized=True),dict(ticketId="../x"),dict(ticketId="a b"),dict(ticketId="x"*101)):
             with self.subTest(patch=patch), self.assertRaises(ValueError):
                 inherit(fixture(**patch))
 
