@@ -35,7 +35,7 @@ export function OPTIONS() {
 }
 
 export async function POST(request: NextRequest) {
-  const body = (await request.json().catch(() => null)) as { elder?: string; text?: string } | null
+  const body = (await request.json().catch(() => null)) as { elder?: string; text?: string; requestId?: string } | null
   const elder = body?.elder ?? ELDER_QUEST_LINK.elder
   if (elder !== ELDER_QUEST_LINK.elder) return json({ error: 'unknown elder' }, 400)
   const text = String(body?.text ?? '')
@@ -52,7 +52,8 @@ export async function POST(request: NextRequest) {
     questId: offer.questId,
     title: offer.card.keep.barTitle,
     elder,
+    requestId: body?.requestId,
   })
-  if (out.error) return json({ error: out.error }, 400)
+  if (out.error) return json({ error: out.error }, out.conflict ? 409 : 400)
   return json({ barId: out.barId })
 }

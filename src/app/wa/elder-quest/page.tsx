@@ -37,6 +37,7 @@ type State = {
 }
 
 const HOLD_KEY = 'ebq_pending_note'
+const HOLD_REQUEST_KEY = 'ebq_pending_note_request'
 const ELDER = 'elder-shaman'
 
 /** The panel's own claim list: what this player keeps from the Elder (FR-016, both places). */
@@ -51,6 +52,7 @@ export default function ElderQuestPanel() {
   const [saved, setSaved] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const tokenRef = useRef<string>('')
+  const noteRequest = useRef<{ text: string; id: string } | null>(null)
 
   const headers = useCallback((): Record<string, string> => {
     const h: Record<string, string> = { 'Content-Type': 'application/json' }
@@ -58,18 +60,27 @@ export default function ElderQuestPanel() {
     return h
   }, [])
 
-  const saveNote = useCallback(async (text: string): Promise<boolean> => {
-    const r = await fetch('/api/wa/elder-quest/note', {
-      method: 'POST',
-      headers: headers(),
-      body: JSON.stringify({ elder: ELDER, text }),
-    })
-    if (r.status === 401) return false
+  const saveNote = useCallback(async (text: string): Promise<'saved' | 'sign-in' | 'failed'> => {
+    if (noteRequest.current?.text !== text) {
+      let pending: { text: string; id: string } | null = null
+      try { pending = JSON.parse(sessionStorage.getItem(HOLD_REQUEST_KEY) ?? 'null') } catch { /* start a new request */ }
+      noteRequest.current = pending?.text === text && typeof pending.id === 'string' ? pending : { text, id: crypto.randomUUID() }
+    }
+    try { sessionStorage.setItem(HOLD_REQUEST_KEY, JSON.stringify(noteRequest.current)) } catch { /* retry stays stable while this panel is open */ }
+    let r: Response
+    try {
+      r = await fetch('/api/wa/elder-quest/note', {
+        method: 'POST',
+        headers: headers(),
+        body: JSON.stringify({ elder: ELDER, text, requestId: noteRequest.current.id }),
+      })
+    } catch { setSaveError('The note did not land. Try again.'); return 'failed' }
+    if (r.status === 401) return 'sign-in'
     const j = await r.json().catch(() => ({}))
-    if (!r.ok) { setSaveError(String(j.error ?? 'The note did not land. Try again.')); return true }
+    if (!r.ok) { setSaveError(String(j.error ?? 'The note did not land. Try again.')); return 'failed' }
     setSaved(true)
-    try { localStorage.removeItem(HOLD_KEY) } catch { /* private mode: nothing held */ }
-    return true
+    try { localStorage.removeItem(HOLD_KEY); sessionStorage.removeItem(HOLD_REQUEST_KEY) } catch { /* private mode: nothing held */ }
+    return 'saved'
   }, [headers])
 
   useEffect(() => {
@@ -88,7 +99,7 @@ export default function ElderQuestPanel() {
         const held = (() => { try { return localStorage.getItem(HOLD_KEY) } catch { return null } })()
         if (held && j.authenticated) {
           setNote(held)
-          void saveNote(held).then((done) => { if (done) setNote('') })
+          void saveNote(held).then((result) => { if (result === 'saved') setNote('') })
         }
       }
     })()
@@ -111,7 +122,7 @@ export default function ElderQuestPanel() {
     if (!text) { setSaveError('Write what changed first.'); return }
     setSaving(true); setSaveError(null)
     const landed = await saveNote(text)
-    if (!landed) {
+    if (landed === 'sign-in') {
       // A guest: hold the note in this browser and go to sign-in; it saves on return (FR-017).
       try { localStorage.setItem(HOLD_KEY, text) } catch { /* private mode: say so */ }
       const back = window.location.pathname + window.location.search
@@ -124,6 +135,8 @@ export default function ElderQuestPanel() {
   const close = () => {
     // Back to the map with no navigation away (FR-002). The co-website frame's
     // own close control works too; this is the in-panel way.
+    // The same-origin 3D village wrapper may host this panel too.
+    if (window.parent !== window) window.parent.postMessage({ source: 'ebq-panel', type: 'close' }, window.location.origin)
     try { (window as unknown as { WA?: { nav?: { closeCoWebSite?: () => void } } }).WA?.nav?.closeCoWebSite?.() } catch { /* no WA here */ }
     try { window.close() } catch { /* a tab a script did not open */ }
   }

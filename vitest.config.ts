@@ -259,6 +259,7 @@ export default defineConfig({
       'src/lib/wa/__tests__/test-signin.test.ts',
       'src/lib/wa/__tests__/quest-payout.test.ts',
       'src/lib/wa/__tests__/elder-quest.test.ts',
+      'src/lib/wa/__tests__/elder-quest.postgres.integration.test.ts',
     ],
   },
   resolve: {
