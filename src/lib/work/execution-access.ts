@@ -8,11 +8,11 @@ export async function executionGrant(db:Pick<PrismaClient,'playerRole'>,who:Prin
   if(env.BOX_EXECUTION_ENABLED!=='1' || who.via!=='oauth' || !['council','council:execution'].includes(who.scope||'') || !who.playerId || !who.clientId) return null
   const clientHash=createHash('sha256').update(who.clientId).digest('hex')
   const legacyRequester=createHash('sha256').update(JSON.stringify([who.playerId,clientHash])).digest('hex')
-  const legacy=who.playerId===env.BOX_EXECUTION_PLAYER_ID && clientHash===env.BOX_EXECUTION_CLIENT_SHA256
+  const legacy=env.BOX_EXECUTION_LEGACY_ENABLED!=='0' && who.scope==='council' && who.playerId===env.BOX_EXECUTION_PLAYER_ID && clientHash===env.BOX_EXECUTION_CLIENT_SHA256
   const players=(env.BOX_EXECUTION_PLAYER_IDS||'').split(',').map(p=>p.trim()).filter(Boolean)
   const explicit=players.includes(who.playerId)
   let admin=false
-  if(!explicit && !legacy && env.BOX_EXECUTION_ALLOW_ADMINS==='1') {
+  if(!explicit && env.BOX_EXECUTION_ALLOW_ADMINS==='1') {
     try { admin=!!await db.playerRole.findFirst({where:{playerId:who.playerId,role:{key:'admin'}},select:{id:true}}) }
     catch { return null }
   }
