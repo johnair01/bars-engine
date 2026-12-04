@@ -36,7 +36,7 @@ function fakeDb(tickets: Record<string, unknown>[], lanes: { lane: string; dry: 
   } as never
 }
 
-const draft = { sourceKey: 'council/questions/a@A', title: 't', brief: 'b', basis: { rows: ['a'], answer: 'A', label: 'A', steer: '', savedAt: '' }, lanes: ['claude', 'freebuff'] as ('claude' | 'freebuff')[] }
+const draft = { sourceKey: 'council/questions/a@A', title: 't', brief: 'b', basis: { rows: [], answer: 'A', label: 'A', steer: '', savedAt: '' }, lanes: ['claude', 'freebuff'] as ('claude' | 'freebuff')[] }
 
 describe('the queue', () => {
   it('pushes into the first lit lane, once per answer, and never into Freebuff by itself', async () => {
@@ -50,7 +50,7 @@ describe('the queue', () => {
     expect((await pushTicket(db, plain)).created).toBe(false)
     expect(tickets).toHaveLength(1)
     // A board answer (design) with Claude dry has no lane that may take it now: it waits in Claude, never in Freebuff.
-    expect((await pushTicket(fakeDb([], [{ lane: 'claude', dry: true, dryUntil: null }]), { ...draft, sourceKey: 'design' })).ticket)
+    expect((await pushTicket(fakeDb([], [{ lane: 'claude', dry: true, dryUntil: null }]), { ...draft, sourceKey: 'design', basis: { ...draft.basis, rows: ['a'] } })).ticket)
       .toMatchObject({ lane: 'claude' })
     // A ticket that names Freebuff alone still goes there: that is a steer, or a filing from that environment.
     expect((await pushTicket(fakeDb([]), { ...draft, sourceKey: 'fb', lanes: ['freebuff'] })).ticket)
@@ -250,7 +250,7 @@ describe('the ceiling', () => {
     expect(routeLane(['claude', 'freebuff'], new Set(), {})).toBeNull()
   })
   it('names why it routed: his order while the lane has room, the ceiling otherwise', () => {
-    expect(routeLane(['claude', 'freebuff'], new Set(['claude', 'freebuff']), { claude: 19 }))
+    expect(routeLane(['claude', 'freebuff'], new Set(['claude', 'freebuff', 'deepai']), { claude: 19 }))
       .toEqual({ lane: 'claude', reason: 'order' })
     // Freebuff is not in the order after 2026-12-02: a full Claude lane hands the ticket to the ceiling's shortest lit deck.
     expect(routeLane(['claude', 'freebuff'], new Set(['claude', 'freebuff', 'deepai']), { claude: 20 }))
