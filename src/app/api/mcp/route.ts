@@ -38,6 +38,7 @@ import { authorStamp } from '@/lib/board/author'
 import { edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
 import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours } from '@/lib/board/edges-db'
+import { nextMove } from '@/lib/board/resolver-db'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
 import { findDocs, findResearch, latestDoc, latestSource, listResearchReferences } from '@/lib/board/store'
 import type { DocMatch } from '@/lib/board/find-docs'
@@ -670,6 +671,21 @@ const TOOLS = [
       properties: { goal: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 40 } },
     },
     annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'next_move',
+    title: 'The next moves for a node',
+    description: 'Answer the eligible next moves for one node, read-only and deterministic: it walks the `blocks` edges into '
+      + 'the node (bounded, cycle-safe), lists what is open at the edge of the walk with its owner, reason, sources, validator, '
+      + 'lane mode, approval boundary and the existing ticket (so nobody posts a second), and names a blocker when there is '
+      + 'none. An edge with no recorded source comes back as unknown, never as a block. It writes nothing. Same snapshot '
+      + '(the `snapshot` digest), same answer.',
+    inputSchema: {
+      type: 'object',
+      properties: { node: { type: 'string', description: 'e.g. `fnl-look-2`, `ticket:cmw...`, `goal:career-q1`.' } },
+      required: ['node'],
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
     name: 'graph_backfill',
@@ -1520,6 +1536,10 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       if (typeof args.goal !== 'string' || !args.goal.trim()) return ok({ board: 'council', goals: await listGoals() })
       return ok({ board: 'council', ...(await goalFrontier(args.goal, typeof args.limit === 'number' ? args.limit : 15)) })
     } catch (e) { return bad(errText(e)) }
+  }
+  if (name === 'next_move') {
+    if (typeof args.node !== 'string' || !args.node.trim()) return bad('next_move needs node')
+    try { return ok({ board: 'council', ...(await nextMove(args.node, new Date().toISOString())) }) } catch (e) { return bad(errText(e)) }
   }
   if (name === 'graph_backfill') {
     try {
