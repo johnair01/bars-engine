@@ -36,7 +36,7 @@ the Plugin Creator form):**
 the six-faces skill from this server; the server's copy is canonical." If ChatGPT does not read MCP skills (unverified),
 the fallback is to have it call `faces_lens` and `canon_lookup`, which return the same lenses and canon.
 
-**Tool inventory (41):** read: read_rows, read_picture, read_research_model, list_pictures, list_tickets, pipeline_status, read_answers,
+**Tool inventory (42):** read: read_rows, read_picture, read_research_model, list_pictures, list_tickets, get_ticket, pipeline_status, read_answers,
 pipeline_next, loop_checks, asset_brief, check_visible, asset_verify, list_open, canon_lookup, ontology_profile,
 mechanic_eval, faces_lens, shaman_intake, read_live_file, list_live_files, list_books, book_quests, whoami, show_look,
 search_research, list_research_references.
@@ -51,7 +51,7 @@ question; questions go on the board as rows, not into chat.
 
 ## Acceptance prompts
 
-- A: "Call whoami on the Council Board and list the tools you can see." Expect `signedInVia: oauth`, 41 tools with a write grant.
+- A: "Call whoami on the Council Board and list the tools you can see." Expect `signedInVia: oauth`, 42 tools with a write grant.
 - B: "Call pipeline_status for strand <an existing strand> and paste the raw response." Expect real MCP output.
 - C: "Post one question row, id `cg-chatgpt-test-1`, pass `council-gateway-test`, lane `chatgpt-ios`, kind questions,
   with options yes and no. Then read_rows it back and call check_visible." Wendell authorizes in the same message.

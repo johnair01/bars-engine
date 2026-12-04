@@ -214,6 +214,25 @@ describe('the board MCP server', () => {
     expect(tix.rows).toHaveLength(1)
   })
 
+  it('get_ticket returns a ticket whole, answers not found for a missing id and the execution lane', async () => {
+    const brief = 'b'.repeat(500)
+    tix.rows = [
+      { id: 'g1', title: 'x', brief, basis: { basis: 'chat' }, state: 'ready', lane: 'claude', lanes: ['claude'], claimedBy: null, leaseUntil: null, attempts: 0, result: null, createdAt: new Date(0), doneAt: null },
+      { id: 'x1', title: 'hidden', brief: 'secret', basis: {}, state: 'claimed', lane: 'box-execution', lanes: ['box-execution'], attempts: 1 },
+    ]
+    const found = payload(await call('get_ticket', { id: 'g1' })) as { ticket: Record<string, unknown> }
+    expect(found.ticket).toMatchObject({ id: 'g1', brief, basis: { basis: 'chat' }, lane: 'claude', state: 'ready', attempts: 0 })
+    const listed = payload(await call('list_tickets', {})) as { tickets: { id: string; briefPreview: string }[] }
+    expect(listed.tickets.find((t) => t.id === 'g1')?.briefPreview).toHaveLength(300)
+    const missing = await call('get_ticket', { id: 'nope' })
+    expect(missing.result?.isError).toBe(true)
+    expect(missing.result?.content?.[0].text).toMatch(/not found/)
+    const hidden = await call('get_ticket', { id: 'x1' })
+    expect(hidden.result?.isError).toBe(true)
+    expect(hidden.result?.content?.[0].text).toMatch(/not found/)
+    expect(hidden.result?.content?.[0].text).not.toContain('secret')
+  })
+
   it('steer_ticket writes the store at once, and refuses a claimed ticket', async () => {
     tix.rows = [
       { id: 't1', title: 'x', state: 'ready', lane: 'claude', lanes: ['claude'], basis: {} },
