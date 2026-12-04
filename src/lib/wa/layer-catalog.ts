@@ -27,6 +27,12 @@ export type WokaLayerTexture = {
   nationKey?: string
   archetypeKey?: string
   tone?: string
+  /**
+   * Per-presentation variants of this layer (Heaven sect clothes). The
+   * picker lists the shared sheet once; the compositor swaps in the variant
+   * that matches the body presentation (sect-female / sect-male).
+   */
+  variants?: { female?: string; male?: string }
 }
 
 export type WokaLayerCatalog = {
@@ -137,10 +143,21 @@ export function layerTexturesForIds(
     if (byPart.has(texture.part)) return null
     byPart.set(texture.part, texture)
   }
-  if (!byPart.has('body')) return null
+  const body = byPart.get('body')
+  if (!body) return null
+  // Presentation variant swap: a shared sheet (sect clothes) resolves to the
+  // variant cut for the chosen body, so the silhouette matches without
+  // doubling the picker. A body without a presentation, or a layer without
+  // that variant, keeps the shared sheet.
+  const presentation = /sect-female/.test(body.id) ? 'female' : /sect-male/.test(body.id) ? 'male' : null
   return WOKA_LAYER_ORDER.flatMap((part) => {
     const texture = byPart.get(part)
-    return texture ? [texture] : []
+    if (!texture) return []
+    const variantPath = presentation ? texture.variants?.[presentation] : undefined
+    if (variantPath && variantPath !== texture.path) {
+      return [{ ...texture, path: variantPath }]
+    }
+    return [texture]
   })
 }
 
