@@ -2,7 +2,7 @@ import 'server-only'
 import { createHash } from 'node:crypto'
 import { db } from '@/lib/db'
 import { readRefObject, storeRefObject } from './content-store'
-import { FoundryInputError, MAX_FOUNDRY_SOURCE_BYTES } from './foundry-images'
+import { FoundryInputError, MAX_FOUNDRY_SOURCE_BYTES, resolveSourceRecord } from './foundry-images'
 import { sha256Of } from './picture-store'
 import { canonical, sessionWrite } from './session-write'
 import { latestDoc } from './store'
@@ -59,10 +59,7 @@ export async function finalizeFoundryFile(input: Record<string, unknown>) {
   if (!chunks.length || chunks.length > MAX_FOUNDRY_CHUNKS || !chunks.every(c => SHA.test(c))) {
     throw new FoundryInputError(`List between 1 and ${MAX_FOUNDRY_CHUNKS} chunk SHA-256 values in order.`)
   }
-  const research = await latestDoc('council', 'records', researchId)
-  if (research?.kind !== 'research' || research.recordType === 'visual-reference' || research.recordType === 'foundry-file') {
-    throw new FoundryInputError('The research ID must name an existing Council research record.')
-  }
+  const { record: research } = await resolveSourceRecord(researchId)
   const whole = createHash('sha256')
   const sizes: number[] = []
   for (const chunk of chunks) {
