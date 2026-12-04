@@ -1,3 +1,4 @@
+import { EXECUTION_LANE } from './execution-fence'
 import type { PrismaClient } from '@prisma/client'
 import { pushTicket } from './queue'
 import { recentAnswers, SWEEP_DAYS } from './saves'
@@ -11,7 +12,7 @@ export async function sweepTickets(db: PrismaClient, opts: { dry?: boolean; now?
   const now = opts.now ?? new Date()
   const answers = await recentAnswers(db, now, opts.days ?? SWEEP_DAYS)
   const keys = answers.map(a => a.draft.sourceKey)
-  const have = new Set((await db.workTicket.findMany({ where: { sourceKey: { in: keys } }, select: { sourceKey: true } }))
+  const have = new Set((await db.workTicket.findMany({ where: { lane: { not: EXECUTION_LANE }, sourceKey: { in: keys } }, select: { sourceKey: true } }))
     .map(t => t.sourceKey))
   const missing = answers.filter(a => !have.has(a.draft.sourceKey))
   const made: { row: string; sourceKey: string; savedAt: string }[] = []
