@@ -4,12 +4,14 @@
  * @description A worker's move on the ticket it claimed: heartbeat (extend the lease), done (with its result, a pull
  *   request link or a note), release (give it back to the lane's deck) or failed; and unhold, which lifts a hold (a held ticket goes back to ready). Work queues, slice 1;
  *   unhold: Board v2 part 2, slice 1b. retry: a failed ticket returns to the deck once a review of the failure
- *   exists and names it.
+ *   exists and names it. correct: the result of a done ticket is rewritten and the line it replaced is kept.
  * @permissions the token of the lane that holds the ticket, or COUNCIL_MENU_TOKEN (retry and close: council only).
- *   The board owner's sign-in also signs unhold, close and retry, so a hold reaches the board without a token
+ *   The board owner's sign-in also signs unhold, close, retry and correct, so a hold reaches the board without a token
  * @example POST /api/work/ckx123/retry {"aar":"COUNCIL/logs/AAR_2026-11-18_deepai-timeouts.md"}
  * @example POST /api/work/ckx123/close {"result":"https://github.com/johnair01/bars-engine/pull/872"}
  *   (close: council only; shuts a held, failed, ready or claimed ticket whose work is already done, which `done` refuses)
+ * @example POST /api/work/ckx123/correct {"result":"the line the work carries now"}
+ *   (correct: council or the board owner; rewrites a done ticket's result and keeps the replaced line under basis.corrections)
  * @example POST /api/work/ckx123/release {"result":"needs his Mac","hold":true}
  *   (`hold` with a reason: the ticket rests held with the reason kept as basis.hold, instead of going back to the deck)
  * @example POST /api/work/ckx123/done {"result":"https://github.com/wendell-britt/six-faces-council/pull/700","look":"lh-brass-look-3"}
@@ -23,27 +25,28 @@ import { isBoardOwner } from '@/lib/board/owner'
 import { isLane, laneCaller } from '@/lib/work/lanes'
 import { ticketKind } from '@/lib/work/lanes'
 import { closeTicket, moveTicket, retryTicket, unholdTicket } from '@/lib/work/queue'
+import { correctTicket } from '@/lib/work/correct'
 
 export const dynamic = 'force-dynamic'
 const NO_STORE = { 'Cache-Control': 'no-store' }
-const MOVES = new Set(['heartbeat', 'done', 'release', 'failed', 'unhold', 'retry', 'close'])
-/** The moves the board owner signs himself: the three doors a held or failed ticket waits behind. */
-const OWNER_MOVES = new Set(['unhold', 'close', 'retry'])
+const MOVES = new Set(['heartbeat', 'done', 'release', 'failed', 'unhold', 'retry', 'close', 'correct'])
+/** The moves the board owner signs himself: the doors a held, failed or done ticket waits behind. */
+const OWNER_MOVES = new Set(['unhold', 'close', 'retry', 'correct'])
 /** The name of the review that justifies a retry: a path or a link, no spaces. */
-const AAR = /^[A-Za-z0-9._:\/-]{3,300}$/
+const AAR = /^[A-Za-z0-9._:\\/-]{3,300}$/
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string; move: string }> }) {
   const { id, move } = await params
-  if (!MOVES.has(move)) return NextResponse.json({ error: 'move must be heartbeat, done, release, failed, unhold, retry or close' }, { status: 404 })
+  if (!MOVES.has(move)) return NextResponse.json({ error: 'move must be heartbeat, done, release, failed, unhold, retry, close or correct' }, { status: 404 })
   const t = await db.workTicket.findFirst({ where: { id, lane: { not: EXECUTION_LANE } }, select: { lane: true, title: true, brief: true } })
   if (!t) return NextResponse.json({ error: 'No such ticket' }, { status: 404 })
   const who = isLane(t.lane) ? laneCaller(req, t.lane) : null
-  // The owner's own sign-in opens the three doors a held or failed ticket waits behind (2026-12-02: a decision only he
+  // The owner's own sign-in opens the doors a held, failed or done ticket waits behind (2026-12-02: a decision only he
   // can answer, behind a door only a token opened). /api/work/:id/steer already lets him in the same way.
   const owner = !who && (await isBoardOwner())
   if (!who && !owner) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   if (owner && !OWNER_MOVES.has(move))
-    return NextResponse.json({ error: `the owner signs unhold, close and retry; ${move} is a worker's move and stays its lane's` }, { status: 403 })
+    return NextResponse.json({ error: `the owner signs unhold, close, retry and correct; ${move} is a worker's move and stays its lane's` }, { status: 403 })
   const b = (await req.json().catch(() => ({}))) as { result?: unknown; look?: unknown; aar?: unknown; hold?: unknown }
   const result = typeof b.result === 'string' ? b.result.slice(0, 2000) : null
   if (move === 'unhold') {
@@ -54,6 +57,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (move === 'close') {
     if (who && who !== 'council') return NextResponse.json({ error: 'close is signed by council or the board owner' }, { status: 403 })
     const c = await closeTicket(db, id, result ?? '', who ?? 'owner', new Date())
+    if (!c.ok) return NextResponse.json({ error: c.error }, { status: c.status })
+    return NextResponse.json({ ticket: { id: c.ticket.id, state: c.ticket.state, lane: c.ticket.lane, result: c.ticket.result } }, { headers: NO_STORE })
+  }
+  if (move === 'correct') {
+    if (who && who !== 'council') return NextResponse.json({ error: 'correct is signed by council or the board owner' }, { status: 403 })
+    const c = await correctTicket(db, id, result ?? '', who ?? 'owner', new Date())
     if (!c.ok) return NextResponse.json({ error: c.error }, { status: c.status })
     return NextResponse.json({ ticket: { id: c.ticket.id, state: c.ticket.state, lane: c.ticket.lane, result: c.ticket.result } }, { headers: NO_STORE })
   }
@@ -68,7 +77,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const look = typeof b.look === 'string' && /^[A-Za-z0-9._:-]{1,120}$/.test(b.look) ? b.look : null
   // Picture work ends in a look row Wendell can see (2026-11-21: DeepAI closed four tickets and posted no look because
   // none asked for one). A picture ticket is done with `look` (the board row id) or a result that says `no look:` and why.
-  if (move === 'done' && !look && ticketKind(t.title, t.brief) === 'picture' && !/\bno look:/i.test(result ?? '')) {
+  if (move === 'done' && !look && ticketKind(t.title, t.brief) === 'picture' && !/\\bno look:/i.test(result ?? '')) {
     return NextResponse.json({ error: 'a picture ticket is done with look (the board row id of the look you posted), or a result saying "no look: <why>"' }, { status: 400 })
   }
   const r = await moveTicket(db, id, who === 'lane' ? t.lane : null, move as 'done', result, new Date(), look, b.hold === true)
