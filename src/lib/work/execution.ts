@@ -218,9 +218,15 @@ export async function completeExecution(db: Db, params: { id: string; claimant: 
   if (receipt.attempt !== claim.attempts) return { ok: false as const, reason: 'receipt binds another attempt' }
   const failureClass = failureClassOf(String(receipt.outcome))
   const cancelledAnnounced = claim.cancelRequested && receipt.outcome === 'cancelled'
+  // A reconciled interrupted run ('infrastructure_error' with a recovery note) is not a verdict:
+  // the durable job goes back to queued with its attempt evidence sealed, and the next claim runs it.
+  const reconciledInterrupted = receipt.outcome === 'infrastructure_error' && receipt.recovery !== null && typeof receipt.recovery === 'object'
   const job = await db.executionJob.update({
     where: { id: claim.id },
-    data: {
+    data: reconciledInterrupted ? {
+      state: 'queued', receipt: receipt as unknown as object, failureClass,
+      claimedBy: null, leaseUntil: null, cancelRequested: false,
+    } : {
       state: 'terminal', receipt: receipt as unknown as object, failureClass,
       doneAt: now, leaseUntil: null,
       ...(cancelledAnnounced ? { cancelledAt: now } : {}),
