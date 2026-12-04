@@ -177,32 +177,47 @@ export async function retryTicket(db: Db, id: string, aar: string, by: string, n
  * claimed, done or failed ticket is left alone: its crew holds it, and the crew's own `release` gives it back. Fleet
  * by altitude, his A + C on fleet-altitude-look-1 (2026-11-13). Both the harbour page and the MCP tool come here.
  */
-export async function steerTicket(db: Db, id: string, to: string, by: string, now = new Date()) {
+export async function steerTicket(db: Db, id: string, to: string, by: string, now = new Date(), reason: string | null = null) {
   if (to !== 'hold' && !isLane(to)) return { ok: false as const, status: 400, error: `to must be hold or one of ${LANES.join(', ')}` }
   const t = await db.workTicket.findUnique({ where: { id } })
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
-  if (t.state !== 'ready' && t.state !== 'held') return { ok: false as const, status: 409, error: `The ticket is ${t.state}; only a ready or held ticket can be steered` }
+  // Every caller of steerTicket is the board owner, the council token or the tick, so a claimed ticket may be taken from
+  // its holder by force (records/fundraiser-campaign-001-steer-and-free-tokens). Done and failed tickets stay put.
+  if (t.state !== 'ready' && t.state !== 'held' && t.state !== 'claimed') return { ok: false as const, status: 409, error: `The ticket is ${t.state}; only a ready, held or claimed ticket can be steered` }
+  const forced = t.state === 'claimed'
   // A steer into a lane whose lamp is out parks the ticket for the whole dry window (five hours, or the gate he set by
   // hand) with nothing said: setLaneDry moves only the tickets already there (2026-12-02, hole 7).
   if (to !== 'hold' && (await dryLanes(db, now)).has(to))
     return { ok: false as const, status: 409, error: `The ${to} lane's lamp is out, so the ticket would wait there with nothing said. Steer it to a lit lane, or hold it.` }
-  const basis = { ...((t.basis ?? {}) as object), steered: { to, by, at: now.toISOString(), from: t.lane } }
+  const steered = { from: t.lane, to, by, at: now.toISOString(), ...(reason?.trim() ? { reason: reason.trim().slice(0, 500) } : {}), ...(forced ? { forced: true } : {}) }
+  const basis = { ...((t.basis ?? {}) as object), steered } as Prisma.InputJsonValue
+  // A forced steer clears the claim and bumps attempts: the old holder's later move no longer matches (moveTicket).
+  const bump = forced ? { attempts: ((t.attempts as number | undefined) ?? 0) + 1 } : {}
   const data: Prisma.WorkTicketUpdateInput = to === 'hold'
-    ? { state: 'held', claimedBy: null, leaseUntil: null, basis }
-    : { state: 'ready', lane: to, lanes: [to, ...t.lanes.filter(l => l !== to)], claimedBy: null, leaseUntil: null, basis }
+    ? { state: 'held', claimedBy: null, leaseUntil: null, basis, ...bump }
+    : { state: 'ready', lane: to, lanes: [to, ...t.lanes.filter(l => l !== to)], claimedBy: null, leaseUntil: null, basis, ...bump }
   const ticket = await db.workTicket.update({ where: { id }, data })
   return { ok: true as const, ticket }
 }
 
 /** A worker's move on the ticket it holds. Only the lane that holds the claim may move it. */
 export async function moveTicket(db: Db, id: string, lane: string | null, move: Move,
-                                 result: string | null, now = new Date(), look: string | null = null, hold = false) {
+                                 result: string | null, now = new Date(), look: string | null = null, hold = false,
+                                 holder: { by?: string | null; attempt?: number | null } = {}) {
   const t = await db.workTicket.findUnique({ where: { id } })
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (lane && t.lane !== lane) return { ok: false as const, status: 403, error: `This ticket is in the ${t.lane} lane` }
-  if (t.state !== 'claimed') return { ok: false as const, status: 409, error: `The ticket is ${t.state}, not claimed` }
+  // A forced steer (or the tick's rescue) took the claim away: the old holder must not overwrite what came after.
+  const steered = ((t.basis ?? {}) as { steered?: { forced?: boolean } }).steered
+  if (t.state !== 'claimed') {
+    if (steered?.forced) return { ok: false as const, status: 409, error: 'no longer yours: the ticket was steered away from its holder' }
+    return { ok: false as const, status: 409, error: `The ticket is ${t.state}, not claimed` }
+  }
+  // Re-claimed after a forced steer: a worker that names who or which attempt it was is told it is no longer the holder.
+  if (steered?.forced && ((holder.by && t.claimedBy && holder.by !== t.claimedBy) || (holder.attempt != null && holder.attempt !== t.attempts)))
+    return { ok: false as const, status: 409, error: 'no longer yours: the ticket was steered away from its holder' }
   // `look` is the board row of the look this voyage brought home (homeport FR-006); the ring reads it from the basis.
   // A ticket does not finish silently: `done` carries its result, a pull request link or a note. A pull request link
   // is also kept as `basis.draft`, which the harbour's steer card shows.

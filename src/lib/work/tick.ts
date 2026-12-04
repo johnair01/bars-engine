@@ -1,7 +1,8 @@
 import 'server-only'
 import type { PrismaClient } from '@prisma/client'
-import { dryLanes, beatLane, returnLapsed, unholdTicket, pushTicket } from './queue'
-import { LANE_WORKERS } from './lanes'
+import { dryLanes, beatLane, returnLapsed, unholdTicket, pushTicket, steerTicket } from './queue'
+import { LANE_WORKERS, FREEBB_LANE, isLane } from './lanes'
+import { EXECUTION_LANE } from './execution-fence'
 import { openWakeWindow, wakePickup } from './wake'
 import { fileStall } from './stall'
 import { ROAD_STRANDS, nextStage, stageDraft } from './stage-road'
@@ -175,10 +176,35 @@ export async function fileStage(db: PrismaClient, now: Date): Promise<string | n
   return null
 }
 
+/**
+ * Rescue stuck claims, no model: a claimed ticket whose lane lamp is dry, or whose lease has lapsed with no heartbeat, is
+ * steered (forced) to the next lit lane after its own in its `lanes` list, the reason filed on it. With no lit lane
+ * to go to it is held if its lane is dry; a lapsed ticket in a lit lane with nowhere else to go is left to returnLapsed.
+ * Runs before returnLapsed, which would otherwise take every lapsed lease first.
+ */
+export async function rescueStuckClaims(db: PrismaClient, now: Date): Promise<{ id: string; to: string; reason: string }[]> {
+  const out = await dryLanes(db, now)
+  const claimed = await db.workTicket.findMany({ where: { lane: { not: EXECUTION_LANE }, state: 'claimed' } })
+  const moved: { id: string; to: string; reason: string }[] = []
+  for (const t of claimed) {
+    const dry = out.has(t.lane)
+    const lapsed = !!t.leaseUntil && t.leaseUntil < now
+    if (!dry && !lapsed) continue
+    const reason = dry ? `lane ${t.lane} is dry` : `lease lapsed with no heartbeat in ${t.lane}`
+    const next = t.lanes.slice(t.lanes.indexOf(t.lane) + 1).find(l => isLane(l) && !out.has(l) && l !== FREEBB_LANE && l !== t.lane)
+    if (!next && !dry) continue
+    const to = next ?? 'hold'
+    const r = await steerTicket(db, t.id, to, 'tick', now, `${reason}; ${next ? `steered to ${next}` : 'no lit lane, held'}`)
+    if (r.ok) moved.push({ id: t.id, to, reason })
+  }
+  return moved
+}
+
 export type TickResult = { fired: number; ready: number; live: number; reason: string; woke?: string; unheld?: string; filed?: string }
 
 export async function tick(db: PrismaClient, opts: { now?: Date; dry?: boolean } = {}): Promise<TickResult> {
   const now = opts.now ?? new Date()
+  if (!opts.dry) await rescueStuckClaims(db, now)
   await returnLapsed(db, now)
   // The road runs every tick, not only an idle one (2026-12-01): a strand's next stage is filed when its last is done.
   const road = opts.dry ? null : await fileStage(db, now)

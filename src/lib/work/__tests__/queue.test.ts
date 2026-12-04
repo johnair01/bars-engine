@@ -135,8 +135,8 @@ describe('the queue', () => {
       await steerTicket(fakeDb(tickets), 'a', 'claude', 'owner')
       expect(tickets[0]).toMatchObject({ state: 'ready' })
     })
-    it('leaves a claimed ticket to its crew, and refuses an unknown lane or ticket', async () => {
-      const tickets = [{ id: 'c', state: 'claimed', lane: 'claude', lanes: ['claude'], basis: {} }]
+    it('refuses a done ticket, an unknown lane and an unknown ticket (a claimed one is steered by force, see steer-rescue.test.ts)', async () => {
+      const tickets = [{ id: 'c', state: 'done', lane: 'claude', lanes: ['claude'], basis: {} }]
       expect(await steerTicket(fakeDb(tickets), 'c', 'freebuff', 'owner')).toMatchObject({ ok: false, status: 409 })
       expect(tickets[0].lane).toBe('claude')
       expect(await steerTicket(fakeDb(tickets), 'c', 'nowhere', 'owner')).toMatchObject({ ok: false, status: 400 })
