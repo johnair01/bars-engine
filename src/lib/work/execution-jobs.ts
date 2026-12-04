@@ -14,12 +14,12 @@ function normalize(r: Request): Request {
 }
 
 // Internal only: caller must authenticate requester and check exact-commit grant.
-export async function submitExecution(db: PrismaClient, requester: string, input: Request) {
+export async function submitExecution(db: PrismaClient, requester: string, input: Request, originClientHash?: string) {
   if (!requester || requester.length > 256) throw new Error('invalid requester')
   const request = normalize(input)
   const fingerprint = hash(JSON.stringify(request))
   const sourceKey = 'box-execution:' + hash(JSON.stringify([requester, request.idempotencyKey]))
-  const basis = { requester, request, fingerprint }
+  const basis = { requester, request, fingerprint, ...(originClientHash ? { originClientHash } : {}) }
   // Single INSERT ON CONFLICT, not a read-then-create race.
   await db.$executeRaw`
     INSERT INTO "work_tickets" ("id","source_key","title","brief","basis","lanes","lane","state","updated_at")

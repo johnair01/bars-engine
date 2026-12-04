@@ -25,7 +25,7 @@ import { db } from '@/lib/db'
 import { executionGrant, executionTool } from '@/lib/work/execution-access'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
-import { oauthConfigured, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
+import { oauthConfigured, resourceMetadataUrl, SCOPE, SCOPE_READ, SCOPE_EXECUTION, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
 import { createHash } from 'node:crypto'
 import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
 import { closeTicket, steerTicket } from '@/lib/work/queue'
@@ -775,7 +775,7 @@ const TOOLS = [
   ...SPRITE_TOOLS,
 ]
 
-type Principal = { via: 'council-token' } | { via: 'oauth'; playerId: string; clientId: string; scope: typeof SCOPE | typeof SCOPE_READ }
+type Principal = { via: 'council-token' } | { via: 'oauth'; playerId: string; clientId: string; scope: typeof SCOPE | typeof SCOPE_READ | typeof SCOPE_EXECUTION }
 
 /** The council token and a `council` grant read and write; a `council:read` grant reads only. */
 const scopeOf = (who: Principal): string => (who.via === 'oauth' ? who.scope : SCOPE)
@@ -1453,7 +1453,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       signedInVia: who.via,
       ...(who.via === 'oauth' ? { player: who.playerId, client: who.clientId, scope: who.scope } : {}),
       deployment: process.env.VERCEL_DEPLOYMENT_ID ?? null,
-      tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(executionGrant(who) ? BOX_TOOLS : [])].map((t) => t.name),
+      tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(await executionGrant(db,who) ? BOX_TOOLS : [])].map((t) => t.name),
       protocols: [...MODERN_VERSIONS, ...PROTOCOL_VERSIONS],
       skills: [...SERVED],
     })
@@ -1514,6 +1514,8 @@ export async function POST(req: NextRequest) {
     ? (message.params as Record<string, unknown>)
     : {}
 
+  if (scopeOf(who) === SCOPE_EXECUTION && !['initialize','notifications/initialized','notifications/cancelled','ping','tools/list','tools/call'].includes(method)) return rpcError(id,-32003,'Execution-only scope',403)
+
   // A 2026-07-28 request names its version in params._meta and the MCP-Protocol-Version header; an older client
   // opened with `initialize` and sends neither in the body. One endpoint serves both eras.
   const meta = params._meta && typeof params._meta === 'object' ? (params._meta as Record<string, unknown>) : {}
@@ -1561,7 +1563,7 @@ export async function POST(req: NextRequest) {
     case 'ping': // removed in 2026-07-28; kept for older clients
       return rpcResult(id, {})
     case 'tools/list':
-      return rpcResult(id, { tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(executionGrant(who) ? BOX_TOOLS : [])], cacheScope: 'private', ttlMs: 0 })
+      return rpcResult(id, { tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(await executionGrant(db,who) ? BOX_TOOLS : [])], cacheScope: 'private', ttlMs: 0 })
     case 'tools/call': {
       const rawName = params.name
       const name = typeof rawName === 'string' ? rawName : ''

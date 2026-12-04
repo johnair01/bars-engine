@@ -9,7 +9,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getCurrentPlayer } from '@/lib/auth'
 import {
   createCode, grantsOffered, oauthConfigured, pkceChallengeValid, publicOrigin, readRequest, resolveClient, resourceUrl,
-  SCOPE, SCOPE_READ, signRequest, type AuthRequest,
+  SCOPE, SCOPE_READ, SCOPE_EXECUTION, signRequest, type AuthRequest,
 } from '@/lib/mcp-oauth'
 
 export const runtime = 'nodejs'
@@ -27,6 +27,7 @@ function page(status: number, title: string, body: string): Response {
 }
 
 type Player = NonNullable<Awaited<ReturnType<typeof getCurrentPlayer>>>
+const explicitExecution = (p: Player) => process.env.BOX_EXECUTION_ENABLED === '1' && (process.env.BOX_EXECUTION_PLAYER_IDS || '').split(',').map(x=>x.trim()).includes(p.id)
 const isAdmin = (p: Player) => p.roles?.some((r) => r.role.key === 'admin') ?? false
 
 function bounce(redirectUri: string, params: Record<string, string | undefined>): NextResponse {
@@ -57,19 +58,19 @@ export async function GET(req: NextRequest) {
     login.searchParams.set('returnTo', `${req.nextUrl.pathname}${req.nextUrl.search}`)
     return NextResponse.redirect(login, 302)
   }
-  if (!isAdmin(player))
+  if (!isAdmin(player) && !explicitExecution(player))
     return page(403, 'Admins only', `<h1>This account is not a bars-engine admin</h1><p>Signed in as <code>${esc(player.name)}</code>. The Council Board's MCP server writes to the board, so only an admin may connect to it.</p>`)
 
   // A client that asks for council:read alone is offered the read-only grant and no other.
-  const offered = grantsOffered(q.get('scope'))
+  const offered = !isAdmin(player) ? 'execution' : grantsOffered(q.get('scope'))
   const request: AuthRequest = { clientId: client.clientId, redirectUri, codeChallenge: challenge, state, resource, offered }
   const who = `<code>${esc(player.name)}</code>. It returns to <code>${esc(new URL(redirectUri).host)}</code>.`
-  const buttons = offered === 'read'
+  const buttons = offered === 'execution' ? `<button name="decision" value="approve_execution">Connect execution only</button>` : offered === 'read'
     ? `<button name="decision" value="approve_read">Connect read-only</button>`
     : `<button name="decision" value="approve">Connect (read and write)</button><button name="decision" value="approve_read">Connect read-only</button>`
   return page(200, 'Connect to the Council Board',
     `<h1>Let <code>${esc(client.name)}</code> use the Council Board?</h1>`
-    + (offered === 'read'
+    + (offered === 'execution' ? `<p>Submit approved Box jobs and read your own receipts as ${who} No Council Board access.</p>` : offered === 'read'
       ? `<p>It will only read board rows, pictures, tickets, pipeline status and live game files as ${who} It cannot post, answer, steer, close or change anything.</p>`
       : `<p>With read and write it will read and write board rows, pictures, tickets and live game files as ${who} Read-only lets it read and nothing else.</p>`)
     + `<form method="post" action="/api/mcp/oauth/authorize"><input type="hidden" name="request" value="${esc(signRequest(request, player.id))}">`
@@ -81,12 +82,15 @@ export async function POST(req: NextRequest) {
   const origin = req.headers.get('origin')
   if (origin && origin !== publicOrigin() && origin !== req.nextUrl.origin) return page(403, 'Refused', '<h1>This form came from another site</h1>')
   const player = await getCurrentPlayer()
-  if (!player || !isAdmin(player)) return page(403, 'Admins only', '<h1>Sign in as a bars-engine admin first</h1>')
+  if (!player || (!isAdmin(player) && !explicitExecution(player))) return page(403, 'Admins only', '<h1>Sign in as a bars-engine admin first</h1>')
   const form = await req.formData()
   const request = readRequest(String(form.get('request') ?? ''), player.id)
   if (!request) return page(400, 'Expired', '<h1>This page expired</h1><p>Start the connection again from Claude.</p>')
   const decision = form.get('decision')
   // The read-only grant is always allowed; the full grant only when the page that was drawn offered it.
+  if (decision === 'approve_execution' && request.offered === 'execution' && (isAdmin(player) || explicitExecution(player)))
+    return bounce(request.redirectUri, { code: createCode(request, player.id, SCOPE_EXECUTION), state: request.state })
+  if (!isAdmin(player) || request.offered === 'execution') return bounce(request.redirectUri, { error: 'access_denied', state: request.state })
   if (decision === 'approve_read')
     return bounce(request.redirectUri, { code: createCode(request, player.id, SCOPE_READ), state: request.state })
   if (decision === 'approve' && request.offered !== 'read')
