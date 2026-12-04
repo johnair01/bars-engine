@@ -43,13 +43,29 @@ export async function qualifyRegisteredInstrument(db: PrismaClient, who: Princip
 
 /** A projection, not a replacement for the original broker-sealed receipt. */
 export async function observeRegisteredQualification(db: PrismaClient, who: Principal, args: Record<string, unknown>) {
-  const result = await executionTool(db, who, 'box_status', args)
+  if (Object.keys(args).some(k => k !== 'jobId' && k !== 'since') || typeof args.jobId !== 'string' || (args.since !== undefined && (typeof args.since !== 'string' || !/^[a-f0-9]{64}$/.test(args.since)))) throw new Error('Invalid observation fields')
+  const result = await executionTool(db, who, 'box_status', { jobId: args.jobId })
   if (!('jobId' in result) || !('receipt' in result)) throw new Error('Invalid job result')
   const receipt = result.receipt
-  return { jobId: result.jobId, state: result.state, attempts: result.attempts,
+  const packet = { jobId: result.jobId, state: result.state, attempts: result.attempts,
     receipt: receipt ? { outcome: receipt.outcome, commit: receipt.commit, receiptSha256: receipt.receiptSha256,
       cleanupConfirmed: receipt.cleanupConfirmed, backend: receipt.backend, exitCode: receipt.exitCode } : null,
     logsAvailable: result.logsAvailable, expand: 'box_status on full gateway',
     scope: 'execution receipt projection; not instrument activation',
     next: result.state === 'held' ? 'reconcile' : result.state === 'ready' || result.state === 'claimed' ? 'observe' : receipt ? 'verify_full_receipt' : 'inspect_full_status' }
+  return qualificationCheckpoint(packet, args.since as string | undefined)
+}
+
+/** Hash the exact projected snapshot; no cache lookup can bypass the live ownership check. */
+export function qualificationCheckpoint(packet: Record<string, unknown>, since?: string) {
+  const canonical = (value: unknown): string => {
+    if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']'
+    if (value !== null && typeof value === 'object') {
+      const record = value as Record<string, unknown>
+      return '{' + Object.keys(record).filter(k => record[k] !== undefined).sort().map(k => JSON.stringify(k) + ':' + canonical(record[k])).join(',') + '}'
+    }
+    return JSON.stringify(value) ?? 'null'
+  }
+  const checkpoint = createHash('sha256').update(canonical(packet)).digest('hex')
+  return since === checkpoint ? { checkpoint, unchanged: true } : { checkpoint, unchanged: false, packet }
 }
