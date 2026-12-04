@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 [[ $(id -u) != 0 ]] || { echo 'Run as unprivileged development user'; exit 1; }
-revision=dc0c0e40db37c69ee80e466bff9e37a8569f0807
+revision=${1:?Supply exact candidate commit}
+[[ "$revision" =~ ^[a-f0-9]{40}$ ]] || exit 2
 umask 077
 state="$HOME/.cache/bars-compiler-census"
 mkdir -p "$state"
@@ -35,7 +36,7 @@ ulimit -c 0
 failed=0
 for scope in core mcp root; do
   echo "=== CENSUS $scope ==="
-  if timeout 180s env NODE_OPTIONS=--max-old-space-size=2048 node tools/foundry/box/compiler-census.cjs "$scope" > "$state/$scope.log" 2>&1; then
+  if timeout 180s env NODE_OPTIONS=--max-old-space-size=1536 node tools/foundry/box/compiler-census.cjs "$scope" > "$state/$scope.log" 2>&1; then
     echo "CENSUS_SCOPE_PASS $scope"
   else
     rc=$?
