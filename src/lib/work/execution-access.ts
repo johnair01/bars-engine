@@ -20,7 +20,7 @@ export async function executionGrant(db:Pick<PrismaClient,'playerRole'>,who:Prin
   const commits=(env.BOX_EXECUTION_APPROVED_COMMITS||'').split(',').filter(Boolean)
   if(!commits.length || commits.some(c=>! /^[a-f0-9]{40}$/.test(c))) return null
   const requester=explicit||admin ? createHash('sha256').update(JSON.stringify(['player-v1',who.playerId])).digest('hex') : legacyRequester
-  return {requester,legacyRequester,commits}
+  return {requester,legacyRequester,commits,clientHash}
 }
 export async function executionTool(db:PrismaClient,who:Principal,name:string,args:Record<string,unknown>) {
   const grant=await executionGrant(db,who)
@@ -29,7 +29,7 @@ export async function executionTool(db:PrismaClient,who:Principal,name:string,ar
   if(name==='box_exec') {
     const request=args as Parameters<typeof submitExecution>[2]
     if(!grant.commits.includes(request.commit) || !Array.isArray(request.argv) || request.argv[0]!=='python3') throw new Error('Target not approved')
-    const t=await submitExecution(db,grant.requester,request)
+    const t=await submitExecution(db,grant.requester,request,grant.clientHash)
     return {jobId:t.id,state:t.state}
   }
   if(!['box_status','box_logs'].includes(name) || typeof args.jobId!=='string') throw new Error('Invalid execution query')
