@@ -59,7 +59,7 @@ export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
 const SERVER_NAME = 'council-board'
-const SERVER_VERSION = '1.11.0'
+const SERVER_VERSION = '1.12.0'
 const MAX_LIVE_FILES = 50
 /** 2026-07-28 is stateless: each request names its version in `_meta`. The older three still open with `initialize`. */
 const MODERN_VERSIONS = ['2026-07-28']
@@ -376,6 +376,18 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: { lane: { type: 'string' }, state: { type: 'string' } },
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'get_ticket',
+    title: 'Read one work ticket',
+    description: 'Read one work ticket whole by id (from list_tickets): its full brief, basis, lane, lanes, state, claimedBy, '
+      + 'leaseUntil, attempts, result, createdAt and doneAt. Read-only. An unknown id answers not found.',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' } },
+      required: ['id'],
     },
     annotations: { readOnlyHint: true },
   },
@@ -1150,8 +1162,17 @@ async function listTickets(args: Record<string, unknown>): Promise<ToolResult> {
   const lane = typeof args.lane === 'string' && args.lane ? args.lane : undefined
   const state = typeof args.state === 'string' && args.state ? args.state : undefined
   const tickets = await db.workTicket.findMany({ where: { AND: [{ lane, state }, { lane: { not: EXECUTION_LANE } }] }, orderBy: { createdAt: 'desc' }, take: 100,
-    select: { id: true, title: true, lane: true, lanes: true, state: true, claimedBy: true, attempts: true, result: true, createdAt: true } })
-  return ok({ board: 'council', tickets })
+    select: { id: true, title: true, brief: true, lane: true, lanes: true, state: true, claimedBy: true, attempts: true, result: true, createdAt: true } })
+  return ok({ board: 'council', tickets: tickets.map(({ brief, ...t }) => ({ ...t, briefPreview: typeof brief === 'string' ? brief.slice(0, 300) : '' })) })
+}
+
+async function getTicket(args: Record<string, unknown>): Promise<ToolResult> {
+  if (typeof args.id !== 'string' || !args.id) return bad('get_ticket needs id')
+  const t = await db.workTicket.findUnique({ where: { id: args.id },
+    select: { id: true, title: true, brief: true, basis: true, lane: true, lanes: true, state: true, claimedBy: true, leaseUntil: true, attempts: true, result: true, createdAt: true, doneAt: true } })
+  // The execution lane stays hidden, as in list_tickets.
+  if (!t || t.lane === EXECUTION_LANE) return bad(`ticket ${args.id} not found`)
+  return ok({ board: 'council', ticket: t })
 }
 
 async function steerTool(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1428,6 +1449,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'list_pictures') return listPicturesTool(args)
   if (name === 'post_board_docs') return postBoardDocs(args)
   if (name === 'list_tickets') return listTickets(args)
+  if (name === 'get_ticket') return getTicket(args)
   if (name === 'steer_ticket') return steerTool(args)
   if (name === 'farm_world_change' || name === 'farm_world_read') return farmWorldTool(name, args)
   if (name === 'close_ticket') return closeTool(args)
@@ -1525,7 +1547,7 @@ async function lookTool(name: string, args: Record<string, unknown>, params: Rec
  * @route POST /api/mcp
  * @entity SYSTEM
  * @description The Council Board's MCP server, Streamable HTTP with JSON answers: post_rows, read_rows, put_picture,
- *   find_records, read_picture, list_pictures, post_board_docs, read_answers, list_open, check_visible, list_tickets, post_ticket, steer_ticket, close_ticket, put_content,
+ *   find_records, read_picture, list_pictures, post_board_docs, read_answers, list_open, check_visible, list_tickets, get_ticket, post_ticket, steer_ticket, close_ticket, put_content,
  *   close_read, close_say, farm_world_change, farm_world_read, whoami, the look card (show_look, answer_look, ask_look; resources/read draws it), the live game files (put_live_files, read_live_file,
  *   list_live_files, revert_live_file, remove_live_file), and the pipeline door's nine (pipeline_status, pipeline_next, loop_checks,
  *   asset_brief, asset_verify, canon_lookup, ontology_profile, mechanic_eval, faces_lens), shaman_intake, and the
