@@ -7,5 +7,5 @@
 - [x] T005 Workshop fixture and vitest suite (22 tests)
 - [ ] T006 Gateway read tools
 - [ ] T007 Playable fixture page
-- [ ] T008 Garden and Lantern adapters, cross-surface test
+- [x] T008 Garden and Lantern adapters, cross-surface test
 - [ ] T009 Cultivation Cardcraft pass
