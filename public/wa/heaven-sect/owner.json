@@ -1,0 +1,6 @@
+{
+  "map": "heaven-sect-court",
+  "owner": "generator",
+  "why": "A sealed world: gen_sect.py is its only author, so it carries no .wam and the client cannot redraw it (wa-world-door-intake-1, answer C, 2026-11-23).",
+  "generator": "gen_sect.py"
+}

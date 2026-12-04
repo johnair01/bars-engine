@@ -81,7 +81,7 @@ function reskin(grey) {
   const skin = {
     terrace: [mat('t-side', t.slate), mat('t-side', t.slate), mat('t-top', t.flag)], // a terrace: rough slate walls, flagstone top
     stair: [mat('stair', t.limestone)], landing: [mat('landing', t.flag)], causeway: [mat('landing', t.flag)],
-    ramp: [mat('ramp', t.flag)], parapet: [mat('plaster', t.plaster)], wall: [mat('plaster', t.plaster)],
+    ramp: [mat('ramp', t.flag)], parapet: [mat('plaster', t.plaster)], kerb: [mat('kerb', t.limestone, { color: 0xe6dfe3 })], kerb_post: [mat('kpost', t.limestone, { color: 0xf0eaee })], wall: [mat('plaster', t.plaster)],
     obstacle: [mat('obst', t.limestone, { color: 0xf2ecef })], plinth: [mat('marble', t.marble)], arena_floor: [mat('arena', t.arena)],
     gate_post: [mat('gpost', t.limestone, { color: 0xeee6ea })], lantern: [mat('lantern', t.limestone)], tree_trunk: [mat('bark', t.bark)],
   };
@@ -360,11 +360,11 @@ function banners(map) {
   // [parapet id, x positions, side]: banners hang down the terrace wall on the arena side, from the parapet's top
   const rows = [['p-north-s1', [-13, -8], 1], ['p-north-s2', [8, 13], 1], ['p-still-s1', [-38, -33, -28], 1], ['p-trav-s1', [19, 25], 1], ['p-S2-s', [-12, -8], 1], ['p-S3-s', [8, 12], 1]];
   for (const [pid, xs, side] of rows) {
-    const s = id(pid); if (!s) continue; const z = side > 0 ? s.z1 + 0.03 : s.z0 - 0.03, top = s.y1 - 0.3;
+    const s = id(pid); if (!s) continue; const isKerb = s.role === 'kerb', sy1 = s.y1 ?? s.top; const z = side > 0 ? s.z1 + 0.03 : s.z0 - 0.03, top = sy1 - (isKerb ? 0 : 0.3);
     for (const x of xs) { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 2.3), face); m.position.set(x, top - 1.15, z); if (side < 0) m.rotation.y = Math.PI; m.userData.decor = true; grp.add(m); }
     // stone lanterns on the parapet's top (on its coping), one between each pair of banners
-    for (let i = 0; i < xs.length; i++) { const x = xs[i] + (i + 1 < xs.length ? (xs[i + 1] - xs[i]) / 2 : 2.5), zc = (s.z0 + s.z1) / 2; if (x < s.x0 + 0.4 || x > s.x1 - 0.4) continue;
-      const L = bigLantern(x, s.y1 + 0.22, zc, 1.1); L.userData.decor = true; grp.add(L); } // round 6 (gap 4): chunky lanterns, knee to waist high
+    for (let i = 0; i < xs.length && !isKerb; i++) { const x = xs[i] + (i + 1 < xs.length ? (xs[i + 1] - xs[i]) / 2 : 2.5), zc = (s.z0 + s.z1) / 2; if (x < s.x0 + 0.4 || x > s.x1 - 0.4) continue;
+      const L = bigLantern(x, sy1 + 0.22, zc, 1.1); L.userData.decor = true; grp.add(L); } // round 6 (gap 4): chunky lanterns, knee to waist high
   }
   return grp;
 }
