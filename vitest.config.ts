@@ -102,6 +102,7 @@ export default defineConfig({
       'src/app/api/board/saves/__tests__/route-voice.test.ts',
       'src/lib/board/__tests__/rows.test.ts',
       'src/lib/board/__tests__/author.test.ts',
+      'src/lib/board/__tests__/bar-trace.test.ts',
       'src/lib/board/__tests__/edges.test.ts',
       'src/lib/work/__tests__/contract.test.ts',
       'src/lib/board/__tests__/find-docs.test.ts',
