@@ -125,7 +125,7 @@ describe('submission and the drawer', () => {
     const db = fakeDb() as never
     await submitExecution(db, { principal: 't', raw: REQUEST, now: now() })
     const claim = await claimNextExecution(db, { claimant: 'bars-exec@box', now: now() }) as { id: string; attempts: number }
-    const streams = { stdout: { text: 'hello', total: 5, capturedBytes: 5, truncated: false, sha256: 'b'.repeat(64) } }
+    const streams = { stdout: { text: 'hello', bytes: 5, capturedBytes: 5, truncated: false, sha256: 'b'.repeat(64) } }
     const receipt = validateReceipt({
       outcome: 'succeeded', exitCode: 0, cleanupConfirmed: true,
       jobId: claim.id, claimant: 'bars-exec@box', attempt: claim.attempts,
@@ -163,7 +163,7 @@ describe('submission and the drawer', () => {
       receipt: validateReceipt({
         outcome: 'succeeded', exitCode: 0, cleanupConfirmed: true, jobId: claim.id, claimant: 'bars-exec@box',
         attempt: claim.attempts, receiptSha256: 'd'.repeat(64),
-        streams: { stdout: { text, total: 40, capturedBytes: 40, truncated: false, sha256: 'b'.repeat(64) } },
+        streams: { stdout: { text, bytes: 40, capturedBytes: 40, truncated: false, sha256: 'b'.repeat(64) } },
       }),
     })
     const first = await executionLogs(db, { id: claim.id, stream: 'stdout', offset: 0, limit: 10 })

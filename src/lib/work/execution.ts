@@ -268,7 +268,7 @@ export function validateStreams(raw: unknown) {
     const stream = st as Record<string, unknown>
     if (typeof stream.text !== 'string') bad(`invalid ${name} stream text`)
     if (stream.text.length > STREAM_CAPTURE_LIMIT) bad("bounded stream prefix exceeded; carry no more than the broker's capture limit")
-    if (typeof stream.total !== 'number' || stream.total < 0) bad(`invalid ${name} stream total`)
+    if (typeof stream.bytes !== 'number' || stream.bytes < 0) bad(`invalid ${name} stream size`)
     if (typeof stream.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(stream.sha256 as string)) bad(`invalid ${name} stream digest`)
   }
   return s
@@ -318,7 +318,7 @@ export async function executionLogs(db: Db, params: { id: string; stream: 'stdou
   const text = stream.text as string
   const to = Math.min(params.offset + params.limit, text.length)
   return {
-    text: text.slice(params.offset, to), total: stream.total as number,
+    text: text.slice(params.offset, to), total: stream.bytes as number,
     sha256: stream.sha256 as string,
     truncated: stream.truncated === true,
     capturedBytes: typeof stream.capturedBytes === 'number' ? stream.capturedBytes : text.length,
