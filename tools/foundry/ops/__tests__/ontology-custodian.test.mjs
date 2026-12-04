@@ -4,6 +4,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {generateKeyPairSync,sign} from 'node:crypto'
+import {spawnSync} from 'node:child_process'
+import {fileURLToPath} from 'node:url'
 import {canonicalJson,sha256Hex,sealReceipt} from '../lib/receipt.mjs'
 import {adopt,provisionOperation,readActive} from '../lib/adoption.mjs'
 import {executeOntology} from '../lib/ontology-custodian.mjs'
@@ -22,4 +24,5 @@ test('stale revision refuses',t=>{const root=fixture(t);install(root);assert.equ
 test('expired release refuses',t=>{const root=fixture(t);install(root);assert.equal(run(root,{nowMs:2000}).verdict,'refused')})
 test('corrupt artifact refuses',t=>{const root=fixture(t);install(root);fs.writeFileSync(path.join(root,op,hash+'.blob'),'corrupt');assert.equal(run(root).verdict,'refused')})
 test('locked adoption refuses without clearing lock',t=>{const root=fixture(t);install(root);const lock=path.join(root,op,'adoption.lock');fs.writeFileSync(lock,'fixture');assert.equal(run(root).verdict,'refused');assert.ok(fs.existsSync(lock))})
-test('actual fixed child never grants authority or changes adoption',t=>{const root=fixture(t);install(root);const before=readActive(root,op,policy);const r=run(root);assert.ok(['refused','fail'].includes(r.verdict));assert.equal(r.authorityGranted,false);assert.deepEqual(r,sealReceipt(r));assert.deepEqual(readActive(root,op,policy),before)})
+test('invalid approval signature is refused before adoption',t=>{const root=fixture(t);const before=readActive(root,op,policy);const release=envelope();release.approval=release.verification;assert.equal(adopt(root,release,bytes,policy,now).verdict,'refused');assert.deepEqual(readActive(root,op,policy),before)})
+test('dispatcher matches real isolated child dependency refusal and preserves state',t=>{const root=fixture(t);install(root);const before=readActive(root,op,policy);const handler=fileURLToPath(new URL('../../ontology/handler.py',import.meta.url));const child=spawnSync('/usr/bin/python3',['-I',handler],{input:bytes,encoding:'utf8',env:{PATH:'/usr/bin:/bin',LANG:'C',HOME:'/nonexistent'},cwd:'/tmp'});assert.equal(child.status,0);const observation=JSON.parse(child.stdout);if(!['dependency-unavailable','dependency-version'].includes(observation.reason)){t.skip('isolated interpreter has candidate dependencies; positive execution requires a valid fixture');return}const r=run(root);assert.equal(r.verdict,'refused');assert.equal(r.reason,observation.reason);assert.equal(r.authorityGranted,false);assert.deepEqual(r,sealReceipt(r));assert.deepEqual(r,run(root));assert.deepEqual(readActive(root,op,policy),before)})
