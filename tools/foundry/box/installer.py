@@ -3,6 +3,7 @@ import json, os, re, subprocess, tempfile
 from pathlib import Path
 
 OPERATIONS = {
+    "host-readiness-001": ("tools/foundry/box/host_readiness.py", "tools/foundry/box/test_host_readiness.py"),
     "inventory-001": ("tools/foundry/ops/inventory.mjs", "tools/foundry/ops/__tests__/inventory.test.mjs"),
     "instrument-use": ("tools/foundry/ops/instrument_receipt.py", "tools/foundry/ops/test_instrument_receipt.py"),
 }
@@ -30,7 +31,9 @@ def stage(name, commit, approvals, mirror, root, run=subprocess.run):
                 raise ValueError("unsafe entry")
         if cmd(["/usr/bin/git", "status", "--porcelain", "--untracked-files=all"], checkout).stdout:
             raise ValueError("dirty checkout")
-        if name == "instrument-use":
+        if name == "host-readiness-001":
+            cmd(["/usr/bin/python3", "-I", "-B", "-m", "unittest", "discover", "-s", str(checkout/"tools/foundry/box"), "-p", "test_host_readiness.py", "-v"], checkout)
+        elif name == "instrument-use":
             ops = checkout/"tools/foundry/ops"
             for filename in ("instrument_use.py", "instrument_adapter.py", "test_instrument_use.py", "test_instrument_adapter.py"):
                 p = ops/filename
