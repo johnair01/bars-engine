@@ -1,3 +1,5 @@
+import { reviewedBibleAssociation } from '@/lib/board/foundry-bible-backfill'
+import { registerReviewedStoredReference } from '@/lib/board/foundry-stored-registration'
 /**
  * The Council Board's MCP server (six-faces-council docs/mcp-board.md).
  *
@@ -204,6 +206,18 @@ const TOOLS = [
       required: ['docId', 'sha'],
     },
     annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'register_existing_bible_reference',
+    title: 'Register an existing reviewed Bible original',
+    description: 'Resolve one known Bible sheet from the pinned migration inventory. Defaults to dry run; false registers through the private Foundry evidence service. Requires Council write authority. No arbitrary source or approval arguments.',
+    inputSchema: {
+      type: 'object',
+      properties: { sheetId: { type: 'string' }, dryRun: { type: 'boolean', default: true } },
+      required: ['sheetId'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
     name: 'publish_research_image',
@@ -1000,6 +1014,17 @@ async function listResearchImages(args: Record<string, unknown>): Promise<ToolRe
   return ok({ references: matches.slice(0, limit), nextOffset: matches.length > limit ? offset + limit : null })
 }
 
+async function registerExistingBibleReference(args: Record<string, unknown>): Promise<ToolResult> {
+  if (Object.keys(args).some(k => k !== 'sheetId' && k !== 'dryRun') ||
+      typeof args.sheetId !== 'string' ||
+      (args.dryRun !== undefined && typeof args.dryRun !== 'boolean')) return bad('Supply a reviewed sheet ID and optional boolean dryRun.')
+  try {
+    return ok(await registerReviewedStoredReference(reviewedBibleAssociation(args.sheetId), args.dryRun !== false))
+  } catch (error) {
+    return bad(error instanceof Error ? error.message : 'Stored reference registration refused.')
+  }
+}
+
 async function publishResearchImage(args: Record<string, unknown>): Promise<ToolResult> {
   try {
     const { bytes, fileId } = await readFoundryAttachment(args.file)
@@ -1374,6 +1399,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'search_research') return searchResearch(args)
   if (name === 'list_research_references') return listResearchImages(args)
   if (name === 'read_research_model') return readResearchModel(args)
+  if (name === 'register_existing_bible_reference') return registerExistingBibleReference(args)
   if (name === 'publish_research_image') return publishResearchImage(args)
   if (name === 'read_rows') return readRows(args)
   if (name === 'find_records') return findRecords(args)
