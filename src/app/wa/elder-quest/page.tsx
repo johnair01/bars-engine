@@ -135,6 +135,8 @@ export default function ElderQuestPanel() {
   const close = () => {
     // Back to the map with no navigation away (FR-002). The co-website frame's
     // own close control works too; this is the in-panel way.
+    // The same-origin 3D village wrapper may host this panel too.
+    if (window.parent !== window) window.parent.postMessage({ source: 'ebq-panel', type: 'close' }, window.location.origin)
     try { (window as unknown as { WA?: { nav?: { closeCoWebSite?: () => void } } }).WA?.nav?.closeCoWebSite?.() } catch { /* no WA here */ }
     try { window.close() } catch { /* a tab a script did not open */ }
   }
