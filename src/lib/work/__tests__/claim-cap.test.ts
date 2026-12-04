@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { claimTicket } from '../queue'
-import { CAP_LIVE_MS, LANE_WORKERS, LEASE_MS } from '../lanes'
+import { CAP_LIVE_MS, FREEBB_LEASE_MS, LANE_WORKERS, LEASE_MS, lanePullRefusal, leaseMs } from '../lanes'
 
 const now = new Date('2026-11-19T00:00:00Z')
 function db(live: number) {
@@ -39,5 +39,19 @@ describe('the per-lane worker cap', () => {
   it('lets the settle pass claim a ticket only to close it, even in a full lane', async () => {
     const { db: d } = db(LANE_WORKERS + 10)
     expect(await claimTicket(d, 'claude', 'settle', now, 'x')).toMatchObject({ id: 't1' })
+  })
+})
+
+describe('the Freebuff lane is its own', () => {
+  it('holds its claim four hours, and six in every other lane', () => {
+    expect(FREEBB_LEASE_MS).toBe(4 * 60 * 60 * 1000)
+    expect(leaseMs('freebuff')).toBe(FREEBB_LEASE_MS)
+    expect(leaseMs('claude')).toBe(LEASE_MS)
+  })
+  it('is pulled only by its own environment, never by the council token', () => {
+    expect(lanePullRefusal('freebuff', 'council') ?? '').toMatch(/^The freebuff lane is pulled only from Freebuff itself/)
+    expect(lanePullRefusal('freebuff', 'lane')).toBeNull()
+    expect(lanePullRefusal('claude', 'council')).toBeNull()
+    expect(lanePullRefusal('deepai', 'council')).toBeNull()
   })
 })

@@ -199,7 +199,7 @@ export async function listOpen(limit: number) {
   heads.push(...settledRecords.filter((h) =>
     h.collection === 'records' && h.kind === 'resolved' && (h.name ?? '').startsWith('questions/')))
   const ready = await db.workTicket.findMany({
-    where: { state: 'ready' }, orderBy: { createdAt: 'asc' },
+    where: { lane: { not: 'box-execution' }, state: 'ready' }, orderBy: { createdAt: 'asc' },
     select: { sourceKey: true, title: true, brief: true, lane: true, lanes: true, createdAt: true },
   }).catch((e: unknown) => {
     failed.push({ read: 'work_tickets', detail: why(e) })

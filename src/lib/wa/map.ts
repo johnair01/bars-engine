@@ -21,6 +21,30 @@ export type MapDetails = {
   contactPage: null
   opidLogoutRedirectUrl: null
   editable: boolean
+  /** Guest-only switches WorkAdventure reads before the sign-in, picker, camera and tour screens. */
+  provideDefaultWokaName?: 'fix-plus-random-numbers'
+  defaultWokaName?: string
+  skipCameraPage?: boolean
+  metadata?: { enableTutorial: boolean }
+}
+
+/**
+ * Wendell, 2026-12-01 (board row sprite-dojo-guest-walk-look-1, answer A): a guest reaches the court in two steps.
+ * A guest is a visitor with no userId, or one that matches no Player. They get a fixed name, no camera page and no
+ * tour; a signed-in player gets none of these, so their saved sheet and name stand. To undo: stop passing `guest`.
+ */
+export const GUEST_WOKA_NAME = 'Guest'
+
+function guestSwitches(): Pick<
+  MapDetails,
+  'provideDefaultWokaName' | 'defaultWokaName' | 'skipCameraPage' | 'metadata'
+> {
+  return {
+    provideDefaultWokaName: 'fix-plus-random-numbers',
+    defaultWokaName: GUEST_WOKA_NAME,
+    skipCameraPage: true,
+    metadata: { enableTutorial: false },
+  }
 }
 
 function roomNameFromPath(value: string): string {
@@ -38,7 +62,12 @@ function mapFromRelativePath(relative: string): Pick<MapDetails, 'mapUrl' | 'wam
   return null
 }
 
-export function resolveMapForPlayUri(playUri: string, editable: boolean): MapDetails {
+export function resolveMapForPlayUri(
+  playUri: string,
+  editable: boolean,
+  guest = false,
+): MapDetails {
+  const extra = guest ? guestSwitches() : {}
   let pathname = ''
   try {
     pathname = new URL(playUri).pathname
@@ -60,6 +89,7 @@ export function resolveMapForPlayUri(playUri: string, editable: boolean): MapDet
         contactPage: null,
         opidLogoutRedirectUrl: null,
         editable,
+        ...extra,
       }
     }
   }
@@ -72,5 +102,6 @@ export function resolveMapForPlayUri(playUri: string, editable: boolean): MapDet
     contactPage: null,
     opidLogoutRedirectUrl: null,
     editable,
+    ...extra,
   }
 }
