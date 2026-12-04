@@ -66,10 +66,9 @@ describe('the two givers on the Heaven Sect court', () => {
     }
   })
 
-  it('quotes the book task the script shows exactly as the parse holds it', () => {
-    const walk = bookQuest('forest-walk') as ShapedQuest
+  it('quotes the campaign task the script shows exactly as the parse holds it', () => {
+    // The Forest Walk and the other quests are Calrunian cards now (giver-cards.test.ts); Move It has no card yet.
     const camp = bookQuest('gather-resources') as ShapedCampaign
-    expect(script).toContain(`task: '${walk.tasks[0]}'`)
     expect(script).toContain(`task: '${camp.weeks[1].task}'`)
   })
 

@@ -173,7 +173,17 @@ def rail(id, x0, z0, x1, z1, top):
 rail('p-still-s1', -42, -8.3, -24, -8, H); rail('p-still-s2', -20, -8.3, -16, -8, H)
 rail('p-still-e', -16.3, -18, -16, -8, H)
 # north terrace
-rail('p-north-s1', -16, -22.3, GS[0] - 0.4, -22, NT); rail('p-north-s2', GS[1] + 0.4, -22.3, 16, -22, NT)
+# map 1.5.0 (his B on efx-bible-v1-parapet-q-2, Bible v1.0): the south edge, which a viewer in the arena must see over, is a two-riser kerb
+# (0.34 m) with stone posts, not a 1 m parapet. The posts stand 0.6 m apart, under the 0.7 m capsule, so nobody steps through the gaps.
+KERB_H, POST_W, POST_H, POST_PITCH = 2 * RISER, 0.5, 0.9, 1.1
+def kerb(id, x0, x1, z0, z1):
+    slab(id, x0, z0, x1, z1, NT + KERB_H, 'kerb', base=0.0)
+    n = max(1, round((x1 - x0 - POST_W) / POST_PITCH))
+    zc = (z0 + z1) / 2
+    for i in range(n + 1):
+        xc = x0 + POST_W / 2 + i * (x1 - x0 - POST_W) / n
+        blocker(f'{id}-post{i}', round(xc - POST_W / 2, 4), round(zc - POST_W / 2, 4), round(xc + POST_W / 2, 4), round(zc + POST_W / 2, 4), 0.0, round(NT + POST_H, 4), 'kerb_post')
+kerb('p-north-s1', -16, GS[0] - 0.4, -22.4, -22.0); kerb('p-north-s2', GS[1] + 0.4, 16, -22.4, -22.0)
 # map 1.4.0: S5 now tops out at z -19.04, so the middle of the terrace stands 2.96 m proud of the wings; these rails guard its sides
 NC = sorted((GATE_STAIR_TOP, -22.0))
 rail('p-north-cw', GS[0] - 0.3, NC[0], GS[0], NC[1], NT); rail('p-north-ce', GS[1], NC[0], GS[1] + 0.3, NC[1], NT)
@@ -313,7 +323,7 @@ CAMERAS = [
 
 doc = {
     'id': 'bare-mountain-proving-grounds',
-    'version': '1.4.0',
+    'version': '1.5.0',
     'bible': 'Calrunian Environment Art Bible v0.10',
     'status': 'greybox map; validated by validate.mjs, see report.json',
     'supersedes': 'bare_mountain_draft.json 0.1 (draft_unvalidated); map 1.0.0 (its camera stops failed the Bible v0.10 stop rule: seven moved)',

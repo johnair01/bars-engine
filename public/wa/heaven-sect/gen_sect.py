@@ -64,6 +64,15 @@ def motes_sheet():
     return im
 
 
+def questmark_sheet():
+    """The Elder's quest mark: one gold mark on nothing, drawn to float a square above her (FR-007).
+    It carries a text label in the script's action message, and respects reduced motion by never animating."""
+    im = Image.new('RGBA', (SP, SP), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    d.ellipse([8, 4, 24, 20], outline=(255, 190, 70, 255), width=3)
+    d.line([16, 20, 16, 27], fill=(255, 190, 70, 255), width=3)
+    return im
+
+
 def desks_sheet():
     """One desk, two 16 px tiles wide: a wooden top with a sheet of paper and a lamp. The name plate is a plaque drawn beside it."""
     im = Image.new('RGBA', (SP * 2, SP), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
@@ -74,7 +83,7 @@ def desks_sheet():
     return im
 
 
-SHEET_DRAWN = {'@motes': motes_sheet, '@desks': desks_sheet}
+SHEET_DRAWN = {'@motes': motes_sheet, '@desks': desks_sheet, '@questmark': questmark_sheet}
 for name, rel in BASE['sheets'].items():
     im = SHEET_DRAWN[rel]() if rel in SHEET_DRAWN else Image.open(os.path.join(HERE, rel)).convert('RGBA')
     sp, k = (T, 1) if name in BASE.get('native_sheets', []) + LEVEL.get('native_sheets', []) else (SP, K)   # a native sheet is already drawn at 32 px (the sect looks)
@@ -98,7 +107,13 @@ for name, rel in BASE['sheets'].items():
 
 # ---- plaques: every room and exit label drawn as a wooden board, one tile high ----
 PQ = BASE['plaque']
-font = ImageFont.truetype(PQ['font'], PQ['px'])
+# The kit names the box's font; a checkout on another machine uses SECT_FONT or the platform's bold sans, so the
+# generator still runs where the map is edited rather than only where the box lives.
+_font = os.environ.get('SECT_FONT') or PQ['font']
+if not os.path.exists(_font):
+    for alt in ('/System/Library/Fonts/Supplemental/Arial Bold.ttf',):
+        if os.path.exists(alt): _font = alt; break
+font = ImageFont.truetype(_font, PQ['px'])
 
 
 def plaque_img(text):
@@ -148,7 +163,7 @@ LG = lambda i: LIT_GID0 + i
 # Drawn here, not taken from the pack. One tile, four frames; the level's script hides a giver's mark once that
 # player holds the quest.
 QM_GID0, QM_FRAMES = 0, []
-if LEVEL.get('givers'):
+if LEVEL.get('givers') or LEVEL.get('quest'):   # the Elder's mark rides the same sheet as the givers'
     from PIL import ImageFilter
     gold = hex_rgb(LEVEL.get('quest_mark_gold', '#ffbe46'))
     _qm = Image.new('RGBA', (4 * T, T), (0, 0, 0, 0))
@@ -298,6 +313,13 @@ def furnish(r, ix, iy, iw, ih):
         must[f'{r["label"]}: before the dais'] = (cx, iy + 6)
     elif kind == 'circle':
         stamp(r['banner'], cx, iy)
+        Q = LEVEL.get('quest') or {}
+        if r['id'] == Q.get('elder'):
+            # The Elder stands behind her table facing her seats; her square is hers (FR-011: she is not selectable,
+            # has no player presence). The quest mark floats a square above her and the script shows or hides it.
+            stamp('shaman_elder', cx, iy + 3)
+            block(cx, iy + 3)
+            must[f'{r["label"]}: before the Elder'] = (cx, iy + 3 + 4)
         stamp('low_table', cx - 1, iy + ih // 2)
         ring = [(cx - 1, iy + ih // 2 - 1), (cx, iy + ih // 2 - 1), (cx + 1, iy + ih // 2 - 1),
                 (cx - 1, iy + ih // 2 + 1), (cx, iy + ih // 2 + 1), (cx + 1, iy + ih // 2 + 1),
@@ -518,6 +540,21 @@ for gv in LEVEL.get('givers', []):
     zones.append((gv['label'], ax, ay, aw, ah, {'role': gv['id'], 'quest': gv['quest'], 'giver': gv['giver']}))
     must[f'{gv["label"]}: before them'] = (gx, gy + 2)
 
+# ---- the Elder's quest: one action square on the walk outside her door, the mark above her (FR-006) ----
+# The square sits on the paved walk, outside the meeting zone, so standing there never joins a call.
+# Her mark joins QM_LAYERS like the givers' (layer quest-<id>), so the animated mark and the hiding
+# convention are one system (Wendell, bqp-givers-build-look-1 B).
+quest_block = LEVEL.get('quest')
+if quest_block:
+    ax, ay = quest_block['action']
+    if blocked_sq(ax, ay):
+        problems.append(f'{quest_block["elder"]} action square {ax},{ay} is blocked')
+    fill('paving', ax, ay, 1, 1)
+    zones.append(('Elder Quest', ax, ay, 1, 1, {'role': f"{quest_block['elder']}-quest"}))
+    must[f'{quest_block["elder"]} action square'] = (ax, ay)
+    qx, qy = quest_block['mark']
+    QM_LAYERS[quest_block['elder']] = [0] * N; QM_LAYERS[quest_block['elder']][I(qx, qy)] = QM_GID0
+
 # ---- the grove: a border of pine, bamboo and broad trees, open at the exits; garden pieces in the gaps ----
 ring = []
 for x in range(0, W, 2): ring += [(x, 0), (x, H - 2)]
@@ -597,6 +634,8 @@ tmj = {'compressionlevel': -1, 'height': H, 'width': W, 'infinite': False, 'orie
        'properties': [prop('mapName', LEVEL['title']), *([prop('script', FH['script'])] if FH else []),
                       prop('mapDescription', 'The Heaven Sect, first 2D map: labelled meeting rooms and doors to other maps. Art: Ninja Adventure Asset Pack (Pixel-boy and AAA), CC0.'),
                       prop('generator', f'gen_sect.py --level levels/{MAP}.json --seed {SEED}')]}
+if quest_block:
+    tmj['properties'].append(prop('script', quest_block['script']))
 # WorkAdventure reads this map differently from how Tiled draws it (floorLayer must be an Object Layer,
 # collision is a tile property, a collided start tile spawns a player in a wall). See ../wa_export.py.
 for _c in wa_apply(tmj): print('wa_export:', _c)

@@ -1,6 +1,6 @@
 {
  "map": "bare-mountain-proving-grounds",
- "version": "1.4.0",
+ "version": "1.5.0",
  "cell_m": 0.25,
  "checks": {
   "all_destinations_reachable": "pass",
@@ -186,7 +186,7 @@
    "arena_diameter_m": 24,
    "bible_arena_m": 24
   },
-  "walkable_area_m2": 5045
+  "walkable_area_m2": 5042
  },
  "routes": {
   "from_spawn_m": {
@@ -209,8 +209,8 @@
    "A-sit-2": 60.09,
    "A-sit-3": 58.54,
    "A-north-vista": 55,
-   "A-trav-kerbs": 109.63,
-   "A-summit": 110.88,
+   "A-trav-kerbs": 109.77,
+   "A-summit": 111.03,
    "A-gate": 69,
    "A-ramp-mid": 67.35
   },
@@ -401,7 +401,7 @@
    "to": "traversal",
    "kind": "stair",
    "route": "secondary",
-   "length_m": 64.63,
+   "length_m": 64.77,
    "via_used": true
   },
   {
