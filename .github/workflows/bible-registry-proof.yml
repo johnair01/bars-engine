@@ -40,4 +40,4 @@ jobs:
           path: proof/
           retention-days: 3
       - name: Investigate resolver behavior
-        run: npx --no-install vitest run src/lib/board/__tests__/foundry-stored-reference.test.ts src/lib/board/__tests__/foundry-visual-compost.test.ts
+        run: npx --no-install vitest run src/lib/board/__tests__/foundry-stored-reference.test.ts src/lib/board/__tests__/foundry-visual-compost.test.ts src/lib/board/__tests__/foundry-stored-registration.test.ts
