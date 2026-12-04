@@ -16,7 +16,7 @@ class KernelTests(unittest.TestCase):
     def test_artifact(self):
         a=ArtifactRef(**self.artifact())
         self.assertEqual(ArtifactRef.model_validate_json(a.model_dump_json()),a)
-        for patch in (dict(bytes="123"),dict(bytes=True),dict(bytes=-1),dict(sha256="bad"),dict(root=True),dict(version=2)):
+        for patch in (dict(bytes="123"),dict(bytes=True),dict(bytes=-1),dict(sha256="bad"),dict(root=True),dict(version=2),dict(version=True),dict(version=1.0),dict(version="1")):
             with self.subTest(patch=patch), self.assertRaises(ValidationError):
                 ArtifactRef(**(self.artifact() | patch))
 
