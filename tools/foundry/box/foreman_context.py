@@ -1,5 +1,6 @@
 """Model-visible projection of trusted Foreman outcomes, never an authority source."""
 import json
+import hashlib
 import re
 
 # Action, owner, blocker. Human authority is explicit, uncertainty is not permission.
@@ -15,7 +16,7 @@ OUTCOMES = {
 }
 
 def packet(undertaking, outcome, revision, evidence=None):
-    if not isinstance(undertaking, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", undertaking):
+    if not isinstance(undertaking, str) or not re.fullmatch(r"[A-Za-z0-9-]{1,100}", undertaking):
         raise ValueError("invalid undertaking")
     if not isinstance(revision, str) or not re.fullmatch(r"[a-f0-9]{40}", revision):
         raise ValueError("exact revision required")
@@ -40,3 +41,19 @@ def advance(undertakings, undertaking, gateway, expected_image, accept, publishe
     record = json.loads(undertakings.journal.path(undertaking).read_text())
     evidence = record.get("publicationKey") if outcome == "complete" and record.get("state") == "published" else None
     return packet(undertaking, outcome, record["request"]["commit"], evidence)
+
+def checkpoint(value):
+    """Content-addressed snapshot; no authority or execution side effects."""
+    canonical = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+def inherit(current, since=None):
+    """A fresh client receives the packet; an unchanged client receives only identity.
+    A changed or unknown cursor receives a full packet, never an unsafe guessed delta.
+    """
+    if since is not None and (not isinstance(since, str) or not re.fullmatch(r"[a-f0-9]{64}", since)):
+        raise ValueError("invalid checkpoint")
+    identity = checkpoint(current)
+    if since == identity:
+        return dict(checkpoint=identity, unchanged=True)
+    return dict(checkpoint=identity, unchanged=False, packet=current)
