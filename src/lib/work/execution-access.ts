@@ -5,7 +5,7 @@ import { EXECUTION_LANE } from './execution-fence'
 
 type Principal = {via:string; playerId?:string; clientId?:string; scope?:string}
 export async function executionGrant(db:Pick<PrismaClient,'playerRole'>,who:Principal, env=process.env) {
-  if(env.BOX_EXECUTION_ENABLED!=='1' || who.via!=='oauth' || who.scope!=='council' || !who.playerId || !who.clientId) return null
+  if(env.BOX_EXECUTION_ENABLED!=='1' || who.via!=='oauth' || !['council','council:execution'].includes(who.scope||'') || !who.playerId || !who.clientId) return null
   const clientHash=createHash('sha256').update(who.clientId).digest('hex')
   const legacyRequester=createHash('sha256').update(JSON.stringify([who.playerId,clientHash])).digest('hex')
   const legacy=who.playerId===env.BOX_EXECUTION_PLAYER_ID && clientHash===env.BOX_EXECUTION_CLIENT_SHA256
