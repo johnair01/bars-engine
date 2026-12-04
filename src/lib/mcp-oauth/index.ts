@@ -29,12 +29,14 @@ export const REQUEST_TTL_SECONDS = 10 * 60
 export const SCOPE = 'council'
 /** Read-only grant: the board's read tools, skills and resources, and nothing that writes. */
 export const SCOPE_READ = 'council:read'
-export const SCOPES_SUPPORTED = [SCOPE, SCOPE_READ]
-export type Grant = typeof SCOPE | typeof SCOPE_READ
+export const SCOPE_EXECUTION = 'council:execution'
+export const SCOPES_SUPPORTED = [SCOPE, SCOPE_READ, SCOPE_EXECUTION]
+export type Grant = typeof SCOPE | typeof SCOPE_READ | typeof SCOPE_EXECUTION
 
 /** What a request may be granted: `read` only when it asks for council:read alone; otherwise the person may choose either. */
-export function grantsOffered(scope: string | undefined | null): 'read' | 'both' {
+export function grantsOffered(scope: string | undefined | null): 'read' | 'both' | 'execution' {
   const asked = (scope ?? '').split(/\s+/).filter(Boolean)
+  if (asked.length === 1 && asked[0] === SCOPE_EXECUTION) return 'execution'
   if (asked.length > 0 && asked.every((x) => x === SCOPE_READ)) return 'read'
   return 'both'
 }
@@ -49,7 +51,7 @@ export const READ_ONLY_TOOLS: readonly string[] = [
   'mechanic_eval', 'faces_lens', 'shaman_intake', 'read_live_file', 'list_live_files', 'list_books', 'book_quests',
   'whoami', 'show_look', 'list_sprite_parts', 'read_sprite_part', 'compose_sprite',
 ]
-export const toolAllowedFor = (scope: string, tool: string): boolean => scope === SCOPE || READ_ONLY_TOOLS.includes(tool)
+export const toolAllowedFor = (scope: string, tool: string): boolean => scope === SCOPE || (scope === SCOPE_EXECUTION ? ['whoami','box_capabilities','box_exec','box_status','box_logs'].includes(tool) : scope === SCOPE_READ && READ_ONLY_TOOLS.includes(tool))
 
 /** The public origin. Fixed by environment so the token's audience does not move with the request's Host header. */
 export function publicOrigin(): string {
@@ -200,7 +202,7 @@ export type AuthRequest = {
   state?: string
   resource?: string
   /** The grants the consent page may offer, fixed when the page is drawn and signed into the form. */
-  offered?: 'read' | 'both'
+  offered?: 'read' | 'both' | 'execution'
 }
 
 /** A request the consent form carries from page to POST. Bound to the person looking at it, so a stolen form is useless. */
@@ -215,7 +217,7 @@ export function readRequest(token: string, playerId: string): AuthRequest | null
     clientId: String(p.clientId), redirectUri: String(p.redirectUri), codeChallenge: String(p.codeChallenge),
     state: typeof p.state === 'string' ? p.state : undefined,
     resource: typeof p.resource === 'string' ? p.resource : undefined,
-    offered: p.offered === 'read' ? 'read' : 'both',
+    offered: p.offered === 'execution' ? 'execution' : p.offered === 'read' ? 'read' : 'both',
   }
 }
 
@@ -236,7 +238,7 @@ function tokens(playerId: string, clientId: string, grant: Grant): TokenSet {
 }
 
 /** A token's grant. A token with no scope claim, or one this module does not know, is read-only. */
-const grantOf = (p: JwtPayload): Grant => (p.scope === SCOPE ? SCOPE : SCOPE_READ)
+const grantOf = (p: JwtPayload): Grant => (p.scope === SCOPE ? SCOPE : p.scope === SCOPE_EXECUTION ? SCOPE_EXECUTION : SCOPE_READ)
 
 export type Exchange = { ok: true; tokens: TokenSet } | { ok: false; error: string; description: string }
 
