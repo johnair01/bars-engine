@@ -65,19 +65,30 @@ def run_once(transport,journal,mirror,staging,approved_commits,confirm_quiescenc
             journal.acknowledge(claim['id'])
             return True
         with LeaseGuard(transport,claim) as lease:
-            with prepare_workspace(mirror,staging,request['commit'],approved_commits) as workspace:
-                if lease.lost.is_set(): raise RuntimeError('lease lost before launch')
-                argv=container_argv(request,image=IMAGE,workspace=str(workspace),job_id=name)
-                record.update(state='launching',workspace=str(workspace))
-                journal.save(claim['id'],record)
-                backend=PodmanBackend(argv,'bars-'+name)
-                def persist(outcome):
-                    record.update(state='stopping',outcome=outcome)
+            if lease.lost.is_set(): raise RuntimeError('lease lost before launch')
+            # Workspace preparation is still pre-launch: an unapproved or unmaterizable commit is a
+            # refusal with evidence, not a crash holding an unresolvable journal entry.
+            try:
+                with prepare_workspace(mirror,staging,request['commit'],approved_commits) as workspace:
+                    argv=container_argv(request,image=IMAGE,workspace=str(workspace),job_id=name)
+                    record.update(state='launching',workspace=str(workspace))
                     journal.save(claim['id'],record)
-                def cancelled():
-                    return lease.lost.is_set() or lease.cancel_requested
-                receipt=supervise(backend,timeout=request['timeout'],clock=time.monotonic,
-                    cancelled=cancelled,persist=persist)
+                    backend=PodmanBackend(argv,'bars-'+name)
+                    def persist(outcome):
+                        record.update(state='stopping',outcome=outcome)
+                        journal.save(claim['id'],record)
+                    def cancelled():
+                        return lease.lost.is_set() or lease.cancel_requested
+                    receipt=supervise(backend,timeout=request['timeout'],clock=time.monotonic,
+                        cancelled=cancelled,persist=persist)
+                    receipt=bind_receipt(receipt,job_id=claim['id'],claimant=claim['claimant'],
+                        attempt=claim['attempt'],commit=request['commit'],fingerprint=basis['fingerprint'],image=IMAGE)
+                    record.update(state='receipt',receipt=receipt)
+                    journal.save(claim['id'],record)
+            except (ValueError,OSError) as rejection:
+                reason=str(rejection)
+                receipt=seal_receipt(dict(backend='podman',outcome='failed',exitCode=None,
+                    cleanupConfirmed=True,streams={'stdout':empty(),'stderr':stream(reason)}))
                 receipt=bind_receipt(receipt,job_id=claim['id'],claimant=claim['claimant'],
                     attempt=claim['attempt'],commit=request['commit'],fingerprint=basis['fingerprint'],image=IMAGE)
                 record.update(state='receipt',receipt=receipt)
