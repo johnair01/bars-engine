@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
 const dbm = vi.hoisted(() => ({ $queryRaw: vi.fn(), workTicket: { findMany: vi.fn() } }))
-const store = vi.hoisted(() => ({ latestDoc: vi.fn() }))
+const store = vi.hoisted(() => ({ latestDoc: vi.fn(), findDocs: vi.fn() }))
 vi.mock('@/lib/db', () => ({ db: dbm }))
 vi.mock('@/lib/board/store', () => store)
 vi.mock('@/lib/board/session-write', () => ({ sessionWrite: vi.fn() }))
@@ -76,6 +76,36 @@ describe('board MCP read_answers and list_open', () => {
     expect(data.readyTickets.claude.tickets[0]).toMatchObject({ owner: 'claude', title: 'T1' })
     expect(data.readyTickets.claude.tickets[0].brief.length).toBeLessThan(700)
     expect(data.readyTickets.freebuff.count).toBe(1)
-    expect(dbm.workTicket.findMany.mock.calls[0][0].where).toEqual({ state: 'ready' })
+    expect(dbm.workTicket.findMany.mock.calls[0][0].where).toEqual({ lane: { not: 'box-execution' }, state: 'ready' })
+  })
+
+  it('find_records searches the records collection by default and read_rows offers near ids on a miss', async () => {
+    const hit = { docId: 'foundry-inheritance-001-sit-stand', title: 'Foundry Inheritance 001 — Sit / Stand', kind: 'research',
+      status: 'draft', path: 'council/research/foundry-inheritance-001-sit-stand.md', snippet: '# Foundry', score: 12 }
+    store.findDocs.mockResolvedValue([hit])
+    const found = await payload(await call('find_records', { query: 'foundry inheritance sit stand', status: 'draft' }))
+    expect(store.findDocs).toHaveBeenCalledWith('council', 'records',
+      { query: 'foundry inheritance sit stand', kind: undefined, status: 'draft', limit: undefined })
+    expect(found.data).toMatchObject({ collection: 'records', count: 1, hits: [hit] })
+
+    store.latestDoc.mockResolvedValue(null)
+    const miss = await payload(await call('read_rows', { ids: ['foundry-inheritance-001'], collection: 'records' }))
+    expect(miss.data.docs).toEqual({ 'foundry-inheritance-001': null })
+    expect(miss.data.didYouMean).toEqual({ 'foundry-inheritance-001': [hit] })
+  })
+
+  it('read_rows answers no suggestions when the id is found or nothing is near', async () => {
+    store.latestDoc.mockResolvedValue({ kind: 'research' })
+    expect((await payload(await call('read_rows', { ids: ['a'] }))).data).not.toHaveProperty('didYouMean')
+    store.latestDoc.mockResolvedValue(null)
+    store.findDocs.mockResolvedValue([])
+    expect((await payload(await call('read_rows', { ids: ['zzz'] }))).data).not.toHaveProperty('didYouMean')
+  })
+
+  it('find_records answers an error result, not a crash, when the search fails', async () => {
+    store.findDocs.mockRejectedValue(new Error('function left(text, bigint) does not exist'))
+    const body = await (await call('find_records', { query: 'sit stand' })).json()
+    expect(body.result.isError).toBe(true)
+    expect(body.result.content[0].text).toContain('find_records could not search records')
   })
 })

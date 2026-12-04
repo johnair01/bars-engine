@@ -57,9 +57,10 @@ const ALLOWED = [
   /** The asset gallery's finished crates and planned holes, built by six-faces-council council/tools/gallery_index.py. */
   /^council\/gallery\/(crates|holes)\.json$/,
   /** A quest's spec kit (2026-11-29), stored through put_content so a thread moves a quest through spec with no push
-   * access to the repo the spec lands in. pipeline_status reads it beside the callsheet. Keep in step with
+   * access to the repo the spec lands in. pipeline_status reads it beside the callsheet. The handoff is the kit's brief
+   * for the agent that picks the work up, so it travels with the same files. Keep in step with
    * six-faces-council board/push_content.py, which leaves these paths alone on a full push. */
-  /^\.specify\/specs\/[A-Za-z0-9._-]+\/(spec|plan|tasks|request|research|data-model|quickstart)\.md$/,
+  /^\.specify\/specs\/[A-Za-z0-9._-]+\/(spec|plan|tasks|request|research|data-model|quickstart|handoff)\.md$/,
 ]
 export function allowedPath(p: string): boolean {
   return !p.includes('..') && !p.includes('//') && ALLOWED.some(r => r.test(p))
