@@ -9,7 +9,7 @@ dest="/opt/bars-execution-$revision"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 base="https://raw.githubusercontent.com/johnair01/bars-engine/$revision/tools/foundry/box"
-for file in execution_contract isolation_plan execution_evidence supervisor_state execution_adapter podman_backend broker_workspace broker_receipt broker_transport broker_journal broker_recovery broker_loop broker_startup recovery_quiescence broker_service test_execution_contract test_isolation_plan test_execution_evidence test_supervisor_state test_execution_adapter test_broker_workspace test_broker_loop test_broker_startup; do
+for file in dependency_snapshot test_dependency_snapshot execution_contract isolation_plan execution_evidence supervisor_state execution_adapter podman_backend broker_workspace broker_receipt broker_transport broker_journal broker_recovery broker_loop broker_startup recovery_quiescence broker_service test_execution_contract test_isolation_plan test_execution_evidence test_supervisor_state test_execution_adapter test_broker_workspace test_broker_loop test_broker_startup; do
   curl -fsSL "$base/$file.py" -o "$work/$file.py"
 done
 curl -fsSL "$base/bars-execution-broker.service" -o "$work/bars-execution-broker.service"
