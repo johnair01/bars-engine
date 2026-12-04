@@ -31,16 +31,55 @@ class RegisteredJobTests(unittest.TestCase):
             f.write_text('{"jobs":{"x":{"runtime":"node","argv":["sh","-c","id"],"cwd":".","maxTimeout":5}}}')
             with self.assertRaises(ValueError):
                 r.load(f)
-    def test_deps_by_lock_hash(self):
+    def _seal(self, root):
+        ws = root / "ws"; ws.mkdir(); (ws / "package-lock.json").write_text("{}")
+        deps = root / "deps"; deps.mkdir()
+        base = deps / r.lock_sha256(ws); nm = base / "node_modules"; nm.mkdir(parents=True)
+        (nm / "vitest.js").write_text("ok"); (nm / "sub").mkdir(); (nm / "sub" / "a.js").write_text("a")
+        (base / "node_modules.sha256").write_text(r.tree_digest(nm))
+        return ws, deps, nm, base
+    def test_deps_by_lock_hash_sealed(self):
         with tempfile.TemporaryDirectory() as t:
-            root = Path(t).resolve()
-            ws = root / "ws"; ws.mkdir()
-            (ws / "package-lock.json").write_text("{}")
+            root = Path(t).resolve(); ws, deps, nm, _ = self._seal(root)
+            self.assertEqual(r.deps_dir(deps, ws, owner_uid=nm.stat().st_uid), nm)
+    def test_missing_provisioning_refused(self):
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t).resolve(); ws = root / "ws"; ws.mkdir(); (ws / "package-lock.json").write_text("{}")
             deps = root / "deps"; deps.mkdir()
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "no prebuilt"):
                 r.deps_dir(deps, ws)
-            (deps / r.lock_sha256(ws) / "node_modules").mkdir(parents=True)
-            self.assertEqual(r.deps_dir(deps, ws), deps / r.lock_sha256(ws) / "node_modules")
+    def test_tampered_file_refused(self):
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t).resolve(); ws, deps, nm, _ = self._seal(root)
+            (nm / "vitest.js").write_text("evil")
+            with self.assertRaisesRegex(ValueError, "digest mismatch"):
+                r.deps_dir(deps, ws, owner_uid=nm.stat().st_uid)
+    def test_added_file_symlink_missing_seal_refused(self):
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t).resolve(); ws, deps, nm, base = self._seal(root); uid = nm.stat().st_uid
+            (nm / "extra.js").write_text("x")
+            with self.assertRaisesRegex(ValueError, "digest mismatch"):
+                r.deps_dir(deps, ws, owner_uid=uid)
+            (nm / "extra.js").unlink(); (nm / "ln").symlink_to("/etc/passwd")
+            with self.assertRaises(ValueError):
+                r.deps_dir(deps, ws, owner_uid=uid)
+            (nm / "ln").unlink(); (base / "node_modules.sha256").unlink()
+            with self.assertRaisesRegex(ValueError, "digest mismatch"):
+                r.deps_dir(deps, ws, owner_uid=uid)
+    def test_wrong_owner_or_writable_refused(self):
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t).resolve(); ws, deps, nm, _ = self._seal(root); uid = nm.stat().st_uid
+            with self.assertRaisesRegex(ValueError, "sealed read-only"):
+                r.deps_dir(deps, ws, owner_uid=uid + 1)
+            nm.chmod(0o777)
+            with self.assertRaisesRegex(ValueError, "sealed read-only"):
+                r.deps_dir(deps, ws, owner_uid=uid)
+    def test_other_lockfile_gets_no_deps(self):
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t).resolve(); ws, deps, nm, _ = self._seal(root)
+            (ws / "package-lock.json").write_text('{"changed":1}')
+            with self.assertRaisesRegex(ValueError, "no prebuilt"):
+                r.deps_dir(deps, ws, owner_uid=nm.stat().st_uid)
     def test_plan_mounts_deps_read_only_for_node(self):
         with tempfile.TemporaryDirectory() as t:
             root = Path(t).resolve()

@@ -41,16 +41,19 @@ def run_once(transport,journal,mirror,staging,approved_commits,confirm_quiescenc
         node_job=match(request)
         image=node_image if node_job and node_image else IMAGE
         record.update(commit=request['commit'],fingerprint=basis['fingerprint'],image=image)
-        journal.save(claim['id'],record)
         runtime=authorize(request)
         if runtime!='python3' and not (node_image and deps_root): raise ValueError('node runtime not provisioned')
+        journal.save(claim['id'],record)
         with LeaseGuard(transport,claim) as lease:
             with prepare_workspace(mirror,staging,request['commit'],approved_commits) as workspace:
                 if lease.lost.is_set(): raise RuntimeError('lease lost before launch')
                 deps=None
                 if runtime!='python3':
                     (Path(workspace)/'node_modules').mkdir()
-                    deps=deps_dir(deps_root,workspace)
+                    try: deps=deps_dir(deps_root,workspace)
+                    except ValueError:
+                        journal.acknowledge(claim['id'])  # nothing launched: do not strand the broker on a refusal
+                        raise
                 argv=container_argv(request,image=image,workspace=str(workspace),job_id=name,**({'deps':deps} if deps else {}))
                 record.update(state='launching',workspace=str(workspace))
                 journal.save(claim['id'],record)

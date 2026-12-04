@@ -72,7 +72,31 @@ class Integration(unittest.TestCase):
             self.addCleanup(JOB['basis']['request'].update,argv=['python3','-c','print(1)'])
             with self.assertRaises(ValueError): self.run_job()
             self.assertIsNone(self.transport.receipt)
-            self.journal.acknowledge('job-1')
+            self.assertEqual(self.journal.unresolved(),[])
+    def _node_job(self):
+        from registered_jobs import load
+        job=load()['qualify-mcp-compact']
+        JOB['basis']['request']=dict(JOB['basis']['request'],argv=list(job['argv']),cwd=job['cwd'],timeout=60)
+        self.addCleanup(JOB['basis']['request'].update,argv=['python3','-c','print(1)'],cwd='.',timeout=10)
+    def test_refusal_does_not_strand_the_broker(self):
+        self._node_job()
+        with self.assertRaises(ValueError): self.run_job()
+        self.assertEqual(self.journal.unresolved(),[])
+        self.assertIsNone(self.transport.receipt)
+    def test_missing_dependencies_do_not_strand_the_broker(self):
+        self._node_job()
+        deps=self.root/'deps'; deps.mkdir()
+        with patch.object(b,'prepare_workspace',self.workspace_with_lock):
+            with self.assertRaisesRegex(ValueError,'no prebuilt'):
+                b.run_once(self.transport,self.journal,self.root,self.root,{COMMIT},node_image='localhost/node@sha256:'+'a'*64,deps_root=deps)
+        self.assertEqual(self.journal.unresolved(),[])
+        self.assertIsNone(self.transport.receipt)
+    def workspace_with_lock(self,*args):
+        @contextmanager
+        def cm():
+            ws=self.root/'wsx'; ws.mkdir(exist_ok=True); (ws/'package-lock.json').write_text('{}')
+            yield ws
+        return cm()
     def test_unapproved(self):
         with self.assertRaises(ValueError): self.run_job(set())
         self.assertIsNone(self.transport.receipt)
