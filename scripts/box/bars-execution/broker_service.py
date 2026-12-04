@@ -29,7 +29,9 @@ def main():
         import os as _pid
         def others_running():
             out=_sp.run(['pgrep','-f','[b]ridge-src/broker_service.py'],capture_output=True,text=True).stdout.split()
-            return any(int(pid)!=_pid.getpid() for pid in out)
+            hits=[pid for pid in out if int(pid)!=_pid.getpid()]
+            print('QUICKCHECK others=',hits, flush=True)
+            return bool(hits)
         if others_running():
             print('QUICKCHECK others_running=True', flush=True); return False
         from recovery_quiescence import confirm_quiescence as sealed_quiescence
