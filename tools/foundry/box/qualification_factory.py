@@ -24,8 +24,8 @@ def run(revision, suite):
     if set(manifest) != {'version', 'suites'} or manifest['version'] != 1:
         raise ValueError('invalid manifest')
     entry = manifest['suites'][suite]
-    modules, timeout = entry['modules'], entry['timeout_seconds']
-    if set(entry) != {'modules', 'timeout_seconds'} or not isinstance(modules, list) or not modules or any(not isinstance(m, str) or not re.fullmatch(r'test_[a-z0-9_]+', m) for m in modules) or len(set(modules)) != len(modules) or type(timeout) is not int or not 1 <= timeout <= 120:
+    modules, timeout, expected_count = entry['modules'], entry['timeout_seconds'], entry['expected_count']
+    if set(entry) != {'modules', 'timeout_seconds', 'expected_count'} or type(expected_count) is not int or expected_count < 1 or not isinstance(modules, list) or not modules or any(not isinstance(m, str) or not re.fullmatch(r'test_[a-z0-9_]+', m) for m in modules) or len(set(modules)) != len(modules) or type(timeout) is not int or not 1 <= timeout <= 120:
         raise ValueError('invalid suite')
     tree = git('ls-tree', '-rz', revision, '--', BOX)
     expected = []
@@ -64,7 +64,13 @@ def run(revision, suite):
             elapsed = time.monotonic()-begin
             out.seek(0); err.seek(0)
             stdout, stderr = out.read(LIMIT).decode('utf-8','replace'), err.read(LIMIT).decode('utf-8','replace')
-        return {'version':1,'revision':revision,'suite':suite,'manifest_sha256':hashlib.sha256(raw).hexdigest(),'sources':sources,'command':cmd,'python':sys.version,'platform':platform.platform(),'started_unix':started,'elapsed_seconds':elapsed,'timeout_seconds':timeout,'exit_code':proc.returncode,'classification':'timeout' if timed_out else ('passed' if proc.returncode == 0 else 'test_or_execution_failure'),'stdout':stdout,'stderr':stderr,'output_limit_bytes_per_stream':LIMIT}
+        # Accept only an untruncated standard unittest summary with the registered count.
+        # A test can print misleading output: this is qualification, not authentication.
+        summary = re.search(r'(?m)^Ran (\d+) tests? in [0-9.]+s\n\nOK\n\Z', stderr)
+        observed_count = int(summary.group(1)) if summary else None
+        complete = observed_count == expected_count and len(stdout.encode('utf-8')) < LIMIT and len(stderr.encode('utf-8')) < LIMIT
+        classification = 'timeout' if timed_out else ('test_or_execution_failure' if proc.returncode else ('passed' if complete else 'incomplete_or_unexpected_suite'))
+        return {'version':1,'revision':revision,'suite':suite,'manifest_sha256':hashlib.sha256(raw).hexdigest(),'sources':sources,'command':cmd,'python':sys.version,'platform':platform.platform(),'started_unix':started,'elapsed_seconds':elapsed,'timeout_seconds':timeout,'exit_code':proc.returncode,'expected_count':expected_count,'observed_count':observed_count,'classification':classification,'stdout':stdout,'stderr':stderr,'output_limit_bytes_per_stream':LIMIT}
 
 def main():
     p = argparse.ArgumentParser(); p.add_argument('--revision', required=True); p.add_argument('--suite', required=True); p.add_argument('--receipt', required=True)

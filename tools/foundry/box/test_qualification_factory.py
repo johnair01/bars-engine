@@ -17,7 +17,7 @@ class FactoryTests(unittest.TestCase):
         self.git('config', 'user.name', 'Fixture')
         self.git('config', 'user.email', 'fixture@example.invalid')
         (self.box/'qualification_factory.py').write_bytes(Path(factory.__file__).read_bytes())
-        manifest = {'version':1, 'suites':{'fixture':{'modules':['test_fixture'], 'timeout_seconds':2}}}
+        manifest = {'version':1, 'suites':{'fixture':{'modules':['test_fixture'], 'timeout_seconds':2, 'expected_count':1}}}
         (self.box/'qualification_suites.json').write_text(json.dumps(manifest))
         self.patch = patch.object(factory, 'ROOT', self.root)
         self.patch.start(); self.addCleanup(self.patch.stop)
@@ -46,6 +46,16 @@ class FactoryTests(unittest.TestCase):
         receipt = factory.run(sha, 'fixture')
         self.assertEqual(receipt['classification'], 'timeout')
         self.assertLess(receipt['elapsed_seconds'], 10)
+
+    def test_empty_suite_rejected(self):
+        receipt = factory.run(self.commit(''), 'fixture')
+        self.assertNotEqual(receipt['classification'], 'passed')
+
+    def test_skipped_suite_rejected(self):
+        source = 'import unittest\nclass T(unittest.TestCase):\n @unittest.skip("no")\n def test_one(self): pass\n'
+        receipt = factory.run(self.commit(source), 'fixture')
+        self.assertEqual(receipt['exit_code'], 0)
+        self.assertEqual(receipt['classification'], 'incomplete_or_unexpected_suite')
 
     def test_runner_mismatch_and_short_revision(self):
         sha = self.commit('')

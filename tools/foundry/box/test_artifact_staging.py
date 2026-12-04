@@ -1,6 +1,7 @@
 import os
 import tempfile
 import unittest
+import multiprocessing
 from pathlib import Path
 from unittest.mock import patch
 from pydantic import ValidationError
@@ -24,7 +25,8 @@ class StageTests(unittest.TestCase):
         root=Path(self.tmp.name); self.blobdir=root/'blobs'; self.blobdir.mkdir(mode=0o700)
         self.out=root/'stage'; self.out.mkdir(mode=0o700)
         self.blobs=BlobStore(self.blobdir); self.addCleanup(self.blobs.close)
-        self.registry=Registry(); self.policy=Policy()
+        self.regdir=root/'registry'; self.regdir.mkdir(mode=0o700)
+        self.registry=Registry(self.regdir); self.policy=Policy()
         self.stager=Stager(self.out,self.blobs,self.registry,self.policy,100)
         obj=self.blobs.put(b'hello'); self.digest=obj['sha256']
         self.reg=Registration(registration_id='a',sha256=self.digest,bytes=5,media_type='text/plain',source_id='src',owner='alice',provenance='fixture',policy_reference='p')
@@ -32,10 +34,12 @@ class StageTests(unittest.TestCase):
     def request(self, **changes):
         data=dict(requester='alice',job_id='job-1',revision=REV,fence=1,inputs=(StageInput(registration_id='a',destination='input.txt'),)); data.update(changes)
         return StageRequest(**data)
-    def test_staging_and_exact_replay_denied(self):
+    def test_staging_and_exact_replay(self):
         r=self.stager.stage(self.request()); self.assertEqual(r['inputs'][0]['sha256'],self.digest)
         f=self.out/'job-1'/'input.txt'; self.assertEqual(f.read_bytes(),b'hello'); self.assertEqual(f.stat().st_mode & 0o777,0o400)
-        with self.assertRaises(FileExistsError): self.stager.stage(self.request())
+        self.assertEqual(self.stager.stage(self.request()), r)
+        self.policy.allowed.clear()
+        with self.assertRaises(PermissionError): self.stager.stage(self.request())
     def test_same_digest_separate_owners(self):
         self.registry.register(self.reg.model_copy(update={'registration_id':'b','owner':'bob'}))
         with self.assertRaises(PermissionError): self.stager.stage(self.request(inputs=(StageInput(registration_id='b',destination='x'),)))
@@ -70,5 +74,36 @@ class StageTests(unittest.TestCase):
         link=self.out.parent/'link'; link.symlink_to(self.out, target_is_directory=True)
         with self.assertRaisesRegex(ValueError, 'private canonical'):
             Stager(link,self.blobs,self.registry,self.policy,100)
+    def test_registry_survives_reopen(self):
+        reopened = Registry(self.regdir)
+        self.assertEqual(reopened.get('a'), self.reg)
+        with self.assertRaises(ValueError): reopened.register(self.reg)
+
+    def test_processes_cannot_publish_same_job(self):
+        ctx = multiprocessing.get_context('fork')
+        barrier, results = ctx.Barrier(2), ctx.Queue()
+        def worker():
+            try:
+                stager = Stager(self.out, self.blobs, Registry(self.regdir), Policy(), 100)
+                barrier.wait(timeout=5)
+                stager.stage(self.request())
+                results.put('published')
+            except BaseException as exc:
+                results.put('error:' + repr(exc))
+        processes = [ctx.Process(target=worker) for _ in range(2)]
+        for p in processes: p.start()
+        for p in processes: p.join(10)
+        for p in processes:
+            if p.is_alive(): p.terminate(); p.join(); self.fail('staging child hung')
+            self.assertEqual(p.exitcode, 0)
+        self.assertCountEqual([results.get(timeout=2), results.get(timeout=2)], ['published', 'published'])
+        self.assertEqual((self.out/'job-1'/'input.txt').read_bytes(), b'hello')
+
+    def test_replay_rejects_changed_contents(self):
+        self.stager.stage(self.request())
+        target = self.out/'job-1'/'input.txt'
+        target.chmod(0o600); target.write_bytes(b'wrong')
+        with self.assertRaisesRegex(ValueError, 'staged input changed'):
+            self.stager.stage(self.request())
 
 if __name__=='__main__': unittest.main()
