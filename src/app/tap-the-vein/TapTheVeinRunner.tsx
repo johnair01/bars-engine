@@ -11,6 +11,7 @@
  * visuals. Cards use the CultivationCard primitive; chrome uses --bars-* tokens.
  */
 
+import { usePatreonGoal } from '@/lib/patreon-goals/use-goal'
 import { useMemo, useState, useTransition } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -89,6 +90,7 @@ export function TapTheVeinRunner({ initial, element, nationName, vibulons, campa
   // /tap-the-vein/embed is this same runner inside the Council Board's Morning tab (/board/council), so the board
   // shows Tap the Vein itself, never a copy of it (Wendell, 2026-10-19: "They differ enough as to confuse me an annoy me").
   const embedded = usePathname() === '/tap-the-vein/embed'
+  const patreonGoal = usePatreonGoal()
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
 
@@ -200,6 +202,7 @@ export function TapTheVeinRunner({ initial, element, nationName, vibulons, campa
               experienceIntent: a.experienceIntent,
               dissatisfaction: a.dissatisfaction,
               satisfaction: a.satisfaction,
+              ...(patreonGoal ? { patreonGoal } : {}),
             }).then((res) => {
               if (!('error' in res)) setPlantedTrace(res.plantSnapshot ?? null)
               return res
