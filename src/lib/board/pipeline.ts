@@ -160,6 +160,7 @@ export type LoopCheck = {
 }
 
 export type LoopDeft = {
+  construction_visual?: { researchId: string; referenceId: string; expectedOriginalSha: string }
   made?: string
   by?: string
   node_types?: string[]
@@ -484,6 +485,19 @@ export async function assetBrief(strand: string, node?: string): Promise<{ brief
   const { path: loops, loop, error: loopError } = await readLoop(strand)
   const deft = (loop?.deft ?? null) as LoopDeft | null
   if (!deft) return { brief: null, error: loopError ?? `${loops} holds no deft loop; run make_loop.py ${strand}` }
+
+  if (deft.construction_visual !== undefined) {
+    try {
+      const contract = deft.construction_visual
+      if (!contract || !contract.researchId || !contract.referenceId || !contract.expectedOriginalSha) {
+        throw new Error('Incomplete construction visual contract')
+      }
+      const { requireConstructionReference } = await import('./visual-construction-gate')
+      await requireConstructionReference(contract)
+    } catch (cause) {
+      return { brief: null, error: 'Construction held: ' + (cause instanceof Error ? cause.message : 'visual verification failed') }
+    }
+  }
 
   const sheetPath = (loop && typeof loop.callsheet === 'string' && loop.callsheet) || `council/callsheets/${strand}.md`
   const sheetText = await readText(sheetPath)
