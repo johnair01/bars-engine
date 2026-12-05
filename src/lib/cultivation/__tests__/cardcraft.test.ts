@@ -139,7 +139,7 @@ describe('save migration v1 to v2', () => {
   it('loads a v1 save, loses nothing and resolves the same moves', () => {
     const { text, id } = v1()
     const s = C.load(text, ME)
-    expect(s.v).toBe(2); expect(s.migratedFrom).toEqual({ v: 1, version: '0.1.0-promotion-001' })
+    expect(s.v).toBe(3); expect(s.migratedFrom).toMatchObject({ v: 1, version: '0.1.0-promotion-001' })
     expect(s.creations[id].answers.q4).toEqual(['metal', 'fire'])
     expect(s.creations[id].rounds[0].feelings).toEqual({ satisfied: ['wood'], dissatisfied: ['metal'] })
     expect(C.availableMoves(s, id).map((m: any) => m.id)).toEqual(C.availableMoves(JSON.parse(text), id).map((m: any) => m.id))
