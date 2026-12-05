@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { newFarm, till, plant, water, ripen, reclear, pick, settle, enter, setSatchel, satchelOf, DEFAULT_SATCHEL, plantByMark, markShipped, ripenByMark, TILL_COST, STARTING_MANA, type Farm } from '../farm'
+import { newFarm, till, plant, tillAndPlant, canPlantBar, water, ripen, reclear, pick, settle, enter, setSatchel, satchelOf, DEFAULT_SATCHEL, plantByMark, markShipped, ripenByMark, TILL_COST, STARTING_MANA, type Farm } from '../farm'
 
 const day = (n: number) => new Date(Date.UTC(2026, 10, 1 + n)).toISOString().slice(0, 10)
 const ok = (r: { ok: boolean; why?: string; farm: Farm }) => { expect(r.why).toBeUndefined(); return r.farm }
@@ -147,5 +147,29 @@ describe('the game master\'s mark on the farm (H-till-mana, H-marks)', () => {
     const h = pick(ok(ripen(planted(), 5, 'sent it', day(1))), 5, day(1))
     expect(h.harvest!.crop).toBeUndefined()
     expect(h.harvest!.marks).toBeUndefined()
+  })
+})
+
+describe('First Spark seams', () => {
+  it('a refused plant on bare earth costs no mana', () => {
+    const f = newFarm()
+    const r = tillAndPlant(f, 4, 'bar-x', '   ', 'n', day(0))
+    expect(r.ok).toBe(false)
+    expect(r.farm.mana).toBe(STARTING_MANA)
+    expect(r.farm.slots['4']).toBeUndefined()
+  })
+  it('a plant on bare earth tills and plants, charging once after it succeeds', () => {
+    const r = tillAndPlant(newFarm(), 4, 'bar-x', 'one line', 'n', day(0))
+    expect(r.ok).toBe(true)
+    expect(r.farm.mana).toBe(STARTING_MANA - TILL_COST)
+    expect(r.farm.slots['4'].plant?.barId).toBe('bar-x')
+  })
+  it('refuses a BAR id that is missing, another player\'s, or archived; allows a typed seed and an owned active BAR', () => {
+    const mine = { creatorId: 'p1', status: 'active', archivedAt: null }
+    expect(canPlantBar('cabc123', 'p1', null)).toBe(false)
+    expect(canPlantBar('cabc123', 'p1', { ...mine, creatorId: 'p2' })).toBe(false)
+    expect(canPlantBar('cabc123', 'p1', { ...mine, archivedAt: new Date() })).toBe(false)
+    expect(canPlantBar('cabc123', 'p1', mine)).toBe(true)
+    expect(canPlantBar('bar-ask-my-sister-1a2b', 'p1', null)).toBe(true)
   })
 })

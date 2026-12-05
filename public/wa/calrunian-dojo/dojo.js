@@ -126,4 +126,23 @@ WA.onInit().then(async () => {
       speak('Stance ' + k, { id: 'fh-lit', rank: 4, ms: 6000, text: 'Lit. It stays lit for you.' });
     });
   }
+  // Village guides read this player's real BARs (look pg-guide-look-1, answer A 2026-12-04). Master Yun, the community
+  // garden and the mission board each open one panel on bars-engine; Space opens it, walking on costs nothing. The
+  // panel's lines are agent drafts, not Wendell's words.
+  const GUIDES = [['Master Yun', 'yun', 'Ask Master Yun to read your BAR'], ['Community Garden', 'garden', 'Plant and tend your BARs'], ['Mission Board', 'board', 'Take today\'s quest']];
+  for (const [area, guide, label] of GUIDES) {
+    WA.room.area.onEnter(area).subscribe(() => {
+      const act = WA.ui.displayActionMessage || WA.ui.triggerActionMessage;
+      if (!act) return;
+      try {
+        act.call(WA.ui, { message: `${label}. Press Space.`, type: 'message', callback: () => {
+          const t = WA.player.userRoomToken || '';
+          try { WA.nav.openCoWebSite(`https://bars-engine.vercel.app/wa/guide?guide=${guide}${t ? `&waToken=${encodeURIComponent(t)}` : ''}`, true); } catch { /* the walk goes on */ }
+        } });
+      } catch { /* an old client without the action message */ }
+    });
+    WA.room.area.onLeave(area).subscribe(() => {
+      try { const c = WA.ui.removeActionMessage || WA.ui.cancelMessage; if (c) c.call(WA.ui); } catch { /* nothing to cancel */ }
+    });
+  }
 });
