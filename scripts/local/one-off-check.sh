@@ -81,8 +81,19 @@ fi
 # Ask the local helper which local server and per-checkout database it will use, before it creates the database.
 # Its output includes a connection string, so keep it inside the private temporary directory.
 (cd "$CHECKOUT" && bash scripts/local/dev.sh env) > "$TMP_ROOT/environment"
-# The helper is repository-owned shell output, quoted for eval by env_lines.
-. "$TMP_ROOT/environment"
+# Parse just DATABASE_URL as data; never execute the helper's generated shell output.
+DATABASE_URL="$(python3 - "$TMP_ROOT/environment" <<'PYCODE'
+import shlex, sys
+for line in open(sys.argv[1], encoding="utf-8"):
+    if line.startswith("export DATABASE_URL="):
+        words = shlex.split(line)
+        if len(words) == 2 and words[0] == "export" and words[1].startswith("DATABASE_URL="):
+            print(words[1].split("=", 1)[1])
+            break
+else:
+    raise SystemExit("Local database URL unavailable")
+PYCODE
+)"
 DB_URL="${DATABASE_URL%%\?*}"
 DB_NAME="${DB_URL##*/}"
 DB_SERVER="${DB_URL%/*}"
