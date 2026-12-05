@@ -68,9 +68,12 @@ WA.onInit().then(async () => {
   WA.room.area.onEnter('Compound gate').subscribe(() => {
     if (arrived || lit.size) return;                     // a returning player already knows the way
     arrived = true;
-    say('fh-arrive', 'The dojo door is straight ahead, past the lantern. Master Yun is inside. Walk up to him.', 12000);
+    enter('Compound gate', { id: 'fh-arrive', rank: 0, ms: 12000, text: 'The dojo door is straight ahead, past the lantern. Master Yun is inside. Walk up to him.' });
   });
-  WA.room.area.onLeave('Compound gate').subscribe(() => WA.ui.banner.closeBanner().catch(() => {}));
+  WA.room.area.onLeave('Compound gate').subscribe(() => {
+    leave('Compound gate');
+    if (cur && cur.id === 'fh-arrive') { cur = null; WA.ui.banner.closeBanner().catch(() => {}); }   // only its own line
+  });
 
   // The three place lines, in the order a player walks from the gate. Written as drafts by an agent and picked on the
   // board (calrunia-voice-look-2 and -3); the place speaks, no one named Calrunia does.
