@@ -61,6 +61,17 @@ WA.onInit().then(async () => {
     if (live() && cur.id === 'fh-yun') { cur = null; WA.ui.banner.closeBanner().catch(() => {}); }   // only his own line
   });
 
+  // The arrival line. A stranger spawns inside the compound gate with no sign of where to go (guest walk, 2026-12-01:
+  // the camera screen and the stock tutorial come first, then bare paving). One plain line names the door and the
+  // person behind it, shows once per visit and closes when they walk on. Agent-drafted wording; swap it freely.
+  let arrived = false;
+  WA.room.area.onEnter('Compound gate').subscribe(() => {
+    if (arrived || lit.size) return;                     // a returning player already knows the way
+    arrived = true;
+    say('fh-arrive', 'The dojo door is straight ahead, past the lantern. Master Yun is inside. Walk up to him.', 12000);
+  });
+  WA.room.area.onLeave('Compound gate').subscribe(() => WA.ui.banner.closeBanner().catch(() => {}));
+
   // The three place lines, in the order a player walks from the gate. Written as drafts by an agent and picked on the
   // board (calrunia-voice-look-2 and -3); the place speaks, no one named Calrunia does.
   WA.room.area.onEnter('Lantern').subscribe(() => enter('Lantern', { id: 'cal-lantern', rank: 1, once: true, ms: 8000,
