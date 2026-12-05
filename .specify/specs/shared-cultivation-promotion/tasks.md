@@ -1,0 +1,11 @@
+# Tasks
+- [x] T001 Audit PR1159 and the contract branch (done; see plan.md)
+- [x] T002 State, events, registry, fixture provenance
+- [x] T003 Sessions, parent/child links, selective unpacking
+- [x] T004 Canonical routing; fixtures Activate Hope, Integrate Gains; Renew Vitality unavailable
+- [x] T005 Explicit BAR confirm, idempotent simulated mint, reload
+- [x] T006 Reusable card and First Tree adapter, separate action certification
+- [x] T007 Harness adapter, baseline preserved
+- [x] T008 Tests (`src/lib/cultivation/__tests__/promotion.test.ts`)
+- [ ] T009 Draft PR done; playable URL needs a hosted deploy after ship; MCP discovery/readback not done
+- [ ] T010 Gaps: one certificate can tend more than one tree; no server persistence (localStorage only); Renew Vitality spec; real mint eligibility audit
