@@ -443,7 +443,7 @@ export async function composeSprite(request: {
   ids?: string[]
   sheet?: string
 }): Promise<SpriteComposition | { error: string }> {
-  const loaded = spriteCatalog(true)
+  const loaded = spriteCatalog()
   if ('error' in loaded) return loaded
   const { catalog } = loaded
 
