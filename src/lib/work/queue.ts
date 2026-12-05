@@ -191,7 +191,7 @@ export async function retryTicket(db: Db, id: string, aar: string, by: string, n
  * claimed, done or failed ticket is left alone: its crew holds it, and the crew's own `release` gives it back. Fleet
  * by altitude, his A + C on fleet-altitude-look-1 (2026-11-13). Both the harbour page and the MCP tool come here.
  */
-export async function steerTicket(db: Db, id: string, to: string, by: string, now = new Date()) {
+export async function steerTicket(db: Db, id: string, to: string, by: string, now = new Date(), opts: { override?: boolean } = {}) {
   if (to !== 'hold' && !isLane(to)) return { ok: false as const, status: 400, error: `to must be hold or one of ${LANES.join(', ')}` }
   const t = await db.workTicket.findUnique({ where: { id } })
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
@@ -201,9 +201,12 @@ export async function steerTicket(db: Db, id: string, to: string, by: string, no
   if (to !== 'hold' && (await dryLanes(db, now)).has(to))
     return { ok: false as const, status: 409, error: `The ${to} lane's lamp is out, so the ticket would wait there with nothing said. Steer it to a lit lane, or hold it.` }
   // A design or picture ticket may not be steered into DeepAI either (lane-routing-semantics): the kind bar holds in
-  // every path, and no override of it exists. Ask for a build ticket instead if the work really is a plain build.
+  // every path except the owner's logged override below.
   const kind = kindOf(t)
-  if (to !== 'hold' && kindBars(kind).includes(to))
+  // His own steer may cross the bar when he asks for it: `opts.override` is only ever set for the board owner's sign-in
+  // (the steer route), never for the council token, and the crossing is written on the ticket (lane-routing-readings-q-1, B).
+  const crosses = to !== 'hold' && kindBars(kind).includes(to)
+  if (crosses && !opts.override)
     return { ok: false as const, status: 409, error: `A ${kind} ticket may not enter the ${to} lane. Steer it to a lane that can do ${kind} work, or hold it.` }
   const prior = storedRoute(t.basis)
   // A steer is the one documented way past a required list: he (or the council) names the lane, so the ticket now
@@ -213,7 +216,7 @@ export async function steerTicket(db: Db, id: string, to: string, by: string, no
     : prior?.mode === 'require' ? [to]
     : [to, ...t.lanes.filter(l => l !== to && !kindBars(kind).includes(l))]
   const route = prior && to !== 'hold' ? { ...prior, effective: to, reason: 'steered' as const, at: now.toISOString() } : prior
-  const basis = { ...((t.basis ?? {}) as object), ...(route ? { route } : {}), steered: { to, by, at: now.toISOString(), from: t.lane } } as unknown as Prisma.InputJsonValue
+  const basis = { ...((t.basis ?? {}) as object), ...(route ? { route } : {}), steered: { to, by, at: now.toISOString(), from: t.lane, ...(crosses ? { crossedBar: { kind, lane: to } } : {}) } } as unknown as Prisma.InputJsonValue
   const data: Prisma.WorkTicketUpdateInput = to === 'hold'
     ? { state: 'held', claimedBy: null, leaseUntil: null, basis }
     : { state: 'ready', lane: to, lanes, claimedBy: null, leaseUntil: null, basis }
