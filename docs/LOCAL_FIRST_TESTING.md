@@ -135,6 +135,12 @@ He looks at a change in one of three ways, in this order:
 
 A look or board card must not carry a Vercel preview link any more: none will be built.
 
+## One-off build on the box
+
+For a disposable build of a committed revision, run `scripts/local/check.sh --one-off` (or pass a commit SHA after `--one-off`). It creates a separate temporary checkout and database, runs the full checks and build, saves logs and the commit under `~/.cache/bars-engine/one-off-checks/`, then removes only its own checkout and database on success, ordinary failure, or an interrupt. A forced kill or machine outage can prevent cleanup. It refuses to reuse an existing database and leaves resources intact if cleanup cannot be verified. The command tests committed source; it does not include uncommitted edits. Revisions predating the database ownership marker are refused instead of being cleaned unsafely.
+
+Normal `scripts/local/check.sh --build` operates in the current workspace and retains its files, caches, and database. Do not use it expecting automatic workspace cleanup.
+
 ## 6. Before you push
 
 ```bash

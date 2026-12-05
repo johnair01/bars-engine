@@ -41,6 +41,7 @@ jobs:
         run: |
           npx vitest run src/app/api/mcp/__tests__/reads.test.ts src/app/api/mcp/__tests__/route.test.ts src/app/api/mcp/__tests__/modern.test.ts src/lib/mcp-oauth/__tests__/oauth.test.ts
           npx tsx --test src/lib/work/execution-access.test.ts
+          bash scripts/local/__tests__/one-off-check.test.sh
 
       - name: WA woka catalog (Heaven sect looks and parts, tall sheets)
         run: |
