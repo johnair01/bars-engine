@@ -50,12 +50,21 @@ describe('founder support scripted run', () => {
   it('records holes and never a quiet pass', () => {
     for (const i of [0, 1, 2]) {
       const ids = run(i).holes.map((h) => h.id)
-      expect(ids.length).toBeGreaterThan(4)
+      expect(ids.length).toBeGreaterThanOrEqual(4)
       expect(ids).not.toContain('H-till-mana')
       expect(ids).not.toContain('H-elder-line')
       expect(ids).not.toContain('H-marks')
       expect(ids).not.toContain('H-ripen-by-mark')
       expect(ids).not.toContain('H-harvest-crop')
+    }
+  })
+  it('step 9 reads the shared count through the real read path and no longer names H-shared-store', () => {
+    for (const i of [0, 1, 2]) {
+      const r = run(i)
+      expect(r.holes.map((h) => h.id)).not.toContain('H-shared-store')
+      const l = r.lines.find((x) => x.step === 9 && x.did.includes('jars stand full'))!
+      expect(l.did).toContain('1 of about 300 shipped')
+      expect(l.read.join(' ')).toContain('sharedCountView')
     }
   })
 })
