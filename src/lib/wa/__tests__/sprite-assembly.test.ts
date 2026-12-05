@@ -127,7 +127,7 @@ describe('sprite assembly', () => {
   })
 
   it('refuses to compose a layer the catalog has no part for', async () => {
-    const composed = await composeSprite({ parts: { body: 'male-skin3', eyes: 'ink' } })
+    const composed = await composeSprite({ parts: { body: 'male-skin3', eyes: 'no-such-eyes' } })
     expect('error' in composed).toBe(true)
   })
 })
