@@ -47,7 +47,8 @@ export const READ_ONLY_TOOLS: readonly string[] = [
   'search_research', 'list_research_references', 'read_research_model', 'read_rows', 'find_records', 'read_picture', 'list_pictures', 'list_tickets', 'pipeline_status', 'read_answers', 'pipeline_next',
   'loop_checks', 'asset_brief', 'check_visible', 'asset_verify', 'list_open', 'canon_lookup', 'ontology_profile',
   'mechanic_eval', 'faces_lens', 'shaman_intake', 'read_live_file', 'list_live_files', 'list_books', 'book_quests',
-  'whoami', 'show_look', 'list_sprite_parts', 'read_sprite_part', 'compose_sprite', 'ticket_check', 'graph_neighbors', 'frontier',
+  'whoami', 'show_look', 'list_sprite_parts', 'read_sprite_part', 'compose_sprite', 'ticket_check', 'graph_neighbors', 'frontier', 'extract_aesthetic_bar',
+  'greybox_audit', 'greybox_insert', 'greybox_recognize', 'greybox_transform', 'foundry_file_read',
 ]
 export const toolAllowedFor = (scope: string, tool: string): boolean => scope === SCOPE || READ_ONLY_TOOLS.includes(tool)
 

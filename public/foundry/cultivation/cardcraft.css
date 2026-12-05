@@ -1,0 +1,155 @@
+/* Cultivation Cardcraft 001. Every colour is a token: element frames/glows and the dusk set from public/ui/tokens.css
+   (generated from src/lib/ui/card-tokens.ts), the card face is the warm dusk brown of cultivate-cards-look-1 (B) =
+   SURFACE_TOKENS.surfaceCard on PR 1104, the screen is UI_COVENANT --bg-base. Altitude = border, as the covenant says:
+   dissatisfied 1px at 30%, neutral 2px at 70% with a 4px glow, satisfied 2px full with a 12px glow and inner ring. */
+:root { --cc-bg: #0a0908; --cc-card: #2b1e16; --cc-inset: #140e0b; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--cc-bg); color: var(--ui-ink); }
+body { font: 16px/1.45 var(--ui-body); -webkit-tap-highlight-color: transparent; }
+#app { max-width: 440px; margin: 0 auto; }
+.cc { padding: 14px 16px 0; min-height: 100vh; display: flex; flex-direction: column; }
+.scene { flex: 1; display: flex; flex-direction: column; gap: 12px; padding-bottom: 8px; }
+
+/* header */
+.top { margin-bottom: 10px; }
+.kicker { margin: 0; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--ui-brass-hi); display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.kicker .where { letter-spacing: .02em; text-transform: none; color: var(--ui-muted); font-size: 12px; border: 1px solid var(--ui-line); border-radius: 999px; padding: 2px 9px; }
+.title { font: 400 26px/1.2 var(--ui-display); margin: 6px 0 2px; }
+.title.named { font-size: 20px; }
+.sub { margin: 0; color: var(--ui-muted); font-size: 14px; }
+.seals { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-top: 12px; }
+.seal { min-height: 52px; background: none; border: 0; color: var(--ui-muted); font: inherit; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; padding: 2px 0; border-radius: 10px; }
+.seal .n { width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid var(--ui-brass-lo); display: grid; place-items: center; font: 700 13px/1 var(--ui-body); font-variant-numeric: tabular-nums; }
+.seal .l { font-size: 11px; letter-spacing: .02em; }
+.seal.on .n { background: var(--ui-brass); border-color: var(--ui-brass-hi); color: var(--cc-inset); }
+.seal.on .l { color: var(--ui-ink); }
+.seal[aria-current] .n { box-shadow: 0 0 0 3px var(--cc-bg), 0 0 0 5px var(--ui-brass-hi); }
+.seal[aria-current] .l { color: var(--ui-brass-hi); font-weight: 700; }
+
+/* type */
+.ask { font: 400 22px/1.25 var(--ui-display); margin: 4px 0 0; }
+.ask.sm { font-size: 18px; margin-top: 6px; }
+.note { margin: 0; color: var(--ui-muted); font-size: 14px; }
+.mini { margin: 6px 0 2px; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--ui-brass-hi); }
+.alert { background: var(--ui-warn); color: var(--cc-inset); border-radius: 10px; padding: 10px 12px; font-weight: 700; margin: 0 0 10px; }
+.draft-note { margin: 2px 0 0; font-size: 14px; font-style: italic; color: var(--ui-muted); border-left: 3px solid var(--ui-warn); padding-left: 8px; }
+.draft-tag { margin-left: 8px; font: 700 11px/1 var(--ui-body); letter-spacing: .04em; color: var(--ui-warn); border: 1px solid var(--ui-warn); border-radius: 999px; padding: 2px 6px; vertical-align: 2px; font-style: normal; white-space: nowrap; display: inline-block; }
+
+/* the card: physical edge + element frame + altitude */
+.card { --frame: var(--ui-brass-lo); --glow: transparent; --bw: 2px; --op: 70%; --gr: 4px;
+  background: var(--cc-card); border-radius: 12px; padding: 14px;
+  box-shadow: inset 0 1px 0 rgba(230, 201, 138, .25), 0 0 0 var(--bw) color-mix(in srgb, var(--frame) var(--op), transparent), 0 0 var(--gr) 1px color-mix(in srgb, var(--glow) 60%, transparent);
+  transition: box-shadow 150ms ease-out, transform 150ms ease-out; }
+.card.dissatisfied { --bw: 1px; --op: 30%; --gr: 0px; }
+.card.satisfied { --bw: 2px; --op: 100%; --gr: 12px; box-shadow: inset 0 1px 0 rgba(230, 201, 138, .25), inset 0 0 0 1px color-mix(in srgb, var(--glow) 55%, transparent), 0 0 0 2px var(--frame), 0 0 12px 2px color-mix(in srgb, var(--glow) 70%, transparent); }
+.card.ritual { transform: scale(1.02); box-shadow: inset 0 1px 0 rgba(230, 201, 138, .3), 0 0 0 2px var(--frame), 0 0 24px 4px color-mix(in srgb, var(--glow) 80%, transparent); transition-duration: 300ms; }
+.card.active { animation: cardFloat 4s ease-in-out infinite; }
+@keyframes cardFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+.card-title { font: 400 19px/1.25 var(--ui-display); margin: 0; }
+
+/* pre-card: raw, before the alchemy (covenant law 10) */
+.scrap { border: 1.5px dashed #6b5a48; border-radius: 4px; padding: 14px; transform: rotate(-.6deg); background: repeating-linear-gradient(0deg, transparent 0 27px, rgba(201, 180, 154, .08) 27px 28px); }
+.scrap-tag { margin: 0 0 8px; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--ui-muted); }
+.scrap .ask { margin-bottom: 10px; }
+
+/* the player's own words are hand-set (tokens.css: Caveat only for words a person wrote) */
+.hand { width: 100%; font: 24px/1.3 var(--ui-hand); color: var(--ui-ink); background: var(--cc-inset); border: 1px solid var(--ui-line); border-radius: 8px; padding: 8px 12px; resize: vertical; }
+.hand.line { font-size: 22px; min-height: 48px; }
+.hand::placeholder { color: #9c8a74; }
+.hand.said { background: none; border: 0; padding: 4px 0; margin: 6px 0; font-size: 26px; }
+
+/* feeling families */
+.families { display: flex; flex-direction: column; gap: 8px; }
+.family { --bw: 1px; --op: 30%; display: grid; grid-template-columns: 40px 1fr; gap: 8px; align-items: start; background: var(--cc-card); border-radius: 10px; padding: 8px 10px 10px 8px; box-shadow: inset 0 1px 0 rgba(230, 201, 138, .18), 0 0 0 var(--bw) color-mix(in srgb, var(--frame) var(--op), transparent); }
+.family.satisfied { --bw: 1px; --op: 45%; }
+.family.lit { --bw: 2px; --op: 100%; }
+.family.satisfied.lit { box-shadow: inset 0 1px 0 rgba(230, 201, 138, .18), 0 0 0 2px var(--frame), 0 0 10px 1px color-mix(in srgb, var(--glow) 55%, transparent); }
+.glyph { font: 400 28px/40px "Noto Serif CJK SC", "WenQuanYi Zen Hei", serif; color: var(--glow); text-align: center; }
+.glyph.sm { font-size: 20px; line-height: 1; margin-right: 6px; }
+.fam-name { margin: 2px 0 4px; font: 400 16px/1.2 var(--ui-display); }
+.fam-ch { margin-left: 8px; font: 400 12px/1 var(--ui-body); color: var(--ui-muted); letter-spacing: .04em; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* chip: the eight states */
+.chip { --frame: var(--ui-brass-lo); --glow: var(--ui-brass-hi); min-height: 44px; min-width: 44px; padding: 0 14px; border-radius: 999px; background: var(--cc-inset); border: 1px solid color-mix(in srgb, var(--frame) 65%, var(--ui-line)); color: var(--ui-ink); font: 400 15px/1 var(--ui-body); cursor: pointer; transition: transform 80ms ease-in, box-shadow 150ms ease-out; }
+.chip:hover { box-shadow: 0 0 0 1px var(--glow); }
+.chip:active { transform: scale(.97); }
+.chip[aria-pressed="true"] { background: color-mix(in srgb, var(--frame) 55%, var(--cc-inset)); border: 2px solid var(--glow); font-weight: 700; padding: 0 13px; }
+.chip[aria-pressed="true"]::before { content: "✓ "; }
+.chip.still[aria-pressed="true"] { border-style: dashed; }
+.chip:disabled { opacity: .3; cursor: default; box-shadow: none; }
+.chip.dom, .chip.res { --frame: var(--ui-brass); --glow: var(--ui-brass-hi); }
+.domains { display: grid; grid-template-columns: 1fr 1fr; }
+.domains .chip { border-radius: 12px; padding: 6px 10px; line-height: 1.2; }
+
+/* per-feeling object cards */
+.why { padding: 10px 12px; }
+.why-head { margin: 0; display: flex; align-items: center; gap: 2px; }
+.why-head strong { font: 400 17px/1.2 var(--ui-display); }
+.why-ask { margin: 6px 0; font-size: 15px; }
+
+/* move cards: the warm dusk grammar of cultivate-cards-look-1 */
+.move-head { display: flex; justify-content: space-between; gap: 10px; }
+.move-line { margin: 4px 0 0; font-size: 15px; }
+.move-fam { margin: 2px 0 0; font-size: 13px; color: var(--ui-muted); }
+.pair { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.pair .g { font: 400 26px/1 "Noto Serif CJK SC", "WenQuanYi Zen Hei", serif; color: var(--glow); }
+.pair .arrow { color: var(--ui-muted); font-size: 14px; }
+.pair.big { display: flex; justify-content: center; margin: 6px 0 2px; }
+.pair.big .g { font-size: 44px; }
+.move-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.prompt { font: 400 24px/1.3 var(--ui-display); margin: 10px 0 14px; text-align: center; text-wrap: balance; }
+
+/* buttons */
+.btn { min-height: 48px; min-width: 44px; padding: 0 18px; border-radius: 10px; background: transparent; border: 1px solid var(--ui-brass); color: var(--ui-ink); font: 700 16px/1.1 var(--ui-body); cursor: pointer; transition: transform 80ms ease-in, box-shadow 150ms ease-out; }
+.btn:hover { box-shadow: 0 0 0 1px var(--ui-brass-hi); }
+.btn:active { transform: scale(.97); }
+.btn.primary { background: var(--ui-accent); color: var(--ui-accent-ink); border-color: var(--ui-accent); }
+.btn:disabled { opacity: .3; cursor: default; }
+.btn.exp { border-style: dashed; font-weight: 400; }
+.tag { margin-left: 8px; font: 700 11px/1 var(--ui-body); background: var(--ui-warn); color: var(--cc-inset); border-radius: 999px; padding: 3px 7px; vertical-align: 1px; }
+:is(.btn, .chip, .seal, .hand):focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+/* thumb dock: primary actions in the bottom 40% */
+.dock { position: sticky; bottom: 0; margin: auto -16px 0; padding: 18px 16px calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(to bottom, transparent, var(--cc-bg) 35%); }
+.dock-in { display: flex; gap: 10px; }
+.dock-in > .btn { flex: 1; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+
+/* BAR and vibeulon */
+.bar-head { display: flex; justify-content: space-between; align-items: center; }
+.ftags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ftag { font-size: 13px; border: 1px solid var(--frame); border-radius: 999px; padding: 3px 9px; color: var(--ui-ink); }
+.ftag.still { border-style: dashed; color: var(--ui-muted); }
+.coin-scene { position: relative; height: 214px; }
+.coin-scene .coin { position: absolute; left: 50%; top: 0; width: 84px; margin-left: -42px; filter: drop-shadow(0 0 10px rgba(230, 201, 138, .55)); }
+.coin-scene.rest .coin { transform: translateY(44px) scale(.62); }
+.coin-scene.rise .coin { animation: coinRise 2.4s cubic-bezier(.2, .8, .2, 1) forwards; }
+@keyframes coinRise { 0% { transform: translateY(-40px) scale(.5); opacity: 0; } 25% { transform: translateY(-6px) scale(1.08); opacity: 1; } 55% { transform: translateY(-10px) scale(1); } 100% { transform: translateY(44px) scale(.62); } }
+.coin-scene .pouch { position: absolute; left: 50%; bottom: 40px; width: 110px; margin-left: -55px; }
+.coin-cap { position: absolute; bottom: 0; left: 0; right: 0; text-align: center; margin: 0; font-size: 14px; color: var(--ui-muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .card.active, .coin-scene.rise .coin { animation: none; }
+  .coin-scene.rise .coin { transform: translateY(44px) scale(.62); }
+  .card, .chip, .btn { transition: none; }
+}
+
+/* Cardcraft 002: Done for now, the creations list, the thread and the quest draft. Same tokens, same altitude rule. */
+.title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.title-row .title { flex: 1; min-width: 0; }
+.btn.exit { flex: none; min-height: 44px; padding: 0 12px; font-size: 14px; font-weight: 400; margin-top: 6px; border-color: var(--ui-brass-lo); }
+.btn.wide { width: 100%; }
+.plain { list-style: none; margin: 4px 0 6px; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 15px; }
+.kept { border-left: 3px solid var(--glow); padding-left: 10px; }
+.hand.said.sm { font-size: 22px; margin: 2px 0; }
+.hand.inline { display: inline; width: auto; font-size: 20px; background: none; border: 0; padding: 0; border-radius: 0; }
+.pending .chips { margin-top: 8px; }
+.crow.child { margin-left: 18px; }
+.sessions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.session { border-left: 2px solid var(--ui-brass-lo); padding-left: 12px; }
+.events { margin: 4px 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
+.campaign .card-title { margin-bottom: 4px; }
+.chip.barchip { border-radius: 12px; height: auto; padding: 8px 12px; line-height: 1.25; text-align: left; font-family: var(--ui-hand); font-size: 19px; }
+.chip.barchip[aria-pressed="true"] { padding: 7px 11px; }
+.echo { white-space: pre-wrap; word-break: break-word; margin: 0; padding: 16px; font-size: 13px; color: var(--ui-ink); }
