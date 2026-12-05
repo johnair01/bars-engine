@@ -228,11 +228,13 @@ function matchPart(catalog: WokaLayerCatalog, token: string, only?: WokaLayerPar
     if (texture && (!only || texture.part === only)) return { texture, replaced: texture.id }
   }
 
+  // A plain word names only a part a player can pick, a Heaven sect part. A deprecated dojo part still composes,
+  // for an audit, but only when it is named by its full id above.
   const layers = only ? [only] : [...WOKA_LAYER_ORDER]
   const found: WokaLayerTexture[] = []
   for (const layer of layers) {
     for (const texture of catalog.parts[layer]) {
-      if (textureMatches(texture, text)) found.push(texture)
+      if (isSectPart(texture) && textureMatches(texture, text)) found.push(texture)
     }
   }
   if (found.length === 1) return { texture: found[0] }
@@ -243,7 +245,7 @@ function matchPart(catalog: WokaLayerCatalog, token: string, only?: WokaLayerPar
         .map((texture) => texture.id)
         .join(', ')}${found.length > 6 ? ', and more' : ''}. Name one by id, or give its layer.`,
     }
-  if (only && catalog.parts[only].length === 0)
+  if (only && !catalog.parts[only].some(isSectPart))
     return {
       error: `the Heaven sect catalog has no ${only} part: the ${
         only === 'eyes' ? 'eyes are drawn in the body, so there is no eyes step' : `${only} layer is empty`
