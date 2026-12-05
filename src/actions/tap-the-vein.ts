@@ -902,6 +902,7 @@ export async function plantTask(input: {
   experienceIntent: string
   dissatisfaction: string[]
   satisfaction: string[]
+  patreonGoal?: string
 }): Promise<TtvResult<{ barId: string; plantSnapshot: LensGoalTrace | null }>> {
   const player = await getCurrentPlayer()
   if (!player) return { error: 'Not authenticated' }
@@ -928,7 +929,7 @@ export async function plantTask(input: {
       experienceIntent,
       dissatisfaction: input.dissatisfaction,
       satisfaction: input.satisfaction,
-    })
+    }, input.patreonGoal)
 
     revalidatePath('/tap-the-vein')
     revalidatePath('/garden')
