@@ -1,0 +1,14 @@
+# Option A (tailnet only, simplest): leave FOUNDRY_TOOLS_HOST=127.0.0.1 and `tailscale serve --bg 8787`,
+# or set FOUNDRY_TOOLS_HOST to the box's tailnet IP. FOUNDRY_TOOLS_URL = that https/http URL.
+# Option B (Traefik file-provider route to the host service; Vercel must reach it, so it is public + bearer token):
+http:
+  routers:
+    foundry-tools:
+      rule: "Host(`foundry.EXAMPLE.DOMAIN`)"
+      entryPoints: [websecure]
+      tls: { certResolver: letsencrypt }
+      service: foundry-tools
+  services:
+    foundry-tools:
+      loadBalancer:
+        servers: [{ url: "http://host.docker.internal:8787" }]
