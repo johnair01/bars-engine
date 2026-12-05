@@ -101,6 +101,7 @@ export default defineConfig({
       'src/lib/book-quests/__tests__/translate.test.ts',
       'src/lib/book-quests/__tests__/giver-cards.test.ts',
       'src/app/api/board/saves/__tests__/route-voice.test.ts',
+      'src/lib/board/__tests__/character-rig.test.ts',
       'src/lib/board/__tests__/rows.test.ts',
       'src/lib/board/__tests__/find-docs.test.ts',
       'src/lib/__tests__/local-db-guard.test.ts',

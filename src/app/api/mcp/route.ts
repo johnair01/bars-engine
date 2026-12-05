@@ -25,6 +25,7 @@ import { registerReviewedStoredReference } from '@/lib/board/foundry-stored-regi
  */
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { characterRigRefusal } from '@/lib/board/character-rig'
 import { executionGrant, executionTool } from '@/lib/work/execution-access'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
@@ -947,6 +948,8 @@ async function postRows(args: Record<string, unknown>): Promise<ToolResult> {
       return bad(`${docId}: data is the row itself, an object with kind, pass and its list's fields`)
     const unsealed = await unsealedPass(docId, data as Record<string, unknown>)
     if (unsealed) return bad(unsealed)
+    const offSkeleton = characterRigRefusal(docId, data as Record<string, unknown>)
+    if (offSkeleton) return bad(offSkeleton)
     const lifted = await liftInlinePictures(data, { maker: 'mcp' })
     if (lifted.error) return bad(`${docId}: ${lifted.error}`)
     pictures.push(...lifted.pictures)
