@@ -3,7 +3,7 @@ import { createHash, createPrivateKey, createPublicKey, randomBytes, sign as sig
 import { db } from '@/lib/db'
 import { isBoardOwner } from './owner'
 import {
-  audienceOf, grantFingerprint, grantPayload, requireEntitlement, trustAnchor,
+  ARTIFACT_ACTIONS, audienceOf, grantFingerprint, grantPayload, requireEntitlement, trustAnchor,
   type ArtifactAction, type ArtifactGrant, type Entitlement,
 } from './foundry-artifact-authority'
 import { manifestDigest, readArtifactBytes } from './foundry-artifact-bridge'
@@ -39,7 +39,6 @@ export class AuthorityTransactionError extends Error {
 }
 
 export type OAuthClaims = { via?: string; playerId?: string; clientId?: string; scope?: string }
-export type Receiver = { principal: string; playerId: string; clientHash: string }
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex')
 
@@ -51,12 +50,11 @@ const sha256 = (value: string) => createHash('sha256').update(value).digest('hex
  * A shared token has no playerId or clientId and therefore no principal. Absent or shared-token identity is
  * not a receiver and is never given an assignment.
  */
-export function receiverPrincipal(who: OAuthClaims | null | undefined): Receiver | null {
+export function receiverPrincipal(who: OAuthClaims | null | undefined): string | null {
   if (!who || who.via !== 'oauth' || who.scope !== 'council') return null
   if (typeof who.playerId !== 'string' || !who.playerId.trim()) return null
   if (typeof who.clientId !== 'string' || !who.clientId.trim()) return null
-  const clientHash = sha256(who.clientId)
-  return { principal: sha256(JSON.stringify([who.playerId, clientHash])), playerId: who.playerId, clientHash }
+  return sha256(JSON.stringify([who.playerId, sha256(who.clientId)]))
 }
 
 export type ArtifactAssignment = {
@@ -74,16 +72,16 @@ export type ArtifactAssignment = {
 }
 
 export const ASSIGNMENT_RECORD_TYPE = 'artifact-assignment'
-export const ASSIGNMENT_ID = /^artifact-assignment-[A-Za-z0-9._:-]{8,120}$/
-export const MAX_TRANSACTION_SECONDS = 3600
+const ASSIGNMENT_ID = /^artifact-assignment-[A-Za-z0-9._:-]{8,120}$/
+const MAX_TRANSACTION_SECONDS = 3600
 
-export function isArtifactAssignment(value: unknown): value is ArtifactAssignment {
+function isArtifactAssignment(value: unknown): value is ArtifactAssignment {
   const a = value as Partial<ArtifactAssignment> | null
   return !!a && typeof a === 'object' &&
     typeof a.assignmentId === 'string' && ASSIGNMENT_ID.test(a.assignmentId) &&
     typeof a.grantId === 'string' && a.grantId.length > 0 &&
     typeof a.principal === 'string' && a.principal.length === 64 &&
-    typeof a.action === 'string' && ['deposit', 'associate', 'retrieve', 'execute'].includes(a.action) &&
+    typeof a.action === 'string' && (ARTIFACT_ACTIONS as readonly string[]).includes(a.action) &&
     typeof a.researchId === 'string' && a.researchId.length > 0 &&
     (a.manifestSha === null || (typeof a.manifestSha === 'string' && /^[a-f0-9]{64}$/.test(a.manifestSha))) &&
     typeof a.audience === 'string' && a.audience.length > 0 &&
@@ -94,7 +92,7 @@ export function isArtifactAssignment(value: unknown): value is ArtifactAssignmen
 }
 
 /** The exact bytes the assignment's digest names. A key order change would change the fingerprint. */
-export function assignmentPayload(assignment: ArtifactAssignment): Buffer {
+function assignmentPayload(assignment: ArtifactAssignment): Buffer {
   return Buffer.from(JSON.stringify([
     assignment.assignmentId, assignment.grantId, assignment.principal, assignment.action,
     assignment.researchId, assignment.manifestSha ?? '', assignment.audience,
@@ -102,7 +100,7 @@ export function assignmentPayload(assignment: ArtifactAssignment): Buffer {
   ]), 'utf8')
 }
 
-export const assignmentFingerprint = (assignment: ArtifactAssignment) =>
+const assignmentFingerprint = (assignment: ArtifactAssignment) =>
   createHash('sha256').update(assignmentPayload(assignment)).digest('hex')
 
 export type IssueRequest = {
@@ -117,10 +115,8 @@ export type IssueRequest = {
 
 export type IssuedTransaction = {
   grant: ArtifactGrant
-  signature: string
   assignment: ArtifactAssignment
   grantFingerprint: string
-  assignmentFingerprint: string
 }
 
 /**
@@ -155,8 +151,8 @@ export async function approveAndIssue(request: IssueRequest,
   if (!(await approve())) {
     throw new AuthorityTransactionError('denied', 'the board owner must sign in to issue an assignment; a shared menu token is not an approval')
   }
-  const receiver = receiverPrincipal(request.receiver)
-  if (!receiver) {
+  const principal = receiverPrincipal(request.receiver)
+  if (!principal) {
     throw new AuthorityTransactionError('denied', 'the receiver has no distinct OAuth principal; a shared token or absent principal cannot hold an assignment')
   }
   const anchor = trustAnchor(env)
@@ -187,12 +183,12 @@ export async function approveAndIssue(request: IssueRequest,
   const assignmentId = `artifact-assignment-001a-${suffix}`
 
   const grant: ArtifactGrant = {
-    grantId, principal: receiver.principal, issuer: anchor.issuer, audience,
+    grantId, principal, issuer: anchor.issuer, audience,
     actions: [request.action], researchId, manifestSha,
     notBefore: now.toISOString(), expiresAt, revokedAt: null,
   }
   const assignment: ArtifactAssignment = {
-    assignmentId, grantId, principal: receiver.principal, action: request.action,
+    assignmentId, grantId, principal, action: request.action,
     researchId, manifestSha, audience, notBefore: grant.notBefore, expiresAt,
     issuedAt: now.toISOString(), issuedBy: 'owner',
   }
@@ -205,7 +201,7 @@ export async function approveAndIssue(request: IssueRequest,
         kind: 'ledger', recordType: 'artifact-grant', status: 'active',
         path: `council/ledger/${grantId}.json`, body: grantPayload(grant).toString('utf8'),
         grantId, grant, signature,
-        principal: receiver.principal, action: request.action, audience, researchId, manifestSha,
+        principal, action: request.action, audience, researchId, manifestSha,
       },
     },
     {
@@ -214,7 +210,7 @@ export async function approveAndIssue(request: IssueRequest,
         kind: 'ledger', recordType: ASSIGNMENT_RECORD_TYPE, status: 'active',
         path: `council/ledger/${assignmentId}.json`, body: assignmentPayload(assignment).toString('utf8'),
         assignmentId, assignment, grantId,
-        principal: receiver.principal, action: request.action, audience, researchId, manifestSha,
+        principal, action: request.action, audience, researchId, manifestSha,
       },
     },
   ])
@@ -222,11 +218,7 @@ export async function approveAndIssue(request: IssueRequest,
     throw new AuthorityTransactionError('unknown', `the assignment could not be recorded: ${result.refused.join('; ')}`)
   }
 
-  return { grant, signature, assignment, grantFingerprint: grantFingerprint(grant), assignmentFingerprint: assignmentFingerprint(assignment) }
-}
-
-type ConsumptionStore = {
-  boardSave: { create(args: { data: Record<string, unknown> }): Promise<unknown> }
+  return { grant, assignment, grantFingerprint: grantFingerprint(grant) }
 }
 
 export type ConsumeRetrieveRequest = {
@@ -259,12 +251,11 @@ const isUniqueViolation = (cause: unknown) =>
  * assignment; deliberate for a one-use authority.
  */
 export async function consumeAndRetrieve(request: ConsumeRetrieveRequest,
-                                         options: { store?: ConsumptionStore; env?: NodeJS.ProcessEnv } = {}): Promise<ConsumedRetrieval> {
+                                         options: { env?: NodeJS.ProcessEnv } = {}): Promise<ConsumedRetrieval> {
   const env = options.env ?? process.env
-  const store = options.store ?? (db as unknown as ConsumptionStore)
   const at = request.at ?? new Date()
-  const receiver = receiverPrincipal(request.claims)
-  if (!receiver) {
+  const principal = receiverPrincipal(request.claims)
+  if (!principal) {
     throw new AuthorityTransactionError('denied', 'the receiver has no distinct OAuth principal; a shared token or absent principal cannot use an assignment')
   }
   if (!ASSIGNMENT_ID.test(request.assignmentId)) {
@@ -285,7 +276,7 @@ export async function consumeAndRetrieve(request: ConsumeRetrieveRequest,
   if (assignment.action !== 'retrieve') {
     throw new AuthorityTransactionError('denied', `the assignment carries no retrieve authority; it carries ${assignment.action}`)
   }
-  if (assignment.principal !== receiver.principal) {
+  if (assignment.principal !== principal) {
     throw new AuthorityTransactionError('denied', 'the assignment belongs to another receiver')
   }
   if (at.getTime() < Date.parse(assignment.notBefore)) {
@@ -315,19 +306,19 @@ export async function consumeAndRetrieve(request: ConsumeRetrieveRequest,
 
   const entitlement = await requireEntitlement({
     grantId: assignment.grantId, action: 'retrieve', researchId: assignment.researchId,
-    manifestSha: digest, principal: receiver.principal, audience: assignment.audience, at,
+    manifestSha: digest, principal, audience: assignment.audience, at,
   }, trustAnchor(env))
 
   const consumptionId = `assignment-consumed-${assignment.assignmentId}`
   try {
-    await store.boardSave.create({
+    await db.boardSave.create({
       data: {
         id: consumptionId, board: 'council', collection: 'records',
         docId: `${assignment.assignmentId}-consumption`,
         data: {
           kind: 'ledger', recordType: 'artifact-assignment-consumption', status: 'active',
           assignmentId: assignment.assignmentId, grantId: assignment.grantId,
-          principal: receiver.principal, consumptionId, consumptionFingerprint: assignmentFingerprint(assignment),
+          principal, consumptionId, consumptionFingerprint: assignmentFingerprint(assignment),
           consumedAt: at.toISOString(), manifestSha: digest, artifact: request.name,
         },
         source: 'foundry-authority-transaction',
@@ -341,12 +332,12 @@ export async function consumeAndRetrieve(request: ConsumeRetrieveRequest,
   }
 
   const found = await readArtifactBytes(request.tenantId ?? 'council', request.manifestId, request.name, {
-    grantId: assignment.grantId, principal: receiver.principal, audience: assignment.audience, at,
+    grantId: assignment.grantId, principal, audience: assignment.audience, at,
   })
   if (!found) throw new AuthorityTransactionError('denied', 'no such artifact in that manifest')
 
   return {
-    assignmentId: assignment.assignmentId, grantId: assignment.grantId, principal: receiver.principal,
+    assignmentId: assignment.assignmentId, grantId: assignment.grantId, principal,
     consumptionId, entitlement,
     row: { name: found.row.name, sha: found.row.sha, size: found.row.size }, bytes: found.bytes,
   }
