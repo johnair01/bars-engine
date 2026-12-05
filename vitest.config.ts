@@ -237,6 +237,7 @@ export default defineConfig({
       'src/app/api/work/send/__tests__/route.test.ts',
       'src/app/api/work/lanes/[lane]/beat/__tests__/route.test.ts',
       'src/lib/between/__tests__/coin-table-camera.test.ts',
+      'src/lib/between/__tests__/event-store.test.ts',
       'src/lib/board/__tests__/card.test.ts',
       'src/lib/emotional-alchemy/__tests__/dbt-skills.test.ts',
       'src/lib/studio/__tests__/stores.test.ts', 'src/lib/studio/__tests__/wings.test.ts', 'src/lib/studio/__tests__/gallery-call.test.ts', 'src/lib/studio/__tests__/gallery-call-page.test.ts',
