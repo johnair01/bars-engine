@@ -250,6 +250,7 @@ export default defineConfig({
       'src/lib/founder-gate/__tests__/pot.test.ts',
       'src/app/api/founder/mark/__tests__/route.test.ts',
       'src/app/api/patreon/goals/__tests__/route.test.ts',
+      'src/lib/garden/__tests__/plant-patreon.test.ts',
       'scripts/__tests__/look-row.test.mjs',
       'tools/foundry/ops/__tests__/manifest.test.mjs',
       'tools/foundry/ops/__tests__/receipt.test.mjs',
