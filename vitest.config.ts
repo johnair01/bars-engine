@@ -195,6 +195,7 @@ export default defineConfig({
       'src/actions/__tests__/cast-iching-parity.test.ts',
       'src/lib/between/__tests__/two-move.test.ts',
       'src/lib/between/__tests__/record-book.test.ts',
+      'src/lib/between/__tests__/record-book-factory.test.ts',
       'src/lib/between/__tests__/friendcraft-deck.test.ts',
       'src/lib/between/__tests__/friendcraft-join.test.ts',
       'src/lib/between/__tests__/games.test.ts',
