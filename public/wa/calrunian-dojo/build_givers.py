@@ -10,8 +10,12 @@ Wendell, board row bqp-giver-look-3 (answer A, 2026-11-30): the AQAL quadrant a 
   jade light like the Mote Well's (a small bobbing light, no body), and once the player has reported back it stands as
   a daemon, drawn the way the Oddboro daemon is: the walker redrawn in water-teal with a glow under it.
 
-Writes src16/GiverTeacherSect.png, GiverSpiritSect.png (the mote) and GiverSpiritMetSect.png (the daemon) (128x224 native 32 px sheets; the figure stands in the
-first 32x64 cell, facing down). Run from anywhere: python3 public/wa/calrunian-dojo/build_givers.py
+The spirit's arc (Wendell, bqp-return-visit-look-2, Change it, 2026-11-30: "Gas to core to hologram to living creature to
+ally"), across visits, the cave's own stages (content/ontology-game/cave/spirit-forms.js): gas, core, hologram, creature, ally.
+GiverSpiritSect.png holds the five in one row, a 32x64 cell each, then one empty cell the map's collision stamp uses.
+
+Writes src16/GiverTeacherSect.png (128x224 native 32 px sheet; the figure stands in the first 32x64 cell, facing down)
+and src16/GiverSpiritSect.png (192x224, six cells). Run from anywhere: python3 public/wa/calrunian-dojo/build_givers.py
 """
 import os
 from PIL import Image, ImageDraw, ImageFilter
@@ -75,18 +79,86 @@ def wood_mote():
     return im.resize((32, 64), Image.LANCZOS)
 
 
-def daemon_figure(fig):
-    """The spirit evolved: the Oddboro daemon's look (gen_sect.py), the walker redrawn in water-teal with a glow under it."""
-    px = fig.load(); out = Image.new('RGBA', fig.size, (0, 0, 0, 0)); po = out.load()
-    for y in range(fig.height):
-        for x in range(fig.width):
-            r, g, b, a = px[x, y]
-            if a:
-                v = (r + g + b) // 3
-                po[x, y] = (int(40 + v * 0.35), int(120 + v * 0.55), int(135 + v * 0.55), 235)
-    glow = Image.new('RGBA', fig.size, (0, 0, 0, 0)); ImageDraw.Draw(glow).ellipse([2, 50, 30, 63], fill=(26, 122, 138, 90))
-    glow.alpha_composite(out)
+import random
+
+
+def wood_gas(core=False):
+    """Stage 1 (gas) and 2 (core): motes of jade light, loose and densest at the heart; then drawn in tight round a bright core.
+    Same colours as wood_mote (card-tokens wood glow), so it is the same spirit a stage earlier."""
+    r = random.Random('core' if core else 'gas'); n, spread = (70, 3.2) if core else (95, 6.5)
+    im = Image.new('RGBA', (32, 64), (0, 0, 0, 0)); px = im.load(); cx, cy = 16, 42
+    glow = Image.new('RGBA', im.size, (0, 0, 0, 0)); gp = glow.load()
+    for y in range(64):
+        for x in range(32):
+            d = ((x - cx) ** 2 + ((y - cy) / 1.15) ** 2) ** 0.5; rad = spread * (1.1 if core else 1.9)
+            if d < rad: gp[x, y] = (39, 174, 96, int(80 * (1 - d / rad)))
+    for _ in range(n):
+        x = int(cx + r.gauss(0, spread)); y = int(cy + r.gauss(0, spread * 1.15))
+        if 1 <= x < 31 and 1 <= y < 62:
+            a = r.randint(130, 230); px[x, y] = (46, 204, 113, a)
+            if r.random() < 0.35: px[x + 1, y] = (46, 204, 113, a - 50)
+            if r.random() < 0.2: px[x, y - 1] = (225, 250, 232, 210)
+    glow.alpha_composite(im)
+    if core:
+        d = ImageDraw.Draw(glow)
+        d.ellipse([cx - 4, cy - 4, cx + 4, cy + 4], fill=(46, 204, 113, 235)); d.ellipse([cx - 2, cy - 2, cx + 2, cy + 2], fill=(225, 250, 232, 255))
     return glow
+
+
+def wood_hologram():
+    """Stage 3: the creature's shape as light only: its outline kept, the body see-through, with scan lines through it."""
+    cr = wood_mote(); px = cr.load(); out = Image.new('RGBA', cr.size, (0, 0, 0, 0)); po = out.load()
+    edge = cr.split()[3].filter(ImageFilter.FIND_EDGES).point(lambda v: 255 if v > 40 else 0).load()
+    for y in range(64):
+        for x in range(32):
+            if not px[x, y][3]: continue
+            if edge[x, y]: po[x, y] = (110, 235, 160, 230)
+            elif y % 3 == 0: po[x, y] = (46, 204, 113, 150)
+            else: po[x, y] = (46, 204, 113, 45)
+    return out
+
+
+def wood_ally():
+    """Stage 5: the creature with its bond showing: a lantern-gold ring on the ground (the sect's gold, #ffbe46) and a few gold motes
+    circling it. Still no arms, legs or hair: an ally, not a person."""
+    cr = wood_mote(); d = ImageDraw.Draw(cr)
+    d.ellipse([1, 52, 31, 63], outline=(255, 190, 70, 235), width=1)
+    for mx, my in ((3, 34), (29, 38), (6, 20), (26, 24), (16, 10)):
+        d.ellipse([mx - 1, my - 1, mx + 1, my + 1], fill=(255, 222, 140, 240))
+    return cr
+
+
+def canon_stage(name):
+    """One stage of the canon Wood Shellback spirit (the spirit page's sprites, 3d-build/spirit-shellback-2026-10-14/sprite/,
+    copied to src16/spirit-wood/): cropped to its drawn pixels, shrunk to the cell's 32 px width, standing on the cell's floor.
+    Wendell on bqp-spirit-pace-1 (2026-12-01): "We need sprite versions of the spirits instead of the randomly generated
+    jade spirit. We don't have one of those in canon." The cave's family spirits are these; Wood is the forest's element."""
+    im = Image.open(os.path.join(HERE, 'src16', 'spirit-wood', f'wood-{name}.png')).convert('RGBA')
+    im = im.crop(im.getbbox())
+    k = min(32 / im.width, 60 / im.height) if im.height > im.width else 32 / im.width
+    size = (max(1, round(im.width * k)), max(1, round(im.height * k)))
+    im = im.resize(size, Image.LANCZOS)
+    cell = Image.new('RGBA', (32, 64), (0, 0, 0, 0))
+    cell.alpha_composite(im, ((32 - size[0]) // 2, 62 - size[1]))
+    # Pale light vanishes on the court's grass, so each stage gets a dark-green halo under it (a compare-and-adjust fix,
+    # looks/bqp-spirit-sprites-1): lights get a soft one, the bodied stages a ground shadow.
+    a = cell.split()[3]
+    halo = Image.new('RGBA', cell.size, (14, 60, 38, 0))
+    halo.putalpha(a.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(2)).point(lambda v: min(200, v * 2)))
+    halo.alpha_composite(cell)
+    d = ImageDraw.Draw(halo)
+    if name in ('creature', 'ascended'):
+        d.ellipse([4, 59, 28, 63], fill=(14, 60, 38, 120))
+        halo.alpha_composite(cell)
+    return halo
+
+
+def spirit_row():
+    """Six 32x64 cells: gas, core, hologram, creature, ally (the page's "ascended"), empty."""
+    sheet = Image.new('RGBA', (192, 224), (0, 0, 0, 0))
+    for k, name in enumerate(('gas', 'core', 'hologram', 'creature', 'ascended')):
+        sheet.paste(canon_stage(name), (k * 32, 0))
+    return sheet
 
 
 def tile_sheet(fig):
@@ -97,7 +169,5 @@ def tile_sheet(fig):
 
 if __name__ == '__main__':
     tile_sheet(compose(TEACHER)).save(os.path.join(HERE, 'src16', 'GiverTeacherSect.png'))
-    tile_sheet(wood_mote()).save(os.path.join(HERE, 'src16', 'GiverSpiritSect.png'))
-    # Once met, the spirit stands as a daemon, not a person (Wendell, 2026-11-30: elemental spirits evolve into daemons).
-    tile_sheet(daemon_figure(compose(SPIRIT))).save(os.path.join(HERE, 'src16', 'GiverSpiritMetSect.png'))
-    print('wrote src16/GiverTeacherSect.png (teacher), GiverSpiritSect.png (wood mote) and GiverSpiritMetSect.png (daemon)')
+    spirit_row().save(os.path.join(HERE, 'src16', 'GiverSpiritSect.png'))
+    print('wrote src16/GiverTeacherSect.png (teacher) and GiverSpiritSect.png (the spirit: gas, core, hologram, creature, ally)')
