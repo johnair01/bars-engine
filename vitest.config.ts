@@ -120,6 +120,7 @@ export default defineConfig({
       'src/lib/board/__tests__/foundry-source-record.test.ts',
       'src/lib/board/__tests__/foundry-files.test.ts',
       'src/lib/board/__tests__/foundry-lab-bridge.test.ts',
+      'src/lib/board/__tests__/foundry-lab-candidate.test.ts',
       'src/lib/board/__tests__/resolved-fold.test.ts',
       'src/lib/chronicler/__tests__/ladder.test.ts',
       'src/lib/board/__tests__/encounter-beats.test.ts',
