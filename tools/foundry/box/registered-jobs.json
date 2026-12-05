@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "note": "Registered Box jobs. A Node job runs only when a request's argv and cwd equal an entry here exactly, so no caller supplies a Node command. Python jobs keep the older rule. One file, read by the broker (registered_jobs.py) and by the gateway (src/lib/work/registered-jobs.ts).",
+  "jobs": {
+    "qualify-mcp-compact": {
+      "runtime": "node",
+      "title": "MCP and OAuth route qualification (vitest)",
+      "argv": ["node", "node_modules/vitest/vitest.mjs", "run", "src/app/api/mcp", "src/lib/mcp-oauth"],
+      "cwd": ".",
+      "maxTimeout": 300
+    }
+  }
+}

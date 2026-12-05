@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import type { PrismaClient } from '@prisma/client'
 import { submitExecution } from './execution-jobs'
 import { EXECUTION_LANE } from './execution-fence'
+import { expandRegisteredJob, isRegisteredNode, registeredJobNames } from './registered-jobs'
 
 type Principal = {via:string; playerId?:string; clientId?:string; scope?:string}
 export function executionGrant(who:Principal, env=process.env) {
@@ -15,10 +16,10 @@ export function executionGrant(who:Principal, env=process.env) {
 export async function executionTool(db:PrismaClient,who:Principal,name:string,args:Record<string,unknown>) {
   const grant=executionGrant(who)
   if(!grant) throw new Error('Execution grant required')
-  if(name==='box_capabilities') return {profile:'development',runtime:'python3',approvedCommits:grant.commits,maxTimeout:300,network:'none',recovery:'quarantine'}
+  if(name==='box_capabilities') return {profile:'development',runtime:'python3',registeredJobs:registeredJobNames(),approvedCommits:grant.commits,maxTimeout:300,network:'none',recovery:'quarantine'}
   if(name==='box_exec') {
-    const request=args as Parameters<typeof submitExecution>[2]
-    if(!grant.commits.includes(request.commit) || !Array.isArray(request.argv) || request.argv[0]!=='python3') throw new Error('Target not approved')
+    const request=(args.job!==undefined ? expandRegisteredJob(args.job,args.commit,args.idempotencyKey) : args) as Parameters<typeof submitExecution>[2]
+    if(!grant.commits.includes(request.commit) || !Array.isArray(request.argv) || !(request.argv[0]==='python3' || (request.argv[0]==='node' && isRegisteredNode(request.argv,request.cwd,request.timeout)))) throw new Error('Target not approved')
     const t=await submitExecution(db,grant.requester,request)
     return {jobId:t.id,state:t.state}
   }

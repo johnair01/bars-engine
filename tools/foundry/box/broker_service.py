@@ -15,12 +15,14 @@ def main():
     approved=frozenset(config.read_text().split())
     if not approved or any(len(x)!=40 or any(c not in "0123456789abcdef" for c in x) for x in approved):
         raise ValueError("invalid approved commit list")
+    node_image=os.environ.get("BOX_EXECUTION_NODE_IMAGE") or None
+    deps_root=os.environ.get("BOX_EXECUTION_NODE_DEPS") or None
     token=(Path(os.environ["CREDENTIALS_DIRECTORY"])/"broker-token").read_text().strip()
     transport=Transport(token)
     journal=Journal(root/"journal")
     startup_cleanup(journal)
     while True:
-        worked=run_once(transport,journal,root/"mirror.git",root/"staging",approved)
+        worked=run_once(transport,journal,root/"mirror.git",root/"staging",approved,node_image=node_image,deps_root=deps_root)
         if not worked:
             time.sleep(5)
 
