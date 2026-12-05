@@ -5638,3 +5638,15 @@ model WorldKitAttempt {
   @@index([playerId, createdAt])
   @@map("world_kit_attempts")
 }
+
+/// The Patreon demo's server save (council ticket cmxacdv6402mxi0pdkj7rfuql): what a guest carries in the demo link, kept on
+/// the server too, so a lost link does not lose the player. `guestId` is the random return code the page shows and keeps in its
+/// link, never a Player id; `data` is the page's small progress record (name, body, token, steps), size-capped by the route.
+model PatreonDemoSave {
+  guestId   String   @id @map("guest_id")
+  data      Json
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("patreon_demo_saves")
+}
