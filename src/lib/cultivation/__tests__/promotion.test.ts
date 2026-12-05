@@ -60,11 +60,13 @@ describe('experimental practices', () => {
     expect(R.practiceFor('exp:activate-hope').move).toBe('metal_wood')
     expect(R.practiceFor('exp:integrate-gains').move).toBe('fire_earth')
   })
-  it('Renew Vitality is honestly unavailable, never invented', () => {
+  it('Renew Vitality is the recovered golden fixture (Water to Wood), experimental, and refused on any other move', () => {
+    // Cardcraft 001 recovered it from record shared-bar-cultivation-contract-v0-1; Promotion 001 had it unavailable.
     const { s, p } = parentWithFeelings()
     const r = C.startRound(s, ME, p, 'metal_wood', 'exp:renew-vitality', k())
-    expect(r.ok).toBe(false); expect(r.why).toMatch(/unavailable/)
-    expect(R.practiceFor('exp:renew-vitality').prompt).toBeNull()
+    expect(r.ok).toBe(false); expect(r.why).toMatch(/No such practice for that move/)
+    const rv = R.practiceFor('exp:renew-vitality')
+    expect(rv.move).toBe('water_wood'); expect(rv.canonical).toBe(false); expect(rv.prompt).toBe(contractJson.practice_prompt.record_example.text)
   })
 })
 
