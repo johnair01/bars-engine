@@ -397,7 +397,7 @@ async function plantSeed(i, seedId) { swing = 1; swingKind = 'tend'; const j = a
 const BASIC_MOVES = [['Wake Up', 'What is happening?'], ['Open Up', 'What energy is trying to get through?'], ['Clean Up', 'What move is missing?'], ['Grow Up', 'Who must I become?'], ['Show Up', 'What shall I create?']];
 function renderCard() {
   if (PSEL != null) { const pc = PARCELS.find(x => x.id === PSEL); if (!pc) PSEL = null; else { card.hidden = false; card.className = 'card';
-    card.innerHTML = `<h2>${esc(pc.label)}</h2>${pc.line ? `<p>${esc(pc.line)}</p>` : ''}<p>The farm heard you.</p><div class="row"><button id="b-take">Put it in the satchel</button><button class="alt" id="b-not">Not yet</button><button class="alt" id="b-comp">Compost</button></div>`;
+    card.innerHTML = `<h2>${esc(pc.label)}</h2>${pc.line ? `<p>${esc(pc.line)}</p>` : ''}<p>The farm heard you.</p><p>Compost lets this one go for good. It gives no seed and cannot be brought back.</p><div class="row"><button id="b-take">Put it in the satchel</button><button class="alt" id="b-not">Not yet</button><button class="alt" id="b-comp">Compost</button></div>`;
     $('b-take').onclick = () => parcelAct('take'); $('b-comp').onclick = () => parcelAct('compost'); $('b-not').onclick = () => { PSEL = null; renderCard(); }; return; } }
   if (SEL == null) { card.hidden = true; return; } const s = FARM.slots[SEL], p = s && s.plant; card.hidden = false; card.className = 'card' + (deep != null ? ' deepen' : '');
   const inp = (id, ph) => `<div class="row"><input id="${id}" maxlength="280" placeholder="${ph}" aria-label="${ph}"></div>`; let h = '';
