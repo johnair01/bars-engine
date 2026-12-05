@@ -1,0 +1,111 @@
+'use client'
+
+/**
+ * The village guide panel over the WorkAdventure dojo map (look pg-guide-look-1, answer A). The map script opens it
+ * with ?guide=yun|garden|board and ?waToken=<jwt>. One panel, three guides: Yun captures a stuck sentence as a real BAR
+ * and names its move, the garden keeper plants and tends BARs toward the Patreon campaign, and the board guide gives
+ * a quest whose BAR lands in the hand. Every line here is an agent draft, not Wendell's words.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { GuideState } from '@/lib/wa/guide'
+
+type Guide = 'yun' | 'garden' | 'board'
+const NAMES: Record<Guide, string> = { yun: 'Master Yun', garden: 'Keeper of the garden', board: 'Keeper of the board' }
+
+export default function GuidePanel() {
+  const [guide, setGuide] = useState<Guide>('yun')
+  const [state, setState] = useState<GuideState | null>(null)
+  const [text, setText] = useState('')
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+  const token = useRef('')
+
+  const call = useCallback(async (init?: { action: string; text?: string; barId?: string }) => {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+    if (token.current) headers['x-wa-token'] = token.current
+    const r = await fetch('/api/wa/guide', init ? { method: 'POST', headers, body: JSON.stringify(init) } : { headers })
+    const j = await r.json().catch(() => ({}))
+    if (r.status === 401) setMsg('Sign in to keep your BARs. A guest can look around.')
+    else if (!r.ok && j.error) setMsg(String(j.error))
+    else if (init) setMsg('')
+    if (j.state) setState(j.state)
+    else if (!init && r.ok) setState(j)
+    return j
+  }, [])
+
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search)
+    token.current = q.get('waToken') ?? ''
+    const g = q.get('guide')
+    if (g === 'yun' || g === 'garden' || g === 'board') setGuide(g)
+    void call()
+  }, [call])
+
+  const act = async (init: { action: string; text?: string; barId?: string }) => {
+    setBusy(true)
+    const j = await call(init)
+    if (j.ok && init.action === 'capture') { setText(''); setMsg('Captured. Take it to the garden to plant it.') }
+    if (j.ok && init.action === 'quest') setMsg('Quest: ' + j.quest + ' The quest BAR is in your hand.')
+    if (j.ok && init.action === 'plant') setMsg('Planted.')
+    if (j.ok && init.action === 'tend') setMsg(j.stage >= 3 ? 'It bloomed. The Patreon campaign grew.' : 'Tended. The campaign grew.')
+    setBusy(false)
+  }
+
+  const hand = state?.bars.filter((b) => b.place === 'hand') ?? []
+  const plots = state?.bars.filter((b) => b.place === 'plot') ?? []
+  const bloomed = state?.bars.filter((b) => b.place === 'bloomed') ?? []
+  const btn = 'rounded-md bg-amber-500 px-4 py-3 font-bold text-stone-900 disabled:opacity-40'
+
+  return (
+    <main className="min-h-screen bg-stone-950 p-4 text-stone-100" style={{ fontFamily: 'Georgia, serif' }}>
+      <h1 className="text-lg font-bold text-amber-400">{NAMES[guide]}</h1>
+      {state && (
+        <p className="mb-3 text-sm text-stone-300">
+          Patreon campaign, part of Help Wendell Get His Life Together: {state.campaign.total} of {state.campaign.goal} growth
+          from everyone, {state.campaign.mine} from you.
+        </p>
+      )}
+      {msg && <p className="mb-3 rounded border border-amber-500 p-2 text-sm">{msg}</p>}
+
+      {guide === 'yun' && (
+        <section>
+          <p className="mb-2">Every walker arrives carrying something stuck. Say it in one line. That is your BAR.</p>
+          <input value={text} maxLength={280} onChange={(e) => setText(e.target.value)} placeholder="Something I keep putting off…"
+            className="mb-2 w-full rounded border border-violet-400 bg-stone-900 p-3" />
+          <button className={btn} disabled={busy || !text.trim()} onClick={() => act({ action: 'capture', text })}>Capture it</button>
+          {hand.map((b) => <p key={b.id} className="mt-3 text-sm">“{b.text}” reads as <b>{b.moveLabel}</b>.</p>)}
+        </section>
+      )}
+
+      {guide === 'garden' && (
+        <section>
+          <p className="mb-2">Plots free: {state?.plotsFree ?? 0}. Each tending grows the campaign, once a day per BAR.</p>
+          {hand.filter((b) => b.kind === 'stuck').map((b) => (
+            <div key={b.id} className="mb-2"><button className={btn} disabled={busy || !state?.plotsFree} onClick={() => act({ action: 'plant', barId: b.id })}>Plant “{b.text.slice(0, 28)}”</button></div>
+          ))}
+          {plots.map((b) => (
+            <div key={b.id} className="mb-2"><button className={btn} disabled={busy || !b.canTend} onClick={() => act({ action: 'tend', barId: b.id })}>
+              Tend “{b.text.slice(0, 22)}” ({b.stage}/3){b.canTend ? '' : ' · tended today'}</button></div>
+          ))}
+          {!hand.length && !plots.length && <p className="text-sm text-stone-400">Nothing to plant yet. Capture a BAR with Master Yun.</p>}
+          {bloomed.length > 0 && <p className="mt-3 text-sm">Bloomed: {bloomed.length}.</p>}
+          {state?.chapter1Url && (
+            <p className="mt-4"><a className={btn + ' inline-block'} href={state.chapter1Url} target="_blank" rel="noreferrer">Open the Chapter 1 demo</a></p>
+          )}
+        </section>
+      )}
+
+      {guide === 'board' && (
+        <section>
+          <p className="mb-2">I give one quest a day against a BAR you already hold.</p>
+          {state?.questToday && <p className="text-sm text-stone-400">You took today’s quest already.</p>}
+          {hand.filter((b) => b.kind === 'stuck').map((b) => (
+            <div key={b.id} className="mb-2"><button className={btn} disabled={busy || !!state?.questToday} onClick={() => act({ action: 'quest', barId: b.id })}>Quest for “{b.text.slice(0, 28)}”</button></div>
+          ))}
+          {!hand.length && <p className="text-sm text-stone-400">No BAR in hand. Capture one with Master Yun, or tend what you planted.</p>}
+        </section>
+      )}
+      <p className="mt-6 text-xs italic text-stone-500">Draft lines, written by an agent, not Wendell’s words.</p>
+    </main>
+  )
+}
