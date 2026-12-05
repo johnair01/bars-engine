@@ -1,14 +1,10 @@
-# Option A (tailnet only, simplest): leave FOUNDRY_TOOLS_HOST=127.0.0.1 and `tailscale serve --bg 8787`,
-# or set FOUNDRY_TOOLS_HOST to the box's tailnet IP. FOUNDRY_TOOLS_URL = that https/http URL.
-# Option B (Traefik file-provider route to the host service; Vercel must reach it, so it is public + bearer token):
-http:
-  routers:
-    foundry-tools:
-      rule: "Host(`foundry.EXAMPLE.DOMAIN`)"
-      entryPoints: [websecure]
-      tls: { certResolver: letsencrypt }
-      service: foundry-tools
-  services:
-    foundry-tools:
-      loadBalancer:
-        servers: [{ url: "http://host.docker.internal:8787" }]
+# How the box runs this (live since 2026-12-05): docker-compose.yaml in this folder, installed at /opt/foundry-tools.
+# Traefik runs in Docker (WorkAdventure's reverse-proxy, network `edge`, docker provider with exposedbydefault=false,
+# cert resolver `myresolver`), so the service runs as a container on `edge` with Traefik labels rather than as a host
+# systemd unit: a host process on 127.0.0.1 is not reachable from the Traefik container.
+#   URL:   https://foundry.masteringallyship.com   (DNS A record -> the box)
+#   Token: /etc/box/foundry-tools.env (root, 600), FOUNDRY_TOOLS_TOKEN; the same value is set in Vercel (bars-engine,
+#          production + preview) with FOUNDRY_TOOLS_URL.
+# Update: copy serve.py and the instrument modules into /opt/foundry-tools/app, write the commit to app/COMMIT, then
+#   cd /opt/foundry-tools && sudo docker compose restart
+# A new hostname whose first ACME attempt failed (DNS not yet live) is retried only when the router is renamed.
