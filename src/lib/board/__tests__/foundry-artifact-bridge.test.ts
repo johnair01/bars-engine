@@ -99,11 +99,37 @@ describe('Foundry artifact bridge (VRP-001B)', () => {
       { name: 'pack.zip', type: 'application/zip', ...(await deposit(zip)) },
     ] })
     const dry = await registerManifestReferences('council', m.manifestId, { classification: 'environment' })
-    expect(dry.results.map(r => r.status)).toEqual(['resolved', 'skipped'])
+    expect(dry.results.map(r => r.status)).toEqual(['verified-eligible', 'skipped'])
     const live = await registerManifestReferences('council', m.manifestId, { classification: 'environment' }, false)
     expect(live.results[0].status).toBe('registered')
     expect(JSON.stringify(live.results[0].receipt)).toMatch(/unapproved/)
     await expect(registerManifestReferences('owner', m.manifestId, { classification: 'x' })).rejects.toThrow(/tenant/)
-    await expect(registerManifestReferences('council', m.manifestId, { classification: 'x', approval: 'approved' })).rejects.toThrow(/decisions/)
+    await expect(registerManifestReferences('council', m.manifestId, { classification: 'x', approval: 'approved' })).rejects.toThrow(/review/)
+    await expect(registerManifestReferences('council', m.manifestId, { classification: 'x', approval: 'approved', decisions: 'ok' })).rejects.toThrow(/unapproved or candidate/)
+    await expect(registerManifestReferences('council', m.manifestId, { classification: 'x', approval: 7 })).rejects.toThrow(/approval must be text/)
+    await expect(registerManifestReferences('council', m.manifestId, { classification: { a: 1 } })).rejects.toThrow(/classification/)
+    await expect(registerManifestReferences('council', m.manifestId, { classification: 'x', decisions: ['a'] })).rejects.toThrow(/decisions must be text/)
+  })
+
+  it('a dry run decodes the image and rejects bytes that are not what the manifest says', async () => {
+    const m = await ingestArtifactManifest('council', { researchId: 'study', title: 'Fake', artifacts: [
+      { name: 'fake.png', type: 'image/png', ...(await deposit(Buffer.alloc(300, 5))) },
+    ] })
+    const dry = await registerManifestReferences('council', m.manifestId, { classification: 'x' })
+    expect(dry.results[0]).toMatchObject({ status: 'rejected' })
+    const live = await registerManifestReferences('council', m.manifestId, { classification: 'x' }, false)
+    expect(live.results[0].status).toBe('rejected')
+  })
+
+  it('bounds one manifest in total and rejects malformed artifact fields', async () => {
+    const d = await deposit(Buffer.alloc(10, 4))
+    const art = { name: 'a.bin', type: 'application/octet-stream', ...d }
+    const base = { researchId: 'study', title: 't' }
+    const big = (n: string) => ({ name: n, type: 'application/octet-stream', sha: 'a'.repeat(64), size: 30 * 1024 * 1024, parts: ['b'.repeat(64)] })
+    await expect(ingestArtifactManifest('council', { ...base, artifacts: [big('x1'), big('x2'), big('x3')] })).rejects.toThrow(/64 MiB/)
+    const many = Array.from({ length: 12 }, (_, i) => ({ ...art, name: `p${i}`, parts: Array(5).fill('c'.repeat(64)), size: 10 }))
+    await expect(ingestArtifactManifest('council', { ...base, artifacts: many })).rejects.toThrow(/parts in all/)
+    await expect(ingestArtifactManifest('council', { ...base, artifacts: [{ ...art, derivativeOf: 5 as never }] })).rejects.toThrow(/derivativeOf/)
+    await expect(ingestArtifactManifest('council', { researchId: 7 as never, title: 't', artifacts: [art] })).rejects.toThrow(/research ID/)
   })
 })

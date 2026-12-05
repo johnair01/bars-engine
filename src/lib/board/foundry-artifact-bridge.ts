@@ -1,5 +1,6 @@
 import 'server-only'
 import { createHash } from 'node:crypto'
+import sharp from 'sharp'
 import { db } from '@/lib/db'
 import { storeRefObject } from './content-store'
 import { FoundryInputError, MAX_FOUNDRY_SOURCE_BYTES, publishFoundryEvidence } from './foundry-images'
@@ -12,6 +13,12 @@ import { latestDoc } from './store'
 // named beside the original it came from). Nothing is fetched from outside, nothing new is stored but one manifest
 // record, and the chunks stay in the private refs namespace that foundry-files already uses.
 export const MAX_ARTIFACTS = 12
+/** One manifest's whole weight: declared bytes and part reads are bounded before any chunk is read. */
+export const MAX_MANIFEST_BYTES = 64 * 1024 * 1024
+export const MAX_MANIFEST_PARTS = 48
+/** The approvals a bridge caller may state. Approval authority stays with the board owner's review path, never this route. */
+export const BRIDGE_APPROVALS = ['unapproved', 'candidate'] as const
+const SHARP_FORMAT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpeg', 'image/webp': 'webp', 'image/gif': 'gif' }
 const SHA = /^[a-f0-9]{64}$/
 const TENANT = /^[a-z0-9][a-z0-9:_-]{0,63}$/
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._ -]{0,119}$/
@@ -62,6 +69,8 @@ function shape(input: ManifestInput) {
   if (!list.length || list.length > MAX_ARTIFACTS) bad(`List between 1 and ${MAX_ARTIFACTS} artifacts.`)
   const names = new Set<string>()
   const out: ArtifactInput[] = []
+  let declaredBytes = 0
+  let declaredParts = 0
   for (const raw of list) {
     const a = raw as ArtifactInput
     if (!a || typeof a !== 'object' || typeof a.name !== 'string' || !NAME.test(a.name)) return bad('Each artifact needs a plain name.')
@@ -72,7 +81,11 @@ function shape(input: ManifestInput) {
     if (!Number.isSafeInteger(a.size) || a.size < 1 || a.size > MAX_FOUNDRY_FILE_BYTES) bad(`${a.name}: size must be 1 byte to 32 MiB.`)
     if (!Array.isArray(a.parts) || !a.parts.length || a.parts.length > MAX_FOUNDRY_CHUNKS ||
         !a.parts.every(p => typeof p === 'string' && SHA.test(p))) bad(`${a.name}: list 1 to ${MAX_FOUNDRY_CHUNKS} part SHA-256 values in order.`)
-    out.push({ name: a.name, type: a.type, sha: a.sha, size: a.size, parts: a.parts, ...(a.derivativeOf ? { derivativeOf: String(a.derivativeOf) } : {}) })
+    if (a.derivativeOf !== undefined && (typeof a.derivativeOf !== 'string' || !NAME.test(a.derivativeOf))) bad(`${a.name}: derivativeOf must be an artifact name.`)
+    declaredBytes += a.size; declaredParts += a.parts.length
+    if (declaredBytes > MAX_MANIFEST_BYTES) bad('A manifest may declare at most 64 MiB in all.')
+    if (declaredParts > MAX_MANIFEST_PARTS) bad(`A manifest may list at most ${MAX_MANIFEST_PARTS} parts in all.`)
+    out.push({ name: a.name, type: a.type, sha: a.sha, size: a.size, parts: a.parts, ...(a.derivativeOf ? { derivativeOf: a.derivativeOf } : {}) })
   }
   for (const a of out) {
     if (!a.derivativeOf) continue
@@ -128,17 +141,28 @@ export async function readArtifactBytes(tenantId: string, manifestId: string, na
   return { row, bytes }
 }
 
-export type RegisterInput = { approval?: string; classification: string; decisions?: string }
+export type RegisterInput = { approval?: unknown; classification: unknown; decisions?: unknown }
 
-/** Registers each original image of the caller's manifest (4 MiB or less) as a private visual reference, with the
- * approval the caller states, defaulting to unapproved. Larger originals and non-images are reported as `skipped`, since
- * the reference store holds one request's worth of bytes. Derivatives are never registered here. */
+/** An image's declared type must match the format its bytes actually decode as. */
+async function imageMatches(type: string, bytes: Buffer) {
+  try { return (await sharp(bytes).metadata()).format === SHARP_FORMAT[type] } catch { return false }
+}
+
+/** Registers each original image of the caller's manifest (4 MiB or less) as a private visual reference, unapproved or
+ * candidate only: this route holds no approval authority. Statuses are honest. A dry run re-reads every eligible
+ * original from the store, re-checks both hashes and decodes the image, then reports `verified-eligible` (it writes
+ * nothing, so it never says `registered`). `registered` comes only from a receipt. Larger originals and non-images are
+ * `skipped`, since the reference store holds one request's worth of bytes. Derivatives are never registered here. */
 export async function registerManifestReferences(tenantId: string, manifestId: string, input: RegisterInput, dryRun = true) {
   const manifest = await readArtifactManifest(tenantId, manifestId)
   if (!manifest) bad('No manifest with that ID for this tenant.')
-  const approval = (input.approval ?? 'unapproved').toLowerCase()
-  if (approval === 'approved' && !input.decisions?.trim()) bad('An approved reference names its decisions.')
-  if (!input.classification?.trim()) bad('Provide a classification.')
+  if (input.approval !== undefined && typeof input.approval !== 'string') bad('approval must be text.')
+  if (input.decisions !== undefined && typeof input.decisions !== 'string') bad('decisions must be text.')
+  if (typeof input.classification !== 'string' || !input.classification.trim() || input.classification.length > 250) bad('Provide a classification (text, 250 characters or fewer).')
+  const approval = String(input.approval ?? 'unapproved').toLowerCase().trim()
+  if (!(BRIDGE_APPROVALS as readonly string[]).includes(approval)) bad(`The bridge registers references as ${BRIDGE_APPROVALS.join(' or ')} only; approval is the board owner's review.`)
+  const decisions = typeof input.decisions === 'string' ? input.decisions.slice(0, 1000) : ''
+  const classification = String(input.classification).trim()
   const results: Array<{ name: string; status: string; sha: string; detail?: string; receipt?: unknown }> = []
   for (const row of manifest!.artifacts) {
     if (row.role !== 'original') { results.push({ name: row.name, status: 'skipped', sha: row.sha, detail: 'derivative' }); continue }
@@ -146,14 +170,19 @@ export async function registerManifestReferences(tenantId: string, manifestId: s
       results.push({ name: row.name, status: 'skipped', sha: row.sha, detail: IMAGE_TYPES.has(row.type) ? 'over 4 MiB' : 'not an image' })
       continue
     }
-    if (dryRun) { results.push({ name: row.name, status: 'resolved', sha: row.sha }); continue }
     const found = await readArtifactBytes(tenantId, manifestId, row.name)
+    if (!found) { results.push({ name: row.name, status: 'failed', sha: row.sha, detail: 'not in the store' }); continue }
+    if (!(await imageMatches(row.type, found.bytes))) {
+      results.push({ name: row.name, status: 'rejected', sha: row.sha, detail: `bytes do not decode as ${row.type}` })
+      continue
+    }
+    if (dryRun) { results.push({ name: row.name, status: 'verified-eligible', sha: row.sha, detail: 'hashes re-checked and image decoded; nothing written' }); continue }
     // A one-part original is stored under its own hash as a chunk (octet-stream); relabel it with its media type,
     // same bytes, so the reference store accepts it. Chunk reads ignore the type.
-    if (row.parts.length === 1) await storeRefObject(row.sha, found!.bytes, row.type)
-    const receipt = await publishFoundryEvidence(found!.bytes, {
-      researchId: manifest!.researchId, title: `${manifest!.title}: ${row.name}`, classification: input.classification,
-      approval, decisions: input.decisions ?? '', role: 'reference', expectedOriginalSha: row.sha,
+    if (row.parts.length === 1) await storeRefObject(row.sha, found.bytes, row.type)
+    const receipt = await publishFoundryEvidence(found.bytes, {
+      researchId: manifest!.researchId, title: `${manifest!.title}: ${row.name}`, classification,
+      approval, decisions, role: 'reference', expectedOriginalSha: row.sha,
       source: `Foundry artifact manifest ${manifestId}; original ${row.name}`,
     })
     results.push({ name: row.name, status: 'registered', sha: row.sha, receipt })

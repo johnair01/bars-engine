@@ -6,7 +6,8 @@
  *   POST ?register=1&manifest=<id>  body {classification, approval?, decisions?, apply?} -> per-artifact outcomes (dry run unless apply)
  *   GET  ?manifest=<id>                -> the manifest   GET ?manifest=<id>&name=<artifact> -> the artifact's original bytes
  *   The tenant is the caller (the council token or the board owner), never a field of the request.
- * @permissions the board owner's sign-in, or COUNCIL_MENU_TOKEN
+ * @permissions the board owner's sign-in, or COUNCIL_MENU_TOKEN. Every token caller is tenant `council`; the owner is `owner`.
+ *   Chunks are shared by hash across callers; isolation is at the manifest. Registration is unapproved or candidate only.
  * @agentDiscoverable false
  */
 import { NextRequest, NextResponse } from 'next/server'
@@ -34,8 +35,7 @@ export async function POST(req: NextRequest) {
     const params = req.nextUrl.searchParams
     if (params.get('register')) {
       return NextResponse.json(await registerManifestReferences(who, params.get('manifest') ?? '', {
-        classification: String(body.classification ?? ''), approval: body.approval as string | undefined,
-        decisions: body.decisions as string | undefined,
+        classification: body.classification, approval: body.approval, decisions: body.decisions,
       }, body.apply !== true), { headers })
     }
     return NextResponse.json(await ingestArtifactManifest(who, body as never), { headers })
