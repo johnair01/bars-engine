@@ -45,3 +45,17 @@ so the other maps' output does not change) and `chair`. The generator now checks
 `rules.clear_round_npc` (2) squares clear round them and that every desk can be reached from the hall. The walk GIF can
 start the daemon when the visitor reaches a named square (`daemon.starts_when_visitor_at`).
 The standalone Staff Hall sketch (`/mnt/project-files/oddboro-office/staff-hall-1/gen_staffhall.py`) is replaced by this.
+
+## The road to Your Village (founder road walk)
+
+`gen_road.py` draws the road for the live page `founder-road-quest`
+(https://bars-engine.vercel.app/live/founder-road-quest/index.html), where the East Elder walks a player through six
+stops to the gate of Your Village. It places only named fills and stamps from `sect-base.json` and the court's plaque
+style, and copies the East Elder's tall sheet unchanged, so nothing on the road is drawn by hand (Wendell on
+fdp-road-quest-look-1: "Didn't use the sprite pack that's been accepted. Hallucinated other sprites"). The pack has no
+pool, step stone, crow, fence rail, watering can or frost; the stand-ins are named in the script and asked about on
+fdp-road-quest-gaps-1. The player sheet comes from the board's `compose_sprite`, as the script's docstring explains.
+
+```sh
+python3 public/wa/heaven-sect/gen_road.py /tmp/road   # road.png, road-over.png, atlas.png, elder.png, manifest.json
+```
