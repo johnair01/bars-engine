@@ -167,7 +167,7 @@ export async function ingestArtifactManifest(tenantId: string, input: ManifestIn
   for (const a of artifacts) rows.push(await readVerified(a))
   const data = { kind: 'research', recordType: 'foundry-artifact-manifest', status: 'reference', path: String(research!.path),
     body: `Artifact manifest for ${researchId}`, title, researchId, tenant, artifacts: rows }
-  const manifestId = `${MANIFEST_PREFIX}${sha(Buffer.from(canonical(data)))}"
+  const manifestId = `${MANIFEST_PREFIX}${sha(Buffer.from(canonical(data)))}`
   const result = await sessionWrite(db, [{ collection: 'records', docId: manifestId, data }])
   if (result.refused.length) throw new Error(result.refused.join(' '))
   return { manifestId, tenant, principal: auth.principal, grantId: auth.grantId, action: 'deposit' as const,
