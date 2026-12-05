@@ -3,6 +3,7 @@
 import { cookies } from 'next/headers'
 import { revalidatePath } from 'next/cache'
 import { db } from '@/lib/db'
+import { addBarToHandForPlayer } from '@/lib/hand-service'
 import { mergeSeedMetabolization } from '@/lib/bar-seed-metabolization'
 import { ENDINGS, MAX_SENTENCE, QUEST_SOURCE, cleanSealStrokes, oneLine, type QuestEnding } from '@/lib/heaven-quest-bar'
 
@@ -54,6 +55,8 @@ export async function takeQuestBar(input: { sentence: string; seal?: unknown }):
     },
     select: { id: true },
   })
+  // The quest BAR goes into the hand at once, so the player carries it. A full hand leaves it in the vault; the BAR is saved either way.
+  await addBarToHandForPlayer(playerId, bar.id).catch(() => null)
   revalidatePath('/bars')
   return { barId: bar.id }
 }
