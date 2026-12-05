@@ -4,7 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 // The bridge, the store and the session writer all import 'server-only'. Everything else is the real code,
 // including sessionWrite and validateSave: the grant and assignment records below are only written if the
 // board-save contract accepts their shape.
-vi.mock('server-only', () => ({})).
+vi.mock('server-only', () => ({}))
 
 /** One in-memory store, with the two calls sessionWrite and consumption actually make. */
 const state = vi.hoisted(() => ({
@@ -59,7 +59,7 @@ vi.mock('@/lib/board/store', async (orig) => ({
   ...(await orig<typeof import('@/lib/board/store')>()),
   latestDoc: async (_board: string, _collection: string, id: string) => {
     if (state.failRead?.(id)) throw new Error('store unavailable')
-    return latestDoc(id)
+    return latest(id)
   },
   listResearchReferences: async () => [],
 }))
