@@ -64,12 +64,16 @@ def _verdict(src, principal, ref, now):
 # ---- trusted capture ---------------------------------------------------------------------------------------------
 def attest(key, snapshot_raw, revision, captured_at):
     """Made by the trusted producer (the process that writes the snapshot) - NOT by this adapter."""
+    if not isinstance(key, bytes) or len(key) < 32:
+        raise ValueError("trusted capture key unavailable")
     body = {"snapshotSha256": sha256(snapshot_raw), "revision": revision, "capturedAt": captured_at}
     return dict(body, mac=hmac.new(key, canon(body), "sha256").hexdigest())
 
 
 def verify_capture(att, snapshot_raw, key, now, max_age=MAX_AGE_S):
     """Returns (ok, reason). Never looks at file mtime."""
+    if not isinstance(key, bytes) or len(key) < 32:
+        return False, "trusted-capture-key-unavailable"
     try:
         body = {k: att[k] for k in ("snapshotSha256", "revision", "capturedAt")}
         mac_ok = hmac.compare_digest(att["mac"], hmac.new(key, canon(body), "sha256").hexdigest())
