@@ -34,7 +34,7 @@ export async function resolveSourceRecord(researchId: string) {
   const record = await latestDoc('council', 'records', researchId)
   const kind = record?.kind
   if (!record || !SOURCE_KINDS.includes(kind as SourceKind) ||
-      isReferenceRecord(record.recordType) || record.recordType === 'foundry-file') {
+      isReferenceRecord(record.recordType) || record.recordType === 'foundry-file' || record.recordType === 'foundry-replay') {
     throw new FoundryInputError('The research ID must name an existing Council research or callsheet record.')
   }
   return { record, sourceKind: kind as SourceKind }

@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport"
+content="width=device-width,initial-scale=1">
+<title>Spatial Transformer ST-001A/B</title>
+<style>
+body{font:16px system-ui;background:#14201b;
+color:#e5eee8;margin:0;padding:20px}
+main{max-width:1050px;margin:auto}
+.card{background:#202d26;border:1px solid #435a4c;
+border-radius:12px;padding:18px;margin:14px 0}
+svg{display:block;width:100%;max-height:500px;
+background:#17231d;border-radius:8px}
+select{font:inherit;padding:10px;width:100%;
+color:#e5eee8;background:#293b31;border:1px solid #617b6c}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.pass{color:#a6dfb9}.fail{color:#ffa28e}
+small{color:#b9cbbf}
+</style></head><body><main>
+<h1>Spatial Transformer</h1>
+<p>ST-001A/B — recognition and reversible dimensions</p>
+<section class="card"><h2>PASS · 48/48 checks</h2><p>Synthetic qualification. Original Intimate Sect map unchanged.</p></section>
+<section class="card">
+<h2>Compare transformation cases</h2>
+<select id="choice"></select>
+<p id="status"></p>
+<svg id="plan" viewBox="-2 -2 18 14"></svg>
+<p id="area"></p>
+<small>Dashed: original boundary. Teal: proposed boundary.
+Gold: fixed interior objects. Blue: boundary attachment.
+Orange: object outside the proposed boundary.
+Refused and review-required cases are previews only.</small>
+<pre id="details"></pre>
+</section>
+<section class="card"><h2>Real map reconnaissance</h2><pre>{
+  &quot;mapId&quot;: &quot;intimate-sect-courtyards&quot;,
+  &quot;version&quot;: &quot;1.4.1&quot;,
+  &quot;mapBounds&quot;: {
+    &quot;x0&quot;: -12.4,
+    &quot;z0&quot;: -12.0,
+    &quot;x1&quot;: 13.4,
+    &quot;z1&quot;: 18.0
+  },
+  &quot;zones&quot;: [
+    {
+      &quot;id&quot;: &quot;forecourt&quot;,
+      &quot;fields&quot;: [
+        &quot;affordances&quot;,
+        &quot;basis&quot;,
+        &quot;bounds&quot;,
+        &quot;id&quot;,
+        &quot;level&quot;,
+        &quot;name&quot;,
+        &quot;pattern&quot;
+      ],
+      &quot;declaredBounds&quot;: [
+        -12.0,
+        14.6,
+        13.0,
+        18.0
+      ],
+      &quot;coordinates&quot;: {}
+    },
+    {
+      &quot;id&quot;: &quot;gate_court&quot;,
+      &quot;fields&quot;: [
+        &quot;affordances&quot;,
+        &quot;basis&quot;,
+        &quot;bounds&quot;,
+        &quot;id&quot;,
+        &quot;level&quot;,
+        &quot;name&quot;,
+        &quot;pattern&quot;
+      ],
+      &quot;declaredBounds&quot;: [
+        -5.84,
+        5.34,
+        13.0,
+        14.2
+      ],
+      &quot;coordinates&quot;: {}
+    },
+    {
+      &quot;id&quot;: &quot;tea_court&quot;,
+      &quot;fields&quot;: [
+        &quot;affordances&quot;,
+        &quot;basis&quot;,
+        &quot;bounds&quot;,
+        &quot;id&quot;,
+        &quot;level&quot;,
+        &quot;name&quot;,
+        &quot;pattern&quot;,
+        &quot;source&quot;
+      ],
+      &quot;declaredBounds&quot;: [
+        -12.0,
+        -4.5,
+        -5.84,
+        14.2
+      ],
+      &quot;coordinates&quot;: {}
+    },
+    {
+      &quot;id&quot;: &quot;practice_court&quot;,
+      &quot;fields&quot;: [
+        &quot;affordances&quot;,
+        &quot;basis&quot;,
+        &quot;bounds&quot;,
+        &quot;id&quot;,
+        &quot;level&quot;,
+        &quot;name&quot;,
+        &quot;pattern&quot;,
+        &quot;source&quot;
+      ],
+      &quot;declaredBounds&quot;: [
+        -5.84,
+        -4.5,
+        5.84,
+        5.34
+      ],
+      &quot;coordinates&quot;: {}
+    },
+    {
+      &quot;id&quot;: &quot;shrine&quot;,
+      &quot;fields&quot;: [
+        &quot;affordances&quot;,
+        &quot;basis&quot;,
+        &quot;bounds&quot;,
+        &quot;id&quot;,
+        &quot;level&quot;,
+        &quot;name&quot;,
+        &quot;pattern&quot;,
+        &quot;source&quot;
+      ],
+      &quot;declaredBounds&quot;: [
+        -12.0,
+        -11.6,
+        -6.0,
+        -4.5
+      ],
+      &quot;coordinates&quot;: {}
+    },
+    {
+      &quot;id&quot;: &quot;study_court&quot;,
+      &quot;fields&quot;: [
+        &quot;affordances&quot;,
+        &quot;basis&quot;,
+        &quot;bounds&quot;,
+        &quot;id&quot;,
+        &quot;level&quot;,
+        &quot;name&quot;,
+        &quot;pattern&quot;,
+        &quot;source&quot;
+      ],
+      &quot;declaredBounds&quot;: [
+        5.84,
+        -4.5,
+        10.3,
+        5.34
+      ],
+      &quot;coordinates&quot;: {}
+    },
+    {
+      &quot;id&quot;: &quot;pavilion&quot;,
+      &quot;fields&quot;: [
+        &quot;affordances&quot;,
+        &quot;basis&quot;,
+        &quot;bounds&quot;,
+        &quot;id&quot;,
+        &quot;level&quot;,
+        &quot;name&quot;,
+        &quot;pattern&quot;,
+        &quot;source&quot;
+      ],
+      &quot;declaredBounds&quot;: [
+        -5.6,
+        -11.6,
+        13.0,
+        -4.5
+      ],
+      &quot;coordinates&quot;: {}
+    },
+    {
+      &quot;id&quot;: &quot;shrine_way&quot;,
+      &quot;fields&quot;: [
+        &quot;affordances&quot;,
+        &quot;basis&quot;,
+        &quot;bounds&quot;,
+        &quot;id&quot;,
+        &quot;kind&quot;,
+        &quot;level&quot;,
+        &quot;name&quot;,
+        &quot;pattern&quot;
+      ],
+      &quot;declaredBounds&quot;: [
+        -12.0,
+        -4.5,
+        -5.84,
+        2.3576
+      ],
+      &quot;coordinates&quot;: {}
+    },
+    {
+      &quot;id&quot;: &quot;pavilion_stair&quot;,
+      &quot;fields&quot;: [
+        &quot;affordances&quot;,
+        &quot;basis&quot;,
+        &quot;bounds&quot;,
+        &quot;id&quot;,
+        &quot;kind&quot;,
+        &quot;level&quot;,
+        &quot;name&quot;,
+        &quot;pattern&quot;
+      ],
+      &quot;declaredBounds&quot;: [
+        6.6,
+        -4.5,
+        9.6,
+        -1.14
+      ],
+      &quot;coordinates&quot;: {}
+    },
+    {
+      &quot;id&quot;: &quot;pavilion_ramp&quot;,
+      &quot;fields&quot;: [
+        &quot;affordances&quot;,
+        &quot;basis&quot;,
+        &quot;bounds&quot;,
+        &quot;id&quot;,
+        &quot;kind&quot;,
+        &quot;level&quot;,
+        &quot;name&quot;,
+        &quot;pattern&quot;
+      ],
+      &quot;declaredBounds&quot;: [
+        10.3,
+        -4.5,
+        13.0,
+        11.9576
+      ],
+      &quot;coordinates&quot;: {}
+    },
+    {
+      &quot;id&quot;: &quot;ring_ramp&quot;,
+      &quot;fields&quot;: [
+        &quot;affordances&quot;,
+        &quot;basis&quot;,
+        &quot;bounds&quot;,
+        &quot;id&quot;,
+        &quot;kind&quot;,
+        &quot;level&quot;,
+        &quot;name&quot;,
+        &quot;pattern&quot;
+      ],
+      &quot;declaredBounds&quot;: [
+        2.3,
+        4.5,
+        5.0,
+        9.9856
+      ],
+      &quot;coordinates&quot;: {}
+    }
+  ],
+  &quot;solids&quot;: 117,
+  &quot;anchors&quot;: 19,
+  &quot;cameras&quot;: 11,
+  &quot;explicitSolidZoneFields&quot;: 0,
+  &quot;solidFieldNames&quot;: [
+    &quot;axis&quot;,
+    &quot;draw&quot;,
+    &quot;id&quot;,
+    &quot;kind&quot;,
+    &quot;level&quot;,
+    &quot;note&quot;,
+    &quot;r&quot;,
+    &quot;role&quot;,
+    &quot;stair&quot;,
+    &quot;top&quot;,
+    &quot;x&quot;,
+    &quot;x0&quot;,
+    &quot;x1&quot;,
+    &quot;y0&quot;,
+    &quot;y1&quot;,
+    &quot;ya&quot;,
+    &quot;yb&quot;,
+    &quot;z&quot;,
+    &quot;z0&quot;,
+    &quot;z1&quot;
+  ],
+  &quot;rectangularSolidCandidates&quot;: 116,
+  &quot;discCandidates&quot;: 1,
+  &quot;ownershipInferred&quot;: false,
+  &quot;realTransformations&quot;: 0
+}</pre></section><section class="card"><h2>Automated qualification</h2><ul><li class="pass">PASS Original dimensions recognized</li><li class="pass">PASS All explicit dependencies recognized</li><li class="pass">PASS Interior dependency distinguished</li><li class="pass">PASS Boundary attachment distinguished</li><li class="pass">PASS Expansion stages</li><li class="pass">PASS Contraction stages</li><li class="pass">PASS Expansion classified</li><li class="pass">PASS Contraction classified</li><li class="pass">PASS Expansion area exact</li><li class="pass">PASS Contraction area exact</li><li class="pass">PASS expand preserves interior objects</li><li class="pass">PASS expand preserves character metrics</li><li class="pass">PASS expand preserves attached object dimensions</li><li class="pass">PASS expand moves attached object with boundary</li><li class="pass">PASS expand exact rollback</li><li class="pass">PASS contract preserves interior objects</li><li class="pass">PASS contract preserves character metrics</li><li class="pass">PASS contract preserves attached object dimensions</li><li class="pass">PASS contract moves attached object with boundary</li><li class="pass">PASS contract exact rollback</li><li class="pass">PASS Source object remains unchanged</li><li class="pass">PASS x0 outward increases area</li><li class="pass">PASS x0 inward decreases area</li><li class="pass">PASS x1 outward increases area</li><li class="pass">PASS x1 inward decreases area</li><li class="pass">PASS z0 outward increases area</li><li class="pass">PASS z0 inward decreases area</li><li class="pass">PASS z1 outward increases area</li><li class="pass">PASS z1 inward decreases area</li><li class="pass">PASS Contraction engulfing interior object refused</li><li class="pass">PASS Functional area minimum enforced</li><li class="pass">PASS Unknown functional minimum requires review</li><li class="pass">PASS Spanning assembly regeneration identified</li><li class="pass">PASS Shared boundary coordination identified</li><li class="pass">PASS Collapsed space refused</li><li class="pass">PASS Nonfinite transformation refused</li><li class="pass">PASS Invalid side refused</li><li class="pass">PASS Zero transformation refused</li><li class="pass">PASS Duplicate identity refused</li><li class="pass">PASS False boundary attachment refused</li><li class="pass">PASS Tampered candidate rollback refused</li><li class="pass">PASS Refused transaction cannot roll back</li><li class="pass">PASS Review transaction cannot roll back</li><li class="pass">PASS Intimate Sect map identity verified</li><li class="pass">PASS Real environment inventory nonempty</li><li class="pass">PASS Real environment unchanged</li><li class="pass">PASS No construction authorized</li><li class="pass">PASS No functional capacity invented</li></ul></section><script>const cases={"expand": {"move": "expand", "side": "x1", "delta": 3, "status": "staged", "before": {"width": 10, "depth": 10, "area": 100, "perimeter": 40}, "after": {"width": 13, "depth": 10, "area": 130, "perimeter": 46}, "areaDelta": 30, "original": {"id": "synthetic-courtyard", "bounds": {"x0": 0, "x1": 10, "z0": 0, "z1": 10}, "minimumArea": 60, "metrics": {"characterHeight": 1.7, "characterRadius": 0.35, "minimumLaneWidth": 2.7, "maximumRampGrade": 0.125, "stairRiser": 0.17142857142857143}, "objects": [{"id": "practice-station", "relationship": "interior", "bounds": {"x0": 2, "x1": 4, "z0": 3, "z1": 5}}, {"id": "east-threshold", "relationship": "boundary_attached", "sides": ["x1"], "bounds": {"x0": 9, "x1": 10, "z0": 4, "z1": 6}}, {"id": "tea-table", "relationship": "interior", "bounds": {"x0": 5, "x1": 7, "z0": 7, "z1": 8}}]}, "candidate": {"id": "synthetic-courtyard", "bounds": {"x0": 0, "x1": 13, "z0": 0, "z1": 10}, "minimumArea": 60, "metrics": {"characterHeight": 1.7, "characterRadius": 0.35, "minimumLaneWidth": 2.7, "maximumRampGrade": 0.125, "stairRiser": 0.17142857142857143}, "objects": [{"id": "practice-station", "relationship": "interior", "bounds": {"x0": 2, "x1": 4, "z0": 3, "z1": 5}}, {"id": "east-threshold", "relationship": "boundary_attached", "sides": ["x1"], "bounds": {"x0": 12, "x1": 13, "z0": 4, "z1": 6}}, {"id": "tea-table", "relationship": "interior", "bounds": {"x0": 5, "x1": 7, "z0": 7, "z1": 8}}]}, "preview": {"id": "synthetic-courtyard", "bounds": {"x0": 0, "x1": 13, "z0": 0, "z1": 10}, "minimumArea": 60, "metrics": {"characterHeight": 1.7, "characterRadius": 0.35, "minimumLaneWidth": 2.7, "maximumRampGrade": 0.125, "stairRiser": 0.17142857142857143}, "objects": [{"id": "practice-station", "relationship": "interior", "bounds": {"x0": 2, "x1": 4, "z0": 3, "z1": 5}}, {"id": "east-threshold", "relationship": "boundary_attached", "sides": ["x1"], "bounds": {"x0": 12, "x1": 13, "z0": 4, "z1": 6}}, {"id": "tea-table", "relationship": "interior", "bounds": {"x0": 5, "x1": 7, "z0": 7, "z1": 8}}]}, "journal": [{"id": "east-threshold", "operation": "translate", "before": {"x0": 9, "x1": 10, "z0": 4, "z1": 6}, "after": {"x0": 12, "x1": 13, "z0": 4, "z1": 6}}], "obligations": [], "reasons": [], "originalDigest": "41e8d454cd4559e9f81cd0086139be4d36ea3ded4a19b6312bd8ff8fcf6ac0ce", "candidateDigest": "e9b7de64ffe130646ea85a6606ff1fc38c2e3c0aa731d4577f6c73f6cfb0ef8c", "constructionAuthorized": false, "functionalCapacityVerified": false}, "contract": {"move": "contract", "side": "x1", "delta": -2, "status": "staged", "before": {"width": 10, "depth": 10, "area": 100, "perimeter": 40}, "after": {"width": 8, "depth": 10, "area": 80, "perimeter": 36}, "areaDelta": -20, "original": {"id": "synthetic-courtyard", "bounds": {"x0": 0, "x1": 10, "z0": 0, "z1": 10}, "minimumArea": 60, "metrics": {"characterHeight": 1.7, "characterRadius": 0.35, "minimumLaneWidth": 2.7, "maximumRampGrade": 0.125, "stairRiser": 0.17142857142857143}, "objects": [{"id": "practice-station", "relationship": "interior", "bounds": {"x0": 2, "x1": 4, "z0": 3, "z1": 5}}, {"id": "east-threshold", "relationship": "boundary_attached", "sides": ["x1"], "bounds": {"x0": 9, "x1": 10, "z0": 4, "z1": 6}}, {"id": "tea-table", "relationship": "interior", "bounds": {"x0": 5, "x1": 7, "z0": 7, "z1": 8}}]}, "candidate": {"id": "synthetic-courtyard", "bounds": {"x0": 0, "x1": 8, "z0": 0, "z1": 10}, "minimumArea": 60, "metrics": {"characterHeight": 1.7, "characterRadius": 0.35, "minimumLaneWidth": 2.7, "maximumRampGrade": 0.125, "stairRiser": 0.17142857142857143}, "objects": [{"id": "practice-station", "relationship": "interior", "bounds": {"x0": 2, "x1": 4, "z0": 3, "z1": 5}}, {"id": "east-threshold", "relationship": "boundary_attached", "sides": ["x1"], "bounds": {"x0": 7, "x1": 8, "z0": 4, "z1": 6}}, {"id": "tea-table", "relationship": "interior", "bounds": {"x0": 5, "x1": 7, "z0": 7, "z1": 8}}]}, "preview": {"id": "synthetic-courtyard", "bounds": {"x0": 0, "x1": 8, "z0": 0, "z1": 10}, "minimumArea": 60, "metrics": {"characterHeight": 1.7, "characterRadius": 0.35, "minimumLaneWidth": 2.7, "maximumRampGrade": 0.125, "stairRiser": 0.17142857142857143}, "objects": [{"id": "practice-station", "relationship": "interior", "bounds": {"x0": 2, "x1": 4, "z0": 3, "z1": 5}}, {"id": "east-threshold", "relationship": "boundary_attached", "sides": ["x1"], "bounds": {"x0": 7, "x1": 8, "z0": 4, "z1": 6}}, {"id": "tea-table", "relationship": "interior", "bounds": {"x0": 5, "x1": 7, "z0": 7, "z1": 8}}]}, "journal": [{"id": "east-threshold", "operation": "translate", "before": {"x0": 9, "x1": 10, "z0": 4, "z1": 6}, "after": {"x0": 7, "x1": 8, "z0": 4, "z1": 6}}], "obligations": [], "reasons": [], "originalDigest": "41e8d454cd4559e9f81cd0086139be4d36ea3ded4a19b6312bd8ff8fcf6ac0ce", "candidateDigest": "5a7849aae333bfd7b081d8651c7cdeb2728dea7d2d761867f76f5bf15227457f", "constructionAuthorized": false, "functionalCapacityVerified": false}, "collision": {"move": "contract", "side": "x1", "delta": -4, "status": "refused", "before": {"width": 10, "depth": 10, "area": 100, "perimeter": 40}, "after": {"width": 6, "depth": 10, "area": 60, "perimeter": 32}, "areaDelta": -40, "original": {"id": "synthetic-courtyard", "bounds": {"x0": 0, "x1": 10, "z0": 0, "z1": 10}, "minimumArea": 60, "metrics": {"characterHeight": 1.7, "characterRadius": 0.35, "minimumLaneWidth": 2.7, "maximumRampGrade": 0.125, "stairRiser": 0.17142857142857143}, "objects": [{"id": "practice-station", "relationship": "interior", "bounds": {"x0": 2, "x1": 4, "z0": 3, "z1": 5}}, {"id": "east-threshold", "relationship": "boundary_attached", "sides": ["x1"], "bounds": {"x0": 9, "x1": 10, "z0": 4, "z1": 6}}, {"id": "tea-table", "relationship": "interior", "bounds": {"x0": 5, "x1": 7, "z0": 7, "z1": 8}}]}, "candidate": null, "preview": {"id": "synthetic-courtyard", "bounds": {"x0": 0, "x1": 6, "z0": 0, "z1": 10}, "minimumArea": 60, "metrics": {"characterHeight": 1.7, "characterRadius": 0.35, "minimumLaneWidth": 2.7, "maximumRampGrade": 0.125, "stairRiser": 0.17142857142857143}, "objects": [{"id": "practice-station", "relationship": "interior", "bounds": {"x0": 2, "x1": 4, "z0": 3, "z1": 5}}, {"id": "east-threshold", "relationship": "boundary_attached", "sides": ["x1"], "bounds": {"x0": 5, "x1": 6, "z0": 4, "z1": 6}}, {"id": "tea-table", "relationship": "interior", "bounds": {"x0": 5, "x1": 7, "z0": 7, "z1": 8}}]}, "journal": [{"id": "east-threshold", "operation": "translate", "before": {"x0": 9, "x1": 10, "z0": 4, "z1": 6}, "after": {"x0": 5, "x1": 6, "z0": 4, "z1": 6}}], "obligations": [], "reasons": [{"id": "tea-table", "kind": "object_outside_new_boundary"}], "originalDigest": "41e8d454cd4559e9f81cd0086139be4d36ea3ded4a19b6312bd8ff8fcf6ac0ce", "candidateDigest": null, "constructionAuthorized": false, "functionalCapacityVerified": false}, "minimum": {"move": "contract", "side": "x1", "delta": -5, "status": "refused", "before": {"width": 10, "depth": 10, "area": 100, "perimeter": 40}, "after": {"width": 5, "depth": 10, "area": 50, "perimeter": 30}, "areaDelta": -50, "original": {"id": "synthetic-courtyard", "bounds": {"x0": 0, "x1": 10, "z0": 0, "z1": 10}, "minimumArea": 60, "metrics": {"characterHeight": 1.7, "characterRadius": 0.35, "minimumLaneWidth": 2.7, "maximumRampGrade": 0.125, "stairRiser": 0.17142857142857143}, "objects": [{"id": "practice-station", "relationship": "interior", "bounds": {"x0": 2, "x1": 4, "z0": 3, "z1": 5}}, {"id": "east-threshold", "relationship": "boundary_attached", "sides": ["x1"], "bounds": {"x0": 9, "x1": 10, "z0": 4, "z1": 6}}, {"id": "tea-table", "relationship": "interior", "bounds": {"x0": 5, "x1": 7, "z0": 7, "z1": 8}}]}, "candidate": null, "preview": {"id": "synthetic-courtyard", "bounds": {"x0": 0, "x1": 5, "z0": 0, "z1": 10}, "minimumArea": 60, "metrics": {"characterHeight": 1.7, "characterRadius": 0.35, "minimumLaneWidth": 2.7, "maximumRampGrade": 0.125, "stairRiser": 0.17142857142857143}, "objects": [{"id": "practice-station", "relationship": "interior", "bounds": {"x0": 2, "x1": 4, "z0": 3, "z1": 5}}, {"id": "east-threshold", "relationship": "boundary_attached", "sides": ["x1"], "bounds": {"x0": 4, "x1": 5, "z0": 4, "z1": 6}}, {"id": "tea-table", "relationship": "interior", "bounds": {"x0": 5, "x1": 7, "z0": 7, "z1": 8}}]}, "journal": [{"id": "east-threshold", "operation": "translate", "before": {"x0": 9, "x1": 10, "z0": 4, "z1": 6}, "after": {"x0": 4, "x1": 5, "z0": 4, "z1": 6}}], "obligations": [], "reasons": [{"id": "tea-table", "kind": "object_outside_new_boundary"}, {"id": "synthetic-courtyard", "kind": "minimum_area_violated"}], "originalDigest": "41e8d454cd4559e9f81cd0086139be4d36ea3ded4a19b6312bd8ff8fcf6ac0ce", "candidateDigest": null, "constructionAuthorized": false, "functionalCapacityVerified": false}, "unknownMinimum": {"move": "contract", "side": "x1", "delta": -1, "status": "review_required", "before": {"width": 10, "depth": 10, "area": 100, "perimeter": 40}, "after": {"width": 9, "depth": 10, "area": 90, "perimeter": 38}, "areaDelta": -10, "original": {"id": "synthetic-courtyard", "bounds": {"x0": 0, "x1": 10, "z0": 0, "z1": 10}, "metrics": {"characterHeight": 1.7, "characterRadius": 0.35, "minimumLaneWidth": 2.7, "maximumRampGrade": 0.125, "stairRiser": 0.17142857142857143}, "objects": [{"id": "practice-station", "relationship": "interior", "bounds": {"x0": 2, "x1": 4, "z0": 3, "z1": 5}}, {"id": "east-threshold", "relationship": "boundary_attached", "sides": ["x1"], "bounds": {"x0": 9, "x1": 10, "z0": 4, "z1": 6}}, {"id": "tea-table", "relationship": "interior", "bounds": {"x0": 5, "x1": 7, "z0": 7, "z1": 8}}]}, "candidate": null, "preview": {"id": "synthetic-courtyard", "bounds": {"x0": 0, "x1": 9, "z0": 0, "z1": 10}, "metrics": {"characterHeight": 1.7, "characterRadius": 0.35, "minimumLaneWidth": 2.7, "maximumRampGrade": 0.125, "stairRiser": 0.17142857142857143}, "objects": [{"id": "practice-station", "relationship": "interior", "bounds": {"x0": 2, "x1": 4, "z0": 3, "z1": 5}}, {"id": "east-threshold", "relationship": "boundary_attached", "sides": ["x1"], "bounds": {"x0": 8, "x1": 9, "z0": 4, "z1": 6}}, {"id": "tea-table", "relationship": "interior", "bounds": {"x0": 5, "x1": 7, "z0": 7, "z1": 8}}]}, "journal": [{"id": "east-threshold", "operation": "translate", "before": {"x0": 9, "x1": 10, "z0": 4, "z1": 6}, "after": {"x0": 8, "x1": 9, "z0": 4, "z1": 6}}], "obligations": [{"id": "synthetic-courtyard", "kind": "functional_minimum_unresolved"}], "reasons": [], "originalDigest": "008fdd5d65380fc9114e86abe1943a0dc161f38a774da4130b46169a9b124b73", "candidateDigest": null, "constructionAuthorized": false, "functionalCapacityVerified": false}, "spanning": {"move": "expand", "side": "x1", "delta": 2, "status": "review_required", "before": {"width": 10, "depth": 10, "area": 100, "perimeter": 40}, "after": {"width": 12, "depth": 10, "area": 120, "perimeter": 44}, "areaDelta": 20, "original": {"id": "synthetic-courtyard", "bounds": {"x0": 0, "x1": 10, "z0": 0, "z1": 10}, "minimumArea": 60, "metrics": {"characterHeight": 1.7, "characterRadius": 0.35, "minimumLaneWidth": 2.7, "maximumRampGrade": 0.125, "stairRiser": 0.17142857142857143}, "objects": [{"id": "practice-station", "relationship": "interior", "bounds": {"x0": 2, "x1": 4, "z0": 3, "z1": 5}}, {"id": "east-threshold", "relationship": "boundary_attached", "sides": ["x1"], "bounds": {"x0": 9, "x1": 10, "z0": 4, "z1": 6}}, {"id": "tea-table", "relationship": "interior", "bounds": {"x0": 5, "x1": 7, "z0": 7, "z1": 8}}, {"id": "cross-court-beam", "relationship": "boundary_spanning", "sides": ["x0", "x1"], "bounds": {"x0": 0, "x1": 10, "z0": 1, "z1": 1.3}}]}, "candidate": null, "preview": {"id": "synthetic-courtyard", "bounds": {"x0": 0, "x1": 12, "z0": 0, "z1": 10}, "minimumArea": 60, "metrics": {"characterHeight": 1.7, "characterRadius": 0.35, "minimumLaneWidth": 2.7, "maximumRampGrade": 0.125, "stairRiser": 0.17142857142857143}, "objects": [{"id": "practice-station", "relationship": "interior", "bounds": {"x0": 2, "x1": 4, "z0": 3, "z1": 5}}, {"id": "east-threshold", "relationship": "boundary_attached", "sides": ["x1"], "bounds": {"x0": 11, "x1": 12, "z0": 4, "z1": 6}}, {"id": "tea-table", "relationship": "interior", "bounds": {"x0": 5, "x1": 7, "z0": 7, "z1": 8}}, {"id": "cross-court-beam", "relationship": "boundary_spanning", "sides": ["x0", "x1"], "bounds": {"x0": 0, "x1": 10, "z0": 1, "z1": 1.3}}]}, "journal": [{"id": "east-threshold", "operation": "translate", "before": {"x0": 9, "x1": 10, "z0": 4, "z1": 6}, "after": {"x0": 11, "x1": 12, "z0": 4, "z1": 6}}], "obligations": [{"id": "cross-court-beam", "kind": "regenerate_assembly", "side": "x1"}], "reasons": [], "originalDigest": "c7bc966dc1eb070892b80ce59f8fd931cb4b637f20edda72771ee426e903fb45", "candidateDigest": null, "constructionAuthorized": false, "functionalCapacityVerified": false}, "shared": {"move": "expand", "side": "x1", "delta": 2, "status": "review_required", "before": {"width": 10, "depth": 10, "area": 100, "perimeter": 40}, "after": {"width": 12, "depth": 10, "area": 120, "perimeter": 44}, "areaDelta": 20, "original": {"id": "synthetic-courtyard", "bounds": {"x0": 0, "x1": 10, "z0": 0, "z1": 10}, "minimumArea": 60, "metrics": {"characterHeight": 1.7, "characterRadius": 0.35, "minimumLaneWidth": 2.7, "maximumRampGrade": 0.125, "stairRiser": 0.17142857142857143}, "objects": [{"id": "practice-station", "relationship": "interior", "bounds": {"x0": 2, "x1": 4, "z0": 3, "z1": 5}}, {"id": "east-threshold", "relationship": "boundary_attached", "sides": ["x1"], "bounds": {"x0": 9, "x1": 10, "z0": 4, "z1": 6}}, {"id": "tea-table", "relationship": "interior", "bounds": {"x0": 5, "x1": 7, "z0": 7, "z1": 8}}, {"id": "neighbor-boundary", "relationship": "shared_boundary", "sides": ["x1"], "bounds": {"x0": 9.8, "x1": 10, "z0": 0, "z1": 10}}]}, "candidate": null, "preview": {"id": "synthetic-courtyard", "bounds": {"x0": 0, "x1": 12, "z0": 0, "z1": 10}, "minimumArea": 60, "metrics": {"characterHeight": 1.7, "characterRadius": 0.35, "minimumLaneWidth": 2.7, "maximumRampGrade": 0.125, "stairRiser": 0.17142857142857143}, "objects": [{"id": "practice-station", "relationship": "interior", "bounds": {"x0": 2, "x1": 4, "z0": 3, "z1": 5}}, {"id": "east-threshold", "relationship": "boundary_attached", "sides": ["x1"], "bounds": {"x0": 11, "x1": 12, "z0": 4, "z1": 6}}, {"id": "tea-table", "relationship": "interior", "bounds": {"x0": 5, "x1": 7, "z0": 7, "z1": 8}}, {"id": "neighbor-boundary", "relationship": "shared_boundary", "sides": ["x1"], "bounds": {"x0": 9.8, "x1": 10, "z0": 0, "z1": 10}}]}, "journal": [{"id": "east-threshold", "operation": "translate", "before": {"x0": 9, "x1": 10, "z0": 4, "z1": 6}, "after": {"x0": 11, "x1": 12, "z0": 4, "z1": 6}}], "obligations": [{"id": "neighbor-boundary", "kind": "coordinate_neighbor", "side": "x1"}], "reasons": [], "originalDigest": "0f74987fdf10733d930762b7724a11467d322f0472cad429b14ca341d393d62e", "candidateDigest": null, "constructionAuthorized": false, "functionalCapacityVerified": false}};
+const choice=document.getElementById('choice');
+const plan=document.getElementById('plan');
+const ns='http://www.w3.org/2000/svg';
+
+for(const key of Object.keys(cases)){
+ const option=document.createElement('option');
+ option.value=key;
+ option.textContent=key;
+ choice.appendChild(option);
+}
+
+function rect(b,fill,stroke,dash=''){
+ const el=document.createElementNS(ns,'rect');
+ el.setAttribute('x',b.x0);
+ el.setAttribute('y',b.z0);
+ el.setAttribute('width',b.x1-b.x0);
+ el.setAttribute('height',b.z1-b.z0);
+ el.setAttribute('fill',fill);
+ el.setAttribute('stroke',stroke);
+ el.setAttribute('stroke-width','.045');
+ if(dash)el.setAttribute('stroke-dasharray',dash);
+ plan.appendChild(el);
+ return el;
+}
+
+function render(){
+ const t=cases[choice.value];
+ const old=t.original;
+ const next=t.preview;
+ const b=next.bounds;
+ plan.replaceChildren();
+
+ rect(b,'#538b7933','#76c9a7');
+ rect(old.bounds,'none','#c3d4cb','.18 .12');
+
+ for(const obj of next.objects){
+  const q=obj.bounds;
+  const outside=q.x0<b.x0-1e-8||
+   q.x1>b.x1+1e-8||
+   q.z0<b.z0-1e-8||
+   q.z1>b.z1+1e-8;
+
+  const color=outside?'#e5845d':
+   obj.relationship==='boundary_attached'?
+   '#7ba9cc':'#d2b36d';
+
+  const el=rect(q,color,'#dce8df');
+  const title=document.createElementNS(ns,'title');
+  title.textContent=obj.id;
+  el.appendChild(title);
+ }
+
+ document.getElementById('status').textContent=
+  t.move.toUpperCase()+' — '+t.status.toUpperCase();
+
+ document.getElementById('area').textContent=
+  'Area: '+t.before.area.toFixed(2)+' → '+
+  t.after.area.toFixed(2)+' m²; change '+
+  t.areaDelta.toFixed(2)+' m²';
+
+ document.getElementById('details').textContent=
+  JSON.stringify({
+   obligations:t.obligations,
+   reasons:t.reasons,
+   journal:t.journal,
+   constructionAuthorized:t.constructionAuthorized
+  },null,2);
+}
+
+choice.addEventListener('change',render);
+render();
+</script></main></body></html>
