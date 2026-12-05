@@ -24,6 +24,22 @@ const APPROVALS = ['approved', 'candidate', 'unapproved']
 
 export class FoundryInputError extends Error {}
 
+/** Record kinds a reference may attach to. A Bible lives in the store as a callsheet; a study lives as research. */
+export const SOURCE_KINDS = ['research', 'callsheet'] as const
+export type SourceKind = (typeof SOURCE_KINDS)[number]
+
+/** Resolves the stored record a reference attaches to. The ID must name an existing record of a source kind; a missing
+ * ID, another kind, or a reference/file record is refused. The kind found is returned so the registration records it. */
+export async function resolveSourceRecord(researchId: string) {
+  const record = await latestDoc('council', 'records', researchId)
+  const kind = record?.kind
+  if (!record || !SOURCE_KINDS.includes(kind as SourceKind) ||
+      isReferenceRecord(record.recordType) || record.recordType === 'foundry-file') {
+    throw new FoundryInputError('The research ID must name an existing Council research or callsheet record.')
+  }
+  return { record, sourceKind: kind as SourceKind }
+}
+
 export const isReferenceRecord = (value: unknown): boolean =>
   typeof value === 'string' && REFERENCE_TYPES.includes(value)
 
@@ -88,10 +104,7 @@ export async function publishFoundryEvidence(bytes: Buffer, input: Record<string
   if (expectedOriginalSha && sha256Of(bytes) !== expectedOriginalSha) {
     throw new FoundryInputError('Original SHA-256 mismatch.')
   }
-  const research = await latestDoc('council', 'records', researchId)
-  if (research?.kind !== 'research' || isReferenceRecord(research.recordType)) {
-    throw new FoundryInputError('The research ID must name an existing Council research record.')
-  }
+  const { record: research, sourceKind } = await resolveSourceRecord(researchId)
 
   const model = isGlb(bytes)
   let type: string
@@ -183,6 +196,8 @@ export async function publishFoundryEvidence(bytes: Buffer, input: Record<string
     kind: 'research', recordType: model ? 'model-reference' : 'visual-reference', status: 'reference',
     path: String(research.path), body: source, title, researchId, role, classification, strands, milestones, decisions,
     approval, baseline, derivedFrom,
+    // Stored only when the source is not research, so reference IDs already minted from research stay unchanged.
+    ...(sourceKind === 'research' ? {} : { sourceKind }),
     overviewReferenceId: overviewReferenceId || null, overviewSha,
     original: { sha: original.sha, size: original.size, type: original.type },
     published: { sha: published.sha, size: published.size, type: published.type },
@@ -194,7 +209,7 @@ export async function publishFoundryEvidence(bytes: Buffer, input: Record<string
   const result = await sessionWrite(db, [{ collection: 'records', docId: referenceId, data }])
   if (result.refused.length) throw new Error(result.refused.join(' '))
   return {
-    referenceId, ...data, verified: true, duplicate: original.duplicate,
+    referenceId, ...data, sourceKind, verified: true, duplicate: original.duplicate,
     associationAlreadyStored: result.same > 0,
     originalDownload: `/api/board/foundry-images?sha=${original.sha}`,
   }
