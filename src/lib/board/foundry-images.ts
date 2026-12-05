@@ -47,10 +47,14 @@ export async function verifiedReference(sha: string) {
   const object = await readRefObject(sha)
   if (!object) return null
   const bytes = Buffer.from(await new Response(object.body).arrayBuffer())
-  if (sha256Of(bytes) !== sha || !MEDIA.has(object.type ?? '')) {
-    throw new Error('The stored reference did not pass hash and media verification.')
+  const hashOk = sha256Of(bytes) === sha
+  // The blob host may hand back a generic type for a GLB it stored as model/gltf-binary. The bytes are the proof:
+  // when the hash matches and they carry the GLB magic, the type is the model type.
+  const type = hashOk && !MEDIA.has(object.type ?? '') && isGlb(bytes) ? MODEL_TYPE : object.type ?? ''
+  if (!hashOk || !MEDIA.has(type)) {
+    throw new Error(`The stored reference did not pass hash and media verification (hash ${hashOk ? 'ok' : 'differs'}, stored type ${object.type ?? 'none'}).`)
   }
-  return { bytes, type: object.type! }
+  return { bytes, type }
 }
 
 async function preserve(bytes: Buffer, type: string) {
