@@ -104,6 +104,7 @@ export async function cultWalker(parent, body, { groundAt }) {
   }
   // the capsule and its nose stay as the collision body, unseen
   body.children.forEach(c => { c.visible = false; });
-  const api = { update, X, feet, st, reset, hold: false };
+  // guandao.js poses a strike while hold is set, so it borrows the clip retarget (CR), the cloth (live) and the idle's stand height
+  const api = { update, X, feet, st, reset, hold: false, CR, live, standY: () => CS.standY };
   return api;
 }
