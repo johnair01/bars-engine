@@ -3,13 +3,14 @@ import unittest
 from pathlib import Path
 from isolation_plan import container_argv
 from test_execution_contract import request
+from runtime_registry import PYTHON_IMAGE
 
 class IsolationPlanTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name).resolve()
-        self.image = "localhost/bars-runtime@sha256:" + "a"*64
+        self.image = PYTHON_IMAGE
         self.job = "test-job-00000001"
     def plan(self, **changes):
         args = dict(image=self.image, workspace=self.root, job_id=self.job)
