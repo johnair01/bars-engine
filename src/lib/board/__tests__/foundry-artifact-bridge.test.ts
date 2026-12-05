@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import sharp from 'sharp'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { readGlbSummary } from '../foundry-models'
 import { setBackend } from '../content-store'
 import { storeFoundryChunk } from '../foundry-files'
 import { ingestArtifactManifest, readArtifactBytes, readArtifactManifest, registerManifestReferences } from '../foundry-artifact-bridge'
@@ -131,5 +132,65 @@ describe('Foundry artifact bridge (VRP-001B)', () => {
     await expect(ingestArtifactManifest('council', { ...base, artifacts: many })).rejects.toThrow(/parts in all/)
     await expect(ingestArtifactManifest('council', { ...base, artifacts: [{ ...art, derivativeOf: 5 as never }] })).rejects.toThrow(/derivativeOf/)
     await expect(ingestArtifactManifest('council', { researchId: 7 as never, title: 't', artifacts: [art] })).rejects.toThrow(/research ID/)
+  })
+
+  // Minimal valid binary glTF: one triangle (3 POSITION vertices), no extras.
+  const triangleGlb = () => {
+    const pos = Buffer.alloc(36); [0, 0, 0, 1, 0, 0, 0, 1, 0].forEach((v, i) => pos.writeFloatLE(v, i * 4))
+    let json = JSON.stringify({ asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }], buffers: [{ byteLength: 36 }],
+      bufferViews: [{ buffer: 0, byteLength: 36 }], accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }] })
+    while (json.length % 4) json += ' '
+    const js = Buffer.from(json)
+    const head = Buffer.alloc(12); head.writeUInt32LE(0x46546c67, 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(12 + 8 + js.length + 8 + 36, 8)
+    const c1 = Buffer.alloc(8); c1.writeUInt32LE(js.length, 0); c1.writeUInt32LE(0x4e4f534a, 4)
+    const c2 = Buffer.alloc(8); c2.writeUInt32LE(36, 0); c2.writeUInt32LE(0x004e4942, 4)
+    return Buffer.concat([head, c1, js, c2, pos])
+  }
+
+  it('registers a synthetic PNG and triangle GLB as candidates, reads both back by hash, and is idempotent', async () => {
+    const img = await png(3)
+    const glb = triangleGlb()
+    const m = await ingestArtifactManifest('council', { researchId: 'study', title: 'Qualification', artifacts: [
+      { name: 'synthetic.png', type: 'image/png', ...(await deposit(img, 60)) },
+      { name: 'triangle.glb', type: 'model/gltf-binary', ...(await deposit(glb, 100)) },
+    ] })
+    const dry = await registerManifestReferences('council', m.manifestId, { classification: 'qualification', approval: 'candidate' })
+    expect(dry.results.map(r => r.status)).toEqual(['verified-eligible', 'verified-eligible'])
+    const live = await registerManifestReferences('council', m.manifestId, { classification: 'qualification', approval: 'candidate' }, false)
+    expect(live.results.map(r => r.status)).toEqual(['registered', 'registered'])
+    expect(JSON.stringify(live.results[1].receipt)).toMatch(/model-reference/)
+    expect(JSON.stringify(live.results[1].receipt)).toMatch(/candidate/)
+    for (const [name, bytes] of [['synthetic.png', img], ['triangle.glb', glb]] as const) {
+      const back = await readArtifactBytes('council', m.manifestId, name)
+      expect(hash(back!.bytes)).toBe(hash(bytes))
+    }
+    expect(readGlbSummary(glb).triangles).toBe(1)
+    const again = await registerManifestReferences('council', m.manifestId, { classification: 'qualification', approval: 'candidate' }, false)
+    expect(again.results.map(r => r.status)).toEqual(['registered', 'registered'])
+    const dup = await ingestArtifactManifest('council', { researchId: 'study', title: 'Qualification', artifacts: m.artifacts.map(a => ({ name: a.name, type: a.type, sha: a.sha, size: a.size, parts: a.parts.map(p => p.sha) })) })
+    expect(dup).toMatchObject({ manifestId: m.manifestId, duplicate: true })
+  })
+
+  it('refuses a GLB with a wrong digest, malformed bytes, a lying type, an unknown principal and approval escalation', async () => {
+    const glb = triangleGlb()
+    const d = await deposit(glb)
+    const base = { researchId: 'study', title: 't' }
+    await expect(ingestArtifactManifest('council', { ...base, artifacts: [{ name: 'x.glb', type: 'model/gltf-binary', ...d, sha: 'e'.repeat(64) }] })).rejects.toThrow(/whole-file/)
+    const truncated = glb.subarray(0, glb.length - 10)
+    const badLen = Buffer.from(glb); badLen.writeUInt32LE(9999, 8)
+    const badMagic = Buffer.from(glb); badMagic.write('XXXX', 0)
+    const notJson = Buffer.concat([glb.subarray(0, 20), Buffer.from('{{{{'), glb.subarray(24)])
+    for (const [i, bad] of [truncated, badLen, badMagic, notJson].entries()) {
+      const m = await ingestArtifactManifest('council', { ...base, artifacts: [{ name: `bad${i}.glb`, type: 'model/gltf-binary', ...(await deposit(bad)) }] })
+      const live = await registerManifestReferences('council', m.manifestId, { classification: 'q' }, false)
+      expect(live.results[0].status).toBe('rejected')
+    }
+    const lying = await ingestArtifactManifest('council', { ...base, artifacts: [{ name: 'lie.png', type: 'image/png', ...d }] })
+    expect((await registerManifestReferences('council', lying.manifestId, { classification: 'q' }, false)).results[0].status).toBe('rejected')
+    const ok = await ingestArtifactManifest('council', { ...base, artifacts: [{ name: 'ok.glb', type: 'model/gltf-binary', ...d }] })
+    await expect(registerManifestReferences('stranger', ok.manifestId, { classification: 'q' }, false)).rejects.toThrow(/No manifest/)
+    await expect(registerManifestReferences('Not A Tenant', ok.manifestId, { classification: 'q' }, false)).rejects.toThrow(/tenant/i)
+    await expect(registerManifestReferences('council', ok.manifestId, { classification: 'q', approval: 'approved', decisions: 'self-approve' }, false)).rejects.toThrow(/unapproved or candidate/)
   })
 })

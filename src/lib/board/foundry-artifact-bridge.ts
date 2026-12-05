@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto'
 import sharp from 'sharp'
 import { db } from '@/lib/db'
 import { storeRefObject } from './content-store'
-import { FoundryInputError, MAX_FOUNDRY_SOURCE_BYTES, publishFoundryEvidence } from './foundry-images'
+import { FoundryInputError, MAX_FOUNDRY_SOURCE_BYTES, MODEL_TYPE, publishFoundryEvidence } from './foundry-images'
+import { isGlb, readGlbSummary } from './foundry-models'
 import { MAX_FOUNDRY_CHUNKS, MAX_FOUNDRY_FILE_BYTES, readFoundryChunk } from './foundry-files'
 import { canonical, sessionWrite } from './session-write'
 import { latestDoc } from './store'
@@ -24,6 +25,7 @@ const TENANT = /^[a-z0-9][a-z0-9:_-]{0,63}$/
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._ -]{0,119}$/
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
 const ARTIFACT_TYPES = new Set([...IMAGE_TYPES, 'model/gltf-binary', 'application/zip', 'application/pdf', 'application/octet-stream'])
+const REGISTRABLE_TYPES = new Set([...IMAGE_TYPES, MODEL_TYPE])
 const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex')
 
 export type ArtifactInput = {
@@ -145,10 +147,14 @@ export type RegisterInput = { approval?: unknown; classification: unknown; decis
 
 /** An image's declared type must match the format its bytes actually decode as. */
 async function imageMatches(type: string, bytes: Buffer) {
+  if (type === MODEL_TYPE) {
+    // A GLB must carry the glTF magic and pass the container check (version, declared length, chunk bounds, JSON chunk).
+    try { return isGlb(bytes) && readGlbSummary(bytes).version === 2 } catch { return false }
+  }
   try { return (await sharp(bytes).metadata()).format === SHARP_FORMAT[type] } catch { return false }
 }
 
-/** Registers each original image of the caller's manifest (4 MiB or less) as a private visual reference, unapproved or
+/** Registers each original image or GLB model of the caller's manifest (4 MiB or less) as a private visual or model reference, unapproved or
  * candidate only: this route holds no approval authority. Statuses are honest. A dry run re-reads every eligible
  * original from the store, re-checks both hashes and decodes the image, then reports `verified-eligible` (it writes
  * nothing, so it never says `registered`). `registered` comes only from a receipt. Larger originals and non-images are
@@ -166,8 +172,8 @@ export async function registerManifestReferences(tenantId: string, manifestId: s
   const results: Array<{ name: string; status: string; sha: string; detail?: string; receipt?: unknown }> = []
   for (const row of manifest!.artifacts) {
     if (row.role !== 'original') { results.push({ name: row.name, status: 'skipped', sha: row.sha, detail: 'derivative' }); continue }
-    if (!IMAGE_TYPES.has(row.type) || row.size > MAX_FOUNDRY_SOURCE_BYTES) {
-      results.push({ name: row.name, status: 'skipped', sha: row.sha, detail: IMAGE_TYPES.has(row.type) ? 'over 4 MiB' : 'not an image' })
+    if (!REGISTRABLE_TYPES.has(row.type) || row.size > MAX_FOUNDRY_SOURCE_BYTES) {
+      results.push({ name: row.name, status: 'skipped', sha: row.sha, detail: REGISTRABLE_TYPES.has(row.type) ? 'over 4 MiB' : 'not an image or GLB model' })
       continue
     }
     const found = await readArtifactBytes(tenantId, manifestId, row.name)
