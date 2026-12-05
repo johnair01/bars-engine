@@ -55,12 +55,13 @@ export async function finalizeFoundryFile(input: Record<string, unknown>) {
   if (!researchId || !title || !source || !name || !classification || !FILE_TYPES.has(type)) {
     throw new FoundryInputError(`Provide a research ID, title, source, name, classification and a type from: ${[...FILE_TYPES].join(', ')}.`)
   }
+  const producer = cleanProducer(input.producer)
   if (!SHA.test(sha)) throw new FoundryInputError('Supply the whole file SHA-256.')
   if (!chunks.length || chunks.length > MAX_FOUNDRY_CHUNKS || !chunks.every(c => SHA.test(c))) {
     throw new FoundryInputError(`List between 1 and ${MAX_FOUNDRY_CHUNKS} chunk SHA-256 values in order.`)
   }
   const research = await latestDoc('council', 'records', researchId)
-  if (research?.kind !== 'research' || research.recordType === 'visual-reference' || research.recordType === 'foundry-file') {
+  if (research?.kind !== 'research' || research.recordType === 'visual-reference' || research.recordType === 'foundry-file' || research.recordType === 'foundry-replay') {
     throw new FoundryInputError('The research ID must name an existing Council research record.')
   }
   const whole = createHash('sha256')
@@ -79,6 +80,7 @@ export async function finalizeFoundryFile(input: Record<string, unknown>) {
     kind: 'research', recordType: 'foundry-file', status: 'reference',
     path: String(research.path), body: source, title, researchId, name, classification,
     file: { sha, size, type }, chunks: chunks.map((c, i) => ({ sha: c, size: sizes[i] })),
+    ...(producer ? { producer } : {}),
   }
   const fileId = `foundry-file-${createHash('sha256').update(canonical(data)).digest('hex')}`
   const result = await sessionWrite(db, [{ collection: 'records', docId: fileId, data }])
@@ -90,4 +92,51 @@ export async function foundryFileRecord(fileId: string) {
   if (!fileId.startsWith('foundry-file-')) return null
   const doc = await latestDoc('council', 'records', fileId)
   return doc?.recordType === 'foundry-file' ? doc : null
+}
+
+// The canonical producer: the environment that made the reference bytes. Free text, bounded, and only these keys, so a
+// replay in another environment can be read as advisory against it (docs: council research
+// asset-verification-commons-2026-12-05). Omitted producers leave the record, and so its id, as it was.
+const PRODUCER_KEYS = ['browser', 'rasterizer', 'page', 'host'] as const
+function cleanProducer(value: unknown) {
+  if (value === undefined) return null
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new FoundryInputError('producer must be an object.')
+  const out: Record<string, string> = {}
+  for (const [key, v] of Object.entries(value as Record<string, unknown>)) {
+    if (!(PRODUCER_KEYS as readonly string[]).includes(key) || typeof v !== 'string' || !v.trim() || v.length > 250) {
+      throw new FoundryInputError(`producer takes ${PRODUCER_KEYS.join(', ')}, each a non-empty string of at most 250 characters.`)
+    }
+    out[key] = v.trim()
+  }
+  if (!Object.keys(out).length) throw new FoundryInputError('producer must name at least one of ' + PRODUCER_KEYS.join(', ') + '.')
+  return out
+}
+
+/** Compare a candidate whole-file hash with the reference. A match is custody; a mismatch is advisory against the
+ * reference's producer. With `record`, the result is kept as its own append-only record (the store never rewrites a held
+ * record), so a replay never changes the reference. */
+export async function verifyFoundryFile(input: Record<string, unknown>) {
+  const fileId = typeof input.fileId === 'string' ? input.fileId.trim() : ''
+  const candidate = typeof input.sha === 'string' ? input.sha.trim().toLowerCase() : ''
+  const environment = typeof input.environment === 'string' ? input.environment.trim().slice(0, 500) : ''
+  if (!SHA.test(candidate)) throw new FoundryInputError('Supply the candidate whole-file SHA-256.')
+  const reference = await foundryFileRecord(fileId)
+  if (!reference) throw new FoundryInputError('No Foundry file has that ID.')
+  const file = reference.file as { sha: string; size: number }
+  const match = candidate === file.sha
+  const result = {
+    fileId, match, referenceSha: file.sha, candidateSha: candidate, referenceSize: file.size,
+    producer: (reference.producer as Record<string, string> | undefined) ?? null,
+    verdict: match ? 'custody: the candidate is the reference file' : 'advisory: the candidate is not the reference file; compare the producer',
+  }
+  if (input.record !== true) return { ...result, recorded: null }
+  if (!environment) throw new FoundryInputError('Name the replay environment to record it.')
+  const data = {
+    kind: 'research', recordType: 'foundry-replay', status: 'reference', path: String(reference.path),
+    title: `Replay of ${fileId}`, body: result.verdict, fileId, environment, match, candidateSha: candidate, referenceSha: file.sha,
+  }
+  const replayId = `foundry-replay-${createHash('sha256').update(canonical(data)).digest('hex')}`
+  const written = await sessionWrite(db, [{ collection: 'records', docId: replayId, data }])
+  if (written.refused.length) throw new Error(written.refused.join(' '))
+  return { ...result, recorded: replayId }
 }
