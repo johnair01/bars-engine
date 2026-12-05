@@ -135,23 +135,30 @@ class Producer:
         return rc, {"manifest": m, "bytes": out}
 
 
-def accept_bundle(bundle, receiver, principal, grants, now, max_age=MAX_AGE_S, max_total=1 << 20):
-    """Receiver side. Re-verifies binding, bytes, freshness and that grants still hold (revocation after capture). Returns the
-    ACCEPTANCE receipt: the actual evidence the ledger records. ok=False carries a reason."""
-    m = dict(bundle["manifest"]); claimed = m.pop("bundleDigest", None)
-    acc = {"receiver": receiver, "principal": principal, "bundleDigest": claimed, "ok": False, "reason": None, "acceptedAt": now}
-    if claimed != sha256(canon(m)): acc["reason"] = "manifest-tampered"
-    elif m["receiver"] != receiver or m["principal"] != principal: acc["reason"] = "bundle-bound-to-other-receiver"
-    elif not 0 <= now - m["capturedAt"] <= max_age: acc["reason"] = "snapshot-stale"
-    elif m["totalBytes"] > max_total: acc["reason"] = "total-budget-exceeded"
-    elif set(bundle["bytes"]) != {e["ref"] for e in m["entries"]}: acc["reason"] = "bundle-contents-differ-from-manifest"
-    else:
-        for e in m["entries"]:
-            b = bundle["bytes"][e["ref"]]
-            if sha256(b) != e["sha256"] or len(b) != e["bytes"]: acc["reason"] = "bytes-differ:" + e["ref"]; break
-            if _verdict(grants, principal, e["ref"], now) != ALLOW: acc["reason"] = "grant-no-longer-allows:" + e["ref"]; break
+def accept_bundle(bundle, receiver, principal, grants, now, max_age=MAX_AGE_S, max_total=1 << 20, *, expected_digest=None):
+    """Verify against an expected digest from trusted dispatch state, never from the received bundle itself."""
+    acc = {"receiver": receiver, "principal": principal, "bundleDigest": None, "ok": False, "reason": None, "acceptedAt": now}
+    try:
+        m = dict(bundle["manifest"]); claimed = m.pop("bundleDigest", None)
+        acc["bundleDigest"] = claimed
+        if claimed != sha256(canon(m)): acc["reason"] = "manifest-tampered"
+        elif not expected_digest or claimed != expected_digest: acc["reason"] = "untrusted-bundle-digest"
+        elif m["receiver"] != receiver or m["principal"] != principal: acc["reason"] = "bundle-bound-to-other-receiver"
+        elif not 0 <= now - m["capturedAt"] <= max_age: acc["reason"] = "snapshot-stale"
+        elif len(m["entries"]) != len({e["ref"] for e in m["entries"]}): acc["reason"] = "duplicate-bundle-reference"
+        elif set(bundle["bytes"]) != {e["ref"] for e in m["entries"]}: acc["reason"] = "bundle-contents-differ-from-manifest"
+        elif any(not isinstance(b, bytes) for b in bundle["bytes"].values()): acc["reason"] = "invalid-bundle-bytes"
+        elif sum(map(len, bundle["bytes"].values())) > max_total: acc["reason"] = "total-budget-exceeded"
+        elif m["totalBytes"] != sum(map(len, bundle["bytes"].values())): acc["reason"] = "total-byte-count-mismatch"
         else:
-            acc["ok"] = True
+            for e in m["entries"]:
+                b = bundle["bytes"][e["ref"]]
+                if sha256(b) != e["sha256"] or len(b) != e["bytes"]: acc["reason"] = "bytes-differ:" + e["ref"]; break
+                if _verdict(grants, principal, e["ref"], now) != ALLOW: acc["reason"] = "grant-no-longer-allows:" + e["ref"]; break
+            else:
+                acc["ok"] = True
+    except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
+        acc["reason"] = "malformed-bundle"
     return acc
 
 
@@ -247,11 +254,10 @@ class AssignmentLedger:
 
 # ---- the gate ------------------------------------------------------------------------------------------------------
 def prepare_dispatch(ledger, producer, snapshot_raw, attestation, manifest, receiver, operation, request_id, now):
-    """Returns {"infer": bool, "reason", "bundle", "receipt"}. infer is True only for a produced bundle; a blocked prerequisite
-    never leads to inference. Denied/unknown grants spend no corrective attempt and make the blocker terminal."""
+    """Production of a bundle only enables acceptance; it never authorizes inference."""
     principal = ledger.principal
     bid = blocker_id(ledger.assignment, operation, ",".join(sorted(e["ref"] for e in manifest)), "dispatch-prerequisite")
-    st = ledger.state(bid)                       # raises LedgerError when not initialized: fail closed, nothing produced
+    st = ledger.state(bid)
     if st["terminal"]:
         return {"infer": False, "reason": "terminal:" + st["terminal"], "bundle": None, "receipt": None, "blockerId": bid}
     r = ledger.reserve(bid, request_id, "produce+accept")
@@ -260,13 +266,22 @@ def prepare_dispatch(ledger, producer, snapshot_raw, attestation, manifest, rece
     rc, bundle = producer.produce(snapshot_raw, attestation, manifest, principal, receiver, now)
     if bundle is None:
         if any(i["verdict"] in (DENY, UNKNOWN) and i["required"] for i in rc["items"]):
-            ledger.deny(bid, r["ordinal"])                      # authority failure is terminal, not retried
+            ledger.deny(bid, r["ordinal"])
         else:
             ledger.record(bid, r["ordinal"], {"ok": False, "reason": rc["reason"]}, None, receiver)
         return {"infer": False, "reason": rc["reason"], "bundle": None, "receipt": rc, "blockerId": bid, "ordinal": r["ordinal"]}
-    return {"infer": True, "reason": None, "bundle": bundle, "receipt": rc, "blockerId": bid, "ordinal": r["ordinal"]}
+    return {"infer": False, "readyForAcceptance": True, "reason": None, "bundle": bundle, "receipt": rc, "blockerId": bid, "ordinal": r["ordinal"]}
 
 
-def complete_dispatch(ledger, decision, acceptance, receiver):
-    """Record the receiver's acceptance (terminal on success)."""
-    return ledger.record(decision["blockerId"], decision["ordinal"], acceptance, decision["receipt"]["bundleDigest"], receiver)
+def complete_dispatch(ledger, decision, received_bundle, receiver, grants, now):
+    """Trusted caller supplies reserved decision, authenticated receiver, grant source and clock.
+    Recheck received bytes against trusted dispatch state; never accept a caller-provided success receipt.
+    This is an inheritance gate, not an execution grant or proof of receiver identity.
+    """
+    if decision.get("infer") is not False or decision.get("readyForAcceptance") is not True:
+        return {"infer": False, "reason": "dispatch-not-prepared", "acceptance": None}
+    acc = accept_bundle(received_bundle, receiver, ledger.principal, grants, now,
+                        expected_digest=decision["receipt"]["bundleDigest"])
+    outcome = ledger.record(decision["blockerId"], decision["ordinal"], acc,
+                            decision["receipt"]["bundleDigest"], receiver)
+    return {"infer": outcome == "resolved" and acc["ok"], "reason": acc["reason"], "acceptance": acc}
