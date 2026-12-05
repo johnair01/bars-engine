@@ -408,11 +408,13 @@
  },
  "native_sheets": [
   "giver_teacher",
-  "giver_spirit"
+  "giver_spirit",
+  "giver_met"
  ],
  "sheets": {
   "giver_teacher": "../calrunian-dojo/src16/GiverTeacherSect.png",
-  "giver_spirit": "../calrunian-dojo/src16/GiverSpiritSect.png"
+  "giver_spirit": "../calrunian-dojo/src16/GiverSpiritSect.png",
+  "giver_met": "../calrunian-dojo/src16/GiverSpiritMetSect.png"
  },
  "stamps": {
   "giver_teacher": {
@@ -431,7 +433,16 @@
    "w": 1,
    "h": 2,
    "over_rows": 1,
-   "about": "a forest-edge spirit who needs a quest, drawn in water-teal light (calrunian-dojo/build_givers.py)"
+   "about": "a forest-edge Wood elemental spirit who needs a quest, drawn as a jade-light creature with eyes, leaf-ears and a ground ring, so it reads as something to walk up to (calrunian-dojo/build_givers.py)"
+  },
+  "giver_met": {
+   "sheet": "giver_met",
+   "x": 0,
+   "y": 0,
+   "w": 1,
+   "h": 2,
+   "over_rows": 1,
+   "about": "the forest-edge spirit once met: it has evolved into a daemon, drawn like the Oddboro daemon (calrunian-dojo/build_givers.py)"
   }
  },
  "givers": [
@@ -468,7 +479,8 @@
     5,
     5,
     3
-   ]
+   ],
+   "met_stamp": "giver_met"
   }
  ],
  "exits": [
