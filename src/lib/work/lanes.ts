@@ -289,3 +289,12 @@ export function routeLane(
   const byDepth = [...open].sort((a, b) => (depth[a] ?? 0) - (depth[b] ?? 0) || pool.indexOf(a) - pool.indexOf(b))
   return { lane: byDepth[0], reason: 'ceiling' }
 }
+
+/** Hours a ready ticket has waited since it was made, and whether that crosses the 24-hour line that raises a flag to Wendell
+ *  (lane-routing-readings-q-1, 2026-12-05). Only a ready ticket waits. */
+export const WAIT_FLAG_HOURS = 24
+export function waitAge(t: { state: string; createdAt: Date | string }, now = new Date()): { hours: number; flagged: boolean } | null {
+  if (t.state !== 'ready') return null
+  const hours = Math.max(0, (now.getTime() - new Date(t.createdAt).getTime()) / 3_600_000)
+  return { hours: Math.round(hours * 10) / 10, flagged: hours >= WAIT_FLAG_HOURS }
+}

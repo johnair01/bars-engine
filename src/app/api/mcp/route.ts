@@ -28,7 +28,7 @@ import { createHash } from 'node:crypto'
 import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
 import { closeTicket, steerTicket } from '@/lib/work/queue'
 import { postChatTicket } from '@/lib/work/chat-ticket'
-import { storedRoute } from '@/lib/work/lanes'
+import { storedRoute, waitAge } from '@/lib/work/lanes'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
 import { findDocs, findResearch, latestDoc, listResearchReferences } from '@/lib/board/store'
 import type { DocMatch } from '@/lib/board/find-docs'
@@ -1110,7 +1110,7 @@ async function listTickets(args: Record<string, unknown>): Promise<ToolResult> {
   const tickets = await db.workTicket.findMany({ where: { lane, state }, orderBy: { createdAt: 'desc' }, take: 100,
     select: { id: true, title: true, lane: true, lanes: true, state: true, claimedBy: true, attempts: true, result: true, createdAt: true, basis: true } })
   // Each ticket carries its route (requested lanes, effective lane, kind, reason) when one was kept; the rest of basis stays out.
-  return ok({ board: 'council', tickets: tickets.map(({ basis, ...t }) => ({ ...t, route: storedRoute(basis) })) })
+  return ok({ board: 'council', tickets: tickets.map(({ basis, ...t }) => ({ ...t, route: storedRoute(basis), wait: waitAge(t) })) })
 }
 
 async function steerTool(args: Record<string, unknown>): Promise<ToolResult> {

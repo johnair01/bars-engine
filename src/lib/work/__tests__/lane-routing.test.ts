@@ -4,7 +4,7 @@
  */
 import { describe, expect, it, vi } from 'vitest'
 import { pushTicket, setLaneDry, steerTicket, RouteRequestError } from '../queue'
-import { checkRouteRequest, routeLane, ticketKind, type RouteRecord } from '../lanes'
+import { checkRouteRequest, routeLane, ticketKind, waitAge, type RouteRecord } from '../lanes'
 import { postChatTicket } from '../chat-ticket'
 
 type T = Record<string, unknown>
@@ -152,6 +152,24 @@ describe('steering', () => {
     const r = await steerTicket(fakeDb(tickets), 'a', 'deepai', 'owner')
     expect(r).toMatchObject({ ok: false, status: 409 })
     expect(tickets[0].lane).toBe('claude')
+  })
+  it('his own steer may cross the bar when it carries the override, and the ticket records that he did', async () => {
+    const tickets = ticket()
+    const r = await steerTicket(fakeDb(tickets), 'a', 'deepai', 'owner', new Date('2026-12-05T01:00:00Z'), { override: true })
+    expect(r.ok).toBe(true)
+    expect(tickets[0].lane).toBe('deepai')
+    expect((tickets[0].basis as unknown as { steered: unknown }).steered).toMatchObject({ to: 'deepai', by: 'owner', crossedBar: { kind: 'design', lane: 'deepai' } })
+  })
+  it('an override on a steer that crosses no bar writes no crossing', async () => {
+    const tickets = ticket()
+    await steerTicket(fakeDb(tickets), 'a', 'calrunian', 'owner', new Date(), { override: true })
+    expect((tickets[0].basis as unknown as { steered: Record<string, unknown> }).steered.crossedBar).toBeUndefined()
+  })
+  it('a ready ticket is flagged once it has waited 24 hours', () => {
+    const now = new Date('2026-12-05T12:00:00Z')
+    expect(waitAge({ state: 'ready', createdAt: '2026-12-04T13:00:00Z' }, now)).toEqual({ hours: 23, flagged: false })
+    expect(waitAge({ state: 'ready', createdAt: '2026-12-04T12:00:00Z' }, now)).toEqual({ hours: 24, flagged: true })
+    expect(waitAge({ state: 'claimed', createdAt: '2026-12-01T12:00:00Z' }, now)).toBeNull()
   })
   it('a steer is the documented way past a required list: the ticket then requires the new lane alone', async () => {
     const tickets = ticket()
