@@ -1,0 +1,22 @@
+# archivist-001 worker. Runs beside foundry-worker.service and never edits it.
+# EnvironmentFile lines: the first is the existing Council credential file the routing worker already uses (the
+# installer writes its path here); the second holds FOUNDRY_ARCHIVIST_COMMIT, FOUNDRY_ARCHIVIST_MODEL, OLLAMA_URL.
+[Unit]
+Description=Foundry archivist-001 worker (read-only Council research)
+After=network-online.target ollama.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=wb
+EnvironmentFile=@COUNCIL_ENV@
+EnvironmentFile=/etc/foundry/archivist.env
+ExecStart=/usr/bin/python3 /usr/local/libexec/foundry-archivist.py
+RuntimeMaxSec=360
+Nice=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadOnlyPaths=/opt/foundry/archivist-001
+UMask=0077
