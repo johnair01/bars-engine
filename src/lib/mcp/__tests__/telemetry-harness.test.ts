@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
 const dbm = vi.hoisted(() => ({ $queryRaw: vi.fn(), workTicket: { findMany: vi.fn() } }))
-const store = vi.hoisted(() => ({ latestDoc: vi.fn(), findDocs: vi.fn(), findResearch: vi.fn() }))
+const store = vi.hoisted(() => ({ latestDoc: vi.fn(), findDocs: vi.fn(), findResearch: vi.fn(), listResearchReferences: vi.fn() }))
 vi.mock('@/lib/db', () => ({ db: dbm }))
 const FIXTURE_TEXT: Record<string, string> = {
   'ontology/manifest.yaml': 'load_profiles:\n  game_design:\n    - ontology/aqal.md\n    - ontology/stages.md\n  council_deliberation:\n    - ontology/faces.md\n',
@@ -19,7 +19,7 @@ vi.mock('@/lib/board/picture-store', () => ({
 }))
 
 import { POST } from '@/app/api/mcp/route'
-import { endRun, measuredCall, retrievalSequence, runSequence, startRun, totals } from '../telemetry-harness'
+import { endRun, measuredCall, retrievalSequence, runSequence, SELECTED_RESEARCH_ID, startRun, totals } from '../telemetry-harness'
 
 const TOKEN = 'fixture-token'
 const corpus = Array.from({ length: 6 }, (_, i) => ({
@@ -34,6 +34,7 @@ beforeEach(() => {
   store.findResearch.mockResolvedValue(corpus)
   store.latestDoc.mockResolvedValue(doc)
   store.findDocs.mockResolvedValue([])
+  store.listResearchReferences.mockResolvedValue([{ id: 'fixture-ref-1', sha256: 'a'.repeat(64) }])
   dbm.$queryRaw.mockResolvedValue([])
   dbm.workTicket.findMany.mockResolvedValue([])
 })
@@ -116,14 +117,56 @@ describe('Context Foundry telemetry harness', () => {
     expect(dump).not.toContain('Fixture')
   })
 
-  it('totals the matched retrieval sequence in both profiles and shows the missing compact tool as a failure', async () => {
+  it('refuses an unknown run before the handler runs', async () => {
+    const handler = vi.fn(async () => new Response('{}'))
+    await expect(measuredCall(handler, { runId: 'run-unknown-01', profile: 'full', token: TOKEN, message: { jsonrpc: '2.0', id: 1, method: 'ping' } })).rejects.toThrow('not started')
+    expect(handler).not.toHaveBeenCalled()
+  })
+
+  it('keeps a partial receipt with an explicit transport failure when the handler throws, and releases the run', async () => {
+    const boom = async () => { throw new TypeError('secret socket detail') }
+    startRun('run-throw-0001')
+    await expect(measuredCall(boom, { runId: 'run-throw-0001', profile: 'full', token: TOKEN, message: { jsonrpc: '2.0', id: 1, method: 'ping' } })).rejects.toThrow('transport failure')
+    const receipts = endRun('run-throw-0001')
+    expect(receipts).toHaveLength(1)
+    expect(receipts[0]).toMatchObject({ status: 0, transportError: 'TypeError', responseBytes: 0 })
+    expect(JSON.stringify(receipts)).not.toContain('secret socket detail')
+    expect(totals(receipts).failures).toBe(1)
+  })
+
+  it('runSequence returns the partial receipts when the handler throws midway, and frees the run ID', async () => {
+    let n = 0
+    const flaky = async (req: Parameters<typeof POST>[0]) => { if (++n === 3) throw new Error('down'); return POST(req) }
+    const receipts = await runSequence(flaky, { runId: 'run-flaky-0001', profile: 'full', token: TOKEN, messages: retrievalSequence() })
+    expect(receipts).toHaveLength(3)
+    expect(receipts[2]).toMatchObject({ transportError: 'Error', status: 0 })
+    startRun('run-flaky-0001'); endRun('run-flaky-0001')
+  })
+
+  it('runSequence releases the run when a non-transport error escapes, and never frees another caller\'s run', async () => {
+    await expect(runSequence(POST, { runId: 'run-escape-001', profile: 'bogus' as never, token: TOKEN, messages: [null as never] })).rejects.toThrow()
+    startRun('run-escape-001'); endRun('run-escape-001')
+    startRun('run-held-00001')
+    await expect(runSequence(POST, { runId: 'run-held-00001', profile: 'full', token: TOKEN, messages: [] })).rejects.toThrow('already exists')
+    expect(() => startRun('run-held-00001')).toThrow('already exists')
+    endRun('run-held-00001')
+  })
+
+  it('runs the exact sit-stand sequence in both profiles and records the missing compact capability without a fallback', async () => {
+    store.findResearch.mockResolvedValue([{ ...corpus[0], id: SELECTED_RESEARCH_ID }, ...corpus.slice(1)])
+    const seq = retrievalSequence()
+    expect(seq[2]).toMatchObject({ params: { name: 'search_research', arguments: { query: 'foundry inheritance sit stand', limit: 5 } } })
+    expect(seq[3]).toMatchObject({ params: { arguments: { ids: [SELECTED_RESEARCH_ID] } } })
+    expect(seq[4]).toMatchObject({ params: { name: 'list_research_references', arguments: { researchId: SELECTED_RESEARCH_ID } } })
     const full = await runSequence(POST, { runId: 'run-seq-full-1', profile: 'full', token: TOKEN, messages: retrievalSequence() })
     const compact = await runSequence(POST, { runId: 'run-seq-compact', profile: 'compact', token: TOKEN, messages: retrievalSequence() })
     const tf = totals(full); const tc = totals(compact)
-    expect(full).toHaveLength(7); expect(compact).toHaveLength(7)
+    expect(full).toHaveLength(5); expect(compact).toHaveLength(5)
+    expect(full.map(r => r.tool)).toEqual(compact.map(r => r.tool))
     expect(tf.failures).toBe(0)
     expect(tc.failures).toBe(1)
-    expect(compact[6]).toMatchObject({ tool: 'find_records', rpcError: -32602 })
+    expect(compact[4]).toMatchObject({ tool: 'list_research_references', rpcError: -32602, capability: 'missing' })
+    expect(full.every(r => r.capability === null)).toBe(true)
     expect(tc.requestBytes).toBe(tf.requestBytes)
     expect(tc.responseBytes).toBeLessThan(tf.responseBytes)
     expect(full.reduce((n, r) => n + r.requestBytes, 0)).toBe(tf.requestBytes)
