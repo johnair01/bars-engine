@@ -13,7 +13,15 @@
 # A node_modules that has drifted from package-lock.json is named before anything runs, because lint and type errors
 # from that tree belong to the tree and not to the branch (2026-11-12: six errors from a plugin version the lock does
 # not pin, gone after `npm ci` with no code change).
+# One-off mode builds committed source in its own disposable checkout; normal checks preserve this workspace.
+if [ "${1:-}" = "--one-off" ]; then
+  shift
+  exec bash "$(dirname "${BASH_SOURCE[0]}")/one-off-check.sh" "$@"
+fi
 set -uo pipefail
+if [ "${1:-}" = "--build" ]; then
+  echo 'Building in the current workspace; files and database are retained. For a disposable committed-source build use --one-off.'
+fi
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 DEV="bash scripts/local/dev.sh"
@@ -68,6 +76,7 @@ if [ "${FORCE_CHECK:-0}" != "1" ]; then
 fi
 
 $DEV up || { echo "local database could not start"; exit 1; }
+step one-off-cleanup bash scripts/local/__tests__/one-off-check.test.sh
 # The first four parts of `npm run check`, in order, then lint, tsc and vitest at the same time (they are
 # independent; measured 2026-11-25 on 4 cores: 158s together against 194s one after another). Same commands, same
 # gate; eslint keeps a cache in .local-dev (113s cold, 1s with nothing changed) and tsc is incremental through

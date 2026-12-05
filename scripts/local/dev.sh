@@ -185,7 +185,8 @@ cmd_up() {
   ensure_server
   local fresh=0
   if [ "$(psql "$PG_URL/postgres" -Atqc "select 1 from pg_database where datname='$DB_NAME'")" != 1 ]; then
-    psql "$PG_URL/postgres" -qc "create database \"$DB_NAME\"" >/dev/null
+    psql "$PG_URL/postgres" -v ON_ERROR_STOP=1 -qc "create database \"$DB_NAME\"" >/dev/null
+    printf '%s\n' "$DB_NAME" >"$STATE/db-created"
     fresh=1
   fi
   load_env "${PORT:-$DEFAULT_PORT}"

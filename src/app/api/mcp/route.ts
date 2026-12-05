@@ -24,8 +24,9 @@ import { registerReviewedStoredReference } from '@/lib/board/foundry-stored-regi
  * a 401 carries the WWW-Authenticate header that points the client at the sign-in (RFC 9728).
  */
 import { NextRequest, NextResponse } from 'next/server'
+import operationRegistry from '../../../../tools/foundry/ops/registry.json'
 import { db } from '@/lib/db'
-import { executionGrant, executionTool } from '@/lib/work/execution-access'
+import { executionGrant, executionTool, qualifyRegisteredInstrument, observeRegisteredQualification } from '@/lib/work/execution-access'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
 import { oauthConfigured, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
@@ -87,6 +88,7 @@ const text = (value: unknown): ToolContent => ({
   text: typeof value === 'string' ? value : JSON.stringify(value, null, 2),
 })
 const ok = (value: unknown): ToolResult => ({ content: [text(value)], isError: false })
+const compactOk = (value: unknown): ToolResult => ({ content: [text(JSON.stringify(value))], isError: false })
 const bad = (message: string): ToolResult => ({ content: [text(message)], isError: true })
 const pictureContent = (bytes: Uint8Array, type: string): ToolContent =>
   ({ type: 'image', data: Buffer.from(bytes).toString('base64'), mimeType: type })
@@ -119,6 +121,10 @@ const ROW_DATA = {
   additionalProperties: true,
 }
 
+const QUALIFICATION_TOOLS = [
+  { name: 'qualify_instrument', description: 'Run registered synthetic fixture qualification at an approved revision; does not activate.', inputSchema: { type: 'object', additionalProperties: false, properties: { instrument: { type: 'string', enum: ['foundry/instrument-use@1'] }, commit: { type: 'string', pattern: '^[a-f0-9]{40}$' }, idempotencyKey: { type: 'string', minLength: 16, maxLength: 128 } }, required: ['instrument', 'commit', 'idempotencyKey'] }, annotations: { readOnlyHint: false } },
+  { name: 'observe_qualification', description: 'Read your Box job checkpoint; pass since to omit unchanged state.', inputSchema: { type: 'object', additionalProperties: false, properties: { jobId: { type: 'string' }, since: { type: 'string', pattern: '^[a-f0-9]{64}$' } }, required: ['jobId'] }, annotations: { readOnlyHint: true } },
+]
 const BOX_TOOLS = [
   {name:'box_capabilities',description:'Read approved Box execution capabilities.',inputSchema:{type:'object',properties:{}},annotations:{readOnlyHint:true}},
   {name:'box_exec',description:'Submit an approved exact-revision isolated Python job.',inputSchema:{type:'object',additionalProperties:false,properties:{repository:{type:'string'},commit:{type:'string'},profile:{type:'string'},argv:{type:'array',items:{type:'string'}},cwd:{type:'string'},timeout:{type:'integer'},idempotencyKey:{type:'string'}},required:['repository','commit','profile','argv','cwd','timeout','idempotencyKey']},annotations:{readOnlyHint:false}},
@@ -126,6 +132,13 @@ const BOX_TOOLS = [
 ]
 
 const TOOLS = [
+  {
+    name: 'discover_instruments',
+    title: 'Discover registered Foundry instruments',
+    description: 'Read the canonical operation registry. Registration does not imply qualification or permission to execute.',
+    inputSchema: { type: 'object', properties: { query: { type: 'string', maxLength: 120 } } },
+    annotations: { readOnlyHint: true },
+  },
   {
     name: 'post_rows',
     title: 'Post Council Board rows',
@@ -175,7 +188,7 @@ const TOOLS = [
     description: 'Discover research by ordinary-language terms in titles, text, tags, strands and related concepts. Omit query to list. Read a result with read_rows, collection records.',
     inputSchema: {
       type: 'object',
-      properties: { query: { type: 'string', maxLength: 300 }, limit: { type: 'integer', minimum: 1, maximum: 50 }, offset: { type: 'integer', minimum: 0 } },
+      properties: { query: { type: 'string', maxLength: 300 }, limit: { type: 'integer', minimum: 1, maximum: 50 }, offset: { type: 'integer', minimum: 0 }, resolution: { type: 'string', enum: ['standard', 'compact'] } },
     },
     annotations: { readOnlyHint: true },
   },
@@ -649,7 +662,7 @@ const TOOLS = [
     description: 'Answer a load profile from ontology/manifest.yaml and the eleven design-ontology fields the stage owes.',
     inputSchema: {
       type: 'object',
-      properties: { kind: { type: 'string', description: 'e.g. `game_design` or `council_deliberation`.' } },
+      properties: { kind: { type: 'string', description: 'e.g. `game_design` or `council_deliberation`.' }, resolution: { type: 'string', enum: ['standard', 'compact'] } },
       required: ['kind'],
     },
     annotations: { readOnlyHint: true },
@@ -845,6 +858,18 @@ const INSTRUCTIONS = 'The Council Board on bars-engine. Store a picture with put
   + 'before its look posts. A character is composed with compose_sprite, from the parts list_sprite_parts answers: the '
   + 'tall 96x256 sheet and the stock 96x128 one, with the recipe and every source hash, and nothing published.'
 
+const COMPACT_NAMES = new Set(['search_research', 'read_rows', 'ontology_profile', 'pipeline_status', 'pipeline_next', 'list_tickets', 'discover_instruments'])
+const COMPACT_DESCRIPTIONS: Record<string, string> = {
+  search_research: 'Find research by words; compact index. Expand with read_rows.',
+  read_rows: 'Read original records by IDs; collection records for research.',
+  ontology_profile: 'Read task ontology fields, owners and source paths.',
+  pipeline_status: 'Read strand status and blockers.',
+  pipeline_next: 'Read next strand gate.',
+  list_tickets: 'Find work by lane and state.',
+  discover_instruments: 'Find registered Foundry operations; registration is not execution authority.',
+}
+const COMPACT_INSTRUCTIONS = 'Council compact profile. Find research, inspect records, orient to gates and tickets. Use full gateway for other operations. Preserve source and authority.'
+
 const CAPABILITIES = {
   tools: { listChanged: false },
   resources: {},
@@ -1017,7 +1042,12 @@ async function searchResearch(args: Record<string, unknown>): Promise<ToolResult
   if (query.length > 300) return bad('The research query is limited to 300 characters.')
   const { limit, offset } = researchPage(args)
   const matches = await findResearch(query, limit + 1, offset)
-  return ok({ records: matches.slice(0, limit), nextOffset: matches.length > limit ? offset + limit : null })
+  const records = matches.slice(0, limit)
+  const nextOffset = matches.length > limit ? offset + limit : null
+  if (args.resolution === 'compact') {
+    return compactOk({ records: records.map(({ id, title, status, score }) => ({ id, title, status, score })), nextOffset, expand: 'read_rows:records' })
+  }
+  return ok({ records, nextOffset })
 }
 
 async function listResearchImages(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1259,6 +1289,10 @@ async function ontologyProfileTool(args: Record<string, unknown>): Promise<ToolR
   const kind = typeof args.kind === 'string' ? args.kind : ''
   const p = await ontologyProfile(kind)
   if (p.error) return bad(p.error)
+  if (args.resolution === 'compact') {
+    const { kinds, ...profile } = p
+    return compactOk({ ...profile, fields: Object.fromEntries(profile.fields.map(({ field, owner }) => [field, owner])), expand: 'ontology_profile:standard' })
+  }
   return ok(p)
 }
 
@@ -1405,8 +1439,27 @@ const LEGACY_TOOL_NAMES: Record<string, string> = {
 
 async function callTool(rawName: string, args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const name = LEGACY_TOOL_NAMES[rawName] ?? rawName
+  if (QUALIFICATION_TOOLS.some(t => t.name === name)) {
+    try {
+      if (name === 'qualify_instrument') return compactOk(await qualifyRegisteredInstrument(db, who, args))
+      return compactOk(await observeRegisteredQualification(db, who, args))
+    } catch { return bad('Qualification request refused') }
+  }
   if (BOX_TOOLS.some(t=>t.name===name)) {
     try { return ok(await executionTool(db,who,name,args)) } catch { return bad('Execution request refused') }
+  }
+  if (name === 'discover_instruments') {
+    const query = typeof args.query === 'string' ? args.query.trim().toLowerCase() : ''
+    if (query.length > 120) return bad('Instrument query limited to 120 characters.')
+    const operations = Object.values(operationRegistry.operations).map(operation => ({
+      id: operation.id,
+      title: operation.title,
+      needs: operation.needs,
+      spec: operation.spec,
+      activation: 'activation' in operation ? operation.activation : 'not established by catalog',
+      invocation: 'not exposed by this discovery tool',
+    })).filter(operation => !query || query.split(/\s+/).every(word => JSON.stringify(operation).toLowerCase().includes(word)))
+    return compactOk({ source: 'tools/foundry/ops/registry.json', version: operationRegistry.version, operations })
   }
   if (name === 'post_rows') return postRows(args)
   if (name === 'search_research') return searchResearch(args)
@@ -1499,7 +1552,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       signedInVia: who.via,
       ...(who.via === 'oauth' ? { player: who.playerId, client: who.clientId, scope: who.scope } : {}),
       deployment: process.env.VERCEL_DEPLOYMENT_ID ?? null,
-      tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(executionGrant(who) ? BOX_TOOLS : [])].map((t) => t.name),
+      tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(executionGrant(who) ? [...BOX_TOOLS, ...QUALIFICATION_TOOLS] : [])].map((t) => t.name),
       protocols: [...MODERN_VERSIONS, ...PROTOCOL_VERSIONS],
       skills: [...SERVED],
     })
@@ -1541,6 +1594,7 @@ async function lookTool(name: string, args: Record<string, unknown>, params: Rec
 export async function POST(req: NextRequest) {
   const who = authenticate(req)
   if (who instanceof NextResponse) return who
+  const compact = req.nextUrl.searchParams.get('profile') === 'compact'
 
   let body: unknown
   try {
@@ -1588,7 +1642,7 @@ export async function POST(req: NextRequest) {
         supportedVersions: [...MODERN_VERSIONS, ...PROTOCOL_VERSIONS],
         capabilities: CAPABILITIES,
         _meta: { 'io.modelcontextprotocol/serverInfo': { name: SERVER_NAME, title: 'Council Board', version: SERVER_VERSION } },
-        instructions: INSTRUCTIONS,
+        instructions: compact ? COMPACT_INSTRUCTIONS : INSTRUCTIONS,
         ...CACHE,
       })
     case 'initialize': {
@@ -1598,7 +1652,7 @@ export async function POST(req: NextRequest) {
         protocolVersion,
         capabilities: CAPABILITIES,
         serverInfo: { name: SERVER_NAME, title: 'Council Board', version: SERVER_VERSION },
-        instructions: INSTRUCTIONS,
+        instructions: compact ? COMPACT_INSTRUCTIONS : INSTRUCTIONS,
       })
     }
     case 'notifications/initialized':
@@ -1606,8 +1660,13 @@ export async function POST(req: NextRequest) {
       return new NextResponse(null, { status: 202, headers: NO_STORE })
     case 'ping': // removed in 2026-07-28; kept for older clients
       return rpcResult(id, {})
-    case 'tools/list':
-      return rpcResult(id, { tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(executionGrant(who) ? BOX_TOOLS : [])], cacheScope: 'private', ttlMs: 0 })
+    case 'tools/list': {
+      const allowed = TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name))
+      const listed = compact
+        ? allowed.filter(t => COMPACT_NAMES.has(t.name)).map(t => ({ name: t.name, description: COMPACT_DESCRIPTIONS[t.name], inputSchema: t.inputSchema, annotations: t.annotations }))
+        : [...allowed, ...(executionGrant(who) ? BOX_TOOLS : [])]
+      return rpcResult(id, { tools: [...listed, ...(executionGrant(who) ? QUALIFICATION_TOOLS : [])], cacheScope: 'private', ttlMs: 0 })
+    }
     case 'tools/call': {
       const rawName = params.name
       const name = typeof rawName === 'string' ? rawName : ''
@@ -1621,6 +1680,12 @@ export async function POST(req: NextRequest) {
           { jsonrpc: '2.0', id, error: { code: -32003, message: `${name} writes to the board; this connection is read-only (scope ${SCOPE_READ})` } },
           { status: 403, headers: { ...NO_STORE, 'WWW-Authenticate': `Bearer error="insufficient_scope", scope="${SCOPE}", resource_metadata="${resourceMetadataUrl()}"` } },
         )
+      const canonical = LEGACY_TOOL_NAMES[name] ?? name
+      if (compact && !COMPACT_NAMES.has(canonical) && !(executionGrant(who) && QUALIFICATION_TOOLS.some(t => t.name === canonical)))
+        return rpcError(id, -32602, 'Tool not exposed by compact profile; use the full gateway.', missing)
+      if (compact && (canonical === 'search_research' || canonical === 'ontology_profile') && args.resolution === undefined)
+        args.resolution = 'compact'
+      if (compact && canonical === 'search_research' && args.limit === undefined) args.limit = 3
       const look = await lookTool(name, args, params)
       if (look) return rpcResult(id, look)
       const result = await callTool(name, args, who)

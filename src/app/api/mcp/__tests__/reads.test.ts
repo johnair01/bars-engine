@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
 const dbm = vi.hoisted(() => ({ $queryRaw: vi.fn(), workTicket: { findMany: vi.fn() } }))
-const store = vi.hoisted(() => ({ latestDoc: vi.fn(), findDocs: vi.fn() }))
+const store = vi.hoisted(() => ({ latestDoc: vi.fn(), findDocs: vi.fn(), findResearch: vi.fn() }))
 vi.mock('@/lib/db', () => ({ db: dbm }))
 vi.mock('@/lib/board/store', () => store)
 vi.mock('@/lib/board/session-write', () => ({ sessionWrite: vi.fn() }))
@@ -107,5 +107,56 @@ describe('board MCP read_answers and list_open', () => {
     const body = await (await call('find_records', { query: 'sit stand' })).json()
     expect(body.result.isError).toBe(true)
     expect(body.result.content[0].text).toContain('find_records could not search records')
+  })
+})
+
+describe('context foundry compact search', () => {
+  beforeEach(() => { vi.resetAllMocks(); process.env.COUNCIL_MENU_TOKEN = 'menu' })
+  it('keeps ranking, draft status and pagination, with explicit expansion', async () => {
+    const first = { id: 'seat', title: 'Sit / Stand', status: 'draft', score: 0.9, excerpt: 'original evidence' }
+    store.findResearch.mockResolvedValue([first, { ...first, id: 'other', score: 0.2 }])
+    const legacy = await payload(await call('search_research', { query: 'seat', limit: 1 }))
+    const compact = await payload(await call('search_research', { query: 'seat', limit: 1, resolution: 'compact' }))
+    expect(legacy.data).toEqual({ records: [first], nextOffset: 1 })
+    expect(compact.data).toEqual({ records: [{ id: 'seat', title: 'Sit / Stand', status: 'draft', score: 0.9 }], nextOffset: 1, expand: 'read_rows:records' })
+    expect(store.findResearch).toHaveBeenCalledWith('seat', 2, 0)
+    expect((await call('search_research', { resolution: 'compact' }, null)).status).toBe(401)
+  })
+})
+
+describe('compact connection profile', () => {
+  beforeEach(() => { vi.resetAllMocks(); process.env.COUNCIL_MENU_TOKEN = 'menu' })
+  const compactRpc = (method: string, params: Record<string, unknown> = {}, auth: string | null = 'Bearer menu') => POST({
+    nextUrl: { searchParams: new URLSearchParams('profile=compact') },
+    headers: new Headers(auth ? { authorization: auth } : {}),
+    json: async () => ({ jsonrpc: '2.0', id: 1, method, params }),
+  } as never)
+  it('exposes seven bounded read tools and denies hidden calls', async () => {
+    const listed = await (await compactRpc('tools/list')).json()
+    expect(listed.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(['search_research','read_rows','ontology_profile','pipeline_status','pipeline_next','list_tickets','discover_instruments'].sort())
+    const denied = await (await compactRpc('tools/call', { name: 'post_rows', arguments: {} })).json()
+    expect(denied.error.code).toBe(-32602)
+    expect((await compactRpc('tools/list', {}, null)).status).toBe(401)
+  })
+  it('defaults search to compact and three results; permits explicit expansion', async () => {
+    const record = { id: 'seat', title: 'Seat', status: 'draft', score: 1, excerpt: 'evidence' }
+    store.findResearch.mockResolvedValue([record])
+    const params = { name: 'search_research', arguments: { query: 'seat' } }
+    const result = await payload(await compactRpc('tools/call', params))
+    expect(result.data.records[0]).not.toHaveProperty('excerpt')
+    expect(store.findResearch).toHaveBeenCalledWith('seat', 4, 0)
+    const full = await payload(await compactRpc('tools/call', { ...params, arguments: { query: 'seat', resolution: 'standard' } }))
+    expect(full.data.records[0]).toEqual(record)
+  })
+})
+
+describe('instrument catalog discovery', () => {
+  beforeEach(() => { vi.resetAllMocks(); process.env.COUNCIL_MENU_TOKEN = 'menu' })
+  it('finds canonical instruments without claiming execution authority', async () => {
+    const { data } = await payload(await call('discover_instruments', { query: 'synthetic evidence' }))
+    expect(data.source).toBe('tools/foundry/ops/registry.json')
+    expect(data.operations).toHaveLength(1)
+    expect(data.operations[0]).toMatchObject({ id: 'foundry/instrument-use@1', activation: 'pending trusted installer and worker integration', invocation: 'not exposed by this discovery tool' })
+    expect(data.operations[0]).not.toHaveProperty('entry')
   })
 })
