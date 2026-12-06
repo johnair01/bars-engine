@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 from execution_contract import validate
 
-def container_argv(raw, *, image, workspace, job_id):
+def container_argv(raw, *, image, workspace, job_id, deps=None):
     r = validate(raw)
     if not isinstance(image,str) or not re.fullmatch(r"[a-z0-9./:_-]+@sha256:[0-9a-f]{64}", image):
         raise ValueError("digest-pinned image required")
@@ -18,6 +18,15 @@ def container_argv(raw, *, image, workspace, job_id):
     cwd = (p / r["cwd"]).resolve(strict=True)
     if not cwd.is_dir() or not cwd.is_relative_to(p):
         raise ValueError("cwd escapes workspace")
+    mounts = ["--mount=type=bind,src="+str(p)+",target=/workspace,ro=true"]
+    if deps is not None:
+        d = Path(deps)
+        if r["argv"][0] != "node" or not d.is_absolute() or not d.is_dir() or d.resolve() != d or ":" in str(d) or "," in str(d):
+            raise ValueError("canonical node dependencies required")
+        mp = p / "node_modules"
+        if not mp.is_dir() or mp.is_symlink():
+            raise ValueError("node_modules mountpoint required")
+        mounts.append("--mount=type=bind,src="+str(d)+",target=/workspace/node_modules,ro=true")
     return [
         "/usr/bin/podman", "run", "--rm", "--name", "bars-"+job_id,
         "--pull=never", "--network=none", "--read-only",
@@ -28,8 +37,8 @@ def container_argv(raw, *, image, workspace, job_id):
         "--ulimit=nofile=256:256", "--ulimit=core=0:0",
         "--http-proxy=false", "--unsetenv-all",
         "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=64m",
-        "--mount=type=bind,src="+str(p)+",target=/workspace,ro=true",
+        *mounts,
         "--workdir=/workspace"+("/"+r["cwd"] if r["cwd"]!="." else ""),
-        "--entrypoint="+("/usr/local/bin/python3" if r["argv"][0]=="python3" else "/usr/bin/node"),
+        "--entrypoint="+("/usr/local/bin/python3" if r["argv"][0]=="python3" else "/usr/local/bin/node"),
         image, *r["argv"][1:]
     ]

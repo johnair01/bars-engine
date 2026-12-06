@@ -5289,6 +5289,7 @@ model BetweenGarden {
   privates BetweenPrivate[]
   presence BetweenPresence[]
   notices  BetweenNotice[]
+  events   BetweenEvent[]
 
   @@index([startedById])
   @@map("between_gardens")
@@ -5303,6 +5304,22 @@ model BetweenMember {
   @@id([gardenId, playerId])
   @@index([playerId])
   @@map("between_members")
+}
+
+/// The Between's event list (Manifestation, bs2-twining-look-1 answer A, 2026-12-05): one append-only row per event, in
+/// order. The page replays the list from nothing, so two devices that read the same rows build the same world. A row is
+/// never updated or deleted; (garden, seq) is the key, so two devices racing for one place cannot both win.
+model BetweenEvent {
+  gardenId  String   @map("garden_id")
+  seq       Int
+  kind      String
+  byId      String   @map("by_id")
+  data      Json
+  createdAt DateTime @default(now()) @map("created_at")
+  garden    BetweenGarden @relation(fields: [gardenId], references: [id], onDelete: Cascade)
+
+  @@id([gardenId, seq])
+  @@map("between_events")
 }
 
 /// One notice email per Between per day of the Between per friend (friendship-between-growth FR-009). Written before the send.
