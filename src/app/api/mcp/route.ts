@@ -1,3 +1,6 @@
+import { compostLivingArchitecture1A } from '@/lib/board/foundry-visual-compost'
+import { reviewedBibleAssociation } from '@/lib/board/foundry-bible-backfill'
+import { registerReviewedStoredReference } from '@/lib/board/foundry-stored-registration'
 /**
  * The Council Board's MCP server (six-faces-council docs/mcp-board.md).
  *
@@ -22,6 +25,7 @@
  */
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { characterRigRefusal } from '@/lib/board/character-rig'
 import { executionGrant, executionTool } from '@/lib/work/execution-access'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
@@ -51,6 +55,8 @@ import {
   readLoop, refusalLines, statusLines, verifyRound,
 } from '@/lib/board/pipeline'
 import { callSpriteTool, SPRITE_TOOLS } from '@/lib/wa/sprite-tools'
+import { callFoundryTool, FOUNDRY_TOOLS } from '@/lib/mcp/foundry-tools'
+import { callFoundryFileTool, FOUNDRY_FILE_TOOLS } from '@/lib/mcp/foundry-file-tools'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -118,7 +124,7 @@ const ROW_DATA = {
 
 const BOX_TOOLS = [
   {name:'box_capabilities',description:'Read approved Box execution capabilities.',inputSchema:{type:'object',properties:{}},annotations:{readOnlyHint:true}},
-  {name:'box_exec',description:'Submit an approved exact-revision isolated Python job.',inputSchema:{type:'object',additionalProperties:false,properties:{repository:{type:'string'},commit:{type:'string'},profile:{type:'string'},argv:{type:'array',items:{type:'string'}},cwd:{type:'string'},timeout:{type:'integer'},idempotencyKey:{type:'string'}},required:['repository','commit','profile','argv','cwd','timeout','idempotencyKey']},annotations:{readOnlyHint:false}},
+  {name:'box_exec',description:'Submit an approved exact-revision isolated job: Python argv, or a registered job name (see box_capabilities) with a commit and idempotency key.',inputSchema:{type:'object',additionalProperties:false,properties:{job:{type:'string'},repository:{type:'string'},commit:{type:'string'},profile:{type:'string'},argv:{type:'array',items:{type:'string'}},cwd:{type:'string'},timeout:{type:'integer'},idempotencyKey:{type:'string'}},required:['commit','idempotencyKey']},annotations:{readOnlyHint:false}},
   ...['box_status','box_logs'].map(name=>({name,description:'Read your execution state and terminal receipt.',inputSchema:{type:'object',properties:{jobId:{type:'string'}},required:['jobId']},annotations:{readOnlyHint:true}})),
 ]
 
@@ -204,6 +210,30 @@ const TOOLS = [
       required: ['docId', 'sha'],
     },
     annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'extract_aesthetic_bar',
+    title: 'Extract candidate aesthetic BAR evidence',
+    description: 'Extract a pinned Living Architecture 1A pilot BAR region. Returns provenance and native PNG evidence; no writes or approval.',
+    inputSchema: {
+      type: 'object',
+      properties: { barId: { type: 'string', maxLength: 80 } },
+      required: ['barId'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+  },
+  {
+    name: 'register_existing_bible_reference',
+    title: 'Register an existing reviewed Bible original',
+    description: 'Resolve one known Bible sheet from the pinned migration inventory. Defaults to dry run; false registers through the private Foundry evidence service. Requires Council write authority. No arbitrary source or approval arguments.',
+    inputSchema: {
+      type: 'object',
+      properties: { sheetId: { type: 'string' }, dryRun: { type: 'boolean', default: true } },
+      required: ['sheetId'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
     name: 'publish_research_image',
@@ -773,6 +803,8 @@ const TOOLS = [
   },
   ...LOOK_TOOLS,
   ...SPRITE_TOOLS,
+  ...FOUNDRY_TOOLS,
+  ...FOUNDRY_FILE_TOOLS,
 ]
 
 type Principal = { via: 'council-token' } | { via: 'oauth'; playerId: string; clientId: string; scope: typeof SCOPE | typeof SCOPE_READ }
@@ -920,6 +952,8 @@ async function postRows(args: Record<string, unknown>): Promise<ToolResult> {
       return bad(`${docId}: data is the row itself, an object with kind, pass and its list's fields`)
     const unsealed = await unsealedPass(docId, data as Record<string, unknown>)
     if (unsealed) return bad(unsealed)
+    const offSkeleton = characterRigRefusal(docId, data as Record<string, unknown>)
+    if (offSkeleton) return bad(offSkeleton)
     const lifted = await liftInlinePictures(data, { maker: 'mcp' })
     if (lifted.error) return bad(`${docId}: ${lifted.error}`)
     pictures.push(...lifted.pictures)
@@ -998,6 +1032,17 @@ async function listResearchImages(args: Record<string, unknown>): Promise<ToolRe
   const { limit, offset } = researchPage(args)
   const matches = await listResearchReferences(args.researchId, limit + 1, offset)
   return ok({ references: matches.slice(0, limit), nextOffset: matches.length > limit ? offset + limit : null })
+}
+
+async function registerExistingBibleReference(args: Record<string, unknown>): Promise<ToolResult> {
+  if (Object.keys(args).some(k => k !== 'sheetId' && k !== 'dryRun') ||
+      typeof args.sheetId !== 'string' ||
+      (args.dryRun !== undefined && typeof args.dryRun !== 'boolean')) return bad('Supply a reviewed sheet ID and optional boolean dryRun.')
+  try {
+    return ok(await registerReviewedStoredReference(reviewedBibleAssociation(args.sheetId), args.dryRun !== false))
+  } catch (error) {
+    return bad(error instanceof Error ? error.message : 'Stored reference registration refused.')
+  }
 }
 
 async function publishResearchImage(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1374,6 +1419,14 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'search_research') return searchResearch(args)
   if (name === 'list_research_references') return listResearchImages(args)
   if (name === 'read_research_model') return readResearchModel(args)
+  if (name === 'extract_aesthetic_bar') {
+    if (typeof args.barId !== 'string' || Object.keys(args).some(key => key !== 'barId')) return bad('Expected only a pilot BAR ID.')
+    try {
+      const result = await compostLivingArchitecture1A(args.barId)
+      return { content: [text(result.receipt), pictureContent(result.bytes, 'image/png')], isError: false }
+    } catch { return bad('Pilot BAR extraction refused or source verification failed.') }
+  }
+  if (name === 'register_existing_bible_reference') return registerExistingBibleReference(args)
   if (name === 'publish_research_image') return publishResearchImage(args)
   if (name === 'read_rows') return readRows(args)
   if (name === 'find_records') return findRecords(args)
@@ -1433,6 +1486,8 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   // The character manufacturing's three: the parts a character is built from, one part's own sheet, and one composition.
   if (name === 'list_sprite_parts' || name === 'read_sprite_part' || name === 'compose_sprite')
     return (await callSpriteTool(name, args)) ?? bad(`unknown tool: ${name}`)
+  if (name.startsWith('foundry_file_')) return (await callFoundryFileTool(name, args)) ?? bad(`unknown tool: ${name}`)
+  if (name.startsWith('greybox_')) return (await callFoundryTool(name, args)) ?? bad(`unknown tool: ${name}`)
   if (name === 'put_live_files') return putLiveFiles(args)
   if (name === 'put_content') return putContentTool(args)
   if (name === 'post_ticket') return postTicketTool(args)

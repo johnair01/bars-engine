@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { claimExecution, completeExecution } from '@/lib/work/execution-jobs'
 import { renewExecution, EXECUTION_LANE } from '@/lib/work/execution-fence'
+import { isRegisteredNode } from '@/lib/work/registered-jobs'
 
 export const dynamic = 'force-dynamic'
 const reply = (body: unknown, status=200) => NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}})
@@ -45,9 +46,11 @@ export async function POST(req: NextRequest) {
   }
   const ticket=await db.workTicket.findFirst({where:{id:b.id,lane:EXECUTION_LANE,claimedBy:b.claimant,attempts:b.attempt,state:{in:['claimed','held','done','failed']}}})
   if(!ticket) return reply({error:'Stale claim'},409)
-  const basis=ticket.basis as {fingerprint:string;request:{commit:string;argv:string[]}}
+  const basis=ticket.basis as {fingerprint:string;request:{commit:string;argv:string[];cwd:string;timeout:number}}
+  const node=basis.request.argv[0]==='node' && isRegisteredNode(basis.request.argv,basis.request.cwd,basis.request.timeout)
+  const expectedImage=node ? process.env.BOX_EXECUTION_NODE_IMAGE : image
   const r=b.receipt
-  if(!r || typeof r!=='object' || Array.isArray(r) || r.jobId!==b.id || r.claimant!==b.claimant || r.attempt!==b.attempt || r.commit!==basis.request.commit || r.requestFingerprint!==basis.fingerprint || r.image!==image || basis.request.argv[0]!=='python3') return reply({error:'Invalid provenance'},400)
+  if(!r || typeof r!=='object' || Array.isArray(r) || r.jobId!==b.id || r.claimant!==b.claimant || r.attempt!==b.attempt || r.commit!==basis.request.commit || r.requestFingerprint!==basis.fingerprint || !expectedImage || r.image!==expectedImage || !(basis.request.argv[0]==='python3' || node)) return reply({error:'Invalid provenance'},400)
   const {receiptSha256,...payload}=r
   if(typeof receiptSha256!=='string' || digest(canonical(payload)).toString('hex')!==receiptSha256) return reply({error:'Receipt hash mismatch'},400)
   if (ticket.state==='done' || ticket.state==='failed') {
