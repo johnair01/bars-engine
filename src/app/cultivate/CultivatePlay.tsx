@@ -7,6 +7,9 @@ import {
 } from '@/lib/cultivation/contract'
 import { WORKSHOP_BAR_ID, WORKSHOP_TENDING } from '@/lib/cultivation/contract/fixtures'
 import { ELEMENT_TOKENS, elementCssVars } from '@/lib/ui/card-tokens'
+import { plantTriadFromSession } from '@/lib/garden/cultivation-adapter'
+import { elementsFromRead, lanternSentence } from '@/lib/lantern/cultivation-adapter'
+import { unpackRead } from '@/lib/lantern/unpack-read'
 
 const FIX = Object.fromEntries(WORKSHOP_TENDING.filter((e) => e.type === 'tend').map((e) => [(e as { key: string }).key, e])) as Record<string, CultivationEvent>
 const textOf = (k: 'q1' | 'q3') => (FIX[k] as { text: string }).text
@@ -23,6 +26,29 @@ function Card({ el, children, selected }: { el?: Element; children: React.ReactN
     <div className={`cultivation-card ${selected ? 'cultivation-card--selected' : ''} p-5`} style={el ? elementCssVars(el) : undefined}>
       {children}
     </div>
+  )
+}
+
+/** The same BAR as the Garden would plant it and the Lantern would hear it, both read from the shared contract. */
+function OtherSurfaces({ s }: { s: CultivationSession }) {
+  const triad = plantTriadFromSession(s)
+  if (!triad) return null
+  const line = lanternSentence(s)
+  const heard = elementsFromRead(unpackRead(line))
+  const name = (els: Element[], state: 'satisfied' | 'dissatisfied') => els.map((e) => elementDef(e)[state].name).join(', ')
+  return (
+    <section aria-label="The same BAR on the Garden and the Lantern" className="grid gap-3 sm:grid-cols-2">
+      <Card>
+        <p className="text-xs uppercase tracking-widest text-zinc-500">The Garden plants it as</p>
+        <p className="mt-2 text-sm text-zinc-200">Where you are: {triad.dissatisfaction.join(', ')}</p>
+        <p className="mt-1 text-sm text-zinc-200">Where you want to be: {triad.satisfaction.join(', ')}</p>
+      </Card>
+      <Card>
+        <p className="text-xs uppercase tracking-widest text-zinc-500">The Lantern hears</p>
+        <p className="mt-2 font-serif text-sm italic text-zinc-300">{line}</p>
+        <p className="mt-1 text-sm text-zinc-200">{name(heard.current, 'dissatisfied')} toward {name(heard.desired, 'satisfied')}</p>
+      </Card>
+    </section>
   )
 }
 
@@ -211,6 +237,8 @@ export function CultivatePlay() {
           <button type="button" className="text-xs text-zinc-500 underline" onClick={() => setEditing(true)}>Change my answers</button>
         </section>
       )}
+
+      <OtherSurfaces s={s} />
 
       {s.derived.phase === 'move_chosen' && chosen && (
         <Card el={chosen.to} selected>
