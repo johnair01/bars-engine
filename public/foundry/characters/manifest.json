@@ -28,6 +28,78 @@
       "sha256": "1ce5fcf4da867c9ceff5ac306e5a1cbaa88efbc9fe53297ed847243c06c8c188",
       "adapter": null,
       "origin": "Experiment 001, exp001-mpfb/glb/C_mpfb_cultivation.glb"
+    },
+    {
+      "key": "door-elder-man",
+      "label": "Door body: older man, grey beard, indigo tunic (Tripo text-to-model, rigged)",
+      "file": "door-elder-man.glb",
+      "sha256": "a1f633b887ab91ff28313c84b2a86f2016bfa8f108f0bd311943905f7ee4745b",
+      "adapter": "ual-tripo",
+      "origin": "Tripo Studio text_to_model 01a24553-d982-7621-a286-c533f5fe8661 then rig_model 01a24554-fdaa-7ced-a071-cf77ec50f710 (v3.1, default tripo rig), made 2026-12-05 for the Patreon door",
+      "yaw": 270,
+      "facing": "provisional, same rig convention as sect-man-a",
+      "original_sha256": "9dcf180019a89940132f8ed62f6e6a97cf9cc737673f0e5780f043beae825e27",
+      "derived": "gltf-transform simplify --ratio 0.38 --error 0.002, then meshopt (about 7.5k triangles from 19.5k)"
+    },
+    {
+      "key": "door-young-woman",
+      "label": "Door body: young woman, full dark curls, sage-green wrap tunic and sash, slate trousers, leg wraps (Tripo text-to-model, rigged; round 2 to the art bible wardrobe)",
+      "file": "door-young-woman.glb",
+      "sha256": "8063c964fac74b60c96dc140e858ee5f0420c6a11acb4a9cae6bd91c5d231032",
+      "adapter": "ual-tripo",
+      "origin": "Tripo Studio text_to_model model 01a2486e-5374-781a-8045-e5d16e17ef1b, rig_model task 01a2486f-2eae-78a9-b655-8b8a628fe41a -> model 01a2486f-5703-79fe-8304-3892b63a1ed4 (default tripo rig), made 2026-12-05 to bring the door body to Art Bible v1.1 A2 wardrobe (wrap tunic, sash, bracers, leg wraps)",
+      "yaw": 270,
+      "facing": "provisional, same rig convention as sect-man-a",
+      "original_sha256": "aba21c26ed59fe51deb7ac972e9cf2bf8777afb66ef791a70a1c0d754b6a48a2",
+      "derived": "gltf-transform 4 simplify --ratio 0.38 --error 0.002, then meshopt"
+    },
+    {
+      "key": "door-broad-man",
+      "label": "Door body: broad-shouldered man, shaved head, rust wrap tunic and sash, slate trousers, leg wraps (Tripo text-to-model, rigged; round 2 to the art bible wardrobe)",
+      "file": "door-broad-man.glb",
+      "sha256": "c36e8ec45d6ec5266012e2896e29968fe2c7bcd83e516cb3ae1aeea1e04a0e4e",
+      "adapter": "ual-tripo",
+      "origin": "Tripo Studio text_to_model model 01a24868-025e-710b-9038-31ad4d30a05d, rig_model task 01a2486a-3bb9-7f3a-b401-97225232c8c8 -> model 01a2486a-e5d5-7822-9bae-3ab2b3f9262b (default tripo rig), made 2026-12-05 to bring the door body to Art Bible v1.1 A2 wardrobe (wrap tunic, sash, bracers, leg wraps)",
+      "yaw": 270,
+      "facing": "provisional, same rig convention as sect-man-a",
+      "original_sha256": "a0fa740a869a39ec139e507df982b1d012ce574fa399139ae06d37bd24faf8a8",
+      "derived": "gltf-transform 4 simplify --ratio 0.38 --error 0.002, then meshopt"
+    },
+    {
+      "key": "sect-man-a",
+      "label": "Sect cultivator, man, cream tunic and maroon sash (Tripo text-to-model, rigged)",
+      "file": "sect-man-a.glb",
+      "sha256": "b6b28a7481b3dd717660b3d564ef18115b8f7900664be40b96f4b1c5feec52e4",
+      "adapter": "ual-tripo",
+      "origin": "Tripo Studio model 01a23326-8795-7e6e-b39c-db1b92b6913a, made 2026-12-01 for the Intimate Sect courts (efx-sect-dressed-look-5)",
+      "yaw": 270,
+      "facing": "+x in the rest pose's eyes (eye midpoint measured against the neck in the scene, round 6); the harness turns its copy 270 degrees to face +z. A borrowed tripo-warrior clip drives the Hip in the warrior's frame, so a figure playing it turns 180 instead",
+      "original_sha256": "fb074a3bc49040772aff4a57f2cbf742dc8a8bd788ab876b580fa968812db060",
+      "derived": "gltf-transform 4 simplify --ratio 0.38 --error 0.002, then meshopt (about 6k triangles from 15.7k, for phones with 20 people on screen); the Tripo original is kept in project files env-foundry-exp001/intimate-sect/dressed-r5/tripo-originals/"
+    },
+    {
+      "key": "sect-woman-b",
+      "label": "Sect cultivator, woman, dark braid, cream tunic and maroon shawl (Tripo text-to-model, rigged)",
+      "file": "sect-woman-b.glb",
+      "sha256": "e1874435f9cca6d564584ffc24ff8b775cb3d2df16dbd98a4893adb906a179c1",
+      "adapter": "ual-tripo",
+      "origin": "Tripo Studio model 01a23326-a662-71a7-9d76-704415228d2e, made 2026-12-01 for the Intimate Sect courts (efx-sect-dressed-look-5)",
+      "yaw": 270,
+      "facing": "+x in the rest pose's eyes (eye midpoint measured against the neck in the scene, round 6); the harness turns its copy 270 degrees to face +z. A borrowed tripo-warrior clip drives the Hip in the warrior's frame, so a figure playing it turns 180 instead",
+      "original_sha256": "384dec4ba18d7cc5adcd7734dc629d647dd61328b8ec743bacae2598f182c1ec",
+      "derived": "gltf-transform 4 simplify --ratio 0.38 --error 0.002, then meshopt (about 6k triangles from 15.7k, for phones with 20 people on screen); the Tripo original is kept in project files env-foundry-exp001/intimate-sect/dressed-r5/tripo-originals/"
+    },
+    {
+      "key": "sect-woman-c",
+      "label": "Sect cultivator, woman, pale hair, maroon tunic with gold trim (Tripo text-to-model, rigged)",
+      "file": "sect-woman-c.glb",
+      "sha256": "409bd765c015022c817f7b5649551620c23dae9c5d549ef35720b0afa3633f7f",
+      "adapter": "ual-tripo",
+      "origin": "Tripo Studio model 01a23326-a5c9-7741-9a24-ba7abcc32417, made 2026-12-01 for the Intimate Sect courts (efx-sect-dressed-look-5)",
+      "yaw": 270,
+      "facing": "+x in the rest pose's eyes (eye midpoint measured against the neck in the scene, round 6); the harness turns its copy 270 degrees to face +z. A borrowed tripo-warrior clip drives the Hip in the warrior's frame, so a figure playing it turns 180 instead",
+      "original_sha256": "00ca7925508ba54c5833ce9adf01eaafc845e5546ff05fcb320936c2a73d2fba",
+      "derived": "gltf-transform 4 simplify --ratio 0.38 --error 0.002, then meshopt (about 6k triangles from 15.7k, for phones with 20 people on screen); the Tripo original is kept in project files env-foundry-exp001/intimate-sect/dressed-r5/tripo-originals/"
     }
   ]
 }

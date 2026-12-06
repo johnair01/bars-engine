@@ -1,0 +1,120 @@
+{
+  "id": "bar-cultivation",
+  "version": "0.1.0",
+  "record": "shared-bar-cultivation-contract-v0-1",
+  "about": "The shared BAR cultivation contract: unpacking as tending, elemental emotional logic, and Emotional Alchemy move resolution, for every Calrunian surface. Moves, cycles and families are not copied here: index.ts reads them from src/lib/quest-grammar/move-table.json (a copy of six-faces-council schema/move-table.json). Audit: store record shared-bar-cultivation-audit-2026-11-30.",
+  "provenance": {
+    "record": "Words marked source 'record' come from the store record shared-bar-cultivation-contract-v0-1 (Wendell's confirmed playtest direction, 2026-11-30).",
+    "existing": "Words marked source 'existing' are already live in bars-engine (unpacking-constants.ts, lantern/engine.ts STATE, lantern/unpack-read.ts).",
+    "agent-draft": "Words marked source 'agent-draft' were written by an agent to fill a slot the record leaves open; they are not Wendell's and a surface may replace them."
+  },
+  "elements": [
+    {
+      "element": "wood", "channel": "joy", "feeling": "Joy",
+      "satisfied": { "name": "Bliss", "aliases": ["bliss", "blissful", "delighted", "energized", "free"] },
+      "dissatisfied": { "name": "Craving", "aliases": ["craving", "mania", "restless", "restlessness"] },
+      "logic": {
+        "object": "delight",
+        "source": "record",
+        "ask_dissatisfied": { "text": "What do you want that is not here yet?", "source": "agent-draft" },
+        "ask_satisfied": { "text": "What would delight you about it?", "source": "agent-draft" },
+        "phrase_object": "what delights you",
+        "phrase_relation": "delights you"
+      }
+    },
+    {
+      "element": "fire", "channel": "anger", "feeling": "Anger",
+      "satisfied": { "name": "Triumph", "aliases": ["triumph", "triumphant", "proud"] },
+      "dissatisfied": { "name": "Frustration", "aliases": ["frustration", "frustrated", "stuck", "hatred"] },
+      "logic": {
+        "object": "obstacle",
+        "source": "record",
+        "ask_dissatisfied": { "text": "What is in the way?", "source": "agent-draft" },
+        "ask_satisfied": { "text": "What obstacle would you have moved?", "source": "agent-draft" },
+        "phrase_object": "what stands in the way",
+        "phrase_relation": "gives you something to push against"
+      }
+    },
+    {
+      "element": "earth", "channel": "neutrality", "feeling": "Neutrality",
+      "satisfied": { "name": "Peace", "aliases": ["peace", "peaceful", "fulfilled"] },
+      "dissatisfied": { "name": "Apathy", "aliases": ["apathy", "boredom", "bored", "numb", "empty"] },
+      "logic": {
+        "object": "detachment",
+        "source": "record",
+        "ask_dissatisfied": { "text": "What have you stopped feeling anything about?", "source": "agent-draft" },
+        "ask_satisfied": { "text": "What could you hold without gripping?", "source": "agent-draft" },
+        "phrase_object": "what you hold at a distance",
+        "phrase_relation": "lets you see the whole of it"
+      }
+    },
+    {
+      "element": "metal", "channel": "fear", "feeling": "Fear",
+      "satisfied": { "name": "Excitement", "aliases": ["excitement", "excited", "wonder", "relieved"] },
+      "dissatisfied": { "name": "Anxiety", "aliases": ["anxiety", "anxious", "worry", "worried", "panic", "scared", "overwhelmed"] },
+      "logic": {
+        "object": "threat",
+        "source": "record",
+        "ask_dissatisfied": { "text": "What feels like a threat?", "source": "agent-draft" },
+        "ask_satisfied": { "text": "What risk would feel like an opening?", "source": "agent-draft" },
+        "phrase_object": "the threat you see",
+        "phrase_relation": "opens a door for you"
+      }
+    },
+    {
+      "element": "water", "channel": "sadness", "feeling": "Sadness",
+      "satisfied": { "name": "Poignance", "aliases": ["poignance", "poignant"] },
+      "dissatisfied": { "name": "Despair", "aliases": ["despair", "depression", "disappointed", "isolated"] },
+      "logic": {
+        "object": "care and distance",
+        "source": "record",
+        "ask_dissatisfied": { "text": "What do you care about that feels far away?", "source": "agent-draft" },
+        "ask_satisfied": { "text": "What would it mean to you if it came close?", "source": "agent-draft" },
+        "phrase_object": "what you care about",
+        "phrase_relation": "matters to you"
+      }
+    }
+  ],
+  "questions": [
+    { "n": 1, "key": "q1", "slot": "desired_creation", "label": "What experience do you want to create?", "answer": "player_text", "derived_tags": ["port"], "source": "existing" },
+    { "n": 2, "key": "q2", "slot": "desired_satisfactions", "label": "How will you feel when you get this?", "answer": "multi_element", "state": "satisfied", "source": "existing" },
+    { "n": 3, "key": "q3", "slot": "current_reality", "label": "What's life like right now?", "answer": "player_text", "derived_tags": ["life_state"], "source": "existing" },
+    { "n": 4, "key": "q4", "slot": "current_dissatisfactions", "label": "How does it feel to live here?", "answer": "multi_element", "state": "dissatisfied", "source": "existing" },
+    { "n": 5, "key": "q5", "slot": "emotional_objects", "label": "What would have to be true for someone to feel this way?", "answer": "object_per_feeling", "note": "One answer per feeling chosen in q2 and q4, asked through that element's logic. A perception, never an objective fact; frustration and triumph may name the same object.", "source": "existing" },
+    { "n": 6, "key": "q6", "slot": "reservations", "label": "What reservations do you have about your creation?", "answer": "multi_reservation", "allow_none": true, "source": "existing" }
+  ],
+  "reservations": [
+    { "id": "not_good_enough", "says": "I'm not good enough" },
+    { "id": "not_worthy", "says": "I'm not worthy" },
+    { "id": "dont_belong", "says": "I don't belong" },
+    { "id": "insignificant", "says": "I'm insignificant" },
+    { "id": "not_ready", "says": "I'm not ready" },
+    { "id": "not_capable", "says": "I'm not capable" }
+  ],
+  "operations": {
+    "plant": { "requires": [], "note": "Planting needs no answers: unpacking is tending, not a gate (record).", "maturity": "context_named" },
+    "tend": { "requires": ["planted"], "note": "Each answered question is one tending step; any order, any time, editable.", "maturity": "elaborated" },
+    "choose_move": { "requires": ["q2", "q4"], "note": "Offered moves come only from the move table, matched to the player's own picks." },
+    "practice": { "requires": ["chosen_move"], "note": "The player does the move's practice and says what they noticed, in their own words." },
+    "confirm": { "requires": ["practiced"], "note": "Only the player's answer sets the outcome. Nothing is inferred and nothing is forced positive." }
+  },
+  "outcomes": [
+    { "id": "shift_confirmed", "says": "Yes, something moved toward it.", "attempt_status": "completed", "applies_energy": true },
+    { "id": "partial", "says": "A little, not all the way.", "attempt_status": "needs_followup", "applies_energy": false },
+    { "id": "no_shift", "says": "No, nothing moved.", "attempt_status": "reflected", "applies_energy": false },
+    { "id": "declined", "says": "I'd rather not say.", "attempt_status": "abandoned", "applies_energy": false }
+  ],
+  "mint": {
+    "policy": "none",
+    "note": "v0.1 issues no vibeulon. energy_delta is energy, never a token count. Mint eligibility, yield and the bar_mint / ember_catch reconcile stay open (record, 'Open')."
+  },
+  "privacy": {
+    "player_authored": ["q1", "q3", "q5", "observation"],
+    "note": "Player-authored text is private by default and never leaves the session through public_view. Derived metadata (elements, move ids, outcome) carries no player words."
+  },
+  "practice_prompt": {
+    "template": "What about {from.phrase_object} {to.phrase_relation}?",
+    "record_example": { "move": "water_wood", "text": "What about what you care about delights you?" },
+    "note": "A translate move's practice asks across its two logics; a transcend move asks its one logic's ask_satisfied."
+  }
+}
