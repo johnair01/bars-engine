@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { GuideState } from '@/lib/wa/guide'
+import { PATREON_GOALS } from '@/lib/patreon-goals/tally'
 
 type Guide = 'yun' | 'garden' | 'board'
 const NAMES: Record<Guide, string> = { yun: 'Master Yun', garden: 'Keeper of the garden', board: 'Keeper of the board' }
@@ -18,9 +19,10 @@ export default function GuidePanel() {
   const [text, setText] = useState('')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
+  const [choosing, setChoosing] = useState<string | null>(null)
   const token = useRef('')
 
-  const call = useCallback(async (init?: { action: string; text?: string; barId?: string }) => {
+  const call = useCallback(async (init?: { action: string; text?: string; barId?: string; goal?: string }) => {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
     if (token.current) headers['x-wa-token'] = token.current
     const r = await fetch('/api/wa/guide', init ? { method: 'POST', headers, body: JSON.stringify(init) } : { headers })
@@ -41,12 +43,12 @@ export default function GuidePanel() {
     void call()
   }, [call])
 
-  const act = async (init: { action: string; text?: string; barId?: string }) => {
+  const act = async (init: { action: string; text?: string; barId?: string; goal?: string }) => {
     setBusy(true)
     const j = await call(init)
     if (j.ok && init.action === 'capture') { setText(''); setMsg('Captured. Take it to the garden to plant it.') }
     if (j.ok && init.action === 'quest') setMsg('Quest: ' + j.quest + ' The quest BAR is in your hand.')
-    if (j.ok && init.action === 'plant') setMsg('Planted.')
+    if (j.ok && init.action === 'plant') { setChoosing(null); setMsg('Planted for ' + (PATREON_GOALS.find((g) => g.key === j.goal)?.title ?? 'the campaign') + '.') }
     if (j.ok && init.action === 'tend') setMsg(j.stage >= 3 ? 'It bloomed. The Patreon campaign grew.' : 'Tended. The campaign grew.')
     setBusy(false)
   }
@@ -80,8 +82,23 @@ export default function GuidePanel() {
       {guide === 'garden' && (
         <section>
           <p className="mb-2">Plots free: {state?.plotsFree ?? 0}. Each tending grows the campaign, once a day per BAR.</p>
-          {hand.filter((b) => b.kind === 'stuck').map((b) => (
-            <div key={b.id} className="mb-2"><button className={btn} disabled={busy || !state?.plotsFree} onClick={() => act({ action: 'plant', barId: b.id })}>Plant “{b.text.slice(0, 28)}”</button></div>
+          {state && (
+            <p className="mb-2 text-sm text-stone-300">{state.campaign.goals.map((g) => `${g.title} ${g.planted}`).join(' · ')}</p>
+          )}
+          {hand.map((b) => (
+            <div key={b.id} className="mb-2">
+              {choosing === b.id ? (
+                <div>
+                  <p className="mb-2">Which Patreon goal does “{b.text.slice(0, 40)}” serve?</p>
+                  {PATREON_GOALS.map((g) => (
+                    <button key={g.key} className={btn + ' mb-2 mr-2'} disabled={busy} onClick={() => act({ action: 'plant', barId: b.id, goal: g.key })}>{g.title}</button>
+                  ))}
+                  <button className={btn + ' mb-2'} onClick={() => setChoosing(null)}>Back</button>
+                </div>
+              ) : (
+                <button className={btn} disabled={busy || !state?.plotsFree} onClick={() => setChoosing(b.id)}>Plant “{b.text.slice(0, 28)}”</button>
+              )}
+            </div>
           ))}
           {plots.map((b) => (
             <div key={b.id} className="mb-2"><button className={btn} disabled={busy || !b.canTend} onClick={() => act({ action: 'tend', barId: b.id })}>
