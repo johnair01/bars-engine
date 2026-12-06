@@ -164,11 +164,11 @@ describe('Trusted Authority Foundry 001A — one synthetic authorization transac
     expect(result.principal).toBe(receiverPrincipal(claims()))
     expect(result.entitlement.status).toBe('granted')
     expect(result.entitlement.fingerprint).toBe(grantFingerprint)
-    expect(state.consumed.has(`assignment-consumed-${assignment.assignmentId}`)).toBe(true)
+    expect(state.consumed.has(`assignment-consumed-${assignment.grantId}`)).toBe(true)
 
     // The assignment is one use. The second attempt is refused, and no second row lands.
     await expect(consume(assignment.assignmentId, digest)).rejects.toMatchObject({ status: 'denied', message: /already consumed/ })
-    expect([...state.consumed].filter(id => id.includes(assignment.assignmentId))).toHaveLength(1)
+    expect([...state.consumed].filter(id => id.includes(assignment.grantId))).toHaveLength(1)
   })
 
   it('refuses to issue without the owner sign-in, even when the shared menu token is set', async () => {
@@ -250,7 +250,7 @@ describe('Trusted Authority Foundry 001A — one synthetic authorization transac
     expect(raced.filter(r => r.status === 'fulfilled')).toHaveLength(1)
     const refused = raced.find(r => r.status === 'rejected') as PromiseRejectedResult
     expect(refused.reason).toMatchObject({ status: 'denied', message: /already consumed/ })
-    expect([...state.consumed].filter(id => id.includes(assignment.assignmentId))).toHaveLength(1)
+    expect([...state.consumed].filter(id => id.includes(assignment.grantId))).toHaveLength(1)
   })
 
   it('fails closed when the trusted issuer, signing key or store is unavailable', async () => {
