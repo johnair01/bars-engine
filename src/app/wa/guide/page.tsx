@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { GuideState } from '@/lib/wa/guide'
+import { clip } from '@/lib/wa/clip'
 import { PATREON_GOALS } from '@/lib/patreon-goals/tally'
 
 type Guide = 'yun' | 'garden' | 'board'
@@ -89,20 +90,20 @@ export default function GuidePanel() {
             <div key={b.id} className="mb-2">
               {choosing === b.id ? (
                 <div>
-                  <p className="mb-2">Which Patreon goal does “{b.text.slice(0, 40)}” serve?</p>
+                  <p className="mb-2 max-h-32 overflow-y-auto break-words">Which Patreon goal does “{b.text}” serve?</p>
                   {PATREON_GOALS.map((g) => (
                     <button key={g.key} className={btn + ' mb-2 mr-2'} disabled={busy} onClick={() => act({ action: 'plant', barId: b.id, goal: g.key })}>{g.title}</button>
                   ))}
                   <button className={btn + ' mb-2'} onClick={() => setChoosing(null)}>Back</button>
                 </div>
               ) : (
-                <button className={btn} disabled={busy || !state?.plotsFree} onClick={() => setChoosing(b.id)}>Plant “{b.text.slice(0, 28)}”</button>
+                <button className={btn} disabled={busy || !state?.plotsFree} onClick={() => setChoosing(b.id)}>Plant “{clip(b.text, 28)}”</button>
               )}
             </div>
           ))}
           {plots.map((b) => (
             <div key={b.id} className="mb-2"><button className={btn} disabled={busy || !b.canTend} onClick={() => act({ action: 'tend', barId: b.id })}>
-              Tend “{b.text.slice(0, 22)}” ({b.stage}/3){b.canTend ? '' : ' · tended today'}</button></div>
+              Tend “{clip(b.text, 22)}” ({b.stage}/3){b.canTend ? '' : ' · tended today'}</button></div>
           ))}
           {!hand.length && !plots.length && <p className="text-sm text-stone-400">Nothing to plant yet. Capture a BAR with Master Yun.</p>}
           {bloomed.length > 0 && <p className="mt-3 text-sm">Bloomed: {bloomed.length}.</p>}
@@ -117,7 +118,7 @@ export default function GuidePanel() {
           <p className="mb-2">I give one quest a day against a BAR you already hold.</p>
           {state?.questToday && <p className="text-sm text-stone-400">You took today’s quest already.</p>}
           {hand.filter((b) => b.kind === 'stuck').map((b) => (
-            <div key={b.id} className="mb-2"><button className={btn} disabled={busy || !!state?.questToday} onClick={() => act({ action: 'quest', barId: b.id })}>Quest for “{b.text.slice(0, 28)}”</button></div>
+            <div key={b.id} className="mb-2"><button className={btn} disabled={busy || !!state?.questToday} onClick={() => act({ action: 'quest', barId: b.id })}>Quest for “{clip(b.text, 28)}”</button></div>
           ))}
           {!hand.length && <p className="text-sm text-stone-400">No BAR in hand. Capture one with Master Yun, or tend what you planted.</p>}
         </section>

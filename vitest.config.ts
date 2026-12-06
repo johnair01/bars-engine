@@ -283,6 +283,7 @@ export default defineConfig({
       'src/lib/wa/__tests__/quest-payout.test.ts',
       'src/lib/wa/__tests__/elder-quest.test.ts',
       'src/lib/wa/__tests__/guide.test.ts',
+      'src/lib/wa/__tests__/clip.test.ts',
     ],
   },
   resolve: {
