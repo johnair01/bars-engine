@@ -229,6 +229,13 @@ describe('the board MCP server', () => {
     expect(listed.result?.content?.[0].text).toContain('t1')
   })
 
+  it('steer_ticket sends a ticket to calrunian as its only lane', async () => {
+    tix.rows = [{ id: 't1', title: 'x', state: 'ready', lane: 'claude', lanes: ['claude', 'deepai'], basis: {} }]
+    const moved = await rpc('tools/call', { name: 'steer_ticket', arguments: { id: 't1', lane: 'calrunian' } })
+    expect(moved.result?.isError).toBe(false)
+    expect(tix.rows[0]).toMatchObject({ lane: 'calrunian', lanes: ['calrunian'] })
+  })
+
   it('close_ticket closes a held ticket with its result, needs a result, and leaves a done one alone', async () => {
     tix.rows = [
       { id: 'h1', title: 'x', state: 'held', lane: 'claude', lanes: ['claude'], attempts: 3, basis: {} },

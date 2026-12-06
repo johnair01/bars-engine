@@ -1,0 +1,85 @@
+{
+  "source": "public/between/coin-table.js lines 112-127 and 138-144",
+  "sourceCommit": "b77d6a9953872b420ef1e2b0287425aabf913b71",
+  "parity": {
+    "structural": true,
+    "meshes": 11,
+    "meshesFactory": 11,
+    "cameras": 3,
+    "pixelsDifferent": 0,
+    "maxChannelDelta": 0,
+    "independent": true,
+    "coinsShareGeometryAndMaterial": true,
+    "coinPositionsSame": true
+  },
+  "glb": {
+    "coin": {
+      "file": "coin.glb",
+      "bytes": 51272,
+      "sha256": "bee8e5064637736c36a45a68b14a0cf239abd5dc8d1296b1cb11fbc3b20d3650",
+      "meshes": 2,
+      "triangles": 536,
+      "size": [
+        0.12300236523151398,
+        0.011199999888241302,
+        0.1230047270655632
+      ],
+      "liveSize": [
+        0.12300236523151398,
+        0.011199999888241302,
+        0.1230047270655632
+      ]
+    },
+    "low-table": {
+      "file": "low-table.glb",
+      "bytes": 15964,
+      "sha256": "7796a3958b66260c5e2d03d28360b249f6f465eebc1700c62be004b28c97703d",
+      "meshes": 4,
+      "triangles": 184,
+      "size": [
+        0.7400000095367432,
+        0.3199999945610762,
+        0.7400000095367432
+      ],
+      "liveSize": [
+        0.7400000095367432,
+        0.3199999945610762,
+        0.7400000095367432
+      ]
+    },
+    "cushion": {
+      "file": "cushion.glb",
+      "bytes": 6672,
+      "sha256": "f3761ead019657424e4186ed911ef1a64ea624bdfbf99f4b35b7a94e91bd9c84",
+      "meshes": 1,
+      "triangles": 80,
+      "size": [
+        0.5799999833106995,
+        0.14000000059604645,
+        0.5799999833106995
+      ],
+      "liveSize": [
+        0.5799999833106995,
+        0.14000000059604645,
+        0.5799999833106995
+      ]
+    },
+    "set": {
+      "file": "set.glb",
+      "bytes": 79736,
+      "sha256": "03835183ce9ab8d1fc01bac12cb71e67c17a83f2c47d6e2cd4eb2dc23e7a3156",
+      "meshes": 11,
+      "triangles": 1872,
+      "size": [
+        1.6774316876351276,
+        0.3312000002980232,
+        1.2274316876351277
+      ],
+      "liveSize": [
+        1.6774316876351276,
+        0.3312000002980232,
+        1.2274316876351277
+      ]
+    }
+  }
+}

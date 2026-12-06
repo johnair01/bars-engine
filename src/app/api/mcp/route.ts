@@ -25,10 +25,12 @@ import { registerReviewedStoredReference } from '@/lib/board/foundry-stored-regi
  */
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { characterRigRefusal } from '@/lib/board/character-rig'
 import { executionGrant, executionTool } from '@/lib/work/execution-access'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
 import { oauthConfigured, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
+import { getContract, listApplicableMoves, getFixture } from '@/lib/cultivation/contract/gateway'
 import { createHash } from 'node:crypto'
 import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
 import { closeTicket, steerTicket } from '@/lib/work/queue'
@@ -55,6 +57,7 @@ import {
 } from '@/lib/board/pipeline'
 import { callSpriteTool, SPRITE_TOOLS } from '@/lib/wa/sprite-tools'
 import { callFoundryTool, FOUNDRY_TOOLS } from '@/lib/mcp/foundry-tools'
+import { callFoundryFileTool, FOUNDRY_FILE_TOOLS } from '@/lib/mcp/foundry-file-tools'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -122,7 +125,7 @@ const ROW_DATA = {
 
 const BOX_TOOLS = [
   {name:'box_capabilities',description:'Read approved Box execution capabilities.',inputSchema:{type:'object',properties:{}},annotations:{readOnlyHint:true}},
-  {name:'box_exec',description:'Submit an approved exact-revision isolated Python job.',inputSchema:{type:'object',additionalProperties:false,properties:{repository:{type:'string'},commit:{type:'string'},profile:{type:'string'},argv:{type:'array',items:{type:'string'}},cwd:{type:'string'},timeout:{type:'integer'},idempotencyKey:{type:'string'}},required:['repository','commit','profile','argv','cwd','timeout','idempotencyKey']},annotations:{readOnlyHint:false}},
+  {name:'box_exec',description:'Submit an approved exact-revision isolated job: Python argv, or a registered job name (see box_capabilities) with a commit and idempotency key.',inputSchema:{type:'object',additionalProperties:false,properties:{job:{type:'string'},repository:{type:'string'},commit:{type:'string'},profile:{type:'string'},argv:{type:'array',items:{type:'string'}},cwd:{type:'string'},timeout:{type:'integer'},idempotencyKey:{type:'string'}},required:['commit','idempotencyKey']},annotations:{readOnlyHint:false}},
   ...['box_status','box_logs'].map(name=>({name,description:'Read your execution state and terminal receipt.',inputSchema:{type:'object',properties:{jobId:{type:'string'}},required:['jobId']},annotations:{readOnlyHint:true}})),
 ]
 
@@ -516,13 +519,13 @@ const TOOLS = [
     name: 'steer_ticket',
     title: 'Steer a ticket to another lane',
     description: 'The same move as the harbour page\'s lantern drag (POST /api/work/:id/steer), written to the store at '
-      + 'once: send a ready or held ticket to the lane `lane` (claude, freebuff, deepai), or pass `hold` to hold it back. '
+      + 'once: send a ready or held ticket to the lane `lane` (claude, freebuff, deepai, zo, calrunian), or pass `hold` to hold it back. '
       + 'A claimed ticket is its crew\'s and is refused, and so is a lane whose lamp is out: hold the ticket or send it '
       + 'to a lit lane.',
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' },
-        lane: { type: 'string', description: 'claude, freebuff, deepai, or hold.' } },
+        lane: { type: 'string', description: 'claude, freebuff, deepai, zo, calrunian, or hold. A steer to calrunian makes it the ticket\'s only lane.' } },
       required: ['id', 'lane'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -696,6 +699,39 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   {
+    name: 'get_bar_cultivation_contract',
+    title: 'The shared BAR cultivation contract',
+    description: 'Answer the shared BAR cultivation contract: the six unpacking questions, the five elements with their '
+      + 'satisfied and dissatisfied names, the emotional logic of each, the six reservations, the operations (plant, tend, '
+      + 'choose a move, practice, confirm), the four outcomes and the fifteen moves. Read only; no player data.',
+    inputSchema: { type: 'object', properties: {} },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'list_applicable_bar_moves',
+    title: 'Moves for what a player feels and wants',
+    description: 'List the Emotional Alchemy moves that start in an element the player feels now and land in one they '
+      + 'want, in the contract\'s order, with each move\'s practice question, and name the wanted elements no single move reaches.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        current: { type: 'array', items: { type: 'string' }, description: 'Elements felt now, e.g. ["metal","water","fire"].' },
+        desired: { type: 'array', items: { type: 'string' }, description: 'Elements wanted, e.g. ["fire","wood"].' },
+        learned: { type: 'array', items: { type: 'string' }, description: 'Optional: only these move ids.' },
+      },
+      required: ['current', 'desired'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'get_cultivation_fixture',
+    title: 'The Workshop golden fixture',
+    description: 'Answer the sanitized Workshop fixture: its events from planting to the player\'s confirm, and the '
+      + 'public result for each of the four outcomes. Read only.',
+    inputSchema: { type: 'object', properties: {} },
+    annotations: { readOnlyHint: true },
+  },
+  {
     name: 'shaman_intake',
     title: 'The Shaman reads a doubt',
     description: 'Give the doubt in the player\'s own words. The Shaman answers what is moving underneath it and one '
@@ -815,6 +851,7 @@ const TOOLS = [
   ...LOOK_TOOLS,
   ...SPRITE_TOOLS,
   ...FOUNDRY_TOOLS,
+  ...FOUNDRY_FILE_TOOLS,
 ]
 
 type Principal = { via: 'council-token' } | { via: 'oauth'; playerId: string; clientId: string; scope: typeof SCOPE | typeof SCOPE_READ }
@@ -962,6 +999,8 @@ async function postRows(args: Record<string, unknown>): Promise<ToolResult> {
       return bad(`${docId}: data is the row itself, an object with kind, pass and its list's fields`)
     const unsealed = await unsealedPass(docId, data as Record<string, unknown>)
     if (unsealed) return bad(unsealed)
+    const offSkeleton = characterRigRefusal(docId, data as Record<string, unknown>)
+    if (offSkeleton) return bad(offSkeleton)
     const lifted = await liftInlinePictures(data, { maker: 'mcp' })
     if (lifted.error) return bad(`${docId}: ${lifted.error}`)
     pictures.push(...lifted.pictures)
@@ -1498,9 +1537,16 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'mechanic_eval') return mechanicEval(args)
   if (name === 'faces_lens') return facesLens(args)
   if (name === 'shaman_intake') return shamanIntake(args)
+  if (name === 'get_bar_cultivation_contract') return ok(getContract())
+  if (name === 'list_applicable_bar_moves') {
+    const r = listApplicableMoves(args)
+    return 'error' in r ? bad(r.error as string) : ok(r)
+  }
+  if (name === 'get_cultivation_fixture') return ok(getFixture())
   // The character manufacturing's three: the parts a character is built from, one part's own sheet, and one composition.
   if (name === 'list_sprite_parts' || name === 'read_sprite_part' || name === 'compose_sprite')
     return (await callSpriteTool(name, args)) ?? bad(`unknown tool: ${name}`)
+  if (name.startsWith('foundry_file_')) return (await callFoundryFileTool(name, args)) ?? bad(`unknown tool: ${name}`)
   if (name.startsWith('greybox_')) return (await callFoundryTool(name, args)) ?? bad(`unknown tool: ${name}`)
   if (name === 'put_live_files') return putLiveFiles(args)
   if (name === 'put_content') return putContentTool(args)

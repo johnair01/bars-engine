@@ -151,6 +151,32 @@
       ],
       "spec": ".specify/specs/foundry-instrument-use/spec.md",
       "activation": "pending trusted installer and worker integration"
+    },
+    "digest-synthetic": {
+      "id": "foundry/digest-synthetic@1",
+      "title": "Synthetic digest instrument activation",
+      "entry": "tools/foundry/ops/activation.py",
+      "entryFunction": "activate",
+      "argv": [
+        "python3",
+        "-c",
+        "<constant sha256 of fixed input>"
+      ],
+      "needs": [
+        "python3"
+      ],
+      "limits": {
+        "budgetSeconds": 10,
+        "modelCalls": 0
+      },
+      "doesNot": [
+        "no arbitrary command",
+        "no model",
+        "no production write",
+        "no self-approval",
+        "no claim on a ticket"
+      ],
+      "activation": "candidate; not live. Needs installer OPERATIONS entry and operator-held approver key"
     }
   }
 }
