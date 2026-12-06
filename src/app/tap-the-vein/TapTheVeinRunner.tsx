@@ -12,6 +12,7 @@
  */
 
 import { usePatreonGoal } from '@/lib/patreon-goals/use-goal'
+import { goalTitleOf } from '@/lib/patreon-goals/tally'
 import { useMemo, useState, useTransition } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -249,6 +250,12 @@ export function TapTheVeinRunner({ initial, element, nationName, vibulons, campa
             />
           ))}
         </div>
+
+        {patreonGoal && (
+          <p style={{ fontFamily: mono, fontSize: 10, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--bars-liminal)', margin: '0 0 10px' }}>
+            Planting toward · {goalTitleOf(patreonGoal)}
+          </p>
+        )}
 
         {error && (
           <p style={{ fontFamily: body, fontSize: 13, color: '#e05c2e', marginBottom: 10 }}>{error}</p>
