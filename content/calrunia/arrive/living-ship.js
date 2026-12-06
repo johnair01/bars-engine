@@ -77,6 +77,12 @@ const greetLink = () => (NEXT[state.status] ? { href: "/ontology-game/cave", tex
 
 // ---- page --------------------------------------------------------------------------------------------------------------
 const rootEl = document.getElementById("arrive-root"), canvas = document.getElementById("arrive-scene");
+// A visitor with no passport sees a way forward from the first frame, before the greeting bubble opens: one fixed control,
+// 48 px tall, that stays while the scene loads (the bubble's own link follows at 2.5 s and says the same thing).
+if (NEXT[state.status]) {
+  const go = document.createElement("a"); go.className = "arr-go"; go.href = "/ontology-game/cave"; go.textContent = "Start in the WAVE room"; go.id = "arrive-go";
+  document.getElementById("arrive-root").appendChild(go);
+}
 const bubble = document.createElement("div"); bubble.className = "arr-bubble"; bubble.setAttribute("role", "status"); bubble.hidden = true; rootEl.appendChild(bubble);
 const veil = document.createElement("div"); veil.className = "arr-veil"; rootEl.appendChild(veil);
 

@@ -93,3 +93,33 @@ describe('the quest mark (Wendell on bqp-givers-build-look-1: a quest-available 
     expect(script).toMatch(/WA\.room\.hideLayer\(g\.mark\)/)
   })
 })
+
+describe('the return visit (Wendell, bqp-givers-build-look-2, answer A)', () => {
+  const tmj = JSON.parse(readFileSync(path.join(COURT, 'heaven-sect-court.tmj'), 'utf8'))
+  const script = readFileSync(path.join(COURT, 'heaven-sect-court.js'), 'utf8')
+
+  it('offers the three named endings, each answered by both givers, none a penalty', () => {
+    for (const id of ['tried', 'chose-not', 'nothing-changed']) {
+      expect(script).toContain(`id: '${id}'`)
+      expect(script.match(new RegExp(`'${id}':`, 'g'))).toHaveLength(2)
+    }
+    expect(script).toMatch(/Replies are PLACEHOLDERS/)
+  })
+
+  it('draws the spirit once per stage of its arc, gas to ally, never as a person, with only the gas visible at first', () => {
+    const names = [0, 1, 2, 3, 4].map((k) => `spirit-giver-move-it-${k}`)
+    names.forEach((n, k) => {
+      const layer = tmj.layers.find((l: { name: string }) => l.name === n)
+      expect(layer.visible).toBe(k === 0)
+      expect(layer.data.filter((g: number) => g !== 0)).toHaveLength(2)
+    })
+    expect(script).toContain("'Forest Spirit': (k) => `spirit-giver-move-it-${k}`")
+    expect(script).not.toMatch(/person-giver|daemon-giver|BECOMES_|still a person/)
+  })
+
+  it('moves the spirit on one stage per day, from core (after a report) to ally, and never past it', () => {
+    expect(script).toMatch(/Math\.min\(4,/)
+    expect(script).toMatch(/_sat'\] !== today\(\)/)
+    for (const k of [2, 3, 4]) expect(script).toMatch(new RegExp(`\\b${k}: '`))
+  })
+})
