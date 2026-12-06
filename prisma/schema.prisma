@@ -5667,3 +5667,16 @@ model PatreonDemoSave {
 
   @@map("patreon_demo_saves")
 }
+
+/// One anonymous step of the Patreon demo walk (council ticket cmxcbn4hx00ieukmnq6pt9znm). The key is (hash of the guest's return
+/// code, step), so a reload or a second tap never counts twice. No name, text, IP or Player id is kept; `createdAt` is when the
+/// guest first reached the step.
+model PatreonDemoEvent {
+  guestHash String   @map("guest_hash")
+  step      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@id([guestHash, step])
+  @@index([step, createdAt])
+  @@map("patreon_demo_events")
+}
