@@ -37,7 +37,7 @@
   "places": {
     "about": "The commons' three places (Wendell, 2026-11-29: the court past the Tea Library is the landing and the commons; every player has their own nook, farm and village elsewhere; community gardens are tended together). Laid out only: nothing a player makes lives in them yet. Each has a plaque and a named area with a role.",
     "garden": {"label": "Community Garden", "id": "community-garden", "plots": [[22, 17], [27, 17], [22, 21], [27, 21], [22, 25], [27, 25]], "plot_w": 3, "plot_h": 2, "state": ["ripe", "young", "young", "empty", "empty", "empty"], "plaque_at": [23, 29]},
-    "board": {"label": "Mission Board", "id": "mission-board", "at": [30, 62], "plaque_at": [30, 60]},
+    "board": {"label": "Mission Board", "id": "mission-board", "at": [31, 62], "plaque_at": [31, 60]},
     "village": {"label": "Your Village", "id": "your-village", "box": [79, 64, 17, 3], "torii_at": [85, 64], "plaque_at": [85, 63], "about": "The road to the player's own village, a per-player instance. Not built, so it has no exit yet."}
   },
   "first_hour": {

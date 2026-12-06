@@ -21,6 +21,11 @@ export function goalKeyOf(raw: string | null | undefined): GoalKey | null {
   return hit ? hit.key : null
 }
 
+/** The display title of a goal key, for screens that name the goal the player chose. */
+export function goalTitleOf(key: GoalKey | null | undefined): string | null {
+  return PATREON_GOALS.find(g => g.key === key)?.title ?? null
+}
+
 export function tally(rows: TallyRow[]): GoalCount[] {
   const out: GoalCount[] = PATREON_GOALS.map(g => ({ key: g.key, title: g.title, planted: 0, harvested: 0 }))
   for (const r of rows) {
