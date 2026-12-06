@@ -16,7 +16,7 @@ import hashlib, json, os, secrets
 import dispatch_resolver as dr
 
 PRINCIPAL = "box: agent worker"
-ALLOWED_PREFIXES = ("records/",)   # entitlement: rows, answers and positions can hold private words, so they are not inherited here
+ALLOWED_PREFIXES = ("records/", "live/")   # entitlement: rows, answers and positions can hold private words, so they are not inherited here
 REQUIRED_KEYS = ("ref", "digest", "profile", "maxBytes", "required", "scope")
 
 

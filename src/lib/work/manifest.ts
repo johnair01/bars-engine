@@ -9,18 +9,19 @@
  * boundary-review-001 finding 2):
  *   record-json-v1  sha256 of the whole stored doc as sorted-key compact JSON (what mcp_native reads)
  *   body-utf8-v1    sha256 of the doc's `body` string as UTF-8
+ *   live-text-v1    sha256 of a live game file's `text` as UTF-8 (ref live/<game>/<file>, read_live_file); only this profile may name a live ref
  * manifestDigest() must equal dispatch_resolver.manifest_digest() byte for byte, so manifest strings are ASCII only.
  */
 import { createHash } from 'node:crypto'
 
-export const MANIFEST_PROFILES = ['record-json-v1', 'body-utf8-v1'] as const
+export const MANIFEST_PROFILES = ['record-json-v1', 'body-utf8-v1', 'live-text-v1'] as const
 export type ManifestProfile = (typeof MANIFEST_PROFILES)[number]
 export type ManifestEntry = {
   ref: string; digest: string; profile: ManifestProfile; maxBytes: number; required: boolean; scope: string[]
 }
 export const MAX_MANIFEST_ENTRIES = 24
 const ASCII = /^[\x20-\x7e]+$/
-const REF = /^(records|rows|questions|resolved|positions)\/[A-Za-z0-9._-]{1,160}$/
+const REF = /^((records|rows|questions|resolved|positions)\/[A-Za-z0-9._-]{1,160}|live\/[A-Za-z0-9._-]{1,80}\/[A-Za-z0-9._\/-]{1,160})$/
 const HEX64 = /^[0-9a-f]{64}$/
 
 function canon(v: unknown): string {
@@ -48,6 +49,7 @@ export function validateManifest(raw: unknown): { ok: true; manifest: ManifestEn
     seen.add(e.ref)
     if (typeof e.digest !== 'string' || !HEX64.test(e.digest)) return { ok: false, error: `${at}.digest must be 64 lowercase hex characters` }
     if (!(MANIFEST_PROFILES as readonly string[]).includes(e.profile as string)) return { ok: false, error: `${at}.profile must be one of ${MANIFEST_PROFILES.join(', ')}: a digest without its byte profile is ambiguous` }
+    if ((e.ref as string).startsWith('live/') !== (e.profile === 'live-text-v1')) return { ok: false, error: `${at}: a live/ ref takes profile live-text-v1 and no other ref does` }
     if (!Number.isInteger(e.maxBytes) || (e.maxBytes as number) < 1 || (e.maxBytes as number) > 1_048_576) return { ok: false, error: `${at}.maxBytes must be an integer from 1 to 1048576` }
     if (typeof e.required !== 'boolean') return { ok: false, error: `${at}.required must be true or false` }
     if (!Array.isArray(e.scope) || e.scope.length === 0 || e.scope.some((s) => typeof s !== 'string' || !ASCII.test(s) || s === '*'))

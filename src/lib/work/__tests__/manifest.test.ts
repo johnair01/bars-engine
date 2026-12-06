@@ -13,6 +13,12 @@ describe('inheritance manifest', () => {
     // python3 -c "import json,hashlib;print(hashlib.sha256(json.dumps([{...}],sort_keys=True,separators=(',',':')).encode()).hexdigest())"
     expect(manifestDigest([e] as never)).toBe('3407c344eeea130e30f57e77e74c0324cd716639a812d714a73848c1b2ea8c0c')
   })
+  it('takes a live file ref only with the live-text profile', () => {
+    const live = { ...e, ref: 'live/village-inhabitants-002/state.js', profile: 'live-text-v1' }
+    expect(validateManifest([live]).ok).toBe(true)
+    expect(validateManifest([{ ...live, profile: 'record-json-v1' }]).ok).toBe(false)
+    expect(validateManifest([{ ...e, profile: 'live-text-v1' }]).ok).toBe(false)
+  })
   it.each([
     ['no manifest', []], ['not an array', {}], ['ref outside collections', [{ ...e, ref: 'council/x.md' }]],
     ['short digest', [{ ...e, digest: 'abc' }]], ['uppercase digest', [{ ...e, digest: 'B'.repeat(64) }]],

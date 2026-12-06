@@ -32,13 +32,13 @@ def manifest_digest(manifest):
     return sha256(json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode())
 
 
-PROFILE_RECORD, PROFILE_BODY = "record-json-v1", "body-utf8-v1"
+PROFILE_RECORD, PROFILE_BODY, PROFILE_LIVE = "record-json-v1", "body-utf8-v1", "live-text-v1"
 
 
 def native_ref(ref):
-    """'records/<id>' -> (collection, id); anything else is a path and has no native collection."""
+    """'records/<id>' -> (collection, id); 'live/<game>/<file>' -> ('live', path); anything else is a path with no native collection."""
     coll, _, rid = ref.partition("/")
-    return (coll, rid) if rid and coll in ("records", "rows", "questions", "resolved", "positions") else (None, ref)
+    return (coll, rid) if rid and coll in ("records", "rows", "questions", "resolved", "positions", "live") else (None, ref)
 
 
 def _try(fn, retries, sleep):
@@ -78,11 +78,11 @@ def resolve_one(entry, principal, native, fallback, entitlement, retries, sleep,
     # older two-argument reader is whole-record only. A digest is never compared across profiles.
     profile = entry.get("profile", PROFILE_RECORD)
     rec["profile"] = profile
-    if profile not in (PROFILE_RECORD, PROFILE_BODY):
+    if profile not in (PROFILE_RECORD, PROFILE_BODY, PROFILE_LIVE):
         return finish("unknown-digest-profile")
     if getattr(native, "profiled", False):
         read = lambda: native(entry["ref"], principal, profile)
-    elif profile == PROFILE_RECORD:
+    elif profile == PROFILE_RECORD and not entry["ref"].startswith("live/"):
         read = lambda: native(entry["ref"], principal)
     else:
         return finish("native-reader-lacks-profile")
@@ -149,6 +149,12 @@ def mcp_native(call_tool):
         coll, rid = native_ref(ref)
         if coll is None:
             raise Unavailable("path refs have no native collection")
+        if (coll == "live") != (profile == PROFILE_LIVE):
+            raise Unavailable("live refs take profile live-text-v1, and only they do")
+        if coll == "live":
+            out = call_tool("read_live_file", {"path": rid})
+            text = (out or {}).get("text")
+            return text.encode("utf-8") if isinstance(text, str) else None
         out = call_tool("read_rows", {"ids": [rid], "collection": coll})
         doc = ((out or {}).get("docs") or {}).get(rid)
         if doc is None:

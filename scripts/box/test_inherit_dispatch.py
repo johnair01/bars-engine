@@ -85,6 +85,19 @@ class T(unittest.TestCase):
         r = self.prep(ticket([entry(scope=["*"])]))   # a wildcard in the manifest is not a grant
         self.assertTrue(r["ok"])  # resolver treats * as scope-all; the bound manifest is council-authored, TS refuses * on write
 
+    def test_live_file_ref(self):
+        text = "export const whereNow = 1;\n"
+        def call(tool, args):
+            if tool == "read_live_file": return {"path": args["path"], "text": text} if args["path"] == "g/state.js" else {}
+            raise AssertionError(tool)
+        e = entry(ref="live/g/state.js", data=text.encode(), profile="live-text-v1")
+        r = self.prep(ticket([e]), call=call)
+        self.assertTrue(r["ok"]); self.assertEqual((self.job / "inherited" / "00.bin").read_bytes(), text.encode())
+        r = self.prep(ticket([entry(ref="live/g/state.js", data=text.encode(), profile="record-json-v1")]), call=call)
+        self.assertFalse(r["ok"])   # a live ref never resolves under a record profile
+        r = self.prep(ticket([entry(ref="live/g/gone.js", data=text.encode(), profile="live-text-v1")]), call=call)
+        self.assertFalse(r["ok"])
+
     def test_incomplete_entry_blocks(self):
         e = entry(); del e["profile"]
         self.assertEqual(self.prep(ticket([e]))["receipt"]["blocked"], "manifest-entry-incomplete")
