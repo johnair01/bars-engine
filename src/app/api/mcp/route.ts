@@ -384,6 +384,19 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   {
+    name: 'worker_health',
+    title: 'Worker health per lane',
+    description: 'Read-only. For each lane: heartbeat freshness, the host\'s reported disk, inodes and memory, worker occupancy, '
+      + 'queue depth, and typed reasons it cannot take work. Unknown, stale and unavailable are never read as healthy. '
+      + 'Pass `lane` and `equivalent` (lanes with the same capabilities and authorization) for a routing preflight that '
+      + 'offers, and never applies, an alternative lane.',
+    inputSchema: {
+      type: 'object',
+      properties: { lane: { type: 'string' }, equivalent: { type: 'array', items: { type: 'string' } }, attempts: { type: 'number' } },
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
     name: 'pipeline_status',
     title: 'Where a strand stands',
     description: 'Answer a strand\'s callsheet, the stage it has signed, the spec kit it carries and the handoff for its '
@@ -1469,6 +1482,13 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'list_pictures') return listPicturesTool(args)
   if (name === 'post_board_docs') return postBoardDocs(args)
   if (name === 'list_tickets') return listTickets(args)
+  if (name === 'worker_health') {
+    const { workerHealth, preflight } = await import('@/lib/work/worker-health')
+    const r = await workerHealth(db)
+    if (typeof args.lane !== 'string' || !args.lane) return ok({ board: 'council', ...r })
+    const equivalent = Array.isArray(args.equivalent) ? args.equivalent.filter((x): x is string => typeof x === 'string') : []
+    return ok({ board: 'council', ...r, preflight: preflight({ lane: args.lane, lanes: [args.lane], equivalent, attempts: typeof args.attempts === 'number' ? args.attempts : 0 }, r.lanes) })
+  }
   if (name === 'steer_ticket') return steerTool(args)
   if (name === 'farm_world_change' || name === 'farm_world_read') return farmWorldTool(name, args)
   if (name === 'close_ticket') return closeTool(args)
