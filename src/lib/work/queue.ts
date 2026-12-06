@@ -1,5 +1,5 @@
 import type { Prisma, PrismaClient } from '@prisma/client'
-import { DRY_MS, firstLitLane, isLane, LANES, LANE_WORKERS, CAP_LIVE_MS, FREEBB_LANE, leaseMs, MAX_DRY_MS, routeLane, ticketKind, kindBars } from './lanes'
+import { DRY_MS, firstLitLane, isLane, LANES, LANE_WORKERS, CAP_LIVE_MS, FREEBB_LANE, CALRUNIAN_LANE, leaseMs, MAX_DRY_MS, routeLane, ticketKind, kindBars } from './lanes'
 import type { TicketDraft } from './ticket'
 import { writeTicketEdges } from '@/lib/board/edges-write'
 import { CONTRACT_LANES, contractOf, laneTakes, lanesForContract } from './contract'
@@ -214,9 +214,10 @@ export async function steerTicket(db: Db, id: string, to: string, by: string, no
   if (to !== 'hold' && (await dryLanes(db, now)).has(to))
     return { ok: false as const, status: 409, error: `The ${to} lane's lamp is out, so the ticket would wait there with nothing said. Steer it to a lit lane, or hold it.` }
   const basis = { ...((t.basis ?? {}) as object), steered: { to, by, at: now.toISOString(), from: t.lane } }
+  // Calrunian receives work only when named alone (routeLane's solo rule), so a steer to it makes it the only lane.
   const data: Prisma.WorkTicketUpdateInput = to === 'hold'
     ? { state: 'held', claimedBy: null, leaseUntil: null, basis }
-    : { state: 'ready', lane: to, lanes: [to, ...t.lanes.filter(l => l !== to)], claimedBy: null, leaseUntil: null, basis }
+    : { state: 'ready', lane: to, lanes: to === CALRUNIAN_LANE ? [to] : [to, ...t.lanes.filter(l => l !== to)], claimedBy: null, leaseUntil: null, basis }
   const ticket = await db.workTicket.update({ where: { id }, data })
   return { ok: true as const, ticket }
 }

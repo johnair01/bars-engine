@@ -123,6 +123,13 @@ describe('the queue', () => {
       expect(tickets[0]).toMatchObject({ lane: 'freebuff', state: 'ready', lanes: ['freebuff', 'claude'], leaseUntil: null })
       expect((tickets[0].basis as unknown as { steered: { from: string; by: string } }).steered).toMatchObject({ from: 'claude', by: 'owner' })
     })
+    it('makes calrunian the only lane on a steer to it, and a later steer lifts that', async () => {
+      const tickets = ready()
+      expect((await steerTicket(fakeDb(tickets), 'a', 'calrunian', 'mcp')).ok).toBe(true)
+      expect(tickets[0]).toMatchObject({ lane: 'calrunian', state: 'ready', lanes: ['calrunian'] })
+      await steerTicket(fakeDb(tickets), 'a', 'claude', 'owner')
+      expect(tickets[0]).toMatchObject({ lane: 'claude', lanes: ['claude', 'calrunian'] })
+    })
     it('adds a lane the ticket did not list', async () => {
       const tickets = ready()
       await steerTicket(fakeDb(tickets), 'a', 'deepai', 'mcp')

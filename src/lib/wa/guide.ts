@@ -10,6 +10,7 @@
  */
 import type { PrismaClient } from '@prisma/client'
 import { mergeSeedMetabolization } from '@/lib/bar-seed-metabolization/parse'
+import { PATREON_GOALS, PATREON_REF, goalKeyOf, type GoalKey } from '@/lib/patreon-goals/tally'
 
 type Db = PrismaClient
 
@@ -42,7 +43,7 @@ export function readMove(text: string): Move {
   return 'wake'
 }
 
-type Meta = { source: string; kind: 'stuck' | 'quest'; move: Move; stage: number; lastTend?: string; plantedAt?: string }
+type Meta = { source: string; kind: 'stuck' | 'quest'; move: Move; stage: number; goal?: GoalKey; lastTend?: string; plantedAt?: string }
 
 const today = () => new Date().toISOString().slice(0, 10)
 const parseMeta = (raw: string): Meta | null => {
@@ -62,6 +63,7 @@ export type GuideBar = {
   move: Move
   moveLabel: string
   stage: number
+  goal: GoalKey | null
   place: 'hand' | 'plot' | 'bloomed'
   canTend: boolean
 }
@@ -70,7 +72,7 @@ export type GuideState = {
   bars: GuideBar[]
   plotsFree: number
   questToday: boolean
-  campaign: { mine: number; total: number; goal: number }
+  campaign: { mine: number; total: number; goal: number; goals: { key: GoalKey; title: string; planted: number }[] }
   chapter1Url: string | null
 }
 
@@ -85,6 +87,7 @@ const toBar = (row: { id: string; description: string; inputs: string }): GuideB
     move: m.move,
     moveLabel: MOVE_LABEL[m.move],
     stage: m.stage,
+    goal: m.goal ?? null,
     place,
     canTend: place === 'plot' && m.lastTend !== today(),
   }
@@ -98,11 +101,13 @@ export async function guideState(db: Db, playerId: string | null): Promise<Guide
   })
   let total = 0
   let mine = 0
+  const goals = PATREON_GOALS.map((g) => ({ key: g.key, title: g.title, planted: 0 }))
   const bars: GuideBar[] = []
   for (const r of all) {
     const m = parseMeta(r.inputs)
     if (!m) continue
     total += m.stage
+    if (m.goal && m.stage >= 1) goals.find((g) => g.key === m.goal)!.planted++
     if (r.creatorId === playerId) {
       mine += m.stage
       const b = toBar(r)
@@ -116,7 +121,7 @@ export async function guideState(db: Db, playerId: string | null): Promise<Guide
     bars,
     plotsFree: Math.max(0, PLOTS - plotted),
     questToday,
-    campaign: { mine, total, goal: CAMPAIGN_GOAL },
+    campaign: { mine, total, goal: CAMPAIGN_GOAL, goals },
     chapter1Url: mine >= STAGES ? CHAPTER1_URL : null,
   }
 }
@@ -172,21 +177,25 @@ async function save(db: Db, id: string, meta: Meta, prior: string | null) {
   await db.customBar.update({
     where: { id },
     data: {
+      ...(meta.goal ? { campaignRef: PATREON_REF, campaignGoal: meta.goal } : {}),
       inputs: JSON.stringify(meta),
       seedMetabolization: mergeSeedMetabolization(prior, { maturity: maturityFor(meta.stage) }),
     },
   })
 }
 
-export async function plantBar(db: Db, playerId: string, barId: string): Promise<Result<{ stage: number }>> {
+/** A plant names the Patreon goal it serves (look ppg-plant-goal-look-1, answer A); the BAR is tagged so the goal counts move. */
+export async function plantBar(db: Db, playerId: string, barId: string, goalRaw?: string): Promise<Result<{ stage: number; goal: GoalKey }>> {
+  const goal = goalKeyOf(goalRaw)
+  if (!goal) return { ok: false, error: 'Pick the Patreon goal it serves.' }
   const own = await ownBar(db, playerId, barId)
   if (!own) return { ok: false, error: 'That BAR is not in your hand.' }
   if (own.meta.stage !== 0) return { ok: false, error: 'That BAR is already planted.' }
   const st = await guideState(db, playerId)
   if (st.plotsFree < 1) return { ok: false, error: 'Every plot is full. Tend one to bloom first.' }
-  const meta = { ...own.meta, stage: 1, plantedAt: new Date().toISOString() }
+  const meta = { ...own.meta, stage: 1, goal, plantedAt: new Date().toISOString() }
   await save(db, own.row.id, meta, own.row.seedMetabolization)
-  return { ok: true, stage: 1 }
+  return { ok: true, stage: 1, goal }
 }
 
 export async function tendBar(db: Db, playerId: string, barId: string): Promise<Result<{ stage: number }>> {

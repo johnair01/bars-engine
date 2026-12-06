@@ -21,7 +21,7 @@ import { FRAGMENTS, FRAGMENT_SECONDS, pictureDots } from "./fragments.js";
 import { installPaint, paint } from "./paint.js";   // round 3: the painterly shader, keyed to the concept views
 /* Mirror light and standing idle build: the figure alone takes the room capture and the wrapped light (figure-light.js). */
 import { figureWrap, figureProbe, lightFigure } from "./figure-light.js";
-import { readIn, readMs, setPace, getPace, PACES } from "./captions.js"; // round 4: caption mode
+import { readIn, showNow, readMs, setPace, getPace, PACES } from "./captions.js"; // round 4: caption mode
 /* Rooms, part 2 (six-faces-council relationship-creature, the br-* positions): the portable modules the Cave of Lessons
    and Big Mind take as they are. */
 import { BEATS, optionsOf, parseLook, lookText, randomLook, colorsOf, lookWords, DEFAULT_LOOK } from "../calrunia/look.js";
@@ -2265,7 +2265,7 @@ function refreshHud() {
   else if (placing) hintText = placing.ask ? "Tap the floor where you would like it. It moves there when they say yes." : "Tap the floor where it should stand, or drag it there, or set it down where you are.";
   else if (others.length) hintText = `${nameOf(others[0].uid, g)} is here with you now.` + (bothSitting() ? " You are sitting together." : meState.sitting ? "" : " Tap a cushion to sit with them.");
   else hintText = `${nameOf(other(g), g)} is not here right now. What you do waits for them.`;
-  if (hint._h !== hintText) { hint.textContent = hint._h = hintText; readIn(hint); }
+  if (hint._h !== hintText) { hint.textContent = hint._h = hintText; readIn(hint); if (VISIT_HOLLOW) showNow(hint); }
 
   // near
   const near = $("#near");
