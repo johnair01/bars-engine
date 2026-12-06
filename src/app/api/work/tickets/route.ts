@@ -22,6 +22,10 @@
  *   "basis":{"rows":["fab001-bridge-q1"]}} writes basis.rows, keeps the old rows under basis.rowsSet {at, by, from,
  *   to}, and leaves basis.hold alone. Only a ready, claimed or held ticket takes a row; a done or failed one is named in
  *   `skipped`. A body carrying both a draft and basis.rows does both.
+ *   It also attaches an inheritance manifest to a ticket after filing: {"ids":["cmx..."],"manifest":[{ref, digest, profile,
+ *   maxBytes, required, scope}],"undertaking":"Pavilion 002 (cmx...)"} writes basis.manifest and basis.manifestDigest and
+ *   keeps the replaced digest under basis.manifestSet {at, by, from, to}. By ids only, and only on a ready or held ticket,
+ *   so the binding is fixed before any worker claims it; a claimed, done or failed one is named in `skipped`.
  * @permissions COUNCIL_MENU_TOKEN
  * @agentDiscoverable false
  */
@@ -31,6 +35,7 @@ import { isBoardOwner } from '@/lib/board/owner'
 import { cleanLanes, councilCaller } from '@/lib/work/lanes'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { pushTicket } from '@/lib/work/queue'
+import { validateManifest } from '@/lib/work/manifest'
 
 export const dynamic = 'force-dynamic'
 const NO_STORE = { 'Cache-Control': 'no-store' }
@@ -75,14 +80,19 @@ const RELINK_STATES = new Set(['ready', 'claimed', 'held'])
 export async function PATCH(req: NextRequest) {
   if (!councilCaller(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const b = (await req.json().catch(() => null)) as
-    { rows?: unknown; ids?: unknown; basis?: { rows?: unknown }; draft?: { url?: unknown; label?: unknown } } | null
+    { rows?: unknown; ids?: unknown; basis?: { rows?: unknown }; draft?: { url?: unknown; label?: unknown }; manifest?: unknown; undertaking?: unknown } | null
   const list = (v: unknown) => (Array.isArray(v)
     ? v.filter((x): x is string => typeof x === 'string' && !!x.trim()).map(x => x.trim()).slice(0, 100) : [])
   const rows = list(b?.rows), ids = list(b?.ids), relink = list(b?.basis?.rows)
   const url = typeof b?.draft?.url === 'string' ? b.draft.url.trim() : ''
   const label = typeof b?.draft?.label === 'string' ? b.draft.label.trim().slice(0, 80) : ''
   const hasDraft = DRAFT_URL.test(url)
-  if ((!rows.length && !ids.length) || (!hasDraft && !relink.length)) {
+  const hasManifest = b?.manifest !== undefined
+  const checked = hasManifest ? validateManifest(b?.manifest) : null
+  if (checked && !checked.ok) return NextResponse.json({ error: checked.error }, { status: 400 })
+  if (hasManifest && (rows.length || !ids.length)) return NextResponse.json({ error: 'A manifest is attached by ids only: name the ticket ids, not rows' }, { status: 400 })
+  const undertaking = typeof b?.undertaking === 'string' ? b.undertaking.trim().slice(0, 200) : ''
+  if ((!rows.length && !ids.length) || (!hasDraft && !relink.length && !hasManifest)) {
     return NextResponse.json({ error: 'Expected {rows?: string[], ids?: string[], basis?: {rows: string[]}, draft?: {url: a github.com pull request link, label?}}: name a draft link or basis.rows to set' }, { status: 400 })
   }
   const found = await db.workTicket.findMany({
@@ -101,7 +111,17 @@ export async function PATCH(req: NextRequest) {
       next.rows = relink
       next.rowsSet = { at: new Date().toISOString(), by: 'council', from, to: relink }
     }
-    const changed = await db.workTicket.updateMany({ where: { id: t.id, lane: { not: EXECUTION_LANE }, ...(relink.length ? { state: { in: [...RELINK_STATES] } } : {}) }, data: { basis: next as never } })
+    if (checked && checked.ok) {
+      // The manifest binds before delivery: once a worker has claimed the ticket the binding is fixed (a claimed or done
+      // ticket would otherwise be changed under the worker that already resolved it).
+      if (t.state !== 'ready' && t.state !== 'held') { skipped.push({ id: t.id, state: t.state, why: 'a manifest is attached to a ready or held ticket' }); continue }
+      next.manifest = checked.manifest
+      next.manifestDigest = checked.digest
+      if (undertaking) next.undertaking = undertaking
+      next.manifestSet = { at: new Date().toISOString(), by: 'council', from: typeof basis.manifestDigest === 'string' ? basis.manifestDigest : null, to: checked.digest }
+    }
+    const lock = checked && checked.ok ? { state: { in: ['ready', 'held'] } } : relink.length ? { state: { in: [...RELINK_STATES] } } : {}
+    const changed = await db.workTicket.updateMany({ where: { id: t.id, lane: { not: EXECUTION_LANE }, ...lock }, data: { basis: next as never } })
     if (changed.count === 1) updated.push(t.id)
   }
   return NextResponse.json({ updated, skipped }, { headers: NO_STORE })

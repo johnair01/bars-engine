@@ -195,6 +195,21 @@ describe('the board MCP server', () => {
     expect([...mem.files.keys()]).toEqual([...stored.keys()])
   })
 
+  it('post_ticket binds a validated inheritance manifest and its digest, and refuses a malformed one', async () => {
+    tix.rows = []
+    const manifest = [{ ref: 'records/cap-1', digest: 'c'.repeat(64), profile: 'record-json-v1', maxBytes: 2000, required: true, scope: ['box: agent worker'] }]
+    const args = { title: 'Inherit one', brief: 'Use the manifest.', ruling: 'Run the loop', source: 'thread cmsg_2', at: '2026-12-06T19:14:54Z', by: 'test', manifest, undertaking: 'Pavilion 002' }
+    const made = await call('post_ticket', args)
+    expect(made.result?.isError).toBeFalsy()
+    const basis = tix.rows[0].basis as Record<string, unknown>
+    expect(basis).toMatchObject({ manifest, undertaking: 'Pavilion 002' })
+    expect(basis.manifestDigest).toMatch(/^[0-9a-f]{64}$/)
+    const bad = await call('post_ticket', { ...args, title: 'Inherit two', manifest: [{ ...manifest[0], profile: 'whatever' }] })
+    expect(bad.result?.isError).toBe(true)
+    expect(bad.result?.content?.[0].text).toMatch(/profile/)
+    expect(tix.rows).toHaveLength(1)
+  })
+
   it('post_ticket makes a chat ticket, refuses a duplicate and a missing ruling, and steer_ticket holds it', async () => {
     tix.rows = []
     const args = { title: 'Build battle tools', brief: 'Build put_content.', ruling: 'Yes, build both', source: 'thread cmsg_1', at: '2026-11-28T22:26:24Z', by: 'test' }

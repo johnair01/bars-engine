@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto'
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { cleanLanes } from './lanes'
 import { pushTicket } from './queue'
+import { validateManifest } from './manifest'
 
 type Db = PrismaClient | Prisma.TransactionClient
 const clip = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
@@ -21,11 +22,19 @@ export async function postChatTicket(db: Db, a: Record<string, unknown>):
   if (!source) return { ok: false, error: 'post_ticket needs source: the thread or chat and the message id where he said it' }
   const at = clip(a.at, 40) || new Date().toISOString()
   if (Number.isNaN(Date.parse(at))) return { ok: false, error: 'at is not a time: use an ISO 8601 time' }
+  // An inheritance manifest binds to the ticket here, at creation (a later attach is PATCH /api/work/tickets).
+  let inherit: Record<string, unknown> = {}
+  if (a.manifest !== undefined) {
+    const m = validateManifest(a.manifest)
+    if (!m.ok) return { ok: false, error: m.error }
+    const undertaking = clip(a.undertaking, 200)
+    inherit = { manifest: m.manifest, manifestDigest: m.digest, ...(undertaking ? { undertaking } : {}) }
+  }
   const digest = createHash('sha256').update([ruling, source, title].join('\n')).digest('hex').slice(0, 24)
   const r = await pushTicket(db, {
     sourceKey: `chat/${digest}`, title, brief,
     basis: { rows: [], answer: ruling, label: 'chat ruling', steer: '', savedAt: at,
-      basis: 'chat', ruling, source, at, ...(by ? { by } : {}) } as never,
+      basis: 'chat', ruling, source, at, ...(by ? { by } : {}), ...inherit } as never,
     lanes: cleanLanes(a.lanes),
   })
   if (!r.created) return { ok: false, error: `duplicate: this ruling, source and title already made ticket ${r.ticket.id}` }
