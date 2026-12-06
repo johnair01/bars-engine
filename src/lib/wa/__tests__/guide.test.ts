@@ -49,22 +49,39 @@ describe('guide on real BARs', () => {
   it('plants only the caller\'s own BAR that is still in the hand, at no cost', async () => {
     const db = fakeDb()
     const a = await captureBar(db, 'p1', 'one') as any
-    expect((await plantBar(db, 'p2', a.barId)).ok).toBe(false) // someone else's BAR
-    expect((await plantBar(db, 'p1', 'nope')).ok).toBe(false) // not a BAR at all
-    expect((await plantBar(db, 'p1', a.barId)).ok).toBe(true)
-    expect((await plantBar(db, 'p1', a.barId)).ok).toBe(false) // already planted
+    expect((await plantBar(db, 'p2', a.barId, 'hours')).ok).toBe(false) // someone else's BAR
+    expect((await plantBar(db, 'p1', 'nope', 'hours')).ok).toBe(false) // not a BAR at all
+    expect((await plantBar(db, 'p1', a.barId, 'hours')).ok).toBe(true)
+    expect((await plantBar(db, 'p1', a.barId, 'hours')).ok).toBe(false) // already planted
     expect(db.rows[0].seedMetabolization).toContain('shared_or_acted')
+  })
+  it('refuses a plant with no goal or an unknown goal, and tags the BAR with the chosen one', async () => {
+    const db = fakeDb()
+    const a = (await captureBar(db, 'p1', 'one')) as any
+    expect((await plantBar(db, 'p1', a.barId)).ok).toBe(false)
+    expect((await plantBar(db, 'p1', a.barId, 'nonsense')).ok).toBe(false)
+    expect((await plantBar(db, 'p1', a.barId, 'books')).ok).toBe(true)
+    expect(db.rows[0]).toMatchObject({ campaignRef: 'patreon', campaignGoal: 'books' })
+    const st = await guideState(db, 'p1')
+    expect(st.campaign.goals.find((g) => g.key === 'books')!.planted).toBe(1)
+    expect(st.bars[0].goal).toBe('books')
+  })
+  it('plants the quest BAR from the hand', async () => {
+    const db = fakeDb()
+    const a = (await captureBar(db, 'p1', 'I keep avoiding it')) as any
+    const q = (await takeQuest(db, 'p1', a.barId)) as any
+    expect((await plantBar(db, 'p1', q.barId, 'tour')).ok).toBe(true)
   })
   it('limits the plots to three', async () => {
     const db = fakeDb()
-    for (let i = 0; i < 3; i++) await plantBar(db, 'p1', ((await captureBar(db, 'p1', 'x' + i)) as any).barId)
+    for (let i = 0; i < 3; i++) await plantBar(db, 'p1', ((await captureBar(db, 'p1', 'x' + i)) as any).barId, 'hours')
     const fourth = (await captureBar(db, 'p1', 'x4')) as any
-    expect((await plantBar(db, 'p1', fourth.barId)).ok).toBe(false)
+    expect((await plantBar(db, 'p1', fourth.barId, 'hours')).ok).toBe(false)
   })
   it('tends once a day and the campaign count follows', async () => {
     const db = fakeDb()
     const a = (await captureBar(db, 'p1', 'one')) as any
-    await plantBar(db, 'p1', a.barId)
+    await plantBar(db, 'p1', a.barId, 'hours')
     expect((await tendBar(db, 'p1', a.barId)).ok).toBe(true)
     expect((await tendBar(db, 'p1', a.barId)).ok).toBe(false) // same day
     const st = await guideState(db, 'p1')
@@ -74,7 +91,7 @@ describe('guide on real BARs', () => {
   it('opens the Chapter 1 link only after a BAR has bloomed', async () => {
     const db = fakeDb()
     const a = (await captureBar(db, 'p1', 'one')) as any
-    await plantBar(db, 'p1', a.barId)
+    await plantBar(db, 'p1', a.barId, 'hours')
     expect((await guideState(db, 'p1')).chapter1Url).toBeNull()
     const row = db.rows[0]; const m = JSON.parse(row.inputs); m.stage = 3; row.inputs = JSON.stringify(m)
     expect((await guideState(db, 'p1')).chapter1Url).toContain('ch1-route')
