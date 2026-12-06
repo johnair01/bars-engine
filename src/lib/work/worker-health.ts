@@ -14,6 +14,8 @@ export type Verdict = 'healthy' | 'degraded' | 'stale' | 'unknown' | 'unavailabl
 export type Rejection =
   | 'lane-dark' | 'heartbeat-stale' | 'heartbeat-unknown' | 'disk-full' | 'inodes-full' | 'memory-low'
   | 'occupied' | 'provider-exhausted' | 'capacity-unknown' | 'queue-over-ceiling' | 'lane-fenced'
+  | 'heartbeat-invalid' | 'heartbeat-future' | 'measurement-missing' | 'measurement-invalid' | 'measurement-future' | 'measurement-stale'
+  | 'authority-unknown' | 'task-needs-exceed-capacity'
 
 export interface HostReport {
   diskFreeBytes?: number
@@ -23,6 +25,12 @@ export interface HostReport {
   /** `true` when the provider budget or rate limit is spent; absent when the host does not report it. */
   providerExhausted?: boolean
   verifying?: number
+  /** Effective cgroup memory headroom (limit minus current), when a cap exists. Distinct from host MemAvailable. */
+  cgroupMemAvailBytes?: number
+  /** ISO time the host took these numbers. Independent of the lane heartbeat, which a lamp change also refreshes. */
+  measuredAt?: string
+  /** Short label of the volumes measured (e.g. "checkout+artifact+tmp"). Free text is dropped beyond 64 safe chars. */
+  scope?: string
 }
 
 export interface Thresholds {
@@ -33,6 +41,10 @@ export interface Thresholds {
   minMemBytes: number
   ceiling: number
   workers: number
+  /** Allowed clock skew for a timestamp ahead of now. */
+  skewMs: number
+  /** A host measurement older than this is stale, whatever the heartbeat says. */
+  measurementMaxAgeMs: number
 }
 
 export const DEFAULT_THRESHOLDS: Thresholds = {
@@ -42,6 +54,8 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   minMemBytes: 512 * 1024 ** 2,
   ceiling: DECK_CEILING,
   workers: LANE_WORKERS,
+  skewMs: 60 * 1000,
+  measurementMaxAgeMs: 10 * 60 * 1000,
 }
 
 export interface LaneInput {
@@ -58,6 +72,7 @@ export interface LaneHealth {
   verdict: Verdict
   reasons: Rejection[]
   beatAgeMs: number | null
+  measurementAgeMs: number | null
   host: HostReport | null
   occupancy: { claimed: number; workers: number }
   queueDepth: number
@@ -76,7 +91,10 @@ export function parseHost(note: string | null): HostReport | null {
     for (const k of ['diskFreeBytes', 'diskTotalBytes', 'inodesFree', 'memFreeBytes', 'verifying'] as const) {
       const n = NUM(j[k]); if (n !== undefined) out[k] = n
     }
+    const cg = NUM(j.cgroupMemAvailBytes); if (cg !== undefined) out.cgroupMemAvailBytes = cg
     if (typeof j.providerExhausted === 'boolean') out.providerExhausted = j.providerExhausted
+    if (typeof j.measuredAt === 'string' && j.measuredAt.length <= 40) out.measuredAt = j.measuredAt
+    if (typeof j.scope === 'string' && /^[\w+.:/-]{1,64}$/.test(j.scope)) out.scope = j.scope
     return Object.keys(out).length ? out : null
   } catch { return null }
 }
@@ -84,16 +102,33 @@ export function parseHost(note: string | null): HostReport | null {
 /** Pure: one lane's verdict. Missing disk or inode numbers on a lane that reports a host are `capacity-unknown`, never healthy. */
 export function assessLane(i: LaneInput, now: Date, t: Thresholds = DEFAULT_THRESHOLDS): LaneHealth {
   const host = parseHost(i.beatNote)
-  const beatAgeMs = i.beatAt ? Math.max(0, now.getTime() - new Date(i.beatAt).getTime()) : null
   const reasons: Rejection[] = []
+  // Heartbeat time: missing, unparseable and future are each their own verdict; never clamped into "fresh".
+  let beatAgeMs: number | null = null
+  if (!i.beatAt) reasons.push('heartbeat-unknown')
+  else {
+    const ms = Date.parse(i.beatAt)
+    if (!Number.isFinite(ms)) reasons.push('heartbeat-invalid')
+    else if (ms - now.getTime() > t.skewMs) reasons.push('heartbeat-future')
+    else { beatAgeMs = Math.max(0, now.getTime() - ms); if (beatAgeMs > t.staleMs) reasons.push('heartbeat-stale') }
+  }
   if (!i.lit) reasons.push('lane-dark')
-  if (beatAgeMs === null) reasons.push('heartbeat-unknown')
-  else if (beatAgeMs > t.staleMs) reasons.push('heartbeat-stale')
+  // Measurement time comes from the host's own report, not the lane row.
+  let measurementAgeMs: number | null = null
   if (host) {
-    if (host.diskFreeBytes === undefined || host.inodesFree === undefined) reasons.push('capacity-unknown')
+    if (host.measuredAt === undefined) reasons.push('measurement-missing')
+    else {
+      const ms = Date.parse(host.measuredAt)
+      if (!Number.isFinite(ms)) reasons.push('measurement-invalid')
+      else if (ms - now.getTime() > t.skewMs) reasons.push('measurement-future')
+      else { measurementAgeMs = Math.max(0, now.getTime() - ms); if (measurementAgeMs > t.measurementMaxAgeMs) reasons.push('measurement-stale') }
+    }
+    const unknownNums = host.diskFreeBytes === undefined || host.inodesFree === undefined || (host.memFreeBytes === undefined && host.cgroupMemAvailBytes === undefined)
+    if (unknownNums) reasons.push('capacity-unknown')
     if (host.diskFreeBytes !== undefined && host.diskFreeBytes < t.minDiskBytes) reasons.push('disk-full')
     if (host.inodesFree !== undefined && host.inodesFree < t.minInodes) reasons.push('inodes-full')
-    if (host.memFreeBytes !== undefined && host.memFreeBytes < t.minMemBytes) reasons.push('memory-low')
+    const mem = Math.min(host.memFreeBytes ?? Infinity, host.cgroupMemAvailBytes ?? Infinity)
+    if (Number.isFinite(mem) && mem < t.minMemBytes) reasons.push('memory-low')
     if (host.providerExhausted) reasons.push('provider-exhausted')
   } else if (i.lane === CALRUNIAN_LANE) {
     // The always-on box must report its disk; silence about it is unknown, not fine.
@@ -104,12 +139,13 @@ export function assessLane(i: LaneInput, now: Date, t: Thresholds = DEFAULT_THRE
   if (i.lane === FREEBB_LANE) reasons.push('lane-fenced')
   const hard = reasons.filter(r => r !== 'queue-over-ceiling' && r !== 'lane-fenced')
   let verdict: Verdict = 'healthy'
-  if (reasons.includes('heartbeat-unknown') || reasons.includes('capacity-unknown')) verdict = 'unknown'
-  if (reasons.includes('heartbeat-stale')) verdict = 'stale'
+  const UNKNOWN: Rejection[] = ['heartbeat-unknown', 'heartbeat-invalid', 'heartbeat-future', 'capacity-unknown', 'measurement-missing', 'measurement-invalid', 'measurement-future']
+  if (reasons.some(r => UNKNOWN.includes(r))) verdict = 'unknown'
+  if (reasons.includes('heartbeat-stale') || reasons.includes('measurement-stale')) verdict = 'stale'
   if (reasons.some(r => ['disk-full', 'inodes-full', 'memory-low', 'provider-exhausted', 'occupied'].includes(r))) verdict = 'degraded'
   if (reasons.includes('lane-dark')) verdict = 'unavailable'
-  if (!hard.length && verdict === 'healthy' && reasons.length) verdict = 'healthy'
-  return { lane: i.lane, verdict, reasons, beatAgeMs, host, occupancy: { claimed: i.held, workers: t.workers }, queueDepth: i.deck + i.held, thresholds: t }
+  void hard
+  return { lane: i.lane, verdict, reasons, beatAgeMs, measurementAgeMs, host, occupancy: { claimed: i.held, workers: t.workers }, queueDepth: i.deck + i.held, thresholds: t }
 }
 
 export interface TicketNeed {
@@ -119,7 +155,13 @@ export interface TicketNeed {
   /** Lanes with equivalent capabilities and authorization, supplied by the caller from the ticket's brief. Empty offers nothing. */
   equivalent?: string[]
   attempts?: number
+  /** What this task needs free on the measured volumes and in effective memory; unset means the lane thresholds only. */
+  needDiskBytes?: number
+  needMemBytes?: number
 }
+
+/** Trusted resolver of a lane's capability and authority, supplied by the caller from the registry (never from the lane's own report). Absent or false = unknown. */
+export type TrustedAuthority = (lane: string) => boolean
 
 export interface Preflight {
   ok: boolean
@@ -133,16 +175,26 @@ export interface Preflight {
 }
 
 /** Pure: may this ticket go to its lane now? Rejects capacity-incompatible dispatch and offers, never applies, a steer. Holds when capacity is unknown. */
-export function preflight(need: TicketNeed, health: LaneHealth[]): Preflight {
+export function preflight(need: TicketNeed, health: LaneHealth[], trusted: TrustedAuthority = () => false): Preflight {
   const by = (l: string) => health.find(h => h.lane === l)
   const here = by(need.lane)
   const used = Math.min(2, need.attempts ?? 0)
-  const blocking = (h?: LaneHealth) => !h ? (['capacity-unknown'] as Rejection[]) : h.reasons.filter(r => r !== 'queue-over-ceiling')
+  // The queue ceiling blocks: a saturated queue is not dispatchable, here or as an alternative.
+  const blocking = (h?: LaneHealth, n: TicketNeed = need) => {
+    if (!h) return ['capacity-unknown'] as Rejection[]
+    const r = [...h.reasons]
+    const x = h.host
+    const mem = x ? Math.min(x.memFreeBytes ?? Infinity, x.cgroupMemAvailBytes ?? Infinity) : Infinity
+    if (n.needDiskBytes !== undefined && (x?.diskFreeBytes === undefined || x.diskFreeBytes < n.needDiskBytes)) r.push('task-needs-exceed-capacity')
+    if (n.needMemBytes !== undefined && !(mem >= n.needMemBytes)) r.push('task-needs-exceed-capacity')
+    if (!trusted(h.lane)) r.push('authority-unknown')
+    return [...new Set(r)]
+  }
   const rej = blocking(here)
-  const okHere = here !== undefined && here.verdict === 'healthy' && !rej.includes('lane-fenced')
+  const okHere = here !== undefined && here.verdict === 'healthy' && rej.length === 0
   if (okHere) return { ok: true, lane: need.lane, rejections: [], alternatives: [], action: 'dispatch', remediationAttempts: { used, max: 2 }, note: 'lane has fresh capacity' }
   const pool = (need.equivalent ?? []).filter(l => l !== need.lane && (LANES as readonly string[]).includes(l as Lane))
-  const alternatives = pool.filter(l => { const h = by(l); return h && h.verdict === 'healthy' && !h.reasons.includes('lane-fenced') })
+  const alternatives = pool.filter(l => { const h = by(l); return h !== undefined && blocking(h).length === 0 && h.verdict === 'healthy' })
   const unknown = rej.includes('capacity-unknown') || rej.includes('heartbeat-unknown')
   const note = alternatives.length
     ? `rejected on ${need.lane}: ${rej.join(', ')}; ${alternatives.join(', ')} has fresh capacity and equivalent authorization. Steer it by hand; nothing moved.`
