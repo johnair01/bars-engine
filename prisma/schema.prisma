@@ -5257,6 +5257,27 @@ model BoardSave {
   @@map("board_saves")
 }
 
+/// One link between two things the council tracks (council pass mcp-graph-1, 2026-12-01, change 3): a row that blocks
+/// another, a row or ticket that serves one of his goals, a look that supersedes an older one, a ticket that answers a
+/// row, a ticket built by a pull request. Node ids carry their type: row:, ticket:, goal:, record:, pr:, bar:, quest:.
+/// Written by the server on the writes threads already make (src/lib/board/edges.ts); an edge is never deleted, only
+/// retired when the row that made it stops naming it.
+model BoardEdge {
+  id        String    @id @default(cuid())
+  board     String    @default("council")
+  fromNode  String    @map("from_node")
+  toNode    String    @map("to_node")
+  kind      String
+  /// Who wrote it, as BoardSave.source: `mcp:...`, `session`, `ticket` or `backfill`.
+  source    String
+  createdAt DateTime  @default(now()) @map("created_at")
+  retiredAt DateTime? @map("retired_at")
+
+  @@unique([board, fromNode, toNode, kind])
+  @@index([board, toNode, kind])
+  @@map("board_edges")
+}
+
 /// One row per acknowledged board pull, so the board page can show when main last caught up.
 model BoardPull {
   id       String   @id @default(cuid())
