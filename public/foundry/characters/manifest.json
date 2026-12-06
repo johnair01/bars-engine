@@ -43,27 +43,27 @@
     },
     {
       "key": "door-young-woman",
-      "label": "Door body: young woman, short dark curls, green tunic (Tripo text-to-model, rigged)",
+      "label": "Door body: young woman, full dark curls, sage-green wrap tunic and sash, slate trousers, leg wraps (Tripo text-to-model, rigged; round 2 to the art bible wardrobe)",
       "file": "door-young-woman.glb",
-      "sha256": "93febdd97dc1de0cd21a4bb84474a448ad6947696c7ce9d5afd1853ec3a98cf4",
+      "sha256": "8063c964fac74b60c96dc140e858ee5f0420c6a11acb4a9cae6bd91c5d231032",
       "adapter": "ual-tripo",
-      "origin": "Tripo Studio text_to_model 01a24553-3ace-7e3a-909d-7230965f1716 then rig_model 01a24554-f74d-7129-8087-188d18c5f3a0 (v3.1, default tripo rig), made 2026-12-05 for the Patreon door",
+      "origin": "Tripo Studio text_to_model model 01a2486e-5374-781a-8045-e5d16e17ef1b, rig_model task 01a2486f-2eae-78a9-b655-8b8a628fe41a -> model 01a2486f-5703-79fe-8304-3892b63a1ed4 (default tripo rig), made 2026-12-05 to bring the door body to Art Bible v1.1 A2 wardrobe (wrap tunic, sash, bracers, leg wraps)",
       "yaw": 270,
       "facing": "provisional, same rig convention as sect-man-a",
-      "original_sha256": "9ce6bbc432fbd1c52d2bedb37ce5f4c6501d90f16eee38900db147cf592883fb",
-      "derived": "gltf-transform simplify --ratio 0.38 --error 0.002, then meshopt (about 7.5k triangles from 19.5k)"
+      "original_sha256": "aba21c26ed59fe51deb7ac972e9cf2bf8777afb66ef791a70a1c0d754b6a48a2",
+      "derived": "gltf-transform 4 simplify --ratio 0.38 --error 0.002, then meshopt"
     },
     {
       "key": "door-broad-man",
-      "label": "Door body: broad-shouldered man, shaved head, rust tunic (Tripo text-to-model, rigged)",
+      "label": "Door body: broad-shouldered man, shaved head, rust wrap tunic and sash, slate trousers, leg wraps (Tripo text-to-model, rigged; round 2 to the art bible wardrobe)",
       "file": "door-broad-man.glb",
-      "sha256": "f8225abc38a606d265acc3a92c4ba6a5a4e1565b27cc9ba639e0599faed8bf33",
+      "sha256": "c36e8ec45d6ec5266012e2896e29968fe2c7bcd83e516cb3ae1aeea1e04a0e4e",
       "adapter": "ual-tripo",
-      "origin": "Tripo Studio text_to_model 01a24554-1172-7187-ba3b-06abff036741 then rig_model 01a24555-0865-71a8-8982-88530c5b79a7 (v3.1, default tripo rig), made 2026-12-05 for the Patreon door",
+      "origin": "Tripo Studio text_to_model model 01a24868-025e-710b-9038-31ad4d30a05d, rig_model task 01a2486a-3bb9-7f3a-b401-97225232c8c8 -> model 01a2486a-e5d5-7822-9bae-3ab2b3f9262b (default tripo rig), made 2026-12-05 to bring the door body to Art Bible v1.1 A2 wardrobe (wrap tunic, sash, bracers, leg wraps)",
       "yaw": 270,
       "facing": "provisional, same rig convention as sect-man-a",
-      "original_sha256": "d4f31d842beb18f3d67aa70e9eddb0694eb68ece252ba8a59a6cf5edf03b4777",
-      "derived": "gltf-transform simplify --ratio 0.38 --error 0.002, then meshopt (about 7.5k triangles from 19.5k)"
+      "original_sha256": "a0fa740a869a39ec139e507df982b1d012ce574fa399139ae06d37bd24faf8a8",
+      "derived": "gltf-transform 4 simplify --ratio 0.38 --error 0.002, then meshopt"
     },
     {
       "key": "sect-man-a",

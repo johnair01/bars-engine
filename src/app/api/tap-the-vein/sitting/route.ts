@@ -35,7 +35,7 @@ const NO_STORE = { 'Cache-Control': 'no-store' }
 const BOOK_KEEP_MAX = 3
 const MAX_FREE_WRITE = 20_000
 
-type Step = { action?: unknown; text?: unknown; taskId?: unknown; feeling?: unknown; face?: unknown; tz?: unknown; source?: unknown; experienceIntent?: unknown; dissatisfaction?: unknown; satisfaction?: unknown }
+type Step = { action?: unknown; text?: unknown; taskId?: unknown; feeling?: unknown; face?: unknown; tz?: unknown; source?: unknown; experienceIntent?: unknown; dissatisfaction?: unknown; satisfaction?: unknown; patreonGoal?: unknown }
 
 async function view(allowPull = false) {
   const today = await getToday()
@@ -149,6 +149,7 @@ export async function POST(req: NextRequest) {
             experienceIntent: typeof step.experienceIntent === 'string' ? step.experienceIntent : '',
             dissatisfaction: strs(step.dissatisfaction),
             satisfaction: strs(step.satisfaction),
+            ...(typeof step.patreonGoal === 'string' ? { patreonGoal: step.patreonGoal } : {}),
           })
           return reply('error' in r ? r : { planted: barId, ...(await view(pullAllowedFor(player))) }, tz, 'error' in r ? 400 : 200)
         }

@@ -309,12 +309,14 @@ export async function consumeAndRetrieve(request: ConsumeRetrieveRequest,
     manifestSha: digest, principal, audience: assignment.audience, at,
   }, trustAnchor(env))
 
-  const consumptionId = `assignment-consumed-${assignment.assignmentId}`
+  // Keyed by the grant, not the assignment: a second assignment record naming the same signed grant (the
+  // assignment document itself is unsigned) cannot buy a second use.
+  const consumptionId = `assignment-consumed-${assignment.grantId}`
   try {
     await db.boardSave.create({
       data: {
         id: consumptionId, board: 'council', collection: 'records',
-        docId: `${assignment.assignmentId}-consumption`,
+        docId: `${assignment.grantId}-consumption`,
         data: {
           kind: 'ledger', recordType: 'artifact-assignment-consumption', status: 'active',
           assignmentId: assignment.assignmentId, grantId: assignment.grantId,
