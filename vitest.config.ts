@@ -176,6 +176,7 @@ export default defineConfig({
       'src/lib/work/__tests__/claim-cap.test.ts',
       'src/lib/work/__tests__/stats.test.ts',
       'src/lib/work/__tests__/homeport.test.ts',
+      'src/lib/work/__tests__/manifest.test.ts',
       'src/lib/board/__tests__/dispatch.test.ts',
       'src/lib/board/__tests__/ready-drafts.test.ts',
       'src/lib/board/__tests__/look-group.test.ts',
