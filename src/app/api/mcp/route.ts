@@ -55,6 +55,7 @@ import {
   assetBrief, canonBlock, evaluateMechanic, faceLens, nextLines, ontologyProfile, pipelineNext, pipelineStatus,
   readLoop, refusalLines, statusLines, verifyRound,
 } from '@/lib/board/pipeline'
+import { ATLAS_IDS_MAX } from '@/lib/board/ontology-seal'
 import { callSpriteTool, SPRITE_TOOLS } from '@/lib/wa/sprite-tools'
 import { callFoundryTool, FOUNDRY_TOOLS } from '@/lib/mcp/foundry-tools'
 import { callFoundryFileTool, FOUNDRY_FILE_TOOLS } from '@/lib/mcp/foundry-file-tools'
@@ -493,11 +494,14 @@ const TOOLS = [
   {
     name: 'canon_lookup',
     title: 'One canon block',
-    description: 'Answer one canon/mechanics file or one rule in canon/play-canon.md: its rule, the words he is quoted '
-      + 'saying, the ask that remains, and the file:line it came from.',
+    description: 'Answer one canon/mechanics file, one rule in canon/play-canon.md, or one Gameplay Atlas entry by id: its '
+      + 'rule, the words he is quoted saying, the ask that remains, the file:line it came from, the sha the store holds for '
+      + 'that file and the commit it was pushed from (self-attested). Several atlas ids (up to 10) separated by commas '
+      + 'answer as `blocks`, with the ones not found in `missing`. A file the store lacks is named, never answered as '
+      + '"no such rule". The whole atlas is never sent.',
     inputSchema: {
       type: 'object',
-      properties: { name: { type: 'string', description: '`lading-seal`, or a rule\'s title, e.g. `Hard magic`.' } },
+      properties: { name: { type: 'string', description: '`lading-seal`, a rule\'s title (e.g. `Hard magic`), an atlas id (e.g. `allocation-area-majority`), or up to 10 ids or mechanic names separated by commas.' } },
       required: ['name'],
     },
     annotations: { readOnlyHint: true },
@@ -650,10 +654,21 @@ const TOOLS = [
   {
     name: 'ontology_profile',
     title: 'What a task kind loads',
-    description: 'Answer a load profile from ontology/manifest.yaml and the eleven design-ontology fields the stage owes.',
+    description: 'Answer a load profile from ontology/manifest.yaml and the eleven design-ontology fields the stage owes. '
+      + 'Ask for the profile first: it answers an index (each file with the sha and size the store holds), the revision '
+      + '(repo and commit the council pushed from, self-attested) and a seal computed on each call: lit when every file '
+      + 'the revision lists is in the store at its listed sha, dark, with the paths named, when not. To read text, name '
+      + 'a file of the profile (or ontology/revision.json) as `path` and a `part`: one part is at most 16,384 bytes cut at '
+      + 'a line, answered as part n of m with the file\'s sha. `sha` pins an older stored object. A path outside the '
+      + 'profile is refused.',
     inputSchema: {
       type: 'object',
-      properties: { kind: { type: 'string', description: 'e.g. `game_design` or `council_deliberation`.' } },
+      properties: {
+        kind: { type: 'string', description: 'e.g. `game_design` or `council_deliberation`.' },
+        path: { type: 'string', description: 'A file the profile loads, or ontology/revision.json; reads one part of it.' },
+        part: { type: 'integer', minimum: 1, description: 'Which part of the file, from 1; 1 unless given.' },
+        sha: { type: 'string', description: 'Pin the read to an older stored object by its sha256.' },
+      },
       required: ['kind'],
     },
     annotations: { readOnlyHint: true },
@@ -1291,6 +1306,18 @@ async function assetVerify(args: Record<string, unknown>): Promise<ToolResult> {
 
 async function canonLookup(args: Record<string, unknown>): Promise<ToolResult> {
   const name = typeof args.name === 'string' ? args.name : ''
+  const ids = name.split(',').map(t => t.trim())
+  if (ids.length > 1 && ids.every(t => /^[A-Za-z0-9._:-]+$/.test(t))) {
+    if (ids.length > ATLAS_IDS_MAX) return bad(`canon_lookup answers at most ${ATLAS_IDS_MAX} ids a call; ${ids.length} were asked`)
+    const blocks: unknown[] = [], missing: string[] = []
+    for (const id of [...new Set(ids)]) {
+      const r = await canonBlock(id)
+      if (r.block) blocks.push(r.block)
+      else missing.push(id)
+    }
+    if (!blocks.length) return bad(`no canon block for any of ${missing.join(', ')}`)
+    return ok({ blocks, missing })
+  }
   const r = await canonBlock(name)
   if (!r.block) return bad(r.error ?? `no canon block named ${name}`)
   return ok(r.block)
@@ -1298,7 +1325,10 @@ async function canonLookup(args: Record<string, unknown>): Promise<ToolResult> {
 
 async function ontologyProfileTool(args: Record<string, unknown>): Promise<ToolResult> {
   const kind = typeof args.kind === 'string' ? args.kind : ''
-  const p = await ontologyProfile(kind)
+  const path = typeof args.path === 'string' && args.path.trim() ? args.path.trim() : undefined
+  const part = typeof args.part === 'number' ? args.part : undefined
+  const sha = typeof args.sha === 'string' && args.sha.trim() ? args.sha.trim() : undefined
+  const p = await ontologyProfile(kind, { path, part, sha })
   if (p.error) return bad(p.error)
   return ok(p)
 }
