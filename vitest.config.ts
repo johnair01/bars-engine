@@ -8,6 +8,8 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: [
+      'src/lib/board/__tests__/foundry-artifact-registration-001b.test.ts',
+      'src/lib/board/__tests__/foundry-authority-transaction-001a.test.ts',
       'src/lib/mcp-oauth/__tests__/oauth.test.ts',
       'src/lib/__tests__/player-session.test.ts',
       'src/lib/wa/__tests__/dojo-narration.test.ts',
@@ -119,6 +121,8 @@ export default defineConfig({
       'src/lib/board/__tests__/foundry-stored-registration.test.ts',
       'src/lib/board/__tests__/foundry-source-record.test.ts',
       'src/lib/board/__tests__/foundry-files.test.ts',
+      'src/lib/board/__tests__/foundry-artifact-bridge.test.ts',
+      'src/lib/board/__tests__/foundry-artifacts-route.test.ts',
       'src/lib/board/__tests__/resolved-fold.test.ts',
       'src/lib/chronicler/__tests__/ladder.test.ts',
       'src/lib/board/__tests__/encounter-beats.test.ts',

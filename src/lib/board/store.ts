@@ -163,7 +163,7 @@ export async function findResearch(query: string, limit: number, offset: number)
         || setweight(to_tsvector('english', coalesce(data->>'body', '')), 'C') AS document
       FROM heads LEFT JOIN references_by_study ON study = doc_id
       WHERE data->>'kind' = 'research'
-        AND coalesce(data->>'recordType', '') NOT IN ('visual-reference', 'model-reference', 'foundry-file')
+        AND coalesce(data->>'recordType', '') NOT IN ('visual-reference', 'model-reference', 'foundry-file', 'foundry-artifact-manifest')
     ), words AS (
       SELECT to_tsquery('simple', coalesce(string_agg(quote_literal(word), ' | '), '')) AS query
       FROM unnest(tsvector_to_array(to_tsvector('english', ${query}))) AS word
