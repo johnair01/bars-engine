@@ -105,6 +105,7 @@ export default defineConfig({
       'src/lib/cyoa-composer/__tests__/merge-overrides.test.ts',
       'src/lib/cyoa-composer/__tests__/step-registry.test.ts',
       'src/lib/voice/__tests__/export.test.ts',
+      'src/app/patreon/__tests__/route.test.ts',
       'src/lib/__tests__/vitest-include-registration.test.ts',
       'src/lib/mcp/__tests__/foundry-tools.test.ts',
       'src/lib/book-quests/__tests__/appendix-b.test.ts',
