@@ -22,6 +22,7 @@ export default defineConfig({
       'src/lib/cultivation/__tests__/cardcraft.test.ts',
       'src/lib/cultivation/__tests__/session-thread.test.ts',
       'src/lib/cultivation/contract/__tests__/contract.test.ts',
+      'src/lib/cultivation/contract/__tests__/cross-surface.test.ts',
       'src/lib/mtgoa-course/__tests__/course-foundation.test.ts',
       'src/lib/ontology-game/__tests__/claim-code.test.ts',
       'src/lib/wake-up/__tests__/check-content.test.ts',
