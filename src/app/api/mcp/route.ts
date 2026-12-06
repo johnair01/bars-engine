@@ -51,6 +51,7 @@ import { MAX_PICTURE_BYTES, listPictures, liftInlinePictures, readPictureBytes, 
   from '@/lib/board/picture-store'
 import { listSkills, readSkillFile, skillEntry, parseSkillUri, SERVED } from '@/lib/mcp/skills'
 import { bookQuests, listBooks } from '@/lib/mcp/book-quests'
+import { bookManifest, bookRead } from '@/lib/mcp/book-read'
 import {
   assetBrief, canonBlock, evaluateMechanic, faceLens, nextLines, ontologyProfile, pipelineNext, pipelineStatus,
   readLoop, refusalLines, statusLines, verifyRound,
@@ -829,6 +830,43 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   {
+    name: 'book_manifest',
+    title: 'One book\'s edition and reading plan',
+    description: 'A book in Admin Books named by exact id or slug: which edition its stored text is (source-file SHA-256, page count, text SHA-256), whether that still holds, its table of contents and authoring sections, and how to read it all with book_read. Never returns the text. Pass expect_source_sha256 to check the edition against a known file. Read only.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        book: { type: 'string', description: 'The book\'s exact id or slug (list_books gives both).' },
+        expect_source_sha256: { type: 'string', description: 'Optional: the SHA-256 of the file you expect; the answer says whether it matches.' },
+      },
+      required: ['book'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'book_read',
+    title: 'Read a book\'s text in order',
+    description: 'One window of a book\'s stored text (Admin Books), at most 40,000 characters, named by the edition hash book_manifest gives. Read from offset 0 and pass back next.offset until next is null and reachedEndOfBook is true; the windows never overlap and never skip. Or read pages {from, to}. Each answer gives its range, pages, coverage and the chunk\'s SHA-256. A read of a different or changed edition is refused. Read only.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        book: { type: 'string', description: 'The book\'s exact id or slug.' },
+        edition: { type: 'string', description: 'The text SHA-256 from book_manifest (read.edition); the first 16 or more hex characters also work.' },
+        offset: { type: 'integer', minimum: 0, description: 'Where to start, in characters; 0 by default. Pass back next.offset to continue.' },
+        until: { type: 'integer', minimum: 0, description: 'Stop before this offset; the end of the book by default. Pass back next.until to continue.' },
+        pages: {
+          type: 'object',
+          description: 'Read whole PDF pages instead, 1-based and inclusive; with offset to continue inside them.',
+          properties: { from: { type: 'integer', minimum: 1 }, to: { type: 'integer', minimum: 1 } },
+          required: ['from'],
+        },
+        max_chars: { type: 'integer', minimum: 1, maximum: 40000, description: 'Most characters in this window; 12,000 by default.' },
+      },
+      required: ['book', 'edition'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
     name: 'whoami',
     title: 'Which board this key reaches',
     description: 'Name the board, the server, the deployment and the tools, so a client can prove its key works.',
@@ -1502,6 +1540,10 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     const r = await bookQuests(args)
     return 'error' in r ? bad(r.error + ('matches' in r && r.matches ? `: ${JSON.stringify(r.matches)}` : '')) : ok(r)
   }
+  if (name === 'book_manifest' || name === 'book_read') {
+    const r = name === 'book_manifest' ? await bookManifest(args) : await bookRead(args)
+    return 'error' in r ? bad(String(r.error)) : ok(r)
+  }
   if (name === 'close_read') return ok(await closeRead(db, typeof args.date === 'string' ? args.date : undefined))
   if (name === 'close_say') {
     if (typeof args.say !== 'string' || !args.say.trim()) return bad('close_say needs say: what he replies at this step')
@@ -1578,7 +1620,7 @@ async function lookTool(name: string, args: Record<string, unknown>, params: Rec
  *   close_read, close_say, farm_world_change, farm_world_read, whoami, the look card (show_look, answer_look, ask_look; resources/read draws it), the live game files (put_live_files, read_live_file,
  *   list_live_files, revert_live_file, remove_live_file), and the pipeline door's nine (pipeline_status, pipeline_next, loop_checks,
  *   asset_brief, asset_verify, canon_lookup, ontology_profile, mechanic_eval, faces_lens), shaman_intake, and the
- *   library's quests, read only (list_books, book_quests), and the character manufacturing's three (list_sprite_parts,
+ *   library's quests and books, read only (list_books, book_quests, book_manifest, book_read), and the character manufacturing's three (list_sprite_parts,
  *   read_sprite_part, compose_sprite)
  * @permissions COUNCIL_MENU_TOKEN, as Authorization: Bearer <key>, a bare header or ?token=
  * @energyCost 0 (the board's store, no model call)

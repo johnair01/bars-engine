@@ -36,9 +36,9 @@ the Plugin Creator form):**
 the six-faces skill from this server; the server's copy is canonical." If ChatGPT does not read MCP skills (unverified),
 the fallback is to have it call `faces_lens` and `canon_lookup`, which return the same lenses and canon.
 
-**Tool inventory (41):** read: read_rows, read_picture, read_research_model, list_pictures, list_tickets, pipeline_status, read_answers,
+**Tool inventory (43):** read: read_rows, read_picture, read_research_model, list_pictures, list_tickets, pipeline_status, read_answers,
 pipeline_next, loop_checks, asset_brief, check_visible, asset_verify, list_open, canon_lookup, ontology_profile,
-mechanic_eval, faces_lens, shaman_intake, read_live_file, list_live_files, list_books, book_quests, whoami, show_look,
+mechanic_eval, faces_lens, shaman_intake, read_live_file, list_live_files, list_books, book_quests, book_manifest, book_read, whoami, show_look,
 search_research, list_research_references.
 Write: post_rows, put_picture, post_board_docs, steer_ticket, close_ticket, put_content, post_ticket, close_read,
 close_say, put_live_files, revert_live_file, remove_live_file, answer_look, ask_look, publish_research_image.

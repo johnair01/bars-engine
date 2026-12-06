@@ -161,6 +161,8 @@ export default defineConfig({
       'src/app/api/mcp/__tests__/modern.test.ts',
       'src/app/api/mcp/__tests__/reads.test.ts',
       'src/app/api/mcp/__tests__/book-quests.test.ts',
+      'src/app/api/mcp/__tests__/book-read.test.ts',
+      'src/lib/book-foundry/__tests__/edition.test.ts',
       'src/lib/board/look-app/__tests__/look.test.ts',
       'src/lib/board/__tests__/visible.test.ts',
       'src/app/api/board/picture/__tests__/route.test.ts',
