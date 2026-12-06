@@ -100,6 +100,30 @@
       "facing": "+x in the rest pose's eyes (eye midpoint measured against the neck in the scene, round 6); the harness turns its copy 270 degrees to face +z. A borrowed tripo-warrior clip drives the Hip in the warrior's frame, so a figure playing it turns 180 instead",
       "original_sha256": "00ca7925508ba54c5833ce9adf01eaafc845e5546ff05fcb320936c2a73d2fba",
       "derived": "gltf-transform 4 simplify --ratio 0.38 --error 0.002, then meshopt (about 6k triangles from 15.7k, for phones with 20 people on screen); the Tripo original is kept in project files env-foundry-exp001/intimate-sect/dressed-r5/tripo-originals/"
+    },
+    {
+      "key": "door-lean-man",
+      "label": "Door body: tall lean man, topknot, ochre wrap tunic and brown sash, slate trousers, leg wraps (Tripo text-to-model, rigged)",
+      "file": "door-lean-man.glb",
+      "sha256": "8b46be8b1a70dc6aa0163e4c433bad43f61811397066b31a4ab7a3bc9ac4365b",
+      "origin": "Tripo Studio text_to_model 01a24a93-bb42-7019-8b7d-27e2967e409e, rig_model task 01a24a94-a2e2-74bb-921a-23013791e8c5 -> model 01a24a96-42e2-7df1-b90f-d3e6391b849c (default tripo rig), made 2026-12-06 for the Patreon door",
+      "original_sha256": "e704f21623ccc4a7144a6115f7d6fb30751cf8192ea474677ecd5e9dda205d88",
+      "adapter": "ual-tripo",
+      "yaw": 270,
+      "facing": "provisional, same rig convention as sect-man-a",
+      "derived": "gltf-transform simplify --ratio 0.38 --error 0.002, then meshopt"
+    },
+    {
+      "key": "door-mature-woman",
+      "label": "Door body: sturdy middle-aged woman, grey-streaked hair, plum wrap tunic and cream sash, slate trousers, leg wraps (Tripo text-to-model, rigged)",
+      "file": "door-mature-woman.glb",
+      "sha256": "5a84ee293f3b9b78c77223376adb50af2ad28697b10fbf9a2c369a0ef80596cf",
+      "origin": "Tripo Studio text_to_model 01a24a93-ce53-756e-b480-083ba7b2a482, rig_model task 01a24a94-a5d6-73b6-a0f7-bbd0bf0ede4f -> model 01a24a96-348c-7960-8e6f-c951fcd59ec7 (default tripo rig), made 2026-12-06 for the Patreon door",
+      "original_sha256": "171026832d6fcf7a99c2db873826c4ed24ea368d05285cfcbf75017903c5f206",
+      "adapter": "ual-tripo",
+      "yaw": 270,
+      "facing": "provisional, same rig convention as sect-man-a",
+      "derived": "gltf-transform simplify --ratio 0.38 --error 0.002, then meshopt"
     }
   ]
 }
