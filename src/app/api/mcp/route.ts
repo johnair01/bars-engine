@@ -241,7 +241,9 @@ const TOOLS = [
     title: 'Publish an authorized research image attachment',
     description: 'After the user authorizes publication, preserve one attached PNG, JPEG, GIF or WebP as a private Council '
       + 'visual reference linked to an existing research record. A GLB supplied the same way is preserved whole as a model '
-      + 'reference, never re-encoded. Use the Council owner upload page when the host cannot supply the file.',
+      + 'reference, never re-encoded. The file arrives as a host file object with download_url and file_id. On a phone, attach '
+      + 'the image to the conversation; the desktop web library picker returns the same object. A text path or a bare file id '
+      + 'is refused, because it cannot be fetched. Use the Council owner upload page when the host cannot supply the file.',
     _meta: { 'openai/fileParams': ['file'] },
     inputSchema: {
       type: 'object',
@@ -617,7 +619,9 @@ const TOOLS = [
     description: 'Write one work ticket, state ready, from a ruling Wendell gave in a chat or thread instead of on a board '
       + 'row. It is the record an answered row writes, with basis chat and his words, the source and the time kept on it. '
       + 'It shows with the other tickets (list_tickets, the harbour) and steer_ticket moves or holds it. A ticket with no '
-      + 'ruling or no source is refused, and so is a second one with the same ruling, source and title.',
+      + 'ruling or no source is refused, and so is a second one with the same ruling, source and title. '
+      + '`manifest` binds the artifact the ticket inherits at the create (src/lib/work/manifests.ts): the worker reads what '
+      + 'the ticket names and records the reading before its done, so the ticket never starts by hunting for what it means.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -628,6 +632,20 @@ const TOOLS = [
         at: { type: 'string', description: 'When he said it, ISO 8601. Defaults to now.' },
         lanes: { type: 'array', items: { type: 'string' }, description: 'The lanes in order; default claude (Freebuff takes work only by a steer).' },
         by: { type: 'string', description: 'The session posting it.' },
+        manifest: {
+          type: 'object',
+          description: 'What the ticket inherits: one capability record, its exact bytes and their digest under a profile, '
+            + 'bound with the ticket and never replaced (a different artifact needs its own ticket). GET '
+            + '/api/work/:id/manifest reads it; the worker records its reading, and the receiver its verdict.',
+          properties: {
+            ref: { type: 'string', description: 'The capability record\'s ref, e.g. records/capability-export-resident-activity-v1.' },
+            sha256: { type: 'string', description: 'The artifact\'s 64-character sha256 under its profile.' },
+            bytes: { type: 'number', description: 'The artifact\'s exact size in bytes.' },
+            profile: { type: 'string', description: 'record (the whole stored document), the default, or body (its own body).' },
+            required: { type: 'boolean', description: 'true (the default) gates the ticket\'s done on the reading.' },
+          },
+          required: ['ref', 'sha256', 'bytes'],
+        },
       },
       required: ['title', 'brief', 'ruling', 'source'],
     },
@@ -1379,7 +1397,9 @@ async function putContentTool(args: Record<string, unknown>): Promise<ToolResult
 async function postTicketTool(args: Record<string, unknown>): Promise<ToolResult> {
   try {
     const r = await postChatTicket(db, args)
-    return r.ok ? ok({ board: 'council', ticket: { id: r.id, lane: r.lane, state: r.state } }) : bad(r.error)
+    return r.ok
+      ? ok({ board: 'council', ticket: { id: r.id, lane: r.lane, state: r.state }, inheritance: r.inheritance })
+      : bad(r.error)
   } catch (e) { return bad(errText(e)) }
 }
 

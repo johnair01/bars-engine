@@ -1,6 +1,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { DRY_MS, firstLitLane, isLane, LANES, LANE_WORKERS, CAP_LIVE_MS, FREEBB_LANE, CALRUNIAN_LANE, leaseMs, MAX_DRY_MS, routeLane, ticketKind, kindBars } from './lanes'
 import type { TicketDraft } from './ticket'
+import { doneRefusal, manifestDigest, readManifest } from './manifests'
 import { fileStall } from './stall'
 import { EXECUTION_LANE, quarantineExpiredExecutions } from './execution-fence'
 
@@ -40,8 +41,14 @@ export async function pushTicket(db: Db, t: TicketDraft) {
   const lane = routeLane(t.lanes, lit, await laneDepth(db), undefined, kind)?.lane ?? firstLitLane(fallbackOrder, dry)
   const existing = await db.workTicket.findUnique({ where: { sourceKey: t.sourceKey } })
   if (existing) return { ticket: existing, created: false }
+  // The manifest is bound where the undertaking is authored, not after a worker has taken it (Pavilion 002): the create
+  // carries the binding and its digest, so no ticket starts without saying what it inherits and no second write is needed.
+  const manifest = t.manifest
+    ? { ...t.manifest, bound: { at: new Date().toISOString(), by: t.by ?? 'council', digest: manifestDigest(t.manifest) } }
+    : null
   const ticket = await db.workTicket.create({
-    data: { sourceKey: t.sourceKey, title: t.title, brief: t.brief, basis: t.basis as object, lanes: t.lanes, lane,
+    data: { sourceKey: t.sourceKey, title: t.title, brief: t.brief,
+      basis: { ...(t.basis as object), ...(manifest ? { manifest } : {}) } as never, lanes: t.lanes, lane,
       ...(t.state === 'held' ? { state: 'held' } : {}) },
   })
   return { ticket, created: true }
@@ -209,6 +216,13 @@ export async function moveTicket(db: Db, id: string, lane: string | null, move: 
   // is also kept as `basis.draft`, which the harbour's steer card shows.
   if (move === 'done' && !(result ?? '').trim()) {
     return { ok: false as const, status: 400, error: 'done needs a result: the pull request link, or one line saying no code was needed' }
+  }
+  // A ticket that inherits an artifact does not finish unread (Pavilion 002): the worker records what it read with
+  // POST /api/work/:id/manifest first, so inheritance is consumed rather than assumed. The gate is here, at the worker's
+  // own move, because a steer or a new ticket is how a different artifact reaches the same work.
+  if (move === 'done') {
+    const unread = doneRefusal(readManifest(t.basis))
+    if (unread) return { ok: false as const, status: 409, error: unread }
   }
   const pr = move === 'done' ? (result ?? '').match(/https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/) : null
   const draft = pr ? { url: pr[0], label: `${pr[2]} #${pr[3]}` } : null

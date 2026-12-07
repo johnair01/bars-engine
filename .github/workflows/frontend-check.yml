@@ -34,6 +34,11 @@ jobs:
       - name: Council Board API saves
         run: npx vitest run src/app/api/board/saves/__tests__/route.test.ts src/app/api/board/saves/__tests__/route-post.test.ts
 
+      # The inheritance manifest: a ticket is bound to the artifact it inherits at the push, the worker records what it
+      # read, and a receiver that did not read it records its verdict. A fake db, no Postgres and no browser.
+      - name: Work inheritance (bound, read, verified)
+        run: npm run test:work-inheritance
+
       - name: Board MCP library quests (list_books, book_quests)
         run: npx vitest run src/app/api/mcp/__tests__/book-quests.test.ts
 

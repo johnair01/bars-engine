@@ -1,5 +1,6 @@
 import { createHash } from 'crypto'
 import { cleanLanes, DEFAULT_LANES, type Lane } from './lanes'
+import type { InheritanceManifest } from './manifests'
 
 /** The brief an answer runs: text, a list of steps, or a mapping keyed by answer. A mapping used to be stringified, so
  * a lane read `[object Object]` where its brief goes (council position bf-card-brief-lands-object-object, 2026-11-16). */
@@ -30,6 +31,10 @@ export interface TicketDraft {
   brief: string
   basis: { rows: string[]; answer: string; label: string; steer: string; savedAt: string }
   lanes: Lane[]
+  /** The artifact the ticket inherits (src/lib/work/manifests.ts): bound at the create, so no worker hunts for it. */
+  manifest?: InheritanceManifest
+  /** Who authored it; the binding names that session, `council` by default. */
+  by?: string
   /** 'held' makes the ticket rest until an unhold move; default ready. */
   state?: 'ready' | 'held'
 }
