@@ -72,6 +72,8 @@ export default async function CharacterCreatePage({
           ← Dashboard
         </Link>
 
+        <Link href="/character/appearance" className="inline-block underline">Edit 3D appearance</Link>
+
         <OuroborosInterviewClient
           playerId={player.id}
           state={interviewState}

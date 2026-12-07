@@ -1,0 +1,66 @@
+[
+  {
+    "key": "tripo-female",
+    "label": "Warrior, woman",
+    "file": "female_warrior_3d_model.glb",
+    "yaw": -90,
+    "adapter": "ual-tripo",
+    "sha256": "75e6b03cac09e000a0f299ff857eb4f906566daf66c39683cce6da9e898ad8dd"
+  },
+  {
+    "key": "tripo-warrior",
+    "label": "Warrior, front kick",
+    "file": "warrior_character_3d_model_v2.glb",
+    "yaw": 0,
+    "adapter": "ual-tripo",
+    "sha256": "b23e2333acf359a7159d0f3b7eb96e9132ef0af709600a8f5246a349ef17259b"
+  },
+  {
+    "key": "sect-man-a",
+    "label": "Sect cultivator, man",
+    "file": "sect-man-a.glb",
+    "yaw": 270,
+    "adapter": "ual-tripo",
+    "sha256": "b6b28a7481b3dd717660b3d564ef18115b8f7900664be40b96f4b1c5feec52e4"
+  },
+  {
+    "key": "sect-woman-b",
+    "label": "Sect cultivator, braid",
+    "file": "sect-woman-b.glb",
+    "yaw": 270,
+    "adapter": "ual-tripo",
+    "sha256": "e1874435f9cca6d564584ffc24ff8b775cb3d2df16dbd98a4893adb906a179c1"
+  },
+  {
+    "key": "sect-woman-c",
+    "label": "Sect cultivator, pale hair",
+    "file": "sect-woman-c.glb",
+    "yaw": 270,
+    "adapter": "ual-tripo",
+    "sha256": "409bd765c015022c817f7b5649551620c23dae9c5d549ef35720b0afa3633f7f"
+  },
+  {
+    "key": "door-elder-man",
+    "label": "Elder, grey beard",
+    "file": "door-elder-man.glb",
+    "yaw": 270,
+    "adapter": "ual-tripo",
+    "sha256": "a1f633b887ab91ff28313c84b2a86f2016bfa8f108f0bd311943905f7ee4745b"
+  },
+  {
+    "key": "door-young-woman",
+    "label": "Young woman, curls",
+    "file": "door-young-woman-r2.glb",
+    "yaw": 270,
+    "adapter": "ual-tripo",
+    "sha256": "8063c964fac74b60c96dc140e858ee5f0420c6a11acb4a9cae6bd91c5d231032"
+  },
+  {
+    "key": "door-broad-man",
+    "label": "Broad man, rust tunic",
+    "file": "door-broad-man-r2.glb",
+    "yaw": 270,
+    "adapter": "ual-tripo",
+    "sha256": "c36e8ec45d6ec5266012e2896e29968fe2c7bcd83e516cb3ae1aeea1e04a0e4e"
+  }
+]
