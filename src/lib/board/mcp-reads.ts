@@ -248,7 +248,7 @@ export interface VisibleRead {
  * Pure: for each id, whether the page will draw it and where, from the data the page's script would carry. It runs the
  * same `merge` as /board/data.js, then the page's own status rule (`status` and `qLook` in board/template.html): a save
  * later than the record is `saved`, a record alone is `recorded`, neither is `open`; a look sits on Your eyes, a card
- * inside a battle sits in the battle, and a look a newer open look supersedes asks nothing.
+ * inside a battle sits in the battle, and a question a newer open question supersedes asks nothing.
  */
 export function visibleFrom(docs: Parameters<typeof merge>[0], ids: string[]): VisibleRead[] {
   const out = merge(docs)
@@ -263,8 +263,8 @@ export function visibleFrom(docs: Parameters<typeof merge>[0], ids: string[]): V
     if (typeof c.savedAt === 'string' && (!r || Date.parse(c.savedAt) > recordedAt(r))) return 'saved'
     return r ? 'recorded' : 'open'
   }
-  const openLooks = cards('questions').filter((q) => q.look === true && statusOf('questions', q) === 'open')
-  const superseded = new Set(openLooks.flatMap((q) => (Array.isArray(q.supersedes) ? (q.supersedes as string[]) : typeof q.supersedes === 'string' ? [q.supersedes] : [])))
+  const openQuestions = cards('questions').filter((q) => statusOf('questions', q) === 'open') // rwFolds folds any replaced question, a look or not
+  const superseded = new Set(openQuestions.flatMap((q) => (Array.isArray(q.supersedes) ? (q.supersedes as string[]) : typeof q.supersedes === 'string' ? [q.supersedes] : [])))
   return ids.map((id): VisibleRead => {
     const raw = docs.rows?.[id] ?? docs.battles?.[id] // the record's own battles draw too (#971)
     if (!raw) return { id, visible: false, where: 'nowhere', why: 'No row with this id in the store, so the page has nothing to draw.' }
