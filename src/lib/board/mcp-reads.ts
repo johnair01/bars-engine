@@ -70,6 +70,7 @@ interface Head {
   choices: unknown
   steer: string | null
   deferred: string | null
+  supersedes?: unknown
   rounds: unknown
   body: string | null
   decision: string | null
@@ -128,9 +129,21 @@ export function openFrom(heads: Head[], limit: number) {
     const many = Array.isArray(s.choices) ? s.choices.filter(Boolean) : []
     return !!(s.choice || many.length || (s.steer ?? '').trim() || s.deferred === 'true')
   }
-  const questions: OpenQuestion[] = []
+  // A look a newer open look names in `supersedes` is folded under it: the page draws it under the newer card and asks
+  // nothing, so the pile list leaves it out too and says where it went (`folded`).
+  const names = (v: unknown): string[] => (Array.isArray(v) ? v : typeof v === 'string' ? [v] : []).filter((x): x is string => typeof x === 'string')
+  const foldedInto = new Map<string, string>()
   for (const h of rows.values()) {
     if (h.kind !== 'questions' || answered(h.doc_id)) continue
+    for (const old of names(h.supersedes)) if (old !== h.doc_id && !foldedInto.has(old)) foldedInto.set(old, h.doc_id)
+  }
+  const questions: OpenQuestion[] = []
+  const folded: { id: string; into: string }[] = []
+  for (const h of rows.values()) {
+    if (h.kind !== 'questions' || answered(h.doc_id)) continue
+    let into = foldedInto.get(h.doc_id)
+    for (const seen = new Set([h.doc_id]); into && foldedInto.has(into) && !seen.has(into); ) { seen.add(into); into = foldedInto.get(into) }
+    if (into && into !== h.doc_id && rows.has(into)) { folded.push({ id: h.doc_id, into }); continue }
     questions.push({ id: h.doc_id, q: (typeof h.q === 'string' ? h.q : '').slice(0, 300), kind: h.kind, postedAt: iso(h.received_at) })
   }
   questions.sort((a, b) => b.postedAt.localeCompare(a.postedAt))
@@ -142,7 +155,7 @@ export function openFrom(heads: Head[], limit: number) {
       if (open.length) { turns.push({ battle: h.doc_id, name: h.name ?? h.doc_id, round: r.n ?? 0, open }); break }
     }
   }
-  return { totalQuestions: questions.length, questions: questions.slice(0, limit), battleTurns: turns.slice(0, limit) }
+  return { totalQuestions: questions.length, questions: questions.slice(0, limit), ...(folded.length ? { folded } : {}), battleTurns: turns.slice(0, limit) }
 }
 
 export async function listOpen(limit: number) {
@@ -156,7 +169,7 @@ export async function listOpen(limit: number) {
     SELECT DISTINCT ON (collection, doc_id) collection, doc_id,
       data->>'kind' AS kind, data->>'q' AS q, data->>'name' AS name,
       data->>'decision' AS decision,
-      data->>'choice' AS choice, data->'choices' AS choices, data->>'steer' AS steer, data->>'deferred' AS deferred,
+      data->>'choice' AS choice, data->'choices' AS choices, data->>'steer' AS steer, data->>'deferred' AS deferred, data->'supersedes' AS supersedes,
       CASE WHEN data->>'kind' = 'battles' OR collection = 'battles' THEN data->'rounds' END AS rounds,
       data->>'savedAt' AS saved_at, received_at
     FROM board_saves
@@ -166,7 +179,7 @@ export async function listOpen(limit: number) {
     SELECT DISTINCT ON (collection, doc_id) collection, doc_id,
       data->>'kind' AS kind, data->>'q' AS q, data->>'name' AS name,
       data->>'decision' AS decision,
-      data->>'choice' AS choice, data->>'steer' AS steer, data->>'deferred' AS deferred,
+      data->>'choice' AS choice, data->>'steer' AS steer, data->>'deferred' AS deferred, data->'supersedes' AS supersedes,
       data->>'savedAt' AS saved_at, received_at
     FROM board_saves
     WHERE board = 'council' AND collection IN ('rows', 'questions', 'battles', 'resolved')
@@ -251,7 +264,7 @@ export function visibleFrom(docs: Parameters<typeof merge>[0], ids: string[]): V
     return r ? 'recorded' : 'open'
   }
   const openLooks = cards('questions').filter((q) => q.look === true && statusOf('questions', q) === 'open')
-  const superseded = new Set(openLooks.flatMap((q) => (Array.isArray(q.supersedes) ? (q.supersedes as string[]) : [])))
+  const superseded = new Set(openLooks.flatMap((q) => (Array.isArray(q.supersedes) ? (q.supersedes as string[]) : typeof q.supersedes === 'string' ? [q.supersedes] : [])))
   return ids.map((id): VisibleRead => {
     const raw = docs.rows?.[id] ?? docs.battles?.[id] // the record's own battles draw too (#971)
     if (!raw) return { id, visible: false, where: 'nowhere', why: 'No row with this id in the store, so the page has nothing to draw.' }
