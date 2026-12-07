@@ -1,6 +1,8 @@
 import 'server-only'
+import { Prisma } from '@prisma/client'
 import { db } from '@/lib/db'
-import { BODY_HEAD_CHARS, matchDocs, type DocHead, type DocMatch } from '@/lib/board/find-docs'
+import { capByBytes, capRows, decodeCursor, encodeCursor, noteReadBytes } from '@/lib/board/read-guard'
+import { BODY_HEAD_CHARS, matchDocs, words, type DocHead, type DocMatch } from '@/lib/board/find-docs'
 
 export type Docs = Record<string, Record<string, Record<string, unknown>>>
 
@@ -65,20 +67,78 @@ export async function latestDoc(board: string, collection: string, docId: string
   return (row?.data as Record<string, unknown> | undefined) ?? null
 }
 
+/** Who wrote a document's latest save: `board` for his own page, `mcp:<principal>` for a board-server write. */
+export async function latestSource(board: string, collection: string, docId: string) {
+  const row = await db.boardSave.findFirst({
+    where: { board, collection, docId }, orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }], select: { source: true },
+  })
+  return row?.source ?? null
+}
+
 /**
  * Find the latest documents of one collection by words in their id, title, path or body start. Reads only the small
  * fields (never a whole document), so a collection of long records stays far under the 5 MB answer limit.
  */
 export async function findDocs(board: string, collection: string,
   opts: { query?: string; kind?: string; status?: string; limit?: number } = {}): Promise<DocMatch[]> {
-  const heads = await db.$queryRaw<DocHead[]>`
-    SELECT DISTINCT ON (doc_id) doc_id AS "docId", data->>'title' AS title, data->>'path' AS path,
-      data->>'kind' AS kind, data->>'status' AS status, left(data->>'body', ${BODY_HEAD_CHARS}::int) AS body,
-      received_at AS "receivedAt"
-    FROM board_saves WHERE board = ${board} AND collection = ${collection}
-    ORDER BY doc_id, received_at DESC, id DESC`
-  return matchDocs(heads, opts)
+  return (await findDocsPage(board, collection, opts)).hits
 }
+
+/** findDocs with a keyset cursor (received_at, id) and a response byte budget: a result too big is cut and says
+ * `truncated` (with `next` to continue) instead of failing with P6009. */
+export async function findDocsPage(board: string, collection: string,
+  opts: { query?: string; kind?: string; status?: string; limit?: number; cursor?: string } = {}):
+  Promise<{ hits: DocMatch[]; truncated: boolean; next: string | null }> {
+  // Pass 1 filters in the database and answers heads WITHOUT the body: the old single query sent the first 4,000
+  // characters of every document in the collection (6.24 MB on 2026-12-07) and Prisma Accelerate refused it (P6009).
+  // Query words become ILIKE tests (a word is letters and digits, so a substring hit is always inside a word, the same
+  // test matchDocs makes), and kind and status filter on the latest version of each document.
+  const tokens = words(opts.query ?? '')
+  const kind = opts.kind?.trim().toLowerCase()
+  const status = opts.status?.trim().toLowerCase()
+  const limit = capRows(opts.limit)
+  const cur = decodeCursor(opts.cursor)
+  const conds: Prisma.Sql[] = []
+  if (kind) conds.push(Prisma.sql`lower(coalesce(kind, '')) = ${kind}`)
+  if (status) conds.push(Prisma.sql`lower(coalesce(status, '')) = ${status}`)
+  if (cur) conds.push(Prisma.sql`(received_at, id) < (${new Date(cur.at)}::timestamptz, ${cur.id})`)
+  for (const t of tokens) {
+    const like = `%${t}%`
+    conds.push(Prisma.sql`(doc_id ILIKE ${like} OR title ILIKE ${like} OR path ILIKE ${like} OR body ILIKE ${like})`)
+  }
+  const where = conds.length ? Prisma.sql`WHERE ${Prisma.join(conds, ' AND ')}` : Prisma.empty
+  // Newest first on the keyset, and the database always cuts: a page of `limit` when no query words rank the rows, and
+  // at most MATCH_CAP survivors when they do (ranking happens after the read, so it needs the survivors, not a page).
+  const take = tokens.length === 0 ? limit + 1 : MATCH_CAP
+  const heads = await db.$queryRaw<(Omit<DocHead, 'body'> & { id: string })[]>(Prisma.sql`
+    SELECT id, doc_id AS "docId", title, path, kind, status, received_at AS "receivedAt" FROM (
+      SELECT DISTINCT ON (doc_id) id, doc_id, data->>'title' AS title, data->>'path' AS path,
+        data->>'kind' AS kind, data->>'status' AS status, left(data->>'body', ${BODY_HEAD_CHARS}::int) AS body, received_at
+      FROM board_saves WHERE board = ${board} AND collection = ${collection}
+      ORDER BY doc_id, received_at DESC, id DESC) latest
+    ${where} ORDER BY received_at DESC, id DESC LIMIT ${take}::int`)
+  const more = tokens.length === 0 && heads.length > limit
+  const page = more ? heads.slice(0, limit) : heads
+  // Pass 2 reads the body starts of the survivors only, in batches that stay far under 5 MB.
+  const bodies = new Map<string, string | null>()
+  const BODY_BATCH = 200
+  let bytes = 0
+  for (let i = 0; i < page.length; i += BODY_BATCH) {
+    const ids = page.slice(i, i + BODY_BATCH).map((h) => h.id)
+    const rows = await db.$queryRaw<{ id: string; body: string | null }[]>(Prisma.sql`
+      SELECT id, left(data->>'body', ${BODY_HEAD_CHARS}::int) AS body FROM board_saves WHERE id IN (${Prisma.join(ids)})`)
+    for (const r of rows) { bodies.set(r.id, r.body); bytes += Buffer.byteLength(r.body ?? '', 'utf8') }
+  }
+  noteReadBytes('find_records', bytes)
+  const matched = matchDocs(page.map(({ id, ...h }) => ({ ...h, body: bodies.get(id) ?? null })), { ...opts, limit })
+  const capped = capByBytes(matched)
+  const last = page[page.length - 1]
+  // A ranked answer (query words) is not in keyset order, so only an unranked page continues by cursor.
+  const next = tokens.length === 0 && (more || capped.truncated) && last ? encodeCursor({ at: new Date(last.receivedAt as Date | string).toISOString(), id: last.id }) : null
+  return { hits: capped.rows, truncated: capped.truncated || more, next }
+}
+
+const MATCH_CAP = 500
 
 export async function lastPull(board: string) {
   return db.boardPull.findFirst({ where: { board }, orderBy: { at: 'desc' }, select: { at: true, record: true } })
