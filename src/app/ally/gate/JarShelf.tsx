@@ -14,9 +14,9 @@ export function JarShelf({ view, potTotal }: { view: SharedCountView; potTotal: 
   const shelfH = jarH + 18
   const height = rows * shelfH + 12
   return (
-    <figure style={{ margin: 0, color: INK }} aria-label={view.line ?? 'The shelf of jars'}>
-      <div style={{ display: 'flex', gap: 18, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-        <svg viewBox={`0 0 ${width} ${height}`} width={width} role="img" aria-hidden="true">
+    <figure style={{ margin: 0, color: INK, minWidth: 0, maxWidth: '100%' }} aria-label={view.line ?? 'The shelf of jars'}>
+      <div style={{ display: 'flex', gap: 14, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+        <svg viewBox={`0 0 ${width} ${height}`} style={{ width: '100%', maxWidth: width, height: 'auto', flex: '1 1 0', minWidth: 0 }} role="img" aria-hidden="true">
           {Array.from({ length: rows }, (_, r) => (
             <g key={r} transform={`translate(0 ${r * shelfH + 6})`}>
               {Array.from({ length: Math.min(perRow, total - r * perRow) }, (_, c) => {
@@ -35,7 +35,7 @@ export function JarShelf({ view, potTotal }: { view: SharedCountView; potTotal: 
             </g>
           ))}
         </svg>
-        <svg viewBox="0 0 96 80" width={96} role="img" aria-hidden="true">
+        <svg viewBox="0 0 96 80" style={{ width: 96, flex: 'none' }} role="img" aria-hidden="true">
           <path d="M8 28 Q48 6 88 28 L80 72 Q48 78 16 72 Z" fill="#7a5a36" stroke="#3b2a18" strokeWidth={2} />
           <path d="M8 28 Q48 46 88 28" fill="none" stroke="#3b2a18" strokeWidth={2} />
           <text x={48} y={62} textAnchor="middle" fontSize={20} fontWeight={700} fill={INK}>{potTotal}</text>

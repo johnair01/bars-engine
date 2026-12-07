@@ -30,6 +30,8 @@ import { setShippedCount } from '@/actions/founder-gate'
 import { EMPTY_PACKET, feelingFor, type Packet } from '@/lib/founder-gate/seed-packet'
 import type { Channel } from '@/lib/coaching/unpacking-walk'
 import { SeedPacket } from './SeedPacket'
+import { JarShelf } from './JarShelf'
+import type { SharedShelfView } from '@/lib/founder-gate/shared-count'
 import { Bed, Harvest, Move, Planting } from './BedFlow'
 
 const GOLD = '#f3d27a'
@@ -160,7 +162,7 @@ function Spot({ h, onTap, lit }: { h: Hotspot; onTap: () => void; lit?: boolean 
   )
 }
 
-export function GateWalk({ shipped, isAdmin }: { shipped: number | null; isAdmin: boolean }) {
+export function GateWalk({ shipped, isAdmin, shelf }: { shipped: number | null; isAdmin: boolean; shelf: SharedShelfView }) {
   const [id, setId] = useState('gate')
   const [line, setLine] = useState(0)
   const [me, setMe] = useState<Cultivator>(DEFAULT_CULTIVATOR)
@@ -280,12 +282,13 @@ export function GateWalk({ shipped, isAdmin }: { shipped: number | null; isAdmin
         </div>
 
         {offer && (
-          <div role="dialog" aria-label="Leave an offering" style={{ position: 'absolute', inset: 0, zIndex: 10, background: 'rgba(15,11,19,.82)', display: 'grid', alignItems: 'end' }} onClick={(e) => { e.stopPropagation(); setOffer(false) }}>
-            <div style={{ background: '#1c1822', borderTop: `1px solid ${GOLD}`, padding: '20px 18px 28px', display: 'grid', gap: 12, borderRadius: '18px 18px 0 0' }} onClick={(e) => e.stopPropagation()}>
+          <div role="dialog" aria-label="Leave an offering" style={{ position: 'absolute', inset: 0, zIndex: 10, background: 'rgba(15,11,19,.82)', display: 'grid', alignItems: 'end', gridTemplateColumns: 'minmax(0, 1fr)' }} onClick={(e) => { e.stopPropagation(); setOffer(false) }}>
+            <div style={{ background: '#1c1822', borderTop: `1px solid ${GOLD}`, padding: '20px 18px 28px', display: 'grid', gap: 12, borderRadius: '18px 18px 0 0', maxHeight: '100%', overflowY: 'auto', minWidth: 0 }} onClick={(e) => e.stopPropagation()}>
               <b style={{ fontFamily: 'Marcellus, Georgia, serif', fontWeight: 400, fontSize: '1.25rem' }}>Short on time? Leave an offering at the gate.</b>
               <p style={{ margin: 0, color: MUTED, fontSize: '.9rem' }}>Tap a handle to copy it, then open the app and paste. The walk will be here whenever you want it.</p>
               <PayRow />
               <p style={{ margin: 0, color: MUTED, fontSize: '.86rem' }}>$11 prints and ships one backer’s copy of the book.{courierLine(shipped) ? ` ${courierLine(shipped)}.` : ''}</p>
+              <JarShelf view={shelf} potTotal={shelf.pot} />
               <button type="button" style={btn} onClick={() => setOffer(false)}>Back to the walk</button>
               {isAdmin && <AdminCount shipped={shipped} />}
             </div>
