@@ -73,6 +73,7 @@ const SECTIONS: {
     hint: 'Player-facing surfaces',
     items: [
       { name: 'Launch leads', href: '/admin/launch-leads', icon: '📣' },
+      { name: 'Patreon demo funnel', href: '/admin/patreon-demo', icon: '📊' },
       { name: 'Game Lobby', href: '/lobby', icon: '🎂' },
     ],
   },
