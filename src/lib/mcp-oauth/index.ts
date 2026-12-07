@@ -49,7 +49,7 @@ export const READ_ONLY_TOOLS: readonly string[] = [
   'mechanic_eval', 'faces_lens', 'shaman_intake', 'read_live_file', 'list_live_files', 'list_books', 'book_quests',
   'whoami', 'show_look', 'get_bar_cultivation_contract', 'list_applicable_bar_moves', 'get_cultivation_fixture', 'list_sprite_parts',
   'read_sprite_part', 'compose_sprite', 'extract_aesthetic_bar', 'greybox_audit', 'greybox_insert', 'greybox_recognize',
-  'greybox_transform', 'foundry_file_read',
+  'greybox_transform', 'foundry_file_read', 'tripo_capabilities',
 ]
 export const toolAllowedFor = (scope: string, tool: string): boolean => scope === SCOPE || READ_ONLY_TOOLS.includes(tool)
 
