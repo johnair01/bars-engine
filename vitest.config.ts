@@ -254,6 +254,7 @@ export default defineConfig({
       'src/lib/studio/__tests__/stores.test.ts', 'src/lib/studio/__tests__/wings.test.ts', 'src/lib/studio/__tests__/gallery-call.test.ts', 'src/lib/studio/__tests__/gallery-call-page.test.ts',
       'src/lib/work/__tests__/seals.test.ts',
       'src/lib/work/__tests__/wake.test.ts',
+      'src/lib/work/__tests__/claude-wake.test.ts',
       'src/lib/work/__tests__/tick.test.ts',
       'src/lib/work/__tests__/stage-road.test.ts',
       'src/lib/work/__tests__/stall.test.ts',
