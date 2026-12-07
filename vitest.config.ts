@@ -156,7 +156,7 @@ export default defineConfig({
       'src/app/live/__tests__/live.test.ts',
       'src/app/board/data.js/__tests__/route.test.ts',
       'src/lib/board/__tests__/content-store.test.ts',
-      'src/lib/board/__tests__/store.test.ts',
+      'src/lib/board/__tests__/store.test.ts', 'src/lib/board/__tests__/board-data-cache.test.ts',
       'src/lib/board/__tests__/read-guard.test.ts',
       'src/lib/board/__tests__/pictures.test.ts',
       'src/lib/board/__tests__/picture-store.test.ts',
