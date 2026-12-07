@@ -35,8 +35,13 @@ import { createHash } from 'node:crypto'
 import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
 import { closeTicket, steerTicket } from '@/lib/work/queue'
 import { postChatTicket } from '@/lib/work/chat-ticket'
+import { contractGaps, contractLine, contractOf } from '@/lib/work/contract'
+import { authorStamp } from '@/lib/board/author'
+import { edgesOfRow } from '@/lib/board/edges'
+import { isLook } from '@/lib/board/session-write'
+import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours } from '@/lib/board/edges-db'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
-import { findDocs, findResearch, latestDoc, listResearchReferences } from '@/lib/board/store'
+import { findDocs, findResearch, latestDoc, latestSource, listResearchReferences } from '@/lib/board/store'
 import type { DocMatch } from '@/lib/board/find-docs'
 import { FoundryInputError, MAX_FOUNDRY_SOURCE_BYTES, MODEL_TYPE, publishFoundryEvidence, verifiedReference }
   from '@/lib/board/foundry-images'
@@ -617,7 +622,8 @@ const TOOLS = [
     description: 'Write one work ticket, state ready, from a ruling Wendell gave in a chat or thread instead of on a board '
       + 'row. It is the record an answered row writes, with basis chat and his words, the source and the time kept on it. '
       + 'It shows with the other tickets (list_tickets, the harbour) and steer_ticket moves or holds it. A ticket with no '
-      + 'ruling or no source is refused, and so is a second one with the same ruling, source and title.',
+      + 'ruling or no source is refused, and so is a second one with the same ruling, source and title. Give repo, files and '
+      + 'done so every lane can work it; a ticket without them stays out of the Freebuff and DeepAI lanes.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -628,10 +634,63 @@ const TOOLS = [
         at: { type: 'string', description: 'When he said it, ISO 8601. Defaults to now.' },
         lanes: { type: 'array', items: { type: 'string' }, description: 'The lanes in order; default claude (Freebuff takes work only by a steer).' },
         by: { type: 'string', description: 'The session posting it.' },
+        repo: { type: 'string', description: 'The repo a lane works in, owner/name, e.g. `johnair01/bars-engine`.' },
+        files: { type: 'array', items: { type: 'string' }, description: 'The paths a lane may change.' },
+        done: { type: 'string', description: 'One sentence a check can test, saying when the work is done.' },
+        goal: { type: 'string', description: 'The goal it serves, a LensGoal id such as `career-q1`.' },
       },
       required: ['title', 'brief', 'ruling', 'source'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
+    name: 'graph_neighbors',
+    title: 'What a node links to',
+    description: 'Answer the live links of one node: what it names (out) and what names it (in). A node is typed: '
+      + '`row:<id>` (a bare id reads as a row), `ticket:<id>`, `goal:<id>`, `record:<id>`, `pr:owner/repo#n`. Kinds: '
+      + 'blocks, serves, supersedes, answers, built_by, parent, posted_in, cites. Rows make links from their `parent`, '
+      + '`blocks`, `supersedes`, `goal`, `pr`, `pass` and `links: [{to, kind}]` fields when posted.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        node: { type: 'string', description: 'e.g. `fnl-look-2`, `ticket:cmw...`, `goal:career-q1`.' },
+        direction: { type: 'string', enum: ['out', 'in', 'both'] },
+        kind: { type: 'string' },
+        limit: { type: 'integer', minimum: 1, maximum: 100 },
+      },
+      required: ['node'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'frontier',
+    title: 'What blocks a goal',
+    description: 'Answer the open work that serves one of his goals or blocks something that does, ranked by how many '
+      + 'open things each one unblocks, with its title and the ticket working it. Give `goal` as a LensGoal id or stable '
+      + 'key; with no goal, answer his active goals so you can pick one. Restock and the morning goal pass read this '
+      + 'before searching.',
+    inputSchema: {
+      type: 'object',
+      properties: { goal: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 40 } },
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'graph_backfill',
+    title: 'Write the links the store already implies',
+    description: 'Write the links every saved row and ticket already names, in pages of up to 1000 rows. Run it with no '
+      + '`after`, then again with the `next` it answers until next is null. A second run adds nothing.',
+    inputSchema: { type: 'object', properties: { after: { type: 'string' }, take: { type: 'integer', minimum: 1, maximum: 1000 } } },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'ticket_check',
+    title: 'What a ticket lacks',
+    description: 'Answer a ticket\'s contract (repo, files a lane may change, what done looks like, the goal it serves), '
+      + 'what it lacks, and which lanes may take it meanwhile. Fill a gap by posting the missing lines in its brief or '
+      + 'steering it to a lane that can finish it.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'The ticket id from list_tickets.' } }, required: ['id'] },
+    annotations: { readOnlyHint: true },
   },
   {
     name: 'close_read',
@@ -970,7 +1029,7 @@ async function unsealedPass(docId: string, data: Record<string, unknown>): Promi
   return null
 }
 
-async function postRows(args: Record<string, unknown>): Promise<ToolResult> {
+async function postRows(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const raw = args.docs
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_ROWS)
     return bad(`post_rows takes docs: one {docId, data} per row, at least one and at most ${MAX_ROWS}`)
@@ -994,8 +1053,14 @@ async function postRows(args: Record<string, unknown>): Promise<ToolResult> {
     writes.push({ collection: 'rows', docId, mode: 'set', data: lifted.data })
   }
   const dry = args.dry === true
-  const result = await sessionWrite(db, writes, dry)
-  return ok({ board: 'council', dry, ...result, pictures })
+  const source = authorStamp(who, byOf(args))
+  const result = await sessionWrite(db, writes, dry, undefined, undefined, source)
+  const edgeErrors = dry ? [] : await edgesAfterWrite(db, writes, result.written, source).catch(() => [])
+  // A look should name the goal it serves (goal or links), so the frontier can find it. Reported, not refused yet.
+  const noGoal = writes.filter(w => isLook(w.docId, w.data as Record<string, unknown>) && !edgesOfRow(w.docId, w.data as Record<string, unknown>).some(e => e.kind === 'serves')).map(w => w.docId)
+  return ok({ board: 'council', dry, ...result, pictures, postedAs: source,
+    ...(edgeErrors.length ? { edgeErrors } : {}),
+    ...(noGoal.length ? { lacksGoal: noGoal, note: 'Give each look `goal` (a LensGoal id from the frontier tool) so it shows on its goal\'s frontier.' } : {}) })
 }
 
 async function readRows(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1005,6 +1070,7 @@ async function readRows(args: Record<string, unknown>): Promise<ToolResult> {
   if (ids.length === 0) return bad('read_rows needs ids: the rows to read')
   const collection = typeof args.collection === 'string' && args.collection.trim() ? args.collection : 'rows'
   const found = await Promise.all(ids.map((id) => latestDoc('council', collection, id)))
+  const sources = await Promise.all(ids.map((id) => latestSource('council', collection, id)))
   const docs = Object.fromEntries(ids.map((id, i) => [id, found[i]]))
   // An id that holds nothing may be a near miss, so offer the closest documents instead of a bare null.
   const missing = ids.filter((_, i) => found[i] === null)
@@ -1017,7 +1083,9 @@ async function readRows(args: Record<string, unknown>): Promise<ToolResult> {
       if (Object.keys(named).length > 0) didYouMean = named
     } catch { /* suggestions are a courtesy; the read itself stands */ }
   }
-  return ok({ board: 'council', collection, docs, ...(didYouMean ? { didYouMean } : {}) })
+  // Who wrote each latest save: `board` is his own page; `mcp:...` is a board-server write, an agent's hand.
+  const postedVia = Object.fromEntries(ids.map((id, i) => [id, sources[i]]))
+  return ok({ board: 'council', collection, docs, postedVia, ...(didYouMean ? { didYouMean } : {}) })
 }
 
 async function findRecords(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1165,7 +1233,7 @@ async function listPicturesTool(args: Record<string, unknown>): Promise<ToolResu
   return ok({ pictures: await listPictures(round) })
 }
 
-async function postBoardDocs(args: Record<string, unknown>): Promise<ToolResult> {
+async function postBoardDocs(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const raw = args.docs
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_DOCS)
     return bad(`post_board_docs takes docs, at least one and at most ${MAX_DOCS}`)
@@ -1183,16 +1251,27 @@ async function postBoardDocs(args: Record<string, unknown>): Promise<ToolResult>
     writes.push(mode ? { collection, docId, mode, data } : { collection, docId, data })
   }
   const dry = args.dry === true
-  const result = await sessionWrite(db, writes, dry)
-  return ok({ board: 'council', dry, ...result })
+  const source = authorStamp(who, byOf(args))
+  const result = await sessionWrite(db, writes, dry, undefined, undefined, source)
+  const edgeErrors = dry ? [] : await edgesAfterWrite(db, writes, result.written, source).catch(() => [])
+  return ok({ board: 'council', dry, ...result, postedAs: source, ...(edgeErrors.length ? { edgeErrors } : {}) })
 }
 
 async function listTickets(args: Record<string, unknown>): Promise<ToolResult> {
   const lane = typeof args.lane === 'string' && args.lane ? args.lane : undefined
   const state = typeof args.state === 'string' && args.state ? args.state : undefined
   const tickets = await db.workTicket.findMany({ where: { AND: [{ lane, state }, { lane: { not: EXECUTION_LANE } }] }, orderBy: { createdAt: 'desc' }, take: 100,
-    select: { id: true, title: true, lane: true, lanes: true, state: true, claimedBy: true, attempts: true, result: true, createdAt: true } })
-  return ok({ board: 'council', tickets })
+    select: { id: true, title: true, brief: true, basis: true, lane: true, lanes: true, state: true, claimedBy: true, attempts: true, result: true, createdAt: true } })
+  return ok({ board: 'council', tickets: tickets.map(({ brief, basis, ...t }) => ({ ...t, lacks: contractGaps(contractOf(basis, brief)) })) })
+}
+
+async function ticketCheck(args: Record<string, unknown>): Promise<ToolResult> {
+  if (typeof args.id !== 'string' || !args.id.trim()) return bad('ticket_check needs id')
+  const t = await db.workTicket.findUnique({ where: { id: args.id.trim() } })
+  if (!t || t.lane === EXECUTION_LANE) return bad(`No ticket ${args.id}`)
+  const contract = contractOf(t.basis, t.brief)
+  return ok({ board: 'council', ticket: { id: t.id, title: t.title, state: t.state, lane: t.lane, lanes: t.lanes },
+    contract, lacks: contractGaps(contract), line: contractLine(contract) })
 }
 
 async function steerTool(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1376,9 +1455,9 @@ async function putContentTool(args: Record<string, unknown>): Promise<ToolResult
   } catch (e) { return bad(errText(e)) }
 }
 
-async function postTicketTool(args: Record<string, unknown>): Promise<ToolResult> {
+async function postTicketTool(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   try {
-    const r = await postChatTicket(db, args)
+    const r = await postChatTicket(db, { ...args, postedAs: authorStamp(who, byOf(args)) })
     return r.ok ? ok({ board: 'council', ticket: { id: r.id, lane: r.lane, state: r.state } }) : bad(r.error)
   } catch (e) { return bad(errText(e)) }
 }
@@ -1449,7 +1528,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (BOX_TOOLS.some(t=>t.name===name)) {
     try { return ok(await executionTool(db,who,name,args)) } catch { return bad('Execution request refused') }
   }
-  if (name === 'post_rows') return postRows(args)
+  if (name === 'post_rows') return postRows(args, who)
   if (name === 'search_research') return searchResearch(args)
   if (name === 'list_research_references') return listResearchImages(args)
   if (name === 'read_research_model') return readResearchModel(args)
@@ -1467,8 +1546,28 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'put_picture') return putPicture(args)
   if (name === 'read_picture') return readPicture(args)
   if (name === 'list_pictures') return listPicturesTool(args)
-  if (name === 'post_board_docs') return postBoardDocs(args)
+  if (name === 'post_board_docs') return postBoardDocs(args, who)
   if (name === 'list_tickets') return listTickets(args)
+  if (name === 'ticket_check') return ticketCheck(args)
+  if (name === 'graph_neighbors') {
+    if (typeof args.node !== 'string' || !args.node.trim()) return bad('graph_neighbors needs node')
+    const dir = args.direction === 'out' || args.direction === 'in' ? args.direction : 'both'
+    const links = await neighbours(args.node, { direction: dir, kind: typeof args.kind === 'string' ? args.kind : undefined,
+      limit: typeof args.limit === 'number' ? args.limit : undefined })
+    return ok({ board: 'council', node: args.node, links })
+  }
+  if (name === 'frontier') {
+    try {
+      if (typeof args.goal !== 'string' || !args.goal.trim()) return ok({ board: 'council', goals: await listGoals() })
+      return ok({ board: 'council', ...(await goalFrontier(args.goal, typeof args.limit === 'number' ? args.limit : 15)) })
+    } catch (e) { return bad(errText(e)) }
+  }
+  if (name === 'graph_backfill') {
+    try {
+      return ok({ board: 'council', ...(await backfillEdges(db, { after: typeof args.after === 'string' ? args.after : undefined,
+        take: typeof args.take === 'number' ? args.take : undefined })) })
+    } catch (e) { return bad(errText(e)) }
+  }
   if (name === 'steer_ticket') return steerTool(args)
   if (name === 'farm_world_change' || name === 'farm_world_read') return farmWorldTool(name, args)
   if (name === 'close_ticket') return closeTool(args)
@@ -1530,7 +1629,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name.startsWith('greybox_')) return (await callFoundryTool(name, args)) ?? bad(`unknown tool: ${name}`)
   if (name === 'put_live_files') return putLiveFiles(args)
   if (name === 'put_content') return putContentTool(args)
-  if (name === 'post_ticket') return postTicketTool(args)
+  if (name === 'post_ticket') return postTicketTool(args, who)
   if (name === 'read_live_file') return readLiveFileTool(args)
   if (name === 'list_live_files') {
     const game = typeof args.game === 'string' && args.game.trim() ? args.game.trim() : undefined
