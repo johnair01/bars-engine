@@ -4,7 +4,7 @@ vi.mock('server-only', () => ({}))
 const db = vi.hoisted(() => ({ $queryRaw: vi.fn(), boardSave: { findMany: vi.fn() } }))
 vi.mock('@/lib/db', () => ({ db }))
 
-import { batchIds, latestDocs, readableHeads } from '../store'
+import { batchIds, findDocs, latestDocs, readableHeads } from '../store'
 
 describe('batchIds', () => {
   it('keeps each batch under the byte cap and the row cap', () => {
@@ -40,5 +40,20 @@ describe('latestDocs', () => {
     const docs = await latestDocs('council')
     expect(db.boardSave.findMany).toHaveBeenCalledTimes(4)
     expect(docs).toEqual({ picks: { 'd-s1': { id: 's1' }, 'd-s2': { id: 's2' }, 'd-s3': { id: 's3' } }, steps: { 'd-s4': { id: 's4' } } })
+  })
+})
+
+describe('findDocs', () => {
+  it('filters in the database, reads heads without bodies, then bodies in batches of 200', async () => {
+    db.$queryRaw.mockReset()
+    const heads = Array.from({ length: 450 }, (_, i) => ({ id: `s${i}`, docId: `d${i}`, title: `Sit ${i}`, path: null, kind: 'research', status: 'draft', receivedAt: new Date(i) }))
+    db.$queryRaw.mockResolvedValueOnce(heads)
+    db.$queryRaw.mockImplementation(async () => [])
+    const hits = await findDocs('council', 'records', { query: 'sit', limit: 5 })
+    expect(db.$queryRaw).toHaveBeenCalledTimes(1 + 3) // heads, then 200 + 200 + 50 bodies
+    const first = db.$queryRaw.mock.calls[0][0]
+    expect(first.sql).toContain('ILIKE')
+    expect(first.sql.split('FROM (')[0]).not.toContain('body')
+    expect(hits).toHaveLength(5)
   })
 })

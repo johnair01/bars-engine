@@ -1,6 +1,7 @@
 import 'server-only'
+import { Prisma } from '@prisma/client'
 import { db } from '@/lib/db'
-import { BODY_HEAD_CHARS, matchDocs, type DocHead, type DocMatch } from '@/lib/board/find-docs'
+import { BODY_HEAD_CHARS, matchDocs, words, type DocHead, type DocMatch } from '@/lib/board/find-docs'
 
 export type Docs = Record<string, Record<string, Record<string, unknown>>>
 
@@ -71,13 +72,40 @@ export async function latestDoc(board: string, collection: string, docId: string
  */
 export async function findDocs(board: string, collection: string,
   opts: { query?: string; kind?: string; status?: string; limit?: number } = {}): Promise<DocMatch[]> {
-  const heads = await db.$queryRaw<DocHead[]>`
-    SELECT DISTINCT ON (doc_id) doc_id AS "docId", data->>'title' AS title, data->>'path' AS path,
-      data->>'kind' AS kind, data->>'status' AS status, left(data->>'body', ${BODY_HEAD_CHARS}::int) AS body,
-      received_at AS "receivedAt"
-    FROM board_saves WHERE board = ${board} AND collection = ${collection}
-    ORDER BY doc_id, received_at DESC, id DESC`
-  return matchDocs(heads, opts)
+  // Pass 1 filters in the database and answers heads WITHOUT the body: the old single query sent the first 4,000
+  // characters of every document in the collection (6.24 MB on 2026-12-07) and Prisma Accelerate refused it (P6009).
+  // Query words become ILIKE tests (a word is letters and digits, so a substring hit is always inside a word, the same
+  // test matchDocs makes), and kind and status filter on the latest version of each document.
+  const tokens = words(opts.query ?? '')
+  const kind = opts.kind?.trim().toLowerCase()
+  const status = opts.status?.trim().toLowerCase()
+  const conds: Prisma.Sql[] = []
+  if (kind) conds.push(Prisma.sql`lower(coalesce(kind, '')) = ${kind}`)
+  if (status) conds.push(Prisma.sql`lower(coalesce(status, '')) = ${status}`)
+  for (const t of tokens) {
+    const like = `%${t}%`
+    conds.push(Prisma.sql`(doc_id ILIKE ${like} OR title ILIKE ${like} OR path ILIKE ${like} OR body ILIKE ${like})`)
+  }
+  const where = conds.length ? Prisma.sql`WHERE ${Prisma.join(conds, ' AND ')}` : Prisma.empty
+  // With no query words the filters alone choose, newest first, so the database can cut to the limit.
+  const cut = tokens.length === 0 ? Prisma.sql`ORDER BY received_at DESC, id DESC LIMIT ${Math.max(1, Math.min(opts.limit ?? 20, 100))}::int` : Prisma.empty
+  const heads = await db.$queryRaw<(Omit<DocHead, 'body'> & { id: string })[]>(Prisma.sql`
+    SELECT id, doc_id AS "docId", title, path, kind, status, received_at AS "receivedAt" FROM (
+      SELECT DISTINCT ON (doc_id) id, doc_id, data->>'title' AS title, data->>'path' AS path,
+        data->>'kind' AS kind, data->>'status' AS status, left(data->>'body', ${BODY_HEAD_CHARS}::int) AS body, received_at
+      FROM board_saves WHERE board = ${board} AND collection = ${collection}
+      ORDER BY doc_id, received_at DESC, id DESC) latest
+    ${where} ${cut}`)
+  // Pass 2 reads the body starts of the survivors only, in batches that stay far under 5 MB.
+  const bodies = new Map<string, string | null>()
+  const BODY_BATCH = 200
+  for (let i = 0; i < heads.length; i += BODY_BATCH) {
+    const ids = heads.slice(i, i + BODY_BATCH).map((h) => h.id)
+    const rows = await db.$queryRaw<{ id: string; body: string | null }[]>(Prisma.sql`
+      SELECT id, left(data->>'body', ${BODY_HEAD_CHARS}::int) AS body FROM board_saves WHERE id IN (${Prisma.join(ids)})`)
+    for (const r of rows) bodies.set(r.id, r.body)
+  }
+  return matchDocs(heads.map(({ id, ...h }) => ({ ...h, body: bodies.get(id) ?? null })), opts)
 }
 
 export async function lastPull(board: string) {
