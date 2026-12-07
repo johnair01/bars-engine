@@ -7,6 +7,8 @@
  * `source: board`, so a save whose source starts with `mcp:` is never his hand.
  */
 
+import { signAgentName } from './agent-name'
+
 export type Author = { via: 'council-token' } | { via: 'oauth'; playerId: string; clientId: string }
 
 /** The client's host, so `https://claude.ai/oauth/...` reads as `claude.ai`; the raw id when it is not a URL. */
@@ -15,9 +17,9 @@ export function clientHost(clientId: string): string {
 }
 
 /** The stamp a save carries: `mcp:oauth:<player>@<client host>` or `mcp:council-token`, then ` by <label>` if given. */
-export function authorStamp(who: Author, by?: string): string {
+export function authorStamp(who: Author, by?: string, secret: string | undefined = process.env.AGENT_NAME_SECRET): string {
   const base = who.via === 'oauth' ? `mcp:oauth:${who.playerId}@${clientHost(who.clientId)}` : 'mcp:council-token'
-  const label = (by ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
+  const label = signAgentName(by ?? '', secret)
   return (label ? `${base} by ${label}` : base).slice(0, 200)
 }
 

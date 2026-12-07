@@ -116,6 +116,7 @@ export default defineConfig({
       'src/lib/board/__tests__/character-rig.test.ts',
       'src/lib/board/__tests__/rows.test.ts',
       'src/lib/board/__tests__/author.test.ts',
+      'src/lib/cred/__tests__/mint.test.ts',
       'src/lib/board/__tests__/edges.test.ts',
       'src/lib/work/__tests__/contract.test.ts',
       'src/lib/board/__tests__/find-docs.test.ts',
