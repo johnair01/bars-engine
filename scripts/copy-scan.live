@@ -1,0 +1,11 @@
+# Live board-store pages a player reads, held to `python3 scripts/copy-scan.py --live`. One game slug per line.
+# The Patreon demo path, in the order a new player meets it (2026-12-07).
+patreon
+patreon-landing
+patreon-demo
+patreon-door
+patreon-village-walk
+# Older Patreon pages still served at /live/; they share the village lines.
+patreon-guide
+patreon-first-quest
+patreon-plant-goal
