@@ -290,6 +290,7 @@ export default defineConfig({
       'src/lib/patreon-demo/__tests__/save.test.ts',
       'src/lib/patreon-demo/__tests__/funnel.test.ts',
       'src/lib/patreon-demo/__tests__/pause.test.ts',
+      'src/lib/founder-gate/__tests__/shared-shelf.test.ts',
       'src/app/api/founder/mark/__tests__/route.test.ts',
       'src/app/api/founder/shared/__tests__/route.test.ts',
       'src/app/api/patreon/goals/__tests__/route.test.ts',
