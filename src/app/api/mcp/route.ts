@@ -1,3 +1,6 @@
+import { compostLivingArchitecture1A } from '@/lib/board/foundry-visual-compost'
+import { reviewedBibleAssociation } from '@/lib/board/foundry-bible-backfill'
+import { registerReviewedStoredReference } from '@/lib/board/foundry-stored-registration'
 /**
  * The Council Board's MCP server (six-faces-council docs/mcp-board.md).
  *
@@ -22,8 +25,12 @@
  */
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { characterRigRefusal } from '@/lib/board/character-rig'
+import { executionGrant, executionTool } from '@/lib/work/execution-access'
+import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
 import { oauthConfigured, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
+import { getContract, listApplicableMoves, getFixture } from '@/lib/cultivation/contract/gateway'
 import { createHash } from 'node:crypto'
 import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
 import { closeTicket, steerTicket } from '@/lib/work/queue'
@@ -49,6 +56,8 @@ import {
   readLoop, refusalLines, statusLines, verifyRound,
 } from '@/lib/board/pipeline'
 import { callSpriteTool, SPRITE_TOOLS } from '@/lib/wa/sprite-tools'
+import { callFoundryTool, FOUNDRY_TOOLS } from '@/lib/mcp/foundry-tools'
+import { callFoundryFileTool, FOUNDRY_FILE_TOOLS } from '@/lib/mcp/foundry-file-tools'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -113,6 +122,12 @@ const ROW_DATA = {
     + '`still`, `image_url`, `files[].src` or `examples[].src` is stored first and the row keeps its link.',
   additionalProperties: true,
 }
+
+const BOX_TOOLS = [
+  {name:'box_capabilities',description:'Read approved Box execution capabilities.',inputSchema:{type:'object',properties:{}},annotations:{readOnlyHint:true}},
+  {name:'box_exec',description:'Submit an approved exact-revision isolated job: Python argv, or a registered job name (see box_capabilities) with a commit and idempotency key.',inputSchema:{type:'object',additionalProperties:false,properties:{job:{type:'string'},repository:{type:'string'},commit:{type:'string'},profile:{type:'string'},argv:{type:'array',items:{type:'string'}},cwd:{type:'string'},timeout:{type:'integer'},idempotencyKey:{type:'string'}},required:['commit','idempotencyKey']},annotations:{readOnlyHint:false}},
+  ...['box_status','box_logs'].map(name=>({name,description:'Read your execution state and terminal receipt.',inputSchema:{type:'object',properties:{jobId:{type:'string'}},required:['jobId']},annotations:{readOnlyHint:true}})),
+]
 
 const TOOLS = [
   {
@@ -196,6 +211,30 @@ const TOOLS = [
       required: ['docId', 'sha'],
     },
     annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'extract_aesthetic_bar',
+    title: 'Extract candidate aesthetic BAR evidence',
+    description: 'Extract a pinned Living Architecture 1A pilot BAR region. Returns provenance and native PNG evidence; no writes or approval.',
+    inputSchema: {
+      type: 'object',
+      properties: { barId: { type: 'string', maxLength: 80 } },
+      required: ['barId'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+  },
+  {
+    name: 'register_existing_bible_reference',
+    title: 'Register an existing reviewed Bible original',
+    description: 'Resolve one known Bible sheet from the pinned migration inventory. Defaults to dry run; false registers through the private Foundry evidence service. Requires Council write authority. No arbitrary source or approval arguments.',
+    inputSchema: {
+      type: 'object',
+      properties: { sheetId: { type: 'string' }, dryRun: { type: 'boolean', default: true } },
+      required: ['sheetId'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
     name: 'publish_research_image',
@@ -469,13 +508,13 @@ const TOOLS = [
     name: 'steer_ticket',
     title: 'Steer a ticket to another lane',
     description: 'The same move as the harbour page\'s lantern drag (POST /api/work/:id/steer), written to the store at '
-      + 'once: send a ready or held ticket to the lane `lane` (claude, freebuff, deepai), or pass `hold` to hold it back. '
+      + 'once: send a ready or held ticket to the lane `lane` (claude, freebuff, deepai, zo, calrunian), or pass `hold` to hold it back. '
       + 'A claimed ticket is its crew\'s and is refused, and so is a lane whose lamp is out: hold the ticket or send it '
       + 'to a lit lane.',
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' },
-        lane: { type: 'string', description: 'claude, freebuff, deepai, or hold.' } },
+        lane: { type: 'string', description: 'claude, freebuff, deepai, zo, calrunian, or hold. A steer to calrunian makes it the ticket\'s only lane.' } },
       required: ['id', 'lane'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -665,6 +704,39 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   {
+    name: 'get_bar_cultivation_contract',
+    title: 'The shared BAR cultivation contract',
+    description: 'Answer the shared BAR cultivation contract: the six unpacking questions, the five elements with their '
+      + 'satisfied and dissatisfied names, the emotional logic of each, the six reservations, the operations (plant, tend, '
+      + 'choose a move, practice, confirm), the four outcomes and the fifteen moves. Read only; no player data.',
+    inputSchema: { type: 'object', properties: {} },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'list_applicable_bar_moves',
+    title: 'Moves for what a player feels and wants',
+    description: 'List the Emotional Alchemy moves that start in an element the player feels now and land in one they '
+      + 'want, in the contract\'s order, with each move\'s practice question, and name the wanted elements no single move reaches.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        current: { type: 'array', items: { type: 'string' }, description: 'Elements felt now, e.g. ["metal","water","fire"].' },
+        desired: { type: 'array', items: { type: 'string' }, description: 'Elements wanted, e.g. ["fire","wood"].' },
+        learned: { type: 'array', items: { type: 'string' }, description: 'Optional: only these move ids.' },
+      },
+      required: ['current', 'desired'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'get_cultivation_fixture',
+    title: 'The Workshop golden fixture',
+    description: 'Answer the sanitized Workshop fixture: its events from planting to the player\'s confirm, and the '
+      + 'public result for each of the four outcomes. Read only.',
+    inputSchema: { type: 'object', properties: {} },
+    annotations: { readOnlyHint: true },
+  },
+  {
     name: 'shaman_intake',
     title: 'The Shaman reads a doubt',
     description: 'Give the doubt in the player\'s own words. The Shaman answers what is moving underneath it and one '
@@ -783,6 +855,8 @@ const TOOLS = [
   },
   ...LOOK_TOOLS,
   ...SPRITE_TOOLS,
+  ...FOUNDRY_TOOLS,
+  ...FOUNDRY_FILE_TOOLS,
 ]
 
 type Principal = { via: 'council-token' } | { via: 'oauth'; playerId: string; clientId: string; scope: typeof SCOPE | typeof SCOPE_READ }
@@ -930,6 +1004,8 @@ async function postRows(args: Record<string, unknown>): Promise<ToolResult> {
       return bad(`${docId}: data is the row itself, an object with kind, pass and its list's fields`)
     const unsealed = await unsealedPass(docId, data as Record<string, unknown>)
     if (unsealed) return bad(unsealed)
+    const offSkeleton = characterRigRefusal(docId, data as Record<string, unknown>)
+    if (offSkeleton) return bad(offSkeleton)
     const lifted = await liftInlinePictures(data, { maker: 'mcp' })
     if (lifted.error) return bad(`${docId}: ${lifted.error}`)
     pictures.push(...lifted.pictures)
@@ -1008,6 +1084,17 @@ async function listResearchImages(args: Record<string, unknown>): Promise<ToolRe
   const { limit, offset } = researchPage(args)
   const matches = await listResearchReferences(args.researchId, limit + 1, offset)
   return ok({ references: matches.slice(0, limit), nextOffset: matches.length > limit ? offset + limit : null })
+}
+
+async function registerExistingBibleReference(args: Record<string, unknown>): Promise<ToolResult> {
+  if (Object.keys(args).some(k => k !== 'sheetId' && k !== 'dryRun') ||
+      typeof args.sheetId !== 'string' ||
+      (args.dryRun !== undefined && typeof args.dryRun !== 'boolean')) return bad('Supply a reviewed sheet ID and optional boolean dryRun.')
+  try {
+    return ok(await registerReviewedStoredReference(reviewedBibleAssociation(args.sheetId), args.dryRun !== false))
+  } catch (error) {
+    return bad(error instanceof Error ? error.message : 'Stored reference registration refused.')
+  }
 }
 
 async function publishResearchImage(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1121,7 +1208,7 @@ async function postBoardDocs(args: Record<string, unknown>): Promise<ToolResult>
 async function listTickets(args: Record<string, unknown>): Promise<ToolResult> {
   const lane = typeof args.lane === 'string' && args.lane ? args.lane : undefined
   const state = typeof args.state === 'string' && args.state ? args.state : undefined
-  const tickets = await db.workTicket.findMany({ where: { lane, state }, orderBy: { createdAt: 'desc' }, take: 100,
+  const tickets = await db.workTicket.findMany({ where: { AND: [{ lane, state }, { lane: { not: EXECUTION_LANE } }] }, orderBy: { createdAt: 'desc' }, take: 100,
     select: { id: true, title: true, lane: true, lanes: true, state: true, claimedBy: true, attempts: true, result: true, createdAt: true } })
   return ok({ board: 'council', tickets })
 }
@@ -1379,10 +1466,21 @@ const LEGACY_TOOL_NAMES: Record<string, string> = {
 
 async function callTool(rawName: string, args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const name = LEGACY_TOOL_NAMES[rawName] ?? rawName
+  if (BOX_TOOLS.some(t=>t.name===name)) {
+    try { return ok(await executionTool(db,who,name,args)) } catch { return bad('Execution request refused') }
+  }
   if (name === 'post_rows') return postRows(args)
   if (name === 'search_research') return searchResearch(args)
   if (name === 'list_research_references') return listResearchImages(args)
   if (name === 'read_research_model') return readResearchModel(args)
+  if (name === 'extract_aesthetic_bar') {
+    if (typeof args.barId !== 'string' || Object.keys(args).some(key => key !== 'barId')) return bad('Expected only a pilot BAR ID.')
+    try {
+      const result = await compostLivingArchitecture1A(args.barId)
+      return { content: [text(result.receipt), pictureContent(result.bytes, 'image/png')], isError: false }
+    } catch { return bad('Pilot BAR extraction refused or source verification failed.') }
+  }
+  if (name === 'register_existing_bible_reference') return registerExistingBibleReference(args)
   if (name === 'publish_research_image') return publishResearchImage(args)
   if (name === 'read_rows') return readRows(args)
   if (name === 'find_records') return findRecords(args)
@@ -1439,9 +1537,17 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'mechanic_eval') return mechanicEval(args)
   if (name === 'faces_lens') return facesLens(args)
   if (name === 'shaman_intake') return shamanIntake(args)
+  if (name === 'get_bar_cultivation_contract') return ok(getContract())
+  if (name === 'list_applicable_bar_moves') {
+    const r = listApplicableMoves(args)
+    return 'error' in r ? bad(r.error as string) : ok(r)
+  }
+  if (name === 'get_cultivation_fixture') return ok(getFixture())
   // The character manufacturing's three: the parts a character is built from, one part's own sheet, and one composition.
   if (name === 'list_sprite_parts' || name === 'read_sprite_part' || name === 'compose_sprite')
     return (await callSpriteTool(name, args)) ?? bad(`unknown tool: ${name}`)
+  if (name.startsWith('foundry_file_')) return (await callFoundryFileTool(name, args)) ?? bad(`unknown tool: ${name}`)
+  if (name.startsWith('greybox_')) return (await callFoundryTool(name, args)) ?? bad(`unknown tool: ${name}`)
   if (name === 'put_live_files') return putLiveFiles(args)
   if (name === 'put_content') return putContentTool(args)
   if (name === 'post_ticket') return postTicketTool(args)
@@ -1462,7 +1568,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       signedInVia: who.via,
       ...(who.via === 'oauth' ? { player: who.playerId, client: who.clientId, scope: who.scope } : {}),
       deployment: process.env.VERCEL_DEPLOYMENT_ID ?? null,
-      tools: TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)).map((t) => t.name),
+      tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(executionGrant(who) ? BOX_TOOLS : [])].map((t) => t.name),
       protocols: [...MODERN_VERSIONS, ...PROTOCOL_VERSIONS],
       skills: [...SERVED],
     })
@@ -1570,7 +1676,7 @@ export async function POST(req: NextRequest) {
     case 'ping': // removed in 2026-07-28; kept for older clients
       return rpcResult(id, {})
     case 'tools/list':
-      return rpcResult(id, { tools: TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...CACHE })
+      return rpcResult(id, { tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(executionGrant(who) ? BOX_TOOLS : [])], cacheScope: 'private', ttlMs: 0 })
     case 'tools/call': {
       const rawName = params.name
       const name = typeof rawName === 'string' ? rawName : ''

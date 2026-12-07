@@ -21,6 +21,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { isBoardOwner } from '@/lib/board/owner'
 import { councilCaller, isLane, laneCaller } from '@/lib/work/lanes'
+import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { consumeManifest, readManifest, verifyManifest } from '@/lib/work/manifests'
 
 export const dynamic = 'force-dynamic'
@@ -36,7 +37,7 @@ async function holder(id: string) {
 export async function GET(req: NextRequest, { params }: Context) {
   const { id } = await params
   const t = await holder(id)
-  if (!t) return NextResponse.json({ error: 'No such ticket' }, { status: 404, headers: NO_STORE })
+  if (!t || t.lane === EXECUTION_LANE) return NextResponse.json({ error: 'No such ticket' }, { status: 404, headers: NO_STORE })
   const who = isLane(t.lane) ? laneCaller(req, t.lane) : null
   if (!who && !councilCaller(req) && !(await isBoardOwner()))
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE })
@@ -55,7 +56,7 @@ export async function GET(req: NextRequest, { params }: Context) {
 export async function POST(req: NextRequest, { params }: Context) {
   const { id } = await params
   const t = await holder(id)
-  if (!t) return NextResponse.json({ error: 'No such ticket' }, { status: 404, headers: NO_STORE })
+  if (!t || t.lane === EXECUTION_LANE) return NextResponse.json({ error: 'No such ticket' }, { status: 404, headers: NO_STORE })
   const who = isLane(t.lane) ? laneCaller(req, t.lane) : null
   const owner = !who && (await isBoardOwner())
   if (!who && !owner) return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE })

@@ -23,7 +23,7 @@ export { LINES, SENSATIONS, readBack, entryLine, stoneLine, TEAM, endLine, CLIMB
 const ORDER = ['shaman', 'challenger', 'regent', 'architect', 'diplomat', 'sage']; // layout.js COURTS order
 
 const CSS = `
-.tw-card{box-sizing:border-box;position:fixed;left:50%;transform:translateX(-50%);top:calc(12px + env(safe-area-inset-top,0px));z-index:60;width:min(92vw,440px);display:grid;gap:10px;padding:14px 16px;border-radius:16px;background:rgba(18,14,24,.9);color:#f6ecdc;box-shadow:0 10px 30px rgba(0,0,0,.45);font:400 16px/1.45 var(--ui-body,system-ui,sans-serif)}
+.tw-card{box-sizing:border-box;position:fixed;left:50%;transform:translateX(-50%);top:calc(134px + env(safe-area-inset-top,0px));max-height:calc(100dvh - 134px - 24px - env(safe-area-inset-top,0px));overflow-y:auto;overscroll-behavior:contain;z-index:60;width:min(92vw,440px);display:grid;gap:10px;padding:14px 16px;border-radius:16px;background:rgba(18,14,24,.9);color:#f6ecdc;box-shadow:0 10px 30px rgba(0,0,0,.45);font:400 16px/1.45 var(--ui-body,system-ui,sans-serif)}
 .tw-card[hidden]{display:none}
 .tw-card b{font:400 22px/1.2 var(--ui-display,Georgia,serif)}
 .tw-card p{margin:0}

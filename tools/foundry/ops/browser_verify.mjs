@@ -28,6 +28,7 @@ import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { validateManifest, assertionName, VIEWPORTS, LIMITS } from './lib/manifest.mjs'
 import { buildReceipt, sealReceipt, sha256Hex } from './lib/receipt.mjs'
+import { localSessionCookieValue } from '../../../scripts/local/session-cookie.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..', '..')
 const OPS = path.join(ROOT, 'tools', 'foundry', 'ops')
@@ -295,7 +296,7 @@ try {
       const origin = new URL(base)
       await context.addCookies([{
         name: 'bars_player_id',
-        value: account.playerId,
+        value: localSessionCookieValue(account.playerId, base),
         domain: origin.hostname,
         path: '/',
         sameSite: 'Lax',

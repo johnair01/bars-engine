@@ -36,7 +36,7 @@ function fakeDb(tickets: Record<string, unknown>[], lanes: { lane: string; dry: 
   } as never
 }
 
-const draft = { sourceKey: 'council/questions/a@A', title: 't', brief: 'b', basis: { rows: ['a'], answer: 'A', label: 'A', steer: '', savedAt: '' }, lanes: ['claude', 'freebuff'] as ('claude' | 'freebuff')[] }
+const draft = { sourceKey: 'council/questions/a@A', title: 't', brief: 'b', basis: { rows: [], answer: 'A', label: 'A', steer: '', savedAt: '' }, lanes: ['claude', 'freebuff'] as ('claude' | 'freebuff')[] }
 
 describe('the queue', () => {
   it('pushes into the first lit lane, once per answer, and never into Freebuff by itself', async () => {
@@ -122,6 +122,13 @@ describe('the queue', () => {
       expect(r.ok).toBe(true)
       expect(tickets[0]).toMatchObject({ lane: 'freebuff', state: 'ready', lanes: ['freebuff', 'claude'], leaseUntil: null })
       expect((tickets[0].basis as unknown as { steered: { from: string; by: string } }).steered).toMatchObject({ from: 'claude', by: 'owner' })
+    })
+    it('makes calrunian the only lane on a steer to it, and a later steer lifts that', async () => {
+      const tickets = ready()
+      expect((await steerTicket(fakeDb(tickets), 'a', 'calrunian', 'mcp')).ok).toBe(true)
+      expect(tickets[0]).toMatchObject({ lane: 'calrunian', state: 'ready', lanes: ['calrunian'] })
+      await steerTicket(fakeDb(tickets), 'a', 'claude', 'owner')
+      expect(tickets[0]).toMatchObject({ lane: 'claude', lanes: ['claude', 'calrunian'] })
     })
     it('adds a lane the ticket did not list', async () => {
       const tickets = ready()
@@ -245,14 +252,14 @@ describe('the ceiling', () => {
     expect(routeLane(['claude', 'freebuff'], new Set(), {})).toBeNull()
   })
   it('names why it routed: his order while the lane has room, the ceiling otherwise', () => {
-    expect(routeLane(['claude', 'freebuff'], new Set(['claude', 'freebuff']), { claude: 19 }))
+    expect(routeLane(['claude', 'freebuff'], new Set(['claude', 'freebuff', 'deepai']), { claude: 19 }))
       .toEqual({ lane: 'claude', reason: 'order' })
     // Freebuff is not in the order after 2026-12-02: a full Claude lane hands the ticket to the ceiling's shortest lit deck.
-    expect(routeLane(['claude', 'freebuff'], new Set(['claude', 'freebuff']), { claude: 20 }))
+    expect(routeLane(['claude', 'freebuff'], new Set(['claude', 'freebuff', 'deepai']), { claude: 20 }))
       .toEqual({ lane: 'deepai', reason: 'ceiling' })
-    expect(routeLane(['claude', 'freebuff'], new Set(['claude', 'freebuff']), { claude: 20, freebuff: 24 }))
+    expect(routeLane(['claude', 'freebuff'], new Set(['claude', 'freebuff', 'deepai']), { claude: 20, freebuff: 24 }))
       .toEqual({ lane: 'deepai', reason: 'ceiling' })
-    expect(routeLane(['claude', 'freebuff'], new Set(['claude', 'freebuff']), { claude: 41, freebuff: 25 }))
+    expect(routeLane(['claude', 'freebuff'], new Set(['claude', 'freebuff', 'deepai']), { claude: 41, freebuff: 25 }))
       .toEqual({ lane: 'deepai', reason: 'ceiling' })
   })
 })

@@ -14,6 +14,7 @@
  */
 import { createHash } from 'node:crypto'
 import type { Prisma, PrismaClient } from '@prisma/client'
+import { EXECUTION_LANE } from './execution-fence'
 
 type Db = PrismaClient | Prisma.TransactionClient
 
@@ -141,8 +142,8 @@ const digestOf = (m: InheritanceManifest) => manifestDigest(m)
 export async function bindManifest(db: Db, id: string, raw: unknown, by: string, now = new Date()): Promise<ManifestResult> {
   const parsed = manifestOf(raw)
   if (!parsed.ok) return { ok: false, status: 400, error: parsed.error }
-  const t = await db.workTicket.findUnique({ where: { id }, select: { state: true, basis: true } })
-  if (!t) return { ok: false, status: 404, error: 'No such ticket' }
+  const t = await db.workTicket.findUnique({ where: { id }, select: { state: true, basis: true, lane: true } })
+  if (!t || t.lane === EXECUTION_LANE) return { ok: false, status: 404, error: 'No such ticket' }
   const had = readManifest(t.basis)
   const digest = digestOf(parsed.manifest)
   if (had) {
@@ -175,8 +176,8 @@ export async function bindManifest(db: Db, id: string, raw: unknown, by: string,
 export async function consumeManifest(db: Db, id: string, raw: unknown, by: string, now = new Date()): Promise<ManifestResult> {
   const parsed = readingOf(raw)
   if (!parsed.ok) return { ok: false, status: 400, error: parsed.error }
-  const t = await db.workTicket.findUnique({ where: { id }, select: { state: true, basis: true, claimedBy: true } })
-  if (!t) return { ok: false, status: 404, error: 'No such ticket' }
+  const t = await db.workTicket.findUnique({ where: { id }, select: { state: true, basis: true, claimedBy: true, lane: true } })
+  if (!t || t.lane === EXECUTION_LANE) return { ok: false, status: 404, error: 'No such ticket' }
   const m = readManifest(t.basis)
   if (!m) return { ok: false, status: 409, error: 'The ticket inherits no manifest: there is nothing to read' }
   if (t.state !== 'claimed') {
@@ -217,8 +218,8 @@ export async function consumeManifest(db: Db, id: string, raw: unknown, by: stri
 export async function verifyManifest(db: Db, id: string, raw: unknown, by: string, now = new Date()): Promise<ManifestResult> {
   const parsed = readingOf(raw)
   if (!parsed.ok) return { ok: false, status: 400, error: parsed.error }
-  const t = await db.workTicket.findUnique({ where: { id }, select: { state: true, basis: true } })
-  if (!t) return { ok: false, status: 404, error: 'No such ticket' }
+  const t = await db.workTicket.findUnique({ where: { id }, select: { state: true, basis: true, lane: true } })
+  if (!t || t.lane === EXECUTION_LANE) return { ok: false, status: 404, error: 'No such ticket' }
   const m = readManifest(t.basis)
   if (!m) return { ok: false, status: 409, error: 'The ticket inherits no manifest: there is no outcome to verify' }
   if (!m.consumed) {

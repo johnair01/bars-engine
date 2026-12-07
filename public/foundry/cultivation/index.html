@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shared Cultivation: harness</title>
+<!-- Second adapter for Promotion 001: a bare harness that mounts the same card and the same core as First Tree.
+     No world, no ledger. It proves the core is not First Tree's. Simulated coins only; nothing touches a wallet. -->
+<style>body{margin:0;background:#cfd8d4;font:15px system-ui,sans-serif}main{max-width:560px;margin:0 auto;padding:10px 12px 28px}
+h1{font-size:1.1rem;margin:4px 0}#log{font-size:.8rem;background:#2b2118;color:#f6eedb;border-radius:12px;padding:8px 12px;margin-top:10px;word-break:break-all}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}button.t{min-height:44px;border-radius:22px;border:2px solid #2b2118;background:#f6eedb;font:inherit;font-weight:700;padding:0 14px}</style></head><body><main>
+<h1>Shared Cultivation · harness</h1>
+<div class="bar"><button class="t" id="new">New creation</button><button class="t" id="child">Add a child creation</button><button class="t" id="reload">Reload from save</button><button class="t" id="reset">Start over</button></div>
+<div id="root"></div>
+<div id="log" role="status" aria-live="polite"></div>
+<p style="font-size:.8rem;opacity:.75">Fixture only. Experimental practices are marked and are not canon. Coins are simulated links; no wallet is read or written.</p>
+</main>
+<script type="module">
+import * as C from './core.js'
+import { mount } from './ui.js'
+const ME = 'fixture-player', KEY = 'shared-cultivation-harness-v1', $ = (id) => document.getElementById(id)
+const table = await (await fetch('/calrunia/move-table.json')).json()
+let store; try { store = C.load(localStorage.getItem(KEY), ME) } catch { store = C.newStore({ ownerId: ME, moveTable: table }) }
+let cur = Object.keys(store.creations)[0] || null, n = 0
+const setStore = (s) => { store = s; try { localStorage.setItem(KEY, C.save(s)) } catch {} log() }
+const log = () => { const v = C.publicView(store); $('log').textContent = `rev ${v.rev} · creations ${v.creations.length} · BARs ${Object.keys(store.bars).length} · simulated coins ${v.simulatedMints.length} · parent status ${v.creations[0]?.status ?? '-'}` }
+function remount() { $('root').replaceChildren(); const r = document.createElement('div'); $('root').append(r); if (cur) mount(r, { actor: ME, getStore: () => store, setStore, creationId: cur, certify: null }); log() }
+const make = (title, parentId) => { const r = C.createCreation(store, ME, { title, parentId }, `c${Date.now()}-${++n}`); if (r.ok) { setStore(r.store); cur = r.id; remount() } }
+$('new').onclick = () => make('Share my creation with the circle', null)
+$('child').onclick = () => { if (cur) make('Send the invitation', Object.values(store.creations).find((c) => !c.parentId)?.id || cur) }
+$('reload').onclick = () => { try { store = C.load(localStorage.getItem(KEY), ME); cur = Object.keys(store.creations).slice(-1)[0] || null; remount() } catch { $('log').textContent = 'Nothing saved yet' } }
+$('reset').onclick = () => { store = C.newStore({ ownerId: ME, moveTable: table }); cur = null; setStore(store); remount() }
+remount()
+</script></body></html>
