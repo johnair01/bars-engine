@@ -85,30 +85,73 @@ export async function findDocs(board: string, collection: string,
 }
 
 /** findDocs with a keyset cursor (received_at, id) and a response byte budget: a result too big is cut and says
- * `truncated` (with `next` to continue) instead of failing with P6009. */
+ * `truncated` (with `next` to continue) instead of failing with P6009. It reads `board_doc_heads`, the small
+ * latest-version row of each document, so a search never loads whole JSON documents; if that table is missing or
+ * errors (migration not applied, a bad trigger), it falls back to reading board_saves directly, so search degrades
+ * rather than fails. */
 export async function findDocsPage(board: string, collection: string,
   opts: { query?: string; kind?: string; status?: string; limit?: number; cursor?: string } = {}):
   Promise<{ hits: DocMatch[]; truncated: boolean; next: string | null }> {
-  // Pass 1 filters in the database and answers heads WITHOUT the body: the old single query sent the first 4,000
-  // characters of every document in the collection (6.24 MB on 2026-12-07) and Prisma Accelerate refused it (P6009).
-  // Query words become ILIKE tests (a word is letters and digits, so a substring hit is always inside a word, the same
-  // test matchDocs makes), and kind and status filter on the latest version of each document.
+  try {
+    return await findDocsFromHeads(board, collection, opts)
+  } catch (e) {
+    console.warn(`[board-read] find_records fell back to board_saves: ${e instanceof Error ? e.message.slice(0, 200) : String(e)}`)
+    return findDocsFromSaves(board, collection, opts)
+  }
+}
+
+type FindOpts = { query?: string; kind?: string; status?: string; limit?: number; cursor?: string }
+
+/** Where-conditions shared by both reads; column names are the same in the heads table and in the saves subquery. */
+function findConds(opts: FindOpts, idCol: Prisma.Sql) {
   const tokens = words(opts.query ?? '')
   const kind = opts.kind?.trim().toLowerCase()
   const status = opts.status?.trim().toLowerCase()
-  const limit = capRows(opts.limit)
   const cur = decodeCursor(opts.cursor)
   const conds: Prisma.Sql[] = []
   if (kind) conds.push(Prisma.sql`lower(coalesce(kind, '')) = ${kind}`)
   if (status) conds.push(Prisma.sql`lower(coalesce(status, '')) = ${status}`)
-  if (cur) conds.push(Prisma.sql`(received_at, id) < (${new Date(cur.at)}::timestamptz, ${cur.id})`)
+  if (cur) conds.push(Prisma.sql`(received_at, ${idCol}) < (${new Date(cur.at)}::timestamp, ${cur.id})`)
   for (const t of tokens) {
     const like = `%${t}%`
     conds.push(Prisma.sql`(doc_id ILIKE ${like} OR title ILIKE ${like} OR path ILIKE ${like} OR body ILIKE ${like})`)
   }
-  const where = conds.length ? Prisma.sql`WHERE ${Prisma.join(conds, ' AND ')}` : Prisma.empty
-  // Newest first on the keyset, and the database always cuts: a page of `limit` when no query words rank the rows, and
-  // at most MATCH_CAP survivors when they do (ranking happens after the read, so it needs the survivors, not a page).
+  return { tokens, conds, where: conds.length ? Prisma.sql`WHERE ${Prisma.join(conds, ' AND ')}` : Prisma.empty }
+}
+
+function finishFind(heads: (DocHead & { id: string })[], tokens: string[], limit: number, opts: FindOpts) {
+  const more = tokens.length === 0 && heads.length > limit
+  const page = more ? heads.slice(0, limit) : heads
+  noteReadBytes('find_records', page.reduce((n, h) => n + Buffer.byteLength(h.body ?? '', 'utf8'), 0))
+  const matched = matchDocs(page.map(({ id, ...h }) => h), { ...opts, limit })
+  const capped = capByBytes(matched)
+  const last = page[page.length - 1]
+  // A ranked answer (query words) is not in keyset order, so only an unranked page continues by cursor.
+  const next = tokens.length === 0 && (more || capped.truncated) && last ? encodeCursor({ at: new Date(last.receivedAt as Date | string).toISOString(), id: last.id }) : null
+  return { hits: capped.rows, truncated: capped.truncated || more, next }
+}
+
+/** One indexed read of the small head rows; the database filters and cuts. */
+async function findDocsFromHeads(board: string, collection: string, opts: FindOpts) {
+  const limit = capRows(opts.limit)
+  const { tokens, where } = findConds(opts, Prisma.sql`save_id`)
+  const take = tokens.length === 0 ? limit + 1 : MATCH_CAP
+  const heads = await db.$queryRaw<(DocHead & { id: string })[]>(Prisma.sql`
+    SELECT save_id AS id, doc_id AS "docId", title, path, kind, status, body, received_at AS "receivedAt" FROM (
+      SELECT save_id, doc_id, title, path, kind, status, body_head AS body, received_at
+      FROM board_doc_heads WHERE board = ${board} AND collection = ${collection}) h
+    ${where} ORDER BY received_at DESC, save_id DESC LIMIT ${take}::int`)
+  return finishFind(heads, tokens, limit, opts)
+}
+
+/** The fallback: the same answer from board_saves itself (slower, detoasts each latest document). */
+async function findDocsFromSaves(board: string, collection: string, opts: FindOpts) {
+  // Pass 1 filters in the database and answers heads WITHOUT the body: the first version of this read sent the first
+  // 4,000 characters of every document in the collection (6.24 MB on 2026-12-07) and Prisma Accelerate refused it
+  // (P6009). Query words become ILIKE tests (a word is letters and digits, so a substring hit is always inside a word,
+  // the same test matchDocs makes), and kind and status filter on the latest version of each document.
+  const limit = capRows(opts.limit)
+  const { tokens, where } = findConds(opts, Prisma.sql`id`)
   const take = tokens.length === 0 ? limit + 1 : MATCH_CAP
   const heads = await db.$queryRaw<(Omit<DocHead, 'body'> & { id: string })[]>(Prisma.sql`
     SELECT id, doc_id AS "docId", title, path, kind, status, received_at AS "receivedAt" FROM (
@@ -117,25 +160,17 @@ export async function findDocsPage(board: string, collection: string,
       FROM board_saves WHERE board = ${board} AND collection = ${collection}
       ORDER BY doc_id, received_at DESC, id DESC) latest
     ${where} ORDER BY received_at DESC, id DESC LIMIT ${take}::int`)
+  // Pass 2 reads the body starts of the survivors only, in batches that stay far under 5 MB.
   const more = tokens.length === 0 && heads.length > limit
   const page = more ? heads.slice(0, limit) : heads
-  // Pass 2 reads the body starts of the survivors only, in batches that stay far under 5 MB.
   const bodies = new Map<string, string | null>()
-  const BODY_BATCH = 200
-  let bytes = 0
-  for (let i = 0; i < page.length; i += BODY_BATCH) {
-    const ids = page.slice(i, i + BODY_BATCH).map((h) => h.id)
+  for (let i = 0; i < page.length; i += 200) {
+    const ids = page.slice(i, i + 200).map((h) => h.id)
     const rows = await db.$queryRaw<{ id: string; body: string | null }[]>(Prisma.sql`
       SELECT id, left(data->>'body', ${BODY_HEAD_CHARS}::int) AS body FROM board_saves WHERE id IN (${Prisma.join(ids)})`)
-    for (const r of rows) { bodies.set(r.id, r.body); bytes += Buffer.byteLength(r.body ?? '', 'utf8') }
+    for (const r of rows) bodies.set(r.id, r.body)
   }
-  noteReadBytes('find_records', bytes)
-  const matched = matchDocs(page.map(({ id, ...h }) => ({ ...h, body: bodies.get(id) ?? null })), { ...opts, limit })
-  const capped = capByBytes(matched)
-  const last = page[page.length - 1]
-  // A ranked answer (query words) is not in keyset order, so only an unranked page continues by cursor.
-  const next = tokens.length === 0 && (more || capped.truncated) && last ? encodeCursor({ at: new Date(last.receivedAt as Date | string).toISOString(), id: last.id }) : null
-  return { hits: capped.rows, truncated: capped.truncated || more, next }
+  return finishFind(heads.map((h) => ({ ...h, body: bodies.get(h.id) ?? null })), tokens, limit, opts)
 }
 
 const MATCH_CAP = 500
