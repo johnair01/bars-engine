@@ -57,3 +57,21 @@ describe('findDocs', () => {
     expect(hits).toHaveLength(5)
   })
 })
+
+describe('findDocs page', () => {
+  it('cuts at limit, answers a cursor, and the query keyset filters on (received_at, id)', async () => {
+    const { findDocsPage } = await import('../store')
+    db.$queryRaw.mockReset()
+    const heads = Array.from({ length: 6 }, (_, i) => ({ id: `s${i}`, docId: `d${i}`, title: null, path: null, kind: 'research', status: null, receivedAt: new Date(1e12 - i * 1000) }))
+    db.$queryRaw.mockResolvedValueOnce(heads)
+    db.$queryRaw.mockImplementation(async () => [])
+    const p = await findDocsPage('council', 'records', { limit: 5 })
+    expect(p.hits).toHaveLength(5)
+    expect(p.truncated).toBe(true)
+    expect(p.next).toBeTruthy()
+    db.$queryRaw.mockReset()
+    db.$queryRaw.mockResolvedValueOnce([])
+    await findDocsPage('council', 'records', { limit: 5, cursor: p.next! })
+    expect(db.$queryRaw.mock.calls[0][0].sql).toContain('(received_at, id) <')
+  })
+})
