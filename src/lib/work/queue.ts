@@ -1,6 +1,8 @@
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { DRY_MS, firstLitLane, isLane, LANES, LANE_WORKERS, CAP_LIVE_MS, FREEBB_LANE, CALRUNIAN_LANE, leaseMs, MAX_DRY_MS, routeLane, ticketKind, kindBars } from './lanes'
 import type { TicketDraft } from './ticket'
+import { writeTicketEdges } from '@/lib/board/edges-write'
+import { CONTRACT_LANES, contractOf, laneTakes, lanesForContract } from './contract'
 import { fileStall } from './stall'
 import { EXECUTION_LANE, quarantineExpiredExecutions } from './execution-fence'
 import { wakeClaudeAfter } from './claude-wake'
@@ -36,7 +38,9 @@ export async function pushTicket(db: Db, t: TicketDraft) {
   const kind = ticketKind(t.title, t.brief, t.basis?.rows ?? [])
   // Picture builds and design questions never enter DeepAI (it timed out on 43 of 48, 2026-11-21); the stored order drops it.
   const order = kindBars(kind).length ? (t.lanes.filter(l => !kindBars(kind).includes(l)).length ? t.lanes.filter(l => !kindBars(kind).includes(l)) : ['claude' as const]) : t.lanes
-  t = { ...t, lanes: order }
+  // A ticket whose contract lacks repo, files or done stays in the lanes that can finish it (contract.ts).
+  // A ticket that names one lane alone is a steer and stays there (the Freebuff steer, 2026-12-02); its gaps still show in ticket_check.
+  t = { ...t, lanes: order.length === 1 ? order : lanesForContract(order, contractOf(t.basis, t.brief)) }
   const fallbackOrder = t.lanes.length === 1 ? t.lanes : t.lanes.filter(l => l !== FREEBB_LANE)
   const lane = routeLane(t.lanes, lit, await laneDepth(db), undefined, kind)?.lane ?? firstLitLane(fallbackOrder, dry)
   const existing = await db.workTicket.findUnique({ where: { sourceKey: t.sourceKey } })
@@ -45,6 +49,7 @@ export async function pushTicket(db: Db, t: TicketDraft) {
     data: { sourceKey: t.sourceKey, title: t.title, brief: t.brief, basis: t.basis as object, lanes: t.lanes, lane,
       ...(t.state === 'held' ? { state: 'held' } : {}) },
   })
+  await writeTicketEdges(db, ticket)
   wakeClaudeAfter(db, ticket, `filed: ${t.sourceKey}`)
   return { ticket, created: true }
 }
@@ -100,6 +105,7 @@ export async function returnLapsed(db: Db, now = new Date()): Promise<number> {
 export async function claimTicket(db: Db, lane: string, by: string, now = new Date(), id?: string): Promise<ClaimedTicket | null> {
   if (lane === EXECUTION_LANE) throw new Error('Use execution-specific claim')
   await returnLapsed(db, now)
+  await rehomeIncomplete(db, lane)
   // A lane holds at most LANE_WORKERS live claims; the settle pass claims only to close, so it is not counted out.
   if (by !== 'settle') {
     const live = await db.workTicket.count({ where: { lane, state: 'claimed', leaseUntil: { gte: now },
@@ -118,6 +124,25 @@ export async function claimTicket(db: Db, lane: string, by: string, now = new Da
     RETURNING "id", "title", "brief", "basis", "lanes", "lane", "claimed_by" AS "claimedBy",
       "lease_until" AS "leaseUntil", "attempts"`
   return rows[0] ?? null
+}
+
+/**
+ * Move ready tickets that a lane without the project's context cannot start (no repo, files or done) into the next lane
+ * in their order that can finish them (Claude when none is left), before that lane claims. Found 2026-12-01: 22 such tickets sat ready in freebuff for up to two weeks, refused
+ * on every wake, while workers reported an empty deck. A ticket keeps its result line so the move is visible.
+ */
+export async function rehomeIncomplete(db: Db, lane: string): Promise<number> {
+  if (!(CONTRACT_LANES as readonly string[]).includes(lane)) return 0
+  const ready = await db.workTicket.findMany({ where: { lane, state: 'ready' }, select: { id: true, brief: true, basis: true, lanes: true }, take: 200 })
+  let moved = 0
+  for (const t of ready) {
+    const c = contractOf(t.basis, t.brief)
+    if (laneTakes(lane, c)) continue
+    const lanes = lanesForContract(t.lanes, c)
+    await db.workTicket.update({ where: { id: t.id }, data: { lane: lanes[0], lanes } })
+    moved++
+  }
+  return moved
 }
 
 type Move = 'heartbeat' | 'done' | 'release' | 'failed'
@@ -150,6 +175,7 @@ export async function closeTicket(db: Db, id: string, result: string, by: string
     ...(pr ? { draft: { url: pr[0], label: `${pr[2]} #${pr[3]}` } } : {}) }
   const ticket = await db.workTicket.update({ where: { id }, data: {
     state: 'done', result, doneAt: now, leaseUntil: null, basis: basis as Prisma.InputJsonValue } })
+  await writeTicketEdges(db, ticket)
   return { ok: true as const, ticket }
 }
 
