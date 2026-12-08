@@ -41,7 +41,7 @@ import { edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
 import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours } from '@/lib/board/edges-db'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
-import { findDocs, findResearch, latestDoc, latestSource, listResearchReferences } from '@/lib/board/store'
+import { findDocs, findResearch, latestDoc, latestSource, listResearchFiles, listResearchReferences } from '@/lib/board/store'
 import type { DocMatch } from '@/lib/board/find-docs'
 import { FoundryInputError, MAX_FOUNDRY_SOURCE_BYTES, MODEL_TYPE, publishFoundryEvidence, verifiedReference }
   from '@/lib/board/foundry-images'
@@ -55,8 +55,9 @@ import {
   isKitText, isText, kitPathError, listKitFiles, listLiveFiles, livePathError, liveUrl, putKitFile, putLiveFile, readKitFile, readLiveFile,
   removeKitFile, removeLiveFile, revertKitFile, revertLiveFile, type KitPutResult, type PutResult,
 } from '@/lib/live/store'
-import { MAX_PICTURE_BYTES, listPictures, liftInlinePictures, readPictureBytes, shaFromUrl, storePicture, type StoredPicture }
+import { MAX_PICTURE_BYTES, listPictures, liftInlinePictures, readPictureBytes, sha256Of, shaFromUrl, storePicture, type StoredPicture }
   from '@/lib/board/picture-store'
+import { referencePictureBytes, ReferenceReadError, resolveReference, viewablePicture } from '@/lib/board/reference-resolver'
 import { listSkills, readSkillFile, skillEntry, parseSkillUri, SERVED } from '@/lib/mcp/skills'
 import { bookQuests, listBooks } from '@/lib/mcp/book-quests'
 import {
@@ -323,18 +324,35 @@ const TOOLS = [
   {
     name: 'read_picture',
     title: 'See a board picture',
-    description: 'Answer one stored picture as image content, by its sha256 or by the row and field that names it, so a '
-      + 'client can look at the frame instead of trusting a link.',
+    description: 'Answer one stored picture as image content, so a client can look at the frame instead of trusting a '
+      + 'link. Give `id` alone: any picture ID the store hands out (foundry-image-, foundry-file- or a board stills URL or '
+      + 'sha). A picture over 3 MB comes back as a smaller WebP view with a note naming the original hash. The older forms, '
+      + 'a sha256, or a row and field, still work. resolve_reference says what an ID is before you read it.',
     inputSchema: {
       type: 'object',
       properties: {
-        namespace: { type: 'string', enum: ['stills', 'private-reference'], description: 'Use private-reference for a Foundry receipt hash.' },
-        sha: { type: 'string', description: 'The sha256, or the board URL that names it.' },
-        docId: { type: 'string', description: 'A row or step ID, or the visual reference ID when namespace is private-reference.' },
+        id: { type: 'string', description: 'Any picture ID: foundry-image-..., foundry-file-..., a stills URL or a still sha256.' },
+        namespace: { type: 'string', enum: ['stills', 'private-reference'], description: 'Optional. Use private-reference for a Foundry receipt hash.' },
+        sha: { type: 'string', description: 'The sha256, or the board URL that names it. Optional with a foundry ID.' },
+        docId: { type: 'string', description: 'A row or step ID, or a foundry-image- or foundry-file- ID.' },
         field: { type: 'string', description: 'The field that holds it, e.g. `still`.' },
         collection: { type: 'string', description: '`rows` unless given.' },
         type: { type: 'string', description: 'The mime type, when the store does not hold one.' },
       },
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'resolve_reference',
+    title: 'Say what a picture or file ID names',
+    description: 'Take any ID or link the store hands out (foundry-image-, foundry-model-, foundry-file-, a board stills '
+      + 'URL or sha256) and answer what it is: kind, title, research, hash, type, size, whether it is a picture, the '
+      + 'links that reach it (public, owner download, Drive) and the exact tool call that answers its bytes. Use it '
+      + 'before a handoff names a file, and whenever a read is refused.',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string', description: 'The ID or link to resolve.' } },
+      required: ['id'],
     },
     annotations: { readOnlyHint: true },
   },
@@ -1214,7 +1232,10 @@ async function listResearchImages(args: Record<string, unknown>): Promise<ToolRe
   if (typeof args.researchId !== 'string' || !args.researchId.trim()) return bad('Supply a research ID.')
   const { limit, offset } = researchPage(args)
   const matches = await listResearchReferences(args.researchId, limit + 1, offset)
-  return ok({ references: matches.slice(0, limit), nextOffset: matches.length > limit ? offset + limit : null })
+  // Files deposited through foundry_file_* belong to the study too; each names the call that answers it.
+  const files = offset === 0 ? await listResearchFiles(args.researchId, 100).catch(() => []) : []
+  const resolved = (await Promise.all(files.map(f => resolveReference(f.id)))).filter(Boolean)
+  return ok({ references: matches.slice(0, limit), nextOffset: matches.length > limit ? offset + limit : null, files: resolved })
 }
 
 async function registerExistingBibleReference(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1265,25 +1286,35 @@ async function readResearchModel(args: Record<string, unknown>): Promise<ToolRes
 
 async function readPicture(args: Record<string, unknown>): Promise<ToolResult> {
   const asked = typeof args.sha === 'string' ? args.sha.trim() : ''
-  if (args.namespace === 'private-reference') {
-    if (!/^[0-9a-f]{64}$/i.test(asked)) return bad('A private reference requires its SHA-256.')
-    const sha = asked.toLowerCase()
-    const docId = typeof args.docId === 'string' ? args.docId.trim() : ''
-    if (docId.startsWith('foundry-model-')) {
-      return bad('That reference is a 3D model. Read it with read_research_model.')
+  const id = typeof args.id === 'string' ? args.id.trim() : ''
+  const docId = typeof args.docId === 'string' ? args.docId.trim() : ''
+  // A foundry ID answers its own picture whatever namespace the caller names: the record says which bytes it holds.
+  const foundryId = [id, docId].find(v => v.startsWith('foundry-')) ?? ''
+  if (foundryId || id || args.namespace === 'private-reference') {
+    if (!foundryId && !id) return bad('Supply the reference ID (foundry-image-... or foundry-file-...) as id.')
+    const ref = await resolveReference(foundryId || id)
+    if (!ref) return bad(`${foundryId || id} is not a picture the store holds. resolve_reference says what an ID names.`)
+    if (ref.kind === 'model-reference') return bad('That reference is a 3D model. Read it with read_research_model.')
+    if (asked && ref.kind !== 'still') {
+      const sha = /^[0-9a-f]{64}$/i.test(asked) ? asked.toLowerCase() : ''
+      if (!sha || ![ref.sha, ref.originalSha].includes(sha)) return bad(`The SHA-256 is not attached to ${ref.id}.`)
     }
-    if (!docId.startsWith('foundry-image-')) {
-      return bad('Supply the visual reference ID as docId.')
+    try {
+      const got = await referencePictureBytes(ref)
+      const view = await viewablePicture(got.bytes, got.type)
+      if (!view.preview) return { content: [pictureContent(view.bytes, view.type)], isError: false }
+      return {
+        content: [
+          text(`${ref.id}: a ${view.edge}px WebP view of the ${got.bytes.length}-byte original (sha256 ${sha256Of(got.bytes)}); `
+            + `the original is at ${ref.links.owner ?? ref.links.public ?? 'the owner download'}.`),
+          pictureContent(view.bytes, view.type),
+        ],
+        isError: false,
+      }
+    } catch (error) {
+      if (error instanceof ReferenceReadError) return bad(error.message)
+      throw error
     }
-    const reference = await latestDoc('council', 'records', docId)
-    const hashes = [reference?.original, reference?.published].map(image => (image as { sha?: string } | undefined)?.sha)
-    if (reference?.recordType !== 'visual-reference' || !hashes.includes(sha)) {
-      return bad('The SHA-256 is not attached to this visual reference.')
-    }
-    const got = await verifiedReference(sha)
-    if (!got) return bad('The private reference was not found.')
-    if (got.bytes.length > MAX_PICTURE_BYTES) return bad('This original exceeds the MCP picture limit. Use the published hash or the Council owner download.')
-    return { content: [pictureContent(got.bytes, got.type)], isError: false }
   }
   let sha = /^[0-9a-f]{64}$/i.test(asked) ? asked.toLowerCase() : shaFromUrl(asked) ?? ''
 
@@ -1307,6 +1338,14 @@ async function readPicture(args: Record<string, unknown>): Promise<ToolResult> {
   if (!got) return bad(`the content store does not hold ${sha}`)
   const type = typeof args.type === 'string' && args.type.startsWith('image/') ? args.type : got.type
   return { content: [pictureContent(got.bytes, type)], isError: false }
+}
+
+async function resolveReferenceTool(args: Record<string, unknown>): Promise<ToolResult> {
+  const id = typeof args.id === 'string' ? args.id.trim() : ''
+  if (!id) return bad('Supply an ID or link as id.')
+  const ref = await resolveReference(id)
+  if (!ref) return bad(`${id} names nothing the store holds. A private picture needs its foundry-image- or foundry-file- ID, not its hash alone.`)
+  return ok(ref)
 }
 
 async function listPicturesTool(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1570,7 +1609,15 @@ async function readLiveFileTool(args: Record<string, unknown>): Promise<ToolResu
   const got = await readLiveFile(path)
   if (!got) return bad(`${path}: not live (list_live_files shows what is)`)
   const bytes = new Uint8Array(await new Response(got.body).arrayBuffer())
-  return ok({ path, sha: got.entry.sha, type: got.entry.type, at: got.entry.at, url: liveUrl(path),
+  const meta = { path, sha: got.entry.sha, type: got.entry.type, at: got.entry.at, url: liveUrl(path) }
+  // A live picture is answered as image content beside its public link, so a model sees it instead of base64 text.
+  if (/^image\/(png|jpeg|gif|webp)$/.test(got.entry.type ?? '')) {
+    const view = await viewablePicture(Buffer.from(bytes), got.entry.type)
+    // base64 stays in the text for callers that save the bytes; the image block is what a model looks at.
+    return { content: [text({ ...meta, base64: Buffer.from(bytes).toString('base64'), ...(view.preview ? { preview: `${view.edge}px WebP view` } : {}) }),
+      pictureContent(view.bytes, view.type)], isError: false }
+  }
+  return ok({ ...meta,
     ...(isText(path) ? { text: new TextDecoder().decode(bytes) } : { base64: Buffer.from(bytes).toString('base64') }) })
 }
 
@@ -1757,6 +1804,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'put_content') return putContentTool(args)
   if (name === 'post_ticket') return postTicketTool(args, who)
   if (name === 'read_live_file') return readLiveFileTool(args)
+  if (name === 'resolve_reference') return resolveReferenceTool(args)
   if (name === 'list_live_files') {
     const game = typeof args.game === 'string' && args.game.trim() ? args.game.trim() : undefined
     try { return ok(await listLiveFiles(game)) } catch (e) { return bad(errText(e)) }
