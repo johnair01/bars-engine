@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "generatedAt": "2026-12-07T12:37:11.215Z",
+  "generatedAt": "2026-12-08T11:48:59.584Z",
   "entities": {
     "BAR": {
       "name": "BAR",
@@ -502,7 +502,7 @@
     },
     {
       "sourceFile": "/src/app/api/mcp/route.ts",
-      "lineNumber": 1719,
+      "lineNumber": 1853,
       "params": [],
       "query": [],
       "relationships": [],
@@ -529,7 +529,7 @@
     },
     {
       "sourceFile": "/src/app/api/mcp/route.ts",
-      "lineNumber": 1823,
+      "lineNumber": 1957,
       "params": [],
       "query": [],
       "relationships": [],
@@ -554,7 +554,7 @@
     },
     {
       "sourceFile": "/src/app/api/mcp/route.ts",
-      "lineNumber": 1841,
+      "lineNumber": 1975,
       "params": [],
       "query": [],
       "relationships": [],

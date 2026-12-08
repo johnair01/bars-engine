@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
+import { isPatreonDemoEntry, patreonDemoPaused, PATREON_RESTING_PATH } from '@/lib/patreon-demo/pause'
 import { PLAYER_SESSION_COOKIE, rewriteSessionCookieHeader } from '@/lib/player-session'
 
 /**
@@ -7,6 +8,10 @@ import { PLAYER_SESSION_COOKIE, rewriteSessionCookieHeader } from '@/lib/player-
  * anything else is removed from the request and cleared in the browser, so the player is simply signed out.
  */
 export function proxy(request: NextRequest) {
+  // One switch: PATREON_DEMO_PAUSED shows the resting page at the Patreon link and the live demo walk.
+  if (patreonDemoPaused() && isPatreonDemoEntry(request.nextUrl.pathname)) {
+    return NextResponse.rewrite(new URL(PATREON_RESTING_PATH, request.url))
+  }
   let rewritten: ReturnType<typeof rewriteSessionCookieHeader>
   try {
     rewritten = rewriteSessionCookieHeader(request.headers.get('cookie'))

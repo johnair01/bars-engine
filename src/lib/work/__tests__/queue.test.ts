@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MAX_ATTEMPTS, claimTicket, returnLapsed, laneStatus, moveTicket, pushTicket, closeTicket, retryTicket, setLaneDry, steerTicket, unholdTicket } from '../queue'
-import { FREEBB_LEASE_MS, LEASE_MS, routeLane, ticketKind } from '../lanes'
+import { FREEBB_LEASE_MS, LEASE_MS, parseExplicitLanes, routeLane, ticketKind } from '../lanes'
 
 function fakeDb(tickets: Record<string, unknown>[], lanes: { lane: string; dry: boolean; dryUntil: Date | null }[] = []) {
   return {
@@ -382,5 +382,28 @@ describe('the Freebuff lane', () => {
     expect(routeLane(['claude', 'freebuff'], lit, { claude: 30 })).toMatchObject({ lane: 'deepai' })
     expect(routeLane(['claude', 'freebuff'], lit, { claude: 30, deepai: 30 })).toMatchObject({ lane: 'claude' })
     expect(routeLane(['freebuff'], lit, {})).toMatchObject({ lane: 'freebuff', reason: 'order' })
+  })
+})
+
+describe('explicit lanes are honored (2026-12-08, Character Studio 006B asked for claude and got deepai)', () => {
+  const lit = new Set(['claude', 'freebuff', 'deepai', 'zo', 'calrunian'])
+  const base = { sourceKey: 'k1', title: 'Fix a thing', brief: 'Do it', basis: { rows: [], answer: '', label: '', steer: '', savedAt: '' } }
+  it('keeps a full claude lane when claude was named, but overflows when the order was automatic', () => {
+    expect(routeLane(['claude'], lit, { claude: 41, deepai: 0 }, 20, 'build', true)).toMatchObject({ lane: 'claude', reason: 'order' })
+    expect(routeLane(['claude'], lit, { claude: 41, deepai: 0 }, 20, 'build', false)).toMatchObject({ lane: 'deepai' })
+  })
+  it('names each supported lane and moves to the next named lane only when a lamp is out', () => {
+    for (const l of ['claude', 'freebuff', 'deepai', 'zo', 'calrunian']) expect(routeLane([l], lit, { claude: 99, deepai: 99 }, 20, 'build', true)?.lane).toBe(l)
+    expect(routeLane(['claude', 'deepai'], new Set(['deepai']), {}, 20, 'build', true)?.lane).toBe('deepai')
+    expect(routeLane(['claude'], new Set(['deepai']), {}, 20, 'build', true)).toBeNull()
+  })
+  it('pushTicket stores the named lane on a full deck, and parseExplicitLanes refuses a lane that does not exist', async () => {
+    const full = Array.from({ length: 25 }, (_, i) => ({ id: 'c' + i, lane: 'claude', state: 'ready', sourceKey: 'x' + i }))
+    const d = fakeDb(full)
+    const r = await pushTicket(d as never, { ...base, lanes: ['claude'], explicitLanes: true })
+    expect(r.ticket.lane).toBe('claude')
+    expect(parseExplicitLanes(['claud'])).toMatchObject({ ok: false })
+    expect(parseExplicitLanes(undefined)).toMatchObject({ ok: true, explicit: false })
+    expect(parseExplicitLanes(['claude'])).toMatchObject({ ok: true, explicit: true, lanes: ['claude'] })
   })
 })
