@@ -35,6 +35,13 @@ rewritten or cut. The rule and the worked examples: .claude/skills/no-ai-slop/co
     python3 scripts/copy-scan.py --ask FILE...  # the reader pass: every sentence with "what, specifically?"
     python3 scripts/copy-scan.py --lexicon [FILE...]  # the lexicon gate (scripts/voice_gate.py); exit 1 on a new failure
     python3 scripts/copy-scan.py --pin-words  # rewrite content/voice/common-words.txt from the files copy-scan holds
+    python3 scripts/copy-scan.py --live [GAME...]  # the live board-store pages (scripts/copy-scan.live), fetched now
+
+Why --live: the Patreon village pages are published with put_live_files, with no pull request and no build, so the
+whole-file gate never read them. On 2026-12-07 they held 15 trailing ands in 241 lines while the repo copy held 2
+(Wendell, 2026-12-07: "Village Patreon basically all NPCs and cards are Failing on this"). --live reads what a player
+reads today. It is not in check.sh: a live page changes without a build, so a build cannot fail on it. A thread that
+publishes a live page runs it before the publish, the way check.sh runs --strict before a push.
 
 A string the reader owns (a quoted option they pick, a book reservation) goes in scripts/copy-scan.allow with a reason.
 check.sh runs --strict and fails on any hit (Wendell, 2026-11-17, copy-scan-gate-1: "C, Fail it, and rewrite the 19
@@ -240,6 +247,34 @@ def pin_words():
     return 0
 
 
+LIVE_BASE = "https://bars-engine.vercel.app/live/"
+
+
+def run_live(games, allow, strict):
+    """Fetch each live game's index.html and scan it like a repo file."""
+    import tempfile, urllib.request
+    games = games or [ln.split("#", 1)[0].strip() for ln in (ROOT / "scripts/copy-scan.live").read_text(encoding="utf-8").splitlines()
+                      if ln.split("#", 1)[0].strip()]
+    total = 0
+    for g in games:
+        url = LIVE_BASE + g.strip("/") + ("" if g.endswith(".html") else "/index.html")
+        try:
+            body = urllib.request.urlopen(url, timeout=30).read().decode("utf-8", "replace")
+        except Exception as e:  # a page that will not load is a hit: nobody can read its copy
+            print(f"copy-scan --live: {url} did not load ({e})"); total += 1; continue
+        with tempfile.NamedTemporaryFile("w", suffix=".html", delete=False, encoding="utf-8") as t:
+            t.write(body)
+        hits = scan_file(pathlib.Path(t.name), allow)
+        pathlib.Path(t.name).unlink()
+        if hits:
+            print(f"\n=== live/{g} ({len(hits)}) ===")
+            for lineno, label, s in hits:
+                print(f"  {lineno or 'jsx':>4} [{label}] {s[:160]}")
+        total += len(hits)
+    print(f"\ncopy-scan --live: {total} to look at across {len(games)} live pages ({'strict' if strict else 'report only'}).")
+    return 1 if (strict and total) else 0
+
+
 def main(argv):
     if argv[:1] == ["--lexicon"]:
         return run_lexicon(argv[1:])
@@ -260,6 +295,8 @@ def main(argv):
                         for the in sorted(set(re.findall(r"\bthe\s+[\w’']+", s, re.I))):
                             print(f"       {the}: has the reader been shown it? ___")
         return 0
+    if argv[:1] == ["--live"]:
+        return run_live(argv[1:], allow, strict)
     if argv[:1] == ["--text"]:
         hits = scan_text(" ".join(argv[1:]), allow)
         for label, s in hits: print(f"[{label}] {s}")
