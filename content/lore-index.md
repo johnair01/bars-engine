@@ -109,3 +109,14 @@ Canonical index of proper nouns used in the Event Page, CYOA onboarding, and kno
 | Wins | wins | /wiki/glossary#kotter |
 | Build On | build-on | /wiki/glossary#kotter |
 | Anchor | anchor | /wiki/glossary#kotter |
+
+## Sprout and the Heaven Sect
+
+The sect's founding record, its sources and its open intervals live in `content/lore/sprout-inheritance.md`.
+
+| Term | Slug | Wiki Path |
+|------|------|-----------|
+| Sprout | sprout | /wiki/sprout |
+| Heaven Sect | heaven-sect | /wiki/heaven-sect |
+| The Founder (Heaven Sect) | the-founder | /wiki/heaven-sect#founder |
+| Construct Conclave | construct-conclave | /wiki/heaven-sect#construct-conclave |
