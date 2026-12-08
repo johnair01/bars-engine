@@ -6,6 +6,7 @@ import {
   resolveCard,
 } from '@/lib/goodbye-party/service'
 import { errorResponse, requirePartyPlayer } from '@/lib/goodbye-party/http'
+import { partyApiSignInRequired } from '@/lib/party-access'
 
 /**
  * Play or Discard. Both resolve the base card for the player's current cycle and
@@ -13,6 +14,8 @@ import { errorResponse, requirePartyPlayer } from '@/lib/goodbye-party/http'
  * board. The midnight Spicy gate is enforced here, not only in the client.
  */
 export async function POST(request: Request) {
+  const signedOut = await partyApiSignInRequired()
+  if (signedOut) return signedOut
   try {
     const actor = await requirePartyPlayer()
     const body = await request.json()

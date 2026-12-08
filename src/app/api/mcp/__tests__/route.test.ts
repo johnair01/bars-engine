@@ -214,6 +214,17 @@ describe('the board MCP server', () => {
     expect(tix.rows).toHaveLength(1)
   })
 
+  it('post_ticket honors a named lane and refuses an unknown one (never substitutes)', async () => {
+    tix.rows = []
+    const args = { title: 'Fix routing', brief: 'Do it.', ruling: 'Yes', source: 'thread cmsg_2', at: '2026-12-08T01:00:00Z', by: 'test' }
+    const named = payload(await call('post_ticket', { ...args, lanes: ['claude'] })) as { ticket: { lane: string } }
+    expect(named.ticket.lane).toBe('claude')
+    const bad = await call('post_ticket', { ...args, title: 'Other', lanes: ['claud'] })
+    expect(bad.result?.isError).toBe(true)
+    expect(bad.result?.content?.[0].text).toMatch(/Unknown lane.*Lanes that exist/)
+    expect(tix.rows).toHaveLength(1)
+  })
+
   it('steer_ticket writes the store at once, and refuses a claimed ticket', async () => {
     tix.rows = [
       { id: 't1', title: 'x', state: 'ready', lane: 'claude', lanes: ['claude'], basis: {} },
@@ -227,6 +238,13 @@ describe('the board MCP server', () => {
     expect(tix.rows[1].lane).toBe('claude')
     const listed = await rpc('tools/call', { name: 'list_tickets', arguments: {} })
     expect(listed.result?.content?.[0].text).toContain('t1')
+  })
+
+  it('steer_ticket sends a ticket to calrunian as its only lane', async () => {
+    tix.rows = [{ id: 't1', title: 'x', state: 'ready', lane: 'claude', lanes: ['claude', 'deepai'], basis: {} }]
+    const moved = await rpc('tools/call', { name: 'steer_ticket', arguments: { id: 't1', lane: 'calrunian' } })
+    expect(moved.result?.isError).toBe(false)
+    expect(tix.rows[0]).toMatchObject({ lane: 'calrunian', lanes: ['calrunian'] })
   })
 
   it('close_ticket closes a held ticket with its result, needs a result, and leaves a done one alone', async () => {

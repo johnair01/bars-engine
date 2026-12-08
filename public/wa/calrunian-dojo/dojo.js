@@ -53,6 +53,18 @@ WA.onInit().then(async () => {
     first: 'Master Yun: Six banners hang behind me. Light one if you like. Or leave me be; the door stays open either way.',
     back: 'Master Yun: You were here before. Your light is still on the wall. The Lantern Walk begins past the gate, if you want a walk.',
   };
+  // The founder road quest (look fdp-road-quest-look-2, Wendell 2026-12-04: "They match, go on"). Where the gate path meets
+  // the courtyard, the Elder's six-stop walk opens as a co-website with no click. It opens once per visit to the room,
+  // and the page keeps the player's BAR in its own storage, so a return visit asks "Did you do it?". The page lives at
+  // bars-engine.vercel.app and every link on it stays inside the page; walking on costs nothing.
+  const ROAD_URL = 'https://bars-engine.vercel.app/live/founder-road-quest/index.html';
+  let roadOpened = false;
+  WA.room.area.onEnter('Arrival road').subscribe(() => {
+    if (roadOpened) return;
+    roadOpened = true;
+    try { WA.nav.openCoWebSite(ROAD_URL, true); } catch { /* an old client: the road is still walkable */ }
+  });
+
   WA.room.area.onEnter('Master Yun').subscribe(() => {
     enter('Master Yun', { id: 'fh-yun', rank: 3, ms: 10000, text: lit.size ? YUN.back : YUN.first });
   });
@@ -110,6 +122,25 @@ WA.onInit().then(async () => {
       await WA.player.state.saveVariable(KEY, [...lit].sort().join(','), { persist: true, public: false, scope: 'world' });
       inZone['Stance ' + k] = true;
       speak('Stance ' + k, { id: 'fh-lit', rank: 4, ms: 6000, text: 'Lit. It stays lit for you.' });
+    });
+  }
+  // Village guides read this player's real BARs (look pg-guide-look-1, answer A 2026-12-04). Master Yun, the community
+  // garden and the mission board each open one panel on bars-engine; Space opens it, walking on costs nothing. The
+  // panel's lines are agent drafts, not Wendell's words.
+  const GUIDES = [['Master Yun', 'yun', 'Ask Master Yun to read your BAR'], ['Community Garden', 'garden', 'Plant and tend your BARs'], ['Mission Board', 'board', 'Take today\'s quest']];
+  for (const [area, guide, label] of GUIDES) {
+    WA.room.area.onEnter(area).subscribe(() => {
+      const act = WA.ui.displayActionMessage || WA.ui.triggerActionMessage;
+      if (!act) return;
+      try {
+        act.call(WA.ui, { message: `${label}. Press Space.`, type: 'message', callback: () => {
+          const t = WA.player.userRoomToken || '';
+          try { WA.nav.openCoWebSite(`https://bars-engine.vercel.app/wa/guide?guide=${guide}${t ? `&waToken=${encodeURIComponent(t)}` : ''}`, true); } catch { /* the walk goes on */ }
+        } });
+      } catch { /* an old client without the action message */ }
+    });
+    WA.room.area.onLeave(area).subscribe(() => {
+      try { const c = WA.ui.removeActionMessage || WA.ui.cancelMessage; if (c) c.call(WA.ui); } catch { /* nothing to cancel */ }
     });
   }
 });

@@ -109,6 +109,21 @@ export function cleanLanes(v: unknown): Lane[] {
   return out.length ? out : [...DEFAULT_LANES]
 }
 
+/**
+ * Lanes a poster named on purpose (post_ticket / POST /api/work/tickets `lanes`). Unlike `cleanLanes`, nothing is
+ * dropped or swapped in silence: an unknown lane name is refused with the names that exist, and an omitted or empty
+ * list is "not explicit" so automatic routing may still apply (2026-12-08: Character Studio 006B asked for ["claude"]
+ * and was placed in deepai by the ceiling overflow).
+ */
+export function parseExplicitLanes(v: unknown):
+  { ok: true; lanes: Lane[]; explicit: boolean } | { ok: false; error: string } {
+  if (v === undefined || v === null || (Array.isArray(v) && v.length === 0)) return { ok: true, lanes: [...DEFAULT_LANES], explicit: false }
+  if (!Array.isArray(v)) return { ok: false, error: `lanes must be a list of lane names. Lanes that exist: ${LANES.join(', ')}.` }
+  const bad = v.filter(l => !isLane(l))
+  if (bad.length) return { ok: false, error: `Unknown lane ${bad.map(b => JSON.stringify(b)).join(', ')}. Lanes that exist: ${LANES.join(', ')}. Omit lanes for automatic routing.` }
+  return { ok: true, lanes: cleanLanes(v), explicit: true }
+}
+
 /** The first lane in the ticket's order whose lamp is lit, or the last one when every lamp is out. */
 export function firstLitLane(lanes: string[], dry: Set<string>): string {
   return lanes.find(l => !dry.has(l)) ?? lanes[lanes.length - 1]
@@ -166,6 +181,7 @@ export interface Route {
  */
 export function routeLane(
   lanes: string[], lit: Set<string>, depth: Record<string, number>, ceiling = DECK_CEILING, kind: TicketKind = 'build',
+  explicit = false,
 ): Route | null {
   const barred = kindBars(kind)
   if (barred.length) {
@@ -177,6 +193,12 @@ export function routeLane(
   const solo = lanes.length === 1 && (lanes[0] === 'zo' || lanes[0] === CALRUNIAN_LANE || lanes[0] === FREEBB_LANE)
   const order = solo ? lanes : lanes.filter(l => l !== 'zo' && l !== FREEBB_LANE)
   if (!order.length) return null
+  // A poster who named the lanes gets one of them: the ceiling overflow below is for automatic routing only. A full
+  // named lane still takes the ticket (its deck is the poster's call); only a dark lamp sends it to the next named lane.
+  if (explicit) {
+    const named = order.find(l => lit.has(l))
+    return named ? { lane: named, reason: 'order' } : null
+  }
   const room = order.find(l => lit.has(l) && (depth[l] ?? 0) < ceiling)
   if (room) return { lane: room, reason: 'order' }
   // His words: when no lane in the order is under the ceiling, the lit lane with the smallest deck takes it.

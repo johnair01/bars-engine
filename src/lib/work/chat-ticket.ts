@@ -5,8 +5,9 @@
  */
 import { createHash } from 'node:crypto'
 import type { Prisma, PrismaClient } from '@prisma/client'
-import { cleanLanes } from './lanes'
+import { kindBars, parseExplicitLanes, ticketKind } from './lanes'
 import { pushTicket } from './queue'
+import { cleanContract } from './contract'
 
 type Db = PrismaClient | Prisma.TransactionClient
 const clip = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
@@ -14,19 +15,27 @@ const clip = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slic
 export async function postChatTicket(db: Db, a: Record<string, unknown>):
   Promise<{ ok: true; id: string; lane: string; state: string } | { ok: false; error: string }> {
   const title = clip(a.title, 200), brief = clip(a.brief, 20000), ruling = clip(a.ruling, 4000)
-  const source = clip(a.source, 300), by = clip(a.by, 120)
+  const source = clip(a.source, 300), by = clip(a.by, 120), postedAs = clip(a.postedAs, 200)
   if (!title) return { ok: false, error: 'post_ticket needs title' }
   if (!brief) return { ok: false, error: 'post_ticket needs brief: what the worker does, written as a `then` line is' }
   if (!ruling) return { ok: false, error: 'post_ticket needs ruling: his words, quoted exactly. A ticket with no ruling is refused.' }
   if (!source) return { ok: false, error: 'post_ticket needs source: the thread or chat and the message id where he said it' }
+  const lanes = parseExplicitLanes(a.lanes)
+  if (!lanes.ok) return { ok: false, error: lanes.error }
+  if (lanes.explicit) {
+    const barred = kindBars(ticketKind(title, brief))
+    if (barred.length && lanes.lanes.every(l => barred.includes(l)))
+      return { ok: false, error: `This ticket reads as a picture or design ticket, which the ${lanes.lanes.join(', ')} lane does not take. Name claude, or omit lanes.` }
+  }
   const at = clip(a.at, 40) || new Date().toISOString()
   if (Number.isNaN(Date.parse(at))) return { ok: false, error: 'at is not a time: use an ISO 8601 time' }
+  const contract = cleanContract({ repo: a.repo, files: a.files, done: a.done, goal: a.goal })
   const digest = createHash('sha256').update([ruling, source, title].join('\n')).digest('hex').slice(0, 24)
   const r = await pushTicket(db, {
     sourceKey: `chat/${digest}`, title, brief,
     basis: { rows: [], answer: ruling, label: 'chat ruling', steer: '', savedAt: at,
-      basis: 'chat', ruling, source, at, ...(by ? { by } : {}) } as never,
-    lanes: cleanLanes(a.lanes),
+      basis: 'chat', ruling, source, at, ...(by ? { by } : {}), ...(postedAs ? { postedAs } : {}), ...(Object.keys(contract).length ? { contract } : {}) } as never,
+    lanes: lanes.lanes, explicitLanes: lanes.explicit,
   })
   if (!r.created) return { ok: false, error: `duplicate: this ruling, source and title already made ticket ${r.ticket.id}` }
   return { ok: true, id: r.ticket.id, lane: r.ticket.lane, state: r.ticket.state }

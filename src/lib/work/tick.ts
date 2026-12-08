@@ -3,6 +3,7 @@ import type { PrismaClient } from '@prisma/client'
 import { dryLanes, beatLane, returnLapsed, unholdTicket, pushTicket } from './queue'
 import { LANE_WORKERS } from './lanes'
 import { openWakeWindow, wakePickup } from './wake'
+import { sweepClaudeWake } from './claude-wake'
 import { fileStall } from './stall'
 import { ROAD_STRANDS, nextStage, stageDraft } from './stage-road'
 import { readText } from '@/lib/board/content-store'
@@ -175,7 +176,7 @@ export async function fileStage(db: PrismaClient, now: Date): Promise<string | n
   return null
 }
 
-export type TickResult = { fired: number; ready: number; live: number; reason: string; woke?: string; unheld?: string; filed?: string }
+export type TickResult = { fired: number; ready: number; live: number; reason: string; woke?: string; unheld?: string; filed?: string; swept?: Record<string, string> }
 
 export async function tick(db: PrismaClient, opts: { now?: Date; dry?: boolean } = {}): Promise<TickResult> {
   const now = opts.now ?? new Date()
@@ -197,8 +198,16 @@ export async function tick(db: PrismaClient, opts: { now?: Date; dry?: boolean }
       woke = await wakePickup(`${ready} Claude ticket(s) ready more than 20 minutes (tick backstop)`)
     }
   }
-  const n = decideFires({ ready, live, dry: out.has(TICK_LANE), cooldownOpen })
-  const base = { ready, live, ...(woke ? { woke } : {}), ...(road ? { filed: road } : {}) }
+  // The Claude wake's backstop (2026-12-07): a ready ticket whose ready event fired no worker gets one now, within the
+  // wake's own slot and day caps (src/lib/work/claude-wake.ts). Empty when WORKER_ROUTINE_* are unset.
+  const swept = ready > 0 && !opts.dry && !out.has(TICK_LANE) ? await sweepClaudeWake(db, { now }) : {}
+  const sent = Object.values(swept).filter(r => r === 'sent').length
+  const n = sent > 0 ? 0 : decideFires({ ready, live, dry: out.has(TICK_LANE), cooldownOpen })
+  const base = { ready, live, ...(woke ? { woke } : {}), ...(road ? { filed: road } : {}), ...(Object.keys(swept).length ? { swept } : {}) }
+  if (sent > 0) {
+    await beatLane(db, 'tick', `woke ${sent} Claude worker(s): ${ready} ready, ${live} live`, now)
+    return { ...base, fired: sent, reason: 'woke-workers' }
+  }
   if (road) await beatLane(db, 'tick', `road: filed ${road}`, now)
   if (n === 0) {
     if (ready === 0 && live === 0 && !out.has(TICK_LANE) && !opts.dry) {

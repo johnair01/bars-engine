@@ -1,7 +1,10 @@
 import { deleteOwnAltarItem } from '@/lib/valkyrie-party/service'
 import { getCurrentPartyActor } from '@/lib/valkyrie-party/http'
+import { partyApiSignInRequired } from '@/lib/party-access'
 
 export async function POST(request: Request) {
+  const signedOut = await partyApiSignInRequired()
+  if (signedOut) return signedOut
   try {
     const actor = await getCurrentPartyActor()
     const body = await request.json()

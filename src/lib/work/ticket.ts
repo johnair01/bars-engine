@@ -1,5 +1,6 @@
 import { createHash } from 'crypto'
 import { cleanLanes, DEFAULT_LANES, type Lane } from './lanes'
+import { cleanContract, type TicketContract } from './contract'
 
 /** The brief an answer runs: text, a list of steps, or a mapping keyed by answer. A mapping used to be stringified, so
  * a lane read `[object Object]` where its brief goes (council position bf-card-brief-lands-object-object, 2026-11-16). */
@@ -9,8 +10,11 @@ type ThenValue = string | string[] | Record<string, string | string[]>
  * `then` (the brief a worker runs on that answer) and the row may carry `lanes`. */
 export interface RowDoc {
   q?: string
-  options?: { v?: string; label?: string; then?: ThenValue }[]
+  options?: { v?: string; label?: string; then?: ThenValue; contract?: TicketContract }[]
   then?: ThenValue
+  /** What the ticket an answer makes tells a lane: repo, files, done, goal (src/lib/work/contract.ts). An option's own
+   * contract wins over the row's. */
+  contract?: TicketContract
   lanes?: string[]
   /** The Council Board card riding on the row (Board v2); only its hold and face matter to a ticket. */
   card?: { project?: string; wildcard?: { branch?: string } | null; hold?: { text?: string; at?: string } | null; front?: { next_step?: string } } | null
@@ -28,8 +32,10 @@ export interface TicketDraft {
   sourceKey: string
   title: string
   brief: string
-  basis: { rows: string[]; answer: string; label: string; steer: string; savedAt: string }
+  basis: { rows: string[]; answer: string; label: string; steer: string; savedAt: string; contract?: TicketContract }
   lanes: Lane[]
+  /** True when the poster named the lanes: the ticket stays in one of them (no ceiling overflow). */
+  explicitLanes?: boolean
   /** 'held' makes the ticket rest until an unhold move; default ready. */
   state?: 'ready' | 'held'
 }
@@ -79,11 +85,12 @@ export function ticketFromAnswer(board: string, collection: string, docId: strin
       + `for a board-pull run.`
   const key = answer + (steer ? '+' + createHash('sha1').update(steer).digest('hex').slice(0, 8) : '')
   const q = (row?.q ?? '').trim()
+  const contract = cleanContract(picked?.contract ?? row?.contract)
   return {
     sourceKey: `${board}/${collection}/${docId}@${key}`,
     title: q ? (q.length > 90 ? q.slice(0, 89) + '…' : q) : `His answer on ${docId}`,
     brief,
-    basis: { rows: [docId], answer, label, steer, savedAt: doc.savedAt ?? '' },
+    basis: { rows: [docId], answer, label, steer, savedAt: doc.savedAt ?? '', ...(Object.keys(contract).length ? { contract } : {}) },
     lanes: row?.lanes ? cleanLanes(row.lanes) : [...DEFAULT_LANES],
   }
 }

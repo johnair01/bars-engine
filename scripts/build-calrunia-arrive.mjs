@@ -31,6 +31,11 @@ html{touch-action:manipulation}
 .arr-bubble b{display:block;font-weight:700;margin-bottom:2px}
 .arr-bubble a{display:inline-block;margin-top:8px;padding:10px 14px;min-height:44px;box-sizing:border-box;border-radius:12px;background:#6b4fbb;color:#fff;font-weight:700;text-decoration:none}
 .arr-bubble a:focus-visible{outline:3px solid var(--plum);outline-offset:2px}
+.arr-onward{position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:5;display:flex;align-items:center;justify-content:center;min-height:48px;width:calc(100vw - 24px);max-width:360px;box-sizing:border-box;padding:10px 18px;border-radius:24px;background:#6b4fbb;color:#fff;font-weight:700;text-align:center;text-decoration:none;box-shadow:0 4px 18px rgba(20,10,40,.45)}
+.arr-onward:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.arr-go{position:absolute;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:3;display:flex;align-items:center;justify-content:center;min-height:48px;padding:0 22px;box-sizing:border-box;border-radius:14px;background:#6b4fbb;color:#fff;font-weight:700;text-decoration:none;box-shadow:0 4px 18px rgba(20,10,40,.45)}
+.arr-go:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.arr-onward:has(~ .arr-go){bottom:max(82px,calc(env(safe-area-inset-bottom) + 68px))}
 .arr-veil{position:absolute;inset:0;background:#000;pointer-events:none;transition:opacity 1.4s ease}
 .arr-veil.gone{opacity:0}
 `;
@@ -52,7 +57,7 @@ const html = `<!doctype html>
 </script>
 </head>
 <body>
-<div id="arrive-root"><canvas id="arrive-scene" aria-label="Inside your ship. Through a round door is a garden island where your spirits live. Tap where to walk; tap a spirit, the den or the glowing bud to go to it. Drag to turn the view."></canvas></div>
+<div id="arrive-root"><canvas id="arrive-scene" aria-label="Inside your ship. Through a round door is a garden island where your spirits live. Tap where to walk; tap a spirit, the den or the glowing bud to go to it. Drag to turn the view."></canvas><a class="arr-onward" id="arrive-onward" href="/between/walk/hollow">Next: the Hollow, where your spirit is made</a></div>
 <script>
 ${inline(check)}
 window.__calruniaDemoPassport = ${inline(demo)};
