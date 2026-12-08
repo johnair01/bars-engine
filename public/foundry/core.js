@@ -66,7 +66,12 @@ const MAPS = {
     const m = { Hip: 'DEF-hips', Waist: 'DEF-spine001', Spine01: 'DEF-spine002', Spine02: 'DEF-spine003', NeckTwist01: 'DEF-neck', Head: 'DEF-head' };
     for (const s of ['L', 'R']) Object.assign(m, { [s + '_Clavicle']: 'DEF-shoulder' + s, [s + '_Upperarm']: 'DEF-upper_arm' + s, [s + '_Forearm']: 'DEF-forearm' + s,
       [s + '_Hand']: 'DEF-hand' + s, [s + '_Thigh']: 'DEF-thigh' + s, [s + '_Calf']: 'DEF-shin' + s, [s + '_Foot']: 'DEF-foot' + s, [s + '_ToeBase']: 'DEF-toe' + s });
-    return { hinges: [['L_Upperarm', 'L_Forearm', 'L_Hand'], ['R_Upperarm', 'R_Forearm', 'R_Hand']], map: m, hips: 'Hip', footL: 'L_Foot', footR: 'R_Foot', toeL: 'L_ToeBase', toeR: 'R_ToeBase',
+    // twist chains (ticket cmxemet5l): Tripo rigs carry two twist bones in each upper arm and forearm with no weight on them.
+    // weightTwists() gives them the skin along the bone and bakeShared() rolls them, so a turn of the hand spreads along the
+    // forearm and the shoulder's turn spreads down the upper arm, the way a real arm turns, and no one joint is wrung.
+    const twists = ['L', 'R'].flatMap(s => [{ bone: s + '_Upperarm', end: s + '_Forearm', chain: [s + '_UpperarmTwist01', s + '_UpperarmTwist02'], from: 'parent' },
+      { bone: s + '_Forearm', end: s + '_Hand', chain: [s + '_ForearmTwist01', s + '_ForearmTwist02'], from: 'child' }]);
+    return { twists, shoulderShare: 0.7, forearmShare: 0.47, hinges: [['L_Upperarm', 'L_Forearm', 'L_Hand'], ['R_Upperarm', 'R_Forearm', 'R_Hand']], map: m, hips: 'Hip', footL: 'L_Foot', footR: 'R_Foot', toeL: 'L_ToeBase', toeR: 'R_ToeBase',
       limbs: ['L', 'R'].flatMap(s => [[s + '_Upperarm', s + '_Forearm'], [s + '_Forearm', s + '_Hand'], [s + '_Thigh', s + '_Calf'], [s + '_Calf', s + '_Foot']]) };
   })(),
 };
@@ -80,6 +85,37 @@ export function loadUal() {
     const rq = {}, rp = {}; for (const k in B) { rq[k] = wq(B[k]); rp[k] = wp(B[k]); }
     return { root, B, rq, rp, clips: Object.fromEntries(g.animations.map(a => [a.name, a])), mixer: new THREE.AnimationMixer(root) };
   })());
+}
+
+// Give each twist chain its share of the skin. A vertex weighted to `bone` is measured along the bone (0 at its head, 1 at
+// `end`) and its weight is split by hat functions over the chain's levels: for a forearm the levels are the forearm itself
+// (0), Twist01 (0.5) and Twist02 (1, at the wrist); for an upper arm Twist01 (0, at the shoulder, a third of the turn), Twist02 (0.5,
+// two thirds) and the upper arm itself (1, at the elbow). Neighbouring levels then differ by a third or half of the turn, so the arm keeps its girth where they blend.
+// The weights live on the shared geometry, so every copy of the model gets them once.
+function weightTwists(fig, A) {
+  if (!A.twists) return 0; let moved = 0;
+  for (const m of fig.meshes) {
+    if (!m.isSkinnedMesh || m.geometry.userData.twistWeighted) continue;
+    const sk = m.skeleton, idx = n => sk.bones.findIndex(b => b.name === n), g = m.geometry;
+    const SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, P = g.attributes.position, bp = i => V().setFromMatrixPosition(sk.boneInverses[i].clone().invert());
+    for (const t of A.twists) {
+      const ib = idx(t.bone), ie = idx(t.end), ic = t.chain.map(idx); if (ib < 0 || ie < 0 || ic.some(i => i < 0)) continue;
+      const a = bp(ib), ab = bp(ie).sub(a), L2 = ab.lengthSq(), lv = t.from === 'child' ? [ib, ic[0], ic[1]] : [ic[0], ic[1], ib];
+      for (let v = 0; v < P.count; v++) {
+        let k = -1; for (let j = 0; j < 4; j++) if (SI.getComponent(v, j) === ib && SW.getComponent(v, j) > 0) k = j;
+        if (k < 0) continue;
+        const w = SW.getComponent(v, k), x = V().fromBufferAttribute(P, v).applyMatrix4(m.bindMatrix).sub(a), s = Math.min(1, Math.max(0, x.dot(ab) / L2));
+        const inf = []; for (let j = 0; j < 4; j++) if (j !== k && SW.getComponent(v, j) > 0) inf.push([SI.getComponent(v, j), SW.getComponent(v, j)]);
+        const h = s < 0.5 ? [[lv[0], 1 - 2 * s], [lv[1], 2 * s]] : [[lv[1], 2 - 2 * s], [lv[2], 2 * s - 1]];
+        for (const [i, f] of h) if (f > 0) inf.push([i, w * f]);
+        inf.sort((p, q) => q[1] - p[1]); const top = inf.slice(0, 4), sum = top.reduce((u, p) => u + p[1], 0);
+        for (let j = 0; j < 4; j++) { SI.setComponent(v, j, top[j] ? top[j][0] : 0); SW.setComponent(v, j, top[j] ? top[j][1] / sum : 0); }
+        moved++;
+      }
+    }
+    SI.needsUpdate = SW.needsUpdate = true; g.userData.twistWeighted = true;
+  }
+  return moved;
 }
 
 // Bake library clips onto `fig` (from stand()), for the named adapter. Each frame the library skeleton is posed, and each
@@ -136,11 +172,18 @@ export async function bakeShared(fig, adapter, names, fps = 30) {
   const smooth = (x, a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const twistAbout = (q, ax) => { let a = 2 * Math.atan2(q.x * ax.x + q.y * ax.y + q.z * ax.z, q.w); if (a > Math.PI) a -= 2 * Math.PI; if (a < -Math.PI) a += 2 * Math.PI; return a; };
   const setW = (b, want) => { b.quaternion.copy(wq(b.parent).invert().multiply(want)); b.updateMatrixWorld(true); };
+  weightTwists(fig, A);
+  // twist chains: each level rolls about its own bone, by the turn of `bone` against its parent (upper arm, from='parent':
+  // Twist01 keeps a third of it, Twist02 two thirds, so the shoulder turns a little and the steps stay small) or of `end` against `bone` (forearm, from='child': each takes half the hand's)
+  const tw = (A.twists || []).filter(t => bones[t.bone] && bones[t.end] && t.chain.every(n => bones[n])).map(t => ({ ...t,
+    axis: bones[t.end].position.clone().normalize(), ax: t.chain.map(n => (bones[n].children.find(c => c.isBone) || bones[t.end]).position.clone().normalize()) }));
+  const twB = tw.flatMap(t => t.chain.map(n => bones[n]));
+  const rollOf = (b, ax) => twistAbout(b.quaternion.clone().multiply(rest.get(b).q.clone().invert()), ax);
   const clips = [], report = {};
   for (const name of names) {
     const src = U.clips[name]; if (!src) continue;
     const n = Math.max(2, Math.ceil(src.duration * fps)), times = new Float32Array(n + 1), qs = {}, hp = [];
-    mapped.forEach(b => qs[b.name] = []);
+    mapped.forEach(b => qs[b.name] = []); twB.forEach(b => qs[b.name] = []);
     let lowToe = Infinity, lowFoot = Infinity, hipLo = Infinity, hipHi = -Infinity;
     for (let i = 0; i <= n; i++) {
       times[i] = i * src.duration / n; sample(src, times[i]);
@@ -176,12 +219,19 @@ export async function bakeShared(fig, adapter, names, fps = 30) {
         if (lim) { const c = bones[lim[1]], cur = wp(c).sub(wp(b)).normalize(), tgt = sdir(A.map[lim[0]], A.map[lim[1]]); setW(b, Q().setFromUnitVectors(cur, tgt).multiply(wq(b))); }
       }
       S.updateMatrixWorld(true);
+      for (const t of tw) {
+        const r = t.from === 'parent' ? twistAbout(rest.get(bones[t.bone]).q.clone().invert().multiply(bones[t.bone].quaternion), t.axis) : rollOf(bones[t.end], t.axis);
+        const [b1, b2] = t.chain.map(n => bones[n]), a1 = t.from === 'parent' ? -2 * r / 3 : r / 2, a2 = t.from === 'parent' ? r / 3 : r / 2;
+        b1.quaternion.copy(rest.get(b1).q).multiply(Q().setFromAxisAngle(t.ax[0], a1)); b2.quaternion.copy(rest.get(b2).q).multiply(Q().setFromAxisAngle(t.ax[1], a2));
+      }
+      S.updateMatrixWorld(true);
       for (const b of mapped) qs[b.name].push(...b.quaternion.toArray());
+      for (const b of twB) qs[b.name].push(...b.quaternion.toArray());
       hp.push(...hips.position.toArray());
       lowToe = Math.min(lowToe, wp(bones[A.toeL]).y, wp(bones[A.toeR]).y); lowFoot = Math.min(lowFoot, wp(bones[A.footL]).y, wp(bones[A.footR]).y);
       const hy = wp(hips).y; hipLo = Math.min(hipLo, hy); hipHi = Math.max(hipHi, hy);
     }
-    const tracks = mapped.map(b => new THREE.QuaternionKeyframeTrack(b.name + '.quaternion', times, qs[b.name]));
+    const tracks = mapped.concat(twB).map(b => new THREE.QuaternionKeyframeTrack(b.name + '.quaternion', times, qs[b.name]));
     tracks.push(new THREE.VectorKeyframeTrack(hips.name + '.position', times, hp));
     clips.push(new THREE.AnimationClip(name, src.duration, tracks));
     report[name] = { seconds: +src.duration.toFixed(2), frames: n + 1, lowestToe_m: +(lowToe * fig.scale).toFixed(3), lowestFoot_m: +(lowFoot * fig.scale).toFixed(3), hipTravel_m: +((hipHi - hipLo) * fig.scale).toFixed(3) };
