@@ -10,6 +10,8 @@
  * @example POST /api/work/ckx123/retry {"aar":"COUNCIL/logs/AAR_2026-11-18_deepai-timeouts.md"}
  * @example POST /api/work/ckx123/close {"result":"https://github.com/johnair01/bars-engine/pull/872"}
  *   (close: council only; shuts a held, failed, ready or claimed ticket whose work is already done, which `done` refuses)
+ *   (`cites` and `built_by` are optional lists of record ids: the canon or bible records the work used, and what built it;
+ *   a game-work done without `cites` is recorded as would-refuse, not refused)
  * @example POST /api/work/ckx123/release {"result":"needs his Mac","hold":true}
  *   (`hold` with a reason: the ticket rests held with the reason kept as basis.hold, instead of going back to the deck)
  * @example POST /api/work/ckx123/done {"result":"https://github.com/wendell-britt/six-faces-council/pull/700","look":"lh-brass-look-3"}
@@ -22,6 +24,7 @@ import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { isBoardOwner } from '@/lib/board/owner'
 import { isLane, laneCaller } from '@/lib/work/lanes'
 import { ticketKind } from '@/lib/work/lanes'
+import { recordDoneShadow } from '@/lib/work/shadow'
 import { closeTicket, moveTicket, retryTicket, unholdTicket } from '@/lib/work/queue'
 
 export const dynamic = 'force-dynamic'
@@ -44,7 +47,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!who && !owner) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   if (owner && !OWNER_MOVES.has(move))
     return NextResponse.json({ error: `the owner signs unhold, close and retry; ${move} is a worker's move and stays its lane's` }, { status: 403 })
-  const b = (await req.json().catch(() => ({}))) as { result?: unknown; look?: unknown; aar?: unknown; hold?: unknown }
+  const b = (await req.json().catch(() => ({}))) as { result?: unknown; look?: unknown; aar?: unknown; hold?: unknown; cites?: unknown; built_by?: unknown }
   const result = typeof b.result === 'string' ? b.result.slice(0, 2000) : null
   if (move === 'unhold') {
     const u = await unholdTicket(db, id)
@@ -73,6 +76,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
   const r = await moveTicket(db, id, who === 'lane' ? t.lane : null, move as 'done', result, new Date(), look, b.hold === true)
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status })
+  // Shadow check (pipeline-discipline-gates-1): record a game-work done's gaps and write cites / built_by edges; never refuses.
+  if (move === 'done') await recordDoneShadow(db, r.ticket, b)
   return NextResponse.json({ ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane,
     leaseUntil: r.ticket.leaseUntil, result: r.ticket.result } }, { headers: NO_STORE })
 }
