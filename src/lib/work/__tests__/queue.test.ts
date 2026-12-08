@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MAX_ATTEMPTS, claimTicket, returnLapsed, laneStatus, moveTicket, pushTicket, closeTicket, retryTicket, setLaneDry, steerTicket, unholdTicket } from '../queue'
-import { FREEBB_LEASE_MS, LEASE_MS, parseExplicitLanes, routeLane, ticketKind } from '../lanes'
+import { FREEBB_LEASE_MS, LEASE_MS, leaseMs, parseExplicitLanes, routeLane, ticketKind } from '../lanes'
 
 function fakeDb(tickets: Record<string, unknown>[], lanes: { lane: string; dry: boolean; dryUntil: Date | null }[] = []) {
   return {
@@ -406,4 +406,17 @@ describe('explicit lanes are honored (2026-12-08, Character Studio 006B asked fo
     expect(parseExplicitLanes(undefined)).toMatchObject({ ok: true, explicit: false })
     expect(parseExplicitLanes(['claude'])).toMatchObject({ ok: true, explicit: true, lanes: ['claude'] })
   })
+})
+
+
+describe('ChatGPT explicit-only lane', () => {
+  it('accepts explicit assignment even at capacity', () => {
+    expect(parseExplicitLanes(['chatgpt'])).toMatchObject({ok:true, explicit:true, lanes:['chatgpt']})
+    expect(routeLane(['chatgpt'], new Set(['chatgpt']), {chatgpt:99}, 20, 'build', true)).toEqual({lane:'chatgpt', reason:'order'})
+  })
+  it('never takes automatic overflow', () => {
+    expect(routeLane(['claude'], new Set(['claude','deepai','chatgpt']), {claude:20,deepai:21,chatgpt:0})).toEqual({lane:'claude',reason:'ceiling'})
+    expect(routeLane(['claude'], new Set(['chatgpt']), {})).toBeNull()
+  })
+  it('uses a bounded session lease', () => { expect(leaseMs('chatgpt')).toBe(FREEBB_LEASE_MS) })
 })
