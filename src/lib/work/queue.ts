@@ -5,6 +5,7 @@ import { writeTicketEdges } from '@/lib/board/edges-write'
 import { CONTRACT_LANES, contractOf, laneTakes, lanesForContract } from './contract'
 import { fileStall } from './stall'
 import { EXECUTION_LANE, quarantineExpiredExecutions } from './execution-fence'
+import { wakeClaudeAfter } from './claude-wake'
 
 type Db = PrismaClient | Prisma.TransactionClient
 
@@ -49,6 +50,7 @@ export async function pushTicket(db: Db, t: TicketDraft) {
       ...(t.state === 'held' ? { state: 'held' } : {}) },
   })
   await writeTicketEdges(db, ticket)
+  wakeClaudeAfter(db, ticket, `filed: ${t.sourceKey}`)
   return { ticket, created: true }
 }
 
@@ -152,6 +154,7 @@ export async function unholdTicket(db: Db, id: string) {
   if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.state !== 'held') return { ok: false as const, status: 409, error: `The ticket is ${t.state}, not held` }
   const ticket = await db.workTicket.update({ where: { id }, data: { state: 'ready', attempts: 0, result: null } })
+  wakeClaudeAfter(db, ticket, 'unheld')
   return { ok: true as const, ticket }
 }
 
@@ -194,6 +197,7 @@ export async function retryTicket(db: Db, id: string, aar: string, by: string, n
     state: 'ready', claimedBy: null, leaseUntil: null, result: null, attempts: 0,
     basis: { ...basis, attempts: past } as Prisma.InputJsonValue,
   } })
+  wakeClaudeAfter(db, ticket, 'retried after review')
   return { ok: true as const, ticket }
 }
 
@@ -219,6 +223,7 @@ export async function steerTicket(db: Db, id: string, to: string, by: string, no
     ? { state: 'held', claimedBy: null, leaseUntil: null, basis }
     : { state: 'ready', lane: to, lanes: to === CALRUNIAN_LANE ? [to] : [to, ...t.lanes.filter(l => l !== to)], claimedBy: null, leaseUntil: null, basis }
   const ticket = await db.workTicket.update({ where: { id }, data })
+  wakeClaudeAfter(db, ticket, `steered to ${to}`)
   return { ok: true as const, ticket }
 }
 
