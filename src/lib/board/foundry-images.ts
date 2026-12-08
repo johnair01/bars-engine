@@ -43,14 +43,25 @@ export async function resolveSourceRecord(researchId: string) {
 export const isReferenceRecord = (value: unknown): boolean =>
   typeof value === 'string' && REFERENCE_TYPES.includes(value)
 
+/** The foundry-files store keeps every deposit as application/octet-stream, so the bytes name the image type. */
+export function sniffMediaType(bytes: Buffer): string | null {
+  if (bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return TYPES.png
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return TYPES.jpeg
+  const head = bytes.subarray(0, 6).toString('latin1')
+  if (head === 'GIF87a' || head === 'GIF89a') return TYPES.gif
+  if (bytes.length >= 12 && bytes.subarray(0, 4).toString('latin1') === 'RIFF' && bytes.subarray(8, 12).toString('latin1') === 'WEBP') return TYPES.webp
+  return null
+}
+
 export async function verifiedReference(sha: string) {
   const object = await readRefObject(sha)
   if (!object) return null
   const bytes = Buffer.from(await new Response(object.body).arrayBuffer())
   const hashOk = sha256Of(bytes) === sha
-  // The blob host may hand back a generic type for a GLB it stored as model/gltf-binary. The bytes are the proof:
-  // when the hash matches and they carry the GLB magic, the type is the model type.
-  const type = hashOk && !MEDIA.has(object.type ?? '') && isGlb(bytes) ? MODEL_TYPE : object.type ?? ''
+  // The blob host may hand back a generic type (application/octet-stream). The bytes are the proof: when the hash
+  // matches and they carry the GLB, PNG, JPEG, GIF or WebP magic, the type is that media type.
+  const sniffed = hashOk && !MEDIA.has(object.type ?? '') ? (isGlb(bytes) ? MODEL_TYPE : sniffMediaType(bytes)) : null
+  const type = sniffed ?? object.type ?? ''
   if (!hashOk || !MEDIA.has(type)) {
     throw new Error(`The stored reference did not pass hash and media verification (hash ${hashOk ? 'ok' : 'differs'}, stored type ${object.type ?? 'none'}).`)
   }

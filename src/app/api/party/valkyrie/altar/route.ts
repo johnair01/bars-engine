@@ -1,8 +1,11 @@
 import { db } from '@/lib/db'
 import { createAltarPost, listAltarBoard } from '@/lib/valkyrie-party/service'
 import { getCurrentPartyActor, requirePartyPlayer } from '@/lib/valkyrie-party/http'
+import { partyApiSignInRequired } from '@/lib/party-access'
 
 export async function GET(request: Request) {
+  const signedOut = await partyApiSignInRequired()
+  if (signedOut) return signedOut
   try {
     const { searchParams } = new URL(request.url)
     const board = await listAltarBoard(searchParams.get('category') || '')
@@ -14,6 +17,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const signedOut = await partyApiSignInRequired()
+  if (signedOut) return signedOut
   try {
     const actor = await getCurrentPartyActor()
     const body = await request.json()

@@ -10,7 +10,7 @@
  */
 import type { PrismaClient } from '@prisma/client'
 import { mergeSeedMetabolization } from '@/lib/bar-seed-metabolization/parse'
-import { PATREON_GOALS, PATREON_REF, goalKeyOf, type GoalKey } from '@/lib/patreon-goals/tally'
+import { PATREON_GOALS, PATREON_REF, goalKeyOf, goalTitleOf, type GoalKey } from '@/lib/patreon-goals/tally'
 
 type Db = PrismaClient
 
@@ -74,7 +74,11 @@ export type GuideState = {
   questToday: boolean
   campaign: { mine: number; total: number; goal: number; goals: { key: GoalKey; title: string; planted: number }[] }
   chapter1Url: string | null
+  next: NextMove
 }
+
+/** One verb-first step for this player, with a concrete thing they hold named in it. */
+export type NextMove = { move: Move; line: string; barId: string | null }
 
 const toBar = (row: { id: string; description: string; inputs: string }): GuideBar | null => {
   const m = parseMeta(row.inputs)
@@ -91,6 +95,50 @@ const toBar = (row: { id: string; description: string; inputs: string }): GuideB
     place,
     canTend: place === 'plot' && m.lastTend !== today(),
   }
+}
+
+const clip = (t: string, n = 40) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t)
+
+/**
+ * Names the player's next move from their BAR state (Wake, Open, Clean, Grow, Show Up). Every branch returns one
+ * verb-first line that names a BAR title, a quest or a Patreon goal the player holds. Pure: no model call.
+ * States: none, captured (hand), quest in hand, planted, tended today, bloomed, returning after a day.
+ */
+export function nextMoveFor(s: Pick<GuideState, 'authenticated' | 'bars' | 'plotsFree' | 'questToday' | 'chapter1Url'>): NextMove {
+  if (!s.authenticated) {
+    return { move: 'wake', line: 'Sign in to capture the one thing you keep avoiding as your first BAR.', barId: null }
+  }
+  const stuck = s.bars.filter((b) => b.kind === 'stuck')
+  const hand = stuck.filter((b) => b.place === 'hand')
+  const plot = stuck.filter((b) => b.place === 'plot')
+  const bloomed = stuck.filter((b) => b.place === 'bloomed')
+  const quests = s.bars.filter((b) => b.kind === 'quest' && b.place === 'hand')
+
+  const ready = plot.find((b) => b.canTend)
+  if (ready) {
+    return { move: ready.move, line: `Tend "${clip(ready.text)}" today to grow it toward ${goalTitleOf(ready.goal) ?? 'a Patreon goal'}.`, barId: ready.id }
+  }
+  if (hand.length) {
+    const b = hand[0]
+    if (s.plotsFree < 1) {
+      return { move: b.move, line: `Free a plot before you plant "${clip(b.text)}": tend a planted BAR until it blooms.`, barId: b.id }
+    }
+    return { move: b.move, line: `Plant "${clip(b.text)}" on one of ${PATREON_GOALS.map((g) => g.title).join(', ')}.`, barId: b.id }
+  }
+  if (quests.length) {
+    return { move: quests[0].move, line: `Do ${quests[0].text.replace(/^Quest:\s*/, 'your quest: ')}`, barId: quests[0].id }
+  }
+  if (plot.length) {
+    const b = plot[0]
+    return { move: b.move, line: `Come back tomorrow to tend "${clip(b.text)}" toward ${goalTitleOf(b.goal) ?? 'a Patreon goal'}.`, barId: b.id }
+  }
+  if (bloomed.length) {
+    const b = bloomed[0]
+    return s.chapter1Url
+      ? { move: 'show', line: `Walk into Chapter 1 with "${clip(b.text)}" in your hand.`, barId: b.id }
+      : { move: 'show', line: `Show "${clip(b.text)}" to one person today.`, barId: b.id }
+  }
+  return { move: 'wake', line: 'Capture the one thing you keep avoiding as a BAR.', barId: null }
 }
 
 export async function guideState(db: Db, playerId: string | null): Promise<GuideState> {
@@ -116,7 +164,7 @@ export async function guideState(db: Db, playerId: string | null): Promise<Guide
   }
   const plotted = bars.filter((b) => b.place === 'plot').length
   const questToday = await hadQuestToday(db, playerId)
-  return {
+  const base = {
     authenticated: !!playerId,
     bars,
     plotsFree: Math.max(0, PLOTS - plotted),
@@ -124,6 +172,7 @@ export async function guideState(db: Db, playerId: string | null): Promise<Guide
     campaign: { mine, total, goal: CAMPAIGN_GOAL, goals },
     chapter1Url: mine >= STAGES ? CHAPTER1_URL : null,
   }
+  return { ...base, next: nextMoveFor(base) }
 }
 
 async function hadQuestToday(db: Db, playerId: string | null): Promise<boolean> {

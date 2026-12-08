@@ -34,6 +34,8 @@ export interface TicketDraft {
   brief: string
   basis: { rows: string[]; answer: string; label: string; steer: string; savedAt: string; contract?: TicketContract }
   lanes: Lane[]
+  /** True when the poster named the lanes: the ticket stays in one of them (no ceiling overflow). */
+  explicitLanes?: boolean
   /** 'held' makes the ticket rest until an unhold move; default ready. */
   state?: 'ready' | 'held'
 }
