@@ -88,6 +88,7 @@ model Player {
   archetypeId                    String?
   campaignDomainPreference       String?
   avatarConfig                   String?
+  appearance3d                   Json?                       @map("appearance_3d")
   avatarSpritePath               String?
   walkableSpritePath             String?
   pronouns                       String?
@@ -5701,10 +5702,11 @@ model WorldKitAttempt {
 /// the server too, so a lost link does not lose the player. `guestId` is the random return code the page shows and keeps in its
 /// link, never a Player id; `data` is the page's small progress record (name, body, token, steps), size-capped by the route.
 model PatreonDemoSave {
-  guestId   String   @id @map("guest_id")
-  data      Json
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  guestId      String   @id @map("guest_id")
+  data         Json
+  appearance3d Json?    @map("appearance_3d")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
 
   @@map("patreon_demo_saves")
 }
