@@ -1,5 +1,6 @@
 import { buildGoodbyePayload, upsertGoodbyeCardOverride } from '@/lib/goodbye-party/service'
 import { errorResponse, requirePartyAdmin } from '@/lib/goodbye-party/http'
+import { partyApiSignInRequired } from '@/lib/party-access'
 
 /**
  * Live Game Master patch layer. Writes the same `PartyOracleCardOverride` rows
@@ -7,6 +8,8 @@ import { errorResponse, requirePartyAdmin } from '@/lib/goodbye-party/http'
  * repaired mid-party. Clients pick it up on their next poll.
  */
 export async function POST(request: Request) {
+  const signedOut = await partyApiSignInRequired()
+  if (signedOut) return signedOut
   try {
     const body = await request.json()
     const actor = await requirePartyAdmin(body.admin_token ? String(body.admin_token) : null)

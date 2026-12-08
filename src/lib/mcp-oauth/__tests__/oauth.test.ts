@@ -254,7 +254,8 @@ const rpc = (token: string, method: string, params: Record<string, unknown> = {}
   }))
 
 const WRITE_TOOLS = ['post_rows', 'put_picture', 'post_board_docs', 'steer_ticket', 'close_ticket', 'put_content', 'post_ticket',
-  'close_read', 'close_say', 'put_live_files', 'revert_live_file', 'remove_live_file', 'answer_look', 'ask_look']
+  'close_read', 'close_say', 'put_live_files', 'revert_live_file', 'remove_live_file',
+  'put_kit_files', 'revert_kit_file', 'remove_kit_file', 'answer_look', 'ask_look']
 
 describe('the read-only grant', () => {
   it('metadata advertises both scopes', async () => {

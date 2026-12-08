@@ -5,8 +5,11 @@ import {
   setPartyPlayerCookie,
   withPartySession,
 } from '@/lib/goodbye-party/http'
+import { partyApiSignInRequired } from '@/lib/party-access'
 
 export async function POST(request: Request) {
+  const signedOut = await partyApiSignInRequired()
+  if (signedOut) return signedOut
   try {
     const body = await request.json()
     const sessionId = await getPartySessionId()

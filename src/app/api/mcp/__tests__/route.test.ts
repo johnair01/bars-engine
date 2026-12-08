@@ -214,6 +214,17 @@ describe('the board MCP server', () => {
     expect(tix.rows).toHaveLength(1)
   })
 
+  it('post_ticket honors a named lane and refuses an unknown one (never substitutes)', async () => {
+    tix.rows = []
+    const args = { title: 'Fix routing', brief: 'Do it.', ruling: 'Yes', source: 'thread cmsg_2', at: '2026-12-08T01:00:00Z', by: 'test' }
+    const named = payload(await call('post_ticket', { ...args, lanes: ['claude'] })) as { ticket: { lane: string } }
+    expect(named.ticket.lane).toBe('claude')
+    const bad = await call('post_ticket', { ...args, title: 'Other', lanes: ['claud'] })
+    expect(bad.result?.isError).toBe(true)
+    expect(bad.result?.content?.[0].text).toMatch(/Unknown lane.*Lanes that exist/)
+    expect(tix.rows).toHaveLength(1)
+  })
+
   it('steer_ticket writes the store at once, and refuses a claimed ticket', async () => {
     tix.rows = [
       { id: 't1', title: 'x', state: 'ready', lane: 'claude', lanes: ['claude'], basis: {} },
