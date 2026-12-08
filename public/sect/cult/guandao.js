@@ -3,17 +3,17 @@
 // hold rounds (guandao-clips.json = clips/guandao-clips-v7.json: every bone's local turn, the prop's matrix and, for the lunges,
 // the hips per frame, 48 frames at 24 fps), then she settles back to the idle and the weapon goes back over her shoulder.
 // No strike is posed by code here: the clips are the ones the swing checks passed (limbs clear the body, reach under 0.98).
-// The blade's roll about the shaft is the measured one: the cutting edge is the +x rim of the file (edgecheck.py), and roll 234
-// turns it to face the strike (chop 0.95, thrust 0.87 worst frame). Look 6 used the tip as the edge and was upside down.
+// The blade's roll about the shaft is the measured one: the cutting edge is the long curved -x rim of the file (his ruling 2026-12-08; edgecheck.py with EDGE_SIDE=-1), and roll 54
+// turns it to face the strike (chop 0.96, thrust 0.90 worst frame). Look 6 used the tip as the edge and was upside down.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as FG from './figure.js';
 import { MIX } from './cultwalk.js';
 
 // every number a later round may tune. s: metres tall; ax: the shaft's axis in file units [x, z]; roll: degrees about the shaft
-// (234 = the measured edge to the strike); back: how far behind the chest bone the shaft rides, and its lean over the right shoulder
+// (54 = the curved -x rim to the strike); back: how far behind the chest bone the shaft rides, and its lean over the right shoulder
 export const GUANDAO = {
-  file: 'guandao.glb', clips: 'guandao-clips.json', grip: 'guandao-grip.json', s: 1.5, ax: [0.029, 0], roll: 234, edge: { x: 1, z: 0 },
+  file: 'guandao.glb', clips: 'guandao-clips.json', grip: 'guandao-grip.json', s: 1.5, ax: [0.029, 0], roll: 54, edge: { x: -1, z: 0 },
   keys: { j: 'chop', k: 'thrust', l: 'sweep' }, order: ['chop', 'thrust', 'sweep'],
   blendIn: 0.2, blendOut: 0.3, rate: 1,
   back: { off: 0.16, mid: 0.72, lean: 0.22, up: 0.95 },
