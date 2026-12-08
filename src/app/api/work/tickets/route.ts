@@ -32,7 +32,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { isBoardOwner } from '@/lib/board/owner'
-import { cleanLanes, councilCaller } from '@/lib/work/lanes'
+import { kindBars, parseExplicitLanes, councilCaller, ticketKind } from '@/lib/work/lanes'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { pushTicket } from '@/lib/work/queue'
 import { validateManifest } from '@/lib/work/manifest'
@@ -54,7 +54,12 @@ export async function POST(req: NextRequest) {
   // A council thread files a held ticket (a "Next look:" that waits for the tick, docs/loops.md); before 2026-11-25
   // the route dropped `state`, so every held filing arrived ready and skipped the tick's caps.
   const state = b?.state === 'held' ? 'held' as const : undefined
-  const r = await pushTicket(db, { sourceKey, title, brief, basis: basis as never, lanes: cleanLanes(b?.lanes), state })
+  const lanes = parseExplicitLanes(b?.lanes)
+  if (!lanes.ok) return NextResponse.json({ error: lanes.error }, { status: 400 })
+  const barred = lanes.explicit ? kindBars(ticketKind(title, brief)) : []
+  if (barred.length && lanes.lanes.every(l => barred.includes(l)))
+    return NextResponse.json({ error: `This ticket reads as a picture or design ticket, which the ${lanes.lanes.join(', ')} lane does not take. Name claude, or omit lanes.` }, { status: 400 })
+  const r = await pushTicket(db, { sourceKey, title, brief, basis: basis as never, lanes: lanes.lanes, explicitLanes: lanes.explicit, state })
   return NextResponse.json({ created: r.created, ticket: { id: r.ticket.id, lane: r.ticket.lane, state: r.ticket.state } },
     { status: r.created ? 201 : 200, headers: NO_STORE })
 }
