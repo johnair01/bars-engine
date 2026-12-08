@@ -51,7 +51,10 @@ import { checkVisible, listOpen, readAnswers } from '@/lib/board/mcp-reads'
 import { closeRead, closeSay } from '@/lib/close/chat'
 import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, readLookResource, showLook, type AppResult }
   from '@/lib/board/look-app/look'
-import { isText, listLiveFiles, livePathError, liveUrl, putLiveFile, readLiveFile, removeLiveFile, revertLiveFile, type PutResult } from '@/lib/live/store'
+import {
+  isKitText, isText, kitPathError, listKitFiles, listLiveFiles, livePathError, liveUrl, putKitFile, putLiveFile, readKitFile, readLiveFile,
+  removeKitFile, removeLiveFile, revertKitFile, revertLiveFile, type KitPutResult, type PutResult,
+} from '@/lib/live/store'
 import { MAX_PICTURE_BYTES, listPictures, liftInlinePictures, readPictureBytes, shaFromUrl, storePicture, type StoredPicture }
   from '@/lib/board/picture-store'
 import { listSkills, readSkillFile, skillEntry, parseSkillUri, SERVED } from '@/lib/mcp/skills'
@@ -866,6 +869,84 @@ const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
+    name: 'put_kit_files',
+    title: 'Add to a game\'s kit',
+    description: 'Keep a game\'s source in its kit: the scripts, frames, maps and style files that build what put_live_files '
+      + 'serves, so another person or agent can extend the game. Kit files are never served at /live; only these tools '
+      + 'read them. Same paths and versions as live files, and a kit also takes py, ts, yaml, yml, toml, csv and sh. '
+      + 'A game\'s kit holds a GUIDE.md that says how to work on it: read that first.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        files: {
+          type: 'array',
+          minItems: 1,
+          maxItems: MAX_LIVE_FILES,
+          items: {
+            type: 'object',
+            properties: {
+              path: { type: 'string', description: '`<game>/<file>`, e.g. `sect-battle/dev/pix.py` or `sect-battle/frames/idle.png`.' },
+              text: { type: 'string', description: 'The file as text (py, html, js, json, md, yaml and the like).' },
+              base64: { type: 'string', description: 'The file as base64, for pictures, models and sound.' },
+            },
+            required: ['path'],
+          },
+        },
+        by: { type: 'string', description: 'Who changed it, e.g. `box:deepseek` or a thread name. Kept with the version.' },
+      },
+      required: ['files'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'list_kit_files',
+    title: 'List a game\'s kit',
+    description: 'List the games that have a kit, or one game\'s kit files with each sha, size, time and who changed it, '
+      + 'and the earlier versions of each. Start with the game\'s GUIDE.md.',
+    inputSchema: {
+      type: 'object',
+      properties: { game: { type: 'string', description: 'A game slug, e.g. `sect-battle`. Leave out for every game.' } },
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: 'read_kit_file',
+    title: 'Read a kit file',
+    description: 'Read one file from a game\'s kit: text for text files, base64 otherwise, with its sha.',
+    inputSchema: {
+      type: 'object',
+      properties: { path: { type: 'string', description: '`<game>/<file>`, e.g. `sect-battle/GUIDE.md`.' } },
+      required: ['path'],
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: 'revert_kit_file',
+    title: 'Revert a kit file',
+    description: 'Point a kit file back at one of its earlier versions (a sha list_kit_files shows under history).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: '`<game>/<file>`.' },
+        sha: { type: 'string', description: 'The earlier version\'s sha256.' },
+        by: { type: 'string', description: 'Who reverted it.' },
+      },
+      required: ['path', 'sha'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'remove_kit_file',
+    title: 'Remove a kit file',
+    description: 'Take a file out of a game\'s kit. Its versions stay, so revert_kit_file brings it back.',
+    inputSchema: {
+      type: 'object',
+      properties: { path: { type: 'string', description: '`<game>/<file>`.' } },
+      required: ['path'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
     name: 'list_books',
     title: 'List the library\'s books',
     description: 'Every book in the library (admin/books) with its id, slug, status and how many of its quests are draft, active (approved) or archived. Read only.',
@@ -1507,6 +1588,51 @@ async function removeLiveFileTool(args: Record<string, unknown>): Promise<ToolRe
   try { return ok(await removeLiveFile(path)) } catch (e) { return bad(errText(e)) }
 }
 
+async function putKitFiles(args: Record<string, unknown>): Promise<ToolResult> {
+  const files = Array.isArray(args.files) ? args.files.slice(0, MAX_LIVE_FILES) : []
+  if (files.length === 0) return bad('put_kit_files needs files: [{path, text} or {path, base64}]')
+  const by = byOf(args)
+  const kept: KitPutResult[] = [], refused: string[] = []
+  for (const raw of files) {
+    const f = (raw ?? {}) as Record<string, unknown>
+    const path = typeof f.path === 'string' ? f.path.trim() : ''
+    const why = kitPathError(path)
+    if (why) { refused.push(why); continue }
+    let bytes: Uint8Array
+    if (typeof f.text === 'string') bytes = new TextEncoder().encode(f.text)
+    else if (typeof f.base64 === 'string') bytes = new Uint8Array(Buffer.from(f.base64, 'base64'))
+    else { refused.push(`${path}: send text or base64`); continue }
+    try { kept.push(await putKitFile(path, bytes, by)) } catch (e) { refused.push(errText(e)) }
+  }
+  const out = { kept, refused }
+  return kept.length ? ok(out) : { content: [text(out)], isError: true }
+}
+
+async function readKitFileTool(args: Record<string, unknown>): Promise<ToolResult> {
+  const path = typeof args.path === 'string' ? args.path.trim() : ''
+  const why = kitPathError(path)
+  if (why) return bad(why)
+  const got = await readKitFile(path)
+  if (!got) return bad(`${path}: not in the kit (list_kit_files shows what is)`)
+  const bytes = new Uint8Array(await new Response(got.body).arrayBuffer())
+  return ok({ path, sha: got.entry.sha, type: got.entry.type, at: got.entry.at, ...(got.entry.by ? { by: got.entry.by } : {}),
+    ...(isKitText(path) ? { text: new TextDecoder().decode(bytes) } : { base64: Buffer.from(bytes).toString('base64') }) })
+}
+
+async function revertKitFileTool(args: Record<string, unknown>): Promise<ToolResult> {
+  const path = typeof args.path === 'string' ? args.path.trim() : ''
+  const sha = typeof args.sha === 'string' ? args.sha.trim() : ''
+  if (!/^[0-9a-f]{64}$/.test(sha)) return bad('revert_kit_file needs sha: a 64-character sha256 from list_kit_files')
+  try { return ok(await revertKitFile(path, sha, byOf(args))) } catch (e) { return bad(errText(e)) }
+}
+
+async function removeKitFileTool(args: Record<string, unknown>): Promise<ToolResult> {
+  const path = typeof args.path === 'string' ? args.path.trim() : ''
+  const why = kitPathError(path)
+  if (why) return bad(why)
+  try { return ok(await removeKitFile(path)) } catch (e) { return bad(errText(e)) }
+}
+
 /**
  * The tools' first names had a dot (pipeline.status). The Anthropic API accepts only ^[a-zA-Z0-9_-]{1,128}$ for a
  * tool name, so a client that forwards the list (Wizardgenie) got a 400. The dotted names still work on tools/call.
@@ -1637,6 +1763,14 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   }
   if (name === 'revert_live_file') return revertLiveFileTool(args)
   if (name === 'remove_live_file') return removeLiveFileTool(args)
+  if (name === 'put_kit_files') return putKitFiles(args)
+  if (name === 'read_kit_file') return readKitFileTool(args)
+  if (name === 'list_kit_files') {
+    const game = typeof args.game === 'string' && args.game.trim() ? args.game.trim() : undefined
+    try { return ok(await listKitFiles(game)) } catch (e) { return bad(errText(e)) }
+  }
+  if (name === 'revert_kit_file') return revertKitFileTool(args)
+  if (name === 'remove_kit_file') return removeKitFileTool(args)
   if (name === 'whoami') {
     return ok({
       board: 'council',

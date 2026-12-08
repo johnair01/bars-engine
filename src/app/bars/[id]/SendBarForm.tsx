@@ -46,6 +46,7 @@ export function SendBarForm({ barId, recipients }: SendBarFormProps) {
                         <label className="text-[10px] uppercase text-zinc-500 font-bold tracking-widest">Recipient</label>
                         <select
                             name="recipient"
+                            aria-label="Recipient"
                             className="w-full bg-black border border-zinc-800 rounded-lg px-3 py-2.5 text-white focus:border-purple-500/50 outline-none transition-all"
                             required
                             disabled={isPending}

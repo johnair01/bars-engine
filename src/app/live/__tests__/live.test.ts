@@ -7,7 +7,7 @@ vi.mock('@/lib/db', () => ({ db: {} }))
 import { setBackend, type ContentBackend } from '@/lib/board/content-store'
 import { POST } from '@/app/api/mcp/route'
 import { GET } from '../[...path]/route'
-import { livePathError } from '@/lib/live/store'
+import { kitPathError, livePathError } from '@/lib/live/store'
 
 const KEY = 'test-council-key'
 let files: Map<string, Uint8Array>
@@ -28,7 +28,10 @@ async function call(name: string, args: Record<string, unknown>) {
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
   })
   const r = (await (await POST(req)).json()) as Rpc
-  return { isError: r.result?.isError, body: JSON.parse(r.result?.content?.[0]?.text ?? '{}') }
+  const raw = r.result?.content?.[0]?.text ?? '{}'
+  let body
+  try { body = JSON.parse(raw) } catch { body = { error: raw } }
+  return { isError: r.result?.isError, body }
 }
 const get = (path: string, headers: Record<string, string> = {}) =>
   GET(new NextRequest(`http://localhost/live/${path}`, { headers }), { params: Promise.resolve({ path: path.split('/') }) })
@@ -98,5 +101,51 @@ describe('live game files', () => {
     expect((await get('g/a.js')).status).toBe(404)
     await call('revert_live_file', { path: 'g/a.js', sha: put.body.published[0].sha })
     expect((await get('g/a.js')).status).toBe(200)
+  })
+})
+
+describe('game kits', () => {
+  beforeEach(() => {
+    process.env.COUNCIL_MENU_TOKEN = KEY
+    files = new Map()
+    setBackend(memory())
+  })
+
+  it('keeps a game\'s source, scripts included, and reads it back', async () => {
+    const put = await call('put_kit_files', { files: [
+      { path: 'sect-battle/dev/pix.py', text: 'print("pix")' },
+      { path: 'sect-battle/GUIDE.md', text: '# Guide' },
+    ], by: 'test' })
+    expect(put.isError).toBe(false)
+    expect(put.body.kept).toHaveLength(2)
+    const read = await call('read_kit_file', { path: 'sect-battle/dev/pix.py' })
+    expect(read.body).toMatchObject({ path: 'sect-battle/dev/pix.py', text: 'print("pix")', by: 'test' })
+    const list = await call('list_kit_files', { game: 'sect-battle' })
+    expect(Object.keys(list.body.files).sort()).toEqual(['sect-battle/GUIDE.md', 'sect-battle/dev/pix.py'])
+  })
+
+  it('never serves a kit file at /live, and keeps kits apart from live files', async () => {
+    await call('put_kit_files', { files: [{ path: 'g/index.html', text: '<h1>source</h1>' }] })
+    expect((await get('g/index.html')).status).toBe(404)
+    expect((await call('list_live_files', { game: 'g' })).body.files).toEqual({})
+    await call('put_live_files', { files: [{ path: 'g/index.html', text: '<h1>live</h1>' }] })
+    expect((await call('read_kit_file', { path: 'g/index.html' })).body.text).toBe('<h1>source</h1>')
+  })
+
+  it('takes scripts a live folder refuses, and still refuses unknown types', async () => {
+    expect(kitPathError('g/dev/build.py')).toBeNull()
+    expect(livePathError('g/dev/build.py')).toBeTruthy()
+    expect(kitPathError('g/run.exe')).toBeTruthy()
+    expect(kitPathError('../g/a.py')).toBeTruthy()
+  })
+
+  it('keeps earlier versions, so a bad change reverts in one call', async () => {
+    const first = await call('put_kit_files', { files: [{ path: 'g/a.py', text: 'one' }] })
+    await call('put_kit_files', { files: [{ path: 'g/a.py', text: 'two' }] })
+    const back = await call('revert_kit_file', { path: 'g/a.py', sha: first.body.kept[0].sha })
+    expect(back.isError).toBe(false)
+    expect((await call('read_kit_file', { path: 'g/a.py' })).body.text).toBe('one')
+    await call('remove_kit_file', { path: 'g/a.py' })
+    expect((await call('read_kit_file', { path: 'g/a.py' })).isError).toBe(true)
   })
 })
