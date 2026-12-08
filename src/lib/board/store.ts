@@ -12,6 +12,7 @@ export type Docs = Record<string, Record<string, Record<string, unknown>>>
  * and size of each latest document (small), then the documents themselves in batches kept well under the limit. */
 const BATCH_BYTES = 2_000_000
 const BATCH_ROWS = 500
+const BATCH_PARALLEL = 4
 
 /** Split latest-document ids into batches of at most BATCH_BYTES (by JSON text size) and BATCH_ROWS each. A single
  * document larger than BATCH_BYTES goes alone. Exported for the test. */
@@ -42,20 +43,37 @@ export function readableHeads<T extends { collection: string; recorded: boolean 
 
 /** The latest document per (collection, docId): what the claude.ai store used to hold. With leaveOutRecordedRows, the
  * `rows` documents main already records are left out (the page's read, GET /api/board/saves); board-pull and the
- * other routes read everything. */
-export async function latestDocs(board: string, opts: { leaveOutRecordedRows?: boolean } = {}): Promise<Docs> {
+ * other routes read everything. With recordKinds, the `records` collection (the council's files, 5,799 of them and
+ * 50 MB on 2026-12-07) keeps only the documents of those kinds: /board/data.js needs the `resolved` ones (1.7 MB) and
+ * had been reading every research file with them, which made the board page take about 14 s. */
+export async function latestDocs(board: string,
+  opts: { leaveOutRecordedRows?: boolean; recordKinds?: string[] } = {}): Promise<Docs> {
+  // The newest id per document is picked from the index alone; only the heads that remain get a size, and the
+  // collections the caller does not want are gone before any document is read. (The old query put octet_length in the
+  // inner select; Postgres defers that past the sort, so it was not the slow part, but this keeps it from ever being.)
+  const slim = !!opts.leaveOutRecordedRows
+  const skip = slim ? Prisma.sql`AND collection NOT IN ('records', 'resolved')` : Prisma.empty
+  const outer: Prisma.Sql[] = []
+  if (slim) outer.push(Prisma.sql`NOT (h.collection = 'rows' AND h.recorded)`)
+  if (opts.recordKinds) outer.push(opts.recordKinds.length
+    ? Prisma.sql`(h.collection <> 'records' OR s.data->>'kind' IN (${Prisma.join(opts.recordKinds)}))`
+    : Prisma.sql`h.collection <> 'records'`)
   const all = await db.$queryRaw<{ id: string; bytes: number; collection: string; recorded: boolean }[]>`
-    SELECT id, bytes, collection, recorded FROM (
-      SELECT DISTINCT ON (collection, doc_id) id, collection, octet_length(data::text)::int AS bytes,
-        recorded_at IS NOT NULL AS recorded
-      FROM board_saves WHERE board = ${board}
+    SELECT h.id, h.collection, h.recorded, octet_length(s.data::text)::int AS bytes FROM (
+      SELECT DISTINCT ON (collection, doc_id) id, collection, recorded_at IS NOT NULL AS recorded
+      FROM board_saves WHERE board = ${board} ${skip}
       ORDER BY collection, doc_id, received_at DESC, id DESC
-    ) h`
+    ) h JOIN board_saves s ON s.id = h.id
+    ${outer.length ? Prisma.sql`WHERE ${Prisma.join(outer, ' AND ')}` : Prisma.empty}`
   const heads = readableHeads<(typeof all)[number]>(all, !!opts.leaveOutRecordedRows)
   const out: Docs = {}
-  for (const ids of batchIds(heads)) {
-    const rows = await db.boardSave.findMany({ where: { id: { in: ids } }, select: { collection: true, docId: true, data: true } })
-    for (const r of rows) (out[r.collection] ??= {})[r.docId] = r.data as Record<string, unknown>
+  // Four batches at a time: each is still under BATCH_BYTES (far below the 5 MB cap), but they no longer wait in a line,
+  // and a round trip to the database is most of what a batch costs.
+  const batches = batchIds(heads)
+  for (let i = 0; i < batches.length; i += BATCH_PARALLEL) {
+    const got = await Promise.all(batches.slice(i, i + BATCH_PARALLEL).map(ids =>
+      db.boardSave.findMany({ where: { id: { in: ids } }, select: { collection: true, docId: true, data: true } })))
+    for (const rows of got) for (const r of rows) (out[r.collection] ??= {})[r.docId] = r.data as Record<string, unknown>
   }
   return out
 }

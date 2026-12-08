@@ -41,6 +41,23 @@ describe('latestDocs', () => {
     expect(db.boardSave.findMany).toHaveBeenCalledTimes(4)
     expect(docs).toEqual({ picks: { 'd-s1': { id: 's1' }, 'd-s2': { id: 's2' }, 'd-s3': { id: 's3' } }, steps: { 'd-s4': { id: 's4' } } })
   })
+
+  it("the page's read leaves records, resolved and recorded rows out in SQL, and sizes only the newest heads", async () => {
+    db.$queryRaw.mockReset(); db.boardSave.findMany.mockReset()
+    db.$queryRaw.mockResolvedValueOnce([])
+    await latestDocs('council', { leaveOutRecordedRows: true })
+    const text = (c: unknown[]) => (c[0] as string[]).reduce((a, str, i) => a + str + (i < c.length - 1 ? ((c[i + 1] as { sql?: string })?.sql ?? '?') : ''), '')
+    const slim = text(db.$queryRaw.mock.calls[0])
+    expect(slim).toContain("NOT IN ('records', 'resolved')")
+    expect(slim).toContain("NOT (h.collection = 'rows' AND h.recorded)")
+    expect(slim.split('FROM (')[1].split(') h JOIN')[0]).not.toContain('octet_length')
+    db.$queryRaw.mockResolvedValueOnce([])
+    await latestDocs('council')
+    db.$queryRaw.mockResolvedValueOnce([])
+    await latestDocs('council', { recordKinds: ['resolved'] })
+    expect(text(db.$queryRaw.mock.calls[2])).toContain("h.collection <> 'records' OR s.data->>'kind' IN (")
+    expect(text(db.$queryRaw.mock.calls[1])).not.toContain("'resolved'")
+  })
 })
 
 describe('findDocs, fallback to board_saves when the heads table errors', () => {
