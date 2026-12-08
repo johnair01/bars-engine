@@ -1,7 +1,10 @@
 import { buildDiscoveryDeck, recordDiscovery } from '@/lib/valkyrie-party/service'
 import { getCurrentPartyActor, requirePartyPlayer, requirePartyAdmin } from '@/lib/valkyrie-party/http'
+import { partyApiSignInRequired } from '@/lib/party-access'
 
 export async function GET(request: Request) {
+  const signedOut = await partyApiSignInRequired()
+  if (signedOut) return signedOut
   try {
     const { searchParams } = new URL(request.url)
     const adminToken = searchParams.get('admin_token')
@@ -19,6 +22,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const signedOut = await partyApiSignInRequired()
+  if (signedOut) return signedOut
   try {
     const actor = await requirePartyPlayer()
     const body = await request.json()
