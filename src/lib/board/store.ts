@@ -304,6 +304,18 @@ export async function findResearch(query: string, limit: number, offset: number)
     LIMIT ${limit} OFFSET ${offset}`
 }
 
+/** The foundry files deposited against a research record (foundry_file_finalize), newest record id order. */
+export async function listResearchFiles(researchId: string, limit: number) {
+  return db.$queryRaw<{ id: string }[]>`
+    SELECT doc_id AS id FROM (
+      SELECT DISTINCT ON (doc_id) doc_id, data FROM board_saves
+      WHERE board = 'council' AND collection = 'records' AND doc_id LIKE 'foundry-file-%'
+      ORDER BY doc_id, received_at DESC, id DESC
+    ) heads
+    WHERE data->>'recordType' = 'foundry-file' AND data->>'researchId' = ${researchId}
+    ORDER BY doc_id LIMIT ${limit}`
+}
+
 /** The references a research record carries: its images and its 3D models. A model is listed beside a picture so a client
  * discovers everything attached to the study before it asks for the bytes. */
 export async function listResearchReferences(researchId: string, limit: number, offset: number) {
