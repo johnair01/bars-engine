@@ -112,3 +112,38 @@ describe('guide on real BARs', () => {
     expect(st.bars).toEqual([])
   })
 })
+
+import { nextMoveFor, type GuideBar } from '../guide'
+
+const bar = (o: Partial<GuideBar>): GuideBar => ({ id: 'b', text: 'I keep avoiding the launch', kind: 'stuck', move: 'clean', moveLabel: '', stage: 0, goal: null, place: 'hand', canTend: false, ...o })
+const st = (bars: GuideBar[], o: object = {}) => ({ authenticated: true, bars, plotsFree: 3 - bars.filter((b) => b.place === 'plot').length, questToday: false, chapter1Url: null, ...o })
+
+describe('guide next move across every BAR state', () => {
+  const cases: [string, ReturnType<typeof st>, RegExp][] = [
+    ['guest', st([], { authenticated: false }), /^Sign in .*first BAR/],
+    ['none', st([]), /^Capture the one thing you keep avoiding/],
+    ['captured', st([bar({})]), /^Plant "I keep avoiding the launch" on one of 100 Hours/],
+    ['captured, plots full', st([bar({}), bar({ id: 'p1', place: 'plot', stage: 1, goal: 'hours' }), bar({ id: 'p2', place: 'plot', stage: 1, goal: 'books' }), bar({ id: 'p3', place: 'plot', stage: 1, goal: 'tour' })]), /^Free a plot before you plant "I keep avoiding/],
+    ['unpacked: quest in hand', st([bar({ id: 'q', kind: 'quest', text: 'Quest: Name the one thing you are avoiding, then do the first five minutes.' })]), /^Do your quest: Name the one thing/],
+    ['planted, tendable', st([bar({ place: 'plot', stage: 1, goal: 'books', canTend: true })]), /^Tend "I keep avoiding the launch" today .* Deliver the Books/],
+    ['planted, tended today', st([bar({ place: 'plot', stage: 1, goal: 'tour', canTend: false })]), /^Come back tomorrow to tend .* Book Tour/],
+    ['returning after a day', st([bar({ place: 'plot', stage: 2, goal: 'hours', canTend: true })]), /^Tend .* 100 Hours of Cultivation/],
+    ['bloomed with Chapter 1', st([bar({ place: 'bloomed', stage: 3, goal: 'hours' })], { chapter1Url: 'x' }), /^Walk into Chapter 1 with "I keep avoiding/],
+    ['bloomed, no link yet', st([bar({ place: 'bloomed', stage: 3 })]), /^Show "I keep avoiding the launch" to one person/],
+  ]
+  it.each(cases)('%s', (_n, state, re) => {
+    const n = nextMoveFor(state)
+    expect(n.line).toMatch(re)
+    expect(n.line.length).toBeGreaterThan(20)
+  })
+  it('truncates a long title and carries the BAR id', () => {
+    const n = nextMoveFor(st([bar({ id: 'x9', text: 'a'.repeat(100) })]))
+    expect(n.barId).toBe('x9')
+    expect(n.line).toContain('…')
+  })
+  it('guideState returns next', async () => {
+    const db = fakeDb()
+    await captureBar(db, 'p1', 'I keep avoiding the launch')
+    expect((await guideState(db, 'p1')).next.line).toMatch(/^Plant "I keep avoiding the launch"/)
+  })
+})
