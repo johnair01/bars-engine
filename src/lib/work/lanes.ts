@@ -10,7 +10,7 @@ import { givenToken, tokenMatches } from '@/lib/council/token'
  * explicit lane too, never in DEFAULT_LANES, and only its own environment pulls its tickets. COUNCIL_MENU_TOKEN (the council's own
  * sessions) may act in any lane but Freebuff, and push tickets.
  */
-export const LANES = ['claude', 'freebuff', 'deepai', 'zo', 'calrunian'] as const
+export const LANES = ['claude', 'freebuff', 'deepai', 'zo', 'calrunian', 'chatgpt'] as const
 export type Lane = (typeof LANES)[number]
 /**
  * The Calrunian lane (Wendell, 2026-11-21): the always-on box's local-model workers pull from it. It has no token of
@@ -19,6 +19,16 @@ export type Lane = (typeof LANES)[number]
  * steered only: a ticket reaches it when its order names it, never as overflow from the other lanes.
  */
 export const CALRUNIAN_LANE = 'calrunian'
+/**
+ * The ChatGPT lane (Wendell, 2026-12-09, record chatgpt-lane-registration-error-001): post_ticket refused `chatgpt`
+ * because it was no lane. It is registered now so a ChatGPT session can file and own its own work in the queue. It is
+ * session-owned: no worker pulls it by itself, no wake fires for it, and it takes no overflow. A ticket reaches it only
+ * when its order names it alone (a steer or an explicit post), and it never leaves it for another lane when a lamp
+ * goes out. The council token, which a ChatGPT session holds through the MCP connector, acts in it like any lane.
+ */
+export const CHATGPT_LANE = 'chatgpt'
+/** Lanes a ticket reaches only when its own order names that lane alone; no overflow, no hand-on. */
+export const SOLO_LANES: readonly string[] = ['zo', CALRUNIAN_LANE, CHATGPT_LANE]
 /**
  * The Freebuff lane is worked only while Freebuff is open (Wendell, 2026-12-02: "we should pull tickets away from
  * freebuff. That can only be worked when freebuff is open (like this lane) so we should only pull things to that lane
@@ -121,6 +131,8 @@ export function parseExplicitLanes(v: unknown):
   if (!Array.isArray(v)) return { ok: false, error: `lanes must be a list of lane names. Lanes that exist: ${LANES.join(', ')}.` }
   const bad = v.filter(l => !isLane(l))
   if (bad.length) return { ok: false, error: `Unknown lane ${bad.map(b => JSON.stringify(b)).join(', ')}. Lanes that exist: ${LANES.join(', ')}. Omit lanes for automatic routing.` }
+  if (v.includes(CHATGPT_LANE) && v.length > 1)
+    return { ok: false, error: `The ${CHATGPT_LANE} lane is session-owned and is named alone: a ticket that also names another lane would be dispatched there. Post lanes ["${CHATGPT_LANE}"] by itself.` }
   return { ok: true, lanes: cleanLanes(v), explicit: true }
 }
 
@@ -190,8 +202,8 @@ export function routeLane(
     if (!lanes.length) lanes = ['claude']
     lit = new Set([...lit].filter(l => !barred.includes(l)))
   }
-  const solo = lanes.length === 1 && (lanes[0] === 'zo' || lanes[0] === CALRUNIAN_LANE || lanes[0] === FREEBB_LANE)
-  const order = solo ? lanes : lanes.filter(l => l !== 'zo' && l !== FREEBB_LANE)
+  const solo = lanes.length === 1 && (SOLO_LANES.includes(lanes[0]) || lanes[0] === FREEBB_LANE)
+  const order = solo ? lanes : lanes.filter(l => l !== 'zo' && l !== FREEBB_LANE && l !== CHATGPT_LANE)
   if (!order.length) return null
   // A poster who named the lanes gets one of them: the ceiling overflow below is for automatic routing only. A full
   // named lane still takes the ticket (its deck is the poster's call); only a dark lamp sends it to the next named lane.
@@ -204,7 +216,7 @@ export function routeLane(
   // His words: when no lane in the order is under the ceiling, the lit lane with the smallest deck takes it.
   // That pool is every lane, not the order, which is how a maker outside DEFAULT_LANES receives work at all.
   const pool = solo ? order : [...new Set([...order, ...LANES])].filter(l =>
-    order.includes(l) || (l !== 'zo' && l !== CALRUNIAN_LANE && l !== FREEBB_LANE))
+    order.includes(l) || (l !== 'zo' && l !== CALRUNIAN_LANE && l !== FREEBB_LANE && l !== CHATGPT_LANE))
   const open = pool.filter(l => lit.has(l))
   if (!open.length) return null
   const byDepth = [...open].sort((a, b) => (depth[a] ?? 0) - (depth[b] ?? 0) || pool.indexOf(a) - pool.indexOf(b))

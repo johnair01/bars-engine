@@ -1,6 +1,6 @@
 import type { PrismaClient } from '@prisma/client'
 import { laneState } from './queue'
-import { LANES, LANE_WORKERS, CAP_LIVE_MS, CALRUNIAN_LANE, FREEBB_LANE, DECK_CEILING, isLane } from './lanes'
+import { LANES, LANE_WORKERS, CAP_LIVE_MS, CALRUNIAN_LANE, CHATGPT_LANE, FREEBB_LANE, DECK_CEILING, isLane } from './lanes'
 
 /**
  * Worker Health 001: read-only, capacity-aware lane preflight (ticket cmxauvc6d02wpi0pd9pps0cci). It extends the lane
@@ -248,7 +248,7 @@ export const REMEDIATION_MAX = 2
  * (`lanePullRefusal`), and Zo and the Calrunian box take only tickets whose own order names them (`routeLane`). A caller
  * assertion does not override those restrictions, so they are never offered as alternatives.
  */
-const NEVER_OFFERED: readonly string[] = ['zo', FREEBB_LANE, CALRUNIAN_LANE]
+const NEVER_OFFERED: readonly string[] = ['zo', FREEBB_LANE, CALRUNIAN_LANE, CHATGPT_LANE]
 
 function remediationOf(attempts: unknown): Remediation {
   const inputValid = attempts === undefined || (typeof attempts === 'number' && Number.isInteger(attempts) && attempts >= 0)

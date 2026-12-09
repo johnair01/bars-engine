@@ -13,6 +13,8 @@ function fakeDb(tickets: Record<string, unknown>[], lanes: { lane: string; dry: 
     workTicket: {
       findUnique: vi.fn(async ({ where }: { where: { id?: string; sourceKey?: string } }) =>
         tickets.find(t => (where.id && t.id === where.id) || (where.sourceKey && t.sourceKey === where.sourceKey)) ?? null),
+      findFirst: vi.fn(async ({ where }: { where: { lane: string; title: string; state: { in: string[] } } }) =>
+        tickets.find(t => t.lane === where.lane && t.title === where.title && where.state.in.includes(t.state as string)) ?? null),
       findMany: vi.fn(async ({ where }: { where: { lane: string; state: string } }) =>
         tickets.filter(t => t.lane === where.lane && t.state === where.state)),
       groupBy: vi.fn(async ({ where }: { where: { state: { in: string[] } } }) => {
@@ -129,6 +131,11 @@ describe('the queue', () => {
       expect(tickets[0]).toMatchObject({ lane: 'calrunian', state: 'ready', lanes: ['calrunian'] })
       await steerTicket(fakeDb(tickets), 'a', 'claude', 'owner')
       expect(tickets[0]).toMatchObject({ lane: 'claude', lanes: ['claude', 'calrunian'] })
+    })
+    it('makes chatgpt the only lane on a steer to it', async () => {
+      const tickets = ready()
+      expect((await steerTicket(fakeDb(tickets), 'a', 'chatgpt', 'mcp')).ok).toBe(true)
+      expect(tickets[0]).toMatchObject({ lane: 'chatgpt', state: 'ready', lanes: ['chatgpt'] })
     })
     it('adds a lane the ticket did not list', async () => {
       const tickets = ready()
@@ -247,6 +254,24 @@ describe('the ceiling', () => {
     expect(routeLane(['claude', 'freebuff'], lit, { claude: 30, freebuff: 30, deepai: 30 })?.lane).not.toBe('calrunian')
     expect(routeLane(['calrunian'], lit, { calrunian: 30 })).toMatchObject({ lane: 'calrunian' })
     expect(routeLane(['claude', 'calrunian'], lit, { claude: 30, calrunian: 3 })).toMatchObject({ lane: 'calrunian' })
+  })
+  it('keeps the ChatGPT lane session-owned: no overflow, no hand-on, only an order that names it alone', () => {
+    const lit = new Set(['claude', 'freebuff', 'deepai', 'chatgpt'])
+    expect(routeLane(['claude', 'freebuff'], lit, { claude: 30, freebuff: 30, deepai: 30 })?.lane).not.toBe('chatgpt')
+    expect(routeLane(['chatgpt'], lit, { chatgpt: 30 })).toMatchObject({ lane: 'chatgpt' })
+    expect(routeLane(['claude', 'chatgpt'], lit, { claude: 30 }, 20, 'build', true)?.lane).not.toBe('chatgpt')
+    expect(parseExplicitLanes(['chatgpt'])).toMatchObject({ ok: true, lanes: ['chatgpt'], explicit: true })
+    const mixed = parseExplicitLanes(['claude', 'chatgpt'])
+    expect(mixed.ok).toBe(false)
+  })
+  it('pushTicket files a ChatGPT ticket in its own lane once, even under a new source key', async () => {
+    const tickets: Record<string, unknown>[] = []
+    const db = fakeDb(tickets)
+    const a = await pushTicket(db, { ...draft, sourceKey: 'gpt/1', title: 'Child work', lanes: ['chatgpt' as never], explicitLanes: true })
+    expect(a).toMatchObject({ created: true, ticket: { lane: 'chatgpt' } })
+    const b = await pushTicket(db, { ...draft, sourceKey: 'gpt/2', title: 'Child work', lanes: ['chatgpt' as never], explicitLanes: true })
+    expect(b.created).toBe(false)
+    expect(tickets).toHaveLength(1)
   })
   it('reports no lane when every lane in the order has its lamp out', () => {
     expect(routeLane(['claude', 'freebuff'], new Set(), {})).toBeNull()
@@ -386,14 +411,14 @@ describe('the Freebuff lane', () => {
 })
 
 describe('explicit lanes are honored (2026-12-08, Character Studio 006B asked for claude and got deepai)', () => {
-  const lit = new Set(['claude', 'freebuff', 'deepai', 'zo', 'calrunian'])
+  const lit = new Set(['claude', 'freebuff', 'deepai', 'zo', 'calrunian', 'chatgpt'])
   const base = { sourceKey: 'k1', title: 'Fix a thing', brief: 'Do it', basis: { rows: [], answer: '', label: '', steer: '', savedAt: '' } }
   it('keeps a full claude lane when claude was named, but overflows when the order was automatic', () => {
     expect(routeLane(['claude'], lit, { claude: 41, deepai: 0 }, 20, 'build', true)).toMatchObject({ lane: 'claude', reason: 'order' })
     expect(routeLane(['claude'], lit, { claude: 41, deepai: 0 }, 20, 'build', false)).toMatchObject({ lane: 'deepai' })
   })
   it('names each supported lane and moves to the next named lane only when a lamp is out', () => {
-    for (const l of ['claude', 'freebuff', 'deepai', 'zo', 'calrunian']) expect(routeLane([l], lit, { claude: 99, deepai: 99 }, 20, 'build', true)?.lane).toBe(l)
+    for (const l of ['claude', 'freebuff', 'deepai', 'zo', 'calrunian', 'chatgpt']) expect(routeLane([l], lit, { claude: 99, deepai: 99 }, 20, 'build', true)?.lane).toBe(l)
     expect(routeLane(['claude', 'deepai'], new Set(['deepai']), {}, 20, 'build', true)?.lane).toBe('deepai')
     expect(routeLane(['claude'], new Set(['deepai']), {}, 20, 'build', true)).toBeNull()
   })
