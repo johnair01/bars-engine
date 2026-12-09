@@ -7,6 +7,7 @@ import { writeFile, mkdir, readFile } from 'fs/promises'
 import path from 'path'
 import { put } from '@vercel/blob'
 import { extractTextFromPdf } from '@/lib/pdf-extract'
+import { buildEdition, mergeExtractionMetadata } from '@/lib/book-foundry/edition'
 import { extractTocFromText } from '@/lib/book-toc'
 import { mapSectionsToDimensions } from '@/lib/book-section-mapper'
 
@@ -157,15 +158,26 @@ export async function extractBookText(bookId: string) {
       return { error: 'No PDF URL' }
     }
 
-    const { text, pageCount } = await extractTextFromPdf(buffer)
+    const { text, pageCount, pageStarts } = await extractTextFromPdf(buffer)
 
     // PostgreSQL rejects null bytes (0x00) in UTF-8; PDF extraction can produce them
     const sanitizedText = text.replace(/\0/g, '')
 
+    const extractedAt = new Date().toISOString()
+    // Book Foundry: name the edition this text came from (source bytes hash, text hash, page map).
+    const edition = buildEdition({
+      sourceBytes: buffer,
+      text: sanitizedText,
+      pageStarts,
+      pageCount,
+      extractor: 'pdf-parse-new',
+      extractedAt,
+    })
     const metadata = {
       pageCount,
       wordCount: sanitizedText.split(/\s+/).filter(Boolean).length,
-      extractedAt: new Date().toISOString(),
+      extractedAt,
+      edition,
     }
 
     await db.book.update({
@@ -173,7 +185,8 @@ export async function extractBookText(bookId: string) {
       data: {
         extractedText: sanitizedText,
         status: 'extracted',
-        metadataJson: JSON.stringify(metadata),
+        // Keeps a steward's keys (praxis and the like); drops the old table of contents and analysis record, whose offsets are stale.
+        metadataJson: mergeExtractionMetadata(book.metadataJson, metadata),
       },
     })
 

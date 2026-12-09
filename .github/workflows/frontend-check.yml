@@ -34,8 +34,8 @@ jobs:
       - name: Council Board API saves
         run: npx vitest run src/app/api/board/saves/__tests__/route.test.ts src/app/api/board/saves/__tests__/route-post.test.ts
 
-      - name: Board MCP library quests (list_books, book_quests)
-        run: npx vitest run src/app/api/mcp/__tests__/book-quests.test.ts
+      - name: Board MCP library quests and book reads (list_books, book_quests, book_manifest, book_read)
+        run: npx vitest run src/app/api/mcp/__tests__/book-quests.test.ts src/app/api/mcp/__tests__/book-read.test.ts src/lib/book-foundry/__tests__/edition.test.ts
 
       - name: WA woka catalog (Heaven sect looks and parts, tall sheets)
         run: |
