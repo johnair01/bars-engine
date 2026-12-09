@@ -67,6 +67,17 @@ describe('openFrom', () => {
     expect(r.questions.map((x) => x.id)).toEqual(['a'])
   })
 
+  it('folds an open look a newer open look supersedes, through a chain, and says where it went', () => {
+    const base = { q: 'x', name: null, choice: null, choices: null, steer: null, deferred: null, rounds: null, body: null, decision: null, saved_at: null, received_at: new Date() }
+    const r = openFrom([
+      { ...base, collection: 'rows', doc_id: 'l-1', kind: 'questions' },
+      { ...base, collection: 'rows', doc_id: 'l-2', kind: 'questions', supersedes: ['l-1'] },
+      { ...base, collection: 'rows', doc_id: 'l-3', kind: 'questions', supersedes: 'l-2' },
+    ], 50)
+    expect(r.questions.map((x) => x.id)).toEqual(['l-3'])
+    expect(r.folded).toEqual(expect.arrayContaining([{ id: 'l-1', into: 'l-3' }, { id: 'l-2', into: 'l-3' }]))
+  })
+
   it('survives a head whose timestamp and question arrived as strings', () => {
     // The live server answered list_open with a blank 500 while this file's own reads returned rows fine, so the
     // one thing that must never happen is odd data taking the whole list down with it.

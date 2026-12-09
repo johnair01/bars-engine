@@ -48,6 +48,7 @@ import { FoundryInputError, MAX_FOUNDRY_SOURCE_BYTES, MODEL_TYPE, publishFoundry
 import { readFoundryAttachment } from '@/lib/board/foundry-attachments'
 import { decodePicture, valueAt } from '@/lib/board/pictures'
 import { checkVisible, listOpen, readAnswers } from '@/lib/board/mcp-reads'
+import { carryForwardNote, impliedPredecessors, lookStrand, normaliseSupersedes, type Predecessor } from '@/lib/board/look-lineage'
 import { closeRead, closeSay } from '@/lib/close/chat'
 import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, readLookResource, showLook, type AppResult }
   from '@/lib/board/look-app/look'
@@ -145,7 +146,10 @@ const TOOLS = [
     title: 'Post Council Board rows',
     description: 'Post rows to the Council Board, one document per row, lifting any inline picture to a stored link. '
       + 'The board shows them at its next load, and no pull request carries them. A row that fails the row rule or the '
-      + 'picture gate is refused with its reason.',
+      + 'picture gate is refused with its reason. A look replaces older looks by `supersedes`: a list of row ids (the old '
+      + '`replaces` is read as the same thing). A look with no `supersedes` replaces the open looks of its strand (`<stem>-look-N`, '
+      + 'lower N); `supersedes: []` posts a parallel look. The answer names each replaced look, his answer and note on it, and '
+      + 'what to carry into the new look: carry them before you stop.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1184,6 +1188,7 @@ async function postRows(args: Record<string, unknown>, who: Principal): Promise<
     return bad(`post_rows takes docs: one {docId, data} per row, at least one and at most ${MAX_ROWS}`)
   const writes: SessionDoc[] = []
   const pictures: StoredPicture[] = []
+  const lineage: Record<string, unknown>[] = []
   for (const entry of raw) {
     const doc = entry as Record<string, unknown> | null
     const docId = doc ? doc.docId : null
@@ -1196,7 +1201,27 @@ async function postRows(args: Record<string, unknown>, who: Principal): Promise<
     if (unsealed) return bad(unsealed)
     const offSkeleton = characterRigRefusal(docId, data as Record<string, unknown>)
     if (offSkeleton) return bad(offSkeleton)
-    const lifted = await liftInlinePictures(data, { maker: 'mcp' })
+    // Lineage (Wendell, 2026-12-07): `replaces` and a bare string become `supersedes`, the field the board folds on, and a
+    // look that names nothing replaces the open looks of its strand. Dry runs resolve it too, so the poster sees it first.
+    const norm = normaliseSupersedes(docId, data as Record<string, unknown>)
+    let rowData = norm.data
+    let via = norm.from.length ? `renamed ${norm.from.join(', ')} to supersedes` : ''
+    const strand = lookStrand(docId)
+    if (rowData.look === true && !('supersedes' in rowData) && strand) {
+      const sib = await findDocs('council', 'rows', { query: strand.stem, kind: 'questions', limit: 50 }).catch(() => [])
+      const ids = sib.map(h => h.docId)
+      const states = await readAnswers(ids)
+      const implied = impliedPredecessors(docId, rowData, ids, new Set(states.filter(s => s.state === 'open').map(s => s.id)))
+      if (implied.length) { rowData = { ...rowData, supersedes: implied }; via = `default: replaces the open looks of ${strand.stem}` }
+    }
+    const named = Array.isArray(rowData.supersedes) ? (rowData.supersedes as string[]) : []
+    if (named.length && isLook(docId, rowData)) {
+      const reads = await readAnswers(named.slice(0, 50))
+      const rows = await Promise.all(named.slice(0, 50).map(id => latestDoc('council', 'rows', id)))
+      const preds: Predecessor[] = reads.map((r, i) => ({ id: r.id, state: r.state, choice: r.choice, steer: r.steer, then: typeof (rows[i] as Record<string, unknown> | null)?.then === 'string' ? String((rows[i] as Record<string, unknown>).then) : undefined }))
+      lineage.push({ id: docId, supersedes: named, ...(via ? { via } : {}), predecessors: preds, ...(carryForwardNote(preds) ? { carry: carryForwardNote(preds) } : {}) })
+    }
+    const lifted = await liftInlinePictures(rowData, { maker: 'mcp' })
     if (lifted.error) return bad(`${docId}: ${lifted.error}`)
     pictures.push(...lifted.pictures)
     writes.push({ collection: 'rows', docId, mode: 'set', data: lifted.data })
@@ -1208,6 +1233,7 @@ async function postRows(args: Record<string, unknown>, who: Principal): Promise<
   // A look should name the goal it serves (goal or links), so the frontier can find it. Reported, not refused yet.
   const noGoal = writes.filter(w => isLook(w.docId, w.data as Record<string, unknown>) && !edgesOfRow(w.docId, w.data as Record<string, unknown>).some(e => e.kind === 'serves')).map(w => w.docId)
   return ok({ board: 'council', dry, ...result, pictures, postedAs: source,
+    ...(lineage.length ? { lineage } : {}),
     ...(edgeErrors.length ? { edgeErrors } : {}),
     ...(noGoal.length ? { lacksGoal: noGoal, note: 'Give each look `goal` (a LensGoal id from the frontier tool) so it shows on its goal\'s frontier.' } : {}) })
 }
