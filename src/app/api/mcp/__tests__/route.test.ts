@@ -24,6 +24,11 @@ vi.mock('@/lib/db', () => ({
         Object.assign(t, data)
         return t
       },
+      updateMany: async ({ where, data }: { where: { id: string; state: { in: string[] } }; data: Record<string, unknown> }) => {
+        const t = tix.rows.find((x) => x.id === where.id && where.state.in.includes(x.state as string))
+        if (t) Object.assign(t, data)
+        return { count: t ? 1 : 0 }
+      },
     },
     workLane: { findMany: async () => [] },
   },
@@ -159,6 +164,7 @@ describe('the board MCP server', () => {
     expect(names).toContain('list_pictures')
     expect(names).toContain('post_board_docs')
     expect(names).toContain('steer_ticket')
+    expect(names).toContain('amend_ticket')
     expect(names).toContain('close_ticket')
     expect(names).toContain('list_tickets')
   })
@@ -253,6 +259,26 @@ describe('the board MCP server', () => {
     expect(tix.rows[1].lane).toBe('claude')
     const listed = await rpc('tools/call', { name: 'list_tickets', arguments: {} })
     expect(listed.result?.content?.[0].text).toContain('t1')
+  })
+
+  it('amend_ticket repairs a held ticket\'s contract, reads it back, repeats as a no-op, and refuses a claimed one', async () => {
+    const ruling = { rows: [], answer: 'Yes', ruling: 'Yes', source: 'thread cmsg_1', basis: 'chat' }
+    tix.rows = [
+      { id: 't1', title: 'x', brief: 'Do it.', state: 'held', lane: 'claude', lanes: ['claude'], basis: structuredClone(ruling) },
+      { id: 't2', title: 'y', brief: 'Do it.', state: 'claimed', lane: 'claude', lanes: ['claude'], basis: {} },
+    ]
+    const args = { id: 't1', repo: 'johnair01/bars-engine', files: ['src/a.ts'], done: 'tests pass', goal: 'career-q1', reason: 'no contract', by: 'test' }
+    const first = payload(await call('amend_ticket', args)) as { changed: boolean; lacks: string[]; amendments: unknown[] }
+    expect(first).toMatchObject({ changed: true, lacks: [] }); expect(first.amendments).toHaveLength(1)
+    expect(tix.rows[0].basis).toMatchObject({ ...ruling, contract: { repo: 'johnair01/bars-engine' } })
+    expect(tix.rows[0].state).toBe('held')
+    const second = payload(await call('amend_ticket', args)) as { changed: boolean; amendments: unknown[] }
+    expect(second.changed).toBe(false); expect(second.amendments).toHaveLength(1)
+    const check = payload(await call('ticket_check', { id: 't1' })) as { lacks: string[] }
+    expect(check.lacks).toEqual([])
+    expect((await call('amend_ticket', { id: 't2', done: 'x' })).result?.isError).toBe(true)
+    expect((await call('amend_ticket', { id: 't1', repo: 'nope' })).result?.isError).toBe(true)
+    expect((await call('amend_ticket', { id: 't1' })).result?.isError).toBe(true)
   })
 
   it('steer_ticket sends a ticket to calrunian as its only lane', async () => {

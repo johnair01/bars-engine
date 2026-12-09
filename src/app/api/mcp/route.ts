@@ -35,6 +35,7 @@ import { createHash } from 'node:crypto'
 import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
 import { closeTicket, steerTicket } from '@/lib/work/queue'
 import { postChatTicket } from '@/lib/work/chat-ticket'
+import { amendTicket } from '@/lib/work/amend'
 import { contractGaps, contractLine, contractOf } from '@/lib/work/contract'
 import { authorStamp } from '@/lib/board/author'
 import { edgesOfRow } from '@/lib/board/edges'
@@ -545,6 +546,29 @@ const TOOLS = [
       properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' },
         lane: { type: 'string', description: 'claude, freebuff, deepai, zo, calrunian, or hold. A steer to calrunian makes it the ticket\'s only lane.' } },
       required: ['id', 'lane'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'amend_ticket',
+    title: 'Amend a ticket\'s contract',
+    description: 'Repair the contract of a ready or held ticket in place (POST /api/work/:id/amend): set `repo`, `files`, `done` and/or `goal` '
+      + 'without filing a new ticket. The ticket id, his ruling, the source, the title, the brief and the rows stay as they were; each change is '
+      + 'logged in basis.amendments with who, when, why and the old and new values. A claimed, done or failed ticket is refused, and so is a bad '
+      + 'repo (owner/name), an empty files list, a path that is absolute or has "..", or an unknown field. The same amendment twice changes nothing '
+      + 'the second time (`changed: false`). The answer is read back from the store: the stored contract, what it still lacks and the history.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'The ticket id, from list_tickets.' },
+        repo: { type: 'string', description: 'owner/name, e.g. `johnair01/bars-engine`.' },
+        files: { type: 'array', items: { type: 'string' }, description: 'Repo-relative paths a lane may change.' },
+        done: { type: 'string', description: 'One sentence a check can test, saying when the work is done.' },
+        goal: { type: 'string', description: 'The goal it serves, a LensGoal id.' },
+        reason: { type: 'string', description: 'Why the contract is being amended; kept in the audit entry.' },
+        by: { type: 'string', description: 'The session amending it.' },
+      },
+      required: ['id'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
@@ -1463,6 +1487,15 @@ async function steerTool(args: Record<string, unknown>): Promise<ToolResult> {
   return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes } })
 }
 
+async function amendTool(args: Record<string, unknown>): Promise<ToolResult> {
+  if (typeof args.id !== 'string' || !args.id.trim()) return bad('amend_ticket needs id')
+  const { id, reason, by, ...amendment } = args
+  const r = await amendTicket(db, id.trim(), amendment, typeof by === 'string' && by.trim() ? by.trim() : 'mcp', typeof reason === 'string' ? reason : '')
+  if (!r.ok) return bad(r.error)
+  return ok({ board: 'council', changed: r.changed, fields: r.fields, ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes },
+    contract: r.contract, lacks: r.lacks, line: r.line, amendments: r.amendments })
+}
+
 async function farmWorldTool(name: string, args: Record<string, unknown>): Promise<ToolResult> {
   const playerId = typeof args.playerId === 'string' ? args.playerId.trim() : ''
   if (!playerId) return bad(`${name} needs playerId`)
@@ -1818,6 +1851,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     } catch (e) { return bad(errText(e)) }
   }
   if (name === 'steer_ticket') return steerTool(args)
+  if (name === 'amend_ticket') return amendTool(args)
   if (name === 'farm_world_change' || name === 'farm_world_read') return farmWorldTool(name, args)
   if (name === 'close_ticket') return closeTool(args)
   if (name === 'read_answers') {
@@ -1934,7 +1968,7 @@ async function lookTool(name: string, args: Record<string, unknown>, params: Rec
  * @route POST /api/mcp
  * @entity SYSTEM
  * @description The Council Board's MCP server, Streamable HTTP with JSON answers: post_rows, read_rows, put_picture,
- *   find_records, read_picture, list_pictures, post_board_docs, read_answers, list_open, check_visible, list_tickets, post_ticket, steer_ticket, close_ticket, put_content,
+ *   find_records, read_picture, list_pictures, post_board_docs, read_answers, list_open, check_visible, list_tickets, post_ticket, steer_ticket, amend_ticket, close_ticket, put_content,
  *   close_read, close_say, farm_world_change, farm_world_read, whoami, the look card (show_look, answer_look, ask_look; resources/read draws it), the live game files (put_live_files, read_live_file,
  *   list_live_files, revert_live_file, remove_live_file), and the pipeline door's nine (pipeline_status, pipeline_next, loop_checks,
  *   asset_brief, asset_verify, canon_lookup, ontology_profile, mechanic_eval, faces_lens), shaman_intake, and the
