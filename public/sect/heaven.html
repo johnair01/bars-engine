@@ -28,14 +28,11 @@
   .pads { position: fixed; z-index: 5; right: 12px; bottom: calc(62px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 8px; }
   .pads button { min-width: 64px; min-height: 48px; border-radius: 24px; border: 2px solid var(--paper); background: var(--ink); color: var(--paper); font-weight: 700; }
   .pads button[aria-pressed="true"] { background: var(--red); }
-  /* the strikes sit under the right thumb: three big buttons in an arc above the pads, shown whenever the guandao is loaded */
-  .strikes { position: fixed; z-index: 6; right: calc(12px + env(safe-area-inset-right, 0px)); bottom: calc(118px + env(safe-area-inset-bottom, 0px)); width: 176px; height: 150px; display: none; touch-action: none; }
+  /* one Strike button under the right thumb (weapon-handling-contract-001 rule 7): tap chops, a second tap within 0.5 s thrusts, a hold of 0.35 s sweeps */
+  .strikes { position: fixed; z-index: 6; right: calc(18px + env(safe-area-inset-right, 0px)); bottom: calc(130px + env(safe-area-inset-bottom, 0px)); width: 96px; height: 96px; display: none; touch-action: none; }
   .strikes.on { display: block; }
-  .strikes button { position: absolute; width: 72px; height: 72px; border-radius: 36px; border: 3px solid var(--paper); background: var(--red); color: var(--paper); font-weight: 800; font-size: .95rem; touch-action: none; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; box-shadow: 0 2px 8px rgba(0,0,0,.45); }
+  .strikes button { position: absolute; inset: 0; width: 96px; height: 96px; border-radius: 48px; border: 3px solid var(--paper); background: var(--red); color: var(--paper); font-weight: 800; font-size: 1.05rem; touch-action: none; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
   .strikes button:active, .strikes button.hit { transform: scale(.92); background: var(--ink); }
-  .strikes button[data-strike="chop"] { right: 0; bottom: 0; }
-  .strikes button[data-strike="thrust"] { right: 90px; bottom: 28px; }
-  .strikes button[data-strike="sweep"] { right: 18px; bottom: 80px; }
   body.top .strikes { display: none; }
 </style>
 <script type="importmap">{"imports":{
@@ -48,10 +45,10 @@
 <div class="stops" id="stops"></div>
 <div class="views"><button id="watchBtn">Walk to the Watch</button><button id="crestBtn">Climb to the crest</button><select id="roomSel" aria-label="Walk into a room"><option value="">Rooms…</option></select><button id="topBtn">From above</button></div>
 <a class="sheetLink" href="/between/sheet.html">Your BARs</a>
-<div class="hint">WASD or arrows to walk, Shift to run, Space to jump, J, K or L to chop, thrust or sweep the guandao; tap the ground to walk there; drag to look round.</div>
+<div class="hint">WASD or arrows to walk, Shift to run, Space to jump, J, K or L to chop, thrust or sweep the guandao (on a phone: the Strike button, tap, double tap or hold); tap the ground to walk there; drag to look round.</div>
 <div class="stick" id="stickBase" aria-label="Walk stick"><div id="stickKnob"></div></div>
 <div class="pads"><button id="runBtn" aria-pressed="false">Run</button><button id="hopBtn">Jump</button><button id="inwardBtn" aria-pressed="false">Look inward</button></div>
-<div class="strikes" id="strikes" aria-label="Guandao strikes"><button data-strike="chop" aria-label="Chop">Chop</button><button data-strike="thrust" aria-label="Thrust">Thrust</button><button data-strike="sweep" aria-label="Sweep">Sweep</button></div>
+<div class="strikes" id="strikes" aria-label="Strike"><button id="strikeBtn" aria-label="Strike: tap to chop, double tap to thrust, hold to sweep">Strike</button></div>
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -232,16 +229,16 @@ function setInward(on) {
 document.getElementById('inwardBtn').onclick = () => setInward(!inward);
 addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' || e.repeat) return; if (e.key.toLowerCase() === 'i') setInward(!inward); });
 addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' || e.repeat || !gd) return; const n = GUANDAO.keys[e.key.toLowerCase()]; if (n) gd.strike(n); });
-// touch: the three strike buttons fire on pointerdown (no 300 ms click wait), and a tap during a strike is held and played the moment it ends,
-// so the attacks never need the keyboard and a quick second tap is not lost. The stick still walks with the other thumb.
+// touch: one Strike button (96 px) fires on pointerdown, no 300 ms click wait. The first press draws the guandao off her back (every strike
+// begins with the draw) and chops; a second press within 0.5 s thrusts; holding for 0.35 s sweeps. A press during a strike is held and
+// played the moment it ends, so a quick second tap is not lost. The stick walks with the other thumb.
 let queuedStrike = null;
-{ const box = document.getElementById('strikes');
-  const fire = n => { if (!gd) return; if (gd.busy()) queuedStrike = n; else gd.strike(n); };
-  box.querySelectorAll('button').forEach(b => {
-    b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); fire(b.dataset.strike); b.classList.add('hit'); });
-    const up = () => b.classList.remove('hit'); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
-    b.addEventListener('contextmenu', e => e.preventDefault());
-  });
+{ const btn = document.getElementById('strikeBtn'); let lastDown = -9, holdT = 0, held = false, downAt = 0, swept = false;
+  const fire = n => { if (!gd) return; (window.strikeLog ||= []).push(n); if (gd.busy()) queuedStrike = n; else gd.strike(n); };
+  btn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); const now = e.timeStamp; downAt = now; swept = false; const dbl = now - lastDown < 500; lastDown = dbl ? -9 : now;
+    fire(dbl ? 'thrust' : 'chop'); btn.classList.add('hit'); held = true; clearTimeout(holdT); holdT = setTimeout(() => { if (held && !swept) { swept = true; queuedStrike = null; if (gd?.busy()) queuedStrike = 'sweep'; else fire('sweep'); lastDown = -9; } }, 350); });
+  const up = e => { if (held && !swept && e?.type === 'pointerup' && e.timeStamp - downAt >= 350) { swept = true; queuedStrike = null; fire('sweep'); lastDown = -9; } held = false; btn.classList.remove('hit'); clearTimeout(holdT); }; btn.addEventListener('pointerup', up); btn.addEventListener('pointercancel', up);
+  btn.addEventListener('contextmenu', e => e.preventDefault());
 }
 document.getElementById('runBtn').onclick = e => { input.run = !input.run; e.currentTarget.setAttribute('aria-pressed', input.run); };
 addEventListener('keyup', e => input.keys.delete(e.key.toLowerCase()));
