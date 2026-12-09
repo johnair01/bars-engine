@@ -44,7 +44,7 @@ export function grantsOffered(scope: string | undefined | null): 'read' | 'both'
  * hint added to a writing tool cannot open it. A test keeps this list and the tools' hints in step.
  */
 export const READ_ONLY_TOOLS: readonly string[] = [
-  'search_research', 'list_research_references', 'read_research_model', 'read_rows', 'find_records', 'read_picture', 'list_pictures', 'list_tickets', 'pipeline_status', 'read_answers', 'pipeline_next',
+  'search_research', 'list_research_references', 'read_research_model', 'read_rows', 'find_records', 'read_picture', 'list_pictures', 'list_tickets', 'worker_health', 'pipeline_status', 'read_answers', 'pipeline_next',
   'loop_checks', 'asset_brief', 'check_visible', 'asset_verify', 'list_open', 'canon_lookup', 'ontology_profile',
   'mechanic_eval', 'faces_lens', 'shaman_intake', 'read_live_file', 'list_live_files', 'read_kit_file', 'list_kit_files', 'list_books', 'book_quests', 'book_manifest', 'book_read',
   'whoami', 'show_look', 'get_bar_cultivation_contract', 'list_applicable_bar_moves', 'get_cultivation_fixture', 'list_sprite_parts',

@@ -269,6 +269,7 @@ export default defineConfig({
       'src/lib/work/__tests__/tick.test.ts',
       'src/lib/work/__tests__/stage-road.test.ts',
       'src/lib/work/__tests__/stall.test.ts',
+      'src/lib/work/__tests__/worker-health.test.ts',
       'src/lib/close/__tests__/close.test.ts',
       'src/lib/close/__tests__/grammar.test.ts',
       'src/lib/close/__tests__/rail.test.ts',
