@@ -651,6 +651,8 @@ const TOOLS = [
         at: { type: 'string', description: 'When he said it, ISO 8601. Defaults to now.' },
         lanes: { type: 'array', items: { type: 'string' }, description: 'The lanes in order; default claude (Freebuff takes work only by a steer).' },
         by: { type: 'string', description: 'The session posting it.' },
+        manifest: { type: 'array', description: 'Optional inheritance manifest: the existing artifacts the receiving worker must resolve before it works. Each {ref: records/<id>, digest: 64 hex, profile: record-json-v1 | body-utf8-v1, maxBytes, required, scope: [receiving worker names]}. Bound to the ticket with its digest in basis.manifestDigest; the worker resolves and receipts it.', items: { type: 'object' } },
+        undertaking: { type: 'string', description: 'With a manifest: the undertaking it belongs to (name and parent ticket id).' },
         repo: { type: 'string', description: 'The repo a lane works in, owner/name, e.g. `johnair01/bars-engine`.' },
         files: { type: 'array', items: { type: 'string' }, description: 'The paths a lane may change.' },
         done: { type: 'string', description: 'One sentence a check can test, saying when the work is done.' },
