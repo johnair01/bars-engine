@@ -133,6 +133,7 @@ export default defineConfig({
       'src/lib/board/__tests__/foundry-stored-registration.test.ts',
       'src/lib/board/__tests__/foundry-source-record.test.ts',
       'src/lib/board/__tests__/foundry-files.test.ts',
+      'src/lib/board/__tests__/foundry-drive-export.test.ts',
       'src/lib/board/__tests__/foundry-artifact-bridge.test.ts',
       'src/lib/board/__tests__/foundry-artifacts-route.test.ts',
       'src/lib/board/__tests__/resolved-fold.test.ts',

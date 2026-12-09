@@ -6,6 +6,7 @@
  */
 import 'server-only'
 import { FoundryInputError } from '@/lib/board/foundry-images'
+import { exportFoundryFileToDrive } from '@/lib/board/foundry-drive-export'
 import {
   finalizeFoundryFile, foundryFileRecord, readFoundryChunk, storeFoundryChunk, verifyFoundryFile,
 } from '@/lib/board/foundry-files'
@@ -46,6 +47,10 @@ export const FOUNDRY_FILE_TOOLS = [
       properties: { fileId: { type: 'string' }, sha: { type: 'string', pattern: SHA }, environment: { type: 'string' }, record: { type: 'boolean' } },
       required: ['fileId', 'sha'] },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
+  { name: 'foundry_file_export_drive', title: 'Copy a Foundry file to the scoped Drive folder',
+    description: 'Copy the canonical bytes of one Foundry file into the one Drive folder this server may write to, so a Drive-native client can fetch the file. Returns the Drive file id, SHA-256, size and a retention date. Makes no public link. Refuses when no scoped credential is configured.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: { fileId: { type: 'string' } }, required: ['fileId'] },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } },
 ]
 
 const NAMES = new Set(FOUNDRY_FILE_TOOLS.map(t => t.name))
@@ -67,6 +72,7 @@ export async function callFoundryFileTool(name: string, args: Record<string, unk
     }
     if (name === 'foundry_file_finalize') return out(await finalizeFoundryFile(args))
     if (name === 'foundry_file_verify') return out(await verifyFoundryFile(args))
+    if (name === 'foundry_file_export_drive') return out(await exportFoundryFileToDrive(typeof args.fileId === 'string' ? args.fileId : ''))
     const fileId = typeof args.fileId === 'string' ? args.fileId : ''
     const record = await foundryFileRecord(fileId)
     if (!record) return bad('No Foundry file has that ID.')
