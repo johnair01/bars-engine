@@ -75,6 +75,7 @@ import { callFoundryTool, FOUNDRY_TOOLS } from '@/lib/mcp/foundry-tools'
 import { callFoundryFileTool, FOUNDRY_FILE_TOOLS } from '@/lib/mcp/foundry-file-tools'
 import { ASSET_FOUNDRY_TOOLS, callAssetFoundryTool, resolveAssetAnswer } from '@/lib/mcp/asset-foundry-tools'
 import { LEDGER_MCP_TOOLS, callLedgerMcpTool } from '@/lib/mcp/ledger-tools'
+import { BAR_QUERY_TOOLS, BAR_QUERY_TOOL_NAMES, callBarQueryTool, type Deps as BarQueryDeps } from '@/lib/mcp/bar-query'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -1236,6 +1237,7 @@ const TOOLS = [
   ...FOUNDRY_FILE_TOOLS,
   ...ASSET_FOUNDRY_TOOLS,
   ...LEDGER_MCP_TOOLS,
+  ...BAR_QUERY_TOOLS,
 ]
 
 type Principal = { via: 'council-token' } | { via: 'oauth'; playerId: string; clientId: string; scope: typeof SCOPE | typeof SCOPE_READ }
@@ -2172,6 +2174,19 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name.startsWith('ledger_')) return (await callLedgerMcpTool(name, args, who.via === 'council-token')) ?? bad(`unknown tool: ${name}`)
   if (name === 'list_assets' || name === 'resolve_asset' || name === 'register_asset' || name === 'instantiate_environment')
     return (await callAssetFoundryTool(name, args, authorStamp(who, byOf(args)))) ?? bad(`unknown tool: ${name}`)
+  if (BAR_QUERY_TOOL_NAMES.includes(name)) {
+    // A council key reads as the agent; an OAuth sign-in reads as that player, so a private BAR never crosses accounts.
+    const viewer = who.via === 'oauth' ? { kind: 'player' as const, playerId: who.playerId } : { kind: 'agent' as const }
+    const deps = {
+      customBar: db.customBar, $queryRaw: db.$queryRaw.bind(db),
+      latestBody: async (docId: string) => {
+        const d = await latestDoc('council', 'records', docId) as Record<string, unknown> | null
+        return d ? { body: typeof d.body === 'string' ? d.body : null, title: null, path: null, kind: null, status: null } : null
+      },
+    } as unknown as BarQueryDeps
+    const r = await callBarQueryTool(name, args, viewer, deps)
+    return r.ok ? ok(r.value) : bad(r.error)
+  }
   if (name.startsWith('foundry_file_')) return (await callFoundryFileTool(name, args)) ?? bad(`unknown tool: ${name}`)
   if (name.startsWith('greybox_')) return (await callFoundryTool(name, args)) ?? bad(`unknown tool: ${name}`)
   if (name === 'put_live_files') return putLiveFiles(args)

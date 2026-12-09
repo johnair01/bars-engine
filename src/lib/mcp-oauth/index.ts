@@ -53,6 +53,7 @@ export const READ_ONLY_TOOLS: readonly string[] = [
   'greybox_audit', 'greybox_insert', 'greybox_recognize', 'greybox_transform', 'foundry_file_read', 'list_assets', 'resolve_asset', 'ledger_visitor_view',
   'lane_availability', 'chatgpt_context',
   'ledger_catalog', 'ledger_state',
+  'list_bars', 'search_bars', 'get_bar',
 ]
 export const toolAllowedFor = (scope: string, tool: string): boolean => scope === SCOPE || READ_ONLY_TOOLS.includes(tool)
 
