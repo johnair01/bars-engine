@@ -48,3 +48,14 @@ describe('matchDocs', () => {
     expect(matchDocs([pass, other, sitStand], { limit: 1 })).toHaveLength(1)
   })
 })
+
+describe('matchDocs retrieval as BAR', () => {
+  const bar: DocHead = { docId: 'bar-1', title: null, path: null, kind: 'bar', status: null, body: 'a bar', receivedAt: '2026-12-08T00:00:00Z' }
+  it('as bar answers bars and research, never other kinds', () => {
+    expect(matchDocs([pass, bar, other], { as: 'bar' }).map((h) => h.docId).sort()).toEqual([bar.docId, other.docId].sort())
+  })
+  it('kind research stays research only, and kind bar stays bar only', () => {
+    expect(matchDocs([pass, bar, other], { kind: 'research' }).map((h) => h.docId)).toEqual([other.docId])
+    expect(matchDocs([pass, bar, other], { kind: 'bar' }).map((h) => h.docId)).toEqual(['bar-1'])
+  })
+})

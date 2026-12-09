@@ -8,6 +8,18 @@
  * record this refuses never leaves the session.
  */
 export const RECORD_TYPES = ['callsheet', 'pass', 'ledger', 'rows', 'research', 'resolved', 'bar'] as const
+/**
+ * The conceptual ontology of record kinds (Wendell, chat ruling, council ticket cmxflm10h): BAR is the parent
+ * primitive and research is a specialization of it. The stored `kind` stays `research` (IDs, provenance and queries on
+ * existing research records are untouched). Other kinds are not BARs: nothing here says a callsheet, pass, ledger or
+ * rows record is one, and none is added without ontology evidence.
+ */
+export const RECORD_PARENT_KIND: Record<string, string> = { research: 'bar' }
+/** Stored kinds that count as `parent` for retrieval: the parent itself and every declared specialization. */
+export function kindsAs(parent: string): string[] {
+  const p = parent.trim().toLowerCase()
+  return [p, ...Object.entries(RECORD_PARENT_KIND).filter(([, v]) => v === p).map(([k]) => k)]
+}
 /** One megabyte: a callsheet with its history fits; nothing legitimate is bigger. */
 export const MAX_RECORD_BYTES = 1024 * 1024
 

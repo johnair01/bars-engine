@@ -2,6 +2,7 @@ import 'server-only'
 import { Prisma } from '@prisma/client'
 import { db } from '@/lib/db'
 import { capByBytes, capRows, decodeCursor, encodeCursor, noteReadBytes } from '@/lib/board/read-guard'
+import { kindsAs } from '@/lib/board/records'
 import { BODY_HEAD_CHARS, matchDocs, words, type DocHead, type DocMatch } from '@/lib/board/find-docs'
 
 export type Docs = Record<string, Record<string, Record<string, unknown>>>
@@ -98,7 +99,7 @@ export async function latestSource(board: string, collection: string, docId: str
  * fields (never a whole document), so a collection of long records stays far under the 5 MB answer limit.
  */
 export async function findDocs(board: string, collection: string,
-  opts: { query?: string; kind?: string; status?: string; limit?: number } = {}): Promise<DocMatch[]> {
+  opts: { query?: string; kind?: string; as?: string; status?: string; limit?: number } = {}): Promise<DocMatch[]> {
   return (await findDocsPage(board, collection, opts)).hits
 }
 
@@ -108,7 +109,7 @@ export async function findDocs(board: string, collection: string,
  * errors (migration not applied, a bad trigger), it falls back to reading board_saves directly, so search degrades
  * rather than fails. */
 export async function findDocsPage(board: string, collection: string,
-  opts: { query?: string; kind?: string; status?: string; limit?: number; cursor?: string } = {}):
+  opts: { query?: string; kind?: string; as?: string; status?: string; limit?: number; cursor?: string } = {}):
   Promise<{ hits: DocMatch[]; truncated: boolean; next: string | null; servedFrom: 'board_doc_heads' | 'board_saves'; fallbackReason?: string }> {
   try {
     return { ...(await findDocsFromHeads(board, collection, opts)), servedFrom: 'board_doc_heads' }
@@ -133,7 +134,7 @@ export async function headsAudit(board?: string) {
   return { board: board ?? 'all', headRows: Number(r.heads), distinctDocsInSaves: Number(r.docs), missingHeads: Number(r.missing), orphanHeads: Number(r.orphans) }
 }
 
-type FindOpts = { query?: string; kind?: string; status?: string; limit?: number; cursor?: string }
+type FindOpts = { query?: string; kind?: string; as?: string; status?: string; limit?: number; cursor?: string }
 
 /** Where-conditions shared by both reads; column names are the same in the heads table and in the saves subquery. */
 function findConds(opts: FindOpts, idCol: Prisma.Sql) {
@@ -143,6 +144,7 @@ function findConds(opts: FindOpts, idCol: Prisma.Sql) {
   const cur = decodeCursor(opts.cursor)
   const conds: Prisma.Sql[] = []
   if (kind) conds.push(Prisma.sql`lower(coalesce(kind, '')) = ${kind}`)
+  if (opts.as?.trim()) conds.push(Prisma.sql`lower(coalesce(kind, '')) IN (${Prisma.join(kindsAs(opts.as))})`)
   if (status) conds.push(Prisma.sql`lower(coalesce(status, '')) = ${status}`)
   if (cur) conds.push(Prisma.sql`(received_at, ${idCol}) < (${new Date(cur.at)}::timestamp, ${cur.id})`)
   for (const t of tokens) {

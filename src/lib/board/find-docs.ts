@@ -1,3 +1,5 @@
+import { kindsAs } from '@/lib/board/records'
+
 /**
  * @file Find board documents by words, so a client that does not hold an exact id can still discover a record.
  * @description The pure half of the find_records tool and of read_rows' suggestions on a miss. `matchDocs` ranks heads
@@ -31,16 +33,18 @@ const has = (hay: string | null | undefined, token: string) => !!hay && words(ha
 /**
  * Rank heads for a query. Every query word must appear somewhere in the id, title, path or body start (AND), so a
  * title typed whole finds its record. A hit in the title or id outranks one in the path, and that one outranks the
- * body. `kind` and `status` filter exactly (case-insensitive). With no query words the filters alone choose, newest first.
+ * body. `kind` and `status` filter exactly (case-insensitive); `as` (e.g. `bar`) also takes every kind that specializes it, so `as: 'bar'` returns bars and research, while `kind: 'research'` stays research only. With no query words the filters alone choose, newest first.
  */
-export function matchDocs(heads: DocHead[], opts: { query?: string; kind?: string; status?: string; limit?: number } = {}): DocMatch[] {
+export function matchDocs(heads: DocHead[], opts: { query?: string; kind?: string; as?: string; status?: string; limit?: number } = {}): DocMatch[] {
   const tokens = words(opts.query ?? '')
   const kind = opts.kind?.trim().toLowerCase()
+  const asKinds = opts.as?.trim() ? kindsAs(opts.as) : null
   const status = opts.status?.trim().toLowerCase()
   const limit = Math.max(1, Math.min(opts.limit ?? 20, 100))
   const out: (DocMatch & { at: number })[] = []
   for (const h of heads) {
     if (kind && (h.kind ?? '').toLowerCase() !== kind) continue
+    if (asKinds && !asKinds.includes((h.kind ?? '').toLowerCase())) continue
     if (status && (h.status ?? '').toLowerCase() !== status) continue
     let score = 0
     let all = true

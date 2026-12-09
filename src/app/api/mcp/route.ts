@@ -297,6 +297,7 @@ const TOOLS = [
         query: { type: 'string', description: 'Words from the title, id, path or body, e.g. `foundry inheritance sit stand`.' },
         collection: { type: 'string', description: 'The collection to search, `records` unless given.' },
         kind: { type: 'string', description: 'Only documents of this kind, e.g. `research`.' },
+        as: { type: 'string', description: 'Retrieve as a parent kind: `bar` answers bar records and every specialization of BAR (research), while `kind: research` answers research only.' },
         status: { type: 'string', description: 'Only documents with this status, e.g. `draft`.' },
         limit: { type: 'integer', minimum: 1, maximum: 100, description: 'Most hits to answer; 20 unless given.' },
         audit: { type: 'boolean', description: 'Also answer headsAudit: board_doc_heads rows against distinct documents in board_saves (missingHeads and orphanHeads should be 0).' },
@@ -1270,7 +1271,7 @@ async function findRecords(args: Record<string, unknown>): Promise<ToolResult> {
   const limit = typeof args.limit === 'number' && Number.isFinite(args.limit) ? Math.trunc(args.limit) : undefined
   let page
   try {
-    page = await findDocsPage('council', collection, { query: str(args.query), kind: str(args.kind), status: str(args.status), limit })
+    page = await findDocsPage('council', collection, { query: str(args.query), kind: str(args.kind), as: str(args.as), status: str(args.status), limit })
   } catch (e) {
     return bad(`find_records could not search ${collection}: ${errText(e)}`)
   }
