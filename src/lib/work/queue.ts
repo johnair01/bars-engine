@@ -1,5 +1,5 @@
 import type { Prisma, PrismaClient } from '@prisma/client'
-import { DRY_MS, firstLitLane, isLane, LANES, LANE_WORKERS, CAP_LIVE_MS, FREEBB_LANE, CALRUNIAN_LANE, leaseMs, MAX_DRY_MS, routeLane, ticketKind, kindBars } from './lanes'
+import { DRY_MS, firstLitLane, isLane, LANES, LANE_WORKERS, CAP_LIVE_MS, FREEBB_LANE, CALRUNIAN_LANE, CHATGPT_LANE, leaseMs, MAX_DRY_MS, routeLane, ticketKind, kindBars } from './lanes'
 import type { TicketDraft } from './ticket'
 import { writeTicketEdges } from '@/lib/board/edges-write'
 import { CONTRACT_LANES, contractOf, laneTakes, lanesForContract } from './contract'
@@ -41,10 +41,16 @@ export async function pushTicket(db: Db, t: TicketDraft) {
   // A ticket whose contract lacks repo, files or done stays in the lanes that can finish it (contract.ts).
   // A ticket that names one lane alone is a steer and stays there (the Freebuff steer, 2026-12-02); its gaps still show in ticket_check.
   t = { ...t, lanes: order.length === 1 ? order : lanesForContract(order, contractOf(t.basis, t.brief)) }
-  const fallbackOrder = t.lanes.length === 1 ? t.lanes : t.lanes.filter(l => l !== FREEBB_LANE)
+  const fallbackOrder = t.lanes.length === 1 ? t.lanes : t.lanes.filter(l => l !== FREEBB_LANE && l !== CHATGPT_LANE)
   const lane = routeLane(t.lanes, lit, await laneDepth(db), undefined, kind, t.explicitLanes)?.lane ?? firstLitLane(fallbackOrder, dry)
   const existing = await db.workTicket.findUnique({ where: { sourceKey: t.sourceKey } })
   if (existing) return { ticket: existing, created: false }
+  // Duplicate protection for session-owned work: a ChatGPT session that files the same title again (a retry under a new
+  // source key) gets the open ticket back, never a second one to own or to count.
+  if (lane === CHATGPT_LANE) {
+    const open = await db.workTicket.findFirst({ where: { lane: CHATGPT_LANE, title: t.title, state: { in: ['ready', 'claimed', 'held'] } } })
+    if (open) return { ticket: open, created: false }
+  }
   const ticket = await db.workTicket.create({
     data: { sourceKey: t.sourceKey, title: t.title, brief: t.brief, basis: t.basis as object, lanes: t.lanes, lane,
       ...(t.state === 'held' ? { state: 'held' } : {}) },
@@ -218,10 +224,10 @@ export async function steerTicket(db: Db, id: string, to: string, by: string, no
   if (to !== 'hold' && (await dryLanes(db, now)).has(to))
     return { ok: false as const, status: 409, error: `The ${to} lane's lamp is out, so the ticket would wait there with nothing said. Steer it to a lit lane, or hold it.` }
   const basis = { ...((t.basis ?? {}) as object), steered: { to, by, at: now.toISOString(), from: t.lane } }
-  // Calrunian receives work only when named alone (routeLane's solo rule), so a steer to it makes it the only lane.
+  // Calrunian and ChatGPT receive work only when named alone (routeLane's solo rule), so a steer to either makes it the only lane.
   const data: Prisma.WorkTicketUpdateInput = to === 'hold'
     ? { state: 'held', claimedBy: null, leaseUntil: null, basis }
-    : { state: 'ready', lane: to, lanes: to === CALRUNIAN_LANE ? [to] : [to, ...t.lanes.filter(l => l !== to)], claimedBy: null, leaseUntil: null, basis }
+    : { state: 'ready', lane: to, lanes: to === CALRUNIAN_LANE || to === CHATGPT_LANE ? [to] : [to, ...t.lanes.filter(l => l !== to)], claimedBy: null, leaseUntil: null, basis }
   const ticket = await db.workTicket.update({ where: { id }, data })
   wakeClaudeAfter(db, ticket, `steered to ${to}`)
   return { ok: true as const, ticket }
@@ -290,7 +296,7 @@ export async function setLaneDry(db: Db, lane: string, dry: boolean, note: strin
   const ready = await db.workTicket.findMany({ where: { lane, state: 'ready' }, select: { id: true, lanes: true } })
   let moved = 0
   for (const t of ready) {
-    const after = t.lanes.slice(t.lanes.indexOf(lane) + 1).filter(l => isLane(l) && !out.has(l) && l !== FREEBB_LANE)
+    const after = t.lanes.slice(t.lanes.indexOf(lane) + 1).filter(l => isLane(l) && !out.has(l) && l !== FREEBB_LANE && l !== CHATGPT_LANE)
     if (!after.length) continue
     await db.workTicket.update({ where: { id: t.id }, data: { lane: after[0] } })
     moved++
