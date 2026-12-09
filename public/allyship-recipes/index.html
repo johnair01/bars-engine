@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Allyship recipe atlas: inspection</title>
+<style>
+:root{color-scheme:dark;--bg:#14161a;--fg:#ece8df;--mut:#9aa0a8;--line:#2c3037;--ok:#8fc9a0;--prop:#e0b86a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.5 system-ui,sans-serif;padding:16px;max-width:42rem;margin:auto}
+h1{font-size:1.3rem;margin:.2em 0}h2{font-size:1.05rem;margin:1.2em 0 .4em}
+input,select,button{font:inherit;color:inherit;background:#1d2026;border:1px solid var(--line);border-radius:10px;padding:12px;min-height:44px;width:100%;margin:4px 0}
+button{width:auto;padding:12px 18px}
+.card{border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
+.tag{display:inline-block;font-size:.8rem;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--mut);margin-right:4px}
+.a{color:var(--ok)}.p{color:var(--prop)}.mut{color:var(--mut)}pre{white-space:pre-wrap;background:#1d2026;border-radius:10px;padding:12px;font-size:.85rem}
+</style></head><body>
+<h1>Allyship recipe atlas</h1>
+<p class="mut">Inspection only. Nothing here posts, completes or mints. Proposed mappings are held for review.</p>
+<h2>Replay receipt</h2><pre id="rc">loading</pre><button id="cp">Copy receipt</button>
+<h2>Find a recipe</h2>
+<input id="q" placeholder="Card id or title" aria-label="Search">
+<select id="d" aria-label="Domain"><option value="">All domains</option><option>GATHERING_RESOURCES</option><option>RAISE_AWARENESS</option><option>DIRECT_ACTION</option><option>SKILLFUL_ORGANIZING</option></select>
+<div id="out"></div>
+<script>
+fetch('atlas.json').then(r=>r.json()).then(a=>{
+ rc.textContent=a.receiptText;
+ cp.onclick=()=>navigator.clipboard.writeText(a.receiptText).then(()=>{cp.textContent='Copied'});
+ const all=[a.synthetic,...a.recipes];
+ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ function draw(){
+  const t=q.value.toLowerCase(),dm=d.value;
+  const hit=all.filter(r=>(!dm||r.originDomain===dm)&&(!t||(r.originMoveId+' '+r.source.title).toLowerCase().includes(t))).slice(0,40);
+  out.innerHTML=hit.map(r=>`<div class="card"><b>${esc(r.source.title)}</b> <span class="tag">${esc(r.originMoveId)}</span><span class="tag">${esc(r.originDomain)}</span>${r.provenance.synthetic?'<span class="tag p">synthetic</span>':''}
+  <div class="mut">${esc(r.source.sourceWording.campaignQuestion)}</div>
+  ${r.subquests.map(s=>`<div>• ${esc(s.label)} <span class="tag">${esc(s.domain)}</span><span class="tag ${s.mapping==='authored'?'a':'p'}">${s.mapping}</span><span class="tag">${s.evidenceKind}</span><div class="mut">${esc(s.moveId||'no card')}: ${esc(s.basis)}</div></div>`).join('')}
+  <div class="mut">Edges: ${r.dependencies.map(e=>esc(e.from)+' needs '+esc(e.to)+(e.required?' (required)':' (optional)')).join('; ')||'none'}</div></div>`).join('')+(hit.length===40?'<p class="mut">Showing 40. Narrow the search.</p>':'');
+ }
+ q.oninput=d.onchange=draw;draw();
+});
+</script></body></html>
