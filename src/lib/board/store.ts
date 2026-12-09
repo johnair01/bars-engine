@@ -109,13 +109,28 @@ export async function findDocs(board: string, collection: string,
  * rather than fails. */
 export async function findDocsPage(board: string, collection: string,
   opts: { query?: string; kind?: string; status?: string; limit?: number; cursor?: string } = {}):
-  Promise<{ hits: DocMatch[]; truncated: boolean; next: string | null }> {
+  Promise<{ hits: DocMatch[]; truncated: boolean; next: string | null; servedFrom: 'board_doc_heads' | 'board_saves'; fallbackReason?: string }> {
   try {
-    return await findDocsFromHeads(board, collection, opts)
+    return { ...(await findDocsFromHeads(board, collection, opts)), servedFrom: 'board_doc_heads' }
   } catch (e) {
-    console.warn(`[board-read] find_records fell back to board_saves: ${e instanceof Error ? e.message.slice(0, 200) : String(e)}`)
-    return findDocsFromSaves(board, collection, opts)
+    const fallbackReason = e instanceof Error ? e.message.slice(0, 200) : String(e)
+    console.warn(`[board-read] find_records fell back to board_saves: ${fallbackReason}`)
+    return { ...(await findDocsFromSaves(board, collection, opts)), servedFrom: 'board_saves', fallbackReason }
   }
+}
+
+/** Read-only count that settles whether board_doc_heads holds one row per document: head rows against the distinct
+ * (board, collection, doc_id) in board_saves. `missing` is the documents with no head row (a backfill or trigger gap);
+ * `orphans` is head rows whose document no longer has a save. Both should be 0. */
+export async function headsAudit(board?: string) {
+  const b = board ? Prisma.sql`WHERE board = ${board}` : Prisma.empty
+  const [r] = await db.$queryRaw<{ heads: bigint; docs: bigint; missing: bigint; orphans: bigint }[]>(Prisma.sql`
+    WITH d AS (SELECT DISTINCT board, collection, doc_id FROM board_saves ${b}),
+         h AS (SELECT board, collection, doc_id FROM board_doc_heads ${b})
+    SELECT (SELECT count(*) FROM h) AS heads, (SELECT count(*) FROM d) AS docs,
+      (SELECT count(*) FROM d WHERE NOT EXISTS (SELECT 1 FROM h WHERE h.board = d.board AND h.collection = d.collection AND h.doc_id = d.doc_id)) AS missing,
+      (SELECT count(*) FROM h WHERE NOT EXISTS (SELECT 1 FROM d WHERE h.board = d.board AND h.collection = d.collection AND h.doc_id = d.doc_id)) AS orphans`)
+  return { board: board ?? 'all', headRows: Number(r.heads), distinctDocsInSaves: Number(r.docs), missingHeads: Number(r.missing), orphanHeads: Number(r.orphans) }
 }
 
 type FindOpts = { query?: string; kind?: string; status?: string; limit?: number; cursor?: string }

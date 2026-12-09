@@ -41,7 +41,7 @@ import { edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
 import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours } from '@/lib/board/edges-db'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
-import { findDocs, findResearch, latestDoc, latestSource, listResearchReferences } from '@/lib/board/store'
+import { findDocs, findDocsPage, findResearch, headsAudit, latestDoc, latestSource, listResearchReferences } from '@/lib/board/store'
 import type { DocMatch } from '@/lib/board/find-docs'
 import { FoundryInputError, MAX_FOUNDRY_SOURCE_BYTES, MODEL_TYPE, publishFoundryEvidence, verifiedReference }
   from '@/lib/board/foundry-images'
@@ -299,6 +299,7 @@ const TOOLS = [
         kind: { type: 'string', description: 'Only documents of this kind, e.g. `research`.' },
         status: { type: 'string', description: 'Only documents with this status, e.g. `draft`.' },
         limit: { type: 'integer', minimum: 1, maximum: 100, description: 'Most hits to answer; 20 unless given.' },
+        audit: { type: 'boolean', description: 'Also answer headsAudit: board_doc_heads rows against distinct documents in board_saves (missingHeads and orphanHeads should be 0).' },
       },
     },
     annotations: { readOnlyHint: true },
@@ -1267,13 +1268,19 @@ async function findRecords(args: Record<string, unknown>): Promise<ToolResult> {
   const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
   const collection = str(args.collection) ?? 'records'
   const limit = typeof args.limit === 'number' && Number.isFinite(args.limit) ? Math.trunc(args.limit) : undefined
-  let hits: DocMatch[]
+  let page
   try {
-    hits = await findDocs('council', collection, { query: str(args.query), kind: str(args.kind), status: str(args.status), limit })
+    page = await findDocsPage('council', collection, { query: str(args.query), kind: str(args.kind), status: str(args.status), limit })
   } catch (e) {
     return bad(`find_records could not search ${collection}: ${errText(e)}`)
   }
-  return ok({ board: 'council', collection, count: hits.length, hits })
+  // servedFrom says which table answered: a silent fallback to board_saves shows here instead of hiding.
+  let audit
+  if (args.audit === true) {
+    try { audit = await headsAudit('council') } catch (e) { audit = { error: errText(e) } }
+  }
+  return ok({ board: 'council', collection, count: page.hits.length, servedFrom: page.servedFrom,
+    ...(page.fallbackReason ? { fallbackReason: page.fallbackReason } : {}), ...(audit ? { headsAudit: audit } : {}), hits: page.hits })
 }
 
 async function putPicture(args: Record<string, unknown>): Promise<ToolResult> {
