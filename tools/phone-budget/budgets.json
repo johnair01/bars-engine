@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "status": "proposed 2026-12-08; the floor phone and the 30-or-60 frame target wait on Wendell (board row pb-floor-phone-1)",
+  "phone_floor": "iPhone 12 class (A14), Safari, renderer pixel ratio capped at 2",
+  "page": {
+    "fps_floor": 30,
+    "fps_target": 60,
+    "tris_per_frame": 300000,
+    "draws_per_frame": 150,
+    "texture_mb": 96,
+    "first_load_mb": 8,
+    "why": "Mountain Target 006 drew 1.65M triangles in 10,684 draw calls; draw calls, not triangles, are what a phone browser chokes on first."
+  },
+  "classes": {
+    "character": {
+      "lods": [
+        10000,
+        3000
+      ],
+      "lod_distances_m": [
+        0,
+        12
+      ],
+      "draws": 2,
+      "texture_px": 1024,
+      "file_kb": 1200,
+      "note": "player or NPC; skinned. Clips live in a shared clip file, not in each body."
+    },
+    "hero_prop": {
+      "lods": [
+        50000,
+        15000,
+        2
+      ],
+      "lod_distances_m": [
+        0,
+        15,
+        40
+      ],
+      "draws": 3,
+      "texture_px": 1024,
+      "file_kb": 1500,
+      "note": "one landmark per scene: the Lanternroot Mirror, a shrine, a gate. LOD 2 is a camera-facing impostor card. 50k because the seam-safe pass keeps the Mirror's texture whole at 47k and a scene holds one of these."
+    },
+    "prop": {
+      "lods": [
+        3000,
+        800
+      ],
+      "lod_distances_m": [
+        0,
+        15
+      ],
+      "draws": 1,
+      "texture_px": 512,
+      "file_kb": 250,
+      "note": "furniture, crates, lanterns; instanced when repeated"
+    },
+    "hand_tool": {
+      "lods": [
+        1500
+      ],
+      "lod_distances_m": [
+        0
+      ],
+      "draws": 1,
+      "texture_px": 512,
+      "file_kb": 120,
+      "note": "hoe, watering can, sickle, axe, jian, dao, spear/staff; held in a hand bone"
+    },
+    "plant": {
+      "lods": [
+        2500,
+        600,
+        2
+      ],
+      "lod_distances_m": [
+        0,
+        20,
+        60
+      ],
+      "draws": 1,
+      "texture_px": 512,
+      "file_kb": 300,
+      "note": "trees, crops, weeds; always InstancedMesh; last LOD is a camera-facing card"
+    },
+    "building": {
+      "lods": [
+        15000,
+        4000
+      ],
+      "lod_distances_m": [
+        0,
+        40
+      ],
+      "draws": 4,
+      "texture_px": 1024,
+      "file_kb": 1500,
+      "note": "house, hall, pavilion; merge static pieces that share a material into one mesh"
+    }
+  }
+}

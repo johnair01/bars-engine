@@ -41,13 +41,14 @@ import { edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
 import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours } from '@/lib/board/edges-db'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
-import { findDocs, findResearch, latestDoc, latestSource, listResearchReferences } from '@/lib/board/store'
+import { findDocs, findDocsPage, findResearch, headsAudit, latestDoc, latestSource, listResearchReferences } from '@/lib/board/store'
 import type { DocMatch } from '@/lib/board/find-docs'
 import { FoundryInputError, MAX_FOUNDRY_SOURCE_BYTES, MODEL_TYPE, publishFoundryEvidence, verifiedReference }
   from '@/lib/board/foundry-images'
 import { readFoundryAttachment } from '@/lib/board/foundry-attachments'
 import { decodePicture, valueAt } from '@/lib/board/pictures'
 import { checkVisible, listOpen, readAnswers } from '@/lib/board/mcp-reads'
+import { carryForwardNote, impliedPredecessors, lookStrand, normaliseSupersedes, type Predecessor } from '@/lib/board/look-lineage'
 import { closeRead, closeSay } from '@/lib/close/chat'
 import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, readLookResource, showLook, type AppResult }
   from '@/lib/board/look-app/look'
@@ -59,10 +60,12 @@ import { MAX_PICTURE_BYTES, listPictures, liftInlinePictures, readPictureBytes, 
   from '@/lib/board/picture-store'
 import { listSkills, readSkillFile, skillEntry, parseSkillUri, SERVED } from '@/lib/mcp/skills'
 import { bookQuests, listBooks } from '@/lib/mcp/book-quests'
+import { bookManifest, bookRead } from '@/lib/mcp/book-read'
 import {
   assetBrief, canonBlock, evaluateMechanic, faceLens, nextLines, ontologyProfile, pipelineNext, pipelineStatus,
   readLoop, refusalLines, statusLines, verifyRound,
 } from '@/lib/board/pipeline'
+import { ATLAS_IDS_MAX } from '@/lib/board/ontology-seal'
 import { callSpriteTool, SPRITE_TOOLS } from '@/lib/wa/sprite-tools'
 import { callFoundryTool, FOUNDRY_TOOLS } from '@/lib/mcp/foundry-tools'
 import { callFoundryFileTool, FOUNDRY_FILE_TOOLS } from '@/lib/mcp/foundry-file-tools'
@@ -143,7 +146,10 @@ const TOOLS = [
     title: 'Post Council Board rows',
     description: 'Post rows to the Council Board, one document per row, lifting any inline picture to a stored link. '
       + 'The board shows them at its next load, and no pull request carries them. A row that fails the row rule or the '
-      + 'picture gate is refused with its reason.',
+      + 'picture gate is refused with its reason. A look replaces older looks by `supersedes`: a list of row ids (the old '
+      + '`replaces` is read as the same thing). A look with no `supersedes` replaces the open looks of its strand (`<stem>-look-N`, '
+      + 'lower N); `supersedes: []` posts a parallel look. The answer names each replaced look, his answer and note on it, and '
+      + 'what to carry into the new look: carry them before you stop.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -293,6 +299,7 @@ const TOOLS = [
         kind: { type: 'string', description: 'Only documents of this kind, e.g. `research`.' },
         status: { type: 'string', description: 'Only documents with this status, e.g. `draft`.' },
         limit: { type: 'integer', minimum: 1, maximum: 100, description: 'Most hits to answer; 20 unless given.' },
+        audit: { type: 'boolean', description: 'Also answer headsAudit: board_doc_heads rows against distinct documents in board_saves (missingHeads and orphanHeads should be 0).' },
       },
     },
     annotations: { readOnlyHint: true },
@@ -388,6 +395,19 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: { lane: { type: 'string' }, state: { type: 'string' } },
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'worker_health',
+    title: 'Worker health per lane',
+    description: 'Read-only. For each lane: heartbeat freshness, the host\'s reported disk, inodes and memory, worker occupancy, '
+      + 'queue depth, and typed reasons it cannot take work. Unknown, stale and unavailable are never read as healthy. '
+      + 'Pass `lane` and `equivalent` (lanes with the same capabilities and authorization) for a routing preflight that '
+      + 'offers, and never applies, an alternative lane.',
+    inputSchema: {
+      type: 'object',
+      properties: { lane: { type: 'string' }, equivalent: { type: 'array', items: { type: 'string' } }, attempts: { type: 'number' } },
     },
     annotations: { readOnlyHint: true },
   },
@@ -501,11 +521,14 @@ const TOOLS = [
   {
     name: 'canon_lookup',
     title: 'One canon block',
-    description: 'Answer one canon/mechanics file or one rule in canon/play-canon.md: its rule, the words he is quoted '
-      + 'saying, the ask that remains, and the file:line it came from.',
+    description: 'Answer one canon/mechanics file, one rule in canon/play-canon.md, or one Gameplay Atlas entry by id: its '
+      + 'rule, the words he is quoted saying, the ask that remains, the file:line it came from, the sha the store holds for '
+      + 'that file and the commit it was pushed from (self-attested). Several atlas ids (up to 10) separated by commas '
+      + 'answer as `blocks`, with the ones not found in `missing`. A file the store lacks is named, never answered as '
+      + '"no such rule". The whole atlas is never sent.',
     inputSchema: {
       type: 'object',
-      properties: { name: { type: 'string', description: '`lading-seal`, or a rule\'s title, e.g. `Hard magic`.' } },
+      properties: { name: { type: 'string', description: '`lading-seal`, a rule\'s title (e.g. `Hard magic`), an atlas id (e.g. `allocation-area-majority`), or up to 10 ids or mechanic names separated by commas.' } },
       required: ['name'],
     },
     annotations: { readOnlyHint: true },
@@ -637,6 +660,8 @@ const TOOLS = [
         at: { type: 'string', description: 'When he said it, ISO 8601. Defaults to now.' },
         lanes: { type: 'array', items: { type: 'string' }, description: 'The lanes in order; default claude (Freebuff takes work only by a steer).' },
         by: { type: 'string', description: 'The session posting it.' },
+        manifest: { type: 'array', description: 'Optional inheritance manifest: the existing artifacts the receiving worker must resolve before it works. Each {ref: records/<id>, digest: 64 hex, profile: record-json-v1 | body-utf8-v1, maxBytes, required, scope: [receiving worker names]}. Bound to the ticket with its digest in basis.manifestDigest; the worker resolves and receipts it.', items: { type: 'object' } },
+        undertaking: { type: 'string', description: 'With a manifest: the undertaking it belongs to (name and parent ticket id).' },
         repo: { type: 'string', description: 'The repo a lane works in, owner/name, e.g. `johnair01/bars-engine`.' },
         files: { type: 'array', items: { type: 'string' }, description: 'The paths a lane may change.' },
         done: { type: 'string', description: 'One sentence a check can test, saying when the work is done.' },
@@ -712,10 +737,21 @@ const TOOLS = [
   {
     name: 'ontology_profile',
     title: 'What a task kind loads',
-    description: 'Answer a load profile from ontology/manifest.yaml and the eleven design-ontology fields the stage owes.',
+    description: 'Answer a load profile from ontology/manifest.yaml and the eleven design-ontology fields the stage owes. '
+      + 'Ask for the profile first: it answers an index (each file with the sha and size the store holds), the revision '
+      + '(repo and commit the council pushed from, self-attested) and a seal computed on each call: lit when every file '
+      + 'the revision lists is in the store at its listed sha, dark, with the paths named, when not. To read text, name '
+      + 'a file of the profile (or ontology/revision.json) as `path` and a `part`: one part is at most 16,384 bytes cut at '
+      + 'a line, answered as part n of m with the file\'s sha. `sha` pins an older stored object. A path outside the '
+      + 'profile is refused.',
     inputSchema: {
       type: 'object',
-      properties: { kind: { type: 'string', description: 'e.g. `game_design` or `council_deliberation`.' } },
+      properties: {
+        kind: { type: 'string', description: 'e.g. `game_design` or `council_deliberation`.' },
+        path: { type: 'string', description: 'A file the profile loads, or ontology/revision.json; reads one part of it.' },
+        part: { type: 'integer', minimum: 1, description: 'Which part of the file, from 1; 1 unless given.' },
+        sha: { type: 'string', description: 'Pin the read to an older stored object by its sha256.' },
+      },
       required: ['kind'],
     },
     annotations: { readOnlyHint: true },
@@ -969,6 +1005,43 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   {
+    name: 'book_manifest',
+    title: 'One book\'s edition and reading plan',
+    description: 'A book in Admin Books named by exact id or slug: which edition its stored text is (source-file SHA-256, page count, text SHA-256), whether that still holds, its table of contents and authoring sections, and how to read it all with book_read. Never returns the text. Pass expect_source_sha256 to check the edition against a known file. Read only.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        book: { type: 'string', description: 'The book\'s exact id or slug (list_books gives both).' },
+        expect_source_sha256: { type: 'string', description: 'Optional: the SHA-256 of the file you expect; the answer says whether it matches.' },
+      },
+      required: ['book'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'book_read',
+    title: 'Read a book\'s text in order',
+    description: 'One window of a book\'s stored text (Admin Books), at most 40,000 characters, named by the edition hash book_manifest gives. Read from offset 0 and pass back next.offset until next is null and reachedEndOfBook is true; the windows never overlap and never skip. Or read pages {from, to}. Each answer gives its range, pages, coverage and the chunk\'s SHA-256. A read of a different or changed edition is refused. Read only.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        book: { type: 'string', description: 'The book\'s exact id or slug.' },
+        edition: { type: 'string', description: 'The text SHA-256 from book_manifest (read.edition); the first 16 or more hex characters also work.' },
+        offset: { type: 'integer', minimum: 0, description: 'Where to start, in characters; 0 by default. Pass back next.offset to continue.' },
+        until: { type: 'integer', minimum: 0, description: 'Stop before this offset; the end of the book by default. Pass back next.until to continue.' },
+        pages: {
+          type: 'object',
+          description: 'Read whole PDF pages instead, 1-based and inclusive; with offset to continue inside them.',
+          properties: { from: { type: 'integer', minimum: 1 }, to: { type: 'integer', minimum: 1 } },
+          required: ['from'],
+        },
+        max_chars: { type: 'integer', minimum: 1, maximum: 40000, description: 'Most characters in this window; 12,000 by default.' },
+      },
+      required: ['book', 'edition'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
     name: 'whoami',
     title: 'Which board this key reaches',
     description: 'Name the board, the server, the deployment and the tools, so a client can prove its key works.',
@@ -1116,6 +1189,7 @@ async function postRows(args: Record<string, unknown>, who: Principal): Promise<
     return bad(`post_rows takes docs: one {docId, data} per row, at least one and at most ${MAX_ROWS}`)
   const writes: SessionDoc[] = []
   const pictures: StoredPicture[] = []
+  const lineage: Record<string, unknown>[] = []
   for (const entry of raw) {
     const doc = entry as Record<string, unknown> | null
     const docId = doc ? doc.docId : null
@@ -1128,7 +1202,27 @@ async function postRows(args: Record<string, unknown>, who: Principal): Promise<
     if (unsealed) return bad(unsealed)
     const offSkeleton = characterRigRefusal(docId, data as Record<string, unknown>)
     if (offSkeleton) return bad(offSkeleton)
-    const lifted = await liftInlinePictures(data, { maker: 'mcp' })
+    // Lineage (Wendell, 2026-12-07): `replaces` and a bare string become `supersedes`, the field the board folds on, and a
+    // look that names nothing replaces the open looks of its strand. Dry runs resolve it too, so the poster sees it first.
+    const norm = normaliseSupersedes(docId, data as Record<string, unknown>)
+    let rowData = norm.data
+    let via = norm.from.length ? `renamed ${norm.from.join(', ')} to supersedes` : ''
+    const strand = lookStrand(docId)
+    if (rowData.look === true && !('supersedes' in rowData) && strand) {
+      const sib = await findDocs('council', 'rows', { query: strand.stem, kind: 'questions', limit: 50 }).catch(() => [])
+      const ids = sib.map(h => h.docId)
+      const states = await readAnswers(ids)
+      const implied = impliedPredecessors(docId, rowData, ids, new Set(states.filter(s => s.state === 'open').map(s => s.id)))
+      if (implied.length) { rowData = { ...rowData, supersedes: implied }; via = `default: replaces the open looks of ${strand.stem}` }
+    }
+    const named = Array.isArray(rowData.supersedes) ? (rowData.supersedes as string[]) : []
+    if (named.length && isLook(docId, rowData)) {
+      const reads = await readAnswers(named.slice(0, 50))
+      const rows = await Promise.all(named.slice(0, 50).map(id => latestDoc('council', 'rows', id)))
+      const preds: Predecessor[] = reads.map((r, i) => ({ id: r.id, state: r.state, choice: r.choice, steer: r.steer, then: typeof (rows[i] as Record<string, unknown> | null)?.then === 'string' ? String((rows[i] as Record<string, unknown>).then) : undefined }))
+      lineage.push({ id: docId, supersedes: named, ...(via ? { via } : {}), predecessors: preds, ...(carryForwardNote(preds) ? { carry: carryForwardNote(preds) } : {}) })
+    }
+    const lifted = await liftInlinePictures(rowData, { maker: 'mcp' })
     if (lifted.error) return bad(`${docId}: ${lifted.error}`)
     pictures.push(...lifted.pictures)
     writes.push({ collection: 'rows', docId, mode: 'set', data: lifted.data })
@@ -1140,6 +1234,7 @@ async function postRows(args: Record<string, unknown>, who: Principal): Promise<
   // A look should name the goal it serves (goal or links), so the frontier can find it. Reported, not refused yet.
   const noGoal = writes.filter(w => isLook(w.docId, w.data as Record<string, unknown>) && !edgesOfRow(w.docId, w.data as Record<string, unknown>).some(e => e.kind === 'serves')).map(w => w.docId)
   return ok({ board: 'council', dry, ...result, pictures, postedAs: source,
+    ...(lineage.length ? { lineage } : {}),
     ...(edgeErrors.length ? { edgeErrors } : {}),
     ...(noGoal.length ? { lacksGoal: noGoal, note: 'Give each look `goal` (a LensGoal id from the frontier tool) so it shows on its goal\'s frontier.' } : {}) })
 }
@@ -1173,13 +1268,19 @@ async function findRecords(args: Record<string, unknown>): Promise<ToolResult> {
   const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
   const collection = str(args.collection) ?? 'records'
   const limit = typeof args.limit === 'number' && Number.isFinite(args.limit) ? Math.trunc(args.limit) : undefined
-  let hits: DocMatch[]
+  let page
   try {
-    hits = await findDocs('council', collection, { query: str(args.query), kind: str(args.kind), status: str(args.status), limit })
+    page = await findDocsPage('council', collection, { query: str(args.query), kind: str(args.kind), status: str(args.status), limit })
   } catch (e) {
     return bad(`find_records could not search ${collection}: ${errText(e)}`)
   }
-  return ok({ board: 'council', collection, count: hits.length, hits })
+  // servedFrom says which table answered: a silent fallback to board_saves shows here instead of hiding.
+  let audit
+  if (args.audit === true) {
+    try { audit = await headsAudit('council') } catch (e) { audit = { error: errText(e) } }
+  }
+  return ok({ board: 'council', collection, count: page.hits.length, servedFrom: page.servedFrom,
+    ...(page.fallbackReason ? { fallbackReason: page.fallbackReason } : {}), ...(audit ? { headsAudit: audit } : {}), hits: page.hits })
 }
 
 async function putPicture(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1451,6 +1552,18 @@ async function assetVerify(args: Record<string, unknown>): Promise<ToolResult> {
 
 async function canonLookup(args: Record<string, unknown>): Promise<ToolResult> {
   const name = typeof args.name === 'string' ? args.name : ''
+  const ids = name.split(',').map(t => t.trim())
+  if (ids.length > 1 && ids.every(t => /^[A-Za-z0-9._:-]+$/.test(t))) {
+    if (ids.length > ATLAS_IDS_MAX) return bad(`canon_lookup answers at most ${ATLAS_IDS_MAX} ids a call; ${ids.length} were asked`)
+    const blocks: unknown[] = [], missing: string[] = []
+    for (const id of [...new Set(ids)]) {
+      const r = await canonBlock(id)
+      if (r.block) blocks.push(r.block)
+      else missing.push(id)
+    }
+    if (!blocks.length) return bad(`no canon block for any of ${missing.join(', ')}`)
+    return ok({ blocks, missing })
+  }
   const r = await canonBlock(name)
   if (!r.block) return bad(r.error ?? `no canon block named ${name}`)
   return ok(r.block)
@@ -1458,7 +1571,10 @@ async function canonLookup(args: Record<string, unknown>): Promise<ToolResult> {
 
 async function ontologyProfileTool(args: Record<string, unknown>): Promise<ToolResult> {
   const kind = typeof args.kind === 'string' ? args.kind : ''
-  const p = await ontologyProfile(kind)
+  const path = typeof args.path === 'string' && args.path.trim() ? args.path.trim() : undefined
+  const part = typeof args.part === 'number' ? args.part : undefined
+  const sha = typeof args.sha === 'string' && args.sha.trim() ? args.sha.trim() : undefined
+  const p = await ontologyProfile(kind, { path, part, sha })
   if (p.error) return bad(p.error)
   return ok(p)
 }
@@ -1674,6 +1790,13 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'list_pictures') return listPicturesTool(args)
   if (name === 'post_board_docs') return postBoardDocs(args, who)
   if (name === 'list_tickets') return listTickets(args)
+  if (name === 'worker_health') {
+    const { workerHealth, preflight } = await import('@/lib/work/worker-health')
+    const r = await workerHealth(db)
+    if (typeof args.lane !== 'string' || !args.lane) return ok({ board: 'council', ...r })
+    const equivalent = Array.isArray(args.equivalent) ? args.equivalent.filter((x): x is string => typeof x === 'string') : []
+    return ok({ board: 'council', ...r, preflight: preflight({ lane: args.lane, lanes: [args.lane], equivalent, attempts: typeof args.attempts === 'number' ? args.attempts : 0 }, r.lanes) })
+  }
   if (name === 'ticket_check') return ticketCheck(args)
   if (name === 'graph_neighbors') {
     if (typeof args.node !== 'string' || !args.node.trim()) return bad('graph_neighbors needs node')
@@ -1726,6 +1849,10 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'book_quests') {
     const r = await bookQuests(args)
     return 'error' in r ? bad(r.error + ('matches' in r && r.matches ? `: ${JSON.stringify(r.matches)}` : '')) : ok(r)
+  }
+  if (name === 'book_manifest' || name === 'book_read') {
+    const r = name === 'book_manifest' ? await bookManifest(args) : await bookRead(args)
+    return 'error' in r ? bad(String(r.error)) : ok(r)
   }
   if (name === 'close_read') return ok(await closeRead(db, typeof args.date === 'string' ? args.date : undefined))
   if (name === 'close_say') {
@@ -1811,7 +1938,7 @@ async function lookTool(name: string, args: Record<string, unknown>, params: Rec
  *   close_read, close_say, farm_world_change, farm_world_read, whoami, the look card (show_look, answer_look, ask_look; resources/read draws it), the live game files (put_live_files, read_live_file,
  *   list_live_files, revert_live_file, remove_live_file), and the pipeline door's nine (pipeline_status, pipeline_next, loop_checks,
  *   asset_brief, asset_verify, canon_lookup, ontology_profile, mechanic_eval, faces_lens), shaman_intake, and the
- *   library's quests, read only (list_books, book_quests), and the character manufacturing's three (list_sprite_parts,
+ *   library's quests and books, read only (list_books, book_quests, book_manifest, book_read), and the character manufacturing's three (list_sprite_parts,
  *   read_sprite_part, compose_sprite)
  * @permissions COUNCIL_MENU_TOKEN, as Authorization: Bearer <key>, a bare header or ?token=
  * @energyCost 0 (the board's store, no model call)

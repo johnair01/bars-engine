@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "generatedAt": "2026-12-07T13:11:02.323Z",
+  "generatedAt": "2026-12-09T11:33:15.677Z",
   "entities": {
     "BAR": {
       "name": "BAR",
@@ -502,7 +502,7 @@
     },
     {
       "sourceFile": "/src/app/api/mcp/route.ts",
-      "lineNumber": 1823,
+      "lineNumber": 1950,
       "params": [],
       "query": [],
       "relationships": [],
@@ -518,7 +518,7 @@
       "method": "POST",
       "pattern": "/api/mcp",
       "entity": "SYSTEM",
-      "description": "The Council Board's MCP server, Streamable HTTP with JSON answers: post_rows, read_rows, put_picture,\nfind_records, read_picture, list_pictures, post_board_docs, read_answers, list_open, check_visible, list_tickets, post_ticket, steer_ticket, close_ticket, put_content,\nclose_read, close_say, farm_world_change, farm_world_read, whoami, the look card (show_look, answer_look, ask_look; resources/read draws it), the live game files (put_live_files, read_live_file,\nlist_live_files, revert_live_file, remove_live_file), and the pipeline door's nine (pipeline_status, pipeline_next, loop_checks,\nasset_brief, asset_verify, canon_lookup, ontology_profile, mechanic_eval, faces_lens), shaman_intake, and the\nlibrary's quests, read only (list_books, book_quests), and the character manufacturing's three (list_sprite_parts,\nread_sprite_part, compose_sprite)",
+      "description": "The Council Board's MCP server, Streamable HTTP with JSON answers: post_rows, read_rows, put_picture,\nfind_records, read_picture, list_pictures, post_board_docs, read_answers, list_open, check_visible, list_tickets, post_ticket, steer_ticket, close_ticket, put_content,\nclose_read, close_say, farm_world_change, farm_world_read, whoami, the look card (show_look, answer_look, ask_look; resources/read draws it), the live game files (put_live_files, read_live_file,\nlist_live_files, revert_live_file, remove_live_file), and the pipeline door's nine (pipeline_status, pipeline_next, loop_checks,\nasset_brief, asset_verify, canon_lookup, ontology_profile, mechanic_eval, faces_lens), shaman_intake, and the\nlibrary's quests and books, read only (list_books, book_quests, book_manifest, book_read), and the character manufacturing's three (list_sprite_parts,\nread_sprite_part, compose_sprite)",
       "permissions": [
         "COUNCIL_MENU_TOKEN",
         "as Authorization: Bearer <key>",
@@ -529,7 +529,7 @@
     },
     {
       "sourceFile": "/src/app/api/mcp/route.ts",
-      "lineNumber": 1927,
+      "lineNumber": 2054,
       "params": [],
       "query": [],
       "relationships": [],
@@ -554,7 +554,7 @@
     },
     {
       "sourceFile": "/src/app/api/mcp/route.ts",
-      "lineNumber": 1945,
+      "lineNumber": 2072,
       "params": [],
       "query": [],
       "relationships": [],
@@ -5403,6 +5403,106 @@
       ],
       "example": "/character-creator",
       "id": "page_player_4e229a76"
+    },
+    {
+      "sourceFile": "/src/app/coaching/gift/open/page.tsx",
+      "lineNumber": 26,
+      "params": [],
+      "query": [],
+      "relationships": [],
+      "dimensions": {
+        "WHO": "player",
+        "WHAT": "offer",
+        "WHERE": "coaching",
+        "ENERGY": "show_up"
+      },
+      "energyCost": 0,
+      "agentDiscoverable": false,
+      "experimental": false,
+      "method": "PAGE",
+      "pattern": "/coaching/gift/open",
+      "entity": "CAMPAIGN",
+      "description": "Where the person given a coaching session opens it: the giver's note, then a claim\nthat makes the gift theirs (the same redemption code /redeem uses). A practice gift ends at a\npractice booking step; a paid one opens the private booking link.",
+      "permissions": [
+        "public (claiming needs sign-in)"
+      ],
+      "example": "/coaching/gift/open?code=MAL-XXXX-XXXX",
+      "id": "page_campaign_077c19c8"
+    },
+    {
+      "sourceFile": "/src/app/coaching/gift/open/page.tsx",
+      "lineNumber": 26,
+      "params": [],
+      "query": [],
+      "relationships": [],
+      "dimensions": {
+        "WHO": "player",
+        "WHAT": "offer",
+        "WHERE": "coaching",
+        "ENERGY": "show_up"
+      },
+      "energyCost": 0,
+      "agentDiscoverable": false,
+      "experimental": false,
+      "method": "PAGE",
+      "pattern": "/coaching/gift/open",
+      "entity": "CAMPAIGN",
+      "description": "Where the person given a coaching session opens it: the giver's note, then a claim\nthat makes the gift theirs (the same redemption code /redeem uses). A practice gift ends at a\npractice booking step; a paid one opens the private booking link.",
+      "permissions": [
+        "public (claiming needs sign-in)"
+      ],
+      "example": "/coaching/gift/open?code=MAL-XXXX-XXXX",
+      "id": "page_campaign_077c19c8"
+    },
+    {
+      "sourceFile": "/src/app/coaching/gift/page.tsx",
+      "lineNumber": 26,
+      "params": [],
+      "query": [],
+      "relationships": [],
+      "dimensions": {
+        "WHO": "player",
+        "WHAT": "offer",
+        "WHERE": "coaching",
+        "ENERGY": "show_up"
+      },
+      "energyCost": 0,
+      "agentDiscoverable": false,
+      "experimental": false,
+      "method": "PAGE",
+      "pattern": "/coaching/gift",
+      "entity": "CAMPAIGN",
+      "description": "The in-game coaching gift card: a player pays what feels right and gives one\n90-minute session to someone else, who opens it at /coaching/gift/open. Wendell, 2026-12-08:\nStripe inside the game, Gumroad outside it. Runs as practice (no money moves) until a Stripe\ncheckout is wired; kept off menus until he has played it.",
+      "permissions": [
+        "authenticated"
+      ],
+      "example": "/coaching/gift",
+      "id": "page_campaign_37765c11"
+    },
+    {
+      "sourceFile": "/src/app/coaching/gift/page.tsx",
+      "lineNumber": 26,
+      "params": [],
+      "query": [],
+      "relationships": [],
+      "dimensions": {
+        "WHO": "player",
+        "WHAT": "offer",
+        "WHERE": "coaching",
+        "ENERGY": "show_up"
+      },
+      "energyCost": 0,
+      "agentDiscoverable": false,
+      "experimental": false,
+      "method": "PAGE",
+      "pattern": "/coaching/gift",
+      "entity": "CAMPAIGN",
+      "description": "The in-game coaching gift card: a player pays what feels right and gives one\n90-minute session to someone else, who opens it at /coaching/gift/open. Wendell, 2026-12-08:\nStripe inside the game, Gumroad outside it. Runs as practice (no money moves) until a Stripe\ncheckout is wired; kept off menus until he has played it.",
+      "permissions": [
+        "authenticated"
+      ],
+      "example": "/coaching/gift",
+      "id": "page_campaign_37765c11"
     },
     {
       "sourceFile": "/src/app/coaching/page.tsx",
