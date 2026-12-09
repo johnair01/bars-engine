@@ -66,7 +66,7 @@ const MAPS = {
     const m = { Hip: 'DEF-hips', Waist: 'DEF-spine001', Spine01: 'DEF-spine002', Spine02: 'DEF-spine003', NeckTwist01: 'DEF-neck', Head: 'DEF-head' };
     for (const s of ['L', 'R']) Object.assign(m, { [s + '_Clavicle']: 'DEF-shoulder' + s, [s + '_Upperarm']: 'DEF-upper_arm' + s, [s + '_Forearm']: 'DEF-forearm' + s,
       [s + '_Hand']: 'DEF-hand' + s, [s + '_Thigh']: 'DEF-thigh' + s, [s + '_Calf']: 'DEF-shin' + s, [s + '_Foot']: 'DEF-foot' + s, [s + '_ToeBase']: 'DEF-toe' + s });
-    return { map: m, hips: 'Hip', footL: 'L_Foot', footR: 'R_Foot', toeL: 'L_ToeBase', toeR: 'R_ToeBase',
+    return { hinges: [['L_Upperarm', 'L_Forearm', 'L_Hand'], ['R_Upperarm', 'R_Forearm', 'R_Hand']], map: m, hips: 'Hip', footL: 'L_Foot', footR: 'R_Foot', toeL: 'L_ToeBase', toeR: 'R_ToeBase',
       limbs: ['L', 'R'].flatMap(s => [[s + '_Upperarm', s + '_Forearm'], [s + '_Forearm', s + '_Hand'], [s + '_Thigh', s + '_Calf'], [s + '_Calf', s + '_Foot']]) };
   })(),
 };
@@ -105,6 +105,36 @@ export async function bakeShared(fig, adapter, names, fps = 30) {
   const sample = (c, t) => { if (!U.act || U.act.getClip() !== c) { if (U.act) U.act.stop(); U.act = U.mixer.clipAction(c); U.act.play(); } U.mixer.setTime(t % c.duration); U.root.updateMatrixWorld(true); };
   const D = n => yaw.clone().multiply(wq(U.B[n])).multiply(U.rq[n].clone().invert()).multiply(yawI);
   const sdir = (a, b) => wp(U.B[b]).sub(wp(U.B[a])).applyQuaternion(yaw).normalize();
+  // Rest alignment. The library mannequin stands in a T-pose and a Tripo body in an A-pose, so the same world turn from rest
+  // lands their arms in different places. Each limb bone is first swung, at rest, from our rest direction onto the library's
+  // rest direction (child after parent, so a forearm inherits its upper arm's swing), and every other mapped bone carries its
+  // nearest mapped ancestor's swing (a hand rides its forearm). The clip's turn is applied on top of that, so the elbow hinge,
+  // the forearm roll and the wrist keep the library's own relation and the mesh is not wrung between joints.
+  const align = {};
+  { const lim = new Map(A.limbs.map(x => [x[0], x[1]])), rdir = (a, b) => U.rp[b].clone().sub(U.rp[a]).applyQuaternion(yaw).normalize();
+    for (const b of mapped) {
+      let p = b.parent; while (p && p.isBone && !align[p.name]) p = p.parent;
+      const up = p && align[p.name] ? align[p.name] : Q(), c = lim.get(b.name);
+      if (!c || !restP[c]) { align[b.name] = up.clone(); continue; }
+      const ours = restP[c].clone().sub(restP[b.name]).applyQuaternion(up).normalize();
+      align[b.name] = Q().setFromUnitVectors(ours, rdir(A.map[b.name], A.map[c])).multiply(up);
+    } }
+  // Elbow hinges. An elbow only bends one way, and a forearm rolls (the wrist turns) along its length, not at the elbow. The
+  // library clips put much of the hand's roll into the forearm bone itself, so a body whose forearm is skinned to one bone
+  // (every Tripo rig: its twist bones carry no weight) got wrung at the elbow and the arm thinned there. Here the upper arm
+  // is rolled so the forearm folds forward, the way our own elbow flexes, and the forearm takes only `share` of the hand's roll;
+  // the wrist takes the rest. Shoulder, elbow and wrist still land where the library puts them, and the hand keeps its turn.
+  const hinge = new Map(), share = A.forearmShare ?? 0.5, shoulderShare = A.shoulderShare ?? 1 / 3;
+  for (const [up, lo, end] of A.hinges || []) {
+    if (!restP[up] || !restP[lo] || !restP[end]) continue;
+    const u = restP[lo].clone().sub(restP[up]).normalize(), f = of.clone().sub(u.clone().multiplyScalar(of.dot(u))).normalize();
+    const iU = restW[up].clone().invert(), aL = u.clone().applyQuaternion(iU), bL = f.applyQuaternion(iU);
+    const qSrc = Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(aL, bL, aL.clone().cross(bL)));
+    const endLocal = bones[end].position.clone().normalize();
+    hinge.set(up, { lo, end, qSrcI: qSrc.invert() }); hinge.set(lo, { up, end, endLocal });
+  }
+  const smooth = (x, a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const twistAbout = (q, ax) => { let a = 2 * Math.atan2(q.x * ax.x + q.y * ax.y + q.z * ax.z, q.w); if (a > Math.PI) a -= 2 * Math.PI; if (a < -Math.PI) a += 2 * Math.PI; return a; };
   const setW = (b, want) => { b.quaternion.copy(wq(b.parent).invert().multiply(want)); b.updateMatrixWorld(true); };
   const clips = [], report = {};
   for (const name of names) {
@@ -119,8 +149,30 @@ export async function bakeShared(fig, adapter, names, fps = 30) {
       hips.position.copy(hips.parent.worldToLocal(restP[A.hips].clone().add(d))); S.updateMatrixWorld(true);
       for (const b of order) {
         const s = A.map[b.name]; if (!s) continue;
-        setW(b, D(s).multiply(restW[b.name]));
+        const h = hinge.get(b.name);
+        if (h && h.up) { // forearm: fold at the elbow only, then take a share of the hand's roll
+          b.quaternion.copy(rest.get(b).q); b.updateMatrixWorld(true);
+          const c = bones[h.end], cur = wp(c).sub(wp(b)).normalize(), tgt = sdir(A.map[b.name], A.map[h.end]);
+          const F0 = Q().setFromUnitVectors(cur, tgt).multiply(wq(b)), H = D(A.map[h.end]).multiply(align[h.end]).multiply(restW[h.end]);
+          const rel = F0.clone().invert().multiply(H).multiply(rest.get(c).q.clone().invert());
+          setW(b, F0.multiply(Q().setFromAxisAngle(h.endLocal, share * twistAbout(rel, h.endLocal)))); continue;
+        }
+        setW(b, D(s).multiply(align[b.name]).multiply(restW[b.name]));
         const lim = A.limbs.find(x => x[0] === b.name);
+        if (h && lim) { // upper arm: aim it, then roll it so the forearm folds forward
+          const c = bones[lim[1]], cur = wp(c).sub(wp(b)).normalize(), u = sdir(A.map[b.name], A.map[lim[1]]);
+          const Wf = Q().setFromUnitVectors(cur, u).multiply(wq(b)), l = sdir(A.map[lim[1]], A.map[h.end]);
+          const bend = u.angleTo(l), n = l.clone().sub(u.clone().multiplyScalar(l.dot(u)));
+          // a near-straight arm has no fold to read its roll from, so the shoulder takes `shoulderShare` of the hand's roll and the
+          // forearm and wrist split the rest (a straight arm turned at the shoulder looks the same as one turned along the forearm;
+          // spreading the turn over three joints keeps any one of them from being wrung)
+          const lo = bones[lim[1]], H = D(A.map[h.end]).multiply(align[h.end]).multiply(restW[h.end]), qf = rest.get(lo).q, qh = rest.get(bones[h.end]).q, eL = bones[h.end].position.clone().normalize();
+          const wristTwist = W => { const F = W.clone().multiply(qf); F.premultiply(Q().setFromUnitVectors(eL.clone().applyQuaternion(F).normalize(), l)); return twistAbout(F.invert().multiply(H).multiply(qh.clone().invert()), eL); };
+          Wf.premultiply(Q().setFromAxisAngle(u, shoulderShare * wristTwist(Wf)));
+          if (n.lengthSq() > 1e-8) { n.normalize(); const Wh = Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(u, n, u.clone().cross(n))).multiply(h.qSrcI);
+            Wf.slerp(Wh, smooth(bend, 0.14, 0.44)); }
+          setW(b, Wf); continue;
+        }
         if (lim) { const c = bones[lim[1]], cur = wp(c).sub(wp(b)).normalize(), tgt = sdir(A.map[lim[0]], A.map[lim[1]]); setW(b, Q().setFromUnitVectors(cur, tgt).multiply(wq(b))); }
       }
       S.updateMatrixWorld(true);
