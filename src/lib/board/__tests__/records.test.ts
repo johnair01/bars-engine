@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_RECORD_BYTES, recordErrors } from '../records'
+import { MAX_RECORD_BYTES, RECORD_TYPES, recordErrors } from '../records'
+import { matchDocs } from '../find-docs'
 import { sessionWrite } from '../session-write'
 
 /** An in-memory boardSave: just enough of Prisma for sessionWrite (findFirst newest, create). */
@@ -85,5 +86,51 @@ describe('sessionWrite records (store-only)', () => {
     const errors = recordErrors({ kind: 'callsheet', path: record.path, body: 'x'.repeat(MAX_RECORD_BYTES + 1) })
     expect(errors.some(e => e.includes('1 MB'))).toBe(true)
     expect(recordErrors({ kind: 'callsheet', path: record.path, body: 'x'.repeat(MAX_RECORD_BYTES) })).toEqual([])
+  })
+
+  describe('native BAR record (kind bar)', () => {
+    // The regression specimen: its id and provenance survive a write and a read back.
+    const text = '  # Threefold function\n\nThe d20 turns three ways.\r\n\ttabs, trailing space \n\u00e9\u2728\n'
+    const bar = { kind: 'bar', path: 'council/bars/alchemical-d20-threefold-function-bar-001.md', body: text,
+      provenance: { source: 'alchemical-d20 chat', author: 'wendell', date: '2026-12-08', migratedFrom: 'research' } }
+    const id = 'alchemical-d20-threefold-function-bar-001'
+
+    it('accepts a bar with provenance and refuses one without', () => {
+      expect(recordErrors(bar)).toEqual([])
+      expect(recordErrors({ ...bar, provenance: 'Wendell, chat 2026-12-08' })).toEqual([])
+      const none: Record<string, unknown> = { ...bar }; delete none.provenance
+      expect(recordErrors(none)).toEqual(['a bar record names its provenance (a non-blank string or a non-empty object)'])
+      for (const p of ['  ', {}, [], 7, null])
+        expect(recordErrors({ ...bar, provenance: p }).length).toBe(1)
+      expect(recordErrors({ ...bar, body: '   ' })).toContain('a bar record carries its text in body, not blank')
+    })
+
+    it('round-trips the exact text and provenance, and an identical replay is same', async () => {
+      const db = fakeDb()
+      const w = await sessionWrite(db as never, [{ collection: 'records', docId: id, data: bar }])
+      expect(w).toEqual({ written: [`records/${id}`], same: 0, refused: [] })
+      expect((db.rows[0].data as typeof bar).body).toBe(text)
+      expect((db.rows[0].data as typeof bar).provenance).toEqual(bar.provenance)
+      const again = await sessionWrite(db as never, [{ collection: 'records', docId: id, data: { ...bar } }])
+      expect(again).toEqual({ written: [], same: 1, refused: [] })
+      expect(db.rows).toHaveLength(1)
+    })
+
+    it('is found by kind and leaves the other kinds alone', () => {
+      const heads = [
+        { docId: id, title: 'Threefold function', path: bar.path, kind: 'bar', status: null, body: text },
+        { docId: 'x-pass', title: 'A pass', path: 'council/passes/x.md', kind: 'pass', status: null, body: 'd20' },
+        { docId: 'x-research', title: 'd20 study', path: 'council/research/x.md', kind: 'research', status: null, body: 'd20' },
+      ]
+      expect(matchDocs(heads, { kind: 'bar' }).map(m => m.docId)).toEqual([id])
+      expect(matchDocs(heads, { kind: 'bar', query: 'threefold d20' }).map(m => m.docId)).toEqual([id])
+      expect(matchDocs(heads, { kind: 'research' }).map(m => m.docId)).toEqual(['x-research'])
+    })
+
+    it('keeps every existing record kind valid', () => {
+      for (const kind of ['callsheet', 'pass', 'ledger', 'rows', 'research', 'resolved'])
+        expect(recordErrors({ kind, path: 'council/x.md', body: 'x' })).toEqual([])
+      expect(RECORD_TYPES).toEqual(['callsheet', 'pass', 'ledger', 'rows', 'research', 'resolved', 'bar'])
+    })
   })
 })
