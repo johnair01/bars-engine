@@ -2,7 +2,7 @@
  * @route GET /api/patreon-demo/save?guest=<code>, PUT /api/patreon-demo/save
  * @entity SYSTEM
  * @description The Patreon demo's server save. The live page at /live/patreon-demo keeps a guest's body, name, planted BAR and
- * goal in its link; this keeps the same record under a random return code, so a lost link does not lose the player. The live
+ * goal in its link (and, for /live/village-homestead-001, the whole world record as `vh`); this keeps the same record under a random return code, so a lost link does not lose the player. The live
  * page is sandboxed (no cookies, no storage), so the code travels in the page's link and is shown to the player, not read from
  * a cookie. Open to any origin because the sandboxed page's origin is "null".
  * @permissions public; the 12-character code is the capability (about 60 bits).

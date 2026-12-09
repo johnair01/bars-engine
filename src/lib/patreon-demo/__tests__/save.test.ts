@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanSave, GUEST_ID_RE } from '../save'
+import { cleanSave, GUEST_ID_RE, MAX_STR } from '../save'
 
 describe('patreon demo save', () => {
   it('accepts a 12-character code without look-alike letters', () => {
@@ -17,5 +17,15 @@ describe('patreon demo save', () => {
     expect(cleanSave([])).toBeNull()
     expect(cleanSave({ quest: true })).toBeNull()
     expect(cleanSave({ name: 'A', tok: '<script>' })).toBeNull()
+  })
+  it('keeps the village-homestead world token when sent, and only then', () => {
+    expect(cleanSave({ name: 'Ana', body: 'sect-woman-b', vh: 'eyJ2IjoxfQ' })).toMatchObject({ name: 'Ana', vh: 'eyJ2IjoxfQ' })
+    expect(cleanSave({ name: 'Ana' })).not.toHaveProperty('vh')
+    expect(cleanSave({ vh: 'eyJ2IjoxfQ' })).toMatchObject({ vh: 'eyJ2IjoxfQ' })
+  })
+  it('refuses a world token with odd characters and cuts one that is too long', () => {
+    expect(cleanSave({ name: 'A', vh: '<script>' })).toBeNull()
+    expect(cleanSave({ name: 'A', vh: 'a+b' })).toBeNull()
+    expect(cleanSave({ name: 'A', vh: 'a'.repeat(MAX_STR + 50) })!.vh).toHaveLength(MAX_STR)
   })
 })
