@@ -1,0 +1,106 @@
+/**
+ * amend_ticket: repair the contract of a ticket that is already filed (Wendell, chat ruling; council execution contract
+ * amendment, ticket cmxg4r5uo00vt2oehred2jn4y).
+ * @description A ticket filed without repo, files, done or goal (see contract.ts) stays out of the lanes with no
+ * project memory, and before this move the only fix was to file a second ticket, which loses the ticket id, his ruling
+ * and the history. An amendment writes the four contract fields into `basis.contract` and nothing else: the id, the
+ * source key, title, brief, state, lane, `basis.ruling`, `basis.answer`, `basis.source`, `basis.at`, `basis.by`,
+ * `basis.rows` and every earlier note stay as they were. Each change that lands adds one entry to `basis.amendments`
+ * (who, when, why, and each field's old and new value), so the audit trail is on the ticket.
+ *
+ * Refusals (status, nothing written): unknown ticket or the execution lane (404); a claimed, done or failed ticket
+ * (409: a crew holds it, or it is closed); an empty amendment, an unknown field, a repo that is not owner/name, a files
+ * list that is empty or holds an absolute path or `..`, or a blank done or goal (400).
+ * Idempotent: an amendment that leaves the contract as it is writes nothing and answers `changed: false`.
+ * Every answer reads the ticket back from the store, so the caller sees what is stored, not what it sent.
+ */
+import type { Prisma, PrismaClient } from '@prisma/client'
+import { EXECUTION_LANE } from './execution-fence'
+import { cleanContract, contractGaps, contractLine, contractOf, type ContractField, type TicketContract } from './contract'
+import { writeTicketEdges } from '@/lib/board/edges-write'
+
+type Db = PrismaClient | Prisma.TransactionClient
+
+export const AMENDABLE = ['repo', 'files', 'done', 'goal'] as const
+export const AMENDABLE_STATES = ['ready', 'held'] as const
+const REPO = /^[\w.-]+\/[\w.-]+$/
+const MAX_AMENDMENTS = 50
+
+export interface AmendmentEntry {
+  at: string; by: string; reason?: string
+  changed: Partial<Record<ContractField, { from: unknown; to: unknown }>>
+}
+
+type Refusal = { ok: false; status: number; error: string }
+const no = (status: number, error: string): Refusal => ({ ok: false, status, error })
+const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+
+/** Check loose input and return the fields to set, or the reason it is refused. Nothing is silently dropped. */
+export function validateAmendment(a: unknown): { ok: true; set: TicketContract } | Refusal {
+  if (!a || typeof a !== 'object' || Array.isArray(a)) return no(400, 'amend_ticket needs an amendment with at least one of repo, files, done, goal')
+  const o = a as Record<string, unknown>
+  const unknown = Object.keys(o).filter(k => !(AMENDABLE as readonly string[]).includes(k) && o[k] !== undefined)
+  if (unknown.length) return no(400, `Only ${AMENDABLE.join(', ')} can be amended; not ${unknown.join(', ')}. His ruling, the title, the brief and the rows are never changed here.`)
+  const set: TicketContract = {}
+  if (o.repo !== undefined) {
+    const repo = typeof o.repo === 'string' ? o.repo.trim() : ''
+    if (!REPO.test(repo)) return no(400, 'repo must be owner/name, for example johnair01/bars-engine')
+    set.repo = repo
+  }
+  if (o.files !== undefined) {
+    const raw = Array.isArray(o.files) ? o.files : typeof o.files === 'string' ? o.files.split(',') : null
+    if (!raw || raw.some(f => typeof f !== 'string')) return no(400, 'files must be a list of paths')
+    const files = [...new Set((raw as string[]).map(f => f.trim()).filter(Boolean))]
+    if (!files.length) return no(400, 'files must name at least one path')
+    if (files.length > 50) return no(400, 'files may name at most 50 paths')
+    const badPath = files.find(f => f.length > 300 || f.startsWith('/') || f.split('/').includes('..'))
+    if (badPath) return no(400, `files must be repo-relative paths with no leading slash and no "..": ${badPath.slice(0, 80)}`)
+    set.files = files
+  }
+  for (const k of ['done', 'goal'] as const) {
+    if (o[k] === undefined) continue
+    const v = typeof o[k] === 'string' ? (o[k] as string).trim() : ''
+    if (!v) return no(400, `${k} must be a non-empty sentence`)
+    set[k] = v.slice(0, k === 'done' ? 1000 : 120)
+  }
+  if (!Object.keys(set).length) return no(400, 'amend_ticket needs an amendment with at least one of repo, files, done, goal')
+  return { ok: true, set }
+}
+
+export async function amendTicket(db: Db, id: string, amendment: unknown, by: string, reason = '', now = new Date()) {
+  const v = validateAmendment(amendment)
+  if (!v.ok) return v
+  const t = await db.workTicket.findUnique({ where: { id } })
+  if (!t || t.lane === EXECUTION_LANE) return no(404, 'No such ticket')
+  if (!(AMENDABLE_STATES as readonly string[]).includes(t.state))
+    return no(409, `The ticket is ${t.state}; only a ready or held ticket can be amended. A claimed ticket is its crew's, and a closed one is a record.`)
+
+  const basis = (t.basis && typeof t.basis === 'object' && !Array.isArray(t.basis) ? t.basis : {}) as Record<string, unknown>
+  // What the ticket holds now: its stored contract, filled from the brief's lines where the basis is silent.
+  const current = contractOf(basis, t.brief)
+  const stored = cleanContract(basis.contract)
+  const changed: AmendmentEntry['changed'] = {}
+  for (const k of AMENDABLE) {
+    if (v.set[k] === undefined) continue
+    if (!same(current[k], v.set[k])) changed[k] = { from: current[k] ?? null, to: v.set[k] }
+  }
+  const keys = Object.keys(changed) as ContractField[]
+  let wrote = false
+  if (keys.length) {
+    const contract: TicketContract = { ...stored }
+    for (const k of keys) (contract as Record<string, unknown>)[k] = v.set[k]
+    const history = Array.isArray(basis.amendments) ? (basis.amendments as AmendmentEntry[]) : []
+    const entry: AmendmentEntry = { at: now.toISOString(), by: by.slice(0, 120) || 'unknown', ...(reason ? { reason: reason.slice(0, 1000) } : {}), changed }
+    const next = { ...basis, contract, amendments: [...history, entry].slice(-MAX_AMENDMENTS) }
+    // Guarded by state in the write itself, so a claim that lands between the read and here is not overwritten.
+    const r = await db.workTicket.updateMany({ where: { id, state: { in: [...AMENDABLE_STATES] } }, data: { basis: next as object } })
+    if (!r.count) return no(409, 'The ticket changed state while it was being amended; read it again and retry.')
+    wrote = true
+  }
+  const back = await db.workTicket.findUnique({ where: { id } })
+  if (!back) return no(404, 'No such ticket')
+  if (wrote) await writeTicketEdges(db, back)
+  const contract = contractOf(back.basis, back.brief)
+  const amendments = ((back.basis as Record<string, unknown> | null)?.amendments ?? []) as AmendmentEntry[]
+  return { ok: true as const, changed: wrote, fields: keys, ticket: back, contract, lacks: contractGaps(contract), line: contractLine(contract), amendments }
+}
