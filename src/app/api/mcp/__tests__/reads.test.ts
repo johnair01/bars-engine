@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
 const dbm = vi.hoisted(() => ({ $queryRaw: vi.fn(), workTicket: { findMany: vi.fn() } }))
-const store = vi.hoisted(() => ({ latestDoc: vi.fn(), findDocs: vi.fn(), findDocsPage: vi.fn(), headsAudit: vi.fn(), latestSource: vi.fn().mockResolvedValue(null) }))
+const store = vi.hoisted(() => ({ latestDoc: vi.fn(), findDocs: vi.fn(), findDocsPage: vi.fn(), headsAudit: vi.fn(), latestSource: vi.fn().mockResolvedValue(null), latestSavedAt: vi.fn().mockResolvedValue('2026-12-09T12:00:00.000Z') }))
 vi.mock('@/lib/db', () => ({ db: dbm }))
 vi.mock('@/lib/board/store', () => store)
 vi.mock('@/lib/board/session-write', () => ({ sessionWrite: vi.fn() }))
@@ -101,7 +101,10 @@ describe('board MCP read_answers and list_open', () => {
 
   it('read_rows answers no suggestions when the id is found or nothing is near', async () => {
     store.latestDoc.mockResolvedValue({ kind: 'research' })
-    expect((await payload(await call('read_rows', { ids: ['a'] }))).data).not.toHaveProperty('didYouMean')
+    store.latestSavedAt.mockResolvedValue('2026-12-09T12:00:00.000Z')
+    const read = (await payload(await call('read_rows', { ids: ['a'] }))).data
+    expect(read).not.toHaveProperty('didYouMean')
+    expect(read.savedAt).toEqual({ a: '2026-12-09T12:00:00.000Z' })
     store.latestDoc.mockResolvedValue(null)
     store.findDocs.mockResolvedValue([])
     expect((await payload(await call('read_rows', { ids: ['zzz'] }))).data).not.toHaveProperty('didYouMean')
