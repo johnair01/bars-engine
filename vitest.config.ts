@@ -116,6 +116,7 @@ export default defineConfig({
       'src/app/api/board/saves/__tests__/route-voice.test.ts',
       'src/lib/board/__tests__/character-rig.test.ts',
       'src/lib/board/__tests__/rows.test.ts',
+      'src/lib/board/__tests__/ontology-seal.test.ts',
       'src/lib/board/__tests__/author.test.ts',
       'src/lib/cred/__tests__/mint.test.ts',
       'src/lib/board/__tests__/edges.test.ts',
