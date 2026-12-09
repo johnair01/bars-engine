@@ -41,7 +41,7 @@ import { edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
 import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours } from '@/lib/board/edges-db'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
-import { findDocs, findDocsPage, findResearch, headsAudit, latestDoc, latestSource, listResearchReferences } from '@/lib/board/store'
+import { findDocs, findDocsPage, findResearch, headsAudit, latestDoc, latestSavedAt, latestSource, listResearchReferences } from '@/lib/board/store'
 import type { DocMatch } from '@/lib/board/find-docs'
 import { FoundryInputError, MAX_FOUNDRY_SOURCE_BYTES, MODEL_TYPE, publishFoundryEvidence, verifiedReference }
   from '@/lib/board/foundry-images'
@@ -1247,7 +1247,10 @@ async function readRows(args: Record<string, unknown>): Promise<ToolResult> {
   const collection = typeof args.collection === 'string' && args.collection.trim() ? args.collection : 'rows'
   const found = await Promise.all(ids.map((id) => latestDoc('council', collection, id)))
   const sources = await Promise.all(ids.map((id) => latestSource('council', collection, id)))
+  const saved = await Promise.all(ids.map((id) => latestSavedAt('council', collection, id)))
   const docs = Object.fromEntries(ids.map((id, i) => [id, found[i]]))
+  // When each latest save arrived (ISO time), so a reader can tell a fresh record from a stale one.
+  const savedAt = Object.fromEntries(ids.map((id, i) => [id, saved[i]]))
   // An id that holds nothing may be a near miss, so offer the closest documents instead of a bare null.
   const missing = ids.filter((_, i) => found[i] === null)
   let didYouMean: Record<string, DocMatch[]> | undefined
@@ -1261,7 +1264,7 @@ async function readRows(args: Record<string, unknown>): Promise<ToolResult> {
   }
   // Who wrote each latest save: `board` is his own page; `mcp:...` is a board-server write, an agent's hand.
   const postedVia = Object.fromEntries(ids.map((id, i) => [id, sources[i]]))
-  return ok({ board: 'council', collection, docs, postedVia, ...(didYouMean ? { didYouMean } : {}) })
+  return ok({ board: 'council', collection, docs, postedVia, savedAt, ...(didYouMean ? { didYouMean } : {}) })
 }
 
 async function findRecords(args: Record<string, unknown>): Promise<ToolResult> {
