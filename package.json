@@ -50,6 +50,7 @@
     "db:prod-reset": "tsx scripts/prod-reset.ts",
     "db:reset-history": "tsx scripts/check-reset-history.ts",
     "db:feedback-cap-history": "tsx scripts/check-feedback-cap-history.ts",
+    "test:ucg": "tsx src/lib/ucg/__tests__/ucg.test.ts",
     "test:feedback-cap": "tsx scripts/test-feedback-quest-cap.ts",
     "preview:link": "tsx scripts/print-preview-link.ts",
     "loop:ready": "tsx scripts/loop-readiness.ts",

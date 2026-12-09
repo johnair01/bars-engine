@@ -1,0 +1,1806 @@
+{
+ "byCategory": {
+  "harm_deficit": 54,
+  "money_org": 88,
+  "conflict_resistance": 102,
+  "activism_register": 4
+ },
+ "cardsByCategory": {
+  "harm_deficit": [
+   "CLEAN-DA-REGENT",
+   "CLEAN-GR-CHALLENGER",
+   "CLEAN-SO-SHAMAN",
+   "GROW-RA-DIPLOMAT",
+   "OPEN-DA-ARCHITECT",
+   "OPEN-DA-DIPLOMAT",
+   "OPEN-GR-ARCHITECT",
+   "OPEN-GR-DIPLOMAT",
+   "OPEN-GR-SHAMAN",
+   "OPEN-RA-DIPLOMAT",
+   "OPEN-RA-REGENT",
+   "OPEN-SO-ARCHITECT",
+   "OPEN-SO-CHALLENGER",
+   "OPEN-SO-REGENT",
+   "OPEN-SO-SHAMAN",
+   "SHOW-DA-REGENT",
+   "SHOW-DA-SAGE",
+   "WAKE-DA-ARCHITECT",
+   "WAKE-DA-CHALLENGER",
+   "WAKE-DA-REGENT",
+   "WAKE-DA-SAGE",
+   "WAKE-DA-SHAMAN",
+   "WAKE-GR-ARCHITECT",
+   "WAKE-GR-REGENT",
+   "WAKE-GR-SAGE",
+   "WAKE-GR-SHAMAN",
+   "WAKE-SO-CHALLENGER"
+  ],
+  "money_org": [
+   "CLEAN-GR-ARCHITECT",
+   "CLEAN-GR-CHALLENGER",
+   "CLEAN-GR-REGENT",
+   "CLEAN-GR-SAGE",
+   "CLEAN-GR-SHAMAN",
+   "CLEAN-RA-REGENT",
+   "CLEAN-SO-ARCHITECT",
+   "CLEAN-SO-DIPLOMAT",
+   "CLEAN-SO-REGENT",
+   "CLEAN-SO-SAGE",
+   "CLEAN-SO-SHAMAN",
+   "GROW-DA-DIPLOMAT",
+   "GROW-GR-CHALLENGER",
+   "GROW-GR-DIPLOMAT",
+   "GROW-GR-REGENT",
+   "GROW-GR-SAGE",
+   "GROW-GR-SHAMAN",
+   "GROW-SO-CHALLENGER",
+   "GROW-SO-DIPLOMAT",
+   "GROW-SO-REGENT",
+   "GROW-SO-SAGE",
+   "GROW-SO-SHAMAN",
+   "OPEN-DA-SHAMAN",
+   "OPEN-GR-ARCHITECT",
+   "OPEN-GR-SAGE",
+   "OPEN-GR-SHAMAN",
+   "OPEN-SO-ARCHITECT",
+   "OPEN-SO-CHALLENGER",
+   "OPEN-SO-DIPLOMAT",
+   "OPEN-SO-REGENT",
+   "OPEN-SO-SAGE",
+   "SHOW-DA-REGENT",
+   "SHOW-GR-ARCHITECT",
+   "SHOW-GR-REGENT",
+   "SHOW-GR-SAGE",
+   "SHOW-GR-SHAMAN",
+   "SHOW-RA-SAGE",
+   "SHOW-RA-SHAMAN",
+   "SHOW-SO-SAGE",
+   "SHOW-SO-SHAMAN",
+   "WAKE-GR-ARCHITECT",
+   "WAKE-GR-CHALLENGER",
+   "WAKE-GR-DIPLOMAT",
+   "WAKE-GR-REGENT",
+   "WAKE-GR-SHAMAN",
+   "WAKE-SO-DIPLOMAT",
+   "WAKE-SO-REGENT",
+   "WAKE-SO-SAGE",
+   "WAKE-SO-SHAMAN"
+  ],
+  "conflict_resistance": [
+   "CLEAN-DA-CHALLENGER",
+   "CLEAN-DA-REGENT",
+   "CLEAN-DA-SAGE",
+   "CLEAN-DA-SHAMAN",
+   "GROW-DA-CHALLENGER",
+   "GROW-DA-SAGE",
+   "GROW-GR-CHALLENGER",
+   "GROW-RA-CHALLENGER",
+   "OPEN-DA-CHALLENGER",
+   "OPEN-DA-DIPLOMAT",
+   "OPEN-DA-REGENT",
+   "OPEN-DA-SAGE",
+   "OPEN-DA-SHAMAN",
+   "OPEN-GR-CHALLENGER",
+   "OPEN-GR-SAGE",
+   "OPEN-GR-SHAMAN",
+   "OPEN-RA-CHALLENGER",
+   "OPEN-RA-SAGE",
+   "OPEN-SO-CHALLENGER",
+   "OPEN-SO-SAGE",
+   "SHOW-DA-CHALLENGER",
+   "SHOW-DA-DIPLOMAT",
+   "SHOW-DA-SAGE",
+   "SHOW-GR-DIPLOMAT",
+   "SHOW-RA-DIPLOMAT",
+   "SHOW-SO-DIPLOMAT",
+   "WAKE-DA-CHALLENGER",
+   "WAKE-DA-REGENT",
+   "WAKE-DA-SHAMAN",
+   "WAKE-GR-CHALLENGER",
+   "WAKE-RA-CHALLENGER",
+   "WAKE-SO-CHALLENGER"
+  ],
+  "activism_register": [
+   "GROW-DA-DIPLOMAT",
+   "GROW-RA-DIPLOMAT",
+   "SHOW-DA-SHAMAN"
+  ]
+ },
+ "hits": [
+  {
+   "cardId": "WAKE-GR-SHAMAN",
+   "field": "title",
+   "category": "harm_deficit",
+   "word": "scarce"
+  },
+  {
+   "cardId": "WAKE-GR-SHAMAN",
+   "field": "primaryQuestion",
+   "category": "harm_deficit",
+   "word": "depleted"
+  },
+  {
+   "cardId": "WAKE-GR-SHAMAN",
+   "field": "campaignQuestion",
+   "category": "money_org",
+   "word": "money"
+  },
+  {
+   "cardId": "WAKE-GR-SHAMAN",
+   "field": "forbiddenMoves[0]",
+   "category": "harm_deficit",
+   "word": "scarcity"
+  },
+  {
+   "cardId": "WAKE-GR-SHAMAN",
+   "field": "forbiddenMoves[1]",
+   "category": "money_org",
+   "word": "money"
+  },
+  {
+   "cardId": "WAKE-GR-SHAMAN",
+   "field": "forbiddenMoves[2]",
+   "category": "harm_deficit",
+   "word": "panic"
+  },
+  {
+   "cardId": "WAKE-GR-SHAMAN",
+   "field": "failureModes[0]",
+   "category": "harm_deficit",
+   "word": "tired"
+  },
+  {
+   "cardId": "WAKE-GR-SHAMAN",
+   "field": "applications[0].context",
+   "category": "harm_deficit",
+   "word": "burnout"
+  },
+  {
+   "cardId": "WAKE-GR-SHAMAN",
+   "field": "applications[0].example",
+   "category": "harm_deficit",
+   "word": "broke"
+  },
+  {
+   "cardId": "WAKE-GR-SHAMAN",
+   "field": "applications[0].example",
+   "category": "money_org",
+   "word": "money"
+  },
+  {
+   "cardId": "WAKE-GR-SHAMAN",
+   "field": "applications[1].context",
+   "category": "money_org",
+   "word": "organization"
+  },
+  {
+   "cardId": "WAKE-GR-SHAMAN",
+   "field": "applications[1].example",
+   "category": "harm_deficit",
+   "word": "depleted"
+  },
+  {
+   "cardId": "WAKE-GR-SHAMAN",
+   "field": "applications[1].example",
+   "category": "money_org",
+   "word": "team"
+  },
+  {
+   "cardId": "WAKE-GR-CHALLENGER",
+   "field": "submovePrompt",
+   "category": "conflict_resistance",
+   "word": "resistance"
+  },
+  {
+   "cardId": "WAKE-GR-CHALLENGER",
+   "field": "campaignQuestion",
+   "category": "conflict_resistance",
+   "word": "avoiding"
+  },
+  {
+   "cardId": "WAKE-GR-CHALLENGER",
+   "field": "optimizesFor",
+   "category": "conflict_resistance",
+   "word": "avoided"
+  },
+  {
+   "cardId": "WAKE-GR-CHALLENGER",
+   "field": "action",
+   "category": "conflict_resistance",
+   "word": "resistance"
+  },
+  {
+   "cardId": "WAKE-GR-CHALLENGER",
+   "field": "failureModes[0]",
+   "category": "conflict_resistance",
+   "word": "avoidance"
+  },
+  {
+   "cardId": "WAKE-GR-CHALLENGER",
+   "field": "failureModes[1]",
+   "category": "money_org",
+   "word": "budgets"
+  },
+  {
+   "cardId": "WAKE-GR-REGENT",
+   "field": "title",
+   "category": "money_org",
+   "word": "funding"
+  },
+  {
+   "cardId": "WAKE-GR-REGENT",
+   "field": "primaryQuestion",
+   "category": "harm_deficit",
+   "word": "depleted"
+  },
+  {
+   "cardId": "WAKE-GR-REGENT",
+   "field": "campaignQuestion",
+   "category": "money_org",
+   "word": "campaign"
+  },
+  {
+   "cardId": "WAKE-GR-REGENT",
+   "field": "remediation",
+   "category": "money_org",
+   "word": "fund"
+  },
+  {
+   "cardId": "WAKE-GR-REGENT",
+   "field": "forbiddenMoves[0]",
+   "category": "money_org",
+   "word": "funding"
+  },
+  {
+   "cardId": "WAKE-GR-ARCHITECT",
+   "field": "campaignQuestion",
+   "category": "money_org",
+   "word": "campaign"
+  },
+  {
+   "cardId": "WAKE-GR-ARCHITECT",
+   "field": "failureModes[0]",
+   "category": "harm_deficit",
+   "word": "scarcity"
+  },
+  {
+   "cardId": "WAKE-GR-DIPLOMAT",
+   "field": "forbiddenMoves[1]",
+   "category": "money_org",
+   "word": "money"
+  },
+  {
+   "cardId": "WAKE-GR-SAGE",
+   "field": "primaryQuestion",
+   "category": "harm_deficit",
+   "word": "scarcity"
+  },
+  {
+   "cardId": "WAKE-GR-SAGE",
+   "field": "optimizesFor",
+   "category": "harm_deficit",
+   "word": "scarcity"
+  },
+  {
+   "cardId": "WAKE-RA-CHALLENGER",
+   "field": "submovePrompt",
+   "category": "conflict_resistance",
+   "word": "resistance"
+  },
+  {
+   "cardId": "WAKE-RA-CHALLENGER",
+   "field": "action",
+   "category": "conflict_resistance",
+   "word": "resistance"
+  },
+  {
+   "cardId": "WAKE-RA-CHALLENGER",
+   "field": "forbiddenMoves[0]",
+   "category": "conflict_resistance",
+   "word": "avoidance"
+  },
+  {
+   "cardId": "WAKE-DA-SHAMAN",
+   "field": "title",
+   "category": "harm_deficit",
+   "word": "harm"
+  },
+  {
+   "cardId": "WAKE-DA-SHAMAN",
+   "field": "primaryQuestion",
+   "category": "harm_deficit",
+   "word": "harm"
+  },
+  {
+   "cardId": "WAKE-DA-SHAMAN",
+   "field": "campaignQuestion",
+   "category": "harm_deficit",
+   "word": "harm"
+  },
+  {
+   "cardId": "WAKE-DA-SHAMAN",
+   "field": "campaignQuestion",
+   "category": "conflict_resistance",
+   "word": "confront"
+  },
+  {
+   "cardId": "WAKE-DA-SHAMAN",
+   "field": "optimizesFor",
+   "category": "harm_deficit",
+   "word": "harm"
+  },
+  {
+   "cardId": "WAKE-DA-SHAMAN",
+   "field": "remediation",
+   "category": "harm_deficit",
+   "word": "harm"
+  },
+  {
+   "cardId": "WAKE-DA-SHAMAN",
+   "field": "failureModes[0]",
+   "category": "harm_deficit",
+   "word": "harm"
+  },
+  {
+   "cardId": "WAKE-DA-CHALLENGER",
+   "field": "submovePrompt",
+   "category": "conflict_resistance",
+   "word": "resistance"
+  },
+  {
+   "cardId": "WAKE-DA-CHALLENGER",
+   "field": "primaryQuestion",
+   "category": "conflict_resistance",
+   "word": "confrontation"
+  },
+  {
+   "cardId": "WAKE-DA-CHALLENGER",
+   "field": "optimizesFor",
+   "category": "conflict_resistance",
+   "word": "avoided"
+  },
+  {
+   "cardId": "WAKE-DA-CHALLENGER",
+   "field": "remediation",
+   "category": "conflict_resistance",
+   "word": "avoiding"
+  },
+  {
+   "cardId": "WAKE-DA-CHALLENGER",
+   "field": "action",
+   "category": "conflict_resistance",
+   "word": "resistance"
+  },
+  {
+   "cardId": "WAKE-DA-CHALLENGER",
+   "field": "forbiddenMoves[0]",
+   "category": "harm_deficit",
+   "word": "harm"
+  },
+  {
+   "cardId": "WAKE-DA-CHALLENGER",
+   "field": "forbiddenMoves[1]",
+   "category": "conflict_resistance",
+   "word": "conflict"
+  },
+  {
+   "cardId": "WAKE-DA-REGENT",
+   "field": "title",
+   "category": "conflict_resistance",
+   "word": "fight"
+  },
+  {
+   "cardId": "WAKE-DA-REGENT",
+   "field": "primaryQuestion",
+   "category": "harm_deficit",
+   "word": "harms"
+  },
+  {
+   "cardId": "WAKE-DA-REGENT",
+   "field": "primaryQuestion",
+   "category": "conflict_resistance",
+   "word": "confront"
+  },
+  {
+   "cardId": "WAKE-DA-REGENT",
+   "field": "optimizesFor",
+   "category": "conflict_resistance",
+   "word": "fight"
+  },
+  {
+   "cardId": "WAKE-DA-REGENT",
+   "field": "remediation",
+   "category": "harm_deficit",
+   "word": "harm"
+  },
+  {
+   "cardId": "WAKE-DA-REGENT",
+   "field": "remediation",
+   "category": "conflict_resistance",
+   "word": "confront"
+  },
+  {
+   "cardId": "WAKE-DA-REGENT",
+   "field": "forbiddenMoves[0]",
+   "category": "conflict_resistance",
+   "word": "fighting"
+  },
+  {
+   "cardId": "WAKE-DA-REGENT",
+   "field": "failureModes[1]",
+   "category": "conflict_resistance",
+   "word": "fight"
+  },
+  {
+   "cardId": "WAKE-DA-ARCHITECT",
+   "field": "failureModes[0]",
+   "category": "harm_deficit",
+   "word": "harm"
+  },
+  {
+   "cardId": "WAKE-DA-SAGE",
+   "field": "title",
+   "category": "harm_deficit",
+   "word": "harm"
+  },
+  {
+   "cardId": "WAKE-DA-SAGE",
+   "field": "primaryQuestion",
+   "category": "harm_deficit",
+   "word": "harm"
+  },
+  {
+   "cardId": "WAKE-DA-SAGE",
+   "field": "remediation",
+   "category": "harm_deficit",
+   "word": "harm"
+  },
+  {
+   "cardId": "WAKE-DA-SAGE",
+   "field": "forbiddenMoves[1]",
+   "category": "harm_deficit",
+   "word": "harm"
+  },
+  {
+   "cardId": "WAKE-SO-SHAMAN",
+   "field": "campaignQuestion",
+   "category": "money_org",
+   "word": "organizational"
+  },
+  {
+   "cardId": "WAKE-SO-CHALLENGER",
+   "field": "submovePrompt",
+   "category": "conflict_resistance",
+   "word": "resistance"
+  },
+  {
+   "cardId": "WAKE-SO-CHALLENGER",
+   "field": "action",
+   "category": "conflict_resistance",
+   "word": "resistance"
+  },
+  {
+   "cardId": "WAKE-SO-CHALLENGER",
+   "field": "forbiddenMoves[1]",
+   "category": "harm_deficit",
+   "word": "failures"
+  },
+  {
+   "cardId": "WAKE-SO-REGENT",
+   "field": "campaignQuestion",
+   "category": "money_org",
+   "word": "organization"
+  },
+  {
+   "cardId": "WAKE-SO-REGENT",
+   "field": "optimizesFor",
+   "category": "money_org",
+   "word": "organizing"
+  },
+  {
+   "cardId": "WAKE-SO-DIPLOMAT",
+   "field": "primaryQuestion",
+   "category": "money_org",
+   "word": "organized"
+  },
+  {
+   "cardId": "WAKE-SO-SAGE",
+   "field": "primaryQuestion",
+   "category": "money_org",
+   "word": "organizational"
+  },
+  {
+   "cardId": "OPEN-GR-SHAMAN",
+   "field": "optimizesFor",
+   "category": "harm_deficit",
+   "word": "panic"
+  },
+  {
+   "cardId": "OPEN-GR-SHAMAN",
+   "field": "forbiddenMoves[0]",
+   "category": "money_org",
+   "word": "budget"
+  },
+  {
+   "cardId": "OPEN-GR-SHAMAN",
+   "field": "failureModes[1]",
+   "category": "harm_deficit",
+   "word": "scarcity"
+  },
+  {
+   "cardId": "OPEN-GR-SHAMAN",
+   "field": "failureModes[2]",
+   "category": "money_org",
+   "word": "money"
+  },
+  {
+   "cardId": "OPEN-GR-SHAMAN",
+   "field": "applications[0].context",
+   "category": "money_org",
+   "word": "money"
+  },
+  {
+   "cardId": "OPEN-GR-SHAMAN",
+   "field": "applications[0].example",
+   "category": "harm_deficit",
+   "word": "shame"
+  },
+  {
+   "cardId": "OPEN-GR-SHAMAN",
+   "field": "applications[0].example",
+   "category": "money_org",
+   "word": "fundraiser"
+  },
+  {
+   "cardId": "OPEN-GR-SHAMAN",
+   "field": "applications[1].example",
+   "category": "conflict_resistance",
+   "word": "discomfort"
+  },
+  {
+   "cardId": "OPEN-GR-SHAMAN",
+   "field": "applications[2].context",
+   "category": "money_org",
+   "word": "campaign"
+  },
+  {
+   "cardId": "OPEN-GR-CHALLENGER",
+   "field": "title",
+   "category": "conflict_resistance",
+   "word": "avoiding"
+  },
+  {
+   "cardId": "OPEN-GR-CHALLENGER",
+   "field": "submovePrompt",
+   "category": "conflict_resistance",
+   "word": "discomfort"
+  },
+  {
+   "cardId": "OPEN-GR-CHALLENGER",
+   "field": "primaryQuestion",
+   "category": "conflict_resistance",
+   "word": "avoiding"
+  },
+  {
+   "cardId": "OPEN-GR-CHALLENGER",
+   "field": "campaignQuestion",
+   "category": "conflict_resistance",
+   "word": "avoiding"
+  },
+  {
+   "cardId": "OPEN-GR-CHALLENGER",
+   "field": "optimizesFor",
+   "category": "conflict_resistance",
+   "word": "avoided"
+  },
+  {
+   "cardId": "OPEN-GR-CHALLENGER",
+   "field": "action",
+   "category": "conflict_resistance",
+   "word": "discomfort"
+  },
+  {
+   "cardId": "OPEN-GR-CHALLENGER",
+   "field": "forbiddenMoves[0]",
+   "category": "conflict_resistance",
+   "word": "avoid"
+  },
+  {
+   "cardId": "OPEN-GR-CHALLENGER",
+   "field": "applications[0].example",
+   "category": "conflict_resistance",
+   "word": "avoid"
+  },
+  {
+   "cardId": "OPEN-GR-CHALLENGER",
+   "field": "applications[1].example",
+   "category": "conflict_resistance",
+   "word": "avoid"
+  },
+  {
+   "cardId": "OPEN-GR-ARCHITECT",
+   "field": "campaignQuestion",
+   "category": "money_org",
+   "word": "campaign"
+  },
+  {
+   "cardId": "OPEN-GR-ARCHITECT",
+   "field": "failureModes[0]",
+   "category": "harm_deficit",
+   "word": "scarcity"
+  },
+  {
+   "cardId": "OPEN-GR-DIPLOMAT",
+   "field": "primaryQuestion",
+   "category": "harm_deficit",
+   "word": "shame"
+  },
+  {
+   "cardId": "OPEN-GR-DIPLOMAT",
+   "field": "optimizesFor",
+   "category": "harm_deficit",
+   "word": "shame"
+  },
+  {
+   "cardId": "OPEN-GR-SAGE",
+   "field": "title",
+   "category": "conflict_resistance",
+   "word": "fighting"
+  },
+  {
+   "cardId": "OPEN-GR-SAGE",
+   "field": "submovePrompt",
+   "category": "conflict_resistance",
+   "word": "fighting"
+  },
+  {
+   "cardId": "OPEN-GR-SAGE",
+   "field": "primaryQuestion",
+   "category": "conflict_resistance",
+   "word": "fighting"
+  },
+  {
+   "cardId": "OPEN-GR-SAGE",
+   "field": "campaignQuestion",
+   "category": "money_org",
+   "word": "campaign"
+  },
+  {
+   "cardId": "OPEN-RA-CHALLENGER",
+   "field": "submovePrompt",
+   "category": "conflict_resistance",
+   "word": "discomfort"
+  },
+  {
+   "cardId": "OPEN-RA-CHALLENGER",
+   "field": "campaignQuestion",
+   "category": "conflict_resistance",
+   "word": "avoiding"
+  },
+  {
+   "cardId": "OPEN-RA-CHALLENGER",
+   "field": "action",
+   "category": "conflict_resistance",
+   "word": "discomfort"
+  },
+  {
+   "cardId": "OPEN-RA-REGENT",
+   "field": "optimizesFor",
+   "category": "harm_deficit",
+   "word": "burnout"
+  },
+  {
+   "cardId": "OPEN-RA-DIPLOMAT",
+   "field": "campaignQuestion",
+   "category": "harm_deficit",
+   "word": "harmed"
+  },
+  {
+   "cardId": "OPEN-RA-SAGE",
+   "field": "submovePrompt",
+   "category": "conflict_resistance",
+   "word": "fighting"
+  },
+  {
+   "cardId": "OPEN-RA-SAGE",
+   "field": "forbiddenMoves[1]",
+   "category": "conflict_resistance",
+   "word": "avoidance"
+  },
+  {
+   "cardId": "OPEN-DA-SHAMAN",
+   "field": "title",
+   "category": "conflict_resistance",
+   "word": "fight"
+  },
+  {
+   "cardId": "OPEN-DA-SHAMAN",
+   "field": "campaignQuestion",
+   "category": "money_org",
+   "word": "team"
+  },
+  {
+   "cardId": "OPEN-DA-CHALLENGER",
+   "field": "submovePrompt",
+   "category": "conflict_resistance",
+   "word": "discomfort"
+  },
+  {
+   "cardId": "OPEN-DA-CHALLENGER",
+   "field": "primaryQuestion",
+   "category": "conflict_resistance",
+   "word": "discomfort"
+  },
+  {
+   "cardId": "OPEN-DA-CHALLENGER",
+   "field": "campaignQuestion",
+   "category": "conflict_resistance",
+   "word": "avoiding"
+  },
+  {
+   "cardId": "OPEN-DA-CHALLENGER",
+   "field": "optimizesFor",
+   "category": "conflict_resistance",
+   "word": "avoided"
+  },
+  {
+   "cardId": "OPEN-DA-CHALLENGER",
+   "field": "action",
+   "category": "conflict_resistance",
+   "word": "discomfort"
+  },
+  {
+   "cardId": "OPEN-DA-REGENT",
+   "field": "primaryQuestion",
+   "category": "conflict_resistance",
+   "word": "confrontation"
+  },
+  {
+   "cardId": "OPEN-DA-REGENT",
+   "field": "optimizesFor",
+   "category": "conflict_resistance",
+   "word": "conflict"
+  },
+  {
+   "cardId": "OPEN-DA-REGENT",
+   "field": "remediation",
+   "category": "conflict_resistance",
+   "word": "discomfort"
+  },
+  {
+   "cardId": "OPEN-DA-REGENT",
+   "field": "forbiddenMoves[0]",
+   "category": "conflict_resistance",
+   "word": "pushback"
+  },
+  {
+   "cardId": "OPEN-DA-REGENT",
+   "field": "forbiddenMoves[2]",
+   "category": "conflict_resistance",
+   "word": "fight"
+  },
+  {
+   "cardId": "OPEN-DA-ARCHITECT",
+   "field": "remediation",
+   "category": "harm_deficit",
+   "word": "harm"
+  },
+  {
+   "cardId": "OPEN-DA-ARCHITECT",
+   "field": "failureModes[0]",
+   "category": "harm_deficit",
+   "word": "harm"
+  },
+  {
+   "cardId": "OPEN-DA-DIPLOMAT",
+   "field": "primaryQuestion",
+   "category": "harm_deficit",
+   "word": "harm"
+  },
+  {
+   "cardId": "OPEN-DA-DIPLOMAT",
+   "field": "primaryQuestion",
+   "category": "conflict_resistance",
+   "word": "confront"
+  },
+  {
+   "cardId": "OPEN-DA-DIPLOMAT",
+   "field": "campaignQuestion",
+   "category": "conflict_resistance",
+   "word": "oppose"
+  },
+  {
+   "cardId": "OPEN-DA-DIPLOMAT",
+   "field": "failureModes[0]",
+   "category": "harm_deficit",
+   "word": "wounds"
+  },
+  {
+   "cardId": "OPEN-DA-DIPLOMAT",
+   "field": "failureModes[1]",
+   "category": "conflict_resistance",
+   "word": "fight"
+  },
+  {
+   "cardId": "OPEN-DA-SAGE",
+   "field": "submovePrompt",
+   "category": "conflict_resistance",
+   "word": "fighting"
+  },
+  {
+   "cardId": "OPEN-DA-SAGE",
+   "field": "failureModes[1]",
+   "category": "conflict_resistance",
+   "word": "avoidance"
+  },
+  {
+   "cardId": "OPEN-SO-SHAMAN",
+   "field": "primaryQuestion",
+   "category": "harm_deficit",
+   "word": "overwhelm"
+  },
+  {
+   "cardId": "OPEN-SO-CHALLENGER",
+   "field": "title",
+   "category": "conflict_resistance",
+   "word": "avoiding"
+  },
+  {
+   "cardId": "OPEN-SO-CHALLENGER",
+   "field": "submovePrompt",
+   "category": "conflict_resistance",
+   "word": "discomfort"
+  },
+  {
+   "cardId": "OPEN-SO-CHALLENGER",
+   "field": "primaryQuestion",
+   "category": "conflict_resistance",
+   "word": "avoiding"
+  },
+  {
+   "cardId": "OPEN-SO-CHALLENGER",
+   "field": "primaryQuestion",
+   "category": "money_org",
+   "word": "organizing"
+  },
+  {
+   "cardId": "OPEN-SO-CHALLENGER",
+   "field": "campaignQuestion",
+   "category": "conflict_resistance",
+   "word": "avoiding"
+  },
+  {
+   "cardId": "OPEN-SO-CHALLENGER",
+   "field": "optimizesFor",
+   "category": "conflict_resistance",
+   "word": "avoided"
+  },
+  {
+   "cardId": "OPEN-SO-CHALLENGER",
+   "field": "optimizesFor",
+   "category": "money_org",
+   "word": "organizing"
+  },
+  {
+   "cardId": "OPEN-SO-CHALLENGER",
+   "field": "remediation",
+   "category": "conflict_resistance",
+   "word": "avoiding"
+  },
+  {
+   "cardId": "OPEN-SO-CHALLENGER",
+   "field": "action",
+   "category": "conflict_resistance",
+   "word": "discomfort"
+  },
+  {
+   "cardId": "OPEN-SO-CHALLENGER",
+   "field": "forbiddenMoves[0]",
+   "category": "conflict_resistance",
+   "word": "avoiding"
+  },
+  {
+   "cardId": "OPEN-SO-CHALLENGER",
+   "field": "forbiddenMoves[1]",
+   "category": "harm_deficit",
+   "word": "harmony"
+  },
+  {
+   "cardId": "OPEN-SO-CHALLENGER",
+   "field": "forbiddenMoves[1]",
+   "category": "conflict_resistance",
+   "word": "conflict"
+  },
+  {
+   "cardId": "OPEN-SO-CHALLENGER",
+   "field": "failureModes[0]",
+   "category": "conflict_resistance",
+   "word": "avoid"
+  },
+  {
+   "cardId": "OPEN-SO-REGENT",
+   "field": "campaignQuestion",
+   "category": "money_org",
+   "word": "organization"
+  },
+  {
+   "cardId": "OPEN-SO-REGENT",
+   "field": "forbiddenMoves[2]",
+   "category": "harm_deficit",
+   "word": "burnout"
+  },
+  {
+   "cardId": "OPEN-SO-REGENT",
+   "field": "failureModes[0]",
+   "category": "harm_deficit",
+   "word": "exhausted"
+  },
+  {
+   "cardId": "OPEN-SO-ARCHITECT",
+   "field": "primaryQuestion",
+   "category": "money_org",
+   "word": "organizing"
+  },
+  {
+   "cardId": "OPEN-SO-ARCHITECT",
+   "field": "failureModes[0]",
+   "category": "harm_deficit",
+   "word": "scarcity"
+  },
+  {
+   "cardId": "OPEN-SO-DIPLOMAT",
+   "field": "campaignQuestion",
+   "category": "money_org",
+   "word": "organize"
+  },
+  {
+   "cardId": "OPEN-SO-SAGE",
+   "field": "submovePrompt",
+   "category": "conflict_resistance",
+   "word": "fighting"
+  },
+  {
+   "cardId": "OPEN-SO-SAGE",
+   "field": "remediation",
+   "category": "money_org",
+   "word": "organize"
+  },
+  {
+   "cardId": "OPEN-SO-SAGE",
+   "field": "failureModes[0]",
+   "category": "conflict_resistance",
+   "word": "fighting"
+  },
+  {
+   "cardId": "CLEAN-GR-SHAMAN",
+   "field": "title",
+   "category": "money_org",
+   "word": "money"
+  },
+  {
+   "cardId": "CLEAN-GR-SHAMAN",
+   "field": "remediation",
+   "category": "money_org",
+   "word": "money"
+  },
+  {
+   "cardId": "CLEAN-GR-SHAMAN",
+   "field": "failureModes[1]",
+   "category": "money_org",
+   "word": "budgeting"
+  },
+  {
+   "cardId": "CLEAN-GR-CHALLENGER",
+   "field": "title",
+   "category": "money_org",
+   "word": "money"
+  },
+  {
+   "cardId": "CLEAN-GR-CHALLENGER",
+   "field": "primaryQuestion",
+   "category": "harm_deficit",
+   "word": "scarcity"
+  },
+  {
+   "cardId": "CLEAN-GR-CHALLENGER",
+   "field": "flavor",
+   "category": "money_org",
+   "word": "budget"
+  },
+  {
+   "cardId": "CLEAN-GR-CHALLENGER",
+   "field": "failureModes[0]",
+   "category": "harm_deficit",
+   "word": "scarcity"
+  },
+  {
+   "cardId": "CLEAN-GR-CHALLENGER",
+   "field": "failureModes[1]",
+   "category": "harm_deficit",
+   "word": "shame"
+  },
+  {
+   "cardId": "CLEAN-GR-REGENT",
+   "field": "campaignQuestion",
+   "category": "money_org",
+   "word": "campaign"
+  },
+  {
+   "cardId": "CLEAN-GR-ARCHITECT",
+   "field": "campaignQuestion",
+   "category": "money_org",
+   "word": "campaign"
+  },
+  {
+   "cardId": "CLEAN-GR-ARCHITECT",
+   "field": "failureModes[1]",
+   "category": "money_org",
+   "word": "donors"
+  },
+  {
+   "cardId": "CLEAN-GR-SAGE",
+   "field": "campaignQuestion",
+   "category": "money_org",
+   "word": "campaign"
+  },
+  {
+   "cardId": "CLEAN-GR-SAGE",
+   "field": "forbiddenMoves[1]",
+   "category": "money_org",
+   "word": "money"
+  },
+  {
+   "cardId": "CLEAN-RA-REGENT",
+   "field": "remediation",
+   "category": "money_org",
+   "word": "organize"
+  },
+  {
+   "cardId": "CLEAN-DA-SHAMAN",
+   "field": "title",
+   "category": "conflict_resistance",
+   "word": "fight"
+  },
+  {
+   "cardId": "CLEAN-DA-SHAMAN",
+   "field": "failureModes[1]",
+   "category": "conflict_resistance",
+   "word": "attack"
+  },
+  {
+   "cardId": "CLEAN-DA-CHALLENGER",
+   "field": "title",
+   "category": "conflict_resistance",
+   "word": "enemy"
+  },
+  {
+   "cardId": "CLEAN-DA-CHALLENGER",
+   "field": "primaryQuestion",
+   "category": "conflict_resistance",
+   "word": "enemy"
+  },
+  {
+   "cardId": "CLEAN-DA-CHALLENGER",
+   "field": "remediation",
+   "category": "conflict_resistance",
+   "word": "enemy"
+  },
+  {
+   "cardId": "CLEAN-DA-CHALLENGER",
+   "field": "failureModes[0]",
+   "category": "conflict_resistance",
+   "word": "enemy"
+  },
+  {
+   "cardId": "CLEAN-DA-REGENT",
+   "field": "title",
+   "category": "conflict_resistance",
+   "word": "fight"
+  },
+  {
+   "cardId": "CLEAN-DA-REGENT",
+   "field": "primaryQuestion",
+   "category": "harm_deficit",
+   "word": "stuck"
+  },
+  {
+   "cardId": "CLEAN-DA-REGENT",
+   "field": "primaryQuestion",
+   "category": "conflict_resistance",
+   "word": "confrontation"
+  },
+  {
+   "cardId": "CLEAN-DA-REGENT",
+   "field": "failureModes[1]",
+   "category": "harm_deficit",
+   "word": "burnout"
+  },
+  {
+   "cardId": "CLEAN-DA-SAGE",
+   "field": "title",
+   "category": "conflict_resistance",
+   "word": "confrontation"
+  },
+  {
+   "cardId": "CLEAN-DA-SAGE",
+   "field": "primaryQuestion",
+   "category": "conflict_resistance",
+   "word": "fight"
+  },
+  {
+   "cardId": "CLEAN-DA-SAGE",
+   "field": "optimizesFor",
+   "category": "conflict_resistance",
+   "word": "confrontation"
+  },
+  {
+   "cardId": "CLEAN-DA-SAGE",
+   "field": "remediation",
+   "category": "conflict_resistance",
+   "word": "confrontation"
+  },
+  {
+   "cardId": "CLEAN-DA-SAGE",
+   "field": "forbiddenMoves[0]",
+   "category": "conflict_resistance",
+   "word": "fight"
+  },
+  {
+   "cardId": "CLEAN-DA-SAGE",
+   "field": "failureModes[0]",
+   "category": "conflict_resistance",
+   "word": "fight"
+  },
+  {
+   "cardId": "CLEAN-SO-SHAMAN",
+   "field": "title",
+   "category": "money_org",
+   "word": "organizing"
+  },
+  {
+   "cardId": "CLEAN-SO-SHAMAN",
+   "field": "primaryQuestion",
+   "category": "harm_deficit",
+   "word": "overwhelm"
+  },
+  {
+   "cardId": "CLEAN-SO-SHAMAN",
+   "field": "campaignQuestion",
+   "category": "money_org",
+   "word": "organizing"
+  },
+  {
+   "cardId": "CLEAN-SO-REGENT",
+   "field": "campaignQuestion",
+   "category": "money_org",
+   "word": "organization"
+  },
+  {
+   "cardId": "CLEAN-SO-ARCHITECT",
+   "field": "campaignQuestion",
+   "category": "money_org",
+   "word": "organizing"
+  },
+  {
+   "cardId": "CLEAN-SO-DIPLOMAT",
+   "field": "primaryQuestion",
+   "category": "money_org",
+   "word": "organize"
+  },
+  {
+   "cardId": "CLEAN-SO-DIPLOMAT",
+   "field": "optimizesFor",
+   "category": "money_org",
+   "word": "organizing"
+  },
+  {
+   "cardId": "CLEAN-SO-SAGE",
+   "field": "primaryQuestion",
+   "category": "money_org",
+   "word": "organizing"
+  },
+  {
+   "cardId": "GROW-GR-SHAMAN",
+   "field": "campaignQuestion",
+   "category": "money_org",
+   "word": "campaign"
+  },
+  {
+   "cardId": "GROW-GR-CHALLENGER",
+   "field": "campaignQuestion",
+   "category": "money_org",
+   "word": "team"
+  },
+  {
+   "cardId": "GROW-GR-CHALLENGER",
+   "field": "failureModes[0]",
+   "category": "conflict_resistance",
+   "word": "avoiding"
+  },
+  {
+   "cardId": "GROW-GR-REGENT",
+   "field": "campaignQuestion",
+   "category": "money_org",
+   "word": "campaign"
+  },
+  {
+   "cardId": "GROW-GR-DIPLOMAT",
+   "field": "campaignQuestion",
+   "category": "money_org",
+   "word": "campaign"
+  },
+  {
+   "cardId": "GROW-GR-SAGE",
+   "field": "campaignQuestion",
+   "category": "money_org",
+   "word": "campaign"
+  },
+  {
+   "cardId": "GROW-RA-CHALLENGER",
+   "field": "failureModes[0]",
+   "category": "conflict_resistance",
+   "word": "avoiding"
+  },
+  {
+   "cardId": "GROW-RA-DIPLOMAT",
+   "field": "campaignQuestion",
+   "category": "harm_deficit",
+   "word": "harmed"
+  },
+  {
+   "cardId": "GROW-RA-DIPLOMAT",
+   "field": "campaignQuestion",
+   "category": "activism_register",
+   "word": "allies"
+  },
+  {
+   "cardId": "GROW-RA-DIPLOMAT",
+   "field": "failureModes[1]",
+   "category": "harm_deficit",
+   "word": "harm"
+  },
+  {
+   "cardId": "GROW-DA-CHALLENGER",
+   "field": "campaignQuestion",
+   "category": "conflict_resistance",
+   "word": "confront"
+  },
+  {
+   "cardId": "GROW-DA-CHALLENGER",
+   "field": "remediation",
+   "category": "conflict_resistance",
+   "word": "confrontation"
+  },
+  {
+   "cardId": "GROW-DA-CHALLENGER",
+   "field": "failureModes[0]",
+   "category": "conflict_resistance",
+   "word": "avoiding"
+  },
+  {
+   "cardId": "GROW-DA-DIPLOMAT",
+   "field": "campaignQuestion",
+   "category": "activism_register",
+   "word": "allies"
+  },
+  {
+   "cardId": "GROW-DA-DIPLOMAT",
+   "field": "optimizesFor",
+   "category": "activism_register",
+   "word": "allies"
+  },
+  {
+   "cardId": "GROW-DA-DIPLOMAT",
+   "field": "forbiddenMoves[0]",
+   "category": "money_org",
+   "word": "team"
+  },
+  {
+   "cardId": "GROW-DA-SAGE",
+   "field": "title",
+   "category": "conflict_resistance",
+   "word": "fight"
+  },
+  {
+   "cardId": "GROW-DA-SAGE",
+   "field": "primaryQuestion",
+   "category": "conflict_resistance",
+   "word": "confront"
+  },
+  {
+   "cardId": "GROW-SO-SHAMAN",
+   "field": "title",
+   "category": "money_org",
+   "word": "organizer"
+  },
+  {
+   "cardId": "GROW-SO-SHAMAN",
+   "field": "primaryQuestion",
+   "category": "money_org",
+   "word": "organizing"
+  },
+  {
+   "cardId": "GROW-SO-SHAMAN",
+   "field": "campaignQuestion",
+   "category": "money_org",
+   "word": "organizing"
+  },
+  {
+   "cardId": "GROW-SO-SHAMAN",
+   "field": "optimizesFor",
+   "category": "money_org",
+   "word": "organizer"
+  },
+  {
+   "cardId": "GROW-SO-SHAMAN",
+   "field": "remediation",
+   "category": "money_org",
+   "word": "organizing"
+  },
+  {
+   "cardId": "GROW-SO-CHALLENGER",
+   "field": "primaryQuestion",
+   "category": "money_org",
+   "word": "organize"
+  },
+  {
+   "cardId": "GROW-SO-CHALLENGER",
+   "field": "optimizesFor",
+   "category": "money_org",
+   "word": "organizing"
+  },
+  {
+   "cardId": "GROW-SO-REGENT",
+   "field": "primaryQuestion",
+   "category": "money_org",
+   "word": "organizing"
+  },
+  {
+   "cardId": "GROW-SO-REGENT",
+   "field": "campaignQuestion",
+   "category": "money_org",
+   "word": "organizing"
+  },
+  {
+   "cardId": "GROW-SO-REGENT",
+   "field": "optimizesFor",
+   "category": "money_org",
+   "word": "organizing"
+  },
+  {
+   "cardId": "GROW-SO-DIPLOMAT",
+   "field": "title",
+   "category": "money_org",
+   "word": "team"
+  },
+  {
+   "cardId": "GROW-SO-DIPLOMAT",
+   "field": "primaryQuestion",
+   "category": "money_org",
+   "word": "organizer"
+  },
+  {
+   "cardId": "GROW-SO-DIPLOMAT",
+   "field": "forbiddenMoves[1]",
+   "category": "money_org",
+   "word": "team"
+  },
+  {
+   "cardId": "GROW-SO-DIPLOMAT",
+   "field": "failureModes[0]",
+   "category": "money_org",
+   "word": "organizer"
+  },
+  {
+   "cardId": "GROW-SO-SAGE",
+   "field": "title",
+   "category": "money_org",
+   "word": "organizing"
+  },
+  {
+   "cardId": "GROW-SO-SAGE",
+   "field": "campaignQuestion",
+   "category": "money_org",
+   "word": "organizing"
+  },
+  {
+   "cardId": "SHOW-GR-SHAMAN",
+   "field": "campaignQuestion",
+   "category": "money_org",
+   "word": "campaign"
+  },
+  {
+   "cardId": "SHOW-GR-REGENT",
+   "field": "title",
+   "category": "money_org",
+   "word": "funds"
+  },
+  {
+   "cardId": "SHOW-GR-REGENT",
+   "field": "failureModes[1]",
+   "category": "money_org",
+   "word": "funds"
+  },
+  {
+   "cardId": "SHOW-GR-ARCHITECT",
+   "field": "campaignQuestion",
+   "category": "money_org",
+   "word": "milestones"
+  },
+  {
+   "cardId": "SHOW-GR-ARCHITECT",
+   "field": "remediation",
+   "category": "money_org",
+   "word": "milestone"
+  },
+  {
+   "cardId": "SHOW-GR-DIPLOMAT",
+   "field": "submovePrompt",
+   "category": "conflict_resistance",
+   "word": "power dynamic"
+  },
+  {
+   "cardId": "SHOW-GR-DIPLOMAT",
+   "field": "primaryQuestion",
+   "category": "conflict_resistance",
+   "word": "power dynamic"
+  },
+  {
+   "cardId": "SHOW-GR-SAGE",
+   "field": "campaignQuestion",
+   "category": "money_org",
+   "word": "campaign"
+  },
+  {
+   "cardId": "SHOW-GR-SAGE",
+   "field": "remediation",
+   "category": "money_org",
+   "word": "campaign"
+  },
+  {
+   "cardId": "SHOW-GR-SAGE",
+   "field": "failureModes[0]",
+   "category": "money_org",
+   "word": "money"
+  },
+  {
+   "cardId": "SHOW-RA-SHAMAN",
+   "field": "campaignQuestion",
+   "category": "money_org",
+   "word": "campaign"
+  },
+  {
+   "cardId": "SHOW-RA-DIPLOMAT",
+   "field": "submovePrompt",
+   "category": "conflict_resistance",
+   "word": "power dynamic"
+  },
+  {
+   "cardId": "SHOW-RA-DIPLOMAT",
+   "field": "primaryQuestion",
+   "category": "conflict_resistance",
+   "word": "power dynamic"
+  },
+  {
+   "cardId": "SHOW-RA-SAGE",
+   "field": "campaignQuestion",
+   "category": "money_org",
+   "word": "campaign"
+  },
+  {
+   "cardId": "SHOW-DA-SHAMAN",
+   "field": "forbiddenMoves[0]",
+   "category": "activism_register",
+   "word": "protest"
+  },
+  {
+   "cardId": "SHOW-DA-CHALLENGER",
+   "field": "primaryQuestion",
+   "category": "conflict_resistance",
+   "word": "confrontation"
+  },
+  {
+   "cardId": "SHOW-DA-REGENT",
+   "field": "forbiddenMoves[1]",
+   "category": "harm_deficit",
+   "word": "burnout"
+  },
+  {
+   "cardId": "SHOW-DA-REGENT",
+   "field": "failureModes[1]",
+   "category": "money_org",
+   "word": "campaigns"
+  },
+  {
+   "cardId": "SHOW-DA-DIPLOMAT",
+   "field": "submovePrompt",
+   "category": "conflict_resistance",
+   "word": "power dynamic"
+  },
+  {
+   "cardId": "SHOW-DA-DIPLOMAT",
+   "field": "primaryQuestion",
+   "category": "conflict_resistance",
+   "word": "power dynamic"
+  },
+  {
+   "cardId": "SHOW-DA-SAGE",
+   "field": "optimizesFor",
+   "category": "conflict_resistance",
+   "word": "confrontation"
+  },
+  {
+   "cardId": "SHOW-DA-SAGE",
+   "field": "failureModes[0]",
+   "category": "conflict_resistance",
+   "word": "fight"
+  },
+  {
+   "cardId": "SHOW-DA-SAGE",
+   "field": "failureModes[1]",
+   "category": "harm_deficit",
+   "word": "harm"
+  },
+  {
+   "cardId": "SHOW-SO-SHAMAN",
+   "field": "primaryQuestion",
+   "category": "money_org",
+   "word": "organizing"
+  },
+  {
+   "cardId": "SHOW-SO-SHAMAN",
+   "field": "campaignQuestion",
+   "category": "money_org",
+   "word": "team"
+  },
+  {
+   "cardId": "SHOW-SO-SHAMAN",
+   "field": "optimizesFor",
+   "category": "money_org",
+   "word": "organizing"
+  },
+  {
+   "cardId": "SHOW-SO-SHAMAN",
+   "field": "forbiddenMoves[1]",
+   "category": "money_org",
+   "word": "organized"
+  },
+  {
+   "cardId": "SHOW-SO-DIPLOMAT",
+   "field": "submovePrompt",
+   "category": "conflict_resistance",
+   "word": "power dynamic"
+  },
+  {
+   "cardId": "SHOW-SO-DIPLOMAT",
+   "field": "primaryQuestion",
+   "category": "conflict_resistance",
+   "word": "power dynamic"
+  },
+  {
+   "cardId": "SHOW-SO-DIPLOMAT",
+   "field": "remediation",
+   "category": "conflict_resistance",
+   "word": "power dynamic"
+  },
+  {
+   "cardId": "SHOW-SO-SAGE",
+   "field": "primaryQuestion",
+   "category": "money_org",
+   "word": "organizing"
+  },
+  {
+   "cardId": "SHOW-SO-SAGE",
+   "field": "campaignQuestion",
+   "category": "money_org",
+   "word": "organizing"
+  }
+ ],
+ "capabilityVariance": [
+  {
+   "key": "clean_up.architect",
+   "variants": [
+    "agency",
+    "agency+connection",
+    "participation+rest"
+   ]
+  },
+  {
+   "key": "clean_up.challenger",
+   "variants": [
+    "agency+exploration",
+    "agency+participation"
+   ]
+  },
+  {
+   "key": "clean_up.diplomat",
+   "variants": [
+    "agency+connection",
+    "connection",
+    "connection+participation"
+   ]
+  },
+  {
+   "key": "clean_up.regent",
+   "variants": [
+    "agency+rest",
+    "participation+rest"
+   ]
+  },
+  {
+   "key": "clean_up.sage",
+   "variants": [
+    "agency+exploration",
+    "connection+exploration",
+    "exploration+participation"
+   ]
+  },
+  {
+   "key": "clean_up.shaman",
+   "variants": [
+    "agency+exploration",
+    "exploration"
+   ]
+  },
+  {
+   "key": "grow_up.architect",
+   "variants": [
+    "agency+participation",
+    "exploration+participation"
+   ]
+  },
+  {
+   "key": "grow_up.challenger",
+   "variants": [
+    "agency",
+    "agency+participation"
+   ]
+  },
+  {
+   "key": "grow_up.regent",
+   "variants": [
+    "agency+rest",
+    "participation+rest"
+   ]
+  },
+  {
+   "key": "grow_up.sage",
+   "variants": [
+    "agency+connection",
+    "connection+participation"
+   ]
+  },
+  {
+   "key": "grow_up.shaman",
+   "variants": [
+    "agency+participation",
+    "exploration+participation"
+   ]
+  },
+  {
+   "key": "open_up.architect",
+   "variants": [
+    "agency+participation",
+    "exploration+participation"
+   ]
+  },
+  {
+   "key": "open_up.challenger",
+   "variants": [
+    "agency",
+    "agency+connection"
+   ]
+  },
+  {
+   "key": "open_up.diplomat",
+   "variants": [
+    "agency+connection",
+    "connection",
+    "connection+participation"
+   ]
+  },
+  {
+   "key": "open_up.regent",
+   "variants": [
+    "agency+rest",
+    "connection+rest",
+    "participation+rest"
+   ]
+  },
+  {
+   "key": "open_up.sage",
+   "variants": [
+    "agency+exploration",
+    "connection+exploration",
+    "exploration+rest"
+   ]
+  },
+  {
+   "key": "open_up.shaman",
+   "variants": [
+    "agency+connection",
+    "connection",
+    "connection+rest"
+   ]
+  },
+  {
+   "key": "show_up.challenger",
+   "variants": [
+    "agency",
+    "agency+participation"
+   ]
+  },
+  {
+   "key": "show_up.regent",
+   "variants": [
+    "agency+rest",
+    "connection+rest",
+    "participation+rest"
+   ]
+  },
+  {
+   "key": "show_up.sage",
+   "variants": [
+    "agency+participation",
+    "connection+participation"
+   ]
+  },
+  {
+   "key": "show_up.shaman",
+   "variants": [
+    "agency",
+    "agency+participation"
+   ]
+  },
+  {
+   "key": "wake_up.architect",
+   "variants": [
+    "agency+exploration",
+    "exploration+participation"
+   ]
+  },
+  {
+   "key": "wake_up.regent",
+   "variants": [
+    "agency+rest",
+    "connection+rest",
+    "participation+rest"
+   ]
+  },
+  {
+   "key": "wake_up.sage",
+   "variants": [
+    "agency+exploration",
+    "connection+exploration"
+   ]
+  },
+  {
+   "key": "wake_up.shaman",
+   "variants": [
+    "agency+exploration",
+    "connection+exploration",
+    "exploration+rest"
+   ]
+  }
+ ]
+}
