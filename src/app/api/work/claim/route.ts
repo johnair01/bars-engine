@@ -18,6 +18,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { isLane, laneCaller, lanePullRefusal, LANES } from '@/lib/work/lanes'
 import { claimTicket } from '@/lib/work/queue'
+import { recordClaimShadow } from '@/lib/work/shadow'
 
 export const dynamic = 'force-dynamic'
 const NO_STORE = { 'Cache-Control': 'no-store' }
@@ -34,5 +35,7 @@ export async function POST(req: NextRequest) {
   const id = req.nextUrl.searchParams.get('id')?.trim() || undefined
   const ticket = await claimTicket(db, lane, by, new Date(), id)
   if (!ticket) return new NextResponse(null, { status: 204, headers: NO_STORE })
+  // Shadow check (pipeline-discipline-gates-1): record what a game-work ticket lacks; never refuses.
+  await recordClaimShadow(db, ticket)
   return NextResponse.json({ ticket }, { headers: NO_STORE })
 }
