@@ -124,6 +124,24 @@ WA.onInit().then(async () => {
       speak('Stance ' + k, { id: 'fh-lit', rank: 4, ms: 6000, text: 'Lit. It stays lit for you.' });
     });
   }
+  // The podcast invitation board (ticket cmxi5p2u702as2oehbt0ybssw; his words: "a ticket for people to sign up for
+  // podcasts inside of WorkAdventure"). Standing before the board offers it; Space opens the /podcast guest sign-up in
+  // the side panel. The sign-up form is the booking path: the guest sends a request there and picks a time on the
+  // Calendly page. Nothing here books, sends or stores anything, and no personal data is read from the player.
+  const PODCAST_URL = 'https://bars-engine.vercel.app/podcast#be-a-guest';
+  WA.room.area.onEnter('Podcast Invitation').subscribe(() => {
+    const act = WA.ui.displayActionMessage || WA.ui.triggerActionMessage;
+    if (!act) return;
+    try {
+      act.call(WA.ui, { message: 'Come on the podcast. Press Space to open the guest sign-up.', type: 'message', callback: () => {
+        try { WA.nav.openCoWebSite(PODCAST_URL, true); } catch { /* the walk goes on */ }
+      } });
+    } catch { /* an old client without the action message */ }
+  });
+  WA.room.area.onLeave('Podcast Invitation').subscribe(() => {
+    try { const c = WA.ui.removeActionMessage || WA.ui.cancelMessage; if (c) c.call(WA.ui); } catch { /* nothing to cancel */ }
+  });
+
   // Village guides read this player's real BARs (look pg-guide-look-1, answer A 2026-12-04). Master Yun, the community
   // garden and the mission board each open one panel on bars-engine; Space opens it, walking on costs nothing. The
   // panel's lines are agent drafts, not Wendell's words.

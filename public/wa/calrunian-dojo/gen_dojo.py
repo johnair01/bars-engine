@@ -183,7 +183,7 @@ LG = lambda i: sheets['lit']['gid0'] + i
 # ---- door plaques: each door label drawn as a wooden board in the sect's plaque style ----
 DOORS = LANG.get('doors', {}).get('list', [])
 PL = LANG.get('places', {})
-PLACE_LABELS = [PL[k] for k in ('farm', 'mission_board', 'village_path') if k in PL]
+PLACE_LABELS = [PL[k] for k in ('farm', 'mission_board', 'village_path', 'podcast_invite') if k in PL]
 SIGNS = DOORS + PLACE_LABELS            # every wooden plaque on the map, doors first
 PQ = json.load(open(os.path.join(HERE, '../heaven-sect/sect-base.json')))['plaque']
 font = ImageFont.truetype(PQ['font'], PQ['px'])
@@ -353,6 +353,12 @@ if PL:
     stamp('notice_board', bx, by); stamp('notice_shelf', bx + 1, by - 1); stamp('notice_board', bx + 2, by); plaque(mb['label'], *mb['plaque_at'])
     for xx in range(bx - 1, bx + 4): taken[I(xx, by + 1)] = True
     place_areas.append((mb['label'], bx - 1, by + 1, 5, 2, mb['id']))
+    pi = PL.get('podcast_invite')
+    if pi:
+        ix, iy = pi['at']
+        stamp('notice_board', ix, iy); stamp('notice_shelf', ix + 1, iy - 1); stamp('notice_board', ix + 2, iy); plaque(pi['label'], *pi['plaque_at'])
+        for xx in range(ix - 1, ix + 4): taken[I(xx, iy + 1)] = True
+        place_areas.append((pi['label'], ix - 1, iy + 1, 5, 2, pi['id']))
     vp = PL['village_path']; v0, v1, w0, w1 = vp['x0'], vp['x1'], vp['y0'], vp['y1']
     dirt = LANG['fills']['dirt']
     for yy in range(w0, w1 + 1):
@@ -415,6 +421,7 @@ must = {'dojo door': (21, 17), 'before Master Yun': (21, 10), 'medallion': (22, 
 must.update({f'stance panel {k + 1}': (x, 6) for k, x in enumerate(FH['panel_xs'])})
 must['lantern post'] = (24, 31)
 if PL:
+    if PL.get('podcast_invite'): must['before the podcast board'] = (PL['podcast_invite']['at'][0], PL['podcast_invite']['at'][1] + 2)
     must.update({'farm lane': (5, 8), 'ripe plot edge': (5, 4), 'before the mission board': (bx, by + 2), 'village path end': (v1, w0 + 1)})
 must.update({f'door to {d["label"]}': (b[0] + 1, b[1]) for d, b in door_areas})
 problems = [f'{k} {v} not reachable from the gate' for k, v in must.items() if v not in R]
