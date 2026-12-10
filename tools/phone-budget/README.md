@@ -10,7 +10,7 @@ Four tools keep an accepted model from making a page slow on a phone.
 | `budgets.json` | The limits per asset class (character, hero_prop, prop, hand_tool, plant, building) and per page. |
 | `optimize.mjs` | Runs after a model is accepted. Writes phone LOD files, textures cut to the class size, meshopt or Draco compressed, and a report with before and after numbers. |
 | `compare.mjs` | Renders the source and each LOD side by side, whole and close up. A person looks at it before a LOD ships. |
-| `gate.mjs` | Loads a page as an iPhone 13 would and refuses it when triangles, draw calls, texture memory or download pass the page budget. |
+| `gate.mjs` | Loads a page as an iPhone would and refuses it when triangles, draw calls, texture memory or download pass the page budget. |
 | `meter/index.html` | Live at `/live/phone-meter/`. Opened in Safari on his iPhone, it runs any live page for 30 seconds and reports the real frame rate. |
 
 ## Setup

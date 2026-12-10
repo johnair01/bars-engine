@@ -16,9 +16,9 @@ describe('GET /api/patreon/goals', () => {
     ])
     const body = await (await GET()).json()
     expect(body.goals).toEqual([
-      { key: 'hours', title: '100 Hours of Cultivation', planted: 2, harvested: 1 },
-      { key: 'books', title: 'Deliver the Books', planted: 0, harvested: 0 },
-      { key: 'tour', title: 'Book Tour', planted: 1, harvested: 1 },
+      { key: 'hours', title: '100 Hours of Cultivation', target: 100, planted: 2, harvested: 1 },
+      { key: 'books', title: 'Deliver the Books', target: 10, planted: 0, harvested: 0 },
+      { key: 'tour', title: 'Book Tour', target: 10, planted: 1, harvested: 1 },
     ])
     expect(body.total).toEqual({ planted: 3, harvested: 2 })
     expect(find.mock.calls[0][0].where.campaignRef).toBe('patreon')

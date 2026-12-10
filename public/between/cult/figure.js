@@ -245,7 +245,8 @@ export async function loadFigure(mix, reg) {
   if (reg.bust && reg.bust.cleave && mix.gender === 'f') F.cleave = applyCleave(F, reg.bust, (mix.cleave != null ? +mix.cleave : reg.bust.cleave) + (mix.outfit ? (reg.bust.press ?? 0) : 0)); // fix 4: a robe presses the bust together
   weldNormals(F);
   const ramp = reg.skins.ramp, si = Math.max(0, Math.min(ramp.length - 1, +mix.skin || 0));
-  F.mesh.material = new THREE.MeshStandardMaterial({ color: new THREE.Color(ramp[si]), roughness: 0.72 });
+  // 12-09 (ticket cmxfuqy20): at a hard wrist bend the skinned skin folds and some wrist triangles turn inside out; with back faces culled they read as a white gap beside the cuff. Double-sided closes it.
+  F.mesh.material = new THREE.MeshStandardMaterial({ color: new THREE.Color(ramp[si]), roughness: 0.72, side: THREE.DoubleSide });
   if (F.mesh.geometry.attributes.aShade) F.mesh.material.onBeforeCompile = s => { // shells round: the painted cleavage shadow
     s.vertexShader = 'attribute float aShade; varying float vShade;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvShade = aShade;');
     s.fragmentShader = 'varying float vShade;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 1.0 - ' + (reg.bust.cleaveShade ?? 0.4).toFixed(3) + ' * vShade;'); };
