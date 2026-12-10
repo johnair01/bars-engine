@@ -119,6 +119,8 @@ export async function claimTicket(db: Db, lane: string, by: string, now = new Da
       "attempts" = "attempts" + 1, "updated_at" = ${now}
     WHERE "id" = (
       SELECT "id" FROM "work_tickets" WHERE "lane" = ${lane} AND "state" = 'ready'
+        AND NOT EXISTS (SELECT 1 FROM "work_lanes" WHERE "lane" = ${lane} AND "dry" = true
+          AND ("dry_until" IS NULL OR "dry_until" > ${now}))
         AND (${id ?? null}::text IS NULL OR "id" = ${id ?? null}::text)
       ORDER BY "created_at" ASC LIMIT 1 FOR UPDATE SKIP LOCKED)
     RETURNING "id", "title", "brief", "basis", "lanes", "lane", "claimed_by" AS "claimedBy",
