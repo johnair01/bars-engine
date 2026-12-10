@@ -70,6 +70,7 @@ import { ATLAS_IDS_MAX } from '@/lib/board/ontology-seal'
 import { callSpriteTool, SPRITE_TOOLS } from '@/lib/wa/sprite-tools'
 import { callFoundryTool, FOUNDRY_TOOLS } from '@/lib/mcp/foundry-tools'
 import { callFoundryFileTool, FOUNDRY_FILE_TOOLS } from '@/lib/mcp/foundry-file-tools'
+import { ASSET_FOUNDRY_TOOLS, callAssetFoundryTool, resolveAssetAnswer } from '@/lib/mcp/asset-foundry-tools'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -1070,6 +1071,7 @@ const TOOLS = [
   ...SPRITE_TOOLS,
   ...FOUNDRY_TOOLS,
   ...FOUNDRY_FILE_TOOLS,
+  ...ASSET_FOUNDRY_TOOLS,
 ]
 
 type Principal = { via: 'council-token' } | { via: 'oauth'; playerId: string; clientId: string; scope: typeof SCOPE | typeof SCOPE_READ }
@@ -1444,6 +1446,7 @@ async function readPicture(args: Record<string, unknown>): Promise<ToolResult> {
 async function resolveReferenceTool(args: Record<string, unknown>): Promise<ToolResult> {
   const id = typeof args.id === 'string' ? args.id.trim() : ''
   if (!id) return bad('Supply an ID or link as id.')
+  if (id.startsWith('uaf:')) { try { return ok(await resolveAssetAnswer(id)) } catch (e) { return bad(errText(e)) } }
   const ref = await resolveReference(id)
   if (!ref) return bad(`${id} names nothing the store holds. A private picture needs its foundry-image- or foundry-file- ID, not its hash alone.`)
   return ok(ref)
@@ -1925,6 +1928,8 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   // The character manufacturing's three: the parts a character is built from, one part's own sheet, and one composition.
   if (name === 'list_sprite_parts' || name === 'read_sprite_part' || name === 'compose_sprite')
     return (await callSpriteTool(name, args)) ?? bad(`unknown tool: ${name}`)
+  if (name === 'list_assets' || name === 'resolve_asset' || name === 'register_asset')
+    return (await callAssetFoundryTool(name, args, authorStamp(who, byOf(args)))) ?? bad(`unknown tool: ${name}`)
   if (name.startsWith('foundry_file_')) return (await callFoundryFileTool(name, args)) ?? bad(`unknown tool: ${name}`)
   if (name.startsWith('greybox_')) return (await callFoundryTool(name, args)) ?? bad(`unknown tool: ${name}`)
   if (name === 'put_live_files') return putLiveFiles(args)
