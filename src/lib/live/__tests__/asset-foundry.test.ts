@@ -50,3 +50,11 @@ describe('Universal Asset Foundry registry', () => {
     expect(liveKey('/sect/cult/ual.glb')).toBeNull()
   })
 })
+
+describe('Environment Kernel instantiation', () => {
+  it('collects every uaf ref in a composition, nested anywhere', async () => {
+    const { refsIn } = await import('@/lib/live/environments')
+    const r = 'uaf:a@' + 'a'.repeat(64)
+    expect(refsIn({ map: { ground: { material: r } }, npcs: [{ body: r, story: { story: 'x' } }], n: 3 })).toEqual([r, r])
+  })
+})

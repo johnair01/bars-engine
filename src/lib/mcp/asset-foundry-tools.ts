@@ -5,6 +5,7 @@
  * variation needs no fourth tool. resolve_reference also answers a `uaf:` ref.
  */
 import 'server-only'
+import { instantiateEnvironment, KERNELS } from '@/lib/live/environments'
 import { KINDS, listAssets, readRegistry, registerAsset, resolveRef, revisionUrl, type RegisterInput } from '@/lib/live/asset-foundry'
 
 type Result = { content: { type: 'text'; text: string }[]; isError: boolean }
@@ -35,6 +36,14 @@ export const ASSET_FOUNDRY_TOOLS = [
       tags: { type: 'array', items: { type: 'string' } }, note: { type: 'string' }, by: { type: 'string' } },
       required: ['id', 'kind', 'label'] },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
+  { name: 'instantiate_environment', title: 'Instantiate an environment from the kernel',
+    description: 'Publish a playable environment from a composition manifest on the Environment Kernel: map (bounds, ground material, spawn), player body, buildings, objects, residents (identity + body + story binding) and story graphs, every asset named by a pinned `uaf:` ref. The server resolves every ref and its dependencies in the registry and refuses an unresolved one; it writes /live/<environment>/composition.json and the kernel page, and answers the environment id, playable URL, resolved dependencies and a validation receipt. An existing environment needs `replaces` set to its current composition sha.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: {
+      environment: { type: 'string', description: 'The environment id: lowercase letters, digits and dashes.' },
+      composition: { type: 'object', description: 'The manifest (schema env-kernel-0.1).' },
+      kernel: { type: 'string', enum: Object.keys(KERNELS) }, replaces: { type: 'string', pattern: '^[0-9a-f]{64}$' }, title: { type: 'string' }, by: { type: 'string' } },
+      required: ['environment', 'composition'] },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } },
 ] as const
 
 export async function callAssetFoundryTool(name: string, args: Record<string, unknown>, who = 'mcp'): Promise<Result | null> {
@@ -44,6 +53,10 @@ export async function callAssetFoundryTool(name: string, args: Record<string, un
       return out({ registry: { path: 'asset-foundry/registry.json', sha }, assets: listAssets(registry, { kind: str(args.kind), q: str(args.q), limit: typeof args.limit === 'number' ? args.limit : undefined }) })
     }
     if (name === 'resolve_asset') return out(await resolveAssetAnswer(str(args.ref) ?? ''))
+    if (name === 'instantiate_environment') {
+      const r = await instantiateEnvironment({ environment: str(args.environment) ?? '', composition: obj(args.composition) ?? {}, kernel: str(args.kernel), replaces: str(args.replaces), title: str(args.title) }, who)
+      return out(r, !r.ok)
+    }
     if (name === 'register_asset') {
       const input = { ...args, spec: obj(args.spec), imports: obj(args.imports) } as unknown as RegisterInput
       return out(await registerAsset(input, who))
