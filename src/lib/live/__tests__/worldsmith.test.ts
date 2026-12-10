@@ -18,7 +18,7 @@ describe('worldsmith capabilities', () => {
   })
   it('refuses reserved and malformed environment ids', () => {
     expect(envError('steven-portal')).toBeNull()
-    for (const bad of ['worldsmith-drafts', 'asset-foundry', 'env-kernel', '../x', 'A']) expect(envError(bad)).not.toBeNull()
+    for (const bad of ['worldsmith-drafts', 'asset-foundry', 'env-kernel', 'key', 'tickets', '../x', 'A']) expect(envError(bad)).not.toBeNull()
   })
 })
 

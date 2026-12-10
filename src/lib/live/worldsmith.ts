@@ -17,13 +17,15 @@ export type Capability = 'owner' | 'guest' | 'visitor'
 export type Who = { id: string; name: string; admin: boolean } | null
 export const DRAFTS = 'worldsmith-drafts'
 const ENV_ID = /^[a-z0-9][a-z0-9-]{2,47}$/
+// 'key' and 'tickets' are Architecture Workshop 004's routes (bars #1335) beside this one
+const RESERVED_IDS = new Set([DRAFTS, 'asset-foundry', 'env-kernel', 'key', 'tickets'])
 const GUEST_KINDS = new Set(['object', 'architecture'])
 type Comp = Record<string, unknown> & { entities?: Entity[] }
 type Entity = Record<string, unknown> & { id?: string; asset?: string; guest?: { by?: string; name?: string; at?: string }; interact?: { action?: unknown } }
 
 export const capabilityOf = (who: Who): Capability => (!who ? 'visitor' : who.admin ? 'owner' : 'guest')
 export function envError(env: string): string | null {
-  return ENV_ID.test(env) && env !== DRAFTS && env !== 'asset-foundry' && env !== 'env-kernel' ? null : 'not an environment id'
+  return ENV_ID.test(env) && !RESERVED_IDS.has(env) ? null : 'not an environment id'
 }
 const draftPath = (env: string, who: { id: string }) => `${DRAFTS}/${env}/${who.id.replace(/[^A-Za-z0-9_-]/g, '')}.json`
 
