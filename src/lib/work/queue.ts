@@ -135,14 +135,17 @@ export async function claimTicket(db: Db, lane: string, by: string, now = new Da
  */
 export async function rehomeIncomplete(db: Db, lane: string): Promise<number> {
   if (!(CONTRACT_LANES as readonly string[]).includes(lane)) return 0
+  const dry = await dryLanes(db)
   const ready = await db.workTicket.findMany({ where: { lane, state: 'ready' }, select: { id: true, brief: true, basis: true, lanes: true }, take: 200 })
   let moved = 0
   for (const t of ready) {
     const c = contractOf(t.basis, t.brief)
     if (laneTakes(lane, c)) continue
     const lanes = lanesForContract(t.lanes, c)
-    await db.workTicket.update({ where: { id: t.id }, data: { lane: lanes[0], lanes } })
-    moved++
+    const target = lanes.find(l => l !== lane && !dry.has(l) && l !== FREEBB_LANE && l !== 'deepai' && t.lanes.includes(l) && laneTakes(l, c))
+    if (!target) continue
+    const result = await db.workTicket.updateMany({ where: { id: t.id, lane, state: 'ready' }, data: { lane: target, lanes } })
+    moved += result.count
   }
   return moved
 }
@@ -224,7 +227,9 @@ export async function steerTicket(db: Db, id: string, to: string, by: string, no
   const data: Prisma.WorkTicketUpdateInput = to === 'hold'
     ? { state: 'held', claimedBy: null, leaseUntil: null, basis }
     : { state: 'ready', lane: to, lanes: to === CALRUNIAN_LANE ? [to] : [to, ...t.lanes.filter(l => l !== to)], claimedBy: null, leaseUntil: null, basis }
-  const ticket = await db.workTicket.update({ where: { id }, data })
+  const changed = await db.workTicket.updateMany({ where: { id, state: t.state, lane: t.lane, updatedAt: t.updatedAt }, data })
+  if (!changed.count) return { ok: false as const, status: 409, error: 'Ticket changed during steer; refresh and retry' }
+  const ticket = await db.workTicket.findUniqueOrThrow({ where: { id } })
   wakeClaudeAfter(db, ticket, `steered to ${to}`)
   return { ok: true as const, ticket }
 }
@@ -289,13 +294,13 @@ export async function setLaneDry(db: Db, lane: string, dry: boolean, note: strin
   if (!dry) return { lane, dry, moved: 0 }
   await returnLapsed(db, now)
   const out = await dryLanes(db, now)
-  const ready = await db.workTicket.findMany({ where: { lane, state: 'ready' }, select: { id: true, lanes: true } })
+  const ready = await db.workTicket.findMany({ where: { lane, state: 'ready' }, select: { id: true, lanes: true, basis: true, brief: true } })
   let moved = 0
   for (const t of ready) {
-    const after = t.lanes.slice(t.lanes.indexOf(lane) + 1).filter(l => isLane(l) && !out.has(l) && l !== FREEBB_LANE)
+    const after = t.lanes.slice(t.lanes.indexOf(lane) + 1).filter(l => isLane(l) && !out.has(l) && l !== FREEBB_LANE && l !== 'deepai' && laneTakes(l, contractOf(t.basis, t.brief)))
     if (!after.length) continue
-    await db.workTicket.update({ where: { id: t.id }, data: { lane: after[0] } })
-    moved++
+    const result = await db.workTicket.updateMany({ where: { id: t.id, lane, state: 'ready' }, data: { lane: after[0] } })
+    moved += result.count
   }
   return { lane, dry, moved, dryUntil }
 }
