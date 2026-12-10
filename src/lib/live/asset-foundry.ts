@@ -11,7 +11,7 @@
  * it appends one and moves `current`.
  */
 import { createHash } from 'crypto'
-import { putLiveFile, readLiveFile, readLiveRevision } from '@/lib/live/store'
+import { StaleSha, putLiveFile, readLiveFile, readLiveRevision } from '@/lib/live/store'
 
 export const REGISTRY_PATH = 'asset-foundry/registry.json'
 export const REGISTRY_SCHEMA = 'uaf-registry-0.1'
@@ -136,10 +136,33 @@ export async function planRegistration(reg: Registry, input: RegisterInput, by: 
   return { registry: { ...reg, assets }, ref, created, same: false }
 }
 
-export async function registerAsset(input: RegisterInput, by: string) {
+/** Registrations in this server instance take turns, so two calls here never read the same registry. */
+let registryTurn: Promise<unknown> = Promise.resolve()
+
+/**
+ * Reads the registry, plans the registration and writes it back only if the registry's live sha is still the one read
+ * (compare-and-swap). When the sha moved, another writer got in between: read again and retry once, then refuse.
+ * The blob store has no conditional write, so a writer on another server instance can still land between the check and
+ * the write; the check shrinks that window to one manifest write and the turn queue closes it inside one instance.
+ */
+export function registerAsset(input: RegisterInput, by: string) {
+  const run = registryTurn.then(() => registerOnce(input, by, 2), () => registerOnce(input, by, 2))
+  registryTurn = run.catch(() => undefined)
+  return run
+}
+
+async function registerOnce(input: RegisterInput, by: string, tries: number): Promise<{ ref: string; created: boolean; same: boolean; registrySha: string | null; previousRegistry?: string | null }> {
   const { registry, sha } = await readRegistry()
   const plan = await planRegistration(registry, input, by)
   if (plan.same) return { ref: plan.ref, created: false, same: true, registrySha: sha }
-  const put = await putLiveFile(REGISTRY_PATH, new TextEncoder().encode(JSON.stringify(plan.registry, null, 1) + '\n'), by)
-  return { ref: plan.ref, created: plan.created, same: false, registrySha: put.sha, previousRegistry: put.previous }
+  try {
+    const put = await putLiveFile(REGISTRY_PATH, new TextEncoder().encode(JSON.stringify(plan.registry, null, 1) + '\n'), by, { sha })
+    return { ref: plan.ref, created: plan.created, same: false, registrySha: put.sha, previousRegistry: put.previous }
+  } catch (e) {
+    if (e instanceof StaleSha) {
+      if (tries > 1) return registerOnce(input, by, tries - 1)
+      throw new Error(`registry moved twice while registering ${input.id}; nothing was written, call register_asset again`)
+    }
+    throw e
+  }
 }

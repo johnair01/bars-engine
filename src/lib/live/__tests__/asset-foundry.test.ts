@@ -6,9 +6,11 @@ vi.mock('@/lib/live/store', () => ({
   readLiveFile: vi.fn(async (key: string) => key === 'g/a.js' ? { body: new Response(bytes).body, entry: { sha: 'x', type: 'text/javascript', size: bytes.length, at: '' } } : null),
   readLiveRevision: vi.fn(async () => null),
   putLiveFile: vi.fn(),
+  StaleSha: class StaleSha extends Error {},
 }))
 
-import { canon, liveKey, listAssets, planRegistration, resolveRef, sha256, specSha, type Registry } from '@/lib/live/asset-foundry'
+import * as store from '@/lib/live/store'
+import { canon, liveKey, registerAsset, listAssets, planRegistration, resolveRef, sha256, specSha, type Registry } from '@/lib/live/asset-foundry'
 
 const empty: Registry = { schema: 'uaf-registry-0.1', assets: [] }
 
@@ -56,5 +58,49 @@ describe('Environment Kernel instantiation', () => {
     const { refsIn } = await import('@/lib/live/environments')
     const r = 'uaf:a@' + 'a'.repeat(64)
     expect(refsIn({ map: { ground: { material: r } }, npcs: [{ body: r, story: { story: 'x' } }], n: 3 })).toEqual([r, r])
+  })
+})
+
+describe('registerAsset compare-and-swap', () => {
+  const reg = (ids: string[]) => ({ body: new Response(JSON.stringify({ schema: 'uaf-registry-0.1', assets: ids.map(id => ({ id, kind: 'code', label: id, current: 'a', revisions: [{ sha: 'a', at: '' , by: 't', path: '/live/g/a.js' }] })) })).body, entry: { sha: 'reg-' + ids.join('+'), type: 'application/json', size: 1, at: '' } })
+  const input = { id: 'code-new', kind: 'code', label: 'New', path: '/live/g/a.js' }
+
+  it('writes against the sha it read', async () => {
+    vi.mocked(store.readLiveFile).mockImplementation(async (k: string) => k === 'g/a.js' ? { body: new Response(bytes).body, entry: { sha: 'x', type: 't', size: 1, at: '' } } : reg([]))
+    vi.mocked(store.putLiveFile).mockResolvedValue({ sha: 'new', previous: 'reg-' } as never)
+    const r = await registerAsset(input, 't')
+    expect(r.created).toBe(true)
+    expect(vi.mocked(store.putLiveFile).mock.calls.at(-1)![3]).toEqual({ sha: 'reg-' })
+  })
+
+  it('rereads and retries once when the registry moved, keeping the other writer\'s asset', async () => {
+    let reads = 0
+    vi.mocked(store.readLiveFile).mockImplementation(async (k: string) => k === 'g/a.js' ? { body: new Response(bytes).body, entry: { sha: 'x', type: 't', size: 1, at: '' } } : (reads++ === 0 ? reg([]) : reg(['other'])))
+    const puts: string[] = []
+    vi.mocked(store.putLiveFile).mockReset()
+    vi.mocked(store.putLiveFile).mockImplementation((async (_p: string, b: Uint8Array, _by: string, expect: { sha: string | null }) => {
+      if (expect.sha === 'reg-') throw new (store as unknown as { StaleSha: new (m: string) => Error }).StaleSha('moved')
+      puts.push(new TextDecoder().decode(b)); return { sha: 'new', previous: expect.sha }
+    }) as never)
+    const r = await registerAsset(input, 't')
+    expect(r.created).toBe(true)
+    expect(JSON.parse(puts[0]).assets.map((a: { id: string }) => a.id).sort()).toEqual(['code-new', 'other'])
+  })
+
+  it('refuses after the second stale answer and writes nothing', async () => {
+    vi.mocked(store.readLiveFile).mockImplementation(async (k: string) => k === 'g/a.js' ? { body: new Response(bytes).body, entry: { sha: 'x', type: 't', size: 1, at: '' } } : reg([]))
+    vi.mocked(store.putLiveFile).mockReset()
+    vi.mocked(store.putLiveFile).mockImplementation((async () => { throw new (store as unknown as { StaleSha: new (m: string) => Error }).StaleSha('moved') }) as never)
+    await expect(registerAsset(input, 't')).rejects.toThrow(/moved twice/)
+    expect(vi.mocked(store.putLiveFile)).toHaveBeenCalledTimes(2)
+  })
+
+  it('runs two simultaneous calls one after the other', async () => {
+    const order: string[] = []
+    vi.mocked(store.readLiveFile).mockImplementation(async (k: string) => { if (k !== 'g/a.js') order.push('read'); return k === 'g/a.js' ? { body: new Response(bytes).body, entry: { sha: 'x', type: 't', size: 1, at: '' } } : reg([]) })
+    vi.mocked(store.putLiveFile).mockReset()
+    vi.mocked(store.putLiveFile).mockImplementation((async () => { order.push('put'); return { sha: 'n', previous: null } }) as never)
+    await Promise.all([registerAsset({ ...input, id: 'code-p' }, 't'), registerAsset({ ...input, id: 'code-q' }, 't')])
+    expect(order).toEqual(['read', 'put', 'read', 'put'])
   })
 })

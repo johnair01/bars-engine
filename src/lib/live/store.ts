@@ -125,16 +125,25 @@ function point(m: LiveManifest, path: string, e: LiveEntry): LiveManifest {
   return { at: e.at, files: { ...m.files, [path]: e }, history }
 }
 
+/** A compare-and-swap put found the path pointing at a different sha than the caller read. */
+export class StaleSha extends Error {
+  constructor(public path: string, public expected: string | null, public actual: string | null) {
+    super(`${path} moved: expected ${expected?.slice(0, 12) ?? 'absent'}, found ${actual?.slice(0, 12) ?? 'absent'}`)
+    this.name = 'StaleSha'
+  }
+}
+
 export type PutResult = { path: string; sha: string; size: number; previous: string | null; same: boolean; url: string }
 
 /** Stores one file's bytes and points its path at them. Writing the same bytes again changes nothing. */
-async function putFile(shelf: Shelf, path: string, bytes: Uint8Array, by?: string): Promise<Omit<PutResult, 'url'>> {
+async function putFile(shelf: Shelf, path: string, bytes: Uint8Array, by?: string, expect?: { sha: string | null }): Promise<Omit<PutResult, 'url'>> {
   const err = pathError(shelf, path)
   if (err) throw new Error(err)
   if (bytes.length > MAX_FILE_BYTES) throw new Error(`${path}: ${bytes.length} bytes is over the ${MAX_FILE_BYTES}-byte limit`)
   const sha = sha256(bytes), type = shelf.types[extOf(path)]
   const m = await shelfManifest(shelf, true)
   const prev = m.files[path] ?? null
+  if (expect && (prev?.sha ?? null) !== expect.sha) throw new StaleSha(path, expect.sha, prev?.sha ?? null)
   if (prev?.sha === sha) return { path, sha, size: bytes.length, previous: sha, same: true }
   await store().write('sha/' + sha, bytes, type)
   await writeManifest(shelf, point(m, path, { sha, type, size: bytes.length, at: new Date().toISOString(), ...(by ? { by } : {}) }))
@@ -191,8 +200,9 @@ async function listFiles(shelf: Shelf, game?: string): Promise<{ games: string[]
   return { games, files: pick(m.files), history: pick(m.history) }
 }
 
-export const putLiveFile = async (path: string, bytes: Uint8Array, by?: string): Promise<PutResult> =>
-  ({ ...(await putFile(LIVE, path, bytes, by)), url: liveUrl(path) })
+/** `expect` makes the put a compare-and-swap: it throws StaleSha when the path's current sha (null = absent) is not `expect.sha`. */
+export const putLiveFile = async (path: string, bytes: Uint8Array, by?: string, expect?: { sha: string | null }): Promise<PutResult> =>
+  ({ ...(await putFile(LIVE, path, bytes, by, expect)), url: liveUrl(path) })
 export const revertLiveFile = async (path: string, sha: string, by?: string): Promise<PutResult> =>
   ({ ...(await revertFile(LIVE, path, sha, by)), url: liveUrl(path) })
 export const removeLiveFile = (path: string) => removeFile(LIVE, path)
