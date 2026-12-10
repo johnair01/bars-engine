@@ -48,6 +48,7 @@ import { FoundryInputError, MAX_FOUNDRY_SOURCE_BYTES, MODEL_TYPE, publishFoundry
 import { readFoundryAttachment } from '@/lib/board/foundry-attachments'
 import { decodePicture, valueAt } from '@/lib/board/pictures'
 import { checkVisible, listOpen, readAnswers } from '@/lib/board/mcp-reads'
+import { lookUrl } from '@/lib/board/look-app/link'
 import { carryForwardNote, impliedPredecessors, lookStrand, normaliseSupersedes, type Predecessor } from '@/lib/board/look-lineage'
 import { closeRead, closeSay } from '@/lib/close/chat'
 import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, readLookResource, showLook, type AppResult }
@@ -1251,7 +1252,10 @@ async function postRows(args: Record<string, unknown>, who: Principal): Promise<
   const edgeErrors = dry ? [] : await edgesAfterWrite(db, writes, result.written, source).catch(() => [])
   // A look should name the goal it serves (goal or links), so the frontier can find it. Reported, not refused yet.
   const noGoal = writes.filter(w => isLook(w.docId, w.data as Record<string, unknown>) && !edgesOfRow(w.docId, w.data as Record<string, unknown>).some(e => e.kind === 'serves')).map(w => w.docId)
+  // Every look row posted answers with the page that opens straight on it (Wendell, 2026-12-10).
+  const links = Object.fromEntries(writes.filter(w => isLook(w.docId, w.data as Record<string, unknown>)).map(w => [w.docId, lookUrl(w.docId)]))
   return ok({ board: 'council', dry, ...result, pictures, postedAs: source,
+    ...(Object.keys(links).length ? { links } : {}),
     ...(lineage.length ? { lineage } : {}),
     ...(edgeErrors.length ? { edgeErrors } : {}),
     ...(noGoal.length ? { lacksGoal: noGoal, note: 'Give each look `goal` (a LensGoal id from the frontier tool) so it shows on its goal\'s frontier.' } : {}) })

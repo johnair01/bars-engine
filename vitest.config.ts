@@ -121,6 +121,7 @@ export default defineConfig({
       'src/lib/cred/__tests__/mint.test.ts',
       'src/lib/board/__tests__/edges.test.ts',
       'src/lib/board/__tests__/look-lineage.test.ts',
+      'src/lib/board/__tests__/look-links.test.ts',
       'src/lib/work/__tests__/contract.test.ts',
       'src/lib/work/__tests__/shadow.test.ts',
       'src/lib/board/__tests__/find-docs.test.ts',
