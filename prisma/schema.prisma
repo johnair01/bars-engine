@@ -5721,3 +5721,26 @@ model PatreonDemoEvent {
   @@index([step, createdAt])
   @@map("patreon_demo_events")
 }
+
+/// A guest request from /podcast. Private: read only on /admin/podcast-guests.
+/// Nothing books automatically; the Calendly link is shown only after the owner approves.
+model PodcastGuestRequest {
+  id           String    @id @default(cuid())
+  name         String
+  pronouns     String?
+  contact      String
+  work         String
+  topics       String
+  situation    String?
+  links        String?
+  availability String
+  /// The guest ticked the box agreeing to be recorded and to the owner storing this request.
+  consent      Boolean
+  /// new | approved | declined
+  status       String    @default("new")
+  reviewedAt   DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([status, createdAt])
+  @@map("podcast_guest_requests")
+}

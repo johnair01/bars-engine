@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "generatedAt": "2026-12-09T11:54:02.933Z",
+  "generatedAt": "2026-12-10T23:04:45.668Z",
   "entities": {
     "BAR": {
       "name": "BAR",
@@ -2887,6 +2887,56 @@
       ],
       "example": "/admin/players",
       "id": "page_player_d403106b"
+    },
+    {
+      "sourceFile": "/src/app/admin/podcast-guests/page.tsx",
+      "lineNumber": 20,
+      "params": [],
+      "query": [],
+      "relationships": [],
+      "dimensions": {
+        "WHO": "admin",
+        "WHAT": "guest review",
+        "WHERE": "podcast",
+        "ENERGY": "show_up"
+      },
+      "energyCost": 0,
+      "agentDiscoverable": false,
+      "experimental": false,
+      "method": "PAGE",
+      "pattern": "/admin/podcast-guests",
+      "entity": "SYSTEM",
+      "description": "Owner review of /podcast guest requests. Private. Approving reveals the booking link; nothing books or sends automatically.",
+      "permissions": [
+        "admin"
+      ],
+      "example": "/admin/podcast-guests",
+      "id": "page_system_888d97fb"
+    },
+    {
+      "sourceFile": "/src/app/admin/podcast-guests/page.tsx",
+      "lineNumber": 20,
+      "params": [],
+      "query": [],
+      "relationships": [],
+      "dimensions": {
+        "WHO": "admin",
+        "WHAT": "guest review",
+        "WHERE": "podcast",
+        "ENERGY": "show_up"
+      },
+      "energyCost": 0,
+      "agentDiscoverable": false,
+      "experimental": false,
+      "method": "PAGE",
+      "pattern": "/admin/podcast-guests",
+      "entity": "SYSTEM",
+      "description": "Owner review of /podcast guest requests. Private. Approving reveals the booking link; nothing books or sends automatically.",
+      "permissions": [
+        "admin"
+      ],
+      "example": "/admin/podcast-guests",
+      "id": "page_system_888d97fb"
     },
     {
       "sourceFile": "/src/app/admin/quest-from-context/page.tsx",
