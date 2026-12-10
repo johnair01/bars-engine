@@ -17,6 +17,8 @@ export type DemoSave = {
   tok: string
   /** Village–Homestead world record (live/village-homestead-001): the player's earned tools, plots and adventure, as the link token. Only present when sent. */
   vh?: string
+  /** First Hearth recipe BAR line (live/first-hearth, `barLine`): "Recipe BAR: <title> | ... | goal: <goal title>". Only present when sent. */
+  rbar?: string
 }
 
 const str = (x: unknown, max: number) => (typeof x === 'string' ? x.slice(0, max) : '')
@@ -38,6 +40,8 @@ export function cleanSave(raw: unknown): DemoSave | null {
   const vh = str(r.vh, MAX_STR)
   if (vh && !/^[A-Za-z0-9_-]+$/.test(vh)) return null // the world token is base64url
   if (vh) save.vh = vh
+  const rbar = str(r.rbar, 280)
+  if (rbar) save.rbar = rbar
   if (!save.name && !save.body && !save.tok && !save.vh) return null // nothing worth keeping yet
   return save
 }
