@@ -1,22 +1,12 @@
 'use server'
 
-import { z } from 'zod'
+import { db } from '@/lib/db'
 import { sendEmail } from '@/lib/email/send'
-
-const podcastGuestSchema = z.object({
-  name: z.string().trim().min(1, 'Tell me the name you want said on air.').max(120),
-  pronouns: z.string().trim().max(80).optional(),
-  email: z.string().trim().email('Enter a working email address.').max(254),
-  work: z.string().trim().min(1, 'Tell me where you work or what you do.').max(300),
-  topic: z.string().trim().min(1, 'Tell me what you would want to talk about.').max(1500),
-  situation: z.string().trim().max(1500).optional(),
-  links: z.string().trim().max(1500).optional(),
-  website: z.string().max(500).optional(),
-})
+import { PODCAST_GUEST_RECEIPT, podcastGuestSchema } from '@/lib/podcast-guest/schema'
 
 export type PodcastGuestFormState =
   | { ok: true; message: string }
-  | { ok: false; message: string }
+  | { ok: false; message: string; values: Record<string, string> }
   | null
 
 function value(formData: FormData, key: string): string {
@@ -34,56 +24,69 @@ export async function submitPodcastGuest(
     email: value(formData, 'email'),
     work: value(formData, 'work'),
     topic: value(formData, 'topic'),
+    availability: value(formData, 'availability'),
     situation: value(formData, 'situation'),
     links: value(formData, 'links'),
+    consent: formData.get('consent') === 'on' ? true : false,
     website: value(formData, 'website'),
   })
 
   if (!parsed.success) {
+    // React clears an uncontrolled form after an action, so hand the typed values back to refill it.
+    const values: Record<string, string> = {}
+    for (const key of ['name', 'pronouns', 'email', 'work', 'topic', 'availability', 'situation', 'links']) {
+      values[key] = value(formData, key)
+    }
     return {
       ok: false,
       message: parsed.error.issues[0]?.message ?? 'Check the form and try again.',
+      values,
     }
   }
 
   // A hidden field catches simple form bots without inconveniencing a guest.
   if (parsed.data.website) {
-    return { ok: true, message: "Got it. You'll hear from me at the email you gave." }
+    return { ok: true, message: PODCAST_GUEST_RECEIPT }
   }
 
-  const { name, pronouns, email, work, topic, situation, links } = parsed.data
-  const safeName = name.replace(/[\r\n]+/g, ' ').trim()
-  const text = [
-    `Name: ${name}`,
-    `Pronouns: ${pronouns || 'Not provided'}`,
-    `Email: ${email}`,
-    `Work: ${work}`,
-    '',
-    'What they want to talk about:',
-    topic,
-    '',
-    'A situation the episode could work on:',
-    situation || 'Not provided',
-    '',
-    'Links:',
-    links || 'Not provided',
-  ].join('\n')
+  const { name, pronouns, email, work, topic, availability, situation, links } = parsed.data
 
-  const result = await sendEmail({
-    to: 'wendell@masteringallyship.com',
-    subject: `Podcast guest: ${safeName}`,
-    replyTo: email,
-    text,
-    tags: [{ name: 'form', value: 'podcast-guest' }],
-  })
-
-  if (!result.ok || result.skipped) {
-    console.error('[podcast-guest] submission email was not sent', result)
+  // The record is the source of truth the owner reviews. It is private: no public page reads it.
+  try {
+    await db.podcastGuestRequest.create({
+      data: {
+        name,
+        pronouns: pronouns || null,
+        contact: email,
+        work,
+        topics: topic,
+        situation: situation || null,
+        links: links || null,
+        availability,
+        consent: true,
+      },
+    })
+  } catch (error) {
+    console.error('[podcast-guest] could not store the request', error)
     return {
       ok: false,
-      message: 'That did not send. Email wendell@masteringallyship.com instead.',
+      message: 'That did not save. Email wendell@masteringallyship.com instead.',
+      values: { name, pronouns: pronouns ?? '', email, work, topic, availability, situation: situation ?? '', links: links ?? '' },
     }
   }
 
-  return { ok: true, message: "Got it. You'll hear from me at the email you gave." }
+  // Best-effort heads-up to the owner. The request is already stored, so a mail failure is not the guest's problem.
+  const safeName = name.replace(/[\r\n]+/g, ' ').trim()
+  const result = await sendEmail({
+    to: 'wendell@masteringallyship.com',
+    subject: `Podcast guest request: ${safeName}`,
+    replyTo: email,
+    text: `A new guest request is waiting for your review at /admin/podcast-guests.\n\nFrom: ${safeName}`,
+    tags: [{ name: 'form', value: 'podcast-guest' }],
+  }).catch((error) => ({ ok: false, skipped: false, error }))
+  if (!result.ok || ('skipped' in result && result.skipped)) {
+    console.error('[podcast-guest] owner notification was not sent', result)
+  }
+
+  return { ok: true, message: PODCAST_GUEST_RECEIPT }
 }
