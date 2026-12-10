@@ -2,6 +2,7 @@ import 'server-only'
 import { db } from '@/lib/db'
 import { latestDoc, latestDocs } from '@/lib/board/store'
 import { merge, recordedAt, LISTS, type Resolved } from '@/lib/board/data'
+import { lookUrl } from '@/lib/board/look-app/link'
 import { answerOf, type AnswerDoc, type RowDoc } from '@/lib/work/ticket'
 
 /**
@@ -71,6 +72,7 @@ interface Head {
   steer: string | null
   deferred: string | null
   supersedes?: unknown
+  look?: string | null
   rounds: unknown
   body: string | null
   decision: string | null
@@ -98,7 +100,10 @@ function iso(v: unknown): string {
   return Number.isNaN(d.getTime()) ? '' : d.toISOString()
 }
 
-export interface OpenQuestion { id: string; q: string; kind: string; postedAt: string }
+export interface OpenQuestion { id: string; q: string; kind: string; postedAt: string; link?: string }
+
+/** A look row is flagged `look` or named -look-N, the same test post_rows uses. */
+export const isLookHead = (id: string, look?: string | null) => look === 'true' || /-look-\d+$/.test(id)
 export interface OpenTurn { battle: string; name: string; round: number; open: string[] }
 export interface ReadyTicket { sourceKey: string; title: string; brief: string; owner: string; lanes: string[]; createdAt: string }
 
@@ -144,7 +149,8 @@ export function openFrom(heads: Head[], limit: number) {
     let into = foldedInto.get(h.doc_id)
     for (const seen = new Set([h.doc_id]); into && foldedInto.has(into) && !seen.has(into); ) { seen.add(into); into = foldedInto.get(into) }
     if (into && into !== h.doc_id && rows.has(into)) { folded.push({ id: h.doc_id, into }); continue }
-    questions.push({ id: h.doc_id, q: (typeof h.q === 'string' ? h.q : '').slice(0, 300), kind: h.kind, postedAt: iso(h.received_at) })
+    questions.push({ id: h.doc_id, q: (typeof h.q === 'string' ? h.q : '').slice(0, 300), kind: h.kind, postedAt: iso(h.received_at),
+      ...(isLookHead(h.doc_id, h.look) ? { link: lookUrl(h.doc_id) } : {}) })
   }
   questions.sort((a, b) => b.postedAt.localeCompare(a.postedAt))
   const turns: OpenTurn[] = []
@@ -169,7 +175,7 @@ export async function listOpen(limit: number) {
     SELECT DISTINCT ON (collection, doc_id) collection, doc_id,
       data->>'kind' AS kind, data->>'q' AS q, data->>'name' AS name,
       data->>'decision' AS decision,
-      data->>'choice' AS choice, data->'choices' AS choices, data->>'steer' AS steer, data->>'deferred' AS deferred, data->'supersedes' AS supersedes,
+      data->>'choice' AS choice, data->'choices' AS choices, data->>'steer' AS steer, data->>'deferred' AS deferred, data->'supersedes' AS supersedes, data->>'look' AS look,
       CASE WHEN data->>'kind' = 'battles' OR collection = 'battles' THEN data->'rounds' END AS rounds,
       data->>'savedAt' AS saved_at, received_at
     FROM board_saves
@@ -179,7 +185,7 @@ export async function listOpen(limit: number) {
     SELECT DISTINCT ON (collection, doc_id) collection, doc_id,
       data->>'kind' AS kind, data->>'q' AS q, data->>'name' AS name,
       data->>'decision' AS decision,
-      data->>'choice' AS choice, data->>'steer' AS steer, data->>'deferred' AS deferred, data->'supersedes' AS supersedes,
+      data->>'choice' AS choice, data->>'steer' AS steer, data->>'deferred' AS deferred, data->'supersedes' AS supersedes, data->>'look' AS look,
       data->>'savedAt' AS saved_at, received_at
     FROM board_saves
     WHERE board = 'council' AND collection IN ('rows', 'questions', 'battles', 'resolved')
