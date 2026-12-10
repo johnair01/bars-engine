@@ -67,3 +67,12 @@ Measured with `gate.mjs` on the launch village (`living-village-adventure-010` b
 - `phone.js` (live, loaded by home.html; sources /mnt/project-files/phone-budget/homestead-phone/) expands the instances, merges them with the village batcher into 20 m cells in three meshopt detail sets chosen by distance (40%, 10%, 2.5%; far small props dropped), chunks the grass into 24 m cells hidden beyond 24 m, and thins the soil ground cover to 30%. A touch screen gets no sun shadow map. Result: 7.05M to 1.52M triangles, 1001 to 206 draw calls, 3.6 MB on the wire; the phone-size frame looks the same. `?phone=0` draws the scene as built.
 - bridge.js picks the scene with `/home\.html/` on the path, so a test copy of the page must have `home.html` in its name (`phone-home.html` works, `home-copy.html` loads the village).
 - A skinned body built with `frustumCulled = false` is drawn even behind the camera; a padded bounding sphere and `frustumCulled = true` saved 28k triangles on the launch village.
+
+## Homestead and launch village, second round (2026-12-10 evening)
+
+Same runtime pass (`phone.js`, shared by `village-homestead-002` and `mountain-passage-homestead-001`), now with:
+- the farm kit's three soil layers drawn as two views (full detail within 12 m, a 30% copy to 36 m, nothing outside the view), because an InstancedMesh cannot be frustum culled per instance;
+- flagstone paths: a 44-triangle stone loses its underside, and far from the camera its edge, in 10 m pieces so the batcher's cells can be culled (cell is chosen by mesh origin, so each piece needs its own origin);
+- LOD for lattice ground only. Meshopt on flagstones wrecks them (checked by screenshot), so `isGrid` limits it to PlaneGeometry grounds;
+- the compost station (250k triangles in a few non-indexed meshes) swaps to a 12% copy past 24 m; grass chunks thin out with distance; `?dense=0` returns to the first-round settings.
+Results (gate, software GL, iPhone 13): Mountain Passage homestead 336k to 123k tris, 68 draws, passes. Homestead 002 1.52M to 0.92M tris, 224 draws, still over (static house meshes about 250k, prop LOD sets about 350k, grass); the rest needs fewer or lighter props at build time. Launch village: five `clips.json` files (2.2 MB on the wire) cut to 35-37 clips each (fighting, swimming, crouch, sprint dropped), download 4.3 to 3.6 MB; tris 145-149k and draws 71-77 sit on the limit.
