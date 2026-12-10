@@ -28,4 +28,9 @@ describe('patreon demo save', () => {
     expect(cleanSave({ name: 'A', vh: 'a+b' })).toBeNull()
     expect(cleanSave({ name: 'A', vh: 'a'.repeat(MAX_STR + 50) })!.vh).toHaveLength(MAX_STR)
   })
+  it('keeps a recipe BAR from the first hearth when sent, cut to 280 characters, and only then', () => {
+    expect(cleanSave({ name: 'Ana', rbar: 'Recipe BAR: a middling cedar hall' })).toMatchObject({ rbar: 'Recipe BAR: a middling cedar hall' })
+    expect(cleanSave({ name: 'Ana' })).not.toHaveProperty('rbar')
+    expect(cleanSave({ rbar: 'x'.repeat(400) })!.rbar).toHaveLength(280)
+  })
 })
