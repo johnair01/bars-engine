@@ -196,7 +196,7 @@ export type CatalogItem = {
  * of the Foundry, filtered and cut on the server. Each item carries its cross-references: the assets its current
  * revision builds from, the assets built from it, the rooms whose composition loads it, and the rooms that exhibit it.
  */
-export async function catalog(d: Deps, room: string, who: Who, f: { scope?: string; kind?: string; q?: string; limit?: number } = {}) {
+export async function catalog(d: Deps, room: string, who: Who, f: { scope?: string; kind?: string; q?: string; limit?: number; offset?: number } = {}) {
   const no = ownerOnly(who) ?? (await guardRoom(d, room))
   if (no) return no
   if (f.scope && !(SCOPES as readonly string[]).includes(f.scope)) return fail(400, `scope must be one of ${SCOPES.join(', ')}`)
@@ -226,7 +226,8 @@ export async function catalog(d: Deps, room: string, who: Who, f: { scope?: stri
   const limit = Math.max(1, Math.min(f.limit ?? 60, 200))
   const counts = { room: 0, environment: 0, foundry: 0 } as Record<Scope, number>
   for (const i of items) counts[i.scope]++
-  return { ok: true as const, room, total: items.length, counts, items: items.slice(0, limit) }
+  const offset = Math.max(0, Math.min(items.length, Number.isFinite(f.offset) ? Math.floor(f.offset!) : 0))
+  return { ok: true as const, room, total: items.length, counts, offset, nextOffset: offset + limit < items.length ? offset + limit : null, items: items.slice(offset, offset + limit) }
 }
 
 export type EditOp =
