@@ -56,7 +56,7 @@ export function OpenUpUnpacking({ practice }: { practice: OpenUpPractice }) {
   const skipped = asked.filter((x) => !answers[x.key])
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col gap-4 px-4 py-6" style={{ background: SURFACE_TOKENS.bgBase, color: SURFACE_TOKENS.textPrimary }}>
+    <main className="mx-auto flex min-h-screen max-w-md flex-col gap-4 px-4 pt-6" style={{ background: SURFACE_TOKENS.bgBase, color: SURFACE_TOKENS.textPrimary }}>
       <header>
         <p className="text-sm" style={{ color: SURFACE_TOKENS.textSecondary }}>{practice.distinctive.title}</p>
         <p className="mt-1 text-base">{practice.framingQuestion}</p>
@@ -88,15 +88,18 @@ export function OpenUpUnpacking({ practice }: { practice: OpenUpPractice }) {
               style={{ background: SURFACE_TOKENS.surfaceInset, color: SURFACE_TOKENS.textPrimary }}
             />
           )}
-          <div className="mt-2 flex gap-3">
-            <button type="button" className="min-h-[44px] flex-1 rounded px-3 text-base" style={{ background: SURFACE_TOKENS.surfaceElevated, color: SURFACE_TOKENS.textSecondary }} onClick={() => next(false)}>
-              Skip
-            </button>
-            <button type="button" disabled={!draft.trim()} className="min-h-[44px] flex-1 rounded px-3 text-base disabled:opacity-40" style={{ background: SURFACE_TOKENS.surfaceElevated, color: SURFACE_TOKENS.textPrimary }} onClick={() => next(true)}>
-              Save and go on
-            </button>
-          </div>
         </section>
+      )}
+
+      {!done && q && (
+        <div className="cultivation-action-bar -mx-4" style={frame}>
+          <button type="button" className="cultivation-btn cultivation-btn--secondary" onClick={() => next(false)}>
+            Skip
+          </button>
+          <button type="button" disabled={!draft.trim()} className="cultivation-btn cultivation-btn--primary" onClick={() => next(true)}>
+            Save and go on
+          </button>
+        </div>
       )}
 
       {done && (
