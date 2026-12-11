@@ -6,6 +6,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getCurrentPlayer } from '@/lib/auth'
 import { catalog, editExhibit, liveDeps, ownerState, previewAsVisitor, publish, rollback, visitorView, type EditOp } from '@/lib/live/ledger'
+import { createHash } from 'node:crypto'
+import { foundryFileRecord, readFoundryChunk, MAX_FOUNDRY_FILE_BYTES } from '@/lib/board/foundry-files'
+import { resolveRef } from '@/lib/live/asset-foundry'
 import { capabilityOf, type Who } from '@/lib/live/worldsmith'
 
 export const dynamic = 'force-dynamic'
@@ -21,6 +24,35 @@ const send = (r: { ok: boolean; status?: number }) => NextResponse.json(r, { sta
 export async function GET(req: NextRequest, { params }: { params: Promise<{ room: string }> }) {
   const { room } = await params, q = req.nextUrl.searchParams, w = await who(), d = liveDeps()
   try {
+    if (q.has('preview')) {
+      const ref = q.get('preview') ?? '', grant = q.get('grant') ?? ''
+      const denied = () => NextResponse.json({ error: 'not found' }, { status: 404, headers: H })
+      const view = await visitorView(d, room, ref)
+      if (!view.ok || !('entry' in view) || !grant || view.entry.grant !== grant) return denied()
+      const graph = resolveRef(await d.registry(), ref)
+      const rev = graph[graph.length - 1]?.rev
+      const id = rev?.spec?.previewFileId, sha = rev?.spec?.previewSha
+      if (rev?.path || typeof id !== 'string' || typeof sha !== 'string') return denied()
+      const record = await foundryFileRecord(id)
+      const file = record?.file as { sha: string; size: number; type: string } | undefined
+      if (!file || file.sha !== sha || !['image/png','image/jpeg','image/webp','image/gif'].includes(file.type) || file.size > MAX_FOUNDRY_FILE_BYTES) return denied()
+      const chunks = record?.chunks as { sha: string; size: number }[] | undefined
+      if (!chunks?.length || chunks.length > 16) return denied()
+      const parts: Buffer[] = []
+      let size = 0
+      for (const chunk of chunks) {
+        const bytes = await readFoundryChunk(chunk.sha)
+        if (!bytes || bytes.length !== chunk.size) return denied()
+        size += bytes.length
+        if (size > MAX_FOUNDRY_FILE_BYTES) return denied()
+        parts.push(bytes)
+      }
+      const bytes = Buffer.concat(parts)
+      if (bytes.length !== file.size || createHash('sha256').update(bytes).digest('hex') !== sha) return denied()
+      const current = await visitorView(d, room, ref)
+      if (!current.ok || !('entry' in current) || current.entry.grant !== grant) return denied()
+      return new NextResponse(new Uint8Array(bytes), { headers: { ...H, 'Cache-Control': 'private, no-store', 'Content-Type': file.type, 'X-Content-Type-Options': 'nosniff' } })
+    }
     if (q.has('catalog')) return send(await catalog(d, room, w, { scope: q.get('scope') ?? undefined, kind: q.get('kind') ?? undefined, q: q.get('q') ?? undefined, limit: Number(q.get('limit')) || undefined }))
     if (q.get('view') === 'visitor-preview') return send(await previewAsVisitor(d, room, w))
     if (q.get('view') === 'owner') return send(await ownerState(d, room, w))
