@@ -56,6 +56,27 @@ const kinds = (r: unknown) => ((r as { entries?: { kind: string }[] }).entries ?
 const entriesOf = (r: unknown) => (r as { entries?: { kind: string; label: string; note: string | null; preview: unknown }[] }).entries ?? []
 
 describe('contextual foundry ledger', () => {
+  it('projects protected representations only through a fresh room grant', async () => {
+    const d = sessionDeps(memStore())
+    const privateAsset = { id: 'concept-private', kind: 'concept', label: 'Private concept', current: h('private-spec'), revisions: [{ sha: h('private-spec'), spec: { previewFileId: 'foundry-file-' + h('file'), previewSha: h('image') } }] }
+    d.registry = async () => ({ ...registry, assets: [...registry.assets, privateAsset] })
+    const r = 'uaf:concept-private@' + privateAsset.current
+    await editExhibit(d, 'room-a', owner, [{ op: 'pin', ref: r, shared: true }])
+    expect(await visitorView(d, 'room-a', r)).toMatchObject({ ok: false, status: 404 })
+    await publish(d, 'room-a', owner, { audience: 'link-viewers', sharedRefs: [r] })
+    const first = await visitorView(d, 'room-a', r)
+    if (!first.ok || !('entry' in first)) throw new Error('missing entry')
+    expect(first.entry.preview?.url).toContain('/api/ledger/room-a?preview=')
+    expect(JSON.stringify(first)).not.toContain('foundry-file-')
+    expect(await visitorView(d, 'room-b', r)).toMatchObject({ ok: false, status: 404 })
+    await editExhibit(d, 'room-a', owner, [{ op: 'share', ref: r, shared: false }, { op: 'share', ref: r, shared: true }])
+    expect(await visitorView(d, 'room-a', r)).toMatchObject({ ok: false, status: 404 })
+    await publish(d, 'room-a', owner, { audience: 'link-viewers', sharedRefs: [r] })
+    const second = await visitorView(d, 'room-a', r)
+    if (!second.ok || !('entry' in second)) throw new Error('missing entry')
+    expect(second.entry.grant).not.toBe(first.entry.grant)
+  })
+
   it('orders the catalog room, then environment, then the whole Foundry, across every kind, with cross-references', async () => {
     const d = sessionDeps(memStore())
     await editExhibit(d, 'room-a', owner, [{ op: 'pin', ref: ref('concept-gate') }])
