@@ -18,6 +18,7 @@
  * A revoke is immediate: a visitor's answer is the published manifest narrowed to what the exhibit still shares, so
  * unsharing or unpinning hides an entry before the next publish, and a rollback never revives a revoked entry.
  */
+import { randomUUID } from 'node:crypto'
 import { listAssets, parseRef, readRegistry, resolveRef, type Asset, type Registry, type Revision } from '@/lib/live/asset-foundry'
 import { refsIn } from '@/lib/live/environments'
 import { liveManifest, listKitFiles, putKitFile, readKitFile, readLiveFile, revertKitFile } from '@/lib/live/store'
@@ -29,10 +30,10 @@ export const MAX_PINS = 60
 export const SCOPES = ['room', 'environment', 'foundry'] as const
 export type Scope = (typeof SCOPES)[number]
 
-export type Pin = { ref: string; shared: boolean; label?: string; note?: string }
+export type Pin = { ref: string; shared: boolean; grant?: string; label?: string; note?: string }
 export type Exhibit = { schema: typeof LEDGER_SCHEMA; room: string; pins: Pin[]; updated?: { by: string; at: string } }
 export type VisitorEntry = {
-  ref: string; kind: string; label: string; note: string | null; tags: string[]
+  ref: string; grant?: string; kind: string; label: string; note: string | null; tags: string[]
   revision: { sha: string; size: number | null }
   preview: { url: string; type: 'image' | 'model' } | null
 }
@@ -132,7 +133,7 @@ export function visitorEntry(reg: Registry, pin: Pin): VisitorEntry | null {
   const livePath = rev.path && rev.path.startsWith('/live/') ? rev.path.split('?')[0] : null
   const type = livePath ? (IMAGE.test(livePath) ? 'image' : MODEL.test(livePath) ? 'model' : null) : null
   return {
-    ref: pin.ref, kind: asset.kind, label: (pin.label?.trim() || asset.label).slice(0, 120), note: pin.note?.trim().slice(0, 400) || null,
+    ref: pin.ref, grant: pin.grant, kind: asset.kind, label: (pin.label?.trim() || asset.label).slice(0, 120), note: pin.note?.trim().slice(0, 400) || null,
     tags: (asset.tags ?? []).slice(0, 12), revision: { sha: rev.sha, size: rev.size ?? null },
     preview: livePath && type ? { url: `${livePath}?v=${rev.sha}`, type } : null,
   }
@@ -240,7 +241,7 @@ export async function editExhibit(d: Deps, room: string, who: Who, ops: EditOp[]
       if (!assetOf(reg, o.ref)) return fail(422, `${o.ref} is not in the registry`)
       if (i >= 0) return fail(409, `${o.ref} is already pinned`)
       if (pins.length >= MAX_PINS) return fail(422, `an exhibit holds at most ${MAX_PINS} pins`)
-      const pin: Pin = { ref: o.ref, shared: o.shared === true }
+      const pin: Pin = { ref: o.ref, shared: o.shared === true, grant: o.shared === true ? randomUUID() : undefined }
       if (o.label?.trim()) pin.label = o.label.trim().slice(0, 120)
       if (o.note?.trim()) pin.note = o.note.trim().slice(0, 400)
       const at = Number.isInteger(o.at) ? Math.max(0, Math.min(o.at as number, pins.length)) : pins.length
@@ -317,8 +318,8 @@ export async function visitorView(d: Deps, room: string, ref?: string) {
   const bad = await guardRoom(d, room)
   if (bad) return bad
   const [pub, { exhibit }] = await Promise.all([d.store.read<Published>(publishedPath(room)), readExhibit(d, room)])
-  const stillShared = new Set(sharedRefs(exhibit))
-  const entries = (pub?.value.entries ?? []).filter(e => stillShared.has(e.ref) && pub!.value.audience.sharedRefs.includes(e.ref))
+  const stillShared = new Map(exhibit.pins.filter(p => p.shared && p.grant).map(p => [p.ref, p.grant]))
+  const entries = (pub?.value.entries ?? []).filter(e => !!e.grant && stillShared.get(e.ref) === e.grant && pub!.value.audience.sharedRefs.includes(e.ref))
   if (ref) {
     const one = entries.find(e => e.ref === ref)
     return one ? { ok: true as const, room, entry: one } : fail(404, 'not found')
