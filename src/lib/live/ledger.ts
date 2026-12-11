@@ -135,16 +135,17 @@ function assetOf(reg: Registry, ref: string): { asset: Asset; rev: Revision } | 
 
 /** What a room-link viewer may know of a pinned revision: a label, kind, owner's note, tags, the revision hash and a
  * preview. Never provenance, custody, qualification, compat, imports, spec, other revisions or who registered it. */
-export function visitorEntry(reg: Registry, pin: Pin): VisitorEntry | null {
+export function visitorEntry(reg: Registry, pin: Pin, room?: string): VisitorEntry | null {
   const hit = assetOf(reg, pin.ref)
   if (!hit) return null
   const { asset, rev } = hit
   const livePath = rev.path && rev.path.startsWith('/live/') ? rev.path.split('?')[0] : null
+  const protectedImage = !livePath && typeof rev.spec?.previewFileId === 'string' && /^[a-f0-9]{64}$/.test(String(rev.spec.previewSha ?? ''))
   const type = livePath ? (IMAGE.test(livePath) ? 'image' : MODEL.test(livePath) ? 'model' : null) : null
   return {
     ref: pin.ref, grant: pin.grant, kind: asset.kind, label: (pin.label?.trim() || asset.label).slice(0, 120), note: pin.note?.trim().slice(0, 400) || null,
     tags: (asset.tags ?? []).slice(0, 12), revision: { sha: rev.sha, size: rev.size ?? null },
-    preview: livePath && type ? { url: `${livePath}?v=${rev.sha}`, type } : null,
+    preview: protectedImage && room && pin.grant ? { url: `/api/ledger/${encodeURIComponent(room)}?preview=${encodeURIComponent(pin.ref)}&grant=${encodeURIComponent(pin.grant)}`, type: 'image' } : livePath && type ? { url: `${livePath}?v=${rev.sha}`, type } : null,
   }
 }
 
@@ -166,7 +167,7 @@ async function readExhibit(d: Deps, room: string): Promise<{ exhibit: Exhibit; s
   return { exhibit: got.value, sha: got.sha }
 }
 function projection(reg: Registry, e: Exhibit, only?: Set<string>): VisitorEntry[] {
-  return e.pins.filter(p => p.shared && (!only || only.has(p.ref))).map(p => visitorEntry(reg, p)).filter((x): x is VisitorEntry => !!x)
+  return e.pins.filter(p => p.shared && (!only || only.has(p.ref))).map(p => visitorEntry(reg, p, e.room)).filter((x): x is VisitorEntry => !!x)
 }
 
 /** Owner: the exhibit as a visitor would see it if published now, plus the published state and its versions. */
