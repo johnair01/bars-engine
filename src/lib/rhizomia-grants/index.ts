@@ -56,7 +56,7 @@ export function issueCredential(grant: Grant, key: string, now: number, audience
   return `${body}.${b64(sign(body, key))}`
 }
 
-export function verifyCredential(store: Store, token: string, key: string, now: number, audience = 'rhizomia-mcp', ignoreExp = false): { grant: Grant } | { error: string } {
+export function verifyCredential(store: Store, token: string, key: string, now: number, audience = 'rhizomia-mcp'): { grant: Grant } | { error: string } {
   const [body, mac] = token.split('.')
   if (!body || !mac) return { error: 'malformed' }
   const want = sign(body, key)
@@ -65,7 +65,7 @@ export function verifyCredential(store: Store, token: string, key: string, now: 
   let claims: { gid: string; aud: string; exp: number }
   try { claims = JSON.parse(Buffer.from(body, 'base64url').toString()) } catch { return { error: 'malformed' } }
   if (claims.aud !== audience) return { error: 'wrong_audience' }
-  if (!ignoreExp && claims.exp <= now) return { error: 'expired' }
+  if (claims.exp <= now) return { error: 'expired' }
   const grant = store.grants.get(claims.gid)
   if (!grant) return { error: 'unknown_grant' }
   if (grant.revokedAt !== undefined && grant.revokedAt <= now) return { error: 'revoked' }
@@ -73,9 +73,9 @@ export function verifyCredential(store: Store, token: string, key: string, now: 
   return { grant }
 }
 
-/** Refresh: a new short credential, only while the grant stands (a lapsed credential may refresh; a revoked or expired grant never). */
+/** Refresh: a new short credential, only while the grant stands (an expired credential cannot refresh; reauthentication is required). */
 export function refreshCredential(store: Store, token: string, key: string, now: number): { token: string } | { error: string } {
-  const v = verifyCredential(store, token, key, now, 'rhizomia-mcp', true)
+  const v = verifyCredential(store, token, key, now, 'rhizomia-mcp')
   return 'error' in v ? v : { token: issueCredential(v.grant, key, now) }
 }
 
@@ -125,7 +125,8 @@ export function call(store: Store, token: string, key: string, now: number, tool
   // Quota: calls per day, bytes total, spend.
   const u = store.usage.get(g.id) ?? { day: day(now), calls: 0, bytes: 0, spend: 0 }
   if (u.day !== day(now)) { u.day = day(now); u.calls = 0 }
-  const size = (args.body ?? '').length
+  if (args.spend !== undefined && (!Number.isFinite(args.spend) || args.spend < 0)) return deny('invalid_spend')
+  const size = Buffer.byteLength(args.body ?? '', 'utf8')
   if (u.calls + 1 > g.quota.callsPerDay) return deny('quota_calls')
   if (u.bytes + size > g.quota.bytesTotal) return deny('quota_bytes')
   if (u.spend + (args.spend ?? 0) > g.quota.spendUnits) return deny('quota_spend')
@@ -166,7 +167,7 @@ function run(store: Store, g: Grant, tool: Tool, a: Args, now: number): Result {
       if (tool === 'bar_promote') it.visibility = 'collective'; else it.submitted = false
       return { ok: true } }
     case 'scope_inspect': return { ok: true, data: { memberId: g.memberId, workspaceId: g.workspaceId, role: g.role, tools: g.tools, quota: g.quota, expiresAt: g.expiresAt, consentedAt: g.consentedAt } }
-    case 'audit_mine': return { ok: true, data: store.audit.filter((e) => e.memberId === g.memberId) }
+    case 'audit_mine': return { ok: true, data: store.audit.filter((e) => e.memberId === g.memberId && e.workspaceId === g.workspaceId) }
     case 'audit_workspace': return { ok: true, data: store.audit.filter((e) => e.workspaceId === g.workspaceId) } // metadata only: AuditEntry has no content field
     case 'export_mine': return { ok: true, data: [...store.items.values()].filter((i) => i.workspaceId === g.workspaceId && i.ownerId === g.memberId) }
     case 'delete_mine': { for (const [id, i] of store.items) if (i.workspaceId === g.workspaceId && i.ownerId === g.memberId) store.items.delete(id); revokeGrant(store, g.id, now); return { ok: true } }
