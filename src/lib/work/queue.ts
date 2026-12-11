@@ -66,7 +66,8 @@ export const AUTO_HELD = 'auto-held'
  */
 export async function returnLapsed(db: Db, now = new Date()): Promise<number> {
   await quarantineExpiredExecutions(db, now)
-  const lapsed = { lane: { not: EXECUTION_LANE }, state: 'claimed', leaseUntil: { lt: now } }
+  await db.workTicket.updateMany({where:{lane:'chatgpt',state:'claimed',leaseUntil:{lte:now}},data:{state:'held',result:'Native worker lease expired; reconcile external effects before resuming'}})
+  const lapsed = { lane: { notIn: [EXECUTION_LANE, 'chatgpt'] }, state: 'claimed', leaseUntil: { lt: now } }
   const stalled = await db.workTicket.updateMany({
     where: { ...lapsed, attempts: { gte: MAX_ATTEMPTS } },
     data: { state: 'held', claimedBy: null, leaseUntil: null,
@@ -103,7 +104,7 @@ export async function returnLapsed(db: Db, now = new Date()): Promise<number> {
  * workers in one lane never take the same ticket. Null when the lane's deck is empty.
  */
 export async function claimTicket(db: Db, lane: string, by: string, now = new Date(), id?: string): Promise<ClaimedTicket | null> {
-  if (lane === EXECUTION_LANE) throw new Error('Use execution-specific claim')
+  if (lane === EXECUTION_LANE || lane === 'chatgpt') throw new Error('Use scoped execution claim')
   await returnLapsed(db, now)
   await rehomeIncomplete(db, lane)
   // A lane holds at most LANE_WORKERS live claims; the settle pass claims only to close, so it is not counted out.
@@ -151,7 +152,7 @@ type Move = 'heartbeat' | 'done' | 'release' | 'failed'
 export async function unholdTicket(db: Db, id: string) {
   const t = await db.workTicket.findUnique({ where: { id } })
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
-  if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
+  if (t.lane === EXECUTION_LANE || t.lane === 'chatgpt') return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.state !== 'held') return { ok: false as const, status: 409, error: `The ticket is ${t.state}, not held` }
   const ticket = await db.workTicket.update({ where: { id }, data: { state: 'ready', attempts: 0, result: null } })
   wakeClaudeAfter(db, ticket, 'unheld')
@@ -168,7 +169,7 @@ export async function closeTicket(db: Db, id: string, result: string, by: string
   if (!result.trim()) return { ok: false as const, status: 400, error: 'close needs a result: the pull request link, or one line saying no code was needed' }
   const t = await db.workTicket.findUnique({ where: { id } })
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
-  if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
+  if (t.lane === EXECUTION_LANE || t.lane === 'chatgpt') return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.state === 'done') return { ok: false as const, status: 409, error: 'The ticket is already done' }
   const pr = result.match(/https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/)
   const basis = { ...((t.basis ?? {}) as object), closed: { by, at: now.toISOString(), from: t.state },
@@ -188,7 +189,7 @@ export async function closeTicket(db: Db, id: string, result: string, by: string
 export async function retryTicket(db: Db, id: string, aar: string, by: string, now = new Date()) {
   const t = await db.workTicket.findUnique({ where: { id } })
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
-  if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
+  if (t.lane === EXECUTION_LANE || t.lane === 'chatgpt') return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.state !== 'failed') return { ok: false as const, status: 409, error: `The ticket is ${t.state}, not failed` }
   const basis = (t.basis ?? {}) as Record<string, unknown>
   const attempts = Array.isArray(basis.attempts) ? (basis.attempts as unknown[]) : []
@@ -211,7 +212,7 @@ export async function steerTicket(db: Db, id: string, to: string, by: string, no
   if (to !== 'hold' && !isLane(to)) return { ok: false as const, status: 400, error: `to must be hold or one of ${LANES.join(', ')}` }
   const t = await db.workTicket.findUnique({ where: { id } })
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
-  if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
+  if (t.lane === EXECUTION_LANE || t.lane === 'chatgpt') return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.state !== 'ready' && t.state !== 'held') return { ok: false as const, status: 409, error: `The ticket is ${t.state}; only a ready or held ticket can be steered` }
   // A steer into a lane whose lamp is out parks the ticket for the whole dry window (five hours, or the gate he set by
   // hand) with nothing said: setLaneDry moves only the tickets already there (2026-12-02, hole 7).
@@ -232,7 +233,7 @@ export async function moveTicket(db: Db, id: string, lane: string | null, move: 
                                  result: string | null, now = new Date(), look: string | null = null, hold = false) {
   const t = await db.workTicket.findUnique({ where: { id } })
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
-  if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
+  if (t.lane === EXECUTION_LANE || t.lane === 'chatgpt') return { ok: false as const, status: 404, error: 'No such ticket' }
   if (lane && t.lane !== lane) return { ok: false as const, status: 403, error: `This ticket is in the ${t.lane} lane` }
   if (t.state !== 'claimed') return { ok: false as const, status: 409, error: `The ticket is ${t.state}, not claimed` }
   // `look` is the board row of the look this voyage brought home (homeport FR-006); the ring reads it from the basis.
