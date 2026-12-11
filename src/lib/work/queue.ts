@@ -22,7 +22,7 @@ export async function dryLanes(db: Db, now = new Date()): Promise<Set<string>> {
 
 /** Ready plus claimed, per lane: the number a ceiling is measured against, so a lane holding a crew's hands counts as full. */
 export async function laneDepth(db: Db): Promise<Record<string, number>> {
-  const rows = await db.workTicket.groupBy({ by: ['lane'], where: { lane: { not: EXECUTION_LANE }, state: { in: ['ready', 'claimed'] } }, _count: { _all: true } })
+  const rows = await db.workTicket.groupBy({ by: ['lane'], where: { lane: { notIn: [EXECUTION_LANE, 'chatgpt'] }, state: { in: ['ready', 'claimed'] } }, _count: { _all: true } })
   return Object.fromEntries(rows.map(r => [r.lane, r._count._all]))
 }
 
@@ -66,7 +66,8 @@ export const AUTO_HELD = 'auto-held'
  */
 export async function returnLapsed(db: Db, now = new Date()): Promise<number> {
   await quarantineExpiredExecutions(db, now)
-  const lapsed = { lane: { not: EXECUTION_LANE }, state: 'claimed', leaseUntil: { lt: now } }
+  await db.workTicket.updateMany({where:{lane:'chatgpt',state:'claimed',leaseUntil:{lte:now}},data:{state:'held',result:'Native worker lease expired; reconcile external effects before resuming'}})
+  const lapsed = { lane: { notIn: [EXECUTION_LANE, 'chatgpt'] }, state: 'claimed', leaseUntil: { lt: now } }
   const stalled = await db.workTicket.updateMany({
     where: { ...lapsed, attempts: { gte: MAX_ATTEMPTS } },
     data: { state: 'held', claimedBy: null, leaseUntil: null,
@@ -76,7 +77,7 @@ export async function returnLapsed(db: Db, now = new Date()): Promise<number> {
   // tickets at 90 to 106 claims sat at the head of the oldest-first deck, so every worker took one and ended with
   // nothing, and the 16 newer tickets never reached a lane) is held too, so it stops heading the deck.
   const stale = await db.workTicket.updateMany({
-    where: { lane: { not: EXECUTION_LANE }, state: 'ready', attempts: { gte: MAX_ATTEMPTS } },
+    where: { lane: { notIn: [EXECUTION_LANE, 'chatgpt'] }, state: 'ready', attempts: { gte: MAX_ATTEMPTS } },
     data: { state: 'held', claimedBy: null, leaseUntil: null,
       result: `${AUTO_HELD}: claimed ${MAX_ATTEMPTS} or more times and never closed. Lift the hold or steer it from the board.` },
   })
@@ -89,7 +90,7 @@ export async function returnLapsed(db: Db, now = new Date()): Promise<number> {
   // /board/work (2026-12-02, docs/WORK_STOPS_WITHOUT_A_DECISION.md hole 2).
   if (held) {
     const rows = await db.workTicket.findMany({
-      where: { lane: { not: EXECUTION_LANE }, state: 'held', result: { startsWith: AUTO_HELD } }, orderBy: { updatedAt: 'desc' },
+      where: { lane: { notIn: [EXECUTION_LANE, 'chatgpt'] }, state: 'held', result: { startsWith: AUTO_HELD } }, orderBy: { updatedAt: 'desc' },
       select: { id: true, lane: true }, take: 50,
     })
     await fileStall(db, 'held', { ids: rows.map(t => t.id), lanes: [...new Set(rows.map(t => t.lane))],
@@ -103,7 +104,7 @@ export async function returnLapsed(db: Db, now = new Date()): Promise<number> {
  * workers in one lane never take the same ticket. Null when the lane's deck is empty.
  */
 export async function claimTicket(db: Db, lane: string, by: string, now = new Date(), id?: string): Promise<ClaimedTicket | null> {
-  if (lane === EXECUTION_LANE) throw new Error('Use execution-specific claim')
+  if (lane === EXECUTION_LANE || lane === 'chatgpt') throw new Error('Use scoped execution claim')
   await returnLapsed(db, now)
   await rehomeIncomplete(db, lane)
   // A lane holds at most LANE_WORKERS live claims; the settle pass claims only to close, so it is not counted out.
@@ -139,8 +140,8 @@ export async function rehomeIncomplete(db: Db, lane: string): Promise<number> {
     const c = contractOf(t.basis, t.brief)
     if (laneTakes(lane, c)) continue
     const lanes = lanesForContract(t.lanes, c)
-    await db.workTicket.update({ where: { id: t.id }, data: { lane: lanes[0], lanes } })
-    moved++
+    const changed = await db.workTicket.updateMany({ where: { id: t.id, lane, state: 'ready' }, data: { lane: lanes[0], lanes } })
+    moved += changed.count
   }
   return moved
 }
@@ -151,9 +152,9 @@ type Move = 'heartbeat' | 'done' | 'release' | 'failed'
 export async function unholdTicket(db: Db, id: string) {
   const t = await db.workTicket.findUnique({ where: { id } })
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
-  if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
+  if (t.lane === EXECUTION_LANE || t.lane === 'chatgpt') return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.state !== 'held') return { ok: false as const, status: 409, error: `The ticket is ${t.state}, not held` }
-  const ticket = await db.workTicket.update({ where: { id }, data: { state: 'ready', attempts: 0, result: null } })
+  const ticket = await db.workTicket.update({ where: { id, lane: t.lane, state: t.state, updatedAt: t.updatedAt }, data: { state: 'ready', attempts: 0, result: null } })
   wakeClaudeAfter(db, ticket, 'unheld')
   return { ok: true as const, ticket }
 }
@@ -168,12 +169,12 @@ export async function closeTicket(db: Db, id: string, result: string, by: string
   if (!result.trim()) return { ok: false as const, status: 400, error: 'close needs a result: the pull request link, or one line saying no code was needed' }
   const t = await db.workTicket.findUnique({ where: { id } })
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
-  if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
+  if (t.lane === EXECUTION_LANE || t.lane === 'chatgpt') return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.state === 'done') return { ok: false as const, status: 409, error: 'The ticket is already done' }
   const pr = result.match(/https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/)
   const basis = { ...((t.basis ?? {}) as object), closed: { by, at: now.toISOString(), from: t.state },
     ...(pr ? { draft: { url: pr[0], label: `${pr[2]} #${pr[3]}` } } : {}) }
-  const ticket = await db.workTicket.update({ where: { id }, data: {
+  const ticket = await db.workTicket.update({ where: { id, lane: t.lane, state: t.state, updatedAt: t.updatedAt }, data: {
     state: 'done', result, doneAt: now, leaseUntil: null, basis: basis as Prisma.InputJsonValue } })
   await writeTicketEdges(db, ticket)
   return { ok: true as const, ticket }
@@ -188,12 +189,12 @@ export async function closeTicket(db: Db, id: string, result: string, by: string
 export async function retryTicket(db: Db, id: string, aar: string, by: string, now = new Date()) {
   const t = await db.workTicket.findUnique({ where: { id } })
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
-  if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
+  if (t.lane === EXECUTION_LANE || t.lane === 'chatgpt') return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.state !== 'failed') return { ok: false as const, status: 409, error: `The ticket is ${t.state}, not failed` }
   const basis = (t.basis ?? {}) as Record<string, unknown>
   const attempts = Array.isArray(basis.attempts) ? (basis.attempts as unknown[]) : []
   const past = [...attempts, { at: now.toISOString(), by, aar, failed: t.result ?? null }]
-  const ticket = await db.workTicket.update({ where: { id }, data: {
+  const ticket = await db.workTicket.update({ where: { id, lane: t.lane, state: t.state, updatedAt: t.updatedAt }, data: {
     state: 'ready', claimedBy: null, leaseUntil: null, result: null, attempts: 0,
     basis: { ...basis, attempts: past } as Prisma.InputJsonValue,
   } })
@@ -211,7 +212,7 @@ export async function steerTicket(db: Db, id: string, to: string, by: string, no
   if (to !== 'hold' && !isLane(to)) return { ok: false as const, status: 400, error: `to must be hold or one of ${LANES.join(', ')}` }
   const t = await db.workTicket.findUnique({ where: { id } })
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
-  if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
+  if (t.lane === EXECUTION_LANE || t.lane === 'chatgpt') return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.state !== 'ready' && t.state !== 'held') return { ok: false as const, status: 409, error: `The ticket is ${t.state}; only a ready or held ticket can be steered` }
   // A steer into a lane whose lamp is out parks the ticket for the whole dry window (five hours, or the gate he set by
   // hand) with nothing said: setLaneDry moves only the tickets already there (2026-12-02, hole 7).
@@ -222,7 +223,7 @@ export async function steerTicket(db: Db, id: string, to: string, by: string, no
   const data: Prisma.WorkTicketUpdateInput = to === 'hold'
     ? { state: 'held', claimedBy: null, leaseUntil: null, basis }
     : { state: 'ready', lane: to, lanes: to === CALRUNIAN_LANE ? [to] : [to, ...t.lanes.filter(l => l !== to)], claimedBy: null, leaseUntil: null, basis }
-  const ticket = await db.workTicket.update({ where: { id }, data })
+  const ticket = await db.workTicket.update({ where: { id, lane: t.lane, state: t.state, updatedAt: t.updatedAt }, data })
   wakeClaudeAfter(db, ticket, `steered to ${to}`)
   return { ok: true as const, ticket }
 }
@@ -232,7 +233,7 @@ export async function moveTicket(db: Db, id: string, lane: string | null, move: 
                                  result: string | null, now = new Date(), look: string | null = null, hold = false) {
   const t = await db.workTicket.findUnique({ where: { id } })
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
-  if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
+  if (t.lane === EXECUTION_LANE || t.lane === 'chatgpt') return { ok: false as const, status: 404, error: 'No such ticket' }
   if (lane && t.lane !== lane) return { ok: false as const, status: 403, error: `This ticket is in the ${t.lane} lane` }
   if (t.state !== 'claimed') return { ok: false as const, status: 409, error: `The ticket is ${t.state}, not claimed` }
   // `look` is the board row of the look this voyage brought home (homeport FR-006); the ring reads it from the basis.
@@ -260,7 +261,7 @@ export async function moveTicket(db: Db, id: string, lane: string | null, move: 
       ? { state: 'held', claimedBy: null, leaseUntil: null,
           result: `${AUTO_HELD}: claimed ${t.attempts} times and released without a result (last: ${(result ?? '').trim().slice(0, 120) || 'no note'}). Lift the hold or steer it from the board.` }
     : { state: 'ready', claimedBy: null, leaseUntil: null, result }
-  const ticket = await db.workTicket.update({ where: { id }, data })
+  const ticket = await db.workTicket.update({ where: { id, lane: t.lane, state: t.state, updatedAt: t.updatedAt }, data })
   // A failed or held ticket is work that stopped, so it files its row here, where the stop is seen (2026-12-02,
   // docs/WORK_STOPS_WITHOUT_A_DECISION.md holes 2 and 4).
   if (move === 'failed') await fileStall(db, 'failed', { ids: [t.id], lanes: [t.lane], note: ticket.result ?? undefined }, now)
@@ -278,7 +279,7 @@ export async function moveTicket(db: Db, id: string, lane: string | null, move: 
  */
 export async function setLaneDry(db: Db, lane: string, dry: boolean, note: string | null, now = new Date(),
                                  until: Date | null = null) {
-  if (lane === EXECUTION_LANE) throw new Error('Use execution-specific lane controls')
+  if (lane === EXECUTION_LANE || lane === 'chatgpt') throw new Error('Use execution-specific lane controls')
   // The renewal gate: when the lamp comes back on. Default five hours; he can name the hour instead, so a lane whose
   // usage is out overnight stays out until the morning rather than relighting at 3 a.m. and filling again.
   const dryUntil = !dry ? null
@@ -292,8 +293,8 @@ export async function setLaneDry(db: Db, lane: string, dry: boolean, note: strin
   for (const t of ready) {
     const after = t.lanes.slice(t.lanes.indexOf(lane) + 1).filter(l => isLane(l) && !out.has(l) && l !== FREEBB_LANE)
     if (!after.length) continue
-    await db.workTicket.update({ where: { id: t.id }, data: { lane: after[0] } })
-    moved++
+    const changed = await db.workTicket.updateMany({ where: { id: t.id, lane, state: 'ready' }, data: { lane: after[0] } })
+    moved += changed.count
   }
   return { lane, dry, moved, dryUntil }
 }
@@ -328,13 +329,13 @@ export function laneStatus(lit: boolean, lastClaimAt: Date | null, now = new Dat
 /** Each lane as the board draws it: lamp lit or out, and the height of its deck (ready) and crew's hands (claimed). */
 export async function laneState(db: Db, lanes: readonly string[], now = new Date()) {
   const out = await dryLanes(db, now)
-  const counts = await db.workTicket.groupBy({ by: ['lane', 'state'], where: { lane: { not: EXECUTION_LANE }, state: { in: ['ready', 'claimed'] } },
+  const counts = await db.workTicket.groupBy({ by: ['lane', 'state'], where: { lane: { notIn: [EXECUTION_LANE, 'chatgpt'] }, state: { in: ['ready', 'claimed'] } },
     _count: { _all: true } })
   // A ticket with a claimant has been taken by someone; its updatedAt moves on claim, heartbeat and done.
   const since = new Date(now.getTime() - LIVE_MS)
-  const touched = await db.workTicket.groupBy({ by: ['lane'], where: { lane: { not: EXECUTION_LANE }, claimedBy: { not: null } },
+  const touched = await db.workTicket.groupBy({ by: ['lane'], where: { lane: { notIn: [EXECUTION_LANE, 'chatgpt'] }, claimedBy: { not: null } },
     _max: { updatedAt: true } })
-  const recent = await db.workTicket.groupBy({ by: ['lane'], where: { lane: { not: EXECUTION_LANE }, claimedBy: { not: null }, updatedAt: { gte: since } },
+  const recent = await db.workTicket.groupBy({ by: ['lane'], where: { lane: { notIn: [EXECUTION_LANE, 'chatgpt'] }, claimedBy: { not: null }, updatedAt: { gte: since } },
     _count: { _all: true } })
   const rows = await db.workLane.findMany({ select: { lane: true, note: true, updatedAt: true } })
   return lanes.filter(lane => lane !== EXECUTION_LANE).map(lane => {

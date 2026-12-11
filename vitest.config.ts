@@ -8,6 +8,10 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: [
+      'src/lib/work/native-deposit-plan.test.ts',
+      'src/lib/work/native-worker-grant.test.ts',
+      'src/lib/work/native-worker-fence.test.ts',
+      ...(process.env.NATIVE_WORKER_DB_TRIAL === '1' ? ['src/lib/work/native-worker-db.test.ts'] : []),
       'src/lib/board/__tests__/foundry-artifact-registration-001b.test.ts',
       'src/lib/board/__tests__/foundry-authority-transaction-001a.test.ts',
       'src/lib/board/__tests__/foundry-authority-001b-routes.test.ts',
