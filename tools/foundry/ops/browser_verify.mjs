@@ -195,6 +195,7 @@ const refusals = []
 if (head.startsWith('!')) refusals.push(`this is not a git checkout (${head.slice(1)})`)
 else if (head !== manifest.commit) refusals.push(`HEAD is ${head.slice(0, 12)}, the manifest names ${manifest.commit.slice(0, 12)}; check out the commit it verifies, or move the manifest to the new head`)
 if (dirty && !flag('allow-dirty')) refusals.push('the tree has uncommitted changes and a receipt names a commit; commit them, or pass --allow-dirty for a deliberate pre-commit run')
+if (manifest.profile === 'public-spatial' && (!hosted || baseHost !== 'bars-engine.vercel.app' || !base?.startsWith('https://') || !(manifest.hosts ?? []).includes(baseHost))) refusals.push('public spatial profile requires explicit approved HTTPS host')
 if (databaseLocal === false) refusals.push(`DATABASE_URL points at ${hostOf(databaseUrl)}, which is not a local database (scripts/local/dev.sh provides one)`)
 if (!base) refusals.push('no base URL: start the app with scripts/local/dev.sh dev so .local-dev/url is written, or pass --base')
 else if (!allowedHosts.includes(baseHost ?? '')) refusals.push(`the base URL is ${baseHost}, which is not an allowed host (${allowedHosts.join(', ')})`)
@@ -289,12 +290,13 @@ try {
       continue
     }
 
-    const account = manifest.accounts[journey.account]
+    const anonymous = manifest.profile === 'public-spatial'
+    const account = anonymous ? null : manifest.accounts[journey.account]
     let context
     try {
       context = await browser.newContext({ ...VIEWPORTS[journey.viewport] })
       const origin = new URL(base)
-      await context.addCookies([{
+      if (!anonymous) await context.addCookies([{
         name: 'bars_player_id',
         value: localSessionCookieValue(account.playerId, base),
         domain: origin.hostname,
@@ -401,7 +403,7 @@ const receipt = receiptFor({
   },
 })
 
-if (flag('publish')) {
+if (flag('publish') && manifest.profile !== 'public-spatial') {
   try {
     const { publish } = await import('./publish.mjs')
     const result = await publish({ receipt, out, registry: operation, log })
