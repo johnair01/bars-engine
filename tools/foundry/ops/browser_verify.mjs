@@ -379,7 +379,8 @@ try {
   if (browser) await browser.close().catch(() => {})
 }
 
-const code = assertions.some(a => a.status === 'fail') ? 1 : truncated ? 3 : 0
+const expected = manifest.journeys.reduce((n, j) => n + j.steps.length, 0)
+const code = truncated ? 3 : assertions.length !== expected || assertions.some(a => a.status !== 'pass') || diagnostics.some(d => ['browser', 'context', 'evidence'].includes(d.kind)) ? 1 : 0
 const receipt = receiptFor({
   commit: head,
   branch,
