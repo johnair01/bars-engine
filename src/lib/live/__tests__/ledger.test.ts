@@ -118,7 +118,9 @@ describe('contextual foundry ledger', () => {
     expect(kinds(back)).toEqual(['concept']) // the BAR stays revoked
     await editExhibit(d, 'room-a', owner, [{ op: 'share', ref: ref('bar-warm'), shared: true }])
     const again = await visitorView(d, 'room-a')
-    expect(kinds(again)).toEqual(['concept', 'bar']) // owner re-shared, rolled-back manifest lists it
+    expect(kinds(again)).toEqual(['concept']) // a new grant requires fresh publication
+    expect((await publish(d, 'room-a', owner, { audience: 'link-viewers', sharedRefs: [ref('concept-gate'), ref('bar-warm')] })).ok).toBe(true)
+    expect(kinds(await visitorView(d, 'room-a'))).toEqual(['concept', 'bar'])
     expect(await rollback(d, 'room-a', owner, h('nope'))).toMatchObject({ ok: false, status: 404 })
   })
 
