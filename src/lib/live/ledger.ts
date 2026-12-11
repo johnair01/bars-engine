@@ -261,7 +261,7 @@ export async function editExhibit(d: Deps, room: string, who: Who, ops: EditOp[]
     } else {
       if (i < 0) return fail(404, `${o.ref} is not pinned in ${room}`)
       if (o.op === 'unpin') pins.splice(i, 1)
-      else if (o.op === 'share') pins[i] = { ...pins[i], shared: o.shared === true }
+      else if (o.op === 'share') pins[i] = { ...pins[i], shared: o.shared === true, grant: o.shared === true ? (pins[i].shared && pins[i].grant ? pins[i].grant : randomUUID()) : undefined }
       else if (o.op === 'describe') {
         const p = { ...pins[i] }
         if (o.label !== undefined) { if (o.label.trim()) p.label = o.label.trim().slice(0, 120); else delete p.label }
