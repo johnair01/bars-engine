@@ -1062,6 +1062,116 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   {
+    name: 'chatgpt_claim',
+    title: 'Claim a ticket as the ChatGPT lane',
+    description: 'Take the oldest ready ticket in the chatgpt lane, or the ticket named by ticketId, as this authenticated ChatGPT identity. Returns the claimId and fencingToken every later move must present. A second claim by the same principal returns its live claim instead of a duplicate. Refuses a council token, an unknown client, a dark lane and a ticket already claimed. Interactive and pull-only: nothing here runs unattended.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ticketId: { type: 'string', description: 'Optional: claim this ticket only, if it is ready in the chatgpt lane.' },
+        by: { type: 'string', description: 'Optional: a short note naming the conversation, kept as the claim note.' },
+      },
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'chatgpt_checkpoint',
+    title: 'Write a checkpoint on the held ticket',
+    description: 'Append one durable checkpoint to a claim held by this principal: what was done, the revision and the next step. The claimId, fencingToken and live lease must all hold. A checkpoint survives the conversation and is read back by chatgpt_context. Set private to keep it for this principal only.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ticketId: { type: 'string', description: 'The claimed ticket.' },
+        claimId: { type: 'string', description: 'The claimId chatgpt_claim returned.' },
+        fencingToken: { type: 'integer', description: 'The fencingToken chatgpt_claim returned.' },
+        summary: { type: 'string', description: 'What was done, in one or two sentences.' },
+        revision: { type: 'string', description: 'Optional: the commit or revision, 7 to 40 hex characters.' },
+        next: { type: 'string', description: 'Optional: the next executable step for a successor.' },
+        private: { type: 'boolean', description: 'true keeps this checkpoint out of another principal\'s context read.' },
+      },
+      required: ['ticketId', 'claimId', 'fencingToken', 'summary'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
+    name: 'chatgpt_context',
+    title: 'Read inherited lane context',
+    description: 'Read the durable context of a chatgpt ticket before claiming it: its checkpoints, last receipt, contract and any inheritance manifest. A checkpoint marked private is counted but returned only to the principal that wrote it. Read only.',
+    inputSchema: {
+      type: 'object',
+      properties: { ticketId: { type: 'string', description: 'The chatgpt ticket whose context to read.' } },
+      required: ['ticketId'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'chatgpt_renew',
+    title: 'Renew the ChatGPT claim lease',
+    description: 'Extend the lease on a claim this principal holds. An expired claim is refused, so renewal cannot revive a recovered ticket. Returns the new leaseUntil.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ticketId: { type: 'string' },
+        claimId: { type: 'string' },
+        fencingToken: { type: 'integer' },
+      },
+      required: ['ticketId', 'claimId', 'fencingToken'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'chatgpt_release',
+    title: 'Release the ChatGPT claim',
+    description: 'Give the claimed ticket back to the lane. The fence must hold. Checkpoints stay on the ticket for the next claimant. A release after three claims rests held, as the queue does for every lane.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ticketId: { type: 'string' },
+        claimId: { type: 'string' },
+        fencingToken: { type: 'integer' },
+        reason: { type: 'string', description: 'Optional: why it is released, kept as the ticket result.' },
+      },
+      required: ['ticketId', 'claimId', 'fencingToken'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
+    name: 'chatgpt_complete',
+    title: 'Complete the ticket with evidence',
+    description: 'Finish the claimed ticket. Evidence must name a revision, a summary and either commands with their exit status (all zero) or an https link. Writes a receipt naming the lane, principal, revision, commands and context digest. Repeating the same completion returns the same receipt and writes nothing. The fence must hold.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ticketId: { type: 'string' },
+        claimId: { type: 'string' },
+        fencingToken: { type: 'integer' },
+        evidence: {
+          type: 'object',
+          properties: {
+            revision: { type: 'string', description: 'The commit or revision, 7 to 40 hex characters.' },
+            summary: { type: 'string', description: 'What was done and what it shows.' },
+            commands: {
+              type: 'array',
+              items: { type: 'object', properties: { command: { type: 'string' }, exit: { type: 'integer' } }, required: ['command', 'exit'] },
+              description: 'The commands that ran and their exit status. Every one must be 0.',
+            },
+            url: { type: 'string', description: 'An https link to the evidence, when no command covers it.' },
+          },
+          required: ['revision', 'summary'],
+        },
+      },
+      required: ['ticketId', 'claimId', 'fencingToken', 'evidence'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'lane_availability',
+    title: 'Read lane availability and capacity',
+    description: 'Every lane with its lamp, deck, live claims and capacity, saying which lanes are interactive sessions and which are unattended workers. The chatgpt lane reports pull-only and its own-identity requirement; a closed session is never counted as a running worker. Read only.',
+    inputSchema: { type: 'object', properties: {} },
+    annotations: { readOnlyHint: true },
+  },
+  {
     name: 'whoami',
     title: 'Which board this key reaches',
     description: 'Name the board, the server, the deployment and the tools, so a client can prove its key works.',
@@ -1530,6 +1640,31 @@ async function farmWorldTool(name: string, args: Record<string, unknown>): Promi
   return ok(await loadWorld(db, home.id, playerId))
 }
 
+async function chatgptTool(name: string, args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
+  const L = await import('@/lib/work/chatgpt-lane')
+  if (name === 'lane_availability') return ok({ board: 'council', ...(await L.laneAvailability(db)) })
+  const fence = {
+    ticketId: String(args.ticketId ?? ''), claimId: String(args.claimId ?? ''),
+    fencingToken: typeof args.fencingToken === 'number' ? args.fencingToken : Number.NaN, who,
+  }
+  const r = await (async () => {
+    if (name === 'chatgpt_claim') return L.claimChatgptWork(db, { who, ticketId: typeof args.ticketId === 'string' ? args.ticketId : undefined,
+      by: typeof args.by === 'string' ? args.by : undefined })
+    if (name === 'chatgpt_checkpoint') return L.checkpointChatgptWork(db, { ...fence, summary: String(args.summary ?? ''),
+      revision: typeof args.revision === 'string' ? args.revision : undefined,
+      next: typeof args.next === 'string' ? args.next : undefined, private: args.private === true })
+    if (name === 'chatgpt_context') return L.inheritChatgptContext(db, { who, ticketId: String(args.ticketId ?? '') })
+    if (name === 'chatgpt_renew') return L.renewChatgptWork(db, fence)
+    if (name === 'chatgpt_release') return L.releaseChatgptWork(db, { ...fence, reason: typeof args.reason === 'string' ? args.reason : undefined })
+    if (name === 'chatgpt_complete') return L.completeChatgptWork(db, { ...fence,
+      evidence: (args.evidence && typeof args.evidence === 'object' ? args.evidence : {}) as {
+        revision?: string; summary?: string; url?: string; commands?: { command: string; exit: number }[] } })
+    return null
+  })()
+  if (!r) return bad(`unknown tool: ${name}`)
+  return r.ok ? ok({ board: 'council', ...r }) : bad(r.error)
+}
+
 async function closeTool(args: Record<string, unknown>): Promise<ToolResult> {
   if (typeof args.id !== 'string' || typeof args.result !== 'string') return bad('close_ticket needs id and result')
   const r = await closeTicket(db, args.id, args.result.slice(0, 2000), 'mcp')
@@ -1938,6 +2073,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'put_live_files') return putLiveFiles(args)
   if (name === 'put_content') return putContentTool(args)
   if (name === 'post_ticket') return postTicketTool(args, who)
+  if (name === 'lane_availability' || name.startsWith('chatgpt_')) return chatgptTool(name, args, who)
   if (name === 'read_live_file') return readLiveFileTool(args)
   if (name === 'resolve_reference') return resolveReferenceTool(args)
   if (name === 'list_live_files') {
@@ -1963,6 +2099,10 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       store: 'bars-engine',
       signedInVia: who.via,
       ...(who.via === 'oauth' ? { player: who.playerId, client: who.clientId, scope: who.scope } : {}),
+      // Lane authority is the allowlist, not the client's own name: an OAuth ChatGPT connector that is not on it reads null.
+      workLane: (await import('@/lib/work/chatgpt-lane')).chatgptLaneGrant(who) ? {
+        lane: 'chatgpt', capabilities: (await import('@/lib/work/chatgpt-lane')).CHATGPT_CAPABILITIES,
+      } : null,
       deployment: process.env.VERCEL_DEPLOYMENT_ID ?? null,
       tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(executionGrant(who) ? BOX_TOOLS : [])].map((t) => t.name),
       protocols: [...MODERN_VERSIONS, ...PROTOCOL_VERSIONS],

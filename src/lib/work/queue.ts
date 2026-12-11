@@ -1,5 +1,5 @@
 import type { Prisma, PrismaClient } from '@prisma/client'
-import { DRY_MS, firstLitLane, isLane, LANES, LANE_WORKERS, CAP_LIVE_MS, FREEBB_LANE, CALRUNIAN_LANE, leaseMs, MAX_DRY_MS, routeLane, ticketKind, kindBars } from './lanes'
+import { DRY_MS, firstLitLane, isLane, LANES, LANE_WORKERS, CAP_LIVE_MS, CHATGPT_LANE, FREEBB_LANE, CALRUNIAN_LANE, leaseMs, MAX_DRY_MS, routeLane, ticketKind, kindBars } from './lanes'
 import type { TicketDraft } from './ticket'
 import { writeTicketEdges } from '@/lib/board/edges-write'
 import { CONTRACT_LANES, contractOf, laneTakes, lanesForContract } from './contract'
@@ -26,9 +26,13 @@ export async function laneDepth(db: Db): Promise<Record<string, number>> {
   return Object.fromEntries(rows.map(r => [r.lane, r._count._all]))
 }
 
+/** The result line on a ticket admitted while every lane in its order has its lamp out. */
+export const NO_ELIGIBLE_LANE = 'admission-hold: no eligible lane; every lane in this ticket\'s order has its lamp out. Hold it, or light a lane and unhold it.'
+
 /**
  * Put a ticket in the queue: into the first lane of its order that is lit and under the ceiling, else the
- * lit lane with the shortest deck. A second push of the same answer is a no-op.
+ * lit lane with the shortest deck. When no lane in the order is lit, the ticket rests held with a reason rather than
+ * being placed in an exhausted lane (dispatch-admission-root-cause-001). A second push of the same answer is a no-op.
  */
 export async function pushTicket(db: Db, t: TicketDraft) {
   if (t.sourceKey.startsWith('box-execution:')) throw new Error('Reserved execution source key')
@@ -41,17 +45,21 @@ export async function pushTicket(db: Db, t: TicketDraft) {
   // A ticket whose contract lacks repo, files or done stays in the lanes that can finish it (contract.ts).
   // A ticket that names one lane alone is a steer and stays there (the Freebuff steer, 2026-12-02); its gaps still show in ticket_check.
   t = { ...t, lanes: order.length === 1 ? order : lanesForContract(order, contractOf(t.basis, t.brief)) }
-  const fallbackOrder = t.lanes.length === 1 ? t.lanes : t.lanes.filter(l => l !== FREEBB_LANE)
-  const lane = routeLane(t.lanes, lit, await laneDepth(db), undefined, kind, t.explicitLanes)?.lane ?? firstLitLane(fallbackOrder, dry)
+  const routed = routeLane(t.lanes, lit, await laneDepth(db), undefined, kind, t.explicitLanes)?.lane
+  // A ticket naming one lane alone is a steer or a filing from that environment: it stays there while that lamp is lit.
+  const solo = t.lanes.length === 1 ? firstLitLane(t.lanes, dry) : undefined
+  const lane = routed ?? solo ?? null
+  const admitted = lane !== null
+  const resting = lane ?? t.lanes[t.lanes.length - 1]
   const existing = await db.workTicket.findUnique({ where: { sourceKey: t.sourceKey } })
-  if (existing) return { ticket: existing, created: false }
+  if (existing) return { ticket: existing, created: false, admission: null }
   const ticket = await db.workTicket.create({
-    data: { sourceKey: t.sourceKey, title: t.title, brief: t.brief, basis: t.basis as object, lanes: t.lanes, lane,
-      ...(t.state === 'held' ? { state: 'held' } : {}) },
+    data: { sourceKey: t.sourceKey, title: t.title, brief: t.brief, basis: t.basis as object, lanes: t.lanes, lane: resting,
+      ...(admitted ? (t.state === 'held' ? { state: 'held' } : {}) : { state: 'held', result: NO_ELIGIBLE_LANE }) },
   })
   await writeTicketEdges(db, ticket)
   wakeClaudeAfter(db, ticket, `filed: ${t.sourceKey}`)
-  return { ticket, created: true }
+  return { ticket, created: true, admission: admitted ? null : 'held-no-eligible-lane' as const }
 }
 
 /** A ticket claimed this many times without ever being closed stops coming back: it is held with a reason instead. */
@@ -134,11 +142,15 @@ export async function claimTicket(db: Db, lane: string, by: string, now = new Da
 export async function rehomeIncomplete(db: Db, lane: string): Promise<number> {
   if (!(CONTRACT_LANES as readonly string[]).includes(lane)) return 0
   const ready = await db.workTicket.findMany({ where: { lane, state: 'ready' }, select: { id: true, brief: true, basis: true, lanes: true }, take: 200 })
+  let dry: Set<string> | null = null
   let moved = 0
   for (const t of ready) {
     const c = contractOf(t.basis, t.brief)
     if (laneTakes(lane, c)) continue
-    const lanes = lanesForContract(t.lanes, c)
+    // Never rehome into a dark lane: the ticket would wait there with no claim able to reach it.
+    dry ??= await dryLanes(db)
+    const lanes = lanesForContract(t.lanes, c).filter(l => !dry!.has(l))
+    if (!lanes.length) continue
     await db.workTicket.update({ where: { id: t.id }, data: { lane: lanes[0], lanes } })
     moved++
   }
@@ -153,6 +165,10 @@ export async function unholdTicket(db: Db, id: string) {
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.state !== 'held') return { ok: false as const, status: 409, error: `The ticket is ${t.state}, not held` }
+  // A hold lifts only into a lit lane: readying a ticket in a dark lane put it back where no claim could reach it
+  // (dispatch-admission-root-cause-001 names this bypass beside pushTicket).
+  if ((await dryLanes(db)).has(t.lane))
+    return { ok: false as const, status: 409, error: `The ${t.lane} lane's lamp is out: light it, or steer this ticket to a lit lane, before lifting the hold.` }
   const ticket = await db.workTicket.update({ where: { id }, data: { state: 'ready', attempts: 0, result: null } })
   wakeClaudeAfter(db, ticket, 'unheld')
   return { ok: true as const, ticket }
@@ -190,6 +206,8 @@ export async function retryTicket(db: Db, id: string, aar: string, by: string, n
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.state !== 'failed') return { ok: false as const, status: 409, error: `The ticket is ${t.state}, not failed` }
+  if ((await dryLanes(db)).has(t.lane))
+    return { ok: false as const, status: 409, error: `The ${t.lane} lane's lamp is out: a retry would rest in a lane no claim can reach. Light it, or steer the ticket first.` }
   const basis = (t.basis ?? {}) as Record<string, unknown>
   const attempts = Array.isArray(basis.attempts) ? (basis.attempts as unknown[]) : []
   const past = [...attempts, { at: now.toISOString(), by, aar, failed: t.result ?? null }]
@@ -350,6 +368,9 @@ export async function laneState(db: Db, lanes: readonly string[], now = new Date
       // The lane row's last write (a heartbeat or a lamp change) and its note: how the watchdog sees a silent worker.
       beatAt: beat?.note != null ? beat.updatedAt.toISOString() : null,
       beatNote: beat?.note ?? null,
+      // An interactive lane is worked only while a session is open; it is never counted as an unattended worker.
+      mode: lane === CHATGPT_LANE ? 'interactive' as const : 'unattended' as const,
+      maxWorkers: LANE_WORKERS,
       status: laneStatus(lit, lastClaimAt, now),
     }
   })
