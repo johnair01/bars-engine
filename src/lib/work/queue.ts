@@ -152,9 +152,9 @@ type Move = 'heartbeat' | 'done' | 'release' | 'failed'
 export async function unholdTicket(db: Db, id: string) {
   const t = await db.workTicket.findUnique({ where: { id } })
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
-  if (t.lane === EXECUTION_LANE || (t.lane === 'chatgpt' || t.lane === 'freemilk')) return { ok: false as const, status: 404, error: 'No such ticket' }
+  if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.state !== 'held') return { ok: false as const, status: 409, error: `The ticket is ${t.state}, not held` }
-  const ticket = await db.workTicket.update({ where: { id, lane: t.lane, state: t.state, updatedAt: t.updatedAt }, data: { state: 'ready', attempts: 0, result: null } })
+  const ticket = await db.workTicket.update({ where: { id, lane: t.lane, state: t.state, updatedAt: t.updatedAt }, data: { state: 'ready', attempts: 0, claimedBy: null, leaseUntil: null, result: t.result } })
   wakeClaudeAfter(db, ticket, 'unheld')
   return { ok: true as const, ticket }
 }
@@ -169,7 +169,7 @@ export async function closeTicket(db: Db, id: string, result: string, by: string
   if (!result.trim()) return { ok: false as const, status: 400, error: 'close needs a result: the pull request link, or one line saying no code was needed' }
   const t = await db.workTicket.findUnique({ where: { id } })
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
-  if (t.lane === EXECUTION_LANE || (t.lane === 'chatgpt' || t.lane === 'freemilk')) return { ok: false as const, status: 404, error: 'No such ticket' }
+  if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.state === 'done') return { ok: false as const, status: 409, error: 'The ticket is already done' }
   const pr = result.match(/https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/)
   const basis = { ...((t.basis ?? {}) as object), closed: { by, at: now.toISOString(), from: t.state },
@@ -189,7 +189,7 @@ export async function closeTicket(db: Db, id: string, result: string, by: string
 export async function retryTicket(db: Db, id: string, aar: string, by: string, now = new Date()) {
   const t = await db.workTicket.findUnique({ where: { id } })
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
-  if (t.lane === EXECUTION_LANE || (t.lane === 'chatgpt' || t.lane === 'freemilk')) return { ok: false as const, status: 404, error: 'No such ticket' }
+  if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.state !== 'failed') return { ok: false as const, status: 409, error: `The ticket is ${t.state}, not failed` }
   const basis = (t.basis ?? {}) as Record<string, unknown>
   const attempts = Array.isArray(basis.attempts) ? (basis.attempts as unknown[]) : []
@@ -212,7 +212,7 @@ export async function steerTicket(db: Db, id: string, to: string, by: string, no
   if (to !== 'hold' && !isLane(to)) return { ok: false as const, status: 400, error: `to must be hold or one of ${LANES.join(', ')}` }
   const t = await db.workTicket.findUnique({ where: { id } })
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
-  if (t.lane === EXECUTION_LANE || (t.lane === 'chatgpt' || t.lane === 'freemilk')) return { ok: false as const, status: 404, error: 'No such ticket' }
+  if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.state !== 'ready' && t.state !== 'held') return { ok: false as const, status: 409, error: `The ticket is ${t.state}; only a ready or held ticket can be steered` }
   // A steer into a lane whose lamp is out parks the ticket for the whole dry window (five hours, or the gate he set by
   // hand) with nothing said: setLaneDry moves only the tickets already there (2026-12-02, hole 7).
@@ -222,7 +222,7 @@ export async function steerTicket(db: Db, id: string, to: string, by: string, no
   // Calrunian receives work only when named alone (routeLane's solo rule), so a steer to it makes it the only lane.
   const data: Prisma.WorkTicketUpdateInput = to === 'hold'
     ? { state: 'held', claimedBy: null, leaseUntil: null, basis }
-    : { state: 'ready', lane: to, lanes: to === CALRUNIAN_LANE ? [to] : [to, ...t.lanes.filter(l => l !== to)], claimedBy: null, leaseUntil: null, basis }
+    : { state: 'ready', lane: to, lanes: [CALRUNIAN_LANE, 'chatgpt', 'freemilk'].includes(to) ? [to] : [to, ...t.lanes.filter(l => l !== to)], claimedBy: null, leaseUntil: null, basis }
   const ticket = await db.workTicket.update({ where: { id, lane: t.lane, state: t.state, updatedAt: t.updatedAt }, data })
   wakeClaudeAfter(db, ticket, `steered to ${to}`)
   return { ok: true as const, ticket }
@@ -279,7 +279,7 @@ export async function moveTicket(db: Db, id: string, lane: string | null, move: 
  */
 export async function setLaneDry(db: Db, lane: string, dry: boolean, note: string | null, now = new Date(),
                                  until: Date | null = null) {
-  if (lane === EXECUTION_LANE || (lane === 'chatgpt' || lane === 'freemilk')) throw new Error('Use execution-specific lane controls')
+  if (lane === EXECUTION_LANE) throw new Error('Use execution-specific lane controls')
   // The renewal gate: when the lamp comes back on. Default five hours; he can name the hour instead, so a lane whose
   // usage is out overnight stays out until the morning rather than relighting at 3 a.m. and filling again.
   const dryUntil = !dry ? null
@@ -291,7 +291,7 @@ export async function setLaneDry(db: Db, lane: string, dry: boolean, note: strin
   const ready = await db.workTicket.findMany({ where: { lane, state: 'ready' }, select: { id: true, lanes: true } })
   let moved = 0
   for (const t of ready) {
-    const after = t.lanes.slice(t.lanes.indexOf(lane) + 1).filter(l => isLane(l) && !out.has(l) && l !== FREEBB_LANE)
+    const after = t.lanes.slice(t.lanes.indexOf(lane) + 1).filter(l => isLane(l) && !out.has(l) && l !== FREEBB_LANE && l !== 'chatgpt' && l !== 'freemilk')
     if (!after.length) continue
     const changed = await db.workTicket.updateMany({ where: { id: t.id, lane, state: 'ready' }, data: { lane: after[0] } })
     moved += changed.count
@@ -329,13 +329,13 @@ export function laneStatus(lit: boolean, lastClaimAt: Date | null, now = new Dat
 /** Each lane as the board draws it: lamp lit or out, and the height of its deck (ready) and crew's hands (claimed). */
 export async function laneState(db: Db, lanes: readonly string[], now = new Date()) {
   const out = await dryLanes(db, now)
-  const counts = await db.workTicket.groupBy({ by: ['lane', 'state'], where: { lane: { notIn: [EXECUTION_LANE, 'chatgpt', 'freemilk'] }, state: { in: ['ready', 'claimed'] } },
+  const counts = await db.workTicket.groupBy({ by: ['lane', 'state'], where: { lane: { notIn: [EXECUTION_LANE] }, state: { in: ['ready', 'claimed'] } },
     _count: { _all: true } })
   // A ticket with a claimant has been taken by someone; its updatedAt moves on claim, heartbeat and done.
   const since = new Date(now.getTime() - LIVE_MS)
-  const touched = await db.workTicket.groupBy({ by: ['lane'], where: { lane: { notIn: [EXECUTION_LANE, 'chatgpt', 'freemilk'] }, claimedBy: { not: null } },
+  const touched = await db.workTicket.groupBy({ by: ['lane'], where: { lane: { notIn: [EXECUTION_LANE] }, claimedBy: { not: null } },
     _max: { updatedAt: true } })
-  const recent = await db.workTicket.groupBy({ by: ['lane'], where: { lane: { notIn: [EXECUTION_LANE, 'chatgpt', 'freemilk'] }, claimedBy: { not: null }, updatedAt: { gte: since } },
+  const recent = await db.workTicket.groupBy({ by: ['lane'], where: { lane: { notIn: [EXECUTION_LANE] }, claimedBy: { not: null }, updatedAt: { gte: since } },
     _count: { _all: true } })
   const rows = await db.workLane.findMany({ select: { lane: true, note: true, updatedAt: true } })
   return lanes.filter(lane => lane !== EXECUTION_LANE).map(lane => {
