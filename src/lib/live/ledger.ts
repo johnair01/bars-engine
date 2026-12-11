@@ -189,7 +189,7 @@ export async function ownerState(d: Deps, room: string, who: Who) {
 
 export type CatalogItem = {
   id: string; ref: string; kind: string; label: string; scope: Scope; revisions: number; qualification: unknown; drive: boolean
-  pinned: boolean; shared: boolean; uses: string[]; usedBy: string[]; inRooms: string[]; pinnedIn: string[]
+  preview: VisitorEntry['preview']; pinned: boolean; shared: boolean; uses: string[]; usedBy: string[]; inRooms: string[]; pinnedIn: string[]
 }
 /**
  * Owner only. Every asset kind, the room's pins first, then what the room's composition already loads, then the rest
@@ -220,6 +220,7 @@ export async function catalog(d: Deps, room: string, who: Who, f: { scope?: stri
     const scope: Scope = pinIds.has(a.id) ? 'room' : envIds.has(a.id) ? 'environment' : 'foundry'
     const pin = pinIds.get(a.id)
     return { id: a.id, ref: x.ref, kind: a.kind, label: a.label, scope, revisions: a.revisions.length, qualification: x.qualification, drive: x.drive,
+      preview: (() => { const rev = a.revisions.find(r => r.sha === a.current); if (rev?.spec?.previewFileId && !rev.path) return { type: 'image' as const, url: `/api/ledger/${encodeURIComponent(room)}?owner-preview=${encodeURIComponent(x.ref)}` }; return visitorEntry(reg, { ref: x.ref, shared: false })?.preview ?? null })(),
       pinned: !!pin, shared: !!pin?.shared, uses: depsOf(a), usedBy: usedBy.get(a.id) ?? [], inRooms: rooms.filter(r => r.ids.has(a.id)).map(r => r.room),
       pinnedIn: pinnedElsewhere.get(a.id) ?? [] }
   }).filter(i => !f.scope || i.scope === f.scope).sort((a, b) => rank[a.scope] - rank[b.scope] || a.label.localeCompare(b.label))
