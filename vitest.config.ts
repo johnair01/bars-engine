@@ -162,7 +162,7 @@ export default defineConfig({
       'src/app/board/__tests__/serve.test.ts',
       'src/app/board/__tests__/part.test.ts',
       'src/app/board/__tests__/art.test.ts',
-      'src/app/live/__tests__/live.test.ts', 'src/lib/live/__tests__/asset-foundry.test.ts', 'src/lib/live/__tests__/worldsmith.test.ts',
+      'src/app/live/__tests__/live.test.ts', 'src/lib/live/__tests__/asset-foundry.test.ts', 'src/lib/live/__tests__/worldsmith.test.ts', 'src/lib/live/__tests__/ledger.test.ts',
       'src/app/board/data.js/__tests__/route.test.ts',
       'src/lib/board/__tests__/content-store.test.ts',
       'src/lib/board/__tests__/store.test.ts', 'src/lib/board/__tests__/board-data-cache.test.ts',
