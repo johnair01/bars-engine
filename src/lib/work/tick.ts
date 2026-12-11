@@ -192,9 +192,9 @@ export async function tick(db: PrismaClient, opts: { now?: Date; dry?: boolean }
   const cooldownOpen = !!lock?.dryUntil && lock.dryUntil > now
   // Backstop for the save wake: the box curls this tick, and a Claude ticket that has waited 20 minutes starts one session.
   let woke: string | undefined
-  if (ready > 0 && !opts.dry) {
+  if (ready > 0 && !opts.dry && !out.has(TICK_LANE)) {
     const oldest = await db.workTicket.findFirst({ where: { lane: TICK_LANE, state: 'ready' }, orderBy: { createdAt: 'asc' }, select: { createdAt: true } })
-    if (shouldWake({ oldestReadyAt: oldest?.createdAt ?? null, now, dry: !!opts.dry }) && await openWakeWindow(db, now, TICK_WAKE_QUIET_MS, TICK_WAKE_LANE)) {
+    if (shouldWake({ oldestReadyAt: oldest?.createdAt ?? null, now, dry: !!opts.dry || out.has(TICK_LANE) }) && await openWakeWindow(db, now, TICK_WAKE_QUIET_MS, TICK_WAKE_LANE)) {
       woke = await wakePickup(`${ready} Claude ticket(s) ready more than 20 minutes (tick backstop)`)
     }
   }
