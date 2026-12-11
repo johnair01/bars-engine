@@ -15,9 +15,10 @@ export interface ClaimedTicket {
 }
 
 /** The lanes whose lamp is out now. A dry mark past its dryUntil has lapsed and counts as lit. */
-export async function dryLanes(db: Db, now = new Date()): Promise<Set<string>> {
+export async function dryLanes(db: Db, _now = new Date()): Promise<Set<string>> {
   const rows = await db.workLane.findMany({ where: { dry: true } })
-  return new Set(rows.filter(r => !r.dryUntil || r.dryUntil > now).map(r => r.lane))
+  // Renewal time is a prompt to verify capacity, not proof of restored usage.
+  return new Set(rows.map(r => r.lane))
 }
 
 /** Ready plus claimed, per lane: the number a ceiling is measured against, so a lane holding a crew's hands counts as full. */
@@ -42,15 +43,19 @@ export async function pushTicket(db: Db, t: TicketDraft) {
   // A ticket that names one lane alone is a steer and stays there (the Freebuff steer, 2026-12-02); its gaps still show in ticket_check.
   t = { ...t, lanes: order.length === 1 ? order : lanesForContract(order, contractOf(t.basis, t.brief)) }
   const fallbackOrder = t.lanes.length === 1 ? t.lanes : t.lanes.filter(l => l !== FREEBB_LANE)
-  const lane = routeLane(t.lanes, lit, await laneDepth(db), undefined, kind, t.explicitLanes)?.lane ?? firstLitLane(fallbackOrder, dry)
+  const route = routeLane(t.lanes, lit, await laneDepth(db), undefined, kind, t.explicitLanes)
+  // A held ticket retains its preferred lane for display, not as an executable assignment.
+  const lane = route?.lane ?? fallbackOrder[0] ?? t.lanes[0]
+  const admission = !route ? { code: 'NO_ELIGIBLE_LANE', requested: t.lanes, dry: [...dry] } : null
   const existing = await db.workTicket.findUnique({ where: { sourceKey: t.sourceKey } })
   if (existing) return { ticket: existing, created: false }
   const ticket = await db.workTicket.create({
     data: { sourceKey: t.sourceKey, title: t.title, brief: t.brief, basis: t.basis as object, lanes: t.lanes, lane,
-      ...(t.state === 'held' ? { state: 'held' } : {}) },
+      ...(t.state === 'held' || admission ? { state: 'held' } : {}),
+      ...(admission ? { result: JSON.stringify(admission) } : {}) },
   })
   await writeTicketEdges(db, ticket)
-  wakeClaudeAfter(db, ticket, `filed: ${t.sourceKey}`)
+  if (ticket.state === 'ready') wakeClaudeAfter(db, ticket, `filed: ${t.sourceKey}`)
   return { ticket, created: true }
 }
 
@@ -105,6 +110,7 @@ export async function returnLapsed(db: Db, now = new Date()): Promise<number> {
 export async function claimTicket(db: Db, lane: string, by: string, now = new Date(), id?: string): Promise<ClaimedTicket | null> {
   if (lane === EXECUTION_LANE) throw new Error('Use execution-specific claim')
   await returnLapsed(db, now)
+  if ((await dryLanes(db, now)).has(lane)) return null
   await rehomeIncomplete(db, lane)
   // A lane holds at most LANE_WORKERS live claims; the settle pass claims only to close, so it is not counted out.
   if (by !== 'settle') {
@@ -139,7 +145,9 @@ export async function rehomeIncomplete(db: Db, lane: string): Promise<number> {
     const c = contractOf(t.basis, t.brief)
     if (laneTakes(lane, c)) continue
     const lanes = lanesForContract(t.lanes, c)
-    await db.workTicket.update({ where: { id: t.id }, data: { lane: lanes[0], lanes } })
+    const dry = await dryLanes(db)
+    const target = lanes.find(l => !dry.has(l))
+    await db.workTicket.update({ where: { id: t.id }, data: target ? { lane: target, lanes } : { state: 'held', result: JSON.stringify({ code: 'NO_ELIGIBLE_LANE', requested: lanes }) } })
     moved++
   }
   return moved
@@ -153,6 +161,7 @@ export async function unholdTicket(db: Db, id: string) {
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.state !== 'held') return { ok: false as const, status: 409, error: `The ticket is ${t.state}, not held` }
+  if ((await dryLanes(db)).has(t.lane)) return { ok: false as const, status: 409, error: 'Lane unavailable; steer to an eligible lane' }
   const ticket = await db.workTicket.update({ where: { id }, data: { state: 'ready', attempts: 0, result: null } })
   wakeClaudeAfter(db, ticket, 'unheld')
   return { ok: true as const, ticket }
@@ -190,6 +199,7 @@ export async function retryTicket(db: Db, id: string, aar: string, by: string, n
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.state !== 'failed') return { ok: false as const, status: 409, error: `The ticket is ${t.state}, not failed` }
+  if ((await dryLanes(db, now)).has(t.lane)) return { ok: false as const, status: 409, error: 'Lane unavailable; retry after verified renewal' }
   const basis = (t.basis ?? {}) as Record<string, unknown>
   const attempts = Array.isArray(basis.attempts) ? (basis.attempts as unknown[]) : []
   const past = [...attempts, { at: now.toISOString(), by, aar, failed: t.result ?? null }]
