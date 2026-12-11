@@ -16,7 +16,7 @@ import { putLiveFile, readLiveFile, readLiveRevision } from '@/lib/live/store'
 export const REGISTRY_PATH = 'asset-foundry/registry.json'
 export const REGISTRY_SCHEMA = 'uaf-registry-0.1'
 export const KINDS = ['character', 'glb', 'identity', 'object', 'architecture', 'building', 'material', 'texture', 'animation', 'rig',
-  'head', 'hair', 'spirit', 'vegetation', 'ui', 'audio', 'voice', 'code', 'data', 'recipe', 'variation'] as const
+  'head', 'hair', 'spirit', 'vegetation', 'ui', 'audio', 'voice', 'code', 'data', 'recipe', 'variation', 'concept', 'bar'] as const
 const ID = /^[a-z0-9][a-z0-9._-]{1,79}$/
 const SHA = /^[0-9a-f]{64}$/
 const REF = /^uaf:([a-z0-9][a-z0-9._-]*)@([0-9a-f]{64})$/
