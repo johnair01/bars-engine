@@ -27,6 +27,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { characterRigRefusal } from '@/lib/board/character-rig'
 import { executionGrant, executionTool } from '@/lib/work/execution-access'
+import { nativeWorkerGrant } from '@/lib/work/native-worker-grant'
+import { nativeWorkerClaim } from '@/lib/work/native-worker-claim'
+import { nativeWorkerMove } from '@/lib/work/native-worker-fence'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
 import { oauthConfigured, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
@@ -136,6 +139,10 @@ const ROW_DATA = {
   additionalProperties: true,
 }
 
+const NATIVE_TOOLS = [
+  {name:'native_claim',description:'Claim an explicitly assigned native worker ticket by ID.',inputSchema:{type:'object',additionalProperties:false,properties:{id:{type:'string'}},required:['id']},annotations:{readOnlyHint:false}},
+  {name:'native_move',description:'Renew, complete or hold your exact claim attempt.',inputSchema:{type:'object',additionalProperties:false,properties:{id:{type:'string'},attempt:{type:'integer'},move:{type:'string',enum:['heartbeat','done','release']},result:{type:'string'}},required:['id','attempt','move']},annotations:{readOnlyHint:false}},
+]
 const BOX_TOOLS = [
   {name:'box_capabilities',description:'Read approved Box execution capabilities.',inputSchema:{type:'object',properties:{}},annotations:{readOnlyHint:true}},
   {name:'box_exec',description:'Submit an approved exact-revision isolated job: Python argv, or a registered job name (see box_capabilities) with a commit and idempotency key.',inputSchema:{type:'object',additionalProperties:false,properties:{job:{type:'string'},repository:{type:'string'},commit:{type:'string'},profile:{type:'string'},argv:{type:'array',items:{type:'string'}},cwd:{type:'string'},timeout:{type:'integer'},idempotencyKey:{type:'string'}},required:['commit','idempotencyKey']},annotations:{readOnlyHint:false}},
@@ -1817,6 +1824,15 @@ const LEGACY_TOOL_NAMES: Record<string, string> = {
 
 async function callTool(rawName: string, args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const name = LEGACY_TOOL_NAMES[rawName] ?? rawName
+  if (NATIVE_TOOLS.some(t=>t.name===name)) {
+    if (!nativeWorkerGrant(who) || typeof args.id !== 'string' || !args.id.trim()) return bad('Native worker request refused')
+    try {
+      if (name === 'native_claim') return ok(await nativeWorkerClaim(db,who,args.id))
+      const move = args.move
+      if (typeof args.attempt !== 'number' || (move !== 'heartbeat' && move !== 'done' && move !== 'release')) return bad('Invalid native move')
+      return ok(await nativeWorkerMove(db,who,args.id,args.attempt,move,typeof args.result === 'string' ? args.result : ''))
+    } catch { return bad('Native worker request refused') }
+  }
   if (BOX_TOOLS.some(t=>t.name===name)) {
     try { return ok(await executionTool(db,who,name,args)) } catch { return bad('Execution request refused') }
   }
@@ -1961,7 +1977,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       signedInVia: who.via,
       ...(who.via === 'oauth' ? { player: who.playerId, client: who.clientId, scope: who.scope } : {}),
       deployment: process.env.VERCEL_DEPLOYMENT_ID ?? null,
-      tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(executionGrant(who) ? BOX_TOOLS : [])].map((t) => t.name),
+      tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(executionGrant(who) ? BOX_TOOLS : []), ...(nativeWorkerGrant(who) ? NATIVE_TOOLS : [])].map((t) => t.name),
       protocols: [...MODERN_VERSIONS, ...PROTOCOL_VERSIONS],
       skills: [...SERVED],
     })
@@ -2069,7 +2085,7 @@ export async function POST(req: NextRequest) {
     case 'ping': // removed in 2026-07-28; kept for older clients
       return rpcResult(id, {})
     case 'tools/list':
-      return rpcResult(id, { tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(executionGrant(who) ? BOX_TOOLS : [])], cacheScope: 'private', ttlMs: 0 })
+      return rpcResult(id, { tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(executionGrant(who) ? BOX_TOOLS : []), ...(nativeWorkerGrant(who) ? NATIVE_TOOLS : [])], cacheScope: 'private', ttlMs: 0 })
     case 'tools/call': {
       const rawName = params.name
       const name = typeof rawName === 'string' ? rawName : ''
