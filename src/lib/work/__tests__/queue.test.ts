@@ -39,6 +39,19 @@ function fakeDb(tickets: Record<string, unknown>[], lanes: { lane: string; dry: 
 const draft = { sourceKey: 'council/questions/a@A', title: 't', brief: 'b', basis: { rows: [], answer: 'A', label: 'A', steer: '', savedAt: '' }, lanes: ['claude', 'freebuff'] as ('claude' | 'freebuff')[] }
 
 describe('the queue', () => {
+  it('holds an explicitly requested exhausted lane rather than assigning ready work', async () => {
+    const tickets: Record<string, unknown>[] = []
+    const db = fakeDb(tickets, [{ lane: 'claude', dry: true, dryUntil: null }])
+    const request = { ...draft, lanes: ['claude' as const], explicitLanes: true }
+    const r = await pushTicket(db, request)
+    expect(r.ticket).toMatchObject({ state: 'held', lane: 'claude' })
+    expect(JSON.parse(String(r.ticket.result))).toMatchObject({ code: 'NO_ELIGIBLE_LANE' })
+    expect((await pushTicket(db, request)).created).toBe(false)
+    expect(tickets).toHaveLength(1)
+    expect(await unholdTicket(db, r.ticket.id)).toMatchObject({ ok: false, status: 409 })
+    expect(await claimTicket(db, 'claude', 'test')).toBeNull()
+  })
+
   it('pushes into the first lit lane, once per answer, and never into Freebuff by itself', async () => {
     const tickets: Record<string, unknown>[] = []
     // Freebuff left the default order on 2026-12-02: its work is pulled only from that environment, so a save in
