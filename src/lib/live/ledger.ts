@@ -19,7 +19,7 @@
  * unsharing or unpinning hides an entry before the next publish, and a rollback never revives a revoked entry.
  */
 import { randomUUID } from 'node:crypto'
-import { listAssets, parseRef, readRegistry, resolveRef, type Asset, type Registry, type Revision } from '@/lib/live/asset-foundry'
+import { listAssets, parseRef, readRegistry, resolveRef, REGISTRY_SCHEMA, type Asset, type Registry, type Revision } from '@/lib/live/asset-foundry'
 import { refsIn } from '@/lib/live/environments'
 import { liveManifest, listKitFiles, putKitFile, readKitFile, readLiveFile, revertKitFile } from '@/lib/live/store'
 import { envError, capabilityOf, type Who } from '@/lib/live/worldsmith'
@@ -85,7 +85,16 @@ export function liveDeps(): Deps {
       },
       async revert(path, sha, by) { const r = await revertKitFile(path, sha, by); return { sha: r.sha } },
     },
-    registry: async () => (await readRegistry()).registry,
+    registry: async () => {
+      const publicRegistry = (await readRegistry()).registry
+      const held = await readKitFile('foundry-ledger/private-registry.json')
+      if (!held) return publicRegistry
+      const privateRegistry = JSON.parse(await new Response(held.body).text()) as Registry
+      if (privateRegistry.schema !== REGISTRY_SCHEMA) throw new Error('Invalid private registry schema')
+      const ids = new Set(publicRegistry.assets.map(a => a.id))
+      if (privateRegistry.assets.some(a => ids.has(a.id))) throw new Error('Private registry overlaps public registry')
+      return { ...publicRegistry, assets: [...publicRegistry.assets, ...privateRegistry.assets] }
+    },
     async composition(room) {
       const f = await readLiveFile(`${room}/composition.json`)
       return f ? (JSON.parse(await new Response(f.body).text()) as Record<string, unknown>) : null
