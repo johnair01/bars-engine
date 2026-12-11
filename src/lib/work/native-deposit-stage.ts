@@ -1,7 +1,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { nativeWorkerGrant } from './native-worker-grant'
 import { nativeDepositPlan } from './native-deposit-plan'
-import { storeObject } from '@/lib/board/content-store'
+import { backend } from '@/lib/board/content-store'
 type Db=PrismaClient|Prisma.TransactionClient
 export async function stageNativeDeposit(db:Db,who:Parameters<typeof nativeWorkerGrant>[0],id:string,attempt:number,files:{path:string;bytes:Uint8Array}[]) {
  const grant=nativeWorkerGrant(who)
@@ -13,9 +13,10 @@ export async function stageNativeDeposit(db:Db,who:Parameters<typeof nativeWorke
  const snapshot=files.map(f=>({path:f.path,bytes:new Uint8Array(f.bytes)}))
  const plan=nativeDepositPlan(basis.artifactContract,id,attempt,snapshot)
  if(!plan)return null
+ const store=backend();if(!store)return null
  for(const f of snapshot){
   const entry=plan.entries.find(e=>e.path===f.path)!
-  await storeObject(entry.sha256,f.bytes,'application/octet-stream')
+  await store.write('native-stage/'+entry.sha256,f.bytes,'application/octet-stream')
  }
  const changed=await db.workTicket.updateMany({where:{...fence,leaseUntil:{gt:new Date()},updatedAt:t.updatedAt},data:{basis:{...basis,nativeDeposit:plan} as Prisma.InputJsonValue}})
  return changed.count===1?plan:null
