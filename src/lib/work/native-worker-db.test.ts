@@ -2,6 +2,8 @@ import { PrismaClient } from '@prisma/client'
 import { createHash, randomUUID } from 'node:crypto'
 import { expect, it, vi } from 'vitest'
 import { admitNativePilot } from './native-worker-admission'
+import { readLiveRevision } from '@/lib/live/store'
+vi.mock('@/lib/live/store',()=>({MAX_FILE_BYTES:3*1024*1024,readLiveRevision:vi.fn()}))
 import { nativeWorkerClaim } from './native-worker-claim'
 import { nativeWorkerMove } from './native-worker-fence'
 it('allows exactly one concurrent claim and refuses stale completion',async()=>{
@@ -17,9 +19,18 @@ it('allows exactly one concurrent claim and refuses stale completion',async()=>{
  try {
  await db.workTicket.create({data:{id,sourceKey:id,title:'Trial',brief:'Trial',basis:{contract:{repo:'fixture/repo',files:['README.md'],done:'receipt',goal:'test claim'}},lanes:['claude'],lane:'claude'}})
  expect(await admitNativePilot(db,'wrong-id')).toEqual({ok:false})
+ const bytes=new TextEncoder().encode('pilot artifact')
+ const sha256=createHash('sha256').update(bytes).digest('hex')
+ await db.workTicket.update({where:{id},data:{basis:{artifactContract:{version:1,inputs:[{kind:'live',path:'fixture/input.js',sha256}],output:{kind:'isolated-live',namespace:'portable-trial'},goal:'trial',done:'receipt'}}}})
+ vi.mocked(readLiveRevision).mockResolvedValue(null)
+ expect(await admitNativePilot(db,id)).toEqual({ok:false})
+ expect((await db.workTicket.findUniqueOrThrow({where:{id}})).lane).toBe('claude')
+ vi.mocked(readLiveRevision).mockImplementation(async()=>({body:new ReadableStream({start(c){c.enqueue(bytes);c.close()}}),entry:{sha:sha256,type:'text/plain',size:bytes.length,at:''}}))
  const admissions=await Promise.all([admitNativePilot(db,id),admitNativePilot(db,id)])
  expect(admissions.filter(x=>x.ok)).toHaveLength(1)
  expect(await db.workTicket.count({where:{id}})).toBe(1)
+ vi.mocked(readLiveRevision).mockResolvedValueOnce(null)
+ expect(await nativeWorkerClaim(db,who,id)).toBeNull()
  const claims=await Promise.all([nativeWorkerClaim(db,who,id),nativeWorkerClaim(db,who,id)])
  expect(claims.filter(Boolean)).toHaveLength(1)
  const winner=claims.find(x=>x)!
