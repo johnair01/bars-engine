@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const bytes = new TextEncoder().encode('export const x = 1\n')
 vi.mock('server-only', () => ({}))
@@ -6,9 +6,11 @@ vi.mock('@/lib/live/store', () => ({
   readLiveFile: vi.fn(async (key: string) => key === 'g/a.js' ? { body: new Response(bytes).body, entry: { sha: 'x', type: 'text/javascript', size: bytes.length, at: '' } } : null),
   readLiveRevision: vi.fn(async () => null),
   putLiveFile: vi.fn(),
+  StaleWriteError: class StaleWriteError extends Error {},
 }))
 
-import { canon, liveKey, listAssets, planRegistration, resolveRef, sha256, specSha, type Registry } from '@/lib/live/asset-foundry'
+import { putLiveFile, readLiveFile } from '@/lib/live/store'
+import { canon, liveKey, listAssets, planRegistration, registerAsset, REGISTRY_PATH, resolveRef, sha256, specSha, type Registry } from '@/lib/live/asset-foundry'
 
 const empty: Registry = { schema: 'uaf-registry-0.1', assets: [] }
 
@@ -56,5 +58,51 @@ describe('Environment Kernel instantiation', () => {
     const { refsIn } = await import('@/lib/live/environments')
     const r = 'uaf:a@' + 'a'.repeat(64)
     expect(refsIn({ map: { ground: { material: r } }, npcs: [{ body: r, story: { story: 'x' } }], n: 3 })).toEqual([r, r])
+  })
+})
+
+describe('registerAsset under concurrent writers', () => {
+  const regBytes = (r: Registry) => new TextEncoder().encode(JSON.stringify(r))
+  const asRegistry = (sha: string, r: Registry) => ({ body: new Response(regBytes(r)).body, entry: { sha, type: 'application/json', size: 1, at: '' } })
+  const queue: [string, Registry][] = []
+  const reg = (sha: string, r: Registry = empty) => { queue.push([sha, r]) }
+  beforeEach(() => {
+    queue.length = 0
+    const orig = vi.mocked(readLiveFile).getMockImplementation()!
+    vi.mocked(readLiveFile).mockImplementation(async (k: string) => {
+      if (k !== REGISTRY_PATH) return orig(k)
+      const [sha, r] = queue.length > 1 ? queue.shift()! : queue[0]
+      return asRegistry(sha, r) as never
+    })
+  })
+
+  it('writes against the sha it read', async () => {
+    vi.mocked(putLiveFile).mockClear()
+    reg('s1')
+    vi.mocked(putLiveFile).mockResolvedValueOnce({ sha: 's2', previous: 's1' } as never)
+    await registerAsset({ id: 'code-a', kind: 'code', label: 'A', path: '/live/g/a.js' }, 't')
+    expect(vi.mocked(putLiveFile).mock.calls[0][3]).toBe('s1')
+  })
+
+  it('on a stale refusal re-reads, plans against the newer registry, and keeps the other writer\'s asset', async () => {
+    const { StaleWriteError } = await import('@/lib/live/store')
+    vi.mocked(putLiveFile).mockClear()
+    const other = (await planRegistration(empty, { id: 'code-other', kind: 'code', label: 'O', path: '/live/g/a.js' }, 't')).registry
+    reg('s1')
+    reg('s2', other)
+    vi.mocked(putLiveFile).mockRejectedValueOnce(new StaleWriteError('x', null, null) as never).mockResolvedValueOnce({ sha: 's3', previous: 's2' } as never)
+    await registerAsset({ id: 'code-mine', kind: 'code', label: 'M', path: '/live/g/a.js' }, 't')
+    const calls = vi.mocked(putLiveFile).mock.calls
+    expect(calls.map(c => c[3])).toEqual(['s1', 's2'])
+    const written = JSON.parse(new TextDecoder().decode(calls[1][1])) as Registry
+    expect(written.assets.map(a => a.id).sort()).toEqual(['code-mine', 'code-other'])
+  })
+
+  it('gives up after one retry', async () => {
+    const { StaleWriteError } = await import('@/lib/live/store')
+    reg('s1'); reg('s2')
+    vi.mocked(putLiveFile).mockRejectedValue(new StaleWriteError('x', null, null) as never)
+    await expect(registerAsset({ id: 'code-z', kind: 'code', label: 'Z', path: '/live/g/a.js' }, 't')).rejects.toThrow()
+    vi.mocked(putLiveFile).mockReset()
   })
 })
