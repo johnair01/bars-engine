@@ -135,6 +135,11 @@ export function validateManifest(manifest) {
     if (journey.evidence !== undefined && typeof journey.evidence !== 'boolean') add(`${where}.evidence, when given, must be true or false`)
 
     if (!Array.isArray(journey.steps) || journey.steps.length === 0) { add(`${where}.steps must be a non-empty list`); return }
+    if (anonymous) {
+      const camera = journey.steps.filter(s => s && ['shot','cameraDrag','cameraZoom'].includes(s.kind)).map(s => s.kind === 'shot' ? s.label : s.kind)
+      if (JSON.stringify(camera) !== JSON.stringify(['front','cameraDrag','side','cameraZoom','detail'])) add(`${where}: required front/drag/side/zoom/detail sequence`)
+      if (journey.viewport !== 'mobile' || journey.evidence !== false) add(`${where}: spatial profile requires mobile viewport and exactly three explicit shots`)
+    }
     if (journey.steps.length > LIMITS.stepsPerJourney) add(`${where}.steps carries ${journey.steps.length}; the limit is ${LIMITS.stepsPerJourney}`)
     assertions += journey.steps.length
 
