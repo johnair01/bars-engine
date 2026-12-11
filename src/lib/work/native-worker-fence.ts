@@ -9,7 +9,7 @@ export async function nativeWorkerMove(db: Db, who: Principal, id: string, attem
   if (!['heartbeat','done','release'].includes(move)) throw new Error('Invalid move')
   if (move !== 'heartbeat' && !result.trim()) throw new Error('Receipt or checkpoint required')
   const data: Prisma.WorkTicketUpdateManyMutationInput = move === 'heartbeat'
-    ? {leaseUntil:new Date(now.getTime()+300000)}
+    ? {leaseUntil:new Date(now.getTime()+4*60*60*1000)}
     : move === 'done'
       ? {state:'done',result,doneAt:now,leaseUntil:null}
       : {state:'held',result,claimedBy:null,leaseUntil:null}
