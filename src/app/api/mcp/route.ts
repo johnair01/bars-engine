@@ -141,7 +141,7 @@ const ROW_DATA = {
 }
 
 const NATIVE_TOOLS = [
-  {name:'native_claim',description:'Claim an explicitly assigned native worker ticket by ID.',inputSchema:{type:'object',additionalProperties:false,properties:{id:{type:'string'}},required:['id']},annotations:{readOnlyHint:false}},
+  {name:'native_claim',description:'Claim your oldest assigned native ticket, or specify its ID.',inputSchema:{type:'object',additionalProperties:false,properties:{id:{type:'string'}}},annotations:{readOnlyHint:false}},
   {name:'native_move',description:'Renew, complete or hold your exact claim attempt.',inputSchema:{type:'object',additionalProperties:false,properties:{id:{type:'string'},attempt:{type:'integer'},move:{type:'string',enum:['heartbeat','done','release']},result:{type:'string'}},required:['id','attempt','move']},annotations:{readOnlyHint:false}},
 ]
 const BOX_TOOLS = [
@@ -1827,12 +1827,12 @@ const LEGACY_TOOL_NAMES: Record<string, string> = {
 async function callTool(rawName: string, args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const name = LEGACY_TOOL_NAMES[rawName] ?? rawName
   if (NATIVE_TOOLS.some(t=>t.name===name)) {
-    if (!nativeWorkerGrant(who) || typeof args.id !== 'string' || !args.id.trim()) return bad('Native worker request refused')
+    if (!nativeWorkerGrant(who) || (name !== 'native_claim' && (typeof args.id !== 'string' || !args.id.trim()))) return bad('Native worker request refused')
     try {
-      if (name === 'native_claim') return ok(await nativeWorkerClaim(db,who,args.id))
+      if (name === 'native_claim') return ok(await nativeWorkerClaim(db,who,typeof args.id === 'string' ? args.id : undefined))
       const move = args.move
       if (typeof args.attempt !== 'number' || (move !== 'heartbeat' && move !== 'done' && move !== 'release')) return bad('Invalid native move')
-      return ok(await nativeWorkerMove(db,who,args.id,args.attempt,move,typeof args.result === 'string' ? args.result : ''))
+      return ok(await nativeWorkerMove(db,who,String(args.id),args.attempt,move,typeof args.result === 'string' ? args.result : ''))
     } catch { return bad('Native worker request refused') }
   }
   if (BOX_TOOLS.some(t=>t.name===name)) {
