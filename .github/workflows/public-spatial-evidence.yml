@@ -17,7 +17,7 @@ jobs:
           node-version: '22'
       - run: node --test tools/foundry/ops/lib/public-spatial.test.mjs
       - run: npm ci
-      - run: npm install --no-save --package-lock=false playwright@1.61.1
+      - run: npm install --no-save --package-lock=false playwright@1.51.1
       - run: node --input-type=module -e "await import('playwright')"
       - run: npx playwright install --with-deps chromium
       - name: Prepare exact-revision control manifest
