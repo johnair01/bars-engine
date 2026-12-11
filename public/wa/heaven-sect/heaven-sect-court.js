@@ -402,4 +402,131 @@ WA.onInit().then(async () => {
       WA.ui.banner.closeBanner().catch(() => {});
     });
   }
+  // ---- the first-hour path (Wendell, 2026-12-11: "a working introductory story graph ... so that new players have a
+  // full loop of things they can do") ----
+  // The graph lives in bars-engine (src/lib/wa/first-hour.ts, GET /api/wa/first-hour): arrive, hear Master Yun, light a
+  // banner, take the Shaman Elder's quest, try it and write what changed (kept as a BAR), plant a BAR in the Community
+  // Garden, then the Mission Board or the Village Teacher and Forest Spirit. This script only tells the player where
+  // they stand and opens the panels that already exist; it never moves anyone, and every step can be skipped.
+  // Lines are agent drafts, like the givers' (placeholder register, no sign).
+  const API = 'https://bars-engine.vercel.app';
+  const TOKEN = WA.player.userRoomToken || '';
+  const AUTH = TOKEN ? { 'x-wa-token': TOKEN } : {};
+  const MET_YUN = 'fh_met_yun', ACCEPTED = 'ebq_accepted';
+  const saveW = (k, v) => WA.player.state.saveVariable(k, v, { persist: true, public: false, scope: 'world' });
+  const giverTaken = () => Object.values(GIVERS).some((g) => g.offers.some(taken));
+  const flags = () => {
+    const q = new URLSearchParams();
+    if (WA.player.state[MET_YUN]) q.set('yun', '1');
+    if (readLit().length) q.set('lit', '1');
+    if (String(WA.player.state[ACCEPTED] || '') === '1') q.set('accepted', '1');
+    if (giverTaken()) q.set('giver', '1');
+    return q;
+  };
+  const panel = (path, extra) => {
+    const q = flags();
+    if (TOKEN) q.set('waToken', TOKEN);
+    for (const [k, v] of Object.entries(extra || {})) q.set(k, v);
+    try { WA.nav.openCoWebSite(`${API}${path}?${q}`, true); } catch { /* an old client: the walk goes on */ }
+  };
+  const pathNow = async () => {
+    try {
+      const r = await fetch(`${API}/api/wa/first-hour?${flags()}`, { headers: AUTH });
+      return r.ok ? await r.json() : null;
+    } catch { return null; }
+  };
+  // After a step lands, say the next one, a moment later so the step's own line is read first.
+  const nudge = () => setTimeout(async () => { const p = await pathNow(); if (p) say('fh-path', p.line, 12000); }, 7000);
+
+  try { WA.ui.actionBar.addButton({ id: 'fh-path', label: 'Your path', callback: () => panel('/wa/first-hour') }); } catch { /* no action bar */ }
+
+  // The arrival line, once per visit: where you are and what is next on your path.
+  setTimeout(async () => {
+    const p = await pathNow();
+    say('fh-path', p ? `${p.line} The "Your path" button shows the whole of it.` : 'Welcome to the Heaven sect. Master Yun waits inside the dojo door, north of here.', 14000);
+  }, 2500);
+
+  // Master Yun: hearing him is a step; after his line he will take a stuck sentence as a BAR (the Yun guide panel).
+  let yunAction = null;
+  WA.room.area.onEnter('Master Yun').subscribe(async () => {
+    if (!WA.player.state[MET_YUN]) await saveW(MET_YUN, '1');
+    yunAction = WA.ui.displayActionMessage({
+      message: 'Press SPACE to tell Master Yun what is stuck. Or walk on: nothing is lost.',
+      callback: () => panel('/wa/guide', { guide: 'yun' }),
+    });
+  });
+  WA.room.area.onLeave('Master Yun').subscribe(() => { if (yunAction) { yunAction.remove(); yunAction = null; } });
+
+  // The first light pays the dojo's bounty once per player, as the old dojo did (quest first-light); no amount is said
+  // in the world, and with none set the payout keeps nothing and pays on a later visit.
+  const PAID_LIGHT = 'fh_light_paid';
+  const payLight = async () => {
+    if (!TOKEN || !readLit().length || WA.player.state[PAID_LIGHT]) return;
+    try {
+      const r = await fetch(`${API}/api/wa/quest-payout`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ questId: 'first-light', userRoomToken: TOKEN }) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && (j.paid || j.already)) await saveW(PAID_LIGHT, '1');
+    } catch { /* offline: next visit */ }
+  };
+  payLight();
+  for (let k = 1; k <= STANCES; k++) {
+    WA.room.area.onEnter('Stance ' + k).subscribe(() => {
+      if (readLit().length === 1 && !WA.player.state['fh_path_lit']) { saveW('fh_path_lit', '1'); nudge(); }
+      setTimeout(payLight, 500);
+    });
+  }
+
+  // The Shaman Elder's book quest (spec elder-book-quest; moved here from elder-quest.js, because WorkAdventure runs
+  // one script per map and her offer had gone dark). The offer is read live; with no approved quest there is no mark
+  // and no message. Standing on the square outside her door offers one action; Space opens her panel.
+  let elderOffer = null;
+  try {
+    const r = await fetch(`${API}/api/wa/elder-quest?elder=elder-shaman`, { headers: AUTH });
+    if (r.ok) {
+      const st = await r.json();
+      elderOffer = st.offer || null;
+      if (st.accepted || st.noted) await saveW(ACCEPTED, '1');
+    }
+  } catch { /* offline: no mark, the court still walks */ }
+  const elderAccepted = () => String(WA.player.state[ACCEPTED] || '') === '1';
+  if (elderOffer && !elderAccepted()) WA.room.showLayer('quest-elder-shaman'); else WA.room.hideLayer('quest-elder-shaman');
+  let elderAction = null;
+  WA.room.area.onEnter('Elder Quest').subscribe(() => {
+    if (!elderOffer) return;
+    elderAction = WA.ui.displayActionMessage({
+      message: elderAccepted()
+        ? 'Press SPACE to tell the Shaman Elder what changed. Or walk on: nothing is lost.'
+        : `${elderOffer.title} waits with the Shaman Elder. Press SPACE to hear her.`,
+      callback: () => panel('/wa/elder-quest'),
+    });
+  });
+  WA.room.area.onLeave('Elder Quest').subscribe(() => { if (elderAction) { elderAction.remove(); elderAction = null; } });
+
+  // The Community Garden and the Mission Board open the village guides' panel (real BARs: plant and tend; today's quest).
+  // Their keepers are named disciples from the sect's NPC list (src/lib/wa/loop-cast.ts): Olviath Gaelith tends the
+  // garden and Gavarend Gaelith keeps the board. Every keeper's panel also lets the player make a BAR and grow one.
+  const spot = (area, guide, message) => {
+    let a = null;
+    WA.room.area.onEnter(area).subscribe(() => { a = WA.ui.displayActionMessage({ message, callback: () => panel('/wa/guide', { guide }) }); });
+    WA.room.area.onLeave(area).subscribe(() => { if (a) { a.remove(); a = null; } });
+  };
+  spot('Community Garden', 'garden', 'Olviath Gaelith keeps the garden. Press SPACE to plant a BAR or help one grow. Or walk on: nothing is lost.');
+  spot('Mission Board', 'board', 'Gavarend Gaelith keeps the Mission Board. Press SPACE to turn a BAR into a quest. Or walk on: nothing is lost.');
+
+  // The panels live on bars-engine's origin, so what happens there reaches this frame as one postMessage.
+  window.addEventListener('message', async (e) => {
+    const d = e && e.data;
+    if (!d || typeof d !== 'object') return;
+    if (d.source === 'ebq-panel' && d.type === 'accepted') {
+      await saveW(ACCEPTED, '1');
+      WA.room.hideLayer('quest-elder-shaman');
+      nudge();
+    } else if (d.source === 'ebq-panel' && d.type === 'noted') {
+      await saveW(ACCEPTED, '1');
+      say('fh-noted', d.paid ? 'Kept. Your line is a BAR in your hand now, and the sect paid the Elder’s bounty.' : 'Kept. Your line is a BAR in your hand now. The garden can plant it.', 10000);
+      nudge();
+    } else if (d.source === 'wa-guide' && ['capture', 'plant', 'quest'].includes(d.type)) {
+      nudge();
+    }
+  });
 });

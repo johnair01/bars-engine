@@ -642,7 +642,9 @@ tmj = {'compressionlevel': -1, 'height': H, 'width': W, 'infinite': False, 'orie
        'properties': [prop('mapName', LEVEL['title']), *([prop('script', FH['script'])] if FH else []),
                       prop('mapDescription', 'The Heaven Sect, first 2D map: labelled meeting rooms and doors to other maps. Art: Ninja Adventure Asset Pack (Pixel-boy and AAA), CC0.'),
                       prop('generator', f'gen_sect.py --level levels/{MAP}.json --seed {SEED}')]}
-if quest_block:
+# WorkAdventure runs one map script. When the first hour already names one (the court), that script carries the
+# Elder's offer too, so a second script property is never written (it was ignored by WA, and the offer went dark).
+if quest_block and not (FH and FH['script'] == quest_block['script']):
     tmj['properties'].append(prop('script', quest_block['script']))
 # WorkAdventure reads this map differently from how Tiled draws it (floorLayer must be an Object Layer,
 # collision is a tile property, a collided start tile spawns a player in a wall). See ../wa_export.py.
