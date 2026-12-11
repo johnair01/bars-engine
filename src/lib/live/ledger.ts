@@ -98,8 +98,13 @@ export function liveDeps(): Deps {
       return { ...publicRegistry, assets: [...publicRegistry.assets, ...privateRegistry.assets] }
     },
     async composition(room) {
-      const f = await readLiveFile(`${room}/composition.json`)
-      return f ? (JSON.parse(await new Response(f.body).text()) as Record<string, unknown>) : null
+      const scoped = room === 'steven-portal--factory'
+      const f = await readLiveFile(`${scoped ? 'steven-portal' : room}/composition.json`)
+      if (!f) return null
+      const comp = JSON.parse(await new Response(f.body).text()) as Record<string, unknown>
+      if (!scoped) return comp
+      const ids = new Set(['assetfoundry-desk','assetfoundry-item','worldsmith-desk','mcp-desk','animation-desk','compute-desk','joiner-bench','joiner-axe'])
+      return { schema: comp.schema, entities: Array.isArray(comp.entities) ? comp.entities.filter(e => ids.has(e.id)) : [] }
     },
     async compositions() {
       const m = await liveManifest()
