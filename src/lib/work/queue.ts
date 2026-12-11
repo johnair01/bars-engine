@@ -15,9 +15,10 @@ export interface ClaimedTicket {
 }
 
 /** The lanes whose lamp is out now. A dry mark past its dryUntil has lapsed and counts as lit. */
-export async function dryLanes(db: Db, now = new Date()): Promise<Set<string>> {
+export async function dryLanes(db: Db, _now = new Date()): Promise<Set<string>> {
   const rows = await db.workLane.findMany({ where: { dry: true } })
-  return new Set(rows.filter(r => !r.dryUntil || r.dryUntil > now).map(r => r.lane))
+  // Renewal time is a prompt to verify capacity, not proof of restored usage.
+  return new Set(rows.map(r => r.lane))
 }
 
 /** Ready plus claimed, per lane: the number a ceiling is measured against, so a lane holding a crew's hands counts as full. */
@@ -144,7 +145,9 @@ export async function rehomeIncomplete(db: Db, lane: string): Promise<number> {
     const c = contractOf(t.basis, t.brief)
     if (laneTakes(lane, c)) continue
     const lanes = lanesForContract(t.lanes, c)
-    await db.workTicket.update({ where: { id: t.id }, data: { lane: lanes[0], lanes } })
+    const dry = await dryLanes(db)
+    const target = lanes.find(l => !dry.has(l))
+    await db.workTicket.update({ where: { id: t.id }, data: target ? { lane: target, lanes } : { state: 'held', result: JSON.stringify({ code: 'NO_ELIGIBLE_LANE', requested: lanes }) } })
     moved++
   }
   return moved
@@ -196,6 +199,7 @@ export async function retryTicket(db: Db, id: string, aar: string, by: string, n
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.state !== 'failed') return { ok: false as const, status: 409, error: `The ticket is ${t.state}, not failed` }
+  if ((await dryLanes(db, now)).has(t.lane)) return { ok: false as const, status: 409, error: 'Lane unavailable; retry after verified renewal' }
   const basis = (t.basis ?? {}) as Record<string, unknown>
   const attempts = Array.isArray(basis.attempts) ? (basis.attempts as unknown[]) : []
   const past = [...attempts, { at: now.toISOString(), by, aar, failed: t.result ?? null }]
