@@ -11,7 +11,7 @@
  * it appends one and moves `current`.
  */
 import { createHash } from 'crypto'
-import { putLiveFile, readLiveFile, readLiveRevision } from '@/lib/live/store'
+import { putLiveFile, readLiveFile, readLiveRevision, StaleWriteError } from '@/lib/live/store'
 
 export const REGISTRY_PATH = 'asset-foundry/registry.json'
 export const REGISTRY_SCHEMA = 'uaf-registry-0.1'
@@ -136,10 +136,21 @@ export async function planRegistration(reg: Registry, input: RegisterInput, by: 
   return { registry: { ...reg, assets }, ref, created, same: false }
 }
 
+/**
+ * Registering reads the registry, plans, and writes it back. The write names the sha it read (compare-and-swap), so a
+ * second writer that got in between makes this one refuse with StaleWriteError instead of dropping that registration.
+ * On a refusal it re-reads and plans again, once; a second refusal throws.
+ */
 export async function registerAsset(input: RegisterInput, by: string) {
-  const { registry, sha } = await readRegistry()
-  const plan = await planRegistration(registry, input, by)
-  if (plan.same) return { ref: plan.ref, created: false, same: true, registrySha: sha }
-  const put = await putLiveFile(REGISTRY_PATH, new TextEncoder().encode(JSON.stringify(plan.registry, null, 1) + '\n'), by)
-  return { ref: plan.ref, created: plan.created, same: false, registrySha: put.sha, previousRegistry: put.previous }
+  for (let attempt = 0; ; attempt++) {
+    const { registry, sha } = await readRegistry()
+    const plan = await planRegistration(registry, input, by)
+    if (plan.same) return { ref: plan.ref, created: false, same: true, registrySha: sha }
+    try {
+      const put = await putLiveFile(REGISTRY_PATH, new TextEncoder().encode(JSON.stringify(plan.registry, null, 1) + '\n'), by, sha)
+      return { ref: plan.ref, created: plan.created, same: false, registrySha: put.sha, previousRegistry: put.previous }
+    } catch (e) {
+      if (!(e instanceof StaleWriteError) || attempt >= 1) throw e
+    }
+  }
 }
