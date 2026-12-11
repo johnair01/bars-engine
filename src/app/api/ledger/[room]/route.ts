@@ -24,11 +24,17 @@ const send = (r: { ok: boolean; status?: number }) => NextResponse.json(r, { sta
 export async function GET(req: NextRequest, { params }: { params: Promise<{ room: string }> }) {
   const { room } = await params, q = req.nextUrl.searchParams, w = await who(), d = liveDeps()
   try {
-    if (q.has('preview')) {
-      const ref = q.get('preview') ?? '', grant = q.get('grant') ?? ''
+    if (q.has('preview') || q.has('owner-preview')) {
+      const ownerPreview = q.has('owner-preview')
+      const ref = q.get(ownerPreview ? 'owner-preview' : 'preview') ?? '', grant = q.get('grant') ?? ''
       const denied = () => NextResponse.json({ error: 'not found' }, { status: 404, headers: H })
-      const view = await visitorView(d, room, ref)
-      if (!view.ok || !view.entry || !grant || view.entry.grant !== grant) return denied()
+      if (ownerPreview) {
+        const state = await ownerState(d, room, w)
+        if (!state.ok) return denied()
+      } else {
+        const view = await visitorView(d, room, ref)
+        if (!view.ok || !view.entry || !grant || view.entry.grant !== grant) return denied()
+      }
       const graph = resolveRef(await d.registry(), ref)
       const rev = graph[graph.length - 1]?.rev
       const id = rev?.spec?.previewFileId, sha = rev?.spec?.previewSha
@@ -49,8 +55,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ room
       }
       const bytes = Buffer.concat(parts)
       if (bytes.length !== file.size || createHash('sha256').update(bytes).digest('hex') !== sha) return denied()
-      const current = await visitorView(d, room, ref)
-      if (!current.ok || !current.entry || current.entry.grant !== grant) return denied()
+      if (ownerPreview) {
+        if (!(await ownerState(d, room, await who())).ok) return denied()
+      } else {
+        const current = await visitorView(d, room, ref)
+        if (!current.ok || !current.entry || current.entry.grant !== grant) return denied()
+      }
       return new NextResponse(new Uint8Array(bytes), { headers: { ...H, 'Cache-Control': 'private, no-store', 'Content-Type': file.type, 'X-Content-Type-Options': 'nosniff' } })
     }
     if (q.has('catalog')) return send(await catalog(d, room, w, { scope: q.get('scope') ?? undefined, kind: q.get('kind') ?? undefined, q: q.get('q') ?? undefined, limit: Number(q.get('limit')) || undefined, offset: Number(q.get('offset')) || undefined }))
