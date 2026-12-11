@@ -511,7 +511,7 @@ WA.onInit().then(async () => {
     WA.room.area.onLeave(area).subscribe(() => { if (a) { a.remove(); a = null; } });
   };
   spot('Community Garden', 'garden', 'Olviath Gaelith keeps the garden. Press SPACE to plant a BAR or help one grow. Or walk on: nothing is lost.');
-  spot('Mission Board', 'board', 'Gavarend Gaelith keeps the Mission Board. Press SPACE to turn a BAR into a quest. Or walk on: nothing is lost.');
+  spot('Mission Board', 'board', 'Gavarend Gaelith keeps the community Mission Board. Press SPACE to take today\u2019s quest for a BAR you hold. Or walk on: nothing is lost.');
 
   // The panels live on bars-engine's origin, so what happens there reaches this frame as one postMessage.
   window.addEventListener('message', async (e) => {

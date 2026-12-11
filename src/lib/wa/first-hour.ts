@@ -29,6 +29,8 @@ export type FirstHourNodeId =
   | 'board'
   | 'givers'
 
+export type MoveFamily = 'Wake Up' | 'Clean Up' | 'Grow Up' | 'Show Up'
+
 export type FirstHourNode = {
   id: FirstHourNodeId
   title: string
@@ -44,6 +46,8 @@ export type FirstHourNode = {
   optional?: boolean
   /** The NPC who speaks at this stop, from the sect's NPC list (loop-cast.ts). */
   npc?: CastNpc
+  /** The move family this stop practices (Wake Up, Clean Up, Grow Up, Show Up), so a player sees which move they made. */
+  move?: MoveFamily
   next: FirstHourNodeId[]
 }
 
@@ -65,6 +69,7 @@ export const FIRST_HOUR_NODES: FirstHourNode[] = [
     how: 'Step into his circle and press Space. He helps you say one stuck thing in a line: that line is your first BAR.',
     gets: 'Your first BAR, in your hand.',
     npc: LOOP_CAST.yun,
+    move: 'Wake Up',
     next: ['light', 'reading'],
   },
   {
@@ -93,6 +98,7 @@ export const FIRST_HOUR_NODES: FirstHourNode[] = [
     where: 'The north-west hall: up the west lane, on the walk outside her door.',
     how: 'Stand where the gold mark points and press Space to hear her offer.',
     npc: LOOP_CAST.elder,
+    move: 'Clean Up',
     next: ['practice'],
   },
   {
@@ -103,6 +109,7 @@ export const FIRST_HOUR_NODES: FirstHourNode[] = [
     how: 'Try the Embodiment Exercise, then write one line about what changed in her panel.',
     gets: 'Your line kept as a private BAR in your hand.',
     npc: LOOP_CAST.elder,
+    move: 'Clean Up',
     next: ['plant'],
   },
   {
@@ -113,15 +120,17 @@ export const FIRST_HOUR_NODES: FirstHourNode[] = [
     how: 'Press Space by the plots. Olviath Gaelith plants a BAR from your hand with you; tend it on later days and it grows up to a bloom.',
     gets: 'A growing BAR, counted toward the Patreon campaign.',
     npc: LOOP_CAST.garden,
+    move: 'Grow Up',
     next: ['board', 'givers'],
   },
   {
     id: 'board',
-    title: 'Take a quest from the Mission Board',
+    title: 'Take today’s quest from the community board',
     place: 'Mission Board',
-    where: 'The board in the Gate Court, by where you arrived.',
-    how: 'Press Space at the board. Gavarend Gaelith turns a BAR in your hand into today’s quest.',
+    where: 'The Mission Board in the Gate Court, by where you arrived. It is the community board: the Elders give sect quests.',
+    how: 'Press Space at the board and pick a BAR in your hand. Gavarend Gaelith gives you today’s quest for it.',
     npc: LOOP_CAST.board,
+    move: 'Show Up',
     next: [],
   },
   {

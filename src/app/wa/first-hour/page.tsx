@@ -128,6 +128,7 @@ export default function FirstHourPath() {
             {shown.title}
             {state.done[shown.id] ? ' (done)' : shown.id === state.current ? ' (next)' : ''}
           </h2>
+          {shown.move && <p className="text-xs uppercase tracking-wide text-amber-400">{shown.move}</p>}
           {shown.npc && <p className="text-sm text-amber-200">With {shown.npc.called === shown.npc.name ? shown.npc.name : `${shown.npc.name} (${shown.npc.called})`}, who {shown.npc.role}.</p>}
           <p className="text-sm text-stone-300">{shown.where}</p>
           <p className="text-sm text-stone-200">{shown.how}</p>

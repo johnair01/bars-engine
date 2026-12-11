@@ -29,7 +29,7 @@ export const LOOP_CAST: Record<LoopStop, CastNpc> = {
     role: 'offers the first sect quest and keeps what you report as a BAR',
   },
   garden: { id: 'wa:sect:d04', name: 'Olviath Gaelith', called: 'Olviath Gaelith', role: 'keeps the garden where BARs are planted and grown' },
-  board: { id: 'wa:sect:d14', name: 'Gavarend Gaelith', called: 'Gavarend Gaelith', role: 'keeps the Mission Board and turns a BAR into a quest' },
+  board: { id: 'wa:sect:d14', name: 'Gavarend Gaelith', called: 'Gavarend Gaelith', role: 'keeps the community Mission Board and gives today’s quest for a BAR you hold' },
 }
 
 export function isLoopStop(v: string | null | undefined): v is LoopStop {

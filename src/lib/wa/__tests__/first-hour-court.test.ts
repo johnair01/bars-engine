@@ -123,7 +123,7 @@ describe('the first hour in the Heaven sect court, walked by a new player', () =
     expect(w.panels.at(-1)).toContain('guide=garden')
     w.server.planted = true
     await w.message({ source: 'wa-guide', type: 'plant' })
-    expect(w.banners.at(-1)).toMatch(/^Next: Take a quest from the Mission Board\./)
+    expect(w.banners.at(-1)).toMatch(/^Next: Take today’s quest from the community board\./)
 
     await w.walkInto('Mission Board')
     w.lastAction()!.callback()

@@ -21,7 +21,7 @@ const ORDER: Record<Guide, Part[]> = {
   garden: ['grow', 'make', 'quest'],
   board: ['quest', 'make', 'grow'],
 }
-const PART_TITLE: Record<Part, string> = { make: 'Make a BAR', grow: 'Grow your BARs', quest: 'Turn a BAR into a quest' }
+const PART_TITLE: Record<Part, string> = { make: 'Make a BAR', grow: 'Grow your BARs', quest: 'Take today’s quest' }
 
 /** Cut at a word boundary with an ellipsis, never mid-word. */
 function clip(t: string, n: number): string {
