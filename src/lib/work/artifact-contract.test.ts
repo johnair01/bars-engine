@@ -9,3 +9,14 @@ describe('portable artifact contract',()=>{
  it('rejects output aliasing input',()=>expect(artifactContractValid({...specimen,inputs:[{...specimen.inputs[0],path:'portable-workshop-003/workshop.js'}]})).toBe(false))
  it('rejects missing satisfaction',()=>expect(artifactContractValid({...specimen,done:''})).toBe(false))
 })
+
+import { createHash } from 'node:crypto'
+import { artifactPreflight } from './artifact-preflight'
+const bytes=new TextEncoder().encode('inherited artifact')
+const pinned={...specimen,inputs:[{...specimen.inputs[0],sha256:createHash('sha256').update(bytes).digest('hex')}]}
+describe('artifact preflight',()=>{
+ it('verifies retrieved bytes',async()=>expect((await artifactPreflight(pinned,async()=>({bytes}))).ok).toBe(true))
+ it('refuses changed bytes',async()=>expect((await artifactPreflight(pinned,async()=>({bytes:new Uint8Array([0])}))).ok).toBe(false))
+ it('refuses missing artifact',async()=>expect((await artifactPreflight(pinned,async()=>{throw Error('missing')})).ok).toBe(false))
+ it('does not retrieve invalid contract',async()=>{let calls=0;expect((await artifactPreflight({...pinned,done:''},async()=>{calls++;return {bytes}})).ok).toBe(false);expect(calls).toBe(0)})
+})
