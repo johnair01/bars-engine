@@ -53,7 +53,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ room
       if (!current.ok || !current.entry || current.entry.grant !== grant) return denied()
       return new NextResponse(new Uint8Array(bytes), { headers: { ...H, 'Cache-Control': 'private, no-store', 'Content-Type': file.type, 'X-Content-Type-Options': 'nosniff' } })
     }
-    if (q.has('catalog')) return send(await catalog(d, room, w, { scope: q.get('scope') ?? undefined, kind: q.get('kind') ?? undefined, q: q.get('q') ?? undefined, limit: Number(q.get('limit')) || undefined }))
+    if (q.has('catalog')) return send(await catalog(d, room, w, { scope: q.get('scope') ?? undefined, kind: q.get('kind') ?? undefined, q: q.get('q') ?? undefined, limit: Number(q.get('limit')) || undefined, offset: Number(q.get('offset')) || undefined }))
     if (q.get('view') === 'visitor-preview') return send(await previewAsVisitor(d, room, w))
     if (q.get('view') === 'owner') return send(await ownerState(d, room, w))
     // default: what the viewer may see. An owner who wants the owner state asks with view=owner.
