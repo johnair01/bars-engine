@@ -20,3 +20,20 @@ describe('artifact preflight',()=>{
  it('refuses missing artifact',async()=>expect((await artifactPreflight(pinned,async()=>{throw Error('missing')})).ok).toBe(false))
  it('does not retrieve invalid contract',async()=>{let calls=0;expect((await artifactPreflight({...pinned,done:''},async()=>{calls++;return {bytes}})).ok).toBe(false);expect(calls).toBe(0)})
 })
+
+import { vi } from 'vitest'
+import { readPortableLiveArtifact } from './artifact-live-reader'
+import { readLiveRevision } from '@/lib/live/store'
+vi.mock('@/lib/live/store',()=>({MAX_FILE_BYTES:3*1024*1024,readLiveRevision:vi.fn()}))
+describe('trusted live adapter',()=>{
+ it('retrieves exact pinned revision and preserves bytes',async()=>{
+  vi.mocked(readLiveRevision).mockResolvedValueOnce({body:new ReadableStream({start(c){c.enqueue(bytes);c.close()}}),entry:{sha:pinned.inputs[0].sha256,type:'text/plain',size:bytes.length,at:''}})
+  const result=await artifactPreflight(pinned,readPortableLiveArtifact)
+  expect(result.ok).toBe(true)
+  expect(readLiveRevision).toHaveBeenCalledWith(pinned.inputs[0].path,pinned.inputs[0].sha256)
+ })
+ it('refuses unavailable revision',async()=>{
+  vi.mocked(readLiveRevision).mockResolvedValueOnce(null)
+  expect((await artifactPreflight(pinned,readPortableLiveArtifact)).ok).toBe(false)
+ })
+})
