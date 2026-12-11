@@ -343,13 +343,16 @@ export async function laneState(db: Db, lanes: readonly string[], now = new Date
     _max: { updatedAt: true } })
   const recent = await db.workTicket.groupBy({ by: ['lane'], where: { lane: { not: EXECUTION_LANE }, claimedBy: { not: null }, updatedAt: { gte: since } },
     _count: { _all: true } })
-  const rows = await db.workLane.findMany({ select: { lane: true, note: true, updatedAt: true } })
+  const rows = await db.workLane.findMany({ select: { lane: true, note: true, updatedAt: true, dryUntil: true } })
   return lanes.filter(lane => lane !== EXECUTION_LANE).map(lane => {
     const beat = rows.find(r => r.lane === lane)
     const lastClaimAt = touched.find(t => t.lane === lane)?._max?.updatedAt ?? null
     const lit = !out.has(lane)
     return {
       lane, lit,
+      availability: lit ? 'unknown' : 'exhausted',
+      capacitySource: lit ? 'unverified' : 'dry-declaration',
+      capacityResetAt: !lit && beat?.dryUntil ? beat.dryUntil.toISOString() : null,
       deck: counts.find(c => c.lane === lane && c.state === 'ready')?._count._all ?? 0,
       held: counts.find(c => c.lane === lane && c.state === 'claimed')?._count._all ?? 0,
       lastClaimAt: lastClaimAt ? lastClaimAt.toISOString() : null,
