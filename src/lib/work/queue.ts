@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { DRY_MS, firstLitLane, isLane, LANES, LANE_WORKERS, CAP_LIVE_MS, FREEBB_LANE, CALRUNIAN_LANE, leaseMs, MAX_DRY_MS, routeLane, ticketKind, kindBars } from './lanes'
+import { capacityOf } from './capacity'
 import type { TicketDraft } from './ticket'
 import { writeTicketEdges } from '@/lib/board/edges-write'
 import { CONTRACT_LANES, contractOf, laneTakes, lanesForContract } from './contract'
@@ -346,12 +347,13 @@ export async function laneState(db: Db, lanes: readonly string[], now = new Date
   const rows = await db.workLane.findMany({ select: { lane: true, note: true, updatedAt: true, dryUntil: true } })
   return lanes.filter(lane => lane !== EXECUTION_LANE).map(lane => {
     const beat = rows.find(r => r.lane === lane)
+    const evidence = rows.find(r => r.lane === `capacity:${lane}`)
     const lastClaimAt = touched.find(t => t.lane === lane)?._max?.updatedAt ?? null
     const lit = !out.has(lane)
     return {
       lane, lit,
-      availability: lit ? 'unknown' : 'exhausted',
-      capacitySource: lit ? 'unverified' : 'dry-declaration',
+      availability: capacityOf(lit, evidence?.note ?? null, now),
+      capacitySource: !lit ? 'dry-declaration' : capacityOf(lit, evidence?.note ?? null, now) === 'unknown' ? 'unverified' : 'explicit-evidence',
       capacityResetAt: !lit && beat?.dryUntil ? beat.dryUntil.toISOString() : null,
       deck: counts.find(c => c.lane === lane && c.state === 'ready')?._count._all ?? 0,
       held: counts.find(c => c.lane === lane && c.state === 'claimed')?._count._all ?? 0,
