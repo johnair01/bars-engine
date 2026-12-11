@@ -1,0 +1,103 @@
+{
+ "schema": "ucg-dialect/1",
+ "dialects": [
+  {
+   "id": "allyship-authored",
+   "label": "Allyship (authored)",
+   "status": "inherited",
+   "source": "public/allyship-deck/allyship-deck.json v0.1.0",
+   "inherits": "all 120 authored fields, byte for byte",
+   "note": "The original deck. Never replaced."
+  },
+  {
+   "id": "self-allyship",
+   "label": "Self-Allyship",
+   "status": "candidate",
+   "source": "ticket cmxglmsnf01cc2oehfgthn8et (separate branch, not merged here)",
+   "inherits": "deck wording via defaultSubject self; primaryQuestion",
+   "entries": {
+    "WAKE-GR-SHAMAN": {
+     "title": "What is actually scarce, for me",
+     "primaryQuestion": "What is depleted in me right now, and what only feels depleted?",
+     "proposed": true
+    }
+   },
+   "note": "Reads primaryQuestion of the authored card. The sibling foundry owns filters and the player BAR."
+  },
+  {
+   "id": "social-justice",
+   "label": "Social justice",
+   "status": "candidate",
+   "source": "none held",
+   "inherits": "nothing yet",
+   "entries": {
+    "WAKE-RA-CHALLENGER": {
+     "title": "What is being kept out of view",
+     "primaryQuestion": "Whose experience is kept out of view here, and by what?",
+     "proposed": true
+    }
+   },
+   "note": "Harm, resistance and power language is a valid application here. No deck inherited; not forced equal to Allyship."
+  },
+  {
+   "id": "worldbuilding",
+   "label": "Worldbuilding",
+   "status": "candidate",
+   "source": "none held",
+   "inherits": "nothing yet",
+   "entries": {
+    "WAKE-RA-SHAMAN": {
+     "title": "What the world is already showing",
+     "primaryQuestion": "What in this world is already visible that I have not named?",
+     "proposed": true
+    }
+   },
+   "note": "Calrunian cultivation vocabulary lives in the cultivation dialect; keep apart."
+  },
+  {
+   "id": "friendcraft",
+   "label": "Friendcraft",
+   "status": "candidate",
+   "source": "wendell-britt/friendcraft-manuacript deck v0.3, 60 cards, five moves (seen in the store record between-village-deck-inheritance-004; not opened here)",
+   "inherits": "nothing yet",
+   "entries": {
+    "WAKE-SO-DIPLOMAT": {
+     "title": "Who is already near",
+     "primaryQuestion": "Who is already close to this, and how does each of us feel about that closeness?",
+     "proposed": true
+    }
+   },
+   "note": "60 cards over 5 moves has no face or domain axis; no forced one-to-one mapping."
+  },
+  {
+   "id": "entrepreneurship",
+   "label": "Entrepreneurship",
+   "status": "candidate",
+   "source": "none held",
+   "inherits": "nothing yet",
+   "entries": {
+    "SHOW-GR-ARCHITECT": {
+     "title": "Build the thing that carries the load",
+     "primaryQuestion": "What structure would carry this venture's weight with less effort?",
+     "proposed": true
+    }
+   },
+   "note": "Money and team language the deck already has in GR cards would sit here."
+  },
+  {
+   "id": "cultivation",
+   "label": "Cultivation",
+   "status": "candidate",
+   "source": "none held",
+   "inherits": "nothing yet",
+   "entries": {
+    "WAKE-DA-SHAMAN": {
+     "title": "What is ready to move in the soil",
+     "primaryQuestion": "What is already stirring that wants a change?",
+     "proposed": true
+    }
+   },
+   "note": "Plant, tend, harvest framing."
+  }
+ ]
+}
