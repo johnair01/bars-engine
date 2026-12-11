@@ -50,6 +50,8 @@ export const STEP_KINDS = {
   noConsoleErrors: { required: [], optional: ['ignore'] },
   noHorizontalScroll: { required: [], optional: [] },
   shot: { required: [], optional: ['label'] },
+  cameraDrag: { required: [], optional: [] },
+  cameraZoom: { required: [], optional: [] },
 }
 
 /** A step's own fields, whatever its kind. */
@@ -143,7 +145,8 @@ export function validateManifest(manifest) {
       const spec = STEP_KINDS[step.kind]
       if (!spec) { add(`${at}.kind '${String(step.kind)}' is not one of ${Object.keys(STEP_KINDS).join(', ')}`); return }
 
-      if (anonymous && !['goto','fonts','webgl','selector','wait','shot','noPageErrors','noConsoleErrors'].includes(step.kind)) add(`${at}: step not allowed in public spatial profile`)
+      if (anonymous && !['goto','fonts','webgl','selector','wait','shot','noPageErrors','noConsoleErrors','cameraDrag','cameraZoom'].includes(step.kind)) add(`${at}: step not allowed in public spatial profile`)
+      if (!anonymous && ['cameraDrag','cameraZoom'].includes(step.kind)) add(`${at}: camera steps require public spatial profile`)
       const allowed = new Set([...COMMON_STEP_FIELDS, ...spec.required, ...spec.optional])
       for (const field of Object.keys(step)) if (!allowed.has(field)) add(`${at}.${field} is not a field a ${step.kind} step takes`)
 
