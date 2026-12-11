@@ -294,7 +294,7 @@ try {
     const account = anonymous ? null : manifest.accounts[journey.account]
     let context
     try {
-      context = await browser.newContext({ ...VIEWPORTS[journey.viewport] })
+      context = await browser.newContext({ ...VIEWPORTS[journey.viewport], ...(anonymous ? {serviceWorkers:'block'} : {}) })
       const origin = new URL(base)
       if (!anonymous) await context.addCookies([{
         name: 'bars_player_id',
@@ -315,6 +315,11 @@ try {
       continue
     }
 
+    if (anonymous) await context.route('**/*', route => {
+      const req = route.request()
+      const url = new URL(req.url())
+      return url.origin === new URL(base).origin && ['GET','HEAD'].includes(req.method()) ? route.continue() : route.abort()
+    })
     const page = await context.newPage()
     const pageErrors = []
     const consoleErrors = []
@@ -422,6 +427,17 @@ emit(receipt, code)
 /** One step. Every kind is here and nowhere else; a manifest cannot reach past this switch. */
 async function runStep({ page, step, timeout, base, shotsDir, index, errors }) {
   switch (step.kind) {
+    case 'cameraDrag': {
+      const {width,height} = page.viewportSize()
+      await page.mouse.move(width/2,height/2)
+      await page.mouse.down()
+      try { await page.mouse.move(width/2+150,height/2,{steps:14}) } finally { await page.mouse.up() }
+      return '150px camera drag'
+    }
+    case 'cameraZoom': {
+      for(let i=0;i<3;i++) { await page.mouse.wheel(0,-420); await page.waitForTimeout(150) }
+      return 'three camera zoom steps'
+    }
     case 'goto': {
       const url = new URL(step.path, base).toString()
       /* 'domcontentloaded', never 'load': a webfont or an unaccelerated canvas can hold load for minutes. */
