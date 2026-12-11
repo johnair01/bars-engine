@@ -5,7 +5,7 @@
  */
 import { NextRequest, NextResponse } from 'next/server'
 import { getCurrentPlayer } from '@/lib/auth'
-import { catalog, editExhibit, liveDeps, ownerState, previewAsVisitor, publish, rollback, visitorView, type EditOp } from '@/lib/live/ledger'
+import { catalog, editExhibit, liveDeps, ownerState, previewAsVisitor, publish, rollback, visitorView, registerProtectedPreview, type EditOp } from '@/lib/live/ledger'
 import { createHash } from 'node:crypto'
 import { foundryFileRecord, readFoundryChunk, MAX_FOUNDRY_FILE_BYTES } from '@/lib/board/foundry-files'
 import { resolveRef } from '@/lib/live/asset-foundry'
@@ -59,18 +59,23 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ room
     // default: what the viewer may see. An owner who wants the owner state asks with view=owner.
     const v = await visitorView(d, room, q.get('ref') ?? undefined)
     return NextResponse.json({ ...v, capability: capabilityOf(w) === 'owner' ? 'owner' : 'visitor' }, { status: v.ok ? 200 : (v as { status: number }).status, headers: H })
-  } catch (e) { return NextResponse.json({ ok: false, error: e instanceof Error ? e.message : String(e) }, { status: 500, headers: H }) }
+  } catch (e) { return NextResponse.json({ ok: false, error: 'Ledger request failed' }, { status: 500, headers: H }) }
 }
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ room: string }> }) {
   const { room } = await params
-  const body = (await req.json().catch(() => null)) as { op?: string; ops?: EditOp[]; base?: string; audience?: string; sharedRefs?: string[]; sha?: string } | null
+  const body = (await req.json().catch(() => null)) as { op?: string; ops?: EditOp[]; base?: string; audience?: string; sharedRefs?: string[]; sha?: string; representation?: { id: string; label: string; fileId: string; sha: string; kind: string } } | null
   if (!body?.op) return NextResponse.json({ ok: false, error: 'op is required' }, { status: 400, headers: H })
   const w = await who(), d = liveDeps()
   try {
+    if (body.op === 'register-protected') {
+      const r = body.representation
+      if (!r || !['id','label','fileId','sha','kind'].every(k => typeof r[k as keyof typeof r] === 'string')) return send({ ok: false, status: 400 })
+      return send(await registerProtectedPreview(d, w, r))
+    }
     return send(body.op === 'edit' ? await editExhibit(d, room, w, body.ops ?? [], body.base)
       : body.op === 'publish' ? await publish(d, room, w, { audience: body.audience, sharedRefs: body.sharedRefs })
       : body.op === 'rollback' ? await rollback(d, room, w, String(body.sha ?? ''))
       : { ok: false, status: 400, error: `unknown op ${body.op}` })
-  } catch (e) { return NextResponse.json({ ok: false, error: e instanceof Error ? e.message : String(e) }, { status: 500, headers: H }) }
+  } catch (e) { return NextResponse.json({ ok: false, error: 'Ledger request failed' }, { status: 500, headers: H }) }
 }
