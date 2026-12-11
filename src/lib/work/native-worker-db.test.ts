@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest'
 import { admitNativePilot } from './native-worker-admission'
 import { readLiveRevision } from '@/lib/live/store'
 vi.mock('@/lib/live/store',()=>({MAX_FILE_BYTES:3*1024*1024,readLiveRevision:vi.fn()}))
+import { reviewNativeDeposit } from './native-publication-review'
 import { stageNativeDeposit } from './native-deposit-stage'
 import { backend } from '@/lib/board/content-store'
 vi.mock('@/lib/board/content-store',()=>({backend:vi.fn()}))
@@ -42,7 +43,12 @@ it('allows exactly one concurrent claim and refuses stale completion',async()=>{
  const output=[{path:'portable-trial/output.js',bytes}]
  expect(await stageNativeDeposit(db,who,id,winner.attempts+1,output)).toBeNull()
  expect(write).not.toHaveBeenCalled()
- expect(await stageNativeDeposit(db,who,id,winner.attempts,output)).not.toBeNull()
+ const staged=await stageNativeDeposit(db,who,id,winner.attempts,output)
+ expect(staged).not.toBeNull()
+ vi.stubEnv('NATIVE_WORKER_APPROVED_DEPOSIT_SHA256',staged!.digest)
+ expect(await reviewNativeDeposit(db,id,winner.attempts,staged!.digest,'trial evidence')).toBe(false)
+ vi.mocked(backend).mockReturnValue({write,read:async()=>({body:new ReadableStream({start(c){c.enqueue(bytes);c.close()}})})})
+ expect(await reviewNativeDeposit(db,id,winner.attempts,staged!.digest,'trial evidence')).toBe(true)
  expect(write).toHaveBeenCalledWith('native-stage/'+sha256,bytes,'application/octet-stream')
  expect(await nativeWorkerMove(db,who,id,winner.attempts+1,'done','stale')).toEqual({ok:false})
  expect(await nativeWorkerMove(db,who,id,winner.attempts,'done','trial receipt')).toEqual({ok:true})
