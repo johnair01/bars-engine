@@ -65,7 +65,7 @@ describe('contextual foundry ledger', () => {
     expect(await visitorView(d, 'room-a', r)).toMatchObject({ ok: false, status: 404 })
     await publish(d, 'room-a', owner, { audience: 'link-viewers', sharedRefs: [r] })
     const first = await visitorView(d, 'room-a', r)
-    if (!first.ok || !('entry' in first)) throw new Error('missing entry')
+    if (!first.ok || !first.entry) throw new Error('missing entry')
     expect(first.entry.preview?.url).toContain('/api/ledger/room-a?preview=')
     expect(JSON.stringify(first)).not.toContain('foundry-file-')
     expect(await visitorView(d, 'room-b', r)).toMatchObject({ ok: false, status: 404 })
@@ -73,7 +73,7 @@ describe('contextual foundry ledger', () => {
     expect(await visitorView(d, 'room-a', r)).toMatchObject({ ok: false, status: 404 })
     await publish(d, 'room-a', owner, { audience: 'link-viewers', sharedRefs: [r] })
     const second = await visitorView(d, 'room-a', r)
-    if (!second.ok || !('entry' in second)) throw new Error('missing entry')
+    if (!second.ok || !second.entry) throw new Error('missing entry')
     expect(second.entry.grant).not.toBe(first.entry.grant)
   })
 
