@@ -78,7 +78,8 @@ describe('denials', () => {
     expect('error' in refreshCredential(s, t, KEY, T0 + 7)).toBe(true)
     expect(call(s, tok(ben).slice(0, -3) + 'AAA', KEY, T0, 'bar_list')).toEqual({ ok: false, error: 'bad_signature' })
     expect(call(s, tok(ben), KEY, T0 + TTL + 1, 'bar_list')).toEqual({ ok: false, error: 'expired' })
-    const r = refreshCredential(s, tok(ben), KEY, T0 + TTL + 1) as { token: string }
+    expect(refreshCredential(s, tok(ben), KEY, T0 + TTL + 1)).toEqual({ error: 'expired' })
+    const r = refreshCredential(s, tok(ben), KEY, T0 + TTL - 1) as { token: string }
     expect(call(s, r.token, KEY, T0 + TTL + 2, 'bar_list').ok).toBe(true)
   })
   it('a credential from another signing key is refused', () => {
@@ -135,5 +136,24 @@ describe('scope, export, delete, disconnect', () => {
     ok(call(s, tok(ann), KEY, T0, 'delete_mine'))
     expect([...s.items.values()].map((i) => i.ownerId)).toEqual(['ben'])
     expect(call(s, tok(ann), KEY, T0 + 1, 'bar_list')).toEqual({ ok: false, error: 'revoked' })
+  })
+})
+
+ describe('boundary regressions', () => {
+  it('isolates audit across workspaces even for the same member', () => {
+    const other = mk(s, 'ann', 'w2')
+    ok(call(s, tok(other), KEY, T0, 'bar_create', { body: 'other workspace' }))
+    ok(call(s, tok(ann), KEY, T0, 'bar_list'))
+    const mine = ok(call(s, tok(ann), KEY, T0, 'audit_mine'))
+    expect(mine).toHaveLength(1)
+    expect(mine[0].workspaceId).toBe('w1')
+  })
+  it('rejects negative and nonfinite spend and counts UTF-8 bytes', () => {
+    for (const spend of [-1, NaN, Infinity]) {
+      expect(call(s, tok(ann), KEY, T0, 'bar_create', { body: 'x', spend })).toEqual({ ok: false, error: 'invalid_spend' })
+    }
+    expect(s.usage.has(ann.id)).toBe(false)
+    ok(call(s, tok(ann), KEY, T0, 'bar_create', { body: 'é' }))
+    expect(s.usage.get(ann.id)?.bytes).toBe(2)
   })
 })
