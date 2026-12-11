@@ -50,6 +50,8 @@ export const STEP_KINDS = {
   noConsoleErrors: { required: [], optional: ['ignore'] },
   noHorizontalScroll: { required: [], optional: [] },
   shot: { required: [], optional: ['label'] },
+  cameraDrag: { required: [], optional: [] },
+  cameraZoom: { required: [], optional: [] },
 }
 
 /** A step's own fields, whatever its kind. */
@@ -96,7 +98,10 @@ export function validateManifest(manifest) {
   }
 
   const accounts = isObject(manifest.accounts) ? Object.entries(manifest.accounts) : []
-  if (accounts.length === 0) add('accounts must name at least one fixture account')
+  if (manifest.profile !== undefined && manifest.profile !== 'public-spatial') add('unknown profile')
+  const anonymous = manifest.profile === 'public-spatial'
+  if (anonymous && accounts.length) add('public spatial profile cannot carry accounts')
+  if (!anonymous && accounts.length === 0) add('accounts must name at least one fixture account')
   if (accounts.length > LIMITS.accounts) add(`accounts carries ${accounts.length} entries; the limit is ${LIMITS.accounts}`)
   for (const [key, account] of accounts) {
     if (!SLUG.test(key)) add(`accounts key '${key}' must be a slug`)
@@ -121,7 +126,7 @@ export function validateManifest(manifest) {
     else if (seenJourneys.has(journey.name)) add(`${where}.name '${journey.name}' is used twice`)
     else seenJourneys.add(journey.name)
 
-    if (!isText(journey.account) || !accounts.some(([key]) => key === journey.account)) {
+    if (anonymous ? journey.account !== undefined : (!isText(journey.account) || !accounts.some(([key]) => key === journey.account))) {
       add(`${where}.account must name one of accounts: ${accounts.map(([key]) => key).join(', ') || 'none'}`)
     }
     if (!isText(journey.viewport) || !Object.hasOwn(VIEWPORTS, journey.viewport)) {
@@ -130,6 +135,11 @@ export function validateManifest(manifest) {
     if (journey.evidence !== undefined && typeof journey.evidence !== 'boolean') add(`${where}.evidence, when given, must be true or false`)
 
     if (!Array.isArray(journey.steps) || journey.steps.length === 0) { add(`${where}.steps must be a non-empty list`); return }
+    if (anonymous) {
+      const camera = journey.steps.filter(s => s && ['shot','cameraDrag','cameraZoom'].includes(s.kind)).map(s => s.kind === 'shot' ? s.label : s.kind)
+      if (JSON.stringify(camera) !== JSON.stringify(['front','cameraDrag','side','cameraZoom','detail'])) add(`${where}: required front/drag/side/zoom/detail sequence`)
+      if (journey.viewport !== 'mobile' || journey.evidence !== false) add(`${where}: spatial profile requires mobile viewport and exactly three explicit shots`)
+    }
     if (journey.steps.length > LIMITS.stepsPerJourney) add(`${where}.steps carries ${journey.steps.length}; the limit is ${LIMITS.stepsPerJourney}`)
     assertions += journey.steps.length
 
@@ -140,6 +150,8 @@ export function validateManifest(manifest) {
       const spec = STEP_KINDS[step.kind]
       if (!spec) { add(`${at}.kind '${String(step.kind)}' is not one of ${Object.keys(STEP_KINDS).join(', ')}`); return }
 
+      if (anonymous && !['goto','fonts','webgl','selector','wait','shot','noPageErrors','noConsoleErrors','cameraDrag','cameraZoom'].includes(step.kind)) add(`${at}: step not allowed in public spatial profile`)
+      if (!anonymous && ['cameraDrag','cameraZoom'].includes(step.kind)) add(`${at}: camera steps require public spatial profile`)
       const allowed = new Set([...COMMON_STEP_FIELDS, ...spec.required, ...spec.optional])
       for (const field of Object.keys(step)) if (!allowed.has(field)) add(`${at}.${field} is not a field a ${step.kind} step takes`)
 
@@ -158,7 +170,7 @@ export function validateManifest(manifest) {
       if (step.state !== undefined && !SELECTOR_STATES.includes(step.state)) add(`${at}.state must be one of ${SELECTOR_STATES.join(', ')}`)
       if (step.path !== undefined) {
         if (!isText(step.path) || !step.path.startsWith('/')) add(`${at}.path must be a path on the base URL, starting with /`)
-        else if (step.path.includes('://')) add(`${at}.path must be a path, not a URL; the base URL is the operation's to set`)
+        else if (step.path.startsWith('//') || step.path.includes('\\') || step.path.includes('://')) add(`${at}.path must be a path, not a URL; the base URL is the operation's to set`)
       }
       if (step.expectStatus !== undefined && !(Number.isInteger(step.expectStatus) && step.expectStatus >= 100 && step.expectStatus <= 599)) {
         add(`${at}.expectStatus must be an HTTP status between 100 and 599`)
