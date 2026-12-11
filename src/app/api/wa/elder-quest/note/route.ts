@@ -10,13 +10,15 @@
  * @example POST /api/wa/elder-quest/note { "elder": "elder-shaman", "text": "..." }
  * @agentDiscoverable false
  *
- * Answers: 200 { barId } | 400 empty note or unknown elder | 401 not signed in | 404 no active offer (FR-013).
+ * Answers: 200 { barId, paid } (paid: vibeulons from the Elder's bounty, 0 when none is set or already paid) | 400 empty note or unknown elder | 401 not signed in | 404 no active offer (FR-013).
  */
 import type { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { WA_MAP_STORAGE_PUBLIC_URL } from '@/lib/wa/config'
 import { ELDER_QUEST_LINK, buildElderOffer, saveElderQuestNote } from '@/lib/wa/elder-quest'
 import { elderQuestPlayer } from '@/lib/wa/elder-quest-identity'
+import { payQuestBounty } from '@/lib/wa/quest-payout'
+import { WA_QUESTS, bountyFor } from '@/lib/wa/quest-table'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -54,5 +56,10 @@ export async function POST(request: NextRequest) {
     elder,
   })
   if (out.error) return json({ error: out.error }, 400)
-  return json({ barId: out.barId })
+  // The Elder's bounty, once per player (first-hour loop). With no amount set it pays nothing and keeps no record, so
+  // a later note pays once an amount exists.
+  const quest = WA_QUESTS['elder-shaman-embodiment']
+  const amount = bountyFor(quest.id)
+  const payout = amount ? await payQuestBounty(db, { playerId: player.id, questId: quest.id, title: quest.title, amount }) : null
+  return json({ barId: out.barId, paid: payout && payout.paid ? payout.amount : 0 })
 }

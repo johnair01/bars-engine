@@ -9,9 +9,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { GuideState } from '@/lib/wa/guide'
 import { PATREON_GOALS } from '@/lib/patreon-goals/tally'
+import { LOOP_CAST, isLoopStop, type LoopStop } from '@/lib/wa/loop-cast'
 
-type Guide = 'yun' | 'garden' | 'board'
-const NAMES: Record<Guide, string> = { yun: 'Master Yun', garden: 'Keeper of the garden', board: 'Keeper of the board' }
+// Every speaker comes from the sect's NPC list (loop-cast.ts), and every one of them lets the player make a BAR and
+// grow the BARs they hold (Wendell, 2026-12-11). The speaker's own part comes first; the other two follow below it.
+type Guide = LoopStop
+type Part = 'make' | 'grow' | 'quest'
+const ORDER: Record<Guide, Part[]> = {
+  yun: ['make', 'grow', 'quest'],
+  elder: ['make', 'grow', 'quest'],
+  garden: ['grow', 'make', 'quest'],
+  board: ['quest', 'make', 'grow'],
+}
+const PART_TITLE: Record<Part, string> = { make: 'Make a BAR', grow: 'Grow your BARs', quest: 'Take today’s quest' }
 
 /** Cut at a word boundary with an ellipsis, never mid-word. */
 function clip(t: string, n: number): string {
@@ -47,7 +57,7 @@ export default function GuidePanel() {
     const q = new URLSearchParams(window.location.search)
     token.current = q.get('waToken') ?? ''
     const g = q.get('guide')
-    if (g === 'yun' || g === 'garden' || g === 'board') setGuide(g)
+    if (isLoopStop(g)) setGuide(g)
     void call()
   }, [call])
 
@@ -58,6 +68,8 @@ export default function GuidePanel() {
     if (j.ok && init.action === 'quest') setMsg('Quest: ' + j.quest + ' The quest BAR is in your hand.')
     if (j.ok && init.action === 'plant') { setChoosing(null); setMsg('Planted for ' + (PATREON_GOALS.find((g) => g.key === j.goal)?.title ?? 'the campaign') + '.') }
     if (j.ok && init.action === 'tend') setMsg(j.stage >= 3 ? 'It bloomed. The Patreon campaign grew.' : 'Tended. The campaign grew.')
+    // Tell the map frame what happened, so the first-hour path moves on without a reload.
+    if (j.ok) { try { window.parent?.postMessage({ source: 'wa-guide', type: init.action }, '*') } catch { /* no parent frame */ } }
     setBusy(false)
   }
 
@@ -68,7 +80,8 @@ export default function GuidePanel() {
 
   return (
     <main className="min-h-screen bg-stone-950 p-4 text-stone-100" style={{ fontFamily: 'Georgia, serif' }}>
-      <h1 className="text-lg font-bold text-amber-400">{NAMES[guide]}</h1>
+      <h1 className="text-lg font-bold text-amber-400">{LOOP_CAST[guide].called === LOOP_CAST[guide].name ? LOOP_CAST[guide].name : `${LOOP_CAST[guide].name}, ${LOOP_CAST[guide].called}`}</h1>
+      <p className="mb-3 text-sm text-stone-400">{LOOP_CAST[guide].name} {LOOP_CAST[guide].role}.</p>
       {state && (
         <p className="mb-3 text-sm text-stone-300">
           Patreon campaign, part of Help Wendell Get His Life Together: {state.campaign.total} of {state.campaign.goal} growth
@@ -77,7 +90,10 @@ export default function GuidePanel() {
       )}
       {msg && <p className="mb-3 rounded border border-amber-500 p-2 text-sm">{msg}</p>}
 
-      {guide === 'yun' && (
+      {ORDER[guide].map((part, i) => (
+        <div key={part} className={i ? 'mt-6 border-t border-stone-700 pt-4' : ''}>
+          {i > 0 && <h2 className="mb-2 font-bold text-amber-300">{PART_TITLE[part]}</h2>}
+          {part === 'make' && (
         <section>
           <p className="mb-2">Every walker arrives carrying something stuck. Say it in one line. That is your BAR.</p>
           <input value={text} maxLength={280} onChange={(e) => setText(e.target.value)} placeholder="Something I keep putting off…"
@@ -87,7 +103,7 @@ export default function GuidePanel() {
         </section>
       )}
 
-      {guide === 'garden' && (
+      {part === 'grow' && (
         <section>
           <p className="mb-2">Plots free: {state?.plotsFree ?? 0}. Each tending grows the campaign, once a day per BAR.</p>
           {state && (
@@ -113,7 +129,7 @@ export default function GuidePanel() {
             <div key={b.id} className="mb-2"><button className={btn} disabled={busy || !b.canTend} onClick={() => act({ action: 'tend', barId: b.id })}>
               Tend “{clip(b.text, 22)}” ({b.stage}/3){b.canTend ? '' : ' · tended today'}</button></div>
           ))}
-          {!hand.length && !plots.length && <p className="text-sm text-stone-400">Nothing to plant yet. Capture a BAR with Master Yun.</p>}
+          {!hand.length && !plots.length && <p className="text-sm text-stone-400">Nothing to plant yet. Make a BAR first.</p>}
           {bloomed.length > 0 && <p className="mt-3 text-sm">Bloomed: {bloomed.length}.</p>}
           {state?.chapter1Url && (
             <p className="mt-4"><a className={btn + ' inline-block'} href={state.chapter1Url} target="_blank" rel="noreferrer">Open the Chapter 1 demo</a></p>
@@ -121,16 +137,18 @@ export default function GuidePanel() {
         </section>
       )}
 
-      {guide === 'board' && (
+      {part === 'quest' && (
         <section>
-          <p className="mb-2">I give one quest a day against a BAR you already hold.</p>
+          <p className="mb-2">{guide === 'board' ? 'I give' : 'Gavarend Gaelith gives'} one quest a day against a BAR you already hold.</p>
           {state?.questToday && <p className="text-sm text-stone-400">You took today’s quest already.</p>}
           {hand.filter((b) => b.kind === 'stuck').map((b) => (
             <div key={b.id} className="mb-2"><button className={btn} disabled={busy || !!state?.questToday} onClick={() => act({ action: 'quest', barId: b.id })}>Quest for “{clip(b.text, 28)}”</button></div>
           ))}
-          {!hand.length && <p className="text-sm text-stone-400">No BAR in hand. Capture one with Master Yun, or tend what you planted.</p>}
+          {!hand.length && <p className="text-sm text-stone-400">No BAR in hand yet. Make one above or below.</p>}
         </section>
       )}
+        </div>
+      ))}
       <p className="mt-6 text-xs italic text-stone-500">Draft lines, written by an agent, not Wendell’s words.</p>
     </main>
   )
