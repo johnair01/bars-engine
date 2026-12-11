@@ -5,6 +5,7 @@ type Db = PrismaClient | Prisma.TransactionClient
 export async function nativeWorkerClaim(db: Db, who: Parameters<typeof nativeWorkerGrant>[0], id: string, now = new Date()) {
   const grant = nativeWorkerGrant(who)
   if (!grant) throw new Error('Native worker grant required')
+  if (!process.env.NATIVE_WORKER_PILOT_TICKET_ID || id !== process.env.NATIVE_WORKER_PILOT_TICKET_ID) return null
   const t = await db.workTicket.findFirst({where:{id,lane:grant.lane,state:'ready'}})
   if (!t || !t.lanes.includes(grant.lane) || contractGaps(contractOf(t.basis,t.brief)).length) return null
   const rows = await db.$queryRaw<{id:string;attempts:number;leaseUntil:Date}[]>`
