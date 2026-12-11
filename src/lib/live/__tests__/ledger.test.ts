@@ -1,5 +1,6 @@
 import { createHash } from 'crypto'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+vi.mock('@/lib/board/foundry-files', () => ({ foundryFileRecord: vi.fn() }))
 import { catalog, editExhibit, ownerState, previewAsVisitor, publish, rollback, visitorView, type Deps, type LedgerStore, type Version } from '@/lib/live/ledger'
 import type { Registry } from '@/lib/live/asset-foundry'
 
@@ -84,6 +85,11 @@ describe('contextual foundry ledger', () => {
     if (!c.ok) throw new Error('catalog failed')
     expect(c.items.map(i => i.scope)).toEqual(['room', 'environment', 'environment', 'foundry', 'foundry'])
     expect(c.items[0].id).toBe('concept-gate')
+    const first = await catalog(d, 'room-a', owner, { limit: 2 })
+    const next = await catalog(d, 'room-a', owner, { limit: 2, offset: 2 })
+    if (!first.ok || !next.ok) throw new Error('pagination failed')
+    expect(first.nextOffset).toBe(2)
+    expect(next.items.map(i => i.id)).toEqual(c.items.slice(2,4).map(i => i.id))
     expect(new Set(c.items.map(i => i.kind))).toEqual(new Set(['concept', 'building', 'object', 'bar', 'character']))
     const axe = c.items.find(i => i.id === 'obj-axe')!
     expect(axe.usedBy).toEqual(['bld-hall']); expect(axe.inRooms).toContain('steven-portal')
