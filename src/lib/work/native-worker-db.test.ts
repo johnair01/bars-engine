@@ -4,6 +4,9 @@ import { expect, it, vi } from 'vitest'
 import { admitNativePilot } from './native-worker-admission'
 import { readLiveRevision } from '@/lib/live/store'
 vi.mock('@/lib/live/store',()=>({MAX_FILE_BYTES:3*1024*1024,readLiveRevision:vi.fn()}))
+import { stageNativeDeposit } from './native-deposit-stage'
+import { backend } from '@/lib/board/content-store'
+vi.mock('@/lib/board/content-store',()=>({backend:vi.fn()}))
 import { nativeWorkerClaim } from './native-worker-claim'
 import { nativeWorkerMove } from './native-worker-fence'
 it('allows exactly one concurrent claim and refuses stale completion',async()=>{
@@ -34,6 +37,13 @@ it('allows exactly one concurrent claim and refuses stale completion',async()=>{
  const claims=await Promise.all([nativeWorkerClaim(db,who,id),nativeWorkerClaim(db,who,id)])
  expect(claims.filter(Boolean)).toHaveLength(1)
  const winner=claims.find(x=>x)!
+ const write=vi.fn(async()=>{})
+ vi.mocked(backend).mockReturnValue({write,read:async()=>null})
+ const output=[{path:'portable-trial/output.js',bytes}]
+ expect(await stageNativeDeposit(db,who,id,winner.attempts+1,output)).toBeNull()
+ expect(write).not.toHaveBeenCalled()
+ expect(await stageNativeDeposit(db,who,id,winner.attempts,output)).not.toBeNull()
+ expect(write).toHaveBeenCalledWith('native-stage/'+sha256,bytes,'application/octet-stream')
  expect(await nativeWorkerMove(db,who,id,winner.attempts+1,'done','stale')).toEqual({ok:false})
  expect(await nativeWorkerMove(db,who,id,winner.attempts,'done','trial receipt')).toEqual({ok:true})
  expect((await db.workTicket.findUniqueOrThrow({where:{id}})).result).toBe('trial receipt')
