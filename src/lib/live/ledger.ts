@@ -18,6 +18,8 @@
  * A revoke is immediate: a visitor's answer is the published manifest narrowed to what the exhibit still shares, so
  * unsharing or unpinning hides an entry before the next publish, and a rollback never revives a revoked entry.
  */
+import { foundryFileRecord } from '@/lib/board/foundry-files'
+import { specSha } from '@/lib/live/asset-foundry'
 import { randomUUID } from 'node:crypto'
 import { listAssets, parseRef, readRegistry, resolveRef, REGISTRY_SCHEMA, type Asset, type Registry, type Revision } from '@/lib/live/asset-foundry'
 import { refsIn } from '@/lib/live/environments'
@@ -335,4 +337,23 @@ export async function visitorView(d: Deps, room: string, ref?: string) {
     return one ? { ok: true as const, room, entry: one } : fail(404, 'not found')
   }
   return { ok: true as const, room, rev: pub?.value.rev ?? 0, entries }
+}
+
+/** Owner-only registration of an explicitly selected raster representation. Never writes the public registry. */
+export async function registerProtectedPreview(d: Deps, who: Who, input: { id: string; label: string; fileId: string; sha: string; kind: string }) {
+  const no = ownerOnly(who); if (no) return no
+  if (!/^[a-z0-9][a-z0-9._-]{1,79}$/.test(input.id) || !['concept','bar'].includes(input.kind) || !input.label?.trim() || !/^[a-f0-9]{64}$/.test(input.sha)) return fail(400, 'Invalid representation')
+  const record = await foundryFileRecord(input.fileId)
+  const file = record?.file as { sha: string; size: number; type: string } | undefined
+  if (!file || file.sha !== input.sha || !['image/png','image/jpeg','image/webp','image/gif'].includes(file.type)) return fail(404, 'Representation not found')
+  const path = 'foundry-ledger/private-registry.json'
+  const held = await d.store.read<Registry>(path)
+  const registry = held?.value ?? { schema: REGISTRY_SCHEMA, assets: [] }
+  const spec = { previewFileId: input.fileId, previewSha: input.sha }
+  const sha = specSha(spec), ref = 'uaf:' + input.id + '@' + sha
+  const existing = (await d.registry()).assets.find(a => a.id === input.id)
+  if (existing) return registry.assets.some(a => a.id === input.id && a.current === sha) ? { ok: true as const, ref } : fail(409, 'Asset identity already exists')
+  const asset: Asset = { id: input.id, label: input.label.trim().slice(0,120), kind: input.kind, current: sha, revisions: [{ sha, spec, size: file.size }] }
+  await d.store.write(path, { ...registry, assets: [...registry.assets, asset] }, who$(who!))
+  return { ok: true as const, ref }
 }
