@@ -22,6 +22,7 @@ export function OpenUpUnpacking({ practice }: { practice: OpenUpPractice }) {
   const [speaker, setSpeaker] = useState<AnswerSpeaker>('author_disclosure')
   const [speakerName, setSpeakerName] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [status, setStatus] = useState<string | null>(null)
 
   const done = index >= asked.length
   const q = asked[index]
@@ -32,10 +33,19 @@ export function OpenUpUnpacking({ practice }: { practice: OpenUpPractice }) {
     color: SURFACE_TOKENS.textPrimary,
   }
 
+  function goTo(i: number, from: Record<string, string>) {
+    setIndex(i)
+    setDraft(asked[i] ? (from[asked[i].key] ?? '') : '')
+  }
+
+  // Skip clears any earlier answer to this question, so the review never shows an answer the player passed over.
   function next(save: boolean) {
-    if (save && draft.trim()) setAnswers((a) => ({ ...a, [q.key]: draft.trim() }))
-    setDraft('')
-    setIndex((i) => i + 1)
+    const kept = { ...answers }
+    if (save && draft.trim()) kept[q.key] = draft.trim()
+    else delete kept[q.key]
+    setAnswers(kept)
+    setStatus(null)
+    goTo(index + 1, kept)
   }
 
   function review() {
@@ -67,10 +77,9 @@ export function OpenUpUnpacking({ practice }: { practice: OpenUpPractice }) {
           <p className="text-sm" style={{ color: SURFACE_TOKENS.textSecondary }}>
             Question {index + 1} of {asked.length} · {q.semantic}
           </p>
-          <label htmlFor="unpack-answer" className="text-lg">{q.prompt}</label>
           {q.options ? (
-            <fieldset className="flex flex-col gap-2">
-              <legend className="sr-only">{q.prompt}</legend>
+            <fieldset className="flex flex-col gap-2" aria-labelledby="unpack-prompt">
+              <legend id="unpack-prompt" className="text-lg">{q.prompt}</legend>
               {q.options.map((o) => (
                 <label key={o} className="flex min-h-[44px] items-center gap-2 text-base">
                   <input type="radio" name="unpack-choice" checked={draft === o} onChange={() => setDraft(o)} />
@@ -79,6 +88,8 @@ export function OpenUpUnpacking({ practice }: { practice: OpenUpPractice }) {
               ))}
             </fieldset>
           ) : (
+            <>
+            <label htmlFor="unpack-answer" className="text-lg">{q.prompt}</label>
             <textarea
               id="unpack-answer"
               rows={4}
@@ -87,6 +98,7 @@ export function OpenUpUnpacking({ practice }: { practice: OpenUpPractice }) {
               className="w-full rounded p-2 text-base"
               style={{ background: SURFACE_TOKENS.surfaceInset, color: SURFACE_TOKENS.textPrimary }}
             />
+            </>
           )}
           <div className="mt-2 flex gap-3">
             <button type="button" className="min-h-[44px] flex-1 rounded px-3 text-base" style={{ background: SURFACE_TOKENS.surfaceElevated, color: SURFACE_TOKENS.textSecondary }} onClick={() => next(false)}>
@@ -124,11 +136,12 @@ export function OpenUpUnpacking({ practice }: { practice: OpenUpPractice }) {
             </p>
           )}
           {error && <p role="alert" className="text-sm">{error}</p>}
+          {status && <p role="status" className="text-sm">{status}</p>}
           <div className="flex gap-3">
-            <button type="button" className="min-h-[44px] flex-1 rounded px-3 text-base" style={{ background: SURFACE_TOKENS.surfaceElevated }} onClick={() => { setIndex(0); setError(null) }}>
+            <button type="button" className="min-h-[44px] flex-1 rounded px-3 text-base" style={{ background: SURFACE_TOKENS.surfaceElevated }} onClick={() => { goTo(0, answers); setError(null); setStatus(null) }}>
               Go back through
             </button>
-            <button type="button" disabled={skipped.length > 0} className="min-h-[44px] flex-1 rounded px-3 text-base disabled:opacity-40" style={{ background: SURFACE_TOKENS.surfaceElevated }} onClick={() => { const d = review(); if (d) setError(`Draft ready: ${d.answers.length} answers. Nothing is saved yet.`) }}>
+            <button type="button" disabled={skipped.length > 0} className="min-h-[44px] flex-1 rounded px-3 text-base disabled:opacity-40" style={{ background: SURFACE_TOKENS.surfaceElevated }} onClick={() => { const d = review(); if (d) { setError(null); setStatus(`Draft ready: ${d.answers.length} answers. Nothing is saved yet.`) } }}>
               Check the draft
             </button>
           </div>
