@@ -102,6 +102,24 @@ describe('the queue', () => {
     expect(await moveTicket(fakeDb(tickets), 'a', 'claude', 'done', 'Opened https://github.com/johnair01/bars-engine/pull/900')).toMatchObject({ ok: true })
     expect(tickets[0].basis).toMatchObject({ rows: ['r1'], draft: { url: 'https://github.com/johnair01/bars-engine/pull/900', label: 'bars-engine #900' } })
   })
+  it('holds a ticket with a reason when every lane in its order is dark, instead of placing it in a dry lane', async () => {
+    const tickets: Record<string, unknown>[] = []
+    const db = fakeDb(tickets, [{ lane: 'claude', dry: true, dryUntil: null }, { lane: 'deepai', dry: true, dryUntil: null }])
+    const r = await pushTicket(db, { ...draft, sourceKey: 'no-route', lanes: ['claude', 'deepai'] })
+    expect(r.admission).toBe('held-no-eligible-lane')
+    // The incomplete contract drops DeepAI from the order, so the ticket rests held in the lane that is left.
+    expect(tickets[0]).toMatchObject({ state: 'held', lane: 'claude' })
+    expect(String(tickets[0].result)).toMatch(/admission-hold: no eligible lane/)
+  })
+  it('refuses to unhold into a dark lane, and to retry into one', async () => {
+    const dry = [{ lane: 'claude', dry: true, dryUntil: null }]
+    const held = [{ id: 'h', state: 'held', lane: 'claude', lanes: ['claude'], attempts: 0, basis: {} }]
+    expect(await unholdTicket(fakeDb(held, dry), 'h')).toMatchObject({ ok: false, status: 409 })
+    expect(held[0].state).toBe('held')
+    const failed = [{ id: 'f', state: 'failed', lane: 'claude', lanes: ['claude'], attempts: 1, basis: {}, result: 'timed out' }]
+    expect(await retryTicket(fakeDb(failed, dry), 'f', 'AAR', 'council')).toMatchObject({ ok: false, status: 409 })
+    expect(failed[0].state).toBe('failed')
+  })
   it('creates a held ticket that no claim takes, and unhold readies it', async () => {
     const tickets: Record<string, unknown>[] = []
     const db = fakeDb(tickets)

@@ -40,9 +40,11 @@ describe('lanes', () => {
     // Freebuff left the default order on 2026-12-02: it takes work only by a steer, never by a save in another lane.
     expect(cleanLanes(undefined)).toEqual(['claude'])
   })
-  it('takes the first lit lane, or the last when every lamp is out', () => {
+  it('takes the first lit lane, and answers no lane when every lamp is out', () => {
     expect(firstLitLane(['claude', 'freebuff'], new Set(['claude']))).toBe('freebuff')
-    expect(firstLitLane(['claude', 'freebuff'], new Set(['claude', 'freebuff']))).toBe('freebuff')
+    // The old answer was the last lane whatever its lamp; that is how an exhausted lane received work
+    // (dispatch-admission-root-cause-001). No lit lane now reads undefined, and pushTicket holds the ticket instead.
+    expect(firstLitLane(['claude', 'freebuff'], new Set(['claude', 'freebuff']))).toBeUndefined()
   })
 })
 

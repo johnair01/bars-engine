@@ -127,9 +127,13 @@ export function parseExplicitLanes(v: unknown):
   return { ok: true, lanes: cleanLanes(v), explicit: true }
 }
 
-/** The first lane in the ticket's order whose lamp is lit, or the last one when every lamp is out. */
-export function firstLitLane(lanes: string[], dry: Set<string>): string {
-  return lanes.find(l => !dry.has(l)) ?? lanes[lanes.length - 1]
+/**
+ * The first lane in the ticket's order whose lamp is lit, or undefined when every lamp is out. It used to return the
+ * last lane whatever its lamp, which is how an exhausted lane received work (dispatch-admission-root-cause-001): a
+ * ticket with no eligible route is now held with a reason instead of being placed in a dark lane.
+ */
+export function firstLitLane(lanes: string[], dry: Set<string>): string | undefined {
+  return lanes.find(l => !dry.has(l))
 }
 
 /**
