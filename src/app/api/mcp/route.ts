@@ -72,6 +72,7 @@ import { callFoundryTool, FOUNDRY_TOOLS } from '@/lib/mcp/foundry-tools'
 import { callFoundryFileTool, FOUNDRY_FILE_TOOLS } from '@/lib/mcp/foundry-file-tools'
 import { ASSET_FOUNDRY_TOOLS, callAssetFoundryTool, resolveAssetAnswer } from '@/lib/mcp/asset-foundry-tools'
 import { LEDGER_MCP_TOOLS, callLedgerMcpTool } from '@/lib/mcp/ledger-tools'
+import { REVIEW_MCP_TOOLS, callReviewTool } from '@/lib/mcp/review-tools'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -1074,6 +1075,7 @@ const TOOLS = [
   ...FOUNDRY_FILE_TOOLS,
   ...ASSET_FOUNDRY_TOOLS,
   ...LEDGER_MCP_TOOLS,
+  ...REVIEW_MCP_TOOLS,
 ]
 
 type Principal = { via: 'council-token' } | { via: 'oauth'; playerId: string; clientId: string; scope: typeof SCOPE | typeof SCOPE_READ }
@@ -1930,6 +1932,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   // The character manufacturing's three: the parts a character is built from, one part's own sheet, and one composition.
   if (name === 'list_sprite_parts' || name === 'read_sprite_part' || name === 'compose_sprite')
     return (await callSpriteTool(name, args)) ?? bad(`unknown tool: ${name}`)
+  if (name.startsWith('review_')) return (await callReviewTool(name, args, who)) ?? bad(`unknown tool: ${name}`)
   if (name.startsWith('ledger_')) return (await callLedgerMcpTool(name, args, who.via === 'council-token')) ?? bad(`unknown tool: ${name}`)
   if (name === 'list_assets' || name === 'resolve_asset' || name === 'register_asset' || name === 'instantiate_environment')
     return (await callAssetFoundryTool(name, args, authorStamp(who, byOf(args)))) ?? bad(`unknown tool: ${name}`)

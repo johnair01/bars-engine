@@ -117,7 +117,7 @@ export default defineConfig({
       'src/lib/board/__tests__/character-rig.test.ts',
       'src/lib/board/__tests__/rows.test.ts',
       'src/lib/board/__tests__/ontology-seal.test.ts',
-      'src/lib/board/__tests__/author.test.ts',
+      'src/lib/board/__tests__/author.test.ts', 'src/lib/board/__tests__/review-receiver.test.ts',
       'src/lib/cred/__tests__/mint.test.ts',
       'src/lib/board/__tests__/edges.test.ts',
       'src/lib/board/__tests__/look-lineage.test.ts',
