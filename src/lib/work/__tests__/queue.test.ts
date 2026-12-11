@@ -39,6 +39,15 @@ function fakeDb(tickets: Record<string, unknown>[], lanes: { lane: string; dry: 
 const draft = { sourceKey: 'council/questions/a@A', title: 't', brief: 'b', basis: { rows: [], answer: 'A', label: 'A', steer: '', savedAt: '' }, lanes: ['claude', 'freebuff'] as ('claude' | 'freebuff')[] }
 
 describe('the queue', () => {
+  it('requires explicit renewal after a dry estimate expires', async () => {
+    const db = fakeDb([], [{ lane: 'claude', dry: true, dryUntil: new Date(0) }])
+    const request = { ...draft, lanes: ['claude' as const], explicitLanes: true }
+    const r = await pushTicket(db, request)
+    expect(r.ticket.state).toBe('held')
+    await setLaneDry(db, 'claude', false, 'verified renewal')
+    expect(await unholdTicket(db, r.ticket.id)).toMatchObject({ ok: true })
+  })
+
   it('holds an explicitly requested exhausted lane rather than assigning ready work', async () => {
     const tickets: Record<string, unknown>[] = []
     const db = fakeDb(tickets, [{ lane: 'claude', dry: true, dryUntil: null }])
