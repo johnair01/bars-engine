@@ -31,6 +31,9 @@ jobs:
       - name: Check (generate + verify + lint + tsc)
         run: npm run check
 
+      - name: Native Council worker ownership
+        run: npx vitest run src/lib/work/native-worker-grant.test.ts src/lib/work/native-worker-fence.test.ts
+
       - name: Council Board API saves
         run: npx vitest run src/app/api/board/saves/__tests__/route.test.ts src/app/api/board/saves/__tests__/route-post.test.ts
 
@@ -64,3 +67,33 @@ jobs:
         run: |
           npm i --no-save --no-package-lock --prefix "$RUNNER_TEMP/three" three@0.160.0
           THREE_DIR="$RUNNER_TEMP/three/node_modules/three" node tools/figure-legs-probe.mjs
+
+  native-worker-db:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: native_worker_trial
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d native_worker_trial"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/native_worker_trial?schema=public
+      NATIVE_WORKER_DB_TRIAL: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx prisma db push --skip-generate
+      - run: npx vitest run src/lib/work/native-worker-db.test.ts
