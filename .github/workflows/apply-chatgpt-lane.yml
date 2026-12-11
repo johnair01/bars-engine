@@ -1,10 +1,13 @@
 name: Apply ChatGPT lane patch
 on:
+  push:
+    branches: [agent/chatgpt/lane-registration-001]
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
   apply:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[apply-lane]')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
