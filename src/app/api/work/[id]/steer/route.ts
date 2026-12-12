@@ -25,6 +25,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const b = (await req.json().catch(() => ({}))) as { lane?: unknown }
   const r = await steerTicket(db, id, typeof b.lane === 'string' ? b.lane : '', council ? 'council' : 'owner')
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status })
-  return NextResponse.json({ ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes } },
+  return NextResponse.json({ ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes }, ...(r.followup ? { followup: r.followup } : {}) },
     { headers: { 'Cache-Control': 'no-store' } })
 }
