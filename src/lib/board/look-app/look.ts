@@ -8,6 +8,7 @@ import { wakePickupAfter } from '@/lib/work/wake'
 import { readyDraftsAfterSave } from '@/lib/board/ready-drafts'
 import type { AnswerDoc, RowDoc } from '@/lib/work/ticket'
 import { lookCardHtml } from './card-html'
+import { lookUrl } from './link'
 import {
   BOARD_ORIGIN, LOOK_CARD_URI, answerBody, answerForm, elicitModes, inputResponses, lookView, moveFromForm, readState,
   rowIsLook, savedLine, signState, type Answered, type LookRow, type LookView, type MoveInput,
@@ -122,6 +123,9 @@ async function answeredOf(id: string): Promise<Answered | null> {
   return a?.state === 'answered' ? { choice: a.choice, label: a.label, steer: a.steer, savedAt: a.savedAt } : null
 }
 
+/** The look as a view, by id (the look's own page reads it). */
+export const lookViewById = (id: string) => viewOf(id)
+
 async function viewOf(rawId: unknown): Promise<LookView | { error: string }> {
   const found = await findLook(rawId)
   if ('error' in found) return found
@@ -136,7 +140,7 @@ function lookText(v: LookView): string {
       + (v.answered.steer ? `, with the note "${v.answered.steer}"` : '') + '.'
     : '\n\nThe card is drawn beside the chat. Wait for his press; the card saves it.'
   return `${v.title || v.id} (${v.id}, ${v.deck}, held by the ${v.faceName})\n\n${v.ask}\n\n${ways}`
-    + (v.still ? `\n\nPicture: ${v.still}` : '') + (v.href ? `\nOpen it: ${v.href}` : '') + state
+    + `\n\nAnswer it here (opens on this look): ${lookUrl(v.id)}` + (v.still ? `\nPicture: ${v.still}` : '') + (v.href ? `\nOpen it: ${v.href}` : '') + state
 }
 
 /** Save his answer as the board's POST /api/board/saves does: one document, then the ticket, the wake and the drafts. */
@@ -162,7 +166,7 @@ async function saveAnswer(view: LookView, body: Record<string, unknown>): Promis
 export async function showLook(args: Record<string, unknown>): Promise<AppResult> {
   const v = await viewOf(args.id)
   if ('error' in v) return refuse(v.error)
-  return done(lookText(v), { structuredContent: v, _meta: { ui: { resourceUri: LOOK_CARD_URI } } })
+  return done(lookText(v), { structuredContent: { ...v, link: lookUrl(v.id) }, _meta: { ui: { resourceUri: LOOK_CARD_URI } } })
 }
 
 export async function answerLook(args: Record<string, unknown>): Promise<AppResult> {
@@ -219,7 +223,7 @@ export async function askLook(args: Record<string, unknown>, params: Record<stri
     return {
       resultType: 'input_required',
       inputRequests: { open: { method: 'elicitation/create', params: {
-        mode: 'url', message: `Answer "${v.title || v.ask}" on the Council Board.`, url: `${BOARD_ORIGIN}/board/council`,
+        mode: 'url', message: `Answer "${v.title || v.ask}" on the Council Board.`, url: lookUrl(v.id),
       } } },
       requestState,
     }
