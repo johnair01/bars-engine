@@ -241,9 +241,10 @@ export async function steerTicket(db: Db, id: string, to: string, by: string, no
   const data: Prisma.WorkTicketUpdateInput = to === 'hold'
     ? { state: 'held', claimedBy: null, leaseUntil: null, basis }
     : { state: 'ready', lane: to, lanes: to === CALRUNIAN_LANE ? [to] : [to, ...t.lanes.filter(l => l !== to)], claimedBy: null, leaseUntil: null, basis }
+  const followup = heroBlockFollowup(t.id, t.lane, to)
   const ticket = await db.workTicket.update({ where: { id }, data })
   wakeClaudeAfter(db, ticket, `steered to ${to}`)
-  return { ok: true as const, ticket, followup: heroBlockFollowup(ticket.id, t.lane, to) }
+  return { ok: true as const, ticket, followup }
 }
 
 /** A worker's move on the ticket it holds. Only the lane that holds the claim may move it. */
