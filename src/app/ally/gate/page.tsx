@@ -10,6 +10,8 @@ import type { Metadata } from 'next'
 import { GateWalk } from './GateWalk'
 import { isCurrentPlayerAdmin } from '@/lib/ally-campaign/content-server'
 import { getShippedCount } from '@/lib/founder-gate/courier-server'
+import { readPot } from '@/lib/founder-gate/pot-server'
+import { readSharedShelf } from '@/lib/founder-gate/shared-count'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,5 +23,6 @@ export const metadata: Metadata = {
 
 export default async function GatePage() {
   const [shipped, isAdmin] = await Promise.all([getShippedCount(), isCurrentPlayerAdmin()])
-  return <GateWalk shipped={shipped} isAdmin={isAdmin} />
+  const shelf = await readSharedShelf(() => shipped, async () => (await readPot(500)).total)
+  return <GateWalk shipped={shipped} isAdmin={isAdmin} shelf={shelf} />
 }
