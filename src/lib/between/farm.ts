@@ -14,8 +14,18 @@ export const WEEDS_AFTER = 3
 export const TILL_COST = 5
 export const RECLEAR_COST = 1
 export const WATER_COST = 1
+/**
+ * The day's budget is earned (cf2-rate-compare-look-1, answered B 2026-12-10; store records/cozy-farm-foundry-002-rate-ruling).
+ * Each local day opens with MANA_PER_VIBEULON for every vibeulon the farm minted the day before, so a quiet day shrinks the
+ * next. Day one gets DAY_ONE_MANA. MIN_DAY_MANA is a floor so a returning player is never left with nothing: it is this
+ * session's choice, not his ruling (a floor of 0 stalled four of seven practice-bay runs). The practice bay ran seven seeds
+ * and three beds: day one 30 with a floor of 5 finished every run (monoculture 14 days, polyculture 9, optimized 9).
+ */
+export const DAY_ONE_MANA = 30
+export const MANA_PER_VIBEULON = 5
+export const MIN_DAY_MANA = 5
 /** Mana has no store in bars-engine yet (spec evidence_and_unknowns); the farm keeps its own balance, this many on first entry. */
-export const STARTING_MANA = 50
+export const STARTING_MANA = DAY_ONE_MANA
 
 export type Note = { on: string; line: string }
 /** A mark the game master set on a crop: the gift seen, then the book shipped (A3). `ref` is his own reference, so a mark lands once. */
@@ -45,7 +55,9 @@ export const TOOLS = ['hoe', 'watering-can', 'trowel', 'sickle', 'gloves'] as co
 export type Tool = (typeof TOOLS)[number]
 export type Kit = { satchel: string[] }
 export const DEFAULT_SATCHEL = ['tool:hoe', 'tool:watering-can']
-export type Farm = { firstEntryAt: string | null; mana: number; slots: Record<string, Slot>; harvests: Harvest[]; kit?: Kit }
+/** The day the mana was last refilled, and the vibeulons the farm has minted on that day so far (tomorrow's budget). */
+export type Budget = { day: string; minted: number }
+export type Farm = { firstEntryAt: string | null; mana: number; slots: Record<string, Slot>; harvests: Harvest[]; kit?: Kit; budget?: Budget }
 export type Result = { farm: Farm; ok: boolean; why?: string; mint: number; harvest?: Harvest }
 
 export const newFarm = (): Farm => ({ firstEntryAt: null, mana: STARTING_MANA, slots: {}, harvests: [] })
@@ -65,9 +77,30 @@ export function enter(farm: Farm, now: string): Farm {
   return { ...clone(farm), firstEntryAt: now }
 }
 
+/**
+ * Opens a new local day's budget. A farm with no budget record yet (every farm before 2026-12-10) keeps today's mana and starts
+ * counting; from tomorrow it refills. Yesterday means exactly the day before: a gap of two days or more earns nothing, so the floor applies.
+ */
+export function refill(farm: Farm, today: string): Farm {
+  if (!okDate(today)) return farm
+  const b = farm.budget
+  if (b && okDate(b.day) && daysBetween(b.day, today) <= 0) return farm
+  if (!b) return { ...clone(farm), budget: { day: today, minted: 0 } }
+  const earned = daysBetween(b.day, today) === 1 ? Math.max(0, Math.floor(b.minted) || 0) : 0
+  return { ...clone(farm), mana: Math.max(MIN_DAY_MANA, MANA_PER_VIBEULON * earned), budget: { day: today, minted: 0 } }
+}
+
+/** Counts vibeulons the farm minted today toward tomorrow's budget. */
+export function credit(farm: Farm, mint: number, today: string): Farm {
+  if (!(mint > 0) || !okDate(today)) return farm
+  const f = refill(farm, today)
+  return { ...clone(f), budget: { day: today, minted: (f.budget?.minted ?? 0) + mint } }
+}
+
 /** Weeds cover a planted, unripe slot from the third untended day in a row; the seed and its tended days wait under them. */
 export function settle(farm: Farm, today: string): Farm {
   if (!okDate(today)) return farm
+  farm = refill(farm, today)
   let out: Farm | null = null
   for (const [k, s] of Object.entries(farm.slots)) {
     const p = s.plant
