@@ -18,13 +18,14 @@
     "browser-verify-qualifying": {
       "runtime": "node",
       "title": "foundry/browser-verify@1 — Qualifying specimen (Worth Practicing)",
+      "note": "The manifest names commit HEAD. The operation resolves it to the checked-out sha and writes that sha into the receipt, so one fixed argv verifies whatever approved commit is checked out. A tree with uncommitted changes still refuses, and so does a manifest that names another sha. --out is /tmp because the fence mounts the workspace read-only; --json also prints the receipt to stdout, and the stills stay in the container.",
       "argv": [
         "node",
         "tools/foundry/ops/browser_verify.mjs",
         "--manifest",
         "tools/foundry/ops/manifests/qualifying-worth-practicing-1362.json",
         "--out",
-        ".local-dev/foundry/gateway",
+        "/tmp/foundry/gateway",
         "--base",
         "http://127.0.0.1:3568",
         "--budget",
