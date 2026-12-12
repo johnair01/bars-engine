@@ -279,6 +279,8 @@ export async function moveTicket(db: Db, id: string, lane: string | null, move: 
           result: `${AUTO_HELD}: claimed ${t.attempts} times and released without a result (last: ${(result ?? '').trim().slice(0, 120) || 'no note'}). Lift the hold or steer it from the board.` }
     : { state: 'ready', claimedBy: null, leaseUntil: null, result }
   const ticket = await db.workTicket.update({ where: { id }, data })
+  // A finished ticket writes what it built: the live games its result names and the look it brought home.
+  if (move === 'done') await writeTicketEdges(db, ticket)
   // A failed or held ticket is work that stopped, so it files its row here, where the stop is seen (2026-12-02,
   // docs/WORK_STOPS_WITHOUT_A_DECISION.md holes 2 and 4).
   if (move === 'failed') await fileStall(db, 'failed', { ids: [t.id], lanes: [t.lane], note: ticket.result ?? undefined }, now)

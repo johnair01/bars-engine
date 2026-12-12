@@ -255,6 +255,20 @@ describe('the board MCP server', () => {
     expect(listed.result?.content?.[0].text).toContain('t1')
   })
 
+  it('read_ticket answers one ticket whole: brief, result, basis and what its contract lacks', async () => {
+    tix.rows = [{ id: 't1', title: 'Which plan', state: 'ready', lane: 'claude', lanes: ['claude'], brief: 'Spec the report.',
+      result: null, basis: { basis: 'chat', ruling: 'A', rows: ['scf002-after-research-1'] } }]
+    const got = payload(await call('read_ticket', { id: 't1' })) as { ticket: { brief: string; basis: Record<string, unknown> }; lacks: string[]; links: unknown[] }
+    expect(got.ticket.brief).toBe('Spec the report.')
+    expect(got.ticket.basis).toMatchObject({ ruling: 'A', rows: ['scf002-after-research-1'] })
+    expect(got.lacks).toContain('repo')
+    expect(Array.isArray(got.links)).toBe(true)
+    expect((await call('read_ticket', { id: 'nope' })).result?.isError).toBe(true)
+    const page = payload(await call('list_tickets', { query: 'plan', limit: 1 })) as { tickets: unknown[]; next: string | null }
+    expect(page.tickets).toHaveLength(1)
+    expect(page.next).toBeNull()
+  })
+
   it('steer_ticket sends a ticket to calrunian as its only lane', async () => {
     tix.rows = [{ id: 't1', title: 'x', state: 'ready', lane: 'claude', lanes: ['claude', 'deepai'], basis: {} }]
     const moved = await rpc('tools/call', { name: 'steer_ticket', arguments: { id: 't1', lane: 'calrunian' } })

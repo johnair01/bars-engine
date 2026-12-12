@@ -8,8 +8,10 @@ import { EDGE_KINDS, edgesOfRow, frontier, nodeId, type Edge, type OpenState } f
 import { readAnswers } from './mcp-reads'
 import { latestDoc } from './store'
 import { writeEdges, writeTicketEdges } from './edges-write'
+import { edgesOfRecord, liveBuiltBy } from './edges'
+import { liveManifest } from '@/lib/live/store'
 
-export { edgesAfterWrite, writeEdges, writeRowEdges, writeTicketEdges } from './edges-write'
+export { edgesAfterWrite, writeEdges, writeRecordEdges, writeRowEdges, writeTicketEdges } from './edges-write'
 
 type Db = PrismaClient | Prisma.TransactionClient
 const BOARD = 'council'
@@ -90,27 +92,39 @@ export async function listGoals(db: Db = defaultDb) {
 }
 
 /**
- * Write the edges the store already implies: every row's fields and every ticket's basis. Idempotent; a second run adds
- * nothing. Reads the latest save of each row in pages.
+ * Write the edges the store already implies: every row's and record's fields, every ticket's basis, brief and result,
+ * and each live game whose put named a record as its author. Idempotent; a second run adds nothing. Reads the latest save
+ * of each row and record in pages, ordered by id.
  */
 export async function backfillEdges(db: Db = defaultDb, opts: { after?: string; take?: number } = {}) {
   const take = Math.max(1, Math.min(opts.take ?? 300, 1000))
-  const ids = await db.$queryRaw<{ doc_id: string }[]>`
-    SELECT DISTINCT doc_id FROM board_saves WHERE board = ${BOARD} AND collection = 'rows' AND doc_id > ${opts.after ?? ''}
+  const ids = await db.$queryRaw<{ doc_id: string; collection: string }[]>`
+    SELECT DISTINCT doc_id, collection FROM board_saves WHERE board = ${BOARD} AND collection IN ('rows', 'records')
+      AND doc_id > ${opts.after ?? ''}
     ORDER BY doc_id ASC LIMIT ${take}`
-  let rows = 0, edges = 0
-  for (const { doc_id } of ids) {
-    const data = (await latestDoc(BOARD, 'rows', doc_id)) as Record<string, unknown> | null
+  let rows = 0, records = 0, edges = 0
+  for (const { doc_id, collection } of ids) {
+    const data = (await latestDoc(BOARD, collection, doc_id)) as Record<string, unknown> | null
     if (!data) continue
-    const es = edgesOfRow(doc_id, data)
+    const es = collection === 'rows' ? edgesOfRow(doc_id, data) : edgesOfRecord(doc_id, data)
     await writeEdges(db, es, 'backfill')
-    rows++; edges += es.length
+    if (collection === 'rows') rows++; else records++
+    edges += es.length
   }
-  let tickets = 0
+  let tickets = 0, live = 0
   if (!opts.after) {
-    const all = await db.workTicket.findMany({ select: { id: true, brief: true, basis: true }, take: 5000 })
+    const all = await db.workTicket.findMany({ select: { id: true, brief: true, basis: true, result: true }, take: 5000 })
     for (const t of all) { await writeTicketEdges(db, t, 'backfill'); tickets++ }
+    const m = await liveManifest(true).catch(() => null)
+    const seen = new Set<string>()
+    for (const [path, entry] of Object.entries(m?.files ?? {})) {
+      const e = liveBuiltBy(path, entry.by)
+      if (!e || seen.has(`${e.from}|${e.to}`)) continue
+      seen.add(`${e.from}|${e.to}`)
+      if (!(await latestDoc(BOARD, 'records', e.to.slice('record:'.length)))) continue
+      await writeEdges(db, [e], 'backfill'); live++
+    }
   }
   const next = ids.length === take ? ids[ids.length - 1].doc_id : null
-  return { rows, edges, tickets, next }
+  return { rows, records, edges, tickets, live, next }
 }
