@@ -22,8 +22,8 @@ interface Flavor {
 const FLAVORS: Flavor[] = [
   { id: 'sadness',      sigil: '水', label: 'Sadness',      desc: 'Heavy — grief, something feels distant',    face: 'sage',       move: 'clean_up'  },
   { id: 'anger',        sigil: '火', label: 'Anger',        desc: 'Heated — a boundary\'s been crossed',        face: 'challenger', move: 'show_up'   },
-  { id: 'fear',         sigil: '金', label: 'Fear',          desc: 'Anxious — dread, bracing for it',           face: 'diplomat',   move: 'open_up'   },
-  { id: 'numbness',     sigil: '土', label: 'Numbness',      desc: 'Shut down — going through the motions',    face: 'regent',     move: 'wake_up'   },
+  { id: 'fear',         sigil: '金', label: 'Fear',         desc: 'Anxious — dread, bracing for it',           face: 'diplomat',   move: 'open_up'   },
+  { id: 'numbness',     sigil: '土', label: 'Numbness',     desc: 'Shut down — going through the motions',    face: 'regent',     move: 'wake_up'   },
   { id: 'restlessness', sigil: '木', label: 'Restlessness', desc: 'Forced — performing okay-ness',             face: 'architect',  move: 'grow_up'   },
 ]
 
@@ -353,13 +353,13 @@ export function FindYourPath({
             <div key={card.id}>
               <p style={{ ...kicker, color: SURFACE_TOKENS.textMuted, textAlign: 'center', marginBottom: 8 }}>{label}</p>
               <AllyshipCard card={card} variant="grid" subject={subject} onClick={() => onSelectCard(card)} />
+              {label === 'The Move' && <div style={{ marginTop: 8 }}><WorkThisCardButton card={card} subject={subject} /></div>}
             </div>
           ))}
         </div>
 
         <div style={{ display: 'flex', gap: 12, justifyContent: 'center', marginTop: 24 }}>
           <div>
-            <WorkThisCardButton card={move} subject={subject} />
             <SendToBarsButton card={move} subject={subject} label="Begin your adventure →" />
           </div>
           <button type="button" style={secondaryBtn} onClick={reset}>Read again</button>
