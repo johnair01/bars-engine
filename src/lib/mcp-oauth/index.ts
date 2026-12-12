@@ -50,6 +50,8 @@ export const READ_ONLY_TOOLS: readonly string[] = [
   'whoami', 'resolve_reference', 'show_look', 'get_bar_cultivation_contract', 'list_applicable_bar_moves', 'get_cultivation_fixture', 'list_sprite_parts',
   'read_sprite_part', 'compose_sprite', 'ticket_check', 'graph_neighbors', 'frontier', 'extract_aesthetic_bar',
   'greybox_audit', 'greybox_insert', 'greybox_recognize', 'greybox_transform', 'foundry_file_read', 'list_assets', 'resolve_asset', 'ledger_visitor_view',
+  'lane_availability', 'chatgpt_context',
+  'ledger_catalog', 'ledger_state',
 ]
 export const toolAllowedFor = (scope: string, tool: string): boolean => scope === SCOPE || READ_ONLY_TOOLS.includes(tool)
 

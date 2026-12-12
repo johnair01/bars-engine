@@ -7,7 +7,11 @@
  * schema/board-save.schema.json's `record` rule, which board/records_write.py runs before it writes, so a
  * record this refuses never leaves the session.
  */
-export const RECORD_TYPES = ['callsheet', 'pass', 'ledger', 'rows', 'research', 'resolved', 'bar'] as const
+export const RECORD_TYPES = ['callsheet', 'pass', 'ledger', 'rows', 'research', 'resolved', 'bar', 'ontology'] as const
+/** An ontology profile (kind `ontology`) is a bounded read for lanes, so it is capped lower than other records. */
+export const MAX_ONTOLOGY_BYTES = 512 * 1024
+/** A profile's name: lowercase words joined by hyphens or underscores, the way a lane asks for it. */
+export const ONTOLOGY_PROFILE_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/
 /** One megabyte: a callsheet with its history fits; nothing legitimate is bigger. */
 export const MAX_RECORD_BYTES = 1024 * 1024
 
@@ -22,6 +26,7 @@ export function recordErrors(data: Record<string, unknown>): string[] {
   else if (Buffer.byteLength(data.body, 'utf8') > MAX_RECORD_BYTES)
     errors.push(`a record's body is at most ${MAX_RECORD_BYTES} bytes (1 MB)`)
   if (data.kind === 'bar') errors.push(...barErrors(data))
+  if (data.kind === 'ontology') errors.push(...ontologyErrors(data))
   return errors
 }
 
@@ -37,5 +42,25 @@ export function barErrors(data: Record<string, unknown>): string[] {
   const ok = (typeof p === 'string' && /\S/.test(p)) ||
     (!!p && typeof p === 'object' && !Array.isArray(p) && Object.keys(p).length > 0)
   if (!ok) errors.push('a bar record names its provenance (a non-blank string or a non-empty object)')
+  return errors
+}
+
+/**
+ * An ontology profile record (kind `ontology`, council/ontology/...): a profile the council cannot keep on main, such as
+ * the Mechanics Atlas profile. `profile` names it (the name a lane asks ontology_profile for), `body` is the profile's
+ * exact text, not blank and at most MAX_ONTOLOGY_BYTES. Its path must sit under council/ontology/, so the council's
+ * record gate routes it to the store and never to a pull request.
+ */
+export function ontologyErrors(data: Record<string, unknown>): string[] {
+  const errors: string[] = []
+  if (typeof data.path === 'string' && !data.path.startsWith('council/ontology/'))
+    errors.push('an ontology record comes from council/ontology/...')
+  if (typeof data.profile !== 'string' || !ONTOLOGY_PROFILE_PATTERN.test(data.profile))
+    errors.push('an ontology record names its profile (lowercase letters, digits, hyphen or underscore, at most 64 characters)')
+  if (typeof data.body === 'string') {
+    if (!/\S/.test(data.body)) errors.push('an ontology record carries its text in body, not blank')
+    else if (Buffer.byteLength(data.body, 'utf8') > MAX_ONTOLOGY_BYTES)
+      errors.push(`an ontology record's body is at most ${MAX_ONTOLOGY_BYTES} bytes (512 KB)`)
+  }
   return errors
 }

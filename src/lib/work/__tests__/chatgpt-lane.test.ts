@@ -1,0 +1,284 @@
+import { describe, expect, it } from 'vitest'
+import { createHash } from 'node:crypto'
+import {
+  CHATGPT_CAPABILITIES, chatgptLaneGrant, claimChatgptWork, checkpointChatgptWork, completeChatgptWork,
+  contextDigest, evidenceGaps, inheritChatgptContext, laneAvailability, laneSession, releaseChatgptWork, renewChatgptWork,
+  type LaneWho,
+} from '../chatgpt-lane'
+
+const CLIENT = 'chatgpt-connector-fixture'
+const ENV = { CHATGPT_LANE_PLAYER_ID: 'test-admin', CHATGPT_LANE_CLIENT_SHA256: createHash('sha256').update(CLIENT).digest('hex') }
+const WHO: LaneWho = { via: 'oauth', playerId: 'test-admin', clientId: CLIENT, scope: 'council' }
+const NOW = new Date('2026-12-11T20:00:00Z')
+
+type Row = Record<string, any>
+
+function matches(t: Row, where: Row): boolean {
+  if (!where) return true
+  if (Array.isArray(where.AND)) return where.AND.every((w: Row) => matches(t, w))
+  for (const [k, v] of Object.entries(where)) {
+    if (v === undefined) continue
+    if (k === 'lane' && v && typeof v === 'object' && 'not' in v) { if (t.lane === (v as Row).not) return false; continue }
+    if (k === 'claimedBy' && v && typeof v === 'object' && 'not' in v) { if (t.claimedBy === (v as Row).not) return false; continue }
+    if (k === 'state' && v && typeof v === 'object' && 'in' in v) { if (!(v as Row).in.includes(t.state)) return false; continue }
+    if (k === 'leaseUntil' && v && typeof v === 'object') {
+      const w = v as Row
+      if (w.lt && !(t.leaseUntil instanceof Date && t.leaseUntil < w.lt)) return false
+      if (w.lte && !(t.leaseUntil instanceof Date && t.leaseUntil <= w.lte)) return false
+      if (w.gt && !(t.leaseUntil instanceof Date && t.leaseUntil > w.gt)) return false
+      if (w.gte && !(t.leaseUntil instanceof Date && t.leaseUntil >= w.gte)) return false
+      continue
+    }
+    if (k === 'updatedAt' && v && typeof v === 'object' && 'gte' in v) { if (!(t.updatedAt >= (v as Row).gte)) return false; continue }
+    if (k === 'attempts' && v && typeof v === 'object' && 'gte' in v) { if (!(t.attempts >= (v as Row).gte)) return false; continue }
+    if (t[k] !== v) return false
+  }
+  return true
+}
+
+function fakeDb(tickets: Row[], lanes: Row[] = []) {
+  const tally = (rows: Row[], by: string[]) => {
+    const m = new Map<string, Row>()
+    for (const t of rows) {
+      const key = by.map(b => String(t[b])).join('|')
+      const e = m.get(key) ?? Object.fromEntries(by.map(b => [b, t[b]]))
+      e._count = { _all: (e._count?._all ?? 0) + 1 }
+      e._max = { updatedAt: t.updatedAt }
+      m.set(key, e)
+    }
+    return [...m.values()]
+  }
+  const db: any = {
+    workLane: {
+      findUnique: async ({ where }: Row) => lanes.find(l => l.lane === where.lane) ?? null,
+      findMany: async () => lanes.filter(l => l.dry),
+      upsert: async ({ create }: Row) => { const i = lanes.findIndex(l => l.lane === create.lane); if (i >= 0) lanes[i] = { ...lanes[i], ...create }; else lanes.push(create) },
+    },
+    workTicket: {
+      findUnique: async ({ where }: Row) => tickets.find(t => matches(t, where)) ?? null,
+      findFirst: async ({ where, orderBy }: Row) => {
+        const rows = tickets.filter(t => matches(t, where))
+        return rows.sort((a, b) => orderBy?.createdAt === 'asc' ? a.createdAt - b.createdAt : b.createdAt - a.createdAt)[0] ?? null
+      },
+      findMany: async ({ where }: Row) => tickets.filter(t => matches(t, where)),
+      create: async ({ data }: Row) => {
+        const t = { id: 't' + (tickets.length + 1), state: 'ready', claimedBy: null, leaseUntil: null, attempts: 0,
+          createdAt: new Date(NOW.getTime() + tickets.length), updatedAt: NOW, basis: {}, lanes: ['chatgpt'], ...data }
+        tickets.push(t); return t
+      },
+      update: async ({ where, data }: Row) => { const t = tickets.find(x => x.id === where.id)!; Object.assign(t, data); t.updatedAt = NOW; return t },
+      updateMany: async ({ where, data }: Row) => { const hit = tickets.filter(t => matches(t, where)); hit.forEach(t => Object.assign(t, data)); return { count: hit.length } },
+      count: async ({ where }: Row) => tickets.filter(t => matches(t, where)).length,
+      groupBy: async ({ by, where }: Row) => tally(tickets.filter(t => matches(t, where)), by),
+    },
+    $queryRaw: async (_s: TemplateStringsArray, ...v: unknown[]) => {
+      const lane = v[3] as string, id = v[4] as string | null
+      const row = tickets.filter(t => t.lane === lane && t.state === 'ready' && (!id || t.id === id))
+        .sort((a, b) => a.createdAt - b.createdAt)[0]
+      if (!row) return []
+      row.state = 'claimed'; row.claimedBy = v[0] as string; row.leaseUntil = v[1] as Date
+      row.attempts += 1; row.updatedAt = v[2] as Date
+      return [row]
+    },
+  }
+  return { db: db as never, tickets, lanes }
+}
+
+/** A successful claim, for the assertions below; the union also carries an empty-deck answer. */
+type ClaimOk = { ok: true; claim: { claimId: string; fencingToken: number; claimant: string } }
+const claimOf = (r: unknown): ClaimOk => r as ClaimOk
+
+type ContextOk = { ok: true; checkpoints: { summary: string }[]; contextDigest: string; withheld: number }
+const contextOf = (r: unknown): ContextOk => r as ContextOk
+
+const ticket = (over: Row = {}): Row => ({
+  id: 't1', title: 'Q03.1 Recover Qualification', brief: 'Recover the qualification quest.', basis: { rows: ['q03-1'] },
+  lane: 'chatgpt', lanes: ['chatgpt'], state: 'ready', claimedBy: null, leaseUntil: null, attempts: 0,
+  createdAt: new Date('2026-12-11T19:00:00Z'), updatedAt: NOW, result: null, ...over,
+})
+
+describe('Admission', () => {
+  it('takes the lane only for the allowlisted OAuth principal', () => {
+    expect(chatgptLaneGrant(WHO, ENV)).toMatchObject({ lane: 'chatgpt', claimant: 'chatgpt:test-admin' })
+    for (const who of [
+      { ...WHO, via: 'council-token' },
+      { ...WHO, scope: 'council:read' },
+      { ...WHO, playerId: 'someone-else' },
+      { ...WHO, clientId: 'another-client' },
+    ] as LaneWho[]) expect(chatgptLaneGrant(who, ENV)).toBeNull()
+    expect(chatgptLaneGrant(WHO, {})).toBeNull()
+  })
+
+  it('refuses a claim from a caller that is not the lane, and writes nothing', async () => {
+    const { db, tickets } = fakeDb([ticket()])
+    const r = await claimChatgptWork(db, { who: { via: 'council-token' }, now: NOW, env: ENV })
+    expect(r).toMatchObject({ ok: false, status: 403, reason: 'unauthorized-lane-identity' })
+    expect(tickets[0].state).toBe('ready')
+  })
+
+  it('claims the named ticket and attributes it to the principal', async () => {
+    const { db, tickets } = fakeDb([ticket()])
+    const r = await claimChatgptWork(db, { who: WHO, ticketId: 't1', now: NOW, env: ENV })
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(claimOf(r).claim.claimant).toBe('chatgpt:test-admin')
+    expect(claimOf(r).claim.fencingToken).toBe(1)
+    expect(tickets[0]).toMatchObject({ state: 'claimed', claimedBy: 'chatgpt:test-admin', attempts: 1 })
+  })
+
+  it('refuses a dark lane and an unsupported capability', async () => {
+    const dark = fakeDb([ticket()], [{ lane: 'chatgpt', dry: true, dryUntil: null, updatedAt: NOW }])
+    expect(await claimChatgptWork(dark.db, { who: WHO, now: NOW, env: ENV }))
+      .toMatchObject({ ok: false, status: 409, reason: 'lane-dark' })
+
+    const unsupported = fakeDb([ticket({ basis: { rows: [], capabilities: ['claim', 'deploy-production'] } })])
+    expect(await claimChatgptWork(unsupported.db, { who: WHO, ticketId: 't1', now: NOW, env: ENV }))
+      .toMatchObject({ ok: false, reason: 'unsupported-capability' })
+    expect(unsupported.tickets[0].state).toBe('ready')
+  })
+
+  it('reports the interactive lane apart from the unattended ones', async () => {
+    const { db } = fakeDb([], [
+      { lane: 'claude', dry: false, dryUntil: null, updatedAt: NOW },
+      { lane: 'chatgpt', dry: true, dryUntil: null, updatedAt: NOW },
+    ])
+    const r = await laneAvailability(db, NOW)
+    const by = Object.fromEntries(r.lanes.map(l => [l.lane, l]))
+    expect(by.chatgpt).toMatchObject({ kind: 'interactive', requiresOwnIdentity: true, lit: false, available: false })
+    expect(by.claude).toMatchObject({ kind: 'unattended', requiresOwnIdentity: false, lit: true, available: true })
+    expect(CHATGPT_CAPABILITIES).toContain('checkpoint')
+  })
+})
+
+describe('Continuity', () => {
+  it('lets exactly one claim hold a ticket and treats a repeat as the same claim', async () => {
+    const { db, tickets } = fakeDb([ticket()])
+    const [a, b] = await Promise.all([
+      claimChatgptWork(db, { who: WHO, ticketId: 't1', now: NOW, env: ENV }),
+      claimChatgptWork(db, { who: WHO, ticketId: 't1', now: NOW, env: ENV }),
+    ])
+    expect(a.ok && b.ok).toBe(true)
+    // Exactly one of two racing claims wins the ticket; the other reads an empty deck and claims nothing.
+    const winners = [a, b].filter(r => r.ok && 'claim' in r)
+    expect(winners).toHaveLength(1)
+    expect(tickets.filter(t => t.state === 'claimed')).toHaveLength(1)
+    expect(tickets[0].attempts).toBe(1)
+    // A later conversation holding the same identity resumes that one claim instead of making a second.
+    const again = claimOf(await claimChatgptWork(db, { who: WHO, ticketId: 't1', now: NOW, env: ENV }))
+    expect(again.claim.claimId).toBe(claimOf(winners[0]).claim.claimId)
+  })
+
+  it('keeps a checkpoint after the session ends and reads it in another conversation', async () => {
+    const { db, tickets } = fakeDb([ticket()])
+    const claim = await claimChatgptWork(db, { who: WHO, ticketId: 't1', now: NOW, env: ENV })
+    const c = claimOf(claim).claim
+    const cp = await checkpointChatgptWork(db, { who: WHO, ticketId: 't1', claimId: c.claimId,
+      fencingToken: c.fencingToken, summary: 'Recovered the Q03.1 fixture and read its ticket.', revision: 'b0f820d', now: NOW, env: ENV })
+    expect(cp).toMatchObject({ ok: true, checkpoints: 1 })
+
+    // The claim ends with the conversation; the next conversation reads the durable context before claiming again.
+    const released = await releaseChatgptWork(db, { who: WHO, ticketId: 't1', claimId: c.claimId,
+      fencingToken: c.fencingToken, now: NOW, env: ENV })
+    expect(released).toMatchObject({ ok: true, state: 'ready' })
+    const inherited = contextOf(await inheritChatgptContext(db, { who: WHO, ticketId: 't1', env: ENV }))
+    expect(inherited.checkpoints.map(x => x.summary)).toEqual([
+      'Recovered the Q03.1 fixture and read its ticket.',
+    ])
+    expect(inherited.contextDigest).toBe(contextDigest([...laneSession(tickets[0].basis)!.checkpoints]))
+  })
+
+  it('renews the lease and refuses renewal from a stale fence', async () => {
+    const { db, tickets } = fakeDb([ticket()])
+    const claim = await claimChatgptWork(db, { who: WHO, ticketId: 't1', now: NOW, env: ENV })
+    const c = claimOf(claim).claim
+    const later = new Date(NOW.getTime() + 60_000)
+    const r = await renewChatgptWork(db, { who: WHO, ticketId: 't1', claimId: c.claimId,
+      fencingToken: c.fencingToken, now: later, env: ENV })
+    expect(r.ok).toBe(true)
+    expect(tickets[0].leaseUntil > later).toBe(true)
+
+    const stale = await renewChatgptWork(db, { who: WHO, ticketId: 't1', claimId: c.claimId,
+      fencingToken: c.fencingToken + 1, now: later, env: ENV })
+    expect(stale).toMatchObject({ ok: false, reason: 'stale-fencing-token' })
+  })
+
+  it('recovers a dormant claim with a new fence and refuses the expired claimant', async () => {
+    const expired = new Date(NOW.getTime() - 60 * 60 * 1000)
+    const { db, tickets } = fakeDb([ticket({ state: 'claimed', claimedBy: 'chatgpt:test-admin', leaseUntil: expired, attempts: 1,
+      basis: { laneSession: { claimId: 'old-claim', fencingToken: 1, claimant: 'chatgpt:test-admin', principal: 'test-admin',
+        clientHash: 'x', claimedAt: expired.toISOString(), leaseUntil: expired.toISOString(), renewals: 0, checkpoints: [] } } })])
+    const before = await completeChatgptWork(db, { who: WHO, ticketId: 't1', claimId: 'old-claim', fencingToken: 1, now: NOW, env: ENV,
+      evidence: { revision: 'b0f820d', summary: 'late', commands: [{ command: 'npm test', exit: 0 }] } })
+    expect(before).toMatchObject({ ok: false, reason: 'expired-claim' })
+
+    const claim = await claimChatgptWork(db, { who: WHO, ticketId: 't1', now: NOW, env: ENV })
+    expect(claim.ok).toBe(true)
+    expect(claimOf(claim).claim.fencingToken).toBe(2)
+    expect(claimOf(claim).claim.claimId).not.toBe('old-claim')
+    expect(tickets[0].state).toBe('claimed')
+
+    const old = await checkpointChatgptWork(db, { who: WHO, ticketId: 't1', claimId: 'old-claim', fencingToken: 1,
+      summary: 'the recovered claimant must not mutate it', now: NOW, env: ENV })
+    expect(old).toMatchObject({ ok: false, reason: 'wrong-claim' })
+    // The old fencing token under the new claim id is still refused: the fence moved even though the identity did not.
+    const staleFence = await checkpointChatgptWork(db, { who: WHO, ticketId: 't1', claimId: claimOf(claim).claim.claimId, fencingToken: 1,
+      summary: 'stale fence', now: NOW, env: ENV })
+    expect(staleFence).toMatchObject({ ok: false, reason: 'stale-fencing-token' })
+    const oldDone = await completeChatgptWork(db, { who: WHO, ticketId: 't1', claimId: 'old-claim', fencingToken: 1, now: NOW, env: ENV,
+      evidence: { revision: 'b0f820d', summary: 'old claimant completes recovered work', commands: [{ command: 'npm test', exit: 0 }] } })
+    expect(oldDone).toMatchObject({ ok: false, reason: 'wrong-claim' })
+  })
+
+  it('withholds a private checkpoint from an authorized successor of another principal', async () => {
+    const other = 'test-admin-2'
+    const env2 = { ...ENV, CHATGPT_LANE_PLAYER_ID: other }
+    const who2: LaneWho = { ...WHO, playerId: other }
+    const { db } = fakeDb([ticket()])
+    const c = claimOf(await claimChatgptWork(db, { who: WHO, ticketId: 't1', now: NOW, env: ENV })).claim
+    await checkpointChatgptWork(db, { who: WHO, ticketId: 't1', claimId: c.claimId,
+      fencingToken: c.fencingToken, summary: 'public step', now: NOW, env: ENV })
+    await checkpointChatgptWork(db, { who: WHO, ticketId: 't1', claimId: c.claimId,
+      fencingToken: c.fencingToken, summary: 'private scratch', private: true, now: NOW, env: ENV })
+    const mine = contextOf(await inheritChatgptContext(db, { who: WHO, ticketId: 't1', env: ENV }))
+    const theirs = contextOf(await inheritChatgptContext(db, { who: who2, ticketId: 't1', env: env2 }))
+    expect(mine.checkpoints).toHaveLength(2)
+    expect(theirs.checkpoints.map(x => x.summary)).toEqual(['public step'])
+    expect(theirs.withheld).toBe(1)
+  })
+})
+
+describe('Completion', () => {
+  it('refuses evidence that names no revision or no test result', () => {
+    expect(evidenceGaps({ summary: 'done' })).toContain('revision (7 to 40 hex characters)')
+    expect(evidenceGaps({ revision: 'b0f820d', summary: 'done', commands: [{ command: 'npm test', exit: 1 }] }))
+      .toContain('every command must exit 0')
+    expect(evidenceGaps({ revision: 'b0f820d', summary: 'done', commands: [{ command: 'npm test', exit: 0 }] })).toEqual([])
+  })
+
+  it('completes with a receipt that names the lane, and a repeat writes nothing', async () => {
+    const { db, tickets } = fakeDb([ticket()])
+    const c = claimOf(await claimChatgptWork(db, { who: WHO, ticketId: 't1', now: NOW, env: ENV })).claim
+    const evidence = { revision: 'b0f820d', summary: 'The lane claim, checkpoint and completion ran on the exact revision.',
+      commands: [{ command: 'npx vitest run chatgpt-lane', exit: 0 }] }
+    const done = await completeChatgptWork(db, { who: WHO, ticketId: 't1', claimId: c.claimId,
+      fencingToken: c.fencingToken, now: NOW, env: ENV, evidence }) as { ok: true; receipt: { completedAt: string; lane: string; principal: string; revision: string } }
+    expect(done.receipt).toMatchObject({ lane: 'chatgpt', principal: 'test-admin', revision: 'b0f820d' })
+    expect(tickets[0]).toMatchObject({ state: 'done' })
+    expect(JSON.parse(tickets[0].result as string).claimId).toBe(c.claimId)
+
+    const again = await completeChatgptWork(db, { who: WHO, ticketId: 't1', claimId: c.claimId,
+      fencingToken: c.fencingToken, now: new Date(NOW.getTime() + 1000), env: ENV, evidence })
+    expect(again).toMatchObject({ ok: true, alreadyDone: true })
+    expect((again as { receipt: { completedAt: string } }).receipt.completedAt).toBe(done.receipt.completedAt)
+    expect(tickets).toHaveLength(1)
+  })
+
+  it('refuses completion without valid evidence and leaves the ticket claimed', async () => {
+    const { db, tickets } = fakeDb([ticket()])
+    const c = claimOf(await claimChatgptWork(db, { who: WHO, ticketId: 't1', now: NOW, env: ENV })).claim
+    const r = await completeChatgptWork(db, { who: WHO, ticketId: 't1', claimId: c.claimId,
+      fencingToken: c.fencingToken, now: NOW, env: ENV, evidence: { summary: 'no revision' } })
+    expect(r).toMatchObject({ ok: false, status: 400, reason: 'invalid-evidence' })
+    expect(tickets[0].state).toBe('claimed')
+  })
+})

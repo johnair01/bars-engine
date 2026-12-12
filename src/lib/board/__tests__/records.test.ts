@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_RECORD_BYTES, RECORD_TYPES, recordErrors } from '../records'
+import { MAX_ONTOLOGY_BYTES, MAX_RECORD_BYTES, RECORD_TYPES, recordErrors } from '../records'
+import { readOntologyRecord } from '../ontology-records'
 import { matchDocs } from '../find-docs'
 import { sessionWrite } from '../session-write'
 
@@ -130,7 +131,44 @@ describe('sessionWrite records (store-only)', () => {
     it('keeps every existing record kind valid', () => {
       for (const kind of ['callsheet', 'pass', 'ledger', 'rows', 'research', 'resolved'])
         expect(recordErrors({ kind, path: 'council/x.md', body: 'x' })).toEqual([])
-      expect(RECORD_TYPES).toEqual(['callsheet', 'pass', 'ledger', 'rows', 'research', 'resolved', 'bar'])
+      expect(RECORD_TYPES).toEqual(['callsheet', 'pass', 'ledger', 'rows', 'research', 'resolved', 'bar', 'ontology'])
     })
+  })
+})
+
+describe('ontology record kind', () => {
+  const ok = { kind: 'ontology', profile: 'mechanics-atlas', path: 'council/ontology/mechanics-atlas.md', body: '# Mechanics Atlas\n\nA profile.' }
+
+  it('accepts a named profile with text under council/ontology/', () => {
+    expect(RECORD_TYPES).toContain('ontology')
+    expect(recordErrors(ok)).toEqual([])
+  })
+
+  it('refuses a missing or malformed profile name, a blank body, a path elsewhere and an oversize body', () => {
+    expect(recordErrors({ ...ok, profile: undefined }).join()).toMatch(/names its profile/)
+    expect(recordErrors({ ...ok, profile: 'Mechanics Atlas' }).join()).toMatch(/names its profile/)
+    expect(recordErrors({ ...ok, body: '  \n' }).join()).toMatch(/not blank/)
+    expect(recordErrors({ ...ok, path: 'council/callsheets/x.md' }).join()).toMatch(/council\/ontology/)
+    expect(recordErrors({ ...ok, body: 'x'.repeat(MAX_ONTOLOGY_BYTES + 1) }).join()).toMatch(/512 KB/)
+  })
+
+  it('is written and read back through ontology_profile parts', async () => {
+    const db = fakeDb()
+    const body = Array.from({ length: 2000 }, (_, i) => `line ${i} of the atlas profile`).join('\n')
+    const w = await sessionWrite(db as never, [{ collection: 'records', docId: 'ontology-mechanics-atlas', data: { ...ok, body } }])
+    expect(w.refused).toEqual([])
+    const finder = { boardSave: { findFirst: async () => ({ data: db.rows[0].data }) } }
+    const first = await readOntologyRecord(finder, 'ontology-mechanics-atlas')
+    expect(first.read?.parts).toBeGreaterThan(1)
+    expect(first.read?.profile).toBe('mechanics-atlas')
+    const all = []
+    for (let n = 1; n <= first.read!.parts; n++) all.push((await readOntologyRecord(finder, 'ontology-mechanics-atlas', n)).read!.text)
+    expect(all.join('')).toBe(body)
+    expect((await readOntologyRecord(finder, 'ontology-mechanics-atlas', 999)).error).toMatch(/out of range/)
+  })
+
+  it('refuses a record of another kind', async () => {
+    const finder = { boardSave: { findFirst: async () => ({ data: { kind: 'pass', body: 'x' } }) } }
+    expect((await readOntologyRecord(finder, 'p1')).error).toMatch(/not an ontology record/)
   })
 })
