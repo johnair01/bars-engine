@@ -157,6 +157,11 @@ const manifestSha256 = sha256Hex(fs.readFileSync(manifestFile))
 const manifestNote = {
   path: path.relative(ROOT, manifestFile),
   sha256: manifestSha256,
+  // The receipt takes its ticket from this note, and /api/board/receipts refuses an empty one, so the
+  // note carries the manifest's own ticket and id. Without them the merge-gate receipt answered 400
+  // with "ticketId must be 1 to 60 characters" on every run (Q03.1, 2026-12-12).
+  id: manifest.id ?? null,
+  ticketId: manifest.ticketId ?? null,
   journeys: (manifest.journeys ?? []).length,
 }
 
@@ -292,7 +297,16 @@ try {
     const account = manifest.accounts[journey.account]
     let context
     try {
-      context = await browser.newContext({ ...VIEWPORTS[journey.viewport] })
+      // Playwright takes the size as `viewport: {width, height}`. Spreading the registry's flat entry put
+      // width and height at the top level, where they are ignored: every run drew at the default 1280x720,
+      // so every still labelled mobile was a desktop frame (Q03.1, found by measuring the PNGs).
+      const v = VIEWPORTS[journey.viewport]
+      context = await browser.newContext({
+        viewport: { width: v.width, height: v.height },
+        deviceScaleFactor: v.deviceScaleFactor,
+        isMobile: v.isMobile,
+        hasTouch: v.hasTouch,
+      })
       const origin = new URL(base)
       await context.addCookies([{
         name: 'bars_player_id',
