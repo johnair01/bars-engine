@@ -5,7 +5,32 @@
     "qualify-mcp-compact": {
       "runtime": "node",
       "title": "MCP and OAuth route qualification (vitest)",
-      "argv": ["node", "node_modules/vitest/vitest.mjs", "run", "src/app/api/mcp", "src/lib/mcp-oauth"],
+      "argv": [
+        "node",
+        "node_modules/vitest/vitest.mjs",
+        "run",
+        "src/app/api/mcp",
+        "src/lib/mcp-oauth"
+      ],
+      "cwd": ".",
+      "maxTimeout": 300
+    },
+    "browser-verify-qualifying": {
+      "runtime": "node",
+      "title": "foundry/browser-verify@1 — Qualifying specimen (Worth Practicing)",
+      "argv": [
+        "node",
+        "tools/foundry/ops/browser_verify.mjs",
+        "--manifest",
+        "tools/foundry/ops/manifests/qualifying-worth-practicing-1362.json",
+        "--out",
+        ".local-dev/foundry/gateway",
+        "--base",
+        "http://127.0.0.1:3568",
+        "--budget",
+        "240",
+        "--json"
+      ],
       "cwd": ".",
       "maxTimeout": 300
     }

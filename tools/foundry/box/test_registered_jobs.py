@@ -15,6 +15,10 @@ class RegisteredJobTests(unittest.TestCase):
         self.assertEqual(r.authorize(request()), "python3")
     def test_registered_node_passes(self):
         self.assertEqual(r.authorize(validate(node_request())), "qualify-mcp-compact")
+    def test_browser_verify_is_registered(self):
+        job = r.load()["browser-verify-qualifying"]
+        self.assertEqual(r.authorize(validate(dict(request(), argv=list(job["argv"]), cwd=job["cwd"], timeout=job["maxTimeout"]))),
+                         "browser-verify-qualifying")
     def test_free_form_node_refused(self):
         for argv in (["node", "-e", "require('fs')"], ["node"], ["node", "node_modules/vitest/vitest.mjs", "run"],
                      r.load()["qualify-mcp-compact"]["argv"] + ["--coverage"]):
