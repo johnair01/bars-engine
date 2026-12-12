@@ -124,3 +124,20 @@ describe('routing', () => {
     expect(await steerTicket(b.db, 'b1', 'split', 'm', NOW)).toMatchObject({ ok: true, split: { concept: { lane: 'chatgpt' } } })
   })
 })
+
+import { needsAudio, NO_AUDIO_LANE } from '../concept-art'
+describe('audio is routed the same way, to a lane list that is empty today', () => {
+  it('reads titles that make sound, not builds that play it', () => {
+    expect(needsAudio('Make sect teaser music and voiceover')).toBe(true)
+    expect(needsAudio('Wire the teaser music into the village')).toBe(false)
+    expect(needsAudio('Retime the dao page')).toBe(false)
+    expect(needsAudio('x', { needs: ['audio'] })).toBe(true)
+  })
+  it('rests a ticket that needs audio held with the reason, in no lane that would bounce it', async () => {
+    const { db } = fakeDb()
+    const r = await pushTicket(db, { sourceKey: 'a1', title: 'Make sect teaser music and voiceover', brief: 'x', lanes: ['claude'],
+      basis: { rows: [], answer: '', label: '', steer: '', savedAt: '' } })
+    expect(r.ticket).toMatchObject({ state: 'held', result: NO_AUDIO_LANE })
+    expect((r.ticket.basis as any).needs).toEqual(['audio'])
+  })
+})

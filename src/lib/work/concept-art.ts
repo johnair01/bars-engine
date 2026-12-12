@@ -29,6 +29,25 @@ export const NEEDS_IMAGE = 'image'
 
 export const isImageLane = (lane: string) => IMAGE_LANES.includes(lane)
 
+/**
+ * Lanes whose environment holds an audio model (music, voice). Empty today: the Claude lane has only ffmpeg, and the one
+ * candidate, Higgsfield's generate_audio inside a Claude session, is not yet confirmed on the worker routine
+ * (ticket cmxkru8yb03d72oehnnyf7ntn). Add a lane here and audio tickets route to it exactly as image tickets do; until
+ * then a ticket that needs audio rests held with the reason, instead of bouncing three times in a lane that cannot make it.
+ */
+export const AUDIO_LANES: readonly string[] = []
+export const NEEDS_AUDIO = 'audio'
+export const isAudioLane = (lane: string) => AUDIO_LANES.includes(lane)
+const MAKES_AUDIO = /\b(music|voice-?over|narration|soundtrack|text-to-speech|tts|sound effects?|foley|jingle)\b/i
+const AUDIO_FOLLOWS = /\b(after|from|with|into|against|using|wire|put|play|hook)\b[^.]{0,30}\b(music|voice-?over|narration|soundtrack)\b/i
+/** Does the work make sound? The tag decides when present; otherwise the title's own words, not a build that plays existing sound. */
+export function needsAudio(title: string, basis: unknown = null): boolean {
+  const b = (basis ?? {}) as { needs?: unknown }
+  if (Array.isArray(b.needs)) return needsOf(basis).includes(NEEDS_AUDIO)
+  return MAKES_AUDIO.test(title) && !AUDIO_FOLLOWS.test(title)
+}
+export const NO_AUDIO_LANE = 'needs-audio: no lane has an audio model yet (AUDIO_LANES in src/lib/work/concept-art.ts is empty). Name one, or file the connector step for Wendell.'
+
 /** Phrases that name a drawing as the work. A build that merely follows a concept ("to the approved concept") is not one. */
 const DRAWS = /\b(concept[- ]art|concept (?:sheets?|frames?|images?|pass|round)|key art|style frames?|vibe frames?|character sheets?|model sheets?|turnarounds?|mood ?boards?)\b/i
 const TITLE_DRAWS = /^\s*concept\s*:|\bdraw\b[^.]{0,60}\b(art bible|concept|sheet)\b/i

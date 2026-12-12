@@ -7,7 +7,7 @@ import { fileStall } from './stall'
 import { EXECUTION_LANE, quarantineExpiredExecutions } from './execution-fence'
 import { wakeClaudeAfter } from './claude-wake'
 import { advanceQuest, breakdownTicket, classifyBounce } from './bounce'
-import { conceptGate, IMAGE_LANES, isImageLane, needsImage, needsOf, NEEDS_IMAGE, releaseDependents, splitForConcept } from './concept-art'
+import { AUDIO_LANES, conceptGate, IMAGE_LANES, isAudioLane, isImageLane, needsAudio, needsImage, needsOf, NEEDS_AUDIO, NEEDS_IMAGE, NO_AUDIO_LANE, releaseDependents, splitForConcept } from './concept-art'
 
 type Db = PrismaClient | Prisma.TransactionClient
 
@@ -49,6 +49,12 @@ export async function pushTicket(db: Db, t: TicketDraft) {
   } else if (needsImage(t.title, t.brief, t.basis) && needsOf(t.basis).length === 0) {
     t = { ...t, basis: { ...t.basis, needs: [NEEDS_IMAGE] } as never }
   }
+  // A ticket that makes sound goes to an audio lane; with none named it rests held with the reason (concept-art.ts).
+  let noAudio = false
+  if (needsAudio(t.title, t.basis)) {
+    if (AUDIO_LANES.length) t = { ...t, lanes: [AUDIO_LANES[0]] as typeof t.lanes, explicitLanes: true, basis: { ...t.basis, needs: [NEEDS_AUDIO] } as never }
+    else { noAudio = true; t = { ...t, state: 'held', basis: { ...t.basis, needs: [NEEDS_AUDIO] } as never } }
+  }
   const kind = ticketKind(t.title, t.brief, t.basis?.rows ?? [])
   // Picture builds and design questions never enter DeepAI (it timed out on 43 of 48, 2026-11-21); the stored order drops it.
   const order = kindBars(kind).length ? (t.lanes.filter(l => !kindBars(kind).includes(l)).length ? t.lanes.filter(l => !kindBars(kind).includes(l)) : ['claude' as const]) : t.lanes
@@ -65,7 +71,7 @@ export async function pushTicket(db: Db, t: TicketDraft) {
   if (existing) return { ticket: existing, created: false, admission: null }
   const ticket = await db.workTicket.create({
     data: { sourceKey: t.sourceKey, title: t.title, brief: t.brief, basis: t.basis as object, lanes: t.lanes, lane: resting,
-      ...(admitted ? (t.state === 'held' ? { state: 'held' } : {}) : { state: 'held', result: NO_ELIGIBLE_LANE }) },
+      ...(noAudio ? { state: 'held', result: NO_AUDIO_LANE } : admitted ? (t.state === 'held' ? { state: 'held' } : {}) : { state: 'held', result: NO_ELIGIBLE_LANE }) },
   })
   await writeTicketEdges(db, ticket)
   wakeClaudeAfter(db, ticket, `filed: ${t.sourceKey}`)
@@ -141,6 +147,7 @@ export async function claimTicket(db: Db, lane: string, by: string, now = new Da
         AND (${id ?? null}::text IS NULL OR "id" = ${id ?? null}::text)
         -- A ticket that needs an image model starts only in a lane that has one (concept-art.ts).
         AND (${isImageLane(lane)}::boolean OR NOT COALESCE(jsonb_exists("basis"->'needs', ${NEEDS_IMAGE}), false))
+        AND (${isAudioLane(lane)}::boolean OR NOT COALESCE(jsonb_exists("basis"->'needs', ${NEEDS_AUDIO}), false))
         -- A build split from a concept ticket starts only once the concept has pictures on it.
         AND (("basis"->>'conceptRequired') IS DISTINCT FROM 'true'
           OR COALESCE(jsonb_array_length(CASE WHEN jsonb_typeof("basis"#>'{concept,pictures}') = 'array'

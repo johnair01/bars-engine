@@ -42,3 +42,10 @@ files, the one slice), Clean Up (clear the named blocker), Grow Up (build the sl
 draft pull request, the live page; say what was not checked). The first is ready, each next is held until the one before is
 done, and Show Up done closes the parent. Each brief says: consult the MCP first, a hole is a ticket, not-done is a ticket
 with a remediation plan, a picture needed goes to the image lane.
+
+## Audio
+
+Same tag, `needs: ["audio"]`, and a list `AUDIO_LANES` beside `IMAGE_LANES`. It is empty today: no lane is confirmed to have an
+audio model (the Claude lane has only ffmpeg; Higgsfield's `generate_audio` is the candidate, ticket cmxkru8yb03d72oehnnyf7ntn).
+A ticket that makes sound (music, voiceover, narration) rests held with `needs-audio: no lane has an audio model yet`, so it no
+longer bounces three times; adding one lane to `AUDIO_LANES` routes and fences it exactly as image is.
