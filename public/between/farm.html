@@ -28,7 +28,7 @@
   @media (max-width: 700px) { .card.deepen { right: 4vw; left: 4vw; width: auto; top: auto; bottom: 12px; } }
   .cap { position: fixed; z-index: 25; left: 50%; transform: translateX(-50%); top: calc(76px + env(safe-area-inset-top, 0px)); width: min(90vw, 560px); text-align: center; font: 1.05rem/1.45 Marcellus, serif; color: #2a332f; text-shadow: 0 1px 6px rgba(255,255,255,.8); opacity: 0; transition: opacity .8s; pointer-events: none; }
   .cap.on { opacity: 1; }
-  #loading { position: fixed; inset: 0; z-index: 60; background: #cfe8f3; display: grid; place-items: center; font: 1.2rem Marcellus, serif; color: #2a332f; transition: opacity .8s; } #loading.gone { opacity: 0; pointer-events: none; }
+  #loading { position: fixed; inset: 0; z-index: 60; background: #cfe8f3; display: grid; place-items: center; font: 1.2rem Marcellus, serif; color: #2a332f; transition: opacity .8s; } #loading.gone { opacity: 0; pointer-events: none; visibility: hidden; }
 </style>
 <!-- three/addons and three-mesh-bvh: the cultivation figure (between/cult, the A2 work clothes) needs them, as walk.html does -->
 <script type="importmap">{ "imports": {
