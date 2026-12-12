@@ -12,7 +12,7 @@ Code: `src/lib/work/concept-art.ts`, `src/lib/work/bounce.ts`, wired in `queue.t
 
 | Piece | What it does |
 | --- | --- |
-| Capability tag | `basis.needs: ["image"]`. A ticket with it starts only in a lane in `IMAGE_LANES` (`chatgpt`). `post_ticket` takes `needs`; a title that names concept art, key art, a character sheet or style frames is read the same way (`needsImage`), and `needs: []` overrides the reader. |
+| Capability tag | `basis.needs: ["image"]`. A ticket with it starts only in a lane in `IMAGE_LANES` (`claude` first, `chatgpt` second). `post_ticket` takes `needs`; a title that names concept art, key art, a character sheet or style frames is read the same way (`needsImage`), and `needs: []` overrides the reader. |
 | Placement | `pushTicket` puts such a ticket in the chatgpt lane whatever lane the poster named, and keeps the named lane on `basis.routedToImageLane`. |
 | Claim refusal | The claim SQL skips a ready ticket tagged `image` in any other lane, and `rehomeImageNeeds` moves a ready untagged one whose title reads as a drawing, before that lane claims. |
 | Auto-split | `post_ticket` with `build`: the brief becomes a concept ticket (chatgpt), and `build` becomes a held ticket blocked on it. `steer_ticket` to `split` does the same for a ticket that exists. |

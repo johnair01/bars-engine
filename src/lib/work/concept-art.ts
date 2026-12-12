@@ -22,8 +22,14 @@ import { CHATGPT_LANE } from './lanes'
 
 type Db = PrismaClient | Prisma.TransactionClient
 
-/** Lanes whose environment holds an image model. Free ChatGPT today; add a lane here when another gets one. */
-export const IMAGE_LANES: readonly string[] = [CHATGPT_LANE]
+/**
+ * Lanes whose environment holds an image model. The first is where a concept ticket is placed. `claude` is first
+ * (2026-12-12): the hourly Claude worker session lists the Higgsfield tools, so a concept ticket is drawn at the next
+ * claim with no person opening a conversation (`gpt_image_2_6`, `use_unlim: true`, `max_credits: 0`: it draws only
+ * while the image call is free, and releases with a hold naming the credit step when it is not). `chatgpt` stays as
+ * the pull-only second lane for a ChatGPT conversation Wendell opens; steer a ticket there by hand.
+ */
+export const IMAGE_LANES: readonly string[] = ['claude', CHATGPT_LANE]
 /** The capability a ticket can need before a lane may start it. */
 export const NEEDS_IMAGE = 'image'
 
@@ -100,13 +106,13 @@ export function conceptBrief(title: string, brief: string, buildId: string): str
   return [
     `Concept art for the ticket "${title}" (build ticket ${buildId} waits on it).`,
     '',
-    'This ticket is for a lane with an image model. A Claude lane cannot start it, and nothing may stand in for the pictures: no text spec, no Art Bible stand-in.',
+    'This ticket is for a session with an image model: a Claude worker that lists the Higgsfield tools (generate_image with model gpt_image_2_6, use_unlim true, max_credits 0; if the call would cost credits, stop and release with --hold naming the credit step), or a ChatGPT conversation. A session with neither releases it with --steer chatgpt. Nothing may stand in for the pictures: no text spec, no Art Bible stand-in.',
     '',
     'Steps (Wendell, 2026-12-10: pull references from the character bible before generating new things):',
     '1. Pull references first: list_pictures, resolve_reference, search_research, list_research_references, canon_lookup. Name the hole: what the record does not already draw.',
     '2. Draw only what is missing, with the Bible pictures attached as references. One round of four to six frames.',
     '3. Store every frame you keep with put_picture, and compare each side by side to its reference before you finish.',
-    '4. Finish with chatgpt_complete and evidence.pictures set to the stored picture ids (and a summary naming the hole you filled). A completion with no picture is refused.',
+    '4. Finish with chatgpt_complete (ChatGPT) or close_ticket with pictures (Claude), and evidence.pictures set to the stored picture ids (and a summary naming the hole you filled). A completion with no picture is refused.',
     '5. Post a look (show_look/ask_look) with the frames if the build needs his approval; the build is released by that approval or by the council, never by this ticket alone.',
     '',
     'The work the build will do, for context only:',

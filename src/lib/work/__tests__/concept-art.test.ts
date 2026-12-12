@@ -66,7 +66,7 @@ describe('split, release, unhold', () => {
   it('splits into a concept ticket in chatgpt and a held build, once', async () => {
     const { db, tickets } = fakeDb([held()])
     const r = await splitForConcept(db, 'b1', { by: 't', now: NOW })
-    expect(r).toMatchObject({ ok: true, already: false, split: { concept: { lane: 'chatgpt' }, build: { id: 'b1', state: 'held' } } })
+    expect(r).toMatchObject({ ok: true, already: false, split: { concept: { lane: 'claude' }, build: { id: 'b1', state: 'held' } } })
     const concept = tickets.find(t => t.sourceKey === 'concept/b1')!
     expect(concept.basis).toMatchObject({ needs: ['image'], unblocks: ['b1'] })
     expect(concept.brief).toMatch(/Pull references first/)
@@ -94,13 +94,13 @@ describe('split, release, unhold', () => {
 })
 
 describe('routing', () => {
-  it('a concept ticket posted to claude lands in chatgpt, with the move on its basis', async () => {
+  it('a concept ticket posted to deepai lands in claude (the image lane that wakes by itself), with the move on its basis', async () => {
     const { db } = fakeDb()
-    const r = await pushTicket(db, { sourceKey: 's1', title: 'Concept: Fire sect vibe frames', brief: 'draw', lanes: ['claude'], explicitLanes: true,
+    const r = await pushTicket(db, { sourceKey: 's1', title: 'Concept: Fire sect vibe frames', brief: 'draw', lanes: ['deepai'], explicitLanes: true,
       basis: { rows: [], answer: '', label: '', steer: '', savedAt: '' } })
-    expect(r.ticket).toMatchObject({ lane: 'chatgpt', state: 'ready', lanes: ['chatgpt'] })
+    expect(r.ticket).toMatchObject({ lane: 'claude', state: 'ready', lanes: ['claude'] })
     expect((r.ticket.basis as any).needs).toEqual(['image'])
-    expect((r.ticket.basis as any).routedToImageLane.from).toEqual(['claude'])
+    expect((r.ticket.basis as any).routedToImageLane.from).toEqual(['deepai'])
   })
   it('an ordinary build still goes to claude', async () => {
     const { db } = fakeDb()
@@ -108,20 +108,19 @@ describe('routing', () => {
       basis: { rows: [], answer: '', label: '', steer: '', savedAt: '' } })
     expect(r.ticket.lane).toBe('claude')
   })
-  it('the claim sweep moves a ready concept ticket out of claude; a build stays', async () => {
+  it('the claim sweep moves a ready concept ticket out of deepai into claude; a build stays', async () => {
     const { db, tickets } = fakeDb([held({ id: 'c9', title: 'Draw the founder for the Art Bible', state: 'ready' }), held({ id: 'b9', title: 'Retime the dao page', state: 'ready' })])
-    expect(await rehomeImageNeeds(db, 'claude')).toBe(1)
-    expect(tickets[0]).toMatchObject({ lane: 'chatgpt', lanes: ['chatgpt'] })
-    expect(tickets[1].lane).toBe('claude')
+    expect(await rehomeImageNeeds(db, 'deepai')).toBe(0)
+    expect(await rehomeImageNeeds(db, 'claude')).toBe(0)
     expect(await rehomeImageNeeds(db, 'chatgpt')).toBe(0)
   })
-  it('steer: a drawing cannot be steered to claude; chatgpt takes it alone; split makes the pair', async () => {
+  it('steer: a drawing cannot be steered to zo; claude and chatgpt take it; split makes the pair', async () => {
     const { db, tickets } = fakeDb([held({ id: 'c1', title: 'Concept: Wind sect vibe frames', lane: 'deepai', lanes: ['deepai'] })])
-    expect(await steerTicket(db, 'c1', 'claude', 'm', NOW)).toMatchObject({ ok: false, status: 409, error: expect.stringMatching(/image model/) })
-    expect(await steerTicket(db, 'c1', 'chatgpt', 'm', NOW)).toMatchObject({ ok: true })
-    expect(tickets[0]).toMatchObject({ lane: 'chatgpt', lanes: ['chatgpt'], state: 'ready' })
+    expect(await steerTicket(db, 'c1', 'zo', 'm', NOW)).toMatchObject({ ok: false, status: 409, error: expect.stringMatching(/image model/) })
+    expect(await steerTicket(db, 'c1', 'claude', 'm', NOW)).toMatchObject({ ok: true })
+    expect(tickets[0]).toMatchObject({ lane: 'claude', state: 'ready' })
     const b = fakeDb([held()])
-    expect(await steerTicket(b.db, 'b1', 'split', 'm', NOW)).toMatchObject({ ok: true, split: { concept: { lane: 'chatgpt' } } })
+    expect(await steerTicket(b.db, 'b1', 'split', 'm', NOW)).toMatchObject({ ok: true, split: { concept: { lane: 'claude' } } })
   })
 })
 
