@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type CSSProperties } from 'react'
-import { altitudeCssVars, elementCssVars, SURFACE_TOKENS } from '@/lib/ui/card-tokens'
+import { altitudeCssVars, elementCssVars, elementFillCssVars, SURFACE_TOKENS } from '@/lib/ui/card-tokens'
 import {
   buildExperienceBarDraft,
   type AnswerSpeaker,
@@ -29,6 +29,7 @@ export function OpenUpUnpacking({ practice }: { practice: OpenUpPractice }) {
   const frame: CSSProperties = {
     ...elementCssVars('water'),
     ...altitudeCssVars('neutral'),
+    ...elementFillCssVars('water'),
     color: SURFACE_TOKENS.textPrimary,
   }
 
@@ -63,7 +64,7 @@ export function OpenUpUnpacking({ practice }: { practice: OpenUpPractice }) {
       </header>
 
       {!done && q && (
-        <section className="cultivation-card flex flex-col gap-3 p-4" style={frame} aria-live="polite">
+        <section className="cultivation-card cultivation-card--element-fill flex flex-col gap-3 p-4" style={frame} aria-live="polite">
           <p className="text-sm" style={{ color: SURFACE_TOKENS.textSecondary }}>
             Question {index + 1} of {asked.length} · {q.semantic}
           </p>
@@ -72,8 +73,8 @@ export function OpenUpUnpacking({ practice }: { practice: OpenUpPractice }) {
             <fieldset className="flex flex-col gap-2">
               <legend className="sr-only">{q.prompt}</legend>
               {q.options.map((o) => (
-                <label key={o} className="flex min-h-[44px] items-center gap-2 text-base">
-                  <input type="radio" name="unpack-choice" checked={draft === o} onChange={() => setDraft(o)} />
+                <label key={o} className="cc-choice text-base">
+                  <input type="radio" className="cc-radio" name="unpack-choice" checked={draft === o} onChange={() => setDraft(o)} />
                   {o}
                 </label>
               ))}
@@ -84,15 +85,14 @@ export function OpenUpUnpacking({ practice }: { practice: OpenUpPractice }) {
               rows={4}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              className="w-full rounded p-2 text-base"
-              style={{ background: SURFACE_TOKENS.surfaceInset, color: SURFACE_TOKENS.textPrimary }}
+              className="cc-field w-full p-2 text-base"
             />
           )}
           <div className="mt-2 flex gap-3">
-            <button type="button" className="min-h-[44px] flex-1 rounded px-3 text-base" style={{ background: SURFACE_TOKENS.surfaceElevated, color: SURFACE_TOKENS.textSecondary }} onClick={() => next(false)}>
+            <button type="button" className="cc-btn flex-1" onClick={() => next(false)}>
               Skip
             </button>
-            <button type="button" disabled={!draft.trim()} className="min-h-[44px] flex-1 rounded px-3 text-base disabled:opacity-40" style={{ background: SURFACE_TOKENS.surfaceElevated, color: SURFACE_TOKENS.textPrimary }} onClick={() => next(true)}>
+            <button type="button" disabled={!draft.trim()} className="cc-btn cc-btn--primary flex-1" onClick={() => next(true)}>
               Save and go on
             </button>
           </div>
@@ -100,7 +100,7 @@ export function OpenUpUnpacking({ practice }: { practice: OpenUpPractice }) {
       )}
 
       {done && (
-        <section className="cultivation-card flex flex-col gap-3 p-4" style={frame}>
+        <section className="cultivation-card cultivation-card--element-fill flex flex-col gap-3 p-4" style={frame}>
           <h2 className="text-lg">Your answers</h2>
           <ul className="flex flex-col gap-2">
             {asked.map((x) => (
@@ -112,10 +112,10 @@ export function OpenUpUnpacking({ practice }: { practice: OpenUpPractice }) {
           </ul>
           <fieldset className="flex flex-col gap-2">
             <legend className="text-sm" style={{ color: SURFACE_TOKENS.textSecondary }}>Who is speaking?</legend>
-            <label className="flex min-h-[44px] items-center gap-2"><input type="radio" checked={speaker === 'author_disclosure'} onChange={() => setSpeaker('author_disclosure')} /> Me, as myself</label>
-            <label className="flex min-h-[44px] items-center gap-2"><input type="radio" checked={speaker === 'player_fiction'} onChange={() => setSpeaker('player_fiction')} /> A character I play</label>
+            <label className="cc-choice"><input type="radio" className="cc-radio" checked={speaker === 'author_disclosure'} onChange={() => setSpeaker('author_disclosure')} /> Me, as myself</label>
+            <label className="cc-choice"><input type="radio" className="cc-radio" checked={speaker === 'player_fiction'} onChange={() => setSpeaker('player_fiction')} /> A character I play</label>
             {speaker === 'player_fiction' && (
-              <input aria-label="Character name" placeholder="Character name" value={speakerName} onChange={(e) => setSpeakerName(e.target.value)} className="min-h-[44px] rounded p-2 text-base" style={{ background: SURFACE_TOKENS.surfaceInset, color: SURFACE_TOKENS.textPrimary }} />
+              <input aria-label="Character name" placeholder="Character name" value={speakerName} onChange={(e) => setSpeakerName(e.target.value)} className="cc-field min-h-[44px] p-2 text-base" />
             )}
           </fieldset>
           {skipped.length > 0 && (
@@ -125,10 +125,10 @@ export function OpenUpUnpacking({ practice }: { practice: OpenUpPractice }) {
           )}
           {error && <p role="alert" className="text-sm">{error}</p>}
           <div className="flex gap-3">
-            <button type="button" className="min-h-[44px] flex-1 rounded px-3 text-base" style={{ background: SURFACE_TOKENS.surfaceElevated }} onClick={() => { setIndex(0); setError(null) }}>
+            <button type="button" className="cc-btn flex-1" onClick={() => { setIndex(0); setError(null) }}>
               Go back through
             </button>
-            <button type="button" disabled={skipped.length > 0} className="min-h-[44px] flex-1 rounded px-3 text-base disabled:opacity-40" style={{ background: SURFACE_TOKENS.surfaceElevated }} onClick={() => { const d = review(); if (d) setError(`Draft ready: ${d.answers.length} answers. Nothing is saved yet.`) }}>
+            <button type="button" disabled={skipped.length > 0} className="cc-btn cc-btn--primary flex-1" onClick={() => { const d = review(); if (d) setError(`Draft ready: ${d.answers.length} answers. Nothing is saved yet.`) }}>
               Check the draft
             </button>
           </div>
