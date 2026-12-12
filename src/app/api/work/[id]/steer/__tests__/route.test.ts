@@ -45,6 +45,20 @@ describe('POST /api/work/:id/steer', () => {
     expect((await call({ authorization: 'Bearer key' }, { lane: 'calrunian' })).status).toBe(200)
     expect(m.rows[0]).toMatchObject({ lane: 'calrunian', lanes: ['calrunian'] })
   })
+  it('preserves prior steering provenance without replacing other basis fields', async () => {
+    m.rows[0].basis = { rows: ['source'], steered: { from: 'codex', to: 'claude', by: 'owner', at: '2026-12-01T00:00:00.000Z' } }
+    const headers = { authorization: 'Bearer key' }
+    expect((await call(headers, { lane: 'freebuff' })).status).toBe(200)
+    expect((await call(headers, { lane: 'hold' })).status).toBe(200)
+    const basis = m.rows[0].basis as { rows: string[]; steered: unknown; steeringHistory: unknown[] }
+    expect(basis.rows).toEqual(['source'])
+    expect(basis.steeringHistory).toMatchObject([
+      { from: 'codex', to: 'claude' }, { from: 'claude', to: 'freebuff' }, { from: 'freebuff', to: 'hold' },
+    ])
+    expect(basis.steered).toEqual(basis.steeringHistory[2])
+    expect((await call(headers, { lane: 'mars' })).status).toBe(400)
+    expect((m.rows[0].basis as typeof basis).steeringHistory).toHaveLength(3)
+  })
   it('answers 409 for a claimed ticket and 400 for a bad lane', async () => {
     m.owner = true
     expect((await call({}, { lane: 'mars' })).status).toBe(400)
