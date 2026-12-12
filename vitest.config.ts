@@ -184,6 +184,7 @@ export default defineConfig({
       'src/app/api/board/content/status/__tests__/route.test.ts',
       'src/app/api/council/preview-shots/__tests__/route.test.ts',
       'src/lib/marks/__tests__/chalk.test.ts',
+      'src/lib/convene-perspective/__tests__/convene-perspective.test.ts',
       'src/lib/work/__tests__/ticket.test.ts',
       'src/lib/work/__tests__/then-text.test.ts',
       'src/lib/work/__tests__/queue.test.ts',
