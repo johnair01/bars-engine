@@ -11,9 +11,14 @@
  * @example POST /api/work/ckx123/close {"result":"https://github.com/johnair01/bars-engine/pull/872"}
  *   (close: council only; shuts a held, failed, ready or claimed ticket whose work is already done, which `done` refuses)
  *   (`cites` and `built_by` are optional lists of record ids: the canon or bible records the work used, and what built it;
- *   a game-work done without `cites` is recorded as would-refuse, not refused)
- * @example POST /api/work/ckx123/release {"result":"needs his Mac","hold":true}
- *   (`hold` with a reason: the ticket rests held with the reason kept as basis.hold, instead of going back to the deck)
+ *   a game-work done without `cites` is recorded as would-refuse, not refused; `context` is the list of receipt ids claude_context wrote,
+ *   recorded the same way for every ticket and refused only when CONTEXT_RECEIPT=require)
+ * @example POST /api/work/ckx123/release {"result":"needs an image model; this lane has none","steer":"chatgpt"}
+ * @example POST /api/work/ckx123/release {"result":"too big for one run","split":[{"title":"...","brief":"...","move":"Clean Up","done":"..."}, ...]}
+ * @example POST /api/work/ckx123/release {"result":"needs his Mac: the Blender harness lives there","hold":true}
+ *   (release takes one of steer, split or hold; a plain release is taken only while the lane's lamp is out. src/lib/work/disposition.ts.
+ *   `hold` with a reason: the ticket rests held with the reason kept as basis.hold, instead of going back to the deck.
+ *   `split` makes 2 to 6 child tickets, each with a basic move and `done`, and closes the parent as split; optional `quest` names the parent quest)
  * @example POST /api/work/ckx123/done {"result":"https://github.com/wendell-britt/six-faces-council/pull/700","look":"lh-brass-look-3"}
  *   (`look` is optional: the board row of the look the voyage brought home; GET /api/work/rings reads it)
  * @agentDiscoverable false
@@ -24,8 +29,10 @@ import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { isBoardOwner } from '@/lib/board/owner'
 import { isLane, laneCaller } from '@/lib/work/lanes'
 import { ticketKind } from '@/lib/work/lanes'
-import { recordDoneShadow } from '@/lib/work/shadow'
+import { cleanIds, recordDoneShadow } from '@/lib/work/shadow'
+import { contextFinding, contextRequired, NEEDS_CONTEXT } from '@/lib/work/claude-context'
 import { closeTicket, moveTicket, retryTicket, unholdTicket } from '@/lib/work/queue'
+import { releaseTicket } from '@/lib/work/disposition'
 
 export const dynamic = 'force-dynamic'
 const NO_STORE = { 'Cache-Control': 'no-store' }
@@ -47,7 +54,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!who && !owner) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   if (owner && !OWNER_MOVES.has(move))
     return NextResponse.json({ error: `the owner signs unhold, close and retry; ${move} is a worker's move and stays its lane's` }, { status: 403 })
-  const b = (await req.json().catch(() => ({}))) as { result?: unknown; look?: unknown; aar?: unknown; hold?: unknown; cites?: unknown; built_by?: unknown }
+  const b = (await req.json().catch(() => ({}))) as { result?: unknown; look?: unknown; aar?: unknown; hold?: unknown; cites?: unknown; built_by?: unknown; steer?: unknown; split?: unknown; quest?: unknown; context?: unknown }
   const result = typeof b.result === 'string' ? b.result.slice(0, 2000) : null
   if (move === 'unhold') {
     const u = await unholdTicket(db, id)
@@ -68,11 +75,22 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status })
     return NextResponse.json({ ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane } }, { headers: NO_STORE })
   }
+  if (move === 'release') {
+    const r = await releaseTicket(db, id, who === 'lane' ? t.lane : null, b as Record<string, unknown>, new Date())
+    if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status })
+    return NextResponse.json({ ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, leaseUntil: r.ticket.leaseUntil, result: r.ticket.result },
+      ...('children' in r ? { children: r.children } : {}) }, { headers: NO_STORE })
+  }
   const look = typeof b.look === 'string' && /^[A-Za-z0-9._:-]{1,120}$/.test(b.look) ? b.look : null
   // Picture work ends in a look row Wendell can see (2026-11-21: DeepAI closed four tickets and posted no look because
   // none asked for one). A picture ticket is done with `look` (the board row id) or a result that says `no look:` and why.
   if (move === 'done' && !look && ticketKind(t.title, t.brief) === 'picture' && !/\bno look:/i.test(result ?? '')) {
     return NextResponse.json({ error: 'a picture ticket is done with look (the board row id of the look you posted), or a result saying "no look: <why>"' }, { status: 400 })
+  }
+  // Context receipt (claude-context.ts): done cites the receipt claude_context wrote. Shadow by default; CONTEXT_RECEIPT=require refuses.
+  if (move === 'done' && contextRequired()) {
+    const cur = await db.workTicket.findUnique({ where: { id }, select: { basis: true } })
+    if (!contextFinding(cur?.basis, cleanIds(b.context)).ok) return NextResponse.json({ error: NEEDS_CONTEXT }, { status: 400 })
   }
   const r = await moveTicket(db, id, who === 'lane' ? t.lane : null, move as 'done', result, new Date(), look, b.hold === true)
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status })

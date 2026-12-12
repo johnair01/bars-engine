@@ -32,7 +32,9 @@ export interface TicketDraft {
   sourceKey: string
   title: string
   brief: string
-  basis: { rows: string[]; answer: string; label: string; steer: string; savedAt: string; contract?: TicketContract }
+  basis: { rows: string[]; answer: string; label: string; steer: string; savedAt: string; contract?: TicketContract
+    /** A child ticket from a split release: its parent ticket, basic move, parent quest and place (src/lib/work/disposition.ts). */
+    parent?: string; move?: string; quest?: string; part?: number; of?: number }
   lanes: Lane[]
   /** True when the poster named the lanes: the ticket stays in one of them (no ceiling overflow). */
   explicitLanes?: boolean

@@ -69,9 +69,10 @@ export function edgesOfRow(docId: string, data: Record<string, unknown>): Edge[]
 /** The edges a ticket implies: it answers each row it rests on, serves its contract's goal, and is built by its PR. */
 export function edgesOfTicket(id: string, basis: unknown, goal?: string): Edge[] {
   const from = `ticket:${id}`
-  const b = (basis ?? {}) as { rows?: unknown; draft?: { url?: unknown } }
+  const b = (basis ?? {}) as { rows?: unknown; draft?: { url?: unknown }; parent?: unknown }
   const out: Edge[] = list(b.rows).filter(r => !r.includes(':') || TYPED.test(r)).map(r => ({ from, to: nodeId(r), kind: 'answers' as const }))
   if (goal) out.push({ from, to: nodeId(goal, 'goal'), kind: 'serves' })
+  if (typeof b.parent === 'string' && b.parent.trim()) out.push({ from, to: nodeId(b.parent, 'ticket'), kind: 'parent' })
   const pr = typeof b.draft?.url === 'string' ? prNode(b.draft.url) : null
   if (pr) out.push({ from, to: pr, kind: 'built_by' })
   return out

@@ -1096,6 +1096,21 @@ const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   },
   {
+    name: 'claude_context',
+    title: 'Read everything a Claude-lane ticket needs',
+    description: 'One call before you work a ticket or a topic: the ticket with its parent quest, basic move and bounce history (why earlier workers released it), his rulings on its rows, the graph around it, its goal\'s frontier, the records and looks that name the topic, and any canon blocks you name in `canon`. With a ticketId it writes a context receipt on the ticket and returns its id; close the ticket citing it (`context` on done, `--context <id>` on board/work.py done). A hole in what it returns is a ticket (post_ticket), not something to improvise around.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ticketId: { type: 'string', description: 'The ticket you claimed. Gives the full read and a receipt.' },
+        topic: { type: 'string', description: 'A topic when there is no ticket (or to widen the record search). Defaults to the ticket title.' },
+        canon: { type: 'string', description: 'Comma-separated canon block names to include (see canon_lookup).' },
+        by: { type: 'string', description: 'Who is reading, kept on the receipt.' },
+      },
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
     name: 'chatgpt_context',
     title: 'Read inherited lane context',
     description: 'Read the durable context of a chatgpt ticket before claiming it: its checkpoints, last receipt, contract and any inheritance manifest. A checkpoint marked private is counted but returned only to the principal that wrote it. Read only.',
@@ -1603,6 +1618,20 @@ async function listTickets(args: Record<string, unknown>): Promise<ToolResult> {
   return ok({ board: 'council', tickets: tickets.map(({ brief, basis, ...t }) => ({ ...t, lacks: contractGaps(contractOf(basis, brief)) })) })
 }
 
+async function claudeContextTool(args: Record<string, unknown>, who: unknown): Promise<ToolResult> {
+  const { claudeContext } = await import('@/lib/work/claude-context')
+  const by = typeof args.by === 'string' && args.by.trim() ? args.by.trim().slice(0, 80) : byOf(args) ?? 'claude'
+  void who
+  const r = await claudeContext(db, args, {
+    answers: ids => readAnswers(ids),
+    neighbours: (node, o) => neighbours(node, { direction: 'both', limit: o.limit }),
+    frontier: (goal, limit) => goalFrontier(goal, limit),
+    records: async (query, kind, limit) => (await findDocsPage('council', 'records', { query, kind, limit })).hits as never,
+    canon: async name => canonBlock(name),
+  }, by)
+  return 'error' in r ? bad(String(r.error)) : ok(r)
+}
+
 async function ticketCheck(args: Record<string, unknown>): Promise<ToolResult> {
   if (typeof args.id !== 'string' || !args.id.trim()) return bad('ticket_check needs id')
   const t = await db.workTicket.findUnique({ where: { id: args.id.trim() } })
@@ -1990,6 +2019,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     const equivalent = Array.isArray(args.equivalent) ? args.equivalent.filter((x): x is string => typeof x === 'string') : []
     return ok({ board: 'council', ...r, preflight: preflight({ lane: args.lane, lanes: [args.lane], equivalent, attempts: typeof args.attempts === 'number' ? args.attempts : 0 }, r.lanes) })
   }
+  if (name === 'claude_context') return claudeContextTool(args, who)
   if (name === 'ticket_check') return ticketCheck(args)
   if (name === 'graph_neighbors') {
     if (typeof args.node !== 'string' || !args.node.trim()) return bad('graph_neighbors needs node')
