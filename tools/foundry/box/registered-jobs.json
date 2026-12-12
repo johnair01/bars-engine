@@ -5,7 +5,23 @@
     "qualify-mcp-compact": {
       "runtime": "node",
       "title": "MCP and OAuth route qualification (vitest)",
-      "argv": ["node", "node_modules/vitest/vitest.mjs", "run", "src/app/api/mcp", "src/lib/mcp-oauth"],
+      "argv": [
+        "node",
+        "node_modules/vitest/vitest.mjs",
+        "run",
+        "src/app/api/mcp",
+        "src/lib/mcp-oauth"
+      ],
+      "cwd": ".",
+      "maxTimeout": 300
+    },
+    "browser-verify-first-spark": {
+      "runtime": "node",
+      "title": "Bounded browser verification of inherited First Spark specimen",
+      "argv": [
+        "node",
+        "tools/foundry/box/browser-job.mjs"
+      ],
       "cwd": ".",
       "maxTimeout": 300
     }
