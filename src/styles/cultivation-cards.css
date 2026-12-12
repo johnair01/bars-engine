@@ -438,3 +438,44 @@
   outline: 2px solid #a855f7;
   outline-offset: 4px;
 }
+
+/* ---------------------------------------------------------------------------
+   Open Up unpacking action row: pinned to the thumb zone (bottom of the screen),
+   Save is the primary (element frame fill), Skip is the secondary.
+   --------------------------------------------------------------------------- */
+.unpack-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  gap: 0.75rem;
+  margin-top: auto;
+  padding: 0.75rem 0 calc(0.75rem + env(safe-area-inset-bottom, 0px));
+}
+.unpack-btn {
+  min-height: 48px;
+  flex: 1;
+  border-radius: 0.5rem;
+  padding: 0 0.75rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.unpack-btn-primary {
+  background: var(--element-frame, #3f3f46);
+  color: #fff;
+  border: 2px solid var(--element-frame, #3f3f46);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+.unpack-btn-primary:disabled {
+  background: color-mix(in srgb, var(--element-frame, #3f3f46) 35%, #18181b);
+  color: #e4e4e7;
+  border-color: color-mix(in srgb, var(--element-frame, #3f3f46) 60%, transparent);
+  text-shadow: none;
+  cursor: not-allowed;
+}
+.unpack-btn-secondary {
+  background: transparent;
+  color: #d4d4d8;
+  border: 2px solid #52525b;
+  font-weight: 500;
+}
