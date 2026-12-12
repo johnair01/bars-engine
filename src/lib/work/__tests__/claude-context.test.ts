@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, expect, it, vi } from 'vitest'
-import { claudeContext, contextFinding, receiptsOf, type ContextDeps } from '../claude-context'
+import { claudeContext, contextFinding, contextRequired, receiptsOf, type ContextDeps } from '../claude-context'
 import { recordDoneShadow, tallyShadow } from '../shadow'
 
 function fakeDb(tickets: Record<string, any>[]) {
@@ -40,6 +40,16 @@ describe('claudeContext', () => {
     expect(r.failed[0].read).toBe('records')
     expect(await claudeContext(fakeDb([]), {}, deps, 'w')).toHaveProperty('error')
     expect(await claudeContext(fakeDb([]), { ticketId: 'x' }, deps, 'w')).toHaveProperty('error')
+  })
+})
+
+describe('contextRequired', () => {
+  it('refuses a claude-lane done by default, exempts stale closes and other lanes, and rolls back with shadow', () => {
+    expect(contextRequired('claude', 'https://github.com/a/b/pull/1', {})).toBe(true)
+    expect(contextRequired('claude', 'stale: already merged', {})).toBe(false)
+    expect(contextRequired('freebuff', 'pr', {})).toBe(false)
+    expect(contextRequired('freebuff', 'pr', { CONTEXT_RECEIPT: 'require' })).toBe(true)
+    expect(contextRequired('claude', 'pr', { CONTEXT_RECEIPT: 'shadow' })).toBe(false)
   })
 })
 

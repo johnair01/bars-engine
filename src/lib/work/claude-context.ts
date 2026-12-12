@@ -7,7 +7,7 @@
  * it, its goal's frontier, the records and looks that name the topic, and any canon blocks the caller asks for.
  * Called with a ticket id it also writes a receipt on the ticket (`basis.contextReceipts`), the one thing a worker
  * cannot forge by saying so: `done` cites the receipt id (`context`), and the shadow check compares it to the receipts
- * the server itself wrote. CONTEXT_RECEIPT=require turns the shadow into a refusal.
+ * the server itself wrote. The claude lane's `done` is refused without one (CONTEXT_RECEIPT=shadow turns that off).
  */
 import { createHash } from 'crypto'
 import type { Prisma, PrismaClient } from '@prisma/client'
@@ -36,7 +36,17 @@ export function contextFinding(basis: unknown, cited: string[]) {
   return { receipts: receipts.length, cited, matched, ok: matched.length > 0 }
 }
 
-export const contextRequired = (env: NodeJS.ProcessEnv = process.env) => env.CONTEXT_RECEIPT === 'require'
+/**
+ * Whether a worker's `done` is refused without a context receipt. Wendell, 2026-12-12: "Tickets close should be refused
+ * when it doesn't cite context". On by default for the Claude lane, where claude_context is the tool; a `stale:` close
+ * (the worker found the work already done before reading anything) is exempt, and CONTEXT_RECEIPT=shadow turns the
+ * refusal off for a rollback. Other lanes are recorded, not refused, until they have a context tool of their own.
+ */
+export function contextRequired(lane: string, result: string | null, env: Record<string, string | undefined> = process.env): boolean {
+  if (env.CONTEXT_RECEIPT === 'shadow') return false
+  if (env.CONTEXT_RECEIPT !== 'require' && lane !== 'claude') return false
+  return !/^\s*stale:/i.test(result ?? '')
+}
 
 export const NEEDS_CONTEXT = 'done needs context: the receipt id (ctx-...) that claude_context returned for this ticket. Call claude_context with the ticket id, read it, then close with --context <id>.'
 

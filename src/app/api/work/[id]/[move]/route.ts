@@ -12,7 +12,7 @@
  *   (close: council only; shuts a held, failed, ready or claimed ticket whose work is already done, which `done` refuses)
  *   (`cites` and `built_by` are optional lists of record ids: the canon or bible records the work used, and what built it;
  *   a game-work done without `cites` is recorded as would-refuse, not refused; `context` is the list of receipt ids claude_context wrote,
- *   recorded the same way for every ticket and refused only when CONTEXT_RECEIPT=require)
+ *   recorded for every ticket; a claude-lane done without a receipt this server wrote is refused unless the result starts `stale:`)
  * @example POST /api/work/ckx123/release {"result":"needs an image model; this lane has none","steer":"chatgpt"}
  * @example POST /api/work/ckx123/release {"result":"too big for one run","split":[{"title":"...","brief":"...","move":"Clean Up","done":"..."}, ...]}
  * @example POST /api/work/ckx123/release {"result":"needs his Mac: the Blender harness lives there","hold":true}
@@ -87,8 +87,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (move === 'done' && !look && ticketKind(t.title, t.brief) === 'picture' && !/\bno look:/i.test(result ?? '')) {
     return NextResponse.json({ error: 'a picture ticket is done with look (the board row id of the look you posted), or a result saying "no look: <why>"' }, { status: 400 })
   }
-  // Context receipt (claude-context.ts): done cites the receipt claude_context wrote. Shadow by default; CONTEXT_RECEIPT=require refuses.
-  if (move === 'done' && contextRequired()) {
+  // Context receipt (claude-context.ts): done cites the receipt claude_context wrote. Refused for the claude lane (Wendell, 2026-12-12) unless the result starts `stale:`; recorded for the others.
+  if (move === 'done' && contextRequired(t.lane, result)) {
     const cur = await db.workTicket.findUnique({ where: { id }, select: { basis: true } })
     if (!contextFinding(cur?.basis, cleanIds(b.context)).ok) return NextResponse.json({ error: NEEDS_CONTEXT }, { status: 400 })
   }
