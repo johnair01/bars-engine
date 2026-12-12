@@ -236,7 +236,16 @@ export async function steerTicket(db: Db, id: string, to: string, by: string, no
   // hand) with nothing said: setLaneDry moves only the tickets already there (2026-12-02, hole 7).
   if (to !== 'hold' && (await dryLanes(db, now)).has(to))
     return { ok: false as const, status: 409, error: `The ${to} lane's lamp is out, so the ticket would wait there with nothing said. Steer it to a lit lane, or hold it.` }
-  const basis = { ...((t.basis ?? {}) as object), steered: { to, by, at: now.toISOString(), from: t.lane } }
+  // Steering is provenance on the existing undertaking, not a new BAR.
+  // Keep the legacy latest-steer projection and preserve prior routing decisions.
+  const previousBasis = (t.basis ?? {}) as Record<string, unknown>
+  const steered = { to, by, at: now.toISOString(), from: t.lane }
+  const prior = Array.isArray(previousBasis.steeringHistory)
+    ? previousBasis.steeringHistory
+    : previousBasis.steered ? [previousBasis.steered] : []
+  const steeringHistory = prior.some(event => JSON.stringify(event) === JSON.stringify(steered))
+    ? prior : [...prior, steered]
+  const basis = { ...previousBasis, steered, steeringHistory } as Prisma.InputJsonValue
   // Calrunian receives work only when named alone (routeLane's solo rule), so a steer to it makes it the only lane.
   const data: Prisma.WorkTicketUpdateInput = to === 'hold'
     ? { state: 'held', claimedBy: null, leaseUntil: null, basis }
