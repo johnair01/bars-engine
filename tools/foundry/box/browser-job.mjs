@@ -59,7 +59,7 @@ const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
 let summary = { specimen, manifest: manifestPath, argv: process.argv.slice(2) }
 
 try {
-  const head = spawnSync('git', ['rev-parse', 'HEAD'], { env, encoding: 'utf8' })
+  const head = spawnSync('git', ['rev-parse', 'HEAD'], { env, encoding: 'utf8', timeout: Math.min(5000, remaining()) })
   const commit = (head.stdout ?? '').trim()
   if (head.status !== 0 || !/^[a-f0-9]{40}$/.test(commit)) throw Error('cannot bind exact source revision')
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
@@ -120,4 +120,10 @@ const record = {
 }
 writeFileSync(join(OUT, 'job.json'), JSON.stringify(record, null, 1))
 console.log(JSON.stringify(record, null, 1))
+// The broker captures a bounded stdout tail. Emit a compact, explicitly scoped custody record last.
+const compact = { operation: record.operation, commit: record.commit ?? null, exit: record.exit,
+  verdict: record.verdict, outputSha256: record.outputSha256, assertions: record.assertions,
+  publication: record.publication ?? null, shotCount: shots.length,
+  jobSha256: sha256(readFileSync(join(OUT, 'job.json'))) }
+console.log('BARS_BROWSER_RESULT '+JSON.stringify(compact))
 process.exitCode = code
