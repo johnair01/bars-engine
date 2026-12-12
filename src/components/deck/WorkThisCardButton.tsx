@@ -296,7 +296,7 @@ function QualifyingPractice({ onClose }: { onClose: () => void }) {
     if (!receipt || saving || barId || attempt?.status !== 'completed') return
     setSaving(true)
     try {
-      const saved = await createBarForUpload({content:'Qualifying — Wisdom BAR\n'+receipt,tags:'qualifying,wisdom'})
+      const saved = await createBarForUpload({content:'Qualifying — Wisdom BAR\n'+receipt,tags:'qualifying,wisdom',captureAttemptId:attemptId})
       if (!saved.barId) { setError(saved.error ?? 'BAR not saved'); return }
       setBarId(saved.barId); setError('')
     } catch { setError('BAR save could not be confirmed. Retain the local receipt.') }
