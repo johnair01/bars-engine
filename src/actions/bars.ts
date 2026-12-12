@@ -1,6 +1,6 @@
 'use server'
 
-import { randomBytes } from 'crypto'
+import { randomBytes, createHash } from 'crypto'
 import { db } from '@/lib/db'
 import { cookies } from 'next/headers'
 import { revalidatePath } from 'next/cache'
@@ -102,6 +102,7 @@ export async function createBarForUpload(data: {
     socialLinks?: string
     hasPhotos?: boolean
     fieldTint?: string
+    captureAttemptId?: string
 }): Promise<{ barId?: string; error?: string }> {
     const playerId = await getPlayerId()
     if (!playerId) return { error: 'Not logged in' }
@@ -120,6 +121,25 @@ export async function createBarForUpload(data: {
     const description = content.length >= 1 ? content : 'Photo'
 
     try {
+        if (data.captureAttemptId !== undefined) {
+            if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(data.captureAttemptId) || hasPhotos || socialLinksRaw) {
+                return { error: 'Invalid text capture attempt' }
+            }
+            const id = 'capture-' + createHash('sha256').update(JSON.stringify([playerId, data.captureAttemptId])).digest('hex')
+            const bar = await db.customBar.upsert({
+                where: { id },
+                update: {},
+                create: { id, creatorId: playerId, title, description, type: 'bar', reward: 0, visibility: 'private', status: 'active', storyContent: tags || null, inputs: '[]', rootId: id, nation: fieldTint, seedMetabolization: CAPTURE_SEED_METABOLIZATION },
+            })
+            if (bar.creatorId !== playerId || bar.description !== description || bar.storyContent !== (tags || null)) {
+                return { error: 'Capture attempt already used for different evidence' }
+            }
+            revalidatePath('/bars')
+            revalidatePath('/bars/garden')
+            revalidatePath('/vault')
+            revalidatePath('/')
+            return { barId: bar.id }
+        }
         const bar = await db.customBar.create({
             data: {
                 creatorId: playerId,
