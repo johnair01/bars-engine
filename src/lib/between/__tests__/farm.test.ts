@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { newFarm, till, plant, tillAndPlant, canPlantBar, water, ripen, reclear, pick, settle, enter, setSatchel, satchelOf, DEFAULT_SATCHEL, plantByMark, markShipped, ripenByMark, TILL_COST, STARTING_MANA, type Farm } from '../farm'
+import { newFarm, till, plant, tillAndPlant, canPlantBar, water, ripen, reclear, pick, settle, enter, setSatchel, satchelOf, DEFAULT_SATCHEL, plantByMark, markShipped, ripenByMark, TILL_COST, STARTING_MANA, DAY_ONE_MANA, MIN_DAY_MANA, credit, type Farm } from '../farm'
 
 const day = (n: number) => new Date(Date.UTC(2026, 10, 1 + n)).toISOString().slice(0, 10)
 const ok = (r: { ok: boolean; why?: string; farm: Farm }) => { expect(r.why).toBeUndefined(); return r.farm }
@@ -171,5 +171,35 @@ describe('First Spark seams', () => {
     expect(canPlantBar('cabc123', 'p1', { ...mine, archivedAt: new Date() })).toBe(false)
     expect(canPlantBar('cabc123', 'p1', mine)).toBe(true)
     expect(canPlantBar('bar-ask-my-sister-1a2b', 'p1', null)).toBe(true)
+  })
+})
+
+describe('the earned day budget (cf2-rate-compare-look-1, answered B)', () => {
+  const d = (n: number) => `2026-12-${String(10 + n).padStart(2, '0')}`
+  it('a farm with no budget record keeps its mana today and starts counting', () => {
+    const f = { ...newFarm(), mana: 17 }
+    const s = settle(f, d(0))
+    expect(s.mana).toBe(17)
+    expect(s.budget).toEqual({ day: d(0), minted: 0 })
+    expect(settle(s, d(0))).toBe(s)
+  })
+  it('tomorrow opens with 5 mana for each vibeulon minted today', () => {
+    let f = settle(newFarm(), d(0))
+    f = credit(f, 3, d(0))
+    f = settle(f, d(1))
+    expect(f.mana).toBe(15)
+    expect(f.budget).toEqual({ day: d(1), minted: 0 })
+  })
+  it('a quiet day, or a gap of two days, falls to the floor', () => {
+    const f = credit(settle(newFarm(), d(0)), 4, d(0))
+    expect(settle(f, d(2)).mana).toBe(MIN_DAY_MANA)
+    expect(settle(settle(f, d(1)), d(2)).mana).toBe(MIN_DAY_MANA)
+  })
+  it('a new farm starts with the day-one budget', () => {
+    expect(newFarm().mana).toBe(DAY_ONE_MANA)
+  })
+  it('credit counts only real mints', () => {
+    const f = settle(newFarm(), d(0))
+    expect(credit(f, 0, d(0))).toBe(f)
   })
 })

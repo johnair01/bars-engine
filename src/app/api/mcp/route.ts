@@ -36,6 +36,7 @@ import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
 import { closeTicket, steerTicket } from '@/lib/work/queue'
 import { postChatTicket } from '@/lib/work/chat-ticket'
 import { contractGaps, contractLine, contractOf } from '@/lib/work/contract'
+import { readOntologyRecord } from '@/lib/board/ontology-records'
 import { authorStamp } from '@/lib/board/author'
 import { edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
@@ -771,8 +772,9 @@ const TOOLS = [
         path: { type: 'string', description: 'A file the profile loads, or ontology/revision.json; reads one part of it.' },
         part: { type: 'integer', minimum: 1, description: 'Which part of the file, from 1; 1 unless given.' },
         sha: { type: 'string', description: 'Pin the read to an older stored object by its sha256.' },
+        record: { type: 'string', description: 'The docId of an ontology record (kind `ontology`, filed with board/records_write.py from council/ontology/). Reads one part of it by `part`; `kind` is not needed.' },
       },
-      required: ['kind'],
+      required: [],
     },
     annotations: { readOnlyHint: true },
   },
@@ -1749,6 +1751,10 @@ async function canonLookup(args: Record<string, unknown>): Promise<ToolResult> {
 }
 
 async function ontologyProfileTool(args: Record<string, unknown>): Promise<ToolResult> {
+  if (typeof args.record === 'string' && args.record.trim()) {
+    const r = await readOntologyRecord(db, args.record, typeof args.part === 'number' ? args.part : 1)
+    return r.read ? ok(r.read) : bad(r.error ?? `no ontology record ${args.record}`)
+  }
   const kind = typeof args.kind === 'string' ? args.kind : ''
   const path = typeof args.path === 'string' && args.path.trim() ? args.path.trim() : undefined
   const part = typeof args.part === 'number' ? args.part : undefined
