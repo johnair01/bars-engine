@@ -32,7 +32,7 @@ jobs:
         run: npm run check
 
       - name: Qualifying inherited move lifecycle
-        run: npx vitest run src/lib/charge-metabolism/__tests__/qualifying-practice.test.ts
+        run: npx vitest run src/lib/charge-metabolism/__tests__/qualifying-practice.test.ts src/actions/__tests__/qualifying-capture.test.ts
 
       - name: Council Board API saves
         run: npx vitest run src/app/api/board/saves/__tests__/route.test.ts src/app/api/board/saves/__tests__/route-post.test.ts
