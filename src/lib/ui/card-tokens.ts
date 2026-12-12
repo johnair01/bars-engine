@@ -243,6 +243,12 @@ export function elementCssVars(element: ElementKey): Record<string, string> {
   }
 }
 
+/** Card fill for `.cultivation-card--element-fill`: the element's gradient pair. */
+export function elementFillCssVars(element: ElementKey): Record<string, string> {
+  const t = ELEMENT_TOKENS[element]
+  return { '--grad-from': t.gradFrom, '--grad-to': t.gradTo }
+}
+
 export function altitudeCssVars(altitude: CardAltitude): Record<string, string> {
   const t = ALTITUDE_TOKENS[altitude]
   return {

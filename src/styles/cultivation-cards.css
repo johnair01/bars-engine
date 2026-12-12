@@ -356,6 +356,152 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ribbon-tint, #8e9aab) 45%, transparent);
 }
 
+/* ─── Card Controls — choices, fields and buttons inside a card ───────────────
+   Covenant states for form controls on a cultivation card: default, hover, focus, active, selected, disabled.
+   Colours come from card-tokens.ts only: the element vars set on the card (--element-frame / --element-glow /
+   --element-gem), SURFACE_TOKENS text and surfaces. No fourth hue; the focus ring is the element gem.
+   Mirrored hex (keep in sync with card-tokens.ts): textPrimary #e8e6e0, textSecondary #a09e98, surfaceInset #111110.
+   Element fill: a card sets --grad-from / --grad-to inline from ELEMENT_TOKENS[el].gradFrom/gradTo. ──────── */
+
+.cultivation-card--element-fill {
+  background-color: var(--grad-to, #2b1e16);
+  background-image: linear-gradient(160deg, var(--grad-from, #2b1e16) 0%, var(--grad-to, #2b1e16) 100%);
+}
+
+/* Choice row (radio): the native dot is replaced by a ring that fills with the element gem when selected. */
+.cc-choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  color: #e8e6e0;
+  cursor: pointer;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--element-frame, #3f3f46) 70%, transparent);
+  transition: box-shadow 150ms ease-out, background-color 150ms ease-out;
+}
+.cc-choice:hover {
+  background-color: color-mix(in srgb, var(--element-gem, #3f3f46) 14%, transparent);
+  box-shadow: 0 0 0 2px var(--element-gem, #3f3f46);
+}
+.cc-choice:active {
+  background-color: color-mix(in srgb, var(--element-gem, #3f3f46) 26%, transparent);
+  box-shadow: 0 0 0 2px var(--element-gem, #3f3f46), inset 0 2px 4px rgba(0, 0, 0, 0.4);
+}
+.cc-choice:focus-within {
+  outline: 2px solid var(--element-gem, #3f3f46);
+  outline-offset: 2px;
+}
+.cc-choice:has(.cc-radio:checked) {
+  background-color: color-mix(in srgb, var(--element-gem, #3f3f46) 22%, transparent);
+  box-shadow: 0 0 0 2px var(--element-gem, #3f3f46), 0 0 12px 2px var(--element-glow, transparent);
+}
+.cc-choice:has(.cc-radio:disabled) {
+  cursor: not-allowed;
+  color: #a09e98;
+  background-color: transparent;
+  box-shadow: 0 0 0 1px #3f3f46;
+}
+
+.cc-radio {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  border-radius: 9999px;
+  border: 2px solid #a09e98;
+  background: #111110;
+  display: grid;
+  place-content: center;
+  cursor: inherit;
+}
+.cc-radio::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background: #e8e6e0;
+  transform: scale(0);
+  transition: transform 120ms ease-out;
+}
+.cc-radio:checked {
+  border-color: var(--element-gem, #3f3f46);
+  background: var(--element-gem, #3f3f46);
+}
+.cc-radio:checked::before { transform: scale(1); }
+.cc-radio:disabled { border-color: #3f3f46; background: transparent; }
+
+/* Text field: an inset well with an element frame. */
+.cc-field {
+  background: #111110;
+  color: #e8e6e0;
+  border-radius: 10px;
+  border: 0;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--element-frame, #3f3f46) 70%, transparent);
+  transition: box-shadow 150ms ease-out;
+}
+.cc-field::placeholder { color: #a09e98; }
+.cc-field:hover { box-shadow: 0 0 0 2px var(--element-gem, #3f3f46); }
+.cc-field:focus-visible {
+  outline: 2px solid var(--element-gem, #3f3f46);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--element-gem, #3f3f46);
+}
+.cc-field:disabled { color: #a09e98; box-shadow: 0 0 0 1px #3f3f46; cursor: not-allowed; }
+
+/* Button: quiet by default; the primary one fills with the element gem. */
+.cc-btn {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 10px;
+  background-color: transparent;
+  color: #e8e6e0;
+  font-size: 1rem;
+  cursor: pointer;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--element-frame, #3f3f46) 90%, #a09e98);
+  transition: box-shadow 150ms ease-out, background-color 150ms ease-out, transform 80ms ease-out;
+}
+.cc-btn:hover {
+  background-color: color-mix(in srgb, var(--element-gem, #3f3f46) 18%, transparent);
+  box-shadow: 0 0 0 2px var(--element-gem, #3f3f46);
+}
+.cc-btn:active {
+  transform: scale(0.97);
+  background-color: color-mix(in srgb, var(--element-gem, #3f3f46) 30%, transparent);
+  box-shadow: 0 0 0 2px var(--element-gem, #3f3f46), inset 0 2px 4px rgba(0, 0, 0, 0.4);
+}
+.cc-btn:focus-visible {
+  outline: 2px solid #e8e6e0;
+  outline-offset: 3px;
+}
+.cc-btn--primary {
+  background-color: var(--element-frame, #3f3f46);
+  box-shadow: 0 0 0 2px var(--element-gem, #3f3f46);
+}
+.cc-btn--primary:hover { background-color: color-mix(in srgb, var(--element-frame, #3f3f46) 70%, var(--element-gem, #3f3f46)); }
+.cc-btn--primary:active { background-color: color-mix(in srgb, var(--element-frame, #3f3f46) 80%, #111110); }
+.cc-btn[aria-pressed='true'],
+.cc-btn--selected {
+  background-color: color-mix(in srgb, var(--element-gem, #3f3f46) 28%, transparent);
+  box-shadow: 0 0 0 2px var(--element-gem, #3f3f46), 0 0 12px 2px var(--element-glow, transparent);
+}
+.cc-btn:disabled {
+  cursor: not-allowed;
+  transform: none;
+  background-color: transparent;
+  color: #a09e98;
+  box-shadow: 0 0 0 1px #3f3f46;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-choice, .cc-field, .cc-btn, .cc-radio::before { transition: none; }
+  .cc-btn:active { transform: none; }
+}
+
 /* ─── Reduced Motion Overrides ────────────────────────────────────────────────
    All animations pause. Haptic / audio are non-motion and still fire. ──────── */
 
