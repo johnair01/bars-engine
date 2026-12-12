@@ -31,10 +31,13 @@ describe('POST /api/work/:id/steer', () => {
     const r = await call({ authorization: 'Bearer key' }, { lane: 'freebuff' })
     expect(r.status).toBe(200)
     expect(m.rows[0]).toMatchObject({ lane: 'freebuff', state: 'ready' })
+    expect((await r.json()).followup).toMatchObject({ practice: 'hero-block-practice-001', parentTicketId: 't1', recipientLane: 'freebuff', handoffState: 'offered' })
   })
   it("writes the store at once for the board owner's page, and holds on request", async () => {
     m.owner = true
-    expect((await call({}, { lane: 'hold' })).status).toBe(200)
+    const r = await call({}, { lane: 'hold' })
+    expect(r.status).toBe(200)
+    expect((await r.json()).followup).toBeUndefined()
     expect(m.rows[0].state).toBe('held')
   })
   it('steers to calrunian as its only lane', async () => {
