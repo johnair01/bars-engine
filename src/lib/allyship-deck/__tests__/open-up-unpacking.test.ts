@@ -41,4 +41,7 @@ assert.strictEqual(bar.minted, false)
 assert.strictEqual(bar.satisfactionClaimed, false)
 assert.throws(() => buildExperienceBarDraft(id, 'deep', full.slice(0, 5)), /q6 unanswered/)
 assert.doesNotThrow(() => buildExperienceBarDraft(id, 'quick', full.slice(0, 4)))
+const q5 = OPEN_UP_UNPACKING_QUESTIONS.find((q) => q.key === 'q5')!
+assert.ok(!/\bQ\d\b/.test(q5.prompt), 'Q5 names the feeling, not a question number')
+assert.throws(() => buildExperienceBarDraft(id, 'deep', full.map((a) => ({ ...a, speakerName: '' }))), (e: Error) => /character's name/.test(e.message) && !/\bq\d\b/.test(e.message))
 console.log('open-up-unpacking: ok (24 cards, both modes)')

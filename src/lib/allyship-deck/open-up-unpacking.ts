@@ -4,7 +4,7 @@
  * Each card keeps its own title, primaryQuestion, campaignQuestion and remediation as its distinctive practice.
  *
  * Q1..Q6 follow UNPACKING_QUESTIONS in src/lib/quest-grammar/unpacking-constants.ts (the single source for the
- * six semantics). Q5 asks for the conditions under which the Q2 feeling would arrive, not whether a result is
+ * six semantics). Q5 asks for the conditions under which the satisfied feeling would arrive, not whether a result is
  * technically acceptable. Q6 offers the six self-sabotaging beliefs (SHADOW_VOICE_OPTIONS).
  */
 import { SHADOW_VOICE_OPTIONS } from '@/lib/quest-grammar/unpacking-constants'
@@ -26,7 +26,7 @@ export const OPEN_UP_UNPACKING_QUESTIONS: readonly OpenUpUnpackingQuestion[] = [
   { key: 'q2', semantic: 'Satisfied emotion', prompt: 'How will you feel when you have created it?' },
   { key: 'q3', semantic: 'Current state', prompt: "What is life like right now?" },
   { key: 'q4', semantic: 'Current feeling', prompt: 'How does it feel to live here?' },
-  { key: 'q5', semantic: 'Conditions for the Q2 feeling', prompt: 'What would have to be true for you to feel what you named in Q2?' },
+  { key: 'q5', semantic: 'Conditions for the satisfied feeling', prompt: 'What would have to be true for you to feel the way you hoped to feel once you have created it?' },
   { key: 'q6', semantic: 'Self-sabotaging beliefs', prompt: 'Which of these beliefs speaks up when you imagine creating it?', options: SHADOW_VOICE_OPTIONS },
 ]
 
@@ -88,7 +88,7 @@ export function buildExperienceBarDraft(cardId: string, mode: OpenUpConsultMode,
   for (const key of practice.askKeys) {
     const a = answers.find((x) => x.key === key)
     if (!a || !a.text.trim()) throw new Error(`Experience BAR draft: ${key} unanswered; nothing is filled in on the player's behalf`)
-    if (!a.speakerName.trim()) throw new Error(`Experience BAR draft: ${key} has no speaker`)
+    if (!a.speakerName.trim()) throw new Error(`Add the character's name before checking the draft.`)
   }
   const provenance: Record<AnswerSpeaker, number> = { player_fiction: 0, author_disclosure: 0 }
   for (const a of answers) provenance[a.speaker] += 1

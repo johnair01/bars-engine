@@ -123,12 +123,15 @@ export function OpenUpUnpacking({ practice }: { practice: OpenUpPractice }) {
               {skipped.length} skipped. A BAR draft needs every question answered.
             </p>
           )}
+          {speaker === 'player_fiction' && !speakerName.trim() && (
+            <p className="text-sm" style={{ color: SURFACE_TOKENS.textSecondary }}>Add the character's name to check the draft.</p>
+          )}
           {error && <p role="alert" className="text-sm">{error}</p>}
           <div className="flex gap-3">
             <button type="button" className="min-h-[44px] flex-1 rounded px-3 text-base" style={{ background: SURFACE_TOKENS.surfaceElevated }} onClick={() => { setIndex(0); setError(null) }}>
               Go back through
             </button>
-            <button type="button" disabled={skipped.length > 0} className="min-h-[44px] flex-1 rounded px-3 text-base disabled:opacity-40" style={{ background: SURFACE_TOKENS.surfaceElevated }} onClick={() => { const d = review(); if (d) setError(`Draft ready: ${d.answers.length} answers. Nothing is saved yet.`) }}>
+            <button type="button" disabled={skipped.length > 0 || (speaker === 'player_fiction' && !speakerName.trim())} className="min-h-[44px] flex-1 rounded px-3 text-base disabled:opacity-40" style={{ background: SURFACE_TOKENS.surfaceElevated }} onClick={() => { const d = review(); if (d) setError(`Draft ready: ${d.answers.length} answers. Nothing is saved yet.`) }}>
               Check the draft
             </button>
           </div>
