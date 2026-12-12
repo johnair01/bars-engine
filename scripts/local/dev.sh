@@ -201,7 +201,12 @@ cmd_up() {
   fi
   say "Database $DB_NAME on ${PG_URL##*@}: applying pending migrations..."
   npx prisma migrate deploy >"$STATE/migrate.log" 2>&1 || { tail -20 "$STATE/migrate.log" >&2; die "migrate deploy failed (log: .local-dev/migrate.log)"; }
-  npx prisma generate >/dev/null 2>&1
+  # Broker dependencies are sealed; generated Prisma client must be provisioned in advance.
+  if [ -z "${BARS_BROKER_SOURCE_COMMIT:-}" ]; then
+    npx prisma generate >/dev/null 2>&1
+  else
+    node -e "require('@prisma/client')" >/dev/null || die "prebuilt Prisma client missing"
+  fi
   if [ "$fresh" = 1 ] || [ "${RESEED:-}" = 1 ]; then
     say "Seeding (roles, nations, archetypes, admin@admin.local / password, player id test-admin)..."
     npx tsx prisma/seed.ts >"$STATE/seed.log" 2>&1 || { tail -20 "$STATE/seed.log" >&2; die "seed failed (log: .local-dev/seed.log)"; }

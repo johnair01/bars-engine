@@ -173,10 +173,12 @@ if (!checked.ok) {
 
 /* ── the commit is the subject of the receipt, so it must be the commit that is checked out ──────────────────────── */
 
-const head = git('rev-parse', 'HEAD')
+const brokerCommit = process.env.BARS_BROKER_SOURCE_COMMIT
+const checkoutHead = git('rev-parse', 'HEAD')
+const head = brokerCommit && /^[a-f0-9]{40}$/.test(brokerCommit) ? brokerCommit : checkoutHead
 const branchRaw = git('rev-parse', '--abbrev-ref', 'HEAD')
 const branch = branchRaw.startsWith('!') ? null : branchRaw
-const dirty = git('status', '--porcelain', '--untracked-files=no') !== ''
+const dirty = brokerCommit && checkoutHead.startsWith('!') ? null : git('status', '--porcelain', '--untracked-files=no') !== ''
 
 /* ── isolation: the local database rule and the loopback base URL ─────────────────────────────────────────────────── */
 
@@ -192,11 +194,13 @@ const isolation = {
   base,
   hosted,
   chromium: operation.chromium?.args ?? [],
+  sourceBinding: brokerCommit ? 'broker-verified-tree' : 'git-checkout',
 }
 
 /* ── refusals: every reason at once, and a receipt that says which rule stopped it ────────────────────────────────── */
 
 const refusals = []
+if (brokerCommit && (!/^[a-f0-9]{40}$/.test(brokerCommit) || (!checkoutHead.startsWith('!') && checkoutHead !== brokerCommit))) refusals.push('invalid broker source binding')
 if (head.startsWith('!')) refusals.push(`this is not a git checkout (${head.slice(1)})`)
 else if (head !== manifest.commit) refusals.push(`HEAD is ${head.slice(0, 12)}, the manifest names ${manifest.commit.slice(0, 12)}; check out the commit it verifies, or move the manifest to the new head`)
 if (dirty && !flag('allow-dirty')) refusals.push('the tree has uncommitted changes and a receipt names a commit; commit them, or pass --allow-dirty for a deliberate pre-commit run')

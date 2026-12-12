@@ -54,7 +54,13 @@ def run_once(transport,journal,mirror,staging,approved_commits,confirm_quiescenc
                     except ValueError:
                         journal.acknowledge(claim['id'])  # nothing launched: do not strand the broker on a refusal
                         raise
-                argv=container_argv(request,image=image,workspace=str(workspace),job_id=name,**({'deps':deps} if deps else {}))
+                browser_options={}
+                if node_job=='browser-verify-first-spark':
+                    # Fresh verified tree: only named state directories become writable.
+                    for part in ('.local-dev','.next'):
+                        (Path(workspace)/part).mkdir(exist_ok=False)
+                    browser_options['browser_commit']=request['commit']
+                argv=container_argv(request,image=image,workspace=str(workspace),job_id=name,**({'deps':deps} if deps else {}),**browser_options)
                 record.update(state='launching',workspace=str(workspace))
                 journal.save(claim['id'],record)
                 backend=PodmanBackend(argv,'bars-'+name)

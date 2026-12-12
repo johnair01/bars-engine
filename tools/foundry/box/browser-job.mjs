@@ -60,8 +60,11 @@ let summary = { specimen, manifest: manifestPath, argv: process.argv.slice(2) }
 
 try {
   const head = spawnSync('git', ['rev-parse', 'HEAD'], { env, encoding: 'utf8', timeout: Math.min(5000, remaining()) })
-  const commit = (head.stdout ?? '').trim()
-  if (head.status !== 0 || !/^[a-f0-9]{40}$/.test(commit)) throw Error('cannot bind exact source revision')
+  const brokerCommit = env.BARS_BROKER_SOURCE_COMMIT
+  const commit = brokerCommit ?? (head.stdout ?? '').trim()
+  if (!/^[a-f0-9]{40}$/.test(commit) || (!brokerCommit && head.status !== 0)) throw Error('cannot bind exact source revision')
+  if (brokerCommit && head.status === 0 && head.stdout.trim() !== brokerCommit) throw Error('broker and checkout disagree')
+  summary.sourceBinding = brokerCommit ? 'broker-verified-tree' : 'git-checkout'
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
   summary.specimenCommit = manifest.commit
   summary.commit = commit
