@@ -62,7 +62,8 @@ def run_once(transport,journal,mirror,staging,approved_commits,confirm_quiescenc
                     record.update(state='stopping',outcome=outcome)
                     journal.save(claim['id'],record)
                 receipt=supervise(backend,timeout=request['timeout'],clock=time.monotonic,
-                    cancelled=lease.lost.is_set,persist=persist)
+                    cancelled=lease.lost.is_set,persist=persist,
+                    stdout_tail_limit=8192 if node_job=='browser-verify-first-spark' else 0)
                 receipt=bind_receipt(receipt,job_id=claim['id'],claimant=claim['claimant'],
                     attempt=claim['attempt'],commit=request['commit'],fingerprint=basis['fingerprint'],image=image)
                 record.update(state='receipt',receipt=receipt)
