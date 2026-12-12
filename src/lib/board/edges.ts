@@ -7,7 +7,7 @@
  * src/lib/board/edges-db.ts writes and reads the `board_edges` table.
  */
 
-export const NODE_TYPES = ['row', 'ticket', 'goal', 'record', 'pr', 'bar', 'quest'] as const
+export const NODE_TYPES = ['row', 'ticket', 'goal', 'record', 'pr', 'bar', 'quest', 'report'] as const
 export type NodeType = (typeof NODE_TYPES)[number]
 
 /**

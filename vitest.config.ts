@@ -292,6 +292,7 @@ export default defineConfig({
       'src/lib/founder-gate/__tests__/quest-state.test.ts',
       'src/lib/founder-gate/__tests__/pot.test.ts',
       'src/lib/patreon-demo/__tests__/save.test.ts',
+      'src/lib/self-report/__tests__/report.test.ts',
       'src/lib/patreon-demo/__tests__/funnel.test.ts',
       'src/lib/patreon-demo/__tests__/pause.test.ts',
       'src/lib/founder-gate/__tests__/shared-shelf.test.ts',
