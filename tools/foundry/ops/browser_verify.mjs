@@ -81,7 +81,7 @@ function readDevUrl() {
 
 const git = (...gitArgs) => {
   try {
-    return execFileSync('git', gitArgs, { cwd: ROOT, encoding: 'utf8' }).trim()
+    return execFileSync('git', gitArgs, { cwd: ROOT, encoding: 'utf8', timeout: 5000 }).trim()
   } catch (e) {
     return `!${firstLine(e.stderr || e.message)}`
   }

@@ -44,7 +44,7 @@ def container_argv(raw, *, image, workspace, job_id, deps=None, browser_commit=N
         "--userns=keep-id:uid=65532,gid=65532", "--user=65532:65532",
         "--pid=private", "--ipc=private", "--pids-limit=256" if browser else "--pids-limit=64",
         *(["--memory=3072m", "--memory-swap=3072m", "--cpus=2"] if browser else ["--memory=512m", "--memory-swap=512m", "--cpus=1"]),
-        "--ulimit=nofile=256:256", "--ulimit=core=0:0",
+        "--ulimit=nofile=1024:1024" if browser else "--ulimit=nofile=256:256", "--ulimit=core=0:0",
         "--http-proxy=false", "--unsetenv-all",
         "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=512m" if browser else "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=64m",
         *(["--env=BARS_BROKER_SOURCE_COMMIT="+browser_commit, "--env=HOME=/tmp", "--env=BARS_PG_HOME=/tmp/bars-pg"] if browser else []),

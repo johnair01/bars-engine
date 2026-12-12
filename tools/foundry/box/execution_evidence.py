@@ -29,6 +29,10 @@ class StreamEvidence:
                     bytes=self.total, capturedBytes=len(self.prefix),
                     truncated=self.total>len(self.prefix),
                     sha256=self.digest.hexdigest())
+        if self.tail_limit and result['truncated']:
+            result['tailText']=self.tail.decode('utf-8',errors='replace')
+            result['tailCapturedBytes']=len(self.tail)
+        return result
 
 def seal_receipt(body):
     if "receiptSha256" in body:
@@ -65,14 +69,16 @@ def browser_artifacts(workspace, limit=384*1024):
     shots=attempt/'shots'
     if directory(shots):
         with os.scandir(shots) as scan:
-            for entry in scan:
-                if len(paths)>=35:
+            for index,entry in enumerate(scan):
+                if index>=32:
                     result['omitted'].append('shot-count-limit')
                     break
                 if entry.name.endswith('.png') and entry.is_file(follow_symlinks=False):
                     paths.append(Path(entry.path))
                 else:
                     result['omitted'].append('invalid-shot-entry')
+    elif shots.exists() or shots.is_symlink():
+        result['omitted'].append('invalid-shots-directory')
     remaining=limit
     for p in sorted(paths,key=lambda p:(p.parent!=attempt,p.name)):
         name=p.relative_to(attempt).as_posix()

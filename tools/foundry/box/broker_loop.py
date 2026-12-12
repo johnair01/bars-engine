@@ -70,6 +70,7 @@ def run_once(transport,journal,mirror,staging,approved_commits,confirm_quiescenc
                     journal.save(claim['id'],record)
                 receipt=supervise(backend,timeout=request['timeout'],clock=time.monotonic,
                     cancelled=lease.lost.is_set,persist=persist,
+                    limit=16384 if node_job=='browser-verify-first-spark' else 65536,
                     stdout_tail_limit=8192 if node_job=='browser-verify-first-spark' else 0)
                 artifacts=browser_artifacts(workspace) if node_job=='browser-verify-first-spark' else None
                 receipt=bind_receipt(receipt,artifacts=artifacts,job_id=claim['id'],claimant=claim['claimant'],
