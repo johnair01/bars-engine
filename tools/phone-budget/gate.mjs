@@ -34,8 +34,10 @@ for (let i = 0; i < args.length; i++) if (args[i] === '--swap') {
   const body = fs.readFileSync(file);
   await page.route((u) => u.href.includes(part), (route) => route.fulfill({ body, contentType: 'model/gltf-binary', headers: { 'access-control-allow-origin': '*' } }));
 }
-let bytes = 0;
-page.on('response', async (r) => { try { const b = await r.body(); bytes += b.length; } catch {} });
+// download = bytes over the network (compressed, headers included), which is what a phone pays; blob: reads are not network.
+// decoded = the same files after decompression (three.js is 1.3 MB decoded, about 0.3 MB on the wire); --decoded gates on that instead.
+let bytes = 0, wire = 0;
+page.on('response', async (r) => { try { if (r.url().startsWith('blob:')) return; const b = await r.body(); bytes += b.length; const z = await r.request().sizes(); wire += z.responseBodySize + z.responseHeadersSize; } catch {} });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 try {
@@ -52,7 +54,7 @@ if (!sums.length) { console.error('no WebGL frames drawn in', seconds, 's', erro
 const m = sums.sort((a, b) => b.tris_max - a.tris_max)[0];
 const result = {
   url, at: new Date().toISOString(),
-  measured: { ...m, download_mb: +(bytes / 1048576).toFixed(1) },
+  measured: { ...m, download_mb: +((args.includes('--decoded') ? bytes : wire) / 1048576).toFixed(1), decoded_mb: +(bytes / 1048576).toFixed(1), wire_mb: +(wire / 1048576).toFixed(1) },
   budget,
   fails: [],
   note: 'fps is SwiftShader (software) and does not gate; use the phone meter for real frame rates',
@@ -64,6 +66,6 @@ if (result.measured.download_mb > budget.first_load_mb) result.fails.push(`first
 result.pass = result.fails.length === 0;
 if (opt('--json')) fs.writeFileSync(opt('--json'), JSON.stringify(result, null, 2));
 const x = result.measured;
-console.log(`${url}\n  tris/frame ${x.tris_max.toLocaleString()}  draws/frame ${x.draws_max}  textures ${x.textures} (${x.tex_mb} MB)  download ${x.download_mb} MB  [software fps ${x.fps_median}]`);
+console.log(`${url}\n  tris/frame ${x.tris_max.toLocaleString()}  draws/frame ${x.draws_max}  textures ${x.textures} (${x.tex_mb} MB)  download ${x.wire_mb} MB on the wire (${x.decoded_mb} MB decoded)  [software fps ${x.fps_median}]`);
 console.log(result.pass ? '  PASS' : '  OVER BUDGET: ' + result.fails.join('; '));
 process.exit(result.pass ? 0 : 1);
