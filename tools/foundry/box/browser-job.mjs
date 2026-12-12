@@ -6,13 +6,13 @@
 // Evidence is durable. The first draft wrote receipt, log and stills into a mkdtemp directory and
 // deleted it in `finally`, so a passing run left nothing behind (Q03.1 build-to-last-001: "temporary
 // evidence deleted by runner"). This job writes them under .local-dev/foundry/box-<specimen>/ inside
-// the prepared workspace and publishes them to the Council when COUNCIL_MENU_TOKEN is present.
+// the prepared workspace; publication is a separate trusted operation.
 //
 // Exit: 0 pass, 1 an assertion failed, 2 refused or an invalid manifest, 3 the budget ran out,
 // 4 a capability is missing, 124 a step hit this job's own wall clock.
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const SPECIMENS = {
@@ -25,17 +25,22 @@ if (!manifestPath) {
   process.exit(2)
 }
 
-const OUT = join('.local-dev', 'foundry', `box-${specimen}`)
-mkdirSync(OUT, { recursive: true })
-const env = { ...process.env, BARS_KEEP_SECRETS: '0', BARS_ALLOW_REMOTE_DB: '0', LOCAL_PG_URL: '', BARS_LOCAL_AS: '' }
 const started = Date.now()
+const root = join('.local-dev', 'foundry', `box-${specimen}`)
+mkdirSync(root, { recursive: true })
+const OUT = mkdtempSync(join(root, 'attempt-'))
+const env = { ...process.env, BARS_KEEP_SECRETS: '0', BARS_ALLOW_REMOTE_DB: '0', LOCAL_PG_URL: '', BARS_LOCAL_AS: '' }
 const steps = []
 let code = 4
 
-// The whole job must fit the registered job's 300 s: dev 150, fixtures 45, verify 75, stop 10.
+// Leave 20 seconds for cleanup and receipt custody inside the broker's 300-second limit.
+const deadline = started + 280000
+const remaining = () => Math.max(0, deadline - Date.now())
 function step(name, command, args, timeout) {
   const at = Date.now()
-  const r = spawnSync(command, args, { env, timeout, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+  const available = Math.min(timeout, remaining())
+  if (available <= 0) throw Error('execution budget exhausted before '+name)
+  const r = spawnSync(command, args, { env, timeout: available, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
   steps.push({
     name,
     command: [command, ...args].join(' '),
@@ -46,6 +51,7 @@ function step(name, command, args, timeout) {
   if (r.stdout) process.stdout.write(r.stdout)
   if (r.stderr) process.stderr.write(r.stderr)
   if (r.error) console.error(`browser bridge: ${name}: ${r.error.message}`)
+  if (r.status !== 0) { code = r.status ?? 124; throw Error(name+' failed: '+code) }
   return r
 }
 
@@ -55,6 +61,7 @@ let summary = { specimen, manifest: manifestPath, argv: process.argv.slice(2) }
 try {
   const head = spawnSync('git', ['rev-parse', 'HEAD'], { env, encoding: 'utf8' })
   const commit = (head.stdout ?? '').trim()
+  if (head.status !== 0 || !/^[a-f0-9]{40}$/.test(commit)) throw Error('cannot bind exact source revision')
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
   summary.specimenCommit = manifest.commit
   summary.commit = commit
@@ -66,18 +73,20 @@ try {
   step('fixtures', 'bash', ['scripts/local/dev.sh', 'run', '--', 'node', 'node_modules/tsx/dist/cli.mjs',
     'scripts/local/foundry-fixtures.ts', '--json'], 15000)
 
-  const verify = spawnSync('bash', ['scripts/local/dev.sh', 'run', '--', 'node',
-    'tools/foundry/ops/browser_verify.mjs', '--manifest', file, '--out', OUT, '--budget', '240', '--publish', '--json'],
-    { env, timeout: 250000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
-  steps.push({ name: 'browser-verify', command: 'foundry/browser-verify@1 --publish', exit: verify.status ?? 124, ms: 0 })
-  if (verify.stdout) process.stdout.write(verify.stdout)
-  if (verify.stderr) process.stderr.write(verify.stderr)
-  code = verify.status ?? 124
+  const budget = Math.floor((remaining() - 5000) / 1000)
+  if (budget < 1) { code = 3; throw Error('no browser budget remains') }
+  // Network-isolated worker: custody is local; trusted publisher runs outside the worker.
+  summary.publication = 'pending-external-publisher'
+  step('browser-verify', 'bash', ['scripts/local/dev.sh', 'run', '--', 'node',
+    'tools/foundry/ops/browser_verify.mjs', '--manifest', file, '--out', OUT, '--budget', String(Math.min(210,budget)), '--json'], Math.min(215000, remaining()))
+  code = 0
 } catch (error) {
   console.error(`browser bridge: ${error.message}`)
   code = code === 4 ? 2 : code
 } finally {
-  spawnSync('bash', ['scripts/local/dev.sh', 'stop'], { env, timeout: 10000, stdio: 'ignore' })
+  const cleanup = spawnSync('bash', ['scripts/local/dev.sh', 'stop'], { env, timeout: 10000, stdio: 'ignore' })
+  steps.push({name:'cleanup',exit:cleanup.status ?? 124})
+  if (cleanup.status !== 0 && code === 0) code = 4
 }
 
 // The receipt and stills are the point of the run: keep them, name them, and never delete them.
@@ -95,6 +104,7 @@ try {
   }
 } catch { /* a refusal writes no shots */ }
 
+if (code === 0 && (!receipt || receipt.verdict !== 'pass')) code = 4
 const record = {
   ...summary,
   operation: 'foundry/browser-verify@1',
