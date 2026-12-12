@@ -384,9 +384,12 @@ export function AllyshipDeckReader({ initialStats, authed = false }: { initialSt
               card={selected}
               variant="full"
               subject={subject}
-              footerSlot={<DeckCardActions card={selected} subject={subject} />}
+              footerSlot={<SendToBarsButton card={selected} subject={subject} />}
             />
             <GoDeeper key={`${selected.id}:${subject}`} cardId={selected.id} subject={subject === 'self' ? 'self' : 'other'} />
+            <div style={{ marginTop: 10 }}>
+              <WorkThisCardButton card={selected} subject={subject} />
+            </div>
             <button type="button" onClick={() => setSelected(null)} style={closeBtn}>Close</button>
           </div>
         </div>
