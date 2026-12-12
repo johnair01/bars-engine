@@ -1,3 +1,4 @@
+import { heroBlockFollowup } from './hero-block'
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { DRY_MS, firstLitLane, isLane, LANES, LANE_WORKERS, CAP_LIVE_MS, CHATGPT_LANE, FREEBB_LANE, CALRUNIAN_LANE, leaseMs, MAX_DRY_MS, routeLane, ticketKind, kindBars } from './lanes'
 import type { TicketDraft } from './ticket'
@@ -242,7 +243,7 @@ export async function steerTicket(db: Db, id: string, to: string, by: string, no
     : { state: 'ready', lane: to, lanes: to === CALRUNIAN_LANE ? [to] : [to, ...t.lanes.filter(l => l !== to)], claimedBy: null, leaseUntil: null, basis }
   const ticket = await db.workTicket.update({ where: { id }, data })
   wakeClaudeAfter(db, ticket, `steered to ${to}`)
-  return { ok: true as const, ticket }
+  return { ok: true as const, ticket, followup: heroBlockFollowup(ticket.id, t.lane, to) }
 }
 
 /** A worker's move on the ticket it holds. Only the lane that holds the claim may move it. */
