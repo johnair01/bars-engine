@@ -63,7 +63,7 @@ export function OpenUpUnpacking({ practice }: { practice: OpenUpPractice }) {
       </header>
 
       {!done && q && (
-        <section className="cultivation-card flex flex-col gap-3 p-4" style={frame} aria-live="polite">
+        <section className="cultivation-card flex flex-1 flex-col gap-3 p-4" style={frame} aria-live="polite">
           <p className="text-sm" style={{ color: SURFACE_TOKENS.textSecondary }}>
             Question {index + 1} of {asked.length} · {q.semantic}
           </p>
@@ -88,11 +88,11 @@ export function OpenUpUnpacking({ practice }: { practice: OpenUpPractice }) {
               style={{ background: SURFACE_TOKENS.surfaceInset, color: SURFACE_TOKENS.textPrimary }}
             />
           )}
-          <div className="mt-2 flex gap-3">
-            <button type="button" className="min-h-[44px] flex-1 rounded px-3 text-base" style={{ background: SURFACE_TOKENS.surfaceElevated, color: SURFACE_TOKENS.textSecondary }} onClick={() => next(false)}>
+          <div className="unpack-actions">
+            <button type="button" className="unpack-btn unpack-btn-secondary" onClick={() => next(false)}>
               Skip
             </button>
-            <button type="button" disabled={!draft.trim()} className="min-h-[44px] flex-1 rounded px-3 text-base disabled:opacity-40" style={{ background: SURFACE_TOKENS.surfaceElevated, color: SURFACE_TOKENS.textPrimary }} onClick={() => next(true)}>
+            <button type="button" disabled={!draft.trim()} className="unpack-btn unpack-btn-primary" onClick={() => next(true)}>
               Save and go on
             </button>
           </div>
@@ -100,7 +100,7 @@ export function OpenUpUnpacking({ practice }: { practice: OpenUpPractice }) {
       )}
 
       {done && (
-        <section className="cultivation-card flex flex-col gap-3 p-4" style={frame}>
+        <section className="cultivation-card flex flex-1 flex-col gap-3 p-4" style={frame}>
           <h2 className="text-lg">Your answers</h2>
           <ul className="flex flex-col gap-2">
             {asked.map((x) => (
@@ -124,11 +124,11 @@ export function OpenUpUnpacking({ practice }: { practice: OpenUpPractice }) {
             </p>
           )}
           {error && <p role="alert" className="text-sm">{error}</p>}
-          <div className="flex gap-3">
-            <button type="button" className="min-h-[44px] flex-1 rounded px-3 text-base" style={{ background: SURFACE_TOKENS.surfaceElevated }} onClick={() => { setIndex(0); setError(null) }}>
+          <div className="unpack-actions">
+            <button type="button" className="unpack-btn unpack-btn-secondary" onClick={() => { setIndex(0); setError(null) }}>
               Go back through
             </button>
-            <button type="button" disabled={skipped.length > 0} className="min-h-[44px] flex-1 rounded px-3 text-base disabled:opacity-40" style={{ background: SURFACE_TOKENS.surfaceElevated }} onClick={() => { const d = review(); if (d) setError(`Draft ready: ${d.answers.length} answers. Nothing is saved yet.`) }}>
+            <button type="button" disabled={skipped.length > 0} className="unpack-btn unpack-btn-primary" onClick={() => { const d = review(); if (d) setError(`Draft ready: ${d.answers.length} answers. Nothing is saved yet.`) }}>
               Check the draft
             </button>
           </div>
