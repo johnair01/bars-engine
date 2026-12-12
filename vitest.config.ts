@@ -189,6 +189,8 @@ export default defineConfig({
       'src/lib/work/__tests__/then-text.test.ts',
       'src/lib/work/__tests__/queue.test.ts',
       'src/lib/work/__tests__/chatgpt-lane.test.ts',
+      'src/lib/work/__tests__/concept-art.test.ts',
+      'src/lib/work/__tests__/bounce.test.ts',
       'src/lib/work/__tests__/claim-cap.test.ts',
       'src/lib/work/__tests__/stats.test.ts',
       'src/lib/work/__tests__/homeport.test.ts',

@@ -558,13 +558,13 @@ const TOOLS = [
     name: 'steer_ticket',
     title: 'Steer a ticket to another lane',
     description: 'The same move as the harbour page\'s lantern drag (POST /api/work/:id/steer), written to the store at '
-      + 'once: send a ready or held ticket to the lane `lane` (claude, freebuff, deepai, zo, calrunian), or pass `hold` to hold it back. '
+      + 'once: send a ready or held ticket to the lane `lane` (claude, freebuff, deepai, zo, calrunian, chatgpt), or pass `hold` to hold it back, `breakdown` to turn a ticket into a campaign of five quests (Wake Up, Open Up, Clean Up, Grow Up, Show Up), each one tick of work, the next held until the one before is done, or `unbounce` to read why an auto-held ticket bounced and make the move that reason calls for (split, steer to the box, or breakdown; a wait, a step only he can take, or a stale ticket is reported and left held), or `split` to break a ticket that needs a picture into a concept ticket in the image lane (chatgpt) and this ticket kept as the build, held until the concept has pictures. A ticket that needs an image model is refused by every lane without one. '
       + 'A claimed ticket is its crew\'s and is refused, and so is a lane whose lamp is out: hold the ticket or send it '
       + 'to a lit lane.',
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' },
-        lane: { type: 'string', description: 'claude, freebuff, deepai, zo, calrunian, or hold. A steer to calrunian makes it the ticket\'s only lane.' } },
+        lane: { type: 'string', description: 'claude, freebuff, deepai, zo, calrunian, chatgpt, hold, split, breakdown or unbounce. A steer to calrunian or chatgpt makes it the ticket\'s only lane.' } },
       required: ['id', 'lane'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -625,7 +625,8 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' },
-        result: { type: 'string', description: 'The pull request link, the look row, or one line saying no code was needed.' } },
+        result: { type: 'string', description: 'The pull request link, the look row, or one line saying no code was needed.' },
+        pictures: { type: 'array', items: { type: 'string' }, description: 'Closing a concept-art ticket: the picture ids it produced. They are written onto the build ticket waiting on it, which is how a concept drawn outside the chatgpt lane releases its build.' } },
       required: ['id', 'result'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -687,6 +688,9 @@ const TOOLS = [
         files: { type: 'array', items: { type: 'string' }, description: 'The paths a lane may change.' },
         done: { type: 'string', description: 'One sentence a check can test, saying when the work is done.' },
         goal: { type: 'string', description: 'The goal it serves, a LensGoal id such as `career-q1`.' },
+        needs: { type: 'array', items: { type: 'string' }, description: 'What a lane must hold to start it. `["image"]` means the work is a drawing: it goes to the image lane (chatgpt) whatever `lanes` says, and Claude lanes cannot claim it. Left out, a title that names concept art, key art, a character sheet or style frames is read the same way; `[]` says it is not.' },
+        build: { type: 'string', description: 'With concept art: the Claude build that follows, written as a `then` line. The ticket becomes two: this brief is the concept ticket (image lane), and the build is held behind it until the concept finishes with pictures.' },
+        gate: { type: 'string', description: 'With build: `look` (default) holds the build for his approval of the pictures (unhold lifts it); `auto` readies it the moment the pictures exist.' },
       },
       required: ['title', 'brief', 'ruling', 'source'],
     },
@@ -1140,7 +1144,7 @@ const TOOLS = [
   {
     name: 'chatgpt_complete',
     title: 'Complete the ticket with evidence',
-    description: 'Finish the claimed ticket. Evidence must name a revision, a summary and either commands with their exit status (all zero) or an https link. Writes a receipt naming the lane, principal, revision, commands and context digest. Repeating the same completion returns the same receipt and writes nothing. The fence must hold.',
+    description: 'Finish the claimed ticket. Evidence must name a revision, a summary and either commands with their exit status (all zero) or an https link. A concept-art ticket (one that needs an image model) is finished by its pictures instead: a summary and evidence.pictures, the ids put_picture returned (each is checked against the store), and no revision is asked for; finishing it hands the pictures to the build ticket waiting on it. Writes a receipt naming the lane, principal, revision, commands and context digest. Repeating the same completion returns the same receipt and writes nothing. The fence must hold.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1158,8 +1162,9 @@ const TOOLS = [
               description: 'The commands that ran and their exit status. Every one must be 0.',
             },
             url: { type: 'string', description: 'An https link to the evidence, when no command covers it.' },
+            pictures: { type: 'array', items: { type: 'string' }, description: 'Concept-art tickets: the stored picture ids (64-hex sha256 from put_picture, or foundry-image ids). Each must be in the store.' },
           },
-          required: ['revision', 'summary'],
+          required: ['summary'],
         },
       },
       required: ['ticketId', 'claimId', 'fencingToken', 'evidence'],
@@ -1616,7 +1621,7 @@ async function steerTool(args: Record<string, unknown>): Promise<ToolResult> {
   if (typeof args.id !== 'string' || typeof args.lane !== 'string') return bad('steer_ticket needs id and lane')
   const r = await steerTicket(db, args.id, args.lane, 'mcp')
   if (!r.ok) return bad(r.error)
-  return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes } })
+  return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes }, ...('split' in r && r.split ? { split: r.split } : {}), ...('quests' in r && r.quests ? { quests: r.quests } : {}), ...('bounce' in r && r.bounce ? { bounce: r.bounce } : {}) })
 }
 
 async function farmWorldTool(name: string, args: Record<string, unknown>): Promise<ToolResult> {
@@ -1660,7 +1665,7 @@ async function chatgptTool(name: string, args: Record<string, unknown>, who: Pri
     if (name === 'chatgpt_release') return L.releaseChatgptWork(db, { ...fence, reason: typeof args.reason === 'string' ? args.reason : undefined })
     if (name === 'chatgpt_complete') return L.completeChatgptWork(db, { ...fence,
       evidence: (args.evidence && typeof args.evidence === 'object' ? args.evidence : {}) as {
-        revision?: string; summary?: string; url?: string; commands?: { command: string; exit: number }[] } })
+        revision?: string; summary?: string; url?: string; commands?: { command: string; exit: number }[]; pictures?: string[] } })
     return null
   })()
   if (!r) return bad(`unknown tool: ${name}`)
@@ -1669,9 +1674,10 @@ async function chatgptTool(name: string, args: Record<string, unknown>, who: Pri
 
 async function closeTool(args: Record<string, unknown>): Promise<ToolResult> {
   if (typeof args.id !== 'string' || typeof args.result !== 'string') return bad('close_ticket needs id and result')
-  const r = await closeTicket(db, args.id, args.result.slice(0, 2000), 'mcp')
+  const pictures = Array.isArray(args.pictures) ? args.pictures.filter((x): x is string => typeof x === 'string').slice(0, 50) : []
+  const r = await closeTicket(db, args.id, args.result.slice(0, 2000), 'mcp', new Date(), pictures)
   if (!r.ok) return bad(r.error)
-  return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, result: r.ticket.result } })
+  return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, result: r.ticket.result }, ...(r.released.length ? { released: r.released } : {}) })
 }
 
 async function pipelineStatusTool(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1840,7 +1846,7 @@ async function putContentTool(args: Record<string, unknown>): Promise<ToolResult
 async function postTicketTool(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   try {
     const r = await postChatTicket(db, { ...args, postedAs: authorStamp(who, byOf(args)) })
-    return r.ok ? ok({ board: 'council', ticket: { id: r.id, lane: r.lane, state: r.state } }) : bad(r.error)
+    return r.ok ? ok({ board: 'council', ticket: { id: r.id, lane: r.lane, state: r.state }, ...(r.build ? { build: r.build } : {}) }) : bad(r.error)
   } catch (e) { return bad(errText(e)) }
 }
 
