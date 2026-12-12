@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { edgesOfRow, edgesOfTicket, frontier, nodeId, prNode, type Edge } from '../edges'
+import { edgesOfRecord, edgesOfRow, edgesOfTicket, frontier, liveBuiltBy, mentionsIn, nodeId, prNode, type Edge } from '../edges'
 
 describe('graph nodes', () => {
   it('types a bare id as a row and keeps a typed one', () => {
@@ -59,5 +59,56 @@ describe('frontier', () => {
   it('stops at the depth it is given', () => {
     const f = frontier(['row:a'], [b('row:b', 'row:a'), b('row:c', 'row:b')], () => true, 1)
     expect(f.map(i => i.node)).toEqual(['row:b', 'row:a'])
+  })
+})
+
+describe('BAR provenance links (Wendell 2026-12-12: "What a bar gets created how its provenance tracked")', () => {
+  it('reads prose mentions of live games, records and tickets', () => {
+    expect(mentionsIn('see /live/rain-bell-foundry-001/plant.js and records/rain-bell-first-ripe-quest-001, ticket:cmx1')).toEqual([
+      'live:rain-bell-foundry-001', 'record:rain-bell-first-ripe-quest-001', 'ticket:cmx1',
+    ])
+    expect(mentionsIn('nothing here, rain-bell-first-ripe-quest-001 bare')).toEqual([])
+  })
+  it('links a BAR record to its quest and the records its provenance names', () => {
+    const es = edgesOfRecord('rain-bell-first-ripe-quest-001-show', {
+      parent: 'rain-bell-first-ripe-quest-001', campaign: 'living-sects-campaign-001',
+      provenance: { source: 'rain-bell-first-ripe-quest-001-wake', unpacking: 'rain-bell-first-ripe-quest-001-open',
+        deckBlob: '17a4f33f6fae21d210d43f38936d3c81b57feab3', asset: 'uaf:obj@a0a4' },
+      body: 'Published to https://bars-engine.vercel.app/live/rain-bell-foundry-001/index.html',
+    })
+    expect(es).toEqual([
+      { from: 'record:rain-bell-first-ripe-quest-001-show', to: 'record:rain-bell-first-ripe-quest-001', kind: 'parent' },
+      { from: 'record:rain-bell-first-ripe-quest-001-show', to: 'record:rain-bell-first-ripe-quest-001-wake', kind: 'cites' },
+      { from: 'record:rain-bell-first-ripe-quest-001-show', to: 'record:rain-bell-first-ripe-quest-001-open', kind: 'cites' },
+      { from: 'record:rain-bell-first-ripe-quest-001-show', to: 'record:living-sects-campaign-001', kind: 'serves' },
+      { from: 'record:rain-bell-first-ripe-quest-001-show', to: 'live:rain-bell-foundry-001', kind: 'cites' },
+    ])
+  })
+  it('links a look row to the live game and record its prose names', () => {
+    const es = edgesOfRow('hwc002-dressed-homestead-rainbell-look-1', {
+      record: 'homestead-weeds-crops-001-receipt',
+      research: 'the candidate ripe recipe at /live/rain-bell-foundry-001/plant.js',
+      play: 'https://bars-engine.vercel.app/live/village-homestead-002/index.html?fresh=1',
+    })
+    expect(es).toEqual([
+      { from: 'row:hwc002-dressed-homestead-rainbell-look-1', to: 'record:homestead-weeds-crops-001-receipt', kind: 'cites' },
+      { from: 'row:hwc002-dressed-homestead-rainbell-look-1', to: 'live:village-homestead-002', kind: 'cites' },
+      { from: 'row:hwc002-dressed-homestead-rainbell-look-1', to: 'live:rain-bell-foundry-001', kind: 'cites' },
+    ])
+  })
+  it('makes a finished ticket the builder of the live games its result names, shown in its look', () => {
+    const es = edgesOfTicket('cmxkk6bmr', { look: 'hwc-look-1' }, undefined,
+      { result: 'Rain bell live in /live/village-homestead-002/ (crop-rainbell.js); follow-up ticket:cmxkpytew' })
+    expect(es).toEqual([
+      { from: 'ticket:cmxkk6bmr', to: 'row:hwc-look-1', kind: 'shown_in' },
+      { from: 'live:village-homestead-002', to: 'ticket:cmxkk6bmr', kind: 'built_by' },
+      { from: 'ticket:cmxkk6bmr', to: 'ticket:cmxkpytew', kind: 'cites' },
+    ])
+  })
+  it('reads the record behind a live put only from `<lane>:<record id>`', () => {
+    expect(liveBuiltBy('rain-bell-foundry-001/plant.js', 'chatgpt:rain-bell-first-ripe-quest-001'))
+      .toEqual({ from: 'live:rain-bell-foundry-001', to: 'record:rain-bell-first-ripe-quest-001', kind: 'built_by' })
+    expect(liveBuiltBy('x/a.js', 'Calm the village thread')).toBeNull()
+    expect(liveBuiltBy('x/a.js', undefined)).toBeNull()
   })
 })

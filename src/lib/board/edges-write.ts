@@ -3,12 +3,13 @@
  * queue can write a ticket's edges without loading the board's server-only reads.
  */
 import type { Prisma, PrismaClient } from '@prisma/client'
-import { edgesOfRow, edgesOfTicket, nodeId, type Edge, type EdgeKind } from './edges'
+import { edgesOfRecord, edgesOfRow, edgesOfTicket, nodeId, type Edge, type EdgeKind } from './edges'
 import { contractOf } from '@/lib/work/contract'
 
 type Db = PrismaClient | Prisma.TransactionClient
 const BOARD = 'council'
 const ROW_KINDS: EdgeKind[] = ['parent', 'blocks', 'supersedes', 'serves', 'built_by', 'posted_in', 'cites']
+const RECORD_KINDS: EdgeKind[] = ['parent', 'cites', 'serves', 'built_by', 'shown_in']
 
 /**
  * Write a node's edges. With `replace`, the node's live edges of those kinds that it no longer names are retired (never
@@ -38,18 +39,29 @@ export async function writeRowEdges(db: Db, docId: string, data: Record<string, 
   } catch (e) { return `${docId}: edges not written (${e instanceof Error ? e.message : String(e)})` }
 }
 
-/** A ticket's edges: the rows it answers, its contract's goal, its pull request. */
-export async function writeTicketEdges(db: Db, t: { id: string; brief: string; basis: unknown }, source = 'ticket') {
-  try { await writeEdges(db, edgesOfTicket(t.id, t.basis, contractOf(t.basis, t.brief).goal), source) } catch { /* the ticket stands without its edges */ }
+/** A record's edges (a BAR's parent quest, the records its provenance names), written after the record is saved. */
+export async function writeRecordEdges(db: Db, docId: string, data: Record<string, unknown>, source: string): Promise<string | null> {
+  try {
+    await writeEdges(db, edgesOfRecord(docId, data), source, { from: nodeId(docId, 'record'), kinds: RECORD_KINDS })
+    return null
+  } catch (e) { return `${docId}: edges not written (${e instanceof Error ? e.message : String(e)})` }
 }
 
-/** After a session write: the edges of every row that landed, with any failure as a line, never a throw. */
+/** A ticket's edges: the rows it answers, its contract's goal, its pull request, its look, the live games it built. */
+export async function writeTicketEdges(db: Db, t: { id: string; brief: string; basis: unknown; result?: string | null }, source = 'ticket') {
+  try {
+    await writeEdges(db, edgesOfTicket(t.id, t.basis, contractOf(t.basis, t.brief).goal, { brief: t.brief, result: t.result }), source)
+  } catch { /* the ticket stands without its edges */ }
+}
+
+/** After a session write: the edges of every row and record that landed, with any failure as a line, never a throw. */
 export async function edgesAfterWrite(db: Db, docs: { collection: string; docId: string; data: unknown }[], written: string[], source: string) {
   const landed = new Set(written)
   const errors: string[] = []
   for (const d of docs) {
-    if (d.collection !== 'rows' || !landed.has(`rows/${d.docId}`) || !d.data || typeof d.data !== 'object') continue
-    const err = await writeRowEdges(db, d.docId, d.data as Record<string, unknown>, source)
+    if (!['rows', 'records'].includes(d.collection) || !landed.has(`${d.collection}/${d.docId}`) || !d.data || typeof d.data !== 'object') continue
+    const data = d.data as Record<string, unknown>
+    const err = d.collection === 'rows' ? await writeRowEdges(db, d.docId, data, source) : await writeRecordEdges(db, d.docId, data, source)
     if (err) errors.push(err)
   }
   return errors

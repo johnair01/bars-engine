@@ -40,7 +40,8 @@ import { readOntologyRecord } from '@/lib/board/ontology-records'
 import { authorStamp } from '@/lib/board/author'
 import { edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
-import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours } from '@/lib/board/edges-db'
+import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours, writeEdges } from '@/lib/board/edges-db'
+import { liveBuiltBy } from '@/lib/board/edges'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
 import { findDocs, findDocsPage, findResearch, headsAudit, latestDoc, latestSource, listResearchFiles, listResearchReferences } from '@/lib/board/store'
 import type { DocMatch } from '@/lib/board/find-docs'
@@ -412,10 +413,17 @@ const TOOLS = [
     name: 'list_tickets',
     title: 'List work tickets',
     description: 'List the work tickets the lanes hold (newest first, up to 100), so a client can find the id to steer. '
-      + 'Filter by `lane` (claude, freebuff, deepai) and `state` (ready, claimed, held, done, failed).',
+      + 'Filter by `lane` (claude, freebuff, deepai) and `state` (ready, claimed, held, done, failed), and by `query`, '
+      + 'words every title must hold. When more match, `next` is the cursor to pass for the next page. read_ticket '
+      + 'answers one ticket whole.',
     inputSchema: {
       type: 'object',
-      properties: { lane: { type: 'string' }, state: { type: 'string' } },
+      properties: {
+        lane: { type: 'string' }, state: { type: 'string' },
+        query: { type: 'string', description: 'Words the title must hold, case ignored, e.g. `rain bell`.' },
+        cursor: { type: 'string', description: 'The `next` a previous page answered.' },
+        limit: { type: 'integer', minimum: 1, maximum: 100 },
+      },
     },
     annotations: { readOnlyHint: true },
   },
@@ -731,6 +739,16 @@ const TOOLS = [
       + '`after`, then again with the `next` it answers until next is null. A second run adds nothing.',
     inputSchema: { type: 'object', properties: { after: { type: 'string' }, take: { type: 'integer', minimum: 1, maximum: 1000 } } },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'read_ticket',
+    title: 'Read one ticket whole',
+    description: 'Answer one ticket as the lanes hold it: title, state, lane, its brief, its result, its basis (the rows it '
+      + 'answers, steered, hold, bounce, concept, quest, needs, look, draft and his ruling where a chat ticket keeps one), '
+      + 'its contract and what that lacks, and the links it makes in the graph. Use it before working, steering or '
+      + 'closing a ticket whose title alone does not say what it asks.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'The ticket id from list_tickets.' } }, required: ['id'] },
+    annotations: { readOnlyHint: true },
   },
   {
     name: 'ticket_check',
@@ -1598,9 +1616,27 @@ async function postBoardDocs(args: Record<string, unknown>, who: Principal): Pro
 async function listTickets(args: Record<string, unknown>): Promise<ToolResult> {
   const lane = typeof args.lane === 'string' && args.lane ? args.lane : undefined
   const state = typeof args.state === 'string' && args.state ? args.state : undefined
-  const tickets = await db.workTicket.findMany({ where: { AND: [{ lane, state }, { lane: { not: EXECUTION_LANE } }] }, orderBy: { createdAt: 'desc' }, take: 100,
+  const words = typeof args.query === 'string' ? args.query.trim().split(/\s+/).filter(Boolean).slice(0, 8) : []
+  const take = typeof args.limit === 'number' ? Math.max(1, Math.min(Math.floor(args.limit), 100)) : 100
+  const cursor = typeof args.cursor === 'string' && args.cursor.trim() ? args.cursor.trim() : undefined
+  const tickets = await db.workTicket.findMany({
+    where: { AND: [{ lane, state }, { lane: { not: EXECUTION_LANE } }, ...words.map(w => ({ title: { contains: w, mode: 'insensitive' as const } }))] },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: take + 1, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     select: { id: true, title: true, brief: true, basis: true, lane: true, lanes: true, state: true, claimedBy: true, attempts: true, result: true, createdAt: true } })
-  return ok({ board: 'council', tickets: tickets.map(({ brief, basis, ...t }) => ({ ...t, lacks: contractGaps(contractOf(basis, brief)) })) })
+  const page = tickets.slice(0, take)
+  const next = tickets.length > take ? page[page.length - 1].id : null
+  return ok({ board: 'council', tickets: page.map(({ brief, basis, ...t }) => ({ ...t, lacks: contractGaps(contractOf(basis, brief)) })), next })
+}
+
+async function readTicket(args: Record<string, unknown>): Promise<ToolResult> {
+  if (typeof args.id !== 'string' || !args.id.trim()) return bad('read_ticket needs id')
+  const t = await db.workTicket.findUnique({ where: { id: args.id.trim() } })
+  if (!t || t.lane === EXECUTION_LANE) return bad(`No ticket ${args.id}`)
+  const contract = contractOf(t.basis, t.brief)
+  const links = await neighbours(`ticket:${t.id}`, { direction: 'both', limit: 40 }).catch(() => [])
+  return ok({ board: 'council', ticket: { id: t.id, title: t.title, state: t.state, lane: t.lane, lanes: t.lanes,
+    claimedBy: t.claimedBy, attempts: t.attempts, createdAt: t.createdAt, doneAt: t.doneAt, brief: t.brief, result: t.result,
+    basis: t.basis }, contract, lacks: contractGaps(contract), line: contractLine(contract), links })
 }
 
 async function ticketCheck(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1860,6 +1896,15 @@ async function putLiveFiles(args: Record<string, unknown>): Promise<ToolResult> 
     else { refused.push(`${path}: send text or base64`); continue }
     try { published.push(await putLiveFile(path, bytes, by)) } catch (e) { refused.push(errText(e)) }
   }
+  // A put whose `by` names a store record (`chatgpt:<record id>`) links the game to that record, so the BAR that built
+  // it can be walked to from the game (graph_neighbors live:<game>). A missing link never refuses the put.
+  const games = new Set<string>()
+  for (const p of published) {
+    const e = liveBuiltBy(p.path, by)
+    if (!e || games.has(e.from)) continue
+    games.add(e.from)
+    try { if (await latestDoc('council', 'records', e.to.slice('record:'.length))) await writeEdges(db, [e], 'live') } catch { /* the files are live */ }
+  }
   const out = { published, refused }
   return published.length ? ok(out) : { content: [text(out)], isError: true }
 }
@@ -1991,6 +2036,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     return ok({ board: 'council', ...r, preflight: preflight({ lane: args.lane, lanes: [args.lane], equivalent, attempts: typeof args.attempts === 'number' ? args.attempts : 0 }, r.lanes) })
   }
   if (name === 'ticket_check') return ticketCheck(args)
+  if (name === 'read_ticket') return readTicket(args)
   if (name === 'graph_neighbors') {
     if (typeof args.node !== 'string' || !args.node.trim()) return bad('graph_neighbors needs node')
     const dir = args.direction === 'out' || args.direction === 'in' ? args.direction : 'both'
