@@ -11,6 +11,7 @@ from execution_contract import validate
 from registered_jobs import authorize, deps_dir, match
 from isolation_plan import container_argv
 from execution_adapter import supervise
+from execution_evidence import browser_artifacts
 from podman_backend import PodmanBackend
 
 IMAGE='docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016'
@@ -70,7 +71,8 @@ def run_once(transport,journal,mirror,staging,approved_commits,confirm_quiescenc
                 receipt=supervise(backend,timeout=request['timeout'],clock=time.monotonic,
                     cancelled=lease.lost.is_set,persist=persist,
                     stdout_tail_limit=8192 if node_job=='browser-verify-first-spark' else 0)
-                receipt=bind_receipt(receipt,job_id=claim['id'],claimant=claim['claimant'],
+                artifacts=browser_artifacts(workspace) if node_job=='browser-verify-first-spark' else None
+                receipt=bind_receipt(receipt,artifacts=artifacts,job_id=claim['id'],claimant=claim['claimant'],
                     attempt=claim['attempt'],commit=request['commit'],fingerprint=basis['fingerprint'],image=image)
                 record.update(state='receipt',receipt=receipt)
                 journal.save(claim['id'],record)
