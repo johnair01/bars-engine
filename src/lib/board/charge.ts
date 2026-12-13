@@ -107,13 +107,13 @@ export function isBar(data: Record<string, unknown>): boolean {
 }
 
 /**
- * Whether a charge mints a vibeulon. A real player's reported shift does when dissatisfaction moves by more than 2 or
- * satisfaction rises. A simulated vector never does by itself, and an agent's throughput never does.
+ * Whether a charge mints a vibeulon. A real player's reported shift does when dissatisfaction drops by more than 2
+ * (Wendell, Dec 13: "Only when it drops") or satisfaction rises. A simulated vector never does by itself, and an agent's throughput never does.
  */
 export function mintsVibeulon(c: Charge): boolean {
   if (c.source !== 'reported' || c.reporter.kind !== 'player' || !c.shift) return false
   const d = c.shift.dissatisfaction, s = c.shift.satisfaction
-  return (!!d && Math.abs(d[1] - d[0]) > 2) || (!!s && s[1] > s[0])
+  return (!!d && d[0] - d[1] > 2) || (!!s && s[1] > s[0])
 }
 
 /**

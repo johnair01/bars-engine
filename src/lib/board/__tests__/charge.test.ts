@@ -49,9 +49,10 @@ describe('a charge in provenance', () => {
 })
 
 describe('what mints a vibeulon and what gives it value', () => {
-  it('mints for a player when dissatisfaction moves by more than 2 or satisfaction rises', () => {
+  it('mints for a player when dissatisfaction drops by more than 2 or satisfaction rises', () => {
     expect(mintsVibeulon(player)).toBe(true)
     expect(mintsVibeulon({ ...player, shift: { dissatisfaction: [5, 3] } })).toBe(false)
+    expect(mintsVibeulon({ ...player, shift: { dissatisfaction: [3, 7] } })).toBe(false)
     expect(mintsVibeulon({ ...player, shift: { satisfaction: [4, 5] } })).toBe(true)
     expect(chargeValueOf(player)).toBe('player-shift')
   })
