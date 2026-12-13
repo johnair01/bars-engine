@@ -1,0 +1,20 @@
+name: Kaggle MCP qualification
+on:
+  pull_request:
+    paths:
+      - 'src/lib/work/kaggle-mcp*'
+      - '.github/workflows/kaggle-mcp-qualification.yml'
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run src/lib/work/kaggle-mcp.test.ts
+      - run: npx tsc --noEmit --strict --skipLibCheck --target es2022 --module nodenext --moduleResolution nodenext src/lib/work/kaggle-mcp.ts
