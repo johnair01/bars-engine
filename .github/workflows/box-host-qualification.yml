@@ -1,0 +1,47 @@
+name: Box host recipe qualification
+on:
+  pull_request:
+    paths:
+      - 'tools/foundry/box/**'
+      - 'src/lib/work/execution-*.ts'
+      - 'src/app/api/work/execution/**'
+      - '.github/workflows/box-host-qualification.yml'
+permissions:
+  contents: read
+jobs:
+  broker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Exact-head broker suite
+        run: |
+          git rev-parse HEAD
+          python3 -B -m unittest discover -v -s tools/foundry/box -p 'test_*.py'
+  gateway:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Generate test client
+        run: node_modules/.bin/prisma generate
+      - name: Exact-head authorization tests
+        run: |
+          git rev-parse HEAD
+          node_modules/.bin/tsx --test src/lib/work/execution-access.test.ts
+      - name: Disposable PostgreSQL claim and receipt tests
+        run: bash tools/foundry/box/prove-execution-queue.sh
