@@ -51,6 +51,15 @@ test('execution queue concurrency on disposable PostgreSQL', async () => {
     assert.equal(await claimExecution(db,'other-host',expired,request.commit),null)
     assert.ok(h)
     assert.equal(await completeExecution(db,h.id,h.claimedBy,h.attempts,{...receipt,backend:'host-readonly',jobId:h.id,claimant:h.claimedBy,attempt:h.attempts},expired),true)
+    const life=await submitExecution(db,'test-requester',{...request,profile:'broker-lifecycle',argv:['stage-broker'],timeout:300,idempotencyKey:'lifecycle-integration-001'})
+    const dev=await submitExecution(db,'test-requester',{...request,idempotencyKey:'development-integration-002'})
+    assert.equal((await claimExecution(db,'ordinary',expired))?.id,dev.id)
+    assert.equal(await claimExecution(db,'ordinary',expired,request.commit),null)
+    const lc=await claimExecution(db,'box-lifecycle-001',expired,null,true)
+    assert.equal(lc?.id,life.id)
+    assert.ok(lc)
+    assert.equal(await claimExecution(db,'box-lifecycle-001',expired,null,true),null)
+    assert.equal(await completeExecution(db,lc.id,lc.claimedBy,lc.attempts,{...receipt,backend:'host-lifecycle',jobId:lc.id,claimant:lc.claimedBy,attempt:lc.attempts},expired),true)
   } finally {
     await db.$disconnect()
   }
