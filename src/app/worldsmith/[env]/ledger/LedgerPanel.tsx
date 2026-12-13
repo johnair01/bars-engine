@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 type Entry = { ref: string; kind: string; label: string; note: string | null; tags: string[]; revision: { sha: string; size: number | null }; preview: { url: string; type: 'image' | 'model' } | null }
 type Pin = { ref: string; shared: boolean; label?: string; note?: string }
-type Item = { id: string; ref: string; kind: string; label: string; scope: string; pinned: boolean; uses: string[]; usedBy: string[]; inRooms: string[]; pinnedIn: string[] }
+type Item = { preview?: Entry['preview']; id: string; ref: string; kind: string; label: string; scope: string; pinned: boolean; uses: string[]; usedBy: string[]; inRooms: string[]; pinnedIn: string[] }
 type Version = { sha: string; at: string; by: string | null; current: boolean }
 type Owner = { ok: true; exhibit: { pins: Pin[] }; sha: string | null; unresolved: string[]; published: { rev: number; at: string } | null; unpublished: boolean; versions: Version[]; visitorPreview: Entry[] }
 
@@ -27,6 +27,8 @@ export function LedgerPanel({ room }: { room: string }) {
   const [items, setItems] = useState<Item[]>([])
   const [scope, setScope] = useState(''), [q, setQ] = useState(''), [asVisitor, setAsVisitor] = useState(false), [sure, setSure] = useState(false)
   const [msg, setMsg] = useState('')
+  const [receiptId, setReceiptId] = useState(''), [importing, setImporting] = useState(false)
+  const [inspect, setInspect] = useState<Item | null>(null)
 
   const load = useCallback(async () => {
     const o = await fetch(`${api}?view=owner`, { cache: 'no-store' }).then(r => r.json()).catch(() => null)
@@ -92,12 +94,18 @@ export function LedgerPanel({ room }: { room: string }) {
             <div key={v.sha}>{v.at.slice(0, 16).replace('T', ' ')} {v.current ? '(live)' : <button style={btn} onClick={() => post({ op: 'rollback', sha: v.sha })}>Roll back to this</button>}</div>
           ))}
           <h2 style={{ fontSize: 17 }}>Catalog (only you see this)</h2>
+          <form onSubmit={async e => { e.preventDefault(); if (importing) return; setImporting(true); try { const r = await post({ op: 'import-private-custody', receiptId: receiptId.trim() }); if (r.ok) { setQ(''); setMsg('Imported ' + r.count + ' private representations.'); } } finally { setImporting(false) } }}>
+            <label>Import verified private Bible receipt <input value={receiptId} onChange={e => setReceiptId(e.target.value)} placeholder="Council custody receipt ID" required style={{ width: '100%', padding: 10 }} /></label>
+            <button style={{ ...btn, minHeight: 44 }} disabled={importing || !receiptId.trim()}>{importing ? 'Verifying…' : 'Import privately'}</button>
+          </form>
+          {inspect && <section aria-label="Inspect asset" style={{ padding: 12, background: card }}><button style={{ ...btn, minHeight: 44 }} onClick={() => setInspect(null)}>Close</button><h3>{inspect.label}</h3>{inspect.preview?.type === 'image' && <img src={inspect.preview.url} alt={inspect.label} style={{ width: '100%', maxHeight: '60dvh', objectFit: 'contain' }} />}<p style={{ overflowWrap: 'anywhere' }}>{inspect.ref}</p></section>}
           <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search every asset kind" style={{ width: '60%', padding: 6 }} />{' '}
           <select value={scope} onChange={e => setScope(e.target.value)} style={{ padding: 6 }}>
             <option value="">This room, its environment, the Foundry</option><option value="room">This room</option><option value="environment">This environment</option><option value="foundry">The rest of the Foundry</option>
           </select>
           {items.map(i => (
             <div key={i.ref} style={{ padding: '6px 0', borderBottom: '1px solid #33403b' }}>
+              {i.preview?.type === 'image' && <button onClick={() => setInspect(i)} style={{ ...btn, display: 'block', minHeight: 44, marginBottom: 6 }}><img src={i.preview.url} alt={i.label} style={{ width: 112, height: 80, objectFit: 'contain' }} /></button>}
               <b>{i.label}</b> <small>({i.kind}, {i.scope})</small>{' '}
               {i.pinned ? <small>pinned</small> : <button style={btn} onClick={() => edit([{ op: 'pin', ref: i.ref }])}>Pin</button>}
               <div style={{ fontSize: 12, opacity: .7 }}>
