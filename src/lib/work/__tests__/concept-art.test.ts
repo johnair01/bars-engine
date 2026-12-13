@@ -125,19 +125,25 @@ describe('routing', () => {
   })
 })
 
-import { needsAudio, NO_AUDIO_LANE } from '../concept-art'
-describe('audio is routed the same way, to a lane list that is empty today', () => {
+import { AUDIO_LANES, isAudioLane, needsAudio } from '../concept-art'
+describe('audio is routed the same way, to the claude lane (Higgsfield)', () => {
   it('reads titles that make sound, not builds that play it', () => {
     expect(needsAudio('Make sect teaser music and voiceover')).toBe(true)
     expect(needsAudio('Wire the teaser music into the village')).toBe(false)
     expect(needsAudio('Retime the dao page')).toBe(false)
     expect(needsAudio('x', { needs: ['audio'] })).toBe(true)
   })
-  it('rests a ticket that needs audio held with the reason, in no lane that would bounce it', async () => {
+  it('names the claude lane as the audio lane', () => {
+    expect(AUDIO_LANES).toEqual(['claude'])
+    expect(isAudioLane('claude')).toBe(true)
+    expect(isAudioLane('chatgpt')).toBe(false)
+  })
+  it('places a ticket that needs audio in the audio lane, ready, whatever lane the poster named', async () => {
     const { db } = fakeDb()
-    const r = await pushTicket(db, { sourceKey: 'a1', title: 'Make sect teaser music and voiceover', brief: 'x', lanes: ['claude'],
+    const r = await pushTicket(db, { sourceKey: 'a1', title: 'Make sect teaser music and voiceover', brief: 'x', lanes: ['freebuff'],
       basis: { rows: [], answer: '', label: '', steer: '', savedAt: '' } })
-    expect(r.ticket).toMatchObject({ state: 'held', result: NO_AUDIO_LANE })
+    expect(r.ticket.lanes).toEqual(['claude'])
+    expect(r.ticket.state).not.toBe('held')
     expect((r.ticket.basis as any).needs).toEqual(['audio'])
   })
 })

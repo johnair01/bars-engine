@@ -19,6 +19,7 @@
  */
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { CHATGPT_LANE } from './lanes'
+const CLAUDE_LANE = 'claude'
 
 type Db = PrismaClient | Prisma.TransactionClient
 
@@ -30,12 +31,14 @@ export const NEEDS_IMAGE = 'image'
 export const isImageLane = (lane: string) => IMAGE_LANES.includes(lane)
 
 /**
- * Lanes whose environment holds an audio model (music, voice). Empty today: the Claude lane has only ffmpeg, and the one
- * candidate, Higgsfield's generate_audio inside a Claude session, is not yet confirmed on the worker routine
- * (ticket cmxkru8yb03d72oehnnyf7ntn). Add a lane here and audio tickets route to it exactly as image tickets do; until
- * then a ticket that needs audio rests held with the reason, instead of bouncing three times in a lane that cannot make it.
+ * Lanes whose environment holds an audio model (music, voice). The Claude worker session carries the Higgsfield connector
+ * (ticket cmxkru8yb03d72oehnnyf7ntn, 2026-12-13: `models_explore type audio` lists seed_audio, text2speech_v2, elevenlabs_v4,
+ * elevenlabs_music_v2_5, sonilo_music, mirelo_text_to_audio). Cost: seed_audio and text2speech_v2 (voice) are covered by the
+ * unlimited plan until 2026-12-13 11:14 UTC; music models are not and spend credits, so a worker caps `max_credits` and holds
+ * rather than overspend. Add a lane here and audio tickets route to it exactly as image tickets do; with the list empty a
+ * ticket that needs audio rests held with the reason, instead of bouncing three times in a lane that cannot make it.
  */
-export const AUDIO_LANES: readonly string[] = []
+export const AUDIO_LANES: readonly string[] = [CLAUDE_LANE]
 export const NEEDS_AUDIO = 'audio'
 export const isAudioLane = (lane: string) => AUDIO_LANES.includes(lane)
 const MAKES_AUDIO = /\b(music|voice-?over|narration|soundtrack|text-to-speech|tts|sound effects?|foley|jingle)\b/i

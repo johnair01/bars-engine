@@ -45,7 +45,11 @@ with a remediation plan, a picture needed goes to the image lane.
 
 ## Audio
 
-Same tag, `needs: ["audio"]`, and a list `AUDIO_LANES` beside `IMAGE_LANES`. It is empty today: no lane is confirmed to have an
-audio model (the Claude lane has only ffmpeg; Higgsfield's `generate_audio` is the candidate, ticket cmxkru8yb03d72oehnnyf7ntn).
-A ticket that makes sound (music, voiceover, narration) rests held with `needs-audio: no lane has an audio model yet`, so it no
-longer bounces three times; adding one lane to `AUDIO_LANES` routes and fences it exactly as image is.
+Same tag, `needs: ["audio"]`, and a list `AUDIO_LANES` beside `IMAGE_LANES`. It is `['claude']` since 2026-12-13: the Claude worker
+session carries the Higgsfield connector, and `models_explore type audio` lists voice (`seed_audio`, `text2speech_v2`,
+`elevenlabs_v4`), music (`elevenlabs_music_v2_5`, `sonilo_music`) and sound effects (`mirelo_text_to_audio`). A ticket that
+makes sound (music, voiceover, narration) is placed in the claude lane and no other lane can claim it. Cost: voice models
+(`seed_audio`, `text2speech_v2`) are on the unlimited plan until 2026-12-13 11:14 UTC; music models are not, so a worker passes
+`max_credits` and holds with the price rather than spend past it. Not yet run: a real generation from a worker routine session
+(this session's tool list shows the connector; no audio was generated). With the list emptied again, a ticket that needs audio
+rests held with `needs-audio: no lane has an audio model yet`.
