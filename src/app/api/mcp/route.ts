@@ -42,6 +42,7 @@ import { edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
 import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours, writeEdges } from '@/lib/board/edges-db'
 import { liveBuiltBy } from '@/lib/board/edges'
+import { fileShowUpTicket } from '@/lib/work/show-up-ticket'
 import { chargeDryRun, chargeOfNode, lookRecordDryRun } from '@/lib/board/charge-db'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
 import { findDocs, findDocsPage, findResearch, headsAudit, latestDoc, latestSource, listResearchFiles, listResearchReferences } from '@/lib/board/store'
@@ -1943,7 +1944,13 @@ async function putLiveFiles(args: Record<string, unknown>): Promise<ToolResult> 
     const e = liveBuiltBy(p.path, by)
     if (!e || games.has(e.from)) continue
     games.add(e.from)
-    try { if (await latestDoc('council', 'records', e.to.slice('record:'.length))) await writeEdges(db, [e], 'live') } catch { /* the files are live */ }
+    try {
+      const rid = e.to.slice('record:'.length)
+      const rec = await latestDoc('council', 'records', rid)
+      if (rec) await writeEdges(db, [e], 'live')
+      // A Show Up BAR that publishes files its own build ticket now, so the wait for someone to notice is gone.
+      if (rec) await fileShowUpTicket(db, rid, rec, e.from.slice('live:'.length))
+    } catch { /* the files are live */ }
   }
   const out = { published, refused }
   return published.length ? ok(out) : { content: [text(out)], isError: true }
