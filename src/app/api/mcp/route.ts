@@ -42,6 +42,7 @@ import { edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
 import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours, writeEdges } from '@/lib/board/edges-db'
 import { liveBuiltBy } from '@/lib/board/edges'
+import { chargeDryRun, chargeOfNode } from '@/lib/board/charge-db'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
 import { findDocs, findDocsPage, findResearch, headsAudit, latestDoc, latestSource, listResearchFiles, listResearchReferences } from '@/lib/board/store'
 import type { DocMatch } from '@/lib/board/find-docs'
@@ -704,9 +705,12 @@ const TOOLS = [
     name: 'graph_neighbors',
     title: 'What a node links to',
     description: 'Answer the live links of one node: what it names (out) and what names it (in). A node is typed: '
-      + '`row:<id>` (a bare id reads as a row), `ticket:<id>`, `goal:<id>`, `record:<id>`, `pr:owner/repo#n`. Kinds: '
-      + 'blocks, serves, supersedes, answers, built_by, parent, posted_in, cites. Rows make links from their `parent`, '
-      + '`blocks`, `supersedes`, `goal`, `pr`, `pass` and `links: [{to, kind}]` fields when posted.',
+      + '`row:<id>` (a bare id reads as a row), `ticket:<id>`, `goal:<id>`, `record:<id>`, `vibeulon:<id>`, `pr:owner/repo#n`. '
+      + 'Kinds: blocks, serves, supersedes, answers, built_by, parent, posted_in, cites, inherits (record to the record it '
+      + 'inherits), minted_by (vibeulon to the BAR that minted it) and bought (vibeulon to the work it bought). Rows make '
+      + 'links from their `parent`, `blocks`, `supersedes`, `goal`, `pr`, `pass` and `links: [{to, kind}]` fields when '
+      + 'posted. A `record:` node also answers `charge`: whether it counts as a BAR, the charge in its provenance and its '
+      + 'vibeulons.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -739,6 +743,25 @@ const TOOLS = [
       + '`after`, then again with the `next` it answers until next is null. A second run adds nothing.',
     inputSchema: { type: 'object', properties: { after: { type: 'string' }, take: { type: 'integer', minimum: 1, maximum: 1000 } } },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'bar_charge_dry_run',
+    title: 'Propose charges for a strand of BARs',
+    description: 'Dry run, writes nothing. For a strand of research records (the root and every record that inherits it), '
+      + 'answer what a reading agent would write into each record\'s provenance: a simulated Emotional Alchemy vector in '
+      + '`provenance.charge` (a record counts as a BAR once it holds one), one unvested vibeulon, and the `inherits` links '
+      + 'the graph would hold (only to ids that exist as records). A simulated charge gives no vibeulon value until a human '
+      + 'reports satisfaction with the work. Wendell or a steward approves the list before anything is written.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        root: { type: 'string', description: 'The strand\'s root record id, e.g. `aesthetic-bar-ontology-001`.' },
+        agent: { type: 'string', description: 'Who is reading, as the charge will name its reporter.' },
+        limit: { type: 'integer', minimum: 1, maximum: 500 },
+      },
+      required: ['root'],
+    },
+    annotations: { readOnlyHint: true },
   },
   {
     name: 'read_ticket',
@@ -2042,7 +2065,8 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     const dir = args.direction === 'out' || args.direction === 'in' ? args.direction : 'both'
     const links = await neighbours(args.node, { direction: dir, kind: typeof args.kind === 'string' ? args.kind : undefined,
       limit: typeof args.limit === 'number' ? args.limit : undefined })
-    return ok({ board: 'council', node: args.node, links })
+    const charge = await chargeOfNode(args.node)
+    return ok({ board: 'council', node: args.node, links, ...(charge ? { charge } : {}) })
   }
   if (name === 'frontier') {
     try {
@@ -2054,6 +2078,13 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     try {
       return ok({ board: 'council', ...(await backfillEdges(db, { after: typeof args.after === 'string' ? args.after : undefined,
         take: typeof args.take === 'number' ? args.take : undefined })) })
+    } catch (e) { return bad(errText(e)) }
+  }
+  if (name === 'bar_charge_dry_run') {
+    if (typeof args.root !== 'string' || !args.root.trim()) return bad('bar_charge_dry_run needs root: the strand\'s root record id')
+    try {
+      return ok(await chargeDryRun(args.root.trim(), { agent: typeof args.agent === 'string' && args.agent.trim() ? args.agent.trim() : 'reading-agent',
+        limit: typeof args.limit === 'number' ? args.limit : undefined }))
     } catch (e) { return bad(errText(e)) }
   }
   if (name === 'steer_ticket') return steerTool(args)
