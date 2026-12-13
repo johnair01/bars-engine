@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'src/lib/work/kaggle-mcp*'
+      - 'vitest.config.ts'
       - '.github/workflows/kaggle-mcp-qualification.yml'
 permissions:
   contents: read
