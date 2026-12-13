@@ -33,7 +33,7 @@ import { oauthConfigured, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor
 import { getContract, listApplicableMoves, getFixture } from '@/lib/cultivation/contract/gateway'
 import { createHash } from 'node:crypto'
 import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
-import { closeTicket, steerTicket } from '@/lib/work/queue'
+import { closeTicket, setTicketContract, steerTicket } from '@/lib/work/queue'
 import { postChatTicket } from '@/lib/work/chat-ticket'
 import { contractGaps, contractLine, contractOf } from '@/lib/work/contract'
 import { readOntologyRecord } from '@/lib/board/ontology-records'
@@ -562,6 +562,25 @@ const TOOLS = [
       required: ['name'],
     },
     annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'set_ticket_contract',
+    title: 'Set an existing ticket\'s contract',
+    description: 'Write `done`, `repo`, `files` and `goal` on a ready or held ticket that was made without them, so a lane that '
+      + 'refuses a ticket with no contract can take it. Name only the fields to change; the others stay. An empty value clears a field. '
+      + 'A claimed, done or failed ticket is refused. The change is logged in the ticket\'s basis (basis.contractEdits: who, when, '
+      + 'before and after). ticket_check and read_ticket show what the ticket still lacks.',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' },
+        repo: { type: 'string', description: 'owner/name, for example johnair01/bars-engine.' },
+        files: { type: 'array', items: { type: 'string' }, description: 'The paths a lane may change (a comma-separated string also works).' },
+        done: { type: 'string', description: 'One sentence a check can test: what done looks like.' },
+        goal: { type: 'string', description: 'A LensGoal id the ticket serves.' },
+        by: { type: 'string', description: 'The agent name to stamp on the change.' } },
+      required: ['id'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
     name: 'steer_ticket',
@@ -1695,6 +1714,16 @@ async function steerTool(args: Record<string, unknown>): Promise<ToolResult> {
   return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes } })
 }
 
+async function setContractTool(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
+  if (typeof args.id !== 'string' || !args.id.trim()) return bad('set_ticket_contract needs id')
+  try {
+    const r = await setTicketContract(db, args.id.trim(), args, authorStamp(who, byOf(args)))
+    if (!r.ok) return bad(r.error)
+    return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane }, contract: r.contract,
+      lacks: contractGaps(r.contract), line: contractLine(r.contract), changed: r.edit })
+  } catch (e) { return bad(errText(e)) }
+}
+
 async function farmWorldTool(name: string, args: Record<string, unknown>): Promise<ToolResult> {
   const playerId = typeof args.playerId === 'string' ? args.playerId.trim() : ''
   if (!playerId) return bad(`${name} needs playerId`)
@@ -2109,6 +2138,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     } catch (e) { return bad(errText(e)) }
   }
   if (name === 'steer_ticket') return steerTool(args)
+  if (name === 'set_ticket_contract') return setContractTool(args, who)
   if (name === 'farm_world_change' || name === 'farm_world_read') return farmWorldTool(name, args)
   if (name === 'close_ticket') return closeTool(args)
   if (name === 'read_answers') {
@@ -2234,7 +2264,7 @@ async function lookTool(name: string, args: Record<string, unknown>, params: Rec
  * @route POST /api/mcp
  * @entity SYSTEM
  * @description The Council Board's MCP server, Streamable HTTP with JSON answers: post_rows, read_rows, put_picture,
- *   find_records, read_picture, list_pictures, post_board_docs, read_answers, list_open, check_visible, list_tickets, post_ticket, steer_ticket, close_ticket, put_content,
+ *   find_records, read_picture, list_pictures, post_board_docs, read_answers, list_open, check_visible, list_tickets, post_ticket, steer_ticket, set_ticket_contract, close_ticket, put_content,
  *   close_read, close_say, farm_world_change, farm_world_read, whoami, the look card (show_look, answer_look, ask_look; resources/read draws it), the live game files (put_live_files, read_live_file,
  *   list_live_files, revert_live_file, remove_live_file), and the pipeline door's nine (pipeline_status, pipeline_next, loop_checks,
  *   asset_brief, asset_verify, canon_lookup, ontology_profile, mechanic_eval, faces_lens), shaman_intake, and the
