@@ -10,8 +10,12 @@ type ThenValue = string | string[] | Record<string, string | string[]>
  * `then` (the brief a worker runs on that answer) and the row may carry `lanes`. */
 export interface RowDoc {
   q?: string
-  options?: { v?: string; label?: string; then?: ThenValue; contract?: TicketContract }[]
+  options?: { v?: string; label?: string; c?: string; then?: ThenValue; contract?: TicketContract; nowork?: boolean }[]
   then?: ThenValue
+  /** A look the poster drew for his eye: a plain yes on it asks for no build (answer-ticket rule R14). */
+  look?: boolean
+  /** The LensGoal id the row serves; the ticket it makes carries it. */
+  goal?: string
   /** What the ticket an answer makes tells a lane: repo, files, done, goal (src/lib/work/contract.ts). An option's own
    * contract wins over the row's. */
   contract?: TicketContract
@@ -75,8 +79,9 @@ export function ticketFromAnswer(board: string, collection: string, docId: strin
   if (!answer && !steer) return null
   const label = answer ? labelOf(row, answer) : 'Steer only'
   const picked = (row?.options ?? []).find(o => o.v && o.v === answer)
-  const said = `Wendell answered ${docId} on the Council Board: ${label}` + (steer ? `, with the note: "${steer}"` : '') + '.'
   const carried = thenText(picked?.then, answer) || thenText(row?.then, answer)
+  if (answersNeedNoWork(row, picked, answer, steer, carried)) return null
+  const said = `Wendell answered ${docId} on the Council Board: ${label}` + (steer ? `, with the note: "${steer}"` : '') + '.'
   const brief = carried
     ? `${said}\n\n${carried}`
     : `${said}\n\nIn ${COUNCIL}, this ticket is the gate's claim: no other thread takes ${docId} while you hold it, `
@@ -84,15 +89,48 @@ export function ticketFromAnswer(board: string, collection: string, docId: strin
       + `above is the ruling and main may not have it yet; read the board with python3 board/read.py --live, never wait `
       + `for a board-pull run.`
   const key = answer + (steer ? '+' + createHash('sha1').update(steer).digest('hex').slice(0, 8) : '')
-  const q = (row?.q ?? '').trim()
-  const contract = cleanContract(picked?.contract ?? row?.contract)
+  // R14 (2026-12-13): the ticket's title is the work the answer names, never the question; the contract carries repo,
+  // a done line and the goal, so no answer makes a bare ticket that sits unread.
+  const contract = cleanContract({
+    repo: COUNCIL,
+    done: `The gate line for ${docId} reports it done: the work his answer names is shipped or filed, and the result names the pull request, look row or ticket.`,
+    ...(row?.goal ? { goal: row.goal } : {}),
+    ...(picked?.contract ?? row?.contract ?? {}),
+  })
   return {
     sourceKey: `${board}/${collection}/${docId}@${key}`,
-    title: q ? (q.length > 90 ? q.slice(0, 89) + '…' : q) : `His answer on ${docId}`,
+    title: answerTitle(docId, label, steer, picked?.c),
     brief,
-    basis: { rows: [docId], answer, label, steer, savedAt: doc.savedAt ?? '', ...(Object.keys(contract).length ? { contract } : {}) },
+    basis: { rows: [docId], answer, label, steer, savedAt: doc.savedAt ?? '', contract },
     lanes: row?.lanes ? cleanLanes(row.lanes) : [...DEFAULT_LANES],
   }
+}
+
+const clip = (t: string, n = 90) => (t.length > n ? t.slice(0, n - 1) + '…' : t)
+
+/** The work an answer names as a ticket title: the chosen option's first consequence sentence, else a verb-first line
+ * built from his label or his steer. Never the question text (R14). */
+export function answerTitle(docId: string, label: string, steer: string, consequence?: string): string {
+  const first = (consequence ?? '').replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s/)[0]?.replace(/[.!?]$/, '')
+  if (first && first.length >= 12) return clip(first)
+  if (!label || label === 'Steer only') return clip(`Act on his steer on ${docId}`)
+  return clip(`Carry out "${label}" from ${docId}`)
+}
+
+const APPROVAL = /^(yes\b|keep\b|use it\b|reads? right|poses read right|smooth now|works?\b|close enough|looks? right|the whole walk works|good\b)/i
+
+/**
+ * True when his answer asks for no build, so no ticket is made (R14): a compost with no choice, an option the poster
+ * marked `nowork`, an option whose consequence says nothing moves, or a plain yes on a look with no brief anywhere.
+ * A steer (a note) always makes work, except a compost.
+ */
+export function answersNeedNoWork(row: RowDoc | null, picked: { label?: string; c?: string; nowork?: boolean; contract?: unknown } | undefined,
+                                  answer: string, steer: string, carried: string): boolean {
+  if (!answer && /^compost\b/i.test(steer)) return true
+  if (picked?.nowork) return true
+  if (steer || carried || picked?.contract || row?.contract) return false
+  if (picked?.c && /^nothing (moves|changes|is built|is sent)\b/i.test(picked.c.trim())) return true
+  return !!row?.look && !!picked?.label && APPROVAL.test(picked.label.replace(/^[A-Z]\.\s*/, '').trim())
 }
 
 /** A card on Your steps (steps collection) as the board saves it: `grow` is the hand-off Wendell made (Grow Up, Call
