@@ -7,9 +7,13 @@ import { db as defaultDb } from '@/lib/db'
 import { EDGE_KINDS, edgesOfRow, frontier, nodeId, type Edge, type OpenState } from './edges'
 import { readAnswers } from './mcp-reads'
 import { latestDoc } from './store'
-import { writeEdges, writeTicketEdges } from './edges-write'
+import { keepExistingRecords, RECORD_KINDS, ROW_KINDS, writeEdges, writeEdgesBatch } from './edges-write'
+import { edgesOfTicket } from './edges'
+import { contractOf } from '@/lib/work/contract'
+import { edgesOfRecord, liveBuiltBy } from './edges'
+import { liveManifest } from '@/lib/live/store'
 
-export { edgesAfterWrite, writeEdges, writeRowEdges, writeTicketEdges } from './edges-write'
+export { edgesAfterWrite, writeEdges, writeEdgesBatch, writeRecordEdges, writeRowEdges, writeTicketEdges } from './edges-write'
 
 type Db = PrismaClient | Prisma.TransactionClient
 const BOARD = 'council'
@@ -89,28 +93,69 @@ export async function listGoals(db: Db = defaultDb) {
   return goals
 }
 
+export type BackfillPass = 'docs' | 'tickets' | 'live'
+
 /**
- * Write the edges the store already implies: every row's fields and every ticket's basis. Idempotent; a second run adds
- * nothing. Reads the latest save of each row in pages.
+ * Write the edges the store already implies, one pass at a time so each call fits the 60 s MCP limit:
+ * `docs` (default): every row's and record's fields, paged by doc id;
+ * `tickets`: every ticket's basis, brief and result, paged by ticket id, edges written in batches;
+ * `live`: each live game whose put named a record as its author, paged by file path.
+ * Each pass answers `next` (a cursor to pass back as `after`) until it is null. Idempotent; a second run adds nothing.
  */
-export async function backfillEdges(db: Db = defaultDb, opts: { after?: string; take?: number } = {}) {
+export async function backfillEdges(db: Db = defaultDb, opts: { after?: string; take?: number; pass?: BackfillPass } = {}) {
+  const pass: BackfillPass = opts.pass ?? 'docs'
+  if (pass === 'tickets') return backfillTickets(db, opts)
+  if (pass === 'live') return backfillLive(db, opts)
   const take = Math.max(1, Math.min(opts.take ?? 300, 1000))
-  const ids = await db.$queryRaw<{ doc_id: string }[]>`
-    SELECT DISTINCT doc_id FROM board_saves WHERE board = ${BOARD} AND collection = 'rows' AND doc_id > ${opts.after ?? ''}
+  const ids = await db.$queryRaw<{ doc_id: string; collection: string }[]>`
+    SELECT DISTINCT doc_id, collection FROM board_saves WHERE board = ${BOARD} AND collection IN ('rows', 'records')
+      AND doc_id > ${opts.after ?? ''}
     ORDER BY doc_id ASC LIMIT ${take}`
-  let rows = 0, edges = 0
-  for (const { doc_id } of ids) {
-    const data = (await latestDoc(BOARD, 'rows', doc_id)) as Record<string, unknown> | null
+  let rows = 0, records = 0, edges = 0
+  for (const { doc_id, collection } of ids) {
+    const data = (await latestDoc(BOARD, collection, doc_id)) as Record<string, unknown> | null
     if (!data) continue
-    const es = edgesOfRow(doc_id, data)
-    await writeEdges(db, es, 'backfill')
-    rows++; edges += es.length
-  }
-  let tickets = 0
-  if (!opts.after) {
-    const all = await db.workTicket.findMany({ select: { id: true, brief: true, basis: true }, take: 5000 })
-    for (const t of all) { await writeTicketEdges(db, t, 'backfill'); tickets++ }
+    const es = await keepExistingRecords(db, collection === 'rows' ? edgesOfRow(doc_id, data) : edgesOfRecord(doc_id, data))
+    // Replace, so a link the doc no longer implies (a sentence split into ids, a pass never posted) is retired, not kept.
+    await writeEdges(db, es, 'backfill', collection === 'rows'
+      ? { from: nodeId(doc_id), kinds: ROW_KINDS } : { from: nodeId(doc_id, 'record'), kinds: RECORD_KINDS })
+    if (collection === 'rows') rows++; else records++
+    edges += es.length
   }
   const next = ids.length === take ? ids[ids.length - 1].doc_id : null
-  return { rows, edges, tickets, next }
+  return { pass, rows, records, edges, tickets: 0, live: 0, next }
+}
+
+async function backfillTickets(db: Db, opts: { after?: string; take?: number }) {
+  const take = Math.max(1, Math.min(opts.take ?? 500, 1000))
+  const page = await db.workTicket.findMany({
+    where: opts.after ? { id: { gt: opts.after } } : undefined, orderBy: { id: 'asc' }, take,
+    select: { id: true, brief: true, basis: true, result: true },
+  })
+  const all: Edge[] = []
+  for (const t of page) {
+    try { all.push(...edgesOfTicket(t.id, t.basis, contractOf(t.basis, t.brief).goal, { brief: t.brief, result: t.result })) } catch { /* the ticket stands without its edges */ }
+  }
+  await writeEdgesBatch(db, all, 'backfill')
+  return { pass: 'tickets' as const, rows: 0, records: 0, edges: all.length, tickets: page.length, live: 0, next: page.length === take ? page[page.length - 1].id : null }
+}
+
+async function backfillLive(db: Db, opts: { after?: string; take?: number }) {
+  const take = Math.max(1, Math.min(opts.take ?? 500, 2000))
+  const m = await liveManifest(true).catch(() => null)
+  const paths = Object.keys(m?.files ?? {}).sort().filter(p => !opts.after || p > opts.after)
+  const page = paths.slice(0, take)
+  const cand = new Map<string, Edge>()
+  for (const path of page) {
+    const e = liveBuiltBy(path, m!.files[path].by)
+    if (e) cand.set(`${e.from}|${e.to}`, e)
+  }
+  const recIds = [...new Set([...cand.values()].map(e => e.to.slice('record:'.length)))]
+  const found = recIds.length
+    ? await db.boardDocHead.findMany({ where: { board: BOARD, collection: 'records', docId: { in: recIds } }, select: { docId: true } })
+    : []
+  const exists = new Set(found.map(f => `record:${f.docId}`))
+  const keep = [...cand.values()].filter(e => exists.has(e.to))
+  await writeEdgesBatch(db, keep, 'backfill')
+  return { pass: 'live' as const, rows: 0, records: 0, edges: keep.length, tickets: 0, live: keep.length, next: paths.length > take ? page[page.length - 1] : null }
 }

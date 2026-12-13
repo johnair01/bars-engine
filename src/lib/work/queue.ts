@@ -8,6 +8,7 @@ import { EXECUTION_LANE, quarantineExpiredExecutions } from './execution-fence'
 import { wakeClaudeAfter } from './claude-wake'
 import { advanceQuest, breakdownTicket, classifyBounce } from './bounce'
 import { AUDIO_LANES, conceptGate, IMAGE_LANES, isAudioLane, isImageLane, needsAudio, needsImage, needsOf, NEEDS_AUDIO, NEEDS_IMAGE, NO_AUDIO_LANE, releaseDependents, splitForConcept } from './concept-art'
+import { continueAfterReceipt } from './continuation'
 
 type Db = PrismaClient | Prisma.TransactionClient
 
@@ -16,10 +17,30 @@ export interface ClaimedTicket {
   claimedBy: string | null; leaseUntil: Date | null; attempts: number
 }
 
-/** The lanes whose lamp is out now. A dry mark past its dryUntil has lapsed and counts as lit. */
+/**
+ * Lanes that only a standing worker can empty. Their lamp reads out when no worker has beaten in HEARTBEAT_STALE_MS, so
+ * nothing is routed or steered there to wait out a 45-minute lease for nobody (2026-12-12: DeepAI has no worker; seven
+ * village fixes were routed to it and failed "lane timed out after 2700s", while lane_availability read every lane lit).
+ * The Claude lane is woken per ticket and the others are named alone, so they are not listed; add a lane here once it
+ * heartbeats. Override with WORKER_HEARTBEAT_LANES (comma-separated).
+ */
+export const HEARTBEAT_LANES: readonly string[] = (process.env.WORKER_HEARTBEAT_LANES ?? 'deepai').split(',').map(x => x.trim()).filter(Boolean)
+/** The same 45 minutes worker-health calls a heartbeat stale. */
+export const HEARTBEAT_STALE_MS = 45 * 60 * 1000
+
+/** True when a standing-worker lane has no heartbeat inside HEARTBEAT_STALE_MS (a lane row with no note never beat). */
+export function silentLane(lane: string, row: { note?: string | null; updatedAt?: Date | null } | undefined, now: Date): boolean {
+  if (!HEARTBEAT_LANES.includes(lane)) return false
+  if (!row || row.note == null || !row.updatedAt) return true
+  return now.getTime() - row.updatedAt.getTime() > HEARTBEAT_STALE_MS
+}
+
+/** The lanes whose lamp is out now: a dry mark not yet lapsed, or a standing-worker lane that has gone silent. */
 export async function dryLanes(db: Db, now = new Date()): Promise<Set<string>> {
-  const rows = await db.workLane.findMany({ where: { dry: true } })
-  return new Set(rows.filter(r => !r.dryUntil || r.dryUntil > now).map(r => r.lane))
+  const rows = await db.workLane.findMany({})
+  const out = new Set(rows.filter(r => r.dry && (!r.dryUntil || r.dryUntil > now)).map(r => r.lane))
+  for (const lane of HEARTBEAT_LANES) if (silentLane(lane, rows.find(r => r.lane === lane), now)) out.add(lane)
+  return out
 }
 
 /** Ready plus claimed, per lane: the number a ceiling is measured against, so a lane holding a crew's hands counts as full. */
@@ -241,6 +262,7 @@ export async function closeTicket(db: Db, id: string, result: string, by: string
   // A concept ticket the council closes with the picture ids releases the builds waiting on it.
   const released = pictures.length ? await releaseDependents(db, id, pictures, result, now) : []
   await advanceQuest(db, ticket, now)
+  await continueAfterReceipt(db, ticket)
   return { ok: true as const, ticket, released }
 }
 
@@ -359,6 +381,10 @@ export async function moveTicket(db: Db, id: string, lane: string | null, move: 
     : { state: 'ready', claimedBy: null, leaseUntil: null, result }
   const ticket = await db.workTicket.update({ where: { id }, data })
   if (move === 'done') await advanceQuest(db, ticket, now)
+  // A finished ticket writes what it built: the live games its result names and the look it brought home.
+  if (move === 'done') await writeTicketEdges(db, ticket)
+  // The terminal receipt is an event: a child's done or failed moves its parent's quest on (continuation.ts).
+  if (move === 'done' || move === 'failed') await continueAfterReceipt(db, ticket)
   // A failed or held ticket is work that stopped, so it files its row here, where the stop is seen (2026-12-02,
   // docs/WORK_STOPS_WITHOUT_A_DECISION.md holes 2 and 4).
   if (move === 'failed') await fileStall(db, 'failed', { ids: [t.id], lanes: [t.lane], note: ticket.result ?? undefined }, now)

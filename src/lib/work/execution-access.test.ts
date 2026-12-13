@@ -35,3 +35,26 @@ test('registered Node job: fixed arguments, nothing free-form',async()=>{
   const caps=await executionTool(stubDb().db,who,'box_capabilities',{}) as {registeredJobs:string[]}
   assert.deepEqual(caps.registeredJobs,[job])
 })
+
+test('host inspection is opt-in, revision pinned and name-only',async()=>{
+  setEnv()
+  const old={enabled:process.env.BOX_HOST_INSPECT_ENABLED,revision:process.env.BOX_HOST_INSPECT_REVISION}
+  const rev='a'.repeat(40), request={job:'host-inspect-v1',commit:rev,idempotencyKey:'host-inspect-test-001'}
+  try {
+    delete process.env.BOX_HOST_INSPECT_ENABLED
+    process.env.BOX_HOST_INSPECT_REVISION=rev
+    await assert.rejects(executionTool(stubDb().db,who,'box_exec',request),/not approved/)
+    process.env.BOX_HOST_INSPECT_ENABLED='1'
+    const s=stubDb()
+    await executionTool(s.db,who,'box_exec',request)
+    assert.deepEqual(s.sent().request,{repository:'johnair01/bars-engine',commit:rev,profile:'host-inspect',argv:['host-inspect-v1'],cwd:'.',timeout:20,idempotencyKey:request.idempotencyKey})
+    await assert.rejects(executionTool(stubDb().db,who,'box_exec',{...request,argv:['sh']}))
+    await assert.rejects(executionTool(stubDb().db,who,'box_exec',{...request,commit:'b'.repeat(40)}))
+    await assert.rejects(executionTool(stubDb().db,who,'box_exec',s.sent().request))
+    await assert.rejects(executionTool(stubDb().db,{...who,scope:'council:read'},'box_exec',request))
+  } finally {
+    for(const [key,value] of [['BOX_HOST_INSPECT_ENABLED',old.enabled],['BOX_HOST_INSPECT_REVISION',old.revision]] as const) {
+      if(value===undefined) delete process.env[key]; else process.env[key]=value
+    }
+  }
+})
