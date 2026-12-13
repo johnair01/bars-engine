@@ -159,6 +159,7 @@ describe('the board MCP server', () => {
     expect(names).toContain('list_pictures')
     expect(names).toContain('post_board_docs')
     expect(names).toContain('steer_ticket')
+    expect(names).toContain('set_ticket_contract')
     expect(names).toContain('close_ticket')
     expect(names).toContain('list_tickets')
   })
@@ -253,6 +254,35 @@ describe('the board MCP server', () => {
     expect(tix.rows[1].lane).toBe('claude')
     const listed = await rpc('tools/call', { name: 'list_tickets', arguments: {} })
     expect(listed.result?.content?.[0].text).toContain('t1')
+  })
+
+  it('set_ticket_contract writes done, repo and files on a held ticket, logs who, and refuses a claimed one', async () => {
+    tix.rows = [
+      { id: 't1', title: 'x', state: 'held', lane: 'chatgpt', lanes: ['chatgpt'], brief: 'b', basis: { rows: [] } },
+      { id: 't2', title: 'y', state: 'claimed', lane: 'claude', lanes: ['claude'], brief: 'b', basis: {} },
+    ]
+    const set = payload(await call('set_ticket_contract', { id: 't1', done: 'A receipt holds the URL.', repo: 'johnair01/bars-engine', files: 'src/a, src/b' })) as
+      { contract: { done: string; files: string[] }; lacks: string[]; changed: { fields: string[] } }
+    expect(set.contract).toMatchObject({ done: 'A receipt holds the URL.', files: ['src/a', 'src/b'] })
+    expect(set.lacks).toEqual(['goal'])
+    expect(set.changed.fields).toEqual(['repo', 'files', 'done'])
+    const row = tix.rows[0].basis as { contract: { repo: string }; contractEdits: { by: string; before: { done: null } }[] }
+    expect(row.contract.repo).toBe('johnair01/bars-engine')
+    expect(row.contractEdits).toHaveLength(1)
+    expect(row.contractEdits[0].by).toContain('mcp:')
+    expect(row.contractEdits[0].before.done).toBeNull()
+    const read = payload(await call('read_ticket', { id: 't1' })) as { contract: { done: string } }
+    expect(read.contract.done).toBe('A receipt holds the URL.')
+    // a later call changes one field and keeps the rest; an empty value clears
+    await call('set_ticket_contract', { id: 't1', goal: 'career-q1', done: '' })
+    const after = (tix.rows[0].basis as { contract: Record<string, unknown>; contractEdits: unknown[] })
+    expect(after.contract).toMatchObject({ goal: 'career-q1', repo: 'johnair01/bars-engine' })
+    expect(after.contract.done).toBeUndefined()
+    expect(after.contractEdits).toHaveLength(2)
+    const refused = await rpc('tools/call', { name: 'set_ticket_contract', arguments: { id: 't2', done: 'x' } })
+    expect(refused.result?.isError).toBe(true)
+    expect((await rpc('tools/call', { name: 'set_ticket_contract', arguments: { id: 't1', repo: 'nope' } })).result?.isError).toBe(true)
+    expect((await rpc('tools/call', { name: 'set_ticket_contract', arguments: { id: 't1' } })).result?.isError).toBe(true)
   })
 
   it('read_ticket answers one ticket whole: brief, result, basis and what its contract lacks', async () => {

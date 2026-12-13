@@ -2,7 +2,7 @@ import type { Prisma, PrismaClient } from '@prisma/client'
 import { DRY_MS, firstLitLane, isLane, LANES, LANE_WORKERS, CAP_LIVE_MS, CHATGPT_LANE, FREEBB_LANE, CALRUNIAN_LANE, leaseMs, MAX_DRY_MS, routeLane, ticketKind, kindBars } from './lanes'
 import type { TicketDraft } from './ticket'
 import { writeTicketEdges } from '@/lib/board/edges-write'
-import { CONTRACT_LANES, contractOf, laneTakes, lanesForContract } from './contract'
+import { CONTRACT_LANES, cleanContract, contractOf, laneTakes, lanesForContract, type TicketContract } from './contract'
 import { fileStall } from './stall'
 import { EXECUTION_LANE, quarantineExpiredExecutions } from './execution-fence'
 import { wakeClaudeAfter } from './claude-wake'
@@ -265,6 +265,39 @@ export async function steerTicket(db: Db, id: string, to: string, by: string, no
   const ticket = await db.workTicket.update({ where: { id }, data })
   wakeClaudeAfter(db, ticket, `steered to ${to}`)
   return { ok: true as const, ticket }
+}
+
+/**
+ * Set an existing ticket's contract (repo, files, done, goal), council ticket cmxl5nzq1079h2oeh3zo0wdr8 (2026-12-13).
+ * Until now a contract could only be written when the ticket was made, so ten ChatGPT tickets with no done line could
+ * not be mended. Only a ready or held ticket takes it (a claimed one is its crew's). Fields named in `patch` replace
+ * what the ticket held; fields left out stay. A field given as an empty string or empty list clears it. Each change
+ * adds one entry to basis.contractEdits (who, when, the fields, before and after), so the basis says who wrote it.
+ */
+export async function setTicketContract(db: Db, id: string, patch: unknown, by: string, now = new Date()) {
+  const t = await db.workTicket.findUnique({ where: { id } })
+  if (!t || t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
+  if (t.state !== 'ready' && t.state !== 'held') return { ok: false as const, status: 409, error: `The ticket is ${t.state}; only a ready or held ticket can take a new contract` }
+  const p = (patch && typeof patch === 'object' ? patch : {}) as Record<string, unknown>
+  const named = (['repo', 'files', 'done', 'goal'] as const).filter(k => p[k] !== undefined)
+  if (!named.length) return { ok: false as const, status: 400, error: 'Name at least one of repo, files, done or goal' }
+  const given = cleanContract(Object.fromEntries(named.map(k => [k, p[k]])))
+  for (const k of named) {
+    const raw = p[k]
+    const empty = raw === '' || (Array.isArray(raw) && raw.length === 0)
+    if (!empty && given[k] === undefined) return { ok: false as const, status: 400, error: `${k} is not usable: send ${k === 'files' ? 'a list of paths or a comma-separated string' : 'a non-empty string'}, or an empty value to clear it` }
+  }
+  if (given.repo && !/^[\w.-]+\/[\w.-]+$/.test(given.repo)) return { ok: false as const, status: 400, error: 'repo must be owner/name' }
+  const basis = (t.basis ?? {}) as Record<string, unknown>
+  const before = cleanContract(basis.contract)
+  const after: TicketContract = { ...before }
+  for (const k of named) { if (given[k] === undefined) delete after[k]; else (after as Record<string, unknown>)[k] = given[k] }
+  const edits = Array.isArray(basis.contractEdits) ? (basis.contractEdits as unknown[]).slice(-19) : []
+  const edit = { by: by.slice(0, 200), at: now.toISOString(), fields: named, before: Object.fromEntries(named.map(k => [k, before[k] ?? null])),
+    after: Object.fromEntries(named.map(k => [k, after[k] ?? null])) }
+  const next = { ...basis, contract: after, contractEdits: [...edits, edit] }
+  const ticket = await db.workTicket.update({ where: { id }, data: { basis: next as unknown as Prisma.InputJsonValue } })
+  return { ok: true as const, ticket, contract: contractOf(next, t.brief), edit }
 }
 
 /** A worker's move on the ticket it holds. Only the lane that holds the claim may move it. */
