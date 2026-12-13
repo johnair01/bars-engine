@@ -54,18 +54,25 @@ export function LedgerPanel({ room }: { room: string }) {
   }
   const edit = (ops: unknown[]) => post({ op: 'edit', ops, base: owner?.sha ?? '' })
 
-  const shell: React.CSSProperties = { minHeight: '100vh', background: '#1d2422', color: ink, font: '15px Georgia, serif', padding: 20, maxWidth: 760, margin: '0 auto' }
-  if (!owner && !visitor) return <div style={shell}>Opening the ledger…</div>
-  if (!owner) return (
-    <div style={shell}>
+  const page: React.CSSProperties = { minHeight: '100vh', background: '#1d2422', color: ink, font: '15px Georgia, serif' }
+  const column: React.CSSProperties = { padding: 20, maxWidth: 760, margin: '0 auto' }
+  const frame = (children: React.ReactNode) => <div style={page}><div style={column}>{children}</div></div>
+  if (!owner && !visitor) return frame('Opening the ledger…')
+  if (!owner) return frame(
+    <>
       <h1 style={{ fontSize: 22 }}>Exhibit</h1>
-      {visitor!.length === 0 ? <p>Nothing is on show here yet.</p> : visitor!.map(e => <Preview key={e.ref} e={e} />)}
-    </div>
+      {visitor!.length === 0 ? (
+        <div style={{ background: card, border: '1px dashed #6b7a72', borderRadius: 12, padding: '28px 20px', textAlign: 'center' }}>
+          <p style={{ margin: 0, fontSize: 17, color: gold }}>Nothing is on show here yet.</p>
+          <p style={{ margin: '10px 0 0', opacity: .8 }}>The room&apos;s owner chooses what appears here. If this is your room, sign in to pin the work you want visitors to see.</p>
+        </div>
+      ) : visitor!.map(e => <Preview key={e.ref} e={e} />)}
+    </>
   )
   const pins = owner.exhibit.pins
   const shared = pins.filter(p => p.shared)
-  return (
-    <div style={shell}>
+  return frame(
+    <>
       <h1 style={{ fontSize: 22 }}>Foundry ledger: {room}</h1>
       <p style={{ opacity: .8 }}>{owner.published ? `Published as revision ${owner.published.rev}.` : 'Not published yet.'} {owner.unpublished ? 'Changes are waiting to be published.' : ''}</p>
       <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
@@ -117,6 +124,6 @@ export function LedgerPanel({ room }: { room: string }) {
         </>
       )}
       {msg && <p role="status" style={{ color: gold }}>{msg}</p>}
-    </div>
+    </>
   )
 }
