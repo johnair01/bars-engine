@@ -51,6 +51,7 @@ export default function ElderQuestPanel() {
   const [saved, setSaved] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const tokenRef = useRef<string>('')
+  const [waToken, setWaToken] = useState('')
 
   const headers = useCallback((): Record<string, string> => {
     const h: Record<string, string> = { 'Content-Type': 'application/json' }
@@ -68,6 +69,8 @@ export default function ElderQuestPanel() {
     const j = await r.json().catch(() => ({}))
     if (!r.ok) { setSaveError(String(j.error ?? 'The note did not land. Try again.')); return true }
     setSaved(true)
+    // Tell the map frame, so the path moves on and any bounty is said aloud there.
+    try { window.parent?.postMessage({ source: 'ebq-panel', type: 'noted', paid: Number(j.paid) || 0 }, '*') } catch { /* no parent frame */ }
     try { localStorage.removeItem(HOLD_KEY) } catch { /* private mode: nothing held */ }
     return true
   }, [headers])
@@ -75,6 +78,7 @@ export default function ElderQuestPanel() {
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search)
     tokenRef.current = sp.get('waToken') ?? ''
+    setWaToken(tokenRef.current)
     const guestAccepted = (() => { try { return localStorage.getItem(HOLD_ACCEPT_KEY) === '1' } catch { return false } })()
     ;(async () => {
       const r = await fetch(`/api/wa/elder-quest?elder=${ELDER}`, { headers: headers() })
@@ -182,6 +186,13 @@ export default function ElderQuestPanel() {
           {accepted && !saved && <p style={muted}>The Elder keeps the box open; the quest list holds it too.</p>}
         </section>
       )}
+      {/* Every loop NPC lets the player make a BAR and grow the ones they hold (Wendell, 2026-12-11). */}
+      <p style={prompt}>
+        <a href={`/wa/guide?guide=elder${waToken ? `&waToken=${encodeURIComponent(waToken)}` : ''}`} style={link}>
+          Make a BAR or grow the ones you hold
+        </a>
+        {saved ? ': your note is in your hand, ready to plant.' : ' with the Elder.'}
+      </p>
       <button style={closeBtn} onClick={close}>Back to the map</button>
     </main>
   )

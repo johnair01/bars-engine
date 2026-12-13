@@ -113,6 +113,19 @@ class Integration(unittest.TestCase):
         transport.heartbeat.side_effect=[True,False]
         with LeaseGuard(transport,{},interval=0.01) as guard:
             self.assertTrue(guard.lost.wait(1))
+    def test_host_profile_requires_exact_admission_and_never_enters_podman(self):
+        original=JOB['basis']['request']
+        JOB['basis']['request']=dict(original,profile='host-inspect',argv=['host-inspect-v1'],timeout=20)
+        self.addCleanup(JOB['basis'].__setitem__,'request',original)
+        with self.assertRaises(ValueError): self.run_job()
+        self.assertEqual(self.journal.unresolved(),[])
+        self.transport.claim=lambda revision=None: JOB
+        host_receipt=seal_receipt(dict(backend='host-readonly',outcome='succeeded',exitCode=0,cleanupConfirmed=True,jobId='job-1',claimant='box-001:claim',attempt=1,commit=COMMIT,recipeRevision=COMMIT,requestFingerprint='b'*64,streams={}))
+        with patch.object(b,'execute_host_inspection',return_value=host_receipt) as run,patch.object(b,'prepare_workspace',side_effect=AssertionError('host must not use checkout')):
+            self.assertTrue(b.run_once(self.transport,self.journal,self.root,self.root,{COMMIT},host_revision=COMMIT))
+            run.assert_called_once()
+        self.assertEqual(self.transport.receipt,host_receipt)
+        self.assertEqual(self.journal.unresolved(),[])
     def test_lock(self):
         import fcntl
         with (self.root/'broker.lock').open('a') as lock:

@@ -148,6 +148,16 @@ describe('Admission', () => {
     expect(by.claude).toMatchObject({ kind: 'unattended', requiresOwnIdentity: false, lit: true, available: true })
     expect(CHATGPT_CAPABILITIES).toContain('checkpoint')
   })
+
+  it('reads DeepAI unlit when no worker has beaten, the same fact worker_health reports', async () => {
+    const { db } = fakeDb([], [
+      { lane: 'deepai', dry: false, dryUntil: null, note: null, updatedAt: NOW },
+      { lane: 'zo', dry: false, dryUntil: null, note: 'beat', updatedAt: NOW },
+    ])
+    const by = Object.fromEntries((await laneAvailability(db, NOW)).lanes.map(l => [l.lane, l]))
+    expect(by.deepai).toMatchObject({ lit: false, available: false, needsHeartbeat: true, lastBeatAt: null })
+    expect(by.zo).toMatchObject({ needsHeartbeat: false })
+  })
 })
 
 describe('Continuity', () => {
