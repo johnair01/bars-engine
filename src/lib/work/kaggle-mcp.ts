@@ -8,8 +8,8 @@ const MAX_BYTES = 2 * 1024 * 1024
 export function kaggleGrant(who: Principal, env = process.env): boolean {
   if (env.KAGGLE_MCP_ENABLED !== '1' || !env.KAGGLE_API_TOKEN || who.via !== 'oauth' ||
       who.scope !== 'council' || !who.playerId || !who.clientId) return false
-  return who.playerId === env.KAGGLE_MCP_PLAYER_ID &&
-    (env.KAGGLE_MCP_CLIENT_SHA256 || '').split(',').includes(createHash('sha256').update(who.clientId).digest('hex'))
+  return who.playerId === (env.KAGGLE_MCP_PLAYER_ID || env.BOX_EXECUTION_PLAYER_ID) &&
+    (env.KAGGLE_MCP_CLIENT_SHA256 || env.BOX_EXECUTION_CLIENT_SHA256 || '').split(',').includes(createHash('sha256').update(who.clientId).digest('hex'))
 }
 
 export const KAGGLE_TOOLS = [
