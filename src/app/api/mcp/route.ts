@@ -42,7 +42,7 @@ import { edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
 import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours, writeEdges } from '@/lib/board/edges-db'
 import { liveBuiltBy } from '@/lib/board/edges'
-import { chargeDryRun, chargeOfNode } from '@/lib/board/charge-db'
+import { chargeDryRun, chargeOfNode, lookRecordDryRun } from '@/lib/board/charge-db'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
 import { findDocs, findDocsPage, findResearch, headsAudit, latestDoc, latestSource, listResearchFiles, listResearchReferences } from '@/lib/board/store'
 import type { DocMatch } from '@/lib/board/find-docs'
@@ -51,7 +51,7 @@ import { FoundryInputError, MAX_FOUNDRY_SOURCE_BYTES, MODEL_TYPE, publishFoundry
 import { readFoundryAttachment } from '@/lib/board/foundry-attachments'
 import { decodePicture, valueAt } from '@/lib/board/pictures'
 import { checkVisible, listOpen, readAnswers } from '@/lib/board/mcp-reads'
-import { carryForwardNote, impliedPredecessors, lookStrand, normaliseSupersedes, type Predecessor } from '@/lib/board/look-lineage'
+import { carryForwardNote, impliedPredecessors, inheritRecordLinks, lookStrand, normaliseSupersedes, recordsServed, type Predecessor } from '@/lib/board/look-lineage'
 import { closeRead, closeSay } from '@/lib/close/chat'
 import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, readLookResource, showLook, type AppResult }
   from '@/lib/board/look-app/look'
@@ -745,6 +745,15 @@ const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
+    name: 'look_record_dry_run',
+    title: 'Which record each old look serves (dry run)',
+    description: 'Read every look row and propose, for each look that names no record, the research record (the BAR) it '
+      + 'serves: from its own `record` field, a `record:<id>` its prose mentions, or a record another look of its strand '
+      + 'serves. Only records that exist are proposed. Writes nothing; Wendell or a steward approves the list first.',
+    inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 5000 } } },
+    annotations: { readOnlyHint: true },
+  },
+  {
     name: 'bar_charge_dry_run',
     title: 'Propose charges for a strand of BARs',
     description: 'Dry run, writes nothing. For a strand of research records (the root and every record that inherits it), '
@@ -1395,7 +1404,12 @@ async function postRows(args: Record<string, unknown>, who: Principal): Promise<
       const reads = await readAnswers(named.slice(0, 50))
       const rows = await Promise.all(named.slice(0, 50).map(id => latestDoc('council', 'rows', id)))
       const preds: Predecessor[] = reads.map((r, i) => ({ id: r.id, state: r.state, choice: r.choice, steer: r.steer, then: typeof (rows[i] as Record<string, unknown> | null)?.then === 'string' ? String((rows[i] as Record<string, unknown>).then) : undefined }))
-      lineage.push({ id: docId, supersedes: named, ...(via ? { via } : {}), predecessors: preds, ...(carryForwardNote(preds) ? { carry: carryForwardNote(preds) } : {}) })
+      // The BAR a look serves travels down its strand: a look naming no record takes its predecessors' records.
+      const bound = inheritRecordLinks(rowData, rows as (Record<string, unknown> | null)[])
+      rowData = bound.data
+      lineage.push({ id: docId, supersedes: named, ...(via ? { via } : {}), predecessors: preds,
+        ...(bound.copied.length ? { servesFromPredecessors: bound.copied } : {}),
+        ...(carryForwardNote(preds) ? { carry: carryForwardNote(preds) } : {}) })
     }
     const lifted = await liftInlinePictures(rowData, { maker: 'mcp' })
     if (lifted.error) return bad(`${docId}: ${lifted.error}`)
@@ -1408,10 +1422,13 @@ async function postRows(args: Record<string, unknown>, who: Principal): Promise<
   const edgeErrors = dry ? [] : await edgesAfterWrite(db, writes, result.written, source).catch(() => [])
   // A look should name the goal it serves (goal or links), so the frontier can find it. Reported, not refused yet.
   const noGoal = writes.filter(w => isLook(w.docId, w.data as Record<string, unknown>) && !edgesOfRow(w.docId, w.data as Record<string, unknown>).some(e => e.kind === 'serves')).map(w => w.docId)
+  // A look should also name the research record (the BAR) it serves. Reported, not refused yet.
+  const noRecord = writes.filter(w => isLook(w.docId, w.data as Record<string, unknown>) && !recordsServed(w.data as Record<string, unknown>).length).map(w => w.docId)
   return ok({ board: 'council', dry, ...result, pictures, postedAs: source,
     ...(lineage.length ? { lineage } : {}),
     ...(edgeErrors.length ? { edgeErrors } : {}),
-    ...(noGoal.length ? { lacksGoal: noGoal, note: 'Give each look `goal` (a LensGoal id from the frontier tool) so it shows on its goal\'s frontier.' } : {}) })
+    ...(noGoal.length ? { lacksGoal: noGoal, note: 'Give each look `goal` (a LensGoal id from the frontier tool) so it shows on its goal\'s frontier.' } : {}),
+    ...(noRecord.length ? { lacksRecord: noRecord, recordNote: 'Give each look `links: [{to: "record:<id>", kind: "serves"}]`, the research record (BAR) it serves; later looks in its strand inherit it.' } : {}) })
 }
 
 async function readRows(args: Record<string, unknown>): Promise<ToolResult> {
@@ -2079,6 +2096,10 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       return ok({ board: 'council', ...(await backfillEdges(db, { after: typeof args.after === 'string' ? args.after : undefined,
         take: typeof args.take === 'number' ? args.take : undefined })) })
     } catch (e) { return bad(errText(e)) }
+  }
+  if (name === 'look_record_dry_run') {
+    try { return ok(await lookRecordDryRun(db, { limit: typeof args.limit === 'number' ? args.limit : undefined })) }
+    catch (e) { return bad(errText(e)) }
   }
   if (name === 'bar_charge_dry_run') {
     if (typeof args.root !== 'string' || !args.root.trim()) return bad('bar_charge_dry_run needs root: the strand\'s root record id')

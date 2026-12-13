@@ -7,6 +7,8 @@ import type { Prisma, PrismaClient } from '@prisma/client'
 import { db as defaultDb } from '@/lib/db'
 import { chargeOf, inheritsOf, isBar, simulateCharge, vibeulonsOf, type Charge, type VibeulonEntry } from './charge'
 import { latestDoc } from './store'
+import { recordsServed } from './look-lineage'
+import { matchLooks, ownRecords } from './look-records'
 
 type Db = PrismaClient | Prisma.TransactionClient
 const BOARD = 'council'
@@ -93,4 +95,25 @@ export async function chargeOfNode(node: string): Promise<{ bar: boolean; charge
   const data = (await latestDoc(BOARD, 'records', m[1])) as Record<string, unknown> | null
   if (!data) return null
   return { bar: isBar(data), charge: chargeOf(data), vibeulons: vibeulonsOf(data) }
+}
+
+/** Read every look row and propose the record each serves (src/lib/board/look-records.ts). Writes nothing. */
+export async function lookRecordDryRun(db: Db = defaultDb, opts: { limit?: number } = {}) {
+  const take = Math.max(1, Math.min(opts.limit ?? 2000, 5000))
+  const ids = await db.$queryRaw<{ doc_id: string }[]>`
+    SELECT DISTINCT doc_id FROM board_saves WHERE board = ${BOARD} AND collection = 'rows'
+      AND (doc_id ~ '-look-[0-9]+$' OR data->>'look' = 'true')
+    ORDER BY doc_id ASC LIMIT ${take}`
+  const looks: { docId: string; data: Record<string, unknown> }[] = []
+  for (const { doc_id } of ids) {
+    const data = (await latestDoc(BOARD, 'rows', doc_id)) as Record<string, unknown> | null
+    if (data && (data.look === true || /-look-\d+$/.test(doc_id))) looks.push({ docId: doc_id, data })
+  }
+  const named = new Set<string>()
+  for (const l of looks) {
+    for (const r of recordsServed(l.data)) named.add(r.slice('record:'.length))
+    for (const r of ownRecords(l.data)?.records ?? []) named.add(r.slice('record:'.length))
+  }
+  const found = named.size ? await db.boardDocHead.findMany({ where: { board: BOARD, collection: 'records', docId: { in: [...named] } }, select: { docId: true } }) : []
+  return { board: BOARD, ...matchLooks(looks, new Set(found.map(f => f.docId))) }
 }
