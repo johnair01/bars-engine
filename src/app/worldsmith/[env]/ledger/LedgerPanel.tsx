@@ -30,11 +30,32 @@ export function LedgerPanel({ room }: { room: string }) {
   const [receiptId, setReceiptId] = useState(''), [importing, setImporting] = useState(false)
   const [inspect, setInspect] = useState<Item | null>(null)
 
+  const [access, setAccess] = useState<'loading' | 'owner' | 'signin' | 'visitor' | 'error'>('loading')
+  const [accessError, setAccessError] = useState('')
   const load = useCallback(async () => {
-    const o = await fetch(`${api}?view=owner`, { cache: 'no-store' }).then(r => r.json()).catch(() => null)
-    if (o?.ok) { setOwner(o); return }
-    const v = await fetch(api, { cache: 'no-store' }).then(r => r.json()).catch(() => null)
-    setVisitor(v?.entries ?? [])
+    setAccessError('')
+    try {
+      const response = await fetch(`${api}?view=owner`, { cache: 'no-store' })
+      const o = await response.json()
+      if (response.ok && o?.ok) { setOwner(o); setVisitor(null); setAccess('owner'); return }
+      setOwner(null); setItems([]); setInspect(null); setVisitor(null)
+      if (response.status !== 401 && response.status !== 403) {
+        setAccessError(`Owner view unavailable (HTTP ${response.status}): ${o?.error ?? 'Unexpected response'}`)
+        setAccess('error'); return
+      }
+      const visitorResponse = await fetch(api, { cache: 'no-store' })
+      const v = await visitorResponse.json()
+      if (!visitorResponse.ok || !v?.ok || !Array.isArray(v.entries)) {
+        setAccessError(`Exhibit unavailable (HTTP ${visitorResponse.status}): ${v?.error ?? 'Unexpected response'}`)
+        setAccess('error'); return
+      }
+      setVisitor(v.entries)
+      setAccess(response.status === 401 ? 'signin' : 'visitor')
+    } catch {
+      setOwner(null); setItems([]); setInspect(null); setVisitor(null)
+      setAccessError('The ledger could not be loaded. Check your connection and retry.')
+      setAccess('error')
+    }
   }, [api])
   useEffect(() => { load() }, [load])
   useEffect(() => {
@@ -55,10 +76,13 @@ export function LedgerPanel({ room }: { room: string }) {
   const edit = (ops: unknown[]) => post({ op: 'edit', ops, base: owner?.sha ?? '' })
 
   const shell: React.CSSProperties = { minHeight: '100vh', background: '#1d2422', color: ink, font: '15px Georgia, serif', padding: 20, maxWidth: 760, margin: '0 auto' }
+  if (access === 'error') return <div style={shell}><h1>Ledger unavailable</h1><p role="alert">{accessError}</p><button style={{ ...btn, minHeight: 44 }} onClick={load}>Retry</button></div>
   if (!owner && !visitor) return <div style={shell}>Opening the ledger…</div>
   if (!owner) return (
     <div style={shell}>
       <h1 style={{ fontSize: 22 }}>Exhibit</h1>
+      {access === 'signin' ? <p>Private assets require the owner session. <a style={{ color: gold }} href={'/login?returnTo=' + encodeURIComponent('/worldsmith/' + room + '/ledger')}>Sign in to your account</a>.</p> : <p>You are viewing the shared exhibit. Private assets are available to the owner only.</p>}
+      <button style={{ ...btn, minHeight: 44 }} onClick={load}>Retry access</button>
       {visitor!.length === 0 ? <p>Nothing is on show here yet.</p> : visitor!.map(e => <Preview key={e.ref} e={e} />)}
     </div>
   )
