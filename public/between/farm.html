@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#86b84f">
 <title>Your farm</title>
 <!-- BARs farm slice one (six-faces-council .specify/specs/bars-farm, round 3 look): a 14 x 11 grid of slots, the hoe, planting, watering, ripening, low weeds, picking, the deepen view with the Protector. -->
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Marcellus&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="/vendor/fonts/farm-fonts.css">
 <style>
   html, body { margin: 0; height: 100%; background: #cfe8f3; font-family: 'Atkinson Hyperlegible', sans-serif; overflow: hidden; }
   #stage { position: fixed; inset: 0; touch-action: none; }
@@ -32,9 +32,9 @@
 </style>
 <!-- three/addons and three-mesh-bvh: the cultivation figure (between/cult, the A2 work clothes) needs them, as walk.html does -->
 <script type="importmap">{ "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
-  "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.8.3/build/index.module.js"
+  "three": "/vendor/three-0.160.0/build/three.module.js",
+  "three/addons/": "/vendor/three-0.160.0/examples/jsm/",
+  "three-mesh-bvh": "/vendor/three-mesh-bvh-0.8.3/build/index.module.js"
 } }</script>
 </head><body>
 <div id="stage" aria-label="Your farm. Tap a slot to walk there and choose what to do."></div>

@@ -5,8 +5,7 @@
 <meta name="theme-color" content="#2a332f">
 <title>The first land</title>
 <!-- Charge to world, build 3: the episode's first land, walked (land/land.js). You arrive from the nook's doorway. -->
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Marcellus&display=swap">
+<link rel="stylesheet" href="/vendor/fonts/land-fonts.css">
 <link rel="stylesheet" href="/between/garden.css">
 <style>
   .land-top { position: fixed; z-index: 20; top: calc(10px + env(safe-area-inset-top, 0px)); left: 12px; right: 12px; display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; pointer-events: none; }
@@ -46,9 +45,9 @@
 </style>
 <script type="importmap">
 { "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
-  "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.8.3/build/index.module.js"
+  "three": "/vendor/three-0.160.0/build/three.module.js",
+  "three/addons/": "/vendor/three-0.160.0/examples/jsm/",
+  "three-mesh-bvh": "/vendor/three-mesh-bvh-0.8.3/build/index.module.js"
 } }
 </script>
 </head><body>
