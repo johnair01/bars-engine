@@ -76,5 +76,6 @@
     {"id": "to-calrunian-dojo", "label": "Calrunian Dojo", "box": [46, 78, 4, 2], "exitUrl": "https://world.masteringallyship.com/_/global/world.masteringallyship.com/~/calrunian-dojo/calrunian-dojo.wam", "plaque_at": [39, 75]},
     {"id": "to-forest-edge", "label": "Forest Edge", "box": [17, 0, 3, 2], "exitUrl": "forest-edge.tmj", "built": false, "plaque_at": [20, 2]},
     {"id": "to-inner-island", "label": "Inner Island", "box": [76, 0, 3, 2], "exitUrl": "inner-island.tmj", "built": false, "plaque_at": [70, 2]}
-  ]
+  ],
+  "quest": {"about": "The elder of the north-west hall offers one book quest (spec elder-book-quest; the offer is built from admin/books like the MCP book_quests tool reads them). The action square stands on the paved walk outside her door, never inside the meeting zone, so standing there never joins a call. The mark floats one square above her (10,17); the script shows it while she has an offer and this player has not accepted, and hides it otherwise (FR-007). The court's one script (heaven-sect-court.js) runs her offer; a map reads one script, so the generator writes no second one.", "elder": "elder-shaman", "script": "heaven-sect-court.js", "action": [14, 26], "mark": [10, 17], "questTitle": "Embodiment Exercise"}
 }

@@ -40,7 +40,9 @@ import { readOntologyRecord } from '@/lib/board/ontology-records'
 import { authorStamp } from '@/lib/board/author'
 import { edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
-import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours } from '@/lib/board/edges-db'
+import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours, writeEdges } from '@/lib/board/edges-db'
+import { liveBuiltBy } from '@/lib/board/edges'
+import { chargeDryRun, chargeOfNode, lookRecordDryRun } from '@/lib/board/charge-db'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
 import { findDocs, findDocsPage, findResearch, headsAudit, latestDoc, latestSource, listResearchFiles, listResearchReferences } from '@/lib/board/store'
 import type { DocMatch } from '@/lib/board/find-docs'
@@ -49,7 +51,7 @@ import { FoundryInputError, MAX_FOUNDRY_SOURCE_BYTES, MODEL_TYPE, publishFoundry
 import { readFoundryAttachment } from '@/lib/board/foundry-attachments'
 import { decodePicture, valueAt } from '@/lib/board/pictures'
 import { checkVisible, listOpen, readAnswers } from '@/lib/board/mcp-reads'
-import { carryForwardNote, impliedPredecessors, lookStrand, normaliseSupersedes, type Predecessor } from '@/lib/board/look-lineage'
+import { carryForwardNote, impliedPredecessors, inheritRecordLinks, lookStrand, normaliseSupersedes, recordsServed, type Predecessor } from '@/lib/board/look-lineage'
 import { closeRead, closeSay } from '@/lib/close/chat'
 import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, readLookResource, showLook, type AppResult }
   from '@/lib/board/look-app/look'
@@ -412,10 +414,17 @@ const TOOLS = [
     name: 'list_tickets',
     title: 'List work tickets',
     description: 'List the work tickets the lanes hold (newest first, up to 100), so a client can find the id to steer. '
-      + 'Filter by `lane` (claude, freebuff, deepai) and `state` (ready, claimed, held, done, failed).',
+      + 'Filter by `lane` (claude, freebuff, deepai) and `state` (ready, claimed, held, done, failed), and by `query`, '
+      + 'words every title must hold. When more match, `next` is the cursor to pass for the next page. read_ticket '
+      + 'answers one ticket whole.',
     inputSchema: {
       type: 'object',
-      properties: { lane: { type: 'string' }, state: { type: 'string' } },
+      properties: {
+        lane: { type: 'string' }, state: { type: 'string' },
+        query: { type: 'string', description: 'Words the title must hold, case ignored, e.g. `rain bell`.' },
+        cursor: { type: 'string', description: 'The `next` a previous page answered.' },
+        limit: { type: 'integer', minimum: 1, maximum: 100 },
+      },
     },
     annotations: { readOnlyHint: true },
   },
@@ -696,9 +705,12 @@ const TOOLS = [
     name: 'graph_neighbors',
     title: 'What a node links to',
     description: 'Answer the live links of one node: what it names (out) and what names it (in). A node is typed: '
-      + '`row:<id>` (a bare id reads as a row), `ticket:<id>`, `goal:<id>`, `record:<id>`, `pr:owner/repo#n`. Kinds: '
-      + 'blocks, serves, supersedes, answers, built_by, parent, posted_in, cites. Rows make links from their `parent`, '
-      + '`blocks`, `supersedes`, `goal`, `pr`, `pass` and `links: [{to, kind}]` fields when posted.',
+      + '`row:<id>` (a bare id reads as a row), `ticket:<id>`, `goal:<id>`, `record:<id>`, `vibeulon:<id>`, `pr:owner/repo#n`. '
+      + 'Kinds: blocks, serves, supersedes, answers, built_by, parent, posted_in, cites, inherits (record to the record it '
+      + 'inherits), minted_by (vibeulon to the BAR that minted it) and bought (vibeulon to the work it bought). Rows make '
+      + 'links from their `parent`, `blocks`, `supersedes`, `goal`, `pr`, `pass` and `links: [{to, kind}]` fields when '
+      + 'posted. A `record:` node also answers `charge`: whether it counts as a BAR, the charge in its provenance and its '
+      + 'vibeulons.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -727,10 +739,51 @@ const TOOLS = [
   {
     name: 'graph_backfill',
     title: 'Write the links the store already implies',
-    description: 'Write the links every saved row and ticket already names, in pages of up to 1000 rows. Run it with no '
-      + '`after`, then again with the `next` it answers until next is null. A second run adds nothing.',
-    inputSchema: { type: 'object', properties: { after: { type: 'string' }, take: { type: 'integer', minimum: 1, maximum: 1000 } } },
+    description: 'Write the links the store already implies, one pass per call so each fits the 60 s limit. `pass` is '
+      + '"docs" (rows and records, the default), "tickets" or "live" (live games built by a record). Run each pass with no '
+      + '`after`, then again with the `next` it answers as `after`, until next is null; then run the next pass. `take` sizes '
+      + 'a page (docs 300, tickets and live 500 by default). A second run adds nothing.',
+    inputSchema: { type: 'object', properties: {
+      pass: { type: 'string', enum: ['docs', 'tickets', 'live'] }, after: { type: 'string' }, take: { type: 'integer', minimum: 1, maximum: 1000 } } },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'look_record_dry_run',
+    title: 'Which record each old look serves (dry run)',
+    description: 'Read every look row and propose, for each look that names no record, the research record (the BAR) it '
+      + 'serves: from its own `record` field, a `record:<id>` its prose mentions, or a record another look of its strand '
+      + 'serves. Only records that exist are proposed. Writes nothing; Wendell or a steward approves the list first.',
+    inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 5000 } } },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'bar_charge_dry_run',
+    title: 'Propose charges for a strand of BARs',
+    description: 'Dry run, writes nothing. For a strand of research records (the root and every record that inherits it), '
+      + 'answer what a reading agent would write into each record\'s provenance: a simulated Emotional Alchemy vector in '
+      + '`provenance.charge` (a record counts as a BAR once it holds one), one unvested vibeulon, and the `inherits` links '
+      + 'the graph would hold (only to ids that exist as records). A simulated charge gives no vibeulon value until a human '
+      + 'reports satisfaction with the work. Wendell or a steward approves the list before anything is written.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        root: { type: 'string', description: 'The strand\'s root record id, e.g. `aesthetic-bar-ontology-001`.' },
+        agent: { type: 'string', description: 'Who is reading, as the charge will name its reporter.' },
+        limit: { type: 'integer', minimum: 1, maximum: 500 },
+      },
+      required: ['root'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'read_ticket',
+    title: 'Read one ticket whole',
+    description: 'Answer one ticket as the lanes hold it: title, state, lane, its brief, its result, its basis (the rows it '
+      + 'answers, steered, hold, bounce, concept, quest, needs, look, draft and his ruling where a chat ticket keeps one), '
+      + 'its contract and what that lacks, and the links it makes in the graph. Use it before working, steering or '
+      + 'closing a ticket whose title alone does not say what it asks.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'The ticket id from list_tickets.' } }, required: ['id'] },
+    annotations: { readOnlyHint: true },
   },
   {
     name: 'ticket_check',
@@ -1354,7 +1407,12 @@ async function postRows(args: Record<string, unknown>, who: Principal): Promise<
       const reads = await readAnswers(named.slice(0, 50))
       const rows = await Promise.all(named.slice(0, 50).map(id => latestDoc('council', 'rows', id)))
       const preds: Predecessor[] = reads.map((r, i) => ({ id: r.id, state: r.state, choice: r.choice, steer: r.steer, then: typeof (rows[i] as Record<string, unknown> | null)?.then === 'string' ? String((rows[i] as Record<string, unknown>).then) : undefined }))
-      lineage.push({ id: docId, supersedes: named, ...(via ? { via } : {}), predecessors: preds, ...(carryForwardNote(preds) ? { carry: carryForwardNote(preds) } : {}) })
+      // The BAR a look serves travels down its strand: a look naming no record takes its predecessors' records.
+      const bound = inheritRecordLinks(rowData, rows as (Record<string, unknown> | null)[])
+      rowData = bound.data
+      lineage.push({ id: docId, supersedes: named, ...(via ? { via } : {}), predecessors: preds,
+        ...(bound.copied.length ? { servesFromPredecessors: bound.copied } : {}),
+        ...(carryForwardNote(preds) ? { carry: carryForwardNote(preds) } : {}) })
     }
     const lifted = await liftInlinePictures(rowData, { maker: 'mcp' })
     if (lifted.error) return bad(`${docId}: ${lifted.error}`)
@@ -1367,10 +1425,13 @@ async function postRows(args: Record<string, unknown>, who: Principal): Promise<
   const edgeErrors = dry ? [] : await edgesAfterWrite(db, writes, result.written, source).catch(() => [])
   // A look should name the goal it serves (goal or links), so the frontier can find it. Reported, not refused yet.
   const noGoal = writes.filter(w => isLook(w.docId, w.data as Record<string, unknown>) && !edgesOfRow(w.docId, w.data as Record<string, unknown>).some(e => e.kind === 'serves')).map(w => w.docId)
+  // A look should also name the research record (the BAR) it serves. Reported, not refused yet.
+  const noRecord = writes.filter(w => isLook(w.docId, w.data as Record<string, unknown>) && !recordsServed(w.data as Record<string, unknown>).length).map(w => w.docId)
   return ok({ board: 'council', dry, ...result, pictures, postedAs: source,
     ...(lineage.length ? { lineage } : {}),
     ...(edgeErrors.length ? { edgeErrors } : {}),
-    ...(noGoal.length ? { lacksGoal: noGoal, note: 'Give each look `goal` (a LensGoal id from the frontier tool) so it shows on its goal\'s frontier.' } : {}) })
+    ...(noGoal.length ? { lacksGoal: noGoal, note: 'Give each look `goal` (a LensGoal id from the frontier tool) so it shows on its goal\'s frontier.' } : {}),
+    ...(noRecord.length ? { lacksRecord: noRecord, recordNote: 'Give each look `links: [{to: "record:<id>", kind: "serves"}]`, the research record (BAR) it serves; later looks in its strand inherit it.' } : {}) })
 }
 
 async function readRows(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1598,9 +1659,27 @@ async function postBoardDocs(args: Record<string, unknown>, who: Principal): Pro
 async function listTickets(args: Record<string, unknown>): Promise<ToolResult> {
   const lane = typeof args.lane === 'string' && args.lane ? args.lane : undefined
   const state = typeof args.state === 'string' && args.state ? args.state : undefined
-  const tickets = await db.workTicket.findMany({ where: { AND: [{ lane, state }, { lane: { not: EXECUTION_LANE } }] }, orderBy: { createdAt: 'desc' }, take: 100,
+  const words = typeof args.query === 'string' ? args.query.trim().split(/\s+/).filter(Boolean).slice(0, 8) : []
+  const take = typeof args.limit === 'number' ? Math.max(1, Math.min(Math.floor(args.limit), 100)) : 100
+  const cursor = typeof args.cursor === 'string' && args.cursor.trim() ? args.cursor.trim() : undefined
+  const tickets = await db.workTicket.findMany({
+    where: { AND: [{ lane, state }, { lane: { not: EXECUTION_LANE } }, ...words.map(w => ({ title: { contains: w, mode: 'insensitive' as const } }))] },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: take + 1, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     select: { id: true, title: true, brief: true, basis: true, lane: true, lanes: true, state: true, claimedBy: true, attempts: true, result: true, createdAt: true } })
-  return ok({ board: 'council', tickets: tickets.map(({ brief, basis, ...t }) => ({ ...t, lacks: contractGaps(contractOf(basis, brief)) })) })
+  const page = tickets.slice(0, take)
+  const next = tickets.length > take ? page[page.length - 1].id : null
+  return ok({ board: 'council', tickets: page.map(({ brief, basis, ...t }) => ({ ...t, lacks: contractGaps(contractOf(basis, brief)) })), next })
+}
+
+async function readTicket(args: Record<string, unknown>): Promise<ToolResult> {
+  if (typeof args.id !== 'string' || !args.id.trim()) return bad('read_ticket needs id')
+  const t = await db.workTicket.findUnique({ where: { id: args.id.trim() } })
+  if (!t || t.lane === EXECUTION_LANE) return bad(`No ticket ${args.id}`)
+  const contract = contractOf(t.basis, t.brief)
+  const links = await neighbours(`ticket:${t.id}`, { direction: 'both', limit: 40 }).catch(() => [])
+  return ok({ board: 'council', ticket: { id: t.id, title: t.title, state: t.state, lane: t.lane, lanes: t.lanes,
+    claimedBy: t.claimedBy, attempts: t.attempts, createdAt: t.createdAt, doneAt: t.doneAt, brief: t.brief, result: t.result,
+    basis: t.basis }, contract, lacks: contractGaps(contract), line: contractLine(contract), links })
 }
 
 async function ticketCheck(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1860,6 +1939,15 @@ async function putLiveFiles(args: Record<string, unknown>): Promise<ToolResult> 
     else { refused.push(`${path}: send text or base64`); continue }
     try { published.push(await putLiveFile(path, bytes, by)) } catch (e) { refused.push(errText(e)) }
   }
+  // A put whose `by` names a store record (`chatgpt:<record id>`) links the game to that record, so the BAR that built
+  // it can be walked to from the game (graph_neighbors live:<game>). A missing link never refuses the put.
+  const games = new Set<string>()
+  for (const p of published) {
+    const e = liveBuiltBy(p.path, by)
+    if (!e || games.has(e.from)) continue
+    games.add(e.from)
+    try { if (await latestDoc('council', 'records', e.to.slice('record:'.length))) await writeEdges(db, [e], 'live') } catch { /* the files are live */ }
+  }
   const out = { published, refused }
   return published.length ? ok(out) : { content: [text(out)], isError: true }
 }
@@ -1991,12 +2079,14 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     return ok({ board: 'council', ...r, preflight: preflight({ lane: args.lane, lanes: [args.lane], equivalent, attempts: typeof args.attempts === 'number' ? args.attempts : 0 }, r.lanes) })
   }
   if (name === 'ticket_check') return ticketCheck(args)
+  if (name === 'read_ticket') return readTicket(args)
   if (name === 'graph_neighbors') {
     if (typeof args.node !== 'string' || !args.node.trim()) return bad('graph_neighbors needs node')
     const dir = args.direction === 'out' || args.direction === 'in' ? args.direction : 'both'
     const links = await neighbours(args.node, { direction: dir, kind: typeof args.kind === 'string' ? args.kind : undefined,
       limit: typeof args.limit === 'number' ? args.limit : undefined })
-    return ok({ board: 'council', node: args.node, links })
+    const charge = await chargeOfNode(args.node)
+    return ok({ board: 'council', node: args.node, links, ...(charge ? { charge } : {}) })
   }
   if (name === 'frontier') {
     try {
@@ -2007,7 +2097,19 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'graph_backfill') {
     try {
       return ok({ board: 'council', ...(await backfillEdges(db, { after: typeof args.after === 'string' ? args.after : undefined,
-        take: typeof args.take === 'number' ? args.take : undefined })) })
+        take: typeof args.take === 'number' ? args.take : undefined,
+        pass: args.pass === 'tickets' || args.pass === 'live' ? args.pass : 'docs' })) })
+    } catch (e) { return bad(errText(e)) }
+  }
+  if (name === 'look_record_dry_run') {
+    try { return ok(await lookRecordDryRun(db, { limit: typeof args.limit === 'number' ? args.limit : undefined })) }
+    catch (e) { return bad(errText(e)) }
+  }
+  if (name === 'bar_charge_dry_run') {
+    if (typeof args.root !== 'string' || !args.root.trim()) return bad('bar_charge_dry_run needs root: the strand\'s root record id')
+    try {
+      return ok(await chargeDryRun(args.root.trim(), { agent: typeof args.agent === 'string' && args.agent.trim() ? args.agent.trim() : 'reading-agent',
+        limit: typeof args.limit === 'number' ? args.limit : undefined }))
     } catch (e) { return bad(errText(e)) }
   }
   if (name === 'steer_ticket') return steerTool(args)

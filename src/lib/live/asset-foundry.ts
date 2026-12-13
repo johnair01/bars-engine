@@ -125,7 +125,13 @@ export async function planRegistration(reg: Registry, input: RegisterInput, by: 
   const created = !asset
   if (asset && asset.kind !== input.kind) throw new Error(`${input.id} is a ${asset.kind}; an id keeps its kind`)
   if (asset?.revisions.some(r => r.sha === rev.sha)) {
-    if (asset.current === rev.sha) return { registry: reg, ref, created: false, same: true }
+    // The same bytes named again may add what the asset knows about them (custody after a Drive deposit, a
+    // qualification result) without making a new revision; the bytes and their hash never change.
+    let amended = false
+    for (const k of ['provenance', 'custody', 'qualification', 'compat'] as const) {
+      if (input[k] && JSON.stringify(asset[k]) !== JSON.stringify(input[k])) { asset[k] = input[k]; amended = true }
+    }
+    if (asset.current === rev.sha && !amended) return { registry: reg, ref, created: false, same: true }
     asset.current = rev.sha
     return { registry: { ...reg, assets }, ref, created: false, same: false }
   }
