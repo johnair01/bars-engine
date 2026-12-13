@@ -8,8 +8,8 @@ import { contractOf } from '@/lib/work/contract'
 
 type Db = PrismaClient | Prisma.TransactionClient
 const BOARD = 'council'
-const ROW_KINDS: EdgeKind[] = ['parent', 'blocks', 'supersedes', 'serves', 'built_by', 'posted_in', 'cites']
-const RECORD_KINDS: EdgeKind[] = ['parent', 'cites', 'serves', 'built_by', 'shown_in']
+export const ROW_KINDS: EdgeKind[] = ['parent', 'blocks', 'supersedes', 'serves', 'built_by', 'posted_in', 'cites']
+export const RECORD_KINDS: EdgeKind[] = ['parent', 'cites', 'serves', 'built_by', 'shown_in', 'inherits']
 
 /**
  * Write a node's edges. With `replace`, the node's live edges of those kinds that it no longer names are retired (never
@@ -34,15 +34,31 @@ export async function writeEdges(db: Db, edges: Edge[], source: string, replace?
 /** A row's edges, written after the row is saved. A failure is reported, never thrown: the row has already landed. */
 export async function writeRowEdges(db: Db, docId: string, data: Record<string, unknown>, source: string): Promise<string | null> {
   try {
-    await writeEdges(db, edgesOfRow(docId, data), source, { from: nodeId(docId), kinds: ROW_KINDS })
+    await writeEdges(db, await keepExistingRecords(db, edgesOfRow(docId, data)), source, { from: nodeId(docId), kinds: ROW_KINDS })
     return null
   } catch (e) { return `${docId}: edges not written (${e instanceof Error ? e.message : String(e)})` }
 }
 
-/** A record's edges (a BAR's parent quest, the records its provenance names), written after the record is saved. */
+/** The edge kinds whose target must already exist as a record: what a record inherits, and the pass a row names. */
+const MUST_EXIST: EdgeKind[] = ['inherits', 'posted_in']
+
+/**
+ * Keep an `inherits` or `posted_in` edge only when its target exists as a record, so an id written in prose, a
+ * hyphenated word or a pass that was never posted never becomes a made-up node. Other edges pass through unchanged.
+ */
+export async function keepExistingRecords(db: Db, edges: Edge[]): Promise<Edge[]> {
+  const check = (e: Edge) => MUST_EXIST.includes(e.kind) && e.to.startsWith('record:')
+  const ids = [...new Set(edges.filter(check).map(e => e.to.slice('record:'.length)))]
+  if (!ids.length) return edges
+  const found = await db.boardDocHead.findMany({ where: { board: BOARD, collection: 'records', docId: { in: ids } }, select: { docId: true } })
+  const exists = new Set(found.map(f => `record:${f.docId}`))
+  return edges.filter(e => !check(e) || exists.has(e.to))
+}
+
+/** A record's edges (its parent quest, what it inherits, its vibeulons), written after the record is saved. */
 export async function writeRecordEdges(db: Db, docId: string, data: Record<string, unknown>, source: string): Promise<string | null> {
   try {
-    await writeEdges(db, edgesOfRecord(docId, data), source, { from: nodeId(docId, 'record'), kinds: RECORD_KINDS })
+    await writeEdges(db, await keepExistingRecords(db, edgesOfRecord(docId, data)), source, { from: nodeId(docId, 'record'), kinds: RECORD_KINDS })
     return null
   } catch (e) { return `${docId}: edges not written (${e instanceof Error ? e.message : String(e)})` }
 }
@@ -58,7 +74,9 @@ export async function writeTicketEdges(db: Db, t: { id: string; brief: string; b
 export async function edgesAfterWrite(db: Db, docs: { collection: string; docId: string; data: unknown }[], written: string[], source: string) {
   const landed = new Set(written)
   const errors: string[] = []
-  for (const d of docs) {
+  // Records first, so a row naming a pass posted in the same write finds the pass record already there.
+  const ordered = [...docs.filter(d => d.collection === 'records'), ...docs.filter(d => d.collection !== 'records')]
+  for (const d of ordered) {
     if (!['rows', 'records'].includes(d.collection) || !landed.has(`${d.collection}/${d.docId}`) || !d.data || typeof d.data !== 'object') continue
     const data = d.data as Record<string, unknown>
     const err = d.collection === 'rows' ? await writeRowEdges(db, d.docId, data, source) : await writeRecordEdges(db, d.docId, data, source)

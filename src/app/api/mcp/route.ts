@@ -42,6 +42,7 @@ import { edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
 import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours, writeEdges } from '@/lib/board/edges-db'
 import { liveBuiltBy } from '@/lib/board/edges'
+import { chargeDryRun, chargeOfNode, lookRecordDryRun } from '@/lib/board/charge-db'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
 import { findDocs, findDocsPage, findResearch, headsAudit, latestDoc, latestSource, listResearchFiles, listResearchReferences } from '@/lib/board/store'
 import type { DocMatch } from '@/lib/board/find-docs'
@@ -50,7 +51,7 @@ import { FoundryInputError, MAX_FOUNDRY_SOURCE_BYTES, MODEL_TYPE, publishFoundry
 import { readFoundryAttachment } from '@/lib/board/foundry-attachments'
 import { decodePicture, valueAt } from '@/lib/board/pictures'
 import { checkVisible, listOpen, readAnswers } from '@/lib/board/mcp-reads'
-import { carryForwardNote, impliedPredecessors, lookStrand, normaliseSupersedes, type Predecessor } from '@/lib/board/look-lineage'
+import { carryForwardNote, impliedPredecessors, inheritRecordLinks, lookStrand, normaliseSupersedes, recordsServed, type Predecessor } from '@/lib/board/look-lineage'
 import { closeRead, closeSay } from '@/lib/close/chat'
 import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, readLookResource, showLook, type AppResult }
   from '@/lib/board/look-app/look'
@@ -704,9 +705,12 @@ const TOOLS = [
     name: 'graph_neighbors',
     title: 'What a node links to',
     description: 'Answer the live links of one node: what it names (out) and what names it (in). A node is typed: '
-      + '`row:<id>` (a bare id reads as a row), `ticket:<id>`, `goal:<id>`, `record:<id>`, `pr:owner/repo#n`. Kinds: '
-      + 'blocks, serves, supersedes, answers, built_by, parent, posted_in, cites. Rows make links from their `parent`, '
-      + '`blocks`, `supersedes`, `goal`, `pr`, `pass` and `links: [{to, kind}]` fields when posted.',
+      + '`row:<id>` (a bare id reads as a row), `ticket:<id>`, `goal:<id>`, `record:<id>`, `vibeulon:<id>`, `pr:owner/repo#n`. '
+      + 'Kinds: blocks, serves, supersedes, answers, built_by, parent, posted_in, cites, inherits (record to the record it '
+      + 'inherits), minted_by (vibeulon to the BAR that minted it) and bought (vibeulon to the work it bought). Rows make '
+      + 'links from their `parent`, `blocks`, `supersedes`, `goal`, `pr`, `pass` and `links: [{to, kind}]` fields when '
+      + 'posted. A `record:` node also answers `charge`: whether it counts as a BAR, the charge in its provenance and its '
+      + 'vibeulons.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -739,6 +743,34 @@ const TOOLS = [
       + '`after`, then again with the `next` it answers until next is null. A second run adds nothing.',
     inputSchema: { type: 'object', properties: { after: { type: 'string' }, take: { type: 'integer', minimum: 1, maximum: 1000 } } },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'look_record_dry_run',
+    title: 'Which record each old look serves (dry run)',
+    description: 'Read every look row and propose, for each look that names no record, the research record (the BAR) it '
+      + 'serves: from its own `record` field, a `record:<id>` its prose mentions, or a record another look of its strand '
+      + 'serves. Only records that exist are proposed. Writes nothing; Wendell or a steward approves the list first.',
+    inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 5000 } } },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'bar_charge_dry_run',
+    title: 'Propose charges for a strand of BARs',
+    description: 'Dry run, writes nothing. For a strand of research records (the root and every record that inherits it), '
+      + 'answer what a reading agent would write into each record\'s provenance: a simulated Emotional Alchemy vector in '
+      + '`provenance.charge` (a record counts as a BAR once it holds one), one unvested vibeulon, and the `inherits` links '
+      + 'the graph would hold (only to ids that exist as records). A simulated charge gives no vibeulon value until a human '
+      + 'reports satisfaction with the work. Wendell or a steward approves the list before anything is written.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        root: { type: 'string', description: 'The strand\'s root record id, e.g. `aesthetic-bar-ontology-001`.' },
+        agent: { type: 'string', description: 'Who is reading, as the charge will name its reporter.' },
+        limit: { type: 'integer', minimum: 1, maximum: 500 },
+      },
+      required: ['root'],
+    },
+    annotations: { readOnlyHint: true },
   },
   {
     name: 'read_ticket',
@@ -1372,7 +1404,12 @@ async function postRows(args: Record<string, unknown>, who: Principal): Promise<
       const reads = await readAnswers(named.slice(0, 50))
       const rows = await Promise.all(named.slice(0, 50).map(id => latestDoc('council', 'rows', id)))
       const preds: Predecessor[] = reads.map((r, i) => ({ id: r.id, state: r.state, choice: r.choice, steer: r.steer, then: typeof (rows[i] as Record<string, unknown> | null)?.then === 'string' ? String((rows[i] as Record<string, unknown>).then) : undefined }))
-      lineage.push({ id: docId, supersedes: named, ...(via ? { via } : {}), predecessors: preds, ...(carryForwardNote(preds) ? { carry: carryForwardNote(preds) } : {}) })
+      // The BAR a look serves travels down its strand: a look naming no record takes its predecessors' records.
+      const bound = inheritRecordLinks(rowData, rows as (Record<string, unknown> | null)[])
+      rowData = bound.data
+      lineage.push({ id: docId, supersedes: named, ...(via ? { via } : {}), predecessors: preds,
+        ...(bound.copied.length ? { servesFromPredecessors: bound.copied } : {}),
+        ...(carryForwardNote(preds) ? { carry: carryForwardNote(preds) } : {}) })
     }
     const lifted = await liftInlinePictures(rowData, { maker: 'mcp' })
     if (lifted.error) return bad(`${docId}: ${lifted.error}`)
@@ -1385,10 +1422,13 @@ async function postRows(args: Record<string, unknown>, who: Principal): Promise<
   const edgeErrors = dry ? [] : await edgesAfterWrite(db, writes, result.written, source).catch(() => [])
   // A look should name the goal it serves (goal or links), so the frontier can find it. Reported, not refused yet.
   const noGoal = writes.filter(w => isLook(w.docId, w.data as Record<string, unknown>) && !edgesOfRow(w.docId, w.data as Record<string, unknown>).some(e => e.kind === 'serves')).map(w => w.docId)
+  // A look should also name the research record (the BAR) it serves. Reported, not refused yet.
+  const noRecord = writes.filter(w => isLook(w.docId, w.data as Record<string, unknown>) && !recordsServed(w.data as Record<string, unknown>).length).map(w => w.docId)
   return ok({ board: 'council', dry, ...result, pictures, postedAs: source,
     ...(lineage.length ? { lineage } : {}),
     ...(edgeErrors.length ? { edgeErrors } : {}),
-    ...(noGoal.length ? { lacksGoal: noGoal, note: 'Give each look `goal` (a LensGoal id from the frontier tool) so it shows on its goal\'s frontier.' } : {}) })
+    ...(noGoal.length ? { lacksGoal: noGoal, note: 'Give each look `goal` (a LensGoal id from the frontier tool) so it shows on its goal\'s frontier.' } : {}),
+    ...(noRecord.length ? { lacksRecord: noRecord, recordNote: 'Give each look `links: [{to: "record:<id>", kind: "serves"}]`, the research record (BAR) it serves; later looks in its strand inherit it.' } : {}) })
 }
 
 async function readRows(args: Record<string, unknown>): Promise<ToolResult> {
@@ -2042,7 +2082,8 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     const dir = args.direction === 'out' || args.direction === 'in' ? args.direction : 'both'
     const links = await neighbours(args.node, { direction: dir, kind: typeof args.kind === 'string' ? args.kind : undefined,
       limit: typeof args.limit === 'number' ? args.limit : undefined })
-    return ok({ board: 'council', node: args.node, links })
+    const charge = await chargeOfNode(args.node)
+    return ok({ board: 'council', node: args.node, links, ...(charge ? { charge } : {}) })
   }
   if (name === 'frontier') {
     try {
@@ -2054,6 +2095,17 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     try {
       return ok({ board: 'council', ...(await backfillEdges(db, { after: typeof args.after === 'string' ? args.after : undefined,
         take: typeof args.take === 'number' ? args.take : undefined })) })
+    } catch (e) { return bad(errText(e)) }
+  }
+  if (name === 'look_record_dry_run') {
+    try { return ok(await lookRecordDryRun(db, { limit: typeof args.limit === 'number' ? args.limit : undefined })) }
+    catch (e) { return bad(errText(e)) }
+  }
+  if (name === 'bar_charge_dry_run') {
+    if (typeof args.root !== 'string' || !args.root.trim()) return bad('bar_charge_dry_run needs root: the strand\'s root record id')
+    try {
+      return ok(await chargeDryRun(args.root.trim(), { agent: typeof args.agent === 'string' && args.agent.trim() ? args.agent.trim() : 'reading-agent',
+        limit: typeof args.limit === 'number' ? args.limit : undefined }))
     } catch (e) { return bad(errText(e)) }
   }
   if (name === 'steer_ticket') return steerTool(args)

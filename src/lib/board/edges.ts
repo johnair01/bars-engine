@@ -7,7 +7,9 @@
  * src/lib/board/edges-db.ts writes and reads the `board_edges` table.
  */
 
-export const NODE_TYPES = ['row', 'ticket', 'goal', 'record', 'pr', 'bar', 'quest', 'live'] as const
+import { inheritsOf, vibeulonsOf } from './charge'
+
+export const NODE_TYPES = ['row', 'ticket', 'goal', 'record', 'pr', 'bar', 'quest', 'live', 'vibeulon'] as const
 export type NodeType = (typeof NODE_TYPES)[number]
 
 /**
@@ -15,8 +17,11 @@ export type NodeType = (typeof NODE_TYPES)[number]
  * answers row R, T built_by pull request P, X parent Y (Y is X's parent), X posted_in pass record P, X cites Y, and X
  * shown_in look row L (the look that put X in front of Wendell). A live game `live:<game>` is built_by the ticket or the
  * BAR record that published it (BAR provenance, Wendell 2026-12-12: "What a bar gets created how its provenance tracked").
+ * A record inherits the records its lineage names; a vibeulon `vibeulon:<id>` is minted_by the BAR whose provenance lists
+ * it, and bought the work it paid for (Wendell 2026-12-12: "A vibeulon being an asset is what ties bars together and
+ * allows the asset graph to be legible"; src/lib/board/charge.ts).
  */
-export const EDGE_KINDS = ['blocks', 'serves', 'supersedes', 'answers', 'built_by', 'parent', 'posted_in', 'cites', 'shown_in'] as const
+export const EDGE_KINDS = ['blocks', 'serves', 'supersedes', 'answers', 'built_by', 'parent', 'posted_in', 'cites', 'shown_in', 'inherits', 'minted_by', 'bought'] as const
 export type EdgeKind = (typeof EDGE_KINDS)[number]
 
 export interface Edge { from: string; to: string; kind: EdgeKind }
@@ -64,6 +69,12 @@ const list = (v: unknown): string[] =>
   (Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : [])
     .filter((x): x is string => typeof x === 'string').map(x => x.trim()).filter(Boolean)
 
+/**
+ * The ids a field names. An id has no spaces, so a sentence written into `blocks` ("waits on the look, then the
+ * build") never splits into made-up row nodes.
+ */
+const ids = (v: unknown): string[] => list(v).filter(x => !/\s/.test(x))
+
 const isKind = (k: unknown): k is EdgeKind => typeof k === 'string' && (EDGE_KINDS as readonly string[]).includes(k)
 
 /**
@@ -75,11 +86,11 @@ export function edgesOfRow(docId: string, data: Record<string, unknown>): Edge[]
   const from = nodeId(docId)
   const out: Edge[] = []
   const add = (to: string | null, kind: EdgeKind) => { if (to && to !== from) out.push({ from, to, kind }) }
-  for (const p of list(data.parent)) add(nodeId(p), 'parent')
-  for (const b of list(data.blocks)) add(nodeId(b), 'blocks')
-  for (const s of list(data.supersedes)) add(nodeId(s), 'supersedes')
-  for (const g of [...list(data.goal), ...list(data.goals)]) add(nodeId(g, 'goal'), 'serves')
-  for (const p of list(data.pr)) add(prNode(p), 'built_by')
+  for (const p of ids(data.parent)) add(nodeId(p), 'parent')
+  for (const b of ids(data.blocks)) add(nodeId(b), 'blocks')
+  for (const s of ids(data.supersedes)) add(nodeId(s), 'supersedes')
+  for (const g of [...ids(data.goal), ...ids(data.goals)]) add(nodeId(g, 'goal'), 'serves')
+  for (const p of ids(data.pr)) add(prNode(p), 'built_by')
   if (typeof data.pass === 'string' && data.pass.trim()) add(nodeId(data.pass, 'record'), 'posted_in')
   if (typeof data.record === 'string' && data.record.trim()) add(nodeId(data.record, 'record'), 'cites')
   for (const f of PROSE_FIELDS) for (const n of mentionsIn(data[f])) add(n, 'cites')
@@ -116,19 +127,22 @@ export function edgesOfTicket(id: string, basis: unknown, goal?: string, text: {
 
 /**
  * The edges a store record implies, so a BAR's lineage is walkable: its `parent` (the quest it belongs to), the records
- * its `provenance` names (`source`, `unpacking`, `inherits`, `parent`), any `links: [{to, kind}]`, and the records,
- * live games and tickets its body names.
+ * it inherits (top-level, provenance, JSON body or "Inherit ..." prose; see inheritsOf), the records its `provenance`
+ * names as `source`, `unpacking` or `parent`, the vibeulons its provenance lists (each minted_by this record, and
+ * bought the work it paid for), any `links: [{to, kind}]`, and the records, live games and tickets its body names.
+ * Inherits are candidates: the write path keeps only those that exist as records (keepExistingRecords).
  */
 export function edgesOfRecord(docId: string, data: Record<string, unknown>): Edge[] {
   const from = nodeId(docId, 'record')
   const out: Edge[] = []
   const add = (to: string | null, kind: EdgeKind) => { if (to && to !== from) out.push({ from, to, kind }) }
-  for (const p of list(data.parent)) add(nodeId(p, 'record'), 'parent')
+  for (const p of ids(data.parent)) add(nodeId(p, 'record'), 'parent')
   const prov = (data.provenance ?? {}) as Record<string, unknown>
   if (prov && typeof prov === 'object') {
-    for (const k of ['source', 'unpacking', 'inherits', 'parent']) for (const v of list(prov[k]))
+    for (const k of ['source', 'unpacking', 'parent']) for (const v of list(prov[k]))
       if (/^[a-z0-9][\w.-]*-[\w.-]*[\w]$/i.test(v) && !/^[0-9a-f]{32,}$/i.test(v)) add(nodeId(v, 'record'), 'cites')
   }
+  for (const id of inheritsOf(docId, data)) add(nodeId(id, 'record'), 'inherits')
   if (typeof data.campaign === 'string' && data.campaign.trim()) add(nodeId(data.campaign, 'record'), 'serves')
   for (const f of PROSE_FIELDS) for (const n of mentionsIn(data[f])) add(n, 'cites')
   if (Array.isArray(data.links)) {
@@ -137,8 +151,13 @@ export function edgesOfRecord(docId: string, data: Record<string, unknown>): Edg
       if (typeof o.to === 'string' && o.to.trim() && isKind(o.kind)) add(o.kind === 'built_by' ? prNode(o.to) : nodeId(o.to, 'record'), o.kind)
     }
   }
+  for (const v of vibeulonsOf(data)) {
+    const vib = nodeId(v.id, 'vibeulon')
+    out.push({ from: vib, to: from, kind: 'minted_by' })
+    if (v.bought) out.push({ from: vib, to: nodeId(v.bought), kind: 'bought' })
+  }
   const seen = new Set<string>()
-  return out.filter(e => { const k = `${e.to}|${e.kind}`; return seen.has(k) ? false : (seen.add(k), true) })
+  return out.filter(e => { const k = `${e.from}|${e.to}|${e.kind}`; return seen.has(k) ? false : (seen.add(k), true) })
 }
 
 /** Whether a node still needs work: true, false, or null when the store cannot say (a pull request, a record). */
