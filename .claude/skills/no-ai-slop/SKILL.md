@@ -21,6 +21,13 @@ line keeps it vague. The rule, his words and worked examples: `concrete-referent
 `python3 scripts/copy-scan.py --ask <file>`; `scripts/copy-scan.py` fails `scripts/local/check.sh` on the gestures it can
 catch.
 
+## Then: the village voice
+
+Every game surface talks like the Patreon village walk (Wendell, 2026-12-08: "we need to make all the game surfaces
+conform to this rule"). A guide is a person with a job, a mechanic comes out of a character's mouth, and a quest is a
+small act in the player's real day with a number in it. The seven moves, with before/after pairs: `village-voice.md`
+beside this file.
+
 ## Before drafting: run the voice packet
 
 `python3 scripts/voice-packet.py <screen>` (screen ids: `--list`, from `content/voice/screens.yaml`) prints the words that

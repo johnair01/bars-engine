@@ -10,7 +10,7 @@ import { givenToken, tokenMatches } from '@/lib/council/token'
  * explicit lane too, never in DEFAULT_LANES, and only its own environment pulls its tickets. COUNCIL_MENU_TOKEN (the council's own
  * sessions) may act in any lane but Freebuff, and push tickets.
  */
-export const LANES = ['claude', 'freebuff', 'deepai', 'zo', 'calrunian'] as const
+export const LANES = ['claude', 'freebuff', 'deepai', 'zo', 'calrunian', 'chatgpt'] as const
 export type Lane = (typeof LANES)[number]
 /**
  * The Calrunian lane (Wendell, 2026-11-21): the always-on box's local-model workers pull from it. It has no token of
@@ -27,6 +27,8 @@ export const CALRUNIAN_LANE = 'calrunian'
  * lease (`FREEBB_LEASE_MS`). What it does not pull waits for it rather than being taken by a lane that cannot work it.
  */
 export const FREEBB_LANE = 'freebuff'
+/** Interactive ChatGPT sessions are explicit-only; never automatic overflow. */
+export const CHATGPT_LANE = 'chatgpt'
 /**
  * Where his answers go by themselves (`wq-who-routes`): Claude first, then the shortest deck under the ceiling. Freebuff
  * left this order on 2026-12-02 with the paragraph above: work can only be done there while Freebuff is open, so a save
@@ -96,6 +98,7 @@ export function councilCaller(req: NextRequest): boolean {
  * ticket to another lane is the way out, or the Freebuff environment pulls it itself.
  */
 export function lanePullRefusal(lane: string, who: 'council' | 'lane'): string | null {
+  if (lane === CHATGPT_LANE && who !== 'lane') return 'ChatGPT requires its own authenticated lane identity.'
   if (lane !== FREEBB_LANE || who === 'lane') return null
   return `The ${FREEBB_LANE} lane is pulled only from Freebuff itself: its work can be done only while that environment `
     + 'is open, so a council-token session cannot pull its tickets. Steer the ticket to another lane, or leave it for the '
@@ -109,9 +112,28 @@ export function cleanLanes(v: unknown): Lane[] {
   return out.length ? out : [...DEFAULT_LANES]
 }
 
-/** The first lane in the ticket's order whose lamp is lit, or the last one when every lamp is out. */
-export function firstLitLane(lanes: string[], dry: Set<string>): string {
-  return lanes.find(l => !dry.has(l)) ?? lanes[lanes.length - 1]
+/**
+ * Lanes a poster named on purpose (post_ticket / POST /api/work/tickets `lanes`). Unlike `cleanLanes`, nothing is
+ * dropped or swapped in silence: an unknown lane name is refused with the names that exist, and an omitted or empty
+ * list is "not explicit" so automatic routing may still apply (2026-12-08: Character Studio 006B asked for ["claude"]
+ * and was placed in deepai by the ceiling overflow).
+ */
+export function parseExplicitLanes(v: unknown):
+  { ok: true; lanes: Lane[]; explicit: boolean } | { ok: false; error: string } {
+  if (v === undefined || v === null || (Array.isArray(v) && v.length === 0)) return { ok: true, lanes: [...DEFAULT_LANES], explicit: false }
+  if (!Array.isArray(v)) return { ok: false, error: `lanes must be a list of lane names. Lanes that exist: ${LANES.join(', ')}.` }
+  const bad = v.filter(l => !isLane(l))
+  if (bad.length) return { ok: false, error: `Unknown lane ${bad.map(b => JSON.stringify(b)).join(', ')}. Lanes that exist: ${LANES.join(', ')}. Omit lanes for automatic routing.` }
+  return { ok: true, lanes: cleanLanes(v), explicit: true }
+}
+
+/**
+ * The first lane in the ticket's order whose lamp is lit, or undefined when every lamp is out. It used to return the
+ * last lane whatever its lamp, which is how an exhausted lane received work (dispatch-admission-root-cause-001): a
+ * ticket with no eligible route is now held with a reason instead of being placed in a dark lane.
+ */
+export function firstLitLane(lanes: string[], dry: Set<string>): string | undefined {
+  return lanes.find(l => !dry.has(l))
 }
 
 /**
@@ -166,6 +188,7 @@ export interface Route {
  */
 export function routeLane(
   lanes: string[], lit: Set<string>, depth: Record<string, number>, ceiling = DECK_CEILING, kind: TicketKind = 'build',
+  explicit = false,
 ): Route | null {
   const barred = kindBars(kind)
   if (barred.length) {
@@ -174,15 +197,21 @@ export function routeLane(
     if (!lanes.length) lanes = ['claude']
     lit = new Set([...lit].filter(l => !barred.includes(l)))
   }
-  const solo = lanes.length === 1 && (lanes[0] === 'zo' || lanes[0] === CALRUNIAN_LANE || lanes[0] === FREEBB_LANE)
-  const order = solo ? lanes : lanes.filter(l => l !== 'zo' && l !== FREEBB_LANE)
+  const solo = lanes.length === 1 && (lanes[0] === 'zo' || lanes[0] === CALRUNIAN_LANE || lanes[0] === FREEBB_LANE || lanes[0] === CHATGPT_LANE)
+  const order = solo ? lanes : lanes.filter(l => l !== 'zo' && l !== FREEBB_LANE && l !== CHATGPT_LANE)
   if (!order.length) return null
+  // A poster who named the lanes gets one of them: the ceiling overflow below is for automatic routing only. A full
+  // named lane still takes the ticket (its deck is the poster's call); only a dark lamp sends it to the next named lane.
+  if (explicit) {
+    const named = order.find(l => lit.has(l))
+    return named ? { lane: named, reason: 'order' } : null
+  }
   const room = order.find(l => lit.has(l) && (depth[l] ?? 0) < ceiling)
   if (room) return { lane: room, reason: 'order' }
   // His words: when no lane in the order is under the ceiling, the lit lane with the smallest deck takes it.
   // That pool is every lane, not the order, which is how a maker outside DEFAULT_LANES receives work at all.
   const pool = solo ? order : [...new Set([...order, ...LANES])].filter(l =>
-    order.includes(l) || (l !== 'zo' && l !== CALRUNIAN_LANE && l !== FREEBB_LANE))
+    order.includes(l) || (l !== 'zo' && l !== CALRUNIAN_LANE && l !== FREEBB_LANE && l !== CHATGPT_LANE))
   const open = pool.filter(l => lit.has(l))
   if (!open.length) return null
   const byDepth = [...open].sort((a, b) => (depth[a] ?? 0) - (depth[b] ?? 0) || pool.indexOf(a) - pool.indexOf(b))

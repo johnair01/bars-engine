@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 vi.mock('@/lib/board/owner', () => ({ isBoardOwner: vi.fn(async () => true) }))
 vi.mock('@/lib/auth', () => ({ getCurrentPlayer: vi.fn(async () => null) }))
+// No newest save number here, so boardData builds fresh every call (its reuse has its own test).
+vi.mock('@/lib/db', () => ({ db: { boardSave: { aggregate: vi.fn(async () => { throw new Error('no db') }) } } }))
 vi.mock('@/lib/board/store', () => ({ latestDocs: vi.fn(async () => ({})) }))
 
 import { GET } from '../route'

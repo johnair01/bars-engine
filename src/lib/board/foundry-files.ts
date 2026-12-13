@@ -13,7 +13,8 @@ import { latestDoc } from './store'
 export const MAX_FOUNDRY_CHUNK_BYTES = MAX_FOUNDRY_SOURCE_BYTES
 export const MAX_FOUNDRY_FILE_BYTES = 32 * 1024 * 1024
 export const MAX_FOUNDRY_CHUNKS = 16
-const FILE_TYPES = new Set(['application/zip', 'model/gltf-binary', 'application/json', 'application/pdf', 'application/octet-stream'])
+const FILE_TYPES = new Set(['application/zip', 'model/gltf-binary', 'application/json', 'application/pdf', 'application/octet-stream',
+  'image/png', 'image/jpeg', 'image/gif', 'image/webp'])
 const SHA = /^[a-f0-9]{64}$/
 
 export async function storeFoundryChunk(bytes: Buffer, expectedSha = '') {
@@ -82,7 +83,10 @@ export async function finalizeFoundryFile(input: Record<string, unknown>) {
   const fileId = `foundry-file-${createHash('sha256').update(canonical(data)).digest('hex')}`
   const result = await sessionWrite(db, [{ collection: 'records', docId: fileId, data }])
   if (result.refused.length) throw new Error(result.refused.join(' '))
-  return { fileId, ...data, verified: true, associationAlreadyStored: result.same > 0 }
+  // A picture says how to see it, so the next lane does not guess which tool takes this ID.
+  const picture = type.startsWith('image/') || /\.(png|jpe?g|gif|webp)$/i.test(name)
+  return { fileId, ...data, verified: true, associationAlreadyStored: result.same > 0,
+    read: picture ? { tool: 'read_picture', args: { id: fileId } } : { tool: 'foundry_file_read', args: { fileId, part: 0 } } }
 }
 
 export async function foundryFileRecord(fileId: string) {

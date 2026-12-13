@@ -62,7 +62,7 @@ if [ "${FORCE_CHECK:-0}" != "1" ]; then
   changed="$({ [ -n "$base" ] && git diff --name-only "$base"; git diff --name-only HEAD; git ls-files --others --exclude-standard; } 2>/dev/null | sort -u)"
   if [ -n "$base" ] && printf '%s\n' "$changed" | bash scripts/local/skip-class.sh; then
     echo "docs-only change: lint, tsc, vitest and the build do not read it. Running the copy and voice scans only (FORCE_CHECK=1 runs everything)."
-    python3 scripts/copy-scan.py --strict && python3 scripts/copy-scan.py --lexicon >/dev/null && python3 -m unittest tests/test_voice_gate.py && { echo "All local checks passed (docs-only)."; exit 0; }
+    python3 scripts/copy-scan.py --strict && python3 scripts/copy-scan.py --lexicon >/dev/null && python3 -m unittest tests/test_voice_gate.py tests/test_copy_scan_live.py && { echo "All local checks passed (docs-only)."; exit 0; }
     echo "FAILED: copy or voice scan"; exit 1
   fi
 fi
@@ -104,7 +104,7 @@ python3 scripts/copy-scan.py --strict || { echo "FAILED: rewrite the line (.clau
 # struck word, and a line Wendell already rewrote all fail. A new coinage only warns. Known debt: scripts/voice-gate.baseline.
 echo; echo "── copy-scan --lexicon ──"
 python3 scripts/copy-scan.py --lexicon || { echo "FAILED: say what the word names on that screen first, or use a plain word (python3 scripts/voice-packet.py <screen>)"; failed+=("copy-scan-lexicon"); }
-python3 -m unittest tests/test_voice_gate.py || failed+=("voice-gate-tests")
+python3 -m unittest tests/test_voice_gate.py tests/test_copy_scan_live.py || failed+=("voice-gate-tests")
 if look_touched; then step look node scripts/local/look-check.mjs; else echo; echo "── look ── (skipped: no change under public/between or public/calrunia; LOOK_CHECK=1 forces it)"; fi
 if [ "${1:-}" = "--build" ]; then
   step build env NODE_OPTIONS="$BUILD_NODE_OPTIONS" $DEV run -- npm run build

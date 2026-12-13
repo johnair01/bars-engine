@@ -37,6 +37,11 @@ describe('POST /api/work/:id/steer', () => {
     expect((await call({}, { lane: 'hold' })).status).toBe(200)
     expect(m.rows[0].state).toBe('held')
   })
+  it('steers to calrunian as its only lane', async () => {
+    m.rows[0].lanes = ['claude', 'freebuff']
+    expect((await call({ authorization: 'Bearer key' }, { lane: 'calrunian' })).status).toBe(200)
+    expect(m.rows[0]).toMatchObject({ lane: 'calrunian', lanes: ['calrunian'] })
+  })
   it('answers 409 for a claimed ticket and 400 for a bad lane', async () => {
     m.owner = true
     expect((await call({}, { lane: 'mars' })).status).toBe(400)

@@ -30,33 +30,51 @@ import { executionGrant, executionTool } from '@/lib/work/execution-access'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
 import { oauthConfigured, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
+import { getContract, listApplicableMoves, getFixture } from '@/lib/cultivation/contract/gateway'
 import { createHash } from 'node:crypto'
 import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
 import { closeTicket, steerTicket } from '@/lib/work/queue'
 import { postChatTicket } from '@/lib/work/chat-ticket'
+import { contractGaps, contractLine, contractOf } from '@/lib/work/contract'
+import { readOntologyRecord } from '@/lib/board/ontology-records'
+import { authorStamp } from '@/lib/board/author'
+import { edgesOfRow } from '@/lib/board/edges'
+import { isLook } from '@/lib/board/session-write'
+import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours, writeEdges } from '@/lib/board/edges-db'
+import { liveBuiltBy } from '@/lib/board/edges'
+import { chargeDryRun, chargeOfNode, lookRecordDryRun } from '@/lib/board/charge-db'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
-import { findDocs, findResearch, latestDoc, listResearchReferences } from '@/lib/board/store'
+import { findDocs, findDocsPage, findResearch, headsAudit, latestDoc, latestSource, listResearchFiles, listResearchReferences } from '@/lib/board/store'
 import type { DocMatch } from '@/lib/board/find-docs'
 import { FoundryInputError, MAX_FOUNDRY_SOURCE_BYTES, MODEL_TYPE, publishFoundryEvidence, verifiedReference }
   from '@/lib/board/foundry-images'
 import { readFoundryAttachment } from '@/lib/board/foundry-attachments'
 import { decodePicture, valueAt } from '@/lib/board/pictures'
 import { checkVisible, listOpen, readAnswers } from '@/lib/board/mcp-reads'
+import { carryForwardNote, impliedPredecessors, inheritRecordLinks, lookStrand, normaliseSupersedes, recordsServed, type Predecessor } from '@/lib/board/look-lineage'
 import { closeRead, closeSay } from '@/lib/close/chat'
 import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, readLookResource, showLook, type AppResult }
   from '@/lib/board/look-app/look'
-import { isText, listLiveFiles, livePathError, liveUrl, putLiveFile, readLiveFile, removeLiveFile, revertLiveFile, type PutResult } from '@/lib/live/store'
-import { MAX_PICTURE_BYTES, listPictures, liftInlinePictures, readPictureBytes, shaFromUrl, storePicture, type StoredPicture }
+import {
+  isKitText, isText, kitPathError, listKitFiles, listLiveFiles, livePathError, liveUrl, putKitFile, putLiveFile, readKitFile, readLiveFile,
+  removeKitFile, removeLiveFile, revertKitFile, revertLiveFile, type KitPutResult, type PutResult,
+} from '@/lib/live/store'
+import { MAX_PICTURE_BYTES, listPictures, liftInlinePictures, readPictureBytes, sha256Of, shaFromUrl, storePicture, type StoredPicture }
   from '@/lib/board/picture-store'
+import { referencePictureBytes, ReferenceReadError, resolveReference, viewablePicture } from '@/lib/board/reference-resolver'
 import { listSkills, readSkillFile, skillEntry, parseSkillUri, SERVED } from '@/lib/mcp/skills'
 import { bookQuests, listBooks } from '@/lib/mcp/book-quests'
+import { bookManifest, bookRead } from '@/lib/mcp/book-read'
 import {
   assetBrief, canonBlock, evaluateMechanic, faceLens, nextLines, ontologyProfile, pipelineNext, pipelineStatus,
   readLoop, refusalLines, statusLines, verifyRound,
 } from '@/lib/board/pipeline'
+import { ATLAS_IDS_MAX } from '@/lib/board/ontology-seal'
 import { callSpriteTool, SPRITE_TOOLS } from '@/lib/wa/sprite-tools'
 import { callFoundryTool, FOUNDRY_TOOLS } from '@/lib/mcp/foundry-tools'
 import { callFoundryFileTool, FOUNDRY_FILE_TOOLS } from '@/lib/mcp/foundry-file-tools'
+import { ASSET_FOUNDRY_TOOLS, callAssetFoundryTool, resolveAssetAnswer } from '@/lib/mcp/asset-foundry-tools'
+import { LEDGER_MCP_TOOLS, callLedgerMcpTool } from '@/lib/mcp/ledger-tools'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -134,7 +152,10 @@ const TOOLS = [
     title: 'Post Council Board rows',
     description: 'Post rows to the Council Board, one document per row, lifting any inline picture to a stored link. '
       + 'The board shows them at its next load, and no pull request carries them. A row that fails the row rule or the '
-      + 'picture gate is refused with its reason.',
+      + 'picture gate is refused with its reason. A look replaces older looks by `supersedes`: a list of row ids (the old '
+      + '`replaces` is read as the same thing). A look with no `supersedes` replaces the open looks of its strand (`<stem>-look-N`, '
+      + 'lower N); `supersedes: []` posts a parallel look. The answer names each replaced look, his answer and note on it, and '
+      + 'what to carry into the new look: carry them before you stop.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -284,6 +305,7 @@ const TOOLS = [
         kind: { type: 'string', description: 'Only documents of this kind, e.g. `research`.' },
         status: { type: 'string', description: 'Only documents with this status, e.g. `draft`.' },
         limit: { type: 'integer', minimum: 1, maximum: 100, description: 'Most hits to answer; 20 unless given.' },
+        audit: { type: 'boolean', description: 'Also answer headsAudit: board_doc_heads rows against distinct documents in board_saves (missingHeads and orphanHeads should be 0).' },
       },
     },
     annotations: { readOnlyHint: true },
@@ -314,18 +336,35 @@ const TOOLS = [
   {
     name: 'read_picture',
     title: 'See a board picture',
-    description: 'Answer one stored picture as image content, by its sha256 or by the row and field that names it, so a '
-      + 'client can look at the frame instead of trusting a link.',
+    description: 'Answer one stored picture as image content, so a client can look at the frame instead of trusting a '
+      + 'link. Give `id` alone: any picture ID the store hands out (foundry-image-, foundry-file- or a board stills URL or '
+      + 'sha). A picture over 3 MB comes back as a smaller WebP view with a note naming the original hash. The older forms, '
+      + 'a sha256, or a row and field, still work. resolve_reference says what an ID is before you read it.',
     inputSchema: {
       type: 'object',
       properties: {
-        namespace: { type: 'string', enum: ['stills', 'private-reference'], description: 'Use private-reference for a Foundry receipt hash.' },
-        sha: { type: 'string', description: 'The sha256, or the board URL that names it.' },
-        docId: { type: 'string', description: 'A row or step ID, or the visual reference ID when namespace is private-reference.' },
+        id: { type: 'string', description: 'Any picture ID: foundry-image-..., foundry-file-..., a stills URL or a still sha256.' },
+        namespace: { type: 'string', enum: ['stills', 'private-reference'], description: 'Optional. Use private-reference for a Foundry receipt hash.' },
+        sha: { type: 'string', description: 'The sha256, or the board URL that names it. Optional with a foundry ID.' },
+        docId: { type: 'string', description: 'A row or step ID, or a foundry-image- or foundry-file- ID.' },
         field: { type: 'string', description: 'The field that holds it, e.g. `still`.' },
         collection: { type: 'string', description: '`rows` unless given.' },
         type: { type: 'string', description: 'The mime type, when the store does not hold one.' },
       },
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'resolve_reference',
+    title: 'Say what a picture or file ID names',
+    description: 'Take any ID or link the store hands out (foundry-image-, foundry-model-, foundry-file-, a board stills '
+      + 'URL or sha256) and answer what it is: kind, title, research, hash, type, size, whether it is a picture, the '
+      + 'links that reach it (public, owner download, Drive) and the exact tool call that answers its bytes. Use it '
+      + 'before a handoff names a file, and whenever a read is refused.',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string', description: 'The ID or link to resolve.' } },
+      required: ['id'],
     },
     annotations: { readOnlyHint: true },
   },
@@ -375,10 +414,30 @@ const TOOLS = [
     name: 'list_tickets',
     title: 'List work tickets',
     description: 'List the work tickets the lanes hold (newest first, up to 100), so a client can find the id to steer. '
-      + 'Filter by `lane` (claude, freebuff, deepai) and `state` (ready, claimed, held, done, failed).',
+      + 'Filter by `lane` (claude, freebuff, deepai) and `state` (ready, claimed, held, done, failed), and by `query`, '
+      + 'words every title must hold. When more match, `next` is the cursor to pass for the next page. read_ticket '
+      + 'answers one ticket whole.',
     inputSchema: {
       type: 'object',
-      properties: { lane: { type: 'string' }, state: { type: 'string' } },
+      properties: {
+        lane: { type: 'string' }, state: { type: 'string' },
+        query: { type: 'string', description: 'Words the title must hold, case ignored, e.g. `rain bell`.' },
+        cursor: { type: 'string', description: 'The `next` a previous page answered.' },
+        limit: { type: 'integer', minimum: 1, maximum: 100 },
+      },
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'worker_health',
+    title: 'Worker health per lane',
+    description: 'Read-only. For each lane: heartbeat freshness, the host\'s reported disk, inodes and memory, worker occupancy, '
+      + 'queue depth, and typed reasons it cannot take work. Unknown, stale and unavailable are never read as healthy. '
+      + 'Pass `lane` and `equivalent` (lanes with the same capabilities and authorization) for a routing preflight that '
+      + 'offers, and never applies, an alternative lane.',
+    inputSchema: {
+      type: 'object',
+      properties: { lane: { type: 'string' }, equivalent: { type: 'array', items: { type: 'string' } }, attempts: { type: 'number' } },
     },
     annotations: { readOnlyHint: true },
   },
@@ -492,11 +551,14 @@ const TOOLS = [
   {
     name: 'canon_lookup',
     title: 'One canon block',
-    description: 'Answer one canon/mechanics file or one rule in canon/play-canon.md: its rule, the words he is quoted '
-      + 'saying, the ask that remains, and the file:line it came from.',
+    description: 'Answer one canon/mechanics file, one rule in canon/play-canon.md, or one Gameplay Atlas entry by id: its '
+      + 'rule, the words he is quoted saying, the ask that remains, the file:line it came from, the sha the store holds for '
+      + 'that file and the commit it was pushed from (self-attested). Several atlas ids (up to 10) separated by commas '
+      + 'answer as `blocks`, with the ones not found in `missing`. A file the store lacks is named, never answered as '
+      + '"no such rule". The whole atlas is never sent.',
     inputSchema: {
       type: 'object',
-      properties: { name: { type: 'string', description: '`lading-seal`, or a rule\'s title, e.g. `Hard magic`.' } },
+      properties: { name: { type: 'string', description: '`lading-seal`, a rule\'s title (e.g. `Hard magic`), an atlas id (e.g. `allocation-area-majority`), or up to 10 ids or mechanic names separated by commas.' } },
       required: ['name'],
     },
     annotations: { readOnlyHint: true },
@@ -505,13 +567,13 @@ const TOOLS = [
     name: 'steer_ticket',
     title: 'Steer a ticket to another lane',
     description: 'The same move as the harbour page\'s lantern drag (POST /api/work/:id/steer), written to the store at '
-      + 'once: send a ready or held ticket to the lane `lane` (claude, freebuff, deepai), or pass `hold` to hold it back. '
+      + 'once: send a ready or held ticket to the lane `lane` (claude, freebuff, deepai, zo, calrunian), or pass `hold` to hold it back. '
       + 'A claimed ticket is its crew\'s and is refused, and so is a lane whose lamp is out: hold the ticket or send it '
       + 'to a lit lane.',
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' },
-        lane: { type: 'string', description: 'claude, freebuff, deepai, or hold.' } },
+        lane: { type: 'string', description: 'claude, freebuff, deepai, zo, calrunian, or hold. A steer to calrunian makes it the ticket\'s only lane.' } },
       required: ['id', 'lane'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -616,7 +678,8 @@ const TOOLS = [
     description: 'Write one work ticket, state ready, from a ruling Wendell gave in a chat or thread instead of on a board '
       + 'row. It is the record an answered row writes, with basis chat and his words, the source and the time kept on it. '
       + 'It shows with the other tickets (list_tickets, the harbour) and steer_ticket moves or holds it. A ticket with no '
-      + 'ruling or no source is refused, and so is a second one with the same ruling, source and title.',
+      + 'ruling or no source is refused, and so is a second one with the same ruling, source and title. Give repo, files and '
+      + 'done so every lane can work it; a ticket without them stays out of the Freebuff and DeepAI lanes.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -627,10 +690,109 @@ const TOOLS = [
         at: { type: 'string', description: 'When he said it, ISO 8601. Defaults to now.' },
         lanes: { type: 'array', items: { type: 'string' }, description: 'The lanes in order; default claude (Freebuff takes work only by a steer).' },
         by: { type: 'string', description: 'The session posting it.' },
+        manifest: { type: 'array', description: 'Optional inheritance manifest: the existing artifacts the receiving worker must resolve before it works. Each {ref: records/<id>, digest: 64 hex, profile: record-json-v1 | body-utf8-v1, maxBytes, required, scope: [receiving worker names]}. Bound to the ticket with its digest in basis.manifestDigest; the worker resolves and receipts it.', items: { type: 'object' } },
+        undertaking: { type: 'string', description: 'With a manifest: the undertaking it belongs to (name and parent ticket id).' },
+        repo: { type: 'string', description: 'The repo a lane works in, owner/name, e.g. `johnair01/bars-engine`.' },
+        files: { type: 'array', items: { type: 'string' }, description: 'The paths a lane may change.' },
+        done: { type: 'string', description: 'One sentence a check can test, saying when the work is done.' },
+        goal: { type: 'string', description: 'The goal it serves, a LensGoal id such as `career-q1`.' },
       },
       required: ['title', 'brief', 'ruling', 'source'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
+    name: 'graph_neighbors',
+    title: 'What a node links to',
+    description: 'Answer the live links of one node: what it names (out) and what names it (in). A node is typed: '
+      + '`row:<id>` (a bare id reads as a row), `ticket:<id>`, `goal:<id>`, `record:<id>`, `vibeulon:<id>`, `pr:owner/repo#n`. '
+      + 'Kinds: blocks, serves, supersedes, answers, built_by, parent, posted_in, cites, inherits (record to the record it '
+      + 'inherits), minted_by (vibeulon to the BAR that minted it) and bought (vibeulon to the work it bought). Rows make '
+      + 'links from their `parent`, `blocks`, `supersedes`, `goal`, `pr`, `pass` and `links: [{to, kind}]` fields when '
+      + 'posted. A `record:` node also answers `charge`: whether it counts as a BAR, the charge in its provenance and its '
+      + 'vibeulons.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        node: { type: 'string', description: 'e.g. `fnl-look-2`, `ticket:cmw...`, `goal:career-q1`.' },
+        direction: { type: 'string', enum: ['out', 'in', 'both'] },
+        kind: { type: 'string' },
+        limit: { type: 'integer', minimum: 1, maximum: 100 },
+      },
+      required: ['node'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'frontier',
+    title: 'What blocks a goal',
+    description: 'Answer the open work that serves one of his goals or blocks something that does, ranked by how many '
+      + 'open things each one unblocks, with its title and the ticket working it. Give `goal` as a LensGoal id or stable '
+      + 'key; with no goal, answer his active goals so you can pick one. Restock and the morning goal pass read this '
+      + 'before searching.',
+    inputSchema: {
+      type: 'object',
+      properties: { goal: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 40 } },
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'graph_backfill',
+    title: 'Write the links the store already implies',
+    description: 'Write the links the store already implies, one pass per call so each fits the 60 s limit. `pass` is '
+      + '"docs" (rows and records, the default), "tickets" or "live" (live games built by a record). Run each pass with no '
+      + '`after`, then again with the `next` it answers as `after`, until next is null; then run the next pass. `take` sizes '
+      + 'a page (docs 300, tickets and live 500 by default). A second run adds nothing.',
+    inputSchema: { type: 'object', properties: {
+      pass: { type: 'string', enum: ['docs', 'tickets', 'live'] }, after: { type: 'string' }, take: { type: 'integer', minimum: 1, maximum: 1000 } } },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'look_record_dry_run',
+    title: 'Which record each old look serves (dry run)',
+    description: 'Read every look row and propose, for each look that names no record, the research record (the BAR) it '
+      + 'serves: from its own `record` field, a `record:<id>` its prose mentions, or a record another look of its strand '
+      + 'serves. Only records that exist are proposed. Writes nothing; Wendell or a steward approves the list first.',
+    inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 5000 } } },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'bar_charge_dry_run',
+    title: 'Propose charges for a strand of BARs',
+    description: 'Dry run, writes nothing. For a strand of research records (the root and every record that inherits it), '
+      + 'answer what a reading agent would write into each record\'s provenance: a simulated Emotional Alchemy vector in '
+      + '`provenance.charge` (a record counts as a BAR once it holds one), one unvested vibeulon, and the `inherits` links '
+      + 'the graph would hold (only to ids that exist as records). A simulated charge gives no vibeulon value until a human '
+      + 'reports satisfaction with the work. Wendell or a steward approves the list before anything is written.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        root: { type: 'string', description: 'The strand\'s root record id, e.g. `aesthetic-bar-ontology-001`.' },
+        agent: { type: 'string', description: 'Who is reading, as the charge will name its reporter.' },
+        limit: { type: 'integer', minimum: 1, maximum: 500 },
+      },
+      required: ['root'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'read_ticket',
+    title: 'Read one ticket whole',
+    description: 'Answer one ticket as the lanes hold it: title, state, lane, its brief, its result, its basis (the rows it '
+      + 'answers, steered, hold, bounce, concept, quest, needs, look, draft and his ruling where a chat ticket keeps one), '
+      + 'its contract and what that lacks, and the links it makes in the graph. Use it before working, steering or '
+      + 'closing a ticket whose title alone does not say what it asks.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'The ticket id from list_tickets.' } }, required: ['id'] },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'ticket_check',
+    title: 'What a ticket lacks',
+    description: 'Answer a ticket\'s contract (repo, files a lane may change, what done looks like, the goal it serves), '
+      + 'what it lacks, and which lanes may take it meanwhile. Fill a gap by posting the missing lines in its brief or '
+      + 'steering it to a lane that can finish it.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'The ticket id from list_tickets.' } }, required: ['id'] },
+    annotations: { readOnlyHint: true },
   },
   {
     name: 'close_read',
@@ -649,11 +811,23 @@ const TOOLS = [
   {
     name: 'ontology_profile',
     title: 'What a task kind loads',
-    description: 'Answer a load profile from ontology/manifest.yaml and the eleven design-ontology fields the stage owes.',
+    description: 'Answer a load profile from ontology/manifest.yaml and the eleven design-ontology fields the stage owes. '
+      + 'Ask for the profile first: it answers an index (each file with the sha and size the store holds), the revision '
+      + '(repo and commit the council pushed from, self-attested) and a seal computed on each call: lit when every file '
+      + 'the revision lists is in the store at its listed sha, dark, with the paths named, when not. To read text, name '
+      + 'a file of the profile (or ontology/revision.json) as `path` and a `part`: one part is at most 16,384 bytes cut at '
+      + 'a line, answered as part n of m with the file\'s sha. `sha` pins an older stored object. A path outside the '
+      + 'profile is refused.',
     inputSchema: {
       type: 'object',
-      properties: { kind: { type: 'string', description: 'e.g. `game_design` or `council_deliberation`.' } },
-      required: ['kind'],
+      properties: {
+        kind: { type: 'string', description: 'e.g. `game_design` or `council_deliberation`.' },
+        path: { type: 'string', description: 'A file the profile loads, or ontology/revision.json; reads one part of it.' },
+        part: { type: 'integer', minimum: 1, description: 'Which part of the file, from 1; 1 unless given.' },
+        sha: { type: 'string', description: 'Pin the read to an older stored object by its sha256.' },
+        record: { type: 'string', description: 'The docId of an ontology record (kind `ontology`, filed with board/records_write.py from council/ontology/). Reads one part of it by `part`; `kind` is not needed.' },
+      },
+      required: [],
     },
     annotations: { readOnlyHint: true },
   },
@@ -682,6 +856,39 @@ const TOOLS = [
       properties: { strand: STRAND },
       required: ['strand'],
     },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'get_bar_cultivation_contract',
+    title: 'The shared BAR cultivation contract',
+    description: 'Answer the shared BAR cultivation contract: the six unpacking questions, the five elements with their '
+      + 'satisfied and dissatisfied names, the emotional logic of each, the six reservations, the operations (plant, tend, '
+      + 'choose a move, practice, confirm), the four outcomes and the fifteen moves. Read only; no player data.',
+    inputSchema: { type: 'object', properties: {} },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'list_applicable_bar_moves',
+    title: 'Moves for what a player feels and wants',
+    description: 'List the Emotional Alchemy moves that start in an element the player feels now and land in one they '
+      + 'want, in the contract\'s order, with each move\'s practice question, and name the wanted elements no single move reaches.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        current: { type: 'array', items: { type: 'string' }, description: 'Elements felt now, e.g. ["metal","water","fire"].' },
+        desired: { type: 'array', items: { type: 'string' }, description: 'Elements wanted, e.g. ["fire","wood"].' },
+        learned: { type: 'array', items: { type: 'string' }, description: 'Optional: only these move ids.' },
+      },
+      required: ['current', 'desired'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'get_cultivation_fixture',
+    title: 'The Workshop golden fixture',
+    description: 'Answer the sanitized Workshop fixture: its events from planting to the player\'s confirm, and the '
+      + 'public result for each of the four outcomes. Read only.',
+    inputSchema: { type: 'object', properties: {} },
     annotations: { readOnlyHint: true },
   },
   {
@@ -773,6 +980,84 @@ const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
+    name: 'put_kit_files',
+    title: 'Add to a game\'s kit',
+    description: 'Keep a game\'s source in its kit: the scripts, frames, maps and style files that build what put_live_files '
+      + 'serves, so another person or agent can extend the game. Kit files are never served at /live; only these tools '
+      + 'read them. Same paths and versions as live files, and a kit also takes py, ts, yaml, yml, toml, csv and sh. '
+      + 'A game\'s kit holds a GUIDE.md that says how to work on it: read that first.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        files: {
+          type: 'array',
+          minItems: 1,
+          maxItems: MAX_LIVE_FILES,
+          items: {
+            type: 'object',
+            properties: {
+              path: { type: 'string', description: '`<game>/<file>`, e.g. `sect-battle/dev/pix.py` or `sect-battle/frames/idle.png`.' },
+              text: { type: 'string', description: 'The file as text (py, html, js, json, md, yaml and the like).' },
+              base64: { type: 'string', description: 'The file as base64, for pictures, models and sound.' },
+            },
+            required: ['path'],
+          },
+        },
+        by: { type: 'string', description: 'Who changed it, e.g. `box:deepseek` or a thread name. Kept with the version.' },
+      },
+      required: ['files'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'list_kit_files',
+    title: 'List a game\'s kit',
+    description: 'List the games that have a kit, or one game\'s kit files with each sha, size, time and who changed it, '
+      + 'and the earlier versions of each. Start with the game\'s GUIDE.md.',
+    inputSchema: {
+      type: 'object',
+      properties: { game: { type: 'string', description: 'A game slug, e.g. `sect-battle`. Leave out for every game.' } },
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: 'read_kit_file',
+    title: 'Read a kit file',
+    description: 'Read one file from a game\'s kit: text for text files, base64 otherwise, with its sha.',
+    inputSchema: {
+      type: 'object',
+      properties: { path: { type: 'string', description: '`<game>/<file>`, e.g. `sect-battle/GUIDE.md`.' } },
+      required: ['path'],
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: 'revert_kit_file',
+    title: 'Revert a kit file',
+    description: 'Point a kit file back at one of its earlier versions (a sha list_kit_files shows under history).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: '`<game>/<file>`.' },
+        sha: { type: 'string', description: 'The earlier version\'s sha256.' },
+        by: { type: 'string', description: 'Who reverted it.' },
+      },
+      required: ['path', 'sha'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'remove_kit_file',
+    title: 'Remove a kit file',
+    description: 'Take a file out of a game\'s kit. Its versions stay, so revert_kit_file brings it back.',
+    inputSchema: {
+      type: 'object',
+      properties: { path: { type: 'string', description: '`<game>/<file>`.' } },
+      required: ['path'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
     name: 'list_books',
     title: 'List the library\'s books',
     description: 'Every book in the library (admin/books) with its id, slug, status and how many of its quests are draft, active (approved) or archived. Read only.',
@@ -795,6 +1080,153 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   {
+    name: 'book_manifest',
+    title: 'One book\'s edition and reading plan',
+    description: 'A book in Admin Books named by exact id or slug: which edition its stored text is (source-file SHA-256, page count, text SHA-256), whether that still holds, its table of contents and authoring sections, and how to read it all with book_read. Never returns the text. Pass expect_source_sha256 to check the edition against a known file. Read only.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        book: { type: 'string', description: 'The book\'s exact id or slug (list_books gives both).' },
+        expect_source_sha256: { type: 'string', description: 'Optional: the SHA-256 of the file you expect; the answer says whether it matches.' },
+      },
+      required: ['book'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'book_read',
+    title: 'Read a book\'s text in order',
+    description: 'One window of a book\'s stored text (Admin Books), at most 40,000 characters, named by the edition hash book_manifest gives. Read from offset 0 and pass back next.offset until next is null and reachedEndOfBook is true; the windows never overlap and never skip. Or read pages {from, to}. Each answer gives its range, pages, coverage and the chunk\'s SHA-256. A read of a different or changed edition is refused. Read only.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        book: { type: 'string', description: 'The book\'s exact id or slug.' },
+        edition: { type: 'string', description: 'The text SHA-256 from book_manifest (read.edition); the first 16 or more hex characters also work.' },
+        offset: { type: 'integer', minimum: 0, description: 'Where to start, in characters; 0 by default. Pass back next.offset to continue.' },
+        until: { type: 'integer', minimum: 0, description: 'Stop before this offset; the end of the book by default. Pass back next.until to continue.' },
+        pages: {
+          type: 'object',
+          description: 'Read whole PDF pages instead, 1-based and inclusive; with offset to continue inside them.',
+          properties: { from: { type: 'integer', minimum: 1 }, to: { type: 'integer', minimum: 1 } },
+          required: ['from'],
+        },
+        max_chars: { type: 'integer', minimum: 1, maximum: 40000, description: 'Most characters in this window; 12,000 by default.' },
+      },
+      required: ['book', 'edition'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'chatgpt_claim',
+    title: 'Claim a ticket as the ChatGPT lane',
+    description: 'Take the oldest ready ticket in the chatgpt lane, or the ticket named by ticketId, as this authenticated ChatGPT identity. Returns the claimId and fencingToken every later move must present. A second claim by the same principal returns its live claim instead of a duplicate. Refuses a council token, an unknown client, a dark lane and a ticket already claimed. Interactive and pull-only: nothing here runs unattended.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ticketId: { type: 'string', description: 'Optional: claim this ticket only, if it is ready in the chatgpt lane.' },
+        by: { type: 'string', description: 'Optional: a short note naming the conversation, kept as the claim note.' },
+      },
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'chatgpt_checkpoint',
+    title: 'Write a checkpoint on the held ticket',
+    description: 'Append one durable checkpoint to a claim held by this principal: what was done, the revision and the next step. The claimId, fencingToken and live lease must all hold. A checkpoint survives the conversation and is read back by chatgpt_context. Set private to keep it for this principal only.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ticketId: { type: 'string', description: 'The claimed ticket.' },
+        claimId: { type: 'string', description: 'The claimId chatgpt_claim returned.' },
+        fencingToken: { type: 'integer', description: 'The fencingToken chatgpt_claim returned.' },
+        summary: { type: 'string', description: 'What was done, in one or two sentences.' },
+        revision: { type: 'string', description: 'Optional: the commit or revision, 7 to 40 hex characters.' },
+        next: { type: 'string', description: 'Optional: the next executable step for a successor.' },
+        private: { type: 'boolean', description: 'true keeps this checkpoint out of another principal\'s context read.' },
+      },
+      required: ['ticketId', 'claimId', 'fencingToken', 'summary'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
+    name: 'chatgpt_context',
+    title: 'Read inherited lane context',
+    description: 'Read the durable context of a chatgpt ticket before claiming it: its checkpoints, last receipt, contract and any inheritance manifest. A checkpoint marked private is counted but returned only to the principal that wrote it. Read only.',
+    inputSchema: {
+      type: 'object',
+      properties: { ticketId: { type: 'string', description: 'The chatgpt ticket whose context to read.' } },
+      required: ['ticketId'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'chatgpt_renew',
+    title: 'Renew the ChatGPT claim lease',
+    description: 'Extend the lease on a claim this principal holds. An expired claim is refused, so renewal cannot revive a recovered ticket. Returns the new leaseUntil.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ticketId: { type: 'string' },
+        claimId: { type: 'string' },
+        fencingToken: { type: 'integer' },
+      },
+      required: ['ticketId', 'claimId', 'fencingToken'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'chatgpt_release',
+    title: 'Release the ChatGPT claim',
+    description: 'Give the claimed ticket back to the lane. The fence must hold. Checkpoints stay on the ticket for the next claimant. A release after three claims rests held, as the queue does for every lane.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ticketId: { type: 'string' },
+        claimId: { type: 'string' },
+        fencingToken: { type: 'integer' },
+        reason: { type: 'string', description: 'Optional: why it is released, kept as the ticket result.' },
+      },
+      required: ['ticketId', 'claimId', 'fencingToken'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
+    name: 'chatgpt_complete',
+    title: 'Complete the ticket with evidence',
+    description: 'Finish the claimed ticket. Evidence must name a revision, a summary and either commands with their exit status (all zero) or an https link. Writes a receipt naming the lane, principal, revision, commands and context digest. Repeating the same completion returns the same receipt and writes nothing. The fence must hold.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ticketId: { type: 'string' },
+        claimId: { type: 'string' },
+        fencingToken: { type: 'integer' },
+        evidence: {
+          type: 'object',
+          properties: {
+            revision: { type: 'string', description: 'The commit or revision, 7 to 40 hex characters.' },
+            summary: { type: 'string', description: 'What was done and what it shows.' },
+            commands: {
+              type: 'array',
+              items: { type: 'object', properties: { command: { type: 'string' }, exit: { type: 'integer' } }, required: ['command', 'exit'] },
+              description: 'The commands that ran and their exit status. Every one must be 0.',
+            },
+            url: { type: 'string', description: 'An https link to the evidence, when no command covers it.' },
+          },
+          required: ['revision', 'summary'],
+        },
+      },
+      required: ['ticketId', 'claimId', 'fencingToken', 'evidence'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'lane_availability',
+    title: 'Read lane availability and capacity',
+    description: 'Every lane with its lamp, deck, live claims and capacity, saying which lanes are interactive sessions and which are unattended workers. The chatgpt lane reports pull-only and its own-identity requirement; a closed session is never counted as a running worker. Read only.',
+    inputSchema: { type: 'object', properties: {} },
+    annotations: { readOnlyHint: true },
+  },
+  {
     name: 'whoami',
     title: 'Which board this key reaches',
     description: 'Name the board, the server, the deployment and the tools, so a client can prove its key works.',
@@ -805,6 +1237,8 @@ const TOOLS = [
   ...SPRITE_TOOLS,
   ...FOUNDRY_TOOLS,
   ...FOUNDRY_FILE_TOOLS,
+  ...ASSET_FOUNDRY_TOOLS,
+  ...LEDGER_MCP_TOOLS,
 ]
 
 type Principal = { via: 'council-token' } | { via: 'oauth'; playerId: string; clientId: string; scope: typeof SCOPE | typeof SCOPE_READ }
@@ -936,12 +1370,13 @@ async function unsealedPass(docId: string, data: Record<string, unknown>): Promi
   return null
 }
 
-async function postRows(args: Record<string, unknown>): Promise<ToolResult> {
+async function postRows(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const raw = args.docs
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_ROWS)
     return bad(`post_rows takes docs: one {docId, data} per row, at least one and at most ${MAX_ROWS}`)
   const writes: SessionDoc[] = []
   const pictures: StoredPicture[] = []
+  const lineage: Record<string, unknown>[] = []
   for (const entry of raw) {
     const doc = entry as Record<string, unknown> | null
     const docId = doc ? doc.docId : null
@@ -954,14 +1389,49 @@ async function postRows(args: Record<string, unknown>): Promise<ToolResult> {
     if (unsealed) return bad(unsealed)
     const offSkeleton = characterRigRefusal(docId, data as Record<string, unknown>)
     if (offSkeleton) return bad(offSkeleton)
-    const lifted = await liftInlinePictures(data, { maker: 'mcp' })
+    // Lineage (Wendell, 2026-12-07): `replaces` and a bare string become `supersedes`, the field the board folds on, and a
+    // look that names nothing replaces the open looks of its strand. Dry runs resolve it too, so the poster sees it first.
+    const norm = normaliseSupersedes(docId, data as Record<string, unknown>)
+    let rowData = norm.data
+    let via = norm.from.length ? `renamed ${norm.from.join(', ')} to supersedes` : ''
+    const strand = lookStrand(docId)
+    if (rowData.look === true && !('supersedes' in rowData) && strand) {
+      const sib = await findDocs('council', 'rows', { query: strand.stem, kind: 'questions', limit: 50 }).catch(() => [])
+      const ids = sib.map(h => h.docId)
+      const states = await readAnswers(ids)
+      const implied = impliedPredecessors(docId, rowData, ids, new Set(states.filter(s => s.state === 'open').map(s => s.id)))
+      if (implied.length) { rowData = { ...rowData, supersedes: implied }; via = `default: replaces the open looks of ${strand.stem}` }
+    }
+    const named = Array.isArray(rowData.supersedes) ? (rowData.supersedes as string[]) : []
+    if (named.length && isLook(docId, rowData)) {
+      const reads = await readAnswers(named.slice(0, 50))
+      const rows = await Promise.all(named.slice(0, 50).map(id => latestDoc('council', 'rows', id)))
+      const preds: Predecessor[] = reads.map((r, i) => ({ id: r.id, state: r.state, choice: r.choice, steer: r.steer, then: typeof (rows[i] as Record<string, unknown> | null)?.then === 'string' ? String((rows[i] as Record<string, unknown>).then) : undefined }))
+      // The BAR a look serves travels down its strand: a look naming no record takes its predecessors' records.
+      const bound = inheritRecordLinks(rowData, rows as (Record<string, unknown> | null)[])
+      rowData = bound.data
+      lineage.push({ id: docId, supersedes: named, ...(via ? { via } : {}), predecessors: preds,
+        ...(bound.copied.length ? { servesFromPredecessors: bound.copied } : {}),
+        ...(carryForwardNote(preds) ? { carry: carryForwardNote(preds) } : {}) })
+    }
+    const lifted = await liftInlinePictures(rowData, { maker: 'mcp' })
     if (lifted.error) return bad(`${docId}: ${lifted.error}`)
     pictures.push(...lifted.pictures)
     writes.push({ collection: 'rows', docId, mode: 'set', data: lifted.data })
   }
   const dry = args.dry === true
-  const result = await sessionWrite(db, writes, dry)
-  return ok({ board: 'council', dry, ...result, pictures })
+  const source = authorStamp(who, byOf(args))
+  const result = await sessionWrite(db, writes, dry, undefined, undefined, source)
+  const edgeErrors = dry ? [] : await edgesAfterWrite(db, writes, result.written, source).catch(() => [])
+  // A look should name the goal it serves (goal or links), so the frontier can find it. Reported, not refused yet.
+  const noGoal = writes.filter(w => isLook(w.docId, w.data as Record<string, unknown>) && !edgesOfRow(w.docId, w.data as Record<string, unknown>).some(e => e.kind === 'serves')).map(w => w.docId)
+  // A look should also name the research record (the BAR) it serves. Reported, not refused yet.
+  const noRecord = writes.filter(w => isLook(w.docId, w.data as Record<string, unknown>) && !recordsServed(w.data as Record<string, unknown>).length).map(w => w.docId)
+  return ok({ board: 'council', dry, ...result, pictures, postedAs: source,
+    ...(lineage.length ? { lineage } : {}),
+    ...(edgeErrors.length ? { edgeErrors } : {}),
+    ...(noGoal.length ? { lacksGoal: noGoal, note: 'Give each look `goal` (a LensGoal id from the frontier tool) so it shows on its goal\'s frontier.' } : {}),
+    ...(noRecord.length ? { lacksRecord: noRecord, recordNote: 'Give each look `links: [{to: "record:<id>", kind: "serves"}]`, the research record (BAR) it serves; later looks in its strand inherit it.' } : {}) })
 }
 
 async function readRows(args: Record<string, unknown>): Promise<ToolResult> {
@@ -971,6 +1441,7 @@ async function readRows(args: Record<string, unknown>): Promise<ToolResult> {
   if (ids.length === 0) return bad('read_rows needs ids: the rows to read')
   const collection = typeof args.collection === 'string' && args.collection.trim() ? args.collection : 'rows'
   const found = await Promise.all(ids.map((id) => latestDoc('council', collection, id)))
+  const sources = await Promise.all(ids.map((id) => latestSource('council', collection, id)))
   const docs = Object.fromEntries(ids.map((id, i) => [id, found[i]]))
   // An id that holds nothing may be a near miss, so offer the closest documents instead of a bare null.
   const missing = ids.filter((_, i) => found[i] === null)
@@ -983,20 +1454,28 @@ async function readRows(args: Record<string, unknown>): Promise<ToolResult> {
       if (Object.keys(named).length > 0) didYouMean = named
     } catch { /* suggestions are a courtesy; the read itself stands */ }
   }
-  return ok({ board: 'council', collection, docs, ...(didYouMean ? { didYouMean } : {}) })
+  // Who wrote each latest save: `board` is his own page; `mcp:...` is a board-server write, an agent's hand.
+  const postedVia = Object.fromEntries(ids.map((id, i) => [id, sources[i]]))
+  return ok({ board: 'council', collection, docs, postedVia, ...(didYouMean ? { didYouMean } : {}) })
 }
 
 async function findRecords(args: Record<string, unknown>): Promise<ToolResult> {
   const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
   const collection = str(args.collection) ?? 'records'
   const limit = typeof args.limit === 'number' && Number.isFinite(args.limit) ? Math.trunc(args.limit) : undefined
-  let hits: DocMatch[]
+  let page
   try {
-    hits = await findDocs('council', collection, { query: str(args.query), kind: str(args.kind), status: str(args.status), limit })
+    page = await findDocsPage('council', collection, { query: str(args.query), kind: str(args.kind), status: str(args.status), limit })
   } catch (e) {
     return bad(`find_records could not search ${collection}: ${errText(e)}`)
   }
-  return ok({ board: 'council', collection, count: hits.length, hits })
+  // servedFrom says which table answered: a silent fallback to board_saves shows here instead of hiding.
+  let audit
+  if (args.audit === true) {
+    try { audit = await headsAudit('council') } catch (e) { audit = { error: errText(e) } }
+  }
+  return ok({ board: 'council', collection, count: page.hits.length, servedFrom: page.servedFrom,
+    ...(page.fallbackReason ? { fallbackReason: page.fallbackReason } : {}), ...(audit ? { headsAudit: audit } : {}), hits: page.hits })
 }
 
 async function putPicture(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1031,7 +1510,10 @@ async function listResearchImages(args: Record<string, unknown>): Promise<ToolRe
   if (typeof args.researchId !== 'string' || !args.researchId.trim()) return bad('Supply a research ID.')
   const { limit, offset } = researchPage(args)
   const matches = await listResearchReferences(args.researchId, limit + 1, offset)
-  return ok({ references: matches.slice(0, limit), nextOffset: matches.length > limit ? offset + limit : null })
+  // Files deposited through foundry_file_* belong to the study too; each names the call that answers it.
+  const files = offset === 0 ? await listResearchFiles(args.researchId, 100).catch(() => []) : []
+  const resolved = (await Promise.all(files.map(f => resolveReference(f.id)))).filter(Boolean)
+  return ok({ references: matches.slice(0, limit), nextOffset: matches.length > limit ? offset + limit : null, files: resolved })
 }
 
 async function registerExistingBibleReference(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1082,25 +1564,35 @@ async function readResearchModel(args: Record<string, unknown>): Promise<ToolRes
 
 async function readPicture(args: Record<string, unknown>): Promise<ToolResult> {
   const asked = typeof args.sha === 'string' ? args.sha.trim() : ''
-  if (args.namespace === 'private-reference') {
-    if (!/^[0-9a-f]{64}$/i.test(asked)) return bad('A private reference requires its SHA-256.')
-    const sha = asked.toLowerCase()
-    const docId = typeof args.docId === 'string' ? args.docId.trim() : ''
-    if (docId.startsWith('foundry-model-')) {
-      return bad('That reference is a 3D model. Read it with read_research_model.')
+  const id = typeof args.id === 'string' ? args.id.trim() : ''
+  const docId = typeof args.docId === 'string' ? args.docId.trim() : ''
+  // A foundry ID answers its own picture whatever namespace the caller names: the record says which bytes it holds.
+  const foundryId = [id, docId].find(v => v.startsWith('foundry-')) ?? ''
+  if (foundryId || id || args.namespace === 'private-reference') {
+    if (!foundryId && !id) return bad('Supply the reference ID (foundry-image-... or foundry-file-...) as id.')
+    const ref = await resolveReference(foundryId || id)
+    if (!ref) return bad(`${foundryId || id} is not a picture the store holds. resolve_reference says what an ID names.`)
+    if (ref.kind === 'model-reference') return bad('That reference is a 3D model. Read it with read_research_model.')
+    if (asked && ref.kind !== 'still') {
+      const sha = /^[0-9a-f]{64}$/i.test(asked) ? asked.toLowerCase() : ''
+      if (!sha || ![ref.sha, ref.originalSha].includes(sha)) return bad(`The SHA-256 is not attached to ${ref.id}.`)
     }
-    if (!docId.startsWith('foundry-image-')) {
-      return bad('Supply the visual reference ID as docId.')
+    try {
+      const got = await referencePictureBytes(ref)
+      const view = await viewablePicture(got.bytes, got.type)
+      if (!view.preview) return { content: [pictureContent(view.bytes, view.type)], isError: false }
+      return {
+        content: [
+          text(`${ref.id}: a ${view.edge}px WebP view of the ${got.bytes.length}-byte original (sha256 ${sha256Of(got.bytes)}); `
+            + `the original is at ${ref.links.owner ?? ref.links.public ?? 'the owner download'}.`),
+          pictureContent(view.bytes, view.type),
+        ],
+        isError: false,
+      }
+    } catch (error) {
+      if (error instanceof ReferenceReadError) return bad(error.message)
+      throw error
     }
-    const reference = await latestDoc('council', 'records', docId)
-    const hashes = [reference?.original, reference?.published].map(image => (image as { sha?: string } | undefined)?.sha)
-    if (reference?.recordType !== 'visual-reference' || !hashes.includes(sha)) {
-      return bad('The SHA-256 is not attached to this visual reference.')
-    }
-    const got = await verifiedReference(sha)
-    if (!got) return bad('The private reference was not found.')
-    if (got.bytes.length > MAX_PICTURE_BYTES) return bad('This original exceeds the MCP picture limit. Use the published hash or the Council owner download.')
-    return { content: [pictureContent(got.bytes, got.type)], isError: false }
   }
   let sha = /^[0-9a-f]{64}$/i.test(asked) ? asked.toLowerCase() : shaFromUrl(asked) ?? ''
 
@@ -1126,12 +1618,21 @@ async function readPicture(args: Record<string, unknown>): Promise<ToolResult> {
   return { content: [pictureContent(got.bytes, type)], isError: false }
 }
 
+async function resolveReferenceTool(args: Record<string, unknown>): Promise<ToolResult> {
+  const id = typeof args.id === 'string' ? args.id.trim() : ''
+  if (!id) return bad('Supply an ID or link as id.')
+  if (id.startsWith('uaf:')) { try { return ok(await resolveAssetAnswer(id)) } catch (e) { return bad(errText(e)) } }
+  const ref = await resolveReference(id)
+  if (!ref) return bad(`${id} names nothing the store holds. A private picture needs its foundry-image- or foundry-file- ID, not its hash alone.`)
+  return ok(ref)
+}
+
 async function listPicturesTool(args: Record<string, unknown>): Promise<ToolResult> {
   const round = typeof args.round === 'string' && args.round.trim() ? args.round.trim() : undefined
   return ok({ pictures: await listPictures(round) })
 }
 
-async function postBoardDocs(args: Record<string, unknown>): Promise<ToolResult> {
+async function postBoardDocs(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const raw = args.docs
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_DOCS)
     return bad(`post_board_docs takes docs, at least one and at most ${MAX_DOCS}`)
@@ -1149,16 +1650,45 @@ async function postBoardDocs(args: Record<string, unknown>): Promise<ToolResult>
     writes.push(mode ? { collection, docId, mode, data } : { collection, docId, data })
   }
   const dry = args.dry === true
-  const result = await sessionWrite(db, writes, dry)
-  return ok({ board: 'council', dry, ...result })
+  const source = authorStamp(who, byOf(args))
+  const result = await sessionWrite(db, writes, dry, undefined, undefined, source)
+  const edgeErrors = dry ? [] : await edgesAfterWrite(db, writes, result.written, source).catch(() => [])
+  return ok({ board: 'council', dry, ...result, postedAs: source, ...(edgeErrors.length ? { edgeErrors } : {}) })
 }
 
 async function listTickets(args: Record<string, unknown>): Promise<ToolResult> {
   const lane = typeof args.lane === 'string' && args.lane ? args.lane : undefined
   const state = typeof args.state === 'string' && args.state ? args.state : undefined
-  const tickets = await db.workTicket.findMany({ where: { AND: [{ lane, state }, { lane: { not: EXECUTION_LANE } }] }, orderBy: { createdAt: 'desc' }, take: 100,
-    select: { id: true, title: true, lane: true, lanes: true, state: true, claimedBy: true, attempts: true, result: true, createdAt: true } })
-  return ok({ board: 'council', tickets })
+  const words = typeof args.query === 'string' ? args.query.trim().split(/\s+/).filter(Boolean).slice(0, 8) : []
+  const take = typeof args.limit === 'number' ? Math.max(1, Math.min(Math.floor(args.limit), 100)) : 100
+  const cursor = typeof args.cursor === 'string' && args.cursor.trim() ? args.cursor.trim() : undefined
+  const tickets = await db.workTicket.findMany({
+    where: { AND: [{ lane, state }, { lane: { not: EXECUTION_LANE } }, ...words.map(w => ({ title: { contains: w, mode: 'insensitive' as const } }))] },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: take + 1, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    select: { id: true, title: true, brief: true, basis: true, lane: true, lanes: true, state: true, claimedBy: true, attempts: true, result: true, createdAt: true } })
+  const page = tickets.slice(0, take)
+  const next = tickets.length > take ? page[page.length - 1].id : null
+  return ok({ board: 'council', tickets: page.map(({ brief, basis, ...t }) => ({ ...t, lacks: contractGaps(contractOf(basis, brief)) })), next })
+}
+
+async function readTicket(args: Record<string, unknown>): Promise<ToolResult> {
+  if (typeof args.id !== 'string' || !args.id.trim()) return bad('read_ticket needs id')
+  const t = await db.workTicket.findUnique({ where: { id: args.id.trim() } })
+  if (!t || t.lane === EXECUTION_LANE) return bad(`No ticket ${args.id}`)
+  const contract = contractOf(t.basis, t.brief)
+  const links = await neighbours(`ticket:${t.id}`, { direction: 'both', limit: 40 }).catch(() => [])
+  return ok({ board: 'council', ticket: { id: t.id, title: t.title, state: t.state, lane: t.lane, lanes: t.lanes,
+    claimedBy: t.claimedBy, attempts: t.attempts, createdAt: t.createdAt, doneAt: t.doneAt, brief: t.brief, result: t.result,
+    basis: t.basis }, contract, lacks: contractGaps(contract), line: contractLine(contract), links })
+}
+
+async function ticketCheck(args: Record<string, unknown>): Promise<ToolResult> {
+  if (typeof args.id !== 'string' || !args.id.trim()) return bad('ticket_check needs id')
+  const t = await db.workTicket.findUnique({ where: { id: args.id.trim() } })
+  if (!t || t.lane === EXECUTION_LANE) return bad(`No ticket ${args.id}`)
+  const contract = contractOf(t.basis, t.brief)
+  return ok({ board: 'council', ticket: { id: t.id, title: t.title, state: t.state, lane: t.lane, lanes: t.lanes },
+    contract, lacks: contractGaps(contract), line: contractLine(contract) })
 }
 
 async function steerTool(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1189,6 +1719,31 @@ async function farmWorldTool(name: string, args: Record<string, unknown>): Promi
   if (id && args.revert === true) { const r = await agentRevert(db, home.id, playerId, id, lane, now); return r.ok ? ok({ reverted: id }) : bad(r.why ?? 'not reverted') }
   if (id && args.after !== undefined) { const r = await agentAfter(db, home.id, playerId, id, args.after, now); return r.ok ? ok({ afterAttached: id }) : bad(r.why ?? 'not attached') }
   return ok(await loadWorld(db, home.id, playerId))
+}
+
+async function chatgptTool(name: string, args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
+  const L = await import('@/lib/work/chatgpt-lane')
+  if (name === 'lane_availability') return ok({ board: 'council', ...(await L.laneAvailability(db)) })
+  const fence = {
+    ticketId: String(args.ticketId ?? ''), claimId: String(args.claimId ?? ''),
+    fencingToken: typeof args.fencingToken === 'number' ? args.fencingToken : Number.NaN, who,
+  }
+  const r = await (async () => {
+    if (name === 'chatgpt_claim') return L.claimChatgptWork(db, { who, ticketId: typeof args.ticketId === 'string' ? args.ticketId : undefined,
+      by: typeof args.by === 'string' ? args.by : undefined })
+    if (name === 'chatgpt_checkpoint') return L.checkpointChatgptWork(db, { ...fence, summary: String(args.summary ?? ''),
+      revision: typeof args.revision === 'string' ? args.revision : undefined,
+      next: typeof args.next === 'string' ? args.next : undefined, private: args.private === true })
+    if (name === 'chatgpt_context') return L.inheritChatgptContext(db, { who, ticketId: String(args.ticketId ?? '') })
+    if (name === 'chatgpt_renew') return L.renewChatgptWork(db, fence)
+    if (name === 'chatgpt_release') return L.releaseChatgptWork(db, { ...fence, reason: typeof args.reason === 'string' ? args.reason : undefined })
+    if (name === 'chatgpt_complete') return L.completeChatgptWork(db, { ...fence,
+      evidence: (args.evidence && typeof args.evidence === 'object' ? args.evidence : {}) as {
+        revision?: string; summary?: string; url?: string; commands?: { command: string; exit: number }[] } })
+    return null
+  })()
+  if (!r) return bad(`unknown tool: ${name}`)
+  return r.ok ? ok({ board: 'council', ...r }) : bad(r.error)
 }
 
 async function closeTool(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1257,14 +1812,33 @@ async function assetVerify(args: Record<string, unknown>): Promise<ToolResult> {
 
 async function canonLookup(args: Record<string, unknown>): Promise<ToolResult> {
   const name = typeof args.name === 'string' ? args.name : ''
+  const ids = name.split(',').map(t => t.trim())
+  if (ids.length > 1 && ids.every(t => /^[A-Za-z0-9._:-]+$/.test(t))) {
+    if (ids.length > ATLAS_IDS_MAX) return bad(`canon_lookup answers at most ${ATLAS_IDS_MAX} ids a call; ${ids.length} were asked`)
+    const blocks: unknown[] = [], missing: string[] = []
+    for (const id of [...new Set(ids)]) {
+      const r = await canonBlock(id)
+      if (r.block) blocks.push(r.block)
+      else missing.push(id)
+    }
+    if (!blocks.length) return bad(`no canon block for any of ${missing.join(', ')}`)
+    return ok({ blocks, missing })
+  }
   const r = await canonBlock(name)
   if (!r.block) return bad(r.error ?? `no canon block named ${name}`)
   return ok(r.block)
 }
 
 async function ontologyProfileTool(args: Record<string, unknown>): Promise<ToolResult> {
+  if (typeof args.record === 'string' && args.record.trim()) {
+    const r = await readOntologyRecord(db, args.record, typeof args.part === 'number' ? args.part : 1)
+    return r.read ? ok(r.read) : bad(r.error ?? `no ontology record ${args.record}`)
+  }
   const kind = typeof args.kind === 'string' ? args.kind : ''
-  const p = await ontologyProfile(kind)
+  const path = typeof args.path === 'string' && args.path.trim() ? args.path.trim() : undefined
+  const part = typeof args.part === 'number' ? args.part : undefined
+  const sha = typeof args.sha === 'string' && args.sha.trim() ? args.sha.trim() : undefined
+  const p = await ontologyProfile(kind, { path, part, sha })
   if (p.error) return bad(p.error)
   return ok(p)
 }
@@ -1342,9 +1916,9 @@ async function putContentTool(args: Record<string, unknown>): Promise<ToolResult
   } catch (e) { return bad(errText(e)) }
 }
 
-async function postTicketTool(args: Record<string, unknown>): Promise<ToolResult> {
+async function postTicketTool(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   try {
-    const r = await postChatTicket(db, args)
+    const r = await postChatTicket(db, { ...args, postedAs: authorStamp(who, byOf(args)) })
     return r.ok ? ok({ board: 'council', ticket: { id: r.id, lane: r.lane, state: r.state } }) : bad(r.error)
   } catch (e) { return bad(errText(e)) }
 }
@@ -1365,6 +1939,15 @@ async function putLiveFiles(args: Record<string, unknown>): Promise<ToolResult> 
     else { refused.push(`${path}: send text or base64`); continue }
     try { published.push(await putLiveFile(path, bytes, by)) } catch (e) { refused.push(errText(e)) }
   }
+  // A put whose `by` names a store record (`chatgpt:<record id>`) links the game to that record, so the BAR that built
+  // it can be walked to from the game (graph_neighbors live:<game>). A missing link never refuses the put.
+  const games = new Set<string>()
+  for (const p of published) {
+    const e = liveBuiltBy(p.path, by)
+    if (!e || games.has(e.from)) continue
+    games.add(e.from)
+    try { if (await latestDoc('council', 'records', e.to.slice('record:'.length))) await writeEdges(db, [e], 'live') } catch { /* the files are live */ }
+  }
   const out = { published, refused }
   return published.length ? ok(out) : { content: [text(out)], isError: true }
 }
@@ -1376,7 +1959,15 @@ async function readLiveFileTool(args: Record<string, unknown>): Promise<ToolResu
   const got = await readLiveFile(path)
   if (!got) return bad(`${path}: not live (list_live_files shows what is)`)
   const bytes = new Uint8Array(await new Response(got.body).arrayBuffer())
-  return ok({ path, sha: got.entry.sha, type: got.entry.type, at: got.entry.at, url: liveUrl(path),
+  const meta = { path, sha: got.entry.sha, type: got.entry.type, at: got.entry.at, url: liveUrl(path) }
+  // A live picture is answered as image content beside its public link, so a model sees it instead of base64 text.
+  if (/^image\/(png|jpeg|gif|webp)$/.test(got.entry.type ?? '')) {
+    const view = await viewablePicture(Buffer.from(bytes), got.entry.type)
+    // base64 stays in the text for callers that save the bytes; the image block is what a model looks at.
+    return { content: [text({ ...meta, base64: Buffer.from(bytes).toString('base64'), ...(view.preview ? { preview: `${view.edge}px WebP view` } : {}) }),
+      pictureContent(view.bytes, view.type)], isError: false }
+  }
+  return ok({ ...meta,
     ...(isText(path) ? { text: new TextDecoder().decode(bytes) } : { base64: Buffer.from(bytes).toString('base64') }) })
 }
 
@@ -1392,6 +1983,51 @@ async function removeLiveFileTool(args: Record<string, unknown>): Promise<ToolRe
   const why = livePathError(path)
   if (why) return bad(why)
   try { return ok(await removeLiveFile(path)) } catch (e) { return bad(errText(e)) }
+}
+
+async function putKitFiles(args: Record<string, unknown>): Promise<ToolResult> {
+  const files = Array.isArray(args.files) ? args.files.slice(0, MAX_LIVE_FILES) : []
+  if (files.length === 0) return bad('put_kit_files needs files: [{path, text} or {path, base64}]')
+  const by = byOf(args)
+  const kept: KitPutResult[] = [], refused: string[] = []
+  for (const raw of files) {
+    const f = (raw ?? {}) as Record<string, unknown>
+    const path = typeof f.path === 'string' ? f.path.trim() : ''
+    const why = kitPathError(path)
+    if (why) { refused.push(why); continue }
+    let bytes: Uint8Array
+    if (typeof f.text === 'string') bytes = new TextEncoder().encode(f.text)
+    else if (typeof f.base64 === 'string') bytes = new Uint8Array(Buffer.from(f.base64, 'base64'))
+    else { refused.push(`${path}: send text or base64`); continue }
+    try { kept.push(await putKitFile(path, bytes, by)) } catch (e) { refused.push(errText(e)) }
+  }
+  const out = { kept, refused }
+  return kept.length ? ok(out) : { content: [text(out)], isError: true }
+}
+
+async function readKitFileTool(args: Record<string, unknown>): Promise<ToolResult> {
+  const path = typeof args.path === 'string' ? args.path.trim() : ''
+  const why = kitPathError(path)
+  if (why) return bad(why)
+  const got = await readKitFile(path)
+  if (!got) return bad(`${path}: not in the kit (list_kit_files shows what is)`)
+  const bytes = new Uint8Array(await new Response(got.body).arrayBuffer())
+  return ok({ path, sha: got.entry.sha, type: got.entry.type, at: got.entry.at, ...(got.entry.by ? { by: got.entry.by } : {}),
+    ...(isKitText(path) ? { text: new TextDecoder().decode(bytes) } : { base64: Buffer.from(bytes).toString('base64') }) })
+}
+
+async function revertKitFileTool(args: Record<string, unknown>): Promise<ToolResult> {
+  const path = typeof args.path === 'string' ? args.path.trim() : ''
+  const sha = typeof args.sha === 'string' ? args.sha.trim() : ''
+  if (!/^[0-9a-f]{64}$/.test(sha)) return bad('revert_kit_file needs sha: a 64-character sha256 from list_kit_files')
+  try { return ok(await revertKitFile(path, sha, byOf(args))) } catch (e) { return bad(errText(e)) }
+}
+
+async function removeKitFileTool(args: Record<string, unknown>): Promise<ToolResult> {
+  const path = typeof args.path === 'string' ? args.path.trim() : ''
+  const why = kitPathError(path)
+  if (why) return bad(why)
+  try { return ok(await removeKitFile(path)) } catch (e) { return bad(errText(e)) }
 }
 
 /**
@@ -1415,7 +2051,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (BOX_TOOLS.some(t=>t.name===name)) {
     try { return ok(await executionTool(db,who,name,args)) } catch { return bad('Execution request refused') }
   }
-  if (name === 'post_rows') return postRows(args)
+  if (name === 'post_rows') return postRows(args, who)
   if (name === 'search_research') return searchResearch(args)
   if (name === 'list_research_references') return listResearchImages(args)
   if (name === 'read_research_model') return readResearchModel(args)
@@ -1433,8 +2069,49 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'put_picture') return putPicture(args)
   if (name === 'read_picture') return readPicture(args)
   if (name === 'list_pictures') return listPicturesTool(args)
-  if (name === 'post_board_docs') return postBoardDocs(args)
+  if (name === 'post_board_docs') return postBoardDocs(args, who)
   if (name === 'list_tickets') return listTickets(args)
+  if (name === 'worker_health') {
+    const { workerHealth, preflight } = await import('@/lib/work/worker-health')
+    const r = await workerHealth(db)
+    if (typeof args.lane !== 'string' || !args.lane) return ok({ board: 'council', ...r })
+    const equivalent = Array.isArray(args.equivalent) ? args.equivalent.filter((x): x is string => typeof x === 'string') : []
+    return ok({ board: 'council', ...r, preflight: preflight({ lane: args.lane, lanes: [args.lane], equivalent, attempts: typeof args.attempts === 'number' ? args.attempts : 0 }, r.lanes) })
+  }
+  if (name === 'ticket_check') return ticketCheck(args)
+  if (name === 'read_ticket') return readTicket(args)
+  if (name === 'graph_neighbors') {
+    if (typeof args.node !== 'string' || !args.node.trim()) return bad('graph_neighbors needs node')
+    const dir = args.direction === 'out' || args.direction === 'in' ? args.direction : 'both'
+    const links = await neighbours(args.node, { direction: dir, kind: typeof args.kind === 'string' ? args.kind : undefined,
+      limit: typeof args.limit === 'number' ? args.limit : undefined })
+    const charge = await chargeOfNode(args.node)
+    return ok({ board: 'council', node: args.node, links, ...(charge ? { charge } : {}) })
+  }
+  if (name === 'frontier') {
+    try {
+      if (typeof args.goal !== 'string' || !args.goal.trim()) return ok({ board: 'council', goals: await listGoals() })
+      return ok({ board: 'council', ...(await goalFrontier(args.goal, typeof args.limit === 'number' ? args.limit : 15)) })
+    } catch (e) { return bad(errText(e)) }
+  }
+  if (name === 'graph_backfill') {
+    try {
+      return ok({ board: 'council', ...(await backfillEdges(db, { after: typeof args.after === 'string' ? args.after : undefined,
+        take: typeof args.take === 'number' ? args.take : undefined,
+        pass: args.pass === 'tickets' || args.pass === 'live' ? args.pass : 'docs' })) })
+    } catch (e) { return bad(errText(e)) }
+  }
+  if (name === 'look_record_dry_run') {
+    try { return ok(await lookRecordDryRun(db, { limit: typeof args.limit === 'number' ? args.limit : undefined })) }
+    catch (e) { return bad(errText(e)) }
+  }
+  if (name === 'bar_charge_dry_run') {
+    if (typeof args.root !== 'string' || !args.root.trim()) return bad('bar_charge_dry_run needs root: the strand\'s root record id')
+    try {
+      return ok(await chargeDryRun(args.root.trim(), { agent: typeof args.agent === 'string' && args.agent.trim() ? args.agent.trim() : 'reading-agent',
+        limit: typeof args.limit === 'number' ? args.limit : undefined }))
+    } catch (e) { return bad(errText(e)) }
+  }
   if (name === 'steer_ticket') return steerTool(args)
   if (name === 'farm_world_change' || name === 'farm_world_read') return farmWorldTool(name, args)
   if (name === 'close_ticket') return closeTool(args)
@@ -1468,6 +2145,10 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     const r = await bookQuests(args)
     return 'error' in r ? bad(r.error + ('matches' in r && r.matches ? `: ${JSON.stringify(r.matches)}` : '')) : ok(r)
   }
+  if (name === 'book_manifest' || name === 'book_read') {
+    const r = name === 'book_manifest' ? await bookManifest(args) : await bookRead(args)
+    return 'error' in r ? bad(String(r.error)) : ok(r)
+  }
   if (name === 'close_read') return ok(await closeRead(db, typeof args.date === 'string' ? args.date : undefined))
   if (name === 'close_say') {
     if (typeof args.say !== 'string' || !args.say.trim()) return bad('close_say needs say: what he replies at this step')
@@ -1483,21 +2164,40 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'mechanic_eval') return mechanicEval(args)
   if (name === 'faces_lens') return facesLens(args)
   if (name === 'shaman_intake') return shamanIntake(args)
+  if (name === 'get_bar_cultivation_contract') return ok(getContract())
+  if (name === 'list_applicable_bar_moves') {
+    const r = listApplicableMoves(args)
+    return 'error' in r ? bad(r.error as string) : ok(r)
+  }
+  if (name === 'get_cultivation_fixture') return ok(getFixture())
   // The character manufacturing's three: the parts a character is built from, one part's own sheet, and one composition.
   if (name === 'list_sprite_parts' || name === 'read_sprite_part' || name === 'compose_sprite')
     return (await callSpriteTool(name, args)) ?? bad(`unknown tool: ${name}`)
+  if (name.startsWith('ledger_')) return (await callLedgerMcpTool(name, args, who.via === 'council-token')) ?? bad(`unknown tool: ${name}`)
+  if (name === 'list_assets' || name === 'resolve_asset' || name === 'register_asset' || name === 'instantiate_environment')
+    return (await callAssetFoundryTool(name, args, authorStamp(who, byOf(args)))) ?? bad(`unknown tool: ${name}`)
   if (name.startsWith('foundry_file_')) return (await callFoundryFileTool(name, args)) ?? bad(`unknown tool: ${name}`)
   if (name.startsWith('greybox_')) return (await callFoundryTool(name, args)) ?? bad(`unknown tool: ${name}`)
   if (name === 'put_live_files') return putLiveFiles(args)
   if (name === 'put_content') return putContentTool(args)
-  if (name === 'post_ticket') return postTicketTool(args)
+  if (name === 'post_ticket') return postTicketTool(args, who)
+  if (name === 'lane_availability' || name.startsWith('chatgpt_')) return chatgptTool(name, args, who)
   if (name === 'read_live_file') return readLiveFileTool(args)
+  if (name === 'resolve_reference') return resolveReferenceTool(args)
   if (name === 'list_live_files') {
     const game = typeof args.game === 'string' && args.game.trim() ? args.game.trim() : undefined
     try { return ok(await listLiveFiles(game)) } catch (e) { return bad(errText(e)) }
   }
   if (name === 'revert_live_file') return revertLiveFileTool(args)
   if (name === 'remove_live_file') return removeLiveFileTool(args)
+  if (name === 'put_kit_files') return putKitFiles(args)
+  if (name === 'read_kit_file') return readKitFileTool(args)
+  if (name === 'list_kit_files') {
+    const game = typeof args.game === 'string' && args.game.trim() ? args.game.trim() : undefined
+    try { return ok(await listKitFiles(game)) } catch (e) { return bad(errText(e)) }
+  }
+  if (name === 'revert_kit_file') return revertKitFileTool(args)
+  if (name === 'remove_kit_file') return removeKitFileTool(args)
   if (name === 'whoami') {
     return ok({
       board: 'council',
@@ -1507,6 +2207,10 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       store: 'bars-engine',
       signedInVia: who.via,
       ...(who.via === 'oauth' ? { player: who.playerId, client: who.clientId, scope: who.scope } : {}),
+      // Lane authority is the allowlist, not the client's own name: an OAuth ChatGPT connector that is not on it reads null.
+      workLane: (await import('@/lib/work/chatgpt-lane')).chatgptLaneGrant(who) ? {
+        lane: 'chatgpt', capabilities: (await import('@/lib/work/chatgpt-lane')).CHATGPT_CAPABILITIES,
+      } : null,
       deployment: process.env.VERCEL_DEPLOYMENT_ID ?? null,
       tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(executionGrant(who) ? BOX_TOOLS : [])].map((t) => t.name),
       protocols: [...MODERN_VERSIONS, ...PROTOCOL_VERSIONS],
@@ -1538,7 +2242,7 @@ async function lookTool(name: string, args: Record<string, unknown>, params: Rec
  *   close_read, close_say, farm_world_change, farm_world_read, whoami, the look card (show_look, answer_look, ask_look; resources/read draws it), the live game files (put_live_files, read_live_file,
  *   list_live_files, revert_live_file, remove_live_file), and the pipeline door's nine (pipeline_status, pipeline_next, loop_checks,
  *   asset_brief, asset_verify, canon_lookup, ontology_profile, mechanic_eval, faces_lens), shaman_intake, and the
- *   library's quests, read only (list_books, book_quests), and the character manufacturing's three (list_sprite_parts,
+ *   library's quests and books, read only (list_books, book_quests, book_manifest, book_read), and the character manufacturing's three (list_sprite_parts,
  *   read_sprite_part, compose_sprite)
  * @permissions COUNCIL_MENU_TOKEN, as Authorization: Bearer <key>, a bare header or ?token=
  * @energyCost 0 (the board's store, no model call)
