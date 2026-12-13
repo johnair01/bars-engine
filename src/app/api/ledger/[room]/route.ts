@@ -4,6 +4,7 @@
  * room; the catalog, edits, publishing and rollback answer only the owner. No credential reaches the page.
  */
 import { NextRequest, NextResponse } from 'next/server'
+import { importPrivateCustody } from '@/lib/live/private-custody-import'
 import { getCurrentPlayer } from '@/lib/auth'
 import { catalog, editExhibit, liveDeps, ownerState, previewAsVisitor, publish, rollback, visitorView, registerProtectedPreview, type EditOp } from '@/lib/live/ledger'
 import { createHash } from 'node:crypto'
@@ -74,10 +75,14 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ room
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ room: string }> }) {
   const { room } = await params
-  const body = (await req.json().catch(() => null)) as { op?: string; ops?: EditOp[]; base?: string; audience?: string; sharedRefs?: string[]; sha?: string; representation?: { id: string; label: string; fileId: string; sha: string; kind: string } } | null
+  const body = (await req.json().catch(() => null)) as { op?: string; ops?: EditOp[]; base?: string; audience?: string; sharedRefs?: string[]; sha?: string; receiptId?: string; representation?: { id: string; label: string; fileId: string; sha: string; kind: string } } | null
   if (!body?.op) return NextResponse.json({ ok: false, error: 'op is required' }, { status: 400, headers: H })
   const w = await who(), d = liveDeps()
   try {
+    if (body.op === 'import-private-custody') {
+      if (typeof body.receiptId !== 'string') return send({ ok: false, status: 400 })
+      return send(await importPrivateCustody(d, room, w, body.receiptId))
+    }
     if (body.op === 'register-protected') {
       const r = body.representation
       if (!r || !['id','label','fileId','sha','kind'].every(k => typeof r[k as keyof typeof r] === 'string')) return send({ ok: false, status: 400 })

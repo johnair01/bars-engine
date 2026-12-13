@@ -112,3 +112,11 @@ describe('BAR provenance links (Wendell 2026-12-12: "What a bar gets created how
     expect(liveBuiltBy('x/a.js', undefined)).toBeNull()
   })
 })
+
+describe('ids a row names', () => {
+  it('never splits a sentence in blocks into made-up row nodes', () => {
+    const es = edgesOfRow('r1', { blocks: 'fnl-look-2, waits on the look then the build', parent: 'p-1' })
+    expect(es.filter(e => e.kind === 'blocks').map(e => e.to)).toEqual(['row:fnl-look-2'])
+    expect(es).toContainEqual({ from: 'row:r1', to: 'row:p-1', kind: 'parent' })
+  })
+})

@@ -7,7 +7,7 @@ import { db as defaultDb } from '@/lib/db'
 import { EDGE_KINDS, edgesOfRow, frontier, nodeId, type Edge, type OpenState } from './edges'
 import { readAnswers } from './mcp-reads'
 import { latestDoc } from './store'
-import { writeEdges, writeTicketEdges } from './edges-write'
+import { keepExistingRecords, RECORD_KINDS, ROW_KINDS, writeEdges, writeTicketEdges } from './edges-write'
 import { edgesOfRecord, liveBuiltBy } from './edges'
 import { liveManifest } from '@/lib/live/store'
 
@@ -106,8 +106,10 @@ export async function backfillEdges(db: Db = defaultDb, opts: { after?: string; 
   for (const { doc_id, collection } of ids) {
     const data = (await latestDoc(BOARD, collection, doc_id)) as Record<string, unknown> | null
     if (!data) continue
-    const es = collection === 'rows' ? edgesOfRow(doc_id, data) : edgesOfRecord(doc_id, data)
-    await writeEdges(db, es, 'backfill')
+    const es = await keepExistingRecords(db, collection === 'rows' ? edgesOfRow(doc_id, data) : edgesOfRecord(doc_id, data))
+    // Replace, so a link the doc no longer implies (a sentence split into ids, a pass never posted) is retired, not kept.
+    await writeEdges(db, es, 'backfill', collection === 'rows'
+      ? { from: nodeId(doc_id), kinds: ROW_KINDS } : { from: nodeId(doc_id, 'record'), kinds: RECORD_KINDS })
     if (collection === 'rows') rows++; else records++
     edges += es.length
   }
