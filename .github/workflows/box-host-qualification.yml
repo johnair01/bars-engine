@@ -1,0 +1,71 @@
+name: Box host recipe qualification
+on:
+  pull_request:
+    paths:
+      - 'tools/foundry/box/**'
+      - 'src/lib/work/execution-*.ts'
+      - 'src/app/api/work/execution/**'
+      - '.github/workflows/box-host-qualification.yml'
+permissions:
+  contents: read
+jobs:
+  broker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Checkout only the exact reviewed tree, without submodule traversal or persisted credentials.
+      - name: Fetch exact PR head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$HEAD_SHA" =~ ^[a-f0-9]{40}$ ]]
+          git init -q
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" fetch --depth=1 --no-recurse-submodules origin "$HEAD_SHA"
+          unset auth
+          git -c submodule.recurse=false checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+      - name: Exact-head broker suite
+        run: |
+          git rev-parse HEAD
+          python3 -B -m unittest discover -v -s tools/foundry/box -p 'test_*.py'
+  gateway:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci
+    steps:
+      # Checkout only the exact reviewed tree, without submodule traversal or persisted credentials.
+      - name: Fetch exact PR head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$HEAD_SHA" =~ ^[a-f0-9]{40}$ ]]
+          git init -q
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" fetch --depth=1 --no-recurse-submodules origin "$HEAD_SHA"
+          unset auth
+          git -c submodule.recurse=false checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Generate test client
+        run: node_modules/.bin/prisma generate
+      - name: Exact-head authorization tests
+        run: |
+          git rev-parse HEAD
+          node_modules/.bin/tsx --test src/lib/work/execution-access.test.ts
+      - name: Disposable PostgreSQL claim and receipt tests
+        run: bash tools/foundry/box/prove-execution-queue.sh
