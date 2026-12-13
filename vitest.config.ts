@@ -29,6 +29,7 @@ export default defineConfig({
       'src/lib/ontology-game/__tests__/claim-code.test.ts',
       'src/lib/wake-up/__tests__/check-content.test.ts',
       'src/lib/economy/__tests__/bar-mint.test.ts',
+      'src/lib/economy/__tests__/transduction.test.ts',
       'src/lib/npc-from-321/__tests__/casting-sheet.test.ts',
       'src/actions/__tests__/npc-from-321-part-quest.test.ts',
       'src/actions/__tests__/between-people.test.ts',
