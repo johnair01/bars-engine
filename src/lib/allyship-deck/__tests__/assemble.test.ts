@@ -67,3 +67,20 @@ testGrammarCounts()
 testDeckShape()
 testDeterministic()
 console.log('✓ allyship-deck assembler tests OK')
+
+
+// GM edition must remain a separate namespace and proposals never confer authority.
+import { GM_CARDS, preparePartyAgreement } from '../gm-cards'
+const gm = preparePartyAgreement(' Living Timber ', [' Seed Keeper ', 'Tea Keeper'])
+assert.ok(gm)
+assert.equal(gm.milestone, 'Living Timber')
+assert.equal(gm.status, 'proposal')
+assert.equal(gm.authorityGranted, false)
+assert.equal(gm.integrationReady, false)
+assert.deepEqual(gm.participants.map(p => p.acceptance), ['unverified', 'unverified'])
+assert.deepEqual(gm.participants.map(p => p.execution), ['not_started', 'not_started'])
+assert.equal(preparePartyAgreement(' ', ['A','B']), null)
+assert.equal(preparePartyAgreement('Quest', ['A',' A ']), null)
+assert.equal(preparePartyAgreement('Quest', ['A',' ']), null)
+assert.ok(GM_CARDS.every(c => !assembleDeck('2026-06-15T00:00:00.000Z').cards.some(p => p.id === c.id)))
+console.log('GM proposal and player deck isolation checks passed')
