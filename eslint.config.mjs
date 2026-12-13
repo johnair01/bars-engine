@@ -33,6 +33,8 @@ const eslintConfig = defineConfig([
     // Third-party browser bundles copied byte for byte from npm (public/vendor/README.md, MANIFEST.json).
     "public/vendor/**",
     "prisma/generated/**",
+    // Vendored third-party browser libraries (three.js, three-mesh-bvh), served as-is from public/vendor.
+    "public/vendor/**",
     // The MCP Apps client, vendored as one string by scripts/mcp/vendor-ext-apps.mjs.
     "src/lib/board/look-app/ext-apps-bundle.generated.ts",
     // Bundles that `npm run build` writes into public/ (gitignored; minified, not project source):
