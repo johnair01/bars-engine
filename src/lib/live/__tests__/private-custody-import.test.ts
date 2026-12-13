@@ -19,7 +19,7 @@ const state = { ok: true, exhibit: { pins: [] }, sha: null }
 beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(latestDoc).mockImplementation(async (_board, _collection, id) => records[id] as Awaited<ReturnType<typeof latestDoc>>)
-  vi.mocked(ownerState).mockResolvedValue(state as Awaited<ReturnType<typeof ownerState>>)
+  vi.mocked(ownerState).mockResolvedValue(state as unknown as Awaited<ReturnType<typeof ownerState>>)
   vi.mocked(finalizeFoundryFile).mockImplementation(async input => ({ verified: true, file: { sha: input.sha, size: input.sha === source ? 100 : 20 }, fileId: 'foundry-file-' + input.sha }) as Awaited<ReturnType<typeof finalizeFoundryFile>>)
   vi.mocked(registerProtectedPreview).mockImplementation(async (_d, _w, input) => ({ ok: true, ref: 'uaf:' + input.id + '@' + input.sha }))
   vi.mocked(editExhibit).mockResolvedValue({ ok: true } as Awaited<ReturnType<typeof editExhibit>>)
@@ -44,7 +44,7 @@ describe('private custody import', () => {
     expect(registerProtectedPreview).not.toHaveBeenCalled()
   })
   it('replay preserves existing pins', async () => {
-    vi.mocked(ownerState).mockResolvedValue({ ...state, exhibit: { pins: [{ref:'uaf:test-concept@'+source,shared:false},{ref:'uaf:test-bar@'+crop,shared:false}] } } as Awaited<ReturnType<typeof ownerState>>)
+    vi.mocked(ownerState).mockResolvedValue({ ...state, exhibit: { pins: [{ref:'uaf:test-concept@'+source,shared:false},{ref:'uaf:test-bar@'+crop,shared:false}] } } as unknown as Awaited<ReturnType<typeof ownerState>>)
     expect(await importPrivateCustody(d, 'room', owner, 'test-receipt')).toMatchObject({ok:true,count:2,newlyPinned:0})
     expect(editExhibit).not.toHaveBeenCalled()
   })
