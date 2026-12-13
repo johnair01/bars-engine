@@ -30,6 +30,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Agent worktrees and generated files:
     ".claude/**",
+    // Third-party browser bundles copied byte for byte from npm (public/vendor/README.md, MANIFEST.json).
+    "public/vendor/**",
     "prisma/generated/**",
     // The MCP Apps client, vendored as one string by scripts/mcp/vendor-ext-apps.mjs.
     "src/lib/board/look-app/ext-apps-bundle.generated.ts",
