@@ -129,7 +129,7 @@ export function validateSave(input: unknown): { ok: true; save: BoardSaveInput }
       if (!nonBlank(data.about) || !str(data.about) || data.about.length > 160) errors.push('a chat message names the row it is about')
       else if (!(s.docId as string).startsWith(`${data.about}--`)) errors.push('a chat message lives at <about>--<time>')
       if (!(str(data.text) && nonBlank(data.text) && data.text.length <= 4000)) errors.push('a chat message needs text of 4000 characters or fewer')
-      if (data.from !== 'wendell' && data.from !== 'claude') errors.push('a chat message is from wendell or claude')
+      if (data.from !== 'wendell' && data.from !== 'claude' && data.from !== 'board') errors.push('a chat message is from wendell, claude or board')
       if (!(str(data.savedAt) && ISO.test(data.savedAt))) errors.push('data.savedAt must be an ISO UTC time')
     }
     if (c === 'battles') { // one battle's record, its rounds and questions (six-faces-council board/copy_write.py)

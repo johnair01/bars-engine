@@ -52,7 +52,7 @@
       ]}}},
     "chat": {"properties": {"board": {"const": "council"}, "data": {
       "required": ["about", "from", "text", "savedAt"],
-      "properties": {"about": {"$ref": "#/$defs/text"}, "from": {"enum": ["wendell", "claude"]},
+      "properties": {"about": {"$ref": "#/$defs/text"}, "from": {"enum": ["wendell", "claude", "board"]},
                      "text": {"$ref": "#/$defs/text", "maxLength": 4000}, "savedAt": {"$ref": "#/$defs/iso"}}}}},
     "voice": {"properties": {"board": {"const": "council"}, "data": {
       "required": ["kind", "savedAt"],

@@ -19,6 +19,7 @@ import { ticketFromSave } from '@/lib/work/from-save'
 import { carryAnswer, groupTicket, planFromStore, rehomeTickets } from '@/lib/board/look-group-db'
 import { readyDraftsAfterSave } from '@/lib/board/ready-drafts'
 import { wakePickupAfter } from '@/lib/work/wake'
+import { replyToChatAfter } from '@/lib/board/support/respond'
 import { PAGE_PATHS, pushedSha } from '@/lib/board/content-store'
 import { carriesLink, leanDoc, leanDocs, originOf, restorePictures } from '@/lib/board/pictures'
 
@@ -131,9 +132,11 @@ export async function POST(req: NextRequest) {
   }
   // His answer starts the work: a new Claude-lane ticket wakes the pickup now, not at the next hourly run.
   if (work?.created && work.lane === 'claude' && work.state !== 'held')
-    wakePickupAfter(collection === 'chat' ? `chat on ${docId}` : collection === 'steps' ? `card ${docId} sent to a face` : collection === 'positions' ? `Claude Takes It on ${docId}` : `answer to ${docId}`)
+    wakePickupAfter(collection === 'steps' ? `card ${docId} sent to a face` : collection === 'positions' ? `Claude Takes It on ${docId}` : `answer to ${docId}`)
   // His plain yes on a look readies the drafts that waited on it, after this answers (writers-api FR-004).
   readyDraftsAfterSave(board, collection, docId, doc)
+  // His chat message is answered by the board's help desk (deterministic rules, then a low-cost model, then a session).
+  if (board === 'council' && collection === 'chat') replyToChatAfter(docId, doc)
   return NextResponse.json({ ok: true, doc: leanDoc(doc, originOf(req), { board, collection, docId }), receivedAt: row.receivedAt,
     ...(work ? { work } : {}) }, { headers: NO_STORE })
 }
