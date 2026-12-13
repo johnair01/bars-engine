@@ -1,3 +1,5 @@
+import { chargeErrors } from './charge'
+
 /**
  * The council's records, stored one document per file (six-faces-council .specify/specs/store-only, FR-001):
  * a callsheet, a pass, a ledger entry, a rows file, a research study, a BAR (kind `bar`, with provenance) or a resolved entry from the council repo, held whole in
@@ -26,6 +28,9 @@ export function recordErrors(data: Record<string, unknown>): string[] {
   else if (Buffer.byteLength(data.body, 'utf8') > MAX_RECORD_BYTES)
     errors.push(`a record's body is at most ${MAX_RECORD_BYTES} bytes (1 MB)`)
   if (data.kind === 'bar') errors.push(...barErrors(data))
+  const prov = data.provenance
+  if (prov && typeof prov === 'object' && !Array.isArray(prov) && 'charge' in prov)
+    errors.push(...chargeErrors((prov as Record<string, unknown>).charge).map(e => `provenance.charge: ${e}`))
   if (data.kind === 'ontology') errors.push(...ontologyErrors(data))
   return errors
 }

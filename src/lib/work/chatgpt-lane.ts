@@ -20,7 +20,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { CAP_LIVE_MS, CHATGPT_LANE, LANES, LANE_WORKERS, isLane, leaseMs } from './lanes'
-import { claimTicket, laneState, moveTicket, MAX_ATTEMPTS } from './queue'
+import { claimTicket, HEARTBEAT_LANES, laneState, moveTicket, MAX_ATTEMPTS } from './queue'
 import { contractGaps, contractOf, type TicketContract } from './contract'
 
 type Db = PrismaClient | Prisma.TransactionClient
@@ -480,6 +480,8 @@ export interface AvailabilityLane {
   liveClaims: number
   maxWorkers: number
   leaseMs: number
+  lastBeatAt: string | null
+  needsHeartbeat: boolean
   requiresOwnIdentity: boolean
   note: string
 }
@@ -508,11 +510,15 @@ export async function laneAvailability(db: Db, now = new Date()): Promise<{ at: 
         kind: interactive ? 'interactive' : 'unattended',
         available: l.lit && liveClaims < LANE_WORKERS,
         lit: l.lit, deck: l.deck, claimed: l.held, liveClaims,
+        // The same heartbeat worker_health reads, so the two tools agree (2026-12-12: one said every lane lit, the other no heartbeat).
+        lastBeatAt: l.beatAt, needsHeartbeat: HEARTBEAT_LANES.includes(l.lane),
         maxWorkers: LANE_WORKERS, leaseMs: leaseMs(l.lane),
         requiresOwnIdentity: interactive,
         note: interactive
           ? 'Interactive, pull-only: only an allowlisted OAuth principal claims here, and only while the lane is lit. A closed session is not a running worker.'
-          : 'Unattended lane: its workers pull and heartbeat.',
+          : HEARTBEAT_LANES.includes(l.lane) && !l.lit
+            ? 'Unattended lane with no worker heartbeat in 45 minutes: its lamp reads out and nothing is routed or steered here.'
+            : 'Unattended lane: its workers pull and heartbeat.',
       }
     }),
   }
