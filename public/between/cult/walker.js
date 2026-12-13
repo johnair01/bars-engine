@@ -2,9 +2,13 @@
 // cw-walk-look-1: "we want to start using the cultivation characters that we're modeling and not the placeholder
 // characters"). The figure is built in the page, exactly as the review preview builds it (make/ is a copy of the shells
 // preview, /mnt/project-files/3d-build/cultivation-shells-4-preview, accessories round 4): a UBC Regular body, its
-// shells and its accessories, all skinned to its bones. No clip library fits these bones yet (pipeline stage 4, clips,
-// has not run), so the walk is drawn the way the preview draws its 'step' pose: by aiming the limbs (figure.js aim),
-// here with the stride's phase running, and the feet kept on the ground.
+// shells and its accessories, all skinned to its bones. The walk is drawn the way the preview draws its 'step' pose: by
+// aiming the limbs (figure.js aim), here with the stride's phase running, and the feet kept on the ground.
+//
+// motion: "clips" (the clip bank, Wendell 2026-12-13: "Build the clip bank") plays the shared library instead
+// (sect/cult/clipbank.js: Idle_Loop at rest, Walk_Loop when moving, its rate following the ground covered so the feet do
+// not skate), and act(name) plays any of its 46 clips once. Until the library has loaded, or if it cannot, the drawn walk
+// above carries on. The default, "hand", is the drawn walk alone.
 import * as THREE from "three";
 import * as M from "./make/mix.js";
 import * as FG from "./make/figure.js";
@@ -22,7 +26,7 @@ let REG = null;
    of parts.json's shape, registered under the key `outfit`; `build` (slight|average|broad), `skin` (a ramp index) and
    `hairColor` (a hex) set the body and hair; every other part is parts.json's. */
 // look: the mirror's pick (hj-comb-look-1): { build, skin, height, hair } over the body's defaults; hair is one of crop, loose, bob, lowbun, tail, twin, braid, topknot (omitted: the robe's own hair). An explicit `build` or `skin` wins over `look`.
-export async function makeWalker({ who = "f", outfit = "B2", outfitDef = null, build = null, skin = null, hairColor = null, underwrap = false, look = {} } = {}) {
+export async function makeWalker({ who = "f", outfit = "B2", outfitDef = null, build = null, skin = null, hairColor = null, underwrap = false, look = {}, motion = "hand" } = {}) {
   if (!REG) REG = await fetch(new URL("./make/parts.json", import.meta.url)).then(r => r.json());
   const reg = outfitDef || hairColor ? { ...REG, outfits: outfitDef ? { ...REG.outfits, [outfit]: outfitDef } : REG.outfits, hairColor: hairColor || REG.hairColor } : REG;
   const X = await M.build({ ...BODIES[who], ...look, ...(build ? { build } : {}), ...(skin != null ? { skin } : {}), direction: outfit[0], outfit, underwrap }, reg);
@@ -63,12 +67,38 @@ export async function makeWalker({ who = "f", outfit = "B2", outfitDef = null, b
   gait(0, 0);
   const STRIDE = 2 * 2 * hipL * 0.32; // metres per full cycle (two steps)
 
+  // the clip bank, when asked for: it takes over once the library is in
+  const WALK_SPEED = 1.35 * F.stature / 1.75; // m/s Walk_Loop covers at rate 1 (cultwalk.js's CLIPSPEED, for this figure's height)
+  let bank = null, clipsOn = false, acting = null; // acting: the clip act() is playing through
+  if (motion === "clips") {
+    try {
+      const CB = await import("../../sect/cult/clipbank.js");
+      bank = CB.cultBank(F, { holder, ground: groundY });
+      bank.play("Idle_Loop", { fade: 0.01 }).then(() => { clipsOn = true; }).catch(e => console.warn("walker: library clips unavailable, the drawn walk stays", e));
+    } catch (e) { console.warn("walker: the clip bank did not load, the drawn walk stays", e); }
+  }
+
   return {
     holder, X, who, outfit, stride: STRIDE,
     // dt: seconds; moving: whether the traveller is walking this frame. The stride advances by the ground covered,
     // so the feet do not skate.
+    get motion() { return clipsOn ? "clips" : "hand"; },
+    bank,
+    // play one library clip through (a bow, a strike, a fall), then go back to standing or walking. Resolves when it starts.
+    act(name, opts = {}) {
+      if (!bank) return Promise.reject(new Error("this walker was made without the clip bank (motion: \"clips\")"));
+      acting = name; return bank.play(name, { loop: false, fade: 0.2, ...opts });
+    },
     update(dt, moving) {
       const here = holder.position.clone(); const d = last ? Math.hypot(here.x - last.x, here.z - last.z) : 0; last = here;
+      if (clipsOn) {
+        if (acting && bank.current === acting && bank.finished) acting = null;
+        const want = moving ? "Walk_Loop" : "Idle_Loop";
+        if (!acting && bank.current !== want) bank.play(want, { fade: 0.2 });
+        const sp = dt > 0 ? d / dt : 0, rate = bank.current === "Walk_Loop" ? THREE.MathUtils.clamp(sp / WALK_SPEED, 0.6, 1.5) : 1;
+        bank.update(dt, rate); rested = false;
+        return;
+      }
       amt += ((moving ? 1 : 0) - amt) * Math.min(1, dt * (moving ? 6 : 4));
       if (moving) phase += (d / STRIDE) * Math.PI * 2;
       else if (amt > 0.02) phase += dt * 2.4;                                         // finish the step as it stops
