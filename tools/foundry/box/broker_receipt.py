@@ -2,7 +2,7 @@
 import re
 from execution_evidence import seal_receipt
 
-def bind_receipt(receipt, *, job_id, claimant, attempt, commit, fingerprint, image):
+def bind_receipt(receipt, *, job_id, claimant, attempt, commit, fingerprint, image, artifacts=None):
     if receipt.get('cleanupConfirmed') is not True or receipt.get('backend')!='podman':
         raise ValueError('unconfirmed cleanup')
     if not isinstance(attempt,int) or isinstance(attempt,bool) or attempt<1:
@@ -15,5 +15,8 @@ def bind_receipt(receipt, *, job_id, claimant, attempt, commit, fingerprint, ima
     digest=original.pop('receiptSha256',None)
     if seal_receipt(original)['receiptSha256']!=digest:
         raise ValueError('supervisor receipt hash mismatch')
-    return seal_receipt(dict(original,jobId=job_id,claimant=claimant,attempt=attempt,
-        commit=commit,requestFingerprint=fingerprint,image=image,supervisorReceiptSha256=digest))
+    bound=dict(original,jobId=job_id,claimant=claimant,attempt=attempt,
+        commit=commit,requestFingerprint=fingerprint,image=image,supervisorReceiptSha256=digest)
+    if artifacts is not None:
+        bound['browserArtifacts']=artifacts
+    return seal_receipt(bound)
