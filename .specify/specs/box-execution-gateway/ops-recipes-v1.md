@@ -1,6 +1,6 @@
 # Operational recipes v1 — one key at the Council, recipes composed from chat
 
-Inherit box-execution-gateway-001, calrunian-commons-chat-terminal-ruling-006, host-inspect-v1, calrunian-terminal-recipe-grammar-010 (the `executable-terminal-bar-v1-candidate` schema), calrunian-commons-operational-quest-composition-001, execution-lane-credential-lifecycle-001, and Council records calrunian-independent-access-server-witness-036, -one-key-open-037 and -compose-038. Quest ticket cmxli6a7s0luk2oehftq70upy. Status: spec only. Nothing here is built, installed or granted.
+Inherit box-execution-gateway-001, calrunian-commons-chat-terminal-ruling-006, host-inspect-v1, calrunian-terminal-recipe-grammar-010 (the `executable-terminal-bar-v1-candidate` schema), calrunian-commons-operational-quest-composition-001, execution-lane-credential-lifecycle-001, and Council records calrunian-independent-access-server-witness-036, -one-key-open-037 and -compose-038. Quest ticket cmxli6a7s0luk2oehftq70upy. Status: the Box dispatcher (`tools/foundry/box/ops_dispatch.py`, 9 unit tests) is written. The Council side, the enroll tool and the bootstrap paste are still to build. Nothing is installed or granted.
 
 ## The ask
 
@@ -38,7 +38,7 @@ Wendell, 2026-12-13: "take a larger view and see what the most deft move is to u
 
 ## The one step only Wendell can take
 
-One paste on the Box as an admin, produced by `box_ops_enroll`: create `council-ops`, install the dispatcher and its allowlists, add the public key line, add the three sudoers lines. Rollback: delete the account, the dispatcher and the sudoers file.
+One paste on the Box as an admin, produced by `box_ops_enroll`: create `council-ops`, install the dispatcher and its allowlists, add the public key line, add the account to the `systemd-journal` group, add four sudoers lines (three `systemctl` verbs on the broker unit, one `find` as `bars-exec` over the broker journal folder). Rollback: delete the account, the dispatcher and the sudoers file.
 
 ## How we will know it failed
 
