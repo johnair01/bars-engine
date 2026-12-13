@@ -1139,14 +1139,21 @@ const TOOLS = [
   {
     name: 'chatgpt_release',
     title: 'Release the ChatGPT claim',
-    description: 'Give the claimed ticket back to the lane. The fence must hold. Checkpoints stay on the ticket for the next claimant. A release after three claims rests held, as the queue does for every lane.',
+    description: 'Give the claimed ticket back to the lane. The fence must hold. Checkpoints stay on the ticket for the next claimant. A release after three claims rests held, as the queue does for every lane. Like every lane, a release takes one of three forms: steer (a lane + result: why), split (2 to 6 children, each with title, brief, move, done, + result: why) or hold (hold: true + result naming the blocker). A plain release is taken only while the ChatGPT lane\'s lamp is out.',
     inputSchema: {
       type: 'object',
       properties: {
         ticketId: { type: 'string' },
         claimId: { type: 'string' },
         fencingToken: { type: 'integer' },
-        reason: { type: 'string', description: 'Optional: why it is released, kept as the ticket result.' },
+        result: { type: 'string', description: 'Why: the steer reason, why it is too big for one run, or the named blocker. `reason` is an older name for it.' },
+        reason: { type: 'string', description: 'Older name for result.' },
+        steer: { type: 'string', description: 'Send the ticket to another lit lane (council, claude, zo, ...). Needs result.' },
+        split: { type: 'array', description: '2 to 6 child tickets sized for one run. Needs result.', items: { type: 'object', properties: {
+          title: { type: 'string' }, brief: { type: 'string' }, move: { type: 'string', description: 'Wake Up, Open Up, Clean Up, Grow Up or Show Up' },
+          done: { type: 'string', description: 'One sentence a check can test.' }, lane: { type: 'string' } }, required: ['title', 'brief', 'move', 'done'] } },
+        hold: { type: 'boolean', description: 'Rest the ticket with a named blocker in result.' },
+        quest: { type: 'string', description: 'Optional parent quest name for a split.' },
       },
       required: ['ticketId', 'claimId', 'fencingToken'],
     },
@@ -1686,7 +1693,8 @@ async function chatgptTool(name: string, args: Record<string, unknown>, who: Pri
       next: typeof args.next === 'string' ? args.next : undefined, private: args.private === true })
     if (name === 'chatgpt_context') return L.inheritChatgptContext(db, { who, ticketId: String(args.ticketId ?? '') })
     if (name === 'chatgpt_renew') return L.renewChatgptWork(db, fence)
-    if (name === 'chatgpt_release') return L.releaseChatgptWork(db, { ...fence, reason: typeof args.reason === 'string' ? args.reason : undefined })
+    if (name === 'chatgpt_release') return L.releaseChatgptWork(db, { ...fence, reason: typeof args.reason === 'string' ? args.reason : undefined,
+      result: typeof args.result === 'string' ? args.result : undefined, steer: args.steer, split: args.split, hold: args.hold, quest: args.quest })
     if (name === 'chatgpt_complete') return L.completeChatgptWork(db, { ...fence,
       evidence: (args.evidence && typeof args.evidence === 'object' ? args.evidence : {}) as {
         revision?: string; summary?: string; url?: string; commands?: { command: string; exit: number }[] } })
