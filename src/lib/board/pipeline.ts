@@ -10,7 +10,10 @@
  * line; this module reads that receipt and refuses a round whose receipt is missing, belongs to another strand, or
  * predates a check the loop now runs. A check's sentence is his, quoted from the loop, never rewritten.
  */
-import { readText } from './content-store'
+import { manifest, readText } from './content-store'
+import {
+  ATLAS, atlasEntries, findAtlas, pushedFrom, readPart, readRevision, REVISION, sealOf, type PartRead, type Revision, type Seal,
+} from './ontology-seal'
 
 export const PIPELINE = 'council/pipeline.yaml'
 export const FACES = 'council/faces.yaml'
@@ -645,7 +648,7 @@ export function refusalLines(v: Verdict): string[] {
 
 export type CanonBlock = {
   name: string
-  kind: 'mechanic' | 'rule'
+  kind: 'mechanic' | 'rule' | 'atlas'
   rule: string
   said: string | null
   ask: string | null
@@ -654,6 +657,11 @@ export type CanonBlock = {
   standard?: string | null
   status?: string | null
   feel_status?: string | null
+  /** An atlas entry's own fields (system, fit, objects, types, keep, breaks, reshaped). */
+  atlas?: Record<string, string>
+  /** The sha the store holds for the file this block came from, and the commit its pusher named. */
+  file_sha?: string | null
+  pushed_from?: string | null
 }
 
 function mechanicBlock(name: string, path: string, text: string): CanonBlock {
@@ -695,21 +703,41 @@ function ruleBlock(name: string, text: string): CanonBlock | null {
   return null
 }
 
-/** One canon block: a mechanic's file, or a rule in canon/play-canon.md. */
+/** The sha the store holds for a block's file and the commit the council said it pushed it from. */
+async function withProvenance(block: CanonBlock): Promise<CanonBlock> {
+  const path = block.source.replace(/:\d+$/, '')
+  const rev = await readRevision()
+  return { ...block, file_sha: (await manifest()).files[path]?.sha ?? null, pushed_from: pushedFrom(rev?.revision ?? null) }
+}
+
+/** One canon block: a mechanic's file, a rule in canon/play-canon.md, or an atlas entry by id. */
 export async function canonBlock(name: string): Promise<{ block: CanonBlock | null; error: string | null }> {
   const asked = name.trim()
-  if (!asked) return { block: null, error: `canon_lookup needs a name: a ${MECHANICS} file, or a rule in ${PLAY_CANON}` }
+  if (!asked) return { block: null, error: `canon_lookup needs a name: a ${MECHANICS} file, a rule in ${PLAY_CANON}, or an atlas id` }
   if (/^[A-Za-z0-9._-]+$/.test(asked)) {
     const path = `${MECHANICS}/${asked}.yaml`
     const text = await readText(path)
-    if (text) return { block: mechanicBlock(asked, path, text), error: null }
+    if (text) return { block: await withProvenance(mechanicBlock(asked, path, text)), error: null }
   }
   const canon = await readText(PLAY_CANON)
   const rule = canon ? ruleBlock(asked, canon) : null
-  if (rule) return { block: rule, error: null }
+  if (rule) return { block: await withProvenance(rule), error: null }
+  const atlasText = await readText(ATLAS)
+  const entry = atlasText ? findAtlas(atlasEntries(atlasText), asked) : null
+  if (entry) {
+    return {
+      block: await withProvenance({
+        name: entry.id, kind: 'atlas', rule: entry.name, said: null, ask: entry.fields.keep ?? entry.fields.reshaped ?? null,
+        source: `${ATLAS}:${entry.line}`, atlas: entry.fields,
+      }),
+      error: null,
+    }
+  }
+  const dark = [canon ? '' : `${PLAY_CANON} is not in the store`, atlasText ? '' : `${ATLAS} is not in the store`].filter(Boolean)
   return {
     block: null,
-    error: `no canon block named ${asked}: no ${MECHANICS}/${asked}.yaml, and no rule of that name in ${PLAY_CANON}`,
+    error: `no canon block named ${asked}: no ${MECHANICS}/${asked}.yaml, no rule of that name in ${PLAY_CANON}, no atlas entry`
+      + (dark.length ? `. Not checked, because ${dark.join(' and ')}: the council pushes them with board/push_content.py` : ''),
   }
 }
 
@@ -721,15 +749,25 @@ export type Profile = {
   fields: { field: string; owner: string }[]
   source: string
   kinds: string[]
+  /** Each file the profile loads, with the sha the store holds for it: names and hashes, never text (read a part for that). */
+  index?: { path: string; sha: string | null; size: number | null; in_store: boolean }[]
+  /** What the council pushed as ontology/revision.json, and the sha of that file; null when none was pushed. */
+  revision?: { repo: string; commit: string; sha: string | null; pushed_from: string } | null
+  /** Computed on every call from the revision and the manifest, never stored. */
+  seal?: Seal
+  /** One bounded part of one file, when the caller asked for a path. */
+  read?: PartRead
   error: string | null
 }
 
 function loadProfilesIn(text: string): Record<string, { loads: string[]; line: number }> {
   const out: Record<string, { loads: string[]; line: number }> = {}
   let kind: string | null = null
+  let inside = false
   for (const [i, l] of lines(text).entries()) {
-    if (/^load_profiles:\s*$/.test(l)) { kind = null; continue }
-    if (/^\S/.test(l)) { kind = null; continue }
+    if (/^load_profiles:\s*$/.test(l)) { inside = true; kind = null; continue }
+    if (/^\S/.test(l)) { inside = false; kind = null; continue }
+    if (!inside) continue
     const k = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(l)
     if (k) { kind = k[1]; out[kind] = { loads: [], line: i + 1 }; continue }
     const item = /^ {4}-\s*(\S+)\s*$/.exec(l)
@@ -752,12 +790,14 @@ function fieldOwnersIn(text: string): { field: string; owner: string; line: numb
   return out
 }
 
-/** A task kind's load profile and the eleven design-ontology fields the stage owes. */
-export async function ontologyProfile(kind: string): Promise<Profile> {
+/** A task kind's load profile and the eleven design-ontology fields the stage owes. By default the files it loads as
+ * an index with the revision and the computed seal; `path` (and `part`) reads one bounded part of one file the profile
+ * loads, or of ontology/revision.json; `sha` pins an older object the store still holds. */
+export async function ontologyProfile(kind: string, ask: { path?: string; part?: number; sha?: string } = {}): Promise<Profile> {
   const asked = kind.trim()
-  const manifest = await readText(ONTOLOGY)
+  const manifestText = await readText(ONTOLOGY)
   const pipeline = await readText(PIPELINE)
-  const profiles = manifest ? loadProfilesIn(manifest) : {}
+  const profiles = manifestText ? loadProfilesIn(manifestText) : {}
   const fields = pipeline ? fieldOwnersIn(pipeline).map(({ field, owner }) => ({ field, owner })) : []
   const kinds = Object.keys(profiles)
   const base = { kind: asked, loads: [], fields, source: `${ONTOLOGY}:1`, kinds, error: null as string | null }
@@ -767,7 +807,26 @@ export async function ontologyProfile(kind: string): Promise<Profile> {
   }
   const found = profiles[asked]
   if (!found) return { ...base, error: `no load profile named ${asked}: ${kinds.join(', ')}` }
-  return { ...base, loads: found.loads, source: `${ONTOLOGY}:${found.line}` }
+
+  const files = (await manifest()).files
+  const got = await readRevision()
+  const revision = got ? { repo: got.revision.repo, commit: got.revision.commit, sha: got.sha, pushed_from: pushedFrom(got.revision)! } : null
+  const seal = sealOf(got?.revision ?? null, files)
+  const out: Profile = {
+    ...base, loads: found.loads, source: `${ONTOLOGY}:${found.line}`, revision, seal,
+    index: found.loads.map(path => ({ path, sha: files[path]?.sha ?? null, size: files[path]?.size ?? null, in_store: Boolean(files[path]) })),
+  }
+  if (ask.path) {
+    if (!found.loads.includes(ask.path) && ask.path !== REVISION) {
+      return { ...out, error: `${ask.path} is not in the ${asked} profile (${found.loads.join(', ')}) and is not ${REVISION}` }
+    }
+    const r = await readPart(ask.path, ask.part ?? 1, ask.sha)
+    if (!r.read) {
+      return { ...out, error: `${r.error}${seal.state === 'dark' ? ` (seal is dark: ${seal.reason})` : ''}` }
+    }
+    out.read = r.read
+  }
+  return out
 }
 
 // -------------------------------------------------------------- a mechanic

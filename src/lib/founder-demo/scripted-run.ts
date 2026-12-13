@@ -14,14 +14,15 @@ import { EMPTY_PACKET, cropOf, seedOf, type Packet } from '@/lib/founder-gate/se
 import { readNote } from '@/lib/founder-gate/mark-payment'
 import { parsePacket, isPlayerId } from '@/lib/founder-gate/packet-record'
 import { makeWord } from '@/lib/founder-gate/payment-word'
-import { SEEDS, courierLine, type Seed } from '@/lib/founder-gate/content'
+import { SEEDS, type Seed } from '@/lib/founder-gate/content'
+import { sharedCountView } from '@/lib/founder-gate/shared-count'
 import { CHANNELS } from '@/lib/between/crops'
 import { newQuest, offer as offerQuest, hold as holdQuest, meet as meetQuest, type QuestRecord, type QuestState } from '@/lib/founder-gate/quest-state'
 import type { Channel } from '@/lib/coaching/unpacking-walk'
 
 /** The $11 book, in cents. A stand-in amount: no real money moves. */
 export const BOOK_CENTS = 1100
-export const BOOK_GOAL = 300
+export { BOOK_GOAL } from '@/lib/founder-gate/shared-count'
 
 export class MissingPiece extends Error {
   constructor(public step: number, what: string) {
@@ -140,7 +141,7 @@ export function runChain(name: string, seed: number, choice: Choice, world: Worl
     const farm = world.farms.get(playerId) ?? newFarm()
     return {
       name, lines, holes: [...holes].map(([id, h]) => ({ id, ...h })), failed,
-      state: { quest: world.quests.get(playerId), shared: world.shared.shipped, sharedLine: courierLine(world.shared.shipped, BOOK_GOAL), farm, potItems: world.pot.items.length, seeds, prompts, marks: world.marks.get(playerId, `gift-${playerId}`) },
+      state: { quest: world.quests.get(playerId), shared: world.shared.shipped, sharedLine: sharedCountView(world.shared.shipped).line, farm, potItems: world.pot.items.length, seeds, prompts, marks: world.marks.get(playerId, `gift-${playerId}`) },
     }
   }
   try {
@@ -240,7 +241,7 @@ export function runChain(name: string, seed: number, choice: Choice, world: Worl
       world.pot.add(owner, hv.harvest.line)
       world.quests.set(owner, 'met')
       log(7, 'the harvest went to the common pot; quest met; no step asked for money', [], ['Pot (stand-in)', 'QuestBook met'])
-      hole('H-pot', 7, 'The common pot has a record and a store (pot.ts, pot-server.ts) but no picture; the shelf of jars beside it is the shared count and is not drawn', 'src/lib/founder-gate/pot-server.ts carryToPot')
+      hole('H-pot', 7, 'The common pot has a record and a store (pot.ts, pot-server.ts) but no page shows it; JarShelf.tsx draws the pot and the shelf of jars (the shared count) and no page mounts it yet', 'src/lib/founder-gate/pot-server.ts carryToPot')
     }
 
     /* 8. Planting the seed is the move: the player's own word grows a second crop on their own farm only. */
@@ -267,8 +268,8 @@ export function runChain(name: string, seed: number, choice: Choice, world: Worl
     /* 9. The game master marks the book shipped: the shared count reads 1 of 300 and the first crop gains its second mark. */
     world.shared.markShipped('game-master')
     world.marks.add(owner, barId, 'shipped')
-    log(9, `game master marked the book shipped: ${courierLine(world.shared.shipped, BOOK_GOAL)}`, ['courierLine (real)'], ['SharedCount (stand-in)', 'MarkBook shipped (stand-in)'])
-    hole('H-shared-store', 9, 'The shared count has a real home (AppConfig.theme, setShippedCount) but it is server-only and written by an admin form, so the run cannot call it', 'src/lib/founder-gate/courier-server.ts')
+    const view = sharedCountView(world.shared.shipped)
+    log(9, `game master marked the book shipped; a player's page reads ${view.line} and ${view.jars.full} of ${view.jars.total} jars stand full`, ['sharedCountView (real; GET /api/founder/shared serves it)'], ['SharedCount (stand-in ledger)', 'MarkBook shipped (stand-in)'])
     hole('H-ship-notice', 9, 'Nothing tells a player who gave and left that their book shipped (Q10 is open)', 'none')
     return out()
   } catch (e) {

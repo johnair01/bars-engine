@@ -195,6 +195,21 @@ describe('the board MCP server', () => {
     expect([...mem.files.keys()]).toEqual([...stored.keys()])
   })
 
+  it('post_ticket binds a validated inheritance manifest and its digest, and refuses a malformed one', async () => {
+    tix.rows = []
+    const manifest = [{ ref: 'records/cap-1', digest: 'c'.repeat(64), profile: 'record-json-v1', maxBytes: 2000, required: true, scope: ['box: agent worker'] }]
+    const args = { title: 'Inherit one', brief: 'Use the manifest.', ruling: 'Run the loop', source: 'thread cmsg_2', at: '2026-12-06T19:14:54Z', by: 'test', manifest, undertaking: 'Pavilion 002' }
+    const made = await call('post_ticket', args)
+    expect(made.result?.isError).toBeFalsy()
+    const basis = tix.rows[0].basis as Record<string, unknown>
+    expect(basis).toMatchObject({ manifest, undertaking: 'Pavilion 002' })
+    expect(basis.manifestDigest).toMatch(/^[0-9a-f]{64}$/)
+    const bad = await call('post_ticket', { ...args, title: 'Inherit two', manifest: [{ ...manifest[0], profile: 'whatever' }] })
+    expect(bad.result?.isError).toBe(true)
+    expect(bad.result?.content?.[0].text).toMatch(/profile/)
+    expect(tix.rows).toHaveLength(1)
+  })
+
   it('post_ticket makes a chat ticket, refuses a duplicate and a missing ruling, and steer_ticket holds it', async () => {
     tix.rows = []
     const args = { title: 'Build battle tools', brief: 'Build put_content.', ruling: 'Yes, build both', source: 'thread cmsg_1', at: '2026-11-28T22:26:24Z', by: 'test' }
@@ -214,6 +229,17 @@ describe('the board MCP server', () => {
     expect(tix.rows).toHaveLength(1)
   })
 
+  it('post_ticket honors a named lane and refuses an unknown one (never substitutes)', async () => {
+    tix.rows = []
+    const args = { title: 'Fix routing', brief: 'Do it.', ruling: 'Yes', source: 'thread cmsg_2', at: '2026-12-08T01:00:00Z', by: 'test' }
+    const named = payload(await call('post_ticket', { ...args, lanes: ['claude'] })) as { ticket: { lane: string } }
+    expect(named.ticket.lane).toBe('claude')
+    const bad = await call('post_ticket', { ...args, title: 'Other', lanes: ['claud'] })
+    expect(bad.result?.isError).toBe(true)
+    expect(bad.result?.content?.[0].text).toMatch(/Unknown lane.*Lanes that exist/)
+    expect(tix.rows).toHaveLength(1)
+  })
+
   it('steer_ticket writes the store at once, and refuses a claimed ticket', async () => {
     tix.rows = [
       { id: 't1', title: 'x', state: 'ready', lane: 'claude', lanes: ['claude'], basis: {} },
@@ -227,6 +253,27 @@ describe('the board MCP server', () => {
     expect(tix.rows[1].lane).toBe('claude')
     const listed = await rpc('tools/call', { name: 'list_tickets', arguments: {} })
     expect(listed.result?.content?.[0].text).toContain('t1')
+  })
+
+  it('read_ticket answers one ticket whole: brief, result, basis and what its contract lacks', async () => {
+    tix.rows = [{ id: 't1', title: 'Which plan', state: 'ready', lane: 'claude', lanes: ['claude'], brief: 'Spec the report.',
+      result: null, basis: { basis: 'chat', ruling: 'A', rows: ['scf002-after-research-1'] } }]
+    const got = payload(await call('read_ticket', { id: 't1' })) as { ticket: { brief: string; basis: Record<string, unknown> }; lacks: string[]; links: unknown[] }
+    expect(got.ticket.brief).toBe('Spec the report.')
+    expect(got.ticket.basis).toMatchObject({ ruling: 'A', rows: ['scf002-after-research-1'] })
+    expect(got.lacks).toContain('repo')
+    expect(Array.isArray(got.links)).toBe(true)
+    expect((await call('read_ticket', { id: 'nope' })).result?.isError).toBe(true)
+    const page = payload(await call('list_tickets', { query: 'plan', limit: 1 })) as { tickets: unknown[]; next: string | null }
+    expect(page.tickets).toHaveLength(1)
+    expect(page.next).toBeNull()
+  })
+
+  it('steer_ticket sends a ticket to calrunian as its only lane', async () => {
+    tix.rows = [{ id: 't1', title: 'x', state: 'ready', lane: 'claude', lanes: ['claude', 'deepai'], basis: {} }]
+    const moved = await rpc('tools/call', { name: 'steer_ticket', arguments: { id: 't1', lane: 'calrunian' } })
+    expect(moved.result?.isError).toBe(false)
+    expect(tix.rows[0]).toMatchObject({ lane: 'calrunian', lanes: ['calrunian'] })
   })
 
   it('close_ticket closes a held ticket with its result, needs a result, and leaves a done one alone', async () => {

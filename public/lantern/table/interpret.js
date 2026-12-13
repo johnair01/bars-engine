@@ -191,9 +191,10 @@ var SATISFIED_CHANNEL = {
   brave: "metal",
   safe: "metal",
   poignant: "water",
-  blissful: "water",
   moved: "water",
-  grateful: "water"
+  grateful: "water",
+  // Bliss is Wood's satisfaction (the shared cultivation contract; engine STATE.wood[2]); it sat under water until 2026-11-30.
+  blissful: "wood"
 };
 var DISSATISFIED_CHANNEL = {
   overwhelmed: "metal",

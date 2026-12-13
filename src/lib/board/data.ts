@@ -1,4 +1,5 @@
 import 'server-only'
+import { db } from '@/lib/db'
 import { latestDocs, type Docs } from './store'
 import { leanDocs } from './pictures'
 import { SINGULAR, listOf } from './settled'
@@ -210,10 +211,28 @@ export function merge(docs: Docs): Doc {
  * at all and the fault is named, rather than a copy that hides it.
  */
 export async function boardData(board = 'council', origin?: string): Promise<Doc | null> {
-  const docs = await latestDocs(board).catch(() => ({}) as Docs)
+  // Same store, same answer: while no save has landed since the last build of this data, the folded result is reused,
+  // so a warm server answers a reload without reading the store again. Every save takes the next `seq`, so the
+  // newest `seq` names the store's state.
+  const seq = await newestSeq(board)
+  const key = seq === null ? null : `${board}|${origin ?? ''}|${seq}`
+  if (key && built?.key === key) return built.data
+  // Only the `resolved` records fold into the page (foldRecords); the rest of `records` is the council's files (44 MB of
+  // research alone on 2026-12-07) and made this read take about 14 s.
+  const docs = await latestDocs(board, { recordKinds: ['resolved'] }).catch(() => ({}) as Docs)
   if (!Object.keys(docs).length) return null
   // Pictures go out as links to /api/board/picture, fetched when the page draws them: the question rows held about 7 MB
   // of base64, which kept /board/data.js from loading. Links name the collection each picture lives in, so the overlay
   // of an answer over a card keeps working.
-  return merge(origin ? (leanDocs(docs, origin, board) as Docs) : docs)
+  const data = merge(origin ? (leanDocs(docs, origin, board) as Docs) : docs)
+  if (key) built = { key, data }
+  return data
+}
+
+let built: { key: string; data: Doc } | null = null
+
+/** The newest save number of a board, or null where it cannot be read (the data is then built fresh, never reused). */
+async function newestSeq(board: string): Promise<string | null> {
+  try { return (await db.boardSave.aggregate({ where: { board }, _max: { seq: true } }))._max.seq?.toString() ?? null }
+  catch { return null }
 }

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { setBackend } from '../content-store'
 import { memoryBackend } from './memory-backend'
@@ -114,16 +116,9 @@ faces:
         lesson: One place to look beats separating surfaces.
 `
 
-const ONTOLOGY = `package:
-  id: wendell-design-ontology
-  home: ontology/v0.1
-load_profiles:
-  default:
-    - ontology/v0.1/QUICKSTART.md
-  game_design:
-    - ontology/v0.1/QUICKSTART.md
-    - ontology/v0.1/source/design-ontology-v0.1.yaml
-`
+/** The real manifest (six-faces-council ontology/manifest.yaml at a6efc95), because a hand-made fixture with no
+ * current_sources hid the parser reading every two-space key as a profile (council-knowledge-gateway-001). */
+const ONTOLOGY = readFileSync(join(__dirname, 'fixtures/ontology-manifest.yaml'), 'utf8')
 
 const MECHANIC = `# The seal. Proposed by thread "Envision API-first work as a game" (2026-10-31), from his ask:
 # "We don't want GitHub merges to be the way we find and execute on work."
@@ -318,7 +313,13 @@ describe('canon, ontology and a mechanic', () => {
 
   it('answers a load profile and the eleven fields a stage owes', async () => {
     const p = await ontologyProfile('game_design')
-    expect(p.loads).toEqual(['ontology/v0.1/QUICKSTART.md', 'ontology/v0.1/source/design-ontology-v0.1.yaml'])
+    expect(p.kinds).toEqual(['default', 'game_design', 'council_deliberation', 'aesthetic_excavation', 'implementation_translation'])
+    expect(p.loads).toEqual([
+      'ontology/v0.1/QUICKSTART.md',
+      'ontology/v0.1/source/design-philosophy-draft-v0.1.md',
+      'ontology/v0.1/source/design-ontology-model-v0.1.md',
+      'ontology/v0.1/source/design-ontology-v0.1.yaml',
+    ])
     expect(p.fields).toHaveLength(11)
     expect(p.fields[0]).toEqual({ field: 'design_intent', owner: 'diplomat' })
     expect((await ontologyProfile('no-such-kind')).error).toContain('game_design')

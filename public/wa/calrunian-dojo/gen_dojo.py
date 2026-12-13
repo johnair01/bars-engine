@@ -446,7 +446,9 @@ areas = [area(1, 'Dojo floor', 11, 4, 22, 13, 'practice-floor'), area(2, 'Stance
          area(6, 'Compound gate', GATE_X[0], H - 3, GATE_X[1] - GATE_X[0], 3, 'arrival'),
          area(7, 'Waymark', 12, 7, 20, 1, 'stance-waymark'),
          # narration zones (look calrunia-voice-look-3, answer A): the lantern lane by the spawn, and the medallion (inside Yun's circle)
-         area(40, 'Lantern', 20, 29, 7, 4, 'narration-lantern'), area(41, 'Centre stone', 20, 9, 4, 4, 'narration-stone')]
+         area(40, 'Lantern', 20, 29, 7, 4, 'narration-lantern'), area(41, 'Centre stone', 20, 9, 4, 4, 'narration-stone'),
+         # the founder road quest (look fdp-road-quest-look-2, answer A): the road above the lantern lane opens the Elder's walk
+         area(42, 'Arrival road', GATE_X[0], COURT[3], GATE_X[1] - GATE_X[0], 2, 'founder-road-quest')]
 areas += [area(8 + k, f'Stance {k + 1}', x, FH['stand_y'], 1, 2, f'stance-{k + 1}') for k, x in enumerate(FH['panel_xs'])]
 for k, (nm, x, y, w, h, rid) in enumerate(place_areas):
     areas.append(area(30 + k, nm, x, y, w, h, rid))
@@ -462,7 +464,7 @@ layers = [tl(1, 'ground', L['ground']), tl(2, 'detail', L['detail']),
 layers[4:4] = [tl(19, 'glow', L['glow'])] + [tl(20 + k, f'lit{k}', LIT[k], visible=False) for k in LIT]   # after floorLayer, before over1
 tmj = {'compressionlevel': -1, 'height': H, 'width': W, 'infinite': False, 'orientation': 'orthogonal', 'renderorder': 'right-down',
        'tiledversion': '1.10.2', 'tileheight': T, 'tilewidth': T, 'type': 'map', 'version': '1.10', 'nextlayerid': 30,
-       'nextobjectid': 42, 'layers': layers, 'tilesets': tilesets,
+       'nextobjectid': 43, 'layers': layers, 'tilesets': tilesets,
        'properties': [{'name': 'mapName', 'type': 'string', 'value': 'Calrunian Dojo'},
                       {'name': 'script', 'type': 'string', 'value': 'dojo.js'},
                       {'name': 'mapDescription', 'type': 'string', 'value': 'Master Yun\'s dojo in the sect, first slice. Art: Ninja Adventure Asset Pack (Pixel-boy and AAA), CC0.'},

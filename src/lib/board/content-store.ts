@@ -43,6 +43,13 @@ const ALLOWED = [
   /^ontology\/manifest\.yaml$/,
   /^ontology\/v0\.1\/QUICKSTART\.md$/,
   /^canon\/mechanics\/[A-Za-z0-9._-]+\.yaml$/,
+  /** What a lane inherits through ontology_profile and canon_lookup (council-knowledge-gateway-001, 2026-12-06), by
+   * name and with no wildcard: the game_design profile's source files, the Gameplay Atlas by id, the play canon, and
+   * the revision file the council's push writes over them. Private store, same tokens; to take one back, remove its
+   * line here and in six-faces-council board/push_content.py. */
+  /^ontology\/v0\.1\/source\/(design-philosophy-draft-v0\.1\.md|design-ontology-model-v0\.1\.md|design-ontology-v0\.1\.yaml|atlas-mechanics\.yaml)$/,
+  /^canon\/play-canon\.md$/,
+  /^ontology\/revision\.json$/,
   /** A strand's callsheet (its signed stages and its NEXT steps) and the floors a place owes (pipeline-mcp, 2026-11-13):
    * the pipeline door's brief and status read them. Top-level callsheets only; a round's files are allowed above. */
   /^council\/callsheets\/[A-Za-z0-9._-]+\.md$/i,

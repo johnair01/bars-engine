@@ -35,6 +35,15 @@ rewritten or cut. The rule and the worked examples: .claude/skills/no-ai-slop/co
     python3 scripts/copy-scan.py --ask FILE...  # the reader pass: every sentence with "what, specifically?"
     python3 scripts/copy-scan.py --lexicon [FILE...]  # the lexicon gate (scripts/voice_gate.py); exit 1 on a new failure
     python3 scripts/copy-scan.py --pin-words  # rewrite content/voice/common-words.txt from the files copy-scan holds
+    python3 scripts/copy-scan.py --live [GAME...] [--receipt FILE.json]  # live board-store pages (scripts/copy-scan.live), fetched now;
+                                       # one receipt row per route: game / fetch-failed / non-game, copy findings counted apart
+    python3 scripts/copy-scan.py --check-bytes FILE [--route NAME]  # candidate bytes before put_live_files: byte faults, then the scan
+
+Why --live: the Patreon village pages are published with put_live_files, with no pull request and no build, so the
+whole-file gate never read them. On 2026-12-07 they held 15 trailing ands in 241 lines while the repo copy held 2
+(Wendell, 2026-12-07: "Village Patreon basically all NPCs and cards are Failing on this"). --live reads what a player
+reads today. It is not in check.sh: a live page changes without a build, so a build cannot fail on it. A thread that
+publishes a live page runs it before the publish, the way check.sh runs --strict before a push.
 
 A string the reader owns (a quoted option they pick, a book reservation) goes in scripts/copy-scan.allow with a reason.
 check.sh runs --strict and fails on any hit (Wendell, 2026-11-17, copy-scan-gate-1: "C, Fail it, and rewrite the 19
@@ -240,6 +249,67 @@ def pin_words():
     return 0
 
 
+LIVE_BASE = "https://bars-engine.vercel.app/live/"
+
+
+def fetch_live(url):
+    """(status, content-type, bytes). A non-200 answer is data, not an exception; a dead connection is (None, '', msg)."""
+    import urllib.error, urllib.request
+    try:
+        r = urllib.request.urlopen(url, timeout=30)
+        return r.status, r.headers.get("content-type", ""), r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers.get("content-type", "") if e.headers else "", b""
+    except Exception as e:
+        return None, "", str(e).encode()
+
+
+def live_url(g):
+    return LIVE_BASE + g.strip("/") + ("" if g.endswith(".html") else "/index.html")
+
+
+def live_manifest():
+    return [ln.split("#", 1)[0].strip() for ln in (ROOT / "scripts/copy-scan.live").read_text(encoding="utf-8").splitlines()
+            if ln.split("#", 1)[0].strip()]
+
+
+def run_live(games, allow, strict, receipt=None, fetch=fetch_live):
+    """Fetch each live route, classify it, scan the copy a player reads, print one receipt row per route.
+
+    A fetch failure or a non-game page is counted apart from copy findings (scripts/copy_scan_live.py says why)."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import copy_scan_live as cl
+    games = games or live_manifest()
+    if len(set(games)) != len(games):
+        print("copy-scan --live: the manifest lists a route twice: " + ", ".join(sorted({g for g in games if games.count(g) > 1})))
+    recs = []
+    for g in dict.fromkeys(games):
+        url = live_url(g)
+        status, ctype, raw = fetch(url)
+        recs.append(cl.scan_page(g, raw if status == 200 else b"", scan_text, allow, status=status, ctype=ctype, url=url)
+                    if status is not None else
+                    {**cl.scan_page(g, b"", scan_text, allow, status=None, ctype="", url=url), "reason": raw.decode("utf-8", "replace")[:80]})
+    print(cl.format_receipt(recs))
+    if receipt:
+        pathlib.Path(receipt).write_text(cl.to_json(recs), encoding="utf-8")
+        print(f"receipt written to {receipt}")
+    bad, n = cl.failures(recs)
+    return 1 if (strict and (bad or n)) else 0
+
+
+def run_check_bytes(files, allow, route=None):
+    """The pre-publication gate: python3 scripts/copy-scan.py --check-bytes FILE [--route NAME]. Exit 1 on any fault or hit."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import copy_scan_live as cl
+    bad = 0
+    for f in files:
+        raw = pathlib.Path(f).read_bytes()
+        rec = cl.check_bytes(route or pathlib.Path(f).name, raw, scan_text, allow)
+        print(cl.format_receipt([rec]))
+        bad += (rec["kind"] != "game") + len(rec["findings"])
+    return 1 if bad else 0
+
+
 def main(argv):
     if argv[:1] == ["--lexicon"]:
         return run_lexicon(argv[1:])
@@ -260,6 +330,18 @@ def main(argv):
                         for the in sorted(set(re.findall(r"\bthe\s+[\w’']+", s, re.I))):
                             print(f"       {the}: has the reader been shown it? ___")
         return 0
+    if argv[:1] == ["--check-bytes"]:
+        rest = argv[1:]
+        route = None
+        if "--route" in rest:
+            i = rest.index("--route"); route = rest[i + 1]; rest = rest[:i] + rest[i + 2:]
+        return run_check_bytes(rest, allow, route)
+    if argv[:1] == ["--live"]:
+        rest = argv[1:]
+        receipt = None
+        if "--receipt" in rest:
+            i = rest.index("--receipt"); receipt = rest[i + 1]; rest = rest[:i] + rest[i + 2:]
+        return run_live(rest, allow, strict, receipt)
     if argv[:1] == ["--text"]:
         hits = scan_text(" ".join(argv[1:]), allow)
         for label, s in hits: print(f"[{label}] {s}")

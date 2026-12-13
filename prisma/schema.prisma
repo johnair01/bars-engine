@@ -5257,6 +5257,47 @@ model BoardSave {
   @@map("board_saves")
 }
 
+/// One link between two things the council tracks (council pass mcp-graph-1, 2026-12-01, change 3): a row that blocks
+/// another, a row or ticket that serves one of his goals, a look that supersedes an older one, a ticket that answers a
+/// row, a ticket built by a pull request. Node ids carry their type: row:, ticket:, goal:, record:, pr:, bar:, quest:.
+/// Written by the server on the writes threads already make (src/lib/board/edges.ts); an edge is never deleted, only
+/// retired when the row that made it stops naming it.
+model BoardEdge {
+  id        String    @id @default(cuid())
+  board     String    @default("council")
+  fromNode  String    @map("from_node")
+  toNode    String    @map("to_node")
+  kind      String
+  /// Who wrote it, as BoardSave.source: `mcp:...`, `session`, `ticket` or `backfill`.
+  source    String
+  createdAt DateTime  @default(now()) @map("created_at")
+  retiredAt DateTime? @map("retired_at")
+
+  @@unique([board, fromNode, toNode, kind])
+  @@index([board, toNode, kind])
+  @@map("board_edges")
+}
+
+/// The latest save of each board document, reduced to its small fields (title, path, kind, status, body start). A
+/// trigger on board_saves keeps it current (migration 20261207130000); find_records reads it so a search never
+/// detoasts whole documents. Not written by Prisma Client.
+model BoardDocHead {
+  board      String
+  collection String
+  docId      String   @map("doc_id")
+  saveId     String   @map("save_id")
+  title      String?
+  path       String?
+  kind       String?
+  status     String?
+  bodyHead   String?  @map("body_head")
+  receivedAt DateTime @map("received_at")
+
+  @@id([board, collection, docId])
+  @@index([board, collection, receivedAt, saveId])
+  @@map("board_doc_heads")
+}
+
 /// One row per acknowledged board pull, so the board page can show when main last caught up.
 model BoardPull {
   id       String   @id @default(cuid())
@@ -5654,4 +5695,47 @@ model WorldKitAttempt {
 
   @@index([playerId, createdAt])
   @@map("world_kit_attempts")
+}
+
+/// The Patreon demo's server save (council ticket cmxacdv6402mxi0pdkj7rfuql): what a guest carries in the demo link, kept on
+/// the server too, so a lost link does not lose the player. `guestId` is the random return code the page shows and keeps in its
+/// link, never a Player id; `data` is the page's small progress record (name, body, token, steps), size-capped by the route.
+model PatreonDemoSave {
+  guestId   String   @id @map("guest_id")
+  data      Json
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("patreon_demo_saves")
+}
+
+/// One anonymous step of the Patreon demo walk (council ticket cmxcbn4hx00ieukmnq6pt9znm). The key is (hash of the guest's return
+/// code, step), so a reload or a second tap never counts twice. No name, text, IP or Player id is kept; `createdAt` is when the
+/// guest first reached the step.
+model PatreonDemoEvent {
+  guestHash String   @map("guest_hash")
+  step      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@id([guestHash, step])
+  @@index([step, createdAt])
+  @@map("patreon_demo_events")
+}
+
+/// A guest's saved BAR (council ticket cmxi566fd02ag2oehoata5qwx; his ruling guest-bar-save-q-1 A, 2026-12-12: reuse the
+/// patreon-demo guest code). Keyed to the guest's return code and a campaign goal, so no Player account is needed. Apart from
+/// canon: `canon` is always false and nothing here is read as a canon BAR. `data` is the cleaned BAR sheet, size-capped by the route.
+model GuestBar {
+  id        String   @id @default(cuid())
+  guestId   String   @map("guest_id")
+  goalId    Int      @map("goal_id")
+  barId     String   @map("bar_id")
+  data      Json
+  canon     Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([guestId, goalId, barId])
+  @@index([guestId, updatedAt])
+  @@map("guest_bars")
 }

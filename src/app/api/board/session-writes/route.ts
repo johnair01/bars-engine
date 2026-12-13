@@ -28,6 +28,7 @@ import { db } from '@/lib/db'
 import { givenToken, tokenMatches } from '@/lib/council/token'
 import { latestDocs } from '@/lib/board/store'
 import { docHash, sessionWrite, SESSION_COLLECTIONS, type SessionDoc } from '@/lib/board/session-write'
+import { edgesAfterWrite } from '@/lib/board/edges-db'
 
 export const dynamic = 'force-dynamic'
 const NO_STORE = { 'Cache-Control': 'no-store' }
@@ -68,5 +69,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: `Expected {docs: [{collection, docId, mode?, data}] (at most ${MAX_DOCS})}` },
       { status: 400 })
   const r = await sessionWrite(db, b.docs as SessionDoc[], b.dry === true)
-  return NextResponse.json({ board: 'council', dry: b.dry === true, ...r }, { headers: NO_STORE })
+  // The rows' links go to the graph (src/lib/board/edges.ts); a failure is reported beside the write, never undoes it.
+  const edgeErrors = b.dry === true ? [] : await edgesAfterWrite(db, b.docs as SessionDoc[], r.written, 'session').catch(() => [])
+  return NextResponse.json({ board: 'council', dry: b.dry === true, ...r, ...(edgeErrors.length ? { edgeErrors } : {}) }, { headers: NO_STORE })
 }
