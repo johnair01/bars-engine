@@ -8,6 +8,8 @@ from execution_contract import validate
 
 def container_argv(raw, *, image, workspace, job_id, deps=None):
     r = validate(raw)
+    if r["profile"] != "development":
+        raise ValueError("host recipes cannot use the isolated development planner")
     if not isinstance(image,str) or not re.fullmatch(r"[a-z0-9./:_-]+@sha256:[0-9a-f]{64}", image):
         raise ValueError("digest-pinned image required")
     if not re.fullmatch(r"[a-z0-9-]{16,64}", job_id):
