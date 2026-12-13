@@ -216,7 +216,8 @@ export function answerForm(view: LookView) {
     ...view.options.map((o) => ({ const: o.v, title: `${o.label}${o.recommended ? ' (Claude takes it)' : ''}` })),
     ...(view.compost ? [] : [{ const: COMPOST, title: 'Compost it' }]),
   ]
-  const picture = view.still ? `\n\nThe picture: ${view.href || view.still}` : ''
+  const picture = `\n\nThis look, to answer on a page: ${BOARD_ORIGIN}/board/look/${encodeURIComponent(view.id)}`
+    + (view.still ? `\nThe picture: ${view.href || view.still}` : '')
   return {
     method: 'elicitation/create',
     params: {

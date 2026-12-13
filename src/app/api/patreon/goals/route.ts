@@ -5,7 +5,7 @@
  *   how many real BARs are planted and harvested for each, counted from CustomBar rows with campaignRef "patreon".
  *   The plant-goal page and the Patreon bar read the same totals. No payment data is touched or returned.
  * @permissions public (counts only, no player ids)
- * @example GET /api/patreon/goals -> {"goals":[{"key":"hours","title":"100 Hours of Cultivation","planted":3,"harvested":1}],"total":{"planted":3,"harvested":1}}
+ * @example GET /api/patreon/goals -> {"goals":[{"key":"hours","title":"100 Hours of Cultivation","target":100,"planted":3,"harvested":1}],"total":{"planted":3,"harvested":1}}
  */
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
