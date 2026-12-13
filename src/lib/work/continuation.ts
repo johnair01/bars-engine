@@ -196,7 +196,8 @@ export async function continueAfterReceipt(db: Db, t: TicketLike, now = new Date
       occurredAt: now.toISOString(), parent, verifies: verifiesOf(t), status: 'received' }
     try {
       await db.workLane.create({ data: { lane: eventKey(t.id, outcome), dry: false, note: JSON.stringify(ev) } })
-    } catch {
+    } catch (e) {
+      if ((e as { code?: string })?.code !== 'P2002') throw e // a store error is not a replay: the sweep retries it
       // Already stored: a duplicate receipt. If the first run died before it settled, settle it now.
       const row = await db.workLane.findUnique({ where: { lane: eventKey(t.id, outcome) } })
       const old = parse<ContinuationEvent>(row?.note ?? null)

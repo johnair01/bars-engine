@@ -15,7 +15,7 @@ function fakeDb(tickets: Row[], lanes: Row[] = []) {
         (where?.dry === undefined || l.dry === where.dry) && (!where?.lane?.startsWith || l.lane.startsWith(where.lane.startsWith))
         && (!where?.updatedAt?.lt || l.updatedAt < where.updatedAt.lt)),
       findUnique: async ({ where }: any) => lanes.find(l => l.lane === where.lane) ?? null,
-      create: async ({ data }: any) => { if (lanes.some(l => l.lane === data.lane)) throw new Error('unique'); const r = { dryUntil: null, note: null, updatedAt: new Date(), ...data }; lanes.push(r); return r },
+      create: async ({ data }: any) => { if (lanes.some(l => l.lane === data.lane)) throw Object.assign(new Error('unique'), { code: 'P2002' }); const r = { dryUntil: null, note: null, updatedAt: new Date(), ...data }; lanes.push(r); return r },
       update: async ({ where, data }: any) => { const l = lanes.find(x => x.lane === where.lane)!; Object.assign(l, data); return l },
       deleteMany: async () => ({ count: 0 }),
     },
@@ -57,7 +57,7 @@ describe('receipt-driven continuation', () => {
     const cp = await readCheckpoint(db, PARENT)
     expect(cp).toMatchObject({ seq: 1, parentCompleted: false })
     expect(cp!.events[0]).toMatchObject({ outcome: 'done', status: 'moved', move: v.id })
-    expect(db.tickets.find((t: Row) => t.id === PARENT)).toMatchObject({ state: 'ready', result: undefined })
+    expect(db.tickets.find((t: Row) => t.id === PARENT)).toEqual(parent())
   })
 
   it('a duplicate receipt does nothing twice', async () => {
@@ -79,6 +79,13 @@ describe('receipt-driven continuation', () => {
     const db2 = fakeDb([parent(), child()])
     db2.lanes.push({ lane: eventKey(CHILD, 'done'), dry: false, note: JSON.stringify(ev), updatedAt: new Date() })
     expect(await continueAfterReceipt(db2, child())).toBe('moved')
+  })
+
+  it('treats only a unique-key violation as a replay; any other store error is not hidden', async () => {
+    const db = fakeDb([parent(), child()])
+    db.workLane.create = async () => { throw new Error('connection lost') }
+    expect(await continueAfterReceipt(db, child())).toBe('received')
+    expect(db.tickets).toHaveLength(2)
   })
 
   it('a failure receipt suspends and files no check', async () => {
