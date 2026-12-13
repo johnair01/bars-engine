@@ -40,6 +40,12 @@ describe('Universal Asset Foundry registry', () => {
     expect(x.revisions.map(r => r.spec?.profile)).toEqual(['p2', 'p1'])
     expect(x.current).toBe(x.revisions[0].sha)
     expect((await planRegistration(m2.registry, { id: 'mat-x', kind: 'material', label: 'X', spec: { module: a.ref, profile: 'p2' } }, 't')).same).toBe(true)
+    const cust = { store: 's', drive: { fileId: 'f', sha256: 'x' } }
+    const withCustody = await planRegistration(m2.registry, { id: 'mat-x', kind: 'material', label: 'X', spec: { module: a.ref, profile: 'p2' }, custody: cust }, 't')
+    expect(withCustody.same).toBe(false)
+    expect(withCustody.registry.assets.find(x => x.id === 'mat-x')?.custody).toEqual(cust)
+    expect(withCustody.registry.assets.find(x => x.id === 'mat-x')?.revisions.length).toBe(m2.registry.assets.find(x => x.id === 'mat-x')?.revisions.length)
+    expect((await planRegistration(withCustody.registry, { id: 'mat-x', kind: 'material', label: 'X', spec: { module: a.ref, profile: 'p2' }, custody: cust }, 't')).same).toBe(true)
     await expect(planRegistration(m2.registry, { id: 'mat-x', kind: 'object', label: 'X', spec: { module: a.ref } }, 't')).rejects.toThrow(/keeps its kind/)
     expect(resolveRef(m2.registry, m1.ref).map(g => g.asset.id)).toEqual(['code-a', 'mat-x'])
     expect(listAssets(m2.registry, { kind: 'material' })).toHaveLength(1)
