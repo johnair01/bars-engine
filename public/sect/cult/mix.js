@@ -210,15 +210,30 @@ export function legOut(segs, p) { // -> {o, d, r} for the segment nearest p: the
     const fs = Math.min(NS - 1.001, t / DS - 0.5 < 0 ? 0 : t / DS - 0.5), fa = (Math.atan2(b, a) / (2 * Math.PI) * NA + NA) % NA;
     const s0 = Math.floor(fs), a0 = Math.floor(fa) % NA, a1 = (a0 + 1) % NA, ws = fs - s0, wa = fa - Math.floor(fa), s1 = Math.min(NS - 1, s0 + 1), R = g.R;
     const r = (R[s0 * NA + a0] * (1 - wa) + R[s0 * NA + a1] * wa) * (1 - ws) + (R[s1 * NA + a0] * (1 - wa) + R[s1 * NA + a1] * wa) * ws;
-    best = { o: g.ax.clone().multiplyScalar(t).applyMatrix4(g.bone.matrixWorld), d, r }; }
+    best = { o: g.ax.clone().multiplyScalar(t).applyMatrix4(g.bone.matrixWorld), d, r, g, a, b }; }
   return best;
 }
+// wp-cult-robe-lunge-look-3: a point pushed out of a leg by the radial rule goes to whichever side of the bone it is nearer, so a thigh passing through the
+// middle of a panel sends the points either side of its axis in opposite directions and tears the cloth open across the leg (measured: neighbouring points
+// 3 cm apart before the push, 12 cm after, and the triangle between them 7 cm inside the thigh). A point now keeps the side it had at the stand: the direction
+// from the bone, in that bone segment's own frame (mem[k*3] = segment number + 1, then a, b), so a front panel is pushed out in front of the thigh and
+// every neighbour goes the same way.
+const _sd = new THREE.Vector3();
+export function legRemember(X, s, mem, k, q) { const i = X.legR[s].indexOf(q.g), h = Math.hypot(q.a, q.b); if (i < 0 || h < 1e-5) return; mem[k * 3] = i + 1; mem[k * 3 + 1] = q.a / h; mem[k * 3 + 2] = q.b / h; }
+export function legSide(X, s, mem, k) { const i = mem ? mem[k * 3] : 0; if (!i) return null; const g = X.legR[s][i - 1]; _sd.copy(g.u).multiplyScalar(mem[k * 3 + 1]).addScaledVector(g.v, mem[k * 3 + 2]).transformDirection(g.bone.matrixWorld); return _sd; }
+export const SIDE = { on: true }; // false = the radial push of before
+function restSides(X) { const p = V(); legFrame(X);
+  for (const pt of X.parts) { if (pt.name !== 'robe') continue; const W = partWorld(pt), n = W.length / 3; pt.sideMem = { L: new Float32Array(n * 3), R: new Float32Array(n * 3) };
+    for (const s of ['L', 'R']) for (let i = 0; i < n; i++) { p.set(W[i * 3], W[i * 3 + 1], W[i * 3 + 2]); const q = legOut(X.legR[s], p); if (q) legRemember(X, s, pt.sideMem[s], i, q); } }
+  legFrame(X, false); }
 // push the points of one part off both legs (rule 8); m is the part's clearance off the skin
 function pushLegs(X, pt, W, m) {
   const F = X.F, p = V(); let moved = 0; const W0 = Float32Array.from(W);
   for (const s of ['L', 'R']) for (let i = 0; i < W.length / 3; i++) { p.set(W[i * 3], W[i * 3 + 1], W[i * 3 + 2]); const q = legOut(X.legR[s], p); const r = q.r + m * F.stature / 1.75;
     const ramp = THREE.MathUtils.smoothstep(X.yHip - pt.world[i * 3 + 1], ...(PUSH_BAND[pt.name] || [0.04, 0.16])); // the waist and sash line stay put
-    if (q.d < r && q.d > 1e-5 && ramp > 0) { p.sub(q.o).multiplyScalar(1 + (r / q.d - 1) * ramp).add(q.o); W[i * 3] = p.x; W[i * 3 + 1] = p.y; W[i * 3 + 2] = p.z; moved++; } }
+    if (q.d < r && q.d > 1e-5 && ramp > 0) { const sd = SIDE.on && pt.sideMem ? legSide(X, s, pt.sideMem[s], i) : null;
+      if (sd && p.clone().sub(q.o).dot(sd) < 0) p.copy(q.o).addScaledVector(sd, r * ramp + q.d * (1 - ramp)); else p.sub(q.o).multiplyScalar(1 + (r / q.d - 1) * ramp).add(q.o);
+      W[i * 3] = p.x; W[i * 3 + 1] = p.y; W[i * 3 + 2] = p.z; moved++; } }
   // a loft (rows of nT points) does not take the push point by point: a thigh coming forward would raise a ledge where
   // the push fades in. Each column takes the strongest nearby push, falling off over 6 rows and 2 columns, so the
   // cloth tents from the hip over the thigh and down, as a skirt does in a stride (outward only, so no new pokes)
@@ -310,7 +325,7 @@ export async function build(mix, reg) {
   const m = mask(F, B, parts); const legR = legProfile(F, B);
   const info = { mix, vSym: C.vSym, bake: { ...Object.fromEntries(parts.filter(p => p.bake).map(p => [p.name, p.bake])), ...(C.tailBake ? { "sash-tails": C.tailBake } : {}) }, stature: F.stature, parts: [...new Set(parts.map(p => p.name.replace(/[LR]$/, '')))], tris: parts.reduce((a, p) => a + p.geo.index.count / 3, 0), partTris: parts.reduce((a, p) => { const k = p.name.replace(/[LR]$/, ''); a[k] = (a[k] || 0) + p.geo.index.count / 3; return a; }, {}), ...m };
   info.accTris = {}; for (const p of parts) if (ACC.test(p.name)) info.accTris[p.name] = (info.accTris[p.name] || 0) + p.geo.index.count / 3; // accessories round 2: rule 7's budget, per part name (a name may cover several pieces)
-  return { F, scene, parts, info, legR, yHip: C.yHip };
+  const Xo = { F, scene, parts, info, legR, yHip: C.yHip }; restSides(Xo); return Xo;
 }
 export function shoot(X, view, W, H, opt) { const renderer = R_(); renderer.setSize(W, H); renderer.setClearColor(BG, 1); const cam = camera(view, W, H, X.F, opt); X.F.root.updateMatrixWorld(true); renderer.render(X.scene, cam); return renderer.domElement.toDataURL('image/png'); }
 export function dispose(X) { X.scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach(m => m.dispose()); }); }
