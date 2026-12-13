@@ -5721,3 +5721,21 @@ model PatreonDemoEvent {
   @@index([step, createdAt])
   @@map("patreon_demo_events")
 }
+
+/// A guest's saved BAR (council ticket cmxi566fd02ag2oehoata5qwx; his ruling guest-bar-save-q-1 A, 2026-12-12: reuse the
+/// patreon-demo guest code). Keyed to the guest's return code and a campaign goal, so no Player account is needed. Apart from
+/// canon: `canon` is always false and nothing here is read as a canon BAR. `data` is the cleaned BAR sheet, size-capped by the route.
+model GuestBar {
+  id        String   @id @default(cuid())
+  guestId   String   @map("guest_id")
+  goalId    Int      @map("goal_id")
+  barId     String   @map("bar_id")
+  data      Json
+  canon     Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([guestId, goalId, barId])
+  @@index([guestId, updatedAt])
+  @@map("guest_bars")
+}
