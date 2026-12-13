@@ -54,18 +54,25 @@ export function LedgerPanel({ room }: { room: string }) {
   }
   const edit = (ops: unknown[]) => post({ op: 'edit', ops, base: owner?.sha ?? '' })
 
-  const shell: React.CSSProperties = { minHeight: '100vh', background: '#1d2422', color: ink, font: '15px Georgia, serif', padding: 20, maxWidth: 760, margin: '0 auto' }
-  if (!owner && !visitor) return <div style={shell}>Opening the ledger…</div>
+  // Full-bleed dark ground so no white margin shows at any width; the reading column sits inside it.
+  const ground: React.CSSProperties = { minHeight: '100dvh', width: '100%', background: '#1d2422', color: ink, font: '15px Georgia, serif', boxSizing: 'border-box' }
+  const column: React.CSSProperties = { maxWidth: 760, margin: '0 auto', padding: 20 }
+  if (!owner && !visitor) return <div style={ground}><div style={column}>Opening the ledger…</div></div>
   if (!owner) return (
-    <div style={shell}>
+    <div style={ground}><div style={column}>
       <h1 style={{ fontSize: 22 }}>Exhibit</h1>
-      {visitor!.length === 0 ? <p>Nothing is on show here yet.</p> : visitor!.map(e => <Preview key={e.ref} e={e} />)}
-    </div>
+      {visitor!.length === 0 ? (
+        <section aria-label="Empty exhibit" style={{ background: card, border: '1px solid #4a5650', borderRadius: 12, padding: 20, marginTop: 24 }}>
+          <p style={{ fontSize: 18, margin: '0 0 8px' }}>Nothing is on show here yet.</p>
+          <p style={{ margin: 0, opacity: .8 }}>The owner of room {room} has not published an exhibit. When they do, its pieces will appear on this page. If you own this room, sign in to pin and publish pieces from the catalog.</p>
+        </section>
+      ) : visitor!.map(e => <Preview key={e.ref} e={e} />)}
+    </div></div>
   )
   const pins = owner.exhibit.pins
   const shared = pins.filter(p => p.shared)
   return (
-    <div style={shell}>
+    <div style={ground}><div style={column}>
       <h1 style={{ fontSize: 22 }}>Foundry ledger: {room}</h1>
       <p style={{ opacity: .8 }}>{owner.published ? `Published as revision ${owner.published.rev}.` : 'Not published yet.'} {owner.unpublished ? 'Changes are waiting to be published.' : ''}</p>
       <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
@@ -74,7 +81,7 @@ export function LedgerPanel({ room }: { room: string }) {
       {asVisitor ? (owner.visitorPreview.length ? owner.visitorPreview.map(e => <Preview key={e.ref} e={e} />) : <p>A visitor would see nothing yet.</p>) : (
         <>
           <h2 style={{ fontSize: 17 }}>On show in this room</h2>
-          {pins.length === 0 && <p>Nothing pinned. Add from the catalog below.</p>}
+          {pins.length === 0 && <p>Nothing is pinned yet. Search the catalog below, press Pin on a piece, then Share it and Publish.</p>}
           {pins.map((p, i) => (
             <div key={p.ref} style={{ background: card, border: '1px solid #4a5650', borderRadius: 10, padding: 8, marginBottom: 6 }}>
               <div>{p.label ?? p.ref.slice(4, 40)} <small style={{ opacity: .6 }}>{p.shared ? 'shared with link viewers' : 'private'}</small></div>
@@ -117,6 +124,6 @@ export function LedgerPanel({ room }: { room: string }) {
         </>
       )}
       {msg && <p role="status" style={{ color: gold }}>{msg}</p>}
-    </div>
+    </div></div>
   )
 }
