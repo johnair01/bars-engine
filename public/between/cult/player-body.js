@@ -6,7 +6,9 @@
 //   { holder, mixer, isPlayer, scale, dressed, cult, stance, setWalking, wave, pose(t, dt, wantSit, wantRest, seatAt),
 //     breathe(k), hold(on), give() }
 //
-// The figure is walker.js's: built in the page from make/ (UBC body, shells, accessories), the walk drawn by aiming the
+// Since 2026-12-13 (Wendell: "Swap them all now") walker.js gives a Foundry standard body, so this is that body; the breath
+// and the ember work on its arms the same way. ?figure=cult brings back the cultivation figure described next.
+// The figure was walker.js's: built in the page from make/ (UBC body, shells, accessories), the walk drawn by aiming the
 // limbs. breathe(k) lifts the forearms toward chest height, palms up (the first part of Holding Up the Sky): k 0 is the
 // standing rest, 1 the top of the in-breath. hold(on) puts a small ember of light between the hands.
 //
@@ -41,7 +43,9 @@ export async function makeCultBody({ who = "f", outfit = "B2", look = {}, ring =
   }
 
   const { f, l } = F.fr, dn = V(0, -1, 0), up = V(0, 1, 0), q = new THREE.Quaternion();
-  const aim = (name, child, d) => { holder.getWorldQuaternion(q); FG.aim(F, name, child, d.clone().applyQuaternion(q)); };
+  // a standard body (walker.js, since 2026-12-13) turns its own bones the same way (foundry/standard-figure.js aim)
+  const aimBone = W.foundry ? (await import("../../foundry/standard-figure.js")).aim : FG.aim;
+  const aim = (name, child, d) => { holder.getWorldQuaternion(q); aimBone(F, name, child, d.clone().applyQuaternion(q)); };
   /* the arms: the walker's standing arms (k 0) toward the breath's lift (k 1): the upper arm forward and a little out,
      the forearm level and turned in, so the hands meet in front of the chest, a hand's width apart */
   /* With the library clips the arms start from wherever the clip's idle has them this frame (read before any arm is aimed),

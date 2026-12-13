@@ -1,5 +1,7 @@
 // The clip bank's page: pick who, pick a clip, and every figure in the row plays it. Cultivation figures go through
 // walker.js's bank (sect/cult/clipbank.js cultBank), figures on the shared NPC skeleton through core.js loadPortable's bank.
+// Since 2026-12-13 the standard bodies are the character model and the cultivation figure is superseded: "Everyone" is the
+// ten standard bodies, and the two cultivation figures are listed last, labeled, for comparison.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import * as core from './core.js';
@@ -23,8 +25,8 @@ addEventListener('resize', size); size();
 
 const man = await core.manifest();
 const npcs = man.characters.filter(c => c.adapter);
-const label = { f: 'Cultivation figure (woman)', m: 'Cultivation figure (man)' };
-const choices = [['all', 'Everyone'], ['f', label.f], ['m', label.m], ...npcs.map(c => [c.key, c.label || c.name || c.key])];
+const label = { f: 'Cultivation figure (woman), superseded', m: 'Cultivation figure (man), superseded' };
+const choices = [['all', 'Everyone'], ...npcs.map(c => [c.key, c.label || c.name || c.key]), ['f', label.f], ['m', label.m]];
 for (const [v, t] of choices) $('who').add(new Option(t, v));
 const wantWho = q.get('who') || 'all';
 $('who').value = choices.some(c => c[0] === wantWho) ? wantWho : 'all';
@@ -34,7 +36,7 @@ const loopFor = name => isLoop(name) || $('repeat').checked;
 
 async function makeOne(key) {
   if (key === 'f' || key === 'm') {
-    const W = await makeWalker({ who: key, motion: 'clips' }), F = W.X.F;
+    const W = await makeWalker({ who: key, motion: 'clips', figure: 'cult' }), F = W.X.F;
     const turn = -Math.atan2(F.fr.f.x, F.fr.f.z); // face +z, as player-body.js does
     if (Math.abs(turn) > 1e-3) { F.root.rotation.y = turn; F.fr.f.applyAxisAngle(new THREE.Vector3(0, 1, 0), turn); F.fr.l.applyAxisAngle(new THREE.Vector3(0, 1, 0), turn); F.root.updateMatrixWorld(true); }
     return { key, holder: W.holder, bank: W.bank, dispose: () => W.dispose() };
@@ -46,7 +48,7 @@ async function makeOne(key) {
 
 async function lineUp() {
   const my = ++gen; row.forEach(r => r.dispose()); row = [];
-  const v = $('who').value, keys = v === 'all' ? ['f', 'm', ...npcs.map(c => c.key)] : v.split(',');
+  const v = $('who').value, keys = v === 'all' ? npcs.map(c => c.key) : v.split(',');
   $('msg').textContent = 'Loading ' + keys.length + (keys.length > 1 ? ' figures…' : ' figure…');
   const made = [];
   for (const k of keys) { try { made.push(await makeOne(k)); } catch (e) { console.warn(e); $('msg').textContent = k + ': ' + e.message; } if (my !== gen) { made.forEach(r => r.dispose()); return; } }

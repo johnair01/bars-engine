@@ -97,7 +97,9 @@ plays every shared-library clip by name through the clip bank (`public/sect/cult
 (`public/between/cult/`, `player-body.js`, `walker.js`) is superseded, and `average-dusk.glb` stays deprecated (2026-11-16).
 Superseded means labeled, not deleted: [`docs/SUPERSEDED_CHARACTER_FIGURES.md`](docs/SUPERSEDED_CHARACTER_FIGURES.md)
 lists what still loads the cultivation figure, and [`docs/DEPRECATED_DUSK_FIGURE.md`](docs/DEPRECATED_DUSK_FIGURE.md)
-what still loads Average Dusk. Each moves to a standard body in its own pull request; Wendell decides the order.
+what still loads Average Dusk. Wendell, 2026-12-13: "Swap them all now": every page that built the cultivation figure now gets a standard body through
+`public/foundry/standard-figure.js` (`?figure=cult` on a page brings the old figure back for comparison); the moves the
+standard bodies can't do yet are listed in the superseded doc.
 
 ## Stack
 

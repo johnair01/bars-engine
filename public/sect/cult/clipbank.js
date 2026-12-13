@@ -119,6 +119,7 @@ export function cultBank(F, opts = {}) {
 // opts.key: the file the figure came from (clips baked for one copy serve every copy of that file); opts.mixer: the
 // page's own mixer on fig.figure, if it has one.
 const baked = new Map(); // key + adapter -> Map(name -> Promise<AnimationClip>)
+const readyAll = new Map(); // key + adapter -> Map(name -> AnimationClip), the same clips once their bakes are done
 export function foundryBank(fig, adapter, opts = {}) {
   const bones = []; fig.figure.traverse(o => { if (o.isBone) bones.push(o); });
   const rest = bones.map(b => [b.position.clone(), b.quaternion.clone(), b.scale.clone()]);
@@ -148,9 +149,12 @@ export function foundryBank(fig, adapter, opts = {}) {
   // bakes run one at a time: each poses the figure, so two at once would read each other's poses
   let queue = Promise.resolve();
   function clip(name) {
-    if (!cache.has(name)) { const p = queue.then(() => bake(name)); queue = p.catch(() => {}); cache.set(name, p); p.catch(() => cache.delete(name)); }
+    if (!cache.has(name)) { const p = queue.then(() => bake(name)); queue = p.catch(() => {}); cache.set(name, p); p.then(c => ready.set(name, c), () => cache.delete(name)); }
     return cache.get(name);
   }
+  // name -> AnimationClip once baked, shared by every copy of the file like the cache: playNow() starts these in the same frame
+  if (!readyAll.has(cacheKey)) readyAll.set(cacheKey, new Map());
+  const ready = readyAll.get(cacheKey);
   mixer.addEventListener('finished', ev => {
     if (!act || ev.action !== act) return;
     st.done = true;
@@ -164,10 +168,19 @@ export function foundryBank(fig, adapter, opts = {}) {
     async names() { core = core || await import('../../foundry/core.js'); return Object.keys((await core.loadUal()).clips); },
     clip,
     // clips the page already baked for this figure (loadPortable's Walk and Idle), so they are not baked twice
-    adopt(clips) { for (const c of clips) if (!cache.has(c.name)) cache.set(c.name, Promise.resolve(c)); },
-    async play(name, { loop = isLoop(name), fade = 0.25, then: next = null, rate = 1 } = {}) {
-      const my = ++token, c = await clip(name);
+    adopt(clips) { for (const c of clips) { if (!cache.has(c.name)) cache.set(c.name, Promise.resolve(c)); if (!ready.has(c.name)) ready.set(c.name, c); } },
+    // whether a clip is baked, so playNow can start it this frame
+    has(name) { return ready.has(name); },
+    async play(name, opts = {}) {
+      const my = ++token; await clip(name);
       if (my !== token) return; // a later play won
+      bank.playNow(name, opts, my);
+    },
+    // the same as play, for a clip already baked (has(name)): it starts at once, with no wait, so a page that poses a figure
+    // once (a seat at a table) sees the pose in the frame it asked for it
+    playNow(name, { loop = isLoop(name), fade = 0.25, then: next = null, rate = 1 } = {}, my = ++token) {
+      const c = ready.get(name); if (!c) throw new Error('not baked yet: ' + name);
+      token = my;
       const a = mixer.clipAction(c);
       a.setEffectiveTimeScale(rate);
       if (a === act && loop) return;
@@ -176,7 +189,8 @@ export function foundryBank(fig, adapter, opts = {}) {
       if (act && act !== a) a.crossFadeFrom(act, fade, false);
       act = a; then = next; st.cur = name; st.done = false;
     },
-    update(dt) { mixer.update(dt); return true; },
+    // rate: the playing clip's speed this frame (a walk that follows the ground covered); left out, it stays as it was
+    update(dt, rate) { if (act && rate != null) act.setEffectiveTimeScale(rate); mixer.update(dt); return true; },
   };
   return bank;
 }

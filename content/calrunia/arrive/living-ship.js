@@ -367,7 +367,7 @@ async function foundryWalker(key) {
   if (h > 0.5 && Math.abs(h - 1.75) > 0.1) w.holder.scale.setScalar(1.75 / h);
   w.holder.position.copy(player.pos); w.holder.quaternion.copy(player.group.quaternion);
   scene.add(w.holder); cult = w;
-  state.model = (w.who.startsWith("foundry:") ? "" : "cultivation:") + w.who;
+  state.model = w.foundry ? "foundry:" + w.key : (w.who.startsWith("foundry:") ? "" : "cultivation:") + w.who;   // a standard body since 2026-12-13
 })().catch((e) => {
   // a figure of light stands in, so the page still works
   add(new THREE.CapsuleGeometry(0.28, 1.1, 4, 8), glow(0xf2ede4, 0.6), 0, 0.85, 0, { parent: player.group });
