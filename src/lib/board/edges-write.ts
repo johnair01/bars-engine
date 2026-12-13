@@ -31,6 +31,24 @@ export async function writeEdges(db: Db, edges: Edge[], source: string, replace?
   }
 }
 
+/**
+ * Write many edges in a few statements: one createMany (skipDuplicates) and one updateMany that revives any that were
+ * retired. Same result as `writeEdges` without `replace`, without one round trip per edge.
+ */
+export async function writeEdgesBatch(db: Db, edges: Edge[], source: string): Promise<number> {
+  const seen = new Set<string>()
+  const uniq = edges.filter(e => { const k = `${e.from}|${e.to}|${e.kind}`; if (seen.has(k)) return false; seen.add(k); return true })
+  for (let i = 0; i < uniq.length; i += 500) {
+    const chunk = uniq.slice(i, i + 500)
+    await db.boardEdge.createMany({ data: chunk.map(e => ({ board: BOARD, fromNode: e.from, toNode: e.to, kind: e.kind, source })), skipDuplicates: true })
+    await db.boardEdge.updateMany({
+      where: { board: BOARD, retiredAt: { not: null }, OR: chunk.map(e => ({ fromNode: e.from, toNode: e.to, kind: e.kind })) },
+      data: { retiredAt: null },
+    })
+  }
+  return uniq.length
+}
+
 /** A row's edges, written after the row is saved. A failure is reported, never thrown: the row has already landed. */
 export async function writeRowEdges(db: Db, docId: string, data: Record<string, unknown>, source: string): Promise<string | null> {
   try {
