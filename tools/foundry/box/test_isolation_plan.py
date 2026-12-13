@@ -20,6 +20,20 @@ class IsolationPlanTests(unittest.TestCase):
         for flag in ("--network=none","--read-only","--cap-drop=ALL","--pull=never","--unsetenv-all","--security-opt=no-new-privileges"):
             self.assertIn(flag, argv)
         self.assertEqual(argv[-3:], ["-B","-m","unittest"])
+    def test_browser_profile_is_registered_and_source_stays_read_only(self):
+        from registered_jobs import load
+        job=load()['browser-verify-first-spark']
+        raw=dict(request(), argv=job['argv'], cwd=job['cwd'], timeout=300)
+        deps=self.root/'deps'; deps.mkdir()
+        for name in ('node_modules','.local-dev','.next'):
+            (self.root/name).mkdir()
+        argv=container_argv(raw,image=self.image,workspace=self.root,job_id=self.job,deps=deps,browser_commit=raw['commit'])
+        self.assertIn('--network=none',argv)
+        self.assertIn('--read-only',argv)
+        self.assertIn('--mount=type=bind,src='+str(self.root)+',target=/workspace,ro=true',argv)
+        self.assertIn('--mount=type=bind,src='+str(self.root/'.next')+',target=/workspace/.next,rw=true',argv)
+        with self.assertRaises(ValueError):
+            container_argv(raw,image=self.image,workspace=self.root,job_id=self.job,deps=deps,browser_commit='f'*40)
     def test_unpinned_image(self):
         with self.assertRaises(ValueError):
             self.plan(image="runtime:latest")
