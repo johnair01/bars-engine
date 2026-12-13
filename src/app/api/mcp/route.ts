@@ -26,7 +26,7 @@ import { registerReviewedStoredReference } from '@/lib/board/foundry-stored-regi
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { characterRigRefusal } from '@/lib/board/character-rig'
-import { executionGrant, executionTool } from '@/lib/work/execution-access'
+import { executionGrant, executionTool, laneForToken } from '@/lib/work/execution-access'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
 import { oauthConfigured, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
@@ -1241,10 +1241,10 @@ const TOOLS = [
   ...LEDGER_MCP_TOOLS,
 ]
 
-type Principal = { via: 'council-token' } | { via: 'oauth'; playerId: string; clientId: string; scope: typeof SCOPE | typeof SCOPE_READ }
+type Principal = { via: 'council-token' } | { via: 'lane-token'; lane: string } | { via: 'oauth'; playerId: string; clientId: string; scope: typeof SCOPE | typeof SCOPE_READ }
 
 /** The council token and a `council` grant read and write; a `council:read` grant reads only. */
-const scopeOf = (who: Principal): string => (who.via === 'oauth' ? who.scope : SCOPE)
+const scopeOf = (who: Principal): string => (who.via === 'oauth' ? who.scope : who.via === 'lane-token' ? SCOPE_READ : SCOPE)
 
 function unauthorized(): NextResponse {
   return NextResponse.json({ error: 'Unauthorized' }, {
@@ -1258,6 +1258,9 @@ function authenticate(req: NextRequest): Principal | NextResponse {
   const secret = process.env.COUNCIL_MENU_TOKEN
   const given = givenToken(req)
   if (secret && tokenMatches(given, secret)) return { via: 'council-token' }
+  // A per-lane Box token: reads the board and runs registered Box jobs; it never writes the board.
+  const lane = laneForToken(given)
+  if (lane) return { via: 'lane-token', lane }
   if (given && oauthConfigured()) {
     const who = verifyAccessToken(given)
     if (who) return { via: 'oauth', ...who }
