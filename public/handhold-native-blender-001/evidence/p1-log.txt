@@ -1,0 +1,19 @@
+14:37:59 | INFO: Data are loaded, start creating Blender stuff
+14:37:59 | INFO: Blender create Mesh node 0
+14:37:59 | INFO: Blender create Mesh node 1
+14:37:59 | INFO: glTF import finished in 0.11s
+00:04.785  render           | Saved: 'out/p1/p1-as-imported-f1-front.png'
+00:08.345  render           | Saved: 'out/p1/p1-as-imported-f1-right.png'
+00:12.975  render           | Saved: 'out/p1/p1-as-imported-f1-back.png'
+00:16.443  render           | Saved: 'out/p1/p1-as-imported-f1-left.png'
+00:20.009  render           | Saved: 'out/p1/p1-as-imported-f1-top.png'
+00:24.163  render           | Saved: 'out/p1/p1-as-imported-f1-three-quarter.png'
+00:27.556  render           | Saved: 'out/p1/p1-grip-f00-right.png'
+00:31.620  render           | Saved: 'out/p1/p1-grip-f00-three-quarter.png'
+00:35.693  render           | Saved: 'out/p1/p1-grip-f12-right.png'
+00:39.732  render           | Saved: 'out/p1/p1-grip-f12-three-quarter.png'
+00:44.105  render           | Saved: 'out/p1/p1-grip-f24-right.png'
+00:49.369  render           | Saved: 'out/p1/p1-grip-f24-three-quarter.png'
+Info: Saved as "p1-direct-import.blend"
+@@JSON@@{"blender": "5.3.1", "import": ["FINISHED"], "objects": [{"name": "Hand", "type": "ARMATURE", "parent": null, "parent_bone": null, "loc": [0.0, 0.0, 0.0], "scale": [1.0, 1.0, 1.0], "verts": null, "bones": 16}, {"name": "Icosphere", "type": "MESH", "parent": null, "parent_bone": null, "loc": [0.0, 0.0, 0.0], "scale": [1.0, 1.0, 1.0], "verts": 42, "bones": null}, {"name": "Mesh_1", "type": "MESH", "parent": "Stick.001", "parent_bone": null, "loc": [0.0, 0.0, 0.0], "scale": [1.0, 1.0, 1.0], "verts": 695, "bones": null}, {"name": "SampleHand", "type": "MESH", "parent": "Hand", "parent_bone": null, "loc": [0.0, 0.0, 0.0], "scale": [1.0, 1.0, 1.0], "verts": 24266, "bones": null}, {"name": "Stick", "type": "EMPTY", "parent": null, "parent_bone": null, "loc": [0.0, 0.0, 0.0], "scale": [1.0, 1.0, 1.0], "verts": null, "bones": null}, {"name": "Stick.001", "type": "EMPTY", "parent": "Stick", "parent_bone": null, "loc": [0.0, 0.0, 0.0], "scale": [1.0, 1.0, 1.0], "verts": null, "bones": null}], "actions": [{"name": "Grip", "range": [0.0, 24.0]}], "active_action": "Grip", "frame": 1, "fps": 24, "pose_bones_off_rest_at_import": 15, "sample_pose": [["Thumb1", [0.9999, 0.0031, -0.0, -0.0]], ["Thumb2", [0.9974, 0.0145, 0.0, 0.0]], ["Thumb3", [0.9907, 0.0262, 0.0, 0.0]], ["Index1", [0.9947, -0.0863, -0.0019, 0.0]]], "importer_helpers_hidden": ["Icosphere"], "bounds": {"lo": [-0.0529, -0.0627, -0.17], "hi": [0.0987, 0.018, 0.1757]}, "renders": ["out/p1/p1-as-imported-f1-front.png", "out/p1/p1-as-imported-f1-right.png", "out/p1/p1-as-imported-f1-back.png", "out/p1/p1-as-imported-f1-left.png", "out/p1/p1-as-imported-f1-top.png", "out/p1/p1-as-imported-f1-three-quarter.png", "out/p1/p1-grip-f00-right.png", "out/p1/p1-grip-f00-three-quarter.png", "out/p1/p1-grip-f12-right.png", "out/p1/p1-grip-f12-three-quarter.png", "out/p1/p1-grip-f24-right.png", "out/p1/p1-grip-f24-three-quarter.png"], "bounds_f24": {"lo": [-0.0425, -0.07, -0.17], "hi": [0.0714, 0.018, 0.17]}, "seconds": 49.2}
+@@BONES@@ 16 ['Wrist', 'Thumb1', 'Thumb2', 'Thumb3', 'Index1', 'Index2', 'Index3', 'Middle1', 'Middle2', 'Middle3', 'Ring1', 'Ring2', 'Ring3', 'Pinky1', 'Pinky2', 'Pinky3']

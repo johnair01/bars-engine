@@ -1,0 +1,15 @@
+00:00.321  blend            | Read blend: "/home/claude/handhold-job/out/p2/p2-sect-woman-b-handhold-stick.blend"
+ERROR Draco is not available because library could not be found at /home/claude/blender-env/venv/lib/python3.13/site-packages/bpy/lib/libbf_intern_draco_bridge.so
+ERROR MeshOptimizer is not available because library could not be found at /home/claude/blender-env/venv/lib/python3.13/site-packages/bpy/lib/libbf_intern_meshopt_bridge.so
+14:51:35 | INFO: Starting glTF 2.0 export
+14:51:35 | INFO: Extracting primitive: Mesh_0
+14:51:35 | INFO: Primitives created: 1
+14:51:35 | INFO: Extracting primitive: Mesh_1
+14:51:35 | INFO: Primitives created: 1
+14:51:35 | INFO: Finished glTF 2.0 export in 0.29935216903686523 s
+
+14:51:35 | INFO: Data are loaded, start creating Blender stuff
+14:51:35 | INFO: Blender create Mesh node Mesh_0
+14:51:35 | INFO: Blender create Mesh node Mesh_1
+14:51:35 | INFO: glTF import finished in 0.06s
+@@JSON@@{"export": ["FINISHED"], "glb_bytes": 1062444, "glb_sha256": "6910b40a792b399a9948b8c1311fcfecf0e541bb9456a0d68cd61dadd309261f", "actions_after_reimport": ["SectWomanB_ArmatureAction"], "max_bone_rotation_error_deg": 0.0, "max_bone_position_error_over_hand_length": 1e-05, "stick_position_error_over_hand_length": 8e-06, "stick_rotation_error_deg": 0.0}
