@@ -230,3 +230,22 @@ export function ticketFromNotYet(docId: string, doc: StepDoc, now = new Date()):
     lanes: ['claude'],
   }
 }
+
+/** One message he wrote in the chat on a card or look (collection chat, docId <about>--<time>). It becomes a Claude-lane
+ * ticket so a session wakes, reads the thread and replies in the same chat with a `chat` session write. The key holds
+ * the message id, so a resave never makes two. Null for a message that is not his. */
+export interface ChatDoc { about?: string; from?: string; text?: string; savedAt?: string }
+export function ticketFromChat(board: string, collection: string, docId: string, doc: ChatDoc): TicketDraft | null {
+  if (board !== 'council' || collection !== 'chat' || doc.from !== 'wendell' || !doc.about || !doc.text?.trim()) return null
+  const said = doc.text.replace(/\s+/g, ' ').trim()
+  const title = `Reply to Wendell on ${doc.about}`
+  return {
+    sourceKey: `${board}/${collection}/${docId}`,
+    title,
+    brief: `Wendell wrote in the chat on board card ${doc.about}: "${said}"\n\nIn ${COUNCIL}, read the card and the thread (GET /api/board/session-writes?ids=rows/${doc.about},chat/${docId}, `
+      + `and the earlier chat/${doc.about}--* messages), answer him in plain words, and reply with a session write to collection chat at docId ${doc.about}--<time> `
+      + `with mode set and data {about: "${doc.about}", text, savedAt}. If he asks for a change, make it or file a ticket for it.`,
+    basis: { rows: [doc.about], answer: 'chat', label: title, steer: said, savedAt: doc.savedAt ?? '' },
+    lanes: ['claude'],
+  }
+}
