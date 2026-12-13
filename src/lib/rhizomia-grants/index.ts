@@ -114,7 +114,13 @@ export const canRead = (g: Grant, it: Item) =>
 export function call(store: Store, token: string, key: string, now: number, tool: string, args: Args = {}): Result {
   const v = verifyCredential(store, token, key, now)
   if ('error' in v) { store.log.push(`${new Date(now * 1000).toISOString()} auth ${tool} deny ${v.error}`); return { ok: false, error: v.error } }
-  const g = v.grant
+  return callGranted(store, v.grant, now, tool, args)
+}
+
+/** The guard for a grant already standing: used by the credential door above and by the account door (account-door.ts). */
+export function callGranted(store: Store, g: Grant, now: number, tool: string, args: Args = {}): Result {
+  if (g.revokedAt !== undefined && g.revokedAt <= now) return { ok: false, error: 'revoked' }
+  if (g.expiresAt <= now) return { ok: false, error: 'grant_expired' }
   const deny = (reason: string, itemId?: string): Result => { record(store, g, tool, 'deny', now, itemId, reason); return { ok: false, error: reason } }
 
   // Scope comes from the grant alone. A call that names another member or workspace is refused, not reinterpreted.
