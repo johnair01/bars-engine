@@ -123,7 +123,45 @@ def _systemctl_change(verb):
     return change
 
 
+
+# Fixed host helper, installed separately under the existing operator authority.
+KAGGLE_HELPER = "/usr/local/libexec/bars-kaggle"
+KAGGLE_RECIPE = "hoe-motion-extraction-001"
+KAGGLE_FILES = ("hoe-raw.json", "hoe-fused.json", "hoe-raw-overlay.mp4", "receipt.json")
+
+
+def kaggle_op(verb):
+    def invoke(args, run, timeout):
+        if verb == "quota":
+            _only(args)
+            argv = [verb]
+        elif verb == "chunk":
+            recipe, name, offset = _only(args, "recipe", "file", "offset")
+            if recipe != KAGGLE_RECIPE or name not in KAGGLE_FILES or type(offset) is not int or not 0 <= offset <= 64 * 1024 * 1024:
+                raise Refused("invalid Kaggle output request")
+            argv = [verb, recipe, name, str(offset)]
+        else:
+            (recipe,) = _only(args, "recipe")
+            if recipe != KAGGLE_RECIPE:
+                raise Refused("Kaggle recipe not registered")
+            argv = [verb, recipe]
+        code, out = run(["/usr/bin/sudo", "-n", "-u", "bars-kaggle", KAGGLE_HELPER, *argv], timeout)
+        try:
+            data = json.loads(out)
+            if not isinstance(data, dict):
+                raise ValueError()
+        except (ValueError, TypeError):
+            return 1, {"error": "Kaggle helper unavailable or malformed response"}
+        return (0 if code == 0 and data.get("ok") is True else 1), data
+    return invoke
+
+
 PRIMITIVES = {
+    "kaggle.quota": ("read", kaggle_op("quota")),
+    "kaggle.submit": ("change", kaggle_op("submit")),
+    "kaggle.status": ("read", kaggle_op("status")),
+    "kaggle.output": ("change", kaggle_op("output")),
+    "kaggle.chunk": ("read", kaggle_op("chunk")),
     "unit.show": ("read", unit_show),
     "unit.failure_class": ("read", unit_failure_class),
     "dir.count": ("read", dir_count),
