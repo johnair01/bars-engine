@@ -13,6 +13,7 @@
  * Answers: 200 { save } | 204 nothing saved under that code | 400 bad code or not a save | 413 too large | 503 table not open yet.
  */
 import { db } from '@/lib/db'
+import { parseAppearance } from '@/lib/character-appearance'
 import { cleanSave, GUEST_ID_RE, MAX_SAVE_BYTES } from '@/lib/patreon-demo/save'
 
 export const runtime = 'nodejs'
@@ -38,7 +39,8 @@ export async function GET(request: Request) {
     const row = await db.patreonDemoSave.findUnique({ where: { guestId: guest } })
     if (!row) return new Response(null, { status: 204, headers: cors })
     const save = cleanSave(row.data)
-    return save ? json({ save }) : new Response(null, { status: 204, headers: cors })
+    const appearance = parseAppearance(row.appearance3d)
+    return save ? json({ save, ...(appearance ? { appearance } : {}) }) : new Response(null, { status: 204, headers: cors })
   } catch {
     return notReady()
   }
@@ -55,7 +57,16 @@ export async function PUT(request: Request) {
   if (!save) return json({ error: 'not a save' }, 400)
   if (JSON.stringify(save).length > MAX_SAVE_BYTES) return json({ error: 'too large' }, 413)
   try {
-    await db.patreonDemoSave.upsert({ where: { guestId: guest }, create: { guestId: guest, data: save }, update: { data: save } })
+    await db.$executeRaw`
+      INSERT INTO "patreon_demo_saves" ("guest_id", "data", "updated_at")
+      VALUES (${guest}, ${JSON.stringify(save)}::jsonb, CURRENT_TIMESTAMP)
+      ON CONFLICT ("guest_id") DO UPDATE
+      SET "data" = CASE WHEN "patreon_demo_saves"."appearance_3d" IS NULL THEN EXCLUDED."data"
+        ELSE EXCLUDED."data" || jsonb_build_object(
+          'name', "patreon_demo_saves"."data"->'name', 'body', "patreon_demo_saves"."data"->'body')
+        END,
+        "updated_at" = CURRENT_TIMESTAMP
+    `
     return json({ saved: true })
   } catch {
     return notReady()
