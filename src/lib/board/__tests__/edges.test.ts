@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { writeEdgesBatch } from '../edges-write'
 import { edgesOfRecord, edgesOfRow, edgesOfTicket, frontier, liveBuiltBy, mentionsIn, nodeId, prNode, type Edge } from '../edges'
 
 describe('graph nodes', () => {
@@ -118,5 +119,29 @@ describe('ids a row names', () => {
     const es = edgesOfRow('r1', { blocks: 'fnl-look-2, waits on the look then the build', parent: 'p-1' })
     expect(es.filter(e => e.kind === 'blocks').map(e => e.to)).toEqual(['row:fnl-look-2'])
     expect(es).toContainEqual({ from: 'row:r1', to: 'row:p-1', kind: 'parent' })
+  })
+})
+
+
+describe('writeEdgesBatch', () => {
+  it('writes edges in one createMany plus one revive, dropping duplicates', async () => {
+    const createMany = vi.fn().mockResolvedValue({ count: 2 })
+    const updateMany = vi.fn().mockResolvedValue({ count: 0 })
+    const db = { boardEdge: { createMany, updateMany } } as never
+    const n = await writeEdgesBatch(db, [
+      { from: 'ticket:a', to: 'row:x', kind: 'answers' },
+      { from: 'ticket:a', to: 'row:x', kind: 'answers' },
+      { from: 'ticket:b', to: 'row:y', kind: 'answers' },
+    ], 'backfill')
+    expect(n).toBe(2)
+    expect(createMany).toHaveBeenCalledTimes(1)
+    expect(createMany.mock.calls[0][0].skipDuplicates).toBe(true)
+    expect(createMany.mock.calls[0][0].data).toHaveLength(2)
+    expect(updateMany).toHaveBeenCalledTimes(1)
+  })
+  it('does nothing for no edges', async () => {
+    const createMany = vi.fn(); const updateMany = vi.fn()
+    expect(await writeEdgesBatch({ boardEdge: { createMany, updateMany } } as never, [], 's')).toBe(0)
+    expect(createMany).not.toHaveBeenCalled()
   })
 })
