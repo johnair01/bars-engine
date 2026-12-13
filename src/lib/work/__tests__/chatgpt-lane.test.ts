@@ -178,8 +178,8 @@ describe('Continuity', () => {
 
     // The claim ends with the conversation; the next conversation reads the durable context before claiming again.
     const released = await releaseChatgptWork(db, { who: WHO, ticketId: 't1', claimId: c.claimId,
-      fencingToken: c.fencingToken, now: NOW, env: ENV })
-    expect(released).toMatchObject({ ok: true, state: 'ready' })
+      fencingToken: c.fencingToken, hold: true, result: 'waits on Wendell adding the Gemini key', now: NOW, env: ENV })
+    expect(released).toMatchObject({ ok: true })
     const inherited = contextOf(await inheritChatgptContext(db, { who: WHO, ticketId: 't1', env: ENV }))
     expect(inherited.checkpoints.map(x => x.summary)).toEqual([
       'Recovered the Q03.1 fixture and read its ticket.',
@@ -279,6 +279,67 @@ describe('Completion', () => {
     const r = await completeChatgptWork(db, { who: WHO, ticketId: 't1', claimId: c.claimId,
       fencingToken: c.fencingToken, now: NOW, env: ENV, evidence: { summary: 'no revision' } })
     expect(r).toMatchObject({ ok: false, status: 400, reason: 'invalid-evidence' })
+    expect(tickets[0].state).toBe('claimed')
+  })
+})
+
+describe('Release forms (same as the claude lane)', () => {
+  const claimed = async (dry = false) => {
+    const lanes: Row[] = []
+    const f = fakeDb([ticket()], lanes)
+    const c = claimOf(await claimChatgptWork(f.db, { who: WHO, ticketId: 't1', now: NOW, env: ENV })).claim
+    if (dry) lanes.push({ lane: 'chatgpt', dry: true, dryUntil: null, updatedAt: NOW })
+    return { ...f, base: { who: WHO, ticketId: 't1', claimId: c.claimId, fencingToken: c.fencingToken, now: NOW, env: ENV } }
+  }
+
+  it('refuses a plain release while the lane is lit, and keeps the claim', async () => {
+    const { db, tickets, base } = await claimed()
+    const r = await releaseChatgptWork(db, { ...base, reason: 'stopping' })
+    expect(r).toMatchObject({ ok: false, status: 400 })
+    expect(tickets[0].state).toBe('claimed')
+  })
+
+  it('takes a plain release while the lane lamp is out', async () => {
+    const { db, tickets, base } = await claimed(true)
+    expect(await releaseChatgptWork(db, { ...base, reason: 'usage ran out' })).toMatchObject({ ok: true, state: 'ready' })
+    expect(tickets[0].claimedBy).toBeNull()
+  })
+
+  it('holds with a named blocker and logs it', async () => {
+    const { db, tickets, base } = await claimed()
+    const r = await releaseChatgptWork(db, { ...base, hold: true, result: 'waits on Wendell adding the Gemini key' })
+    expect(r).toMatchObject({ ok: true, state: 'held' })
+    expect(tickets[0].basis.releases.at(-1)).toMatchObject({ kind: 'hold', reason: 'waits on Wendell adding the Gemini key' })
+    expect(laneSession(tickets[0].basis)).toMatchObject({ ended: 'released' })
+  })
+
+  it('refuses a hold with no blocker named', async () => {
+    const { db, tickets, base } = await claimed()
+    expect(await releaseChatgptWork(db, { ...base, hold: true })).toMatchObject({ ok: false, status: 400, reason: 'needs-disposition' })
+    expect(tickets[0].state).toBe('claimed')
+  })
+
+  it('steers to another lane and logs it', async () => {
+    const { db, tickets, base } = await claimed()
+    const r = await releaseChatgptWork(db, { ...base, steer: 'claude', result: 'needs a shell and git, which this connector lacks' })
+    expect(r).toMatchObject({ ok: true })
+    expect(tickets[0].lane).toBe('claude')
+    expect(tickets[0].basis.releases.at(-1)).toMatchObject({ kind: 'steer', to: 'claude' })
+  })
+
+  it('splits into children and closes the parent as split', async () => {
+    const { db, tickets, base } = await claimed()
+    const child = (n: number, move: string) => ({ title: `Part ${n}`, brief: 'A brief long enough for a worker to start from this part.', move, done: 'A check can see it.' })
+    const r = await releaseChatgptWork(db, { ...base, result: 'too big for one run', split: [child(1, 'Wake Up'), child(2, 'Show Up')] })
+    expect(r).toMatchObject({ ok: true, state: 'done' })
+    expect((r as { children?: string[] }).children).toHaveLength(2)
+    expect(tickets.filter(t => t.basis?.parent === 't1')).toHaveLength(2)
+  })
+
+  it('keeps the fence: a stale token releases nothing, whatever the form', async () => {
+    const { db, tickets, base } = await claimed()
+    const r = await releaseChatgptWork(db, { ...base, fencingToken: base.fencingToken + 1, hold: true, result: 'waits on Wendell adding the key' })
+    expect(r).toMatchObject({ ok: false })
     expect(tickets[0].state).toBe('claimed')
   })
 })

@@ -21,6 +21,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { CAP_LIVE_MS, CHATGPT_LANE, LANES, LANE_WORKERS, isLane, leaseMs } from './lanes'
 import { claimTicket, laneState, moveTicket, MAX_ATTEMPTS } from './queue'
+import { parseRelease, releaseTicket } from './disposition'
 import { contractGaps, contractOf, type TicketContract } from './contract'
 
 type Db = PrismaClient | Prisma.TransactionClient
@@ -110,6 +111,7 @@ export type LaneFailure =
   | 'duplicate-claim'
   | 'not-chatgpt-lane'
   | 'not-claimed'
+  | 'needs-disposition'
   | 'no-claim-session'
   | 'wrong-claim'
   | 'stale-fencing-token'
@@ -166,6 +168,7 @@ const fenceError: Record<LaneFailure, string> = {
   'duplicate-claim': 'the ticket is already claimed',
   'not-chatgpt-lane': 'the ticket is not in the chatgpt lane',
   'not-claimed': 'the ticket is not claimed',
+  'needs-disposition': 'a release must be a steer, a split or a hold with a named blocker',
   'no-claim-session': 'the ticket carries no lane claim session',
   'wrong-claim': 'the claim id does not hold this ticket',
   'stale-fencing-token': 'the fence moved: this claim was recovered',
@@ -335,13 +338,15 @@ export async function renewChatgptWork(db: Db, input: FenceInputBody): Promise<L
     leaseUntil: (updated.leaseUntil ?? until).toISOString(), renewals: next.renewals }
 }
 
-export interface ReleaseView { ticketId: string; state: string; claimId: string; released: boolean }
+export interface ReleaseView { ticketId: string; state: string; claimId: string; released: boolean; children?: string[] }
+/** The release forms of POST /api/work/:id/release: one of steer, split or hold (see disposition.ts). */
+export interface ReleaseForms { reason?: string; result?: string; steer?: unknown; split?: unknown; hold?: unknown; quest?: unknown }
 
 /**
  * Give the ticket back. A release after `MAX_ATTEMPTS` claims rests held through `moveTicket`, so a ticket cannot be
  * claimed and released for ever. The checkpoints stay on the basis for the next claim.
  */
-export async function releaseChatgptWork(db: Db, input: FenceInputBody & { reason?: string }): Promise<LaneResult<ReleaseView>> {
+export async function releaseChatgptWork(db: Db, input: FenceInputBody & ReleaseForms): Promise<LaneResult<ReleaseView>> {
   const grant = chatgptLaneGrant(input.who, input.env ?? process.env)
   if (!grant) return unauthorized()
   const now = input.now ?? new Date()
@@ -350,16 +355,24 @@ export async function releaseChatgptWork(db: Db, input: FenceInputBody & { reaso
   const why = fence(t, input, grant, now)
   if (why) return refused(why)
   const s = laneSession(t.basis)!
-  const reason = clip(input.reason, 1000) || `released by ${s.claimant}`
-  const moved = await moveTicket(db, t.id, CHATGPT_LANE, 'release', reason, now)
+  // The same three forms as the claude lane's release (Wendell, 2026-12-12): steer, split or hold with a named blocker;
+  // a plain release is taken only while the lane's lamp is out. `reason` stays as an older name for `result`.
+  const body = { steer: input.steer, split: input.split, hold: input.hold, quest: input.quest,
+    result: clip(input.result, 2000) || clip(input.reason, 2000) }
+  const d = parseRelease(body)
+  if ('error' in d) return fail(400, 'needs-disposition', d.error)
+  if (d.kind === 'plain' && !body.result) body.result = `released by ${s.claimant}`
+  const moved = await releaseTicket(db, t.id, CHATGPT_LANE, body, now)
   if (!moved.ok) return fail(moved.status, 'not-claimed', moved.error)
+  // The session closes with the claim, and each form is also logged in basis.releases by releaseTicket.
   const next: LaneClaim = { ...s, ended: 'released', endedAt: now.toISOString() }
   const updated = await db.workTicket.update({ where: { id: t.id }, data: {
     basis: withSession(moved.ticket.basis, next),
     ...(moved.ticket.state === 'ready' ? { claimedBy: null, leaseUntil: null } : {}),
     ...(moved.ticket.attempts >= MAX_ATTEMPTS ? { result: moved.ticket.result } : {}),
   } })
-  return { ok: true, ticketId: t.id, state: updated.state, claimId: s.claimId, released: true }
+  return { ok: true, ticketId: t.id, state: updated.state, claimId: s.claimId, released: true,
+    ...('children' in moved && moved.children ? { children: moved.children } : {}) }
 }
 
 export interface Evidence {
