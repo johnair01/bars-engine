@@ -173,6 +173,17 @@ async function readFile(shelf: Shelf, path: string): Promise<{ body: ReadableStr
   return got ? { body: got.body, entry } : null
 }
 
+/** One exact revision of a path: the current one or any its history holds. Null when the path never held that sha. */
+async function readRevision(shelf: Shelf, path: string, sha: string): Promise<{ body: ReadableStream<Uint8Array>; entry: LiveEntry } | null> {
+  if (pathError(shelf, path) || !/^[0-9a-f]{64}$/.test(sha)) return null
+  const m = await shelfManifest(shelf)
+  let entry = m.files[path]?.sha === sha ? m.files[path] : (m.history[path] ?? []).find(h => h.sha === sha)
+  if (!entry) entry = (await shelfManifest(shelf, true)).history[path]?.find(h => h.sha === sha)
+  if (!entry) return null
+  const got = await store().read('sha/' + sha).catch(() => null)
+  return got ? { body: got.body, entry } : null
+}
+
 async function listFiles(shelf: Shelf, game?: string): Promise<{ games: string[]; files: Record<string, LiveEntry>; history: LiveManifest['history'] }> {
   const m = await shelfManifest(shelf, true)
   const pick = <T>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).filter(([p]) => !game || p.startsWith(game + '/')))
@@ -186,6 +197,19 @@ export const revertLiveFile = async (path: string, sha: string, by?: string): Pr
   ({ ...(await revertFile(LIVE, path, sha, by)), url: liveUrl(path) })
 export const removeLiveFile = (path: string) => removeFile(LIVE, path)
 export const readLiveFile = (path: string) => readFile(LIVE, path)
+/** A past or current revision of a live path, by sha (the path's history holds the last ten). */
+export const readLiveRevision = (path: string, sha: string) => readRevision(LIVE, path, sha)
+/**
+ * A live blob by sha alone, typed by the path's extension. Only for a sha the asset registry pins to that live path
+ * (src/lib/live/asset-foundry.ts checks that), so a revision that has left the ten-deep history stays servable.
+ */
+export async function readLiveBlob(path: string, sha: string): Promise<{ body: ReadableStream<Uint8Array>; entry: LiveEntry } | null> {
+  if (livePathError(path) || !/^[0-9a-f]{64}$/.test(sha)) return null
+  const type = typeExt(path)
+  if (!type) return null
+  const got = await store().read('sha/' + sha).catch(() => null)
+  return got ? { body: got.body, entry: { sha, type, size: 0, at: '' } } : null
+}
 export const listLiveFiles = (game?: string) => listFiles(LIVE, game)
 
 export type KitPutResult = Omit<PutResult, 'url'>

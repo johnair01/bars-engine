@@ -24,8 +24,8 @@ class Transport:
             raw=response.read(1048577)
             if len(raw)>1048576: raise ValueError('response too large')
             return json.loads(raw)
-    def claim(self):
-        return self.call('claim')['job']
+    def claim(self,host_revision=None):
+        return self.call('claim',**({'hostRevision':host_revision} if host_revision else {}))['job']
     def heartbeat(self,claim):
         return self.call('heartbeat',**claim)['ok'] is True
     def complete(self,claim,receipt):
