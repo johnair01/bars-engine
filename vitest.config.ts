@@ -121,6 +121,7 @@ export default defineConfig({
       'src/lib/board/__tests__/author.test.ts',
       'src/lib/cred/__tests__/mint.test.ts',
       'src/lib/board/__tests__/edges.test.ts',
+      'src/lib/board/__tests__/context-reconcile.test.ts',
       'src/lib/board/__tests__/charge.test.ts',
       'src/lib/board/__tests__/look-lineage.test.ts',
       'src/lib/board/__tests__/look-records.test.ts',
