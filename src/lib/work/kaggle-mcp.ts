@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { authorizeOperation, changeProfile, type AuditStore } from './capability-profile'
 
 type Principal = { via: string; playerId?: string; clientId?: string; scope?: string }
 type Rpc = { jsonrpc: string; id?: number; result?: unknown; error?: unknown }
@@ -15,15 +16,30 @@ export function kaggleGrant(who: Principal, env = process.env): boolean {
 export const KAGGLE_TOOLS = [
   { name: 'kaggle_list_tools', description: 'Discover official Kaggle MCP tools using the server-side credential. No notebook is started.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false }, annotations: { readOnlyHint: true } },
-  { name: 'kaggle_call_tool', description: 'Invoke an explicitly enabled official Kaggle MCP tool. Discover its exact name and arguments first.',
-    inputSchema: { type: 'object', properties: { tool: { type: 'string' }, arguments: { type: 'object', additionalProperties: true } }, required: ['tool', 'arguments'], additionalProperties: false },
+  { name: 'kaggle_call_tool', description: 'Invoke an official Kaggle MCP tool a steward has enabled (kaggle_profile). Write-mode tools need confirm:"state-change". Discover its exact name and arguments first.',
+    inputSchema: { type: 'object', properties: { tool: { type: 'string' }, arguments: { type: 'object', additionalProperties: true }, confirm: { type: 'string', enum: ['state-change'] } }, required: ['tool', 'arguments'], additionalProperties: false },
     annotations: { readOnlyHint: false, openWorldHint: true } },
+  { name: 'kaggle_profile', description: 'Steward only: list, enable or revoke a Kaggle operation at runtime. Every change is audited.',
+    inputSchema: { type: 'object', properties: { action: { type: 'string', enum: ['list', 'enable', 'revoke'] }, tool: { type: 'string' }, mode: { type: 'string', enum: ['read', 'write'] }, reason: { type: 'string' } }, required: ['action'], additionalProperties: false },
+    annotations: { readOnlyHint: false } },
 ]
 
-export async function kaggleTool(who: Principal, name: string, args: Record<string, unknown>, env = process.env, request = fetch): Promise<unknown> {
+export async function kaggleTool(who: Principal, name: string, args: Record<string, unknown>, env = process.env, request = fetch, db?: AuditStore): Promise<unknown> {
   if (!kaggleGrant(who, env)) throw new Error('Kaggle grant required')
+  if (name === 'kaggle_profile') {
+    if (!db) throw new Error('Profile store unavailable')
+    return changeProfile(db, 'kaggle', who.playerId!, args)
+  }
   const token = env.KAGGLE_API_TOKEN!
   const scrub = (v: unknown): unknown => JSON.parse(JSON.stringify(v).split(token).join('[redacted]'))
+  if (name !== 'kaggle_list_tools') {
+    if (name !== 'kaggle_call_tool' || typeof args.tool !== 'string' || !args.arguments ||
+        typeof args.arguments !== 'object' || Array.isArray(args.arguments) ||
+        Object.keys(args).some(k => !['tool', 'arguments', 'confirm'].includes(k))) throw new Error('Invalid Kaggle request')
+    if (!db) throw new Error('Profile store unavailable')
+    await authorizeOperation(db, 'kaggle', who.playerId!, args.tool, args.confirm)
+    if (JSON.stringify(args.arguments).length > MAX_BYTES) throw new Error('Kaggle request exceeds limit')
+  }
   let session = '', protocol = '2025-03-26', id = 0
   async function rpc(method: string, params: Record<string, unknown>, notification = false): Promise<unknown> {
     const requestId = ++id
@@ -86,10 +102,5 @@ export async function kaggleTool(who: Principal, name: string, args: Record<stri
     }
     return { tools, nextCursor: cursor, truncated: true }
   }
-  if (name !== 'kaggle_call_tool' || typeof args.tool !== 'string' || !args.arguments ||
-      typeof args.arguments !== 'object' || Array.isArray(args.arguments) ||
-      Object.keys(args).some(k => !['tool', 'arguments'].includes(k))) throw new Error('Invalid Kaggle request')
-  if (!(env.KAGGLE_MCP_ALLOWED_TOOLS || '').split(',').includes(args.tool)) throw new Error('Kaggle tool not enabled')
-  if (JSON.stringify(args.arguments).length > MAX_BYTES) throw new Error('Kaggle request exceeds limit')
-  return rpc('tools/call', { name: args.tool, arguments: args.arguments })
+  return rpc('tools/call', { name: args.tool as string, arguments: args.arguments as Record<string, unknown> })
 }
