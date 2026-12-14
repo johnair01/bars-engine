@@ -30,9 +30,9 @@
   .pads button[aria-pressed="true"] { background: var(--red); }
 </style>
 <script type="importmap">{"imports":{
-  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
-  "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.8.3/build/index.module.js"
+  "three": "/vendor/three-0.160.0/build/three.module.js",
+  "three/addons/": "/vendor/three-0.160.0/examples/jsm/",
+  "three-mesh-bvh": "/vendor/three-mesh-bvh-0.8.3/index.module.js"
 }}</script>
 </head><body>
 <div class="hud" id="hud"><b id="where">The road</b><span id="what">The summit is in view from the first step.</span></div>
@@ -90,7 +90,7 @@ forest(S);
 routePosts(S);
 
 // Free CC0 models: the fire pit in the Shaman Elder's hearth, ember jars on the spirit shelf, stone lanterns on the axis.
-const draco = new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/gltf/');
+const draco = new DRACOLoader().setDecoderPath('/vendor/three-0.160.0/examples/jsm/libs/draco/gltf/');
 const gl = new GLTFLoader().setDRACOLoader(draco);
 const load = f => gl.loadAsync('./heaven/models/' + f).then(g => { g.scene.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } }); return g.scene; });
 // Blender-built places (layout.js BLENDER_PLACES): stand each GLB where world.js tagged its three.js twin, hide the twin's meshes.
