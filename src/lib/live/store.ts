@@ -87,7 +87,7 @@ export const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).
 
 function store() {
   const b = backend()
-  if (!b) throw new Error('no content store configured (BOARD_BLOB_READ_WRITE_TOKEN)')
+  if (!b) throw new Error('no content store configured (BOARD_BLOB_READ_WRITE_TOKEN; a local dev server uses .local-dev/content-store)')
   return b
 }
 
