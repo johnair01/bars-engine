@@ -20,7 +20,7 @@ const state = { ok: true as const, capability: 'owner' as const, room: 'room', e
 beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(latestDoc).mockImplementation(async (_board, _collection, id) => records[id] as Awaited<ReturnType<typeof latestDoc>>)
-  vi.mocked(ownerState).mockResolvedValue(state)
+  vi.mocked(ownerState).mockResolvedValue(state as unknown as Awaited<ReturnType<typeof ownerState>>)
   vi.mocked(finalizeFoundryFile).mockImplementation(async input => ({ verified: true, file: { sha: input.sha, size: input.sha === source ? 100 : 20 }, fileId: 'foundry-file-' + input.sha }) as Awaited<ReturnType<typeof finalizeFoundryFile>>)
   vi.mocked(registerProtectedPreview).mockImplementation(async (_d, _w, input) => ({ ok: true, ref: 'uaf:' + input.id + '@' + registrySha }))
   vi.mocked(editExhibit).mockResolvedValue({ ok: true } as Awaited<ReturnType<typeof editExhibit>>)
