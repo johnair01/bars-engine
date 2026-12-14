@@ -156,3 +156,15 @@ describe('private retrieval', () => {
     await expect(retrieveDrivePng(deps(bytes), 'p1', asset({ type: 'bar_attachment' }))).rejects.toBeInstanceOf(AttachError)
   })
 })
+it('pins Drive revision and rejects a metadata/media race before writing', async () => {
+  const bytes = png()
+  const { store, assets } = memStore()
+  const attach = (sha256Checksum: string) => attachDrivePng({
+    key, cfg, store,
+    fetch: fakeDrive(mk(bytes, 'image/png', { headRevisionId: 'rev1', sha256Checksum })).f,
+  }, 'p1', { barId: 'bar', fileId: GOOD })
+  await expect(attach('stale')).rejects.toMatchObject({ status: 409 })
+  expect(assets).toHaveLength(0)
+  await attach(sha256(bytes))
+  expect(assets[0].metadata.driveRevision).toBe('rev1')
+})

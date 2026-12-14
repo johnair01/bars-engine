@@ -80,11 +80,11 @@ export const isFileId = (s: unknown): s is string => typeof s === 'string' && FI
 
 export async function fileMeta(f: Fetch, accessToken: string, fileId: string) {
   const res = await f(
-    `https://www.googleapis.com/drive/v3/files/${fileId}?fields=id,name,mimeType,size,trashed`,
+    `https://www.googleapis.com/drive/v3/files/${fileId}?fields=id,name,mimeType,size,trashed,headRevisionId,sha256Checksum`,
     { headers: { authorization: `Bearer ${accessToken}` } },
   )
   if (!res.ok) throw new Error(`Drive would not show that file (${res.status})`)
-  return (await res.json()) as { id: string; name: string; mimeType: string; size?: string; trashed?: boolean }
+  return (await res.json()) as { id: string; name: string; mimeType: string; size?: string; trashed?: boolean; headRevisionId?: string; sha256Checksum?: string }
 }
 
 export async function fileBytes(f: Fetch, accessToken: string, fileId: string): Promise<Buffer> {

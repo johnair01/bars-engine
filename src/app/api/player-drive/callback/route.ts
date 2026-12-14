@@ -22,7 +22,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: (e as Error).message }, { status: 503 })
   }
   if (url.searchParams.get('error')) {
-    return NextResponse.redirect(new URL('/bars?drive=declined', url.origin))
+    return NextResponse.redirect(new URL('/player-drive?drive=declined', url.origin))
   }
   if (!verifyState(url.searchParams.get('state'), player.id, d.key)) {
     return NextResponse.json({ error: 'Consent state did not match this player' }, { status: 400 })
@@ -38,7 +38,7 @@ export async function GET(request: Request) {
       update: { encryptedRefreshToken, scope, revokedAt: null },
     })
   } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 502 })
+    return NextResponse.json({ error: 'Drive connection failed' }, { status: 502 })
   }
-  return NextResponse.redirect(new URL('/bars?drive=connected', url.origin))
+  return NextResponse.redirect(new URL('/player-drive?drive=connected', url.origin))
 }

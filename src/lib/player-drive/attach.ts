@@ -41,7 +41,7 @@ async function readOriginal(d: Deps, playerId: string, fileId: string) {
   return { access, bytes: await fileBytes(d.fetch, access, fileId) }
 }
 
-export async function attachDrivePng(d: Deps, playerId: string, input: { barId: string; fileId: string }) {
+export async function attachDrivePng(d: Deps, playerId: string, input: { barId: string; fileId: string; capture?: boolean }) {
   if (!isFileId(input.fileId)) throw new AttachError(400, 'Missing or malformed Drive file id')
   const creator = await d.store.barCreator(input.barId)
   if (!creator) throw new AttachError(404, 'BAR not found')
@@ -66,6 +66,18 @@ export async function attachDrivePng(d: Deps, playerId: string, input: { barId: 
   }
 
   const hash = sha256(bytes)
+  if (meta.id !== input.fileId || (meta.sha256Checksum && meta.sha256Checksum !== hash))
+    throw new AttachError(409, 'Drive revision changed during selection')
+  let capture
+  if (input.capture) {
+    const sharp = (await import('sharp')).default
+    const rgba = await sharp(bytes, { limitInputPixels: 16777216 }).ensureAlpha().raw().toBuffer()
+    capture = {
+      reportedBy: playerId, source: 'deterministic-pixel-001', camera: 'V-07',
+      referenceCaptureScriptSha256: '3a4869bfa7a70601bd178fe2b70ff22681795b6ec3881bc411116e39d027c719',
+      pixelSHA256: sha256(rgba),
+    }
+  }
   const asset = await d.store.createAsset({
     ownerId: playerId,
     barId: input.barId,
@@ -74,6 +86,8 @@ export async function attachDrivePng(d: Deps, playerId: string, input: { barId: 
       provider: 'google_drive',
       driveFileId: meta.id,
       name: meta.name,
+      driveRevision: meta.headRevisionId ?? hash,
+      capture,
       sha256: hash,
       bytes: bytes.length,
       ...dims,

@@ -11,6 +11,7 @@ import { openToken } from '@/lib/player-drive/crypto'
 import { revokeToken } from '@/lib/player-drive/google'
 
 export async function POST(request: Request) {
+  if (request.headers.get('origin') !== new URL(request.url).origin) return new Response(null, { status: 403 })
   const player = await getCurrentPlayer()
   if (!player) return NextResponse.json({ error: 'Sign in first' }, { status: 401 })
   let d
@@ -26,6 +27,6 @@ export async function POST(request: Request) {
   } catch {
     /* still mark revoked locally: the player's intent wins */
   }
-  await db.playerDriveGrant.update({ where: { playerId: player.id }, data: { revokedAt: new Date() } })
+  await db.playerDriveGrant.update({ where: { playerId: player.id }, data: { revokedAt: new Date(), encryptedRefreshToken: '' } })
   return NextResponse.json({ revoked: true })
 }

@@ -1,0 +1,5 @@
+# Private BAR attachments
+
+Apply the player_drive_grants migration and generate Prisma. Enable Drive API and Google Picker API in one Google project. Register the web origin and its /api/player-drive/callback URL. Set GOOGLE_DRIVE_CLIENT_ID, GOOGLE_DRIVE_CLIENT_SECRET, PLAYER_DRIVE_TOKEN_KEY (32 random bytes encoded as base64), GOOGLE_PICKER_APP_ID (numeric project number), and GOOGLE_PICKER_API_KEY (restrict to Picker API and the host referrer). Use a dedicated drive.file client.
+
+Sign in at /player-drive. Connect, choose an owned BAR and mark V-07 only for the original quest download. Use Picker Upload once or pick the existing PNG. Compare SHA-256 in both Worldsmith host panels against the local PNG. The camera is player-attested. The script digest identifies the reference implementation, not proof of capture. A changed original must fail closed. Disconnect and reload each host to verify denial. Google Picker receives a short-lived access token in browser memory. The live frames never receive it.
