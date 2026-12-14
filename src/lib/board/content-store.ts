@@ -47,7 +47,8 @@ const ALLOWED = [
    * name and with no wildcard: the game_design profile's source files, the Gameplay Atlas by id, the play canon, and
    * the revision file the council's push writes over them. Private store, same tokens; to take one back, remove its
    * line here and in six-faces-council board/push_content.py. */
-  /^ontology\/v0\.1\/source\/(design-philosophy-draft-v0\.1\.md|design-ontology-model-v0\.1\.md|design-ontology-v0\.1\.yaml|atlas-mechanics\.yaml)$/,
+  /^ontology\/v0\.1\/source\/(design-philosophy-draft-v0\.1\.md|design-ontology-model-v0\.1\.md|design-ontology-v0\.1\.yaml|atlas-mechanics\.yaml|design-ontology-six-face-council-brief\.md)$/,
+  /^ontology\/v0\.1\/source\/council-phase-a\/sage-canon-reconciliation\.md$/,
   /^canon\/play-canon\.md$/,
   /^ontology\/revision\.json$/,
   /** A strand's callsheet (its signed stages and its NEXT steps) and the floors a place owes (pipeline-mcp, 2026-11-13):
