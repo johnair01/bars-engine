@@ -5576,6 +5576,24 @@ model WorkTicket {
   @@map("work_tickets")
 }
 
+/// Box remote GPU job (spec box-remote-gpu-orchestration, gate G3). One row per job; `data` is the whole Job.
+/// Unique (requester, idempotency_key) makes submit idempotent; `version` is the compare-and-set token.
+model RemoteGpuJob {
+  id             String   @id
+  requester      String
+  idempotencyKey String   @map("idempotency_key")
+  version        Int      @default(0)
+  /// Open until the job is terminal and its cleanup is confirmed (listOpen reads this).
+  open           Boolean  @default(true)
+  data           Json
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@unique([requester, idempotencyKey])
+  @@index([open])
+  @@map("remote_gpu_jobs")
+}
+
 /// A lane's lamp: dry while its environment has no usage left (a worker calls dry, or he taps the lamp).
 model WorkLane {
   lane      String   @id

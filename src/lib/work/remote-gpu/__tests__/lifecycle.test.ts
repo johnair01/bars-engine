@@ -1,12 +1,18 @@
-import { describe, expect, it, beforeEach } from 'vitest'
+import { describe, expect, it, beforeEach, afterAll } from 'vitest'
 import { createHash } from 'node:crypto'
 import { GpuLifecycle } from '../lifecycle'
 import { MockProvider } from '../mock-provider'
 import { MemoryJobStore } from '../store'
+import { PgJobStore } from '../pg-store'
+import { PrismaClient } from '@prisma/client'
 import { signApproval } from '../approval'
 import { gpuTool, resetGpuGatewayForTests } from '../gateway'
 import { executionTool } from '../../execution-access'
-import type { Approval, BlobSource, Job, Quote } from '../types'
+import type { Approval, BlobSource, Job, JobStore, Quote } from '../types'
+
+// GPU_JOBSTORE=pg replays this whole suite against the Postgres store (spec gate G3). Needs a local DATABASE_URL.
+const USE_PG = process.env.GPU_JOBSTORE === 'pg'
+const prisma = USE_PG ? new PrismaClient() : null
 
 const SECRET = 'approval-secret-0123456789'
 const KEY = 'job-key-0123456789abcdef'
@@ -15,9 +21,11 @@ const SRC = new TextEncoder().encode('source footage bytes')
 const SRC_SHA = sha(SRC)
 
 let clock = 1_000_000
+// One counter for the whole file: a rebuilt lifecycle must not reuse an id (the Postgres primary key refuses a second job with the same id).
+let idCounter = 0
 const now = () => clock
-let provider: MockProvider, store: MemoryJobStore, lc: GpuLifecycle, blobs: BlobSource, sunk: Map<string, Uint8Array>
-const mk = (p = provider, s = store) => new GpuLifecycle({ provider: p, store: s, blobs, approvalSecret: SECRET, now, newId: (() => { let n = 0; return () => 'job-' + ++n })(), sink: async (id, n, b) => { sunk.set(id + '/' + n, b) } })
+let provider: MockProvider, store: JobStore, lc: GpuLifecycle, blobs: BlobSource, sunk: Map<string, Uint8Array>
+const mk = (p = provider, s = store) => new GpuLifecycle({ provider: p, store: s, blobs, approvalSecret: SECRET, now, newId: () => 'job-' + ++idCounter, sink: async (id, n, b) => { sunk.set(id + '/' + n, b) } })
 const approve = (q: Quote, key = KEY, over: Partial<Approval> = {}) => signApproval(SECRET, { quoteId: q.quoteId, jobKey: key, maxUsd: 5, expiresAt: clock + 600_000, approver: 'wendell', ...over })
 const quoteReq = { recipeId: 'mock-pose-extract-v1', gpu: 'mock-rtx-4090', inputs: { 'source.bin': SRC_SHA }, maxRuntimeSec: 600 }
 async function start(key = KEY) { const q = await lc.quote(quoteReq); return lc.submit('req-1', key, q, approve(q, key)) }
@@ -32,9 +40,10 @@ async function drive(id: string, l = lc, max = 400) {
   throw new Error('did not settle: ' + j.state)
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   clock = 1_000_000
-  provider = new MockProvider(now); store = new MemoryJobStore(); sunk = new Map()
+  provider = new MockProvider(now); if (prisma) await prisma.remoteGpuJob.deleteMany({})
+  store = prisma ? new PgJobStore(prisma) : new MemoryJobStore(); sunk = new Map()
   blobs = { get: async h => (h === SRC_SHA ? SRC : null) }
   lc = mk()
 })
@@ -233,5 +242,23 @@ describe('gateway integration', () => {
   it('gpuTool refuses another requester', async () => {
     const q = await lc.quote(quoteReq); const j = await lc.submit('req-1', KEY, q, approve(q))
     await expect(gpuTool('req-2', 'box_gpu_status', { jobId: j.id }, {}, { lc })).rejects.toThrow('Job not found')
+  })
+})
+afterAll(async () => { await prisma?.$disconnect() })
+
+describe.skipIf(!USE_PG)('PgJobStore contract', () => {
+  const base = (id: string, key: string): Job => ({ id, version: 0, requester: 'r', idempotencyKey: key, state: 'approved', resourceId: null, cleanupConfirmed: false, events: [] } as unknown as Job)
+  it('create is idempotent per (requester, key) and a concurrent race yields one job', async () => {
+    const s = new PgJobStore(prisma!)
+    const rs = await Promise.all([s.create(base('a1', 'k-race')), s.create(base('a2', 'k-race')), s.create(base('a3', 'k-race'))])
+    expect(rs.filter(r => r.created)).toHaveLength(1)
+    expect(new Set(rs.map(r => r.job.id)).size).toBe(1)
+  })
+  it('update is compare-and-set: of two writers on one version exactly one wins', async () => {
+    const s = new PgJobStore(prisma!)
+    await s.create(base('b1', 'k-cas'))
+    const rs = await Promise.all([s.update('b1', 0, { state: 'provisioning' }), s.update('b1', 0, { state: 'failed' })])
+    expect(rs.filter(Boolean)).toHaveLength(1)
+    expect((await s.get('b1'))!.version).toBe(1)
   })
 })
