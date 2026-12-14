@@ -17,6 +17,7 @@ export const COLLECTIONS = [
   'constraint',  // the council's dated constraint read, one document a day
   'resolved',  // one settled answer at <kind>--<id>, written by board/resolved_write.py
   'voice',     // one Teaching Desk event (a pencil edit on a copy look, a keep, a stone); content/voice/ is folded from these
+  'chat',      // one message in the chat on a card or look, at <about>--<time>; he writes from:wendell, a session from:claude
 ] as const
 /** Collections board/pull.py reads. A save to any other (contacts, shows, lists, pickup, seeds) is board state only
  * and is born recorded, so it never counts as stale. A seeds save is recorded in bars-engine itself: it sets the task
@@ -122,6 +123,14 @@ export function validateSave(input: unknown): { ok: true; save: BoardSaveInput }
         if (!str(data.new)) errors.push('a pencil carries the new line')
         if (!nonBlank(data.screen) || !nonBlank(data.file) || !nonBlank(data.look_row)) errors.push('a pencil names its screen, file and look_row')
       }
+    }
+    if (c === 'chat') { // one message on a card's chat (board-chat-wrapper, 2026-12-13)
+      if (s.board !== 'council') errors.push('the chat is the Council Board\'s')
+      if (!nonBlank(data.about) || !str(data.about) || data.about.length > 160) errors.push('a chat message names the row it is about')
+      else if (!(s.docId as string).startsWith(`${data.about}--`)) errors.push('a chat message lives at <about>--<time>')
+      if (!(str(data.text) && nonBlank(data.text) && data.text.length <= 4000)) errors.push('a chat message needs text of 4000 characters or fewer')
+      if (data.from !== 'wendell' && data.from !== 'claude' && data.from !== 'board') errors.push('a chat message is from wendell, claude or board')
+      if (!(str(data.savedAt) && ISO.test(data.savedAt))) errors.push('data.savedAt must be an ISO UTC time')
     }
     if (c === 'battles') { // one battle's record, its rounds and questions (six-faces-council board/copy_write.py)
       if (s.board !== 'council') errors.push('the battles are the Council Board\'s')

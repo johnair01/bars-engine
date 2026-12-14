@@ -10,7 +10,7 @@ const store: Record<string, Doc> = {
   'living-animation-workshop-developmental-lines-wake-001': { kind: 'bar', parentId: 'living-animation-workshop-capability-quest-001', campaignId: 'living-animation-workshop-campaign-001', body: 'lines' },
   'generative-culture-engine-campaign-001': { kind: 'research', body: 'Generative Culture Engine' },
   'some-receipt-001': { kind: 'research', body: 'a receipt' },
-  'not-a-campaign-note': { kind: 'research', body: 'a note' },
+  'plain-research-note': { kind: 'research', body: 'a note' },
   'orphan-bar-001': { kind: 'bar', parentId: 'gone-001', body: 'x' },
 }
 const lookup = async (id: string) => store[id] ?? null
@@ -48,7 +48,7 @@ describe('missing, dangling and contradictory alignment', () => {
     expect((await check(bar({ alignment: aligned({ campaign: 'sourcecred-campaign-001', parent: undefined }) }))).errors.join()).toMatch(/dangling/)
   })
   it('refuses a record that is not a campaign', async () => {
-    expect((await check(bar({ alignment: aligned({ campaign: 'not-a-campaign-note', parent: undefined }) }))).errors.join()).toMatch(/not a campaign/)
+    expect((await check(bar({ alignment: aligned({ campaign: 'plain-research-note', parent: undefined }) }))).errors.join()).toMatch(/not a campaign/)
   })
   it('refuses a dangling parent and a parent chain that never reaches the campaign', async () => {
     expect((await check(bar({ alignment: aligned({ parent: 'nope-001' }) }))).errors.join()).toMatch(/dangling/)
