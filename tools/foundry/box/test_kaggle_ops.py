@@ -30,12 +30,12 @@ class KaggleOps(unittest.TestCase):
         self.assertEqual(c,[])
 
     def test_chunks(self):
-        r,c=self.ask("kaggle.chunk",{"recipe":d.KAGGLE_RECIPE,"file":"hoe-fused.json","offset":24000})
+        r,c=self.ask("kaggle.chunk",{"recipe":d.KAGGLE_RECIPE,"file":"hoe.fused.json","offset":24000})
         self.assertTrue(r["ok"])
-        self.assertEqual(c[0][-2:],["hoe-fused.json","24000"])
+        self.assertEqual(c[0][-2:],["hoe.fused.json","24000"])
 
     def test_reject_invalid_chunks(self):
-        for name,offset in [("../credentials",0),("receipt.json",-1),("receipt.json",True)]:
+        for name,offset in [("../credentials",0),("extraction-receipt.json",-1),("extraction-receipt.json",True)]:
             r,c=self.ask("kaggle.chunk",{"recipe":d.KAGGLE_RECIPE,"file":name,"offset":offset})
             self.assertFalse(r["ok"])
             self.assertEqual(c,[])
@@ -47,6 +47,10 @@ class KaggleOps(unittest.TestCase):
     def test_helper_rejects_unknown_recipe(self):
         with self.assertRaises(ValueError):
             k.invoke(["submit","other"])
+
+    def test_output_target(self):
+        self.assertEqual(k.OUTPUT_KERNEL, "wendellbritt/calrunia-hoe-extraction-001/2")
+        self.assertEqual(set(d.KAGGLE_FILES), k.FILES)
 
     def test_helper_quota_argv(self):
         with patch.object(k.subprocess,"run") as run:
