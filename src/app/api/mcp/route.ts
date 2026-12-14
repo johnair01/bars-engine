@@ -1409,6 +1409,9 @@ const boardGateStore: GateStore = {
     select: { id: true, title: true, brief: true, state: true, result: true, basis: true }, take: 500 })),
 }
 
+/** The board gate refuses from this moment (2026-12-21 00:00 UTC); before it, the gate only warns. */
+const GATE_ENFORCE_FROM = Date.parse('2026-12-21T00:00:00Z')
+
 async function postRows(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const raw = args.docs
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_ROWS)
@@ -1416,6 +1419,7 @@ async function postRows(args: Record<string, unknown>, who: Principal): Promise<
   const writes: SessionDoc[] = []
   const pictures: StoredPicture[] = []
   const lineage: Record<string, unknown>[] = []
+  const gateWarnings: string[] = []
   for (const entry of raw) {
     const doc = entry as Record<string, unknown> | null
     const docId = doc ? doc.docId : null
@@ -1454,7 +1458,10 @@ async function postRows(args: Record<string, unknown>, who: Principal): Promise<
         ...(carryForwardNote(preds) ? { carry: carryForwardNote(preds) } : {}) })
     }
     const gated = await gateRow(docId, rowData, boardGateStore)
-    if (gated.length) return bad(gated.join('\n'))
+    // Grace week: the worker routine, the ChatGPT lane and board reads do not send eye, ontology or strand yet. Until
+    // GATE_ENFORCE_FROM the gate reports what it would refuse and the row posts; after it, the row is refused.
+    if (gated.length && Date.now() >= GATE_ENFORCE_FROM) return bad(gated.join('\n'))
+    gateWarnings.push(...gated)
     const lifted = await liftInlinePictures(rowData, { maker: 'mcp' })
     if (lifted.error) return bad(`${docId}: ${lifted.error}`)
     pictures.push(...lifted.pictures)
@@ -1470,6 +1477,7 @@ async function postRows(args: Record<string, unknown>, who: Principal): Promise<
   const noRecord = writes.filter(w => isLook(w.docId, w.data as Record<string, unknown>) && !recordsServed(w.data as Record<string, unknown>).length).map(w => w.docId)
   return ok({ board: 'council', dry, ...result, pictures, postedAs: source,
     ...(lineage.length ? { lineage } : {}),
+    ...(gateWarnings.length ? { gateWarnings, gateNote: 'Posted, but from 2026-12-21 the board gate refuses these. Send eye, ontology and strand on a question, and no new causes row.' } : {}),
     ...(edgeErrors.length ? { edgeErrors } : {}),
     ...(noGoal.length ? { lacksGoal: noGoal, note: 'Give each look `goal` (a LensGoal id from the frontier tool) so it shows on its goal\'s frontier.' } : {}),
     ...(noRecord.length ? { lacksRecord: noRecord, recordNote: 'Give each look `links: [{to: "record:<id>", kind: "serves"}]`, the research record (BAR) it serves; later looks in its strand inherit it.' } : {}) })
