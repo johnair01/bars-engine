@@ -215,3 +215,22 @@ describe('the look card as data', () => {
     expect(moveFromForm(v, { answer: '__compost', stall: 'lost_charge' })).toMatchObject({ move: 'compost', stall: 'lost_charge' })
   })
 })
+
+import { lookPageHtml, lookUrl, validLookId } from '../link'
+import { lookView as makeView } from '../view'
+
+describe('look deep link', () => {
+  const row = { kind: 'questions', look: true, q: 'Do the doors work?', lookTitle: 'Doors', faces: ['regent'],
+    options: [{ v: 'a', label: 'A. Yes (recommended)' }, { v: 'b', label: 'B. No' }], recommended: 'a' }
+  it('builds the url and checks ids', () => {
+    expect(lookUrl('cd-dojo-doors-look-1')).toBe('https://bars-engine.vercel.app/board/look/cd-dojo-doors-look-1')
+    expect(validLookId('cd-look-1')).toBe(true)
+    expect(validLookId('../x')).toBe(false)
+  })
+  it('draws the page with the three moves, or only the answer when answered', () => {
+    const open = lookPageHtml(makeView('x-look-1', row, null))
+    expect(open).toContain('Claude Takes It'); expect(open).toContain('Turn the helm'); expect(open).toContain('Drop it through')
+    const answered = lookPageHtml(makeView('x-look-1', row, { choice: 'a', label: 'Yes' }))
+    expect(answered).toContain('Already answered'); expect(answered).not.toContain('Turn the helm')
+  })
+})
