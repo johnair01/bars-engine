@@ -79,7 +79,7 @@ export async function pushTicket(db: Db, t: TicketDraft) {
       ...(admitted ? (t.state === 'held' ? { state: 'held' } : {}) : { state: 'held', result: NO_ELIGIBLE_LANE }) },
   })
   await writeTicketEdges(db, ticket)
-  wakeClaudeAfter(db, ticket, `filed: ${t.sourceKey}`)
+  if (!ledgerReview(ticket)) wakeClaudeAfter(db, ticket, `filed: ${t.sourceKey}`)
   return { ticket, created: true, admission: admitted ? null : 'held-no-eligible-lane' as const }
 }
 
@@ -181,10 +181,16 @@ export async function rehomeIncomplete(db: Db, lane: string): Promise<number> {
 type Move = 'heartbeat' | 'done' | 'release' | 'failed'
 
 /** Lift a hold: a held ticket goes back to ready, in the lane it rests in. Any other state is left alone. */
+// Include legacy review tickets created before atomic holds shipped.
+function ledgerReview(t: { sourceKey?: string | null; title?: string }) {
+  return t.sourceKey?.startsWith('ledger-review/') || /^\[ledger review\]/i.test(t.title ?? '')
+}
+
 export async function unholdTicket(db: Db, id: string) {
   const t = await db.workTicket.findUnique({ where: { id } })
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
+  if (ledgerReview(t)) return { ok: false as const, status: 403, error: 'Ledger review requires explicit board owner assignment' }
   if (t.state !== 'held') return { ok: false as const, status: 409, error: `The ticket is ${t.state}, not held` }
   // A hold lifts only into a lit lane: readying a ticket in a dark lane put it back where no claim could reach it
   // (dispatch-admission-root-cause-001 names this bypass beside pushTicket).
@@ -252,6 +258,8 @@ export async function steerTicket(db: Db, id: string, to: string, by: string, no
   const t = await db.workTicket.findUnique({ where: { id } })
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
+  if (ledgerReview(t) && to !== 'hold' && by !== 'owner')
+    return { ok: false as const, status: 403, error: 'Only the signed-in board owner can assign ledger reviews' }
   if (t.state !== 'ready' && t.state !== 'held') return { ok: false as const, status: 409, error: `The ticket is ${t.state}; only a ready or held ticket can be steered` }
   // A steer into a lane whose lamp is out parks the ticket for the whole dry window (five hours, or the gate he set by
   // hand) with nothing said: setLaneDry moves only the tickets already there (2026-12-02, hole 7).
@@ -261,7 +269,7 @@ export async function steerTicket(db: Db, id: string, to: string, by: string, no
   // Calrunian receives work only when named alone (routeLane's solo rule), so a steer to it makes it the only lane.
   const data: Prisma.WorkTicketUpdateInput = to === 'hold'
     ? { state: 'held', claimedBy: null, leaseUntil: null, basis }
-    : { state: 'ready', lane: to, lanes: to === CALRUNIAN_LANE ? [to] : [to, ...t.lanes.filter(l => l !== to)], claimedBy: null, leaseUntil: null, basis }
+    : { state: 'ready', lane: to, lanes: ledgerReview(t) || to === CALRUNIAN_LANE ? [to] : [to, ...t.lanes.filter(l => l !== to)], claimedBy: null, leaseUntil: null, basis }
   const ticket = await db.workTicket.update({ where: { id }, data })
   wakeClaudeAfter(db, ticket, `steered to ${to}`)
   return { ok: true as const, ticket }

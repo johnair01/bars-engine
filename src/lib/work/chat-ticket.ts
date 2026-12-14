@@ -21,7 +21,14 @@ export async function postChatTicket(db: Db, a: Record<string, unknown>):
   if (!brief) return { ok: false, error: 'post_ticket needs brief: what the worker does, written as a `then` line is' }
   if (!ruling) return { ok: false, error: 'post_ticket needs ruling: his words, quoted exactly. A ticket with no ruling is refused.' }
   if (!source) return { ok: false, error: 'post_ticket needs source: the thread or chat and the message id where he said it' }
-  const lanes = parseExplicitLanes(a.lanes)
+  // Prefix also works with clients that cached the older MCP schema.
+  const tagged = /^\[ledger review\]/i.test(title)
+  const review = tagged || a.ledgerRecord !== undefined
+  if (a.ledgerRecord !== undefined && (typeof a.ledgerRecord !== 'string' || !/^[a-zA-Z0-9_.-]{1,200}$/.test(a.ledgerRecord)))
+    return { ok: false, error: 'ledgerRecord must be a Council record id' }
+  const record = review ? (clip(a.ledgerRecord, 200) || brief.match(/\brecord:([a-zA-Z0-9_.-]+)/)?.[1]) : undefined
+  if (review && !record) return { ok: false, error: 'Ledger review requires ledgerRecord or record:<id> in the brief' }
+  const lanes = parseExplicitLanes(review ? ['chatgpt'] : a.lanes)
   if (!lanes.ok) return { ok: false, error: lanes.error }
   if (lanes.explicit) {
     const barred = kindBars(ticketKind(title, brief))
@@ -41,9 +48,12 @@ export async function postChatTicket(db: Db, a: Record<string, unknown>):
   const contract = cleanContract({ repo: a.repo, files: a.files, done: a.done, goal: a.goal })
   const digest = createHash('sha256').update([ruling, source, title].join('\n')).digest('hex').slice(0, 24)
   const r = await pushTicket(db, {
-    sourceKey: `chat/${digest}`, title, brief,
+    sourceKey: record ? 'ledger-review/' + record : `chat/${digest}`,
+    title: record && !tagged ? ('[Ledger review] ' + title).slice(0, 200) : title,
+    brief: record ? 'Review only • record:' + record + '\nNo automatic ledger changes or minting.\n' + brief.slice(0, 19500) : brief,
+    ...(record ? { state: 'held' as const } : {}),
     basis: { rows: [], answer: ruling, label: 'chat ruling', steer: '', savedAt: at,
-      basis: 'chat', ruling, source, at, ...(by ? { by } : {}), ...(postedAs ? { postedAs } : {}), ...(Object.keys(contract).length ? { contract } : {}), ...inherit } as never,
+      basis: 'chat', ...(record ? { ledgerRecord: record } : {}), ruling, source, at, ...(by ? { by } : {}), ...(postedAs ? { postedAs } : {}), ...(Object.keys(contract).length ? { contract } : {}), ...inherit } as never,
     lanes: lanes.lanes, explicitLanes: lanes.explicit,
   })
   if (!r.created) return { ok: false, error: `duplicate: this ruling, source and title already made ticket ${r.ticket.id}` }
