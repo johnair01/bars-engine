@@ -18,6 +18,7 @@ import time
 MAX_REQUEST = 65536
 MAX_STEPS = 12
 MAX_TIMEOUT = 20
+OUTPUT_TIMEOUT = 130
 ENV = {"PATH": "/usr/bin:/bin", "LANG": "C"}
 
 READ_UNITS = ("bars-execution-broker.service", "box-agent-dispatch.service",
@@ -123,7 +124,45 @@ def _systemctl_change(verb):
     return change
 
 
+
+# Fixed host helper, installed separately under the existing operator authority.
+KAGGLE_HELPER = "/usr/local/libexec/bars-kaggle"
+KAGGLE_RECIPE = "hoe-motion-extraction-001"
+KAGGLE_FILES = ("hoe.json", "hoe.fused.json", "hoe-overlay.mp4", "hoe-original.mp4", "extraction-receipt.json")
+
+
+def kaggle_op(verb):
+    def invoke(args, run, timeout):
+        if verb == "quota":
+            _only(args)
+            argv = [verb]
+        elif verb == "chunk":
+            recipe, name, offset = _only(args, "recipe", "file", "offset")
+            if recipe != KAGGLE_RECIPE or name not in KAGGLE_FILES or type(offset) is not int or not 0 <= offset <= 64 * 1024 * 1024:
+                raise Refused("invalid Kaggle output request")
+            argv = [verb, recipe, name, str(offset)]
+        else:
+            (recipe,) = _only(args, "recipe")
+            if recipe != KAGGLE_RECIPE:
+                raise Refused("Kaggle recipe not registered")
+            argv = [verb, recipe]
+        code, out = run(["/usr/bin/sudo", "-n", "-u", "bars-kaggle", KAGGLE_HELPER, *argv], timeout)
+        try:
+            data = json.loads(out)
+            if not isinstance(data, dict):
+                raise ValueError()
+        except (ValueError, TypeError):
+            return 1, {"error": "Kaggle helper unavailable or malformed response"}
+        return (0 if code == 0 and data.get("ok") is True else 1), data
+    return invoke
+
+
 PRIMITIVES = {
+    "kaggle.quota": ("read", kaggle_op("quota")),
+    "kaggle.submit": ("change", kaggle_op("submit")),
+    "kaggle.status": ("read", kaggle_op("status")),
+    "kaggle.output": ("change", kaggle_op("output")),
+    "kaggle.chunk": ("read", kaggle_op("chunk")),
     "unit.show": ("read", unit_show),
     "unit.failure_class": ("read", unit_failure_class),
     "dir.count": ("read", dir_count),
@@ -138,7 +177,7 @@ def catalog():
     return {"version": 1,
             "primitives": {n: k for n, (k, _) in sorted(PRIMITIVES.items())},
             "readUnits": list(READ_UNITS), "changeUnits": list(CHANGE_UNITS),
-            "dirs": sorted(DIRS), "maxSteps": MAX_STEPS, "maxTimeout": MAX_TIMEOUT}
+            "dirs": sorted(DIRS), "maxSteps": MAX_STEPS, "maxTimeout": MAX_TIMEOUT, "kaggleOutputTimeout": OUTPUT_TIMEOUT}
 
 
 def handle(raw, run=run_fixed, euid=None, now=time.time, clock=time.monotonic):
@@ -160,7 +199,7 @@ def handle(raw, run=run_fixed, euid=None, now=time.time, clock=time.monotonic):
         if set(req) - {"op", "steps", "timeout"} or req.get("op") != "run":
             raise Refused("op must be catalog or run")
         steps, timeout = req.get("steps"), req.get("timeout", MAX_TIMEOUT)
-        if type(timeout) is not int or not 1 <= timeout <= MAX_TIMEOUT:
+        if type(timeout) is not int or not 1 <= timeout <= (OUTPUT_TIMEOUT if isinstance(steps, list) and len(steps) == 1 and isinstance(steps[0], dict) and steps[0].get("primitive") == "kaggle.output" else MAX_TIMEOUT):
             raise Refused("timeout out of range")
         if not isinstance(steps, list) or not 1 <= len(steps) <= MAX_STEPS:
             raise Refused("steps out of range")
@@ -180,7 +219,7 @@ def handle(raw, run=run_fixed, euid=None, now=time.time, clock=time.monotonic):
             ok = False
             break
         try:
-            code, result = fn(args, run, min(left, 10))
+            code, result = fn(args, run, min(left, OUTPUT_TIMEOUT if name == "kaggle.output" else 10))
         except Refused as e:
             code, result = 2, {"refused": str(e)}
         results.append({"primitive": name, "kind": kind, "exit": code, "result": result})
