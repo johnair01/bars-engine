@@ -17,8 +17,8 @@ export type Capability = 'owner' | 'guest' | 'visitor'
 export type Who = { id: string; name: string; admin: boolean } | null
 export const DRAFTS = 'worldsmith-drafts'
 const ENV_ID = /^[a-z0-9][a-z0-9-]{2,47}$/
-// 'key' and 'tickets' are Architecture Workshop 004's routes (bars #1335) beside this one
-const RESERVED_IDS = new Set([DRAFTS, 'asset-foundry', 'env-kernel', 'key', 'tickets'])
+// 'key', 'tickets' and 'session' are Architecture Workshop 004's routes (bars #1335) beside this one
+const RESERVED_IDS = new Set([DRAFTS, 'asset-foundry', 'env-kernel', 'key', 'tickets', 'session'])
 const GUEST_KINDS = new Set(['object', 'architecture'])
 type Comp = Record<string, unknown> & { entities?: Entity[] }
 type Entity = Record<string, unknown> & { id?: string; asset?: string; guest?: { by?: string; name?: string; at?: string }; interact?: { action?: unknown } }
