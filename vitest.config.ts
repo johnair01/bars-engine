@@ -312,6 +312,7 @@ export default defineConfig({
       'src/app/api/founder/mark/__tests__/route.test.ts',
       'src/app/api/founder/shared/__tests__/route.test.ts',
       'src/app/api/patreon/goals/__tests__/route.test.ts',
+      'src/lib/patreon-goals/__tests__/tally.test.ts',
       'src/lib/garden/__tests__/plant-patreon.test.ts',
       'scripts/__tests__/look-row.test.mjs',
       'tools/foundry/ops/__tests__/manifest.test.mjs',
