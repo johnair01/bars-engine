@@ -431,6 +431,14 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   {
+    name: 'capability_view',
+    title: 'Skill-tree availability for the caller',
+    description: 'Read-only. For the calling principal, each operation as discovered, authorized or mastered, and the reason an operation is refused. '
+      + 'Grants nothing, counts nothing as mastery, returns no credential. Pass `discover: true` to list the upstream operations first (only when the caller holds the grant).',
+    inputSchema: { type: 'object', properties: { discover: { type: 'boolean' } }, additionalProperties: false },
+    annotations: { readOnlyHint: true },
+  },
+  {
     name: 'worker_health',
     title: 'Worker health per lane',
     description: 'Read-only. For each lane: heartbeat freshness, the host\'s reported disk, inodes and memory, worker occupancy, '
@@ -2108,6 +2116,17 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'list_pictures') return listPicturesTool(args)
   if (name === 'post_board_docs') return postBoardDocs(args, who)
   if (name === 'list_tickets') return listTickets(args)
+  if (name === 'capability_view') {
+    const { capabilityView } = await import('@/lib/work/capability-view')
+    let discovered: string[] | null = null
+    if (args.discover === true && kaggleGrant(who)) {
+      try {
+        const r = await kaggleTool(who, 'kaggle_list_tools', {}) as { tools?: { name?: unknown }[] }
+        discovered = (r.tools ?? []).map(t => t.name).filter((n): n is string => typeof n === 'string')
+      } catch { /* discovery unavailable: report without it */ }
+    }
+    return ok({ board: 'council', discovery: discovered ? 'listed' : 'not run', operations: capabilityView(who, discovered) })
+  }
   if (name === 'worker_health') {
     const { workerHealth, preflight } = await import('@/lib/work/worker-health')
     const r = await workerHealth(db)
