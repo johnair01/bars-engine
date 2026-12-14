@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { kaggleGrant, kaggleTool } from './kaggle-mcp'
 
 const who = { via: 'oauth', scope: 'council', playerId: 'owner', clientId: 'client' }
-const env = { KAGGLE_MCP_ENABLED: '1', KAGGLE_API_TOKEN: 'test-token-secret', KAGGLE_MCP_PLAYER_ID: 'owner',
+const env: NodeJS.ProcessEnv = { NODE_ENV: 'test', KAGGLE_MCP_ENABLED: '1', KAGGLE_API_TOKEN: 'test-token-secret', KAGGLE_MCP_PLAYER_ID: 'owner',
   KAGGLE_MCP_CLIENT_SHA256: createHash('sha256').update('client').digest('hex'), KAGGLE_MCP_ALLOWED_TOOLS: 'example_read' }
 function transport(sse = false) {
   return vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
