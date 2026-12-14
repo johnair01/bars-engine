@@ -18,6 +18,7 @@ import time
 MAX_REQUEST = 65536
 MAX_STEPS = 12
 MAX_TIMEOUT = 20
+OUTPUT_TIMEOUT = 130
 ENV = {"PATH": "/usr/bin:/bin", "LANG": "C"}
 
 READ_UNITS = ("bars-execution-broker.service", "box-agent-dispatch.service",
@@ -176,7 +177,7 @@ def catalog():
     return {"version": 1,
             "primitives": {n: k for n, (k, _) in sorted(PRIMITIVES.items())},
             "readUnits": list(READ_UNITS), "changeUnits": list(CHANGE_UNITS),
-            "dirs": sorted(DIRS), "maxSteps": MAX_STEPS, "maxTimeout": MAX_TIMEOUT}
+            "dirs": sorted(DIRS), "maxSteps": MAX_STEPS, "maxTimeout": MAX_TIMEOUT, "kaggleOutputTimeout": OUTPUT_TIMEOUT}
 
 
 def handle(raw, run=run_fixed, euid=None, now=time.time, clock=time.monotonic):
@@ -198,7 +199,7 @@ def handle(raw, run=run_fixed, euid=None, now=time.time, clock=time.monotonic):
         if set(req) - {"op", "steps", "timeout"} or req.get("op") != "run":
             raise Refused("op must be catalog or run")
         steps, timeout = req.get("steps"), req.get("timeout", MAX_TIMEOUT)
-        if type(timeout) is not int or not 1 <= timeout <= MAX_TIMEOUT:
+        if type(timeout) is not int or not 1 <= timeout <= (OUTPUT_TIMEOUT if isinstance(steps, list) and len(steps) == 1 and isinstance(steps[0], dict) and steps[0].get("primitive") == "kaggle.output" else MAX_TIMEOUT):
             raise Refused("timeout out of range")
         if not isinstance(steps, list) or not 1 <= len(steps) <= MAX_STEPS:
             raise Refused("steps out of range")
@@ -218,7 +219,7 @@ def handle(raw, run=run_fixed, euid=None, now=time.time, clock=time.monotonic):
             ok = False
             break
         try:
-            code, result = fn(args, run, min(left, 10))
+            code, result = fn(args, run, min(left, OUTPUT_TIMEOUT if name == "kaggle.output" else 10))
         except Refused as e:
             code, result = 2, {"refused": str(e)}
         results.append({"primitive": name, "kind": kind, "exit": code, "result": result})
