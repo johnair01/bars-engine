@@ -24,12 +24,6 @@ def invoke(args):
         if len(args) < 2 or args[1] != RECIPE:
             raise ValueError("unknown recipe")
         verb = args[0]
-        meta = json.loads((STAGE / "kernel-metadata.json").read_text())
-        kid = meta["id"]
-        if not re.fullmatch(r"[A-Za-z0-9_-]+/hoe-motion-extraction-001", kid):
-            raise ValueError("invalid configured kernel")
-        if meta.get("is_private") is not True or meta.get("enable_gpu") is not False:
-            raise ValueError("expected private CPU recipe")
         out = ROOT / "output" / RECIPE
         if verb == "chunk" and len(args) == 4:
             name, offset = args[2], int(args[3])
@@ -45,6 +39,13 @@ def invoke(args):
                     "sha256": hashlib.sha256(data).hexdigest(), "base64": base64.b64encode(data).decode()}
         if len(args) != 2:
             raise ValueError("invalid arguments")
+        if verb in ("submit", "status"):
+            meta = json.loads((STAGE / "kernel-metadata.json").read_text())
+            kid = meta["id"]
+            if not re.fullmatch(r"[A-Za-z0-9_-]+/hoe-motion-extraction-001", kid):
+                raise ValueError("invalid configured kernel")
+            if meta.get("is_private") is not True or meta.get("enable_gpu") is not False:
+                raise ValueError("expected private CPU recipe")
         if verb == "submit":
             command = ["kernels", "push", "-p", str(STAGE), "--timeout", "1800"]
         elif verb == "status":
@@ -56,7 +57,7 @@ def invoke(args):
             raise ValueError("unknown operation")
     r = subprocess.run([CLI, *command], env={"HOME": str(ROOT), "PATH": "/usr/bin:/bin", "LANG": "C"},
                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
-                       text=True, timeout=8, check=False)
+                       text=True, timeout=120 if args[0] == "output" else 8, check=False)
     # Only known status words and quota lines leave the host, never arbitrary CLI diagnostics.
     if r.returncode:
         return {"ok": False, "exit": r.returncode}
