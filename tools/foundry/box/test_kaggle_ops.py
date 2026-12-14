@@ -52,6 +52,24 @@ class KaggleOps(unittest.TestCase):
         self.assertEqual(k.OUTPUT_KERNEL, "wendellbritt/calrunia-hoe-extraction-001/2")
         self.assertEqual(set(d.KAGGLE_FILES), k.FILES)
 
+    def test_output_timeout_is_scoped(self):
+        calls = []
+        def run(argv, timeout):
+            calls.append(timeout)
+            return 0, '{"ok":true}'
+        req = {"op":"run","timeout":130,"steps":[{"primitive":"kaggle.output","args":{"recipe":d.KAGGLE_RECIPE}}]}
+        self.assertTrue(d.handle(json.dumps(req).encode(),run=run,euid=1001)["ok"])
+        self.assertGreater(calls[0],120)
+        req["steps"] = [{"primitive":"kaggle.quota","args":{}}]
+        self.assertFalse(d.handle(json.dumps(req).encode(),run=run,euid=1001)["ok"])
+
+    def test_output_without_stage_metadata(self):
+        with patch.object(k.Path,"mkdir"), patch.object(k.subprocess,"run") as run:
+            run.return_value.returncode=0
+            self.assertTrue(k.invoke(["output",k.RECIPE])["ok"])
+            self.assertIn(k.OUTPUT_KERNEL,run.call_args.args[0])
+            self.assertEqual(run.call_args.kwargs["timeout"],120)
+
     def test_helper_quota_argv(self):
         with patch.object(k.subprocess,"run") as run:
             run.return_value.returncode=0
