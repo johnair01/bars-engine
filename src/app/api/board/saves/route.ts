@@ -19,6 +19,7 @@ import { ticketFromSave } from '@/lib/work/from-save'
 import { carryAnswer, groupTicket, planFromStore, rehomeTickets } from '@/lib/board/look-group-db'
 import { readyDraftsAfterSave } from '@/lib/board/ready-drafts'
 import { wakePickupAfter } from '@/lib/work/wake'
+import { replyToChatAfter } from '@/lib/board/support/respond'
 import { PAGE_PATHS, pushedSha } from '@/lib/board/content-store'
 import { carriesLink, leanDoc, leanDocs, originOf, restorePictures } from '@/lib/board/pictures'
 
@@ -82,6 +83,8 @@ export async function POST(req: NextRequest) {
     const { marked_by: _ignored, ...rest } = v.save.data
     v.save.data = ownerSession ? { ...rest, marked_by: 'wendell' } : rest
   }
+  // A chat message is his only when the owner's cookie wrote it; the menu token cannot reach it (refused above).
+  if (collection === 'chat') v.save.data = { ...v.save.data, from: 'wendell' }
   // A page that read a picture as its link and saves the document back gets the picture put back first.
   const linked = carriesLink(v.save.data)
   const latest = v.save.mode === 'update' || linked ? await latestDoc(board, collection, docId) : null
@@ -132,6 +135,8 @@ export async function POST(req: NextRequest) {
     wakePickupAfter(collection === 'steps' ? `card ${docId} sent to a face` : collection === 'positions' ? `Claude Takes It on ${docId}` : `answer to ${docId}`)
   // His plain yes on a look readies the drafts that waited on it, after this answers (writers-api FR-004).
   readyDraftsAfterSave(board, collection, docId, doc)
+  // His chat message is answered by the board's help desk (deterministic rules, then a low-cost model, then a session).
+  if (board === 'council' && collection === 'chat') replyToChatAfter(docId, doc)
   return NextResponse.json({ ok: true, doc: leanDoc(doc, originOf(req), { board, collection, docId }), receivedAt: row.receivedAt,
     ...(work ? { work } : {}) }, { headers: NO_STORE })
 }
