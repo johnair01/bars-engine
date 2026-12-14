@@ -141,6 +141,7 @@ export default defineConfig({
       'src/lib/board/__tests__/foundry-source-record.test.ts',
       'src/lib/board/__tests__/foundry-files.test.ts',
       'src/lib/board/__tests__/foundry-lab-bridge.test.ts',
+      'src/lib/board/__tests__/foundry-lab-candidate.test.ts',
       'src/lib/board/__tests__/foundry-drive-export.test.ts',
       'src/lib/board/__tests__/foundry-artifact-bridge.test.ts',
       'src/lib/board/__tests__/foundry-artifacts-route.test.ts',

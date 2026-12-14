@@ -75,3 +75,68 @@ export function compactReceipt(r: StoredReceipt, readbackVerified: boolean): str
 }
 
 export const chunkPlan = (size: number, chunk = 4 * 1024 * 1024) => Array.from({ length: Math.ceil(size / chunk) }, (_, i) => [i * chunk, Math.min(size, (i + 1) * chunk)] as const)
+
+// ---- 002 trusted host: read-only persistent-candidate playtest (spec foundry-lab-artifact-bridge-002). No upload, no write. ----
+export const CANDIDATE = {
+  fileId: 'foundry-file-2c83550c4c141f896b164fca32d15cf5c82d284f774b5a3d86e50e7a884a80e7',
+  sha: 'fc078e4b3c539c87ac61de52ecb201937a611a7777373b3cf7e7d03d55795c0a',
+  bytes: 879555,
+} as const
+export type CandidateFile = { path: string; sha: string }
+/** Immutable reviewed closure: the page, every executable import, map/model, and the served-HTML transformation (the host-origin line). Null = unpinned, host holds. Pins are not owner approval. */
+export type CandidateClosure = { pageUrl: string; files: readonly CandidateFile[]; transformedHtmlSha: string }
+export const APPROVED_CANDIDATE: CandidateClosure | null = null
+
+/** Refuse any served file set that is not exactly the pinned closure (unknown revision, missing, extra, or changed file). */
+export function verifyClosure(pin: CandidateClosure | null, served: readonly CandidateFile[]): Refusal | { ok: true } {
+  if (!pin) return refuse('closure-not-pinned')
+  if (served.length !== pin.files.length) return refuse('closure-file-set-mismatch')
+  const want = new Map(pin.files.map(f => [f.path, f.sha]))
+  for (const f of served) {
+    if (!want.has(f.path)) return refuse('closure-unknown-file')
+    if (want.get(f.path) !== f.sha) return refuse('closure-sha-mismatch')
+  }
+  return { ok: true }
+}
+
+export type CandidateRequest = { source: unknown; origin: string; data: unknown }
+export type CandidatePending = { nonce: string; frameWindow: unknown; expectedOrigin: string; used: boolean; expiresAt: number }
+export const newCandidatePending = (frameWindow: unknown, expectedOrigin: string, now = Date.now(), ttlMs = 60_000): CandidatePending =>
+  ({ ...newPending(frameWindow, now, ttlMs), expectedOrigin })
+
+/** Child asks for bytes: {type:'request-package', nonce, ref:{fileId,sha,bytes}}. Authority is the exact window AND nonce AND exact ref; the origin must match the policy (opaque 'null' sandboxed frames are allowed only if the policy says so), never alone. */
+export function verifyCandidateRequest(p: CandidatePending, m: CandidateRequest, now = Date.now()): Refusal | { ok: true } {
+  if (!p.frameWindow || m.source !== p.frameWindow) return refuse('wrong-source-frame')
+  if (m.origin !== p.expectedOrigin) return refuse('wrong-origin')
+  if (p.used) return refuse('replayed-request')
+  if (now > p.expiresAt) return refuse('expired-request')
+  const d = m.data as { type?: unknown; nonce?: unknown; ref?: { fileId?: unknown; sha?: unknown; bytes?: unknown } } | null
+  if (!d || typeof d !== 'object' || d.type !== 'request-package') return refuse('malformed-message')
+  if (d.nonce !== p.nonce) return refuse('wrong-nonce')
+  const r = d.ref
+  if (!r || r.fileId !== CANDIDATE.fileId || r.sha !== CANDIDATE.sha || r.bytes !== CANDIDATE.bytes) return refuse('wrong-ref')
+  p.used = true
+  return { ok: true }
+}
+
+/** Reads the fixture through the existing owner-auth route, one fixed id, credentials stay in the parent. Bytes are re-verified before they go anywhere. */
+export async function fetchCandidate(fetchFn: typeof fetch = fetch): Promise<Refusal | { ok: true; bytes: ArrayBuffer }> {
+  const base = `/api/board/foundry-files?file=${encodeURIComponent(CANDIDATE.fileId)}`
+  const meta = await fetchFn(base, { credentials: 'same-origin', cache: 'no-store' })
+  if (meta.status === 401) return refuse('unauthorized')
+  if (!meta.ok) return refuse('record-missing')
+  const rec = (await meta.json()) as { chunks?: Array<{ sha: string }>; sha?: string }
+  const n = rec.chunks?.length ?? 0
+  if (!n || n > 4) return refuse('bad-chunk-list')
+  const parts: ArrayBuffer[] = []
+  for (let i = 0; i < n; i++) {
+    const r = await fetchFn(`${base}&part=${i}`, { credentials: 'same-origin', cache: 'no-store' })
+    if (!r.ok) return refuse('chunk-missing')
+    parts.push(await r.arrayBuffer())
+  }
+  const rb = await verifyReadback(parts, CANDIDATE)
+  if (!rb.ok) return rb
+  const whole = new Uint8Array(rb.size); let at = 0
+  for (const c of parts) { whole.set(new Uint8Array(c), at); at += c.byteLength }
+  return { ok: true, bytes: whole.buffer }
+}
