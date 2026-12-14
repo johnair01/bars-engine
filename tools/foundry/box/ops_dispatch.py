@@ -127,7 +127,7 @@ def _systemctl_change(verb):
 # Fixed host helper, installed separately under the existing operator authority.
 KAGGLE_HELPER = "/usr/local/libexec/bars-kaggle"
 KAGGLE_RECIPE = "hoe-motion-extraction-001"
-KAGGLE_FILES = ("hoe-raw.json", "hoe-fused.json", "hoe-raw-overlay.mp4", "receipt.json")
+KAGGLE_FILES = ("hoe.json", "hoe.fused.json", "hoe-overlay.mp4", "hoe-original.mp4", "extraction-receipt.json")
 
 
 def kaggle_op(verb):
