@@ -9,7 +9,7 @@ import { backfillCarveOut } from './backfill-looks'
  * whole documents (src/lib/board/records.ts, born recorded). His answers (positions, questions, ...) are his to
  * save, never a session's. */
 export const SESSION_COLLECTIONS = new Set(['lists', 'steps', 'contacts', 'shows', 'rows', 'draws', 'records', 'resolved',
-  'constraint', 'morning', 'intake', 'battles', 'proofs'])  // the council's dated constraint read, one document a day (six-faces-council constraint-route-brief.md)
+  'constraint', 'morning', 'intake', 'battles', 'proofs', 'chat'])  // the council's dated constraint read, one document a day (six-faces-council constraint-route-brief.md)
 /** Collections whose session writes the board-pull Action lands on main, so they are born unrecorded: a posted row
  * waits for board-pull to put it in board_data.json and acknowledge it, and the staleness check alarms if it does not. */
 export const UNRECORDED_COLLECTIONS = new Set(['rows'])
@@ -99,7 +99,8 @@ export async function sessionWrite(db: Pick<PrismaClient, 'boardSave'>, docs: Se
   for (const { collection, docId, mode = collection === 'rows' || collection === 'records' ? 'set' : 'update', data } of docs) {
     const key = `${collection}/${docId}`
     if (!SESSION_COLLECTIONS.has(collection)) { out.refused.push(`${key}: sessions write ${[...SESSION_COLLECTIONS].join(', ')}`); continue }
-    const v = validateSave({ board: 'council', collection, docId, mode, data })
+    // A session's chat message is from claude whatever its body says: wendell is the owner's cookie alone.
+    const v = validateSave({ board: 'council', collection, docId, mode, data: collection === 'chat' ? { ...(data as Record<string, unknown>), from: 'claude' } : data })
     if (!v.ok) { out.refused.push(`${key}: ${v.errors.join('; ')}`); continue }
     // The seal (six-faces-council canon/mechanics/lading-seal.yaml): a row docks only with every picture it names
     // already in the content store, so he never opens a card whose frames wait on a merge.
