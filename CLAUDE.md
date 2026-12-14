@@ -120,7 +120,7 @@ See [.cursor/rules/fail-fix-workflow.mdc](.cursor/rules/fail-fix-workflow.mdc).
 - [README.md](README.md), [ARCHITECTURE.md](ARCHITECTURE.md), [FOUNDATIONS.md](FOUNDATIONS.md)
 - [docs/DEVELOPER_ONBOARDING.md](docs/DEVELOPER_ONBOARDING.md), [docs/ENV_AND_VERCEL.md](docs/ENV_AND_VERCEL.md)
 - [docs/PRISMA_MIGRATE_STRATEGY.md](docs/PRISMA_MIGRATE_STRATEGY.md) — **`db push` forbidden**; `migrate deploy`, baselining, squash
-- Migration checks: `migrate deploy` on an empty database fails at 37 legacy migrations (docs/PRISMA_MIGRATE_STRATEGY.md, "Which test is real"). Build the test database from `schema.prisma`, baseline it (`scripts/local/dev.sh`), then deploy only your new migration.
+- Migration checks: `migrate deploy` on an empty database fails at 38 legacy migrations (docs/PRISMA_MIGRATE_STRATEGY.md, "Which test is real"). Build the test database from `schema.prisma`, baseline it (`scripts/local/dev.sh`), then deploy only your new migration.
 - [docs/DB_STRATEGY.md](docs/DB_STRATEGY.md) — migrations-only workflow
 
 <!-- MANUAL ADDITIONS END -->
