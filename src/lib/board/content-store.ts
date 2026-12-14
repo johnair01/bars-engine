@@ -11,6 +11,10 @@
  * new one is one more backend here. Today's backend is a private Vercel Blob store. The old raw fetch stays only behind
  * BOARD_CONTENT_RAW_FALLBACK=1 until every picture serves from the store. */
 import { get, put } from '@vercel/blob'
+import { mkdir, readFile as fsRead, writeFile as fsWrite } from 'node:fs/promises'
+import { dirname, join, resolve, sep } from 'node:path'
+import { Readable } from 'node:stream'
+import { isLocalDatabaseUrl } from '@/lib/local-db-guard'
 
 export type Entry = { sha: string; type: string; size: number }
 export type Manifest = { at: string; files: Record<string, Entry> }
@@ -113,10 +117,49 @@ export function blobBackend(token = boardToken()): ContentBackend | null {
   }
 }
 
+/** A filesystem store for local dev only (scripts/local/dev.sh dev), so the kit shelf, the live files and the Foundry
+ * Ledger work with no Blob token. Same keys as the Blob store, under `<dir>/board-content/`. A sidecar `<key>.type`
+ * holds the content type. */
+export function fileBackend(dir: string): ContentBackend {
+  const root = resolve(dir, ROOT)
+  const at = (key: string) => {
+    const p = resolve(root, key)
+    if (!p.startsWith(root + sep)) throw new Error('content key outside the store: ' + key)
+    return p
+  }
+  return {
+    name: 'local-file',
+    async read(key) {
+      try {
+        const bytes = await fsRead(at(key))
+        const type = await fsRead(at(key) + '.type', 'utf8').catch(() => undefined)
+        return { body: Readable.toWeb(Readable.from([new Uint8Array(bytes)])) as ReadableStream<Uint8Array>, type }
+      } catch { return null }
+    },
+    async write(key, bytes, type) {
+      const p = at(key)
+      await mkdir(dirname(p), { recursive: true })
+      await fsWrite(p, bytes)
+      await fsWrite(p + '.type', type)
+    },
+  }
+}
+
+/** The file store is offered only to a dev server (NODE_ENV=development) outside Vercel, with no database or a local
+ * one: never in production, never beside a remote DATABASE_URL (docs/LOCAL_FIRST_TESTING.md). BOARD_LOCAL_STORE_DIR
+ * moves it from `.local-dev/content-store`. */
+export function localFileBackend(env: Record<string, string | undefined> = process.env): ContentBackend | null {
+  if (env.NODE_ENV !== 'development' || env.VERCEL === '1' || env.VERCEL_ENV) return null
+  if (env.DATABASE_URL && !isLocalDatabaseUrl(env.DATABASE_URL)) return null
+  return fileBackend(env.BOARD_LOCAL_STORE_DIR || join(process.cwd(), '.local-dev', 'content-store'))
+}
+
 let backendOverride: ContentBackend | null | undefined
-/** Tests swap the backend in; production reads the env. */
+/** Tests swap the backend in; production reads the env, and a local dev server with no Blob token falls back to files. */
 export function setBackend(b: ContentBackend | null | undefined) { backendOverride = b; manifestCache = null; texts.clear() }
-export function backend(): ContentBackend | null { return backendOverride !== undefined ? backendOverride : blobBackend() }
+export function backend(): ContentBackend | null {
+  return backendOverride !== undefined ? backendOverride : blobBackend() ?? localFileBackend()
+}
 
 let manifestCache: { m: Manifest; at: number } | null = null
 const MANIFEST_MS = 60_000
