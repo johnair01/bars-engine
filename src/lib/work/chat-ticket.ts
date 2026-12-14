@@ -39,6 +39,11 @@ export async function postChatTicket(db: Db, a: Record<string, unknown>):
     inherit = { manifest: m.manifest, manifestDigest: m.digest, ...(undertaking ? { undertaking } : {}) }
   }
   const contract = cleanContract({ repo: a.repo, files: a.files, done: a.done, goal: a.goal })
+  if (!contract.goal) {
+    const goals = await db.lensGoal.findMany({ where: { status: 'active' }, select: { stableKey: true }, orderBy: { stableKey: 'asc' }, take: 24 })
+    const ids = goals.map(g => g.stableKey).join(', ')
+    return { ok: false, error: `post_ticket needs goal: a LensGoal id the ticket serves${ids ? ` (${ids})` : ''}; run python3 council/goal_pass.py cascade for the tree.` }
+  }
   const digest = createHash('sha256').update([ruling, source, title].join('\n')).digest('hex').slice(0, 24)
   const r = await pushTicket(db, {
     sourceKey: `chat/${digest}`, title, brief,
