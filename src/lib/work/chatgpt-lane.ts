@@ -22,6 +22,7 @@ import type { Prisma, PrismaClient } from '@prisma/client'
 import { CAP_LIVE_MS, CHATGPT_LANE, LANES, LANE_WORKERS, isLane, leaseMs } from './lanes'
 import { claimTicket, HEARTBEAT_LANES, laneState, moveTicket, MAX_ATTEMPTS } from './queue'
 import { contractGaps, contractOf, type TicketContract } from './contract'
+import { checkInvocation, parseInvocation, type PracticeFinding, type PracticeInvocation } from './practice-gate'
 
 type Db = PrismaClient | Prisma.TransactionClient
 
@@ -69,6 +70,9 @@ export interface LaneCheckpoint {
   next?: string
   /** Visible only to the principal that wrote it. */
   private?: boolean
+  /** The typed practice invocation this checkpoint carried, and any flags the practice gate raised (practice-gate.ts). */
+  practice?: PracticeInvocation
+  flags?: PracticeFinding[]
 }
 
 export interface LaneReceipt {
@@ -116,6 +120,7 @@ export type LaneFailure =
   | 'wrong-claimant'
   | 'expired-claim'
   | 'invalid-evidence'
+  | 'invalid-practice'
   | 'already-done'
 
 export type LaneResult<T> = ({ ok: true } & T) | { ok: false; status: number; error: string; reason: LaneFailure }
@@ -172,6 +177,7 @@ const fenceError: Record<LaneFailure, string> = {
   'wrong-claimant': 'this principal does not hold the claim',
   'expired-claim': 'the lease has lapsed',
   'invalid-evidence': 'the completion evidence is not valid',
+  'invalid-practice': 'the practice invocation failed the practice gate',
   'already-done': 'the ticket is already done',
 }
 
@@ -276,6 +282,8 @@ export interface CheckpointInput extends ClaimInput {
   revision?: string
   next?: string
   private?: boolean
+  /** A typed practice invocation (practice-gate.ts). Optional; when present it is checked before the checkpoint is written. */
+  practice?: unknown
 }
 
 export interface CheckpointView {
@@ -302,7 +310,21 @@ export async function checkpointChatgptWork(db: Db, input: CheckpointInput): Pro
   const s = laneSession(t.basis)!
   const revision = clip(input.revision, 40)
   if (revision && !/^[a-f0-9]{7,40}$/i.test(revision)) return fail(400, 'invalid-evidence', 'revision must be 7 to 40 hex characters')
+  let practice: PracticeInvocation | undefined
+  let flags: PracticeFinding[] = []
+  if (input.practice !== undefined) {
+    const inv = parseInvocation(input.practice)
+    if (!inv) return fail(400, 'invalid-practice', 'invalid-practice: practice needs move (Wake Up, Open Up, Clean Up, Grow Up or Show Up) and mode (observation or execution)')
+    const known = [...s.checkpoints.map(c => c.revision).filter((r): r is string => !!r), ...(revision ? [revision] : [])]
+    const verdict = checkInvocation(inv, { history: s.checkpoints.map(c => c.practice).filter((p): p is PracticeInvocation => !!p), knownRevisions: known })
+    if (!verdict.ok) {
+      return fail(422, 'invalid-practice', `invalid-practice: ${verdict.findings.filter(f => f.severity === 'reject').map(f => `${f.rule}: ${f.message}`).join(' | ')}`)
+    }
+    practice = inv
+    flags = verdict.findings
+  }
   const checkpoint: LaneCheckpoint = {
+    ...(practice ? { practice } : {}), ...(flags.length ? { flags } : {}),
     n: s.checkpoints.length + 1, at: now.toISOString(), by: s.claimant, summary,
     ...(revision ? { revision } : {}), ...(clip(input.next, 500) ? { next: clip(input.next, 500) } : {}),
     ...(input.private ? { private: true } : {}),

@@ -148,6 +148,36 @@ const BOX_TOOLS = [
   ...['box_status','box_logs'].map(name=>({name,description:'Read your execution state and terminal receipt.',inputSchema:{type:'object',properties:{jobId:{type:'string'}},required:['jobId']},annotations:{readOnlyHint:true}})),
 ]
 
+/** The typed practice invocation (src/lib/work/practice-gate.ts), shared by chatgpt_checkpoint and practice_check. */
+const PRACTICE_SCHEMA = {
+  type: 'object',
+  description: 'Optional typed practice invocation. The gate rejects a Grow Up with no earlier Wake Up that recovered capacities, a skipped move, '
+    + 'an executed move with no receipt, a receipt revision never checkpointed, a repeated blocker with nothing new, and a campaign dependency with no evidence.',
+  properties: {
+    move: { type: 'string', enum: ['Wake Up', 'Open Up', 'Clean Up', 'Grow Up', 'Show Up'] },
+    mode: { type: 'string', enum: ['observation', 'execution'], description: 'observation looked; execution did and must carry a receipt.' },
+    recovered: { type: 'array', items: { type: 'string' }, description: 'Wake Up: ids of the existing capacities, records or tickets recovered.' },
+    proposes: { type: 'string', enum: ['Wake Up', 'Open Up', 'Clean Up', 'Grow Up', 'Show Up'] },
+    receipt: {
+      type: 'object',
+      properties: {
+        ref: { type: 'string' }, revision: { type: 'string' }, url: { type: 'string' },
+        commands: { type: 'array', items: { type: 'object', properties: { command: { type: 'string' }, exit: { type: 'integer' } }, required: ['command', 'exit'] } },
+        outcome: { type: 'string', enum: ['success', 'partial', 'failure'] },
+      },
+    },
+    blocker: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' }, kind: { type: 'string', enum: ['agent-limitation', 'campaign-dependency'] },
+        newEvidence: { type: 'string' }, evidenceOfNecessity: { type: 'string' }, capacitiesChecked: { type: 'array', items: { type: 'string' } },
+      },
+      required: ['id', 'kind'],
+    },
+  },
+  required: ['move', 'mode'],
+}
+
 const TOOLS = [
   {
     name: 'post_rows',
@@ -1168,10 +1198,28 @@ const TOOLS = [
         revision: { type: 'string', description: 'Optional: the commit or revision, 7 to 40 hex characters.' },
         next: { type: 'string', description: 'Optional: the next executable step for a successor.' },
         private: { type: 'boolean', description: 'true keeps this checkpoint out of another principal\'s context read.' },
+        practice: PRACTICE_SCHEMA,
       },
       required: ['ticketId', 'claimId', 'fencingToken', 'summary'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
+    name: 'practice_check',
+    title: 'Dry-run a typed practice invocation',
+    description: 'Check a practice invocation (move, mode, recovered capacities, receipt, blocker) against earlier invocations without writing anything. '
+      + 'Answers ok and the findings: reject findings stop a chatgpt_checkpoint that carries the same practice; flag findings are kept with it. '
+      + 'Governs only what passes through a tool; it cannot see chat prose. Read only.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        practice: PRACTICE_SCHEMA,
+        history: { type: 'array', items: PRACTICE_SCHEMA, description: 'Earlier invocations on this claim, oldest first.' },
+        knownRevisions: { type: 'array', items: { type: 'string' }, description: 'Revisions already checkpointed, to test a receipt revision against.' },
+      },
+      required: ['practice'],
+    },
+    annotations: { readOnlyHint: true },
   },
   {
     name: 'chatgpt_context',
@@ -1758,6 +1806,15 @@ async function farmWorldTool(name: string, args: Record<string, unknown>): Promi
 async function chatgptTool(name: string, args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const L = await import('@/lib/work/chatgpt-lane')
   if (name === 'lane_availability') return ok({ board: 'council', ...(await L.laneAvailability(db)) })
+  if (name === 'practice_check') {
+    const P = await import('@/lib/work/practice-gate')
+    const inv = P.parseInvocation(args.practice)
+    if (!inv) return bad('practice needs move (Wake Up, Open Up, Clean Up, Grow Up or Show Up) and mode (observation or execution)')
+    const history = (Array.isArray(args.history) ? args.history : []).map(h => P.parseInvocation(h))
+    if (history.some(h => !h)) return bad('history holds an invocation that is not shaped like one')
+    const known = Array.isArray(args.knownRevisions) ? args.knownRevisions.filter((r): r is string => typeof r === 'string') : undefined
+    return ok({ board: 'council', ...P.checkInvocation(inv, { history: history as import('@/lib/work/practice-gate').PracticeInvocation[], knownRevisions: known }) })
+  }
   const fence = {
     ticketId: String(args.ticketId ?? ''), claimId: String(args.claimId ?? ''),
     fencingToken: typeof args.fencingToken === 'number' ? args.fencingToken : Number.NaN, who,
@@ -1767,7 +1824,8 @@ async function chatgptTool(name: string, args: Record<string, unknown>, who: Pri
       by: typeof args.by === 'string' ? args.by : undefined })
     if (name === 'chatgpt_checkpoint') return L.checkpointChatgptWork(db, { ...fence, summary: String(args.summary ?? ''),
       revision: typeof args.revision === 'string' ? args.revision : undefined,
-      next: typeof args.next === 'string' ? args.next : undefined, private: args.private === true })
+      next: typeof args.next === 'string' ? args.next : undefined, private: args.private === true,
+      ...(args.practice !== undefined ? { practice: args.practice } : {}) })
     if (name === 'chatgpt_context') return L.inheritChatgptContext(db, { who, ticketId: String(args.ticketId ?? '') })
     if (name === 'chatgpt_renew') return L.renewChatgptWork(db, fence)
     if (name === 'chatgpt_release') return L.releaseChatgptWork(db, { ...fence, reason: typeof args.reason === 'string' ? args.reason : undefined })
@@ -2219,7 +2277,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'put_live_files') return putLiveFiles(args)
   if (name === 'put_content') return putContentTool(args)
   if (name === 'post_ticket') return postTicketTool(args, who)
-  if (name === 'lane_availability' || name.startsWith('chatgpt_')) return chatgptTool(name, args, who)
+  if (name === 'lane_availability' || name === 'practice_check' || name.startsWith('chatgpt_')) return chatgptTool(name, args, who)
   if (name === 'read_live_file') return readLiveFileTool(args)
   if (name === 'resolve_reference') return resolveReferenceTool(args)
   if (name === 'list_live_files') {

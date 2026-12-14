@@ -291,4 +291,29 @@ describe('Completion', () => {
     expect(r).toMatchObject({ ok: false, status: 400, reason: 'invalid-evidence' })
     expect(tickets[0].state).toBe('claimed')
   })
+
+  it('gates a typed practice at the checkpoint boundary: reject writes nothing, valid steps and flags are kept', async () => {
+    const { db, tickets } = fakeDb([ticket()])
+    const claim = await claimChatgptWork(db, { who: WHO, ticketId: 't1', now: NOW, env: ENV })
+    const c = claimOf(claim).claim
+    const base = { who: WHO, ticketId: 't1', claimId: c.claimId, fencingToken: c.fencingToken, now: NOW, env: ENV }
+    // The premature Grow Up: no Wake Up recovered anything.
+    const premature = await checkpointChatgptWork(db, { ...base, summary: 'Proposing a new runner.', practice: { move: 'Grow Up', mode: 'observation' } })
+    expect(premature).toMatchObject({ ok: false, status: 422, reason: 'invalid-practice' })
+    expect(laneSession(tickets[0].basis)!.checkpoints).toHaveLength(0)
+    // Not shaped like a practice at all.
+    expect(await checkpointChatgptWork(db, { ...base, summary: 'x', practice: { move: 'Accelerate' } })).toMatchObject({ ok: false, status: 400, reason: 'invalid-practice' })
+    // Valid: Wake Up recovers, then Open Up executes with a revision the claim checkpointed.
+    expect(await checkpointChatgptWork(db, { ...base, summary: 'Recovered.', practice: { move: 'Wake Up', mode: 'observation', recovered: ['accelerate-practice-003'] } })).toMatchObject({ ok: true })
+    const exec = await checkpointChatgptWork(db, { ...base, summary: 'Built it.', revision: 'b0f820d',
+      practice: { move: 'Open Up', mode: 'execution', receipt: { revision: 'b0f820d', outcome: 'success' } } })
+    expect(exec).toMatchObject({ ok: true, checkpoints: 2 })
+    // A receipt revision the claim never checkpointed is a fabricated receipt.
+    const fake = await checkpointChatgptWork(db, { ...base, summary: 'Done.', practice: { move: 'Clean Up', mode: 'execution', receipt: { revision: 'deadbeef', outcome: 'success' } } })
+    expect(fake).toMatchObject({ ok: false, reason: 'invalid-practice' })
+    // A flag does not block, and it stays on the checkpoint.
+    const flagged = await checkpointChatgptWork(db, { ...base, summary: 'Looked again.', practice: { move: 'Open Up', mode: 'observation', receipt: { outcome: 'success' } } })
+    expect(flagged).toMatchObject({ ok: true })
+    expect(laneSession(tickets[0].basis)!.checkpoints[2].flags?.[0].rule).toBe('observation-claims-execution')
+  })
 })
