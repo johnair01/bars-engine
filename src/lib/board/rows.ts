@@ -8,6 +8,13 @@
  */
 export const ROW_LISTS = ['positions', 'questions', 'terms', 'causes', 'battles'] as const
 
+/**
+ * Wendell, 2026-12-13: "causes to name" turned into a landfill for whatever did not fit the ontology. A new causes row
+ * names the ontology kind it belongs to; a thing that fits none becomes a ticket for the Sage, not a cause. A backfill
+ * of an old row may still say so with `backfill: true`.
+ */
+export const CAUSE_ONTOLOGY_KINDS = ['mark', 'alarm', 'ticket', 'record', 'lesson'] as const
+
 const text = (v: unknown) => typeof v === 'string' && /\S/.test(v)
 const faces = (v: unknown) => Array.isArray(v) && v.length > 0 && v.every(f => typeof f === 'string')
 
@@ -38,6 +45,8 @@ export function rowErrors(data: Record<string, unknown>): string[] {
   }
   if (list === 'terms' && !(text(data.term) && typeof data.plain === 'string')) errors.push('a term needs term and plain')
   if (list === 'causes' && !text(data.desc)) errors.push('a cause needs desc')
+  if (list === 'causes' && data.backfill !== true && !CAUSE_ONTOLOGY_KINDS.includes(data.ontology as never))
+    errors.push(`a cause names its ontology kind (ontology: ${CAUSE_ONTOLOGY_KINDS.join(', ')}); a thing that fits none becomes a ticket for the Sage`)
   if (list === 'battles' && !(text(data.name) && Array.isArray(data.rounds))) errors.push('a battle needs name and rounds')
   if (data.copy !== undefined) errors.push(...copyErrors(data.copy))
   return errors

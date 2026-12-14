@@ -135,7 +135,7 @@ const ROW_DATA = {
   type: 'object',
   description: "One row: kind is its board list (positions, questions, terms, causes, battles); pass names the pass that "
     + 'posted it; lane names the environment that posted it; then the list\'s fields — a position needs faces and pos, a '
-    + "question needs faces, q and options (each with v and label), a term needs term and plain, a cause needs desc, a "
+    + "question needs faces, q and options (each with v and label), a term needs term and plain, a cause needs desc and ontology (mark, alarm, ticket, record or lesson), a "
     + 'battle needs name and rounds. A row\'s id is its docId, never a field. An inline `data:image` picture in '
     + '`still`, `image_url`, `files[].src` or `examples[].src` is stored first and the row keeps its link.',
   additionalProperties: true,
