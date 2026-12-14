@@ -42,6 +42,7 @@ import { readOntologyRecord } from '@/lib/board/ontology-records'
 import { authorStamp } from '@/lib/board/author'
 import { edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
+import { gateRow, type GateStore } from '@/lib/board/row-gate'
 import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours, writeEdges } from '@/lib/board/edges-db'
 import { liveBuiltBy } from '@/lib/board/edges'
 import { chargeDryRun, chargeOfNode, lookRecordDryRun } from '@/lib/board/charge-db'
@@ -1395,6 +1396,19 @@ async function unsealedPass(docId: string, data: Record<string, unknown>): Promi
   return null
 }
 
+/** The store reads the board gate needs (src/lib/board/row-gate.ts), over the council board. */
+const boardGateStore: GateStore = {
+  exists: async (id) => (await latestDoc('council', 'rows', id)) !== null,
+  candidates: async (query) => {
+    const hits = await findDocs('council', 'rows', { query, kind: 'questions', limit: 30 }).catch(() => [])
+    const rows = await Promise.all(hits.map(h => latestDoc('council', 'rows', h.docId)))
+    const states = await readAnswers(hits.map(h => h.docId))
+    return hits.flatMap((h, i) => rows[i] ? [{ id: h.docId, data: rows[i] as Record<string, unknown>, open: states[i]?.state === 'open' }] : [])
+  },
+  openTickets: async () => (await db.workTicket.findMany({ where: { state: { in: ['ready', 'claimed', 'held'] } },
+    select: { id: true, title: true, brief: true, state: true, result: true, basis: true }, take: 500 })),
+}
+
 async function postRows(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const raw = args.docs
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_ROWS)
@@ -1439,6 +1453,8 @@ async function postRows(args: Record<string, unknown>, who: Principal): Promise<
         ...(bound.copied.length ? { servesFromPredecessors: bound.copied } : {}),
         ...(carryForwardNote(preds) ? { carry: carryForwardNote(preds) } : {}) })
     }
+    const gated = await gateRow(docId, rowData, boardGateStore)
+    if (gated.length) return bad(gated.join('\n'))
     const lifted = await liftInlinePictures(rowData, { maker: 'mcp' })
     if (lifted.error) return bad(`${docId}: ${lifted.error}`)
     pictures.push(...lifted.pictures)
