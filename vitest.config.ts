@@ -110,6 +110,8 @@ export default defineConfig({
       'src/lib/voice/__tests__/export.test.ts',
       'src/app/patreon/__tests__/route.test.ts',
       'src/lib/__tests__/vitest-include-registration.test.ts',
+      'src/lib/work/__tests__/chat-ticket.test.ts',
+      'src/lib/board/support/__tests__/answer.test.ts',
       'src/lib/mcp/__tests__/foundry-tools.test.ts',
       'src/lib/book-quests/__tests__/appendix-b.test.ts',
       'src/lib/book-quests/__tests__/translate.test.ts',
