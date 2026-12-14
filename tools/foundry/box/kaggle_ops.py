@@ -13,7 +13,8 @@ ROOT = Path("/var/lib/bars-kaggle")
 RECIPE = "hoe-motion-extraction-001"
 STAGE = Path("/opt/bars-kaggle/recipes") / RECIPE
 CLI = "/opt/kaggle-env/bin/kaggle"
-FILES = {"hoe-raw.json", "hoe-fused.json", "hoe-raw-overlay.mp4", "receipt.json"}
+FILES = {"hoe.json", "hoe.fused.json", "hoe-overlay.mp4", "hoe-original.mp4", "extraction-receipt.json"}
+OUTPUT_KERNEL = "wendellbritt/calrunia-hoe-extraction-001/2"
 CHUNK = 24000
 
 def invoke(args):
@@ -50,7 +51,7 @@ def invoke(args):
             command = ["kernels", "status", kid]
         elif verb == "output":
             out.mkdir(parents=True, exist_ok=True)
-            command = ["kernels", "output", kid, "-p", str(out), "-o"]
+            command = ["kernels", "output", OUTPUT_KERNEL, "-p", str(out), "-o"]
         else:
             raise ValueError("unknown operation")
     r = subprocess.run([CLI, *command], env={"HOME": str(ROOT), "PATH": "/usr/bin:/bin", "LANG": "C"},
