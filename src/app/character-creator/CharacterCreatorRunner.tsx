@@ -91,6 +91,8 @@ type Props = {
   playerNationId: string | null
   playerNationName: string | null
   existingPlaybook: { shareToken: string } | null
+  /** same-site path the player came from (a live environment); offered after the character is saved */
+  returnTo?: string | null
 }
 
 // ---------------------------------------------------------------------------
@@ -126,6 +128,7 @@ export function CharacterCreatorRunner({
   playerNationId,
   playerNationName,
   existingPlaybook,
+  returnTo,
 }: Props) {
   const [state, setState] = useState<State>({
     phase: 'landing',
@@ -521,6 +524,7 @@ export function CharacterCreatorRunner({
           <CharacterComplete
             shareToken={state.shareToken}
             archetypeName={state.resolvedArchetype.name}
+            returnTo={returnTo ?? null}
           />
         )}
       </div>
@@ -1166,9 +1170,11 @@ function StoryFears({
 function CharacterComplete({
   shareToken,
   archetypeName,
+  returnTo,
 }: {
   shareToken: string
   archetypeName: string
+  returnTo: string | null
 }) {
   return (
     <div className="space-y-8">
@@ -1179,6 +1185,15 @@ function CharacterComplete({
           You are <strong className="text-zinc-200">{archetypeName}</strong>.
         </p>
         <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
+          {returnTo && (
+            <a
+              href={returnTo}
+              data-testid="return-to-environment"
+              className="bg-amber-600 hover:bg-amber-500 text-white px-6 py-3 rounded-lg font-medium transition-colors"
+            >
+              Back to where you were &rarr;
+            </a>
+          )}
           <Link
             href={`/character/${shareToken}`}
             className="bg-emerald-600 hover:bg-emerald-500 text-white px-6 py-3 rounded-lg font-medium transition-colors"
