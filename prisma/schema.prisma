@@ -5722,6 +5722,25 @@ model PatreonDemoEvent {
   @@map("patreon_demo_events")
 }
 
+/// A player's dated self-report of change (council ticket cmxksnnxn, spec records/scf002-self-report-spec-2026-12-12). The server
+/// dates it (`createdAt`, never the player); `parent` is the typed node it follows (`bar:`, `quest:` or `look:`), also written as a
+/// `parent` edge in board_edges from `report:<id>`. Private to the player (and Wendell) until `shared`. `signalKind`/`signalRef`
+/// hold the second signal (an answer, a facilitator's note or a viewer count) that makes it an outcome; with none, it mints nothing.
+model SelfReport {
+  id         String   @id @default(cuid())
+  guestId    String   @map("guest_id")
+  sentence   String
+  move       String
+  parent     String
+  shared     Boolean  @default(false)
+  signalKind String?  @map("signal_kind")
+  signalRef  String?  @map("signal_ref")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([guestId, createdAt])
+  @@map("self_reports")
+}
+
 /// A guest's saved BAR (council ticket cmxi566fd02ag2oehoata5qwx; his ruling guest-bar-save-q-1 A, 2026-12-12: reuse the
 /// patreon-demo guest code). Keyed to the guest's return code and a campaign goal, so no Player account is needed. Apart from
 /// canon: `canon` is always false and nothing here is read as a canon BAR. `data` is the cleaned BAR sheet, size-capped by the route.
