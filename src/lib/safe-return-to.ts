@@ -24,6 +24,10 @@ export function isPublicCampaignEntryReturnTo(returnTo: string | undefined): boo
   if (/^\/campaign\/[^/]+\/join(\?.*)?$/.test(returnTo)) {
     return true
   }
+  // Live environment wrapper and the character creator: the live page handshake sends visitors through
+  // sign in and character creation and brings them back to the same environment.
+  if (/^\/worldsmith\/[a-z0-9][a-z0-9-]*(\?.*)?$/.test(returnTo)) return true
+  if (returnTo === '/character-creator' || returnTo.startsWith('/character-creator?')) return true
   return false
 }
 
