@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "generatedAt": "2026-12-14T01:01:46.644Z",
+  "generatedAt": "2026-12-14T22:41:03.176Z",
   "entities": {
     "BAR": {
       "name": "BAR",
@@ -5356,7 +5356,7 @@
     },
     {
       "sourceFile": "/src/app/character-creator/page.tsx",
-      "lineNumber": 17,
+      "lineNumber": 19,
       "params": [],
       "query": [],
       "relationships": [],
@@ -5381,7 +5381,7 @@
     },
     {
       "sourceFile": "/src/app/character-creator/page.tsx",
-      "lineNumber": 17,
+      "lineNumber": 19,
       "params": [],
       "query": [],
       "relationships": [],
