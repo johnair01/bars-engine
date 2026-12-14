@@ -354,6 +354,50 @@ describe('the board MCP server', () => {
     expect(accepted.result?.isError).toBe(false)
   })
 
+  it('seals a stored pass that passes the check, and refuses one that does not', async () => {
+    docs.clear()
+    const fields = ['design_intent', 'intrinsic_pleasure', 'ontology_objects', 'mechanical_claims', 'aqal_attention',
+      'agency_and_consent', 'evidence_and_unknowns', 'provenance_effects', 'risks_and_tests',
+      'implementation_translation', 'decision_or_open_authority'].map((f) => `- ${f}: filled.`).join('\n')
+    const good = [
+      '# Demo pass', '', 'Ontology: profile `game_design`', '',
+      'Mechanics: tuning-bench (canon/mechanics), checked against canon/play-canon.md.', '',
+      'Daemons: daemon-player and daemon-skeptic. Daemon tokens: 1,234.', '',
+      'Daemon reports: records/demo-player and records/demo-skeptic.', '',
+      'contract: not applicable.', '', 'scout: no build (a test)', '',
+      '## Ontology record', '', '- Read: ontology/manifest.yaml', '- Read: ontology/v0.1/QUICKSTART.md', '',
+      '## Game frame', '', '**Player fantasy.** The player wants.', '**Intake and character.** The sheet holds.',
+      '**Homeroom.** The bench.', '**World.** The village.', '**Core loop.** Walk, work, rest.',
+      '**Encounters.** At a post.', '',
+      '## Shaman (54 Home)', '', 'Text.', '', '## Architect (6 Divergence)', '', 'Text.', '',
+      '## Challenger (50 Cauldron)', '', 'Text.', '', '## Regent (53 Emergence)', '', 'Text.', '',
+      '## Diplomat (64 Almost)', '', 'Text.', '', '## Sage (22 Adornment)', '', 'Text.', '',
+      '## Fields', '', fields, '', '## Anchor', '', 'The player stands at the bench and can act.', '',
+    ].join('\n')
+    const sha = createHash('sha256').update(good, 'utf8').digest('hex')
+    docs.set('records/demo-pass', { kind: 'pass', body: good })
+
+    const wrongSha = await call('seal_pass', { pass: 'demo-pass', sha256: 'ab'.repeat(32) })
+    expect(wrongSha.result?.isError).toBe(true)
+    expect(wrongSha.result?.content?.[0]?.text).toContain(sha)
+
+    const sealed = await call('seal_pass', { pass: 'demo-pass', sha256: sha, check: 'demo-pass.md: ok' })
+    expect(sealed.result?.isError).toBe(false)
+    expect(payload(sealed)).toMatchObject({ sealed: 'records/pass-check-demo-pass', sha256: sha })
+
+    const gappy = good.replace('Text.', 'GAP: the report.')
+    docs.set('records/gap-pass', { kind: 'pass', body: gappy })
+    const failed = await call('seal_pass', { pass: 'gap-pass',
+      sha256: createHash('sha256').update(gappy, 'utf8').digest('hex') })
+    expect(failed.result?.isError).toBe(true)
+    expect(failed.result?.content?.[0]?.text).toContain('GAP:')
+
+    const forged = await call('post_board_docs', { docs: [{ collection: 'records', docId: 'pass-check-demo-pass',
+      mode: 'set', data: { kind: 'ledger', path: 'council/ledger/pass-check-demo-pass.json', body: '{"ok":true}' } }] })
+    expect(forged.result?.isError).toBe(true)
+    expect(forged.result?.content?.[0]?.text).toContain('seal_pass')
+  })
+
   it('lets a lane receipt carry a still without a pass, and keeps design faces out of it', async () => {
     docs.clear()
     const receipt = {
