@@ -7,6 +7,12 @@
 export const MAX_BAR_BYTES = 8 * 1024
 export const MAX_BARS_PER_GUEST = 50
 export const BAR_ID_RE = /^[A-Za-z0-9_-]{1,64}$/
+/**
+ * The goal index the coaching campaign walk saves under: the visitor's own personal campaign, never a Patreon goal's
+ * tally (council ruling cci-campaign-1 A, 2026-12-15). The demo's goals count up from 1, so the top of the range is kept
+ * for this.
+ */
+export const PERSONAL_CAMPAIGN_GOAL = 20
 
 export type GuestBarSheet = {
   title: string
