@@ -33,6 +33,6 @@ export function SharedExhibitHost() {
       {error && <p role="alert">{error}</p>}
       <pre style={{maxHeight:160,overflow:'auto'}}>{JSON.stringify(facts,null,2)}</pre>
     </details>
-    <iframe ref={frame} title="3D Commons" src="/live/steven-portal/index.html" style={{flex:1,border:0,width:'100%'}} />
+    <iframe ref={frame} title="3D Commons" src="/live/commons-shared-foundation-001/index.html" style={{flex:1,border:0,width:'100%'}} />
   </main>
 }
