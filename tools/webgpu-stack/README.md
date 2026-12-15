@@ -39,19 +39,19 @@ Preflight ran Khronos `gltf-validator` on all 82 glTF files: 21 failed, all in `
 
 - 7 `daemons`: `GLB_CHUNK_LENGTH_UNALIGNED`.
 - 12 `spirits`: `ACCESSOR_MIN_MISMATCH` / `ACCESSOR_ELEMENT_OUT_OF_MIN_BOUND` with `KHR_mesh_quantization`.
-- 2 `player` bodies: `bufferView.byteStride` values below 4 (`VALUE_NOT_IN_RANGE`) and morph target attribute counts.
+- 2 `player` bodies: `bufferView.byteStride` values below 4 (`VALUE_NOT_IN_RANGE`), mismatched morph target attribute counts, non-normalized skin weights, joints used with zero weight and skinned mesh nodes that were not roots.
   170 asset references were scanned; 144 naive lookups were unresolved, mostly loader base paths and gitignored
   build outputs. All CDN URLs returned 200.
 
-`node tools/webgpu-stack/repair-cave-gltfs.mjs` pads GLB chunks to 4 bytes (daemons) and recomputes accessor
-min/max from the buffer data and pads chunks (spirits); it reports the two player bodies as needing a resave
-(their repair changes buffer layout and morph targets). `--write` edits in place; without it the script only reports.
-Run with `--write` on the local clone, it repaired 19 of the 21 files. The 2 player bodies were then resaved: their
-quantized VEC3 normals and colors with `byteStride` 3 were repacked to stride 4, the two morph targets whose accessor
-counts did not match the base primitive (both weights 0) were removed, weights were normalized to sum 1, joints
-with zero weight were zeroed, and the skinned mesh nodes were moved to the scene root. Khronos `gltf-validator`
-reports 0 errors and 0 warnings on all 21 files, and 0 errors, 0 warnings, 0 infos and 0 hints on the 2 player
-bodies. The 21 repaired binaries are committed with this branch.
+`node tools/webgpu-stack/repair-cave-gltfs.mjs` pads GLB chunks to 4 bytes (daemons), recomputes accessor
+min/max from the buffer data and pads chunks (spirits), and repairs the two player bodies: quantized VEC3
+attributes with `byteStride` 3 are repacked to stride 4, the two morph targets whose accessor counts did not
+match the base primitive (both weights 0) are removed, weights are normalized to sum 1, joints with zero weight
+are zeroed, the skinned mesh nodes are moved to the scene root, unused accessors and bufferViews are dropped and
+the BIN chunk is rebuilt with aligned bufferViews. `--write` edits in place; without it the script only reports.
+Run with `--write` on the original files, it repairs all 21 files and reproduces the two committed player
+binaries byte for byte. Khronos `gltf-validator` reports 0 errors and 0 warnings on all 21 files, and 0 errors,
+0 warnings, 0 infos and 0 hints on the 2 player bodies. The 21 repaired binaries are committed with this branch.
 `node tools/webgpu-stack/preflight.mjs [--json] [--network] [--write]` repeats the dependency-free checks.
 Workbench schema and fit checks report 0 schema errors and 0 living-ship findings; the trade deck keeps 4 fit
 notes (the crew bell overhangs the pier edge and the studio boats sit close together), which are layout notes, not errors.
