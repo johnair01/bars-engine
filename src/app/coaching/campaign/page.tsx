@@ -4,9 +4,9 @@ import { CampaignWalk } from './CampaignWalk'
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://masteringallyship.com'),
-  title: 'Walk the path first: coaching with Wendell Britt',
+  title: 'Coaching with Wendell Britt: start with your card',
   description:
-    'Six short steps into the forest: name what you are reaching for, notice what is alive in you about it, try one small move, and keep a card you can bring to a session.',
+    'Name a goal. Find the feelings it brings up. Then do one Emotional Alchemy move. You keep a card with your answers. Then you can book an hour of coaching with Wendell.',
 }
 
 /**
