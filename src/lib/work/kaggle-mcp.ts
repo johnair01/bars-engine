@@ -20,8 +20,40 @@ export const KAGGLE_TOOLS = [
     annotations: { readOnlyHint: false, openWorldHint: true } },
 ]
 
+
+/** Exact inherited specimen, not a general Python analyzer or player move receipt.
+ * Council: mcp-deterministic-remediation-build-to-last-118-001.
+ * Protect the existing notebook by either documented request selector.
+ */
+export function assertComposableBvhAdmission(args: Record<string, unknown>) {
+  if (args.tool !== 'save_notebook') return
+  const outer = args.arguments as Record<string, unknown> | undefined
+  const r = outer?.request as Record<string, unknown> | undefined
+  if (!r || typeof r !== 'object') return
+  const ids = [r.id, r.idNullable]
+  const slugs = [r.slug, r.slugNullable]
+  const target = ids.some(x => String(x) === '152224327') ||
+    slugs.some(x => typeof x === 'string' && /(^|\/)composable-foundry-001\/?$/.test(x))
+  if (!target) return
+  const deny = () => { throw new Error('inherited_constraint_conflict: composable BVH requires qualified source and recipe') }
+  // Do not accept competing aliases or a different target.
+  if (ids.some(x => x != null && x !== 0 && x !== 152224327) ||
+      slugs.some(x => x != null && x !== '' && !['composable-foundry-001','wendellbritt/composable-foundry-001'].includes(String(x)))) deny()
+  const script = r.text ?? r.textNullable
+  if (typeof script !== 'string' || (r.text != null && r.textNullable != null && r.text !== r.textNullable)) return deny()
+  const match = /^SOURCE_B64 = '([A-Za-z0-9+/=]+)'\n/.exec(script)
+  if (!match) return deny()
+  const bytes = Buffer.from(match[1], 'base64')
+  const digest = (v: string | Buffer) => createHash('sha256').update(v).digest('hex')
+  if (bytes.toString('base64') !== match[1] || digest(bytes) !== 'bf981ba6db94bc6b23e1bfb75f610863733c231e892ee4825dc5027ee68f7cbb') deny()
+  const template = script.replace(match[1], '__FOUNDRY_SOURCE_BASE64__')
+  if (digest(template) !== 'ce94b943d866a7bd6074751d318619a3e9a3248e37049fafad3dc8bab3c4aff7') deny()
+  if (r.enableGpu === true || r.enableGpuNullable === true || r.enableTpu === true || r.enableTpuNullable === true) deny()
+}
+
 export async function kaggleTool(who: Principal, name: string, args: Record<string, unknown>, env = process.env, request = fetch): Promise<unknown> {
   if (!kaggleGrant(who, env)) throw new Error('Kaggle grant required')
+  assertComposableBvhAdmission(args)
   const token = env.KAGGLE_API_TOKEN!
   const scrub = (v: unknown): unknown => JSON.parse(JSON.stringify(v).split(token).join('[redacted]'))
   let session = '', protocol = '2025-03-26', id = 0
