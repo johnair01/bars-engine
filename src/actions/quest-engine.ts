@@ -158,6 +158,15 @@ export async function completeQuestForPlayer(
         }
     }
 
+    // Shared Commons exhibit completions are one-shot across all entry surfaces.
+    // Policy is read from the stored quest, never from a client-supplied completion context.
+    const isSharedExhibit = quest.questSource === 'commons_exhibit'
+    if (isSharedExhibit && (isBounty || isStoryClockQuest || isPersonalIChingQuest ||
+        (quest.hexagramId && quest.periodGenerated) || questId === 'system-feedback' ||
+        context?.packId || context?.threadId)) {
+        return { error: 'Shared exhibit completion requires a standalone, non-repeatable quest.' }
+    }
+
     // CHECK FOR STORY CLOCK BONUS
     let bonusMultiplier = 1
     let isFirstCompleter = false
@@ -183,6 +192,11 @@ export async function completeQuestForPlayer(
 
     // MARK QUEST AS COMPLETE AND GRANT REWARDS IN TRANSACTION
     const result = await db.$transaction(async (tx) => {
+        // Inherit the WA quest-payout transaction lock: serialize the read and every
+        // reward/effect for the same player and quest, regardless of entry surface.
+        if (isSharedExhibit) {
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`commons_exhibit:${questId}:${playerId}`}))`
+        }
         // CHECK IF ALREADY COMPLETED (for reward bypass)
         const existingCompletion = await tx.playerQuest.findUnique({
             where: {
@@ -192,6 +206,11 @@ export async function completeQuestForPlayer(
 
         const isRepeat = existingCompletion?.status === 'completed'
         const isOnboarding = quest.type === 'onboarding'
+        if (isSharedExhibit && isRepeat) {
+            // Preserve the original receipt; do not repeat player or creator rewards,
+            // completion effects, or downstream hooks.
+            return { success: true, reward: 0, isFirstCompleter: false, bonusApplied: false, threadType: null, duplicate: true }
+        }
 
         const playerQuest = await tx.playerQuest.upsert({
             where: {
@@ -216,7 +235,7 @@ export async function completeQuestForPlayer(
         })
 
         // GRANT VIBEULONS with bonus (BYPASS IF REPEAT ONBOARDING)
-        const baseReward = quest.reward || 1
+        const baseReward = isSharedExhibit ? quest.reward : (quest.reward || 1)
         let finalReward = Math.floor(baseReward * bonusMultiplier)
 
         if (isOnboarding && isRepeat) {
@@ -425,11 +444,15 @@ export async function completeQuestForPlayer(
             reward: finalReward,
             isFirstCompleter,
             bonusApplied: bonusMultiplier > 1,
-            threadType
+            threadType,
+            duplicate: false
         }
     }, {
-        timeout: 10000 // Increase timeout to 10s for intensive operations
+        timeout: 10000, // Increase timeout to 10s for intensive operations
+        ...(isSharedExhibit ? { isolationLevel: 'ReadCommitted' as const } : {})
     })
+
+    if (result.duplicate) return result
 
     // Share Your Signal → durable BacklogItem (+ best-effort JSONL for local triage)
     if (result && !('error' in result) && questId === 'system-feedback') {
