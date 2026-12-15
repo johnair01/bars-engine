@@ -99,6 +99,7 @@ import { callSpriteTool, SPRITE_TOOLS } from '@/lib/wa/sprite-tools'
 import { callFoundryTool, FOUNDRY_TOOLS } from '@/lib/mcp/foundry-tools'
 import { callFoundryFileTool, FOUNDRY_FILE_TOOLS } from '@/lib/mcp/foundry-file-tools'
 import { ASSET_FOUNDRY_TOOLS, callAssetFoundryTool, resolveAssetAnswer } from '@/lib/mcp/asset-foundry-tools'
+import { callBlockbenchTool } from '@/lib/mcp/blockbench-tools'
 import { LEDGER_MCP_TOOLS, callLedgerMcpTool } from '@/lib/mcp/ledger-tools'
 import { LOOP_TOOLS, callLoopMcpTool } from '@/lib/mcp/loop-tools'
 import { CUSTOM_BAR_MCP_TOOLS, callCustomBarMcpTool } from '@/lib/mcp/custom-bars'
@@ -540,6 +541,8 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     return who.via === 'lane-token' ? bad('custom BAR tools are not open to a lane token') : (await callCustomBarMcpTool(name, args, who)) ?? bad(`unknown tool: ${name}`)
   if (name === 'list_assets' || name === 'resolve_asset' || name === 'register_asset' || name === 'instantiate_environment')
     return (await callAssetFoundryTool(name, args, authorStamp(who, byOf(args)))) ?? bad(`unknown tool: ${name}`)
+  if (name === 'blockbench_check' || name === 'blockbench_register')
+    return (await callBlockbenchTool(name, args, authorStamp(who, byOf(args)))) ?? bad(`unknown tool: ${name}`)
   if (BAR_QUERY_TOOL_NAMES.includes(name)) {
     // A council key reads as the agent; an OAuth sign-in reads as that player, so a private BAR never crosses accounts.
     const viewer = who.via === 'oauth' ? { kind: 'player' as const, playerId: who.playerId } : { kind: 'agent' as const }

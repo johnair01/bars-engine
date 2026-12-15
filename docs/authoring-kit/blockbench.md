@@ -11,23 +11,23 @@ The Directed spec targets Three.js ^0.129.0; bars-engine carries three 0.160.0, 
   Three.js, Node buffer or browser dependency. It reads the `.bbmodel` meta, cubes, outliner groups (pivots),
   textures and animation names, and the GLB header, JSON chunk, mesh primitives (`TEXCOORD_0`), nodes (transforms and
   names) and animation clip names.
-- `src/lib/mcp/blockbench-tools.ts`: two Council MCP tools, `foundry_file_blockbench_check` (read only) and
-  `foundry_file_blockbench_register`.
-- `src/lib/mcp/foundry-file-tools.ts`: adds both tools to `FOUNDRY_FILE_TOOLS` and delegates their calls to
-  `callBlockbenchTool`. The existing `foundry_file_*` dispatch branch in `src/app/api/mcp/route.ts` reaches them, so
-  the route file is not changed in this stage. `src/lib/mcp-oauth/index.ts` puts `foundry_file_blockbench_check` on
-  the read-only allowlist.
+- `src/lib/mcp/blockbench-tools.ts`: two Council MCP tools, `blockbench_check` (read only) and
+  `blockbench_register`.
+- `src/app/api/mcp/route.ts`: adds `BLOCKBENCH_TOOLS` to the tool list beside the Asset Foundry tools and dispatches
+  both names to `callBlockbenchTool` with the caller's author stamp (`authorStamp(who, byOf(args))`), so each
+  registered revision records the real author. `src/lib/mcp-oauth/index.ts` puts `blockbench_check` on the read-only
+  allowlist.
 - `src/lib/live/store.ts`: accepts `.bbmodel` as a live text type (`application/json`), so a Blockbench source can be
   published with `put_live_files` and read back with `read_live_file`.
 - `tools/blockbench/bars-foundry.js`: a Blockbench plugin. File → Export → Register with BARS Foundry exports the
-  open model as `.bbmodel` and binary `.glb`, publishes both, and calls `foundry_file_blockbench_register`.
+  open model as `.bbmodel` and binary `.glb`, publishes both, and calls `blockbench_register`.
 - `scripts/blockbench/demo.ts`: checks existing bars-engine GLB exports and any `.bbmodel`/`.glb` pair.
 - `src/lib/blockbench/__tests__/inspect.test.ts` and `src/lib/mcp/__tests__/blockbench-tools.test.ts`.
 
 ## Checks
 
 `checkBlockbenchExport` returns `{ ok, clean, findings, bbmodel, glb }`. `ok` is false only when an error finding is
-present; `foundry_file_blockbench_register` refuses to write when `ok` is false. Warnings still register and are copied into the
+present; `blockbench_register` refuses to write when `ok` is false. Warnings still register and are copied into the
 Foundry qualification.
 
 | code | severity | meaning |
@@ -42,7 +42,7 @@ Foundry qualification.
 | `pivot-node-missing` | warning | a Blockbench group name has no node of the same name in the `.glb` |
 | `pivot-transform-missing` | warning | source groups have off-origin pivots but no GLB node carries a transform |
 
-`foundry_file_blockbench_register` writes three Foundry assets from one call:
+`blockbench_register` writes three Foundry assets from one call:
 
 1. the `.glb`, with the given `kind` (default `glb`) and id `<id>`, provenance `{ tool: 'blockbench', tool_version,
    source, generator, format }`, compat for three 0.160.0 and the clip list, and qualification carrying the checks;
@@ -56,7 +56,7 @@ Publish files first with `put_live_files` (`text` for `.bbmodel`, `base64` for `
 {
   "jsonrpc": "2.0", "id": 1, "method": "tools/call",
   "params": {
-    "name": "foundry_file_blockbench_register",
+    "name": "blockbench_register",
     "arguments": {
       "id": "bb-example", "label": "Example prop", "kind": "object",
       "bbmodel_path": "/live/my-game/bb-example.bbmodel",
@@ -67,7 +67,7 @@ Publish files first with `put_live_files` (`text` for `.bbmodel`, `base64` for `
 }
 ```
 
-`foundry_file_blockbench_check` takes `bbmodel_path`, `glb_path`, or both, and writes nothing.
+`blockbench_check` takes `bbmodel_path`, `glb_path`, or both, and writes nothing.
 
 ## Invocation
 
@@ -97,10 +97,10 @@ it to the live store through the plugin.
   this stage reuses the registry and does not change its kinds or schema.
 - Existing GLB findings from the 2026-12-15 validation (39 files with primitives missing `TEXCOORD_0`; the two
   rig-only tea-drink files) are reported by the check, not repaired here.
-- The two tools use the `foundry_file_` prefix to ride the existing MCP route dispatch branch without editing
-  `src/app/api/mcp/route.ts`; they still write Asset Foundry records. A later stage that touches the route can move
-  them beside the Asset Foundry tools.
-- No `.bbmodel` source is committed beside existing GLBs yet; the plugin and `foundry_file_blockbench_register` carry both files
+- The two tools are registered directly in `src/app/api/mcp/route.ts` beside the Asset Foundry tools and use no
+  `foundry_file_` prefix. Each `registerAsset` call receives the caller's author stamp as its `by` value; the optional
+  `by` argument is signed and rides inside that stamp as a label.
+- No `.bbmodel` source is committed beside existing GLBs yet; the plugin and `blockbench_register` carry both files
   for each new export.
 - The Blockbench plugin itself was not run inside the Blockbench desktop or web editor in this session; the MCP tools
   and inspection code it calls are covered by the vitest suites and the demo.

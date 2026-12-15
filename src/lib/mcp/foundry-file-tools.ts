@@ -3,8 +3,6 @@
  * no shell (ChatGPT, FreeMilk) deposits and reads a file by the same private, hash-checked store. The route spreads
  * FOUNDRY_FILE_TOOLS into its list and asks callFoundryFileTool() before it refuses an unknown name.
  * A request body is capped at 4.5 MB and base64 adds a third, so an MCP chunk is at most 3 MiB of bytes.
- * BLOCKBENCH_TOOLS (stage 1 Authoring Kit) rides the same foundry_file_ dispatch prefix and delegates to
- * callBlockbenchTool().
  */
 import 'server-only'
 import { FoundryInputError } from '@/lib/board/foundry-images'
@@ -12,7 +10,6 @@ import { exportFoundryFileToDrive, exportStillToDrive } from '@/lib/board/foundr
 import {
   finalizeFoundryFile, foundryFileRecord, readFoundryChunk, storeFoundryChunk, verifyFoundryFile,
 } from '@/lib/board/foundry-files'
-import { BLOCKBENCH_TOOLS, callBlockbenchTool } from '@/lib/mcp/blockbench-tools'
 
 export type FoundryFileToolResult = { content: { type: 'text'; text: string }[]; isError: boolean }
 
@@ -54,7 +51,6 @@ export const FOUNDRY_FILE_TOOLS = [
     description: 'Copy one Foundry file (fileId) or one board still (still: its sha256 or stills link) into the one Drive folder this server may write to, so a Drive-native client can open it. Use it for a still when your client shows no image from read_picture. Give one of the two. Returns the Drive file id and link, SHA-256, size and a retention date. Makes no public link. Refuses when no scoped credential is configured.',
     inputSchema: { type: 'object', additionalProperties: false, properties: { fileId: { type: 'string' }, still: { type: 'string' } } },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } },
-  ...BLOCKBENCH_TOOLS,
 ]
 
 const NAMES = new Set(FOUNDRY_FILE_TOOLS.map(t => t.name))
@@ -71,8 +67,6 @@ function bytesOf(value: unknown): Buffer {
 export async function callFoundryFileTool(name: string, args: Record<string, unknown>): Promise<FoundryFileToolResult | null> {
   if (!NAMES.has(name)) return null
   try {
-    if (name === 'foundry_file_blockbench_check' || name === 'foundry_file_blockbench_register')
-      return await callBlockbenchTool(name, args)
     if (name === 'foundry_file_put_chunk') {
       return out(await storeFoundryChunk(bytesOf(args.base64), typeof args.sha === 'string' ? args.sha : ''))
     }

@@ -5,6 +5,7 @@ import { SPRITE_TOOLS } from '@/lib/wa/sprite-tools'
 import { FOUNDRY_TOOLS } from '@/lib/mcp/foundry-tools'
 import { FOUNDRY_FILE_TOOLS } from '@/lib/mcp/foundry-file-tools'
 import { ASSET_FOUNDRY_TOOLS } from '@/lib/mcp/asset-foundry-tools'
+import { BLOCKBENCH_TOOLS } from '@/lib/mcp/blockbench-tools'
 import { LEDGER_MCP_TOOLS } from '@/lib/mcp/ledger-tools'
 import { LOOP_READ_TOOLS, LOOP_TOOLS } from '@/lib/mcp/loop-tools'
 import { CUSTOM_BAR_MCP_TOOLS } from '@/lib/mcp/custom-bars'
@@ -1439,6 +1440,7 @@ export const TOOLS = [
   ...FOUNDRY_TOOLS,
   ...FOUNDRY_FILE_TOOLS,
   ...ASSET_FOUNDRY_TOOLS,
+  ...BLOCKBENCH_TOOLS,
   ...LEDGER_MCP_TOOLS,
   ...CUSTOM_BAR_MCP_TOOLS,
   ...BAR_QUERY_TOOLS,

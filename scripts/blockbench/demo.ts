@@ -60,7 +60,7 @@ function main() {
         console.log(JSON.stringify({
           jsonrpc: '2.0', id: 1, method: 'tools/call',
           params: {
-            name: 'foundry_file_blockbench_register',
+            name: 'blockbench_register',
             arguments: {
               id: opt('--id') ?? 'model', label: opt('--id') ?? 'model', kind: 'glb',
               bbmodel_path: `/live/${opt('--game') ?? 'blockbench'}/${opt('--id') ?? 'model'}.bbmodel`,
