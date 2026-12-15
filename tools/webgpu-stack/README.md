@@ -43,12 +43,16 @@ Preflight ran Khronos `gltf-validator` on all 82 glTF files: 21 failed, all in `
   170 asset references were scanned; 144 naive lookups were unresolved, mostly loader base paths and gitignored
   build outputs. All CDN URLs returned 200.
 
-`node tools/webgpu-stack/repair-cave-gltfs.mjs` pads GLB chunks to 4 bytes (daemons), recomputes accessor
-min/max from the buffer data and pads chunks (spirits), and reports the two player bodies as needing a resave
+`node tools/webgpu-stack/repair-cave-gltfs.mjs` pads GLB chunks to 4 bytes (daemons) and recomputes accessor
+min/max from the buffer data and pads chunks (spirits); it reports the two player bodies as needing a resave
 (their repair changes buffer layout and morph targets). `--write` edits in place; without it the script only reports.
-Run with `--write` on the local clone, it repaired 19 of the 21 files; Khronos `gltf-validator` then reported 0
-errors on all 19 (the 2 player bodies still fail). `node tools/webgpu-stack/preflight.mjs [--json] [--network] [--write]`
-repeats the dependency-free checks. The repaired 19 binaries are committed with this branch.
+Run with `--write` on the local clone, it repaired 19 of the 21 files. The 2 player bodies were then resaved: their
+quantized VEC3 normals and colors with `byteStride` 3 were repacked to stride 4, the two morph targets whose accessor
+counts did not match the base primitive (both weights 0) were removed, weights were normalized to sum 1, joints
+with zero weight were zeroed, and the skinned mesh nodes were moved to the scene root. Khronos `gltf-validator`
+reports 0 errors and 0 warnings on all 21 files, and 0 errors, 0 warnings, 0 infos and 0 hints on the 2 player
+bodies. The 21 repaired binaries are committed with this branch.
+`node tools/webgpu-stack/preflight.mjs [--json] [--network] [--write]` repeats the dependency-free checks.
 Workbench schema and fit checks report 0 schema errors and 0 living-ship findings; the trade deck keeps 4 fit
 notes (the crew bell overhangs the pier edge and the studio boats sit close together), which are layout notes, not errors.
 
@@ -120,6 +124,5 @@ parts, 49 frames; living ship: 33 frames; ocean rendered) with no console errors
 
 - The WebGPU check ran on SwiftShader, a software adapter; no hardware GPU was available in this VM.
 - Sculta, Hullyeah and `tools/phone-budget/optimize.mjs` were not run here.
-- The two player GLBs remain invalid in `content/` until they are resaved.
 - `tools/webgpu-stack/setup-foundationguard.sh` was not run end-to-end after it was written; the same steps
   were run by hand (`python3 ../Foundation_Guard/fg/setup.py --no-allow-list`).

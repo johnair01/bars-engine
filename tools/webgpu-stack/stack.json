@@ -19,14 +19,14 @@
     },
     {
       "id": "directed-lighting",
-      "status": "ported-browser-checked-webgl2-fallback",
+      "status": "ported-browser-checked-webgpu-swiftshader",
       "pin": "3fb1aea8cdfeb979918d65e3157dbc85b4dcdb40",
       "licence": "MIT",
-      "summary": "Calrunia deck and living ship moved from three.js 0.160 WebGLRenderer + EffectComposer to three.js 0.187 WebGPURenderer (+ await renderer.init()) with createDirectedLighting(renderer, scene, camera, { debug }) pinned from jsDelivr; ?dl-debug=1 and the B key toggle it. The GLSL sky domes were removed (the rig owns the physical sky); the deck water became a TSL MeshBasicNodeMaterial. Import maps map three to three.module.js and three/webgpu to three.webgpu.js so Directed Lighting's WebGL-class addon imports resolve, and the deck kit imports its TSL names from three/tsl. Deck, living ship and ocean rendered in Chromium on the WebGL2 fallback with no console errors; the WebGPU backend was not visually verified in the cloud browser."
+      "summary": "Calrunia deck and living ship moved from three.js 0.160 WebGLRenderer + EffectComposer to three.js 0.187 WebGPURenderer (+ await renderer.init()) with createDirectedLighting(renderer, scene, camera, { debug }) pinned from jsDelivr; ?dl-debug=1 and the B key toggle it. The GLSL sky domes were removed (the rig owns the physical sky); the deck water became a TSL MeshBasicNodeMaterial. Import maps map three to three.module.js and three/webgpu to three.webgpu.js so Directed Lighting's WebGL-class addon imports resolve, and the deck kit imports its TSL names from three/tsl. Deck, living ship and ocean rendered in headed Chromium on the WebGPU backend with the SwiftShader Vulkan adapter (software, not hardware); the deck and living ship exposed window.__directedLighting and toggled the rig with B. Earlier Chromium check on the WebGL2 fallback also rendered all three pages with no console errors."
     },
     {
       "id": "directed-ocean",
-      "status": "page-added-browser-checked-webgl2-fallback",
+      "status": "page-added-browser-checked-webgpu-swiftshader",
       "pin": "d667dafa296478fa00912642ff32e2e1ddb115b9",
       "licence": "MIT",
       "summary": "public/calrunia/ocean.html serves the upstream ocean page from pinned jsDelivr GitHub URLs, with a link back to /calrunia/deck. WebGPU with WebGL2 fallback comes from directed-ocean itself."
@@ -56,12 +56,12 @@
   "preflight": {
     "gltfFiles": 82,
     "failing": 21,
-    "repaired": 19,
-    "remaining": 2,
+    "repaired": 21,
+    "remaining": 0,
     "failingGroups": [
       { "path": "content/ontology-game/cave/daemons", "count": 7, "issues": ["GLB_CHUNK_LENGTH_UNALIGNED"], "repair": "repaired by repair-cave-gltfs.mjs (pads the JSON and BIN chunks to 4 bytes); Khronos validator reports 0 errors after repair" },
       { "path": "content/ontology-game/cave/spirits", "count": 12, "issues": ["ACCESSOR_MIN_MISMATCH", "ACCESSOR_ELEMENT_OUT_OF_MIN_BOUND"], "repair": "repaired by repair-cave-gltfs.mjs (recomputes accessor min/max from the buffer data and pads the chunks); Khronos validator reports 0 errors after repair" },
-      { "path": "content/ontology-game/cave/player", "count": 2, "issues": ["VALUE_NOT_IN_RANGE (bufferView byteStride below 4)", "MESH_PRIMITIVE_MORPH_TARGET_INVALID_ATTRIBUTE_COUNT", "ACCESSOR_WEIGHTS_NON_NORMALIZED"], "repair": "not repaired: the two player bodies need a rewrite that changes buffer layout and morph targets (for example a Hullyeah/Blender resave); repair-cave-gltfs.mjs reports them as unresolved" }
+      { "path": "content/ontology-game/cave/player", "count": 2, "issues": ["VALUE_NOT_IN_RANGE (bufferView byteStride below 4)", "MESH_PRIMITIVE_ACCESSOR_UNALIGNED", "MESH_PRIMITIVE_MORPH_TARGET_INVALID_ATTRIBUTE_COUNT", "ACCESSOR_WEIGHTS_NON_NORMALIZED", "ACCESSOR_JOINTS_USED_ZERO_WEIGHT", "NODE_SKINNED_MESH_NON_ROOT"], "repair": "repaired by resave: quantized VEC3 attributes were repacked from byteStride 3 to 4, the two mismatched zero-weight morph targets were removed, weights were normalized to sum 1, joints with zero weight were zeroed and skinned mesh nodes were moved to the scene root; Khronos validator reports 0 errors, 0 warnings, 0 infos and 0 hints on both files" }
     ],
     "referenceScan": { "refs": 170, "naiveUnresolved": 144, "note": "mostly loader base paths and gitignored build outputs; CDN URLs returned 200" },
     "cdn": ["three@0.187.0 three.module.js", "three@0.187.0 three.webgpu.js", "three@0.187.0 three.tsl.js", "three@0.187.0 examples/jsm/", "directed-lighting src/index.js", "directed-ocean 10 files"]
@@ -78,9 +78,8 @@
     "maps": ["trade-deck", "living-ship"]
   },
   "unverified": [
-    "Chromium check with navigator.gpu hidden rendered the deck, living ship (?demo=1) and ocean page through their WebGL2 fallback with no console errors. The cloud browser's WebGPU device dropped even on a minimal raw clear page, so the WebGPU backend path was not visually verified.",
+    "The WebGPU check ran with the SwiftShader Vulkan adapter (software, not hardware); no hardware GPU was available in this VM.",
     "Sculta, Hullyeah and the phone-budget optimiser were not run in this environment.",
-    "The two cave player bodies (cult-f.glb, cult-m.glb) remain invalid in content/ until resaved.",
     "FoundationGuard setup exited 1 on the repo's pre-existing failing tests."
   ]
 }
