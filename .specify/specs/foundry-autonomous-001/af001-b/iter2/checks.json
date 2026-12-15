@@ -1,0 +1,26 @@
+{
+ "iter": 2,
+ "params": {
+  "h": 3.2,
+  "f": 470,
+  "cy": 215,
+  "Zf": 14.0,
+  "Xs": 6.0,
+  "pool_w": 3.8,
+  "detail": 1
+ },
+ "tris": 2762,
+ "dark_mask_iou": 0.544,
+ "block_luma_corr": 0.462,
+ "landmark_self_reproj_max_px": 0.0,
+ "metric": {
+  "camera_h_above_water_m": 3.2,
+  "far_wall_depth_m": 14.0,
+  "shaft_half_width_m": 6.0,
+  "ledge_height_m": 3.5,
+  "cornice_height_m": 9.31,
+  "lower_center_arch_width_m": 2.09,
+  "lower_center_arch_height_m": 2.5,
+  "pool_half_width_m": 3.8
+ }
+}
