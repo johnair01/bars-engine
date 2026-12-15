@@ -76,6 +76,7 @@ import { callSpriteTool, SPRITE_TOOLS } from '@/lib/wa/sprite-tools'
 import { callFoundryTool, FOUNDRY_TOOLS } from '@/lib/mcp/foundry-tools'
 import { callFoundryFileTool, FOUNDRY_FILE_TOOLS } from '@/lib/mcp/foundry-file-tools'
 import { ASSET_FOUNDRY_TOOLS, callAssetFoundryTool, resolveAssetAnswer } from '@/lib/mcp/asset-foundry-tools'
+import { WEBGPU_STACK_TOOLS, callWebgpuStackTool } from '@/lib/mcp/webgpu-stack-tools'
 import { LEDGER_MCP_TOOLS, callLedgerMcpTool } from '@/lib/mcp/ledger-tools'
 
 export const dynamic = 'force-dynamic'
@@ -1263,6 +1264,7 @@ const TOOLS = [
   ...FOUNDRY_TOOLS,
   ...FOUNDRY_FILE_TOOLS,
   ...ASSET_FOUNDRY_TOOLS,
+  ...WEBGPU_STACK_TOOLS,
   ...LEDGER_MCP_TOOLS,
 ]
 
@@ -2230,6 +2232,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     return (await callAssetFoundryTool(name, args, authorStamp(who, byOf(args)))) ?? bad(`unknown tool: ${name}`)
   if (name.startsWith('foundry_file_')) return (await callFoundryFileTool(name, args)) ?? bad(`unknown tool: ${name}`)
   if (name.startsWith('greybox_')) return (await callFoundryTool(name, args)) ?? bad(`unknown tool: ${name}`)
+  if (name.startsWith('webgpu_stack_')) return (await callWebgpuStackTool(name, args)) ?? bad(`unknown tool: ${name}`)
   if (name === 'put_live_files') return putLiveFiles(args)
   if (name === 'put_content') return putContentTool(args)
   if (name === 'post_ticket') return postTicketTool(args, who)

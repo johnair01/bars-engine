@@ -1,0 +1,19 @@
+{
+  "$note": "Calrunia kit for Workbench: each kind of piece by name, its plan footprint `size` [w, d, h] in metres (from the geometry in content/calrunia). Positions in the maps are derived from the scene code and are approximate where the code places a part procedurally.",
+  "calrunia:pier": { "size": [3, 23, 1], "cls": "deck", "group": "Trade deck", "label": "money pier" },
+  "calrunia:boat": { "size": [3.2, 7.5, 3.5], "cls": "deck", "group": "Trade deck", "label": "money boat" },
+  "calrunia:return_boat": { "size": [3, 7.5, 3.5], "cls": "deck", "group": "Trade deck", "label": "return boat" },
+  "calrunia:studio_boat": { "size": [2.2, 5.2, 3], "cls": "deck", "group": "Trade deck", "label": "studio boat" },
+  "calrunia:crate": { "size": [0.65, 0.65, 0.65], "cls": "deck", "group": "Trade deck", "label": "trade crate" },
+  "calrunia:spirit": { "size": [0.8, 0.8, 1], "cls": "deck", "group": "Trade deck", "label": "harbour spirit" },
+  "calrunia:lectern": { "size": [1, 0.9, 1.9], "cls": "deck", "group": "Trade deck", "label": "ledger lectern" },
+  "calrunia:bell": { "size": [1.4, 1.4, 3.2], "cls": "deck", "group": "Trade deck", "label": "crew bell" },
+  "calrunia:tidepost": { "size": [0.6, 0.6, 2], "cls": "deck", "group": "Trade deck", "label": "tide post" },
+  "calrunia:chamber": { "size": [10, 8, 5], "cls": "ship", "group": "Living ship", "label": "ribbed inner chamber", "solid": false },
+  "calrunia:door": { "size": [2.2, 2.2, 2.6], "cls": "edge", "group": "Living ship", "label": "round door" },
+  "calrunia:island": { "size": [27, 27, 2], "cls": "ship", "group": "Living ship", "label": "garden island" },
+  "calrunia:den": { "size": [6, 6, 3], "cls": "ship", "group": "Living ship", "label": "spirits' den" },
+  "calrunia:bud": { "size": [3, 3, 4], "cls": "ship", "group": "Living ship", "label": "growing bud" },
+  "calrunia:garden": { "size": [6, 6, 1], "cls": "ship", "group": "Living ship", "label": "garden bed" },
+  "calrunia:chamber_room": { "size": [5, 5, 4], "cls": "ship", "group": "Living ship", "label": "grown chamber" }
+}

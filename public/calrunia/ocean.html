@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#07252b"><link rel="icon" href="data:,"><title>The open sea · Calrunia · Directed Ocean</title>
+<!-- Directed Ocean (MIT) pinned at d667dafa296478fa00912642ff32e2e1ddb115b9 and loaded from jsDelivr, like the deck's three.js
+     import map. The sea here is the open water beyond the trade deck; the page falls back to WebGL2 where WebGPU is missing. -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/directed-games/directed-ocean@d667dafa296478fa00912642ff32e2e1ddb115b9/style.css">
+<script defer src="https://cdn.jsdelivr.net/gh/directed-games/directed-ocean@d667dafa296478fa00912642ff32e2e1ddb115b9/spectrum.js"></script><script defer src="https://cdn.jsdelivr.net/gh/directed-games/directed-ocean@d667dafa296478fa00912642ff32e2e1ddb115b9/foam.js"></script><script defer src="https://cdn.jsdelivr.net/gh/directed-games/directed-ocean@d667dafa296478fa00912642ff32e2e1ddb115b9/compute.js"></script><script defer src="https://cdn.jsdelivr.net/gh/directed-games/directed-ocean@d667dafa296478fa00912642ff32e2e1ddb115b9/meshes.js"></script>
+<script defer src="https://cdn.jsdelivr.net/gh/directed-games/directed-ocean@d667dafa296478fa00912642ff32e2e1ddb115b9/render.js"></script><script defer src="https://cdn.jsdelivr.net/gh/directed-games/directed-ocean@d667dafa296478fa00912642ff32e2e1ddb115b9/solver.js"></script><script defer src="https://cdn.jsdelivr.net/gh/directed-games/directed-ocean@d667dafa296478fa00912642ff32e2e1ddb115b9/view.js"></script><script defer src="https://cdn.jsdelivr.net/gh/directed-games/directed-ocean@d667dafa296478fa00912642ff32e2e1ddb115b9/webgl.js"></script><script defer src="https://cdn.jsdelivr.net/gh/directed-games/directed-ocean@d667dafa296478fa00912642ff32e2e1ddb115b9/app.js"></script>
+</head><body><a href="/calrunia/deck" style="position:fixed;left:12px;top:12px;z-index:20;padding:8px 12px;border-radius:999px;background:#07252bcc;color:#f4dcd6;font:600 14px system-ui,sans-serif;text-decoration:none">← The trade deck</a><canvas tabindex="0" aria-label="Ocean camera. Drag or use the arrow keys to orbit. Scroll, pinch, or press plus and minus to zoom. Press Home to reset the view."></canvas>
+<main><h1 class="brand"><img src="https://cdn.jsdelivr.net/gh/directed-games/directed-ocean@d667dafa296478fa00912642ff32e2e1ddb115b9/directed-games-logo.png" alt="Directed Games" width="2172" height="724"></h1>
+<form aria-label="Sea state">
+<div><label for="wind">Wind speed</label><output for="wind"></output><input type="range" id="wind" min="0" max="25" step=".1" value="13"></div>
+<div><label for="heading">Wind blows toward</label><output for="heading"></output><input type="range" id="heading" min="0" max="360" value="45"></div>
+<div><label for="length">Peak wavelength</label><output for="length"></output><input type="range" id="length" min="1" max="200" value="38"></div>
+<label><input type="checkbox" id="automatic"> Calculate wavelength from fetch</label>
+<div id="fetch-row" hidden><label for="fetch">Open-water fetch</label><output for="fetch"></output><input type="range" id="fetch" min="1" max="150" value="35"></div>
+<div><label for="distance">Camera distance</label><output for="distance"></output><input type="range" id="distance" min="-1.6094" max="2.0794" step="any" value="0"></div>
+<p class="orbit-hint">Drag orbit · Scroll zoom <span id="view-bearing">View 0° N</span></p>
+<fieldset><legend>Show</legend><label><input id="foam" type="checkbox" checked> Foam</label><label><input id="buoy" type="checkbox" checked> Buoy</label><label><input id="barge" type="checkbox" checked> Barge</label><label><input id="island" type="checkbox" checked> Island</label></fieldset>
+</form></main><p id="status" role="status">Preparing wave field…</p></body></html>

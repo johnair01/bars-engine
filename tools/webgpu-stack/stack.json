@@ -1,0 +1,85 @@
+{
+  "name": "bars-engine WebGPU game starter stack",
+  "updated": "2026-12-15",
+  "spec": "https://directedgames.com/packs/webgpu-starter-stack.md",
+  "stages": [
+    {
+      "id": "foundationguard",
+      "status": "qualified-local",
+      "pin": "a3c8647721490396abf3f7a17bedf537e5c232e0",
+      "licence": "MIT",
+      "summary": "Ran fg/setup.py --no-allow-list locally (Python 3.12): wrote foundationguard.json, APPROVED.md, HANDOFF.md, REJECTED.md, ASSETS.md, STRUCTURE_LOG.md, baselines and hook configs. Setup exited 1 because the repo's existing test suites do not pass without installed dependencies. The fg/ tree is ~3.3 MB and is installed by tools/webgpu-stack/setup-foundationguard.sh, not vendored."
+    },
+    {
+      "id": "workbench",
+      "status": "maps-derived-validated",
+      "pin": "375aa4290eeb9f19b420f72abf6d4172cad84fd5",
+      "licence": "Apache-2.0 + Commons Clause v1.0 (local tooling only; the pack calls it MIT)",
+      "summary": "workbench/calrunia/ adds map-editor.config.mjs, kit.json and two derived maps (trade-deck, living-ship) checked with Workbench's own schema.mjs and check.mjs. No existing files were overwritten."
+    },
+    {
+      "id": "directed-lighting",
+      "status": "ported-browser-checked-webgpu-swiftshader",
+      "pin": "3fb1aea8cdfeb979918d65e3157dbc85b4dcdb40",
+      "licence": "MIT",
+      "summary": "Calrunia deck and living ship moved from three.js 0.160 WebGLRenderer + EffectComposer to three.js 0.187 WebGPURenderer (+ await renderer.init()) with createDirectedLighting(renderer, scene, camera, { debug }) pinned from jsDelivr; ?dl-debug=1 and the B key toggle it. The GLSL sky domes were removed (the rig owns the physical sky); the deck water became a TSL MeshBasicNodeMaterial. Import maps map three to three.module.js and three/webgpu to three.webgpu.js so Directed Lighting's WebGL-class addon imports resolve, and the deck kit imports its TSL names from three/tsl. Deck, living ship and ocean rendered in headed Chromium on the WebGPU backend with the SwiftShader Vulkan adapter (software, not hardware); the deck and living ship exposed window.__directedLighting and toggled the rig with B. Earlier Chromium check on the WebGL2 fallback also rendered all three pages with no console errors."
+    },
+    {
+      "id": "directed-ocean",
+      "status": "page-added-browser-checked-webgpu-swiftshader",
+      "pin": "d667dafa296478fa00912642ff32e2e1ddb115b9",
+      "licence": "MIT",
+      "summary": "public/calrunia/ocean.html serves the upstream ocean page from pinned jsDelivr GitHub URLs, with a link back to /calrunia/deck. WebGPU with WebGL2 fallback comes from directed-ocean itself."
+    },
+    {
+      "id": "sculta",
+      "status": "pipeline-command-only",
+      "pin": "bdf85539a2b458ba50e2acd92ec8a15d3bbc048b",
+      "licence": "GPL-3.0-or-later (separate CLI process only; not embedded)",
+      "summary": "tools/webgpu-stack/pipeline.mjs builds the command chain with npx -y sculta-3d@0.4.7 eval --strict. Not run in this environment."
+    },
+    {
+      "id": "hullyeah",
+      "status": "pipeline-command-only",
+      "pin": "da43dee73d5c20b9f2c15b2b71158d02223973be",
+      "licence": "MIT OR Apache-2.0",
+      "summary": "pipeline.mjs chains npx -y hullyeah-3d@0.4.0 eval --strict --quantize after Sculta. Not run in this environment."
+    },
+    {
+      "id": "gltf-transform",
+      "status": "inherited-pipeline-step",
+      "pin": "c5cfdeb0d57162b4d920104d2e8c203331f2810b",
+      "licence": "MIT",
+      "summary": "tools/phone-budget/optimize.mjs already uses @gltf-transform/* 4.5.1; pipeline.mjs makes it the last step before the Directed GLB Viewer check."
+    }
+  ],
+  "preflight": {
+    "gltfFiles": 82,
+    "failing": 21,
+    "repaired": 21,
+    "remaining": 0,
+    "failingGroups": [
+      { "path": "content/ontology-game/cave/daemons", "count": 7, "issues": ["GLB_CHUNK_LENGTH_UNALIGNED"], "repair": "repaired by repair-cave-gltfs.mjs (pads the JSON and BIN chunks to 4 bytes); Khronos validator reports 0 errors after repair" },
+      { "path": "content/ontology-game/cave/spirits", "count": 12, "issues": ["ACCESSOR_MIN_MISMATCH", "ACCESSOR_ELEMENT_OUT_OF_MIN_BOUND"], "repair": "repaired by repair-cave-gltfs.mjs (recomputes accessor min/max from the buffer data and pads the chunks); Khronos validator reports 0 errors after repair" },
+      { "path": "content/ontology-game/cave/player", "count": 2, "issues": ["VALUE_NOT_IN_RANGE (bufferView byteStride below 4)", "MESH_PRIMITIVE_ACCESSOR_UNALIGNED", "MESH_PRIMITIVE_MORPH_TARGET_INVALID_ATTRIBUTE_COUNT", "ACCESSOR_WEIGHTS_NON_NORMALIZED", "ACCESSOR_JOINTS_USED_ZERO_WEIGHT", "NODE_SKINNED_MESH_NON_ROOT"], "repair": "repaired by repair-cave-gltfs.mjs: quantized VEC3 attributes were repacked from byteStride 3 to 4, the two mismatched zero-weight morph targets were removed, weights were normalized to sum 1, joints with zero weight were zeroed, skinned mesh nodes were moved to the scene root, unused accessors and bufferViews were pruned and the BIN chunk rebuilt; running the script on the original files reproduces both committed player files byte for byte; Khronos validator reports 0 errors, 0 warnings, 0 infos and 0 hints on both files" }
+    ],
+    "referenceScan": { "refs": 170, "naiveUnresolved": 144, "note": "mostly loader base paths and gitignored build outputs; CDN URLs returned 200" },
+    "cdn": ["three@0.187.0 three.module.js", "three@0.187.0 three.webgpu.js", "three@0.187.0 three.tsl.js", "three@0.187.0 examples/jsm/", "directed-lighting src/index.js", "directed-ocean 10 files"]
+  },
+  "paths": {
+    "deckSource": "content/calrunia/deck",
+    "deckBuild": "scripts/build-calrunia-deck.mjs",
+    "deckPage": "public/calrunia/deck/index.html (gitignored build output)",
+    "arriveSource": "content/calrunia/arrive",
+    "arriveBuild": "scripts/build-calrunia-arrive.mjs",
+    "arrivePage": "public/calrunia/arrive/index.html (gitignored build output)",
+    "oceanPage": "public/calrunia/ocean.html",
+    "workbench": "workbench/calrunia",
+    "maps": ["trade-deck", "living-ship"]
+  },
+  "unverified": [
+    "The WebGPU check ran with the SwiftShader Vulkan adapter (software, not hardware); no hardware GPU was available in this VM.",
+    "Sculta, Hullyeah and the phone-budget optimiser were not run in this environment.",
+    "FoundationGuard setup exited 1 on the repo's pre-existing failing tests."
+  ]
+}

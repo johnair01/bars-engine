@@ -9,12 +9,10 @@
 // The passport arrives in the #p= fragment from Chapter 1's end (public/passport/arrive.js); ?demo=1 shows the Chapter 1 fixture
 // and ?demo=grown a ship further along, neither one written to this device. ?at=island|den|bud starts you there.
 // Tap or click where to walk; tap a spirit, the den or the bud to go to it. Drag turns the view, pinch or the wheel brings it
-// nearer. Built into public/calrunia/arrive/ by scripts/build-calrunia-arrive.mjs; three.js 0.160 as in the Between.
-import * as THREE from "three";
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+// nearer. Built into public/calrunia/arrive/ by scripts/build-calrunia-arrive.mjs; three.js 0.187 WebGPU renderer with
+// Directed Lighting (WebGPU starter stack migration, 2026-12-15). WebGPURenderer falls back to WebGL2 where WebGPU is missing.
+import * as THREE from "three/webgpu";
+import { createDirectedLighting } from "directed-lighting";
 
 const A = window.__calruniaArrive, G = window.__calruniaPassport, V = window.__oagVessel, SW = window.__calruniaShipWorld;
 const check = window.__calruniaPassportCheck.validatePassport;
@@ -93,11 +91,10 @@ const R = (a, b) => a + (b - a) * rnd();
 const damp = (k, dt) => 1 - Math.exp(-k * dt); // docs/3d-math.md rule 4
 const PR = Math.min(window.devicePixelRatio || 1, 2) * 0.5; // half-res pixels, upscaled crisp, as in the stills
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
+const renderer = new THREE.WebGPURenderer({ canvas, antialias: false });
 renderer.setPixelRatio(PR);
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.85 + 0.25 * world.light;
 renderer.shadowMap.enabled = true;
+await renderer.init(); // WebGPU is async; directed-lighting sets tone mapping and exposure (kit option "node")
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xc99aae, 70, 760);
 const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 3000);
@@ -115,15 +112,7 @@ function halo(color, x, y, z, s, op = 0.8, parent = scene) { const sp = new THRE
 
 // ---- sky, ring, cloud sea ----------------------------------------------------------------------------------------------
 {
-  const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { lit: { value: world.light } },
-    vertexShader: "varying vec3 vp; void main(){ vp = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }",
-    fragmentShader: `uniform float lit; varying vec3 vp; void main(){ float h = vp.y;
-      vec3 top = vec3(0.16,0.13,0.33), mid = vec3(0.55,0.36,0.58), low = vec3(0.98,0.68,0.50), hor = vec3(1.0,0.82,0.62);
-      vec3 c = h > 0.25 ? mix(mid, top, smoothstep(0.25, 0.7, h)) : (h > 0.04 ? mix(low, mid, smoothstep(0.04, 0.25, h)) : mix(vec3(0.78,0.58,0.68), hor, smoothstep(-0.2, 0.04, h)));
-      c *= 0.7 + 0.3 * lit;
-      float sun = pow(max(dot(vp, normalize(vec3(-0.35,0.06,-1.0))),0.), 60.); c += vec3(1.,0.8,0.55)*sun*(0.4 + 0.6*lit);
-      gl_FragColor = vec4(c,1.); }` });
-  scene.add(new THREE.Mesh(new THREE.SphereGeometry(1500, 32, 16), m));
+  // The hand-written sky dome moved to Directed Lighting's physical sky (rig built below); the stars stay.
   const sp = []; for (let i = 0; i < 400; i++) { const th = R(0, Math.PI * 2), ph = R(0.35, 1.4); sp.push(1400 * Math.cos(ph) * Math.cos(th), 1400 * Math.sin(ph), 1400 * Math.cos(ph) * Math.sin(th)); }
   const sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.Float32BufferAttribute(sp, 3));
   scene.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xfff4e0, size: 2.5, sizeAttenuation: false, fog: false })));
@@ -493,17 +482,18 @@ canvas.addEventListener("wheel", (e) => { e.preventDefault(); view.zoom = Math.m
 bubble.addEventListener("pointerdown", (e) => { if (e.target.tagName !== "A") hush(); });
 
 // ---- camera: behind the player, framed by the narrower angle (docs/3d-math.md rule 6) ------------------------------------
-const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.26, 0.4, 0.95); composer.addPass(bloom);
-composer.addPass(new OutputPass());
+// Directed Lighting (MIT, pinned in the build's import map) replaces the composer: it owns sky, sun shadows, reflections
+// and post, and drives the existing shadow-casting sun. ?dl-debug=1 exposes __directedLighting; B toggles it.
+const rig = createDirectedLighting(renderer, scene, camera, { debug: new URLSearchParams(location.search).has("dl-debug") });
+addEventListener("keydown", (e) => { if (e.code === "KeyB") rig.setEnabled(!rig.enabled); });
+window.__directedLighting = rig;
 function frameDistance(r) {
   const v = camera.fov * Math.PI / 180, h = 2 * Math.atan(Math.tan(v / 2) * camera.aspect);
   return r / Math.sin(Math.min(v, h) / 2);
 }
 function size() {
   const w = innerWidth, h = innerHeight;
-  renderer.setSize(w, h, false); composer.setPixelRatio(PR); composer.setSize(w, h);
+  renderer.setSize(w, h, false);
   camera.aspect = w / h; camera.fov = w < h ? 64 : 50; camera.updateProjectionMatrix();
 }
 addEventListener("resize", size); size();
@@ -529,13 +519,13 @@ function aimCamera(dt, snap) {
 }
 
 // ---- the first minute: the spirit comes to the door, speaks, then leads you over the stones -----------------------------
-const clock = new THREE.Clock(); let t = 0, greeted = false;
+const timer = new THREE.Timer(); let t = 0, greeted = false;
 const UP = new THREE.Vector3(0, 1, 0), qWant = new THREE.Quaternion(), tmp = new THREE.Vector3();
 function moveToward(pos, to, speed, dt) { tmp.subVectors(to, pos); const d = tmp.length(); if (d < 1e-3) return 0; pos.addScaledVector(tmp, Math.min(1, speed * dt / d)); return d; }
 function faceGroup(g, dx, dz, dt, rate = 8, off = 0) { if (Math.abs(dx) + Math.abs(dz) < 1e-4) return; qWant.setFromAxisAngle(UP, Math.atan2(dx, dz) + off); g.quaternion.rotateTowards(qWant, rate * dt); }
 function frame() {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, clock.getDelta()); t += dt;
+  timer.update(); const dt = Math.min(0.05, timer.getDelta()); t += dt;
   // player
   if (player.route.length) {
     const w = player.route[0], dx = w.x - player.pos.x, dz = w.z - player.pos.z, d = Math.hypot(dx, dz), step = 2.6 * dt;
@@ -593,7 +583,7 @@ function frame() {
     const x = (tmp.x + 1) / 2 * innerWidth, y = (1 - tmp.y) / 2 * innerHeight, bw = bubble.offsetWidth, bh = bubble.offsetHeight;
     bubble.style.transform = `translate(${Math.max(12, Math.min(innerWidth - bw - 12, x - bw / 2))}px, ${Math.max(12, Math.min(innerHeight - bh - 12, y - bh - 10))}px)`;
   }
-  composer.render();
+  rig.update(dt); rig.render();
   if (++state.frames === 2) { veil.classList.add("gone"); state.ready = true; }
   state.player = { x: +player.pos.x.toFixed(2), z: +player.pos.z.toFixed(2), region: ["chamber", "bridge", "island"][regionOf(player.pos.x, player.pos.z)], walking: player.walking };
   state.focus = focus; state.leader = leader ? leader.mode : null;
