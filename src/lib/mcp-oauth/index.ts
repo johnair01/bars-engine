@@ -48,7 +48,7 @@ export const READ_ONLY_TOOLS: readonly string[] = [
   'loop_checks', 'asset_brief', 'check_visible', 'asset_verify', 'list_open', 'canon_lookup', 'ontology_profile',
   'mechanic_eval', 'faces_lens', 'shaman_intake', 'read_live_file', 'list_live_files', 'read_kit_file', 'list_kit_files', 'list_books', 'book_quests', 'book_manifest', 'book_read',
   'whoami', 'resolve_reference', 'show_look', 'get_bar_cultivation_contract', 'list_applicable_bar_moves', 'get_cultivation_fixture', 'list_sprite_parts',
-  'read_sprite_part', 'compose_sprite', 'ticket_check', 'read_ticket', 'graph_neighbors', 'frontier', 'bar_charge_dry_run',
+  'read_sprite_part', 'compose_sprite', 'ticket_check', 'inheritance_check', 'read_ticket', 'graph_neighbors', 'frontier', 'bar_charge_dry_run',
   'look_record_dry_run', 'extract_aesthetic_bar',
   'greybox_audit', 'greybox_insert', 'greybox_recognize', 'greybox_transform', 'foundry_file_read', 'list_assets', 'resolve_asset', 'ledger_visitor_view',
   'lane_availability', 'chatgpt_context',

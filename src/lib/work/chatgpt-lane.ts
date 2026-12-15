@@ -116,6 +116,7 @@ export type LaneFailure =
   | 'wrong-claimant'
   | 'expired-claim'
   | 'invalid-evidence'
+  | 'inheritance-missing'
   | 'already-done'
 
 export type LaneResult<T> = ({ ok: true } & T) | { ok: false; status: number; error: string; reason: LaneFailure }
@@ -173,6 +174,7 @@ const fenceError: Record<LaneFailure, string> = {
   'expired-claim': 'the lease has lapsed',
   'invalid-evidence': 'the completion evidence is not valid',
   'already-done': 'the ticket is already done',
+  'inheritance-missing': 'the ticket pins inheritance this completion has not met',
 }
 
 const refused = (reason: LaneFailure, status = 409) => fail(status, reason, `${reason}: ${fenceError[reason]}`)
@@ -387,7 +389,7 @@ export function evidenceGaps(e: Evidence): string[] {
 }
 
 export interface CompleteInput extends FenceInputBody {
-  evidence: Evidence
+  evidence: Evidence & { inheritance?: import('./inheritance-boundary').InheritanceEvidence }
 }
 
 export interface CompleteView { ticketId: string; state: string; receipt: LaneReceipt; alreadyDone: boolean }
@@ -411,6 +413,15 @@ export async function completeChatgptWork(db: Db, input: CompleteInput): Promise
   if (why) return refused(why)
   const gaps = evidenceGaps(input.evidence)
   if (gaps.length) return fail(400, 'invalid-evidence', `invalid-evidence: the completion lacks ${gaps.join(', ')}`)
+  // A ticket that pins inheritance finishes only through the gate (inheritance-boundary.ts); its receipt keeps the four
+  // tiers apart and rides on the ticket so close_ticket and the board can read it.
+  let inheritance: unknown = null
+  if ((t0.basis as { inheritance?: unknown } | null)?.inheritance) {
+    const { gateCompletion } = await import('./inheritance-boundary')
+    const g = await gateCompletion(t0.basis, input.evidence.inheritance)
+    if (!g.ok) return fail(412, 'inheritance-missing', g.error)
+    inheritance = g.receipt
+  }
   const s = laneSession(t0.basis)!
   const receipt: LaneReceipt = {
     lane: CHATGPT_LANE, ticket: t0.id, claimId: s.claimId, fencingToken: s.fencingToken,
@@ -423,7 +434,9 @@ export async function completeChatgptWork(db: Db, input: CompleteInput): Promise
   const moved = await moveTicket(db, t0.id, CHATGPT_LANE, 'done', JSON.stringify(receipt), now)
   if (!moved.ok) return fail(moved.status, 'not-claimed', moved.error)
   const next: LaneClaim = { ...s, ended: 'completed', endedAt: now.toISOString(), receipt }
-  const updated = await db.workTicket.update({ where: { id: t0.id }, data: { basis: withSession(moved.ticket.basis, next) } })
+  let basis = withSession(moved.ticket.basis, next)
+  if (inheritance) basis = { ...(basis as object), inheritance: { ...((basis as { inheritance?: object }).inheritance ?? {}), receipt: inheritance } } as typeof basis
+  const updated = await db.workTicket.update({ where: { id: t0.id }, data: { basis } })
   return { ok: true, ticketId: t0.id, state: updated.state, receipt, alreadyDone: false }
 }
 
@@ -438,6 +451,8 @@ export interface InheritedContext {
   contract: TicketContract
   lacks: string[]
   dependencies: unknown
+  /** The pinned inheritance (inheritance-gate.ts) and, once complete passes, its four-tier receipt. */
+  inheritance: unknown
   withheld: number
   note: string
 }
@@ -464,6 +479,7 @@ export async function inheritChatgptContext(db: Db, input: { who: LaneWho; ticke
       ...(s.ended ? { ended: s.ended } : {}) } : null,
     contract, lacks: contractGaps(contract),
     dependencies: (t.basis as { manifest?: unknown } | null)?.manifest ?? null,
+    inheritance: (t.basis as { inheritance?: unknown } | null)?.inheritance ?? null,
     withheld,
     note: s ? `Claim ${s.claimId} at fence ${s.fencingToken}; ${mine.length} checkpoint(s) visible, ${withheld} private to another principal.`
       : 'No lane claim has run on this ticket yet.',

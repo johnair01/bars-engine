@@ -717,6 +717,10 @@ const TOOLS = [
         by: { type: 'string', description: 'The session posting it.' },
         manifest: { type: 'array', description: 'Optional inheritance manifest: the existing artifacts the receiving worker must resolve before it works. Each {ref: records/<id>, digest: 64 hex, profile: record-json-v1 | body-utf8-v1, maxBytes, required, scope: [receiving worker names]}. Bound to the ticket with its digest in basis.manifestDigest; the worker resolves and receipts it.', items: { type: 'object' } },
         undertaking: { type: 'string', description: 'With a manifest: the undertaking it belongs to (name and parent ticket id).' },
+        artifactType: { type: 'string', description: 'What the work manufactures, e.g. `player-encounter`. A governed type pins its required knowledge (sources, bindings, runtime evidence) to the ticket, and the ticket then finishes only through the inheritance gate.' },
+        campaign: { type: 'string', description: 'With artifactType: the campaign, kept on the pin.' },
+        quest: { type: 'string', description: 'With artifactType: the quest, kept on the pin.' },
+        move: { type: 'string', description: 'With artifactType: the move, kept on the pin.' },
         repo: { type: 'string', description: 'The repo a lane works in, owner/name, e.g. `johnair01/bars-engine`.' },
         files: { type: 'array', items: { type: 'string' }, description: 'The paths a lane may change.' },
         done: { type: 'string', description: 'One sentence a check can test, saying when the work is done.' },
@@ -808,6 +812,22 @@ const TOOLS = [
       + 'its contract and what that lacks, and the links it makes in the graph. Use it before working, steering or '
       + 'closing a ticket whose title alone does not say what it asks.',
     inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'The ticket id from list_tickets.' } }, required: ['id'] },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'inheritance_check',
+    title: 'What inheritance a manufacture still lacks',
+    description: 'Dry-run the inheritance gate: for a ticket (its pin), a live game or an artifactType, answer the pinned '
+      + 'sources and the four tiers a submission reaches (source retrieved, executable binding, runtime evidence, author '
+      + 'qualification), with every missing prerequisite and what to do about it. Reading or citing a record passes nothing; '
+      + 'the gate reads the published bytes itself. Writes nothing.',
+    inputSchema: { type: 'object', properties: {
+      ticketId: { type: 'string', description: 'A ticket whose pin to check against.' },
+      game: { type: 'string', description: 'Or a live game slug, e.g. `wendell-gm-encounter-001`.' },
+      artifactType: { type: 'string', description: 'Or an artifact type, e.g. `player-encounter`.' },
+      submission: { type: 'object', description: 'The inheritance submission the gate checks (inheritance_check shows what is missing first): {receiver: your lane, manifestDigest: the pin, sources: [{ref, digest: sha256 of the body you read}], bindings: [{requirement, target: live/<game>/<file> or uaf:<id>@<sha>, sha}], runtime: [{requirement, kind: browser-preflight | motion-frames, pictures: [put_picture sha256]}], artDirection: record id, files: [<game>/<file> published]}.' },
+      produced: { type: 'array', items: { type: 'object', properties: { path: { type: 'string' }, text: { type: 'string' } } }, description: 'Files not yet published, to check before put_live_files; otherwise submission.files are read from the live store.' },
+    } },
     annotations: { readOnlyHint: true },
   },
   {
@@ -952,6 +972,7 @@ const TOOLS = [
           },
         },
         by: { type: 'string', description: 'Who published it, e.g. `box:deepseek` or a thread name. Kept with the version.' },
+        inheritance: { type: 'object', description: 'For a governed game (an orientation or GM encounter) its canonical files publish only with the inheritance submission; `<game>/candidate/` is exploratory and needs none. The submission the gate checks (inheritance_check shows what is missing first): {receiver: your lane, manifestDigest: the pin, sources: [{ref, digest: sha256 of the body you read}], bindings: [{requirement, target: live/<game>/<file> or uaf:<id>@<sha>, sha}], runtime: [{requirement, kind: browser-preflight | motion-frames, pictures: [put_picture sha256]}], artDirection: record id, files: [<game>/<file> published]}.' },
       },
       required: ['files'],
     },
@@ -1236,6 +1257,7 @@ const TOOLS = [
               description: 'The commands that ran and their exit status. Every one must be 0.',
             },
             url: { type: 'string', description: 'An https link to the evidence, when no command covers it.' },
+            inheritance: { type: 'object', description: 'The inheritance submission the gate checks (inheritance_check shows what is missing first): {receiver: your lane, manifestDigest: the pin, sources: [{ref, digest: sha256 of the body you read}], bindings: [{requirement, target: live/<game>/<file> or uaf:<id>@<sha>, sha}], runtime: [{requirement, kind: browser-preflight | motion-frames, pictures: [put_picture sha256]}], artDirection: record id, files: [<game>/<file> published]}.' },
           },
           required: ['revision', 'summary'],
         },
@@ -1414,6 +1436,10 @@ async function postRows(args: Record<string, unknown>, who: Principal): Promise<
     if (unsealed) return bad(unsealed)
     const offSkeleton = characterRigRefusal(docId, data as Record<string, unknown>)
     if (offSkeleton) return bad(offSkeleton)
+    // A row that puts a governed live page before the author needs that page's admissible inheritance receipt.
+    const { lookRefusal } = await import('@/lib/work/inheritance-boundary')
+    const ungated = await lookRefusal(data)
+    if (ungated) return bad(`${docId}: ${ungated}`)
     // Lineage (Wendell, 2026-12-07): `replaces` and a bare string become `supersedes`, the field the board folds on, and a
     // look that names nothing replaces the open looks of its strand. Dry runs resolve it too, so the poster sees it first.
     const norm = normaliseSupersedes(docId, data as Record<string, unknown>)
@@ -1773,7 +1799,7 @@ async function chatgptTool(name: string, args: Record<string, unknown>, who: Pri
     if (name === 'chatgpt_release') return L.releaseChatgptWork(db, { ...fence, reason: typeof args.reason === 'string' ? args.reason : undefined })
     if (name === 'chatgpt_complete') return L.completeChatgptWork(db, { ...fence,
       evidence: (args.evidence && typeof args.evidence === 'object' ? args.evidence : {}) as {
-        revision?: string; summary?: string; url?: string; commands?: { command: string; exit: number }[] } })
+        revision?: string; summary?: string; url?: string; commands?: { command: string; exit: number }[]; inheritance?: never } })
     return null
   })()
   if (!r) return bad(`unknown tool: ${name}`)
@@ -1961,6 +1987,14 @@ async function putLiveFiles(args: Record<string, unknown>): Promise<ToolResult> 
   const files = Array.isArray(args.files) ? args.files.slice(0, MAX_LIVE_FILES) : []
   if (files.length === 0) return bad('put_live_files needs files: [{path, text} or {path, base64}]')
   const by = byOf(args)
+  // The inheritance gate (inheritance-boundary.ts): a governed game's canonical files publish only when the knowledge
+  // they must inherit is retrieved, bound into these bytes and shown running. Candidate paths stay exploratory.
+  const { gatePublication } = await import('@/lib/work/inheritance-boundary')
+  const gate = await gatePublication(files.map((raw) => {
+    const f = (raw ?? {}) as Record<string, unknown>
+    return { path: typeof f.path === 'string' ? f.path.trim() : '', ...(typeof f.text === 'string' ? { text: f.text } : {}) }
+  }), args.inheritance as never)
+  if (!gate.ok) return bad(gate.error)
   const published: PutResult[] = [], refused: string[] = []
   for (const raw of files) {
     const f = (raw ?? {}) as Record<string, unknown>
@@ -1972,6 +2006,10 @@ async function putLiveFiles(args: Record<string, unknown>): Promise<ToolResult> 
     else if (typeof f.base64 === 'string') bytes = new Uint8Array(Buffer.from(f.base64, 'base64'))
     else { refused.push(`${path}: send text or base64`); continue }
     try { published.push(await putLiveFile(path, bytes, by)) } catch (e) { refused.push(errText(e)) }
+  }
+  if (!refused.length) for (const g of gate.receipts) {
+    try { published.push(await putLiveFile(`${g.game}/inheritance-receipt.json`, new TextEncoder().encode(JSON.stringify(g.receipt, null, 1)), 'inheritance-gate')) }
+    catch (e) { refused.push(errText(e)) }
   }
   // A put whose `by` names a store record (`chatgpt:<record id>`) links the game to that record, so the BAR that built
   // it can be walked to from the game (graph_neighbors live:<game>). A missing link never refuses the put.
@@ -2116,6 +2154,13 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     return ok({ board: 'council', ...r, preflight: preflight({ lane: args.lane, lanes: [args.lane], equivalent, attempts: typeof args.attempts === 'number' ? args.attempts : 0 }, r.lanes) })
   }
   if (name === 'ticket_check') return ticketCheck(args)
+  if (name === 'inheritance_check') {
+    const t = typeof args.ticketId === 'string' ? await db.workTicket.findUnique({ where: { id: args.ticketId }, select: { basis: true } }) : null
+    if (typeof args.ticketId === 'string' && !t) return bad(`No ticket ${args.ticketId}`)
+    const { inheritanceCheck } = await import('@/lib/work/inheritance-boundary')
+    const r = await inheritanceCheck(args, t?.basis ?? null)
+    return 'error' in r ? bad(String(r.error)) : ok(r)
+  }
   if (name === 'read_ticket') return readTicket(args)
   if (name === 'graph_neighbors') {
     if (typeof args.node !== 'string' || !args.node.trim()) return bad('graph_neighbors needs node')
