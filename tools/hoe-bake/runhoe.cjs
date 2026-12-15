@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
 // node runhoe.cjs <landmarks> <jobjson> <out prefix>
 const { chromium } = require('playwright'); const fs = require('fs');
 (async () => {
