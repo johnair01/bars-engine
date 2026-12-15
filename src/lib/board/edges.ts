@@ -9,7 +9,7 @@
 
 import { inheritsOf, vibeulonsOf } from './charge'
 
-export const NODE_TYPES = ['row', 'ticket', 'goal', 'record', 'pr', 'bar', 'quest', 'live', 'vibeulon'] as const
+export const NODE_TYPES = ['row', 'ticket', 'goal', 'record', 'pr', 'bar', 'quest', 'live', 'vibeulon', 'report'] as const
 export type NodeType = (typeof NODE_TYPES)[number]
 
 /**
