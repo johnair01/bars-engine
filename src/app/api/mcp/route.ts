@@ -55,6 +55,7 @@ import { decodePicture, valueAt } from '@/lib/board/pictures'
 import { checkVisible, listOpen, readAnswers } from '@/lib/board/mcp-reads'
 import { carryForwardNote, impliedPredecessors, inheritRecordLinks, lookStrand, normaliseSupersedes, recordsServed, type Predecessor } from '@/lib/board/look-lineage'
 import { closeRead, closeSay } from '@/lib/close/chat'
+import { playRead, playSay, PLAY_NAME } from '@/lib/cultivation/chat-play/store'
 import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, readLookResource, showLook, type AppResult }
   from '@/lib/board/look-app/look'
 import {
@@ -831,6 +832,26 @@ const TOOLS = [
     title: 'Say one thing in the evening close',
     description: 'Apply one reply to the close: a sentence at the glass move, "p4 t3 w5" ratings, "win <id> <1-5>", three lines at the unpacking move, "keep <n>", "push <n>: <reason>", "lantern <n>", "next", "skip", "send <n>" at the lever. Returns the next screen. The lever sends one ticket to Zo per "send", and only after he says it.',
     inputSchema: { type: 'object', properties: { say: { type: 'string' }, date: { type: 'string' } }, required: ['say'] },
+    annotations: { readOnlyHint: false },
+  },
+  {
+    name: 'play_read',
+    title: 'Read the core loop, played in chat',
+    description: 'Show where a chat-played game of the core loop stands: plant a BAR, answer its six questions, choose '
+      + 'one of the moves that apply, practice it, say whether anything shifted. The server renders every line: show '
+      + '`text` to the player exactly as given, and never write, reorder or rename a move yourself. When the player '
+      + 'asks what is next in any words, call this (or pass their words to play_say) and show the text. Writes nothing.',
+    inputSchema: { type: 'object', properties: { play: { type: 'string', description: 'The game name, lower-case letters, digits and hyphens (chat-<Pacific date> if omitted). Use one name per player.' } } },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'play_say',
+    title: 'Say one thing in the core loop',
+    description: 'Pass the player\'s reply verbatim as `say`: a number or a name from the choices shown, an answer in '
+      + 'their own words where the screen takes one, "what\'s next" to see the screen again, or "start over". Returns '
+      + 'the next screen; show its `text` exactly. A reply that names no offered choice is refused with the same '
+      + 'choices again, and nothing is saved. Two clients that send the same replies get the same text and digest.',
+    inputSchema: { type: 'object', properties: { say: { type: 'string' }, play: { type: 'string' } }, required: ['say'] },
     annotations: { readOnlyHint: false },
   },
   {
@@ -2187,6 +2208,13 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     const r = name === 'book_manifest' ? await bookManifest(args) : await bookRead(args)
     return 'error' in r ? bad(String(r.error)) : ok(r)
   }
+  if (name === 'play_read' || name === 'play_say') {
+    const play = args.play === undefined ? undefined : typeof args.play === 'string' && PLAY_NAME.test(args.play) ? args.play : null
+    if (play === null) return bad('play is a game name: lower-case letters, digits and hyphens, at most 48')
+    if (name === 'play_read') return ok(await playRead(play))
+    if (typeof args.say !== 'string' || !args.say.trim()) return bad('play_say needs say: the player\'s reply, verbatim')
+    return ok(await playSay(db, args.say, play))
+  }
   if (name === 'close_read') return ok(await closeRead(db, typeof args.date === 'string' ? args.date : undefined))
   if (name === 'close_say') {
     if (typeof args.say !== 'string' || !args.say.trim()) return bad('close_say needs say: what he replies at this step')
@@ -2277,7 +2305,7 @@ async function lookTool(name: string, args: Record<string, unknown>, params: Rec
  * @entity SYSTEM
  * @description The Council Board's MCP server, Streamable HTTP with JSON answers: post_rows, read_rows, put_picture,
  *   find_records, read_picture, list_pictures, post_board_docs, read_answers, list_open, check_visible, list_tickets, post_ticket, steer_ticket, amend_ticket, close_ticket, put_content,
- *   close_read, close_say, farm_world_change, farm_world_read, whoami, the look card (show_look, answer_look, ask_look; resources/read draws it), the live game files (put_live_files, read_live_file,
+ *   close_read, close_say, play_read, play_say, farm_world_change, farm_world_read, whoami, the look card (show_look, answer_look, ask_look; resources/read draws it), the live game files (put_live_files, read_live_file,
  *   list_live_files, revert_live_file, remove_live_file), and the pipeline door's nine (pipeline_status, pipeline_next, loop_checks,
  *   asset_brief, asset_verify, canon_lookup, ontology_profile, mechanic_eval, faces_lens), shaman_intake, and the
  *   library's quests and books, read only (list_books, book_quests, book_manifest, book_read), and the character manufacturing's three (list_sprite_parts,
