@@ -14,11 +14,14 @@ vi.mock('@/lib/board/content-store', () => ({
   }),
 }))
 
+const sess = vi.hoisted(() => ({ player: null as unknown }))
+vi.mock('@/lib/auth', () => ({ getCurrentPlayer: async () => sess.player }))
+
 import { OPTIONS, POST } from '../route'
 import { signWorldsmithKey } from '@/lib/worldsmith/token'
 import { readPictureBytes, sha256Of } from '@/lib/board/picture-store'
 
-const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('worldsmith-frame')])
+const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 1, 0x86, 0, 0, 3, 0x4c]), Buffer.from('worldsmith-frame')])
 const uri = (b: Buffer, t = 'image/png') => `data:${t};base64,${b.toString('base64')}`
 const req = (body: unknown, token: string | null) => ({ headers: new Headers(token ? { authorization: `Bearer ${token}` } : {}), json: async () => body }) as never
 const ctx = (env = 'steven-architecture-workshop-003') => ({ params: Promise.resolve({ env }) })
@@ -29,6 +32,7 @@ describe('POST /api/worldsmith/[env]/capture', () => {
     mem.objects.clear(); mem.index = null
     process.env.COUNCIL_MENU_TOKEN = 'a-long-enough-test-secret'
     key = signWorldsmithKey('admin-1')
+    sess.player = null
   })
 
   it('answers the preflight', async () => { expect((await OPTIONS()).status).toBe(204) })
@@ -53,6 +57,20 @@ describe('POST /api/worldsmith/[env]/capture', () => {
     expect((await POST(req({ data: uri(Buffer.concat([png, Buffer.alloc(3 * 1024 * 1024)])) }, key), ctx())).status).toBe(413)
     expect((await POST(req({ data: uri(png) }, key), ctx('../x'))).status).toBe(400)
     expect((await POST(req({}, key), ctx())).status).toBe(400)
+    expect(mem.objects.size).toBe(0)
+  })
+  it('takes a signed-in admin session with no key, and refuses a non-admin session', async () => {
+    sess.player = { id: 'p1', roles: [{ role: { key: 'player' } }] }
+    expect((await POST(req({ data: uri(png) }, null), ctx())).status).toBe(401)
+    sess.player = { id: 'p1', roles: [{ role: { key: 'admin' } }] }
+    const meta = { cameraId: 'V-07', mode: 'surface', width: 390, height: 844, pngSHA256: sha256Of(png), sourceRevision: '203c52f2' }
+    const r = await (await POST(req({ data: uri(png), meta }, null), ctx())).json()
+    expect(r.ok).toBe(true)
+    expect(r.meta).toMatchObject({ cameraId: 'V-07', mode: 'surface', width: 390, height: 844, pngSHA256: r.sha })
+  })
+  it('refuses meta whose size or PNG sha disagrees with the bytes', async () => {
+    expect((await POST(req({ data: uri(png), meta: { width: 100, height: 100 } }, key), ctx())).status).toBe(422)
+    expect((await POST(req({ data: uri(png), meta: { pngSHA256: 'f'.repeat(64) } }, key), ctx())).status).toBe(422)
     expect(mem.objects.size).toBe(0)
   })
 })

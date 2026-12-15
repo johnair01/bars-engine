@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 
-type Msg = { ws: 1; id?: number; op: string; composition?: unknown; replaces?: string; sha?: string }
+type Msg = { ws: 1; id?: number; op: string; data?: string; meta?: unknown; composition?: unknown; replaces?: string; sha?: string }
 type Draft = { path: string; at: string; by: string | null }
 
 const b64u = (s: string) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
@@ -42,6 +42,13 @@ export function WorldsmithHost({ env, draft }: { env: string; draft: string | nu
         const r = await fetch(api, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: d.op, composition: d.composition, replaces: d.replaces, sha: d.sha }) })
           .then(x => x.json()).catch(e => ({ ok: false, error: String(e) }))
         return reply(r)
+      }
+      if (d.op === 'capture') {
+        // Capture 2/4: the page's native frame goes to the picture store under this admin's session; nothing downloads.
+        const t0 = performance.now()
+        const r = await fetch(`${api}/capture`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: d.data, meta: d.meta }) })
+          .then(x => x.json()).catch(e => ({ ok: false, error: String(e) }))
+        return reply({ ...r, publishMs: Math.round(performance.now() - t0) })
       }
       reply({ ok: false, error: 'unknown op ' + d.op })
     }
