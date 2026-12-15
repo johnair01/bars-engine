@@ -1,0 +1,315 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script></head>
+<body><script type="module">
+// Retarget MediaPipe world landmarks (from a Seedance reference clip) onto one village person's Tripo skeleton.
+// Direction aiming for spine, neck, head, arms and hands; legs are two-bone IK to the feet's standing spots (all five
+// motions keep both feet planted); fingers come from a named library clip frame; everything else keeps Idle_Loop frame 0.
+import * as THREE from 'three';
+import { loadPerson, encode } from '/live/sect-courts/foundry/people/people.js';
+const V = () => new THREE.Vector3(), Qn = () => new THREE.Quaternion();
+const LM = { nose: 0, lear: 7, rear: 8, ls: 11, rs: 12, le: 13, re: 14, lw: 15, rw: 16, lp: 17, rp: 18, li: 19, ri: 20, lt: 21, rt: 22, lh: 23, rh: 24, lk: 25, rk: 26, la: 27, ra: 28, lheel: 29, rheel: 30, lf: 31, rf: 32 };
+
+window.bake = async function (job) {
+  const { person, height, lm, name, fingers = {}, trim = [0, 1e9], armBlend = 1, spineHip = 0.3, twistMax = 35, handTwistMax = 70, forward = null, hipDropMax = 0.15, stance = false, hipMove = 1, grip2 = 0, offHand = null, handAim = 0.8, handRoll = 0.7, hinge = 0, headInLine = false, curl = null, lift = null, spineK = null } = job;
+  const p = await loadPerson(person, { height }); p.holder.updateMatrixWorld(true);
+  const B = p.bones, idle = p.byName['Idle_Loop'];
+  const bonesInClip = idle.tracks.filter(t => t.name.endsWith('.quaternion')).map(t => t.name.replace('.quaternion', ''));
+  // base pose: Idle_Loop frame 0
+  const sample = (clip, at) => { const a = p.mixer.clipAction(clip); p.mixer.stopAllAction(); a.reset(); a.play(); a.paused = false; a.time = at; p.mixer.update(0); a.paused = true; p.holder.updateMatrixWorld(true); };
+  sample(idle, 0);
+  const base = {}; for (const b of bonesInClip) base[b] = B[b].quaternion.clone(); const baseHipPos = B.Hip.position.clone();
+  // finger poses per side from a library clip
+  const fingerQ = { L: null, R: null };
+  for (const s of ['L', 'R']) if (fingers[s]) { const [cn, at] = fingers[s]; sample(p.byName[cn], at * p.byName[cn].duration); fingerQ[s] = {}; for (const b of bonesInClip) if (b.startsWith(s + '_') && /Thumb|Index|Mid|Ring|Pinky/.test(b)) fingerQ[s][b] = B[b].quaternion.clone(); }
+  // one finger from another clip (a pointing index straight out of the T-pose over a closed fist)
+  for (const [s, [cn, at, fname]] of Object.entries(job.fingersOver || {})) { sample(p.byName[cn], at * p.byName[cn].duration); for (const b of bonesInClip) if (b.startsWith(s + '_' + fname)) fingerQ[s][b] = B[b].quaternion.clone(); }
+  p.mixer.stopAllAction();
+  const setBase = () => { for (const b of bonesInClip) B[b].quaternion.copy(base[b]); B.Hip.position.copy(baseHipPos); for (const s of ['L', 'R']) if (fingerQ[s]) for (const b in fingerQ[s]) B[b].quaternion.copy(fingerQ[s][b]); p.holder.updateMatrixWorld(true); };
+  setBase();
+  const wp = b => B[b].getWorldPosition(V()), wq = b => B[b].getWorldQuaternion(Qn());
+  const report = { thighParent: [B.L_Thigh.parent.name, B.L_Thigh.parent.parent.name, B.L_Thigh.parent.parent.parent.name], leftIsPlusX: wp('L_Upperarm').x > wp('R_Upperarm').x, toeDir: wp('L_ToeBase').sub(wp('L_Foot')).toArray().map(v=>+v.toFixed(3)), noseZ: +(wp('Head').z).toFixed(3) };
+  const footL0 = wp('L_Foot'), footR0 = wp('R_Foot'), footQL = wq('L_Foot'), footQR = wq('R_Foot'), headF0 = new THREE.Vector3(0, 0, 1).applyQuaternion(wq('Head').invert());
+  const len = (a, b) => wp(a).distanceTo(wp(b));
+  const thighL = len('L_Thigh', 'L_Calf'), calfL = len('L_Calf', 'L_Foot'), thighR = len('R_Thigh', 'R_Calf'), calfR = len('R_Calf', 'R_Foot');
+  // world rotation applied to a bone (pre-multiplied), children follow
+  const rotWorld = (b, q) => { const bone = B[b], pq = bone.parent.getWorldQuaternion(Qn()), w = bone.getWorldQuaternion(Qn()); w.premultiply(q); bone.quaternion.copy(pq.invert().multiply(w)); bone.updateMatrixWorld(true); };
+  const setWorldQ = (b, w) => { const bone = B[b], pq = bone.parent.getWorldQuaternion(Qn()); bone.quaternion.copy(pq.invert().multiply(w.clone())); bone.updateMatrixWorld(true); };
+  const aim = (b, child, dir, k = 1) => { const d0 = wp(child).sub(wp(b)).normalize(); const q = Qn().setFromUnitVectors(d0, dir.clone().normalize()); if (k < 1) q.slerp(Qn(), 1 - k); rotWorld(b, q); };
+  // landmarks -> character space: turn so the person's forward (heel->toe, frame 0) is +z
+  const F0 = lm.world[0].map(a => new THREE.Vector3(...a));
+  let fwd = forward ? new THREE.Vector3(...forward) : F0[LM.lf].clone().add(F0[LM.rf]).sub(F0[LM.lheel]).sub(F0[LM.rheel]).setY(0).normalize();
+  const yaw = Math.atan2(fwd.x, fwd.z), R = Qn().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -yaw);
+  report.forwardCam = fwd.toArray().map(v => +v.toFixed(3)); report.yawDeg = +(yaw * 180 / Math.PI).toFixed(1);
+  const frames = lm.world.slice(trim[0], Math.min(trim[1], lm.world.length)).map(f => f.map(a => new THREE.Vector3(...a).applyQuaternion(R)));
+  // a side view leaves depth to the estimator; when its left/right lie mirrored to the facing, trust the labels and flip the depth
+  const lat = frames.reduce((a, f) => a + f[LM.lh].x - f[LM.rh].x + f[LM.ls].x - f[LM.rs].x, 0); report.depthFlipped = lat < 0;
+  if (lat < 0) for (const f of frames) for (const v of f) v.x = -v.x;
+  // zero-phase gaussian over time (offline, so no lag): landmarks first, so the hip and the leg IK ride a smooth path
+  const gk = sg => { const r = Math.ceil(sg * 3), k = []; for (let i = -r; i <= r; i++) k.push(Math.exp(-i * i / (2 * sg * sg))); return [r, k]; };
+  if (job.lmSmooth) { const [r, k] = gk(job.lmSmooth), n = frames.length, nl = frames[0].length;
+    const sm = frames.map((_, t) => frames[0].map((_, j) => { const v = V(); let w = 0; for (let i = -r; i <= r; i++) { const u = Math.min(n - 1, Math.max(0, t + i)); v.addScaledVector(frames[u][j], k[i + r]); w += k[i + r]; } return v.multiplyScalar(1 / w); }));
+    for (let t = 0; t < n; t++) for (let j = 0; j < nl; j++) frames[t][j].copy(sm[t][j]);
+    if (lm.hip) { const H = lm.hip, m = H.length; lm.hip = H.map((_, t) => { const a = [0, 0, 0]; let w = 0; for (let i = -r; i <= r; i++) { const u = Math.min(m - 1, Math.max(0, t + i)); for (let c = 0; c < 3; c++) a[c] += H[u][c] * k[i + r]; w += k[i + r]; } return a.map(x => x / w); }); } }
+  const mid = (f, a, b) => f[LM[a]].clone().add(f[LM[b]]).multiplyScalar(0.5);
+  const legLm = F0.length && frames[0][LM.lh].distanceTo(frames[0][LM.lk]) + frames[0][LM.lk].distanceTo(frames[0][LM.la]);
+  const sc = (thighL + calfL) / legLm; report.scale = +sc.toFixed(3);
+  const ank0 = mid(frames[0], 'la', 'ra');
+  // stance: plant the feet where the reference stands them (frame 0), not at the idle spots
+  if (stance) { const hip0 = B.Hip.getWorldPosition(V()), h0 = mid(frames[0], 'lh', 'rh');
+    for (const [s, a, t] of [['L', 'la', footL0], ['R', 'ra', footR0]]) { const y = t.y; t.copy(hip0).add(frames[0][LM[a]].clone().sub(h0).multiplyScalar(sc)); t.y = y; } }
+  if (job.feetTogether) { const z = (footL0.z + footR0.z) / 2, xm = (footL0.x + footR0.x) / 2; footL0.z = footR0.z = z; footL0.x = xm + job.feetTogether; footR0.x = xm - job.feetTogether; }
+  const groundY = { L: Math.min(...frames.map(f => f[LM.la].y)), R: Math.min(...frames.map(f => f[LM.ra].y)) }; const baseHipX = B.Hip.parent.localToWorld(baseHipPos.clone()).x;
+  const tracks = Object.fromEntries(bonesInClip.map(b => [b, []])), hipT = [], err = [];
+  const up = new THREE.Vector3(0, 1, 0);
+  const legIK = (s, target, poleDir, a, b) => {
+    const H = wp(s + '_Thigh'), d = target.clone().sub(H), c = Math.min(d.length(), (a + b) * 0.999), dn = d.clone().normalize();
+    const al = Math.acos(THREE.MathUtils.clamp((a * a + c * c - b * b) / (2 * a * c), -1, 1));
+    const e = poleDir.clone().sub(dn.clone().multiplyScalar(poleDir.dot(dn))); if (e.lengthSq() < 1e-8) e.set(0, 0, 1); e.normalize();
+    const K = H.clone().add(dn.clone().multiplyScalar(Math.cos(al) * a)).add(e.multiplyScalar(Math.sin(al) * a));
+    aim(s + '_Thigh', s + '_Calf', K.clone().sub(H)); aim(s + '_Calf', s + '_Foot', target.clone().sub(wp(s + '_Calf')));
+    setWorldQ(s + '_Foot', s === 'L' ? footQL : footQR);
+  };
+  for (const f of frames) {
+    setBase();
+    // hips: translation from the feet (landmarks are hip-centred), rotation = part of the torso lean plus the hip line's yaw
+    const fi = frames.indexOf(f), ank = mid(f, 'la', 'ra'), dHip = (lm.hip ? new THREE.Vector3(...lm.hip[fi + trim[0]]).sub(new THREE.Vector3(...lm.hip[trim[0]])).applyQuaternion(R) : ank0.clone().sub(ank)).multiplyScalar(sc * hipMove); if (job.walkFeet) { dHip.set(0, 0, 0); } dHip.y = THREE.MathUtils.clamp(dHip.y, -hipDropMax, 0.02); if (job.crouch) { const w = f[LM.lw].clone().add(f[LM.rw]).multiplyScalar(0.5); dHip.y -= Math.min(job.crouchMax || 0.25, job.crouch * Math.max(0, -w.y * sc - 0.05)); }
+    const hipW = B.Hip.parent.localToWorld(baseHipPos.clone()).add(dHip); B.Hip.position.copy(B.Hip.parent.worldToLocal(hipW));
+    B.Hip.updateMatrixWorld(true);
+    if (job.walkFeet) { let best = 1e9; const h0 = wp('Hip'); for (const [sd, L] of [['L', thighL + calfL], ['R', thighR + calfR]]) { const l = sd.toLowerCase(), hm = mid(f, 'lh', 'rh'), aa = f[LM[l + 'a']].clone().sub(hm).multiplyScalar(sc), T = wp(sd + '_Thigh'), ty = (sd === 'L' ? footL0 : footR0).y + Math.max(0, (f[LM[l + 'a']].y - groundY[sd]) * sc), hz = Math.abs(T.z - (h0.z + aa.z * (job.walkStride || 1))), v = Math.sqrt(Math.max(0, ((job.reach || 0.97) * L) ** 2 - hz * hz)); best = Math.min(best, ty + v - (T.y - h0.y)); }
+      const hw2 = B.Hip.parent.localToWorld(B.Hip.position.clone()); hw2.y = Math.min(hw2.y + (job.walkRise ?? 0), best); (report.wh = report.wh || []).push(+hw2.y.toFixed(3)); B.Hip.position.copy(B.Hip.parent.worldToLocal(hw2)); B.Hip.updateMatrixWorld(true); }
+    const torso = mid(f, 'ls', 'rs').sub(mid(f, 'lh', 'rh')); if (job.noRoll) torso.x *= 1 - job.noRoll; torso.normalize();
+    const hipLine = f[LM.lh].clone().sub(f[LM.rh]).setY(0); let hy = Math.atan2(-hipLine.z, hipLine.x); hy = THREE.MathUtils.clamp(hy, -twistMax * Math.PI / 180, twistMax * Math.PI / 180);
+    const qLean = Qn().setFromUnitVectors(up, torso), qHip = Qn().slerp(qLean, spineHip).premultiply(Qn().setFromAxisAngle(up, hy * 0.5)); if (job.squareHips) { const tv = wp('L_Thigh').sub(wp('R_Thigh')); qHip.multiply(Qn().setFromAxisAngle(up, -Math.atan2(-tv.z, tv.x))); }
+    rotWorld('Hip', qHip);
+    if (hinge) { // a bow from the hips: the seat goes back as the chest goes forward and the legs stay straight
+      const lean = torso.angleTo(up), hw = B.Hip.parent.localToWorld(B.Hip.position.clone()); if (!report.hw0) report.hw0 = [wp('Hip').toArray(), hw.toArray(), B.Hip.parent.name, B.Hip.parent.type]; hw.z -= hinge * Math.sin(lean);
+      B.Hip.position.copy(B.Hip.parent.worldToLocal(hw.clone())); B.Hip.updateMatrixWorld(true);
+      let dy = 1e9; for (const [s, t, L] of [['L', footL0, thighL + calfL], ['R', footR0, thighR + calfR]]) { const T = wp(s + '_Thigh'), h = Math.hypot(T.x - t.x, T.z - t.z), v = Math.sqrt(Math.max(0, ((job.reach || 0.985) * L) ** 2 - h * h)); dy = Math.min(dy, v - (T.y - t.y)); if (lean > 0.85) (report.hd = report.hd || []).push([s, T.toArray().map(x=>+x.toFixed(3)), t.toArray().map(x=>+x.toFixed(3)), +L.toFixed(3), +h.toFixed(3)]); }
+      (report.hg = report.hg || []).push([+dy.toFixed(3), +hw.y.toFixed(3), +Math.sin(lean).toFixed(2)]); hw.y += Math.min(dy, 0.03); B.Hip.position.copy(B.Hip.parent.worldToLocal(hw.clone())); B.Hip.updateMatrixWorld(true); (report.h2 = report.h2 || []).push([+wp('L_Thigh').distanceTo(footL0).toFixed(3), +wp('R_Thigh').distanceTo(footR0).toFixed(3), +wp('Hip').y.toFixed(3)]); }
+    // spine: Waist 1/3, Spine01 1/2 of the rest, Spine02 the rest, toward the torso line
+    const [k1, k2, k3] = spineK || [0.34, 0.5, 1]; aim('Waist', 'Spine01', torso, k1); aim('Spine01', 'Spine02', torso, k2); aim('Spine02', 'NeckTwist01', torso, k3);
+    // shoulder line yaw on Spine02 (twist about the torso axis), clamped
+    const sl = f[LM.ls].clone().sub(f[LM.rs]), cur = wp('L_Upperarm').sub(wp('R_Upperarm'));
+    const pr = v => v.clone().sub(torso.clone().multiplyScalar(v.dot(torso))).normalize();
+    let tw = pr(cur).angleTo(pr(sl)); const sgn = Math.sign(pr(cur).cross(pr(sl)).dot(torso)); tw = Math.min(tw, twistMax * Math.PI / 180) * sgn;
+    rotWorld('Spine02', Qn().setFromAxisAngle(torso, tw - hy * 0.5));
+    // neck and head: neck toward ear-mid, head turned so its forward matches nose - ear-mid
+    const earM = mid(f, 'lear', 'rear'), shM = mid(f, 'ls', 'rs');
+    if (headInLine) { aim('NeckTwist01', 'Head', torso, 0.9); } else { aim('NeckTwist01', 'Head', earM.clone().sub(shM), 0.6);
+    const faceT = f[LM.nose].clone().sub(earM).normalize(), faceC = headF0.clone().applyQuaternion(wq('Head')).normalize();
+    const hq = Qn().setFromUnitVectors(faceC, faceT); hq.slerp(Qn(), 0.3); rotWorld('Head', hq); }
+    // arms and hands
+    for (const s of ['L', 'R']) { const l = s.toLowerCase();
+      if (!grip2) { let du = f[LM[l + 'e']].clone().sub(f[LM[l + 's']]).normalize(), df = f[LM[l + 'w']].clone().sub(f[LM[l + 'e']]).normalize();
+        if (lift && lift[s]) { const k = THREE.MathUtils.clamp((du.y + (lift.from ?? 0.3)) / 1.0, 0, 1) * lift[s] * Math.PI / 180, axU = du.clone().cross(up); if (axU.lengthSq() > 1e-6) { axU.normalize(); const ql = Qn().setFromAxisAngle(axU, k); du.applyQuaternion(ql); df.applyQuaternion(ql); } }
+        aim(s + '_Upperarm', s + '_Forearm', du, armBlend);
+        aim(s + '_Forearm', s + '_Hand', df, armBlend); }
+      if (grip2) { // both hands on one handle: wrists a fixed spacing apart along the measured wrist line, arms IK'd there
+        const wm = f[LM.lw].clone().add(f[LM.rw]).multiplyScalar(0.5), wd = f[LM.lw].clone().sub(f[LM.rw]); if (job.gripPlanar) { const k = job.gripPlanar; wd.x *= 1 - k; wm.x = wm.x * (1 - k) + mid(f, 'ls', 'rs').x * k; } wd.normalize();
+        const wt = wm.clone().addScaledVector(wd, (s === 'L' ? 0.5 : -0.5) * grip2 / sc);
+        const S = wp(s + '_Upperarm'), smO = wp('L_Upperarm').add(wp('R_Upperarm')).multiplyScalar(0.5); let T = smO.clone().add(wt.clone().sub(mid(f, 'ls', 'rs')).multiplyScalar(sc));
+        if (job.gripChest) { // one handle through both hands: the lead hand at the measured hands, the other up the handle toward the chest
+          const lead = job.gripChest.lead, lt = smO.clone().add(wm.clone().sub(mid(f, 'ls', 'rs')).multiplyScalar(sc).multiply(new THREE.Vector3(1, job.gripChest.yScale || 1, job.gripChest.zScale || 1))), chest = smO.clone().add(new THREE.Vector3(0, -(job.gripChest.drop ?? 0.2), job.gripChest.ahead ?? 0.12));
+          if (s === lead) (report.lt = report.lt || []).push([+lt.y.toFixed(2), +wp('Hip').y.toFixed(2), +wp('L_Calf').y.toFixed(2), +S.distanceTo(lt).toFixed(2)]); T = s === lead ? lt : lt.clone().addScaledVector(chest.clone().sub(lt).normalize(), Math.min(grip2, chest.distanceTo(lt))); }
+        const a = len(s + '_Upperarm', s + '_Forearm'), bb = len(s + '_Forearm', s + '_Hand'), d = T.clone().sub(S), c = Math.min(d.length(), (a + bb) * 0.999), dn = d.normalize();
+        const al = Math.acos(THREE.MathUtils.clamp((a * a + c * c - bb * bb) / (2 * a * c), -1, 1)), pole = f[LM[l + 'e']].clone().sub(f[LM[l + 's']]);
+        const e = pole.clone().sub(dn.clone().multiplyScalar(pole.dot(dn))); if (e.lengthSq() < 1e-8) e.set(0, -1, 0); e.normalize();
+        const K = S.clone().add(dn.clone().multiplyScalar(Math.cos(al) * a)).add(e.multiplyScalar(Math.sin(al) * a));
+        aim(s + '_Upperarm', s + '_Forearm', K.clone().sub(S)); aim(s + '_Forearm', s + '_Hand', S.clone().add(dn.clone().multiplyScalar(c)).sub(wp(s + '_Forearm')));
+      }
+      const knuck = f[LM[l + 'i']].clone().add(f[LM[l + 'p']]).multiplyScalar(0.5);
+      aim(s + '_Hand', s + '_Mid1', knuck.clone().sub(f[LM[l + 'w']]), handAim);
+      // palm roll: across-the-knuckles line index->pinky, about the hand axis, clamped
+      const ax = wp(s + '_Mid1').sub(wp(s + '_Hand')).normalize(), acT = f[LM[l + 'p']].clone().sub(f[LM[l + 'i']]), acC = wp(s + '_Pinky1').sub(wp(s + '_Index1'));
+      const pa = v => v.clone().sub(ax.clone().multiplyScalar(v.dot(ax))).normalize();
+      let r = pa(acC).angleTo(pa(acT)); const rs = Math.sign(pa(acC).cross(pa(acT)).dot(ax)); r = Math.min(r, handTwistMax * Math.PI / 180) * rs * handRoll;
+      if (isFinite(r)) rotWorld(s + '_Hand', Qn().setFromAxisAngle(ax, r));
+      if (curl && curl[s]) { for (const [fn, deg] of Object.entries(curl[s])) { const across = wp(s + '_Pinky1').sub(wp(s + '_Index1')).normalize();
+        for (const j of [1, 2, 3]) { const b = s + '_' + fn + j; if (!B[b]) continue; rotWorld(b, Qn().setFromAxisAngle(across, ((curl.signs && curl.signs[s]) || 1) * deg * Math.PI / 180)); } } }
+    }
+    // hand shift: carry a hand to a fixed offset from where the reference put it (a bench the clip leaves out), arm IK'd there
+    if (job.handShift) for (const [s, off] of Object.entries(job.handShift)) { const S = wp(s + '_Upperarm'), T = wp(s + '_Hand').add(new THREE.Vector3(...off)), E0 = wp(s + '_Forearm');
+      const a = len(s + '_Upperarm', s + '_Forearm'), bb = len(s + '_Forearm', s + '_Hand'), d = T.clone().sub(S), c = Math.min(d.length(), (a + bb) * 0.999), dn = d.normalize();
+      const al = Math.acos(THREE.MathUtils.clamp((a * a + c * c - bb * bb) / (2 * a * c), -1, 1)), pole = E0.clone().sub(S);
+      const e = pole.clone().sub(dn.clone().multiplyScalar(pole.dot(dn))); if (e.lengthSq() < 1e-8) e.set(0, -1, 0); e.normalize();
+      const hq = wq(s + '_Hand'), K = S.clone().add(dn.clone().multiplyScalar(Math.cos(al) * a)).add(e.multiplyScalar(Math.sin(al) * a));
+      aim(s + '_Upperarm', s + '_Forearm', K.clone().sub(S)); aim(s + '_Forearm', s + '_Hand', S.clone().add(dn.clone().multiplyScalar(c)).sub(wp(s + '_Forearm'))); setWorldQ(s + '_Hand', hq); }
+    // off hand placed relative to the lead hand (a teapot lid above the handle hand): IK the off arm there
+    if (offHand) { const s = offHand.side, S = wp(s + '_Upperarm'), T = wp(offHand.from + '_Hand').add(new THREE.Vector3(...offHand.offset));
+      const a = len(s + '_Upperarm', s + '_Forearm'), bb = len(s + '_Forearm', s + '_Hand'), d = T.clone().sub(S), c = Math.min(d.length(), (a + bb) * 0.999), dn = d.normalize();
+      const al = Math.acos(THREE.MathUtils.clamp((a * a + c * c - bb * bb) / (2 * a * c), -1, 1)), pole = new THREE.Vector3(s === 'L' ? 0.6 : -0.6, -1, -0.2);
+      const e = pole.clone().sub(dn.clone().multiplyScalar(pole.dot(dn))).normalize();
+      const K = S.clone().add(dn.clone().multiplyScalar(Math.cos(al) * a)).add(e.multiplyScalar(Math.sin(al) * a));
+      aim(s + '_Upperarm', s + '_Forearm', K.clone().sub(S)); aim(s + '_Forearm', s + '_Hand', S.clone().add(dn.clone().multiplyScalar(c)).sub(wp(s + '_Forearm')));
+      if (offHand.palmDown) { const ax = wp(s + '_Mid1').sub(wp(s + '_Hand')).normalize(); const fwdH = new THREE.Vector3(0, 0, 1); aim(s + '_Hand', s + '_Mid1', fwdH.clone().sub(ax.clone().multiplyScalar(0)).normalize(), 0.6); } }
+    // legs: IK to the standing foot spots, knee toward the measured knee
+    for (const s of ['L', 'R']) { const l = s.toLowerCase(); const pole = f[LM[l + 'k']].clone().sub(f[LM[l + 'h']]).add(new THREE.Vector3(0, 0, 0.15));
+      let tgt = (s === 'L' ? footL0 : footR0).clone();
+      if (job.walkFeet) { const hm = mid(f, 'lh', 'rh'), a = f[LM[l + 'a']].clone().sub(hm).multiplyScalar(sc), h = wp('Hip'); tgt.x = h.x + a.x * (job.walkLat ?? 0.4) + (s === 'L' ? footL0.x : footR0.x) - baseHipX; tgt.z = h.z + a.z * (job.walkStride || 1); tgt.y = tgt.y + Math.max(0, (f[LM[l + 'a']].y - groundY[s]) * sc); }
+      legIK(s, tgt, pole, s === 'L' ? thighL : thighR, s === 'L' ? calfL : calfR); }
+    p.holder.updateMatrixWorld(true);
+    (report.hk = report.hk || []).push(+(Math.min(wp('L_Hand').y, wp('R_Hand').y) - wp('L_Calf').y).toFixed(2)); (report.rh = report.rh || []).push(+(wp('R_Hand').y - wp('Head').y).toFixed(2)); (report.kd = report.kd || []).push(+wp('L_Thigh').distanceTo(footL0).toFixed(3), +wp('Hip').y.toFixed(3)); (report.knee = report.knee || []).push(+(wp('L_Calf').sub(wp('L_Thigh')).angleTo(wp('L_Foot').sub(wp('L_Calf'))) * 57.3).toFixed(0), +(wp('Hip').z).toFixed(2), +(wp('Head').z).toFixed(2));
+    // fit error: measured arm directions vs baked (degrees)
+    const e = []; for (const s of ['L', 'R']) { const l = s.toLowerCase();
+      e.push(wp(s + '_Forearm').sub(wp(s + '_Upperarm')).angleTo(f[LM[l + 'e']].clone().sub(f[LM[l + 's']])) * 180 / Math.PI,
+             wp(s + '_Hand').sub(wp(s + '_Forearm')).angleTo(f[LM[l + 'w']].clone().sub(f[LM[l + 'e']])) * 180 / Math.PI); }
+    e.push(wp('NeckTwist01').sub(wp('Waist')).angleTo(torso) * 180 / Math.PI);
+    e.push(wp('L_Foot').distanceTo(footL0) * 1000, wp('R_Foot').distanceTo(footR0) * 1000);
+    e.push(wp('L_Hand').distanceTo(wp('R_Hand')) * 1000); if (frames.indexOf(f) % 15 === 0) (report.dbg = report.dbg || []).push([wp('L_Hand').sub(wp('Hip')).toArray().map(v => +v.toFixed(2)), wp('R_Hand').sub(wp('Hip')).toArray().map(v => +v.toFixed(2)), f[LM.lw].clone().sub(mid(f,'lh','rh')).toArray().map(v => +(v*sc).toFixed(2))]);
+    { const seg = (p, a, c) => { const ab = c.clone().sub(a), t = THREE.MathUtils.clamp(p.clone().sub(a).dot(ab) / ab.lengthSq(), 0, 1); return a.clone().addScaledVector(ab, t).distanceTo(p); };
+      e.push(Math.min(seg(wp('R_Hand'), wp('L_Forearm'), wp('L_Hand')), seg(wp('R_Mid1'), wp('L_Forearm'), wp('L_Hand')), seg(wp('L_Hand'), wp('R_Forearm'), wp('R_Hand')), seg(wp('L_Mid1'), wp('R_Forearm'), wp('R_Hand'))) * 1000); }
+    err.push(e);
+    for (const b of bonesInClip) tracks[b].push(...B[b].quaternion.toArray());
+    hipT.push(...B.Hip.position.toArray());
+  }
+  // jitter: RMS of the frame-to-frame change in angular velocity, degrees per frame squared, over the arm, spine and head bones
+  const jit = () => { let a = 0, c = 0; for (const b of bonesInClip) { if (/Thumb|Index|Mid|Ring|Pinky/.test(b)) continue; const T = tracks[b], q = i => new THREE.Quaternion(T[i * 4], T[i * 4 + 1], T[i * 4 + 2], T[i * 4 + 3]);
+      for (let i = 1; i < T.length / 4 - 1; i++) { const d1 = q(i - 1).invert().multiply(q(i)), d2 = q(i).invert().multiply(q(i + 1)); a += (d1.angleTo(d2) * 57.3) ** 2; c++; } } return +Math.sqrt(a / c).toFixed(2); };
+  report.jitterBefore = jit(); { const per = []; for (const b of bonesInClip) { if (/Thumb|Index|Mid|Ring|Pinky/.test(b)) continue; const T = tracks[b], q = i => new THREE.Quaternion(T[i*4], T[i*4+1], T[i*4+2], T[i*4+3]); let a = 0, c = 0; for (let i = 1; i < T.length/4 - 1; i++) { a += (q(i-1).invert().multiply(q(i)).angleTo(q(i).invert().multiply(q(i+1))) * 57.3) ** 2; c++; } per.push([b, +Math.sqrt(a/c).toFixed(1)]); } report.jitterTop = per.sort((x, y) => y[1] - x[1]).slice(0, 6); }
+  // ---- loop: the last frames ease into the first so the clip repeats without a pop; the duplicate last frame is dropped
+  const poseFrom = i => { for (const b of bonesInClip) B[b].quaternion.fromArray(tracks[b], i * 4); B.Hip.position.fromArray(hipT, i * 3); p.holder.updateMatrixWorld(true); };
+  const seamDeg = () => { let m = 0; for (const b of bonesInClip) { if (/Thumb|Index|Mid|Ring|Pinky/.test(b)) continue; const T = tracks[b], m1 = T.length / 4 - 1; m = Math.max(m, new THREE.Quaternion().fromArray(T, 0).angleTo(new THREE.Quaternion().fromArray(T, m1 * 4)) * 57.3); } return +m.toFixed(1); };
+  report.loopSeamDegBefore = seamDeg();
+  if (job.loopBlend) { const N = job.loopBlend;
+    for (const b of bonesInClip) { const T = tracks[b], m = T.length / 4, q0 = new THREE.Quaternion().fromArray(T, 0);
+      for (let i = m - N; i < m; i++) { const w = (i - (m - N) + 1) / N, q = new THREE.Quaternion().fromArray(T, i * 4); if (q.dot(q0) < 0) q.set(-q.x, -q.y, -q.z, -q.w); q.slerp(q0, w * w * (3 - 2 * w)); q.toArray(T, i * 4); } }
+    { const m = hipT.length / 3; for (let i = m - N; i < m; i++) { const w = (i - (m - N) + 1) / N, k = w * w * (3 - 2 * w); for (let c = 0; c < 3; c++) hipT[i * 3 + c] = hipT[i * 3 + c] * (1 - k) + hipT[c] * k; } }
+    for (const b of bonesInClip) tracks[b].length -= 4; hipT.length -= 3; }
+  if (job.outSmooth) { const [r, k] = gk(job.outSmooth);
+    for (const b of bonesInClip) { if (/Thigh|Calf|Foot|Toe/.test(b) && !job.outSmoothLegs) continue; const T = tracks[b], m = T.length / 4;
+      for (let i = 1; i < m; i++) if (T[i*4]*T[i*4-4] + T[i*4+1]*T[i*4-3] + T[i*4+2]*T[i*4-2] + T[i*4+3]*T[i*4-1] < 0) for (let c = 0; c < 4; c++) T[i*4+c] *= -1;
+      const out = []; for (let t = 0; t < m; t++) { const a = [0, 0, 0, 0]; for (let i = -r; i <= r; i++) { const u = Math.min(m - 1, Math.max(0, t + i)); for (let c = 0; c < 4; c++) a[c] += T[u*4+c] * k[i + r]; } const l = Math.hypot(...a); out.push(...a.map(x => x / l)); }
+      tracks[b] = out; } }
+  report.jitterAfter = jit();
+
+  // ---- hoe: one rigid approved hoe (homestead-tools-001) carried by the lead hand; the rear hand is IK'd onto its rear socket
+  window.hoeKit = null; const tracks0 = Object.fromEntries(Object.entries(tracks).map(([k, v]) => [k, v.slice()]));
+  if (job.hoe) {
+    const { build, RECIPES } = await import('/live/homestead-tools-001/tools.js');
+    const HC = job.hoe, lead = HC.lead || 'L', rear = lead === 'L' ? 'R' : 'L', rec = RECIPES.hoe;
+    const leadY = rec.sockets.lead.at[1], rearY = rec.sockets.rear.at[1], edgeLocal = new THREE.Vector3(...rec.sockets.edge.at), nF = hipT.length / 3, hs = HC.handScale || 1;
+    const hoeObj = build('hoe'); hoeObj.name = 'Hoe'; const LH = B[lead + '_Hand'];
+    const gj = HC.gripJoints || ['Mid1', 'Mid2', 'Mid3'], grip = s => { const v = V(); for (const j of gj) v.add(wp(s + '_' + j)); v.multiplyScalar(1 / gj.length);
+      // the shaft runs through the loop the curled fingers make: from the finger joints' centre toward the palm side
+      const n = wp(s + '_Pinky1').sub(wp(s + '_Index1')).cross(wp(s + '_Mid1').sub(wp(s + '_Hand'))).normalize(); if (n.dot(wp(s + '_Mid3').sub(wp(s + '_Mid1'))) < 0) n.negate(); return v.addScaledVector(n, HC.gripPalm ?? 0.025); };
+    const box = new THREE.Box3().setFromObject(p.holder); const ground = HC.ground ?? 0;
+    // 1. snapshot of the bake, then the hoe's own path: blade-end direction smoothed, kept inside both arms' reach, never below the ground
+    const body = [['Hip', 'Spine02', HC.torsoR ?? 0.14], ['L_Thigh', 'L_Calf', 0.085], ['R_Thigh', 'R_Calf', 0.085], ['L_Calf', 'L_Foot', 0.06], ['R_Calf', 'R_Foot', 0.06], ['Spine02', 'Head', 0.1]];
+    const segD = (pt, a, c) => { const ab = c.clone().sub(a), t = THREE.MathUtils.clamp(pt.clone().sub(a).dot(ab) / ab.lengthSq(), 0, 1); return a.clone().addScaledVector(ab, t).distanceTo(pt); };
+    const raw = [], across = h => wp(h + '_Pinky1').sub(wp(h + '_Index1')).normalize(), fing = h => wp(h + '_Mid1').sub(wp(h + '_Hand')).normalize();
+    const armLen = h => len(h + '_Upperarm', h + '_Forearm') + len(h + '_Forearm', h + '_Hand') + 0.05;
+    if (HC.plantFeet !== false) { const fl0 = {}; let worstDrop = 0;
+      for (let i = 0; i < nF; i++) { poseFrom(i); const f = frames[i];
+        for (let it = 0; it < 10; it++) { let need = 0; for (const [sd, tg, a, b] of [['L', footL0, thighL, calfL], ['R', footR0, thighR, calfR]]) need = Math.max(need, wp(sd + '_Thigh').distanceTo(tg) - (a + b) * 0.995);
+          if (need <= 0.0005) break; const hw = B.Hip.parent.localToWorld(B.Hip.position.clone()); hw.y -= Math.min(need * 1.1, 0.03); B.Hip.position.copy(B.Hip.parent.worldToLocal(hw)); B.Hip.updateMatrixWorld(true); p.holder.updateMatrixWorld(true);
+          for (const [sd, tg, a, b] of [['L', footL0, thighL, calfL], ['R', footR0, thighR, calfR]]) { const l = sd.toLowerCase(); legIK(sd, tg.clone(), f[LM[l + 'k']].clone().sub(f[LM[l + 'h']]).add(new THREE.Vector3(0, 0, 0.15)), a, b); } }
+        const hw0 = B.Hip.parent.localToWorld(baseHipPos.clone()); worstDrop = Math.max(worstDrop, hw0.y - B.Hip.parent.localToWorld(B.Hip.position.clone()).y);
+        for (const sd of ['L', 'R']) for (const b of [sd + '_Thigh', sd + '_Calf', sd + '_Foot']) B[b].quaternion.toArray(tracks[b], i * 4); B.Hip.position.toArray(hipT, i * 3); }
+      report.plantedHipDropMax = +worstDrop.toFixed(3); }
+    for (let i = 0; i < nF; i++) { poseFrom(i); raw.push({ seg: body.map(([a, c, r]) => [wp(a), wp(c), r]), G1: grip(lead), G2: grip(rear), Sl: wp(lead + '_Upperarm'), Sr: wp(rear + '_Upperarm'), al: across(lead), ar: across(rear), fl: fing(lead), fr: fing(rear) }); }
+    const hsc = (() => { const ps = V(), pq = Qn(), sc2 = V(); LH.matrixWorld.decompose(ps, pq, sc2); return sc2.x; })();
+    const RL = armLen(lead) * (HC.reachK ?? 0.8), RR = armLen(rear) * (HC.reachK ?? 0.8), spacing = leadY - rearY, up3 = new THREE.Vector3(0, 1, 0);
+    const gsm = (arr, sg) => { const [r, k] = gk(sg), m = arr.length; return arr.map((_, t) => { const v = V(); let ws = 0; for (let i = -r; i <= r; i++) { v.addScaledVector(arr[((t + i) % m + m) % m], k[i + r]); ws += k[i + r]; } return v.multiplyScalar(1 / ws); }); };
+    let A = gsm(raw.map(r => r.G1.clone().sub(r.G2).normalize()), HC.axisSmooth ?? 3).map(v => v.normalize());
+    A = A.map((a, i) => { const G1 = raw[i].G1.clone().add(new THREE.Vector3(HC.sideShift || 0, 0, 0)), tgt = raw[i].Sr.clone().sub(G1); if (tgt.length() - spacing >= RR) return a;   // already inside reach
+      const aS = tgt.clone().normalize().negate(); let lo = 0, hi = 1; const at = t => a.clone().lerp(aS, t).normalize(), ok = t => G1.clone().addScaledVector(at(t), -spacing).distanceTo(raw[i].Sr) <= RR;
+      if (ok(0)) return a; for (let k = 0; k < 20; k++) { const mid = (lo + hi) / 2; if (ok(mid)) hi = mid; else lo = mid; } return at(hi); });
+    A = gsm(A, 1.0).map(v => v.normalize());
+    if (HC.incline) { const refW0 = frames.map(f => f[LM[lead.toLowerCase() + 'w']].y), rmin0 = Math.min(...refW0), bd = HC.seekBand ?? [0.12, 0.35], inc = HC.incline * Math.PI / 180;
+      const w0 = gsm(refW0.map(v => V().set(THREE.MathUtils.clamp(1 - (v - rmin0 - bd[0]) / (bd[1] - bd[0]), 0, 1), 0, 0)), 1.5).map(v => Math.min(1, v.x * 1.15));
+      A = A.map((a, i) => { const ah = new THREE.Vector3(a.x * 0.3, 0, Math.max(a.z, 0.5)).normalize(), tgt = new THREE.Vector3(ah.x * Math.cos(inc), -Math.sin(inc), ah.z * Math.cos(inc)); return a.clone().lerp(tgt, w0[i] * (HC.inclineK ?? 1)).normalize(); }); }
+    { const side = new THREE.Vector3(HC.sideShift || 0, 0, 0), avoid = (a0, i) => { const a = a0.clone(), G = raw[i].G1.clone().add(side);
+        for (let it = 0; it < 80; it++) { let worst = 0, dir = null, sL = 0.3;
+          for (let k = 0; k <= 24; k++) { const y = 1.2 * k / 24, sl = y - leadY, pt = G.clone().addScaledVector(a, sl);
+            for (const [sa, sc3, r] of raw[i].seg) { const ab = sc3.clone().sub(sa), t = THREE.MathUtils.clamp(pt.clone().sub(sa).dot(ab) / ab.lengthSq(), 0, 1), c = sa.clone().addScaledVector(ab, t), dd = r + (HC.shaftR ?? 0.02) - pt.distanceTo(c);
+              if (dd > worst) { worst = dd; dir = pt.clone().sub(c).normalize(); sL = Math.sign(sl || 1) * Math.max(Math.abs(sl), 0.2); } } }
+          if (worst < 0.002) break; const perp = dir.clone().addScaledVector(a, -dir.dot(a)); a.addScaledVector(perp, (worst + 0.002) / sL).normalize(); }
+        return a; };
+      A = A.map(avoid); A = gsm(A, 1.0).map(v => v.normalize()); A = A.map(avoid); }
+    const Qh = A.map(y => { const z = new THREE.Vector3(0, 0, -1); z.addScaledVector(y, -z.dot(y)).normalize(); const x = y.clone().cross(z).normalize(); return Qn().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); });
+    const edgeRel = edgeLocal.clone().sub(new THREE.Vector3(0, leadY, 0));
+    let Gs = raw.map((r, i) => { let G = r.G1.clone(); const d = G.clone().sub(raw[i].Sl); if (d.length() > RL) G = raw[i].Sl.clone().addScaledVector(d.normalize(), RL); return G; });
+    { const refW = frames.map(f => f[LM[lead.toLowerCase() + 'w']].y), rmin = Math.min(...refW), band = HC.seekBand ?? [0.12, 0.35];   // while the reference wrist is near its lowest the blade goes down to the soil
+      const w = refW.map(v => THREE.MathUtils.clamp(1 - (v - rmin - band[0]) / (band[1] - band[0]), 0, 1)), ws = gsm(w.map(v => V().set(v, 0, 0)), 1.5).map(v => Math.min(1, v.x * 1.15));
+      Gs = Gs.map((G, i) => { const e = G.y + edgeRel.clone().applyQuaternion(Qh[i]).y - ground; return G.clone().add(new THREE.Vector3(0, -ws[i] * Math.min(Math.max(e, -0.2), HC.seekMax ?? 0.12), 0)); }); window.__seekW = ws; }
+    if (HC.sideShift) Gs = Gs.map(G => G.clone().add(new THREE.Vector3(HC.sideShift, 0, 0)));
+    Gs = gsm(Gs, HC.gSmooth ?? 1.0);
+    const liftRaw = Gs.map((G, i) => Math.max(0, ground - (G.y + edgeRel.clone().applyQuaternion(Qh[i]).y))), liftS = gsm(liftRaw.map(v => V().set(v, 0, 0)), HC.liftSmooth ?? 1.2).map(v => v.x);
+    Gs = Gs.map((G, i) => G.clone().add(new THREE.Vector3(0, Math.max(liftRaw[i], liftS[i]), 0)));
+    // 2. hands tied to the hoe frame by fixed offsets (knuckle line along the shaft, fingers the way they lay in the bake), both arms IK'd to the shaft sockets
+    const triad = (u, v) => { const e1 = u.clone().normalize(), e3 = e1.clone().cross(v).normalize(), e2 = e3.clone().cross(e1); return new THREE.Matrix4().makeBasis(e1, e2, e3); };
+    poseFrom(0); const hand0 = {}; for (const h of [lead, rear]) { const q0 = wq(h + '_Hand'), qi = q0.clone().invert(); hand0[h] = { aL: across(h).applyQuaternion(qi), fL: fing(h).applyQuaternion(qi), offL: grip(h).sub(wp(h + '_Hand')).applyQuaternion(qi) }; }
+    const handQ = {}, qHl = {}; for (const [h, key] of [[lead, 'a'], [rear, 'b']]) { let sg = 0; const sf = V(); const fk = h === lead ? 'fl' : 'fr', ak = h === lead ? 'al' : 'ar';
+      raw.forEach((r, i) => { sg += r[ak].dot(A[i]); sf.add(r[fk].clone().applyQuaternion(Qh[i].clone().invert())); }); sg = sg >= 0 ? 1 : -1; sf.y = 0; sf.normalize();
+      const Mh = triad(new THREE.Vector3(0, sg, 0), sf).multiply(triad(hand0[h].aL, hand0[h].fL).invert()); qHl[h] = Qn().setFromRotationMatrix(Mh); handQ[h] = Qh.map(q => q.clone().multiply(qHl[h])); }
+    const ikArm = (s, T, hqW) => { const S = wp(s + '_Upperarm'), E0 = wp(s + '_Forearm'), a = len(s + '_Upperarm', s + '_Forearm'), bb = len(s + '_Forearm', s + '_Hand'), d = T.clone().sub(S), c = Math.min(d.length(), (a + bb) * 0.999), dn = d.normalize();
+      const al = Math.acos(THREE.MathUtils.clamp((a * a + c * c - bb * bb) / (2 * a * c), -1, 1)), pole = E0.clone().sub(S); const e = pole.clone().sub(dn.clone().multiplyScalar(pole.dot(dn))); if (e.lengthSq() < 1e-8) e.set(0, -1, 0); e.normalize();
+      const K = S.clone().add(dn.clone().multiplyScalar(Math.cos(al) * a)).add(e.multiplyScalar(Math.sin(al) * a));
+      aim(s + '_Upperarm', s + '_Forearm', K.clone().sub(S)); aim(s + '_Forearm', s + '_Hand', S.clone().add(dn.clone().multiplyScalar(c)).sub(wp(s + '_Forearm'))); setWorldQ(s + '_Hand', hqW); };
+    // the hoe rides the lead hand at a fixed offset: its frame is the hand frame times the inverse of the hand-to-hoe offset
+    const qRel = qHl[lead].clone().invert(), gripU = hand0[lead].offL.clone().multiplyScalar(1 / hsc);
+    hoeObj.scale.setScalar(1 / hsc); hoeObj.quaternion.copy(qRel); hoeObj.position.copy(gripU).sub(new THREE.Vector3(0, leadY / hsc, 0).applyQuaternion(qRel)); LH.add(hoeObj);
+    const M = { leadErr: [], rearPerp: [], rearAlong: [], rearMiss: [], leadMiss: [], rearAngle: [], edgeY: [], leadY: [], pen: [], penAt: [], edgeToFoot: [], reach: [], axisStep: [] };
+    const footRef = {};
+    for (let i = 0; i < nF; i++) { poseFrom(i);
+      const Gl = Gs[i], Gr = Gl.clone().addScaledVector(A[i], -spacing);
+      for (const [h, G] of [[lead, Gl], [rear, Gr]]) { const T = G.clone().sub(hand0[h].offL.clone().applyQuaternion(handQ[h][i])); ikArm(h, T, handQ[h][i]); for (const b of [h + '_Upperarm', h + '_Forearm', h + '_Hand']) B[b].quaternion.toArray(tracks[b], i * 4); }
+      p.holder.updateMatrixWorld(true);
+      const Y2 = V().set(0, 1, 0).applyQuaternion(hoeObj.getWorldQuaternion(Qn())).normalize(), Gl2 = hoeObj.localToWorld(new THREE.Vector3(0, leadY, 0)), G2 = grip(rear), rel = G2.clone().sub(Gl2), al2 = rel.dot(Y2);
+      M.leadErr.push(grip(lead).distanceTo(Gl2)); M.leadMiss.push(grip(lead).distanceTo(Gl)); M.rearPerp.push(rel.clone().addScaledVector(Y2, -al2).length()); M.rearAlong.push(al2 + spacing); M.rearMiss.push(G2.distanceTo(Gr)); M.reach.push(Gr.distanceTo(raw[i].Sr) / armLen(rear));
+      { const ax = wp(rear + '_Mid1').sub(wp(rear + '_Hand')).normalize(), pa = v => v.clone().sub(ax.clone().multiplyScalar(v.dot(ax))).normalize(), ac = pa(across(rear)), sh = pa(Y2); M.rearAngle.push(Math.min(ac.angleTo(sh), Math.PI - ac.angleTo(sh)) * 57.3); }
+      const edge = hoeObj.localToWorld(edgeLocal.clone()); M.edgeY.push(edge.y - ground); M.leadY.push(Gl2.y);
+      let pen = 0, pat = ''; for (let k = 0; k <= 16; k++) { const pt = hoeObj.localToWorld(new THREE.Vector3(0, 0.05 + (1.2 - 0.05) * k / 16, 0)); for (const [a0, c0, r0] of body) { const dd = r0 - segD(pt, wp(a0), wp(c0)); if (dd > pen) { pen = dd; pat = a0 + '@' + (0.05 + (1.2 - 0.05) * k / 16).toFixed(2); } } }
+      M.pen.push(pen); M.penAt.push(pat); M.edgeToFoot.push(Math.min(edge.distanceTo(wp('L_Foot')), edge.distanceTo(wp('R_Foot'))));
+      for (const f of ['L_Foot', 'R_Foot', 'L_ToeBase', 'R_ToeBase']) (footRef[f] = footRef[f] || []).push(wp(f));
+    }
+    // 3. numbers
+    const mm = x => +(x * 1000).toFixed(1), mx = a => Math.max(...a), mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+    const slide = {}; for (const f in footRef) { const r0 = footRef[f][0]; slide[f] = mm(mx(footRef[f].map(v => v.distanceTo(r0)))); }
+    const lift = {}; for (const f in footRef) lift[f] = mm(mx(footRef[f].map(v => Math.abs(v.y - footRef[f][0].y))));
+    // contact and phases
+    const thr = HC.contactThr ?? 0.02, ey = M.edgeY, ly = M.leadY; let iTop = 0; for (let i = 0; i < nF; i++) if (ly[i] > ly[iTop]) iTop = i;
+    let iContact = -1; for (let i = iTop; i < nF; i++) if (ey[i] <= thr) { iContact = i; break; }
+    let iLift = -1; if (iContact >= 0) { iLift = iContact; while (iLift + 1 < nF && ey[iLift + 1] <= thr + 0.03) iLift++; }
+    const refLw = frames.map(f => f[LM[lead.toLowerCase() + 'w']].y), iRef = refLw.indexOf(Math.min(...refLw));
+    let iMinEdge = 0; for (let i = 0; i < nF; i++) if (ey[i] < ey[iMinEdge]) iMinEdge = i;
+    // joint jerk: rotation-vector derivatives of every non-finger bone, circular because the clip loops; deg/s^3
+    const jerkOf = trk => {
+    const rv = (b, i) => { const T = trk[b], m = T.length / 4, q0 = new THREE.Quaternion().fromArray(T, (i % m) * 4), q1 = new THREE.Quaternion().fromArray(T, ((i + 1) % m) * 4), d = q0.invert().multiply(q1); if (d.w < 0) d.set(-d.x, -d.y, -d.z, -d.w); const ang = 2 * Math.acos(Math.min(1, d.w)), sn = Math.sqrt(1 - d.w * d.w) || 1; return V().set(d.x / sn, d.y / sn, d.z / sn).multiplyScalar(ang * 57.3); };
+    const armB0 = ['R_Forearm', 'L_Forearm', 'R_Hand', 'L_Hand', 'R_Upperarm', 'L_Upperarm'];
+    const jerk = {}, jerkSeries = {}; for (const b of bonesInClip) { if (/Thumb|Index|Mid|Ring|Pinky/.test(b)) continue; const m = trk[b].length / 4, v = Array.from({ length: m }, (_, i) => rv(b, i)); let s2 = 0, mxj = 0; for (let i = 0; i < m; i++) { const j = v[(i + 3) % m].clone().sub(v[(i + 2) % m].clone().multiplyScalar(3)).add(v[(i + 1) % m].clone().multiplyScalar(3)).sub(v[i]).multiplyScalar(8000); const l = j.length(); s2 += l * l; mxj = Math.max(mxj, l); } jerk[b] = [Math.round(Math.sqrt(s2 / m)), Math.round(mxj)]; if (armB0.includes(b)) jerkSeries[b] = Array.from({ length: m }, (_, i) => Math.round(v[(i + 3) % m].clone().sub(v[(i + 2) % m].clone().multiplyScalar(3)).add(v[(i + 1) % m].clone().multiplyScalar(3)).sub(v[i]).multiplyScalar(8000).length() / 1000)); }
+    return [jerk, jerkSeries]; };
+    const [jerk, jerkSeries] = jerkOf(tracks), [jerk0] = jerkOf(tracks0);
+    const armB = ['L_Upperarm', 'L_Forearm', 'L_Hand', 'R_Upperarm', 'R_Forearm', 'R_Hand'], rank = Object.entries(jerk).sort((a, b) => b[1][0] - a[1][0]);
+    const r1 = a => a.map(v => +v.toFixed(4));
+    report.hoe = { lead, rear, hoeLocal: { pos: hoeObj.position.toArray().map(v => +v.toFixed(4)), quat: qRel.toArray().map(v => +v.toFixed(4)), scale: +hoeObj.scale.x.toFixed(4) },
+      groundY: ground, bodyMinY: +box.min.y.toFixed(3),
+      gripDriftMm: { leadMax: mm(mx(M.leadErr)), rearPerpMax: mm(mx(M.rearPerp)), rearPerpMean: mm(mean(M.rearPerp)), rearAlongErrMax: mm(mx(M.rearAlong.map(Math.abs))), rearMissMax: mm(mx(M.rearMiss)), rearMissMean: mm(mean(M.rearMiss)), leadMissMax: mm(mx(M.leadMiss)), rearAngleMaxDeg: +mx(M.rearAngle).toFixed(1), rearAngleMeanDeg: +mean(M.rearAngle).toFixed(1), armReachMax: +mx(M.reach).toFixed(3) },
+      footMm: { slideMax: slide, liftMax: lift },
+      contact: { thrM: thr, iTop, iContact, iLift, iMinEdge, minEdgeYmm: mm(ey[iMinEdge]), edgeBelowGroundMmMax: mm(Math.max(0, -Math.min(...ey))), framesInContact: ey.filter(v => v <= thr).length, refWristMinFrame: iRef, contactVsRefMs: iContact >= 0 ? (iContact - iRef) * 50 : null, minEdgeFrameVsRefMs: (iMinEdge - iRef) * 50 },
+      penetration: { shaftVsBodyMaxMm: mm(mx(M.pen)), frame: M.pen.indexOf(mx(M.pen)), at: M.penAt[M.pen.indexOf(mx(M.pen))], framesOver10mm: M.pen.filter(v => v > 0.01).length, edgeToFootMinMm: mm(Math.min(...M.edgeToFoot)) },
+      jerkDegPerS3: { baselineNoHoeRms: Math.round(Math.sqrt(mean(Object.values(jerk0).map(v => v[0] ** 2)))), baselineNoHoeMax: Math.max(...Object.values(jerk0).map(v => v[1])), baselineArms: Object.fromEntries(armB.map(b => [b, jerk0[b]])), rmsAll: Math.round(Math.sqrt(mean(Object.values(jerk).map(v => v[0] ** 2)))), maxAll: Math.max(...Object.values(jerk).map(v => v[1])), arms: Object.fromEntries(armB.map(b => [b, jerk[b]])), top3: rank.slice(0, 3) },
+      loopSeamDegAfter: seamDeg(), frames: nF, series: { edgeY_mm: M.edgeY.map(v => Math.round(v * 1000)), rearMiss_mm: M.rearMiss.map(v => +(v * 1000).toFixed(1)), rearPerp_mm: M.rearPerp.map(v => +(v * 1000).toFixed(1)), leadHandY: r1(M.leadY), pen_mm: M.pen.map(v => Math.round(v * 1000)), leadMiss_mm: M.leadMiss.map(v => Math.round(v * 1000)), penAt: M.penAt, seekW: (window.__seekW || []).map(v => +v.toFixed(2)), reachRear: M.reach.map(v => +v.toFixed(2)), jerkK: jerkSeries } };
+    window.hoeKit = { p, B, hoeObj, poseFrom, n: nF, THREE, bonesInClip, tracks, hipT };
+  }
+  const n = hipT.length / 3, times = Array.from({ length: n }, (_, i) => i / 20);
+  const qt = bonesInClip.map(b => new THREE.QuaternionKeyframeTrack(b + '.quaternion', times, tracks[b]));
+  qt.push(new THREE.VectorKeyframeTrack('Hip.position', times, hipT));
+  const clip = new THREE.AnimationClip(name, (n - 1) / 20, qt);
+  const { index, bin } = encode([clip]); if (window.hoeKit) { window.hoeKit.clip = clip; window.hoeKit.root = p.holder; }
+  let s = ''; for (let i = 0; i < bin.length; i += 8192) s += String.fromCharCode.apply(null, bin.subarray(i, i + 8192));
+  const cols = err[0].map((_, k) => err.map(r => r[k]));
+  report.errDeg = { LupperArm: Math.max(...cols[0]), LforeArm: Math.max(...cols[1]), RupperArm: Math.max(...cols[2]), RforeArm: Math.max(...cols[3]), torso: Math.max(...cols[4]) };
+  report.footSlideMm = Math.max(...cols[5], ...cols[6]); report.handToOtherForearmMinMm = Math.round(Math.min(...cols[8])); report.handGapMm = [Math.min(...cols[7]), Math.max(...cols[7])].map(Math.round); report.frames = n;
+  for (const k in report.errDeg) report.errDeg[k] = +report.errDeg[k].toFixed(1);
+  return { index: { ...index, data: btoa(s), note: '' }, report };
+};
+window.shotFrame = async (i, o = {}) => { const k = window.hoeKit, T = k.THREE;
+  if (!k.r) { k.r = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); k.sc = new T.Scene(); k.sc.background = new T.Color(0xc9d3d8); k.sc.add(new T.HemisphereLight(0xffffff, 0x667766, 1.7)); const dl = new T.DirectionalLight(0xffffff, 2.2); dl.position.set(2, 4, 3); k.sc.add(dl);
+    const g = new T.Mesh(new T.PlaneGeometry(10, 10), new T.MeshStandardMaterial({ color: 0x8a7a5a })); g.rotation.x = -Math.PI / 2; k.sc.add(g); k.sc.add(k.p.holder); }
+  k.poseFrom(i); const r = k.r, w = o.w || 512, h = o.h || 512; r.setSize(w, h); const cam = new T.PerspectiveCamera(o.fov || 35, w / h, 0.01, 50);
+  const tgt = o.bone ? k.B[o.bone].getWorldPosition(new T.Vector3()) : new T.Vector3(...(o.at || [0, 0.9, 0])); if (o.off) tgt.add(new T.Vector3(...o.off));
+  const az = (o.az || 0) * Math.PI / 180, el = (o.el || 0) * Math.PI / 180, d = o.d || 3; cam.position.set(tgt.x + d * Math.sin(az) * Math.cos(el), tgt.y + d * Math.sin(el), tgt.z + d * Math.cos(az) * Math.cos(el)); cam.lookAt(tgt); r.render(k.sc, cam); return r.domElement.toDataURL('image/png'); };
+window.__ready = true;
+</script></body></html>
