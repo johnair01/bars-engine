@@ -55,6 +55,7 @@ const RESERVATIONS = CONTRACT.reservations.map((r) => ({ id: r.id as Reservation
 const OUTCOMES = CONTRACT.outcomes.map((o) => ({ id: o.id as OutcomeId, label: o.says }))
 const satName = (e: Element) => elementDef(e).satisfied.name
 const disName = (e: Element) => elementDef(e).dissatisfied.name
+const andList = (xs: string[]) => xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`
 const FAMILY_WORD = { generative: 'generative', transcend: 'transcend', control: 'control' } as const
 
 /** A reply that only asks where things stand: the screen is drawn again and nothing changes. */
@@ -167,9 +168,9 @@ function screenLines(screen: Screen, s: CultivationSession | null, r: PlayRound 
       return [`${bar}, question 6 of 6 (you can skip it).`, `${Q.q5} (${name})`, '', ...numbered, '', 'Reply in your own words, or with 1 to skip.']
     }
     case 'moves': {
-      const want = (s!.authored.desiredSatisfactions ?? []).map(satName).join(', ')
-      const now = (s!.authored.currentDissatisfactions ?? []).map(disName).join(', ')
-      const head = [`${bar}. You feel ${now} and want ${want}.`]
+      const want = andList((s!.authored.desiredSatisfactions ?? []).map(satName))
+      const now = andList((s!.authored.currentDissatisfactions ?? []).map(disName))
+      const head = [`${bar}. You feel ${now}, and you want ${want}.`]
       if (!s!.derived.applicable.length) return [...head, 'No single move reaches what you want from what you feel now.', '', ...numbered, '', 'Reply with a number.']
       return [...head, r?.rechoose ? 'Choose another move:' : 'These moves start where you are and land where you want to be:', '', ...numbered, '', 'Reply with a number or a move\'s name.']
     }

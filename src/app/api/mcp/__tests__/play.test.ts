@@ -79,7 +79,8 @@ describe('the core loop over MCP', () => {
   })
 
   it('refuses a bad game name and an empty reply', async () => {
-    expect((await payload(await call({ header: 'Bearer menu' }, 'play_read', { play: 'Bad Name!' }))).isError).toBe(true)
-    expect((await payload(await call({ header: 'Bearer menu' }, 'play_say', { play: 'x', say: ' ' }))).isError).toBe(true)
+    const isError = async (res: Response) => (await res.json()).result.isError
+    expect(await isError(await call({ header: 'Bearer menu' }, 'play_read', { play: 'Bad Name!' }))).toBe(true)
+    expect(await isError(await call({ header: 'Bearer menu' }, 'play_say', { play: 'x', say: ' ' }))).toBe(true)
   })
 })
