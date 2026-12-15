@@ -1,14 +1,14 @@
 /**
  * Blockbench bridge tools of the Council MCP server (Authoring Kit, stage 1).
  *
- * foundry_file_blockbench_check reads a `.bbmodel` source and/or `.glb` export from the live store and reports UV, pivot and
- * animation-clip findings. foundry_file_blockbench_register runs the same check and registers three linked Foundry assets:
+ * blockbench_check reads a `.bbmodel` source and/or `.glb` export from the live store and reports UV, pivot and
+ * animation-clip findings. blockbench_register runs the same check and registers three linked Foundry assets:
  * the `.glb` (kind given, default `glb`), the editable `.bbmodel` source (`data`) and, when clips exist, an
  * `animation` asset whose composed spec pins the `.glb` and lists the clip names. Errors refuse registration;
  * warnings are written into the qualification and the answer.
  *
- * The tool names use the foundry_file_ prefix so the existing MCP route dispatch branch reaches them through
- * foundry-file-tools.ts without editing the route file; they still write Asset Foundry records.
+ * Both tools are registered in src/app/api/mcp/route.ts beside the Asset Foundry tools. The route passes the caller's
+ * author stamp into registration, so each revision records who called.
  */
 import 'server-only'
 import { KINDS, liveKey, registerAsset } from '@/lib/live/asset-foundry'
@@ -22,13 +22,13 @@ const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : unde
 const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined)
 
 export const BLOCKBENCH_TOOLS = [
-  { name: 'foundry_file_blockbench_check', title: 'Check a Blockbench source and GLB export',
-    description: 'Read a live `.bbmodel` source and/or `.glb` export and report the Authoring Kit checks: UVs (TEXCOORD_0 on every mesh primitive), pivots (Blockbench groups and node transforms) and animation clip names (source clips against GLB clips). Read only; give one path or both. Errors are findings that block foundry_file_blockbench_register; warnings are recorded in qualification.',
+  { name: 'blockbench_check', title: 'Check a Blockbench source and GLB export',
+    description: 'Read a live `.bbmodel` source and/or `.glb` export and report the Authoring Kit checks: UVs (TEXCOORD_0 on every mesh primitive), pivots (Blockbench groups and node transforms) and animation clip names (source clips against GLB clips). Read only; give one path or both. Errors are findings that block blockbench_register; warnings are recorded in qualification.',
     inputSchema: { type: 'object', additionalProperties: false, properties: {
       bbmodel_path: { type: 'string', description: 'Live path `/live/<game>/<file>.bbmodel`.' },
       glb_path: { type: 'string', description: 'Live path `/live/<game>/<file>.glb`.' } } },
     annotations: { readOnlyHint: true, openWorldHint: false } },
-  { name: 'foundry_file_blockbench_register', title: 'Register a Blockbench source, GLB export and clips',
+  { name: 'blockbench_register', title: 'Register a Blockbench source, GLB export and clips',
     description: 'Check a `.bbmodel` and `.glb` pair already published with put_live_files, then register three foundry assets in one call: the `.glb` (kind, default `glb`), the `.bbmodel` source (`data`, id `<id>-source`) and, when the GLB has clips, an `animation` asset (`<id>-clips`) whose spec pins the `.glb` ref and lists the clip names. Refuses invalid pairs and clip mismatches. Publish `.bbmodel` as text and `.glb` as base64 with put_live_files first.',
     inputSchema: { type: 'object', additionalProperties: false, properties: {
       id: { type: 'string', description: 'Asset id for the GLB; the source and clip assets add `-source` and `-clips`.' },
@@ -53,11 +53,11 @@ async function readLiveBytes(path: string, label: string): Promise<Uint8Array> {
   return new Uint8Array(await new Response(got.body).arrayBuffer())
 }
 
-export async function callBlockbenchTool(name: string, args: Record<string, unknown>, who = 'mcp'): Promise<Result | null> {
+export async function callBlockbenchTool(name: string, args: Record<string, unknown>, by = 'mcp'): Promise<Result | null> {
   try {
-    if (name === 'foundry_file_blockbench_check') {
+    if (name === 'blockbench_check') {
       const bbPath = str(args.bbmodel_path), glbPath = str(args.glb_path)
-      if (!bbPath && !glbPath) return bad('foundry_file_blockbench_check needs bbmodel_path, glb_path, or both')
+      if (!bbPath && !glbPath) return bad('blockbench_check needs bbmodel_path, glb_path, or both')
       const bbBytes = bbPath ? await readLiveBytes(bbPath, 'bbmodel_path') : null
       const glbBytes = glbPath ? await readLiveBytes(glbPath, 'glb_path') : null
       if (!glbBytes) return out({ ok: true, bbmodel: parseBbmodel(new TextDecoder().decode(bbBytes as Uint8Array)) })
@@ -67,7 +67,7 @@ export async function callBlockbenchTool(name: string, args: Record<string, unkn
       }))
     }
 
-    if (name === 'foundry_file_blockbench_register') {
+    if (name === 'blockbench_register') {
       const id = str(args.id) ?? ''
       const label = str(args.label) ?? ''
       const bbPath = str(args.bbmodel_path) ?? ''
@@ -116,7 +116,7 @@ export async function callBlockbenchTool(name: string, args: Record<string, unkn
         qualification,
         tags: [...new Set(['blockbench', ...tags])],
         ...(note ? { note } : {}),
-      }, who)
+      }, by)
 
       const sourceResult = await registerAsset({
         id: `${id}-source`, kind: 'data', label: `${label} (Blockbench source)`, path: bbPath,
@@ -126,7 +126,7 @@ export async function callBlockbenchTool(name: string, args: Record<string, unkn
           cubes: bb.cubes, cubesWithUv: bb.cubesWithUv, groups: bb.groups, clips: bb.clipNames,
         },
         tags: ['blockbench', 'source', 'bbmodel'],
-      }, who)
+      }, by)
 
       let animationResult = null
       if (glb.clipNames.length > 0) {
@@ -135,7 +135,7 @@ export async function callBlockbenchTool(name: string, args: Record<string, unkn
           spec: { source: glbResult.ref, clips: glb.clipNames },
           provenance: { tool: 'blockbench', source: bbPath, model: glbResult.ref },
           qualification: { status: 'clip names match the Blockbench source', clips: glb.clipNames },
-        }, who)
+        }, by)
       }
 
       return out({

@@ -50,7 +50,7 @@ export const READ_ONLY_TOOLS: readonly string[] = [
   'whoami', 'resolve_reference', 'show_look', 'get_bar_cultivation_contract', 'list_applicable_bar_moves', 'get_cultivation_fixture', 'list_sprite_parts',
   'read_sprite_part', 'compose_sprite', 'ticket_check', 'read_ticket', 'graph_neighbors', 'frontier', 'bar_charge_dry_run',
   'look_record_dry_run', 'extract_aesthetic_bar',
-  'greybox_audit', 'greybox_insert', 'greybox_recognize', 'greybox_transform', 'foundry_file_read', 'list_assets', 'resolve_asset', 'foundry_file_blockbench_check', 'ledger_visitor_view',
+  'greybox_audit', 'greybox_insert', 'greybox_recognize', 'greybox_transform', 'foundry_file_read', 'list_assets', 'resolve_asset', 'blockbench_check', 'ledger_visitor_view',
   'lane_availability', 'chatgpt_context',
   'ledger_catalog', 'ledger_state',
 ]

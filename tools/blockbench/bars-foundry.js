@@ -4,7 +4,7 @@
  * Load in Blockbench (File > Plugins > Load Plugin from File), then use File > Export > Register with BARS Foundry.
  * The plugin exports the open model twice: the editable `.bbmodel` (JSON) and the binary `.glb` (encoding: binary,
  * animations on, embedded textures), publishes both with put_live_files, and calls the Council MCP tool
- * foundry_file_blockbench_register, which checks UVs, pivots and clip names and writes three linked Asset Foundry assets.
+ * blockbench_register, which checks UVs, pivots and clip names and writes three linked Asset Foundry assets.
  *
  * The token is typed into the dialog and kept only in localStorage when "Remember" is checked; it never enters the
  * model or the exported files. Blockbench itself is GPL-3.0; models and exports made with it belong to their creator.
@@ -112,7 +112,7 @@
             });
           })
           .then(function () {
-            return mcp(endpoint, token, 'foundry_file_blockbench_register', {
+            return mcp(endpoint, token, 'blockbench_register', {
               id: id,
               label: label,
               kind: form.kind || 'glb',
@@ -145,7 +145,7 @@
   Plugin.register(PLUGIN_ID, {
     title: 'BARS Foundry Bridge',
     author: 'bars-engine',
-    description: 'Exports the open model as .bbmodel and .glb, then checks and registers both through the Council MCP foundry_file_blockbench_register tool.',
+    description: 'Exports the open model as .bbmodel and .glb, then checks and registers both through the Council MCP blockbench_register tool.',
     icon: 'cloud_upload',
     version: '0.1.0',
     variant: 'both',

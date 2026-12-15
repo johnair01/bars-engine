@@ -58,8 +58,9 @@ function load(bb = bbmodel(), glb = glbDoc()) {
   files.set('blockbench/tea.glb', buildGlb(glb))
 }
 
+const STAMP = 'mcp:council-token by tester~sig'
 const call = async (name: string, args: Record<string, unknown>) => {
-  const r = await callBlockbenchTool(name, args, 'tester')
+  const r = await callBlockbenchTool(name, args, STAMP)
   if (!r) throw new Error('tool returned null')
   return r
 }
@@ -72,14 +73,14 @@ beforeEach(() => {
 
 describe('Blockbench MCP tools', () => {
   it('declares the check as read-only and the register tool as writing', () => {
-    expect(BLOCKBENCH_TOOLS.map((t) => t.name)).toEqual(['foundry_file_blockbench_check', 'foundry_file_blockbench_register'])
-    expect(BLOCKBENCH_TOOLS.find((t) => t.name === 'foundry_file_blockbench_check')?.annotations.readOnlyHint).toBe(true)
-    expect(BLOCKBENCH_TOOLS.find((t) => t.name === 'foundry_file_blockbench_register')?.annotations.readOnlyHint).toBe(false)
+    expect(BLOCKBENCH_TOOLS.map((t) => t.name)).toEqual(['blockbench_check', 'blockbench_register'])
+    expect(BLOCKBENCH_TOOLS.find((t) => t.name === 'blockbench_check')?.annotations.readOnlyHint).toBe(true)
+    expect(BLOCKBENCH_TOOLS.find((t) => t.name === 'blockbench_register')?.annotations.readOnlyHint).toBe(false)
     expect(BLOCKBENCH_TOOLS.every((t) => t.inputSchema.type === 'object')).toBe(true)
   })
 
   it('checks a live .bbmodel and .glb pair and returns the findings', async () => {
-    const res = await call('foundry_file_blockbench_check', { bbmodel_path: '/live/blockbench/tea.bbmodel', glb_path: '/live/blockbench/tea.glb' })
+    const res = await call('blockbench_check', { bbmodel_path: '/live/blockbench/tea.bbmodel', glb_path: '/live/blockbench/tea.glb' })
     expect(res.isError).toBe(false)
     const body = parse(res)
     expect(body).toMatchObject({ ok: true, clean: true, findings: [] })
@@ -89,24 +90,24 @@ describe('Blockbench MCP tools', () => {
   })
 
   it('checks a .bbmodel alone', async () => {
-    const res = await call('foundry_file_blockbench_check', { bbmodel_path: '/live/blockbench/tea.bbmodel' })
+    const res = await call('blockbench_check', { bbmodel_path: '/live/blockbench/tea.bbmodel' })
     expect(res.isError).toBe(false)
     expect(parse(res).bbmodel.clipNames).toEqual(['Idle', 'Walk'])
   })
 
   it('refuses missing paths, paths outside /live and unknown tool names', async () => {
-    expect((await call('foundry_file_blockbench_check', {})).isError).toBe(true)
-    const missing = await call('foundry_file_blockbench_check', { glb_path: '/live/blockbench/missing.glb' })
+    expect((await call('blockbench_check', {})).isError).toBe(true)
+    const missing = await call('blockbench_check', { glb_path: '/live/blockbench/missing.glb' })
     expect(missing.isError).toBe(true)
     expect(missing.content[0].text).toMatch(/not live/)
-    const outside = await call('foundry_file_blockbench_register', { id: 'bb-tea', label: 'Tea', bbmodel_path: '/sect/tea.bbmodel', glb_path: '/live/blockbench/tea.glb' })
+    const outside = await call('blockbench_register', { id: 'bb-tea', label: 'Tea', bbmodel_path: '/sect/tea.bbmodel', glb_path: '/live/blockbench/tea.glb' })
     expect(outside.isError).toBe(true)
     expect(outside.content[0].text).toMatch(/\/live\//)
     expect(await callBlockbenchTool('not_a_tool', {})).toBeNull()
   })
 
   it('registers the GLB, its .bbmodel source and an animation asset with the clip names', async () => {
-    const res = await call('foundry_file_blockbench_register', {
+    const res = await call('blockbench_register', {
       id: 'bb-tea', label: 'Tea cup', kind: 'object',
       bbmodel_path: '/live/blockbench/tea.bbmodel', glb_path: '/live/blockbench/tea.glb',
       tool_version: '5.2.4', tags: ['tea'], provenance: { origin: 'test fixture' },
@@ -124,18 +125,21 @@ describe('Blockbench MCP tools', () => {
     expect(model.provenance).toMatchObject({ tool: 'blockbench', tool_version: '5.2.4', origin: 'test fixture', source: '/live/blockbench/tea.bbmodel' })
     expect(model.qualification).toMatchObject({ status: 'blockbench check passed' })
     expect((model.revisions as Record<string, unknown>[])[0].path).toBe('/live/blockbench/tea.glb')
+    expect((model.revisions as Record<string, unknown>[])[0].by).toBe(STAMP)
 
     const source = registry.assets.find((a) => a.id === 'bb-tea-source')!
     expect(source).toMatchObject({ kind: 'data' })
     expect((source.revisions as Record<string, unknown>[])[0].path).toBe('/live/blockbench/tea.bbmodel')
+    expect((source.revisions as Record<string, unknown>[])[0].by).toBe(STAMP)
 
     const clips = registry.assets.find((a) => a.id === 'bb-tea-clips')!
     expect(clips).toMatchObject({ kind: 'animation' })
     const spec = (clips.revisions as { spec?: Record<string, unknown> }[])[0].spec!
     expect(spec.source).toBe(body.registered.glb)
     expect(spec.clips).toEqual(['Idle', 'Walk'])
+    expect((clips.revisions as Record<string, unknown>[])[0].by).toBe(STAMP)
 
-    const again = parse(await call('foundry_file_blockbench_register', {
+    const again = parse(await call('blockbench_register', {
       id: 'bb-tea', label: 'Tea cup', kind: 'object',
       bbmodel_path: '/live/blockbench/tea.bbmodel', glb_path: '/live/blockbench/tea.glb',
       tool_version: '5.2.4', tags: ['tea'], provenance: { origin: 'test fixture' },
@@ -146,7 +150,7 @@ describe('Blockbench MCP tools', () => {
 
   it('refuses a clip mismatch and writes no registry entry', async () => {
     load(bbmodel([{ name: 'Idle' }, { name: 'Pour' }]))
-    const res = await call('foundry_file_blockbench_register', {
+    const res = await call('blockbench_register', {
       id: 'bb-tea', label: 'Tea cup', bbmodel_path: '/live/blockbench/tea.bbmodel', glb_path: '/live/blockbench/tea.glb',
     })
     expect(res.isError).toBe(true)
