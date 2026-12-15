@@ -106,7 +106,7 @@ for(const [x,y,z,w,d,depth] of [[80,40,25,30,25,32],[80,15,95,27,23,15],[35,5,10
 
 // Roof ribs follow the inherited roof surface, not a second approximate roof.
 const roofs=[];group.traverse(o=>{if(o.isMesh&&o.material===roofmat&&o.geometry.attributes.position.count===441)roofs.push(o)});
-for(const roof of roofs){let p=roof.geometry.attributes.position;for(let i=0;i<48;i+=3){let pts=[];for(let j=0;j<=8;j++){let k=i*9+j;pts.push(new THREE.Vector3(p.getX(k),p.getY(k)+.035,p.getZ(k)))}group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),12,.045,5,false),timber));let q=pts[0];box(q.x,q.y-.16,q.z,.15,.24,.15,timber);}}
+for(const roof of roofs){let p=roof.geometry.attributes.position;for(let i=0;i<48;i+=3){let pts=[];for(let j=0;j<=8;j++){let k=i*9+j;pts.push(new THREE.Vector3(p.getX(k),p.getY(k)+.035,p.getZ(k)))}group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),12,.045,5,false),timber));let q=pts[0];box(q.x,q.y-.16,q.z,.15,.24,.15,timber);}
 }
 // Distinct front-facing hall entrances, framed screens and carved lintels.
 const screen=new THREE.MeshStandardMaterial({color:0xe4bd83,roughness:.8}),dark=new THREE.MeshStandardMaterial({color:0x493748});
