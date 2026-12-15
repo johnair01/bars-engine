@@ -19,10 +19,15 @@ Integration of the Directed "AI-Directed WebGPU Game Starter Stack" pack
 ## What changed in the Calrunia pages
 
 - `scripts/build-calrunia-deck.mjs` and `scripts/build-calrunia-arrive.mjs`: import maps pin `three@0.187.0`
-  (`three`, `three/webgpu`, `three/tsl`, `three/addons/`) and `directed-lighting` from
+  (`three` -> `three.module.js`, `three/webgpu` -> `three.webgpu.js`, `three/tsl`, `three/addons/`) and
+  `directed-lighting` from
   `https://cdn.jsdelivr.net/gh/directed-games/directed-lighting@3fb1aea8cdfeb979918d65e3157dbc85b4dcdb40/src/index.js`.
+  `three` maps to `three.module.js` because Directed Lighting's LightProbeGridWebGL addon imports WebGL-only classes
+  (`WebGLCubeRenderTarget`, `WebGL3DRenderTarget`) from `three`; the WebGPU renderer and TSL still come from
+  `three/webgpu` and `three/tsl`.
 - `content/calrunia/deck/kit.js`, `deck-page.js`, `parts/sky.js`, `parts/water.js`: WebGPURenderer, no composer,
-  Directed Lighting rig, TSL water; stars and lights stay.
+  Directed Lighting rig, TSL water; stars and lights stay. The kit imports the TSL names its water material uses
+  from `three/tsl`.
 - `content/calrunia/arrive/living-ship.js`: same port for the living ship; stars, world ring and lights stay.
 - Rebuild the pages with `node scripts/build-calrunia-deck.mjs` and `node scripts/build-calrunia-arrive.mjs`
   (outputs in `public/calrunia/` are gitignored), or from Workbench with the project's two actions.
@@ -43,7 +48,7 @@ min/max from the buffer data and pads chunks (spirits), and reports the two play
 (their repair changes buffer layout and morph targets). `--write` edits in place; without it the script only reports.
 Run with `--write` on the local clone, it repaired 19 of the 21 files; Khronos `gltf-validator` then reported 0
 errors on all 19 (the 2 player bodies still fail). `node tools/webgpu-stack/preflight.mjs [--json] [--network] [--write]`
-repeats the dependency-free checks. The repaired 19 binaries are local only and are not in the remote commit.
+repeats the dependency-free checks. The repaired 19 binaries are committed with this branch.
 Workbench schema and fit checks report 0 schema errors and 0 living-ship findings; the trade deck keeps 4 fit
 notes (the crew bell overhangs the pier edge and the studio boats sit close together), which are layout notes, not errors.
 
@@ -86,8 +91,10 @@ output hashes to `out/webgpu-stack/receipts/<name>.json`.
 
 ## Not checked
 
-- No GPU or WebGPU browser was available: the WebGPU render paths, Directed Lighting rig, TSL water and the
-  ocean page were not rendered; they were syntax-checked and their module builds were run.
+- Browser check ran in Chromium with `navigator.gpu` hidden so the pages used their WebGL2 fallback: the deck
+  (all 11 parts, 49 frames), living ship (`?demo=1`, 33 frames) and ocean page rendered with no console errors. The
+  cloud browser's WebGPU device dropped even on a minimal raw WebGPU clear page, so the WebGPU backend path was not
+  visually verified.
 - Sculta, Hullyeah and `tools/phone-budget/optimize.mjs` were not run here.
 - The two player GLBs remain invalid in `content/` until they are resaved.
 - `tools/webgpu-stack/setup-foundationguard.sh` was not run end-to-end after it was written; the same steps

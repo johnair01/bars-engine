@@ -4,6 +4,7 @@
 // whole and reused. three.js 0.187 WebGPU renderer (WebGPU starter stack migration, 2026-12-15); Directed Lighting owns
 // the sky, shadows, reflections and post, and WebGPURenderer falls back to its WebGL2 backend where WebGPU is missing.
 import * as THREE from "three/webgpu";
+import { cameraPosition, color, length, mix, positionWorld, sin, smoothstep, uniform } from "three/tsl";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { createDirectedLighting } from "directed-lighting";
 
