@@ -304,6 +304,83 @@ export function cardLines(w: CampaignWalk): { label: string; text: string }[] {
   return lines
 }
 
+/** What each feeling was doing when it pointed at what the visitor named (its job, from FEELINGS, as one clause). */
+const POINTED_AT: Record<Channel, string> = {
+  fear: 'It found the risk in',
+  anger: 'It found the obstacle in',
+  sadness: 'It showed you the loss in',
+  joy: 'It showed you what you want in',
+  neutrality: 'It stepped back from',
+}
+
+/** A visitor's own words, quoted as they wrote them (no change of case, so names stay names), without end punctuation. */
+function quoteMid(text: string): string {
+  const t = text.trim().replace(/[.!?]+$/, '')
+  return t ? `“${t}”` : ''
+}
+
+export type CardReading = { channel: Channel; name: string; before: number; after: number }
+
+/**
+ * The face of the card at the fire (Wendell, 2026-12-15: "something that's summary and insight and invites them to
+ * experience more not a wall of text"): one headline that says what happened, the two readings, a short insight
+ * built from the visitor's own words, and the small step they picked. The full answers stay in cardLines, one tap away.
+ */
+export function cardRead(w: CampaignWalk): { headline: string; readings: CardReading[]; insight: string[]; step: string } {
+  const p = w.move && w.move !== 'not-today' ? practiceFor(w.move) : null
+  const feltNames = w.felt.map((f) => stateName(f.channel, f.altitude))
+  if (!p) {
+    const headline = feltNames.length ? 'You found the feelings around your goal.' : 'You named your goal.'
+    const insight: string[] = []
+    if (feltNames.length) {
+      const list = feltNames.length === 1 ? feltNames[0] : `${feltNames.slice(0, -1).join(', ')} and ${feltNames[feltNames.length - 1]}`
+      insight.push(`When you think about your goal, you feel ${list}.`)
+      insight.push('Each of those feelings is pointing at something. In a session we find out what. Then we do the first move together.')
+    } else {
+      insight.push('In a session we find the feelings around your goal and do the first move together.')
+    }
+    return { headline, readings: [], insight, step: '' }
+  }
+  const readings: CardReading[] = complete(w.before) && complete(w.after)
+    ? [
+        { channel: p.from, name: p.hard, before: w.before.hard, after: w.after.hard },
+        { channel: p.to, name: p.good, before: w.before.good, after: w.after.good },
+      ]
+    : []
+  let headline = `You did one move, ${p.name.replace(/\s*\(.*\)$/, '')}.`
+  if (readings.length) {
+    const down = readings[0].after < readings[0].before
+    const up = readings[1].after > readings[1].before
+    headline = down && up
+      ? `You turned ${p.hard} into ${p.good}.`
+      : down
+        ? `Your ${p.hard} eased.`
+        : up
+          ? `Your ${p.good} grew.`
+          : `Your ${p.hard} held steady this time.`
+  }
+  const insight: string[] = []
+  const feeling = CHANNEL_NAME[p.from]
+  const named = quoteMid(w.named)
+  const turned = quoteMid(w.turned)
+  if (named) {
+    insight.push(`Your ${feeling.toLowerCase()} was doing its job. ${POINTED_AT[p.from]} ${named}.`)
+    if (turned)
+      insight.push(
+        p.from === p.to
+          ? `When you looked at it again, you found ${turned}.`
+          : `When you looked at it from the ${CHANNEL_NAME[p.to].toLowerCase()} side, you found ${turned}.`,
+      )
+  }
+  if (readings.length && outcomeOf(w) === 'no_shift')
+    insight.push('Nothing moved this time. That tells us where to start our session.')
+  const act = w.act.trim().replace(/[.!?]+$/, '')
+  const step = act
+    ? `The small step you picked is ${quoteMid(act)}.${w.did === 'now' ? ' You already did it.' : w.did === 'later' ? ' You plan to do it later today.' : ''}`
+    : ''
+  return { headline, readings, insight, step }
+}
+
 /** The card as plain text, for the visitor to copy. */
 export function cardText(w: CampaignWalk): string {
   return ['My coaching card', '', ...cardLines(w).map((l) => `${l.label}: ${l.text}`)].join('\n')

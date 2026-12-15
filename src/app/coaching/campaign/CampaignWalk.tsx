@@ -15,6 +15,7 @@ import {
   SATISFACTIONS,
   bookingHref,
   cardLines,
+  cardRead,
   cardLink,
   cardSheet,
   cardText,
@@ -221,7 +222,7 @@ export function CampaignWalk({ apiBase = '', pageUrl = '' }: { apiBase?: string;
     return fresh
   }
 
-  const keep = async () => {
+  const keep = async (): Promise<boolean> => {
     const guest = ensureCode()
     setSaving('saving')
     try {
@@ -231,9 +232,20 @@ export function CampaignWalk({ apiBase = '', pageUrl = '' }: { apiBase?: string;
         body: JSON.stringify({ guest, barId: `walk-${Date.now().toString(36)}`, bar: cardSheet(walk) }),
       })
       setSaving(r.ok ? 'saved' : 'failed')
+      return r.ok
     } catch {
       setSaving('failed')
+      return false
     }
+  }
+
+  /** A new card for the next move: the goal and feelings stay, the practice starts fresh. This card is saved first. */
+  const another = async () => {
+    if (saving !== 'saved' && !(await keep())) return
+    setSaving('idle')
+    setShare(false)
+    chooseMove('')
+    go('move')
   }
 
   const copy = async () => {
@@ -248,6 +260,7 @@ export function CampaignWalk({ apiBase = '', pageUrl = '' }: { apiBase?: string;
   const link = code && saving === 'saved' ? cardLink(page, code) : ''
   const hrefFor = (href: string) => bookingHref(withSourceTags(href, tags), { send: share, link })
   const glow = lightFor(walk)
+  const read = cardRead(walk)
   const depth = screen === 'kept' || screen === 'fire' ? 6 : Math.min(Math.max(step, 0), 5)
   const offered = offeredMoves(walk)
   const goal = goalText(walk)
@@ -293,7 +306,7 @@ export function CampaignWalk({ apiBase = '', pageUrl = '' }: { apiBase?: string;
   return (
     <div className="relative isolate min-h-screen overflow-hidden">
       <ForestScene depth={depth} glow={glow} />
-      <div className="mx-auto flex min-h-screen max-w-xl flex-col justify-end px-5 pb-10 pt-24">
+      <div className="mx-auto flex min-h-screen max-w-xl flex-col justify-end px-5 pb-32 pt-24">
         {screen === 'edge' && (
           <div className="space-y-6">
             <p className="text-xs font-semibold uppercase tracking-[0.3em] text-emerald-200/75">Coaching with Wendell Britt</p>
@@ -601,55 +614,71 @@ export function CampaignWalk({ apiBase = '', pageUrl = '' }: { apiBase?: string;
             <div className="space-y-3">
               <p className="text-xs font-semibold uppercase tracking-[0.3em] text-emerald-200/75">Your card</p>
               <h2 ref={heading} tabIndex={-1} className="text-2xl font-semibold leading-snug text-emerald-50 outline-none sm:text-3xl">
-                Here are your answers.
+                {read.headline}
               </h2>
             </div>
-            <div className="space-y-3 rounded-2xl border bg-black/60 p-5 backdrop-blur-sm" style={{ borderColor: glow }}>
-              {cardLines(walk).map((l) => (
-                <p key={l.label} className="text-base leading-relaxed text-emerald-50">
-                  <span className="block text-xs uppercase tracking-[0.2em] text-emerald-200/75">{l.label}</span>
-                  {l.text}
-                </p>
-              ))}
-            </div>
 
-            {saving !== 'saved' ? (
-              <div className="space-y-3">
-                <button type="button" onClick={keep} disabled={saving === 'saving'} className={go_on}>
-                  {saving === 'saving' ? 'Saving your card…' : 'Save my card'}
-                </button>
-                <p className="text-sm leading-relaxed text-emerald-100/75">
-                  I’ll save your card to a private link. You can open that link without an account. I only see your card if you send it to me.
-                </p>
-                {saving === 'failed' && (
-                  <p role="status" className="text-sm leading-relaxed text-amber-100">
-                    Your card failed to save just now.{' '}
-                    <button type="button" onClick={copy} className="underline underline-offset-4">
-                      {copied ? 'Copied' : 'Copy your answers'}
-                    </button>
-                    , then book a session below.
-                  </p>
-                )}
-              </div>
-            ) : (
-              <div className="space-y-2" role="status">
-                <p className="text-base text-emerald-50">Your card is saved.</p>
-                <p className="text-sm leading-relaxed text-emerald-100/80">
-                  Open this private link on any device to see your card again: <span className="break-all text-amber-100">{link}</span>
-                </p>
+            {read.readings.length > 0 && (
+              <div className="grid grid-cols-2 gap-3">
+                {read.readings.map((r) => {
+                  const t = tone(r.channel)
+                  return (
+                    <div key={r.name} className="rounded-2xl border bg-black/55 p-4 backdrop-blur-sm" style={{ borderColor: `${t.gem}88` }}>
+                      <p className="text-sm capitalize" style={{ color: t.gem }}>
+                        <span aria-hidden="true">{t.sigil} </span>
+                        {r.name}
+                      </p>
+                      <p className="mt-1 text-3xl font-semibold tabular-nums text-emerald-50">
+                        <span className="text-emerald-100/50">{r.before}</span>
+                        <span className="sr-only"> to </span>
+                        <span aria-hidden="true" className="px-2 text-xl text-emerald-100/50">›</span>
+                        {r.after}
+                      </p>
+                      <div aria-hidden="true" className="relative mt-3 h-2 rounded-full bg-white/10">
+                        <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${r.after * 10}%`, background: t.gem }} />
+                        <div className="absolute inset-y-[-3px] w-0.5 bg-white/60" style={{ left: `calc(${r.before * 10}% - 1px)` }} />
+                      </div>
+                    </div>
+                  )
+                })}
               </div>
             )}
 
-            <div className="space-y-4 rounded-2xl border border-emerald-200/20 bg-black/50 p-5 backdrop-blur-sm">
-              <h3 className="text-xl font-semibold text-emerald-50">Book an hour with me about your card</h3>
+            {(read.insight.length > 0 || read.step) && (
+              <div className="space-y-3 text-lg leading-relaxed text-emerald-50">
+                {read.insight.map((line) => (
+                  <p key={line}>{line}</p>
+                ))}
+                {read.step && <p className="text-base text-emerald-100/85">{read.step}</p>}
+              </div>
+            )}
+
+            <div className="space-y-4 rounded-2xl border bg-black/55 p-5 backdrop-blur-sm" style={{ borderColor: glow }}>
+              <h3 className="text-xl font-semibold text-emerald-50">Bring this card to a session with me.</h3>
               <p className="text-base leading-relaxed text-emerald-100/85">
-                We start our session from your answers. Every session is one hour. You pick the price that works for you. I’m working toward 100 hours of coaching. Your session counts as one of them.
+                We start from what you found here and take it further. You pick the price. Your hour counts toward my 100 hours of coaching.
               </p>
-              {saving === 'saved' && (
+              {saving === 'saved' ? (
                 <label className="flex min-h-11 items-start gap-3 text-base text-emerald-50">
                   <input type="checkbox" className="mt-1 h-5 w-5" checked={share} onChange={(e) => setShare(e.target.checked)} />
                   <span>Send my card to Wendell with my booking.</span>
                 </label>
+              ) : (
+                <div className="space-y-2">
+                  <button type="button" onClick={keep} disabled={saving === 'saving'} className={go_on}>
+                    {saving === 'saving' ? 'Saving your card…' : 'Save my card'}
+                  </button>
+                  <p className="text-sm leading-relaxed text-emerald-100/75">Save it first if you want to send it to me with your booking. Only you have the link.</p>
+                  {saving === 'failed' && (
+                    <p role="status" className="text-sm leading-relaxed text-amber-100">
+                      Your card failed to save just now.{' '}
+                      <button type="button" onClick={copy} className="underline underline-offset-4">
+                        {copied ? 'Copied' : 'Copy your answers'}
+                      </button>{' '}
+                      instead, and bring them to your session.
+                    </p>
+                  )}
+                </div>
               )}
               <div className="grid grid-cols-2 gap-3">
                 {CAMPAIGN_TIERS.map((t) => (
@@ -659,9 +688,33 @@ export function CampaignWalk({ apiBase = '', pageUrl = '' }: { apiBase?: string;
                 ))}
               </div>
             </div>
-            <p className="text-sm leading-relaxed text-emerald-100/75">
-              You can book later. Your private link keeps your card until then.
-            </p>
+
+            {playing && (
+              <div className="space-y-2">
+                <button type="button" onClick={another} disabled={saving === 'saving'} className={chip(false)}>
+                  {saving === 'saved' ? 'Walk another move' : 'Save this card and walk another move'}
+                </button>
+                <p className="text-sm leading-relaxed text-emerald-100/75">Each move gets its own card, so you keep this one.</p>
+              </div>
+            )}
+
+            {saving === 'saved' && (
+              <p role="status" className="text-sm leading-relaxed text-emerald-100/80">
+                Your card is saved. Open this private link on any device to see it again: <span className="break-all text-amber-100">{link}</span>
+              </p>
+            )}
+
+            <details className="rounded-2xl border border-emerald-200/20 bg-black/45 px-4 py-3 backdrop-blur-sm">
+              <summary className="min-h-11 cursor-pointer py-2 text-base text-emerald-50">See all my answers</summary>
+              <div className="mt-2 space-y-3 pb-2">
+                {cardLines(walk).map((l) => (
+                  <p key={l.label} className="text-base leading-relaxed text-emerald-50">
+                    <span className="block text-xs uppercase tracking-[0.2em] text-emerald-200/75">{l.label}</span>
+                    {l.text}
+                  </p>
+                ))}
+              </div>
+            </details>
           </div>
         )}
 

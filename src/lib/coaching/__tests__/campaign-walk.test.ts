@@ -5,6 +5,7 @@ import {
   EMPTY_CAMPAIGN_WALK,
   bookingHref,
   cardLines,
+  cardRead,
   cardLink,
   cardSheet,
   CHANNELS,
@@ -173,6 +174,58 @@ describe('the card', () => {
   it('reads back only what was answered', () => {
     const labels = cardLines(walk({ goal: 'alive' })).map((l) => l.label)
     expect(labels).toEqual(['My goal', 'Feelings that come up'])
+  })
+})
+
+describe('the face of the card', () => {
+  // Wendell's own run on Dec 15: fear about showing up imperfectly, the step through, anxiety 8 to 3, excitement 2 to 8.
+  const his = walk({
+    goal: 'build',
+    felt: [{ channel: 'anger', altitude: 'dissatisfied' }, { channel: 'joy', altitude: 'dissatisfied' }, { channel: 'fear', altitude: 'dissatisfied' }],
+    want: 'fear',
+    reservations: ['I’m not ready'],
+    move: 'metal_transcend',
+    before: { hard: 8, good: 2 },
+    named: 'Showing up imperfectly',
+    turned: 'Taking a class',
+    act: 'Google classes to take',
+    after: { hard: 3, good: 8 },
+  })
+
+  it('leads with what happened, the two readings, an insight in the visitor’s words and their step', () => {
+    const r = cardRead(his)
+    expect(r.headline).toBe('You turned anxiety into excitement.')
+    expect(r.readings).toEqual([
+      { channel: 'fear', name: 'anxiety', before: 8, after: 3 },
+      { channel: 'fear', name: 'excitement', before: 2, after: 8 },
+    ])
+    expect(r.insight).toEqual([
+      'Your fear was doing its job. It found the risk in “Showing up imperfectly”.',
+      'When you looked at it again, you found “Taking a class”.',
+    ])
+    expect(r.step).toBe('The small step you picked is “Google classes to take”.')
+  })
+
+  it('says only what moved, and says so plainly when nothing did', () => {
+    expect(cardRead({ ...his, after: { hard: 4, good: 2 } }).headline).toBe('Your anxiety eased.')
+    expect(cardRead({ ...his, after: { hard: 8, good: 5 } }).headline).toBe('Your excitement grew.')
+    const still = cardRead({ ...his, after: { hard: 8, good: 2 } })
+    expect(still.headline).toBe('Your anxiety held steady this time.')
+    expect(still.insight.at(-1)).toBe('Nothing moved this time. That tells us where to start our session.')
+  })
+
+  it('names the other side for a move between two feelings', () => {
+    const r = cardRead(walk({ move: 'wood_fire', named: 'A studio of my own', turned: 'The lease', before: { hard: 6, good: 3 }, after: { hard: 2, good: 6 } }))
+    expect(r.headline).toBe('You turned craving into triumph.')
+    expect(r.insight[1]).toBe('When you looked at it from the anger side, you found “The lease”.')
+  })
+
+  it('still reads well with no move or no numbers', () => {
+    expect(cardRead(walk({ felt: [{ channel: 'sadness', altitude: 'dissatisfied' }], move: 'not-today' })).insight[0]).toBe(
+      'When you think about your goal, you feel despair.',
+    )
+    expect(cardRead(walk({ move: 'metal_transcend' })).headline).toBe('You did one move, Step Through.')
+    expect(cardRead(walk({ move: 'metal_transcend' })).readings).toEqual([])
   })
 })
 
