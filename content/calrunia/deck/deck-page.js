@@ -306,7 +306,7 @@ addEventListener("pointerup", (e) => {
   // the boat's deck sits lower than the pier: try it first, then the pier and the plank
   for (const y of [BOAT_Y, RET_Y, PIER.y]) { const p = new THREE.Vector3(); if (ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), p) && where(p.x, p.z) && (y === PIER.y || where(p.x, p.z) === "boat" || where(p.x, p.z) === "return-boat")) { goTo(p); return; } }
 });
-addEventListener("resize", () => { renderer.setSize(innerWidth, innerHeight, false); composer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+addEventListener("resize", () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 
 // ---- how the deck is built (?build=1): each part appears in turn, with its name and source -------------------------------
 const cap = el("div", "dk-build"); cap.hidden = !BUILD; rootEl.appendChild(cap);
@@ -323,15 +323,16 @@ showBuild();
 if (BUILD) { const tick = setInterval(() => { if (buildStep >= PARTS.length) return clearInterval(tick); buildStep++; showBuild(); }, 1400); }
 
 // ---- render ------------------------------------------------------------------------------------------------------------
-const composer = new EffectComposer(renderer);
-composer.setPixelRatio(PR);
-composer.addPass(new RenderPass(scene, camera));
-composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth * PR, innerHeight * PR), 0.32, 0.4, 0.92));
-composer.addPass(new OutputPass());
-const clock = new THREE.Clock();
+// Directed Lighting (MIT, pinned in the build's import map) replaces the hand-built composer: it owns sky, sun shadows,
+// reflections and post, and drives the deck's existing shadow-casting sun. ?dl-debug=1 exposes __directedLighting; B toggles it.
+const rig = createDirectedLighting(renderer, scene, camera, { debug: new URLSearchParams(location.search).has("dl-debug") });
+addEventListener("keydown", (e) => { if (e.code === "KeyB") rig.setEnabled(!rig.enabled); });
+window.__directedLighting = rig;
+const timer = new THREE.Timer();
 let returnHint = "";
 function frame() {
-  const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+  timer.update();
+  const dt = Math.min(timer.getDelta(), 0.05), t = timer.getElapsed();
   // the boat casts off once the captain is back on the pier, and sails with the crate for seven seconds
   if (live.sending != null && !(live.sending === 0 && (aboard() || player.path.length))) { live.sending = Math.min(1, live.sending + dt / 7); if (live.sending >= 1) { live.sending = null; say(new THREE.Vector3(BERTH.x, -0.4, BERTH.z), null, "The boat is out in the fog. The tide has turned, and the studio boats are free."); } }
   if (live.ret && live.ret.come > 0 && !live.ret.leaving) live.ret.come = Math.max(0, live.ret.come - dt / 7);
@@ -356,7 +357,7 @@ function frame() {
   camera.position.lerp(eye, BUILD || page.frames === 0 ? 1 : 0.08);
   camera.lookAt(focus);
   if (anchor) { const p = toScreen(anchor); const w = bubble.offsetWidth, h = bubble.offsetHeight; bubble.style.transform = "translate(" + Math.round(Math.max(8, Math.min(innerWidth - w - 8, p.x - w / 2))) + "px," + Math.round(Math.max(8, Math.min(innerHeight - h - 90, p.y - h - 12))) + "px)"; }
-  composer.render();
+  rig.update(dt); rig.render();
   page.frames++; if (page.frames > 2) page.ready = true;
   requestAnimationFrame(frame);
 }
