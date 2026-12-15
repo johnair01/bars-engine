@@ -1,0 +1,14 @@
+{
+ "iter": 3,
+ "tris": 852,
+ "verts": 1464,
+ "edge_precision_4px": 0.757,
+ "edge_recall_4px": 0.226,
+ "dark_iou_low_arch_L": 0.858,
+ "dark_iou_low_arch_C": 0.654,
+ "dark_iou_low_arch_R": 0.819,
+ "dark_iou_up_arch_L": 0.896,
+ "dark_iou_up_window_C": 0.493,
+ "dark_iou_up_arch_R": 0.915,
+ "whole_frame_mean_abs_lum_diff": 53.7
+}
