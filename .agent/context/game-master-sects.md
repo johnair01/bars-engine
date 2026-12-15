@@ -34,13 +34,13 @@ export const FACE_TRIGRAM_PREFERENCE: Record<string, string> = {
 
 ## Serving a Game Master
 
-**Serving** = the player has chosen that face as their developmental lens. Quests drawn from the I Ching should align with that sect's mission — e.g. Shaman-aligned quests emphasize belonging/ritual; Architect-aligned quests emphasize strategy/structure.
+**Serving** = the player has chosen that face as their developmental lens within their current sect. Quests drawn from the I Ching should align with that Elder's mission — e.g. Shaman-aligned quests emphasize belonging/ritual; Architect-aligned quests emphasize strategy/structure.
 
 ## Domain Constraint
 
 Faces must not leave their domains except with counsel from the Sage. When a face would act outside its domain, route to the Sage; the Sage may run as the appropriate face (mask) or delegate. See [.specify/specs/game-master-face-moves/spec.md](../../.specify/specs/game-master-face-moves/spec.md).
 
-**Alignment implication**: When scoring hexagrams for alignment, add +1 to sect score if the hexagram's upper or lower trigram matches FACE_TRIGRAM_PREFERENCE[active_face].
+**Alignment implication**: When scoring hexagrams for alignment, add +1 to the existing alignment score if the hexagram's upper or lower trigram matches FACE_TRIGRAM_PREFERENCE[active_face].
 
 ## Architect Game Master: Sys-Admin Teacher
 
