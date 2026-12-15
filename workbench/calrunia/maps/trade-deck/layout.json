@@ -1,0 +1,22 @@
+{
+  "id": "trade-deck",
+  "name": "The money pier and boat",
+  "games": ["calrunia"],
+  "note": "Derived from content/calrunia/deck (kit.js, deck-page.js, parts/pier.js, parts/return.js, parts/studio.js, parts/lectern.js, parts/bell.js, parts/tidepost.js). The pier runs z=+11 (near the walker) to z=-12 over the sea; the money boat berths at x=3.85, z=-2 and the return boat at x=-3.85, z=2 (pier.js BERTH, return.js RET). Studio boats moor at x=9.4+i*1.6, z=-0.5-i*3.4. lectern, bell, tidepost and crate marker positions are approximate: the parts place their meshes procedurally. Frame: +x east, +z south (toward the deck camera), metres, rot degrees; yaw 180 looks north along the pier.",
+  "frame": { "units": "metres", "x": "east", "z": "south", "up": "y", "rot": "degrees" },
+  "bounds": { "min": [-20, -18], "max": [22, 14] },
+  "spawn": { "at": [0, 8.5], "yaw": 180 },
+  "pieces": [
+    { "id": "pier", "kind": "calrunia:pier", "at": [0, -0.5], "rot": 0 },
+    { "id": "money_boat", "kind": "calrunia:boat", "at": [3.85, -2], "rot": 0 },
+    { "id": "return_boat", "kind": "calrunia:return_boat", "at": [-3.85, 2], "rot": 0 },
+    { "id": "studio_boat_1", "kind": "calrunia:studio_boat", "at": [9.4, -0.5], "rot": 0 },
+    { "id": "studio_boat_2", "kind": "calrunia:studio_boat", "at": [11.0, -3.9], "rot": 0 },
+    { "id": "studio_boat_3", "kind": "calrunia:studio_boat", "at": [12.6, -7.3], "rot": 0 },
+    { "id": "trade_crate", "kind": "calrunia:crate", "at": [4.6, -2.6], "rot": 0, "y": 3.5 },
+    { "id": "boat_spirit", "kind": "calrunia:spirit", "at": [4.6, -3.35], "rot": 0, "y": 3.5 },
+    { "id": "lectern", "kind": "calrunia:lectern", "at": [-0.9, 7.5], "rot": 0, "y": 1 },
+    { "id": "crew_bell", "kind": "calrunia:bell", "at": [1.15, -5.6], "rot": 0, "y": 1 },
+    { "id": "tidepost", "kind": "calrunia:tidepost", "at": [-1.2, 10.2], "rot": 0, "y": 1 }
+  ]
+}

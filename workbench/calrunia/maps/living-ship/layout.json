@@ -1,0 +1,20 @@
+{
+  "id": "living-ship",
+  "name": "The living ship, inside",
+  "games": ["calrunia"],
+  "note": "Derived from content/calrunia/arrive/living-ship.js: the ribbed chamber sits at the origin with the round door at z=ZW=4.5; the island is centred at IC=(0,-21) with radius IR between 8 m and 13.5 m (ship-world.js ISLAND); the den is at IC+(2.8,-2.4); the bud and grown chambers sit on the island rim, so their positions below use a mid-range IR of about 10.75 m and are approximate. The bridge of stones runs from the door to the island. Frame: +x east, +z south (toward the chamber start), metres, rot degrees.",
+  "frame": { "units": "metres", "x": "east", "z": "south", "up": "y", "rot": "degrees" },
+  "bounds": { "min": [-16, -36], "max": [16, 8] },
+  "spawn": { "at": [0, 0.5], "yaw": 0 },
+  "pieces": [
+    { "id": "chamber", "kind": "calrunia:chamber", "at": [0, 0.5], "rot": 0 },
+    { "id": "round_door", "kind": "calrunia:door", "at": [0, 5.7], "rot": 0 },
+    { "id": "island", "kind": "calrunia:island", "at": [0, -21], "rot": 0 },
+    { "id": "den", "kind": "calrunia:den", "at": [2.8, -23.4], "rot": -0.35, "y": 2 },
+    { "id": "garden", "kind": "calrunia:garden", "at": [-2, -19], "rot": 0, "y": 2 },
+    { "id": "bud", "kind": "calrunia:bud", "at": [2.2, -29.3], "rot": 0, "y": 2 },
+    { "id": "chamber_rim_1", "kind": "calrunia:chamber_room", "at": [5.53, -27.59], "rot": 0, "y": 2 },
+    { "id": "chamber_rim_2", "kind": "calrunia:chamber_room", "at": [8.6, -21], "rot": 0, "y": 2 },
+    { "id": "chamber_rim_3", "kind": "calrunia:chamber_room", "at": [5.53, -14.41], "rot": 0, "y": 2 }
+  ]
+}

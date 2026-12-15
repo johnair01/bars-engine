@@ -1,25 +1,22 @@
 // The trade deck's kit: renderer, scene, camera and the small helpers every part draws with. Taken from the living ship
 // Still B's own scene (Six-faces-council council/callsheets/stills/2026-10-25-ship-v1/make/still-b-scene.js, lines 10-36),
 // changed only to fill the window and to let each part build into its own group (`into`), so a part can be lifted out
-// whole and reused. three.js 0.160 as in the Between and /calrunia/arrive.
-import * as THREE from "three";
+// whole and reused. three.js 0.187 WebGPU renderer (WebGPU starter stack migration, 2026-12-15); Directed Lighting owns
+// the sky, shadows, reflections and post, and WebGPURenderer falls back to its WebGL2 backend where WebGPU is missing.
+import * as THREE from "three/webgpu";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { createDirectedLighting } from "directed-lighting";
 
 const canvas = document.getElementById("deck-scene");
 const PR = 0.5; // half-res pixels, upscaled crisp, as Still B
 let seed = 11;
 const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const R = (a, b) => a + (b - a) * rnd();
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: true });
+const renderer = new THREE.WebGPURenderer({ canvas, antialias: false });
 renderer.setPixelRatio(PR);
 renderer.setSize(innerWidth, innerHeight, false);
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true;
+await renderer.init(); // WebGPU is async; directed-lighting sets tone mapping and exposure (kit option "node")
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xd9a9b8, 14, 95);
 const camera = new THREE.PerspectiveCamera(56, innerWidth / innerHeight, 0.1, 3000);
