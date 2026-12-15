@@ -99,12 +99,26 @@ The cloud browser could not keep a WebGPU device, so run this check by hand in a
    console shows no errors.
 3. On the deck and living ship, confirm `window.__directedLighting` is set and the `B` key toggles the lighting rig.
 
+Result on 2026-12-15: run in headed Chromium 160 (`Google Chrome for Testing 160.0.8195.19`) under Xvfb with the
+bundled SwiftShader Vulkan adapter (`vendor: google`, `architecture: swiftshader`), so this is a software adapter,
+not a hardware GPU.
+
+- Deck (`?dl-debug=1`): rendered on `WebGPURenderer` / `WebGPUBackend` (`isWebGPUBackend: true`), 16 frames, 11
+  parts; one `webgpu` canvas context, 544 submits. `window.__directedLighting` was present and enabled; `B` toggled
+  `enabled` true, false, true. One console error: `404` for `/favicon.ico`.
+- Living ship (`?demo=1`): rendered on `WebGPURenderer` / `WebGPUBackend` (`isWebGPUBackend: true`), 17 frames,
+  status `demo`; one `webgpu` canvas context, 576 submits. `window.__directedLighting` was present and enabled; `B`
+  toggled `enabled` true, false, true. No console errors.
+- Ocean: one `webgpu` canvas context, 5 submits; waves, island, barge and buoy rendered. No console errors. This
+  page has no `window.__directedLighting`. Its hidden status node still reads "Preparing wave field…"
+  (`statusVisible: false`).
+
+The earlier Chromium check with `navigator.gpu` hidden ran the same three pages on their WebGL2 fallback (deck: 11
+parts, 49 frames; living ship: 33 frames; ocean rendered) with no console errors.
+
 ## Not checked
 
-- Browser check ran in Chromium with `navigator.gpu` hidden so the pages used their WebGL2 fallback: the deck
-  (all 11 parts, 49 frames), living ship (`?demo=1`, 33 frames) and ocean page rendered with no console errors. The
-  cloud browser's WebGPU device dropped even on a minimal raw WebGPU clear page, so the WebGPU backend path was not
-  visually verified.
+- The WebGPU check ran on SwiftShader, a software adapter; no hardware GPU was available in this VM.
 - Sculta, Hullyeah and `tools/phone-budget/optimize.mjs` were not run here.
 - The two player GLBs remain invalid in `content/` until they are resaved.
 - `tools/webgpu-stack/setup-foundationguard.sh` was not run end-to-end after it was written; the same steps
