@@ -412,6 +412,20 @@ WA.onInit().then(async () => {
   const API = 'https://bars-engine.vercel.app';
   const TOKEN = WA.player.userRoomToken || '';
   const AUTH = TOKEN ? { 'x-wa-token': TOKEN } : {};
+  // Shared Commons account progress, independent of this map's local story flags.
+  // Read only: neither a map visit nor a banner awards exhibit completion.
+  try {
+    WA.ui.actionBar.addButton({ id: 'commons-exhibit-progress', label: 'Commons progress', callback: async () => {
+      try {
+        const r = await fetch(`${API}/api/commons/shared-exhibit`, { headers: AUTH, cache: 'no-store' });
+        if (r.status === 401) { say('commons-progress', 'Sign in to see your Commons progress.', 10000); return; }
+        if (!r.ok) throw new Error('Progress unavailable');
+        const data = await r.json();
+        const completed = data.exhibits.filter(e => e.status === 'completed');
+        say('commons-progress', completed.length ? completed.map(e => e.title).join(' · ') : 'No shared exhibits completed yet.', 12000);
+      } catch { say('commons-progress', 'Commons progress is unavailable. Try again.', 10000); }
+    } });
+  } catch { /* older clients keep their existing path */ }
   const MET_YUN = 'fh_met_yun', ACCEPTED = 'ebq_accepted';
   const saveW = (k, v) => WA.player.state.saveVariable(k, v, { persist: true, public: false, scope: 'world' });
   const giverTaken = () => Object.values(GIVERS).some((g) => g.offers.some(taken));
