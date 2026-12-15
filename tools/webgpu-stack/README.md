@@ -89,6 +89,16 @@ output hashes to `out/webgpu-stack/receipts/<name>.json`.
 - `webgpu_stack_list_maps` / `webgpu_stack_read_map`: the derived Calrunia Workbench maps.
 - `webgpu_stack_asset_plan`: the asset pipeline command plan for one Sculta script.
 
+## Manual WebGPU check
+
+The cloud browser could not keep a WebGPU device, so run this check by hand in a browser with WebGPU:
+
+1. Rebuild the pages, serve `public/`, and open `/calrunia/deck/?dl-debug=1`, `/calrunia/arrive/?demo=1` and
+   `/calrunia/ocean.html` with `navigator.gpu` available.
+2. In DevTools, confirm `await navigator.gpu.requestAdapter()` returns an adapter, each page renders, and the
+   console shows no errors.
+3. On the deck and living ship, confirm `window.__directedLighting` is set and the `B` key toggles the lighting rig.
+
 ## Not checked
 
 - Browser check ran in Chromium with `navigator.gpu` hidden so the pages used their WebGL2 fallback: the deck
