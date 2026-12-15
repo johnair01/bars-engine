@@ -40,13 +40,14 @@ export const LIVE_TYPES: Record<string, string> = {
   webp: 'image/webp',
   gif: 'image/gif',
   glb: 'model/gltf-binary',
+  bbmodel: 'application/json',
   wasm: 'application/wasm',
   mp3: 'audio/mpeg',
   ogg: 'audio/ogg',
   wav: 'audio/wav',
 }
 
-const TEXT_EXT = new Set(['html', 'js', 'mjs', 'css', 'json', 'tmj', 'tsj', 'md', 'txt', 'svg'])
+const TEXT_EXT = new Set(['html', 'js', 'mjs', 'css', 'json', 'tmj', 'tsj', 'md', 'txt', 'svg', 'bbmodel'])
 
 /** A kit also holds what builds the game: scripts and data files that are never served, so they are safe to keep. */
 export const KIT_TYPES: Record<string, string> = {

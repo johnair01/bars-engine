@@ -75,6 +75,7 @@ import { ATLAS_IDS_MAX } from '@/lib/board/ontology-seal'
 import { callSpriteTool, SPRITE_TOOLS } from '@/lib/wa/sprite-tools'
 import { callFoundryTool, FOUNDRY_TOOLS } from '@/lib/mcp/foundry-tools'
 import { callFoundryFileTool, FOUNDRY_FILE_TOOLS } from '@/lib/mcp/foundry-file-tools'
+import { callBlockbenchTool, BLOCKBENCH_TOOLS } from '@/lib/mcp/blockbench-tools'
 import { ASSET_FOUNDRY_TOOLS, callAssetFoundryTool, resolveAssetAnswer } from '@/lib/mcp/asset-foundry-tools'
 import { LEDGER_MCP_TOOLS, callLedgerMcpTool } from '@/lib/mcp/ledger-tools'
 
@@ -1263,6 +1264,7 @@ const TOOLS = [
   ...FOUNDRY_TOOLS,
   ...FOUNDRY_FILE_TOOLS,
   ...ASSET_FOUNDRY_TOOLS,
+  ...BLOCKBENCH_TOOLS,
   ...LEDGER_MCP_TOOLS,
 ]
 
@@ -2214,6 +2216,8 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name.startsWith('ledger_')) return (await callLedgerMcpTool(name, args, who.via === 'council-token')) ?? bad(`unknown tool: ${name}`)
   if (name === 'list_assets' || name === 'resolve_asset' || name === 'register_asset' || name === 'instantiate_environment')
     return (await callAssetFoundryTool(name, args, authorStamp(who, byOf(args)))) ?? bad(`unknown tool: ${name}`)
+  if (name === 'blockbench_check' || name === 'blockbench_register')
+    return (await callBlockbenchTool(name, args, authorStamp(who, byOf(args)))) ?? bad(`unknown tool: ${name}`)
   if (name.startsWith('foundry_file_')) return (await callFoundryFileTool(name, args)) ?? bad(`unknown tool: ${name}`)
   if (name.startsWith('greybox_')) return (await callFoundryTool(name, args)) ?? bad(`unknown tool: ${name}`)
   if (name === 'put_live_files') return putLiveFiles(args)
