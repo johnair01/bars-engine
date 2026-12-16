@@ -49,7 +49,7 @@ export const READ_ONLY_TOOLS: readonly string[] = [
   'mechanic_eval', 'faces_lens', 'shaman_intake', 'read_live_file', 'list_live_files', 'read_kit_file', 'list_kit_files', 'list_books', 'book_quests', 'book_manifest', 'book_read',
   'whoami', 'resolve_reference', 'show_look', 'get_bar_cultivation_contract', 'list_applicable_bar_moves', 'get_cultivation_fixture', 'list_sprite_parts',
   'read_sprite_part', 'compose_sprite', 'ticket_check', 'inheritance_check', 'read_ticket', 'graph_neighbors', 'frontier', 'bar_charge_dry_run',
-  'look_record_dry_run', 'extract_aesthetic_bar',
+  'look_record_dry_run', 'extract_aesthetic_bar', 'play_read',
   'greybox_audit', 'greybox_insert', 'greybox_recognize', 'greybox_transform', 'foundry_file_read', 'list_assets', 'resolve_asset', 'ledger_visitor_view',
   'lane_availability', 'chatgpt_context', 'claude_team_context',
   'ledger_catalog', 'ledger_state',
@@ -77,6 +77,15 @@ function signingKey(): string {
 }
 
 export const oauthConfigured = () => signingKey() !== ''
+
+/** Private player state must not rely on a signing key shared with Council workers. */
+export function privatePlayAuthConfigured(): boolean {
+  const menu = process.env.COUNCIL_MENU_TOKEN
+  const oauth = process.env.MCP_OAUTH_SECRET
+  const session = process.env.PLAYER_SESSION_SECRET || oauth
+  return Boolean(oauth && oauth.length >= 32 && oauth !== menu && session && session.length >= 32 && session !== menu)
+}
+
 
 const now = () => Math.floor(Date.now() / 1000)
 

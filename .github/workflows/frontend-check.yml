@@ -12,10 +12,11 @@ on:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    # PostgreSQL 16 is preinstalled on this runner; avoid Docker Hub availability/rate limits.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      # prisma validate requires DATABASE_URL; does not need a running Postgres
+      # Disposable runner-local PostgreSQL; never production.
       DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci?schema=public
     steps:
       - uses: actions/checkout@v4
@@ -25,11 +26,33 @@ jobs:
           node-version: '22'
           cache: npm
 
+      - name: Start disposable runner-local PostgreSQL 16
+        run: |
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -c "CREATE ROLE ci LOGIN PASSWORD 'ci'" -c 'CREATE DATABASE ci OWNER ci'
+          version=$(psql 'postgresql://ci:ci@127.0.0.1:5432/ci' -XAt -v ON_ERROR_STOP=1 -c 'SHOW server_version_num')
+          test "$((version / 10000))" -eq 16
+
       - name: Install
         run: npm ci
 
       - name: Check (generate + verify + lint + tsc)
         run: npm run check
+
+      - name: Native private BAR OAuth replay and inheritance boundaries
+        run: npx vitest run src/lib/cultivation/chat/__tests__ src/lib/work/__tests__/inheritance-boundary.test.ts src/lib/work/__tests__/inheritance-gate.test.ts --exclude '**/postgres.test.ts'
+
+      # Local-first baseline: the historical migration chain cannot build an empty DB.
+      - name: Native private BAR PostgreSQL qualification
+        env:
+          BARS_PRIVATE_CHAT_DB_TEST: '1'
+        run: |
+          set -o pipefail
+          npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script | psql 'postgresql://ci:ci@127.0.0.1:5432/ci' -v ON_ERROR_STOP=1 -q
+          npx vitest run src/lib/cultivation/chat/__tests__/postgres.test.ts
+
+      - name: Council award and graph compatibility
+        run: npx vitest run src/app/api/mcp/__tests__/award.test.ts src/lib/board/__tests__/award.test.ts src/lib/board/__tests__/edges.test.ts src/lib/board/__tests__/charge.test.ts
 
       - name: Council Board API saves
         run: npx vitest run src/app/api/board/saves/__tests__/route.test.ts src/app/api/board/saves/__tests__/route-post.test.ts
