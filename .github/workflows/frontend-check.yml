@@ -14,8 +14,22 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
-      # prisma validate requires DATABASE_URL; does not need a running Postgres
+      # Disposable runner-local PostgreSQL; never production.
       DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci?schema=public
     steps:
       - uses: actions/checkout@v4
@@ -30,6 +44,18 @@ jobs:
 
       - name: Check (generate + verify + lint + tsc)
         run: npm run check
+
+      - name: Native private BAR OAuth replay and inheritance boundaries
+        run: npx vitest run src/lib/cultivation/chat/__tests__ src/lib/work/__tests__/inheritance-boundary.test.ts src/lib/work/__tests__/inheritance-gate.test.ts --exclude '**/postgres.test.ts'
+
+      # Local-first baseline: the historical migration chain cannot build an empty DB.
+      - name: Native private BAR PostgreSQL qualification
+        env:
+          BARS_PRIVATE_CHAT_DB_TEST: '1'
+        run: |
+          set -o pipefail
+          npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script | psql 'postgresql://ci:ci@127.0.0.1:5432/ci' -v ON_ERROR_STOP=1 -q
+          npx vitest run src/lib/cultivation/chat/__tests__/postgres.test.ts
 
       - name: Council Board API saves
         run: npx vitest run src/app/api/board/saves/__tests__/route.test.ts src/app/api/board/saves/__tests__/route-post.test.ts

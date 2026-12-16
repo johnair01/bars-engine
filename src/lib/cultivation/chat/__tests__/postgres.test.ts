@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
-import { playReadStored, playSayStored } from '../store'
+import { playReadStored, playSayStored, recordPlayReading } from '../store'
 import { readNativeRound } from '../native-bar'
 
 // Explicit local-only qualification. Never connect this test to production or to a pooled remote URL.
@@ -33,6 +33,37 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('private play wit
       expect(await a.vibulon.count({where:{ownerId:ids[0],originId:row!.id,originSource:'bar_mint'}})).toBe(1)
       expect((await playReadStored(b,ids[1],game)).digest).toBe(seed.digest)
       expect(await a.customBar.count({where:{creatorId:{in:ids}}})).toBe(1)
+
+      // Switch clients after every move. No transcript is supplied to the successor.
+      const ratings={wood:0,earth:1,fire:2,water:3,metal:4}
+      const before={satisfied:ratings,dissatisfied:ratings}
+      let answer=await playReadStored(a,ids[0],game)
+      answer=await recordPlayReading(b,ids[0],game,answer.digest,'before',before)
+      expect(answer.refused).toBeUndefined()
+      for (const [i,say] of ['q2: peace','q4: frustrated','fire_earth','1: noticed progress','1'].entries()) {
+        const client=i%2===0?a:b
+        const recovered=await playReadStored(client,ids[0],game)
+        expect(recovered.digest).toBe(answer.digest)
+        answer=await playSayStored(client,ids[0],game,say,recovered.digest)
+        expect(answer.refused).toBeUndefined()
+      }
+      expect(answer.phase).toBe('refined')
+      const after={satisfied:{...ratings,earth:2},dissatisfied:{...ratings,fire:1}}
+      answer=await recordPlayReading(a,ids[0],game,answer.digest,'after',after)
+      expect(answer.refused).toBeUndefined()
+      const completed=await playReadStored(b,ids[0],game)
+      expect(completed.digest).toBe(answer.digest)
+      expect(completed.recorded?.before).toEqual(before)
+      expect(completed.recorded?.after).toEqual(after)
+      expect(completed.barId).toBe(row!.id)
+      expect(await a.vibulon.count({where:{ownerId:ids[0],originSource:'bar_mint'}})).toBe(1)
+      expect((await playReadStored(b,ids[1],game)).recorded).toBeUndefined()
+      const raw=await a.customBar.findUniqueOrThrow({where:{id:row!.id}})
+      expect(raw.visibility).toBe('private')
+      expect(raw.inputs).not.toContain('noticed progress')
+      expect(raw.inputs).not.toContain('synthetic')
+      expect(await a.vibulonMark.count({where:{playerId:ids[0],originId:row!.id,originSource:'bar_mint',act:'minted'}})).toBe(1)
+      expect(await a.vibulonEvent.count({where:{playerId:ids[0],source:'bar_mint'}})).toBe(1)
     } finally {
       await a.vibulonMark.deleteMany({where:{playerId:{in:ids}}})
       await a.vibulonEvent.deleteMany({where:{playerId:{in:ids}}})
@@ -43,5 +74,5 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('private play wit
       await Promise.all([a.$disconnect(),b.$disconnect()])
       vi.unstubAllEnvs()
     }
-  })
+  }, 30_000)
 })
