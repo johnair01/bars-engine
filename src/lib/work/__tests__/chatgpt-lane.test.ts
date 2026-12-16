@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { createHash } from 'node:crypto'
 import {
   CHATGPT_CAPABILITIES, chatgptLaneGrant, claimChatgptWork, checkpointChatgptWork, completeChatgptWork,
-  contextDigest, evidenceGaps, inheritChatgptContext, laneAvailability, laneSession, releaseChatgptWork, renewChatgptWork,
-  type LaneWho,
+  clientSha256, contextDigest, evidenceGaps, inheritChatgptContext, laneAvailability, laneGrant, laneOfTool, laneSession,
+  releaseChatgptWork, renewChatgptWork, type LaneWho,
 } from '../chatgpt-lane'
+import { DEFAULT_LANES, LANES, laneTokenName, lanePullRefusal, parseExplicitLanes, routeLane } from '../lanes'
 
 const CLIENT = 'chatgpt-connector-fixture'
 const ENV = { CHATGPT_LANE_PLAYER_ID: 'test-admin', CHATGPT_LANE_CLIENT_SHA256: createHash('sha256').update(CLIENT).digest('hex') }
@@ -290,5 +291,80 @@ describe('Completion', () => {
       fencingToken: c.fencingToken, now: NOW, env: ENV, evidence: { summary: 'no revision' } })
     expect(r).toMatchObject({ ok: false, status: 400, reason: 'invalid-evidence' })
     expect(tickets[0].state).toBe('claimed')
+  })
+})
+
+describe('The claude-team lane (Claude Team account, 2026-12-15)', () => {
+  const TEAM_CLIENT = 'https://claude.ai/oauth/mcp-oauth-client-metadata'
+  const TEAM_PLAYER = 'team-admin'
+  const TEAM: LaneWho = { via: 'oauth', playerId: TEAM_PLAYER, clientId: TEAM_CLIENT, scope: 'council' }
+  const TEAM_ENV = { ...ENV, CLAUDE_TEAM_LANE_PLAYER_ID: TEAM_PLAYER, CLAUDE_TEAM_LANE_CLIENT_SHA256: clientSha256(TEAM_CLIENT) }
+  const teamTicket = (over: Row = {}) => ticket({ lane: 'claude-team', lanes: ['claude-team'], ...over })
+
+  it('admits only its own allowlist, never the ChatGPT one', () => {
+    expect(laneGrant('claude-team', TEAM, TEAM_ENV)).toMatchObject({ lane: 'claude-team', claimant: 'claude-team:team-admin' })
+    expect(laneGrant('claude-team', WHO, TEAM_ENV)).toBeNull()
+    expect(laneGrant('chatgpt', TEAM, TEAM_ENV)).toBeNull()
+    expect(laneGrant('claude-team', TEAM, ENV)).toBeNull()
+    expect(laneGrant('claude-team', { ...TEAM, scope: 'council:read' }, TEAM_ENV)).toBeNull()
+    expect(laneGrant('claude-team', { via: 'council-token' }, TEAM_ENV)).toBeNull()
+  })
+
+  it('takes a list of client hashes, and one malformed entry closes the lane', () => {
+    const two = { ...TEAM_ENV, CLAUDE_TEAM_LANE_CLIENT_SHA256: `${clientSha256('cli-on-mac')}, ${clientSha256(TEAM_CLIENT)}` }
+    expect(laneGrant('claude-team', TEAM, two)).not.toBeNull()
+    expect(laneGrant('claude-team', { ...TEAM, clientId: 'cli-on-mac' }, two)).not.toBeNull()
+    expect(laneGrant('claude-team', TEAM, { ...two, CLAUDE_TEAM_LANE_CLIENT_SHA256: `${clientSha256(TEAM_CLIENT)},nothex` })).toBeNull()
+  })
+
+  it('claims, checkpoints and completes in its own lane with a receipt that names it', async () => {
+    const { db, tickets } = fakeDb([teamTicket()])
+    const c = claimOf(await claimChatgptWork(db, { lane: 'claude-team', who: TEAM, ticketId: 't1', now: NOW, env: TEAM_ENV })).claim
+    expect(c.claimant).toBe('claude-team:team-admin')
+    expect(tickets[0]).toMatchObject({ state: 'claimed', claimedBy: 'claude-team:team-admin' })
+    const fence = { lane: 'claude-team' as const, who: TEAM, ticketId: 't1', claimId: c.claimId, fencingToken: c.fencingToken, now: NOW, env: TEAM_ENV }
+    expect(await checkpointChatgptWork(db, { ...fence, summary: 'first step' })).toMatchObject({ ok: true })
+    expect(contextOf(await inheritChatgptContext(db, { lane: 'claude-team', who: TEAM, ticketId: 't1', env: TEAM_ENV })).checkpoints)
+      .toHaveLength(1)
+    const done = await completeChatgptWork(db, { ...fence, evidence: { revision: 'b0f820d', summary: 'built',
+      commands: [{ command: 'npx vitest run', exit: 0 }] } })
+    expect(done).toMatchObject({ ok: true, receipt: { lane: 'claude-team', principal: 'team-admin' } })
+  })
+
+  it('keeps the two lanes apart even for the same person', async () => {
+    const same = { ...TEAM_ENV, CLAUDE_TEAM_LANE_PLAYER_ID: 'test-admin', CLAUDE_TEAM_LANE_CLIENT_SHA256: ENV.CHATGPT_LANE_CLIENT_SHA256 }
+    const { db, tickets } = fakeDb([ticket(), teamTicket({ id: 't2' })])
+    expect(await claimChatgptWork(db, { lane: 'claude-team', who: WHO, ticketId: 't1', now: NOW, env: same }))
+      .toMatchObject({ ok: false, reason: 'not-claude-team-lane' })
+    const c = claimOf(await claimChatgptWork(db, { lane: 'claude-team', who: WHO, ticketId: 't2', now: NOW, env: same })).claim
+    expect(await renewChatgptWork(db, { who: WHO, ticketId: 't2', claimId: c.claimId, fencingToken: c.fencingToken, now: NOW, env: same }))
+      .toMatchObject({ ok: false, reason: 'not-chatgpt-lane' })
+    expect(tickets[0].state).toBe('ready')
+  })
+
+  it('is read as interactive, needs its own identity, and names its claim tool', async () => {
+    const { db } = fakeDb([], [{ lane: 'claude-team', dry: false, dryUntil: null, updatedAt: NOW }])
+    const by = Object.fromEntries((await laneAvailability(db, NOW)).lanes.map(l => [l.lane, l]))
+    expect(by['claude-team']).toMatchObject({ kind: 'interactive', requiresOwnIdentity: true, lit: true })
+    expect(by['claude-team'].note).toContain('claude_team_claim')
+    expect(laneOfTool('claude_team_claim')).toBe('claude-team')
+    expect(laneOfTool('chatgpt_claim')).toBe('chatgpt')
+    expect(laneOfTool('post_rows')).toBeNull()
+  })
+
+  it('is never pulled by a token, never routed by overflow, and taken when named', () => {
+    expect(LANES).toContain('claude-team')
+    expect(DEFAULT_LANES).not.toContain('claude-team')
+    expect(laneTokenName('claude-team')).toBe('WORK_TOKEN_CLAUDE_TEAM')
+    expect(lanePullRefusal('claude-team', 'council')).toContain('claude_team_claim')
+    expect(lanePullRefusal('claude-team', 'lane')).toContain('claude_team_claim')
+    const lit = new Set(LANES)
+    expect(routeLane(['claude'], lit, { claude: 99, freebuff: 99, deepai: 99, calrunian: 0, chatgpt: 0, 'claude-team': 0 })?.lane)
+      .not.toBe('claude-team')
+    expect(routeLane(['claude-team', 'claude'], lit, {})?.lane).toBe('claude')
+    expect(routeLane(['claude-team'], lit, {}, 20, 'build', true)).toMatchObject({ lane: 'claude-team', reason: 'order' })
+    expect(routeLane(['claude-team', 'claude'], lit, {}, 20, 'build', true)).toMatchObject({ lane: 'claude-team', reason: 'order' })
+    expect(routeLane(['claude-team', 'claude'], new Set(['claude']), {}, 20, 'build', true)).toMatchObject({ lane: 'claude' })
+    expect(parseExplicitLanes(['claude-team'])).toMatchObject({ ok: true, lanes: ['claude-team'], explicit: true })
   })
 })
