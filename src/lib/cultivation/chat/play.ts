@@ -37,6 +37,11 @@ export interface PlayMove { n: number; id: string; line: string; needs: Offer['n
 export interface PlayAnswer {
   game: string
   round: number
+  /** The native BAR identity is attached by the authenticated store, not the pure engine. */
+  barId?: string
+  /** Owner-only data, attached by the authenticated native store. */
+  recorded?: import('./native-bar').NativePayload
+  rounds?: string[]
   phase: CultivationSession['derived']['phase']
   digest: string
   moves: PlayMove[]

@@ -99,7 +99,6 @@ model Player {
   createdAt                      DateTime                    @default(now())
   spriteUrl                      String?                     @map("sprite_url")
   lastForgeTimestamp             DateTime?
-  privateChatPlays               PrivateChatPlay[]
   alchemyCheckIns                AlchemyCheckIn[]
   alchemyPlayerState             AlchemyPlayerState?
   alchemySceneEvents             AlchemySceneEvent[]
@@ -5758,18 +5757,4 @@ model GuestBar {
   @@unique([guestId, goalId, barId])
   @@index([guestId, updatedAt])
   @@map("guest_bars")
-}
-
-
-// Private chat cultivation: one encounter per authenticated player and name.
-// Never project the state into BoardSave, search indexes or public records.
-model PrivateChatPlay {
-  playerId String
-  game     String
-  digest   String
-  state    String @db.Text
-  player   Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
-
-  @@id([playerId, game])
-  @@map("private_chat_plays")
 }

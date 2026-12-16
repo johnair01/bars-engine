@@ -864,6 +864,7 @@ const TOOLS = [
       properties: {
         game: { type: 'string', description: 'The BAR\'s game name: lowercase letters, digits and dashes, e.g. `dinner`.' },
         text: { type: 'string', description: 'Optional: what the player said, in their own words.' },
+        round: { type: 'integer', description: 'Optional completed native BAR round to read back privately.', minimum: 1 },
       },
       required: ['game'],
     },
@@ -885,6 +886,17 @@ const TOOLS = [
       },
       required: ['game', 'say', 'digest'],
     },
+    annotations: { readOnlyHint: false },
+  },
+  {
+    name: 'play_record_reading',
+    title: 'Confirm my private energetic reading',
+    description: 'Save an explicit human-confirmed five-element before or after reading on the native private BAR. Never infer or fill missing ratings. Writes evidence, not a payout.',
+    inputSchema: { type: 'object', properties: {
+      game: { type: 'string' }, digest: { type: 'string' },
+      when: { type: 'string', enum: ['before', 'after'] },
+      reading: { type: 'object', description: 'satisfied and dissatisfied objects, each keyed wood, fire, earth, metal, water with integer ratings 0–5.' },
+    }, required: ['game','digest','when','reading'] },
     annotations: { readOnlyHint: false },
   },
   {
@@ -2285,14 +2297,24 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     if (typeof args.say !== 'string' || !args.say.trim()) return bad('close_say needs say: what he replies at this step')
     return ok(await closeSay(db, args.say, typeof args.date === 'string' ? args.date : undefined))
   }
-  if (name === 'play_read' || name === 'play_say') {
-    if (who.via !== 'oauth') return bad('Private play requires player OAuth; shared Council tokens cannot access player state.')
+  if (name === 'play_read' || name === 'play_say' || name === 'play_record_reading') {
+    if (who.via !== 'oauth' || who.scope !== SCOPE) return bad('Private play requires full player OAuth; shared Council and read-only board tokens cannot access player state.')
     if (!privatePlayAuthConfigured()) return bad('Private play is unavailable until independent OAuth and player-session signing are configured.')
+    if (!/^[a-fA-F0-9]{64}$/.test(process.env.MCP_PRIVATE_BAR_KEY ?? '')) return bad('Private BAR encryption is not configured.')
     const game = typeof args.game === 'string' ? args.game.trim() : ''
     const { GAME_ID } = await import('@/lib/cultivation/chat/play')
     if (!GAME_ID.test(game)) return bad('game needs a name of lowercase letters, digits and dashes, up to 48, e.g. `dinner`')
     const play = await import('@/lib/cultivation/chat/store')
-    if (name === 'play_read') return ok(await play.playReadStored(db, who.playerId, game, typeof args.text === 'string' ? args.text : undefined))
+    if (name === 'play_read') {
+      if(args.round!==undefined && (typeof args.round!=='number'||!Number.isSafeInteger(args.round)||args.round<1)) return bad('round needs a positive integer.')
+      const a=await play.playReadStored(db, who.playerId, game, typeof args.text === 'string' ? args.text : undefined, typeof args.round==='number'?args.round:undefined)
+      return {content:[text(a)],isError:!!a.refused}
+    }
+    if (name === 'play_record_reading') {
+      if (typeof args.digest !== 'string' || (args.when !== 'before' && args.when !== 'after')) return bad('Confirm digest and before/after reading stage.')
+      const a = await play.recordPlayReading(db, who.playerId, game, args.digest, args.when, args.reading)
+      return { content: [text(a)], isError: !!a.refused }
+    }
     if (typeof args.say !== 'string') return bad('play_say needs say: the number of a move play_read offered')
     if (typeof args.digest !== 'string') return bad('play_say needs digest: the state the player saw, from play_read')
     const a = await play.playSayStored(db, who.playerId, game, args.say, args.digest.trim())
@@ -2361,7 +2383,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
         return grant ? { lane: grant.lane, capabilities: L.CHATGPT_CAPABILITIES } : null
       })(),
       deployment: process.env.VERCEL_DEPLOYMENT_ID ?? null,
-      tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name) && (!['play_read', 'play_say'].includes(t.name) || (who.via === 'oauth' && privatePlayAuthConfigured()))), ...(executionGrant(who) ? BOX_TOOLS : []), ...(kaggleGrant(who) ? KAGGLE_TOOLS : [])].map((t) => t.name),
+      tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name) && (!['play_read', 'play_say', 'play_record_reading'].includes(t.name) || (who.via === 'oauth' && who.scope === SCOPE && privatePlayAuthConfigured() && /^[a-fA-F0-9]{64}$/.test(process.env.MCP_PRIVATE_BAR_KEY ?? '')))), ...(executionGrant(who) ? BOX_TOOLS : []), ...(kaggleGrant(who) ? KAGGLE_TOOLS : [])].map((t) => t.name),
       protocols: [...MODERN_VERSIONS, ...PROTOCOL_VERSIONS],
       skills: [...SERVED],
     })
@@ -2469,7 +2491,7 @@ export async function POST(req: NextRequest) {
     case 'ping': // removed in 2026-07-28; kept for older clients
       return rpcResult(id, {})
     case 'tools/list':
-      return rpcResult(id, { tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name) && (!['play_read', 'play_say'].includes(t.name) || (who.via === 'oauth' && privatePlayAuthConfigured()))), ...(executionGrant(who) ? BOX_TOOLS : []), ...(kaggleGrant(who) ? KAGGLE_TOOLS : [])], cacheScope: 'private', ttlMs: 0 })
+      return rpcResult(id, { tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name) && (!['play_read', 'play_say', 'play_record_reading'].includes(t.name) || (who.via === 'oauth' && who.scope === SCOPE && privatePlayAuthConfigured() && /^[a-fA-F0-9]{64}$/.test(process.env.MCP_PRIVATE_BAR_KEY ?? '')))), ...(executionGrant(who) ? BOX_TOOLS : []), ...(kaggleGrant(who) ? KAGGLE_TOOLS : [])], cacheScope: 'private', ttlMs: 0 })
     case 'tools/call': {
       const rawName = params.name
       const name = typeof rawName === 'string' ? rawName : ''

@@ -1,23 +1,26 @@
 import { createHash } from 'node:crypto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
+vi.mock('@/lib/vault-limits',()=>({assertCanCreatePrivateDraft:async()=>({ok:true})}))
 vi.mock('server-only', () => ({}))
 const board = vi.hoisted(() => ({ latestDoc: vi.fn(), sessionWrite: vi.fn() }))
 vi.mock('@/lib/board/store', () => ({ latestDoc: board.latestDoc }))
 vi.mock('@/lib/board/session-write', () => ({ sessionWrite: board.sessionWrite }))
-const rows = vi.hoisted(() => new Map<string, {playerId:string;game:string;digest:string;state:string}>())
-vi.mock('@/lib/db', () => ({ db: { privateChatPlay: {
-  findUnique: async ({where:{playerId_game:{playerId,game}}}: any) => rows.get(JSON.stringify([playerId,game])) ?? null,
-  createMany: async ({data:[r]}: any) => {
-    const k=JSON.stringify([r.playerId,r.game]); if(rows.has(k)) return {count:0}
-    rows.set(k,r); return {count:1}
-  },
-  updateMany: async ({where,data}: any) => {
-    const k=JSON.stringify([where.playerId,where.game]); const r=rows.get(k)
-    if(!r || r.digest!==where.digest) return {count:0}
-    rows.set(k,{...r,...data}); return {count:1}
-  },
-} } }))
+const rows = vi.hoisted(() => new Map<string, {id:string;creatorId:string;rootId:string;type:string;visibility:string;inputs:string}>())
+vi.mock('@/lib/economy/bar-mint',()=>({mintBarVibulon:vi.fn().mockResolvedValue('synthetic-coin')}))
+vi.mock('@/lib/db', () => {
+  const db = {
+    customBar:{
+      findUnique:async ({where:{id}}:any)=>rows.get(id)??null,
+      findMany:async ({where}:any)=>[...rows.values()].filter(r=>r.creatorId===where.creatorId&&r.rootId===where.rootId&&r.id.startsWith(where.id.startsWith)),
+      createMany:async ({data:[r]}:any)=>{if(rows.has(r.id))return {count:0};rows.set(r.id,r);return {count:1}},
+      updateMany:async ({where,data}:any)=>{const r=rows.get(where.id);if(!r||r.creatorId!==where.creatorId||r.inputs!==where.inputs||r.visibility!==where.visibility)return {count:0};rows.set(r.id,{...r,...data});return {count:1}},
+    },
+    vibulonMark:{findFirst:async()=>null},
+    $transaction:async (fn:(tx:unknown)=>Promise<unknown>)=>fn(db),
+  }
+  return {db}
+})
 import { POST } from '@/app/api/mcp/route'
 import { createCode, exchangeCode } from '@/lib/mcp-oauth'
 const ORIGIN='https://bars-engine.vercel.app'
@@ -34,7 +37,7 @@ async function call(auth:string,name:string,args:Record<string,unknown>={}) {
   return {error:body.result?.isError, text:body.result?.content?.[0]?.text, status:res.status}
 }
 describe('private chat core loop over MCP',()=>{
-  beforeEach(()=>{process.env.COUNCIL_MENU_TOKEN='menu';process.env.MCP_OAUTH_SECRET='synthetic-oauth-secret-32-characters';delete process.env.PLAYER_SESSION_SECRET;rows.clear()})
+  beforeEach(()=>{process.env.COUNCIL_MENU_TOKEN='menu';process.env.MCP_OAUTH_SECRET='synthetic-oauth-secret-32-characters';delete process.env.PLAYER_SESSION_SECRET;process.env.MCP_PRIVATE_BAR_KEY='ab'.repeat(32);rows.clear()})
   it('fails closed when OAuth signing falls back to the shared Council token',async()=>{
     delete process.env.MCP_OAUTH_SECRET
     const a=client('player-a','chatgpt.com')
