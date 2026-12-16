@@ -97,6 +97,15 @@ describe('the chat-played core loop', () => {
     expect(offersFor(sessionOf(newPlay('g'))).every((o) => o.manufactures === null)).toBe(true)
   })
 
+  it('hashes the same game the same whatever its key order (Postgres jsonb reorders keys)', () => {
+    let r = pick(newPlay('g'), '1').next!
+    r = pick(r, '1: a walk').next!
+    const reordered = JSON.parse(JSON.stringify(r), (_k, v) =>
+      v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).reverse()) : v) as PlayRecord
+    expect(JSON.stringify(reordered.events)).not.toBe(JSON.stringify(r.events))
+    expect(digestOf(reordered)).toBe(digestOf(r))
+  })
+
   it('names a move by number or id only', () => {
     const offers = offersFor(sessionOf(newPlay('g')))
     expect(parsePick('plant', offers)?.n).toBe(1)

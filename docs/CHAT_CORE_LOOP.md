@@ -7,6 +7,7 @@ Spec kit: `.specify/specs/chat-core-loop/` in the council store (not in this rep
 
 ## Two tools
 
+- Both tools need the player's own sign-in. A BAR is private to that player.
 - `play_read {game, text?}` answers the BAR's state and its next moves, numbered. Pass the person's own words as `text`
   when they ask what is next. The server reads them with no model (`src/lib/lantern/unpack-read.ts`) and adds one line
   saying what it heard. It writes nothing.
@@ -25,10 +26,19 @@ A reply that names no offered move, a question move with no words, words with no
 `digest` is refused (`isError: true`). The refusal carries the same list again and changes nothing. A stale digest
 means another agent or client moved the BAR first; the refusal shows where it stands now.
 
-## Where the state lives
+## Where the state lives, and who can see it
 
-`records` document `play-<game>`, kind `ledger`: the ordered events and who made each. The digest covers the events
-only, so it never depends on who played. `src/lib/cultivation/chat/store.ts`.
+A BAR holds personal emotional content, so it is private to the player who plays it.
+
+- The tools answer only a signed-in player's own grant (OAuth). The shared council token is refused.
+- State is the player's own `BetweenPrivate` row on their homeroom, key `play-<game>`, the way the first quest keeps
+  its state. Another player who names the same game gets their own empty BAR, never this one.
+- Nothing goes to the Council's shared records, so `read_rows`, `find_records` and the board never return a play.
+- A pick saves with one compare-and-swap on the digest it answers. Of two picks racing on the same state, one wins and
+  the other is refused with the BAR as it now stands. Checked on local Postgres: eight concurrent picks, one won.
+- The digest hashes the events as key-sorted JSON, because Postgres `jsonb` hands keys back in its own order.
+
+`src/lib/cultivation/chat/store.ts`.
 
 ## Code
 

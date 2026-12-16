@@ -858,7 +858,8 @@ const TOOLS = [
     title: 'What can I do next in my BAR?',
     description: 'Play the core loop in chat. Answer a BAR\'s state and its next moves, numbered, as the exact `text` to show '
       + 'the player word for word. Pass the player\'s own words as `text` when they ask what is next: the server reads '
-      + 'them with no model and says what it heard. Writes nothing. The same state gives the same bytes on every client.',
+      + 'them with no model and says what it heard. Writes nothing. The same state gives the same bytes on every client. '
+      + 'A BAR is private to the signed-in player: it needs their own grant, and no other player or board read sees it.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -2286,14 +2287,20 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     return ok(await closeSay(db, args.say, typeof args.date === 'string' ? args.date : undefined))
   }
   if (name === 'play_read' || name === 'play_say') {
+    // A BAR is the player's own: it plays only under a signed-in player's own grant, and its state is theirs alone.
+    if (who.via !== 'oauth' || !who.playerId) return bad(`${name} needs a signed-in player: connect with your own account, so your BAR stays private to you`)
     const game = typeof args.game === 'string' ? args.game.trim() : ''
     const { GAME_ID } = await import('@/lib/cultivation/chat/play')
     if (!GAME_ID.test(game)) return bad('game needs a name of lowercase letters, digits and dashes, up to 48, e.g. `dinner`')
     const play = await import('@/lib/cultivation/chat/store')
-    if (name === 'play_read') return ok(await play.playReadStored(game, typeof args.text === 'string' ? args.text : undefined))
+    if (name === 'play_read') {
+      const a = await play.playReadFor(who.playerId, game, typeof args.text === 'string' ? args.text : undefined)
+      return 'error' in a ? bad(a.error) : ok(a)
+    }
     if (typeof args.say !== 'string') return bad('play_say needs say: the number of a move play_read offered')
     if (typeof args.digest !== 'string') return bad('play_say needs digest: the state the player saw, from play_read')
-    const a = await play.playSayStored(db, game, args.say, args.digest.trim(), authorStamp(who, byOf(args)))
+    const a = await play.playSayFor(who.playerId, game, args.say, args.digest.trim(), authorStamp(who, byOf(args)))
+    if ('error' in a) return bad(a.error)
     return { content: [text(a)], isError: !!a.refused }
   }
   if (name === 'pipeline_status') return pipelineStatusTool(args)

@@ -1,25 +1,51 @@
 import { createHash } from 'node:crypto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
+import { Prisma } from '@prisma/client'
 
-// The ticket's contract (cmxp4cqax05szkv9nyci2but5): one recorded chat, replayed through POST /api/mcp by two
-// different clients, gives byte-identical answers at every turn; a reply naming no offered move is refused with the
-// list again. Each client starts on an empty store, as a fresh deployment would.
+// The ticket's contract (cmxp4cqax05szkv9nyci2but5) and Wendell's qualification on PR #1452 (2026-12-16):
+// one recorded chat gives byte-identical answers on two clients; the same player resumes across clients; another
+// player is denied; the Council's shared store never holds the play; a stale or concurrent pick is refused.
 vi.mock('server-only', () => ({}))
-vi.mock('@/lib/db', () => ({ db: { boardSave: {} } }))
-const docs = vi.hoisted(() => new Map<string, Record<string, unknown>>())
-vi.mock('@/lib/board/store', () => ({
-  latestDoc: async (_b: string, c: string, id: string) => docs.get(`${c}/${id}`) ?? null,
-}))
-vi.mock('@/lib/board/session-write', () => ({
-  sessionWrite: async (_db: unknown, ds: { collection: string; docId: string; data: Record<string, unknown> }[]) => {
-    for (const d of ds) docs.set(`${d.collection}/${d.docId}`, d.data)
-    return { written: ds.map((d) => d.docId), same: 0, refused: [] }
+
+/** The player's private rows (BetweenPrivate), with the unique key and the JSON-path compare the store relies on. */
+const rows = vi.hoisted(() => new Map<string, { data: Record<string, unknown> }>())
+const k = (w: { gardenId: string; playerId: string; key: string }) => `${w.gardenId}|${w.playerId}|${w.key}`
+/** Postgres jsonb hands objects back with its own key order; the mock does the same (sorted) so a digest must not care. */
+const jsonb = <T,>(v: T): T => JSON.parse(JSON.stringify(v), (_k, x) =>
+  x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b))) : x)
+vi.mock('@/lib/db', () => ({
+  db: {
+    boardSave: {},
+    betweenPrivate: {
+      findUnique: async ({ where }: { where: { gardenId_playerId_key: { gardenId: string; playerId: string; key: string } } }) => {
+        const r = rows.get(k(where.gardenId_playerId_key)); return r ? { ...r, data: structuredClone(r.data) } : null
+      },
+      create: async ({ data }: { data: { gardenId: string; playerId: string; key: string; data: Record<string, unknown> } }) => {
+        if (rows.has(k(data))) throw new Prisma.PrismaClientKnownRequestError('Unique constraint failed', { code: 'P2002', clientVersion: 'test' })
+        rows.set(k(data), { data: jsonb(data.data) }); return data
+      },
+      updateMany: async ({ where, data }: { where: { gardenId: string; playerId: string; key: string; data: { path: string[]; equals: string } }; data: { data: Record<string, unknown> } }) => {
+        const r = rows.get(k(where))
+        if (!r || r.data[where.data.path[0]] !== where.data.equals) return { count: 0 }
+        r.data = jsonb(data.data); return { count: 1 }
+      },
+    },
   },
+}))
+vi.mock('@/lib/between/store', () => ({ ensureHome: async (playerId: string) => ({ home: { id: `home-${playerId}` } }) }))
+
+/** The Council's shared store: the play must never reach it. */
+const council = vi.hoisted(() => ({ writes: [] as unknown[] }))
+vi.mock('@/lib/board/store', () => ({ latestDoc: async () => null }))
+vi.mock('@/lib/board/session-write', () => ({
+  sessionWrite: async (_db: unknown, ds: unknown[]) => { council.writes.push(...ds); return { written: [], same: 0, refused: [] } },
 }))
 
 import { POST } from '@/app/api/mcp/route'
 import { createCode, exchangeCode } from '@/lib/mcp-oauth'
+import { playSayFor, playReadFor } from '../store'
+import { db } from '@/lib/db'
 
 const ORIGIN = 'https://bars-engine.vercel.app'
 
@@ -38,46 +64,59 @@ const CHAT: { tool: 'play_read' | 'play_say'; text?: string; say?: string }[] = 
   { tool: 'play_read', text: "what's next?" },
 ]
 
-type Client = { name: string; authorization: string }
+function grant(playerId: string, clientId: string): string {
+  const verifier = 'v'.repeat(43)
+  const codeChallenge = createHash('sha256').update(verifier).digest('base64url')
+  const redirectUri = `${clientId}/oauth/callback`
+  const ex = exchangeCode(createCode({ clientId, redirectUri, codeChallenge }, playerId), verifier, clientId, redirectUri)
+  if (!ex.ok) throw new Error(ex.description)
+  return `Bearer ${ex.tokens.access_token}`
+}
 
-async function replay(client: Client): Promise<string[]> {
-  docs.clear()
+async function call(authorization: string, tool: string, args: Record<string, unknown>) {
+  const res = await POST(new NextRequest(`${ORIGIN}/api/mcp`, {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: args } }),
+  }))
+  const body = await res.json() as { result: { content: { text: string }[]; isError: boolean } }
+  const text = body.result.content[0].text
+  return { line: `${body.result.isError ? 'refused' : 'ok'} ${text}`, isError: body.result.isError, text }
+}
+
+/** Play the recorded chat, turn i going to clients[i % clients.length]; each pick carries the digest last seen. */
+async function replay(clients: string[], game = 'dinner'): Promise<string[]> {
   const seen: string[] = []
   let digest = ''
   for (const [i, turn] of CHAT.entries()) {
-    const args = turn.tool === 'play_read' ? { game: 'dinner', text: turn.text } : { game: 'dinner', say: turn.say, digest }
-    const res = await POST(new NextRequest(`${ORIGIN}/api/mcp`, {
-      method: 'POST', headers: { 'content-type': 'application/json', authorization: client.authorization },
-      body: JSON.stringify({ jsonrpc: '2.0', id: i + 1, method: 'tools/call', params: { name: turn.tool, arguments: args } }),
-    }))
-    const body = await res.json() as { result: { content: { text: string }[]; isError: boolean } }
-    const text = body.result.content[0].text
-    seen.push(`${body.result.isError ? 'refused' : 'ok'} ${text}`)
-    digest = (JSON.parse(text) as { digest: string }).digest
+    const args = turn.tool === 'play_read' ? { game, text: turn.text } : { game, say: turn.say, digest }
+    const r = await call(clients[i % clients.length], turn.tool, args)
+    seen.push(r.line)
+    digest = (JSON.parse(r.text) as { digest: string }).digest
   }
   return seen
 }
 
-describe('the recorded chat on two clients', () => {
-  let chatgpt: Client
+const parse = (line: string) => JSON.parse(line.slice(line.indexOf(' ') + 1)) as { text: string; refused?: string; moves: { id: string }[]; phase: string; digest: string }
+
+describe('the recorded chat, private to its player', () => {
+  let gpt: string, claude: string, other: string
   beforeEach(() => {
     process.env.COUNCIL_MENU_TOKEN = 'menu'
-    const verifier = 'v'.repeat(43)
-    const challenge = createHash('sha256').update(verifier).digest('base64url')
-    const req = { clientId: 'https://chatgpt.com/client', redirectUri: 'https://chatgpt.com/connector/oauth/cb', codeChallenge: challenge }
-    const ex = exchangeCode(createCode(req, 'test-admin'), verifier, req.clientId, req.redirectUri)
-    if (!ex.ok) throw new Error(ex.description)
-    chatgpt = { name: 'chatgpt', authorization: `Bearer ${ex.tokens.access_token}` }
+    rows.clear(); council.writes.length = 0
+    gpt = grant('player-a', 'https://chatgpt.com')
+    claude = grant('player-a', 'https://claude.ai')
+    other = grant('player-b', 'https://chatgpt.com')
   })
 
-  it('gives byte-identical move lists and digests, and refuses the unoffered reply with the list again', async () => {
-    const claude = await replay({ name: 'claude (council token)', authorization: 'Bearer menu' })
-    const gpt = await replay(chatgpt)
-    expect(gpt).toEqual(claude)
-    expect(claude).toHaveLength(CHAT.length)
+  it('gives byte-identical answers on two clients, and the same bytes when one player alternates clients', async () => {
+    const onGpt = await replay([gpt]); rows.clear()
+    const onClaude = await replay([claude]); rows.clear()
+    const alternating = await replay([gpt, claude])
+    expect(onClaude).toEqual(onGpt)
+    expect(alternating).toEqual(onGpt)
+    expect(onGpt).toHaveLength(CHAT.length)
 
-    const at = (i: number) => JSON.parse(claude[i].slice(claude[i].indexOf(' ') + 1)) as { text: string; refused?: string; moves: { id: string }[]; phase: string }
-    expect(at(0).text.split('\n')).toEqual([
+    expect(parse(onGpt[0]).text.split('\n')).toEqual([
       'BAR "dinner": not planted yet.',
       'I heard: you feel Frustration (fire); you want Peace (earth).',
       "What's next:",
@@ -85,11 +124,52 @@ describe('the recorded chat on two clients', () => {
       'Reply with a number. If the move asks a question, put your answer after the number, like "1: my answer".',
       expect.stringMatching(/^State [0-9a-f]{12}\.$/),
     ])
-    expect(claude[6].startsWith('refused ')).toBe(true)
-    expect(at(6).refused).toBe('"I guess the integrating one?" names no move on the list. Pick one of the numbers below.')
-    expect(at(6).moves.map((m) => m.id)).toEqual(at(5).moves.map((m) => m.id))
-    expect(at(7).text).toContain('You chose Integrate Gains.')
-    expect(at(9).phase).toBe('refined')
-    expect(at(10).text).toContain('This BAR is finished. You said: Yes, something moved toward it.')
+    expect(onGpt[6].startsWith('refused ')).toBe(true)
+    expect(parse(onGpt[6]).refused).toBe('"I guess the integrating one?" names no move on the list. Pick one of the numbers below.')
+    expect(parse(onGpt[6]).moves.map((m) => m.id)).toEqual(parse(onGpt[5]).moves.map((m) => m.id))
+    expect(parse(onGpt[7]).text).toContain('You chose Integrate Gains.')
+    expect(parse(onGpt[9]).phase).toBe('refined')
+    expect(parse(onGpt[10]).text).toContain('This BAR is finished. You said: Yes, something moved toward it.')
+  })
+
+  it('denies another player: same game name, their own empty BAR, and the first player\'s digest is refused', async () => {
+    const mine = await replay([gpt])
+    const theirs = await call(other, 'play_read', { game: 'dinner' })
+    expect(parse(theirs.line).phase).toBe('seed')
+    expect(theirs.text).not.toContain('neighbours')
+    const steal = await call(other, 'play_say', { game: 'dinner', say: '1', digest: parse(mine[9]).digest })
+    expect(steal.isError).toBe(true)
+    expect(parse(steal.line).refused).toContain('This BAR changed since you last saw it')
+    expect(parse((await call(gpt, 'play_read', { game: 'dinner' })).line).phase).toBe('refined')
+  })
+
+  it('keeps the play out of the Council store and refuses the shared council token', async () => {
+    await replay([gpt])
+    expect(council.writes).toEqual([])
+    expect([...rows.keys()]).toEqual(['home-player-a|player-a|play-dinner'])
+    const shared = await call('Bearer menu', 'play_read', { game: 'dinner' })
+    expect(shared.isError).toBe(true)
+    expect(shared.text).toContain('needs a signed-in player')
+  })
+
+  it('refuses the second of two concurrent picks on the same state, and a stale pick', async () => {
+    const deps = { db: db as never, home: async (p: string) => `home-${p}` }
+    const start = await playReadFor('player-a', 'race', undefined, deps)
+    if ('error' in start) throw new Error(start.error)
+    const both = await Promise.all([
+      playSayFor('player-a', 'race', '1', start.digest, 'gpt', deps),
+      playSayFor('player-a', 'race', 'plant', start.digest, 'claude', deps),
+    ])
+    const won = both.filter((a) => !('error' in a) && !a.refused)
+    expect(won).toHaveLength(1)
+    const lost = both.find((a) => !('error' in a) && a.refused)!
+    expect('refused' in lost && lost.refused).toContain('This BAR changed since you last saw it')
+    const planted = await playReadFor('player-a', 'race', undefined, deps)
+    if ('error' in planted) throw new Error(planted.error)
+    expect(planted.phase).toBe('planted')
+    const r1 = await playSayFor('player-a', 'race', '1: a walk', planted.digest, 'gpt', deps)
+    const r2 = await playSayFor('player-a', 'race', '1: a swim', planted.digest, 'claude', deps)
+    expect('refused' in r1 && r1.refused).toBeFalsy()
+    expect('refused' in r2 && r2.refused).toContain('This BAR changed since you last saw it')
   })
 })

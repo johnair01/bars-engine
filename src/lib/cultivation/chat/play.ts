@@ -42,8 +42,21 @@ export interface PlayAnswer {
   refused?: string
 }
 
+/**
+ * JSON with every object's keys sorted, so the digest does not depend on key order. Postgres jsonb stores keys in its
+ * own order, so a game read back from the player's row must hash the same as the game that was saved.
+ */
+export function canonical(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`
+  if (v && typeof v === 'object') {
+    return `{${Object.keys(v).sort().filter((k) => (v as Record<string, unknown>)[k] !== undefined)
+      .map((k) => `${JSON.stringify(k)}:${canonical((v as Record<string, unknown>)[k])}`).join(',')}}`
+  }
+  return JSON.stringify(v)
+}
+
 export const digestOf = (r: Pick<PlayRecord, 'game' | 'events'>) =>
-  createHash('sha256').update(JSON.stringify({ v: PLAY_VERSION, game: r.game, contract: CONTRACT_VERSION, events: r.events })).digest('hex')
+  createHash('sha256').update(canonical({ v: PLAY_VERSION, game: r.game, contract: CONTRACT_VERSION, events: r.events })).digest('hex')
 
 export function sessionOf(r: PlayRecord): CultivationSession {
   const s: Step = r.events.length ? replay(r.game, r.events) : { ok: true, session: seed(r.game) }
