@@ -569,13 +569,13 @@ const TOOLS = [
     name: 'steer_ticket',
     title: 'Steer a ticket to another lane',
     description: 'The same move as the harbour page\'s lantern drag (POST /api/work/:id/steer), written to the store at '
-      + 'once: send a ready or held ticket to the lane `lane` (claude, freebuff, deepai, zo, calrunian), or pass `hold` to hold it back. '
+      + 'once: send a ready or held ticket to the lane `lane` (claude, freebuff, deepai, zo, calrunian, chatgpt, claude-team), or pass `hold` to hold it back. '
       + 'A claimed ticket is its crew\'s and is refused, and so is a lane whose lamp is out: hold the ticket or send it '
       + 'to a lit lane.',
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' },
-        lane: { type: 'string', description: 'claude, freebuff, deepai, zo, calrunian, or hold. A steer to calrunian makes it the ticket\'s only lane.' } },
+        lane: { type: 'string', description: 'claude, freebuff, deepai, zo, calrunian, chatgpt, claude-team, or hold. A steer to calrunian makes it the ticket\'s only lane; claude-team is claimed only by a session signed in to the allowlisted Claude Team identity.' } },
       required: ['id', 'lane'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -1262,7 +1262,7 @@ const TOOLS = [
   {
     name: 'lane_availability',
     title: 'Read lane availability and capacity',
-    description: 'Every lane with its lamp, deck, live claims and capacity, saying which lanes are interactive sessions and which are unattended workers. The chatgpt lane reports pull-only and its own-identity requirement; a closed session is never counted as a running worker. Read only.',
+    description: 'Every lane with its lamp, deck, live claims and capacity, saying which lanes are interactive sessions and which are unattended workers. The chatgpt and claude-team lanes report pull-only and their own-identity requirement; a closed session is never counted as a running worker. Read only.',
     inputSchema: { type: 'object', properties: {} },
     annotations: { readOnlyHint: true },
   },
@@ -1280,6 +1280,16 @@ const TOOLS = [
   ...ASSET_FOUNDRY_TOOLS,
   ...LEDGER_MCP_TOOLS,
 ]
+
+/**
+ * The claude-team lane's tools are the chatgpt lane's, renamed (Wendell, 2026-12-15: his Claude Team account as a
+ * backup lane). The claim, fence, checkpoint and evidence rules are the same; they read the Claude Team allowlist
+ * instead (src/lib/work/chatgpt-lane.ts LANE_SPECS), so a ChatGPT grant cannot work this lane or the other way round.
+ */
+const toClaudeTeam = (text: string): string =>
+  text.replace(/chatgpt_/g, 'claude_team_').replace(/\bchatgpt\b/g, 'claude-team').replace(/ChatGPT/g, 'Claude Team')
+TOOLS.push(...TOOLS.filter((t) => t.name.startsWith('chatgpt_'))
+  .map((t) => JSON.parse(toClaudeTeam(JSON.stringify(t))) as (typeof TOOLS)[number]))
 
 type Principal = { via: 'council-token' } | { via: 'oauth'; playerId: string; clientId: string; scope: typeof SCOPE | typeof SCOPE_READ }
 
@@ -1784,23 +1794,27 @@ async function farmWorldTool(name: string, args: Record<string, unknown>): Promi
   return ok(await loadWorld(db, home.id, playerId))
 }
 
+/** The interactive lanes' tools: chatgpt_* and claude_team_*, each read against its own lane's allowlist. */
 async function chatgptTool(name: string, args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const L = await import('@/lib/work/chatgpt-lane')
   if (name === 'lane_availability') return ok({ board: 'council', ...(await L.laneAvailability(db)) })
+  const lane = L.laneOfTool(name)
+  if (!lane) return bad(`unknown tool: ${name}`)
+  const verb = name.slice(L.LANE_SPECS[lane].toolPrefix.length)
   const fence = {
-    ticketId: String(args.ticketId ?? ''), claimId: String(args.claimId ?? ''),
+    lane, ticketId: String(args.ticketId ?? ''), claimId: String(args.claimId ?? ''),
     fencingToken: typeof args.fencingToken === 'number' ? args.fencingToken : Number.NaN, who,
   }
   const r = await (async () => {
-    if (name === 'chatgpt_claim') return L.claimChatgptWork(db, { who, ticketId: typeof args.ticketId === 'string' ? args.ticketId : undefined,
+    if (verb === 'claim') return L.claimChatgptWork(db, { lane, who, ticketId: typeof args.ticketId === 'string' ? args.ticketId : undefined,
       by: typeof args.by === 'string' ? args.by : undefined })
-    if (name === 'chatgpt_checkpoint') return L.checkpointChatgptWork(db, { ...fence, summary: String(args.summary ?? ''),
+    if (verb === 'checkpoint') return L.checkpointChatgptWork(db, { ...fence, summary: String(args.summary ?? ''),
       revision: typeof args.revision === 'string' ? args.revision : undefined,
       next: typeof args.next === 'string' ? args.next : undefined, private: args.private === true })
-    if (name === 'chatgpt_context') return L.inheritChatgptContext(db, { who, ticketId: String(args.ticketId ?? '') })
-    if (name === 'chatgpt_renew') return L.renewChatgptWork(db, fence)
-    if (name === 'chatgpt_release') return L.releaseChatgptWork(db, { ...fence, reason: typeof args.reason === 'string' ? args.reason : undefined })
-    if (name === 'chatgpt_complete') return L.completeChatgptWork(db, { ...fence,
+    if (verb === 'context') return L.inheritChatgptContext(db, { lane, who, ticketId: String(args.ticketId ?? '') })
+    if (verb === 'renew') return L.renewChatgptWork(db, fence)
+    if (verb === 'release') return L.releaseChatgptWork(db, { ...fence, reason: typeof args.reason === 'string' ? args.reason : undefined })
+    if (verb === 'complete') return L.completeChatgptWork(db, { ...fence,
       evidence: (args.evidence && typeof args.evidence === 'object' ? args.evidence : {}) as {
         revision?: string; summary?: string; url?: string; commands?: { command: string; exit: number }[] } })
     return null
@@ -2249,7 +2263,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'put_live_files') return putLiveFiles(args)
   if (name === 'put_content') return putContentTool(args)
   if (name === 'post_ticket') return postTicketTool(args, who)
-  if (name === 'lane_availability' || name.startsWith('chatgpt_')) return chatgptTool(name, args, who)
+  if (name === 'lane_availability' || name.startsWith('chatgpt_') || name.startsWith('claude_team_')) return chatgptTool(name, args, who)
   if (name === 'read_live_file') return readLiveFileTool(args)
   if (name === 'resolve_reference') return resolveReferenceTool(args)
   if (name === 'list_live_files') {
@@ -2275,10 +2289,15 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       store: 'bars-engine',
       signedInVia: who.via,
       ...(who.via === 'oauth' ? { player: who.playerId, client: who.clientId, scope: who.scope } : {}),
-      // Lane authority is the allowlist, not the client's own name: an OAuth ChatGPT connector that is not on it reads null.
-      workLane: (await import('@/lib/work/chatgpt-lane')).chatgptLaneGrant(who) ? {
-        lane: 'chatgpt', capabilities: (await import('@/lib/work/chatgpt-lane')).CHATGPT_CAPABILITIES,
-      } : null,
+      // The client's hash is what CHATGPT_LANE_CLIENT_SHA256 / CLAUDE_TEAM_LANE_CLIENT_SHA256 hold, so a session can read the
+      // values that would allowlist it. The client id itself is shown above only to the caller that holds it.
+      ...(who.via === 'oauth' ? { clientSha256: (await import('@/lib/work/chatgpt-lane')).clientSha256(who.clientId) } : {}),
+      // Lane authority is the allowlist, not the client's own name: an OAuth connector that is on no lane's list reads null.
+      workLane: await (async () => {
+        const L = await import('@/lib/work/chatgpt-lane')
+        const grant = (['chatgpt', 'claude-team'] as const).map((l) => L.laneGrant(l, who)).find(Boolean)
+        return grant ? { lane: grant.lane, capabilities: L.CHATGPT_CAPABILITIES } : null
+      })(),
       deployment: process.env.VERCEL_DEPLOYMENT_ID ?? null,
       tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(executionGrant(who) ? BOX_TOOLS : []), ...(kaggleGrant(who) ? KAGGLE_TOOLS : [])].map((t) => t.name),
       protocols: [...MODERN_VERSIONS, ...PROTOCOL_VERSIONS],
