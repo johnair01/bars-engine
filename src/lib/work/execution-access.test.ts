@@ -58,3 +58,23 @@ test('host inspection is opt-in, revision pinned and name-only',async()=>{
     }
   }
 })
+
+import { lifecycleEnabled } from './execution-access'
+test('lifecycle admission requires separate configured credential, exact grant and named operation',async()=>{
+  setEnv()
+  const keys=['BOX_LIFECYCLE_ENABLED','BOX_LIFECYCLE_BROKER_SHA256','BOX_EXECUTION_BROKER_SHA256'] as const
+  const old=keys.map(k=>process.env[k])
+  const req={job:'stage-broker',commit:'a'.repeat(40),idempotencyKey:'lifecycle-test-0001'}
+  try {
+    delete process.env.BOX_LIFECYCLE_ENABLED
+    await assert.rejects(executionTool(stubDb().db,who,'box_exec',req))
+    process.env.BOX_LIFECYCLE_ENABLED='1';process.env.BOX_EXECUTION_BROKER_SHA256='a'.repeat(64);process.env.BOX_LIFECYCLE_BROKER_SHA256='a'.repeat(64)
+    assert.equal(lifecycleEnabled(),false)
+    process.env.BOX_LIFECYCLE_BROKER_SHA256='b'.repeat(64)
+    const s=stubDb();await executionTool(s.db,who,'box_exec',req)
+    assert.equal(s.sent().request.profile,'broker-lifecycle')
+    await assert.rejects(executionTool(stubDb().db,who,'box_exec',{...req,argv:['sh']}))
+    await assert.rejects(executionTool(stubDb().db,who,'box_exec',{...req,commit:'c'.repeat(40)}))
+    await assert.rejects(executionTool(stubDb().db,who,'box_exec',s.sent().request))
+  } finally {keys.forEach((k,i)=>{if(old[i]===undefined)delete process.env[k];else process.env[k]=old[i]})}
+})
