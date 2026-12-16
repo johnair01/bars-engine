@@ -12,22 +12,9 @@ on:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    # PostgreSQL 16 is preinstalled on this runner; avoid Docker Hub availability/rate limits.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: ci
-          POSTGRES_PASSWORD: ci
-          POSTGRES_DB: ci
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U ci -d ci"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     env:
       # Disposable runner-local PostgreSQL; never production.
       DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci?schema=public
@@ -38,6 +25,13 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+
+      - name: Start disposable runner-local PostgreSQL 16
+        run: |
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -c "CREATE ROLE ci LOGIN PASSWORD 'ci'" -c 'CREATE DATABASE ci OWNER ci'
+          version=$(psql 'postgresql://ci:ci@127.0.0.1:5432/ci' -XAt -v ON_ERROR_STOP=1 -c 'SHOW server_version_num')
+          test "$((version / 10000))" -eq 16
 
       - name: Install
         run: npm ci
@@ -56,6 +50,9 @@ jobs:
           set -o pipefail
           npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script | psql 'postgresql://ci:ci@127.0.0.1:5432/ci' -v ON_ERROR_STOP=1 -q
           npx vitest run src/lib/cultivation/chat/__tests__/postgres.test.ts
+
+      - name: Council award and graph compatibility
+        run: npx vitest run src/app/api/mcp/__tests__/award.test.ts src/lib/board/__tests__/award.test.ts src/lib/board/__tests__/edges.test.ts src/lib/board/__tests__/charge.test.ts
 
       - name: Council Board API saves
         run: npx vitest run src/app/api/board/saves/__tests__/route.test.ts src/app/api/board/saves/__tests__/route-post.test.ts
