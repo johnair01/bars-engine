@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "generatedAt": "2026-12-15T21:41:59.364Z",
+  "generatedAt": "2026-12-16T14:22:30.345Z",
   "entities": {
     "BAR": {
       "name": "BAR",
@@ -5403,6 +5403,56 @@
       ],
       "example": "/character-creator",
       "id": "page_player_4e229a76"
+    },
+    {
+      "sourceFile": "/src/app/coaching/campaign/page.tsx",
+      "lineNumber": 27,
+      "params": [],
+      "query": [],
+      "relationships": [],
+      "dimensions": {
+        "WHO": "client",
+        "WHAT": "offer",
+        "WHERE": "coaching",
+        "ENERGY": "wake_up"
+      },
+      "energyCost": 0,
+      "agentDiscoverable": true,
+      "experimental": false,
+      "method": "PAGE",
+      "pattern": "/coaching/campaign",
+      "entity": "CAMPAIGN",
+      "description": "The coaching campaign walk: goal, what is alive about it, the feeling wanted, an optional look at what is in\nthe way, one Emotional Alchemy move from the cultivation contract's move table, what moved, and a card kept on a guest\nreturn code (PUT /api/patreon-demo/bar, the visitor's personal campaign, goal index PERSONAL_CAMPAIGN_GOAL). Booking with\nWendell stands beside the card at the fire; the card goes to him only if the visitor ticks the box. Six-face pass\ncampaign-charge-intake-1_2026-12-15, rulings cci-campaign-1, cci-door-1 and cci-share-1 (A, 2026-12-15).\n/coaching/campaign?card=<code> reopens a visitor's kept cards.",
+      "permissions": [
+        "public"
+      ],
+      "example": "/coaching/campaign",
+      "id": "page_campaign_bf30bfbd"
+    },
+    {
+      "sourceFile": "/src/app/coaching/campaign/page.tsx",
+      "lineNumber": 27,
+      "params": [],
+      "query": [],
+      "relationships": [],
+      "dimensions": {
+        "WHO": "client",
+        "WHAT": "offer",
+        "WHERE": "coaching",
+        "ENERGY": "wake_up"
+      },
+      "energyCost": 0,
+      "agentDiscoverable": true,
+      "experimental": false,
+      "method": "PAGE",
+      "pattern": "/coaching/campaign",
+      "entity": "CAMPAIGN",
+      "description": "The coaching campaign walk: goal, what is alive about it, the feeling wanted, an optional look at what is in\nthe way, one Emotional Alchemy move from the cultivation contract's move table, what moved, and a card kept on a guest\nreturn code (PUT /api/patreon-demo/bar, the visitor's personal campaign, goal index PERSONAL_CAMPAIGN_GOAL). Booking with\nWendell stands beside the card at the fire; the card goes to him only if the visitor ticks the box. Six-face pass\ncampaign-charge-intake-1_2026-12-15, rulings cci-campaign-1, cci-door-1 and cci-share-1 (A, 2026-12-15).\n/coaching/campaign?card=<code> reopens a visitor's kept cards.",
+      "permissions": [
+        "public"
+      ],
+      "example": "/coaching/campaign",
+      "id": "page_campaign_bf30bfbd"
     },
     {
       "sourceFile": "/src/app/coaching/gift/open/page.tsx",
