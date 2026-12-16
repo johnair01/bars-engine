@@ -9,7 +9,7 @@
 
 import { inheritsOf, vibeulonsOf } from './charge'
 
-export const NODE_TYPES = ['row', 'ticket', 'goal', 'record', 'pr', 'bar', 'quest', 'live', 'vibeulon', 'report'] as const
+export const NODE_TYPES = ['row', 'ticket', 'goal', 'record', 'pr', 'bar', 'quest', 'live', 'vibeulon', 'report', 'person'] as const
 export type NodeType = (typeof NODE_TYPES)[number]
 
 /**
@@ -19,9 +19,11 @@ export type NodeType = (typeof NODE_TYPES)[number]
  * BAR record that published it (BAR provenance, Wendell 2026-12-12: "What a bar gets created how its provenance tracked").
  * A record inherits the records its lineage names; a vibeulon `vibeulon:<id>` is minted_by the BAR whose provenance lists
  * it, and bought the work it paid for (Wendell 2026-12-12: "A vibeulon being an asset is what ties bars together and
- * allows the asset graph to be legible"; src/lib/board/charge.ts).
+ * allows the asset graph to be legible"; src/lib/board/charge.ts). A vibeulon is held_by the `person:<player id>` whose felt
+ * shift minted it, so a person's own graph is walkable (Wendell 2026-12-16: "award vibeulons to my personal sourcecred
+ * graph"; src/lib/board/award.ts).
  */
-export const EDGE_KINDS = ['blocks', 'serves', 'supersedes', 'answers', 'built_by', 'parent', 'posted_in', 'cites', 'shown_in', 'inherits', 'minted_by', 'bought'] as const
+export const EDGE_KINDS = ['blocks', 'serves', 'supersedes', 'answers', 'built_by', 'parent', 'posted_in', 'cites', 'shown_in', 'inherits', 'minted_by', 'bought', 'held_by'] as const
 export type EdgeKind = (typeof EDGE_KINDS)[number]
 
 export interface Edge { from: string; to: string; kind: EdgeKind }
@@ -155,6 +157,7 @@ export function edgesOfRecord(docId: string, data: Record<string, unknown>): Edg
     const vib = nodeId(v.id, 'vibeulon')
     out.push({ from: vib, to: from, kind: 'minted_by' })
     if (v.bought) out.push({ from: vib, to: nodeId(v.bought), kind: 'bought' })
+    if (v.holder) out.push({ from: vib, to: nodeId(v.holder, 'person'), kind: 'held_by' })
   }
   const seen = new Set<string>()
   return out.filter(e => { const k = `${e.from}|${e.to}|${e.kind}`; return seen.has(k) ? false : (seen.add(k), true) })
