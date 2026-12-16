@@ -13,6 +13,7 @@ import { BarFaceBackTabs } from '@/components/bars/BarFaceBackTabs'
 import { CanvasPreview } from '@/components/bars/CanvasPreview'
 import { GrowFromBar } from '@/components/bars/GrowFromBar'
 import { PlantBarInGarden } from '@/components/bars/PlantBarInGarden'
+import { CultivationOraclePanel } from '@/components/bars/CultivationOraclePanel'
 import { OfferToCampaign } from '@/components/bars/OfferToCampaign'
 import { listAttachableCampaigns } from '@/actions/campaign-attach'
 import { BarSocialLinks } from '@/components/bars/BarSocialLinks'
@@ -334,6 +335,9 @@ export default async function BarDetailPage({
                 {canMoveHandVault && (
                     <PlantBarInGarden barId={bar.id} />
                 )}
+
+                {/* Optional oracle tending of this one BAR (owner, active) — Garden and Hand both open this page */}
+                {isOwner && bar.status === 'active' && <CultivationOraclePanel barId={bar.id} />}
 
                 {/* Offer to a campaign (owner only) — the personal→collective bridge */}
                 {isOwner && (
