@@ -700,7 +700,7 @@ const TOOLS = [
   {
     name: 'post_ticket',
     title: 'Make a work ticket from a chat ruling',
-    description: 'Write one work ticket, state ready, from a ruling Wendell gave in a chat or thread instead of on a board '
+    description: 'Set ledgerRecord to request a held ledger review for board owner assignment without minting. Otherwise write one work ticket, state ready, from a ruling Wendell gave in a chat or thread instead of on a board '
       + 'row. It is the record an answered row writes, with basis chat and his words, the source and the time kept on it. '
       + 'It shows with the other tickets (list_tickets, the harbour) and steer_ticket moves or holds it. A ticket with no '
       + 'ruling or no source is refused, and so is a second one with the same ruling, source and title. Give repo, files and '
@@ -708,6 +708,7 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
+        ledgerRecord: { type: 'string', description: 'Council record ID for held ledger review. One ticket per immutable record. Only the board owner can assign it.' },
         title: { type: 'string', description: 'What the ticket is, a few words.' },
         brief: { type: 'string', description: 'What the worker does, written as a `then` line is.' },
         ruling: { type: 'string', description: 'His words, quoted exactly.' },
