@@ -11,6 +11,7 @@ from execution_contract import validate
 from registered_jobs import authorize, deps_dir, match
 from isolation_plan import container_argv
 from execution_adapter import supervise
+from execution_evidence import browser_artifacts
 from podman_backend import PodmanBackend
 from host_inspect import execute_host_inspection
 
@@ -73,7 +74,13 @@ def run_once(transport,journal,mirror,staging,approved_commits,confirm_quiescenc
                     except ValueError:
                         journal.acknowledge(claim['id'])  # nothing launched: do not strand the broker on a refusal
                         raise
-                argv=container_argv(request,image=image,workspace=str(workspace),job_id=name,**({'deps':deps} if deps else {}))
+                browser_options={}
+                if node_job=='browser-verify-first-spark':
+                    # Fresh verified tree: only named state directories become writable.
+                    for part in ('.local-dev','.next'):
+                        (Path(workspace)/part).mkdir(exist_ok=False)
+                    browser_options['browser_commit']=request['commit']
+                argv=container_argv(request,image=image,workspace=str(workspace),job_id=name,**({'deps':deps} if deps else {}),**browser_options)
                 record.update(state='launching',workspace=str(workspace))
                 journal.save(claim['id'],record)
                 backend=PodmanBackend(argv,'bars-'+name)
@@ -81,8 +88,11 @@ def run_once(transport,journal,mirror,staging,approved_commits,confirm_quiescenc
                     record.update(state='stopping',outcome=outcome)
                     journal.save(claim['id'],record)
                 receipt=supervise(backend,timeout=request['timeout'],clock=time.monotonic,
-                    cancelled=lease.lost.is_set,persist=persist)
-                receipt=bind_receipt(receipt,job_id=claim['id'],claimant=claim['claimant'],
+                    cancelled=lease.lost.is_set,persist=persist,
+                    limit=16384 if node_job=='browser-verify-first-spark' else 65536,
+                    stdout_tail_limit=8192 if node_job=='browser-verify-first-spark' else 0)
+                artifacts=browser_artifacts(workspace) if node_job=='browser-verify-first-spark' else None
+                receipt=bind_receipt(receipt,artifacts=artifacts,job_id=claim['id'],claimant=claim['claimant'],
                     attempt=claim['attempt'],commit=request['commit'],fingerprint=basis['fingerprint'],image=image)
                 record.update(state='receipt',receipt=receipt)
                 journal.save(claim['id'],record)

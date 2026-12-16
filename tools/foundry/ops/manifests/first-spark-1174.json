@@ -56,7 +56,7 @@
         { "kind": "url", "matches": "/between/farm\\.html$", "name": "the second account is not sent to sign-in" },
         { "kind": "noPageErrors", "name": "no page error on the second account's farm" },
         { "kind": "noHorizontalScroll", "name": "the phone farm does not scroll sideways" },
-        { "kind": "shot", "label": "farm-mobile", "name": "a still of the second account's farm at phone width" }
+        { "kind": "shot", "label": "farm-mobile", "name": "a still of the partner farm at phone width" }
       ]
     },
     {

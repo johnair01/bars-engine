@@ -81,7 +81,7 @@ function readDevUrl() {
 
 const git = (...gitArgs) => {
   try {
-    return execFileSync('git', gitArgs, { cwd: ROOT, encoding: 'utf8' }).trim()
+    return execFileSync('git', gitArgs, { cwd: ROOT, encoding: 'utf8', timeout: 5000 }).trim()
   } catch (e) {
     return `!${firstLine(e.stderr || e.message)}`
   }
@@ -157,6 +157,11 @@ const manifestSha256 = sha256Hex(fs.readFileSync(manifestFile))
 const manifestNote = {
   path: path.relative(ROOT, manifestFile),
   sha256: manifestSha256,
+  // The receipt takes its ticket from this note, and /api/board/receipts refuses an empty one, so the
+  // note carries the manifest's own ticket and id. Without them the merge-gate receipt answered 400
+  // with "ticketId must be 1 to 60 characters" on every run (Q03.1, 2026-12-12).
+  id: manifest.id ?? null,
+  ticketId: manifest.ticketId ?? null,
   journeys: (manifest.journeys ?? []).length,
 }
 
@@ -168,10 +173,12 @@ if (!checked.ok) {
 
 /* ── the commit is the subject of the receipt, so it must be the commit that is checked out ──────────────────────── */
 
-const head = git('rev-parse', 'HEAD')
+const brokerCommit = process.env.BARS_BROKER_SOURCE_COMMIT
+const checkoutHead = git('rev-parse', 'HEAD')
+const head = brokerCommit && /^[a-f0-9]{40}$/.test(brokerCommit) ? brokerCommit : checkoutHead
 const branchRaw = git('rev-parse', '--abbrev-ref', 'HEAD')
 const branch = branchRaw.startsWith('!') ? null : branchRaw
-const dirty = git('status', '--porcelain', '--untracked-files=no') !== ''
+const dirty = brokerCommit && checkoutHead.startsWith('!') ? null : git('status', '--porcelain', '--untracked-files=no') !== ''
 
 /* ── isolation: the local database rule and the loopback base URL ─────────────────────────────────────────────────── */
 
@@ -187,11 +194,13 @@ const isolation = {
   base,
   hosted,
   chromium: operation.chromium?.args ?? [],
+  sourceBinding: brokerCommit ? 'broker-verified-tree' : 'git-checkout',
 }
 
 /* ── refusals: every reason at once, and a receipt that says which rule stopped it ────────────────────────────────── */
 
 const refusals = []
+if (brokerCommit && (!/^[a-f0-9]{40}$/.test(brokerCommit) || (!checkoutHead.startsWith('!') && checkoutHead !== brokerCommit))) refusals.push('invalid broker source binding')
 if (head.startsWith('!')) refusals.push(`this is not a git checkout (${head.slice(1)})`)
 else if (head !== manifest.commit) refusals.push(`HEAD is ${head.slice(0, 12)}, the manifest names ${manifest.commit.slice(0, 12)}; check out the commit it verifies, or move the manifest to the new head`)
 if (dirty && !flag('allow-dirty')) refusals.push('the tree has uncommitted changes and a receipt names a commit; commit them, or pass --allow-dirty for a deliberate pre-commit run')
@@ -292,7 +301,16 @@ try {
     const account = manifest.accounts[journey.account]
     let context
     try {
-      context = await browser.newContext({ ...VIEWPORTS[journey.viewport] })
+      // Playwright takes the size as `viewport: {width, height}`. Spreading the registry's flat entry put
+      // width and height at the top level, where they are ignored: every run drew at the default 1280x720,
+      // so every still labelled mobile was a desktop frame (Q03.1, found by measuring the PNGs).
+      const v = VIEWPORTS[journey.viewport]
+      context = await browser.newContext({
+        viewport: { width: v.width, height: v.height },
+        deviceScaleFactor: v.deviceScaleFactor,
+        isMobile: v.isMobile,
+        hasTouch: v.hasTouch,
+      })
       const origin = new URL(base)
       await context.addCookies([{
         name: 'bars_player_id',

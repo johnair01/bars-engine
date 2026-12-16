@@ -1,8 +1,8 @@
 """Backend-neutral supervisor. Backend must enforce isolation and bounded calls."""
 from execution_evidence import StreamEvidence, seal_receipt
 
-def supervise(backend, *, timeout, clock, cancelled, persist, limit=65536):
-    streams = {k: StreamEvidence(limit) for k in ('stdout', 'stderr')}
+def supervise(backend, *, timeout, clock, cancelled, persist, limit=65536, stdout_tail_limit=0):
+    streams = {k: StreamEvidence(limit, stdout_tail_limit if k == 'stdout' else 0) for k in ('stdout', 'stderr')}
     start = clock()
     outcome = None
     code = None
