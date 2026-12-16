@@ -33,6 +33,7 @@ import { givenToken, tokenMatches } from '@/lib/council/token'
 import { oauthConfigured, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
 import { getContract, listApplicableMoves, getFixture } from '@/lib/cultivation/contract/gateway'
 import { createHash } from 'node:crypto'
+import { passProblems, passSha, sealBody } from '@/lib/board/pass-seal'
 import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
 import { closeTicket, steerTicket } from '@/lib/work/queue'
 import { postChatTicket } from '@/lib/work/chat-ticket'
@@ -661,6 +662,25 @@ const TOOLS = [
       properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' },
         result: { type: 'string', description: 'The pull request link, the look row, or one line saying no code was needed.' } },
       required: ['id', 'result'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'seal_pass',
+    title: 'Seal a design pass',
+    description: 'Seal a stored design pass, the store half of `pass_check.py --seal`, for whoever did the work: read '
+      + '`records/<pass>` from the store, run the pass check on that stored text here, and write `records/pass-check-<pass>` '
+      + 'with its sha256. Give `sha256`, the hash of the text you checked, and `check`, your own `pass_check.py` output; a '
+      + 'stored text that differs from what you checked is refused, and so is any pass the check fails. File the pass first '
+      + '(records_write.py, or post_board_docs with kind pass). post_board_docs does not write pass-check records.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        pass: { type: 'string', description: 'The stored pass id, e.g. `animators-workshop-review-1_2026-12-14`.' },
+        sha256: { type: 'string', description: 'The sha256 of the pass text you checked (`sha256sum <pass.md>`).' },
+        check: { type: 'string', description: 'Your `python3 council/tools/pass_check.py <pass.md>` output, kept on the record.' },
+      },
+      required: ['pass', 'sha256'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
@@ -1405,6 +1425,30 @@ async function unsealedPass(docId: string, data: Record<string, unknown>): Promi
   return null
 }
 
+/** seal_pass: check the stored pass here, then write the record `pass_check.py --seal` writes. */
+async function sealPass(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
+  const passId = typeof args.pass === 'string' ? args.pass.trim() : ''
+  const claimed = typeof args.sha256 === 'string' ? args.sha256.trim().toLowerCase() : ''
+  if (!passId || !claimed) return bad('seal_pass takes pass (the stored pass id) and sha256 (the hash of the text you checked)')
+  const pass = await latestDoc('council', 'records', passId)
+  if (!pass || pass.kind !== 'pass' || typeof pass.body !== 'string')
+    return bad(`records/${passId} is not a stored pass; file it first (kind pass)`)
+  const stored = passSha(pass.body)
+  if (stored !== claimed)
+    return bad(`records/${passId} holds text with sha256 ${stored}, not the ${claimed} you checked; file the text you checked, then seal`)
+  const problems = passProblems(pass.body)
+  if (problems.length) return bad(`records/${passId} fails the pass check:\n- ${problems.join('\n- ')}`)
+  const source = authorStamp(who, byOf(args))
+  const clientCheck = typeof args.check === 'string' ? args.check.trim().slice(0, 2000) : ''
+  const body = sealBody(passId, pass.body, source, clientCheck, new Date().toISOString())
+  const docId = `pass-check-${passId}`
+  const result = await sessionWrite(db, [{ collection: 'records', docId, mode: 'set',
+    data: { kind: 'ledger', path: `council/ledger/${docId}.json`, body } }], false, undefined, undefined, source)
+  if (result.refused?.length) return bad(`refused: ${result.refused.join('; ')}`)
+  return ok({ board: 'council', sealed: `records/${docId}`, sha256: stored, postedAs: source,
+    cite: `post a look row with \`pass: ${passId}\`` })
+}
+
 async function postRows(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const raw = args.docs
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_ROWS)
@@ -1679,6 +1723,8 @@ async function postBoardDocs(args: Record<string, unknown>, who: Principal): Pro
     if (typeof collection !== 'string' || !BOARD_DOC_COLLECTIONS.has(collection))
       return bad(`a board document's collection is one of ${[...BOARD_DOC_COLLECTIONS].join(', ')}`)
     if (typeof docId !== 'string' || !docId.trim()) return bad(`${collection}: every document needs its docId`)
+    if (collection === 'records' && docId.trim().startsWith('pass-check-'))
+      return bad(`records/${docId}: a seal is written by seal_pass, which checks the stored pass first, not by post_board_docs`)
     const data = doc ? doc.data : null
     if (!data || typeof data !== 'object' || Array.isArray(data)) return bad(`${collection}/${docId}: data is the document`)
     const mode = doc && (doc.mode === 'set' || doc.mode === 'update') ? doc.mode : undefined
@@ -2121,6 +2167,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'read_picture') return readPicture(args)
   if (name === 'list_pictures') return listPicturesTool(args)
   if (name === 'post_board_docs') return postBoardDocs(args, who)
+  if (name === 'seal_pass') return sealPass(args, who)
   if (name === 'list_tickets') return listTickets(args)
   if (name === 'worker_health') {
     const { workerHealth, preflight } = await import('@/lib/work/worker-health')
