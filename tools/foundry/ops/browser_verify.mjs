@@ -195,6 +195,7 @@ const refusals = []
 if (head.startsWith('!')) refusals.push(`this is not a git checkout (${head.slice(1)})`)
 else if (head !== manifest.commit) refusals.push(`HEAD is ${head.slice(0, 12)}, the manifest names ${manifest.commit.slice(0, 12)}; check out the commit it verifies, or move the manifest to the new head`)
 if (dirty && !flag('allow-dirty')) refusals.push('the tree has uncommitted changes and a receipt names a commit; commit them, or pass --allow-dirty for a deliberate pre-commit run')
+if (manifest.profile === 'public-spatial' && (!hosted || baseHost !== 'bars-engine.vercel.app' || !base?.startsWith('https://') || !(manifest.hosts ?? []).includes(baseHost))) refusals.push('public spatial profile requires explicit approved HTTPS host')
 if (databaseLocal === false) refusals.push(`DATABASE_URL points at ${hostOf(databaseUrl)}, which is not a local database (scripts/local/dev.sh provides one)`)
 if (!base) refusals.push('no base URL: start the app with scripts/local/dev.sh dev so .local-dev/url is written, or pass --base')
 else if (!allowedHosts.includes(baseHost ?? '')) refusals.push(`the base URL is ${baseHost}, which is not an allowed host (${allowedHosts.join(', ')})`)
@@ -289,12 +290,13 @@ try {
       continue
     }
 
-    const account = manifest.accounts[journey.account]
+    const anonymous = manifest.profile === 'public-spatial'
+    const account = anonymous ? null : manifest.accounts[journey.account]
     let context
     try {
-      context = await browser.newContext({ ...VIEWPORTS[journey.viewport] })
+      context = await browser.newContext({ ...VIEWPORTS[journey.viewport], ...(anonymous ? {serviceWorkers:'block'} : {}) })
       const origin = new URL(base)
-      await context.addCookies([{
+      if (!anonymous) await context.addCookies([{
         name: 'bars_player_id',
         value: localSessionCookieValue(account.playerId, base),
         domain: origin.hostname,
@@ -313,6 +315,11 @@ try {
       continue
     }
 
+    if (anonymous) await context.route('**/*', route => {
+      const req = route.request()
+      const url = new URL(req.url())
+      return url.origin === new URL(base).origin && ['GET','HEAD'].includes(req.method()) ? route.continue() : route.abort()
+    })
     const page = await context.newPage()
     const pageErrors = []
     const consoleErrors = []
@@ -379,7 +386,8 @@ try {
   if (browser) await browser.close().catch(() => {})
 }
 
-const code = assertions.some(a => a.status === 'fail') ? 1 : truncated ? 3 : 0
+const expected = manifest.journeys.reduce((n, j) => n + j.steps.length, 0)
+const code = truncated ? 3 : assertions.length !== expected || assertions.some(a => a.status !== 'pass') || diagnostics.some(d => ['browser', 'context', 'evidence'].includes(d.kind)) ? 1 : 0
 const receipt = receiptFor({
   commit: head,
   branch,
@@ -400,7 +408,7 @@ const receipt = receiptFor({
   },
 })
 
-if (flag('publish')) {
+if (flag('publish') && manifest.profile !== 'public-spatial') {
   try {
     const { publish } = await import('./publish.mjs')
     const result = await publish({ receipt, out, registry: operation, log })
@@ -419,6 +427,17 @@ emit(receipt, code)
 /** One step. Every kind is here and nowhere else; a manifest cannot reach past this switch. */
 async function runStep({ page, step, timeout, base, shotsDir, index, errors }) {
   switch (step.kind) {
+    case 'cameraDrag': {
+      const {width,height} = page.viewportSize()
+      await page.mouse.move(width/2,height/2)
+      await page.mouse.down()
+      try { await page.mouse.move(width/2+150,height/2,{steps:14}) } finally { await page.mouse.up() }
+      return '150px camera drag'
+    }
+    case 'cameraZoom': {
+      for(let i=0;i<3;i++) { await page.mouse.wheel(0,-420); await page.waitForTimeout(150) }
+      return 'three camera zoom steps'
+    }
     case 'goto': {
       const url = new URL(step.path, base).toString()
       /* 'domcontentloaded', never 'load': a webfont or an unaccelerated canvas can hold load for minutes. */
