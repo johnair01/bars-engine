@@ -8,6 +8,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: [
+      'src/lib/work/artifact-contract.test.ts',
       'src/lib/board/__tests__/foundry-artifact-registration-001b.test.ts',
       'src/lib/board/__tests__/foundry-authority-transaction-001a.test.ts',
       'src/lib/board/__tests__/foundry-authority-001b-routes.test.ts',
