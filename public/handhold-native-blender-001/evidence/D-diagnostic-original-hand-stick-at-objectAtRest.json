@@ -1,0 +1,42 @@
+{
+ "tag": "D-diagnostic-original-hand-stick-at-objectAtRest",
+ "frame": 24,
+ "palm_frame": {
+  "x": [
+   -0.9944,
+   -0.0009,
+   -0.1058
+  ],
+  "y": [
+   -0.1057,
+   -0.0364,
+   0.9937
+  ],
+  "z": [
+   -0.0047,
+   0.9993,
+   0.0361
+  ]
+ },
+ "wrist_to_mcp": 0.09072,
+ "stick_scale_applied": 1.0,
+ "stick_dims_world": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "stick_world_scale": [
+  1.0,
+  1.0,
+  1.0
+ ],
+ "stick_diameter_world": 0.032,
+ "renders": [
+  "/home/claude/handhold-job/out/p3/D-diagnostic-original-hand-stick-at-objectAtRest-palm.png",
+  "/home/claude/handhold-job/out/p3/D-diagnostic-original-hand-stick-at-objectAtRest-back.png",
+  "/home/claude/handhold-job/out/p3/D-diagnostic-original-hand-stick-at-objectAtRest-thumb-side.png",
+  "/home/claude/handhold-job/out/p3/D-diagnostic-original-hand-stick-at-objectAtRest-pinky-side.png",
+  "/home/claude/handhold-job/out/p3/D-diagnostic-original-hand-stick-at-objectAtRest-fingertips.png",
+  "/home/claude/handhold-job/out/p3/D-diagnostic-original-hand-stick-at-objectAtRest-three-quarter.png"
+ ]
+}
