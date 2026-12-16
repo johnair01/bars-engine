@@ -1,0 +1,6 @@
+{
+  "greybox_recognize": {"space": {"id": "s", "bounds": {"x0": 0, "x1": 10, "z0": 0, "z1": 10}, "objects": []}},
+  "greybox_transform": {"space": {"id": "s", "bounds": {"x0": 0, "x1": 10, "z0": 0, "z1": 10}, "objects": []}, "side": "x1", "delta": 2},
+  "greybox_insert": {"space": {"bounds": {"x0": -10, "x1": 10}, "solids": []}, "cut": 0, "width": 2, "permissions": {}},
+  "greybox_audit": {"map": {"solids": [], "zones": [], "anchors": [], "cameras": [], "graph": {"nodes": [], "edges": []}}}
+}
