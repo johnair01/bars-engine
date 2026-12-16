@@ -1,3 +1,6 @@
+// Since 2026-12-13 (Wendell: "Swap them all now") heaven's avatar is a Foundry standard body (standardWalker at the end of
+// this file): the same library clips by speed, with no robe cloth of its own to move. ?figure=cult brings back the figure
+// described next.
 // The cultivation figure as heaven's avatar. Its motion is the library clips only (clips.js, UAL, CC0): Idle, Walk, Jog (the
 // speed-up), Sprint, Jump_Start/Loop/Land, crossfaded, with the clip's phase following the distance walked so the feet do not skate.
 // Wendell, anim-robe-look-5 B: no hand-written stride, gait or foot IK. The figure is the gate rounds' (mix.js build, shells and
@@ -22,6 +25,8 @@ export const MIX = cultPick() === 'm' ? { gender: 'm', build: 'average', skin: 3
 // moves (its position is the ground under the walker, rotation.y its heading); groundAt(x, z)
 // comes from heaven.
 export async function cultWalker(parent, body, { groundAt }) {
+  const SF = await import('../../foundry/standard-figure.js');
+  if (SF.figureAsked() === 'standard') return standardWalker(SF, parent, body, { groundAt });
   const reg = await (await fetch(new URL('parts.json', import.meta.url))).json();
   const X = await M.build(MIX, reg), F = X.F;
   // the figure's own studio lights stay behind; everything else moves into a group in heaven's scene, at the origin, so
@@ -105,5 +110,47 @@ export async function cultWalker(parent, body, { groundAt }) {
   // the capsule and its nose stay as the collision body, unseen
   body.children.forEach(c => { c.visible = false; });
   const api = { update, X, feet, st, reset, hold: false };
+  return api;
+}
+
+// heaven's avatar as a Foundry standard body (foundry/standard-figure.js): Idle, Walk, Jog, Sprint and the jump clips chosen by
+// speed as above, each loop's rate following the ground walked so the feet do not skate. Its F answers the old figure's bone
+// names, so the belly glow (between/cult/belly-glow.js) reads it the same way.
+async function standardWalker(SF, parent, body, { groundAt }) {
+  const F = await SF.makeStandardFigure({ who: cultPick() }), bank = F.bank, holder = F.holder;
+  holder.name = 'cultFigure'; parent.add(holder);
+  holder.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+  for (const n of ['Jog_Fwd_Loop', 'Sprint_Loop', 'Jump_Start', 'Jump_Loop', 'Jump_Land']) bank.clip(n).catch(e => console.warn('heaven: clip', n, e));
+  bank.playNow('Idle_Loop', { fade: 0.01 }); bank.update(0.05); holder.updateMatrixWorld(true);
+  const soleH = Math.min(holder.worldToLocal(wp(F.bones.ankleL)).y, holder.worldToLocal(wp(F.bones.ankleR)).y);
+  const k = F.stature / SF.HEIGHT, speed = n => (SF.CLIPSPEED[n] || 0) * k;
+  const st = { yaw: null, amp: 0, last: null, moving: false, air: false, land: 1, wasWalking: false, airT: 0, landT: 0 };
+  const feet = { L: { swing: false }, R: { swing: false } };
+  const reset = () => { st.yaw = body.rotation.y; st.wasWalking = false; };
+  function update(dt) {
+    if (api.hold) return;
+    const p = body.position;
+    if (!st.last || st.last.distanceTo(p) > 2) { st.last = p.clone(); reset(); }
+    const dxz = Math.hypot(p.x - st.last.x, p.z - st.last.z); st.last.copy(p);
+    const mv = body.userData.m, air = !!(mv && mv.air), sp = dt > 0 ? dxz / dt : 0, walking = dxz > 1e-4;
+    if (walking && !st.wasWalking && !air) st.yaw = body.rotation.y;
+    let dy = body.rotation.y - st.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); st.yaw += dy * Math.min(1, dt * GAIT.turn);
+    st.wasWalking = walking; st.amp += ((walking ? 1 : 0) - st.amp) * Math.min(1, dt * 6);
+    let want;
+    if (air) { st.airT += dt; st.landT = 0; want = st.airT < 0.25 ? 'Jump_Start' : 'Jump_Loop'; }
+    else { if (st.airT > 0) { st.landT = 0.45; st.airT = 0; } st.landT = Math.max(0, st.landT - dt);
+      want = st.landT > 0 && sp < 2 ? 'Jump_Land' : sp < 0.15 ? 'Idle_Loop' : sp < 2.3 ? 'Walk_Loop' : sp < 4.6 ? 'Jog_Fwd_Loop' : 'Sprint_Loop'; }
+    if (bank.current !== want && bank.has(want)) bank.playNow(want, { fade: 0.18 });
+    const own = speed(bank.current);
+    bank.update(dt, own ? (sp > 0 ? THREE.MathUtils.clamp(sp / own, 0.6, 1.5) : 1) : undefined);
+    // the avatar body faces -z at yaw 0 (fwOf above); a standard body faces +z in its holder
+    holder.position.set(p.x, p.y, p.z); holder.rotation.y = st.yaw + Math.PI; holder.updateMatrixWorld(true);
+    if (!air) { let lift = 0; // a foot under the ground (a stair tread) lifts the whole figure
+      for (const s of ['L', 'R']) { const a = wp(F.bones['ankle' + s]); lift = Math.max(lift, groundAt(a.x, a.z) + soleH - a.y); }
+      if (lift > 0) { holder.position.y += lift; holder.updateMatrixWorld(true); } }
+    for (const s of ['L', 'R']) { const a = wp(F.bones['ankle' + s]); feet[s].swing = a.y - groundAt(a.x, a.z) > soleH + 0.012; }
+  }
+  body.children.forEach(c => { c.visible = false; });
+  const api = { update, X: { F }, feet, st, reset, hold: false, foundry: true };
   return api;
 }

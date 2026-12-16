@@ -58,7 +58,7 @@ addEventListener('keydown', e => { const k = e.key.toLowerCase(); input.keys.add
 addEventListener('keyup', e => input.keys.delete(e.key.toLowerCase()));
 $('jump').onclick = () => { input.jump = true; };
 let walker = null, rig = null;
-const WALKER = Q.get('char') || 'tripo-warrior';
+const WALKER = Q.get('char') || 'sect-woman-b' /* the standard body first (CLAUDE.md, 2026-12-13) */;
 async function makeWalker() {
   const man = (await manifest()).characters.find(c => c.key === WALKER), { gltf } = await loadGLB(CHAR_BASE + man.file);
   const fig = stand(gltf, M.figure_height_m, man.yaw || 0), clips = Object.fromEntries(gltf.animations.map(a => [a.name, a]));

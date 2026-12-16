@@ -242,16 +242,22 @@ export async function bakeShared(fig, adapter, names, fps = 30) {
 }
 
 // The one call the Triangle Dojo makes: the named character, stood at `height`, with a Walk and an Idle clip (its own, or
-// carried from the library when its adapter says so). Resolves { holder, mixer, walk, idle, notes } or throws.
+// carried from the library when its adapter says so). Resolves { holder, mixer, walk, idle, notes, bank } or throws.
+// bank (sect/cult/clipbank.js, 2026-12-13) plays any of the library's 46 clips on it by name, baked the first time each is
+// asked for; null for a character with no adapter.
 export async function loadPortable(key, height = 1.55) {
   const man = (await manifest()).characters.find(c => c.key === key); if (!man) throw new Error('no character ' + key);
   const { gltf } = await loadGLB(CHAR_BASE + man.file), fig = stand(gltf, height, man.yaw || 0);
+  const mixer = new THREE.AnimationMixer(fig.figure);
+  let bank = null; // made before anything plays, so it reads the rest pose
+  if (man.adapter && fig.meshes.some(m => m.isSkinnedMesh)) bank = (await import('../sect/cult/clipbank.js')).foundryBank(fig, man.adapter, { key: man.file, mixer });
   const clips = Object.fromEntries(gltf.animations.map(a => [a.name, a])), notes = [];
   if (man.adapter && fig.meshes.some(m => m.isSkinnedMesh)) {
-    const b = await bakeShared(fig, man.adapter, ['Walk_Loop', 'Idle_Loop']); b.clips.forEach(c => clips[c.name] = c); notes.push('Walk and Idle carried from the shared library');
+    const b = await bakeShared(fig, man.adapter, ['Walk_Loop', 'Idle_Loop']); b.clips.forEach(c => clips[c.name] = c); if (bank) bank.adopt(b.clips); notes.push('Walk and Idle carried from the shared library');
   }
   const pick = re => Object.values(clips).find(c => re.test(c.name));
-  const mixer = new THREE.AnimationMixer(fig.figure), walk = pick(/^walk/i), idle = pick(/^idle/i);
+  const walk = pick(/^walk/i), idle = pick(/^idle/i);
   if (!walk) notes.push('no walk clip: the figure glides');
-  return { ...fig, mixer, walk, idle, notes };
+  if (bank) notes.push('every library clip on request (clip bank)');
+  return { ...fig, mixer, walk, idle, notes, bank };
 }
