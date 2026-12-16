@@ -28,3 +28,11 @@ export function sharedCountView(shipped: number | null, goal = BOOK_GOAL): Share
 export async function readSharedCount(get: () => Promise<number | null> | number | null): Promise<SharedCountView> {
   return sharedCountView(await get())
 }
+
+/** The shelf and the pot total together: the pot is read through `getPot`, a count only, never a player or a crop. A failed pot read counts zero. */
+export type SharedShelfView = SharedCountView & { pot: number }
+export async function readSharedShelf(get: () => Promise<number | null> | number | null, getPot: () => Promise<number> | number): Promise<SharedShelfView> {
+  const view = await readSharedCount(get)
+  const pot = await Promise.resolve(getPot()).catch(() => 0)
+  return { ...view, pot: Number.isFinite(pot) && pot > 0 ? Math.floor(pot) : 0 }
+}

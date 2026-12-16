@@ -15,6 +15,8 @@ export type DemoSave = {
   route: number
   goal: number
   tok: string
+  /** Village–Homestead world record (live/village-homestead-001): the player's earned tools, plots and adventure, as the link token. Only present when sent. */
+  vh?: string
 }
 
 const str = (x: unknown, max: number) => (typeof x === 'string' ? x.slice(0, max) : '')
@@ -33,6 +35,9 @@ export function cleanSave(raw: unknown): DemoSave | null {
     name: str(r.name, 60), body: str(r.body, 60), bar: str(r.bar, 280),
     quest: r.quest === true, planted: r.planted === true, route: int(r.route, 4), goal: int(r.goal, 20), tok,
   }
-  if (!save.name && !save.body && !save.tok) return null // nothing worth keeping yet
+  const vh = str(r.vh, MAX_STR)
+  if (vh && !/^[A-Za-z0-9_-]+$/.test(vh)) return null // the world token is base64url
+  if (vh) save.vh = vh
+  if (!save.name && !save.body && !save.tok && !save.vh) return null // nothing worth keeping yet
   return save
 }

@@ -27,6 +27,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { characterRigRefusal } from '@/lib/board/character-rig'
 import { executionGrant, executionTool } from '@/lib/work/execution-access'
+import { KAGGLE_TOOLS, kaggleGrant, kaggleTool } from '@/lib/work/kaggle-mcp'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
 import { oauthConfigured, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
@@ -35,20 +36,24 @@ import { createHash } from 'node:crypto'
 import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
 import { closeTicket, steerTicket } from '@/lib/work/queue'
 import { postChatTicket } from '@/lib/work/chat-ticket'
+import { amendTicket } from '@/lib/work/amend'
 import { contractGaps, contractLine, contractOf } from '@/lib/work/contract'
+import { readOntologyRecord } from '@/lib/board/ontology-records'
 import { authorStamp } from '@/lib/board/author'
 import { edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
-import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours } from '@/lib/board/edges-db'
+import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours, writeEdges } from '@/lib/board/edges-db'
+import { liveBuiltBy } from '@/lib/board/edges'
+import { chargeDryRun, chargeOfNode, lookRecordDryRun } from '@/lib/board/charge-db'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
-import { findDocs, findDocsPage, findResearch, headsAudit, latestDoc, latestSource, listResearchReferences } from '@/lib/board/store'
+import { findDocs, findDocsPage, findResearch, headsAudit, latestDoc, latestSource, listResearchFiles, listResearchReferences } from '@/lib/board/store'
 import type { DocMatch } from '@/lib/board/find-docs'
 import { FoundryInputError, MAX_FOUNDRY_SOURCE_BYTES, MODEL_TYPE, publishFoundryEvidence, verifiedReference }
   from '@/lib/board/foundry-images'
 import { readFoundryAttachment } from '@/lib/board/foundry-attachments'
 import { decodePicture, valueAt } from '@/lib/board/pictures'
 import { checkVisible, listOpen, readAnswers } from '@/lib/board/mcp-reads'
-import { carryForwardNote, impliedPredecessors, lookStrand, normaliseSupersedes, type Predecessor } from '@/lib/board/look-lineage'
+import { carryForwardNote, impliedPredecessors, inheritRecordLinks, lookStrand, normaliseSupersedes, recordsServed, type Predecessor } from '@/lib/board/look-lineage'
 import { closeRead, closeSay } from '@/lib/close/chat'
 import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, readLookResource, showLook, type AppResult }
   from '@/lib/board/look-app/look'
@@ -56,8 +61,9 @@ import {
   isKitText, isText, kitPathError, listKitFiles, listLiveFiles, livePathError, liveUrl, putKitFile, putLiveFile, readKitFile, readLiveFile,
   removeKitFile, removeLiveFile, revertKitFile, revertLiveFile, type KitPutResult, type PutResult,
 } from '@/lib/live/store'
-import { MAX_PICTURE_BYTES, listPictures, liftInlinePictures, readPictureBytes, shaFromUrl, storePicture, type StoredPicture }
+import { MAX_PICTURE_BYTES, listPictures, liftInlinePictures, readPictureBytes, sha256Of, shaFromUrl, storePicture, type StoredPicture }
   from '@/lib/board/picture-store'
+import { referencePictureBytes, ReferenceReadError, resolveReference, viewablePicture } from '@/lib/board/reference-resolver'
 import { listSkills, readSkillFile, skillEntry, parseSkillUri, SERVED } from '@/lib/mcp/skills'
 import { bookQuests, listBooks } from '@/lib/mcp/book-quests'
 import { bookManifest, bookRead } from '@/lib/mcp/book-read'
@@ -69,6 +75,8 @@ import { ATLAS_IDS_MAX } from '@/lib/board/ontology-seal'
 import { callSpriteTool, SPRITE_TOOLS } from '@/lib/wa/sprite-tools'
 import { callFoundryTool, FOUNDRY_TOOLS } from '@/lib/mcp/foundry-tools'
 import { callFoundryFileTool, FOUNDRY_FILE_TOOLS } from '@/lib/mcp/foundry-file-tools'
+import { ASSET_FOUNDRY_TOOLS, callAssetFoundryTool, resolveAssetAnswer } from '@/lib/mcp/asset-foundry-tools'
+import { LEDGER_MCP_TOOLS, callLedgerMcpTool } from '@/lib/mcp/ledger-tools'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -128,7 +136,7 @@ const ROW_DATA = {
   type: 'object',
   description: "One row: kind is its board list (positions, questions, terms, causes, battles); pass names the pass that "
     + 'posted it; lane names the environment that posted it; then the list\'s fields — a position needs faces and pos, a '
-    + "question needs faces, q and options (each with v and label), a term needs term and plain, a cause needs desc, a "
+    + "question needs faces, q and options (each with v and label), a term needs term and plain, a cause needs desc and ontology (mark, alarm, ticket, record or lesson), a "
     + 'battle needs name and rounds. A row\'s id is its docId, never a field. An inline `data:image` picture in '
     + '`still`, `image_url`, `files[].src` or `examples[].src` is stored first and the row keeps its link.',
   additionalProperties: true,
@@ -330,18 +338,35 @@ const TOOLS = [
   {
     name: 'read_picture',
     title: 'See a board picture',
-    description: 'Answer one stored picture as image content, by its sha256 or by the row and field that names it, so a '
-      + 'client can look at the frame instead of trusting a link.',
+    description: 'Answer one stored picture as image content, so a client can look at the frame instead of trusting a '
+      + 'link. Give `id` alone: any picture ID the store hands out (foundry-image-, foundry-file- or a board stills URL or '
+      + 'sha). A picture over 3 MB comes back as a smaller WebP view with a note naming the original hash. The older forms, '
+      + 'a sha256, or a row and field, still work. resolve_reference says what an ID is before you read it.',
     inputSchema: {
       type: 'object',
       properties: {
-        namespace: { type: 'string', enum: ['stills', 'private-reference'], description: 'Use private-reference for a Foundry receipt hash.' },
-        sha: { type: 'string', description: 'The sha256, or the board URL that names it.' },
-        docId: { type: 'string', description: 'A row or step ID, or the visual reference ID when namespace is private-reference.' },
+        id: { type: 'string', description: 'Any picture ID: foundry-image-..., foundry-file-..., a stills URL or a still sha256.' },
+        namespace: { type: 'string', enum: ['stills', 'private-reference'], description: 'Optional. Use private-reference for a Foundry receipt hash.' },
+        sha: { type: 'string', description: 'The sha256, or the board URL that names it. Optional with a foundry ID.' },
+        docId: { type: 'string', description: 'A row or step ID, or a foundry-image- or foundry-file- ID.' },
         field: { type: 'string', description: 'The field that holds it, e.g. `still`.' },
         collection: { type: 'string', description: '`rows` unless given.' },
         type: { type: 'string', description: 'The mime type, when the store does not hold one.' },
       },
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'resolve_reference',
+    title: 'Say what a picture or file ID names',
+    description: 'Take any ID or link the store hands out (foundry-image-, foundry-model-, foundry-file-, a board stills '
+      + 'URL or sha256) and answer what it is: kind, title, research, hash, type, size, whether it is a picture, the '
+      + 'links that reach it (public, owner download, Drive) and the exact tool call that answers its bytes. Use it '
+      + 'before a handoff names a file, and whenever a read is refused.',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string', description: 'The ID or link to resolve.' } },
+      required: ['id'],
     },
     annotations: { readOnlyHint: true },
   },
@@ -391,10 +416,17 @@ const TOOLS = [
     name: 'list_tickets',
     title: 'List work tickets',
     description: 'List the work tickets the lanes hold (newest first, up to 100), so a client can find the id to steer. '
-      + 'Filter by `lane` (claude, freebuff, deepai) and `state` (ready, claimed, held, done, failed).',
+      + 'Filter by `lane` (claude, freebuff, deepai) and `state` (ready, claimed, held, done, failed), and by `query`, '
+      + 'words every title must hold. When more match, `next` is the cursor to pass for the next page. read_ticket '
+      + 'answers one ticket whole.',
     inputSchema: {
       type: 'object',
-      properties: { lane: { type: 'string' }, state: { type: 'string' } },
+      properties: {
+        lane: { type: 'string' }, state: { type: 'string' },
+        query: { type: 'string', description: 'Words the title must hold, case ignored, e.g. `rain bell`.' },
+        cursor: { type: 'string', description: 'The `next` a previous page answered.' },
+        limit: { type: 'integer', minimum: 1, maximum: 100 },
+      },
     },
     annotations: { readOnlyHint: true },
   },
@@ -537,14 +569,37 @@ const TOOLS = [
     name: 'steer_ticket',
     title: 'Steer a ticket to another lane',
     description: 'The same move as the harbour page\'s lantern drag (POST /api/work/:id/steer), written to the store at '
-      + 'once: send a ready or held ticket to the lane `lane` (claude, freebuff, deepai, zo, calrunian), or pass `hold` to hold it back. '
+      + 'once: send a ready or held ticket to the lane `lane` (claude, freebuff, deepai, zo, calrunian, chatgpt, claude-team), or pass `hold` to hold it back. '
       + 'A claimed ticket is its crew\'s and is refused, and so is a lane whose lamp is out: hold the ticket or send it '
       + 'to a lit lane.',
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' },
-        lane: { type: 'string', description: 'claude, freebuff, deepai, zo, calrunian, or hold. A steer to calrunian makes it the ticket\'s only lane.' } },
+        lane: { type: 'string', description: 'claude, freebuff, deepai, zo, calrunian, chatgpt, claude-team, or hold. A steer to calrunian makes it the ticket\'s only lane; claude-team is claimed only by a session signed in to the allowlisted Claude Team identity.' } },
       required: ['id', 'lane'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'amend_ticket',
+    title: 'Amend a ticket\'s contract',
+    description: 'Repair the contract of a ready or held ticket in place (POST /api/work/:id/amend): set `repo`, `files`, `done` and/or `goal` '
+      + 'without filing a new ticket. The ticket id, his ruling, the source, the title, the brief and the rows stay as they were; each change is '
+      + 'logged in basis.amendments with who, when, why and the old and new values. A claimed, done or failed ticket is refused, and so is a bad '
+      + 'repo (owner/name), an empty files list, a path that is absolute or has "..", or an unknown field. The same amendment twice changes nothing '
+      + 'the second time (`changed: false`). The answer is read back from the store: the stored contract, what it still lacks and the history.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'The ticket id, from list_tickets.' },
+        repo: { type: 'string', description: 'owner/name, e.g. `johnair01/bars-engine`.' },
+        files: { type: 'array', items: { type: 'string' }, description: 'Repo-relative paths a lane may change.' },
+        done: { type: 'string', description: 'One sentence a check can test, saying when the work is done.' },
+        goal: { type: 'string', description: 'The goal it serves, a LensGoal id.' },
+        reason: { type: 'string', description: 'Why the contract is being amended; kept in the audit entry.' },
+        by: { type: 'string', description: 'The session amending it.' },
+      },
+      required: ['id'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
@@ -675,9 +730,12 @@ const TOOLS = [
     name: 'graph_neighbors',
     title: 'What a node links to',
     description: 'Answer the live links of one node: what it names (out) and what names it (in). A node is typed: '
-      + '`row:<id>` (a bare id reads as a row), `ticket:<id>`, `goal:<id>`, `record:<id>`, `pr:owner/repo#n`. Kinds: '
-      + 'blocks, serves, supersedes, answers, built_by, parent, posted_in, cites. Rows make links from their `parent`, '
-      + '`blocks`, `supersedes`, `goal`, `pr`, `pass` and `links: [{to, kind}]` fields when posted.',
+      + '`row:<id>` (a bare id reads as a row), `ticket:<id>`, `goal:<id>`, `record:<id>`, `vibeulon:<id>`, `pr:owner/repo#n`. '
+      + 'Kinds: blocks, serves, supersedes, answers, built_by, parent, posted_in, cites, inherits (record to the record it '
+      + 'inherits), minted_by (vibeulon to the BAR that minted it) and bought (vibeulon to the work it bought). Rows make '
+      + 'links from their `parent`, `blocks`, `supersedes`, `goal`, `pr`, `pass` and `links: [{to, kind}]` fields when '
+      + 'posted. A `record:` node also answers `charge`: whether it counts as a BAR, the charge in its provenance and its '
+      + 'vibeulons.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -706,10 +764,51 @@ const TOOLS = [
   {
     name: 'graph_backfill',
     title: 'Write the links the store already implies',
-    description: 'Write the links every saved row and ticket already names, in pages of up to 1000 rows. Run it with no '
-      + '`after`, then again with the `next` it answers until next is null. A second run adds nothing.',
-    inputSchema: { type: 'object', properties: { after: { type: 'string' }, take: { type: 'integer', minimum: 1, maximum: 1000 } } },
+    description: 'Write the links the store already implies, one pass per call so each fits the 60 s limit. `pass` is '
+      + '"docs" (rows and records, the default), "tickets" or "live" (live games built by a record). Run each pass with no '
+      + '`after`, then again with the `next` it answers as `after`, until next is null; then run the next pass. `take` sizes '
+      + 'a page (docs 300, tickets and live 500 by default). A second run adds nothing.',
+    inputSchema: { type: 'object', properties: {
+      pass: { type: 'string', enum: ['docs', 'tickets', 'live'] }, after: { type: 'string' }, take: { type: 'integer', minimum: 1, maximum: 1000 } } },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'look_record_dry_run',
+    title: 'Which record each old look serves (dry run)',
+    description: 'Read every look row and propose, for each look that names no record, the research record (the BAR) it '
+      + 'serves: from its own `record` field, a `record:<id>` its prose mentions, or a record another look of its strand '
+      + 'serves. Only records that exist are proposed. Writes nothing; Wendell or a steward approves the list first.',
+    inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 5000 } } },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'bar_charge_dry_run',
+    title: 'Propose charges for a strand of BARs',
+    description: 'Dry run, writes nothing. For a strand of research records (the root and every record that inherits it), '
+      + 'answer what a reading agent would write into each record\'s provenance: a simulated Emotional Alchemy vector in '
+      + '`provenance.charge` (a record counts as a BAR once it holds one), one unvested vibeulon, and the `inherits` links '
+      + 'the graph would hold (only to ids that exist as records). A simulated charge gives no vibeulon value until a human '
+      + 'reports satisfaction with the work. Wendell or a steward approves the list before anything is written.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        root: { type: 'string', description: 'The strand\'s root record id, e.g. `aesthetic-bar-ontology-001`.' },
+        agent: { type: 'string', description: 'Who is reading, as the charge will name its reporter.' },
+        limit: { type: 'integer', minimum: 1, maximum: 500 },
+      },
+      required: ['root'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'read_ticket',
+    title: 'Read one ticket whole',
+    description: 'Answer one ticket as the lanes hold it: title, state, lane, its brief, its result, its basis (the rows it '
+      + 'answers, steered, hold, bounce, concept, quest, needs, look, draft and his ruling where a chat ticket keeps one), '
+      + 'its contract and what that lacks, and the links it makes in the graph. Use it before working, steering or '
+      + 'closing a ticket whose title alone does not say what it asks.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'The ticket id from list_tickets.' } }, required: ['id'] },
+    annotations: { readOnlyHint: true },
   },
   {
     name: 'ticket_check',
@@ -751,8 +850,9 @@ const TOOLS = [
         path: { type: 'string', description: 'A file the profile loads, or ontology/revision.json; reads one part of it.' },
         part: { type: 'integer', minimum: 1, description: 'Which part of the file, from 1; 1 unless given.' },
         sha: { type: 'string', description: 'Pin the read to an older stored object by its sha256.' },
+        record: { type: 'string', description: 'The docId of an ontology record (kind `ontology`, filed with board/records_write.py from council/ontology/). Reads one part of it by `part`; `kind` is not needed.' },
       },
-      required: ['kind'],
+      required: [],
     },
     annotations: { readOnlyHint: true },
   },
@@ -1042,6 +1142,116 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   {
+    name: 'chatgpt_claim',
+    title: 'Claim a ticket as the ChatGPT lane',
+    description: 'Take the oldest ready ticket in the chatgpt lane, or the ticket named by ticketId, as this authenticated ChatGPT identity. Returns the claimId and fencingToken every later move must present. A second claim by the same principal returns its live claim instead of a duplicate. Refuses a council token, an unknown client, a dark lane and a ticket already claimed. Interactive and pull-only: nothing here runs unattended.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ticketId: { type: 'string', description: 'Optional: claim this ticket only, if it is ready in the chatgpt lane.' },
+        by: { type: 'string', description: 'Optional: a short note naming the conversation, kept as the claim note.' },
+      },
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'chatgpt_checkpoint',
+    title: 'Write a checkpoint on the held ticket',
+    description: 'Append one durable checkpoint to a claim held by this principal: what was done, the revision and the next step. The claimId, fencingToken and live lease must all hold. A checkpoint survives the conversation and is read back by chatgpt_context. Set private to keep it for this principal only.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ticketId: { type: 'string', description: 'The claimed ticket.' },
+        claimId: { type: 'string', description: 'The claimId chatgpt_claim returned.' },
+        fencingToken: { type: 'integer', description: 'The fencingToken chatgpt_claim returned.' },
+        summary: { type: 'string', description: 'What was done, in one or two sentences.' },
+        revision: { type: 'string', description: 'Optional: the commit or revision, 7 to 40 hex characters.' },
+        next: { type: 'string', description: 'Optional: the next executable step for a successor.' },
+        private: { type: 'boolean', description: 'true keeps this checkpoint out of another principal\'s context read.' },
+      },
+      required: ['ticketId', 'claimId', 'fencingToken', 'summary'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
+    name: 'chatgpt_context',
+    title: 'Read inherited lane context',
+    description: 'Read the durable context of a chatgpt ticket before claiming it: its checkpoints, last receipt, contract and any inheritance manifest. A checkpoint marked private is counted but returned only to the principal that wrote it. Read only.',
+    inputSchema: {
+      type: 'object',
+      properties: { ticketId: { type: 'string', description: 'The chatgpt ticket whose context to read.' } },
+      required: ['ticketId'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'chatgpt_renew',
+    title: 'Renew the ChatGPT claim lease',
+    description: 'Extend the lease on a claim this principal holds. An expired claim is refused, so renewal cannot revive a recovered ticket. Returns the new leaseUntil.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ticketId: { type: 'string' },
+        claimId: { type: 'string' },
+        fencingToken: { type: 'integer' },
+      },
+      required: ['ticketId', 'claimId', 'fencingToken'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'chatgpt_release',
+    title: 'Release the ChatGPT claim',
+    description: 'Give the claimed ticket back to the lane. The fence must hold. Checkpoints stay on the ticket for the next claimant. A release after three claims rests held, as the queue does for every lane.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ticketId: { type: 'string' },
+        claimId: { type: 'string' },
+        fencingToken: { type: 'integer' },
+        reason: { type: 'string', description: 'Optional: why it is released, kept as the ticket result.' },
+      },
+      required: ['ticketId', 'claimId', 'fencingToken'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
+    name: 'chatgpt_complete',
+    title: 'Complete the ticket with evidence',
+    description: 'Finish the claimed ticket. Evidence must name a revision, a summary and either commands with their exit status (all zero) or an https link. Writes a receipt naming the lane, principal, revision, commands and context digest. Repeating the same completion returns the same receipt and writes nothing. The fence must hold.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ticketId: { type: 'string' },
+        claimId: { type: 'string' },
+        fencingToken: { type: 'integer' },
+        evidence: {
+          type: 'object',
+          properties: {
+            revision: { type: 'string', description: 'The commit or revision, 7 to 40 hex characters.' },
+            summary: { type: 'string', description: 'What was done and what it shows.' },
+            commands: {
+              type: 'array',
+              items: { type: 'object', properties: { command: { type: 'string' }, exit: { type: 'integer' } }, required: ['command', 'exit'] },
+              description: 'The commands that ran and their exit status. Every one must be 0.',
+            },
+            url: { type: 'string', description: 'An https link to the evidence, when no command covers it.' },
+          },
+          required: ['revision', 'summary'],
+        },
+      },
+      required: ['ticketId', 'claimId', 'fencingToken', 'evidence'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'lane_availability',
+    title: 'Read lane availability and capacity',
+    description: 'Every lane with its lamp, deck, live claims and capacity, saying which lanes are interactive sessions and which are unattended workers. The chatgpt and claude-team lanes report pull-only and their own-identity requirement; a closed session is never counted as a running worker. Read only.',
+    inputSchema: { type: 'object', properties: {} },
+    annotations: { readOnlyHint: true },
+  },
+  {
     name: 'whoami',
     title: 'Which board this key reaches',
     description: 'Name the board, the server, the deployment and the tools, so a client can prove its key works.',
@@ -1052,7 +1262,19 @@ const TOOLS = [
   ...SPRITE_TOOLS,
   ...FOUNDRY_TOOLS,
   ...FOUNDRY_FILE_TOOLS,
+  ...ASSET_FOUNDRY_TOOLS,
+  ...LEDGER_MCP_TOOLS,
 ]
+
+/**
+ * The claude-team lane's tools are the chatgpt lane's, renamed (Wendell, 2026-12-15: his Claude Team account as a
+ * backup lane). The claim, fence, checkpoint and evidence rules are the same; they read the Claude Team allowlist
+ * instead (src/lib/work/chatgpt-lane.ts LANE_SPECS), so a ChatGPT grant cannot work this lane or the other way round.
+ */
+const toClaudeTeam = (text: string): string =>
+  text.replace(/chatgpt_/g, 'claude_team_').replace(/\bchatgpt\b/g, 'claude-team').replace(/ChatGPT/g, 'Claude Team')
+TOOLS.push(...TOOLS.filter((t) => t.name.startsWith('chatgpt_'))
+  .map((t) => JSON.parse(toClaudeTeam(JSON.stringify(t))) as (typeof TOOLS)[number]))
 
 type Principal = { via: 'council-token' } | { via: 'oauth'; playerId: string; clientId: string; scope: typeof SCOPE | typeof SCOPE_READ }
 
@@ -1220,7 +1442,12 @@ async function postRows(args: Record<string, unknown>, who: Principal): Promise<
       const reads = await readAnswers(named.slice(0, 50))
       const rows = await Promise.all(named.slice(0, 50).map(id => latestDoc('council', 'rows', id)))
       const preds: Predecessor[] = reads.map((r, i) => ({ id: r.id, state: r.state, choice: r.choice, steer: r.steer, then: typeof (rows[i] as Record<string, unknown> | null)?.then === 'string' ? String((rows[i] as Record<string, unknown>).then) : undefined }))
-      lineage.push({ id: docId, supersedes: named, ...(via ? { via } : {}), predecessors: preds, ...(carryForwardNote(preds) ? { carry: carryForwardNote(preds) } : {}) })
+      // The BAR a look serves travels down its strand: a look naming no record takes its predecessors' records.
+      const bound = inheritRecordLinks(rowData, rows as (Record<string, unknown> | null)[])
+      rowData = bound.data
+      lineage.push({ id: docId, supersedes: named, ...(via ? { via } : {}), predecessors: preds,
+        ...(bound.copied.length ? { servesFromPredecessors: bound.copied } : {}),
+        ...(carryForwardNote(preds) ? { carry: carryForwardNote(preds) } : {}) })
     }
     const lifted = await liftInlinePictures(rowData, { maker: 'mcp' })
     if (lifted.error) return bad(`${docId}: ${lifted.error}`)
@@ -1233,10 +1460,13 @@ async function postRows(args: Record<string, unknown>, who: Principal): Promise<
   const edgeErrors = dry ? [] : await edgesAfterWrite(db, writes, result.written, source).catch(() => [])
   // A look should name the goal it serves (goal or links), so the frontier can find it. Reported, not refused yet.
   const noGoal = writes.filter(w => isLook(w.docId, w.data as Record<string, unknown>) && !edgesOfRow(w.docId, w.data as Record<string, unknown>).some(e => e.kind === 'serves')).map(w => w.docId)
+  // A look should also name the research record (the BAR) it serves. Reported, not refused yet.
+  const noRecord = writes.filter(w => isLook(w.docId, w.data as Record<string, unknown>) && !recordsServed(w.data as Record<string, unknown>).length).map(w => w.docId)
   return ok({ board: 'council', dry, ...result, pictures, postedAs: source,
     ...(lineage.length ? { lineage } : {}),
     ...(edgeErrors.length ? { edgeErrors } : {}),
-    ...(noGoal.length ? { lacksGoal: noGoal, note: 'Give each look `goal` (a LensGoal id from the frontier tool) so it shows on its goal\'s frontier.' } : {}) })
+    ...(noGoal.length ? { lacksGoal: noGoal, note: 'Give each look `goal` (a LensGoal id from the frontier tool) so it shows on its goal\'s frontier.' } : {}),
+    ...(noRecord.length ? { lacksRecord: noRecord, recordNote: 'Give each look `links: [{to: "record:<id>", kind: "serves"}]`, the research record (BAR) it serves; later looks in its strand inherit it.' } : {}) })
 }
 
 async function readRows(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1315,7 +1545,10 @@ async function listResearchImages(args: Record<string, unknown>): Promise<ToolRe
   if (typeof args.researchId !== 'string' || !args.researchId.trim()) return bad('Supply a research ID.')
   const { limit, offset } = researchPage(args)
   const matches = await listResearchReferences(args.researchId, limit + 1, offset)
-  return ok({ references: matches.slice(0, limit), nextOffset: matches.length > limit ? offset + limit : null })
+  // Files deposited through foundry_file_* belong to the study too; each names the call that answers it.
+  const files = offset === 0 ? await listResearchFiles(args.researchId, 100).catch(() => []) : []
+  const resolved = (await Promise.all(files.map(f => resolveReference(f.id)))).filter(Boolean)
+  return ok({ references: matches.slice(0, limit), nextOffset: matches.length > limit ? offset + limit : null, files: resolved })
 }
 
 async function registerExistingBibleReference(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1366,25 +1599,35 @@ async function readResearchModel(args: Record<string, unknown>): Promise<ToolRes
 
 async function readPicture(args: Record<string, unknown>): Promise<ToolResult> {
   const asked = typeof args.sha === 'string' ? args.sha.trim() : ''
-  if (args.namespace === 'private-reference') {
-    if (!/^[0-9a-f]{64}$/i.test(asked)) return bad('A private reference requires its SHA-256.')
-    const sha = asked.toLowerCase()
-    const docId = typeof args.docId === 'string' ? args.docId.trim() : ''
-    if (docId.startsWith('foundry-model-')) {
-      return bad('That reference is a 3D model. Read it with read_research_model.')
+  const id = typeof args.id === 'string' ? args.id.trim() : ''
+  const docId = typeof args.docId === 'string' ? args.docId.trim() : ''
+  // A foundry ID answers its own picture whatever namespace the caller names: the record says which bytes it holds.
+  const foundryId = [id, docId].find(v => v.startsWith('foundry-')) ?? ''
+  if (foundryId || id || args.namespace === 'private-reference') {
+    if (!foundryId && !id) return bad('Supply the reference ID (foundry-image-... or foundry-file-...) as id.')
+    const ref = await resolveReference(foundryId || id)
+    if (!ref) return bad(`${foundryId || id} is not a picture the store holds. resolve_reference says what an ID names.`)
+    if (ref.kind === 'model-reference') return bad('That reference is a 3D model. Read it with read_research_model.')
+    if (asked && ref.kind !== 'still') {
+      const sha = /^[0-9a-f]{64}$/i.test(asked) ? asked.toLowerCase() : ''
+      if (!sha || ![ref.sha, ref.originalSha].includes(sha)) return bad(`The SHA-256 is not attached to ${ref.id}.`)
     }
-    if (!docId.startsWith('foundry-image-')) {
-      return bad('Supply the visual reference ID as docId.')
+    try {
+      const got = await referencePictureBytes(ref)
+      const view = await viewablePicture(got.bytes, got.type)
+      if (!view.preview) return { content: [pictureContent(view.bytes, view.type)], isError: false }
+      return {
+        content: [
+          text(`${ref.id}: a ${view.edge}px WebP view of the ${got.bytes.length}-byte original (sha256 ${sha256Of(got.bytes)}); `
+            + `the original is at ${ref.links.owner ?? ref.links.public ?? 'the owner download'}.`),
+          pictureContent(view.bytes, view.type),
+        ],
+        isError: false,
+      }
+    } catch (error) {
+      if (error instanceof ReferenceReadError) return bad(error.message)
+      throw error
     }
-    const reference = await latestDoc('council', 'records', docId)
-    const hashes = [reference?.original, reference?.published].map(image => (image as { sha?: string } | undefined)?.sha)
-    if (reference?.recordType !== 'visual-reference' || !hashes.includes(sha)) {
-      return bad('The SHA-256 is not attached to this visual reference.')
-    }
-    const got = await verifiedReference(sha)
-    if (!got) return bad('The private reference was not found.')
-    if (got.bytes.length > MAX_PICTURE_BYTES) return bad('This original exceeds the MCP picture limit. Use the published hash or the Council owner download.')
-    return { content: [pictureContent(got.bytes, got.type)], isError: false }
   }
   let sha = /^[0-9a-f]{64}$/i.test(asked) ? asked.toLowerCase() : shaFromUrl(asked) ?? ''
 
@@ -1408,6 +1651,15 @@ async function readPicture(args: Record<string, unknown>): Promise<ToolResult> {
   if (!got) return bad(`the content store does not hold ${sha}`)
   const type = typeof args.type === 'string' && args.type.startsWith('image/') ? args.type : got.type
   return { content: [pictureContent(got.bytes, type)], isError: false }
+}
+
+async function resolveReferenceTool(args: Record<string, unknown>): Promise<ToolResult> {
+  const id = typeof args.id === 'string' ? args.id.trim() : ''
+  if (!id) return bad('Supply an ID or link as id.')
+  if (id.startsWith('uaf:')) { try { return ok(await resolveAssetAnswer(id)) } catch (e) { return bad(errText(e)) } }
+  const ref = await resolveReference(id)
+  if (!ref) return bad(`${id} names nothing the store holds. A private picture needs its foundry-image- or foundry-file- ID, not its hash alone.`)
+  return ok(ref)
 }
 
 async function listPicturesTool(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1442,9 +1694,27 @@ async function postBoardDocs(args: Record<string, unknown>, who: Principal): Pro
 async function listTickets(args: Record<string, unknown>): Promise<ToolResult> {
   const lane = typeof args.lane === 'string' && args.lane ? args.lane : undefined
   const state = typeof args.state === 'string' && args.state ? args.state : undefined
-  const tickets = await db.workTicket.findMany({ where: { AND: [{ lane, state }, { lane: { not: EXECUTION_LANE } }] }, orderBy: { createdAt: 'desc' }, take: 100,
+  const words = typeof args.query === 'string' ? args.query.trim().split(/\s+/).filter(Boolean).slice(0, 8) : []
+  const take = typeof args.limit === 'number' ? Math.max(1, Math.min(Math.floor(args.limit), 100)) : 100
+  const cursor = typeof args.cursor === 'string' && args.cursor.trim() ? args.cursor.trim() : undefined
+  const tickets = await db.workTicket.findMany({
+    where: { AND: [{ lane, state }, { lane: { not: EXECUTION_LANE } }, ...words.map(w => ({ title: { contains: w, mode: 'insensitive' as const } }))] },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: take + 1, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     select: { id: true, title: true, brief: true, basis: true, lane: true, lanes: true, state: true, claimedBy: true, attempts: true, result: true, createdAt: true } })
-  return ok({ board: 'council', tickets: tickets.map(({ brief, basis, ...t }) => ({ ...t, lacks: contractGaps(contractOf(basis, brief)) })) })
+  const page = tickets.slice(0, take)
+  const next = tickets.length > take ? page[page.length - 1].id : null
+  return ok({ board: 'council', tickets: page.map(({ brief, basis, ...t }) => ({ ...t, lacks: contractGaps(contractOf(basis, brief)) })), next })
+}
+
+async function readTicket(args: Record<string, unknown>): Promise<ToolResult> {
+  if (typeof args.id !== 'string' || !args.id.trim()) return bad('read_ticket needs id')
+  const t = await db.workTicket.findUnique({ where: { id: args.id.trim() } })
+  if (!t || t.lane === EXECUTION_LANE) return bad(`No ticket ${args.id}`)
+  const contract = contractOf(t.basis, t.brief)
+  const links = await neighbours(`ticket:${t.id}`, { direction: 'both', limit: 40 }).catch(() => [])
+  return ok({ board: 'council', ticket: { id: t.id, title: t.title, state: t.state, lane: t.lane, lanes: t.lanes,
+    claimedBy: t.claimedBy, attempts: t.attempts, createdAt: t.createdAt, doneAt: t.doneAt, brief: t.brief, result: t.result,
+    basis: t.basis }, contract, lacks: contractGaps(contract), line: contractLine(contract), links })
 }
 
 async function ticketCheck(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1461,6 +1731,15 @@ async function steerTool(args: Record<string, unknown>): Promise<ToolResult> {
   const r = await steerTicket(db, args.id, args.lane, 'mcp')
   if (!r.ok) return bad(r.error)
   return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes } })
+}
+
+async function amendTool(args: Record<string, unknown>): Promise<ToolResult> {
+  if (typeof args.id !== 'string' || !args.id.trim()) return bad('amend_ticket needs id')
+  const { id, reason, by, ...amendment } = args
+  const r = await amendTicket(db, id.trim(), amendment, typeof by === 'string' && by.trim() ? by.trim() : 'mcp', typeof reason === 'string' ? reason : '')
+  if (!r.ok) return bad(r.error)
+  return ok({ board: 'council', changed: r.changed, fields: r.fields, ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes },
+    contract: r.contract, lacks: r.lacks, line: r.line, amendments: r.amendments })
 }
 
 async function farmWorldTool(name: string, args: Record<string, unknown>): Promise<ToolResult> {
@@ -1484,6 +1763,35 @@ async function farmWorldTool(name: string, args: Record<string, unknown>): Promi
   if (id && args.revert === true) { const r = await agentRevert(db, home.id, playerId, id, lane, now); return r.ok ? ok({ reverted: id }) : bad(r.why ?? 'not reverted') }
   if (id && args.after !== undefined) { const r = await agentAfter(db, home.id, playerId, id, args.after, now); return r.ok ? ok({ afterAttached: id }) : bad(r.why ?? 'not attached') }
   return ok(await loadWorld(db, home.id, playerId))
+}
+
+/** The interactive lanes' tools: chatgpt_* and claude_team_*, each read against its own lane's allowlist. */
+async function chatgptTool(name: string, args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
+  const L = await import('@/lib/work/chatgpt-lane')
+  if (name === 'lane_availability') return ok({ board: 'council', ...(await L.laneAvailability(db)) })
+  const lane = L.laneOfTool(name)
+  if (!lane) return bad(`unknown tool: ${name}`)
+  const verb = name.slice(L.LANE_SPECS[lane].toolPrefix.length)
+  const fence = {
+    lane, ticketId: String(args.ticketId ?? ''), claimId: String(args.claimId ?? ''),
+    fencingToken: typeof args.fencingToken === 'number' ? args.fencingToken : Number.NaN, who,
+  }
+  const r = await (async () => {
+    if (verb === 'claim') return L.claimChatgptWork(db, { lane, who, ticketId: typeof args.ticketId === 'string' ? args.ticketId : undefined,
+      by: typeof args.by === 'string' ? args.by : undefined })
+    if (verb === 'checkpoint') return L.checkpointChatgptWork(db, { ...fence, summary: String(args.summary ?? ''),
+      revision: typeof args.revision === 'string' ? args.revision : undefined,
+      next: typeof args.next === 'string' ? args.next : undefined, private: args.private === true })
+    if (verb === 'context') return L.inheritChatgptContext(db, { lane, who, ticketId: String(args.ticketId ?? '') })
+    if (verb === 'renew') return L.renewChatgptWork(db, fence)
+    if (verb === 'release') return L.releaseChatgptWork(db, { ...fence, reason: typeof args.reason === 'string' ? args.reason : undefined })
+    if (verb === 'complete') return L.completeChatgptWork(db, { ...fence,
+      evidence: (args.evidence && typeof args.evidence === 'object' ? args.evidence : {}) as {
+        revision?: string; summary?: string; url?: string; commands?: { command: string; exit: number }[] } })
+    return null
+  })()
+  if (!r) return bad(`unknown tool: ${name}`)
+  return r.ok ? ok({ board: 'council', ...r }) : bad(r.error)
 }
 
 async function closeTool(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1570,6 +1878,10 @@ async function canonLookup(args: Record<string, unknown>): Promise<ToolResult> {
 }
 
 async function ontologyProfileTool(args: Record<string, unknown>): Promise<ToolResult> {
+  if (typeof args.record === 'string' && args.record.trim()) {
+    const r = await readOntologyRecord(db, args.record, typeof args.part === 'number' ? args.part : 1)
+    return r.read ? ok(r.read) : bad(r.error ?? `no ontology record ${args.record}`)
+  }
   const kind = typeof args.kind === 'string' ? args.kind : ''
   const path = typeof args.path === 'string' && args.path.trim() ? args.path.trim() : undefined
   const part = typeof args.part === 'number' ? args.part : undefined
@@ -1675,6 +1987,15 @@ async function putLiveFiles(args: Record<string, unknown>): Promise<ToolResult> 
     else { refused.push(`${path}: send text or base64`); continue }
     try { published.push(await putLiveFile(path, bytes, by)) } catch (e) { refused.push(errText(e)) }
   }
+  // A put whose `by` names a store record (`chatgpt:<record id>`) links the game to that record, so the BAR that built
+  // it can be walked to from the game (graph_neighbors live:<game>). A missing link never refuses the put.
+  const games = new Set<string>()
+  for (const p of published) {
+    const e = liveBuiltBy(p.path, by)
+    if (!e || games.has(e.from)) continue
+    games.add(e.from)
+    try { if (await latestDoc('council', 'records', e.to.slice('record:'.length))) await writeEdges(db, [e], 'live') } catch { /* the files are live */ }
+  }
   const out = { published, refused }
   return published.length ? ok(out) : { content: [text(out)], isError: true }
 }
@@ -1686,7 +2007,15 @@ async function readLiveFileTool(args: Record<string, unknown>): Promise<ToolResu
   const got = await readLiveFile(path)
   if (!got) return bad(`${path}: not live (list_live_files shows what is)`)
   const bytes = new Uint8Array(await new Response(got.body).arrayBuffer())
-  return ok({ path, sha: got.entry.sha, type: got.entry.type, at: got.entry.at, url: liveUrl(path),
+  const meta = { path, sha: got.entry.sha, type: got.entry.type, at: got.entry.at, url: liveUrl(path) }
+  // A live picture is answered as image content beside its public link, so a model sees it instead of base64 text.
+  if (/^image\/(png|jpeg|gif|webp)$/.test(got.entry.type ?? '')) {
+    const view = await viewablePicture(Buffer.from(bytes), got.entry.type)
+    // base64 stays in the text for callers that save the bytes; the image block is what a model looks at.
+    return { content: [text({ ...meta, base64: Buffer.from(bytes).toString('base64'), ...(view.preview ? { preview: `${view.edge}px WebP view` } : {}) }),
+      pictureContent(view.bytes, view.type)], isError: false }
+  }
+  return ok({ ...meta,
     ...(isText(path) ? { text: new TextDecoder().decode(bytes) } : { base64: Buffer.from(bytes).toString('base64') }) })
 }
 
@@ -1767,6 +2096,9 @@ const LEGACY_TOOL_NAMES: Record<string, string> = {
 
 async function callTool(rawName: string, args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const name = LEGACY_TOOL_NAMES[rawName] ?? rawName
+  if (KAGGLE_TOOLS.some(t => t.name === name)) {
+    try { return ok(await kaggleTool(who, name, args)) } catch { return bad('Kaggle request refused or upstream unavailable') }
+  }
   if (BOX_TOOLS.some(t=>t.name===name)) {
     try { return ok(await executionTool(db,who,name,args)) } catch { return bad('Execution request refused') }
   }
@@ -1798,12 +2130,14 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     return ok({ board: 'council', ...r, preflight: preflight({ lane: args.lane, lanes: [args.lane], equivalent, attempts: typeof args.attempts === 'number' ? args.attempts : 0 }, r.lanes) })
   }
   if (name === 'ticket_check') return ticketCheck(args)
+  if (name === 'read_ticket') return readTicket(args)
   if (name === 'graph_neighbors') {
     if (typeof args.node !== 'string' || !args.node.trim()) return bad('graph_neighbors needs node')
     const dir = args.direction === 'out' || args.direction === 'in' ? args.direction : 'both'
     const links = await neighbours(args.node, { direction: dir, kind: typeof args.kind === 'string' ? args.kind : undefined,
       limit: typeof args.limit === 'number' ? args.limit : undefined })
-    return ok({ board: 'council', node: args.node, links })
+    const charge = await chargeOfNode(args.node)
+    return ok({ board: 'council', node: args.node, links, ...(charge ? { charge } : {}) })
   }
   if (name === 'frontier') {
     try {
@@ -1814,10 +2148,23 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'graph_backfill') {
     try {
       return ok({ board: 'council', ...(await backfillEdges(db, { after: typeof args.after === 'string' ? args.after : undefined,
-        take: typeof args.take === 'number' ? args.take : undefined })) })
+        take: typeof args.take === 'number' ? args.take : undefined,
+        pass: args.pass === 'tickets' || args.pass === 'live' ? args.pass : 'docs' })) })
+    } catch (e) { return bad(errText(e)) }
+  }
+  if (name === 'look_record_dry_run') {
+    try { return ok(await lookRecordDryRun(db, { limit: typeof args.limit === 'number' ? args.limit : undefined })) }
+    catch (e) { return bad(errText(e)) }
+  }
+  if (name === 'bar_charge_dry_run') {
+    if (typeof args.root !== 'string' || !args.root.trim()) return bad('bar_charge_dry_run needs root: the strand\'s root record id')
+    try {
+      return ok(await chargeDryRun(args.root.trim(), { agent: typeof args.agent === 'string' && args.agent.trim() ? args.agent.trim() : 'reading-agent',
+        limit: typeof args.limit === 'number' ? args.limit : undefined }))
     } catch (e) { return bad(errText(e)) }
   }
   if (name === 'steer_ticket') return steerTool(args)
+  if (name === 'amend_ticket') return amendTool(args)
   if (name === 'farm_world_change' || name === 'farm_world_read') return farmWorldTool(name, args)
   if (name === 'close_ticket') return closeTool(args)
   if (name === 'read_answers') {
@@ -1878,12 +2225,17 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   // The character manufacturing's three: the parts a character is built from, one part's own sheet, and one composition.
   if (name === 'list_sprite_parts' || name === 'read_sprite_part' || name === 'compose_sprite')
     return (await callSpriteTool(name, args)) ?? bad(`unknown tool: ${name}`)
+  if (name.startsWith('ledger_')) return (await callLedgerMcpTool(name, args, who.via === 'council-token')) ?? bad(`unknown tool: ${name}`)
+  if (name === 'list_assets' || name === 'resolve_asset' || name === 'register_asset' || name === 'instantiate_environment')
+    return (await callAssetFoundryTool(name, args, authorStamp(who, byOf(args)))) ?? bad(`unknown tool: ${name}`)
   if (name.startsWith('foundry_file_')) return (await callFoundryFileTool(name, args)) ?? bad(`unknown tool: ${name}`)
   if (name.startsWith('greybox_')) return (await callFoundryTool(name, args)) ?? bad(`unknown tool: ${name}`)
   if (name === 'put_live_files') return putLiveFiles(args)
   if (name === 'put_content') return putContentTool(args)
   if (name === 'post_ticket') return postTicketTool(args, who)
+  if (name === 'lane_availability' || name.startsWith('chatgpt_') || name.startsWith('claude_team_')) return chatgptTool(name, args, who)
   if (name === 'read_live_file') return readLiveFileTool(args)
+  if (name === 'resolve_reference') return resolveReferenceTool(args)
   if (name === 'list_live_files') {
     const game = typeof args.game === 'string' && args.game.trim() ? args.game.trim() : undefined
     try { return ok(await listLiveFiles(game)) } catch (e) { return bad(errText(e)) }
@@ -1907,8 +2259,17 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       store: 'bars-engine',
       signedInVia: who.via,
       ...(who.via === 'oauth' ? { player: who.playerId, client: who.clientId, scope: who.scope } : {}),
+      // The client's hash is what CHATGPT_LANE_CLIENT_SHA256 / CLAUDE_TEAM_LANE_CLIENT_SHA256 hold, so a session can read the
+      // values that would allowlist it. The client id itself is shown above only to the caller that holds it.
+      ...(who.via === 'oauth' ? { clientSha256: (await import('@/lib/work/chatgpt-lane')).clientSha256(who.clientId) } : {}),
+      // Lane authority is the allowlist, not the client's own name: an OAuth connector that is on no lane's list reads null.
+      workLane: await (async () => {
+        const L = await import('@/lib/work/chatgpt-lane')
+        const grant = (['chatgpt', 'claude-team'] as const).map((l) => L.laneGrant(l, who)).find(Boolean)
+        return grant ? { lane: grant.lane, capabilities: L.CHATGPT_CAPABILITIES } : null
+      })(),
       deployment: process.env.VERCEL_DEPLOYMENT_ID ?? null,
-      tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(executionGrant(who) ? BOX_TOOLS : [])].map((t) => t.name),
+      tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(executionGrant(who) ? BOX_TOOLS : []), ...(kaggleGrant(who) ? KAGGLE_TOOLS : [])].map((t) => t.name),
       protocols: [...MODERN_VERSIONS, ...PROTOCOL_VERSIONS],
       skills: [...SERVED],
     })
@@ -1934,7 +2295,7 @@ async function lookTool(name: string, args: Record<string, unknown>, params: Rec
  * @route POST /api/mcp
  * @entity SYSTEM
  * @description The Council Board's MCP server, Streamable HTTP with JSON answers: post_rows, read_rows, put_picture,
- *   find_records, read_picture, list_pictures, post_board_docs, read_answers, list_open, check_visible, list_tickets, post_ticket, steer_ticket, close_ticket, put_content,
+ *   find_records, read_picture, list_pictures, post_board_docs, read_answers, list_open, check_visible, list_tickets, post_ticket, steer_ticket, amend_ticket, close_ticket, put_content,
  *   close_read, close_say, farm_world_change, farm_world_read, whoami, the look card (show_look, answer_look, ask_look; resources/read draws it), the live game files (put_live_files, read_live_file,
  *   list_live_files, revert_live_file, remove_live_file), and the pipeline door's nine (pipeline_status, pipeline_next, loop_checks,
  *   asset_brief, asset_verify, canon_lookup, ontology_profile, mechanic_eval, faces_lens), shaman_intake, and the
@@ -2016,7 +2377,7 @@ export async function POST(req: NextRequest) {
     case 'ping': // removed in 2026-07-28; kept for older clients
       return rpcResult(id, {})
     case 'tools/list':
-      return rpcResult(id, { tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(executionGrant(who) ? BOX_TOOLS : [])], cacheScope: 'private', ttlMs: 0 })
+      return rpcResult(id, { tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(executionGrant(who) ? BOX_TOOLS : []), ...(kaggleGrant(who) ? KAGGLE_TOOLS : [])], cacheScope: 'private', ttlMs: 0 })
     case 'tools/call': {
       const rawName = params.name
       const name = typeof rawName === 'string' ? rawName : ''

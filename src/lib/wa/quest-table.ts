@@ -10,6 +10,9 @@ export type WaQuest = { id: string; title: string; envKey: string }
 export const WA_QUESTS: Record<string, WaQuest> = {
   // The first-hour act: standing under a banner so it lights.
   'first-light': { id: 'first-light', title: 'Light a banner in the Calrunian Dojo', envKey: 'WA_QUEST_BOUNTY_FIRST_LIGHT' },
+  // The Shaman Elder's book quest in the Heaven sect court, paid when the player's "what changed" note lands as a BAR
+  // (first-hour loop, 2026-12-11). Same rule: no amount until Wendell names one.
+  'elder-shaman-embodiment': { id: 'elder-shaman-embodiment', title: 'Embodiment Exercise with the Shaman Elder', envKey: 'WA_QUEST_BOUNTY_ELDER_SHAMAN' },
 }
 
 export const WA_QUEST_SOURCE = 'wa_quest'
