@@ -1,0 +1,159 @@
+{
+ "version": "ucg-neutral-ops/0.1.0",
+ "status": "proposed",
+ "note": "Proposed neutral wording for the 30 move x face operations. Not authored. Each entry keeps the authored source in core rules (move-library-core-rules.md, The 36 submoves). Awaiting author review; no original card is changed.",
+ "ops": {
+  "wake_up": {
+   "shaman": {
+    "label": "Notice what is here",
+    "question": "What is present in this domain right now?"
+   },
+   "challenger": {
+    "label": "Notice what meets friction",
+    "question": "Where does this meet friction, and what is that friction showing?"
+   },
+   "regent": {
+    "label": "Notice what holds weight",
+    "question": "What here carries responsibility or deserves attention?"
+   },
+   "architect": {
+    "label": "Notice what could grow",
+    "question": "What here has room to increase?"
+   },
+   "diplomat": {
+    "label": "Notice who is connected",
+    "question": "Which relationships and uses of influence shape this?"
+   },
+   "sage": {
+    "label": "Notice the pattern",
+    "question": "What larger pattern is showing up?"
+   }
+  },
+  "open_up": {
+   "shaman": {
+    "label": "Allow what is felt",
+    "question": "What is actually felt here, as it is?"
+   },
+   "challenger": {
+    "label": "Allow what is hard to feel",
+    "question": "What is being kept at a distance, and can it be felt a little?"
+   },
+   "regent": {
+    "label": "Hold what is yours",
+    "question": "Can I stay with the part of this that is mine to carry?"
+   },
+   "architect": {
+    "label": "Receive the energy",
+    "question": "What energy is available here that has not been used?"
+   },
+   "diplomat": {
+    "label": "Meet the experience with care",
+    "question": "How can I relate to this experience with warmth?"
+   },
+   "sage": {
+    "label": "Witness the experience",
+    "question": "What happens when I stop managing this and just witness it?"
+   }
+  },
+  "clean_up": {
+   "shaman": {
+    "label": "Name the active channel",
+    "question": "Which emotional channel is active: Fire, Water, Metal, Earth or Wood?"
+   },
+   "challenger": {
+    "label": "Test the interpretation",
+    "question": "What story am I telling about this, and what else could be true?"
+   },
+   "regent": {
+    "label": "Name the capability in play",
+    "question": "Which capability is available, and which is out of reach?"
+   },
+   "architect": {
+    "label": "Choose the transformation",
+    "question": "Transcend, Translate or Neutralize: which fits?"
+   },
+   "diplomat": {
+    "label": "Choose the destination",
+    "question": "Which channel would serve this situation better?"
+   },
+   "sage": {
+    "label": "Extract the insight",
+    "question": "What does this teach?"
+   }
+  },
+  "grow_up": {
+   "shaman": {
+    "label": "Sense the emerging capacity",
+    "question": "What wants to grow?"
+   },
+   "challenger": {
+    "label": "Find the developmental edge",
+    "question": "What is ready to evolve?"
+   },
+   "regent": {
+    "label": "Steward the growth",
+    "question": "What deserves practice?"
+   },
+   "architect": {
+    "label": "Strengthen the capacity",
+    "question": "Which capability wants strengthening?"
+   },
+   "diplomat": {
+    "label": "Relate the growth",
+    "question": "How does this growth touch others?"
+   },
+   "sage": {
+    "label": "Integrate the growth",
+    "question": "Who am I becoming through this?"
+   }
+  },
+  "show_up": {
+   "shaman": {
+    "label": "Choose where to invest",
+    "question": "Where will this capacity go?"
+   },
+   "challenger": {
+    "label": "Create a change",
+    "question": "What is ready to change, and what is one step toward it?"
+   },
+   "regent": {
+    "label": "Create something that lasts",
+    "question": "What deserves ongoing support?"
+   },
+   "architect": {
+    "label": "Create a structure",
+    "question": "What value does this structure carry?"
+   },
+   "diplomat": {
+    "label": "Create a relationship",
+    "question": "Who needs to be involved, and how will influence be shared?"
+   },
+   "sage": {
+    "label": "Create a legacy",
+    "question": "What artifact remains?"
+   }
+  }
+ },
+ "domains": {
+  "RAISE_AWARENESS": {
+   "abbr": "RA",
+   "definition": "make something visible",
+   "short": "Make visible"
+  },
+  "SKILLFUL_ORGANIZING": {
+   "abbr": "SO",
+   "definition": "bring things into relationship",
+   "short": "Relate"
+  },
+  "DIRECT_ACTION": {
+   "abbr": "DA",
+   "definition": "bring about a change",
+   "short": "Change"
+  },
+  "GATHERING_RESOURCES": {
+   "abbr": "GR",
+   "definition": "mobilize what makes creation possible",
+   "short": "Mobilize"
+  }
+ }
+}

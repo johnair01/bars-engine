@@ -1,0 +1,60 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UCG Foundry 001: compare dialects</title>
+<style>
+:root{color-scheme:dark;--bg:#14110f;--fg:#efe6d6;--mut:#a99f8e;--ln:#3a332b;--ac:#d9a441;--ok:#7fb069;--bad:#e06c5a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.45 Georgia,serif;padding:14px;max-width:640px;margin:auto}
+h1{font-size:21px;margin:.2em 0}p.s{color:var(--mut);margin:.2em 0 .8em;font-size:15px}
+label{display:block;font-size:13px;color:var(--mut);margin:.7em 0 .2em}
+select,button{width:100%;min-height:48px;font:inherit;background:#1f1a15;color:var(--fg);border:1px solid var(--ln);border-radius:8px;padding:8px}
+button.go{background:var(--ac);color:#1a1209;font-weight:bold;border:0;margin:12px 0}
+.row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.card{border:1px solid var(--ln);border-radius:10px;padding:12px;margin:10px 0;background:#1b1612}
+.card h2{font-size:14px;color:var(--ac);margin:0 0 6px;font-weight:normal;letter-spacing:.04em}
+.t{font-size:19px;margin:.1em 0}.q{margin:.3em 0}.from{font-size:12px;color:var(--mut)}.note{font-size:13px;color:var(--bad)}
+pre{white-space:pre-wrap;font:12px/1.4 ui-monospace,monospace;background:#0e0c0a;border:1px solid var(--ln);border-radius:8px;padding:10px;max-height:260px;overflow:auto}
+.ok{color:var(--ok)}.meta{font-size:13px;color:var(--mut)}
+</style></head><body>
+<h1>Universal Creative Grammar: compare dialects</h1>
+<p class="s">One neutral card, read three ways. The original deck is never replaced. Wording marked proposed is not authored.</p>
+<div class="row"><div><label for="m">Move</label><select id="m"></select></div><div><label for="d">Domain</label><select id="d"></select></div><div><label for="f">Face</label><select id="f"></select></div></div>
+<label for="A">Dialect A</label><select id="A"></select>
+<label for="B">Dialect B</label><select id="B"></select>
+<div id="meta" class="meta"></div>
+<div class="card"><h2>NEUTRAL BASE (derived)</h2><div id="n"></div></div>
+<div class="card"><h2 id="ha">A</h2><div id="a"></div></div>
+<div class="card"><h2 id="hb">B</h2><div id="b"></div></div>
+<button class="go" id="go">Run checks and copy receipt</button>
+<div id="st" class="meta"></div><pre id="rc" hidden></pre>
+<script>
+const D=/*DATA*/null;
+const MOVES=['wake_up','open_up','clean_up','grow_up','show_up'],FACES=['shaman','challenger','regent','architect','diplomat','sage'],DOMS=['RAISE_AWARENESS','SKILLFUL_ORGANIZING','DIRECT_ACTION','GATHERING_RESOURCES'];
+const FIELDS=['title','primaryQuestion','campaignQuestion','action','flavor'];
+const $=i=>document.getElementById(i);
+function resolve(dialectId,id){const r=D.rows.find(x=>x.sourceId===id),d=D.dialects.find(x=>x.id===dialectId),e=(d.entries||{})[id]||{},fields={},notes=[];
+ for(const f of FIELDS){if(typeof e[f]==='string')fields[f]={text:e[f],from:'dialect:'+d.id};else if((d.id==='allyship-authored'||d.id==='self-allyship')&&r.authored[f])fields[f]={text:r.authored[f],from:'authored'};
+  if(!fields[f]){if(f==='title')fields[f]={text:r.neutral.title,from:'neutral'};else if(f==='primaryQuestion')fields[f]={text:r.neutral.prompt,from:'neutral'}}}
+ if(e.proposed)notes.push('proposed wording, not authored');if(d.status==='candidate'&&d.id!=='self-allyship'&&!d.entries[id])notes.push('dialect holds no entry for this card; neutral base shown');return{fields,notes}}
+const sel=(el,arr,lab)=>{el.innerHTML=arr.map(x=>'<option value="'+x+'">'+(lab?lab(x):x)+'</option>').join('')};
+sel($('m'),MOVES,x=>x.replace('_',' '));sel($('d'),DOMS,x=>D.rows.find(r=>r.domain===x).domainAbbr+' '+x.toLowerCase().replace('_',' '));sel($('f'),FACES);
+sel($('A'),D.dialects.map(x=>x.id),x=>D.dialects.find(d=>d.id===x).label);sel($('B'),D.dialects.map(x=>x.id),x=>D.dialects.find(d=>d.id===x).label);$('B').value='cultivation';
+const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+function show(el,res){el.innerHTML=Object.entries(res.fields).map(([k,v])=>'<div class="'+(k==='title'?'t':'q')+'">'+esc(v.text)+' <span class="from">'+k+' · '+v.from+'</span></div>').join('')+res.notes.map(n=>'<div class="note">'+esc(n)+'</div>').join('')}
+function draw(){const r=D.rows.find(x=>x.move===$('m').value&&x.domain===$('d').value&&x.face===$('f').value);
+ $('meta').textContent=r.sourceId+' = '+r.neutralId+' · output '+r.outputType+' · capabilities '+r.capabilities.join(', ')+' (channels '+r.channelsRestorable.join(', ')+', derived)';
+ $('n').innerHTML='<div class="t">'+esc(r.neutral.title)+'</div><div class="q">'+esc(r.neutral.prompt)+'</div>';
+ $('ha').textContent=D.dialects.find(x=>x.id===$('A').value).label;$('hb').textContent=D.dialects.find(x=>x.id===$('B').value).label;
+ show($('a'),resolve($('A').value,r.sourceId));show($('b'),resolve($('B').value,r.sourceId))}
+['m','d','f','A','B'].forEach(i=>$(i).onchange=draw);draw();
+async function sha(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+$('go').onclick=async()=>{const ch=[],add=(n,ok,d)=>ch.push({n,ok,d});
+ add('coverage 120/120',D.rows.length===120,D.rows.length+'');
+ add('source ids unique',new Set(D.rows.map(r=>r.sourceId)).size===120);add('neutral ids unique',new Set(D.rows.map(r=>r.neutralId)).size===120);
+ const g=new Set(D.rows.map(r=>r.move+'|'+r.domain+'|'+r.face));add('5x4x6 grid complete',MOVES.every(m=>DOMS.every(d=>FACES.every(f=>g.has(m+'|'+d+'|'+f)))));
+ add('every dialect field names its source',D.dialects.every(d=>D.rows.every(r=>Object.values(resolve(d.id,r.sourceId).fields).every(f=>!!f.from))));
+ add('candidate dialects never show authored text unmarked',D.dialects.filter(d=>d.status==='candidate'&&d.id!=='self-allyship').every(d=>D.rows.every(r=>Object.values(resolve(d.id,r.sourceId).fields).every(f=>f.from!=='authored'))));
+ add('resolver deterministic',JSON.stringify(D.rows.map(r=>resolve('friendcraft',r.sourceId)))===JSON.stringify(D.rows.map(r=>resolve('friendcraft',r.sourceId))));
+ const dg=(await sha(JSON.stringify(D.rows.map(r=>[r.neutralId,r.sourceId,r.neutral.title,r.neutral.prompt])))).slice(0,24);
+ const bad=ch.filter(c=>!c.ok);
+ const t=['UCG Foundry 001 page receipt (ucg/0.1.0)','Deck: allyship-deck v'+D.deckVersion+' sha256 '+D.deckSha,'Atlas digest '+dg+' (server digest uses the same fields)','Result: '+(bad.length?'FAIL':'PASS')+' ('+(ch.length-bad.length)+'/'+ch.length+')',...ch.map(c=>(c.ok?'ok   ':'FAIL ')+c.n+(c.d?': '+c.d:'')),'Unresolved for the author ('+D.unresolved.length+'): '+D.unresolved.join(' | '),'No player data, no minting, original deck unchanged.'].join('\n');
+ $('rc').hidden=false;$('rc').textContent=t;try{await navigator.clipboard.writeText(t);$('st').textContent='Copied.'}catch(e){const r=document.createRange();r.selectNodeContents($('rc'));getSelection().removeAllRanges();getSelection().addRange(r);$('st').textContent='Copy blocked; the receipt is selected, press copy.'}};
+</script></body></html>
