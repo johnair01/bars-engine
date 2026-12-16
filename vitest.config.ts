@@ -8,6 +8,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: [
+      'src/lib/cultivation/chat/__tests__/*.test.ts',
       'src/lib/work/__tests__/inheritance-gate.test.ts',
       'src/lib/work/__tests__/inheritance-boundary.test.ts',
       'src/lib/board/__tests__/foundry-artifact-registration-001b.test.ts',

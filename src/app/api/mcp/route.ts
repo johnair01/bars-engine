@@ -30,7 +30,7 @@ import { executionGrant, executionTool } from '@/lib/work/execution-access'
 import { KAGGLE_TOOLS, kaggleGrant, kaggleTool } from '@/lib/work/kaggle-mcp'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
-import { oauthConfigured, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
+import { oauthConfigured, privatePlayAuthConfigured, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
 import { getContract, listApplicableMoves, getFixture } from '@/lib/cultivation/contract/gateway'
 import { createHash } from 'node:crypto'
 import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
@@ -851,6 +851,40 @@ const TOOLS = [
     title: 'Say one thing in the evening close',
     description: 'Apply one reply to the close: a sentence at the glass move, "p4 t3 w5" ratings, "win <id> <1-5>", three lines at the unpacking move, "keep <n>", "push <n>: <reason>", "lantern <n>", "next", "skip", "send <n>" at the lever. Returns the next screen. The lever sends one ticket to Zo per "send", and only after he says it.',
     inputSchema: { type: 'object', properties: { say: { type: 'string' }, date: { type: 'string' } }, required: ['say'] },
+    annotations: { readOnlyHint: false },
+  },
+  {
+    name: 'play_read',
+    title: 'What can I do next in my BAR?',
+    description: 'Play the private, player-authenticated core loop in chat. Answer a BAR\'s state and its next moves, numbered, as the exact `text` to show '
+      + 'the player word for word. Pass the player\'s own words as `text` when they ask what is next: the server reads '
+      + 'them with no model and says what it heard. Writes nothing. The same state gives the same bytes on every client.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        game: { type: 'string', description: 'The BAR\'s game name: lowercase letters, digits and dashes, e.g. `dinner`.' },
+        text: { type: 'string', description: 'Optional: what the player said, in their own words.' },
+      },
+      required: ['game'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'play_say',
+    title: 'Pick a move in my BAR',
+    description: 'Apply the player\'s pick: `say` is the number (or id) of a move play_read offered, with the player\'s '
+      + 'words after it when the move asks a question, e.g. "2: a dinner for my neighbours". `digest` is the state the '
+      + 'player saw. Show the answer\'s `text` word for word. A reply that names no offered move, or a stale digest, is '
+      + 'refused with the list again and changes nothing.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        game: { type: 'string', description: 'The BAR\'s game name.' },
+        say: { type: 'string', description: 'The player\'s pick: a number from the list, then their words if asked.' },
+        digest: { type: 'string', description: 'The digest from the answer the player saw.' },
+      },
+      required: ['game', 'say', 'digest'],
+    },
     annotations: { readOnlyHint: false },
   },
   {
@@ -2251,6 +2285,19 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     if (typeof args.say !== 'string' || !args.say.trim()) return bad('close_say needs say: what he replies at this step')
     return ok(await closeSay(db, args.say, typeof args.date === 'string' ? args.date : undefined))
   }
+  if (name === 'play_read' || name === 'play_say') {
+    if (who.via !== 'oauth') return bad('Private play requires player OAuth; shared Council tokens cannot access player state.')
+    if (!privatePlayAuthConfigured()) return bad('Private play is unavailable until independent OAuth and player-session signing are configured.')
+    const game = typeof args.game === 'string' ? args.game.trim() : ''
+    const { GAME_ID } = await import('@/lib/cultivation/chat/play')
+    if (!GAME_ID.test(game)) return bad('game needs a name of lowercase letters, digits and dashes, up to 48, e.g. `dinner`')
+    const play = await import('@/lib/cultivation/chat/store')
+    if (name === 'play_read') return ok(await play.playReadStored(db, who.playerId, game, typeof args.text === 'string' ? args.text : undefined))
+    if (typeof args.say !== 'string') return bad('play_say needs say: the number of a move play_read offered')
+    if (typeof args.digest !== 'string') return bad('play_say needs digest: the state the player saw, from play_read')
+    const a = await play.playSayStored(db, who.playerId, game, args.say, args.digest.trim())
+    return { content: [text(a)], isError: !!a.refused }
+  }
   if (name === 'pipeline_status') return pipelineStatusTool(args)
   if (name === 'pipeline_next') return pipelineNextTool(args)
   if (name === 'loop_checks') return loopChecks(args)
@@ -2314,7 +2361,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
         return grant ? { lane: grant.lane, capabilities: L.CHATGPT_CAPABILITIES } : null
       })(),
       deployment: process.env.VERCEL_DEPLOYMENT_ID ?? null,
-      tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(executionGrant(who) ? BOX_TOOLS : []), ...(kaggleGrant(who) ? KAGGLE_TOOLS : [])].map((t) => t.name),
+      tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name) && (!['play_read', 'play_say'].includes(t.name) || (who.via === 'oauth' && privatePlayAuthConfigured()))), ...(executionGrant(who) ? BOX_TOOLS : []), ...(kaggleGrant(who) ? KAGGLE_TOOLS : [])].map((t) => t.name),
       protocols: [...MODERN_VERSIONS, ...PROTOCOL_VERSIONS],
       skills: [...SERVED],
     })
@@ -2422,7 +2469,7 @@ export async function POST(req: NextRequest) {
     case 'ping': // removed in 2026-07-28; kept for older clients
       return rpcResult(id, {})
     case 'tools/list':
-      return rpcResult(id, { tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(executionGrant(who) ? BOX_TOOLS : []), ...(kaggleGrant(who) ? KAGGLE_TOOLS : [])], cacheScope: 'private', ttlMs: 0 })
+      return rpcResult(id, { tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name) && (!['play_read', 'play_say'].includes(t.name) || (who.via === 'oauth' && privatePlayAuthConfigured()))), ...(executionGrant(who) ? BOX_TOOLS : []), ...(kaggleGrant(who) ? KAGGLE_TOOLS : [])], cacheScope: 'private', ttlMs: 0 })
     case 'tools/call': {
       const rawName = params.name
       const name = typeof rawName === 'string' ? rawName : ''
