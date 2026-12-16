@@ -1,0 +1,210 @@
+// Heaven Sect, map-first (heaven-sect-foundry-001): the Intimate Sect page (sect-courts/foundry/intimate-sect/page.js) with its
+// people, village and statues taken out. Heaven's map.json is the only ground; dress.js only changes how it looks.
+//
+// URL: ?cam=CAM-03 opens on a camera stop; ?walk=1 starts walking; ?clean=1 hides the controls (pictures); ?grey=1 shows the bare map.
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { manifest, CHAR_BASE, loadGLB, stand, bakeShared } from '/live/sect-courts/foundry/core.js';
+import { MOVE, vertical, motion, cameraRig } from '/live/sect-courts/sect/heaven/move.js';
+import { world, grid, waypoints } from '/live/sect-courts/foundry/bare-mountain/nav.js';
+import { buildGreybox } from '/live/sect-courts/foundry/bare-mountain/greybox.js';
+import { dress, installSpecimen } from './dress.js';
+import { inheritedDressing } from './inherited-dressing.js';
+import { atmosphere } from './atmosphere.js';
+import { architecture } from './architecture.js';
+import { mergeStatic } from './kit.js';
+const living = []; // people whose clips run each frame
+const ticks = []; // per-frame callbacks
+
+const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search);
+if (Q.get('clean')) document.body.classList.add('clean');
+const LIVE = Q.get('still') !== '1'; // the sect's people move (library idles, hands that hold); ?still=1 brings back the posed figures
+const map = await (await fetch('/live/heaven-architecture-033/map.json')).json();
+const W = world(map), M = W.M;
+const GREY = Q.get('grey') === '1'; // the dressed scene is the default (Bible v1.1 dressing round 1); ?grey=1 shows the bare map
+const SHOW_LABELS = (GREY && Q.get('marks') !== '0' && !Q.get('clean')) || Q.get('marks') === '1'; // zone names are a map aid; look pictures carry none
+const SPEED = { walk: M.walk_mps, run: M.run_mps, stair: M.stair_mps, stairRun: MOVE.stairRun };
+
+// ---- scene, light, the greybox ------------------------------------------------------------------------------------
+const R = new THREE.WebGLRenderer({ antialias: true }); R.setPixelRatio(Math.min(devicePixelRatio, 2)); R.setSize(innerWidth, innerHeight);
+R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; R.outputColorSpace = THREE.SRGBColorSpace; $('stage').appendChild(R.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xc9d4d8); scene.fog = new THREE.Fog(0xc9d4d8, 90, 220);
+const hemi = new THREE.HemisphereLight(0xeef2f4, 0x8a7a62, 1.6), amb = new THREE.AmbientLight(0xffffff, 0.5); scene.add(hemi, amb);
+const sun = new THREE.DirectionalLight(0xfff3df, 2.2); sun.position.set(-30, 60, 25); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096);
+Object.assign(sun.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 1, far: 320 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.06; scene.add(sun);
+// a solid with draw false is collision only (Bible v1.1: the fall guard over the kerb); the walker still reads it through W
+const { root: grey, labels } = buildGreybox({ ...map, solids: map.solids.filter(s => s.draw !== false) }, W.groundAt); scene.add(grey);
+if(!GREY){grey.children[0].visible=false;for(const o of grey.children){const s=o.userData.solid;if(s?.kind!=='ramp')continue;const a=o.geometry.attributes.position;for(let i=0;i<a.count;i++){if(Math.abs(a.getY(i)-s.y0)>1e-5)continue;let t=s.axis.endsWith('x')?(a.getX(i)-s.x0)/(s.x1-s.x0):(a.getZ(i)-s.z0)/(s.z1-s.z0);if(s.axis.startsWith('-'))t=1-t;a.setY(i,s.ya+(s.yb-s.ya)*t-.65);}a.needsUpdate=true;o.geometry.computeVertexNormals();}}
+if (!GREY) dress(map, W.groundAt, grey, scene, { hemi, ambient: amb, sun, renderer: R });
+if (!GREY) installSpecimen(scene,map);
+if (!GREY) architecture(scene,map,2);
+if (!GREY) atmosphere(scene,hemi,sun);
+if (!GREY) inheritedDressing(scene,map);
+const NOMERGE = new URLSearchParams(location.search).has('nomerge'); // ?nomerge draws the pieces apart, to compare draw counts
+const late = []; // cups and seats added after the people are placed; merged at the end of placing
+const mergeInfo = NOMERGE ? null : mergeStatic([scene], { host: scene }); // one draw per material per cell (his B on the tea-table look)
+
+const cam = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 900);
+const plan = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 300); let active = cam;
+const orbit = new OrbitControls(cam, R.domElement); orbit.enableDamping = true;
+function fitPlan() {
+  const B = map.bounds, a = innerWidth / innerHeight, w = (B.x1 - B.x0) / 2 + 2, h = (B.z1 - B.z0) / 2 + 2, s = Math.max(w / a, h);
+  Object.assign(plan, { left: -s * a, right: s * a, top: s, bottom: -s }); const cx = (B.x0 + B.x1) / 2, cz = (B.z0 + B.z1) / 2; plan.position.set(cx, 160, cz); plan.up.set(0, 0, -1); plan.lookAt(cx, 0, cz); plan.updateProjectionMatrix();
+}
+addEventListener('resize', () => { R.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); fitPlan(); });
+fitPlan();
+
+// ---- camera stops from map.cameras ----------------------------------------------------------------------------------
+const state = { mode: 'view', camId: null, errors: [] };
+function setCam(id) {
+  const c = map.cameras.find(k => k.id === id); if (!c) return;
+  state.camId = id; if (state.mode === 'walk') setMode('view');
+  if (c.ortho) { active = plan; orbit.enabled = false; }
+  else { active = cam; orbit.enabled = true; orbit.minDistance = 0.5; orbit.maxDistance = 300; cam.fov = c.fov; cam.updateProjectionMatrix(); cam.position.fromArray(c.position); orbit.target.fromArray(c.target); cam.lookAt(orbit.target); orbit.update(); }
+  [...$('cams').children].forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cam === id)));
+  $('where').textContent = `${c.id}: ${c.purpose}`;
+}
+for (const c of map.cameras) { const b = document.createElement('button'); b.className = 'btn'; b.type = 'button'; b.dataset.cam = c.id; b.textContent = c.ortho ? 'Plan' : c.id.replace('CAM-0', 'Cam '); b.onclick = () => setCam(c.id); $('cams').appendChild(b); }
+
+// ---- the walker ---------------------------------------------------------------------------------------------------
+const input = { keys: new Set(), stick: null, jump: false }; touchControls(input, $('stickBase'), $('stickKnob'), $('jump'));
+addEventListener('keydown', e => { const k = e.key.toLowerCase(); input.keys.add(k); if (k === ' ') { input.jump = true; e.preventDefault(); } if (k.startsWith('arrow')) e.preventDefault(); });
+addEventListener('keyup', e => input.keys.delete(e.key.toLowerCase()));
+
+// Bare Mountain's phone fix (bars-engine #1128), carried here: the Jump button acts on pointerdown, so it works while a finger holds the
+// stick, and a new touch on the stick always takes it over.
+function touchControls(inp, base, knob, jumpBtn) {
+  const R = 46; let id = null, cx = 0, cy = 0;
+  const release = () => { id = null; inp.stick = null; knob.style.transform = ''; };
+  const set = e => { let dx = e.clientX - cx, dy = e.clientY - cy; const L = Math.hypot(dx, dy); if (L > R) { dx *= R / L; dy *= R / L; }
+    knob.style.transform = `translate(${dx}px, ${dy}px)`; const k = Math.min(1, Math.hypot(dx, dy) / R), dead = k < 0.18 ? 0 : k;
+    inp.stick = dead ? { x: dx / R, y: -dy / R } : { x: 0, y: 0 }; };
+  base.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); id = e.pointerId; try { base.setPointerCapture(id); } catch (_) { /* a synthetic pointer has no capture */ }
+    const b = base.getBoundingClientRect(); cx = b.left + b.width / 2; cy = b.top + b.height / 2; set(e); });
+  base.addEventListener('pointermove', e => { if (e.pointerId === id) set(e); });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) base.addEventListener(t, e => { if (e.pointerId === id) release(); });
+  const forget = () => { release(); inp.keys.clear(); }; addEventListener('blur', forget); document.addEventListener('visibilitychange', () => { if (document.hidden) forget(); });
+  jumpBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); inp.jump = true; });
+  jumpBtn.addEventListener('click', e => { if (e.detail === 0) inp.jump = true; });
+  for (const el of [base, jumpBtn, $('mode')]) el.addEventListener('contextmenu', e => e.preventDefault());
+  document.addEventListener('gesturestart', e => e.preventDefault());
+}
+let walker = null, rig = null;
+const WALKER = Q.get('char') || 'tripo-warrior';
+async function makeWalker() {
+  const man = (await manifest()).characters.find(c => c.key === WALKER), { gltf } = await loadGLB(CHAR_BASE + man.file);
+  const fig = stand(gltf, M.figure_height_m, man.yaw || 0), clips = Object.fromEntries(gltf.animations.map(a => [a.name, a]));
+  if (man.adapter) (await bakeShared(fig, man.adapter, ['Idle_Loop', 'Walk_Loop', 'Jog_Fwd_Loop'])).clips.forEach(c => clips[c.name] = c);
+  const mixer = new THREE.AnimationMixer(fig.figure), act = {};
+  for (const [k, n] of [['idle', 'Idle_Loop'], ['walk', 'Walk_Loop'], ['run', 'Jog_Fwd_Loop']]) if (clips[n]) { act[k] = mixer.clipAction(clips[n]); act[k].play(); act[k].setEffectiveWeight(k === 'idle' ? 1 : 0); }
+  const sp = map.anchors.find(a => a.kind === 'spawn');
+  walker = { key: WALKER, label: man.label, A: fig.holder, mixer, act, w: { idle: 1, walk: 0, run: 0 }, heading: Math.PI - sp.facing_deg * Math.PI / 180, speed: 0, falls: [], blocked: 0 };
+  walker.A.position.set(sp.x, W.groundAt(sp.x, sp.z), sp.z); walker.A.rotation.y = walker.heading; scene.add(walker.A);
+  rig = cameraRig(cam, orbit, { boxes: [W.camBoxes], groundAt: W.groundAt }); rig.free = true;
+}
+
+// one step of the walker: dir is a world direction {x, z} (length 0 to 1), from the keys, the stick or the autopilot
+function step(dt, dir, running) {
+  const w = walker, P = w.A.position, m = motion(w.A), s = W.surface(P.x, P.z).s, onStair = !m.air && s && s.role === 'stair';
+  const mag = Math.min(1, Math.hypot(dir.x, dir.z)), cap = onStair ? (running ? SPEED.stairRun : SPEED.stair) : (running ? SPEED.run : SPEED.walk);
+  const want = mag < 0.05 ? 0 : cap * (running ? 1 : Math.max(mag, 0.6));
+  w.speed += (want - w.speed) * Math.min(1, dt * (want > w.speed ? MOVE.accel : MOVE.decel));
+  if (mag >= 0.05) {
+    const ux = dir.x / mag, uz = dir.z / mag, k = w.speed * dt;
+    const ok = (x, z) => W.fits(x, z, P.y) && W.groundAt(x, z) - P.y <= W.UP;
+    const nx = P.x + ux * k, nz = P.z + uz * k;
+    if (ok(nx, nz)) { P.x = nx; P.z = nz; } else if (ok(nx, P.z)) { P.x = nx; w.blocked += dt; } else if (ok(P.x, nz)) { P.z = nz; w.blocked += dt; } else w.blocked += dt;
+    const h = Math.atan2(ux, uz); let d = h - w.heading; d = Math.atan2(Math.sin(d), Math.cos(d)); w.heading += d * Math.min(1, dt * 12);
+  }
+  const wasAir = m.air, jumped = input.jump;
+  vertical(w.A, input, dt, W.groundAt(P.x, P.z));
+  if (!wasAir && m.air && !jumped) w.falling = { from: P.y, at: [P.x, P.z] };
+  if (wasAir && !m.air && w.falling) { const drop = w.falling.from - P.y; if (drop > W.DOWN) w.falls.push({ drop: +drop.toFixed(2), at: w.falling.at.map(v => +v.toFixed(2)) }); w.falling = null; }
+  w.A.rotation.y = w.heading;
+  const moving = w.speed > 0.15, run = moving && running && !onStair, tw = { idle: moving ? 0 : 1, walk: moving && !run ? 1 : 0, run: run ? 1 : 0 };
+  for (const k in tw) if (w.act[k]) { w.w[k] += (tw[k] - w.w[k]) * Math.min(1, dt * 8); w.act[k].setEffectiveWeight(w.w[k]); }
+  if (w.act.walk) w.act.walk.timeScale = Math.max(0.3, w.speed / SPEED.walk); if (w.act.run) w.act.run.timeScale = Math.max(0.3, w.speed / SPEED.run);
+  w.mixer.update(dt);
+  return { onStair, air: m.air };
+}
+
+// the player's direction this frame: keys or stick, turned by the camera's bearing
+function playerDir() {
+  let sx = (input.keys.has('d') || input.keys.has('arrowright') ? 1 : 0) - (input.keys.has('a') || input.keys.has('arrowleft') ? 1 : 0);
+  let sy = (input.keys.has('w') || input.keys.has('arrowup') ? 1 : 0) - (input.keys.has('s') || input.keys.has('arrowdown') ? 1 : 0);
+  if (input.stick) { sx += input.stick.x; sy += input.stick.y; }
+  const L = Math.hypot(sx, sy); if (L > 1) { sx /= L; sy /= L; }
+  const a = Math.atan2(cam.position.x - orbit.target.x, cam.position.z - orbit.target.z), fx = -Math.sin(a), fz = -Math.cos(a);
+  return { dir: { x: fx * sy - fz * sx, z: fz * sy + fx * sx }, running: input.keys.has('shift') || Math.hypot(sx, sy) > 0.85 };
+}
+const zoneAt = (x, z, y) => { const lv = Object.fromEntries(map.levels.map(l => [l.id, l.y])); let best = null;
+  for (const q of map.zones) { const [x0, z0, x1, z1] = q.bounds; if (x >= x0 && x <= x1 && z >= z0 && z <= z1 && Math.abs((lv[q.level] ?? 0) - y) < 3.5 && (!best || q.level > best.level)) best = q; } return best ? best.name : 'Between zones'; };
+
+function setMode(m) {
+  state.mode = m; document.body.dataset.mode = m; $('mode').textContent = m === 'walk' ? 'Look' : 'Walk';
+  if (m === 'walk') { active = cam; orbit.enabled = true; cam.fov = 55; cam.updateProjectionMatrix(); orbit.minDistance = 1.2; orbit.maxDistance = 14; rig.free = false; rig.yaw = walker.heading + Math.PI; rig.pitch = 0.32; rig.pivotY = null; rig.arm = rig.dist; }
+  else if (rig) rig.free = true;
+}
+$('mode').onclick = () => { if (!walker) return; setMode(state.mode === 'walk' ? 'view' : 'walk'); if (state.mode === 'view') setCam(state.camId || 'CAM-01'); };
+
+// ---- the autopilot: walks the walker along waypoints with the same step the player uses, and records what happened ----
+const drive = { legs: null };
+async function walkRoute(legs, { dt = 1 / 60, running = false, chunk = 600, giveUp = 8 } = {}) {
+  const P = walker.A.position, out = []; const sp = legs[0].points[0]; P.set(sp.x, W.groundAt(sp.x, sp.z), sp.z); motion(walker.A).air = false;
+  for (const leg of legs) {
+    const rec = { from: leg.from, to: leg.to, seconds: 0, metres: 0, stairSeconds: 0, airSeconds: 0, stuck: [], maxDev: 0, falls0: walker.falls.length };
+    let i = 1, still = 0, last = P.clone(), n = 0;
+    while (i < leg.points.length) {
+      const t = leg.points[i], dx = t.x - P.x, dz = t.z - P.z, d = Math.hypot(dx, dz);
+      if (d < (i === leg.points.length - 1 ? 0.25 : 0.45)) { i++; continue; }
+      const r = step(dt, { x: dx / d, z: dz / d }, running); rec.seconds += dt; if (r.onStair) rec.stairSeconds += dt; if (r.air) rec.airSeconds += dt;
+      const mv = Math.hypot(P.x - last.x, P.z - last.z); rec.metres += mv; last.copy(P);
+      still = mv < 0.002 ? still + dt : 0;
+      if (still > giveUp) { rec.stuck.push({ at: [+P.x.toFixed(2), +P.z.toFixed(2), +P.y.toFixed(2)], toward: t }); P.set(t.x, W.groundAt(t.x, t.z), t.z); still = 0; i++; }
+      if (++n % chunk === 0) await new Promise(r => setTimeout(r, 0));
+    }
+    const a = map.anchors.find(q => q.id === leg.to), miss = a ? Math.hypot(P.x - a.x, P.z - a.z) : null;
+    Object.assign(rec, { seconds: +rec.seconds.toFixed(2), metres: +rec.metres.toFixed(2), stairSeconds: +rec.stairSeconds.toFixed(2), airSeconds: +rec.airSeconds.toFixed(2),
+      arrived: a ? miss <= a.radius_m : null, missBy_m: miss == null ? null : +miss.toFixed(2), endY: +P.y.toFixed(3), falls: walker.falls.slice(rec.falls0) }); delete rec.falls0; delete rec.maxDev;
+    out.push(rec);
+  }
+  step(dt, { x: 0, z: 0 }, false);
+  return out;
+}
+// a path from here to an anchor through nav.js's grid (the same search validate.mjs ran), for legs route.json does not hold
+let G = null;
+function legTo(fromId, toId, { avoidStairs = false } = {}) {
+  G = G || grid(W); const a = map.anchors.find(q => q.id === fromId), b = map.anchors.find(q => q.id === toId);
+  const s = G.search(G.at(a.x, a.z), avoidStairs), path = G.pathTo(s.prev, G.at(b.x, b.z));
+  return { from: fromId, to: toId, points: path.length > 1 ? waypoints(G, path) : [], metres: +s.dist[G.at(b.x, b.z)].toFixed(2) };
+}
+
+// ---- the loop -----------------------------------------------------------------------------------------------------
+const clock = new THREE.Clock(); let frames = 0, owed = 0;
+R.setAnimationLoop(() => {
+  const rawDt = clock.getDelta(), dt = Math.min(rawDt, 1 / 20); frames++;
+  if (walker && state.mode === 'walk') {
+    // fixed 1/60 s steps of real time (#1128), so a slow phone does not slow the figure
+    owed = Math.min(owed + rawDt, 0.25); const { dir, running } = playerDir();
+    while (owed >= 1 / 60) { step(1 / 60, dir, running); owed -= 1 / 60; }
+    rig.update({ position: walker.A.position, rotation: { y: walker.heading + Math.PI }, userData: walker.A.userData }, dt, walker.speed);
+    const P = walker.A.position; $('where').textContent = `${zoneAt(P.x, P.z, P.y)} · ${P.y.toFixed(1)} m`;
+  } else { if (walker) walker.mixer.update(dt); if (active === cam) orbit.update(); }
+  for (const p of living) p.update(dt);
+  for (const t of ticks) t(dt);
+  for (const l of labels) l.visible = SHOW_LABELS && (active === plan || l.position.distanceTo(cam.position) > 12); // a label close to the lens hides
+  R.render(scene, active);
+});
+const fps = ms => new Promise(res => { const f0 = frames, t0 = performance.now(); setTimeout(() => res(+((frames - f0) * 1000 / (performance.now() - t0)).toFixed(1)), ms); });
+
+window.__bm = { mergeInfo, R, map, W, scene, cam, orbit, state, input, setCam, setMode, walkRoute, legTo, fps, step,
+  get walker() { return walker; }, get rig() { return rig; }, motion, teleport: (x, z, heading) => { const P = walker.A.position; P.set(x, W.groundAt(x, z), z); motion(walker.A).air = false; if (heading != null) walker.heading = walker.A.rotation.y = heading; },
+  renderer: R };
+
+setCam(Q.get('cam') || 'CAM-01');
+$('where').textContent = 'Loading the sect…';
+makeWalker().then(async () => {
+  if (Q.get('walk')) setMode('walk'); else setCam(state.camId);
+if (Q.get('eye') && Q.get('at')) { cam.position.fromArray(Q.get('eye').split(',').map(Number)); orbit.target.fromArray(Q.get('at').split(',').map(Number)); cam.fov = +(Q.get('fov') || 40); cam.updateProjectionMatrix(); cam.lookAt(orbit.target); } // look pictures: ?eye=x,y,z&at=x,y,z&fov= opens a close view
+  document.body.dataset.ready = '1';
+}).catch(e => { state.errors.push(String(e)); $('where').textContent = 'Could not load the walker: ' + e.message; document.body.dataset.ready = 'error'; });
