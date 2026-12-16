@@ -37,6 +37,10 @@ export default async function HandoverPage() {
         <Link className="hover:text-zinc-300" href="/board/studio">
           The studio
         </Link>
+        {' · '}
+        <Link className="hover:text-zinc-300" href="/board/work">
+          The work tickets
+        </Link>
       </footer>
     </main>
   )
