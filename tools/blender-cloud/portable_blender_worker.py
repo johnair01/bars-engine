@@ -119,7 +119,7 @@ def main():
     ap.add_argument('--meshopt-input', required=True)
     ap.add_argument('--decoded-input', required=True)
     ap.add_argument('--decode-meta', required=True)
-    ap.add'argument('--animated-input', required=True)
+    ap.add_argument('--animated-input', required=True)
     ap.add_argument('--outdir', required=True)
     ap.add_argument('--env-json', default=None)
     args = ap.parse_args()
@@ -257,7 +257,7 @@ def main():
         'import_finished': 'FINISHED' in list(r) or list(r) == ['FINISHED'],
         'input_has_skeleton_and_animation': len(b_in_json.get('skins', [])) > 0 and len(b_in_json.get('animations', [])) > 0,
         'action_present_after_reimport': len(info2['actions']) > 0 and len(b_out_json.get('animations', [])) > 0,
-        'skeleton_preserved': arm2 is not None and len(arm2.data.bones) == in_bone_count and sorted( x.name for x in arm2.data.bones) == in_bone_names,
+        'skeleton_preserved': arm2 is not None and len(arm2.data.bones) == in_bone_count and sorted(x.name for x in arm2.data.bones) == in_bone_names,
         'bone_rotation_error_under_0_01_deg': (max_rot is not None and max_rot < 0.01),
         'bone_position_error_over_span_under_1e_4': (max_pos is not None and max_pos / max(skeleton_span(snap_in[frames[0]]), 1e-9) < 1e-4),
         'input_animation_moves_skeleton': bool(motion and len(frames) > 1 and (motion['max_rotation_delta_deg'] > 0.5 or motion['max_position_delta'] > 0.001)),
@@ -282,7 +282,7 @@ def main():
         'receipt_sha256': sha256_file(rp),
     }
     print('@@SUMMARY@@' + json.dumps(summary))
-    print('@@RECEIPT@D' + rp)
+    print('@@RECEIPT@@' + rp)
 
 
 if __name__ == '__main__':
