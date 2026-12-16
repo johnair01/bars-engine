@@ -169,6 +169,30 @@ describe('the board MCP server', () => {
     expect(names).toContain('list_tickets')
   })
 
+  it('lists the claude-team lane tools beside the chatgpt ones, renamed through and through', async () => {
+    const tools = ((await rpc('tools/list')).result?.tools ?? []) as { name: string; description?: string; inputSchema?: unknown }[]
+    const team = tools.filter((t) => t.name.startsWith('claude_team_')).map((t) => t.name).sort()
+    expect(team).toEqual(['claude_team_checkpoint', 'claude_team_claim', 'claude_team_complete', 'claude_team_context',
+      'claude_team_release', 'claude_team_renew'])
+    for (const t of tools.filter((x) => x.name.startsWith('claude_team_')))
+      expect(JSON.stringify(t)).not.toMatch(/chatgpt|ChatGPT/)
+  })
+
+  it('refuses a claude-team claim from the council token, and writes nothing', async () => {
+    tix.rows = [{ id: 't1', title: 'x', state: 'ready', lane: 'claude-team', lanes: ['claude-team'], basis: {} }]
+    const r = await rpc('tools/call', { name: 'claude_team_claim', arguments: { ticketId: 't1' } })
+    expect(r.result?.isError).toBe(true)
+    expect(JSON.stringify(r.result)).toContain('claude-team lane requires its own authenticated identity')
+    expect(tix.rows[0]).toMatchObject({ state: 'ready' })
+  })
+
+  it('steer_ticket sends a ticket to claude-team, first in its order', async () => {
+    tix.rows = [{ id: 't1', title: 'x', state: 'ready', lane: 'claude', lanes: ['claude'], basis: {} }]
+    const moved = await rpc('tools/call', { name: 'steer_ticket', arguments: { id: 't1', lane: 'claude-team' } })
+    expect(moved.result?.isError).toBe(false)
+    expect(tix.rows[0]).toMatchObject({ lane: 'claude-team', lanes: ['claude-team', 'claude'] })
+  })
+
   it('put_content stores callsheets and loops, answers same the second time, and refuses pages and strangers', async () => {
     const files = [
       { path: 'council/callsheets/sect-battle.md', text: '# Sect battle\n' },
