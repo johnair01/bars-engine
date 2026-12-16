@@ -102,6 +102,11 @@ TypeScript, Next.js 14+, Prisma (PostgreSQL), Tailwind CSS, AI SDK. Source in `s
 Spec kits (`.specify/specs/`), the backlog, the agent-context refresh and Ouroboros (`ooo`) are in the skill
 `.claude/skills/spec-workflow/SKILL.md`; load it when the work touches a spec.
 
+A spec kit is written to the Council Board store, not to the code branch (row pr-rider-rule-1: "a spec kit riding with the
+code breaks its rule. It can point to the board but those should've been 2 separate moves"): `put_content` takes
+spec.md, plan.md, tasks.md and research.md under `.specify/specs/<feature>/`, other kit files go as a record, and the
+code pull request links to them. The existing `.specify/` folder stays in the repo as history.
+
 ## Fail-Fix Workflow
 
 Before moving on, verify (on the local database, docs/LOCAL_FIRST_TESTING.md):
@@ -128,3 +133,7 @@ See [.cursor/rules/fail-fix-workflow.mdc](.cursor/rules/fail-fix-workflow.mdc).
 <!-- ooo:VERSION:0.14.0 -->
 
 Ouroboros (`ooo`): `.claude/skills/spec-workflow/SKILL.md`.
+
+## Where work lands
+
+See the "Where work lands" section in AGENTS.md; in short: the store is the default, a pull request only when the change must ship in a codebase to work, one PR per ticket, when unsure store it and ask a board row, never poll PR status. Store files never ride with code (Wendell, 2026-12-04, row pr-rider-rule-1: "a spec kit riding with the code breaks its rule. It can point to the board but those should've been 2 separate moves."). The hook `.claude/hooks/pr-guard.py` blocks any pull request whose branch carries store files, mixed with code or not; override only with `store-exception: <why>` in the PR body.
