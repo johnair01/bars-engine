@@ -6,9 +6,13 @@ description: Game Masters as Taoist sect heads; players serve a sect to learn mi
 
 Game Masters are reframed as **heads of Taoist sects**. Players choose to show up to a sect to learn its missions and align with the campaign. The developmental lens (active_face) determines which sect the player is serving.
 
-## The Six Sects
+## Sects are trigram sects (corrected 2026-12-08)
 
-| Sect (Face) | Role | Mission | Trigram Preference |
+Wendell ruled 2026-11-07 that the Heaven sect is a template the other sects are based on: Heaven holds all six Elders, one per face. So a sect is a trigram place, not one face. The sects after Heaven are Earth, Thunder, Water, Mountain, Wind, Fire and Lake (council board row `shv-sect-set-q-1`, read as option A from his chat ruling of 2026-12-08: Mountain = Mountain Passage sect, Lake = Intimate Sect). The table below is the older face-to-trigram affinity. Code still uses it only to score hexagram alignment; it does not name sects. Sect homestead and village briefs: council callsheet `sect-homesteads-villages`.
+
+## Face Affinity (older "Six Sects" table)
+
+| Face | Role | Mission | Trigram Preference |
 |-------------|------|---------|---------------------|
 | **Shaman** | Mythic threshold | Belonging, ritual space, bridge between worlds | Earth |
 | **Challenger** | Proving ground | Action, edge, lever | Fire |
