@@ -38,7 +38,7 @@ const AAR = /^[A-Za-z0-9._:\/-]{3,300}$/
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string; move: string }> }) {
   const { id, move } = await params
   if (!MOVES.has(move)) return NextResponse.json({ error: 'move must be heartbeat, done, release, failed, unhold, retry or close' }, { status: 404 })
-  const t = await db.workTicket.findFirst({ where: { id, lane: { not: EXECUTION_LANE } }, select: { lane: true, title: true, brief: true } })
+  const t = await db.workTicket.findFirst({ where: { id, lane: { not: EXECUTION_LANE } }, select: { lane: true, title: true, brief: true, basis: true } })
   if (!t) return NextResponse.json({ error: 'No such ticket' }, { status: 404 })
   const who = isLane(t.lane) ? laneCaller(req, t.lane) : null
   // The owner's own sign-in opens the three doors a held or failed ticket waits behind (2026-12-02: a decision only he
@@ -47,7 +47,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!who && !owner) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   if (owner && !OWNER_MOVES.has(move))
     return NextResponse.json({ error: `the owner signs unhold, close and retry; ${move} is a worker's move and stays its lane's` }, { status: 403 })
-  const b = (await req.json().catch(() => ({}))) as { result?: unknown; look?: unknown; aar?: unknown; hold?: unknown; cites?: unknown; built_by?: unknown }
+  const b = (await req.json().catch(() => ({}))) as { result?: unknown; look?: unknown; aar?: unknown; hold?: unknown; inheritance?: unknown; cites?: unknown; built_by?: unknown }
   const result = typeof b.result === 'string' ? b.result.slice(0, 2000) : null
   if (move === 'unhold') {
     const u = await unholdTicket(db, id)
@@ -74,8 +74,20 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (move === 'done' && !look && ticketKind(t.title, t.brief) === 'picture' && !/\bno look:/i.test(result ?? '')) {
     return NextResponse.json({ error: 'a picture ticket is done with look (the board row id of the look you posted), or a result saying "no look: <why>"' }, { status: 400 })
   }
+  // A ticket that pins inheritance is done only through the gate, on this lane path as on chatgpt_complete.
+  let inheritance: unknown = null
+  if (move === 'done' && (t.basis as { inheritance?: unknown } | null)?.inheritance) {
+    const { gateCompletion } = await import('@/lib/work/inheritance-boundary')
+    const g = await gateCompletion(t.basis, b.inheritance as never)
+    if (!g.ok) return NextResponse.json({ error: g.error, reason: 'inheritance-missing', receipt: g.receipt ?? null }, { status: 412 })
+    inheritance = g.receipt
+  }
   const r = await moveTicket(db, id, who === 'lane' ? t.lane : null, move as 'done', result, new Date(), look, b.hold === true)
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status })
+  if (inheritance) {
+    const nb = r.ticket.basis as { inheritance?: object } | null
+    await db.workTicket.update({ where: { id }, data: { basis: { ...(nb ?? {}), inheritance: { ...(nb?.inheritance ?? {}), receipt: inheritance } } as never } })
+  }
   // Shadow check (pipeline-discipline-gates-1): record a game-work done's gaps and write cites / built_by edges; never refuses.
   if (move === 'done') await recordDoneShadow(db, r.ticket, b)
   return NextResponse.json({ ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane,

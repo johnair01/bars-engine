@@ -207,6 +207,11 @@ export async function closeTicket(db: Db, id: string, result: string, by: string
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.state === 'done') return { ok: false as const, status: 409, error: 'The ticket is already done' }
+  if ((t.basis as { inheritance?: unknown } | null)?.inheritance) {
+    const { closeRefusal } = await import('./inheritance-boundary')
+    const why = closeRefusal(t.basis)
+    if (why) return { ok: false as const, status: 412, error: why }
+  }
   const pr = result.match(/https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/)
   const basis = { ...((t.basis ?? {}) as object), closed: { by, at: now.toISOString(), from: t.state },
     ...(pr ? { draft: { url: pr[0], label: `${pr[2]} #${pr[3]}` } } : {}) }
