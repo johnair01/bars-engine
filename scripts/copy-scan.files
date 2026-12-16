@@ -8,6 +8,8 @@ src/app/ally/gate/Bed.tsx
 src/app/ally/gate/GateWalk.tsx
 src/lib/coaching/unpacking-walk.ts
 public/coaching/walk/data.js
+src/lib/coaching/campaign-walk.ts
+src/app/coaching/campaign/CampaignWalk.tsx
 # Calrunia and Patreon player copy that passes today (2026-12-07). The rest of the Calrunia files wait on a rewrite
 # ticket: src/lib/wa/guide.ts, src/lib/lantern/script.ts, src/lib/book-quests/translations.json,
 # public/wa/heaven-sect/heaven-sect-court.js, content/calrunia/arrive/living-ship.js, content/calrunia/deck/trade-hand.js,

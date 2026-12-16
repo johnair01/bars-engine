@@ -178,6 +178,14 @@ describe('the card', () => {
 })
 
 describe('the face of the card', () => {
+  it('names what each feeling looks at when there is no move', () => {
+    const r = cardRead(walk({ felt: [{ channel: 'fear', altitude: 'dissatisfied' }, { channel: 'anger', altitude: 'neutral' }], move: 'not-today' }))
+    expect(r.headline).toBe('You found two feelings around your goal.')
+    expect(r.insight).toEqual([
+      'When you think about your goal, you feel anxiety and clarity.',
+      'In a session we look at the risk your fear sees and the obstacle your anger sees. Then we do one move together.',
+    ])
+  })
   // Wendell's own run on Dec 15: fear about showing up imperfectly, the step through, anxiety 8 to 3, excitement 2 to 8.
   const his = walk({
     goal: 'build',
@@ -211,7 +219,7 @@ describe('the face of the card', () => {
     expect(cardRead({ ...his, after: { hard: 8, good: 5 } }).headline).toBe('Your excitement grew.')
     const still = cardRead({ ...his, after: { hard: 8, good: 2 } })
     expect(still.headline).toBe('Your anxiety held steady this time.')
-    expect(still.insight.at(-1)).toBe('Nothing moved this time. That tells us where to start our session.')
+    expect(still.insight.at(-1)).toBe('If you book a session, we start with that anxiety.')
   })
 
   it('names the other side for a move between two feelings', () => {

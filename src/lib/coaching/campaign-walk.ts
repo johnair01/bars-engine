@@ -284,7 +284,7 @@ export function cardLines(w: CampaignWalk): { label: string; text: string }[] {
   lines.push({ label: 'My goal', text: goal || 'Not sure yet' })
   lines.push({ label: 'Feelings that come up', text: w.felt.length ? feltText(w) : 'Not sure yet' })
   if (w.want) lines.push({ label: 'How I want to feel', text: stateName(w.want, 'satisfied') })
-  if (w.about.trim()) lines.push({ label: 'What my hard feeling is about', text: w.about.trim() })
+  if (w.about.trim()) lines.push({ label: 'The situation behind my hardest feeling', text: w.about.trim() })
   if (w.reservations.length) lines.push({ label: 'Thoughts that stop me', text: w.reservations.join('; ') })
   if (w.move === 'not-today') {
     lines.push({ label: 'The move I did', text: 'Not today' })
@@ -313,6 +313,19 @@ const POINTED_AT: Record<Channel, string> = {
   neutrality: 'It stepped back from',
 }
 
+/** What a feeling looks at in a goal, for the card with no move: where a session would start (each feeling's job, FEELINGS). */
+const LOOKS_AT: Record<Channel, string> = {
+  fear: 'the risk your fear sees',
+  anger: 'the obstacle your anger sees',
+  sadness: 'the loss your sadness feels',
+  joy: 'what your joy wants',
+  neutrality: 'what your neutrality steps back from',
+}
+
+const andList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
+
+const COUNT = ['no', 'one', 'two', 'three', 'four', 'five']
+
 /** A visitor's own words, quoted as they wrote them (no change of case, so names stay names), without end punctuation. */
 function quoteMid(text: string): string {
   const t = text.trim().replace(/[.!?]+$/, '')
@@ -330,14 +343,14 @@ export function cardRead(w: CampaignWalk): { headline: string; readings: CardRea
   const p = w.move && w.move !== 'not-today' ? practiceFor(w.move) : null
   const feltNames = w.felt.map((f) => stateName(f.channel, f.altitude))
   if (!p) {
-    const headline = feltNames.length ? 'You found the feelings around your goal.' : 'You named your goal.'
+    const n = feltNames.length
+    const headline = n ? `You found ${COUNT[n]} feeling${n === 1 ? '' : 's'} around your goal.` : 'You named your goal.'
     const insight: string[] = []
-    if (feltNames.length) {
-      const list = feltNames.length === 1 ? feltNames[0] : `${feltNames.slice(0, -1).join(', ')} and ${feltNames[feltNames.length - 1]}`
-      insight.push(`When you think about your goal, you feel ${list}.`)
-      insight.push('Each of those feelings is pointing at something. In a session we find out what. Then we do the first move together.')
+    if (n) {
+      insight.push(`When you think about your goal, you feel ${andList(feltNames)}.`)
+      insight.push(`In a session we look at ${andList(w.felt.map((f) => LOOKS_AT[f.channel]))}. Then we do one move together.`)
     } else {
-      insight.push('In a session we find the feelings around your goal and do the first move together.')
+      insight.push('In a session we find which feelings your goal stirs up. Then we do one move together.')
     }
     return { headline, readings: [], insight, step: '' }
   }
@@ -373,7 +386,7 @@ export function cardRead(w: CampaignWalk): { headline: string; readings: CardRea
       )
   }
   if (readings.length && outcomeOf(w) === 'no_shift')
-    insight.push('Nothing moved this time. That tells us where to start our session.')
+    insight.push(`If you book a session, we start with that ${p.hard}.`)
   const act = w.act.trim().replace(/[.!?]+$/, '')
   const step = act
     ? `The small step you picked is ${quoteMid(act)}.${w.did === 'now' ? ' You already did it.' : w.did === 'later' ? ' You plan to do it later today.' : ''}`

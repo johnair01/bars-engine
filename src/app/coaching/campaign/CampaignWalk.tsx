@@ -129,11 +129,11 @@ function MoveFace({ m }: { m: OfferedMove }) {
       <span className="mt-1 block text-base text-emerald-100/85">
         {p.from === p.to ? (
           <>
-            Stays in <Element channel={p.from} />, from {p.hard} to {p.good}.
+            It stays in <Element channel={p.from} /> and takes {p.hard} to {p.good}.
           </>
         ) : (
           <>
-            From <Element channel={p.from} /> to <Element channel={p.to} />, from {p.hard} to {p.good}.
+            It goes from <Element channel={p.from} /> to <Element channel={p.to} />, from {p.hard} to {p.good}.
           </>
         )}
       </span>
@@ -263,6 +263,7 @@ export function CampaignWalk({ apiBase = '', pageUrl = '' }: { apiBase?: string;
   const read = cardRead(walk)
   const depth = screen === 'kept' || screen === 'fire' ? 6 : Math.min(Math.max(step, 0), 5)
   const offered = offeredMoves(walk)
+  const suggested = offered.suggestion ? practiceFor(offered.suggestion.id) : null
   const goal = goalText(walk)
   const wantState = walk.want ? SATISFACTIONS.find((s) => s.channel === walk.want) : undefined
   const practice = playing ? practiceFor(walk.move) : null
@@ -311,15 +312,16 @@ export function CampaignWalk({ apiBase = '', pageUrl = '' }: { apiBase?: string;
           <div className="space-y-6">
             <p className="text-xs font-semibold uppercase tracking-[0.3em] text-emerald-200/75">Coaching with Wendell Britt</p>
             <h1 ref={heading} tabIndex={-1} className="text-3xl font-semibold leading-tight text-emerald-50 outline-none sm:text-4xl">
-              Before you book an hour with me, take a few minutes to find what you want to work on.
+              Before you book an hour of coaching with me, spend ten minutes finding the goal we work on.
             </h1>
             <p className="text-lg leading-relaxed text-emerald-100/85">
-              First you name a goal. Then you find the feelings that come up when you think about that goal. After that you do
-              one move from my Emotional Alchemy practice, in five short steps. At the end you keep a card with your answers, so
-              we can start our session from that card.
+              First you name a goal. Then you pick which of five feelings come up when you think about that goal. After that
+              you do one move from my Emotional Alchemy practice. A move is a five-step exercise that takes one hard feeling
+              toward the feeling you want. At the end you keep a card with your answers. If you book a session, we start from
+              that card.
             </p>
             <p className="text-base leading-relaxed text-emerald-100/75">
-              You can skip any question. Your card is private. I only see it if you choose to send it to me.
+              You can skip any question. I see your card only if you send it to me when you book.
             </p>
             <div className="flex flex-wrap items-center gap-5">
               <button type="button" onClick={() => go('goal')} className={go_on}>
@@ -336,7 +338,7 @@ export function CampaignWalk({ apiBase = '', pageUrl = '' }: { apiBase?: string;
           frame(
             1,
             'What do you want help with right now?',
-            'Pick the goal closest to yours, or write your own.',
+            'Pick the goal below that comes closest to yours, or write your own.',
             <div className="space-y-3">
               {EXPERIENCES.map((e) => (
                 <button key={e.id} type="button" aria-pressed={walk.goal === e.id} onClick={() => set({ goal: walk.goal === e.id ? '' : e.id })} className={card(walk.goal === e.id)}>
@@ -363,7 +365,7 @@ export function CampaignWalk({ apiBase = '', pageUrl = '' }: { apiBase?: string;
           frame(
             2,
             goal ? `When you think about “${goal}”, which feelings come up?` : 'When you think about what you want, which feelings come up?',
-            'Tap a feeling to open it. Then tap where it sits for you today. The bottom of each ladder is the hard side. The top is the good side. Pick every feeling that is true for you.',
+            'Tap a feeling to see its three levels: hard, steady and good. Then tap the level that matches how that feeling sits with you today. Pick as many feelings as are true for you.',
             <div className="space-y-3">
               {CHANNELS.map((c) => {
                 const t = tone(c)
@@ -391,7 +393,7 @@ export function CampaignWalk({ apiBase = '', pageUrl = '' }: { apiBase?: string;
                           </span>
                         </span>
                         <span className="block text-sm text-emerald-100/75">
-                          {picked ? `Today it sits at ${stateName(c, picked.altitude)}.` : `On the hard side it can feel ${everydayWords(c).join(' or ')}.`}
+                          {picked ? `Today it feels like ${stateName(c, picked.altitude)}.` : `On the hard side it can feel ${everydayWords(c).join(' or ')}.`}
                         </span>
                       </span>
                     </button>
@@ -436,7 +438,7 @@ export function CampaignWalk({ apiBase = '', pageUrl = '' }: { apiBase?: string;
           frame(
             3,
             'How do you want to feel when you reach your goal?',
-            'Pick the one feeling you want most. The light in the trees ahead turns that feeling’s colour.',
+            'Pick the one feeling you want most. The trees on this page light up in that feeling’s colour.',
             <div className="space-y-3">
               {SATISFACTIONS.map((s) => {
                 const t = tone(s.channel)
@@ -471,10 +473,10 @@ export function CampaignWalk({ apiBase = '', pageUrl = '' }: { apiBase?: string;
           frame(
             4,
             'What gets in your way?',
-            'Both questions here are optional. First, say in a few words what your hard feeling is about. Then pick any thought that stops you.',
+            'You can skip both questions here. First, write a few words about the situation behind the hardest feeling you picked. Then tap any thought below that stops you from starting.',
             <div className="space-y-4">
               <label className="block space-y-2">
-                <span className="text-sm text-emerald-100/80">What your hard feeling is about, in a few words</span>
+                <span className="text-sm text-emerald-100/80">The situation behind your hardest feeling, in a few words</span>
                 <input className={field} maxLength={120} value={walk.about} onChange={(e) => set({ about: e.target.value })} placeholder="A conversation I keep putting off…" />
               </label>
               <div className="space-y-2">
@@ -493,9 +495,9 @@ export function CampaignWalk({ apiBase = '', pageUrl = '' }: { apiBase?: string;
           frame(
             5,
             'Do one move from my Emotional Alchemy practice.',
-            offered.suggestion
-              ? 'I picked this move for you. It starts from a feeling you found and heads toward the feeling you want. It takes five short steps. You write a little at each one. You can pick a different move, or skip this today.'
-              : 'Pick one move. It takes five short steps. You write a little at each one. You can also skip this today.',
+            suggested
+              ? `I picked this move for you. It starts from your ${suggested.hard} and works toward ${suggested.good}. You write a sentence or two at each of its five steps. You can pick a different move below, or skip this today.`
+              : 'Pick one move. Each move has five short steps. You write a sentence or two at each step. You can also skip this today.',
             <div className="space-y-3">
               {offered.suggestion && (
                 <button type="button" aria-pressed={walk.move === offered.suggestion.id} onClick={() => chooseMove(offered.suggestion!.id)} className={card(walk.move === offered.suggestion.id)}>
@@ -524,8 +526,8 @@ export function CampaignWalk({ apiBase = '', pageUrl = '' }: { apiBase?: string;
         {practice && screen === 'before' &&
           frame(
             5,
-            'Before you start, check in with yourself.',
-            'Slide each bar to where you are right now. You check in again at the end, so you can see what the move changed.',
+            'Before you start, rate two feelings from 0 to 10.',
+            'Set each bar to how strong that feeling is right now. You rate them again after the last step, so you can see what this move changed.',
             <div className="space-y-3">
               <Scale label={`How much ${practice.hard} do you feel right now?`} value={walk.before.hard} color={tone(practice.from).gem} onSet={(n) => setReading('before', { hard: n })} />
               <Scale label={`How much ${practice.good} do you feel right now?`} value={walk.before.good} color={tone(practice.to).gem} onSet={(n) => setReading('before', { good: n })} />
@@ -538,7 +540,7 @@ export function CampaignWalk({ apiBase = '', pageUrl = '' }: { apiBase?: string;
             5,
             practice.nameQuestion,
             <>
-              Name it in a sentence or two. This is the <Element channel={practice.from} /> side of your goal{goal ? `, “${goal}”` : ''}.
+              Answer in a sentence or two. This question looks at your goal{goal ? `, “${goal}”,` : ''} from the <Element channel={practice.from} /> side.
             </>,
             <textarea className={`${field} min-h-32`} maxLength={400} value={walk.named} onChange={(e) => set({ named: e.target.value })} placeholder="Write what comes first. You can change it later." />,
             !!walk.named.trim(),
@@ -549,7 +551,7 @@ export function CampaignWalk({ apiBase = '', pageUrl = '' }: { apiBase?: string;
             5,
             practice.turnQuestion,
             <>
-              Read what you wrote. Then answer this question about it, from the <Element channel={practice.to} /> side.
+              Your last answer is below. Look at that same situation from the <Element channel={practice.to} /> side, then answer the question above.
             </>,
             <div className="space-y-3">
               {walk.named.trim() && (
@@ -557,7 +559,7 @@ export function CampaignWalk({ apiBase = '', pageUrl = '' }: { apiBase?: string;
                   {walk.named.trim()}
                 </blockquote>
               )}
-              <textarea className={`${field} min-h-32`} maxLength={400} value={walk.turned} onChange={(e) => set({ turned: e.target.value })} placeholder="Write what you see now." />
+              <textarea className={`${field} min-h-32`} maxLength={400} value={walk.turned} onChange={(e) => set({ turned: e.target.value })} placeholder="Write what you notice from this side." />
             </div>,
             !!walk.turned.trim(),
           )}
@@ -584,8 +586,8 @@ export function CampaignWalk({ apiBase = '', pageUrl = '' }: { apiBase?: string;
         {practice && screen === 'after' &&
           frame(
             5,
-            'Now check in with yourself again.',
-            'Use the same bars as before. Move each one to where you are now.',
+            'Now rate the same two feelings again.',
+            'Set each bar to how strong that feeling is now.',
             <div className="space-y-3">
               <Scale label={`How much ${practice.hard} do you feel now?`} value={walk.after.hard} color={tone(practice.from).gem} onSet={(n) => setReading('after', { hard: n })} />
               <Scale label={`How much ${practice.good} do you feel now?`} value={walk.after.good} color={tone(practice.to).gem} onSet={(n) => setReading('after', { good: n })} />
@@ -594,15 +596,15 @@ export function CampaignWalk({ apiBase = '', pageUrl = '' }: { apiBase?: string;
                   <p className="text-base text-emerald-50">{shiftText(walk)}</p>
                   <p className="text-base leading-relaxed text-emerald-100/85">
                     {outcome === 'shift_confirmed'
-                      ? 'That is a real shift. Your card records it.'
+                      ? `Your ${practice.hard} dropped by more than 2 or your ${practice.good} went up, so this counts as a real shift. Your card keeps these numbers, so we can look at them together in a session.`
                       : outcome === 'partial'
-                        ? 'That is a small shift. Your card records it too.'
-                        : 'Nothing moved this time. That tells us where to start our session.'}
+                        ? `Your ${practice.hard} went down a little. Your card keeps these numbers too.`
+                        : `Your ${practice.hard} stayed where it was this time. If you book a session, we start right there.`}
                   </p>
                 </div>
               )}
               {outcome === 'declined' && walk.after.hard !== null && walk.after.good !== null && (
-                <p className="text-sm leading-relaxed text-emerald-100/75">You skipped the first check-in, so your card keeps this move without numbers.</p>
+                <p className="text-sm leading-relaxed text-emerald-100/75">You skipped the first rating, so your card keeps this move without numbers.</p>
               )}
             </div>,
             walk.after.hard !== null && walk.after.good !== null,
@@ -656,7 +658,7 @@ export function CampaignWalk({ apiBase = '', pageUrl = '' }: { apiBase?: string;
             <div className="space-y-4 rounded-2xl border bg-black/55 p-5 backdrop-blur-sm" style={{ borderColor: glow }}>
               <h3 className="text-xl font-semibold text-emerald-50">Bring this card to a session with me.</h3>
               <p className="text-base leading-relaxed text-emerald-100/85">
-                We start from what you found here and take it further. You pick the price. Your hour counts toward my 100 hours of coaching.
+                In an hour together we start from the answers on this card. Then we do the next move on your goal. You pick the price below. Your hour counts toward my goal of 100 hours of coaching.
               </p>
               {saving === 'saved' ? (
                 <label className="flex min-h-11 items-start gap-3 text-base text-emerald-50">
@@ -668,7 +670,7 @@ export function CampaignWalk({ apiBase = '', pageUrl = '' }: { apiBase?: string;
                   <button type="button" onClick={keep} disabled={saving === 'saving'} className={go_on}>
                     {saving === 'saving' ? 'Saving your card…' : 'Save my card'}
                   </button>
-                  <p className="text-sm leading-relaxed text-emerald-100/75">Save it first if you want to send it to me with your booking. Only you have the link.</p>
+                  <p className="text-sm leading-relaxed text-emerald-100/75">Save your card first if you want to send it to me with your booking. Saving gives you a private link that only you have.</p>
                   {saving === 'failed' && (
                     <p role="status" className="text-sm leading-relaxed text-amber-100">
                       Your card failed to save just now.{' '}
