@@ -28,6 +28,7 @@ continuing; work.py done, release and failed post the final count onto the card'
     python3 council/tools/context_size.py --spend                 the claimed card's spend so far, against its budget
 """
 import json
+import re
 import os
 import sys
 from datetime import datetime, timezone
@@ -118,7 +119,32 @@ def summarize(records, session):
     }
 
 
-def log_calls(path, session, tool="", directory=None):
+BASH_CLASSES = (
+    ("git", r"^git$|^gh$"),
+    ("board script", r"board/|council/tools/|work\.py|post_rows|records_write|live_pull"),
+    ("render", r"playwright|chromium|blender|ffmpeg|\bshot\b|screenshot|puppeteer|\brender"),
+    ("test/check", r"pytest|vitest|jest|\blint\b|tsc\b|check\.sh|\bcheck\b|\btest\b|--check|py_compile|node --check|unittest|verify"),
+    ("build", r"\bbuild\b|npm (ci|install|i)\b|pip3? install|prisma|migrate|next (dev|build)|dev\.sh|thread_setup|make\b|cargo|apt"),
+)
+
+
+def bash_command(tool_input):
+    """First word of a Bash command (past cd, env assignments and sudo) and its class, for the per-call log."""
+    text = (tool_input or {}).get("command", "") if isinstance(tool_input, dict) else ""
+    text = text.strip()
+    if not text:
+        return {}
+    body = re.sub(r"^(\s*(cd\s+\S+\s*(&&|;)|[A-Z_][A-Z0-9_]*=\S*|sudo|time|timeout\s+\d+)\s*)+", "", text).strip()
+    word = (body.split() or [""])[0].rsplit("/", 1)[-1]
+    kind = "other"
+    for name, pattern in BASH_CLASSES:
+        if re.search(pattern, word if name == "git" else body[:300], re.I):
+            kind = name
+            break
+    return {"command": word, "class": kind}
+
+
+def log_calls(path, session, tool="", directory=None, extra=None):
     """Append the calls not yet logged, naming the tool on the newest one, and rewrite the summary."""
     directory = Path(directory or log_dir())
     directory.mkdir(parents=True, exist_ok=True)
@@ -130,6 +156,7 @@ def log_calls(path, session, tool="", directory=None):
             line = {"step": step, **record}
             if tool and step == len(records):
                 line["tool"] = tool
+                line.update(extra or {})
             out.write(json.dumps(line) + "\n")
     (directory / f"{session}.summary.json").write_text(json.dumps(summarize(records, session), indent=1) + "\n")
     return records
@@ -224,7 +251,8 @@ def hook(stdin):
             return 0
         if event.get("session_id"):
             try:
-                log_calls(path, event["session_id"], event.get("tool_name", ""))
+                extra = bash_command(event.get("tool_input")) if event.get("tool_name") == "Bash" else None
+                log_calls(path, event["session_id"], event.get("tool_name", ""), extra=extra)
             except Exception:
                 pass
         if event.get("hook_event_name", "PostToolUse") != "PostToolUse":
