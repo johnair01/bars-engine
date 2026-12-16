@@ -14,6 +14,7 @@ import {
   MOVE_LABELS,
 } from '@/lib/allyship-deck/card-visuals'
 import { SURFACE_TOKENS } from '@/lib/ui/card-tokens'
+import { createBarForUpload } from '@/actions/bars'
 import { recordCompletedMove } from '@/actions/cultivation-sheet'
 import {
   abandonMoveAttempt,
@@ -240,7 +241,10 @@ export function WorkThisCardButton({
       <button type="button" onClick={() => setOpen(true)} style={workButton}>
         {label}
       </button>
-      {open && (
+      {open && card.id === 'GROW-GR-REGENT' && (
+        <QualifyingPractice onClose={() => setOpen(false)} />
+      )}
+      {open && card.id !== 'GROW-GR-REGENT' && (
         <DeckWorkThisCardPanel
           card={card}
           subject={subject}
@@ -252,6 +256,64 @@ export function WorkThisCardButton({
   )
 }
 
+const QUALIFY_FIELDS = ['parentQuest','milestone','creationRevision','desire','capacity','condition','instrument','exercise'] as const
+const RESULT_FIELDS = ['observation','evidence','learning','unknowns','decision','parentAssessment'] as const
+function QualifyingPractice({ onClose }: { onClose: () => void }) {
+  const [inputs, setInputs] = useState<Record<string,string>>({})
+  const [expected, setExpected] = useState<Record<string,string> | null>(null)
+  const [result, setResult] = useState<Record<string,string>>({})
+  const [verdict, setVerdict] = useState('untested')
+  const [attemptId, setAttemptId] = useState('')
+  const [receipt, setReceipt] = useState('')
+  const [attempt, setAttempt] = useState<MoveAttemptDraft | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [barId, setBarId] = useState('')
+  const [error, setError] = useState('')
+  const labels: Record<string,string> = {parentQuest:'Parent quest',milestone:'Current milestone',creationRevision:'Creation reference and revision',desire:'Desire served',capacity:'Claimed capacity',condition:'Expected observable acceptance condition',instrument:'Authorized instrument',exercise:'Bounded exercise',observation:'Actual observations or obstruction',evidence:'Evidence references or reason unavailable',learning:'What this establishes',unknowns:'What remains unknown',decision:'Evidence-informed creation decision',parentAssessment:'Return to parent milestone: acceptance assessment'}
+  const field = (key:string, values:Record<string,string>, setter:(v:Record<string,string>)=>void) => (
+    <label key={key} style={{display:'grid',gap:5}}>{labels[key]}<TextArea value={values[key] ?? ''} onChange={v=>setter({...values,[key]:v})} placeholder={labels[key]} /></label>
+  )
+  const begin = () => {
+    if (!QUALIFY_FIELDS.every(k=>inputs[k]?.trim())) return
+    const chosen = chooseMoveAttempt({sourceSurface:'allyship_deck',status:'recommended',context:{sourceSurface:'allyship_deck',deckCardId:'GROW-GR-REGENT',questId:inputs.parentQuest},vectorStatus:'none',recommendedPrimitiveIds:['rhizomia-qualifying-practice-001']},'rhizomia-qualifying-practice-001')
+    if (!chosen.success) { setError(chosen.reason); return }
+    setAttempt(chosen.attempt); setAttemptId(crypto.randomUUID()); setExpected({...inputs})
+  }
+  const finish = () => {
+    if (!expected || !attempt || !RESULT_FIELDS.every(k=>result[k]?.trim())) return
+    const value = JSON.stringify({schema:'qualifying-practice-v1',practice:'rhizomia-qualifying-practice-001',card:'GROW-GR-REGENT',attemptId,expected,result,verdict,verification:'player-reported',recordedAt:new Date().toISOString()},null,2)
+    const practiced = practiceMoveAttempt(attempt,{artifactText:value,outcome:verdict})
+    if (!practiced.success) { setError(practiced.reason); return }
+    const reflected = reflectMoveAttempt(practiced.attempt,result.learning)
+    if (!reflected.success) { setError(reflected.reason); return }
+    const completed = completeMoveAttempt(reflected.attempt)
+    if (!completed.success) { setError(completed.reason); return }
+    setAttempt(completed.attempt)
+    try { localStorage.setItem('qualifying-practice:'+attemptId,value); setReceipt(value); setError('') }
+    catch { setError('Local save failed. Copy the evidence receipt before closing.'); setReceipt(value) }
+  }
+  const saveBar = async () => {
+    if (!receipt || saving || barId || attempt?.status !== 'completed') return
+    setSaving(true)
+    try {
+      const saved = await createBarForUpload({content:'Qualifying — Wisdom BAR\n'+receipt,tags:'qualifying,wisdom',captureAttemptId:attemptId})
+      if (!saved.barId) { setError(saved.error ?? 'BAR not saved'); return }
+      setBarId(saved.barId); setError('')
+    } catch { setError('BAR save could not be confirmed. Retain the local receipt.') }
+    finally { setSaving(false) }
+  }
+  return <div style={overlay}><section style={panel} aria-label="Qualifying practice">
+    <header style={header}><h2 style={title}>Worth Practicing · Qualifying</h2><button style={closeButton} onClick={onClose}>Close</button></header>
+    <div style={{display:'grid',gap:12}}>
+    {!expected ? <>{QUALIFY_FIELDS.map(k=>field(k,inputs,setInputs))}<button style={primaryButton} disabled={!QUALIFY_FIELDS.every(k=>inputs[k]?.trim())} onClick={begin}>Record expectation and begin</button></> :
+    !receipt ? <><p style={bodyText}>Expected: {expected.condition}. Exercise: {expected.exercise}. Execute with your authorized instrument before recording observations. If unavailable, mark untested.</p>
+    {RESULT_FIELDS.map(k=>field(k,result,setResult))}
+    <label>Observed verdict <select style={inputStyle} value={verdict} onChange={e=>setVerdict(e.target.value)}>{['pass','fail','untested','unclear'].map(v=><option key={v}>{v}</option>)}</select></label>
+    <button style={primaryButton} disabled={!RESULT_FIELDS.every(k=>result[k]?.trim())} onClick={finish}>Preserve evidence receipt</button></> :
+    <><p style={bodyText}>Player-reported receipt. Save privately to your BARs if desired. No mint or automatic parent completion.</p><textarea readOnly style={inputStyle} rows={12} value={receipt}/>{barId ? <p>Saved BAR: {barId}. Return to {expected.parentQuest} · {expected.milestone}.</p> : <button style={primaryButton} disabled={saving} onClick={saveBar}>{saving ? 'Saving…' : 'Save private Wisdom BAR'}</button>}</>}
+    {error && <p style={errorText}>{error}</p>}
+    </div></section></div>
+}
 function DeckWorkThisCardPanel({
   card,
   subject,
