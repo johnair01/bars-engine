@@ -1,11 +1,12 @@
 import type { Prisma, PrismaClient } from '@prisma/client'
-import { DRY_MS, firstLitLane, isLane, LANES, LANE_WORKERS, CAP_LIVE_MS, FREEBB_LANE, CALRUNIAN_LANE, leaseMs, MAX_DRY_MS, routeLane, ticketKind, kindBars } from './lanes'
+import { DRY_MS, firstLitLane, isLane, LANES, LANE_WORKERS, CAP_LIVE_MS, isInteractiveLane, FREEBB_LANE, CALRUNIAN_LANE, leaseMs, MAX_DRY_MS, routeLane, ticketKind, kindBars } from './lanes'
 import type { TicketDraft } from './ticket'
 import { writeTicketEdges } from '@/lib/board/edges-write'
 import { CONTRACT_LANES, contractOf, laneTakes, lanesForContract } from './contract'
 import { fileStall } from './stall'
 import { EXECUTION_LANE, quarantineExpiredExecutions } from './execution-fence'
 import { wakeClaudeAfter } from './claude-wake'
+import { continueAfterReceipt } from './continuation'
 
 type Db = PrismaClient | Prisma.TransactionClient
 
@@ -14,10 +15,30 @@ export interface ClaimedTicket {
   claimedBy: string | null; leaseUntil: Date | null; attempts: number
 }
 
-/** The lanes whose lamp is out now. A dry mark past its dryUntil has lapsed and counts as lit. */
+/**
+ * Lanes that only a standing worker can empty. Their lamp reads out when no worker has beaten in HEARTBEAT_STALE_MS, so
+ * nothing is routed or steered there to wait out a 45-minute lease for nobody (2026-12-12: DeepAI has no worker; seven
+ * village fixes were routed to it and failed "lane timed out after 2700s", while lane_availability read every lane lit).
+ * The Claude lane is woken per ticket and the others are named alone, so they are not listed; add a lane here once it
+ * heartbeats. Override with WORKER_HEARTBEAT_LANES (comma-separated).
+ */
+export const HEARTBEAT_LANES: readonly string[] = (process.env.WORKER_HEARTBEAT_LANES ?? 'deepai').split(',').map(x => x.trim()).filter(Boolean)
+/** The same 45 minutes worker-health calls a heartbeat stale. */
+export const HEARTBEAT_STALE_MS = 45 * 60 * 1000
+
+/** True when a standing-worker lane has no heartbeat inside HEARTBEAT_STALE_MS (a lane row with no note never beat). */
+export function silentLane(lane: string, row: { note?: string | null; updatedAt?: Date | null } | undefined, now: Date): boolean {
+  if (!HEARTBEAT_LANES.includes(lane)) return false
+  if (!row || row.note == null || !row.updatedAt) return true
+  return now.getTime() - row.updatedAt.getTime() > HEARTBEAT_STALE_MS
+}
+
+/** The lanes whose lamp is out now: a dry mark not yet lapsed, or a standing-worker lane that has gone silent. */
 export async function dryLanes(db: Db, now = new Date()): Promise<Set<string>> {
-  const rows = await db.workLane.findMany({ where: { dry: true } })
-  return new Set(rows.filter(r => !r.dryUntil || r.dryUntil > now).map(r => r.lane))
+  const rows = await db.workLane.findMany({})
+  const out = new Set(rows.filter(r => r.dry && (!r.dryUntil || r.dryUntil > now)).map(r => r.lane))
+  for (const lane of HEARTBEAT_LANES) if (silentLane(lane, rows.find(r => r.lane === lane), now)) out.add(lane)
+  return out
 }
 
 /** Ready plus claimed, per lane: the number a ceiling is measured against, so a lane holding a crew's hands counts as full. */
@@ -26,9 +47,13 @@ export async function laneDepth(db: Db): Promise<Record<string, number>> {
   return Object.fromEntries(rows.map(r => [r.lane, r._count._all]))
 }
 
+/** The result line on a ticket admitted while every lane in its order has its lamp out. */
+export const NO_ELIGIBLE_LANE = 'admission-hold: no eligible lane; every lane in this ticket\'s order has its lamp out. Hold it, or light a lane and unhold it.'
+
 /**
  * Put a ticket in the queue: into the first lane of its order that is lit and under the ceiling, else the
- * lit lane with the shortest deck. A second push of the same answer is a no-op.
+ * lit lane with the shortest deck. When no lane in the order is lit, the ticket rests held with a reason rather than
+ * being placed in an exhausted lane (dispatch-admission-root-cause-001). A second push of the same answer is a no-op.
  */
 export async function pushTicket(db: Db, t: TicketDraft) {
   if (t.sourceKey.startsWith('box-execution:')) throw new Error('Reserved execution source key')
@@ -41,17 +66,21 @@ export async function pushTicket(db: Db, t: TicketDraft) {
   // A ticket whose contract lacks repo, files or done stays in the lanes that can finish it (contract.ts).
   // A ticket that names one lane alone is a steer and stays there (the Freebuff steer, 2026-12-02); its gaps still show in ticket_check.
   t = { ...t, lanes: order.length === 1 ? order : lanesForContract(order, contractOf(t.basis, t.brief)) }
-  const fallbackOrder = t.lanes.length === 1 ? t.lanes : t.lanes.filter(l => l !== FREEBB_LANE)
-  const lane = routeLane(t.lanes, lit, await laneDepth(db), undefined, kind, t.explicitLanes)?.lane ?? firstLitLane(fallbackOrder, dry)
+  const routed = routeLane(t.lanes, lit, await laneDepth(db), undefined, kind, t.explicitLanes)?.lane
+  // A ticket naming one lane alone is a steer or a filing from that environment: it stays there while that lamp is lit.
+  const solo = t.lanes.length === 1 ? firstLitLane(t.lanes, dry) : undefined
+  const lane = routed ?? solo ?? null
+  const admitted = lane !== null
+  const resting = lane ?? t.lanes[t.lanes.length - 1]
   const existing = await db.workTicket.findUnique({ where: { sourceKey: t.sourceKey } })
-  if (existing) return { ticket: existing, created: false }
+  if (existing) return { ticket: existing, created: false, admission: null }
   const ticket = await db.workTicket.create({
-    data: { sourceKey: t.sourceKey, title: t.title, brief: t.brief, basis: t.basis as object, lanes: t.lanes, lane,
-      ...(t.state === 'held' ? { state: 'held' } : {}) },
+    data: { sourceKey: t.sourceKey, title: t.title, brief: t.brief, basis: t.basis as object, lanes: t.lanes, lane: resting,
+      ...(admitted ? (t.state === 'held' ? { state: 'held' } : {}) : { state: 'held', result: NO_ELIGIBLE_LANE }) },
   })
   await writeTicketEdges(db, ticket)
   wakeClaudeAfter(db, ticket, `filed: ${t.sourceKey}`)
-  return { ticket, created: true }
+  return { ticket, created: true, admission: admitted ? null : 'held-no-eligible-lane' as const }
 }
 
 /** A ticket claimed this many times without ever being closed stops coming back: it is held with a reason instead. */
@@ -134,11 +163,15 @@ export async function claimTicket(db: Db, lane: string, by: string, now = new Da
 export async function rehomeIncomplete(db: Db, lane: string): Promise<number> {
   if (!(CONTRACT_LANES as readonly string[]).includes(lane)) return 0
   const ready = await db.workTicket.findMany({ where: { lane, state: 'ready' }, select: { id: true, brief: true, basis: true, lanes: true }, take: 200 })
+  let dry: Set<string> | null = null
   let moved = 0
   for (const t of ready) {
     const c = contractOf(t.basis, t.brief)
     if (laneTakes(lane, c)) continue
-    const lanes = lanesForContract(t.lanes, c)
+    // Never rehome into a dark lane: the ticket would wait there with no claim able to reach it.
+    dry ??= await dryLanes(db)
+    const lanes = lanesForContract(t.lanes, c).filter(l => !dry!.has(l))
+    if (!lanes.length) continue
     await db.workTicket.update({ where: { id: t.id }, data: { lane: lanes[0], lanes } })
     moved++
   }
@@ -153,6 +186,10 @@ export async function unholdTicket(db: Db, id: string) {
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.state !== 'held') return { ok: false as const, status: 409, error: `The ticket is ${t.state}, not held` }
+  // A hold lifts only into a lit lane: readying a ticket in a dark lane put it back where no claim could reach it
+  // (dispatch-admission-root-cause-001 names this bypass beside pushTicket).
+  if ((await dryLanes(db)).has(t.lane))
+    return { ok: false as const, status: 409, error: `The ${t.lane} lane's lamp is out: light it, or steer this ticket to a lit lane, before lifting the hold.` }
   const ticket = await db.workTicket.update({ where: { id }, data: { state: 'ready', attempts: 0, result: null } })
   wakeClaudeAfter(db, ticket, 'unheld')
   return { ok: true as const, ticket }
@@ -176,6 +213,7 @@ export async function closeTicket(db: Db, id: string, result: string, by: string
   const ticket = await db.workTicket.update({ where: { id }, data: {
     state: 'done', result, doneAt: now, leaseUntil: null, basis: basis as Prisma.InputJsonValue } })
   await writeTicketEdges(db, ticket)
+  await continueAfterReceipt(db, ticket)
   return { ok: true as const, ticket }
 }
 
@@ -190,6 +228,8 @@ export async function retryTicket(db: Db, id: string, aar: string, by: string, n
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.state !== 'failed') return { ok: false as const, status: 409, error: `The ticket is ${t.state}, not failed` }
+  if ((await dryLanes(db)).has(t.lane))
+    return { ok: false as const, status: 409, error: `The ${t.lane} lane's lamp is out: a retry would rest in a lane no claim can reach. Light it, or steer the ticket first.` }
   const basis = (t.basis ?? {}) as Record<string, unknown>
   const attempts = Array.isArray(basis.attempts) ? (basis.attempts as unknown[]) : []
   const past = [...attempts, { at: now.toISOString(), by, aar, failed: t.result ?? null }]
@@ -261,6 +301,10 @@ export async function moveTicket(db: Db, id: string, lane: string | null, move: 
           result: `${AUTO_HELD}: claimed ${t.attempts} times and released without a result (last: ${(result ?? '').trim().slice(0, 120) || 'no note'}). Lift the hold or steer it from the board.` }
     : { state: 'ready', claimedBy: null, leaseUntil: null, result }
   const ticket = await db.workTicket.update({ where: { id }, data })
+  // A finished ticket writes what it built: the live games its result names and the look it brought home.
+  if (move === 'done') await writeTicketEdges(db, ticket)
+  // The terminal receipt is an event: a child's done or failed moves its parent's quest on (continuation.ts).
+  if (move === 'done' || move === 'failed') await continueAfterReceipt(db, ticket)
   // A failed or held ticket is work that stopped, so it files its row here, where the stop is seen (2026-12-02,
   // docs/WORK_STOPS_WITHOUT_A_DECISION.md holes 2 and 4).
   if (move === 'failed') await fileStall(db, 'failed', { ids: [t.id], lanes: [t.lane], note: ticket.result ?? undefined }, now)
@@ -350,6 +394,9 @@ export async function laneState(db: Db, lanes: readonly string[], now = new Date
       // The lane row's last write (a heartbeat or a lamp change) and its note: how the watchdog sees a silent worker.
       beatAt: beat?.note != null ? beat.updatedAt.toISOString() : null,
       beatNote: beat?.note ?? null,
+      // An interactive lane is worked only while a session is open; it is never counted as an unattended worker.
+      mode: isInteractiveLane(lane) ? 'interactive' as const : 'unattended' as const,
+      maxWorkers: LANE_WORKERS,
       status: laneStatus(lit, lastClaimAt, now),
     }
   })

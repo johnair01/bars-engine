@@ -24,6 +24,11 @@ vi.mock('@/lib/db', () => ({
         Object.assign(t, data)
         return t
       },
+      updateMany: async ({ where, data }: { where: { id: string; state: { in: string[] } }; data: Record<string, unknown> }) => {
+        const t = tix.rows.find((x) => x.id === where.id && where.state.in.includes(x.state as string))
+        if (t) Object.assign(t, data)
+        return { count: t ? 1 : 0 }
+      },
     },
     workLane: { findMany: async () => [] },
   },
@@ -159,8 +164,33 @@ describe('the board MCP server', () => {
     expect(names).toContain('list_pictures')
     expect(names).toContain('post_board_docs')
     expect(names).toContain('steer_ticket')
+    expect(names).toContain('amend_ticket')
     expect(names).toContain('close_ticket')
     expect(names).toContain('list_tickets')
+  })
+
+  it('lists the claude-team lane tools beside the chatgpt ones, renamed through and through', async () => {
+    const tools = ((await rpc('tools/list')).result?.tools ?? []) as { name: string; description?: string; inputSchema?: unknown }[]
+    const team = tools.filter((t) => t.name.startsWith('claude_team_')).map((t) => t.name).sort()
+    expect(team).toEqual(['claude_team_checkpoint', 'claude_team_claim', 'claude_team_complete', 'claude_team_context',
+      'claude_team_release', 'claude_team_renew'])
+    for (const t of tools.filter((x) => x.name.startsWith('claude_team_')))
+      expect(JSON.stringify(t)).not.toMatch(/chatgpt|ChatGPT/)
+  })
+
+  it('refuses a claude-team claim from the council token, and writes nothing', async () => {
+    tix.rows = [{ id: 't1', title: 'x', state: 'ready', lane: 'claude-team', lanes: ['claude-team'], basis: {} }]
+    const r = await rpc('tools/call', { name: 'claude_team_claim', arguments: { ticketId: 't1' } })
+    expect(r.result?.isError).toBe(true)
+    expect(JSON.stringify(r.result)).toContain('claude-team lane requires its own authenticated identity')
+    expect(tix.rows[0]).toMatchObject({ state: 'ready' })
+  })
+
+  it('steer_ticket sends a ticket to claude-team, first in its order', async () => {
+    tix.rows = [{ id: 't1', title: 'x', state: 'ready', lane: 'claude', lanes: ['claude'], basis: {} }]
+    const moved = await rpc('tools/call', { name: 'steer_ticket', arguments: { id: 't1', lane: 'claude-team' } })
+    expect(moved.result?.isError).toBe(false)
+    expect(tix.rows[0]).toMatchObject({ lane: 'claude-team', lanes: ['claude-team', 'claude'] })
   })
 
   it('put_content stores callsheets and loops, answers same the second time, and refuses pages and strangers', async () => {
@@ -253,6 +283,40 @@ describe('the board MCP server', () => {
     expect(tix.rows[1].lane).toBe('claude')
     const listed = await rpc('tools/call', { name: 'list_tickets', arguments: {} })
     expect(listed.result?.content?.[0].text).toContain('t1')
+  })
+
+  it('amend_ticket repairs a held ticket\'s contract, reads it back, repeats as a no-op, and refuses a claimed one', async () => {
+    const ruling = { rows: [], answer: 'Yes', ruling: 'Yes', source: 'thread cmsg_1', basis: 'chat' }
+    tix.rows = [
+      { id: 't1', title: 'x', brief: 'Do it.', state: 'held', lane: 'claude', lanes: ['claude'], basis: structuredClone(ruling) },
+      { id: 't2', title: 'y', brief: 'Do it.', state: 'claimed', lane: 'claude', lanes: ['claude'], basis: {} },
+    ]
+    const args = { id: 't1', repo: 'johnair01/bars-engine', files: ['src/a.ts'], done: 'tests pass', goal: 'career-q1', reason: 'no contract', by: 'test' }
+    const first = payload(await call('amend_ticket', args)) as { changed: boolean; lacks: string[]; amendments: unknown[] }
+    expect(first).toMatchObject({ changed: true, lacks: [] }); expect(first.amendments).toHaveLength(1)
+    expect(tix.rows[0].basis).toMatchObject({ ...ruling, contract: { repo: 'johnair01/bars-engine' } })
+    expect(tix.rows[0].state).toBe('held')
+    const second = payload(await call('amend_ticket', args)) as { changed: boolean; amendments: unknown[] }
+    expect(second.changed).toBe(false); expect(second.amendments).toHaveLength(1)
+    const check = payload(await call('ticket_check', { id: 't1' })) as { lacks: string[] }
+    expect(check.lacks).toEqual([])
+    expect((await call('amend_ticket', { id: 't2', done: 'x' })).result?.isError).toBe(true)
+    expect((await call('amend_ticket', { id: 't1', repo: 'nope' })).result?.isError).toBe(true)
+    expect((await call('amend_ticket', { id: 't1' })).result?.isError).toBe(true)
+  })
+
+  it('read_ticket answers one ticket whole: brief, result, basis and what its contract lacks', async () => {
+    tix.rows = [{ id: 't1', title: 'Which plan', state: 'ready', lane: 'claude', lanes: ['claude'], brief: 'Spec the report.',
+      result: null, basis: { basis: 'chat', ruling: 'A', rows: ['scf002-after-research-1'] } }]
+    const got = payload(await call('read_ticket', { id: 't1' })) as { ticket: { brief: string; basis: Record<string, unknown> }; lacks: string[]; links: unknown[] }
+    expect(got.ticket.brief).toBe('Spec the report.')
+    expect(got.ticket.basis).toMatchObject({ ruling: 'A', rows: ['scf002-after-research-1'] })
+    expect(got.lacks).toContain('repo')
+    expect(Array.isArray(got.links)).toBe(true)
+    expect((await call('read_ticket', { id: 'nope' })).result?.isError).toBe(true)
+    const page = payload(await call('list_tickets', { query: 'plan', limit: 1 })) as { tickets: unknown[]; next: string | null }
+    expect(page.tickets).toHaveLength(1)
+    expect(page.next).toBeNull()
   })
 
   it('steer_ticket sends a ticket to calrunian as its only lane', async () => {

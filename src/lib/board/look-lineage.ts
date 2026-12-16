@@ -65,3 +65,28 @@ export function carryForwardNote(preds: Predecessor[]): string | null {
     `${p.id}: ${p.state}${p.choice ? ` ${p.choice}` : ''}${p.steer ? ` — his note: "${p.steer}"` : ''}`)
   return lines.length ? `Carry these forward in the new look's why or checklist: ${lines.join('; ')}.` : null
 }
+
+/**
+ * The records a look serves: its `links: [{to: "record:<id>", kind: "serves"}]` (the plan "How every look can name the
+ * BAR it serves", Dec 12). A look's BAR is the research record behind it, so its picture and his answer join that BAR.
+ */
+export function recordsServed(data: Record<string, unknown>): string[] {
+  const out: string[] = []
+  if (Array.isArray(data.links)) for (const l of data.links) {
+    const o = (l ?? {}) as Record<string, unknown>
+    if (o.kind === 'serves' && typeof o.to === 'string' && o.to.trim().startsWith('record:')) out.push(o.to.trim())
+  }
+  return [...new Set(out)]
+}
+
+/**
+ * A new look that names no record takes the records its predecessors served, so a strand keeps its BAR from look to
+ * look. A look that already names one keeps what it said.
+ */
+export function inheritRecordLinks(data: Record<string, unknown>, preds: (Record<string, unknown> | null)[]): { data: Record<string, unknown>; copied: string[] } {
+  if (recordsServed(data).length) return { data, copied: [] }
+  const copied = [...new Set(preds.flatMap(p => (p ? recordsServed(p) : [])))]
+  if (!copied.length) return { data, copied }
+  const links = [...(Array.isArray(data.links) ? data.links : []), ...copied.map(to => ({ to, kind: 'serves' }))]
+  return { data: { ...data, links }, copied }
+}

@@ -93,6 +93,7 @@ export async function POST(req: NextRequest) {
     default: return NextResponse.json({ error: 'Unknown act' }, { status: 400 })
   }
   if (!r.ok) return NextResponse.json({ error: r.why, farm: base }, { status: 422 })
+  r = { ...r, farm: F.credit(r.farm, r.mint, today) }
   await save(s.gardenId, player.id, r.farm)
   if (r.mint > 0) {
     const title = b.act === 'pick' ? 'Farm harvest' : b.act === 'reclear' ? 'Farm return' : 'Farm aligned action'
