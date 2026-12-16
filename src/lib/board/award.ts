@@ -10,6 +10,11 @@
  * player's dissatisfaction dropping by more than 2, or satisfaction rising). An award whose shift does not mint still
  * lands as a BAR with its charge, so the energy shows in the graph either way. The vibeulon names its holder, so the
  * graph walks from `person:<player id>` to every vibeulon that person holds (edge `held_by`, src/lib/board/edges.ts).
+ *
+ * Wendell, 2026-12-16 (Council Board row vibeulon-award-agent-holder-1): "The agent that did the work gets the
+ * vibeulon." So when an agent did the work, the vibeulon your felt shift mints is held by that agent
+ * (`person:agent:<name>`): the shift is still yours, and it is what gives the agent's vibeulon its value (his Dec 12
+ * words). When no agent did the work, the person who felt the shift holds it.
  * Pure: no database, no language model.
  */
 import { createHash } from 'node:crypto'
@@ -37,6 +42,8 @@ export interface AwardInput {
   reporter: { kind: ReporterKind; id: string }
   /** When (ISO 8601). */
   at: string
+  /** The agent that did the work, when one did: it holds the vibeulon. A lane (`claude`, `chatgpt`) or an agent's name. */
+  agent?: string | null
 }
 
 export interface Award {
@@ -84,6 +91,35 @@ export function awardVector(input: Pick<AwardInput, 'vector' | 'channel' | 'from
   const start = d ? 'dissatisfied' : 'neutral'
   const end = (s && s[1] > s[0]) || (d && d[1] < d[0]) ? 'satisfied' : 'neutral'
   return `${from}:${start}->${to}:${end}`
+}
+
+/** An agent's name as a holder id: lower case, letters, digits, dot, dash and underscore. */
+export function agentHolder(name: string): string | null {
+  const n = name.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60)
+  return n ? `agent:${n}` : null
+}
+
+/**
+ * The agent that made a board document, read from the stamp on its first save (src/lib/board/author.ts): the `by`
+ * label when the caller gave one, the connector's host for an OAuth sign-in (chatgpt.com reads as chatgpt, claude.ai
+ * as claude), `claude` for a session write, and `council-agent` for the council token with no label. Null for his own
+ * tap on the board page, or a stamp it cannot read.
+ */
+export function agentOfSource(source: string | null | undefined): string | null {
+  const s = (source ?? '').trim()
+  if (!s || s === 'board') return null
+  const by = s.match(/ by (\S+)$/)
+  if (by) return by[1].split('~')[0] || null
+  if (s === 'session') return 'claude'
+  const oauth = s.match(/^mcp:oauth:[^@\s]+@(\S+)$/)
+  if (oauth) {
+    const host = oauth[1].toLowerCase()
+    if (/(^|\.)(chatgpt\.com|openai\.com)$/.test(host)) return 'chatgpt'
+    if (/(^|\.)(claude\.ai|anthropic\.com)$/.test(host)) return 'claude'
+    return host
+  }
+  if (s === 'mcp:council-token') return 'council-agent'
+  return null
 }
 
 /** The award's id: the same report about the same work on the same day is the same award, so a repeat writes nothing new. */
@@ -139,8 +175,10 @@ export function buildAward(input: AwardInput): { ok: true; award: Award } | { ok
 
   const mints = mintsVibeulon(charge)
   const docId = awardId(target!, charge, note)
-  const holder = input.reporter.kind === 'player' ? nodeId(input.reporter.id, 'person') : null
-  const vibeulon = mints && holder ? { id: `${docId}-v1`, vested: false, holder: input.reporter.id } : null
+  const agent = typeof input.agent === 'string' ? agentHolder(input.agent) : null
+  const holderId = agent ?? (input.reporter.kind === 'player' ? input.reporter.id : null)
+  const holder = holderId ? nodeId(holderId, 'person') : null
+  const vibeulon = mints && holderId ? { id: `${docId}-v1`, vested: false, holder: holderId } : null
   const shiftLine = [
     dr ? `dissatisfaction ${dr[0]} to ${dr[1]}` : '',
     sr ? `satisfaction ${sr[0]} to ${sr[1]}` : '',
@@ -152,6 +190,7 @@ export function buildAward(input: AwardInput): { ok: true; award: Award } | { ok
     note ? `\n${note}` : '',
     '',
     whyOf(charge, mints),
+    vibeulon && agent ? `The agent that did the work, ${agent.slice('agent:'.length)}, holds the vibeulon.` : '',
   ].join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n'
   const data: Record<string, unknown> = {
     kind: 'bar',

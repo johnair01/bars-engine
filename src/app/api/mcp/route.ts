@@ -45,7 +45,7 @@ import { isLook } from '@/lib/board/session-write'
 import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours, writeEdges } from '@/lib/board/edges-db'
 import { liveBuiltBy } from '@/lib/board/edges'
 import { chargeDryRun, chargeOfNode, lookRecordDryRun } from '@/lib/board/charge-db'
-import { buildAward } from '@/lib/board/award'
+import { agentOfSource, buildAward } from '@/lib/board/award'
 import { boardOwnerId } from '@/lib/board/owner'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
 import { findDocs, findDocsPage, findResearch, headsAudit, latestDoc, latestSource, listResearchFiles, listResearchReferences } from '@/lib/board/store'
@@ -797,7 +797,9 @@ const TOOLS = [
       + 'satisfaction as [before, after]) and the vector (full, or `channel`, or `from` and `to`: fear, anger, sadness, joy, '
       + 'neutrality). It answers a new BAR record that cites the work and holds the reported charge, and, when the shift '
       + 'mints under the standing rule (a real player\'s dissatisfaction dropping by more than 2, or satisfaction rising), '
-      + 'one unvested vibeulon held by that player, linked `held_by` `person:<player id>`. The work itself is never '
+      + 'one unvested vibeulon. The agent that did the work holds it (Wendell, 2026-12-16), linked `held_by` '
+      + '`person:agent:<name>`: give `agent`, or it is read from the ticket\'s lane or the stamp on the record\'s first '
+      + 'save. When no agent did the work, the player who felt the shift holds it (`person:<player id>`). The work itself is never '
       + 'rewritten. Dry by default. A live write (`dry: false`) is the board owner\'s own: it lands only when his own '
       + 'sign-in calls it; any other caller gets the dry run. The same report on the same work on the same day is the same '
       + 'award, so a repeat writes nothing new.',
@@ -812,6 +814,7 @@ const TOOLS = [
         from: { type: 'string', enum: ['fear', 'anger', 'sadness', 'joy', 'neutrality'] },
         to: { type: 'string', enum: ['fear', 'anger', 'sadness', 'joy', 'neutrality'] },
         note: { type: 'string', description: 'What happened, in the reporter\'s words. Kept as the award\'s text.' },
+        agent: { type: 'string', description: 'The agent that did the work (a lane such as `claude` or `chatgpt`, or its name). It holds the vibeulon. Read from the work when left out.' },
         reporter: { type: 'string', description: 'The player who felt it, by player id. Defaults to the caller\'s own sign-in, else the board owner. Only used for a dry run; a live write is always the caller\'s own.' },
         dry: { type: 'boolean', description: 'Defaults to true. False writes, and only for the board owner\'s own sign-in.' },
         by: { type: 'string' },
@@ -1763,22 +1766,36 @@ async function awardVibeulonTool(args: Record<string, unknown>, who: Principal):
   const reporterId = who.via === 'oauth' ? who.playerId
     : (typeof args.reporter === 'string' && args.reporter.trim() ? args.reporter.trim() : owner)
   if (!reporterId) return bad('award_vibeulon needs reporter: the player who felt the shift (no board owner is configured)')
-  const built = buildAward({ target: typeof args.target === 'string' ? args.target : '', dissatisfaction: args.dissatisfaction,
+  const input = { target: typeof args.target === 'string' ? args.target : '', dissatisfaction: args.dissatisfaction,
     satisfaction: args.satisfaction, vector: args.vector, channel: args.channel, from: args.from, to: args.to, note: args.note,
-    reporter: { kind: 'player', id: reporterId }, at: new Date().toISOString() })
+    reporter: { kind: 'player' as const, id: reporterId }, at: new Date().toISOString() }
+  const first = buildAward(input)
+  if (!first.ok) return bad(`award_vibeulon: ${first.errors.join('; ')}`)
+  // Who did the work (Wendell, 2026-12-16: "The agent that did the work gets the vibeulon"): the caller's `agent`, else
+  // the ticket's lane, else the agent stamped on the record's or row's first save.
+  const [type, ...rest] = first.award.target.split(':'); const id = rest.join(':')
+  let targetFound: boolean | null = null
+  let agent: string | null = typeof args.agent === 'string' && args.agent.trim() ? args.agent.trim() : null
+  let agentFrom: string | null = agent ? 'given' : null
+  if (type === 'record' || type === 'row') {
+    const collection = type === 'record' ? 'records' : 'rows'
+    const head = await db.boardDocHead.findFirst({ where: { board: 'council', collection, docId: id }, select: { docId: true } })
+    targetFound = !!head
+    if (head && !agent) {
+      const save = await db.boardSave.findFirst({ where: { board: 'council', collection, docId: id }, orderBy: { receivedAt: 'asc' }, select: { source: true } })
+      agent = agentOfSource(save?.source); if (agent) agentFrom = 'first save'
+    }
+  } else if (type === 'ticket') {
+    const t = await db.workTicket.findUnique({ where: { id }, select: { id: true, lane: true } })
+    targetFound = !!t
+    if (t && !agent && t.lane) { agent = t.lane; agentFrom = 'ticket lane' }
+  }
+  const built = agent ? buildAward({ ...input, agent }) : first
   if (!built.ok) return bad(`award_vibeulon: ${built.errors.join('; ')}`)
   const a = built.award
-  const [type, ...rest] = a.target.split(':'); const id = rest.join(':')
-  let targetFound: boolean | null = null
-  if (type === 'record' || type === 'row') {
-    const head = await db.boardDocHead.findFirst({ where: { board: 'council', collection: type === 'record' ? 'records' : 'rows', docId: id }, select: { docId: true } })
-    targetFound = !!head
-  } else if (type === 'ticket') {
-    targetFound = !!(await db.workTicket.findUnique({ where: { id }, select: { id: true } }))
-  }
   const already = !!(await db.boardDocHead.findFirst({ where: { board: 'council', collection: 'records', docId: a.docId }, select: { docId: true } }))
   const answer = { board: 'council', docId: a.docId, target: a.target, targetFound, mints: a.mints, why: a.why, charge: a.charge,
-    vibeulon: a.vibeulon, holder: a.holder, edges: a.edges, already }
+    vibeulon: a.vibeulon, holder: a.holder, agent, agentFrom, edges: a.edges, already }
   if (!wantsLive || already) return ok({ ...answer, dry: true,
     ...(already ? { note: 'This award is already in the store; nothing new to write.' } : {}) })
   if (!own) return ok({ ...answer, dry: true, refused: 'A live award is the board owner\'s own: only his own sign-in writes one. This is the dry run.' })

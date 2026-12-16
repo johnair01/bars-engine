@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { awardTarget, awardVector, buildAward } from '../award'
+import { agentHolder, agentOfSource, awardTarget, awardVector, buildAward } from '../award'
 import { chargeOf, isBar, vibeulonsOf } from '../charge'
 import { recordErrors } from '../records'
 
@@ -79,5 +79,27 @@ describe('award_vibeulon: one felt shift on one piece of work', () => {
     expect(awardTarget('goal:x')).toBeNull()
     expect(awardTarget('two words')).toBeNull()
     expect(awardVector({ vector: 'Joy:satisfied->joy:satisfied' }, null, null)).toBe('joy:satisfied->joy:satisfied')
+  })
+
+  it('the agent that did the work holds the vibeulon your shift mints (Wendell, 2026-12-16)', () => {
+    const r = buildAward({ target: 'ticket:cmx1', dissatisfaction: [8, 2], channel: 'fear', reporter: ME, at: AT, agent: 'ChatGPT' })
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.award.charge.reporter).toEqual(ME)
+    expect(r.award.vibeulon?.holder).toBe('agent:chatgpt')
+    expect(r.award.holder).toBe('person:agent:chatgpt')
+    expect(r.award.edges).toContainEqual({ from: `vibeulon:${r.award.docId}-v1`, to: 'person:agent:chatgpt', kind: 'held_by' })
+    expect(r.award.data.body).toContain('chatgpt, holds the vibeulon')
+  })
+
+  it('reads the agent from a save stamp', () => {
+    expect(agentOfSource('mcp:council-token by ux-worker~abc123')).toBe('ux-worker')
+    expect(agentOfSource('mcp:oauth:p1@chatgpt.com')).toBe('chatgpt')
+    expect(agentOfSource('mcp:oauth:p1@claude.ai')).toBe('claude')
+    expect(agentOfSource('mcp:council-token')).toBe('council-agent')
+    expect(agentOfSource('session')).toBe('claude')
+    expect(agentOfSource('board')).toBeNull()
+    expect(agentOfSource(null)).toBeNull()
+    expect(agentHolder('  Claude Team ')).toBe('agent:claude-team')
   })
 })
