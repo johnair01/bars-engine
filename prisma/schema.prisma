@@ -105,6 +105,7 @@ model Player {
   handSlots                      HandSlot[]
   bookSectionApprovals           ApprovalEvent[]
   assets                         Asset[]
+  driveGrant                     PlayerDriveGrant?
   submittedBacklogItems          BacklogItem[]               @relation("BacklogItemSubmittedBy")
   barResponses                   BarResponse[]
   barShareExternalsClaimed       BarShareExternal[]          @relation("BarShareExternalsClaimed")
@@ -1405,6 +1406,20 @@ model Asset {
   @@index([customBarId])
   @@index([type])
   @@map("assets")
+}
+
+/// Player-owned Google Drive consent (drive.file only). Refresh token is sealed AES-256-GCM; never plaintext.
+model PlayerDriveGrant {
+  id                    String    @id @default(cuid())
+  playerId              String    @unique @map("player_id")
+  encryptedRefreshToken String    @map("encrypted_refresh_token")
+  scope                 String
+  revokedAt             DateTime? @map("revoked_at")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+  player                Player    @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@map("player_drive_grants")
 }
 
 model Quest {

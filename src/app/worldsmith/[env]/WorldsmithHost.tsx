@@ -12,6 +12,26 @@ export function WorldsmithHost({ env, draft }: { env: string; draft: string | nu
   const frame = useRef<HTMLIFrameElement>(null)
   const [src, setSrc] = useState<string | null>(null)
   const [drafts, setDrafts] = useState<Draft[]>([])
+  const [asset, show] = useState('')
+  const [message, report] = useState('Checking revision…')
+  useEffect(() => {
+    const id = new URLSearchParams(location.search).get('asset')
+    if (!id || !/^[a-zA-Z0-9_-]+$/.test(id)) return
+    const controller = new AbortController()
+    let url = ''
+    void (async () => {
+      const r = await fetch('/api/player-drive/assets/' + id, { cache: 'no-store', signal: controller.signal })
+      if (!r.ok) throw new Error()
+      const blob = await r.blob()
+      if (blob.type !== 'image/png') throw new Error()
+      const hash = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())
+      if (controller.signal.aborted) return
+      url = URL.createObjectURL(blob)
+      show(url)
+      report(Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join(''))
+    })().catch(() => { if (!controller.signal.aborted) report('Private original unavailable or changed') })
+    return () => { controller.abort(); if (url) URL.revokeObjectURL(url) }
+  }, [env])
   const api = `/api/worldsmith/${env}`
 
   useEffect(() => {
@@ -52,6 +72,12 @@ export function WorldsmithHost({ env, draft }: { env: string; draft: string | nu
   return (
     <div style={{ position: 'fixed', inset: 0, background: '#1d2422' }}>
       {src && <iframe ref={frame} src={src} title={`Worldsmith workshop: ${env}`} style={{ border: 0, width: '100%', height: '100%' }} allow="fullscreen" />}
+      {(asset || message.startsWith('Private')) && <details open style={{ position: 'absolute', top: 12, right: 12, background: '#18201f', color: '#fff4dc', padding: 12, width: 'min(44vw,260px)', overflowWrap: 'anywhere' }}>
+        <summary>Private BAR</summary>
+        {asset && <img alt="Your Drive original" src={asset} style={{ maxHeight: '42vh', maxWidth: '100%' }} />}
+        <small>{message}</small>
+        <a className="block underline" href="/player-drive">Back to Drive</a>
+      </details>}
       {drafts.length > 0 && (
         <details style={{ position: 'fixed', left: 8, bottom: 150, background: 'rgba(24,30,28,.95)', color: '#f1ead8', border: '1px solid #b89a5a', borderRadius: 10, padding: '6px 10px', font: '12px Georgia, serif', maxWidth: 300 }}>
           <summary>Guest drafts ({drafts.length})</summary>
