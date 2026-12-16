@@ -116,6 +116,16 @@ export async function sessionWrite(db: Pick<PrismaClient, 'boardSave'>, docs: Se
     })
     const prev = (latest?.data as Record<string, unknown> | undefined) ?? null
     const next = applyWrite(prev, v.save)
+    if (collection === 'records') {
+      // A record carries the time it was first saved (ISO), stamped here and never by the writer, so the Moves cut and
+      // any other reader can place it in a window. A re-save keeps the first time; a record saved before this stamp
+      // took its first save's received time from the store's history (sourcecred-foundry-002 shadow, time field only).
+      const held = typeof prev?.savedAt === 'string' ? prev.savedAt : null
+      const first = held ?? (prev ? (await db.boardSave.findFirst({
+        where: { board: 'council', collection, docId }, orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }],
+      }))?.receivedAt?.toISOString() ?? null : null)
+      ;(next as Record<string, unknown>).savedAt = first ?? new Date().toISOString()
+    }
     if (collection === 'rows' || collection === 'steps') {
       // Judged on the document as it will stand (an update merges onto the latest), so a step edit cannot strip the picture.
       const carved = collection === 'rows' && backfillCarveOut(docId, next)  // the one pre-gate exception (backfill-looks.ts)
