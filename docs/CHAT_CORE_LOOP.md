@@ -9,7 +9,8 @@ Spec kit: `.specify/specs/chat-core-loop/` in the council store (not in this rep
 
 - Both tools need the player's own sign-in. A BAR is private to that player.
 - `play_read {game, text?}` answers the BAR's state and its next moves, numbered. Pass the person's own words as `text`
-  when they ask what is next. The server reads them with no model (`src/lib/lantern/unpack-read.ts`) and adds one line
+  when they ask what is next. A plain "what's next?" sent to `play_say` answers the list again too, with no refusal
+  and nothing saved. The server reads the words with no model (`src/lib/lantern/unpack-read.ts`) and adds one line
   saying what it heard. It writes nothing.
 - `play_say {game, say, digest}` applies one pick. `say` is a number from the list, or a move's id, with the person's
   words after it when the move asks a question: `2: a dinner where my neighbours meet`. `digest` is the one from the

@@ -168,6 +168,12 @@ export function playRead(r: PlayRecord, text?: string): PlayAnswer {
   return answer(r, heard ? [heard] : [])
 }
 
+/**
+ * A reply that only asks where the game stands ("what's next?", "ok what can I do now?") is a read, not a pick: it
+ * answers the list again with no refusal and saves nothing, whatever digest came with it. Carried over from #1454.
+ */
+export const ASKS_NEXT = /^(?:(?:ok(?:ay)?|so|alright|and|hey|hi)[,.!]?\s+)?(?:what'?s next|whats next|what now|what next|now what|next|help|moves|options|choices|where (?:am i|are we)|show (?:me )?(?:the )?(?:moves|options|choices)|what (?:can|do|should) i do(?: now| next)?|\?)[\s?.!]*$/i
+
 /** The pick a reply names: a number on the list or an offer's id, then the player's words. */
 export function parsePick(say: string, offers: Offer[]): { offer: Offer; n: number; words: string } | null {
   const m = /^\s*(\d+|[a-z][a-z0-9_]*(?::[a-z][a-z0-9_]*)*)\s*(?:[:.)\-–—]\s*|\s+|$)([\s\S]*)$/i.exec(say)
@@ -225,6 +231,7 @@ export function gateRefusal(offer: Pick<Offer, 'manufactures'>): string | null {
  * record (nothing changes). `digest` must be the state the player saw.
  */
 export function playSay(r: PlayRecord, say: string, digest: string, by = ''): { answer: PlayAnswer; next?: PlayRecord } {
+  if (ASKS_NEXT.test(say.trim())) return { answer: answer(r) }
   const current = digestOf(r)
   if (digest !== current) {
     return { answer: answer(r, [], `This BAR changed since you last saw it (state ${short(digest) || 'none'}). Here is where it stands now.`) }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { applicableMoves } from '../../contract'
 import { offersFor } from '../offers'
-import { digestOf, feelingsIn, gateRefusal, heardLine, newPlay, parsePick, playRead, playSay, reservationsIn, sessionOf, type PlayRecord } from '../play'
+import { ASKS_NEXT, digestOf, feelingsIn, gateRefusal, heardLine, newPlay, parsePick, playRead, playSay, reservationsIn, sessionOf, type PlayRecord } from '../play'
 import { UNPACKING_QUESTIONS } from '@/lib/quest-grammar/unpacking-constants'
 
 /** Pick through the loop the way a chat client does: each pick carries the digest it saw. */
@@ -111,5 +111,17 @@ describe('the chat-played core loop', () => {
     expect(parsePick('plant', offers)?.n).toBe(1)
     expect(parsePick('1) ', offers)?.n).toBe(1)
     expect(parsePick('plants', offers)).toBeNull()
+  })
+
+  it('answers a plain "what\'s next" sent as a pick with the list again, refusing and saving nothing', () => {
+    const r = pick(newPlay('dinner'), '1').next!
+    for (const say of ["what's next?", 'ok what can I do now?', 'Now what', 'show me the options', '?']) {
+      expect(ASKS_NEXT.test(say)).toBe(true)
+      const out = playSay(r, say, 'stale-digest', 'test')
+      expect(out.next).toBeUndefined()
+      expect(out.answer.refused).toBeUndefined()
+      expect(out.answer).toEqual(playRead(r))
+    }
+    for (const say of ['1', '2: frustrated', 'next steps for my dinner']) expect(ASKS_NEXT.test(say)).toBe(false)
   })
 })
