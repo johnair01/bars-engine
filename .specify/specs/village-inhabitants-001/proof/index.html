@@ -1,0 +1,43 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Village residents</title>
+<style>
+:root{--ink:#f3ece2;--dim:#c9bba9;--panel:#2b2320ee;--line:#6d5a4c;--gold:#e7b66a}
+*{box-sizing:border-box}
+body{margin:0;background:#2a211e;color:var(--ink);font:15px/1.4 system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+header{padding:8px 12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+header strong{margin-right:auto;font-weight:600}
+#stage{flex:1;min-height:0;position:relative;touch-action:none}
+canvas{display:block}
+button{border:1px solid var(--line);border-radius:8px;background:#3d3330;color:var(--ink);padding:9px 12px;font:inherit;touch-action:manipulation}
+button.on{border-color:var(--gold);color:var(--gold)}
+#dock{padding:8px 12px;display:flex;flex-wrap:wrap;gap:6px}
+#status{width:100%;font-size:13px;color:var(--dim)}
+.tag{position:absolute;z-index:1;transform:translate(-50%,-100%);pointer-events:none;font-size:12px;background:#1f1917cc;border:1px solid var(--line);border-radius:10px;padding:2px 8px;white-space:nowrap}
+.tag b{color:var(--gold)}
+#panel{position:absolute;z-index:3;left:12px;right:12px;bottom:12px;max-height:62%;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:none}
+#panel h2{margin:0 0 2px;font-size:17px}
+#panel .sub{color:var(--dim);font-size:13px;margin-bottom:8px}
+#panel .said{font-style:italic;margin:6px 0}
+#panel .offer{border-top:1px solid var(--line);margin-top:10px;padding-top:8px}
+#panel .offer h3{margin:0 0 4px;font-size:15px;color:var(--gold)}
+#panel dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:13px;margin:6px 0}
+#panel dt{color:var(--dim)}
+#panel dd{margin:0}
+#panel input{width:100%;padding:9px;border-radius:8px;border:1px solid var(--line);background:#1f1917;color:var(--ink);font:inherit;margin:6px 0}
+#panel .close{float:right}
+#graph{position:absolute;z-index:4;inset:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;display:none;padding:10px}
+#graph svg{width:100%;height:calc(100% - 30px)}
+@media (min-width:900px){#panel{left:auto;width:420px;top:12px;bottom:auto;max-height:calc(100% - 24px)}}
+</style>
+<script type="importmap">{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+  "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.8.3/build/index.module.js"
+} }</script>
+</head><body>
+<header><strong>The village court · three residents</strong>
+<span id="times"></span><span id="players"></span><button id="gbtn">Who knows whom</button></header>
+<div id="stage"><div id="panel"></div><div id="graph"></div></div>
+<div id="dock"><div id="status">Loading the village…</div></div>
+<script type="module" src="./page.js"></script>
+</body></html>
