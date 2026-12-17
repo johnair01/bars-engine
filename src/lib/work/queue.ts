@@ -7,6 +7,10 @@ import { fileStall } from './stall'
 import { EXECUTION_LANE, quarantineExpiredExecutions } from './execution-fence'
 import { wakeClaudeAfter } from './claude-wake'
 import { continueAfterReceipt } from './continuation'
+import { AUTO_HELD, MAX_ATTEMPTS, invalidLaneBoundary, notFoundBoundary, recoveryRecord, ticketBoundary, withRecovery,
+  type BoundaryCause, type RecoveryRecord, type TicketBoundary } from './recovery'
+
+export { AUTO_HELD, MAX_ATTEMPTS } from './recovery'
 
 type Db = PrismaClient | Prisma.TransactionClient
 
@@ -83,9 +87,9 @@ export async function pushTicket(db: Db, t: TicketDraft) {
   return { ticket, created: true, admission: admitted ? null : 'held-no-eligible-lane' as const }
 }
 
-/** A ticket claimed this many times without ever being closed stops coming back: it is held with a reason instead. */
-export const MAX_ATTEMPTS = 3
-export const AUTO_HELD = 'auto-held'
+type BoundaryFailure = { ok: false; status: number; error: string; cause: BoundaryCause; boundary: TicketBoundary }
+const refuse = (status: number, boundary: TicketBoundary, error = boundary.reason): BoundaryFailure =>
+  ({ ok: false, status, error, cause: boundary.cause, boundary })
 
 /**
  * Lapsed leases go back to ready, so a worker that died mid-ticket never strands it. A ticket whose lease has lapsed
@@ -181,18 +185,26 @@ export async function rehomeIncomplete(db: Db, lane: string): Promise<number> {
 type Move = 'heartbeat' | 'done' | 'release' | 'failed'
 
 /** Lift a hold: a held ticket goes back to ready, in the lane it rests in. Any other state is left alone. */
-export async function unholdTicket(db: Db, id: string) {
+export async function unholdTicket(db: Db, id: string, by = 'council', now = new Date()) {
   const t = await db.workTicket.findUnique({ where: { id } })
-  if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
-  if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
-  if (t.state !== 'held') return { ok: false as const, status: 409, error: `The ticket is ${t.state}, not held` }
+  if (!t) return refuse(404, notFoundBoundary(id), 'No such ticket')
+  if (t.lane === EXECUTION_LANE) return refuse(404, notFoundBoundary(id), 'No such ticket')
+  const dry = await dryLanes(db, now)
+  if (t.state !== 'held') {
+    const boundary = ticketBoundary(t, { now, dry })
+    return refuse(409, boundary, `The ticket is ${t.state}, not held`)
+  }
   // A hold lifts only into a lit lane: readying a ticket in a dark lane put it back where no claim could reach it
   // (dispatch-admission-root-cause-001 names this bypass beside pushTicket).
-  if ((await dryLanes(db)).has(t.lane))
-    return { ok: false as const, status: 409, error: `The ${t.lane} lane's lamp is out: light it, or steer this ticket to a lit lane, before lifting the hold.` }
-  const ticket = await db.workTicket.update({ where: { id }, data: { state: 'ready', attempts: 0, result: null } })
+  if (dry.has(t.lane))
+    return refuse(409, ticketBoundary(t, { now, dry, targetLane: t.lane }),
+      `The ${t.lane} lane's lamp is out: light it, or steer this ticket to a lit lane, before lifting the hold.`)
+  // The recovery is an explicit authorized move: keep the prior hold, attempts and fence in basis.recoveries.
+  const recovery: RecoveryRecord = recoveryRecord(t, 'unhold', by, now, t.lane)
+  const basis = withRecovery(t.basis, recovery)
+  const ticket = await db.workTicket.update({ where: { id }, data: { state: 'ready', attempts: 0, result: null, basis: basis as Prisma.InputJsonValue } })
   wakeClaudeAfter(db, ticket, 'unheld')
-  return { ok: true as const, ticket }
+  return { ok: true as const, ticket, recovery, boundary: ticketBoundary(ticket, { now, dry }) }
 }
 
 /**
@@ -253,23 +265,57 @@ export async function retryTicket(db: Db, id: string, aar: string, by: string, n
  * by altitude, his A + C on fleet-altitude-look-1 (2026-11-13). Both the harbour page and the MCP tool come here.
  */
 export async function steerTicket(db: Db, id: string, to: string, by: string, now = new Date()) {
-  if (to !== 'hold' && !isLane(to)) return { ok: false as const, status: 400, error: `to must be hold or one of ${LANES.join(', ')}` }
+  if (to !== 'hold' && !isLane(to)) return refuse(400, invalidLaneBoundary(to, LANES), `to must be hold or one of ${LANES.join(', ')}`)
   const t = await db.workTicket.findUnique({ where: { id } })
-  if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
-  if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
-  if (t.state !== 'ready' && t.state !== 'held') return { ok: false as const, status: 409, error: `The ticket is ${t.state}; only a ready or held ticket can be steered` }
+  if (!t) return refuse(404, notFoundBoundary(id), 'No such ticket')
+  if (t.lane === EXECUTION_LANE) return refuse(404, notFoundBoundary(id), 'No such ticket')
+  const dry = await dryLanes(db, now)
+  if (t.state !== 'ready' && t.state !== 'held')
+    return refuse(409, ticketBoundary(t, { now, dry, targetLane: to }), `The ticket is ${t.state}; only a ready or held ticket can be steered`)
   // A steer into a lane whose lamp is out parks the ticket for the whole dry window (five hours, or the gate he set by
   // hand) with nothing said: setLaneDry moves only the tickets already there (2026-12-02, hole 7).
-  if (to !== 'hold' && (await dryLanes(db, now)).has(to))
-    return { ok: false as const, status: 409, error: `The ${to} lane's lamp is out, so the ticket would wait there with nothing said. Steer it to a lit lane, or hold it.` }
-  const basis = { ...((t.basis ?? {}) as object), steered: { to, by, at: now.toISOString(), from: t.lane } }
+  if (to !== 'hold' && dry.has(to))
+    return refuse(409, ticketBoundary(t, { now, dry, targetLane: to }),
+      `The ${to} lane's lamp is out, so the ticket would wait there with nothing said. Steer it to a lit lane, or hold it.`)
+  const steered = { ...((t.basis ?? {}) as object), steered: { to, by, at: now.toISOString(), from: t.lane } }
+  // Lifting an auto-held ticket into a lane is the authorized recovery the hold told the caller to use. Reset the retry
+  // count only on this move, and keep the prior hold, attempts and fence in basis.recoveries so nothing is silent.
+  const recovery = to !== 'hold' && t.attempts >= MAX_ATTEMPTS ? recoveryRecord(t, 'steer', by, now, to) : null
+  const basis = recovery ? withRecovery(steered, recovery) : steered
   // Calrunian receives work only when named alone (routeLane's solo rule), so a steer to it makes it the only lane.
   const data: Prisma.WorkTicketUpdateInput = to === 'hold'
-    ? { state: 'held', claimedBy: null, leaseUntil: null, basis }
-    : { state: 'ready', lane: to, lanes: to === CALRUNIAN_LANE ? [to] : [to, ...t.lanes.filter(l => l !== to)], claimedBy: null, leaseUntil: null, basis }
+    ? { state: 'held', claimedBy: null, leaseUntil: null, basis: basis as Prisma.InputJsonValue }
+    : { state: 'ready', lane: to, lanes: to === CALRUNIAN_LANE ? [to] : [to, ...t.lanes.filter(l => l !== to)], claimedBy: null, leaseUntil: null,
+        basis: basis as Prisma.InputJsonValue, ...(recovery ? { attempts: 0, result: null } : {}) }
   const ticket = await db.workTicket.update({ where: { id }, data })
   wakeClaudeAfter(db, ticket, `steered to ${to}`)
-  return { ok: true as const, ticket }
+  return { ok: true as const, ticket, recovery, boundary: ticketBoundary(ticket, { now, dry }) }
+}
+
+/** Why a named claim returned nothing, in the same boundary contract as steer and read. */
+export async function claimRefusal(db: Db, lane: string, id: string, now = new Date()): Promise<BoundaryFailure | null> {
+  if (!id) return null
+  const t = await db.workTicket.findUnique({ where: { id } })
+  if (!t || t.lane === EXECUTION_LANE) return refuse(404, notFoundBoundary(id), `No ticket ${id}`)
+  const dry = await dryLanes(db, now)
+  const base = ticketBoundary(t, { now, dry })
+  if (t.lane !== lane) {
+    const boundary: TicketBoundary = { ...base, cause: 'wrong-lane',
+      reason: `This ticket is in the ${t.lane} lane, not ${lane}. Claim it from its lane, or steer it to ${lane} first.`,
+      remediation: [...base.remediation, { action: 'steer', permitted: true, authority: ['council', 'owner'],
+        operation: 'POST /api/work/:id/steer or MCP steer_ticket', detail: `Steer the ticket to ${lane}.` }],
+      continuation: `Claim from ${t.lane}, or steer the ticket to ${lane} first.` }
+    return refuse(409, boundary)
+  }
+  if (t.state === 'ready' && base.cause === 'ready') {
+    const boundary: TicketBoundary = { ...base, cause: 'lane-full',
+      reason: `The ${lane} lane is at its live-claim cap, so this ready ticket was not claimed. Wait for a live claim to finish or expire, then claim again.`,
+      remediation: [{ action: 'wait', permitted: true, authority: ['lane token', 'council'], operation: `POST /api/work/claim?lane=${lane}&id=${id}`,
+        detail: 'Retry after a live claim heartbeats, finishes, releases or expires.' }],
+      continuation: `Retry the claim in ${lane} when a worker slot is free.` }
+    return refuse(404, boundary)
+  }
+  return refuse(409, base)
 }
 
 /** A worker's move on the ticket it holds. Only the lane that holds the claim may move it. */
