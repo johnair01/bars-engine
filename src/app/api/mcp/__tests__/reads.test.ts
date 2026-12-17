@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
-const dbm = vi.hoisted(() => ({ $queryRaw: vi.fn(), workTicket: { findMany: vi.fn() } }))
+const dbm = vi.hoisted(() => ({ $queryRaw: vi.fn(), workTicket: { findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
+  workLane: { findMany: vi.fn() } }))
 const store = vi.hoisted(() => ({ latestDoc: vi.fn(), findDocs: vi.fn(), findDocsPage: vi.fn(), headsAudit: vi.fn(), latestSource: vi.fn().mockResolvedValue(null) }))
 vi.mock('@/lib/db', () => ({ db: dbm }))
 vi.mock('@/lib/board/store', () => store)
@@ -112,5 +113,61 @@ describe('board MCP read_answers and list_open', () => {
     const body = await (await call('find_records', { query: 'sit stand' })).json()
     expect(body.result.isError).toBe(true)
     expect(body.result.content[0].text).toContain('find_records could not search records')
+  })
+
+  it('keeps the public tool names and count unchanged, with no new steer or recovery tool', async () => {
+    const res = await POST({ nextUrl: { searchParams: new URLSearchParams() }, headers: new Headers({ authorization: 'Bearer menu' }),
+      json: async () => ({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }) } as never)
+    const names = ((await res.json()).result.tools as { name: string }[]).map(t => t.name)
+    expect(names).toHaveLength(102)
+    expect(names).toEqual(expect.arrayContaining(['list_tickets', 'read_ticket', 'ticket_check', 'steer_ticket', 'amend_ticket', 'close_ticket']))
+    expect(names.some(n => /recover|unhold|force_steer/i.test(n))).toBe(false)
+  })
+
+  it('reads typed boundaries and recovers an auto-held ticket through steer_ticket with preserved history', async () => {
+    const held = { id: 'h1', title: 'auto-held', state: 'held', lane: 'chatgpt', lanes: ['chatgpt', 'claude'], claimedBy: null,
+      attempts: 3, leaseUntil: null, result: 'auto-held: claimed 3 or more times and never closed. Lift the hold or steer it from the board.',
+      basis: { rows: ['r1'], laneSession: { claimId: 'old', checkpoints: [{ n: 1, summary: 'keep' }] } }, createdAt: new Date(), updatedAt: new Date() }
+    dbm.workLane.findMany.mockResolvedValue([])
+    dbm.workTicket.findUnique.mockResolvedValue(held)
+    dbm.workTicket.findMany.mockResolvedValue([held])
+    dbm.workTicket.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => { Object.assign(held, data); return held })
+    const read = await payload(await call('read_ticket', { id: 'h1' }))
+    expect(read.data.boundary).toMatchObject({ cause: 'circuit-breaker', evidence: { attempts: 3, maxAttempts: 3, recoveries: 0 } })
+    expect(read.data.boundary.remediation.length).toBeGreaterThan(0)
+    expect(read.data.boundary.verification.length).toBeGreaterThan(0)
+    expect(String(read.data.boundary.continuation)).toMatch(/claim/i)
+    const listed = await payload(await call('list_tickets', {}))
+    expect(listed.data.tickets[0].boundary.cause).toBe('circuit-breaker')
+
+    const moved = await payload(await call('steer_ticket', { id: 'h1', lane: 'claude' }))
+    expect(moved.isError).toBe(false)
+    expect(moved.data).toMatchObject({ recovered: true, ticket: { id: 'h1', state: 'ready', lane: 'claude', attempts: 0 },
+      recovery: { action: 'steer', cause: 'circuit-breaker', attemptsBefore: 3, attemptsAfter: 0, by: 'mcp' },
+      boundary: { cause: 'ready', evidence: { attempts: 0, recoveries: 1 } } })
+    expect(held).toMatchObject({ state: 'ready', lane: 'claude', attempts: 0, result: null })
+    expect((held.basis as Record<string, unknown>).laneSession).toMatchObject({ claimId: 'old' })
+    expect((held.basis as unknown as { recoveries: Record<string, unknown>[] }).recoveries[0]).toMatchObject({ attemptsBefore: 3, action: 'steer' })
+  })
+
+  it('returns typed actionable refusals from steer_ticket for active claims and dark lanes', async () => {
+    const activeRow = { id: 'c1', state: 'claimed', lane: 'claude', lanes: ['claude'], attempts: 1, leaseUntil: new Date(Date.now() + 3600_000), basis: {} }
+    dbm.workLane.findMany.mockResolvedValue([])
+    dbm.workTicket.findUnique.mockResolvedValue(activeRow)
+    const active = await payload(await call('steer_ticket', { id: 'c1', lane: 'freebuff' }))
+    expect(active.isError).toBe(true)
+    expect(active.data.cause).toBe('active-claim')
+    expect(active.data.boundary.remediation.some((r: { action: string; permitted: boolean }) => r.action === 'release' && r.permitted)).toBe(true)
+    expect(activeRow).toMatchObject({ state: 'claimed', lane: 'claude', attempts: 1 })
+
+    const darkRow = { id: 'd1', state: 'ready', lane: 'claude', lanes: ['claude', 'freebuff'], attempts: 0, basis: {} }
+    dbm.workTicket.findUnique.mockResolvedValue(darkRow)
+    dbm.workLane.findMany.mockResolvedValue([{ lane: 'freebuff', dry: true, dryUntil: null }])
+    const dark = await payload(await call('steer_ticket', { id: 'd1', lane: 'freebuff' }))
+    expect(dark.isError).toBe(true)
+    expect(dark.data.cause).toBe('dark-lane')
+    expect(dark.data.boundary.authority).toEqual(expect.arrayContaining(['council', 'owner']))
+    expect(dark.data.boundary.remediation.some((r: { permitted: boolean }) => r.permitted)).toBe(true)
+    expect(darkRow).toMatchObject({ state: 'ready', lane: 'claude' })
   })
 })
