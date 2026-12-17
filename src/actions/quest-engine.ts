@@ -18,6 +18,7 @@ import {
 } from '@/lib/creator-scene-grid-deck/polarities'
 import { persistPlayerFeedbackToBacklog } from '@/lib/feedback/persist-player-feedback-to-backlog'
 import { markCoins, withCoinIds } from '@/lib/economy/coin-marks'
+import { CommonsProofError, requireSeedKeeperProof, SEED_KEEPER_PROOF } from '@/lib/commons/seed-keeper-proof'
 
 /**
  * Checks the status of a specific quest for the current player.
@@ -167,6 +168,11 @@ export async function completeQuestForPlayer(
         return { error: 'Shared exhibit completion requires a standalone, non-repeatable quest.' }
     }
 
+    if (isSharedExhibit && (!quest.isSystem || quest.successCondition !== SEED_KEEPER_PROOF || quest.status !== 'active' ||
+        quest.completionEffects || quest.grantsMoveId || quest.isKeyUnblocker || context?.instanceId || context?.kotterStage != null)) {
+        return { error: 'This shared exhibit has no qualified standalone completion binding.' }
+    }
+
     // CHECK FOR STORY CLOCK BONUS
     let bonusMultiplier = 1
     let isFirstCompleter = false
@@ -210,6 +216,15 @@ export async function completeQuestForPlayer(
             // Preserve the original receipt; do not repeat player or creator rewards,
             // completion effects, or downstream hooks.
             return { success: true, reward: 0, isFirstCompleter: false, bonusApplied: false, threadType: null, duplicate: true }
+        }
+
+        if (isSharedExhibit) {
+            if (!existingCompletion || !['assigned', 'active'].includes(existingCompletion.status)) {
+                throw new CommonsProofError('This exhibit is not assigned to your account.')
+            }
+            const barId = await requireSeedKeeperProof(tx, playerId, existingCompletion.assignedAt, inputs?.barId)
+            // Store only the native proof reference, not client-authored text or charge.
+            inputs = { barId }
         }
 
         const playerQuest = await tx.playerQuest.upsert({
@@ -452,7 +467,7 @@ export async function completeQuestForPlayer(
         ...(isSharedExhibit ? { isolationLevel: 'ReadCommitted' as const } : {})
     })
 
-    if (result.duplicate) return result
+    if (result.duplicate || isSharedExhibit) return result
 
     // Share Your Signal → durable BacklogItem (+ best-effort JSONL for local triage)
     if (result && !('error' in result) && questId === 'system-feedback') {
