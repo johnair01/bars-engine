@@ -45,6 +45,30 @@ jobs:
           npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script | psql 'postgresql://ci:ci@127.0.0.1:5432/ci' -v ON_ERROR_STOP=1 -q
           npx vitest run src/lib/commons/account-context.test.ts src/lib/commons/account-context.postgres.test.ts
 
+      # Exercise real Next/guide pages only on the existing shared-exhibit qualification branch.
+      - name: Commons disposable browser guide and relay qualification
+        if: github.head_ref == 'agent/chatgpt/shared-exhibit-001'
+        env:
+          BARS_COMMONS_BROWSER_TEST: '1'
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: |
+          set -euo pipefail
+          export WA_ADMIN_API_TOKEN=$(openssl rand -hex 32)
+          export WA_ROOM_TOKEN_SECRET=$(openssl rand -hex 32)
+          export PLAYER_SESSION_SECRET=$(openssl rand -hex 32)
+          export COMMONS_BROWSER_PACKAGE="$RUNNER_TEMP/commons-browser/package.json"
+          export COMMONS_CHROME=$(command -v google-chrome || command -v chromium)
+          npm i --no-save --no-package-lock --prefix "$RUNNER_TEMP/commons-browser" playwright-core@1.51.1
+          npx next dev --hostname 127.0.0.1 --port 3100 > "$RUNNER_TEMP/commons-next.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; tail -n 30 "$RUNNER_TEMP/commons-next.log" | sed -E "s/(waToken|token)=[^& ]+/\\1=[redacted]/g"' EXIT
+          for i in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:3100/api/health >/dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:3100/api/health >/dev/null
+          node tests/commons-seed-keeper-browser.mjs
+
       - name: Check (generate + verify + lint + tsc)
         run: npm run check
 
