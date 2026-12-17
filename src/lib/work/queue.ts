@@ -313,7 +313,7 @@ export async function claimRefusal(db: Db, lane: string, id: string, now = new D
       remediation: [{ action: 'wait', permitted: true, authority: ['lane token', 'council'], operation: `POST /api/work/claim?lane=${lane}&id=${id}`,
         detail: 'Retry after a live claim heartbeats, finishes, releases or expires.' }],
       continuation: `Retry the claim in ${lane} when a worker slot is free.` }
-    return refuse(404, boundary)
+    return refuse(409, boundary)
   }
   return refuse(409, base)
 }
