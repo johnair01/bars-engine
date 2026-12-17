@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import type { Prisma } from '@prisma/client'
 import { GUIDE_SOURCE } from '@/lib/wa/guide'
 import { goalKeyOf } from '@/lib/patreon-goals/tally'
@@ -34,4 +35,14 @@ export async function requireSeedKeeperProof(
     throw new CommonsProofError('Plant a BAR through the village guide after accepting this exhibit.')
   }
   return row.id
+}
+
+// Server-only request scope, inherited AsyncLocalStorage pattern from day-server.
+// A serialized server-action call cannot supply this scope as an argument.
+const principal = new AsyncLocalStorage<string>()
+export function withCommonsPrincipal<T>(playerId: string, run: () => Promise<T>): Promise<T> {
+  return principal.run(playerId, run)
+}
+export function hasCommonsPrincipal(playerId: string): boolean {
+  return principal.getStore() === playerId
 }

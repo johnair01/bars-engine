@@ -116,6 +116,8 @@ describe.skipIf(process.env.BARS_COMMONS_DB_TEST !== '1')('Commons account inher
       expect((await POST(request(jwt(ids[0]),'unassigned'))).status).toBe(403)
       expect((await POST(request(jwt(ids[0])))).status).toBe(422) // not planted
       expect((await plantBar(a,ids[0],barId,'hours')).ok).toBe(true)
+      const { completeQuestForPlayer }=await import('@/actions/quest-engine')
+      expect(await completeQuestForPlayer(ids[0],questId,{barId},undefined,{skipRevalidate:true})).toEqual({error:'Use the authenticated Commons exhibit channel.'})
       expect((await POST(request(jwt(ids[1])))).status).toBe(422) // not owns proof
       session.playerId=ids[0]
       const outcomes=await Promise.all([POST(request(jwt(ids[0]))),POST(request())])
@@ -135,6 +137,7 @@ describe.skipIf(process.env.BARS_COMMONS_DB_TEST !== '1')('Commons account inher
       const tokenRead=await (await GET(new Request(routeUrl,{headers:{'x-wa-token':jwt(ids[0])}}))).json()
       expect(cookieRead.exhibits).toEqual(tokenRead.exhibits)
       expect(cookieRead.exhibits[0].status).toBe('completed')
+      expect(cookieRead.exhibits[0].completionKind).toBe('seed-keeper')
       const otherRead=await (await GET(new Request(routeUrl,{headers:{'x-wa-token':jwt(ids[1])}}))).json()
       expect(otherRead.exhibits[0].status).toBe('assigned')
       expect(JSON.stringify(otherRead)).not.toContain(barId)

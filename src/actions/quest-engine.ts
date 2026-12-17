@@ -18,7 +18,7 @@ import {
 } from '@/lib/creator-scene-grid-deck/polarities'
 import { persistPlayerFeedbackToBacklog } from '@/lib/feedback/persist-player-feedback-to-backlog'
 import { markCoins, withCoinIds } from '@/lib/economy/coin-marks'
-import { CommonsProofError, requireSeedKeeperProof, SEED_KEEPER_PROOF } from '@/lib/commons/seed-keeper-proof'
+import { CommonsProofError, requireSeedKeeperProof, SEED_KEEPER_PROOF, withCommonsPrincipal, hasCommonsPrincipal } from '@/lib/commons/seed-keeper-proof'
 
 /**
  * Checks the status of a specific quest for the current player.
@@ -81,7 +81,7 @@ export async function completeQuest(questId: string, inputs: any, context?: Ques
         if (!player) return { error: 'Not logged in' }
 
         console.log(`[QuestEngine] Completing quest ${questId} for player ${player.id}`)
-        return await completeQuestForPlayer(player.id, questId, inputs, context, options)
+        return await withCommonsPrincipal(player.id, () => completeQuestForPlayer(player.id, questId, inputs, context, options))
     } catch (err: any) {
         console.error(`[QuestEngine] Fatal error in completeQuest:`, err)
         return { error: err.message || 'A technical error occurred while completing the quest.' }
@@ -162,6 +162,9 @@ export async function completeQuestForPlayer(
     // Shared Commons exhibit completions are one-shot across all entry surfaces.
     // Policy is read from the stored quest, never from a client-supplied completion context.
     const isSharedExhibit = quest.questSource === 'commons_exhibit'
+    if (isSharedExhibit && !hasCommonsPrincipal(playerId)) {
+        return { error: 'Use the authenticated Commons exhibit channel.' }
+    }
     if (isSharedExhibit && (isBounty || isStoryClockQuest || isPersonalIChingQuest ||
         (quest.hexagramId && quest.periodGenerated) || questId === 'system-feedback' ||
         context?.packId || context?.threadId)) {
@@ -1070,9 +1073,9 @@ export async function runCompletionEffectsForQuest(
 ) {
     const quest = await db.customBar.findUnique({
         where: { id: questId },
-        select: { id: true, completionEffects: true, title: true, creatorId: true, isSystem: true }
+        select: { id: true, completionEffects: true, title: true, creatorId: true, isSystem: true, questSource: true }
     })
-    if (!quest?.completionEffects) return
+    if (!quest?.completionEffects || quest.questSource === 'commons_exhibit') return
     await processCompletionEffects(db as any, playerId, quest, inputs)
 }
 

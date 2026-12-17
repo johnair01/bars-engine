@@ -4,7 +4,7 @@
  */
 import { db } from '@/lib/db'
 import { completeQuestForPlayer } from '@/actions/quest-engine'
-import { CommonsProofError } from '@/lib/commons/seed-keeper-proof'
+import { CommonsProofError, SEED_KEEPER_PROOF, withCommonsPrincipal } from '@/lib/commons/seed-keeper-proof'
 import { readCommonsAccountContext } from '@/lib/commons/account-context'
 import { elderQuestPlayer } from '@/lib/wa/elder-quest-identity'
 import { WA_MAP_STORAGE_PUBLIC_URL } from '@/lib/wa/config'
@@ -27,13 +27,14 @@ export async function GET(request: Request) {
   if (!player) return Response.json({ signedIn: false, exhibits: [] }, { status: 401, headers })
   const [context, assignments] = await Promise.all([readCommonsAccountContext(db, player.id), db.playerQuest.findMany({
     where: { playerId: player.id, quest: { questSource: 'commons_exhibit' } },
-    select: { questId: true, status: true, completedAt: true,
-      quest: { select: { title: true } } },
+    select: { questId: true, status: true, completedAt: true, assignedAt: true,
+      quest: { select: { title: true, isSystem: true, successCondition: true } } },
     orderBy: { questId: 'asc' },
   })])
   return Response.json({ signedIn: true, context, exhibits: assignments.map(a => ({
     questId: a.questId, title: a.quest.title, status: a.status,
-    completedAt: a.completedAt,
+    completedAt: a.completedAt, assignedAt: a.assignedAt,
+    completionKind: a.quest.isSystem && a.quest.successCondition === SEED_KEEPER_PROOF ? 'seed-keeper' : null,
   })) }, { headers })
 }
 
@@ -60,7 +61,7 @@ export async function POST(request: Request) {
     return Response.json({ error: 'Exhibit not assigned' }, { status: 403, headers })
   }
   try {
-    const result = await completeQuestForPlayer(player.id, body.questId, { barId: body.barId }, undefined, { skipRevalidate: true })
+    const result = await withCommonsPrincipal(player.id, () => completeQuestForPlayer(player.id, body.questId, { barId: body.barId }, undefined, { skipRevalidate: true }))
     if ('error' in result) return Response.json({ error: result.error }, { status: 422, headers })
     return Response.json({ completed: true, duplicate: result.duplicate, reward: result.reward }, { headers })
   } catch (e) {

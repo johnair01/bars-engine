@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { seedKeeperAssignment, seedKeeperStep, eligiblePlant, type SharedExhibit } from './seed-keeper-client'
 import { readCommonsAccountContext, type CommonsContextDb } from './account-context'
 
 const instances = [
@@ -76,5 +77,24 @@ describe('Commons native account projection', () => {
       expect(result.storyProgress).toEqual([])
       expect(f.calls.map(c=>c.op)).toEqual(['root','games'])
     }
+  })
+})
+
+
+describe('Seed Keeper contextual UI projection',()=>{
+  const row:SharedExhibit={questId:'native-assignment',title:'Plant something',status:'assigned',assignedAt:'2026-12-17T10:00:00Z',completedAt:null,completionKind:'seed-keeper'}
+  it('uses only the singular server binding and never turns a dialogue step into completion',()=>{
+    expect(seedKeeperAssignment([row])).toEqual(row)
+    expect(seedKeeperAssignment([row,{...row,questId:'another'}])).toBeNull()
+    expect(seedKeeperStep(2,2,row)).toBe(1)
+    expect(seedKeeperStep(0,2,{...row,status:'completed'})).toBe(2)
+    expect(seedKeeperStep(1,2,null)).toBe(1)
+  })
+  it('only offers a planted BAR from after assignment, and does not offer on completed encounters',()=>{
+    const bar={kind:'stuck',stage:1,plantedAt:'2026-12-17T10:01:00Z'}
+    expect(eligiblePlant(row,bar)).toBe(true)
+    expect(eligiblePlant(row,{...bar,stage:0})).toBe(false)
+    expect(eligiblePlant(row,{...bar,plantedAt:'2026-12-17T09:59:00Z'})).toBe(false)
+    expect(eligiblePlant({...row,status:'completed'},bar)).toBe(false)
   })
 })

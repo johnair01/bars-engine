@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { GuideState } from '@/lib/wa/guide'
 import { PATREON_GOALS } from '@/lib/patreon-goals/tally'
+import { seedKeeperAssignment, eligiblePlant, type SharedExhibit } from '@/lib/commons/seed-keeper-client'
 import { LOOP_CAST, isLoopStop, type LoopStop } from '@/lib/wa/loop-cast'
 
 // Every speaker comes from the sect's NPC list (loop-cast.ts), and every one of them lets the player make a BAR and
@@ -39,6 +40,19 @@ export default function GuidePanel() {
   const [busy, setBusy] = useState(false)
   const [choosing, setChoosing] = useState<string | null>(null)
   const token = useRef('')
+  const [exhibit, setExhibit] = useState<SharedExhibit | null>(null)
+  const [commonsError, setCommonsError] = useState('')
+  const [recording, setRecording] = useState(false)
+  const readExhibit = useCallback(async () => {
+    const headers: Record<string,string> = token.current ? { 'x-wa-token': token.current } : {}
+    try {
+      const r = await fetch('/api/commons/shared-exhibit', { headers, cache:'no-store' })
+      if (r.status === 401) { setExhibit(null); return }
+      if (!r.ok) throw Error('The Commons could not read your encounter. Try again.')
+      const data = await r.json() as {exhibits:SharedExhibit[]}
+      setExhibit(seedKeeperAssignment(data.exhibits)); setCommonsError('')
+    } catch { setCommonsError('The Commons could not read your encounter. Try again.') }
+  }, [])
 
   const call = useCallback(async (init?: { action: string; text?: string; barId?: string; goal?: string }) => {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
@@ -59,7 +73,8 @@ export default function GuidePanel() {
     const g = q.get('guide')
     if (isLoopStop(g)) setGuide(g)
     void call()
-  }, [call])
+    void readExhibit()
+  }, [call, readExhibit])
 
   const act = async (init: { action: string; text?: string; barId?: string; goal?: string }) => {
     setBusy(true)
@@ -73,6 +88,21 @@ export default function GuidePanel() {
     setBusy(false)
   }
 
+  const record = async (barId: string) => {
+    if (!exhibit || recording) return
+    setRecording(true); setCommonsError('')
+    try {
+      const headers:Record<string,string> = { 'Content-Type':'application/json' }
+      if (token.current) headers['x-wa-token'] = token.current
+      const r=await fetch('/api/commons/shared-exhibit',{method:'POST',headers,body:JSON.stringify({questId:exhibit.questId,barId})})
+      const data=await r.json()
+      if (!r.ok || !data.completed) throw Error(data.error || 'The encounter was not recorded. Your BAR is still planted.')
+      setMsg('The Seed Keeper remembers what you planted.')
+      await readExhibit()
+      if (window.parent !== window) window.parent.postMessage({source:'wa-guide',type:'commons-completed'},window.location.origin)
+    } catch(e) { setCommonsError(e instanceof Error ? e.message : 'Could not record the encounter. Try again.') }
+    finally { setRecording(false) }
+  }
   const hand = state?.bars.filter((b) => b.place === 'hand') ?? []
   const plots = state?.bars.filter((b) => b.place === 'plot') ?? []
   const bloomed = state?.bars.filter((b) => b.place === 'bloomed') ?? []
@@ -88,7 +118,9 @@ export default function GuidePanel() {
           from everyone, {state.campaign.mine} from you.
         </p>
       )}
-      {msg && <p className="mb-3 rounded border border-amber-500 p-2 text-sm">{msg}</p>}
+      {msg && <p role="status" className="mb-3 rounded border border-amber-500 p-2 text-sm">{msg}</p>}
+      {exhibit && <p className="mb-2 text-amber-300">{exhibit.status === 'completed' ? 'The Seed Keeper remembers your planting.' : 'Plant a BAR, then offer it to the Seed Keeper.'}</p>}
+      {commonsError && <p role="alert">{commonsError} <button onClick={() => void readExhibit()}>Refresh encounter</button></p>}
 
       {ORDER[guide].map((part, i) => (
         <div key={part} className={i ? 'mt-6 border-t border-stone-700 pt-4' : ''}>
@@ -129,6 +161,7 @@ export default function GuidePanel() {
             <div key={b.id} className="mb-2"><button className={btn} disabled={busy || !b.canTend} onClick={() => act({ action: 'tend', barId: b.id })}>
               Tend “{clip(b.text, 22)}” ({b.stage}/3){b.canTend ? '' : ' · tended today'}</button></div>
           ))}
+          {state?.bars.filter(b=>eligiblePlant(exhibit,b)).map(b=>(<button key={'record-'+b.id} className={btn+' mb-2 block'} disabled={busy || recording} onClick={()=>void record(b.id)}>Offer “{clip(b.text,28)}” to the Seed Keeper</button>))}
           {!hand.length && !plots.length && <p className="text-sm text-stone-400">Nothing to plant yet. Make a BAR first.</p>}
           {bloomed.length > 0 && <p className="mt-3 text-sm">Bloomed: {bloomed.length}.</p>}
           {state?.chapter1Url && (
