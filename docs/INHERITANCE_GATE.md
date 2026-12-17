@@ -1,0 +1,76 @@
+# The inheritance gate
+
+Ticket `cmxoz42xi05hckv9ntog7uni6`. This is Cut & Crux strategic action 2 from record
+`mcp-deterministic-remediation-cut-crux-001`: inherited knowledge is compiled into executable constraints. It adds no
+framework of its own. Sources pin into the existing inheritance manifest (`src/lib/work/manifest.ts`). Components bind to
+the existing live store and the asset-foundry registry (`uaf:<id>@<sha>`). Evidence is `put_picture` hashes. Box workers
+receive the pin through the existing dispatcher (`scripts/box/inherit_dispatch.py`).
+
+## What it enforces
+
+| Code | What it does |
+|---|---|
+| `src/lib/work/inheritance-requirements.ts` | The compiled requirements. Profile `player-encounter-v1` holds six requirements, each compiled from a Council record and from one of the seven failures of `commons-wendell-gm-interview-specimen-001-author-failure`. |
+| `src/lib/work/inheritance-gate.ts` | `compileInheritance` pins every source at its body digest (`body-utf8-v1`). `checkInheritance` reads the produced bytes itself and answers four separate tiers. |
+| `src/lib/work/inheritance-boundary.ts` | Connects the gate to the MCP tools, with server readers. |
+
+The four tiers are kept apart in every receipt:
+
+1. **Source retrieval.** The receiver sends the sha256 of each body it read. A digest that differs from the pin is
+   `mismatched`. A source that changed after pinning is `stale`, and one that is gone is `missing`. A receiver outside
+   the pin's scope is `unauthorized`, and a different manifest digest is `mismatched-manifest`.
+2. **Executable binding.** The published bytes must load the component: its served path or its uaf ref. The component
+   must be served at the sha the receiver bound. A citation that the code never loads is `cited-not-bound`. A component
+   outside the allowed set is `unauthorized-target`. For the canonical unpacking, the six `UNPACKING_QUESTIONS` labels
+   must appear verbatim, or the result is `reinvented`.
+3. **Runtime behaviour.** The screenshots must exist in the picture store. Motion needs two distinct frames; identical
+   frames are a T-pose, reported as `static`.
+4. **Author qualification.** The gate never grants this. A pass reads `admissible-awaiting-author`. Whatever only
+   Wendell can judge is listed under `authorJudges`: no player-facing archetype choice, and an immersive interface rather
+   than cards.
+
+## The boundaries it holds
+
+| MCP path | Rule |
+|---|---|
+| `post_ticket` with `artifactType` | The type's profile is pinned to `basis.inheritance`. With no manifest of its own, the pin is also `basis.manifest`, so the box dispatcher delivers and challenge-proves it. |
+| `chatgpt_complete`, `POST /api/work/:id/done` | A pinned ticket finishes only with `inheritance` evidence that passes. A refusal is 412 `inheritance-missing`, with one line per missing prerequisite. |
+| `close_ticket` | A pinned ticket cannot be closed around the gate. It needs the admissible receipt that completion wrote. |
+| `put_live_files` | A governed game (`wendell-gm-encounter*`, `commons-orientation*`, `orientation-encounter*`, `gm-encounter*`) publishes canonical files only with a passing submission. The server then writes `<game>/inheritance-receipt.json`, and no caller may write that file. `<game>/candidate/` stays exploratory and free to publish. |
+| `post_rows` | A row that names a governed live page cannot reach the author until that game's receipt is admissible and still matches the served bytes. A candidate page can never reach the author. |
+| `inheritance_check` | A read-only dry run that lists every missing prerequisite before the agent tries. |
+
+The game boundary holds even when a ticket omits `artifactType`. Omitting it skips only the early pin; it does not get
+the work past publication or qualification.
+
+## What it cannot reach
+
+- **Native tool paths outside MCP:** a ChatGPT canvas or image, a file sent in chat, or a page hosted elsewhere. These
+  cannot be intercepted. They are never canonical and never admissible here, and the gate does not claim otherwise.
+- **Judgements of meaning:** whether a choice means anything, and whether an interface is immersive. These go to the
+  author tier.
+- **The binding check reads bytes, not intent.** A page could load a component and hide it. The runtime screenshots and
+  the author look are the guard against that.
+- **Governed games are a name pattern.** A new encounter under an unrelated slug is not governed until the profile's
+  `games` pattern names it.
+
+## Evidence
+
+- Unit tests: `src/lib/work/__tests__/inheritance-gate.test.ts` and `inheritance-boundary.test.ts`. The negative
+  fixture is the failed specimen byte for byte (shas 34fc2ffd…, a40c3078…, d0e93dbb…).
+- Live, read only: `scripts/inheritance-gate-live.ts` runs the same gate against the production store. `pin
+  player-encounter` compiles from live records. `check wendell-gm-encounter-001 … live:<files>` refuses the specimen as
+  served, with 14 prerequisites.
+
+## Reconciled, not duplicated
+
+- **Context Foundry PR #1213** (open) is compact retrieval. The gate reads full bodies and does not depend on it.
+- **Practice Gate PR #1423** (open) types practice at `chatgpt_checkpoint`. This gate sits at completion,
+  publication and looks. They share only `READ_ONLY_TOOLS` and the route's tool list, which is a textual merge.
+- **Art Gate PR #1380** (open) authorizes provider image requests. The `immersive-ui-art-direction` requirement now
+  takes a record. Once #1380 is wired into a provider adapter, that requirement should take #1380's authorization
+  receipt instead.
+- **Foreman PR #1215** (open) runs release preflight over trusted observations. An inheritance receipt is such an
+  observation; nothing here touches `tools/foundry/box`.
+- **The dispatch resolver and `inherit_dispatch.py`** prove source retrieval for box workers. The gate adds binding,
+  runtime and the publication and look boundaries. The pin's manifest digest equals `dispatch_resolver.manifest_digest`.

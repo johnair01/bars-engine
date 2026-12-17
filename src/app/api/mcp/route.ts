@@ -45,6 +45,8 @@ import { isLook } from '@/lib/board/session-write'
 import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours, writeEdges } from '@/lib/board/edges-db'
 import { liveBuiltBy } from '@/lib/board/edges'
 import { chargeDryRun, chargeOfNode, lookRecordDryRun } from '@/lib/board/charge-db'
+import { agentOfSource, buildAward } from '@/lib/board/award'
+import { boardOwnerId } from '@/lib/board/owner'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
 import { readWorldRegistry, changeWorldRegistry } from '@/lib/board/world-registry'
 import { findDocs, findDocsPage, findResearch, headsAudit, latestDoc, latestSource, listResearchFiles, listResearchReferences } from '@/lib/board/store'
@@ -78,6 +80,7 @@ import { callFoundryTool, FOUNDRY_TOOLS } from '@/lib/mcp/foundry-tools'
 import { callFoundryFileTool, FOUNDRY_FILE_TOOLS } from '@/lib/mcp/foundry-file-tools'
 import { ASSET_FOUNDRY_TOOLS, callAssetFoundryTool, resolveAssetAnswer } from '@/lib/mcp/asset-foundry-tools'
 import { LEDGER_MCP_TOOLS, callLedgerMcpTool } from '@/lib/mcp/ledger-tools'
+import { CUSTOM_BAR_MCP_TOOLS, callCustomBarMcpTool } from '@/lib/mcp/custom-bars'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -572,13 +575,13 @@ const TOOLS = [
     name: 'steer_ticket',
     title: 'Steer a ticket to another lane',
     description: 'The same move as the harbour page\'s lantern drag (POST /api/work/:id/steer), written to the store at '
-      + 'once: send a ready or held ticket to the lane `lane` (claude, freebuff, deepai, zo, calrunian), or pass `hold` to hold it back. '
+      + 'once: send a ready or held ticket to the lane `lane` (claude, freebuff, deepai, zo, calrunian, chatgpt, claude-team), or pass `hold` to hold it back. '
       + 'A claimed ticket is its crew\'s and is refused, and so is a lane whose lamp is out: hold the ticket or send it '
       + 'to a lit lane.',
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' },
-        lane: { type: 'string', description: 'claude, freebuff, deepai, zo, calrunian, or hold. A steer to calrunian makes it the ticket\'s only lane.' } },
+        lane: { type: 'string', description: 'claude, freebuff, deepai, zo, calrunian, chatgpt, claude-team, or hold. A steer to calrunian makes it the ticket\'s only lane; claude-team is claimed only by a session signed in to the allowlisted Claude Team identity.' } },
       required: ['id', 'lane'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -720,6 +723,10 @@ const TOOLS = [
         by: { type: 'string', description: 'The session posting it.' },
         manifest: { type: 'array', description: 'Optional inheritance manifest: the existing artifacts the receiving worker must resolve before it works. Each {ref: records/<id>, digest: 64 hex, profile: record-json-v1 | body-utf8-v1, maxBytes, required, scope: [receiving worker names]}. Bound to the ticket with its digest in basis.manifestDigest; the worker resolves and receipts it.', items: { type: 'object' } },
         undertaking: { type: 'string', description: 'With a manifest: the undertaking it belongs to (name and parent ticket id).' },
+        artifactType: { type: 'string', description: 'What the work manufactures, e.g. `player-encounter`. A governed type pins its required knowledge (sources, bindings, runtime evidence) to the ticket, and the ticket then finishes only through the inheritance gate.' },
+        campaign: { type: 'string', description: 'With artifactType: the campaign, kept on the pin.' },
+        quest: { type: 'string', description: 'With artifactType: the quest, kept on the pin.' },
+        move: { type: 'string', description: 'With artifactType: the move, kept on the pin.' },
         repo: { type: 'string', description: 'The repo a lane works in, owner/name, e.g. `johnair01/bars-engine`.' },
         files: { type: 'array', items: { type: 'string' }, description: 'The paths a lane may change.' },
         done: { type: 'string', description: 'One sentence a check can test, saying when the work is done.' },
@@ -733,9 +740,11 @@ const TOOLS = [
     name: 'graph_neighbors',
     title: 'What a node links to',
     description: 'Answer the live links of one node: what it names (out) and what names it (in). A node is typed: '
-      + '`row:<id>` (a bare id reads as a row), `ticket:<id>`, `goal:<id>`, `record:<id>`, `vibeulon:<id>`, `pr:owner/repo#n`. '
-      + 'Kinds: blocks, serves, supersedes, answers, built_by, parent, posted_in, cites, inherits (record to the record it '
-      + 'inherits), minted_by (vibeulon to the BAR that minted it) and bought (vibeulon to the work it bought). Rows make '
+      + '`row:<id>` (a bare id reads as a row), `ticket:<id>`, `goal:<id>`, `record:<id>`, `vibeulon:<id>`, '
+      + '`person:<player id>`, `pr:owner/repo#n`. Kinds: blocks, serves, supersedes, answers, built_by, parent, posted_in, '
+      + 'cites, inherits (record to the record it inherits), minted_by (vibeulon to the BAR that minted it), bought '
+      + '(vibeulon to the work it bought) and held_by (vibeulon to the person who holds it; `person:<id>` direction in '
+      + 'lists what that person holds). Rows make '
       + 'links from their `parent`, `blocks`, `supersedes`, `goal`, `pr`, `pass` and `links: [{to, kind}]` fields when '
       + 'posted. A `record:` node also answers `charge`: whether it counts as a BAR, the charge in its provenance and its '
       + 'vibeulons.',
@@ -785,6 +794,40 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   {
+    name: 'award_vibeulon',
+    title: 'Report a felt shift on a piece of work, and award the vibeulon it mints',
+    description: 'One call for a charge felt about a piece of work. Give the work (`record:<id>`, `ticket:<id>`, '
+      + '`row:<id>`, `quest:<id>`, or a bare record id), the before and after readings (dissatisfaction and/or '
+      + 'satisfaction as [before, after]) and the vector (full, or `channel`, or `from` and `to`: fear, anger, sadness, joy, '
+      + 'neutrality). It answers a new BAR record that cites the work and holds the reported charge, and, when the shift '
+      + 'mints under the standing rule (a real player\'s dissatisfaction dropping by more than 2, or satisfaction rising), '
+      + 'one unvested vibeulon. The agent that did the work holds it (Wendell, 2026-12-16), linked `held_by` '
+      + '`person:agent:<name>`: give `agent`, or it is read from the ticket\'s lane or the stamp on the record\'s first '
+      + 'save. When no agent did the work, the player who felt the shift holds it (`person:<player id>`). The work itself is never '
+      + 'rewritten. Dry by default. A live write (`dry: false`) is the board owner\'s own: it lands only when his own '
+      + 'sign-in calls it; any other caller gets the dry run. The same report on the same work on the same day is the same '
+      + 'award, so a repeat writes nothing new.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        target: { type: 'string', description: 'The work the shift is about, e.g. `record:aesthetic-bar-ontology-001` or `ticket:cmx...`.' },
+        dissatisfaction: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: '[before, after].' },
+        satisfaction: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: '[before, after].' },
+        vector: { type: 'string', description: 'e.g. `fear:dissatisfied->joy:satisfied`. Or give channel, or from and to.' },
+        channel: { type: 'string', enum: ['fear', 'anger', 'sadness', 'joy', 'neutrality'] },
+        from: { type: 'string', enum: ['fear', 'anger', 'sadness', 'joy', 'neutrality'] },
+        to: { type: 'string', enum: ['fear', 'anger', 'sadness', 'joy', 'neutrality'] },
+        note: { type: 'string', description: 'What happened, in the reporter\'s words. Kept as the award\'s text.' },
+        agent: { type: 'string', description: 'The agent that did the work (a lane such as `claude` or `chatgpt`, or its name). It holds the vibeulon. Read from the work when left out.' },
+        reporter: { type: 'string', description: 'The player who felt it, by player id. Defaults to the caller\'s own sign-in, else the board owner. Only used for a dry run; a live write is always the caller\'s own.' },
+        dry: { type: 'boolean', description: 'Defaults to true. False writes, and only for the board owner\'s own sign-in.' },
+        by: { type: 'string' },
+      },
+      required: ['target'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
     name: 'bar_charge_dry_run',
     title: 'Propose charges for a strand of BARs',
     description: 'Dry run, writes nothing. For a strand of research records (the root and every record that inherits it), '
@@ -811,6 +854,22 @@ const TOOLS = [
       + 'its contract and what that lacks, and the links it makes in the graph. Use it before working, steering or '
       + 'closing a ticket whose title alone does not say what it asks.',
     inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'The ticket id from list_tickets.' } }, required: ['id'] },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'inheritance_check',
+    title: 'What inheritance a manufacture still lacks',
+    description: 'Dry-run the inheritance gate: for a ticket (its pin), a live game or an artifactType, answer the pinned '
+      + 'sources and the four tiers a submission reaches (source retrieved, executable binding, runtime evidence, author '
+      + 'qualification), with every missing prerequisite and what to do about it. Reading or citing a record passes nothing; '
+      + 'the gate reads the published bytes itself. Writes nothing.',
+    inputSchema: { type: 'object', properties: {
+      ticketId: { type: 'string', description: 'A ticket whose pin to check against.' },
+      game: { type: 'string', description: 'Or a live game slug, e.g. `wendell-gm-encounter-001`.' },
+      artifactType: { type: 'string', description: 'Or an artifact type, e.g. `player-encounter`.' },
+      submission: { type: 'object', description: 'The inheritance submission the gate checks (inheritance_check shows what is missing first): {receiver: your lane, manifestDigest: the pin, sources: [{ref, digest: sha256 of the body you read}], bindings: [{requirement, target: live/<game>/<file> or uaf:<id>@<sha>, sha}], runtime: [{requirement, kind: browser-preflight | motion-frames, pictures: [put_picture sha256]}], artDirection: record id, files: [<game>/<file> published]}.' },
+      produced: { type: 'array', items: { type: 'object', properties: { path: { type: 'string' }, text: { type: 'string' } } }, description: 'Files not yet published, to check before put_live_files; otherwise submission.files are read from the live store.' },
+    } },
     annotations: { readOnlyHint: true },
   },
   {
@@ -955,6 +1014,7 @@ const TOOLS = [
           },
         },
         by: { type: 'string', description: 'Who published it, e.g. `box:deepseek` or a thread name. Kept with the version.' },
+        inheritance: { type: 'object', description: 'For a governed game (an orientation or GM encounter) its canonical files publish only with the inheritance submission; `<game>/candidate/` is exploratory and needs none. The submission the gate checks (inheritance_check shows what is missing first): {receiver: your lane, manifestDigest: the pin, sources: [{ref, digest: sha256 of the body you read}], bindings: [{requirement, target: live/<game>/<file> or uaf:<id>@<sha>, sha}], runtime: [{requirement, kind: browser-preflight | motion-frames, pictures: [put_picture sha256]}], artDirection: record id, files: [<game>/<file> published]}.' },
       },
       required: ['files'],
     },
@@ -1239,6 +1299,7 @@ const TOOLS = [
               description: 'The commands that ran and their exit status. Every one must be 0.',
             },
             url: { type: 'string', description: 'An https link to the evidence, when no command covers it.' },
+            inheritance: { type: 'object', description: 'The inheritance submission the gate checks (inheritance_check shows what is missing first): {receiver: your lane, manifestDigest: the pin, sources: [{ref, digest: sha256 of the body you read}], bindings: [{requirement, target: live/<game>/<file> or uaf:<id>@<sha>, sha}], runtime: [{requirement, kind: browser-preflight | motion-frames, pictures: [put_picture sha256]}], artDirection: record id, files: [<game>/<file> published]}.' },
           },
           required: ['revision', 'summary'],
         },
@@ -1250,7 +1311,7 @@ const TOOLS = [
   {
     name: 'lane_availability',
     title: 'Read lane availability and capacity',
-    description: 'Every lane with its lamp, deck, live claims and capacity, saying which lanes are interactive sessions and which are unattended workers. The chatgpt lane reports pull-only and its own-identity requirement; a closed session is never counted as a running worker. Read only.',
+    description: 'Every lane with its lamp, deck, live claims and capacity, saying which lanes are interactive sessions and which are unattended workers. The chatgpt and claude-team lanes report pull-only and their own-identity requirement; a closed session is never counted as a running worker. Read only.',
     inputSchema: { type: 'object', properties: {} },
     annotations: { readOnlyHint: true },
   },
@@ -1267,7 +1328,18 @@ const TOOLS = [
   ...FOUNDRY_FILE_TOOLS,
   ...ASSET_FOUNDRY_TOOLS,
   ...LEDGER_MCP_TOOLS,
+  ...CUSTOM_BAR_MCP_TOOLS,
 ]
+
+/**
+ * The claude-team lane's tools are the chatgpt lane's, renamed (Wendell, 2026-12-15: his Claude Team account as a
+ * backup lane). The claim, fence, checkpoint and evidence rules are the same; they read the Claude Team allowlist
+ * instead (src/lib/work/chatgpt-lane.ts LANE_SPECS), so a ChatGPT grant cannot work this lane or the other way round.
+ */
+const toClaudeTeam = (text: string): string =>
+  text.replace(/chatgpt_/g, 'claude_team_').replace(/\bchatgpt\b/g, 'claude-team').replace(/ChatGPT/g, 'Claude Team')
+TOOLS.push(...TOOLS.filter((t) => t.name.startsWith('chatgpt_'))
+  .map((t) => JSON.parse(toClaudeTeam(JSON.stringify(t))) as (typeof TOOLS)[number]))
 
 type Principal = { via: 'council-token' } | { via: 'oauth'; playerId: string; clientId: string; scope: typeof SCOPE | typeof SCOPE_READ }
 
@@ -1417,6 +1489,10 @@ async function postRows(args: Record<string, unknown>, who: Principal): Promise<
     if (unsealed) return bad(unsealed)
     const offSkeleton = characterRigRefusal(docId, data as Record<string, unknown>)
     if (offSkeleton) return bad(offSkeleton)
+    // A row that puts a governed live page before the author needs that page's admissible inheritance receipt.
+    const { lookRefusal } = await import('@/lib/work/inheritance-boundary')
+    const ungated = await lookRefusal(data)
+    if (ungated) return bad(`${docId}: ${ungated}`)
     // Lineage (Wendell, 2026-12-07): `replaces` and a bare string become `supersedes`, the field the board folds on, and a
     // look that names nothing replaces the open looks of its strand. Dry runs resolve it too, so the poster sees it first.
     const norm = normaliseSupersedes(docId, data as Record<string, unknown>)
@@ -1684,6 +1760,58 @@ async function postBoardDocs(args: Record<string, unknown>, who: Principal): Pro
   return ok({ board: 'council', dry, ...result, postedAs: source, ...(edgeErrors.length ? { edgeErrors } : {}) })
 }
 
+/**
+ * award_vibeulon: one call for a felt shift on a piece of work (src/lib/board/award.ts). Dry unless the board owner's own
+ * sign-in asks for a live write: a vibeulon speaks for his economy, so no agent token and no other player writes one.
+ */
+async function awardVibeulonTool(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
+  const owner = boardOwnerId()
+  const own = who.via === 'oauth' && who.scope === SCOPE && !!owner && who.playerId === owner
+  const wantsLive = args.dry === false
+  const reporterId = who.via === 'oauth' ? who.playerId
+    : (typeof args.reporter === 'string' && args.reporter.trim() ? args.reporter.trim() : owner)
+  if (!reporterId) return bad('award_vibeulon needs reporter: the player who felt the shift (no board owner is configured)')
+  const input = { target: typeof args.target === 'string' ? args.target : '', dissatisfaction: args.dissatisfaction,
+    satisfaction: args.satisfaction, vector: args.vector, channel: args.channel, from: args.from, to: args.to, note: args.note,
+    reporter: { kind: 'player' as const, id: reporterId }, at: new Date().toISOString() }
+  const first = buildAward(input)
+  if (!first.ok) return bad(`award_vibeulon: ${first.errors.join('; ')}`)
+  // Who did the work (Wendell, 2026-12-16: "The agent that did the work gets the vibeulon"): the caller's `agent`, else
+  // the ticket's lane, else the agent stamped on the record's or row's first save.
+  const [type, ...rest] = first.award.target.split(':'); const id = rest.join(':')
+  let targetFound: boolean | null = null
+  let agent: string | null = typeof args.agent === 'string' && args.agent.trim() ? args.agent.trim() : null
+  let agentFrom: string | null = agent ? 'given' : null
+  if (type === 'record' || type === 'row') {
+    const collection = type === 'record' ? 'records' : 'rows'
+    const head = await db.boardDocHead.findFirst({ where: { board: 'council', collection, docId: id }, select: { docId: true } })
+    targetFound = !!head
+    if (head && !agent) {
+      const save = await db.boardSave.findFirst({ where: { board: 'council', collection, docId: id }, orderBy: { receivedAt: 'asc' }, select: { source: true } })
+      agent = agentOfSource(save?.source); if (agent) agentFrom = 'first save'
+    }
+  } else if (type === 'ticket') {
+    const t = await db.workTicket.findUnique({ where: { id }, select: { id: true, lane: true } })
+    targetFound = !!t
+    if (t && !agent && t.lane) { agent = t.lane; agentFrom = 'ticket lane' }
+  }
+  const built = agent ? buildAward({ ...input, agent }) : first
+  if (!built.ok) return bad(`award_vibeulon: ${built.errors.join('; ')}`)
+  const a = built.award
+  const already = !!(await db.boardDocHead.findFirst({ where: { board: 'council', collection: 'records', docId: a.docId }, select: { docId: true } }))
+  const answer = { board: 'council', docId: a.docId, target: a.target, targetFound, mints: a.mints, why: a.why, charge: a.charge,
+    vibeulon: a.vibeulon, holder: a.holder, agent, agentFrom, edges: a.edges, already }
+  if (!wantsLive || already) return ok({ ...answer, dry: true,
+    ...(already ? { note: 'This award is already in the store; nothing new to write.' } : {}) })
+  if (!own) return ok({ ...answer, dry: true, refused: 'A live award is the board owner\'s own: only his own sign-in writes one. This is the dry run.' })
+  if (targetFound === false) return bad(`award_vibeulon: ${a.target} is not in the store, so the award would cite nothing`)
+  const source = authorStamp(who, byOf(args))
+  const writes: SessionDoc[] = [{ collection: 'records', docId: a.docId, mode: 'set', data: a.data }]
+  const result = await sessionWrite(db, writes, false, undefined, undefined, source)
+  const edgeErrors = await edgesAfterWrite(db, writes, result.written, source).catch(() => [])
+  return ok({ ...answer, dry: false, ...result, postedAs: source, ...(edgeErrors.length ? { edgeErrors } : {}) })
+}
+
 async function listTickets(args: Record<string, unknown>): Promise<ToolResult> {
   const lane = typeof args.lane === 'string' && args.lane ? args.lane : undefined
   const state = typeof args.state === 'string' && args.state ? args.state : undefined
@@ -1758,25 +1886,29 @@ async function farmWorldTool(name: string, args: Record<string, unknown>): Promi
   return ok(await loadWorld(db, home.id, playerId))
 }
 
+/** The interactive lanes' tools: chatgpt_* and claude_team_*, each read against its own lane's allowlist. */
 async function chatgptTool(name: string, args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const L = await import('@/lib/work/chatgpt-lane')
   if (name === 'lane_availability') return ok({ board: 'council', ...(await L.laneAvailability(db)) })
+  const lane = L.laneOfTool(name)
+  if (!lane) return bad(`unknown tool: ${name}`)
+  const verb = name.slice(L.LANE_SPECS[lane].toolPrefix.length)
   const fence = {
-    ticketId: String(args.ticketId ?? ''), claimId: String(args.claimId ?? ''),
+    lane, ticketId: String(args.ticketId ?? ''), claimId: String(args.claimId ?? ''),
     fencingToken: typeof args.fencingToken === 'number' ? args.fencingToken : Number.NaN, who,
   }
   const r = await (async () => {
-    if (name === 'chatgpt_claim') return L.claimChatgptWork(db, { who, ticketId: typeof args.ticketId === 'string' ? args.ticketId : undefined,
+    if (verb === 'claim') return L.claimChatgptWork(db, { lane, who, ticketId: typeof args.ticketId === 'string' ? args.ticketId : undefined,
       by: typeof args.by === 'string' ? args.by : undefined })
-    if (name === 'chatgpt_checkpoint') return L.checkpointChatgptWork(db, { ...fence, summary: String(args.summary ?? ''),
+    if (verb === 'checkpoint') return L.checkpointChatgptWork(db, { ...fence, summary: String(args.summary ?? ''),
       revision: typeof args.revision === 'string' ? args.revision : undefined,
       next: typeof args.next === 'string' ? args.next : undefined, private: args.private === true })
-    if (name === 'chatgpt_context') return L.inheritChatgptContext(db, { who, ticketId: String(args.ticketId ?? '') })
-    if (name === 'chatgpt_renew') return L.renewChatgptWork(db, fence)
-    if (name === 'chatgpt_release') return L.releaseChatgptWork(db, { ...fence, reason: typeof args.reason === 'string' ? args.reason : undefined })
-    if (name === 'chatgpt_complete') return L.completeChatgptWork(db, { ...fence,
+    if (verb === 'context') return L.inheritChatgptContext(db, { lane, who, ticketId: String(args.ticketId ?? '') })
+    if (verb === 'renew') return L.renewChatgptWork(db, fence)
+    if (verb === 'release') return L.releaseChatgptWork(db, { ...fence, reason: typeof args.reason === 'string' ? args.reason : undefined })
+    if (verb === 'complete') return L.completeChatgptWork(db, { ...fence,
       evidence: (args.evidence && typeof args.evidence === 'object' ? args.evidence : {}) as {
-        revision?: string; summary?: string; url?: string; commands?: { command: string; exit: number }[] } })
+        revision?: string; summary?: string; url?: string; commands?: { command: string; exit: number }[]; inheritance?: never } })
     return null
   })()
   if (!r) return bad(`unknown tool: ${name}`)
@@ -1964,6 +2096,14 @@ async function putLiveFiles(args: Record<string, unknown>): Promise<ToolResult> 
   const files = Array.isArray(args.files) ? args.files.slice(0, MAX_LIVE_FILES) : []
   if (files.length === 0) return bad('put_live_files needs files: [{path, text} or {path, base64}]')
   const by = byOf(args)
+  // The inheritance gate (inheritance-boundary.ts): a governed game's canonical files publish only when the knowledge
+  // they must inherit is retrieved, bound into these bytes and shown running. Candidate paths stay exploratory.
+  const { gatePublication } = await import('@/lib/work/inheritance-boundary')
+  const gate = await gatePublication(files.map((raw) => {
+    const f = (raw ?? {}) as Record<string, unknown>
+    return { path: typeof f.path === 'string' ? f.path.trim() : '', ...(typeof f.text === 'string' ? { text: f.text } : {}) }
+  }), args.inheritance as never)
+  if (!gate.ok) return bad(gate.error)
   const published: PutResult[] = [], refused: string[] = []
   for (const raw of files) {
     const f = (raw ?? {}) as Record<string, unknown>
@@ -1975,6 +2115,10 @@ async function putLiveFiles(args: Record<string, unknown>): Promise<ToolResult> 
     else if (typeof f.base64 === 'string') bytes = new Uint8Array(Buffer.from(f.base64, 'base64'))
     else { refused.push(`${path}: send text or base64`); continue }
     try { published.push(await putLiveFile(path, bytes, by)) } catch (e) { refused.push(errText(e)) }
+  }
+  if (!refused.length) for (const g of gate.receipts) {
+    try { published.push(await putLiveFile(`${g.game}/inheritance-receipt.json`, new TextEncoder().encode(JSON.stringify(g.receipt, null, 1)), 'inheritance-gate')) }
+    catch (e) { refused.push(errText(e)) }
   }
   // A put whose `by` names a store record (`chatgpt:<record id>`) links the game to that record, so the BAR that built
   // it can be walked to from the game (graph_neighbors live:<game>). A missing link never refuses the put.
@@ -2119,6 +2263,13 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     return ok({ board: 'council', ...r, preflight: preflight({ lane: args.lane, lanes: [args.lane], equivalent, attempts: typeof args.attempts === 'number' ? args.attempts : 0 }, r.lanes) })
   }
   if (name === 'ticket_check') return ticketCheck(args)
+  if (name === 'inheritance_check') {
+    const t = typeof args.ticketId === 'string' ? await db.workTicket.findUnique({ where: { id: args.ticketId }, select: { basis: true } }) : null
+    if (typeof args.ticketId === 'string' && !t) return bad(`No ticket ${args.ticketId}`)
+    const { inheritanceCheck } = await import('@/lib/work/inheritance-boundary')
+    const r = await inheritanceCheck(args, t?.basis ?? null)
+    return 'error' in r ? bad(String(r.error)) : ok(r)
+  }
   if (name === 'read_ticket') return readTicket(args)
   if (name === 'graph_neighbors') {
     if (typeof args.node !== 'string' || !args.node.trim()) return bad('graph_neighbors needs node')
@@ -2145,6 +2296,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     try { return ok(await lookRecordDryRun(db, { limit: typeof args.limit === 'number' ? args.limit : undefined })) }
     catch (e) { return bad(errText(e)) }
   }
+  if (name === 'award_vibeulon') return awardVibeulonTool(args, who)
   if (name === 'bar_charge_dry_run') {
     if (typeof args.root !== 'string' || !args.root.trim()) return bad('bar_charge_dry_run needs root: the strand\'s root record id')
     try {
@@ -2215,6 +2367,8 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'list_sprite_parts' || name === 'read_sprite_part' || name === 'compose_sprite')
     return (await callSpriteTool(name, args)) ?? bad(`unknown tool: ${name}`)
   if (name.startsWith('ledger_')) return (await callLedgerMcpTool(name, args, who.via === 'council-token')) ?? bad(`unknown tool: ${name}`)
+  if (name === 'query_custom_bars' || name === 'create_custom_bar' || name === 'propose_bar_cross_link')
+    return (await callCustomBarMcpTool(name, args, who)) ?? bad(`unknown tool: ${name}`)
   if (name === 'list_assets' || name === 'resolve_asset' || name === 'register_asset' || name === 'instantiate_environment')
     return (await callAssetFoundryTool(name, args, authorStamp(who, byOf(args)))) ?? bad(`unknown tool: ${name}`)
   if (name.startsWith('foundry_file_')) return (await callFoundryFileTool(name, args)) ?? bad(`unknown tool: ${name}`)
@@ -2228,7 +2382,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   }
   if (name === 'put_content') return putContentTool(args)
   if (name === 'post_ticket') return postTicketTool(args, who)
-  if (name === 'lane_availability' || name.startsWith('chatgpt_')) return chatgptTool(name, args, who)
+  if (name === 'lane_availability' || name.startsWith('chatgpt_') || name.startsWith('claude_team_')) return chatgptTool(name, args, who)
   if (name === 'read_live_file') return readLiveFileTool(args)
   if (name === 'resolve_reference') return resolveReferenceTool(args)
   if (name === 'list_live_files') {
@@ -2254,10 +2408,15 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       store: 'bars-engine',
       signedInVia: who.via,
       ...(who.via === 'oauth' ? { player: who.playerId, client: who.clientId, scope: who.scope } : {}),
-      // Lane authority is the allowlist, not the client's own name: an OAuth ChatGPT connector that is not on it reads null.
-      workLane: (await import('@/lib/work/chatgpt-lane')).chatgptLaneGrant(who) ? {
-        lane: 'chatgpt', capabilities: (await import('@/lib/work/chatgpt-lane')).CHATGPT_CAPABILITIES,
-      } : null,
+      // The client's hash is what CHATGPT_LANE_CLIENT_SHA256 / CLAUDE_TEAM_LANE_CLIENT_SHA256 hold, so a session can read the
+      // values that would allowlist it. The client id itself is shown above only to the caller that holds it.
+      ...(who.via === 'oauth' ? { clientSha256: (await import('@/lib/work/chatgpt-lane')).clientSha256(who.clientId) } : {}),
+      // Lane authority is the allowlist, not the client's own name: an OAuth connector that is on no lane's list reads null.
+      workLane: await (async () => {
+        const L = await import('@/lib/work/chatgpt-lane')
+        const grant = (['chatgpt', 'claude-team'] as const).map((l) => L.laneGrant(l, who)).find(Boolean)
+        return grant ? { lane: grant.lane, capabilities: L.CHATGPT_CAPABILITIES } : null
+      })(),
       deployment: process.env.VERCEL_DEPLOYMENT_ID ?? null,
       tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(executionGrant(who) ? BOX_TOOLS : []), ...(kaggleGrant(who) ? KAGGLE_TOOLS : [])].map((t) => t.name),
       protocols: [...MODERN_VERSIONS, ...PROTOCOL_VERSIONS],

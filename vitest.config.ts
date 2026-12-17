@@ -8,6 +8,8 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: [
+      'src/lib/work/__tests__/inheritance-gate.test.ts',
+      'src/lib/work/__tests__/inheritance-boundary.test.ts',
       'src/lib/board/__tests__/foundry-artifact-registration-001b.test.ts',
       'src/lib/board/__tests__/foundry-authority-transaction-001a.test.ts',
       'src/lib/board/__tests__/foundry-authority-001b-routes.test.ts',
@@ -113,6 +115,7 @@ export default defineConfig({
       'src/lib/work/__tests__/chat-ticket.test.ts',
       'src/lib/board/support/__tests__/answer.test.ts',
       'src/lib/mcp/__tests__/foundry-tools.test.ts',
+      'src/lib/mcp/__tests__/custom-bars.test.ts',
       'src/lib/book-quests/__tests__/appendix-b.test.ts',
       'src/lib/book-quests/__tests__/translate.test.ts',
       'src/lib/book-quests/__tests__/giver-cards.test.ts',
@@ -124,6 +127,7 @@ export default defineConfig({
       'src/lib/cred/__tests__/mint.test.ts',
       'src/lib/board/__tests__/edges.test.ts',
       'src/lib/board/__tests__/charge.test.ts',
+      'src/lib/board/__tests__/award.test.ts',
       'src/lib/board/__tests__/look-lineage.test.ts',
       'src/lib/board/__tests__/look-records.test.ts',
       'src/lib/work/__tests__/contract.test.ts',
@@ -180,6 +184,7 @@ export default defineConfig({
       'src/lib/board/__tests__/pipeline.test.ts',
       'src/lib/board/__tests__/handover.test.ts',
       'src/app/api/mcp/__tests__/route.test.ts',
+      'src/app/api/mcp/__tests__/award.test.ts',
       'src/app/api/mcp/__tests__/reference-ids.test.ts',
       'src/app/api/mcp/__tests__/modern.test.ts',
       'src/app/api/mcp/__tests__/reads.test.ts',
