@@ -20,7 +20,7 @@ const answer = {
   board: 'council',
   collection: 'questions',
   docId: 'dl-backtest-gap',
-  data: { choice: 'rerun', savedAt: '2026-11-10T19:00:00.000Z' },
+  data: { choice: 'rerun', savedAt: '2026-11-10T19:00:00.000Z', via: 'chat:test' },
 }
 
 function request(body: unknown, authorization?: string) {
@@ -62,9 +62,44 @@ describe('POST /api/board/saves with Council menu token', () => {
     expect(work.wakePickupAfter).toHaveBeenCalled()
   })
 
+  it('saves a chat choice and steer note with the chat source', async () => {
+    const chat = {
+      ...answer,
+      data: { choice: 'wait', steer: 'Wait for the gate', savedAt: answer.data.savedAt, via: 'chat:freebuff' },
+    }
+    const response = await POST(request(chat, `Bearer ${TOKEN}`))
+    expect(response.status).toBe(200)
+    expect(dbMock.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ data: chat.data }),
+    }))
+    expect(work.ticketFromSave).toHaveBeenCalledWith(expect.anything(), 'council', 'questions', chat.docId, chat.data)
+  })
+
+  it('saves a steer-only chat answer', async () => {
+    const chat = {
+      ...answer,
+      data: { steer: 'Wait for the gate', savedAt: answer.data.savedAt, via: 'chat' },
+    }
+    const response = await POST(request(chat, `Bearer ${TOKEN}`))
+    expect(response.status).toBe(200)
+    expect(dbMock.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ data: chat.data }),
+    }))
+  })
+
   it('rejects a missing or wrong token', async () => {
     expect((await POST(request(answer))).status).toBe(401)
     expect((await POST(request(answer, 'Bearer wrong-token'))).status).toBe(401)
+    expect(dbMock.create).not.toHaveBeenCalled()
+  })
+
+  it('rejects a save with no chat source or a non-chat source', async () => {
+    const attempts = [
+      { ...answer, data: { choice: 'rerun', savedAt: answer.data.savedAt } },
+      { ...answer, data: { ...answer.data, via: 'board-look-link' } },
+      { ...answer, data: { ...answer.data, via: 'claude-look-card' } },
+    ]
+    for (const attempt of attempts) expect((await POST(request(attempt, `Bearer ${TOKEN}`))).status).toBe(403)
     expect(dbMock.create).not.toHaveBeenCalled()
   })
 
@@ -89,7 +124,8 @@ describe('POST /api/board/saves with Council menu token', () => {
       { ...answer, board: 'nonprofit' },
       { ...answer, collection: 'positions', data: { status: 'stands', savedAt: answer.data.savedAt } },
       { ...answer, collection: 'questions', mode: 'update' },
-      { ...answer, data: { ...answer.data, steer: 'extra field' } },
+      { ...answer, data: { ...answer.data, deferred: true } },
+      { ...answer, data: { ...answer.data, choices: ['rerun'] } },
     ]
     for (const attempt of attempts) expect((await POST(request(attempt, `Bearer ${TOKEN}`))).status).toBe(403)
     expect(dbMock.create).not.toHaveBeenCalled()
