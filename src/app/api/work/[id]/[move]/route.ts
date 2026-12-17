@@ -33,7 +33,7 @@ const MOVES = new Set(['heartbeat', 'done', 'release', 'failed', 'unhold', 'retr
 /** The moves the board owner signs himself: the three doors a held or failed ticket waits behind. */
 const OWNER_MOVES = new Set(['unhold', 'close', 'retry'])
 /** The name of the review that justifies a retry: a path or a link, no spaces. */
-const AAR = /^[A-Za-z0-9._:\\/-]{3,300}$/
+const AAR = /^[A-Za-z0-9._:\/-]{3,300}$/
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string; move: string }> }) {
   const { id, move } = await params
@@ -71,8 +71,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
   const look = typeof b.look === 'string' && /^[A-Za-z0-9._:-]{1,120}$/.test(b.look) ? b.look : null
   // Picture work ends in a look row Wendell can see (2026-11-21: DeepAI closed four tickets and posted no look because
-  // none asked for one). A picture ticket is done with `look` (the board row id of the look you posted) or a result that says `no look:` and why.
-  if (move === 'done' && !look && ticketKind(t.title, t.brief) === 'picture' && !/\\bno look:/i.test(result ?? '')) {
+  // none asked for one). A picture ticket is done with `look` (the board row id) or a result that says `no look:` and why.
+  if (move === 'done' && !look && ticketKind(t.title, t.brief) === 'picture' && !/\bno look:/i.test(result ?? '')) {
     return NextResponse.json({ error: 'a picture ticket is done with look (the board row id of the look you posted), or a result saying "no look: <why>"' }, { status: 400 })
   }
   // A ticket that pins inheritance is done only through the gate, on this lane path as on chatgpt_complete.
