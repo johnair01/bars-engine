@@ -115,6 +115,7 @@ export default defineConfig({
       'src/lib/work/__tests__/chat-ticket.test.ts',
       'src/lib/board/support/__tests__/answer.test.ts',
       'src/lib/mcp/__tests__/foundry-tools.test.ts',
+      'src/lib/mcp/__tests__/custom-bars.test.ts',
       'src/lib/book-quests/__tests__/appendix-b.test.ts',
       'src/lib/book-quests/__tests__/translate.test.ts',
       'src/lib/book-quests/__tests__/giver-cards.test.ts',
