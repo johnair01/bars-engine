@@ -12,10 +12,11 @@ on:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    # Inherit runner-local PostgreSQL 16 (no Docker Hub dependency).
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      # prisma validate requires DATABASE_URL; does not need a running Postgres
+      # Disposable runner-local PostgreSQL; never production.
       DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci?schema=public
     steps:
       - uses: actions/checkout@v4
@@ -25,8 +26,24 @@ jobs:
           node-version: '22'
           cache: npm
 
+      - name: Start disposable runner-local PostgreSQL 16
+        run: |
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -c "CREATE ROLE ci LOGIN PASSWORD 'ci'" -c 'CREATE DATABASE ci OWNER ci'
+          version=$(psql 'postgresql://ci:ci@127.0.0.1:5432/ci' -XAt -v ON_ERROR_STOP=1 -c 'SHOW server_version_num')
+          test "$((version / 10000))" -eq 16
+
       - name: Install
         run: npm ci
+
+      - name: Commons native account qualification
+        env:
+          BARS_COMMONS_DB_TEST: '1'
+        run: |
+          set -o pipefail
+          npx prisma generate
+          npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script | psql 'postgresql://ci:ci@127.0.0.1:5432/ci' -v ON_ERROR_STOP=1 -q
+          npx vitest run src/lib/commons/account-context.test.ts src/lib/commons/account-context.postgres.test.ts
 
       - name: Check (generate + verify + lint + tsc)
         run: npm run check
