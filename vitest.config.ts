@@ -8,6 +8,9 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: [
+      'src/lib/commons/account-context.test.ts',
+      'src/lib/commons/account-context.postgres.test.ts',
+      'src/lib/board/world-registry.test.ts',
       'src/lib/work/__tests__/inheritance-gate.test.ts',
       'src/lib/work/__tests__/inheritance-boundary.test.ts',
       'src/lib/board/__tests__/foundry-artifact-registration-001b.test.ts',
