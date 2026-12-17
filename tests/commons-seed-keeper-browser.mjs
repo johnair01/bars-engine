@@ -45,6 +45,9 @@ async function read(page){
   return (await r.json()).exhibits.find(e=>e.questId===questId)
 }
 async function plant(surface,line){
+  // Wait for the authenticated encounter to hydrate (and guide order to settle)
+  // before typing into the controlled React field, including in the iframe.
+  await surface.getByText('Plant a BAR, then offer it to the Seed Keeper.',{exact:true}).waitFor()
   await surface.getByPlaceholder('Something I keep putting off…').fill(line)
   await surface.getByRole('button',{name:'Capture it',exact:true}).click()
   await surface.getByRole('button',{name:/^Plant “/}).click()
