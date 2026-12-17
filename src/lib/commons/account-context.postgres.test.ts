@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { readCommonsAccountContext } from './account-context'
+import { newTestAccount } from '../wa/test-accounts'
 
 // Run only in a specifically opted-in, empty disposable runner-local database.
 describe.skipIf(process.env.BARS_COMMONS_DB_TEST !== '1')('Commons account inheritance on PostgreSQL', () => {
@@ -14,6 +15,9 @@ describe.skipIf(process.env.BARS_COMMONS_DB_TEST !== '1')('Commons account inher
     const a = new PrismaClient(), b = new PrismaClient()
     const tag = randomUUID()
     const ids = ['a','b'].map(x => tag+'-'+x)
+    const accounts = ids.map(() => newTestAccount())
+    const accountIds = ids.map(id => id+'-account')
+    const inviteIds = ids.map(id => id+'-invite')
     const worlds = ['root','friend','ally','a-world','b-world'].map(x => tag+'-'+x)
     const adventures = ['shared','a-story','b-story'].map(x => tag+'-'+x)
     const campaignIds = ['live','draft','suspended'].map(x=>tag+'-'+x)
@@ -21,9 +25,10 @@ describe.skipIf(process.env.BARS_COMMONS_DB_TEST !== '1')('Commons account inher
       if (await a.instance.count({where:{slug:{in:['commons-village','friendcraft','allyship']}}})) {
         throw new Error('Fixture requires absent Commons and game slugs')
       }
-      await a.invite.create({data:{id:tag,token:tag}})
-      await a.player.createMany({data:ids.map(id=>({
-        id,name:'Synthetic Commons player',contactType:'email',contactValue:id+'@example.invalid',inviteId:tag,
+      await a.account.createMany({data:accounts.map((account,i)=>({id:accountIds[i],email:account.email}))})
+      await a.invite.createMany({data:accounts.map((account,i)=>({id:inviteIds[i],token:account.inviteToken}))})
+      await a.player.createMany({data:ids.map((id,i)=>({
+        id,accountId:accountIds[i],name:accounts[i].name,contactType:'email',contactValue:accounts[i].email,inviteId:inviteIds[i],
       }))})
       await a.adventure.createMany({data:adventures.map(id=>({id,slug:id,title:'Synthetic story'}))})
       await a.instance.createMany({data:[
@@ -52,8 +57,11 @@ describe.skipIf(process.env.BARS_COMMONS_DB_TEST !== '1')('Commons account inher
         {playerId:ids[1],adventureId:adventures[2],currentNodeId:'b-personal',stateData:'private-b'},
         {playerId:ids[0],adventureId:adventures[2],currentNodeId:'stale-cross-copy',stateData:'private-a'},
       ]})
-      const one=await readCommonsAccountContext(a,ids[0])
-      const two=await readCommonsAccountContext(b,ids[1])
+      const playerA=await a.player.findFirstOrThrow({where:{accountId:accountIds[0]},select:{id:true}})
+      const playerB=await b.player.findFirstOrThrow({where:{accountId:accountIds[1]},select:{id:true}})
+      expect([playerA.id,playerB.id]).toEqual(ids)
+      const one=await readCommonsAccountContext(a,playerA.id)
+      const two=await readCommonsAccountContext(b,playerB.id)
       expect(one.source.instanceId).toBe(worlds[0])
       expect(two.source).toEqual(one.source)
       expect(one.campaigns.map(c=>[c.id,c.enrolled])).toEqual([[campaignIds[0],true]])
@@ -80,7 +88,10 @@ describe.skipIf(process.env.BARS_COMMONS_DB_TEST !== '1')('Commons account inher
       await a.instance.deleteMany({where:{id:{in:worlds}}})
       await a.adventure.deleteMany({where:{id:{in:adventures}}})
       await a.player.deleteMany({where:{id:{in:ids}}})
-      await a.invite.deleteMany({where:{id:tag}})
+      await a.invite.deleteMany({where:{id:{in:inviteIds}}})
+      await a.account.deleteMany({where:{id:{in:accountIds}}})
+      expect(await a.account.count({where:{id:{in:accountIds}}})).toBe(0)
+      expect(await a.player.count({where:{id:{in:ids}}})).toBe(0)
       await Promise.all([a.$disconnect(),b.$disconnect()])
     }
   }, 30_000)
