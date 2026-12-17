@@ -6,7 +6,9 @@ import { createHmac, randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { PrismaClient } from '@prisma/client'
 
-const base='http://127.0.0.1:3100'
+// Next.js canonicalizes the local request origin to localhost in signed login URLs.
+// Keep all browser and fetch traffic on that exact origin; DB stays on IPv4.
+const base='http://localhost:3100'
 const dbUrl=new URL(process.env.DATABASE_URL || '')
 assert.equal(process.env.BARS_COMMONS_BROWSER_TEST,'1')
 assert.equal(dbUrl.hostname,'127.0.0.1')
