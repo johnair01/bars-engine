@@ -66,11 +66,11 @@ async function fixtureWorld(page){
 async function fixtureKeepsake(page, reflectionId){
   await page.route('**/live/commons-shared-foundation-001/candidate/keepsake-008.html?native=1',route=>route.fulfill({
     status:200,contentType:'text/html',headers:{'Content-Security-Policy':'sandbox allow-scripts'},
-    body:'<button id="open">Tend a seed</button><script>document.getElementById("open").onclick=()=>parent.postMessage({commons:1,op:"seed-garden"},location.origin)</script>'
+    body:'<button id="open" disabled>Tend a seed</button><script>const b=document.getElementById("open");b.onclick=()=>parent.postMessage({commons:1,op:"seed-garden"},location.origin);b.disabled=false</script>'
   }))
   await page.route('**/live/seed-keeper-garden-of-ideas-001/candidate/encounter.html?*',route=>route.fulfill({
     status:200,contentType:'text/html',headers:{'Content-Security-Policy':'sandbox allow-scripts'},
-    body:'<button id="keep">Keep in my account</button><script>document.getElementById("keep").onclick=()=>parent.postMessage({kind:"garden-008-view",action:"request-native-keep",payload:{reflectionId:'+JSON.stringify(reflectionId)+',title:"Disposable keepsake",reflection:"Synthetic discovery"}},location.origin)</script>'
+    body:'<button id="keep" disabled>Keep in my account</button><script>const b=document.getElementById("keep");b.onclick=()=>{b.dataset.sent="true";parent.postMessage({kind:"garden-008-view",action:"request-native-keep",payload:{reflectionId:'+JSON.stringify(reflectionId)+',title:"Disposable keepsake",reflection:"Synthetic discovery"}},location.origin)};b.disabled=false</script>'
   }))
 }
 try {
@@ -116,6 +116,7 @@ try {
   await candidateWorld.getByRole('button',{name:'Tend a seed'}).click()
   const candidateGarden=a3.frameLocator('iframe[title="Garden guide"]')
   await candidateGarden.getByRole('button',{name:'Keep in my account'}).click()
+  assert.equal(await candidateGarden.getByRole('button',{name:'Keep in my account'}).getAttribute('data-sent'),'true','opaque fixture actually dispatched consent request')
   await a3.getByRole('button',{name:'Not now',exact:true}).click()
   assert.equal(await db.customBar.count({where:{creatorId:A.playerId,title:'Disposable keepsake'}}),0)
   for(let n=0;n<2;n++){
