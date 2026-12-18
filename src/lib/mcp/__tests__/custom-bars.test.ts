@@ -330,6 +330,18 @@ describe('custom-bars MCP tools & strict provenance contract', () => {
     expect(found?.isError).toBe(false)
   })
 
+  it('signs the lane from the connector host when no agent is given, and query finds it by that lane', async () => {
+    const res = await callCustomBarMcpTool(
+      'create_custom_bar',
+      { id: 'lane-fallback-stamp-test', title: 'Lane fallback', description: 'No agent argument given.', provenance: { source: 'test' } },
+      { via: 'oauth', playerId: 'test-admin', clientId: 'https://claude.ai/oauth/x', scope: 'council' },
+    )
+    expect(res?.isError).toBe(false)
+    const stored = mockState.bars.find((b) => b.id === 'lane-fallback-stamp-test')!
+    expect(String(stored.strandMetadata)).toContain('mcp:oauth:test-admin@claude.ai by claude')
+  })
+
+
   it('gives an agent-made BAR one colorless vibeulon and a hand-made BAR none (NPG-12)', async () => {
     const agentRes = await callCustomBarMcpTool(
       'create_custom_bar',
