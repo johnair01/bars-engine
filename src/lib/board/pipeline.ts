@@ -11,6 +11,7 @@
  * predates a check the loop now runs. A check's sentence is his, quoted from the loop, never rewritten.
  */
 import { manifest, readText } from './content-store'
+import { verifyConformance } from './conformance'
 import {
   ATLAS, atlasEntries, findAtlas, pushedFrom, readPart, readRevision, REVISION, sealOf, type PartRead, type Revision, type Seal,
 } from './ontology-seal'
@@ -631,6 +632,19 @@ export async function verifyRound(strand: string, round: string): Promise<Verdic
       registry: rec.registry ?? null,
       reason: `${receiptPath} says the round is held but names no failing check; run ${run} again`,
     })
+
+  // A box conformance receipt beside the judge receipt, when the round has one, must verify and clear every rule.
+  const conf = await readText(`${folder}/conformance.json`)
+  if (conf) {
+    const c = verifyConformance(conf, process.env.BOX_RECEIPT_KEY)
+    if (!c.ok)
+      return verdict({
+        ok: false,
+        registry: rec.registry ?? null,
+        reason: c.reasons.join('; '),
+        refused: c.failing.map((f) => ({ id: `conformance:${f.kind}:${f.key}`, note: f.status, sentence: `"${f.status}"`, detail: f.detail })),
+      })
+  }
 
   return verdict({ ok: true, judge: rec.line ?? null, registry: rec.registry ?? null })
 }

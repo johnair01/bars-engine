@@ -10,6 +10,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { contractGaps, contractOf, type ContractField } from './contract'
 import { ticketKind } from './lanes'
+import { contextFinding } from './claude-context'
 import { writeEdges } from '@/lib/board/edges-write'
 import { nodeId, prNode, type Edge } from '@/lib/board/edges'
 
@@ -37,7 +38,8 @@ export interface ShadowEntry {
   /** True when a switched-on gate would have refused this move. */
   wouldRefuse: boolean
 }
-export interface Shadow { claim?: ShadowEntry; done?: ShadowEntry; cites?: string[]; builtBy?: string[] }
+export interface ContextEntry { at: string; receipts: number; cited: string[]; matched: string[]; ok: boolean; wouldRefuse: boolean }
+export interface Shadow { claim?: ShadowEntry; done?: ShadowEntry; cites?: string[]; builtBy?: string[]; context?: ContextEntry }
 
 const ID = /^[A-Za-z0-9._:\/#@-]{1,200}$/
 /** A list of ids from a list or a comma string: trimmed, shaped like an id, no repeats, at most 50. */
@@ -98,16 +100,19 @@ export async function recordClaimShadow(db: Db, t: T, now = new Date()) {
 }
 
 /** Record a done move's gaps and write its `cites` and `built_by` edges. Never throws and never refuses. */
-export async function recordDoneShadow(db: Db, t: T, body: { cites?: unknown; built_by?: unknown }, now = new Date()) {
+export async function recordDoneShadow(db: Db, t: T, body: { cites?: unknown; built_by?: unknown; context?: unknown }, now = new Date()) {
   try {
+    // Every ticket, not only game work: a done move is checked for the context receipt the server wrote (claude-context.ts).
+    const ctx = contextFinding(t.basis, cleanIds(body.context))
+    const context: ContextEntry = { at: now.toISOString(), receipts: ctx.receipts, cited: ctx.cited, matched: ctx.matched, ok: ctx.ok, wouldRefuse: !ctx.ok }
     const cites = cleanIds(body.cites), builtBy = cleanIds(body.built_by)
     const f = doneFinding(t, cites, now)
     if (cites.length || builtBy.length) await writeEdges(db, shadowEdges(t.id, cites, builtBy), 'ticket')
-    if (f) await save(db, t, { done: f, ...(cites.length ? { cites } : {}), ...(builtBy.length ? { builtBy } : {}) })
+    await save(db, t, { context, ...(f ? { done: f } : {}), ...(cites.length ? { cites } : {}), ...(builtBy.length ? { builtBy } : {}) })
   } catch { /* a shadow check never stops work */ }
 }
 
-export interface ShadowCount { lane: string; claims: number; claimsWouldRefuse: number; dones: number; donesWouldRefuse: number; noCites: number }
+export interface ShadowCount { lane: string; claims: number; claimsWouldRefuse: number; dones: number; donesWouldRefuse: number; noCites: number; noContext: number }
 
 /** Pure: would-refuse counts per lane from tickets' stored shadows, for entries at or after `since`. */
 export function tallyShadow(rows: { lane: string; basis: unknown }[], since: Date): ShadowCount[] {
@@ -115,13 +120,14 @@ export function tallyShadow(rows: { lane: string; basis: unknown }[], since: Dat
   for (const r of rows) {
     const s = ((r.basis ?? {}) as { shadow?: Shadow }).shadow
     if (!s) continue
-    const c = by.get(r.lane) ?? { lane: r.lane, claims: 0, claimsWouldRefuse: 0, dones: 0, donesWouldRefuse: 0, noCites: 0 }
+    const c = by.get(r.lane) ?? { lane: r.lane, claims: 0, claimsWouldRefuse: 0, dones: 0, donesWouldRefuse: 0, noCites: 0, noContext: 0 }
     if (s.claim && new Date(s.claim.at) >= since) { c.claims++; if (s.claim.wouldRefuse) c.claimsWouldRefuse++ }
     if (s.done && new Date(s.done.at) >= since) {
       c.dones++
       if (s.done.wouldRefuse) c.donesWouldRefuse++
       if (s.done.noCites) c.noCites++
     }
+    if (s.context && new Date(s.context.at) >= since && !s.context.ok) c.noContext++
     by.set(r.lane, c)
   }
   return [...by.values()].sort((a, b) => a.lane.localeCompare(b.lane))
