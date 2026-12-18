@@ -172,6 +172,9 @@ const head = git('rev-parse', 'HEAD')
 const branchRaw = git('rev-parse', '--abbrev-ref', 'HEAD')
 const branch = branchRaw.startsWith('!') ? null : branchRaw
 const dirty = git('status', '--porcelain', '--untracked-files=no') !== ''
+// A manifest may name HEAD, so a registered run of one commit verifies whatever the caller checked out. The receipt
+// still names the sha it resolved, and a manifest that names another commit still refuses.
+const subject = manifest.commit === 'HEAD' ? head : manifest.commit
 
 /* ── isolation: the local database rule and the loopback base URL ─────────────────────────────────────────────────── */
 
@@ -193,7 +196,7 @@ const isolation = {
 
 const refusals = []
 if (head.startsWith('!')) refusals.push(`this is not a git checkout (${head.slice(1)})`)
-else if (head !== manifest.commit) refusals.push(`HEAD is ${head.slice(0, 12)}, the manifest names ${manifest.commit.slice(0, 12)}; check out the commit it verifies, or move the manifest to the new head`)
+else if (head !== subject) refusals.push(`HEAD is ${head.slice(0, 12)}, the manifest names ${subject.slice(0, 12)}; check out the commit it verifies, or move the manifest to the new head`)
 if (dirty && !flag('allow-dirty')) refusals.push('the tree has uncommitted changes and a receipt names a commit; commit them, or pass --allow-dirty for a deliberate pre-commit run')
 if (databaseLocal === false) refusals.push(`DATABASE_URL points at ${hostOf(databaseUrl)}, which is not a local database (scripts/local/dev.sh provides one)`)
 if (!base) refusals.push('no base URL: start the app with scripts/local/dev.sh dev so .local-dev/url is written, or pass --base')
