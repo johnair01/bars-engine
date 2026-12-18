@@ -37,6 +37,7 @@ import { getContract, listApplicableMoves, getFixture } from '@/lib/cultivation/
 import { createHash } from 'node:crypto'
 import { type SessionDoc } from '@/lib/board/session-write'
 import { readAlignment, storeLookup } from '@/lib/board/bar-alignment'
+import { sessionWrite } from '@/lib/board/session-write'
 import { sessionWriteGoverned } from '@/lib/board/session-write-governed'
 import { closeTicket, steerTicket } from '@/lib/work/queue'
 import { postChatTicket } from '@/lib/work/chat-ticket'
@@ -1944,7 +1945,7 @@ async function awardVibeulonTool(args: Record<string, unknown>, who: Principal):
   if (targetFound === false) return bad(`award_vibeulon: ${a.target} is not in the store, so the award would cite nothing`)
   const source = authorStamp(who, byOf(args))
   const writes: SessionDoc[] = [{ collection: 'records', docId: a.docId, mode: 'set', data: a.data }]
-  const result = await sessionWriteGoverned(db, writes, false, undefined, undefined, source)
+  const result = await sessionWrite(db, writes, false, undefined, undefined, source)
   const edgeErrors = await edgesAfterWrite(db, writes, result.written, source).catch(() => [])
   return ok({ ...answer, dry: false, ...result, postedAs: source, ...(edgeErrors.length ? { edgeErrors } : {}) })
 }
@@ -1961,7 +1962,7 @@ async function logMoveTool(args: Record<string, unknown>, who: Principal): Promi
   if (args.dry !== false || already) return ok({ ...answer, dry: true, ...(already ? { note: 'This move is already logged.' } : {}) })
   const source = authorStamp(who, byOf(args))
   const writes: SessionDoc[] = [{ collection: 'records', docId: built.docId, mode: 'set', data: built.data }]
-  const result = await sessionWriteGoverned(db, writes, false, undefined, undefined, source)
+  const result = await sessionWrite(db, writes, false, undefined, undefined, source)
   const edgeErrors = await edgesAfterWrite(db, writes, result.written, source).catch(() => [])
   const head = await db.boardDocHead.findFirst({ where: { board: 'council', collection: 'records', docId: built.docId }, select: { docId: true } })
   return ok({ ...answer, dry: false, ...result, readBack: !!head, postedAs: source, ...(edgeErrors.length ? { edgeErrors } : {}) })
