@@ -506,7 +506,21 @@ export interface InheritedContext {
   inheritance: unknown
   withheld: number
   note: string
+  /** Where this lane files its work evidence: a record, never a causes row. */
+  filing: string
 }
+
+/**
+ * How the lane files work evidence. Causes to name is retired (council records/2026-12-14-causes-routes): from
+ * 2026-12-21 00:00 UTC the MCP board gate refuses a new causes row and bars-engine refuses one without an ontology
+ * kind. Evidence is a record in the store, written with post_board_docs (collection `records`); no new capability is
+ * needed, since the lane already holds the council scope that tool needs.
+ */
+export const CHATGPT_FILING_NOTE =
+  'File work evidence (a Heaven architecture pass, a research note, a concept-art receipt) as a record: post_board_docs '
+  + 'with collection "records" and a docId such as <strand>-<ticket>-evidence. Never post it as a kind "causes" row; '
+  + 'causes rows are refused from 2026-12-21 00:00 UTC. Questions for Wendell stay board rows (post_rows) and carry eye, '
+  + 'ontology and strand. Pass the record id to chatgpt_complete.'
 
 /**
  * The context a successor conversation reads before it claims: the durable checkpoints, the last receipt and the
@@ -532,7 +546,7 @@ export async function inheritChatgptContext(db: Db, input: { lane?: InteractiveL
     contract, lacks: contractGaps(contract),
     dependencies: (t.basis as { manifest?: unknown } | null)?.manifest ?? null,
     inheritance: (t.basis as { inheritance?: unknown } | null)?.inheritance ?? null,
-    withheld,
+    withheld, filing: CHATGPT_FILING_NOTE,
     note: s ? `Claim ${s.claimId} at fence ${s.fencingToken}; ${mine.length} checkpoint(s) visible, ${withheld} private to another principal.`
       : 'No lane claim has run on this ticket yet.',
   }
