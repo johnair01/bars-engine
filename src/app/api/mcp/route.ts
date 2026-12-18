@@ -48,6 +48,7 @@ import { chargeDryRun, chargeOfNode, lookRecordDryRun } from '@/lib/board/charge
 import { agentOfSource, buildAward } from '@/lib/board/award'
 import { boardOwnerId } from '@/lib/board/owner'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
+import { readWorldRegistry, changeWorldRegistry } from '@/lib/board/world-registry'
 import { findDocs, findDocsPage, findResearch, headsAudit, latestDoc, latestSource, listResearchFiles, listResearchReferences } from '@/lib/board/store'
 import type { DocMatch } from '@/lib/board/find-docs'
 import { FoundryInputError, MAX_FOUNDRY_SOURCE_BYTES, MODEL_TYPE, publishFoundryEvidence, verifiedReference }
@@ -152,6 +153,8 @@ const BOX_TOOLS = [
 ]
 
 const TOOLS = [
+  { name: 'world_registry_read', title: 'Read the current Calrunia place registry', description: 'Read the authoritative place inventory, current revision and YAML projection for canonical design checks.', inputSchema: { type: 'object', properties: {}, additionalProperties: false }, annotations: { readOnlyHint: true, openWorldHint: false } },
+  { name: 'world_registry_change', title: 'Administer Calrunia places', description: 'Active global OAuth administrators only. Upsert a place or restore an earlier revision, with the current expectedRevision and reason. Dry run changes nothing. No ontology rules are editable here.', inputSchema: { type: 'object', properties: { operation: { type: 'string', enum: ['upsert','restore'] }, expectedRevision: { type: 'string' }, revision: { type: 'string' }, reason: { type: 'string' }, dry: { type: 'boolean' }, place: { type: 'object', properties: { id: { type: 'string' }, is: { type: 'string' }, family: { type: 'string' }, code: { type: 'string' }, shared: { anyOf: [{type:'boolean'},{type:'string'}] }, rulings: { type: 'array', items: {type:'string'} } }, required: ['id','is','family','code','shared'], additionalProperties: false } }, required: ['operation','expectedRevision','reason'], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false } },
   {
     name: 'post_rows',
     title: 'Post Council Board rows',
@@ -2371,6 +2374,12 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name.startsWith('foundry_file_')) return (await callFoundryFileTool(name, args)) ?? bad(`unknown tool: ${name}`)
   if (name.startsWith('greybox_')) return (await callFoundryTool(name, args)) ?? bad(`unknown tool: ${name}`)
   if (name === 'put_live_files') return putLiveFiles(args)
+  if (name === 'world_registry_read') {
+    try { return ok(await readWorldRegistry(db)) } catch (e) { return bad(errText(e)) }
+  }
+  if (name === 'world_registry_change') {
+    try { return ok(await changeWorldRegistry(db, who, args)) } catch (e) { return bad(errText(e)) }
+  }
   if (name === 'put_content') return putContentTool(args)
   if (name === 'post_ticket') return postTicketTool(args, who)
   if (name === 'lane_availability' || name.startsWith('chatgpt_') || name.startsWith('claude_team_')) return chatgptTool(name, args, who)

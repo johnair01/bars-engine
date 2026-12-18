@@ -18,6 +18,7 @@ import {
 } from '@/lib/creator-scene-grid-deck/polarities'
 import { persistPlayerFeedbackToBacklog } from '@/lib/feedback/persist-player-feedback-to-backlog'
 import { markCoins, withCoinIds } from '@/lib/economy/coin-marks'
+import { CommonsProofError, requireSeedKeeperProof, SEED_KEEPER_PROOF, withCommonsPrincipal, hasCommonsPrincipal } from '@/lib/commons/seed-keeper-proof'
 
 /**
  * Checks the status of a specific quest for the current player.
@@ -80,7 +81,7 @@ export async function completeQuest(questId: string, inputs: any, context?: Ques
         if (!player) return { error: 'Not logged in' }
 
         console.log(`[QuestEngine] Completing quest ${questId} for player ${player.id}`)
-        return await completeQuestForPlayer(player.id, questId, inputs, context, options)
+        return await withCommonsPrincipal(player.id, () => completeQuestForPlayer(player.id, questId, inputs, context, options))
     } catch (err: any) {
         console.error(`[QuestEngine] Fatal error in completeQuest:`, err)
         return { error: err.message || 'A technical error occurred while completing the quest.' }
@@ -158,6 +159,23 @@ export async function completeQuestForPlayer(
         }
     }
 
+    // Shared Commons exhibit completions are one-shot across all entry surfaces.
+    // Policy is read from the stored quest, never from a client-supplied completion context.
+    const isSharedExhibit = quest.questSource === 'commons_exhibit'
+    if (isSharedExhibit && !hasCommonsPrincipal(playerId)) {
+        return { error: 'Use the authenticated Commons exhibit channel.' }
+    }
+    if (isSharedExhibit && (isBounty || isStoryClockQuest || isPersonalIChingQuest ||
+        (quest.hexagramId && quest.periodGenerated) || questId === 'system-feedback' ||
+        context?.packId || context?.threadId)) {
+        return { error: 'Shared exhibit completion requires a standalone, non-repeatable quest.' }
+    }
+
+    if (isSharedExhibit && (!quest.isSystem || quest.successCondition !== SEED_KEEPER_PROOF || quest.status !== 'active' ||
+        quest.completionEffects || quest.grantsMoveId || quest.isKeyUnblocker || context?.instanceId || context?.kotterStage != null)) {
+        return { error: 'This shared exhibit has no qualified standalone completion binding.' }
+    }
+
     // CHECK FOR STORY CLOCK BONUS
     let bonusMultiplier = 1
     let isFirstCompleter = false
@@ -183,6 +201,11 @@ export async function completeQuestForPlayer(
 
     // MARK QUEST AS COMPLETE AND GRANT REWARDS IN TRANSACTION
     const result = await db.$transaction(async (tx) => {
+        // Inherit the WA quest-payout transaction lock: serialize the read and every
+        // reward/effect for the same player and quest, regardless of entry surface.
+        if (isSharedExhibit) {
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`commons_exhibit:${questId}:${playerId}`}))`
+        }
         // CHECK IF ALREADY COMPLETED (for reward bypass)
         const existingCompletion = await tx.playerQuest.findUnique({
             where: {
@@ -192,6 +215,20 @@ export async function completeQuestForPlayer(
 
         const isRepeat = existingCompletion?.status === 'completed'
         const isOnboarding = quest.type === 'onboarding'
+        if (isSharedExhibit && isRepeat) {
+            // Preserve the original receipt; do not repeat player or creator rewards,
+            // completion effects, or downstream hooks.
+            return { success: true, reward: 0, isFirstCompleter: false, bonusApplied: false, threadType: null, duplicate: true }
+        }
+
+        if (isSharedExhibit) {
+            if (!existingCompletion || !['assigned', 'active'].includes(existingCompletion.status)) {
+                throw new CommonsProofError('This exhibit is not assigned to your account.')
+            }
+            const barId = await requireSeedKeeperProof(tx, playerId, existingCompletion.assignedAt, inputs?.barId)
+            // Store only the native proof reference, not client-authored text or charge.
+            inputs = { barId }
+        }
 
         const playerQuest = await tx.playerQuest.upsert({
             where: {
@@ -216,7 +253,7 @@ export async function completeQuestForPlayer(
         })
 
         // GRANT VIBEULONS with bonus (BYPASS IF REPEAT ONBOARDING)
-        const baseReward = quest.reward || 1
+        const baseReward = isSharedExhibit ? quest.reward : (quest.reward || 1)
         let finalReward = Math.floor(baseReward * bonusMultiplier)
 
         if (isOnboarding && isRepeat) {
@@ -425,11 +462,15 @@ export async function completeQuestForPlayer(
             reward: finalReward,
             isFirstCompleter,
             bonusApplied: bonusMultiplier > 1,
-            threadType
+            threadType,
+            duplicate: false
         }
     }, {
-        timeout: 10000 // Increase timeout to 10s for intensive operations
+        timeout: 10000, // Increase timeout to 10s for intensive operations
+        ...(isSharedExhibit ? { isolationLevel: 'ReadCommitted' as const } : {})
     })
+
+    if (result.duplicate || isSharedExhibit) return result
 
     // Share Your Signal → durable BacklogItem (+ best-effort JSONL for local triage)
     if (result && !('error' in result) && questId === 'system-feedback') {
@@ -1032,9 +1073,9 @@ export async function runCompletionEffectsForQuest(
 ) {
     const quest = await db.customBar.findUnique({
         where: { id: questId },
-        select: { id: true, completionEffects: true, title: true, creatorId: true, isSystem: true }
+        select: { id: true, completionEffects: true, title: true, creatorId: true, isSystem: true, questSource: true }
     })
-    if (!quest?.completionEffects) return
+    if (!quest?.completionEffects || quest.questSource === 'commons_exhibit') return
     await processCompletionEffects(db as any, playerId, quest, inputs)
 }
 

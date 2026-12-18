@@ -66,6 +66,7 @@ export type GuideBar = {
   goal: GoalKey | null
   place: 'hand' | 'plot' | 'bloomed'
   canTend: boolean
+  plantedAt?: string
 }
 export type GuideState = {
   authenticated: boolean
@@ -94,6 +95,7 @@ const toBar = (row: { id: string; description: string; inputs: string }): GuideB
     goal: m.goal ?? null,
     place,
     canTend: place === 'plot' && m.lastTend !== today(),
+    plantedAt: m.plantedAt,
   }
 }
 
