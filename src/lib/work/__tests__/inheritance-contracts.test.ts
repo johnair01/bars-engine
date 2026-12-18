@@ -115,6 +115,21 @@ describe('inheritance gate: character, environment and ui-surface profiles', () 
     expect(r.admissible).toBe(true)
   })
 
+  it('BOX RUN: a real conformance.py run of head contract 001 on sect-woman-b is verified, and refused on its findings', async () => {
+    // scripts/box/conformance.py run() on public/foundry/characters/sect-woman-b.glb, signed with the test key. The
+    // signature verifies, so the refusal is the box's measurements, not a forgery: the pilot cannot pass yet (see
+    // the tickets filed from cmxtbp2oo08o5kv9ny5zvyxpm).
+    const run = readFileSync(join(DIR, 'head-contract-001.sect-woman-b.box-run.json'), 'utf8')
+    expect(JSON.parse(run).glbSha256).toBe('e1874435f9cca6d564584ffc24ff8b775cb3d2df16dbd98a4893adb906a179c1')
+    const pin = await pinFor('character')
+    const r = await checkInheritance(pin, sent(pin, [{ requirement: 'character-design-contract', contract: HEAD, receipt: run }]), [], reader(), NOW)
+    expect(r.tiers.conformance[0].status).toBe('receipt-refused')
+    const reason = r.missing[0].reason
+    expect(reason).not.toMatch(/signature/)
+    expect(reason).toMatch(/rig:seat fail/)
+    expect(reason).toMatch(/dimension:seat unmeasured.*silhouette:neck unmeasured/)
+  })
+
   it('SHADOW: the same refusal is logged, not enforced, and the rest of the gate still holds', async () => {
     const pin = await pinFor('character')
     const r = await checkInheritance(pin, sent(pin, []), [], { ...reader(), conformanceMode: () => 'shadow' }, NOW)
