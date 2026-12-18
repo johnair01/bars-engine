@@ -5,6 +5,7 @@ import { db } from '@/lib/db'
 import { authorStamp } from '@/lib/board/author'
 import { boardOwnerId } from '@/lib/board/owner'
 import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
+import { mintColorlessVibulon } from '@/lib/economy/colorless'
 
 export type McpPrincipal =
   | { via: 'council-token' }
@@ -108,6 +109,8 @@ export const CreateCustomBarArgsSchema = z.strictObject({
 export const QueryCustomBarsArgsSchema = z.strictObject({
   creatorId: NonBlank.max(120).optional(),
   type: BarTypeSchema.optional(),
+  visibility: BarVisibilitySchema.optional(),
+  asGodmode: z.boolean().optional(),
   status: z.enum(['active', 'draft', 'archived', 'agent_proposed', 'all']).default('active'),
   moveType: BarMoveTypeSchema.optional(),
   allyshipDomain: AllyshipDomainSchema.optional(),
@@ -118,6 +121,19 @@ export const QueryCustomBarsArgsSchema = z.strictObject({
   agent: NonBlank.max(80).optional(),
   text: NonBlank.max(160).optional(),
   limit: z.number().int().min(1).max(100).default(25),
+})
+
+export const ImportCustomBarArgsSchema = z.strictObject({
+  sourceBarId: NonBlank.max(120),
+  targetAccount: NonBlank.max(120).optional(),
+  visibility: BarVisibilitySchema.default('private'),
+  reason: NonBlank.max(500),
+  by: NonBlank.max(120).optional(),
+  id: z
+    .string()
+    .regex(/^[A-Za-z0-9._-]{4,120}$/, 'id must be 4..120 chars of letters, digits, dot, underscore, or hyphen')
+    .optional(),
+  provenance: StrictBarProvenanceSchema,
 })
 
 export const ProposeBarCrossLinkArgsSchema = z.strictObject({
@@ -135,6 +151,17 @@ export const ProposeBarCrossLinkArgsSchema = z.strictObject({
 
 export type CreateCustomBarInput = z.infer<typeof CreateCustomBarArgsSchema>
 export type StrictBarProvenance = z.infer<typeof StrictBarProvenanceSchema>
+export type ImportCustomBarInput = z.infer<typeof ImportCustomBarArgsSchema>
+
+/**
+ * Accounts whose private BARs this MCP principal owns and may read directly.
+ * Godmode / admin never silently reads another account's private BARs.
+ */
+export function allowedPrivateReaderIds(who: McpPrincipal): string[] {
+  if (who.via === 'oauth') return [who.playerId]
+  const ownerId = boardOwnerId()
+  return ownerId && ownerId !== TEST_ADMIN_ID ? [TEST_ADMIN_ID, ownerId] : [TEST_ADMIN_ID]
+}
 
 export type ArbitrationResult =
   | { decision: 'direct_write'; creatorId: string; reason: string }
@@ -219,6 +246,8 @@ export const CUSTOM_BAR_MCP_TOOLS = [
         creatorId: { type: 'string' },
         agent: { type: 'string', description: 'The agent (e.g. claude/<thread>). Create: signed into the author stamp. Query: only BARs that agent made.' },
         type: { type: 'string', enum: ['vibe', 'insight', 'story', 'quest'] },
+        visibility: { type: 'string', enum: ['public', 'private', 'campaign'] },
+        asGodmode: { type: 'boolean' },
         status: { type: 'string', enum: ['active', 'draft', 'archived', 'agent_proposed', 'all'] },
         moveType: { type: 'string', enum: ['wakeUp', 'openUp', 'cleanUp', 'growUp', 'showUp'] },
         allyshipDomain: {
@@ -238,7 +267,7 @@ export const CUSTOM_BAR_MCP_TOOLS = [
     name: 'create_custom_bar',
     title: 'Create a CustomBar with strict provenance',
     description:
-      'Validate and insert a CustomBar into the database with strict Pydantic-aligned provenance. OAuth tokens write to their own player account; council-token seeds test-admin or board owner; cross-account writes are refused in favor of propose_bar_cross_link.',
+      'Validate and insert a CustomBar into the database with strict Pydantic-aligned provenance. OAuth tokens write to their own player account; council-token seeds test-admin or board owner; cross-account writes are stored as proposals without mutating the target account.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -294,6 +323,27 @@ export const CUSTOM_BAR_MCP_TOOLS = [
     },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   },
+  {
+    name: 'import_custom_bar',
+    title: 'Import a CustomBar as a reference node (ImportBar)',
+    description:
+      'Create an account-scoped reference CustomBar with parentId/inherits back to the original without duplicating vibeulons (reward=0). Denies importing another account private BAR without an explicit BarShare.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['sourceBarId', 'reason', 'provenance'],
+      properties: {
+        sourceBarId: { type: 'string' },
+        targetAccount: { type: 'string' },
+        visibility: { type: 'string', enum: ['public', 'private', 'campaign'] },
+        reason: { type: 'string' },
+        by: { type: 'string' },
+        id: { type: 'string' },
+        provenance: { type: 'object' },
+      },
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  },
 ] as const
 
 const TOOL_NAMES = new Set<string>(CUSTOM_BAR_MCP_TOOLS.map((t) => t.name))
@@ -311,17 +361,21 @@ export async function callCustomBarMcpTool(
       return out({ ok: false, error: 'query_custom_bars validation failed', issues: parsed.error.issues }, true)
     }
     const q = parsed.data
+    const readerIds = allowedPrivateReaderIds(who)
 
-    const accessFilter =
-      who.via === 'oauth'
-        ? { OR: [{ visibility: 'public' }, { creatorId: who.playerId }] }
-        : q.creatorId
-          ? { OR: [{ visibility: 'public' }, { creatorId: q.creatorId }] }
-          : { visibility: { in: ['public', 'campaign'] } }
+    const accessFilter = {
+      OR: [
+        { visibility: { in: ['public', 'campaign'] } },
+        { creatorId: { in: readerIds } },
+        { shares: { some: { toUserId: { in: readerIds } } } },
+        { children: { some: { creatorId: { in: readerIds } } } },
+      ],
+    }
 
     const andFilters: Record<string, unknown>[] = [accessFilter]
     if (q.creatorId) andFilters.push({ creatorId: q.creatorId })
     if (q.type) andFilters.push({ type: q.type })
+    if (q.visibility) andFilters.push({ visibility: q.visibility })
     if (q.status !== 'all') andFilters.push({ status: q.status })
     if (q.moveType) andFilters.push({ moveType: q.moveType })
     if (q.allyshipDomain) andFilters.push({ allyshipDomain: q.allyshipDomain })
@@ -364,6 +418,18 @@ export async function callCustomBarMcpTool(
       take: q.limit,
     })
 
+    if ((q.visibility === 'private' || q.asGodmode) && q.creatorId && !readerIds.includes(q.creatorId) && rows.length === 0) {
+      return out(
+        {
+          ok: false,
+          decision: 'denied',
+          creatorId: q.creatorId,
+          error: "godmode is denied reading another account's private BARs without explicit share or accepted import",
+        },
+        true,
+      )
+    }
+
     return out({
       ok: true,
       schemaVersion: SCHEMA_VERSION,
@@ -383,15 +449,69 @@ export async function callCustomBarMcpTool(
     const input = parsed.data
     const arbitration = arbitrateCustomBarWrite(who, input.creatorId)
     if (arbitration.decision !== 'direct_write') {
-      return out(
-        {
-          ok: false,
-          decision: arbitration.decision,
-          creatorId: arbitration.creatorId,
-          error: arbitration.reason,
-        },
-        true,
+      const stamp = authorStamp(who, input.provenance.authorStamp ?? input.provenance.author_stamp)
+      const cleanProv = sanitizeProvenanceForStorage(input.provenance, input.visibility, stamp)
+      const slug = (input.id ?? input.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)).replace(
+        /^-+|-+$/g,
+        '',
       )
+      const docId = `bar-proposal-${arbitration.creatorId}-${slug || 'draft'}`
+        .slice(0, 120)
+        .replace(/[^A-Za-z0-9._-]/g, '-')
+      const proposalBody = JSON.stringify(
+        {
+          schemaVersion: SCHEMA_VERSION,
+          proposalKind: 'bar_write_proposal',
+          proposalStatus: 'pending',
+          targetAccount: arbitration.creatorId,
+          proposedBy: stamp,
+          reason: arbitration.reason,
+          barPayload: {
+            id: input.id ?? null,
+            creatorId: arbitration.creatorId,
+            title: input.title,
+            description: input.description,
+            type: input.type,
+            visibility: input.visibility,
+            reward: input.reward,
+            moveType: input.moveType ?? null,
+            allyshipDomain: input.allyshipDomain ?? null,
+            gmFace: input.gmFace ?? null,
+            hexagramId: input.hexagramId ?? null,
+            storyMood: input.storyMood ?? null,
+            campaignRef: input.campaignRef ?? null,
+            parentId: input.parentId ?? null,
+          },
+        },
+        null,
+        2,
+      )
+      const doc: SessionDoc = {
+        collection: 'records',
+        docId,
+        mode: 'set',
+        data: {
+          kind: 'bar',
+          path: `council/bar-proposals/${docId}.json`,
+          body: proposalBody,
+          provenance: cleanProv,
+          cites: input.parentId ? [input.parentId] : undefined,
+        },
+      }
+      const writeRes = await sessionWrite(db, [doc])
+      if (writeRes.refused.length > 0) {
+        return out({ ok: false, error: writeRes.refused.join('; '), docId }, true)
+      }
+      return out({
+        ok: true,
+        schemaVersion: SCHEMA_VERSION,
+        decision: arbitration.decision,
+        storedAsProposal: true,
+        targetAccount: arbitration.creatorId,
+        docId,
+        written: writeRes.written,
+        reason: arbitration.reason,
+      })
     }
 
     const player = await db.player.findUnique({
@@ -476,11 +596,22 @@ export async function callCustomBarMcpTool(
       await db.customBar.update({ where: { id: bar.id }, data: { rootId: bar.id } })
     }
 
+    // A BAR made by an agent (`agent` argument) or by the system (council key) is born with one colorless vibeulon.
+    // A BAR a player makes by hand gets none, as before.
+    const colorlessVibulonId = await mintColorlessVibulon(db, {
+      barId: bar.id,
+      title: bar.title,
+      ownerId: bar.creatorId,
+      agent: input.agent,
+      system: who.via === 'council-token',
+    })
+
     return out({
       ok: true,
       schemaVersion: SCHEMA_VERSION,
       decision: arbitration.decision,
       bar: { ...bar, rootId: finalRootId, provenance: cleanProv },
+      ...(colorlessVibulonId ? { colorlessVibulonId } : {}),
     })
   }
 
@@ -543,6 +674,208 @@ export async function callCustomBarMcpTool(
         targetId: input.targetId,
         linkKind: input.linkKind,
       },
+    })
+  }
+
+  if (name === 'import_custom_bar') {
+    const parsed = ImportCustomBarArgsSchema.safeParse(args)
+    if (!parsed.success) {
+      return out({ ok: false, error: 'import_custom_bar validation failed', issues: parsed.error.issues }, true)
+    }
+    const input = parsed.data
+    const arbitration = arbitrateCustomBarWrite(who, input.targetAccount)
+    const stamp = authorStamp(who, input.provenance.authorStamp ?? input.provenance.author_stamp)
+
+    if (arbitration.decision !== 'direct_write') {
+      const cleanProv = sanitizeProvenanceForStorage(input.provenance, input.visibility, stamp)
+      const docId = `import-proposal-${input.sourceBarId.slice(0, 32)}-to-${arbitration.creatorId.slice(0, 32)}`
+        .replace(/[^A-Za-z0-9._-]/g, '-')
+      const proposalBody = JSON.stringify(
+        {
+          schemaVersion: SCHEMA_VERSION,
+          proposalKind: 'bar_import_proposal',
+          proposalStatus: 'pending',
+          sourceBarId: input.sourceBarId,
+          targetAccount: arbitration.creatorId,
+          by: input.by ?? stamp,
+          reason: input.reason,
+        },
+        null,
+        2,
+      )
+      const writeRes = await sessionWrite(db, [
+        {
+          collection: 'records',
+          docId,
+          mode: 'set',
+          data: {
+            kind: 'bar',
+            path: `council/bar-proposals/${docId}.json`,
+            body: proposalBody,
+            provenance: cleanProv,
+            inherits: [input.sourceBarId],
+          },
+        },
+      ])
+      if (writeRes.refused.length > 0) {
+        return out({ ok: false, error: writeRes.refused.join('; '), docId }, true)
+      }
+      return out({
+        ok: true,
+        schemaVersion: SCHEMA_VERSION,
+        decision: arbitration.decision,
+        storedAsProposal: true,
+        targetAccount: arbitration.creatorId,
+        docId,
+        written: writeRes.written,
+        reason: arbitration.reason,
+      })
+    }
+
+    const targetAccount = arbitration.creatorId
+    const sourceBar = await db.customBar.findUnique({
+      where: { id: input.sourceBarId },
+      select: {
+        id: true,
+        creatorId: true,
+        title: true,
+        description: true,
+        type: true,
+        reward: true,
+        visibility: true,
+        moveType: true,
+        allyshipDomain: true,
+        gmFace: true,
+        hexagramId: true,
+        campaignRef: true,
+        rootId: true,
+        shares: {
+          where: { toUserId: targetAccount },
+          select: { id: true },
+        },
+      },
+    })
+    if (!sourceBar) {
+      return out({ ok: false, error: `sourceBar not found: ${input.sourceBarId}` }, true)
+    }
+
+    const hasExplicitShare = Array.isArray(sourceBar.shares) && sourceBar.shares.length > 0
+    if (sourceBar.visibility === 'private' && sourceBar.creatorId !== targetAccount && !hasExplicitShare) {
+      return out(
+        {
+          ok: false,
+          decision: 'denied',
+          sourceBarId: sourceBar.id,
+          targetAccount,
+          error: "godmode is denied importing or reading another account's private BAR without explicit share",
+        },
+        true,
+      )
+    }
+
+    const targetPlayer = await db.player.findUnique({
+      where: { id: targetAccount },
+      select: { id: true },
+    })
+    if (!targetPlayer) {
+      return out({ ok: false, error: `targetAccount player not found: ${targetAccount}` }, true)
+    }
+
+    if (input.id) {
+      const existing = await db.customBar.findUnique({
+        where: { id: input.id },
+        select: { id: true },
+      })
+      if (existing) {
+        return out({ ok: false, error: `CustomBar id already exists: ${input.id}` }, true)
+      }
+    }
+
+    const effectiveVisibility = sourceBar.visibility === 'private' ? 'private' : input.visibility
+    const cleanProv = sanitizeProvenanceForStorage(input.provenance, effectiveVisibility, stamp)
+    const rootId = sourceBar.rootId ?? sourceBar.id
+    const importRecord = {
+      kind: 'ImportBar',
+      sourceBarId: sourceBar.id,
+      sourceAccount: sourceBar.creatorId,
+      targetAccount,
+      inheritsFrom: sourceBar.id,
+      vibeulonsDuplicated: false,
+      originalReward: sourceBar.reward,
+      referenceReward: 0,
+      reason: input.reason,
+      by: input.by ?? stamp,
+    }
+    const strandMetadata = JSON.stringify({
+      schemaVersion: SCHEMA_VERSION,
+      authorStamp: stamp,
+      provenance: cleanProv,
+      importMove: importRecord,
+    })
+
+    const refBar = await db.customBar.create({
+      data: {
+        ...(input.id ? { id: input.id } : {}),
+        creatorId: targetAccount,
+        title: sourceBar.title,
+        description: sourceBar.description,
+        type: sourceBar.type,
+        reward: 0,
+        visibility: effectiveVisibility,
+        status: 'active',
+        moveType: sourceBar.moveType,
+        allyshipDomain: sourceBar.allyshipDomain,
+        gmFace: sourceBar.gmFace,
+        hexagramId: sourceBar.hexagramId,
+        campaignRef: sourceBar.campaignRef,
+        parentId: sourceBar.id,
+        rootId,
+        inputs: '[]',
+        strandMetadata,
+      },
+      select: {
+        id: true,
+        creatorId: true,
+        title: true,
+        type: true,
+        reward: true,
+        visibility: true,
+        parentId: true,
+        rootId: true,
+        createdAt: true,
+      },
+    })
+
+    const edgeDocId = `import-${sourceBar.id.slice(0, 28)}-to-${refBar.id.slice(0, 28)}`
+      .replace(/[^A-Za-z0-9._-]/g, '-')
+    const writeRes = await sessionWrite(db, [
+      {
+        collection: 'records',
+        docId: edgeDocId,
+        mode: 'set',
+        data: {
+          kind: 'bar',
+          path: `council/bar-imports/${edgeDocId}.json`,
+          body: JSON.stringify({ schemaVersion: SCHEMA_VERSION, ...importRecord, referenceBarId: refBar.id }, null, 2),
+          provenance: cleanProv,
+          inherits: [sourceBar.id],
+        },
+      },
+    ])
+    if (writeRes.refused.length > 0) {
+      return out({ ok: false, error: writeRes.refused.join('; '), edgeDocId }, true)
+    }
+
+    return out({
+      ok: true,
+      schemaVersion: SCHEMA_VERSION,
+      decision: 'imported_reference',
+      inheritsFrom: sourceBar.id,
+      vibeulonsDuplicated: false,
+      originalReward: sourceBar.reward,
+      edgeDocId,
+      written: writeRes.written,
+      referenceBar: { ...refBar, provenance: cleanProv },
     })
   }
 

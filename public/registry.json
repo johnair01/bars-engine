@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "generatedAt": "2026-12-18T18:36:01.871Z",
+  "generatedAt": "2026-12-18T22:45:44.441Z",
   "entities": {
     "BAR": {
       "name": "BAR",
@@ -502,7 +502,7 @@
     },
     {
       "sourceFile": "/src/app/api/mcp/route.ts",
-      "lineNumber": 2550,
+      "lineNumber": 2789,
       "params": [],
       "query": [],
       "relationships": [],
@@ -518,7 +518,7 @@
       "method": "POST",
       "pattern": "/api/mcp",
       "entity": "SYSTEM",
-      "description": "The Council Board's MCP server, Streamable HTTP with JSON answers: post_rows, read_rows, put_picture,\nfind_records, read_picture, list_pictures, post_board_docs, read_answers, list_open, check_visible, list_tickets, post_ticket, steer_ticket, amend_ticket, close_ticket, put_content,\nclose_read, close_say, farm_world_change, farm_world_read, whoami, the look card (show_look, answer_look, ask_look; resources/read draws it), the live game files (put_live_files, read_live_file,\nlist_live_files, revert_live_file, remove_live_file), and the pipeline door's nine (pipeline_status, pipeline_next, loop_checks,\nasset_brief, asset_verify, canon_lookup, ontology_profile, mechanic_eval, faces_lens), shaman_intake, and the\nlibrary's quests and books, read only (list_books, book_quests, book_manifest, book_read), and the character manufacturing's three (list_sprite_parts,\nread_sprite_part, compose_sprite)",
+      "description": "The Council Board's MCP server, Streamable HTTP with JSON answers: post_rows, read_rows, put_picture,\nfind_records, read_picture, list_pictures, post_board_docs, read_answers, list_open, check_visible, list_tickets, post_ticket, steer_ticket, amend_ticket, close_ticket, put_content,\nclose_read, close_say, play_read, play_say (the core loop played in chat), farm_world_change, farm_world_read, whoami, the look card (show_look, answer_look, ask_look; resources/read draws it), the live game files (put_live_files, read_live_file,\nlist_live_files, revert_live_file, remove_live_file), and the pipeline door's nine (pipeline_status, pipeline_next, loop_checks,\nasset_brief, asset_verify, canon_lookup, ontology_profile, mechanic_eval, faces_lens), shaman_intake, and the\nlibrary's quests and books, read only (list_books, book_quests, book_manifest, book_read), and the character manufacturing's three (list_sprite_parts,\nread_sprite_part, compose_sprite)",
       "permissions": [
         "COUNCIL_MENU_TOKEN",
         "as Authorization: Bearer <key>",
@@ -529,7 +529,7 @@
     },
     {
       "sourceFile": "/src/app/api/mcp/route.ts",
-      "lineNumber": 2654,
+      "lineNumber": 2895,
       "params": [],
       "query": [],
       "relationships": [],
@@ -554,7 +554,7 @@
     },
     {
       "sourceFile": "/src/app/api/mcp/route.ts",
-      "lineNumber": 2672,
+      "lineNumber": 2913,
       "params": [],
       "query": [],
       "relationships": [],
@@ -2887,6 +2887,56 @@
       ],
       "example": "/admin/players",
       "id": "page_player_d403106b"
+    },
+    {
+      "sourceFile": "/src/app/admin/podcast-guests/page.tsx",
+      "lineNumber": 20,
+      "params": [],
+      "query": [],
+      "relationships": [],
+      "dimensions": {
+        "WHO": "admin",
+        "WHAT": "guest review",
+        "WHERE": "podcast",
+        "ENERGY": "show_up"
+      },
+      "energyCost": 0,
+      "agentDiscoverable": false,
+      "experimental": false,
+      "method": "PAGE",
+      "pattern": "/admin/podcast-guests",
+      "entity": "SYSTEM",
+      "description": "Owner review of /podcast guest requests. Private. Approving reveals the booking link; nothing books or sends automatically.",
+      "permissions": [
+        "admin"
+      ],
+      "example": "/admin/podcast-guests",
+      "id": "page_system_888d97fb"
+    },
+    {
+      "sourceFile": "/src/app/admin/podcast-guests/page.tsx",
+      "lineNumber": 20,
+      "params": [],
+      "query": [],
+      "relationships": [],
+      "dimensions": {
+        "WHO": "admin",
+        "WHAT": "guest review",
+        "WHERE": "podcast",
+        "ENERGY": "show_up"
+      },
+      "energyCost": 0,
+      "agentDiscoverable": false,
+      "experimental": false,
+      "method": "PAGE",
+      "pattern": "/admin/podcast-guests",
+      "entity": "SYSTEM",
+      "description": "Owner review of /podcast guest requests. Private. Approving reveals the booking link; nothing books or sends automatically.",
+      "permissions": [
+        "admin"
+      ],
+      "example": "/admin/podcast-guests",
+      "id": "page_system_888d97fb"
     },
     {
       "sourceFile": "/src/app/admin/quest-from-context/page.tsx",

@@ -1,0 +1,43 @@
+{
+ "capturedAt": 1766080000,
+ "contractId": "head-contract-001",
+ "contractVersion": 1,
+ "glbSha256": "e1874435f9cca6d564584ffc24ff8b775cb3d2df16dbd98a4893adb906a179c1",
+ "mac": "c1368d57009930b176324a448af06e6672713ece052d0f459936474f4318fbe3",
+ "maskSha256": null,
+ "ok": false,
+ "results": [
+  {
+   "detail": "only metre bounds on width, height, depth are read from a GLB",
+   "key": "seat",
+   "kind": "dimension",
+   "status": "unmeasured"
+  },
+  {
+   "detail": "only metre bounds on width, height, depth are read from a GLB",
+   "key": "scan",
+   "kind": "dimension",
+   "status": "unmeasured"
+  },
+  {
+   "detail": "only metre bounds on width, height, depth are read from a GLB",
+   "key": "scan-px",
+   "kind": "dimension",
+   "status": "unmeasured"
+  },
+  {
+   "detail": "missing skeleton body-skeleton, head socket collar-socket-plane",
+   "key": "seat",
+   "kind": "rig",
+   "status": "fail"
+  },
+  {
+   "detail": "no mask check declared; ratios and negative traits are a look, not a byte check",
+   "key": "neck",
+   "kind": "silhouette",
+   "status": "unmeasured"
+  }
+ ],
+ "schema": "conformance-receipt/1",
+ "textureSha256": null
+}

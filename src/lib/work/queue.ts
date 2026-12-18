@@ -212,6 +212,11 @@ export async function closeTicket(db: Db, id: string, result: string, by: string
     const why = closeRefusal(t.basis)
     if (why) return { ok: false as const, status: 412, error: why }
   }
+  {
+    const { contractFinding, contractGatesEnforced } = await import('./shadow')
+    const c = contractGatesEnforced() ? contractFinding(t, 'close', now) : null
+    if (c?.wouldRefuse) return { ok: false as const, status: 412, error: `contract-gate: ${c.findings.join('; ')}` }
+  }
   const pr = result.match(/https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/)
   const basis = { ...((t.basis ?? {}) as object), closed: { by, at: now.toISOString(), from: t.state },
     ...(pr ? { draft: { url: pr[0], label: `${pr[2]} #${pr[3]}` } } : {}) }
@@ -219,6 +224,8 @@ export async function closeTicket(db: Db, id: string, result: string, by: string
     state: 'done', result, doneAt: now, leaseUntil: null, basis: basis as Prisma.InputJsonValue } })
   await writeTicketEdges(db, ticket)
   await continueAfterReceipt(db, ticket)
+  const { recordCloseShadow } = await import('./shadow')
+  await recordCloseShadow(db, ticket, now)
   return { ok: true as const, ticket }
 }
 
@@ -305,7 +312,18 @@ export async function moveTicket(db: Db, id: string, lane: string | null, move: 
       ? { state: 'held', claimedBy: null, leaseUntil: null,
           result: `${AUTO_HELD}: claimed ${t.attempts} times and released without a result (last: ${(result ?? '').trim().slice(0, 120) || 'no note'}). Lift the hold or steer it from the board.` }
     : { state: 'ready', claimedBy: null, leaseUntil: null, result }
-  const ticket = await db.workTicket.update({ where: { id }, data })
+  // Conditional on the claim that was read (state, claimant and attempt number), so a recovered or re-claimed
+  // ticket is never moved or closed by a stale claim.
+  const changed = await db.workTicket.updateMany({
+    where: { id, state: 'claimed', claimedBy: t.claimedBy, attempts: t.attempts, ...(lane ? { lane } : {}) },
+    data,
+  })
+  if (changed.count !== 1) {
+    const current = await db.workTicket.findUnique({ where: { id } })
+    return { ok: false as const, status: 409, error: current ? `The ticket changed (it is ${current.state}); this claim no longer holds it` : 'No such ticket' }
+  }
+  const ticket = await db.workTicket.findUnique({ where: { id } })
+  if (!ticket) return { ok: false as const, status: 404, error: 'No such ticket' }
   // A finished ticket writes what it built: the live games its result names and the look it brought home.
   if (move === 'done') await writeTicketEdges(db, ticket)
   // The terminal receipt is an event: a child's done or failed moves its parent's quest on (continuation.ts).
