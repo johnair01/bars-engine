@@ -3,13 +3,15 @@
  * knowledge its profile requires is pinned, bound into the artifact and shown running. Reading, citing or claiming a
  * record satisfies nothing here.
  *
- * It answers four tiers and keeps them apart (ticket cmxoz42xi05hckv9ntog7uni6):
+ * It answers five tiers and keeps them apart (ticket cmxoz42xi05hckv9ntog7uni6; conformance, cmxt8xoj508i5kv9ny9pmh785):
  *   source         the receiver retrieved each pinned record and its digest equals the pin, the pin equals the store now
  *                  (else stale), the record exists (else missing), the receiver is in the entry's scope (else
  *                  unauthorized), and the receiver's manifest digest equals the pin's (else mismatched);
  *   binding        the produced files actually load or carry the inherited component, and that component is served at the
  *                  sha the receiver bound (live store or asset-foundry registry);
  *   runtime        browser evidence exists in the picture store (motion needs two distinct frames);
+ *   conformance    the artifact declares a design contract of the right entity kind, in the shape the generated JSON
+ *                  Schema allows, and a box-signed conformance receipt for that contract clears every measured rule;
  *   qualification  never granted here. The gate says whether an author look is admissible; Wendell's answer qualifies.
  *
  * Pure: every read goes through InheritanceReader, so tests run with no database and the server passes real readers.
@@ -18,6 +20,8 @@ import { createHash } from 'node:crypto'
 import { UNPACKING_QUESTIONS } from '@/lib/quest-grammar/unpacking-constants'
 import { manifestDigest, validateManifest, type ManifestEntry } from './manifest'
 import { profileForGame, profilesFor, type Profile, type Requirement, type RuntimeKind, type Selectors } from './inheritance-requirements'
+import { checkContractShape } from './design-contract-schema'
+import { verifyConformance } from '@/lib/board/conformance'
 
 export const GATE_VERSION = 'inheritance-gate-v1'
 /** Who may receive pinned knowledge. A wildcard is refused by validateManifest. */
@@ -34,6 +38,13 @@ export interface InheritanceReader {
   assetPath(ref: string): Promise<string | null>
   /** True when the picture store holds this sha. */
   picture(sha: string): Promise<boolean>
+  /** The key the box signs conformance receipts with (BOX_RECEIPT_KEY). Absent, every receipt is refused. */
+  conformanceKey?(): string | undefined
+  /**
+   * 'enforce' (the default here) counts conformance findings as missing. 'shadow' records them in the receipt's
+   * `shadow` list and refuses nothing, so the tier can run for a week before it gates (ticket cmxt8xpb108i7kv9njq7vub8f).
+   */
+  conformanceMode?(): 'shadow' | 'enforce'
 }
 
 export type Pin = {
@@ -46,7 +57,7 @@ export type Pin = {
   compiledAt: string
 }
 
-export type Missing = { requirement: string; tier: 'source' | 'binding' | 'runtime' | 'produced'; reason: string; fix: string }
+export type Missing = { requirement: string; tier: 'source' | 'binding' | 'runtime' | 'produced' | 'conformance'; reason: string; fix: string }
 
 export type Submission = {
   receiver?: string
@@ -57,6 +68,8 @@ export type Submission = {
   bindings?: { requirement: string; target: string; sha?: string }[]
   runtime?: { requirement: string; kind: RuntimeKind; pictures: string[]; url?: string }[]
   artDirection?: string
+  /** Each conformance requirement's design contract (the Pydantic model's JSON) and the box's signed conformance.json text. */
+  contracts?: { requirement: string; contract: unknown; receipt?: string }[]
 }
 
 export type Receipt = {
@@ -70,10 +83,13 @@ export type Receipt = {
     source: { ref: string; status: string }[]
     binding: { requirement: string; target: string | null; status: string }[]
     runtime: { requirement: string; kind: string; status: string; pictures: number }[]
+    conformance: { requirement: string; contractId: string | null; status: string }[]
     qualification: { status: 'not-admissible' | 'admissible-awaiting-author'; authorJudges: { requirement: string; judge: string }[] }
   }
   produced: { path: string; sha: string }[]
   missing: Missing[]
+  /** Conformance findings logged in shadow mode: what enforcement would refuse. */
+  shadow?: Missing[]
 }
 
 function requirementsOf(profiles: Profile[]): Requirement[] {
@@ -225,15 +241,42 @@ export async function checkInheritance(pin: Pin, sub: Submission, produced: { pa
       fix: kind === 'motion-frames' ? 'Store two browser frames of the figure taken at different times; identical frames are a T-pose.' : r.fix })
   }
 
+  // Conformance tier: a declared design contract of the right kind, and a box receipt that clears it.
+  const conformance: Receipt['tiers']['conformance'] = []
+  const shadowMode = reader.conformanceMode?.() === 'shadow'
+  const shadow: Missing[] = []
+  for (const r of reqs) {
+    if (!r.conformance) continue
+    const c = (sub.contracts ?? []).find((x) => x.requirement === r.id)
+    const shape = c ? checkContractShape(c.contract) : null
+    let status = 'conformant'
+    let detail = ''
+    if (!c) status = 'absent'
+    else if (!shape!.ok) { status = 'contract-invalid'; detail = shape!.errors.join('; ') }
+    else if (shape!.entityKind !== r.conformance.entityKind) { status = 'wrong-entity'; detail = `declared ${shape!.entityKind}, needs ${r.conformance.entityKind}` }
+    else if (!c.receipt) status = 'receipt-absent'
+    else {
+      const v = verifyConformance(c.receipt, reader.conformanceKey?.(), undefined, now.getTime() / 1000)
+      let receiptContract: unknown = null
+      try { receiptContract = (JSON.parse(c.receipt) as { contractId?: unknown }).contractId } catch { /* verifyConformance reported it */ }
+      if (!v.ok) { status = 'receipt-refused'; detail = v.reasons.join('; ') }
+      else if (receiptContract !== shape!.contractId) { status = 'contract-mismatch'; detail = `the receipt measured ${String(receiptContract)}, the artifact declares ${shape!.contractId}` }
+    }
+    conformance.push({ requirement: r.id, contractId: shape && shape.ok ? shape.contractId : null, status })
+    if (status !== 'conformant')
+      (shadowMode ? shadow : missing).push({ requirement: r.id, tier: 'conformance', reason: detail ? `${status}: ${detail}` : status, fix: r.fix })
+  }
+
   const admissible = missing.length === 0
   return {
     version: GATE_VERSION, ok: admissible, admissible, checkedAt: now.toISOString(), receiver, pinDigest: pin.manifestDigest,
-    tiers: { source, binding, runtime, qualification: {
+    tiers: { source, binding, runtime, conformance, qualification: {
       status: admissible ? 'admissible-awaiting-author' : 'not-admissible',
       authorJudges: reqs.filter((r) => r.authorJudges).map((r) => ({ requirement: r.id, judge: r.authorJudges! })),
     } },
     produced: produced.map((f) => ({ path: f.path, sha: sha256(f.text) })),
     missing,
+    ...(shadow.length ? { shadow } : {}),
   }
 }
 
