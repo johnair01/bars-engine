@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { manifest, CHAR_BASE, loadGLB, stand, bakeShared } from '../core.js';
-import { MOVE, vertical, motion, cameraRig, touchStick, forgetKeysOnBlur } from '/sect/heaven/move.js';
+import { MOVE, vertical, motion, cameraRig } from '/sect/heaven/move.js';
 import { world, grid, waypoints } from './nav.js';
 import { buildGreybox } from './greybox.js';
 import { dress } from './dress.js';
@@ -53,10 +53,31 @@ function setCam(id) {
 for (const c of map.cameras) { const b = document.createElement('button'); b.className = 'btn'; b.type = 'button'; b.dataset.cam = c.id; b.textContent = c.ortho ? 'Plan' : c.id.replace('CAM-0', 'Cam '); b.onclick = () => setCam(c.id); $('cams').appendChild(b); }
 
 // ---- the walker ---------------------------------------------------------------------------------------------------
-const input = { keys: new Set(), stick: null, jump: false }; forgetKeysOnBlur(input); touchStick(input, $('stickBase'), $('stickKnob'));
+const input = { keys: new Set(), stick: null, jump: false }; touchControls(input, $('stickBase'), $('stickKnob'), $('jump'));
 addEventListener('keydown', e => { const k = e.key.toLowerCase(); input.keys.add(k); if (k === ' ') { input.jump = true; e.preventDefault(); } if (k.startsWith('arrow')) e.preventDefault(); });
 addEventListener('keyup', e => input.keys.delete(e.key.toLowerCase()));
-$('jump').onclick = () => { input.jump = true; };
+
+// Mobile playtest 001 (his iPhone: "jumping doesn't work", "running across the arena is obstructed"). Heaven's touchStick and a click on the
+// Jump button failed on a phone in two ways the scripted walk never touches. (1) A click does not arrive while another finger is held
+// down, and the player's other finger is always on the stick, so the Jump button did nothing whenever the figure was moving. (2) The
+// stick kept its pointer id after a blur or a cancelled touch the page never heard the end of, and ignored every later touch, so the
+// figure stopped answering. Here the Jump button acts on pointerdown, and a new touch on the stick always takes it over.
+function touchControls(inp, base, knob, jumpBtn) {
+  const R = 46; let id = null, cx = 0, cy = 0;
+  const release = () => { id = null; inp.stick = null; knob.style.transform = ''; };
+  const set = e => { let dx = e.clientX - cx, dy = e.clientY - cy; const L = Math.hypot(dx, dy); if (L > R) { dx *= R / L; dy *= R / L; }
+    knob.style.transform = `translate(${dx}px, ${dy}px)`; const k = Math.min(1, Math.hypot(dx, dy) / R), dead = k < 0.18 ? 0 : k;
+    inp.stick = dead ? { x: dx / R, y: -dy / R } : { x: 0, y: 0 }; };
+  base.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); id = e.pointerId; try { base.setPointerCapture(id); } catch (_) { /* a synthetic pointer has no capture */ }
+    const b = base.getBoundingClientRect(); cx = b.left + b.width / 2; cy = b.top + b.height / 2; set(e); });
+  base.addEventListener('pointermove', e => { if (e.pointerId === id) set(e); });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) base.addEventListener(t, e => { if (e.pointerId === id) release(); });
+  const forget = () => { release(); inp.keys.clear(); }; addEventListener('blur', forget); document.addEventListener('visibilitychange', () => { if (document.hidden) forget(); });
+  jumpBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); inp.jump = true; });
+  jumpBtn.addEventListener('click', e => { if (e.detail === 0) inp.jump = true; }); // a keyboard or switch press has no pointer; a touch or mouse click was already counted on pointerdown
+  for (const el of [base, jumpBtn, $('mode')]) el.addEventListener('contextmenu', e => e.preventDefault());
+  document.addEventListener('gesturestart', e => e.preventDefault());
+}
 let walker = null, rig = null;
 const WALKER = Q.get('char') || 'tripo-warrior';
 async function makeWalker() {
@@ -109,9 +130,7 @@ function step(dt, dir, running) {
   w.speed += (want - w.speed) * Math.min(1, dt * (want > w.speed ? MOVE.accel : MOVE.decel));
   if (mag >= 0.05) {
     const ux = dir.x / mag, uz = dir.z / mag, k = w.speed * dt;
-    const ok = (x, z) => W.fits(x, z, P.y) && W.groundAt(x, z) - P.y <= W.UP;
-    const nx = P.x + ux * k, nz = P.z + uz * k;
-    if (ok(nx, nz)) { P.x = nx; P.z = nz; } else if (ok(nx, P.z)) { P.x = nx; w.blocked += dt; } else if (ok(P.x, nz)) { P.z = nz; w.blocked += dt; } else w.blocked += dt;
+    if (W.slide(P, ux, uz, k) !== 'free') w.blocked += dt;
     const h = Math.atan2(ux, uz); let d = h - w.heading; d = Math.atan2(Math.sin(d), Math.cos(d)); w.heading += d * Math.min(1, dt * 12);
   }
   const wasAir = m.air, jumped = input.jump;
@@ -178,11 +197,15 @@ function legTo(fromId, toId, { avoidStairs = false } = {}) {
 }
 
 // ---- the loop -----------------------------------------------------------------------------------------------------
-const clock = new THREE.Clock(); let frames = 0;
+const clock = new THREE.Clock(); let frames = 0, owed = 0;
 R.setAnimationLoop(() => {
-  const dt = Math.min(clock.getDelta(), 1 / 20); frames++;
+  const rawDt = clock.getDelta(), dt = Math.min(rawDt, 1 / 20); frames++;
   if (walker && state.mode === 'walk') {
-    const { dir, running } = playerDir(); step(dt, dir, running); rig.update({ position: walker.A.position, rotation: { y: walker.heading + Math.PI }, userData: walker.A.userData }, dt, walker.speed);
+    // the walk advances in fixed 1/60 s steps of real time (up to a quarter second a frame), so a phone drawing 12 frames a second still
+    // covers 3.4 m in a second of running; the old per-frame clamp at 1/20 s slowed the figure to a third of its speed there
+    owed = Math.min(owed + rawDt, 0.25); const { dir, running } = playerDir();
+    while (owed >= 1 / 60) { step(1 / 60, dir, running); owed -= 1 / 60 }
+    rig.update({ position: walker.A.position, rotation: { y: walker.heading + Math.PI }, userData: walker.A.userData }, dt, walker.speed);
     const P = walker.A.position; $('where').textContent = `${zoneAt(P.x, P.z, P.y)} · ${P.y.toFixed(1)} m`;
   } else { if (walker) walker.mixer.update(dt); if (active === cam) orbit.update(); }
   for (const f of lineup) f.mixer.update(dt);
@@ -192,7 +215,7 @@ R.setAnimationLoop(() => {
 const fps = ms => new Promise(res => { const f0 = frames, t0 = performance.now(); setTimeout(() => res(+((frames - f0) * 1000 / (performance.now() - t0)).toFixed(1)), ms); });
 
 window.__bm = { map, W, scene, cam, orbit, state, input, setCam, setMode, walkRoute, legTo, fps, step,
-  get walker() { return walker; }, teleport: (x, z, heading) => { const P = walker.A.position; P.set(x, W.groundAt(x, z), z); motion(walker.A).air = false; if (heading != null) walker.heading = walker.A.rotation.y = heading; },
+  get walker() { return walker; }, get rig() { return rig; }, teleport: (x, z, heading) => { const P = walker.A.position; P.set(x, W.groundAt(x, z), z); motion(walker.A).air = false; if (heading != null) walker.heading = walker.A.rotation.y = heading; },
   renderer: R };
 
 setCam(Q.get('cam') || 'CAM-01');

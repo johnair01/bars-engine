@@ -12,7 +12,7 @@
   #stage canvas { display: block; touch-action: none; }
   .hud { position: fixed; z-index: 5; left: 12px; top: calc(10px + env(safe-area-inset-top, 0px)); max-width: calc(100vw - 24px); background: var(--glass); border-radius: 12px; padding: 6px 12px; }
   .hud b { display: block; font-size: 1rem; } .hud span { font-size: .85rem; }
-  button { font: inherit; }
+  button { font: inherit; touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
   .btn { min-height: 44px; min-width: 44px; border-radius: 22px; border: 2px solid var(--paper); background: var(--teal); color: var(--paper); font-weight: 700; padding: 0 14px; cursor: pointer; }
   .btn[aria-pressed="true"] { background: var(--red); }
   .cams { position: fixed; z-index: 5; left: 0; right: 0; top: calc(64px + env(safe-area-inset-top, 0px)); display: flex; gap: 6px; overflow-x: auto; padding: 0 12px 4px; scrollbar-width: none; }
@@ -20,7 +20,7 @@
   body[data-mode="walk"] .cams { display: none; }
   .dock { position: fixed; z-index: 5; left: 0; right: 0; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); display: flex; justify-content: space-between; align-items: flex-end; padding: 0 14px; pointer-events: none; }
   .dock > * { pointer-events: auto; }
-  .stick { width: 110px; height: 110px; border-radius: 55px; background: rgba(30,20,20,.35); border: 2px solid var(--paper); position: relative; touch-action: none; visibility: hidden; }
+  .stick { width: 110px; height: 110px; border-radius: 55px; background: rgba(30,20,20,.35); border: 2px solid var(--paper); position: relative; touch-action: none; visibility: hidden; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
   .stick div { position: absolute; left: 31px; top: 31px; width: 44px; height: 44px; border-radius: 22px; background: var(--paper); opacity: .92; }
   body[data-mode="walk"] .stick { visibility: visible; }
   .acts { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
