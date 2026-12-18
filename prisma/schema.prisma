@@ -5722,6 +5722,29 @@ model PatreonDemoEvent {
   @@map("patreon_demo_events")
 }
 
+/// A guest request from /podcast. Private: read only on /admin/podcast-guests.
+/// Nothing books automatically; the Calendly link is shown only after the owner approves.
+model PodcastGuestRequest {
+  id           String    @id @default(cuid())
+  name         String
+  pronouns     String?
+  contact      String
+  work         String
+  topics       String
+  situation    String?
+  links        String?
+  availability String
+  /// The guest ticked the box agreeing to be recorded and to the owner storing this request.
+  consent      Boolean
+  /// new | approved | declined
+  status       String    @default("new")
+  reviewedAt   DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([status, createdAt])
+  @@map("podcast_guest_requests")
+}
+
 /// A player's dated self-report of change (council ticket cmxksnnxn, spec records/scf002-self-report-spec-2026-12-12). The server
 /// dates it (`createdAt`, never the player); `parent` is the typed node it follows (`bar:`, `quest:` or `look:`), also written as a
 /// `parent` edge in board_edges from `report:<id>`. Private to the player (and Wendell) until `shared`. `signalKind`/`signalRef`
