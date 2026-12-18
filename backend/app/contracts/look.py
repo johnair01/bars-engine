@@ -35,9 +35,11 @@ Latency = Literal["minutes", "hours", "days"]
 OnTimeout = Literal["hold", "ask_again", "compost", "apply_recommended"]
 Sensitive = Literal["money", "public_post", "invite", "permission"]
 
-# Which surface may carry a look, by how long it can wait. The ledger can always show it; it is never the only place
-# a decision can be made.
-SURFACE_BY_LATENCY: dict[str, Surface] = {"minutes": "chat", "hours": "chat", "days": "game_hall"}
+# Wendell, 2026-12-18 (chat ruling): "I can handle those questions here. Putting them on the board is increasingly not
+# a deft use of my attention an energy." Chat is the default surface for any question to him, whatever its latency. A
+# board row (the ledger) is made only when he asks to keep a record; the game hall is opt-in, for a look that can wait.
+SURFACE_BY_LATENCY: dict[str, Surface] = {"minutes": "chat", "hours": "chat", "days": "chat"}
+CHAT_VIA = "chat"
 
 _URL = re.compile(r"^(https://|data:image/|/)")
 _LOOK_ID = re.compile(r"-look-\d+$")
@@ -268,5 +270,21 @@ def _plain(label: str) -> str:
     return re.sub(r"^Claude takes it:\s*", "", s, flags=re.I).strip()
 
 
-def surface_for(latency: Latency) -> Surface:
-    return SURFACE_BY_LATENCY[latency]
+def surface_for(latency: Latency, keep_record: bool = False) -> Surface:
+    """Chat unless he asked to keep a record, in which case the ledger (a board row) carries it as well."""
+    return "ledger" if keep_record else SURFACE_BY_LATENCY[latency]
+
+
+def chat_ruling(look: Look, text: str, now: datetime, choice: str = "") -> Answer:
+    """His chat answer to a look, recorded as his ruling in the same `questions/<id>` document a board move writes.
+
+    `choice` is the option the answer picks, when it picks one; the words he wrote are kept whole in `steer`, never
+    reworded (AGENTS.md: never alter his quoted words). Raises ValueError for empty text or an unknown option.
+    """
+    words = text.strip()
+    if not words:
+        raise ValueError("a chat ruling needs his words")
+    if choice and choice not in {m.v for m in look.moves}:
+        raise ValueError(f"{choice} is not one of this look's options")
+    saved = now.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    return Answer(choice=choice, steer=words, savedAt=saved, via=CHAT_VIA)
