@@ -1,37 +1,15 @@
 import { createHash } from 'node:crypto'
+import { grantRefusal } from './capability-view'
+import { authorizeOperation, changeProfile, type AuditStore } from './capability-profile'
 
 type Principal = { via: string; playerId?: string; clientId?: string; scope?: string }
 type Rpc = { jsonrpc: string; id?: number; result?: unknown; error?: unknown }
 const KAGGLE_URL = 'https://www.kaggle.com/mcp'
 const MAX_BYTES = 2 * 1024 * 1024
 
-/** Why a principal is refused. Typed so a client can tell "ask the admin" from "not switched on". */
-export type KaggleRefusal = 'kaggle_disabled' | 'oauth_required' | 'council_scope_required' | 'no_grant' | 'no_credential'
-export class KaggleRefused extends Error {
-  constructor(public reason: KaggleRefusal) { super('kaggle_refused:' + reason) }
-}
-
-/** The board credential: KAGGLE_API_TOKEN, or KAGGLE_KEY from the Vercel env. Server-side only, never echoed. */
-export const kaggleBoardToken = (env = process.env): string => env.KAGGLE_API_TOKEN || env.KAGGLE_KEY || ''
-
-/**
- * Grant (a): the global admin (the player and client hash the env names) runs on the board credential.
- * Grant (b), a principal's own token or compute source, is a separate ticket; until it lands such a principal
- * is refused with `no_grant`, grant (c).
- */
-export function kaggleAccess(who: Principal, env = process.env): { mode: 'admin'; token: string } | { refusal: KaggleRefusal } {
-  if (env.KAGGLE_MCP_ENABLED !== '1') return { refusal: 'kaggle_disabled' }
-  if (who.via !== 'oauth' || !who.playerId || !who.clientId) return { refusal: 'oauth_required' }
-  if (who.scope !== 'council') return { refusal: 'council_scope_required' }
-  const admin = who.playerId === (env.KAGGLE_MCP_PLAYER_ID || env.BOX_EXECUTION_PLAYER_ID) &&
-    (env.KAGGLE_MCP_CLIENT_SHA256 || env.BOX_EXECUTION_CLIENT_SHA256 || '').split(',').includes(createHash('sha256').update(who.clientId).digest('hex'))
-  if (!admin) return { refusal: 'no_grant' }
-  const token = kaggleBoardToken(env)
-  return token ? { mode: 'admin', token } : { refusal: 'no_credential' }
-}
-
+/** The steward gate: an OAuth read-write session signed in as the steward player, through any client. See grantRefusal. */
 export function kaggleGrant(who: Principal, env = process.env): boolean {
-  return 'mode' in kaggleAccess(who, env)
+  return grantRefusal(who, env) === null
 }
 
 const sha256Hex = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex')
@@ -46,9 +24,12 @@ const textsOf = (v: unknown): string[] => !v || typeof v !== 'object' ? [] :
 export const KAGGLE_TOOLS = [
   { name: 'kaggle_list_tools', description: 'Discover official Kaggle MCP tools using the server-side credential. No notebook is started.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false }, annotations: { readOnlyHint: true } },
-  { name: 'kaggle_call_tool', description: 'Invoke an explicitly enabled official Kaggle MCP tool. Discover its exact name and arguments first.',
-    inputSchema: { type: 'object', properties: { tool: { type: 'string' }, arguments: { type: 'object', additionalProperties: true } }, required: ['tool', 'arguments'], additionalProperties: false },
+  { name: 'kaggle_call_tool', description: 'Invoke an official Kaggle MCP tool a steward has enabled (kaggle_profile). Write-mode tools need confirm:"state-change". Discover its exact name and arguments first.',
+    inputSchema: { type: 'object', properties: { tool: { type: 'string' }, arguments: { type: 'object', additionalProperties: true }, confirm: { type: 'string', enum: ['state-change'] } }, required: ['tool', 'arguments'], additionalProperties: false },
     annotations: { readOnlyHint: false, openWorldHint: true } },
+  { name: 'kaggle_profile', description: 'Steward only: list, enable or revoke a Kaggle operation at runtime. Every change is audited.',
+    inputSchema: { type: 'object', properties: { action: { type: 'string', enum: ['list', 'enable', 'revoke'] }, tool: { type: 'string' }, mode: { type: 'string', enum: ['read', 'write'] }, reason: { type: 'string' } }, required: ['action'], additionalProperties: false },
+    annotations: { readOnlyHint: false } },
   { name: 'kaggle_receive', description: 'Fetch one Kaggle output file from its signed URL on the server, check its sha256, store it as a board picture and read it back. Images only, under 3 MB.',
     inputSchema: { type: 'object', properties: { url: { type: 'string' }, sha256: { type: 'string', description: 'The digest the kernel reported for the file.' }, type: { type: 'string' }, round: { type: 'string' }, maker: { type: 'string' } }, required: ['url', 'sha256'], additionalProperties: false },
     annotations: { readOnlyHint: false, openWorldHint: true } },
@@ -87,15 +68,34 @@ export async function kaggleReceive(args: Record<string, unknown>, deps: Receive
   return stored.picture
 }
 
-export async function kaggleTool(who: Principal, name: string, args: Record<string, unknown>, env = process.env, request = fetch, deps?: ReceiveDeps): Promise<unknown> {
-  const access = kaggleAccess(who, env)
-  if (!('mode' in access)) throw new KaggleRefused(access.refusal)
+
+
+export async function kaggleTool(who: Principal, name: string, args: Record<string, unknown>, env = process.env, request = fetch, db?: AuditStore, deps?: ReceiveDeps): Promise<unknown> {
+  if (!kaggleGrant(who, env)) throw new Error('Kaggle grant required')
   if (name === 'kaggle_receive') {
     if (!deps) throw new Error('Receive unavailable')
     return kaggleReceive(args, deps, request)
   }
-  const token = access.token
+  if (name === 'kaggle_profile') {
+    if (!db) throw new Error('Profile store unavailable')
+    return changeProfile(db, 'kaggle', who.playerId!, args)
+  }
+  const token = env.KAGGLE_API_TOKEN!
   const scrub = (v: unknown): unknown => JSON.parse(JSON.stringify(v).split(token).join('[redacted]'))
+  if (name !== 'kaggle_list_tools') {
+    if (name !== 'kaggle_call_tool' || typeof args.tool !== 'string' || !args.arguments ||
+        typeof args.arguments !== 'object' || Array.isArray(args.arguments) ||
+        Object.keys(args).some(k => !['tool', 'arguments', 'confirm'].includes(k))) throw new Error('Invalid Kaggle request')
+    if (!db) throw new Error('Profile store unavailable')
+    await authorizeOperation(db, 'kaggle', who.playerId!, args.tool, args.confirm)
+    if (JSON.stringify(args.arguments).length > MAX_BYTES) throw new Error('Kaggle request exceeds limit')
+    // Reviewed GPU path: a request that asks for a GPU runs only when its notebook text digest is on the reviewed list.
+    if (hasGpu(args.arguments)) {
+      const reviewed = (env.KAGGLE_MCP_GPU_RECIPE_SHA256 || '').split(',').filter(Boolean)
+      const texts = textsOf(args.arguments)
+      if (!texts.length || !texts.every(t => reviewed.includes(sha256Hex(t)))) throw new Error('gpu_recipe_not_reviewed')
+    }
+  }
   let session = '', protocol = '2025-03-26', id = 0
   async function rpc(method: string, params: Record<string, unknown>, notification = false): Promise<unknown> {
     const requestId = ++id
@@ -158,16 +158,5 @@ export async function kaggleTool(who: Principal, name: string, args: Record<stri
     }
     return { tools, nextCursor: cursor, truncated: true }
   }
-  if (name !== 'kaggle_call_tool' || typeof args.tool !== 'string' || !args.arguments ||
-      typeof args.arguments !== 'object' || Array.isArray(args.arguments) ||
-      Object.keys(args).some(k => !['tool', 'arguments'].includes(k))) throw new Error('Invalid Kaggle request')
-  if (!(env.KAGGLE_MCP_ALLOWED_TOOLS || '').split(',').includes(args.tool)) throw new Error('Kaggle tool not enabled')
-  if (JSON.stringify(args.arguments).length > MAX_BYTES) throw new Error('Kaggle request exceeds limit')
-  // Reviewed GPU path: a request that asks for a GPU runs only when its notebook text digest is on the reviewed list.
-  if (hasGpu(args.arguments)) {
-    const reviewed = (env.KAGGLE_MCP_GPU_RECIPE_SHA256 || '').split(',').filter(Boolean)
-    const texts = textsOf(args.arguments)
-    if (!texts.length || !texts.every(t => reviewed.includes(sha256Hex(t)))) throw new Error('gpu_recipe_not_reviewed')
-  }
-  return rpc('tools/call', { name: args.tool, arguments: args.arguments })
+  return rpc('tools/call', { name: args.tool as string, arguments: args.arguments as Record<string, unknown> })
 }
