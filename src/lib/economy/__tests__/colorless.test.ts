@@ -4,7 +4,7 @@ import { givesColorlessVibulon, mintColorlessVibulon } from '../colorless'
 
 describe('colorless vibeulons at birth for agent and system BARs (NPG-12)', () => {
     it('gives an agent-made BAR exactly one colorless vibeulon linked to it', async () => {
-        const { tx, vibulons, events } = fakeDb()
+        const { tx, vibulons, events, marks } = fakeDb()
         const id = await mintColorlessVibulon(tx, {
             barId: 'bar-agent-1',
             title: 'An agent-made BAR',
@@ -22,10 +22,12 @@ describe('colorless vibeulons at birth for agent and system BARs (NPG-12)', () =
             energy: null,
         })
         expect(events).toHaveLength(0)
+        expect(marks).toHaveLength(1)
+        expect(marks[0]).toMatchObject({ vibulonId: id, act: 'minted', playerId: 'player-1', barId: 'bar-agent-1', place: 'colorless' })
     })
 
     it('gives a hand-made BAR no vibeulon', async () => {
-        const { tx, vibulons } = fakeDb()
+        const { tx, vibulons, marks } = fakeDb()
         const id = await mintColorlessVibulon(tx, {
             barId: 'bar-hand-1',
             title: 'A hand-made BAR',
@@ -33,6 +35,7 @@ describe('colorless vibeulons at birth for agent and system BARs (NPG-12)', () =
         })
         expect(id).toBeNull()
         expect(vibulons).toHaveLength(0)
+        expect(marks).toHaveLength(0)
         expect(givesColorlessVibulon({})).toBe(false)
     })
 

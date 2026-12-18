@@ -156,6 +156,9 @@ vi.mock('@/lib/db', () => ({
         return row
       },
     },
+    vibulonMark: {
+      createMany: async ({ data }: { data: unknown[] }) => ({ count: data.length }),
+    },
     boardDocHead: {
       findUnique: async () => null,
       findMany: async () => [],
