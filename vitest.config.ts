@@ -318,6 +318,8 @@ export default defineConfig({
       'src/lib/founder-gate/__tests__/shared-shelf.test.ts',
       'src/app/api/founder/mark/__tests__/route.test.ts',
       'src/app/api/founder/shared/__tests__/route.test.ts',
+      'src/app/api/founder/say-it/__tests__/route.test.ts',
+      'src/lib/founder-gate/__tests__/say-it.test.ts',
       'src/app/api/patreon/goals/__tests__/route.test.ts',
       'src/lib/patreon-goals/__tests__/tally.test.ts',
       'src/lib/garden/__tests__/plant-patreon.test.ts',
