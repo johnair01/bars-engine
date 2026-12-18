@@ -1629,6 +1629,7 @@ async function postRows(args: Record<string, unknown>, who: Principal): Promise<
   const pictures: StoredPicture[] = []
   const lineage: Record<string, unknown>[] = []
   const gateWarnings: string[] = []
+  const contractShadow: string[] = []
   for (const entry of raw) {
     const doc = entry as Record<string, unknown> | null
     const docId = doc ? doc.docId : null
@@ -1670,6 +1671,13 @@ async function postRows(args: Record<string, unknown>, who: Principal): Promise<
         ...(bound.copied.length ? { servesFromPredecessors: bound.copied } : {}),
         ...(carryForwardNote(preds) ? { carry: carryForwardNote(preds) } : {}) })
     }
+    // Design-contract shadow (ticket cmxt8xpb108i7kv9njq7vub8f): a character or place look names its contract.
+    if (isLook(docId, rowData)) {
+      const { lookContractFinding, contractGatesEnforced } = await import('@/lib/work/shadow')
+      const cf = lookContractFinding(rowData)
+      if (cf && contractGatesEnforced()) return bad(`${docId}: ${cf}`)
+      if (cf) { contractShadow.push(`${docId}: ${cf}`); console.info('[contract-shadow]', JSON.stringify({ row: docId, lane: rowData.lane ?? null, finding: cf })) }
+    }
     const gated = await gateRow(docId, rowData, boardGateStore)
     // Grace week: the worker routine, the ChatGPT lane and board reads do not send eye, ontology or strand yet. Until
     // GATE_ENFORCE_FROM the gate reports what it would refuse and the row posts; after it, the row is refused.
@@ -1693,6 +1701,7 @@ async function postRows(args: Record<string, unknown>, who: Principal): Promise<
   return ok({ board: 'council', dry, ...result, pictures, postedAs: source,
     ...(Object.keys(links).length ? { links } : {}),
     ...(lineage.length ? { lineage } : {}),
+    ...(contractShadow.length ? { contractShadow, contractNote: 'Posted. Logged in shadow mode: nothing is refused until CONTRACT_GATES=enforce.' } : {}),
     ...(gateWarnings.length ? { gateWarnings, gateNote: 'Posted, but from 2026-12-21 the board gate refuses these. Send eye, ontology and strand on a question, and no new causes row.' } : {}),
     ...(edgeErrors.length ? { edgeErrors } : {}),
     ...(noGoal.length ? { lacksGoal: noGoal, note: 'Give each look `goal` (a LensGoal id from the frontier tool) so it shows on its goal\'s frontier.' } : {}),
