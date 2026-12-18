@@ -7,7 +7,13 @@ vi.mock('server-only', () => ({}))
 const store = vi.hoisted(() => ({ latestDoc: vi.fn() }))
 vi.mock('@/lib/board/store', async (orig) => ({ ...(await orig<typeof import('@/lib/board/store')>()), latestDoc: store.latestDoc }))
 const saves = vi.hoisted(() => ({ create: vi.fn() }))
-vi.mock('@/lib/db', () => ({ db: { boardSave: { create: saves.create } } }))
+vi.mock('@/lib/db', () => ({
+  db: {
+    boardSave: { create: saves.create },
+    player: { findUnique: vi.fn(async () => ({ id: 'player-2', roles: [{ role: { key: 'admin' } }] })) },
+    councilMember: { findUnique: vi.fn(async () => null) },
+  },
+}))
 const work = vi.hoisted(() => ({ ticketFromSave: vi.fn(), wakePickupAfter: vi.fn(), readyDraftsAfterSave: vi.fn(), planFromStore: vi.fn() }))
 vi.mock('@/lib/work/from-save', () => ({ ticketFromSave: work.ticketFromSave }))
 vi.mock('@/lib/work/wake', () => ({ wakePickupAfter: work.wakePickupAfter }))
