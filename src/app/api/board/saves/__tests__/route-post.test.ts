@@ -119,6 +119,15 @@ describe('POST /api/board/saves with Council menu token', () => {
     expect(dbMock.create).not.toHaveBeenCalled()
   })
 
+  it('does not save over a settled resolved answer', async () => {
+    store.latestDoc.mockImplementation(async (_board: string, collection: string) =>
+      collection === 'rows' ? { kind: 'questions', options: [{ v: 'rerun', label: 'Rerun' }] }
+        : collection === 'resolved' ? { decision: 'wait', saved_at: '2026-11-01T00:00:00Z' }
+        : null)
+    expect((await POST(request(answer, `Bearer ${TOKEN}`))).status).toBe(409)
+    expect(dbMock.create).not.toHaveBeenCalled()
+  })
+
   it('rejects edits to other collections or board state', async () => {
     const attempts = [
       { ...answer, board: 'nonprofit' },

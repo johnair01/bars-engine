@@ -76,13 +76,16 @@ export async function POST(req: NextRequest) {
         (data.steer !== undefined && typeof data.steer !== 'string') || steer.length > 2000 ||
         (!choice && !steer))
       return NextResponse.json({ error: 'Menu token may only save a chat answer to an existing Council question' }, { status: 403 })
-    const [question, answer] = await Promise.all([
+    const [question, answer, settled] = await Promise.all([
       latestDoc('council', 'rows', docId), latestDoc('council', 'questions', docId),
+      latestDoc('council', 'resolved', `questions--${docId}`),
     ])
     if (!question || question.kind !== 'questions' || !Array.isArray(question.options) ||
         (choice && !question.options.some(option => option && typeof option === 'object' && option.v === choice)))
       return NextResponse.json({ error: 'Question or option not found' }, { status: 422 })
     if (answer) return NextResponse.json({ error: 'Question already answered' }, { status: 409 })
+    if (settled && settled.decision !== 'deferred')
+      return NextResponse.json({ error: 'Question already settled' }, { status: 409 })
     // Keep the stored answer in the board's own shape: no empty choice field when only a steer note is given.
     v.save.data = { ...(choice ? { choice } : {}), ...(steer ? { steer: rawSteer } : {}), savedAt: data.savedAt, via }
   }
