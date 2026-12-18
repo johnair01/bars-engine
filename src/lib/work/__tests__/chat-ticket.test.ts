@@ -23,3 +23,13 @@ describe('chat ticket', () => {
     expect(validateSave({ board: 'nonprofit', collection: 'chat', docId: 'q-1--abc', data: doc }).ok).toBe(false)
   })
 })
+
+describe('postChatTicket goal rule', () => {
+  it('refuses a ticket with no goal and names the active goal ids', async () => {
+    const { postChatTicket } = await import('../chat-ticket')
+    const db = { lensGoal: { findMany: async () => [{ stableKey: 'career-y1' }, { stableKey: 'money-y1' }] } }
+    const r = await postChatTicket(db as never, { title: 't', brief: 'b', ruling: 'r', source: 's' })
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.error).toContain('career-y1, money-y1')
+  })
+})

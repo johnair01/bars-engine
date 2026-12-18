@@ -5576,6 +5576,24 @@ model WorkTicket {
   @@map("work_tickets")
 }
 
+/// Box remote GPU job (spec box-remote-gpu-orchestration, gate G3). One row per job; `data` is the whole Job.
+/// Unique (requester, idempotency_key) makes submit idempotent; `version` is the compare-and-set token.
+model RemoteGpuJob {
+  id             String   @id
+  requester      String
+  idempotencyKey String   @map("idempotency_key")
+  version        Int      @default(0)
+  /// Open until the job is terminal and its cleanup is confirmed (listOpen reads this).
+  open           Boolean  @default(true)
+  data           Json
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@unique([requester, idempotencyKey])
+  @@index([open])
+  @@map("remote_gpu_jobs")
+}
+
 /// A lane's lamp: dry while its environment has no usage left (a worker calls dry, or he taps the lamp).
 model WorkLane {
   lane      String   @id
@@ -5720,6 +5738,29 @@ model PatreonDemoEvent {
   @@id([guestHash, step])
   @@index([step, createdAt])
   @@map("patreon_demo_events")
+}
+
+/// A guest request from /podcast. Private: read only on /admin/podcast-guests.
+/// Nothing books automatically; the Calendly link is shown only after the owner approves.
+model PodcastGuestRequest {
+  id           String    @id @default(cuid())
+  name         String
+  pronouns     String?
+  contact      String
+  work         String
+  topics       String
+  situation    String?
+  links        String?
+  availability String
+  /// The guest ticked the box agreeing to be recorded and to the owner storing this request.
+  consent      Boolean
+  /// new | approved | declined
+  status       String    @default("new")
+  reviewedAt   DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([status, createdAt])
+  @@map("podcast_guest_requests")
 }
 
 /// A player's dated self-report of change (council ticket cmxksnnxn, spec records/scf002-self-report-spec-2026-12-12). The server

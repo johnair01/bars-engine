@@ -451,6 +451,7 @@ function tick() { const dt = Math.min(0.05, clock.getDelta()); const p = avatar.
   if (first) { camPos.set(0, 18, 14); camLook.set(0, 0, 0); say('Your own land, fenced and waiting. Every slot is bare earth until you till it.', 7000); avatar.position.set(0, 0, FZ + 2.2); setTimeout(() => { faceTo = V(0, 0, 0); routeTo(IN); }, 3500); }
   else { avatar.position.set(0, 0, FZ + 3.2); faceTo = V(0, 0, 0); routeTo(IN); }
   $('loading').classList.add('gone'); tick();
+  if (j.shippedNotice) setTimeout(() => say(j.shippedNotice, 8000), first ? 8000 : 1500);   // H-ship-notice: one plain line, no email, no push
   if (Q.get('deepen') != null) openDeepen(+Q.get('deepen'));
 })();
 window.__farm = { drawWorld, setParcels, openParcel: id => { PSEL = id; SEL = null; renderCard(); }, act, api, get farm() { return FARM; }, select: i => { SEL = i; selRing.visible = true; const [x, z] = slotXZ(i); selRing.position.set(x, 0.13, z); walkTo(i); renderCard(); }, openDeepen };

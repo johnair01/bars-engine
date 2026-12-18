@@ -67,4 +67,12 @@ describe('founder support scripted run', () => {
       expect(l.read.join(' ')).toContain('sharedCountView')
     }
   })
+  it('step 8 calls the real sayIt and no longer names H-say-it', () => {
+    for (const i of [0, 1, 2]) {
+      const r = run(i)
+      expect(r.holes.map((h) => h.id)).not.toContain('H-say-it')
+    }
+    const l = run(0).lines.find((x) => x.step === 8 && x.did.includes('second crop'))!
+    expect(l.read.join(' ')).toContain('sayIt (real')
+  })
 })
