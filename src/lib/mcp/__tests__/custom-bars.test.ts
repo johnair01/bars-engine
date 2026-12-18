@@ -55,7 +55,8 @@ const mockState = vi.hoisted(() => {
     },
   ]
   const boardWrites: Array<Record<string, unknown>> = []
-  return { players, bars, shares, boardWrites }
+  const vibulons: Array<Record<string, unknown>> = []
+  return { players, bars, shares, boardWrites, vibulons }
 })
 
 vi.mock('@/lib/db', () => ({
@@ -148,6 +149,16 @@ vi.mock('@/lib/db', () => ({
         return row
       },
     },
+    vibulon: {
+      create: async ({ data }: { data: Record<string, unknown> }) => {
+        const row = { id: `vib-${mockState.vibulons.length + 1}`, ...data }
+        mockState.vibulons.push(row)
+        return row
+      },
+    },
+    vibulonMark: {
+      createMany: async ({ data }: { data: unknown[] }) => ({ count: data.length }),
+    },
     boardDocHead: {
       findUnique: async () => null,
       findMany: async () => [],
@@ -214,6 +225,7 @@ describe('custom-bars MCP tools & strict provenance contract', () => {
     process.env.COUNCIL_MENU_TOKEN = COUNCIL_KEY
     mockState.boardWrites.length = 0
     mockState.shares.length = 0
+    mockState.vibulons.length = 0
     while (mockState.bars.length > 2) mockState.bars.pop()
   })
 
@@ -316,6 +328,43 @@ describe('custom-bars MCP tools & strict provenance contract', () => {
     expect(String(stored.strandMetadata)).toContain('mcp:oauth:test-admin@claude.ai by claude/test-thread')
     const found = await callCustomBarMcpTool('query_custom_bars', { agent: 'claude/test-thread', status: 'all' }, { via: 'council-token' })
     expect(found?.isError).toBe(false)
+  })
+
+  it('gives an agent-made BAR one colorless vibeulon and a hand-made BAR none (NPG-12)', async () => {
+    const agentRes = await callCustomBarMcpTool(
+      'create_custom_bar',
+      {
+        id: 'bar-agent-colorless-check',
+        title: 'Agent BAR for colorless check',
+        description: 'This BAR has an agent, so it is born with one colorless vibeulon.',
+        agent: 'claude/test-thread',
+        provenance: { source: 'test' },
+      },
+      { via: 'oauth', playerId: 'player-1', clientId: 'c1', scope: 'council' },
+    )
+    expect(agentRes?.isError).toBe(false)
+    expect(mockState.vibulons).toHaveLength(1)
+    expect(mockState.vibulons[0]).toMatchObject({
+      ownerId: 'player-1',
+      originSource: 'custom_bar',
+      originId: 'bar-agent-colorless-check',
+      originTitle: 'Agent BAR for colorless check',
+      energy: null,
+    })
+
+    mockState.vibulons.length = 0
+    const handRes = await callCustomBarMcpTool(
+      'create_custom_bar',
+      {
+        id: 'bar-hand-colorless-check',
+        title: 'Hand-made BAR for colorless check',
+        description: 'A player made this by hand, so it gets no vibeulon.',
+        provenance: { source: 'test' },
+      },
+      { via: 'oauth', playerId: 'player-1', clientId: 'c1', scope: 'council' },
+    )
+    expect(handRes?.isError).toBe(false)
+    expect(mockState.vibulons).toHaveLength(0)
   })
 
   it('writes own BARs only into caller account and stores cross-account writes as proposals', async () => {

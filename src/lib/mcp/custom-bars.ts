@@ -5,6 +5,7 @@ import { db } from '@/lib/db'
 import { authorStamp } from '@/lib/board/author'
 import { boardOwnerId } from '@/lib/board/owner'
 import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
+import { mintColorlessVibulon } from '@/lib/economy/colorless'
 
 export type McpPrincipal =
   | { via: 'council-token' }
@@ -598,11 +599,22 @@ export async function callCustomBarMcpTool(
       await db.customBar.update({ where: { id: bar.id }, data: { rootId: bar.id } })
     }
 
+    // A BAR made by an agent (`agent` argument) or by the system (council key) is born with one colorless vibeulon.
+    // A BAR a player makes by hand gets none, as before.
+    const colorlessVibulonId = await mintColorlessVibulon(db, {
+      barId: bar.id,
+      title: bar.title,
+      ownerId: bar.creatorId,
+      agent: input.agent,
+      system: who.via === 'council-token',
+    })
+
     return out({
       ok: true,
       schemaVersion: SCHEMA_VERSION,
       decision: arbitration.decision,
       bar: { ...bar, rootId: finalRootId, provenance: cleanProv },
+      ...(colorlessVibulonId ? { colorlessVibulonId } : {}),
     })
   }
 
