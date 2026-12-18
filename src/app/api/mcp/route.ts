@@ -791,6 +791,27 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   {
+    name: 'graph_subgraph',
+    title: 'Everything within N hops, as a typed graph',
+    description: 'Answer every node and edge within `depth` hops of `root` (both directions; at most 4 hops and 500 nodes), '
+      + 'optionally only along edge `kinds`, or with `export: true` the whole live graph. The answer is the JSON of the typed '
+      + 'graph models\' Graph (src/lib/graph/models.py): node ids are `council:<kind>:<id>`. What the models cannot hold is '
+      + 'listed in `omitted` rather than bent to fit (bar, report and person nodes; shown_in and held_by edges; a minted_by '
+      + 'not from a vibeulon to a quest; a quest whose campaign the store does not name). A private node leaves only as a '
+      + 'structural receipt: its id, kind, `attrs.redacted` and the sha256 of its stored body.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        root: { type: 'string', description: 'A board node, e.g. `record:art-of-abundant-living-raise-awareness-campaign-003`, `ticket:cmx...`, or a bare row id.' },
+        depth: { type: 'integer', minimum: 0, maximum: 4, description: 'Hops from the root; 2 unless given.' },
+        kinds: { type: 'array', items: { type: 'string' }, description: 'Only walk these edge kinds, e.g. [`cites`, `serves`].' },
+        export: { type: 'boolean', description: 'true answers the whole live graph instead (root and depth are ignored).' },
+        limit: { type: 'integer', minimum: 1, maximum: 20000, description: 'With export: most edges; 5000 unless given.' },
+      },
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
     name: 'graph_neighbors',
     title: 'What a node links to',
     description: 'Answer the live links of one node: what it names (out) and what names it (in). A node is typed: '
@@ -938,14 +959,14 @@ const TOOLS = [
     name: 'inheritance_check',
     title: 'What inheritance a manufacture still lacks',
     description: 'Dry-run the inheritance gate: for a ticket (its pin), a live game or an artifactType, answer the pinned '
-      + 'sources and the four tiers a submission reaches (source retrieved, executable binding, runtime evidence, author '
-      + 'qualification), with every missing prerequisite and what to do about it. Reading or citing a record passes nothing; '
+      + 'sources and the tiers a submission reaches (source retrieved, executable binding, runtime evidence, design-contract '
+      + 'conformance, author qualification), with every missing prerequisite and what to do about it. Reading or citing a record passes nothing; '
       + 'the gate reads the published bytes itself. Writes nothing.',
     inputSchema: { type: 'object', properties: {
       ticketId: { type: 'string', description: 'A ticket whose pin to check against.' },
       game: { type: 'string', description: 'Or a live game slug, e.g. `wendell-gm-encounter-001`.' },
-      artifactType: { type: 'string', description: 'Or an artifact type, e.g. `player-encounter`.' },
-      submission: { type: 'object', description: 'The inheritance submission the gate checks (inheritance_check shows what is missing first): {receiver: your lane, manifestDigest: the pin, sources: [{ref, digest: sha256 of the body you read}], bindings: [{requirement, target: live/<game>/<file> or uaf:<id>@<sha>, sha}], runtime: [{requirement, kind: browser-preflight | motion-frames, pictures: [put_picture sha256]}], artDirection: record id, files: [<game>/<file> published]}.' },
+      artifactType: { type: 'string', description: 'Or an artifact type, e.g. `player-encounter`, `character`, `environment` or `ui-surface`.' },
+      submission: { type: 'object', description: 'The inheritance submission the gate checks (inheritance_check shows what is missing first): {receiver: your lane, manifestDigest: the pin, sources: [{ref, digest: sha256 of the body you read}], bindings: [{requirement, target: live/<game>/<file> or uaf:<id>@<sha>, sha}], runtime: [{requirement, kind: browser-preflight | motion-frames, pictures: [put_picture sha256]}], artDirection: record id, contracts: [{requirement, contract: the design contract JSON, receipt: the box-signed conformance.json text}] for a character, environment or ui-surface, files: [<game>/<file> published]}.' },
       produced: { type: 'array', items: { type: 'object', properties: { path: { type: 'string' }, text: { type: 'string' } } }, description: 'Files not yet published, to check before put_live_files; otherwise submission.files are read from the live store.' },
     } },
     annotations: { readOnlyHint: true },
@@ -1127,7 +1148,7 @@ const TOOLS = [
           },
         },
         by: { type: 'string', description: 'Who published it, e.g. `box:deepseek` or a thread name. Kept with the version.' },
-        inheritance: { type: 'object', description: 'For a governed game (an orientation or GM encounter) its canonical files publish only with the inheritance submission; `<game>/candidate/` is exploratory and needs none. The submission the gate checks (inheritance_check shows what is missing first): {receiver: your lane, manifestDigest: the pin, sources: [{ref, digest: sha256 of the body you read}], bindings: [{requirement, target: live/<game>/<file> or uaf:<id>@<sha>, sha}], runtime: [{requirement, kind: browser-preflight | motion-frames, pictures: [put_picture sha256]}], artDirection: record id, files: [<game>/<file> published]}.' },
+        inheritance: { type: 'object', description: 'For a governed game (an orientation or GM encounter) its canonical files publish only with the inheritance submission; `<game>/candidate/` is exploratory and needs none. The submission the gate checks (inheritance_check shows what is missing first): {receiver: your lane, manifestDigest: the pin, sources: [{ref, digest: sha256 of the body you read}], bindings: [{requirement, target: live/<game>/<file> or uaf:<id>@<sha>, sha}], runtime: [{requirement, kind: browser-preflight | motion-frames, pictures: [put_picture sha256]}], artDirection: record id, contracts: [{requirement, contract: the design contract JSON, receipt: the box-signed conformance.json text}] for a character, environment or ui-surface, files: [<game>/<file> published]}.' },
       },
       required: ['files'],
     },
@@ -1427,7 +1448,7 @@ const TOOLS = [
               description: 'The commands that ran and their exit status. Every one must be 0.',
             },
             url: { type: 'string', description: 'An https link to the evidence, when no command covers it.' },
-            inheritance: { type: 'object', description: 'The inheritance submission the gate checks (inheritance_check shows what is missing first): {receiver: your lane, manifestDigest: the pin, sources: [{ref, digest: sha256 of the body you read}], bindings: [{requirement, target: live/<game>/<file> or uaf:<id>@<sha>, sha}], runtime: [{requirement, kind: browser-preflight | motion-frames, pictures: [put_picture sha256]}], artDirection: record id, files: [<game>/<file> published]}.' },
+            inheritance: { type: 'object', description: 'The inheritance submission the gate checks (inheritance_check shows what is missing first): {receiver: your lane, manifestDigest: the pin, sources: [{ref, digest: sha256 of the body you read}], bindings: [{requirement, target: live/<game>/<file> or uaf:<id>@<sha>, sha}], runtime: [{requirement, kind: browser-preflight | motion-frames, pictures: [put_picture sha256]}], artDirection: record id, contracts: [{requirement, contract: the design contract JSON, receipt: the box-signed conformance.json text}] for a character, environment or ui-surface, files: [<game>/<file> published]}.' },
           },
           required: ['revision', 'summary'],
         },
@@ -1629,6 +1650,7 @@ async function postRows(args: Record<string, unknown>, who: Principal): Promise<
   const pictures: StoredPicture[] = []
   const lineage: Record<string, unknown>[] = []
   const gateWarnings: string[] = []
+  const contractShadow: string[] = []
   for (const entry of raw) {
     const doc = entry as Record<string, unknown> | null
     const docId = doc ? doc.docId : null
@@ -1670,6 +1692,13 @@ async function postRows(args: Record<string, unknown>, who: Principal): Promise<
         ...(bound.copied.length ? { servesFromPredecessors: bound.copied } : {}),
         ...(carryForwardNote(preds) ? { carry: carryForwardNote(preds) } : {}) })
     }
+    // Design-contract shadow (ticket cmxt8xpb108i7kv9njq7vub8f): a character or place look names its contract.
+    if (isLook(docId, rowData)) {
+      const { lookContractFinding, contractGatesEnforced } = await import('@/lib/work/shadow')
+      const cf = lookContractFinding(rowData)
+      if (cf && contractGatesEnforced()) return bad(`${docId}: ${cf}`)
+      if (cf) { contractShadow.push(`${docId}: ${cf}`); console.info('[contract-shadow]', JSON.stringify({ row: docId, lane: rowData.lane ?? null, finding: cf })) }
+    }
     const gated = await gateRow(docId, rowData, boardGateStore)
     // Grace week: the worker routine, the ChatGPT lane and board reads do not send eye, ontology or strand yet. Until
     // GATE_ENFORCE_FROM the gate reports what it would refuse and the row posts; after it, the row is refused.
@@ -1693,6 +1722,7 @@ async function postRows(args: Record<string, unknown>, who: Principal): Promise<
   return ok({ board: 'council', dry, ...result, pictures, postedAs: source,
     ...(Object.keys(links).length ? { links } : {}),
     ...(lineage.length ? { lineage } : {}),
+    ...(contractShadow.length ? { contractShadow, contractNote: 'Posted. Logged in shadow mode: nothing is refused until CONTRACT_GATES=enforce.' } : {}),
     ...(gateWarnings.length ? { gateWarnings, gateNote: 'Posted, but from 2026-12-21 the board gate refuses these. Send eye, ontology and strand on a question, and no new causes row.' } : {}),
     ...(edgeErrors.length ? { edgeErrors } : {}),
     ...(noGoal.length ? { lacksGoal: noGoal, note: 'Give each look `goal` (a LensGoal id from the frontier tool) so it shows on its goal\'s frontier.' } : {}),
@@ -2511,6 +2541,17 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     const id = args.id.trim()
     const got = await readAlignment(id, storeLookup(db as never), async node => (await neighbours(node, { direction: 'out', limit: 100 }).catch(() => [])).map(l => ({ node: l.node, kind: l.kind })))
     return got ? ok({ board: 'council', ...got }) : bad(`No record ${id}`)
+  }
+  if (name === 'graph_subgraph') {
+    const { subgraph, exportGraph } = await import('@/lib/graph/subgraph')
+    const { serverSubgraphReader } = await import('@/lib/graph/subgraph-db')
+    const reader = serverSubgraphReader()
+    try {
+      if (args.export === true) return ok({ board: 'council', ...(await exportGraph(reader, typeof args.limit === 'number' ? args.limit : 5000)) })
+      if (typeof args.root !== 'string' || !args.root.trim()) return bad('graph_subgraph needs root, or export: true')
+      const kinds = Array.isArray(args.kinds) ? args.kinds.filter((k): k is string => typeof k === 'string') : undefined
+      return ok({ board: 'council', ...(await subgraph(args.root, typeof args.depth === 'number' ? args.depth : 2, reader, kinds)) })
+    } catch (e) { return bad(errText(e)) }
   }
   if (name === 'graph_neighbors') {
     if (typeof args.node !== 'string' || !args.node.trim()) return bad('graph_neighbors needs node')
