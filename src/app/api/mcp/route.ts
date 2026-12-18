@@ -26,7 +26,6 @@ import { registerReviewedStoredReference } from '@/lib/board/foundry-stored-regi
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { characterRigRefusal } from '@/lib/board/character-rig'
-import { executionGrant, executionTool } from '@/lib/work/execution-access'
 import { GPU_TOOL_NAMES } from '@/lib/work/remote-gpu/gateway'
 import { executionGrant, executionTool, laneForToken } from '@/lib/work/execution-access'
 import { KAGGLE_TOOLS, kaggleGrant, kaggleTool } from '@/lib/work/kaggle-mcp'
@@ -1945,7 +1944,7 @@ async function awardVibeulonTool(args: Record<string, unknown>, who: Principal):
   if (targetFound === false) return bad(`award_vibeulon: ${a.target} is not in the store, so the award would cite nothing`)
   const source = authorStamp(who, byOf(args))
   const writes: SessionDoc[] = [{ collection: 'records', docId: a.docId, mode: 'set', data: a.data }]
-  const result = await sessionWrite(db, writes, false, undefined, undefined, source)
+  const result = await sessionWriteGoverned(db, writes, false, undefined, undefined, source)
   const edgeErrors = await edgesAfterWrite(db, writes, result.written, source).catch(() => [])
   return ok({ ...answer, dry: false, ...result, postedAs: source, ...(edgeErrors.length ? { edgeErrors } : {}) })
 }
@@ -1962,7 +1961,7 @@ async function logMoveTool(args: Record<string, unknown>, who: Principal): Promi
   if (args.dry !== false || already) return ok({ ...answer, dry: true, ...(already ? { note: 'This move is already logged.' } : {}) })
   const source = authorStamp(who, byOf(args))
   const writes: SessionDoc[] = [{ collection: 'records', docId: built.docId, mode: 'set', data: built.data }]
-  const result = await sessionWrite(db, writes, false, undefined, undefined, source)
+  const result = await sessionWriteGoverned(db, writes, false, undefined, undefined, source)
   const edgeErrors = await edgesAfterWrite(db, writes, result.written, source).catch(() => [])
   const head = await db.boardDocHead.findFirst({ where: { board: 'council', collection: 'records', docId: built.docId }, select: { docId: true } })
   return ok({ ...answer, dry: false, ...result, readBack: !!head, postedAs: source, ...(edgeErrors.length ? { edgeErrors } : {}) })
@@ -2579,7 +2578,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     name === 'propose_bar_cross_link' ||
     name === 'import_custom_bar'
   )
-    return (await callCustomBarMcpTool(name, args, who)) ?? bad(`unknown tool: ${name}`)
+    return who.via === 'lane-token' ? bad('custom BAR tools are not open to a lane token') : (await callCustomBarMcpTool(name, args, who)) ?? bad(`unknown tool: ${name}`)
   if (name === 'list_assets' || name === 'resolve_asset' || name === 'register_asset' || name === 'instantiate_environment')
     return (await callAssetFoundryTool(name, args, authorStamp(who, byOf(args)))) ?? bad(`unknown tool: ${name}`)
   if (BAR_QUERY_TOOL_NAMES.includes(name)) {
