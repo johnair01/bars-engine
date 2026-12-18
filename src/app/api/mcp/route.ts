@@ -39,7 +39,8 @@ import { postChatTicket } from '@/lib/work/chat-ticket'
 import { amendTicket } from '@/lib/work/amend'
 import { contractGaps, contractLine, contractOf } from '@/lib/work/contract'
 import { readOntologyRecord } from '@/lib/board/ontology-records'
-import { authorStamp } from '@/lib/board/author'
+import { authorStamp, clientHost } from '@/lib/board/author'
+import { afterBoardSave, checkChatAnswer } from '@/lib/board/chat-answer'
 import { edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
 import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours, writeEdges } from '@/lib/board/edges-db'
@@ -472,6 +473,28 @@ const TOOLS = [
       required: ['ids'],
     },
     annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'answer_row',
+    title: 'Save his answer from chat',
+    description: 'Save the answer Wendell just gave in this chat to an open Council question row: one of the row\'s listed '
+      + 'options (`choice`, its `v`), a steer note in his words, or both. It is stored as his board answer with '
+      + '`via: chat:<client>`, and starts the same work a tap on the board starts (the ticket, the look group\'s carry, the '
+      + 'pickup wake). Call it only with what he said in this conversation, after showing him the question and its '
+      + 'options; never to answer on his behalf, from a recommendation, or from an earlier chat. Only his own sign-in '
+      + 'saves: an agent token or another player is refused. It refuses an option the row does not list, a row he already '
+      + 'answered and a settled row. `dry: true` checks and writes nothing.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'The question row id, e.g. `pydantic-byte-checks-where-1`.' },
+        choice: { type: 'string', description: 'The option he picked, by its `v` (e.g. `A`).' },
+        steer: { type: 'string', maxLength: 2000, description: 'His note, in his words. Optional beside a choice.' },
+        dry: { type: 'boolean', description: 'true checks the answer against the row and writes nothing.' },
+      },
+      required: ['id'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   },
   {
     name: 'pipeline_next',
@@ -1809,6 +1832,33 @@ async function awardVibeulonTool(args: Record<string, unknown>, who: Principal):
   return ok({ ...answer, dry: false, ...result, postedAs: source, ...(edgeErrors.length ? { edgeErrors } : {}) })
 }
 
+/**
+ * answer_row: his answer given in a chat, saved on an open Council question (src/lib/board/chat-answer.ts). An answer is
+ * his ruling, so only the board owner's own sign-in writes one; an agent token or another player is refused outright.
+ */
+async function answerRowTool(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
+  const id = typeof args.id === 'string' ? args.id.trim() : ''
+  if (!id) return bad('answer_row needs id: the question row he answered')
+  const owner = boardOwnerId()
+  if (!owner) return bad('answer_row: no board owner is configured (BOARD_OWNER_PLAYER_ID)')
+  if (who.via !== 'oauth' || who.scope !== SCOPE || who.playerId !== owner)
+    return bad('answer_row: an answer is the board owner\'s own. Only his own sign-in saves one; this caller is '
+      + (who.via === 'oauth' ? `player ${who.playerId}` : 'an agent token') + '. Ask him to tap it on the board.')
+  const data: Record<string, unknown> = { savedAt: new Date().toISOString(), via: `chat:${clientHost(who.clientId)}` }
+  if (args.choice !== undefined) data.choice = args.choice
+  if (args.steer !== undefined) data.steer = args.steer
+  const check = await checkChatAnswer(id, data)
+  if (!check.ok) return bad(`answer_row: ${check.error}`)
+  const answer = { board: 'council', id, choice: check.data.choice ?? null, label: check.label,
+    steer: check.data.steer ?? null, via: check.data.via }
+  if (args.dry === true) return ok({ ...answer, dry: true })
+  const source = authorStamp(who)
+  const row = await db.boardSave.create({ data: { board: 'council', collection: 'questions', docId: id, data: check.data as object,
+    recordedAt: null, record: null, source }, select: { receivedAt: true } })
+  const work = await afterBoardSave('council', 'questions', id, check.data)
+  return ok({ ...answer, dry: false, savedAt: row.receivedAt, postedAs: source, ...(work ? { work } : {}) })
+}
+
 async function listTickets(args: Record<string, unknown>): Promise<ToolResult> {
   const lane = typeof args.lane === 'string' && args.lane ? args.lane : undefined
   const state = typeof args.state === 'string' && args.state ? args.state : undefined
@@ -2305,6 +2355,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'amend_ticket') return amendTool(args)
   if (name === 'farm_world_change' || name === 'farm_world_read') return farmWorldTool(name, args)
   if (name === 'close_ticket') return closeTool(args)
+  if (name === 'answer_row') return answerRowTool(args, who)
   if (name === 'read_answers') {
     const ids = Array.isArray(args.ids)
       ? args.ids.filter((v): v is string => typeof v === 'string' && v.trim() !== '').slice(0, MAX_IDS)
