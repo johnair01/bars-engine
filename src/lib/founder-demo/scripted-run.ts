@@ -9,12 +9,13 @@
  * Two ledgers stay apart: the player's farm (their word writes it) and the shared count (only the game master's mark).
  */
 import { CROP_FAMILY, cropName, bedLabel, type Crop } from '@/lib/between/crops'
-import { newFarm, till, plant, plantByMark, ripenByMark, pick, SLOTS, type Farm } from '@/lib/between/farm'
+import { newFarm, plantByMark, ripenByMark, pick, type Farm } from '@/lib/between/farm'
 import { EMPTY_PACKET, cropOf, seedOf, type Packet } from '@/lib/founder-gate/seed-packet'
 import { readNote } from '@/lib/founder-gate/mark-payment'
 import { parsePacket, isPlayerId } from '@/lib/founder-gate/packet-record'
 import { makeWord } from '@/lib/founder-gate/payment-word'
 import { SEEDS, type Seed } from '@/lib/founder-gate/content'
+import { sayIt } from '@/lib/founder-gate/say-it'
 import { sharedCountView } from '@/lib/founder-gate/shared-count'
 import { CHANNELS } from '@/lib/between/crops'
 import { newQuest, offer as offerQuest, hold as holdQuest, meet as meetQuest, type QuestRecord, type QuestState } from '@/lib/founder-gate/quest-state'
@@ -247,18 +248,11 @@ export function runChain(name: string, seed: number, choice: Choice, world: Worl
     /* 8. Planting the seed is the move: the player's own word grows a second crop on their own farm only. */
     const before = world.shared.shipped
     if (taken) {
-      const form = taken.domain
-      const second: Crop = { family: feeling, form }
-      const slot = Object.keys(farm.slots).length
-      if (slot >= SLOTS) throw new MissingPiece(8, 'no free slot on the farm')
-      const t2 = till(farm, slot, 'run')
-      if (!t2.ok) throw new MissingPiece(8, `farm.till refused: ${t2.why}`)
-      const p2 = plant(t2.farm, slot, `act-${taken.kind}-${owner}`, 'did the act', 'run', today, second)
-      if (!p2.ok) throw new MissingPiece(8, `farm.plant refused: ${p2.why}`)
-      farm = p2.farm
+      const r = sayIt(farm, { domain: taken.domain, family: feeling, line: 'did the act', playerId: owner, now: 'run', today })
+      if (!r.ok || !r.crop) throw new MissingPiece(8, `sayIt refused: ${r.why}`)
+      farm = r.farm
       world.farms.put(owner, farm)
-      log(8, `the player said it did the act; a second crop (${cropName(second)}, ${bedLabel(second)}) grows on its own farm`, ['farm.till', 'farm.plant'], [`farm slot ${slot}`])
-      hole('H-say-it', 8, 'No interface where the player says "I did the act" and the line becomes a plant: the card back only seals', 'none')
+      log(8, `the player said it did the act; a second crop (${cropName(r.crop)}, ${bedLabel(r.crop)}) grows on its own farm`, ['sayIt (real; POST /api/founder/say-it serves it)'], [`farm slot ${r.slot}`])
     } else {
       log(8, 'no seed, so no second crop and no later prompt', [], [])
     }
