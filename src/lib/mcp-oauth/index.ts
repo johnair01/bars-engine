@@ -55,6 +55,7 @@ export const READ_ONLY_TOOLS: readonly string[] = [
   'ledger_catalog', 'ledger_state',
   'query_custom_bars',
   'play_read',
+  'list_bars', 'search_bars', 'get_bar',
 ]
 export const toolAllowedFor = (scope: string, tool: string): boolean => scope === SCOPE || READ_ONLY_TOOLS.includes(tool)
 
