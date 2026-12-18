@@ -100,7 +100,9 @@ function iso(v: unknown): string {
   return Number.isNaN(d.getTime()) ? '' : d.toISOString()
 }
 
-export interface OpenQuestion { id: string; q: string; kind: string; postedAt: string }
+import { rankByStakes, type StakesRead } from './stakes'
+
+export interface OpenQuestion { id: string; q: string; kind: string; postedAt: string; stakes?: StakesRead["stakes"]; defaultOnTimeout?: StakesRead["defaultOnTimeout"]; defaultWhy?: string }
 export interface OpenTurn { battle: string; name: string; round: number; open: string[] }
 export interface ReadyTicket { sourceKey: string; title: string; brief: string; owner: string; lanes: string[]; createdAt: string }
 
@@ -235,6 +237,14 @@ export async function listOpen(limit: number) {
   let open: ReturnType<typeof openFrom> = { totalQuestions: 0, questions: [], battleTurns: [] }
   if (heads.length || settledRecords.length) {
     try { open = openFrom(heads, limit) } catch (e) { failed.push({ read: 'open_from', detail: why(e) }) }
+  }
+  // Stakes: what each open row blocks (graph edges) and what silence does to it. A failed edge read leaves the order as is.
+  if (open.questions.length) {
+    const edges = await Promise.resolve().then(() => db.boardEdge.findMany({
+      where: { board: 'council', kind: 'blocks', retiredAt: null, fromNode: { in: open.questions.map((q) => `row:${q.id}`) } },
+      select: { fromNode: true, toNode: true }, take: 5000,
+    })).catch((e: unknown) => { failed.push({ read: 'board_edges', detail: why(e) }); return [] as { fromNode: string; toNode: string }[] })
+    open = { ...open, questions: rankByStakes(open.questions, edges) as unknown as typeof open.questions }
   }
   return { board: 'council', asOf: new Date().toISOString(), ...open, readyTickets: lanes, ...(failed.length ? { failed } : {}) }
 }
