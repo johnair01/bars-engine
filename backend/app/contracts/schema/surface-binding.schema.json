@@ -1,0 +1,79 @@
+{
+  "$defs": {
+    "ContractRef": {
+      "additionalProperties": false,
+      "properties": {
+        "contract_id": {
+          "minLength": 1,
+          "title": "Contract Id",
+          "type": "string"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sha256"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "contract_id",
+        "version"
+      ],
+      "title": "ContractRef",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Entity x surface -> the contract that governs it there, optionally derived from another surface's binding.",
+  "properties": {
+    "contract_ref": {
+      "$ref": "#/$defs/ContractRef"
+    },
+    "derived_from": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ContractRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "entity": {
+      "minLength": 1,
+      "title": "Entity",
+      "type": "string"
+    },
+    "surface": {
+      "enum": [
+        "web-3d",
+        "sprite-2d",
+        "ui-card",
+        "workadventure",
+        "patreon-phone"
+      ],
+      "title": "Surface",
+      "type": "string"
+    }
+  },
+  "required": [
+    "entity",
+    "surface",
+    "contract_ref"
+  ],
+  "title": "SurfaceBinding",
+  "type": "object"
+}
