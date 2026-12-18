@@ -3,6 +3,7 @@ import 'server-only'
 import { z } from 'zod'
 import { db } from '@/lib/db'
 import { authorStamp } from '@/lib/board/author'
+import { agentOfSource } from '@/lib/board/award'
 import { boardOwnerId } from '@/lib/board/owner'
 import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
 
@@ -424,7 +425,10 @@ export async function callCustomBarMcpTool(
       }
     }
 
-    const stamp = authorStamp(who, input.agent ?? input.provenance.authorStamp ?? input.provenance.author_stamp)
+    // No agent given: sign the lane the connector's host names (claude.ai -> claude, chatgpt.com -> chatgpt), so a BAR
+    // made through the shared test-admin sign-in still names its lane and query_custom_bars { agent } finds it.
+    const laneFallback = who.via === 'oauth' ? agentOfSource(authorStamp(who)) : null
+    const stamp = authorStamp(who, input.agent ?? input.provenance.authorStamp ?? input.provenance.author_stamp ?? laneFallback ?? undefined)
     const cleanProv = sanitizeProvenanceForStorage(input.provenance, input.visibility, stamp)
     const strandMetadata = JSON.stringify({
       schemaVersion: SCHEMA_VERSION,

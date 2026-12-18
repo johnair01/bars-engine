@@ -273,6 +273,17 @@ describe('custom-bars MCP tools & strict provenance contract', () => {
     expect(found?.isError).toBe(false)
   })
 
+  it('signs the lane from the connector host when no agent is given, and query finds it by that lane', async () => {
+    const res = await callCustomBarMcpTool(
+      'create_custom_bar',
+      { id: 'lane-fallback-stamp-test', title: 'Lane fallback', description: 'No agent argument given.', provenance: { source: 'test' } },
+      { via: 'oauth', playerId: 'test-admin', clientId: 'https://claude.ai/oauth/x', scope: 'council' },
+    )
+    expect(res?.isError).toBe(false)
+    const stored = mockState.bars.find((b) => b.id === 'lane-fallback-stamp-test')!
+    expect(String(stored.strandMetadata)).toContain('mcp:oauth:test-admin@claude.ai by claude')
+  })
+
   it('blocks silent cross-account writes and preserves private bars on query_custom_bars', async () => {
     const res = await rpc(makeOAuthToken('player-1', 'council'), 'create_custom_bar', {
       creatorId: 'player-2',
