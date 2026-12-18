@@ -8,6 +8,7 @@
  */
 
 import { inheritsOf, vibeulonsOf } from './charge'
+import { edgesOfAlignment } from './bar-alignment'
 
 export const NODE_TYPES = ['row', 'ticket', 'goal', 'record', 'pr', 'bar', 'quest', 'live', 'vibeulon', 'report', 'person'] as const
 export type NodeType = (typeof NODE_TYPES)[number]
@@ -147,6 +148,8 @@ export function edgesOfRecord(docId: string, data: Record<string, unknown>): Edg
   }
   for (const id of inheritsOf(docId, data)) add(nodeId(id, 'record'), 'inherits')
   if (typeof data.campaign === 'string' && data.campaign.trim()) add(nodeId(data.campaign, 'record'), 'serves')
+  // A declared, validated alignment (src/lib/board/bar-alignment.ts): primary campaign serves, parent, secondary and evidence cite.
+  if (data.alignment && typeof data.alignment === 'object') for (const e of edgesOfAlignment(docId, data)) add(e.to, e.kind)
   for (const f of PROSE_FIELDS) for (const n of mentionsIn(data[f])) add(n, 'cites')
   if (Array.isArray(data.links)) {
     for (const l of data.links) {

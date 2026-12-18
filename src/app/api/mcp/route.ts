@@ -34,7 +34,9 @@ import { givenToken, tokenMatches } from '@/lib/council/token'
 import { oauthConfigured, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
 import { getContract, listApplicableMoves, getFixture } from '@/lib/cultivation/contract/gateway'
 import { createHash } from 'node:crypto'
-import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
+import { type SessionDoc } from '@/lib/board/session-write'
+import { readAlignment, storeLookup } from '@/lib/board/bar-alignment'
+import { sessionWriteGoverned } from '@/lib/board/session-write-governed'
 import { closeTicket, steerTicket } from '@/lib/work/queue'
 import { postChatTicket } from '@/lib/work/chat-ticket'
 import { amendTicket } from '@/lib/work/amend'
@@ -743,6 +745,22 @@ const TOOLS = [
       required: ['title', 'brief', 'ruling', 'source'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
+    name: 'bar_alignment',
+    title: 'Which campaign a BAR serves',
+    description: 'Read a BAR record\'s campaign alignment back from the store: what it declares (aligned with a milestone, or '
+      + 'unaligned with a reason), its parent chain up to the campaign, which declared links have a persisted edge, and campaigns '
+      + 'its text names with no edge (text alone is not a link). New BAR records written through post_board_docs must declare '
+      + '`alignment: {status:"aligned", campaign, parent?, milestone, secondary?:[{campaign, evidence}]}` or '
+      + '`{status:"unaligned", reason}`; campaign, parent and evidence must be records the store holds. campaignId and parentId '
+      + 'are accepted as the campaign and parent when they agree with alignment. An existing BAR rewritten without alignment is left alone.',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string', description: 'The BAR record id.' } },
+      required: ['id'],
+    },
+    annotations: { readOnlyHint: true },
   },
   {
     name: 'graph_neighbors',
@@ -1629,7 +1647,7 @@ async function postRows(args: Record<string, unknown>, who: Principal): Promise<
   }
   const dry = args.dry === true
   const source = authorStamp(who, byOf(args))
-  const result = await sessionWrite(db, writes, dry, undefined, undefined, source)
+  const result = await sessionWriteGoverned(db, writes, dry, undefined, undefined, source)
   const edgeErrors = dry ? [] : await edgesAfterWrite(db, writes, result.written, source).catch(() => [])
   // A look should name the goal it serves (goal or links), so the frontier can find it. Reported, not refused yet.
   const noGoal = writes.filter(w => isLook(w.docId, w.data as Record<string, unknown>) && !edgesOfRow(w.docId, w.data as Record<string, unknown>).some(e => e.kind === 'serves')).map(w => w.docId)
@@ -1860,7 +1878,7 @@ async function postBoardDocs(args: Record<string, unknown>, who: Principal): Pro
   }
   const dry = args.dry === true
   const source = authorStamp(who, byOf(args))
-  const result = await sessionWrite(db, writes, dry, undefined, undefined, source)
+  const result = await sessionWriteGoverned(db, writes, dry, undefined, undefined, source)
   const edgeErrors = dry ? [] : await edgesAfterWrite(db, writes, result.written, source).catch(() => [])
   return ok({ board: 'council', dry, ...result, postedAs: source, ...(edgeErrors.length ? { edgeErrors } : {}) })
 }
@@ -2420,6 +2438,12 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     return 'error' in r ? bad(String(r.error)) : ok(r)
   }
   if (name === 'read_ticket') return readTicket(args)
+  if (name === 'bar_alignment') {
+    if (typeof args.id !== 'string' || !args.id.trim()) return bad('bar_alignment needs id')
+    const id = args.id.trim()
+    const got = await readAlignment(id, storeLookup(db as never), async node => (await neighbours(node, { direction: 'out', limit: 100 }).catch(() => [])).map(l => ({ node: l.node, kind: l.kind })))
+    return got ? ok({ board: 'council', ...got }) : bad(`No record ${id}`)
+  }
   if (name === 'graph_neighbors') {
     if (typeof args.node !== 'string' || !args.node.trim()) return bad('graph_neighbors needs node')
     const dir = args.direction === 'out' || args.direction === 'in' ? args.direction : 'both'
