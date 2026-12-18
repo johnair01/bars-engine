@@ -28,6 +28,7 @@ import { db } from '@/lib/db'
 import { characterRigRefusal } from '@/lib/board/character-rig'
 import { executionGrant, executionTool } from '@/lib/work/execution-access'
 import { GPU_TOOL_NAMES } from '@/lib/work/remote-gpu/gateway'
+import { executionGrant, executionTool, laneForToken } from '@/lib/work/execution-access'
 import { KAGGLE_TOOLS, kaggleGrant, kaggleTool } from '@/lib/work/kaggle-mcp'
 import { CapabilityRefusal } from '@/lib/work/capability-profile'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
@@ -1443,10 +1444,10 @@ const toClaudeTeam = (text: string): string =>
 TOOLS.push(...TOOLS.filter((t) => t.name.startsWith('chatgpt_'))
   .map((t) => JSON.parse(toClaudeTeam(JSON.stringify(t))) as (typeof TOOLS)[number]))
 
-type Principal = { via: 'council-token' } | { via: 'oauth'; playerId: string; clientId: string; scope: typeof SCOPE | typeof SCOPE_READ }
+type Principal = { via: 'council-token' } | { via: 'lane-token'; lane: string } | { via: 'oauth'; playerId: string; clientId: string; scope: typeof SCOPE | typeof SCOPE_READ }
 
 /** The council token and a `council` grant read and write; a `council:read` grant reads only. */
-const scopeOf = (who: Principal): string => (who.via === 'oauth' ? who.scope : SCOPE)
+const scopeOf = (who: Principal): string => (who.via === 'oauth' ? who.scope : who.via === 'lane-token' ? SCOPE_READ : SCOPE)
 
 function unauthorized(): NextResponse {
   return NextResponse.json({ error: 'Unauthorized' }, {
@@ -1460,6 +1461,9 @@ function authenticate(req: NextRequest): Principal | NextResponse {
   const secret = process.env.COUNCIL_MENU_TOKEN
   const given = givenToken(req)
   if (secret && tokenMatches(given, secret)) return { via: 'council-token' }
+  // A per-lane Box token: reads the board and runs registered Box jobs; it never writes the board.
+  const lane = laneForToken(given)
+  if (lane) return { via: 'lane-token', lane }
   if (given && oauthConfigured()) {
     const who = verifyAccessToken(given)
     if (who) return { via: 'oauth', ...who }
