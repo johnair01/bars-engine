@@ -6,6 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.contracts import Look, MoveInput, answer_doc
+from app.contracts.look import chat_ruling, surface_for
 
 ROWS = json.loads((Path(__file__).parent / "fixtures" / "open_looks.json").read_text())
 ROWS.pop("_note")
@@ -106,3 +107,23 @@ def test_compost_matches_the_board():
         answer_doc(v, MoveInput(move="compost"), "x", NOW)
     d = answer_doc(v, MoveInput(move="compost", stall="too_big", keep=("idea", "look"), note="later"), "x", NOW).doc()
     assert d["steer"] == "Compost. Stalled: Too big for one card. Keep: the idea, the look. Note: later" and d["choice"] == ""
+
+
+def test_a_question_to_wendell_resolves_to_chat_unless_he_keeps_a_record():
+    for latency in ("minutes", "hours", "days"):
+        assert surface_for(latency) == "chat"
+    assert surface_for("days", keep_record=True) == "ledger"
+    assert _v().surface == "chat"
+
+
+def test_a_chat_answer_is_his_ruling_in_the_same_answer_document():
+    v = _v()
+    words = "I can handle those questions here. Putting them on the board is not a deft use of my attention."
+    d = chat_ruling(v, words, NOW).doc()
+    assert d == {"choice": "", "steer": words, "savedAt": "2026-12-18T17:00:00.000Z", "via": "chat"}
+    assert set(d) == set(answer_doc(v, MoveInput(move="claude_takes_it"), "x", NOW).doc())  # same keys as a board move
+    assert chat_ruling(v, words, NOW, choice="C").doc()["choice"] == "C"
+    with pytest.raises(ValueError):
+        chat_ruling(v, "  ", NOW)
+    with pytest.raises(ValueError):
+        chat_ruling(v, words, NOW, choice="Z")
