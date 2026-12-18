@@ -13,6 +13,8 @@
  */
 
 import { db } from '@/lib/db'
+import { createHash } from 'node:crypto'
+import { KEEPSAKE_SOURCE, KEEPSAKE_ARTIFACT, keepsakeInput, type KeepsakeInput, type NativeKeepsake } from '@/lib/commons/keepsake-contract'
 import { revalidatePath } from 'next/cache'
 import { getCurrentPlayer } from '@/lib/auth'
 import { mergeSeedMetabolization } from '@/lib/bar-seed-metabolization/parse'
@@ -103,4 +105,46 @@ export async function captureBar(input: {
     }
     // Hand full → caller resolves the overflow; BAR waits in the vault.
     return { success: false, barId, overflow: handResult.overflow }
+}
+
+/** Authenticated explicit keep; one existing CustomBar identity per owner and local reflection.
+ * No quest progress, mint, campaign claim, or general-purpose storage API. */
+export async function keepCultivatedBar(input: KeepsakeInput): Promise<{ barId: string } | { error: string }> {
+    const player = await getCurrentPlayer()
+    if (!player) return { error: 'Sign in to keep your discovery.' }
+    const parsed = keepsakeInput.safeParse(input)
+    if (!parsed.success) return { error: 'Choose a single valid reflection to keep.' }
+    const value = parsed.data
+    const id = 'keepsake-' + createHash('sha256').update(JSON.stringify([player.id, value.reflectionId])).digest('hex')
+    const snapshot = { source: KEEPSAKE_SOURCE, reflectionId: value.reflectionId, artifact: KEEPSAKE_ARTIFACT }
+    try {
+      await db.customBar.createMany({ skipDuplicates: true, data: { id, creatorId: player.id, title: value.title, description: value.reflection, type: 'bar',
+          reward: 0, visibility: 'private', status: 'active', inputs: '[]', rootId: id,
+          seedMetabolization: CAPTURE_SEED_METABOLIZATION, plantSnapshot: snapshot } })
+      const bar = await db.customBar.findUniqueOrThrow({ where: { id },
+        select: { id: true, creatorId: true, title: true, description: true, visibility: true, status: true, archivedAt: true, plantSnapshot: true },
+      })
+      const prior = bar.plantSnapshot as {source?: string; reflectionId?: string; artifact?: unknown} | null
+      if (bar.creatorId !== player.id || bar.visibility !== 'private' || bar.status !== 'active' || bar.archivedAt ||
+          prior?.source !== KEEPSAKE_SOURCE || prior.reflectionId !== value.reflectionId ||
+          bar.title !== value.title || bar.description !== value.reflection) return { error: 'This reflection has already been kept with different content.' }
+      revalidatePath('/vault')
+      revalidatePath('/bars/garden')
+      return { barId: bar.id }
+    } catch { return { error: 'Could not keep your discovery. Try again.' } }
+}
+export async function readCultivatedBars(): Promise<NativeKeepsake[]> {
+    const player = await getCurrentPlayer()
+    if (!player) return []
+    const rows = await db.customBar.findMany({
+      where: { creatorId: player.id, visibility: 'private', status: 'active', archivedAt: null, type: 'bar', plantSnapshot: { path: ['source'], equals: KEEPSAKE_SOURCE } },
+      select: { id: true, title: true, description: true, plantSnapshot: true },
+      orderBy: { createdAt: 'desc' }, take: 40,
+    })
+    return rows.flatMap(row => {
+      const snap = row.plantSnapshot as { reflectionId?: string; artifact?: Record<string, unknown> } | null
+      const value = keepsakeInput.safeParse({ reflectionId: snap?.reflectionId, title: row.title, reflection: row.description })
+      if (!value.success || !snap?.artifact || Object.entries(KEEPSAKE_ARTIFACT).some(([k,v]) => snap?.artifact?.[k] !== v)) return []
+      return [{ ...value.data, barId: row.id, artifact: KEEPSAKE_ARTIFACT }]
+    })
 }

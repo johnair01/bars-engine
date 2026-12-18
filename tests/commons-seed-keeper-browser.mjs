@@ -63,6 +63,16 @@ async function fixtureWorld(page){
     body:'<!doctype html><button id="plant">Plant a BAR</button><script>const p=parent;addEventListener("message",e=>{if(e.source===p&&e.data?.type==="seed-status")document.body.dataset.completed=String(e.data.completed)});p.postMessage({commons:1,op:"seed-status"},location.origin);document.getElementById("plant").onclick=()=>p.postMessage({commons:1,op:"seed-garden"},location.origin)</script>'
   }))
 }
+async function fixtureKeepsake(page, reflectionId){
+  await page.route('**/live/commons-shared-foundation-001/candidate/keepsake-008.html?native=1',route=>route.fulfill({
+    status:200,contentType:'text/html',headers:{'Content-Security-Policy':'sandbox allow-scripts'},
+    body:'<button id="open">Tend a seed</button><script>document.getElementById("open").onclick=()=>parent.postMessage({commons:1,op:"seed-garden"},location.origin)</script>'
+  }))
+  await page.route('**/live/seed-keeper-garden-of-ideas-001/candidate/encounter.html?*',route=>route.fulfill({
+    status:200,contentType:'text/html',headers:{'Content-Security-Policy':'sandbox allow-scripts'},
+    body:'<button id="keep">Keep in my account</button><script>document.getElementById("keep").onclick=()=>parent.postMessage({kind:"garden-008-view",action:"request-native-keep",payload:{reflectionId:'+JSON.stringify(reflectionId)+',title:"Disposable keepsake",reflection:"Synthetic discovery"}},location.origin)</script>'
+  }))
+}
 try {
   const A=await create(),B=await create()
   await db.customBar.create({data:{id:questId,creatorId:A.playerId,title:'Plant something in the Commons',description:'Disposable browser fixture',type:'quest',isSystem:true,questSource:'commons_exhibit',successCondition:'commons_seed_keeper_guide_plant_v1',reward:0}})
@@ -96,6 +106,41 @@ try {
   await b2.reload();await b2.getByText('The Seed Keeper remembers your planting.',{exact:true}).waitFor()
   assert.equal(await db.playerQuest.count({where:{questId,status:'completed'}}),2)
   assert.equal(await db.vibulonEvent.count({where:{questId}}),2)
+  // The same native host supports the candidate's source-bound relay. The
+  // live visual exhibit is still separately qualified; this proves native custody.
+  const reflectionId=randomUUID()
+  await fixtureKeepsake(a3,reflectionId);await fixtureKeepsake(b3,reflectionId)
+  await a3.goto(base+'/commons/shared-exhibit?keepsake=1')
+  await a3.getByText('My keepsakes (0)',{exact:true}).waitFor()
+  const candidateWorld=a3.frameLocator('iframe[title="3D Commons"]')
+  await candidateWorld.getByRole('button',{name:'Tend a seed'}).click()
+  const candidateGarden=a3.frameLocator('iframe[title="Garden guide"]')
+  await candidateGarden.getByRole('button',{name:'Keep in my account'}).click()
+  await a3.getByRole('button',{name:'Not now',exact:true}).click()
+  assert.equal(await db.customBar.count({where:{creatorId:A.playerId,title:'Disposable keepsake'}}),0)
+  for(let n=0;n<2;n++){
+    await candidateGarden.getByRole('button',{name:'Keep in my account'}).click()
+    await a3.getByRole('button',{name:'Confirm keep',exact:true}).click()
+    await a3.getByText('Kept in your private account.',{exact:true}).waitFor()
+  }
+  const saved=await db.customBar.findMany({where:{creatorId:A.playerId,title:'Disposable keepsake'}})
+  assert.equal(saved.length,1);assert.equal(saved[0].visibility,'private')
+  assert.equal(saved[0].description,'Synthetic discovery')
+  assert.equal(saved[0].plantSnapshot.artifact.recipe,'heaven-sect')
+  assert.equal(saved[0].reward,0)
+  await a3.getByRole('button',{name:'Return to the village'}).click()
+  await a3.reload();await a3.getByText('My keepsakes (1)',{exact:true}).click()
+  await a3.getByRole('button',{name:'Disposable keepsake',exact:true}).click()
+  await a3.getByText('Synthetic discovery',{exact:true}).waitFor()
+  await a3.getByRole('button',{name:'Show only plant',exact:true}).click()
+  assert.equal(await a3.getByText('Synthetic discovery',{exact:true}).count(),0)
+  await a3.getByRole('button',{name:'Return to private BAR',exact:true}).click()
+  await a3.getByText('Synthetic discovery',{exact:true}).waitFor()
+  await b3.goto(base+'/commons/shared-exhibit?keepsake=1')
+  await b3.getByText('My keepsakes (0)',{exact:true}).waitFor()
+  assert.equal(await b3.getByText('Disposable keepsake',{exact:true}).count(),0)
+  assert.equal(await db.vibulonEvent.count({where:{questId}}),2)
+  console.log('PASS native keepsake custody: consent decline, repeated keep, private exact row, reload, artifact-only projection, independent account; opaque transport fixture only.')
   console.log('PASS browser: real guide + host overlay, both identity directions, signed login, mobile and desktop, independent accounts, reload; opaque transport fixture only (not 3D world).')
 } finally {
   await browser?.close()
