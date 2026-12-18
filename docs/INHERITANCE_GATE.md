@@ -74,3 +74,16 @@ the work past publication or qualification.
   observation; nothing here touches `tools/foundry/box`.
 - **The dispatch resolver and `inherit_dispatch.py`** prove source retrieval for box workers. The gate adds binding,
   runtime and the publication and look boundaries. The pin's manifest digest equals `dispatch_resolver.manifest_digest`.
+
+## Design-contract shadow at claim, done, close and look
+
+Ticket `cmxt8xpb108i7kv9njq7vub8f`, in `src/lib/work/shadow.ts` beside the pipeline-discipline shadow it extends:
+
+- **Claim, done, close.** A character or place ticket, or one pinned to a `*-design-contract` requirement, gets
+  `basis.shadow.contract.{claim,done,close}`. The entry records whether it is pinned and what the conformance tier logged.
+- **Look.** A look row about a character or place names `contract: "<contract_id>@<sha>"`. Without one, `post_rows`
+  answers `contractShadow` and logs `[contract-shadow]`.
+- **Counts.** `GET /api/work/stats?shadow=7` reports `contract` and `contractWouldRefuse` per lane.
+- **Switch.** `CONTRACT_GATES=enforce` makes `close_ticket` and look rows refuse what the shadow would refuse; claim stays
+  record-only. `CONTRACT_CONFORMANCE=enforce` does the same for the conformance tier at completion. Rollback is unsetting
+  either variable.
