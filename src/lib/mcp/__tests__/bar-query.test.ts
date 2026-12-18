@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BAR_QUERY_TOOLS, BAR_RECORD_KINDS, BarQueryError, nativeAccess, parseFilters, resolveRange, ticketRefs, zonedStartUtc } from '../bar-query'
+import { BAR_QUERY_TOOLS, BAR_RECORD_KINDS, BarQueryError, COLLECTIVE_PROVENANCE_RULE, nativeAccess, nativeView, parseFilters, resolveRange, ticketRefs, zonedStartUtc } from '../bar-query'
 import { READ_ONLY_TOOLS } from '@/lib/mcp-oauth'
 
 describe('BAR Query Foundry 001: windows', () => {
@@ -42,5 +42,43 @@ describe('BAR Query Foundry 001: access and shape', () => {
   it('the three tools are read-only, in the council:read list, and candidate kinds mirror the ontology (research is a BAR)', () => {
     for (const t of BAR_QUERY_TOOLS) { expect(t.annotations.readOnlyHint).toBe(true); expect(READ_ONLY_TOOLS).toContain(t.name) }
     expect([...BAR_RECORD_KINDS]).toEqual(['research', 'bar'])
+  })
+})
+
+describe('BAR Query Foundry 001: collective provenance starts at publish (NPG-10)', () => {
+  type NativeRow = Parameters<typeof nativeView>[0]
+  const row = (over: Partial<NativeRow> = {}): NativeRow => ({
+    id: 'bar-1', title: 'A public BAR', description: 'A public BAR with a history.', type: 'insight', status: 'active',
+    visibility: 'public', createdAt: new Date('2026-12-01T00:00:00.000Z'), creatorId: 'p1', claimedById: null,
+    archivedAt: null, isSystem: true, isExemplar: false, campaignRef: null, parentId: null, rootId: null,
+    collapsedFromQuestId: null, sourceBarId: 'source-bar-1', forkedFromId: 'fork-bar-1', mergedIntoId: null,
+    lensId: null, lensGoalId: null, gardenId: null, questSource: 'quest-source', evidenceKind: 'evidence-kind',
+    source321SessionId: 'session-321', proposedByAgentId: 'agent-prop', gmFace: null, hexagramId: null,
+    twineStoryId: null, inviteId: null, collapsedFromInstanceId: null,
+    strandMetadata: JSON.stringify({ provenance: { publishedAt: '2026-12-10T00:00:00.000Z' } }),
+    ...over,
+  })
+
+  it('another viewer reads a public BAR provenance from publish time only; its creator reads the whole provenance', () => {
+    const bar = row()
+    const other = nativeView(bar, true, { kind: 'player', playerId: 'p2' })
+    const agent = nativeView(bar, true, { kind: 'agent' })
+    for (const view of [other, agent]) {
+      expect(view.provenance).toEqual({ publishedAt: '2026-12-10T00:00:00.000Z' })
+      for (const field of COLLECTIVE_PROVENANCE_RULE.dropped) expect(view.provenance).not.toHaveProperty(field)
+    }
+    expect(COLLECTIVE_PROVENANCE_RULE.kept).toEqual(['publishedAt'])
+
+    const creator = nativeView(bar, true, { kind: 'player', playerId: 'p1' })
+    expect(creator.provenance).toMatchObject({
+      publishedAt: '2026-12-10T00:00:00.000Z', questSource: 'quest-source', evidenceKind: 'evidence-kind',
+      source321SessionId: 'session-321', proposedByAgentId: 'agent-prop', sourceBarId: 'source-bar-1',
+      forkedFromId: 'fork-bar-1', isSystem: true,
+    })
+  })
+
+  it('a BAR that was public from birth uses createdAt as its publish time', () => {
+    const view = nativeView(row({ strandMetadata: null }), true, { kind: 'player', playerId: 'p2' })
+    expect(view.provenance).toEqual({ publishedAt: '2026-12-01T00:00:00.000Z' })
   })
 })
