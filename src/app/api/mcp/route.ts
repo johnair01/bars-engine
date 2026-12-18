@@ -26,14 +26,20 @@ import { registerReviewedStoredReference } from '@/lib/board/foundry-stored-regi
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { characterRigRefusal } from '@/lib/board/character-rig'
-import { executionGrant, executionTool } from '@/lib/work/execution-access'
+import { GPU_TOOL_NAMES } from '@/lib/work/remote-gpu/gateway'
+import { executionGrant, executionTool, laneForToken } from '@/lib/work/execution-access'
 import { KAGGLE_TOOLS, kaggleGrant, kaggleTool } from '@/lib/work/kaggle-mcp'
+import { CapabilityRefusal } from '@/lib/work/capability-profile'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
-import { oauthConfigured, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
+import { oauthConfigured, READ_ONLY_TOOLS, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
+import { laneForWorkToken } from '@/lib/work/lanes'
 import { getContract, listApplicableMoves, getFixture } from '@/lib/cultivation/contract/gateway'
 import { createHash } from 'node:crypto'
-import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
+import { type SessionDoc } from '@/lib/board/session-write'
+import { readAlignment, storeLookup } from '@/lib/board/bar-alignment'
+import { sessionWrite } from '@/lib/board/session-write'
+import { sessionWriteGoverned } from '@/lib/board/session-write-governed'
 import { closeTicket, steerTicket } from '@/lib/work/queue'
 import { postChatTicket } from '@/lib/work/chat-ticket'
 import { amendTicket } from '@/lib/work/amend'
@@ -44,19 +50,21 @@ import { afterBoardSave, checkChatAnswer } from '@/lib/board/chat-answer'
 import { buildMoveLog, MOVES } from '@/lib/board/move-log'
 import { edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
+import { gateRow, type GateStore } from '@/lib/board/row-gate'
 import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours, writeEdges } from '@/lib/board/edges-db'
 import { liveBuiltBy } from '@/lib/board/edges'
 import { chargeDryRun, chargeOfNode, lookRecordDryRun } from '@/lib/board/charge-db'
 import { agentOfSource, buildAward } from '@/lib/board/award'
 import { boardOwnerId } from '@/lib/board/owner'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
-import { findDocs, findDocsPage, findResearch, headsAudit, latestDoc, latestSource, listResearchFiles, listResearchReferences } from '@/lib/board/store'
+import { findDocs, findDocsPage, findResearch, headsAudit, latestDoc, latestSavedAt, latestSource, listResearchFiles, listResearchReferences } from '@/lib/board/store'
 import type { DocMatch } from '@/lib/board/find-docs'
 import { FoundryInputError, MAX_FOUNDRY_SOURCE_BYTES, MODEL_TYPE, publishFoundryEvidence, verifiedReference }
   from '@/lib/board/foundry-images'
 import { readFoundryAttachment } from '@/lib/board/foundry-attachments'
 import { decodePicture, valueAt } from '@/lib/board/pictures'
 import { checkVisible, listOpen, readAnswers } from '@/lib/board/mcp-reads'
+import { lookUrl } from '@/lib/board/look-app/link'
 import { carryForwardNote, impliedPredecessors, inheritRecordLinks, lookStrand, normaliseSupersedes, recordsServed, type Predecessor } from '@/lib/board/look-lineage'
 import { closeRead, closeSay } from '@/lib/close/chat'
 import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, readLookResource, showLook, type AppResult }
@@ -81,7 +89,9 @@ import { callFoundryTool, FOUNDRY_TOOLS } from '@/lib/mcp/foundry-tools'
 import { callFoundryFileTool, FOUNDRY_FILE_TOOLS } from '@/lib/mcp/foundry-file-tools'
 import { ASSET_FOUNDRY_TOOLS, callAssetFoundryTool, resolveAssetAnswer } from '@/lib/mcp/asset-foundry-tools'
 import { LEDGER_MCP_TOOLS, callLedgerMcpTool } from '@/lib/mcp/ledger-tools'
+import { LOOP_TOOLS, callLoopMcpTool } from '@/lib/mcp/loop-tools'
 import { CUSTOM_BAR_MCP_TOOLS, callCustomBarMcpTool } from '@/lib/mcp/custom-bars'
+import { BAR_QUERY_TOOLS, BAR_QUERY_TOOL_NAMES, callBarQueryTool, type Deps as BarQueryDeps } from '@/lib/mcp/bar-query'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -150,6 +160,7 @@ const ROW_DATA = {
 const BOX_TOOLS = [
   {name:'box_capabilities',description:'Read approved Box execution capabilities.',inputSchema:{type:'object',properties:{}},annotations:{readOnlyHint:true}},
   {name:'box_exec',description:'Submit an approved exact-revision isolated job: Python argv, or a registered job name (see box_capabilities) with a commit and idempotency key.',inputSchema:{type:'object',additionalProperties:false,properties:{job:{type:'string'},repository:{type:'string'},commit:{type:'string'},profile:{type:'string'},argv:{type:'array',items:{type:'string'}},cwd:{type:'string'},timeout:{type:'integer'},idempotencyKey:{type:'string'}},required:['commit','idempotencyKey']},annotations:{readOnlyHint:false}},
+  ...GPU_TOOL_NAMES.map(name=>({name,description:'Remote GPU job lifecycle (mock provider only; spend needs a signed approval). See box_gpu_capabilities.',inputSchema:{type:'object',additionalProperties:true,properties:{}},annotations:{readOnlyHint:name==='box_gpu_capabilities'}})),
   ...['box_status','box_logs'].map(name=>({name,description:'Read your execution state and terminal receipt.',inputSchema:{type:'object',properties:{jobId:{type:'string'}},required:['jobId']},annotations:{readOnlyHint:true}})),
 ]
 
@@ -433,6 +444,14 @@ const TOOLS = [
         limit: { type: 'integer', minimum: 1, maximum: 100 },
       },
     },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'capability_view',
+    title: 'Skill-tree availability for the caller',
+    description: 'Read-only. For the calling principal, each operation as discovered, authorized or mastered, and the reason an operation is refused. '
+      + 'Grants nothing, counts nothing as mastery, returns no credential. Pass `discover: true` to list the upstream operations first (only when the caller holds the grant).',
+    inputSchema: { type: 'object', properties: { discover: { type: 'boolean' } }, additionalProperties: false },
     annotations: { readOnlyHint: true },
   },
   {
@@ -758,6 +777,43 @@ const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   },
   {
+    name: 'bar_alignment',
+    title: 'Which campaign a BAR serves',
+    description: 'Read a BAR record\'s campaign alignment back from the store: what it declares (aligned with a milestone, or '
+      + 'unaligned with a reason), its parent chain up to the campaign, which declared links have a persisted edge, and campaigns '
+      + 'its text names with no edge (text alone is not a link). New BAR records written through post_board_docs must declare '
+      + '`alignment: {status:"aligned", campaign, parent?, milestone, secondary?:[{campaign, evidence}]}` or '
+      + '`{status:"unaligned", reason}`; campaign, parent and evidence must be records the store holds. campaignId and parentId '
+      + 'are accepted as the campaign and parent when they agree with alignment. An existing BAR rewritten without alignment is left alone.',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string', description: 'The BAR record id.' } },
+      required: ['id'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'graph_subgraph',
+    title: 'Everything within N hops, as a typed graph',
+    description: 'Answer every node and edge within `depth` hops of `root` (both directions; at most 4 hops and 500 nodes), '
+      + 'optionally only along edge `kinds`, or with `export: true` the whole live graph. The answer is the JSON of the typed '
+      + 'graph models\' Graph (src/lib/graph/models.py): node ids are `council:<kind>:<id>`. What the models cannot hold is '
+      + 'listed in `omitted` rather than bent to fit (bar, report and person nodes; shown_in and held_by edges; a minted_by '
+      + 'not from a vibeulon to a quest; a quest whose campaign the store does not name). A private node leaves only as a '
+      + 'structural receipt: its id, kind, `attrs.redacted` and the sha256 of its stored body.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        root: { type: 'string', description: 'A board node, e.g. `record:art-of-abundant-living-raise-awareness-campaign-003`, `ticket:cmx...`, or a bare row id.' },
+        depth: { type: 'integer', minimum: 0, maximum: 4, description: 'Hops from the root; 2 unless given.' },
+        kinds: { type: 'array', items: { type: 'string' }, description: 'Only walk these edge kinds, e.g. [`cites`, `serves`].' },
+        export: { type: 'boolean', description: 'true answers the whole live graph instead (root and depth are ignored).' },
+        limit: { type: 'integer', minimum: 1, maximum: 20000, description: 'With export: most edges; 5000 unless given.' },
+      },
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
     name: 'graph_neighbors',
     title: 'What a node links to',
     description: 'Answer the live links of one node: what it names (out) and what names it (in). A node is typed: '
@@ -905,14 +961,14 @@ const TOOLS = [
     name: 'inheritance_check',
     title: 'What inheritance a manufacture still lacks',
     description: 'Dry-run the inheritance gate: for a ticket (its pin), a live game or an artifactType, answer the pinned '
-      + 'sources and the four tiers a submission reaches (source retrieved, executable binding, runtime evidence, author '
-      + 'qualification), with every missing prerequisite and what to do about it. Reading or citing a record passes nothing; '
+      + 'sources and the tiers a submission reaches (source retrieved, executable binding, runtime evidence, design-contract '
+      + 'conformance, author qualification), with every missing prerequisite and what to do about it. Reading or citing a record passes nothing; '
       + 'the gate reads the published bytes itself. Writes nothing.',
     inputSchema: { type: 'object', properties: {
       ticketId: { type: 'string', description: 'A ticket whose pin to check against.' },
       game: { type: 'string', description: 'Or a live game slug, e.g. `wendell-gm-encounter-001`.' },
-      artifactType: { type: 'string', description: 'Or an artifact type, e.g. `player-encounter`.' },
-      submission: { type: 'object', description: 'The inheritance submission the gate checks (inheritance_check shows what is missing first): {receiver: your lane, manifestDigest: the pin, sources: [{ref, digest: sha256 of the body you read}], bindings: [{requirement, target: live/<game>/<file> or uaf:<id>@<sha>, sha}], runtime: [{requirement, kind: browser-preflight | motion-frames, pictures: [put_picture sha256]}], artDirection: record id, files: [<game>/<file> published]}.' },
+      artifactType: { type: 'string', description: 'Or an artifact type, e.g. `player-encounter`, `character`, `environment` or `ui-surface`.' },
+      submission: { type: 'object', description: 'The inheritance submission the gate checks (inheritance_check shows what is missing first): {receiver: your lane, manifestDigest: the pin, sources: [{ref, digest: sha256 of the body you read}], bindings: [{requirement, target: live/<game>/<file> or uaf:<id>@<sha>, sha}], runtime: [{requirement, kind: browser-preflight | motion-frames, pictures: [put_picture sha256]}], artDirection: record id, contracts: [{requirement, contract: the design contract JSON, receipt: the box-signed conformance.json text}] for a character, environment or ui-surface, files: [<game>/<file> published]}.' },
       produced: { type: 'array', items: { type: 'object', properties: { path: { type: 'string' }, text: { type: 'string' } } }, description: 'Files not yet published, to check before put_live_files; otherwise submission.files are read from the live store.' },
     } },
     annotations: { readOnlyHint: true },
@@ -938,6 +994,41 @@ const TOOLS = [
     title: 'Say one thing in the evening close',
     description: 'Apply one reply to the close: a sentence at the glass move, "p4 t3 w5" ratings, "win <id> <1-5>", three lines at the unpacking move, "keep <n>", "push <n>: <reason>", "lantern <n>", "next", "skip", "send <n>" at the lever. Returns the next screen. The lever sends one ticket to Zo per "send", and only after he says it.',
     inputSchema: { type: 'object', properties: { say: { type: 'string' }, date: { type: 'string' } }, required: ['say'] },
+    annotations: { readOnlyHint: false },
+  },
+  {
+    name: 'play_read',
+    title: 'What can I do next in my BAR?',
+    description: 'Play the core loop in chat. Answer a BAR\'s state and its next moves, numbered, as the exact `text` to show '
+      + 'the player word for word. Pass the player\'s own words as `text` when they ask what is next: the server reads '
+      + 'them with no model and says what it heard. Writes nothing. The same state gives the same bytes on every client. '
+      + 'A BAR is private to the signed-in player: it needs their own grant, and no other player or board read sees it.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        game: { type: 'string', description: 'The BAR\'s game name: lowercase letters, digits and dashes, e.g. `dinner`.' },
+        text: { type: 'string', description: 'Optional: what the player said, in their own words.' },
+      },
+      required: ['game'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'play_say',
+    title: 'Pick a move in my BAR',
+    description: 'Apply the player\'s pick: `say` is the number (or id) of a move play_read offered, with the player\'s '
+      + 'words after it when the move asks a question, e.g. "2: a dinner for my neighbours". `digest` is the state the '
+      + 'player saw. Show the answer\'s `text` word for word. A reply that names no offered move, or a stale digest, is '
+      + 'refused with the list again and changes nothing.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        game: { type: 'string', description: 'The BAR\'s game name.' },
+        say: { type: 'string', description: 'The player\'s pick: a number from the list, then their words if asked.' },
+        digest: { type: 'string', description: 'The digest from the answer the player saw.' },
+      },
+      required: ['game', 'say', 'digest'],
+    },
     annotations: { readOnlyHint: false },
   },
   {
@@ -1059,7 +1150,7 @@ const TOOLS = [
           },
         },
         by: { type: 'string', description: 'Who published it, e.g. `box:deepseek` or a thread name. Kept with the version.' },
-        inheritance: { type: 'object', description: 'For a governed game (an orientation or GM encounter) its canonical files publish only with the inheritance submission; `<game>/candidate/` is exploratory and needs none. The submission the gate checks (inheritance_check shows what is missing first): {receiver: your lane, manifestDigest: the pin, sources: [{ref, digest: sha256 of the body you read}], bindings: [{requirement, target: live/<game>/<file> or uaf:<id>@<sha>, sha}], runtime: [{requirement, kind: browser-preflight | motion-frames, pictures: [put_picture sha256]}], artDirection: record id, files: [<game>/<file> published]}.' },
+        inheritance: { type: 'object', description: 'For a governed game (an orientation or GM encounter) its canonical files publish only with the inheritance submission; `<game>/candidate/` is exploratory and needs none. The submission the gate checks (inheritance_check shows what is missing first): {receiver: your lane, manifestDigest: the pin, sources: [{ref, digest: sha256 of the body you read}], bindings: [{requirement, target: live/<game>/<file> or uaf:<id>@<sha>, sha}], runtime: [{requirement, kind: browser-preflight | motion-frames, pictures: [put_picture sha256]}], artDirection: record id, contracts: [{requirement, contract: the design contract JSON, receipt: the box-signed conformance.json text}] for a character, environment or ui-surface, files: [<game>/<file> published]}.' },
       },
       required: ['files'],
     },
@@ -1282,6 +1373,21 @@ const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   },
   {
+    name: 'claude_context',
+    title: 'Read everything a Claude-lane ticket needs',
+    description: 'One call before you work a ticket or a topic: the ticket with its parent quest, basic move and bounce history (why earlier workers released it), his rulings on its rows, the graph around it, its goal\'s frontier, the records and looks that name the topic, and any canon blocks you name in `canon`. With a ticketId it writes a context receipt on the ticket and returns its id; close the ticket citing it (`context` on done, `--context <id>` on board/work.py done). A hole in what it returns is a ticket (post_ticket), not something to improvise around.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ticketId: { type: 'string', description: 'The ticket you claimed. Gives the full read and a receipt.' },
+        topic: { type: 'string', description: 'A topic when there is no ticket (or to widen the record search). Defaults to the ticket title.' },
+        canon: { type: 'string', description: 'Comma-separated canon block names to include (see canon_lookup).' },
+        by: { type: 'string', description: 'Who is reading, kept on the receipt.' },
+      },
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
     name: 'chatgpt_context',
     title: 'Read inherited lane context',
     description: 'Read the durable context of a chatgpt ticket before claiming it: its checkpoints, last receipt, contract and any inheritance manifest. A checkpoint marked private is counted but returned only to the principal that wrote it. Read only.',
@@ -1344,7 +1450,7 @@ const TOOLS = [
               description: 'The commands that ran and their exit status. Every one must be 0.',
             },
             url: { type: 'string', description: 'An https link to the evidence, when no command covers it.' },
-            inheritance: { type: 'object', description: 'The inheritance submission the gate checks (inheritance_check shows what is missing first): {receiver: your lane, manifestDigest: the pin, sources: [{ref, digest: sha256 of the body you read}], bindings: [{requirement, target: live/<game>/<file> or uaf:<id>@<sha>, sha}], runtime: [{requirement, kind: browser-preflight | motion-frames, pictures: [put_picture sha256]}], artDirection: record id, files: [<game>/<file> published]}.' },
+            inheritance: { type: 'object', description: 'The inheritance submission the gate checks (inheritance_check shows what is missing first): {receiver: your lane, manifestDigest: the pin, sources: [{ref, digest: sha256 of the body you read}], bindings: [{requirement, target: live/<game>/<file> or uaf:<id>@<sha>, sha}], runtime: [{requirement, kind: browser-preflight | motion-frames, pictures: [put_picture sha256]}], artDirection: record id, contracts: [{requirement, contract: the design contract JSON, receipt: the box-signed conformance.json text}] for a character, environment or ui-surface, files: [<game>/<file> published]}.' },
           },
           required: ['revision', 'summary'],
         },
@@ -1367,6 +1473,7 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: {} },
     annotations: { readOnlyHint: true },
   },
+  ...LOOP_TOOLS,
   ...LOOK_TOOLS,
   ...SPRITE_TOOLS,
   ...FOUNDRY_TOOLS,
@@ -1374,6 +1481,7 @@ const TOOLS = [
   ...ASSET_FOUNDRY_TOOLS,
   ...LEDGER_MCP_TOOLS,
   ...CUSTOM_BAR_MCP_TOOLS,
+  ...BAR_QUERY_TOOLS,
 ]
 
 /**
@@ -1386,10 +1494,14 @@ const toClaudeTeam = (text: string): string =>
 TOOLS.push(...TOOLS.filter((t) => t.name.startsWith('chatgpt_'))
   .map((t) => JSON.parse(toClaudeTeam(JSON.stringify(t))) as (typeof TOOLS)[number]))
 
-type Principal = { via: 'council-token' } | { via: 'oauth'; playerId: string; clientId: string; scope: typeof SCOPE | typeof SCOPE_READ }
+type Principal = { via: 'council-token' } | { via: 'lane-token'; lane: string } | { via: 'oauth'; playerId: string; clientId: string; scope: typeof SCOPE | typeof SCOPE_READ }
 
 /** The council token and a `council` grant read and write; a `council:read` grant reads only. */
-const scopeOf = (who: Principal): string => (who.via === 'oauth' ? who.scope : SCOPE)
+const scopeOf = (who: Principal): string => (who.via === 'oauth' ? who.scope : who.via === 'lane-token' ? SCOPE_READ : SCOPE)
+const LOOP_TOOL_NAMES = new Set<string>(LOOP_TOOLS.map((t) => t.name))
+/** A lane token reads the board and calls the four work loop tools for its own lane; it never writes anything else. */
+const toolAllowedForWho = (who: Principal, tool: string): boolean =>
+  who.via === 'lane-token' ? READ_ONLY_TOOLS.includes(tool) || LOOP_TOOL_NAMES.has(tool) : toolAllowedFor(scopeOf(who), tool)
 
 function unauthorized(): NextResponse {
   return NextResponse.json({ error: 'Unauthorized' }, {
@@ -1403,6 +1515,12 @@ function authenticate(req: NextRequest): Principal | NextResponse {
   const secret = process.env.COUNCIL_MENU_TOKEN
   const given = givenToken(req)
   if (secret && tokenMatches(given, secret)) return { via: 'council-token' }
+  // A per-lane Box token: reads the board and runs registered Box jobs; it never writes the board.
+  const lane = laneForToken(given)
+  if (lane) return { via: 'lane-token', lane }
+  // The lane's own WORK_TOKEN_<LANE>: reads the board and calls the work loop tools for its own lane only.
+  const workLane = laneForWorkToken(given)
+  if (workLane) return { via: 'lane-token', lane: workLane }
   if (given && oauthConfigured()) {
     const who = verifyAccessToken(given)
     if (who) return { via: 'oauth', ...who }
@@ -1430,7 +1548,11 @@ const INSTRUCTIONS = 'The Council Board on bars-engine. Store a picture with put
   + 'tall 96x256 sheet and the stock 96x128 one, with the recipe and every source hash, and nothing published. '
   + 'Play the five basic moves for real: each move is a create_custom_bar (moveType wakeUp, openUp, cleanUp, growUp or showUp, '
   + 'with `agent` naming you) first, then a log_move against the ticket; a vibeulon is a felt shift only the board owner '
-  + 'awards. See docs/move-protocol.md.'
+  + 'awards. See docs/move-protocol.md. Lane slots follow live available chats: each live opted-in chat with no claim adds '
+  + 'one slot, within the lane floor and ceiling (Freebuff floor 4, default ceiling 8, set by WORK_LANE_FLOORS and '
+  + 'WORK_LANE_CEILINGS). work_begin refuses with no_slots_available at capacity or when the lane usage lamp reports the '
+  + 'usage limit. A slot frees when the ticket closes, the claim is released, the heartbeat lapses, or usage resets. A '
+  + 'chat holds one live claim.'
 
 const CAPABILITIES = {
   tools: { listChanged: false },
@@ -1518,6 +1640,22 @@ async function unsealedPass(docId: string, data: Record<string, unknown>): Promi
   return null
 }
 
+/** The store reads the board gate needs (src/lib/board/row-gate.ts), over the council board. */
+const boardGateStore: GateStore = {
+  exists: async (id) => (await latestDoc('council', 'rows', id)) !== null,
+  candidates: async (query) => {
+    const hits = await findDocs('council', 'rows', { query, kind: 'questions', limit: 30 }).catch(() => [])
+    const rows = await Promise.all(hits.map(h => latestDoc('council', 'rows', h.docId)))
+    const states = await readAnswers(hits.map(h => h.docId))
+    return hits.flatMap((h, i) => rows[i] ? [{ id: h.docId, data: rows[i] as Record<string, unknown>, open: states[i]?.state === 'open' }] : [])
+  },
+  openTickets: async () => (await db.workTicket.findMany({ where: { state: { in: ['ready', 'claimed', 'held'] } },
+    select: { id: true, title: true, brief: true, state: true, result: true, basis: true }, take: 500 })),
+}
+
+/** The board gate refuses from this moment (2026-12-21 00:00 UTC); before it, the gate only warns. */
+const GATE_ENFORCE_FROM = Date.parse('2026-12-21T00:00:00Z')
+
 async function postRows(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const raw = args.docs
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_ROWS)
@@ -1525,6 +1663,8 @@ async function postRows(args: Record<string, unknown>, who: Principal): Promise<
   const writes: SessionDoc[] = []
   const pictures: StoredPicture[] = []
   const lineage: Record<string, unknown>[] = []
+  const gateWarnings: string[] = []
+  const contractShadow: string[] = []
   for (const entry of raw) {
     const doc = entry as Record<string, unknown> | null
     const docId = doc ? doc.docId : null
@@ -1566,6 +1706,18 @@ async function postRows(args: Record<string, unknown>, who: Principal): Promise<
         ...(bound.copied.length ? { servesFromPredecessors: bound.copied } : {}),
         ...(carryForwardNote(preds) ? { carry: carryForwardNote(preds) } : {}) })
     }
+    // Design-contract shadow (ticket cmxt8xpb108i7kv9njq7vub8f): a character or place look names its contract.
+    if (isLook(docId, rowData)) {
+      const { lookContractFinding, contractGatesEnforced } = await import('@/lib/work/shadow')
+      const cf = lookContractFinding(rowData)
+      if (cf && contractGatesEnforced()) return bad(`${docId}: ${cf}`)
+      if (cf) { contractShadow.push(`${docId}: ${cf}`); console.info('[contract-shadow]', JSON.stringify({ row: docId, lane: rowData.lane ?? null, finding: cf })) }
+    }
+    const gated = await gateRow(docId, rowData, boardGateStore)
+    // Grace week: the worker routine, the ChatGPT lane and board reads do not send eye, ontology or strand yet. Until
+    // GATE_ENFORCE_FROM the gate reports what it would refuse and the row posts; after it, the row is refused.
+    if (gated.length && Date.now() >= GATE_ENFORCE_FROM) return bad(gated.join('\n'))
+    gateWarnings.push(...gated)
     const lifted = await liftInlinePictures(rowData, { maker: 'mcp' })
     if (lifted.error) return bad(`${docId}: ${lifted.error}`)
     pictures.push(...lifted.pictures)
@@ -1573,14 +1725,19 @@ async function postRows(args: Record<string, unknown>, who: Principal): Promise<
   }
   const dry = args.dry === true
   const source = authorStamp(who, byOf(args))
-  const result = await sessionWrite(db, writes, dry, undefined, undefined, source)
+  const result = await sessionWriteGoverned(db, writes, dry, undefined, undefined, source)
   const edgeErrors = dry ? [] : await edgesAfterWrite(db, writes, result.written, source).catch(() => [])
   // A look should name the goal it serves (goal or links), so the frontier can find it. Reported, not refused yet.
   const noGoal = writes.filter(w => isLook(w.docId, w.data as Record<string, unknown>) && !edgesOfRow(w.docId, w.data as Record<string, unknown>).some(e => e.kind === 'serves')).map(w => w.docId)
+  // Every look row posted answers with the page that opens straight on it (Wendell, 2026-12-10).
+  const links = Object.fromEntries(writes.filter(w => isLook(w.docId, w.data as Record<string, unknown>)).map(w => [w.docId, lookUrl(w.docId)]))
   // A look should also name the research record (the BAR) it serves. Reported, not refused yet.
   const noRecord = writes.filter(w => isLook(w.docId, w.data as Record<string, unknown>) && !recordsServed(w.data as Record<string, unknown>).length).map(w => w.docId)
   return ok({ board: 'council', dry, ...result, pictures, postedAs: source,
+    ...(Object.keys(links).length ? { links } : {}),
     ...(lineage.length ? { lineage } : {}),
+    ...(contractShadow.length ? { contractShadow, contractNote: 'Posted. Logged in shadow mode: nothing is refused until CONTRACT_GATES=enforce.' } : {}),
+    ...(gateWarnings.length ? { gateWarnings, gateNote: 'Posted, but from 2026-12-21 the board gate refuses these. Send eye, ontology and strand on a question, and no new causes row.' } : {}),
     ...(edgeErrors.length ? { edgeErrors } : {}),
     ...(noGoal.length ? { lacksGoal: noGoal, note: 'Give each look `goal` (a LensGoal id from the frontier tool) so it shows on its goal\'s frontier.' } : {}),
     ...(noRecord.length ? { lacksRecord: noRecord, recordNote: 'Give each look `links: [{to: "record:<id>", kind: "serves"}]`, the research record (BAR) it serves; later looks in its strand inherit it.' } : {}) })
@@ -1594,7 +1751,10 @@ async function readRows(args: Record<string, unknown>): Promise<ToolResult> {
   const collection = typeof args.collection === 'string' && args.collection.trim() ? args.collection : 'rows'
   const found = await Promise.all(ids.map((id) => latestDoc('council', collection, id)))
   const sources = await Promise.all(ids.map((id) => latestSource('council', collection, id)))
+  const saved = await Promise.all(ids.map((id) => latestSavedAt('council', collection, id)))
   const docs = Object.fromEntries(ids.map((id, i) => [id, found[i]]))
+  // When each latest save arrived (ISO time), so a reader can tell a fresh record from a stale one.
+  const savedAt = Object.fromEntries(ids.map((id, i) => [id, saved[i]]))
   // An id that holds nothing may be a near miss, so offer the closest documents instead of a bare null.
   const missing = ids.filter((_, i) => found[i] === null)
   let didYouMean: Record<string, DocMatch[]> | undefined
@@ -1608,7 +1768,7 @@ async function readRows(args: Record<string, unknown>): Promise<ToolResult> {
   }
   // Who wrote each latest save: `board` is his own page; `mcp:...` is a board-server write, an agent's hand.
   const postedVia = Object.fromEntries(ids.map((id, i) => [id, sources[i]]))
-  return ok({ board: 'council', collection, docs, postedVia, ...(didYouMean ? { didYouMean } : {}) })
+  return ok({ board: 'council', collection, docs, postedVia, savedAt, ...(didYouMean ? { didYouMean } : {}) })
 }
 
 async function findRecords(args: Record<string, unknown>): Promise<ToolResult> {
@@ -1803,7 +1963,7 @@ async function postBoardDocs(args: Record<string, unknown>, who: Principal): Pro
   }
   const dry = args.dry === true
   const source = authorStamp(who, byOf(args))
-  const result = await sessionWrite(db, writes, dry, undefined, undefined, source)
+  const result = await sessionWriteGoverned(db, writes, dry, undefined, undefined, source)
   const edgeErrors = dry ? [] : await edgesAfterWrite(db, writes, result.written, source).catch(() => [])
   return ok({ board: 'council', dry, ...result, postedAs: source, ...(edgeErrors.length ? { edgeErrors } : {}) })
 }
@@ -1929,6 +2089,20 @@ async function readTicket(args: Record<string, unknown>): Promise<ToolResult> {
   return ok({ board: 'council', ticket: { id: t.id, title: t.title, state: t.state, lane: t.lane, lanes: t.lanes,
     claimedBy: t.claimedBy, attempts: t.attempts, createdAt: t.createdAt, doneAt: t.doneAt, brief: t.brief, result: t.result,
     basis: t.basis }, contract, lacks: contractGaps(contract), line: contractLine(contract), links })
+}
+
+async function claudeContextTool(args: Record<string, unknown>, who: unknown): Promise<ToolResult> {
+  const { claudeContext } = await import('@/lib/work/claude-context')
+  const by = typeof args.by === 'string' && args.by.trim() ? args.by.trim().slice(0, 80) : byOf(args) ?? 'claude'
+  void who
+  const r = await claudeContext(db, args, {
+    answers: ids => readAnswers(ids),
+    neighbours: (node, o) => neighbours(node, { direction: 'both', limit: o.limit }),
+    frontier: (goal, limit) => goalFrontier(goal, limit),
+    records: async (query, kind, limit) => (await findDocsPage('council', 'records', { query, kind, limit })).hits as never,
+    canon: async name => canonBlock(name),
+  }, by)
+  return 'error' in r ? bad(String(r.error)) : ok(r)
 }
 
 async function ticketCheck(args: Record<string, unknown>): Promise<ToolResult> {
@@ -2322,8 +2496,10 @@ const LEGACY_TOOL_NAMES: Record<string, string> = {
 
 async function callTool(rawName: string, args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const name = LEGACY_TOOL_NAMES[rawName] ?? rawName
+  const loop = await callLoopMcpTool(name, args, who, db)
+  if (loop) return loop
   if (KAGGLE_TOOLS.some(t => t.name === name)) {
-    try { return ok(await kaggleTool(who, name, args)) } catch { return bad('Kaggle request refused or upstream unavailable') }
+    try { return ok(await kaggleTool(who, name, args, process.env, fetch, db)) } catch (e) { return bad(e instanceof CapabilityRefusal ? e.message : 'Kaggle request refused or upstream unavailable') }
   }
   if (BOX_TOOLS.some(t=>t.name===name)) {
     try { return ok(await executionTool(db,who,name,args)) } catch { return bad('Execution request refused') }
@@ -2348,6 +2524,17 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'list_pictures') return listPicturesTool(args)
   if (name === 'post_board_docs') return postBoardDocs(args, who)
   if (name === 'list_tickets') return listTickets(args)
+  if (name === 'capability_view') {
+    const { capabilityView } = await import('@/lib/work/capability-view')
+    let discovered: string[] | null = null
+    if (args.discover === true && kaggleGrant(who)) {
+      try {
+        const r = await kaggleTool(who, 'kaggle_list_tools', {}) as { tools?: { name?: unknown }[] }
+        discovered = (r.tools ?? []).map(t => t.name).filter((n): n is string => typeof n === 'string')
+      } catch { /* discovery unavailable: report without it */ }
+    }
+    return ok({ board: 'council', discovery: discovered ? 'listed' : 'not run', operations: capabilityView(who, discovered) })
+  }
   if (name === 'worker_health') {
     const { workerHealth, preflight } = await import('@/lib/work/worker-health')
     const r = await workerHealth(db)
@@ -2355,6 +2542,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     const equivalent = Array.isArray(args.equivalent) ? args.equivalent.filter((x): x is string => typeof x === 'string') : []
     return ok({ board: 'council', ...r, preflight: preflight({ lane: args.lane, lanes: [args.lane], equivalent, attempts: typeof args.attempts === 'number' ? args.attempts : 0 }, r.lanes) })
   }
+  if (name === 'claude_context') return claudeContextTool(args, who)
   if (name === 'ticket_check') return ticketCheck(args)
   if (name === 'inheritance_check') {
     const t = typeof args.ticketId === 'string' ? await db.workTicket.findUnique({ where: { id: args.ticketId }, select: { basis: true } }) : null
@@ -2364,6 +2552,23 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     return 'error' in r ? bad(String(r.error)) : ok(r)
   }
   if (name === 'read_ticket') return readTicket(args)
+  if (name === 'bar_alignment') {
+    if (typeof args.id !== 'string' || !args.id.trim()) return bad('bar_alignment needs id')
+    const id = args.id.trim()
+    const got = await readAlignment(id, storeLookup(db as never), async node => (await neighbours(node, { direction: 'out', limit: 100 }).catch(() => [])).map(l => ({ node: l.node, kind: l.kind })))
+    return got ? ok({ board: 'council', ...got }) : bad(`No record ${id}`)
+  }
+  if (name === 'graph_subgraph') {
+    const { subgraph, exportGraph } = await import('@/lib/graph/subgraph')
+    const { serverSubgraphReader } = await import('@/lib/graph/subgraph-db')
+    const reader = serverSubgraphReader()
+    try {
+      if (args.export === true) return ok({ board: 'council', ...(await exportGraph(reader, typeof args.limit === 'number' ? args.limit : 5000)) })
+      if (typeof args.root !== 'string' || !args.root.trim()) return bad('graph_subgraph needs root, or export: true')
+      const kinds = Array.isArray(args.kinds) ? args.kinds.filter((k): k is string => typeof k === 'string') : undefined
+      return ok({ board: 'council', ...(await subgraph(args.root, typeof args.depth === 'number' ? args.depth : 2, reader, kinds)) })
+    } catch (e) { return bad(errText(e)) }
+  }
   if (name === 'graph_neighbors') {
     if (typeof args.node !== 'string' || !args.node.trim()) return bad('graph_neighbors needs node')
     const dir = args.direction === 'out' || args.direction === 'in' ? args.direction : 'both'
@@ -2442,6 +2647,23 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     if (typeof args.say !== 'string' || !args.say.trim()) return bad('close_say needs say: what he replies at this step')
     return ok(await closeSay(db, args.say, typeof args.date === 'string' ? args.date : undefined))
   }
+  if (name === 'play_read' || name === 'play_say') {
+    // A BAR is the player's own: it plays only under a signed-in player's own grant, and its state is theirs alone.
+    if (who.via !== 'oauth' || !who.playerId) return bad(`${name} needs a signed-in player: connect with your own account, so your BAR stays private to you`)
+    const game = typeof args.game === 'string' ? args.game.trim() : ''
+    const { GAME_ID } = await import('@/lib/cultivation/chat/play')
+    if (!GAME_ID.test(game)) return bad('game needs a name of lowercase letters, digits and dashes, up to 48, e.g. `dinner`')
+    const play = await import('@/lib/cultivation/chat/store')
+    if (name === 'play_read') {
+      const a = await play.playReadFor(who.playerId, game, typeof args.text === 'string' ? args.text : undefined)
+      return 'error' in a ? bad(a.error) : ok(a)
+    }
+    if (typeof args.say !== 'string') return bad('play_say needs say: the number of a move play_read offered')
+    if (typeof args.digest !== 'string') return bad('play_say needs digest: the state the player saw, from play_read')
+    const a = await play.playSayFor(who.playerId, game, args.say, args.digest.trim(), authorStamp(who, byOf(args)))
+    if ('error' in a) return bad(a.error)
+    return { content: [text(a)], isError: !!a.refused }
+  }
   if (name === 'pipeline_status') return pipelineStatusTool(args)
   if (name === 'pipeline_next') return pipelineNextTool(args)
   if (name === 'loop_checks') return loopChecks(args)
@@ -2462,10 +2684,28 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'list_sprite_parts' || name === 'read_sprite_part' || name === 'compose_sprite')
     return (await callSpriteTool(name, args)) ?? bad(`unknown tool: ${name}`)
   if (name.startsWith('ledger_')) return (await callLedgerMcpTool(name, args, who.via === 'council-token')) ?? bad(`unknown tool: ${name}`)
-  if (name === 'query_custom_bars' || name === 'create_custom_bar' || name === 'propose_bar_cross_link')
-    return (await callCustomBarMcpTool(name, args, who)) ?? bad(`unknown tool: ${name}`)
+  if (
+    name === 'query_custom_bars' ||
+    name === 'create_custom_bar' ||
+    name === 'propose_bar_cross_link' ||
+    name === 'import_custom_bar'
+  )
+    return who.via === 'lane-token' ? bad('custom BAR tools are not open to a lane token') : (await callCustomBarMcpTool(name, args, who)) ?? bad(`unknown tool: ${name}`)
   if (name === 'list_assets' || name === 'resolve_asset' || name === 'register_asset' || name === 'instantiate_environment')
     return (await callAssetFoundryTool(name, args, authorStamp(who, byOf(args)))) ?? bad(`unknown tool: ${name}`)
+  if (BAR_QUERY_TOOL_NAMES.includes(name)) {
+    // A council key reads as the agent; an OAuth sign-in reads as that player, so a private BAR never crosses accounts.
+    const viewer = who.via === 'oauth' ? { kind: 'player' as const, playerId: who.playerId } : { kind: 'agent' as const }
+    const deps = {
+      customBar: db.customBar, $queryRaw: db.$queryRaw.bind(db),
+      latestBody: async (docId: string) => {
+        const d = await latestDoc('council', 'records', docId) as Record<string, unknown> | null
+        return d ? { body: typeof d.body === 'string' ? d.body : null, title: null, path: null, kind: null, status: null } : null
+      },
+    } as unknown as BarQueryDeps
+    const r = await callBarQueryTool(name, args, viewer, deps)
+    return r.ok ? ok(r.value) : bad(r.error)
+  }
   if (name.startsWith('foundry_file_')) return (await callFoundryFileTool(name, args)) ?? bad(`unknown tool: ${name}`)
   if (name.startsWith('greybox_')) return (await callFoundryTool(name, args)) ?? bad(`unknown tool: ${name}`)
   if (name === 'put_live_files') return putLiveFiles(args)
@@ -2507,7 +2747,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
         return grant ? { lane: grant.lane, capabilities: L.CHATGPT_CAPABILITIES } : null
       })(),
       deployment: process.env.VERCEL_DEPLOYMENT_ID ?? null,
-      tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(executionGrant(who) ? BOX_TOOLS : []), ...(kaggleGrant(who) ? KAGGLE_TOOLS : [])].map((t) => t.name),
+      tools: [...TOOLS.filter((t) => toolAllowedForWho(who, t.name)), ...(executionGrant(who) ? BOX_TOOLS : []), ...(kaggleGrant(who) ? KAGGLE_TOOLS : [])].map((t) => t.name),
       protocols: [...MODERN_VERSIONS, ...PROTOCOL_VERSIONS],
       skills: [...SERVED],
     })
@@ -2534,7 +2774,7 @@ async function lookTool(name: string, args: Record<string, unknown>, params: Rec
  * @entity SYSTEM
  * @description The Council Board's MCP server, Streamable HTTP with JSON answers: post_rows, read_rows, put_picture,
  *   find_records, read_picture, list_pictures, post_board_docs, read_answers, list_open, check_visible, list_tickets, post_ticket, steer_ticket, amend_ticket, close_ticket, put_content,
- *   close_read, close_say, farm_world_change, farm_world_read, whoami, the look card (show_look, answer_look, ask_look; resources/read draws it), the live game files (put_live_files, read_live_file,
+ *   close_read, close_say, play_read, play_say (the core loop played in chat), farm_world_change, farm_world_read, whoami, the look card (show_look, answer_look, ask_look; resources/read draws it), the live game files (put_live_files, read_live_file,
  *   list_live_files, revert_live_file, remove_live_file), and the pipeline door's nine (pipeline_status, pipeline_next, loop_checks,
  *   asset_brief, asset_verify, canon_lookup, ontology_profile, mechanic_eval, faces_lens), shaman_intake, and the
  *   library's quests and books, read only (list_books, book_quests, book_manifest, book_read), and the character manufacturing's three (list_sprite_parts,
@@ -2615,7 +2855,7 @@ export async function POST(req: NextRequest) {
     case 'ping': // removed in 2026-07-28; kept for older clients
       return rpcResult(id, {})
     case 'tools/list':
-      return rpcResult(id, { tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(executionGrant(who) ? BOX_TOOLS : []), ...(kaggleGrant(who) ? KAGGLE_TOOLS : [])], cacheScope: 'private', ttlMs: 0 })
+      return rpcResult(id, { tools: [...TOOLS.filter((t) => toolAllowedForWho(who, t.name)), ...(executionGrant(who) ? BOX_TOOLS : []), ...(kaggleGrant(who) ? KAGGLE_TOOLS : [])], cacheScope: 'private', ttlMs: 0 })
     case 'tools/call': {
       const rawName = params.name
       const name = typeof rawName === 'string' ? rawName : ''
@@ -2624,9 +2864,11 @@ export async function POST(req: NextRequest) {
         : {}
       if (!name) return rpcError(id, -32602, 'tools/call needs the tool name', missing)
       // Enforced before any handler runs, the look card's included: a read-only grant reaches the read tools only.
-      if (!toolAllowedFor(scopeOf(who), LEGACY_TOOL_NAMES[name] ?? name))
+      if (!toolAllowedForWho(who, LEGACY_TOOL_NAMES[name] ?? name))
         return NextResponse.json(
-          { jsonrpc: '2.0', id, error: { code: -32003, message: `${name} writes to the board; this connection is read-only (scope ${SCOPE_READ})` } },
+          { jsonrpc: '2.0', id, error: { code: -32003, message: who.via === 'lane-token'
+            ? `${name} is not open to a lane token; a lane token calls the work loop tools for its own lane and read tools only`
+            : `${name} writes to the board; this connection is read-only (scope ${SCOPE_READ})` } },
           { status: 403, headers: { ...NO_STORE, 'WWW-Authenticate': `Bearer error="insufficient_scope", scope="${SCOPE}", resource_metadata="${resourceMetadataUrl()}"` } },
         )
       const look = await lookTool(name, args, params)
