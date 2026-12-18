@@ -33,6 +33,12 @@ export type Requirement = {
   runtime?: RuntimeKind[]
   /** A record the manufacturing must produce before publication (not inherit). */
   produced?: 'art-direction'
+  /**
+   * A design contract (backend/app/contracts) the artifact must declare and a box conformance receipt must clear: the
+   * conformance tier. The contract's shape is read from the generated JSON Schema; the receipt is the signed
+   * conformance.json that scripts/box/conformance.py writes (src/lib/board/conformance.ts verifies it).
+   */
+  conformance?: { entityKind: 'character' | 'environment' | 'ui-surface' }
   /** What only Wendell's look can judge; carried to the qualification tier, never passed by the gate. */
   authorJudges?: string
   /** The legal move, said as an instruction to the receiving agent. */
@@ -53,6 +59,8 @@ export type Profile = {
 }
 
 const GM_FAIL = 'records/commons-wendell-gm-interview-specimen-001-author-failure'
+/** The wake-up record that set the design contracts' scope and rules (sections 2 to 6). */
+const CONTRACTS = 'records/pydantic-design-contracts-wake-001'
 
 export const PROFILES: Profile[] = [
   {
@@ -107,6 +115,24 @@ export const PROFILES: Profile[] = [
       },
     ],
   },
+  ...(['character', 'environment', 'ui-surface'] as const).map((kind): Profile => ({
+    id: `${kind}-contract-v1`,
+    match: { artifactType: [kind] },
+    // Pinned at the ticket only. No live game is governed by name yet, so publication and looks are unchanged.
+    games: /(?!)/,
+    requirements: [
+      {
+        id: `${kind}-design-contract`,
+        why: `A ${kind} reached Wendell before any code measured it against its design contract (palette, silhouette, `
+          + 'budget, rig): the rejected FLAME faces, the hair drift and the neck colour all passed the old checks.',
+        sources: [CONTRACTS],
+        conformance: { entityKind: kind },
+        authorJudges: 'Taste: whether it reads as the Calrunian style. The contract only measures what code can measure.',
+        fix: `Declare the ${kind}'s design contract (backend/app/contracts, entity_kind "${kind}") and run `
+          + 'scripts/box/conformance.py on the box against the produced files; submit the contract and the signed conformance.json.',
+      },
+    ],
+  })),
 ]
 
 export type Selectors = { artifactType?: string; campaign?: string; goal?: string; quest?: string; move?: string }
