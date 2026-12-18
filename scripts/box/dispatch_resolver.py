@@ -56,7 +56,15 @@ def _try(fn, retries, sleep):
             return None, attempts, "native-unavailable"
 
 
-def resolve_one(entry, principal, native, fallback, entitlement, retries, sleep, clock):
+def in_scope(scope, principal, recipients=()):
+    """A manifest scope names receivers (lanes such as "claude") or a worker principal. The box worker presents a worker
+    string ("box: agent worker") while the ticket it holds sits in a lane, so the lane counts as a recipient name."""
+    if not scope or "*" in scope:
+        return True
+    return principal in scope or any(r in scope for r in recipients)
+
+
+def resolve_one(entry, principal, native, fallback, entitlement, retries, sleep, clock, recipients=()):
     t0 = clock()
     rec = {"ref": entry["ref"], "required": entry.get("required", True), "digest": entry["digest"],
            "status": BLOCKED, "source": None, "reason": None, "bytes": 0, "attempts": 0}
@@ -69,7 +77,7 @@ def resolve_one(entry, principal, native, fallback, entitlement, retries, sleep,
         return rec, (data if rec["status"] != BLOCKED else None)
 
     scope = entry.get("scope") or []
-    if scope and principal not in scope and "*" not in scope:
+    if not in_scope(scope, principal, recipients):
         return finish("principal-outside-recipient-scope")
     if budget <= 0:
         return finish("no-byte-budget")
@@ -115,7 +123,7 @@ def resolve_one(entry, principal, native, fallback, entitlement, retries, sleep,
 
 
 def resolve(ticket_id, manifest, principal, deployment, native, fallback, entitlement,
-            retries=2, sleep=time.sleep, clock=time.monotonic, ledger=None):
+            retries=2, sleep=time.sleep, clock=time.monotonic, ledger=None, recipients=()):
     """Returns (receipt, packet). packet maps ref -> bytes for resolved entries only. ok is False if a required entry blocked."""
     md = manifest_digest(manifest)
     # The replay key binds ticket, manifest, recipient and deployment, and a replay re-checks recipient scope: one
@@ -123,13 +131,13 @@ def resolve(ticket_id, manifest, principal, deployment, native, fallback, entitl
     key = f"{ticket_id}:{md}:{principal}@{deployment}"
     if ledger is not None and key in ledger:
         out_of_scope = [e["ref"] for e in manifest
-                        if (e.get("scope") or []) and principal not in e["scope"] and "*" not in e["scope"]]
+                        if not in_scope(e.get("scope") or [], principal, recipients)]
         if not out_of_scope:
             r, p = ledger[key]
             return dict(r, duplicate=True), p
     items, packet = [], {}
     for e in manifest:
-        rec, data = resolve_one(e, principal, native, fallback, entitlement, retries, sleep, clock)
+        rec, data = resolve_one(e, principal, native, fallback, entitlement, retries, sleep, clock, recipients)
         items.append(rec)
         if data is not None:
             packet[e["ref"]] = data

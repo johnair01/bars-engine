@@ -85,6 +85,16 @@ class T(unittest.TestCase):
         r = self.prep(ticket([entry(scope=["*"])]))   # a wildcard in the manifest is not a grant
         self.assertTrue(r["ok"])  # resolver treats * as scope-all; the bound manifest is council-authored, TS refuses * on write
 
+    def test_lane_named_in_scope_is_a_recipient(self):
+        # Regression: a ticket in the claude lane held on principal-outside-recipient-scope because the box worker's
+        # principal ("box: agent worker") never matched a scope that lists "claude".
+        t = dict(ticket([entry(scope=["claude"])]), lane="claude")
+        self.assertTrue(self.prep(t)["ok"])
+        t = dict(ticket([entry(scope=["claude"])], tid="t2"), lane="freebuff")
+        r = self.prep(t)
+        self.assertEqual(r["receipt"]["items"][0]["reason"], "principal-outside-recipient-scope")
+        self.assertFalse(dr.in_scope(["claude"], ME))
+
     def test_live_file_ref(self):
         text = "export const whereNow = 1;\n"
         def call(tool, args):

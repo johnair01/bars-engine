@@ -60,7 +60,8 @@ def prepare(ticket, job, call_tool, state_dir, principal=PRINCIPAL, deployment="
         _write(job / "inherited-receipt.json", receipt)
         return {"ok": False, "receipt": receipt, "section": ""}
     receipt, packet = dr.resolve(tid, manifest, principal, deployment, dr.mcp_native(call_tool), lambda r: None,
-                                 entitlement, ledger=ledger)
+                                 entitlement, ledger=ledger,
+                                 recipients=tuple(x for x in (ticket.get("lane"),) if x))
     receipt["boundDigest"] = basis["manifestDigest"]
     nonce = secrets.token_hex(16)
     entries, expect = [], {}
