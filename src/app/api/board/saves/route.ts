@@ -15,10 +15,7 @@ import { applyWrite, MAX_SAVE_BYTES, RECORD_KINDS, validateSave } from '@/lib/bo
 import { lastPull, latestDoc, latestDocs, settledSeq, unrecordedSaves } from '@/lib/board/store'
 import { writeBoardSeal } from '@/lib/tap-the-vein/board-seal'
 import { setAsideFromBoard } from '@/lib/tap-the-vein/board-set-aside'
-import { ticketFromSave } from '@/lib/work/from-save'
-import { carryAnswer, groupTicket, planFromStore, rehomeTickets } from '@/lib/board/look-group-db'
-import { readyDraftsAfterSave } from '@/lib/board/ready-drafts'
-import { wakePickupAfter } from '@/lib/work/wake'
+import { afterBoardSave, checkChatAnswer } from '@/lib/board/chat-answer'
 import { replyToChatAfter } from '@/lib/board/support/respond'
 import { PAGE_PATHS, pushedSha } from '@/lib/board/content-store'
 import { carriesLink, leanDoc, leanDocs, originOf, restorePictures } from '@/lib/board/pictures'
@@ -64,30 +61,12 @@ export async function POST(req: NextRequest) {
   // with the chat source in `via`. It cannot edit board state, replace an answer, or invent a choice. Owner cookie
   // saves keep their existing contract.
   if (menuToken) {
-    const data = v.save.data
-    const choice = typeof data.choice === 'string' ? data.choice.trim() : ''
-    const rawSteer = typeof data.steer === 'string' ? data.steer : ''
-    const steer = rawSteer.trim()
-    const via = typeof data.via === 'string' ? data.via.trim() : ''
-    const keys = new Set(['choice', 'steer', 'savedAt', 'via'])
-    if (board !== 'council' || collection !== 'questions' || v.save.mode === 'update' ||
-        Object.keys(data).some(k => !keys.has(k)) || !/^chat(?::|$)/.test(via) || via.length > 200 ||
-        (data.choice !== undefined && typeof data.choice !== 'string') ||
-        (data.steer !== undefined && typeof data.steer !== 'string') || steer.length > 2000 ||
-        (!choice && !steer))
+    if (board !== 'council' || collection !== 'questions' || v.save.mode === 'update')
       return NextResponse.json({ error: 'Menu token may only save a chat answer to an existing Council question' }, { status: 403 })
-    const [question, answer, settled] = await Promise.all([
-      latestDoc('council', 'rows', docId), latestDoc('council', 'questions', docId),
-      latestDoc('council', 'resolved', `questions--${docId}`),
-    ])
-    if (!question || question.kind !== 'questions' || !Array.isArray(question.options) ||
-        (choice && !question.options.some(option => option && typeof option === 'object' && option.v === choice)))
-      return NextResponse.json({ error: 'Question or option not found' }, { status: 422 })
-    if (answer) return NextResponse.json({ error: 'Question already answered' }, { status: 409 })
-    if (settled && settled.decision !== 'deferred')
-      return NextResponse.json({ error: 'Question already settled' }, { status: 409 })
-    // Keep the stored answer in the board's own shape: no empty choice field when only a steer note is given.
-    v.save.data = { ...(choice ? { choice } : {}), ...(steer ? { steer: rawSteer } : {}), savedAt: data.savedAt, via }
+    const check = await checkChatAnswer(docId, v.save.data)
+    if (!check.ok) return NextResponse.json({ error: check.status === 403
+      ? 'Menu token may only save a chat answer to an existing Council question' : check.error }, { status: check.status })
+    v.save.data = check.data
   }
   if (collection === 'rows')  // rows are the council's, posted by sessions (/api/board/session-writes); his saves are answers
     return NextResponse.json({ error: 'Rows are posted by sessions, not saved from the page' }, { status: 403 })
@@ -128,27 +107,7 @@ export async function POST(req: NextRequest) {
         return tx.boardSave.create({ data: { ...data, data: doc as object }, select: { receivedAt: true } })
       })
     : await db.boardSave.create({ data: { ...data, data: doc as object }, select: { receivedAt: true } })
-  // Push from the board: his answer to a council question goes to the work lanes as it is saved (work queues, slice 1).
-  // Related looks answer as one (look groups): the answer carries to the open looks in its group, a compost with a
-  // survivor moves its tickets there instead of orphaning them, and a look that supersedes others takes their tickets.
-  let plan = null
-  if (board === 'council' && collection === 'questions') {
-    try { plan = await planFromStore(db, board, docId, await latestDoc(board, 'rows', docId), doc) }
-    catch (e) { console.error('[board] look group plan failed', docId, e) }
-  }
-  const work = plan?.skipTicket ? null : await ticketFromSave(db, board, collection, docId, doc)
-  if (plan) {
-    try {
-      if (plan.carryTo.length) await carryAnswer(db, board, docId, plan.carryTo, doc)
-      if (plan.rehome) await rehomeTickets(db, plan.rehome.from, plan.rehome.to)
-      if (work?.created && plan.carryTo.length) await groupTicket(db, work.id, [docId, ...plan.carryTo])
-    } catch (e) { console.error('[board] look group carry failed', docId, e) }
-  }
-  // His answer starts the work: a new Claude-lane ticket wakes the pickup now, not at the next hourly run.
-  if (work?.created && work.lane === 'claude' && work.state !== 'held')
-    wakePickupAfter(collection === 'steps' ? `card ${docId} sent to a face` : collection === 'positions' ? `Claude Takes It on ${docId}` : `answer to ${docId}`)
-  // His plain yes on a look readies the drafts that waited on it, after this answers (writers-api FR-004).
-  readyDraftsAfterSave(board, collection, docId, doc)
+  const work = await afterBoardSave(board, collection, docId, doc)
   // His chat message is answered by the board's help desk (deterministic rules, then a low-cost model, then a session).
   if (board === 'council' && collection === 'chat') replyToChatAfter(docId, doc)
   return NextResponse.json({ ok: true, doc: leanDoc(doc, originOf(req), { board, collection, docId }), receivedAt: row.receivedAt,
