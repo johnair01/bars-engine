@@ -1,10 +1,22 @@
 import { describe, it, expect, vi } from 'vitest'
 import { createHash } from 'node:crypto'
 import { kaggleGrant, kaggleTool } from './kaggle-mcp'
+import type { AuditStore } from './capability-profile'
 
 const who = { via: 'oauth', scope: 'council', playerId: 'owner', clientId: 'client' }
 const env = { KAGGLE_MCP_ENABLED: '1', KAGGLE_API_TOKEN: 'test-token-secret', KAGGLE_MCP_PLAYER_ID: 'owner',
-  KAGGLE_MCP_CLIENT_SHA256: createHash('sha256').update('client').digest('hex'), KAGGLE_MCP_ALLOWED_TOOLS: 'example_read' } as unknown as NodeJS.ProcessEnv
+  KAGGLE_MCP_CLIENT_SHA256: createHash('sha256').update('client').digest('hex'), KAGGLE_MCP_ALLOWED_TOOLS: 'ignored_after_runtime_profiles' } as unknown as NodeJS.ProcessEnv
+function store() {
+  const rows: { actorAdminId: string; action: string; targetType: string; targetId: string; payloadJson: string | null; createdAt: Date }[] = []
+  let t = 0
+  const db: AuditStore = { auditLog: {
+    create: async ({ data }) => { rows.push({ ...data, createdAt: new Date(++t * 1000) }) },
+    findMany: async ({ where, orderBy }) => rows.filter(r => r.targetType === where.targetType && (!where.action || where.action.in.includes(r.action)))
+      .sort((a, b) => (orderBy.createdAt === 'asc' ? 1 : -1) * (a.createdAt.getTime() - b.createdAt.getTime())),
+  } }
+  return { db, rows }
+}
+const enable = (db: AuditStore, tool: string, mode = 'read') => kaggleTool(who, 'kaggle_profile', { action: 'enable', tool, mode, reason: 'test' }, env, undefined, db)
 function transport(sse = false) {
   return vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body))
@@ -35,19 +47,55 @@ describe('Kaggle MCP', () => {
   it('discovers tools via SSE', async () => {
     expect(await kaggleTool(who, 'kaggle_list_tools', {}, env, transport(true))).toEqual({ tools: [{ name: 'example_read' }] })
   })
-  it('invokes allowed tool and redacts credential', async () => {
-    const result = await kaggleTool(who, 'kaggle_call_tool', { tool: 'example_read', arguments: {} }, env, transport())
+  it('invokes an enabled tool and redacts credential', async () => {
+    const { db } = store()
+    await enable(db, 'example_read')
+    const result = await kaggleTool(who, 'kaggle_call_tool', { tool: 'example_read', arguments: {} }, env, transport(), db)
     expect(JSON.stringify(result)).toContain('[redacted]')
     expect(JSON.stringify(result)).not.toContain(env.KAGGLE_API_TOKEN)
   })
-  it('refuses unapproved operations', async () => {
+  it('refuses an unenabled operation before contacting upstream, names the fix and audits it', async () => {
+    const { db, rows } = store()
     const f = transport()
-    await expect(kaggleTool(who, 'kaggle_call_tool', { tool: 'other', arguments: {} }, env, f)).rejects.toThrow('not enabled')
-    expect(f).toHaveBeenCalledTimes(2)
-  })
-  it('does not contact upstream for unauthorized agent', async () => {
-    const f = transport()
-    await expect(kaggleTool({ via: 'council-token' }, 'kaggle_list_tools', {}, env, f)).rejects.toThrow('grant required')
+    await expect(kaggleTool(who, 'kaggle_call_tool', { tool: 'other', arguments: {} }, env, f, db)).rejects.toThrow('kaggle_profile')
     expect(f).not.toHaveBeenCalled()
+    expect(rows.map(r => r.action)).toEqual(['refuse'])
+    expect(rows[0].targetId).toBe('kaggle:other')
+  })
+  it('does not honour the deployment env list any more', async () => {
+    const { db } = store()
+    await expect(kaggleTool(who, 'kaggle_call_tool', { tool: 'ignored_after_runtime_profiles', arguments: {} }, env, transport(), db)).rejects.toThrow('not enabled')
+  })
+  it('revokes without a redeploy and audits each change', async () => {
+    const { db, rows } = store()
+    await enable(db, 'example_read')
+    await kaggleTool(who, 'kaggle_profile', { action: 'revoke', tool: 'example_read', reason: 'done' }, env, undefined, db)
+    await expect(kaggleTool(who, 'kaggle_call_tool', { tool: 'example_read', arguments: {} }, env, transport(), db)).rejects.toThrow('not enabled')
+    expect(rows.map(r => r.action)).toEqual(['enable', 'revoke', 'refuse'])
+    expect(rows[0].actorAdminId).toBe('owner')
+    expect(await kaggleTool(who, 'kaggle_profile', { action: 'list' }, env, undefined, db)).toEqual({ operations: [] })
+  })
+  it('keeps state-changing operations explicit', async () => {
+    const { db } = store()
+    await expect(kaggleTool(who, 'kaggle_profile', { action: 'enable', tool: 'run_notebook', reason: 'x' }, env, undefined, db)).rejects.toThrow('mode')
+    await enable(db, 'run_notebook', 'write')
+    const f = transport()
+    await expect(kaggleTool(who, 'kaggle_call_tool', { tool: 'run_notebook', arguments: {} }, env, f, db)).rejects.toThrow('state-change')
+    expect(f).not.toHaveBeenCalled()
+    await expect(kaggleTool(who, 'kaggle_call_tool', { tool: 'run_notebook', arguments: {}, confirm: 'state-change' }, env, transport(), db)).resolves.toBeTruthy()
+  })
+  it('requires a reason and never stores the credential', async () => {
+    const { db, rows } = store()
+    await expect(kaggleTool(who, 'kaggle_profile', { action: 'enable', tool: 'a', mode: 'read' }, env, undefined, db)).rejects.toThrow('reason')
+    await enable(db, 'a')
+    expect(JSON.stringify(rows)).not.toContain(env.KAGGLE_API_TOKEN)
+  })
+  it('does not contact upstream or the profile for an unauthorized agent', async () => {
+    const { db, rows } = store()
+    const f = transport()
+    await expect(kaggleTool({ via: 'council-token' }, 'kaggle_list_tools', {}, env, f, db)).rejects.toThrow('grant required')
+    await expect(kaggleTool({ via: 'council-token' }, 'kaggle_profile', { action: 'enable', tool: 'a', mode: 'read', reason: 'x' }, env, undefined, db)).rejects.toThrow('grant required')
+    expect(f).not.toHaveBeenCalled()
+    expect(rows).toEqual([])
   })
 })

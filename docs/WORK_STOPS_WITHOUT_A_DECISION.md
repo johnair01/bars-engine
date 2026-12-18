@@ -226,3 +226,19 @@ merged, nothing written without a store) and is registered in `vitest.config.ts`
 Still open: the dated hold (`basis.hold.until`, hole 3's second half), the close asking him about work still in flight
 (hole 8), the picture `no look:` escape (9), a quiet lane with a full deck (11), answers older than seven days (12), a
 stop skipped on the road (13), and `/board/work`'s oldest-200 cut (14).
+
+## A release is a steer, a split or a hold (2026-12-12)
+
+Wendell, 2026-12-12: "find a way for those bounces to be steers or breakdowns into smaller parts they can actually work
+using the basic moves and the campaign and quest model." A plain `release` put the ticket back unchanged, so the next
+hourly worker met the same wall (cmxk0ayai twice, cmxk1a0p8 three times, cmxkb6ihx "too big", cmxk5iadu blocked on a
+pull request; each ended in a long thread). `POST /api/work/:id/release` (src/lib/work/disposition.ts) now takes one of:
+
+- `steer`: a lane, with `result` the reason. The claim lifts, the attempt count starts over, the ticket goes first in that lit lane.
+- `split`: 2 to 6 children, each `{title, brief, move, done}`, `move` one of Wake Up, Open Up, Clean Up, Grow Up, Show Up,
+  plus an optional `quest` naming the parent quest. Children are tickets (`split:<parent>:<n>`, idempotent) with
+  `basis.parent`, `basis.move`, `basis.quest`, a `parent` edge on the graph, and a `done:` line in the brief. The parent closes as done with `basis.split`.
+- `hold: true` with `result` naming the blocker (what is missing, who has it). The hold files its stall row (hole 2 above), so it reaches the board.
+
+A plain release is taken only while the lane's lamp is out (usage ran out). Each disposition is kept in `basis.releases`
+(last ten), so bounces can be counted by kind. The circuit breaker (MAX_ATTEMPTS) is unchanged.

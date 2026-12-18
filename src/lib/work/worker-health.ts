@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client'
 import { laneState } from './queue'
+import { tallyShadow } from './shadow'
 import { LANES, LANE_WORKERS, CAP_LIVE_MS, CALRUNIAN_LANE, FREEBB_LANE, DECK_CEILING, isLane } from './lanes'
 
 /**
@@ -307,6 +308,41 @@ export function preflight(need: TicketNeed, health: LaneHealth[]): Preflight {
 }
 
 /** The read-only capability: every lane's health from the store's own telemetry, with live-claim occupancy. */
+export const REPEAT_RELEASES = 3
+export interface BounceCount {
+  lane: string
+  /** Releases in the window, by kind (`basis.releases`: steer, split or hold). */
+  steer: number; split: number; hold: number
+  /** Tickets in this lane released three or more times, ever (the log keeps the last 10). */
+  repeated: string[]
+  /** Done moves in the window that cited no context receipt (`tallyShadow` noContext): the evidence for CONTEXT_RECEIPT=require. */
+  noContext: number
+}
+
+/** Pure: per-lane release counts by kind over the window, tickets released three or more times, and the context-receipt misses. */
+export function bounceCounts(rows: { id: string; lane: string; basis: unknown }[], since: Date): BounceCount[] {
+  const by = new Map<string, BounceCount>()
+  const at = (lane: string) => {
+    let c = by.get(lane)
+    if (!c) by.set(lane, c = { lane, steer: 0, split: 0, hold: 0, repeated: [], noContext: 0 })
+    return c
+  }
+  for (const r of rows) {
+    const b = (r.basis ?? {}) as { releases?: unknown }
+    const log = (Array.isArray(b.releases) ? b.releases : []).filter((e): e is Record<string, unknown> => !!e && typeof e === 'object')
+    if (log.length >= REPEAT_RELEASES) at(r.lane).repeated.push(r.id)
+    for (const e of log) {
+      const when = typeof e.at === 'string' ? Date.parse(e.at) : NaN
+      if (!Number.isFinite(when) || when < since.getTime()) continue
+      // A steer moved the ticket, so the lane it left is the lane that bounced it.
+      const lane = e.kind === 'steer' && typeof e.from === 'string' ? e.from : r.lane
+      if (e.kind === 'steer' || e.kind === 'split' || e.kind === 'hold') at(lane)[e.kind]++
+    }
+  }
+  for (const s of tallyShadow(rows, since)) at(s.lane).noContext = s.noContext
+  return [...by.values()].sort((a, b) => a.lane.localeCompare(b.lane))
+}
+
 export async function workerHealth(db: PrismaClient, now = new Date(), t: Thresholds = DEFAULT_THRESHOLDS) {
   const rows = await laneState(db, LANES, now)
   const live = await db.workTicket.groupBy({
@@ -321,5 +357,11 @@ export async function workerHealth(db: PrismaClient, now = new Date(), t: Thresh
     _count: { _all: true },
   })
   const liveBy = new Map(live.map(r => [r.lane, r._count._all] as const))
-  return { at: now.toISOString(), lanes: rows.map(l => assessLane({ ...l, live: liveBy.get(l.lane) ?? 0 }, now, t)) }
+  const since = new Date(now.getTime() - 86_400_000)
+  // Tickets touched in the last day, plus any that carry a release log: a repeat count needs the old ones too.
+  const tickets = await db.workTicket.findMany({
+    where: { lane: { in: [...LANES] }, OR: [{ updatedAt: { gte: since } }, { attempts: { gte: 1 } }] },
+    select: { id: true, lane: true, basis: true },
+  })
+  return { at: now.toISOString(), lanes: rows.map(l => assessLane({ ...l, live: liveBy.get(l.lane) ?? 0 }, now, t)), bounces: { since: since.toISOString(), lanes: bounceCounts(tickets, since) } }
 }

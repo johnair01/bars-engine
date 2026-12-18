@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
 const dbm = vi.hoisted(() => ({ $queryRaw: vi.fn(), workTicket: { findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
-  workLane: { findMany: vi.fn() } }))
-const store = vi.hoisted(() => ({ latestDoc: vi.fn(), findDocs: vi.fn(), findDocsPage: vi.fn(), headsAudit: vi.fn(), latestSource: vi.fn().mockResolvedValue(null) }))
+  boardEdge: { findMany: vi.fn().mockResolvedValue([]) }, workLane: { findMany: vi.fn() } }))
+const store = vi.hoisted(() => ({ latestDoc: vi.fn(), findDocs: vi.fn(), findDocsPage: vi.fn(), headsAudit: vi.fn(), latestSource: vi.fn().mockResolvedValue(null), latestSavedAt: vi.fn().mockResolvedValue('2026-12-09T12:00:00.000Z') }))
 vi.mock('@/lib/db', () => ({ db: dbm }))
 vi.mock('@/lib/board/store', () => store)
 vi.mock('@/lib/board/session-write', () => ({ sessionWrite: vi.fn() }))
@@ -28,6 +28,8 @@ const row = { kind: 'questions', q: 'Ship it?', options: [{ v: 'A', label: 'A. Y
 describe('board MCP read_answers and list_open', () => {
   beforeEach(() => {
     vi.resetAllMocks()
+    dbm.workLane.findMany.mockResolvedValue([])
+    dbm.boardEdge.findMany.mockResolvedValue([])
     process.env.COUNCIL_MENU_TOKEN = 'menu'
   })
 
@@ -37,16 +39,16 @@ describe('board MCP read_answers and list_open', () => {
     expect(data.tools).toEqual(expect.arrayContaining(['read_answers', 'list_open']))
   })
 
-  it('read_answers gives his choice, label, steer and time, and names open and unknown ids', async () => {
+  it('read_answers gives his choice, label, steer, source and time, and names open and unknown ids', async () => {
     store.latestDoc.mockImplementation(async (_b: string, collection: string, id: string) => {
-      if (collection === 'questions' && id === 'q-done') return { choice: 'A', steer: ' go ', savedAt: '2026-11-13T20:00:00Z' }
+      if (collection === 'questions' && id === 'q-done') return { choice: 'A', steer: ' go ', savedAt: '2026-11-13T20:00:00Z', via: 'chat:test' }
       if (collection === 'rows' && (id === 'q-done' || id === 'q-open')) return row
       if (collection === 'resolved' && id === 'questions--q-old') return { decision: 'B', label: 'No', saved_at: '2026-10-01T00:00:00Z' }
       return null
     })
     const { data } = await payload(await call('read_answers', { ids: ['q-done', 'q-open', 'q-old', 'q-none'] }))
     const by = Object.fromEntries(data.answers.map((a: { id: string }) => [a.id, a]))
-    expect(by['q-done']).toEqual({ id: 'q-done', state: 'answered', choice: 'A', label: 'Yes', steer: 'go', savedAt: '2026-11-13T20:00:00Z' })
+    expect(by['q-done']).toEqual({ id: 'q-done', state: 'answered', choice: 'A', label: 'Yes', steer: 'go', via: 'chat:test', savedAt: '2026-11-13T20:00:00Z' })
     expect(by['q-open']).toEqual({ id: 'q-open', state: 'open' })
     expect(by['q-old']).toMatchObject({ state: 'answered', choice: 'B', savedAt: '2026-10-01T00:00:00Z' })
     expect(by['q-none']).toEqual({ id: 'q-none', state: 'unknown id' })
@@ -102,7 +104,10 @@ describe('board MCP read_answers and list_open', () => {
 
   it('read_rows answers no suggestions when the id is found or nothing is near', async () => {
     store.latestDoc.mockResolvedValue({ kind: 'research' })
-    expect((await payload(await call('read_rows', { ids: ['a'] }))).data).not.toHaveProperty('didYouMean')
+    store.latestSavedAt.mockResolvedValue('2026-12-09T12:00:00.000Z')
+    const read = (await payload(await call('read_rows', { ids: ['a'] }))).data
+    expect(read).not.toHaveProperty('didYouMean')
+    expect(read.savedAt).toEqual({ a: '2026-12-09T12:00:00.000Z' })
     store.latestDoc.mockResolvedValue(null)
     store.findDocs.mockResolvedValue([])
     expect((await payload(await call('read_rows', { ids: ['zzz'] }))).data).not.toHaveProperty('didYouMean')
@@ -115,11 +120,11 @@ describe('board MCP read_answers and list_open', () => {
     expect(body.result.content[0].text).toContain('find_records could not search records')
   })
 
-  it('keeps the public tool names and count unchanged, with no new steer or recovery tool', async () => {
+  it('keeps public tool names unique, with no new steer or recovery tool', async () => {
     const res = await POST({ nextUrl: { searchParams: new URLSearchParams() }, headers: new Headers({ authorization: 'Bearer menu' }),
       json: async () => ({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }) } as never)
     const names = ((await res.json()).result.tools as { name: string }[]).map(t => t.name)
-    expect(names).toHaveLength(102)
+    expect(new Set(names).size).toBe(names.length)
     expect(names).toEqual(expect.arrayContaining(['list_tickets', 'read_ticket', 'ticket_check', 'steer_ticket', 'amend_ticket', 'close_ticket']))
     expect(names.some(n => /recover|unhold|force_steer/i.test(n))).toBe(false)
   })

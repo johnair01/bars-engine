@@ -44,15 +44,18 @@ export function grantsOffered(scope: string | undefined | null): 'read' | 'both'
  * hint added to a writing tool cannot open it. A test keeps this list and the tools' hints in step.
  */
 export const READ_ONLY_TOOLS: readonly string[] = [
-  'search_research', 'list_research_references', 'read_research_model', 'read_rows', 'find_records', 'read_picture', 'list_pictures', 'list_tickets', 'worker_health', 'pipeline_status', 'read_answers', 'pipeline_next',
+  'search_research', 'list_research_references', 'read_research_model', 'read_rows', 'find_records', 'read_picture', 'list_pictures', 'list_tickets', 'worker_health', 'capability_view', 'pipeline_status', 'read_answers', 'pipeline_next',
   'loop_checks', 'asset_brief', 'check_visible', 'asset_verify', 'list_open', 'canon_lookup', 'ontology_profile',
   'mechanic_eval', 'faces_lens', 'shaman_intake', 'read_live_file', 'list_live_files', 'read_kit_file', 'list_kit_files', 'list_books', 'book_quests', 'book_manifest', 'book_read',
   'whoami', 'resolve_reference', 'show_look', 'get_bar_cultivation_contract', 'list_applicable_bar_moves', 'get_cultivation_fixture', 'list_sprite_parts',
-  'read_sprite_part', 'compose_sprite', 'ticket_check', 'inheritance_check', 'read_ticket', 'graph_neighbors', 'frontier', 'bar_charge_dry_run',
+  'read_sprite_part', 'compose_sprite', 'ticket_check', 'inheritance_check', 'read_ticket', 'graph_neighbors', 'bar_alignment', 'frontier', 'bar_charge_dry_run',
   'look_record_dry_run', 'extract_aesthetic_bar',
   'greybox_audit', 'greybox_insert', 'greybox_recognize', 'greybox_transform', 'foundry_file_read', 'list_assets', 'resolve_asset', 'ledger_visitor_view',
   'lane_availability', 'chatgpt_context', 'claude_team_context',
   'ledger_catalog', 'ledger_state',
+  'query_custom_bars',
+  'play_read',
+  'list_bars', 'search_bars', 'get_bar',
 ]
 export const toolAllowedFor = (scope: string, tool: string): boolean => scope === SCOPE || READ_ONLY_TOOLS.includes(tool)
 

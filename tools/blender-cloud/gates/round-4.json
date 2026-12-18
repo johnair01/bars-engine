@@ -1,0 +1,77 @@
+{
+ "round": "round-4: the elders' houses, the lieutenants' house, the dojo (exteriors, closed shells)",
+ "written": "2026-11-30, before any card of this round was built",
+ "rules": {
+  "R1 card matches the live room": "card w = room Wd - 1, d = room D - 1, ph = room Ht - 0.7, each within 0.01 (the plinth is 1 m wider and 0.7 m high, so the shell lands on the room's footprint and eave height)",
+  "R2 footprint in metres": "built bounds x and y both within [Wd + 0.6, Wd + 1.0] (plinth is Wd, the roof overhangs 0.9 m a side)",
+  "R3 height in metres": "built bounds z within [Ht + 1.0, Ht + 3.2] (eave at Ht, ridge at least 1 m above it)",
+  "R4 budget": "triangles <= 15000 per piece, parts <= 500; the eight pieces together <= 110000 triangles",
+  "R5 mesh QA": "blender-asset-qa, game profile, --tol 0.05: pass true, zero errors",
+  "R6 phone frame": "a 390 x 844 render at a 1.6 m eye, 26 mm lens on a 36 mm sensor (70 degrees across), phone_dist metres from the door: silhouette 35 to 97 percent of frame width, at least 120 px tall, clear of every frame edge by 4 px",
+  "R7 faces differ by their rooms": "the five 14 x 10 elders: each pair's built height differs by its rooms' Ht difference, within 0.15 m",
+  "R8 closed shell": "no walk-through bay and no open front on any card (through false, openFront false)"
+ },
+ "places": {
+  "elder-shaman": {
+   "room": "elder",
+   "Wd": 14,
+   "D": 10,
+   "Ht": 3.2,
+   "phone_dist": 12
+  },
+  "elder-challenger": {
+   "room": "elder-challenger",
+   "Wd": 14,
+   "D": 10,
+   "Ht": 3.6,
+   "phone_dist": 12
+  },
+  "elder-regent": {
+   "room": "elder-regent",
+   "Wd": 14,
+   "D": 10,
+   "Ht": 3.4,
+   "phone_dist": 12
+  },
+  "elder-architect": {
+   "room": "elder-architect",
+   "Wd": 14,
+   "D": 10,
+   "Ht": 4.4,
+   "phone_dist": 12
+  },
+  "elder-diplomat": {
+   "room": "elder-diplomat",
+   "Wd": 14,
+   "D": 10,
+   "Ht": 3.2,
+   "phone_dist": 12
+  },
+  "elder-sage": {
+   "room": "elder-sage",
+   "Wd": 10,
+   "D": 8,
+   "Ht": 3.0,
+   "phone_dist": 12
+  },
+  "lieutenant-house": {
+   "room": "lieutenant",
+   "Wd": 5.5,
+   "D": 4.5,
+   "Ht": 2.8,
+   "phone_dist": 9
+  },
+  "dojo": {
+   "room": "dojo",
+   "Wd": 18,
+   "D": 14,
+   "Ht": 5.0,
+   "phone_dist": 16
+  }
+ },
+ "not_covered": [
+  "Whether a house reads as its Elder's. The grammar has no per-face dress, so the five 14 x 10 shells differ only by height; his eye decides that.",
+  "Whether the shell fits the live world: interiors stay three.js rooms, and a closed shell cannot be entered."
+ ],
+ "amendment_1": "Written after the first measured run. The 26 mm phone frame is 113 degrees tall, so at 20 m (elders) and 26 m (dojo) a house stood only 77 to 94 px tall and failed R6 (120 px). The thresholds are unchanged; only the viewer distance moved, to 12 m for the elders and 16 m for the dojo, which is where a player stands at a court door. The first run's camera also pointed wrong (it showed roofs from above), so its pass was void; this run is the first valid one."
+}

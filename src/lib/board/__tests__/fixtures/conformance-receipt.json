@@ -1,0 +1,46 @@
+{
+ "capturedAt": 1766000000,
+ "contractId": "t",
+ "contractVersion": 1,
+ "glbSha256": "d876d236da46e0494514580bb0e15d22530ffaa88ca1e7cce5d9c04397e5e1b0",
+ "mac": "9c9c487ee98e9f7f208b8e86cef899450ca5aa003a7ed62db0671677540b9f08",
+ "maskSha256": null,
+ "ok": true,
+ "results": [
+  {
+   "detail": "triangles 300 <= 400 \u2014 caf\u00e9",
+   "key": "web",
+   "kind": "budget",
+   "measured": {
+    "triangles": 300
+   },
+   "status": "pass"
+  },
+  {
+   "detail": "skeleton, head socket and clips present",
+   "key": "seat",
+   "kind": "rig",
+   "status": "pass"
+  },
+  {
+   "detail": "within bounds",
+   "key": "size",
+   "kind": "dimension",
+   "measured": {
+    "height": 1.8
+   },
+   "status": "pass"
+  },
+  {
+   "detail": "factors and texture size within range",
+   "key": "m",
+   "kind": "material",
+   "measured": {
+    "materials": 1
+   },
+   "status": "pass"
+  }
+ ],
+ "schema": "conformance-receipt/1",
+ "textureSha256": null
+}
