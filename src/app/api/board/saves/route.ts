@@ -60,20 +60,34 @@ export async function POST(req: NextRequest) {
   const v = validateSave(body)
   if (!v.ok) return NextResponse.json({ error: 'Not a board save', details: v.errors }, { status: 422 })
   const { board, collection, docId } = v.save
-  // The menu token may choose an option on an existing Council question. It cannot edit board state,
-  // replace an answer, or invent a choice. Owner cookie saves keep their existing contract.
+  // The menu token may save a chat answer to an existing Council question: a listed option, a steer note, or both,
+  // with the chat source in `via`. It cannot edit board state, replace an answer, or invent a choice. Owner cookie
+  // saves keep their existing contract.
   if (menuToken) {
-    const choice = v.save.data.choice
+    const data = v.save.data
+    const choice = typeof data.choice === 'string' ? data.choice.trim() : ''
+    const rawSteer = typeof data.steer === 'string' ? data.steer : ''
+    const steer = rawSteer.trim()
+    const via = typeof data.via === 'string' ? data.via.trim() : ''
+    const keys = new Set(['choice', 'steer', 'savedAt', 'via'])
     if (board !== 'council' || collection !== 'questions' || v.save.mode === 'update' ||
-        Object.keys(v.save.data).some(k => !['choice', 'savedAt'].includes(k)) || typeof choice !== 'string')
-      return NextResponse.json({ error: 'Menu token may only choose an existing Council question option' }, { status: 403 })
-    const [question, answer] = await Promise.all([
+        Object.keys(data).some(k => !keys.has(k)) || !/^chat(?::|$)/.test(via) || via.length > 200 ||
+        (data.choice !== undefined && typeof data.choice !== 'string') ||
+        (data.steer !== undefined && typeof data.steer !== 'string') || steer.length > 2000 ||
+        (!choice && !steer))
+      return NextResponse.json({ error: 'Menu token may only save a chat answer to an existing Council question' }, { status: 403 })
+    const [question, answer, settled] = await Promise.all([
       latestDoc('council', 'rows', docId), latestDoc('council', 'questions', docId),
+      latestDoc('council', 'resolved', `questions--${docId}`),
     ])
     if (!question || question.kind !== 'questions' || !Array.isArray(question.options) ||
-        !question.options.some(option => option && typeof option === 'object' && option.v === choice))
+        (choice && !question.options.some(option => option && typeof option === 'object' && option.v === choice)))
       return NextResponse.json({ error: 'Question or option not found' }, { status: 422 })
     if (answer) return NextResponse.json({ error: 'Question already answered' }, { status: 409 })
+    if (settled && settled.decision !== 'deferred')
+      return NextResponse.json({ error: 'Question already settled' }, { status: 409 })
+    // Keep the stored answer in the board's own shape: no empty choice field when only a steer note is given.
+    v.save.data = { ...(choice ? { choice } : {}), ...(steer ? { steer: rawSteer } : {}), savedAt: data.savedAt, via }
   }
   if (collection === 'rows')  // rows are the council's, posted by sessions (/api/board/session-writes); his saves are answers
     return NextResponse.json({ error: 'Rows are posted by sessions, not saved from the page' }, { status: 403 })

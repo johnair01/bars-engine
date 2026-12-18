@@ -15,6 +15,7 @@ export interface AnswerRead {
   choice?: string
   label?: string
   steer?: string
+  via?: string
   deferred?: boolean
   savedAt?: string
 }
@@ -29,14 +30,14 @@ export function labelsOf(row: RowDoc | null, answer: string): string {
 }
 
 /** Pure: one id's answer from its latest `questions` save, its row, and its settled `resolved` entry. */
-export function answerFrom(id: string, save: (AnswerDoc & { deferred?: boolean }) | null, row: RowDoc | null,
+export function answerFrom(id: string, save: (AnswerDoc & { deferred?: boolean; via?: string }) | null, row: RowDoc | null,
                            settled: Record<string, unknown> | null): AnswerRead {
   const choice = save ? answerOf(save) : ''
   const steer = (save?.steer ?? '').trim()
   if (save && (choice || steer || save.deferred)) {
     return {
       id, state: 'answered', choice, label: choice ? labelsOf(row, choice) : save.deferred ? 'Later' : 'Steer only',
-      ...(steer ? { steer } : {}), ...(save.deferred ? { deferred: true } : {}),
+      ...(steer ? { steer } : {}), ...(save.via ? { via: save.via } : {}), ...(save.deferred ? { deferred: true } : {}),
       ...(save.savedAt ? { savedAt: save.savedAt } : {}),
     }
   }
@@ -45,6 +46,7 @@ export function answerFrom(id: string, save: (AnswerDoc & { deferred?: boolean }
     return {
       id, state: 'answered', choice: settled.decision, label: String(settled.label ?? ''),
       ...(typeof settled.steer === 'string' && settled.steer ? { steer: settled.steer } : {}),
+      ...(typeof settled.via === 'string' && settled.via ? { via: settled.via } : {}),
       ...(typeof settled.saved_at === 'string' ? { savedAt: settled.saved_at } : {}),
     }
   }
