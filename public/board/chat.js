@@ -28,8 +28,8 @@
   // The card he last touched: the nearest element carrying a card id. Taps on the chat itself are ignored.
   document.addEventListener('pointerdown', function (e) {
     var t = e.target; if (!t || !t.closest || t.closest('.bc,.bc-fab')) return;
-    var n = t.closest('[data-id],[data-step],[data-card],[data-row]');
-    if (n) { var id = n.getAttribute('data-id') || n.getAttribute('data-step') || n.getAttribute('data-card') || n.getAttribute('data-row'); if (id && id.length < 160) about = id; }
+    var n = t.closest('[data-id],[data-up-card],[data-iv-card],[data-step],[data-card],[data-row]');
+    if (n) { var id = n.getAttribute('data-id') || n.getAttribute('data-up-card') || n.getAttribute('data-iv-card') || n.getAttribute('data-step') || n.getAttribute('data-card') || n.getAttribute('data-row'); if (id && id.length < 160) about = id; }
   }, true);
   function show(m) {
     if (seen[m.id]) return; seen[m.id] = 1;
