@@ -51,3 +51,17 @@ describe('Kaggle MCP', () => {
     expect(f).not.toHaveBeenCalled()
   })
 })
+
+describe('inherited Composable Foundry admission boundary', () => {
+  const enabled = { ...env, KAGGLE_MCP_ALLOWED_TOOLS: 'save_notebook,example_read' }
+  it.each([{id:152224327},{idNullable:152224327},{slug:'wendellbritt/composable-foundry-001'},{slugNullable:'composable-foundry-001'}])('denies unqualified targeted recipe before upstream: %j', async selector => {
+    const f = transport()
+    await expect(kaggleTool(who, 'kaggle_call_tool', {tool:'save_notebook',arguments:{request:{...selector,text:"SOURCE_B64 = 'AAAA'\nEXPECTED_BONES=77"}}}, enabled, f)).rejects.toThrow('inherited_constraint_conflict')
+    expect(f).not.toHaveBeenCalled()
+  })
+  it('keeps unrelated permitted notebook operations available', async () => {
+    const f = transport()
+    await kaggleTool(who,'kaggle_call_tool',{tool:'save_notebook',arguments:{request:{id:123,text:'example'}}},enabled,f)
+    expect(f).toHaveBeenCalledTimes(3)
+  })
+})
