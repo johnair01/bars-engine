@@ -54,6 +54,7 @@ export const READ_ONLY_TOOLS: readonly string[] = [
   'lane_availability', 'chatgpt_context', 'claude_team_context',
   'ledger_catalog', 'ledger_state',
   'query_custom_bars',
+  'play_read',
 ]
 export const toolAllowedFor = (scope: string, tool: string): boolean => scope === SCOPE || READ_ONLY_TOOLS.includes(tool)
 

@@ -928,6 +928,41 @@ const TOOLS = [
     annotations: { readOnlyHint: false },
   },
   {
+    name: 'play_read',
+    title: 'What can I do next in my BAR?',
+    description: 'Play the core loop in chat. Answer a BAR\'s state and its next moves, numbered, as the exact `text` to show '
+      + 'the player word for word. Pass the player\'s own words as `text` when they ask what is next: the server reads '
+      + 'them with no model and says what it heard. Writes nothing. The same state gives the same bytes on every client. '
+      + 'A BAR is private to the signed-in player: it needs their own grant, and no other player or board read sees it.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        game: { type: 'string', description: 'The BAR\'s game name: lowercase letters, digits and dashes, e.g. `dinner`.' },
+        text: { type: 'string', description: 'Optional: what the player said, in their own words.' },
+      },
+      required: ['game'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'play_say',
+    title: 'Pick a move in my BAR',
+    description: 'Apply the player\'s pick: `say` is the number (or id) of a move play_read offered, with the player\'s '
+      + 'words after it when the move asks a question, e.g. "2: a dinner for my neighbours". `digest` is the state the '
+      + 'player saw. Show the answer\'s `text` word for word. A reply that names no offered move, or a stale digest, is '
+      + 'refused with the list again and changes nothing.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        game: { type: 'string', description: 'The BAR\'s game name.' },
+        say: { type: 'string', description: 'The player\'s pick: a number from the list, then their words if asked.' },
+        digest: { type: 'string', description: 'The digest from the answer the player saw.' },
+      },
+      required: ['game', 'say', 'digest'],
+    },
+    annotations: { readOnlyHint: false },
+  },
+  {
     name: 'ontology_profile',
     title: 'What a task kind loads',
     description: 'Answer a load profile from ontology/manifest.yaml and the eleven design-ontology fields the stage owes. '
@@ -2462,6 +2497,23 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     if (typeof args.say !== 'string' || !args.say.trim()) return bad('close_say needs say: what he replies at this step')
     return ok(await closeSay(db, args.say, typeof args.date === 'string' ? args.date : undefined))
   }
+  if (name === 'play_read' || name === 'play_say') {
+    // A BAR is the player's own: it plays only under a signed-in player's own grant, and its state is theirs alone.
+    if (who.via !== 'oauth' || !who.playerId) return bad(`${name} needs a signed-in player: connect with your own account, so your BAR stays private to you`)
+    const game = typeof args.game === 'string' ? args.game.trim() : ''
+    const { GAME_ID } = await import('@/lib/cultivation/chat/play')
+    if (!GAME_ID.test(game)) return bad('game needs a name of lowercase letters, digits and dashes, up to 48, e.g. `dinner`')
+    const play = await import('@/lib/cultivation/chat/store')
+    if (name === 'play_read') {
+      const a = await play.playReadFor(who.playerId, game, typeof args.text === 'string' ? args.text : undefined)
+      return 'error' in a ? bad(a.error) : ok(a)
+    }
+    if (typeof args.say !== 'string') return bad('play_say needs say: the number of a move play_read offered')
+    if (typeof args.digest !== 'string') return bad('play_say needs digest: the state the player saw, from play_read')
+    const a = await play.playSayFor(who.playerId, game, args.say, args.digest.trim(), authorStamp(who, byOf(args)))
+    if ('error' in a) return bad(a.error)
+    return { content: [text(a)], isError: !!a.refused }
+  }
   if (name === 'pipeline_status') return pipelineStatusTool(args)
   if (name === 'pipeline_next') return pipelineNextTool(args)
   if (name === 'loop_checks') return loopChecks(args)
@@ -2559,7 +2611,7 @@ async function lookTool(name: string, args: Record<string, unknown>, params: Rec
  * @entity SYSTEM
  * @description The Council Board's MCP server, Streamable HTTP with JSON answers: post_rows, read_rows, put_picture,
  *   find_records, read_picture, list_pictures, post_board_docs, read_answers, list_open, check_visible, list_tickets, post_ticket, steer_ticket, amend_ticket, close_ticket, put_content,
- *   close_read, close_say, farm_world_change, farm_world_read, whoami, the look card (show_look, answer_look, ask_look; resources/read draws it), the live game files (put_live_files, read_live_file,
+ *   close_read, close_say, play_read, play_say (the core loop played in chat), farm_world_change, farm_world_read, whoami, the look card (show_look, answer_look, ask_look; resources/read draws it), the live game files (put_live_files, read_live_file,
  *   list_live_files, revert_live_file, remove_live_file), and the pipeline door's nine (pipeline_status, pipeline_next, loop_checks,
  *   asset_brief, asset_verify, canon_lookup, ontology_profile, mechanic_eval, faces_lens), shaman_intake, and the
  *   library's quests and books, read only (list_books, book_quests, book_manifest, book_read), and the character manufacturing's three (list_sprite_parts,
