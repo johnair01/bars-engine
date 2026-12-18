@@ -39,7 +39,9 @@ import { postChatTicket } from '@/lib/work/chat-ticket'
 import { amendTicket } from '@/lib/work/amend'
 import { contractGaps, contractLine, contractOf } from '@/lib/work/contract'
 import { readOntologyRecord } from '@/lib/board/ontology-records'
-import { authorStamp } from '@/lib/board/author'
+import { authorStamp, clientHost } from '@/lib/board/author'
+import { afterBoardSave, checkChatAnswer } from '@/lib/board/chat-answer'
+import { buildMoveLog, MOVES } from '@/lib/board/move-log'
 import { edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
 import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours, writeEdges } from '@/lib/board/edges-db'
@@ -474,6 +476,28 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   {
+    name: 'answer_row',
+    title: 'Save his answer from chat',
+    description: 'Save the answer Wendell just gave in this chat to an open Council question row: one of the row\'s listed '
+      + 'options (`choice`, its `v`), a steer note in his words, or both. It is stored as his board answer with '
+      + '`via: chat:<client>`, and starts the same work a tap on the board starts (the ticket, the look group\'s carry, the '
+      + 'pickup wake). Call it only with what he said in this conversation, after showing him the question and its '
+      + 'options; never to answer on his behalf, from a recommendation, or from an earlier chat. Only his own sign-in '
+      + 'saves: an agent token or another player is refused. It refuses an option the row does not list, a row he already '
+      + 'answered and a settled row. `dry: true` checks and writes nothing.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'The question row id, e.g. `pydantic-byte-checks-where-1`.' },
+        choice: { type: 'string', description: 'The option he picked, by its `v` (e.g. `A`).' },
+        steer: { type: 'string', maxLength: 2000, description: 'His note, in his words. Optional beside a choice.' },
+        dry: { type: 'boolean', description: 'true checks the answer against the row and writes nothing.' },
+      },
+      required: ['id'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
     name: 'pipeline_next',
     title: 'The next gate',
     description: 'Answer the one stage a strand moves to next: its gate and the command that runs it.',
@@ -821,6 +845,30 @@ const TOOLS = [
         by: { type: 'string' },
       },
       required: ['target'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'log_move',
+    title: 'Log the result of a basic move against a ticket',
+    description: 'A Claude thread logs one basic move (wakeUp, openUp, cleanUp, growUp, showUp) and what it found or did, '
+      + 'against the ticket it served. Writes a record on the council board that cites the ticket, held by the agent, and '
+      + 'reads it back. A vibeulon is a real player\'s felt shift and only the board owner\'s own sign-in writes one, so a '
+      + 'shift the thread wants awarded goes in `pendingAward` (the fields award_vibeulon takes); the owner awards it by '
+      + 'calling award_vibeulon on the returned record. Dry by default. The same move, ticket and result on the same day is the same record. '
+      + '(Wendell, 2026-12-18.)',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ticket: { type: 'string', description: 'The ticket id the move served.' },
+        move: { type: 'string', enum: [...MOVES] },
+        result: { type: 'string', description: 'What the move found or did.' },
+        agent: { type: 'string', description: 'The agent logging it. Defaults to claude.' },
+        pendingAward: { type: 'object', description: 'Optional felt shift for the owner to award: dissatisfaction or satisfaction as [before, after], and channel or vector.' },
+        dry: { type: 'boolean', description: 'Defaults to true. False writes the record.' },
+        by: { type: 'string' },
+      },
+      required: ['ticket', 'move', 'result'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
@@ -1379,7 +1427,10 @@ const INSTRUCTIONS = 'The Council Board on bars-engine. Store a picture with put
   + 'six-faces-council, or the six-faces skill this server publishes). A question for Wendell is a row, never a line '
   + 'in a pull request. A round starts at pipeline_status and asset_brief, and asset_verify reads the judge receipt '
   + 'before its look posts. A character is composed with compose_sprite, from the parts list_sprite_parts answers: the '
-  + 'tall 96x256 sheet and the stock 96x128 one, with the recipe and every source hash, and nothing published.'
+  + 'tall 96x256 sheet and the stock 96x128 one, with the recipe and every source hash, and nothing published. '
+  + 'Play the five basic moves for real: each move is a create_custom_bar (moveType wakeUp, openUp, cleanUp, growUp or showUp, '
+  + 'with `agent` naming you) first, then a log_move against the ticket; a vibeulon is a felt shift only the board owner '
+  + 'awards. See docs/move-protocol.md.'
 
 const CAPABILITIES = {
   tools: { listChanged: false },
@@ -1807,6 +1858,51 @@ async function awardVibeulonTool(args: Record<string, unknown>, who: Principal):
   const result = await sessionWrite(db, writes, false, undefined, undefined, source)
   const edgeErrors = await edgesAfterWrite(db, writes, result.written, source).catch(() => [])
   return ok({ ...answer, dry: false, ...result, postedAs: source, ...(edgeErrors.length ? { edgeErrors } : {}) })
+}
+
+/**
+ * answer_row: his answer given in a chat, saved on an open Council question (src/lib/board/chat-answer.ts). An answer is
+ * his ruling, so only the board owner's own sign-in writes one; an agent token or another player is refused outright.
+ */
+async function answerRowTool(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
+  const id = typeof args.id === 'string' ? args.id.trim() : ''
+  if (!id) return bad('answer_row needs id: the question row he answered')
+  const owner = boardOwnerId()
+  if (!owner) return bad('answer_row: no board owner is configured (BOARD_OWNER_PLAYER_ID)')
+  if (who.via !== 'oauth' || who.scope !== SCOPE || who.playerId !== owner)
+    return bad('answer_row: an answer is the board owner\'s own. Only his own sign-in saves one; this caller is '
+      + (who.via === 'oauth' ? `player ${who.playerId}` : 'an agent token') + '. Ask him to tap it on the board.')
+  const data: Record<string, unknown> = { savedAt: new Date().toISOString(), via: `chat:${clientHost(who.clientId)}` }
+  if (args.choice !== undefined) data.choice = args.choice
+  if (args.steer !== undefined) data.steer = args.steer
+  const check = await checkChatAnswer(id, data)
+  if (!check.ok) return bad(`answer_row: ${check.error}`)
+  const answer = { board: 'council', id, choice: check.data.choice ?? null, label: check.label,
+    steer: check.data.steer ?? null, via: check.data.via }
+  if (args.dry === true) return ok({ ...answer, dry: true })
+  const source = authorStamp(who)
+  const row = await db.boardSave.create({ data: { board: 'council', collection: 'questions', docId: id, data: check.data as object,
+    recordedAt: null, record: null, source }, select: { receivedAt: true } })
+  const work = await afterBoardSave('council', 'questions', id, check.data)
+  return ok({ ...answer, dry: false, savedAt: row.receivedAt, postedAs: source, ...(work ? { work } : {}) })
+}
+
+/** log_move: a thread's basic-move result as a record that cites its ticket (src/lib/board/move-log.ts). */
+async function logMoveTool(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
+  const built = buildMoveLog({ ticket: args.ticket, move: args.move, result: args.result, agent: args.agent,
+    pendingAward: args.pendingAward, at: new Date().toISOString() })
+  if (!built.ok) return bad(`log_move: ${built.errors.join('; ')}`)
+  const t = await db.workTicket.findUnique({ where: { id: built.ticket }, select: { id: true } })
+  if (!t) return bad(`log_move: ${built.ticket} is not a ticket the store holds`)
+  const already = !!(await db.boardDocHead.findFirst({ where: { board: 'council', collection: 'records', docId: built.docId }, select: { docId: true } }))
+  const answer = { board: 'council', docId: built.docId, move: built.move, ticket: built.ticket, already, path: built.data.path }
+  if (args.dry !== false || already) return ok({ ...answer, dry: true, ...(already ? { note: 'This move is already logged.' } : {}) })
+  const source = authorStamp(who, byOf(args))
+  const writes: SessionDoc[] = [{ collection: 'records', docId: built.docId, mode: 'set', data: built.data }]
+  const result = await sessionWrite(db, writes, false, undefined, undefined, source)
+  const edgeErrors = await edgesAfterWrite(db, writes, result.written, source).catch(() => [])
+  const head = await db.boardDocHead.findFirst({ where: { board: 'council', collection: 'records', docId: built.docId }, select: { docId: true } })
+  return ok({ ...answer, dry: false, ...result, readBack: !!head, postedAs: source, ...(edgeErrors.length ? { edgeErrors } : {}) })
 }
 
 async function listTickets(args: Record<string, unknown>): Promise<ToolResult> {
@@ -2294,6 +2390,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     catch (e) { return bad(errText(e)) }
   }
   if (name === 'award_vibeulon') return awardVibeulonTool(args, who)
+  if (name === 'log_move') return logMoveTool(args, who)
   if (name === 'bar_charge_dry_run') {
     if (typeof args.root !== 'string' || !args.root.trim()) return bad('bar_charge_dry_run needs root: the strand\'s root record id')
     try {
@@ -2305,6 +2402,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'amend_ticket') return amendTool(args)
   if (name === 'farm_world_change' || name === 'farm_world_read') return farmWorldTool(name, args)
   if (name === 'close_ticket') return closeTool(args)
+  if (name === 'answer_row') return answerRowTool(args, who)
   if (name === 'read_answers') {
     const ids = Array.isArray(args.ids)
       ? args.ids.filter((v): v is string => typeof v === 'string' && v.trim() !== '').slice(0, MAX_IDS)

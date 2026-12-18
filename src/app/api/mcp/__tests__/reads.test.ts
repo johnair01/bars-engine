@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
-const dbm = vi.hoisted(() => ({ $queryRaw: vi.fn(), workTicket: { findMany: vi.fn() } }))
+const dbm = vi.hoisted(() => ({ $queryRaw: vi.fn(), workTicket: { findMany: vi.fn() }, boardEdge: { findMany: vi.fn().mockResolvedValue([]) } }))
 const store = vi.hoisted(() => ({ latestDoc: vi.fn(), findDocs: vi.fn(), findDocsPage: vi.fn(), headsAudit: vi.fn(), latestSource: vi.fn().mockResolvedValue(null) }))
 vi.mock('@/lib/db', () => ({ db: dbm }))
 vi.mock('@/lib/board/store', () => store)
@@ -36,16 +36,16 @@ describe('board MCP read_answers and list_open', () => {
     expect(data.tools).toEqual(expect.arrayContaining(['read_answers', 'list_open']))
   })
 
-  it('read_answers gives his choice, label, steer and time, and names open and unknown ids', async () => {
+  it('read_answers gives his choice, label, steer, source and time, and names open and unknown ids', async () => {
     store.latestDoc.mockImplementation(async (_b: string, collection: string, id: string) => {
-      if (collection === 'questions' && id === 'q-done') return { choice: 'A', steer: ' go ', savedAt: '2026-11-13T20:00:00Z' }
+      if (collection === 'questions' && id === 'q-done') return { choice: 'A', steer: ' go ', savedAt: '2026-11-13T20:00:00Z', via: 'chat:test' }
       if (collection === 'rows' && (id === 'q-done' || id === 'q-open')) return row
       if (collection === 'resolved' && id === 'questions--q-old') return { decision: 'B', label: 'No', saved_at: '2026-10-01T00:00:00Z' }
       return null
     })
     const { data } = await payload(await call('read_answers', { ids: ['q-done', 'q-open', 'q-old', 'q-none'] }))
     const by = Object.fromEntries(data.answers.map((a: { id: string }) => [a.id, a]))
-    expect(by['q-done']).toEqual({ id: 'q-done', state: 'answered', choice: 'A', label: 'Yes', steer: 'go', savedAt: '2026-11-13T20:00:00Z' })
+    expect(by['q-done']).toEqual({ id: 'q-done', state: 'answered', choice: 'A', label: 'Yes', steer: 'go', via: 'chat:test', savedAt: '2026-11-13T20:00:00Z' })
     expect(by['q-open']).toEqual({ id: 'q-open', state: 'open' })
     expect(by['q-old']).toMatchObject({ state: 'answered', choice: 'B', savedAt: '2026-10-01T00:00:00Z' })
     expect(by['q-none']).toEqual({ id: 'q-none', state: 'unknown id' })
