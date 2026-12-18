@@ -4,7 +4,8 @@
    into the village is still greeted by the name they typed, and the satchel still says which body they picked.
    That path crosses four hand-offs that have no repo test, because the demo pages live in the live store, not in
    this repo: the door posts {name, body} to the wrapper, the wrapper builds the village's __INIT, the village reads
-   it, and the satchel prints it. Any one of them dropping the name or body fails this check. It does not prove
+   it, and the satchel prints it; then the player moves to the Seed Carrier and the "Talk to Seed carrier" prompt
+   shows. Any one of them dropping the name or body fails this check. It does not prove
    that the quests, planting or Chapter 1 work; those have their own checks or no check (tickets on the board).
 
    Run:    npm run check:patreon-demo-walk            (about 40 s, needs Playwright and chromium)
@@ -101,7 +102,25 @@ try {
     fail('selftest: the name was dropped on purpose and the check still passed, so it proves nothing')
   }
   if (problems.length) { console.error(JSON.stringify(text.slice(0, 500))); fail(problems.join("; ")) }
-  console.log(`PASS check-patreon-demo-walk: ${URL} at 390x664 satchel showed "Walking as ${NAME} · ${BODY_LABEL}"`)
+
+  /* Reach the Seed Carrier. The village has no headless walk, and a drag on the stick fails once a sheet is open
+     (record ch1-stranger-walk), so use the village's own test hook: window.__avatar is the player's Object3D, and
+     moving it next to the Seed Carrier (defs entry "seed", x 8, z 5.5) is what walking there does. Close any sheet
+     first, then wait for the prompt "Talk to Seed carrier". The village loaded by now, so a missing prompt fails. */
+  for (let i = 0; i < 3; i++) {
+    await target.evaluate(() => { const c = document.querySelector('[aria-label=Close]'); if (c && c.getBoundingClientRect().width) c.click() })
+    await page.waitForTimeout(400)
+  }
+  const hasAvatar = await target.evaluate(() => !!(window.__avatar && window.__avatar.position))
+  if (!hasAvatar) fail('the village no longer exposes window.__avatar, so the walk to the Seed Carrier has no hook')
+  await target.evaluate(() => window.__avatar.position.set(8, 0, 6.8))
+  let prompt = false
+  for (let i = 0; i < 10 && !prompt; i++) {
+    await page.waitForTimeout(1000)
+    prompt = await target.evaluate(() => document.body.innerText.includes('Talk to Seed carrier'))
+  }
+  if (!prompt) fail('the player stood beside the Seed Carrier for 10 s and the prompt "Talk to Seed carrier" never appeared')
+  console.log(`PASS check-patreon-demo-walk: ${URL} at 390x664 satchel showed "Walking as ${NAME} · ${BODY_LABEL}" and the Seed Carrier prompt "Talk to Seed carrier" appeared`)
 } finally {
   await browser.close()
 }
