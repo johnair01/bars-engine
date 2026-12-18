@@ -4,6 +4,7 @@ import { latestDoc, latestDocs } from '@/lib/board/store'
 import { merge, recordedAt, LISTS, type Resolved } from '@/lib/board/data'
 import { lookUrl } from '@/lib/board/look-app/link'
 import { answerOf, type AnswerDoc, type RowDoc } from '@/lib/work/ticket'
+import { memberCanReadTicket, type CouncilMemberScope } from '@/lib/council/access'
 
 /**
  * The board MCP's two read-only views of his answers: read_answers (what he said to each row, and when) and list_open
@@ -168,7 +169,7 @@ export function openFrom(heads: Head[], limit: number) {
   return { totalQuestions: questions.length, questions: questions.slice(0, limit), ...(folded.length ? { folded } : {}), battleTurns: turns.slice(0, limit) }
 }
 
-export async function listOpen(limit: number) {
+export async function listOpen(limit: number, ticketScope?: CouncilMemberScope) {
   const failed: ReadFail[] = []
   // The rows and battles the page draws. Small per row, many rows.
   //
@@ -221,13 +222,16 @@ export async function listOpen(limit: number) {
   // row that arrived from anywhere else is dropped rather than counted twice.
   heads.push(...settledRecords.filter((h) =>
     h.collection === 'records' && h.kind === 'resolved' && (h.name ?? '').startsWith('questions/')))
-  const ready = await db.workTicket.findMany({
+  const readyAll = await db.workTicket.findMany({
     where: { lane: { not: 'box-execution' }, state: 'ready' }, orderBy: { createdAt: 'asc' },
-    select: { sourceKey: true, title: true, brief: true, lane: true, lanes: true, createdAt: true },
+    select: { sourceKey: true, title: true, brief: true, lane: true, lanes: true, basis: true, createdAt: true },
   }).catch((e: unknown) => {
     failed.push({ read: 'work_tickets', detail: why(e) })
-    return [] as { sourceKey: string; title: string; brief: string | null; lane: string; lanes: string[] | null; createdAt: Date }[]
+    return [] as { sourceKey: string; title: string; brief: string | null; lane: string; lanes: string[] | null; basis?: unknown; createdAt: Date }[]
   })
+  const ready = ticketScope
+    ? readyAll.filter((t) => memberCanReadTicket(ticketScope, { lane: t.lane, lanes: t.lanes, basis: t.basis }))
+    : readyAll
   const lanes: Record<string, { count: number; tickets: ReadyTicket[] }> = {}
   for (const t of ready) {
     const l = (lanes[t.lane] ??= { count: 0, tickets: [] })

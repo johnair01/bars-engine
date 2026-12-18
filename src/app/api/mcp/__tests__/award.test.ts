@@ -27,6 +27,7 @@ vi.mock('@/lib/board/session-write', async (orig) => ({
   },
 }))
 // Two OAuth sign-ins: the board owner's and another player's.
+vi.mock('@/lib/council/access', () => ({ resolveCouncilAccess: async () => ({ kind: 'admin' }) }))
 vi.mock('@/lib/mcp-oauth', async (orig) => ({
   ...(await orig<typeof import('@/lib/mcp-oauth')>()),
   oauthConfigured: () => true,

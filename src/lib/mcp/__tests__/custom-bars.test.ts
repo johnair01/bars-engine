@@ -172,6 +172,10 @@ vi.mock('@/lib/db', () => ({
   },
 }))
 
+vi.mock('@/lib/council/access', async (orig) => ({
+  ...(await orig<typeof import('@/lib/council/access')>()),
+  resolveCouncilAccess: async () => ({ kind: 'admin' }),
+}))
 vi.mock('@/lib/board/session-write', async (orig) => ({
   ...(await orig<typeof import('@/lib/board/session-write')>()),
   sessionWrite: async (_db: unknown, docs: Array<Record<string, unknown>>) => {
