@@ -1,0 +1,2 @@
+# Box remote GPU orchestration 001 — move log
+Ticket cmxm76wsk. Move: Grow Up. Inspected `execution-access.ts`, `execution-jobs.ts`, `registered-jobs.ts`: the exposed interface runs registered jobs only, network none, 300 s, and holds no provider credential. Built the lifecycle adapter beside it, not inside it. Receipt: `npx vitest run src/lib/work/remote-gpu` 25 passed. No GPU rented, no credential added. Spec: `.specify/specs/box-remote-gpu-orchestration/`.

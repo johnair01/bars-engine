@@ -46,6 +46,21 @@ export async function postChatTicket(db: Db, a: Record<string, unknown>):
     inherit = { manifest: m.manifest, manifestDigest: m.digest, ...(undertaking ? { undertaking } : {}) }
   }
   const contract = cleanContract({ repo: a.repo, files: a.files, done: a.done, goal: a.goal })
+  // An artifact type pins what its profile requires (inheritance-requirements.ts) beside any manifest: the gate then holds
+  // chatgpt_complete and close_ticket to it. Loaded only when asked, so a plain ticket touches no store.
+  if (a.artifactType !== undefined) {
+    const { pinForTicket } = await import('./inheritance-boundary')
+    const p = await pinForTicket({ ...a, goal: a.goal })
+    if (!p.ok) return { ok: false, error: p.error }
+    // With no manifest of its own, the pin is the manifest, so the box dispatcher (scripts/box/inherit_dispatch.py)
+    // delivers the exact pinned bytes and proves retrieval by its nonce challenge (body-utf8-v1 is its PROFILE_BODY).
+    if (p.inheritance) inherit = { ...(inherit.manifest ? inherit : { manifest: p.inheritance.pin.manifest, manifestDigest: p.inheritance.pin.manifestDigest }), ...inherit, inheritance: p.inheritance }
+  }
+  if (!contract.goal) {
+    const goals = await db.lensGoal.findMany({ where: { status: 'active' }, select: { stableKey: true }, orderBy: { stableKey: 'asc' }, take: 24 })
+    const ids = goals.map(g => g.stableKey).join(', ')
+    return { ok: false, error: `post_ticket needs goal: a LensGoal id the ticket serves${ids ? ` (${ids})` : ''}; run python3 council/goal_pass.py cascade for the tree.` }
+  }
   const digest = createHash('sha256').update([ruling, source, title].join('\n')).digest('hex').slice(0, 24)
   const common = { rows: [], answer: ruling, label: 'chat ruling', steer: '', savedAt: at,
     basis: 'chat', ruling, source, at, ...(by ? { by } : {}), ...(postedAs ? { postedAs } : {}), ...(Object.keys(contract).length ? { contract } : {}) }

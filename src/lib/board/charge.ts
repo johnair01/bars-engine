@@ -55,6 +55,8 @@ export interface VibeulonEntry {
   vested: boolean
   /** The node of the work it bought (`ticket:…`, `record:…`, a row id), once it buys something. */
   bought?: string
+  /** The player who holds it, by player id: who felt the shift that minted it (src/lib/board/award.ts). */
+  holder?: string
 }
 
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/
@@ -131,7 +133,9 @@ export function vibeulonsOf(data: Record<string, unknown>): VibeulonEntry[] {
   const list = obj(data.provenance)?.vibeulons
   if (!Array.isArray(list)) return []
   return list.map(obj).filter((v): v is Record<string, unknown> => !!v && typeof v.id === 'string' && !!v.id.trim())
-    .map(v => ({ id: String(v.id).trim(), vested: v.vested === true, ...(typeof v.bought === 'string' && v.bought.trim() ? { bought: v.bought.trim() } : {}) }))
+    .map(v => ({ id: String(v.id).trim(), vested: v.vested === true,
+      ...(typeof v.bought === 'string' && v.bought.trim() ? { bought: v.bought.trim() } : {}),
+      ...(typeof v.holder === 'string' && v.holder.trim() && !/\s/.test(v.holder.trim()) ? { holder: v.holder.trim() } : {}) }))
 }
 
 /** The record's body read as JSON when it is a JSON object; null for prose. */

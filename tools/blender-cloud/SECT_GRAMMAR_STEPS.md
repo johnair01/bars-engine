@@ -59,3 +59,11 @@ The same run writes a `.glb` for the game and a `.blend` for hand fixes.
 - Gate in the live sect: `cards/gate-thunder.json` (the 9 by 6.5 m Thunder gate) became `public/sect/heaven/models/sect-gate-thunder.glb`. `BLENDER_PLACES` in `layout.js` names it; `heaven.html` stands it where world.js tagged the three.js gate and hides that one. `?blender=0` shows the three.js gate.
 - QA (blender-asset-qa, game profile) on `gate-1`: pass, no errors. Fixed on the way: missing UVs, bump map colour space, zero-length roof edges, hidden bottom faces z-fighting what they rest on, a plaque plane 0.5 mm off its board. Accepted warnings: UV overlap (every face uses 0..1 like BoxGeometry, so these meshes are not for baking) and four hidden back-to-back contacts.
 - Not checked: the crag and pine card fails the z-fight check between the dark and light needle pads (kit.js lifts the light pad 0.018 h; same rule, accepted); the crag was not set beside the live crag.
+
+## Round 4 (2026-11-30, after his A on `bge-places-look-1`): Elders' houses, lieutenants' house, dojo
+
+- Eight cards in `cards/round-4/` (six Elders' houses, one lieutenant's house used for all thirty, the dojo). Each is a closed shell: stage `full`, no walk-through bay, painted door. Interiors are not built; the live rooms stay three.js.
+- Gates were written first (`gates/round-4.json`, commit 1f801540) and are checked by `python3 check_gates.py gates/round-4.json OUT cards/round-4`. `bash run_round4.sh OUT` builds all eight, runs the mesh QA and then the gates. `sect_grammar.py --phone` adds a 390 x 844 render at a 1.6 m eye and measures the silhouette from alpha.
+- Result: all gates pass (footprint and height in metres, 66,038 triangles in all, mesh QA clean, phone frame, heights ordered like the rooms). `amendment_1` in the gates file records the one change made after the first run (viewer distance for R6).
+- Not wired into the live sect: the three.js rooms are enterable and a closed shell on top would shut them. The GLBs sit in `public/sect/heaven/models/sect-<card>.glb`.
+- Not covered: the five 14 x 10 Elder houses differ only by height; per-face dress needs new grammar knobs.

@@ -4,11 +4,44 @@ import { NextRequest } from 'next/server'
 // The route reaches the board's store, which imports 'server-only'; every sibling suite stubs it the same way.
 vi.mock('server-only', () => ({}))
 
-import { createHash } from 'node:crypto'
+import { createHash, createHmac } from 'node:crypto'
+import { signJwt } from '@/lib/wa/jwt'
+import { publicOrigin } from '@/lib/mcp-oauth'
 // The steer tools write the work queue; the suite gives them a one-ticket store.
 const tix = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[] }))
+const loop = vi.hoisted(() => ({
+  sessions: [] as Record<string, any>[], claims: [] as Record<string, any>[], moves: [] as Record<string, any>[],
+  receipts: [] as Record<string, any>[], seq: 0, laneRows: [] as Record<string, any>[], failCode: '' as string,
+}))
 vi.mock('@/lib/db', () => ({
   db: {
+    workLoopSession: {
+      findMany: async ({ where }: { where?: Record<string, any> }) => {
+        if (loop.failCode) throw Object.assign(new Error('race'), { code: loop.failCode })
+        return loop.sessions.filter((s) => (!where?.lane || s.lane === where.lane)
+          && (where?.endedAt === undefined || s.endedAt === where.endedAt)
+          && (!where?.leaseUntil?.gt || (s.leaseUntil instanceof Date && s.leaseUntil > where.leaseUntil.gt)))
+      },
+      findUnique: async ({ where }: { where: { id: string } }) => loop.sessions.find((s) => s.id === where.id) ?? null,
+      create: async ({ data }: { data: Record<string, unknown> }) => { const row = { id: 's-new', endedAt: null, endReason: null, ticketId: null, claimId: null, ...data }; loop.sessions.push(row); return row },
+      update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => { const row = loop.sessions.find((s) => s.id === where.id)!; Object.assign(row, data); return row },
+    },
+    workLoopClaim: {
+      findMany: async () => [],
+      findUnique: async ({ where }: { where: { id: string } }) => loop.claims.find((c) => c.id === where.id) ?? null,
+      create: async ({ data }: { data: Record<string, unknown> }) => { const row = { status: 'active', ...data }; loop.claims.push(row); return row },
+      update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => { const row = loop.claims.find((c) => c.id === where.id)!; Object.assign(row, data); return row },
+    },
+    workLoopMove: {
+      findMany: async () => [],
+      create: async ({ data }: { data: Record<string, unknown> }) => { loop.seq += 1; const row = { id: `m${loop.seq}`, status: 'open', ...data }; loop.moves.push(row); return row },
+      update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => { const row = loop.moves.find((m) => m.id === where.id)!; Object.assign(row, data); return row },
+    },
+    workLoopReceipt: {
+      findFirst: async () => null,
+      findUnique: async ({ where }: { where: { id: string } }) => loop.receipts.find((r) => r.id === where.id) ?? null,
+      create: async ({ data }: { data: Record<string, unknown> }) => { const row = { ...data }; loop.receipts.push(row); return row },
+    },
     workTicket: {
       findUnique: async ({ where }: { where: { id?: string; sourceKey?: string } }) =>
         tix.rows.find((t) => (where.id ? t.id === where.id : t.sourceKey === where.sourceKey)) ?? null,
@@ -30,7 +63,10 @@ vi.mock('@/lib/db', () => ({
         return { count: t ? 1 : 0 }
       },
     },
-    workLane: { findMany: async () => [] },
+    workLane: {
+      findMany: async () => loop.laneRows,
+      findUnique: async ({ where }: { where: { lane: string } }) => loop.laneRows.find((l) => l.lane === where.lane) ?? null,
+    },
   },
 }))
 
@@ -92,6 +128,23 @@ async function rpc(method: string, params: Record<string, unknown> = {}): Promis
 const call = (name: string, args: Record<string, unknown>) => rpc('tools/call', { name, arguments: args })
 const payload = (r: Rpc) => JSON.parse(r.result?.content?.[0]?.text ?? '{}') as Record<string, unknown>
 
+function postWith(token: string, method: string, params: Record<string, unknown> = {}) {
+  const req = new NextRequest('http://localhost/api/mcp', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+  })
+  return POST(req)
+}
+async function callWith(token: string, name: string, args: Record<string, unknown>) {
+  return (await (await postWith(token, 'tools/call', { name, arguments: args })).json()) as Rpc
+}
+function oauthToken(scope: 'council' | 'council:read'): string {
+  const key = createHmac('sha256', KEY).update('bars-engine mcp-oauth v1').digest('base64url')
+  const origin = publicOrigin()
+  return signJwt({ typ: 'at', sub: 'player-1', cid: 'client-1', scope, iss: origin, aud: `${origin}/api/mcp`, iat: 1, exp: 9999999999 }, key)
+}
+
 describe('the board MCP server', () => {
   it('advertises an attachment field and returns only linked private bytes as MCP image content', async () => {
     const listed = await rpc('tools/list')
@@ -149,6 +202,9 @@ describe('the board MCP server', () => {
 
   beforeEach(() => {
     process.env.COUNCIL_MENU_TOKEN = KEY
+    delete process.env.WORK_TOKEN_FREEBUFF
+    loop.sessions.length = 0; loop.claims.length = 0; loop.moves.length = 0; loop.receipts.length = 0
+    loop.laneRows.length = 0; loop.failCode = ''
     mem = memory()
     setBackend(mem)
   })
@@ -156,6 +212,12 @@ describe('the board MCP server', () => {
   it('answers the handshake and lists the tools', async () => {
     const init = await rpc('initialize', { protocolVersion: '2025-06-18' })
     expect(init.error).toBeUndefined()
+    const instructions = String((init.result as { instructions?: string } | undefined)?.instructions ?? '')
+    expect(instructions).toContain('Lane slots follow live available chats')
+    expect(instructions).toContain('floor and ceiling')
+    expect(instructions).toContain('no_slots_available')
+    expect(instructions).toContain('heartbeat lapses')
+    expect(instructions).toContain('one live claim')
     const list = await rpc('tools/list')
     const names = (list.result?.tools ?? []).map((t) => t.name)
     expect(names).toContain('post_rows')
@@ -167,6 +229,30 @@ describe('the board MCP server', () => {
     expect(names).toContain('amend_ticket')
     expect(names).toContain('close_ticket')
     expect(names).toContain('list_tickets')
+  })
+
+  it('lists the claude-team lane tools beside the chatgpt ones, renamed through and through', async () => {
+    const tools = ((await rpc('tools/list')).result?.tools ?? []) as { name: string; description?: string; inputSchema?: unknown }[]
+    const team = tools.filter((t) => t.name.startsWith('claude_team_')).map((t) => t.name).sort()
+    expect(team).toEqual(['claude_team_checkpoint', 'claude_team_claim', 'claude_team_complete', 'claude_team_context',
+      'claude_team_release', 'claude_team_renew'])
+    for (const t of tools.filter((x) => x.name.startsWith('claude_team_')))
+      expect(JSON.stringify(t)).not.toMatch(/chatgpt|ChatGPT/)
+  })
+
+  it('refuses a claude-team claim from the council token, and writes nothing', async () => {
+    tix.rows = [{ id: 't1', title: 'x', state: 'ready', lane: 'claude-team', lanes: ['claude-team'], basis: {} }]
+    const r = await rpc('tools/call', { name: 'claude_team_claim', arguments: { ticketId: 't1' } })
+    expect(r.result?.isError).toBe(true)
+    expect(JSON.stringify(r.result)).toContain('claude-team lane requires its own authenticated identity')
+    expect(tix.rows[0]).toMatchObject({ state: 'ready' })
+  })
+
+  it('steer_ticket sends a ticket to claude-team, first in its order', async () => {
+    tix.rows = [{ id: 't1', title: 'x', state: 'ready', lane: 'claude', lanes: ['claude'], basis: {} }]
+    const moved = await rpc('tools/call', { name: 'steer_ticket', arguments: { id: 't1', lane: 'claude-team' } })
+    expect(moved.result?.isError).toBe(false)
+    expect(tix.rows[0]).toMatchObject({ lane: 'claude-team', lanes: ['claude-team', 'claude'] })
   })
 
   it('put_content stores callsheets and loops, answers same the second time, and refuses pages and strangers', async () => {
@@ -204,7 +290,7 @@ describe('the board MCP server', () => {
   it('post_ticket binds a validated inheritance manifest and its digest, and refuses a malformed one', async () => {
     tix.rows = []
     const manifest = [{ ref: 'records/cap-1', digest: 'c'.repeat(64), profile: 'record-json-v1', maxBytes: 2000, required: true, scope: ['box: agent worker'] }]
-    const args = { title: 'Inherit one', brief: 'Use the manifest.', ruling: 'Run the loop', source: 'thread cmsg_2', at: '2026-12-06T19:14:54Z', by: 'test', manifest, undertaking: 'Pavilion 002' }
+    const args = { title: 'Inherit one', brief: 'Use the manifest.', ruling: 'Run the loop', source: 'thread cmsg_2', at: '2026-12-06T19:14:54Z', by: 'test', goal: 'career-y1', manifest, undertaking: 'Pavilion 002' }
     const made = await call('post_ticket', args)
     expect(made.result?.isError).toBeFalsy()
     const basis = tix.rows[0].basis as Record<string, unknown>
@@ -218,7 +304,7 @@ describe('the board MCP server', () => {
 
   it('post_ticket makes a chat ticket, refuses a duplicate and a missing ruling, and steer_ticket holds it', async () => {
     tix.rows = []
-    const args = { title: 'Build battle tools', brief: 'Build put_content.', ruling: 'Yes, build both', source: 'thread cmsg_1', at: '2026-11-28T22:26:24Z', by: 'test' }
+    const args = { title: 'Build battle tools', brief: 'Build put_content.', ruling: 'Yes, build both', source: 'thread cmsg_1', at: '2026-11-28T22:26:24Z', by: 'test', goal: 'career-y1' }
     const made = payload(await call('post_ticket', args)) as { ticket: { id: string; lane: string; state: string } }
     expect(made.ticket).toMatchObject({ lane: 'claude', state: 'ready' })
     expect((tix.rows[0].basis as Record<string, unknown>)).toMatchObject({ basis: 'chat', ruling: 'Yes, build both', source: 'thread cmsg_1' })
@@ -237,7 +323,7 @@ describe('the board MCP server', () => {
 
   it('post_ticket honors a named lane and refuses an unknown one (never substitutes)', async () => {
     tix.rows = []
-    const args = { title: 'Fix routing', brief: 'Do it.', ruling: 'Yes', source: 'thread cmsg_2', at: '2026-12-08T01:00:00Z', by: 'test' }
+    const args = { title: 'Fix routing', brief: 'Do it.', ruling: 'Yes', source: 'thread cmsg_2', at: '2026-12-08T01:00:00Z', by: 'test', goal: 'career-y1' }
     const named = payload(await call('post_ticket', { ...args, lanes: ['claude'] })) as { ticket: { lane: string } }
     expect(named.ticket.lane).toBe('claude')
     const bad = await call('post_ticket', { ...args, title: 'Other', lanes: ['claud'] })
@@ -369,6 +455,87 @@ describe('the board MCP server', () => {
     const refused = await call('post_rows', { docs: [{ docId: 'waker-result-2', data: sneaky }] })
     expect(refused.result?.isError).toBe(true)
     expect(refused.result?.content?.[0]?.text).toContain('lane receipt may not name design faces')
+  })
+
+  it('gates a new question: eye, ontology kind and strand, and no new causes rows', async () => {
+    docs.clear()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-22T00:00:00Z'))
+    try {
+    const q = { kind: 'questions', pass: 'p-gate', faces: ['sage'], q: 'Which door first?', options: [{ v: 'A', label: 'A' }] }
+    const refused = await call('post_rows', { docs: [{ docId: 'gate-q-1', data: q }] })
+    expect(refused.result?.isError).toBe(true)
+    const text = refused.result?.content?.[0]?.text ?? ''
+    expect(text).toContain('`eye`'); expect(text).toContain('`ontology`'); expect(text).toContain('`strand`')
+    const ok = await call('post_rows', { docs: [{ docId: 'gate-q-1', data: { ...q, eye: 'taste', ontology: 'decision', strand: 'gate' } }] })
+    expect(ok.result?.isError).toBe(false)
+    const cause = await call('post_rows', { docs: [{ docId: 'gate-cause-1', data: { kind: 'causes', desc: 'x' } }] })
+    expect(cause.result?.isError).toBe(true)
+    expect(cause.result?.content?.[0]?.text).toContain('causes rows are closed')
+    } finally { vi.useRealTimers() }
+  })
+
+  it('only warns before the gate is enforced (grace week)', async () => {
+    docs.clear()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-14T00:00:00Z'))
+    try {
+      const q = { kind: 'questions', pass: 'p-gate', faces: ['sage'], q: 'Which door first?', options: [{ v: 'A', label: 'A' }] }
+      const r = await call('post_rows', { docs: [{ docId: 'gate-q-grace', data: q }] })
+      expect(r.result?.isError).toBe(false)
+      expect(r.result?.content?.[0]?.text).toContain('gateWarnings')
+    } finally { vi.useRealTimers() }
+  })
+
+  it('lets a lane token list and call only the work loop tools for its own lane, and refuses another lane or Freebuff from a council token', async () => {
+    process.env.WORK_TOKEN_FREEBUFF = 'fb-lane-key'
+    const listed = await postWith('fb-lane-key', 'tools/list')
+    const names = ((await listed.json()) as Rpc).result?.tools?.map((t) => t.name) ?? []
+    expect(names).toContain('work_begin')
+    expect(names).toContain('work_advance')
+    expect(names).toContain('work_finish')
+    expect(names).toContain('work_release')
+    expect(names).not.toContain('create_custom_bar')
+
+    loop.laneRows.push({ lane: 'freebuff', dry: true, dryUntil: new Date(Date.now() + 3600_000), updatedAt: new Date() })
+    const own = await callWith('fb-lane-key', 'work_begin', { lane: 'freebuff' })
+    expect(own.result?.isError).toBe(true)
+    expect(own.result?.content?.[0]?.text).toContain('no_slots_available')
+
+    const cross = await callWith('fb-lane-key', 'work_begin', { lane: 'claude' })
+    expect(cross.result?.isError).toBe(true)
+    expect(cross.result?.content?.[0]?.text).toContain('may work only the freebuff lane')
+
+    const council = await call('work_begin', { lane: 'freebuff' })
+    expect(council.result?.isError).toBe(true)
+    expect(council.result?.content?.[0]?.text).toContain('freebuff lane is pulled only from Freebuff itself')
+  })
+
+  it('refuses work tools on a read-only OAuth grant and keeps restricted lanes on their allowlists for a write grant', async () => {
+    const write = oauthToken('council')
+    const read = oauthToken('council:read')
+    const blocked = await postWith(read, 'tools/call', { name: 'work_begin', arguments: { lane: 'claude' } })
+    expect(blocked.status).toBe(403)
+
+    const freebuff = await callWith(write, 'work_begin', { lane: 'freebuff' })
+    expect(freebuff.result?.isError).toBe(true)
+    expect(freebuff.result?.content?.[0]?.text).toContain('freebuff lane is pulled only from Freebuff itself')
+
+    const chatgpt = await callWith(write, 'work_begin', { lane: 'chatgpt' })
+    expect(chatgpt.result?.isError).toBe(true)
+    expect(chatgpt.result?.content?.[0]?.text).toContain('unauthorized-lane-identity')
+
+    const team = await callWith(write, 'work_begin', { lane: 'claude-team' })
+    expect(team.result?.isError).toBe(true)
+    expect(team.result?.content?.[0]?.text).toContain('unauthorized-lane-identity')
+  })
+
+  it('turns a unique-constraint race into an MCP error instead of a blank failure', async () => {
+    process.env.WORK_TOKEN_FREEBUFF = 'fb-lane-key'
+    loop.failCode = 'P2002'
+    const r = await callWith('fb-lane-key', 'work_begin', { lane: 'freebuff' })
+    expect(r.result?.isError).toBe(true)
+    expect(r.result?.content?.[0]?.text).toContain('already-claimed')
   })
 
   it('refuses a call without the key', async () => {

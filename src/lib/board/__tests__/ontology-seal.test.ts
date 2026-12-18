@@ -192,7 +192,7 @@ describe('the write guard and the two allow lists', () => {
   })
 
   it('allows by name, with no wildcard under ontology/ or canon/', () => {
-    for (const p of [...GAME, P + 'source/atlas-mechanics.yaml', 'canon/play-canon.md', 'ontology/revision.json'])
+    for (const p of [...GAME, P + 'source/atlas-mechanics.yaml', P + 'source/design-ontology-six-face-council-brief.md', P + 'source/council-phase-a/sage-canon-reconciliation.md', 'canon/play-canon.md', 'ontology/revision.json'])
       expect(allowedPath(p), p).toBe(true)
     for (const p of [P + 'source/world-grammar.md', P + 'source/design-ontology-process-log.md', 'canon/other.md', 'ontology/other.json'])
       expect(allowedPath(p), p).toBe(false)

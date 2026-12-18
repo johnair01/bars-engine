@@ -154,6 +154,7 @@
     "verify:build-reliability": "npm run verify:server-action-types && npm run verify:prisma-schema && npm run verify:transformation-registry-lockstep && npm run verify:face-meta-lockstep",
     "lantern:engine": "node scripts/build-lantern-engine.mjs",
     "check:look": "node scripts/check-look.mjs",
+    "check:patreon-demo-walk": "node scripts/check-patreon-demo-walk.mjs",
     "check:registry": "tsx scripts/check-registry.ts",
     "check:look:frame": "node scripts/check-look-frame.mjs",
     "test:foundry-ledger": "vitest run src/lib/live/__tests__/ledger.test.ts",

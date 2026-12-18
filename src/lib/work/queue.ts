@@ -1,5 +1,5 @@
 import type { Prisma, PrismaClient } from '@prisma/client'
-import { DRY_MS, firstLitLane, isLane, LANES, LANE_WORKERS, CAP_LIVE_MS, CHATGPT_LANE, FREEBB_LANE, CALRUNIAN_LANE, leaseMs, MAX_DRY_MS, routeLane, ticketKind, kindBars } from './lanes'
+import { DRY_MS, firstLitLane, isLane, LANES, LANE_WORKERS, CAP_LIVE_MS, isInteractiveLane, FREEBB_LANE, CALRUNIAN_LANE, leaseMs, MAX_DRY_MS, routeLane, ticketKind, kindBars } from './lanes'
 import type { TicketDraft } from './ticket'
 import { writeTicketEdges } from '@/lib/board/edges-write'
 import { CONTRACT_LANES, contractOf, laneTakes, lanesForContract } from './contract'
@@ -253,6 +253,16 @@ export async function closeTicket(db: Db, id: string, result: string, by: string
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.state === 'done') return { ok: false as const, status: 409, error: 'The ticket is already done' }
+  if ((t.basis as { inheritance?: unknown } | null)?.inheritance) {
+    const { closeRefusal } = await import('./inheritance-boundary')
+    const why = closeRefusal(t.basis)
+    if (why) return { ok: false as const, status: 412, error: why }
+  }
+  {
+    const { contractFinding, contractGatesEnforced } = await import('./shadow')
+    const c = contractGatesEnforced() ? contractFinding(t, 'close', now) : null
+    if (c?.wouldRefuse) return { ok: false as const, status: 412, error: `contract-gate: ${c.findings.join('; ')}` }
+  }
   const pr = result.match(/https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/)
   const basis = { ...((t.basis ?? {}) as object), closed: { by, at: now.toISOString(), from: t.state },
     ...(pr ? { draft: { url: pr[0], label: `${pr[2]} #${pr[3]}` } } : {}) }
@@ -263,6 +273,8 @@ export async function closeTicket(db: Db, id: string, result: string, by: string
   const released = pictures.length ? await releaseDependents(db, id, pictures, result, now) : []
   await advanceQuest(db, ticket, now)
   await continueAfterReceipt(db, ticket)
+  const { recordCloseShadow } = await import('./shadow')
+  await recordCloseShadow(db, ticket, now)
   return { ok: true as const, ticket, released }
 }
 
@@ -379,7 +391,18 @@ export async function moveTicket(db: Db, id: string, lane: string | null, move: 
       ? { state: 'held', claimedBy: null, leaseUntil: null,
           result: `${AUTO_HELD}: claimed ${t.attempts} times and released without a result (last: ${(result ?? '').trim().slice(0, 120) || 'no note'}). Lift the hold or steer it from the board.` }
     : { state: 'ready', claimedBy: null, leaseUntil: null, result }
-  const ticket = await db.workTicket.update({ where: { id }, data })
+  // Conditional on the claim that was read (state, claimant and attempt number), so a recovered or re-claimed
+  // ticket is never moved or closed by a stale claim.
+  const changed = await db.workTicket.updateMany({
+    where: { id, state: 'claimed', claimedBy: t.claimedBy, attempts: t.attempts, ...(lane ? { lane } : {}) },
+    data,
+  })
+  if (changed.count !== 1) {
+    const current = await db.workTicket.findUnique({ where: { id } })
+    return { ok: false as const, status: 409, error: current ? `The ticket changed (it is ${current.state}); this claim no longer holds it` : 'No such ticket' }
+  }
+  const ticket = await db.workTicket.findUnique({ where: { id } })
+  if (!ticket) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (move === 'done') await advanceQuest(db, ticket, now)
   // A finished ticket writes what it built: the live games its result names and the look it brought home.
   if (move === 'done') await writeTicketEdges(db, ticket)
@@ -475,7 +498,7 @@ export async function laneState(db: Db, lanes: readonly string[], now = new Date
       beatAt: beat?.note != null ? beat.updatedAt.toISOString() : null,
       beatNote: beat?.note ?? null,
       // An interactive lane is worked only while a session is open; it is never counted as an unattended worker.
-      mode: lane === CHATGPT_LANE ? 'interactive' as const : 'unattended' as const,
+      mode: isInteractiveLane(lane) ? 'interactive' as const : 'unattended' as const,
       maxWorkers: LANE_WORKERS,
       status: laneStatus(lit, lastClaimAt, now),
     }

@@ -2,6 +2,7 @@ import 'server-only'
 import { db } from '@/lib/db'
 import { latestDoc, latestDocs } from '@/lib/board/store'
 import { merge, recordedAt, LISTS, type Resolved } from '@/lib/board/data'
+import { lookUrl } from '@/lib/board/look-app/link'
 import { answerOf, type AnswerDoc, type RowDoc } from '@/lib/work/ticket'
 
 /**
@@ -15,6 +16,7 @@ export interface AnswerRead {
   choice?: string
   label?: string
   steer?: string
+  via?: string
   deferred?: boolean
   savedAt?: string
 }
@@ -29,14 +31,14 @@ export function labelsOf(row: RowDoc | null, answer: string): string {
 }
 
 /** Pure: one id's answer from its latest `questions` save, its row, and its settled `resolved` entry. */
-export function answerFrom(id: string, save: (AnswerDoc & { deferred?: boolean }) | null, row: RowDoc | null,
+export function answerFrom(id: string, save: (AnswerDoc & { deferred?: boolean; via?: string }) | null, row: RowDoc | null,
                            settled: Record<string, unknown> | null): AnswerRead {
   const choice = save ? answerOf(save) : ''
   const steer = (save?.steer ?? '').trim()
   if (save && (choice || steer || save.deferred)) {
     return {
       id, state: 'answered', choice, label: choice ? labelsOf(row, choice) : save.deferred ? 'Later' : 'Steer only',
-      ...(steer ? { steer } : {}), ...(save.deferred ? { deferred: true } : {}),
+      ...(steer ? { steer } : {}), ...(save.via ? { via: save.via } : {}), ...(save.deferred ? { deferred: true } : {}),
       ...(save.savedAt ? { savedAt: save.savedAt } : {}),
     }
   }
@@ -45,6 +47,7 @@ export function answerFrom(id: string, save: (AnswerDoc & { deferred?: boolean }
     return {
       id, state: 'answered', choice: settled.decision, label: String(settled.label ?? ''),
       ...(typeof settled.steer === 'string' && settled.steer ? { steer: settled.steer } : {}),
+      ...(typeof settled.via === 'string' && settled.via ? { via: settled.via } : {}),
       ...(typeof settled.saved_at === 'string' ? { savedAt: settled.saved_at } : {}),
     }
   }
@@ -71,6 +74,7 @@ interface Head {
   steer: string | null
   deferred: string | null
   supersedes?: unknown
+  look?: string | null
   rounds: unknown
   body: string | null
   decision: string | null
@@ -98,7 +102,12 @@ function iso(v: unknown): string {
   return Number.isNaN(d.getTime()) ? '' : d.toISOString()
 }
 
-export interface OpenQuestion { id: string; q: string; kind: string; postedAt: string }
+import { rankByStakes, type StakesRead } from './stakes'
+
+export interface OpenQuestion { id: string; q: string; kind: string; postedAt: string; link?: string; stakes?: StakesRead["stakes"]; defaultOnTimeout?: StakesRead["defaultOnTimeout"]; defaultWhy?: string }
+
+/** A look row is flagged `look` or named -look-N, the same test post_rows uses. */
+export const isLookHead = (id: string, look?: string | null) => look === 'true' || /-look-\d+$/.test(id)
 export interface OpenTurn { battle: string; name: string; round: number; open: string[] }
 export interface ReadyTicket { sourceKey: string; title: string; brief: string; owner: string; lanes: string[]; createdAt: string }
 
@@ -144,7 +153,8 @@ export function openFrom(heads: Head[], limit: number) {
     let into = foldedInto.get(h.doc_id)
     for (const seen = new Set([h.doc_id]); into && foldedInto.has(into) && !seen.has(into); ) { seen.add(into); into = foldedInto.get(into) }
     if (into && into !== h.doc_id && rows.has(into)) { folded.push({ id: h.doc_id, into }); continue }
-    questions.push({ id: h.doc_id, q: (typeof h.q === 'string' ? h.q : '').slice(0, 300), kind: h.kind, postedAt: iso(h.received_at) })
+    questions.push({ id: h.doc_id, q: (typeof h.q === 'string' ? h.q : '').slice(0, 300), kind: h.kind, postedAt: iso(h.received_at),
+      ...(isLookHead(h.doc_id, h.look) ? { link: lookUrl(h.doc_id) } : {}) })
   }
   questions.sort((a, b) => b.postedAt.localeCompare(a.postedAt))
   const turns: OpenTurn[] = []
@@ -169,7 +179,7 @@ export async function listOpen(limit: number) {
     SELECT DISTINCT ON (collection, doc_id) collection, doc_id,
       data->>'kind' AS kind, data->>'q' AS q, data->>'name' AS name,
       data->>'decision' AS decision,
-      data->>'choice' AS choice, data->'choices' AS choices, data->>'steer' AS steer, data->>'deferred' AS deferred, data->'supersedes' AS supersedes,
+      data->>'choice' AS choice, data->'choices' AS choices, data->>'steer' AS steer, data->>'deferred' AS deferred, data->'supersedes' AS supersedes, data->>'look' AS look,
       CASE WHEN data->>'kind' = 'battles' OR collection = 'battles' THEN data->'rounds' END AS rounds,
       data->>'savedAt' AS saved_at, received_at
     FROM board_saves
@@ -179,7 +189,7 @@ export async function listOpen(limit: number) {
     SELECT DISTINCT ON (collection, doc_id) collection, doc_id,
       data->>'kind' AS kind, data->>'q' AS q, data->>'name' AS name,
       data->>'decision' AS decision,
-      data->>'choice' AS choice, data->>'steer' AS steer, data->>'deferred' AS deferred, data->'supersedes' AS supersedes,
+      data->>'choice' AS choice, data->>'steer' AS steer, data->>'deferred' AS deferred, data->'supersedes' AS supersedes, data->>'look' AS look,
       data->>'savedAt' AS saved_at, received_at
     FROM board_saves
     WHERE board = 'council' AND collection IN ('rows', 'questions', 'battles', 'resolved')
@@ -233,6 +243,14 @@ export async function listOpen(limit: number) {
   let open: ReturnType<typeof openFrom> = { totalQuestions: 0, questions: [], battleTurns: [] }
   if (heads.length || settledRecords.length) {
     try { open = openFrom(heads, limit) } catch (e) { failed.push({ read: 'open_from', detail: why(e) }) }
+  }
+  // Stakes: what each open row blocks (graph edges) and what silence does to it. A failed edge read leaves the order as is.
+  if (open.questions.length) {
+    const edges = await Promise.resolve().then(() => db.boardEdge.findMany({
+      where: { board: 'council', kind: 'blocks', retiredAt: null, fromNode: { in: open.questions.map((q) => `row:${q.id}`) } },
+      select: { fromNode: true, toNode: true }, take: 5000,
+    })).catch((e: unknown) => { failed.push({ read: 'board_edges', detail: why(e) }); return [] as { fromNode: string; toNode: string }[] })
+    open = { ...open, questions: rankByStakes(open.questions, edges) as unknown as typeof open.questions }
   }
   return { board: 'council', asOf: new Date().toISOString(), ...open, readyTickets: lanes, ...(failed.length ? { failed } : {}) }
 }
