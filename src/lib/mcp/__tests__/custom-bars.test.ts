@@ -297,6 +297,27 @@ describe('custom-bars MCP tools & strict provenance contract', () => {
     expect(body.bar.rootId).toBe('hex-01-creative-test')
   })
 
+  it('accepts openUp and signs the agent into the author stamp so shared-sign-in BARs name who made them', async () => {
+    const res = await callCustomBarMcpTool(
+      'create_custom_bar',
+      {
+        id: 'open-up-agent-stamp-test',
+        title: 'Open Up: agent stamp',
+        description: 'An Open Up move made through the shared sign-in.',
+        moveType: 'openUp',
+        agent: 'claude/test-thread',
+        provenance: { source: 'test', author: 'claude-thread' },
+      },
+      { via: 'oauth', playerId: 'test-admin', clientId: 'https://claude.ai/oauth/x', scope: 'council' },
+    )
+    expect(res?.isError).toBe(false)
+    const stored = mockState.bars.find((b) => b.id === 'open-up-agent-stamp-test')!
+    expect(stored.moveType).toBe('openUp')
+    expect(String(stored.strandMetadata)).toContain('mcp:oauth:test-admin@claude.ai by claude/test-thread')
+    const found = await callCustomBarMcpTool('query_custom_bars', { agent: 'claude/test-thread', status: 'all' }, { via: 'council-token' })
+    expect(found?.isError).toBe(false)
+  })
+
   it('writes own BARs only into caller account and stores cross-account writes as proposals', async () => {
     const ownRes = await rpc(makeOAuthToken('player-1', 'council'), 'create_custom_bar', {
       id: 'bar-p1-own',

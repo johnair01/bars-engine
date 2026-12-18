@@ -24,7 +24,7 @@ const VECTOR_PATTERN = /^[A-Za-z]+:\d+->[A-Za-z]+:\d+$/
 
 export const BarTypeSchema = z.enum(['vibe', 'insight', 'story', 'quest'])
 export const BarVisibilitySchema = z.enum(['public', 'private', 'campaign'])
-export const BarMoveTypeSchema = z.enum(['wakeUp', 'cleanUp', 'growUp', 'showUp'])
+export const BarMoveTypeSchema = z.enum(['wakeUp', 'openUp', 'cleanUp', 'growUp', 'showUp'])
 export const AllyshipDomainSchema = z.enum([
   'GATHERING_RESOURCES',
   'DIRECT_ACTION',
@@ -86,6 +86,8 @@ export const CreateCustomBarArgsSchema = z.strictObject({
     .regex(/^[A-Za-z0-9_-]{4,120}$/, 'id must be 4..120 chars of letters, digits, underscore, or hyphen')
     .optional(),
   creatorId: NonBlank.max(120).optional(),
+  /** The agent making this BAR (e.g. `claude/thread-name`). The server signs it into the author stamp, so a BAR made through the shared sign-in still says which agent made it. */
+  agent: NonBlank.max(80).optional(),
   title: NonBlank.max(160),
   description: NonBlank.max(20000),
   type: BarTypeSchema.default('insight'),
@@ -114,6 +116,8 @@ export const QueryCustomBarsArgsSchema = z.strictObject({
   gmFace: GmFaceSchema.optional(),
   hexagramId: z.number().int().min(1).max(64).optional(),
   campaignRef: NonBlank.max(120).optional(),
+  /** Only BARs whose server-signed author stamp names this agent. */
+  agent: NonBlank.max(80).optional(),
   text: NonBlank.max(160).optional(),
   limit: z.number().int().min(1).max(100).default(25),
 })
@@ -239,11 +243,12 @@ export const CUSTOM_BAR_MCP_TOOLS = [
       additionalProperties: false,
       properties: {
         creatorId: { type: 'string' },
+        agent: { type: 'string', description: 'The agent (e.g. claude/<thread>). Create: signed into the author stamp. Query: only BARs that agent made.' },
         type: { type: 'string', enum: ['vibe', 'insight', 'story', 'quest'] },
         visibility: { type: 'string', enum: ['public', 'private', 'campaign'] },
         asGodmode: { type: 'boolean' },
         status: { type: 'string', enum: ['active', 'draft', 'archived', 'agent_proposed', 'all'] },
-        moveType: { type: 'string', enum: ['wakeUp', 'cleanUp', 'growUp', 'showUp'] },
+        moveType: { type: 'string', enum: ['wakeUp', 'openUp', 'cleanUp', 'growUp', 'showUp'] },
         allyshipDomain: {
           type: 'string',
           enum: ['GATHERING_RESOURCES', 'DIRECT_ACTION', 'RAISE_AWARENESS', 'SKILLFUL_ORGANIZING'],
@@ -269,12 +274,13 @@ export const CUSTOM_BAR_MCP_TOOLS = [
       properties: {
         id: { type: 'string' },
         creatorId: { type: 'string' },
+        agent: { type: 'string', description: 'The agent (e.g. claude/<thread>). Create: signed into the author stamp. Query: only BARs that agent made.' },
         title: { type: 'string' },
         description: { type: 'string' },
         type: { type: 'string', enum: ['vibe', 'insight', 'story', 'quest'] },
         visibility: { type: 'string', enum: ['public', 'private', 'campaign'] },
         reward: { type: 'integer', minimum: 0, maximum: 100 },
-        moveType: { type: 'string', enum: ['wakeUp', 'cleanUp', 'growUp', 'showUp'] },
+        moveType: { type: 'string', enum: ['wakeUp', 'openUp', 'cleanUp', 'growUp', 'showUp'] },
         allyshipDomain: {
           type: 'string',
           enum: ['GATHERING_RESOURCES', 'DIRECT_ACTION', 'RAISE_AWARENESS', 'SKILLFUL_ORGANIZING'],
@@ -375,6 +381,7 @@ export async function callCustomBarMcpTool(
     if (q.gmFace) andFilters.push({ gmFace: q.gmFace })
     if (q.hexagramId !== undefined) andFilters.push({ hexagramId: q.hexagramId })
     if (q.campaignRef) andFilters.push({ campaignRef: q.campaignRef })
+    if (q.agent) andFilters.push({ strandMetadata: { contains: ` by ${q.agent.replace(/\s+/g, ' ').replace(/~/g, '-').trim()}`, mode: 'insensitive' } })
     if (q.text) {
       andFilters.push({
         OR: [
@@ -536,7 +543,7 @@ export async function callCustomBarMcpTool(
       }
     }
 
-    const stamp = authorStamp(who, input.provenance.authorStamp ?? input.provenance.author_stamp)
+    const stamp = authorStamp(who, input.agent ?? input.provenance.authorStamp ?? input.provenance.author_stamp)
     const cleanProv = sanitizeProvenanceForStorage(input.provenance, input.visibility, stamp)
     const strandMetadata = JSON.stringify({
       schemaVersion: SCHEMA_VERSION,
