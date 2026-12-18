@@ -2364,7 +2364,12 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'list_sprite_parts' || name === 'read_sprite_part' || name === 'compose_sprite')
     return (await callSpriteTool(name, args)) ?? bad(`unknown tool: ${name}`)
   if (name.startsWith('ledger_')) return (await callLedgerMcpTool(name, args, who.via === 'council-token')) ?? bad(`unknown tool: ${name}`)
-  if (name === 'query_custom_bars' || name === 'create_custom_bar' || name === 'propose_bar_cross_link')
+  if (
+    name === 'query_custom_bars' ||
+    name === 'create_custom_bar' ||
+    name === 'propose_bar_cross_link' ||
+    name === 'import_custom_bar'
+  )
     return (await callCustomBarMcpTool(name, args, who)) ?? bad(`unknown tool: ${name}`)
   if (name === 'list_assets' || name === 'resolve_asset' || name === 'register_asset' || name === 'instantiate_environment')
     return (await callAssetFoundryTool(name, args, authorStamp(who, byOf(args)))) ?? bad(`unknown tool: ${name}`)
