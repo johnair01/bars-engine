@@ -221,7 +221,7 @@ the number of production builds. To ship about once a day, merges are batched:
    repo (without `--repo`, the number is read as a council PR and matches unrelated board rows).
 3. The shipping session runs `scripts/local/check.sh --build` on `ship/<date>` and takes pictures of the day's
    changed pages.
-4. It merges `ship/<date>` into `main` in one merge commit: **one production build** for the day. Each included pull
+4. It merges `ship/<date>` into `main` in one merge commit: **one production build** for the day. After the production deploy finishes, it runs `npm run check:patreon-demo-walk` (a cold walk of the live Patreon demo; exit 2 is a skip) and reports the result. Each included pull
    request then shows as merged on GitHub, because its commits are in `main`.
 5. It checks bars-engine.vercel.app once the deployment is ready (the Vercel MCP or `get_deployment`), and posts a
    one-line ship note with the list. If production is broken, Vercel's Instant Rollback to the previous production
