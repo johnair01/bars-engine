@@ -13,7 +13,7 @@ import { POST as tokenPost } from '@/app/api/mcp/oauth/token/route'
 import { GET as protectedMeta } from '@/app/.well-known/oauth-protected-resource/api/mcp/route'
 import { GET as serverMeta } from '@/app/.well-known/oauth-authorization-server/route'
 import { POST as mcpPost } from '@/app/api/mcp/route'
-import { resolveClient, registerClient, exchangeCode, createCode, READ_ONLY_TOOLS, grantsOffered } from '@/lib/mcp-oauth'
+import { resolveClient, registerClient, exchangeCode, exchangeRefresh, createCode, READ_ONLY_TOOLS, PLAYER_TOOLS, grantsOffered, playerGrantFor, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
 
 const ORIGIN = 'https://board.test'
 const REDIRECT = 'https://claude.ai/api/mcp/auth_callback'
@@ -188,14 +188,19 @@ describe('the sign-in flow', () => {
     expect(exchangeCode(code, VERIFIER, clientId, 'https://other.example/cb').ok).toBe(false)
   })
 
-  it('sends a signed-out visitor to /login and refuses a non-admin', async () => {
+  it('sends a signed-out visitor to /login and offers a non-admin the player grant alone', async () => {
     const clientId = await register()
     session.player = null
     const out = await authorizeGet(new NextRequest(authorizeUrl(clientId)))
     expect(out.status).toBe(302)
     expect(out.headers.get('location')).toContain('/login?returnTo=')
     session.player = { id: 'p2', name: 'Guest', roles: [] }
-    expect((await authorizeGet(new NextRequest(authorizeUrl(clientId)))).status).toBe(403)
+    const page = await authorizeGet(new NextRequest(authorizeUrl(clientId)))
+    expect(page.status).toBe(200)
+    const html = await page.text()
+    expect(html).toContain('Connect as a player')
+    expect(html).not.toContain('Connect (read and write)')
+    expect(html).not.toContain('Connect read-only')
   })
 
   it('refuses an unregistered redirect, a missing PKCE challenge and a stolen consent form', async () => {
@@ -258,9 +263,9 @@ const WRITE_TOOLS = ['post_rows', 'put_picture', 'post_board_docs', 'steer_ticke
   'put_kit_files', 'revert_kit_file', 'remove_kit_file', 'answer_look', 'ask_look']
 
 describe('the read-only grant', () => {
-  it('metadata advertises both scopes', async () => {
-    expect(((await serverMeta().json()) as { scopes_supported: string[] }).scopes_supported).toEqual(['council', 'council:read'])
-    expect(((await protectedMeta().json()) as { scopes_supported: string[] }).scopes_supported).toEqual(['council', 'council:read'])
+  it('metadata advertises the three scopes', async () => {
+    expect(((await serverMeta().json()) as { scopes_supported: string[] }).scopes_supported).toEqual(['council', 'council:read', 'player'])
+    expect(((await protectedMeta().json()) as { scopes_supported: string[] }).scopes_supported).toEqual(['council', 'council:read', 'player'])
   })
 
   it('offers read and write or read-only to Claude, and keeps the old approve button working', async () => {
@@ -342,5 +347,58 @@ describe('the read-only grant', () => {
     expect((await rpc(old, 'tools/call', { name: 'post_rows', arguments: {} })).status).toBe(403)
     const out = JSON.parse(((await (await rpc('council-key', 'tools/call', { name: 'whoami' })).json()) as { result: { content: { text: string }[] } }).result.content[0].text)
     expect(out.tools).toEqual(expect.arrayContaining(['post_rows', 'put_live_files']))
+  })
+})
+
+// ---- player, a newcomer's grant (NPG-3, Wendell 2026-12-18) -------------------------------------------------------
+
+describe('the player grant', () => {
+  const newcomer = { id: 'p-new', name: 'Newcomer', roles: [] as { role: { key: string } }[] }
+
+  it('offers player to a request with no scope or one that names player, and refuses council or council:read alone', () => {
+    expect(playerGrantFor(undefined)).toBe('player')
+    expect(playerGrantFor('')).toBe('player')
+    expect(playerGrantFor('player')).toBe('player')
+    expect(playerGrantFor('council council:read player')).toBe('player')
+    expect(playerGrantFor('council')).toBeNull()
+    expect(playerGrantFor('council:read')).toBeNull()
+    expect(playerGrantFor('council council:read')).toBeNull()
+  })
+
+  it('lets player reach its own list only: never a board read tool, never a write tool', () => {
+    expect([...PLAYER_TOOLS].sort()).toEqual(['create_custom_bar', 'log_move', 'whoami'])
+    for (const t of PLAYER_TOOLS) expect(toolAllowedFor('player', t)).toBe(true)
+    for (const t of ['list_tickets', 'read_ticket', 'read_rows', 'find_records', 'query_custom_bars', ...WRITE_TOOLS, 'award_vibeulon', 'claude_team_claim'])
+      expect(toolAllowedFor('player', t), t).toBe(false)
+    // council and council:read are unchanged.
+    expect(toolAllowedFor('council', 'post_rows')).toBe(true)
+    expect(toolAllowedFor('council:read', 'list_tickets')).toBe(true)
+    expect(toolAllowedFor('council:read', 'create_custom_bar')).toBe(false)
+  })
+
+  it('keeps player through a code exchange and a refresh, and verifies the access token as player', () => {
+    const req = { clientId: 'c1', redirectUri: REDIRECT, codeChallenge: CHALLENGE, offered: 'player' as const }
+    const ex = exchangeCode(createCode(req, 'p-new', 'player'), VERIFIER, 'c1', REDIRECT)
+    expect(ex.ok && ex.tokens.scope).toBe('player')
+    if (!ex.ok) return
+    expect(verifyAccessToken(ex.tokens.access_token)).toEqual({ playerId: 'p-new', clientId: 'c1', scope: 'player' })
+    const again = exchangeRefresh(ex.tokens.refresh_token, 'c1')
+    expect(again.ok && again.tokens.scope).toBe('player')
+  })
+
+  it('lists only the player tools, and refuses list_tickets before any handler runs', async () => {
+    session.player = newcomer
+    const { token } = await signIn({ decision: 'approve_player' })
+    expect(token!.scope).toBe('player')
+    const listed = ((await (await rpc(token!.access_token, 'tools/list')).json()) as { result: { tools: { name: string }[] } }).result.tools
+    expect(listed.map((t) => t.name).sort()).toEqual([...PLAYER_TOOLS].sort())
+    const res = await rpc(token!.access_token, 'tools/call', { name: 'list_tickets', arguments: {} })
+    expect(res.status).toBe(403)
+    expect(res.headers.get('www-authenticate')).toContain('insufficient_scope')
+    const body = (await res.json()) as { error: { code: number; message: string } }
+    expect(body.error.code).toBe(-32003)
+    expect(body.error.message).toContain('scope player')
+    const who = JSON.parse(((await (await rpc(token!.access_token, 'tools/call', { name: 'whoami' })).json()) as { result: { content: { text: string }[] } }).result.content[0].text)
+    expect(who).toMatchObject({ player: 'p-new', scope: 'player', workLane: null })
   })
 })

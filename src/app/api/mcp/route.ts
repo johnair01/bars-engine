@@ -32,7 +32,7 @@ import { KAGGLE_TOOLS, kaggleGrant, kaggleTool } from '@/lib/work/kaggle-mcp'
 import { CapabilityRefusal } from '@/lib/work/capability-profile'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
-import { oauthConfigured, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
+import { oauthConfigured, resourceMetadataUrl, SCOPE, SCOPE_PLAYER, SCOPE_READ, toolAllowedFor, verifyAccessToken, type Grant } from '@/lib/mcp-oauth'
 import { getContract, listApplicableMoves, getFixture } from '@/lib/cultivation/contract/gateway'
 import { createHash } from 'node:crypto'
 import { type SessionDoc } from '@/lib/board/session-write'
@@ -1470,9 +1470,9 @@ const toClaudeTeam = (text: string): string =>
 TOOLS.push(...TOOLS.filter((t) => t.name.startsWith('chatgpt_'))
   .map((t) => JSON.parse(toClaudeTeam(JSON.stringify(t))) as (typeof TOOLS)[number]))
 
-type Principal = { via: 'council-token' } | { via: 'lane-token'; lane: string } | { via: 'oauth'; playerId: string; clientId: string; scope: typeof SCOPE | typeof SCOPE_READ }
+type Principal = { via: 'council-token' } | { via: 'lane-token'; lane: string } | { via: 'oauth'; playerId: string; clientId: string; scope: Grant }
 
-/** The council token and a `council` grant read and write; a `council:read` grant reads only. */
+/** The council token and a `council` grant read and write; a `council:read` grant reads only; a `player` grant reaches PLAYER_TOOLS only. */
 const scopeOf = (who: Principal): string => (who.via === 'oauth' ? who.scope : who.via === 'lane-token' ? SCOPE_READ : SCOPE)
 
 function unauthorized(): NextResponse {
@@ -2809,7 +2809,9 @@ export async function POST(req: NextRequest) {
       // Enforced before any handler runs, the look card's included: a read-only grant reaches the read tools only.
       if (!toolAllowedFor(scopeOf(who), LEGACY_TOOL_NAMES[name] ?? name))
         return NextResponse.json(
-          { jsonrpc: '2.0', id, error: { code: -32003, message: `${name} writes to the board; this connection is read-only (scope ${SCOPE_READ})` } },
+          { jsonrpc: '2.0', id, error: { code: -32003, message: scopeOf(who) === SCOPE_PLAYER
+            ? `${name} is not open to a player connection (scope ${SCOPE_PLAYER}); it reaches whoami, create_custom_bar and log_move, and reading the board opens after orientation`
+            : `${name} writes to the board; this connection is read-only (scope ${SCOPE_READ})` } },
           { status: 403, headers: { ...NO_STORE, 'WWW-Authenticate': `Bearer error="insufficient_scope", scope="${SCOPE}", resource_metadata="${resourceMetadataUrl()}"` } },
         )
       const look = await lookTool(name, args, params)

@@ -447,6 +447,9 @@ export async function callCustomBarMcpTool(
     }
     const input = parsed.data
     const arbitration = arbitrateCustomBarWrite(who, input.creatorId)
+    // A player connection (NPG-3) writes to its own account only: no proposal into another account's graph either.
+    if (arbitration.decision !== 'direct_write' && who.via === 'oauth' && who.scope === 'player')
+      return out({ ok: false, error: `create_custom_bar: a player connection writes to its own account only (${who.playerId}); leave creatorId out or set it to your own id` }, true)
     if (arbitration.decision !== 'direct_write') {
       const stamp = authorStamp(who, input.provenance.authorStamp ?? input.provenance.author_stamp)
       const cleanProv = sanitizeProvenanceForStorage(input.provenance, input.visibility, stamp)

@@ -29,14 +29,32 @@ export const REQUEST_TTL_SECONDS = 10 * 60
 export const SCOPE = 'council'
 /** Read-only grant: the board's read tools, skills and resources, and nothing that writes. */
 export const SCOPE_READ = 'council:read'
-export const SCOPES_SUPPORTED = [SCOPE, SCOPE_READ]
-export type Grant = typeof SCOPE | typeof SCOPE_READ
+/**
+ * A newcomer's grant (NPG-3, Wendell 2026-12-18): a player who is not an admin connects with this and reaches only
+ * PLAYER_TOOLS. Reading the whole board waits for orientation (NPG-5 grants council:read to a player who finished it);
+ * writing to the board stays admin-granted until he rules how play earns it.
+ */
+export const SCOPE_PLAYER = 'player'
+export const SCOPES_SUPPORTED = [SCOPE, SCOPE_READ, SCOPE_PLAYER]
+export type Grant = typeof SCOPE | typeof SCOPE_READ | typeof SCOPE_PLAYER
 
-/** What a request may be granted: `read` only when it asks for council:read alone; otherwise the person may choose either. */
+const askedScopes = (scope: string | undefined | null) => (scope ?? '').split(/\s+/).filter(Boolean)
+
+/** What an admin's request may be granted: `read` only when it asks for council:read alone; otherwise the admin may choose either. */
 export function grantsOffered(scope: string | undefined | null): 'read' | 'both' {
-  const asked = (scope ?? '').split(/\s+/).filter(Boolean)
+  const asked = askedScopes(scope)
   if (asked.length > 0 && asked.every((x) => x === SCOPE_READ)) return 'read'
   return 'both'
+}
+
+/**
+ * What a player who is not an admin may be granted: `player`, when the request asks for no scope or names `player`
+ * among its scopes (a client that asks for every scope the metadata lists is given the narrower grant, and the token
+ * answer says so, RFC 6749 section 3.3). A request that asks only for council or council:read is refused: null.
+ */
+export function playerGrantFor(scope: string | undefined | null): typeof SCOPE_PLAYER | null {
+  const asked = askedScopes(scope)
+  return asked.length === 0 || asked.includes(SCOPE_PLAYER) ? SCOPE_PLAYER : null
 }
 
 /**
@@ -57,7 +75,19 @@ export const READ_ONLY_TOOLS: readonly string[] = [
   'play_read',
   'list_bars', 'search_bars', 'get_bar',
 ]
-export const toolAllowedFor = (scope: string, tool: string): boolean => scope === SCOPE || READ_ONLY_TOOLS.includes(tool)
+/**
+ * Tools a `player` token may call: deny by default, and none of the board's read tools until orientation unlocks them.
+ * create_custom_bar writes to the caller's own account only (src/lib/mcp/custom-bars.ts refuses a player's cross-account
+ * write), log_move logs a move against a ticket. NPG-6's orientation_status and orientation_step join this list when
+ * they exist.
+ */
+export const PLAYER_TOOLS: readonly string[] = ['whoami', 'create_custom_bar', 'log_move']
+
+export const toolAllowedFor = (scope: string, tool: string): boolean => {
+  if (scope === SCOPE) return true
+  if (scope === SCOPE_PLAYER) return PLAYER_TOOLS.includes(tool)
+  return READ_ONLY_TOOLS.includes(tool)
+}
 
 /** The public origin. Fixed by environment so the token's audience does not move with the request's Host header. */
 export function publicOrigin(): string {
@@ -208,7 +238,7 @@ export type AuthRequest = {
   state?: string
   resource?: string
   /** The grants the consent page may offer, fixed when the page is drawn and signed into the form. */
-  offered?: 'read' | 'both'
+  offered?: 'read' | 'both' | 'player'
 }
 
 /** A request the consent form carries from page to POST. Bound to the person looking at it, so a stolen form is useless. */
@@ -223,7 +253,7 @@ export function readRequest(token: string, playerId: string): AuthRequest | null
     clientId: String(p.clientId), redirectUri: String(p.redirectUri), codeChallenge: String(p.codeChallenge),
     state: typeof p.state === 'string' ? p.state : undefined,
     resource: typeof p.resource === 'string' ? p.resource : undefined,
-    offered: p.offered === 'read' ? 'read' : 'both',
+    offered: p.offered === 'read' || p.offered === 'player' ? p.offered : 'both',
   }
 }
 
@@ -244,7 +274,7 @@ function tokens(playerId: string, clientId: string, grant: Grant): TokenSet {
 }
 
 /** A token's grant. A token with no scope claim, or one this module does not know, is read-only. */
-const grantOf = (p: JwtPayload): Grant => (p.scope === SCOPE ? SCOPE : SCOPE_READ)
+const grantOf = (p: JwtPayload): Grant => (p.scope === SCOPE || p.scope === SCOPE_PLAYER ? p.scope : SCOPE_READ)
 
 export type Exchange = { ok: true; tokens: TokenSet } | { ok: false; error: string; description: string }
 
