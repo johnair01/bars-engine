@@ -791,6 +791,27 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   {
+    name: 'graph_subgraph',
+    title: 'Everything within N hops, as a typed graph',
+    description: 'Answer every node and edge within `depth` hops of `root` (both directions; at most 4 hops and 500 nodes), '
+      + 'optionally only along edge `kinds`, or with `export: true` the whole live graph. The answer is the JSON of the typed '
+      + 'graph models\' Graph (src/lib/graph/models.py): node ids are `council:<kind>:<id>`. What the models cannot hold is '
+      + 'listed in `omitted` rather than bent to fit (bar, report and person nodes; shown_in and held_by edges; a minted_by '
+      + 'not from a vibeulon to a quest; a quest whose campaign the store does not name). A private node leaves only as a '
+      + 'structural receipt: its id, kind, `attrs.redacted` and the sha256 of its stored body.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        root: { type: 'string', description: 'A board node, e.g. `record:art-of-abundant-living-raise-awareness-campaign-003`, `ticket:cmx...`, or a bare row id.' },
+        depth: { type: 'integer', minimum: 0, maximum: 4, description: 'Hops from the root; 2 unless given.' },
+        kinds: { type: 'array', items: { type: 'string' }, description: 'Only walk these edge kinds, e.g. [`cites`, `serves`].' },
+        export: { type: 'boolean', description: 'true answers the whole live graph instead (root and depth are ignored).' },
+        limit: { type: 'integer', minimum: 1, maximum: 20000, description: 'With export: most edges; 5000 unless given.' },
+      },
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
     name: 'graph_neighbors',
     title: 'What a node links to',
     description: 'Answer the live links of one node: what it names (out) and what names it (in). A node is typed: '
@@ -2511,6 +2532,17 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     const id = args.id.trim()
     const got = await readAlignment(id, storeLookup(db as never), async node => (await neighbours(node, { direction: 'out', limit: 100 }).catch(() => [])).map(l => ({ node: l.node, kind: l.kind })))
     return got ? ok({ board: 'council', ...got }) : bad(`No record ${id}`)
+  }
+  if (name === 'graph_subgraph') {
+    const { subgraph, exportGraph } = await import('@/lib/graph/subgraph')
+    const { serverSubgraphReader } = await import('@/lib/graph/subgraph-db')
+    const reader = serverSubgraphReader()
+    try {
+      if (args.export === true) return ok({ board: 'council', ...(await exportGraph(reader, typeof args.limit === 'number' ? args.limit : 5000)) })
+      if (typeof args.root !== 'string' || !args.root.trim()) return bad('graph_subgraph needs root, or export: true')
+      const kinds = Array.isArray(args.kinds) ? args.kinds.filter((k): k is string => typeof k === 'string') : undefined
+      return ok({ board: 'council', ...(await subgraph(args.root, typeof args.depth === 'number' ? args.depth : 2, reader, kinds)) })
+    } catch (e) { return bad(errText(e)) }
   }
   if (name === 'graph_neighbors') {
     if (typeof args.node !== 'string' || !args.node.trim()) return bad('graph_neighbors needs node')
