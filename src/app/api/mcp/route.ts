@@ -39,7 +39,8 @@ import { type SessionDoc } from '@/lib/board/session-write'
 import { readAlignment, storeLookup } from '@/lib/board/bar-alignment'
 import { sessionWrite } from '@/lib/board/session-write'
 import { sessionWriteGoverned } from '@/lib/board/session-write-governed'
-import { closeTicket, steerTicket } from '@/lib/work/queue'
+import { closeTicket, steerTicket, dryLanes, claimRefusal } from '@/lib/work/queue'
+import { ticketBoundary } from '@/lib/work/recovery'
 import { postChatTicket } from '@/lib/work/chat-ticket'
 import { amendTicket } from '@/lib/work/amend'
 import { contractGaps, contractLine, contractOf } from '@/lib/work/contract'
@@ -615,7 +616,7 @@ const TOOLS = [
     description: 'The same move as the harbour page\'s lantern drag (POST /api/work/:id/steer), written to the store at '
       + 'once: send a ready or held ticket to the lane `lane` (claude, freebuff, deepai, zo, calrunian, chatgpt, claude-team), or pass `hold` to hold it back. '
       + 'A claimed ticket is its crew\'s and is refused, and so is a lane whose lamp is out: hold the ticket or send it '
-      + 'to a lit lane.',
+      + 'to a lit lane. An authorized steer at the retry limit clears attempts and records the prior hold and attempts in basis.recoveries; the answer provides the typed boundary.',
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' },
@@ -2030,10 +2031,11 @@ async function listTickets(args: Record<string, unknown>): Promise<ToolResult> {
   const tickets = await db.workTicket.findMany({
     where: { AND: [{ lane, state }, { lane: { not: EXECUTION_LANE } }, ...words.map(w => ({ title: { contains: w, mode: 'insensitive' as const } }))] },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: take + 1, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-    select: { id: true, title: true, brief: true, basis: true, lane: true, lanes: true, state: true, claimedBy: true, attempts: true, result: true, createdAt: true } })
+    select: { id: true, title: true, brief: true, basis: true, lane: true, lanes: true, state: true, claimedBy: true, attempts: true, result: true, createdAt: true, leaseUntil: true } })
+  const dry = await dryLanes(db)
   const page = tickets.slice(0, take)
   const next = tickets.length > take ? page[page.length - 1].id : null
-  return ok({ board: 'council', tickets: page.map(({ brief, basis, ...t }) => ({ ...t, lacks: contractGaps(contractOf(basis, brief)) })), next })
+  return ok({ board: 'council', tickets: page.map(({ brief, basis, ...t }) => ({ ...t, lacks: contractGaps(contractOf(basis, brief)), boundary: ticketBoundary({ ...t, basis }, { dry }) })), next })
 }
 
 async function readTicket(args: Record<string, unknown>): Promise<ToolResult> {
@@ -2044,7 +2046,7 @@ async function readTicket(args: Record<string, unknown>): Promise<ToolResult> {
   const links = await neighbours(`ticket:${t.id}`, { direction: 'both', limit: 40 }).catch(() => [])
   return ok({ board: 'council', ticket: { id: t.id, title: t.title, state: t.state, lane: t.lane, lanes: t.lanes,
     claimedBy: t.claimedBy, attempts: t.attempts, createdAt: t.createdAt, doneAt: t.doneAt, brief: t.brief, result: t.result,
-    basis: t.basis }, contract, lacks: contractGaps(contract), line: contractLine(contract), links })
+    basis: t.basis }, contract, lacks: contractGaps(contract), line: contractLine(contract), links, boundary: ticketBoundary(t, { dry: await dryLanes(db) }) })
 }
 
 async function claudeContextTool(args: Record<string, unknown>, who: unknown): Promise<ToolResult> {
@@ -2067,14 +2069,14 @@ async function ticketCheck(args: Record<string, unknown>): Promise<ToolResult> {
   if (!t || t.lane === EXECUTION_LANE) return bad(`No ticket ${args.id}`)
   const contract = contractOf(t.basis, t.brief)
   return ok({ board: 'council', ticket: { id: t.id, title: t.title, state: t.state, lane: t.lane, lanes: t.lanes },
-    contract, lacks: contractGaps(contract), line: contractLine(contract) })
+    contract, lacks: contractGaps(contract), line: contractLine(contract), boundary: ticketBoundary(t, { dry: await dryLanes(db) }) })
 }
 
 async function steerTool(args: Record<string, unknown>): Promise<ToolResult> {
   if (typeof args.id !== 'string' || typeof args.lane !== 'string') return bad('steer_ticket needs id and lane')
   const r = await steerTicket(db, args.id, args.lane, 'mcp')
-  if (!r.ok) return bad(r.error)
-  return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes } })
+  if (!r.ok) return bad(JSON.stringify({ error: r.error, cause: r.cause, boundary: r.boundary }))
+  return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes, attempts: r.ticket.attempts }, recovered: r.recovery !== null, recovery: r.recovery, boundary: r.boundary })
 }
 
 async function amendTool(args: Record<string, unknown>): Promise<ToolResult> {
@@ -2135,6 +2137,10 @@ async function chatgptTool(name: string, args: Record<string, unknown>, who: Pri
     return null
   })()
   if (!r) return bad(`unknown tool: ${name}`)
+  if (verb === 'claim' && r.ok && 'ticket' in r && r.ticket === null && typeof args.ticketId === 'string') {
+    const refusal = await claimRefusal(db, lane, args.ticketId)
+    if (refusal) return ok({ board: 'council', ...r, cause: refusal.cause, boundary: refusal.boundary })
+  }
   return r.ok ? ok({ board: 'council', ...r }) : bad(r.error)
 }
 
