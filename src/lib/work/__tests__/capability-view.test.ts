@@ -21,8 +21,25 @@ describe('capability view', () => {
   it('without discovery, enabled operations are authorized but undiscovered', () => {
     expect(capabilityView(who, null, env).find(o => o.operation === 'b_write')).toMatchObject({ discovered: false, authorized: true })
   })
+  it('makes the steward player the steward through any client (every lane signed in as the admin)', () => {
+    for (const clientId of ['https://claude.ai/oauth/mcp-oauth-client-metadata', 'chatgpt-client', 'claude-code', 'other']) {
+      expect(grantRefusal({ ...who, clientId }, env)).toBeNull()
+      expect(kaggleGrant({ ...who, clientId }, env as unknown as NodeJS.ProcessEnv)).toBe(true)
+    }
+    const { KAGGLE_MCP_CLIENT_SHA256: _, ...noClientList } = env
+    expect(grantRefusal(who, noClientList)).toBeNull()
+  })
+  it('keeps refusing anyone who is not the steward player, and the read-only grant', () => {
+    expect(grantRefusal({ ...who, playerId: 'guest' }, env)).toBe('player_not_steward')
+    expect(grantRefusal({ via: 'oauth', scope: 'council', clientId: 'client' }, env)).toBe('identity_missing')
+    expect(grantRefusal({ via: 'lane-token' }, env)).toBe('not_oauth')
+    expect(grantRefusal({ ...who, scope: 'council:read' }, env)).toBe('wrong_scope')
+    const { KAGGLE_MCP_PLAYER_ID: _, ...noSteward } = env
+    expect(grantRefusal(who, noSteward)).toBe('player_not_steward')
+    expect(grantRefusal(who, { ...noSteward, BOX_EXECUTION_PLAYER_ID: 'owner' })).toBeNull()
+  })
   it('refuses everything for a principal without a grant, with the first failing reason', () => {
-    expect(grantRefusal({ ...who, clientId: 'other' }, env)).toBe('client_not_steward')
+    expect(grantRefusal({ ...who, playerId: 'someone-else' }, env)).toBe('player_not_steward')
     expect(grantRefusal({ ...who, scope: 'read' }, env)).toBe('wrong_scope')
     expect(grantRefusal({ via: 'council-token' }, env)).toBe('not_oauth')
     expect(grantRefusal(who, { ...env, KAGGLE_MCP_ENABLED: '0' })).toBe('integration_disabled')

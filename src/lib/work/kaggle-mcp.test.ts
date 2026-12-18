@@ -35,7 +35,8 @@ function transport(sse = false) {
 describe('Kaggle MCP', () => {
   it('denies absent or mismatched identity', () => {
     expect(kaggleGrant(who, env)).toBe(true)
-    expect(kaggleGrant({ ...who, clientId: 'other' }, env)).toBe(false)
+    expect(kaggleGrant({ ...who, clientId: 'other' }, env)).toBe(true)
+    expect(kaggleGrant({ ...who, playerId: 'other' }, env)).toBe(false)
     expect(kaggleGrant({ ...who, scope: 'read' }, env)).toBe(false)
     expect(kaggleGrant({ via: 'council-token' }, env)).toBe(false)
   })
