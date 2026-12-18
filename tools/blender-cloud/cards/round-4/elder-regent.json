@@ -1,0 +1,44 @@
+{
+ "name": "elder-regent",
+ "says": "The South-west Elder's house, Regent, the hall of records, dressed in its court's colour #4a6f95 (closed shell: the door is painted, interiors are not built).",
+ "pieces": [
+  {
+   "kind": "hall",
+   "at": [
+    0,
+    0
+   ],
+   "w": 13,
+   "d": 9,
+   "ph": 2.7,
+   "stage": "full",
+   "through": false,
+   "openFront": false,
+   "dress": {
+    "wall": "#8aa9c9",
+    "roof": "#2f4f7a",
+    "col": "#1f3550",
+    "mark": "#4a6f95",
+    "base": "#5a7a9a"
+   }
+  }
+ ],
+ "camera": {
+  "from": [
+   15.9,
+   22.0,
+   11.4
+  ],
+  "look": [
+   0,
+   0,
+   1.87
+  ],
+  "lens": 35
+ },
+ "phone": {
+  "dist": 12,
+  "d": 9,
+  "look_h": 1.87
+ }
+}

@@ -1,0 +1,45 @@
+{
+ "name": "elder-diplomat",
+ "says": "The East Elder's house, Diplomat, the tea room and guest rooms, doors lit, dressed in its court's colour #5f8f45 (closed shell: the door is painted, interiors are not built).",
+ "pieces": [
+  {
+   "kind": "hall",
+   "at": [
+    0,
+    0
+   ],
+   "w": 13,
+   "d": 9,
+   "ph": 2.5,
+   "stage": "full",
+   "through": false,
+   "openFront": false,
+   "lit": true,
+   "dress": {
+    "wall": "#b8d890",
+    "roof": "#3f9a50",
+    "col": "#2f6a3a",
+    "mark": "#5f8f45",
+    "base": "#5f9a50"
+   }
+  }
+ ],
+ "camera": {
+  "from": [
+   15.9,
+   22.0,
+   11.4
+  ],
+  "look": [
+   0,
+   0,
+   1.7600000000000002
+  ],
+  "lens": 35
+ },
+ "phone": {
+  "dist": 12,
+  "d": 9,
+  "look_h": 1.76
+ }
+}

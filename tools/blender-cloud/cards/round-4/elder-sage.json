@@ -1,0 +1,44 @@
+{
+ "name": "elder-sage",
+ "says": "The South-east Elder's library, Sage, smaller and quiet on the crag, dressed in its court's colour #9aa3ad (closed shell: the door is painted, interiors are not built).",
+ "pieces": [
+  {
+   "kind": "hall",
+   "at": [
+    0,
+    0
+   ],
+   "w": 9,
+   "d": 7,
+   "ph": 2.3,
+   "stage": "full",
+   "through": false,
+   "openFront": false,
+   "dress": {
+    "wall": "#dde6f0",
+    "roof": "#c9d0d8",
+    "col": "#5a626a",
+    "base": "#c4ccd8",
+    "mark": "#9aa3ad"
+   }
+  }
+ ],
+ "camera": {
+  "from": [
+   12.5,
+   18.0,
+   9.0
+  ],
+  "look": [
+   0,
+   0,
+   1.6500000000000001
+  ],
+  "lens": 35
+ },
+ "phone": {
+  "dist": 12,
+  "d": 7,
+  "look_h": 1.65
+ }
+}

@@ -1,0 +1,45 @@
+{
+ "name": "elder-challenger",
+ "says": "The West Elder's house, Challenger, at the forge, dressed in its court's colour #c4512f (closed shell: the door is painted, interiors are not built).",
+ "pieces": [
+  {
+   "kind": "hall",
+   "at": [
+    0,
+    0
+   ],
+   "w": 13,
+   "d": 9,
+   "ph": 2.9,
+   "stage": "full",
+   "through": false,
+   "openFront": false,
+   "dress": {
+    "wall": "#d9b9a0",
+    "roof": "#9a1f1f",
+    "col": "#2f2622",
+    "mark": "#c4512f",
+    "rail": -1,
+    "base": "#a8584a"
+   }
+  }
+ ],
+ "camera": {
+  "from": [
+   15.9,
+   22.0,
+   11.4
+  ],
+  "look": [
+   0,
+   0,
+   1.9800000000000002
+  ],
+  "lens": 35
+ },
+ "phone": {
+  "dist": 12,
+  "d": 9,
+  "look_h": 1.98
+ }
+}
