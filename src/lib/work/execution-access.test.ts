@@ -58,3 +58,19 @@ test('host inspection is opt-in, revision pinned and name-only',async()=>{
     }
   }
 })
+
+import { laneForToken } from './execution-access'
+test('per-lane tokens: hashed, revocable, registered jobs only, no oauth needed',async()=>{
+  const h=(t:string)=>createHash('sha256').update(t).digest('hex')
+  const e={BOX_EXECUTION_LANE_TOKENS:JSON.stringify({chatgpt:h('tok-a'),freebuff:h('tok-b')})} as unknown as NodeJS.ProcessEnv
+  assert.equal(laneForToken('tok-a',e),'chatgpt'); assert.equal(laneForToken('tok-b',e),'freebuff')
+  assert.equal(laneForToken('nope',e),null); assert.equal(laneForToken(null,e),null)
+  assert.equal(laneForToken('tok-a',{BOX_EXECUTION_LANE_TOKENS:JSON.stringify({freebuff:h('tok-b')})} as unknown as NodeJS.ProcessEnv),null)
+  setEnv()
+  const lane={via:'lane-token',lane:'chatgpt'}
+  assert.ok(executionGrant(lane,{...env}))
+  assert.equal(executionGrant(lane,{...env,BOX_EXECUTION_ENABLED:'0'}),null)
+  await assert.rejects(executionTool(stubDb().db,lane,'box_exec',{repository:'johnair01/bars-engine',commit:'a'.repeat(40),profile:'development',argv:['python3','-c','1'],cwd:'.',timeout:30,idempotencyKey:'lane-free-shell-1'}))
+  const out=await executionTool(stubDb().db,lane,'box_exec',{job:'qualify-mcp-compact',commit:'a'.repeat(40),idempotencyKey:'lane-registered-01'}) as {jobId:string}
+  assert.equal(out.jobId,'t1')
+})

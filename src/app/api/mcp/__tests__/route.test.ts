@@ -228,7 +228,7 @@ describe('the board MCP server', () => {
   it('post_ticket binds a validated inheritance manifest and its digest, and refuses a malformed one', async () => {
     tix.rows = []
     const manifest = [{ ref: 'records/cap-1', digest: 'c'.repeat(64), profile: 'record-json-v1', maxBytes: 2000, required: true, scope: ['box: agent worker'] }]
-    const args = { title: 'Inherit one', brief: 'Use the manifest.', ruling: 'Run the loop', source: 'thread cmsg_2', at: '2026-12-06T19:14:54Z', by: 'test', manifest, undertaking: 'Pavilion 002' }
+    const args = { title: 'Inherit one', brief: 'Use the manifest.', ruling: 'Run the loop', source: 'thread cmsg_2', at: '2026-12-06T19:14:54Z', by: 'test', goal: 'career-y1', manifest, undertaking: 'Pavilion 002' }
     const made = await call('post_ticket', args)
     expect(made.result?.isError).toBeFalsy()
     const basis = tix.rows[0].basis as Record<string, unknown>
@@ -242,7 +242,7 @@ describe('the board MCP server', () => {
 
   it('post_ticket makes a chat ticket, refuses a duplicate and a missing ruling, and steer_ticket holds it', async () => {
     tix.rows = []
-    const args = { title: 'Build battle tools', brief: 'Build put_content.', ruling: 'Yes, build both', source: 'thread cmsg_1', at: '2026-11-28T22:26:24Z', by: 'test' }
+    const args = { title: 'Build battle tools', brief: 'Build put_content.', ruling: 'Yes, build both', source: 'thread cmsg_1', at: '2026-11-28T22:26:24Z', by: 'test', goal: 'career-y1' }
     const made = payload(await call('post_ticket', args)) as { ticket: { id: string; lane: string; state: string } }
     expect(made.ticket).toMatchObject({ lane: 'claude', state: 'ready' })
     expect((tix.rows[0].basis as Record<string, unknown>)).toMatchObject({ basis: 'chat', ruling: 'Yes, build both', source: 'thread cmsg_1' })
@@ -261,7 +261,7 @@ describe('the board MCP server', () => {
 
   it('post_ticket honors a named lane and refuses an unknown one (never substitutes)', async () => {
     tix.rows = []
-    const args = { title: 'Fix routing', brief: 'Do it.', ruling: 'Yes', source: 'thread cmsg_2', at: '2026-12-08T01:00:00Z', by: 'test' }
+    const args = { title: 'Fix routing', brief: 'Do it.', ruling: 'Yes', source: 'thread cmsg_2', at: '2026-12-08T01:00:00Z', by: 'test', goal: 'career-y1' }
     const named = payload(await call('post_ticket', { ...args, lanes: ['claude'] })) as { ticket: { lane: string } }
     expect(named.ticket.lane).toBe('claude')
     const bad = await call('post_ticket', { ...args, title: 'Other', lanes: ['claud'] })
@@ -393,6 +393,36 @@ describe('the board MCP server', () => {
     const refused = await call('post_rows', { docs: [{ docId: 'waker-result-2', data: sneaky }] })
     expect(refused.result?.isError).toBe(true)
     expect(refused.result?.content?.[0]?.text).toContain('lane receipt may not name design faces')
+  })
+
+  it('gates a new question: eye, ontology kind and strand, and no new causes rows', async () => {
+    docs.clear()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-22T00:00:00Z'))
+    try {
+    const q = { kind: 'questions', pass: 'p-gate', faces: ['sage'], q: 'Which door first?', options: [{ v: 'A', label: 'A' }] }
+    const refused = await call('post_rows', { docs: [{ docId: 'gate-q-1', data: q }] })
+    expect(refused.result?.isError).toBe(true)
+    const text = refused.result?.content?.[0]?.text ?? ''
+    expect(text).toContain('`eye`'); expect(text).toContain('`ontology`'); expect(text).toContain('`strand`')
+    const ok = await call('post_rows', { docs: [{ docId: 'gate-q-1', data: { ...q, eye: 'taste', ontology: 'decision', strand: 'gate' } }] })
+    expect(ok.result?.isError).toBe(false)
+    const cause = await call('post_rows', { docs: [{ docId: 'gate-cause-1', data: { kind: 'causes', desc: 'x' } }] })
+    expect(cause.result?.isError).toBe(true)
+    expect(cause.result?.content?.[0]?.text).toContain('causes rows are closed')
+    } finally { vi.useRealTimers() }
+  })
+
+  it('only warns before the gate is enforced (grace week)', async () => {
+    docs.clear()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-14T00:00:00Z'))
+    try {
+      const q = { kind: 'questions', pass: 'p-gate', faces: ['sage'], q: 'Which door first?', options: [{ v: 'A', label: 'A' }] }
+      const r = await call('post_rows', { docs: [{ docId: 'gate-q-grace', data: q }] })
+      expect(r.result?.isError).toBe(false)
+      expect(r.result?.content?.[0]?.text).toContain('gateWarnings')
+    } finally { vi.useRealTimers() }
   })
 
   it('refuses a call without the key', async () => {

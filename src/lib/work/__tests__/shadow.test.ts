@@ -44,8 +44,8 @@ describe('shadow gates', () => {
       { lane: 'zo', basis: {} },
     ]
     expect(tallyShadow(rows, new Date('2026-12-07T12:00:00Z'))).toEqual([
-      { lane: 'claude', claims: 2, claimsWouldRefuse: 1, dones: 1, donesWouldRefuse: 1, noCites: 1 },
-      { lane: 'zo', claims: 0, claimsWouldRefuse: 0, dones: 0, donesWouldRefuse: 0, noCites: 0 },
+      { lane: 'claude', claims: 2, claimsWouldRefuse: 1, dones: 1, donesWouldRefuse: 1, noCites: 1, noContext: 0 },
+      { lane: 'zo', claims: 0, claimsWouldRefuse: 0, dones: 0, donesWouldRefuse: 0, noCites: 0, noContext: 0 },
     ])
   })
 

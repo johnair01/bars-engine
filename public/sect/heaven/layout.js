@@ -335,3 +335,15 @@ export const BLENDER_PLACES = [
   { place: 'spring-hall', file: 'sect-spring-hall.glb', card: 'tools/blender-cloud/cards/spring-hall.json', turn: 180 },
   { place: 'arrival-gatehouse', file: 'sect-arrival-gatehouse.glb', card: 'tools/blender-cloud/cards/arrival-gatehouse.json', turn: 180 },
 ];
+
+// Round 6: the six Elders' houses stand over their rooms. heaven.html hides the room's perimeter wall boxes and its three.js roof,
+// stands the GLB at the room's centre (same turn), and lifts the GLB's roof with the room's roof when you step inside. Colliders,
+// floor, furniture and people stay the room's own. ?blender=0 keeps the boxes. `room` is the interiors key.
+export const BLENDER_ROOMS = [
+  { room: 'elder', file: 'sect-elder-shaman.glb' },
+  { room: 'elder-challenger', file: 'sect-elder-challenger.glb' },
+  { room: 'elder-regent', file: 'sect-elder-regent.glb' },
+  { room: 'elder-architect', file: 'sect-elder-architect.glb' },
+  { room: 'elder-diplomat', file: 'sect-elder-diplomat.glb' },
+  { room: 'elder-sage', file: 'sect-elder-sage.glb' },
+];

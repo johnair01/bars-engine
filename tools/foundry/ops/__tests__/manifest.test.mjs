@@ -67,6 +67,14 @@ describe('the browser-verify manifest', () => {
     expect(problemsOf(manifest)).toContain('commit must be the 40 characters')
   })
 
+  it('accepts HEAD as the commit a registered run verifies, and nothing looser', () => {
+    const manifest = valid()
+    manifest.commit = 'HEAD'
+    expect(validateManifest(manifest)).toEqual({ ok: true, problems: [] })
+    manifest.commit = 'head'
+    expect(problemsOf(manifest)).toContain('commit must be the 40 characters')
+  })
+
   it('refuses a journey whose account or viewport is not declared', () => {
     const manifest = valid()
     manifest.journeys[0].account = 'stranger'

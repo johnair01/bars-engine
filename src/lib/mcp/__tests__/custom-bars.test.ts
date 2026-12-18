@@ -6,9 +6,11 @@ vi.mock('server-only', () => ({}))
 const mockState = vi.hoisted(() => {
   const players = new Map<string, { id: string; name: string | null }>([
     ['test-admin', { id: 'test-admin', name: 'Test Admin' }],
+    ['godmode-admin', { id: 'godmode-admin', name: 'Godmode Admin' }],
     ['player-1', { id: 'player-1', name: 'Player One' }],
     ['player-2', { id: 'player-2', name: 'Player Two' }],
   ])
+  const shares: Array<{ id: string; barId: string; fromUserId: string; toUserId: string }> = []
   const bars: Array<Record<string, unknown>> = [
     {
       id: 'bar-pub-1',
@@ -53,7 +55,7 @@ const mockState = vi.hoisted(() => {
     },
   ]
   const boardWrites: Array<Record<string, unknown>> = []
-  return { players, bars, boardWrites }
+  return { players, bars, shares, boardWrites }
 })
 
 vi.mock('@/lib/db', () => ({
@@ -62,8 +64,25 @@ vi.mock('@/lib/db', () => ({
       findUnique: async ({ where }: { where: { id: string } }) => mockState.players.get(where.id) ?? null,
     },
     customBar: {
-      findUnique: async ({ where }: { where: { id: string } }) =>
-        mockState.bars.find((b) => b.id === where.id) ?? null,
+      findUnique: async ({
+        where,
+        select,
+      }: {
+        where: { id: string }
+        select?: Record<string, unknown>
+      }) => {
+        const bar = mockState.bars.find((b) => b.id === where.id)
+        if (!bar) return null
+        if (select && typeof select.shares === 'object' && select.shares !== null) {
+          const shareQuery = select.shares as { where?: { toUserId?: string } }
+          const toUserId = shareQuery.where?.toUserId
+          const matchedShares = mockState.shares.filter(
+            (s) => s.barId === bar.id && (!toUserId || s.toUserId === toUserId),
+          )
+          return { ...bar, shares: matchedShares }
+        }
+        return bar
+      },
       findMany: async ({
         where,
         take,
@@ -71,6 +90,13 @@ vi.mock('@/lib/db', () => ({
         where?: Record<string, unknown>
         take?: number
       }) => {
+        const matchField = (val: unknown, cond: unknown): boolean => {
+          if (typeof cond === 'string') return val === cond
+          if (cond && typeof cond === 'object' && Array.isArray((cond as { in?: unknown[] }).in)) {
+            return (cond as { in: unknown[] }).in.includes(val)
+          }
+          return true
+        }
         const evalClause = (b: Record<string, unknown>, clause: Record<string, unknown>): boolean => {
           if (Array.isArray(clause.AND)) {
             return (clause.AND as Array<Record<string, unknown>>).every((sub) => evalClause(b, sub))
@@ -78,10 +104,28 @@ vi.mock('@/lib/db', () => ({
           if (Array.isArray(clause.OR)) {
             return (clause.OR as Array<Record<string, unknown>>).some((sub) => evalClause(b, sub))
           }
-          if (typeof clause.creatorId === 'string' && b.creatorId !== clause.creatorId) return false
-          if (typeof clause.status === 'string' && b.status !== clause.status) return false
-          if (typeof clause.type === 'string' && b.type !== clause.type) return false
-          if (typeof clause.visibility === 'string' && b.visibility !== clause.visibility) return false
+          if (clause.creatorId !== undefined && !matchField(b.creatorId, clause.creatorId)) return false
+          if (clause.status !== undefined && !matchField(b.status, clause.status)) return false
+          if (clause.type !== undefined && !matchField(b.type, clause.type)) return false
+          if (clause.visibility !== undefined && !matchField(b.visibility, clause.visibility)) return false
+          if (clause.shares && typeof clause.shares === 'object') {
+            const some = (clause.shares as { some?: { toUserId?: unknown } }).some
+            if (some?.toUserId !== undefined) {
+              const hasShare = mockState.shares.some(
+                (s) => s.barId === b.id && matchField(s.toUserId, some.toUserId),
+              )
+              if (!hasShare) return false
+            }
+          }
+          if (clause.children && typeof clause.children === 'object') {
+            const some = (clause.children as { some?: { creatorId?: unknown } }).some
+            if (some?.creatorId !== undefined) {
+              const hasChild = mockState.bars.some(
+                (c) => c.parentId === b.id && matchField(c.creatorId, some.creatorId),
+              )
+              if (!hasChild) return false
+            }
+          }
           return true
         }
         const matches = mockState.bars.filter((b) => (!where ? true : evalClause(b, where)))
@@ -169,6 +213,7 @@ describe('custom-bars MCP tools & strict provenance contract', () => {
   beforeEach(() => {
     process.env.COUNCIL_MENU_TOKEN = COUNCIL_KEY
     mockState.boardWrites.length = 0
+    mockState.shares.length = 0
     while (mockState.bars.length > 2) mockState.bars.pop()
   })
 
@@ -273,18 +318,38 @@ describe('custom-bars MCP tools & strict provenance contract', () => {
     expect(found?.isError).toBe(false)
   })
 
-  it('blocks silent cross-account writes and preserves private bars on query_custom_bars', async () => {
+  it('writes own BARs only into caller account and stores cross-account writes as proposals', async () => {
+    const ownRes = await rpc(makeOAuthToken('player-1', 'council'), 'create_custom_bar', {
+      id: 'bar-p1-own',
+      title: 'Player One Own Bar',
+      description: 'Stays inside player-1 graph',
+      visibility: 'private',
+      provenance: { source: 'zo-compute', privacy_tier: 'shared_bar' },
+    })
+    expect(ownRes.status).toBe(200)
+    const ownBody = await ownRes.json()
+    expect(ownBody.result.isError).toBe(false)
+    const ownPayload = JSON.parse(ownBody.result.content[0].text)
+    expect(ownPayload.bar.creatorId).toBe('player-1')
+    expect(mockState.bars.find((b) => b.id === 'bar-p1-own')?.creatorId).toBe('player-1')
+
     const res = await rpc(makeOAuthToken('player-1', 'council'), 'create_custom_bar', {
       creatorId: 'player-2',
       title: 'Cross account attempt',
-      description: 'Should not write directly into player-2',
+      description: 'Should be stored as proposal, never written directly into player-2',
       provenance: { source: 'zo-compute', privacy_tier: 'shared_bar' },
     })
     expect(res.status).toBe(200)
     const rpcBody = await res.json()
-    expect(rpcBody.result.isError).toBe(true)
-    const errPayload = JSON.parse(rpcBody.result.content[0].text)
-    expect(errPayload.decision).toBe('proposed_cross_graph_link')
+    expect(rpcBody.result.isError).toBe(false)
+    const propPayload = JSON.parse(rpcBody.result.content[0].text)
+    expect(propPayload.decision).toBe('proposed_cross_graph_link')
+    expect(propPayload.storedAsProposal).toBe(true)
+    expect(mockState.bars.filter((b) => b.creatorId === 'player-2')).toHaveLength(2)
+    expect(mockState.boardWrites).toHaveLength(1)
+    const proposalBody = JSON.parse((mockState.boardWrites[0].data as Record<string, string>).body)
+    expect(proposalBody.proposalKind).toBe('bar_write_proposal')
+    expect(proposalBody.targetAccount).toBe('player-2')
 
     const qRes = await rpc(makeOAuthToken('player-1', 'council:read'), 'query_custom_bars', {})
     expect(qRes.status).toBe(200)
@@ -293,7 +358,102 @@ describe('custom-bars MCP tools & strict provenance contract', () => {
     const qData = JSON.parse(qBody.result.content[0].text)
     const ids = qData.bars.map((b: { id: string }) => b.id)
     expect(ids).toContain('bar-pub-1')
+    expect(ids).toContain('bar-p1-own')
     expect(ids).not.toContain('bar-priv-2')
+  })
+
+  it('ImportBar creates a reference node with inherits edge and zero duplicated vibeulons', async () => {
+    const srcRes = await rpc(makeOAuthToken('player-2', 'council'), 'create_custom_bar', {
+      id: 'bar-p2-rewarded',
+      title: 'Original 5-Vibeulon Insight',
+      description: 'Source BAR with reward=5',
+      visibility: 'public',
+      reward: 5,
+      provenance: { source: 'zo-compute', author: 'player-2', privacy_tier: 'shared_bar' },
+    })
+    expect(srcRes.status).toBe(200)
+
+    const impRes = await rpc(makeOAuthToken('player-1', 'council'), 'import_custom_bar', {
+      id: 'bar-p1-import-ref',
+      sourceBarId: 'bar-p2-rewarded',
+      reason: 'Bring player-2 insight into player-1 campaign without duplicating charge',
+      provenance: { source: 'zo-compute', author: 'player-1', privacy_tier: 'shared_bar' },
+    })
+    expect(impRes.status).toBe(200)
+    const impJson = await impRes.json()
+    expect(impJson.result.isError).toBe(false)
+    const imp = JSON.parse(impJson.result.content[0].text)
+    expect(imp.ok).toBe(true)
+    expect(imp.decision).toBe('imported_reference')
+    expect(imp.inheritsFrom).toBe('bar-p2-rewarded')
+    expect(imp.vibeulonsDuplicated).toBe(false)
+    expect(imp.originalReward).toBe(5)
+    expect(imp.referenceBar.creatorId).toBe('player-1')
+    expect(imp.referenceBar.parentId).toBe('bar-p2-rewarded')
+    expect(imp.referenceBar.reward).toBe(0)
+    expect(mockState.boardWrites).toHaveLength(1)
+    expect((mockState.boardWrites[0].data as Record<string, unknown>).inherits).toEqual(['bar-p2-rewarded'])
+  })
+
+  it('denies godmode reading or importing another account private BAR without explicit share or accepted import', async () => {
+    const councilPrivateQuery = await callCustomBarMcpTool(
+      'query_custom_bars',
+      { creatorId: 'player-2', visibility: 'private', asGodmode: true },
+      { via: 'council-token' },
+    )
+    expect(councilPrivateQuery?.isError).toBe(true)
+    const deniedData = JSON.parse(councilPrivateQuery!.content[0].text)
+    expect(deniedData.decision).toBe('denied')
+
+    const godmodeOAuthQuery = await rpc(
+      makeOAuthToken('godmode-admin', 'council:read'),
+      'query_custom_bars',
+      { creatorId: 'player-2', asGodmode: true },
+    )
+    const gmData = JSON.parse((await godmodeOAuthQuery.json()).result.content[0].text)
+    const gmIds = gmData.bars.map((b: { id: string }) => b.id)
+    expect(gmIds).toContain('bar-pub-1')
+    expect(gmIds).not.toContain('bar-priv-2')
+
+    const deniedImport = await callCustomBarMcpTool(
+      'import_custom_bar',
+      {
+        sourceBarId: 'bar-priv-2',
+        reason: 'Attempt unshared private import',
+        provenance: { source: 'zo-compute', author: 'council-token', privacy_tier: 'shared_bar' },
+      },
+      { via: 'council-token' },
+    )
+    expect(deniedImport?.isError).toBe(true)
+
+    mockState.shares.push({
+      id: 'share-1',
+      barId: 'bar-priv-2',
+      fromUserId: 'player-2',
+      toUserId: 'godmode-admin',
+    })
+    const sharedQuery = await rpc(
+      makeOAuthToken('godmode-admin', 'council:read'),
+      'query_custom_bars',
+      { creatorId: 'player-2', visibility: 'private', asGodmode: true },
+    )
+    const sharedJson = await sharedQuery.json()
+    expect(sharedJson.result.isError).toBe(false)
+    const sharedData = JSON.parse(sharedJson.result.content[0].text)
+    expect(sharedData.bars.map((b: { id: string }) => b.id)).toEqual(['bar-priv-2'])
+
+    const sharedImport = await rpc(makeOAuthToken('godmode-admin', 'council'), 'import_custom_bar', {
+      id: 'bar-gm-accepted-import',
+      sourceBarId: 'bar-priv-2',
+      reason: 'Explicit BarShare granted to godmode-admin',
+      provenance: { source: 'zo-compute', author: 'godmode-admin', privacy_tier: 'shared_bar' },
+    })
+    const sharedImportJson = await sharedImport.json()
+    expect(sharedImportJson.result.isError).toBe(false)
+    const sharedImportData = JSON.parse(sharedImportJson.result.content[0].text)
+    expect(sharedImportData.referenceBar.reward).toBe(0)
+    expect(sharedImportData.referenceBar.visibility).toBe('private')
+    expect(sharedImportData.referenceBar.parentId).toBe('bar-priv-2')
   })
 
   it('rejects mutations under council:read and allows propose_bar_cross_link under council scope', async () => {
