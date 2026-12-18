@@ -32,7 +32,8 @@ import { KAGGLE_TOOLS, kaggleGrant, kaggleTool } from '@/lib/work/kaggle-mcp'
 import { CapabilityRefusal } from '@/lib/work/capability-profile'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
-import { oauthConfigured, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
+import { oauthConfigured, READ_ONLY_TOOLS, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
+import { laneForWorkToken } from '@/lib/work/lanes'
 import { getContract, listApplicableMoves, getFixture } from '@/lib/cultivation/contract/gateway'
 import { createHash } from 'node:crypto'
 import { type SessionDoc } from '@/lib/board/session-write'
@@ -88,6 +89,7 @@ import { callFoundryTool, FOUNDRY_TOOLS } from '@/lib/mcp/foundry-tools'
 import { callFoundryFileTool, FOUNDRY_FILE_TOOLS } from '@/lib/mcp/foundry-file-tools'
 import { ASSET_FOUNDRY_TOOLS, callAssetFoundryTool, resolveAssetAnswer } from '@/lib/mcp/asset-foundry-tools'
 import { LEDGER_MCP_TOOLS, callLedgerMcpTool } from '@/lib/mcp/ledger-tools'
+import { LOOP_TOOLS, callLoopMcpTool } from '@/lib/mcp/loop-tools'
 import { CUSTOM_BAR_MCP_TOOLS, callCustomBarMcpTool } from '@/lib/mcp/custom-bars'
 import { BAR_QUERY_TOOLS, BAR_QUERY_TOOL_NAMES, callBarQueryTool, type Deps as BarQueryDeps } from '@/lib/mcp/bar-query'
 
@@ -1471,6 +1473,7 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: {} },
     annotations: { readOnlyHint: true },
   },
+  ...LOOP_TOOLS,
   ...LOOK_TOOLS,
   ...SPRITE_TOOLS,
   ...FOUNDRY_TOOLS,
@@ -1495,6 +1498,10 @@ type Principal = { via: 'council-token' } | { via: 'lane-token'; lane: string } 
 
 /** The council token and a `council` grant read and write; a `council:read` grant reads only. */
 const scopeOf = (who: Principal): string => (who.via === 'oauth' ? who.scope : who.via === 'lane-token' ? SCOPE_READ : SCOPE)
+const LOOP_TOOL_NAMES = new Set<string>(LOOP_TOOLS.map((t) => t.name))
+/** A lane token reads the board and calls the four work loop tools for its own lane; it never writes anything else. */
+const toolAllowedForWho = (who: Principal, tool: string): boolean =>
+  who.via === 'lane-token' ? READ_ONLY_TOOLS.includes(tool) || LOOP_TOOL_NAMES.has(tool) : toolAllowedFor(scopeOf(who), tool)
 
 function unauthorized(): NextResponse {
   return NextResponse.json({ error: 'Unauthorized' }, {
@@ -1511,6 +1518,9 @@ function authenticate(req: NextRequest): Principal | NextResponse {
   // A per-lane Box token: reads the board and runs registered Box jobs; it never writes the board.
   const lane = laneForToken(given)
   if (lane) return { via: 'lane-token', lane }
+  // The lane's own WORK_TOKEN_<LANE>: reads the board and calls the work loop tools for its own lane only.
+  const workLane = laneForWorkToken(given)
+  if (workLane) return { via: 'lane-token', lane: workLane }
   if (given && oauthConfigured()) {
     const who = verifyAccessToken(given)
     if (who) return { via: 'oauth', ...who }
@@ -1538,7 +1548,11 @@ const INSTRUCTIONS = 'The Council Board on bars-engine. Store a picture with put
   + 'tall 96x256 sheet and the stock 96x128 one, with the recipe and every source hash, and nothing published. '
   + 'Play the five basic moves for real: each move is a create_custom_bar (moveType wakeUp, openUp, cleanUp, growUp or showUp, '
   + 'with `agent` naming you) first, then a log_move against the ticket; a vibeulon is a felt shift only the board owner '
-  + 'awards. See docs/move-protocol.md.'
+  + 'awards. See docs/move-protocol.md. Lane slots follow live available chats: each live opted-in chat with no claim adds '
+  + 'one slot, within the lane floor and ceiling (Freebuff floor 4, default ceiling 8, set by WORK_LANE_FLOORS and '
+  + 'WORK_LANE_CEILINGS). work_begin refuses with no_slots_available at capacity or when the lane usage lamp reports the '
+  + 'usage limit. A slot frees when the ticket closes, the claim is released, the heartbeat lapses, or usage resets. A '
+  + 'chat holds one live claim.'
 
 const CAPABILITIES = {
   tools: { listChanged: false },
@@ -2482,6 +2496,8 @@ const LEGACY_TOOL_NAMES: Record<string, string> = {
 
 async function callTool(rawName: string, args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const name = LEGACY_TOOL_NAMES[rawName] ?? rawName
+  const loop = await callLoopMcpTool(name, args, who, db)
+  if (loop) return loop
   if (KAGGLE_TOOLS.some(t => t.name === name)) {
     try { return ok(await kaggleTool(who, name, args, process.env, fetch, db)) } catch (e) { return bad(e instanceof CapabilityRefusal ? e.message : 'Kaggle request refused or upstream unavailable') }
   }
@@ -2731,7 +2747,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
         return grant ? { lane: grant.lane, capabilities: L.CHATGPT_CAPABILITIES } : null
       })(),
       deployment: process.env.VERCEL_DEPLOYMENT_ID ?? null,
-      tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(executionGrant(who) ? BOX_TOOLS : []), ...(kaggleGrant(who) ? KAGGLE_TOOLS : [])].map((t) => t.name),
+      tools: [...TOOLS.filter((t) => toolAllowedForWho(who, t.name)), ...(executionGrant(who) ? BOX_TOOLS : []), ...(kaggleGrant(who) ? KAGGLE_TOOLS : [])].map((t) => t.name),
       protocols: [...MODERN_VERSIONS, ...PROTOCOL_VERSIONS],
       skills: [...SERVED],
     })
@@ -2839,7 +2855,7 @@ export async function POST(req: NextRequest) {
     case 'ping': // removed in 2026-07-28; kept for older clients
       return rpcResult(id, {})
     case 'tools/list':
-      return rpcResult(id, { tools: [...TOOLS.filter((t) => toolAllowedFor(scopeOf(who), t.name)), ...(executionGrant(who) ? BOX_TOOLS : []), ...(kaggleGrant(who) ? KAGGLE_TOOLS : [])], cacheScope: 'private', ttlMs: 0 })
+      return rpcResult(id, { tools: [...TOOLS.filter((t) => toolAllowedForWho(who, t.name)), ...(executionGrant(who) ? BOX_TOOLS : []), ...(kaggleGrant(who) ? KAGGLE_TOOLS : [])], cacheScope: 'private', ttlMs: 0 })
     case 'tools/call': {
       const rawName = params.name
       const name = typeof rawName === 'string' ? rawName : ''
@@ -2848,9 +2864,11 @@ export async function POST(req: NextRequest) {
         : {}
       if (!name) return rpcError(id, -32602, 'tools/call needs the tool name', missing)
       // Enforced before any handler runs, the look card's included: a read-only grant reaches the read tools only.
-      if (!toolAllowedFor(scopeOf(who), LEGACY_TOOL_NAMES[name] ?? name))
+      if (!toolAllowedForWho(who, LEGACY_TOOL_NAMES[name] ?? name))
         return NextResponse.json(
-          { jsonrpc: '2.0', id, error: { code: -32003, message: `${name} writes to the board; this connection is read-only (scope ${SCOPE_READ})` } },
+          { jsonrpc: '2.0', id, error: { code: -32003, message: who.via === 'lane-token'
+            ? `${name} is not open to a lane token; a lane token calls the work loop tools for its own lane and read tools only`
+            : `${name} writes to the board; this connection is read-only (scope ${SCOPE_READ})` } },
           { status: 403, headers: { ...NO_STORE, 'WWW-Authenticate': `Bearer error="insufficient_scope", scope="${SCOPE}", resource_metadata="${resourceMetadataUrl()}"` } },
         )
       const look = await lookTool(name, args, params)

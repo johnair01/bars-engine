@@ -34,10 +34,13 @@ function fakeDb(tickets: Record<string, unknown>[], lanes: LaneRow[] = []) {
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => { const t = { id: 't' + tickets.length, state: 'ready', ...data }; tickets.push(t); return t }),
       update: vi.fn(async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
         const t = tickets.find(x => x.id === where.id)!; Object.assign(t, data); return t }),
-      updateMany: vi.fn(async ({ where, data }: { where: { state: string; leaseUntil?: { lt: Date }; attempts?: { gte: number } }; data: Record<string, unknown> }) => {
-        const hit = tickets.filter(t => t.state === where.state
-          && (!where.leaseUntil || (t.leaseUntil instanceof Date && t.leaseUntil < where.leaseUntil.lt))
-          && (!where.attempts || (t.attempts as number) >= where.attempts.gte))
+      updateMany: vi.fn(async ({ where, data }: { where: Record<string, any>; data: Record<string, unknown> }) => {
+        const hit = tickets.filter(t => (!where.id || t.id === where.id)
+          && (where.state === undefined || (typeof where.state === 'string' ? t.state === where.state : where.state.in.includes(t.state)))
+          && (typeof where.lane !== 'string' || t.lane === where.lane)
+          && (where.claimedBy === undefined || t.claimedBy === where.claimedBy)
+          && (where.attempts === undefined || (typeof where.attempts === 'number' ? t.attempts === where.attempts : (t.attempts as number) >= where.attempts.gte))
+          && (!where.leaseUntil || (t.leaseUntil instanceof Date && t.leaseUntil < where.leaseUntil.lt)))
         hit.forEach(t => Object.assign(t, data))
         return { count: hit.length } }),
     },
@@ -98,11 +101,24 @@ describe('the queue', () => {
   })
 
   it('lets only the holding lane move a claimed ticket', async () => {
-    const tickets = [{ id: 'a', lane: 'claude', state: 'claimed' }]
+    const tickets = [{ id: 'a', lane: 'claude', state: 'claimed', claimedBy: 'claude:chat-1', attempts: 1 }]
     expect(await moveTicket(fakeDb(tickets), 'a', 'freebuff', 'done', 'x')).toMatchObject({ ok: false, status: 403 })
     expect(await moveTicket(fakeDb(tickets), 'a', 'claude', 'done', 'pr')).toMatchObject({ ok: true })
     expect(tickets[0]).toMatchObject({ state: 'done', result: 'pr' })
     expect(await moveTicket(fakeDb(tickets), 'a', null, 'release', null)).toMatchObject({ ok: false, status: 409 })
+  })
+  it('refuses a move when the ticket was recovered or re-claimed since it was read', async () => {
+    const tickets = [{ id: 'a', lane: 'claude', state: 'claimed', claimedBy: 'claude:other', attempts: 2 }]
+    // Read a stale view first by racing a direct mutation through the updateMany mock.
+    const db = fakeDb(tickets)
+    const original = (db as any).workTicket.updateMany
+    let first = true
+    ;(db as any).workTicket.updateMany = vi.fn(async (args: any) => {
+      if (first) { first = false; tickets[0].attempts = 3 }
+      return original(args)
+    })
+    expect(await moveTicket(db, 'a', 'claude', 'done', 'pr')).toMatchObject({ ok: false, status: 409 })
+    expect(tickets[0].state).toBe('claimed')
   })
   it('refuses a done with no result, and keeps a pull request link as the ticket draft', async () => {
     const tickets: Record<string, unknown>[] = [{ id: 'a', lane: 'claude', state: 'claimed', basis: { rows: ['r1'] } }]
