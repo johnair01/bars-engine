@@ -395,6 +395,36 @@ describe('the board MCP server', () => {
     expect(refused.result?.content?.[0]?.text).toContain('lane receipt may not name design faces')
   })
 
+  it('gates a new question: eye, ontology kind and strand, and no new causes rows', async () => {
+    docs.clear()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-22T00:00:00Z'))
+    try {
+    const q = { kind: 'questions', pass: 'p-gate', faces: ['sage'], q: 'Which door first?', options: [{ v: 'A', label: 'A' }] }
+    const refused = await call('post_rows', { docs: [{ docId: 'gate-q-1', data: q }] })
+    expect(refused.result?.isError).toBe(true)
+    const text = refused.result?.content?.[0]?.text ?? ''
+    expect(text).toContain('`eye`'); expect(text).toContain('`ontology`'); expect(text).toContain('`strand`')
+    const ok = await call('post_rows', { docs: [{ docId: 'gate-q-1', data: { ...q, eye: 'taste', ontology: 'decision', strand: 'gate' } }] })
+    expect(ok.result?.isError).toBe(false)
+    const cause = await call('post_rows', { docs: [{ docId: 'gate-cause-1', data: { kind: 'causes', desc: 'x' } }] })
+    expect(cause.result?.isError).toBe(true)
+    expect(cause.result?.content?.[0]?.text).toContain('causes rows are closed')
+    } finally { vi.useRealTimers() }
+  })
+
+  it('only warns before the gate is enforced (grace week)', async () => {
+    docs.clear()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-14T00:00:00Z'))
+    try {
+      const q = { kind: 'questions', pass: 'p-gate', faces: ['sage'], q: 'Which door first?', options: [{ v: 'A', label: 'A' }] }
+      const r = await call('post_rows', { docs: [{ docId: 'gate-q-grace', data: q }] })
+      expect(r.result?.isError).toBe(false)
+      expect(r.result?.content?.[0]?.text).toContain('gateWarnings')
+    } finally { vi.useRealTimers() }
+  })
+
   it('refuses a call without the key', async () => {
     const req = new NextRequest('http://localhost/api/mcp', {
       method: 'POST',
