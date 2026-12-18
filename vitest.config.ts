@@ -131,6 +131,7 @@ export default defineConfig({
       'src/lib/board/__tests__/award.test.ts',
       'src/lib/board/__tests__/move-log.test.ts',
       'src/lib/board/__tests__/look-lineage.test.ts',
+      'src/lib/board/__tests__/row-gate.test.ts',
       'src/lib/board/__tests__/look-records.test.ts',
       'src/lib/work/__tests__/contract.test.ts',
       'src/lib/podcast-guest/__tests__/schema.test.ts',
