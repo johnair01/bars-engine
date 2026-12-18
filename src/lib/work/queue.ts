@@ -7,6 +7,7 @@ import { fileStall } from './stall'
 import { EXECUTION_LANE, quarantineExpiredExecutions } from './execution-fence'
 import { wakeClaudeAfter } from './claude-wake'
 import { continueAfterReceipt } from './continuation'
+import { vestOnCompletion, ticketEvent } from '@/lib/board/vesting'
 
 type Db = PrismaClient | Prisma.TransactionClient
 
@@ -223,6 +224,7 @@ export async function closeTicket(db: Db, id: string, result: string, by: string
   const ticket = await db.workTicket.update({ where: { id }, data: {
     state: 'done', result, doneAt: now, leaseUntil: null, basis: basis as Prisma.InputJsonValue } })
   await writeTicketEdges(db, ticket)
+  await vestOnCompletion(db, ticketEvent(ticket.id), now)
   await continueAfterReceipt(db, ticket)
   const { recordCloseShadow } = await import('./shadow')
   await recordCloseShadow(db, ticket, now)
@@ -325,7 +327,7 @@ export async function moveTicket(db: Db, id: string, lane: string | null, move: 
   const ticket = await db.workTicket.findUnique({ where: { id } })
   if (!ticket) return { ok: false as const, status: 404, error: 'No such ticket' }
   // A finished ticket writes what it built: the live games its result names and the look it brought home.
-  if (move === 'done') await writeTicketEdges(db, ticket)
+  if (move === 'done') { await writeTicketEdges(db, ticket); await vestOnCompletion(db, ticketEvent(ticket.id), now) }
   // The terminal receipt is an event: a child's done or failed moves its parent's quest on (continuation.ts).
   if (move === 'done' || move === 'failed') await continueAfterReceipt(db, ticket)
   // A failed or held ticket is work that stopped, so it files its row here, where the stop is seen (2026-12-02,
