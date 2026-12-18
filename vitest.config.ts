@@ -123,6 +123,8 @@ export default defineConfig({
       'src/lib/board/__tests__/character-rig.test.ts',
       'src/lib/board/__tests__/rows.test.ts',
       'src/lib/board/__tests__/stakes.test.ts',
+      'src/lib/board/__tests__/chat-cards.test.ts',
+      'src/app/api/mcp/__tests__/answer-row.test.ts',
       'src/lib/board/__tests__/ontology-seal.test.ts',
       'src/lib/board/__tests__/author.test.ts',
       'src/lib/cred/__tests__/mint.test.ts',

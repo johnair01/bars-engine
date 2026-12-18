@@ -57,6 +57,7 @@ import { FoundryInputError, MAX_FOUNDRY_SOURCE_BYTES, MODEL_TYPE, publishFoundry
 import { readFoundryAttachment } from '@/lib/board/foundry-attachments'
 import { decodePicture, valueAt } from '@/lib/board/pictures'
 import { checkVisible, listOpen, readAnswers } from '@/lib/board/mcp-reads'
+import { chatCards } from '@/lib/board/chat-cards'
 import { carryForwardNote, impliedPredecessors, inheritRecordLinks, lookStrand, normaliseSupersedes, recordsServed, type Predecessor } from '@/lib/board/look-lineage'
 import { closeRead, closeSay } from '@/lib/close/chat'
 import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, readLookResource, showLook, type AppResult }
@@ -575,6 +576,15 @@ const TOOLS = [
       type: 'object',
       properties: { limit: { type: 'integer', minimum: 1, maximum: 200, description: 'Most questions and battle turns to list; 50 unless given.' } },
     },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'chat_cards',
+    title: 'The top open decisions as chat cards',
+    description: 'The top three open Council questions, ranked by what each unblocks, as cards to show him in chat: a why, a '
+      + 'verb-first next step, the options, a picture (or needsPicture), and a timeout default that dims the card and never acts. '
+      + 'A tap or reply is saved with answer_row, so the board page reads the same row.',
+    inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 5, description: 'Cards to return; 3 unless given.' } } },
     annotations: { readOnlyHint: true },
   },
   {
@@ -2416,6 +2426,11 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       : []
     if (ids.length === 0) return bad('check_visible needs ids: the row ids just posted')
     return ok({ board: 'council', rows: await checkVisible(ids) })
+  }
+  if (name === 'chat_cards') {
+    const n = Number(args.limit)
+    try { return ok(await chatCards(Number.isInteger(n) && n >= 1 ? Math.min(n, 5) : 3)) }
+    catch (e) { return bad(`chat_cards: ${(e instanceof Error ? e.message : String(e)).slice(0, 300)}`) }
   }
   if (name === 'list_open') {
     const n = Number(args.limit)
