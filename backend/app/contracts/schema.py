@@ -9,6 +9,7 @@ from pydantic import BaseModel
 
 from .contract import DesignContract, EffectiveContract, SurfaceBinding
 from .findings import Finding
+from .look import Answer, Look
 from .stages import StageLog
 
 DIR = Path(__file__).parent / "schema"
@@ -18,6 +19,8 @@ MODELS: dict[str, type[BaseModel]] = {
     "effective-contract": EffectiveContract,
     "stage-log": StageLog,
     "finding": Finding,
+    "look": Look,
+    "look-answer": Answer,
 }
 
 
