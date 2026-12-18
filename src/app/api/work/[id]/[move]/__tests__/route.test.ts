@@ -43,7 +43,7 @@ describe('ordinary movement HTTP boundary', () => {
       expect(await response.json()).toEqual({ error: 'No such ticket' })
       expect(m.findFirst).toHaveBeenLastCalledWith({
         where: { id: 'private-job-id', lane: { not: 'box-execution' } },
-        select: { lane: true, title: true, brief: true },
+        select: { lane: true, title: true, brief: true, basis: true },
       })
     }
     expect(m.findFirst).toHaveBeenCalledTimes(7)

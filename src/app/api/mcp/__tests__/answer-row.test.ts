@@ -1,0 +1,94 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { NextRequest } from 'next/server'
+
+vi.mock('server-only', () => ({}))
+
+// One open question with two options; `answered-1` already carries his answer, `settled-1` is resolved.
+const store = vi.hoisted(() => ({ latestDoc: vi.fn() }))
+vi.mock('@/lib/board/store', async (orig) => ({ ...(await orig<typeof import('@/lib/board/store')>()), latestDoc: store.latestDoc }))
+const saves = vi.hoisted(() => ({ create: vi.fn() }))
+vi.mock('@/lib/db', () => ({ db: { boardSave: { create: saves.create } } }))
+const work = vi.hoisted(() => ({ ticketFromSave: vi.fn(), wakePickupAfter: vi.fn(), readyDraftsAfterSave: vi.fn(), planFromStore: vi.fn() }))
+vi.mock('@/lib/work/from-save', () => ({ ticketFromSave: work.ticketFromSave }))
+vi.mock('@/lib/work/wake', () => ({ wakePickupAfter: work.wakePickupAfter }))
+vi.mock('@/lib/board/ready-drafts', () => ({ readyDraftsAfterSave: work.readyDraftsAfterSave }))
+vi.mock('@/lib/board/look-group-db', () => ({ planFromStore: work.planFromStore, carryAnswer: vi.fn(), groupTicket: vi.fn(), rehomeTickets: vi.fn() }))
+vi.mock('@/lib/mcp-oauth', async (orig) => ({
+  ...(await orig<typeof import('@/lib/mcp-oauth')>()),
+  oauthConfigured: () => true,
+  verifyAccessToken: (t: string) =>
+    t === 'owner-token' ? { playerId: 'owner-1', clientId: 'claude.ai', scope: 'council' }
+      : t === 'owner-read' ? { playerId: 'owner-1', clientId: 'claude.ai', scope: 'council:read' }
+      : t === 'other-token' ? { playerId: 'player-2', clientId: 'claude.ai', scope: 'council' } : null,
+}))
+
+import { POST } from '../route'
+
+const KEY = 'test-council-key'
+async function call(token: string, args: Record<string, unknown>) {
+  const req = new NextRequest('http://localhost/api/mcp', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'answer_row', arguments: args } }),
+  })
+  const r = (await (await POST(req)).json()) as { result?: { content?: { text?: string }[]; isError?: boolean }; error?: { message: string } }
+  const text = r.result?.content?.[0]?.text ?? r.error?.message ?? ''
+  const isError = !!r.result?.isError || !!r.error
+  return { isError, body: (isError ? {} : JSON.parse(text || '{}')) as Record<string, unknown>, text }
+}
+
+const QUESTION = { kind: 'questions', q: 'Where should the checks run?', options: [{ v: 'A', label: 'The box' }, { v: 'B', label: 'Railway' }] }
+
+describe('answer_row', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    process.env.COUNCIL_MENU_TOKEN = KEY
+    process.env.BOARD_OWNER_PLAYER_ID = 'owner-1'
+    store.latestDoc.mockImplementation(async (_b: string, collection: string, docId: string) => {
+      if (collection === 'rows') return docId === 'missing-1' ? null : QUESTION
+      if (collection === 'questions') return docId === 'answered-1' ? { choice: 'B' } : null
+      if (collection === 'resolved') return docId === 'questions--settled-1' ? { decision: 'composted' } : null
+      return null
+    })
+    saves.create.mockResolvedValue({ receivedAt: new Date('2026-12-18T18:00:00.000Z') })
+    work.planFromStore.mockResolvedValue(null)
+    work.ticketFromSave.mockResolvedValue({ id: 't1', created: true, lane: 'claude', state: 'ready' })
+  })
+
+  it('saves his listed choice as a chat answer and starts the same work a board tap starts', async () => {
+    const r = await call('owner-token', { id: 'open-1', choice: 'A', steer: 'The box already does Foundry checks.' })
+    expect(r.isError).toBe(false)
+    expect(r.body).toMatchObject({ id: 'open-1', choice: 'A', label: 'The box', via: 'chat:claude.ai', dry: false })
+    expect(saves.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({
+      board: 'council', collection: 'questions', docId: 'open-1', source: 'mcp:oauth:owner-1@claude.ai',
+      data: expect.objectContaining({ choice: 'A', steer: 'The box already does Foundry checks.', via: 'chat:claude.ai' }),
+    }) }))
+    expect(work.ticketFromSave).toHaveBeenCalledWith(expect.anything(), 'council', 'questions', 'open-1', expect.objectContaining({ choice: 'A' }))
+    expect(work.wakePickupAfter).toHaveBeenCalledWith('answer to open-1')
+  })
+
+  it('a dry run checks the answer and writes nothing', async () => {
+    const r = await call('owner-token', { id: 'open-1', choice: 'B', dry: true })
+    expect(r.body).toMatchObject({ dry: true, choice: 'B', label: 'Railway' })
+    expect(saves.create).not.toHaveBeenCalled()
+  })
+
+  it('refuses an agent token, another player and a read-only grant', async () => {
+    for (const token of [KEY, 'other-token']) {
+      const r = await call(token, { id: 'open-1', choice: 'A' })
+      expect(r.isError).toBe(true)
+      expect(r.text).toMatch(/board owner's own/)
+    }
+    expect((await call('owner-read', { id: 'open-1', choice: 'A' })).isError).toBe(true)
+    expect(saves.create).not.toHaveBeenCalled()
+  })
+
+  it('refuses an invented option, an answered row, a settled row, a missing row and an empty answer', async () => {
+    expect((await call('owner-token', { id: 'open-1', choice: 'Z' })).text).toMatch(/option not found/)
+    expect((await call('owner-token', { id: 'answered-1', choice: 'A' })).text).toMatch(/already answered/)
+    expect((await call('owner-token', { id: 'settled-1', choice: 'A' })).text).toMatch(/already settled/)
+    expect((await call('owner-token', { id: 'missing-1', choice: 'A' })).text).toMatch(/not found/)
+    expect((await call('owner-token', { id: 'open-1' })).isError).toBe(true)
+    expect(saves.create).not.toHaveBeenCalled()
+  })
+})

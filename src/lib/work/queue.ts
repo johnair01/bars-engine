@@ -1,5 +1,5 @@
 import type { Prisma, PrismaClient } from '@prisma/client'
-import { DRY_MS, firstLitLane, isLane, LANES, LANE_WORKERS, CAP_LIVE_MS, CHATGPT_LANE, FREEBB_LANE, CALRUNIAN_LANE, leaseMs, MAX_DRY_MS, routeLane, ticketKind, kindBars } from './lanes'
+import { DRY_MS, firstLitLane, isLane, LANES, LANE_WORKERS, CAP_LIVE_MS, isInteractiveLane, FREEBB_LANE, CALRUNIAN_LANE, leaseMs, MAX_DRY_MS, routeLane, ticketKind, kindBars } from './lanes'
 import type { TicketDraft } from './ticket'
 import { writeTicketEdges } from '@/lib/board/edges-write'
 import { CONTRACT_LANES, contractOf, laneTakes, lanesForContract } from './contract'
@@ -207,6 +207,11 @@ export async function closeTicket(db: Db, id: string, result: string, by: string
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.state === 'done') return { ok: false as const, status: 409, error: 'The ticket is already done' }
+  if ((t.basis as { inheritance?: unknown } | null)?.inheritance) {
+    const { closeRefusal } = await import('./inheritance-boundary')
+    const why = closeRefusal(t.basis)
+    if (why) return { ok: false as const, status: 412, error: why }
+  }
   const pr = result.match(/https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/)
   const basis = { ...((t.basis ?? {}) as object), closed: { by, at: now.toISOString(), from: t.state },
     ...(pr ? { draft: { url: pr[0], label: `${pr[2]} #${pr[3]}` } } : {}) }
@@ -395,7 +400,7 @@ export async function laneState(db: Db, lanes: readonly string[], now = new Date
       beatAt: beat?.note != null ? beat.updatedAt.toISOString() : null,
       beatNote: beat?.note ?? null,
       // An interactive lane is worked only while a session is open; it is never counted as an unattended worker.
-      mode: lane === CHATGPT_LANE ? 'interactive' as const : 'unattended' as const,
+      mode: isInteractiveLane(lane) ? 'interactive' as const : 'unattended' as const,
       maxWorkers: LANE_WORKERS,
       status: laneStatus(lit, lastClaimAt, now),
     }

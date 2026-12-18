@@ -15,6 +15,7 @@ export interface AnswerRead {
   choice?: string
   label?: string
   steer?: string
+  via?: string
   deferred?: boolean
   savedAt?: string
 }
@@ -29,14 +30,14 @@ export function labelsOf(row: RowDoc | null, answer: string): string {
 }
 
 /** Pure: one id's answer from its latest `questions` save, its row, and its settled `resolved` entry. */
-export function answerFrom(id: string, save: (AnswerDoc & { deferred?: boolean }) | null, row: RowDoc | null,
+export function answerFrom(id: string, save: (AnswerDoc & { deferred?: boolean; via?: string }) | null, row: RowDoc | null,
                            settled: Record<string, unknown> | null): AnswerRead {
   const choice = save ? answerOf(save) : ''
   const steer = (save?.steer ?? '').trim()
   if (save && (choice || steer || save.deferred)) {
     return {
       id, state: 'answered', choice, label: choice ? labelsOf(row, choice) : save.deferred ? 'Later' : 'Steer only',
-      ...(steer ? { steer } : {}), ...(save.deferred ? { deferred: true } : {}),
+      ...(steer ? { steer } : {}), ...(save.via ? { via: save.via } : {}), ...(save.deferred ? { deferred: true } : {}),
       ...(save.savedAt ? { savedAt: save.savedAt } : {}),
     }
   }
@@ -45,6 +46,7 @@ export function answerFrom(id: string, save: (AnswerDoc & { deferred?: boolean }
     return {
       id, state: 'answered', choice: settled.decision, label: String(settled.label ?? ''),
       ...(typeof settled.steer === 'string' && settled.steer ? { steer: settled.steer } : {}),
+      ...(typeof settled.via === 'string' && settled.via ? { via: settled.via } : {}),
       ...(typeof settled.saved_at === 'string' ? { savedAt: settled.saved_at } : {}),
     }
   }
@@ -98,7 +100,9 @@ function iso(v: unknown): string {
   return Number.isNaN(d.getTime()) ? '' : d.toISOString()
 }
 
-export interface OpenQuestion { id: string; q: string; kind: string; postedAt: string }
+import { rankByStakes, type StakesRead } from './stakes'
+
+export interface OpenQuestion { id: string; q: string; kind: string; postedAt: string; stakes?: StakesRead["stakes"]; defaultOnTimeout?: StakesRead["defaultOnTimeout"]; defaultWhy?: string }
 export interface OpenTurn { battle: string; name: string; round: number; open: string[] }
 export interface ReadyTicket { sourceKey: string; title: string; brief: string; owner: string; lanes: string[]; createdAt: string }
 
@@ -233,6 +237,14 @@ export async function listOpen(limit: number) {
   let open: ReturnType<typeof openFrom> = { totalQuestions: 0, questions: [], battleTurns: [] }
   if (heads.length || settledRecords.length) {
     try { open = openFrom(heads, limit) } catch (e) { failed.push({ read: 'open_from', detail: why(e) }) }
+  }
+  // Stakes: what each open row blocks (graph edges) and what silence does to it. A failed edge read leaves the order as is.
+  if (open.questions.length) {
+    const edges = await Promise.resolve().then(() => db.boardEdge.findMany({
+      where: { board: 'council', kind: 'blocks', retiredAt: null, fromNode: { in: open.questions.map((q) => `row:${q.id}`) } },
+      select: { fromNode: true, toNode: true }, take: 5000,
+    })).catch((e: unknown) => { failed.push({ read: 'board_edges', detail: why(e) }); return [] as { fromNode: string; toNode: string }[] })
+    open = { ...open, questions: rankByStakes(open.questions, edges) as unknown as typeof open.questions }
   }
   return { board: 'council', asOf: new Date().toISOString(), ...open, readyTickets: lanes, ...(failed.length ? { failed } : {}) }
 }
