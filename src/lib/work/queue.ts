@@ -212,6 +212,11 @@ export async function closeTicket(db: Db, id: string, result: string, by: string
     const why = closeRefusal(t.basis)
     if (why) return { ok: false as const, status: 412, error: why }
   }
+  {
+    const { contractFinding, contractGatesEnforced } = await import('./shadow')
+    const c = contractGatesEnforced() ? contractFinding(t, 'close', now) : null
+    if (c?.wouldRefuse) return { ok: false as const, status: 412, error: `contract-gate: ${c.findings.join('; ')}` }
+  }
   const pr = result.match(/https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/)
   const basis = { ...((t.basis ?? {}) as object), closed: { by, at: now.toISOString(), from: t.state },
     ...(pr ? { draft: { url: pr[0], label: `${pr[2]} #${pr[3]}` } } : {}) }
@@ -219,6 +224,8 @@ export async function closeTicket(db: Db, id: string, result: string, by: string
     state: 'done', result, doneAt: now, leaseUntil: null, basis: basis as Prisma.InputJsonValue } })
   await writeTicketEdges(db, ticket)
   await continueAfterReceipt(db, ticket)
+  const { recordCloseShadow } = await import('./shadow')
+  await recordCloseShadow(db, ticket, now)
   return { ok: true as const, ticket }
 }
 

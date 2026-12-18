@@ -12,6 +12,7 @@ export default defineConfig({
       'src/lib/work/__tests__/inheritance-boundary.test.ts',
       'src/lib/graph/__tests__/subgraph.test.ts',
       'src/app/api/graph/subgraph/__tests__/route.test.ts',
+      'src/lib/work/__tests__/inheritance-contracts.test.ts',
       'src/lib/work/remote-gpu/__tests__/lifecycle.test.ts',
       'src/lib/board/__tests__/foundry-artifact-registration-001b.test.ts',
       'src/lib/board/__tests__/foundry-authority-transaction-001a.test.ts',

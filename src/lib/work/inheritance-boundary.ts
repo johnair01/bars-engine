@@ -40,6 +40,9 @@ export function serverReader(): InheritanceReader {
       return rev ? rev.path ?? '' : null
     },
     async picture(sha) { return !!(await readPictureBytes(sha)) },
+    conformanceKey() { return process.env.BOX_RECEIPT_KEY },
+    // Shadow until CONTRACT_CONFORMANCE=enforce: no box receipts exist yet, so enforcing on deploy would stall every character ticket.
+    conformanceMode() { return process.env.CONTRACT_CONFORMANCE === 'enforce' ? 'enforce' : 'shadow' },
   }
 }
 
