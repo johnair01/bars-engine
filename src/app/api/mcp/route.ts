@@ -40,6 +40,7 @@ import { amendTicket } from '@/lib/work/amend'
 import { contractGaps, contractLine, contractOf } from '@/lib/work/contract'
 import { readOntologyRecord } from '@/lib/board/ontology-records'
 import { authorStamp } from '@/lib/board/author'
+import { buildMoveLog, MOVES } from '@/lib/board/move-log'
 import { edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
 import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours, writeEdges } from '@/lib/board/edges-db'
@@ -821,6 +822,30 @@ const TOOLS = [
         by: { type: 'string' },
       },
       required: ['target'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'log_move',
+    title: 'Log the result of a basic move against a ticket',
+    description: 'A Claude thread logs one basic move (wakeUp, openUp, cleanUp, growUp, showUp) and what it found or did, '
+      + 'against the ticket it served. Writes a record on the council board that cites the ticket, held by the agent, and '
+      + 'reads it back. A vibeulon is a real player\'s felt shift and only the board owner\'s own sign-in writes one, so a '
+      + 'shift the thread wants awarded goes in `pendingAward` (the fields award_vibeulon takes); the owner awards it by '
+      + 'calling award_vibeulon on the returned record. Dry by default. The same move, ticket and result on the same day is the same record. '
+      + '(Wendell, 2026-12-18.)',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ticket: { type: 'string', description: 'The ticket id the move served.' },
+        move: { type: 'string', enum: [...MOVES] },
+        result: { type: 'string', description: 'What the move found or did.' },
+        agent: { type: 'string', description: 'The agent logging it. Defaults to claude.' },
+        pendingAward: { type: 'object', description: 'Optional felt shift for the owner to award: dissatisfaction or satisfaction as [before, after], and channel or vector.' },
+        dry: { type: 'boolean', description: 'Defaults to true. False writes the record.' },
+        by: { type: 'string' },
+      },
+      required: ['ticket', 'move', 'result'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
@@ -1812,6 +1837,24 @@ async function awardVibeulonTool(args: Record<string, unknown>, who: Principal):
   return ok({ ...answer, dry: false, ...result, postedAs: source, ...(edgeErrors.length ? { edgeErrors } : {}) })
 }
 
+/** log_move: a thread's basic-move result as a record that cites its ticket (src/lib/board/move-log.ts). */
+async function logMoveTool(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
+  const built = buildMoveLog({ ticket: args.ticket, move: args.move, result: args.result, agent: args.agent,
+    pendingAward: args.pendingAward, at: new Date().toISOString() })
+  if (!built.ok) return bad(`log_move: ${built.errors.join('; ')}`)
+  const t = await db.workTicket.findUnique({ where: { id: built.ticket }, select: { id: true } })
+  if (!t) return bad(`log_move: ${built.ticket} is not a ticket the store holds`)
+  const already = !!(await db.boardDocHead.findFirst({ where: { board: 'council', collection: 'records', docId: built.docId }, select: { docId: true } }))
+  const answer = { board: 'council', docId: built.docId, move: built.move, ticket: built.ticket, already, path: built.data.path }
+  if (args.dry !== false || already) return ok({ ...answer, dry: true, ...(already ? { note: 'This move is already logged.' } : {}) })
+  const source = authorStamp(who, byOf(args))
+  const writes: SessionDoc[] = [{ collection: 'records', docId: built.docId, mode: 'set', data: built.data }]
+  const result = await sessionWrite(db, writes, false, undefined, undefined, source)
+  const edgeErrors = await edgesAfterWrite(db, writes, result.written, source).catch(() => [])
+  const head = await db.boardDocHead.findFirst({ where: { board: 'council', collection: 'records', docId: built.docId }, select: { docId: true } })
+  return ok({ ...answer, dry: false, ...result, readBack: !!head, postedAs: source, ...(edgeErrors.length ? { edgeErrors } : {}) })
+}
+
 async function listTickets(args: Record<string, unknown>): Promise<ToolResult> {
   const lane = typeof args.lane === 'string' && args.lane ? args.lane : undefined
   const state = typeof args.state === 'string' && args.state ? args.state : undefined
@@ -2297,6 +2340,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     catch (e) { return bad(errText(e)) }
   }
   if (name === 'award_vibeulon') return awardVibeulonTool(args, who)
+  if (name === 'log_move') return logMoveTool(args, who)
   if (name === 'bar_charge_dry_run') {
     if (typeof args.root !== 'string' || !args.root.trim()) return bad('bar_charge_dry_run needs root: the strand\'s root record id')
     try {
