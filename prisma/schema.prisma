@@ -254,10 +254,12 @@ model Role {
 }
 
 model Account {
-  id           String   @id @default(cuid())
-  email        String   @unique
-  passwordHash String?
-  createdAt    DateTime @default(now())
+  id              String    @id @default(cuid())
+  email           String    @unique
+  passwordHash    String?
+  /// Set only when ownership of the email is verified (Google/GitHub sign-in). Password signup leaves it null.
+  emailVerifiedAt DateTime?
+  createdAt       DateTime  @default(now())
   updatedAt    DateTime @updatedAt
   players      Player[]
 
@@ -5885,4 +5887,62 @@ model GuestBar {
   @@unique([guestId, goalId, barId])
   @@index([guestId, updatedAt])
   @@map("guest_bars")
+}
+
+/// Invite-only Council Board access. A pending invite names the email that may accept it and the role it grants.
+model CouncilInvite {
+  id                 String    @id @default(cuid())
+  email              String
+  role               String
+  /// SHA-256 of the per-invite secret sent to the invited address. Null only on pre-secret rows.
+  secretHash         String?
+  /// Ticket lanes this member may read once the invite is accepted.
+  lanes              String[]  @default([])
+  /// Membership permissions, e.g. personal_tickets.
+  permissions        String[]  @default([])
+  invitedByPlayerId  String
+  createdAt          DateTime  @default(now())
+  expiresAt          DateTime
+  acceptedAt         DateTime?
+  acceptedByPlayerId String?
+  revokedAt          DateTime?
+  revokedByPlayerId  String?
+
+  @@index([email, createdAt])
+  @@map("council_invites")
+}
+
+/// Active or revoked Council Board membership for one Player. The unique playerId makes the role one per account.
+model CouncilMember {
+  id                 String    @id @default(cuid())
+  playerId           String    @unique
+  role               String
+  status             String    @default("active")
+  /// Ticket lanes this member may read.
+  lanes              String[]  @default([])
+  /// Membership permissions, e.g. personal_tickets.
+  permissions        String[]  @default([])
+  invitedByPlayerId  String?
+  acceptedAt         DateTime  @default(now())
+  revokedAt          DateTime?
+  revokedByPlayerId  String?
+
+  @@index([status])
+  @@map("council_members")
+}
+
+/// A Google or GitHub sign-in linked to an existing bars-engine Account. Provider ids are stable; email is verified.
+model OAuthIdentity {
+  id                String   @id @default(cuid())
+  accountId         String
+  provider          String
+  providerAccountId String
+  email             String
+  emailVerified     Boolean  @default(true)
+  createdAt         DateTime @default(now())
+
+  @@unique([provider, providerAccountId])
+  @@unique([accountId, provider])
+  @@index([email])
+  @@map("oauth_identities")
 }
