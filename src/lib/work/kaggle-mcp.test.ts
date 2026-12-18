@@ -98,4 +98,21 @@ describe('Kaggle MCP', () => {
     expect(f).not.toHaveBeenCalled()
     expect(rows).toEqual([])
   })
+  it('gives a lane token Kaggle access without a player, but not the steward profile', async () => {
+    const lane = { via: 'lane-token', lane: 'calrunian' }
+    const { db } = store()
+    await enable(db, 'example_read')
+    expect(kaggleGrant(lane, env)).toBe(true)
+    expect(kaggleGrant({ via: 'lane-token' }, env)).toBe(false)
+    expect(kaggleGrant(lane, { ...env, KAGGLE_MCP_ENABLED: '0' } as unknown as NodeJS.ProcessEnv)).toBe(false)
+    expect(await kaggleTool(lane, 'kaggle_list_tools', {}, env, transport())).toEqual({ tools: [{ name: 'example_read' }] })
+    await expect(kaggleTool(lane, 'kaggle_call_tool', { tool: 'example_read', arguments: {} }, env, transport(), db)).resolves.toBeTruthy()
+    await expect(kaggleTool(lane, 'kaggle_profile', { action: 'enable', tool: 'x', mode: 'read', reason: 'x' }, env, undefined, db)).rejects.toThrow('owner only')
+  })
+  it('keeps the owner sign-in grant working', async () => {
+    const { db } = store()
+    await enable(db, 'example_read')
+    expect(kaggleGrant(who, env)).toBe(true)
+    await expect(kaggleTool(who, 'kaggle_profile', { action: 'list' }, env, undefined, db)).resolves.toBeTruthy()
+  })
 })

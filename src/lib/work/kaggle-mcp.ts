@@ -1,13 +1,16 @@
 import { createHash } from 'node:crypto'
 import { authorizeOperation, changeProfile, type AuditStore } from './capability-profile'
 
-type Principal = { via: string; playerId?: string; clientId?: string; scope?: string }
+type Principal = { via: string; playerId?: string; clientId?: string; scope?: string; lane?: string }
 type Rpc = { jsonrpc: string; id?: number; result?: unknown; error?: unknown }
 const URL = 'https://www.kaggle.com/mcp'
 const MAX_BYTES = 2 * 1024 * 1024
 
+/** A lane token names no player; it holds the same Kaggle access as the owner sign-in, except the steward profile. */
 export function kaggleGrant(who: Principal, env = process.env): boolean {
-  if (env.KAGGLE_MCP_ENABLED !== '1' || !env.KAGGLE_API_TOKEN || who.via !== 'oauth' ||
+  if (env.KAGGLE_MCP_ENABLED !== '1' || !env.KAGGLE_API_TOKEN) return false
+  if (who.via === 'lane-token') return !!who.lane
+  if (who.via !== 'oauth' ||
       who.scope !== 'council' || !who.playerId || !who.clientId) return false
   return who.playerId === (env.KAGGLE_MCP_PLAYER_ID || env.BOX_EXECUTION_PLAYER_ID) &&
     (env.KAGGLE_MCP_CLIENT_SHA256 || env.BOX_EXECUTION_CLIENT_SHA256 || '').split(',').includes(createHash('sha256').update(who.clientId).digest('hex'))
@@ -26,9 +29,11 @@ export const KAGGLE_TOOLS = [
 
 export async function kaggleTool(who: Principal, name: string, args: Record<string, unknown>, env = process.env, request = fetch, db?: AuditStore): Promise<unknown> {
   if (!kaggleGrant(who, env)) throw new Error('Kaggle grant required')
+  const actor = who.via === 'lane-token' ? 'lane:' + who.lane : who.playerId!
   if (name === 'kaggle_profile') {
+    if (who.via === 'lane-token') throw new Error('Kaggle profile is owner only')
     if (!db) throw new Error('Profile store unavailable')
-    return changeProfile(db, 'kaggle', who.playerId!, args)
+    return changeProfile(db, 'kaggle', actor, args)
   }
   const token = env.KAGGLE_API_TOKEN!
   const scrub = (v: unknown): unknown => JSON.parse(JSON.stringify(v).split(token).join('[redacted]'))
@@ -37,7 +42,7 @@ export async function kaggleTool(who: Principal, name: string, args: Record<stri
         typeof args.arguments !== 'object' || Array.isArray(args.arguments) ||
         Object.keys(args).some(k => !['tool', 'arguments', 'confirm'].includes(k))) throw new Error('Invalid Kaggle request')
     if (!db) throw new Error('Profile store unavailable')
-    await authorizeOperation(db, 'kaggle', who.playerId!, args.tool, args.confirm)
+    await authorizeOperation(db, 'kaggle', actor, args.tool, args.confirm)
     if (JSON.stringify(args.arguments).length > MAX_BYTES) throw new Error('Kaggle request exceeds limit')
   }
   let session = '', protocol = '2025-03-26', id = 0
