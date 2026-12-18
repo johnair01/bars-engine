@@ -27,7 +27,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { characterRigRefusal } from '@/lib/board/character-rig'
 import { executionGrant, executionTool } from '@/lib/work/execution-access'
-import { KAGGLE_TOOLS, kaggleGrant, kaggleTool } from '@/lib/work/kaggle-mcp'
+import { KAGGLE_TOOLS, KaggleRefused, kaggleGrant, kaggleTool } from '@/lib/work/kaggle-mcp'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
 import { oauthConfigured, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
@@ -2225,7 +2225,16 @@ const LEGACY_TOOL_NAMES: Record<string, string> = {
 async function callTool(rawName: string, args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const name = LEGACY_TOOL_NAMES[rawName] ?? rawName
   if (KAGGLE_TOOLS.some(t => t.name === name)) {
-    try { return ok(await kaggleTool(who, name, args)) } catch { return bad('Kaggle request refused or upstream unavailable') }
+    try {
+      return ok(await kaggleTool(who, name, args, process.env, fetch, {
+        store: (i) => storePicture(i),
+        read: async (sha) => readPictureBytes(sha),
+      }))
+    } catch (e) {
+      if (e instanceof KaggleRefused) return bad(e.message)
+      const m = e instanceof Error ? e.message : ''
+      return bad(/^(gpu_recipe_not_reviewed|Receive [\w ]+)$/.test(m) ? m : 'Kaggle request refused or upstream unavailable')
+    }
   }
   if (BOX_TOOLS.some(t=>t.name===name)) {
     try { return ok(await executionTool(db,who,name,args)) } catch { return bad('Execution request refused') }
