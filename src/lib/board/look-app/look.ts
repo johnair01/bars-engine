@@ -72,6 +72,15 @@ export const LOOK_TOOLS = [
     _meta: { ui: { resourceUri: LOOK_CARD_URI }, 'ui/resourceUri': LOOK_CARD_URI },
   },
   {
+    name: 'decision_queue',
+    title: 'The top open decisions',
+    description: 'List the top three open decisions (limit up to 10), ranked by what each unblocks, each with its ask, '
+      + 'options, what it unblocks and what happens if he does not answer. Then call show_look with each id to draw '
+      + 'its card in the chat. His press saves his answer as his ruling; a model never answers.',
+    inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 10 } } },
+    annotations: { readOnlyHint: true },
+  },
+  {
     name: 'answer_look',
     title: 'Save the move he pressed',
     description: 'Only the look card calls this, when Wendell presses one of its seals. It saves his move on the look '
@@ -107,7 +116,8 @@ async function findLook(rawId: unknown): Promise<{ id: string; row: LookRow } | 
   if (id) {
     const row = await latestDoc('council', 'rows', id) as LookRow | null
     if (!row) return { error: `${id}: no row by that id on the Council Board` }
-    if (!rowIsLook(id, row)) return { error: `${id} is a board row but not a look (no picture to show). read_rows shows it.` }
+    // A decision without a picture draws as a card too (decision_queue names such rows); only a non-question row is refused.
+    if (!rowIsLook(id, row) && row.kind !== 'questions') return { error: `${id} is a board row but not a question or a look. read_rows shows it.` }
     return { id, row }
   }
   const open = await listOpen(50)
@@ -167,6 +177,45 @@ export async function showLook(args: Record<string, unknown>): Promise<AppResult
   const v = await viewOf(args.id)
   if ('error' in v) return refuse(v.error)
   return done(lookText(v), { structuredContent: { ...v, link: lookUrl(v.id) }, _meta: { ui: { resourceUri: LOOK_CARD_URI } } })
+}
+
+const QUEUE_SIZE = 3
+
+/** One decision as the queue lists it: what it is, what it unblocks, what silence does. Pure, for the tests. */
+export function queueLine(rank: number, v: LookView, r: { stakes?: { tickets: number; looks: number; rows: number; other: number; total: number }; defaultOnTimeout?: string; defaultWhy?: string }): string {
+  const st = r.stakes
+  const unblocks = st && st.total
+    ? `Unblocks ${[st.tickets && `${st.tickets} ticket(s)`, st.looks && `${st.looks} look(s)`, st.rows && `${st.rows} row(s)`, st.other && `${st.other} other`].filter(Boolean).join(', ')}.`
+    : 'Nothing is known to wait on it.'
+  const ways = v.options.map((o) => `${o.v}. ${o.label}${o.recommended ? ' (recommended)' : ''}`).join(' / ')
+  return `${rank}. ${v.title || v.id} (${v.id})\n   ${v.ask}\n   ${ways}\n   ${unblocks}\n   If he does not answer: ${r.defaultOnTimeout ?? 'hold'}. ${r.defaultWhy ?? ''}`
+}
+
+/**
+ * decision_queue: the top open decisions, ranked by what they unblock (stakes), as the words for the model and
+ * structured data naming each id. The model then calls show_look with each id to draw its card; he presses a move and
+ * the card saves it as his answer, the same questions document the board writes. Nothing here writes an answer.
+ */
+export async function decisionQueue(args: Record<string, unknown>): Promise<AppResult> {
+  const n = Math.min(Math.max(Number(args.limit) || QUEUE_SIZE, 1), 10)
+  const open = await listOpen(50)
+  const picked: { view: LookView; r: (typeof open.questions)[number] }[] = []
+  for (const q of open.questions) {
+    if (picked.length >= n) break
+    const row = await latestDoc('council', 'rows', q.id) as LookRow | null
+    if (!row || row.kind !== 'questions') continue
+    const view = lookView(q.id, row, await answeredOf(q.id))
+    if (view.answered || !view.options.length) continue
+    picked.push({ view, r: q })
+  }
+  if (!picked.length) return done('No decision is open on the Council Board right now.', { structuredContent: { decisions: [] } })
+  const text = picked.map((p, i) => queueLine(i + 1, p.view, p.r as never)).join('\n\n')
+    + `\n\nDraw each as a card with show_look (its id), most stakes first. His press saves his answer; never answer for him.`
+  return done(text, { structuredContent: { decisions: picked.map((p) => ({
+    id: p.view.id, title: p.view.title, ask: p.view.ask, recommended: p.view.recommended,
+    options: p.view.options.map((o) => o.v), stakes: (p.r as { stakes?: unknown }).stakes,
+    defaultOnTimeout: (p.r as { defaultOnTimeout?: string }).defaultOnTimeout, link: lookUrl(p.view.id),
+  })) } })
 }
 
 export async function answerLook(args: Record<string, unknown>): Promise<AppResult> {
