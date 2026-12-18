@@ -228,7 +228,7 @@ describe('the board MCP server', () => {
   it('post_ticket binds a validated inheritance manifest and its digest, and refuses a malformed one', async () => {
     tix.rows = []
     const manifest = [{ ref: 'records/cap-1', digest: 'c'.repeat(64), profile: 'record-json-v1', maxBytes: 2000, required: true, scope: ['box: agent worker'] }]
-    const args = { title: 'Inherit one', brief: 'Use the manifest.', ruling: 'Run the loop', source: 'thread cmsg_2', at: '2026-12-06T19:14:54Z', by: 'test', manifest, undertaking: 'Pavilion 002' }
+    const args = { title: 'Inherit one', brief: 'Use the manifest.', ruling: 'Run the loop', source: 'thread cmsg_2', at: '2026-12-06T19:14:54Z', by: 'test', goal: 'career-y1', manifest, undertaking: 'Pavilion 002' }
     const made = await call('post_ticket', args)
     expect(made.result?.isError).toBeFalsy()
     const basis = tix.rows[0].basis as Record<string, unknown>
@@ -242,7 +242,7 @@ describe('the board MCP server', () => {
 
   it('post_ticket makes a chat ticket, refuses a duplicate and a missing ruling, and steer_ticket holds it', async () => {
     tix.rows = []
-    const args = { title: 'Build battle tools', brief: 'Build put_content.', ruling: 'Yes, build both', source: 'thread cmsg_1', at: '2026-11-28T22:26:24Z', by: 'test' }
+    const args = { title: 'Build battle tools', brief: 'Build put_content.', ruling: 'Yes, build both', source: 'thread cmsg_1', at: '2026-11-28T22:26:24Z', by: 'test', goal: 'career-y1' }
     const made = payload(await call('post_ticket', args)) as { ticket: { id: string; lane: string; state: string } }
     expect(made.ticket).toMatchObject({ lane: 'claude', state: 'ready' })
     expect((tix.rows[0].basis as Record<string, unknown>)).toMatchObject({ basis: 'chat', ruling: 'Yes, build both', source: 'thread cmsg_1' })
@@ -261,7 +261,7 @@ describe('the board MCP server', () => {
 
   it('post_ticket honors a named lane and refuses an unknown one (never substitutes)', async () => {
     tix.rows = []
-    const args = { title: 'Fix routing', brief: 'Do it.', ruling: 'Yes', source: 'thread cmsg_2', at: '2026-12-08T01:00:00Z', by: 'test' }
+    const args = { title: 'Fix routing', brief: 'Do it.', ruling: 'Yes', source: 'thread cmsg_2', at: '2026-12-08T01:00:00Z', by: 'test', goal: 'career-y1' }
     const named = payload(await call('post_ticket', { ...args, lanes: ['claude'] })) as { ticket: { lane: string } }
     expect(named.ticket.lane).toBe('claude')
     const bad = await call('post_ticket', { ...args, title: 'Other', lanes: ['claud'] })
