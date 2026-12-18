@@ -8,6 +8,7 @@
  */
 
 import { inheritsOf, vibeulonsOf } from './charge'
+import { edgesOfAlignment } from './bar-alignment'
 
 export const NODE_TYPES = ['row', 'ticket', 'goal', 'record', 'pr', 'bar', 'quest', 'live', 'vibeulon', 'report', 'person'] as const
 export type NodeType = (typeof NODE_TYPES)[number]
@@ -112,9 +113,10 @@ export function edgesOfRow(docId: string, data: Record<string, unknown>): Edge[]
  */
 export function edgesOfTicket(id: string, basis: unknown, goal?: string, text: { brief?: string | null; result?: string | null } = {}): Edge[] {
   const from = `ticket:${id}`
-  const b = (basis ?? {}) as { rows?: unknown; draft?: { url?: unknown }; look?: unknown }
+  const b = (basis ?? {}) as { rows?: unknown; draft?: { url?: unknown }; parent?: unknown; look?: unknown }
   const out: Edge[] = list(b.rows).filter(r => !r.includes(':') || TYPED.test(r)).map(r => ({ from, to: nodeId(r), kind: 'answers' as const }))
   if (goal) out.push({ from, to: nodeId(goal, 'goal'), kind: 'serves' })
+  if (typeof b.parent === 'string' && b.parent.trim()) out.push({ from, to: nodeId(b.parent, 'ticket'), kind: 'parent' })
   const pr = typeof b.draft?.url === 'string' ? prNode(b.draft.url) : null
   if (pr) out.push({ from, to: pr, kind: 'built_by' })
   if (typeof b.look === 'string' && b.look.trim()) out.push({ from, to: nodeId(b.look), kind: 'shown_in' })
@@ -146,6 +148,8 @@ export function edgesOfRecord(docId: string, data: Record<string, unknown>): Edg
   }
   for (const id of inheritsOf(docId, data)) add(nodeId(id, 'record'), 'inherits')
   if (typeof data.campaign === 'string' && data.campaign.trim()) add(nodeId(data.campaign, 'record'), 'serves')
+  // A declared, validated alignment (src/lib/board/bar-alignment.ts): primary campaign serves, parent, secondary and evidence cite.
+  if (data.alignment && typeof data.alignment === 'object') for (const e of edgesOfAlignment(docId, data)) add(e.to, e.kind)
   for (const f of PROSE_FIELDS) for (const n of mentionsIn(data[f])) add(n, 'cites')
   if (Array.isArray(data.links)) {
     for (const l of data.links) {

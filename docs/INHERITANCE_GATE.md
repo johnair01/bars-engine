@@ -13,8 +13,14 @@ receive the pin through the existing dispatcher (`scripts/box/inherit_dispatch.p
 | `src/lib/work/inheritance-requirements.ts` | The compiled requirements. Profile `player-encounter-v1` holds six requirements, each compiled from a Council record and from one of the seven failures of `commons-wendell-gm-interview-specimen-001-author-failure`. |
 | `src/lib/work/inheritance-gate.ts` | `compileInheritance` pins every source at its body digest (`body-utf8-v1`). `checkInheritance` reads the produced bytes itself and answers four separate tiers. |
 | `src/lib/work/inheritance-boundary.ts` | Connects the gate to the MCP tools, with server readers. |
+| `src/lib/work/design-contract-schema.ts` | Reads the design contract's shape from the JSON Schema the Pydantic models generate (`backend/app/contracts/schema/design-contract.schema.json`). |
 
-The four tiers are kept apart in every receipt:
+Profiles `character-contract-v1`, `environment-contract-v1` and `ui-surface-contract-v1` (ticket
+`cmxt8xoj508i5kv9ny9pmh785`) govern tickets with `artifactType` `character`, `environment` or `ui-surface`. Each pins
+record `pydantic-design-contracts-wake-001` and holds one requirement, `<kind>-design-contract`, checked in the
+conformance tier. They govern no live game by name yet, so publication and looks are unchanged for now.
+
+The five tiers are kept apart in every receipt:
 
 1. **Source retrieval.** The receiver sends the sha256 of each body it read. A digest that differs from the pin is
    `mismatched`. A source that changed after pinning is `stale`, and one that is gone is `missing`. A receiver outside
@@ -25,7 +31,15 @@ The four tiers are kept apart in every receipt:
    must appear verbatim, or the result is `reinvented`.
 3. **Runtime behaviour.** The screenshots must exist in the picture store. Motion needs two distinct frames; identical
    frames are a T-pose, reported as `static`.
-4. **Author qualification.** The gate never grants this. A pass reads `admissible-awaiting-author`. Whatever only
+4. **Design-contract conformance.** The submission declares the design contract (the Pydantic model's JSON) and the
+   box's signed `conformance.json` from `scripts/box/conformance.py`. The contract must have the shape the generated
+   JSON Schema allows and the profile's entity kind (else `contract-invalid` or `wrong-entity`). The receipt must verify
+   with `BOX_RECEIPT_KEY`, be under seven days old and clear every measured rule (else `receipt-absent` or
+   `receipt-refused`). It must also measure the declared contract (else `contract-mismatch`). The shape check reads the
+   schema file; full validation stays in Python on the box. On the server this tier runs in **shadow mode** until
+   `CONTRACT_CONFORMANCE=enforce` is set: findings go to the receipt's `shadow` list and refuse nothing. Rollback is
+   unsetting the variable.
+5. **Author qualification.** The gate never grants this. A pass reads `admissible-awaiting-author`. Whatever only
    Wendell can judge is listed under `authorJudges`: no player-facing archetype choice, and an immersive interface rather
    than cards.
 
@@ -56,7 +70,8 @@ the work past publication or qualification.
 
 ## Evidence
 
-- Unit tests: `src/lib/work/__tests__/inheritance-gate.test.ts` and `inheritance-boundary.test.ts`. The negative
+- Unit tests: `src/lib/work/__tests__/inheritance-gate.test.ts`, `inheritance-boundary.test.ts` and
+  `inheritance-contracts.test.ts` (the two pilot contracts and a receipt signed by the box's own Python `sign()`). The negative
   fixture is the failed specimen byte for byte (shas 34fc2ffd…, a40c3078…, d0e93dbb…).
 - Live, read only: `scripts/inheritance-gate-live.ts` runs the same gate against the production store. `pin
   player-encounter` compiles from live records. `check wendell-gm-encounter-001 … live:<files>` refuses the specimen as
@@ -74,3 +89,16 @@ the work past publication or qualification.
   observation; nothing here touches `tools/foundry/box`.
 - **The dispatch resolver and `inherit_dispatch.py`** prove source retrieval for box workers. The gate adds binding,
   runtime and the publication and look boundaries. The pin's manifest digest equals `dispatch_resolver.manifest_digest`.
+
+## Design-contract shadow at claim, done, close and look
+
+Ticket `cmxt8xpb108i7kv9njq7vub8f`, in `src/lib/work/shadow.ts` beside the pipeline-discipline shadow it extends:
+
+- **Claim, done, close.** A character or place ticket, or one pinned to a `*-design-contract` requirement, gets
+  `basis.shadow.contract.{claim,done,close}`. The entry records whether it is pinned and what the conformance tier logged.
+- **Look.** A look row about a character or place names `contract: "<contract_id>@<sha>"`. Without one, `post_rows`
+  answers `contractShadow` and logs `[contract-shadow]`.
+- **Counts.** `GET /api/work/stats?shadow=7` reports `contract` and `contractWouldRefuse` per lane.
+- **Switch.** `CONTRACT_GATES=enforce` makes `close_ticket` and look rows refuse what the shadow would refuse; claim stays
+  record-only. `CONTRACT_CONFORMANCE=enforce` does the same for the conformance tier at completion. Rollback is unsetting
+  either variable.

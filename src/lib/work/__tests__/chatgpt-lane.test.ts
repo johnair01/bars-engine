@@ -89,7 +89,7 @@ function fakeDb(tickets: Row[], lanes: Row[] = []) {
 type ClaimOk = { ok: true; claim: { claimId: string; fencingToken: number; claimant: string } }
 const claimOf = (r: unknown): ClaimOk => r as ClaimOk
 
-type ContextOk = { ok: true; checkpoints: { summary: string }[]; contextDigest: string; withheld: number }
+type ContextOk = { ok: true; checkpoints: { summary: string }[]; contextDigest: string; withheld: number; filing: string }
 const contextOf = (r: unknown): ContextOk => r as ContextOk
 
 const ticket = (over: Row = {}): Row => ({
@@ -196,6 +196,14 @@ describe('Continuity', () => {
       'Recovered the Q03.1 fixture and read its ticket.',
     ])
     expect(inherited.contextDigest).toBe(contextDigest([...laneSession(tickets[0].basis)!.checkpoints]))
+  })
+
+  it('tells the lane to file evidence as a record, not a causes row', async () => {
+    const { db } = fakeDb([ticket()])
+    const inherited = contextOf(await inheritChatgptContext(db, { who: WHO, ticketId: 't1', env: ENV }))
+    expect(inherited.filing).toContain('post_board_docs')
+    expect(inherited.filing).toContain('records')
+    expect(inherited.filing).toContain('2026-12-21')
   })
 
   it('renews the lease and refuses renewal from a stale fence', async () => {
