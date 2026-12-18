@@ -5605,6 +5605,93 @@ model WorkLane {
   @@map("work_lanes")
 }
 
+/// One chat's game loop session. The chat receives a private key at work_begin; only its hash is stored.
+model WorkLoopSession {
+  id            String    @id @default(cuid())
+  actor         String
+  lane          String
+  /// shared-chat for council/lane tokens, oauth-chat for a signed-in player.
+  identityLevel String    @map("identity_level")
+  principal     String
+  principalRef  String?   @map("principal_ref")
+  playerId      String    @map("player_id")
+  secretHash    String    @unique @map("secret_hash")
+  ticketId      String?   @map("ticket_id")
+  claimId       String?   @map("claim_id")
+  leaseUntil    DateTime? @map("lease_until")
+  endReason     String?   @map("end_reason")
+  endedAt       DateTime? @map("ended_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  @@index([playerId])
+  @@index([lane, endedAt, leaseUntil])
+  @@map("work_loop_sessions")
+}
+
+/// A shared claim on one work ticket. fencingToken is the ticket attempt number at claim time.
+model WorkLoopClaim {
+  id           String    @id @default(cuid())
+  ticketId     String    @map("ticket_id")
+  sessionId    String    @map("session_id")
+  playerId     String    @map("player_id")
+  actor        String
+  lane         String
+  claimant     String
+  fencingToken Int       @map("fencing_token")
+  status       String    @default("active")
+  claimedAt    DateTime  @default(now()) @map("claimed_at")
+  leaseUntil   DateTime  @map("lease_until")
+  endedAt      DateTime? @map("ended_at")
+  endReason    String?   @map("end_reason")
+
+  @@index([ticketId, status])
+  @@index([sessionId, status])
+  @@index([lane, status, leaseUntil])
+  // Partial unique indexes one_active_per_session and one_active_per_ticket live in migration.sql.
+  @@map("work_loop_claims")
+}
+
+/// One basic move inside a claim. Wake Up, Open Up and Show Up are mandatory; Clean Up and Grow Up need an exemption.
+model WorkLoopMove {
+  id        String    @id @default(cuid())
+  claimId   String    @map("claim_id")
+  ticketId  String    @map("ticket_id")
+  move      String
+  ordinal   Int
+  /// open | done | skipped
+  status    String    @default("open")
+  exemption Json?
+  summary   String?
+  evidence  Json?
+  openedAt  DateTime  @default(now()) @map("opened_at")
+  closedAt  DateTime? @map("closed_at")
+
+  @@unique([claimId, move])
+  @@index([claimId, status])
+  @@map("work_loop_moves")
+}
+
+/// An append-only record of a loop action: begin, move, write or finish.
+model WorkLoopReceipt {
+  id             String   @id @default(cuid())
+  sessionId      String   @map("session_id")
+  claimId        String   @map("claim_id")
+  ticketId       String   @map("ticket_id")
+  moveId         String?  @map("move_id")
+  kind           String
+  tool           String
+  summary        String?
+  evidence       Json?
+  idempotencyKey String?  @map("idempotency_key")
+  payloadHash    String?  @map("payload_hash")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@unique([claimId, idempotencyKey])
+  @@index([ticketId, createdAt])
+  @@map("work_loop_receipts")
+}
+
 /// The Chronicler's story ladder (six-faces-council callsheet chronicler-ladder, Wendell 2026-11-15). A card is a
 /// BAR placed on one of six rungs; a link joins a higher rung's card to a lower one (several parents allowed,
 /// never upward: cl-parents-1 B, cl-loops-1 A); a flag is one question the Chronicler still owes him after an approval.
