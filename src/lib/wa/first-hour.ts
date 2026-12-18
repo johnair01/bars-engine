@@ -17,6 +17,7 @@ import { ELDER_QUEST_SOURCE, buildElderOffer } from './elder-quest'
 import { GUIDE_SOURCE } from './guide'
 import { LOOP_CAST, type CastNpc } from './loop-cast'
 import { WA_QUEST_SOURCE } from './quest-table'
+import type { OrientationStepId } from '../orientation/steps'
 
 export type FirstHourNodeId =
   | 'arrive'
@@ -48,6 +49,8 @@ export type FirstHourNode = {
   npc?: CastNpc
   /** The move family this stop practices (Wake Up, Clean Up, Grow Up, Show Up), so a player sees which move they made. */
   move?: MoveFamily
+  /** The orientation step this stop teaches, from the one list every door reads (src/lib/orientation/steps.ts). */
+  orientationStep?: OrientationStepId
   next: FirstHourNodeId[]
 }
 
@@ -70,6 +73,7 @@ export const FIRST_HOUR_NODES: FirstHourNode[] = [
     gets: 'Your first BAR, in your hand.',
     npc: LOOP_CAST.yun,
     move: 'Wake Up',
+    orientationStep: 'wake-up',
     next: ['light', 'reading'],
   },
   {
@@ -99,6 +103,7 @@ export const FIRST_HOUR_NODES: FirstHourNode[] = [
     how: 'Stand where the gold mark points and press Space to hear her offer.',
     npc: LOOP_CAST.elder,
     move: 'Clean Up',
+    orientationStep: 'clean-up',
     next: ['practice'],
   },
   {
@@ -121,6 +126,7 @@ export const FIRST_HOUR_NODES: FirstHourNode[] = [
     gets: 'A growing BAR, counted toward the Patreon campaign.',
     npc: LOOP_CAST.garden,
     move: 'Grow Up',
+    orientationStep: 'grow-up',
     next: ['board', 'givers'],
   },
   {
@@ -131,6 +137,7 @@ export const FIRST_HOUR_NODES: FirstHourNode[] = [
     how: 'Press Space at the board and pick a BAR in your hand. Gavarend Gaelith gives you today’s quest for it.',
     npc: LOOP_CAST.board,
     move: 'Show Up',
+    orientationStep: 'show-up',
     next: [],
   },
   {
