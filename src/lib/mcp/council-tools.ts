@@ -199,11 +199,17 @@ export const TOOLS = [
     title: 'Store a board picture',
     description: 'Store one picture under its sha256 and answer the link the board serves it at: '
       + '`https://bars-engine.vercel.app/board/stills/sha/<sha256>.<ext>`, which the seal accepts. One picture per call, '
-      + 'under 3 MB decoded, as png, jpeg, gif or webp.',
+      + 'under 3 MB decoded, as png, jpeg, gif or webp. With from, it copies a picture the store already holds.',
     inputSchema: {
       type: 'object',
       properties: {
         data: { type: 'string', description: 'The picture as base64, or as a data:image/...;base64 URI.' },
+        from: {
+          type: 'string',
+          description: 'Instead of data: a picture the store already holds (a foundry-image- ID, a stills URL or a sha256). '
+            + 'The server copies its bytes onto the stills path, hash checked, so they never pass through you. '
+            + 'Copy a private crop only when Wendell has ruled that it may be downloaded by exact link.',
+        },
         type: { type: 'string', description: 'image/png, image/jpeg, image/gif or image/webp; read from a data URI when absent.' },
         round: { type: 'string', description: 'The stills round it belongs to, e.g. `2026-11-12-farm-build-1`.' },
         maker: { type: 'string', description: 'The thread or lane that made it.' },
@@ -213,7 +219,7 @@ export const TOOLS = [
             + 'namespace instead of /board/stills.',
         },
       },
-      required: ['data'],
+      required: [],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
