@@ -11,7 +11,7 @@ import { lookCardHtml } from './card-html'
 import { lookUrl } from './link'
 import {
   BOARD_ORIGIN, LOOK_CARD_URI, answerBody, answerForm, elicitModes, inputResponses, lookView, moveFromForm, readState,
-  rowIsLook, savedLine, signState, type Answered, type LookRow, type LookView, type MoveInput,
+  rowIsLook, savedLine, signState, BASIC_MOVE_NAME, type Answered, type LookRow, type LookView, type MoveInput,
 } from './view'
 
 /**
@@ -57,6 +57,9 @@ export function readLookResource(uri: string) {
   return { contents: [{ uri, mimeType: LOOK_RESOURCE.mimeType, text: lookCardHtml(), _meta: LOOK_CARD_META }] }
 }
 
+/** The most cards a hand holds: a few cards dealt, not a list to parse (Wendell, 2026-12-13 and 2026-12-19). */
+export const DECK_MAX = 5
+
 const LOOK_ID = { type: 'string', description: 'The look row\'s id, e.g. `cd-dojo-doors-look-1`. Leave it out for the newest open look.' }
 
 export const LOOK_TOOLS = [
@@ -79,6 +82,17 @@ export const LOOK_TOOLS = [
       + 'its card in the chat. His press saves his answer as his ruling; a model never answers.',
     inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 10 } } },
     annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'deal_deck',
+    title: 'Deal him the deck',
+    description: 'Deal the open decisions from the Council Board beside the chat as a hand of cards (up to 5, most '
+      + 'stakes first): each card shows its picture, the basic move it is worked in (Wake Up, Open Up, Clean Up, Grow '
+      + 'Up or Show Up), and opens to the three moves. When Wendell presses a seal, the card saves his answer itself; '
+      + 'do not answer for him. In a client that draws no apps, the text lists the cards and their links.',
+    inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: DECK_MAX } } },
+    annotations: { readOnlyHint: true },
+    _meta: { ui: { resourceUri: LOOK_CARD_URI }, 'ui/resourceUri': LOOK_CARD_URI },
   },
   {
     name: 'answer_look',
@@ -196,26 +210,54 @@ export function queueLine(rank: number, v: LookView, r: { stakes?: { tickets: nu
  * structured data naming each id. The model then calls show_look with each id to draw its card; he presses a move and
  * the card saves it as his answer, the same questions document the board writes. Nothing here writes an answer.
  */
-export async function decisionQueue(args: Record<string, unknown>): Promise<AppResult> {
-  const n = Math.min(Math.max(Number(args.limit) || QUEUE_SIZE, 1), 10)
+type Picked = { view: LookView; r: { id: string; stakes?: unknown; defaultOnTimeout?: string; defaultWhy?: string } }
+
+/** The open decisions with options, most stakes first, as listOpen ranks them; answered ones are skipped. */
+async function openDecisions(n: number): Promise<Picked[]> {
   const open = await listOpen(50)
-  const picked: { view: LookView; r: (typeof open.questions)[number] }[] = []
+  const picked: Picked[] = []
   for (const q of open.questions) {
     if (picked.length >= n) break
     const row = await latestDoc('council', 'rows', q.id) as LookRow | null
     if (!row || row.kind !== 'questions') continue
     const view = lookView(q.id, row, await answeredOf(q.id))
     if (view.answered || !view.options.length) continue
-    picked.push({ view, r: q })
+    picked.push({ view, r: q as Picked['r'] })
   }
+  return picked
+}
+
+/**
+ * decision_queue: the top open decisions, ranked by what they unblock (stakes), as the words for the model and
+ * structured data naming each id. The model then calls show_look with each id to draw its card; he presses a move and
+ * the card saves it as his answer, the same questions document the board writes. Nothing here writes an answer.
+ */
+export async function decisionQueue(args: Record<string, unknown>): Promise<AppResult> {
+  const n = Math.min(Math.max(Number(args.limit) || QUEUE_SIZE, 1), 10)
+  const picked = await openDecisions(n)
   if (!picked.length) return done('No decision is open on the Council Board right now.', { structuredContent: { decisions: [] } })
   const text = picked.map((p, i) => queueLine(i + 1, p.view, p.r as never)).join('\n\n')
-    + `\n\nDraw each as a card with show_look (its id), most stakes first. His press saves his answer; never answer for him.`
+    + `\n\nDeal them as a hand with deal_deck, or draw one with show_look (its id). His press saves his answer; never answer for him.`
   return done(text, { structuredContent: { decisions: picked.map((p) => ({
-    id: p.view.id, title: p.view.title, ask: p.view.ask, recommended: p.view.recommended,
-    options: p.view.options.map((o) => o.v), stakes: (p.r as { stakes?: unknown }).stakes,
-    defaultOnTimeout: (p.r as { defaultOnTimeout?: string }).defaultOnTimeout, link: lookUrl(p.view.id),
+    id: p.view.id, title: p.view.title, ask: p.view.ask, recommended: p.view.recommended, basicMove: p.view.basicMove,
+    options: p.view.options.map((o) => o.v), stakes: p.r.stakes, defaultOnTimeout: p.r.defaultOnTimeout, link: lookUrl(p.view.id),
   })) } })
+}
+
+/** The hand as words, for the model and for a client that draws no app. Pure, for the tests. */
+export function deckText(cards: LookView[]): string {
+  return cards.map((v, i) => `${i + 1}. ${BASIC_MOVE_NAME[v.basicMove]}: ${v.title || v.ask} (${v.id})\n   ${lookUrl(v.id)}`).join('\n')
+    + '\n\nThe hand is drawn beside the chat. Wait for his press; each card saves its own answer.'
+}
+
+/** deal_deck: up to DECK_MAX open decisions as one hand of cards. Nothing here writes an answer. */
+export async function dealDeck(args: Record<string, unknown>): Promise<AppResult> {
+  const n = Math.min(Math.max(Number(args.limit) || DECK_MAX, 1), DECK_MAX)
+  const picked = await openDecisions(n)
+  if (!picked.length)
+    return done('No decision is open on the Council Board right now. The hand is empty.', { structuredContent: { deck: [] }, _meta: { ui: { resourceUri: LOOK_CARD_URI } } })
+  const deck = picked.map((p) => ({ ...p.view, link: lookUrl(p.view.id) }))
+  return done(deckText(deck), { structuredContent: { deck }, _meta: { ui: { resourceUri: LOOK_CARD_URI } } })
 }
 
 export async function answerLook(args: Record<string, unknown>): Promise<AppResult> {
