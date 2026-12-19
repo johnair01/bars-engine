@@ -134,6 +134,7 @@ export default defineConfig({
       'src/app/api/board/saves/__tests__/route-voice.test.ts',
       'src/lib/board/__tests__/character-rig.test.ts',
       'src/lib/board/__tests__/rows.test.ts',
+      'src/lib/board/__tests__/charges-from-rolls.test.ts',
       'src/lib/board/__tests__/stakes.test.ts',
       'src/lib/board/__tests__/ontology-seal.test.ts',
       'src/lib/board/__tests__/author.test.ts',
