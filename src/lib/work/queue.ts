@@ -145,7 +145,8 @@ export async function claimTicket(db: Db, lane: string, by: string, now = new Da
   // With an id, only that ticket may be taken (still ready, still in this lane); otherwise the lane's oldest.
   const rows = await db.$queryRaw<ClaimedTicket[]>`
     UPDATE "work_tickets" SET "state" = 'claimed', "claimed_by" = ${by}, "lease_until" = ${until},
-      "attempts" = "attempts" + 1, "updated_at" = ${now}
+      "attempts" = "attempts" + 1, "updated_at" = ${now},
+      "result" = CASE WHEN "result" LIKE 'admission-hold: no eligible lane;%' THEN NULL ELSE "result" END
     WHERE "id" = (
       SELECT "id" FROM "work_tickets" WHERE "lane" = ${lane} AND "state" = 'ready'
         AND (${id ?? null}::text IS NULL OR "id" = ${id ?? null}::text)
@@ -273,7 +274,9 @@ export async function steerTicket(db: Db, id: string, to: string, by: string, no
   // Calrunian receives work only when named alone (routeLane's solo rule), so a steer to it makes it the only lane.
   const data: Prisma.WorkTicketUpdateInput = to === 'hold'
     ? { state: 'held', claimedBy: null, leaseUntil: null, basis }
-    : { state: 'ready', lane: to, lanes: to === CALRUNIAN_LANE ? [to] : [to, ...t.lanes.filter(l => l !== to)], claimedBy: null, leaseUntil: null, basis }
+    : { state: 'ready', lane: to, lanes: to === CALRUNIAN_LANE ? [to] : [to, ...t.lanes.filter(l => l !== to)], claimedBy: null, leaseUntil: null, basis,
+        // A steer to a lit lane proves a lane can take it, so the admission-hold text no longer holds; any other result stays.
+        ...(t.result === NO_ELIGIBLE_LANE ? { result: null } : {}) }
   const ticket = await db.workTicket.update({ where: { id }, data })
   wakeClaudeAfter(db, ticket, `steered to ${to}`)
   return { ok: true as const, ticket }

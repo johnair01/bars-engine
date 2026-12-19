@@ -231,6 +231,7 @@ export default defineConfig({
       'src/lib/work/__tests__/loop-rules.test.ts',
       'src/lib/work/__tests__/loop.test.ts',
       'src/lib/work/__tests__/claim-cap.test.ts',
+      'src/lib/work/__tests__/stale-hold-result.test.ts',
       'src/lib/work/__tests__/stats.test.ts',
       'src/lib/work/__tests__/homeport.test.ts',
       'src/lib/work/__tests__/manifest.test.ts',
