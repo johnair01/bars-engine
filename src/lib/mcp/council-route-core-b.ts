@@ -589,6 +589,13 @@ export async function putLiveFiles(args: Record<string, unknown>): Promise<ToolR
     return { path: typeof f.path === 'string' ? f.path.trim() : '', ...(typeof f.text === 'string' ? { text: f.text } : {}) }
   }), args.inheritance as never)
   if (!gate.ok) return bad(gate.error)
+  // The voice gate (live/copy-gate.ts, voice-gate-coverage-1): a page whose player copy hits the scan is refused whole.
+  const { copyGate } = await import('@/lib/live/copy-gate')
+  const voice = copyGate(files.map((raw) => {
+    const f = (raw ?? {}) as Record<string, unknown>
+    return { path: typeof f.path === 'string' ? f.path.trim() : '', ...(typeof f.text === 'string' ? { text: f.text } : {}) }
+  }))
+  if (voice) return bad(voice)
   const published: PutResult[] = [], refused: string[] = []
   for (const raw of files) {
     const f = (raw ?? {}) as Record<string, unknown>
