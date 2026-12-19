@@ -2,16 +2,20 @@
  * Authorize endpoint of the MCP sign-in. GET checks the request, sends a signed-out visitor to /login (which returns
  * here), and shows one consent page to a signed-in bars-engine owner, admin or invited Council member. POST carries
  * the answer: the consent form holds a signed copy of the request bound to that player, so only the page they were
- * shown can approve it. Anyone without an invite (or admin/owner access) is refused. Admins and the owner choose
- * read and write (`council`) or read-only (`council:read`); invited members are always read-only, with the smaller
- * member read list.
+ * shown can approve it. Admins and the owner choose read and write (`council`) or read-only (`council:read`); invited
+ * members are always read-only, with the smaller member read list (an invite is an admin fast-track).
+ *
+ * A signed-in player with no invite is offered `player` and nothing else (NPG-3, Wendell 2026-12-18): it reaches
+ * whoami, create_custom_bar on their own account and log_move, and reading the board waits for orientation. Such a
+ * request that asks only for council or council:read is refused with invalid_scope; one that names `player` among
+ * other scopes is given `player`.
  */
 import { NextRequest, NextResponse } from 'next/server'
 import { getCurrentPlayer } from '@/lib/auth'
 import { resolveCouncilAccess } from '@/lib/council/access'
 import {
   createCode, grantsOffered, oauthConfigured, pkceChallengeValid, publicOrigin, readRequest, resolveClient, resourceUrl,
-  SCOPE, SCOPE_READ, signRequest, type AuthRequest,
+  playerGrantFor, SCOPE, SCOPE_PLAYER, SCOPE_READ, signRequest, type AuthRequest,
 } from '@/lib/mcp-oauth'
 
 export const runtime = 'nodejs'
@@ -64,7 +68,18 @@ export async function GET(req: NextRequest) {
     return NextResponse.redirect(login, 302)
   }
   const access = await resolveCouncilAccess(player.id)
-  if (!access) return noAccess(player.name)
+  if (!access) {
+    // No invite: a newcomer is offered the player grant alone.
+    if (!playerGrantFor(q.get('scope')))
+      return bounce(redirectUri, { error: 'invalid_scope', error_description: `a player without a Council invite may connect with scope ${SCOPE_PLAYER} only`, state })
+    const request: AuthRequest = { clientId: client.clientId, redirectUri, codeChallenge: challenge, state, resource, offered: 'player' }
+    return page(200, 'Connect to the Council Board',
+      `<h1>Let <code>${esc(client.name)}</code> play as you?</h1>`
+      + `<p>It will connect as <code>${esc(player.name)}</code> and return to <code>${esc(new URL(redirectUri).host)}</code>. `
+      + `It can make BARs in your own account and log your moves. Reading the whole board opens after orientation.</p>`
+      + `<form method="post" action="/api/mcp/oauth/authorize"><input type="hidden" name="request" value="${esc(signRequest(request, player.id))}">`
+      + `<button name="decision" value="approve_player">Connect as a player</button><button class="no" name="decision" value="deny">Cancel</button></form>`)
+  }
 
   // Invited members always get read-only. Admins and the owner choose; a request for council:read alone is read-only only.
   const mightWrite = access.kind !== 'member'
@@ -91,11 +106,17 @@ export async function POST(req: NextRequest) {
   const player = await getCurrentPlayer()
   if (!player) return page(403, 'Sign-in required', '<h1>Sign in first</h1>')
   const access = await resolveCouncilAccess(player.id)
-  if (!access) return noAccess(player.name)
   const form = await req.formData()
   const request = readRequest(String(form.get('request') ?? ''), player.id)
   if (!request) return page(400, 'Expired', '<h1>This page expired</h1><p>Start the connection again from your MCP client.</p>')
   const decision = form.get('decision')
+  // A player page is approved as `player` and never as more, whoever posts it.
+  if (request.offered === 'player') {
+    if (decision === 'approve_player')
+      return bounce(request.redirectUri, { code: createCode(request, player.id, SCOPE_PLAYER), state: request.state })
+    return bounce(request.redirectUri, { error: 'access_denied', state: request.state })
+  }
+  if (!access) return noAccess(player.name)
   // The read-only grant is always allowed; the full grant only when the page that was drawn offered it and the player may write.
   if (decision === 'approve_read')
     return bounce(request.redirectUri, { code: createCode(request, player.id, SCOPE_READ), state: request.state })
