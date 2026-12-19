@@ -20,6 +20,7 @@ export default defineConfig({
       'src/lib/mcp-oauth/__tests__/oauth.test.ts',
       'src/lib/mcp/__tests__/bar-query.test.ts',
       'src/lib/mcp/__tests__/agent-player.test.ts',
+      'src/lib/mcp/__tests__/work-gate.test.ts',
       'src/lib/orientation/__tests__/steps.test.ts',
       'src/lib/council/__tests__/access.test.ts',
       'src/lib/auth/__tests__/oauth-routes.test.ts',

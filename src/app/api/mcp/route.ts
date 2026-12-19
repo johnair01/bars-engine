@@ -94,6 +94,7 @@ import { LEDGER_MCP_TOOLS, callLedgerMcpTool } from '@/lib/mcp/ledger-tools'
 import { LOOP_TOOLS, callLoopMcpTool } from '@/lib/mcp/loop-tools'
 import { CUSTOM_BAR_MCP_TOOLS, callCustomBarMcpTool } from '@/lib/mcp/custom-bars'
 import { BAR_QUERY_TOOLS, BAR_QUERY_TOOL_NAMES, callBarQueryTool, type Deps as BarQueryDeps } from '@/lib/mcp/bar-query'
+import { workLoopGate } from '@/lib/mcp/work-gate'
 
 import {
   BOARD_DOC_COLLECTIONS,
@@ -597,6 +598,8 @@ export async function POST(req: NextRequest) {
         )
       if (isMember(who) && privateReferenceRefused(resolvedName, args))
         return rpcError(id, -32003, 'Private references and owner-only files are not available to invited members.', 403)
+      const gate = await workLoopGate({ name: resolvedName, args, db, actor: who.via === 'lane-token' ? `lane:${who.lane}` : who.via })
+      if (gate) return rpcResult(id, { content: gate.content, isError: gate.isError })
       const look = await lookTool(name, args, params)
       if (look) return rpcResult(id, look)
       const result = await callTool(name, args, who)
