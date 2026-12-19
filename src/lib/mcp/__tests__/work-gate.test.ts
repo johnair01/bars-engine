@@ -23,6 +23,39 @@ describe('the work loop gate setting and tool table', () => {
     expect(toolCategory('not_a_real_tool')).toEqual({ category: 'work', known: false })
   })
 
+  it('off passes a gated call silently with no loop and writes no record', async () => {
+    let logged = 0
+    const result = await workLoopGate({ name: 'put_content', args: {}, db: {}, env: {}, log: () => { logged += 1 } })
+    expect(result).toBeNull()
+    expect(logged).toBe(0)
+  })
+
+  it('passes a valid live loop with no record', async () => {
+    const lines: string[] = []
+    const result = await workLoopGate({
+      name: 'put_content',
+      args: { loop: { ticketId: 't1', claimId: 'c1', fencingToken: 2, moveId: 'm1', move: 'growUp' } },
+      db: {
+        workLoopClaim: { findUnique: async () => ({ id: 'c1', ticketId: 't1', sessionId: 's1', fencingToken: 2, status: 'active', leaseUntil: new Date(Date.now() + 600_000) }) },
+        workLoopMove: { findUnique: async () => ({ id: 'm1', claimId: 'c1', ticketId: 't1', move: 'growUp', status: 'open' }) },
+      },
+      env: { [WORK_LOOP_GATE_ENV]: 'log-only' }, log: (line) => lines.push(line),
+    })
+    expect(result).toBeNull()
+    expect(lines).toHaveLength(0)
+  })
+
+  it('treats an unknown tool as work and records it in log-only mode', async () => {
+    const lines: string[] = []
+    const result = await workLoopGate({
+      name: 'not_a_real_tool', args: {}, db: {},
+      env: { [WORK_LOOP_GATE_ENV]: 'log-only' }, log: (line) => lines.push(line),
+    })
+    expect(result).toBeNull()
+    expect(lineOf(lines)).toMatchObject({ tool: 'not_a_real_tool', category: 'work', unknownTool: true,
+      stage: 'loop_missing', missing: ['loop'], next: 'work_begin' })
+  })
+
   it('log-only records a missing loop and never blocks, even when the store throws', async () => {
     const lines: string[] = []
     const result = await workLoopGate({
