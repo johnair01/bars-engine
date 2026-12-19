@@ -51,7 +51,7 @@ export const TOOL_TABLE: Readonly<Record<string, ToolCategory>> = {
   query_custom_bars: 'read', read_answers: 'read', read_kit_file: 'read', read_live_file: 'read',
   read_picture: 'read', read_research_model: 'read', read_rows: 'read', read_sprite_part: 'read',
   read_ticket: 'read', resolve_asset: 'read', resolve_reference: 'read', search_bars: 'read',
-  search_research: 'read', shaman_intake: 'read', show_look: 'read', ticket_check: 'read', whoami: 'read',
+  search_research: 'read', shaman_intake: 'read', show_look: 'read', deal_deck: 'read', ticket_check: 'read', whoami: 'read',
   worker_health: 'read',
 
   // Loop control tools: open.
