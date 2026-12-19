@@ -7,7 +7,7 @@ from pydantic import ValidationError
 
 from app.contracts import (BudgetRule, ContractRef, DesignContract, DimensionRule, ImageRef, PaletteRule, SilhouetteRule,
                            StageLog, SurfaceBinding, Swatch, resolve)
-from app.contracts.pilots import HEAD_CONTRACT_001, MOUNTAIN_PASSAGE_HOMESTEAD, PILOTS
+from app.contracts.pilots import HEAD_CONTRACT_001, HEAD_CONTRACT_001_MPFB, MOUNTAIN_PASSAGE_HOMESTEAD, PILOTS
 from app.contracts.schema import DIR, MODELS, render
 from app.contracts.stages import EventAdapter
 
@@ -26,6 +26,16 @@ def test_pilot_numbers_come_from_pages():
     assert hp["plot"].bounds["width"] == (76, 76) and hp["slots"].bounds["player_height"] == (1.7, 1.7)
     seat = next(r for r in HEAD_CONTRACT_001.rules if r.key == "seat" and r.kind == "dimension")
     assert seat.bounds["v_depth"] == (60, 60) and seat.bounds["socket_under_collar"] == (0, 8)
+
+
+def test_head_contract_rig_names_are_real_joints():
+    """The box finds names, not planes: BoneRoot/NeckTwist01 on UAL bodies, Root/neck_01 on the MPFB body."""
+    rig = lambda c: next(r for r in c.rules if r.kind == "rig")
+    assert (rig(HEAD_CONTRACT_001).skeleton, rig(HEAD_CONTRACT_001).head_socket) == ("BoneRoot", "NeckTwist01")
+    assert (rig(HEAD_CONTRACT_001_MPFB).skeleton, rig(HEAD_CONTRACT_001_MPFB).head_socket) == ("Root", "neck_01")
+    assert HEAD_CONTRACT_001_MPFB.contract_id in PILOTS
+    # the socket plane stays a dimension rule
+    assert any(r.kind == "dimension" and "socket_under_chin" in r.bounds for r in HEAD_CONTRACT_001.rules)
 
 
 def test_resolve_is_deterministic():
