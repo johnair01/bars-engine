@@ -26,6 +26,7 @@ import { CAP_LIVE_MS, CHATGPT_LANE, CLAUDE_TEAM_LANE, LANES, LANE_WORKERS, isInt
   type InteractiveLane } from './lanes'
 import { claimTicket, HEARTBEAT_LANES, laneState, moveTicket, MAX_ATTEMPTS } from './queue'
 import { contractGaps, contractOf, type TicketContract } from './contract'
+import { needsOf, NEEDS_IMAGE, releaseDependents } from './concept-art'
 
 type Db = PrismaClient | Prisma.TransactionClient
 
@@ -418,12 +419,27 @@ export interface Evidence {
   commands?: { command: string; exit: number }[]
   summary?: string
   url?: string
+  /** For a ticket that needs an image model: the ids of the pictures it stored (put_picture sha256, or a foundry id). */
+  pictures?: string[]
 }
 
-/** The reasons a completion's evidence is not acceptable. Empty means valid. */
-export function evidenceGaps(e: Evidence): string[] {
+/** A picture id the store can hold: a sha256 from put_picture, or a foundry-image / foundry-file id. */
+export const PICTURE_ID = /^(?:[a-f0-9]{64}|foundry-(?:image|file)-[\w.-]{3,120})$/i
+
+/**
+ * The reasons a completion's evidence is not acceptable. Empty means valid. A ticket that needs an image model
+ * (`image: true`) is finished by its pictures, so it asks for a summary and picture ids and not for a commit; a code
+ * ticket still needs the revision and the commands.
+ */
+export function evidenceGaps(e: Evidence, image = false): string[] {
   const gaps: string[] = []
   if (!(e.summary ?? '').trim()) gaps.push('summary')
+  if (image) {
+    const p = Array.isArray(e.pictures) ? e.pictures : []
+    if (!p.length) gaps.push('pictures (the ids put_picture returned: a concept ticket is finished by its pictures)')
+    else if (p.some(x => typeof x !== 'string' || !PICTURE_ID.test(x))) gaps.push('pictures that are ids (a 64-character sha256 from put_picture, or a foundry-image id)')
+    return gaps
+  }
   const rev = (e.revision ?? '').trim()
   if (!/^[a-f0-9]{7,40}$/i.test(rev)) gaps.push('revision (7 to 40 hex characters)')
   const commands = Array.isArray(e.commands) ? e.commands : []
@@ -439,9 +455,20 @@ export function evidenceGaps(e: Evidence): string[] {
 
 export interface CompleteInput extends FenceInputBody {
   evidence: Evidence & { inheritance?: import('./inheritance-boundary').InheritanceEvidence }
+  /** Test seam: does the store hold this picture id? Defaults to the real store. */
+  pictureHeld?: (id: string) => Promise<boolean>
 }
 
-export interface CompleteView { ticketId: string; state: string; receipt: LaneReceipt; alreadyDone: boolean }
+/** True when the store holds the picture an id names: a sha256 by its bytes, a foundry id by its reference record. */
+async function pictureHeld(id: string): Promise<boolean> {
+  try {
+    if (/^[a-f0-9]{64}$/i.test(id)) return !!(await (await import('@/lib/board/picture-store')).readPictureBytes(id.toLowerCase()))
+    const { resolveReference } = await import('@/lib/board/reference-resolver')
+    return !!(await resolveReference(id))
+  } catch { return false }
+}
+
+export interface CompleteView { ticketId: string; state: string; receipt: LaneReceipt; alreadyDone: boolean; released?: { id: string; released: boolean }[] }
 
 /**
  * Finish the ticket with evidence. A repeat of the same completion answers the same receipt and writes nothing
@@ -462,8 +489,15 @@ export async function completeChatgptWork(db: Db, input: CompleteInput): Promise
   }
   const why = fence(t0, input, grant, now)
   if (why) return refused(why)
-  const gaps = evidenceGaps(input.evidence)
+  const image = needsOf(t0.basis).includes(NEEDS_IMAGE)
+  const gaps = evidenceGaps(input.evidence, image)
   if (gaps.length) return fail(400, 'invalid-evidence', `invalid-evidence: the completion lacks ${gaps.join(', ')}`)
+  // A picture id the store does not hold is not evidence. `held` is injectable so the lane can be tested without a store.
+  if (image) {
+    const missing: string[] = []
+    for (const id of input.evidence.pictures ?? []) if (!(await (input.pictureHeld ?? pictureHeld)(id))) missing.push(id)
+    if (missing.length) return fail(400, 'invalid-evidence', `invalid-evidence: the store holds no picture ${missing.join(', ')}; put_picture first`)
+  }
   // A ticket that pins inheritance finishes only through the gate (inheritance-boundary.ts); its receipt keeps the four
   // tiers apart and rides on the ticket so close_ticket and the board can read it.
   let inheritance: unknown = null
@@ -488,7 +522,9 @@ export async function completeChatgptWork(db: Db, input: CompleteInput): Promise
   let basis = withSession(moved.ticket.basis, next)
   if (inheritance) basis = { ...(basis as object), inheritance: { ...((basis as { inheritance?: object }).inheritance ?? {}), receipt: inheritance } } as typeof basis
   const updated = await db.workTicket.update({ where: { id: t0.id }, data: { basis } })
-  return { ok: true, ticketId: t0.id, state: updated.state, receipt, alreadyDone: false }
+  // A finished concept ticket hands its pictures to the builds waiting on it.
+  const released = image ? await releaseDependents(db, t0.id, input.evidence.pictures ?? [], input.evidence.summary, now) : []
+  return { ok: true, ticketId: t0.id, state: updated.state, receipt, alreadyDone: false, ...(released.length ? { released } : {}) }
 }
 
 export interface InheritedContext {
