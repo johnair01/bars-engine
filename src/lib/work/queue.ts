@@ -1,5 +1,5 @@
 import type { Prisma, PrismaClient } from '@prisma/client'
-import { DRY_MS, firstLitLane, isLane, LANES, LANE_WORKERS, CAP_LIVE_MS, isInteractiveLane, FREEBB_LANE, CALRUNIAN_LANE, leaseMs, MAX_DRY_MS, routeLane, ticketKind, kindBars } from './lanes'
+import { DRY_MS, firstLitLane, isLane, LANES, LANE_WORKERS, CAP_LIVE_MS, isInteractiveLane, FREEBB_LANE, CALRUNIAN_LANE, CHATGPT_LANE, leaseMs, MAX_DRY_MS, routeLane, ticketKind, kindBars } from './lanes'
 import type { TicketDraft } from './ticket'
 import { writeTicketEdges } from '@/lib/board/edges-write'
 import { CONTRACT_LANES, contractOf, laneTakes, lanesForContract } from './contract'
