@@ -15,7 +15,8 @@ import { EXT_APPS_BUNDLE } from './ext-apps-bundle.generated'
  *
  * deal_deck hands the same page a deck (structuredContent.deck): a hand of up to five cards face up, each badged with
  * the basic move it is worked in (Wendell, 2026-12-19). Tap one to inspect it as the card above, press a seal to commit,
- * then Next card or Back to the hand (Living Hand BAR 01: browse, inspect, commit, return, each kept apart).
+ * then Next card or Back to the hand (Living Hand BAR 01: browse, inspect, commit, return, each kept apart). Where
+ * the host offers it, inspecting a card asks for fullscreen and the hand returns to inline (MCP Apps display modes).
  *
  * The page gets the look from show_look's structuredContent (ontoolresult) and saves a press with answer_look
  * (callServerTool). It reaches no network itself: the host proxies the tool calls, and the CSP lets it load only the
@@ -262,7 +263,7 @@ root.addEventListener('click', async e => {
   const t = e.target.closest('button'); if (!t) return;
   const d = t.dataset;
   if (deck && d.pick !== undefined) { const i = Number(d.pick); return openCard(i); }
-  if (deck && d.hand !== undefined) { look = null; at = -1; open = ''; say = ''; return render(); }
+  if (deck && d.hand !== undefined) { look = null; at = -1; open = ''; say = ''; mode('inline'); return render(); }
   if (deck && d.next !== undefined) { const j = nextOpen(); if (j >= 0) return openCard(j); return; }
   if (!look) return;
   if (d.move === 'claude_takes_it') return press('claude_takes_it');
@@ -290,8 +291,12 @@ root.addEventListener('click', async e => {
 root.addEventListener('input', e => { if (e.target.matches('textarea[data-note]')) pick.note = e.target.value; });
 document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (open) { open = ''; say = ''; render(); } else if (deck && look) { look = null; at = -1; say = ''; render(); } });
 
+let modes = [];
+function mode(m){ if (!app || !modes.includes(m)) return; try { app.requestDisplayMode({mode: m}).catch(() => {}); } catch (e) {} }
+
 function openCard(i){
   const v = deck && deck[i]; if (!v) return;
+  mode('fullscreen');
   at = i; look = v; open = ''; say = ''; bad = false; fresh = true; pick = {choice: '', choices: [], note: '', stall: '', keep: []};
   sent = done[v.id] ? {line: done[v.id], note: ''} : null;
   render();
@@ -311,12 +316,12 @@ function take(sc){
 
 render();
 if (!App) { say = 'The card could not start: its client did not load.'; render(); return; }
-app = new App({name: 'Council Board look card', version: '1.0.0'}, {}, {autoResize: true});
+app = new App({name: 'Council Board look card', version: '1.0.0'}, {availableDisplayModes: ['inline', 'fullscreen']}, {autoResize: true});
 app.ontoolresult = p => {
   if (!take(p && p.structuredContent)) { const t = ((p && p.content) || []).map(c => c.text || '').join(' '); look = null; say = t || 'No look came back.'; render(); }
 };
-app.onhostcontextchanged = c => { try { if (c && c.styles && c.styles.css && c.styles.css.fonts) applyHostFonts(c.styles.css.fonts); } catch (e) {} };
-app.connect().catch(e => { say = 'The card could not reach Claude (' + (e && e.message || 'no answer') + ').'; render(); });
+app.onhostcontextchanged = c => { try { if (c && Array.isArray(c.availableDisplayModes)) modes = c.availableDisplayModes; if (c && c.styles && c.styles.css && c.styles.css.fonts) applyHostFonts(c.styles.css.fonts); } catch (e) {} };
+app.connect().then(() => { try { const c = app.getHostContext && app.getHostContext(); if (c && Array.isArray(c.availableDisplayModes)) modes = c.availableDisplayModes; } catch (e) {} }).catch(e => { say = 'The card could not reach Claude (' + (e && e.message || 'no answer') + ').'; render(); });
 // A preview outside Claude: ?demo=<json> draws a card with no host, so a look can be checked in a plain browser.
 try { const q = new URLSearchParams(location.search).get('demo'); if (q) take(JSON.parse(q)); } catch (e) {}
 window.__lookCard = {take, state: () => ({look, open, pick, sent, say, deck, at, done})};
