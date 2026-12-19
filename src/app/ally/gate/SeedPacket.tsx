@@ -7,6 +7,41 @@ import { OWN_SEED, SEEDS, SOIL, WEATHER_HELPER } from '@/lib/founder-gate/conten
 import { EMPTY_PACKET, firstBelief, packetLabels, waterOptions, type Packet, type PacketKey } from '@/lib/founder-gate/seed-packet'
 import { GOLD, INK, LINE, MUTED, btn, primary } from './ui'
 
+type SayState = { kind: 'idle' } | { kind: 'busy' } | { kind: 'ok'; crop: string } | { kind: 'again' } | { kind: 'why'; why: string }
+
+/** "I did the act": one line, one button, on the back of the seed card. Calls POST /api/founder/say-it (H-say-it). */
+function SayItTap({ seed }: { seed: string }) {
+  const [line, setLine] = useState('')
+  const [st, setSt] = useState<SayState>({ kind: 'idle' })
+  const send = async () => {
+    if (st.kind === 'busy') return
+    setSt({ kind: 'busy' })
+    try {
+      const res = await fetch('/api/founder/say-it', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ seed, line }) })
+      const r = (await res.json().catch(() => ({}))) as { ok?: boolean; again?: boolean; why?: string; error?: string; crop?: { family: string } }
+      if (r.ok && r.again) setSt({ kind: 'again' })
+      else if (r.ok) setSt({ kind: 'ok', crop: r.crop ? (CROP_FAMILY[r.crop.family as keyof typeof CROP_FAMILY]?.name ?? 'a new crop') : 'a new crop' })
+      else setSt({ kind: 'why', why: r.why ?? r.error ?? 'Say it again in a moment.' })
+    } catch {
+      setSt({ kind: 'why', why: 'Say it again in a moment.' })
+    }
+  }
+  return (
+    <div style={{ display: 'grid', gap: 8 }} onClick={(e) => e.stopPropagation()}>
+      <label style={{ display: 'grid', gap: 4 }}>
+        <span style={{ color: MUTED, fontSize: '.85rem' }}>Did you do this one? Say it in one line.</span>
+        <input value={line} maxLength={140} onChange={(e) => { setLine(e.target.value); if (st.kind !== 'busy') setSt({ kind: 'idle' }) }} style={{ fontSize: '1rem', padding: 10, borderRadius: 10, border: `1px solid ${LINE}`, background: '#fbf5e6', color: '#2a2630' }} />
+      </label>
+      <button type="button" style={{ ...primary, minHeight: 44, opacity: line.trim() ? 1 : 0.6 }} disabled={!line.trim() || st.kind === 'busy'} onClick={send}>{st.kind === 'busy' ? 'Planting…' : 'I did the act'}</button>
+      <div role="status" style={{ color: st.kind === 'why' ? '#f0b2a0' : GOLD, fontSize: '.9rem', minHeight: 20 }}>
+        {st.kind === 'ok' && `Your second crop is in: ${st.crop}.`}
+        {st.kind === 'again' && 'You already said this one. Your crop is growing.'}
+        {st.kind === 'why' && st.why}
+      </div>
+    </div>
+  )
+}
+
 const KEYS: PacketKey[] = ['q1', 'q2', 'q3', 'q4', 'q5', 'q6']
 /** One scene frame per side: a real farm still shows above, the question and its choices sit in a bottom sheet. */
 const FRAME_IMG: Record<PacketKey, { img: string; pos: string }> = {
@@ -145,6 +180,7 @@ export function SeedPacket({ done }: { done: (p: Packet) => void }) {
                     <span style={{ color: MUTED, fontSize: '.8rem' }}>{flip ? 'Tap to turn back' : 'Tap to turn it over'}</span>
                   </span>
                 </button>
+                {flip && <SayItTap seed={s.domain} />}
                 <button type="button" style={{ ...btn, background: 'transparent', color: MUTED, borderColor: LINE, minHeight: 40 }} onClick={() => { set({ seed: null }); setFlip(false) }}>Choose another seed</button>
               </div>
             )
