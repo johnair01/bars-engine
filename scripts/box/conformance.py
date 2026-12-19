@@ -97,16 +97,71 @@ def _worlds(doc):
     return out
 
 
-def _ibm(doc, bin_, skin):
+# EXT_meshopt_compression, ATTRIBUTES mode (codec v0): a small decoder so the first inverse bind matrix of a compressed
+# skinned body can be read without gltfpack. Cheaper than shelling out: nothing to install on the box, and the same
+# standard-library-only script keeps working. Only the no-filter case is handled; anything else raises ValueError.
+def meshopt_attributes(buf, count, stride):
+    if not buf or buf[0] != 0xA0 or len(buf) < 1 + stride:
+        raise ValueError("not a meshopt v0 attribute buffer")
+    block = min((8192 // stride) & ~15, 256)
+    tail = buf[len(buf) - stride:]
+    pos, out, last = 1, bytearray(count * stride), bytearray(tail)
+    for start in range(0, count, block):
+        n = min(block, count - start)
+        groups = (n + 15) // 16
+        hdr = (groups + 3) // 4
+        for k in range(stride):
+            h, pos = buf[pos: pos + hdr], pos + hdr
+            prev, col = last[k], []
+            for g in range(groups):
+                mode = (h[g // 4] >> ((g % 4) * 2)) & 3
+                bits = (0, 2, 4, 8)[mode]
+                vals = [0] * 16
+                if bits:
+                    size = 16 * bits // 8
+                    pk, pos = buf[pos: pos + size], pos + size
+                    per = 8 // bits
+                    esc = (1 << bits) - 1
+                    for i in range(16):
+                        v = (pk[i // per] >> (8 - bits - (i % per) * bits)) & esc
+                        if bits < 8 and v == esc:
+                            v, pos = buf[pos], pos + 1
+                        vals[i] = v
+                for i in range(16):
+                    v = vals[i]
+                    prev = (prev + ((v >> 1) ^ -(v & 1))) & 255
+                    col.append(prev)
+            for i in range(n):
+                out[(start + i) * stride + k] = col[i]
+            last[k] = col[n - 1]
+        last = bytearray(out[(start + n - 1) * stride: (start + n) * stride])
+    return bytes(out)
+
+
+def _ibm(doc, bin_, skin, bufs=None):
     """The first inverse bind matrix as a 4x4 (row-major), or None when it is absent or in a compressed buffer view."""
     if "inverseBindMatrices" not in skin or not bin_:
         return None
     a = doc["accessors"][skin["inverseBindMatrices"]]
     bv = doc.get("bufferViews", [])[a.get("bufferView", -1)] if "bufferView" in a else None
-    if bv is None or bv.get("extensions") or a.get("componentType") != 5126:
+    if bv is None or a.get("componentType") != 5126:
         return None
-    off = bv.get("byteOffset", 0) + a.get("byteOffset", 0)
-    m = struct.unpack_from("<16f", bin_, off)
+    mo = (bv.get("extensions") or {}).get("EXT_meshopt_compression")
+    if mo:
+        if mo.get("mode", "ATTRIBUTES") != "ATTRIBUTES" or mo.get("filter", "NONE") != "NONE" or mo.get("buffer", 0) != 0:
+            return None
+        o = mo.get("byteOffset", 0)
+        try:
+            dec = meshopt_attributes(bin_[o: o + mo["byteLength"]], mo["count"], mo["byteStride"])
+        except (ValueError, IndexError):
+            return None
+        m = struct.unpack_from("<16f", dec, a.get("byteOffset", 0))
+        if abs(m[3]) + abs(m[7]) + abs(m[11]) > 1e-3 or abs(m[15] - 1) > 1e-3:
+            return None  # not a matrix: the decode is wrong, so do not guess
+    elif bv.get("extensions"):
+        return None
+    else:
+        m = struct.unpack_from("<16f", bin_, bv.get("byteOffset", 0) + a.get("byteOffset", 0))
     return [[m[c * 4 + r] for c in range(4)] for r in range(4)]
 
 
