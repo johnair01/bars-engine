@@ -105,8 +105,25 @@ describe('the look card (MCP Apps)', () => {
     })
     expect(r.structuredContent.options[0]).toEqual({ v: 'A', label: 'Yes, the doors work', detail: 'The doors stand.', recommended: true })
     expect(r.content[0].text).toContain('Picture: https://bars-engine.vercel.app/board/stills/')
-    const notLook = await result(await rpc('tools/call', { name: 'show_look', arguments: { id: 'mr-numbers' } }))
-    expect(notLook.isError).toBe(true)
+    // A question without a picture draws as a card by id (decision_queue relies on it); a non-question row is refused.
+    const plain = await result(await rpc('tools/call', { name: 'show_look', arguments: { id: 'mr-numbers' } }))
+    expect(plain.isError).toBe(false)
+    expect(plain.structuredContent).toMatchObject({ id: 'mr-numbers', still: '' })
+    docs.set('rows/a-battle', { kind: 'battles' })
+    const notQuestion = await result(await rpc('tools/call', { name: 'show_look', arguments: { id: 'a-battle' } }))
+    expect(notQuestion.isError).toBe(true)
+  })
+
+  it('decision_queue names the open decisions with what they unblock and the timeout default, and writes nothing', async () => {
+    const r = await result(await rpc('tools/call', { name: 'decision_queue', arguments: {} }))
+    expect(r.isError).toBe(false)
+    expect(r.structuredContent.decisions.map((d: { id: string }) => d.id)).toEqual(['mr-numbers', 'cd-dojo-doors-look-1'])
+    expect(r.content[0].text).toContain('If he does not answer')
+    expect(r.content[0].text).toContain('show_look')
+    expect(saves.rows).toHaveLength(0)
+    docs.set('questions/mr-numbers', { choice: 'A' })
+    const after = await result(await rpc('tools/call', { name: 'decision_queue', arguments: {} }))
+    expect(after.structuredContent.decisions.map((d: { id: string }) => d.id)).toEqual(['cd-dojo-doors-look-1'])
   })
 
   it('answer_look saves Claude Takes It as the board does, then makes the ticket and wakes the pickup', async () => {

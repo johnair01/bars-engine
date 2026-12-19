@@ -1,11 +1,13 @@
 import type { Prisma, PrismaClient } from '@prisma/client'
-import { DRY_MS, firstLitLane, isLane, LANES, LANE_WORKERS, CAP_LIVE_MS, isInteractiveLane, FREEBB_LANE, CALRUNIAN_LANE, leaseMs, MAX_DRY_MS, routeLane, ticketKind, kindBars } from './lanes'
+import { DRY_MS, firstLitLane, isLane, LANES, LANE_WORKERS, CAP_LIVE_MS, isInteractiveLane, FREEBB_LANE, CALRUNIAN_LANE, CHATGPT_LANE, leaseMs, MAX_DRY_MS, routeLane, ticketKind, kindBars } from './lanes'
 import type { TicketDraft } from './ticket'
 import { writeTicketEdges } from '@/lib/board/edges-write'
 import { CONTRACT_LANES, contractOf, laneTakes, lanesForContract } from './contract'
 import { fileStall } from './stall'
 import { EXECUTION_LANE, quarantineExpiredExecutions } from './execution-fence'
 import { wakeClaudeAfter } from './claude-wake'
+import { advanceQuest, breakdownTicket, classifyBounce } from './bounce'
+import { AUDIO_LANES, conceptGate, IMAGE_LANES, isAudioLane, isImageLane, needsAudio, needsImage, needsOf, NEEDS_AUDIO, NEEDS_IMAGE, NO_AUDIO_LANE, releaseDependents, splitForConcept } from './concept-art'
 import { continueAfterReceipt } from './continuation'
 
 type Db = PrismaClient | Prisma.TransactionClient
@@ -60,6 +62,20 @@ export async function pushTicket(db: Db, t: TicketDraft) {
   if (t.lanes.some(l => String(l) === EXECUTION_LANE)) throw new Error('Use execution-specific submission')
   const dry = await dryLanes(db)
   const lit = new Set(LANES.filter(l => !dry.has(l)))
+  // A ticket whose work is a drawing starts only in a lane that has an image model, whatever lane the poster named
+  // (concept-art.ts). The named lane is kept on the basis so the move is visible, never silent.
+  if (needsImage(t.title, t.brief, t.basis) && !t.lanes.every(isImageLane)) {
+    t = { ...t, lanes: [IMAGE_LANES[0]] as typeof t.lanes, explicitLanes: true,
+      basis: { ...t.basis, needs: [NEEDS_IMAGE], routedToImageLane: { from: t.lanes, at: new Date().toISOString() } } as never }
+  } else if (needsImage(t.title, t.brief, t.basis) && needsOf(t.basis).length === 0) {
+    t = { ...t, basis: { ...t.basis, needs: [NEEDS_IMAGE] } as never }
+  }
+  // A ticket that makes sound goes to an audio lane; with none named it rests held with the reason (concept-art.ts).
+  let noAudio = false
+  if (needsAudio(t.title, t.basis)) {
+    if (AUDIO_LANES.length) t = { ...t, lanes: [AUDIO_LANES[0]] as typeof t.lanes, explicitLanes: true, basis: { ...t.basis, needs: [NEEDS_AUDIO] } as never }
+    else { noAudio = true; t = { ...t, state: 'held', basis: { ...t.basis, needs: [NEEDS_AUDIO] } as never } }
+  }
   const kind = ticketKind(t.title, t.brief, t.basis?.rows ?? [])
   // Picture builds and design questions never enter DeepAI (it timed out on 43 of 48, 2026-11-21); the stored order drops it.
   const order = kindBars(kind).length ? (t.lanes.filter(l => !kindBars(kind).includes(l)).length ? t.lanes.filter(l => !kindBars(kind).includes(l)) : ['claude' as const]) : t.lanes
@@ -76,7 +92,7 @@ export async function pushTicket(db: Db, t: TicketDraft) {
   if (existing) return { ticket: existing, created: false, admission: null }
   const ticket = await db.workTicket.create({
     data: { sourceKey: t.sourceKey, title: t.title, brief: t.brief, basis: t.basis as object, lanes: t.lanes, lane: resting,
-      ...(admitted ? (t.state === 'held' ? { state: 'held' } : {}) : { state: 'held', result: NO_ELIGIBLE_LANE }) },
+      ...(noAudio ? { state: 'held', result: NO_AUDIO_LANE } : admitted ? (t.state === 'held' ? { state: 'held' } : {}) : { state: 'held', result: NO_ELIGIBLE_LANE }) },
   })
   await writeTicketEdges(db, ticket)
   wakeClaudeAfter(db, ticket, `filed: ${t.sourceKey}`)
@@ -135,6 +151,7 @@ export async function claimTicket(db: Db, lane: string, by: string, now = new Da
   if (lane === EXECUTION_LANE) throw new Error('Use execution-specific claim')
   await returnLapsed(db, now)
   await rehomeIncomplete(db, lane)
+  await rehomeImageNeeds(db, lane)
   // A lane holds at most LANE_WORKERS live claims; the settle pass claims only to close, so it is not counted out.
   if (by !== 'settle') {
     const live = await db.workTicket.count({ where: { lane, state: 'claimed', leaseUntil: { gte: now },
@@ -149,6 +166,13 @@ export async function claimTicket(db: Db, lane: string, by: string, now = new Da
     WHERE "id" = (
       SELECT "id" FROM "work_tickets" WHERE "lane" = ${lane} AND "state" = 'ready'
         AND (${id ?? null}::text IS NULL OR "id" = ${id ?? null}::text)
+        -- A ticket that needs an image model starts only in a lane that has one (concept-art.ts).
+        AND (${isImageLane(lane)}::boolean OR NOT COALESCE(jsonb_exists("basis"->'needs', ${NEEDS_IMAGE}), false))
+        AND (${isAudioLane(lane)}::boolean OR NOT COALESCE(jsonb_exists("basis"->'needs', ${NEEDS_AUDIO}), false))
+        -- A build split from a concept ticket starts only once the concept has pictures on it.
+        AND (("basis"->>'conceptRequired') IS DISTINCT FROM 'true'
+          OR COALESCE(jsonb_array_length(CASE WHEN jsonb_typeof("basis"#>'{concept,pictures}') = 'array'
+            THEN "basis"#>'{concept,pictures}' ELSE '[]'::jsonb END), 0) > 0)
       ORDER BY "created_at" ASC LIMIT 1 FOR UPDATE SKIP LOCKED)
     RETURNING "id", "title", "brief", "basis", "lanes", "lane", "claimed_by" AS "claimedBy",
       "lease_until" AS "leaseUntil", "attempts"`
@@ -178,6 +202,26 @@ export async function rehomeIncomplete(db: Db, lane: string): Promise<number> {
   return moved
 }
 
+/**
+ * Move ready tickets that need an image model out of a lane that has none, into the first image lane, before that lane
+ * claims. A ticket is flagged by its `needs` tag or, for tickets filed before the tag existed, by its title's own words
+ * (concept-art.ts). The claim's SQL refuses a tagged ticket in the wrong lane too; this is what makes the move happen
+ * without anyone steering, so a concept ticket posted to claude is in the image lane at the next claim.
+ */
+export async function rehomeImageNeeds(db: Db, lane: string): Promise<number> {
+  if (isImageLane(lane) || lane === EXECUTION_LANE) return 0
+  const ready = await db.workTicket.findMany({ where: { lane, state: 'ready' }, select: { id: true, title: true, brief: true, basis: true, lanes: true }, take: 200 })
+  let moved = 0
+  for (const t of ready) {
+    if (!needsImage(t.title, t.brief, t.basis)) continue
+    const to = IMAGE_LANES[0]
+    await db.workTicket.update({ where: { id: t.id }, data: { lane: to, lanes: [to],
+      basis: { ...((t.basis ?? {}) as object), needs: [NEEDS_IMAGE], routedToImageLane: { from: t.lanes, at: new Date().toISOString() } } as Prisma.InputJsonValue } })
+    moved++
+  }
+  return moved
+}
+
 type Move = 'heartbeat' | 'done' | 'release' | 'failed'
 
 /** Lift a hold: a held ticket goes back to ready, in the lane it rests in. Any other state is left alone. */
@@ -186,6 +230,8 @@ export async function unholdTicket(db: Db, id: string) {
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.state !== 'held') return { ok: false as const, status: 409, error: `The ticket is ${t.state}, not held` }
+  const gate = conceptGate(t.basis)
+  if (gate) return { ok: false as const, status: 409, error: gate }
   // A hold lifts only into a lit lane: readying a ticket in a dark lane put it back where no claim could reach it
   // (dispatch-admission-root-cause-001 names this bypass beside pushTicket).
   if ((await dryLanes(db)).has(t.lane))
@@ -201,7 +247,7 @@ export async function unholdTicket(db: Db, id: string) {
  * the queue for good. Council only. Needs a result (a pull request link, or one line saying no code was needed); a
  * pull request link is kept as `basis.draft`, as `done` does. A ticket already done is left alone.
  */
-export async function closeTicket(db: Db, id: string, result: string, by: string, now = new Date()) {
+export async function closeTicket(db: Db, id: string, result: string, by: string, now = new Date(), pictures: string[] = []) {
   if (!result.trim()) return { ok: false as const, status: 400, error: 'close needs a result: the pull request link, or one line saying no code was needed' }
   const t = await db.workTicket.findUnique({ where: { id } })
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
@@ -223,10 +269,13 @@ export async function closeTicket(db: Db, id: string, result: string, by: string
   const ticket = await db.workTicket.update({ where: { id }, data: {
     state: 'done', result, doneAt: now, leaseUntil: null, basis: basis as Prisma.InputJsonValue } })
   await writeTicketEdges(db, ticket)
+  // A concept ticket the council closes with the picture ids releases the builds waiting on it.
+  const released = pictures.length ? await releaseDependents(db, id, pictures, result, now) : []
+  await advanceQuest(db, ticket, now)
   await continueAfterReceipt(db, ticket)
   const { recordCloseShadow } = await import('./shadow')
   await recordCloseShadow(db, ticket, now)
-  return { ok: true as const, ticket }
+  return { ok: true as const, ticket, released }
 }
 
 /**
@@ -260,20 +309,50 @@ export async function retryTicket(db: Db, id: string, aar: string, by: string, n
  * by altitude, his A + C on fleet-altitude-look-1 (2026-11-13). Both the harbour page and the MCP tool come here.
  */
 export async function steerTicket(db: Db, id: string, to: string, by: string, now = new Date()) {
-  if (to !== 'hold' && !isLane(to)) return { ok: false as const, status: 400, error: `to must be hold or one of ${LANES.join(', ')}` }
+  const dryAtSteer = await dryLanes(db, now)
+  if (!['hold', 'split', 'breakdown', 'unbounce'].includes(to) && !isLane(to)) return { ok: false as const, status: 400, error: `to must be hold, split, breakdown, unbounce or one of ${LANES.join(', ')}` }
   const t = await db.workTicket.findUnique({ where: { id } })
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.state !== 'ready' && t.state !== 'held') return { ok: false as const, status: 409, error: `The ticket is ${t.state}; only a ready or held ticket can be steered` }
+  // `unbounce` reads why the ticket bounced and makes the move that reason calls for (bounce.ts): a split behind a concept
+  // ticket, a steer to the box lane, or a breakdown into five quests. A wait, a step only he can take, or a stale ticket
+  // is reported and left held, since nothing a lane does fixes those.
+  if (to === 'unbounce') {
+    const b = classifyBounce(t.result)
+    if (b.move === 'split') return steerTicket(db, id, 'split', by, now)
+    if (b.move === 'steer' && b.lane) return steerTicket(db, id, b.lane, by, now)
+    if (b.move === 'breakdown') return steerTicket(db, id, 'breakdown', by, now)
+    return { ok: true as const, ticket: t, bounce: b }
+  }
+  if (to === 'breakdown') {
+    const r = await breakdownTicket(db, id, { by, now })
+    if (!r.ok) return r
+    const ticket = await db.workTicket.findUniqueOrThrow({ where: { id } })
+    return { ok: true as const, ticket, bounce: r.bounce, quests: r.quests }
+  }
+  // `split` breaks the ticket into a concept ticket in an image lane and this ticket as the build, held until the concept has pictures.
+  if (to === 'split') {
+    const lit = IMAGE_LANES.filter(l => !dryAtSteer.has(l))
+    const r = await splitForConcept(db, id, { by, litImageLanes: lit, now })
+    if (!r.ok) return r
+    const ticket = await db.workTicket.findUniqueOrThrow({ where: { id } })
+    return { ok: true as const, ticket, split: r.split }
+  }
+  // A ticket that needs an image model goes only to a lane that has one; the way past is a concept ticket first (`split`).
+  if (to !== 'hold' && !isImageLane(to) && needsImage(t.title, t.brief, t.basis))
+    return { ok: false as const, status: 409, error: `This ticket needs an image model, which the ${to} lane does not have. Steer it to ${IMAGE_LANES.join(' or ')}, or steer it to split to make a concept ticket there and keep this one as the build.` }
+  if (to !== 'hold' && !isImageLane(to)) { const g = conceptGate(t.basis); if (g) return { ok: false as const, status: 409, error: g } }
   // A steer into a lane whose lamp is out parks the ticket for the whole dry window (five hours, or the gate he set by
   // hand) with nothing said: setLaneDry moves only the tickets already there (2026-12-02, hole 7).
   if (to !== 'hold' && (await dryLanes(db, now)).has(to))
     return { ok: false as const, status: 409, error: `The ${to} lane's lamp is out, so the ticket would wait there with nothing said. Steer it to a lit lane, or hold it.` }
-  const basis = { ...((t.basis ?? {}) as object), steered: { to, by, at: now.toISOString(), from: t.lane } }
+  const basis = { ...((t.basis ?? {}) as object), steered: { to, by, at: now.toISOString(), from: t.lane },
+    ...(isImageLane(to) && needsImage(t.title, t.brief, t.basis) ? { needs: [NEEDS_IMAGE] } : {}) }
   // Calrunian receives work only when named alone (routeLane's solo rule), so a steer to it makes it the only lane.
   const data: Prisma.WorkTicketUpdateInput = to === 'hold'
     ? { state: 'held', claimedBy: null, leaseUntil: null, basis }
-    : { state: 'ready', lane: to, lanes: to === CALRUNIAN_LANE ? [to] : [to, ...t.lanes.filter(l => l !== to)], claimedBy: null, leaseUntil: null, basis }
+    : { state: 'ready', lane: to, lanes: to === CALRUNIAN_LANE || to === CHATGPT_LANE ? [to] : [to, ...t.lanes.filter(l => l !== to)], claimedBy: null, leaseUntil: null, basis }
   const ticket = await db.workTicket.update({ where: { id }, data })
   wakeClaudeAfter(db, ticket, `steered to ${to}`)
   return { ok: true as const, ticket }
@@ -324,6 +403,7 @@ export async function moveTicket(db: Db, id: string, lane: string | null, move: 
   }
   const ticket = await db.workTicket.findUnique({ where: { id } })
   if (!ticket) return { ok: false as const, status: 404, error: 'No such ticket' }
+  if (move === 'done') await advanceQuest(db, ticket, now)
   // A finished ticket writes what it built: the live games its result names and the look it brought home.
   if (move === 'done') await writeTicketEdges(db, ticket)
   // The terminal receipt is an event: a child's done or failed moves its parent's quest on (continuation.ts).

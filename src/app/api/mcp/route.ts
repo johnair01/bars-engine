@@ -69,7 +69,7 @@ import { checkVisible, listOpen, readAnswers } from '@/lib/board/mcp-reads'
 import { lookUrl } from '@/lib/board/look-app/link'
 import { carryForwardNote, impliedPredecessors, inheritRecordLinks, lookStrand, normaliseSupersedes, recordsServed, type Predecessor } from '@/lib/board/look-lineage'
 import { closeRead, closeSay } from '@/lib/close/chat'
-import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, readLookResource, showLook, type AppResult }
+import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, decisionQueue, readLookResource, showLook, type AppResult }
   from '@/lib/board/look-app/look'
 import {
   isKitText, isText, kitPathError, listKitFiles, listLiveFiles, livePathError, liveUrl, putKitFile, putLiveFile, readKitFile, readLiveFile,
@@ -217,7 +217,15 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   const loop = await callLoopMcpTool(name, args, who, db)
   if (loop) return loop
   if (KAGGLE_TOOLS.some(t => t.name === name)) {
-    try { return ok(await kaggleTool(who, name, args, process.env, fetch, db)) } catch (e) { return bad(e instanceof CapabilityRefusal ? e.message : 'Kaggle request refused or upstream unavailable') }
+    try {
+      return ok(await kaggleTool(who, name, args, process.env, fetch, db, {
+        store: (i) => storePicture(i),
+        read: async (sha) => readPictureBytes(sha),
+      }))
+    } catch (e) {
+      const m = e instanceof Error ? e.message : ''
+      return bad(e instanceof CapabilityRefusal || /^(gpu_recipe_not_reviewed|Receive [\w ]+)$/.test(m) ? m : 'Kaggle request refused or upstream unavailable')
+    }
   }
   if (BOX_TOOLS.some(t=>t.name===name)) {
     try { return ok(await executionTool(db,who,name,args)) } catch { return bad('Execution request refused') }
@@ -486,6 +494,7 @@ async function lookTool(name: string, args: Record<string, unknown>, params: Rec
   const secret = process.env.COUNCIL_MENU_TOKEN ?? ''
   if (name === 'show_look') return showLook(args)
   if (name === 'answer_look') return answerLook(args)
+  if (name === 'decision_queue') return decisionQueue(args)
   if (name === 'ask_look') return askLook(args, params, secret)
   if (name === 'remove_live_file') return confirmRemove(args, params, secret)
   return null
