@@ -28,7 +28,7 @@ import { db } from '@/lib/db'
 import { characterRigRefusal } from '@/lib/board/character-rig'
 import { GPU_TOOL_NAMES } from '@/lib/work/remote-gpu/gateway'
 import { executionGrant, executionTool, laneForToken } from '@/lib/work/execution-access'
-import { KAGGLE_TOOLS, kaggleGrant, kaggleTool } from '@/lib/work/kaggle-mcp'
+import { KAGGLE_PLAIN_ERROR, KAGGLE_TOOLS, kaggleGrant, kaggleTool } from '@/lib/work/kaggle-mcp'
 import { CapabilityRefusal } from '@/lib/work/capability-profile'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
@@ -217,7 +217,15 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   const loop = await callLoopMcpTool(name, args, who, db)
   if (loop) return loop
   if (KAGGLE_TOOLS.some(t => t.name === name)) {
-    try { return ok(await kaggleTool(who, name, args, process.env, fetch, db)) } catch (e) { return bad(e instanceof CapabilityRefusal ? e.message : 'Kaggle request refused or upstream unavailable') }
+    try {
+      return ok(await kaggleTool(who, name, args, process.env, fetch, db, {
+        store: (i) => storePicture(i),
+        read: (sha) => readPictureBytes(sha),
+      }))
+    } catch (e) {
+      const m = e instanceof Error ? e.message : ''
+      return bad(e instanceof CapabilityRefusal || KAGGLE_PLAIN_ERROR.test(m) ? m : 'Kaggle request refused or upstream unavailable')
+    }
   }
   if (BOX_TOOLS.some(t=>t.name===name)) {
     try { return ok(await executionTool(db,who,name,args)) } catch { return bad('Execution request refused') }
@@ -244,6 +252,9 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'list_tickets') return listTickets(args, who)
   if (name === 'capability_view') {
     const { capabilityView } = await import('@/lib/work/capability-view')
+    const { currentProfile } = await import('@/lib/work/capability-profile')
+    let enabledNow: string[] | undefined
+    try { enabledNow = (await currentProfile(db, 'kaggle')).map(o => o.operation) } catch { /* store unavailable: fall back to the env list */ }
     let discovered: string[] | null = null
     if (args.discover === true && kaggleGrant(who)) {
       try {
@@ -251,7 +262,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
         discovered = (r.tools ?? []).map(t => t.name).filter((n): n is string => typeof n === 'string')
       } catch { /* discovery unavailable: report without it */ }
     }
-    return ok({ board: 'council', discovery: discovered ? 'listed' : 'not run', operations: capabilityView(who, discovered) })
+    return ok({ board: 'council', discovery: discovered ? 'listed' : 'not run', operations: capabilityView(who, discovered, process.env, enabledNow) })
   }
   if (name === 'worker_health') {
     const { workerHealth, preflight } = await import('@/lib/work/worker-health')
