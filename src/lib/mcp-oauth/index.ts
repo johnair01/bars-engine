@@ -89,6 +89,19 @@ export const toolAllowedFor = (scope: string, tool: string): boolean => {
   return READ_ONLY_TOOLS.includes(tool)
 }
 
+/**
+ * The safe read list for invited members. It is a deny-by-default list of its own, smaller than READ_ONLY_TOOLS:
+ * private references, owner downloads, live files, kits and local research files are not on it.
+ */
+export const MEMBER_READ_TOOLS: readonly string[] = [
+  'whoami', 'read_rows', 'read_picture', 'list_pictures', 'resolve_reference', 'show_look',
+  'list_tickets', 'read_ticket', 'ticket_check', 'list_open', 'worker_health', 'lane_availability',
+  'pipeline_status', 'pipeline_next', 'loop_checks', 'asset_brief', 'asset_verify', 'check_visible',
+  'canon_lookup', 'ontology_profile', 'mechanic_eval', 'faces_lens', 'shaman_intake',
+  'list_books', 'book_quests', 'book_manifest', 'book_read',
+]
+export const memberToolAllowed = (tool: string): boolean => MEMBER_READ_TOOLS.includes(tool)
+
 /** The public origin. Fixed by environment so the token's audience does not move with the request's Host header. */
 export function publicOrigin(): string {
   const raw = process.env.BARS_PUBLIC_URL || process.env.NEXT_PUBLIC_APP_URL || 'https://bars-engine.vercel.app'
@@ -276,7 +289,7 @@ function tokens(playerId: string, clientId: string, grant: Grant): TokenSet {
 /** A token's grant. A token with no scope claim, or one this module does not know, is read-only. */
 const grantOf = (p: JwtPayload): Grant => (p.scope === SCOPE || p.scope === SCOPE_PLAYER ? p.scope : SCOPE_READ)
 
-export type Exchange = { ok: true; tokens: TokenSet } | { ok: false; error: string; description: string }
+export type Exchange = { ok: true; tokens: TokenSet; playerId: string } | { ok: false; error: string; description: string }
 
 export function exchangeCode(code: string, verifier: string, clientId: string, redirectUri: string): Exchange {
   const p = read(code, 'code', publicOrigin())
@@ -284,13 +297,15 @@ export function exchangeCode(code: string, verifier: string, clientId: string, r
   if (p.cid !== clientId || p.ru !== redirectUri) return { ok: false, error: 'invalid_grant', description: 'client_id or redirect_uri differs from the request' }
   if (!/^[A-Za-z0-9\-._~]{43,128}$/.test(verifier) || !verifyPkce(verifier, String(p.cc)))
     return { ok: false, error: 'invalid_grant', description: 'code_verifier does not match the code_challenge' }
-  return { ok: true, tokens: tokens(String(p.sub), clientId, grantOf(p)) }
+  const playerId = String(p.sub)
+  return { ok: true, tokens: tokens(playerId, clientId, grantOf(p)), playerId }
 }
 
 export function exchangeRefresh(refresh: string, clientId: string): Exchange {
   const p = read(refresh, 'rt', publicOrigin())
   if (!p || p.cid !== clientId) return { ok: false, error: 'invalid_grant', description: 'the refresh token is wrong or has expired' }
-  return { ok: true, tokens: tokens(String(p.sub), clientId, grantOf(p)) }
+  const playerId = String(p.sub)
+  return { ok: true, tokens: tokens(playerId, clientId, grantOf(p)), playerId }
 }
 
 /** The person an access token names, or null. The audience must be this MCP endpoint (RFC 8707). */

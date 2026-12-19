@@ -312,7 +312,18 @@ export async function moveTicket(db: Db, id: string, lane: string | null, move: 
       ? { state: 'held', claimedBy: null, leaseUntil: null,
           result: `${AUTO_HELD}: claimed ${t.attempts} times and released without a result (last: ${(result ?? '').trim().slice(0, 120) || 'no note'}). Lift the hold or steer it from the board.` }
     : { state: 'ready', claimedBy: null, leaseUntil: null, result }
-  const ticket = await db.workTicket.update({ where: { id }, data })
+  // Conditional on the claim that was read (state, claimant and attempt number), so a recovered or re-claimed
+  // ticket is never moved or closed by a stale claim.
+  const changed = await db.workTicket.updateMany({
+    where: { id, state: 'claimed', claimedBy: t.claimedBy, attempts: t.attempts, ...(lane ? { lane } : {}) },
+    data,
+  })
+  if (changed.count !== 1) {
+    const current = await db.workTicket.findUnique({ where: { id } })
+    return { ok: false as const, status: 409, error: current ? `The ticket changed (it is ${current.state}); this claim no longer holds it` : 'No such ticket' }
+  }
+  const ticket = await db.workTicket.findUnique({ where: { id } })
+  if (!ticket) return { ok: false as const, status: 404, error: 'No such ticket' }
   // A finished ticket writes what it built: the live games its result names and the look it brought home.
   if (move === 'done') await writeTicketEdges(db, ticket)
   // The terminal receipt is an event: a child's done or failed moves its parent's quest on (continuation.ts).

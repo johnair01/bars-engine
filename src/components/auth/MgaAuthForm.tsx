@@ -11,10 +11,15 @@ import { PrivacyBadge } from '@/components/ui/PrivacyBadge'
  * to the returnTo (or NOW home) and any pending deck-card BAR is claimed server-
  * side via the `bars_deck_pending` cookie.
  */
-export function MgaAuthForm({ mode, returnTo }: { mode: 'signup' | 'login'; returnTo?: string }) {
+export function MgaAuthForm({ mode, returnTo, providers, initialError }: {
+  mode: 'signup' | 'login'
+  returnTo?: string
+  providers?: { google?: boolean; github?: boolean }
+  initialError?: string
+}) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(initialError ?? null)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
 
@@ -40,6 +45,13 @@ export function MgaAuthForm({ mode, returnTo }: { mode: 'signup' | 'login'; retu
     return returnTo ? `${base}?returnTo=${encodeURIComponent(returnTo)}` : base
   })()
 
+  const providerHref = (provider: 'google' | 'github') => {
+    const base = `/api/auth/oauth/${provider}`
+    return returnTo ? `${base}?returnTo=${encodeURIComponent(returnTo)}` : base
+  }
+  const showGoogle = providers?.google === true
+  const showGitHub = providers?.github === true
+
   return (
     <div className="w-full max-w-md mx-auto bg-zinc-900/50 p-8 rounded-2xl border border-zinc-800 backdrop-blur-sm animate-in fade-in slide-in-from-bottom-8">
       <div className="text-center mb-8">
@@ -54,6 +66,30 @@ export function MgaAuthForm({ mode, returnTo }: { mode: 'signup' | 'login'; retu
           <PrivacyBadge />
         </p>
       </div>
+
+      {(showGoogle || showGitHub) && (
+        <div className="space-y-3 mb-6">
+          {showGoogle && (
+            <a
+              href={providerHref('google')}
+              className="block w-full text-center bg-white hover:bg-zinc-100 text-zinc-900 font-semibold py-3 rounded-xl transition"
+            >
+              Continue with Google
+            </a>
+          )}
+          {showGitHub && (
+            <a
+              href={providerHref('github')}
+              className="block w-full text-center bg-zinc-800 hover:bg-zinc-700 text-white font-semibold py-3 rounded-xl transition border border-zinc-700"
+            >
+              Continue with GitHub
+            </a>
+          )}
+          <div className="flex items-center gap-3 text-xs text-zinc-500">
+            <span className="h-px flex-1 bg-zinc-800" /> or <span className="h-px flex-1 bg-zinc-800" />
+          </div>
+        </div>
+      )}
 
       <form onSubmit={submit} className="space-y-4">
         <div>

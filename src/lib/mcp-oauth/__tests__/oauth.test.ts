@@ -6,6 +6,11 @@ vi.mock('server-only', () => ({}))
 const session = vi.hoisted(() => ({ player: null as null | Record<string, unknown> }))
 vi.mock('@/lib/auth', () => ({ getCurrentPlayer: async () => session.player }))
 vi.mock('@/lib/db', () => ({ db: {} }))
+const access = vi.hoisted(() => ({ byPlayer: new Map<string, Record<string, unknown>>() }))
+vi.mock('@/lib/council/access', async (orig) => ({
+  ...(await orig<typeof import('@/lib/council/access')>()),
+  resolveCouncilAccess: async (id: string) => access.byPlayer.get(id) ?? null,
+}))
 
 import { GET as authorizeGet, POST as authorizePost } from '@/app/api/mcp/oauth/authorize/route'
 import { POST as registerPost } from '@/app/api/mcp/oauth/register/route'
@@ -13,13 +18,14 @@ import { POST as tokenPost } from '@/app/api/mcp/oauth/token/route'
 import { GET as protectedMeta } from '@/app/.well-known/oauth-protected-resource/api/mcp/route'
 import { GET as serverMeta } from '@/app/.well-known/oauth-authorization-server/route'
 import { POST as mcpPost } from '@/app/api/mcp/route'
-import { resolveClient, registerClient, exchangeCode, exchangeRefresh, createCode, READ_ONLY_TOOLS, PLAYER_TOOLS, grantsOffered, playerGrantFor, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
+import { resolveClient, registerClient, exchangeCode, exchangeRefresh, createCode, READ_ONLY_TOOLS, MEMBER_READ_TOOLS, PLAYER_TOOLS, grantsOffered, playerGrantFor, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
 
 const ORIGIN = 'https://board.test'
 const REDIRECT = 'https://claude.ai/api/mcp/auth_callback'
 const VERIFIER = 'a'.repeat(43) + 'b'.repeat(20)
 const CHALLENGE = createHash('sha256').update(VERIFIER).digest('base64url')
 const admin = { id: 'p-admin', name: 'Wendell', roles: [{ role: { key: 'admin' } }] }
+const member = { id: 'p-member', name: 'Member', roles: [] }
 const json = (url: string, body: unknown) =>
   new Request(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
 const form = (url: string, data: Record<string, string>, headers: Record<string, string> = {}) =>
@@ -30,6 +36,9 @@ beforeEach(() => {
   process.env.COUNCIL_MENU_TOKEN = 'council-key'
   delete process.env.MCP_OAUTH_SECRET
   session.player = admin
+  access.byPlayer.clear()
+  access.byPlayer.set('p-admin', { kind: 'admin' })
+  access.byPlayer.set('someone-else', { kind: 'admin' })
 })
 
 async function register() {
@@ -55,6 +64,7 @@ async function fullFlow() {
   const back = new URL(done.headers.get('location')!)
   expect(back.origin + back.pathname).toBe(REDIRECT)
   expect(back.searchParams.get('state')).toBe('st1')
+  expect(back.searchParams.get('iss')).toBe(ORIGIN)
   const tokenRes = await tokenPost(form(`${ORIGIN}/api/mcp/oauth/token`, {
     grant_type: 'authorization_code', code: back.searchParams.get('code')!, code_verifier: VERIFIER, client_id: clientId, redirect_uri: REDIRECT,
   }))
@@ -76,6 +86,7 @@ describe('metadata', () => {
     expect(as.code_challenge_methods_supported).toEqual(['S256'])
     expect(as.registration_endpoint).toBe(`${ORIGIN}/api/mcp/oauth/register`)
     expect(as.client_id_metadata_document_supported).toBe(true)
+    expect(as.authorization_response_iss_parameter_supported).toBe(true)
   })
 })
 
@@ -188,7 +199,7 @@ describe('the sign-in flow', () => {
     expect(exchangeCode(code, VERIFIER, clientId, 'https://other.example/cb').ok).toBe(false)
   })
 
-  it('sends a signed-out visitor to /login and offers a non-admin the player grant alone', async () => {
+  it('sends a signed-out visitor to /login and offers an uninvited non-admin the player grant alone', async () => {
     const clientId = await register()
     session.player = null
     const out = await authorizeGet(new NextRequest(authorizeUrl(clientId)))
@@ -219,7 +230,7 @@ describe('the MCP route', () => {
     expect((await mcp({ authorization: 'Bearer council-key' })).status).toBe(200)
     const no = await mcp({ authorization: 'Bearer nope' })
     expect(no.status).toBe(401)
-    expect(no.headers.get('www-authenticate')).toBe(`Bearer resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/api/mcp"`)
+    expect(no.headers.get('www-authenticate')).toBe(`Bearer resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/api/mcp", scope="council:read"`)
   })
 
   it('refuses a token aimed at another audience', async () => {
@@ -350,6 +361,73 @@ describe('the read-only grant', () => {
   })
 })
 
+describe('the invite gate for invited members', () => {
+  it('refuses council and council:read to an account with no invite or admin role (it may connect as a player)', async () => {
+    session.player = { id: 'p-guest', name: 'Guest', roles: [] }
+    for (const scope of ['council', 'council:read']) {
+      const clientId = await register()
+      const res = await authorizeGet(new NextRequest(authorizeUrl(clientId, { scope })))
+      expect(res.status).toBe(302)
+      expect(new URL(res.headers.get('location')!).searchParams.get('error')).toBe('invalid_scope')
+    }
+  })
+
+  it('offers an invited member read-only alone, with the safe read list', async () => {
+    session.player = member
+    access.byPlayer.set('p-member', { kind: 'member', role: 'contributor' })
+    const r = await signIn({ redirect: CHATGPT_REDIRECT, scope: 'council', decision: 'approve_read' })
+    expect(r.html).not.toContain('Connect (read and write)')
+    expect(r.html).toContain('Connect read-only')
+    expect(r.token!.scope).toBe('council:read')
+    const res = await rpc(r.token!.access_token, 'tools/list')
+    expect(res.status).toBe(200)
+    const names = ((await res.json()) as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name).sort()
+    expect(names).toEqual([...MEMBER_READ_TOOLS].sort())
+    expect(names).not.toContain('post_rows')
+    expect(names).not.toContain('read_research_model')
+  })
+
+  it('refuses a forged full approval from an invited member', async () => {
+    session.player = member
+    access.byPlayer.set('p-member', { kind: 'member', role: 'contributor' })
+    const r = await signIn({ redirect: CHATGPT_REDIRECT, scope: 'council', decision: 'approve' })
+    expect(r.token).toBeNull()
+    expect(r.back.searchParams.get('error')).toBe('access_denied')
+  })
+
+  it('refuses writes and private-reference reads for an invited member', async () => {
+    session.player = member
+    access.byPlayer.set('p-member', { kind: 'member', role: 'observer' })
+    const { token } = await signIn({ redirect: CHATGPT_REDIRECT, scope: 'council:read' })
+    const write = await rpc(token!.access_token, 'tools/call', { name: 'post_rows', arguments: {} })
+    expect(write.status).toBe(403)
+    expect(((await write.json()) as { error: { code: number } }).error.code).toBe(-32003)
+    const privatePicture = await rpc(token!.access_token, 'tools/call', {
+      name: 'read_picture', arguments: { namespace: 'private-reference', id: 'foundry-image-x' },
+    })
+    expect(privatePicture.status).toBe(403)
+    const privateRef = await rpc(token!.access_token, 'tools/call', {
+      name: 'resolve_reference', arguments: { id: 'foundry-file-x' },
+    })
+    expect(privateRef.status).toBe(403)
+  })
+
+  it('stops a revoked member at the next request and at refresh', async () => {
+    session.player = member
+    access.byPlayer.set('p-member', { kind: 'member', role: 'contributor' })
+    const { token, clientId } = await signIn({ redirect: CHATGPT_REDIRECT, scope: 'council:read' })
+    expect((await rpc(token!.access_token, 'tools/list')).status).toBe(200)
+    access.byPlayer.delete('p-member')
+    const mcpRes = await rpc(token!.access_token, 'tools/list')
+    expect(mcpRes.status).toBe(403)
+    const refresh = await tokenPost(form(`${ORIGIN}/api/mcp/oauth/token`, {
+      grant_type: 'refresh_token', refresh_token: token!.refresh_token, client_id: clientId,
+    }))
+    expect(refresh.status).toBe(400)
+    expect(((await refresh.json()) as { error: string }).error).toBe('invalid_grant')
+  })
+})
+
 // ---- player, a newcomer's grant (NPG-3, Wendell 2026-12-18) -------------------------------------------------------
 
 describe('the player grant', () => {
@@ -370,7 +448,6 @@ describe('the player grant', () => {
     for (const t of PLAYER_TOOLS) expect(toolAllowedFor('player', t)).toBe(true)
     for (const t of ['list_tickets', 'read_ticket', 'read_rows', 'find_records', 'query_custom_bars', ...WRITE_TOOLS, 'award_vibeulon', 'claude_team_claim'])
       expect(toolAllowedFor('player', t), t).toBe(false)
-    // council and council:read are unchanged.
     expect(toolAllowedFor('council', 'post_rows')).toBe(true)
     expect(toolAllowedFor('council:read', 'list_tickets')).toBe(true)
     expect(toolAllowedFor('council:read', 'create_custom_bar')).toBe(false)
@@ -386,9 +463,9 @@ describe('the player grant', () => {
     expect(again.ok && again.tokens.scope).toBe('player')
   })
 
-  it('lists only the player tools, and refuses list_tickets before any handler runs', async () => {
+  it('needs no invite, lists only the player tools, and refuses list_tickets before any handler runs', async () => {
     session.player = newcomer
-    const { token } = await signIn({ decision: 'approve_player' })
+    const { token, clientId } = await signIn({ decision: 'approve_player' })
     expect(token!.scope).toBe('player')
     const listed = ((await (await rpc(token!.access_token, 'tools/list')).json()) as { result: { tools: { name: string }[] } }).result.tools
     expect(listed.map((t) => t.name).sort()).toEqual([...PLAYER_TOOLS].sort())
@@ -400,5 +477,16 @@ describe('the player grant', () => {
     expect(body.error.message).toContain('scope player')
     const who = JSON.parse(((await (await rpc(token!.access_token, 'tools/call', { name: 'whoami' })).json()) as { result: { content: { text: string }[] } }).result.content[0].text)
     expect(who).toMatchObject({ player: 'p-new', scope: 'player', workLane: null })
+    const refresh = await tokenPost(form(`${ORIGIN}/api/mcp/oauth/token`, { grant_type: 'refresh_token', refresh_token: token!.refresh_token, client_id: clientId }))
+    expect(((await refresh.json()) as { scope: string }).scope).toBe('player')
+  })
+
+  it('keeps an invited member on the member read list, not the player grant', async () => {
+    session.player = member
+    access.byPlayer.set('p-member', { kind: 'member', role: 'contributor' })
+    const r = await signIn({ redirect: CHATGPT_REDIRECT, decision: 'approve_player' })
+    expect(r.html).not.toContain('Connect as a player')
+    expect(r.token).toBeNull()
+    expect(r.back.searchParams.get('error')).toBe('access_denied')
   })
 })

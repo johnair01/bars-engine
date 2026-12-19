@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { grantRefusal } from './capability-view'
 import { authorizeOperation, changeProfile, type AuditStore } from './capability-profile'
 
 type Principal = { via: string; playerId?: string; clientId?: string; scope?: string }
@@ -6,11 +6,9 @@ type Rpc = { jsonrpc: string; id?: number; result?: unknown; error?: unknown }
 const URL = 'https://www.kaggle.com/mcp'
 const MAX_BYTES = 2 * 1024 * 1024
 
+/** The steward gate: an OAuth read-write session signed in as the steward player, through any client. See grantRefusal. */
 export function kaggleGrant(who: Principal, env = process.env): boolean {
-  if (env.KAGGLE_MCP_ENABLED !== '1' || !env.KAGGLE_API_TOKEN || who.via !== 'oauth' ||
-      who.scope !== 'council' || !who.playerId || !who.clientId) return false
-  return who.playerId === (env.KAGGLE_MCP_PLAYER_ID || env.BOX_EXECUTION_PLAYER_ID) &&
-    (env.KAGGLE_MCP_CLIENT_SHA256 || env.BOX_EXECUTION_CLIENT_SHA256 || '').split(',').includes(createHash('sha256').update(who.clientId).digest('hex'))
+  return grantRefusal(who, env) === null
 }
 
 export const KAGGLE_TOOLS = [

@@ -1,0 +1,140 @@
+import type { PrismaClient } from '@prisma/client'
+import { advanceLoopWork, beginLoopWork, finishLoopWork, releaseLoopWork, type LoopWho } from '@/lib/work/loop'
+
+type Result = { content: { type: 'text'; text: string }[]; isError: boolean }
+const out = (v: unknown, isError = false): Result => ({ content: [{ type: 'text', text: JSON.stringify(v, null, 2) }], isError })
+const loopSchema = {
+  sessionKey: { type: 'string', description: 'The private key work_begin returned. Keep it for this chat only.' },
+  claimId: { type: 'string', description: 'The claim id from work_begin.' },
+  fencingToken: { type: 'integer', description: 'The fence from work_begin. It changes when a new claimant takes the ticket.' },
+}
+const reasonMove = {
+  type: 'object',
+  properties: { move: { type: 'string', enum: ['cleanUp', 'growUp'] }, reason: { type: 'string' } },
+  required: ['move', 'reason'],
+}
+
+export const LOOP_TOOLS = [
+  {
+    name: 'work_begin',
+    title: 'Begin a chat session and claim a ticket',
+    description: 'Start a per-chat work session, take one lane slot, claim one ready ticket, and open Wake Up. A lane token works only its own lane; a council token or member works lanes it already has rights in; the ChatGPT and Claude Team lanes keep their own allowlists, and Freebuff is pulled only by its own lane token. Slots follow live available chats: each live opted-in chat with no claim adds one slot, within the lane floor and ceiling (Freebuff floor 4, default ceiling 8, set by WORK_LANE_FLOORS and WORK_LANE_CEILINGS). A chat holds one live claim. A full lane or reported usage limit refuses with no_slots_available and a note naming the lane, capacity, held claims, limiter, when a slot frees, and what to do next. A slot frees when the ticket closes, the claim is released, the heartbeat lapses, or usage resets. Returns the private sessionKey, player id, claim id, fencing token, campaign, quest, player, ticket contract, open move, and the current lane slot state (floor, ceiling, capacity, live slots, held claims, usage limiter). Call it again with sessionKey to resume the claim and renew its heartbeat. There is no enforcement on other write tools yet.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ticketId: { type: 'string', description: 'The ready ticket to claim. When omitted, claim the oldest ready ticket in lane.' },
+        lane: { type: 'string', description: 'The lane to claim from, e.g. claude or freebuff. Optional when ticketId is given.' },
+        by: { type: 'string', description: 'A short name for this chat or agent, kept on the session and receipts.' },
+        sessionKey: { type: 'string', description: 'Resume this chat session and return its live claim.' },
+      },
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'work_advance',
+    title: 'Finish the open move and open the next stage',
+    description: 'Record what the open move found or did and open the next basic move. Clean Up and Grow Up can be skipped only when an exemption with a reason was recorded on Wake Up or Open Up. Show Up stays open and closes only through work_finish. Advancing renews the claim heartbeat; a lapsed heartbeat frees the lane slot. A chat holds one live claim.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...loopSchema,
+        summary: { type: 'string', description: 'What this move found or did.' },
+        exemptions: {
+          type: 'array',
+          description: 'On Wake Up or Open Up only: exempt Clean Up or Grow Up with a reason.',
+          items: {
+            type: 'object',
+            properties: { move: { type: 'string', enum: ['cleanUp', 'growUp'] }, reason: { type: 'string' } },
+            required: ['move', 'reason'],
+          },
+        },
+        skips: { type: 'array', description: 'Clean Up or Grow Up moves to skip now. Each needs an exemption from Wake Up or Open Up.', items: reasonMove },
+        evidence: { type: 'object', description: 'Optional structured evidence for this move.' },
+      },
+      required: ['sessionKey', 'claimId', 'fencingToken', 'summary'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
+    name: 'work_finish',
+    title: 'Show Up and close the ticket',
+    description: 'Close the claimed ticket through Show Up. Needs a summary and either a check command with its integer exit status or an https link. Closing frees the lane slot for another chat. A chat holds one live claim. Repeating the same finish returns the first receipt.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...loopSchema,
+        summary: { type: 'string', description: 'What the aligned action did.' },
+        evidence: {
+          type: 'object',
+          description: 'A check result or an https link.',
+          properties: {
+            check: {
+              type: 'object',
+              properties: { command: { type: 'string' }, exit: { type: 'integer' } },
+              required: ['command', 'exit'],
+            },
+            url: { type: 'string' },
+          },
+        },
+      },
+      required: ['sessionKey', 'claimId', 'fencingToken', 'summary', 'evidence'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'work_release',
+    title: 'Release the claim and free the slot',
+    description: 'Give the claimed ticket back to its lane, end the chat session, and free its lane slot for another chat. The fence must hold. A chat holds one live claim. A ticket released after repeated claims rests held as the queue already does. Repeating the same release returns the first receipt.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...loopSchema,
+        reason: { type: 'string', description: 'Optional reason kept on the ticket and receipt.' },
+      },
+      required: ['sessionKey', 'claimId', 'fencingToken'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+] as const
+
+const LOOP_TOOL_NAMES = new Set<string>(LOOP_TOOLS.map(t => t.name))
+
+export async function callLoopMcpTool(
+  name: string, args: Record<string, unknown>, who: LoopWho, db: PrismaClient,
+): Promise<Result | null> {
+  if (!LOOP_TOOL_NAMES.has(name)) return null
+  const common = { claimId: String(args.claimId ?? ''), fencingToken: typeof args.fencingToken === 'number' ? args.fencingToken : Number.NaN }
+  const r = await (async () => {
+    try {
+    if (name === 'work_begin') {
+      return beginLoopWork(db, {
+        who,
+        ticketId: typeof args.ticketId === 'string' ? args.ticketId : undefined,
+        lane: typeof args.lane === 'string' ? args.lane : undefined,
+        by: typeof args.by === 'string' ? args.by : undefined,
+        sessionKey: typeof args.sessionKey === 'string' ? args.sessionKey : undefined,
+      })
+    }
+    if (name === 'work_advance') {
+      return advanceLoopWork(db, {
+        ...common, who, sessionKey: String(args.sessionKey ?? ''), summary: String(args.summary ?? ''),
+        exemptions: args.exemptions, skips: args.skips, evidence: args.evidence,
+      })
+    }
+    if (name === 'work_finish') {
+      return finishLoopWork(db, {
+        ...common, who, sessionKey: String(args.sessionKey ?? ''), summary: String(args.summary ?? ''), evidence: args.evidence,
+      })
+    }
+    return releaseLoopWork(db, {
+      ...common, who, sessionKey: String(args.sessionKey ?? ''), reason: typeof args.reason === 'string' ? args.reason : undefined,
+    })
+    } catch (e) {
+      const code = (e as { code?: string } | null)?.code
+      if (code === 'P2002' || code === 'P2034')
+        return { ok: false as const, status: 409, code: 'conflict', error: 'another write changed the same claim or receipt; read the claim state and retry' }
+      throw e
+    }
+  })()
+  return r.ok ? out(r) : out({ board: 'council', ok: false, code: r.code, status: r.status, error: r.error, ...(r.details ?? {}) }, true)
+}

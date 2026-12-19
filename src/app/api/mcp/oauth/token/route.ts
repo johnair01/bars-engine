@@ -1,5 +1,6 @@
 /** Token endpoint of the MCP sign-in: authorization_code with PKCE S256, and refresh_token. Public clients only. */
-import { exchangeCode, exchangeRefresh, oauthConfigured, resolveClient } from '@/lib/mcp-oauth'
+import { resolveCouncilAccess } from '@/lib/council/access'
+import { exchangeCode, exchangeRefresh, oauthConfigured, resolveClient, SCOPE, SCOPE_PLAYER } from '@/lib/mcp-oauth'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -35,5 +36,12 @@ export async function POST(req: Request) {
       : null
   if (!result) return fail('unsupported_grant_type', 'use authorization_code or refresh_token')
   if (!result.ok) return fail(result.error, result.description)
+
+  // Every exchange and refresh re-checks the invite. A revoked member's tokens stop working at the next refresh.
+  // A `player` grant (NPG-3) needs no invite: it reaches PLAYER_TOOLS only, never the board.
+  const access = result.tokens.scope === SCOPE_PLAYER ? { kind: 'player' as const } : await resolveCouncilAccess(result.playerId)
+  if (!access) return fail('invalid_grant', 'this account is not invited to the Council Board')
+  if (access.kind === 'member' && result.tokens.scope === SCOPE)
+    return fail('invalid_grant', 'this account has read-only Council access')
   return Response.json(result.tokens, { headers: CORS })
 }

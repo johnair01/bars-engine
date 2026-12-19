@@ -11,6 +11,12 @@ vi.mock('server-only', () => ({}))
 const session = vi.hoisted(() => ({ player: null as null | Record<string, unknown> }))
 vi.mock('@/lib/auth', () => ({ getCurrentPlayer: async () => session.player }))
 vi.mock('@/lib/db', () => ({ db: {} }))
+// No one here holds a Council invite except the admin (src/lib/council/access.ts, #1484).
+const access = vi.hoisted(() => ({ byPlayer: new Map<string, Record<string, unknown>>() }))
+vi.mock('@/lib/council/access', async (orig) => ({
+  ...(await orig<typeof import('@/lib/council/access')>()),
+  resolveCouncilAccess: async (id: string) => access.byPlayer.get(id) ?? null,
+}))
 
 import { GET as authorizeGet, POST as authorizePost } from '@/app/api/mcp/oauth/authorize/route'
 import { POST as registerPost } from '@/app/api/mcp/oauth/register/route'
@@ -30,6 +36,8 @@ beforeEach(() => {
   process.env.COUNCIL_MENU_TOKEN = 'council-key'
   delete process.env.MCP_OAUTH_SECRET
   session.player = newcomer
+  access.byPlayer.clear()
+  access.byPlayer.set('p-admin', { kind: 'admin' })
 })
 
 async function register(): Promise<string> {
