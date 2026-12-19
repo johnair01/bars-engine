@@ -11,6 +11,11 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pyyaml (the lexicon gate reads content/voice/screens.yaml)
+        run: pip install pyyaml
       - name: Default scan (every player-facing file, minus the exempt list)
         run: python3 scripts/copy-scan.py --strict
       - name: Lexicon gate and scan tests
