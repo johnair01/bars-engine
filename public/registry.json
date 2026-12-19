@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "generatedAt": "2026-12-18T23:53:44.429Z",
+  "generatedAt": "2026-12-19T00:15:45.241Z",
   "entities": {
     "BAR": {
       "name": "BAR",
@@ -502,7 +502,7 @@
     },
     {
       "sourceFile": "/src/app/api/mcp/route.ts",
-      "lineNumber": 2797,
+      "lineNumber": 519,
       "params": [],
       "query": [],
       "relationships": [],
@@ -529,7 +529,7 @@
     },
     {
       "sourceFile": "/src/app/api/mcp/route.ts",
-      "lineNumber": 2903,
+      "lineNumber": 632,
       "params": [],
       "query": [],
       "relationships": [],
@@ -554,7 +554,7 @@
     },
     {
       "sourceFile": "/src/app/api/mcp/route.ts",
-      "lineNumber": 2921,
+      "lineNumber": 650,
       "params": [],
       "query": [],
       "relationships": [],
@@ -7364,7 +7364,7 @@
     },
     {
       "sourceFile": "/src/app/login/page.tsx",
-      "lineNumber": 20,
+      "lineNumber": 21,
       "params": [],
       "query": [],
       "relationships": [],
@@ -7390,7 +7390,7 @@
     },
     {
       "sourceFile": "/src/app/login/page.tsx",
-      "lineNumber": 20,
+      "lineNumber": 21,
       "params": [],
       "query": [],
       "relationships": [],
@@ -8670,7 +8670,7 @@
     },
     {
       "sourceFile": "/src/app/signup/page.tsx",
-      "lineNumber": 20,
+      "lineNumber": 21,
       "params": [],
       "query": [],
       "relationships": [],
@@ -8696,7 +8696,7 @@
     },
     {
       "sourceFile": "/src/app/signup/page.tsx",
-      "lineNumber": 20,
+      "lineNumber": 21,
       "params": [],
       "query": [],
       "relationships": [],
