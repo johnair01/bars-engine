@@ -15,6 +15,10 @@ const loop = vi.hoisted(() => ({
 }))
 vi.mock('@/lib/db', () => ({
   db: {
+    player: {
+      findUnique: async ({ where }: { where: { id: string } }) => ({ id: where.id, roles: [{ role: { key: 'admin' } }] }),
+    },
+    councilMember: { findUnique: async () => null },
     workLoopSession: {
       findMany: async ({ where }: { where?: Record<string, any> }) => {
         if (loop.failCode) throw Object.assign(new Error('race'), { code: loop.failCode })
