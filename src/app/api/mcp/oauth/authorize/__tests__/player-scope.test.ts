@@ -133,6 +133,21 @@ describe('a newcomer connects with the player scope', () => {
   })
 })
 
+describe('a player mints no colorless vibeulon (Wendell, 2026-12-18)', () => {
+  it('refuses agent on a player connection before anything is written, and keeps it for a council sign-in', async () => {
+    const player = { via: 'oauth' as const, playerId: 'p-new', clientId: 'c', scope: 'player' }
+    const r = await callCustomBarMcpTool('create_custom_bar',
+      { title: 'Wake Up', description: 'first move', agent: 'claude/pretend', provenance: { source: 'test' } }, player)
+    expect(r!.isError).toBe(true)
+    expect(JSON.stringify(r!.content)).toContain('cannot pass agent')
+    // A council sign-in passing agent is not refused by this rule (it goes on to the database, which this test has none of).
+    const admin = { via: 'oauth' as const, playerId: 'p-admin', clientId: 'c', scope: 'council' }
+    const a = await callCustomBarMcpTool('create_custom_bar',
+      { title: 'Wake Up', description: 'first move', agent: 'claude/real', provenance: { source: 'test' } }, admin).catch((e: unknown) => e)
+    expect(JSON.stringify(a)).not.toContain('cannot pass agent')
+  })
+})
+
 describe('an admin keeps today\'s choices', () => {
   it('is offered read and write or read-only, and gets council', async () => {
     session.player = admin
