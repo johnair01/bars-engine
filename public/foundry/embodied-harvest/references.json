@@ -1,0 +1,15 @@
+{
+  "record": "embodied-harvest-proof-001",
+  "present": {
+    "character": { "file": "public/foundry/characters/warrior_character_3d_model_v2.glb", "key": "tripo-warrior", "sha256": "b23e2333acf359a7159d0f3b7eb96e9132ef0af709600a8f5246a349ef17259b", "adapter": "ual-tripo", "status": "supported by the harness; used PROVISIONALLY, no approval record found for this character as the harvest actor" },
+    "tree": { "status": "greybox cylinder and icosphere, authored here, not an approved tree" },
+    "ledger": { "file": "public/foundry/first-tree/ledger.js", "status": "First Tree PR 1159 fixture, unchanged, noncanon numbers" }
+  },
+  "missing": [
+    { "id": "approved-axe", "why": "no approved axe model or hand socket found in the record or repo", "stand_in": "primitive candidate built in rig.js, labeled provisional, userData.provisional = true" },
+    { "id": "axe-swing-clip", "why": "no authored axe animation for the Tripo rig exists", "stand_in": "procedural pose: two-bone reach + torso twist on the idle clip" },
+    { "id": "grip-reference", "why": "brush.js grip is built for the UBC rig and was not assumed compatible", "stand_in": "fist curl searched on this rig's own finger bones, measured as finger-tip to handle gaps" },
+    { "id": "physical-phone-run", "why": "no physical phone available to this worker", "stand_in": "390x844 and 844x390 emulated viewports with touch events" }
+  ],
+  "gate": "foundry-art-inheritance-gate-001 is not implemented as an automated check; this file is the negative preflight (an approval claim without a source hash fails the test)."
+}
