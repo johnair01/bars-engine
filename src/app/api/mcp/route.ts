@@ -69,7 +69,7 @@ import { checkVisible, listOpen, readAnswers } from '@/lib/board/mcp-reads'
 import { lookUrl } from '@/lib/board/look-app/link'
 import { carryForwardNote, impliedPredecessors, inheritRecordLinks, lookStrand, normaliseSupersedes, recordsServed, type Predecessor } from '@/lib/board/look-lineage'
 import { closeRead, closeSay } from '@/lib/close/chat'
-import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, readLookResource, showLook, type AppResult }
+import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, decisionQueue, readLookResource, showLook, type AppResult }
   from '@/lib/board/look-app/look'
 import {
   isKitText, isText, kitPathError, listKitFiles, listLiveFiles, livePathError, liveUrl, putKitFile, putLiveFile, readKitFile, readLiveFile,
@@ -486,6 +486,7 @@ async function lookTool(name: string, args: Record<string, unknown>, params: Rec
   const secret = process.env.COUNCIL_MENU_TOKEN ?? ''
   if (name === 'show_look') return showLook(args)
   if (name === 'answer_look') return answerLook(args)
+  if (name === 'decision_queue') return decisionQueue(args)
   if (name === 'ask_look') return askLook(args, params, secret)
   if (name === 'remove_live_file') return confirmRemove(args, params, secret)
   return null

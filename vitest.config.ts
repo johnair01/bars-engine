@@ -202,6 +202,7 @@ export default defineConfig({
       'src/lib/board/__tests__/pipeline.test.ts',
       'src/lib/board/__tests__/conformance.test.ts',
       'src/lib/board/__tests__/handover.test.ts',
+      'src/app/api/mcp/__tests__/answer-row.test.ts',
       'src/app/api/mcp/__tests__/route.test.ts',
       'src/app/api/mcp/__tests__/award.test.ts',
       'src/app/api/mcp/__tests__/answer-row.test.ts',
