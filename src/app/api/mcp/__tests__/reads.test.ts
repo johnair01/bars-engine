@@ -48,6 +48,7 @@ describe('board MCP read_answers and list_open', () => {
     vi.resetAllMocks()
     process.env.COUNCIL_MENU_TOKEN = 'menu'
     process.env.MCP_OAUTH_SECRET = 'test-oauth-secret-16-chars'
+    process.env.BARS_PUBLIC_URL = ORIGIN // the token names this audience; a local run sets NEXT_PUBLIC_APP_URL to localhost
     dbm.player.findUnique.mockResolvedValue({ id: 'p-member', roles: [] })
     dbm.councilMember.findUnique.mockResolvedValue({
       playerId: 'p-member', role: 'contributor', status: 'active', revokedAt: null, lanes: ['claude'], permissions: [],
@@ -147,6 +148,7 @@ describe('invited member private-reference and ticket scope', () => {
     vi.resetAllMocks()
     process.env.COUNCIL_MENU_TOKEN = 'menu'
     process.env.MCP_OAUTH_SECRET = 'test-oauth-secret-16-chars'
+    process.env.BARS_PUBLIC_URL = ORIGIN // the token names this audience; a local run sets NEXT_PUBLIC_APP_URL to localhost
     dbm.player.findUnique.mockResolvedValue({ id: 'p-member', roles: [] })
     dbm.councilMember.findUnique.mockResolvedValue({
       playerId: 'p-member', role: 'contributor', status: 'active', revokedAt: null, lanes: ['claude'], permissions: [],

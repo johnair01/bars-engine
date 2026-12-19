@@ -17,6 +17,9 @@ const jsonb = <T,>(v: T): T => JSON.parse(JSON.stringify(v), (_k, x) =>
 vi.mock('@/lib/db', () => ({
   db: {
     boardSave: {},
+    /** The board MCP now resolves council access for the signed-in player: these players are site admins. */
+    player: { findUnique: async ({ where }: { where: { id: string } }) => ({ id: where.id, roles: [{ role: { key: 'admin' } }] }) },
+    councilMember: { findUnique: async () => null },
     betweenPrivate: {
       findUnique: async ({ where }: { where: { gardenId_playerId_key: { gardenId: string; playerId: string; key: string } } }) => {
         const r = rows.get(k(where.gardenId_playerId_key)); return r ? { ...r, data: structuredClone(r.data) } : null
