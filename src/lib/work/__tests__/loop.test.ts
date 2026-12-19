@@ -1,0 +1,501 @@
+import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { describe, expect, it } from 'vitest'
+import { advanceLoopWork, beginLoopWork, finishLoopWork, laneSlotState, LOOP_LEASE_MS, recordLoopWork, releaseLoopWork, type LoopDeps, type LoopWho } from '../loop'
+import { laneSlotPolicy } from '../lanes'
+import { LOOP_TOOLS } from '@/lib/mcp/loop-tools'
+
+const NOW = new Date('2026-12-18T12:00:00Z')
+type Row = Record<string, any>
+
+function fakeLoopDb(tickets: Row[], lanes: Row[] = []) {
+  const sessions: Row[] = [], claims: Row[] = [], moves: Row[] = [], receipts: Row[] = []
+  let sequence = 0
+  const copy = (v: unknown): any => v instanceof Date ? new Date(v.getTime())
+    : Array.isArray(v) ? v.map(copy)
+      : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copy(x)]))
+        : v
+  const pick = (row: Row, where: Row) => Object.entries(where).every(([k, v]) => row[k] === v)
+  const conditions = (row: Row, where: Row) => Object.entries(where).every(([k, v]) => {
+    if (k === 'leaseUntil' && v && typeof v === 'object') return row.leaseUntil instanceof Date && row.leaseUntil > v.gt
+    if (k === 'sessionId' && v && typeof v === 'object' && Array.isArray(v.in)) return v.in.includes(row.sessionId)
+    if (k === 'state' && v && typeof v === 'object' && Array.isArray(v.in)) return v.in.includes(row.state)
+    if (v === null) return row[k] == null
+    return row[k] === v
+  })
+  const snapshot = () => ({ tickets: copy(tickets), sessions: copy(sessions), claims: copy(claims), moves: copy(moves), receipts: copy(receipts) })
+  const restore = (s: ReturnType<typeof snapshot>) => {
+    for (const [arr, saved] of [[tickets, s.tickets], [sessions, s.sessions], [claims, s.claims], [moves, s.moves], [receipts, s.receipts]] as [Row[], Row[]][]) {
+      arr.length = 0
+      arr.push(...saved)
+    }
+  }
+  const db: any = {
+    $transaction: async (fn: (tx: unknown) => Promise<unknown>) => {
+      const snap = snapshot()
+      try { return await fn(db) } catch (e) { restore(snap); throw e }
+    },
+    workTicket: {
+      findUnique: async ({ where }: Row) => tickets.find(t => t.id === where.id) ?? null,
+      findFirst: async ({ where }: Row) => tickets.find(t => pick(t, where)) ?? null,
+      findMany: async ({ where }: Row) => tickets.filter(t => !where || conditions(t, where)),
+      count: async ({ where }: Row) => tickets.filter(t => !where || conditions(t, where)).length,
+      update: async ({ where, data }: Row) => {
+        const t = tickets.find(x => x.id === where.id)!
+        Object.assign(t, copy(data))
+        return t
+      },
+      updateMany: async ({ where, data }: Row) => {
+        const hit = tickets.filter(t => conditions(t, where))
+        hit.forEach(t => Object.assign(t, copy(data)))
+        return { count: hit.length }
+      },
+    },
+    workLane: {
+      findUnique: async ({ where }: Row) => lanes.find(l => l.lane === where.lane) ?? null,
+      findMany: async () => lanes,
+    },
+    workLoopSession: {
+      create: async ({ data }: Row) => { const row = { createdAt: NOW, updatedAt: NOW, endedAt: null, endReason: null, ticketId: null, claimId: null, leaseUntil: null, ...copy(data) }; sessions.push(row); return row },
+      findUnique: async ({ where }: Row) => sessions.find(s => s.id === where.id) ?? null,
+      findMany: async ({ where }: Row) => sessions.filter(s => conditions(s, where ?? {})),
+      count: async ({ where }: Row) => sessions.filter(s => conditions(s, where)).length,
+      update: async ({ where, data }: Row) => { const row = sessions.find(s => s.id === where.id)!; Object.assign(row, copy(data)); return row },
+    },
+    workLoopClaim: {
+      create: async ({ data }: Row) => { const row = { status: 'active', endedAt: null, endReason: null, ...copy(data) }; claims.push(row); return row },
+      findUnique: async ({ where }: Row) => claims.find(c => c.id === where.id) ?? null,
+      findMany: async ({ where }: Row) => claims.filter(c => conditions(c, where)),
+      update: async ({ where, data }: Row) => { const row = claims.find(c => c.id === where.id)!; Object.assign(row, copy(data)); return row },
+    },
+    workLoopMove: {
+      create: async ({ data }: Row) => {
+        sequence += 1
+        const row = { id: data.id ?? `m${sequence}`, status: 'open', exemption: null, summary: null, evidence: null, openedAt: NOW, closedAt: null, ...copy(data) }
+        moves.push(row); return row
+      },
+      findMany: async ({ where }: Row) => moves.filter(m => pick(m, where)).sort((a, b) => a.ordinal - b.ordinal),
+      update: async ({ where, data }: Row) => { const row = moves.find(m => m.id === where.id)!; Object.assign(row, copy(data)); return row },
+    },
+    workLoopReceipt: {
+      create: async ({ data }: Row) => { const row = { createdAt: NOW, ...copy(data) }; receipts.push(row); return row },
+      findFirst: async ({ where, orderBy }: Row) => {
+        const rows = receipts.filter(r => pick(r, where))
+        return rows.sort((a, b) => orderBy?.createdAt === 'desc' ? b.createdAt - a.createdAt : a.createdAt - b.createdAt)[0] ?? null
+      },
+      findUnique: async ({ where }: Row) => receipts.find(r => r.id === where.id) ?? null,
+    },
+  }
+  const deps: LoopDeps = {
+    claimTicket: (async (_db: unknown, lane: string, by: string, now: Date, id?: string) => {
+      const t = tickets.find(x => x.lane === lane && x.state === 'ready' && (!id || x.id === id))
+      if (!t) return null
+      t.state = 'claimed'; t.claimedBy = by; t.attempts += 1; t.leaseUntil = new Date(now.getTime() + 6 * 60 * 60 * 1000)
+      return { ...t }
+    }) as never,
+    moveTicket: (async (_db: unknown, id: string, lane: string | null, move: string, result: string | null, now: Date) => {
+      const t = tickets.find(x => x.id === id)!
+      if (t.state !== 'claimed' || (lane && t.lane !== lane)) return { ok: false as const, status: 409, error: 'not claimed in lane' }
+      if (move === 'release') {
+        t.state = 'ready'; t.claimedBy = null; t.result = result; t.leaseUntil = null
+        return { ok: true as const, ticket: { ...t } }
+      }
+      if (move !== 'done') return { ok: false as const, status: 400, error: 'test only closes and releases' }
+      t.state = 'done'; t.result = result; t.doneAt = now; t.leaseUntil = null
+      return { ok: true as const, ticket: { ...t } }
+    }) as never,
+  }
+  return { db, deps, tickets, lanes, sessions, claims, moves, receipts }
+}
+
+const ticket = (id: string, over: Row = {}): Row => ({
+  id, title: `Ticket ${id}`, brief: 'Do the work.', basis: { rows: ['r1'] }, lane: 'claude', lanes: ['claude'],
+  state: 'ready', claimedBy: null, leaseUntil: null, attempts: 0, result: null, ...over,
+})
+const WHO: LoopWho = { via: 'council-token' }
+const FB_WHO: LoopWho = { via: 'lane-token', lane: 'freebuff' }
+const keyOf = (r: { sessionKey: string }) => r.sessionKey
+const fullContract = {
+  contract: { repo: 'johnair01/bars-engine', files: ['src/a.ts'], done: 'The check passes.', goal: 'work' },
+}
+const fbTicket = (id: string, over: Row = {}) => ticket(id, { lane: 'freebuff', lanes: ['freebuff'], basis: fullContract, ...over })
+
+describe('work loop service', () => {
+  it('begins one per-chat session, claims one ticket, opens Wake Up and resumes without a second claim', async () => {
+    const { db, deps, tickets, claims, moves, receipts } = fakeLoopDb([ticket('t1')])
+    const r = await beginLoopWork(db, { ticketId: 't1', by: 'freebuff-chat', who: WHO, now: NOW }, deps)
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.nextStage).toBe('wakeUp')
+    expect(r.session.playerId).toMatch(/^chat-/)
+    expect(r.session.identityLevel).toBe('shared-chat')
+    expect(r.claim.fencingToken).toBe(1)
+    expect(r.moves.map(m => [m.move, m.status])).toEqual([['wakeUp', 'open']])
+    expect(r.slots).toMatchObject({ lane: 'claude', floor: 1, ceiling: 8, capacity: 1, liveChats: 0, liveSlots: 1, heldClaimIds: [r.claim.id], limiter: 'environment_at_capacity' })
+    expect(r.ticket.lacks).toContain('repo')
+    expect(tickets[0]).toMatchObject({ state: 'claimed', attempts: 1 })
+    expect(tickets[0].leaseUntil.getTime()).toBe(NOW.getTime() + LOOP_LEASE_MS)
+    expect(claims).toHaveLength(1)
+    expect(moves).toHaveLength(1)
+    expect(receipts[0].kind).toBe('begin')
+
+    const resumed = await beginLoopWork(db, { sessionKey: keyOf(r), who: WHO, now: NOW }, deps)
+    expect(resumed.ok).toBe(true)
+    if (!resumed.ok) return
+    expect(resumed.claim.id).toBe(r.claim.id)
+    expect(resumed.sessionKey).toBe(r.sessionKey)
+    expect(resumed.slots).toMatchObject({ lane: 'claude', floor: 1, ceiling: 8, capacity: 1, liveChats: 0, liveSlots: 1, heldClaimIds: [r.claim.id], limiter: 'environment_at_capacity' })
+    expect(tickets[0].attempts).toBe(1)
+    expect(claims).toHaveLength(1)
+  })
+
+  it('keeps Show Up open, refuses an unexempted skip, and closes with a failed check result', async () => {
+    const { db, deps, tickets, moves } = fakeLoopDb([ticket('t1')])
+    const begun = await beginLoopWork(db, { ticketId: 't1', who: WHO, now: NOW }, deps)
+    expect(begun.ok).toBe(true)
+    if (!begun.ok) return
+    const fence = { sessionKey: begun.sessionKey, claimId: begun.claim.id, fencingToken: begun.claim.fencingToken, who: WHO }
+
+    const early = await finishLoopWork(db, { ...fence, summary: 'tried to close', evidence: { url: 'https://example.com/pr/1' }, now: NOW }, deps)
+    expect(early).toMatchObject({ ok: false, status: 409, code: 'show-up-required' })
+
+    const wake = await advanceLoopWork(db, {
+      ...fence, summary: 'Read the ticket and source.', now: NOW,
+      exemptions: [{ move: 'cleanUp', reason: 'Nothing blocks the edit.' }, { move: 'growUp', reason: 'One file change.' }],
+    })
+    expect(wake).toMatchObject({ ok: true, nextStage: 'openUp' })
+
+    const badSkip = await advanceLoopWork(db, { ...fence, summary: 'Need no Clean Up.', skips: [{ move: 'growUp', reason: 'One line.' }], now: NOW })
+    expect(badSkip).toMatchObject({ ok: false, status: 409, code: 'move-cannot-skip' })
+    expect(badSkip.ok ? '' : badSkip.error).toMatch(/cannot skip growUp while cleanUp/)
+
+    const open = await advanceLoopWork(db, {
+      ...fence, summary: 'Shared the options.', now: NOW,
+      skips: [{ move: 'cleanUp', reason: 'Nothing blocks the edit.' }, { move: 'growUp', reason: 'One line.' }],
+    })
+    expect(open.ok).toBe(true)
+    if (!open.ok) return
+    expect(open.nextStage).toBe('showUp')
+    expect(open.steps.map(s => [s.move, s.status])).toEqual([['cleanUp', 'skipped'], ['growUp', 'skipped'], ['showUp', 'open']])
+
+    const noEvidence = await finishLoopWork(db, { ...fence, summary: 'Opened the PR.', evidence: {}, now: NOW }, deps)
+    expect(noEvidence).toMatchObject({ ok: false, status: 400, code: 'evidence-required' })
+
+    const finished = await finishLoopWork(db, {
+      ...fence, summary: 'Opened https://github.com/johnair01/bars-engine/pull/1', evidence: { check: { command: 'npm test', exit: 1 } }, now: NOW,
+    }, deps)
+    expect(finished.ok).toBe(true)
+    if (!finished.ok) return
+    expect(finished.alreadyDone).toBe(false)
+    expect(finished.ticket.state).toBe('done')
+    expect(finished.ticket.result).toContain('check: npm test (exit 1)')
+    expect(tickets[0].result).toContain('https://github.com/johnair01/bars-engine/pull/1')
+
+    const repeat = await finishLoopWork(db, {
+      ...fence, summary: 'Opened the PR.', evidence: { url: 'https://github.com/johnair01/bars-engine/pull/1' }, now: NOW,
+    }, deps)
+    expect(repeat).toMatchObject({ ok: true, alreadyDone: true, receipt: { id: finished.receipt.id } })
+    expect(moves.find(m => m.move === 'showUp')).toMatchObject({ status: 'done' })
+  })
+
+  it('records a write once by idempotency key and rejects a stale fence', async () => {
+    const { db, deps, receipts } = fakeLoopDb([ticket('t1')])
+    const begun = await beginLoopWork(db, { ticketId: 't1', who: WHO, now: NOW }, deps)
+    if (!begun.ok) throw new Error(begun.error)
+    const fence = { sessionKey: begun.sessionKey, claimId: begun.claim.id, fencingToken: begun.claim.fencingToken, who: WHO }
+    const first = await recordLoopWork(db, { ...fence, tool: 'put_content', summary: 'Put the draft.', idempotencyKey: 'write-1', payloadHash: 'abc', now: NOW })
+    expect(first).toMatchObject({ ok: true, already: false, nextStage: 'wakeUp' })
+    const again = await recordLoopWork(db, { ...fence, tool: 'put_content', summary: 'Put the draft.', idempotencyKey: 'write-1', now: NOW })
+    expect(again).toMatchObject({ ok: true, already: true, nextStage: 'wakeUp' })
+    expect(receipts.filter(r => r.kind === 'write')).toHaveLength(1)
+
+    const stale = await recordLoopWork(db, { ...fence, fencingToken: 99, tool: 'put_content', now: NOW })
+    expect(stale).toMatchObject({ ok: false, status: 409, code: 'stale-fencing-token' })
+  })
+
+  it('refuses held tickets, bad session keys, and a session used by another principal', async () => {
+    const held = fakeLoopDb([ticket('h1', { state: 'held' })])
+    expect(await beginLoopWork(held.db, { ticketId: 'h1', who: WHO, now: NOW }, held.deps)).toMatchObject({ ok: false, code: 'triage-required' })
+    const good = fakeLoopDb([ticket('t1')])
+    expect(await beginLoopWork(good.db, { sessionKey: 'session-1234.badbadbadbadbadbadbadbadbadbad', who: WHO, now: NOW }, good.deps))
+      .toMatchObject({ ok: false, status: 401, code: 'invalid-session-key' })
+    const begun = await beginLoopWork(good.db, { ticketId: 't1', who: WHO, now: NOW }, good.deps)
+    if (!begun.ok) throw new Error(begun.error)
+    const other = await beginLoopWork(good.db, { sessionKey: begun.sessionKey, who: FB_WHO, now: NOW }, good.deps)
+    expect(other).toMatchObject({ ok: false, status: 403, code: 'lane-not-allowed' })
+  })
+})
+
+describe('work loop lane access', () => {
+  it('lets a lane token work its own lane only, and refuses the council token on Freebuff', async () => {
+    const fb = fakeLoopDb([fbTicket('t1'), fbTicket('t2')])
+    const begun = await beginLoopWork(fb.db, { ticketId: 't1', who: FB_WHO, now: NOW, env: {} }, fb.deps)
+    expect(begun).toMatchObject({ ok: true, session: { lane: 'freebuff', identityLevel: 'shared-chat' } })
+
+    const cross = await beginLoopWork(fb.db, { lane: 'claude', who: FB_WHO, now: NOW, env: {} }, fb.deps)
+    expect(cross).toMatchObject({ ok: false, status: 403, code: 'lane-not-allowed' })
+
+    const council = await beginLoopWork(fb.db, { ticketId: 't2', who: WHO, now: NOW, env: {} }, fb.deps)
+    expect(council).toMatchObject({ ok: false, status: 403, code: 'lane-not-allowed' })
+    expect(council.ok ? '' : council.error).toMatch(/freebuff lane is pulled only from Freebuff itself/)
+
+    const claudeFbToken = fakeLoopDb([ticket('c1')])
+    expect(await beginLoopWork(claudeFbToken.db, { ticketId: 'c1', who: FB_WHO, now: NOW, env: {} }, claudeFbToken.deps))
+      .toMatchObject({ ok: false, status: 403, code: 'lane-not-allowed' })
+  })
+
+  it('lets a council OAuth grant work an open lane, refuses a read-only grant, and keeps restricted lanes on their allowlists', async () => {
+    const oauthWrite: LoopWho = { via: 'oauth', playerId: 'player-1', clientId: 'client-1', scope: 'council' }
+    const oauthRead: LoopWho = { via: 'oauth', playerId: 'player-1', clientId: 'client-1', scope: 'council:read' }
+    const claude = fakeLoopDb([ticket('t1')])
+    expect(await beginLoopWork(claude.db, { ticketId: 't1', who: oauthRead, now: NOW, env: {} }, claude.deps))
+      .toMatchObject({ ok: false, status: 403, code: 'read-only-scope' })
+    expect(await beginLoopWork(claude.db, { ticketId: 't1', who: oauthWrite, now: NOW, env: {} }, claude.deps))
+      .toMatchObject({ ok: true, session: { identityLevel: 'oauth-chat' } })
+
+    const chatgpt = fakeLoopDb([ticket('g1', { lane: 'chatgpt', lanes: ['chatgpt'] }), ticket('g2', { lane: 'chatgpt', lanes: ['chatgpt'] })])
+    expect(await beginLoopWork(chatgpt.db, { ticketId: 'g1', who: oauthWrite, now: NOW, env: {} }, chatgpt.deps))
+      .toMatchObject({ ok: false, status: 403, code: 'unauthorized-lane-identity' })
+    expect(await beginLoopWork(chatgpt.db, { ticketId: 'g1', who: WHO, now: NOW, env: {} }, chatgpt.deps))
+      .toMatchObject({ ok: false, status: 403, code: 'unauthorized-lane-identity' })
+    const clientHash = createHash('sha256').update('client-1').digest('hex')
+    const allowEnv = { CHATGPT_LANE_PLAYER_ID: 'player-1', CHATGPT_LANE_CLIENT_SHA256: clientHash }
+    expect(await beginLoopWork(chatgpt.db, { ticketId: 'g2', who: oauthWrite, now: NOW, env: allowEnv }, chatgpt.deps))
+      .toMatchObject({ ok: true, session: { lane: 'chatgpt' } })
+
+    const team = fakeLoopDb([ticket('ct1', { lane: 'claude-team', lanes: ['claude-team'] })])
+    expect(await beginLoopWork(team.db, { ticketId: 'ct1', who: oauthWrite, now: NOW, env: {} }, team.deps))
+      .toMatchObject({ ok: false, status: 403, code: 'unauthorized-lane-identity' })
+    expect(await beginLoopWork(team.db, { ticketId: 'ct1', who: { via: 'lane-token', lane: 'claude-team' }, now: NOW, env: {} }, team.deps))
+      .toMatchObject({ ok: false, status: 403, code: 'unauthorized-lane-identity' })
+
+    const fb = fakeLoopDb([fbTicket('t1')])
+    expect(await beginLoopWork(fb.db, { ticketId: 't1', who: oauthWrite, now: NOW, env: {} }, fb.deps))
+      .toMatchObject({ ok: false, status: 403, code: 'lane-not-allowed' })
+  })
+})
+
+describe('lane slots', () => {
+  const liveSession = (id: string, lane = 'freebuff', leaseUntil = new Date(NOW.getTime() + 20 * 60 * 1000), claimId: string | null = null): Row => ({
+    id, lane, actor: 'chat', identityLevel: 'shared-chat', principal: 'council-token', playerId: `chat-${id}`,
+    secretHash: 'x', endedAt: null, endReason: null, ticketId: claimId ? `old-${id}` : null, claimId, leaseUntil, createdAt: NOW, updatedAt: NOW,
+  })
+  const liveClaim = (id: string, sessionId: string, lane = 'freebuff', leaseUntil = new Date(NOW.getTime() + 20 * 60 * 1000)): Row => ({
+    id, lane, sessionId, ticketId: `old-${id}`, playerId: `chat-${sessionId}`, actor: 'chat', claimant: 'freebuff:old',
+    fencingToken: 1, status: 'active', claimedAt: NOW, leaseUntil, endedAt: null, endReason: null,
+  })
+
+  it('starts Freebuff at four, grows with live unclaimed chats, and respects an environment ceiling', async () => {
+    expect(laneSlotPolicy('freebuff', {})).toEqual({ floor: 4, ceiling: 8 })
+    expect(laneSlotPolicy('freebuff', { WORK_LANE_CEILINGS: 'freebuff=6' })).toEqual({ floor: 4, ceiling: 6 })
+    const { db, sessions } = fakeLoopDb([])
+    for (let i = 0; i < 4; i += 1) sessions.push(liveSession(`s${i}`))
+    expect(await laneSlotState(db, 'freebuff', NOW, {})).toMatchObject({ floor: 4, ceiling: 8, liveChats: 4, capacity: 4 })
+    sessions.push(liveSession('s4'))
+    expect(await laneSlotState(db, 'freebuff', NOW, {})).toMatchObject({ liveChats: 5, capacity: 5 })
+    for (let i = 5; i < 12; i += 1) sessions.push(liveSession(`s${i}`))
+    expect(await laneSlotState(db, 'freebuff', NOW, {})).toMatchObject({ liveChats: 12, capacity: 8, limiter: null })
+  })
+
+  it('counts only chats with no claim, so four claimed chats fill the floor of four under ceiling eight', async () => {
+    const seed = fakeLoopDb([fbTicket('t-new')])
+    for (let i = 0; i < 4; i += 1) {
+      const claim = liveClaim(`c${i}`, `s${i}`)
+      seed.sessions.push(liveSession(`s${i}`, 'freebuff', claim.leaseUntil, claim.id))
+      seed.claims.push(claim)
+    }
+    const state = await laneSlotState(seed.db, 'freebuff', NOW, {})
+    expect(state).toMatchObject({ floor: 4, ceiling: 8, liveChats: 0, capacity: 4, liveSlots: 4, limiter: 'environment_at_capacity' })
+    const r = await beginLoopWork(seed.db, { ticketId: 't-new', who: FB_WHO, now: NOW, env: {} }, seed.deps)
+    expect(r).toMatchObject({ ok: false, status: 409, code: 'no_slots_available' })
+    if (r.ok) return
+    expect(r.details).toMatchObject({ lane: 'freebuff', capacity: 4, liveSlots: 4, limiter: 'environment_at_capacity' })
+    expect(r.error).toContain('Limiter is environment_at_capacity')
+    expect(r.error).toContain('Capacity is 4')
+    expect(r.error).toContain('Stop or wait')
+    expect(seed.tickets[0].state).toBe('ready')
+  })
+
+  it('refuses at capacity with the lane, cap, held claims, limiter and next lease expiry', async () => {
+    const seed = fakeLoopDb([fbTicket('t-new')])
+    for (let i = 0; i < 8; i += 1) {
+      const claim = liveClaim(`c${i}`, `s${i}`)
+      seed.sessions.push(liveSession(`s${i}`, 'freebuff', claim.leaseUntil, claim.id))
+      seed.claims.push(claim)
+    }
+    const r = await beginLoopWork(seed.db, { ticketId: 't-new', who: FB_WHO, now: NOW, env: {} }, seed.deps)
+    expect(r).toMatchObject({ ok: false, status: 409, code: 'no_slots_available' })
+    if (r.ok) return
+    expect(r.details).toMatchObject({ lane: 'freebuff', capacity: 4, liveSlots: 8, limiter: 'environment_at_capacity' })
+    expect((r.details?.heldClaimIds as string[]).length).toBe(8)
+    expect(r.details?.nextLeaseExpiresAt).toBeDefined()
+    expect(r.error).toContain('freebuff')
+    expect(r.error).toContain('held claims')
+    expect(r.error).toContain('next lease expires')
+  })
+
+  it('refuses when the environment reports usage is up, and agrees with dryLanes on a silent lane', async () => {
+    const reset = new Date(NOW.getTime() + 3 * 60 * 60 * 1000)
+    const { db, deps, sessions, tickets } = fakeLoopDb([fbTicket('t1')], [{ lane: 'freebuff', dry: true, dryUntil: reset, updatedAt: NOW }])
+    sessions.push(liveSession('s0'))
+    const r = await beginLoopWork(db, { ticketId: 't1', who: FB_WHO, now: NOW, env: {} }, deps)
+    expect(r).toMatchObject({ ok: false, status: 409, code: 'no_slots_available' })
+    if (r.ok) return
+    expect(r.details).toMatchObject({ capacity: 4, liveSlots: 0, limiter: 'usage_limit', usageResetsAt: reset.toISOString() })
+    expect(r.error).toContain('Limiter is usage_limit')
+    expect(r.error).toContain('usage limit')
+    expect(r.error).toContain(reset.toISOString())
+    expect(r.error).toContain('held claims are none')
+    expect(r.error).toContain('Stop or wait')
+    expect(tickets[0].state).toBe('ready')
+
+    // DeepAI is a heartbeat lane: with no heartbeat row dryLanes calls it dark, so the slot check reports usage_limit too.
+    const silent = fakeLoopDb([ticket('d1', { lane: 'deepai', lanes: ['deepai'], basis: fullContract })])
+    const s = await beginLoopWork(silent.db, { ticketId: 'd1', who: WHO, now: NOW, env: {} }, silent.deps)
+    expect(s).toMatchObject({ ok: false, status: 409, code: 'no_slots_available' })
+    if (!s.ok) expect(s.details).toMatchObject({ lane: 'deepai', limiter: 'usage_limit' })
+  })
+
+  it('returns the current lane slot state from work_begin every time it is called', async () => {
+    const { db, deps } = fakeLoopDb([fbTicket('t1')])
+    const first = await beginLoopWork(db, { ticketId: 't1', who: FB_WHO, now: NOW, env: {} }, deps)
+    expect(first.ok).toBe(true)
+    if (!first.ok) return
+    expect(first.slots).toMatchObject({
+      lane: 'freebuff', floor: 4, ceiling: 8, capacity: 4, liveChats: 0, liveSlots: 1,
+      heldClaimIds: [first.claim.id], limiter: null,
+    })
+    const resumed = await beginLoopWork(db, { sessionKey: first.sessionKey, who: FB_WHO, now: NOW, env: {} }, deps)
+    expect(resumed.ok).toBe(true)
+    if (!resumed.ok) return
+    expect(resumed.slots).toMatchObject({
+      lane: 'freebuff', floor: 4, ceiling: 8, capacity: 4, liveChats: 0, liveSlots: 1,
+      heldClaimIds: [first.claim.id], limiter: null,
+    })
+  })
+
+  it('frees a slot on close and lets the next chat claim', async () => {
+    const env = { WORK_LANE_FLOORS: 'freebuff=1', WORK_LANE_CEILINGS: 'freebuff=1' }
+    const { db, deps } = fakeLoopDb([fbTicket('t1'), fbTicket('t2')])
+    const first = await beginLoopWork(db, { ticketId: 't1', who: FB_WHO, now: NOW, env }, deps)
+    if (!first.ok) throw new Error(first.error)
+    expect(await beginLoopWork(db, { ticketId: 't2', who: FB_WHO, now: NOW, env }, deps)).toMatchObject({ ok: false, code: 'no_slots_available' })
+    const fence = { sessionKey: first.sessionKey, claimId: first.claim.id, fencingToken: first.claim.fencingToken, who: FB_WHO }
+    const wake = await advanceLoopWork(db, { ...fence, summary: 'Read it.', now: NOW, exemptions: [{ move: 'cleanUp', reason: 'none' }, { move: 'growUp', reason: 'small' }] })
+    if (!wake.ok) throw new Error(wake.error)
+    const open = await advanceLoopWork(db, { ...fence, summary: 'Shared it.', now: NOW, skips: [{ move: 'cleanUp', reason: 'none' }, { move: 'growUp', reason: 'small' }] })
+    if (!open.ok) throw new Error(open.error)
+    const closed = await finishLoopWork(db, { ...fence, summary: 'Shipped.', evidence: { url: 'https://example.com/pr/1' }, now: NOW }, deps)
+    if (!closed.ok) throw new Error(closed.error)
+    expect(await beginLoopWork(db, { ticketId: 't2', who: FB_WHO, now: NOW, env }, deps)).toMatchObject({ ok: true, nextStage: 'wakeUp' })
+  })
+
+  it('frees a slot on release and when a heartbeat lease lapses', async () => {
+    const env = { WORK_LANE_FLOORS: 'freebuff=1', WORK_LANE_CEILINGS: 'freebuff=1' }
+    const { db, deps, sessions, claims } = fakeLoopDb([fbTicket('t1'), fbTicket('t2'), fbTicket('t3')])
+    const first = await beginLoopWork(db, { ticketId: 't1', who: FB_WHO, now: NOW, env }, deps)
+    if (!first.ok) throw new Error(first.error)
+    const released = await releaseLoopWork(db, {
+      sessionKey: first.sessionKey, claimId: first.claim.id, fencingToken: first.claim.fencingToken, reason: 'switching ticket', who: FB_WHO, now: NOW,
+    }, deps)
+    expect(released).toMatchObject({ ok: true, ticket: { id: 't1' } })
+    const repeat = await releaseLoopWork(db, {
+      sessionKey: first.sessionKey, claimId: first.claim.id, fencingToken: first.claim.fencingToken, reason: 'switching ticket', who: FB_WHO, now: NOW,
+    }, deps)
+    expect(repeat).toMatchObject({ ok: true, alreadyDone: true, receipt: { id: released.ok ? released.receipt.id : '' } })
+    const second = await beginLoopWork(db, { ticketId: 't2', who: FB_WHO, now: NOW, env }, deps)
+    expect(second.ok).toBe(true)
+    if (!second.ok) return
+    const later = new Date(NOW.getTime() + LOOP_LEASE_MS + 1000)
+    // No heartbeat renewed the second claim. Its session and claim leases are now in the past.
+    expect(sessions.filter(s => s.leaseUntil && s.leaseUntil > later).length).toBe(0)
+    expect(claims.filter(c => c.status === 'active' && c.leaseUntil > later).length).toBe(0)
+    expect(await beginLoopWork(db, { ticketId: 't3', who: FB_WHO, now: later, env }, deps)).toMatchObject({ ok: true, nextStage: 'wakeUp' })
+  })
+})
+
+describe('work loop atomicity and invariants', () => {
+  it('rolls back the session, claim, move and ticket when a write fails mid-begin', async () => {
+    const { db, deps, tickets, sessions, claims, moves, receipts } = fakeLoopDb([fbTicket('t1')])
+    db.workLoopReceipt.create = async () => { throw new Error('receipt write failed') }
+    await expect(beginLoopWork(db, { ticketId: 't1', who: FB_WHO, now: NOW, env: {} }, deps)).rejects.toThrow('receipt write failed')
+    expect(sessions).toHaveLength(0)
+    expect(claims).toHaveLength(0)
+    expect(moves).toHaveLength(0)
+    expect(receipts).toHaveLength(0)
+    expect(tickets[0]).toMatchObject({ state: 'ready', claimedBy: null, attempts: 0 })
+  })
+
+  it('catches a unique-constraint race on the active claim and leaves no session behind', async () => {
+    const { db, deps, tickets, sessions, claims } = fakeLoopDb([fbTicket('t1')])
+    db.workLoopClaim.create = async () => { throw Object.assign(new Error('unique'), { code: 'P2002' }) }
+    const r = await beginLoopWork(db, { ticketId: 't1', who: FB_WHO, now: NOW, env: {} }, deps)
+    expect(r).toMatchObject({ ok: false, status: 409, code: 'already-claimed' })
+    expect(sessions).toHaveLength(0)
+    expect(claims).toHaveLength(0)
+    expect(tickets[0]).toMatchObject({ state: 'ready', claimedBy: null })
+  })
+
+  it('refuses a second work_begin without the session key for the same ticket', async () => {
+    const { db, deps, claims } = fakeLoopDb([fbTicket('t1')])
+    const first = await beginLoopWork(db, { ticketId: 't1', who: FB_WHO, now: NOW, env: {} }, deps)
+    expect(first.ok).toBe(true)
+    const second = await beginLoopWork(db, { ticketId: 't1', who: FB_WHO, now: NOW, env: {} }, deps)
+    expect(second).toMatchObject({ ok: false, status: 409, code: 'ticket-not-ready' })
+    expect(claims).toHaveLength(1)
+  })
+
+  it('ships partial unique indexes for one live claim per session and per ticket plus slot indexes', () => {
+    const sql = readFileSync('prisma/migrations/20261218120000_work_loop/migration.sql', 'utf8')
+    expect(sql).toMatch(/CREATE UNIQUE INDEX "work_loop_claims_one_active_per_session_idx" ON "work_loop_claims"\("session_id"\) WHERE "status" = 'active'/)
+    expect(sql).toMatch(/CREATE UNIQUE INDEX "work_loop_claims_one_active_per_ticket_idx" ON "work_loop_claims"\("ticket_id"\) WHERE "status" = 'active'/)
+    expect(sql).toContain('work_loop_sessions_lane_ended_at_lease_until_idx')
+    expect(sql).toContain('work_loop_claims_lane_status_lease_until_idx')
+  })
+
+  it('checks the contract when ticketId is omitted and rolls the claim back when it fails', async () => {
+    const { db, deps, tickets, sessions, claims } = fakeLoopDb([fbTicket('t1', { basis: {} })])
+    const r = await beginLoopWork(db, { lane: 'freebuff', who: FB_WHO, now: NOW, env: {} }, deps)
+    expect(r).toMatchObject({ ok: false, status: 409, code: 'contract-incomplete' })
+    expect(sessions).toHaveLength(0)
+    expect(claims).toHaveLength(0)
+    expect(tickets[0]).toMatchObject({ state: 'ready', claimedBy: null, attempts: 0 })
+  })
+
+  it('retries a partial finish idempotently and returns the first receipt', async () => {
+    const { db, deps, tickets } = fakeLoopDb([ticket('t1')])
+    const begun = await beginLoopWork(db, { ticketId: 't1', who: WHO, now: NOW }, deps)
+    if (!begun.ok) throw new Error(begun.error)
+    const fence = { sessionKey: begun.sessionKey, claimId: begun.claim.id, fencingToken: begun.claim.fencingToken, who: WHO }
+    await advanceLoopWork(db, { ...fence, summary: 'Read it.', now: NOW, exemptions: [{ move: 'cleanUp', reason: 'none' }, { move: 'growUp', reason: 'small' }] })
+    await advanceLoopWork(db, { ...fence, summary: 'Shared it.', now: NOW, skips: [{ move: 'cleanUp', reason: 'none' }, { move: 'growUp', reason: 'small' }] })
+    const first = await finishLoopWork(db, { ...fence, summary: 'Shipped.', evidence: { url: 'https://example.com/pr/1' }, now: NOW }, deps)
+    if (!first.ok) throw new Error(first.error)
+    // Simulate a partial finish from before the transaction fix: the claim and receipt exist, but the session is still open.
+    const session = await db.workLoopSession.findUnique({ where: { id: begun.sessionKey.split('.')[0] } })
+    await db.workLoopSession.update({ where: { id: session.id }, data: { endedAt: null, endReason: null, leaseUntil: new Date(NOW.getTime() + LOOP_LEASE_MS) } })
+    const retry = await finishLoopWork(db, { ...fence, summary: 'Shipped.', evidence: { url: 'https://example.com/pr/1' }, now: NOW }, deps)
+    expect(retry).toMatchObject({ ok: true, alreadyDone: true, receipt: { id: first.receipt.id }, ticket: { id: 't1', state: 'done' } })
+    expect(tickets[0].state).toBe('done')
+  })
+})
+
+describe('loop MCP tool definitions', () => {
+  it('publishes begin, advance, finish and release with close evidence required', () => {
+    expect(LOOP_TOOLS.map(t => t.name)).toEqual(['work_begin', 'work_advance', 'work_finish', 'work_release'])
+    const finish = LOOP_TOOLS.find(t => t.name === 'work_finish')!
+    expect(finish.inputSchema.required).toContain('evidence')
+    expect(finish.inputSchema.required).toContain('fencingToken')
+    expect(LOOP_TOOLS.every(t => t.annotations.readOnlyHint === false)).toBe(true)
+    const descriptions = Object.fromEntries(LOOP_TOOLS.map(t => [t.name, t.description]))
+    expect(descriptions.work_begin).toContain('floor and ceiling')
+    expect(descriptions.work_begin).toContain('live slots')
+    expect(descriptions.work_begin).toContain('no_slots_available')
+    expect(descriptions.work_begin).toContain('lane token works only its own lane')
+    expect(descriptions.work_advance).toContain('heartbeat')
+    expect(descriptions.work_advance).toContain('frees the lane slot')
+    expect(descriptions.work_finish).toContain('frees the lane slot')
+    expect(descriptions.work_release).toContain('free its lane slot')
+    expect(descriptions.work_release).toContain('first receipt')
+  })
+})
