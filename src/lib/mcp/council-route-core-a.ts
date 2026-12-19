@@ -506,11 +506,27 @@ export async function findRecords(args: Record<string, unknown>): Promise<ToolRe
 }
 
 export async function putPicture(args: Record<string, unknown>): Promise<ToolResult> {
-  const data = typeof args.data === 'string' ? args.data : ''
-  if (!data) return bad('put_picture needs data: the picture as base64 or as a data:image URI')
+  let data = typeof args.data === 'string' ? args.data : ''
+  let type = typeof args.type === 'string' ? args.type : undefined
+  const from = typeof args.from === 'string' ? args.from.trim() : ''
+  if (data && from) return bad('put_picture takes data or from, not both')
+  if (from) {
+    // A copy on the server: a picture the store already holds (a Foundry crop, a private reference) moves onto the
+    // stills path without its bytes passing through the caller. The source is read with its hash checked.
+    const ref = await resolveReference(from)
+    if (!ref) return bad(`put_picture could not find ${from}; give a foundry-image ID, a stills URL or a sha256`)
+    try {
+      const got = await referencePictureBytes(ref)
+      data = got.bytes.toString('base64')
+      type = got.type
+    } catch (e) {
+      return bad(e instanceof ReferenceReadError ? e.message : `put_picture could not read ${from}: ${errText(e)}`)
+    }
+  }
+  if (!data) return bad('put_picture needs data (the picture as base64 or a data:image URI) or from (a stored picture ID)')
   const stored = await storePicture({
     data,
-    type: typeof args.type === 'string' ? args.type : undefined,
+    type,
     round: typeof args.round === 'string' ? args.round : undefined,
     maker: typeof args.maker === 'string' ? args.maker : 'mcp',
     path: typeof args.path === 'string' ? args.path : undefined,
