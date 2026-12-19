@@ -24,6 +24,12 @@ function fakeDb(tickets: Row[], lanes: Row[] = []) {
       groupBy: async () => [],
       create: async ({ data }: any) => { const t = { id: `v${tickets.length}`, state: 'ready', result: null, ...data }; tickets.push(t); return t },
       update: async ({ where, data }: any) => { const t = tickets.find(x => x.id === where.id)!; Object.assign(t, data); return t },
+      updateMany: async ({ where, data }: any) => {
+        const t = tickets.find(x => x.id === where.id && (!where.state || x.state === where.state) && (!where.claimedBy || x.claimedBy === where.claimedBy)
+          && (where.attempts === undefined || x.attempts === where.attempts) && (!where.lane || x.lane === where.lane))
+        if (!t) return { count: 0 }
+        Object.assign(t, data); return { count: 1 }
+      },
     },
   } as any
 }
