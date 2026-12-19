@@ -1,0 +1,19 @@
+# Voice gate: the default copy-scan on every pull request (board row voice-gate-coverage-1, answered A 2026-12-19).
+# A red check blocks ship-next. Unfiltered pull_request so stacked PRs are read too.
+name: Copy scan
+
+on:
+  pull_request:
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Default scan (every player-facing file, minus the exempt list)
+        run: python3 scripts/copy-scan.py --strict
+      - name: Lexicon gate and scan tests
+        run: |
+          python3 scripts/copy-scan.py --lexicon >/dev/null
+          python3 -m unittest tests/test_voice_gate.py tests/test_copy_scan_live.py tests/test_copy_scan_default.py
