@@ -99,4 +99,23 @@ describe('Kaggle MCP', () => {
     expect(f).not.toHaveBeenCalled()
     expect(rows).toEqual([])
   })
+  it('refuses output-producing calls without a declared use, before contacting upstream', async () => {
+    const { db } = store()
+    for (const tool of ['save_notebook', 'list_notebook_session_output', 'download_notebook_output']) {
+      await enable(db, tool, 'write')
+      const f = transport()
+      await expect(kaggleTool(who, 'kaggle_call_tool', { tool, arguments: {}, confirm: 'state-change' }, env, f, db)).rejects.toThrow('declared use required')
+      await expect(kaggleTool(who, 'kaggle_call_tool', { tool, arguments: {}, confirm: 'state-change', use: 'fun' }, env, f, db)).rejects.toThrow('declared use required')
+      expect(f).not.toHaveBeenCalled()
+      for (const use of ['concept art', 'motion/3d', 'data', 'code'])
+        await expect(kaggleTool(who, 'kaggle_call_tool', { tool, arguments: {}, confirm: 'state-change', use }, env, transport(), db)).resolves.toBeTruthy()
+    }
+  })
+  it('needs no declared use for quota, status, info and cancel calls', async () => {
+    const { db } = store()
+    for (const tool of ['get_quota', 'get_notebook_session_status', 'get_notebook_info', 'cancel_notebook_session']) {
+      await enable(db, tool)
+      await expect(kaggleTool(who, 'kaggle_call_tool', { tool, arguments: {} }, env, transport(), db)).resolves.toBeTruthy()
+    }
+  })
 })

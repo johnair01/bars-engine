@@ -6,6 +6,15 @@ type Rpc = { jsonrpc: string; id?: number; result?: unknown; error?: unknown }
 const URL = 'https://www.kaggle.com/mcp'
 const MAX_BYTES = 2 * 1024 * 1024
 
+/** Calls that produce notebook output must say what the output is for. Quota, status, info and cancel calls are exempt. */
+export const KAGGLE_USES = ['concept art', 'motion/3d', 'data', 'code'] as const
+export const KAGGLE_OUTPUT_TOOLS = ['save_notebook', 'list_notebook_session_output', 'download_notebook_output'] as const
+export function declaredUseRefusal(tool: string, use: unknown): string | null {
+  if (!(KAGGLE_OUTPUT_TOOLS as readonly string[]).includes(tool)) return null
+  if (typeof use === 'string' && (KAGGLE_USES as readonly string[]).includes(use)) return null
+  return 'Kaggle declared use required: ' + tool + ' needs use: one of ' + KAGGLE_USES.join(', ')
+}
+
 /** The steward gate: an OAuth read-write session signed in as the steward player, through any client. See grantRefusal. */
 export function kaggleGrant(who: Principal, env = process.env): boolean {
   return grantRefusal(who, env) === null
@@ -15,7 +24,7 @@ export const KAGGLE_TOOLS = [
   { name: 'kaggle_list_tools', description: 'Discover official Kaggle MCP tools using the server-side credential. No notebook is started.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false }, annotations: { readOnlyHint: true } },
   { name: 'kaggle_call_tool', description: 'Invoke an official Kaggle MCP tool a steward has enabled (kaggle_profile). Write-mode tools need confirm:"state-change". Discover its exact name and arguments first.',
-    inputSchema: { type: 'object', properties: { tool: { type: 'string' }, arguments: { type: 'object', additionalProperties: true }, confirm: { type: 'string', enum: ['state-change'] } }, required: ['tool', 'arguments'], additionalProperties: false },
+    inputSchema: { type: 'object', properties: { tool: { type: 'string' }, arguments: { type: 'object', additionalProperties: true }, confirm: { type: 'string', enum: ['state-change'] }, use: { type: 'string', enum: [...KAGGLE_USES], description: 'Declared use, required for save_notebook, list_notebook_session_output and download_notebook_output.' } }, required: ['tool', 'arguments'], additionalProperties: false },
     annotations: { readOnlyHint: false, openWorldHint: true } },
   { name: 'kaggle_profile', description: 'Steward only: list, enable or revoke a Kaggle operation at runtime. Every change is audited.',
     inputSchema: { type: 'object', properties: { action: { type: 'string', enum: ['list', 'enable', 'revoke'] }, tool: { type: 'string' }, mode: { type: 'string', enum: ['read', 'write'] }, reason: { type: 'string' } }, required: ['action'], additionalProperties: false },
@@ -33,7 +42,9 @@ export async function kaggleTool(who: Principal, name: string, args: Record<stri
   if (name !== 'kaggle_list_tools') {
     if (name !== 'kaggle_call_tool' || typeof args.tool !== 'string' || !args.arguments ||
         typeof args.arguments !== 'object' || Array.isArray(args.arguments) ||
-        Object.keys(args).some(k => !['tool', 'arguments', 'confirm'].includes(k))) throw new Error('Invalid Kaggle request')
+        Object.keys(args).some(k => !['tool', 'arguments', 'confirm', 'use'].includes(k))) throw new Error('Invalid Kaggle request')
+    const refusal = declaredUseRefusal(args.tool, args.use)
+    if (refusal) throw new Error(refusal)
     if (!db) throw new Error('Profile store unavailable')
     await authorizeOperation(db, 'kaggle', who.playerId!, args.tool, args.confirm)
     if (JSON.stringify(args.arguments).length > MAX_BYTES) throw new Error('Kaggle request exceeds limit')
