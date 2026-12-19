@@ -217,7 +217,15 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   const loop = await callLoopMcpTool(name, args, who, db)
   if (loop) return loop
   if (KAGGLE_TOOLS.some(t => t.name === name)) {
-    try { return ok(await kaggleTool(who, name, args, process.env, fetch, db)) } catch (e) { return bad(e instanceof CapabilityRefusal ? e.message : 'Kaggle request refused or upstream unavailable') }
+    try {
+      return ok(await kaggleTool(who, name, args, process.env, fetch, db, {
+        store: (i) => storePicture(i),
+        read: async (sha) => readPictureBytes(sha),
+      }))
+    } catch (e) {
+      const m = e instanceof Error ? e.message : ''
+      return bad(e instanceof CapabilityRefusal || /^(gpu_recipe_not_reviewed|Receive [\w ]+)$/.test(m) ? m : 'Kaggle request refused or upstream unavailable')
+    }
   }
   if (BOX_TOOLS.some(t=>t.name===name)) {
     try { return ok(await executionTool(db,who,name,args)) } catch { return bad('Execution request refused') }
