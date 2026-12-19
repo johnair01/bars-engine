@@ -51,4 +51,10 @@ describe('capability view', () => {
     }
     expect(JSON.stringify(capabilityView(who, ['a_read'], env))).not.toContain('secret-token')
   })
+  it('reads the runtime profile over the env list when one is given', () => {
+    const v = capabilityView(who, ['a_read', 'z_live'], env, ['z_live'])
+    expect(v.find(o => o.operation === 'z_live')).toMatchObject({ authorized: true, refusal: null })
+    expect(v.find(o => o.operation === 'a_read')).toMatchObject({ authorized: false, refusal: 'operation_not_enabled' })
+    expect(capabilityView(who, null, env, []).length).toBe(0)
+  })
 })

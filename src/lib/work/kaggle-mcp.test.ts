@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { createHash } from 'node:crypto'
-import { kaggleGrant, kaggleTool } from './kaggle-mcp'
+import { acceleratorReviewed, kaggleGrant, kaggleReceive, kaggleTool } from './kaggle-mcp'
 import type { AuditStore } from './capability-profile'
 
 const who = { via: 'oauth', scope: 'council', playerId: 'owner', clientId: 'client' }
@@ -98,5 +98,59 @@ describe('Kaggle MCP', () => {
     await expect(kaggleTool({ via: 'council-token' }, 'kaggle_profile', { action: 'enable', tool: 'a', mode: 'read', reason: 'x' }, env, undefined, db)).rejects.toThrow('grant required')
     expect(f).not.toHaveBeenCalled()
     expect(rows).toEqual([])
+  })
+})
+
+
+describe('typed refusal', () => {
+  it('names the reason in the refusal the caller reads', async () => {
+    await expect(kaggleTool({ ...who, playerId: 'someone' }, 'kaggle_list_tools', {}, env, transport())).rejects.toThrow('Kaggle grant required: player_not_steward')
+    await expect(kaggleTool({ via: 'council-token' }, 'kaggle_list_tools', {}, env, transport())).rejects.toThrow('Kaggle grant required: not_oauth')
+  })
+})
+
+describe('reviewed GPU path', () => {
+  const text = 'print(1)'
+  const reviewed = { ...env, KAGGLE_MCP_GPU_RECIPE_SHA256: createHash('sha256').update(text).digest('hex') } as NodeJS.ProcessEnv
+  it('lets a CPU request through and holds an unreviewed accelerator request', () => {
+    expect(acceleratorReviewed({ request: { enable_gpu: false, text } }, env)).toBe(true)
+    expect(acceleratorReviewed({ request: { accelerator: 'none', text } }, env)).toBe(true)
+    expect(acceleratorReviewed({ request: { enable_gpu: true, text } }, env)).toBe(false)
+    expect(acceleratorReviewed({ request: { accelerator: 'NvidiaTeslaT4' } }, reviewed)).toBe(false)
+    expect(acceleratorReviewed({ request: { enable_gpu: true, text } }, reviewed)).toBe(true)
+    expect(acceleratorReviewed({ request: { enable_gpu: true, text: 'print(2)' } }, reviewed)).toBe(false)
+  })
+  it('refuses before contacting upstream', async () => {
+    const { db } = store()
+    await enable(db, 'save_notebook', 'write')
+    const f = transport()
+    const call = { tool: 'save_notebook', arguments: { request: { enable_gpu: true, text } }, confirm: 'state-change' }
+    await expect(kaggleTool(who, 'kaggle_call_tool', call, env, f, db)).rejects.toThrow('gpu_recipe_not_reviewed')
+    expect(f).not.toHaveBeenCalled()
+    await expect(kaggleTool(who, 'kaggle_call_tool', call, reviewed, transport(), db)).resolves.toBeTruthy()
+  })
+})
+
+describe('server-side receive', () => {
+  const bytes = Buffer.from('hello')
+  const sha = createHash('sha256').update(bytes).digest('hex')
+  const get = () => vi.fn(async () => new Response(bytes, { headers: { 'content-type': 'image/png' } })) as unknown as typeof fetch
+  const deps = () => ({ store: vi.fn(async () => ({ picture: { sha, size: 5, url: 'u' } })), read: vi.fn(async () => ({ bytes })) })
+  it('fetches, verifies, stores and reads back', async () => {
+    await expect(kaggleReceive({ url: 'https://storage.googleapis.com/x', sha256: sha }, deps(), get())).resolves.toMatchObject({ sha })
+    await expect(kaggleReceive({ url: 'https://www.kaggleusercontent.com/x', sha256: sha.toUpperCase() }, deps(), get())).resolves.toMatchObject({ sha })
+  })
+  it('refuses a wrong digest, a foreign host and a failed readback', async () => {
+    await expect(kaggleReceive({ url: 'https://storage.googleapis.com/x', sha256: '0'.repeat(64) }, deps(), get())).rejects.toThrow('Receive sha256 mismatch')
+    for (const url of ['https://evil.example/x', 'https://lh3.googleusercontent.com/x', 'http://storage.googleapis.com/x', 'https://storage.googleapis.com:8443/x'])
+      await expect(kaggleReceive({ url, sha256: sha }, deps(), get())).rejects.toThrow('Receive host not allowed')
+    await expect(kaggleReceive({ url: 'not a url', sha256: sha }, deps(), get())).rejects.toThrow('Receive request invalid')
+    await expect(kaggleReceive({ url: 'https://storage.googleapis.com/x', sha256: sha }, { ...deps(), read: async () => null }, get())).rejects.toThrow('readback')
+  })
+  it('is gated by the same grant and needs its store', async () => {
+    const args = { url: 'https://storage.googleapis.com/x', sha256: sha }
+    await expect(kaggleTool({ via: 'council-token' }, 'kaggle_receive', args, env, get(), undefined, deps())).rejects.toThrow('not_oauth')
+    await expect(kaggleTool(who, 'kaggle_receive', args, env, get())).rejects.toThrow('Receive unavailable')
+    await expect(kaggleTool(who, 'kaggle_receive', args, env, get(), undefined, deps())).resolves.toMatchObject({ sha })
   })
 })

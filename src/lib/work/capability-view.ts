@@ -2,8 +2,8 @@
  * Skill-tree availability view (capability-registry-001, follow-on B). Read-only.
  * For one principal, says each operation is discovered, authorized or mastered, and why an operation is refused.
  *
- * Adapter note: follow-on A (runtime profiles) has not landed, so this reads the current allowlist
- * (KAGGLE_MCP_ALLOWED_TOOLS) behind `profileOf`. When A lands, replace only `profileOf`.
+ * Runtime profiles (follow-on A) have landed: the route passes the live profile, and the env allowlist behind
+ * `profileOf` is only the fallback when no store is at hand.
  * Grants nothing. Counts nothing as mastery: no mastery evidence source exists yet, so `mastered` is never true.
  * Never returns a credential or the allowlist beyond operation names.
  */
@@ -54,14 +54,18 @@ export function grantRefusal(who: Principal, env: Env): Refusal | null {
   return null
 }
 
-/** The adapter seam: today the profile is the env allowlist. */
+/** Fallback when no runtime profile is given: the old env allowlist. */
 export function profileOf(env: Env): string[] {
   return (env.KAGGLE_MCP_ALLOWED_TOOLS || '').split(',').map(s => s.trim()).filter(Boolean)
 }
 
-/** `discovered` is the operation names the upstream listed, or null when discovery was not run. */
-export function capabilityView(who: Principal, discovered: string[] | null, env: Env = process.env): OperationView[] {
-  const enabled = new Set(profileOf(env))
+/**
+ * `discovered` is the operation names the upstream listed, or null when discovery was not run.
+ * `enabledNow` is the runtime profile (currentProfile), which kaggle_call_tool gates on; pass it whenever a store
+ * is at hand, so "authorized" here means the call will pass the profile check.
+ */
+export function capabilityView(who: Principal, discovered: string[] | null, env: Env = process.env, enabledNow?: string[]): OperationView[] {
+  const enabled = new Set(enabledNow ?? profileOf(env))
   const found = new Set(discovered ?? [])
   const grant = grantRefusal(who, env)
   const names = [...new Set([...enabled, ...found])].sort()
