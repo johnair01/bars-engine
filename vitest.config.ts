@@ -368,6 +368,7 @@ export default defineConfig({
       'src/lib/wa/__tests__/quest-payout.test.ts',
       'src/lib/wa/__tests__/elder-quest.test.ts',
       'src/lib/wa/__tests__/guide.test.ts',
+      'src/lib/copy-scan/__tests__/scan.test.ts',
     ],
   },
   resolve: {

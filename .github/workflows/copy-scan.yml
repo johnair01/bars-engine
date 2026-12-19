@@ -1,0 +1,25 @@
+# Voice gate on every pull request (voice-gate-coverage-1, answered A by Wendell 2026-12-19). A red check blocks ship-next.
+# Reads every player-facing file by default (scripts/copy-scan.py, exempt list scripts/copy-scan.exempt) plus the lexicon
+# gate, and runs the gate's own tests. Deliberately UNFILTERED on pull_request, for the reason frontend-check.yml gives.
+name: Voice gate
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  copy-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: copy-scan, every player-facing file, whole
+        run: python3 scripts/copy-scan.py --strict
+      - name: lexicon gate
+        run: python3 scripts/copy-scan.py --lexicon
+      - name: Gate tests
+        run: python3 -m unittest tests/test_voice_gate.py tests/test_copy_scan_live.py

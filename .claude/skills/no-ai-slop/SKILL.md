@@ -21,6 +21,23 @@ line keeps it vague. The rule, his words and worked examples: `concrete-referent
 `python3 scripts/copy-scan.py --ask <file>`; `scripts/copy-scan.py` fails `scripts/local/check.sh` on the gestures it can
 catch.
 
+## A second reader checks every look with new copy
+
+Wendell, 2026-12-19, voice-gate-coverage-1, answer A ("Full gate, with a second reader"). The session that wrote the
+copy cannot grade it: it reads each line with the intent still in its head. Before a look row that carries new or
+changed player copy reaches him, a separate reader agent that did not write the copy does the reader pass:
+
+1. List the changed lines: `python3 scripts/copy-scan.py --ask <changed files>` (live pages: `--check-bytes <file>`).
+2. Start one agent (Agent tool, a fresh agent, never a fork) and give it only the listed lines plus
+   `concrete-referent.md`. Ask it to answer "what, specifically?" for every line, to name each "the" the reader has not
+   been shown, and to rewrite every line whose answer is not a word in the line.
+3. Apply its rewrites, run `python3 scripts/copy-scan.py --strict`, and put its table (line, answer, rewrite) in the
+   look row's `where` or in the pull request body under "How I checked it".
+
+The machine gate sits under this step. `scripts/copy-scan.py` reads every player-facing file by default
+(`scripts/copy-scan.exempt` names what it skips and why, `scripts/copy-scan.debt` caps the hits that stood on 2026-12-19),
+the Voice gate GitHub check runs it on every pull request, and `put_live_files` refuses an `.html` page with findings.
+
 ## Then: the village voice
 
 Every game surface talks like the Patreon village walk (Wendell, 2026-12-08: "we need to make all the game surfaces

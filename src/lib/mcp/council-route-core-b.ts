@@ -93,6 +93,7 @@ import { ASSET_FOUNDRY_TOOLS, callAssetFoundryTool, resolveAssetAnswer } from '@
 import { LEDGER_MCP_TOOLS, callLedgerMcpTool } from '@/lib/mcp/ledger-tools'
 import { LOOP_TOOLS, callLoopMcpTool } from '@/lib/mcp/loop-tools'
 import { CUSTOM_BAR_MCP_TOOLS, callCustomBarMcpTool } from '@/lib/mcp/custom-bars'
+import { copyGated, scanPage, loadCopyAllow, refusal as copyRefusal } from '@/lib/copy-scan/scan'
 import { BAR_QUERY_TOOLS, BAR_QUERY_TOOL_NAMES, callBarQueryTool, type Deps as BarQueryDeps } from '@/lib/mcp/bar-query'
 
 import {
@@ -598,6 +599,11 @@ export async function putLiveFiles(args: Record<string, unknown>): Promise<ToolR
     if (typeof f.text === 'string') bytes = new TextEncoder().encode(f.text)
     else if (typeof f.base64 === 'string') bytes = new Uint8Array(Buffer.from(f.base64, 'base64'))
     else { refused.push(`${path}: send text or base64`); continue }
+    // The voice gate (voice-gate-coverage-1, answer A): a page a player reads publishes only with no copy findings.
+    if (typeof f.text === 'string' && copyGated(path)) {
+      const hits = scanPage(f.text, loadCopyAllow())
+      if (hits.length) { refused.push(copyRefusal(path, hits)); continue }
+    }
     try { published.push(await putLiveFile(path, bytes, by)) } catch (e) { refused.push(errText(e)) }
   }
   if (!refused.length) for (const g of gate.receipts) {

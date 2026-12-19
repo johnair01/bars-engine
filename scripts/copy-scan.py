@@ -27,7 +27,7 @@ The referent rule is a tripwire. Patterns cannot read, so the reader pass is --a
 question "what, specifically?" for the writer to answer beside it. A line whose answer is not a word in the line gets
 rewritten or cut. The rule and the worked examples: .claude/skills/no-ai-slop/concrete-referent.md.
 
-    python3 scripts/copy-scan.py              # every file listed in scripts/copy-scan.files, report only
+    python3 scripts/copy-scan.py              # every player-facing file found by default (see "Default coverage"), report only
     python3 scripts/copy-scan.py --strict     # same, exit 1 on any hit
     python3 scripts/copy-scan.py --baseline   # record today's hits as known debt in scripts/copy-scan.baseline
     python3 scripts/copy-scan.py FILE...      # these files
@@ -38,6 +38,13 @@ rewritten or cut. The rule and the worked examples: .claude/skills/no-ai-slop/co
     python3 scripts/copy-scan.py --live [GAME...] [--receipt FILE.json]  # live board-store pages (scripts/copy-scan.live), fetched now;
                                        # one receipt row per route: game / fetch-failed / non-game, copy findings counted apart
     python3 scripts/copy-scan.py --check-bytes FILE [--route NAME]  # candidate bytes before put_live_files: byte faults, then the scan
+
+Default coverage (voice-gate-coverage-1, answered A by Wendell 2026-12-19): the scan finds player-facing files itself.
+It reads every tracked src/app and src/components .tsx, content .md/.js and public .html file, then drops the paths in
+scripts/copy-scan.exempt (glob|why, one line each) and adds every file in scripts/copy-scan.files. A new page is
+covered the day it lands; nothing has to remember to list it. Files that carried hits on 2026-12-19 sit in
+scripts/copy-scan.debt as file|count. A debt file may hold that many hits and no more, and a file below its count asks
+for `--ratchet` to lower the number. A file that is listed in copy-scan.files has no debt: it passes whole.
 
 Why --live: the Patreon village pages are published with put_live_files, with no pull request and no build, so the
 whole-file gate never read them. On 2026-12-07 they held 15 trailing ands in 241 lines while the repo copy held 2
@@ -179,6 +186,49 @@ def scan_file(path, allow):
     return out
 
 
+CANDIDATE = re.compile(
+    r"^(?:src/app/.+\.tsx|src/components/.+\.tsx|content/.+\.(?:md|js)|public/.+\.html)$")
+
+
+def _pairs(name):
+    p = ROOT / name
+    if not p.exists():
+        return []
+    return [tuple(x.strip() for x in ln.split("|", 1)) for ln in p.read_text(encoding="utf-8").splitlines()
+            if ln.strip() and not ln.lstrip().startswith("#") and "|" in ln]
+
+
+def listed_files():
+    p = ROOT / "scripts/copy-scan.files"
+    return [ln.strip() for ln in p.read_text(encoding="utf-8").splitlines() if ln.strip() and not ln.startswith("#")]
+
+
+def tracked_files():
+    import subprocess
+    try:
+        out = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+        return out.splitlines()
+    except Exception:
+        return [str(q.relative_to(ROOT)) for q in ROOT.rglob("*") if q.is_file() and ".git" not in q.parts
+                and "node_modules" not in q.parts]
+
+
+def exempt_globs():
+    return [g for g, _why in _pairs("scripts/copy-scan.exempt")]
+
+
+def default_files():
+    """Every player-facing file: found by pattern, minus the exempt list, plus the hand-kept list."""
+    import fnmatch
+    ex = exempt_globs()
+    found = [f for f in tracked_files() if CANDIDATE.match(f) and not any(fnmatch.fnmatch(f, g) for g in ex)]
+    return sorted(set(found) | set(listed_files()))
+
+
+def load_debt():
+    return {f: int(n) for f, n in _pairs("scripts/copy-scan.debt") if n.isdigit()}
+
+
 def load_baseline():
     p = ROOT / "scripts/copy-scan.baseline"
     if not p.exists():
@@ -315,10 +365,20 @@ def main(argv):
         return run_lexicon(argv[1:])
     if argv[:1] == ["--pin-words"]:
         return pin_words()
+    if argv[:1] == ["--sync-allow"]:
+        import json
+        (ROOT / "src/lib/copy-scan/allow.ts").write_text(
+            "// Strings copy-scan lets through: the reader's own words and Wendell's own. The source is scripts/copy-scan.allow;\n"
+            "// __tests__/scan.test.ts fails when the two drift. Edit the file, then run `python3 scripts/copy-scan.py --sync-allow`.\n"
+            "export const COPY_ALLOW: string[] = " + json.dumps(load_allow(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print("copy-scan: src/lib/copy-scan/allow.ts written."); return 0
     strict = "--strict" in argv
     make_baseline = "--baseline" in argv
     argv = [a for a in argv if a != "--baseline"]
     argv = [a for a in argv if a != "--strict"]
+    make_debt = "--make-debt" in argv
+    ratchet = "--ratchet" in argv
+    argv = [a for a in argv if a not in ("--make-debt", "--ratchet")]
     allow = load_allow()
     if argv[:1] == ["--ask"]:
         for f in argv[1:]:
@@ -347,11 +407,14 @@ def main(argv):
         for label, s in hits: print(f"[{label}] {s}")
         print(f"{len(hits)} to look at.")
         return 1 if (strict and hits) else 0
-    files = argv or [ln.strip() for ln in (ROOT / "scripts/copy-scan.files").read_text(encoding="utf-8").splitlines()
-                     if ln.strip() and not ln.startswith("#")]
+    explicit = bool(argv)
+    files = argv or default_files()
+    debt = {} if explicit else load_debt()
+    listed = set(listed_files())
     base = set() if make_baseline else load_baseline()
     total = known = 0
     recorded = []
+    counts, lowered = {}, []
     for f in files:
         p = ROOT / f
         if not p.is_file():
@@ -360,16 +423,40 @@ def main(argv):
         recorded += [f"{f}|{s}" for _, _, s in hits]
         known += sum(1 for _, _, s in hits if f"{f}|{s}" in base)
         hits = [h for h in hits if f"{f}|{h[2]}" not in base]
-        if hits:
+        if f in debt and f not in listed:
+            ceiling = debt[f]
+            counts[f] = len(hits)
+            if len(hits) <= ceiling:
+                known += len(hits)
+                if len(hits) < ceiling:
+                    lowered.append((f, ceiling, len(hits)))
+                continue
+            print(f"\n=== {f}: {len(hits)} hits, debt ceiling {ceiling} (a file may not get worse) ===")
+        elif hits:
+            counts[f] = len(hits)
             print(f"\n=== {f} ({len(hits)}) ===")
+        if hits:
             for lineno, label, s in hits:
                 print(f"  {lineno or 'jsx':>4} [{label}] {s[:160]}")
-        total += len(hits)
+        total += len(hits) if not (f in debt and f not in listed) else len(hits) - debt[f]
     if make_baseline:
         (ROOT / "scripts/copy-scan.baseline").write_text(
             "# Hits that stood on 2026-11-17 when copy-scan was wired. file|sentence. Delete a line once the sentence is rewritten.\n"
             + "\n".join(recorded) + "\n", encoding="utf-8")
         print(f"copy-scan: baseline of {len(recorded)} written."); return 0
+    if make_debt or ratchet:
+        old = {} if make_debt else load_debt()
+        new = {f: n for f, n in counts.items() if n > 0 and f not in listed and (make_debt or f in old)}
+        if ratchet:
+            new = {f: min(n, old[f]) for f, n in new.items()}
+        (ROOT / "scripts/copy-scan.debt").write_text(
+            "# Known copy-scan debt: file|hits. A file may hold this many hits and no more; --ratchet lowers a number after a\n"
+            "# rewrite and drops the line at zero. Written once by --make-debt on 2026-12-19 (voice-gate-coverage-1, answer A).\n"
+            + "".join(f"{f}|{n}\n" for f, n in sorted(new.items())), encoding="utf-8")
+        print(f"copy-scan: debt file written, {len(new)} files, {sum(new.values())} hits.")
+        return 0
+    for f, was, now in lowered:
+        print(f"copy-scan: {f} is down from {was} to {now}; run --ratchet to record it.")
     print(f"\ncopy-scan: {total} new to look at, {known} known debt in the baseline ({'strict' if strict else 'report only'}).")
     return 1 if (strict and total) else 0
 

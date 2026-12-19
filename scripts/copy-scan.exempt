@@ -1,0 +1,21 @@
+# Paths copy-scan does not read by default. glob|why. Every other src/app and src/components .tsx, content .md/.js and
+# public .html file is read, whole, on every run (voice-gate-coverage-1, answer A, 2026-12-19). A path belongs here only
+# when no player reads its words: tests, tools for staff, data that is not prose.
+src/app/admin/*|staff pages, no player reads them
+src/app/api/*|route handlers, no page copy
+src/app/dev/*|developer tools
+src/app/build-log/*|build log, staff reading
+src/app/docs/*|developer docs rendered from the repo
+*/__tests__/*|tests
+*.test.tsx|tests
+*.stories.tsx|component stories
+content/test_scenarios/*|test fixtures
+content/voice/*|the voice lexicon itself lists banned words
+content/iching-images/*|image files
+public/coverage-dashboard.html|staff dashboard
+public/foundry/*|prototype pages, read through scripts/copy-scan.live once published
+*DESIGN.md|design notes for staff
+*6FACE_PASS*|council pass records, staff reading
+*/README.md|developer readmes
+*/CLOTH.md|build notes for staff
+*/LEVELS.md|build notes for staff

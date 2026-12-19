@@ -95,6 +95,17 @@ describe('live game files', () => {
     expect(put.body.refused[0]).toMatch(/extension/)
   })
 
+  it('refuses a page with copy findings and publishes the same page once it reads plainly', async () => {
+    const page = (line: string) => `<!doctype html><html><body><p>${line}</p></body></html>`
+    const bad = await call('put_live_files', { files: [{ path: 'g/index.html', text: page('This is a gate, and the road keeps going.') }] })
+    expect(bad.isError).toBe(true)
+    expect(bad.body.refused[0]).toMatch(/refused, 1 copy finding/)
+    const candidate = await call('put_live_files', { files: [{ path: 'g/candidate/index.html', text: page('This is a gate, and the road keeps going.') }] })
+    expect(candidate.isError).toBe(false)
+    const good = await call('put_live_files', { files: [{ path: 'g/index.html', text: page('Plant the seed in the first bed by the gate.') }] })
+    expect(good.isError).toBe(false)
+  })
+
   it('stops serving a removed file and brings it back by revert', async () => {
     const put = await call('put_live_files', { files: [{ path: 'g/a.js', text: 'one' }] })
     await call('remove_live_file', { path: 'g/a.js' })

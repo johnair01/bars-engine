@@ -997,7 +997,9 @@ export const TOOLS = [
     title: 'Publish live game files',
     description: 'Publish a game prototype\'s files so they are live at once at https://bars-engine.vercel.app/live/<game>/<file>, '
       + 'with no pull request, no lint and no build. Each file is text or base64. Each answer names the earlier version, '
-      + 'which revert_live_file brings back. The page runs sandboxed: it cannot use a player\'s sign-in.',
+      + 'which revert_live_file brings back. The page runs sandboxed: it cannot use a player\'s sign-in. '
+      + 'An .html page is read first by the voice gate (the copy-scan shapes and the no-ai-slop rules) and refused with each finding named; '
+      + 'rewrite the lines and publish again. Pages under `<game>/candidate/` are exploratory and are not read.',
     inputSchema: {
       type: 'object',
       properties: {
