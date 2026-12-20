@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { LOG_MOVE_BAR_PROPERTY, withMoveBarTools } from '@/lib/mcp/move-bar-tools'
 import type { Principal } from '@/lib/mcp/council-route-core-a'
 
 // NPG-14: a move that made a BAR points at it. log_move with `bar` writes the move record citing the BAR, and the
@@ -237,5 +238,21 @@ describe('move-log bar argument and edge kind', () => {
     ]))
     expect(EDGE_KINDS).toContain('minted')
     expect(barMintedEdge(BAR, VIB)).toEqual({ from: `bar:${BAR}`, to: `vibeulon:${VIB}`, kind: 'minted' })
+  })
+})
+
+describe('withMoveBarTools', () => {
+  it('adds bar to log_move and the minted edge kind to graph_neighbors without touching other tools', () => {
+    const tools = [
+      { name: 'log_move', description: 'old', inputSchema: { properties: { ticket: { type: 'string' } } } },
+      { name: 'graph_neighbors', description: 'Kinds: cites, minted_by (vibeulon to the BAR that minted it), bought.' },
+      { name: 'read_rows', description: 'other' },
+    ]
+    const out = withMoveBarTools(tools)
+    expect(out[0].inputSchema?.properties).toEqual({ ticket: { type: 'string' }, bar: LOG_MOVE_BAR_PROPERTY })
+    expect(out[1].description).toContain('minted_by (vibeulon to the BAR that minted it), minted (BAR to the colorless vibeulon it minted), bought.')
+    expect(out[2]).toBe(tools[2])
+    expect(withMoveBarTools(out)[0].inputSchema?.properties).toEqual(out[0].inputSchema?.properties)
+    expect(withMoveBarTools(out)[1].description).toBe(out[1].description)
   })
 })
