@@ -73,8 +73,30 @@ export function leaseMs(lane: string): number {
  * full for hours while fifteen answered looks waited.
  */
 export const CAP_LIVE_MS = 3 * 60 * 60 * 1000
-/** Most live claims one lane holds at once. A ninth claim waits for a worker to finish (Wendell, 2026-11-19: "4 workers at a time per lane"; raised to 8 on 2026-11-22 when he said yes to more parallel workers). */
+/** Most live claims one lane holds at once.
+A ninth claim waits for a worker to finish (Wendell, 2026-11-19: "4 workers at a time per lane"; raised to 8 on 2026-11-22 when he said yes to more parallel workers). */
 export const LANE_WORKERS = 8
+
+/** Freebuff starts with four slots; the cap grows with live opted-in chats up to the environment ceiling. */
+export const DEFAULT_LANE_FLOORS: Partial<Record<Lane, number>> = { freebuff: 4 }
+
+function parseLaneNumbers(raw: string | undefined): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const part of (raw ?? '').split(',')) {
+    const [name, value] = part.split('=').map(x => x.trim())
+    const n = Number(value)
+    if (isLane(name) && Number.isInteger(n) && n >= 1 && n <= 64) out[name] = n
+  }
+  return out
+}
+
+/** A lane's starting floor and declared ceiling. WORK_LANE_FLOORS and WORK_LANE_CEILINGS use `lane=number`. */
+export function laneSlotPolicy(lane: string, env: Record<string, string | undefined> = process.env): { floor: number; ceiling: number } {
+  if (!isLane(lane)) return { floor: 0, ceiling: 0 }
+  const floor = parseLaneNumbers(env.WORK_LANE_FLOORS)[lane] ?? DEFAULT_LANE_FLOORS[lane] ?? 1
+  const declaredCeiling = parseLaneNumbers(env.WORK_LANE_CEILINGS)[lane] ?? LANE_WORKERS
+  return { floor, ceiling: Math.max(floor, declaredCeiling) }
+}
 /** A dry lane's lamp comes back on by itself after this long, unless a worker or he lights it sooner. */
 export const DRY_MS = 5 * 60 * 60 * 1000
 /** The furthest out he can set the renewal gate by hand. Beyond this the gate is a guess, not a signal. */
@@ -87,6 +109,17 @@ export function isLane(v: unknown): v is Lane {
 /** WORK_TOKEN_<LANE>, with anything but a letter or digit as `_`, so `claude-team` reads WORK_TOKEN_CLAUDE_TEAM. */
 export function laneTokenName(lane: Lane): string {
   return `WORK_TOKEN_${lane.toUpperCase().replace(/[^A-Z0-9]/g, '_')}`
+}
+
+/** The lane whose WORK_TOKEN_<LANE> matches this bearer token, or null. Interactive lanes have no work token. */
+export function laneForWorkToken(token: string | null, env: Record<string, string | undefined> = process.env): Lane | null {
+  if (!token) return null
+  for (const lane of LANES) {
+    if (lane === CHATGPT_LANE || lane === CLAUDE_TEAM_LANE) continue
+    const own = env[laneTokenName(lane)]
+    if (own && tokenMatches(token, own)) return lane
+  }
+  return null
 }
 
 /** 'council' when the council token was given, 'lane' when the lane's own token was, else null. */

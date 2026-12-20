@@ -36,21 +36,129 @@ def sha256(b):
 
 # ---- GLB ---------------------------------------------------------------------------------------------------------
 def read_glb(raw):
+    return read_glb_chunks(raw)[0]
+
+
+def read_glb_chunks(raw):
+    """The JSON document and the BIN chunk (b"" when there is none)."""
     if len(raw) < 20 or raw[:4] != b"glTF":
         raise ValueError("not a GLB")
-    off, doc = 12, None
+    off, doc, bin_ = 12, None, b""
     while off + 8 <= len(raw):
         n, kind = struct.unpack_from("<I4s", raw, off)
         if kind == b"JSON":
             doc = json.loads(raw[off + 8: off + 8 + n].decode("utf8"))
-            break
+        elif kind == b"BIN\x00":
+            bin_ = raw[off + 8: off + 8 + n]
         off += 8 + n
     if doc is None:
         raise ValueError("GLB has no JSON chunk")
-    return doc
+    return doc, bin_
 
 
-def glb_facts(doc):
+# KHR_mesh_quantization: a normalized integer accessor reads as v / max for its type (signed ones clamp at -1).
+_NORM = {5120: 127.0, 5121: 255.0, 5122: 32767.0, 5123: 65535.0}
+
+
+def _dequant(a, v):
+    d = _NORM.get(a.get("componentType")) if a.get("normalized") else None
+    return [max(x / d, -1.0) for x in v] if d else list(v)
+
+
+def _mul(a, b):
+    return [[sum(a[i][k] * b[k][j] for k in range(4)) for j in range(4)] for i in range(4)]
+
+
+def _local(n):
+    if "matrix" in n:
+        m = n["matrix"]
+        return [[m[c * 4 + r] for c in range(4)] for r in range(4)]  # column-major in glTF
+    x, y, z, w = n.get("rotation", [0, 0, 0, 1])
+    sx, sy, sz = n.get("scale", [1, 1, 1])
+    tx, ty, tz = n.get("translation", [0, 0, 0])
+    r = [[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+         [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+         [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]]
+    return [[r[0][0] * sx, r[0][1] * sy, r[0][2] * sz, tx], [r[1][0] * sx, r[1][1] * sy, r[1][2] * sz, ty],
+            [r[2][0] * sx, r[2][1] * sy, r[2][2] * sz, tz], [0, 0, 0, 1]]
+
+
+def _worlds(doc):
+    nodes, out = doc.get("nodes", []), {}
+    roots = [i for sc in doc.get("scenes", []) for i in sc.get("nodes", [])] or [
+        i for i in range(len(nodes)) if not any(i in n.get("children", []) for n in nodes)]
+    stack = [(i, [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]) for i in roots]
+    while stack:
+        i, parent = stack.pop()
+        if i in out:
+            continue
+        out[i] = _mul(parent, _local(nodes[i]))
+        stack += [(c, out[i]) for c in nodes[i].get("children", [])]
+    return out
+
+
+def _ibm(doc, bin_, skin):
+    """The first inverse bind matrix as a 4x4 (row-major), or None when it is absent or in a compressed buffer view."""
+    if "inverseBindMatrices" not in skin or not bin_:
+        return None
+    a = doc["accessors"][skin["inverseBindMatrices"]]
+    bv = doc.get("bufferViews", [])[a.get("bufferView", -1)] if "bufferView" in a else None
+    if bv is None or bv.get("extensions") or a.get("componentType") != 5126:
+        return None
+    off = bv.get("byteOffset", 0) + a.get("byteOffset", 0)
+    m = struct.unpack_from("<16f", bin_, off)
+    return [[m[c * 4 + r] for c in range(4)] for r in range(4)]
+
+
+def _apply(m, p):
+    return [sum(m[r][k] * p[k] for k in range(3)) + m[r][3] for r in range(3)]
+
+
+def _size(doc, bin_):
+    """World-space size in the file's units (metres by glTF convention), or (None, why) when it cannot be read honestly.
+
+    A mesh's POSITION min/max are dequantized and carried through its node's world matrix. A skinned mesh is placed by
+    its skin instead (glTF ignores the mesh node's transform): in the bind pose a vertex lands at world(joint) x
+    inverseBind(joint) x v, read from the first joint. Its inverse bind matrices often sit in a meshopt-compressed
+    buffer, which this standard-library script cannot decode; that size is reported as unmeasured, never as raw integers.
+    """
+    acc, nodes, worlds = doc.get("accessors", []), doc.get("nodes", []), _worlds(doc)
+    lo, hi = None, None
+    for i, n in enumerate(nodes):
+        if "mesh" not in n or i not in worlds:
+            continue
+        m = worlds[i]
+        if "skin" in n:
+            skin = doc["skins"][n["skin"]]
+            ibm = _ibm(doc, bin_, skin)
+            j = skin.get("joints", [None])[0]
+            if ibm is None or j not in worlds:
+                return None, "skinned mesh with compressed or missing inverse bind matrices; size not read"
+            m = _mul(worlds[j], ibm)
+        for p in doc["meshes"][n["mesh"]].get("primitives", []):
+            a = acc[p["attributes"]["POSITION"]]
+            if "min" not in a or "max" not in a:
+                continue
+            a0, a1 = _dequant(a, a["min"]), _dequant(a, a["max"])
+            for c in [[x, y, z] for x in (a0[0], a1[0]) for y in (a0[1], a1[1]) for z in (a0[2], a1[2])]:
+                w = _apply(m, c)
+                lo = w if lo is None else [min(u, v) for u, v in zip(lo, w)]
+                hi = w if hi is None else [max(u, v) for u, v in zip(hi, w)]
+    if lo is None and not any("mesh" in n for n in nodes):
+        # A mesh that no node places is read in its own units (identity transform).
+        for mesh in doc.get("meshes", []):
+            for p in mesh.get("primitives", []):
+                a = acc[p["attributes"]["POSITION"]]
+                if "min" in a and "max" in a:
+                    a0, a1 = _dequant(a, a["min"]), _dequant(a, a["max"])
+                    lo = a0 if lo is None else [min(u, v) for u, v in zip(lo, a0)]
+                    hi = a1 if hi is None else [max(u, v) for u, v in zip(hi, a1)]
+    if lo is None:
+        return None, "no mesh with POSITION bounds"
+    return {"width": hi[0] - lo[0], "height": hi[1] - lo[1], "depth": hi[2] - lo[2]}, None
+
+
+def glb_facts(doc, bin_=b""):
     acc = doc.get("accessors", [])
     tris = 0
     for m in doc.get("meshes", []):
@@ -63,13 +171,7 @@ def glb_facts(doc):
             tris += n // 3 if mode == 4 else (max(n - 2, 0) if mode in (5, 6) else 0)
     nodes = doc.get("nodes", [])
     joints = sorted({nodes[j].get("name", "") for s in doc.get("skins", []) for j in s.get("joints", [])})
-    mn, mx = None, None
-    for m in doc.get("meshes", []):
-        for p in m.get("primitives", []):
-            a = acc[p["attributes"]["POSITION"]]
-            if "min" in a and "max" in a:
-                mn = a["min"] if mn is None else [min(x, y) for x, y in zip(mn, a["min"])]
-                mx = a["max"] if mx is None else [max(x, y) for x, y in zip(mx, a["max"])]
+    size, size_note = _size(doc, bin_)
     mats = doc.get("materials", [])
     return {
         "triangles": tris,
@@ -78,7 +180,8 @@ def glb_facts(doc):
         "node_names": sorted({n.get("name", "") for n in nodes if n.get("name")}),
         "joint_names": joints,
         "clips": sorted({a.get("name", "") for a in doc.get("animations", []) if a.get("name")}),
-        "size": None if mn is None else {"width": mx[0] - mn[0], "height": mx[1] - mn[1], "depth": mx[2] - mn[2]},
+        "size": size,
+        "size_note": size_note,
         "pbr": [m.get("pbrMetallicRoughness", {}) for m in mats],
     }
 
@@ -196,8 +299,10 @@ def check_rules(contract, facts, texture, mask_ref, mask_specimen):
             miss += [f"clip {c}" for c in r.get("required_clips", []) if c not in facts["clips"]]
             add(r, FAIL if miss else PASS, ("missing " + ", ".join(miss)) if miss else "skeleton, head socket and clips present")
         elif k == "dimension":
-            if r.get("units") != "m" or not facts["size"]:
+            if r.get("units") != "m":
                 add(r, UNMEASURED, "only metre bounds on width, height, depth are read from a GLB"); continue
+            if not facts["size"]:
+                add(r, UNMEASURED, facts.get("size_note") or "size not read"); continue
             got = {n: facts["size"][n] for n in r["bounds"] if n in facts["size"]}
             if not got: add(r, UNMEASURED, "no bound names width, height or depth"); continue
             bad = [f"{n} {v:.3f} outside {r['bounds'][n]}" for n, v in got.items() if not r["bounds"][n][0] <= v <= r["bounds"][n][1]]
@@ -241,7 +346,7 @@ def sign(key, body):
 
 
 def run(contract, glb_raw, texture_raw=None, mask_raw=None, key=None, now=None):
-    facts = glb_facts(read_glb(glb_raw))
+    facts = glb_facts(*read_glb_chunks(glb_raw))
     texture = read_png(texture_raw) if texture_raw else None
     ref = mask_of(read_png(mask_raw)) if mask_raw else None
     # the specimen silhouette is the texture's own mask when it is a render or screenshot; a UV atlas gives no silhouette

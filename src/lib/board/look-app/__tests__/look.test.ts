@@ -39,7 +39,7 @@ vi.mock('@/lib/live/store', () => ({
 }))
 
 import { POST } from '@/app/api/mcp/route'
-import { lookView, answerBody, elicitModes, signState, readState, moveFromForm } from '../view'
+import { lookView, answerBody, elicitModes, signState, readState, moveFromForm, routeMove } from '../view'
 
 const LOOK = {
   kind: 'questions', look: true, list: 'calrunian-dojo', faces: ['architect', 'diplomat'],
@@ -105,8 +105,42 @@ describe('the look card (MCP Apps)', () => {
     })
     expect(r.structuredContent.options[0]).toEqual({ v: 'A', label: 'Yes, the doors work', detail: 'The doors stand.', recommended: true })
     expect(r.content[0].text).toContain('Picture: https://bars-engine.vercel.app/board/stills/')
-    const notLook = await result(await rpc('tools/call', { name: 'show_look', arguments: { id: 'mr-numbers' } }))
-    expect(notLook.isError).toBe(true)
+    // A question without a picture draws as a card by id (decision_queue relies on it); a non-question row is refused.
+    const plain = await result(await rpc('tools/call', { name: 'show_look', arguments: { id: 'mr-numbers' } }))
+    expect(plain.isError).toBe(false)
+    expect(plain.structuredContent).toMatchObject({ id: 'mr-numbers', still: '' })
+    docs.set('rows/a-battle', { kind: 'battles' })
+    const notQuestion = await result(await rpc('tools/call', { name: 'show_look', arguments: { id: 'a-battle' } }))
+    expect(notQuestion.isError).toBe(true)
+  })
+
+  it('decision_queue names the open decisions with what they unblock and the timeout default, and writes nothing', async () => {
+    const r = await result(await rpc('tools/call', { name: 'decision_queue', arguments: {} }))
+    expect(r.isError).toBe(false)
+    expect(r.structuredContent.decisions.map((d: { id: string }) => d.id)).toEqual(['mr-numbers', 'cd-dojo-doors-look-1'])
+    expect(r.content[0].text).toContain('If he does not answer')
+    expect(r.content[0].text).toContain('show_look')
+    expect(saves.rows).toHaveLength(0)
+    docs.set('questions/mr-numbers', { choice: 'A' })
+    const after = await result(await rpc('tools/call', { name: 'decision_queue', arguments: {} }))
+    expect(after.structuredContent.decisions.map((d: { id: string }) => d.id)).toEqual(['cd-dojo-doors-look-1'])
+  })
+
+  it('deal_deck deals the open decisions as one hand on the look card, each with its basic move, and writes nothing', async () => {
+    const r = await result(await rpc('tools/call', { name: 'deal_deck', arguments: {} }))
+    expect(r.isError).toBe(false)
+    expect(r._meta).toEqual({ ui: { resourceUri: 'ui://council-board/look-card.html' } })
+    const deck = r.structuredContent.deck as { id: string; basicMove: string; link: string }[]
+    expect(deck.map((c) => c.id)).toEqual(['mr-numbers', 'cd-dojo-doors-look-1'])
+    expect(deck[1].basicMove).toBe('showUp')
+    expect(deck[1].link).toContain('/board/look/cd-dojo-doors-look-1')
+    expect(r.content[0].text).toContain('Show Up: The four new doors')
+    expect(saves.rows).toHaveLength(0)
+    docs.set('questions/mr-numbers', { choice: 'A' })
+    docs.set('questions/cd-dojo-doors-look-1', { choice: 'A' })
+    const empty = await result(await rpc('tools/call', { name: 'deal_deck', arguments: { limit: 9 } }))
+    expect(empty.structuredContent.deck).toEqual([])
+    expect(empty.content[0].text).toContain('The hand is empty')
   })
 
   it('answer_look saves Claude Takes It as the board does, then makes the ticket and wakes the pickup', async () => {
@@ -180,6 +214,17 @@ describe('the look card (MCP Apps)', () => {
 describe('the look card as data', () => {
   const v = lookView('cd-dojo-doors-look-1', LOOK, null)
   const now = new Date('2026-11-25T15:00:00Z')
+
+  it('routes every decision to one basic move: named first, a look is Show Up, then blocker, research, capacity, else Open Up', () => {
+    expect(routeMove('cd-dojo-doors-look-1', LOOK)).toBe('showUp')
+    expect(routeMove('x-q-1', { kind: 'questions', move: 'growUp', look: true })).toBe('growUp')
+    expect(routeMove('x-q-1', { kind: 'questions', q: 'Should the labels be corrected to match your approval?' })).toBe('cleanUp')
+    expect(routeMove('x-q-1', { kind: 'questions', q: 'Which tickets are blocked by the box?' })).toBe('cleanUp')
+    expect(routeMove('x-q-1', { kind: 'questions', q: 'Should we research how ChatGPT writes image prompts?' })).toBe('wakeUp')
+    expect(routeMove('x-q-1', { kind: 'questions', q: 'Do we build the tool that bakes clips?' })).toBe('growUp')
+    expect(routeMove('pl-founders-names-1', { kind: 'questions', q: 'Which five of these eight past guests get the invite?' })).toBe('openUp')
+    expect(v.basicMove).toBe('showUp')
+  })
 
   it('Steer needs a way or a note, and only this look\'s options', () => {
     expect(answerBody(v, { move: 'steer' }, 'x', now)).toEqual({ error: 'Steer needs a way picked or a note' })

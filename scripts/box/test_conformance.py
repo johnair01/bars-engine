@@ -76,3 +76,53 @@ class Conformance(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SizeTests(unittest.TestCase):
+    """Size in metres (ticket: Box conformance: dequantize GLB size before metre bounds)."""
+
+    def quantized(self, **node):
+        # KHR_mesh_quantization: a normalized SHORT position spans -1..1 and the node's scale turns it into metres.
+        doc = {"asset": {"version": "2.0"}, "scenes": [{"nodes": [0]}],
+               "nodes": [dict({"mesh": 0}, **node)],
+               "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
+               "accessors": [{"componentType": 5122, "normalized": True, "count": 3, "type": "VEC3",
+                              "min": [-16383, -32767, -8191], "max": [16383, 32767, 8191]}]}
+        return doc
+
+    def test_normalized_positions_are_dequantized_and_scaled_by_the_node(self):
+        f = C.glb_facts(self.quantized(scale=[0.85, 0.85, 0.85]))
+        self.assertAlmostEqual(f["size"]["height"], 1.7, places=3)
+        self.assertAlmostEqual(f["size"]["width"], 0.85, places=2)
+        self.assertIsNone(f["size_note"])
+
+    def test_a_parent_scale_carries_down(self):
+        doc = self.quantized()
+        doc["scenes"] = [{"nodes": [1]}]
+        doc["nodes"].append({"children": [0], "scale": [0.5, 0.5, 0.5]})
+        self.assertAlmostEqual(C.glb_facts(doc)["size"]["height"], 1.0, places=3)
+
+    def test_skinned_with_compressed_inverse_binds_is_unmeasured_not_raw_integers(self):
+        doc = self.quantized(skin=0)
+        doc["nodes"].append({"name": "Root"})
+        doc["scenes"][0]["nodes"].append(1)
+        doc["skins"] = [{"joints": [1], "inverseBindMatrices": 1}]
+        doc["bufferViews"] = [{"buffer": 0, "byteLength": 64, "extensions": {"EXT_meshopt_compression": {}}}]
+        doc["accessors"].append({"bufferView": 0, "componentType": 5126, "count": 1, "type": "MAT4"})
+        f = C.glb_facts(doc, b"\0" * 64)
+        self.assertIsNone(f["size"])
+        self.assertIn("compressed", f["size_note"])
+        rec = C.run({"contract_id": "c", "version": 1, "rules": [{"kind": "dimension", "key": "body", "units": "m",
+                     "bounds": {"height": [1.4, 2.1]}}]}, glb(doc), key=KEY, now=5)
+        self.assertEqual(rec["results"][0]["status"], "unmeasured")
+
+    def test_skinned_with_plain_inverse_binds_reads_the_bind_pose(self):
+        doc = self.quantized(skin=0)
+        doc["nodes"].append({"name": "Root"})
+        doc["scenes"][0]["nodes"].append(1)
+        doc["skins"] = [{"joints": [1], "inverseBindMatrices": 1}]
+        doc["bufferViews"] = [{"buffer": 0, "byteLength": 64}]
+        doc["accessors"].append({"bufferView": 0, "componentType": 5126, "count": 1, "type": "MAT4"})
+        s = 0.9  # the inverse bind carries the dequantization scale, as gltfpack writes it
+        ibm = struct.pack("<16f", s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, 0, 0, 0, 1)
+        self.assertAlmostEqual(C.glb_facts(doc, ibm)["size"]["height"], 1.8, places=3)

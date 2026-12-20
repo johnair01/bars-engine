@@ -7,7 +7,7 @@
  *   out is refused (the ticket would wait there with nothing said). A steer to a lane
  *   resets the ticket's lease and puts the lane first in the ticket's order; a steer to calrunian makes it the only lane.
  * @permissions COUNCIL_MENU_TOKEN, or the board owner's sign-in
- * @example POST /api/work/ckx123/steer {"lane":"freebuff"}   (or "calrunian", or {"lane":"hold"})
+ * @example POST /api/work/ckx123/steer {"lane":"freebuff"}   (or "calrunian", "chatgpt", {"lane":"hold"}, {"lane":"split"}: a concept ticket in the image lane, this ticket kept as the build; {"lane":"breakdown"}: five quests, one per basic move; {"lane":"unbounce"}: read why it bounced and make the move that calls for)
  * @agentDiscoverable false
  */
 import { NextRequest, NextResponse } from 'next/server'
@@ -30,6 +30,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const r = await steerTicket(db, id, typeof b.lane === 'string' ? b.lane : '', council ? 'council' : 'owner')
   if (!r.ok) return NextResponse.json({ error: r.error, cause: r.cause, boundary: r.boundary }, { status: r.status })
   return NextResponse.json({ ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes,
-    attempts: r.ticket.attempts }, recovered: !!r.recovery, recovery: r.recovery, boundary: r.boundary },
+    attempts: r.ticket.attempts }, recovered: !!r.recovery, recovery: r.recovery, boundary: r.boundary, ...('split' in r && r.split ? { split: r.split } : {}), ...('quests' in r && r.quests ? { quests: r.quests } : {}), ...('bounce' in r && r.bounce ? { bounce: r.bounce } : {}) },
     { headers: { 'Cache-Control': 'no-store' } })
 }

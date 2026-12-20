@@ -94,6 +94,7 @@ type NativeRow = {
   lensGoalId: string | null; gardenId: string | null; questSource: string | null; evidenceKind: string | null
   source321SessionId: string | null; proposedByAgentId: string | null; gmFace: string | null; hexagramId: number | null
   twineStoryId: string | null; inviteId: string | null; collapsedFromInstanceId: string | null
+  strandMetadata?: string | null
 }
 
 export const NATIVE_SELECT = {
@@ -101,7 +102,19 @@ export const NATIVE_SELECT = {
   claimedById: true, archivedAt: true, isSystem: true, isExemplar: true, campaignRef: true, parentId: true, rootId: true,
   collapsedFromQuestId: true, sourceBarId: true, forkedFromId: true, mergedIntoId: true, lensId: true, lensGoalId: true,
   gardenId: true, questSource: true, evidenceKind: true, source321SessionId: true, proposedByAgentId: true, gmFace: true,
-  hexagramId: true, twineStoryId: true, inviteId: true, collapsedFromInstanceId: true,
+  hexagramId: true, twineStoryId: true, inviteId: true, collapsedFromInstanceId: true, strandMetadata: true,
+} as const
+
+/**
+ * Collective provenance rule (NPG-10): a public BAR read by another viewer (an agent, or a player who is not the creator)
+ * shows provenance from its publish time only. `publishedAt` is kept; every field recording earlier history is dropped.
+ * The creator's own view keeps the whole provenance.
+ */
+export const COLLECTIVE_PROVENANCE_RULE = {
+  kept: ['publishedAt'],
+  dropped: [
+    'questSource', 'evidenceKind', 'source321SessionId', 'proposedByAgentId', 'sourceBarId', 'forkedFromId', 'isSystem',
+  ],
 } as const
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null)
@@ -120,8 +133,43 @@ export function nativeLinkage(r: NativeRow) {
   return { campaign, quest, gaps }
 }
 
+/** A stored publish time from strand metadata's provenance, when one is held. */
+function metadataPublishedAt(strandMetadata: string | null | undefined): string | null {
+  if (!strandMetadata) return null
+  try {
+    const parsed = JSON.parse(strandMetadata) as { provenance?: { publishedAt?: unknown } }
+    const at = parsed?.provenance?.publishedAt
+    return typeof at === 'string' && at.trim() ? at : null
+  } catch {
+    return null
+  }
+}
+
+/** The whole native provenance, with publishedAt for a public BAR (stored publish time, else createdAt). */
+function wholeProvenance(r: NativeRow): Record<string, unknown> {
+  return compact({
+    questSource: r.questSource, evidenceKind: r.evidenceKind, source321SessionId: r.source321SessionId,
+    proposedByAgentId: r.proposedByAgentId, sourceBarId: r.sourceBarId, forkedFromId: r.forkedFromId, isSystem: r.isSystem,
+    publishedAt: r.visibility === 'public' ? (metadataPublishedAt(r.strandMetadata) ?? iso(r.createdAt)) : null,
+  })
+}
+
+/** The collective view of a public BAR: provenance starts at its publish time; earlier history is dropped. */
+export function collectiveProvenance(r: NativeRow): Record<string, unknown> {
+  const provenance = wholeProvenance(r)
+  const projected: Record<string, unknown> = {}
+  for (const field of COLLECTIVE_PROVENANCE_RULE.kept) {
+    const value = provenance[field] ?? (field === 'publishedAt' ? iso(r.createdAt) : null)
+    if (value !== null && value !== undefined) projected[field] = value
+  }
+  for (const field of COLLECTIVE_PROVENANCE_RULE.dropped) delete projected[field]
+  return projected
+}
+
 export function nativeView(r: NativeRow, full: boolean, viewer: Viewer) {
   const description = full || r.description.length <= LIST_EXCERPT ? r.description : `${r.description.slice(0, LIST_EXCERPT)}…`
+  const isCreator = viewer.kind === 'player' && viewer.playerId === r.creatorId
+  const collective = r.visibility === 'public' && !isCreator
   return {
     id: nativeId(r.id),
     source: 'native' as const,
@@ -141,10 +189,7 @@ export function nativeView(r: NativeRow, full: boolean, viewer: Viewer) {
     archivedAt: iso(r.archivedAt),
     visibility: r.visibility,
     owner: viewer.kind === 'agent' || (viewer.kind === 'player' && viewer.playerId === r.creatorId) ? { creatorId: r.creatorId, claimedById: r.claimedById } : { creatorId: null },
-    provenance: compact({
-      questSource: r.questSource, evidenceKind: r.evidenceKind, source321SessionId: r.source321SessionId,
-      proposedByAgentId: r.proposedByAgentId, sourceBarId: r.sourceBarId, forkedFromId: r.forkedFromId, isSystem: r.isSystem,
-    }),
+    provenance: collective ? collectiveProvenance(r) : wholeProvenance(r),
     qualification: {
       state: 'not_recorded',
       note: 'native BARs carry no qualification column; isExemplar and status are shown as stored',

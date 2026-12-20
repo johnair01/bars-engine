@@ -1,5 +1,3 @@
-import { createHash } from 'node:crypto'
-
 /**
  * Skill-tree availability view (capability-registry-001, follow-on B). Read-only.
  * For one principal, says each operation is discovered, authorized or mastered, and why an operation is refused.
@@ -14,7 +12,7 @@ type Env = Record<string, string | undefined>
 
 export type Refusal =
   | 'integration_disabled' | 'credential_missing' | 'not_oauth' | 'wrong_scope' | 'identity_missing'
-  | 'player_not_steward' | 'client_not_steward' | 'operation_not_enabled' | 'operation_not_discovered'
+  | 'player_not_steward' | 'operation_not_enabled' | 'operation_not_discovered'
 
 export type OperationView = {
   operation: string
@@ -32,21 +30,27 @@ const REASONS: Record<Refusal, string> = {
   wrong_scope: 'The caller token lacks the council scope.',
   identity_missing: 'The caller token carries no player or client identity.',
   player_not_steward: 'This player is not the steward for the integration.',
-  client_not_steward: 'This client is not the steward client for the integration.',
   operation_not_enabled: 'The steward has not enabled this operation.',
   operation_not_discovered: 'The operation was not in the discovered list, so it cannot be named yet.',
 }
 
-/** Why the principal holds no grant, or null when it holds one. Mirrors kaggleGrant, which stays the gate. */
+/**
+ * Why the principal holds no grant, or null when it holds one. This is the Kaggle gate: kaggleGrant reads it.
+ *
+ * The steward is a person, not a client (Wendell, 2026-12-18: "since they would all be authenticated as me the admin
+ * they would inherit the steward function"). Any OAuth session with the read-write grant that signed in as the steward
+ * player (KAGGLE_MCP_PLAYER_ID, else BOX_EXECUTION_PLAYER_ID) is the steward, whichever connector it came through:
+ * the claude.ai connector, the claude-team lane, ChatGPT, Claude Code. A token without a player behind it (the council
+ * token, a Box lane token) is never the steward, and neither is any other player. KAGGLE_MCP_CLIENT_SHA256 is no longer read.
+ */
 export function grantRefusal(who: Principal, env: Env): Refusal | null {
   if (env.KAGGLE_MCP_ENABLED !== '1') return 'integration_disabled'
   if (!env.KAGGLE_API_TOKEN) return 'credential_missing'
   if (who.via !== 'oauth') return 'not_oauth'
   if (who.scope !== 'council') return 'wrong_scope'
-  if (!who.playerId || !who.clientId) return 'identity_missing'
-  if (who.playerId !== (env.KAGGLE_MCP_PLAYER_ID || env.BOX_EXECUTION_PLAYER_ID)) return 'player_not_steward'
-  const shas = (env.KAGGLE_MCP_CLIENT_SHA256 || env.BOX_EXECUTION_CLIENT_SHA256 || '').split(',')
-  if (!shas.includes(createHash('sha256').update(who.clientId).digest('hex'))) return 'client_not_steward'
+  if (!who.playerId) return 'identity_missing'
+  const steward = env.KAGGLE_MCP_PLAYER_ID || env.BOX_EXECUTION_PLAYER_ID
+  if (!steward || who.playerId !== steward) return 'player_not_steward'
   return null
 }
 

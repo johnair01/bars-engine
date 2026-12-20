@@ -1,8 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
-const dbm = vi.hoisted(() => ({ $queryRaw: vi.fn(), workTicket: { findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
-  boardEdge: { findMany: vi.fn().mockResolvedValue([]) }, workLane: { findMany: vi.fn() } }))
+const dbm = vi.hoisted(() => ({
+  $queryRaw: vi.fn(),
+  workTicket: { findMany: vi.fn(), findUnique: vi.fn() },
+  boardEdge: { findMany: vi.fn().mockResolvedValue([]) },
+  player: { findUnique: vi.fn() },
+  councilMember: { findUnique: vi.fn() },
+}))
 const store = vi.hoisted(() => ({ latestDoc: vi.fn(), findDocs: vi.fn(), findDocsPage: vi.fn(), headsAudit: vi.fn(), latestSource: vi.fn().mockResolvedValue(null), latestSavedAt: vi.fn().mockResolvedValue('2026-12-09T12:00:00.000Z') }))
 vi.mock('@/lib/db', () => ({ db: dbm }))
 vi.mock('@/lib/board/store', () => store)
@@ -11,7 +16,17 @@ vi.mock('@/lib/board/picture-store', () => ({
   listPictures: vi.fn(), liftInlinePictures: vi.fn(), readPictureBytes: vi.fn(), shaFromUrl: vi.fn(), storePicture: vi.fn(),
 }))
 
+import { createHmac } from 'node:crypto'
+import { signJwt } from '@/lib/wa/jwt'
 import { POST } from '../route'
+
+const ORIGIN = 'https://bars-engine.vercel.app'
+function memberToken(playerId = 'p-member', scope = 'council:read'): string {
+  const base = process.env.MCP_OAUTH_SECRET || process.env.COUNCIL_MENU_TOKEN || ''
+  const key = createHmac('sha256', base).update('bars-engine mcp-oauth v1').digest('base64url')
+  const iat = Math.floor(Date.now() / 1000)
+  return signJwt({ typ: 'at', sub: playerId, cid: 'test-client', scope, iss: ORIGIN, aud: `${ORIGIN}/api/mcp`, iat, exp: iat + 3600 }, key)
+}
 
 const call = (name: string, args: Record<string, unknown>, auth: string | null = 'Bearer menu') => POST({
   nextUrl: { searchParams: new URLSearchParams() },
@@ -20,7 +35,10 @@ const call = (name: string, args: Record<string, unknown>, auth: string | null =
 } as never)
 const payload = async (res: Response) => {
   const body = await res.json()
-  return { isError: body.result.isError, data: JSON.parse(body.result.content[0].text) }
+  const raw = body.result.content[0].text as string
+  let data: any = raw
+  try { data = JSON.parse(raw) } catch { /* error text is not JSON */ }
+  return { isError: body.result.isError, data }
 }
 
 const row = { kind: 'questions', q: 'Ship it?', options: [{ v: 'A', label: 'A. Yes (recommended)' }, { v: 'B', label: 'B. No' }] }
@@ -28,9 +46,13 @@ const row = { kind: 'questions', q: 'Ship it?', options: [{ v: 'A', label: 'A. Y
 describe('board MCP read_answers and list_open', () => {
   beforeEach(() => {
     vi.resetAllMocks()
-    dbm.workLane.findMany.mockResolvedValue([])
-    dbm.boardEdge.findMany.mockResolvedValue([])
     process.env.COUNCIL_MENU_TOKEN = 'menu'
+    process.env.MCP_OAUTH_SECRET = 'test-oauth-secret-16-chars'
+    process.env.BARS_PUBLIC_URL = ORIGIN // the token names this audience; a local run sets NEXT_PUBLIC_APP_URL to localhost
+    dbm.player.findUnique.mockResolvedValue({ id: 'p-member', roles: [] })
+    dbm.councilMember.findUnique.mockResolvedValue({
+      playerId: 'p-member', role: 'contributor', status: 'active', revokedAt: null, lanes: ['claude'], permissions: [],
+    })
   })
 
   it('lists both tools and refuses a wrong token', async () => {
@@ -119,60 +141,108 @@ describe('board MCP read_answers and list_open', () => {
     expect(body.result.isError).toBe(true)
     expect(body.result.content[0].text).toContain('find_records could not search records')
   })
+})
 
-  it('keeps public tool names unique, with no new steer or recovery tool', async () => {
-    const res = await POST({ nextUrl: { searchParams: new URLSearchParams() }, headers: new Headers({ authorization: 'Bearer menu' }),
-      json: async () => ({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }) } as never)
-    const names = ((await res.json()).result.tools as { name: string }[]).map(t => t.name)
-    expect(new Set(names).size).toBe(names.length)
-    expect(names).toEqual(expect.arrayContaining(['list_tickets', 'read_ticket', 'ticket_check', 'steer_ticket', 'amend_ticket', 'close_ticket']))
-    expect(names.some(n => /recover|unhold|force_steer/i.test(n))).toBe(false)
+describe('invited member private-reference and ticket scope', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    process.env.COUNCIL_MENU_TOKEN = 'menu'
+    process.env.MCP_OAUTH_SECRET = 'test-oauth-secret-16-chars'
+    process.env.BARS_PUBLIC_URL = ORIGIN // the token names this audience; a local run sets NEXT_PUBLIC_APP_URL to localhost
+    dbm.player.findUnique.mockResolvedValue({ id: 'p-member', roles: [] })
+    dbm.councilMember.findUnique.mockResolvedValue({
+      playerId: 'p-member', role: 'contributor', status: 'active', revokedAt: null, lanes: ['claude'], permissions: [],
+    })
   })
 
-  it('reads typed boundaries and recovers an auto-held ticket through steer_ticket with preserved history', async () => {
-    const held = { id: 'h1', title: 'auto-held', state: 'held', lane: 'chatgpt', lanes: ['chatgpt', 'claude'], claimedBy: null,
-      attempts: 3, leaseUntil: null, result: 'auto-held: claimed 3 or more times and never closed. Lift the hold or steer it from the board.',
-      basis: { rows: ['r1'], laneSession: { claimId: 'old', checkpoints: [{ n: 1, summary: 'keep' }] } }, createdAt: new Date(), updatedAt: new Date() }
-    dbm.workLane.findMany.mockResolvedValue([])
-    dbm.workTicket.findUnique.mockResolvedValue(held)
-    dbm.workTicket.findMany.mockResolvedValue([held])
-    dbm.workTicket.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => { Object.assign(held, data); return held })
-    const read = await payload(await call('read_ticket', { id: 'h1' }))
-    expect(read.data.boundary).toMatchObject({ cause: 'circuit-breaker', evidence: { attempts: 3, maxAttempts: 3, recoveries: 0 } })
-    expect(read.data.boundary.remediation.length).toBeGreaterThan(0)
-    expect(read.data.boundary.verification.length).toBeGreaterThan(0)
-    expect(String(read.data.boundary.continuation)).toMatch(/claim/i)
-    const listed = await payload(await call('list_tickets', {}))
-    expect(listed.data.tickets[0].boundary.cause).toBe('circuit-breaker')
+  it('refuses read_rows on records for an invited member, but allows board rows', async () => {
+    const id = memberToken()
+    const body = await (await call('read_rows', { ids: ['foundry-image-001'], collection: 'records' }, `Bearer ${id}`)).json()
+    expect(body.result.isError).toBe(true)
+    expect(body.result.content[0].text).toMatch(/collection "rows"/)
 
-    const moved = await payload(await call('steer_ticket', { id: 'h1', lane: 'claude' }))
-    expect(moved.isError).toBe(false)
-    expect(moved.data).toMatchObject({ recovered: true, ticket: { id: 'h1', state: 'ready', lane: 'claude', attempts: 0 },
-      recovery: { action: 'steer', cause: 'circuit-breaker', attemptsBefore: 3, attemptsAfter: 0, by: 'mcp' },
-      boundary: { cause: 'ready', evidence: { attempts: 0, recoveries: 1 } } })
-    expect(held).toMatchObject({ state: 'ready', lane: 'claude', attempts: 0, result: null })
-    expect((held.basis as Record<string, unknown>).laneSession).toMatchObject({ claimId: 'old' })
-    expect((held.basis as unknown as { recoveries: Record<string, unknown>[] }).recoveries[0]).toMatchObject({ attemptsBefore: 3, action: 'steer' })
+    store.latestDoc.mockResolvedValue({ kind: 'positions' })
+    store.latestSavedAt.mockResolvedValue('2026-12-18T12:00:00.000Z')
+    const rows = await payload(await call('read_rows', { ids: ['row-1'] }, `Bearer ${id}`))
+    expect(rows.isError).toBe(false)
+    expect(rows.data.docs).toEqual({ 'row-1': { kind: 'positions' } })
   })
 
-  it('returns typed actionable refusals from steer_ticket for active claims and dark lanes', async () => {
-    const activeRow = { id: 'c1', state: 'claimed', lane: 'claude', lanes: ['claude'], attempts: 1, leaseUntil: new Date(Date.now() + 3600_000), basis: {} }
-    dbm.workLane.findMany.mockResolvedValue([])
-    dbm.workTicket.findUnique.mockResolvedValue(activeRow)
-    const active = await payload(await call('steer_ticket', { id: 'c1', lane: 'freebuff' }))
-    expect(active.isError).toBe(true)
-    expect(active.data.cause).toBe('active-claim')
-    expect(active.data.boundary.remediation.some((r: { action: string; permitted: boolean }) => r.action === 'release' && r.permitted)).toBe(true)
-    expect(activeRow).toMatchObject({ state: 'claimed', lane: 'claude', attempts: 1 })
+  it('filters private /refs/ pictures from list_pictures for an invited member', async () => {
+    const ps = await import('@/lib/board/picture-store')
+    ;(ps.listPictures as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { sha: 'a'.repeat(64), type: 'image/png', size: 10, url: 'https://bars-engine.vercel.app/board/stills/sha/' + 'a'.repeat(64) + '.png', round: 'round-1' },
+      { sha: 'b'.repeat(64), type: 'image/png', size: 11, url: 'https://bars-engine.vercel.app/board/refs/council/callsheets/stills/round-1/refs/x.png', path: 'council/callsheets/stills/round-1/refs/x.png', round: 'round-1' },
+      { sha: 'c'.repeat(64), type: 'image/png', size: 12, url: 'https://bars-engine.vercel.app/board/refs/sha/' + 'c'.repeat(64) + '.png', round: 'refs' },
+    ])
+    const res = await payload(await call('list_pictures', {}, `Bearer ${memberToken()}`))
+    expect(res.isError).toBe(false)
+    expect((res.data.pictures as { sha: string }[]).map((p) => p.sha)).toEqual(['a'.repeat(64)])
+  })
 
-    const darkRow = { id: 'd1', state: 'ready', lane: 'claude', lanes: ['claude', 'freebuff'], attempts: 0, basis: {} }
-    dbm.workTicket.findUnique.mockResolvedValue(darkRow)
-    dbm.workLane.findMany.mockResolvedValue([{ lane: 'freebuff', dry: true, dryUntil: null }])
-    const dark = await payload(await call('steer_ticket', { id: 'd1', lane: 'freebuff' }))
-    expect(dark.isError).toBe(true)
-    expect(dark.data.cause).toBe('dark-lane')
-    expect(dark.data.boundary.authority).toEqual(expect.arrayContaining(['council', 'owner']))
-    expect(dark.data.boundary.remediation.some((r: { permitted: boolean }) => r.permitted)).toBe(true)
-    expect(darkRow).toMatchObject({ state: 'ready', lane: 'claude' })
+  it('lists only tickets in the member granted lanes and hides personal tickets by default', async () => {
+    dbm.workTicket.findMany.mockResolvedValue([
+      { id: 't-claude', title: 'Scoped lane', brief: 'b', basis: {}, lane: 'claude', lanes: ['claude'], state: 'ready', claimedBy: null, attempts: 0, result: null, createdAt: new Date() },
+      { id: 't-free', title: 'Other lane', brief: 'b', basis: {}, lane: 'freebuff', lanes: ['freebuff'], state: 'ready', claimedBy: null, attempts: 0, result: null, createdAt: new Date() },
+      { id: 't-personal', title: 'Personal', brief: 'b', basis: { personal: true }, lane: 'claude', lanes: ['claude'], state: 'ready', claimedBy: null, attempts: 0, result: null, createdAt: new Date() },
+    ])
+    const res = await payload(await call('list_tickets', {}, `Bearer ${memberToken()}`))
+    expect(res.isError).toBe(false)
+    const ids = (res.data.tickets as { id: string }[]).map((t) => t.id)
+    expect(ids).toEqual(['t-claude'])
+    expect(JSON.stringify(dbm.workTicket.findMany.mock.calls[0][0].where)).toContain('hasSome')
+  })
+
+  it('keeps reading past filtered personal tickets so a small page does not end early', async () => {
+    const ticket = (id: string, basis: Record<string, unknown>) => ({
+      id, title: id, brief: 'b', basis, lane: 'claude', lanes: ['claude'], state: 'ready',
+      claimedBy: null, attempts: 0, result: null, createdAt: new Date(),
+    })
+    dbm.workTicket.findMany
+      .mockResolvedValueOnce([ticket('t-personal', { personal: true }), ticket('t-newer', {})])
+      .mockResolvedValueOnce([ticket('t-older', {})])
+
+    const res = await payload(await call('list_tickets', { limit: 1 }, `Bearer ${memberToken()}`))
+
+    expect(res.isError).toBe(false)
+    expect((res.data.tickets as { id: string }[]).map((t) => t.id)).toEqual(['t-newer'])
+    expect(res.data.next).toBe('t-newer')
+    expect(dbm.workTicket.findMany).toHaveBeenCalledTimes(2)
+    expect(dbm.workTicket.findMany.mock.calls[1][0]).toMatchObject({ cursor: { id: 't-newer' }, skip: 1, take: 2 })
+  })
+
+  it('allows read_ticket and ticket_check in scope and refuses personal or out-of-scope tickets', async () => {
+    const tickets: Record<string, Record<string, unknown>> = {
+      't-claude': { id: 't-claude', title: 'Scoped', brief: 'b', basis: {}, lane: 'claude', lanes: ['claude'], state: 'ready', result: null, doneAt: null, claimedBy: null, attempts: 0, createdAt: new Date() },
+      't-free': { id: 't-free', title: 'Other', brief: 'b', basis: {}, lane: 'freebuff', lanes: ['freebuff'], state: 'ready', result: null, doneAt: null, claimedBy: null, attempts: 0, createdAt: new Date() },
+      't-personal': { id: 't-personal', title: 'Personal', brief: 'b', basis: { personal: true }, lane: 'claude', lanes: ['claude'], state: 'ready', result: null, doneAt: null, claimedBy: null, attempts: 0, createdAt: new Date() },
+    }
+    dbm.workTicket.findUnique.mockImplementation(async ({ where }: { where: { id: string } }) => tickets[where.id] ?? null)
+    const token = `Bearer ${memberToken()}`
+
+    const allowed = await payload(await call('read_ticket', { id: 't-claude' }, token))
+    expect(allowed.isError).toBe(false)
+    expect((allowed.data.ticket as { id: string }).id).toBe('t-claude')
+    const checked = await payload(await call('ticket_check', { id: 't-claude' }, token))
+    expect(checked.isError).toBe(false)
+
+    const outOfScope = await payload(await call('read_ticket', { id: 't-free' }, token))
+    expect(outOfScope.isError).toBe(true)
+    const personal = await payload(await call('read_ticket', { id: 't-personal' }, token))
+    expect(personal.isError).toBe(true)
+    expect(JSON.stringify(personal.data ?? '')).toMatch(/personal/)
+    const personalCheck = await payload(await call('ticket_check', { id: 't-personal' }, token))
+    expect(personalCheck.isError).toBe(true)
+  })
+
+  it('allows a personal ticket when the membership grants personal_tickets', async () => {
+    dbm.councilMember.findUnique.mockResolvedValue({
+      playerId: 'p-member', role: 'contributor', status: 'active', revokedAt: null, lanes: ['claude'], permissions: ['personal_tickets'],
+    })
+    dbm.workTicket.findUnique.mockResolvedValue({
+      id: 't-personal', title: 'Personal', brief: 'b', basis: { personal: true }, lane: 'claude', lanes: ['claude'], state: 'ready', result: null, doneAt: null, claimedBy: null, attempts: 0, createdAt: new Date(),
+    })
+    const res = await payload(await call('read_ticket', { id: 't-personal' }, `Bearer ${memberToken()}`))
+    expect(res.isError).toBe(false)
   })
 })

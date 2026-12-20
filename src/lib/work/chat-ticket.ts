@@ -9,12 +9,13 @@ import { kindBars, parseExplicitLanes, ticketKind } from './lanes'
 import { pushTicket } from './queue'
 import { validateManifest } from './manifest'
 import { cleanContract } from './contract'
+import { conceptBrief, IMAGE_LANES, needsImage, NEEDS_IMAGE } from './concept-art'
 
 type Db = PrismaClient | Prisma.TransactionClient
 const clip = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
 
 export async function postChatTicket(db: Db, a: Record<string, unknown>):
-  Promise<{ ok: true; id: string; lane: string; state: string } | { ok: false; error: string }> {
+  Promise<{ ok: true; id: string; lane: string; state: string; build?: { id: string; lane: string; state: string } } | { ok: false; error: string }> {
   const title = clip(a.title, 200), brief = clip(a.brief, 20000), ruling = clip(a.ruling, 4000)
   const source = clip(a.source, 300), by = clip(a.by, 120), postedAs = clip(a.postedAs, 200)
   if (!title) return { ok: false, error: 'post_ticket needs title' }
@@ -23,7 +24,13 @@ export async function postChatTicket(db: Db, a: Record<string, unknown>):
   if (!source) return { ok: false, error: 'post_ticket needs source: the thread or chat and the message id where he said it' }
   const lanes = parseExplicitLanes(a.lanes)
   if (!lanes.ok) return { ok: false, error: lanes.error }
-  if (lanes.explicit) {
+  // `needs: ['image']` says the work is a drawing; `build` is the Claude build that follows it. A ticket that needs an
+  // image model goes to an image lane whatever lane was named (queue.pushTicket); with `build` it becomes two tickets.
+  const needsArg = Array.isArray(a.needs) ? a.needs.filter((x): x is string => typeof x === 'string') : undefined
+  const build = clip(a.build, 20000)
+  const wantsImage = !!build || needsImage(title, brief, needsArg ? { needs: needsArg } : null)
+  if (build && needsArg && !needsArg.includes(NEEDS_IMAGE)) return { ok: false, error: 'build follows concept art, so needs must name image (or be left out)' }
+  if (lanes.explicit && !wantsImage) {
     const barred = kindBars(ticketKind(title, brief))
     if (barred.length && lanes.lanes.every(l => barred.includes(l)))
       return { ok: false, error: `This ticket reads as a picture or design ticket, which the ${lanes.lanes.join(', ')} lane does not take. Name claude, or omit lanes.` }
@@ -55,10 +62,23 @@ export async function postChatTicket(db: Db, a: Record<string, unknown>):
     return { ok: false, error: `post_ticket needs goal: a LensGoal id the ticket serves${ids ? ` (${ids})` : ''}; run python3 council/goal_pass.py cascade for the tree.` }
   }
   const digest = createHash('sha256').update([ruling, source, title].join('\n')).digest('hex').slice(0, 24)
+  const common = { rows: [], answer: ruling, label: 'chat ruling', steer: '', savedAt: at,
+    basis: 'chat', ruling, source, at, ...(by ? { by } : {}), ...(postedAs ? { postedAs } : {}), ...(Object.keys(contract).length ? { contract } : {}) }
+  if (build) {
+    // The pair: the concept ticket (image lane) first, then the build held behind it. Both share the ruling and source.
+    const gate = a.gate === 'auto' ? 'auto' : 'look'
+    const c = await pushTicket(db, { sourceKey: `chat/${digest}`, title, brief: conceptBrief(title, build, 'the build ticket'),
+      basis: { ...common, ...inherit, needs: [NEEDS_IMAGE] } as never, lanes: [IMAGE_LANES[0]] as never, explicitLanes: true })
+    if (!c.created) return { ok: false, error: `duplicate: this ruling, source and title already made ticket ${c.ticket.id}` }
+    const b = await pushTicket(db, { sourceKey: `chat/${digest}-build`, title: `Build after concept art: ${title}`.slice(0, 200), brief: build,
+      basis: { ...common, needs: [], conceptRequired: true, blockedOn: [c.ticket.id], gate } as never,
+      lanes: lanes.lanes, explicitLanes: lanes.explicit, state: 'held' })
+    await db.workTicket.update({ where: { id: c.ticket.id }, data: { basis: { ...((c.ticket.basis ?? {}) as object), unblocks: [b.ticket.id] } as Prisma.InputJsonValue } })
+    return { ok: true, id: c.ticket.id, lane: c.ticket.lane, state: c.ticket.state, build: { id: b.ticket.id, lane: b.ticket.lane, state: b.ticket.state } }
+  }
   const r = await pushTicket(db, {
     sourceKey: `chat/${digest}`, title, brief,
-    basis: { rows: [], answer: ruling, label: 'chat ruling', steer: '', savedAt: at,
-      basis: 'chat', ruling, source, at, ...(by ? { by } : {}), ...(postedAs ? { postedAs } : {}), ...(Object.keys(contract).length ? { contract } : {}), ...inherit } as never,
+    basis: { ...common, ...(needsArg ? { needs: needsArg } : {}), ...inherit } as never,
     lanes: lanes.lanes, explicitLanes: lanes.explicit,
   })
   if (!r.created) return { ok: false, error: `duplicate: this ruling, source and title already made ticket ${r.ticket.id}` }
