@@ -380,6 +380,20 @@
         ],
         "additionalProperties": false
       }
+    },
+    "frame": {
+      "description": "The frame this move works in: root (the default), or a BAR as bar:<id>. A Show Up returns its frame; further work opens a child frame.",
+      "type": "string",
+      "pattern": "^(root|legacy|bar:[A-Za-z0-9_-]{3,64})$"
+    },
+    "parentFrame": {
+      "description": "The first move in a new frame names the frame it nests in: root, or a frame already open on the ticket.",
+      "type": "string",
+      "pattern": "^(root|bar:[A-Za-z0-9_-]{3,64})$"
+    },
+    "legacy": {
+      "description": "Set by the ledger reader on a move record written before these rules; never by a caller.",
+      "type": "boolean"
     }
   },
   "required": [

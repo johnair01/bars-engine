@@ -16,6 +16,14 @@
  *   just finished, never past a stage still open, never Wake Up, Open Up or Show Up. An exemption Wake Up or Open Up
  *   recorded earlier is kept on the skipped stage. The lease and fencing stay apart from the practice ledger.
  *
+ * Frames (NPG-15b, Wendell 2026-12-20, after records living-binding-move-as-recursive-creation-wake-001 and
+ * living-binding-recursive-turns-wake-001): a move is logged inside the frame of the creation it serves. A ticket's
+ * frames are `root`, any BAR as `bar:<id>`, and `legacy`. A Show Up returns its own frame to its parent; it never closes
+ * the ticket, and a child frame returning never completes its parent. Further work after a Show Up opens a child frame
+ * (`frame` and `parentFrame`). Move records written before these rules are read through an upcaster (move-log.ts
+ * `ledgerEntry`) into the composted frame `legacy`: kept in the store as they are, never written to, never closing the
+ * root, and cited by the root frame's first Wake Up (Wendell, 2026-12-14: worlds are composted, not destroyed).
+ *
  * Mints nothing. `proposedVibeulons` on a rolled Open Up is kept on the record for the board owner; a dice-rolled charge
  * mints only after a verified simulation of an EA move (Wendell, 2026-12-14), and no worker awards vibeulons.
  */
@@ -33,6 +41,12 @@ export const MOVE_LABEL: Record<Move, string> = {
 }
 /** Stamped on every record written under these rules. A move record without it predates them and is not in a ledger. */
 export const MOVE_RULES_VERSION = 'npg-15/1'
+
+/** The root frame of a ticket's moves, and the composted frame that old move records are read into. */
+export const ROOT_FRAME = 'root'
+export const LEGACY_FRAME = 'legacy'
+/** What the root's first Wake Up cites when the ticket has composted moves. */
+export const LEGACY_CITE = 'frame:legacy'
 
 /** `wake_up`, `Wake Up`, `wake-up` and `wakeUp` all read as `wakeUp`. */
 export function moveKey(raw: unknown): Move | null {
@@ -100,6 +114,11 @@ export const MoveRecordSchema = z.object({
   shows: z.array(Text(500)).max(20).optional().describe('Show Up: what it shows (a pull request link, a live page or a check command with its exit status).'),
   skipped: z.array(SkipSchema).max(5).optional().describe('Moving forward past Clean Up or Grow Up: a reason for each one passed over.'),
   exemptions: z.array(ExemptionSchema).max(2).optional().describe('Wake Up or Open Up: Clean Up or Grow Up exempted ahead of time.'),
+  frame: z.string().regex(/^(root|legacy|bar:[A-Za-z0-9_-]{3,64})$/).optional()
+    .describe('The frame this move works in: root (the default), or a BAR as bar:<id>. A Show Up returns its frame; further work opens a child frame.'),
+  parentFrame: z.string().regex(/^(root|bar:[A-Za-z0-9_-]{3,64})$/).optional()
+    .describe('The first move in a new frame names the frame it nests in: root, or a frame already open on the ticket.'),
+  legacy: z.boolean().optional().describe('Set by the ledger reader on a move record written before these rules; never by a caller.'),
 })
 export type MoveRecord = z.infer<typeof MoveRecordSchema>
 
@@ -107,9 +126,18 @@ export type MoveRecord = z.infer<typeof MoveRecordSchema>
 export interface MoveContext { actor: 'agent' | 'person' }
 
 export const NextMoveSchema = z.object({
-  next: z.union([z.enum(MOVES), z.literal('closed')]),
+  frame: z.string(),
+  next: z.union([z.enum(MOVES), z.literal('returned'), z.literal('composted')]),
   needs: z.array(z.string()),
 })
+
+export const FrameSchema = z.object({
+  frame: z.string(),
+  parent: z.string().nullable(),
+  status: z.enum(['open', 'returned', 'composted']),
+  moves: z.array(z.enum(MOVES)),
+})
+export type Frame = z.infer<typeof FrameSchema>
 export type NextMove = z.infer<typeof NextMoveSchema>
 
 export type Check = { ok: true } | { ok: false; reasons: string[] }
@@ -207,9 +235,10 @@ function contentErrors(record: MoveRecord, ctx: MoveContext): string[] {
 }
 
 function orderErrors(ledger: MoveRecord[], record: MoveRecord): string[] {
-  if (ledger.some(r => r.move === 'showUp')) return ['this ticket is closed: a Show Up is already logged']
+  if (ledger.some(r => r.move === 'showUp'))
+    return ['this frame has returned (its Show Up is logged): open a child frame for further work (frame: "bar:<id>", parentFrame)']
   const last = ledger[ledger.length - 1]
-  if (!last) return record.move === 'wakeUp' ? [] : [`the first move on a ticket is a Wake Up, not ${MOVE_LABEL[record.move]}`]
+  if (!last) return record.move === 'wakeUp' ? [] : [`the first move in a frame is a Wake Up, not ${MOVE_LABEL[record.move]}`]
   const errors: string[] = []
   if (record.move === 'wakeUp' && last.move === 'wakeUp' && !record.newFact)
     errors.push('a Wake Up straight after a Wake Up names its new fact (newFact)')
@@ -245,8 +274,48 @@ function orderErrors(ledger: MoveRecord[], record: MoveRecord): string[] {
  * log_move records what the move carried, so the BAR is held to the order and the log to both.
  */
 export function checkMove(ledger: MoveRecord[], record: MoveRecord, ctx: MoveContext, opts: { orderOnly?: boolean } = {}): Check {
-  const reasons = [...orderErrors(ledger, record), ...(opts.orderOnly ? [] : contentErrors(record, ctx))]
+  const frame = frameOf(record)
+  const own = ledger.filter(r => frameOf(r) === frame)
+  const reasons = [...frameErrors(ledger, own, record), ...orderErrors(own, record),
+    ...(opts.orderOnly ? [] : [...contentErrors(record, ctx), ...rootCiteErrors(ledger, own, record)])]
   return reasons.length ? { ok: false, reasons } : { ok: true }
+}
+
+export const frameOf = (r: MoveRecord): string => r.frame ?? ROOT_FRAME
+
+/** The frame a record opens, and the rules for opening one. */
+function frameErrors(ledger: MoveRecord[], own: MoveRecord[], record: MoveRecord): string[] {
+  const frame = frameOf(record)
+  if (record.legacy) return ['legacy is set by the ledger reader on old move records, never by a caller']
+  if (frame === LEGACY_FRAME) return ['the legacy frame holds composted moves from before the rules and takes no new move; work in root or a child frame']
+  if (frame === ROOT_FRAME) return record.parentFrame ? ['the root frame has no parent frame'] : []
+  const opened = own.find(r => r.parentFrame)?.parentFrame
+  if (own.length) return record.parentFrame && record.parentFrame !== opened
+    ? [`${frame} already nests in ${opened}; its parentFrame does not change`] : []
+  if (!record.parentFrame) return [`the first move in a new frame names the frame it nests in (parentFrame: root or an open frame)`]
+  if (record.parentFrame === frame) return ['a frame cannot nest in itself']
+  const known = record.parentFrame === ROOT_FRAME || ledger.some(r => frameOf(r) === record.parentFrame)
+  return known ? [] : [`parentFrame ${record.parentFrame} is not a frame on this ticket yet`]
+}
+
+/** The root frame's first Wake Up cites the composted moves, so the old work feeds the new (compost, not destroy). */
+function rootCiteErrors(ledger: MoveRecord[], own: MoveRecord[], record: MoveRecord): string[] {
+  if (frameOf(record) !== ROOT_FRAME || own.length || record.move !== 'wakeUp') return []
+  if (!ledger.some(r => r.legacy)) return []
+  return record.cites?.includes(LEGACY_CITE) ? []
+    : [`this ticket has composted moves from before the rules: the root frame's first Wake Up cites them (cites: ["${LEGACY_CITE}"])`]
+}
+
+/** Every frame on a ticket: its parent, whether it is open, returned or composted, and its moves in order. */
+export function framesOf(ledger: MoveRecord[]): Frame[] {
+  const order: string[] = []
+  for (const r of ledger) if (!order.includes(frameOf(r))) order.push(frameOf(r))
+  return order.map(frame => {
+    const own = ledger.filter(r => frameOf(r) === frame)
+    const status = frame === LEGACY_FRAME ? 'composted' : own.some(r => r.move === 'showUp') ? 'returned' : 'open'
+    const parent = frame === ROOT_FRAME ? null : frame === LEGACY_FRAME ? ROOT_FRAME : own.find(r => r.parentFrame)?.parentFrame ?? null
+    return { frame, parent, status, moves: own.map(r => r.move) }
+  })
 }
 
 /** Parse an unknown value as a move record; the issues are written as plain sentences. */
@@ -264,15 +333,22 @@ export function parseMoveRecord(raw: unknown): { ok: true; record: MoveRecord } 
 const SIX = ['unpacking.q1 (answer and sources)', 'unpacking.q2', 'unpacking.q3 (answer and sources)', 'unpacking.q4',
   'unpacking.q5 (logic for each feeling in q2 and q4)', 'unpacking.q6', 'rolls (two, for an agent)']
 
-/** What comes next on a ticket, and what that move must carry. */
-export function nextMove(ledger: MoveRecord[]): NextMove {
-  if (!ledger.length) return { next: 'wakeUp', needs: ['cites'] }
-  if (ledger.some(r => r.move === 'showUp')) return { next: 'closed', needs: [] }
-  const last = ledger[ledger.length - 1]
-  if (!ledger.some(r => r.move === 'openUp') || last.move === 'wakeUp') return { next: 'openUp', needs: SIX }
+/** What comes next in a frame of a ticket (the root unless named), and what that move must carry. */
+export function nextMove(ledger: MoveRecord[], frame: string = ROOT_FRAME): NextMove {
+  if (frame === LEGACY_FRAME) return { frame, next: 'composted', needs: [] }
+  const own = ledger.filter(r => frameOf(r) === frame)
+  if (!own.length) {
+    const needs = ['cites']
+    if (frame === ROOT_FRAME && ledger.some(r => r.legacy)) needs.push(`cites includes "${LEGACY_CITE}" (the composted moves)`)
+    if (frame !== ROOT_FRAME) needs.push('parentFrame (root or an open frame)')
+    return { frame, next: 'wakeUp', needs }
+  }
+  if (own.some(r => r.move === 'showUp')) return { frame, next: 'returned', needs: ['open a child frame for further work: frame "bar:<id>" and parentFrame'] }
+  const last = own[own.length - 1]
+  if (!own.some(r => r.move === 'openUp') || last.move === 'wakeUp') return { frame, next: 'openUp', needs: SIX }
   switch (last.move) {
-    case 'openUp': return { next: 'cleanUp', needs: ['block', 'or skipped: [{ move: "cleanUp", reason }] to move past it'] }
-    case 'cleanUp': return { next: 'growUp', needs: ['builds', 'or skipped: [{ move: "growUp", reason }] to move past it'] }
-    default: return { next: 'showUp', needs: ['shows'] }
+    case 'openUp': return { frame, next: 'cleanUp', needs: ['block', 'or skipped: [{ move: "cleanUp", reason }] to move past it'] }
+    case 'cleanUp': return { frame, next: 'growUp', needs: ['builds', 'or skipped: [{ move: "growUp", reason }] to move past it'] }
+    default: return { frame, next: 'showUp', needs: ['shows'] }
   }
 }

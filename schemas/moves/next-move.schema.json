@@ -4,6 +4,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "properties": {
+    "frame": {
+      "type": "string"
+    },
     "next": {
       "anyOf": [
         {
@@ -18,7 +21,11 @@
         },
         {
           "type": "string",
-          "const": "closed"
+          "const": "returned"
+        },
+        {
+          "type": "string",
+          "const": "composted"
         }
       ]
     },
@@ -30,6 +37,7 @@
     }
   },
   "required": [
+    "frame",
     "next",
     "needs"
   ],

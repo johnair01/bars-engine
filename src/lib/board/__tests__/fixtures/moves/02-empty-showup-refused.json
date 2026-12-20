@@ -11,6 +11,6 @@
   },
   "expect": {
     "ok": false,
-    "reason": "first move on a ticket is a Wake Up"
+    "reason": "first move in a frame is a Wake Up"
   }
 }

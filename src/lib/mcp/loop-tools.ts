@@ -1,7 +1,7 @@
 import type { PrismaClient } from '@prisma/client'
 import { advanceLoopWork, beginLoopWork, finishLoopWork, releaseLoopWork, type LoopWho } from '@/lib/work/loop'
 import { readLedger, type LedgerDb } from '@/lib/board/move-log'
-import { nextMove } from '@/lib/board/move-rules'
+import { framesOf, nextMove, ROOT_FRAME } from '@/lib/board/move-rules'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 
 type Result = { content: { type: 'text'; text: string }[]; isError: boolean }
@@ -25,13 +25,17 @@ const reasonMove = {
 export const NEXT_MOVE_TOOL = {
   name: 'next_move',
   title: 'The next basic move on a ticket',
-  description: 'Answer the move that comes next on a ticket and what it must carry, from the board\'s one rule module and the '
-    + 'ticket\'s move ledger (its log_move records under the rules, oldest first): `next` is wakeUp, openUp, cleanUp, growUp, '
-    + 'showUp or closed, and `needs` names the fields. log_move and create_custom_bar refuse a record out of this order. '
-    + 'Read only. The record shapes are published as JSON Schema in schemas/moves/.',
+  description: 'Answer the move that comes next in a frame of a ticket and what it must carry, from the board\'s one rule '
+    + 'module and the ticket\'s move ledger. Moves nest in frames: root, a BAR as bar:<id>, and legacy (moves logged before the '
+    + 'rules, composted). `next` is wakeUp, openUp, cleanUp, growUp, showUp, returned (the frame\'s Show Up is logged: open a '
+    + 'child frame) or composted, and `needs` names the fields. `frames` lists every frame with its parent and status. '
+    + 'log_move and create_custom_bar refuse a record out of order. Read only. Shapes: schemas/moves/.',
   inputSchema: {
     type: 'object',
-    properties: { ticket: { type: 'string', description: 'The ticket id.' } },
+    properties: {
+      ticket: { type: 'string', description: 'The ticket id.' },
+      frame: { type: 'string', description: 'The frame to answer for: root (the default), legacy, or bar:<id>.' },
+    },
     required: ['ticket'],
   },
   annotations: { readOnlyHint: true },
@@ -132,7 +136,8 @@ export async function callLoopMcpTool(
     const t = await db.workTicket.findUnique({ where: { id: ticket }, select: { id: true, lane: true } })
     if (!t || t.lane === EXECUTION_LANE) return out({ board: 'council', ok: false, error: `next_move: ${ticket} is not a ticket the store holds` }, true)
     const ledger = await readLedger(db as unknown as LedgerDb, ticket)
-    return out({ board: 'council', ticket, ...nextMove(ledger), ledger: ledger.map(r => r.move) })
+    const frame = typeof args.frame === 'string' && args.frame.trim() ? args.frame.trim() : ROOT_FRAME
+    return out({ board: 'council', ticket, ...nextMove(ledger, frame), frames: framesOf(ledger) })
   }
   const common = { claimId: String(args.claimId ?? ''), fencingToken: typeof args.fencingToken === 'number' ? args.fencingToken : Number.NaN }
   const r = await (async () => {

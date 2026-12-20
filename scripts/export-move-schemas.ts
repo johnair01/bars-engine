@@ -8,7 +8,7 @@
 import { writeFileSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
-import { MoveRecordSchema, NextMoveSchema, RollSchema, UnpackingSchema, MOVE_RULES_VERSION } from '../src/lib/board/move-rules'
+import { FrameSchema, MoveRecordSchema, NextMoveSchema, RollSchema, UnpackingSchema, MOVE_RULES_VERSION } from '../src/lib/board/move-rules'
 
 const withId = (id: string, schema: z.ZodType) => () => ({
   $id: `https://bars-engine.vercel.app/schemas/moves/${id}`,
@@ -21,6 +21,7 @@ export const MOVE_SCHEMAS: Record<string, () => Record<string, unknown>> = {
   'unpacking.schema.json': withId('unpacking.schema.json', UnpackingSchema),
   'roll.schema.json': withId('roll.schema.json', RollSchema),
   'next-move.schema.json': withId('next-move.schema.json', NextMoveSchema),
+  'frame.schema.json': withId('frame.schema.json', FrameSchema),
 }
 
 if (process.argv[1] && process.argv[1].endsWith('export-move-schemas.ts')) {

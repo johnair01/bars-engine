@@ -30,15 +30,21 @@ Rules:
 Since NPG-15 the board decides the next move. The rules live in one module, `src/lib/board/move-rules.ts`
 (`checkMove`, `nextMove`), and every tool that writes a move uses it:
 
-- `next_move { ticket }` (read only) answers what comes next on a ticket and what it must carry: `next` is `wakeUp`,
-  `openUp`, `cleanUp`, `growUp`, `showUp` or `closed`, and `needs` names the fields. Ask it before a move.
+- **Moves nest in frames** (NPG-15b; records `living-binding-move-as-recursive-creation-wake-001` and
+  `living-binding-recursive-turns-wake-001`). A ticket's frames are `root`, any BAR as `bar:<id>`, and `legacy`. A move
+  names its `frame` (root when left out); the first move in a new frame names the frame it nests in (`parentFrame`), or
+  a BAR frame nests in its parent BAR's frame when that frame is on the ticket. A Show Up returns its own frame. It never
+  closes the ticket, and a child returning never completes its parent: further work after a Show Up opens a child frame.
+- `next_move { ticket, frame? }` (read only) answers what comes next in a frame and what it must carry: `next` is
+  `wakeUp`, `openUp`, `cleanUp`, `growUp`, `showUp`, `returned` (open a child frame) or `composted`, `needs` names the
+  fields, and `frames` lists every frame with its parent and status. Ask it before a move.
 - `log_move` refuses a move out of order, or missing what it must carry, before it writes anything, dry or live. The move
   carries its fields beside `result`: Wake Up `cites` (at least one id it found) and, straight after another Wake Up,
   `newFact`; Open Up `unpacking` with all six questions (`q1` and `q3` with `sources`, `q2` and `q4` feelings each with
   `origin`, `q5` the logic for each of those feelings, `q6` reservations); Clean Up `block`; Grow Up `builds`; Show Up
   `shows`. Moving forward past Clean Up or Grow Up needs `skipped: [{ move, reason }]`, or an exemption Wake Up or Open
   Up recorded (`exemptions`). Open Up and Wake Up are never passed over. Going back to an earlier move before Show Up is
-  allowed. After a Show Up the ticket's ledger is closed.
+  allowed. The order is kept within each frame.
 - An agent's `q2` and `q4` are always `origin: "rolled"`, from two rolls of the Emotional Alchemy d20 in `rolls`
   (`[desired, present]`, Wendell on `ou-roll-to-vectors-1`): q2 is the desired roll's destination word, q4 the
   dissatisfied state of the present roll's source channel (`chargesFromRolls`). Its `q5` answers and `q6` carry
@@ -46,10 +52,13 @@ Since NPG-15 the board decides the next move. The rules live in one module, `src
   owner; nothing is minted from a roll.
 - `create_custom_bar` takes an optional `ticket`. With `moveType` and `ticket`, a move BAR out of order is refused before
   it is written; its content is checked when `log_move` records it.
-- The ledger is a ticket's `log_move` records written under these rules (`provenance.rules`), oldest first. Records from
-  before the rules are not in it.
+- The ledger is a ticket's `log_move` records, oldest first. Records written under these rules (`provenance.rules`) are
+  read as written. Records from before the rules are composted, not destroyed: read through an upcaster into the frame
+  `legacy` with only the move they hold, never rewritten in the store, never taking a new move and never closing the
+  root. The root frame's first Wake Up cites them (`cites` includes `frame:legacy`), so the old work feeds the new.
 - The claim's work loop (`work_begin`, `work_advance`, `work_finish`) takes its move order from the same module with the
-  stricter `fenced` policy: forward only, and a stage is skipped only by an exemption Wake Up or Open Up recorded.
+  `fenced` policy: forward only, and Clean Up or Grow Up is skipped with a validated reason (Wendell, 2026-12-20), never
+  past a stage still open.
 - The record shapes are published as JSON Schema in `schemas/moves/` (`npx tsx scripts/export-move-schemas.ts`); Python
   tools build their Pydantic models from those files and call `next_move` instead of keeping ordering logic of their own.
 

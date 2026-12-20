@@ -80,7 +80,8 @@ const OPEN = {
   rolls: [roll('aligned-action-001-07', ['Poignance', 'Bliss', 'Triumph']), roll('aligned-action-001-03', ['Poignance', 'Bliss', 'Triumph'])],
 }
 const text = (r: { content: unknown[] }) => ((r.content[0] as { text?: string }).text ?? '')
-const next = async () => JSON.parse(text((await callLoopMcpTool('next_move', { ticket: TICKET }, WHO as never, fakeDb as never))!))
+const next = async (frame?: string) => JSON.parse(text((await callLoopMcpTool('next_move', { ticket: TICKET, ...(frame ? { frame } : {}) }, WHO as never, fakeDb as never))!))
+const SKIPS = { skipped: [{ move: 'cleanUp', reason: 'none' }, { move: 'growUp', reason: 'none' }] }
 const moveSaves = () => state.saves.filter(s => s.docId.startsWith(`move-${TICKET}-`))
 
 beforeEach(() => {
@@ -92,16 +93,34 @@ beforeEach(() => {
 })
 
 describe('next_move', () => {
-  it('answers wakeUp on an empty ledger, follows the logged moves, and closed after a Show Up', async () => {
-    expect(await next()).toMatchObject({ ticket: TICKET, next: 'wakeUp', needs: ['cites'], ledger: [] })
+  it('answers wakeUp on an empty ledger, follows the logged moves, and returned after the frame\'s Show Up', async () => {
+    expect(await next()).toMatchObject({ ticket: TICKET, frame: 'root', next: 'wakeUp', needs: ['cites'], frames: [] })
     expect((await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO)).isError).toBe(false)
-    expect(await next()).toMatchObject({ next: 'openUp', ledger: ['wakeUp'] })
+    expect(await next()).toMatchObject({ next: 'openUp', frames: [{ frame: 'root', status: 'open', moves: ['wakeUp'] }] })
     expect((await logMoveTool({ ticket: TICKET, move: 'openUp', result: 'six', agent: 'claude/t', ...OPEN, dry: false }, WHO)).isError).toBe(false)
-    expect(await next()).toMatchObject({ next: 'cleanUp', ledger: ['wakeUp', 'openUp'] })
-    const show = await logMoveTool({ ticket: TICKET, move: 'showUp', result: 'pr', shows: ['https://example.test/pr/1'],
-      skipped: [{ move: 'cleanUp', reason: 'none' }, { move: 'growUp', reason: 'none' }], dry: false }, WHO)
+    expect(await next()).toMatchObject({ next: 'cleanUp' })
+    const show = await logMoveTool({ ticket: TICKET, move: 'showUp', result: 'pr', shows: ['https://example.test/pr/1'], ...SKIPS, dry: false }, WHO)
     expect(show.isError).toBe(false)
-    expect(await next()).toMatchObject({ next: 'closed', needs: [], ledger: ['wakeUp', 'openUp', 'showUp'] })
+    expect(await next()).toMatchObject({ next: 'returned', frames: [{ frame: 'root', status: 'returned', moves: ['wakeUp', 'openUp', 'showUp'] }] })
+  })
+
+  it('opens a child frame after the root returns, nesting a BAR frame in its parent BAR\'s frame (NPG-15b)', async () => {
+    state.bars.push({ id: 'barparent', parentId: null }, { id: 'barchild', parentId: 'barparent' })
+    await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO)
+    await logMoveTool({ ticket: TICKET, move: 'openUp', result: 'six', agent: 'claude/t', ...OPEN, dry: false }, WHO)
+    await logMoveTool({ ticket: TICKET, move: 'showUp', result: 'pr', shows: ['https://example.test/pr/1'], ...SKIPS, dry: false }, WHO)
+    expect(text(await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'more', cites: [TICKET], dry: false }, WHO))).toContain('this frame has returned')
+    const child = await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'follow-up', cites: ['bar:barparent'], frame: 'bar:barparent', dry: false }, WHO)
+    expect(child.isError).toBe(false)
+    const grandchild = await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'deeper', cites: ['bar:barchild'], frame: 'bar:barchild', dry: false }, WHO)
+    expect(grandchild.isError).toBe(false)
+    const frames = (await next()).frames
+    expect(frames).toEqual([
+      { frame: 'root', parent: null, status: 'returned', moves: ['wakeUp', 'openUp', 'showUp'] },
+      { frame: 'bar:barparent', parent: 'root', status: 'open', moves: ['wakeUp'] },
+      { frame: 'bar:barchild', parent: 'bar:barparent', status: 'open', moves: ['wakeUp'] },
+    ])
+    expect(await next('bar:barchild')).toMatchObject({ frame: 'bar:barchild', next: 'openUp' })
   })
 
   it('refuses an unknown ticket', async () => {
@@ -109,10 +128,15 @@ describe('next_move', () => {
     expect(r!.isError).toBe(true)
   })
 
-  it('leaves out move records from before the rules', async () => {
-    await fakeDb.boardSave.create({ data: { board: 'council', collection: 'records', docId: `move-${TICKET}-showup-2026-12-18-aaaaaaaaaa`,
-      data: { provenance: { source: 'log_move', move: 'showUp' } } } })
-    expect(await next()).toMatchObject({ next: 'wakeUp', ledger: [] })
+  it('reads move records from before the rules into the composted legacy frame, leaving the store as it was (NPG-15b)', async () => {
+    const old = { provenance: { source: 'log_move', move: 'showUp', ticket: TICKET, agent: 'zo' } }
+    await fakeDb.boardSave.create({ data: { board: 'council', collection: 'records', docId: `move-${TICKET}-showup-2026-12-18-aaaaaaaaaa`, data: old } })
+    expect(await next()).toMatchObject({ frame: 'root', next: 'wakeUp', frames: [{ frame: 'legacy', parent: 'root', status: 'composted', moves: ['showUp'] }] })
+    expect((await next()).needs).toContain('cites includes "frame:legacy" (the composted moves)')
+    expect(text(await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO))).toContain('frame:legacy')
+    expect(text(await logMoveTool({ ticket: TICKET, move: 'openUp', result: 'six', agent: 'claude/t', ...OPEN, frame: 'legacy', dry: false }, WHO))).toContain('takes no new move')
+    expect((await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET, 'frame:legacy'], dry: false }, WHO)).isError).toBe(false)
+    expect(state.saves[0].data).toEqual(old)
   })
 })
 
@@ -122,7 +146,7 @@ describe('log_move refuses a move out of order (packet case 17)', () => {
       const r = await logMoveTool({ ticket: TICKET, move: 'showUp', result: 'done', shows: ['https://example.test/pr/1'], dry }, WHO)
       expect(r.isError).toBe(true)
       expect(text(r)).toContain('nothing written')
-      expect(text(r)).toContain('first move on a ticket is a Wake Up')
+      expect(text(r)).toContain('first move in a frame is a Wake Up')
       expect(moveSaves()).toHaveLength(0)
     })
   }

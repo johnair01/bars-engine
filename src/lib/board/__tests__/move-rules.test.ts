@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { checkMove, moveKey, nextMove, parseMoveRecord, type MoveContext, type MoveRecord } from '../move-rules'
+import { checkMove, framesOf, moveKey, nextMove, parseMoveRecord, type MoveContext, type MoveRecord } from '../move-rules'
 import { chargesFromRolls, type RolledFace } from '../charges-from-rolls'
 import { MOVE_SCHEMAS } from '../../../../scripts/export-move-schemas'
 
@@ -13,7 +13,7 @@ import { MOVE_SCHEMAS } from '../../../../scripts/export-move-schemas'
  */
 const DIR = path.join(__dirname, 'fixtures', 'moves')
 type Expect = { ok: true } | { ok: false; reason: string } | { next: string; needs?: string[]; needsInclude?: string[] }
-type Fixture = { ledger: unknown[]; record?: unknown; ctx?: MoveContext; expect: Expect }
+type Fixture = { ledger: unknown[]; record?: unknown; ctx?: MoveContext; frame?: string; expect: Expect }
 
 const fixtures = readdirSync(DIR).filter(f => f.endsWith('.json'))
   .map(f => [f.replace(/\.json$/, ''), JSON.parse(readFileSync(path.join(DIR, f), 'utf8'))] as const)
@@ -28,7 +28,8 @@ const ledgerOf = (rows: unknown[]): MoveRecord[] => rows.map(r => {
 describe('move rules: the packet fixtures', () => {
   it('holds every numbered packet case it owns', () => {
     const names = fixtures.map(([n]) => n)
-    for (const n of ['01', '02', '03', '04a', '04b', '05', '06', '07', '08', '09a', '09b', '10', '11', '12', '13', '14a', '14b', '15a', '15b', '16', '21'])
+    for (const n of ['01', '02', '03', '04a', '04b', '05', '06', '07', '08', '09a', '09b', '10', '11', '12', '13', '14a', '14b', '15a', '15b', '16', '21',
+      'f01', 'f02', 'f03', 'f04', 'f05', 'f06', 'f07', 'f08', 'l01', 'l02', 'l03', 'l04', 'l05', 'l06'])
       expect(names.some(x => x.startsWith(`${n}-`)), n).toBe(true)
   })
 
@@ -37,7 +38,7 @@ describe('move rules: the packet fixtures', () => {
       const ledger = ledgerOf(f.ledger)
       const e = f.expect
       if ('next' in e) {
-        const n = nextMove(ledger)
+        const n = nextMove(ledger, f.frame)
         expect(n.next).toBe(e.next)
         if (e.needs) expect(n.needs).toEqual(e.needs)
         for (const need of e.needsInclude ?? []) expect(n.needs).toContain(need)
@@ -73,6 +74,19 @@ describe('move rules: the rest', () => {
     const present: RolledFace = { grammar: ['Triumph', 'Peace', 'Wonder'] }
     const c = chargesFromRolls(desired, present)
     expect([c.q2.feeling, c.q4.feeling]).toEqual(['Poignance', 'Frustration'])
+  })
+})
+
+describe('frames (NPG-15b)', () => {
+  it('lists every frame with its parent and status', () => {
+    const ledger = ledgerOf([{ move: 'wakeUp', frame: 'legacy', legacy: true },
+      { move: 'wakeUp', cites: ['frame:legacy'] }, { move: 'wakeUp', cites: ['b'], frame: 'bar:bar1', parentFrame: 'root' },
+      { move: 'showUp', shows: ['x'], frame: 'bar:bar1' }])
+    expect(framesOf(ledger)).toEqual([
+      { frame: 'legacy', parent: 'root', status: 'composted', moves: ['wakeUp'] },
+      { frame: 'root', parent: null, status: 'open', moves: ['wakeUp'] },
+      { frame: 'bar:bar1', parent: 'root', status: 'returned', moves: ['wakeUp', 'showUp'] },
+    ])
   })
 })
 

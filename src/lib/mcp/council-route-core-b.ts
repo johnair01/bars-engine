@@ -49,8 +49,8 @@ import { contractGaps, contractLine, contractOf } from '@/lib/work/contract'
 import { readOntologyRecord } from '@/lib/board/ontology-records'
 import { authorStamp, clientHost } from '@/lib/board/author'
 import { afterBoardSave, checkChatAnswer } from '@/lib/board/chat-answer'
-import { actorOf, buildMoveLog, MOVES, readLedger, recordArgs, type LedgerDb } from '@/lib/board/move-log'
-import { checkMove, nextMove, parseMoveRecord } from '@/lib/board/move-rules'
+import { actorOf, buildMoveLog, MOVES, readLedger, recordArgs, withParentFrame, type LedgerDb } from '@/lib/board/move-log'
+import { checkMove, frameOf, nextMove, parseMoveRecord } from '@/lib/board/move-rules'
 import { barMintedEdge, edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
 import { gateRow, type GateStore } from '@/lib/board/row-gate'
@@ -245,6 +245,10 @@ export async function answerRowTool(args: Record<string, unknown>, who: Principa
  * move made that BAR with create_custom_bar: the record cites it, and the graph links the BAR to its colorless vibeulon
  * (NPG-14).
  */
+/** A BAR's parent, for withParentFrame: a new BAR frame nests in its parent BAR's frame when that frame is on the ticket. */
+export const parentIdOf = async (barId: string): Promise<string | null> =>
+  (await db.customBar.findUnique({ where: { id: barId }, select: { parentId: true } }))?.parentId ?? null
+
 /** The ticket's player-facing creator type, for actorOf (NPG-1 agent players are `agent`). */
 export const creatorTypeOf = async (playerId: string): Promise<string | null> =>
   (await db.player.findUnique({ where: { id: playerId }, select: { creatorType: true } }))?.creatorType ?? null
@@ -272,8 +276,10 @@ export async function logMoveTool(args: Record<string, unknown>, who: Principal)
   // The same record logged twice is the same record; anything new is checked against the ledger, dry or live.
   if (!already) {
     const ledger = await readLedger(db as unknown as LedgerDb, built.ticket)
-    const verdict = checkMove(ledger, parsed.record, { actor: await actorOf(who, args.agent, creatorTypeOf) })
-    if (!verdict.ok) return bad(`log_move refused, nothing written: ${verdict.reasons.join('; ')}. next_move says: ${JSON.stringify(nextMove(ledger))}`)
+    const record = await withParentFrame(ledger, parsed.record, parentIdOf)
+    const verdict = checkMove(ledger, record, { actor: await actorOf(who, args.agent, creatorTypeOf) })
+    if (!verdict.ok) return bad(`log_move refused, nothing written: ${verdict.reasons.join('; ')}. next_move says: ${JSON.stringify(nextMove(ledger, frameOf(record)))}`)
+    if (record !== parsed.record) Object.assign(built.data.provenance as Record<string, unknown>, { record })
   }
   const answer = { board: 'council', docId: built.docId, move: built.move, ticket: built.ticket, already, path: built.data.path, ...barInfo }
   if (args.dry !== false || already) return ok({ ...answer, dry: true, ...(already ? { note: 'This move is already logged.' } : {}) })

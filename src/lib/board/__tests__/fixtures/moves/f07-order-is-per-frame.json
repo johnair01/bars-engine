@@ -80,24 +80,26 @@
       ]
     },
     {
-      "move": "showUp",
-      "shows": [
-        "https://example.test/pr/1"
-      ]
+      "move": "wakeUp",
+      "cites": [
+        "ticket:t1"
+      ],
+      "frame": "bar:bar1",
+      "parentFrame": "root"
     }
   ],
   "record": {
-    "move": "wakeUp",
-    "cites": [
-      "ticket:t1"
+    "move": "showUp",
+    "shows": [
+      "x"
     ],
-    "newFact": "x"
+    "frame": "bar:bar1"
   },
   "ctx": {
     "actor": "agent"
   },
   "expect": {
     "ok": false,
-    "reason": "this ticket is closed"
+    "reason": "Open Up cannot be passed over"
   }
 }

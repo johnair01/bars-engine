@@ -12,7 +12,7 @@
  * Pure: no database.
  */
 import { createHash } from 'node:crypto'
-import { MOVE_LABEL as LABEL, MOVE_RULES_VERSION, MOVES, moveKey, type Move, type MoveRecord } from '@/lib/board/move-rules'
+import { LEGACY_FRAME, MOVE_LABEL as LABEL, MOVE_RULES_VERSION, MOVES, ROOT_FRAME, frameOf, moveKey, type Move, type MoveRecord } from '@/lib/board/move-rules'
 
 // The move list and its spellings live in the one rule module (NPG-15); re-exported for the callers that import them here.
 export { MOVES, moveKey, type Move }
@@ -49,7 +49,9 @@ export function buildMoveLog(input: MoveLogInput):
   if (input.bar !== undefined && !/^[A-Za-z0-9_-]{3,64}$/.test(bar)) errors.push('bar is the id of the BAR the move made (from create_custom_bar)')
   if (errors.length || !move) return { ok: false, errors }
   const day = input.at.slice(0, 10)
-  const hash = createHash('sha256').update(JSON.stringify([ticket, move, agent, result, day])).digest('hex').slice(0, 10)
+  // A move in a child frame (NPG-15b) hashes its frame too, so the same words in two frames are two records; root ids are unchanged.
+  const frame = input.record?.frame && input.record.frame !== ROOT_FRAME ? [input.record.frame] : []
+  const hash = createHash('sha256').update(JSON.stringify([ticket, move, agent, result, day, ...frame])).digest('hex').slice(0, 10)
   const docId = `move-${ticket.toLowerCase()}-${move.toLowerCase()}-${day}-${hash}`
   const body = [`# ${LABEL[move]} on ticket ${ticket}`, '', `${agent} logged this move on ${day}.`, '', result, '',
     bar ? `The move made BAR \`${bar}\`.` : '',
@@ -78,15 +80,35 @@ export interface LedgerDb {
 }
 
 /**
- * A move record logged under these rules carries `provenance.rules` and `provenance.record`; one without them predates
- * the rules (NPG-15) and is not in the ledger, so a ticket worked before the rules were deployed is not closed by its old
- * Show Up. Pure: reads the record's data.
+ * The ledger reader. A move record logged under these rules carries `provenance.rules` and `provenance.record`, and is
+ * read as it was written. One logged before the rules is upcast (NPG-15b): read, never rewritten, into the composted
+ * frame `legacy` with only what it already holds, its move. It is history: it takes no new move, never closes the root,
+ * and the root frame's first Wake Up cites it. A record that names no move is not a move and is skipped. Pure.
  */
 export function ledgerEntry(data: unknown): MoveRecord | null {
   const p = data && typeof data === 'object' ? (data as { provenance?: Record<string, unknown> }).provenance : undefined
-  if (!p || p.rules !== MOVE_RULES_VERSION || !p.record || typeof p.record !== 'object') return null
-  const r = p.record as MoveRecord
-  return moveKey(r.move) ? { ...r, move: moveKey(r.move)! } : null
+  if (!p) return null
+  if (p.rules === MOVE_RULES_VERSION && p.record && typeof p.record === 'object') {
+    const r = p.record as MoveRecord
+    return moveKey(r.move) ? { ...r, move: moveKey(r.move)! } : null
+  }
+  const move = p.source === 'log_move' ? moveKey(p.move) : null
+  return move ? { move, frame: LEGACY_FRAME, legacy: true } : null
+}
+
+/**
+ * The frame a new BAR frame nests in when the caller does not name it: the frame of the BAR's own parent (BARs carry
+ * parentId, NPG-14) when that frame is on the ticket, else the root. A record in an existing frame, or in root, is
+ * returned as it is.
+ */
+export async function withParentFrame(
+  ledger: MoveRecord[], record: MoveRecord, parentIdOf: (barId: string) => Promise<string | null>,
+): Promise<MoveRecord> {
+  const frame = frameOf(record)
+  if (record.parentFrame || !frame.startsWith('bar:') || ledger.some(r => frameOf(r) === frame)) return record
+  const parent = await parentIdOf(frame.slice('bar:'.length))
+  const candidate = parent ? `bar:${parent}` : null
+  return { ...record, parentFrame: candidate && ledger.some(r => frameOf(r) === candidate) ? candidate : ROOT_FRAME }
 }
 
 export async function readLedger(db: LedgerDb, ticket: string): Promise<MoveRecord[]> {
@@ -115,7 +137,7 @@ export async function actorOf(
 }
 
 /** The move-record fields log_move takes beside ticket, move and result. */
-export const MOVE_RECORD_FIELDS = ['cites', 'newFact', 'unpacking', 'rolls', 'proposedVibeulons', 'block', 'builds', 'shows', 'skipped', 'exemptions'] as const
+export const MOVE_RECORD_FIELDS = ['cites', 'newFact', 'unpacking', 'rolls', 'proposedVibeulons', 'block', 'builds', 'shows', 'skipped', 'exemptions', 'frame', 'parentFrame'] as const
 
 export function recordArgs(move: unknown, args: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = { move }

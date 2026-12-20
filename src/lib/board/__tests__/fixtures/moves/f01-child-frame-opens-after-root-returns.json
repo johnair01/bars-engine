@@ -83,11 +83,31 @@
       "move": "showUp",
       "shows": [
         "https://example.test/pr/1"
+      ],
+      "skipped": [
+        {
+          "move": "cleanUp",
+          "reason": "none"
+        },
+        {
+          "move": "growUp",
+          "reason": "none"
+        }
       ]
     }
   ],
+  "record": {
+    "move": "wakeUp",
+    "cites": [
+      "bar:bar1"
+    ],
+    "frame": "bar:bar1",
+    "parentFrame": "root"
+  },
+  "ctx": {
+    "actor": "agent"
+  },
   "expect": {
-    "next": "closed",
-    "needs": []
+    "ok": true
   }
 }
