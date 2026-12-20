@@ -25,6 +25,12 @@ Rules:
 - Questions for Wendell go to the project chat, not a board row.
 - The coordinator's chat runs the same loop on his asks.
 
+## Bounded loop lease and expired claim reconciliation
+
+A work-loop claim carries a bounded 30-minute lease (`LOOP_LEASE_MS`) on its claim, chat session and work ticket. A valid `work_begin({ sessionKey })` before the lease expires renews all three to 30 minutes from that call, so `work_advance` is not the only way to keep a claim alive. A call after the lease lapses is refused with `claim-ended` or `claim-expired` and cannot mutate the claim, session, move, ticket or receipts.
+
+Before a fresh `work_begin` claims a ready ticket, the transaction under the lane lock reconciles only an expired active claim on that ticket. It verifies the claim lease has lapsed, its session lease has lapsed or ended, the ticket is ready and unowned, and the ticket lane and attempt fence match the claim. It marks the old claim, session and open move `expired`, keeps every old move and receipt, adds one `reconcile` receipt, and lets the fresh claim take the next fencing token and open a new Wake Up. A live claim, a session whose lease is still live, or a held, done or re-owned ticket is never displaced. Legacy claim functions and direct database edits are not a recovery path.
+
 ## Known holes (tickets)
 - `claude_team_*` tools refuse every session: that lane needs `CLAUDE_TEAM_LANE_PLAYER_ID` and `CLAUDE_TEAM_LANE_CLIENT_SHA256` set in the deployment environment. Unattended workers on the `claude` lane never use them and close with `--context none`.
 - Every claude.ai session signs in as `test-admin` with the same client, so a BAR's `creatorId` is `test-admin`. The `agent` argument (this PR) signs the agent's name into the author stamp; `query_custom_bars {agent}` finds it. Per-agent player accounts are a separate ticket.
