@@ -15,16 +15,21 @@ import { db } from '@/lib/db'
 import { isBoardOwner } from '@/lib/board/owner'
 import { councilCaller } from '@/lib/work/lanes'
 import { steerTicket } from '@/lib/work/queue'
+import { unauthorizedBoundary } from '@/lib/work/recovery'
 
 export const dynamic = 'force-dynamic'
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const council = councilCaller(req)
-  if (!council && !(await isBoardOwner())) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!council && !(await isBoardOwner())) {
+    const boundary = unauthorizedBoundary('steer a ticket')
+    return NextResponse.json({ error: 'Unauthorized', cause: boundary.cause, boundary }, { status: 401 })
+  }
   const b = (await req.json().catch(() => ({}))) as { lane?: unknown }
   const r = await steerTicket(db, id, typeof b.lane === 'string' ? b.lane : '', council ? 'council' : 'owner')
-  if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status })
-  return NextResponse.json({ ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes }, ...('split' in r && r.split ? { split: r.split } : {}), ...('quests' in r && r.quests ? { quests: r.quests } : {}), ...('bounce' in r && r.bounce ? { bounce: r.bounce } : {}) },
+  if (!r.ok) return NextResponse.json({ error: r.error, cause: r.cause, boundary: r.boundary }, { status: r.status })
+  return NextResponse.json({ ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes,
+    attempts: r.ticket.attempts }, recovered: !!r.recovery, recovery: r.recovery, boundary: r.boundary, ...('split' in r && r.split ? { split: r.split } : {}), ...('quests' in r && r.quests ? { quests: r.quests } : {}), ...('bounce' in r && r.bounce ? { bounce: r.bounce } : {}) },
     { headers: { 'Cache-Control': 'no-store' } })
 }

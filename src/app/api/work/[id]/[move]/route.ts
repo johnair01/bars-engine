@@ -57,9 +57,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const b = (await req.json().catch(() => ({}))) as { result?: unknown; look?: unknown; aar?: unknown; hold?: unknown; inheritance?: unknown; cites?: unknown; built_by?: unknown; steer?: unknown; split?: unknown; quest?: unknown; context?: unknown }
   const result = typeof b.result === 'string' ? b.result.slice(0, 2000) : null
   if (move === 'unhold') {
-    const u = await unholdTicket(db, id)
-    if (!u.ok) return NextResponse.json({ error: u.error }, { status: u.status })
-    return NextResponse.json({ ticket: { id: u.ticket.id, state: u.ticket.state, lane: u.ticket.lane } }, { headers: NO_STORE })
+    const u = await unholdTicket(db, id, who ?? 'owner', new Date())
+    if (!u.ok) return NextResponse.json({ error: u.error, cause: u.cause, boundary: u.boundary }, { status: u.status })
+    return NextResponse.json({ ticket: { id: u.ticket.id, state: u.ticket.state, lane: u.ticket.lane, attempts: u.ticket.attempts },
+      recovery: u.recovery, boundary: u.boundary }, { headers: NO_STORE })
   }
   if (move === 'close') {
     if (who && who !== 'council') return NextResponse.json({ error: 'close is signed by council or the board owner' }, { status: 403 })
