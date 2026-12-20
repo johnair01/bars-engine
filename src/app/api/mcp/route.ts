@@ -34,6 +34,7 @@ import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
 import { memberToolAllowed, oauthConfigured, READ_ONLY_TOOLS, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
 import { MAX_DOCS, MAX_IDS, MAX_LIVE_FILES, MAX_ROWS, ROW_DATA, STRAND, TOOLS } from '@/lib/mcp/council-tools'
+import { withMoveBarTools } from '@/lib/mcp/move-bar-tools'
 import { laneForWorkToken } from '@/lib/work/lanes'
 import { memberCanReadTicket, memberTicketRefusal, resolveCouncilAccess, type CouncilMemberScope } from '@/lib/council/access'
 import { getContract, listApplicableMoves, getFixture } from '@/lib/cultivation/contract/gateway'
@@ -587,7 +588,7 @@ export async function POST(req: NextRequest) {
     case 'ping': // removed in 2026-07-28; kept for older clients
       return rpcResult(id, {})
     case 'tools/list':
-      return rpcResult(id, { tools: [...TOOLS.filter((t) => toolAllowedForWho(who, t.name)), ...(extensionAllowed(who) && executionGrant(who) ? BOX_TOOLS : []), ...(extensionAllowed(who) && kaggleGrant(who) ? KAGGLE_TOOLS : [])], cacheScope: 'private', ttlMs: 0 })
+      return rpcResult(id, { tools: [...withMoveBarTools(TOOLS).filter((t) => toolAllowedForWho(who, t.name)), ...(extensionAllowed(who) && executionGrant(who) ? BOX_TOOLS : []), ...(extensionAllowed(who) && kaggleGrant(who) ? KAGGLE_TOOLS : [])], cacheScope: 'private', ttlMs: 0 })
     case 'tools/call': {
       const rawName = params.name
       const name = typeof rawName === 'string' ? rawName : ''

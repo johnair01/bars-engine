@@ -50,13 +50,14 @@ import { readOntologyRecord } from '@/lib/board/ontology-records'
 import { authorStamp, clientHost } from '@/lib/board/author'
 import { afterBoardSave, checkChatAnswer } from '@/lib/board/chat-answer'
 import { buildMoveLog, MOVES } from '@/lib/board/move-log'
-import { edgesOfRow } from '@/lib/board/edges'
+import { barMintedEdge, edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
 import { gateRow, type GateStore } from '@/lib/board/row-gate'
 import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours, writeEdges } from '@/lib/board/edges-db'
 import { liveBuiltBy } from '@/lib/board/edges'
 import { chargeDryRun, chargeOfNode, lookRecordDryRun } from '@/lib/board/charge-db'
 import { agentOfSource, buildAward } from '@/lib/board/award'
+import { COLORLESS_ORIGIN_SOURCE } from '@/lib/economy/colorless'
 import { boardOwnerId } from '@/lib/board/owner'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
 import { findDocs, findDocsPage, findResearch, headsAudit, latestDoc, latestSavedAt, latestSource, listResearchFiles, listResearchReferences } from '@/lib/board/store'
@@ -238,22 +239,39 @@ export async function answerRowTool(args: Record<string, unknown>, who: Principa
   return ok({ ...answer, dry: false, savedAt: row.receivedAt, postedAs: source, ...(work ? { work } : {}) })
 }
 
-/** log_move: a thread's basic-move result as a record that cites its ticket (src/lib/board/move-log.ts). */
+/**
+ * log_move: a thread's basic-move result as a record that cites its ticket (src/lib/board/move-log.ts). With `bar`, the
+ * move made that BAR with create_custom_bar: the record cites it, and the graph links the BAR to its colorless vibeulon
+ * (NPG-14).
+ */
 export async function logMoveTool(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const built = buildMoveLog({ ticket: args.ticket, move: args.move, result: args.result, agent: args.agent,
-    pendingAward: args.pendingAward, at: new Date().toISOString() })
+    pendingAward: args.pendingAward, bar: args.bar, at: new Date().toISOString() })
   if (!built.ok) return bad(`log_move: ${built.errors.join('; ')}`)
   const t = await db.workTicket.findUnique({ where: { id: built.ticket }, select: { id: true } })
   if (!t) return bad(`log_move: ${built.ticket} is not a ticket the store holds`)
+  let barEdge: ReturnType<typeof barMintedEdge> | null = null
+  if (built.bar) {
+    const bar = await db.customBar.findUnique({ where: { id: built.bar }, select: { id: true } })
+    if (!bar) return bad(`log_move: ${built.bar} is not a BAR the store holds`)
+    const vib = await db.vibulon.findFirst({ where: { originSource: COLORLESS_ORIGIN_SOURCE, originId: built.bar },
+      orderBy: { createdAt: 'asc' }, select: { id: true, createdAt: true } })
+    if (vib) barEdge = barMintedEdge(built.bar, vib.id)
+  }
+  const barInfo = built.bar ? { bar: built.bar, ...(barEdge?.to ? { vibeulon: barEdge.to.slice('vibeulon:'.length) } : {}) } : {}
   const already = !!(await db.boardDocHead.findFirst({ where: { board: 'council', collection: 'records', docId: built.docId }, select: { docId: true } }))
-  const answer = { board: 'council', docId: built.docId, move: built.move, ticket: built.ticket, already, path: built.data.path }
+  const answer = { board: 'council', docId: built.docId, move: built.move, ticket: built.ticket, already, path: built.data.path, ...barInfo }
   if (args.dry !== false || already) return ok({ ...answer, dry: true, ...(already ? { note: 'This move is already logged.' } : {}) })
   const source = authorStamp(who, byOf(args))
   const writes: SessionDoc[] = [{ collection: 'records', docId: built.docId, mode: 'set', data: built.data }]
   const result = await sessionWrite(db, writes, false, undefined, undefined, source)
-  const edgeErrors = await edgesAfterWrite(db, writes, result.written, source).catch(() => [])
+  const edgeErrors: string[] = await edgesAfterWrite(db, writes, result.written, source).catch((): string[] => [])
+  if (barEdge) {
+    try { await writeEdges(db, [barEdge], source) }
+    catch (e) { edgeErrors.push(`${barEdge.from} ${barEdge.kind} ${barEdge.to}: edge not written (${e instanceof Error ? e.message : String(e)})`) }
+  }
   const head = await db.boardDocHead.findFirst({ where: { board: 'council', collection: 'records', docId: built.docId }, select: { docId: true } })
-  return ok({ ...answer, dry: false, ...result, readBack: !!head, postedAs: source, ...(edgeErrors.length ? { edgeErrors } : {}) })
+  return ok({ ...answer, dry: false, ...result, readBack: !!head, postedAs: source, ...(barEdge ? { barEdge } : {}), ...(edgeErrors.length ? { edgeErrors } : {}) })
 }
 
 export async function listTickets(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
