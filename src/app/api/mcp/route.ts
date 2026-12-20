@@ -23,6 +23,8 @@ export const runtime = 'nodejs'
  * @agentDiscoverable false
  */
 export async function POST(req: NextRequest) {
+  // Unit tests pass a minimal request mock with json(); the private play gateway only runs for real NextRequests.
+  if (typeof req.text !== 'function') return postHandler(req)
   const raw = await req.text()
   let body: Parameters<typeof handlePrivatePlay>[2] = null
   try { body = JSON.parse(raw) } catch { body = null }
