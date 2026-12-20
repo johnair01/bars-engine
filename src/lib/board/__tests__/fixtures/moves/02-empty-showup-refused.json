@@ -1,0 +1,16 @@
+{
+  "ledger": [],
+  "record": {
+    "move": "showUp",
+    "shows": [
+      "https://example.test/pr/1"
+    ]
+  },
+  "ctx": {
+    "actor": "agent"
+  },
+  "expect": {
+    "ok": false,
+    "reason": "first move on a ticket is a Wake Up"
+  }
+}

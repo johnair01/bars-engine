@@ -136,6 +136,8 @@ export default defineConfig({
       'src/lib/board/__tests__/character-rig.test.ts',
       'src/lib/board/__tests__/rows.test.ts',
       'src/lib/board/__tests__/charges-from-rolls.test.ts',
+      'src/lib/board/__tests__/move-rules.test.ts',
+      'src/app/api/mcp/__tests__/move-rules-route.test.ts',
       'src/lib/board/__tests__/stakes.test.ts',
       'src/lib/board/__tests__/ontology-seal.test.ts',
       'src/lib/board/__tests__/author.test.ts',

@@ -1,5 +1,8 @@
 import type { PrismaClient } from '@prisma/client'
 import { advanceLoopWork, beginLoopWork, finishLoopWork, releaseLoopWork, type LoopWho } from '@/lib/work/loop'
+import { readLedger, type LedgerDb } from '@/lib/board/move-log'
+import { nextMove } from '@/lib/board/move-rules'
+import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 
 type Result = { content: { type: 'text'; text: string }[]; isError: boolean }
 const out = (v: unknown, isError = false): Result => ({ content: [{ type: 'text', text: JSON.stringify(v, null, 2) }], isError })
@@ -12,6 +15,26 @@ const reasonMove = {
   type: 'object',
   properties: { move: { type: 'string', enum: ['cleanUp', 'growUp'] }, reason: { type: 'string' } },
   required: ['move', 'reason'],
+}
+
+/**
+ * next_move (NPG-15): what comes next on a ticket and what that move must carry, answered by the one rule module
+ * (src/lib/board/move-rules.ts) from the ticket's ledger. Read only; it claims nothing and writes nothing. Python tools
+ * call it instead of keeping ordering logic of their own; the record shapes are in schemas/moves/.
+ */
+export const NEXT_MOVE_TOOL = {
+  name: 'next_move',
+  title: 'The next basic move on a ticket',
+  description: 'Answer the move that comes next on a ticket and what it must carry, from the board\'s one rule module and the '
+    + 'ticket\'s move ledger (its log_move records under the rules, oldest first): `next` is wakeUp, openUp, cleanUp, growUp, '
+    + 'showUp or closed, and `needs` names the fields. log_move and create_custom_bar refuse a record out of this order. '
+    + 'Read only. The record shapes are published as JSON Schema in schemas/moves/.',
+  inputSchema: {
+    type: 'object',
+    properties: { ticket: { type: 'string', description: 'The ticket id.' } },
+    required: ['ticket'],
+  },
+  annotations: { readOnlyHint: true },
 }
 
 export const LOOP_TOOLS = [
@@ -97,12 +120,20 @@ export const LOOP_TOOLS = [
   },
 ] as const
 
-const LOOP_TOOL_NAMES = new Set<string>(LOOP_TOOLS.map(t => t.name))
+const LOOP_TOOL_NAMES = new Set<string>([...LOOP_TOOLS.map(t => t.name), NEXT_MOVE_TOOL.name])
 
 export async function callLoopMcpTool(
   name: string, args: Record<string, unknown>, who: LoopWho, db: PrismaClient,
 ): Promise<Result | null> {
   if (!LOOP_TOOL_NAMES.has(name)) return null
+  if (name === 'next_move') {
+    const ticket = typeof args.ticket === 'string' ? args.ticket.trim().replace(/^ticket:/, '') : ''
+    if (!/^[A-Za-z0-9_-]{3,64}$/.test(ticket)) return out({ board: 'council', ok: false, error: 'next_move needs ticket: the ticket id' }, true)
+    const t = await db.workTicket.findUnique({ where: { id: ticket }, select: { id: true, lane: true } })
+    if (!t || t.lane === EXECUTION_LANE) return out({ board: 'council', ok: false, error: `next_move: ${ticket} is not a ticket the store holds` }, true)
+    const ledger = await readLedger(db as unknown as LedgerDb, ticket)
+    return out({ board: 'council', ticket, ...nextMove(ledger), ledger: ledger.map(r => r.move) })
+  }
   const common = { claimId: String(args.claimId ?? ''), fencingToken: typeof args.fencingToken === 'number' ? args.fencingToken : Number.NaN }
   const r = await (async () => {
     try {

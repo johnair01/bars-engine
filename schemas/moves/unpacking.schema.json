@@ -1,0 +1,174 @@
+{
+  "$id": "https://bars-engine.vercel.app/schemas/moves/unpacking.schema.json",
+  "x-rules-version": "npg-15/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "q1": {
+      "type": "object",
+      "properties": {
+        "answer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "sources": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        }
+      },
+      "required": [
+        "answer",
+        "sources"
+      ],
+      "additionalProperties": false,
+      "description": "Desired creation: what experience do you want to create?"
+    },
+    "q2": {
+      "minItems": 1,
+      "maxItems": 5,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "feeling": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "rolled",
+              "reported"
+            ],
+            "description": "rolled: from the two dice rolls. reported: a person's own report."
+          }
+        },
+        "required": [
+          "feeling",
+          "origin"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Desired satisfied feelings: how will you feel when you get this?"
+    },
+    "q3": {
+      "type": "object",
+      "properties": {
+        "answer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "sources": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        }
+      },
+      "required": [
+        "answer",
+        "sources"
+      ],
+      "additionalProperties": false,
+      "description": "Current reality: what is life like right now?"
+    },
+    "q4": {
+      "minItems": 1,
+      "maxItems": 5,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "feeling": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "rolled",
+              "reported"
+            ],
+            "description": "rolled: from the two dice rolls. reported: a person's own report."
+          }
+        },
+        "required": [
+          "feeling",
+          "origin"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Present dissatisfied feelings: how does it feel to live here?"
+    },
+    "q5": {
+      "minItems": 1,
+      "maxItems": 10,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "feeling": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "logic": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "simulated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "feeling",
+          "logic"
+        ],
+        "additionalProperties": false
+      },
+      "description": "For each feeling in q2 and q4: what would have to be true for someone to feel this way?"
+    },
+    "q6": {
+      "type": "object",
+      "properties": {
+        "answer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "simulated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "answer"
+      ],
+      "additionalProperties": false,
+      "description": "Reservations: what reservations do you have about your creation?"
+    }
+  },
+  "required": [
+    "q1",
+    "q2",
+    "q3",
+    "q4",
+    "q5",
+    "q6"
+  ],
+  "additionalProperties": false
+}

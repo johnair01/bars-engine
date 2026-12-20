@@ -12,10 +12,10 @@
  * Pure: no database.
  */
 import { createHash } from 'node:crypto'
+import { MOVE_LABEL as LABEL, MOVE_RULES_VERSION, MOVES, moveKey, type Move, type MoveRecord } from '@/lib/board/move-rules'
 
-export const MOVES = ['wakeUp', 'openUp', 'cleanUp', 'growUp', 'showUp'] as const
-export type Move = (typeof MOVES)[number]
-const LABEL: Record<Move, string> = { wakeUp: 'Wake Up', openUp: 'Open Up', cleanUp: 'Clean Up', growUp: 'Grow Up', showUp: 'Show Up' }
+// The move list and its spellings live in the one rule module (NPG-15); re-exported for the callers that import them here.
+export { MOVES, moveKey, type Move }
 
 export interface MoveLogInput {
   ticket: unknown
@@ -26,12 +26,9 @@ export interface MoveLogInput {
   pendingAward?: unknown
   /** The id of the BAR the move made with create_custom_bar. The move record cites it (NPG-14). */
   bar?: unknown
+  /** The move record checkMove accepted (NPG-15): stored on the log so the ticket's ledger can be read back. */
+  record?: MoveRecord
   at: string
-}
-
-export function moveKey(raw: unknown): Move | null {
-  const k = typeof raw === 'string' ? raw.replace(/[\s_-]+/g, '').toLowerCase() : ''
-  return MOVES.find(m => m.toLowerCase() === k) ?? null
 }
 
 export function buildMoveLog(input: MoveLogInput):
@@ -60,7 +57,68 @@ export function buildMoveLog(input: MoveLogInput):
   const data: Record<string, unknown> = {
     kind: 'bar', path: `board/moves/${docId}.md`, title: `${LABEL[move]}: ticket ${ticket}`, body,
     links: [{ to: `ticket:${ticket}`, kind: 'cites' }, ...(bar ? [{ to: `bar:${bar}`, kind: 'cites' }] : [])],
-    provenance: { source: 'log_move', agent, move, ticket, at: input.at, ...(bar ? { bar } : {}), ...(pa ? { pendingAward: pa } : {}) },
+    provenance: { source: 'log_move', agent, move, ticket, at: input.at, ...(bar ? { bar } : {}), ...(pa ? { pendingAward: pa } : {}),
+      ...(input.record ? { rules: MOVE_RULES_VERSION, record: input.record } : {}) },
   }
   return { ok: true, docId, data, move, ticket, bar: bar || null }
+}
+
+// ---- the ledger: a ticket's move records under the rules, oldest first (NPG-15) --------------------------------------
+
+/** The prefix every move record on a ticket shares: `move-<ticket id lowercased>-`. */
+export const ledgerPrefix = (ticket: string) => `move-${ticket.trim().replace(/^ticket:/, '').toLowerCase()}-`
+
+/** The tables the ledger reads; passed in so the reader stays testable without a database. */
+export interface LedgerDb {
+  boardDocHead: { findMany: (args: {
+    where: { board: string; collection: string; docId: { startsWith: string } }
+    orderBy: { receivedAt: 'asc' }; select: { docId: true; saveId: true }; take: number
+  }) => Promise<{ docId: string; saveId: string }[]> }
+  boardSave: { findMany: (args: { where: { id: { in: string[] } }; select: { id: true; data: true } }) => Promise<{ id: string; data: unknown }[]> }
+}
+
+/**
+ * A move record logged under these rules carries `provenance.rules` and `provenance.record`; one without them predates
+ * the rules (NPG-15) and is not in the ledger, so a ticket worked before the rules were deployed is not closed by its old
+ * Show Up. Pure: reads the record's data.
+ */
+export function ledgerEntry(data: unknown): MoveRecord | null {
+  const p = data && typeof data === 'object' ? (data as { provenance?: Record<string, unknown> }).provenance : undefined
+  if (!p || p.rules !== MOVE_RULES_VERSION || !p.record || typeof p.record !== 'object') return null
+  const r = p.record as MoveRecord
+  return moveKey(r.move) ? { ...r, move: moveKey(r.move)! } : null
+}
+
+export async function readLedger(db: LedgerDb, ticket: string): Promise<MoveRecord[]> {
+  const heads = await db.boardDocHead.findMany({
+    where: { board: 'council', collection: 'records', docId: { startsWith: ledgerPrefix(ticket) } },
+    orderBy: { receivedAt: 'asc' }, select: { docId: true, saveId: true }, take: 500,
+  })
+  if (!heads.length) return []
+  const saves = await db.boardSave.findMany({ where: { id: { in: heads.map(h => h.saveId) } }, select: { id: true, data: true } })
+  const byId = new Map(saves.map(s => [s.id, s.data]))
+  return heads.map(h => ledgerEntry(byId.get(h.saveId))).filter((r): r is MoveRecord => !!r)
+}
+
+/**
+ * Who is moving, for checkMove. An `agent` argument, a token (no person behind it) or a Player whose creatorType is
+ * `agent` (NPG-1) is an agent; a person signed in as themselves with no `agent` argument is a person.
+ */
+export async function actorOf(
+  who: { via: string; playerId?: string },
+  agentArg: unknown,
+  creatorTypeOf: (playerId: string) => Promise<string | null>,
+): Promise<'agent' | 'person'> {
+  if (typeof agentArg === 'string' && agentArg.trim()) return 'agent'
+  if (who.via !== 'oauth' || !who.playerId) return 'agent'
+  return (await creatorTypeOf(who.playerId)) === 'agent' ? 'agent' : 'person'
+}
+
+/** The move-record fields log_move takes beside ticket, move and result. */
+export const MOVE_RECORD_FIELDS = ['cites', 'newFact', 'unpacking', 'rolls', 'proposedVibeulons', 'block', 'builds', 'shows', 'skipped', 'exemptions'] as const
+
+export function recordArgs(move: unknown, args: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { move }
+  for (const k of MOVE_RECORD_FIELDS) if (args[k] !== undefined) out[k] = args[k]
+  return out
 }
