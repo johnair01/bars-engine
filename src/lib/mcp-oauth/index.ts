@@ -30,13 +30,14 @@ export const SCOPE = 'council'
 /** Read-only grant: the board's read tools, skills and resources, and nothing that writes. */
 export const SCOPE_READ = 'council:read'
 /**
- * A newcomer's grant (NPG-3, Wendell 2026-12-18): a player who is not an admin connects with this and reaches only
- * PLAYER_TOOLS. Reading the whole board waits for orientation (NPG-5 grants council:read to a player who finished it);
- * writing to the board stays admin-granted until he rules how play earns it.
+ * A newcomer's grant (NPG-3, Wendell 2026-12-18): someone with no Council invite who is not an admin connects with this and
+ * reaches only NEWCOMER_TOOLS. After orientation they become a player and read the tickets scoped to their own
+ * campaigns (NPG-5, Wendell 2026-12-18); the scope name `player` is kept for that. Writing to the board stays
+ * admin-granted until he rules how play earns it.
  */
-export const SCOPE_PLAYER = 'player'
-export const SCOPES_SUPPORTED = [SCOPE, SCOPE_READ, SCOPE_PLAYER]
-export type Grant = typeof SCOPE | typeof SCOPE_READ | typeof SCOPE_PLAYER
+export const SCOPE_NEWCOMER = 'newcomer'
+export const SCOPES_SUPPORTED = [SCOPE, SCOPE_READ, SCOPE_NEWCOMER]
+export type Grant = typeof SCOPE | typeof SCOPE_READ | typeof SCOPE_NEWCOMER
 
 const askedScopes = (scope: string | undefined | null) => (scope ?? '').split(/\s+/).filter(Boolean)
 
@@ -48,13 +49,13 @@ export function grantsOffered(scope: string | undefined | null): 'read' | 'both'
 }
 
 /**
- * What a player who is not an admin may be granted: `player`, when the request asks for no scope or names `player`
+ * What a newcomer who is not an admin may be granted: `newcomer`, when the request asks for no scope or names `newcomer`
  * among its scopes (a client that asks for every scope the metadata lists is given the narrower grant, and the token
  * answer says so, RFC 6749 section 3.3). A request that asks only for council or council:read is refused: null.
  */
-export function playerGrantFor(scope: string | undefined | null): typeof SCOPE_PLAYER | null {
+export function newcomerGrantFor(scope: string | undefined | null): typeof SCOPE_NEWCOMER | null {
   const asked = askedScopes(scope)
-  return asked.length === 0 || asked.includes(SCOPE_PLAYER) ? SCOPE_PLAYER : null
+  return asked.length === 0 || asked.includes(SCOPE_NEWCOMER) ? SCOPE_NEWCOMER : null
 }
 
 /**
@@ -65,7 +66,7 @@ export const READ_ONLY_TOOLS: readonly string[] = [
   'search_research', 'list_research_references', 'read_research_model', 'read_rows', 'find_records', 'read_picture', 'list_pictures', 'list_tickets', 'worker_health', 'capability_view', 'pipeline_status', 'read_answers', 'pipeline_next',
   'loop_checks', 'asset_brief', 'check_visible', 'asset_verify', 'list_open', 'canon_lookup', 'ontology_profile',
   'mechanic_eval', 'faces_lens', 'shaman_intake', 'read_live_file', 'list_live_files', 'read_kit_file', 'list_kit_files', 'list_books', 'book_quests', 'book_manifest', 'book_read',
-  'whoami', 'resolve_reference', 'show_look', 'get_bar_cultivation_contract', 'list_applicable_bar_moves', 'get_cultivation_fixture', 'list_sprite_parts',
+  'whoami', 'resolve_reference', 'show_look', 'deal_deck', 'decision_queue', 'get_bar_cultivation_contract', 'list_applicable_bar_moves', 'get_cultivation_fixture', 'list_sprite_parts',
   'read_sprite_part', 'compose_sprite', 'ticket_check', 'inheritance_check', 'read_ticket', 'graph_neighbors', 'graph_subgraph', 'bar_alignment', 'frontier', 'bar_charge_dry_run',
   'look_record_dry_run', 'extract_aesthetic_bar',
   'greybox_audit', 'greybox_insert', 'greybox_recognize', 'greybox_transform', 'foundry_file_read', 'list_assets', 'resolve_asset', 'ledger_visitor_view',
@@ -76,16 +77,16 @@ export const READ_ONLY_TOOLS: readonly string[] = [
   'list_bars', 'search_bars', 'get_bar',
 ]
 /**
- * Tools a `player` token may call: deny by default, and none of the board's read tools until orientation unlocks them.
- * create_custom_bar writes to the caller's own account only (src/lib/mcp/custom-bars.ts refuses a player's cross-account
- * write), log_move logs a move against a ticket. NPG-6's orientation_status and orientation_step join this list when
+ * Tools a `newcomer` token may call: deny by default, and none of the board's read tools until orientation unlocks them.
+ * create_custom_bar writes to the caller's own account only and takes no `agent` (src/lib/mcp/custom-bars.ts), log_move
+ * logs a move against a ticket. NPG-6's orientation_status and orientation_step join this list when
  * they exist.
  */
-export const PLAYER_TOOLS: readonly string[] = ['whoami', 'create_custom_bar', 'log_move']
+export const NEWCOMER_TOOLS: readonly string[] = ['whoami', 'create_custom_bar', 'log_move']
 
 export const toolAllowedFor = (scope: string, tool: string): boolean => {
   if (scope === SCOPE) return true
-  if (scope === SCOPE_PLAYER) return PLAYER_TOOLS.includes(tool)
+  if (scope === SCOPE_NEWCOMER) return NEWCOMER_TOOLS.includes(tool)
   return READ_ONLY_TOOLS.includes(tool)
 }
 
@@ -251,7 +252,7 @@ export type AuthRequest = {
   state?: string
   resource?: string
   /** The grants the consent page may offer, fixed when the page is drawn and signed into the form. */
-  offered?: 'read' | 'both' | 'player'
+  offered?: 'read' | 'both' | 'newcomer'
 }
 
 /** A request the consent form carries from page to POST. Bound to the person looking at it, so a stolen form is useless. */
@@ -266,7 +267,7 @@ export function readRequest(token: string, playerId: string): AuthRequest | null
     clientId: String(p.clientId), redirectUri: String(p.redirectUri), codeChallenge: String(p.codeChallenge),
     state: typeof p.state === 'string' ? p.state : undefined,
     resource: typeof p.resource === 'string' ? p.resource : undefined,
-    offered: p.offered === 'read' || p.offered === 'player' ? p.offered : 'both',
+    offered: p.offered === 'read' || p.offered === 'newcomer' ? p.offered : 'both',
   }
 }
 
@@ -287,7 +288,7 @@ function tokens(playerId: string, clientId: string, grant: Grant): TokenSet {
 }
 
 /** A token's grant. A token with no scope claim, or one this module does not know, is read-only. */
-const grantOf = (p: JwtPayload): Grant => (p.scope === SCOPE || p.scope === SCOPE_PLAYER ? p.scope : SCOPE_READ)
+const grantOf = (p: JwtPayload): Grant => (p.scope === SCOPE || p.scope === SCOPE_NEWCOMER ? p.scope : SCOPE_READ)
 
 export type Exchange = { ok: true; tokens: TokenSet; playerId: string } | { ok: false; error: string; description: string }
 

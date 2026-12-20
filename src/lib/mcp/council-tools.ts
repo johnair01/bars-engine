@@ -199,11 +199,17 @@ export const TOOLS = [
     title: 'Store a board picture',
     description: 'Store one picture under its sha256 and answer the link the board serves it at: '
       + '`https://bars-engine.vercel.app/board/stills/sha/<sha256>.<ext>`, which the seal accepts. One picture per call, '
-      + 'under 3 MB decoded, as png, jpeg, gif or webp.',
+      + 'under 3 MB decoded, as png, jpeg, gif or webp. With from, it copies a picture the store already holds.',
     inputSchema: {
       type: 'object',
       properties: {
         data: { type: 'string', description: 'The picture as base64, or as a data:image/...;base64 URI.' },
+        from: {
+          type: 'string',
+          description: 'Instead of data: a picture the store already holds (a foundry-image- ID, a stills URL or a sha256). '
+            + 'The server copies its bytes onto the stills path, hash checked, so they never pass through you. '
+            + 'Copy a private crop only when Wendell has ruled that it may be downloaded by exact link.',
+        },
         type: { type: 'string', description: 'image/png, image/jpeg, image/gif or image/webp; read from a data URI when absent.' },
         round: { type: 'string', description: 'The stills round it belongs to, e.g. `2026-11-12-farm-build-1`.' },
         maker: { type: 'string', description: 'The thread or lane that made it.' },
@@ -213,7 +219,7 @@ export const TOOLS = [
             + 'namespace instead of /board/stills.',
         },
       },
-      required: ['data'],
+      required: [],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
@@ -481,13 +487,13 @@ export const TOOLS = [
     name: 'steer_ticket',
     title: 'Steer a ticket to another lane',
     description: 'The same move as the harbour page\'s lantern drag (POST /api/work/:id/steer), written to the store at '
-      + 'once: send a ready or held ticket to the lane `lane` (claude, freebuff, deepai, zo, calrunian, chatgpt, claude-team), or pass `hold` to hold it back. '
+      + 'once: send a ready or held ticket to the lane `lane` (claude, freebuff, deepai, zo, calrunian, chatgpt, claude-team), or pass `hold` to hold it back, `breakdown` to turn a ticket into a campaign of five quests (Wake Up, Open Up, Clean Up, Grow Up, Show Up), each one tick of work, the next held until the one before is done, or `unbounce` to read why an auto-held ticket bounced and make the move that reason calls for (split, steer to the box, or breakdown; a wait, a step only he can take, or a stale ticket is reported and left held), or `split` to break a ticket that needs a picture into a concept ticket in the image lane (chatgpt) and this ticket kept as the build, held until the concept has pictures. A ticket that needs an image model is refused by every lane without one. '
       + 'A claimed ticket is its crew\'s and is refused, and so is a lane whose lamp is out: hold the ticket or send it '
       + 'to a lit lane.',
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' },
-        lane: { type: 'string', description: 'claude, freebuff, deepai, zo, calrunian, chatgpt, claude-team, or hold. A steer to calrunian makes it the ticket\'s only lane; claude-team is claimed only by a session signed in to the allowlisted Claude Team identity.' } },
+        lane: { type: 'string', description: 'claude, freebuff, deepai, zo, calrunian, chatgpt, claude-team, hold, split, breakdown or unbounce. A steer to calrunian or chatgpt makes it the ticket\'s only lane; claude-team is claimed only by a session signed in to the allowlisted Claude Team identity.' } },
       required: ['id', 'lane'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -571,7 +577,8 @@ export const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' },
-        result: { type: 'string', description: 'The pull request link, the look row, or one line saying no code was needed.' } },
+        result: { type: 'string', description: 'The pull request link, the look row, or one line saying no code was needed.' },
+        pictures: { type: 'array', items: { type: 'string' }, description: 'Closing a concept-art ticket: the picture ids it produced. They are written onto the build ticket waiting on it, which is how a concept drawn outside the chatgpt lane releases its build.' } },
       required: ['id', 'result'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -637,6 +644,9 @@ export const TOOLS = [
         files: { type: 'array', items: { type: 'string' }, description: 'The paths a lane may change.' },
         done: { type: 'string', description: 'One sentence a check can test, saying when the work is done.' },
         goal: { type: 'string', description: 'The goal it serves, a LensGoal id such as `career-q1`.' },
+        needs: { type: 'array', items: { type: 'string' }, description: 'What a lane must hold to start it. `["image"]` means the work is a drawing: it goes to the image lane (chatgpt) whatever `lanes` says, and Claude lanes cannot claim it. Left out, a title that names concept art, key art, a character sheet or style frames is read the same way; `[]` says it is not.' },
+        build: { type: 'string', description: 'With concept art: the Claude build that follows, written as a `then` line. The ticket becomes two: this brief is the concept ticket (image lane), and the build is held behind it until the concept finishes with pictures.' },
+        gate: { type: 'string', description: 'With build: `look` (default) holds the build for his approval of the pictures (unhold lifts it); `auto` readies it the moment the pictures exist.' },
       },
       required: ['title', 'brief', 'ruling', 'source'],
     },
@@ -997,7 +1007,8 @@ export const TOOLS = [
     title: 'Publish live game files',
     description: 'Publish a game prototype\'s files so they are live at once at https://bars-engine.vercel.app/live/<game>/<file>, '
       + 'with no pull request, no lint and no build. Each file is text or base64. Each answer names the earlier version, '
-      + 'which revert_live_file brings back. The page runs sandboxed: it cannot use a player\'s sign-in.',
+      + 'which revert_live_file brings back. The page runs sandboxed: it cannot use a player\'s sign-in. '
+      + 'An .html or .js page whose copy hits the voice scan (scripts/copy-scan.py rules) is refused; pages under <game>/candidate/ are not read.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1298,7 +1309,7 @@ export const TOOLS = [
   {
     name: 'chatgpt_complete',
     title: 'Complete the ticket with evidence',
-    description: 'Finish the claimed ticket. Evidence must name a revision, a summary and either commands with their exit status (all zero) or an https link. Writes a receipt naming the lane, principal, revision, commands and context digest. Repeating the same completion returns the same receipt and writes nothing. The fence must hold.',
+    description: 'Finish the claimed ticket. Evidence must name a revision, a summary and either commands with their exit status (all zero) or an https link. A concept-art ticket (one that needs an image model) is finished by its pictures instead: a summary and evidence.pictures, the ids put_picture returned (each is checked against the store), and no revision is asked for; finishing it hands the pictures to the build ticket waiting on it. Writes a receipt naming the lane, principal, revision, commands and context digest. Repeating the same completion returns the same receipt and writes nothing. The fence must hold.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1316,9 +1327,10 @@ export const TOOLS = [
               description: 'The commands that ran and their exit status. Every one must be 0.',
             },
             url: { type: 'string', description: 'An https link to the evidence, when no command covers it.' },
+            pictures: { type: 'array', items: { type: 'string' }, description: 'Concept-art tickets: the stored picture ids (64-hex sha256 from put_picture, or foundry-image ids). Each must be in the store.' },
             inheritance: { type: 'object', description: 'The inheritance submission the gate checks (inheritance_check shows what is missing first): {receiver: your lane, manifestDigest: the pin, sources: [{ref, digest: sha256 of the body you read}], bindings: [{requirement, target: live/<game>/<file> or uaf:<id>@<sha>, sha}], runtime: [{requirement, kind: browser-preflight | motion-frames, pictures: [put_picture sha256]}], artDirection: record id, contracts: [{requirement, contract: the design contract JSON, receipt: the box-signed conformance.json text}] for a character, environment or ui-surface, files: [<game>/<file> published]}.' },
           },
-          required: ['revision', 'summary'],
+          required: ['summary'],
         },
       },
       required: ['ticketId', 'claimId', 'fencingToken', 'evidence'],

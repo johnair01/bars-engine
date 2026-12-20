@@ -32,7 +32,7 @@ import { KAGGLE_TOOLS, kaggleGrant, kaggleTool } from '@/lib/work/kaggle-mcp'
 import { CapabilityRefusal } from '@/lib/work/capability-profile'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
-import { memberToolAllowed, oauthConfigured, READ_ONLY_TOOLS, resourceMetadataUrl, SCOPE, SCOPE_PLAYER, SCOPE_READ, toolAllowedFor, verifyAccessToken, type Grant } from '@/lib/mcp-oauth'
+import { memberToolAllowed, oauthConfigured, READ_ONLY_TOOLS, resourceMetadataUrl, SCOPE, SCOPE_NEWCOMER, SCOPE_READ, toolAllowedFor, verifyAccessToken, type Grant } from '@/lib/mcp-oauth'
 import { MAX_DOCS, MAX_IDS, MAX_LIVE_FILES, MAX_ROWS, ROW_DATA, STRAND, TOOLS } from '@/lib/mcp/council-tools'
 import { laneForWorkToken } from '@/lib/work/lanes'
 import { memberCanReadTicket, memberTicketRefusal, resolveCouncilAccess, type CouncilMemberScope } from '@/lib/council/access'
@@ -163,15 +163,15 @@ TOOLS.push(...TOOLS.filter((t) => t.name.startsWith('chatgpt_'))
 export type Principal =
   | { via: 'council-token' }
   | { via: 'lane-token'; lane: string }
-  | { via: 'oauth'; playerId: string; clientId: string; scope: Grant; access: 'admin' | 'member' | 'player'; memberRole?: string; memberLanes?: string[]; memberPermissions?: string[] }
+  | { via: 'oauth'; playerId: string; clientId: string; scope: Grant; access: 'admin' | 'member' | 'newcomer'; memberRole?: string; memberLanes?: string[]; memberPermissions?: string[] }
 
-/** The council token and a `council` grant read and write; a `council:read` grant reads only; a `player` grant reaches PLAYER_TOOLS only. */
+/** The council token and a `council` grant read and write; a `council:read` grant reads only; a `newcomer` grant reaches NEWCOMER_TOOLS only. */
 export const scopeOf = (who: Principal): string => (who.via === 'oauth' ? who.scope : who.via === 'lane-token' ? SCOPE_READ : SCOPE)
 export const LOOP_TOOL_NAMES = new Set<string>(LOOP_TOOLS.map((t) => t.name))
 /** A lane token reads the board and calls the four work loop tools for its own lane; it never writes anything else. */
 export const toolAllowedForWho = (who: Principal, tool: string): boolean => {
   if (who.via === 'lane-token') return READ_ONLY_TOOLS.includes(tool) || LOOP_TOOL_NAMES.has(tool)
-  if (who.via === 'oauth' && who.scope === SCOPE_PLAYER) return toolAllowedFor(SCOPE_PLAYER, tool)
+  if (who.via === 'oauth' && who.scope === SCOPE_NEWCOMER) return toolAllowedFor(SCOPE_NEWCOMER, tool)
   if (who.via === 'oauth' && who.access === 'member') return memberToolAllowed(tool)
   return toolAllowedFor(scopeOf(who), tool)
 }
@@ -204,8 +204,8 @@ export async function authenticate(req: NextRequest): Promise<Principal | NextRe
   if (given && oauthConfigured()) {
     const who = verifyAccessToken(given)
     if (who) {
-      // A `player` token (NPG-3) needs no invite: the gate keeps it to PLAYER_TOOLS, never the board.
-      if (who.scope === SCOPE_PLAYER) return { via: 'oauth', ...who, access: 'player' }
+      // A `newcomer` token (NPG-3) needs no invite: the gate keeps it to NEWCOMER_TOOLS, never the board.
+      if (who.scope === SCOPE_NEWCOMER) return { via: 'oauth', ...who, access: 'newcomer' }
       const access = await resolveCouncilAccess(who.playerId)
       if (!access) return notInvited()
       return {
@@ -226,8 +226,8 @@ export const memberScopeOf = (who: Principal): CouncilMemberScope => ({
   lanes: who.via === 'oauth' && Array.isArray(who.memberLanes) ? who.memberLanes : [],
   permissions: who.via === 'oauth' && Array.isArray(who.memberPermissions) ? who.memberPermissions : [],
 })
-export const isPlayerGrant = (who: Principal) => who.via === 'oauth' && who.scope === SCOPE_PLAYER
-export const extensionAllowed = (who: Principal) => !isMember(who) && !isPlayerGrant(who)
+export const isNewcomerGrant = (who: Principal) => who.via === 'oauth' && who.scope === SCOPE_NEWCOMER
+export const extensionAllowed = (who: Principal) => !isMember(who) && !isNewcomerGrant(who)
 
 /** Private references and owner-only foundry files are outside the invited-member read path. */
 export function privateReferenceRefused(tool: string, args: Record<string, unknown>): boolean {
@@ -510,11 +510,27 @@ export async function findRecords(args: Record<string, unknown>): Promise<ToolRe
 }
 
 export async function putPicture(args: Record<string, unknown>): Promise<ToolResult> {
-  const data = typeof args.data === 'string' ? args.data : ''
-  if (!data) return bad('put_picture needs data: the picture as base64 or as a data:image URI')
+  let data = typeof args.data === 'string' ? args.data : ''
+  let type = typeof args.type === 'string' ? args.type : undefined
+  const from = typeof args.from === 'string' ? args.from.trim() : ''
+  if (data && from) return bad('put_picture takes data or from, not both')
+  if (from) {
+    // A copy on the server: a picture the store already holds (a Foundry crop, a private reference) moves onto the
+    // stills path without its bytes passing through the caller. The source is read with its hash checked.
+    const ref = await resolveReference(from)
+    if (!ref) return bad(`put_picture could not find ${from}; give a foundry-image ID, a stills URL or a sha256`)
+    try {
+      const got = await referencePictureBytes(ref)
+      data = got.bytes.toString('base64')
+      type = got.type
+    } catch (e) {
+      return bad(e instanceof ReferenceReadError ? e.message : `put_picture could not read ${from}: ${errText(e)}`)
+    }
+  }
+  if (!data) return bad('put_picture needs data (the picture as base64 or a data:image URI) or from (a stored picture ID)')
   const stored = await storePicture({
     data,
-    type: typeof args.type === 'string' ? args.type : undefined,
+    type,
     round: typeof args.round === 'string' ? args.round : undefined,
     maker: typeof args.maker === 'string' ? args.maker : 'mcp',
     path: typeof args.path === 'string' ? args.path : undefined,

@@ -1,0 +1,8 @@
+# Globs of files a player reads. The default copy-scan reads every match, minus scripts/copy-scan.exempt (2026-12-19, voice-gate-coverage-1).
+src/app/**/*.tsx
+src/components/**/*.tsx
+content/**/*.md
+public/**/*.html
+public/wa/**/*.js
+public/passport/**/*.js
+public/coaching/**/*.js

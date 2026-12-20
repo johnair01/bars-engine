@@ -32,8 +32,9 @@ import { KAGGLE_TOOLS, kaggleGrant, kaggleTool } from '@/lib/work/kaggle-mcp'
 import { CapabilityRefusal } from '@/lib/work/capability-profile'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
-import { memberToolAllowed, oauthConfigured, READ_ONLY_TOOLS, resourceMetadataUrl, SCOPE, SCOPE_PLAYER, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
+import { memberToolAllowed, oauthConfigured, READ_ONLY_TOOLS, resourceMetadataUrl, SCOPE, SCOPE_NEWCOMER, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
 import { MAX_DOCS, MAX_IDS, MAX_LIVE_FILES, MAX_ROWS, ROW_DATA, STRAND, TOOLS } from '@/lib/mcp/council-tools'
+import { withMoveBarTools } from '@/lib/mcp/move-bar-tools'
 import { laneForWorkToken } from '@/lib/work/lanes'
 import { memberCanReadTicket, memberTicketRefusal, resolveCouncilAccess, type CouncilMemberScope } from '@/lib/council/access'
 import { getContract, listApplicableMoves, getFixture } from '@/lib/cultivation/contract/gateway'
@@ -69,7 +70,7 @@ import { checkVisible, listOpen, readAnswers } from '@/lib/board/mcp-reads'
 import { lookUrl } from '@/lib/board/look-app/link'
 import { carryForwardNote, impliedPredecessors, inheritRecordLinks, lookStrand, normaliseSupersedes, recordsServed, type Predecessor } from '@/lib/board/look-lineage'
 import { closeRead, closeSay } from '@/lib/close/chat'
-import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, readLookResource, showLook, type AppResult }
+import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, dealDeck, decisionQueue, readLookResource, showLook, type AppResult }
   from '@/lib/board/look-app/look'
 import {
   isKitText, isText, kitPathError, listKitFiles, listLiveFiles, livePathError, liveUrl, putKitFile, putLiveFile, readKitFile, readLiveFile,
@@ -95,6 +96,8 @@ import { LOOP_TOOLS, callLoopMcpTool } from '@/lib/mcp/loop-tools'
 import { CUSTOM_BAR_MCP_TOOLS, callCustomBarMcpTool } from '@/lib/mcp/custom-bars'
 import { BAR_QUERY_TOOLS, BAR_QUERY_TOOL_NAMES, callBarQueryTool, type Deps as BarQueryDeps } from '@/lib/mcp/bar-query'
 import { workLoopGate } from '@/lib/mcp/work-gate'
+import { postFeedbackTool } from '@/lib/mcp/feedback-tools'
+import { MCP_CORS_HEADERS } from '@/lib/mcp/cors'
 
 import {
   BOARD_DOC_COLLECTIONS,
@@ -140,7 +143,7 @@ import {
   isDesignLook,
   isLaneReceipt,
   isMember,
-  isPlayerGrant,
+  isNewcomerGrant,
   listPicturesTool,
   listResearchImages,
   listTickets,
@@ -218,7 +221,15 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   const loop = await callLoopMcpTool(name, args, who, db)
   if (loop) return loop
   if (KAGGLE_TOOLS.some(t => t.name === name)) {
-    try { return ok(await kaggleTool(who, name, args, process.env, fetch, db)) } catch (e) { return bad(e instanceof CapabilityRefusal ? e.message : 'Kaggle request refused or upstream unavailable') }
+    try {
+      return ok(await kaggleTool(who, name, args, process.env, fetch, db, {
+        store: (i) => storePicture(i),
+        read: async (sha) => readPictureBytes(sha),
+      }))
+    } catch (e) {
+      const m = e instanceof Error ? e.message : ''
+      return bad(e instanceof CapabilityRefusal || /^(gpu_recipe_not_reviewed|Receive [\w ]+)$/.test(m) ? m : 'Kaggle request refused or upstream unavailable')
+    }
   }
   if (BOX_TOOLS.some(t=>t.name===name)) {
     try { return ok(await executionTool(db,who,name,args)) } catch { return bad('Execution request refused') }
@@ -430,6 +441,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'put_live_files') return putLiveFiles(args)
   if (name === 'put_content') return putContentTool(args)
   if (name === 'post_ticket') return postTicketTool(args, who)
+  if (name === 'post_feedback') return postFeedbackTool(args, who)
   if (name === 'lane_availability' || name.startsWith('chatgpt_') || name.startsWith('claude_team_')) return chatgptTool(name, args, who)
   if (name === 'read_live_file') return readLiveFileTool(args)
   if (name === 'resolve_reference') return resolveReferenceTool(args)
@@ -487,9 +499,26 @@ async function lookTool(name: string, args: Record<string, unknown>, params: Rec
   const secret = process.env.COUNCIL_MENU_TOKEN ?? ''
   if (name === 'show_look') return showLook(args)
   if (name === 'answer_look') return answerLook(args)
+  if (name === 'decision_queue') return decisionQueue(args)
+  if (name === 'deal_deck') return dealDeck(args)
   if (name === 'ask_look') return askLook(args, params, secret)
   if (name === 'remove_live_file') return confirmRemove(args, params, secret)
   return null
+}
+
+/**
+ * OPTIONS for a browser: the in-game feedback note window (public/feedback/council-feedback.js) runs on /live pages,
+ * which are served with `sandbox allow-scripts` (an opaque origin), so its tools/call is a cross-origin POST.
+ */
+export function OPTIONS() {
+  return new NextResponse(null, { status: 204, headers: MCP_CORS_HEADERS })
+}
+
+/** Every JSON-RPC answer carries the CORS headers, so a browser can read a result or a 401 body (src/lib/mcp/cors.ts). */
+export async function POST(req: NextRequest) {
+  const res = await postRpc(req)
+  for (const [k, v] of Object.entries(MCP_CORS_HEADERS)) res.headers.set(k, v)
+  return res
 }
 
 /**
@@ -509,7 +538,7 @@ async function lookTool(name: string, args: Record<string, unknown>, params: Rec
  * @example POST /api/mcp {"jsonrpc":"2.0","id":1,"method":"tools/list"}
  * @agentDiscoverable false
  */
-export async function POST(req: NextRequest) {
+async function postRpc(req: NextRequest) {
   const who = await authenticate(req)
   if (who instanceof NextResponse) return who
 
@@ -578,7 +607,7 @@ export async function POST(req: NextRequest) {
     case 'ping': // removed in 2026-07-28; kept for older clients
       return rpcResult(id, {})
     case 'tools/list':
-      return rpcResult(id, { tools: [...TOOLS.filter((t) => toolAllowedForWho(who, t.name)), ...(extensionAllowed(who) && executionGrant(who) ? BOX_TOOLS : []), ...(extensionAllowed(who) && kaggleGrant(who) ? KAGGLE_TOOLS : [])], cacheScope: 'private', ttlMs: 0 })
+      return rpcResult(id, { tools: [...withMoveBarTools(TOOLS).filter((t) => toolAllowedForWho(who, t.name)), ...(extensionAllowed(who) && executionGrant(who) ? BOX_TOOLS : []), ...(extensionAllowed(who) && kaggleGrant(who) ? KAGGLE_TOOLS : [])], cacheScope: 'private', ttlMs: 0 })
     case 'tools/call': {
       const rawName = params.name
       const name = typeof rawName === 'string' ? rawName : ''
@@ -592,8 +621,8 @@ export async function POST(req: NextRequest) {
         return NextResponse.json(
           { jsonrpc: '2.0', id, error: { code: -32003, message: who.via === 'lane-token'
             ? `${name} is not open to a lane token; a lane token calls the work loop tools for its own lane and read tools only`
-            : isPlayerGrant(who)
-              ? `${name} is not open to a player connection (scope ${SCOPE_PLAYER}); it reaches whoami, create_custom_bar and log_move, and reading the board opens after orientation`
+            : isNewcomerGrant(who)
+              ? `${name} is not open to a newcomer connection (scope ${SCOPE_NEWCOMER}); it reaches whoami, create_custom_bar and log_move, and reading the board opens after orientation`
             : isMember(who)
               ? `${name} is not on the invited-member read list`
               : `${name} writes to the board; this connection is read-only (scope ${SCOPE_READ})` } },

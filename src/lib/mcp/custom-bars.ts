@@ -3,6 +3,7 @@ import 'server-only'
 import { z } from 'zod'
 import { db } from '@/lib/db'
 import { authorStamp } from '@/lib/board/author'
+import { agentOfSource } from '@/lib/board/award'
 import { boardOwnerId } from '@/lib/board/owner'
 import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
 import { mintColorlessVibulon } from '@/lib/economy/colorless'
@@ -447,14 +448,14 @@ export async function callCustomBarMcpTool(
       return out({ ok: false, error: 'create_custom_bar validation failed', issues: parsed.error.issues }, true)
     }
     const input = parsed.data
-    // A player connection (NPG-3) cannot sign as an agent. Colorless vibeulons are for agents, which can only simulate
+    // A newcomer connection (NPG-3) cannot sign as an agent. Colorless vibeulons are for agents, which can only simulate
     // emotional alchemy; a player earns vibeulons from their own emotional alchemy work (Wendell, 2026-12-18).
-    if (who.via === 'oauth' && who.scope === 'player' && input.agent)
-      return out({ ok: false, error: 'create_custom_bar: a player connection cannot pass agent. Colorless vibeulons are for agents; a player earns vibeulons from their own emotional alchemy work. Leave agent out.' }, true)
+    if (who.via === 'oauth' && who.scope === 'newcomer' && input.agent)
+      return out({ ok: false, error: 'create_custom_bar: a newcomer connection cannot pass agent. Colorless vibeulons are for agents; a player earns vibeulons from their own emotional alchemy work. Leave agent out.' }, true)
     const arbitration = arbitrateCustomBarWrite(who, input.creatorId)
-    // A player connection (NPG-3) writes to its own account only: no proposal into another account's graph either.
-    if (arbitration.decision !== 'direct_write' && who.via === 'oauth' && who.scope === 'player')
-      return out({ ok: false, error: `create_custom_bar: a player connection writes to its own account only (${who.playerId}); leave creatorId out or set it to your own id` }, true)
+    // A newcomer connection (NPG-3) writes to its own account only: no proposal into another account's graph either.
+    if (arbitration.decision !== 'direct_write' && who.via === 'oauth' && who.scope === 'newcomer')
+      return out({ ok: false, error: `create_custom_bar: a newcomer connection writes to its own account only (${who.playerId}); leave creatorId out or set it to your own id` }, true)
     if (arbitration.decision !== 'direct_write') {
       const stamp = authorStamp(who, input.provenance.authorStamp ?? input.provenance.author_stamp)
       const cleanProv = sanitizeProvenanceForStorage(input.provenance, input.visibility, stamp)
@@ -551,7 +552,10 @@ export async function callCustomBarMcpTool(
       }
     }
 
-    const stamp = authorStamp(who, input.agent ?? input.provenance.authorStamp ?? input.provenance.author_stamp)
+    // No agent given: sign the lane the connector's host names (claude.ai -> claude, chatgpt.com -> chatgpt), so a BAR
+    // made through the shared test-admin sign-in still names its lane and query_custom_bars { agent } finds it.
+    const laneFallback = who.via === 'oauth' ? agentOfSource(authorStamp(who)) : null
+    const stamp = authorStamp(who, input.agent ?? input.provenance.authorStamp ?? input.provenance.author_stamp ?? laneFallback ?? undefined)
     const cleanProv = sanitizeProvenanceForStorage(input.provenance, input.visibility, stamp)
     const strandMetadata = JSON.stringify({
       schemaVersion: SCHEMA_VERSION,

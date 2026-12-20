@@ -22,12 +22,21 @@ export type NodeType = (typeof NODE_TYPES)[number]
  * it, and bought the work it paid for (Wendell 2026-12-12: "A vibeulon being an asset is what ties bars together and
  * allows the asset graph to be legible"; src/lib/board/charge.ts). A vibeulon is held_by the `person:<player id>` whose felt
  * shift minted it, so a person's own graph is walkable (Wendell 2026-12-16: "award vibeulons to my personal sourcecred
- * graph"; src/lib/board/award.ts).
+ * graph"; src/lib/board/award.ts). A BAR `bar:<id>` minted its colorless vibeulon `vibeulon:<id>` at birth (NPG-14), so
+ * a move record that cites the BAR walks on to that coin.
  */
-export const EDGE_KINDS = ['blocks', 'serves', 'supersedes', 'answers', 'built_by', 'parent', 'posted_in', 'cites', 'shown_in', 'inherits', 'minted_by', 'bought', 'held_by'] as const
+export const EDGE_KINDS = ['blocks', 'serves', 'supersedes', 'answers', 'built_by', 'parent', 'posted_in', 'cites', 'shown_in', 'inherits', 'minted_by', 'minted', 'bought', 'held_by'] as const
 export type EdgeKind = (typeof EDGE_KINDS)[number]
 
 export interface Edge { from: string; to: string; kind: EdgeKind }
+
+/**
+ * The edge a BAR makes to the colorless vibeulon it minted at birth (NPG-14): `bar:<id>` minted `vibeulon:<id>`. The
+ * move record that cites the BAR reaches the BAR, and the BAR reaches its coin.
+ */
+export function barMintedEdge(barId: string, vibeulonId: string): Edge {
+  return { from: nodeId(barId, 'bar'), to: nodeId(vibeulonId, 'vibeulon'), kind: 'minted' }
+}
 
 const TYPED = new RegExp(`^(${NODE_TYPES.join('|')}):\\S`)
 

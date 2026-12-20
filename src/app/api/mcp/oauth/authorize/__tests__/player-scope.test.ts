@@ -1,7 +1,8 @@
 /**
- * NPG-3: a newcomer connects with a player scope (Wendell, 2026-12-18). A player who is not an admin is granted
- * `player` and nothing more; asking for council or council:read alone is refused; a `player` token is refused on a
- * board tool such as list_tickets; an admin keeps today's choices.
+ * NPG-3: a newcomer connects with the `newcomer` scope (Wendell, 2026-12-18; renamed from `player`, which is kept for
+ * after orientation). Someone with no invite who is not an admin is granted `newcomer` and nothing more; asking for
+ * council or council:read alone is refused; a `newcomer` token is refused on a board tool such as list_tickets; an
+ * admin keeps today's choices.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
@@ -82,14 +83,14 @@ const rpc = (token: string, method: string, params: Record<string, unknown> = {}
     body: JSON.stringify({ jsonrpc: '2.0', id: 3, method, params }),
   }))
 
-describe('a newcomer connects with the player scope', () => {
-  it('grants a non-admin player, and nothing more, whether the client asks for no scope or every scope', async () => {
-    for (const scope of [undefined, 'player', 'council council:read player']) {
-      const r = await connect(scope, 'approve_player')
+describe('a newcomer connects with the newcomer scope', () => {
+  it('grants a non-admin newcomer, and nothing more, whether the client asks for no scope or every scope', async () => {
+    for (const scope of [undefined, 'newcomer', 'council council:read newcomer']) {
+      const r = await connect(scope, 'approve_newcomer')
       expect(r.pageRes.status, String(scope)).toBe(200)
-      expect(r.html).toContain('Connect as a player')
+      expect(r.html).toContain('Connect as a newcomer')
       expect(r.html).not.toContain('Connect (read and write)')
-      expect(r.token!.scope, String(scope)).toBe('player')
+      expect(r.token!.scope, String(scope)).toBe('newcomer')
     }
   })
 
@@ -106,7 +107,7 @@ describe('a newcomer connects with the player scope', () => {
     }
   })
 
-  it('refuses a forged council or council:read approval on a player page', async () => {
+  it('refuses a forged council or council:read approval on a newcomer page', async () => {
     for (const decision of ['approve', 'approve_read']) {
       const r = await connect(undefined, decision)
       expect(r.token, decision).toBeNull()
@@ -114,8 +115,8 @@ describe('a newcomer connects with the player scope', () => {
     }
   })
 
-  it('refuses a player token on list_tickets, and on a write tool, before any handler runs', async () => {
-    const { token } = await connect(undefined, 'approve_player')
+  it('refuses a newcomer token on list_tickets, and on a write tool, before any handler runs', async () => {
+    const { token } = await connect(undefined, 'approve_newcomer')
     for (const name of ['list_tickets', 'read_ticket', 'post_rows', 'award_vibeulon']) {
       const res = await rpc(token!.access_token, 'tools/call', { name, arguments: {} })
       expect(res.status, name).toBe(403)
@@ -124,8 +125,8 @@ describe('a newcomer connects with the player scope', () => {
     expect((await rpc(token!.access_token, 'tools/call', { name: 'whoami', arguments: {} })).status).toBe(200)
   })
 
-  it('keeps a player BAR in its own account: a write into another account is refused, not proposed', async () => {
-    const who = { via: 'oauth' as const, playerId: 'p-new', clientId: 'c', scope: 'player' }
+  it('keeps a newcomer BAR in its own account: a write into another account is refused, not proposed', async () => {
+    const who = { via: 'oauth' as const, playerId: 'p-new', clientId: 'c', scope: 'newcomer' }
     const r = await callCustomBarMcpTool('create_custom_bar',
       { title: 'Wake Up', description: 'first move', creatorId: 'someone-else', provenance: { source: 'test' } }, who)
     expect(r!.isError).toBe(true)
@@ -133,9 +134,9 @@ describe('a newcomer connects with the player scope', () => {
   })
 })
 
-describe('a player mints no colorless vibeulon (Wendell, 2026-12-18)', () => {
-  it('refuses agent on a player connection before anything is written, and keeps it for a council sign-in', async () => {
-    const player = { via: 'oauth' as const, playerId: 'p-new', clientId: 'c', scope: 'player' }
+describe('a newcomer mints no colorless vibeulon (Wendell, 2026-12-18)', () => {
+  it('refuses agent on a newcomer connection before anything is written, and keeps it for a council sign-in', async () => {
+    const player = { via: 'oauth' as const, playerId: 'p-new', clientId: 'c', scope: 'newcomer' }
     const r = await callCustomBarMcpTool('create_custom_bar',
       { title: 'Wake Up', description: 'first move', agent: 'claude/pretend', provenance: { source: 'test' } }, player)
     expect(r!.isError).toBe(true)
@@ -154,7 +155,7 @@ describe('an admin keeps today\'s choices', () => {
     const r = await connect(undefined, 'approve')
     expect(r.html).toContain('Connect (read and write)')
     expect(r.html).toContain('Connect read-only')
-    expect(r.html).not.toContain('Connect as a player')
+    expect(r.html).not.toContain('Connect as a newcomer')
     expect(r.token!.scope).toBe('council')
     const ro = await connect('council:read', 'approve_read')
     expect(ro.token!.scope).toBe('council:read')

@@ -423,6 +423,22 @@ describe('the board MCP server', () => {
     expect(pictures.map((p) => p.sha)).toContain(stored.sha)
   })
 
+  it('copies a picture the store already holds, by its sha, without the bytes in the call', async () => {
+    const first = payload(await call('put_picture', { data: PICTURE, round: '2026-11-12-probe' }))
+    const copy = await call('put_picture', { from: String(first.sha), path: 'council/callsheets/stills/2026-11-12-probe/copy.png' })
+    expect(copy.result?.isError).toBe(false)
+    const copied = payload(copy)
+    expect(copied.sha).toBe(first.sha)
+    expect(copied.path).toBe('council/callsheets/stills/2026-11-12-probe/copy.png')
+  })
+
+  it('refuses a copy with data beside it, and one it cannot find', async () => {
+    const both = await call('put_picture', { data: PICTURE, from: 'a'.repeat(64) })
+    expect(both.result?.content?.[0]?.text).toContain('not both')
+    const missing = await call('put_picture', { from: 'foundry-image-nothing' })
+    expect(missing.result?.isError).toBe(true)
+  })
+
   it('refuses a picture type it cannot serve', async () => {
     const put = await call('put_picture', { data: 'data:image/bmp;base64,AAAA' })
     expect(put.result?.isError).toBe(true)
