@@ -11,8 +11,10 @@
  * - `practice` (log_move, create_custom_bar, next_move): a record may pass over Clean Up or Grow Up by giving a reason
  *   on the record itself, and may go back to an earlier move before Show Up (the loop repeats until action happens).
  * - `fenced` (work_advance in src/lib/work/loop.ts, through loop-rules.ts planAfter): the claim's stages only move
- *   forward, and a stage is skipped only by an exemption recorded earlier by Wake Up or Open Up. This is the stricter of
- *   the two and keeps the claim's lease and fencing apart from the practice ledger.
+ *   forward. Clean Up or Grow Up is skipped with a validated reason on the advance (Wendell, 2026-12-20: "A claim work
+ *   loop can accept a validated skip reason with the appropriate conditions"): only those two, only ahead of the move
+ *   just finished, never past a stage still open, never Wake Up, Open Up or Show Up. An exemption Wake Up or Open Up
+ *   recorded earlier is kept on the skipped stage. The lease and fencing stay apart from the practice ledger.
  *
  * Mints nothing. `proposedVibeulons` on a rolled Open Up is kept on the record for the board owner; a dice-rolled charge
  * mints only after a verified simulation of an EA move (Wendell, 2026-12-14), and no worker awards vibeulons.
@@ -24,7 +26,7 @@ export const MOVES = ['wakeUp', 'openUp', 'cleanUp', 'growUp', 'showUp'] as cons
 export type Move = (typeof MOVES)[number]
 /** Never passed over: Wake Up (npg15-no-wake-skip), Open Up (ou-agent-minimum-1) and Show Up (it closes the work). */
 export const MANDATORY_MOVES: readonly Move[] = ['wakeUp', 'openUp', 'showUp']
-/** Passed over only with a reason (practice) or a prior exemption (fenced). */
+/** Passed over only with a reason (practice and fenced) or an exemption Wake Up or Open Up recorded (practice). */
 export const PASSABLE_MOVES: readonly Move[] = ['cleanUp', 'growUp']
 export const MOVE_LABEL: Record<Move, string> = {
   wakeUp: 'Wake Up', openUp: 'Open Up', cleanUp: 'Clean Up', growUp: 'Grow Up', showUp: 'Show Up',
@@ -127,8 +129,8 @@ export interface PassOver {
 
 /**
  * Whether the moves between two positions may be passed over. Mandatory moves never are. In `practice` a passable move
- * is covered by a reason on the record, an earlier exemption, or having been done already; in `fenced` only an earlier
- * exemption covers it, and a reason is still required (the skip is recorded with its reason).
+ * is covered by a reason on the record, an earlier exemption, or having been done already; in `fenced` it needs a reason
+ * on the advance itself (the skipped stage keeps that reason, and any earlier exemption beside it).
  */
 export function passOverErrors(p: PassOver, policy: 'practice' | 'fenced'): string[] {
   const errors: string[] = []
@@ -142,7 +144,6 @@ export function passOverErrors(p: PassOver, policy: 'practice' | 'fenced'): stri
     const exempt = p.exempted.some(e => e.move === m)
     if (policy === 'fenced') {
       if (!reason) errors.push(`${MOVE_LABEL[m]} is still open; give a reason to skip it`)
-      else if (!exempt) errors.push(`${m} needs an exemption recorded by Wake Up or Open Up before it can be skipped`)
     } else if (!reason && !exempt && !p.done.includes(m)) {
       errors.push(`moving past ${MOVE_LABEL[m]} needs a reason (skipped: [{ move: '${m}', reason }])`)
     }

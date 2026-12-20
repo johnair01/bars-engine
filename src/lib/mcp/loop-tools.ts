@@ -56,7 +56,7 @@ export const LOOP_TOOLS = [
   {
     name: 'work_advance',
     title: 'Finish the open move and open the next stage',
-    description: 'Record what the open move found or did and open the next basic move. Clean Up and Grow Up can be skipped only when an exemption with a reason was recorded on Wake Up or Open Up. Show Up stays open and closes only through work_finish. Advancing renews the claim heartbeat; a lapsed heartbeat frees the lane slot. A chat holds one live claim.',
+    description: 'Record what the open move found or did and open the next basic move. Clean Up and Grow Up can be skipped with a reason in skips, only ahead of the open move and never past a stage still open; Wake Up, Open Up and Show Up are never skipped. Show Up stays open and closes only through work_finish. Advancing renews the claim heartbeat; a lapsed heartbeat frees the lane slot. A chat holds one live claim.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -71,7 +71,7 @@ export const LOOP_TOOLS = [
             required: ['move', 'reason'],
           },
         },
-        skips: { type: 'array', description: 'Clean Up or Grow Up moves to skip now. Each needs an exemption from Wake Up or Open Up.', items: reasonMove },
+        skips: { type: 'array', description: 'Clean Up or Grow Up moves to skip now, each with its reason. An exemption Wake Up or Open Up recorded is kept beside it.', items: reasonMove },
         evidence: { type: 'object', description: 'Optional structured evidence for this move.' },
       },
       required: ['sessionKey', 'claimId', 'fencingToken', 'summary'],

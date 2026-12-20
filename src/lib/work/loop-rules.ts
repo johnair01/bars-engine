@@ -108,8 +108,9 @@ export interface StageStep {
 }
 
 /**
- * What comes after the move just completed. A Clean Up or Grow Up skip needs an exemption recorded by Wake Up or
- * Open Up. Show Up is always the last open stage.
+ * What comes after the move just completed. A Clean Up or Grow Up stage is skipped with a validated reason (cleanSkips:
+ * one of those two, a non-empty reason), ahead of the move just completed and never past a stage still open; an exemption
+ * Wake Up or Open Up recorded earlier is kept on the skipped stage. Show Up is always the last open stage.
  */
 export function planAfter(
   completed: LoopMove,
@@ -133,8 +134,8 @@ export function planAfter(
     if (skip) {
       const exemption = exemptions.find(e => e.move === move)
       const refused = passOverErrors({ between: [move], skipped: [skip], exempted: exemption ? [exemption] : [], done: [] }, 'fenced')
-      if (refused.length || !exemption) return { ok: false, error: refused[0] ?? `${move} needs an exemption recorded by Wake Up or Open Up before it can be skipped` }
-      steps.push({ move, status: 'skipped', reason: skip.reason, exemptionBy: exemption.by })
+      if (refused.length) return { ok: false, error: refused[0] }
+      steps.push({ move, status: 'skipped', reason: skip.reason, ...(exemption ? { exemptionBy: exemption.by } : {}) })
       continue
     }
     steps.push({ move, status: 'open' })
