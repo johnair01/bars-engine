@@ -12,7 +12,12 @@ IN, OUT = HERE / 'inputs', HERE / 'data'
 OUT.mkdir(exist_ok=True)
 sha = lambda s: hashlib.sha256(s.encode()).hexdigest()
 
-records = {k: v for k, v in json.loads((IN / 'records.json').read_text()).items() if v}
+# NPG-11 (Wendell, 2026-12-18): "The interface level between personal and collective vibeulons are public BARs", and
+# the collective scorer reads public BARs only. A record whose visibility is not 'public' (campaign, private, or none
+# recorded) is not read, and its id is not written anywhere in the outputs, not even as a missing parent or a citation.
+_all = {k: v for k, v in json.loads((IN / 'records.json').read_text()).items() if v}
+records = {k: v for k, v in _all.items() if v.get('visibility') == 'public'}
+HIDDEN = set(_all) - set(records)
 live = json.loads((IN / 'live-index.json').read_text())
 sessions = json.loads((IN / 'sessions.json').read_text())
 phone = json.loads((IN / 'phone-budget.json').read_text())
@@ -122,7 +127,7 @@ while stack:
     seen.add(r); add_artifact(r)
     for p in parents(records.get(r, {})):
         if p in records: stack.append(p)
-        else: rejected.append({'type': 'inherited_from', 'src': r, 'dst': p, 'reason': 'parent record not found in store'})
+        elif p not in HIDDEN: rejected.append({'type': 'inherited_from', 'src': r, 'dst': p, 'reason': 'parent record not found in store'})
 
 E = lambda **k: edges.append(dict(k, id=sha(json.dumps(k, sort_keys=True))[:16]))
 
@@ -150,7 +155,7 @@ for rid, a in artifacts.items():
           reason='owner ruling that directed the change is quoted in the record')
     # citations in prose are recorded, never propagated
     for m in sorted(set(re.findall(r'records/([a-z0-9][a-z0-9-]{6,})', d.get('body') or ''))):
-        if m != rid and m not in parents(d):
+        if m != rid and m not in parents(d) and m not in HIDDEN:
             rejected.append({'type': 'cited', 'src': rid, 'dst': m, 'reason': 'citation in prose is not proof of causal contribution'})
 
 # ---------- outcome events from qualifications
