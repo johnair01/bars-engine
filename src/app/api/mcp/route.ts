@@ -96,6 +96,8 @@ import { LOOP_TOOLS, callLoopMcpTool } from '@/lib/mcp/loop-tools'
 import { CUSTOM_BAR_MCP_TOOLS, callCustomBarMcpTool } from '@/lib/mcp/custom-bars'
 import { BAR_QUERY_TOOLS, BAR_QUERY_TOOL_NAMES, callBarQueryTool, type Deps as BarQueryDeps } from '@/lib/mcp/bar-query'
 import { workLoopGate } from '@/lib/mcp/work-gate'
+import { postFeedbackTool } from '@/lib/mcp/feedback-tools'
+import { MCP_CORS_HEADERS } from '@/lib/mcp/cors'
 
 import {
   BOARD_DOC_COLLECTIONS,
@@ -438,6 +440,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'put_live_files') return putLiveFiles(args)
   if (name === 'put_content') return putContentTool(args)
   if (name === 'post_ticket') return postTicketTool(args, who)
+  if (name === 'post_feedback') return postFeedbackTool(args, who)
   if (name === 'lane_availability' || name.startsWith('chatgpt_') || name.startsWith('claude_team_')) return chatgptTool(name, args, who)
   if (name === 'read_live_file') return readLiveFileTool(args)
   if (name === 'resolve_reference') return resolveReferenceTool(args)
@@ -503,6 +506,21 @@ async function lookTool(name: string, args: Record<string, unknown>, params: Rec
 }
 
 /**
+ * OPTIONS for a browser: the in-game feedback note window (public/feedback/council-feedback.js) runs on /live pages,
+ * which are served with `sandbox allow-scripts` (an opaque origin), so its tools/call is a cross-origin POST.
+ */
+export function OPTIONS() {
+  return new NextResponse(null, { status: 204, headers: MCP_CORS_HEADERS })
+}
+
+/** Every JSON-RPC answer carries the CORS headers, so a browser can read a result or a 401 body (src/lib/mcp/cors.ts). */
+export async function POST(req: NextRequest) {
+  const res = await postRpc(req)
+  for (const [k, v] of Object.entries(MCP_CORS_HEADERS)) res.headers.set(k, v)
+  return res
+}
+
+/**
  * @route POST /api/mcp
  * @entity SYSTEM
  * @description The Council Board's MCP server, Streamable HTTP with JSON answers: post_rows, read_rows, put_picture,
@@ -519,7 +537,7 @@ async function lookTool(name: string, args: Record<string, unknown>, params: Rec
  * @example POST /api/mcp {"jsonrpc":"2.0","id":1,"method":"tools/list"}
  * @agentDiscoverable false
  */
-export async function POST(req: NextRequest) {
+async function postRpc(req: NextRequest) {
   const who = await authenticate(req)
   if (who instanceof NextResponse) return who
 
