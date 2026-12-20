@@ -70,8 +70,8 @@ import { checkVisible, listOpen, readAnswers } from '@/lib/board/mcp-reads'
 import { lookUrl } from '@/lib/board/look-app/link'
 import { carryForwardNote, impliedPredecessors, inheritRecordLinks, lookStrand, normaliseSupersedes, recordsServed, type Predecessor } from '@/lib/board/look-lineage'
 import { closeRead, closeSay } from '@/lib/close/chat'
-import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, dealDeck, decisionQueue, readLookResource, showLook, type AppResult }
-  from '@/lib/board/look-app/look'
+import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, dealDeck, decisionQueue, readLookResource, showLook, type AppResult } from '@/lib/board/look-app/look'
+import { PLAY_CARD_URI, playCardView } from '@/lib/cultivation/chat/card'
 import {
   isKitText, isText, kitPathError, listKitFiles, listLiveFiles, livePathError, liveUrl, putKitFile, putLiveFile, readKitFile, readLiveFile,
   removeKitFile, removeLiveFile, revertKitFile, revertLiveFile, type KitPutResult, type PutResult,
@@ -203,6 +203,14 @@ export const runtime = 'nodejs'
  * The tools' first names had a dot (pipeline.status). The Anthropic API accepts only ^[a-zA-Z0-9_-]{1,128}$ for a
  * tool name, so a client that forwards the list (Wizardgenie) got a 400. The dotted names still work on tools/call.
  */
+/** The play card's note for the tool list; the card resource is the same one play_read and play_say answer with. */
+const PLAY_CARD_LIST_NOTE = ' In a client that draws MCP Apps, a card draws beside the chat; every answer also carries a durable '
+  + '/board/play/<game> link for a client that prints no card.'
+const withPlayCardMeta = <T extends { name: string; description?: string; _meta?: Record<string, unknown> }>(tool: T): T =>
+  tool.name === 'play_read' || tool.name === 'play_say'
+    ? { ...tool, description: `${tool.description ?? ''}${PLAY_CARD_LIST_NOTE}`, _meta: { ...tool._meta, ui: { resourceUri: PLAY_CARD_URI }, 'ui/resourceUri': PLAY_CARD_URI } }
+    : tool
+
 const LEGACY_TOOL_NAMES: Record<string, string> = {
   'pipeline.status': 'pipeline_status',
   'pipeline.next': 'pipeline_next',
@@ -383,15 +391,24 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     const { GAME_ID } = await import('@/lib/cultivation/chat/play')
     if (!GAME_ID.test(game)) return bad('game needs a name of lowercase letters, digits and dashes, up to 48, e.g. `dinner`')
     const play = await import('@/lib/cultivation/chat/store')
+    const card = (a: Parameters<typeof playCardView>[0]): ToolResult => {
+      const view = playCardView(a)
+      return {
+        content: [text(a), { type: 'text', text: `Open this card on the board: ${view.link}` }],
+        isError: !!a.refused,
+        structuredContent: view as unknown as Record<string, unknown>,
+        _meta: { ui: { resourceUri: PLAY_CARD_URI } },
+      }
+    }
     if (name === 'play_read') {
       const a = await play.playReadFor(who.playerId, game, typeof args.text === 'string' ? args.text : undefined)
-      return 'error' in a ? bad(a.error) : ok(a)
+      return 'error' in a ? bad(a.error) : card(a)
     }
     if (typeof args.say !== 'string') return bad('play_say needs say: the number of a move play_read offered')
     if (typeof args.digest !== 'string') return bad('play_say needs digest: the state the player saw, from play_read')
     const a = await play.playSayFor(who.playerId, game, args.say, args.digest.trim(), authorStamp(who, byOf(args)))
     if ('error' in a) return bad(a.error)
-    return { content: [text(a)], isError: !!a.refused }
+    return card(a)
   }
   if (name === 'pipeline_status') return pipelineStatusTool(args)
   if (name === 'pipeline_next') return pipelineNextTool(args)
@@ -606,7 +623,7 @@ async function postRpc(req: NextRequest) {
     case 'ping': // removed in 2026-07-28; kept for older clients
       return rpcResult(id, {})
     case 'tools/list':
-      return rpcResult(id, { tools: [...withMoveBarTools(TOOLS).filter((t) => toolAllowedForWho(who, t.name)), ...(extensionAllowed(who) && executionGrant(who) ? BOX_TOOLS : []), ...(extensionAllowed(who) && kaggleGrant(who) ? KAGGLE_TOOLS : [])], cacheScope: 'private', ttlMs: 0 })
+      return rpcResult(id, { tools: [...withMoveBarTools(TOOLS).filter((t) => toolAllowedForWho(who, t.name)).map(withPlayCardMeta), ...(extensionAllowed(who) && executionGrant(who) ? BOX_TOOLS : []), ...(extensionAllowed(who) && kaggleGrant(who) ? KAGGLE_TOOLS : [])], cacheScope: 'private', ttlMs: 0 })
     case 'tools/call': {
       const rawName = params.name
       const name = typeof rawName === 'string' ? rawName : ''
@@ -632,7 +649,12 @@ async function postRpc(req: NextRequest) {
       const look = await lookTool(name, args, params)
       if (look) return rpcResult(id, look)
       const result = await callTool(name, args, who)
-      return rpcResult(id, { content: result.content, isError: result.isError })
+      return rpcResult(id, {
+        content: result.content,
+        isError: result.isError,
+        ...(result.structuredContent ? { structuredContent: result.structuredContent } : {}),
+        ...(result._meta ? { _meta: result._meta } : {}),
+      })
     }
     default:
       return rpcError(id, -32601, `Method not found: ${method || '(none)'}`, modern ? 404 : 200)
