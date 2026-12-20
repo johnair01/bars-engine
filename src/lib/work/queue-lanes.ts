@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client'
-import { DRY_MS, FREEBB_LANE, isInteractiveLane, isLane, LANE_WORKERS, MAX_DRY_MS, leaseMs } from './lanes'
+import { DRY_MS, FREEBB_LANE, isAttendedLane, isInteractiveLane, isLane, LANE_WORKERS, laneKind, MAX_DRY_MS, leaseMs } from './lanes'
 import { writeTicketEdges } from '@/lib/board/edges-write'
 import { fileStall } from './stall'
 import { EXECUTION_LANE } from './execution-fence'
@@ -140,9 +140,11 @@ export async function laneState(db: Db, lanes: readonly string[], now = new Date
   return lanes.filter(lane => lane !== EXECUTION_LANE).map(lane => {
     const beat = rows.find(r => r.lane === lane)
     const lastClaimAt = touched.find(t => t.lane === lane)?._max?.updatedAt ?? null
-    const lit = !out.has(lane)
+    const attended = isAttendedLane(lane)
+    // An attended lane is always open: a person opens it, so no lamp or heartbeat state puts it out.
+    const lit = attended ? true : !out.has(lane)
     return {
-      lane, lit,
+      lane, kind: laneKind(lane), lit,
       deck: counts.find(c => c.lane === lane && c.state === 'ready')?._count._all ?? 0,
       held: counts.find(c => c.lane === lane && c.state === 'claimed')?._count._all ?? 0,
       lastClaimAt: lastClaimAt ? lastClaimAt.toISOString() : null,
@@ -150,8 +152,8 @@ export async function laneState(db: Db, lanes: readonly string[], now = new Date
       // The lane row's last write (a heartbeat or a lamp change) and its note: how the watchdog sees a silent worker.
       beatAt: beat?.note != null ? beat.updatedAt.toISOString() : null,
       beatNote: beat?.note ?? null,
-      // An interactive lane is worked only while a session is open; it is never counted as an unattended worker.
-      mode: isInteractiveLane(lane) ? 'interactive' as const : 'unattended' as const,
+      // An interactive lane is worked only while a session is open; an attended lane is started by hand and always open.
+      mode: attended ? 'attended' as const : isInteractiveLane(lane) ? 'interactive' as const : 'unattended' as const,
       maxWorkers: LANE_WORKERS,
       status: laneStatus(lit, lastClaimAt, now),
     }

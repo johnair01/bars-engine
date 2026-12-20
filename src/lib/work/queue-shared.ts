@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { EXECUTION_LANE } from './execution-fence'
+import { isAttendedLane } from './lanes'
 
 export type Db = PrismaClient | Prisma.TransactionClient
 
@@ -22,16 +23,20 @@ export const HEARTBEAT_STALE_MS = 45 * 60 * 1000
 
 /** True when a standing-worker lane has no heartbeat inside HEARTBEAT_STALE_MS (a lane row with no note never beat). */
 export function silentLane(lane: string, row: { note?: string | null; updatedAt?: Date | null } | undefined, now: Date): boolean {
+  if (isAttendedLane(lane)) return false
   if (!HEARTBEAT_LANES.includes(lane)) return false
   if (!row || row.note == null || !row.updatedAt) return true
   return now.getTime() - row.updatedAt.getTime() > HEARTBEAT_STALE_MS
 }
 
-/** The lanes whose lamp is out now: a dry mark not yet lapsed, or a standing-worker lane that has gone silent. */
+/**
+ * The lanes whose lamp is out now: a dry mark not yet lapsed, or a standing-worker lane that has gone silent. An
+ * attended lane is always open, so neither a dry mark nor a missing heartbeat ever puts it out.
+ */
 export async function dryLanes(db: Db, now = new Date()): Promise<Set<string>> {
   const rows = await db.workLane.findMany({})
-  const out = new Set(rows.filter(r => r.dry && (!r.dryUntil || r.dryUntil > now)).map(r => r.lane))
-  for (const lane of HEARTBEAT_LANES) if (silentLane(lane, rows.find(r => r.lane === lane), now)) out.add(lane)
+  const out = new Set(rows.filter(r => r.dry && (!r.dryUntil || r.dryUntil > now) && !isAttendedLane(r.lane)).map(r => r.lane))
+  for (const lane of HEARTBEAT_LANES) if (!isAttendedLane(lane) && silentLane(lane, rows.find(r => r.lane === lane), now)) out.add(lane)
   return out
 }
 

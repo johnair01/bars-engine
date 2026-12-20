@@ -80,6 +80,22 @@ export const LANE_WORKERS = 8
 /** Freebuff starts with four slots; the cap grows with live opted-in chats up to the environment ceiling. */
 export const DEFAULT_LANE_FLOORS: Partial<Record<Lane, number>> = { freebuff: 4 }
 
+/**
+ * A lane's kind. An automated lane is emptied by a standing worker that sends a heartbeat. An attended lane is a pull
+ * lane a person opens from their phone: no always-on worker sends a heartbeat, so the lane is always open and the
+ * heartbeat, fencing and capacity rules for automated lanes do not refuse its claims. Freebuff is attended
+ * (Wendell, 2026-12-20: the Freebuff lane is pull-type, gated by his attention and phone access).
+ */
+export type LaneKind = 'automated' | 'attended'
+/** The lanes a person starts by hand. Only Freebuff is attended; every other lane keeps its automated rules. */
+export const ATTENDED_LANES: readonly Lane[] = [FREEBB_LANE]
+export function laneKind(lane: string): LaneKind {
+  return (ATTENDED_LANES as readonly string[]).includes(lane) ? 'attended' : 'automated'
+}
+export function isAttendedLane(lane: string): boolean {
+  return laneKind(lane) === 'attended'
+}
+
 function parseLaneNumbers(raw: string | undefined): Record<string, number> {
   const out: Record<string, number> = {}
   for (const part of (raw ?? '').split(',')) {
@@ -138,11 +154,10 @@ export function councilCaller(req: NextRequest): boolean {
 }
 
 /**
- * Why a session may not pull a ticket in this lane, or null when it may (Wendell, 2026-12-02). Only Freebuff is fenced:
- * its work can be done only while that environment is open, so only its own token pulls it (`who` 'lane', the token
- * WORK_TOKEN_FREEBUFF). The council token reaches every other lane; a session holding it that took a Freebuff ticket would
- * leave the work unworked behind it, which is what the 2026-11-17 waker did with tickets it could not act on. Steering the
- * ticket to another lane is the way out, or the Freebuff environment pulls it itself.
+ * Why the legacy /api/work/claim route may not pull a ticket in this lane, or null when it may (Wendell, 2026-12-02).
+ * The Freebuff lane keeps this fence on the legacy claim path: it is an attended pull lane whose work is started from a
+ * signed-in chat or operator session through the work loop (work_begin), never through the legacy claim bypass. The
+ * work-loop gate reads `isAttendedLane` itself and allows any signed-in caller there. Every other lane is unchanged.
  */
 export function lanePullRefusal(lane: string, who: 'council' | 'lane'): string | null {
   if (lane === CHATGPT_LANE && who !== 'lane') return 'ChatGPT requires its own authenticated lane identity.'
