@@ -7,9 +7,6 @@ import { ticketBoundary } from '@/lib/work/recovery'
 import { neighbours } from '@/lib/board/edges-db'
 import { bad, isMember, memberScopeOf, ok, type Principal, type ToolResult } from './council-route-core-a'
 
-// Older partial test doubles may not stub the lane table; production always has it.
-const dryFor = async () => (typeof (db as { workLane?: { findMany?: unknown } }).workLane?.findMany === 'function' ? dryLanes(db) : new Set<string>())
-
 export async function listTickets(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const lane = typeof args.lane === 'string' && args.lane ? args.lane : undefined
   const state = typeof args.state === 'string' && args.state ? args.state : undefined
@@ -40,7 +37,7 @@ export async function listTickets(args: Record<string, unknown>, who: Principal)
     if (allowed.length > take || batch.length <= take) break
     cursorForBatch = batch[batch.length - 1].id
   }
-  const dry = await dryFor()
+  const dry = await dryLanes(db)
   const page = allowed.slice(0, take)
   const next = allowed.length > take ? page[page.length - 1].id : null
   return ok({ board: 'council', tickets: page.map(({ brief, basis, ...t }) => ({ ...t, lacks: contractGaps(contractOf(basis, brief)), boundary: ticketBoundary({ ...t, basis }, { dry }) })), next })
@@ -58,7 +55,7 @@ export async function readTicket(args: Record<string, unknown>, who: Principal):
   const links = await neighbours(`ticket:${t.id}`, { direction: 'both', limit: 40 }).catch(() => [])
   return ok({ board: 'council', ticket: { id: t.id, title: t.title, state: t.state, lane: t.lane, lanes: t.lanes,
     claimedBy: t.claimedBy, attempts: t.attempts, createdAt: t.createdAt, doneAt: t.doneAt, brief: t.brief, result: t.result,
-    basis: t.basis }, contract, lacks: contractGaps(contract), line: contractLine(contract), links, boundary: ticketBoundary(t, { dry: await dryFor() }) })
+    basis: t.basis }, contract, lacks: contractGaps(contract), line: contractLine(contract), links, boundary: ticketBoundary(t, { dry: await dryLanes(db) }) })
 }
 
 export async function ticketCheck(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
@@ -71,7 +68,7 @@ export async function ticketCheck(args: Record<string, unknown>, who: Principal)
   }
   const contract = contractOf(t.basis, t.brief)
   return ok({ board: 'council', ticket: { id: t.id, title: t.title, state: t.state, lane: t.lane, lanes: t.lanes },
-    contract, lacks: contractGaps(contract), line: contractLine(contract), boundary: ticketBoundary(t, { dry: await dryFor() }) })
+    contract, lacks: contractGaps(contract), line: contractLine(contract), boundary: ticketBoundary(t, { dry: await dryLanes(db) }) })
 }
 
 export async function steerTool(args: Record<string, unknown>): Promise<ToolResult> {
