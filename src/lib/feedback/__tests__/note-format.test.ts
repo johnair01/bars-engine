@@ -145,4 +145,50 @@ check('the widget calls the MCP tool, tries the board-session bridge, and hardco
   assert.equal(/Bearer\s+[0-9a-f]{16,}/.test(src), false)
 })
 
+check('the widget has a touch-first opening and works without a keyboard', () => {
+  const src = readFileSync(join(process.cwd(), 'public/feedback/council-feedback.js'), 'utf8')
+  // A visible launcher button on touch devices, with a 44px target, and a visible Close button in the window.
+  assert.equal(src.includes("button('Feedback', 'cf-launch')"), true)
+  assert.equal(src.includes("matchMedia('(hover: none), (pointer: coarse)')"), true)
+  assert.equal(src.includes("button('Close', 'cf-close')"), true)
+  assert.equal(src.includes('aria-label'), true)
+  // Area drag and object tagging use pointer events (mouse, pen and touch), not mouse-only events.
+  assert.equal(src.includes("layer.addEventListener('pointerdown'"), true)
+  assert.equal(src.includes("W.addEventListener('pointerup', up, true)"), true)
+  assert.equal(src.includes("D.elementFromPoint"), true)
+  assert.equal(src.includes('touch-action:none'), true)
+  assert.equal(src.includes('safe-area-inset-bottom'), true)
+  // Enter sends only with a keyboard; a touch keyboard's Enter adds a line and Send sends.
+  assert.equal(src.includes('!e.isComposing && !touchMode()'), true)
+  // No mouse-only handlers are left for the marks.
+  assert.equal(src.includes("addEventListener('mousedown'"), true)
+  assert.equal(src.includes("layer.addEventListener('mousedown'"), false)
+})
+
+check('the widget keeps the shared UI tokens and leaks no global style', () => {
+  const src = readFileSync(join(process.cwd(), 'public/feedback/council-feedback.js'), 'utf8')
+  // Touch target, reading floor, fonts and colours come from the --ui-* tokens, with the token value as fallback.
+  assert.equal(src.includes('var(--ui-touch, 44px)'), true)
+  assert.equal(src.includes('var(--ui-read-min, 14px)'), true)
+  assert.equal(src.includes('var(--ui-body,'), true)
+  assert.equal(src.includes('var(--ui-display,'), true)
+  for (const token of ['--ui-bg', '--ui-panel', '--ui-ink', '--ui-muted', '--ui-line', '--ui-accent', '--ui-warn', '--ui-ok', '--ui-brass']) {
+    assert.equal(src.includes(`var(${token},`), true, `${token} is read through its token`)
+  }
+  // Every hex colour sits inside a var(--ui-..., #hex) fallback; no stray palette.
+  const withoutTokenFallbacks = src.replace(/var\(--ui-[a-z-]+,\s*#[0-9a-f]{3,8}\)/gi, '')
+  assert.equal(/#[0-9a-f]{3,8}/i.test(withoutTokenFallbacks), false, 'no hex colour outside a --ui-* fallback')
+  // The only rule outside #cf-root is the temporary object outline, set by attribute (not a page class).
+  const cssBlock = src.slice(src.indexOf('var CSS = ['), src.indexOf('].join', src.indexOf('var CSS = [')))
+  const selectorMatches = [...cssBlock.matchAll(/'([^']*(?:\{[^']*)?)'/g)].map((m) => m[1]).filter((s) => s.includes('{'))
+  const selectors = selectorMatches.flatMap((s) => s.split('}').filter((x) => x.includes('{')).map((x) => x.slice(0, x.indexOf('{')).trim()))
+  assert.equal(selectors.length > 10, true)
+  for (const sel of selectors) {
+    if (sel.startsWith('@media')) continue
+    assert.equal(sel.includes('#cf-root') || sel.includes('[data-cf-hot]'), true, `selector is scoped: ${sel}`)
+  }
+  assert.equal(src.includes('.cf-hot'), false, 'no bare class is added to page elements')
+  assert.equal(src.includes('focus-visible'), true)
+})
+
 console.log(`\n${passed} checks passed`)
