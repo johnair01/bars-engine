@@ -249,17 +249,17 @@ describe('work loop service', () => {
 })
 
 describe('work loop lane access', () => {
-  it('lets a lane token work its own lane only, and refuses the council token on Freebuff', async () => {
+  it('lets a lane token work its own lane only, and lets a signed-in operator session start the attended Freebuff lane', async () => {
     const fb = fakeLoopDb([fbTicket('t1'), fbTicket('t2')])
     const begun = await beginLoopWork(fb.db, { ticketId: 't1', who: FB_WHO, now: NOW, env: {} }, fb.deps)
-    expect(begun).toMatchObject({ ok: true, session: { lane: 'freebuff', identityLevel: 'shared-chat' } })
+    expect(begun).toMatchObject({ ok: true, session: { lane: 'freebuff', identityLevel: 'shared-chat' }, slots: { kind: 'attended', alwaysOpen: true } })
 
     const cross = await beginLoopWork(fb.db, { lane: 'claude', who: FB_WHO, now: NOW, env: {} }, fb.deps)
     expect(cross).toMatchObject({ ok: false, status: 403, code: 'lane-not-allowed' })
 
+    // The council token is a signed-in operator session: it starts an attended lane claim through work_begin.
     const council = await beginLoopWork(fb.db, { ticketId: 't2', who: WHO, now: NOW, env: {} }, fb.deps)
-    expect(council).toMatchObject({ ok: false, status: 403, code: 'lane-not-allowed' })
-    expect(council.ok ? '' : council.error).toMatch(/freebuff lane is pulled only from Freebuff itself/)
+    expect(council).toMatchObject({ ok: true, session: { lane: 'freebuff', playerId: expect.stringMatching(/^chat-/) }, slots: { kind: 'attended', alwaysOpen: true } })
 
     const claudeFbToken = fakeLoopDb([ticket('c1')])
     expect(await beginLoopWork(claudeFbToken.db, { ticketId: 'c1', who: FB_WHO, now: NOW, env: {} }, claudeFbToken.deps))
@@ -291,9 +291,31 @@ describe('work loop lane access', () => {
     expect(await beginLoopWork(team.db, { ticketId: 'ct1', who: { via: 'lane-token', lane: 'claude-team' }, now: NOW, env: {} }, team.deps))
       .toMatchObject({ ok: false, status: 403, code: 'unauthorized-lane-identity' })
 
+    // An OAuth write grant is a signed-in chat session: it starts the attended Freebuff lane through work_begin.
     const fb = fakeLoopDb([fbTicket('t1')])
     expect(await beginLoopWork(fb.db, { ticketId: 't1', who: oauthWrite, now: NOW, env: {} }, fb.deps))
-      .toMatchObject({ ok: false, status: 403, code: 'lane-not-allowed' })
+      .toMatchObject({ ok: true, session: { lane: 'freebuff', identityLevel: 'oauth-chat' } })
+    const fbRead = fakeLoopDb([fbTicket('t2')])
+    expect(await beginLoopWork(fbRead.db, { ticketId: 't2', who: oauthRead, now: NOW, env: {} }, fbRead.deps))
+      .toMatchObject({ ok: false, status: 403, code: 'read-only-scope' })
+  })
+
+  it('claims an attended lane with no heartbeat, and keeps an automated heartbeat lane fenced without one', async () => {
+    // Freebuff is attended: no lane row and no heartbeat. Its claim succeeds and reports the lane always open.
+    const attended = fakeLoopDb([fbTicket('t1')])
+    const claimed = await beginLoopWork(attended.db, { ticketId: 't1', who: WHO, by: 'phone-session', now: NOW, env: {} }, attended.deps)
+    expect(claimed).toMatchObject({ ok: true, nextStage: 'wakeUp', slots: { lane: 'freebuff', kind: 'attended', alwaysOpen: true, limiter: null } })
+    if (!claimed.ok) return
+    expect(claimed.slots.alwaysOpen).toBe(true)
+    expect(attended.tickets[0]).toMatchObject({ state: 'claimed', attempts: 1 })
+    expect(attended.claims).toHaveLength(1)
+
+    // DeepAI is automated with a standing worker: a missing heartbeat still fences it through the slot check.
+    const automated = fakeLoopDb([ticket('d1', { lane: 'deepai', lanes: ['deepai'], basis: fullContract })])
+    const refused = await beginLoopWork(automated.db, { ticketId: 'd1', who: WHO, now: NOW, env: {} }, automated.deps)
+    expect(refused).toMatchObject({ ok: false, status: 409, code: 'no_slots_available' })
+    if (!refused.ok) expect(refused.details).toMatchObject({ lane: 'deepai', kind: 'automated', alwaysOpen: false, limiter: 'usage_limit' })
+    expect(automated.tickets[0].state).toBe('ready')
   })
 })
 
@@ -356,26 +378,20 @@ describe('lane slots', () => {
     expect(r.error).toContain('next lease expires')
   })
 
-  it('refuses when the environment reports usage is up, and agrees with dryLanes on a silent lane', async () => {
+  it('keeps an attended lane always open, and still refuses an automated lane whose heartbeat is missing', async () => {
     const reset = new Date(NOW.getTime() + 3 * 60 * 60 * 1000)
+    // An attended lane is always open: a dry row and a missing heartbeat do not refuse its claim.
     const { db, deps, sessions, tickets } = fakeLoopDb([fbTicket('t1')], [{ lane: 'freebuff', dry: true, dryUntil: reset, updatedAt: NOW }])
     sessions.push(liveSession('s0'))
     const r = await beginLoopWork(db, { ticketId: 't1', who: FB_WHO, now: NOW, env: {} }, deps)
-    expect(r).toMatchObject({ ok: false, status: 409, code: 'no_slots_available' })
-    if (r.ok) return
-    expect(r.details).toMatchObject({ capacity: 4, liveSlots: 0, limiter: 'usage_limit', usageResetsAt: reset.toISOString() })
-    expect(r.error).toContain('Limiter is usage_limit')
-    expect(r.error).toContain('usage limit')
-    expect(r.error).toContain(reset.toISOString())
-    expect(r.error).toContain('held claims are none')
-    expect(r.error).toContain('Stop or wait')
-    expect(tickets[0].state).toBe('ready')
+    expect(r).toMatchObject({ ok: true, slots: { lane: 'freebuff', kind: 'attended', alwaysOpen: true, liveChats: 1, capacity: 4, liveSlots: 1, limiter: null, usageResetsAt: null } })
+    expect(tickets[0].state).toBe('claimed')
 
-    // DeepAI is a heartbeat lane: with no heartbeat row dryLanes calls it dark, so the slot check reports usage_limit too.
+    // DeepAI is an automated heartbeat lane: with no heartbeat row dryLanes calls it dark, so the slot check reports usage_limit too.
     const silent = fakeLoopDb([ticket('d1', { lane: 'deepai', lanes: ['deepai'], basis: fullContract })])
     const s = await beginLoopWork(silent.db, { ticketId: 'd1', who: WHO, now: NOW, env: {} }, silent.deps)
     expect(s).toMatchObject({ ok: false, status: 409, code: 'no_slots_available' })
-    if (!s.ok) expect(s.details).toMatchObject({ lane: 'deepai', limiter: 'usage_limit' })
+    if (!s.ok) expect(s.details).toMatchObject({ lane: 'deepai', kind: 'automated', alwaysOpen: false, limiter: 'usage_limit' })
   })
 
   it('returns the current lane slot state from work_begin every time it is called', async () => {
