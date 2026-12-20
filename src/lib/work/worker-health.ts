@@ -1,7 +1,7 @@
 import type { PrismaClient } from '@prisma/client'
 import { laneState } from './queue'
 import { tallyShadow } from './shadow'
-import { LANES, LANE_WORKERS, CAP_LIVE_MS, CALRUNIAN_LANE, FREEBB_LANE, DECK_CEILING, isLane } from './lanes'
+import { LANES, LANE_WORKERS, CAP_LIVE_MS, CALRUNIAN_LANE, FREEBB_LANE, DECK_CEILING, isLane, laneKind, type LaneKind } from './lanes'
 
 /**
  * Worker Health 001: read-only, capacity-aware lane preflight (ticket cmxauvc6d02wpi0pd9pps0cci). It extends the lane
@@ -22,7 +22,7 @@ export type Rejection =
   | 'disk-full' | 'inodes-full' | 'memory-low' | 'provider-exhausted'
   | 'occupied' | 'queue-over-ceiling'
   | 'capacity-unreported' | 'capacity-partial'
-  | 'lane-fenced'
+  | 'attended-pull-only'
 
 export interface HostReport {
   diskFreeBytes?: number
@@ -66,6 +66,8 @@ export interface LaneInput {
   live: number
   beatAt: string | null
   beatNote: string | null
+  /** Lane kind; when omitted the lane name decides (`laneKind`). */
+  kind?: LaneKind
 }
 
 /** Whether the lane's host reported enough to measure it: `measured` numbers, `partial` numbers, or `unreported`. */
@@ -78,6 +80,9 @@ export interface Eligibility {
 
 export interface LaneHealth {
   lane: string
+  kind: LaneKind
+  /** True for an attended lane: it is always open and no heartbeat is required. */
+  alwaysOpen: boolean
   verdict: Verdict
   reasons: Rejection[]
   capacity: Capacity
@@ -138,11 +143,15 @@ const CLAIM_BLOCKING: readonly Rejection[] = [
   'lane-dark', 'lane-unlisted',
   'heartbeat-missing', 'heartbeat-unreadable', 'heartbeat-in-future', 'heartbeat-stale',
   'disk-full', 'inodes-full', 'memory-low', 'provider-exhausted',
-  'occupied', 'capacity-partial', 'lane-fenced',
+  'occupied', 'capacity-partial',
 ]
 
-/** Reasons that stop new work being routed to a lane: everything above, plus its deck and an unmeasured host. */
-const ROUTE_BLOCKING: readonly Rejection[] = [...CLAIM_BLOCKING, 'queue-over-ceiling', 'capacity-unreported']
+/**
+ * Reasons that stop new work being routed to a lane: everything above, plus its deck and an unmeasured host. An
+ * attended lane is pull-only (a person starts its work by hand), so new work is never routed to it, but that never
+ * stops a signed-in session claiming the work already in it.
+ */
+const ROUTE_BLOCKING: readonly Rejection[] = [...CLAIM_BLOCKING, 'queue-over-ceiling', 'capacity-unreported', 'attended-pull-only']
 
 function eligibilityOf(reasons: Rejection[]): { routing: Eligibility; claiming: Eligibility } {
   const claiming = reasons.filter(r => CLAIM_BLOCKING.includes(r))
@@ -165,6 +174,8 @@ function verdictOf(lit: boolean, reasons: Rejection[]): Verdict {
  * inside their lease do not read as hands at work.
  */
 export function assessLane(i: LaneInput, now: Date, t: Thresholds = DEFAULT_THRESHOLDS): LaneHealth {
+  const kind = i.kind ?? laneKind(i.lane)
+  const attended = kind === 'attended'
   const host = parseHost(i.beatNote)
   const beat = beatAge(i.beatAt, now, t)
   const capacity = capacityOf(host)
@@ -172,9 +183,14 @@ export function assessLane(i: LaneInput, now: Date, t: Thresholds = DEFAULT_THRE
   const claimedTickets = COUNT(i.held)
   const deck = COUNT(i.deck)
   const reasons: Rejection[] = []
-  if (!i.lit) reasons.push('lane-dark')
-  if (beat.reason) reasons.push(beat.reason)
-  reasons.push(...capacity.reasons)
+  // An attended lane is always open: it has no always-on worker, so a missing or stale heartbeat and an unreported host
+  // are not blockers. It reports its real occupancy and state, and its claims are limited only by slots and occupancy.
+  const lit = attended ? true : i.lit
+  if (!lit) reasons.push('lane-dark')
+  if (!attended) {
+    if (beat.reason) reasons.push(beat.reason)
+    reasons.push(...capacity.reasons)
+  }
   if (host) {
     if (host.diskFreeBytes !== undefined && host.diskFreeBytes < t.minDiskBytes) reasons.push('disk-full')
     if (host.inodesFree !== undefined && host.inodesFree < t.minInodes) reasons.push('inodes-full')
@@ -183,13 +199,15 @@ export function assessLane(i: LaneInput, now: Date, t: Thresholds = DEFAULT_THRE
   }
   if (liveClaims >= t.workers) reasons.push('occupied')
   if (deck + claimedTickets >= t.ceiling) reasons.push('queue-over-ceiling')
-  if (i.lane === FREEBB_LANE) reasons.push('lane-fenced')
+  if (attended) reasons.push('attended-pull-only')
   return {
     lane: i.lane,
-    verdict: verdictOf(i.lit, reasons),
+    kind,
+    alwaysOpen: attended,
+    verdict: verdictOf(lit, reasons),
     reasons,
     capacity: capacity.state,
-    beatAgeMs: beat.ageMs,
+    beatAgeMs: attended ? null : beat.ageMs,
     host,
     occupancy: { liveClaims, claimedTickets, workers: t.workers },
     queueDepth: deck + claimedTickets,
