@@ -50,13 +50,14 @@ import { readOntologyRecord } from '@/lib/board/ontology-records'
 import { authorStamp, clientHost } from '@/lib/board/author'
 import { afterBoardSave, checkChatAnswer } from '@/lib/board/chat-answer'
 import { buildMoveLog, MOVES } from '@/lib/board/move-log'
-import { edgesOfRow } from '@/lib/board/edges'
+import { barMintedEdge, edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
 import { gateRow, type GateStore } from '@/lib/board/row-gate'
 import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours, writeEdges } from '@/lib/board/edges-db'
 import { liveBuiltBy } from '@/lib/board/edges'
 import { chargeDryRun, chargeOfNode, lookRecordDryRun } from '@/lib/board/charge-db'
 import { agentOfSource, buildAward } from '@/lib/board/award'
+import { COLORLESS_ORIGIN_SOURCE } from '@/lib/economy/colorless'
 import { boardOwnerId } from '@/lib/board/owner'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
 import { findDocs, findDocsPage, findResearch, headsAudit, latestDoc, latestSavedAt, latestSource, listResearchFiles, listResearchReferences } from '@/lib/board/store'
@@ -238,22 +239,39 @@ export async function answerRowTool(args: Record<string, unknown>, who: Principa
   return ok({ ...answer, dry: false, savedAt: row.receivedAt, postedAs: source, ...(work ? { work } : {}) })
 }
 
-/** log_move: a thread's basic-move result as a record that cites its ticket (src/lib/board/move-log.ts). */
+/**
+ * log_move: a thread's basic-move result as a record that cites its ticket (src/lib/board/move-log.ts). With `bar`, the
+ * move made that BAR with create_custom_bar: the record cites it, and the graph links the BAR to its colorless vibeulon
+ * (NPG-14).
+ */
 export async function logMoveTool(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const built = buildMoveLog({ ticket: args.ticket, move: args.move, result: args.result, agent: args.agent,
-    pendingAward: args.pendingAward, at: new Date().toISOString() })
+    pendingAward: args.pendingAward, bar: args.bar, at: new Date().toISOString() })
   if (!built.ok) return bad(`log_move: ${built.errors.join('; ')}`)
   const t = await db.workTicket.findUnique({ where: { id: built.ticket }, select: { id: true } })
   if (!t) return bad(`log_move: ${built.ticket} is not a ticket the store holds`)
+  let barEdge: ReturnType<typeof barMintedEdge> | null = null
+  if (built.bar) {
+    const bar = await db.customBar.findUnique({ where: { id: built.bar }, select: { id: true } })
+    if (!bar) return bad(`log_move: ${built.bar} is not a BAR the store holds`)
+    const vib = await db.vibulon.findFirst({ where: { originSource: COLORLESS_ORIGIN_SOURCE, originId: built.bar },
+      orderBy: { createdAt: 'asc' }, select: { id: true, createdAt: true } })
+    if (vib) barEdge = barMintedEdge(built.bar, vib.id)
+  }
+  const barInfo = built.bar ? { bar: built.bar, ...(barEdge?.to ? { vibeulon: barEdge.to.slice('vibeulon:'.length) } : {}) } : {}
   const already = !!(await db.boardDocHead.findFirst({ where: { board: 'council', collection: 'records', docId: built.docId }, select: { docId: true } }))
-  const answer = { board: 'council', docId: built.docId, move: built.move, ticket: built.ticket, already, path: built.data.path }
+  const answer = { board: 'council', docId: built.docId, move: built.move, ticket: built.ticket, already, path: built.data.path, ...barInfo }
   if (args.dry !== false || already) return ok({ ...answer, dry: true, ...(already ? { note: 'This move is already logged.' } : {}) })
   const source = authorStamp(who, byOf(args))
   const writes: SessionDoc[] = [{ collection: 'records', docId: built.docId, mode: 'set', data: built.data }]
   const result = await sessionWrite(db, writes, false, undefined, undefined, source)
-  const edgeErrors = await edgesAfterWrite(db, writes, result.written, source).catch(() => [])
+  const edgeErrors: string[] = await edgesAfterWrite(db, writes, result.written, source).catch((): string[] => [])
+  if (barEdge) {
+    try { await writeEdges(db, [barEdge], source) }
+    catch (e) { edgeErrors.push(`${barEdge.from} ${barEdge.kind} ${barEdge.to}: edge not written (${e instanceof Error ? e.message : String(e)})`) }
+  }
   const head = await db.boardDocHead.findFirst({ where: { board: 'council', collection: 'records', docId: built.docId }, select: { docId: true } })
-  return ok({ ...answer, dry: false, ...result, readBack: !!head, postedAs: source, ...(edgeErrors.length ? { edgeErrors } : {}) })
+  return ok({ ...answer, dry: false, ...result, readBack: !!head, postedAs: source, ...(barEdge ? { barEdge } : {}), ...(edgeErrors.length ? { edgeErrors } : {}) })
 }
 
 export async function listTickets(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
@@ -337,7 +355,7 @@ export async function steerTool(args: Record<string, unknown>): Promise<ToolResu
   if (typeof args.id !== 'string' || typeof args.lane !== 'string') return bad('steer_ticket needs id and lane')
   const r = await steerTicket(db, args.id, args.lane, 'mcp')
   if (!r.ok) return bad(r.error)
-  return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes } })
+  return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes }, ...('split' in r && r.split ? { split: r.split } : {}), ...('quests' in r && r.quests ? { quests: r.quests } : {}), ...('bounce' in r && r.bounce ? { bounce: r.bounce } : {}) })
 }
 
 export async function amendTool(args: Record<string, unknown>): Promise<ToolResult> {
@@ -394,7 +412,7 @@ export async function chatgptTool(name: string, args: Record<string, unknown>, w
     if (verb === 'release') return L.releaseChatgptWork(db, { ...fence, reason: typeof args.reason === 'string' ? args.reason : undefined })
     if (verb === 'complete') return L.completeChatgptWork(db, { ...fence,
       evidence: (args.evidence && typeof args.evidence === 'object' ? args.evidence : {}) as {
-        revision?: string; summary?: string; url?: string; commands?: { command: string; exit: number }[]; inheritance?: never } })
+        revision?: string; summary?: string; url?: string; commands?: { command: string; exit: number }[]; pictures?: string[]; inheritance?: never } })
     return null
   })()
   if (!r) return bad(`unknown tool: ${name}`)
@@ -403,9 +421,10 @@ export async function chatgptTool(name: string, args: Record<string, unknown>, w
 
 export async function closeTool(args: Record<string, unknown>): Promise<ToolResult> {
   if (typeof args.id !== 'string' || typeof args.result !== 'string') return bad('close_ticket needs id and result')
-  const r = await closeTicket(db, args.id, args.result.slice(0, 2000), 'mcp')
+  const pictures = Array.isArray(args.pictures) ? args.pictures.filter((x): x is string => typeof x === 'string').slice(0, 50) : []
+  const r = await closeTicket(db, args.id, args.result.slice(0, 2000), 'mcp', new Date(), pictures)
   if (!r.ok) return bad(r.error)
-  return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, result: r.ticket.result } })
+  return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, result: r.ticket.result }, ...(r.released.length ? { released: r.released } : {}) })
 }
 
 export async function pipelineStatusTool(args: Record<string, unknown>): Promise<ToolResult> {
@@ -572,7 +591,7 @@ export async function putContentTool(args: Record<string, unknown>): Promise<Too
 export async function postTicketTool(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   try {
     const r = await postChatTicket(db, { ...args, postedAs: authorStamp(who, byOf(args)) })
-    return r.ok ? ok({ board: 'council', ticket: { id: r.id, lane: r.lane, state: r.state } }) : bad(r.error)
+    return r.ok ? ok({ board: 'council', ticket: { id: r.id, lane: r.lane, state: r.state }, ...(r.build ? { build: r.build } : {}) }) : bad(r.error)
   } catch (e) { return bad(errText(e)) }
 }
 
@@ -588,6 +607,13 @@ export async function putLiveFiles(args: Record<string, unknown>): Promise<ToolR
     return { path: typeof f.path === 'string' ? f.path.trim() : '', ...(typeof f.text === 'string' ? { text: f.text } : {}) }
   }), args.inheritance as never)
   if (!gate.ok) return bad(gate.error)
+  // The voice gate (live/copy-gate.ts, voice-gate-coverage-1): a page whose player copy hits the scan is refused whole.
+  const { copyGate } = await import('@/lib/live/copy-gate')
+  const voice = copyGate(files.map((raw) => {
+    const f = (raw ?? {}) as Record<string, unknown>
+    return { path: typeof f.path === 'string' ? f.path.trim() : '', ...(typeof f.text === 'string' ? { text: f.text } : {}) }
+  }))
+  if (voice) return bad(voice)
   const published: PutResult[] = [], refused: string[] = []
   for (const raw of files) {
     const f = (raw ?? {}) as Record<string, unknown>

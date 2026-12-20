@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server'
-import { POST as postHandler, GET as getHandler, DELETE as deleteHandler } from '@/lib/mcp/council-route-api'
+import { POST as postHandler, GET as getHandler, DELETE as deleteHandler, OPTIONS as optionsHandler } from '@/lib/mcp/council-route-api'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -53,4 +53,12 @@ export function GET() {
  */
 export function DELETE() {
   return deleteHandler()
+}
+
+/**
+ * OPTIONS for a browser: the in-game feedback note window (public/feedback/council-feedback.js) runs on /live pages,
+ * which are served with `sandbox allow-scripts` (an opaque origin), so its tools/call is a cross-origin POST.
+ */
+export function OPTIONS() {
+  return optionsHandler()
 }
