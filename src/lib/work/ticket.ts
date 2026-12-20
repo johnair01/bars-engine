@@ -29,7 +29,9 @@ export interface TicketDraft {
   sourceKey: string
   title: string
   brief: string
-  basis: { rows: string[]; answer: string; label: string; steer: string; savedAt: string }
+  basis: { rows: string[]; answer: string; label: string; steer: string; savedAt: string
+    /** The goal a sent ticket names (POST /api/work/tickets), the card it came from, its files and its receipt. */
+    goal?: string; card?: string; lane?: string; files?: string[]; receipt?: string }
   lanes: Lane[]
   /** The artifact the ticket inherits (src/lib/work/manifests.ts): bound at the create, so no worker hunts for it. */
   manifest?: InheritanceManifest

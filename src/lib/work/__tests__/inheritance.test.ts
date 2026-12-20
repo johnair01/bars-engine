@@ -228,14 +228,17 @@ const tests: [string, () => void | Promise<void>][] = [
 ]
 
 let failed = 0
-for (const [name, run] of tests) {
-  try {
-    await run()
-    console.log(`ok ${name}`)
-  } catch (e) {
-    failed++
-    console.error(`not ok ${name}: ${e instanceof Error ? e.message : String(e)}`)
+async function main() {
+  for (const [name, run] of tests) {
+    try {
+      await run()
+      console.log(`ok ${name}`)
+    } catch (e) {
+      failed++
+      console.error(`not ok ${name}: ${e instanceof Error ? e.message : String(e)}`)
+    }
   }
+  assert.equal(failed, 0, `${tests.length - failed}/${tests.length} pass`)
+  console.log(`${tests.length}/${tests.length} pass`)
 }
-assert.equal(failed, 0, `${tests.length - failed}/${tests.length} pass`)
-console.log(`${tests.length}/${tests.length} pass`)
+main().catch(e => { console.error(e); process.exit(1) })

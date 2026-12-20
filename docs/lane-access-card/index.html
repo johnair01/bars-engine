@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lane access card — the Kaggle and Tripo channels</title>
+<style>
+  :root{
+    --green-deep:#081812;
+    --green:#0d241b;
+    --green-hi:#123124;
+    --gold:#c8a35a;
+    --gold-lt:#e7c98a;
+    --gold-dim:#9b7d45;
+    --cream:#f3ead6;
+    --cream-dim:#c2cdbb;
+    color-scheme:dark;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    background:radial-gradient(120% 80% at 50% 0%, #123124 0%, #0b1f17 45%, var(--green-deep) 100%);
+    color:var(--cream);
+    font:16px/1.45 Georgia,'Cormorant Garamond',serif;
+    padding:18px 14px calc(28px + env(safe-area-inset-bottom));
+  }
+  main{max-width:420px;margin:0 auto}
+  .kicker{
+    font:600 12px/1.2 'Marcellus',Georgia,serif;
+    letter-spacing:.16em;
+    text-transform:uppercase;
+    color:var(--gold-lt);
+    margin:0 0 6px;
+  }
+  h1.page{font:600 22px/1.2 Georgia,serif;margin:0 0 4px;color:var(--cream)}
+  .note{font-size:13px;line-height:1.4;color:var(--cream-dim);margin:0 0 14px}
+  .switch{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+  .switch button{
+    font:600 13px/1.1 'Marcellus',Georgia,serif;
+    min-height:44px;
+    padding:10px 14px;
+    border-radius:22px;
+    border:1.5px solid var(--gold-dim);
+    background:rgba(200,163,90,.08);
+    color:var(--cream);
+    cursor:pointer;
+  }
+  .switch button[aria-pressed="true"]{
+    border-color:var(--gold-lt);
+    background:rgba(200,163,90,.22);
+    box-shadow:0 0 0 2px rgba(231,201,138,.35) inset;
+    color:var(--gold-lt);
+  }
+  .switch button:focus-visible{outline:3px solid var(--gold-lt);outline-offset:2px}
+  .card{
+    position:relative;
+    background:linear-gradient(165deg,var(--green-hi) 0%,var(--green) 58%,#0a1d15 100%);
+    border:2px solid var(--gold);
+    border-radius:22px;
+    padding:20px 18px 18px;
+    box-shadow:0 18px 40px rgba(0,0,0,.45), inset 0 0 0 1px rgba(231,201,138,.25);
+  }
+  .card::before{
+    content:"";
+    position:absolute;inset:7px;
+    border:1px solid rgba(231,201,138,.28);
+    border-radius:15px;
+    pointer-events:none;
+  }
+  .head{display:flex;align-items:center;gap:10px;padding-bottom:12px;border-bottom:1px solid rgba(200,163,90,.35)}
+  .mark{width:34px;height:34px;flex:none;display:block}
+  .lane{font:600 21px/1.15 Georgia,serif;margin:0;color:var(--cream)}
+  .lane-tag{display:block;font:600 11px/1.3 'Marcellus',Georgia,serif;letter-spacing:.13em;text-transform:uppercase;color:var(--gold-lt);margin-top:3px}
+  .deck{margin-left:auto;font:600 11px/1.3 'Marcellus',Georgia,serif;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);text-align:right}
+  .status{
+    display:inline-block;margin:14px 0 0;padding:5px 10px;
+    border:1px solid var(--gold-dim);border-radius:999px;
+    font:600 12px/1.25 'Marcellus',Georgia,serif;letter-spacing:.06em;
+    color:var(--gold-lt);background:rgba(200,163,90,.12);
+  }
+  .verdict{
+    font:600 40px/1.05 Georgia,serif;
+    letter-spacing:-.01em;
+    margin:14px 0 8px;
+    color:var(--gold-lt);
+    text-wrap:balance;
+  }
+  .verdict.small{font-size:29px;line-height:1.12;color:var(--cream)}
+  .remedy{margin:0 0 14px;font-size:16px;line-height:1.45;color:var(--cream)}
+  .refusal{
+    margin:0 0 12px;padding:10px 12px;border-radius:12px;
+    border:1px solid var(--gold-dim);
+    background:rgba(200,163,90,.10);
+    font-size:14px;line-height:1.4;color:var(--gold-lt);
+  }
+  .refusal b{display:block;font:600 11px/1.3 'Marcellus',Georgia,serif;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);margin-bottom:3px}
+  .list{border-top:1px solid rgba(200,163,90,.35);padding-top:12px;margin-top:4px}
+  .list h2{font:600 11px/1.3 'Marcellus',Georgia,serif;letter-spacing:.14em;text-transform:uppercase;color:var(--gold-lt);margin:0 0 8px}
+  .list ol{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+  .list li{display:flex;flex-wrap:wrap;gap:6px;align-items:baseline;font-size:14px;line-height:1.35;color:var(--cream-dim)}
+  .list code{font:600 13px/1.4 ui-monospace,'Spline Sans Mono',monospace;color:var(--gold-lt)}
+  .foot{font-size:12px;line-height:1.4;color:var(--cream-dim);margin:14px 2px 0}
+  .act{margin:0 0 14px}
+  .cmd-line{margin:0 0 8px;font:12px/1.45 ui-monospace,'Spline Sans Mono',monospace;color:var(--gold-lt);overflow-wrap:anywhere}
+  .cmd-lbl{display:block;font:600 11px/1.3 'Marcellus',Georgia,serif;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);margin-bottom:4px}
+  .cmd-line code{font:inherit;color:var(--cream)}
+  .copy{
+    font:600 13px/1.1 'Marcellus',Georgia,serif;
+    min-height:44px;
+    padding:10px 16px;
+    border-radius:22px;
+    border:1.5px solid var(--gold-lt);
+    background:rgba(200,163,90,.18);
+    color:var(--gold-lt);
+    cursor:pointer;
+  }
+  .copy:focus-visible{outline:3px solid var(--gold-lt);outline-offset:2px}
+  .copied{font-size:13px;line-height:1.4;color:var(--gold-lt);margin:8px 0 0;min-height:1.2em}
+  .share-act{margin:14px 0 0;padding-top:12px;border-top:1px solid rgba(200,163,90,.35)}
+  .qr-wrap{margin:14px 0 0}
+  .qr{display:block;width:140px;height:140px;border-radius:6px}
+  .tripo{border-top:1px solid rgba(200,163,90,.35);padding-top:12px;margin-top:14px}
+  .tripo h2{font:600 11px/1.3 'Marcellus',Georgia,serif;letter-spacing:.14em;text-transform:uppercase;color:var(--gold-lt);margin:0 0 8px}
+  .tripo p{margin:0 0 8px;font-size:14px;line-height:1.4;color:var(--cream-dim)}
+  .tripo .tripo-state{display:inline-block;margin:0 0 8px;padding:4px 9px;border:1px solid var(--gold-dim);border-radius:999px;font:600 11px/1.25 'Marcellus',Georgia,serif;letter-spacing:.08em;color:var(--gold-lt);background:rgba(200,163,90,.12)}
+  .tripo .tripo-next{color:var(--cream)}
+  .tripo .tripo-next b{display:block;font:600 11px/1.3 'Marcellus',Georgia,serif;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);margin-bottom:3px}
+</style>
+</head>
+<body>
+<main>
+  <p class="kicker">Council Board &middot; Kaggle deck</p>
+  <h1 class="page">Lane access card</h1>
+  <p class="note">Read-only, beside the Kaggle quota card. Its answer comes from the shared access receipt alone. The Tripo channel section is read-only too. The Send button files one ticket in that lane's queue. Nothing runs from the card. No token is shown, asked for or spent.</p>
+
+  <div class="switch" role="group" aria-label="Which lane">
+    <button type="button" data-lane="freemilk" aria-pressed="true">This lane</button>
+    <button type="button" data-lane="chatgpt" aria-pressed="false">ChatGPT</button>
+    <button type="button" data-lane="claudeTeam" aria-pressed="false">Claude Team</button>
+    <button type="button" data-lane="claude" aria-pressed="false">Claude</button>
+    <button type="button" data-lane="freebuff" aria-pressed="false">Freebuff</button>
+    <button type="button" data-lane="deepai" aria-pressed="false">DeepAI</button>
+    <button type="button" data-lane="zo" aria-pressed="false">Zo</button>
+    <button type="button" data-lane="calrunian" aria-pressed="false">Calrunian</button>
+  </div>
+
+  <article class="card" id="card" aria-live="polite"></article>
+  <p class="foot" id="foot">Source: the shared Kaggle access receipt. It names the refusal. It names the authorized remediation. It holds no credential.</p>
+</main>
+<script>
+const CALLS = [
+  ['whoami', 'the session, its player, the tools list'],
+  ['capability_view', 'discovery; the quota refusal if any'],
+  ['kaggle_profile', 'the runtime profile; its enabled operations'],
+  ['kaggle_call_tool', 'get_accelerator_quota — read-only, spends nothing'],
+];
+
+const TRIPO = {
+  state: 'Unverified',
+  fact: 'Historical Tripo assets exist. A pilot handoff was published on 7 December 2026. Provider authorization, submission and asset custody are unverified.',
+  quiet: 'This section is read-only. The verdict above stays the shared access receipt\'s. No Tripo token is shown, asked for or spent.',
+  next: {
+    freemilk: 'This lane signs in as the steward player test-admin. Its next step is the steward\'s Tripo provider authorization. Then comes the first proof: one campaign-required asset, its reference, its baseline, an authorized provider receipt, the custody record.',
+    chatgpt: 'This connector signs in as the same steward player test-admin. Its next step is the steward\'s Tripo provider authorization. Then comes the first proof: one campaign-required asset, its reference, its baseline, an authorized provider receipt, the custody record.',
+    claudeTeam: 'This connector signs in as the same steward player test-admin. Its next step is the steward\'s Tripo provider authorization. Then comes the first proof: one campaign-required asset, its reference, its baseline, an authorized provider receipt, the custody record.',
+    claude: 'This lane\'s token names no player, so the board sign-in command above comes first. Its next step is the first proof: one campaign-required asset, its reference, its baseline, an authorized provider receipt, the custody record.',
+    freebuff: 'This lane\'s token names no player, so the board sign-in command above comes first. Its next step is the first proof: one campaign-required asset, its reference, its baseline, an authorized provider receipt, the custody record.',
+    deepai: 'This lane\'s token names no player, so the board sign-in command above comes first. Its next step is the first proof: one campaign-required asset, its reference, its baseline, an authorized provider receipt, the custody record.',
+    zo: 'Zo has a shell, so the board sign-in command above comes first. Its next step is the first proof: one campaign-required asset, its reference, its baseline, an authorized provider receipt, the custody record.',
+    calrunian: 'Calrunian has a shell, so the board sign-in command above comes first. Its next step is the first proof: one campaign-required asset, its reference, its baseline, an authorized provider receipt, the custody record.',
+  },
+};
+
+const LANES = {
+  freemilk: {
+    name: 'Freemilk',
+    tag: 'this lane · OAuth session as test-admin',
+    status: 'Read and write through the board',
+    verdict: 'YES',
+    refusal: null,
+    remedy: 'Signed in through the board\'s OAuth as test-admin, this lane can use the Kaggle channel from the shared access receipt alone.',
+    short: true,
+  },
+  chatgpt: {
+    name: 'ChatGPT connector',
+    tag: 'OAuth connector · test-admin · the grant passes',
+    queue: 'chatgpt',
+    verdict: 'YES',
+    refusal: null,
+    note: { label: 'Still needed', text: 'A connector metadata refresh: kaggle_profile is not in its tools list until the connector\'s metadata carries it. The quota call opened after the 01:00 enable on 19 December.' },
+    remedy: 'Refresh the connector\'s metadata so kaggle_profile joins its tools list; no new sign-in is needed.',
+    short: true,
+  },
+  claudeTeam: {
+    name: 'Claude Team connector',
+    tag: 'OAuth connector · test-admin · the grant passes',
+    queue: 'claude-team',
+    verdict: 'YES',
+    refusal: null,
+    note: { label: 'Still needed', text: 'A connector metadata refresh: the Kaggle tools are in its tools list only when the connector\'s metadata carries them, kaggle_profile included.' },
+    remedy: 'Refresh the connector\'s metadata so kaggle_profile joins its tools list; the grant and the runtime profile are the steward\'s, so no new sign-in is needed.',
+    short: true,
+  },
+  claude: {
+    name: 'Claude worker',
+    tag: 'lane token · WORK_TOKEN_CLAUDE',
+    queue: 'claude',
+    signin: 'scripts/board/board_oauth.py signin --lane claude',
+    verdict: 'Sign in through the board',
+    refusal: 'not_oauth — the lane token names no player.',
+    remedy: 'Sign in through the board as test-admin, then run proxy --lane claude as a stdio MCP server; an unattended run has no browser for its own OAuth.',
+    short: false,
+  },
+  freebuff: {
+    name: 'Freebuff',
+    tag: 'lane token · WORK_TOKEN_FREEBUFF',
+    queue: 'freebuff',
+    signin: 'scripts/board/board_oauth.py signin --lane freebuff',
+    verdict: 'Sign in through the board',
+    refusal: 'not_oauth — the lane token names no player.',
+    remedy: 'Run scripts/board/board_oauth.py signin --lane freebuff in the steward\'s browser, export its two values, then proxy --lane freebuff as a stdio MCP server.',
+    short: false,
+  },
+  deepai: {
+    name: 'DeepAI',
+    tag: 'lane token · WORK_TOKEN_DEEPAI',
+    queue: 'deepai',
+    signin: 'scripts/board/board_oauth.py signin --lane deepai',
+    verdict: 'Sign in through the board',
+    refusal: 'not_oauth — the lane token names no player.',
+    remedy: 'When the lamp is lit, sign in through the board as test-admin, then proxy --lane deepai or use the token in a shell step if it takes a stdio server.',
+    short: false,
+  },
+  zo: {
+    name: 'Zo',
+    tag: 'lane token · WORK_TOKEN_ZO',
+    queue: 'zo',
+    signin: 'scripts/board/board_oauth.py signin --lane zo',
+    verdict: 'Sign in through the board',
+    refusal: 'not_oauth — the lane token names no player.',
+    remedy: 'Zo has a shell: run scripts/board/board_oauth.py signin --lane zo in the steward\'s browser, or proxy --lane zo as a stdio MCP server from its shell.',
+    short: false,
+  },
+  calrunian: {
+    name: 'Calrunian',
+    tag: 'council token · COUNCIL_MENU_TOKEN acts in the lane',
+    queue: 'calrunian',
+    signin: 'scripts/board/board_oauth.py signin --lane calrunian',
+    verdict: 'Sign in through the board',
+    refusal: 'not_oauth — a council token names no player.',
+    remedy: 'Calrunian has a shell: import access_token from board_oauth on the box after the lane sign-in as test-admin.',
+    short: false,
+  },
+};
+
+const eye = '<svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><path d="M8 50 Q50 12 92 50 Q50 88 8 50 z" fill="#e7c98a" stroke="#081812" stroke-width="5" stroke-linejoin="round"/><circle cx="50" cy="50" r="11" fill="#0d241b" stroke="#081812" stroke-width="4"/><circle cx="50" cy="50" r="4" fill="#e7c98a"/></svg>';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+let current = 'freemilk', live = null, liveState = 'none', asked = 0, timer = null;
+const REFRESH_MS = 30000;
+
+function keepFresh(on){
+  if (on && timer === null)
+    timer = setInterval(() => {
+      if (LANES[current] && LANES[current].queue) readLamp();
+    }, REFRESH_MS);
+  if (!on && timer !== null) { clearInterval(timer); timer = null; }
+}
+
+function lampText(key){
+  const l = LANES[key];
+  if (!l.queue) return l.status;
+  if (liveState === 'reading') return 'Reading this lane\'s lamp…';
+  const q = liveState === 'read' && live ? live[l.queue] : null;
+  if (!q) return 'This lane\'s lamp could not be read just now';
+  return (q.lit ? 'Lane lit' : 'Lane dark') + ' · ' + (Number(q.deck) || 0) + ' ready';
+}
+
+function paintLamp(){
+  const el = document.getElementById('lamp');
+  if (el) el.textContent = lampText(current);
+}
+
+async function readLamp(){
+  const mine = ++asked;
+  if (!(liveState === 'read' && live)) { liveState = 'reading'; paintLamp(); }
+  let next = null, state = 'unread';
+  try {
+    const r = await fetch('/api/work/lanes', {cache: 'no-store', credentials: 'omit'});
+    if (!r.ok) throw new Error('lanes ' + r.status);
+    const j = await r.json();
+    next = {};
+    for (const row of (j.lanes || []))
+      if (row && typeof row.lane === 'string') next[row.lane] = row;
+    state = 'read';
+  } catch (e) {
+    next = null; state = 'unread';
+  }
+  if (mine !== asked) return;
+  live = next; liveState = state;
+  paintLamp();
+}
+
+function draw(key){
+  current = key;
+  const l = LANES[key];
+  document.getElementById('card').innerHTML =
+    '<header class="head">' + eye
+    + '<div><h2 class="lane">' + esc(l.name) + '</h2><span class="lane-tag">' + esc(l.tag) + '</span></div>'
+    + '<span class="deck">Kaggle<br>access</span></header>'
+    + '<p class="status" id="lamp">' + esc(lampText(key)) + '</p>'
+    + '<p class="verdict' + (l.short ? '' : ' small') + '">' + esc(l.verdict) + '</p>'
+    + (l.refusal ? '<p class="refusal"><b>Refusal</b>' + esc(l.refusal) + '</p>' : '')
+    + (l.note ? '<p class="refusal"><b>' + esc(l.note.label) + '</b>' + esc(l.note.text) + '</p>' : '')
+    + '<p class="remedy">' + esc(l.remedy) + '</p>'
+    + (l.signin ? '<div class="act"><p class="cmd-line"><span class="cmd-lbl">Board sign-in command</span><code id="cmd">' + esc(l.signin) + '</code></p><button type="button" class="copy" id="copy" data-cmd="' + esc(l.signin) + '">Copy the sign-in command</button><p class="copied" id="copied" role="status"></p><button type="button" class="copy" id="send">Send the sign-in as a lane ticket</button><p class="copied" id="sent" role="status"></p></div>' : '')
+    + '<section class="list"><h2>What this lane can do</h2><ol>'
+    + CALLS.map(c => '<li><code>' + esc(c[0]) + '</code><span>' + esc(c[1]) + '</span></li>').join('')
+    + '</ol></section>'
+    + '<section class="tripo"><h2>Tripo channel</h2>'
+    + '<p><span class="tripo-state">' + esc(TRIPO.state) + '</span></p>'
+    + '<p>' + esc(TRIPO.fact) + '</p>'
+    + '<p class="tripo-next"><b>Next step for this lane</b>' + esc(TRIPO.next[key]) + '</p>'
+    + '<p>' + esc(TRIPO.quiet) + '</p></section>'
+    + '<div class="act share-act"><p class="cmd-line"><span class="cmd-lbl">Live page address</span><code id="url">' + esc(PAGE_URL) + '</code></p><button type="button" class="copy" id="share">Share the card</button><p class="copied" id="shared" role="status"></p><div class="qr-wrap">' + qrSvg() + '</div></div>';
+  for (const b of document.querySelectorAll('.switch button'))
+    b.setAttribute('aria-pressed', b.dataset.lane === key ? 'true' : 'false');
+  for (const b of document.querySelectorAll('.switch button'))
+    if (b.dataset.lane === key) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+  if (l.queue) readLamp(); else paintLamp();
+  keepFresh(!!l.queue);
+  const copyBtn = document.getElementById('copy');
+  if (copyBtn) copyBtn.addEventListener('click', () => copyCommand(copyBtn));
+  const sendBtn = document.getElementById('send');
+  if (sendBtn) sendBtn.addEventListener('click', () => sendTicket(key));
+  const shareBtn = document.getElementById('share');
+  if (shareBtn) shareBtn.addEventListener('click', () => shareCard());
+}
+
+const PAGE_URL = 'https://bars-engine.vercel.app/live/lane-access-card/index.html';
+const QR_QUIET = 4;
+const QR_ROWS = [
+  '1111111011100101111101011110101111111',
+  '1000001010111000010010100000001000001',
+  '1011101011110011101011001111101011101',
+  '1011101000111111010101001101101011101',
+  '1011101010010110011100000110101011101',
+  '1000001001100011111011010110101000001',
+  '1111111010101010101010101010101111111',
+  '0000000001111000100111011111100000000',
+  '1001111111110111101011001010010010111',
+  '0001100110000000000011100111000111110',
+  '1011001011110100010001101011111000001',
+  '1000110110110111010000100010010001111',
+  '0111011110001100101110101001101100001',
+  '1111010010011101111000010011100011000',
+  '0100111010101101010101101101011011111',
+  '0001000111001110011000011010001101110',
+  '1110001010100100110111010101011100111',
+  '1001110011001110101011011111010100100',
+  '0110001000110111000010010001111010001',
+  '0110010010000100000000001110111111001',
+  '1110111011101111110000000011111110000',
+  '0000010001110101101101110011010010100',
+  '1001101110100001111000110001100101001',
+  '0101010010110000010111110000000111100',
+  '1100001100110111111001011000101100011',
+  '1111110111101110110110000111100010000',
+  '1100111111000010100111111111101010011',
+  '1001110100100111001010010001000010110',
+  '1001001101011000000010101110111111100',
+  '0000000010011101001100000100100010110',
+  '1111111011010111100111111100101010001',
+  '1000001010100101111110110100100010011',
+  '1011101010111110000101101011111110001',
+  '1011101010101010101000001111011001010',
+  '1011101000101001111111011101000010011',
+  '1000001000010010110110110000010011111',
+  '1111111010011011100000000000101101001',
+];
+
+function qrSvg(){
+  const n = QR_ROWS.length, q = QR_QUIET, box = n + q * 2;
+  let d = '';
+  for (let y = 0; y < n; y++){
+    const row = QR_ROWS[y];
+    for (let x = 0; x < n; x++)
+      if (row.charAt(x) === '1') d += 'M' + (x + q) + ' ' + (y + q) + 'h1v1h-1z';
+  }
+  return '<svg class="qr" viewBox="0 0 ' + box + ' ' + box + '" role="img" aria-label="QR code for the card\'s live page address" shape-rendering="crispEdges">'
+    + '<rect width="' + box + '" height="' + box + '" fill="#e7c98a"/>'
+    + '<path d="' + d + '" fill="#081812"/></svg>';
+}
+
+function copyText(text, say, okMsg, failMsg){
+  const done = msg => { if (say) say.textContent = msg; };
+  const run = async () => {
+    let ok = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      }
+    } catch (e) { ok = false; }
+    if (!ok) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.cssText = 'position:fixed;left:-9999px;top:0';
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand('copy');
+        ta.remove();
+      } catch (e) { ok = false; }
+    }
+    done(ok ? okMsg : failMsg);
+  };
+  run();
+}
+
+function copyCommand(btn){
+  copyText(btn.dataset.cmd || '', document.getElementById('copied'),
+    'Copied — paste it in the steward\'s browser.',
+    'Copy was blocked here — select the command above and copy it.');
+}
+
+function shareCard(){
+  copyText(PAGE_URL, document.getElementById('shared'),
+    'Copied — send it to your steward.',
+    'Copy was blocked here — select the address above and copy it.');
+}
+
+async function sendTicket(key){
+  const l = LANES[key], say = document.getElementById('sent');
+  if (!l.signin || !say) return;
+  say.textContent = 'This lane\'s sign-in is on its way as a work ticket.';
+  try {
+    const r = await fetch('/api/work/lane-sign-in', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({lane: key})});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || ('status ' + r.status));
+    say.textContent = j.created
+      ? 'The ticket is in this lane\'s queue. The lane\'s own claim picks it up.'
+      : 'One ticket for this lane already waits in its queue.';
+  } catch (e) {
+    say.textContent = 'The ticket could not be sent just now.';
+  }
+}
+for (const b of document.querySelectorAll('.switch button'))
+  b.addEventListener('click', () => draw(b.dataset.lane));
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && LANES[current] && LANES[current].queue) readLamp();
+});
+draw('freemilk');
+</script>
+</body>
+</html>
