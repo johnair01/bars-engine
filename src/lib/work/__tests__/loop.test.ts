@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-import { describe, expect, it } from 'vitest'
+import { PrismaClient } from '@prisma/client'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { advanceLoopWork, beginLoopWork, finishLoopWork, laneSlotState, LOOP_LEASE_MS, recordLoopWork, releaseLoopWork, type LoopDeps, type LoopWho } from '../loop'
+import { returnLapsed } from '../queue'
 import { laneSlotPolicy } from '../lanes'
 import { LOOP_TOOLS } from '@/lib/mcp/loop-tools'
 
@@ -17,9 +19,14 @@ function fakeLoopDb(tickets: Row[], lanes: Row[] = []) {
         : v
   const pick = (row: Row, where: Row) => Object.entries(where).every(([k, v]) => row[k] === v)
   const conditions = (row: Row, where: Row) => Object.entries(where).every(([k, v]) => {
-    if (k === 'leaseUntil' && v && typeof v === 'object') return row.leaseUntil instanceof Date && row.leaseUntil > v.gt
     if (k === 'sessionId' && v && typeof v === 'object' && Array.isArray(v.in)) return v.in.includes(row.sessionId)
     if (k === 'state' && v && typeof v === 'object' && Array.isArray(v.in)) return v.in.includes(row.state)
+    if (v && typeof v === 'object' && !Array.isArray(v) && !(v instanceof Date)) {
+      if ('gt' in v) return row[k] instanceof Date && row[k] > v.gt
+      if ('gte' in v) return row[k] instanceof Date && row[k] >= v.gte
+      if ('lt' in v) return row[k] instanceof Date && row[k] < v.lt
+      if ('lte' in v) return row[k] instanceof Date && row[k] <= v.lte
+    }
     if (v === null) return row[k] == null
     return row[k] === v
   })
@@ -61,12 +68,22 @@ function fakeLoopDb(tickets: Row[], lanes: Row[] = []) {
       findMany: async ({ where }: Row) => sessions.filter(s => conditions(s, where ?? {})),
       count: async ({ where }: Row) => sessions.filter(s => conditions(s, where)).length,
       update: async ({ where, data }: Row) => { const row = sessions.find(s => s.id === where.id)!; Object.assign(row, copy(data)); return row },
+      updateMany: async ({ where, data }: Row) => {
+        const hit = sessions.filter(s => conditions(s, where))
+        hit.forEach(s => Object.assign(s, copy(data)))
+        return { count: hit.length }
+      },
     },
     workLoopClaim: {
       create: async ({ data }: Row) => { const row = { status: 'active', endedAt: null, endReason: null, ...copy(data) }; claims.push(row); return row },
       findUnique: async ({ where }: Row) => claims.find(c => c.id === where.id) ?? null,
       findMany: async ({ where }: Row) => claims.filter(c => conditions(c, where)),
       update: async ({ where, data }: Row) => { const row = claims.find(c => c.id === where.id)!; Object.assign(row, copy(data)); return row },
+      updateMany: async ({ where, data }: Row) => {
+        const hit = claims.filter(c => conditions(c, where))
+        hit.forEach(c => Object.assign(c, copy(data)))
+        return { count: hit.length }
+      },
     },
     workLoopMove: {
       create: async ({ data }: Row) => {
@@ -74,8 +91,13 @@ function fakeLoopDb(tickets: Row[], lanes: Row[] = []) {
         const row = { id: data.id ?? `m${sequence}`, status: 'open', exemption: null, summary: null, evidence: null, openedAt: NOW, closedAt: null, ...copy(data) }
         moves.push(row); return row
       },
-      findMany: async ({ where }: Row) => moves.filter(m => pick(m, where)).sort((a, b) => a.ordinal - b.ordinal),
+      findMany: async ({ where }: Row) => moves.filter(m => conditions(m, where)).sort((a, b) => a.ordinal - b.ordinal),
       update: async ({ where, data }: Row) => { const row = moves.find(m => m.id === where.id)!; Object.assign(row, copy(data)); return row },
+      updateMany: async ({ where, data }: Row) => {
+        const hit = moves.filter(m => conditions(m, where))
+        hit.forEach(m => Object.assign(m, copy(data)))
+        return { count: hit.length }
+      },
     },
     workLoopReceipt: {
       create: async ({ data }: Row) => { const row = { createdAt: NOW, ...copy(data) }; receipts.push(row); return row },
@@ -412,6 +434,26 @@ describe('lane slots', () => {
     expect(claims.filter(c => c.status === 'active' && c.leaseUntil > later).length).toBe(0)
     expect(await beginLoopWork(db, { ticketId: 't3', who: FB_WHO, now: later, env }, deps)).toMatchObject({ ok: true, nextStage: 'wakeUp' })
   })
+
+  it('reconciles a lapsed active claim before a fresh Wake Up and keeps the old move and receipts', async () => {
+    const { db, deps, tickets, sessions, claims, moves, receipts } = fakeLoopDb([fbTicket('t1')])
+    const first = await beginLoopWork(db, { ticketId: 't1', who: FB_WHO, by: 'chat-1', now: NOW, env: {} }, deps)
+    if (!first.ok) throw new Error(first.error)
+    const later = new Date(NOW.getTime() + LOOP_LEASE_MS + 1000)
+    claims[0].leaseUntil = new Date(NOW.getTime() - 1000)
+    sessions[0].leaseUntil = new Date(NOW.getTime() - 1000)
+    Object.assign(tickets[0], { state: 'ready', claimedBy: null, leaseUntil: null })
+    const second = await beginLoopWork(db, { ticketId: 't1', who: FB_WHO, by: 'chat-2', now: later, env: {} }, deps)
+    expect(second).toMatchObject({ ok: true, nextStage: 'wakeUp', claim: { fencingToken: 2 } })
+    if (!second.ok) return
+    expect(claims.find(c => c.id === first.claim.id)).toMatchObject({ status: 'expired', endReason: 'lease-expired' })
+    expect(sessions.find(s => s.id === first.sessionKey.split('.')[0])).toMatchObject({ endReason: 'lease-expired' })
+    expect(moves.find(m => m.claimId === first.claim.id)).toMatchObject({ status: 'expired' })
+    expect(moves.find(m => m.claimId === second.claim.id)).toMatchObject({ move: 'wakeUp', status: 'open' })
+    expect(receipts.some(r => r.id === first.receipt.id && r.kind === 'begin')).toBe(true)
+    expect(receipts.filter(r => r.kind === 'reconcile')).toHaveLength(1)
+    expect(claims.filter(c => c.status === 'active')).toHaveLength(1)
+  })
 })
 
 describe('work loop atomicity and invariants', () => {
@@ -477,6 +519,207 @@ describe('work loop atomicity and invariants', () => {
     const retry = await finishLoopWork(db, { ...fence, summary: 'Shipped.', evidence: { url: 'https://example.com/pr/1' }, now: NOW }, deps)
     expect(retry).toMatchObject({ ok: true, alreadyDone: true, receipt: { id: first.receipt.id }, ticket: { id: 't1', state: 'done' } })
     expect(tickets[0].state).toBe('done')
+  })
+})
+
+const PG_TEST_URL = process.env.WORK_LOOP_TEST_DATABASE_URL
+const PG_TICKETS_DDL = `
+CREATE TABLE "work_tickets" (
+  "id" TEXT NOT NULL,
+  "source_key" TEXT NOT NULL,
+  "title" TEXT NOT NULL,
+  "brief" TEXT NOT NULL,
+  "basis" JSONB NOT NULL,
+  "lanes" TEXT[],
+  "lane" TEXT NOT NULL,
+  "state" TEXT NOT NULL DEFAULT 'ready',
+  "claimed_by" TEXT,
+  "lease_until" TIMESTAMP(3),
+  "attempts" INTEGER NOT NULL DEFAULT 0,
+  "result" TEXT,
+  "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updated_at" TIMESTAMP(3) NOT NULL,
+  "done_at" TIMESTAMP(3),
+  CONSTRAINT "work_tickets_pkey" PRIMARY KEY ("id")
+);
+CREATE UNIQUE INDEX "work_tickets_source_key_key" ON "work_tickets"("source_key");
+CREATE INDEX "work_tickets_lane_state_created_at_idx" ON "work_tickets"("lane", "state", "created_at");
+CREATE TABLE "work_lanes" (
+  "lane" TEXT NOT NULL,
+  "dry" BOOLEAN NOT NULL DEFAULT false,
+  "dry_until" TIMESTAMP(3),
+  "note" TEXT,
+  "updated_at" TIMESTAMP(3) NOT NULL,
+  CONSTRAINT "work_lanes_pkey" PRIMARY KEY ("lane")
+);
+`
+
+async function runPgSql(db: PrismaClient, sql: string) {
+  const cleaned = sql.replace(/^\s*--.*$/gm, '')
+  for (const part of cleaned.split(';')) {
+    const statement = part.trim()
+    if (statement) await db.$executeRawUnsafe(statement)
+  }
+}
+
+describe.skipIf(!PG_TEST_URL)('work loop expired-claim recovery on real PostgreSQL', () => {
+  let db: PrismaClient
+  let db2: PrismaClient
+  const T0 = new Date('2026-12-20T12:00:00Z')
+  const LATER = new Date(T0.getTime() + LOOP_LEASE_MS + 60 * 1000)
+
+  beforeAll(async () => {
+    db = new PrismaClient({ datasources: { db: { url: PG_TEST_URL } } })
+    db2 = new PrismaClient({ datasources: { db: { url: PG_TEST_URL } } })
+    await db.$connect()
+    await db2.$connect()
+    await db.$executeRawUnsafe('DROP TABLE IF EXISTS "work_loop_receipts", "work_loop_moves", "work_loop_claims", "work_loop_sessions", "work_tickets", "work_lanes" CASCADE')
+    await runPgSql(db, readFileSync('prisma/migrations/20261218120000_work_loop/migration.sql', 'utf8'))
+    await runPgSql(db, PG_TICKETS_DDL)
+  })
+
+  afterAll(async () => {
+    await db2?.$disconnect()
+    await db?.$disconnect()
+  })
+
+  beforeEach(async () => {
+    await db.$executeRawUnsafe('TRUNCATE TABLE "work_loop_receipts", "work_loop_moves", "work_loop_claims", "work_loop_sessions", "work_tickets", "work_lanes"')
+  })
+
+  const seedTicket = (id: string) => db.workTicket.create({
+    data: {
+      id, sourceKey: `pg/${id}`, title: `Ticket ${id}`, brief: 'Do the work.', basis: fullContract as never,
+      lanes: ['freebuff'], lane: 'freebuff', state: 'ready', attempts: 0, result: null,
+    },
+  })
+
+  it('installs real partial unique indexes, then reconciles an expired claim for a ready ticket into a new Wake Up and fence', async () => {
+    const indexes = await db.$queryRawUnsafe<{ indexname: string; indexdef: string }[]>(
+      `SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'work_loop_claims' AND indexname IN ('work_loop_claims_one_active_per_session_idx', 'work_loop_claims_one_active_per_ticket_idx') ORDER BY indexname`,
+    )
+    expect(indexes).toHaveLength(2)
+    expect(indexes.every(i => i.indexdef.includes("WHERE (status = 'active'::text)"))).toBe(true)
+
+    await seedTicket('pg-expired')
+    const first = await beginLoopWork(db, { ticketId: 'pg-expired', who: FB_WHO, by: 'pg-chat-1', now: T0, env: {} })
+    if (!first.ok) throw new Error(first.error)
+    const firstSessionId = first.sessionKey.split('.')[0]
+    expect(first.claim.fencingToken).toBe(1)
+    expect(first.moves.map(m => [m.move, m.status])).toEqual([['wakeUp', 'open']])
+
+    await expect(db.workLoopClaim.create({
+      data: {
+        id: 'duplicate-active', ticketId: 'pg-expired', sessionId: firstSessionId, playerId: 'chat-dup', actor: 'dup',
+        lane: 'freebuff', claimant: 'freebuff:dup', fencingToken: 1, status: 'active', leaseUntil: new Date(LATER.getTime() + 60_000),
+      },
+    })).rejects.toMatchObject({ code: 'P2002' })
+
+    const staleResume = await beginLoopWork(db, { sessionKey: first.sessionKey, who: FB_WHO, now: LATER, env: {} })
+    expect(staleResume).toMatchObject({ ok: false, status: 409, code: 'claim-ended' })
+    const staleRelease = await releaseLoopWork(db, {
+      sessionKey: first.sessionKey, claimId: first.claim.id, fencingToken: 1, who: FB_WHO, now: LATER,
+    })
+    expect(staleRelease).toMatchObject({ ok: false, status: 409, code: 'claim-expired' })
+    expect(await db.workLoopClaim.findUnique({ where: { id: first.claim.id } })).toMatchObject({ status: 'active' })
+    expect(await db.workLoopSession.findUnique({ where: { id: firstSessionId } })).toMatchObject({ endedAt: null })
+
+    expect(await returnLapsed(db, LATER)).toBe(1)
+    const second = await beginLoopWork(db, { ticketId: 'pg-expired', who: FB_WHO, by: 'pg-chat-2', now: LATER, env: {} })
+    if (!second.ok) throw new Error(second.error)
+    expect(second.claim.fencingToken).toBe(2)
+    expect(second.claim.id).not.toBe(first.claim.id)
+    expect(second.nextStage).toBe('wakeUp')
+    expect(second.moves.map(m => [m.move, m.status])).toEqual([['wakeUp', 'open']])
+
+    expect(await db.workLoopClaim.findUnique({ where: { id: first.claim.id } })).toMatchObject({
+      status: 'expired', endReason: 'lease-expired', fencingToken: 1,
+    })
+    expect(await db.workLoopSession.findUnique({ where: { id: firstSessionId } })).toMatchObject({
+      endReason: 'lease-expired', leaseUntil: null,
+    })
+    expect(await db.workLoopMove.findFirst({ where: { claimId: first.claim.id } })).toMatchObject({ move: 'wakeUp', status: 'expired' })
+    expect(await db.workLoopMove.findFirst({ where: { claimId: second.claim.id } })).toMatchObject({ move: 'wakeUp', status: 'open' })
+    expect(await db.workLoopReceipt.findUnique({ where: { id: first.receipt.id } })).toMatchObject({ kind: 'begin', claimId: first.claim.id })
+    const receipts = await db.workLoopReceipt.findMany({ where: { ticketId: 'pg-expired' } })
+    expect(receipts.filter(r => r.kind === 'reconcile')).toHaveLength(1)
+    expect(receipts.filter(r => r.kind === 'begin')).toHaveLength(2)
+    expect(await db.workLoopClaim.count({ where: { ticketId: 'pg-expired', status: 'active' } })).toBe(1)
+
+    const renewedAt = new Date(LATER.getTime() + 10 * 60 * 1000)
+    const renewed = await beginLoopWork(db, { sessionKey: second.sessionKey, who: FB_WHO, now: renewedAt, env: {} })
+    expect(renewed).toMatchObject({ ok: true, claim: { id: second.claim.id, fencingToken: 2 } })
+    if (!renewed.ok) return
+    expect(new Date(renewed.claim.leaseUntil).getTime()).toBe(renewedAt.getTime() + LOOP_LEASE_MS)
+    expect(await beginLoopWork(db, { ticketId: 'pg-expired', who: FB_WHO, now: renewedAt, env: {} }))
+      .toMatchObject({ ok: false, status: 409, code: 'ticket-not-ready' })
+    expect(await beginLoopWork(db, { sessionKey: first.sessionKey, who: FB_WHO, now: renewedAt, env: {} }))
+      .toMatchObject({ ok: false, status: 409, code: 'session-ended' })
+    expect(await db.workLoopClaim.count({ where: { ticketId: 'pg-expired', status: 'active' } })).toBe(1)
+  })
+
+  it('serializes concurrent fresh claims after expiry so one new active claim and one reconcile receipt win', async () => {
+    await seedTicket('pg-race')
+    const first = await beginLoopWork(db, { ticketId: 'pg-race', who: FB_WHO, by: 'pg-race-0', now: T0, env: {} })
+    if (!first.ok) throw new Error(first.error)
+    await returnLapsed(db, LATER)
+    const [a, b] = await Promise.all([
+      beginLoopWork(db, { ticketId: 'pg-race', who: FB_WHO, by: 'pg-race-1', now: LATER, env: {} }),
+      beginLoopWork(db2, { ticketId: 'pg-race', who: FB_WHO, by: 'pg-race-2', now: LATER, env: {} }),
+    ])
+    const winners = [a, b].filter(r => r.ok)
+    expect(winners).toHaveLength(1)
+    const loser = [a, b].find(r => !r.ok)
+    expect(loser).toMatchObject({ ok: false, status: 409 })
+    expect(await db.workLoopClaim.count({ where: { ticketId: 'pg-race', status: 'active' } })).toBe(1)
+    expect(await db.workLoopClaim.count({ where: { ticketId: 'pg-race', status: 'expired' } })).toBe(1)
+    const receipts = await db.workLoopReceipt.findMany({ where: { ticketId: 'pg-race' } })
+    expect(receipts.filter(r => r.kind === 'reconcile')).toHaveLength(1)
+    expect(receipts.filter(r => r.kind === 'begin')).toHaveLength(2)
+    expect(await db.workLoopMove.count({ where: { ticketId: 'pg-race', status: 'open' } })).toBe(1)
+    if (!first.ok) return
+    expect(await beginLoopWork(db, { sessionKey: first.sessionKey, who: FB_WHO, now: LATER, env: {} }))
+      .toMatchObject({ ok: false, status: 409, code: 'session-ended' })
+  })
+
+  it('renews only before expiry, keeps stale refusal mutation-free, and makes release idempotent', async () => {
+    await seedTicket('pg-renew')
+    const begun = await beginLoopWork(db, { ticketId: 'pg-renew', who: FB_WHO, by: 'pg-renew-chat', now: T0, env: {} })
+    if (!begun.ok) throw new Error(begun.error)
+    const plus20 = new Date(T0.getTime() + 20 * 60 * 1000)
+    const renewed = await beginLoopWork(db, { sessionKey: begun.sessionKey, who: FB_WHO, now: plus20, env: {} })
+    expect(renewed).toMatchObject({ ok: true, claim: { id: begun.claim.id, fencingToken: 1 } })
+    if (!renewed.ok) return
+    expect(new Date(renewed.claim.leaseUntil).getTime()).toBe(plus20.getTime() + LOOP_LEASE_MS)
+    const plus35 = new Date(T0.getTime() + 35 * 60 * 1000)
+    const stillLive = await beginLoopWork(db, { sessionKey: begun.sessionKey, who: FB_WHO, now: plus35, env: {} })
+    expect(stillLive).toMatchObject({ ok: true, claim: { id: begun.claim.id, fencingToken: 1 } })
+    const plus66 = new Date(T0.getTime() + 66 * 60 * 1000)
+    expect(await beginLoopWork(db, { sessionKey: begun.sessionKey, who: FB_WHO, now: plus66, env: {} }))
+      .toMatchObject({ ok: false, status: 409, code: 'claim-ended' })
+    expect(await releaseLoopWork(db, {
+      sessionKey: begun.sessionKey, claimId: begun.claim.id, fencingToken: 1, reason: 'too late', who: FB_WHO, now: plus66,
+    })).toMatchObject({ ok: false, status: 409, code: 'claim-expired' })
+    expect(await db.workLoopClaim.findUnique({ where: { id: begun.claim.id } })).toMatchObject({ status: 'active' })
+    expect(await db.workLoopSession.findUnique({ where: { id: begun.sessionKey.split('.')[0] } })).toMatchObject({ endedAt: null })
+    expect(await db.workTicket.findUnique({ where: { id: 'pg-renew' } })).toMatchObject({ state: 'claimed', claimedBy: `freebuff:${begun.session.playerId}` })
+
+    await seedTicket('pg-release')
+    const fresh = await beginLoopWork(db, { ticketId: 'pg-release', who: FB_WHO, by: 'pg-release-chat', now: T0, env: {} })
+    if (!fresh.ok) throw new Error(fresh.error)
+    const plus5 = new Date(T0.getTime() + 5 * 60 * 1000)
+    const released = await releaseLoopWork(db, {
+      sessionKey: fresh.sessionKey, claimId: fresh.claim.id, fencingToken: 1, reason: 'hand back', who: FB_WHO, now: plus5,
+    })
+    if (!released.ok) throw new Error(released.error)
+    const again = await releaseLoopWork(db, {
+      sessionKey: fresh.sessionKey, claimId: fresh.claim.id, fencingToken: 1, reason: 'hand back', who: FB_WHO, now: plus5,
+    })
+    expect(again).toMatchObject({ ok: true, alreadyDone: true, receipt: { id: released.receipt.id } })
+    expect(await db.workLoopReceipt.findUnique({ where: { id: released.receipt.id } })).toMatchObject({ kind: 'release' })
+    const plus6 = new Date(T0.getTime() + 6 * 60 * 1000)
+    const reclaimed = await beginLoopWork(db, { ticketId: 'pg-release', who: FB_WHO, by: 'pg-release-chat-2', now: plus6, env: {} })
+    expect(reclaimed).toMatchObject({ ok: true, nextStage: 'wakeUp', claim: { fencingToken: 2 } })
   })
 })
 
