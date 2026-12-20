@@ -22,7 +22,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto'
 import type { Prisma, PrismaClient } from '@prisma/client'
-import { CAP_LIVE_MS, CHATGPT_LANE, CLAUDE_TEAM_LANE, LANES, LANE_WORKERS, isInteractiveLane, isLane, leaseMs,
+import { CAP_LIVE_MS, CHATGPT_LANE, CLAUDE_TEAM_LANE, LANES, LANE_WORKERS, isAttendedLane, isInteractiveLane, isLane, leaseMs,
   type InteractiveLane } from './lanes'
 import { claimTicket, HEARTBEAT_LANES, laneState, moveTicket, MAX_ATTEMPTS } from './queue'
 import { contractGaps, contractOf, type TicketContract } from './contract'
@@ -590,7 +590,7 @@ export async function inheritChatgptContext(db: Db, input: { lane?: InteractiveL
 
 export interface AvailabilityLane {
   lane: string
-  kind: 'interactive' | 'unattended'
+  kind: 'interactive' | 'unattended' | 'attended'
   available: boolean
   lit: boolean
   deck: number
@@ -623,20 +623,24 @@ export async function laneAvailability(db: Db, now = new Date()): Promise<{ at: 
     lanes: states.map(l => {
       const liveClaims = liveBy.get(l.lane) ?? 0
       const interactive = isInteractiveLane(l.lane)
+      const attended = isAttendedLane(l.lane)
       return {
         lane: l.lane,
-        kind: interactive ? 'interactive' : 'unattended',
-        available: l.lit && liveClaims < LANE_WORKERS,
-        lit: l.lit, deck: l.deck, claimed: l.held, liveClaims,
+        kind: attended ? 'attended' : interactive ? 'interactive' : 'unattended',
+        available: (attended || l.lit) && liveClaims < LANE_WORKERS,
+        lit: attended ? true : l.lit, deck: l.deck, claimed: l.held, liveClaims,
         // The same heartbeat worker_health reads, so the two tools agree (2026-12-12: one said every lane lit, the other no heartbeat).
-        lastBeatAt: l.beatAt, needsHeartbeat: HEARTBEAT_LANES.includes(l.lane),
+        // An attended lane has no always-on worker to beat, so it needs no heartbeat and is always open.
+        lastBeatAt: l.beatAt, needsHeartbeat: !attended && HEARTBEAT_LANES.includes(l.lane),
         maxWorkers: LANE_WORKERS, leaseMs: leaseMs(l.lane),
         requiresOwnIdentity: interactive,
-        note: interactive
-          ? `Interactive, pull-only: only an allowlisted OAuth principal claims here (${LANE_SPECS[l.lane as InteractiveLane].toolPrefix}claim), and only while the lane is lit. A closed session is not a running worker.`
-          : HEARTBEAT_LANES.includes(l.lane) && !l.lit
-            ? 'Unattended lane with no worker heartbeat in 45 minutes: its lamp reads out and nothing is routed or steered here.'
-            : 'Unattended lane: its workers pull and heartbeat.',
+        note: attended
+          ? 'Attended pull lane: a signed-in chat or operator session starts its work through work_begin. It is always open and needs no heartbeat; capacity is its flexible ticket slots (four floor, grown by live chats).'
+          : interactive
+            ? `Interactive, pull-only: only an allowlisted OAuth principal claims here (${LANE_SPECS[l.lane as InteractiveLane].toolPrefix}claim), and only while the lane is lit. A closed session is not a running worker.`
+            : HEARTBEAT_LANES.includes(l.lane) && !l.lit
+              ? 'Unattended lane with no worker heartbeat in 45 minutes: its lamp reads out and nothing is routed or steered here.'
+              : 'Unattended lane: its workers pull and heartbeat.',
       }
     }),
   }
