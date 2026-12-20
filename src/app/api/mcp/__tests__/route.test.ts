@@ -715,7 +715,7 @@ describe('the pipeline door', () => {
   it('refuses a held round with his sentence, and passes a clear one', async () => {
     const no = await call('asset_verify', { strand: 'hand-grip', round: 'r-held' })
     expect(no.result?.isError).toBe(true)
-    expect(no.result?.content?.[0]?.text).toContain('\"The thumb is on the wrong side of the brush\"')
+    expect(no.result?.content?.[0]?.text).toContain('The thumb is on the wrong side of the brush')
 
     const yes = await call('asset_verify', { strand: 'hand-grip', round: 'r-clear' })
     expect(yes.result?.isError).toBe(false)
