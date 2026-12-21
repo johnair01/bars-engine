@@ -3,6 +3,7 @@ import type { Prisma, PrismaClient } from '@prisma/client'
 import { contractGaps, contractOf, laneTakes, type TicketContract } from './contract'
 import { isAttendedLane, isInteractiveLane, isLane, laneKind, lanePullRefusal, laneSlotPolicy, type LaneKind } from './lanes'
 import { laneGrant } from './chatgpt-lane'
+import { reconcileClaimContext, type ReconciledContext } from '@/lib/board/context-reconcile-db'
 import { claimTicket, dryLanes, moveTicket } from './queue'
 import {
   cleanExemptions, cleanSkips, closeEvidence, closeResult, exemptionsOf, hashSessionSecret, LOOP_MOVES, loopMove,
@@ -125,11 +126,31 @@ type ReceiptRow = {
   summary: string | null; evidence: unknown; idempotencyKey: string | null; payloadHash: string | null; createdAt: Date
 }
 
-function campaignOf(ticket: { basis: unknown }): { campaign: string | null; quest: string | null } {
-  const b = (ticket.basis && typeof ticket.basis === 'object' ? ticket.basis : {}) as Record<string, unknown>
-  return {
-    campaign: typeof b.campaign === 'string' && b.campaign.trim() ? b.campaign.trim() : null,
-    quest: typeof b.quest === 'string' && b.quest.trim() ? b.quest.trim() : null,
+type BeginAnswer = ReturnType<typeof view> & { sessionKey: string; receipt: { id: string }; slots: LaneSlotState }
+type AdvanceAnswer = ReturnType<typeof view> & { receipt: { id: string }; steps: StageStep[] }
+
+/** What the claim's surroundings are: the reconciled answer, or why it could not be read. Never a bare null. */
+export type LoopContext = { player: string; campaign: string | null; quest: string | null }
+  & ({ status: 'reconciled' } & Omit<ReconciledContext, 'campaign' | 'quest'> | { status: 'unavailable'; reason: string })
+
+/**
+ * Put the graph's answer on a claim that was just begun, resumed or advanced (ticket cmxmh95f600mz1lobqt9q9mmy). It runs
+ * after the claim's transaction, so a failed read leaves the claim standing and says `unavailable` instead of undoing it;
+ * the next resume tries again.
+ */
+async function withContext<T extends ReturnType<typeof view>>(db: Db, r: LoopResult<T>, tool: string, now: Date): Promise<LoopResult<T>> {
+  if (!r.ok) return r
+  try {
+    const [ticket, claim] = await Promise.all([
+      db.workTicket.findUnique({ where: { id: r.ticket.id }, select: { id: true, basis: true, brief: true, state: true } }),
+      db.workLoopClaim.findUnique({ where: { id: r.claim.id }, select: { sessionId: true } }),
+    ])
+    if (!ticket || !claim) throw new Error('the claim or its ticket is gone')
+    const c = await reconcileClaimContext(db, { ticket, claimId: r.claim.id, sessionId: claim.sessionId, tool, now })
+    return { ...r, context: { status: 'reconciled' as const, player: r.context.player, ...c } }
+  } catch (e) {
+    console.error('[work-loop] context reconcile failed', e)
+    return { ...r, context: { status: 'unavailable' as const, player: r.context.player, campaign: null, quest: null, reason: 'the campaign graph could not be read; resume with your sessionKey to try again' } }
   }
 }
 
@@ -138,7 +159,6 @@ function view(input: {
   contract: TicketContract; move: MoveRow; moves: MoveRow[]; steps?: StageStep[]
 }) {
   const { session, claim, ticket, contract, move, moves } = input
-  const { campaign, quest } = campaignOf(ticket)
   return {
     board: 'council' as const,
     nextStage: move.move,
@@ -153,7 +173,7 @@ function view(input: {
     ticket: {
       id: ticket.id, title: ticket.title, state: ticket.state, lane: ticket.lane, contract, lacks: contractGaps(contract),
     },
-    context: { campaign, quest, player: session.playerId },
+    context: { status: 'unavailable', reason: 'not read yet', campaign: null, quest: null, player: session.playerId } as LoopContext,
     move: { id: move.id, move: move.move, status: move.status },
     moves: moves.map(m => ({ id: m.id, move: m.move, status: m.status, summary: m.summary, exemption: m.exemption })),
     ...(input.steps ? { steps: input.steps } : {}),
@@ -413,15 +433,13 @@ function slotRefusal(lane: string, slots: LaneSlotState): Failure {
 }
 
 /** Start a chat session and claim one ready ticket. No existing write path calls this yet. */
-export async function beginLoopWork(db: Db, input: BeginInput, deps: LoopDeps = defaultDeps): Promise<LoopResult<ReturnType<typeof view> & {
-  sessionKey: string; receipt: { id: string }; slots: LaneSlotState
-}>> {
+export async function beginLoopWork(db: Db, input: BeginInput, deps: LoopDeps = defaultDeps): Promise<LoopResult<BeginAnswer>> {
   const now = input.now ?? new Date()
   const by = clip(input.by, 80)
   const env = input.env ?? process.env
   if (input.sessionKey) {
     try {
-      return await inTx(db, async (tx) => {
+      return await withContext<BeginAnswer>(db, await inTx<LoopResult<BeginAnswer>>(db, async (tx) => {
         const loaded = await openSession(tx, input.sessionKey!)
         if (!loaded.ok) return loaded
         const session = loaded.session
@@ -442,7 +460,7 @@ export async function beginLoopWork(db: Db, input: BeginInput, deps: LoopDeps = 
         const prior = await tx.workLoopReceipt.findFirst({ where: { claimId: claim.id, kind: 'begin' }, orderBy: { createdAt: 'desc' } }) as ReceiptRow | null
         const slots = await laneSlotState(tx, session.lane, now, env)
         return { ok: true, ...view({ session: { ...session, leaseUntil: until }, claim: { ...claim, leaseUntil: until }, ticket: ctx.ticket, contract, move, moves }), sessionKey: input.sessionKey!, receipt: { id: prior?.id ?? '' }, slots }
-      })
+      }), 'work_begin', now)
     } catch (e) {
       if (e instanceof Rollback) return e.failure
       if (isUniqueViolation(e)) return fail(409, 'already-claimed', 'another chat already holds a live claim on this ticket or session')
@@ -469,7 +487,7 @@ export async function beginLoopWork(db: Db, input: BeginInput, deps: LoopDeps = 
   }
 
   try {
-    return await inTx(db, async (tx) => {
+    return await withContext<BeginAnswer>(db, await inTx<LoopResult<BeginAnswer>>(db, async (tx) => {
       await lockLane(tx, lane)
       const slots = await laneSlotState(tx, lane, now, env, 1)
       if (slots.limiter) return slotRefusal(lane, slots)
@@ -547,7 +565,7 @@ export async function beginLoopWork(db: Db, input: BeginInput, deps: LoopDeps = 
           ticket: fresh, contract, move, moves: [move] }),
         sessionKey: sessionKeyOf(sessionId, secret), receipt: { id: receiptId }, slots: currentSlots,
       }
-    })
+    }), 'work_begin', now)
   } catch (e) {
     if (e instanceof Rollback) return e.failure
     if (isUniqueViolation(e)) return fail(409, 'already-claimed', 'another chat already holds a live claim on this ticket or session; resume with your sessionKey or try another ticket')
@@ -555,13 +573,13 @@ export async function beginLoopWork(db: Db, input: BeginInput, deps: LoopDeps = 
   }
 }
 
-export async function advanceLoopWork(db: Db, input: AdvanceInput): Promise<LoopResult<ReturnType<typeof view> & { receipt: { id: string }; steps: StageStep[] }>> {
+export async function advanceLoopWork(db: Db, input: AdvanceInput): Promise<LoopResult<AdvanceAnswer>> {
   const now = input.now ?? new Date()
   const env = input.env ?? process.env
   const summary = clip(input.summary, 4000)
   if (!summary) return fail(400, 'summary-required', 'work_advance needs summary: what this move found or did')
   try {
-    return await inTx(db, async (tx) => {
+    return await withContext<AdvanceAnswer>(db, await inTx<LoopResult<AdvanceAnswer>>(db, async (tx) => {
       const loaded = await openSession(tx, input.sessionKey)
       if (!loaded.ok) return loaded
       const session = loaded.session
@@ -620,7 +638,7 @@ export async function advanceLoopWork(db: Db, input: AdvanceInput): Promise<Loop
           ticket: ctx.ticket, contract, move: next, moves: allMoves, steps: plan.steps }),
         receipt: { id: receiptId }, steps: plan.steps,
       }
-    })
+    }), 'work_advance', now)
   } catch (e) {
     if (e instanceof Rollback) return e.failure
     if (isUniqueViolation(e)) return fail(409, 'conflict', 'this move collided with another write; read the claim state and retry')

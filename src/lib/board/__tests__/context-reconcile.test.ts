@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { asGoal, reconcile, refresh, type Current, type Quest } from '../context-reconcile'
+import { reconcile, refresh, resolveGoal, type Current, type GoalRow, type Quest } from '../context-reconcile'
 
 const inherited = { at: '2026-12-01', campaign: 'c-old', ancestors: ['m1'], dependencies: ['dep-a'], rulings: [{ id: 'r1', subject: 'q1:desire', value: 'plant seeds' }], creations: [], bars: [] }
 const quest = (o: Partial<Quest> = {}): Quest => ({ id: 'q1', state: 'ready', desireSubject: 'q1:desire', inherited, ...o })
@@ -52,9 +52,56 @@ describe('reconcile', () => {
     const after = reconcile(quest({ inherited: refresh(inherited, cur) }), { ...cur, dependencies: ['dep-b'] })
     expect(after).toMatchObject({ status: 'current', proposal: 'retain' })
   })
-  it('campaign ids are never goals', () => {
-    expect(asGoal('campaign:patreon')).toBeNull()
-    expect(asGoal('career-q1')).toBe('career-q1')
-    expect(JSON.stringify(refresh(inherited, same()))).not.toContain('"goal"')
+  it('blocked ids never enter the refreshed context, from either side', () => {
+    const inh = { ...inherited, campaign: 'c-old', ancestors: ['m1', 'secret'], dependencies: ['dep-a', 'gone'], creations: ['live:gone'], bars: [{ id: 'bar-secret' }], chargeRef: 'ch-secret' }
+    const cur: Current = { ...same(), campaign: 'c-ghost', ancestors: ['m1', 'secret', 'ghost', 'm2'], dependencies: ['dep-a', 'ghost'], supersededBy: { 'dep-a': 'secret' },
+      rulings: [{ id: 'r-secret', subject: 's', value: 'v' }], creations: ['ghost'], bars: [{ id: 'bar-ghost' }],
+      unplaced: ['c-ghost', 'ghost', 'gone', 'live:gone', 'bar-ghost'], unauthorized: ['secret', 'r-secret', 'bar-secret', 'ch-secret'] }
+    const d = reconcile(quest({ inherited: inh }), cur)
+    expect(d.refreshed).toMatchObject({ ancestors: ['m1', 'm2'], dependencies: ['dep-a'], rulings: [], creations: [], bars: [] })
+    expect(d.refreshed?.campaign).toBeUndefined()
+    expect(d.refreshed?.chargeRef).toBeUndefined()
+    expect(JSON.stringify(d.refreshed)).not.toMatch(/ghost|secret|gone/)
+    expect(d.changes.filter(c => c.kind === 'identity_withdrawn').map(c => c.id)).toEqual(['bar-secret', 'gone', 'live:gone', 'secret'])
+    // Replay after the refresh: nothing is left to withdraw.
+    expect(reconcile(quest({ inherited: d.refreshed! }), cur).changes.filter(c => c.kind === 'identity_withdrawn')).toEqual([])
+  })
+  it('an unresolved root refreshes nothing even with new evidence (living-binding-m1-m2-reconcile-regression-001)', () => {
+    const cur = { ...same(), dependencies: ['dep-a', 'accepted-creation-ratchet-m2-spatial-controls-004'], unresolvedRoot: 'no native Campaign' }
+    const d = reconcile(quest(), cur)
+    expect(d).toMatchObject({ status: 'unmapped', proposal: 'retain', refreshed: null, held: 'no native Campaign' })
+    expect(d.changes.map(c => c.kind)).toEqual(['dependency_added'])
+    // An unplaced dependency alone is not an unresolved root: the rest still refreshes.
+    expect(reconcile(quest(), { ...cur, unresolvedRoot: undefined, unplaced: ['x'] }).proposal).toBe('refresh_inheritance')
+  })
+  it('two campaigns conflict and defer', () => {
+    expect(reconcile(quest(), { ...same(), campaign: undefined, ambiguous: [{ subject: 'campaign', ids: ['b', 'a'] }] }))
+      .toMatchObject({ status: 'conflict', proposal: 'defer', refreshed: null, conflicts: [{ subject: 'campaign', rulings: ['a', 'b'] }] })
+  })
+  it('a personal goal change never touches the campaign, and the reverse', () => {
+    const d = reconcile(quest(), { ...same(), personalGoal: 'g1' })
+    expect(d.changes.map(c => c.kind)).toEqual(['personal_goal'])
+    expect(d.refreshed).toMatchObject({ campaign: 'c-old', personalGoal: 'g1' })
+    const e = reconcile(quest({ inherited: d.refreshed! }), { ...same(), personalGoal: 'g1', campaign: 'c-new' })
+    expect(e.refreshed).toMatchObject({ campaign: 'c-new', personalGoal: 'g1' })
+  })
+})
+
+describe('resolveGoal', () => {
+  const goal = (o: Partial<GoalRow> = {}): GoalRow => ({ id: 'cmgoal', stableKey: 'career-q1', playerId: 'w', title: 'Ship it', cadence: 'quarter', status: 'active', supersededById: null, ...o })
+  it('resolves by id or stable key to the row id', () => {
+    for (const k of ['cmgoal', 'career-q1', 'goal:career-q1']) expect(resolveGoal(k, [goal()], ['w'])).toMatchObject({ status: 'resolved', goal: 'cmgoal', title: 'Ship it' })
+  })
+  it('a goal-shaped string, a bare campaign id and a missing goal prove nothing', () => {
+    for (const k of ['career-y1', 'accepted-creation-ratchet-campaign-001', 'campaign:patreon', undefined])
+      expect(resolveGoal(k, [goal()], ['w'])).toMatchObject({ status: 'unresolved', goal: null })
+  })
+  it('refuses another player\'s goal without its title, a closed goal, and a key two goals answer to', () => {
+    const other = resolveGoal('cmgoal', [goal({ playerId: 'x' })], ['w'])
+    expect(other).toMatchObject({ status: 'unauthorized', goal: null })
+    expect(JSON.stringify(other)).not.toContain('Ship it')
+    expect(resolveGoal('cmgoal', [goal()], [])).toMatchObject({ status: 'unauthorized' })
+    expect(resolveGoal('cmgoal', [goal({ status: 'superseded', supersededById: 'g2' })], ['w'])).toMatchObject({ status: 'unresolved', reason: expect.stringContaining('g2') })
+    expect(resolveGoal('k', [goal({ id: 'k' }), goal({ id: 'b', stableKey: 'k' })], ['w'])).toMatchObject({ status: 'ambiguous', goal: null })
   })
 })

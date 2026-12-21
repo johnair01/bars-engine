@@ -144,6 +144,7 @@ export default defineConfig({
       'src/lib/cred/__tests__/mint.test.ts',
       'src/lib/board/__tests__/edges.test.ts',
       'src/lib/board/__tests__/context-reconcile.test.ts',
+      'src/lib/work/__tests__/loop-context.test.ts',
       'src/lib/board/__tests__/charge.test.ts',
       'src/lib/board/__tests__/award.test.ts',
       'src/lib/board/__tests__/move-log.test.ts',
