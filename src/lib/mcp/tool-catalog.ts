@@ -6,7 +6,7 @@
  * This decides what is listed, not what is allowed. tools/call checks authority itself, and this list never widens it.
  */
 import { BOX_TOOLS, type Principal, extensionAllowed, toolAllowedForWho } from '@/lib/mcp/council-route-core'
-import { TOOLS } from '@/lib/mcp/council-tools'
+import { PLAY_TOOL_NAMES, TOOLS } from '@/lib/mcp/council-tools'
 import { withMoveBarTools, type ToolMeta } from '@/lib/mcp/move-bar-tools'
 import { laneGrant, laneOfTool } from '@/lib/work/chatgpt-lane'
 import { executionGrant } from '@/lib/work/execution-access'
@@ -25,7 +25,7 @@ const laneShown = (who: Principal, tool: string): boolean => {
 
 export function toolsFor(who: Principal): ToolMeta[] {
   return [
-    ...boardTools().filter((t) => toolAllowedForWho(who, t.name) && laneShown(who, t.name)),
+    ...boardTools().filter((t) => (toolAllowedForWho(who, t.name) && laneShown(who, t.name)) || PLAY_TOOL_NAMES.has(t.name)),
     ...(extensionAllowed(who) && executionGrant(who) ? BOX_TOOLS : []),
     ...(extensionAllowed(who) && kaggleGrant(who) ? KAGGLE_TOOLS : []),
   ]
