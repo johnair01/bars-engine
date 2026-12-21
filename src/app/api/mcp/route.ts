@@ -1,6 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest } from 'next/server'
 import { POST as postHandler, GET as getHandler, DELETE as deleteHandler, OPTIONS as optionsHandler } from '@/lib/mcp/council-route-api'
-import { handlePrivatePlay } from '@/lib/mcp/private-play-gateway'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -23,14 +22,7 @@ export const runtime = 'nodejs'
  * @agentDiscoverable false
  */
 export async function POST(req: NextRequest) {
-  // Unit tests pass a minimal request mock with json(); the private play gateway only runs for real NextRequests.
-  if (typeof req.text !== 'function') return postHandler(req)
-  const raw = await req.text()
-  let body: Parameters<typeof handlePrivatePlay>[2] = null
-  try { body = JSON.parse(raw) } catch { body = null }
-  const intercepted = await handlePrivatePlay(req, raw, body)
-  if (intercepted) return intercepted
-  return postHandler(new NextRequest(req.url, { method: 'POST', headers: req.headers, body: raw }))
+  return postHandler(req)
 }
 
 /**
