@@ -2,6 +2,7 @@ import { db } from '@/lib/db'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { memberCanReadTicket, memberTicketRefusal } from '@/lib/council/access'
 import { contractGaps, contractLine, contractOf } from '@/lib/work/contract'
+import { freebuffBatchThreshold, projectFreebuffDeck, stagedFreebuffLaunch } from '@/lib/work/harbour-send'
 import { claimRefusal, dryLanes, steerTicket } from '@/lib/work/queue'
 import { ticketBoundary } from '@/lib/work/recovery'
 import { neighbours } from '@/lib/board/edges-db'
@@ -43,7 +44,18 @@ export async function listTickets(args: Record<string, unknown>, who: Principal)
   const dry = await dryFor()
   const page = allowed.slice(0, take)
   const next = allowed.length > take ? page[page.length - 1].id : null
-  return ok({ board: 'council', tickets: page.map(({ brief, basis, ...t }) => ({ ...t, lacks: contractGaps(contractOf(basis, brief)), boundary: ticketBoundary({ ...t, basis }, { dry }) })), next })
+  // A scoped member's list remains exactly as before: do not expose additional
+  // contract or cross-ticket data through a projection of the wider queue.
+  const canLaunch = !isMember(who) && (who.via !== 'lane-token' || who.lane === 'freebuff')
+  const threshold = freebuffBatchThreshold()
+  const completeDeck = lane === 'freebuff' && state === 'ready' && !cursor && !next && words.length === 0
+  const batchPlan = canLaunch && completeDeck && threshold !== null && !dry.has('freebuff')
+    ? await projectFreebuffDeck(db, page, threshold) : null
+  return ok({ board: 'council', tickets: page.map(({ brief, basis, ...t }) => ({
+    ...t, lacks: contractGaps(contractOf(basis, brief)), boundary: ticketBoundary({ ...t, basis }, { dry }),
+    ...(canLaunch && t.lane === 'freebuff' && t.state === 'ready'
+      ? { humanStart: stagedFreebuffLaunch({ ...t, brief, basis }) } : {}),
+  })), next, ...(batchPlan ? { humanStartBatch: { threshold: batchPlan.threshold, batches: batchPlan.batches } } : {}) })
 }
 
 export async function readTicket(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
@@ -78,7 +90,7 @@ export async function steerTool(args: Record<string, unknown>): Promise<ToolResu
   if (typeof args.id !== 'string' || typeof args.lane !== 'string') return bad('steer_ticket needs id and lane')
   const r = await steerTicket(db, args.id, args.lane, 'mcp')
   if (!r.ok) return bad(JSON.stringify({ error: r.error, cause: r.cause, boundary: r.boundary }))
-  return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes, attempts: r.ticket.attempts }, recovered: r.recovery !== null, recovery: r.recovery, boundary: r.boundary, ...('split' in r && r.split ? { split: r.split } : {}), ...('quests' in r && r.quests ? { quests: r.quests } : {}), ...('bounce' in r && r.bounce ? { bounce: r.bounce } : {}) })
+  return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes, attempts: r.ticket.attempts }, recovered: r.recovery !== null, recovery: r.recovery, boundary: r.boundary, ...(r.ticket.lane === 'freebuff' && r.ticket.state === 'ready' ? { humanStart: stagedFreebuffLaunch(r.ticket) } : {}), ...('split' in r && r.split ? { split: r.split } : {}), ...('quests' in r && r.quests ? { quests: r.quests } : {}), ...('bounce' in r && r.bounce ? { bounce: r.bounce } : {}) })
 }
 
 export async function chatgptTool(name: string, args: Record<string, unknown>, who: Principal): Promise<ToolResult> {

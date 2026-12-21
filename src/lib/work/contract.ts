@@ -105,3 +105,91 @@ export function contractLine(c: TicketContract): string {
   const lacks = `Lacks ${gaps.map(g => names[g]).join(', ')}.`
   return req.length ? `${lacks} Freebuff and DeepAI skip it until those are named.` : `${lacks} Any lane may take it.`
 }
+
+/** A read-only projection of the existing queue. External evidence must be verified by
+ * the caller: a ready state or a shared LensGoal alone is not campaign admission. */
+export interface HumanStartChild {
+  id: string
+  title: string
+  lane: string
+  state: string
+  brief: string
+  basis: unknown
+  campaign?: string
+  prerequisites: 'verified' | 'blocked' | 'unknown'
+  authority: 'verified' | 'blocked' | 'unknown'
+}
+
+export function freebuffLaunch(child: HumanStartChild) {
+  const contract = contractOf(child.basis, child.brief)
+  const gaps = contractGaps(contract)
+  const blockers = [
+    ...(child.lane !== 'freebuff' || child.state !== 'ready' ? ['not-ready-in-freebuff'] : []),
+    ...gaps.map(g => 'missing-' + g),
+    ...(child.prerequisites !== 'verified' ? ['prerequisites-' + child.prerequisites] : []),
+    ...(child.authority !== 'verified' ? ['authority-' + child.authority] : []),
+  ]
+  const snapshot = { id: child.id, contract, campaign: child.campaign ?? null }
+  return {
+    ...snapshot,
+    humanStartRequired: true as const,
+    stage: child.lane === 'freebuff' && child.state === 'ready' ? 'awaiting-human-start' as const : 'not-staged' as const,
+    executionAuthorized: false as const,
+    state: blockers.length ? 'blocked' as const : 'awaiting-human-start' as const,
+    blockers,
+    prompt: [
+      'Open Freebuff yourself. This is staged work, not a running agent.',
+      'Read ticket ' + JSON.stringify(child.id) + ' and compare its current contract with this snapshot:',
+      JSON.stringify(snapshot),
+      'Read its original brief, ruling, provenance and graph prerequisites. Verify current ownership, capability, file scope and authorization; stop if anything is stale, blocked or unknown.',
+      'Only after those checks pass, use work_begin with lane freebuff and this exact ticketId. Never claim on behalf of another session.',
+      'Use the returned native work loop; preserve the child contract and separate evidence receipt. Do not widen scope, merge, mint or claim qualification without evidence.',
+    ].join('\n'),
+  }
+}
+
+// Conservative path collision: parent directories and any wildcard prefix overlap.
+const scopePrefix = (path: string) => path.split(/[*?\[]/)[0].replace(/\/+$/, '')
+export function scopesOverlap(a: string[], b: string[]) {
+  return a.some(x => b.some(y => {
+    const p = scopePrefix(x), q = scopePrefix(y)
+    return !p || !q || p === q || p.startsWith(q + '/') || q.startsWith(p + '/')
+      || (p !== x && q.startsWith(p)) || (q !== y && p.startsWith(q))
+  }))
+}
+
+/** One proposed launch of existing children, never a new WorkTicket or a claim.
+ * Threshold is an explicit caller choice; an empty/unknown campaign cannot batch.
+ * Overlapping writers are left separate for coordination, not silently merged. */
+export function freebuffBatch(children: HumanStartChild[], threshold: number) {
+  if (!Number.isSafeInteger(threshold) || threshold < 2) throw new Error('explicit threshold >= 2 required')
+  const ordered = [...children].sort((a, b) => a.id.localeCompare(b.id))
+  const unique = new Set(ordered.map(c => c.id))
+  if (unique.size !== ordered.length) throw new Error('duplicate child')
+  const launches = ordered.map(freebuffLaunch)
+  const groups: typeof launches[] = []
+  for (const launch of launches) {
+    if (launch.state !== 'awaiting-human-start' || !launch.campaign) continue
+    const group = groups.find(g => g[0].campaign === launch.campaign
+      && g[0].contract.goal === launch.contract.goal
+      && g[0].contract.repo === launch.contract.repo
+      && !g.some(c => scopesOverlap(c.contract.files ?? [], launch.contract.files ?? [])))
+    if (group) group.push(launch)
+    else groups.push([launch])
+  }
+  const batches = groups.filter(g => g.length >= threshold).map(g => ({
+    state: 'awaiting-human-start' as const,
+    humanStartRequired: true as const,
+    executionAuthorized: false as const,
+    campaign: g[0].campaign!,
+    goal: g[0].contract.goal!,
+    children: g.map(({ id, contract }) => ({ id, contract })),
+    prompt: [
+      'Open Freebuff yourself. This is one proposed sequential launch, not a new ticket or a running agent.',
+      'Re-read every child and verify the campaign, contract, dependency and authority evidence before starting. Stop on any change or refusal.',
+      'Complete and qualify one child before claiming the next via its own work_begin. Never substitute a batch receipt for a child receipt.',
+      ...g.map(c => c.prompt),
+    ].join('\n\n'),
+  }))
+  return { threshold, launches, batches }
+}
