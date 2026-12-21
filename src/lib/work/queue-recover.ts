@@ -91,7 +91,8 @@ export async function retryTicket(db: Db, id: string, aar: string, by: string, n
     return { ok: false as const, status: 409, error: `The ${t.lane} lane's lamp is out: a retry would rest in a lane no claim can reach. Light it, or steer the ticket first.` }
   const basis = (t.basis ?? {}) as Record<string, unknown>
   const attempts = Array.isArray(basis.attempts) ? (basis.attempts as unknown[]) : []
-  const past = [...attempts, { at: now.toISOString(), by, aar, failed: t.result ?? null }]
+  // attemptsBefore lets the loop reconcile a lapsed claim whose fence this reset moved (loop.ts authorizedResetAfter).
+  const past = [...attempts, { at: now.toISOString(), by, aar, failed: t.result ?? null, attemptsBefore: t.attempts }]
   const ticket = await db.workTicket.update({ where: { id }, data: {
     state: 'ready', claimedBy: null, leaseUntil: null, result: null, attempts: 0,
     basis: { ...basis, attempts: past } as Prisma.InputJsonValue,
