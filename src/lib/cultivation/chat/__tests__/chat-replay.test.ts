@@ -86,14 +86,19 @@ function grant(playerId: string, clientId: string, scope: Parameters<typeof crea
   return `Bearer ${ex.tokens.access_token}`
 }
 
-async function call(authorization: string, tool: string, args: Record<string, unknown>) {
+async function rpc(authorization: string, method: string, params: Record<string, unknown> = {}) {
   const res = await POST(new NextRequest(`${ORIGIN}/api/mcp`, {
     method: 'POST', headers: { 'content-type': 'application/json', authorization },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: args } }),
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
   }))
-  const body = await res.json() as { result: { content: { text: string }[]; isError: boolean } }
-  const text = body.result.content[0].text
-  return { line: `${body.result.isError ? 'refused' : 'ok'} ${text}`, isError: body.result.isError, text }
+  return { status: res.status, body: await res.json() as Record<string, unknown> }
+}
+
+async function call(authorization: string, tool: string, args: Record<string, unknown>) {
+  const { body } = await rpc(authorization, 'tools/call', { name: tool, arguments: args })
+  const result = (body as { result: { content: { text: string }[]; isError: boolean } }).result
+  const text = result.content[0].text
+  return { line: `${result.isError ? 'refused' : 'ok'} ${text}`, isError: result.isError, text }
 }
 
 async function replay(clients: string[], game = 'dinner'): Promise<string[]> {
@@ -143,6 +148,43 @@ describe('the recorded chat, private to its player over native BARs', () => {
     expect(parse(onGpt[7]).text).toContain('You chose Integrate Gains.')
     expect(parse(onGpt[9]).phase).toBe('refined')
     expect(parse(onGpt[10]).text).toContain('This BAR is finished. You said: Yes, something moved toward it.')
+  })
+
+  it('advertises the same three play schemas in tools/list and whoami to every caller, and gates at call time', async () => {
+    const full = gpt
+    const readOnly = grant('player-a', 'https://chatgpt.com', SCOPE_READ)
+    const callers = [`Bearer ${MENU}`, full, readOnly]
+    const lists = await Promise.all(callers.map(async (authorization) => {
+      const { status, body } = await rpc(authorization, 'tools/list')
+      expect(status).toBe(200)
+      const tools = ((body as { result: { tools: { name: string }[] } }).result.tools)
+      return tools
+    }))
+    const playOf = (tools: { name: string }[]) => tools.filter((t) => ['play_read', 'play_say', 'play_record_reading'].includes(t.name))
+    const expected = playOf(lists[1])
+    expect(expected.map((t) => t.name).sort()).toEqual(['play_read', 'play_record_reading', 'play_say'])
+    for (const tools of lists) expect(playOf(tools)).toEqual(expected)
+
+    for (const [i, authorization] of callers.entries()) {
+      const { status, body } = await rpc(authorization, 'tools/call', { name: 'whoami', arguments: {} })
+      expect(status).toBe(200)
+      const data = JSON.parse(((body as { result: { content: { text: string }[] } }).result.content[0].text)) as { tools: string[] }
+      expect(data.tools).toEqual(lists[i].map((t) => t.name))
+      expect(data.tools).toEqual(expect.arrayContaining(['play_read', 'play_say', 'play_record_reading']))
+    }
+
+    for (const tool of ['play_read', 'play_say', 'play_record_reading']) {
+      const shared = await call(`Bearer ${MENU}`, tool, { game: 'dinner' })
+      expect(shared.isError).toBe(true)
+      expect(shared.text).toContain('signed-in player')
+    }
+    const roRead = await call(readOnly, 'play_read', { game: 'dinner' })
+    expect(roRead.isError).toBe(true)
+    expect(roRead.text).toContain('full player OAuth')
+    for (const tool of ['play_say', 'play_record_reading']) {
+      const res = await rpc(readOnly, 'tools/call', { name: tool, arguments: { game: 'dinner' } })
+      expect(res.status).toBe(403)
+    }
   })
 
   it('denies another player and refuses their shared digest', async () => {
