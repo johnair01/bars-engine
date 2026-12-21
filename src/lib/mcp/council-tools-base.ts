@@ -882,41 +882,6 @@ export const TOOLS = [
     annotations: { readOnlyHint: false },
   },
   {
-    name: 'play_read',
-    title: 'What can I do next in my BAR?',
-    description: 'Play the core loop in chat. Answer a BAR\'s state and its next moves, numbered, as the exact `text` to show '
-      + 'the player word for word. Pass the player\'s own words as `text` when they ask what is next: the server reads '
-      + 'them with no model and says what it heard. Writes nothing. The same state gives the same bytes on every client. '
-      + 'A BAR is private to the signed-in player: it needs their own grant, and no other player or board read sees it.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        game: { type: 'string', description: 'The BAR\'s game name: lowercase letters, digits and dashes, e.g. `dinner`.' },
-        text: { type: 'string', description: 'Optional: what the player said, in their own words.' },
-      },
-      required: ['game'],
-    },
-    annotations: { readOnlyHint: true },
-  },
-  {
-    name: 'play_say',
-    title: 'Pick a move in my BAR',
-    description: 'Apply the player\'s pick: `say` is the number (or id) of a move play_read offered, with the player\'s '
-      + 'words after it when the move asks a question, e.g. "2: a dinner for my neighbours". `digest` is the state the '
-      + 'player saw. Show the answer\'s `text` word for word. A reply that names no offered move, or a stale digest, is '
-      + 'refused with the list again and changes nothing.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        game: { type: 'string', description: 'The BAR\'s game name.' },
-        say: { type: 'string', description: 'The player\'s pick: a number from the list, then their words if asked.' },
-        digest: { type: 'string', description: 'The digest from the answer the player saw.' },
-      },
-      required: ['game', 'say', 'digest'],
-    },
-    annotations: { readOnlyHint: false },
-  },
-  {
     name: 'ontology_profile',
     title: 'What a task kind loads',
     description: 'Answer a load profile from ontology/manifest.yaml and the eleven design-ontology fields the stage owes. '
