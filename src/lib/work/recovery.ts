@@ -31,6 +31,8 @@ export interface TicketLike {
   lane?: string | null
   lanes?: string[] | null
   attempts?: number | null
+  /** Durable fencing authority; recovery never changes it. */
+  fence?: number | null
   claimedBy?: string | null
   leaseUntil?: Date | string | null
   result?: string | null
@@ -50,7 +52,8 @@ export interface RecoveryRecord {
   attemptsAfter: 0
   previousResult: string | null
   previousHold: unknown
-  fence: { previousAttempt: number; nextClaimAttempt: 1 }
+  /** previousAttempt/nextClaimAttempt are the retry count; durable is the ticket's fence, kept, and the next claim's token is durable + 1. */
+  fence: { previousAttempt: number; nextClaimAttempt: 1; durable: number | null; nextFencingToken: number | null }
 }
 
 export interface Remediation {
@@ -113,6 +116,7 @@ function attemptsOf(t: TicketLike): number {
 /** The prior hold and attempts copied onto every recovery so a reset is never silent. */
 export function recoveryRecord(t: TicketLike, action: 'steer' | 'unhold', by: string, now: Date, toLane: string): RecoveryRecord {
   const attempts = attemptsOf(t)
+  const durableFence = typeof t.fence === 'number' && Number.isFinite(t.fence) ? Math.floor(t.fence) : null
   const result = typeof t.result === 'string' ? t.result : null
   const hold = holdOf(t.basis)
   const cause: RecoveryCause = attempts >= MAX_ATTEMPTS || (result ?? '').startsWith(AUTO_HELD)
@@ -129,7 +133,7 @@ export function recoveryRecord(t: TicketLike, action: 'steer' | 'unhold', by: st
     attemptsAfter: 0,
     previousResult: result,
     previousHold: hold,
-    fence: { previousAttempt: attempts, nextClaimAttempt: 1 },
+    fence: { previousAttempt: attempts, nextClaimAttempt: 1, durable: durableFence, nextFencingToken: durableFence === null ? null : durableFence + 1 },
   }
 }
 
@@ -222,7 +226,7 @@ export function ticketBoundary(
         unholdAction(held ? 'Lift the hold in the current lane. This clears attempts to 0 and appends basis.recoveries.' : 'Unhold is only for a held ticket; wait for the sweep to hold it first if needed.'),
       ],
       verification: [
-        'read_ticket shows the new state and attempts: 0 after recovery, 1 after the next claim.',
+        'read_ticket shows the new state and attempts: 0 after recovery, 1 after the next claim; the fencing token keeps rising from the durable fence.',
         'basis.recoveries holds the previous result, attempt count and fence.',
       ],
       continuation: held

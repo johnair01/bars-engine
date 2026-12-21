@@ -78,7 +78,7 @@ function fakeDb(tickets: Row[], lanes: Row[] = []) {
         .sort((a, b) => a.createdAt - b.createdAt)[0]
       if (!row) return []
       row.state = 'claimed'; row.claimedBy = v[0] as string; row.leaseUntil = v[1] as Date
-      row.attempts += 1; row.updatedAt = v[2] as Date
+      row.attempts += 1; row.fence = (row.fence ?? 0) + 1; row.updatedAt = v[2] as Date
       return [row]
     },
   }
@@ -223,7 +223,7 @@ describe('Continuity', () => {
 
   it('recovers a dormant claim with a new fence and refuses the expired claimant', async () => {
     const expired = new Date(NOW.getTime() - 60 * 60 * 1000)
-    const { db, tickets } = fakeDb([ticket({ state: 'claimed', claimedBy: 'chatgpt:test-admin', leaseUntil: expired, attempts: 1,
+    const { db, tickets } = fakeDb([ticket({ state: 'claimed', claimedBy: 'chatgpt:test-admin', leaseUntil: expired, attempts: 1, fence: 1,
       basis: { laneSession: { claimId: 'old-claim', fencingToken: 1, claimant: 'chatgpt:test-admin', principal: 'test-admin',
         clientHash: 'x', claimedAt: expired.toISOString(), leaseUntil: expired.toISOString(), renewals: 0, checkpoints: [] } } })])
     const before = await completeChatgptWork(db, { who: WHO, ticketId: 't1', claimId: 'old-claim', fencingToken: 1, now: NOW, env: ENV,

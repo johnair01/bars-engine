@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { PrismaClient } from '@prisma/client'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { advanceLoopWork, beginLoopWork, finishLoopWork, laneSlotState, LOOP_LEASE_MS, recordLoopWork, releaseLoopWork, type LoopDeps, type LoopWho } from '../loop'
-import { returnLapsed } from '../queue'
+import { returnLapsed, steerTicket, unholdTicket } from '../queue'
 import { laneSlotPolicy } from '../lanes'
 import { LOOP_TOOLS } from '@/lib/mcp/loop-tools'
 
@@ -112,7 +112,7 @@ function fakeLoopDb(tickets: Row[], lanes: Row[] = []) {
     claimTicket: (async (_db: unknown, lane: string, by: string, now: Date, id?: string) => {
       const t = tickets.find(x => x.lane === lane && x.state === 'ready' && (!id || x.id === id))
       if (!t) return null
-      t.state = 'claimed'; t.claimedBy = by; t.attempts += 1; t.leaseUntil = new Date(now.getTime() + 6 * 60 * 60 * 1000)
+      t.state = 'claimed'; t.claimedBy = by; t.attempts += 1; t.fence = (t.fence ?? 0) + 1; t.leaseUntil = new Date(now.getTime() + 6 * 60 * 60 * 1000)
       return { ...t }
     }) as never,
     moveTicket: (async (_db: unknown, id: string, lane: string | null, move: string, result: string | null, now: Date) => {
@@ -132,7 +132,7 @@ function fakeLoopDb(tickets: Row[], lanes: Row[] = []) {
 
 const ticket = (id: string, over: Row = {}): Row => ({
   id, title: `Ticket ${id}`, brief: 'Do the work.', basis: { rows: ['r1'] }, lane: 'claude', lanes: ['claude'],
-  state: 'ready', claimedBy: null, leaseUntil: null, attempts: 0, result: null, ...over,
+  state: 'ready', claimedBy: null, leaseUntil: null, attempts: 0, fence: 0, result: null, ...over,
 })
 const WHO: LoopWho = { via: 'council-token' }
 const FB_WHO: LoopWho = { via: 'lane-token', lane: 'freebuff' }
@@ -470,6 +470,42 @@ describe('lane slots', () => {
     expect(receipts.filter(r => r.kind === 'reconcile')).toHaveLength(1)
     expect(claims.filter(c => c.status === 'active')).toHaveLength(1)
   })
+
+  it('reconciles a lapsed claim after recovery reset attempts, and the fresh token rises past every old one', async () => {
+    const { db, deps, tickets, claims, sessions, receipts } = fakeLoopDb([fbTicket('t1')])
+    const first = await beginLoopWork(db, { ticketId: 't1', who: FB_WHO, by: 'chat-1', now: NOW, env: {} }, deps)
+    if (!first.ok) throw new Error(first.error)
+    claims[0].leaseUntil = new Date(NOW.getTime() - 1000)
+    sessions[0].leaseUntil = new Date(NOW.getTime() - 1000)
+    // A steer or unhold: the retry count goes back to 0, the durable fence stays.
+    Object.assign(tickets[0], { state: 'ready', claimedBy: null, leaseUntil: null, attempts: 0 })
+    const later = new Date(NOW.getTime() + LOOP_LEASE_MS + 1000)
+    const second = await beginLoopWork(db, { ticketId: 't1', who: FB_WHO, by: 'chat-2', now: later, env: {} }, deps)
+    expect(second).toMatchObject({ ok: true, nextStage: 'wakeUp', claim: { fencingToken: 2 } })
+    expect(tickets[0]).toMatchObject({ attempts: 1, fence: 2, state: 'claimed' })
+    const rec = receipts.find(r => r.kind === 'reconcile')!
+    expect(JSON.parse(JSON.stringify(rec.evidence))).toMatchObject({ expiredFencingToken: 1, ticketAttempts: 0, ticketFence: 1, superseded: false })
+    // The old chat is a stale writer now: its claim ended and its token no longer names the ticket.
+    expect(await advanceLoopWork(db, { sessionKey: first.sessionKey, claimId: first.claim.id, fencingToken: 1, summary: 'late', who: FB_WHO, now: later }))
+      .toMatchObject({ ok: false, status: 409 })
+    expect(await releaseLoopWork(db, { sessionKey: first.sessionKey, claimId: first.claim.id, fencingToken: 1, who: FB_WHO, now: later }, deps))
+      .toMatchObject({ ok: false, status: 409 })
+    expect(tickets[0]).toMatchObject({ state: 'claimed', fence: 2 })
+  })
+
+  it('refuses to reconcile a claim whose token is above the ticket fence', async () => {
+    const { db, deps, tickets, claims, sessions } = fakeLoopDb([fbTicket('t1')])
+    const first = await beginLoopWork(db, { ticketId: 't1', who: FB_WHO, by: 'chat-1', now: NOW, env: {} }, deps)
+    if (!first.ok) throw new Error(first.error)
+    claims[0].leaseUntil = new Date(NOW.getTime() - 1000)
+    sessions[0].leaseUntil = new Date(NOW.getTime() - 1000)
+    claims[0].fencingToken = 5
+    Object.assign(tickets[0], { state: 'ready', claimedBy: null, leaseUntil: null, attempts: 0 })
+    const later = new Date(NOW.getTime() + LOOP_LEASE_MS + 1000)
+    expect(await beginLoopWork(db, { ticketId: 't1', who: FB_WHO, by: 'chat-2', now: later, env: {} }, deps))
+      .toMatchObject({ ok: false, status: 409, code: 'claim-lost' })
+    expect(claims[0]).toMatchObject({ status: 'active' })
+  })
 })
 
 describe('work loop atomicity and invariants', () => {
@@ -539,6 +575,7 @@ describe('work loop atomicity and invariants', () => {
 })
 
 const PG_TEST_URL = process.env.WORK_LOOP_TEST_DATABASE_URL
+const PG_FENCE_MIGRATION = 'prisma/migrations/20261221170000_work_ticket_fence/migration.sql'
 const PG_TICKETS_DDL = `
 CREATE TABLE "work_tickets" (
   "id" TEXT NOT NULL,
@@ -592,6 +629,7 @@ describe.skipIf(!PG_TEST_URL)('work loop expired-claim recovery on real PostgreS
     await db.$executeRawUnsafe('DROP TABLE IF EXISTS "work_loop_receipts", "work_loop_moves", "work_loop_claims", "work_loop_sessions", "work_tickets", "work_lanes" CASCADE')
     await runPgSql(db, readFileSync('prisma/migrations/20261218120000_work_loop/migration.sql', 'utf8'))
     await runPgSql(db, PG_TICKETS_DDL)
+    await runPgSql(db, readFileSync(PG_FENCE_MIGRATION, 'utf8'))
   })
 
   afterAll(async () => {
@@ -736,6 +774,155 @@ describe.skipIf(!PG_TEST_URL)('work loop expired-claim recovery on real PostgreS
     const plus6 = new Date(T0.getTime() + 6 * 60 * 1000)
     const reclaimed = await beginLoopWork(db, { ticketId: 'pg-release', who: FB_WHO, by: 'pg-release-chat-2', now: plus6, env: {} })
     expect(reclaimed).toMatchObject({ ok: true, nextStage: 'wakeUp', claim: { fencingToken: 2 } })
+  })
+})
+
+describe.skipIf(!PG_TEST_URL)('work loop recovery fence on real PostgreSQL (living-binding-work-loop-recovery-fence-regression-001)', () => {
+  let db: PrismaClient
+  const T0 = new Date('2026-12-21T12:00:00Z')
+  const step = (n: number) => new Date(T0.getTime() + n * (LOOP_LEASE_MS + 60 * 1000))
+  const expireLane = 'freebuff'
+
+  async function rebuild() {
+    await db.$executeRawUnsafe('DROP TABLE IF EXISTS "work_loop_receipts", "work_loop_moves", "work_loop_claims", "work_loop_sessions", "work_tickets", "work_lanes" CASCADE')
+    await runPgSql(db, readFileSync('prisma/migrations/20261218120000_work_loop/migration.sql', 'utf8'))
+    await runPgSql(db, PG_TICKETS_DDL)
+  }
+
+  beforeAll(async () => {
+    db = new PrismaClient({ datasources: { db: { url: PG_TEST_URL } } })
+    await db.$connect()
+  })
+  afterAll(async () => { await db?.$disconnect() })
+
+  it('backfills the durable fence from legacy claims and lane sessions, then admits the recovered ticket at the next token', async () => {
+    // The production shape before this migration: recovered held attempts 3 to 0, a lapsed active loop claim at fence 3
+    // and its lapsed chat session, and the interactive lane session on the basis at fence 3.
+    await rebuild()
+    const lapsed = new Date(T0.getTime() - 60 * 60 * 1000)
+    await db.$executeRawUnsafe(`INSERT INTO "work_tickets" ("id","source_key","title","brief","basis","lanes","lane","state","attempts","updated_at")
+      VALUES ('legacy','pg/legacy','Legacy','Do the work.',$1::jsonb,ARRAY['freebuff'],'freebuff','ready',0,NOW()),
+             ('basis-only','pg/basis-only','Basis','Do the work.',$2::jsonb,ARRAY['freebuff'],'freebuff','ready',1,NOW()),
+             ('untouched','pg/untouched','New','Do the work.',$3::jsonb,ARRAY['freebuff'],'freebuff','ready',2,NOW())`,
+      JSON.stringify({ ...fullContract, recoveries: [{ attemptsBefore: 3, attemptsAfter: 0 }], laneSession: { claimId: 'lane-claim', fencingToken: 3, principal: 'p' } }),
+      JSON.stringify({ ...fullContract, laneSession: { claimId: 'lane-claim-2', fencingToken: 7, principal: 'p' } }),
+      JSON.stringify(fullContract))
+    await db.$executeRawUnsafe(`INSERT INTO "work_loop_sessions" ("id","actor","lane","identity_level","principal","principal_ref","player_id","secret_hash","ticket_id","claim_id","lease_until","created_at","updated_at")
+      VALUES ('legacy-session','legacy-chat','freebuff','shared-chat','lane-token','freebuff','chat-legacy','x','legacy','legacy-claim',$1,$1,$1)`, lapsed)
+    await db.$executeRawUnsafe(`INSERT INTO "work_loop_claims" ("id","ticket_id","session_id","player_id","actor","lane","claimant","fencing_token","status","claimed_at","lease_until")
+      VALUES ('legacy-claim','legacy','legacy-session','chat-legacy','legacy-chat','freebuff','freebuff:chat-legacy',3,'active',$1,$1)`, lapsed)
+    await db.$executeRawUnsafe(`INSERT INTO "work_loop_moves" ("id","claim_id","ticket_id","move","ordinal","status","opened_at")
+      VALUES ('legacy-move','legacy-claim','legacy','wakeUp',0,'open',$1)`, lapsed)
+    await db.$executeRawUnsafe(`INSERT INTO "work_loop_receipts" ("id","session_id","claim_id","ticket_id","move_id","kind","tool","summary","created_at")
+      VALUES ('legacy-receipt','legacy-session','legacy-claim','legacy','legacy-move','begin','work_begin','claimed legacy',$1)`, lapsed)
+
+    // Before the fix this is the observed refusal: attempts 0 against the claim's fence 3.
+    await runPgSql(db, readFileSync(PG_FENCE_MIGRATION, 'utf8'))
+    const fences = await db.$queryRawUnsafe<{ id: string; fence: number; attempts: number }[]>(
+      'SELECT "id", "fence", "attempts" FROM "work_tickets" ORDER BY "id"')
+    expect(fences).toEqual([
+      { id: 'basis-only', fence: 7, attempts: 1 },
+      { id: 'legacy', fence: 3, attempts: 0 },
+      { id: 'untouched', fence: 2, attempts: 2 },
+    ])
+
+    const fresh = await beginLoopWork(db, { ticketId: 'legacy', who: FB_WHO, by: 'pg-fresh', now: T0, env: {} })
+    if (!fresh.ok) throw new Error(`${fresh.code}: ${fresh.error}`)
+    expect(fresh.claim.fencingToken).toBe(4)
+    expect(fresh.nextStage).toBe('wakeUp')
+    expect(await db.workTicket.findUnique({ where: { id: 'legacy' } })).toMatchObject({ state: 'claimed', attempts: 1, fence: 4 })
+    expect(await db.workLoopClaim.findUnique({ where: { id: 'legacy-claim' } })).toMatchObject({ status: 'expired', endReason: 'lease-expired', fencingToken: 3 })
+    expect(await db.workLoopSession.findUnique({ where: { id: 'legacy-session' } })).toMatchObject({ endReason: 'lease-expired' })
+    expect(await db.workLoopMove.findUnique({ where: { id: 'legacy-move' } })).toMatchObject({ status: 'expired' })
+    expect(await db.workLoopReceipt.findUnique({ where: { id: 'legacy-receipt' } })).toMatchObject({ kind: 'begin', claimId: 'legacy-claim' })
+    const rec = await db.workLoopReceipt.findFirst({ where: { ticketId: 'legacy', kind: 'reconcile' } })
+    expect(rec?.evidence).toMatchObject({ expiredClaimId: 'legacy-claim', expiredFencingToken: 3, ticketAttempts: 0, ticketFence: 3, superseded: false })
+    expect(((await db.workTicket.findUnique({ where: { id: 'legacy' } }))!.basis as { recoveries: unknown[] }).recoveries).toHaveLength(1)
+  })
+
+  it('auto-holds after three lapsed claims, recovers by unhold and by steer, and keeps every token unique and rising', async () => {
+    await rebuild()
+    await runPgSql(db, readFileSync(PG_FENCE_MIGRATION, 'utf8'))
+    await db.workTicket.create({ data: { id: 'cycle', sourceKey: 'pg/cycle', title: 'Cycle', brief: 'Do the work.', basis: fullContract as never,
+      lanes: [expireLane], lane: expireLane } })
+    const tokens: number[] = []
+    let last: Awaited<ReturnType<typeof beginLoopWork>> | null = null
+    for (let i = 0; i < 3; i++) {
+      await returnLapsed(db, step(i))
+      const begun = await beginLoopWork(db, { ticketId: 'cycle', who: FB_WHO, by: `pg-cycle-${i}`, now: step(i), env: {} })
+      if (!begun.ok) throw new Error(`${begun.code}: ${begun.error}`)
+      tokens.push(begun.claim.fencingToken)
+      last = begun
+    }
+    expect(await returnLapsed(db, step(3))).toBe(1)
+    expect(await db.workTicket.findUnique({ where: { id: 'cycle' } })).toMatchObject({ state: 'held', attempts: 3, fence: 3 })
+
+    // Unhold: the authorized recovery the hold names. attempts goes to 0; the fence and the lapsed claim stay.
+    const unheld = await unholdTicket(db, 'cycle', 'pg-test', step(3))
+    expect(unheld).toMatchObject({ ok: true, recovery: { attemptsBefore: 3, attemptsAfter: 0, fence: { durable: 3, nextFencingToken: 4 } } })
+    expect(await db.workTicket.findUnique({ where: { id: 'cycle' } })).toMatchObject({ state: 'ready', attempts: 0, fence: 3 })
+    const recovered = await beginLoopWork(db, { ticketId: 'cycle', who: FB_WHO, by: 'pg-cycle-recovered', now: step(3), env: {} })
+    if (!recovered.ok) throw new Error(`${recovered.code}: ${recovered.error}`)
+    tokens.push(recovered.claim.fencingToken)
+
+    // The old holder at fence 3 is a stale writer: every move it tries is refused and changes nothing.
+    if (!last || !last.ok) throw new Error('no prior claim')
+    const stale = { sessionKey: last.sessionKey, claimId: last.claim.id, fencingToken: last.claim.fencingToken, who: FB_WHO, now: step(3) }
+    expect(await advanceLoopWork(db, { ...stale, summary: 'late write' })).toMatchObject({ ok: false, status: 409 })
+    expect(await finishLoopWork(db, { ...stale, summary: 'late finish', evidence: { url: 'https://example.com/late' } })).toMatchObject({ ok: false })
+    expect(await releaseLoopWork(db, { ...stale, reason: 'late release' })).toMatchObject({ ok: false, status: 409 })
+    expect(await beginLoopWork(db, { sessionKey: last.sessionKey, who: FB_WHO, now: step(3), env: {} })).toMatchObject({ ok: false, status: 409 })
+    expect(await db.workTicket.findUnique({ where: { id: 'cycle' } })).toMatchObject({ state: 'claimed', attempts: 1, fence: 4,
+      claimedBy: `${expireLane}:${recovered.session.playerId}` })
+
+    // The live recovered claim is never displaced by another fresh begin.
+    expect(await beginLoopWork(db, { ticketId: 'cycle', who: FB_WHO, by: 'pg-intruder', now: step(3), env: {} }))
+      .toMatchObject({ ok: false, status: 409, code: 'ticket-not-ready' })
+
+    // Lapse again, auto-hold again, recover by steer this time.
+    for (let i = 4; i < 6; i++) {
+      await returnLapsed(db, step(i))
+      const begun = await beginLoopWork(db, { ticketId: 'cycle', who: FB_WHO, by: `pg-cycle-${i}`, now: step(i), env: {} })
+      if (!begun.ok) throw new Error(`${begun.code}: ${begun.error}`)
+      tokens.push(begun.claim.fencingToken)
+    }
+    await returnLapsed(db, step(6))
+    expect(await db.workTicket.findUnique({ where: { id: 'cycle' } })).toMatchObject({ state: 'held', attempts: 3, fence: 6 })
+    const steered = await steerTicket(db, 'cycle', expireLane, 'pg-test', step(6))
+    expect(steered).toMatchObject({ ok: true, recovery: { attemptsBefore: 3, fence: { durable: 6, nextFencingToken: 7 } } })
+    const afterSteer = await beginLoopWork(db, { ticketId: 'cycle', who: FB_WHO, by: 'pg-cycle-steered', now: step(6), env: {} })
+    if (!afterSteer.ok) throw new Error(`${afterSteer.code}: ${afterSteer.error}`)
+    tokens.push(afterSteer.claim.fencingToken)
+
+    expect(tokens).toEqual([1, 2, 3, 4, 5, 6, 7])
+    const claims = await db.workLoopClaim.findMany({ where: { ticketId: 'cycle' }, orderBy: { claimedAt: 'asc' } })
+    expect(claims.map(c => c.fencingToken)).toEqual([1, 2, 3, 4, 5, 6, 7])
+    expect(claims.map(c => c.status)).toEqual(['expired', 'expired', 'expired', 'expired', 'expired', 'expired', 'active'])
+    const receipts = await db.workLoopReceipt.findMany({ where: { ticketId: 'cycle' } })
+    expect(receipts.filter(r => r.kind === 'begin')).toHaveLength(7)
+    expect(receipts.filter(r => r.kind === 'reconcile')).toHaveLength(6)
+    const basis = (await db.workTicket.findUnique({ where: { id: 'cycle' } }))!.basis as { recoveries: { action: string }[] }
+    expect(basis.recoveries.map(r => r.action)).toEqual(['unhold', 'steer'])
+  })
+
+  it('never displaces a live claim when a recovery readies its ticket early', async () => {
+    await rebuild()
+    await runPgSql(db, readFileSync(PG_FENCE_MIGRATION, 'utf8'))
+    await db.workTicket.create({ data: { id: 'live', sourceKey: 'pg/live', title: 'Live', brief: 'Do the work.', basis: fullContract as never,
+      lanes: [expireLane], lane: expireLane } })
+    const holder = await beginLoopWork(db, { ticketId: 'live', who: FB_WHO, by: 'pg-holder', now: T0, env: {} })
+    if (!holder.ok) throw new Error(holder.error)
+    // The queue's own recovery refuses a claimed ticket.
+    expect(await steerTicket(db, 'live', 'hold', 'pg-test', T0)).toMatchObject({ ok: false, status: 409 })
+    // A path outside the loop (a legacy lane release, here a test-database write) readies it while the chat's claim
+    // and session are still live: the loop's reconciler must still refuse to displace them.
+    await db.workTicket.update({ where: { id: 'live' }, data: { state: 'ready', claimedBy: null, leaseUntil: null, attempts: 0 } })
+    expect(await db.workTicket.findUnique({ where: { id: 'live' } })).toMatchObject({ state: 'ready', fence: 1 })
+    expect(await beginLoopWork(db, { ticketId: 'live', who: FB_WHO, by: 'pg-displacer', now: T0, env: {} }))
+      .toMatchObject({ ok: false, status: 409, code: 'already-claimed' })
+    expect(await db.workLoopClaim.findUnique({ where: { id: holder.claim.id } })).toMatchObject({ status: 'active' })
+    expect(await db.workLoopClaim.count({ where: { ticketId: 'live' } })).toBe(1)
+    expect(await db.workTicket.findUnique({ where: { id: 'live' } })).toMatchObject({ state: 'ready', fence: 1, attempts: 0 })
   })
 })
 

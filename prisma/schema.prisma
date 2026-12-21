@@ -5568,7 +5568,11 @@ model WorkTicket {
   state      String    @default("ready")
   claimedBy  String?   @map("claimed_by")
   leaseUntil DateTime? @map("lease_until")
+  /// Retry count: claims since the last recovery. Steer and unhold reset it to 0; it is never a claim's identity.
   attempts   Int       @default(0)
+  /// Durable fencing authority: incremented by every claim, never reset by recovery. A claim's fencing token is this
+  /// value at claim time, so a token is never reissued and a stale writer can never match a newer claim.
+  fence      Int       @default(0)
   result     String?
   createdAt  DateTime  @default(now()) @map("created_at")
   updatedAt  DateTime  @updatedAt @map("updated_at")

@@ -293,7 +293,7 @@ export async function claimChatgptWork(db: Db, input: ClaimInput): Promise<LaneR
   if (!ticket) return { ok: true, ticket: null, reason: 'empty' }
   const prior = laneSession(ticket.basis)
   const session: LaneClaim = {
-    claimId: randomUUID(), fencingToken: ticket.attempts, claimant: grant.claimant, principal: grant.playerId,
+    claimId: randomUUID(), fencingToken: ticket.fence, claimant: grant.claimant, principal: grant.playerId,
     clientHash: grant.clientHash, claimedAt: now.toISOString(),
     leaseUntil: new Date(now.getTime() + leaseMs(lane)).toISOString(),
     renewals: 0, checkpoints: prior?.checkpoints ?? [],
