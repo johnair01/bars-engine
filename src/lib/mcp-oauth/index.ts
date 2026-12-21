@@ -51,7 +51,7 @@ export const READ_ONLY_TOOLS: readonly string[] = [
   'read_sprite_part', 'compose_sprite', 'ticket_check', 'inheritance_check', 'read_ticket', 'graph_neighbors', 'graph_subgraph', 'bar_alignment', 'frontier', 'bar_charge_dry_run',
   'look_record_dry_run', 'extract_aesthetic_bar',
   'greybox_audit', 'greybox_insert', 'greybox_recognize', 'greybox_transform', 'foundry_file_read', 'list_assets', 'resolve_asset', 'ledger_visitor_view',
-  'lane_availability', 'chatgpt_context', 'claude_team_context',
+  'lane_availability', 'chatgpt_context', 'claude_team_context', 'gemini_context',
   'ledger_catalog', 'ledger_state',
   'query_custom_bars',
   'play_read',

@@ -411,7 +411,7 @@ export async function farmWorldTool(name: string, args: Record<string, unknown>)
   return ok(await loadWorld(db, home.id, playerId))
 }
 
-/** The interactive lanes' tools: chatgpt_* and claude_team_*, each read against its own lane's allowlist. */
+/** The interactive lanes' tools: chatgpt_*, claude_team_* and gemini_*, each read against its own lane's allowlist. */
 export async function chatgptTool(name: string, args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const L = await import('@/lib/work/chatgpt-lane')
   if (name === 'lane_availability') return ok({ board: 'council', ...(await L.laneAvailability(db)) })

@@ -441,7 +441,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'put_content') return putContentTool(args)
   if (name === 'post_ticket') return postTicketTool(args, who)
   if (name === 'post_feedback') return postFeedbackTool(args, who)
-  if (name === 'lane_availability' || name.startsWith('chatgpt_') || name.startsWith('claude_team_')) return chatgptTool(name, args, who)
+  if (name === 'lane_availability' || name.startsWith('chatgpt_') || name.startsWith('claude_team_') || name.startsWith('gemini_')) return chatgptTool(name, args, who)
   if (name === 'read_live_file') return readLiveFileTool(args)
   if (name === 'resolve_reference') return resolveReferenceTool(args)
   if (name === 'list_live_files') {
@@ -470,14 +470,14 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
         player: who.playerId, client: who.clientId, scope: who.scope, access: who.access,
         ...(who.memberRole ? { councilRole: who.memberRole } : {}),
       } : {}),
-      // The client's hash is what CHATGPT_LANE_CLIENT_SHA256 / CLAUDE_TEAM_LANE_CLIENT_SHA256 hold, so a session can read the
+      // The client's hash is what CHATGPT_LANE_CLIENT_SHA256 / CLAUDE_TEAM_LANE_CLIENT_SHA256 / GEMINI_LANE_CLIENT_SHA256 hold, so a session can read the
       // values that would allowlist it. The client id itself is shown above only to the caller that holds it.
       ...(who.via === 'oauth' ? { clientSha256: (await import('@/lib/work/chatgpt-lane')).clientSha256(who.clientId) } : {}),
       // Lane authority is the allowlist, not the client's own name: an OAuth connector that is on no lane's list reads null.
       workLane: await (async () => {
         if (isMember(who)) return null
         const L = await import('@/lib/work/chatgpt-lane')
-        const grant = (['chatgpt', 'claude-team'] as const).map((l) => L.laneGrant(l, who)).find(Boolean)
+        const grant = L.workLaneGrant(who)
         return grant ? { lane: grant.lane, capabilities: L.CHATGPT_CAPABILITIES } : null
       })(),
       deployment: process.env.VERCEL_DEPLOYMENT_ID ?? null,

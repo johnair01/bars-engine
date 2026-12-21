@@ -22,7 +22,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto'
 import type { Prisma, PrismaClient } from '@prisma/client'
-import { CAP_LIVE_MS, CHATGPT_LANE, CLAUDE_TEAM_LANE, LANES, LANE_WORKERS, isAttendedLane, isInteractiveLane, isLane, leaseMs,
+import { CAP_LIVE_MS, CHATGPT_LANE, CLAUDE_TEAM_LANE, GEMINI_LANE, LANES, LANE_WORKERS, isAttendedLane, isInteractiveLane, isLane, leaseMs,
   type InteractiveLane } from './lanes'
 import { claimTicket, HEARTBEAT_LANES, laneState, moveTicket, MAX_ATTEMPTS } from './queue'
 import { contractGaps, contractOf, type TicketContract } from './contract'
@@ -50,14 +50,32 @@ export interface InteractiveLaneSpec {
   playerEnv: string
   clientEnv: string
   toolPrefix: string
+  /**
+   * Allowlist entries kept in code beside the settings, for a lane enrolled by ruling rather than by a settings change.
+   * They are not secrets: a client hash is what whoami shows its own caller, and the player id is a player's id. The
+   * settings still add to them, and a malformed settings entry still closes the lane.
+   */
+  builtIn?: { playerId: string; clientHashes: readonly string[] }
 }
+
+/**
+ * The Google OAuth client Gemini signs in with, enrolled 2026-12-20 (ticket cmxwplfbn03kb9o99fh0o2yek): whoami read
+ * `player: test-admin, scope: council, access: admin` and this `clientSha256` with `workLane: null`.
+ */
+export const GEMINI_ENROLLED_CLIENT_SHA256 = 'eb0084f2f5fe6f4df28dd284605c930377377b62f038663f67e00c962a06b069'
 
 export const LANE_SPECS: Record<InteractiveLane, InteractiveLaneSpec> = {
   [CHATGPT_LANE]: { lane: CHATGPT_LANE, label: 'ChatGPT', playerEnv: 'CHATGPT_LANE_PLAYER_ID',
     clientEnv: 'CHATGPT_LANE_CLIENT_SHA256', toolPrefix: 'chatgpt_' },
   [CLAUDE_TEAM_LANE]: { lane: CLAUDE_TEAM_LANE, label: 'Claude Team', playerEnv: 'CLAUDE_TEAM_LANE_PLAYER_ID',
     clientEnv: 'CLAUDE_TEAM_LANE_CLIENT_SHA256', toolPrefix: 'claude_team_' },
+  [GEMINI_LANE]: { lane: GEMINI_LANE, label: 'Gemini', playerEnv: 'GEMINI_LANE_PLAYER_ID',
+    clientEnv: 'GEMINI_LANE_CLIENT_SHA256', toolPrefix: 'gemini_',
+    builtIn: { playerId: 'test-admin', clientHashes: [GEMINI_ENROLLED_CLIENT_SHA256] } },
 }
+
+/** Every interactive lane, in the order whoami reads their allowlists. */
+export const INTERACTIVE_LANE_ORDER = Object.keys(LANE_SPECS) as InteractiveLane[]
 
 /** The interactive lane a tool name belongs to (`chatgpt_claim` → chatgpt, `claude_team_claim` → claude-team), or null. */
 export function laneOfTool(name: string): InteractiveLane | null {
@@ -83,18 +101,33 @@ export const clientSha256 = (clientId: string): string => createHash('sha256').u
  * stored on a ticket. The client setting may list several hashes separated by commas (one person's clients on more
  * than one device); every entry must be a full hash, or the lane stays closed.
  */
-export function laneGrant(lane: InteractiveLane, who: LaneWho, env: LaneEnv = process.env): ChatgptGrant | null {
+export function laneGrant(lane: InteractiveLane, who: LaneWho, env: LaneEnv = process.env,
+                          /** The client's hash when it is already known (tests of a client whose id is not ours to hold). */
+                          knownClientHash?: string): ChatgptGrant | null {
   const spec = LANE_SPECS[lane]
   if (!spec) return null
   if (who.via !== 'oauth' || who.scope !== CHATGPT_SCOPE) return null
   if (!who.playerId || !who.clientId) return null
-  const playerId = (env[spec.playerEnv] ?? '').trim()
-  const hashes = (env[spec.clientEnv] ?? '').split(',').map(h => h.trim().toLowerCase()).filter(Boolean)
-  if (!playerId || !hashes.length || !hashes.every(h => /^[a-f0-9]{64}$/.test(h))) return null
+  const playerId = (env[spec.playerEnv] ?? '').trim() || (spec.builtIn?.playerId ?? '')
+  const set = (env[spec.clientEnv] ?? '').split(',').map(h => h.trim().toLowerCase()).filter(Boolean)
+  if (!set.every(h => /^[a-f0-9]{64}$/.test(h))) return null
+  // The built-in clients belong to the built-in player: a settings player of someone else does not inherit them.
+  const builtIn = spec.builtIn && playerId === spec.builtIn.playerId ? spec.builtIn.clientHashes : []
+  const hashes = [...set, ...builtIn]
+  if (!playerId || !hashes.length) return null
   if (who.playerId !== playerId) return null
-  const clientHash = clientSha256(who.clientId)
+  const clientHash = knownClientHash ?? clientSha256(who.clientId)
   if (!hashes.includes(clientHash)) return null
   return { lane, playerId, clientHash, claimant: `${lane}:${playerId}`, capabilities: CHATGPT_CAPABILITIES }
+}
+
+/** The first interactive lane whose allowlist admits this caller: what whoami reports as `workLane`, or null. */
+export function workLaneGrant(who: LaneWho, env: LaneEnv = process.env, knownClientHash?: string): ChatgptGrant | null {
+  for (const lane of INTERACTIVE_LANE_ORDER) {
+    const grant = laneGrant(lane, who, env, knownClientHash)
+    if (grant) return grant
+  }
+  return null
 }
 
 export const chatgptLaneGrant = (who: LaneWho, env: LaneEnv = process.env): ChatgptGrant | null => laneGrant(CHATGPT_LANE, who, env)
@@ -149,6 +182,7 @@ export type LaneFailure =
   | 'duplicate-claim'
   | 'not-chatgpt-lane'
   | 'not-claude-team-lane'
+  | 'not-gemini-lane'
   | 'not-claimed'
   | 'no-claim-session'
   | 'wrong-claim'
@@ -168,7 +202,8 @@ const unauthorized = (lane: InteractiveLane = CHATGPT_LANE) => fail(403, 'unauth
   `The ${lane} lane requires its own authenticated identity: an OAuth grant with scope council for the allowlisted principal and client (${LANE_SPECS[lane].playerEnv} and ${LANE_SPECS[lane].clientEnv}). A council token, a read-only grant or an unknown client is not lane authority.`)
 
 /** The refusal for a ticket that is not in this lane. */
-const notLane = (lane: InteractiveLane): LaneFailure => (lane === CHATGPT_LANE ? 'not-chatgpt-lane' : 'not-claude-team-lane')
+const notLane = (lane: InteractiveLane): LaneFailure =>
+  (lane === CHATGPT_LANE ? 'not-chatgpt-lane' : lane === GEMINI_LANE ? 'not-gemini-lane' : 'not-claude-team-lane')
 
 /** The lane session on a ticket's basis, or null. */
 export function laneSession(basis: unknown): LaneClaim | null {
@@ -210,6 +245,7 @@ const fenceError: Record<LaneFailure, string> = {
   'duplicate-claim': 'the ticket is already claimed',
   'not-chatgpt-lane': 'the ticket is not in the chatgpt lane',
   'not-claude-team-lane': 'the ticket is not in the claude-team lane',
+  'not-gemini-lane': 'the ticket is not in the gemini lane',
   'not-claimed': 'the ticket is not claimed',
   'no-claim-session': 'the ticket carries no lane claim session',
   'wrong-claim': 'the claim id does not hold this ticket',

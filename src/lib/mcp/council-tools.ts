@@ -487,13 +487,13 @@ export const TOOLS = [
     name: 'steer_ticket',
     title: 'Steer a ticket to another lane',
     description: 'The same move as the harbour page\'s lantern drag (POST /api/work/:id/steer), written to the store at '
-      + 'once: send a ready or held ticket to the lane `lane` (claude, freebuff, deepai, zo, calrunian, chatgpt, claude-team), or pass `hold` to hold it back, `breakdown` to turn a ticket into a campaign of five quests (Wake Up, Open Up, Clean Up, Grow Up, Show Up), each one tick of work, the next held until the one before is done, or `unbounce` to read why an auto-held ticket bounced and make the move that reason calls for (split, steer to the box, or breakdown; a wait, a step only he can take, or a stale ticket is reported and left held), or `split` to break a ticket that needs a picture into a concept ticket in the image lane (chatgpt) and this ticket kept as the build, held until the concept has pictures. A ticket that needs an image model is refused by every lane without one. '
+      + 'once: send a ready or held ticket to the lane `lane` (claude, freebuff, deepai, zo, calrunian, chatgpt, claude-team, gemini), or pass `hold` to hold it back, `breakdown` to turn a ticket into a campaign of five quests (Wake Up, Open Up, Clean Up, Grow Up, Show Up), each one tick of work, the next held until the one before is done, or `unbounce` to read why an auto-held ticket bounced and make the move that reason calls for (split, steer to the box, or breakdown; a wait, a step only he can take, or a stale ticket is reported and left held), or `split` to break a ticket that needs a picture into a concept ticket in the image lane (chatgpt) and this ticket kept as the build, held until the concept has pictures. A ticket that needs an image model is refused by every lane without one. '
       + 'A claimed ticket is its crew\'s and is refused, and so is a lane whose lamp is out: hold the ticket or send it '
       + 'to a lit lane.',
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' },
-        lane: { type: 'string', description: 'claude, freebuff, deepai, zo, calrunian, chatgpt, claude-team, hold, split, breakdown or unbounce. A steer to calrunian or chatgpt makes it the ticket\'s only lane; claude-team is claimed only by a session signed in to the allowlisted Claude Team identity.' } },
+        lane: { type: 'string', description: 'claude, freebuff, deepai, zo, calrunian, chatgpt, claude-team, gemini, hold, split, breakdown or unbounce. A steer to calrunian or chatgpt makes it the ticket\'s only lane; claude-team and gemini are claimed only by a session signed in to that lane\'s own allowlisted identity.' } },
       required: ['id', 'lane'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -1340,7 +1340,7 @@ export const TOOLS = [
   {
     name: 'lane_availability',
     title: 'Read lane availability and capacity',
-    description: 'Every lane with its lamp, deck, live claims and capacity, saying which lanes are interactive sessions and which are unattended workers. The chatgpt and claude-team lanes report pull-only and their own-identity requirement; a closed session is never counted as a running worker. Read only.',
+    description: 'Every lane with its lamp, deck, live claims and capacity, saying which lanes are interactive sessions and which are unattended workers. The chatgpt, claude-team and gemini lanes report pull-only and their own-identity requirement; a closed session is never counted as a running worker. Read only.',
     inputSchema: { type: 'object', properties: {} },
     annotations: { readOnlyHint: true },
   },
