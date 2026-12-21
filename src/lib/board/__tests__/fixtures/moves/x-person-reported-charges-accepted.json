@@ -1,0 +1,58 @@
+{
+  "ledger": [
+    {
+      "move": "wakeUp",
+      "cites": [
+        "ticket:t1"
+      ]
+    }
+  ],
+  "record": {
+    "move": "openUp",
+    "unpacking": {
+      "q1": {
+        "answer": "One rule module decides the next move.",
+        "sources": [
+          "ticket:cmxtgy4et006ubtzqynjmgfwq"
+        ]
+      },
+      "q2": [
+        {
+          "feeling": "Peace",
+          "origin": "reported"
+        }
+      ],
+      "q3": {
+        "answer": "log_move checks no order today.",
+        "sources": [
+          "src/lib/mcp/council-route-core-b.ts"
+        ]
+      },
+      "q4": [
+        {
+          "feeling": "Anxiety",
+          "origin": "reported"
+        }
+      ],
+      "q5": [
+        {
+          "feeling": "Peace",
+          "logic": "a"
+        },
+        {
+          "feeling": "Anxiety",
+          "logic": "b"
+        }
+      ],
+      "q6": {
+        "answer": "c"
+      }
+    }
+  },
+  "ctx": {
+    "actor": "person"
+  },
+  "expect": {
+    "ok": true
+  }
+}

@@ -11,14 +11,16 @@ describe('work loop rules', () => {
     expect(planAfter('showUp', [], [])).toMatchObject({ ok: false })
   })
 
-  it('refuses to skip Clean Up or Grow Up without an exemption', () => {
+  it('skips Clean Up or Grow Up with a validated reason, and never Wake Up, Open Up or Show Up (Wendell, 2026-12-20)', () => {
     expect(planAfter('openUp', [], [{ move: 'cleanUp', reason: 'no clean up needed' }]))
-      .toMatchObject({ ok: false, error: expect.stringMatching(/needs an exemption/) })
+      .toEqual({ ok: true, steps: [{ move: 'cleanUp', status: 'skipped', reason: 'no clean up needed' }, { move: 'growUp', status: 'open' }] })
+    expect(cleanSkips([{ move: 'cleanUp', reason: '' }])).toMatch(/needs a reason/)
+    expect(planAfter('growUp', [], [{ move: 'cleanUp', reason: 'behind' }])).toMatchObject({ ok: false, error: expect.stringMatching(/not ahead/) })
     expect(cleanSkips([{ move: 'showUp', reason: 'done' }])).toMatch(/cannot be skipped/)
     expect(cleanSkips([{ move: 'wakeUp', reason: 'done' }])).toMatch(/cannot be skipped/)
   })
 
-  it('allows a skip only from an exemption recorded by Wake Up or Open Up', () => {
+  it('keeps an exemption recorded by Wake Up or Open Up on the skipped stage', () => {
     const exemptions: LoopExemption[] = [
       { move: 'cleanUp', by: 'openUp', reason: 'nothing blocks the work' },
       { move: 'growUp', by: 'openUp', reason: 'the change is one line' },

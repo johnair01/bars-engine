@@ -120,7 +120,7 @@ beforeEach(() => {
 
 describe('log_move bar provenance (NPG-14)', () => {
   it('cites the BAR the move made and links the BAR to its colorless vibeulon, so graph_neighbors walks to both', async () => {
-    const res = await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'Read the ticket and made the BAR.', agent: 'freebuff/npg-14', bar: BAR, dry: false }, WHO)
+    const res = await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'Read the ticket and made the BAR.', agent: 'freebuff/npg-14', bar: BAR, cites: [TICKET], dry: false }, WHO)
     expect(res.isError).toBe(false)
     const answer = parse(res)
     expect(answer.bar).toBe(BAR)
@@ -154,7 +154,7 @@ describe('log_move bar provenance (NPG-14)', () => {
   })
 
   it('writes no BAR edge and no minted edge when the move carries no bar', async () => {
-    const res = await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'Read the ticket.', agent: 'freebuff/npg-14', dry: false }, WHO)
+    const res = await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'Read the ticket.', agent: 'freebuff/npg-14', cites: [TICKET], dry: false }, WHO)
     expect(res.isError).toBe(false)
     const answer = parse(res)
     expect(answer.bar).toBeUndefined()
@@ -172,7 +172,7 @@ describe('log_move bar provenance (NPG-14)', () => {
 
   it('still cites the BAR when the BAR has no colorless vibeulon, and writes no minted edge', async () => {
     state.vibulons.length = 0
-    const res = await logMoveTool({ ticket: TICKET, move: 'openUp', result: 'Opened the options.', bar: BAR, dry: false }, WHO)
+    const res = await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'Opened the options.', bar: BAR, cites: [TICKET], dry: false }, WHO)
     expect(res.isError).toBe(false)
     const answer = parse(res)
     expect(answer.bar).toBe(BAR)
@@ -195,7 +195,7 @@ describe('log_move bar provenance (NPG-14)', () => {
   })
 
   it('dry run reports the BAR and its vibeulon and writes nothing', async () => {
-    const res = await logMoveTool({ ticket: TICKET, move: 'growUp', result: 'Built the test.', bar: BAR }, WHO)
+    const res = await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'Built the test.', bar: BAR, cites: [TICKET] }, WHO)
     expect(res.isError).toBe(false)
     const answer = parse(res)
     expect(answer.dry).toBe(true)
@@ -249,7 +249,10 @@ describe('withMoveBarTools', () => {
       { name: 'read_rows', description: 'other' },
     ]
     const out = withMoveBarTools(tools)
-    expect(out[0].inputSchema?.properties).toEqual({ ticket: { type: 'string' }, bar: LOG_MOVE_BAR_PROPERTY })
+    // NPG-15 adds the move-record fields beside bar, and next_move at the end of the list.
+    expect(out[0].inputSchema?.properties).toMatchObject({ ticket: { type: 'string' }, bar: LOG_MOVE_BAR_PROPERTY })
+    expect(Object.keys(out[0].inputSchema?.properties ?? {})).toEqual(expect.arrayContaining(['cites', 'unpacking', 'rolls', 'block', 'builds', 'shows', 'skipped']))
+    expect(out.map(t => t.name)).toEqual(['log_move', 'graph_neighbors', 'read_rows', 'next_move'])
     expect(out[1].description).toContain('minted_by (vibeulon to the BAR that minted it), minted (BAR to the colorless vibeulon it minted), bought.')
     expect(out[2]).toBe(tools[2])
     expect(withMoveBarTools(out)[0].inputSchema?.properties).toEqual(out[0].inputSchema?.properties)

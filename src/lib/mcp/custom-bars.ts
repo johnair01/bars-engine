@@ -7,6 +7,8 @@ import { agentOfSource } from '@/lib/board/award'
 import { boardOwnerId } from '@/lib/board/owner'
 import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
 import { mintColorlessVibulon } from '@/lib/economy/colorless'
+import { actorOf, readLedger, withParentFrame, type LedgerDb } from '@/lib/board/move-log'
+import { checkMove, frameOf, nextMove } from '@/lib/board/move-rules'
 
 export type McpPrincipal =
   | { via: 'council-token' }
@@ -96,6 +98,10 @@ export const CreateCustomBarArgsSchema = z.strictObject({
   visibility: BarVisibilitySchema.default('public'),
   reward: z.number().int().min(0).max(100).default(1),
   moveType: BarMoveTypeSchema.optional(),
+  /** NPG-15: the ticket this move serves. With moveType, the BAR is refused before it is written when the move is out of order on the ticket's ledger. */
+  ticket: z.string().regex(/^(ticket:)?[A-Za-z0-9_-]{3,64}$/, 'ticket is a ticket id').optional(),
+  /** NPG-15b: the frame of the ticket this move works in (root, or a BAR as bar:<id>). With ticket and moveType. */
+  frame: z.string().regex(/^(root|bar:[A-Za-z0-9_-]{3,64})$/, 'frame is root or bar:<id>').optional(),
   allyshipDomain: AllyshipDomainSchema.optional(),
   gmFace: GmFaceSchema.optional(),
   hexagramId: z.number().int().min(1).max(64).optional(),
@@ -276,6 +282,8 @@ export const CUSTOM_BAR_MCP_TOOLS = [
       properties: {
         id: { type: 'string' },
         creatorId: { type: 'string' },
+        ticket: { type: 'string', description: 'Optional: the ticket this move serves. With moveType, a move out of order on the ticket (next_move) is refused before anything is written.' },
+        frame: { type: 'string', description: 'Optional, with ticket: the frame the move works in, root (the default) or bar:<id>. A new BAR frame nests in its parent BAR\'s frame, or root.' },
         agent: { type: 'string', description: 'The agent (e.g. claude/<thread>). Create: signed into the author stamp. Query: only BARs that agent made.' },
         title: { type: 'string' },
         description: { type: 'string' },
@@ -448,6 +456,18 @@ export async function callCustomBarMcpTool(
       return out({ ok: false, error: 'create_custom_bar validation failed', issues: parsed.error.issues }, true)
     }
     const input = parsed.data
+    // NPG-15: a move BAR on a ticket keeps the ticket's move order (the one rule module). Without ticket, as before.
+    if (input.moveType && input.ticket) {
+      const ticket = input.ticket.replace(/^ticket:/, '')
+      const ledger = await readLedger(db as unknown as LedgerDb, ticket)
+      const actor = await actorOf(who, input.agent, async (id) =>
+        (await db.player.findUnique({ where: { id }, select: { creatorType: true } }))?.creatorType ?? null)
+      const record = await withParentFrame(ledger, { move: input.moveType, ...(input.frame ? { frame: input.frame } : {}) }, async (id) =>
+        (await db.customBar.findUnique({ where: { id }, select: { parentId: true } }))?.parentId ?? null)
+      const verdict = checkMove(ledger, record, { actor }, { orderOnly: true })
+      if (!verdict.ok)
+        return out({ ok: false, error: `create_custom_bar refused, nothing written: ${verdict.reasons.join('; ')}`, nextMove: nextMove(ledger, frameOf(record)) }, true)
+    }
     const arbitration = arbitrateCustomBarWrite(who, input.creatorId)
     if (arbitration.decision !== 'direct_write') {
       const stamp = authorStamp(who, input.provenance.authorStamp ?? input.provenance.author_stamp)

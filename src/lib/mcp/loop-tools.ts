@@ -1,5 +1,8 @@
 import type { PrismaClient } from '@prisma/client'
 import { advanceLoopWork, beginLoopWork, finishLoopWork, releaseLoopWork, type LoopWho } from '@/lib/work/loop'
+import { readLedger, type LedgerDb } from '@/lib/board/move-log'
+import { framesOf, nextMove, ROOT_FRAME } from '@/lib/board/move-rules'
+import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 
 type Result = { content: { type: 'text'; text: string }[]; isError: boolean }
 const out = (v: unknown, isError = false): Result => ({ content: [{ type: 'text', text: JSON.stringify(v, null, 2) }], isError })
@@ -12,6 +15,30 @@ const reasonMove = {
   type: 'object',
   properties: { move: { type: 'string', enum: ['cleanUp', 'growUp'] }, reason: { type: 'string' } },
   required: ['move', 'reason'],
+}
+
+/**
+ * next_move (NPG-15): what comes next on a ticket and what that move must carry, answered by the one rule module
+ * (src/lib/board/move-rules.ts) from the ticket's ledger. Read only; it claims nothing and writes nothing. Python tools
+ * call it instead of keeping ordering logic of their own; the record shapes are in schemas/moves/.
+ */
+export const NEXT_MOVE_TOOL = {
+  name: 'next_move',
+  title: 'The next basic move on a ticket',
+  description: 'Answer the move that comes next in a frame of a ticket and what it must carry, from the board\'s one rule '
+    + 'module and the ticket\'s move ledger. Moves nest in frames: root, a BAR as bar:<id>, and legacy (moves logged before the '
+    + 'rules, composted). `next` is wakeUp, openUp, cleanUp, growUp, showUp, returned (the frame\'s Show Up is logged: open a '
+    + 'child frame) or composted, and `needs` names the fields. `frames` lists every frame with its parent and status. '
+    + 'log_move and create_custom_bar refuse a record out of order. Read only. Shapes: schemas/moves/.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      ticket: { type: 'string', description: 'The ticket id.' },
+      frame: { type: 'string', description: 'The frame to answer for: root (the default), legacy, or bar:<id>.' },
+    },
+    required: ['ticket'],
+  },
+  annotations: { readOnlyHint: true },
 }
 
 export const LOOP_TOOLS = [
@@ -33,7 +60,7 @@ export const LOOP_TOOLS = [
   {
     name: 'work_advance',
     title: 'Finish the open move and open the next stage',
-    description: 'Record what the open move found or did and open the next basic move. Clean Up and Grow Up can be skipped only when an exemption with a reason was recorded on Wake Up or Open Up. Show Up stays open and closes only through work_finish. Advancing renews the claim heartbeat; a lapsed heartbeat frees the lane slot. A chat holds one live claim.',
+    description: 'Record what the open move found or did and open the next basic move. Clean Up and Grow Up can be skipped with a reason in skips, only ahead of the open move and never past a stage still open; Wake Up, Open Up and Show Up are never skipped. Show Up stays open and closes only through work_finish. Advancing renews the claim heartbeat; a lapsed heartbeat frees the lane slot. A chat holds one live claim.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -48,7 +75,7 @@ export const LOOP_TOOLS = [
             required: ['move', 'reason'],
           },
         },
-        skips: { type: 'array', description: 'Clean Up or Grow Up moves to skip now. Each needs an exemption from Wake Up or Open Up.', items: reasonMove },
+        skips: { type: 'array', description: 'Clean Up or Grow Up moves to skip now, each with its reason. An exemption Wake Up or Open Up recorded is kept beside it.', items: reasonMove },
         evidence: { type: 'object', description: 'Optional structured evidence for this move.' },
       },
       required: ['sessionKey', 'claimId', 'fencingToken', 'summary'],
@@ -97,12 +124,21 @@ export const LOOP_TOOLS = [
   },
 ] as const
 
-const LOOP_TOOL_NAMES = new Set<string>(LOOP_TOOLS.map(t => t.name))
+const LOOP_TOOL_NAMES = new Set<string>([...LOOP_TOOLS.map(t => t.name), NEXT_MOVE_TOOL.name])
 
 export async function callLoopMcpTool(
   name: string, args: Record<string, unknown>, who: LoopWho, db: PrismaClient,
 ): Promise<Result | null> {
   if (!LOOP_TOOL_NAMES.has(name)) return null
+  if (name === 'next_move') {
+    const ticket = typeof args.ticket === 'string' ? args.ticket.trim().replace(/^ticket:/, '') : ''
+    if (!/^[A-Za-z0-9_-]{3,64}$/.test(ticket)) return out({ board: 'council', ok: false, error: 'next_move needs ticket: the ticket id' }, true)
+    const t = await db.workTicket.findUnique({ where: { id: ticket }, select: { id: true, lane: true } })
+    if (!t || t.lane === EXECUTION_LANE) return out({ board: 'council', ok: false, error: `next_move: ${ticket} is not a ticket the store holds` }, true)
+    const ledger = await readLedger(db as unknown as LedgerDb, ticket)
+    const frame = typeof args.frame === 'string' && args.frame.trim() ? args.frame.trim() : ROOT_FRAME
+    return out({ board: 'council', ticket, ...nextMove(ledger, frame), frames: framesOf(ledger) })
+  }
   const common = { claimId: String(args.claimId ?? ''), fencingToken: typeof args.fencingToken === 'number' ? args.fencingToken : Number.NaN }
   const r = await (async () => {
     try {

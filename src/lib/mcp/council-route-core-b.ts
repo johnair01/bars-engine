@@ -49,7 +49,8 @@ import { contractGaps, contractLine, contractOf } from '@/lib/work/contract'
 import { readOntologyRecord } from '@/lib/board/ontology-records'
 import { authorStamp, clientHost } from '@/lib/board/author'
 import { afterBoardSave, checkChatAnswer } from '@/lib/board/chat-answer'
-import { buildMoveLog, MOVES } from '@/lib/board/move-log'
+import { actorOf, buildMoveLog, MOVES, readLedger, recordArgs, withParentFrame, type LedgerDb } from '@/lib/board/move-log'
+import { checkMove, frameOf, nextMove, parseMoveRecord } from '@/lib/board/move-rules'
 import { barMintedEdge, edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
 import { gateRow, type GateStore } from '@/lib/board/row-gate'
@@ -244,12 +245,24 @@ export async function answerRowTool(args: Record<string, unknown>, who: Principa
  * move made that BAR with create_custom_bar: the record cites it, and the graph links the BAR to its colorless vibeulon
  * (NPG-14).
  */
+/** A BAR's parent, for withParentFrame: a new BAR frame nests in its parent BAR's frame when that frame is on the ticket. */
+export const parentIdOf = async (barId: string): Promise<string | null> =>
+  (await db.customBar.findUnique({ where: { id: barId }, select: { parentId: true } }))?.parentId ?? null
+
+/** The ticket's player-facing creator type, for actorOf (NPG-1 agent players are `agent`). */
+export const creatorTypeOf = async (playerId: string): Promise<string | null> =>
+  (await db.player.findUnique({ where: { id: playerId }, select: { creatorType: true } }))?.creatorType ?? null
+
 export async function logMoveTool(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
+  // NPG-15: the move record (what this move carries) is checked against the ticket's ledger before anything is written.
+  const parsed = parseMoveRecord(recordArgs(args.move, args))
   const built = buildMoveLog({ ticket: args.ticket, move: args.move, result: args.result, agent: args.agent,
-    pendingAward: args.pendingAward, bar: args.bar, at: new Date().toISOString() })
+    pendingAward: args.pendingAward, bar: args.bar, record: parsed.ok ? parsed.record : undefined, at: new Date().toISOString() })
   if (!built.ok) return bad(`log_move: ${built.errors.join('; ')}`)
+  if (!parsed.ok) return bad(`log_move refused: ${parsed.reasons.join('; ')}`)
   const t = await db.workTicket.findUnique({ where: { id: built.ticket }, select: { id: true } })
   if (!t) return bad(`log_move: ${built.ticket} is not a ticket the store holds`)
+
   let barEdge: ReturnType<typeof barMintedEdge> | null = null
   if (built.bar) {
     const bar = await db.customBar.findUnique({ where: { id: built.bar }, select: { id: true } })
@@ -260,6 +273,14 @@ export async function logMoveTool(args: Record<string, unknown>, who: Principal)
   }
   const barInfo = built.bar ? { bar: built.bar, ...(barEdge?.to ? { vibeulon: barEdge.to.slice('vibeulon:'.length) } : {}) } : {}
   const already = !!(await db.boardDocHead.findFirst({ where: { board: 'council', collection: 'records', docId: built.docId }, select: { docId: true } }))
+  // The same record logged twice is the same record; anything new is checked against the ledger, dry or live.
+  if (!already) {
+    const ledger = await readLedger(db as unknown as LedgerDb, built.ticket)
+    const record = await withParentFrame(ledger, parsed.record, parentIdOf)
+    const verdict = checkMove(ledger, record, { actor: await actorOf(who, args.agent, creatorTypeOf) })
+    if (!verdict.ok) return bad(`log_move refused, nothing written: ${verdict.reasons.join('; ')}. next_move says: ${JSON.stringify(nextMove(ledger, frameOf(record)))}`)
+    if (record !== parsed.record) Object.assign(built.data.provenance as Record<string, unknown>, { record })
+  }
   const answer = { board: 'council', docId: built.docId, move: built.move, ticket: built.ticket, already, path: built.data.path, ...barInfo }
   if (args.dry !== false || already) return ok({ ...answer, dry: true, ...(already ? { note: 'This move is already logged.' } : {}) })
   const source = authorStamp(who, byOf(args))
