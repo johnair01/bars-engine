@@ -1,3 +1,6 @@
+import { contractOf, freebuffBatch, freebuffLaunch, scopesOverlap, type HumanStartChild } from './contract'
+import type { Db } from './queue-shared'
+import { conceptGate } from './concept-art'
 import { DEFAULT_LANES } from './lanes'
 import type { TicketDraft } from './ticket'
 
@@ -36,4 +39,62 @@ export function ticketFromPullNow(now = new Date()): TicketDraft {
     basis: { rows: ['pull:now'], answer: '', label: 'Pull now on the board', steer: '', savedAt: now.toISOString() },
     lanes: ['claude'],  // the pull needs a session with the council token, not a freebuff lane,
   }
+}
+
+/* Freebuff is attended. These projections are read-only and never authorize
+ * execution; the actual signed-in worker must pass work_begin's fences. */
+type LaunchRow = Pick<HumanStartChild, 'id' | 'title' | 'lane' | 'state' | 'basis' | 'brief'>
+
+export function stagedFreebuffLaunch(t: LaunchRow) {
+  if (t.lane !== 'freebuff' || t.state !== 'ready') return null
+  return freebuffLaunch({ ...t, prerequisites: 'unknown', authority: 'unknown' })
+}
+
+// No policy is chosen by default. A steward may configure a threshold at deployment.
+export function freebuffBatchThreshold(raw = process.env.WORK_FREEBUFF_BATCH_THRESHOLD) {
+  if (!raw || !/^\d+$/.test(raw)) return null
+  const n = Number(raw)
+  return Number.isSafeInteger(n) && n >= 2 && n <= 100 ? n : null
+}
+
+/** Only use with the complete authorized Freebuff ready deck. The graph must
+ * affirm campaign binding and every declared dependency; absence of evidence
+ * is not execution permission. Authority here is staging scope compatibility,
+ * not the future worker's authentication or access. No writes. */
+export async function projectFreebuffDeck(db: Db, rows: LaunchRow[], threshold: number) {
+  const children: HumanStartChild[] = rows.map(t => ({ ...t, campaign: undefined, prerequisites: 'unknown', authority: 'unknown' }))
+  try {
+    const ids = rows.map(t => 'ticket:' + t.id)
+    const [edges, claims] = await Promise.all([
+      db.boardEdge.findMany({ where: { board: 'council', retiredAt: null, OR: [
+        { kind: 'blocks', toNode: { in: ids } }, { kind: 'serves', fromNode: { in: ids } },
+      ] }, select: { fromNode: true, toNode: true, kind: true } }),
+      db.workTicket.findMany({ where: { state: 'claimed' }, select: { id: true, brief: true, basis: true, state: true } }),
+    ])
+    for (const c of children) {
+      const b = (c.basis ?? {}) as { campaign?: unknown; blockedOn?: unknown }
+      const campaign = typeof b.campaign === 'string' ? b.campaign.trim() : ''
+      if (campaign && edges.some(e => e.kind === 'serves' && e.fromNode === 'ticket:' + c.id && e.toNode === 'record:' + campaign))
+        c.campaign = campaign
+      const incoming = edges.filter(e => e.kind === 'blocks' && e.toNode === 'ticket:' + c.id)
+      if (conceptGate(c.basis)) c.prerequisites = 'blocked'
+      else if (Array.isArray(b.blockedOn) && b.blockedOn.every(x => typeof x === 'string') &&
+        incoming.every(e => e.fromNode.startsWith('ticket:'))) {
+        const deps = [...new Set([...b.blockedOn as string[], ...incoming.map(e => e.fromNode.slice(7))])]
+        const found = deps.length ? await db.workTicket.findMany({ where: { id: { in: deps } }, select: { id: true, state: true } }) : []
+        c.prerequisites = deps.every(id => found.some(d => d.id === id && d.state === 'done')) ? 'verified' : 'blocked'
+      }
+      const own = contractOf(c.basis, c.brief)
+      const conflict = claims.filter(t => t.state === 'claimed' && t.id !== c.id).some(t => {
+        const other = contractOf(t.basis, t.brief)
+        return !other.repo || !other.files?.length || !own.repo || !own.files?.length ||
+          (own.repo === other.repo && scopesOverlap(own.files, other.files))
+      })
+      c.authority = conflict ? 'blocked' : 'verified'
+    }
+  } catch {
+    // Never promote partial evidence from a failed graph/ownership read.
+    for (const c of children) { c.prerequisites = 'unknown'; c.authority = 'unknown'; delete c.campaign }
+  }
+  return freebuffBatch(children, threshold)
 }

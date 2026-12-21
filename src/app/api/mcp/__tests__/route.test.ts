@@ -8,7 +8,7 @@ import { createHash, createHmac } from 'node:crypto'
 import { signJwt } from '@/lib/wa/jwt'
 import { publicOrigin } from '@/lib/mcp-oauth'
 // The steer tools write the work queue; the suite gives them a one-ticket store.
-const tix = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[] }))
+const tix = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[], edges: [] as Record<string, unknown>[] }))
 const loop = vi.hoisted(() => ({
   sessions: [] as Record<string, any>[], claims: [] as Record<string, any>[], moves: [] as Record<string, any>[],
   receipts: [] as Record<string, any>[], seq: 0, laneRows: [] as Record<string, any>[], failCode: '' as string,
@@ -68,6 +68,7 @@ vi.mock('@/lib/db', () => ({
         return { count: t ? 1 : 0 }
       },
     },
+    boardEdge: { findMany: async () => tix.edges },
     workLane: {
       findMany: async () => loop.laneRows,
       findUnique: async ({ where }: { where: { lane: string } }) => loop.laneRows.find((l) => l.lane === where.lane) ?? null,
@@ -95,6 +96,7 @@ vi.mock('@/lib/board/session-write', async (orig) => ({
 
 
 import { POST } from '../route'
+import { POST as harbourSteer } from '../../work/[id]/steer/route'
 
 const KEY = 'test-council-key'
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')
@@ -214,6 +216,7 @@ describe('the board MCP server', () => {
   beforeEach(() => {
     process.env.COUNCIL_MENU_TOKEN = KEY
     delete process.env.WORK_TOKEN_FREEBUFF
+    tix.edges = []
     loop.sessions.length = 0; loop.claims.length = 0; loop.moves.length = 0; loop.receipts.length = 0
     loop.laneRows.length = 0; loop.failCode = ''
     mem = memory()
@@ -351,11 +354,36 @@ describe('the board MCP server', () => {
     const moved = await rpc('tools/call', { name: 'steer_ticket', arguments: { id: 't1', lane: 'freebuff' } })
     expect(moved.result?.isError).toBe(false)
     expect(tix.rows[0]).toMatchObject({ lane: 'freebuff', state: 'ready' })
+    expect(payload(moved)).toMatchObject({ humanStart: { id: 't1', humanStartRequired: true, executionAuthorized: false, prompt: expect.stringContaining('work_begin') } })
+    const response = await harbourSteer(new NextRequest('http://localhost/api/work/t1/steer', { method: 'POST', headers: { authorization: 'Bearer ' + KEY }, body: JSON.stringify({ lane: 'freebuff' }) }), { params: Promise.resolve({ id: 't1' }) })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ humanStart: { id: 't1', humanStartRequired: true, executionAuthorized: false } })
     const refused = await rpc('tools/call', { name: 'steer_ticket', arguments: { id: 't2', lane: 'freebuff' } })
     expect(refused.result?.isError).toBe(true)
     expect(tix.rows[1].lane).toBe('claude')
     const listed = await rpc('tools/call', { name: 'list_tickets', arguments: {} })
     expect(listed.result?.content?.[0].text).toContain('t1')
+    expect(payload(listed)).toMatchObject({ tickets: expect.arrayContaining([expect.objectContaining({ id: 't1', humanStart: expect.objectContaining({ humanStartRequired: true, executionAuthorized: false }) })]) })
+  })
+
+  it('offers only a complete configured campaign batch, without starting or rewriting children', async () => {
+    const old = process.env.WORK_FREEBUFF_BATCH_THRESHOLD
+    process.env.WORK_FREEBUFF_BATCH_THRESHOLD = '2'
+    try {
+      tix.rows = ['a', 'b'].map(id => ({ id, title: id, brief: '', state: 'ready', lane: 'freebuff', lanes: ['freebuff'],
+        basis: { campaign: 'campaign-a', blockedOn: [], contract: { repo: 'johnair01/bars-engine', files: ['src/' + id + '.ts'], done: 'tests pass', goal: 'goal-a' } } }))
+      tix.edges = ['a', 'b'].map(id => ({ fromNode: 'ticket:' + id, toNode: 'record:campaign-a', kind: 'serves' }))
+      const before = structuredClone(tix.rows)
+      const listed = payload(await call('list_tickets', { lane: 'freebuff', state: 'ready' }))
+      expect(listed.humanStartBatch).toMatchObject({ threshold: 2, batches: [{ campaign: 'campaign-a', executionAuthorized: false, children: [expect.objectContaining({ id: 'a' }), expect.objectContaining({ id: 'b' })] }] })
+      expect(tix.rows).toEqual(before)
+      expect(payload(await call('list_tickets', { lane: 'freebuff', state: 'ready', limit: 1 }))).not.toHaveProperty('humanStartBatch')
+      tix.edges.pop()
+      expect(payload(await call('list_tickets', { lane: 'freebuff', state: 'ready' })).humanStartBatch).toMatchObject({ batches: [] })
+    } finally {
+      if (old === undefined) delete process.env.WORK_FREEBUFF_BATCH_THRESHOLD
+      else process.env.WORK_FREEBUFF_BATCH_THRESHOLD = old
+    }
   })
 
   it('amend_ticket repairs a held ticket\'s contract, reads it back, repeats as a no-op, and refuses a claimed one', async () => {

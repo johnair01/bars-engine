@@ -14,6 +14,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { isBoardOwner } from '@/lib/board/owner'
 import { councilCaller } from '@/lib/work/lanes'
+import { stagedFreebuffLaunch } from '@/lib/work/harbour-send'
 import { steerTicket } from '@/lib/work/queue'
 import { unauthorizedBoundary } from '@/lib/work/recovery'
 
@@ -30,6 +31,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const r = await steerTicket(db, id, typeof b.lane === 'string' ? b.lane : '', council ? 'council' : 'owner')
   if (!r.ok) return NextResponse.json({ error: r.error, cause: r.cause, boundary: r.boundary }, { status: r.status })
   return NextResponse.json({ ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes,
-    attempts: r.ticket.attempts }, recovered: !!r.recovery, recovery: r.recovery, boundary: r.boundary, ...('split' in r && r.split ? { split: r.split } : {}), ...('quests' in r && r.quests ? { quests: r.quests } : {}), ...('bounce' in r && r.bounce ? { bounce: r.bounce } : {}) },
+    attempts: r.ticket.attempts }, recovered: !!r.recovery, recovery: r.recovery, boundary: r.boundary, ...(r.ticket.lane === 'freebuff' && r.ticket.state === 'ready' ? { humanStart: stagedFreebuffLaunch(r.ticket) } : {}), ...('split' in r && r.split ? { split: r.split } : {}), ...('quests' in r && r.quests ? { quests: r.quests } : {}), ...('bounce' in r && r.bounce ? { bounce: r.bounce } : {}) },
     { headers: { 'Cache-Control': 'no-store' } })
 }
