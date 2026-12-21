@@ -11,7 +11,7 @@ function db(live: number) {
   return {
     queryRaw,
     db: {
-      workTicket: { updateMany: vi.fn(async () => ({ count: 0 })), count: vi.fn(async () => live) },
+      workTicket: { updateMany: vi.fn(async () => ({ count: 0 })), count: vi.fn(async () => live), findMany: vi.fn(async () => []) },
       $queryRaw: queryRaw,
     } as never,
   }
@@ -23,7 +23,7 @@ describe('the per-lane worker cap', () => {
   })
   it('counts a claim against the cap only for three hours after its last touch', async () => {
     const count = vi.fn(async () => 0)
-    const d = { workTicket: { updateMany: vi.fn(async () => ({ count: 0 })), count }, $queryRaw: vi.fn(async () => [{ id: 't1' }]) } as never
+    const d = { workTicket: { updateMany: vi.fn(async () => ({ count: 0 })), count, findMany: vi.fn(async () => []) }, $queryRaw: vi.fn(async () => [{ id: 't1' }]) } as never
     await claimTicket(d, 'claude', 'pickup routine', now)
     expect(CAP_LIVE_MS).toBeLessThan(LEASE_MS)
     expect(count).toHaveBeenCalledWith({ where: expect.objectContaining({ lane: 'claude', state: 'claimed',

@@ -266,6 +266,29 @@ describe('the board MCP server', () => {
     expect(tix.rows[0]).toMatchObject({ lane: 'claude-team', lanes: ['claude-team', 'claude'] })
   })
 
+  it('lists the gemini lane tools, renamed through and through', async () => {
+    const tools = ((await rpc('tools/list')).result?.tools ?? []) as { name: string; description?: string; inputSchema?: unknown }[]
+    const gem = tools.filter((t) => t.name.startsWith('gemini_')).map((t) => t.name).sort()
+    expect(gem).toEqual(['gemini_checkpoint', 'gemini_claim', 'gemini_complete', 'gemini_context', 'gemini_release', 'gemini_renew'])
+    for (const t of tools.filter((x) => x.name.startsWith('gemini_')))
+      expect(JSON.stringify(t)).not.toMatch(/chatgpt|ChatGPT|claude_team|Claude Team/)
+  })
+
+  it('refuses a gemini claim from the council token, and writes nothing', async () => {
+    tix.rows = [{ id: 't1', title: 'x', state: 'ready', lane: 'gemini', lanes: ['gemini'], basis: {} }]
+    const r = await rpc('tools/call', { name: 'gemini_claim', arguments: { ticketId: 't1' } })
+    expect(r.result?.isError).toBe(true)
+    expect(JSON.stringify(r.result)).toContain('gemini lane requires its own authenticated identity')
+    expect(tix.rows[0]).toMatchObject({ state: 'ready' })
+  })
+
+  it('steer_ticket sends a ticket to gemini, first in its order', async () => {
+    tix.rows = [{ id: 't1', title: 'x', state: 'ready', lane: 'claude', lanes: ['claude'], basis: {} }]
+    const moved = await rpc('tools/call', { name: 'steer_ticket', arguments: { id: 't1', lane: 'gemini' } })
+    expect(moved.result?.isError).toBe(false)
+    expect(tix.rows[0]).toMatchObject({ lane: 'gemini', lanes: ['gemini', 'claude'] })
+  })
+
   it('put_content stores callsheets and loops, answers same the second time, and refuses pages and strangers', async () => {
     const files = [
       { path: 'council/callsheets/sect-battle.md', text: '# Sect battle\n' },
