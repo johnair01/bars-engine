@@ -119,7 +119,11 @@ export async function readLedger(db: LedgerDb, ticket: string): Promise<MoveReco
   if (!heads.length) return []
   const saves = await db.boardSave.findMany({ where: { id: { in: heads.map(h => h.saveId) } }, select: { id: true, data: true } })
   const byId = new Map(saves.map(s => [s.id, s.data]))
-  return heads.map(h => ledgerEntry(byId.get(h.saveId))).filter((r): r is MoveRecord => !!r)
+  // The prefix also matches a ticket whose id begins `<ticket>-`; a record counts only when it names this ticket.
+  const own = ledgerPrefix(ticket).slice('move-'.length, -1)
+  const ticketOf = (d: unknown) => String((d as { provenance?: { ticket?: unknown } } | null)?.provenance?.ticket ?? '').replace(/^ticket:/, '').toLowerCase()
+  return heads.map(h => byId.get(h.saveId)).filter(d => ticketOf(d) === own)
+    .map(ledgerEntry).filter((r): r is MoveRecord => !!r)
 }
 
 /**

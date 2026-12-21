@@ -69,6 +69,16 @@ describe('move rules: the rest', () => {
     expect(checkMove([w.record], { move: 'openUp' }, { actor: 'agent' }).ok).toBe(false)
   })
 
+  it('leaves a skip\'s reason and a second Wake Up\'s newFact to the log when checking order only', () => {
+    const ledger: MoveRecord[] = [{ move: 'wakeUp', cites: ['t'] }, { move: 'openUp' }]
+    expect(checkMove(ledger, { move: 'growUp' }, { actor: 'agent' }, { orderOnly: true })).toEqual({ ok: true })
+    expect(checkMove(ledger, { move: 'growUp' }, { actor: 'agent' }).ok).toBe(false)
+    expect(checkMove([ledger[0]], { move: 'wakeUp' }, { actor: 'agent' }, { orderOnly: true })).toEqual({ ok: true })
+    // Order only still refuses what no reason can cover: passing over Open Up, or moving in a returned frame.
+    expect(checkMove([ledger[0]], { move: 'cleanUp' }, { actor: 'agent' }, { orderOnly: true }).ok).toBe(false)
+    expect(checkMove([...ledger, { move: 'showUp' }], { move: 'wakeUp' }, { actor: 'agent' }, { orderOnly: true }).ok).toBe(false)
+  })
+
   it('maps two rolls the way the packet\'s example does (case 19)', () => {
     const desired: RolledFace = { grammar: ['Peace', 'Wonder', 'Poignance'] }
     const present: RolledFace = { grammar: ['Triumph', 'Peace', 'Wonder'] }

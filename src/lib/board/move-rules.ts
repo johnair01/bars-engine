@@ -234,13 +234,14 @@ function contentErrors(record: MoveRecord, ctx: MoveContext): string[] {
   }
 }
 
-function orderErrors(ledger: MoveRecord[], record: MoveRecord): string[] {
+function orderErrors(ledger: MoveRecord[], record: MoveRecord, orderOnly = false): string[] {
   if (ledger.some(r => r.move === 'showUp'))
     return ['this frame has returned (its Show Up is logged): open a child frame for further work (frame: "bar:<id>", parentFrame)']
   const last = ledger[ledger.length - 1]
   if (!last) return record.move === 'wakeUp' ? [] : [`the first move in a frame is a Wake Up, not ${MOVE_LABEL[record.move]}`]
   const errors: string[] = []
-  if (record.move === 'wakeUp' && last.move === 'wakeUp' && !record.newFact)
+  // newFact and a skip's reason are the move's content: log_move checks them, so an order-only check leaves them out.
+  if (!orderOnly && record.move === 'wakeUp' && last.move === 'wakeUp' && !record.newFact)
     errors.push('a Wake Up straight after a Wake Up names its new fact (newFact)')
   if (record.move !== 'wakeUp' && record.move !== 'openUp' && !ledger.some(r => r.move === 'openUp'))
     errors.push('Open Up cannot be passed over: log the Open Up, with all six questions, first')
@@ -254,7 +255,8 @@ function orderErrors(ledger: MoveRecord[], record: MoveRecord): string[] {
       ? (r.exemptions ?? []).map(e => ({ move: moveKey(e.move), by: r.move })).filter((e): e is { move: Move; by: Move } => !!e.move) : [])
     errors.push(...passOverErrors({
       between, exempted, done: ledger.map(r => r.move),
-      skipped: skipped.filter((s): s is { move: Move; reason: string } => !!s.move),
+      skipped: [...skipped.filter((s): s is { move: Move; reason: string } => !!s.move),
+        ...(orderOnly ? between.filter(m => PASSABLE_MOVES.includes(m)).map(m => ({ move: m, reason: 'given on log_move' })) : [])],
     }, 'practice'))
   } else if (skipped.length) {
     errors.push('skipped is only for moving forward past Clean Up or Grow Up')
@@ -276,7 +278,7 @@ function orderErrors(ledger: MoveRecord[], record: MoveRecord): string[] {
 export function checkMove(ledger: MoveRecord[], record: MoveRecord, ctx: MoveContext, opts: { orderOnly?: boolean } = {}): Check {
   const frame = frameOf(record)
   const own = ledger.filter(r => frameOf(r) === frame)
-  const reasons = [...frameErrors(ledger, own, record), ...orderErrors(own, record),
+  const reasons = [...frameErrors(ledger, own, record), ...orderErrors(own, record, opts.orderOnly),
     ...(opts.orderOnly ? [] : [...contentErrors(record, ctx), ...rootCiteErrors(ledger, own, record)])]
   return reasons.length ? { ok: false, reasons } : { ok: true }
 }

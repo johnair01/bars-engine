@@ -138,6 +138,12 @@ describe('next_move', () => {
     expect((await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET, 'frame:legacy'], dry: false }, WHO)).isError).toBe(false)
     expect(state.saves[0].data).toEqual(old)
   })
+
+  it('reads only records that name this ticket, not a ticket whose id begins with it', async () => {
+    const other = { provenance: { source: 'log_move', move: 'showUp', ticket: `${TICKET}-b`, agent: 'zo' } }
+    await fakeDb.boardSave.create({ data: { board: 'council', collection: 'records', docId: `move-${TICKET}-b-showup-2026-12-18-bbbbbbbbbb`, data: other } })
+    expect(await next()).toMatchObject({ frame: 'root', next: 'wakeUp', frames: [] })
+  })
 })
 
 describe('log_move refuses a move out of order (packet case 17)', () => {
