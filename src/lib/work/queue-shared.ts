@@ -8,6 +8,8 @@ export type Db = PrismaClient | Prisma.TransactionClient
 export interface ClaimedTicket {
   id: string; title: string; brief: string; basis: unknown; lanes: string[]; lane: string
   claimedBy: string | null; leaseUntil: Date | null; attempts: number
+  /** Durable fencing authority after this claim: incremented by every claim, never reset by recovery. */
+  fence: number
 }
 
 /**

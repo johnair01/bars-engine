@@ -98,6 +98,9 @@ export async function returnLapsed(db: Db, now = new Date()): Promise<number> {
 }
 
 /**
+ * Every claim bumps both counters: "attempts" is the retry budget that recovery resets, "fence" is the durable fencing
+ * authority that nothing resets, so a fencing token is never handed out twice for one ticket.
+ *
  * Claim the oldest ready ticket in a lane (or the one named by `id`, if it is ready in that lane), inside one UPDATE ... WHERE id = (SELECT ... FOR UPDATE SKIP LOCKED), so two
  * workers in one lane never take the same ticket. Null when the lane's deck is empty.
  */
@@ -116,7 +119,7 @@ export async function claimTicket(db: Db, lane: string, by: string, now = new Da
   // With an id, only that ticket may be taken (still ready, still in this lane); otherwise the lane's oldest.
   const rows = await db.$queryRaw<ClaimedTicket[]>`
     UPDATE "work_tickets" SET "state" = 'claimed', "claimed_by" = ${by}, "lease_until" = ${until},
-      "attempts" = "attempts" + 1, "updated_at" = ${now}
+      "attempts" = "attempts" + 1, "fence" = "fence" + 1, "updated_at" = ${now}
     WHERE "id" = (
       SELECT "id" FROM "work_tickets" WHERE "lane" = ${lane} AND "state" = 'ready'
         AND (${id ?? null}::text IS NULL OR "id" = ${id ?? null}::text)
@@ -129,7 +132,7 @@ export async function claimTicket(db: Db, lane: string, by: string, now = new Da
             THEN "basis"#>'{concept,pictures}' ELSE '[]'::jsonb END), 0) > 0)
       ORDER BY "created_at" ASC LIMIT 1 FOR UPDATE SKIP LOCKED)
     RETURNING "id", "title", "brief", "basis", "lanes", "lane", "claimed_by" AS "claimedBy",
-      "lease_until" AS "leaseUntil", "attempts"`
+      "lease_until" AS "leaseUntil", "attempts", "fence"`
   return rows[0] ?? null
 }
 

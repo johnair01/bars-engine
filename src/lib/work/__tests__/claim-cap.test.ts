@@ -232,7 +232,7 @@ function chatDb(tickets: Row[]) {
       const lane = v[3] as string, id = v[4] as string | null
       const row = tickets.filter(t => t.lane === lane && t.state === 'ready' && (!id || t.id === id)).sort((a, b) => a.createdAt - b.createdAt)[0]
       if (!row) return []
-      row.state = 'claimed'; row.claimedBy = v[0] as string; row.leaseUntil = v[1] as Date; row.attempts += 1; row.updatedAt = v[2] as Date
+      row.state = 'claimed'; row.claimedBy = v[0] as string; row.leaseUntil = v[1] as Date; row.attempts += 1; row.fence = (row.fence ?? 0) + 1; row.updatedAt = v[2] as Date
       return [row]
     },
   } as never
@@ -249,18 +249,20 @@ describe('auto-hold recovery fence for interactive claims', () => {
       clientHash: env.CHATGPT_LANE_CLIENT_SHA256, claimedAt: at.toISOString(), leaseUntil: at.toISOString(), renewals: 0, checkpoints }
     const tickets: Row[] = [{ id: 't1', title: 'Q03.1 Recover Qualification', brief: 'Recover the qualification quest.',
       basis: { rows: ['q03-1'], laneSession: session }, lane: 'chatgpt', lanes: ['chatgpt'], state: 'held', claimedBy: null,
-      leaseUntil: null, attempts: MAX_ATTEMPTS,
+      leaseUntil: null, attempts: MAX_ATTEMPTS, fence: MAX_ATTEMPTS,
       result: `auto-held: claimed ${MAX_ATTEMPTS} or more times and never closed. Lift the hold or steer it from the board.`,
       createdAt: at, updatedAt: at }]
     const db = chatDb(tickets)
     const recovered = await unholdTicket(db, 't1', 'council', at)
     expect(recovered).toMatchObject({ ok: true, recovery: { cause: 'circuit-breaker', attemptsBefore: MAX_ATTEMPTS, attemptsAfter: 0 } })
-    expect(tickets[0]).toMatchObject({ state: 'ready', lane: 'chatgpt', attempts: 0, result: null })
+    // Recovery resets the retry count only; the durable fence stays, so the old token is never handed out again.
+    expect(tickets[0]).toMatchObject({ state: 'ready', lane: 'chatgpt', attempts: 0, fence: MAX_ATTEMPTS, result: null })
 
     const claimed = await claimChatgptWork(db, { who, ticketId: 't1', now: at, env })
     expect(claimed).toMatchObject({ ok: true })
     const claim = (claimed as { ok: true; claim: { claimId: string; fencingToken: number } }).claim
-    expect(claim.fencingToken).toBe(1)
+    expect(claim.fencingToken).toBe(MAX_ATTEMPTS + 1)
+    expect(tickets[0]).toMatchObject({ attempts: 1, fence: MAX_ATTEMPTS + 1 })
     expect(claim.claimId).not.toBe('old-claim')
     const context = (await inheritChatgptContext(db, { who, ticketId: 't1', env })) as { ok: true; checkpoints: { summary: string }[] }
     expect(context.checkpoints.map(c => c.summary)).toEqual(['step one'])

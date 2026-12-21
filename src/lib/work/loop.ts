@@ -239,7 +239,7 @@ async function renewLease(db: Db, claim: ClaimRow, session: SessionRow, now: Dat
   await db.workLoopClaim.update({ where: { id: claim.id }, data: { leaseUntil: until } })
   await db.workLoopSession.update({ where: { id: session.id }, data: { leaseUntil: until } })
   const ticket = await db.workTicket.updateMany({
-    where: { id: claim.ticketId, state: 'claimed', claimedBy: claim.claimant, attempts: claim.fencingToken },
+    where: { id: claim.ticketId, state: 'claimed', claimedBy: claim.claimant, fence: claim.fencingToken },
     data: { leaseUntil: until },
   })
   if (ticket.count !== 1) throw new Rollback(fail(409, 'claim-lost', 'the ticket changed; this chat no longer holds it'))
@@ -255,6 +255,12 @@ async function receiptOut(db: Db, id: string): Promise<ReceiptRow | null> {
  * completed or held ticket, or a session whose lease is still live: the claim, its session and its open move are
  * marked expired under the existing lane lock and ticket fence, the old receipt rows stay in place, and one reconcile
  * receipt records why the fresh Wake Up can be admitted. Absent an expired active claim this is a no-op.
+ *
+ * The fence checked is the ticket's durable `fence`, never `attempts`: steer and unhold reset `attempts` (the retry
+ * budget), and a recovered ticket used to refuse its own lapsed claim with claim-lost (cmxq8fi9q06efkv9nb8r4hgtf,
+ * 2026-12-21, attempts 3 to 0 against fence 3). A lapsed claim whose token is at or below the ticket's fence is
+ * superseded or current and may be expired; a token above it was never issued by this ticket and is refused. A lapsed
+ * claim left in another lane by a steer is reconciled too, since its lease and session are both verified dead.
  */
 async function reconcileExpiredClaim(db: Db, ticketId: string, lane: string, now: Date): Promise<
   { ok: true; reconciled: boolean; claimId?: string } | Failure
@@ -262,9 +268,10 @@ async function reconcileExpiredClaim(db: Db, ticketId: string, lane: string, now
   const active = await db.workLoopClaim.findMany({ where: { ticketId, status: 'active' }, orderBy: { claimedAt: 'asc' } }) as ClaimRow[]
   const claim = active[0]
   if (!claim) return { ok: true, reconciled: false }
-  if (claim.lane !== lane) return fail(409, 'already-claimed', `the active claim on ${ticketId} is in the ${claim.lane} lane, not ${lane}`)
   if (claim.leaseUntil.getTime() > now.getTime())
-    return fail(409, 'already-claimed', 'another chat holds a live claim on this ticket; wait for it to close, release or lapse')
+    return fail(409, 'already-claimed', claim.lane !== lane
+      ? `the active claim on ${ticketId} is live in the ${claim.lane} lane, not ${lane}`
+      : 'another chat holds a live claim on this ticket; wait for it to close, release or lapse')
   const session = await db.workLoopSession.findUnique({ where: { id: claim.sessionId } }) as SessionRow | null
   if (!session || session.claimId !== claim.id || session.ticketId !== claim.ticketId)
     return fail(409, 'claim-lost', 'the expired claim does not match its chat session; refusing to reconcile it')
@@ -272,12 +279,14 @@ async function reconcileExpiredClaim(db: Db, ticketId: string, lane: string, now
   if (!sessionLapsed)
     return fail(409, 'already-claimed', 'the claim lease lapsed but its chat session is still live; refusing to displace it')
   const ticket = await db.workTicket.findUnique({ where: { id: ticketId } }) as
-    { id: string; lane: string; state: string; claimedBy: string | null; leaseUntil: Date | null; attempts: number } | null
+    { id: string; lane: string; state: string; claimedBy: string | null; leaseUntil: Date | null; attempts: number; fence: number } | null
   if (!ticket) return fail(404, 'no-ticket', `No ticket ${ticketId}`)
   if (ticket.state !== 'ready' || ticket.claimedBy !== null || ticket.leaseUntil !== null)
     return fail(409, 'claim-lost', `the ticket is ${ticket.state}; only a ready, unowned ticket is reconciled`)
-  if (ticket.lane !== claim.lane || ticket.attempts !== claim.fencingToken)
-    return fail(409, 'claim-lost', 'the ticket fence moved; the active claim is stale for this ticket and was not reconciled')
+  if (ticket.lane !== lane)
+    return fail(409, 'claim-lost', `the ticket is in the ${ticket.lane} lane, not ${lane}; it was not reconciled`)
+  if (claim.fencingToken > ticket.fence)
+    return fail(409, 'claim-lost', `the active claim holds fence ${claim.fencingToken}, above the ticket's fence ${ticket.fence}; refusing to reconcile a token this ticket never issued`)
   const openMoves = await db.workLoopMove.findMany({ where: { claimId: claim.id, status: 'open' } }) as MoveRow[]
   const changed = await db.workLoopClaim.updateMany({
     where: { id: claim.id, status: 'active', fencingToken: claim.fencingToken, leaseUntil: { lte: now } },
@@ -303,7 +312,9 @@ async function reconcileExpiredClaim(db: Db, ticketId: string, lane: string, now
       summary: `expired active claim ${claim.id} (fence ${claim.fencingToken}); reconciled before fresh claim`,
       evidence: json({
         expiredClaimId: claim.id, expiredFencingToken: claim.fencingToken, expiredLeaseUntil: claim.leaseUntil.toISOString(),
-        ticketAttempts: ticket.attempts, ticketState: ticket.state, priorSessionEndedAt: session.endedAt ? session.endedAt.toISOString() : null,
+        ticketAttempts: ticket.attempts, ticketFence: ticket.fence, expiredLane: claim.lane, ticketLane: ticket.lane,
+        superseded: claim.fencingToken < ticket.fence, ticketState: ticket.state,
+        priorSessionEndedAt: session.endedAt ? session.endedAt.toISOString() : null,
       }), createdAt: now,
     },
   })
@@ -478,14 +489,14 @@ export async function beginLoopWork(db: Db, input: BeginInput, deps: LoopDeps = 
       const until = new Date(now.getTime() + LOOP_LEASE_MS)
       const claimId = randomUUID(), moveId = randomUUID(), receiptId = randomUUID()
       const ticketLease = await tx.workTicket.updateMany({
-        where: { id: claimed.id, state: 'claimed', claimedBy: claimant, attempts: claimed.attempts },
+        where: { id: claimed.id, state: 'claimed', claimedBy: claimant, fence: claimed.fence },
         data: { leaseUntil: until },
       })
       if (ticketLease.count !== 1) throw new Rollback(fail(409, 'claim-lost', `the ticket ${claimed.id} changed while this chat was claiming it`))
       const claimRow = await tx.workLoopClaim.create({
         data: {
           id: claimId, ticketId: claimed.id, sessionId, playerId, actor, lane, claimant,
-          fencingToken: claimed.attempts, claimedAt: now, leaseUntil: until,
+          fencingToken: claimed.fence, claimedAt: now, leaseUntil: until,
         },
       }) as ClaimRow
       const move = await tx.workLoopMove.create({
