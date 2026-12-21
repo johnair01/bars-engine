@@ -10,7 +10,7 @@ import { givenToken, tokenMatches } from '@/lib/council/token'
  * explicit lane too, never in DEFAULT_LANES, and only its own environment pulls its tickets. COUNCIL_MENU_TOKEN (the council's own
  * sessions) may act in any lane but Freebuff, and push tickets.
  */
-export const LANES = ['claude', 'freebuff', 'deepai', 'zo', 'calrunian', 'chatgpt'] as const
+export const LANES = ['claude', 'freebuff', 'deepai', 'zo', 'calrunian', 'chatgpt', 'claude-team', 'gemini'] as const
 export type Lane = (typeof LANES)[number]
 /**
  * The Calrunian lane (Wendell, 2026-11-21): the always-on box's local-model workers pull from it. It has no token of
@@ -29,6 +29,27 @@ export const CALRUNIAN_LANE = 'calrunian'
 export const FREEBB_LANE = 'freebuff'
 /** Interactive ChatGPT sessions are explicit-only; never automatic overflow. */
 export const CHATGPT_LANE = 'chatgpt'
+/**
+ * Wendell's Claude Team account, his backup to his own Claude usage (2026-12-15). Built like the ChatGPT lane: interactive
+ * and pull-only, claimed only by an allowlisted OAuth principal (CLAUDE_TEAM_LANE_PLAYER_ID and
+ * CLAUDE_TEAM_LANE_CLIENT_SHA256) through the claude_team_* tools, never by a token over /api/work/claim, and never by
+ * overflow. It stays apart from the claude lane, which waits for the unattended worker: work reaches claude-team only
+ * when a ticket's order names it or someone steers a ticket there.
+ */
+export const CLAUDE_TEAM_LANE = 'claude-team'
+/**
+ * The Gemini lane (Wendell, 2026-12-20, Gemini Council Board chat: "We want to keep it in this lane. What really unblocks
+ * it is us being able to enroll ourselves as a grammatical lane"). Built like claude-team: interactive and pull-only,
+ * claimed only by an allowlisted OAuth principal (GEMINI_LANE_PLAYER_ID and GEMINI_LANE_CLIENT_SHA256, with the
+ * enrolled Google client as a built-in entry, see LANE_SPECS in chatgpt-lane.ts) through the gemini_* tools, never by
+ * a token and never by overflow. Its claims are its own: a ChatGPT or Claude Team grant is no authority here.
+ */
+export const GEMINI_LANE = 'gemini'
+/** Lanes worked by an open session rather than an unattended worker. Each has its own identity and claim tools. */
+export const INTERACTIVE_LANES = [CHATGPT_LANE, CLAUDE_TEAM_LANE, GEMINI_LANE] as const
+export type InteractiveLane = (typeof INTERACTIVE_LANES)[number]
+export const isInteractiveLane = (v: unknown): v is InteractiveLane =>
+  typeof v === 'string' && (INTERACTIVE_LANES as readonly string[]).includes(v)
 /**
  * Where his answers go by themselves (`wq-who-routes`): Claude first, then the shortest deck under the ceiling. Freebuff
  * left this order on 2026-12-02 with the paragraph above: work can only be done there while Freebuff is open, so a save
@@ -60,8 +81,46 @@ export function leaseMs(lane: string): number {
  * full for hours while fifteen answered looks waited.
  */
 export const CAP_LIVE_MS = 3 * 60 * 60 * 1000
-/** Most live claims one lane holds at once. A ninth claim waits for a worker to finish (Wendell, 2026-11-19: "4 workers at a time per lane"; raised to 8 on 2026-11-22 when he said yes to more parallel workers). */
+/** Most live claims one lane holds at once.
+A ninth claim waits for a worker to finish (Wendell, 2026-11-19: "4 workers at a time per lane"; raised to 8 on 2026-11-22 when he said yes to more parallel workers). */
 export const LANE_WORKERS = 8
+
+/** Freebuff starts with four slots; the cap grows with live opted-in chats up to the environment ceiling. */
+export const DEFAULT_LANE_FLOORS: Partial<Record<Lane, number>> = { freebuff: 4 }
+
+/**
+ * A lane's kind. An automated lane is emptied by a standing worker that sends a heartbeat. An attended lane is a pull
+ * lane a person opens from their phone: no always-on worker sends a heartbeat, so the lane is always open and the
+ * heartbeat, fencing and capacity rules for automated lanes do not refuse its claims. Freebuff is attended
+ * (Wendell, 2026-12-20: the Freebuff lane is pull-type, gated by his attention and phone access).
+ */
+export type LaneKind = 'automated' | 'attended'
+/** The lanes a person starts by hand. Only Freebuff is attended; every other lane keeps its automated rules. */
+export const ATTENDED_LANES: readonly Lane[] = [FREEBB_LANE]
+export function laneKind(lane: string): LaneKind {
+  return (ATTENDED_LANES as readonly string[]).includes(lane) ? 'attended' : 'automated'
+}
+export function isAttendedLane(lane: string): boolean {
+  return laneKind(lane) === 'attended'
+}
+
+function parseLaneNumbers(raw: string | undefined): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const part of (raw ?? '').split(',')) {
+    const [name, value] = part.split('=').map(x => x.trim())
+    const n = Number(value)
+    if (isLane(name) && Number.isInteger(n) && n >= 1 && n <= 64) out[name] = n
+  }
+  return out
+}
+
+/** A lane's starting floor and declared ceiling. WORK_LANE_FLOORS and WORK_LANE_CEILINGS use `lane=number`. */
+export function laneSlotPolicy(lane: string, env: Record<string, string | undefined> = process.env): { floor: number; ceiling: number } {
+  if (!isLane(lane)) return { floor: 0, ceiling: 0 }
+  const floor = parseLaneNumbers(env.WORK_LANE_FLOORS)[lane] ?? DEFAULT_LANE_FLOORS[lane] ?? 1
+  const declaredCeiling = parseLaneNumbers(env.WORK_LANE_CEILINGS)[lane] ?? LANE_WORKERS
+  return { floor, ceiling: Math.max(floor, declaredCeiling) }
+}
 /** A dry lane's lamp comes back on by itself after this long, unless a worker or he lights it sooner. */
 export const DRY_MS = 5 * 60 * 60 * 1000
 /** The furthest out he can set the renewal gate by hand. Beyond this the gate is a guess, not a signal. */
@@ -71,8 +130,20 @@ export function isLane(v: unknown): v is Lane {
   return typeof v === 'string' && (LANES as readonly string[]).includes(v)
 }
 
+/** WORK_TOKEN_<LANE>, with anything but a letter or digit as `_`, so `claude-team` reads WORK_TOKEN_CLAUDE_TEAM. */
 export function laneTokenName(lane: Lane): string {
-  return `WORK_TOKEN_${lane.toUpperCase()}`
+  return `WORK_TOKEN_${lane.toUpperCase().replace(/[^A-Z0-9]/g, '_')}`
+}
+
+/** The lane whose WORK_TOKEN_<LANE> matches this bearer token, or null. Interactive lanes have no work token. */
+export function laneForWorkToken(token: string | null, env: Record<string, string | undefined> = process.env): Lane | null {
+  if (!token) return null
+  for (const lane of LANES) {
+    if (isInteractiveLane(lane)) continue
+    const own = env[laneTokenName(lane)]
+    if (own && tokenMatches(token, own)) return lane
+  }
+  return null
 }
 
 /** 'council' when the council token was given, 'lane' when the lane's own token was, else null. */
@@ -91,14 +162,18 @@ export function councilCaller(req: NextRequest): boolean {
 }
 
 /**
- * Why a session may not pull a ticket in this lane, or null when it may (Wendell, 2026-12-02). Only Freebuff is fenced:
- * its work can be done only while that environment is open, so only its own token pulls it (`who` 'lane', the token
- * WORK_TOKEN_FREEBUFF). The council token reaches every other lane; a session holding it that took a Freebuff ticket would
- * leave the work unworked behind it, which is what the 2026-11-17 waker did with tickets it could not act on. Steering the
- * ticket to another lane is the way out, or the Freebuff environment pulls it itself.
+ * Why the legacy /api/work/claim route may not pull a ticket in this lane, or null when it may (Wendell, 2026-12-02).
+ * The Freebuff lane keeps this fence on the legacy claim path: it is an attended pull lane whose work is started from a
+ * signed-in chat or operator session through the work loop (work_begin), never through the legacy claim bypass. The
+ * work-loop gate reads `isAttendedLane` itself and allows any signed-in caller there. Every other lane is unchanged.
  */
 export function lanePullRefusal(lane: string, who: 'council' | 'lane'): string | null {
   if (lane === CHATGPT_LANE && who !== 'lane') return 'ChatGPT requires its own authenticated lane identity.'
+  // No token is the Team account: a claim there is the claude_team_claim tool, signed in by OAuth as the allowlisted principal.
+  if (lane === CLAUDE_TEAM_LANE) return 'The claude-team lane is claimed only through the claude_team_claim tool on the board\'s MCP server, '
+    + 'by a session signed in to the allowlisted Claude Team identity. A token cannot pull its tickets.'
+  if (lane === GEMINI_LANE) return 'The gemini lane is claimed only through the gemini_claim tool on the board\'s MCP server, '
+    + 'by a session signed in to the allowlisted Gemini identity. A token cannot pull its tickets.'
   if (lane !== FREEBB_LANE || who === 'lane') return null
   return `The ${FREEBB_LANE} lane is pulled only from Freebuff itself: its work can be done only while that environment `
     + 'is open, so a council-token session cannot pull its tickets. Steer the ticket to another lane, or leave it for the '
@@ -197,13 +272,15 @@ export function routeLane(
     if (!lanes.length) lanes = ['claude']
     lit = new Set([...lit].filter(l => !barred.includes(l)))
   }
-  const solo = lanes.length === 1 && (lanes[0] === 'zo' || lanes[0] === CALRUNIAN_LANE || lanes[0] === FREEBB_LANE || lanes[0] === CHATGPT_LANE)
-  const order = solo ? lanes : lanes.filter(l => l !== 'zo' && l !== FREEBB_LANE && l !== CHATGPT_LANE)
+  const solo = lanes.length === 1 && (lanes[0] === 'zo' || lanes[0] === CALRUNIAN_LANE || lanes[0] === FREEBB_LANE || isInteractiveLane(lanes[0]))
+  const order = solo ? lanes : lanes.filter(l => l !== 'zo' && l !== FREEBB_LANE && !isInteractiveLane(l))
   if (!order.length) return null
   // A poster who named the lanes gets one of them: the ceiling overflow below is for automatic routing only. A full
   // named lane still takes the ticket (its deck is the poster's call); only a dark lamp sends it to the next named lane.
   if (explicit) {
-    const named = order.find(l => lit.has(l))
+    // claude-team and gemini are lanes he steers work to by name, so an order that names one ahead of other lanes keeps
+    // it there (the chatgpt lane keeps its older rule: only an order naming it alone reaches it).
+    const named = (solo ? order : lanes.filter(l => order.includes(l) || l === CLAUDE_TEAM_LANE || l === GEMINI_LANE)).find(l => lit.has(l))
     return named ? { lane: named, reason: 'order' } : null
   }
   const room = order.find(l => lit.has(l) && (depth[l] ?? 0) < ceiling)
@@ -211,7 +288,7 @@ export function routeLane(
   // His words: when no lane in the order is under the ceiling, the lit lane with the smallest deck takes it.
   // That pool is every lane, not the order, which is how a maker outside DEFAULT_LANES receives work at all.
   const pool = solo ? order : [...new Set([...order, ...LANES])].filter(l =>
-    order.includes(l) || (l !== 'zo' && l !== CALRUNIAN_LANE && l !== FREEBB_LANE && l !== CHATGPT_LANE))
+    order.includes(l) || (l !== 'zo' && l !== CALRUNIAN_LANE && l !== FREEBB_LANE && !isInteractiveLane(l)))
   const open = pool.filter(l => lit.has(l))
   if (!open.length) return null
   const byDepth = [...open].sort((a, b) => (depth[a] ?? 0) - (depth[b] ?? 0) || pool.indexOf(a) - pool.indexOf(b))

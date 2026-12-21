@@ -1,0 +1,59 @@
+/**
+ * tools/list metadata for the move-to-BAR-to-vibeulon provenance contract (NPG-14).
+ *
+ * log_move's handler in council-route-core-b.ts accepts `bar`, and the graph walks the
+ * `minted` edge (BAR -> its colorless vibeulon). This adds both facts to the tools/list
+ * answer, so an agent reading the tool list finds them.
+ */
+
+import { z } from 'zod'
+import { NEXT_MOVE_TOOL } from '@/lib/mcp/loop-tools'
+import { MoveRecordSchema } from '@/lib/board/move-rules'
+import { MOVE_RECORD_FIELDS } from '@/lib/board/move-log'
+
+/** log_move's move-record fields, published from the one rule module's Zod schema so the list and the rules agree (NPG-15). */
+const RECORD_PROPS: Record<string, unknown> = (() => {
+  const all = (z.toJSONSchema(MoveRecordSchema) as { properties?: Record<string, unknown> }).properties ?? {}
+  return Object.fromEntries(MOVE_RECORD_FIELDS.map(k => [k, all[k]]).filter(([, v]) => v))
+})()
+export const LOG_MOVE_RULES_NOTE = ' Each move carries what the board\'s one rule module asks (next_move names it): Wake Up cites, '
+  + 'Open Up all six unpacking questions (an agent\'s q2 and q4 rolled from two die rolls), Clean Up its block, Grow Up what it '
+  + 'builds, Show Up what it shows. A move out of order, or missing what it must carry, is refused before anything is written.'
+
+export type ToolMeta = {
+  name: string
+  description?: string
+  inputSchema?: { properties?: Record<string, unknown> }
+}
+
+export const LOG_MOVE_BAR_PROPERTY = {
+  type: 'string',
+  description: 'Optional id of the BAR the move made with create_custom_bar. The record cites the BAR, and the graph links the move record to the BAR and the BAR to its colorless vibeulon.',
+}
+
+export const MINTED_KIND_DOC = 'minted (BAR to the colorless vibeulon it minted), '
+
+export function withMoveBarTools<T extends ToolMeta>(tools: T[]): ToolMeta[] {
+  // NPG-15: next_move joins the list here (dispatched by loop-tools.ts), beside the work-loop tools it does not belong to:
+  // it is read only, and they each write a claim stage.
+  const withNext: ToolMeta[] = tools.some(t => t.name === NEXT_MOVE_TOOL.name) ? tools : [...tools, NEXT_MOVE_TOOL]
+  return withNext.map((tool): ToolMeta => {
+    if (tool.name === 'log_move' && tool.inputSchema?.properties && !('cites' in tool.inputSchema.properties)) {
+      return {
+        ...tool,
+        description: (tool.description ?? '') + LOG_MOVE_RULES_NOTE,
+        inputSchema: { ...tool.inputSchema, properties: { ...tool.inputSchema.properties, bar: LOG_MOVE_BAR_PROPERTY, ...RECORD_PROPS } },
+      }
+    }
+    if (tool.name === 'graph_neighbors' && typeof tool.description === 'string'
+      && !tool.description.includes(MINTED_KIND_DOC)) {
+      const at = tool.description.indexOf('minted_by (')
+      const end = at >= 0 ? tool.description.indexOf(', ', at) : -1
+      if (end > at) {
+        const description = tool.description.slice(0, end + 2) + MINTED_KIND_DOC + tool.description.slice(end + 2)
+        return { ...tool, description }
+      }
+    }
+    return tool
+  })
+}

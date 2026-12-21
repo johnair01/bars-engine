@@ -222,6 +222,8 @@ cmd_dev() {
   load_env "$port"
   local url="http://localhost:$port"
   printf '%s\n' "$url" >"$STATE/url"; printf '%s\n' "$port" >"$STATE/port"
+  # public/registry.json is generated, not committed (it backs /api/registry); build it before the dev server reads it.
+  npm run -s build:registry >"$STATE/registry.log" 2>&1 || say "Could not build public/registry.json (see $STATE/registry.log); /api/registry will answer 500."
   if [ "$fg" = 1 ]; then
     say "Starting next dev on $url (Ctrl-C to stop)"
     exec npx next dev --webpack -p "$port"

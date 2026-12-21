@@ -18,6 +18,8 @@ function testIsSafeAppPath() {
   assert.equal(isSafeAppPath('/'), true)
   // Protocol-relative and absolute URLs are open-redirect vectors.
   assert.equal(isSafeAppPath('//evil.example.com'), false)
+  assert.equal(isSafeAppPath('/\\evil.example.com'), false)
+  assert.equal(isSafeAppPath('/%5Cevil.example.com'), true)
   assert.equal(isSafeAppPath('https://evil.example.com'), false)
   assert.equal(isSafeAppPath('javascript:alert(1)'), false)
   assert.equal(isSafeAppPath('campaign/hub'), false)

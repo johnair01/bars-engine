@@ -1,0 +1,23 @@
+{
+  "ledger": [
+    {
+      "move": "wakeUp",
+      "cites": [
+        "ticket:t1"
+      ]
+    }
+  ],
+  "record": {
+    "move": "wakeUp",
+    "cites": [
+      "record:r1"
+    ],
+    "newFact": "PR #1490 merged."
+  },
+  "ctx": {
+    "actor": "agent"
+  },
+  "expect": {
+    "ok": true
+  }
+}

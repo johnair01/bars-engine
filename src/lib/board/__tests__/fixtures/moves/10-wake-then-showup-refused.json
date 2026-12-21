@@ -1,0 +1,33 @@
+{
+  "ledger": [
+    {
+      "move": "wakeUp",
+      "cites": [
+        "ticket:t1"
+      ]
+    }
+  ],
+  "record": {
+    "move": "showUp",
+    "shows": [
+      "https://example.test/pr/1"
+    ],
+    "skipped": [
+      {
+        "move": "cleanUp",
+        "reason": "none"
+      },
+      {
+        "move": "growUp",
+        "reason": "none"
+      }
+    ]
+  },
+  "ctx": {
+    "actor": "agent"
+  },
+  "expect": {
+    "ok": false,
+    "reason": "Open Up cannot be passed over"
+  }
+}

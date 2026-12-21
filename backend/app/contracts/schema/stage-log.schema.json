@@ -1,0 +1,421 @@
+{
+  "$defs": {
+    "Assembled": {
+      "additionalProperties": false,
+      "properties": {
+        "contract_id": {
+          "minLength": 1,
+          "title": "Contract Id",
+          "type": "string"
+        },
+        "contract_sha": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Contract Sha",
+          "type": "string"
+        },
+        "inputs": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ImageRef"
+          },
+          "title": "Inputs",
+          "type": "array"
+        },
+        "output_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Output Sha256",
+          "type": "string"
+        },
+        "stage": {
+          "const": "assembled",
+          "default": "assembled",
+          "title": "Stage",
+          "type": "string"
+        }
+      },
+      "required": [
+        "contract_id",
+        "contract_sha",
+        "output_sha256"
+      ],
+      "title": "Assembled",
+      "type": "object"
+    },
+    "AuthorApproved": {
+      "additionalProperties": false,
+      "properties": {
+        "approved_by": {
+          "title": "Approved By",
+          "type": "string"
+        },
+        "contract_id": {
+          "minLength": 1,
+          "title": "Contract Id",
+          "type": "string"
+        },
+        "contract_sha": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Contract Sha",
+          "type": "string"
+        },
+        "inputs": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ImageRef"
+          },
+          "title": "Inputs",
+          "type": "array"
+        },
+        "output_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Output Sha256",
+          "type": "string"
+        },
+        "stage": {
+          "const": "author_approved",
+          "default": "author_approved",
+          "title": "Stage",
+          "type": "string"
+        }
+      },
+      "required": [
+        "contract_id",
+        "contract_sha",
+        "approved_by",
+        "output_sha256"
+      ],
+      "title": "AuthorApproved",
+      "type": "object"
+    },
+    "Brief": {
+      "additionalProperties": false,
+      "properties": {
+        "contract_id": {
+          "minLength": 1,
+          "title": "Contract Id",
+          "type": "string"
+        },
+        "contract_sha": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Contract Sha",
+          "type": "string"
+        },
+        "inputs": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ImageRef"
+          },
+          "title": "Inputs",
+          "type": "array"
+        },
+        "stage": {
+          "const": "brief",
+          "default": "brief",
+          "title": "Stage",
+          "type": "string"
+        }
+      },
+      "required": [
+        "contract_id",
+        "contract_sha"
+      ],
+      "title": "Brief",
+      "type": "object"
+    },
+    "GeneratePreflight": {
+      "additionalProperties": false,
+      "properties": {
+        "constraints_conflict_free": {
+          "title": "Constraints Conflict Free",
+          "type": "boolean"
+        },
+        "contract_id": {
+          "minLength": 1,
+          "title": "Contract Id",
+          "type": "string"
+        },
+        "contract_sha": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Contract Sha",
+          "type": "string"
+        },
+        "inputs": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ImageRef"
+          },
+          "title": "Inputs",
+          "type": "array"
+        },
+        "refs_retrieved": {
+          "title": "Refs Retrieved",
+          "type": "boolean"
+        },
+        "stage": {
+          "const": "generate_preflight",
+          "default": "generate_preflight",
+          "title": "Stage",
+          "type": "string"
+        },
+        "views_typed": {
+          "title": "Views Typed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "contract_id",
+        "contract_sha",
+        "refs_retrieved",
+        "constraints_conflict_free",
+        "views_typed"
+      ],
+      "title": "GeneratePreflight",
+      "type": "object"
+    },
+    "Generated": {
+      "additionalProperties": false,
+      "properties": {
+        "contract_id": {
+          "minLength": 1,
+          "title": "Contract Id",
+          "type": "string"
+        },
+        "contract_sha": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Contract Sha",
+          "type": "string"
+        },
+        "inputs": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ImageRef"
+          },
+          "title": "Inputs",
+          "type": "array"
+        },
+        "model": {
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        },
+        "output_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Output Sha256",
+          "type": "string"
+        },
+        "provider": {
+          "minLength": 1,
+          "title": "Provider",
+          "type": "string"
+        },
+        "seed": {
+          "title": "Seed",
+          "type": "integer"
+        },
+        "stage": {
+          "const": "generated",
+          "default": "generated",
+          "title": "Stage",
+          "type": "string"
+        }
+      },
+      "required": [
+        "contract_id",
+        "contract_sha",
+        "provider",
+        "model",
+        "seed",
+        "output_sha256"
+      ],
+      "title": "Generated",
+      "type": "object"
+    },
+    "ImageRef": {
+      "additionalProperties": false,
+      "properties": {
+        "approved_by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Approved By"
+        },
+        "authority": {
+          "default": "exploratory",
+          "enum": [
+            "approved",
+            "exploratory",
+            "rejected"
+          ],
+          "title": "Authority",
+          "type": "string"
+        },
+        "picture_id": {
+          "minLength": 1,
+          "title": "Picture Id",
+          "type": "string"
+        },
+        "region": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Region"
+        },
+        "scope": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Scope",
+          "type": "array"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sha256"
+        }
+      },
+      "required": [
+        "picture_id"
+      ],
+      "title": "ImageRef",
+      "type": "object"
+    },
+    "Verified": {
+      "additionalProperties": false,
+      "properties": {
+        "contract_id": {
+          "minLength": 1,
+          "title": "Contract Id",
+          "type": "string"
+        },
+        "contract_sha": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Contract Sha",
+          "type": "string"
+        },
+        "inputs": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ImageRef"
+          },
+          "title": "Inputs",
+          "type": "array"
+        },
+        "measured": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "default": {},
+          "title": "Measured",
+          "type": "object"
+        },
+        "output_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Output Sha256",
+          "type": "string"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "stage": {
+          "const": "verified",
+          "default": "verified",
+          "title": "Stage",
+          "type": "string"
+        }
+      },
+      "required": [
+        "contract_id",
+        "contract_sha",
+        "output_sha256",
+        "passed"
+      ],
+      "title": "Verified",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "An ordered run. A later stage cannot appear without the earlier receipt, and every event names the same contract sha.",
+  "properties": {
+    "events": {
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "assembled": "#/$defs/Assembled",
+            "author_approved": "#/$defs/AuthorApproved",
+            "brief": "#/$defs/Brief",
+            "generate_preflight": "#/$defs/GeneratePreflight",
+            "generated": "#/$defs/Generated",
+            "verified": "#/$defs/Verified"
+          },
+          "propertyName": "stage"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/Brief"
+          },
+          {
+            "$ref": "#/$defs/GeneratePreflight"
+          },
+          {
+            "$ref": "#/$defs/Generated"
+          },
+          {
+            "$ref": "#/$defs/Assembled"
+          },
+          {
+            "$ref": "#/$defs/Verified"
+          },
+          {
+            "$ref": "#/$defs/AuthorApproved"
+          }
+        ]
+      },
+      "minItems": 1,
+      "title": "Events",
+      "type": "array"
+    }
+  },
+  "required": [
+    "events"
+  ],
+  "title": "StageLog",
+  "type": "object"
+}
