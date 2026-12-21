@@ -94,6 +94,7 @@ vi.mock('@/lib/board/session-write', async (orig) => ({
 }))
 
 
+import { boardTools } from '@/lib/mcp/tool-catalog'
 import { POST } from '../route'
 
 const KEY = 'test-council-key'
@@ -243,7 +244,7 @@ describe('the board MCP server', () => {
   })
 
   it('lists the claude-team lane tools beside the chatgpt ones, renamed through and through', async () => {
-    const tools = ((await rpc('tools/list')).result?.tools ?? []) as { name: string; description?: string; inputSchema?: unknown }[]
+    const tools = boardTools() // each lane's client is shown only its own; tool-catalog.test.ts holds that
     const team = tools.filter((t) => t.name.startsWith('claude_team_')).map((t) => t.name).sort()
     expect(team).toEqual(['claude_team_checkpoint', 'claude_team_claim', 'claude_team_complete', 'claude_team_context',
       'claude_team_release', 'claude_team_renew'])
@@ -267,7 +268,7 @@ describe('the board MCP server', () => {
   })
 
   it('lists the gemini lane tools, renamed through and through', async () => {
-    const tools = ((await rpc('tools/list')).result?.tools ?? []) as { name: string; description?: string; inputSchema?: unknown }[]
+    const tools = boardTools() // each lane's client is shown only its own; tool-catalog.test.ts holds that
     const gem = tools.filter((t) => t.name.startsWith('gemini_')).map((t) => t.name).sort()
     expect(gem).toEqual(['gemini_checkpoint', 'gemini_claim', 'gemini_complete', 'gemini_context', 'gemini_release', 'gemini_renew'])
     for (const t of tools.filter((x) => x.name.startsWith('gemini_')))

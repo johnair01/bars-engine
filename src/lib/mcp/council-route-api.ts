@@ -34,7 +34,7 @@ import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
 import { memberToolAllowed, oauthConfigured, READ_ONLY_TOOLS, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
 import { MAX_DOCS, MAX_IDS, MAX_LIVE_FILES, MAX_ROWS, ROW_DATA, STRAND, TOOLS } from '@/lib/mcp/council-tools'
-import { withMoveBarTools } from '@/lib/mcp/move-bar-tools'
+import { toolsFor } from '@/lib/mcp/tool-catalog'
 import { laneForWorkToken } from '@/lib/work/lanes'
 import { memberCanReadTicket, memberTicketRefusal, resolveCouncilAccess, type CouncilMemberScope } from '@/lib/council/access'
 import { getContract, listApplicableMoves, getFixture } from '@/lib/cultivation/contract/gateway'
@@ -481,7 +481,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
         return grant ? { lane: grant.lane, capabilities: L.CHATGPT_CAPABILITIES } : null
       })(),
       deployment: process.env.VERCEL_DEPLOYMENT_ID ?? null,
-      tools: [...TOOLS.filter((t) => toolAllowedForWho(who, t.name)), ...(extensionAllowed(who) && executionGrant(who) ? BOX_TOOLS : []), ...(extensionAllowed(who) && kaggleGrant(who) ? KAGGLE_TOOLS : [])].map((t) => t.name),
+      tools: toolsFor(who).map((t) => t.name),
       protocols: [...MODERN_VERSIONS, ...PROTOCOL_VERSIONS],
       skills: [...SERVED],
     })
@@ -606,7 +606,7 @@ async function postRpc(req: NextRequest) {
     case 'ping': // removed in 2026-07-28; kept for older clients
       return rpcResult(id, {})
     case 'tools/list':
-      return rpcResult(id, { tools: [...withMoveBarTools(TOOLS).filter((t) => toolAllowedForWho(who, t.name)), ...(extensionAllowed(who) && executionGrant(who) ? BOX_TOOLS : []), ...(extensionAllowed(who) && kaggleGrant(who) ? KAGGLE_TOOLS : [])], cacheScope: 'private', ttlMs: 0 })
+      return rpcResult(id, { tools: toolsFor(who), cacheScope: 'private', ttlMs: 0 })
     case 'tools/call': {
       const rawName = params.name
       const name = typeof rawName === 'string' ? rawName : ''

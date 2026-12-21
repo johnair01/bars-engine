@@ -37,7 +37,9 @@ Since NPG-15 the board decides the next move. The rules live in one module, `src
   closes the ticket, and a child returning never completes its parent: further work after a Show Up opens a child frame.
 - `next_move { ticket, frame? }` (read only) answers what comes next in a frame and what it must carry: `next` is
   `wakeUp`, `openUp`, `cleanUp`, `growUp`, `showUp`, `returned` (open a child frame) or `composted`, `needs` names the
-  fields, and `frames` lists every frame with its parent and status. Ask it before a move.
+  fields, `call` names the tools that make the move, in order, with the arguments it already knows, and `frames` lists
+  every frame with its parent and status. Ask it before a move. A client keeps the tool list it read when it connected,
+  so the engine names a tool in its answer when the tool is needed; it does not change the list by stage.
 - `log_move` refuses a move out of order, or missing what it must carry, before it writes anything, dry or live. The move
   carries its fields beside `result`: Wake Up `cites` (at least one id it found) and, straight after another Wake Up,
   `newFact`; Open Up `unpacking` with all six questions (`q1` and `q3` with `sources`, `q2` and `q4` feelings each with

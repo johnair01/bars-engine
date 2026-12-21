@@ -52,7 +52,7 @@ export const TOOL_TABLE: Readonly<Record<string, ToolCategory>> = {
   read_picture: 'read', read_research_model: 'read', read_rows: 'read', read_sprite_part: 'read',
   read_ticket: 'read', resolve_asset: 'read', resolve_reference: 'read', search_bars: 'read',
   search_research: 'read', shaman_intake: 'read', show_look: 'read', deal_deck: 'read', ticket_check: 'read', whoami: 'read',
-  worker_health: 'read',
+  worker_health: 'read', decision_queue: 'read',
 
   // Loop control tools: open.
   work_advance: 'loop-control', work_begin: 'loop-control', work_finish: 'loop-control', work_release: 'loop-control',
@@ -74,7 +74,7 @@ export const TOOL_TABLE: Readonly<Record<string, ToolCategory>> = {
   foundry_file_put_chunk: 'board-management', foundry_file_verify: 'board-management', graph_backfill: 'board-management',
   import_custom_bar: 'board-management', instantiate_environment: 'board-management', ledger_edit: 'board-management',
   ledger_publish: 'board-management', log_move: 'board-management', play_say: 'board-management',
-  post_ticket: 'board-management', propose_bar_cross_link: 'board-management', publish_research_image: 'board-management',
+  post_feedback: 'board-management', post_ticket: 'board-management', propose_bar_cross_link: 'board-management', publish_research_image: 'board-management',
   put_picture: 'board-management', register_asset: 'board-management', register_existing_bible_reference: 'board-management',
   remove_kit_file: 'board-management', remove_live_file: 'board-management', revert_kit_file: 'board-management',
   revert_live_file: 'board-management', steer_ticket: 'board-management',
@@ -88,7 +88,7 @@ export const TOOL_TABLE: Readonly<Record<string, ToolCategory>> = {
   box_exec: 'board-management', box_gpu_capabilities: 'read', box_gpu_put_input: 'board-management',
   box_gpu_quote: 'board-management', box_gpu_submit: 'board-management', box_gpu_status: 'board-management',
   box_gpu_cancel: 'board-management', kaggle_list_tools: 'read', kaggle_call_tool: 'board-management',
-  kaggle_profile: 'board-management',
+  kaggle_profile: 'board-management', kaggle_receive: 'board-management',
 }
 
 export function gateMode(env: Record<string, string | undefined> = process.env): WorkGateMode {
