@@ -83,9 +83,11 @@ qualification are not performed by this repository change.
 
 `src/lib/cultivation/chat/play.ts` (read, say, words, digest, refusals), `store.ts` (native round orchestration and
 reading admission), `native-bar.ts` (encrypted native BAR transactions), `settlement.ts` (existing issuance resolver
-adapter), `auth.ts` (signing isolation). `src/lib/mcp/private-play-gateway.ts` intercepts only the three play tools and
-their advertisement at `/api/mcp`; all other Council tools stay on the existing core. The rules are the BAR cultivation
-contract in `src/lib/cultivation/contract`.
+adapter), `auth.ts` (signing isolation). The three play tools are registered in the Council MCP tool registry
+(`src/lib/mcp/council-tools.ts`) and handled by the real route in `src/lib/mcp/council-route-api.ts`. `tools/list` and
+`whoami` advertise the same play schemas to every caller; the call-time auth gate refuses shared Council tokens,
+read-only grants and other non-player callers before any private state is read or written. The rules are the BAR
+cultivation contract in `src/lib/cultivation/contract`.
 
 Run `npx vitest run src/lib/cultivation/chat/__tests__ --exclude '**/postgres.test.ts'`. For database races, use a
 disposable local migrated PostgreSQL and run `BARS_PRIVATE_CHAT_DB_TEST=1 npx vitest run
