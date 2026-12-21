@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { PrismaClient } from '@prisma/client'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { advanceLoopWork, beginLoopWork, finishLoopWork, laneSlotState, LOOP_LEASE_MS, recordLoopWork, releaseLoopWork, type LoopDeps, type LoopWho } from '../loop'
+import { advanceLoopWork, authorizedResetAfter, beginLoopWork, finishLoopWork, laneSlotState, LOOP_LEASE_MS, recordLoopWork, releaseLoopWork, type LoopDeps, type LoopWho } from '../loop'
 import { returnLapsed } from '../queue'
+import { retryTicket, steerTicket } from '../queue-recover'
 import { laneSlotPolicy } from '../lanes'
 import { LOOP_TOOLS } from '@/lib/mcp/loop-tools'
 
@@ -578,6 +579,32 @@ async function runPgSql(db: PrismaClient, sql: string) {
   }
 }
 
+
+describe('authorized reset of the claim fence', () => {
+  const claim = { claimedAt: new Date('2026-12-21T03:19:07Z'), fencingToken: 3 }
+  const after = new Date('2026-12-21T18:00:00Z')
+  const steer = { action: 'steer', at: '2026-12-21T14:12:25.450Z', by: 'mcp', attemptsBefore: 3, attemptsAfter: 0 }
+
+  it('names the recorded steer that reset the fence after the claim began', () => {
+    expect(authorizedResetAfter({ recoveries: [steer] }, claim, after)).toMatchObject({ kind: 'recovery', action: 'steer', attemptsBefore: 3 })
+    expect(authorizedResetAfter({ attempts: [{ at: steer.at, by: 'c', aar: 'aar.md', attemptsBefore: 3 }] }, claim, after))
+      .toMatchObject({ kind: 'retry', action: 'retry' })
+  })
+
+  it('refuses a reset before the claim, after now, below the fence, unrecorded or unshaped', () => {
+    expect(authorizedResetAfter({ recoveries: [{ ...steer, at: '2026-12-21T03:00:00Z' }] }, claim, after)).toBeNull()
+    expect(authorizedResetAfter({ recoveries: [steer] }, claim, new Date('2026-12-21T14:00:00Z'))).toBeNull()
+    expect(authorizedResetAfter({ recoveries: [{ ...steer, attemptsBefore: 2 }] }, claim, after)).toBeNull()
+    expect(authorizedResetAfter({}, claim, after)).toBeNull()
+    expect(authorizedResetAfter(null, claim, after)).toBeNull()
+    expect(authorizedResetAfter({ recoveries: [{ ...steer, action: 'forge' }] }, claim, after)).toBeNull()
+    expect(authorizedResetAfter({ recoveries: [{ ...steer, attemptsAfter: 1 }] }, claim, after)).toBeNull()
+    // A retry written before attemptsBefore was kept cannot prove which attempt it reset.
+    expect(authorizedResetAfter({ attempts: [{ at: steer.at, by: 'c', aar: 'aar.md', failed: null }] }, claim, after)).toBeNull()
+    expect(authorizedResetAfter({ attempts: [{ at: steer.at, by: 'c', attemptsBefore: 3 }] }, claim, after)).toBeNull()
+  })
+})
+
 describe.skipIf(!PG_TEST_URL)('work loop expired-claim recovery on real PostgreSQL', () => {
   let db: PrismaClient
   let db2: PrismaClient
@@ -696,6 +723,121 @@ describe.skipIf(!PG_TEST_URL)('work loop expired-claim recovery on real PostgreS
     if (!first.ok) return
     expect(await beginLoopWork(db, { sessionKey: first.sessionKey, who: FB_WHO, now: LATER, env: {} }))
       .toMatchObject({ ok: false, status: 409, code: 'session-ended' })
+  })
+
+
+  // The production shape of cmxq8fi9q06efkv9nb8r4hgtf (2026-12-21): a loop claim at fence 3 lapsed, the circuit breaker
+  // held the ticket, an authorized steer reset attempts 3 -> 0, and the fresh work_begin was refused as a moved fence.
+  const heldAfterLapse = async (id: string, at: Date) => {
+    // What returnLapsed's circuit breaker writes for a lapsed claim at MAX_ATTEMPTS (queue-admit.ts), without its stall row.
+    await db.workTicket.update({ where: { id }, data: {
+      state: 'held', claimedBy: null, leaseUntil: null, updatedAt: at,
+      result: 'auto-held: claimed 3 times and never closed. Lift the hold or steer it from the board.',
+    } })
+  }
+  const seedAt = (id: string, attempts: number) => db.workTicket.create({
+    data: {
+      id, sourceKey: `pg/${id}`, title: `Ticket ${id}`, brief: 'Do the work.', basis: fullContract as never,
+      lanes: ['freebuff'], lane: 'freebuff', state: 'ready', attempts, result: null,
+    },
+  })
+
+  it('reconciles a lapsed fence-3 claim after an authorized steer reset attempts to 0, and gives the old claim no authority', async () => {
+    await seedAt('pg-recovered', 2)
+    const old = await beginLoopWork(db, { ticketId: 'pg-recovered', who: FB_WHO, by: 'pg-old-chat', now: T0, env: {} })
+    if (!old.ok) throw new Error(old.error)
+    expect(old.claim.fencingToken).toBe(3)
+    const oldSessionId = old.sessionKey.split('.')[0]
+    await heldAfterLapse('pg-recovered', LATER)
+    const steerAt = new Date(LATER.getTime() + 60_000)
+    const steered = await steerTicket(db, 'pg-recovered', 'freebuff', 'council', steerAt)
+    expect(steered).toMatchObject({ ok: true, recovery: { action: 'steer', attemptsBefore: 3, attemptsAfter: 0 } })
+    expect(await db.workTicket.findUnique({ where: { id: 'pg-recovered' } })).toMatchObject({ state: 'ready', attempts: 0 })
+    expect(await db.workLoopClaim.findUnique({ where: { id: old.claim.id } })).toMatchObject({ status: 'active', fencingToken: 3 })
+
+    const beginAt = new Date(steerAt.getTime() + 60_000)
+    const fresh = await beginLoopWork(db, { ticketId: 'pg-recovered', who: FB_WHO, by: 'pg-new-chat', now: beginAt, env: {} })
+    if (!fresh.ok) throw new Error(`${fresh.code}: ${fresh.error}`)
+    expect(fresh.claim.fencingToken).toBe(1)
+    expect(fresh.claim.id).not.toBe(old.claim.id)
+    expect(fresh.moves.map(m => [m.move, m.status])).toEqual([['wakeUp', 'open']])
+
+    // The old claim, session, move and receipt are kept and closed, never deleted.
+    expect(await db.workLoopClaim.findUnique({ where: { id: old.claim.id } })).toMatchObject({ status: 'expired', endReason: 'lease-expired', fencingToken: 3 })
+    expect(await db.workLoopSession.findUnique({ where: { id: oldSessionId } })).toMatchObject({ endReason: 'lease-expired', leaseUntil: null })
+    expect(await db.workLoopMove.findFirst({ where: { claimId: old.claim.id } })).toMatchObject({ move: 'wakeUp', status: 'expired' })
+    expect(await db.workLoopReceipt.findUnique({ where: { id: old.receipt.id } })).toMatchObject({ kind: 'begin', claimId: old.claim.id })
+    const rec = await db.workLoopReceipt.findMany({ where: { ticketId: 'pg-recovered', kind: 'reconcile' } })
+    expect(rec).toHaveLength(1)
+    expect(rec[0].evidence).toMatchObject({ expiredClaimId: old.claim.id, expiredFencingToken: 3, ticketAttempts: 0,
+      authorizedReset: { kind: 'recovery', action: 'steer', attemptsBefore: 3, by: 'council' } })
+    const ticketAfter = await db.workTicket.findUnique({ where: { id: 'pg-recovered' } })
+    expect((ticketAfter?.basis as { recoveries?: unknown[] }).recoveries).toHaveLength(1)
+    expect(ticketAfter).toMatchObject({ state: 'claimed', attempts: 1, claimedBy: `freebuff:${fresh.session.playerId}` })
+
+    // Old writers: resume, advance and release with the old key and fence are refused and change nothing.
+    const at = new Date(beginAt.getTime() + 60_000)
+    expect(await beginLoopWork(db, { sessionKey: old.sessionKey, who: FB_WHO, now: at, env: {} }))
+      .toMatchObject({ ok: false, status: 409, code: 'session-ended' })
+    expect(await advanceLoopWork(db, { sessionKey: old.sessionKey, claimId: old.claim.id, fencingToken: 3, summary: 'stale', who: FB_WHO, now: at }))
+      .toMatchObject({ ok: false, status: 409 })
+    expect(await releaseLoopWork(db, { sessionKey: old.sessionKey, claimId: old.claim.id, fencingToken: 3, reason: 'stale', who: FB_WHO, now: at }))
+      .toMatchObject({ ok: false, status: 409 })
+    // The old key cannot borrow the new claim's id or fence either.
+    expect(await releaseLoopWork(db, { sessionKey: old.sessionKey, claimId: fresh.claim.id, fencingToken: 1, reason: 'borrow', who: FB_WHO, now: at }))
+      .toMatchObject({ ok: false })
+    expect(await db.workLoopClaim.findUnique({ where: { id: fresh.claim.id } })).toMatchObject({ status: 'active', fencingToken: 1 })
+    expect(await db.workLoopClaim.count({ where: { ticketId: 'pg-recovered', status: 'active' } })).toBe(1)
+    const renewed = await beginLoopWork(db, { sessionKey: fresh.sessionKey, who: FB_WHO, now: at, env: {} })
+    expect(renewed).toMatchObject({ ok: true, claim: { id: fresh.claim.id, fencingToken: 1 } })
+  })
+
+  it('reconciles after a reviewed retry reset, keeping the failure on record', async () => {
+    await seedAt('pg-retried', 1)
+    const old = await beginLoopWork(db, { ticketId: 'pg-retried', who: FB_WHO, by: 'pg-old', now: T0, env: {} })
+    if (!old.ok) throw new Error(old.error)
+    expect(old.claim.fencingToken).toBe(2)
+    await db.workTicket.update({ where: { id: 'pg-retried' }, data: { state: 'failed', claimedBy: null, leaseUntil: null, result: 'broke' } })
+    const retried = await retryTicket(db, 'pg-retried', 'aar/pg-retried.md', 'council', LATER)
+    expect(retried).toMatchObject({ ok: true, ticket: { state: 'ready', attempts: 0 } })
+    const fresh = await beginLoopWork(db, { ticketId: 'pg-retried', who: FB_WHO, by: 'pg-new', now: new Date(LATER.getTime() + 1000), env: {} })
+    expect(fresh).toMatchObject({ ok: true, claim: { fencingToken: 1 } })
+    const rec = await db.workLoopReceipt.findFirst({ where: { ticketId: 'pg-retried', kind: 'reconcile' } })
+    expect(rec?.evidence).toMatchObject({ authorizedReset: { kind: 'retry', attemptsBefore: 2 } })
+  })
+
+  it('still refuses an unrecorded fence reset, a reset that predates the claim, and a live claim, without mutation', async () => {
+    // Attempts moved with no recovery on record: stale, as before.
+    await seedAt('pg-unrecorded', 2)
+    const a = await beginLoopWork(db, { ticketId: 'pg-unrecorded', who: FB_WHO, by: 'a', now: T0, env: {} })
+    if (!a.ok) throw new Error(a.error)
+    await db.workTicket.update({ where: { id: 'pg-unrecorded' }, data: { state: 'ready', claimedBy: null, leaseUntil: null, attempts: 0 } })
+    expect(await beginLoopWork(db, { ticketId: 'pg-unrecorded', who: FB_WHO, by: 'a2', now: LATER, env: {} }))
+      .toMatchObject({ ok: false, status: 409, code: 'claim-lost' })
+    expect(await db.workLoopClaim.findUnique({ where: { id: a.claim.id } })).toMatchObject({ status: 'active' })
+    expect(await db.workLoopReceipt.count({ where: { ticketId: 'pg-unrecorded', kind: 'reconcile' } })).toBe(0)
+
+    // A recovery written before the claim began cannot explain that claim's fence.
+    await seedAt('pg-early', 0)
+    const early = { action: 'steer', at: new Date(T0.getTime() - 60_000).toISOString(), by: 'council', attemptsBefore: 3, attemptsAfter: 0 }
+    await db.workTicket.update({ where: { id: 'pg-early' }, data: { basis: { ...fullContract, recoveries: [early] } as never } })
+    const b = await beginLoopWork(db, { ticketId: 'pg-early', who: FB_WHO, by: 'b', now: T0, env: {} })
+    if (!b.ok) throw new Error(b.error)
+    await db.workTicket.update({ where: { id: 'pg-early' }, data: { state: 'ready', claimedBy: null, leaseUntil: null, attempts: 0 } })
+    expect(await beginLoopWork(db, { ticketId: 'pg-early', who: FB_WHO, by: 'b2', now: LATER, env: {} }))
+      .toMatchObject({ ok: false, status: 409, code: 'claim-lost' })
+    expect(await db.workLoopClaim.findUnique({ where: { id: b.claim.id } })).toMatchObject({ status: 'active' })
+
+    // A recorded reset never displaces a claim whose lease is still live.
+    await seedAt('pg-live', 2)
+    const c = await beginLoopWork(db, { ticketId: 'pg-live', who: FB_WHO, by: 'c', now: T0, env: {} })
+    if (!c.ok) throw new Error(c.error)
+    const soon = new Date(T0.getTime() + 60_000)
+    await db.workTicket.update({ where: { id: 'pg-live' }, data: { state: 'ready', claimedBy: null, leaseUntil: null, attempts: 0,
+      basis: { ...fullContract, recoveries: [{ ...early, at: soon.toISOString() }] } as never } })
+    expect(await beginLoopWork(db, { ticketId: 'pg-live', who: FB_WHO, by: 'c2', now: new Date(soon.getTime() + 1000), env: {} }))
+      .toMatchObject({ ok: false, status: 409, code: 'already-claimed' })
+    expect(await db.workLoopClaim.findUnique({ where: { id: c.claim.id } })).toMatchObject({ status: 'active', fencingToken: 3 })
   })
 
   it('renews only before expiry, keeps stale refusal mutation-free, and makes release idempotent', async () => {
