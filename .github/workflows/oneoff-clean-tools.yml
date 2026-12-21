@@ -1,0 +1,29 @@
+name: oneoff clean council tools base
+on:
+  push:
+    branches:
+      - agent/freebuff/living-engine-private-bar-persistence
+permissions:
+  contents: write
+jobs:
+  clean:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Remove old play tool entries from base registry and delete this workflow
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('src/lib/mcp/council-tools-base.ts')
+          s = p.read_text()
+          start = s.index("  {\n    name: 'play_read',")
+          end = s.index("  {\n    name: 'ontology_profile',")
+          assert start < end
+          p.write_text(s[:start] + s[end:])
+          PY
+          git rm .github/workflows/oneoff-clean-tools.yml
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add src/lib/mcp/council-tools-base.ts
+          git commit -m 'refactor: remove old play tool copies from registry base [skip ci]'
+          git push
