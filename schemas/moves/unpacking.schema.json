@@ -49,6 +49,10 @@
               "reported"
             ],
             "description": "rolled: from the two dice rolls. reported: a person's own report."
+          },
+          "superseded": {
+            "description": "A rolled line a person answered for themselves: kept, struck through, needs no q5 logic and mints nothing.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -104,6 +108,10 @@
               "reported"
             ],
             "description": "rolled: from the two dice rolls. reported: a person's own report."
+          },
+          "superseded": {
+            "description": "A rolled line a person answered for themselves: kept, struck through, needs no q5 logic and mints nothing.",
+            "type": "boolean"
           }
         },
         "required": [

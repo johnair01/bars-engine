@@ -84,6 +84,8 @@ export type Roll = z.infer<typeof RollSchema>
 export const ChargeSchema = z.object({
   feeling: Text(60),
   origin: z.enum(['rolled', 'reported']).describe('rolled: from the two dice rolls. reported: a person\'s own report.'),
+  superseded: z.boolean().optional()
+    .describe('A rolled line a person answered for themselves: kept, struck through, needs no q5 logic and mints nothing.'),
 })
 
 export const UnpackingSchema = z.object({
@@ -219,7 +221,7 @@ function unpackingErrors(record: MoveRecord, ctx: MoveContext): string[] {
     }
   }
   const named = new Set(u.q5.map(e => lower(e.feeling)))
-  for (const c of charges) if (!named.has(lower(c.feeling))) errors.push(`q5 holds no emotional logic for ${c.feeling}`)
+  for (const c of charges) if (!c.superseded && !named.has(lower(c.feeling))) errors.push(`q5 holds no emotional logic for ${c.feeling}`)
   if (record.proposedVibeulons?.length && !record.rolls?.length) errors.push('proposedVibeulons come only from a rolled Open Up')
   return errors
 }

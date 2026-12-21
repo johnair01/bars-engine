@@ -55,6 +55,8 @@ const { state, fakeDb } = vi.hoisted(() => {
       updateMany: async () => ({ count: 0 }),
     },
     $transaction: async (fn: any) => (typeof fn === 'function' ? fn(fakeDb) : Promise.all(fn)),
+    // The EA roll's advisory lock (ea-roll.ts); real locking is proven on PostgreSQL in ea-roll.test.ts.
+    $executeRaw: async () => 0,
   }
   return { state, fakeDb }
 })
@@ -194,5 +196,44 @@ describe('create_custom_bar with a ticket keeps the move order (packet case 18)'
     const noTicket = await callCustomBarMcpTool('create_custom_bar', bar({ moveType: 'showUp' }), PERSON)
     expect(noTicket!.isError).toBe(false)
     expect(state.bars).toHaveLength(2)
+  })
+})
+
+describe('log_move roll: true (the native EA d20 roll)', () => {
+  const rollSaves = () => state.saves.filter(s => s.docId.startsWith(`ea-roll-${TICKET}-`))
+  const body = (r: { content: unknown[] }) => JSON.parse(text(r))
+  const AGENT = { ticket: TICKET, move: 'openUp', result: 'six', agent: 'claude/t', roll: true }
+  const base = (q5: unknown[]) => ({ ...OPEN.unpacking, q2: undefined, q4: undefined, q5 })
+
+  it('rolls on the dry call, replays on the live one, writes one Open Up that cites its rolls, and mints nothing', async () => {
+    await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO)
+    // First call, dry, before q5 is written: the rolls are made and stored; the record is refused naming the feelings.
+    const first = await logMoveTool({ ...AGENT, unpacking: base([{ feeling: 'unknown yet', logic: 'x', simulated: true }]) }, WHO)
+    expect(first.isError).toBe(true)
+    const rolled = JSON.parse(text(first).split(' | rolled: ')[1])
+    expect(rolled).toMatchObject({ replayed: false, receipts: [{ role: 'desired', question: 'q2' }, { role: 'present', question: 'q4' }] })
+    expect(rollSaves()).toHaveLength(2)
+    expect(moveSaves()).toHaveLength(1)
+    // Live call with q5 for the rolled feelings: same receipts, Open Up written with the server's rolls.
+    const q5 = [{ feeling: rolled.q2, logic: 'a', simulated: true }, { feeling: rolled.q4, logic: 'b', simulated: true }]
+    const live = await logMoveTool({ ...AGENT, unpacking: base(q5), dry: false }, WHO)
+    expect(live.isError).toBe(false)
+    expect(body(live).rolled).toMatchObject({ replayed: true, q2: rolled.q2, q4: rolled.q4 })
+    expect(rollSaves()).toHaveLength(2)
+    const open = moveSaves().find(s => s.docId.includes('-openup-'))!
+    const rec = (open.data as { provenance: { record: { rolls: { faceId: string; dieSha: string; method: string }[] } } }).provenance.record
+    expect(rec.rolls.map(r => r.faceId)).toEqual(rolled.receipts.map((r: { faceId: string }) => r.faceId))
+    expect(rec.rolls.every(r => r.dieSha === SHA && /randomInt/.test(r.method))).toBe(true)
+    expect(state.vibulons).toHaveLength(0)
+    expect(await next()).toMatchObject({ next: 'cleanUp' })
+  })
+
+  it('refuses a roll outside Open Up, beside rolls of the caller\'s own, on a missing ticket, and for a locked player', async () => {
+    expect(text(await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'r', cites: [TICKET], roll: true }, WHO))).toContain('roll belongs to an Open Up')
+    expect(text(await logMoveTool({ ...AGENT, rolls: OPEN.rolls }, WHO))).toContain('send no rolls of your own')
+    expect(text(await logMoveTool({ ...AGENT, ticket: 'cmxnosuchticket' }, WHO))).toContain('not a ticket the store holds')
+    const person: Principal = { via: 'oauth', playerId: 'p-person', scope: 'council' } as Principal
+    expect(text(await logMoveTool({ ticket: TICKET, move: 'openUp', result: 'six', roll: true }, person))).toContain('not unlocked')
+    expect(rollSaves()).toHaveLength(0)
   })
 })

@@ -20,6 +20,15 @@ export const LOG_MOVE_RULES_NOTE = ' Each move carries what the board\'s one rul
   + 'Open Up all six unpacking questions (an agent\'s q2 and q4 rolled from two die rolls), Clean Up its block, Grow Up what it '
   + 'builds, Show Up what it shows. A move out of order, or missing what it must carry, is refused before anything is written.'
 
+/** The native EA d20 roll (agent-first-ea-d20-native-roll-author-ruling-001): no separate tool, a field of log_move. */
+export const LOG_MOVE_ROLL_PROPERTY = {
+  type: 'boolean',
+  description: 'Open Up only. true: the server rolls the Emotional Alchemy d20 twice (desired, then present), stores a receipt for '
+    + 'each, and fills q2 and q4 with the rolled feelings, marked rolled. Send no rolls of your own. Calling again on the same '
+    + 'ticket and frame replays the same two receipts (a dry call rolls too, so you can write q5 for the rolled feelings '
+    + 'before the live call); there is no third roll. Agents roll first; a player rolls once unlocked. A roll mints nothing.',
+}
+
 export type ToolMeta = {
   name: string
   description?: string
@@ -42,7 +51,7 @@ export function withMoveBarTools<T extends ToolMeta>(tools: T[]): ToolMeta[] {
       return {
         ...tool,
         description: (tool.description ?? '') + LOG_MOVE_RULES_NOTE,
-        inputSchema: { ...tool.inputSchema, properties: { ...tool.inputSchema.properties, bar: LOG_MOVE_BAR_PROPERTY, ...RECORD_PROPS } },
+        inputSchema: { ...tool.inputSchema, properties: { ...tool.inputSchema.properties, bar: LOG_MOVE_BAR_PROPERTY, roll: LOG_MOVE_ROLL_PROPERTY, ...RECORD_PROPS } },
       }
     }
     if (tool.name === 'graph_neighbors' && typeof tool.description === 'string'

@@ -51,6 +51,7 @@ import { authorStamp, clientHost } from '@/lib/board/author'
 import { afterBoardSave, checkChatAnswer } from '@/lib/board/chat-answer'
 import { actorOf, buildMoveLog, MOVES, readLedger, recordArgs, withParentFrame, type LedgerDb } from '@/lib/board/move-log'
 import { checkMove, frameOf, nextMove, parseMoveRecord } from '@/lib/board/move-rules'
+import { rollGate, rollOpenUp, rollView, withServerRolls } from '@/lib/board/ea-roll'
 import { barMintedEdge, edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
 import { gateRow, type GateStore } from '@/lib/board/row-gate'
@@ -253,7 +254,37 @@ export const parentIdOf = async (barId: string): Promise<string | null> =>
 export const creatorTypeOf = async (playerId: string): Promise<string | null> =>
   (await db.player.findUnique({ where: { id: playerId }, select: { creatorType: true } }))?.creatorType ?? null
 
-export async function logMoveTool(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
+export async function logMoveTool(input: Record<string, unknown>, who: Principal): Promise<ToolResult> {
+  // The EA d20 rolls live here, in the native move operation (agent-first-ea-d20-native-roll-author-ruling-001):
+  // `roll: true` on an Open Up rolls (or replays) the two server rolls before the record is checked (src/lib/board/ea-roll.ts).
+  let args = input
+  let rolled: ReturnType<typeof rollView> | null = null
+  if (input.roll !== undefined) {
+    if (input.roll !== true) return bad('log_move: roll is true or absent')
+    if (input.move !== 'openUp') return bad('log_move: roll belongs to an Open Up; the two rolls fill its q2 and q4')
+    if (input.rolls !== undefined) return bad('log_move: with roll: true the server rolls; send no rolls of your own')
+    const ticketId = typeof input.ticket === 'string' ? input.ticket.trim().replace(/^ticket:/, '') : ''
+    if (!ticketId || !(await db.workTicket.findUnique({ where: { id: ticketId }, select: { id: true } })))
+      return bad(`log_move: ${ticketId || 'the ticket'} is not a ticket the store holds; nothing rolled`)
+    const actor = await actorOf(who, input.agent, creatorTypeOf)
+    const gate = rollGate(actor, who.via === 'oauth' ? who.playerId : undefined)
+    if (gate) return bad(`log_move: ${gate}`)
+    const frame = typeof input.frame === 'string' && input.frame.trim() ? input.frame.trim() : 'root'
+    const outcome = await rollOpenUp(db, { ticket: ticketId, frame, actor, roller: byOf(input) ?? (actor === 'agent' ? 'agent' : 'player'),
+      source: authorStamp(who, byOf(input)) })
+    if (!outcome.ok) return bad(`log_move: ${outcome.error}`)
+    rolled = rollView(outcome)
+    args = withServerRolls(input, outcome)
+  }
+  const result = await logMoveChecked(args, who)
+  if (!rolled) return result
+  const first = result.content[0]
+  const textOut = first && first.type === 'text' ? first.text : ''
+  if (result.isError) return bad(`${textOut} | rolled: ${JSON.stringify(rolled)}`)
+  return ok({ ...(JSON.parse(textOut) as Record<string, unknown>), rolled })
+}
+
+async function logMoveChecked(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   // NPG-15: the move record (what this move carries) is checked against the ticket's ledger before anything is written.
   const parsed = parseMoveRecord(recordArgs(args.move, args))
   const built = buildMoveLog({ ticket: args.ticket, move: args.move, result: args.result, agent: args.agent,
