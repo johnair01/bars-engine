@@ -38,7 +38,7 @@ export const TOOL_TABLE: Readonly<Record<string, ToolCategory>> = {
   // Read tools: open.
   asset_brief: 'read', asset_verify: 'read', bar_alignment: 'read', bar_charge_dry_run: 'read',
   book_manifest: 'read', book_quests: 'read', book_read: 'read', canon_lookup: 'read', capability_view: 'read',
-  chatgpt_context: 'read', check_visible: 'read', claude_team_context: 'read', compose_sprite: 'read',
+  chatgpt_context: 'read', check_visible: 'read', claude_team_context: 'read', compose_sprite: 'read', gemini_context: 'read',
   extract_aesthetic_bar: 'read', faces_lens: 'read', find_records: 'read', foundry_file_read: 'read',
   frontier: 'read', get_bar: 'read', get_bar_cultivation_contract: 'read', get_cultivation_fixture: 'read',
   graph_neighbors: 'read', graph_subgraph: 'read', greybox_audit: 'read', greybox_insert: 'read',
@@ -64,6 +64,8 @@ export const TOOL_TABLE: Readonly<Record<string, ToolCategory>> = {
   chatgpt_renew: 'board-management', claude_context: 'board-management', claude_team_checkpoint: 'board-management',
   claude_team_claim: 'board-management', claude_team_complete: 'board-management', claude_team_release: 'board-management',
   claude_team_renew: 'board-management', close_read: 'board-management', close_say: 'board-management',
+  gemini_checkpoint: 'board-management', gemini_claim: 'board-management', gemini_complete: 'board-management',
+  gemini_release: 'board-management', gemini_renew: 'board-management',
   create_custom_bar: 'board-management', farm_world_change: 'board-management', farm_world_read: 'board-management',
   foundry_file_export_drive: 'board-management', foundry_file_finalize: 'board-management',
   foundry_file_put_chunk: 'board-management', foundry_file_verify: 'board-management', graph_backfill: 'board-management',

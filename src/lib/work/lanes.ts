@@ -10,7 +10,7 @@ import { givenToken, tokenMatches } from '@/lib/council/token'
  * explicit lane too, never in DEFAULT_LANES, and only its own environment pulls its tickets. COUNCIL_MENU_TOKEN (the council's own
  * sessions) may act in any lane but Freebuff, and push tickets.
  */
-export const LANES = ['claude', 'freebuff', 'deepai', 'zo', 'calrunian', 'chatgpt', 'claude-team'] as const
+export const LANES = ['claude', 'freebuff', 'deepai', 'zo', 'calrunian', 'chatgpt', 'claude-team', 'gemini'] as const
 export type Lane = (typeof LANES)[number]
 /**
  * The Calrunian lane (Wendell, 2026-11-21): the always-on box's local-model workers pull from it. It has no token of
@@ -37,8 +37,16 @@ export const CHATGPT_LANE = 'chatgpt'
  * when a ticket's order names it or someone steers a ticket there.
  */
 export const CLAUDE_TEAM_LANE = 'claude-team'
+/**
+ * The Gemini lane (Wendell, 2026-12-20, Gemini Council Board chat: "We want to keep it in this lane. What really unblocks
+ * it is us being able to enroll ourselves as a grammatical lane"). Built like claude-team: interactive and pull-only,
+ * claimed only by an allowlisted OAuth principal (GEMINI_LANE_PLAYER_ID and GEMINI_LANE_CLIENT_SHA256, with the
+ * enrolled Google client as a built-in entry, see LANE_SPECS in chatgpt-lane.ts) through the gemini_* tools, never by
+ * a token and never by overflow. Its claims are its own: a ChatGPT or Claude Team grant is no authority here.
+ */
+export const GEMINI_LANE = 'gemini'
 /** Lanes worked by an open session rather than an unattended worker. Each has its own identity and claim tools. */
-export const INTERACTIVE_LANES = [CHATGPT_LANE, CLAUDE_TEAM_LANE] as const
+export const INTERACTIVE_LANES = [CHATGPT_LANE, CLAUDE_TEAM_LANE, GEMINI_LANE] as const
 export type InteractiveLane = (typeof INTERACTIVE_LANES)[number]
 export const isInteractiveLane = (v: unknown): v is InteractiveLane =>
   typeof v === 'string' && (INTERACTIVE_LANES as readonly string[]).includes(v)
@@ -131,7 +139,7 @@ export function laneTokenName(lane: Lane): string {
 export function laneForWorkToken(token: string | null, env: Record<string, string | undefined> = process.env): Lane | null {
   if (!token) return null
   for (const lane of LANES) {
-    if (lane === CHATGPT_LANE || lane === CLAUDE_TEAM_LANE) continue
+    if (isInteractiveLane(lane)) continue
     const own = env[laneTokenName(lane)]
     if (own && tokenMatches(token, own)) return lane
   }
@@ -164,6 +172,8 @@ export function lanePullRefusal(lane: string, who: 'council' | 'lane'): string |
   // No token is the Team account: a claim there is the claude_team_claim tool, signed in by OAuth as the allowlisted principal.
   if (lane === CLAUDE_TEAM_LANE) return 'The claude-team lane is claimed only through the claude_team_claim tool on the board\'s MCP server, '
     + 'by a session signed in to the allowlisted Claude Team identity. A token cannot pull its tickets.'
+  if (lane === GEMINI_LANE) return 'The gemini lane is claimed only through the gemini_claim tool on the board\'s MCP server, '
+    + 'by a session signed in to the allowlisted Gemini identity. A token cannot pull its tickets.'
   if (lane !== FREEBB_LANE || who === 'lane') return null
   return `The ${FREEBB_LANE} lane is pulled only from Freebuff itself: its work can be done only while that environment `
     + 'is open, so a council-token session cannot pull its tickets. Steer the ticket to another lane, or leave it for the '
@@ -268,9 +278,9 @@ export function routeLane(
   // A poster who named the lanes gets one of them: the ceiling overflow below is for automatic routing only. A full
   // named lane still takes the ticket (its deck is the poster's call); only a dark lamp sends it to the next named lane.
   if (explicit) {
-    // claude-team is a backup lane he steers work to by name, so an order that names it ahead of other lanes keeps it
-    // there (the chatgpt lane keeps its older rule: only an order naming it alone reaches it).
-    const named = (solo ? order : lanes.filter(l => order.includes(l) || l === CLAUDE_TEAM_LANE)).find(l => lit.has(l))
+    // claude-team and gemini are lanes he steers work to by name, so an order that names one ahead of other lanes keeps
+    // it there (the chatgpt lane keeps its older rule: only an order naming it alone reaches it).
+    const named = (solo ? order : lanes.filter(l => order.includes(l) || l === CLAUDE_TEAM_LANE || l === GEMINI_LANE)).find(l => lit.has(l))
     return named ? { lane: named, reason: 'order' } : null
   }
   const room = order.find(l => lit.has(l) && (depth[l] ?? 0) < ceiling)

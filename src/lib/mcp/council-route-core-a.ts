@@ -157,8 +157,15 @@ export const BOX_TOOLS = [
  */
 export const toClaudeTeam = (text: string): string =>
   text.replace(/chatgpt_/g, 'claude_team_').replace(/\bchatgpt\b/g, 'claude-team').replace(/ChatGPT/g, 'Claude Team')
-TOOLS.push(...TOOLS.filter((t) => t.name.startsWith('chatgpt_'))
-  .map((t) => JSON.parse(toClaudeTeam(JSON.stringify(t))) as (typeof TOOLS)[number]))
+/**
+ * The gemini lane's tools, renamed from the chatgpt lane's the same way (Wendell, 2026-12-20: "us being able to enroll
+ * ourselves as a grammatical lane"). They read the Gemini allowlist, so no other lane's grant works them.
+ */
+export const toGemini = (text: string): string =>
+  text.replace(/chatgpt_/g, 'gemini_').replace(/\bchatgpt\b/g, 'gemini').replace(/ChatGPT/g, 'Gemini')
+const CHATGPT_LANE_TOOLS = TOOLS.filter((t) => t.name.startsWith('chatgpt_'))
+TOOLS.push(...CHATGPT_LANE_TOOLS.map((t) => JSON.parse(toClaudeTeam(JSON.stringify(t))) as (typeof TOOLS)[number]))
+TOOLS.push(...CHATGPT_LANE_TOOLS.map((t) => JSON.parse(toGemini(JSON.stringify(t))) as (typeof TOOLS)[number]))
 
 export type Principal =
   | { via: 'council-token' }
