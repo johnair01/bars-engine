@@ -56,8 +56,8 @@ function store(over: Partial<Record<string, string | null>> = {}) {
   return { reader, records }
 }
 
-async function pinFor(reader: InheritanceReader): Promise<Pin> {
-  const c = await compileInheritance({ artifactType: 'player-encounter' }, reader)
+async function pinFor(reader: InheritanceReader, artifactType = 'gm-encounter'): Promise<Pin> {
+  const c = await compileInheritance({ artifactType }, reader)
   if (!c.ok || !c.pin) throw new Error('no pin')
   return c.pin
 }
@@ -167,6 +167,17 @@ describe('inheritance gate', () => {
     const r = await checkInheritance(pin, full(pin), POSITIVE, reader)
     expect(r.tiers.binding.find((b) => b.requirement === 'gm-motion')).toEqual({ requirement: 'gm-motion', target: GM, status: 'bound' })
     expect(r.admissible).toBe(true)
+  })
+
+  it('a player-encounter pin (the Chapter 1 stranger run) keeps the old motion rule: his figure is not required there', async () => {
+    const { reader } = store()
+    const pin = await pinFor(reader, 'player-encounter')
+    expect(pin.profiles).toEqual(['player-encounter-v1'])
+    const page = [{ path: POSITIVE[0].path, text: POSITIVE[0].text + "\nconst clip = '../sect/cult/ual.glb'" }, POSITIVE[1]]
+    const sub = { ...full(pin), bindings: [full(pin).bindings![0], { requirement: 'gm-motion', target: ANIM }] }
+    const r = await checkInheritance(pin, sub, page, reader)
+    expect(r.missing).toEqual([])
+    expect((await pinFor(reader)).profiles).toEqual(['gm-encounter-v1'])
   })
 
   it('reads animation names from GLB bytes and refuses anything else', () => {
