@@ -54,10 +54,10 @@ terms:
   term: quest
   state: candidate
   basis: ruled
-  whose: Wendell, 2026-12-03
-  source: records/mtgoa-whole-book-rulings-001 (row mtgoa-quest-definition-q1)
-  quote: A quest is any practice run with a capture at the end; it need not touch anyone.
-  plain: A practice the player runs, ending in a capture. It may stay solo.
+  whose: Wendell, 2026-12-03 and 2026-12-22
+  source: records/mtgoa-whole-book-rulings-001 (row mtgoa-quest-definition-q1); records/campaign-definition-author-ruling-001
+  quote: "A quest is any practice run with a capture at the end; it need not touch anyone. / A quest is an attempt to complete a milestone"
+  plain: An attempt to complete a milestone. The player runs a practice and ends with a capture. It may stay solo.
   register: [council, product, book]
   keys: {ontology: [QuestDefinition, QuestInstance], db: [Quest, PlayerQuest, CustomBar.type=quest], python: [QuestNode], mcp: [quest]}
   conflicts:
@@ -68,19 +68,65 @@ terms:
 - id: campaign
   term: campaign
   state: candidate
+  basis: ruled
+  whose: Wendell, 2026-12-22
+  source: records/campaign-definition-author-ruling-001; ontology/v0.1/source/world-grammar.md, Scales and lenses (six-faces-council)
+  quote: They have milestones. They are composed of adventures. But I do agree that a campaign is a creation. The external desire of the heroes two journeys.
+  plain: One creation, reached through milestones and made of adventures. The creation is the external desire of the hero's two journeys.
+  register: [council, product, book]
+  keys: {ontology: [CampaignInstance], db: [Campaign, CampaignStatus], python: [CampaignNode, contracts.Campaign], mcp: [campaignRef]}
+  conflicts:
+  - {where: records/art-of-abundant-living-raise-awareness-campaign-003, says: 'names no creation and no adventure, and one milestone is due after the campaign ends'}
+  - {where: records/calrunia-ui-campaign-001, says: 'names a creation, and no milestones or adventures'}
+  - {where: prisma Campaign, says: no field for the creation}
+  needs: Nothing from Wendell. Older campaign records need a creation, milestones and adventures before they fit.
+- id: creation
+  term: creation
+  state: candidate
+  basis: recorded
+  whose: the world grammar; Wendell calls it the external desire, 2026-12-22
+  source: ontology/v0.1/source/world-grammar.md, question 1 (six-faces-council); records/campaign-definition-author-ruling-001
+  plain: The answer to "What do you want to create?". It is outside the player, so other people could see it reached.
+  register: [council, product, book]
+  keys: {ontology: [McGuffin], python: [contracts.Creation]}
+- id: adventure
+  term: adventure
+  state: candidate
+  basis: ruled
+  whose: Wendell, 2026-12-22
+  source: records/campaign-definition-author-ruling-001
+  quote: The adventures are strings of quests.
+  plain: Quests in order, inside a campaign.
+  register: [council, product, book]
+  keys: {ontology: [ArcDefinition, ArcInstance], db: [Adventure, QuestThread], python: [contracts.Adventure]}
+  conflicts:
+  - {where: prisma Adventure, says: a set of story passages with a start node}
+  needs: Nothing from Wendell. The database Adventure holds passages; its link to an ordered set of quests runs through QuestThread.
+- id: campaign_kind
+  term: finite and infinite campaign
+  state: candidate
+  basis: ruled
+  whose: Wendell, 2026-12-22
+  source: records/campaign-definition-author-ruling-001
+  quote: Finite and infinite campaigns I think resolves this.
+  plain: A finite campaign ends when its creation is claimed. An infinite campaign keeps going and is never claimed, though it can be released or composted.
+  register: [council, product, book]
+  keys: {python: [finite, infinite]}
+  conflicts:
+  - {where: .specify/specs/campaign-lifecycle/spec.md, says: 'time-bounded and completion-bounded, both of which end'}
+  needs: Nothing from Wendell. The lifecycle spec and the database have no infinite kind.
+- id: campaign_ending
+  term: campaign ending
+  state: candidate
   basis: recorded
   whose: the world grammar, approved by Wendell at look world-grammar-02, 2026-10-29
-  source: ontology/v0.1/source/world-grammar.md, Scales and lenses (six-faces-council)
-  plain: The pursuit of one creation, the answer to "What do you want to create?". It ends when that creation is claimed, released or composted.
-  register: [council, product, book]
-  keys: {ontology: [CampaignInstance], db: [Campaign, CampaignStatus], python: [CampaignNode], mcp: [campaignRef]}
+  source: ontology/v0.1/source/world-grammar.md, The four scales (six-faces-council)
+  plain: How a campaign ended. Its creation was claimed, released or composted.
+  register: [council, product]
+  keys: {ontology: [claimed, released, composted], db: [ABANDONED, ARCHIVED]}
   conflicts:
-  - {where: docs/architecture/campaign-ontology-glossary.md, says: an initiative inside an instance; names no ending}
-  - {where: .specify/specs/campaign-lifecycle/spec.md, says: 'completes when all milestones are met and Kotter stage 8 is reached, or is composted when its deadline passes'}
-  - {where: records/mtgoa-whole-book-rulings-001 (PDF 337), says: 'a longer practice that is shared, 21 days with a partner'}
-  - {where: records/art-of-abundant-living-raise-awareness-campaign-003, says: 'dates end 2027-01-13 but one milestone is due 2027-03-15, and no single creation is named'}
-  - {where: prisma CampaignStatus, says: a campaign can be abandoned or archived and has no completed value}
-  needs: Wendell's ruling that this is the standard definition. Also what tells us a creation is claimed, and whether released differs from composted.
+  - {where: prisma CampaignStatus, says: 'abandoned or archived, with no value for a creation that was claimed'}
+  needs: Nothing from Wendell. The database needs the three endings.
 - id: bar
   term: BAR
   state: candidate
@@ -225,13 +271,14 @@ terms:
   term: milestone
   state: candidate
   basis: recorded
-  whose: Wendell and the campaign records
-  source: records/recursive-quest-ledger-001-contract; records/art-of-abundant-living-raise-awareness-campaign-003
-  plain: A measurable target inside a campaign. Every milestone is also a quest.
+  whose: Wendell, 2026-12-22, and the campaign records
+  source: records/campaign-definition-author-ruling-001; records/recursive-quest-ledger-001-contract
+  plain: What a quest attempts to complete, on the way to the campaign's creation.
   register: [council, product]
+  keys: {db: [CampaignMilestone], python: [contracts.Milestone]}
   conflicts:
-  - {where: records/art-of-abundant-living-raise-awareness-campaign-003, says: 'a metric, a target and a deadline, with no practice or capture'}
-  needs: Nothing from Wendell. A milestone that is a quest needs a practice and a capture, and the campaign record has neither.
+  - {where: records/recursive-quest-ledger-001-contract, says: 'every milestone is also a quest (2026-12-12), where on 2026-12-22 a quest is an attempt to complete a milestone'}
+  needs: Is a milestone still also a quest, or only what quests attempt?
 - id: source_work
   term: source
   state: candidate

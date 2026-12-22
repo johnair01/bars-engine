@@ -1,4 +1,4 @@
-"""Raise Awareness campaigns and quests as typed documents. Draft 2, not ruled.
+"""Raise Awareness quests as typed documents. campaign.py holds the campaign they serve. Draft 2, not ruled.
 
 Every field that carries a game term names its registry entry in TERMS, so a word with no definition cannot enter the
 contract unnoticed. Sources: records/mtgoa-whole-book-rulings-001 (a quest is a practice run with a capture at the
@@ -8,14 +8,14 @@ Which channels an agent may use is Claude's proposal and waits for Wendell.
 """
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from .campaign import Actor
 from .provenance import STRICT, Sha256
 
-Domain = Literal["GATHERING_RESOURCES", "DIRECT_ACTION", "RAISE_AWARENESS", "SKILLFUL_ORGANIZING"]
 Disposition = Literal["completed", "incomplete", "failed", "expired", "declined", "abandoned", "superseded",
                       "composted", "disputed", "unassessed"]
 ChannelKind = Literal["draft", "own_page", "public_post", "direct_message"]
@@ -35,48 +35,14 @@ NO_AUDIENCE = frozenset({"everyone", "everybody", "anyone", "people", "the publi
 
 # field -> id in council/terms.yaml
 TERMS: dict[str, str] = {
-    "Campaign": "campaign", "Campaign.milestones": "milestone", "Campaign.domain": "allyship_domain",
-    "Quest": "quest", "Quest.card": "move_card", "Quest.aspect": "aspect", "Quest.target": "allyship_target", "Quest.practice": "practice",
+    "Campaign": "campaign", "Campaign.kind": "campaign_kind", "Campaign.creation": "creation",
+    "Campaign.milestones": "milestone", "Campaign.adventures": "adventure", "Campaign.domain": "allyship_domain", "Campaign.ending": "campaign_ending",
+    "Quest": "quest", "Quest.milestone_id": "milestone", "Quest.card": "move_card", "Quest.aspect": "aspect", "Quest.target": "allyship_target", "Quest.practice": "practice",
     "Quest.capture": "capture", "Quest.source": "source_work", "Quest.audience": "audience",
     "Quest.change": "awareness_change", "Quest.invitation": "invitation", "Quest.channel": "delivery_channel",
     "Quest.publication": "publication", "Quest.disposition": "quest_disposition", "Actor.player": "player",
     "Actor.agent": "agent",
 }
-
-
-class Actor(BaseModel):
-    model_config = STRICT
-    kind: Literal["player", "agent"]
-    id: str = Field(min_length=1)
-
-
-class Milestone(BaseModel):
-    model_config = STRICT
-    metric: str = Field(min_length=1)
-    target: float = Field(gt=0)
-    deadline: date
-
-
-class Campaign(BaseModel):
-    model_config = STRICT
-    campaign_id: str = Field(min_length=1)
-    owner: Actor
-    domain: Domain
-    intent: str = Field(min_length=1)
-    start: date
-    end: date
-    milestones: tuple[Milestone, ...] = Field(min_length=1)
-    parent: str | None = None
-
-    @model_validator(mode="after")
-    def _check(self) -> "Campaign":
-        if self.end < self.start:
-            raise ValueError("a campaign ends after it starts")
-        if self.owner.kind != "player":
-            raise ValueError("a campaign's owner is a player")
-        if self.parent == self.campaign_id:
-            raise ValueError("a campaign cannot be its own parent")
-        return self
 
 
 class SourceWork(BaseModel):
@@ -191,6 +157,7 @@ class Quest(BaseModel):
     model_config = STRICT
     quest_id: str = Field(min_length=1)
     campaign_id: str = Field(min_length=1)
+    milestone_id: str | None = Field(default=None, min_length=1)  # the milestone this quest attempts
     title: str = Field(min_length=1)
     card: str = Field(pattern=CARD)
     aspect: Literal["inner", "outer"]
@@ -209,10 +176,9 @@ class Quest(BaseModel):
     disposition: Disposition = "unassessed"
 
     def missing(self) -> tuple[str, ...]:
-        """What intake still owes. An inner quest reaches nobody, so it owes none of this."""
-        if self.aspect == "inner":
-            return ()
-        return tuple(f for f in ("source", "audience", "change", "invitation", "channel") if getattr(self, f) is None)
+        """What intake still owes. An inner quest reaches nobody, so it owes only the milestone it attempts."""
+        outer = ("source", "audience", "change", "invitation", "channel") if self.aspect == "outer" else ()
+        return tuple(f for f in ("milestone_id", *outer) if getattr(self, f) is None)
 
     def card_gaps(self, forbidden_moves: tuple[str, ...]) -> tuple[str, ...]:
         """The card's forbidden moves that nobody checked, or that the quest made."""
@@ -231,6 +197,8 @@ class Quest(BaseModel):
             if self.publication.channel != self.channel:
                 raise ValueError("published somewhere the quest did not name")
         if self.disposition == "completed":
+            if self.milestone_id is None:
+                raise ValueError("a quest attempts a milestone, and this one names none")
             if self.capture is None:
                 raise ValueError("a quest completes with a capture")
             if self.aspect == "outer" and self.publication is None:

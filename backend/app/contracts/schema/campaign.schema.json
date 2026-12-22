@@ -1,0 +1,314 @@
+{
+  "$defs": {
+    "Actor": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "player",
+            "agent"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "Actor",
+      "type": "object"
+    },
+    "Adventure": {
+      "additionalProperties": false,
+      "description": "A string of quests, in order.",
+      "properties": {
+        "adventure_id": {
+          "minLength": 1,
+          "title": "Adventure Id",
+          "type": "string"
+        },
+        "quests": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Quests",
+          "type": "array"
+        },
+        "title": {
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "adventure_id",
+        "title",
+        "quests"
+      ],
+      "title": "Adventure",
+      "type": "object"
+    },
+    "Creation": {
+      "additionalProperties": false,
+      "description": "The external desire: what the campaign makes and, in a finite campaign, what anyone could see once it exists.",
+      "properties": {
+        "finish_line": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Finish Line"
+        },
+        "what": {
+          "minLength": 1,
+          "title": "What",
+          "type": "string"
+        }
+      },
+      "required": [
+        "what"
+      ],
+      "title": "Creation",
+      "type": "object"
+    },
+    "Milestone": {
+      "additionalProperties": false,
+      "description": "What a quest attempts. A completed quest does not by itself meet its milestone, so `met` cites evidence.",
+      "properties": {
+        "deadline": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Deadline"
+        },
+        "done_when": {
+          "minLength": 1,
+          "title": "Done When",
+          "type": "string"
+        },
+        "met": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Met"
+        },
+        "metric": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Metric"
+        },
+        "milestone_id": {
+          "minLength": 1,
+          "title": "Milestone Id",
+          "type": "string"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target"
+        }
+      },
+      "required": [
+        "milestone_id",
+        "done_when"
+      ],
+      "title": "Milestone",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "adventures": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Adventure"
+      },
+      "title": "Adventures",
+      "type": "array"
+    },
+    "campaign_id": {
+      "minLength": 1,
+      "title": "Campaign Id",
+      "type": "string"
+    },
+    "creation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Creation"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "domain": {
+      "anyOf": [
+        {
+          "enum": [
+            "GATHERING_RESOURCES",
+            "DIRECT_ACTION",
+            "RAISE_AWARENESS",
+            "SKILLFUL_ORGANIZING"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Domain"
+    },
+    "end": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "End"
+    },
+    "ending": {
+      "anyOf": [
+        {
+          "enum": [
+            "claimed",
+            "released",
+            "composted"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Ending"
+    },
+    "ending_evidence": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Ending Evidence"
+    },
+    "kind": {
+      "anyOf": [
+        {
+          "enum": [
+            "finite",
+            "infinite"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Kind"
+    },
+    "milestones": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Milestone"
+      },
+      "title": "Milestones",
+      "type": "array"
+    },
+    "owner": {
+      "$ref": "#/$defs/Actor"
+    },
+    "parent": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Parent"
+    },
+    "start": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Start"
+    },
+    "title": {
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "campaign_id",
+    "title",
+    "owner"
+  ],
+  "title": "Campaign",
+  "type": "object"
+}
