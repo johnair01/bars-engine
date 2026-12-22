@@ -6,8 +6,9 @@ journeys", "Finite and infinite campaigns I think resolves this. Jira's epic"
 (records/campaign-definition-author-ruling-001). How the two kinds end is Claude's reading: a finite campaign has a
 finish line other people can see, and an infinite one is played on and has none.
 
-Milestones come from two places. From the creation: what has to be true before it exists (Claude's proposal,
-records/campaign-to-milestones-wake-up-001). From play: "One adventure can serve multiple milestones", "Baseball rules
+Milestones come from two places. From the creation: what has to be true before it exists ("Yes that works for me"). He
+also wants "a set of truths that this can connect to", reached by asking the same question of "the counterfactual of the
+beliefs" (Wendell, 2026-12-22, records/milestones-from-truths-001). From play: "One adventure can serve multiple milestones", "Baseball rules
 apply for repeated hits. 3 strikes and a blocker exists and blockers are emergent milestones" (Wendell, 2026-12-22).
 """
 from __future__ import annotations
@@ -24,6 +25,16 @@ Domain = Literal["GATHERING_RESOURCES", "DIRECT_ACTION", "RAISE_AWARENESS", "SKI
 CampaignKind = Literal["finite", "infinite"]
 MilestoneOrigin = Literal["creation", "blocker"]
 STRIKES = 3
+TruthId = Literal["good_enough", "worthy", "belong", "significant", "ready", "capable"]
+# Each truth is the opposite of one self-sabotaging belief: (reservation id in bar-cultivation.json, the truth).
+TRUTHS: dict[TruthId, tuple[str, str]] = {
+    "good_enough": ("not_good_enough", "I'm good enough"),
+    "worthy": ("not_worthy", "I'm worthy"),
+    "belong": ("dont_belong", "I belong"),
+    "significant": ("insignificant", "I'm significant"),
+    "ready": ("not_ready", "I'm ready"),
+    "capable": ("not_capable", "I'm capable"),
+}
 CampaignEnding = Literal["claimed", "released", "composted"]  # world-grammar.md, The four scales
 
 
@@ -53,9 +64,12 @@ class Milestone(BaseModel):
     met: str | None = Field(default=None, min_length=1)
     origin: MilestoneOrigin = "creation"
     strikes: tuple[str, ...] = ()  # the attempts that made a blocker
+    truths: tuple[TruthId, ...] = ()  # what it answers; never a record of which belief a player holds
 
     @model_validator(mode="after")
     def _source(self) -> "Milestone":
+        if len(set(self.truths)) != len(self.truths):
+            raise ValueError("a milestone lists a truth twice")
         if self.origin == "blocker" and len(set(self.strikes)) < STRIKES:
             raise ValueError(f"a blocker needs {STRIKES} strikes")
         if self.origin == "creation" and self.strikes:
@@ -141,6 +155,11 @@ class Campaign(BaseModel):
         if self.kind == "finite" and self.creation and not self.creation.finish_line:
             owed.append("finish_line")
         return tuple(owed)
+
+    def open_truths(self) -> tuple[TruthId, ...]:
+        """The truths no milestone answers yet. An offer to ask about, never something the campaign owes."""
+        answered = {t for m in self.milestones for t in m.truths}
+        return tuple(t for t in TRUTHS if t not in answered)
 
     def late_milestones(self) -> tuple[str, ...]:
         """Milestones due after the campaign's own end date."""
