@@ -122,7 +122,7 @@ describe('award_vibeulon', () => {
     const at = 'record:aesthetic-bar-ontology-001'
     const plus3 = { target: at, event: at, emotion: 'Poignance', delta: 3, dry: false }
     const first = await call('owner-token', plus3)
-    expect(first.body).toMatchObject({ dry: false, mints: true, event: at, eventFound: true, charge: { shift: { delta: { satisfaction: 3 } } } })
+    expect(first.body).toMatchObject({ dry: false, mints: true, event: at, eventFound: true, count: 3, charge: { shift: { delta: { satisfaction: 3 } } } })
     expect(writes.calls).toHaveLength(1)
     for (const again of [plus3, { ...plus3, delta: undefined, satisfaction: [2, 5] }]) {
       const r = await call('owner-token', again)
