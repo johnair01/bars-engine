@@ -59,7 +59,7 @@ import { chargeDryRun, chargeOfNode, lookRecordDryRun } from '@/lib/board/charge
 import { agentOfSource, buildAward } from '@/lib/board/award'
 import { boardOwnerId } from '@/lib/board/owner'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
-import { findDocs, findDocsPage, findResearch, headsAudit, latestDoc, latestSavedAt, latestSource, listResearchFiles, listResearchReferences } from '@/lib/board/store'
+import { findDocs, findDocsPage, findResearch, headsAudit, latestDoc, listResearchFiles, listResearchReferences } from '@/lib/board/store'
 import type { DocMatch } from '@/lib/board/find-docs'
 import { FoundryInputError, MAX_FOUNDRY_SOURCE_BYTES, MODEL_TYPE, publishFoundryEvidence, verifiedReference }
   from '@/lib/board/foundry-images'
@@ -471,9 +471,16 @@ export async function readRows(args: Record<string, unknown>, who: Principal): P
   if (isMember(who) && collection !== 'rows') {
     return bad('Invited members can read only board rows (collection "rows"). Private-reference records are not available.')
   }
-  const found = await Promise.all(ids.map((id) => latestDoc('council', collection, id)))
-  const sources = await Promise.all(ids.map((id) => latestSource('council', collection, id)))
-  const saved = await Promise.all(ids.map((id) => latestSavedAt('council', collection, id)))
+  // Read content and provenance from the same immutable save.
+  const snapshots = await Promise.all(ids.map(docId => db.boardSave.findFirst({
+    where: { board: 'council', collection, docId },
+    orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }],
+    select: { id: true, data: true, source: true, receivedAt: true },
+  })))
+  const found = snapshots.map(row => row?.data ?? null)
+  const sources = snapshots.map(row => row?.source ?? null)
+  const saved = snapshots.map(row => row?.receivedAt.toISOString() ?? null)
+  const saveIds = Object.fromEntries(ids.map((id, i) => [id, snapshots[i]?.id ?? null]))
   const docs = Object.fromEntries(ids.map((id, i) => [id, found[i]]))
   // When each latest save arrived (ISO time), so a reader can tell a fresh record from a stale one.
   const savedAt = Object.fromEntries(ids.map((id, i) => [id, saved[i]]))
@@ -490,7 +497,7 @@ export async function readRows(args: Record<string, unknown>, who: Principal): P
   }
   // Who wrote each latest save: `board` is his own page; `mcp:...` is a board-server write, an agent's hand.
   const postedVia = Object.fromEntries(ids.map((id, i) => [id, sources[i]]))
-  return ok({ board: 'council', collection, docs, postedVia, savedAt, ...(didYouMean ? { didYouMean } : {}) })
+  return ok({ board: 'council', collection, docs, postedVia, savedAt, saveIds, ...(didYouMean ? { didYouMean } : {}) })
 }
 
 export async function findRecords(args: Record<string, unknown>): Promise<ToolResult> {
