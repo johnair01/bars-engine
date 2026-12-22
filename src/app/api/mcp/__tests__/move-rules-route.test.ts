@@ -261,6 +261,7 @@ describe('log_move roll: true (the native EA d20 roll)', () => {
     expect(rolled).toMatchObject({ replayed: false, receipts: [{ role: 'desired', question: 'q2' }, { role: 'present', question: 'q4' }] })
     expect(rollSaves()).toHaveLength(2)
     expect(moveSaves()).toHaveLength(1)
+    expect(rollSaves()[0].data.provenance.roll).toMatchObject({ actor: 'agent', roller: 'claude/t', ticket: TICKET, move: 'openUp', award: 'none' })
     // Live call with q5 for the rolled feelings: same receipts, Open Up written with the server's rolls.
     const q5 = [{ feeling: rolled.q2, logic: 'a', simulated: true }, { feeling: rolled.q4, logic: 'b', simulated: true }]
     const live = await logMoveTool({ ...AGENT, unpacking: base(q5), dry: false }, WHO)

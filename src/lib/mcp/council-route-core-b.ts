@@ -281,7 +281,8 @@ export async function logMoveTool(input: Record<string, unknown>, who: Principal
       if (!order.ok) return bad(`log_move refused, nothing rolled: ${order.reasons.join('; ')}. next_move says: ${JSON.stringify(nextMove(ledger, frame))}`)
     }
     const source = authorStamp(who, byOf(input))
-    const outcome = await rollOpenUp(db, { ticket: ticketId, frame, actor, roller: byOf(input) ?? (actor === 'agent' ? 'agent' : 'player'),
+    const named = typeof input.agent === 'string' && input.agent.trim() ? input.agent.trim().slice(0, 80) : byOf(input)
+    const outcome = await rollOpenUp(db, { ticket: ticketId, frame, actor, roller: named ?? (actor === 'agent' ? 'agent' : 'player'),
       source, locked: gate })
     if (!outcome.ok) return bad(`log_move: ${outcome.error}`)
     rolled = rollView(outcome)
