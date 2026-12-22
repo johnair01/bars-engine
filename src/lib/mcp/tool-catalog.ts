@@ -6,14 +6,23 @@
  * This decides what is listed, not what is allowed. tools/call checks authority itself, and this list never widens it.
  */
 import { BOX_TOOLS, type Principal, extensionAllowed, toolAllowedForWho } from '@/lib/mcp/council-route-core'
+import { PLAY_CARD_URI } from '@/lib/cultivation/chat/card'
 import { PLAY_TOOL_NAMES, TOOLS } from '@/lib/mcp/council-tools'
 import { withMoveBarTools, type ToolMeta } from '@/lib/mcp/move-bar-tools'
 import { laneGrant, laneOfTool } from '@/lib/work/chatgpt-lane'
 import { executionGrant } from '@/lib/work/execution-access'
 import { KAGGLE_TOOLS, kaggleGrant } from '@/lib/work/kaggle-mcp'
 
+/** The play card's note for the tool list; the card resource is the same one play_read and play_say answer with. */
+const PLAY_CARD_LIST_NOTE = ' In a client that draws MCP Apps, a card draws beside the chat; every answer also carries a durable '
+  + '/board/play/<game> link for a client that prints no card.'
+const withPlayCardMeta = <T extends { name: string; description?: string; _meta?: Record<string, unknown> }>(tool: T): T =>
+  tool.name === 'play_read' || tool.name === 'play_say'
+    ? { ...tool, description: `${tool.description ?? ''}${PLAY_CARD_LIST_NOTE}`, _meta: { ...tool._meta, ui: { resourceUri: PLAY_CARD_URI }, 'ui/resourceUri': PLAY_CARD_URI } }
+    : tool
+
 /** The board's own tools, before a caller's authority narrows them. */
-export const boardTools = (): ToolMeta[] => withMoveBarTools(TOOLS)
+export const boardTools = (): ToolMeta[] => withMoveBarTools(TOOLS).map(withPlayCardMeta)
 /** Every tool the server can publish to anyone, the granted extensions included. */
 export const allTools = (): ToolMeta[] => [...boardTools(), ...BOX_TOOLS, ...KAGGLE_TOOLS]
 

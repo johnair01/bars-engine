@@ -10,6 +10,8 @@ const h = vi.hoisted(() => ({
   settled: 0,
   council: [] as unknown[],
 }))
+const boardAuth = vi.hoisted(() => ({ playerId: 'player-a' as string | null }))
+vi.mock('@/lib/auth', () => ({ getCurrentPlayer: async () => boardAuth.playerId ? { id: boardAuth.playerId } : null }))
 vi.mock('@/lib/vault-limits', () => ({ assertCanCreatePrivateDraft: async () => ({ ok: true }) }))
 vi.mock('@/lib/economy/bar-mint', () => ({
   mintBarVibulon: async (_tx: unknown, { barId, playerId, source }: { barId: string; playerId: string; source?: string }) => {
@@ -54,9 +56,11 @@ vi.mock('@/lib/board/session-write', () => ({
 }))
 
 import { POST } from '@/app/api/mcp/route'
+import { GET as playPageGet, POST as playPagePost } from '@/app/board/play/[game]/route'
 import { createCode, exchangeCode, SCOPE, SCOPE_READ } from '@/lib/mcp-oauth'
 import { db } from '@/lib/db'
 import { playReadStored, playSayStored } from '../store'
+import { PLAY_CARD_URI } from '../card'
 
 const ORIGIN = 'https://bars-engine.vercel.app'
 const MENU = 'menu-shared-council-token'
@@ -94,11 +98,17 @@ async function rpc(authorization: string, method: string, params: Record<string,
   return { status: res.status, body: await res.json() as Record<string, unknown> }
 }
 
+type RawResult = {
+  content: { type?: string; text?: string }[]; isError: boolean
+  structuredContent?: { kind?: string; game?: string; phase?: string; digest: string; refused?: string | null; link?: string; moves: { id: string }[]; text?: string }
+  _meta?: { ui?: { resourceUri?: string } }
+}
+
 async function call(authorization: string, tool: string, args: Record<string, unknown>) {
   const { body } = await rpc(authorization, 'tools/call', { name: tool, arguments: args })
-  const result = (body as { result: { content: { text: string }[]; isError: boolean } }).result
-  const text = result.content[0].text
-  return { line: `${result.isError ? 'refused' : 'ok'} ${text}`, isError: result.isError, text }
+  const raw = (body as { result: RawResult }).result
+  const text = raw.content[0]?.text ?? ''
+  return { line: `${raw.isError ? 'refused' : 'ok'} ${text}`, isError: raw.isError, text, raw }
 }
 
 async function replay(clients: string[], game = 'dinner'): Promise<string[]> {
@@ -122,6 +132,7 @@ describe('the recorded chat, private to its player over native BARs', () => {
     process.env.PLAYER_SESSION_SECRET = OAUTH
     process.env.MCP_PRIVATE_BAR_KEY = KEY
     h.rows.clear(); h.marks.clear(); h.born = 0; h.settled = 0; h.council.length = 0
+    boardAuth.playerId = 'player-a'
     gpt = grant('player-a', 'https://chatgpt.com')
     claude = grant('player-a', 'https://claude.ai')
     other = grant('player-b', 'https://chatgpt.com')
@@ -215,6 +226,76 @@ describe('the recorded chat, private to its player over native BARs', () => {
     const ro = await call(readOnly, 'play_read', { game: 'dinner' })
     expect(ro.isError).toBe(true)
     expect(ro.text).toContain('full player OAuth')
+  })
+
+  it('answers the MCP App card with the exact text, the durable page link, and refuses stale or unoffered picks with the refreshed card', async () => {
+    const first = await call(gpt, 'play_read', { game: 'dinner' })
+    expect(first.raw._meta).toEqual({ ui: { resourceUri: PLAY_CARD_URI } })
+    expect(first.raw.structuredContent).toMatchObject({ kind: 'play-card', game: 'dinner', phase: 'seed', refused: null })
+    expect(first.raw.structuredContent?.link).toBe('https://bars-engine.vercel.app/board/play/dinner')
+    expect(first.raw.content[1]?.text).toContain('/board/play/dinner')
+    expect(JSON.parse(first.text).text).toContain('Plant this BAR')
+    const digest = first.raw.structuredContent!.digest
+    const planted = await call(gpt, 'play_say', { game: 'dinner', say: '1', digest })
+    expect(planted.isError).toBe(false)
+    expect(planted.raw._meta?.ui?.resourceUri).toBe(PLAY_CARD_URI)
+    const now = planted.raw.structuredContent!
+    expect(now.phase).toBe('planted')
+    const stale = await call(gpt, 'play_say', { game: 'dinner', say: '1: a dinner', digest })
+    expect(stale.isError).toBe(true)
+    expect(stale.raw.structuredContent?.refused).toContain('This BAR changed since you last saw it')
+    expect(stale.raw.structuredContent?.digest).toBe(now.digest)
+    expect(stale.raw.structuredContent?.moves.map((m) => m.id)).toEqual(now.moves.map((m) => m.id))
+    const unoffered = await call(gpt, 'play_say', { game: 'dinner', say: '99', digest: now.digest })
+    expect(unoffered.isError).toBe(true)
+    expect(unoffered.raw.structuredContent?.refused).toContain('names no move')
+    expect(unoffered.raw.structuredContent?.digest).toBe(now.digest)
+    const res = await rpc(gpt, 'resources/read', { uri: PLAY_CARD_URI })
+    const contents = (res.body as { result: { contents?: { mimeType: string; text: string }[] } }).result.contents
+    expect(contents?.[0]).toMatchObject({ mimeType: 'text/html;profile=mcp-app' })
+    expect(contents?.[0].text).toContain('play_say')
+  })
+
+  it('draws the same card on the authenticated durable page and gates it by player', async () => {
+    const game = 'dinner'
+    const ctx = { params: Promise.resolve({ game }) }
+    const pageGet = () => playPageGet(new NextRequest(`${ORIGIN}/board/play/${game}`), ctx)
+    const pagePost = (body: unknown) => playPagePost(new NextRequest(`${ORIGIN}/board/play/${game}`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    }), ctx)
+    const embedded = (html: string) => JSON.parse(html.match(/const D=(.*?);\n/)![1]) as RawResult['structuredContent']
+
+    const first = await call(gpt, 'play_read', { game })
+    const firstView = first.raw.structuredContent!
+    const firstPage = await pageGet()
+    expect(firstPage.status).toBe(200)
+    expect(embedded(await firstPage.text())).toEqual(firstView)
+
+    const planted = await call(gpt, 'play_say', { game, say: '1', digest: firstView.digest })
+    expect(planted.raw.structuredContent!.phase).toBe('planted')
+    const afterPlant = await call(gpt, 'play_read', { game })
+    const plantedView = afterPlant.raw.structuredContent!
+    expect(plantedView.phase).toBe('planted')
+    expect(embedded(await (await pageGet()).text())).toEqual(plantedView)
+
+    const pageStale = await pagePost({ say: '1: a dinner', digest: firstView.digest })
+    expect(pageStale.status).toBe(200)
+    const pageStaleBody = await pageStale.json() as { isError: boolean; view: RawResult['structuredContent'] }
+    const mcpStale = await call(gpt, 'play_say', { game, say: '1: a dinner', digest: firstView.digest })
+    expect(pageStaleBody.isError).toBe(true)
+    expect(pageStaleBody.view).toEqual(mcpStale.raw.structuredContent)
+
+    boardAuth.playerId = 'player-b'
+    const otherView = embedded(await (await pageGet()).text())!
+    expect(otherView.phase).toBe('seed')
+    expect(otherView.text).not.toContain('neighbours')
+    expect(otherView.digest).not.toBe(plantedView.digest)
+
+    boardAuth.playerId = null
+    const redirect = await pageGet()
+    expect(redirect.status).toBe(307)
+    expect(redirect.headers.get('location')).toContain('/login?returnTo=')
+    expect((await pagePost({ say: '1', digest: plantedView.digest })).status).toBe(401)
   })
 
   it('refuses the second of two concurrent picks on the same state, and a stale pick', async () => {

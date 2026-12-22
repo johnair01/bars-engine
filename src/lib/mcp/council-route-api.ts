@@ -71,8 +71,8 @@ import { checkVisible, listOpen, readAnswers } from '@/lib/board/mcp-reads'
 import { lookUrl } from '@/lib/board/look-app/link'
 import { carryForwardNote, impliedPredecessors, inheritRecordLinks, lookStrand, normaliseSupersedes, recordsServed, type Predecessor } from '@/lib/board/look-lineage'
 import { closeRead, closeSay } from '@/lib/close/chat'
-import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, dealDeck, decisionQueue, readLookResource, showLook, type AppResult }
-  from '@/lib/board/look-app/look'
+import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, dealDeck, decisionQueue, readLookResource, showLook, type AppResult } from '@/lib/board/look-app/look'
+import { PLAY_CARD_URI, playCardView } from '@/lib/cultivation/chat/card'
 import {
   isKitText, isText, kitPathError, listKitFiles, listLiveFiles, livePathError, liveUrl, putKitFile, putLiveFile, readKitFile, readLiveFile,
   removeKitFile, removeLiveFile, revertKitFile, revertLiveFile, type KitPutResult, type PutResult,
@@ -390,12 +390,21 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     const { GAME_ID } = await import('@/lib/cultivation/chat/play')
     if (!GAME_ID.test(game)) return bad('game needs a name of lowercase letters, digits and dashes, up to 48, e.g. `dinner`')
     const play = await import('@/lib/cultivation/chat/store')
+    const card = (a: Parameters<typeof playCardView>[0]): ToolResult => {
+      const view = playCardView(a)
+      return {
+        content: [text(a), { type: 'text', text: `Open this card on the board: ${view.link}` }],
+        isError: !!a.refused,
+        structuredContent: view as unknown as Record<string, unknown>,
+        _meta: { ui: { resourceUri: PLAY_CARD_URI } },
+      }
+    }
     if (name === 'play_read') {
       if (args.round !== undefined && (typeof args.round !== 'number' || !Number.isSafeInteger(args.round) || args.round < 1))
         return bad('round needs a positive integer native BAR round.')
       const a = await play.playReadStored(db, who.playerId, game, typeof args.text === 'string' ? args.text : undefined,
         typeof args.round === 'number' ? args.round : undefined)
-      return { content: [text(a)], isError: !!a.refused }
+      return card(a)
     }
     if (name === 'play_record_reading') {
       if (typeof args.digest !== 'string' || (args.when !== 'before' && args.when !== 'after'))
@@ -410,7 +419,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       ...(typeof args.goalId === 'string' && args.goalId.trim() ? { goalId: args.goalId.trim() } : {}),
       ...(typeof args.campaignId === 'string' && args.campaignId.trim() ? { campaignId: args.campaignId.trim() } : {}),
     })
-    return { content: [text(a)], isError: !!a.refused }
+    return card(a)
   }
   if (name === 'pipeline_status') return pipelineStatusTool(args)
   if (name === 'pipeline_next') return pipelineNextTool(args)
@@ -651,7 +660,12 @@ async function postRpc(req: NextRequest) {
       const look = await lookTool(name, args, params)
       if (look) return rpcResult(id, look)
       const result = await callTool(name, args, who)
-      return rpcResult(id, { content: result.content, isError: result.isError })
+      return rpcResult(id, {
+        content: result.content,
+        isError: result.isError,
+        ...(result.structuredContent ? { structuredContent: result.structuredContent } : {}),
+        ...(result._meta ? { _meta: result._meta } : {}),
+      })
     }
     default:
       return rpcError(id, -32601, `Method not found: ${method || '(none)'}`, modern ? 404 : 200)

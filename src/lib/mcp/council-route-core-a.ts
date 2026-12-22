@@ -71,6 +71,8 @@ import { carryForwardNote, impliedPredecessors, inheritRecordLinks, lookStrand, 
 import { closeRead, closeSay } from '@/lib/close/chat'
 import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, readLookResource, showLook, type AppResult }
   from '@/lib/board/look-app/look'
+import { PLAY_RESOURCE } from '@/lib/cultivation/chat/card'
+import { readPlayResource } from '@/lib/cultivation/chat/card-html'
 import {
   isKitText, isText, kitPathError, listKitFiles, listLiveFiles, livePathError, liveUrl, putKitFile, putLiveFile, readKitFile, readLiveFile,
   removeKitFile, removeLiveFile, revertKitFile, revertLiveFile, type KitPutResult, type PutResult,
@@ -116,7 +118,7 @@ export type ToolContent =
   | { type: 'text'; text: string }
   | { type: 'image'; data: string; mimeType: string }
   | { type: 'resource'; resource: { uri: string; mimeType: string; blob: string } }
-export type ToolResult = { content: ToolContent[]; isError: boolean }
+export type ToolResult = { content: ToolContent[]; isError: boolean; structuredContent?: Record<string, unknown>; _meta?: Record<string, unknown> }
 
 export const text = (value: unknown): ToolContent => ({
   type: 'text',
@@ -297,12 +299,14 @@ export async function skillsMethod(id: RpcId, method: string, params: Record<str
         uri: r.uri, name: r.uri.replace('skill://', ''), size: r.size,
         mimeType: r.uri.endsWith('.md') ? 'text/markdown' : 'text/plain',
       })))
-      return rpcResult(id, { resources: [LOOK_RESOURCE, ...resources], ...CACHE })
+      return rpcResult(id, { resources: [LOOK_RESOURCE, PLAY_RESOURCE, ...resources], ...CACHE })
     }
     case 'resources/templates/list':
       return rpcResult(id, { resourceTemplates: [], ...CACHE })
     case 'resources/read': {
-      // The look card's page (MCP Apps): one ui:// resource, drawn beside show_look's answer.
+      // The look and play card pages (MCP Apps): ui:// resources, drawn beside their tool answers.
+      const play = readPlayResource(uri)
+      if (play) return rpcResult(id, { ...play, ...CACHE })
       const card = readLookResource(uri)
       if (card) return rpcResult(id, { ...card, ...CACHE })
       const file = await readSkillFile(uri)
