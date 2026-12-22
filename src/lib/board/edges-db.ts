@@ -7,7 +7,7 @@ import { db as defaultDb } from '@/lib/db'
 import { EDGE_KINDS, edgesOfRow, frontier, nodeId, type Edge, type OpenState } from './edges'
 import { readAnswers } from './mcp-reads'
 import { latestDoc } from './store'
-import { keepExistingRecords, RECORD_KINDS, ROW_KINDS, writeEdges, writeEdgesBatch } from './edges-write'
+import { keepExistingRecords, RECORD_KINDS, retireStaleGoalEdges, ROW_KINDS, writeEdges, writeEdgesBatch } from './edges-write'
 import { edgesOfTicket } from './edges'
 import { contractOf } from '@/lib/work/contract'
 import { edgesOfRecord, liveBuiltBy } from './edges'
@@ -178,10 +178,16 @@ async function backfillTickets(db: Db, opts: { after?: string; take?: number }) 
     select: { id: true, brief: true, basis: true, result: true },
   })
   const all: Edge[] = []
+  const goals: { id: string; goal: string }[] = []
   for (const t of page) {
-    try { all.push(...edgesOfTicket(t.id, t.basis, contractOf(t.basis, t.brief).goal, { brief: t.brief, result: t.result })) } catch { /* the ticket stands without its edges */ }
+    try {
+      const { goal } = contractOf(t.basis, t.brief)
+      all.push(...edgesOfTicket(t.id, t.basis, goal, { brief: t.brief, result: t.result }))
+      if (goal) goals.push({ id: t.id, goal })
+    } catch { /* the ticket stands without its edges */ }
   }
   await writeEdgesBatch(db, all, 'backfill')
+  await retireStaleGoalEdges(db, goals)
   return { pass: 'tickets' as const, rows: 0, records: 0, edges: all.length, tickets: page.length, live: 0, next: page.length === take ? page[page.length - 1].id : null }
 }
 
