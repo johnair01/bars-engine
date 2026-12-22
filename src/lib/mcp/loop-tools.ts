@@ -1,7 +1,7 @@
 import type { PrismaClient } from '@prisma/client'
 import { advanceLoopWork, beginLoopWork, finishLoopWork, releaseLoopWork, type LoopWho } from '@/lib/work/loop'
 import { readLedgerWitnesses, projectWorkFrame, type LedgerDb } from '@/lib/board/move-log'
-import { framesOf, nextMove, ROOT_FRAME } from '@/lib/board/move-rules'
+import { framesOf, nextMove, ROOT_FRAME, type NextMove } from '@/lib/board/move-rules'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 
 type Result = { content: { type: 'text'; text: string }[]; isError: boolean }
@@ -28,7 +28,7 @@ export const NEXT_MOVE_TOOL = {
   description: 'Answer the move that comes next in a frame of a ticket and what it must carry, from the board\'s one rule '
     + 'module and the ticket\'s move ledger. Moves nest in frames: root, a BAR as bar:<id>, and legacy (moves logged before the '
     + 'rules, composted). `next` is wakeUp, openUp, cleanUp, growUp, showUp, returned (the frame\'s Show Up is logged: open a '
-    + 'child frame) or composted, and `needs` names the fields. `frames` lists every frame with its parent and status. '
+    + 'child frame) or composted; `needs` names the fields and `call` names the tools to call, in order. `frames` lists every frame with its parent and status. '
     + 'log_move and create_custom_bar refuse a record out of order. The workFrame field witnesses the latest historical native receipt separately; it grants no claim or move authority. Read only. Shapes: schemas/moves/.',
   inputSchema: {
     type: 'object',
@@ -39,6 +39,20 @@ export const NEXT_MOVE_TOOL = {
     required: ['ticket'],
   },
   annotations: { readOnlyHint: true },
+}
+
+/**
+ * The calls that make the next move, in order: its BAR, then its record. The engine names the tool when it is needed, so
+ * a client does not search the whole tool list for it. A client keeps the list it read when it connected, so a tool
+ * named in the answer reaches a running chat; a list that changed by stage would not.
+ */
+export function callsFor(ticket: string, answer: NextMove): { tool: string; args: Record<string, string> }[] {
+  if (answer.next === 'returned' || answer.next === 'composted') return []
+  const frame: Record<string, string> = answer.frame === ROOT_FRAME ? {} : { frame: answer.frame }
+  return [
+    { tool: 'create_custom_bar', args: { moveType: answer.next, ticket, ...frame } },
+    { tool: 'log_move', args: { move: answer.next, ticket, ...frame } },
+  ]
 }
 
 export const LOOP_TOOLS = [
@@ -151,7 +165,8 @@ export async function callLoopMcpTool(
       where: { id: receipt.claimId }, select: { id: true, ticketId: true, sessionId: true },
     }) : null
     const frame = typeof args.frame === 'string' && args.frame.trim() ? args.frame.trim() : ROOT_FRAME
-    return out({ board: 'council', ticket, ...nextMove(ledger, frame), frames: framesOf(ledger), workFrame: projectWorkFrame(ticket, frame, witnesses, receipt, native, claim) })
+    const answer = nextMove(ledger, frame)
+    return out({ board: 'council', ticket, ...answer, call: callsFor(ticket, answer), frames: framesOf(ledger), workFrame: projectWorkFrame(ticket, frame, witnesses, receipt, native, claim) })
   }
   const common = { claimId: String(args.claimId ?? ''), fencingToken: typeof args.fencingToken === 'number' ? args.fencingToken : Number.NaN }
   const r = await (async () => {
