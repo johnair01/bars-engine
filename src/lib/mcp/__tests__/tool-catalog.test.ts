@@ -1,0 +1,98 @@
+import { createHash, createHmac } from 'node:crypto'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('server-only', () => ({}))
+const dbm = vi.hoisted(() => ({ player: { findUnique: vi.fn() }, councilMember: { findUnique: vi.fn() } }))
+vi.mock('@/lib/db', () => ({ db: dbm }))
+
+import { POST } from '@/app/api/mcp/route'
+import { callsFor } from '@/lib/mcp/loop-tools'
+import { allTools, boardTools } from '@/lib/mcp/tool-catalog'
+import { toolCategory } from '@/lib/mcp/work-gate'
+import { laneOfTool } from '@/lib/work/chatgpt-lane'
+import { signJwt } from '@/lib/wa/jwt'
+
+const ORIGIN = 'https://bars-engine.vercel.app'
+const oauth = (sub: string, cid: string, scope: string) => {
+  const key = createHmac('sha256', process.env.MCP_OAUTH_SECRET!).update('bars-engine mcp-oauth v1').digest('base64url')
+  const iat = Math.floor(Date.now() / 1000)
+  return signJwt({ typ: 'at', sub, cid, scope, iss: ORIGIN, aud: `${ORIGIN}/api/mcp`, iat, exp: iat + 3600 }, key)
+}
+const post = async (token: string, method: string, params: Record<string, unknown> = {}) => (await POST({
+  nextUrl: { searchParams: new URLSearchParams() }, headers: new Headers({ authorization: `Bearer ${token}` }),
+  json: async () => ({ jsonrpc: '2.0', id: 1, method, params }),
+} as never)).json()
+const listed = async (token: string) => (await post(token, 'tools/list')).result.tools as { name: string }[]
+const named = async (token: string) =>
+  JSON.parse((await post(token, 'tools/call', { name: 'whoami', arguments: {} })).result.content[0].text).tools as string[]
+const lanesIn = (names: string[]) => [...new Set(names.map(laneOfTool).filter(Boolean))]
+
+beforeEach(() => {
+  vi.stubEnv('COUNCIL_MENU_TOKEN', 'menu')
+  vi.stubEnv('MCP_OAUTH_SECRET', 'test-oauth-secret-16-chars')
+  vi.stubEnv('BARS_PUBLIC_URL', ORIGIN)
+  vi.stubEnv('WORK_TOKEN_FREEBUFF', 'fb-lane-key')
+  vi.stubEnv('CLAUDE_TEAM_LANE_PLAYER_ID', 'p-admin')
+  vi.stubEnv('CLAUDE_TEAM_LANE_CLIENT_SHA256', createHash('sha256').update('claude-client').digest('hex'))
+  dbm.player.findUnique.mockImplementation(async ({ where }: { where: { id: string } }) =>
+    ({ id: where.id, roles: where.id === 'p-admin' ? [{ role: { key: 'admin' } }] : [] }))
+  dbm.councilMember.findUnique.mockResolvedValue({
+    playerId: 'p-member', role: 'contributor', status: 'active', revokedAt: null, lanes: ['claude'], permissions: [] })
+})
+afterEach(() => vi.unstubAllEnvs())
+
+describe('one catalog answers tools/list and whoami', () => {
+  const callers: [string, () => string][] = [
+    ['the council token', () => 'menu'],
+    ['a lane token', () => 'fb-lane-key'],
+    ['an admin sign-in', () => oauth('p-admin', 'other-client', 'council')],
+    ['an admin sign-in on a lane', () => oauth('p-admin', 'claude-client', 'council')],
+    ['a read-only sign-in', () => oauth('p-admin', 'other-client', 'council:read')],
+    ['an invited member', () => oauth('p-member', 'other-client', 'council:read')],
+  ]
+  it.each(callers)('gives %s the same names in both', async (_who, token) => {
+    const names = (await listed(token())).map((t) => t.name)
+    expect(names.length).toBeGreaterThan(5)
+    expect(await named(token())).toEqual(names)
+  })
+
+  it('names next_move to the council token, the tool whoami had lost', async () => {
+    expect(await named('menu')).toContain('next_move')
+  })
+
+  it('shows an interactive lane\'s tools only to the client that lane admits', async () => {
+    expect(lanesIn(await named(oauth('p-admin', 'claude-client', 'council')))).toEqual(['claude-team'])
+    expect(lanesIn(await named(oauth('p-admin', 'other-client', 'council')))).toEqual([])
+    expect(lanesIn(await named('menu'))).toEqual([])
+  })
+})
+
+describe('the catalog stays known and small', () => {
+  it('has every published tool in the work loop gate\'s table, so refuse mode blocks none by omission', () => {
+    expect(allTools().map((t) => t.name).filter((n) => !toolCategory(n).known)).toEqual([])
+  })
+
+  // A client that loads the list whole pays for it in every chat. Raise this only for a tool that earns its place;
+  // shorten a description or retire a tool first. Measured 2026-12-21: 132,144 characters before the lane tools came out, about 113,500 after.
+  it('keeps the council token\'s list under 120,000 characters', async () => {
+    expect(JSON.stringify(await listed('menu')).length).toBeLessThan(120_000)
+  })
+})
+
+describe('next_move names the calls that make the move', () => {
+  it('gives the BAR then the record, with the frame when it is not root, and tools that exist', () => {
+    const calls = callsFor('t1', { frame: 'bar:b1', next: 'cleanUp', needs: [] })
+    expect(calls).toEqual([
+      { tool: 'create_custom_bar', args: { moveType: 'cleanUp', ticket: 't1', frame: 'bar:b1' } },
+      { tool: 'log_move', args: { move: 'cleanUp', ticket: 't1', frame: 'bar:b1' } },
+    ])
+    expect(callsFor('t1', { frame: 'root', next: 'wakeUp', needs: [] })[1].args).toEqual({ move: 'wakeUp', ticket: 't1' })
+    const byName = new Map(boardTools().map((t) => [t.name, t.inputSchema?.properties ?? {}]))
+    for (const c of calls) for (const arg of Object.keys(c.args)) expect(byName.get(c.tool), `${c.tool}.${arg}`).toHaveProperty(arg)
+  })
+
+  it('names no call for a frame that takes no move', () => {
+    expect(callsFor('t1', { frame: 'root', next: 'returned', needs: [] })).toEqual([])
+    expect(callsFor('t1', { frame: 'legacy', next: 'composted', needs: [] })).toEqual([])
+  })
+})

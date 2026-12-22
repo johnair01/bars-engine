@@ -37,7 +37,9 @@ Since NPG-15 the board decides the next move. The rules live in one module, `src
   closes the ticket, and a child returning never completes its parent: further work after a Show Up opens a child frame.
 - `next_move { ticket, frame? }` (read only) answers what comes next in a frame and what it must carry: `next` is
   `wakeUp`, `openUp`, `cleanUp`, `growUp`, `showUp`, `returned` (open a child frame) or `composted`, `needs` names the
-  fields, and `frames` lists every frame with its parent and status. Ask it before a move.
+  fields, `call` names the tools that make the move, in order, with the arguments it already knows, and `frames` lists
+  every frame with its parent and status. Ask it before a move. A client keeps the tool list it read when it connected,
+  so the engine names a tool in its answer when the tool is needed; it does not change the list by stage.
 - `log_move` refuses a move out of order, or missing what it must carry, before it writes anything, dry or live. The move
   carries its fields beside `result`: Wake Up `cites` (at least one id it found) and, straight after another Wake Up,
   `newFact`; Open Up `unpacking` with all six questions (`q1` and `q3` with `sources`, `q2` and `q4` feelings each with
@@ -61,6 +63,18 @@ Since NPG-15 the board decides the next move. The rules live in one module, `src
   past a stage still open.
 - The record shapes are published as JSON Schema in `schemas/moves/` (`npx tsx scripts/export-move-schemas.ts`); Python
   tools build their Pydantic models from those files and call `next_move` instead of keeping ordering logic of their own.
+
+## The EA d20 rolls inside log_move
+
+An Open Up's two Emotional Alchemy rolls are made by the server, inside `log_move`, with `roll: true`. There is no separate roll tool (Wendell, 2026-12-21, record `agent-first-ea-d20-native-roll-author-ruling-001`). The code is `src/lib/board/ea-roll.ts`.
+
+- The die is the pinned faces file, `src/lib/board/dice/aligned-action-oracle-001-faces.json`, whose SHA-256 is `KNOWN_DICE.d20`. If the hash does not match, every roll is refused.
+- The server draws with `node:crypto.randomInt(0, 20)` and no seed. The first roll is the desired roll: its destination word is q2, a satisfied feeling. The second is the present roll: its source word's dissatisfied state is q4. q3 keeps the conditions and is never rolled.
+- Each roll is stored as a receipt record, `ea-roll-<ticket>-<frame>-openup-<1|2>`. It carries die, faceId, dieSha, method, result, actor, move, ticket, frame, time and roller. A transaction-scoped advisory lock gives racing callers one pair of receipts.
+- An Open Up that is out of order on its frame rolls nothing. The Open Up record keeps the receipt ids (`provenance.rollReceipts`) and cites both receipts. `create_custom_bar` with `moveType: "openUp"` and `ticket` puts the frame's stored receipt ids on the BAR and links them in the graph, so roll first (a dry call), then make the BAR, then log live.
+- A dry call rolls too, so the agent can write q5 for the rolled feelings before the live call. Every later call on the same ticket and frame replays the stored pair. A third roll is refused, and nothing is re-rolled or deleted.
+- When a person gives their own answer (`origin: reported`) beside a rolled line, the rolled line is kept and marked `superseded: true`. It needs no q5 logic, and the record's `proposedVibeulons` are dropped. A roll mints nothing; only the board owner awards a vibeulon.
+- Agents roll first. Anyone who may log the move can replay stored receipts, so a person can answer over an agent's roll without an unlock. A `superseded` line with no reported answer beside it is refused. A person makes a new draw once unlocked: their player id is in `EA_ROLL_PLAYERS`, a design choice until the game names its own unlock.
 
 ## Bounded loop lease and expired claim reconciliation
 

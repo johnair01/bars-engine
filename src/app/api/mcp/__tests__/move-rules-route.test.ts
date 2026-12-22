@@ -12,10 +12,14 @@ type Row = Record<string, any>
 const { state, fakeDb } = vi.hoisted(() => {
   const state = {
     saves: [] as Row[], heads: [] as Row[], edges: [] as Row[], bars: [] as Row[], vibulons: [] as Row[],
+    receipts: [] as Row[], nativeMoves: [] as Row[], claims: [] as Row[],
     tickets: new Map<string, Row>(), players: new Map<string, Row>(), seq: 0,
   }
   const now = () => new Date(Date.UTC(2026, 11, 20, 12, 0, state.seq))
   const fakeDb = {
+    workLoopReceipt: { findFirst: async ({ where }: Row) => state.receipts.filter(r => r.ticketId === where.ticketId && where.kind.in.includes(r.kind)).at(-1) ?? null },
+    workLoopMove: { findUnique: async ({ where }: Row) => state.nativeMoves.find(r => r.id === where.id) ?? null },
+    workLoopClaim: { findUnique: async ({ where }: Row) => state.claims.find(r => r.id === where.id) ?? null },
     workTicket: { findUnique: async ({ where }: Row) => state.tickets.get(where.id) ?? null },
     player: { findUnique: async ({ where }: Row) => state.players.get(where.id) ?? null },
     customBar: {
@@ -29,6 +33,7 @@ const { state, fakeDb } = vi.hoisted(() => {
       findFirst: async () => null,
       create: async ({ data }: Row) => { const row = { id: `vib-${++state.seq}`, ...data }; state.vibulons.push(row); return row },
     },
+    vibulonMark: { createMany: async () => ({ count: 0 }) },
     boardSave: {
       findFirst: async ({ where }: Row) => state.saves.filter(s => s.docId === where.docId).at(-1) ?? null,
       findMany: async ({ where }: Row) => state.saves.filter(s => (where?.id?.in ?? []).includes(s.id)),
@@ -55,6 +60,8 @@ const { state, fakeDb } = vi.hoisted(() => {
       updateMany: async () => ({ count: 0 }),
     },
     $transaction: async (fn: any) => (typeof fn === 'function' ? fn(fakeDb) : Promise.all(fn)),
+    // The EA roll's advisory lock (ea-roll.ts); real locking is proven on PostgreSQL in ea-roll.test.ts.
+    $executeRaw: async () => 0,
   }
   return { state, fakeDb }
 })
@@ -85,7 +92,7 @@ const SKIPS = { skipped: [{ move: 'cleanUp', reason: 'none' }, { move: 'growUp',
 const moveSaves = () => state.saves.filter(s => s.docId.startsWith(`move-${TICKET}-`))
 
 beforeEach(() => {
-  for (const k of ['saves', 'heads', 'edges', 'bars', 'vibulons'] as const) state[k].length = 0
+  for (const k of ['saves', 'heads', 'edges', 'bars', 'vibulons', 'receipts', 'nativeMoves', 'claims'] as const) state[k].length = 0
   state.seq = 0
   state.tickets.clear()
   state.tickets.set(TICKET, { id: TICKET, title: 'NPG-15', lane: 'claude-team' })
@@ -194,5 +201,151 @@ describe('create_custom_bar with a ticket keeps the move order (packet case 18)'
     const noTicket = await callCustomBarMcpTool('create_custom_bar', bar({ moveType: 'showUp' }), PERSON)
     expect(noTicket!.isError).toBe(false)
     expect(state.bars).toHaveLength(2)
+  })
+})
+
+describe('work-frame-cleanup-001: receipt projection', () => {
+  const specimen = 'cmxq8fi9q06efkv9nb8r4hgtf'
+  const receiptId = '6529fce0-8f3b-4e76-9ede-0dd8bc9fafc6'
+  const seed = (ticket: string, binding?: Row) => {
+    // Reproduction of the observed receipt shape; unobserved internal ids are fixture values.
+    const evidence = { next: 'openUp', ...(binding ? { practiceWitness: binding } : {}) }
+    state.claims.push({ id: 'fixture-claim', ticketId: ticket, sessionId: 'fixture-session' })
+    state.nativeMoves.push({ id: 'fixture-move', claimId: 'fixture-claim', ticketId: ticket, move: 'wakeUp', status: 'done', evidence })
+    state.receipts.push({ id: receiptId, ticketId: ticket, claimId: 'fixture-claim', sessionId: 'fixture-session', moveId: 'fixture-move', kind: 'move', tool: 'work_advance', evidence })
+  }
+  it('projects the historical specimen without advancing root or writing anything', async () => {
+    state.tickets.set(specimen, { id: specimen, lane: 'chatgpt' })
+    for (const n of [1, 2]) {
+      const docId = `move-${specimen}-legacy-${n}`
+      state.saves.push({ id: `legacy-save-${n}`, data: { provenance: { source: 'log_move', ticket: specimen, move: 'openUp' } } })
+      state.heads.push({ docId, saveId: `legacy-save-${n}`, receivedAt: new Date(n) })
+    }
+    seed(specimen)
+    const read = async () => JSON.parse(text((await callLoopMcpTool('next_move', { ticket: specimen }, WHO as never, fakeDb as never))!))
+    const before = JSON.stringify(state)
+    const first = await read()
+    expect(first).toMatchObject({ next: 'wakeUp', frames: [{ frame: 'legacy', status: 'composted', moves: ['openUp', 'openUp'] }],
+      workFrame: { status: 'unbound', reason: 'missing_practice_witness', receiptId, completedMove: 'wakeUp', nativeNextAtReceipt: 'openUp', authority: 'none' } })
+    expect(await read()).toEqual(first)
+    expect(JSON.stringify(state)).toEqual(before)
+  })
+  it('matches only an explicit accepted practice save, and never changes the legal practice offer', async () => {
+    await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO)
+    const h = state.heads[0]
+    seed(TICKET, { version: 1, policy: 'practice', intent: 'same-move', ticket: TICKET, frame: 'root', docId: h.docId, saveId: h.saveId })
+    expect(await next()).toMatchObject({ next: 'openUp', workFrame: { status: 'matched', authority: 'none' } })
+    expect(await next('bar:other')).toMatchObject({ workFrame: { status: 'unbound', reason: 'different_practice_frame' } })
+    state.receipts[0].evidence.practiceWitness.saveId = 'stale-save'
+    expect(await next()).toMatchObject({ next: 'openUp', workFrame: { status: 'contradictory', reason: 'practice_save_mismatch' } })
+  })
+  it('refuses a receipt with a foreign claim context without exposing a native next stage', async () => {
+    seed(TICKET)
+    state.claims[0].ticketId = 'other-ticket'
+    expect(await next()).toMatchObject({ next: 'wakeUp', workFrame: { status: 'contradictory', reason: 'native_receipt_context', completedMove: null, nativeNextAtReceipt: null, authority: 'none' } })
+  })
+})
+
+describe('log_move roll: true (the native EA d20 roll)', () => {
+  const rollSaves = () => state.saves.filter(s => s.docId.startsWith(`ea-roll-${TICKET}-`))
+  const body = (r: { content: unknown[] }) => JSON.parse(text(r))
+  const AGENT = { ticket: TICKET, move: 'openUp', result: 'six', agent: 'claude/t', roll: true }
+  const base = (q5: unknown[]) => ({ ...OPEN.unpacking, q2: undefined, q4: undefined, q5 })
+
+  it('rolls on the dry call, replays on the live one, writes one Open Up that cites its rolls, and mints nothing', async () => {
+    await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO)
+    // First call, dry, before q5 is written: the rolls are made and stored; the record is refused naming the feelings.
+    const first = await logMoveTool({ ...AGENT, unpacking: base([{ feeling: 'unknown yet', logic: 'x', simulated: true }]) }, WHO)
+    expect(first.isError).toBe(true)
+    const rolled = JSON.parse(text(first).split(' | rolled: ')[1])
+    expect(rolled).toMatchObject({ replayed: false, receipts: [{ role: 'desired', question: 'q2' }, { role: 'present', question: 'q4' }] })
+    expect(rollSaves()).toHaveLength(2)
+    expect(moveSaves()).toHaveLength(1)
+    expect(rollSaves()[0].data.provenance.roll).toMatchObject({ actor: 'agent', roller: 'claude/t', ticket: TICKET, move: 'openUp', award: 'none' })
+    // Live call with q5 for the rolled feelings: same receipts, Open Up written with the server's rolls.
+    const q5 = [{ feeling: rolled.q2, logic: 'a', simulated: true }, { feeling: rolled.q4, logic: 'b', simulated: true }]
+    const live = await logMoveTool({ ...AGENT, unpacking: base(q5), dry: false }, WHO)
+    expect(live.isError).toBe(false)
+    expect(body(live).rolled).toMatchObject({ replayed: true, q2: rolled.q2, q4: rolled.q4 })
+    expect(rollSaves()).toHaveLength(2)
+    const open = moveSaves().find(s => s.docId.includes('-openup-'))!
+    const rec = (open.data as { provenance: { record: { rolls: { faceId: string; dieSha: string; method: string }[] } } }).provenance.record
+    expect(rec.rolls.map(r => r.faceId)).toEqual(rolled.receipts.map((r: { faceId: string }) => r.faceId))
+    expect(rec.rolls.every(r => r.dieSha === SHA && /randomInt/.test(r.method))).toBe(true)
+    expect(state.vibulons).toHaveLength(0)
+    expect(await next()).toMatchObject({ next: 'cleanUp' })
+  })
+
+  it('refuses a roll outside Open Up, beside rolls of the caller\'s own, on a missing ticket, and for a locked player', async () => {
+    expect(text(await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'r', cites: [TICKET], roll: true }, WHO))).toContain('roll belongs to an Open Up')
+    expect(text(await logMoveTool({ ...AGENT, rolls: OPEN.rolls }, WHO))).toContain('send no rolls of your own')
+    expect(text(await logMoveTool({ ...AGENT, ticket: 'cmxnosuchticket' }, WHO))).toContain('not a ticket the store holds')
+    await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO)
+    const person: Principal = { via: 'oauth', playerId: 'p-person', scope: 'council' } as Principal
+    expect(text(await logMoveTool({ ticket: TICKET, move: 'openUp', result: 'six', roll: true }, person))).toContain('not unlocked')
+    expect(rollSaves()).toHaveLength(0)
+  })
+  it('draws nothing for an Open Up that is out of order or in a frame that takes no move', async () => {
+    const r = await logMoveTool({ ...AGENT, unpacking: base([{ feeling: 'x', logic: 'x', simulated: true }]) }, WHO)
+    expect(text(r)).toContain('nothing rolled')
+    await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO)
+    expect(text(await logMoveTool({ ...AGENT, frame: 'legacy' }, WHO))).toContain('nothing rolled')
+    expect(rollSaves()).toHaveLength(0)
+  })
+
+  it('cites the receipts from the Open Up record and its BAR, and lets a locked person answer over the roll', async () => {
+    await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO)
+    const first = await logMoveTool({ ...AGENT, unpacking: base([{ feeling: 'x', logic: 'x', simulated: true }]) }, WHO)
+    const rolled = JSON.parse(text(first).split(' | rolled: ')[1])
+    const ids = rolled.receipts.map((r: { receiptId: string }) => r.receiptId)
+    state.players.set('test-admin', { id: 'test-admin' })
+    const bar = await callCustomBarMcpTool('create_custom_bar', { title: 'Open', description: 'd', moveType: 'openUp', ticket: TICKET,
+      agent: 'claude/t', provenance: { source: 'test' } }, { via: 'council-token' })
+    expect(body(bar!).rollReceipts).toEqual(ids)
+    expect(JSON.parse(state.bars.at(-1)!.strandMetadata).rollReceipts).toEqual(ids)
+
+    const q5 = [{ feeling: rolled.q2, logic: 'a', simulated: true }, { feeling: rolled.q4, logic: 'b', simulated: true }]
+    const agentCall = { ...AGENT, unpacking: base(q5), dry: false }
+    expect((await logMoveTool(agentCall, WHO)).isError).toBe(false)
+    const open = moveSaves().find(s => s.docId.includes('-openup-'))!
+    expect(open.data.provenance.rollReceipts).toEqual(ids)
+    expect(open.data.links).toEqual(expect.arrayContaining(ids.map((id: string) => ({ to: `record:${id}`, kind: 'cites' }))))
+    for (const id of ids) expect(state.edges).toEqual(expect.arrayContaining([
+      expect.objectContaining({ toNode: `record:${id}`, fromNode: `record:${open.docId}`, kind: 'cites' }),
+      expect.objectContaining({ toNode: `record:${id}`, fromNode: `bar:${state.bars.at(-1)!.id}`, kind: 'cites' })]))
+
+    const before = JSON.stringify(open)
+    const person: Principal = { via: 'oauth', playerId: 'p-person', scope: 'council' } as Principal
+    const own = await logMoveTool({ ticket: TICKET, move: 'openUp', result: 'my own answer', roll: true, dry: false, unpacking: {
+      ...OPEN.unpacking, q2: [{ feeling: 'Calm', origin: 'reported' }], q4: [{ feeling: 'Tired', origin: 'reported' }],
+      q5: [{ feeling: 'Calm', logic: 'a' }, { feeling: 'Tired', logic: 'b' }] } }, person)
+    expect(own.isError).toBe(false)
+    const mine = moveSaves().filter(s => s.docId.includes('-openup-')).at(-1)!
+    expect(mine.docId).not.toBe(open.docId)
+    expect(mine.data.provenance.record.unpacking.q2).toEqual([{ feeling: 'Calm', origin: 'reported' }, { feeling: rolled.q2, origin: 'rolled', superseded: true }])
+    expect(JSON.stringify(open)).toBe(before)
+    expect(rollSaves()).toHaveLength(2)
+  })
+
+  it('refuses an agent that marks its own rolled line superseded to skip q5', async () => {
+    await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO)
+    const rolled = JSON.parse(text(await logMoveTool({ ...AGENT, unpacking: base([{ feeling: 'x', logic: 'x', simulated: true }]) }, WHO)).split(' | rolled: ')[1])
+    const r = await logMoveTool({ ...AGENT, unpacking: { ...base([{ feeling: rolled.q4, logic: 'b', simulated: true }]),
+      q2: [{ feeling: rolled.q2, origin: 'rolled', superseded: true }] } }, WHO)
+    expect(text(r)).toContain('superseded only by a person')
+  })
+
+  it('still replays after the frame has returned, so a retried call is answered', async () => {
+    await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO)
+    const rolled = JSON.parse(text(await logMoveTool({ ...AGENT, unpacking: base([{ feeling: 'x', logic: 'x', simulated: true }]) }, WHO)).split(' | rolled: ')[1])
+    const q5 = [{ feeling: rolled.q2, logic: 'a', simulated: true }, { feeling: rolled.q4, logic: 'b', simulated: true }]
+    const call = { ...AGENT, unpacking: base(q5), dry: false }
+    await logMoveTool(call, WHO)
+    await logMoveTool({ ticket: TICKET, move: 'showUp', result: 'done', shows: ['x'], dry: false,
+      skipped: [{ move: 'cleanUp', reason: 'r' }, { move: 'growUp', reason: 'r' }] }, WHO)
+    expect(await next()).toMatchObject({ next: 'returned' })
+    const again = body(await logMoveTool(call, WHO))
+    expect(again).toMatchObject({ already: true, rolled: { replayed: true, q2: rolled.q2, q4: rolled.q4 } })
+    expect(rollSaves()).toHaveLength(2)
   })
 })

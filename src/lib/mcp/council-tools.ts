@@ -489,7 +489,8 @@ export const TOOLS = [
     description: 'The same move as the harbour page\'s lantern drag (POST /api/work/:id/steer), written to the store at '
       + 'once: send a ready or held ticket to the lane `lane` (claude, freebuff, deepai, zo, calrunian, chatgpt, claude-team, gemini), or pass `hold` to hold it back, `breakdown` to turn a ticket into a campaign of five quests (Wake Up, Open Up, Clean Up, Grow Up, Show Up), each one tick of work, the next held until the one before is done, or `unbounce` to read why an auto-held ticket bounced and make the move that reason calls for (split, steer to the box, or breakdown; a wait, a step only he can take, or a stale ticket is reported and left held), or `split` to break a ticket that needs a picture into a concept ticket in the image lane (chatgpt) and this ticket kept as the build, held until the concept has pictures. A ticket that needs an image model is refused by every lane without one. '
       + 'A claimed ticket is its crew\'s and is refused, and so is a lane whose lamp is out: hold the ticket or send it '
-      + 'to a lit lane.',
+      + 'to a lit lane. A steer to a lane, or a release from a hold, also answers `followup`: the Hero Block, what the '
+      + 'lane that handed the work on may do for it. It is an offer; nothing is claimed or dispatched.',
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' },
@@ -724,8 +725,10 @@ export const TOOLS = [
     title: 'What blocks a goal',
     description: 'Answer the open work that serves one of his goals or blocks something that does, ranked by how many '
       + 'open things each one unblocks, with its title and the ticket working it. Give `goal` as a LensGoal id or stable '
-      + 'key; with no goal, answer his active goals so you can pick one. Restock and the morning goal pass read this '
-      + 'before searching.',
+      + 'key, or a campaign as `record:<id>`; with no goal, answer his active goals so you can pick one. Restock and the '
+      + 'morning goal pass read this before searching. `bottlenecks` ranks the blockers by what closing each one alone '
+      + 'makes ready (`readies`), then by all that waits on it (`reach`), counting the dependencies milestones declare in '
+      + 'their bodies; `complete: false` means the lists beside it name something the store could not say.',
     inputSchema: {
       type: 'object',
       properties: { goal: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 40 } },
