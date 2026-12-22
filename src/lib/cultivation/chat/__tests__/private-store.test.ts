@@ -1,0 +1,230 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { playReadStored, playSayStored, recordPlayReading } from '../store'
+import type { PlayAnswer } from '../play'
+import { CULTIVATION_SETTLEMENT_SOURCE, decodeNativePayload, encodeNativePayload, nativeBarId, readNativeRound, settleNativeRound, tendNativeRound } from '../native-bar'
+
+const state = vi.hoisted(() => ({
+  birth: 0,
+  settle: 0,
+  failNextSettle: false,
+  marks: new Map<string, { vibulonId: string }>(),
+  goals: new Map<string, { id: string; playerId: string }>(),
+}))
+vi.mock('@/lib/vault-limits', () => ({ assertCanCreatePrivateDraft: async () => ({ ok: true }) }))
+vi.mock('@/lib/economy/bar-mint', () => ({
+  mintBarVibulon: async (_tx: unknown, { barId, playerId, source }: { barId: string; playerId: string; source?: string }) => {
+    const src = source ?? 'bar_mint'
+    if (src === CULTIVATION_SETTLEMENT_SOURCE) {
+      if (state.failNextSettle) { state.failNextSettle = false; throw new Error('mint unavailable') }
+      state.settle += 1
+    } else state.birth += 1
+    const coinId = `${src}-coin-${state.settle + state.birth}-${barId}`
+    state.marks.set(`${playerId}|${barId}|${src}`, { vibulonId: coinId })
+    return coinId
+  },
+}))
+
+type Row = { id: string; creatorId: string; rootId: string; type: string; visibility: string; inputs: string; lensGoalId?: string; campaignRef?: string }
+const rows = new Map<string, Row>()
+const adapter = {
+  lensGoal: { async findUnique({ where: { id } }: { where: { id: string } }) { return state.goals.get(id) ?? null } },
+  customBar: {
+    async findUnique({ where: { id } }: { where: { id: string } }) { return rows.get(id) ?? null },
+    async findMany({ where }: { where: { creatorId: string; rootId: string; id: { startsWith: string } } }) {
+      return [...rows.values()].filter(r => r.creatorId === where.creatorId && r.rootId === where.rootId && r.id.startsWith(where.id.startsWith))
+    },
+    async createMany({ data: [r] }: { data: Row[] }) { if (rows.has(r.id)) return { count: 0 }; rows.set(r.id, { ...r }); return { count: 1 } },
+    async updateMany({ where, data }: { where: { id: string; creatorId: string; type: string; visibility: string; inputs: string }; data: { inputs: string } }) {
+      const r = rows.get(where.id)
+      if (!r || r.creatorId !== where.creatorId || r.type !== where.type || r.visibility !== where.visibility || r.inputs !== where.inputs) return { count: 0 }
+      rows.set(r.id, { ...r, ...data }); return { count: 1 }
+    },
+  },
+  vibulonMark: {
+    async findFirst({ where }: { where: { playerId: string; originId: string; originSource: string; act: string } }) {
+      return state.marks.get(`${where.playerId}|${where.originId}|${where.originSource}`) ?? null
+    },
+  },
+  async $transaction<T>(fn: (tx: unknown) => Promise<T>) { return fn(adapter) },
+}
+const db = adapter as unknown as Parameters<typeof playReadStored>[0]
+const RATINGS = { wood: 0, earth: 0, fire: 0, metal: 0, water: 0 }
+const BEFORE = { satisfied: { ...RATINGS, water: 1 }, dissatisfied: { ...RATINGS, wood: 1, fire: 1, earth: 3, metal: 1 } }
+const AFTER = { satisfied: { ...RATINGS, water: 4 }, dissatisfied: { ...RATINGS, wood: 0, fire: 0, earth: 1, metal: 0 } }
+
+describe('native private BAR persistence and settlement', () => {
+  beforeEach(() => {
+    rows.clear(); state.birth = 0; state.settle = 0; state.failNextSettle = false; state.marks.clear(); state.goals.clear()
+    vi.stubEnv('MCP_PRIVATE_BAR_KEY', 'ab'.repeat(32))
+  })
+  afterEach(() => vi.unstubAllEnvs())
+
+  async function say(player: string, game: string, text: string, a?: PlayAnswer): Promise<PlayAnswer> {
+    const seen = a ?? await playReadStored(db, player, game)
+    const next = await playSayStored(db, player, game, text, seen.digest)
+    expect(next.refused).toBeUndefined()
+    return next
+  }
+
+  it('runs the Architect dice specimen with human readings separate from its simulated provenance', async () => {
+    let a = await playReadStored(db, 'a', 'specimen')
+    a = await say('a', 'specimen', 'plant', a)
+    const firstId = a.barId!
+    // Human-confirmed before reading, kept separate from the dice-generated specimen context below.
+    a = await recordPlayReading(db, 'a', 'specimen', a.digest, 'before', BEFORE)
+    expect(a.refused).toBeUndefined()
+    a = await say('a', 'specimen', 'q1: simulate poignance from the dice specimen', a)
+    a = await say('a', 'specimen', 'q2: poignance', a)
+    a = await say('a', 'specimen', 'q4: apathy', a)
+    a = await say('a', 'specimen', 'q6: insignificant', a)
+    a = await say('a', 'specimen', 'earth_water', a)
+    expect(a.text).toContain('Reopen Sensitivity')
+    a = await say('a', 'specimen', '1: noticed the energy of the practice', a)
+    a = await say('a', 'specimen', '1', a)
+    expect(a.phase).toBe('refined')
+    expect(a.recorded?.before).toEqual(BEFORE)
+    a = await recordPlayReading(db, 'a', 'specimen', a.digest, 'after', AFTER)
+    expect(a.refused).toBeUndefined()
+    expect(a.recorded?.settlement?.status).toBe('settled')
+    expect(a.recorded?.settlement?.coins).toBe(1)
+    expect(state.birth).toBe(1)
+    expect(state.settle).toBe(1)
+    expect(a.recorded?.before).toEqual(BEFORE)
+    expect(a.recorded?.after).toEqual(AFTER)
+    // The specimen's dice provenance is recorded through the existing game context only; it is not a human reading.
+    expect(rows.get(firstId)?.inputs).not.toContain('poignance')
+    expect(rows.get(firstId)?.visibility).toBe('private')
+    // No second settlement on repeat reading, re-read, or a new round.
+    const repeat = await recordPlayReading(db, 'a', 'specimen', a.digest, 'after', AFTER)
+    expect(repeat.refused).toBeUndefined()
+    const reread = await playReadStored(db, 'a', 'specimen')
+    expect(reread.recorded?.settlement?.coins).toBe(1)
+    a = await say('a', 'specimen', 'new_bar', reread)
+    expect(a.round).toBe(2)
+    expect(a.barId).not.toBe(firstId)
+    expect(a.rounds).toEqual([firstId, a.barId])
+    expect(state.birth).toBe(2)
+    expect(state.settle).toBe(1)
+    expect((await readNativeRound(db, 'a', 'specimen', 1))?.payload.after).toEqual(AFTER)
+    const historical = await playReadStored(db, 'a', 'specimen', undefined, 1)
+    expect(historical.recorded?.after).toEqual(AFTER)
+    expect(historical.moves).toEqual([])
+  })
+
+  it('denies wrong-owner access, shared digests, stale picks and rewrites', async () => {
+    const seed = await playReadStored(db, 'a', 'same')
+    const plant = await playSayStored(db, 'a', 'same', 'plant', seed.digest)
+    expect(plant.refused).toBeUndefined()
+    const next = await say('a', 'same', 'q1: private desire')
+    expect(rows.size).toBe(1)
+    const row = rows.get(next.barId!)!
+    expect(next.barId).toBe(nativeBarId('a', 'same', 1))
+    expect(row.inputs).not.toContain('private desire')
+    expect(JSON.stringify(decodeNativePayload('a', row.id, row.inputs))).toContain('private desire')
+    expect(() => decodeNativePayload('b', row.id, row.inputs)).toThrow()
+    const otherSeed = await playReadStored(db, 'b', 'same')
+    expect(otherSeed.digest).toBe(seed.digest)
+    expect((await playSayStored(db, 'b', 'same', 'q1: steal', next.digest)).refused).toBeTruthy()
+    expect((await playSayStored(db, 'b', 'same', 'plant', next.digest)).refused).toBeTruthy()
+    expect((await playSayStored(db, 'a', 'same', 'q1: stale', seed.digest)).refused).toContain('changed')
+    const before = await recordPlayReading(db, 'a', 'same', next.digest, 'before', BEFORE)
+    expect(before.refused).toBeUndefined()
+    const rewrite = await recordPlayReading(db, 'a', 'same', before.digest, 'before', AFTER)
+    expect(rewrite.refused).toContain('cannot be rewritten')
+    const held = (await readNativeRound(db, 'a', 'same', 1))!
+    await expect(tendNativeRound(db, 'a', 'same', 1, held.revision, { ...held.payload, before: AFTER })).rejects.toThrow('Confirmed reading')
+    expect(state.birth).toBe(1)
+  })
+
+  it('admits one plant and one mutation from each revision under concurrency', async () => {
+    const seed = await playReadStored(db, 'a', 'race')
+    const plants = await Promise.all([1, 2].map(() => playSayStored(db, 'a', 'race', 'plant', seed.digest)))
+    expect(plants.filter(x => !x.refused)).toHaveLength(1)
+    expect(state.birth).toBe(1)
+    const current = await playReadStored(db, 'a', 'race')
+    const picks = await Promise.all(['first', 'second'].map(x => playSayStored(db, 'a', 'race', 'q1: ' + x, current.digest)))
+    expect(picks.filter(x => !x.refused)).toHaveLength(1)
+    expect((await readNativeRound(db, 'a', 'race', 1))?.payload.events).toHaveLength(2)
+    expect((await playSayStored(db, 'a', 'race', 'q1: replay', current.digest)).refused).toBeTruthy()
+    expect(state.birth).toBe(1)
+  })
+
+  it('keeps an eligible settlement pending across mint failure and reconciles exactly once', async () => {
+    let a = await playReadStored(db, 'a', 'settle')
+    a = await say('a', 'settle', 'plant', a)
+    const id = a.barId!
+    a = await recordPlayReading(db, 'a', 'settle', a.digest, 'before', BEFORE)
+    for (const s of ['q1: a life', 'q2: poignance', 'q4: apathy', 'earth_water', '1: noticed', '1']) a = await say('a', 'settle', s, a)
+    state.failNextSettle = true
+    a = await recordPlayReading(db, 'a', 'settle', a.digest, 'after', AFTER)
+    expect(a.refused).toBeUndefined()
+    expect(a.recorded?.after).toEqual(AFTER)
+    expect(a.recorded?.settlement?.status).toBe('pending')
+    expect(state.settle).toBe(0)
+    // Repeat the same confirmed after reading: reconcile once, then never again.
+    a = await recordPlayReading(db, 'a', 'settle', a.digest, 'after', AFTER)
+    expect(a.recorded?.settlement?.status).toBe('settled')
+    expect(state.settle).toBe(1)
+    expect(state.birth).toBe(1)
+    const again = await recordPlayReading(db, 'a', 'settle', a.digest, 'after', AFTER)
+    expect(again.recorded?.settlement?.status).toBe('settled')
+    expect(state.settle).toBe(1)
+    // A recovered pending payload with an existing settlement mark reuses the coin and does not mint twice.
+    state.marks.set(`a|${id}|${CULTIVATION_SETTLEMENT_SOURCE}`, { vibulonId: 'existing-coin' })
+    const held = (await readNativeRound(db, 'a', 'settle', 1))!
+    const pendingPayload = { ...held.payload, settlement: { ...held.payload.settlement!, status: 'pending' as const } }
+    const pendingRevision = encodeNativePayload('a', id, pendingPayload)
+    rows.set(id, { ...rows.get(id)!, inputs: pendingRevision })
+    const reconciled = await settleNativeRound(db, 'a', 'settle', 1, pendingRevision, pendingPayload)
+    expect(reconciled.ok).toBe(true)
+    expect(reconciled.coinId).toBe('existing-coin')
+    expect(state.settle).toBe(1)
+  })
+
+  it('marks a non-confirmed outcome ineligible with no settlement coin', async () => {
+    let a = await playReadStored(db, 'a', 'declined')
+    a = await say('a', 'declined', 'plant', a)
+    a = await recordPlayReading(db, 'a', 'declined', a.digest, 'before', BEFORE)
+    for (const s of ['q1: a life', 'q2: poignance', 'q4: apathy', 'earth_water', '1: noticed', '4']) a = await say('a', 'declined', s, a)
+    expect(a.phase).toBe('refined')
+    a = await recordPlayReading(db, 'a', 'declined', a.digest, 'after', AFTER)
+    expect(a.recorded?.settlement?.status).toBe('ineligible')
+    expect(a.recorded?.settlement?.coins).toBe(0)
+    expect(state.settle).toBe(0)
+    expect(state.birth).toBe(1)
+  })
+
+  it('fails closed for corrupt or copied ciphertext, missing key, wrong owner and publicized native BAR', async () => {
+    const seed = await playReadStored(db, 'a', 'same')
+    const plant = await playSayStored(db, 'a', 'same', 'plant', seed.digest)
+    const row = rows.get(plant.barId!)!
+    const payload = decodeNativePayload('a', row.id, row.inputs)
+    expect(() => decodeNativePayload('a', nativeBarId('a', 'other', 1), row.inputs)).toThrow()
+    expect(payload.events).toHaveLength(1)
+    vi.stubEnv('MCP_PRIVATE_BAR_KEY', '')
+    expect(() => encodeNativePayload('a', row.id, payload)).toThrow()
+    vi.stubEnv('MCP_PRIVATE_BAR_KEY', 'ab'.repeat(32))
+    rows.set(row.id, { ...row, inputs: '[]' })
+    await expect(playReadStored(db, 'a', 'same')).rejects.toThrow('integrity')
+    rows.set(row.id, { ...row, creatorId: 'someone-else' })
+    expect((await playReadStored(db, 'a', 'same')).phase).toBe('seed')
+    rows.set(row.id, { ...row, creatorId: 'a', visibility: 'public' })
+    await expect(playReadStored(db, 'a', 'same')).rejects.toThrow('access refused')
+  })
+
+  it('binds goal and campaign context to native ownership and refuses another player goal', async () => {
+    state.goals.set('goal-a', { id: 'goal-a', playerId: 'a' })
+    state.goals.set('goal-b', { id: 'goal-b', playerId: 'b' })
+    const seed = await playReadStored(db, 'a', 'goal')
+    const denied = await playSayStored(db, 'a', 'goal', 'plant', seed.digest, { goalId: 'goal-b' })
+    expect(denied.refused).toContain('another player')
+    const planted = await playSayStored(db, 'a', 'goal', 'plant', seed.digest, { goalId: 'goal-a', campaignId: 'campaign:1' })
+    expect(planted.refused).toBeUndefined()
+    expect(rows.get(planted.barId!)?.lensGoalId).toBe('goal-a')
+    expect(rows.get(planted.barId!)?.campaignRef).toBe('campaign:1')
+    const moved = await playSayStored(db, 'a', 'goal', 'q1: aim', planted.digest)
+    expect(moved.recorded?.goalId).toBe('goal-a')
+    const mismatch = await playSayStored(db, 'a', 'goal', 'q2: peace', moved.digest, { goalId: 'goal-b' })
+    expect(mismatch.refused).toBeTruthy()
+  })
+})

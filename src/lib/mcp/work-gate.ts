@@ -73,7 +73,7 @@ export const TOOL_TABLE: Readonly<Record<string, ToolCategory>> = {
   foundry_file_export_drive: 'board-management', foundry_file_finalize: 'board-management',
   foundry_file_put_chunk: 'board-management', foundry_file_verify: 'board-management', graph_backfill: 'board-management',
   import_custom_bar: 'board-management', instantiate_environment: 'board-management', ledger_edit: 'board-management',
-  ledger_publish: 'board-management', log_move: 'board-management', play_say: 'board-management',
+  ledger_publish: 'board-management', log_move: 'board-management', play_say: 'board-management', play_record_reading: 'board-management',
   post_feedback: 'board-management', post_ticket: 'board-management', propose_bar_cross_link: 'board-management', publish_research_image: 'board-management',
   put_picture: 'board-management', register_asset: 'board-management', register_existing_bible_reference: 'board-management',
   remove_kit_file: 'board-management', remove_live_file: 'board-management', revert_kit_file: 'board-management',
