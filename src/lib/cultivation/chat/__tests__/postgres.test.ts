@@ -26,7 +26,7 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('private play wit
       const plants = await Promise.all([a, b].map(db => playSayStored(db, ids[0], game, 'plant', seed.digest)))
       expect(plants.filter(p => !p.refused)).toHaveLength(1)
       const current = await playReadStored(b, ids[0], game)
-      const picks = await Promise.all([a, b].map((db, i) => playSayStored(db, ids[0], game, 'q1: synthetic ' + i, current.digest)))
+      const picks = await Promise.all([a, b].map((db, i) => playSayStored(db, ids[0], game, 'q3: synthetic ' + i, current.digest)))
       expect(picks.filter(p => !p.refused)).toHaveLength(1)
       const row = await readNativeRound(a, ids[0], game, 1)
       expect(row?.payload.events).toHaveLength(2)
