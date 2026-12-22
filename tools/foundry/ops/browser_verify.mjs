@@ -462,28 +462,53 @@ async function runStep({ page, step, timeout, base, shotsDir, index, errors }) {
     }
 
     case 'webgl': {
-      const result = await page
-        .evaluate(selector => {
-          const canvas = selector ? document.querySelector(selector) : document.querySelector('canvas')
-          if (!canvas) return { ok: false, why: `no canvas${selector ? ` at ${selector}` : ''}` }
-          if (canvas.width === 0 || canvas.height === 0) return { ok: false, why: `the canvas is ${canvas.width}x${canvas.height}` }
-          const gl = canvas.getContext('webgl2') || canvas.getContext('webgl')
-          if (!gl) return { ok: false, why: 'no WebGL context on the canvas' }
-          const debug = gl.getExtension('WEBGL_debug_renderer_info')
-          const renderer = String(debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER))
-          /* Sample the frame: a context that never painted is a failure the screenshot alone would hide. */
-          const pixels = new Uint8Array(4 * 64)
-          let painted = 0
-          try {
-            gl.readPixels(0, 0, 8, 8, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
-            for (let i = 3; i < pixels.length; i += 4) if (pixels[i] !== 0) painted++
-          } catch (e) {
-            return { ok: false, why: `the canvas could not be read back (${String(e.message).split('\n')[0]})` }
-          }
-          if (painted === 0) return { ok: false, why: 'every sampled pixel is transparent, so nothing was drawn' }
-          return { ok: true, canvas: [canvas.width, canvas.height], renderer: renderer.slice(0, 120), painted }
-        }, step.selector ?? null)
-        .catch(e => ({ ok: false, why: firstLine(e) }))
+      /* Measurement, not criterion (Q03.1): the step always honoured `timeout` in the manifest but never waited. It
+         read once, so a canvas that a cold start had not yet made failed at 12 ms, and a canvas with
+         preserveDrawingBuffer=false read back transparent whenever the read fell outside the page's own frame. It now
+         waits for the canvas, then samples across animation frames until one shows a drawn pixel or the timeout ends.
+         The pass condition is unchanged: at least one sampled pixel is not transparent. */
+      const deadline = Date.now() + timeout
+      let result = { ok: false, why: 'the webgl step did not run' }
+      for (;;) {
+        result = await page
+          .evaluate(async selector => {
+            const canvas = selector ? document.querySelector(selector) : document.querySelector('canvas')
+            if (!canvas) return { ok: false, retry: true, why: `no canvas${selector ? ` at ${selector}` : ''}` }
+            if (canvas.width === 0 || canvas.height === 0) return { ok: false, retry: true, why: `the canvas is ${canvas.width}x${canvas.height}` }
+            const gl = canvas.getContext('webgl2') || canvas.getContext('webgl')
+            if (!gl) return { ok: false, why: 'no WebGL context on the canvas' }
+            const debug = gl.getExtension('WEBGL_debug_renderer_info')
+            const renderer = String(debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER))
+            const probe = document.createElement('canvas')
+            probe.width = 8
+            probe.height = 8
+            const ctx2d = probe.getContext('2d', { willReadFrequently: true })
+            let painted = 0
+            let readError = null
+            for (let frame = 0; frame < 24 && painted === 0; frame++) {
+              await new Promise(resolve => requestAnimationFrame(() => resolve()))
+              try {
+                const pixels = new Uint8Array(4 * 64)
+                gl.readPixels(0, 0, 8, 8, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+                for (let i = 3; i < pixels.length; i += 4) if (pixels[i] !== 0) painted++
+                if (painted === 0 && ctx2d) {
+                  ctx2d.clearRect(0, 0, 8, 8)
+                  ctx2d.drawImage(canvas, 0, 0, 8, 8)
+                  const data = ctx2d.getImageData(0, 0, 8, 8).data
+                  for (let i = 3; i < data.length; i += 4) if (data[i] !== 0) painted++
+                }
+              } catch (e) {
+                readError = String(e.message).split('\n')[0]
+              }
+            }
+            if (painted === 0 && readError) return { ok: false, retry: true, why: `the canvas could not be read back (${readError})` }
+            if (painted === 0) return { ok: false, retry: true, why: 'every sampled pixel is transparent, so nothing was drawn' }
+            return { ok: true, canvas: [canvas.width, canvas.height], renderer: renderer.slice(0, 120), painted }
+          }, step.selector ?? null)
+          .catch(e => ({ ok: false, retry: true, why: firstLine(e) }))
+        if (result.ok || !result.retry || Date.now() >= deadline) break
+        await page.waitForTimeout(500)
+      }
       if (!result.ok) throw new Error(result.why)
       return `${result.canvas[0]}x${result.canvas[1]} ${result.renderer} (${result.painted}/64 sampled pixels drawn)`
     }
@@ -495,12 +520,23 @@ async function runStep({ page, step, timeout, base, shotsDir, index, errors }) {
     }
 
     case 'text': {
-      const text = await page.locator(step.selector).first().innerText({ timeout })
-      const flat = text.replace(/\s+/g, ' ').trim()
-      if (step.contains !== undefined && !flat.includes(step.contains)) throw new Error(`${step.selector} does not contain "${step.contains}"; it reads "${flat.slice(0, 120)}"`)
-      if (step.excludes !== undefined && flat.includes(step.excludes)) throw new Error(`${step.selector} contains "${step.excludes}", which the manifest forbids; it reads "${flat.slice(0, 120)}"`)
-      if (step.equals !== undefined && flat !== step.equals) throw new Error(`${step.selector} reads "${flat.slice(0, 120)}", not "${step.equals}"`)
-      if (step.matches !== undefined && !new RegExp(step.matches).test(flat)) throw new Error(`${step.selector} reads "${flat.slice(0, 120)}", which does not match ${step.matches}`)
+      /* Measurement (Q03.1): `timeout` is now a wait, not a single read. The condition is unchanged; a page that is
+         still booting gets until the timeout to satisfy it, and the last reading is what a failure reports. */
+      const deadline = Date.now() + timeout
+      let failure = null
+      let flat = ''
+      for (;;) {
+        const text = await page.locator(step.selector).first().innerText({ timeout: Math.max(1000, deadline - Date.now()) })
+        flat = text.replace(/\s+/g, ' ').trim()
+        failure = null
+        if (step.contains !== undefined && !flat.includes(step.contains)) failure = `${step.selector} does not contain "${step.contains}"; it reads "${flat.slice(0, 120)}"`
+        else if (step.excludes !== undefined && flat.includes(step.excludes)) failure = `${step.selector} contains "${step.excludes}", which the manifest forbids; it reads "${flat.slice(0, 120)}"`
+        else if (step.equals !== undefined && flat !== step.equals) failure = `${step.selector} reads "${flat.slice(0, 120)}", not "${step.equals}"`
+        else if (step.matches !== undefined && !new RegExp(step.matches).test(flat)) failure = `${step.selector} reads "${flat.slice(0, 120)}", which does not match ${step.matches}`
+        if (!failure || Date.now() >= deadline) break
+        await page.waitForTimeout(500)
+      }
+      if (failure) throw new Error(failure)
       return `${step.selector} reads "${flat.slice(0, 60)}"`
     }
 
