@@ -177,11 +177,32 @@ describe('worker health', () => {
     const p = preflight({ lane: 'claude', equivalent: ['not-a-lane'] }, [full])
     expect(p.alternatives).toEqual([])
   })
-  it('keeps the freebuff fence in both eligibilities', () => {
+  it('reports the attended Freebuff lane as always open, without a heartbeat blocker, and pull-only for routing', () => {
     const r = healthy('freebuff')
-    expect(r.reasons).toContain('lane-fenced')
+    expect(r.kind).toBe('attended')
+    expect(r.alwaysOpen).toBe(true)
+    expect(r.reasons).not.toContain('heartbeat-missing')
+    expect(r.reasons).not.toContain('heartbeat-stale')
+    expect(r.reasons).not.toContain('capacity-unreported')
+    expect(r.reasons).toContain('attended-pull-only')
+    expect(r.verdict).toBe('healthy')
+    expect(r.eligibility.claiming.allowed).toBe(true)
     expect(r.eligibility.routing.allowed).toBe(false)
-    expect(r.eligibility.claiming.allowed).toBe(false)
+  })
+  it('claims an attended lane with no heartbeat at all, and keeps automated lanes fenced without one', () => {
+    const attended = assessLane(lane({ lane: 'freebuff', lit: false, beatAt: null, beatNote: null }), now)
+    expect(attended).toMatchObject({ kind: 'attended', alwaysOpen: true, verdict: 'healthy', beatAgeMs: null, capacity: 'unreported' })
+    expect(attended.reasons).toEqual(['attended-pull-only'])
+    expect(attended.eligibility.claiming.allowed).toBe(true)
+    expect(attended.eligibility.routing.allowed).toBe(false)
+    expect(attended.occupancy).toEqual({ liveClaims: 2, claimedTickets: 3, workers: 8 })
+    // An attended lane at its worker occupancy still refuses claims.
+    expect(assessLane(lane({ lane: 'freebuff', live: 8, held: 40, beatAt: null, beatNote: null }), now).eligibility.claiming.allowed).toBe(false)
+
+    const automated = assessLane(lane({ lane: 'deepai', lit: false, beatAt: null, beatNote: null }), now)
+    expect(automated).toMatchObject({ kind: 'automated', alwaysOpen: false })
+    expect(automated.reasons).toContain('heartbeat-missing')
+    expect(automated.eligibility.claiming.allowed).toBe(false)
   })
   it('holds for a lane with no telemetry row', () => {
     const p = preflight({ lane: 'nowhere' }, [h()])

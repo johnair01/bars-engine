@@ -6,6 +6,29 @@
  * answer, so an agent reading the tool list finds them.
  */
 
+import { z } from 'zod'
+import { NEXT_MOVE_TOOL } from '@/lib/mcp/loop-tools'
+import { MoveRecordSchema } from '@/lib/board/move-rules'
+import { MOVE_RECORD_FIELDS } from '@/lib/board/move-log'
+
+/** log_move's move-record fields, published from the one rule module's Zod schema so the list and the rules agree (NPG-15). */
+const RECORD_PROPS: Record<string, unknown> = (() => {
+  const all = (z.toJSONSchema(MoveRecordSchema) as { properties?: Record<string, unknown> }).properties ?? {}
+  return Object.fromEntries(MOVE_RECORD_FIELDS.map(k => [k, all[k]]).filter(([, v]) => v))
+})()
+export const LOG_MOVE_RULES_NOTE = ' Each move carries what the board\'s one rule module asks (next_move names it): Wake Up cites, '
+  + 'Open Up all six unpacking questions (an agent\'s q2 and q4 rolled from two die rolls), Clean Up its block, Grow Up what it '
+  + 'builds, Show Up what it shows. A move out of order, or missing what it must carry, is refused before anything is written.'
+
+/** The native EA d20 roll (agent-first-ea-d20-native-roll-author-ruling-001): no separate tool, a field of log_move. */
+export const LOG_MOVE_ROLL_PROPERTY = {
+  type: 'boolean',
+  description: 'Open Up only. true: the server rolls the Emotional Alchemy d20 twice (desired, then present), stores a receipt for '
+    + 'each, and fills q2 and q4 with the rolled feelings, marked rolled. Send no rolls of your own. Calling again on the same '
+    + 'ticket and frame replays the same two receipts (a dry call rolls too, so you can write q5 for the rolled feelings '
+    + 'before the live call); there is no third roll. Agents roll first; a player rolls once unlocked. A roll mints nothing.',
+}
+
 export type ToolMeta = {
   name: string
   description?: string
@@ -20,11 +43,15 @@ export const LOG_MOVE_BAR_PROPERTY = {
 export const MINTED_KIND_DOC = 'minted (BAR to the colorless vibeulon it minted), '
 
 export function withMoveBarTools<T extends ToolMeta>(tools: T[]): ToolMeta[] {
-  return tools.map((tool): ToolMeta => {
-    if (tool.name === 'log_move' && tool.inputSchema?.properties && !('bar' in tool.inputSchema.properties)) {
+  // NPG-15: next_move joins the list here (dispatched by loop-tools.ts), beside the work-loop tools it does not belong to:
+  // it is read only, and they each write a claim stage.
+  const withNext: ToolMeta[] = tools.some(t => t.name === NEXT_MOVE_TOOL.name) ? tools : [...tools, NEXT_MOVE_TOOL]
+  return withNext.map((tool): ToolMeta => {
+    if (tool.name === 'log_move' && tool.inputSchema?.properties && !('cites' in tool.inputSchema.properties)) {
       return {
         ...tool,
-        inputSchema: { ...tool.inputSchema, properties: { ...tool.inputSchema.properties, bar: LOG_MOVE_BAR_PROPERTY } },
+        description: (tool.description ?? '') + LOG_MOVE_RULES_NOTE,
+        inputSchema: { ...tool.inputSchema, properties: { ...tool.inputSchema.properties, bar: LOG_MOVE_BAR_PROPERTY, roll: LOG_MOVE_ROLL_PROPERTY, ...RECORD_PROPS } },
       }
     }
     if (tool.name === 'graph_neighbors' && typeof tool.description === 'string'

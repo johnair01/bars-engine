@@ -1,0 +1,363 @@
+/**
+ * @file The one rule module for the five basic moves (NPG-15). What each move record must carry, and the order the
+ * moves keep, as plain functions: `checkMove(ledger, record, ctx)` and `nextMove(ledger)`. Pure: no database.
+ *
+ * Sources: docs/move-protocol.md; work packet records/new-player-graph-npg-15; Wendell's rulings on board rows
+ * `ou-agent-minimum-1` (Open Up carries all six unpacking questions) and `ou-roll-to-vectors-1` (two rolls fill an
+ * agent's q2 and q4), both 2026-12-18; position `npg15-no-wake-skip` (Wake Up is never skipped); position
+ * `ou-1490-yields` (PR #1490's work-loop rules take their move order from this module).
+ *
+ * Two policies, one module:
+ * - `practice` (log_move, create_custom_bar, next_move): a record may pass over Clean Up or Grow Up by giving a reason
+ *   on the record itself, and may go back to an earlier move before Show Up (the loop repeats until action happens).
+ * - `fenced` (work_advance in src/lib/work/loop.ts, through loop-rules.ts planAfter): the claim's stages only move
+ *   forward. Clean Up or Grow Up is skipped with a validated reason on the advance (Wendell, 2026-12-20: "A claim work
+ *   loop can accept a validated skip reason with the appropriate conditions"): only those two, only ahead of the move
+ *   just finished, never past a stage still open, never Wake Up, Open Up or Show Up. An exemption Wake Up or Open Up
+ *   recorded earlier is kept on the skipped stage. The lease and fencing stay apart from the practice ledger.
+ *
+ * Frames (NPG-15b, Wendell 2026-12-20, after records living-binding-move-as-recursive-creation-wake-001 and
+ * living-binding-recursive-turns-wake-001): a move is logged inside the frame of the creation it serves. A ticket's
+ * frames are `root`, any BAR as `bar:<id>`, and `legacy`. A Show Up returns its own frame to its parent; it never closes
+ * the ticket, and a child frame returning never completes its parent. Further work after a Show Up opens a child frame
+ * (`frame` and `parentFrame`). Move records written before these rules are read through an upcaster (move-log.ts
+ * `ledgerEntry`) into the composted frame `legacy`: kept in the store as they are, never written to, never closing the
+ * root, and cited by the root frame's first Wake Up (Wendell, 2026-12-14: worlds are composted, not destroyed).
+ *
+ * Mints nothing. `proposedVibeulons` on a rolled Open Up is kept on the record for the board owner; a dice-rolled charge
+ * mints only after a verified simulation of an EA move (Wendell, 2026-12-14), and no worker awards vibeulons.
+ */
+import { z } from 'zod'
+import { chargesFromRolls, CHANNEL_OF_WORD, type DieWord } from '@/lib/board/charges-from-rolls'
+
+export const MOVES = ['wakeUp', 'openUp', 'cleanUp', 'growUp', 'showUp'] as const
+export type Move = (typeof MOVES)[number]
+/** Never passed over: Wake Up (npg15-no-wake-skip), Open Up (ou-agent-minimum-1) and Show Up (it closes the work). */
+export const MANDATORY_MOVES: readonly Move[] = ['wakeUp', 'openUp', 'showUp']
+/** Passed over only with a reason (practice and fenced) or an exemption Wake Up or Open Up recorded (practice). */
+export const PASSABLE_MOVES: readonly Move[] = ['cleanUp', 'growUp']
+export const MOVE_LABEL: Record<Move, string> = {
+  wakeUp: 'Wake Up', openUp: 'Open Up', cleanUp: 'Clean Up', growUp: 'Grow Up', showUp: 'Show Up',
+}
+/** Stamped on every record written under these rules. A move record without it predates them and is not in a ledger. */
+export const MOVE_RULES_VERSION = 'npg-15/1'
+
+/** The root frame of a ticket's moves, and the composted frame that old move records are read into. */
+export const ROOT_FRAME = 'root'
+export const LEGACY_FRAME = 'legacy'
+/** What the root's first Wake Up cites when the ticket has composted moves. */
+export const LEGACY_CITE = 'frame:legacy'
+
+/** `wake_up`, `Wake Up`, `wake-up` and `wakeUp` all read as `wakeUp`. */
+export function moveKey(raw: unknown): Move | null {
+  const k = typeof raw === 'string' ? raw.replace(/[\s_-]+/g, '').toLowerCase() : ''
+  return MOVES.find(m => m.toLowerCase() === k) ?? null
+}
+
+// ---- the die -------------------------------------------------------------------------------------------------------
+
+/**
+ * The Emotional Alchemy dice the record holds, by name, with the sha of their faces file. The d20 is PR #1323's
+ * (src/lib/self-allyship/oracle/faces-001.json). No d12 exists yet; adding one is a new entry here, not a schema change.
+ * While #1323 is a draft a roll is checked by shape and die sha; replaying the face from the seed waits on its merge.
+ */
+export const KNOWN_DICE: Record<string, string> = {
+  d20: '21beb1168315f999fe8f01557b7ca579de31cd052278869b0a15d2e93f816adb',
+}
+
+const DIE_WORDS = Object.keys(CHANNEL_OF_WORD) as [DieWord, ...DieWord[]]
+const Text = (max: number) => z.string().trim().min(1).max(max)
+const Sources = z.array(Text(300)).min(1).max(20)
+
+export const RollSchema = z.object({
+  die: Text(20).describe('The die rolled, e.g. d20.'),
+  faceId: Text(80).describe('The face the roll landed on, e.g. aligned-action-001-07.'),
+  dieSha: z.string().regex(/^[a-f0-9]{64}$/).describe('SHA-256 of the die\'s faces file.'),
+  method: Text(200).describe('How the roll was made, so it can be replayed, e.g. "mulberry32 seed 5024ad43".'),
+  result: z.object({
+    grammar: z.tuple([z.enum(DIE_WORDS), z.enum(DIE_WORDS), z.enum(DIE_WORDS)])
+      .describe('The face\'s three words in grammar order: source, mediator, destination.'),
+  }),
+})
+export type Roll = z.infer<typeof RollSchema>
+
+export const ChargeSchema = z.object({
+  feeling: Text(60),
+  origin: z.enum(['rolled', 'reported']).describe('rolled: from the two dice rolls. reported: a person\'s own report.'),
+  superseded: z.boolean().optional()
+    .describe('A rolled line a person answered for themselves: kept, struck through, needs no q5 logic and mints nothing.'),
+})
+
+export const UnpackingSchema = z.object({
+  q1: z.object({ answer: Text(4000), sources: Sources }).describe('Desired creation: what experience do you want to create?'),
+  q2: z.array(ChargeSchema).min(1).max(5).describe('Desired satisfied feelings: how will you feel when you get this?'),
+  q3: z.object({ answer: Text(4000), sources: Sources }).describe('Current reality: what is life like right now?'),
+  q4: z.array(ChargeSchema).min(1).max(5).describe('Present dissatisfied feelings: how does it feel to live here?'),
+  q5: z.array(z.object({ feeling: Text(60), logic: Text(2000), simulated: z.boolean().optional() })).min(1).max(10)
+    .describe('For each feeling in q2 and q4: what would have to be true for someone to feel this way?'),
+  q6: z.object({ answer: Text(4000), simulated: z.boolean().optional() })
+    .describe('Reservations: what reservations do you have about your creation?'),
+})
+
+export const SkipSchema = z.object({ move: Text(20), reason: Text(500) })
+export const ExemptionSchema = z.object({ move: Text(20), reason: Text(500) })
+
+/** One move record: the move and what that move must carry. Fields a move does not use are ignored. */
+export const MoveRecordSchema = z.object({
+  move: z.enum(MOVES),
+  cites: z.array(Text(200)).max(50).optional().describe('Wake Up: the ids it found (ticket, record, BAR or contract).'),
+  newFact: Text(2000).optional().describe('A Wake Up straight after a Wake Up: the new fact it names.'),
+  unpacking: UnpackingSchema.optional().describe('Open Up: all six unpacking questions.'),
+  rolls: z.array(RollSchema).optional().describe('Open Up with rolled charges: exactly two, [desired, present].'),
+  proposedVibeulons: z.array(z.object({ origin: z.literal('rolled') }).passthrough()).max(10).optional()
+    .describe('The vibeulon output a rolled Open Up suggests. Kept for the board owner; nothing is minted.'),
+  block: Text(2000).optional().describe('Clean Up: the block it clears.'),
+  builds: z.array(Text(300)).max(20).optional().describe('Grow Up: what it built (a commit, file, test or tool).'),
+  shows: z.array(Text(500)).max(20).optional().describe('Show Up: what it shows (a pull request link, a live page or a check command with its exit status).'),
+  skipped: z.array(SkipSchema).max(5).optional().describe('Moving forward past Clean Up or Grow Up: a reason for each one passed over.'),
+  exemptions: z.array(ExemptionSchema).max(2).optional().describe('Wake Up or Open Up: Clean Up or Grow Up exempted ahead of time.'),
+  frame: z.string().regex(/^(root|legacy|bar:[A-Za-z0-9_-]{3,64})$/).optional()
+    .describe('The frame this move works in: root (the default), or a BAR as bar:<id>. A Show Up returns its frame; further work opens a child frame.'),
+  parentFrame: z.string().regex(/^(root|bar:[A-Za-z0-9_-]{3,64})$/).optional()
+    .describe('The first move in a new frame names the frame it nests in: root, or a frame already open on the ticket.'),
+  legacy: z.boolean().optional().describe('Set by the ledger reader on a move record written before these rules; never by a caller.'),
+})
+export type MoveRecord = z.infer<typeof MoveRecordSchema>
+
+/** Who is moving. An agent's q2 and q4 are always rolled, and its q5 and q6 are simulated. */
+export interface MoveContext { actor: 'agent' | 'person' }
+
+export const NextMoveSchema = z.object({
+  frame: z.string(),
+  next: z.union([z.enum(MOVES), z.literal('returned'), z.literal('composted')]),
+  needs: z.array(z.string()),
+})
+
+export const FrameSchema = z.object({
+  frame: z.string(),
+  parent: z.string().nullable(),
+  status: z.enum(['open', 'returned', 'composted']),
+  moves: z.array(z.enum(MOVES)),
+})
+export type Frame = z.infer<typeof FrameSchema>
+export type NextMove = z.infer<typeof NextMoveSchema>
+
+export type Check = { ok: true } | { ok: false; reasons: string[] }
+
+// ---- passing over moves (both policies) ----------------------------------------------------------------------------
+
+export interface PassOver {
+  /** The moves strictly between the last move and this one, in order. */
+  between: Move[]
+  /** Reasons on this record. */
+  skipped: { move: Move; reason: string }[]
+  /** Exemptions recorded earlier by Wake Up or Open Up. */
+  exempted: { move: Move; by: Move }[]
+  /** Moves already done in this ledger (practice only: going back and forward again does not re-skip them). */
+  done: Move[]
+}
+
+/**
+ * Whether the moves between two positions may be passed over. Mandatory moves never are. In `practice` a passable move
+ * is covered by a reason on the record, an earlier exemption, or having been done already; in `fenced` it needs a reason
+ * on the advance itself (the skipped stage keeps that reason, and any earlier exemption beside it).
+ */
+export function passOverErrors(p: PassOver, policy: 'practice' | 'fenced'): string[] {
+  const errors: string[] = []
+  for (const s of p.skipped) {
+    if (!PASSABLE_MOVES.includes(s.move)) errors.push(`${MOVE_LABEL[s.move]} cannot be passed over`)
+    else if (!p.between.includes(s.move)) errors.push(`${MOVE_LABEL[s.move]} is not between the last move and this one`)
+  }
+  for (const m of p.between) {
+    if (MANDATORY_MOVES.includes(m)) { errors.push(`${MOVE_LABEL[m]} cannot be passed over`); continue }
+    const reason = p.skipped.some(s => s.move === m)
+    const exempt = p.exempted.some(e => e.move === m)
+    if (policy === 'fenced') {
+      if (!reason) errors.push(`${MOVE_LABEL[m]} is still open; give a reason to skip it`)
+    } else if (!reason && !exempt && !p.done.includes(m)) {
+      errors.push(`moving past ${MOVE_LABEL[m]} needs a reason (skipped: [{ move: '${m}', reason }])`)
+    }
+  }
+  return errors
+}
+
+// ---- checkMove -----------------------------------------------------------------------------------------------------
+
+const lower = (s: string) => s.trim().toLowerCase()
+
+function rollErrors(rolls: Roll[] | undefined): string[] {
+  if (!rolls || rolls.length !== 2) return ['rolled charges need exactly two rolls, [desired, present]']
+  const errors: string[] = []
+  rolls.forEach((r, i) => {
+    const which = i === 0 ? 'desired' : 'present'
+    const sha = KNOWN_DICE[r.die]
+    if (!sha) errors.push(`the ${which} roll names die ${r.die}, which the record does not hold (known: ${Object.keys(KNOWN_DICE).join(', ')})`)
+    else if (r.dieSha !== sha) errors.push(`the ${which} roll's dieSha is not the ${r.die}'s faces file (${sha})`)
+  })
+  return errors
+}
+
+function unpackingErrors(record: MoveRecord, ctx: MoveContext): string[] {
+  const u = record.unpacking
+  if (!u) return ['Open Up carries all six unpacking questions: unpacking.q1 through unpacking.q6']
+  const errors: string[] = []
+  // Only a person's own answer supersedes a roll: a caller cannot mark a line superseded to escape its q5 logic.
+  for (const q of ['q2', 'q4'] as const) {
+    if (u[q].some(c => c.superseded && c.origin !== 'rolled')) errors.push(`${q}: only a rolled line is superseded, never a reported one`)
+    if (u[q].some(c => c.superseded) && !u[q].some(c => c.origin === 'reported')) errors.push(`${q} is superseded only by a person's own reported answer beside it`)
+  }
+  const charges = [...u.q2.map(c => ({ ...c, q: 'q2' })), ...u.q4.map(c => ({ ...c, q: 'q4' }))]
+  const rolled = charges.some(c => c.origin === 'rolled')
+  if (ctx.actor === 'agent') {
+    for (const c of charges) if (c.origin !== 'rolled') errors.push(`an agent's ${c.q} is rolled, never ${c.origin} (${c.feeling})`)
+    if (u.q5.some(e => e.simulated !== true)) errors.push('an agent\'s q5 answers carry simulated: true')
+    if (u.q6.simulated !== true) errors.push('an agent\'s q6 carries simulated: true')
+  }
+  if (rolled || ctx.actor === 'agent') {
+    const re = rollErrors(record.rolls)
+    errors.push(...re)
+    if (!re.length && record.rolls) {
+      const want = chargesFromRolls(record.rolls[0].result, record.rolls[1].result)
+      const q2 = u.q2.filter(c => c.origin === 'rolled'), q4 = u.q4.filter(c => c.origin === 'rolled')
+      if (q2.length && !q2.every(c => lower(c.feeling) === lower(want.q2.feeling)))
+        errors.push(`q2 does not match its rolls: the desired roll gives ${want.q2.feeling}`)
+      if (q4.length && !q4.every(c => lower(c.feeling) === lower(want.q4.feeling)))
+        errors.push(`q4 does not match its rolls: the present roll gives ${want.q4.feeling}`)
+    }
+  }
+  const named = new Set(u.q5.map(e => lower(e.feeling)))
+  for (const c of charges) if (!c.superseded && !named.has(lower(c.feeling))) errors.push(`q5 holds no emotional logic for ${c.feeling}`)
+  if (record.proposedVibeulons?.length && !record.rolls?.length) errors.push('proposedVibeulons come only from a rolled Open Up')
+  return errors
+}
+
+function contentErrors(record: MoveRecord, ctx: MoveContext): string[] {
+  switch (record.move) {
+    case 'wakeUp': return record.cites?.length ? [] : ['Wake Up cites at least one id it found (cites): a ticket, record, BAR or contract']
+    case 'openUp': return unpackingErrors(record, ctx)
+    case 'cleanUp': return record.block ? [] : ['Clean Up names the block it clears (block)']
+    case 'growUp': return record.builds?.length ? [] : ['Grow Up names what it built (builds): a commit, file, test or tool']
+    case 'showUp': return record.shows?.length ? [] : ['Show Up names what it shows (shows): a pull request link, a live page or a check command with its exit status']
+  }
+}
+
+function orderErrors(ledger: MoveRecord[], record: MoveRecord, orderOnly = false): string[] {
+  if (ledger.some(r => r.move === 'showUp'))
+    return ['this frame has returned (its Show Up is logged): open a child frame for further work (frame: "bar:<id>", parentFrame)']
+  const last = ledger[ledger.length - 1]
+  if (!last) return record.move === 'wakeUp' ? [] : [`the first move in a frame is a Wake Up, not ${MOVE_LABEL[record.move]}`]
+  const errors: string[] = []
+  // newFact and a skip's reason are the move's content: log_move checks them, so an order-only check leaves them out.
+  if (!orderOnly && record.move === 'wakeUp' && last.move === 'wakeUp' && !record.newFact)
+    errors.push('a Wake Up straight after a Wake Up names its new fact (newFact)')
+  if (record.move !== 'wakeUp' && record.move !== 'openUp' && !ledger.some(r => r.move === 'openUp'))
+    errors.push('Open Up cannot be passed over: log the Open Up, with all six questions, first')
+  const from = MOVES.indexOf(last.move), to = MOVES.indexOf(record.move)
+  const skipped = (record.skipped ?? []).map(s => ({ move: moveKey(s.move), reason: s.reason }))
+  for (const s of skipped) if (!s.move) errors.push('skipped names one of the five moves')
+  if (to > from + 1) {
+    // Open Up is reported once above; here only the passable moves are weighed.
+    const between = MOVES.slice(from + 1, to).filter(m => m !== 'openUp' || !errors.some(e => e.startsWith('Open Up')))
+    const exempted = ledger.flatMap(r => (r.move === 'wakeUp' || r.move === 'openUp')
+      ? (r.exemptions ?? []).map(e => ({ move: moveKey(e.move), by: r.move })).filter((e): e is { move: Move; by: Move } => !!e.move) : [])
+    errors.push(...passOverErrors({
+      between, exempted, done: ledger.map(r => r.move),
+      skipped: [...skipped.filter((s): s is { move: Move; reason: string } => !!s.move),
+        ...(orderOnly ? between.filter(m => PASSABLE_MOVES.includes(m)).map(m => ({ move: m, reason: 'given on log_move' })) : [])],
+    }, 'practice'))
+  } else if (skipped.length) {
+    errors.push('skipped is only for moving forward past Clean Up or Grow Up')
+  }
+  if (record.exemptions?.length && record.move !== 'wakeUp' && record.move !== 'openUp')
+    errors.push(`${MOVE_LABEL[record.move]} cannot exempt a later move; only Wake Up or Open Up can`)
+  for (const e of record.exemptions ?? []) {
+    const m = moveKey(e.move)
+    if (m !== 'cleanUp' && m !== 'growUp') errors.push('only Clean Up and Grow Up can be exempted')
+  }
+  return errors
+}
+
+/**
+ * Whether `record` may be logged next on a ticket whose ledger (its earlier records under these rules, oldest first)
+ * is `ledger`. `orderOnly` checks the order and not the move's content: create_custom_bar makes the move's BAR before
+ * log_move records what the move carried, so the BAR is held to the order and the log to both.
+ */
+export function checkMove(ledger: MoveRecord[], record: MoveRecord, ctx: MoveContext, opts: { orderOnly?: boolean } = {}): Check {
+  const frame = frameOf(record)
+  const own = ledger.filter(r => frameOf(r) === frame)
+  const reasons = [...frameErrors(ledger, own, record), ...orderErrors(own, record, opts.orderOnly),
+    ...(opts.orderOnly ? [] : [...contentErrors(record, ctx), ...rootCiteErrors(ledger, own, record)])]
+  return reasons.length ? { ok: false, reasons } : { ok: true }
+}
+
+export const frameOf = (r: MoveRecord): string => r.frame ?? ROOT_FRAME
+
+/** The frame a record opens, and the rules for opening one. */
+function frameErrors(ledger: MoveRecord[], own: MoveRecord[], record: MoveRecord): string[] {
+  const frame = frameOf(record)
+  if (record.legacy) return ['legacy is set by the ledger reader on old move records, never by a caller']
+  if (frame === LEGACY_FRAME) return ['the legacy frame holds composted moves from before the rules and takes no new move; work in root or a child frame']
+  if (frame === ROOT_FRAME) return record.parentFrame ? ['the root frame has no parent frame'] : []
+  const opened = own.find(r => r.parentFrame)?.parentFrame
+  if (own.length) return record.parentFrame && record.parentFrame !== opened
+    ? [`${frame} already nests in ${opened}; its parentFrame does not change`] : []
+  if (!record.parentFrame) return [`the first move in a new frame names the frame it nests in (parentFrame: root or an open frame)`]
+  if (record.parentFrame === frame) return ['a frame cannot nest in itself']
+  const known = record.parentFrame === ROOT_FRAME || ledger.some(r => frameOf(r) === record.parentFrame)
+  return known ? [] : [`parentFrame ${record.parentFrame} is not a frame on this ticket yet`]
+}
+
+/** The root frame's first Wake Up cites the composted moves, so the old work feeds the new (compost, not destroy). */
+function rootCiteErrors(ledger: MoveRecord[], own: MoveRecord[], record: MoveRecord): string[] {
+  if (frameOf(record) !== ROOT_FRAME || own.length || record.move !== 'wakeUp') return []
+  if (!ledger.some(r => r.legacy)) return []
+  return record.cites?.includes(LEGACY_CITE) ? []
+    : [`this ticket has composted moves from before the rules: the root frame's first Wake Up cites them (cites: ["${LEGACY_CITE}"])`]
+}
+
+/** Every frame on a ticket: its parent, whether it is open, returned or composted, and its moves in order. */
+export function framesOf(ledger: MoveRecord[]): Frame[] {
+  const order: string[] = []
+  for (const r of ledger) if (!order.includes(frameOf(r))) order.push(frameOf(r))
+  return order.map(frame => {
+    const own = ledger.filter(r => frameOf(r) === frame)
+    const status = frame === LEGACY_FRAME ? 'composted' : own.some(r => r.move === 'showUp') ? 'returned' : 'open'
+    const parent = frame === ROOT_FRAME ? null : frame === LEGACY_FRAME ? ROOT_FRAME : own.find(r => r.parentFrame)?.parentFrame ?? null
+    return { frame, parent, status, moves: own.map(r => r.move) }
+  })
+}
+
+/** Parse an unknown value as a move record; the issues are written as plain sentences. */
+export function parseMoveRecord(raw: unknown): { ok: true; record: MoveRecord } | { ok: false; reasons: string[] } {
+  const o = raw && typeof raw === 'object' && !Array.isArray(raw) ? { ...(raw as Record<string, unknown>) } : {}
+  const move = moveKey(o.move)
+  if (move) o.move = move
+  const r = MoveRecordSchema.safeParse(o)
+  if (r.success) return { ok: true, record: r.data }
+  return { ok: false, reasons: r.error.issues.map(i => `${i.path.join('.') || 'record'}: ${i.message}`) }
+}
+
+// ---- nextMove ------------------------------------------------------------------------------------------------------
+
+const SIX = ['unpacking.q1 (answer and sources)', 'unpacking.q2', 'unpacking.q3 (answer and sources)', 'unpacking.q4',
+  'unpacking.q5 (logic for each feeling in q2 and q4)', 'unpacking.q6', 'rolls (two, for an agent)']
+
+/** What comes next in a frame of a ticket (the root unless named), and what that move must carry. */
+export function nextMove(ledger: MoveRecord[], frame: string = ROOT_FRAME): NextMove {
+  if (frame === LEGACY_FRAME) return { frame, next: 'composted', needs: [] }
+  const own = ledger.filter(r => frameOf(r) === frame)
+  if (!own.length) {
+    const needs = ['cites']
+    if (frame === ROOT_FRAME && ledger.some(r => r.legacy)) needs.push(`cites includes "${LEGACY_CITE}" (the composted moves)`)
+    if (frame !== ROOT_FRAME) needs.push('parentFrame (root or an open frame)')
+    return { frame, next: 'wakeUp', needs }
+  }
+  if (own.some(r => r.move === 'showUp')) return { frame, next: 'returned', needs: ['open a child frame for further work: frame "bar:<id>" and parentFrame'] }
+  const last = own[own.length - 1]
+  if (!own.some(r => r.move === 'openUp') || last.move === 'wakeUp') return { frame, next: 'openUp', needs: SIX }
+  switch (last.move) {
+    case 'openUp': return { frame, next: 'cleanUp', needs: ['block', 'or skipped: [{ move: "cleanUp", reason }] to move past it'] }
+    case 'cleanUp': return { frame, next: 'growUp', needs: ['builds', 'or skipped: [{ move: "growUp", reason }] to move past it'] }
+    default: return { frame, next: 'showUp', needs: ['shows'] }
+  }
+}

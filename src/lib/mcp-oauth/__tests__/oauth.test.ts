@@ -18,6 +18,8 @@ import { POST as tokenPost } from '@/app/api/mcp/oauth/token/route'
 import { GET as protectedMeta } from '@/app/.well-known/oauth-protected-resource/api/mcp/route'
 import { GET as serverMeta } from '@/app/.well-known/oauth-authorization-server/route'
 import { POST as mcpPost } from '@/app/api/mcp/route'
+import { boardTools } from '@/lib/mcp/tool-catalog'
+import { laneOfTool } from '@/lib/work/chatgpt-lane'
 import { resolveClient, registerClient, exchangeCode, exchangeRefresh, createCode, READ_ONLY_TOOLS, MEMBER_READ_TOOLS, NEWCOMER_TOOLS, grantsOffered, newcomerGrantFor, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
 
 const ORIGIN = 'https://board.test'
@@ -309,16 +311,18 @@ describe('the read-only grant', () => {
   it('lists only the read tools, with their definitions unchanged, and discovers over an authenticated call', async () => {
     const { token } = await signIn({ redirect: CHATGPT_REDIRECT, scope: 'council:read' })
     expect(token!.scope).toBe('council:read')
-    const full = ((await (await rpc('council-key', 'tools/list')).json()) as { result: { tools: { name: string }[] } }).result.tools
+    // An interactive lane's tools are shown only to a client that lane admits, and this client is on no lane.
+    const readable = READ_ONLY_TOOLS.filter((n) => !laneOfTool(n))
+    const full = boardTools()
     const ro = ((await (await rpc(token!.access_token, 'tools/list')).json()) as { result: { tools: { name: string }[] } }).result.tools
-    expect(ro.map((t) => t.name).sort()).toEqual([...READ_ONLY_TOOLS].sort())
-    expect(ro).toEqual(full.filter((t) => READ_ONLY_TOOLS.includes(t.name)))
+    expect(ro.map((t) => t.name).sort()).toEqual([...readable].sort())
+    expect(ro).toEqual(JSON.parse(JSON.stringify(full.filter((t) => readable.includes(t.name)))))
     expect(ro.map((t) => t.name)).toContain('pipeline_status')
     for (const w of WRITE_TOOLS) expect(ro.map((t) => t.name)).not.toContain(w)
   })
 
   it('keeps the allowlist and the tools\' readOnlyHint in step', async () => {
-    const full = ((await (await rpc('council-key', 'tools/list')).json()) as { result: { tools: { name: string; annotations?: { readOnlyHint?: boolean } }[] } }).result.tools
+    const full = boardTools() as { name: string; annotations?: { readOnlyHint?: boolean } }[]
     const hinted = full.filter((t) => t.annotations?.readOnlyHint === true).map((t) => t.name).sort()
     expect(hinted).toEqual([...READ_ONLY_TOOLS].sort())
     for (const n of READ_ONLY_TOOLS) expect(full.map((t) => t.name)).toContain(n)

@@ -38,7 +38,9 @@ export interface TicketDraft {
   brief: string
   basis: { rows: string[]; answer: string; label: string; steer: string; savedAt: string; contract?: TicketContract
     /** A child ticket from a split release: its parent ticket, basic move, parent quest and place (src/lib/work/disposition.ts). */
-    parent?: string; move?: string; quest?: string; part?: number; of?: number }
+    parent?: string; move?: string; quest?: string; part?: number; of?: number
+    /** A sent lane ticket (POST /api/work/lane-sign-in): its goal, the card it came from, its lane, files and receipt. */
+    goal?: string; card?: string; lane?: string; files?: string[]; receipt?: string }
   lanes: Lane[]
   /** True when the poster named the lanes: the ticket stays in one of them (no ceiling overflow). */
   explicitLanes?: boolean

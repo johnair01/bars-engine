@@ -13,7 +13,15 @@
 
 export type BindRule =
   /** A served component the produced artifact must load: a live path prefix (`live/<game>/`) or an asset id (`uaf:<id>`). */
-  | { kind: 'component'; anyOf: string[] }
+  | {
+      kind: 'component'
+      anyOf: string[]
+      /**
+       * For an asset binding (uaf:<id>@<sha>): a clip name the bound revision's GLB must carry, matched case-insensitively
+       * as a substring of its glTF animation names. The gate reads the names from the served bytes, never from the claim.
+       */
+      clip?: string
+    }
   /** The produced artifact must carry the canonical six unpacking questions verbatim (UNPACKING_QUESTIONS), not a rewrite. */
   | { kind: 'canonical-unpacking' }
 
@@ -85,11 +93,13 @@ export const PROFILES: Profile[] = [
       },
       {
         id: 'gm-motion',
-        why: 'The Game Master stood in a T-pose (author failure 3).',
-        sources: ['records/calrunian-interaction-gallery-008-author-qualification', 'records/wendell-gm-encounter-001-author-ruling'],
-        bind: { kind: 'component', anyOf: ['uaf:anim-', 'live/calrunian-interaction-gallery-008/', 'live/sect-courts/sect/cult/'] },
+        why: 'The Game Master stood in a T-pose (author failure 3), and a stock mannequin talking in his place still passed (record mcp-inheritance-gate-artifact-bar-001, blocker 3).',
+        sources: ['records/calrunian-interaction-gallery-008-author-qualification', 'records/wendell-gm-encounter-001-author-ruling', GM_FAIL],
+        // Wendell's own figure, at a registered revision whose GLB carries a talking clip. Revision 2
+        // (uaf:wendell-gm-character@34c664e5…, 2026-12-20) is the first: Idle_Talking_Loop baked onto his 78 bones.
+        bind: { kind: 'component', anyOf: ['uaf:wendell-gm-character@'], clip: 'talk' },
         runtime: ['motion-frames'],
-        fix: 'Bind a registered animation (for example uaf:anim-ual) or the qualified Interaction Gallery 008 motion, and store two browser frames of the moving figure.',
+        fix: 'Bind uaf:wendell-gm-character at a revision that carries a talking clip (Idle_Talking_Loop), load it from the published page, and store two distinct browser frames of his figure mid-talk.',
       },
       {
         id: 'hidden-archetype',

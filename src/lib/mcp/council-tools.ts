@@ -487,13 +487,14 @@ export const TOOLS = [
     name: 'steer_ticket',
     title: 'Steer a ticket to another lane',
     description: 'The same move as the harbour page\'s lantern drag (POST /api/work/:id/steer), written to the store at '
-      + 'once: send a ready or held ticket to the lane `lane` (claude, freebuff, deepai, zo, calrunian, chatgpt, claude-team), or pass `hold` to hold it back, `breakdown` to turn a ticket into a campaign of five quests (Wake Up, Open Up, Clean Up, Grow Up, Show Up), each one tick of work, the next held until the one before is done, or `unbounce` to read why an auto-held ticket bounced and make the move that reason calls for (split, steer to the box, or breakdown; a wait, a step only he can take, or a stale ticket is reported and left held), or `split` to break a ticket that needs a picture into a concept ticket in the image lane (chatgpt) and this ticket kept as the build, held until the concept has pictures. A ticket that needs an image model is refused by every lane without one. '
+      + 'once: send a ready or held ticket to the lane `lane` (claude, freebuff, deepai, zo, calrunian, chatgpt, claude-team, gemini), or pass `hold` to hold it back, `breakdown` to turn a ticket into a campaign of five quests (Wake Up, Open Up, Clean Up, Grow Up, Show Up), each one tick of work, the next held until the one before is done, or `unbounce` to read why an auto-held ticket bounced and make the move that reason calls for (split, steer to the box, or breakdown; a wait, a step only he can take, or a stale ticket is reported and left held), or `split` to break a ticket that needs a picture into a concept ticket in the image lane (chatgpt) and this ticket kept as the build, held until the concept has pictures. A ticket that needs an image model is refused by every lane without one. '
       + 'A claimed ticket is its crew\'s and is refused, and so is a lane whose lamp is out: hold the ticket or send it '
-      + 'to a lit lane.',
+      + 'to a lit lane. A steer to a lane, or a release from a hold, also answers `followup`: the Hero Block, what the '
+      + 'lane that handed the work on may do for it. It is an offer; nothing is claimed or dispatched.',
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' },
-        lane: { type: 'string', description: 'claude, freebuff, deepai, zo, calrunian, chatgpt, claude-team, hold, split, breakdown or unbounce. A steer to calrunian or chatgpt makes it the ticket\'s only lane; claude-team is claimed only by a session signed in to the allowlisted Claude Team identity.' } },
+        lane: { type: 'string', description: 'claude, freebuff, deepai, zo, calrunian, chatgpt, claude-team, gemini, hold, split, breakdown or unbounce. A steer to calrunian or chatgpt makes it the ticket\'s only lane; claude-team and gemini are claimed only by a session signed in to that lane\'s own allowlisted identity.' } },
       required: ['id', 'lane'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -660,7 +661,9 @@ export const TOOLS = [
       + 'its text names with no edge (text alone is not a link). New BAR records written through post_board_docs must declare '
       + '`alignment: {status:"aligned", campaign, parent?, milestone, secondary?:[{campaign, evidence}]}` or '
       + '`{status:"unaligned", reason}`; campaign, parent and evidence must be records the store holds. campaignId and parentId '
-      + 'are accepted as the campaign and parent when they agree with alignment. An existing BAR rewritten without alignment is left alone.',
+      + 'are accepted as the campaign and parent when they agree with alignment. An existing BAR rewritten without alignment is left alone. '
+      + '`native` is the campaign players join, matched by exact id or slug: resolved (with its milestones and quests), or missing, '
+      + 'with who may open it, where, and the instances open to that person. A ticket that serves a goal is not in a campaign.',
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The BAR record id.' } },
@@ -693,7 +696,7 @@ export const TOOLS = [
     name: 'graph_neighbors',
     title: 'What a node links to',
     description: 'Answer the live links of one node: what it names (out) and what names it (in). A node is typed: '
-      + '`row:<id>` (a bare id reads as a row), `ticket:<id>`, `goal:<id>`, `record:<id>`, `vibeulon:<id>`, '
+      + '`row:<id>` (a bare id reads as a row), `ticket:<id>`, `goal:<id>` (its id or stable key; both answer the same links), `record:<id>`, `vibeulon:<id>`, '
       + '`person:<player id>`, `pr:owner/repo#n`. Kinds: blocks, serves, supersedes, answers, built_by, parent, posted_in, '
       + 'cites, inherits (record to the record it inherits), minted_by (vibeulon to the BAR that minted it), bought '
       + '(vibeulon to the work it bought) and held_by (vibeulon to the person who holds it; `person:<id>` direction in '
@@ -718,8 +721,10 @@ export const TOOLS = [
     title: 'What blocks a goal',
     description: 'Answer the open work that serves one of his goals or blocks something that does, ranked by how many '
       + 'open things each one unblocks, with its title and the ticket working it. Give `goal` as a LensGoal id or stable '
-      + 'key; with no goal, answer his active goals so you can pick one. Restock and the morning goal pass read this '
-      + 'before searching.',
+      + 'key, or a campaign as `record:<id>`; with no goal, answer his active goals so you can pick one. Restock and the '
+      + 'morning goal pass read this before searching. `bottlenecks` ranks the blockers by what closing each one alone '
+      + 'makes ready (`readies`), then by all that waits on it (`reach`), counting the dependencies milestones declare in '
+      + 'their bodies; `complete: false` means the lists beside it name something the store could not say.',
     inputSchema: {
       type: 'object',
       properties: { goal: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 40 } },
@@ -752,7 +757,10 @@ export const TOOLS = [
     description: 'One call for a charge felt about a piece of work. Give the work (`record:<id>`, `ticket:<id>`, '
       + '`row:<id>`, `quest:<id>`, or a bare record id), the before and after readings (dissatisfaction and/or '
       + 'satisfaction as [before, after]) and the vector (full, or `channel`, or `from` and `to`: fear, anger, sadness, joy, '
-      + 'neutrality). It answers a new BAR record that cites the work and holds the reported charge, and, when the shift '
+      + 'neutrality). When the player gave the change in one number ("+3 poignance"), give `delta`, `emotion` and `event` '
+      + 'instead, and leave the readings out: never make up a before or an after. Readings the player did give may ride along, '
+      + 'and are refused when they disagree with the delta. One event and one feeling settle once: a repeat writes nothing, '
+      + 'and a different amount is refused until the player says which stands. It answers a new BAR record that cites the work and holds the reported charge, and, when the shift '
       + 'mints under the standing rule (a real player\'s dissatisfaction dropping by more than 2, or satisfaction rising), '
       + 'one unvested vibeulon. The agent that did the work holds it (Wendell, 2026-12-16), linked `held_by` '
       + '`person:agent:<name>`: give `agent`, or it is read from the ticket\'s lane or the stamp on the record\'s first '
@@ -766,6 +774,9 @@ export const TOOLS = [
         target: { type: 'string', description: 'The work the shift is about, e.g. `record:aesthetic-bar-ontology-001` or `ticket:cmx...`.' },
         dissatisfaction: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: '[before, after].' },
         satisfaction: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: '[before, after].' },
+        delta: { type: 'number', description: 'The change exactly as the player gave it, e.g. 3. Needs emotion and event.' },
+        emotion: { type: 'string', description: 'The feeling the delta is of, e.g. Triumph, Poignance, Despair.' },
+        event: { type: 'string', description: 'The moment the charge was given in, as a node like target, e.g. `record:settlement-recognizes-transformation-001`.' },
         vector: { type: 'string', description: 'e.g. `fear:dissatisfied->joy:satisfied`. Or give channel, or from and to.' },
         channel: { type: 'string', enum: ['fear', 'anger', 'sadness', 'joy', 'neutrality'] },
         from: { type: 'string', enum: ['fear', 'anger', 'sadness', 'joy', 'neutrality'] },
@@ -1340,7 +1351,7 @@ export const TOOLS = [
   {
     name: 'lane_availability',
     title: 'Read lane availability and capacity',
-    description: 'Every lane with its lamp, deck, live claims and capacity, saying which lanes are interactive sessions and which are unattended workers. The chatgpt and claude-team lanes report pull-only and their own-identity requirement; a closed session is never counted as a running worker. Read only.',
+    description: 'Every lane with its lamp, deck, live claims and capacity, saying which lanes are interactive sessions and which are unattended workers. The chatgpt, claude-team and gemini lanes report pull-only and their own-identity requirement; a closed session is never counted as a running worker. Read only.',
     inputSchema: { type: 'object', properties: {} },
     annotations: { readOnlyHint: true },
   },

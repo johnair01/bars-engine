@@ -21,7 +21,8 @@ apart from the `claude` lane, which waits for the unattended worker.
 ## The two settings
 
 Set both on the bars-engine Vercel project, Production environment, then redeploy. Until both are set the lane is
-closed and every `claude_team_*` call is refused.
+closed and every `claude_team_*` call is refused. `tools/list` and `whoami` show each lane's
+tools only to a client that lane admits (`src/lib/mcp/tool-catalog.ts`).
 
 | Setting | Value |
 | --- | --- |

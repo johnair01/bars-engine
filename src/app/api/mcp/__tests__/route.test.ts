@@ -56,6 +56,7 @@ vi.mock('@/lib/db', () => ({
       },
       findMany: async () => tix.rows,
       groupBy: async () => [],
+      count: async () => 0,
       update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
         const t = tix.rows.find((x) => x.id === where.id)!
         Object.assign(t, data)
@@ -70,6 +71,12 @@ vi.mock('@/lib/db', () => ({
     workLane: {
       findMany: async () => loop.laneRows,
       findUnique: async ({ where }: { where: { lane: string } }) => loop.laneRows.find((l) => l.lane === where.lane) ?? null,
+    },
+    // Only the work-loop claim query answers here; every other raw read still fails as before.
+    $queryRaw: (strings: TemplateStringsArray | string[]) => {
+      if (Array.isArray(strings) && strings.join(' ').includes('work_tickets')) return Promise.resolve([])
+      // Throw synchronously, as a missing $queryRaw did, so list_open still reports its one failed read.
+      throw new Error('queryRaw not mocked')
     },
   },
 }))
@@ -87,6 +94,7 @@ vi.mock('@/lib/board/session-write', async (orig) => ({
 }))
 
 
+import { boardTools } from '@/lib/mcp/tool-catalog'
 import { POST } from '../route'
 
 const KEY = 'test-council-key'
@@ -236,7 +244,7 @@ describe('the board MCP server', () => {
   })
 
   it('lists the claude-team lane tools beside the chatgpt ones, renamed through and through', async () => {
-    const tools = ((await rpc('tools/list')).result?.tools ?? []) as { name: string; description?: string; inputSchema?: unknown }[]
+    const tools = boardTools() // each lane's client is shown only its own; tool-catalog.test.ts holds that
     const team = tools.filter((t) => t.name.startsWith('claude_team_')).map((t) => t.name).sort()
     expect(team).toEqual(['claude_team_checkpoint', 'claude_team_claim', 'claude_team_complete', 'claude_team_context',
       'claude_team_release', 'claude_team_renew'])
@@ -257,6 +265,29 @@ describe('the board MCP server', () => {
     const moved = await rpc('tools/call', { name: 'steer_ticket', arguments: { id: 't1', lane: 'claude-team' } })
     expect(moved.result?.isError).toBe(false)
     expect(tix.rows[0]).toMatchObject({ lane: 'claude-team', lanes: ['claude-team', 'claude'] })
+  })
+
+  it('lists the gemini lane tools, renamed through and through', async () => {
+    const tools = boardTools() // each lane's client is shown only its own; tool-catalog.test.ts holds that
+    const gem = tools.filter((t) => t.name.startsWith('gemini_')).map((t) => t.name).sort()
+    expect(gem).toEqual(['gemini_checkpoint', 'gemini_claim', 'gemini_complete', 'gemini_context', 'gemini_release', 'gemini_renew'])
+    for (const t of tools.filter((x) => x.name.startsWith('gemini_')))
+      expect(JSON.stringify(t)).not.toMatch(/chatgpt|ChatGPT|claude_team|Claude Team/)
+  })
+
+  it('refuses a gemini claim from the council token, and writes nothing', async () => {
+    tix.rows = [{ id: 't1', title: 'x', state: 'ready', lane: 'gemini', lanes: ['gemini'], basis: {} }]
+    const r = await rpc('tools/call', { name: 'gemini_claim', arguments: { ticketId: 't1' } })
+    expect(r.result?.isError).toBe(true)
+    expect(JSON.stringify(r.result)).toContain('gemini lane requires its own authenticated identity')
+    expect(tix.rows[0]).toMatchObject({ state: 'ready' })
+  })
+
+  it('steer_ticket sends a ticket to gemini, first in its order', async () => {
+    tix.rows = [{ id: 't1', title: 'x', state: 'ready', lane: 'claude', lanes: ['claude'], basis: {} }]
+    const moved = await rpc('tools/call', { name: 'steer_ticket', arguments: { id: 't1', lane: 'gemini' } })
+    expect(moved.result?.isError).toBe(false)
+    expect(tix.rows[0]).toMatchObject({ lane: 'gemini', lanes: ['gemini', 'claude'] })
   })
 
   it('put_content stores callsheets and loops, answers same the second time, and refuses pages and strangers', async () => {
@@ -507,7 +538,7 @@ describe('the board MCP server', () => {
     } finally { vi.useRealTimers() }
   })
 
-  it('lets a lane token list and call only the work loop tools for its own lane, and refuses another lane or Freebuff from a council token', async () => {
+  it('lets a lane token list and call only the work loop tools for its own lane, and lets a signed-in session start the attended Freebuff lane', async () => {
     process.env.WORK_TOKEN_FREEBUFF = 'fb-lane-key'
     const listed = await postWith('fb-lane-key', 'tools/list')
     const names = ((await listed.json()) as Rpc).result?.tools?.map((t) => t.name) ?? []
@@ -518,17 +549,22 @@ describe('the board MCP server', () => {
     expect(names).not.toContain('create_custom_bar')
 
     loop.laneRows.push({ lane: 'freebuff', dry: true, dryUntil: new Date(Date.now() + 3600_000), updatedAt: new Date() })
+    // The attended lane is always open and needs no heartbeat: a dry row does not refuse its claim.
     const own = await callWith('fb-lane-key', 'work_begin', { lane: 'freebuff' })
     expect(own.result?.isError).toBe(true)
-    expect(own.result?.content?.[0]?.text).toContain('no_slots_available')
+    expect(own.result?.content?.[0]?.text).toContain('no-ticket')
+    expect(own.result?.content?.[0]?.text).not.toContain('no_slots_available')
+    expect(own.result?.content?.[0]?.text).not.toContain('usage_limit')
 
     const cross = await callWith('fb-lane-key', 'work_begin', { lane: 'claude' })
     expect(cross.result?.isError).toBe(true)
     expect(cross.result?.content?.[0]?.text).toContain('may work only the freebuff lane')
 
+    // A signed-in operator session starts the attended lane through work_begin: no fence refusal.
     const council = await call('work_begin', { lane: 'freebuff' })
     expect(council.result?.isError).toBe(true)
-    expect(council.result?.content?.[0]?.text).toContain('freebuff lane is pulled only from Freebuff itself')
+    expect(council.result?.content?.[0]?.text).not.toContain('pulled only from Freebuff')
+    expect(council.result?.content?.[0]?.text).toContain('no-ticket')
   })
 
   it('refuses work tools on a read-only OAuth grant and keeps restricted lanes on their allowlists for a write grant', async () => {
@@ -539,7 +575,8 @@ describe('the board MCP server', () => {
 
     const freebuff = await callWith(write, 'work_begin', { lane: 'freebuff' })
     expect(freebuff.result?.isError).toBe(true)
-    expect(freebuff.result?.content?.[0]?.text).toContain('freebuff lane is pulled only from Freebuff itself')
+    expect(freebuff.result?.content?.[0]?.text).not.toContain('pulled only from Freebuff')
+    expect(freebuff.result?.content?.[0]?.text).toContain('no-ticket')
 
     const chatgpt = await callWith(write, 'work_begin', { lane: 'chatgpt' })
     expect(chatgpt.result?.isError).toBe(true)
@@ -702,7 +739,7 @@ describe('the pipeline door', () => {
   it('refuses a held round with his sentence, and passes a clear one', async () => {
     const no = await call('asset_verify', { strand: 'hand-grip', round: 'r-held' })
     expect(no.result?.isError).toBe(true)
-    expect(no.result?.content?.[0]?.text).toContain('"The thumb is on the wrong side of the brush"')
+    expect(no.result?.content?.[0]?.text).toContain('The thumb is on the wrong side of the brush')
 
     const yes = await call('asset_verify', { strand: 'hand-grip', round: 'r-clear' })
     expect(yes.result?.isError).toBe(false)
