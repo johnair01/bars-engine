@@ -96,7 +96,7 @@ terms:
   whose: Wendell, 2026-12-22
   source: records/campaign-definition-author-ruling-001
   quote: The adventures are strings of quests.
-  plain: Quests in order, inside a campaign.
+  plain: Quests in order, inside a campaign. One adventure can serve several milestones (Wendell, 2026-12-22).
   register: [council, product, book]
   keys: {ontology: [ArcDefinition, ArcInstance], db: [Adventure, QuestThread], python: [contracts.Adventure]}
   conflicts:
@@ -280,7 +280,32 @@ terms:
   conflicts:
   - {where: records/recursive-quest-ledger-001-contract, says: 'every milestone is also a quest (2026-12-12), which his 2026-12-22 answer replaces'}
   - {where: .specify/specs/campaign-lifecycle/spec.md, says: 'decompose the vision into milestone steps, without saying how'}
-  needs: How a campaign's creation is turned into milestones. Wendell, 2026-12-22, "Turning campaigns into milestones is still a hole in the ontology". A method is proposed in records/campaign-to-milestones-wake-up-001.
+  needs: Wendell's word on finding milestones from the creation, proposed in records/campaign-to-milestones-method-001. Finding them from play is ruled, see blocker.
+- id: strike
+  term: strike
+  state: candidate
+  basis: ruled
+  whose: Wendell, 2026-12-20
+  source: records/living-binding-strike-outcome-author-ruling-001; records/living-binding-committed-play-batting-cages-author-ruling-001
+  quote: A strike That fails to produce vibeulons or achieving a milestone
+  plain: A completed turn of committed play that neither produced a vibeulon nor achieved a milestone. Practice never counts.
+  register: [council, product]
+  keys: {python: [contracts.Attempt.strike]}
+  conflicts: []
+  needs: Nothing from Wendell. The move engine does not count strikes yet.
+- id: blocker
+  term: blocker
+  state: candidate
+  basis: ruled
+  whose: Wendell, 2026-12-22
+  source: records/campaign-to-milestones-method-001
+  quote: 3 strikes and a blocker exists and blockers are emergent milestones
+  plain: What stands in the way after three strikes against the same obstacle. It becomes a milestone of the campaign.
+  register: [council, product]
+  keys: {python: [contracts.Obstacle, contracts.with_emergent_milestones]}
+  conflicts:
+  - {where: council graph, says: a blocks link can be written after one sighting}
+  needs: Nothing from Wendell.
 - id: source_work
   term: source
   state: candidate

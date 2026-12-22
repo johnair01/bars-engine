@@ -26,12 +26,20 @@
     },
     "Adventure": {
       "additionalProperties": false,
-      "description": "A string of quests, in order.",
+      "description": "A string of quests, in order. It can serve several milestones.",
       "properties": {
         "adventure_id": {
           "minLength": 1,
           "title": "Adventure Id",
           "type": "string"
+        },
+        "milestones": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Milestones",
+          "type": "array"
         },
         "quests": {
           "items": {
@@ -136,6 +144,23 @@
           "minLength": 1,
           "title": "Milestone Id",
           "type": "string"
+        },
+        "origin": {
+          "default": "creation",
+          "enum": [
+            "creation",
+            "blocker"
+          ],
+          "title": "Origin",
+          "type": "string"
+        },
+        "strikes": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Strikes",
+          "type": "array"
         },
         "target": {
           "anyOf": [
