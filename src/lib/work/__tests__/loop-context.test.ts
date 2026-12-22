@@ -7,6 +7,8 @@
 import { PrismaClient } from '@prisma/client'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { callLoopMcpTool } from '@/lib/mcp/loop-tools'
+import { writeTicketEdges } from '@/lib/board/edges-write'
+import { amendTicket } from '../amend'
 
 type Row = Record<string, any>
 const PC = 'cmxntz6vw02ickv9n1uxrceew'
@@ -45,6 +47,10 @@ function memoryDb() {
         const h = rows.filter(r => hit(r, where))
         for (const r of h) for (const [k, v] of Object.entries(data) as [string, any][]) r[k] = v && typeof v === 'object' && 'increment' in v ? r[k] + v.increment : v
         return { count: h.length }
+      },
+      upsert: async ({ where, create, update }: Row) => {
+        const r = rows.find(x => hit(x, Object.values(where)[0] as Row))
+        return r ? Object.assign(r, update) : api.create({ data: create })
       },
       deleteMany: async ({ where }: Row = {}) => { for (const r of rows.filter(x => hit(x, where))) rows.splice(rows.indexOf(r), 1) },
     }
@@ -116,6 +122,50 @@ describe.each([['memory', memoryDb], ...(URL ? [['postgres', () => new PrismaCli
     await edges([`ticket:${PC}`, 'cites', 'ticket:cmxnnfphz00oekv9nhdoipfdv'], [`ticket:${PC}`, 'cites', 'record:player-aware-live-environment-contract-001'],
       [`ticket:${PC}`, 'cites', 'record:player-aware-live-remediation-001'], [`ticket:${PC}`, 'serves', 'goal:career-y1'])
   }
+
+  const live = async (from: string) => (await db.boardEdge.findMany({ where: { fromNode: from, kind: { in: ['serves', 'parent'] }, retiredAt: null }, orderBy: { toNode: 'asc' } })).map(e => `${e.kind} ${e.toNode}`)
+  const amend = (id: string, a: Row, opts: Row = {}) => amendTicket(db, id, a, 'ctx-test', '', new Date(), opts)
+  const SAID = { authority: { ruling: 'Put it under the arcade.', source: 'chat 1' } }
+
+  it('amend_ticket repairs Player Context under authority, and the next claim reads it resolved', async () => {
+    await playerContext(); await record('walkable-arcade-campaign-001'); await native('walkable-arcade-campaign-001')
+    await db.boardEdge.updateMany({ where: { toNode: 'goal:career-y1' }, data: { source: 'ticket' } })
+    const fix = { campaign: 'walkable-arcade-campaign-001', goal: 'cmwnwho0800kzubo5r5ias89t' }
+    expect(await amend(PC, fix)).toMatchObject({ ok: false, status: 403 })
+    expect(await live(`ticket:${PC}`)).toEqual(['serves goal:career-y1'])
+    const r: any = await amend(PC, fix, SAID)
+    expect(r).toMatchObject({ ok: true, changed: true, alignment: { collective: { status: 'resolved', campaign: 'walkable-arcade-campaign-001' }, personal: { status: 'resolved' } } })
+    expect(r.amendments.at(-1)).toMatchObject({ authority: SAID.authority, changed: { campaign: { from: null, to: 'record:walkable-arcade-campaign-001' } } })
+    expect(await live(`ticket:${PC}`)).toEqual(['serves goal:cmwnwho0800kzubo5r5ias89t', 'serves record:walkable-arcade-campaign-001'])
+    expect((await begin(PC)).context).toMatchObject({ campaign: 'walkable-arcade-campaign-001', collective: { status: 'resolved' }, personal: { status: 'resolved' } })
+  })
+
+  it('amend_ticket binds a parent, whose campaign the child inherits, and changes nothing the second time', async () => {
+    await record('walkable-arcade-campaign-001'); await native('walkable-arcade-campaign-001')
+    await ticket('up', {}, 'held'); await ticket('kid', {}, 'held')
+    await edges(['ticket:up', 'serves', 'record:walkable-arcade-campaign-001'])
+    expect(await amend('kid', { parent: 'up' }, SAID)).toMatchObject({ ok: true, alignment: { collective: { campaign: 'walkable-arcade-campaign-001' } } })
+    expect(await amend('kid', { parent: 'ticket:up' })).toMatchObject({ ok: true, changed: false })
+    expect(await amend('up', { parent: 'kid' }, SAID)).toMatchObject({ ok: false, status: 422, error: expect.stringContaining('already sits under') })
+    expect(await amend('up', { parent: 'up' }, SAID)).toMatchObject({ ok: false, status: 422 })
+  })
+
+  it('amend_ticket refuses a missing, private or non-campaign target and writes nothing', async () => {
+    await ticket('t', {}, 'held'); await record('plain-note-001'); await record('hidden-campaign-001', { visibility: 'private' })
+    const before = await db.workTicket.findUnique({ where: { id: 't' } })
+    for (const a of [{ campaign: 'nowhere-campaign-001' }, { campaign: 'plain-note-001' }, { campaign: 'hidden-campaign-001' }, { parent: 'nobody' }, { goal: 'career-y1' }])
+      expect(await amend('t', a, SAID)).toMatchObject({ ok: false, status: 422 })
+    expect(await db.workTicket.findUnique({ where: { id: 't' } })).toEqual(before)
+  })
+
+  it('replacing a goal that still resolves needs authority, then retires only the link this writer made', async () => {
+    await goal('g2', 'k2'); await ticket('t', {}, 'held')
+    await edges(['ticket:t', 'serves', 'goal:by-hand'])
+    await writeTicketEdges(db, (await db.workTicket.findUnique({ where: { id: 't' } }))!)
+    expect(await amend('t', { goal: 'g2' })).toMatchObject({ ok: false, status: 403 })
+    expect(await amend('t', { goal: 'g2' }, SAID)).toMatchObject({ ok: true })
+    expect(await live('ticket:t')).toEqual(['serves goal:by-hand', 'serves goal:g2'])
+  })
 
   it('Player Context: the live graph answers typed unresolved on both alignments, not a bare null', async () => {
     await playerContext()

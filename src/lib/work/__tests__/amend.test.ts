@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { amendTicket, validateAmendment } from '../amend'
 import { contractGaps, contractOf, laneTakes } from '../contract'
 
@@ -6,8 +6,14 @@ vi.mock('@/lib/board/edges-write', () => ({ writeTicketEdges: vi.fn(async () => 
 
 const ruling = { rows: [], answer: 'Yes, build it', ruling: 'Yes, build it', source: 'thread cmsg_9', at: '2026-12-09T00:00:00Z', by: 'ChatGPT', basis: 'chat', label: 'chat ruling', steer: '', savedAt: '2026-12-09T00:00:00Z' }
 
+const OWNER = 'p1'
+beforeAll(() => { vi.stubEnv('COUNCIL_MENU_PLAYER_ID', OWNER) })
+afterAll(() => { vi.unstubAllEnvs() })
+
 function fakeDb(rows: Record<string, unknown>[]) {
+  const goal = { id: 'g1', stableKey: 'career-q1', playerId: OWNER, title: 'A goal', cadence: 'quarter', status: 'active', supersededById: null }
   return {
+    lensGoal: { findMany: vi.fn(async () => [goal]) },
     workTicket: {
       findUnique: vi.fn(async ({ where }: { where: { id: string } }) => rows.find(r => r.id === where.id) ?? null),
       updateMany: vi.fn(async ({ where, data }: { where: { id: string; state: { in: string[] } }; data: Record<string, unknown> }) => {

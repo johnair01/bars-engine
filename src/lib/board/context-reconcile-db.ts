@@ -50,7 +50,7 @@ const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
 const sorted = (a: Iterable<string>) => [...new Set(a)].sort()
 
 /** Whether the store holds a node and this reader may see it. A type the store cannot answer for is unplaced. */
-async function place(db: Db, node: string): Promise<Placed> {
+export async function place(db: Db, node: string): Promise<Placed> {
   const type = typeOf(node), id = bare(node)
   if (type === 'record' || type === 'row') {
     const row = await db.boardSave.findFirst({
@@ -65,7 +65,7 @@ async function place(db: Db, node: string): Promise<Placed> {
   return { state: 'unplaced', doc: null }
 }
 
-const isCampaignNode = (node: string, p: Placed | undefined) => {
+export const isCampaignNode = (node: string, p: Placed | undefined) => {
   if (typeOf(node) !== 'record' || p?.state !== 'placed' || !isCampaign(bare(node), p.doc)) return false
   return NAMED_CAMPAIGN.test(bare(node)) || p.doc?.barType === 'campaign' || p.doc?.kind === 'campaign' || p.doc?.isCampaign === true
 }

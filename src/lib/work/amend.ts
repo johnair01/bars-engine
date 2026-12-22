@@ -8,40 +8,55 @@
  * `basis.rows` and every earlier note stay as they were. Each change that lands adds one entry to `basis.amendments`
  * (who, when, why, and each field's old and new value), so the audit trail is on the ticket.
  *
+ * Alignment (ticket cmxmh95f600mz1lobqt9q9mmy): `parent` and `campaign` are written to the basis as typed nodes, so the
+ * graph links them and the next claim reads them. A goal must resolve in lens_goals (alignment-gate.ts). Binding a parent
+ * or campaign, or replacing a goal that still resolves, needs `authority`: the person's words and where they said them,
+ * kept on the audit entry. It is the caller's attestation, as post_ticket's ruling is; the server cannot verify it.
+ *
  * Refusals (status, nothing written): unknown ticket or the execution lane (404); a claimed, done or failed ticket
  * (409: a crew holds it, or it is closed); an empty amendment, an unknown field, a repo that is not owner/name, a files
- * list that is empty or holds an absolute path or `..`, or a blank done or goal (400).
+ * list that is empty or holds an absolute path or `..`, or a blank field (400); an alignment change with no authority
+ * (403); a goal, parent or campaign that does not resolve, or an ancestor that sits under this ticket (422).
  * Idempotent: an amendment that leaves the contract as it is writes nothing and answers `changed: false`.
  * Every answer reads the ticket back from the store, so the caller sees what is stored, not what it sent.
  */
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { EXECUTION_LANE } from './execution-fence'
-import { cleanContract, contractGaps, contractLine, contractOf, type ContractField, type TicketContract } from './contract'
+import { cleanContract, contractGaps, contractLine, contractOf, type TicketContract } from './contract'
 import { writeTicketEdges } from '@/lib/board/edges-write'
+import { goalOwners, loadContext, type ContextSnapshot } from '@/lib/board/context-reconcile-db'
+import { checkAncestor, checkGoal, goalOptions, goalRefusal, type GoalRemedy } from './alignment-gate'
 
 type Db = PrismaClient | Prisma.TransactionClient
 
-export const AMENDABLE = ['repo', 'files', 'done', 'goal'] as const
+export const AMENDABLE = ['repo', 'files', 'done', 'goal', 'parent', 'campaign'] as const
+const CONTRACT_FIELDS = ['repo', 'files', 'done', 'goal'] as const
+const ANCESTORS = ['parent', 'campaign'] as const
+type AmendField = (typeof AMENDABLE)[number]
+type AmendSet = TicketContract & { parent?: string; campaign?: string }
+/** The person's words that allow an alignment change, and where they said them. */
+export interface Authority { ruling: string; source: string }
+export interface AmendOptions { authority?: unknown; postedAs?: string; owners?: string[] }
 export const AMENDABLE_STATES = ['ready', 'held'] as const
 const REPO = /^[\w.-]+\/[\w.-]+$/
 const MAX_AMENDMENTS = 50
 
 export interface AmendmentEntry {
-  at: string; by: string; reason?: string
-  changed: Partial<Record<ContractField, { from: unknown; to: unknown }>>
+  at: string; by: string; postedAs?: string; reason?: string; authority?: Authority
+  changed: Partial<Record<AmendField, { from: unknown; to: unknown }>>
 }
 
-type Refusal = { ok: false; status: number; error: string }
+type Refusal = { ok: false; status: number; error: string; remedy?: GoalRemedy }
 const no = (status: number, error: string): Refusal => ({ ok: false, status, error })
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
 /** Check loose input and return the fields to set, or the reason it is refused. Nothing is silently dropped. */
-export function validateAmendment(a: unknown): { ok: true; set: TicketContract } | Refusal {
-  if (!a || typeof a !== 'object' || Array.isArray(a)) return no(400, 'amend_ticket needs an amendment with at least one of repo, files, done, goal')
+export function validateAmendment(a: unknown): { ok: true; set: AmendSet } | Refusal {
+  if (!a || typeof a !== 'object' || Array.isArray(a)) return no(400, 'amend_ticket needs an amendment with at least one of repo, files, done, goal, parent, campaign')
   const o = a as Record<string, unknown>
   const unknown = Object.keys(o).filter(k => !(AMENDABLE as readonly string[]).includes(k) && o[k] !== undefined)
   if (unknown.length) return no(400, `Only ${AMENDABLE.join(', ')} can be amended; not ${unknown.join(', ')}. His ruling, the title, the brief and the rows are never changed here.`)
-  const set: TicketContract = {}
+  const set: AmendSet = {}
   if (o.repo !== undefined) {
     const repo = typeof o.repo === 'string' ? o.repo.trim() : ''
     if (!REPO.test(repo)) return no(400, 'repo must be owner/name, for example johnair01/bars-engine')
@@ -57,17 +72,23 @@ export function validateAmendment(a: unknown): { ok: true; set: TicketContract }
     if (badPath) return no(400, `files must be repo-relative paths with no leading slash and no "..": ${badPath.slice(0, 80)}`)
     set.files = files
   }
-  for (const k of ['done', 'goal'] as const) {
+  for (const k of ['done', 'goal', 'parent', 'campaign'] as const) {
     if (o[k] === undefined) continue
     const v = typeof o[k] === 'string' ? (o[k] as string).trim() : ''
-    if (!v) return no(400, `${k} must be a non-empty sentence`)
-    set[k] = v.slice(0, k === 'done' ? 1000 : 120)
+    if (!v) return no(400, `${k} must be non-empty text`)
+    set[k] = v.slice(0, k === 'done' ? 1000 : k === 'goal' ? 120 : 300)
   }
-  if (!Object.keys(set).length) return no(400, 'amend_ticket needs an amendment with at least one of repo, files, done, goal')
+  if (!Object.keys(set).length) return no(400, 'amend_ticket needs an amendment with at least one of repo, files, done, goal, parent, campaign')
   return { ok: true, set }
 }
 
-export async function amendTicket(db: Db, id: string, amendment: unknown, by: string, reason = '', now = new Date()) {
+function authorityOf(a: unknown): Authority | null {
+  const o = (a && typeof a === 'object' ? a : {}) as Record<string, unknown>
+  const ruling = typeof o.ruling === 'string' ? o.ruling.trim().slice(0, 4000) : '', source = typeof o.source === 'string' ? o.source.trim().slice(0, 300) : ''
+  return ruling && source ? { ruling, source } : null
+}
+
+export async function amendTicket(db: Db, id: string, amendment: unknown, by: string, reason = '', now = new Date(), opts: AmendOptions = {}) {
   const v = validateAmendment(amendment)
   if (!v.ok) return v
   const t = await db.workTicket.findUnique({ where: { id } })
@@ -80,18 +101,40 @@ export async function amendTicket(db: Db, id: string, amendment: unknown, by: st
   const current = contractOf(basis, t.brief)
   const stored = cleanContract(basis.contract)
   const changed: AmendmentEntry['changed'] = {}
-  for (const k of AMENDABLE) {
+  for (const k of CONTRACT_FIELDS) {
     if (v.set[k] === undefined) continue
     if (!same(current[k], v.set[k])) changed[k] = { from: current[k] ?? null, to: v.set[k] }
   }
-  const keys = Object.keys(changed) as ContractField[]
+  const owners = opts.owners ?? goalOwners()
+  const authority = authorityOf(opts.authority)
+  let needs: string | null = null
+  if (changed.goal) {
+    const next = await checkGoal(db, v.set.goal!, owners)
+    if (next.status !== 'resolved') {
+      const remedy = await goalOptions(db, `${t.title} ${t.brief} ${current.done ?? ''}`, owners)
+      return { ...no(422, goalRefusal(next, remedy)), remedy }
+    }
+    if (current.goal && (await checkGoal(db, current.goal, owners)).status === 'resolved') needs = `replacing goal ${current.goal}, which still resolves,`
+  }
+  const bind: Partial<Record<(typeof ANCESTORS)[number], string>> = {}
+  for (const k of ANCESTORS) {
+    if (v.set[k] === undefined) continue
+    const a = await checkAncestor(db, id, k, v.set[k]!)
+    if (!a.ok) return no(422, a.error)
+    if (same(basis[k], a.node)) continue
+    bind[k] = a.node
+    changed[k] = { from: basis[k] ?? null, to: a.node }
+    needs ??= `binding a ${k}`
+  }
+  if (needs && !authority) return no(403, `${needs} needs authority: { ruling, source }, the person's words quoted exactly and where they said them. Nothing was written.`)
+  const keys = Object.keys(changed) as AmendField[]
   let wrote = false
   if (keys.length) {
     const contract: TicketContract = { ...stored }
-    for (const k of keys) (contract as Record<string, unknown>)[k] = v.set[k]
+    for (const k of keys) if ((CONTRACT_FIELDS as readonly string[]).includes(k)) (contract as Record<string, unknown>)[k] = v.set[k]
     const history = Array.isArray(basis.amendments) ? (basis.amendments as AmendmentEntry[]) : []
-    const entry: AmendmentEntry = { at: now.toISOString(), by: by.slice(0, 120) || 'unknown', ...(reason ? { reason: reason.slice(0, 1000) } : {}), changed }
-    const next = { ...basis, contract, amendments: [...history, entry].slice(-MAX_AMENDMENTS) }
+    const entry: AmendmentEntry = { at: now.toISOString(), by: by.slice(0, 120) || 'unknown', ...(opts.postedAs ? { postedAs: opts.postedAs } : {}), ...(needs && authority ? { authority } : {}), ...(reason ? { reason: reason.slice(0, 1000) } : {}), changed }
+    const next = { ...basis, ...bind, contract, amendments: [...history, entry].slice(-MAX_AMENDMENTS) }
     // Guarded by state in the write itself, so a claim that lands between the read and here is not overwritten.
     const r = await db.workTicket.updateMany({ where: { id, state: { in: [...AMENDABLE_STATES] } }, data: { basis: next as object } })
     if (!r.count) return no(409, 'The ticket changed state while it was being amended; read it again and retry.')
@@ -102,5 +145,10 @@ export async function amendTicket(db: Db, id: string, amendment: unknown, by: st
   if (wrote) await writeTicketEdges(db, back)
   const contract = contractOf(back.basis, back.brief)
   const amendments = ((back.basis as Record<string, unknown> | null)?.amendments ?? []) as AmendmentEntry[]
-  return { ok: true as const, changed: wrote, fields: keys, ticket: back, contract, lacks: contractGaps(contract), line: contractLine(contract), amendments }
+  // What a claim would read now, from the store. The write has landed, so a failed read is named and never thrown.
+  let alignment: Pick<ContextSnapshot, 'collective' | 'personal'> | null = null
+  if (keys.some(k => k === 'goal' || k === 'parent' || k === 'campaign')) {
+    try { const { collective, personal } = await loadContext(db, back, { asOf: now.toISOString(), owners }); alignment = { collective, personal } } catch { /* the amendment stands */ }
+  }
+  return { ok: true as const, changed: wrote, alignment, fields: keys, ticket: back, contract, lacks: contractGaps(contract), line: contractLine(contract), amendments }
 }
