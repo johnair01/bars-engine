@@ -270,15 +270,17 @@ terms:
 - id: milestone
   term: milestone
   state: candidate
-  basis: recorded
-  whose: Wendell, 2026-12-22, and the campaign records
-  source: records/campaign-definition-author-ruling-001; records/recursive-quest-ledger-001-contract
-  plain: What a quest attempts to complete, on the way to the campaign's creation.
+  basis: ruled
+  whose: Wendell, 2026-12-22
+  source: records/campaign-definition-author-ruling-001; records/campaign-to-milestones-wake-up-001
+  quote: Yes this makes senses quest is more accurately an attempt at a milestones.
+  plain: What a quest attempts. It is not itself a quest, so a quest can fail and leave its milestone open.
   register: [council, product]
   keys: {db: [CampaignMilestone], python: [contracts.Milestone]}
   conflicts:
-  - {where: records/recursive-quest-ledger-001-contract, says: 'every milestone is also a quest (2026-12-12), where on 2026-12-22 a quest is an attempt to complete a milestone'}
-  needs: Is a milestone still also a quest, or only what quests attempt?
+  - {where: records/recursive-quest-ledger-001-contract, says: 'every milestone is also a quest (2026-12-12), which his 2026-12-22 answer replaces'}
+  - {where: .specify/specs/campaign-lifecycle/spec.md, says: 'decompose the vision into milestone steps, without saying how'}
+  needs: How a campaign's creation is turned into milestones. Wendell, 2026-12-22, "Turning campaigns into milestones is still a hole in the ontology". A method is proposed in records/campaign-to-milestones-wake-up-001.
 - id: source_work
   term: source
   state: candidate
