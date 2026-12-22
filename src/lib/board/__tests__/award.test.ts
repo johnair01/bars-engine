@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agentHolder, agentOfSource, awardTarget, awardVector, buildAward } from '../award'
+import { agentHolder, agentOfSource, awardTarget, awardVector, buildAward, feelingOf, priorSettlement, type AwardInput } from '../award'
 import { chargeOf, isBar, vibeulonsOf } from '../charge'
 import { recordErrors } from '../records'
 
@@ -101,5 +101,82 @@ describe('award_vibeulon: one felt shift on one piece of work', () => {
     expect(agentOfSource('board')).toBeNull()
     expect(agentOfSource(null)).toBeNull()
     expect(agentHolder('  Claude Team ')).toBe('agent:claude-team')
+  })
+})
+
+/** Wendell, 2026-12-21: "The charge given IS the collapsing of the before and after". */
+describe('a charge given as one number settles once for its event and feeling', () => {
+  const EVENT = 'record:some-ruling-001'
+  const make = (over: Partial<AwardInput> = {}) => {
+    const r = buildAward({ target: EVENT, event: EVENT, emotion: 'triumph', delta: 3, reporter: ME, at: AT, ...over })
+    if (!r.ok) throw new Error(r.errors.join('; '))
+    return r.award
+  }
+  const errorsOf = (over: Partial<AwardInput>) => {
+    const r = buildAward({ target: EVENT, reporter: ME, at: AT, ...over })
+    return r.ok ? '' : r.errors.join(' ')
+  }
+  const stored = (a: { docId: string; data: Record<string, unknown> }) => ({ docId: a.docId, data: a.data })
+
+  it('settles +3 Triumph and +3 Poignance as said, and invents no before or after', () => {
+    const t = make(), p = make({ emotion: 'Poignance' })
+    expect(t.charge.shift).toEqual({ delta: { satisfaction: 3 } })
+    expect(t.charge).toMatchObject({ emotion: 'Triumph', event: EVENT, vector: 'anger:neutral->anger:satisfied' })
+    expect(p.charge).toMatchObject({ emotion: 'Poignance', vector: 'sadness:neutral->sadness:satisfied' })
+    expect(t.charge.basis).toMatch(/No before or after/)
+    expect(t.data.body).toContain('+3 Triumph')
+    expect([t.mints, p.mints]).toEqual([true, true])
+    expect(t.vibeulon?.vested).toBe(false)
+    expect(t.docId).not.toBe(p.docId)
+    expect(recordErrors(t.data)).toEqual([])
+  })
+
+  it('is the same settlement as the paired readings that make the same change, on any day', () => {
+    const d = make()
+    for (const pair of [[0, 3], [4, 7], [-1, 2]]) {
+      const q = make({ delta: undefined, satisfaction: pair, at: '2026-12-20T00:00:00.000Z' })
+      expect(q.docId).toBe(d.docId)
+      expect(q.mints).toBe(d.mints)
+      expect(priorSettlement(q, [stored(d)])).toMatchObject({ state: 'settled', docId: d.docId })
+    }
+  })
+
+  it('refuses readings that disagree with the stated change', () => {
+    expect(errorsOf({ event: EVENT, emotion: 'triumph', delta: 3, satisfaction: [4, 6] })).toMatch(/ask the person which one stands/)
+  })
+
+  it('calls a second, different amount for the same event and feeling a conflict', () => {
+    expect(priorSettlement(make({ delta: 2 }), [stored(make())])).toMatchObject({ state: 'conflict' })
+    expect(priorSettlement(make({ emotion: 'Bliss' }), [stored(make())])).toEqual({ state: 'none' })
+  })
+
+  it('sees a charge that settled before awards named their event, and a vibeulon the event record already lists', () => {
+    const old = buildAward({ target: EVENT, satisfaction: [4, 7], channel: 'anger', reporter: ME, at: '2026-12-10T00:00:00.000Z' })
+    if (!old.ok) throw new Error('old award')
+    expect(priorSettlement(make(), [stored(old.award)])).toMatchObject({ state: 'settled', docId: old.award.docId })
+    const listed = { docId: 'some-ruling-001', data: { provenance: { vibeulons: [{ id: 'v1', emotion: 'Triumph' }] } } }
+    expect(priorSettlement(make(), [listed])).toMatchObject({ state: 'settled', docId: 'some-ruling-001' })
+    expect(priorSettlement(make({ emotion: 'Poignance' }), [listed])).toEqual({ state: 'none' })
+  })
+
+  it('names what a bare number is missing, and does not guess', () => {
+    expect(errorsOf({ delta: 3, event: EVENT })).toMatch(/names its emotion/)
+    expect(errorsOf({ delta: 3, emotion: 'triumph' })).toMatch(/names its event/)
+    expect(errorsOf({ delta: '3', emotion: 'triumph', event: EVENT })).toMatch(/one number/)
+    expect(errorsOf({ delta: 3, emotion: 'smug', event: EVENT })).toMatch(/ten feelings/)
+  })
+
+  it('keeps the minting rule for either sign and refuses an agent', () => {
+    expect(make({ emotion: 'despair', delta: -3 }).mints).toBe(true)
+    expect(make({ emotion: 'despair', delta: -2 }).mints).toBe(false)
+    expect(make({ emotion: 'despair', delta: 3 }).mints).toBe(false)
+    expect(make({ delta: -3 }).mints).toBe(false)
+    expect(errorsOf({ event: EVENT, emotion: 'triumph', delta: 3, reporter: { kind: 'agent', id: 'thread' } })).toMatch(/no soma/)
+  })
+
+  it('reads the ten feelings', () => {
+    expect(feelingOf('Poignance')).toMatchObject({ channel: 'sadness', side: 'satisfaction' })
+    expect(feelingOf('Despair')).toMatchObject({ channel: 'sadness', side: 'dissatisfaction' })
+    expect(feelingOf('')).toBeNull()
   })
 })

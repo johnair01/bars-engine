@@ -58,7 +58,7 @@ import { gateRow, type GateStore } from '@/lib/board/row-gate'
 import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours, writeEdges } from '@/lib/board/edges-db'
 import { liveBuiltBy } from '@/lib/board/edges'
 import { chargeDryRun, chargeOfNode, lookRecordDryRun } from '@/lib/board/charge-db'
-import { agentOfSource, buildAward } from '@/lib/board/award'
+import { agentOfSource, buildAward, priorSettlement } from '@/lib/board/award'
 import { COLORLESS_ORIGIN_SOURCE } from '@/lib/economy/colorless'
 import { boardOwnerId } from '@/lib/board/owner'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
@@ -162,6 +162,27 @@ import {
   unsealedPass,
 } from './council-route-core-a'
 
+/** Whether a record, row or ticket an award names is in the store; null for a kind the store cannot look up. */
+async function awardNodeFound(node: string): Promise<boolean | null> {
+  const type = node.slice(0, node.indexOf(':')), id = node.slice(type.length + 1)
+  if (type === 'ticket') return !!(await db.workTicket.findUnique({ where: { id }, select: { id: true } }))
+  if (type !== 'record' && type !== 'row') return null
+  return !!(await db.boardDocHead.findFirst({ where: { board: 'council', collection: type === 'record' ? 'records' : 'rows', docId: id }, select: { docId: true } }))
+}
+
+/** The stored records that could already hold a charge: the award at its own id, the event's record, and awards citing the work. */
+async function settlementDocs(docId: string, target: string, event: string | null) {
+  const ids = new Set([docId])
+  if (event) {
+    if (event.startsWith('record:')) ids.add(event.slice('record:'.length))
+    const cites = await db.boardEdge.findMany({ where: { board: 'council', toNode: { in: [target, event] }, kind: 'cites', retiredAt: null,
+      fromNode: { startsWith: 'record:award-' } }, select: { fromNode: true } })
+    for (const e of cites) ids.add(e.fromNode.slice('record:'.length))
+  }
+  const docs = await Promise.all([...ids].map(async id => ({ docId: id, doc: await latestDoc('council', 'records', id) })))
+  return docs.flatMap(({ docId, doc }) => (doc ? [{ docId, data: doc as Record<string, unknown> }] : []))
+}
+
 /**
  * award_vibeulon: one call for a felt shift on a piece of work (src/lib/board/award.ts). Dry unless the board owner's own
  * sign-in asks for a live write: a vibeulon speaks for his economy, so no agent token and no other player writes one.
@@ -175,6 +196,7 @@ export async function awardVibeulonTool(args: Record<string, unknown>, who: Prin
   if (!reporterId) return bad('award_vibeulon needs reporter: the player who felt the shift (no board owner is configured)')
   const input = { target: typeof args.target === 'string' ? args.target : '', dissatisfaction: args.dissatisfaction,
     satisfaction: args.satisfaction, vector: args.vector, channel: args.channel, from: args.from, to: args.to, note: args.note,
+    delta: args.delta, emotion: args.emotion, event: args.event,
     reporter: { kind: 'player' as const, id: reporterId }, at: new Date().toISOString() }
   const first = buildAward(input)
   if (!first.ok) return bad(`award_vibeulon: ${first.errors.join('; ')}`)
@@ -200,13 +222,19 @@ export async function awardVibeulonTool(args: Record<string, unknown>, who: Prin
   const built = agent ? buildAward({ ...input, agent }) : first
   if (!built.ok) return bad(`award_vibeulon: ${built.errors.join('; ')}`)
   const a = built.award
-  const already = !!(await db.boardDocHead.findFirst({ where: { board: 'council', collection: 'records', docId: a.docId }, select: { docId: true } }))
+  const event = a.charge.event ?? null
+  const eventFound = event === null ? null : event === a.target ? targetFound : await awardNodeFound(event)
+  const prior = priorSettlement(a, await settlementDocs(a.docId, a.target, event))
+  if (prior.state === 'conflict') return bad(`award_vibeulon: ${prior.why}`)
+  const already = prior.state === 'settled'
   const answer = { board: 'council', docId: a.docId, target: a.target, targetFound, mints: a.mints, why: a.why, charge: a.charge,
-    vibeulon: a.vibeulon, holder: a.holder, agent, agentFrom, edges: a.edges, already }
+    vibeulon: a.vibeulon, holder: a.holder, agent, agentFrom, edges: a.edges, already,
+    ...(event ? { event, eventFound } : {}), ...(already ? { settledBy: prior.docId } : {}) }
   if (!wantsLive || already) return ok({ ...answer, dry: true,
-    ...(already ? { note: 'This award is already in the store; nothing new to write.' } : {}) })
+    ...(already ? { note: `${prior.why} Nothing new to write.` } : {}) })
   if (!own) return ok({ ...answer, dry: true, refused: 'A live award is the board owner\'s own: only his own sign-in writes one. This is the dry run.' })
   if (targetFound === false) return bad(`award_vibeulon: ${a.target} is not in the store, so the award would cite nothing`)
+  if (eventFound === false) return bad(`award_vibeulon: the event ${event} is not in the store, so the charge has no moment to settle`)
   const source = authorStamp(who, byOf(args))
   const writes: SessionDoc[] = [{ collection: 'records', docId: a.docId, mode: 'set', data: a.data }]
   const result = await sessionWrite(db, writes, false, undefined, undefined, source)
