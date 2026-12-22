@@ -9,8 +9,8 @@ from pydantic import ValidationError
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src" / "lib"))
 from graph.models import (  # noqa: E402
-    AddNodeInput, CrossGraphLink, Edge, Graph, GraphId, LinkState, MoveRefused, QuestNode, RecordNode,
-    NODE_KINDS, add_node_move,
+    AddNodeInput, CrossGraphLink, Edge, Graph, GraphId, LinkState, MoveRefused, NodeReceipt, QuestNode, RecordNode,
+    NODE_KINDS, add_node_move, contribute, node_sha256,
 )
 
 T = datetime(2026, 12, 18, tzinfo=timezone.utc)
@@ -25,10 +25,10 @@ def test_fixture_validates_and_round_trips():
     assert again.model_dump_json() == g.model_dump_json()
 
 
-def test_nine_kinds_discriminate():
-    assert len(NODE_KINDS) == 9
+def test_every_kind_discriminates():
+    assert len(NODE_KINDS) == 12
     for k in NODE_KINDS:
-        extra = {"campaign": "x:campaign:c"} if k == "quest" else {}
+        extra = {"campaign": "x:campaign:c"} if k == "quest" else {"player_id": "p1"} if k == "player" else {}
         g = Graph.model_validate({"id": "x", "nodes": [{"kind": k, "id": f"x:{k}:n1", **extra}]})
         assert g.nodes[0].kind == k
 
@@ -90,3 +90,95 @@ def test_move_is_deterministic_and_checked():
         m.apply(a, inp)  # precondition: no duplicates
     with pytest.raises(ValidationError):
         m.apply(g, {"node": {"kind": "goal", "id": "c:row:g1"}})
+
+
+# --- player graphs and contributions (Wendell, 2026-12-18) ------------------------------
+
+def player_graph(**node_overrides):
+    return Graph.model_validate({"id": "player-p1", "nodes": [
+        {"kind": "player", "id": "player-p1:player:p1", "player_id": "p1", "title": "Player one"},
+        {"kind": "bar", "id": "player-p1:bar:b1", "title": "My private words", "move_type": "wakeUp",
+         **node_overrides},
+        {"kind": "vibeulon", "id": "player-p1:vibeulon:v1"},
+        {"kind": "person", "id": "player-p1:person:p1"},
+    ], "edges": [
+        {"src": "player-p1:vibeulon:v1", "dst": "player-p1:person:p1", "kind": "held_by", "source": "t",
+         "created_at": T.isoformat()},
+    ]})
+
+
+def campaign_graph():
+    return Graph.model_validate({"id": "camp-1", "nodes": [
+        {"kind": "campaign", "id": "camp-1:campaign:c1", "owner": "wendell"},
+        {"kind": "quest", "id": "camp-1:quest:q1", "campaign": "camp-1:campaign:c1"},
+    ]})
+
+
+def test_player_graph_validates_and_is_owned_by_its_player():
+    g = player_graph()
+    assert g.owner is not None and g.owner.kind == "player" and g.owner.owns_graph
+    assert Graph.model_validate_json(g.model_dump_json()) == g
+    assert campaign_graph().owner.kind == "campaign"
+
+
+def test_player_graph_has_one_owner_and_no_campaign():
+    base = player_graph().model_dump(mode="json")
+    two = {**base, "nodes": base["nodes"] + [{"kind": "player", "id": "player-p1:player:p2", "player_id": "p2"}]}
+    with pytest.raises(ValidationError, match="one owner"):
+        Graph.model_validate(two)
+    camp = {**base, "nodes": base["nodes"] + [{"kind": "campaign", "id": "player-p1:campaign:c"}]}
+    with pytest.raises(ValidationError, match="no campaign"):
+        Graph.model_validate(camp)
+
+
+def test_held_by_runs_from_vibeulon_to_person():
+    Edge(src="g:vibeulon:v", dst="g:person:agent:claude", kind="held_by", source="t", created_at=T)
+    with pytest.raises(ValidationError, match="held_by"):
+        Edge(src="g:vibeulon:v", dst="g:quest:q", kind="held_by", source="t", created_at=T)
+
+
+def test_contribute_is_accepted_by_the_player_only_then_the_campaign_completes_it():
+    c = contribute(player_graph(), campaign_graph(),
+                   {"src": "player-p1:bar:b1", "dst": "camp-1:quest:q1", "by": "p1", "at": T})
+    assert c.link.state is LinkState.proposed
+    assert [a.graph for a in c.link.accepted] == ["player-p1"]
+    done = c.link.accept("camp-1", "wendell", T)
+    assert done.state is LinkState.accepted and {a.graph for a in done.accepted} == {"player-p1", "camp-1"}
+    turned_down = c.link.reject("wendell", T)
+    assert turned_down.state is LinkState.rejected
+
+
+def test_a_private_node_leaves_only_as_a_redacted_receipt():
+    g = player_graph()
+    c = contribute(g, campaign_graph(), {"src": "player-p1:bar:b1", "dst": "camp-1:quest:q1", "by": "p1", "at": T})
+    r = c.receipt
+    assert r.redacted and r.node is None and r.kind == "bar"
+    assert r.sha256 == node_sha256(g.node("player-p1:bar:b1"))
+    assert "My private words" not in c.model_dump_json()
+    with pytest.raises(ValidationError):
+        NodeReceipt(id=r.id, kind=r.kind, sha256=r.sha256, redacted=True, node=g.node("player-p1:bar:b1"))
+
+
+def test_a_shared_node_travels_whole_and_must_match_its_hash():
+    g = player_graph()
+    c = contribute(g, campaign_graph(),
+                   {"src": "player-p1:bar:b1", "dst": "camp-1:quest:q1", "by": "p1", "at": T, "share": True})
+    assert not c.receipt.redacted and c.receipt.node.title == "My private words"
+    other = player_graph(title="Different words").node("player-p1:bar:b1")
+    with pytest.raises(ValidationError, match="match"):
+        NodeReceipt(id=c.receipt.id, kind="bar", sha256=c.receipt.sha256, redacted=False, node=other)
+
+
+def test_contribute_refuses_wrong_graphs_and_missing_nodes():
+    p, k = player_graph(), campaign_graph()
+    ok = {"src": "player-p1:bar:b1", "dst": "camp-1:quest:q1", "by": "p1", "at": T}
+    with pytest.raises(MoveRefused, match="not owned by a player"):
+        contribute(k, k, ok)
+    with pytest.raises(MoveRefused, match="one campaign"):
+        contribute(p, p, ok)
+    with pytest.raises(MoveRefused, match="is not a node"):
+        contribute(p, k, {**ok, "src": "player-p1:bar:nope"})
+    with pytest.raises(MoveRefused, match="is not a node"):
+        contribute(p, k, {**ok, "dst": "camp-1:quest:nope"})
+    with pytest.raises(MoveRefused, match="src must be"):
+        contribute(p, k, {**ok, "src": "camp-1:quest:q1"})

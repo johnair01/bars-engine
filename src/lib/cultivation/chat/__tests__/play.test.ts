@@ -42,7 +42,8 @@ describe('the chat-played core loop', () => {
     const done = pick(r, '1')
     expect(done.answer.phase).toBe('refined')
     expect(done.answer.moves).toEqual([])
-    expect(done.answer.text).toContain('This BAR is finished. You said: Yes, something moved toward it. Energy +')
+    expect(done.answer.text).toContain('This BAR is finished. You said: Yes, something moved toward it.')
+    expect(done.answer.text).not.toMatch(/energy|[+-]\d/i)
   })
 
   it('refuses a reply that names no offered move, with the list again, and changes nothing', () => {

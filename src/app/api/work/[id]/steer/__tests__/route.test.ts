@@ -58,6 +58,13 @@ describe('POST /api/work/:id/steer', () => {
     expect((await call({}, { lane: 'hold' })).status).toBe(200)
     expect(m.rows[0].state).toBe('held')
   })
+  it('answers a Hero Block beside a handoff on both doors, none on a hold, and never undoes the steer over it', async () => {
+    const r = await (await call({ authorization: 'Bearer key' }, { lane: 'freebuff' })).json()
+    expect(r.followup).toMatchObject({ practice: 'hero-block-practice-001', parentTicketId: 't1', unresolved: expect.any(Array) })
+    const back = await mcpPayload(await mcpCall('steer_ticket', { id: 't1', lane: 'claude' }))
+    expect(back.data.followup).toMatchObject({ practice: 'hero-block-practice-001', parentTicketId: 't1' })
+    expect((await (await call({ authorization: 'Bearer key' }, { lane: 'hold' })).json()).followup).toBeUndefined()
+  })
   it('steers to calrunian as its only lane', async () => {
     m.rows[0].lanes = ['claude', 'freebuff']
     expect((await call({ authorization: 'Bearer key' }, { lane: 'calrunian' })).status).toBe(200)

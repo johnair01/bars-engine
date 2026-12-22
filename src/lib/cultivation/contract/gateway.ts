@@ -33,7 +33,7 @@ export function listApplicableMoves(args: Record<string, unknown>): object | { e
     contractVersion: CONTRACT.version,
     moves,
     unreached: unreachedSatisfactions({ current, desired }),
-    note: 'energyDelta is energy, never a vibeulon count; v0.1 mints nothing.',
+    note: 'A move carries no charge, energy, price or reward number: those stay unknown until a player reports them. `steps` is the move table\'s state step, never a claimed shift. This contract mints nothing.',
   }
 }
 

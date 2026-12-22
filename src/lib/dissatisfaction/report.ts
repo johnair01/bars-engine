@@ -7,7 +7,7 @@
  * `mintsVibeulon` stays false with no confirmed shift, a report carries no numeric value, and unknown stays unknown.
  */
 import { createHash } from 'node:crypto'
-import { chargeErrors, mintsVibeulon, type Charge } from '@/lib/board/charge'
+import { chargeErrors, mintsVibeulon, shiftChange, type Charge } from '@/lib/board/charge'
 
 export const BAR_TYPE = 'dissatisfaction_report'
 /** The capture channels (src/actions/charge-capture.ts). A dissatisfaction names one; none is inferred. */
@@ -127,7 +127,7 @@ export interface GridEntry {
 }
 
 /** A shift confirmed later and recorded on the charge: dissatisfaction fell. Until then the report is open. */
-export const stateOf = (c: Charge): GridState => (c.shift?.dissatisfaction ? 'resolved' : 'open')
+export const stateOf = (c: Charge): GridState => (shiftChange(c).dissatisfaction !== null ? 'resolved' : 'open')
 
 /**
  * The grid's view of a stored report: identity and charge state, never the author's wording. Null when the BAR is private and

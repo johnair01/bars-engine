@@ -153,7 +153,7 @@ export async function steerTicket(db: Db, id: string, to: string, by: string, no
   if (to !== 'hold' && dry.has(to))
     return refuse(409, ticketBoundary(t, { now, dry, targetLane: to }),
       `The ${to} lane's lamp is out, so the ticket would wait there with nothing said. Steer it to a lit lane, or hold it.`)
-  const steered = { ...((t.basis ?? {}) as object), steered: { to, by, at: now.toISOString(), from: t.lane },
+  const steered = { ...((t.basis ?? {}) as object), steered: { to, by, at: now.toISOString(), from: t.lane, fromState: t.state },
     ...(isImageLane(to) && needsImage(t.title, t.brief, t.basis) ? { needs: [NEEDS_IMAGE] } : {}) }
   // Lifting an auto-held ticket into a lane is the authorized recovery the hold told the caller to use. Reset the retry
   // count only on this move, and keep the prior hold, attempts and fence in basis.recoveries so nothing is silent.
