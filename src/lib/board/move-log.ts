@@ -28,6 +28,8 @@ export interface MoveLogInput {
   bar?: unknown
   /** The move record checkMove accepted (NPG-15): stored on the log so the ticket's ledger can be read back. */
   record?: MoveRecord
+  /** The EA d20 receipt records this Open Up's server rolls came from (ea-roll.ts). The move record cites them. */
+  receipts?: string[]
   at: string
 }
 
@@ -58,8 +60,10 @@ export function buildMoveLog(input: MoveLogInput):
     pa ? 'A felt shift is waiting for the board owner to award (provenance.pendingAward).' : ''].join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n'
   const data: Record<string, unknown> = {
     kind: 'bar', path: `board/moves/${docId}.md`, title: `${LABEL[move]}: ticket ${ticket}`, body,
-    links: [{ to: `ticket:${ticket}`, kind: 'cites' }, ...(bar ? [{ to: `bar:${bar}`, kind: 'cites' }] : [])],
+    links: [{ to: `ticket:${ticket}`, kind: 'cites' }, ...(bar ? [{ to: `bar:${bar}`, kind: 'cites' }] : []),
+      ...(input.receipts ?? []).map(id => ({ to: `record:${id}`, kind: 'cites' }))],
     provenance: { source: 'log_move', agent, move, ticket, at: input.at, ...(bar ? { bar } : {}), ...(pa ? { pendingAward: pa } : {}),
+      ...(input.receipts?.length ? { rollReceipts: input.receipts } : {}),
       ...(input.record ? { rules: MOVE_RULES_VERSION, record: input.record } : {}) },
   }
   return { ok: true, docId, data, move, ticket, bar: bar || null }
