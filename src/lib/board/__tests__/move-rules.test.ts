@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { checkMove, framesOf, moveKey, nextMove, parseMoveRecord, type MoveContext, type MoveRecord } from '../move-rules'
+import { projectWorkFrame, readLedgerWitnesses, type LedgerWitness } from '../move-log'
 import { chargesFromRolls, type RolledFace } from '../charges-from-rolls'
 import { MOVE_SCHEMAS } from '../../../../scripts/export-move-schemas'
 
@@ -107,4 +108,40 @@ describe('the published move schemas', () => {
       expect(committed, `${file} differs from a fresh export: run npx tsx scripts/export-move-schemas.ts`).toEqual(schema())
     }
   })
+})
+
+describe('receipt witness / work-frame-cleanup-001', () => {
+  const ticket = 'cmxq8fi9q06efkv9nb8r4hgtf'
+  const receiptId = '6529fce0-8f3b-4e76-9ede-0dd8bc9fafc6'
+  const fixture = () => {
+    const receipt = { id: receiptId, ticketId: ticket, claimId: 'fixture-claim', sessionId: 'fixture-session', moveId: 'fixture-move', kind: 'move', tool: 'work_advance', evidence: { next: 'openUp' } as Record<string, unknown> }
+    const native = { id: 'fixture-move', ticketId: ticket, claimId: 'fixture-claim', move: 'wakeUp', status: 'done', evidence: {} as Record<string, unknown> }
+    const claim = { id: 'fixture-claim', ticketId: ticket, sessionId: 'fixture-session' }
+    const ledger: LedgerWitness[] = [{docId:'doc',saveId:'save',record:{move:'wakeUp',frame:'root',cites:[ticket]}}]
+    const binding = {version:1,policy:'practice',intent:'same-move',ticket,frame:'root',docId:'doc',saveId:'save'}
+    const bind = () => { receipt.evidence.practiceWitness = {...binding}; native.evidence.practiceWitness = {...binding} }
+    return {receipt,native,claim,ledger,bind,binding}
+  }
+  it('actual observed root/legacy discrepancy, reproduced without adding unknown provenance', async () => {
+    const f=fixture()
+    const data = {provenance:{source:'log_move',ticket,move:'openUp'}}
+    const heads = [1,2].map(i=>({docId:'move-'+ticket+'-legacy-'+i,saveId:'legacy'+i}))
+    const db = {boardDocHead:{findMany:async()=>heads},boardSave:{findMany:async()=>heads.map(h=>({id:h.saveId,data}))}}
+    const ledger=await readLedgerWitnesses(db,ticket)
+    expect(nextMove(ledger.map(w=>w.record),'root')).toMatchObject({next:'wakeUp',needs:['cites','cites includes "frame:legacy" (the composted moves)']})
+    const before=JSON.stringify({f,ledger})
+    const first=projectWorkFrame(ticket,'root',ledger,f.receipt,f.native,f.claim)
+    expect(first).toMatchObject({status:'unbound',reason:'missing_practice_witness',receiptId,completedMove:'wakeUp',nativeNextAtReceipt:'openUp',authority:'none'})
+    expect(projectWorkFrame(ticket,'root',ledger,f.receipt,f.native,f.claim)).toEqual(first)
+    expect(JSON.stringify({f,ledger})).toEqual(before)
+  })
+  it('positive exact binding is a witness only',()=>{const f=fixture(); f.bind(); expect(projectWorkFrame(ticket,'root',f.ledger,f.receipt,f.native,f.claim)).toMatchObject({status:'matched',authority:'none'});expect(nextMove(f.ledger.map(w=>w.record),'root').next).toBe('openUp')})
+  it('receipt without a matching claim is contradictory',()=>{const f=fixture();expect(projectWorkFrame(ticket,'root',f.ledger,f.receipt,f.native,null)).toMatchObject({status:'contradictory',nativeNextAtReceipt:null})})
+  it('foreign claim cannot authorize',()=>{const f=fixture();f.claim.ticketId='other';expect(projectWorkFrame(ticket,'root',f.ledger,f.receipt,f.native,f.claim)).toMatchObject({status:'contradictory',nativeNextAtReceipt:null,authority:'none'})})
+  it('missing accepted save remains unbound',()=>{const f=fixture();f.bind();expect(projectWorkFrame(ticket,'root',[],f.receipt,f.native,f.claim)).toMatchObject({status:'unbound',reason:'practice_save_not_found'})})
+  it('stale practice save is contradictory',()=>{const f=fixture();f.bind();f.ledger[0].saveId='new';expect(projectWorkFrame(ticket,'root',f.ledger,f.receipt,f.native,f.claim)).toMatchObject({status:'contradictory',reason:'practice_save_mismatch'})})
+  it('inconsistent native binding is contradictory',()=>{const f=fixture();f.bind();f.native.evidence={};expect(projectWorkFrame(ticket,'root',f.ledger,f.receipt,f.native,f.claim)).toMatchObject({status:'contradictory',reason:'native_binding_mismatch'})})
+  it('another frame never inherits a root witness by stage alone',()=>{const f=fixture();f.bind();expect(projectWorkFrame(ticket,'bar:child',f.ledger,f.receipt,f.native,f.claim)).toMatchObject({status:'unbound',reason:'different_practice_frame'})})
+  it('finish without practice binding is historical and does not return practice root',()=>{const f=fixture();f.receipt.kind='finish';f.receipt.tool='work_finish';f.native.move='showUp';expect(projectWorkFrame(ticket,'root',[],f.receipt,f.native,f.claim)).toMatchObject({status:'unbound',completedMove:'showUp',nativeNextAtReceipt:null,authority:'none'});expect(nextMove([],'root').next).toBe('wakeUp')})
+  it('no native receipt still grants no authority',()=>{expect(projectWorkFrame(ticket,'root',[],null,null,null)).toMatchObject({status:'unbound',reason:'no_native_completion',authority:'none'})})
 })

@@ -12,10 +12,14 @@ type Row = Record<string, any>
 const { state, fakeDb } = vi.hoisted(() => {
   const state = {
     saves: [] as Row[], heads: [] as Row[], edges: [] as Row[], bars: [] as Row[], vibulons: [] as Row[],
+    receipts: [] as Row[], nativeMoves: [] as Row[], claims: [] as Row[],
     tickets: new Map<string, Row>(), players: new Map<string, Row>(), seq: 0,
   }
   const now = () => new Date(Date.UTC(2026, 11, 20, 12, 0, state.seq))
   const fakeDb = {
+    workLoopReceipt: { findFirst: async ({ where }: Row) => state.receipts.filter(r => r.ticketId === where.ticketId && where.kind.in.includes(r.kind)).at(-1) ?? null },
+    workLoopMove: { findUnique: async ({ where }: Row) => state.nativeMoves.find(r => r.id === where.id) ?? null },
+    workLoopClaim: { findUnique: async ({ where }: Row) => state.claims.find(r => r.id === where.id) ?? null },
     workTicket: { findUnique: async ({ where }: Row) => state.tickets.get(where.id) ?? null },
     player: { findUnique: async ({ where }: Row) => state.players.get(where.id) ?? null },
     customBar: {
@@ -85,7 +89,7 @@ const SKIPS = { skipped: [{ move: 'cleanUp', reason: 'none' }, { move: 'growUp',
 const moveSaves = () => state.saves.filter(s => s.docId.startsWith(`move-${TICKET}-`))
 
 beforeEach(() => {
-  for (const k of ['saves', 'heads', 'edges', 'bars', 'vibulons'] as const) state[k].length = 0
+  for (const k of ['saves', 'heads', 'edges', 'bars', 'vibulons', 'receipts', 'nativeMoves', 'claims'] as const) state[k].length = 0
   state.seq = 0
   state.tickets.clear()
   state.tickets.set(TICKET, { id: TICKET, title: 'NPG-15', lane: 'claude-team' })
@@ -194,5 +198,47 @@ describe('create_custom_bar with a ticket keeps the move order (packet case 18)'
     const noTicket = await callCustomBarMcpTool('create_custom_bar', bar({ moveType: 'showUp' }), PERSON)
     expect(noTicket!.isError).toBe(false)
     expect(state.bars).toHaveLength(2)
+  })
+})
+
+describe('work-frame-cleanup-001: receipt projection', () => {
+  const specimen = 'cmxq8fi9q06efkv9nb8r4hgtf'
+  const receiptId = '6529fce0-8f3b-4e76-9ede-0dd8bc9fafc6'
+  const seed = (ticket: string, binding?: Row) => {
+    // Reproduction of the observed receipt shape; unobserved internal ids are fixture values.
+    const evidence = { next: 'openUp', ...(binding ? { practiceWitness: binding } : {}) }
+    state.claims.push({ id: 'fixture-claim', ticketId: ticket, sessionId: 'fixture-session' })
+    state.nativeMoves.push({ id: 'fixture-move', claimId: 'fixture-claim', ticketId: ticket, move: 'wakeUp', status: 'done', evidence })
+    state.receipts.push({ id: receiptId, ticketId: ticket, claimId: 'fixture-claim', sessionId: 'fixture-session', moveId: 'fixture-move', kind: 'move', tool: 'work_advance', evidence })
+  }
+  it('projects the historical specimen without advancing root or writing anything', async () => {
+    state.tickets.set(specimen, { id: specimen, lane: 'chatgpt' })
+    for (const n of [1, 2]) {
+      const docId = `move-${specimen}-legacy-${n}`
+      state.saves.push({ id: `legacy-save-${n}`, data: { provenance: { source: 'log_move', ticket: specimen, move: 'openUp' } } })
+      state.heads.push({ docId, saveId: `legacy-save-${n}`, receivedAt: new Date(n) })
+    }
+    seed(specimen)
+    const read = async () => JSON.parse(text((await callLoopMcpTool('next_move', { ticket: specimen }, WHO as never, fakeDb as never))!))
+    const before = JSON.stringify(state)
+    const first = await read()
+    expect(first).toMatchObject({ next: 'wakeUp', frames: [{ frame: 'legacy', status: 'composted', moves: ['openUp', 'openUp'] }],
+      workFrame: { status: 'unbound', reason: 'missing_practice_witness', receiptId, completedMove: 'wakeUp', nativeNextAtReceipt: 'openUp', authority: 'none' } })
+    expect(await read()).toEqual(first)
+    expect(JSON.stringify(state)).toEqual(before)
+  })
+  it('matches only an explicit accepted practice save, and never changes the legal practice offer', async () => {
+    await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO)
+    const h = state.heads[0]
+    seed(TICKET, { version: 1, policy: 'practice', intent: 'same-move', ticket: TICKET, frame: 'root', docId: h.docId, saveId: h.saveId })
+    expect(await next()).toMatchObject({ next: 'openUp', workFrame: { status: 'matched', authority: 'none' } })
+    expect(await next('bar:other')).toMatchObject({ workFrame: { status: 'unbound', reason: 'different_practice_frame' } })
+    state.receipts[0].evidence.practiceWitness.saveId = 'stale-save'
+    expect(await next()).toMatchObject({ next: 'openUp', workFrame: { status: 'contradictory', reason: 'practice_save_mismatch' } })
+  })
+  it('refuses a receipt with a foreign claim context without exposing a native next stage', async () => {
+    seed(TICKET)
+    state.claims[0].ticketId = 'other-ticket'
+    expect(await next()).toMatchObject({ next: 'wakeUp', workFrame: { status: 'contradictory', reason: 'native_receipt_context', completedMove: null, nativeNextAtReceipt: null, authority: 'none' } })
   })
 })

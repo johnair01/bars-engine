@@ -111,7 +111,9 @@ export async function withParentFrame(
   return { ...record, parentFrame: candidate && ledger.some(r => frameOf(r) === candidate) ? candidate : ROOT_FRAME }
 }
 
-export async function readLedger(db: LedgerDb, ticket: string): Promise<MoveRecord[]> {
+export type LedgerWitness = { docId: string; saveId: string; record: MoveRecord }
+
+export async function readLedgerWitnesses(db: LedgerDb, ticket: string): Promise<LedgerWitness[]> {
   const heads = await db.boardDocHead.findMany({
     where: { board: 'council', collection: 'records', docId: { startsWith: ledgerPrefix(ticket) } },
     orderBy: { receivedAt: 'asc' }, select: { docId: true, saveId: true }, take: 500,
@@ -122,8 +124,81 @@ export async function readLedger(db: LedgerDb, ticket: string): Promise<MoveReco
   // The prefix also matches a ticket whose id begins `<ticket>-`; a record counts only when it names this ticket.
   const own = ledgerPrefix(ticket).slice('move-'.length, -1)
   const ticketOf = (d: unknown) => String((d as { provenance?: { ticket?: unknown } } | null)?.provenance?.ticket ?? '').replace(/^ticket:/, '').toLowerCase()
-  return heads.map(h => byId.get(h.saveId)).filter(d => ticketOf(d) === own)
-    .map(ledgerEntry).filter((r): r is MoveRecord => !!r)
+  return heads.flatMap(h => {
+    const data = byId.get(h.saveId)
+    const record = ticketOf(data) === own ? ledgerEntry(data) : null
+    return record ? [{ ...h, record }] : []
+  })
+}
+
+
+export async function readLedger(db: LedgerDb, ticket: string): Promise<MoveRecord[]> {
+  return (await readLedgerWitnesses(db, ticket)).map(w => w.record)
+}
+
+/** A historical receipt is a witness, not a claim, a legal offer, or a practice record. */
+type ReceiptWitness = { id: string; ticketId: string; claimId: string; sessionId: string; moveId: string | null; kind: string; tool: string; evidence: unknown }
+type NativeMoveWitness = { id: string; ticketId: string; claimId: string; move: string; status: string; evidence: unknown }
+type ClaimWitness = { id: string; ticketId: string; sessionId: string }
+type WorkFrameStatus = 'matched' | 'unbound' | 'contradictory'
+export type WorkFrameProjection = {
+  source: 'workLoopReceipt'; policy: 'fenced'; practicePolicy: 'practice'; frame: string
+  status: WorkFrameStatus; reason: string; remediation: string; authority: 'none'
+  receiptId: string | null; moveId: string | null; completedMove: Move | null; nativeNextAtReceipt: Move | null
+}
+const objectOf = (v: unknown): Record<string, unknown> | null =>
+  v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null
+
+/**
+ * Explicit receipt evidence practiceWitness v1 names an already accepted, immutable practice save.
+ * Merely sharing a ticket, move name, or prose is never a binding. This is a read-only consistency
+ * check, not acceptance of a new practice record; the existing practice resolver remains authoritative.
+ */
+export function projectWorkFrame(
+  ticket: string, frame: string, ledger: LedgerWitness[],
+  receipt: ReceiptWitness | null, native: NativeMoveWitness | null, claim: ClaimWitness | null,
+): WorkFrameProjection {
+  const evidence = objectOf(receipt?.evidence)
+  const completedMove = native ? moveKey(native.move) : null
+  const base = {
+    source: 'workLoopReceipt' as const, policy: 'fenced' as const, practicePolicy: 'practice' as const, frame,
+    authority: 'none' as const, receiptId: receipt?.id ?? null, moveId: receipt?.moveId ?? null,
+    completedMove: null, nativeNextAtReceipt: null,
+  }
+  const result = (status: WorkFrameStatus, reason: string, remediation: string, verified = false): WorkFrameProjection =>
+    ({ ...base, status, reason, remediation, ...(verified ? {
+      completedMove, nativeNextAtReceipt: receipt?.kind === 'move' ? moveKey(evidence?.next) : null,
+    } : {}) })
+  if (!receipt) return result('unbound', 'no_native_completion', 'Use the practice offer or a separately authorized work claim.')
+  if (!native || !claim || receipt.ticketId !== ticket || native.ticketId !== ticket ||
+      claim.ticketId !== ticket || claim.id !== receipt.claimId || claim.sessionId !== receipt.sessionId ||
+      native.id !== receipt.moveId || native.claimId !== receipt.claimId || native.status !== 'done' || !completedMove ||
+      !((receipt.kind === 'move' && receipt.tool === 'work_advance' && completedMove !== 'showUp' && moveKey(evidence?.next)) ||
+        (receipt.kind === 'finish' && receipt.tool === 'work_finish' && completedMove === 'showUp'))) {
+    return result('contradictory', 'native_receipt_context', 'Inspect the authoritative receipt, claim and move; do not replay or advance.')
+  }
+  const binding = objectOf(evidence?.practiceWitness)
+  if (!binding) return result('unbound', 'missing_practice_witness', 'Recover explicit practice frame/intent and accepted save provenance; do not repeat the native act or synthesize practice evidence.', true)
+  if (binding.version !== 1 || binding.policy !== 'practice' || binding.intent !== 'same-move' ||
+      binding.ticket !== ticket || typeof binding.frame !== 'string' ||
+      typeof binding.docId !== 'string' || typeof binding.saveId !== 'string') {
+    return result('contradictory', 'invalid_practice_witness', 'Inspect the claimed practice binding; do not import it.', true)
+  }
+  // Advance writes the same caller evidence into the move and receipt. Finish need not carry it:
+  // work_finish's existing evidence contract is unchanged and no binding is inferred for it.
+  const moveBinding = objectOf(objectOf(native.evidence)?.practiceWitness)
+  if (receipt.kind !== 'move' || !moveBinding ||
+      ['version', 'policy', 'intent', 'ticket', 'frame', 'docId', 'saveId'].some(k => moveBinding[k] !== binding[k])) {
+    return result('contradictory', 'native_binding_mismatch', 'Recover matching authoritative evidence; do not import it.', true)
+  }
+  const witness = ledger.find(w => w.docId === binding.docId)
+  if (!witness) return result('unbound', 'practice_save_not_found', 'Recover the accepted practice save without fabricating it.', true)
+  if (witness.saveId !== binding.saveId || frameOf(witness.record) !== binding.frame ||
+      witness.record.legacy || witness.record.move !== completedMove || binding.frame === LEGACY_FRAME) {
+    return result('contradictory', 'practice_save_mismatch', 'Inspect stale or conflicting practice provenance; leave both histories intact.', true)
+  }
+  if (binding.frame !== frame) return result('unbound', 'different_practice_frame', 'Read the bound frame separately; this frame has its own legal continuation.', true)
+  return result('matched', 'same_explicit_witness', 'Inherit the existing witness; follow the practice offer, not a new execution or award.', true)
 }
 
 /**
