@@ -68,18 +68,19 @@ terms:
 - id: campaign
   term: campaign
   state: candidate
-  basis: undefined
-  whose: nobody yet
-  source: records/calrunia-ui-campaign-001, records/art-of-abundant-living-raise-awareness-campaign-003, prisma CampaignStatus
-  plain: No source says what a campaign is or what ends one. The record says it holds adventures, which hold quests, and that it has a graph.
+  basis: recorded
+  whose: the world grammar, approved by Wendell at look world-grammar-02, 2026-10-29
+  source: ontology/v0.1/source/world-grammar.md, Scales and lenses (six-faces-council)
+  plain: The pursuit of one creation, the answer to "What do you want to create?". It ends when that creation is claimed, released or composted.
   register: [council, product, book]
   keys: {ontology: [CampaignInstance], db: [Campaign, CampaignStatus], python: [CampaignNode], mcp: [campaignRef]}
   conflicts:
-  - {where: records/mtgoa-whole-book-rulings-001 (PDF 337), says: a longer practice that is shared}
-  - {where: records/art-of-abundant-living-raise-awareness-campaign-003, says: 'scope personal, with dates and numeric milestones'}
-  - {where: records/calrunia-ui-campaign-001, says: 'a body of work with no domain, dates or numeric targets'}
+  - {where: docs/architecture/campaign-ontology-glossary.md, says: an initiative inside an instance; names no ending}
+  - {where: .specify/specs/campaign-lifecycle/spec.md, says: 'completes when all milestones are met and Kotter stage 8 is reached, or is composted when its deadline passes'}
+  - {where: records/mtgoa-whole-book-rulings-001 (PDF 337), says: 'a longer practice that is shared, 21 days with a partner'}
+  - {where: records/art-of-abundant-living-raise-awareness-campaign-003, says: 'dates end 2027-01-13 but one milestone is due 2027-03-15, and no single creation is named'}
   - {where: prisma CampaignStatus, says: a campaign can be abandoned or archived and has no completed value}
-  needs: What a campaign is, and what completes it.
+  needs: Wendell's ruling that this is the standard definition. Also what tells us a creation is claimed, and whether released differs from composted.
 - id: bar
   term: BAR
   state: candidate
