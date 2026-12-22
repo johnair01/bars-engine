@@ -10,6 +10,10 @@ Milestones come from two places. From the creation: what has to be true before i
 also wants "a set of truths that this can connect to", reached by asking the same question of "the counterfactual of the
 beliefs" (Wendell, 2026-12-22, records/milestones-from-truths-001). From play: "One adventure can serve multiple milestones", "Baseball rules
 apply for repeated hits. 3 strikes and a blocker exists and blockers are emergent milestones" (Wendell, 2026-12-22).
+
+Each truth is asked both ways ("Let's ask both about the truth"), "milestones should all have AQAL applied as part of
+their maturity", and "What where when gives milestones an address" (Wendell, 2026-12-22,
+records/milestones-aqal-address-001). `Milestone.owes` lists what is still to fill in; a new milestone may owe all of it.
 """
 from __future__ import annotations
 
@@ -35,6 +39,20 @@ TRUTHS: dict[TruthId, tuple[str, str]] = {
     "ready": ("not_ready", "I'm ready"),
     "capable": ("not_capable", "I'm capable"),
 }
+# The two questions asked of each truth. One finds what earns it, the other what shows it is already so.
+TRUTH_QUESTIONS = {
+    "earns": "What would have to be true for me to be able to say: {truth}?",
+    "shows": "If this is already so, what would be true here: {truth}?",
+}
+Quadrant = Literal["UL", "UR", "LL", "LR"]
+QUADRANTS: dict[Quadrant, str] = {  # world-grammar.md, question 1b
+    "UL": "inside me",
+    "UR": "in my body or what I do",
+    "LL": "between me and other people",
+    "LR": "in a system, money or a structure",
+}
+Altitude = Literal["magenta", "red", "amber", "orange", "green", "teal"]  # council/faces.yaml, six-faces-council
+Environment = Literal["forest", "mountain", "plains", "cave", "lake", "ocean"]  # world-grammar.md, world-grammar-3
 CampaignEnding = Literal["claimed", "released", "composted"]  # world-grammar.md, The four scales
 
 
@@ -52,6 +70,37 @@ class Creation(BaseModel):
     finish_line: str | None = Field(default=None, min_length=1)
 
 
+class Aqal(BaseModel):
+    """One milestone read from the four quadrants. They are views of the same event, so a full reading has all four.
+
+    `quadrant` and `altitude` name its building, "a category of work", and the campaign's creator decides them
+    (records/spec-as-map-commons-anchor-ruling-005 and -007). Lines, states and types stay empty without evidence. The
+    altitude is the type of work, never a person's level.
+    """
+
+    model_config = STRICT
+    views: dict[Quadrant, str] = Field(default_factory=dict)
+    quadrant: Quadrant | None = None
+    altitude: Altitude | None = None
+    lines: tuple[str, ...] = ()
+    states: tuple[str, ...] = ()
+    types: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def _views(self) -> "Aqal":
+        if any(not v.strip() for v in self.views.values()):
+            raise ValueError("a quadrant that has not been read is left out, not left blank")
+        return self
+
+
+class Place(BaseModel):
+    """Where a milestone happens. The environment follows a feeling, so only the player supplies it."""
+
+    model_config = STRICT
+    name: str = Field(min_length=1)
+    environment: Environment | None = None
+
+
 class Milestone(BaseModel):
     """What a quest attempts. A completed quest does not by itself meet its milestone, so `met` cites evidence."""
 
@@ -65,6 +114,19 @@ class Milestone(BaseModel):
     origin: MilestoneOrigin = "creation"
     strikes: tuple[str, ...] = ()  # the attempts that made a blocker
     truths: tuple[TruthId, ...] = ()  # what it answers; never a record of which belief a player holds
+    aqal: Aqal = Field(default_factory=Aqal)
+    where: Place | None = None
+    after: tuple[str, ...] = ()  # milestones that come first: a "when" that needs no date
+
+    def owes(self) -> tuple[str, ...]:
+        """What it still needs to be mature: the four quadrants, its building, and an address (done_when is the what)."""
+        owed = [q for q in QUADRANTS if q not in self.aqal.views]
+        owed += [f for f in ("quadrant", "altitude") if getattr(self.aqal, f) is None]
+        if self.where is None:
+            owed.append("where")
+        if self.deadline is None and not self.after:
+            owed.append("when")
+        return tuple(owed)
 
     @model_validator(mode="after")
     def _source(self) -> "Milestone":
@@ -113,6 +175,8 @@ class Obstacle(BaseModel):
     obstacle_id: str = Field(min_length=1)
     stands: str = Field(min_length=1)
     done_when: str = Field(min_length=1)
+    aqal: Aqal = Field(default_factory=Aqal)  # "Obstacles exist in AQAL. Obstacles have a location."
+    where: Place | None = None
 
 
 class Adventure(BaseModel):
@@ -165,6 +229,17 @@ class Campaign(BaseModel):
         """Milestones due after the campaign's own end date."""
         return tuple(m.milestone_id for m in self.milestones if self.end and m.deadline and m.deadline > self.end)
 
+    def _order(self) -> None:
+        """Every `after` names a milestone here, and no milestone waits on itself, directly or through others."""
+        waits = {m.milestone_id: set(m.after) for m in self.milestones}
+        if unknown := {a for w in waits.values() for a in w} - set(waits):
+            raise ValueError(f"a milestone comes after one the campaign does not have: {', '.join(sorted(unknown))}")
+        while waits:
+            free = {m for m, w in waits.items() if not w & set(waits)}
+            if not free:
+                raise ValueError(f"milestones wait on each other: {', '.join(sorted(waits))}")
+            waits = {m: w for m, w in waits.items() if m not in free}
+
     @model_validator(mode="after")
     def _rules(self) -> "Campaign":
         if self.start and self.end and self.end < self.start:
@@ -180,6 +255,7 @@ class Campaign(BaseModel):
         unknown = {m for a in self.adventures for m in a.milestones} - {m.milestone_id for m in self.milestones}
         if unknown:
             raise ValueError(f"an adventure serves a milestone the campaign does not have: {', '.join(sorted(unknown))}")
+        self._order()
         if (self.ending is None) != (self.ending_evidence is None):
             raise ValueError("an ending and its evidence come together")
         if self.kind == "infinite":
@@ -205,6 +281,7 @@ def with_emergent_milestones(campaign: Campaign, obstacles: Iterable[Obstacle], 
     """The campaign with a milestone added for each obstacle that has three strikes. Running it again adds nothing."""
     struck = strikes_by_obstacle(campaign.campaign_id, attempts)
     have = {m.milestone_id for m in campaign.milestones}
-    new = tuple(Milestone(milestone_id=o.obstacle_id, done_when=o.done_when, origin="blocker", strikes=struck[o.obstacle_id])
+    new = tuple(Milestone(milestone_id=o.obstacle_id, done_when=o.done_when, origin="blocker", strikes=struck[o.obstacle_id],
+                          aqal=o.aqal, where=o.where)
                 for o in obstacles if o.obstacle_id not in have and len(struck.get(o.obstacle_id, ())) >= STRIKES)
     return Campaign.model_validate(campaign.model_dump() | {"milestones": [m.model_dump() for m in campaign.milestones + new]})

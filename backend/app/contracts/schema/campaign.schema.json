@@ -63,6 +63,91 @@
       "title": "Adventure",
       "type": "object"
     },
+    "Aqal": {
+      "additionalProperties": false,
+      "description": "One milestone read from the four quadrants. They are views of the same event, so a full reading has all four.\n\n`quadrant` and `altitude` name its building, \"a category of work\", and the campaign's creator decides them\n(records/spec-as-map-commons-anchor-ruling-005 and -007). Lines, states and types stay empty without evidence. The\naltitude is the type of work, never a person's level.",
+      "properties": {
+        "altitude": {
+          "anyOf": [
+            {
+              "enum": [
+                "magenta",
+                "red",
+                "amber",
+                "orange",
+                "green",
+                "teal"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Altitude"
+        },
+        "lines": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Lines",
+          "type": "array"
+        },
+        "quadrant": {
+          "anyOf": [
+            {
+              "enum": [
+                "UL",
+                "UR",
+                "LL",
+                "LR"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quadrant"
+        },
+        "states": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "States",
+          "type": "array"
+        },
+        "types": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Types",
+          "type": "array"
+        },
+        "views": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "propertyNames": {
+            "enum": [
+              "UL",
+              "UR",
+              "LL",
+              "LR"
+            ]
+          },
+          "title": "Views",
+          "type": "object"
+        }
+      },
+      "title": "Aqal",
+      "type": "object"
+    },
     "Creation": {
       "additionalProperties": false,
       "description": "The external desire: what the campaign makes and, in a finite campaign, what anyone could see once it exists.",
@@ -96,6 +181,17 @@
       "additionalProperties": false,
       "description": "What a quest attempts. A completed quest does not by itself meet its milestone, so `met` cites evidence.",
       "properties": {
+        "after": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "After",
+          "type": "array"
+        },
+        "aqal": {
+          "$ref": "#/$defs/Aqal"
+        },
         "deadline": {
           "anyOf": [
             {
@@ -190,6 +286,17 @@
           },
           "title": "Truths",
           "type": "array"
+        },
+        "where": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Place"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -197,6 +304,42 @@
         "done_when"
       ],
       "title": "Milestone",
+      "type": "object"
+    },
+    "Place": {
+      "additionalProperties": false,
+      "description": "Where a milestone happens. The environment follows a feeling, so only the player supplies it.",
+      "properties": {
+        "environment": {
+          "anyOf": [
+            {
+              "enum": [
+                "forest",
+                "mountain",
+                "plains",
+                "cave",
+                "lake",
+                "ocean"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Environment"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Place",
       "type": "object"
     }
   },

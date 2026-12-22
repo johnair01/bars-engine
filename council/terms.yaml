@@ -280,7 +280,7 @@ terms:
   conflicts:
   - {where: records/recursive-quest-ledger-001-contract, says: 'every milestone is also a quest (2026-12-12), which his 2026-12-22 answer replaces'}
   - {where: .specify/specs/campaign-lifecycle/spec.md, says: 'decompose the vision into milestone steps, without saying how'}
-  needs: Nothing from Wendell on the question itself, which he accepted on 2026-12-22. How a truth is asked is under truth.
+  needs: Nothing from Wendell on the question itself, which he accepted on 2026-12-22. How a truth is asked is under truth, and what a mature milestone carries is under milestone maturity.
 - id: strike
   term: strike
   state: candidate
@@ -327,10 +327,43 @@ terms:
   quote: we need to also create a set of truths that this can connect to
   plain: The opposite of one self-sabotaging belief, such as I'm ready. Asking what would have to be true for it gives milestones.
   register: [council, product]
-  keys: {python: [contracts.TRUTHS, contracts.Milestone.truths]}
+  keys: {python: [contracts.TRUTHS, contracts.TRUTH_QUESTIONS, contracts.Milestone.truths]}
   conflicts:
   - {where: ontology world grammar question 5, says: a truth is what sits inside a feeling}
-  needs: Wendell's word on whether a milestone earns the truth or shows it is already so.
+  needs: Nothing from Wendell. He ruled on 2026-12-22 to ask both what earns a truth and what shows it is already so.
+- id: milestone_maturity
+  term: milestone maturity
+  state: candidate
+  basis: ruled
+  whose: Wendell, 2026-12-22
+  source: records/milestones-aqal-address-001
+  quote: I think milestones should all have AQAL applied as part of their maturity
+  plain: How far a milestone has been filled in. A mature one is read from all four quadrants and has its building and its address.
+  register: [council, product]
+  keys: {python: [contracts.Milestone.owes, contracts.Aqal]}
+  conflicts:
+  - {where: bars-engine src/lib/bar-seed-metabolization, says: maturity is the five steps a BAR goes through from captured to integrated}
+  needs: Nothing from Wendell. A milestone is not a BAR, so the two uses stay apart. That a mature milestone needs all four quadrants is Claude's reading.
+- id: milestone_address
+  term: milestone address
+  state: candidate
+  basis: ruled
+  whose: Wendell, 2026-12-22
+  source: records/milestones-aqal-address-001
+  quote: What where when gives milestones an address
+  plain: What is true once it is met, the place it happens, and when, as a date or as what comes before it.
+  register: [council, product]
+  keys: {python: [contracts.Milestone.done_when, contracts.Place, contracts.Milestone.deadline, contracts.Milestone.after]}
+- id: quadrant
+  term: quadrant
+  state: candidate
+  basis: ruled
+  whose: Wendell, 2026-10-27 and 2026-12-16
+  source: ontology/v0.1/source/world-grammar.md, world-grammar-3 (six-faces-council); records/spec-as-map-commons-anchor-ruling-005
+  quote: Quadrant can be applied to any of the enrichments. / If we were to integrate AQAL a building would be a quadrant
+  plain: One of the four AQAL views, inside me, what I do, between us, and systems. A building is a quadrant at an altitude.
+  register: [council, product, book]
+  keys: {ontology: [AQAL], python: [contracts.Quadrant, contracts.Altitude]}
 - id: source_work
   term: source
   state: candidate
