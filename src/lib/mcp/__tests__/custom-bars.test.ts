@@ -343,6 +343,8 @@ describe('custom-bars MCP tools & strict provenance contract', () => {
     expect(res?.isError).toBe(false)
     const stored = mockState.bars.find((b) => b.id === 'lane-fallback-stamp-test')!
     expect(String(stored.strandMetadata)).toContain('mcp:oauth:test-admin@claude.ai by claude')
+    // No visibility given: a BAR is private. Public is a separate act (Wendell, 2026-12-22).
+    expect(stored.visibility).toBe('private')
   })
 
 
