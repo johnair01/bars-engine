@@ -114,7 +114,9 @@ export async function amendTicket(db: Db, id: string, amendment: unknown, by: st
       const remedy = await goalOptions(db, `${t.title} ${t.brief} ${current.done ?? ''}`, owners)
       return { ...no(422, goalRefusal(next, remedy)), remedy }
     }
-    if (current.goal && (await checkGoal(db, current.goal, owners)).status === 'resolved') needs = `replacing goal ${current.goal}, which still resolves,`
+    const held = current.goal ? await checkGoal(db, current.goal, owners) : null
+    // The same goal under its other id is a respelling, not a replacement.
+    if (held?.status === 'resolved' && held.goal !== next.goal) needs = `replacing goal ${current.goal}, which still resolves,`
   }
   const bind: Partial<Record<(typeof ANCESTORS)[number], string>> = {}
   for (const k of ANCESTORS) {
@@ -134,10 +136,13 @@ export async function amendTicket(db: Db, id: string, amendment: unknown, by: st
     for (const k of keys) if ((CONTRACT_FIELDS as readonly string[]).includes(k)) (contract as Record<string, unknown>)[k] = v.set[k]
     const history = Array.isArray(basis.amendments) ? (basis.amendments as AmendmentEntry[]) : []
     const entry: AmendmentEntry = { at: now.toISOString(), by: by.slice(0, 120) || 'unknown', ...(opts.postedAs ? { postedAs: opts.postedAs } : {}), ...(needs && authority ? { authority } : {}), ...(reason ? { reason: reason.slice(0, 1000) } : {}), changed }
-    const next = { ...basis, ...bind, contract, amendments: [...history, entry].slice(-MAX_AMENDMENTS) }
-    // Guarded by state in the write itself, so a claim that lands between the read and here is not overwritten.
-    const r = await db.workTicket.updateMany({ where: { id, state: { in: [...AMENDABLE_STATES] } }, data: { basis: next as object } })
-    if (!r.count) return no(409, 'The ticket changed state while it was being amended; read it again and retry.')
+    // A breakdown made before bounce.ts had its own key sits under `campaign`; it moves aside rather than being lost.
+    const broken = bind.campaign && basis.campaign && typeof basis.campaign === 'object' ? { breakdown: basis.campaign } : {}
+    const next = { ...basis, ...broken, ...bind, contract, amendments: [...history, entry].slice(-MAX_AMENDMENTS) }
+    // Guarded in the write itself by the state and the version read above, so neither a claim nor another amendment that
+    // lands in between is overwritten, and the authority check holds for the goal that is actually replaced.
+    const r = await db.workTicket.updateMany({ where: { id, state: { in: [...AMENDABLE_STATES] }, updatedAt: t.updatedAt }, data: { basis: next as object } })
+    if (!r.count) return no(409, 'The ticket changed while it was being amended; read it again and retry.')
     wrote = true
   }
   const back = await db.workTicket.findUnique({ where: { id } })

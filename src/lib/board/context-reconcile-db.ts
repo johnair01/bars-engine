@@ -16,6 +16,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { isPrivateDoc } from '@/lib/graph/subgraph'
 import { contractOf } from '@/lib/work/contract'
+import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { isCampaign, MAX_ANCESTRY, type Doc } from './bar-alignment'
 import { nodeId } from './edges'
 import {
@@ -33,7 +34,7 @@ export interface CollectiveAlignment {
   campaign: string | null
   quest: string | null
   /** The Campaign row bound to the record. A record campaign with none is named here and stays unbound. */
-  native: { status: 'resolved' | 'missing'; id: string | null } | null
+  native: { status: 'resolved' | 'missing'; id: string | null; live?: boolean } | null
   /** Campaigns that contain the resolved one, by id. */
   within: string[]
   candidates?: string[]
@@ -124,10 +125,10 @@ export async function loadContext(db: Db, ticket: TicketForContext, opts: { asOf
   else if (roots.length === 1) {
     const id = bare(roots[0])
     // An exact id or slug only. A near match is not a binding.
-    const native = await db.campaign.findMany({ where: { OR: [{ id }, { slug: id }] }, select: { id: true }, take: 2 })
+    const native = await db.campaign.findMany({ where: { OR: [{ id }, { slug: id }] }, select: { id: true, status: true }, take: 2 })
     collective = {
       ...base, status: 'resolved', campaign: id,
-      native: native.length === 1 ? { status: 'resolved', id: native[0].id } : { status: 'missing', id: null },
+      native: native.length === 1 ? { status: 'resolved', id: native[0].id, live: native[0].status === 'LIVE' } : { status: 'missing', id: null },
       within: sorted([...above(roots[0], up)].filter(n => campaigns.includes(n)).map(bare)),
     }
   } else if (campaigns.length) collective = { ...base, status: 'ambiguous', candidates: sorted((roots.length ? roots : campaigns).map(bare)),
@@ -205,7 +206,8 @@ const EMPTY: Inherited = { at: '', ancestors: [], dependencies: [], rulings: [],
  * Reconcile the ticket a claim holds against the graph now, and keep a receipt. The last receipt on the ticket says what
  * was inherited before; this one carries it forward, refreshed only when the delta allows it. The receipt holds before,
  * after, evidence and `event`, a digest of the repair itself (no time, claim or reader in it), so the same repair is
- * recognised in any later claim. It records no price, payee or award: those are not decided.
+ * recognised in any later claim. A replay is a repeat of the ticket's latest receipt: a context that changes and changes
+ * back is a new change and gets its own receipt. It records no price, payee or award: those are not decided.
  */
 export async function reconcileClaimContext(db: Db, input: {
   ticket: TicketForContext; claimId: string; sessionId: string; tool: string; now: Date; owners?: string[]
@@ -220,14 +222,14 @@ export async function reconcileClaimContext(db: Db, input: {
   const delta = reconcile({ id: ticket.id, state: ticket.state ?? 'claimed', desireSubject: `ticket:${ticket.id}`, inherited: before ?? EMPTY }, current)
   const blocked = { unplaced: current.unplaced ?? [], unauthorized: current.unauthorized ?? [] }
   const event = createHash('sha256').update(JSON.stringify([ticket.id, delta.changes, delta.conflicts, delta.status, collective, personal, blocked])).digest('hex')
-  const key = `context:${event}`
+  // The last receipt is in the key, so two callers who read the same one still write one receipt between them.
+  const key = `context:${event}:${last?.id ?? 'first'}`
   const answer = (receiptId: string, replayed: boolean): ReconciledContext => ({
     campaign: collective.campaign, quest: collective.quest, collective, personal,
     reconcile: { status: delta.status, proposal: delta.proposal, changes: delta.changes, conflicts: delta.conflicts, held: delta.held,
       withheld: new Set([...blocked.unplaced, ...blocked.unauthorized].map(n => n.replace(/^record:/, ''))).size, event, receiptId, replayed },
   })
-  const prior = await db.workLoopReceipt.findFirst({ where: { claimId, idempotencyKey: key } })
-  if (prior) return answer(prior.id, true)
+  if (last?.claimId === claimId && (last.evidence as { event?: string } | null)?.event === event) return answer(last.id, true)
   const receipt = await persistContextReceipt(db, {
     claimId, sessionId: input.sessionId, ticketId: ticket.id, tool: input.tool, now: input.now, idempotencyKey: key,
     summary: `context ${delta.status}: ${delta.proposal}; collective ${collective.status}, personal ${personal.status}`,
@@ -314,7 +316,7 @@ export async function reconcileTerminalAttribution(db: Db, input: {
   ticketId: string; now: Date; owners?: string[]; tool?: string
 }): Promise<TerminalAttributionResult | TerminalAttributionRefusal> {
   const ticket = await db.workTicket.findUnique({ where: { id: input.ticketId } })
-  if (!ticket) return { ok: false, board: 'council', status: 404, code: 'no-ticket', error: `No ticket ${input.ticketId}` }
+  if (!ticket || ticket.lane === EXECUTION_LANE) return { ok: false, board: 'council', status: 404, code: 'no-ticket', error: `No ticket ${input.ticketId}` }
   if (!(TERMINAL_TICKET_STATES as readonly string[]).includes(ticket.state))
     return { ok: false, board: 'council', status: 409, code: 'not-terminal', error: `The ticket is ${ticket.state}; terminal attribution applies only to a done or failed ticket.` }
 

@@ -9,6 +9,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { callLoopMcpTool } from '@/lib/mcp/loop-tools'
 import { writeTicketEdges } from '@/lib/board/edges-write'
 import { amendTicket } from '../amend'
+import { breakdownTicket } from '../bounce'
+import { CONTEXT_READ_MS } from '../loop'
 
 type Row = Record<string, any>
 const PC = 'cmxntz6vw02ickv9n1uxrceew'
@@ -33,7 +35,7 @@ function memoryDb() {
       return 0
     })
     const api = {
-      findMany: async ({ where, orderBy, take }: Row = {}) => order(rows.filter(r => hit(r, where)), orderBy).slice(0, take ?? Infinity),
+      findMany: async ({ where, orderBy, take }: Row = {}) => order(rows.filter(r => hit(r, where)), orderBy).slice(0, take ?? Infinity).map(r => ({ ...r })),
       findFirst: async (a: Row) => (await api.findMany(a))[0] ?? null,
       findUnique: async (a: Row) => (await api.findMany(a))[0] ?? null,
       count: async (a: Row) => (await api.findMany(a)).length,
@@ -45,6 +47,7 @@ function memoryDb() {
       update: async ({ where, data }: Row) => Object.assign(rows.find(r => hit(r, where))!, data),
       updateMany: async ({ where, data }: Row) => {
         const h = rows.filter(r => hit(r, where))
+        if (name === 'workTicket') for (const r of h) r.updatedAt = new Date(1e12 + ++n)
         for (const r of h) for (const [k, v] of Object.entries(data) as [string, any][]) r[k] = v && typeof v === 'object' && 'increment' in v ? r[k] + v.increment : v
         return { count: h.length }
       },
@@ -61,7 +64,7 @@ function memoryDb() {
     boardEdge: table('boardEdge', () => ({ id: `e${++n}`, board: 'council', retiredAt: null, createdAt: new Date() })),
     boardSave: table('boardSave', () => ({ id: `s${String(++n).padStart(6, '0')}`, receivedAt: new Date(1e12 + n) })),
     lensGoal: table('lensGoal', () => ({ status: 'active', cadence: 'quarter', supersededById: null })), campaign: table('campaign'),
-    workTicket: table('workTicket', () => ({ claimedBy: null, leaseUntil: null, attempts: 0, result: null, createdAt: new Date() })), workLane: table('workLane'),
+    workTicket: table('workTicket', () => ({ id: `t${++n}`, updatedAt: new Date(1e12 + ++n), claimedBy: null, leaseUntil: null, attempts: 0, result: null, createdAt: new Date() })), workLane: table('workLane'),
     workLoopSession: table('workLoopSession', () => ({ endedAt: null, endReason: null, ticketId: null, claimId: null })),
     workLoopClaim: table('workLoopClaim', () => ({ status: 'active', endedAt: null, endReason: null })),
     workLoopMove: table('workLoopMove', () => ({ status: 'open', exemption: null, summary: null })),
@@ -71,7 +74,7 @@ function memoryDb() {
   // The queue's one raw statement claims a ready ticket: by, until, now, lane, id.
   db.$queryRaw = async (_sql: unknown, by: string, until: Date, now: Date, lane: string, id: string | null) => {
     const r = await db.workTicket.findFirst({ where: { lane, state: 'ready', id: id ?? undefined } })
-    return r ? [{ ...Object.assign(r, { state: 'claimed', claimedBy: by, leaseUntil: until, attempts: r.attempts + 1, updatedAt: now }) }] : []
+    return r ? [await db.workTicket.update({ where: { id: r.id }, data: { state: 'claimed', claimedBy: by, leaseUntil: until, attempts: r.attempts + 1, updatedAt: now } })] : []
   }
   return db as PrismaClient
 }
@@ -100,12 +103,12 @@ describe.each([['memory', memoryDb], ...(URL ? [['postgres', () => new PrismaCli
   const record = (docId: string, data: Row = {}) => db.boardSave.create({ data: { board: 'council', collection: 'records', docId, data: { kind: 'research', title: docId, ...data } } })
   const edges = (...e: [string, string, string][]) => db.boardEdge.createMany({ data: e.map(([fromNode, kind, toNode]) => ({ board: 'council', fromNode, kind, toNode, source: 'test' })) })
   const retire = (fromNode: string, toNode: string) => db.boardEdge.updateMany({ where: { fromNode, toNode }, data: { retiredAt: new Date() } })
-  const native = async (slug: string) => {
-    if (URL && open !== memoryDb) return vi.spyOn(db.campaign, 'findMany').mockImplementation((async (a: any) => (a.where.OR[1].slug === slug ? [{ id: `native-${slug}` }] : [])) as any)
-    await (db as any).campaign.deleteMany({}); await (db as any).campaign.create({ data: { id: `native-${slug}`, slug } }); return null
+  const native = async (slug: string, status = 'LIVE') => {
+    if (URL && open !== memoryDb) return vi.spyOn(db.campaign, 'findMany').mockImplementation((async (a: any) => (a.where.OR[1].slug === slug ? [{ id: `native-${slug}`, status }] : [])) as any)
+    await (db as any).campaign.deleteMany({}); await (db as any).campaign.create({ data: { id: `native-${slug}`, slug, status } }); return null
   }
-  const call = async (name: string, args: Row) => {
-    const r = await callLoopMcpTool(name, args, { via: 'council-token' }, db)
+  const call = async (name: string, args: Row, who: any = { via: 'council-token' }) => {
+    const r = await callLoopMcpTool(name, args, who, db)
     const v = JSON.parse(r!.content[0].text)
     if (r!.isError) throw new Error(JSON.stringify(v))
     return v
@@ -171,6 +174,75 @@ describe.each([['memory', memoryDb], ...(URL ? [['postgres', () => new PrismaCli
     expect(await amend('t', { goal: 'g2' })).toMatchObject({ ok: false, status: 403 })
     expect(await amend('t', { goal: 'g2' }, SAID)).toMatchObject({ ok: true })
     expect(await live('ticket:t')).toEqual(['serves goal:by-hand', 'serves goal:g2'])
+  })
+
+  it('two amendments at once: one lands, the other is told to retry, and no authority check is skipped', async () => {
+    await goal('g2', 'k2'); await goal('g3', 'k3'); await ticket('t', { contract: { goal: 'gone' } }, 'held')
+    const both: any[] = await Promise.all([amend('t', { goal: 'g2' }), amend('t', { goal: 'g3' })])
+    expect(both.filter(r => r.ok)).toHaveLength(1)
+    expect(both.find(r => !r.ok)).toMatchObject({ status: 409 })
+    const basis = (await db.workTicket.findUnique({ where: { id: 't' } }))!.basis as Row
+    expect(basis.amendments).toHaveLength(1)
+    expect(await amend('t', { goal: basis.contract.goal === 'g2' ? 'g3' : 'g2' })).toMatchObject({ ok: false, status: 403 })
+  })
+
+  it('a goal respelled by its other id is not a replacement and needs no authority', async () => {
+    await goal('g2', 'k2'); await ticket('t', { contract: { goal: 'k2' } }, 'held')
+    expect(await amend('t', { goal: 'g2' })).toMatchObject({ ok: true, changed: true })
+  })
+
+  it('breaking a ticket into quests keeps its campaign, and binding one keeps an older breakdown', async () => {
+    await record('walkable-arcade-campaign-001'); await ticket('t', {}, 'held')
+    await amend('t', { campaign: 'walkable-arcade-campaign-001' }, SAID)
+    expect(await breakdownTicket(db, 't')).toMatchObject({ ok: true, already: false })
+    const t = (await db.workTicket.findUnique({ where: { id: 't' } }))!
+    expect(t.basis).toMatchObject({ campaign: 'record:walkable-arcade-campaign-001', breakdown: { quests: expect.any(Array) } })
+    await writeTicketEdges(db, t)
+    expect(await live('ticket:t')).toContain('serves record:walkable-arcade-campaign-001')
+    await ticket('old', { campaign: { quests: ['q1'] } }, 'held')
+    await amend('old', { campaign: 'walkable-arcade-campaign-001' }, SAID)
+    expect((await db.workTicket.findUnique({ where: { id: 'old' } }))!.basis).toMatchObject({ campaign: 'record:walkable-arcade-campaign-001', breakdown: { quests: ['q1'] } })
+  })
+
+  it('a campaign that changes and changes back is receipted each time, and only a repeat replays', async () => {
+    await ticket('t'); await record('a-campaign-001'); await record('b-campaign-001')
+    const b = await begin('t')
+    const to = async (c: string) => {
+      const t: any = await db.workTicket.findUnique({ where: { id: 't' } })
+      await db.workTicket.update({ where: { id: 't' }, data: { basis: { ...t.basis, campaign: `${c}-campaign-001` } } })
+      const spy = await native(`${c}-campaign-001`); await pause()
+      const r = (await resume(b)).context; spy?.mockRestore()
+      return [r.campaign, r.reconcile.status, r.reconcile.replayed]
+    }
+    for (const c of ['a', 'b', 'a', 'b']) expect(await to(c)).toEqual([`${c}-campaign-001`, 'stale', false])
+    expect(await to('b')).toEqual(['b-campaign-001', 'current', false])
+    expect(await to('b')).toEqual(['b-campaign-001', 'current', true])
+    expect((await receipts('t')).at(-1).evidence.inherited.campaign).toBe('b-campaign-001')
+  })
+
+  it('an unpublished native campaign reads as missing to a lane token, and resolved to the council', async () => {
+    await record('draft-campaign-001'); const spy = await native('draft-campaign-001', 'DRAFT')
+    await ticket('t', { campaign: 'draft-campaign-001' }); await ticket('t2', { campaign: 'draft-campaign-001' })
+    const lane = await call('work_begin', { ticketId: 't', by: 'ctx-test' }, { via: 'lane-token', lane: 'freebuff' })
+    expect(lane.context.collective).toMatchObject({ campaign: 'draft-campaign-001', native: { status: 'missing', id: null } })
+    expect(JSON.stringify(lane)).not.toContain('native-draft-campaign-001')
+    expect((await begin('t2')).context.collective.native).toMatchObject({ status: 'resolved', id: 'native-draft-campaign-001' })
+    spy?.mockRestore()
+  })
+
+  it('a graph that never answers does not hold back the claim or its session key', async () => {
+    await ticket('t')
+    const spy = vi.spyOn(db.boardEdge, 'findMany').mockImplementation((() => new Promise(() => {})) as any)
+    const b = await begin('t'); spy.mockRestore()
+    expect(b.sessionKey).toBeTruthy()
+    expect(b.context).toMatchObject({ status: 'unavailable' })
+    expect((await resume(b)).context.status).toBe('reconciled')
+  }, CONTEXT_READ_MS + 5000)
+
+  it('terminal attribution does not see the execution lane', async () => {
+    await db.workTicket.create({ data: { id: 'box', sourceKey: 'ctx/box', title: 'box', brief: 'b', lanes: ['box-execution'], lane: 'box-execution', state: 'done', basis: {} } })
+    await expect(terminal('box')).rejects.toThrow('no-ticket')
+    expect(await receipts('box')).toHaveLength(0)
   })
 
   it('Player Context: the live graph answers typed unresolved on both alignments, not a bare null', async () => {

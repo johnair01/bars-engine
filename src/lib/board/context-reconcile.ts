@@ -111,8 +111,9 @@ export interface PersonalAlignment {
 export type GoalPurpose = 'future' | 'historical'
 export interface GoalResolutionOptions { purpose?: GoalPurpose }
 
-/** Goals a ticket can no longer serve; the same list goalFrontier leaves out. */
-const CLOSED_GOALS = ['archived', 'superseded', 'skipped']
+/** Goals a ticket can no longer serve: what goalFrontier leaves out, and a goal already completed. A draft or parked goal
+ * is not closed, so a ticket that already names one keeps it; goalOptions offers active goals only. */
+export const CLOSED_GOALS = ['archived', 'superseded', 'skipped', 'complete']
 
 /**
  * Resolve a declared goal against the rows the lens_goals table answered for that exact id or stable key. The shape of

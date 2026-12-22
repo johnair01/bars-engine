@@ -252,7 +252,7 @@ describe('withMoveBarTools', () => {
     // NPG-15 adds the move-record fields beside bar, and next_move at the end of the list.
     expect(out[0].inputSchema?.properties).toMatchObject({ ticket: { type: 'string' }, bar: LOG_MOVE_BAR_PROPERTY })
     expect(Object.keys(out[0].inputSchema?.properties ?? {})).toEqual(expect.arrayContaining(['cites', 'unpacking', 'rolls', 'block', 'builds', 'shows', 'skipped']))
-    expect(out.map(t => t.name)).toEqual(['log_move', 'graph_neighbors', 'read_rows', 'next_move'])
+    expect(out.map(t => t.name)).toEqual(['log_move', 'graph_neighbors', 'read_rows', 'next_move', 'reconcile_terminal_attribution'])
     expect(out[1].description).toContain('minted_by (vibeulon to the BAR that minted it), minted (BAR to the colorless vibeulon it minted), bought.')
     expect(out[2]).toBe(tools[2])
     expect(withMoveBarTools(out)[0].inputSchema?.properties).toEqual(out[0].inputSchema?.properties)

@@ -106,8 +106,7 @@ describe('resolveGoal', () => {
   })
   it('future resolution marks an open goal eligible and keeps a closed goal out', () => {
     expect(resolveGoal('career-q1', [goal()], ['w'])).toMatchObject({ status: 'resolved', goalStatus: 'active', eligibleForFutureWork: true })
-    expect(resolveGoal('career-q1', [goal({ status: 'complete' })], ['w'])).toMatchObject({ status: 'resolved', goalStatus: 'complete', eligibleForFutureWork: true })
-    for (const status of ['archived', 'superseded', 'skipped'])
+    for (const status of ['archived', 'superseded', 'skipped', 'complete'])
       expect(resolveGoal('career-q1', [goal({ status })], ['w'])).toMatchObject({ status: 'unresolved', goal: null })
   })
   it('historical resolution keeps a closed goal as identity, not eligible for future work', () => {
@@ -119,6 +118,8 @@ describe('resolveGoal', () => {
       .toMatchObject({ status: 'resolved', goal: 'cmgoal', eligibleForFutureWork: false, goalStatus: 'archived', historicalOnly: true })
     expect(resolveGoal('cmgoal', [goal({ status: 'skipped' })], ['w'], { purpose: 'historical' }))
       .toMatchObject({ status: 'resolved', goal: 'cmgoal', eligibleForFutureWork: false, goalStatus: 'skipped', historicalOnly: true })
+    expect(resolveGoal('cmgoal', [goal({ status: 'complete' })], ['w'], { purpose: 'historical' }))
+      .toMatchObject({ status: 'resolved', eligibleForFutureWork: false, goalStatus: 'complete', historicalOnly: true })
     // An open goal resolves on both purposes; the closed flags are not set.
     expect(resolveGoal('career-q1', [goal()], ['w'], { purpose: 'historical' }))
       .toMatchObject({ status: 'resolved', goal: 'cmgoal', eligibleForFutureWork: true, goalStatus: 'active' })

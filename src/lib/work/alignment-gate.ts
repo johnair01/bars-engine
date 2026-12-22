@@ -6,7 +6,7 @@
  * there. A parent or campaign is checked by the store that holds it. Reads only.
  */
 import type { Prisma, PrismaClient } from '@prisma/client'
-import { resolveGoal, type PersonalAlignment } from '@/lib/board/context-reconcile'
+import { CLOSED_GOALS, resolveGoal, type PersonalAlignment } from '@/lib/board/context-reconcile'
 import { goalOwners, isCampaignNode, place } from '@/lib/board/context-reconcile-db'
 import { nodeId } from '@/lib/board/edges'
 
@@ -23,7 +23,7 @@ const shared = (a: Set<string>, b: Set<string>) => [...a].filter(w => b.has(w))
 /** The open goals a ticket could serve, each with its name and parent path, ranked by the words it shares with the work. */
 export async function goalOptions(db: Db, about: string, owners = goalOwners()): Promise<GoalRemedy> {
   const goals = owners.length ? await db.lensGoal.findMany({
-    where: { playerId: { in: owners }, status: { notIn: ['archived', 'superseded', 'skipped'] } },
+    where: { playerId: { in: owners }, status: { notIn: CLOSED_GOALS } },
     select: { id: true, title: true, cadence: true, status: true, parentGoalId: true }, orderBy: { id: 'asc' }, take: 300,
   }) : []
   const byId = new Map(goals.map(g => [g.id, g])), work = words(about)
