@@ -314,6 +314,7 @@ export function GameboardClient({
         setAidType('direct')
         setAidLinkedQuestId(null)
         setAidQuestTitle('')
+        setAidQuestMove('')
         setAidQuestDesc('')
         window.location.reload()
       }
@@ -948,6 +949,7 @@ export function GameboardClient({
               setAidType('direct')
               setAidLinkedQuestId(null)
               setAidQuestTitle('')
+              setAidQuestMove('')
               setAidQuestDesc('')
             }}
           />
@@ -1073,6 +1075,7 @@ export function GameboardClient({
                   setAidType('direct')
                   setAidLinkedQuestId(null)
                   setAidQuestTitle('')
+                  setAidQuestMove('')
                   setAidQuestDesc('')
                 }}
                 className="py-2 px-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-sm rounded-lg"
@@ -1099,7 +1102,7 @@ export function GameboardClient({
               <h2 className="text-lg font-bold text-white">
                 Add quest to &quot;{addQuestSlot.quest.title}&quot;
               </h2>
-              <p className="text-zinc-500 text-xs mt-1">Cost: 1 vibeulon per action</p>
+              <p className="text-zinc-500 text-xs mt-1">Attaching a quest you already have costs 1 vibeulon. A new subquest that makes a move is free.</p>
             </div>
 
             <div className="p-4 space-y-6 max-h-[70vh] overflow-y-auto">
