@@ -54,7 +54,7 @@ import { buildMoveLog, MOVES } from '@/lib/board/move-log'
 import { edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
 import { gateRow, type GateStore } from '@/lib/board/row-gate'
-import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours, writeEdges } from '@/lib/board/edges-db'
+import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours, resolveGoalNode, writeEdges } from '@/lib/board/edges-db'
 import { liveBuiltBy } from '@/lib/board/edges'
 import { chargeDryRun, chargeOfNode, lookRecordDryRun } from '@/lib/board/charge-db'
 import { agentOfSource, buildAward } from '@/lib/board/award'
@@ -285,7 +285,16 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     if (typeof args.id !== 'string' || !args.id.trim()) return bad('bar_alignment needs id')
     const id = args.id.trim()
     const got = await readAlignment(id, storeLookup(db as never), async node => (await neighbours(node, { direction: 'out', limit: 100 }).catch(() => [])).map(l => ({ node: l.node, kind: l.kind })))
-    return got ? ok({ board: 'council', ...got }) : bad(`No record ${id}`)
+    if (!got) return bad(`No record ${id}`)
+    // The native campaign behind the record: the record itself when it is one, else the campaign it declares.
+    const campaign = got.campaign ?? (got.isCampaign ? id : null)
+    if (!campaign) return ok({ board: 'council', ...got })
+    try {
+      const { readNativeCampaign } = await import('@/lib/campaign/native-campaign')
+      const council = !isMember(who) && scopeOf(who) === SCOPE
+      const playerId = who.via === 'oauth' ? who.playerId : process.env.COUNCIL_MENU_PLAYER_ID
+      return ok({ board: 'council', ...got, native: await readNativeCampaign(db, campaign, { council, playerId }) })
+    } catch (e) { return ok({ board: 'council', ...got, native: { status: 'unavailable', error: errText(e) } }) }
   }
   if (name === 'graph_subgraph') {
     const { subgraph, exportGraph } = await import('@/lib/graph/subgraph')
@@ -303,8 +312,11 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     const dir = args.direction === 'out' || args.direction === 'in' ? args.direction : 'both'
     const links = await neighbours(args.node, { direction: dir, kind: typeof args.kind === 'string' ? args.kind : undefined,
       limit: typeof args.limit === 'number' ? args.limit : undefined })
-    const charge = await chargeOfNode(args.node)
-    return ok({ board: 'council', node: args.node, links, ...(charge ? { charge } : {}) })
+    const [charge, found] = await Promise.all([chargeOfNode(args.node), resolveGoalNode(args.node.trim())])
+    // Only the council's own goals are named here; another player's goal keeps its title to itself.
+    const { playerId: owner, ...goalFacts } = found ?? { playerId: null }
+    const goal = owner && owner === process.env.COUNCIL_MENU_PLAYER_ID ? goalFacts : null
+    return ok({ board: 'council', node: args.node, ...(goal ? { goal } : {}), links, ...(charge ? { charge } : {}) })
   }
   if (name === 'frontier') {
     try {

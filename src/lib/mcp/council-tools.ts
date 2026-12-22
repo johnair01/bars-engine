@@ -667,7 +667,9 @@ export const TOOLS = [
       + 'its text names with no edge (text alone is not a link). New BAR records written through post_board_docs must declare '
       + '`alignment: {status:"aligned", campaign, parent?, milestone, secondary?:[{campaign, evidence}]}` or '
       + '`{status:"unaligned", reason}`; campaign, parent and evidence must be records the store holds. campaignId and parentId '
-      + 'are accepted as the campaign and parent when they agree with alignment. An existing BAR rewritten without alignment is left alone.',
+      + 'are accepted as the campaign and parent when they agree with alignment. An existing BAR rewritten without alignment is left alone. '
+      + '`native` is the campaign players join, matched by exact id or slug: resolved (with its milestones and quests), or missing, '
+      + 'with who may open it, where, and the instances open to that person. A ticket that serves a goal is not in a campaign.',
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The BAR record id.' } },
@@ -700,7 +702,7 @@ export const TOOLS = [
     name: 'graph_neighbors',
     title: 'What a node links to',
     description: 'Answer the live links of one node: what it names (out) and what names it (in). A node is typed: '
-      + '`row:<id>` (a bare id reads as a row), `ticket:<id>`, `goal:<id>`, `record:<id>`, `vibeulon:<id>`, '
+      + '`row:<id>` (a bare id reads as a row), `ticket:<id>`, `goal:<id>` (its id or stable key; both answer the same links), `record:<id>`, `vibeulon:<id>`, '
       + '`person:<player id>`, `pr:owner/repo#n`. Kinds: blocks, serves, supersedes, answers, built_by, parent, posted_in, '
       + 'cites, inherits (record to the record it inherits), minted_by (vibeulon to the BAR that minted it), bought '
       + '(vibeulon to the work it bought) and held_by (vibeulon to the person who holds it; `person:<id>` direction in '
