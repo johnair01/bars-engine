@@ -228,7 +228,7 @@ export async function awardVibeulonTool(args: Record<string, unknown>, who: Prin
   if (prior.state === 'conflict') return bad(`award_vibeulon: ${prior.why}`)
   const already = prior.state === 'settled'
   const answer = { board: 'council', docId: a.docId, target: a.target, targetFound, mints: a.mints, why: a.why, charge: a.charge,
-    vibeulon: a.vibeulon, holder: a.holder, agent, agentFrom, edges: a.edges, already,
+    vibeulons: a.vibeulons, count: a.vibeulons.length, holder: a.holder, agent, agentFrom, edges: a.edges, already,
     ...(event ? { event, eventFound } : {}), ...(already ? { settledBy: prior.docId } : {}) }
   if (!wantsLive || already) return ok({ ...answer, dry: true,
     ...(already ? { note: `${prior.why} Nothing new to write.` } : {}) })
