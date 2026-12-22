@@ -14,6 +14,7 @@ import { edgesOfRecord, liveBuiltBy } from './edges'
 import { liveManifest } from '@/lib/live/store'
 import { isPrivateDoc } from '@/lib/graph/subgraph'
 import { bottlenecks } from './bottlenecks'
+import { backfillDepends } from './edges-depends'
 import { blockSnapshot, type BlockSnapshot } from './bottlenecks-db'
 
 export { edgesAfterWrite, writeEdges, writeEdgesBatch, writeRecordEdges, writeRowEdges, writeTicketEdges } from './edges-write'
@@ -138,19 +139,24 @@ export async function listGoals(db: Db = defaultDb) {
   return goals
 }
 
-export type BackfillPass = 'docs' | 'tickets' | 'live'
+export type BackfillPass = 'docs' | 'tickets' | 'live' | 'depends'
 
 /**
  * Write the edges the store already implies, one pass at a time so each call fits the 60 s MCP limit:
  * `docs` (default): every row's and record's fields, paged by doc id;
  * `tickets`: every ticket's basis, brief and result, paged by ticket id, edges written in batches;
- * `live`: each live game whose put named a record as its author, paged by file path.
+ * `live`: each live game whose put named a record as its author, paged by file path;
+ * `depends`: the `blocks` edges record bodies declare (edges-depends.ts), after `docs` has written the campaign links.
  * Each pass answers `next` (a cursor to pass back as `after`) until it is null. Idempotent; a second run adds nothing.
  */
 export async function backfillEdges(db: Db = defaultDb, opts: { after?: string; take?: number; pass?: BackfillPass } = {}) {
   const pass: BackfillPass = opts.pass ?? 'docs'
   if (pass === 'tickets') return backfillTickets(db, opts)
   if (pass === 'live') return backfillLive(db, opts)
+  if (pass === 'depends') {
+    const r = await backfillDepends(db, opts)
+    return { pass, rows: 0, records: r.records, edges: r.edges, tickets: 0, live: 0, next: r.next }
+  }
   const take = Math.max(1, Math.min(opts.take ?? 300, 1000))
   const ids = await db.$queryRaw<{ doc_id: string; collection: string }[]>`
     SELECT DISTINCT doc_id, collection FROM board_saves WHERE board = ${BOARD} AND collection IN ('rows', 'records')
