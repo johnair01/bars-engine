@@ -1102,7 +1102,7 @@ export function GameboardClient({
               <h2 className="text-lg font-bold text-white">
                 Add quest to &quot;{addQuestSlot.quest.title}&quot;
               </h2>
-              <p className="text-zinc-500 text-xs mt-1">Attaching a quest you already have costs 1 vibeulon. A new subquest that makes a move is free.</p>
+              <p className="text-zinc-400 text-xs mt-1">Attaching a quest you already have costs 1 vibeulon. A new subquest that makes a move is free.</p>
             </div>
 
             <div className="p-4 space-y-6 max-h-[70vh] overflow-y-auto">
