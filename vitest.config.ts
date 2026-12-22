@@ -150,6 +150,7 @@ export default defineConfig({
       'src/lib/work/__tests__/hero-block-db.test.ts',
       'src/lib/board/__tests__/charge.test.ts',
       'src/lib/board/__tests__/award.test.ts',
+      'src/lib/board/__tests__/vesting.test.ts',
       'src/lib/board/__tests__/move-log.test.ts',
       'src/lib/board/__tests__/look-lineage.test.ts',
       'src/lib/board/__tests__/row-gate.test.ts',
