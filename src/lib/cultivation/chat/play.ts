@@ -90,8 +90,7 @@ function render(game: string, s: CultivationSession, digest: string, lead: strin
   const offers = offersFor(s)
   if (!offers.length) {
     const o = s.derived.outcome ? OUTCOME[s.derived.outcome] : null
-    const energy = s.derived.energyApplied ? ` Energy +${s.derived.energyApplied}.` : ''
-    return [head, ...lead, `This BAR is finished.${o ? ` You said: ${o.says}` : ''}${energy}`,
+    return [head, ...lead, `This BAR is finished.${o ? ` You said: ${o.says}` : ''}`,
       'To play again, plant a new BAR under a new name.', foot].join('\n')
   }
   return [head, ...lead, "What's next:", ...listLines(offers), REPLY_HOW, foot].join('\n')

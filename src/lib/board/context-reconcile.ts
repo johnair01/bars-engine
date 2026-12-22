@@ -97,26 +97,50 @@ export interface PersonalAlignment {
   title?: string
   cadence?: string
   reason?: string
+  /** True when the resolved LensGoal can still serve new work; false when it is closed history. */
+  eligibleForFutureWork?: boolean
+  /** The stored LensGoal status when its identity resolved. */
+  goalStatus?: string
+  /** The id that replaced a superseded goal, when its row names one. */
+  supersededBy?: string | null
+  /** True when the goal is closed to future work and resolved only for historical attribution. */
+  historicalOnly?: boolean
 }
+
+/** `future` (the default) answers whether a goal can serve work now; `historical` also resolves a closed goal's identity. */
+export type GoalPurpose = 'future' | 'historical'
+export interface GoalResolutionOptions { purpose?: GoalPurpose }
 
 /** Goals a ticket can no longer serve; the same list goalFrontier leaves out. */
 const CLOSED_GOALS = ['archived', 'superseded', 'skipped']
 
 /**
  * Resolve a declared goal against the rows the lens_goals table answered for that exact id or stable key. The shape of
- * the string proves nothing: a goal is one because its row exists, is open, and belongs to a person the council serves.
+ * the string proves nothing: a goal is one because its row exists and belongs to a person the council serves, and only
+ * an open goal is eligible for future work. A historical read also resolves a closed goal as identity, never as future
+ * eligibility; unresolved, ambiguous and unauthorized stay as they are.
  */
-export function resolveGoal(declared: string | undefined | null, rows: GoalRow[], owners: string[]): PersonalAlignment {
+export function resolveGoal(declared: string | undefined | null, rows: GoalRow[], owners: string[], opts: GoalResolutionOptions = {}): PersonalAlignment {
   const key = (declared ?? '').trim().replace(/^goal:/, '')
-  const none = (status: AlignmentStatus, reason: string): PersonalAlignment => ({ status, declared: key || null, goal: null, reason })
+  const none = (status: AlignmentStatus, reason: string): PersonalAlignment => ({ status, declared: key || null, goal: null, reason,
+    ...(opts.purpose === 'historical' ? { eligibleForFutureWork: false } : {}) })
   if (!key) return none('unresolved', 'the ticket names no goal')
   const hits = rows.filter(g => g.id === key || g.stableKey === key)
   if (!hits.length) return none('unresolved', 'no LensGoal has this id or stable key')
   if (new Set(hits.map(g => g.id)).size > 1) return none('ambiguous', 'more than one LensGoal answers to this key')
   const g = hits[0]
   if (!owners.includes(g.playerId)) return none('unauthorized', 'the LensGoal belongs to a player the council does not serve')
-  if (CLOSED_GOALS.includes(g.status)) return none('unresolved', `the LensGoal is ${g.status}${g.supersededById ? `; ${g.supersededById} replaced it` : ''}`)
-  return { status: 'resolved', declared: key, goal: g.id, title: g.title, cadence: g.cadence }
+  if (CLOSED_GOALS.includes(g.status)) {
+    const closed = `the LensGoal is ${g.status}${g.supersededById ? `; ${g.supersededById} replaced it` : ''}`
+    if (opts.purpose !== 'historical') return none('unresolved', closed)
+    return {
+      status: 'resolved', declared: key, goal: g.id, title: g.title, cadence: g.cadence,
+      eligibleForFutureWork: false, goalStatus: g.status, supersededBy: g.supersededById, historicalOnly: true,
+      reason: `${closed}; historical identity only, not eligible for future work`,
+    }
+  }
+  return { status: 'resolved', declared: key, goal: g.id, title: g.title, cadence: g.cadence,
+    eligibleForFutureWork: true, goalStatus: g.status }
 }
 
 /** The ids that may not be inherited: those the store cannot place and those this reader may not see. */

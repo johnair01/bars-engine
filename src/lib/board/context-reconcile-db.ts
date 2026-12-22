@@ -9,7 +9,8 @@
  *   - An id is an identity only when the store holds it. A record that is private ends the walk there.
  *   - The nearest campaign wins when one sits inside the other; two that do not are ambiguous, and nobody picks here.
  *   - The collective campaign and the personal LensGoal are resolved apart, and each says how it resolved.
- * The only write is a `context` receipt on the caller's own claim.
+ * The only write is a `context` receipt on the caller's own claim, or on the ticket's last claim for terminal
+ * attribution (a terminal reconciliation never claims, reopens, executes or awards).
  */
 import { createHash, randomUUID } from 'node:crypto'
 import type { Prisma, PrismaClient } from '@prisma/client'
@@ -82,7 +83,7 @@ function above(start: string, up: Map<string, string[]>): Set<string> {
 const nearest = (nodes: string[], up: Map<string, string[]>) => nodes.filter(n => !nodes.some(m => m !== n && above(m, up).has(n)))
 
 /** Resolve a ticket's collective campaign, personal goal and dependencies from the store. Reads only. */
-export async function loadContext(db: Db, ticket: TicketForContext, opts: { asOf: string; owners: string[]; inherited?: Inherited | null }): Promise<ContextSnapshot> {
+export async function loadContext(db: Db, ticket: TicketForContext, opts: { asOf: string; owners: string[]; inherited?: Inherited | null; purpose?: 'work' | 'terminal' }): Promise<ContextSnapshot> {
   const start = `ticket:${ticket.id}`
   const basis = (ticket.basis && typeof ticket.basis === 'object' ? ticket.basis : {}) as Record<string, unknown>
   const placed = new Map<string, Placed>([[start, { state: 'placed', doc: null }]])
@@ -147,7 +148,7 @@ export async function loadContext(db: Db, ticket: TicketForContext, opts: { asOf
     where: { OR: [{ id: key }, { stableKey: key }] }, take: 3,
     select: { id: true, stableKey: true, playerId: true, title: true, cadence: true, status: true, supersededById: true },
   }) : []
-  const personal = resolveGoal(goal, rows, opts.owners)
+  const personal = resolveGoal(goal, rows, opts.owners, { purpose: opts.purpose === 'terminal' ? 'historical' : 'future' })
 
   // Dependencies are what blocks this ticket; a supersedes edge says what replaced one.
   const blocks = await db.boardEdge.findMany({ where: { board: BOARD, toNode: start, kind: 'blocks', retiredAt: null }, select: { fromNode: true }, orderBy: { fromNode: 'asc' }, take: MAX_WALK_NODES })
@@ -227,23 +228,135 @@ export async function reconcileClaimContext(db: Db, input: {
   })
   const prior = await db.workLoopReceipt.findFirst({ where: { claimId, idempotencyKey: key } })
   if (prior) return answer(prior.id, true)
+  const receipt = await persistContextReceipt(db, {
+    claimId, sessionId: input.sessionId, ticketId: ticket.id, tool: input.tool, now: input.now, idempotencyKey: key,
+    summary: `context ${delta.status}: ${delta.proposal}; collective ${collective.status}, personal ${personal.status}`,
+    evidence: {
+      schema: 'context-reconcile-1', event, before, inherited: delta.refreshed ?? before,
+      delta: { status: delta.status, proposal: delta.proposal, changes: delta.changes, conflicts: delta.conflicts, held: delta.held },
+      collective, personal, withheld: blocked,
+    },
+  })
+  return answer(receipt.id, receipt.replayed)
+}
+
+/** The one receipt writer both the work loop and terminal attribution use: the same repair is recognised by its key. */
+async function persistContextReceipt(db: Db, input: {
+  claimId: string; sessionId: string; ticketId: string; tool: string; now: Date; idempotencyKey: string; summary: string; evidence: Record<string, unknown>
+}): Promise<{ id: string; replayed: boolean }> {
+  const prior = await db.workLoopReceipt.findFirst({ where: { claimId: input.claimId, idempotencyKey: input.idempotencyKey } })
+  if (prior) return { id: prior.id, replayed: true }
   const id = randomUUID()
   try {
     await db.workLoopReceipt.create({ data: {
-      id, claimId, sessionId: input.sessionId, ticketId: ticket.id, kind: 'context', tool: input.tool, idempotencyKey: key, createdAt: input.now,
-      summary: `context ${delta.status}: ${delta.proposal}; collective ${collective.status}, personal ${personal.status}`,
-      evidence: JSON.parse(JSON.stringify({
-        schema: 'context-reconcile-1', event, before, inherited: delta.refreshed ?? before,
-        delta: { status: delta.status, proposal: delta.proposal, changes: delta.changes, conflicts: delta.conflicts, held: delta.held },
-        collective, personal, withheld: blocked,
-      })) as Prisma.InputJsonValue,
+      id, claimId: input.claimId, sessionId: input.sessionId, ticketId: input.ticketId, kind: 'context', tool: input.tool,
+      idempotencyKey: input.idempotencyKey, createdAt: input.now, summary: input.summary,
+      evidence: JSON.parse(JSON.stringify(input.evidence)) as Prisma.InputJsonValue,
     } })
   } catch (e) {
-    // Two resumes at once: the first receipt stands and both answer it.
+    // Two callers at once: the first receipt stands and both answer it.
     if ((e as { code?: string } | null)?.code !== 'P2002') throw e
-    const won = await db.workLoopReceipt.findFirst({ where: { claimId, idempotencyKey: key } })
-    if (won) return answer(won.id, true)
+    const won = await db.workLoopReceipt.findFirst({ where: { claimId: input.claimId, idempotencyKey: input.idempotencyKey } })
+    if (won) return { id: won.id, replayed: true }
     throw e
   }
-  return answer(id, false)
+  return { id, replayed: false }
+}
+
+/** A ticket whose work is over: terminal attribution reads it and records what it finds; it never reopens it. */
+export const TERMINAL_TICKET_STATES = ['done', 'failed'] as const
+
+export interface HistoricalGoal {
+  status: AlignmentStatus
+  goal: string | null
+  /** False for a closed goal: its identity is history, and it cannot take future work. */
+  eligibleForFutureWork: boolean
+  goalStatus?: string
+  supersededBy?: string | null
+  historicalOnly?: boolean
+  reason?: string
+}
+
+export interface TerminalAttributionResult {
+  ok: true
+  board: 'council'
+  ticket: { id: string; state: string; lane: string; doneAt: string | null; claimedBy: string | null }
+  attribution: {
+    schema: 'terminal-attribution-1'
+    event: string
+    collective: CollectiveAlignment
+    personal: PersonalAlignment
+    historicalGoal: HistoricalGoal
+    reconcile: Pick<Delta, 'status' | 'proposal' | 'changes' | 'conflicts' | 'held'> & { fingerprint: string }
+    before: Inherited | null
+    /** Terminal reconciliation proposes and applies no refresh; nothing on the ticket is rewritten. */
+    applied: false
+  }
+  preserved: { reopened: false; claimed: false; executed: false; awarded: false }
+  receipt: { id: string; replayed: boolean }
+}
+export interface TerminalAttributionRefusal {
+  ok: false
+  board: 'council'
+  status: number
+  code: 'no-ticket' | 'not-terminal'
+  error: string
+}
+
+/**
+ * Reconcile the historical attribution of a terminal ticket through the same loader, resolver and reconcile rules the
+ * work loop uses. A closed LensGoal resolves as historical identity with eligibleForFutureWork false; a missing,
+ * ambiguous, private or citation-only attribution stays as it resolved. The ticket keeps its state, doneAt, ownership,
+ * contract, edges and practice ledger. One `context` receipt is written on the ticket's last claim, or under a stable
+ * terminal scope when no claim exists, with an event digest that makes an identical replay return that same receipt.
+ */
+export async function reconcileTerminalAttribution(db: Db, input: {
+  ticketId: string; now: Date; owners?: string[]; tool?: string
+}): Promise<TerminalAttributionResult | TerminalAttributionRefusal> {
+  const ticket = await db.workTicket.findUnique({ where: { id: input.ticketId } })
+  if (!ticket) return { ok: false, board: 'council', status: 404, code: 'no-ticket', error: `No ticket ${input.ticketId}` }
+  if (!(TERMINAL_TICKET_STATES as readonly string[]).includes(ticket.state))
+    return { ok: false, board: 'council', status: 409, code: 'not-terminal', error: `The ticket is ${ticket.state}; terminal attribution applies only to a done or failed ticket.` }
+
+  const last = await db.workLoopReceipt.findFirst({ where: { ticketId: ticket.id, kind: 'context' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] })
+  const held = (last?.evidence as { inherited?: Inherited } | null | undefined)?.inherited
+  const before = held && Array.isArray(held.ancestors) ? held : null
+  const snap = await loadContext(db, ticket, { asOf: input.now.toISOString(), owners: input.owners ?? goalOwners(), inherited: before, purpose: 'terminal' })
+  const { collective, personal, current } = snap
+  const delta = reconcile({ id: ticket.id, state: ticket.state, desireSubject: `ticket:${ticket.id}`, inherited: before ?? EMPTY }, current)
+  const blocked = { unplaced: current.unplaced ?? [], unauthorized: current.unauthorized ?? [] }
+  const event = createHash('sha256').update(JSON.stringify(['terminal-attribution-1', ticket.id, delta.changes, delta.conflicts, delta.status, collective, personal, blocked])).digest('hex')
+  const key = `context:${event}`
+  const historicalGoal: HistoricalGoal = {
+    status: personal.status, goal: personal.goal, eligibleForFutureWork: personal.eligibleForFutureWork === true,
+    ...(personal.goalStatus ? { goalStatus: personal.goalStatus } : {}),
+    ...(personal.supersededBy !== undefined ? { supersededBy: personal.supersededBy } : {}),
+    ...(personal.historicalOnly ? { historicalOnly: true } : {}),
+    ...(personal.reason ? { reason: personal.reason } : {}),
+  }
+  const claim = await db.workLoopClaim.findFirst({ where: { ticketId: ticket.id }, orderBy: [{ claimedAt: 'desc' }, { id: 'desc' }] })
+  const claimId = claim?.id ?? `terminal:${ticket.id}`
+  const sessionId = claim?.sessionId ?? `terminal:${ticket.id}`
+  const doneAt = ticket.doneAt ? ticket.doneAt.toISOString() : null
+  const receipt = await persistContextReceipt(db, {
+    claimId, sessionId, ticketId: ticket.id, tool: input.tool ?? 'reconcile_terminal_attribution', now: input.now, idempotencyKey: key,
+    summary: `terminal attribution ${personal.status}: historical goal ${personal.goal ?? 'unresolved'}; collective ${collective.status}; reconcile ${delta.status}`,
+    evidence: {
+      schema: 'terminal-attribution-1', event, before, inherited: before, applied: false,
+      delta: { status: delta.status, proposal: delta.proposal, changes: delta.changes, conflicts: delta.conflicts, held: delta.held, fingerprint: delta.fingerprint },
+      collective, personal, historicalGoal, withheld: blocked,
+      preserved: { state: ticket.state, doneAt, lane: ticket.lane, claimedBy: ticket.claimedBy ?? null },
+    },
+  })
+  return {
+    ok: true, board: 'council',
+    ticket: { id: ticket.id, state: ticket.state, lane: ticket.lane, doneAt, claimedBy: ticket.claimedBy ?? null },
+    attribution: {
+      schema: 'terminal-attribution-1', event, collective, personal, historicalGoal,
+      reconcile: { status: delta.status, proposal: delta.proposal, changes: delta.changes, conflicts: delta.conflicts, held: delta.held, fingerprint: delta.fingerprint },
+      before, applied: false,
+    },
+    preserved: { reopened: false, claimed: false, executed: false, awarded: false },
+    receipt,
+  }
 }

@@ -3,6 +3,7 @@ import { advanceLoopWork, beginLoopWork, finishLoopWork, releaseLoopWork, type L
 import { readLedgerWitnesses, projectWorkFrame, type LedgerDb } from '@/lib/board/move-log'
 import { framesOf, nextMove, ROOT_FRAME, type NextMove } from '@/lib/board/move-rules'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
+import { goalOwners, reconcileTerminalAttribution } from '@/lib/board/context-reconcile-db'
 
 type Result = { content: { type: 'text'; text: string }[]; isError: boolean }
 const out = (v: unknown, isError = false): Result => ({ content: [{ type: 'text', text: JSON.stringify(v, null, 2) }], isError })
@@ -39,6 +40,30 @@ export const NEXT_MOVE_TOOL = {
     required: ['ticket'],
   },
   annotations: { readOnlyHint: true },
+}
+
+/**
+ * Terminal attribution reconciliation: the historical read of a done or failed ticket. It joins the tools list beside
+ * next_move through withMoveBarTools, and is dispatched by loop-tools.ts. It writes only a context receipt.
+ */
+export const RECONCILE_TERMINAL_TOOL = {
+  name: 'reconcile_terminal_attribution',
+  title: 'Reconcile the historical attribution of a done ticket',
+  description: 'Reconcile a done or failed ticket\'s typed campaign ancestry and LensGoal attribution through the same loader, '
+    + 'resolver and reconcile rules work_begin uses. A closed LensGoal resolves as historical identity with '
+    + 'eligibleForFutureWork false; a missing, ambiguous, private or citation-only attribution stays as it resolved, and a '
+    + 'citation is never read as ancestry. Nothing on the ticket is rewritten: state, doneAt, ownership, contract, edges '
+    + 'and the practice ledger stay as they were. One context receipt is written on the ticket\'s last claim, or under a '
+    + 'stable terminal scope when it has no claim, and repeating the same read returns that receipt. It claims no work, '
+    + 'reopens nothing, executes nothing and awards nothing.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      ticketId: { type: 'string', description: 'The done or failed ticket to reconcile.' },
+    },
+    required: ['ticketId'],
+  },
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 }
 
 /**
@@ -138,12 +163,19 @@ export const LOOP_TOOLS = [
   },
 ] as const
 
-const LOOP_TOOL_NAMES = new Set<string>([...LOOP_TOOLS.map(t => t.name), NEXT_MOVE_TOOL.name])
+const LOOP_TOOL_NAMES = new Set<string>([...LOOP_TOOLS.map(t => t.name), NEXT_MOVE_TOOL.name, RECONCILE_TERMINAL_TOOL.name])
 
 export async function callLoopMcpTool(
   name: string, args: Record<string, unknown>, who: LoopWho, db: PrismaClient,
 ): Promise<Result | null> {
   if (!LOOP_TOOL_NAMES.has(name)) return null
+  if (name === 'reconcile_terminal_attribution') {
+    const ticketId = typeof args.ticketId === 'string' ? args.ticketId.trim().replace(/^ticket:/, '') : ''
+    if (!/^[A-Za-z0-9_-]{3,64}$/.test(ticketId))
+      return out({ board: 'council', ok: false, error: 'reconcile_terminal_attribution needs ticketId: the ticket id' }, true)
+    const r = await reconcileTerminalAttribution(db, { ticketId, now: new Date(), owners: goalOwners(), tool: name })
+    return out(r, !r.ok)
+  }
   if (name === 'next_move') {
     const ticket = typeof args.ticket === 'string' ? args.ticket.trim().replace(/^ticket:/, '') : ''
     if (!/^[A-Za-z0-9_-]{3,64}$/.test(ticket)) return out({ board: 'council', ok: false, error: 'next_move needs ticket: the ticket id' }, true)

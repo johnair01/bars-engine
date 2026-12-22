@@ -114,6 +114,12 @@ describe.each([['memory', memoryDb], ...(URL ? [['postgres', () => new PrismaCli
   const resume = (b: Row) => call('work_begin', { sessionKey: b.sessionKey })
   const receipts = (ticketId: string) => db.workLoopReceipt.findMany({ where: { ticketId, kind: 'context' }, orderBy: { createdAt: 'asc' } }) as Promise<any[]>
   const pause = () => new Promise(r => setTimeout(r, 5))
+  const DONE_AT = new Date('2026-12-22T00:30:57.025Z')
+  const doneTicket = async (id: string, basis: Row = {}) => {
+    await ticket(id, basis, 'done')
+    return db.workTicket.update({ where: { id }, data: { doneAt: DONE_AT } })
+  }
+  const terminal = (ticketId: string) => call('reconcile_terminal_attribution', { ticketId })
 
   const playerContext = async () => {
     await ticket(PC, { contract: { goal: 'career-y1' } })
@@ -257,6 +263,131 @@ describe.each([['memory', memoryDb], ...(URL ? [['postgres', () => new PrismaCli
     expect(two.context.reconcile).toMatchObject({ event: one.context.reconcile.event, replayed: false })
     await retire('ticket:t-ind', 'record:z-campaign-001')
     expect((await resume(two)).context).toMatchObject({ campaign: null, collective: { status: 'unresolved' } })
+  })
+
+  it('terminal attribution: the completed custody specimen stays unresolved and done, with no claim, award or reopened work', async () => {
+    const id = 'cmxkv616n03tr2oehaql2w19d'
+    await doneTicket(id, { contract: { goal: '' } })
+    await record('portal-village-aesthetic-bar-foundry-001-receipt')
+    await record('move-cmxkv616n03tr2oehaql2w19d-wakeup-2026-12-22-217a770364', { kind: 'bar', move: 'wakeUp', ticket: id, agent: 'claude', rulesVersion: 'npg-15/1' })
+    // The live specimen has only an incoming citation: no typed ancestry and no goal binding.
+    await edges(['record:portal-village-aesthetic-bar-foundry-001-receipt', 'cites', `ticket:${id}`])
+    const before = await db.workTicket.findUnique({ where: { id } })
+    const claims = await db.workLoopClaim.count({})
+    const moves = await db.workLoopMove.count({})
+    const edgeCount = await db.boardEdge.count({})
+    const docCount = (await db.boardSave.findMany({})).length
+    const goalCount = await db.lensGoal.count({})
+
+    const first = await terminal(id)
+    expect(first).toMatchObject({
+      ok: true,
+      ticket: { id, state: 'done', lane: 'freebuff', doneAt: DONE_AT.toISOString(), claimedBy: null },
+      attribution: {
+        schema: 'terminal-attribution-1',
+        collective: { status: 'unresolved', campaign: null, quest: null, reason: 'the ticket has no parent or serves link to a campaign or quest' },
+        personal: { status: 'unresolved', declared: null, goal: null, reason: 'the ticket names no goal' },
+        historicalGoal: { status: 'unresolved', goal: null, eligibleForFutureWork: false },
+        reconcile: { status: 'unmapped', proposal: 'retain', changes: [] },
+        before: null, applied: false,
+      },
+      preserved: { reopened: false, claimed: false, executed: false, awarded: false },
+      receipt: { replayed: false },
+    })
+    expect(first.attribution.reconcile.held).toContain('the ticket has no parent or serves link')
+
+    const after = await db.workTicket.findUnique({ where: { id } })
+    expect(after).toMatchObject({ state: 'done', claimedBy: null, attempts: before!.attempts, result: before!.result, lane: before!.lane })
+    expect(+after!.doneAt!).toBe(+before!.doneAt!)
+    expect(after!.basis).toEqual(before!.basis)
+    expect(await db.workLoopClaim.count({})).toBe(claims)
+    expect(await db.workLoopMove.count({})).toBe(moves)
+    expect(await db.boardEdge.count({})).toBe(edgeCount)
+    expect((await db.boardSave.findMany({})).length).toBe(docCount)
+    expect(await db.lensGoal.count({})).toBe(goalCount)
+
+    const kept = await receipts(id)
+    expect(kept).toHaveLength(1)
+    expect(kept[0]).toMatchObject({ claimId: `terminal:${id}`, kind: 'context', tool: 'reconcile_terminal_attribution',
+      idempotencyKey: `context:${first.attribution.event}` })
+    expect(kept[0].evidence).toMatchObject({ schema: 'terminal-attribution-1', applied: false, inherited: null,
+      preserved: { state: 'done', doneAt: DONE_AT.toISOString(), lane: 'freebuff', claimedBy: null } })
+    expect(JSON.stringify(kept[0])).not.toMatch(/vibeulon|payout|bounty|amount/i)
+
+    const second = await terminal(id)
+    expect(second.attribution.event).toBe(first.attribution.event)
+    expect(second.receipt).toEqual({ id: first.receipt.id, replayed: true })
+    expect(await receipts(id)).toHaveLength(1)
+  })
+
+  it('terminal attribution resolves a closed goal as history only, proposes no refresh and preserves the ticket, claim and edges', async () => {
+    const id = 't-terminal-history'
+    await db.lensGoal.create({ data: { id: 'hist-goal', stableKey: 'hist-key', playerId: OWNER, lensId: 'l', domain: 'career', cadence: 'quarter', title: 'Title of hist-goal', status: 'superseded', supersededById: 'next-goal' } })
+    await db.lensGoal.create({ data: { id: 'next-goal', stableKey: 'next-key', playerId: OWNER, lensId: 'l', domain: 'career', cadence: 'quarter', title: 'Title of next-goal' } })
+    await doneTicket(id, { contract: { goal: 'hist-key' } })
+    await record('terminal-campaign-001')
+    await edges([`ticket:${id}`, 'serves', 'record:terminal-campaign-001'])
+    const spy = await native('terminal-campaign-001')
+    const claim = await db.workLoopClaim.create({ data: { id: 'claim-old', ticketId: id, sessionId: 's-old', playerId: OWNER, actor: 'old', lane: 'freebuff', claimant: 'old', fencingToken: 1, status: 'completed', claimedAt: DONE_AT, leaseUntil: DONE_AT, endedAt: DONE_AT, endReason: 'completed' } })
+    await db.workLoopMove.create({ data: { id: 'move-old', claimId: claim.id, ticketId: id, move: 'showUp', ordinal: 5, status: 'done', summary: 'done' } })
+    const before = await db.workTicket.findUnique({ where: { id } })
+    const edgeCount = await db.boardEdge.count({})
+
+    const first = await terminal(id)
+    expect(first.attribution.collective).toMatchObject({ status: 'resolved', campaign: 'terminal-campaign-001', native: { status: 'resolved', id: 'native-terminal-campaign-001' } })
+    expect(first.attribution.personal).toMatchObject({ status: 'resolved', declared: 'hist-key', goal: 'hist-goal', title: 'Title of hist-goal',
+      eligibleForFutureWork: false, goalStatus: 'superseded', supersededBy: 'next-goal', historicalOnly: true })
+    expect(first.attribution.personal.reason).toContain('historical identity only')
+    expect(first.attribution.historicalGoal).toMatchObject({ status: 'resolved', goal: 'hist-goal', eligibleForFutureWork: false,
+      goalStatus: 'superseded', supersededBy: 'next-goal', historicalOnly: true })
+    // The delta is shown, but a terminal read records it and applies nothing.
+    expect(first.attribution.reconcile.status).toBe('stale')
+    expect(first.attribution.reconcile.proposal).toBe('refresh_inheritance')
+    expect(first.attribution.reconcile.changes.map((c: Row) => c.kind).sort()).toEqual(['ancestor_added', 'campaign', 'personal_goal'])
+    expect(first.attribution.applied).toBe(false)
+    expect(first.preserved).toMatchObject({ reopened: false, claimed: false, executed: false, awarded: false })
+
+    const after = await db.workTicket.findUnique({ where: { id } })
+    expect(after).toMatchObject({ state: 'done', lane: before!.lane, claimedBy: before!.claimedBy, attempts: before!.attempts, result: before!.result })
+    expect(+after!.doneAt!).toBe(+before!.doneAt!)
+    expect(after!.basis).toEqual(before!.basis)
+    expect((after!.basis as Row).contract.goal).toBe('hist-key')
+    expect(await db.workLoopClaim.count({})).toBe(1)
+    expect((await db.workLoopClaim.findUnique({ where: { id: 'claim-old' } }))?.status).toBe('completed')
+    expect(await db.workLoopMove.count({})).toBe(1)
+    expect((await db.workLoopMove.findUnique({ where: { id: 'move-old' } }))?.claimId).toBe('claim-old')
+    expect(await db.boardEdge.count({})).toBe(edgeCount)
+    expect(await db.boardEdge.findMany({ where: { fromNode: `ticket:${id}`, kind: 'serves' } })).toHaveLength(1)
+    expect((await db.lensGoal.findUnique({ where: { id: 'hist-goal' } }))?.status).toBe('superseded')
+
+    const kept = await receipts(id)
+    expect(kept).toHaveLength(1)
+    expect(kept[0]).toMatchObject({ claimId: claim.id, sessionId: 's-old' })
+    expect(kept[0].evidence).toMatchObject({ schema: 'terminal-attribution-1', applied: false, inherited: null })
+    expect(kept[0].evidence.delta.proposal).toBe('refresh_inheritance')
+    const second = await terminal(id)
+    expect(second.attribution.event).toBe(first.attribution.event)
+    expect(second.receipt).toEqual({ id: first.receipt.id, replayed: true })
+    expect(await receipts(id)).toHaveLength(1)
+    spy?.mockRestore()
+  })
+
+  it('terminal attribution keeps an unauthorized goal unauthorized, leaks no title and refuses a non-terminal ticket', async () => {
+    const id = 't-terminal-private'
+    await db.lensGoal.create({ data: { id: 'other-goal', stableKey: 'other-key', playerId: 'someone-else', lensId: 'l', domain: 'career', cadence: 'quarter', title: 'HIDDEN GOAL TITLE' } })
+    await doneTicket(id, { contract: { goal: 'other-key' } })
+    const r = await terminal(id)
+    expect(r.attribution.personal).toMatchObject({ status: 'unauthorized', goal: null })
+    expect(r.attribution.historicalGoal).toMatchObject({ status: 'unauthorized', goal: null, eligibleForFutureWork: false })
+    expect(r.attribution.reconcile).toMatchObject({ status: 'unmapped', proposal: 'retain' })
+    expect(JSON.stringify(r)).not.toContain('HIDDEN GOAL TITLE')
+    expect(await receipts(id)).toHaveLength(1)
+
+    await ticket('t-still-open')
+    const refused = await callLoopMcpTool('reconcile_terminal_attribution', { ticketId: 't-still-open' }, { via: 'council-token' }, db)
+    expect(refused!.isError).toBe(true)
+    expect(JSON.parse(refused!.content[0].text)).toMatchObject({ ok: false, code: 'not-terminal', status: 409 })
+    expect(await receipts('t-still-open')).toHaveLength(0)
   })
 
   it('two resumes at once keep one receipt, and a graph that cannot be read leaves the claim standing', async () => {

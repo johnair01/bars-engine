@@ -28,11 +28,14 @@ describe('the contract stays in step with what is live', () => {
   it('keeps the six reservations of the live forms', () => {
     expect(CONTRACT.reservations.map((r) => r.says).sort()).toEqual([...SHADOW_VOICE_OPTIONS].sort())
   })
-  it('reads all fifteen moves from the move table, with move-engine energy', () => {
+  it('reads all fifteen moves from the move table, with its state steps and no number of any kind', () => {
     expect(MOVES).toHaveLength(15)
-    expect(MOVES.find((m) => m.id === 'water_wood')).toMatchObject({ family: 'generative', from: 'water', to: 'wood', energyDelta: 1 })
-    expect(MOVES.filter((m) => m.family === 'transcend').every((m) => m.energyDelta === 2)).toBe(true)
-    expect(MOVES.filter((m) => m.family === 'control').every((m) => m.energyDelta === -1)).toBe(true)
+    expect(MOVES.find((m) => m.id === 'water_wood')).toMatchObject({ family: 'generative', from: 'water', to: 'wood' })
+    for (const m of MOVES) {
+      for (const v of Object.values(m)) expect(typeof v, m.id).not.toBe('number')
+      const table = (moveTable.families as Record<string, { state?: unknown }>)[m.family].state
+      expect(m.steps, m.id).toEqual(table)
+    }
   })
 })
 
@@ -67,22 +70,22 @@ describe('the Workshop golden fixture', () => {
     expect(r.session.derived.answered).toEqual(['q1', 'q2', 'q3', 'q4', 'q5', 'q6'])
     expect(r.session.derived.applicable).toContain(WORKSHOP_MOVE)
   })
-  it('applies energy and no mint when the player confirms a shift', () => {
+  it('records the shift, no amount and no mint when the player confirms a shift', () => {
     const r = replay(WORKSHOP_BAR_ID, [...WORKSHOP_TENDING, ...workshopRefinement('shift_confirmed')])
     expect(r.ok).toBe(true)
-    expect(r.session.derived).toMatchObject({ phase: 'refined', outcome: 'shift_confirmed', energyApplied: 1, mintEligible: false })
+    expect(r.session.derived).toMatchObject({ phase: 'refined', outcome: 'shift_confirmed', measuredChange: null, mintEligible: false })
     expect(attemptStatusFor('shift_confirmed')).toBe('completed')
   })
-  it.each(['partial', 'no_shift', 'declined'] as const)('records %s with no energy and no mint', (o) => {
+  it.each(['partial', 'no_shift', 'declined'] as const)('records %s with no amount and no mint', (o) => {
     const r = replay(WORKSHOP_BAR_ID, [...WORKSHOP_TENDING, ...workshopRefinement(o)])
     expect(r.ok).toBe(true)
-    expect(r.session.derived).toMatchObject({ outcome: o, energyApplied: 0, mintEligible: false })
+    expect(r.session.derived).toMatchObject({ outcome: o, measuredChange: null, mintEligible: false })
   })
   it('changes nothing when a confirm is retried', () => {
     const r = replay(WORKSHOP_BAR_ID, [...WORKSHOP_TENDING, ...workshopRefinement('shift_confirmed')])
     const again = apply(r.session, { id: 'w-confirm', type: 'confirm', outcome: 'shift_confirmed' })
     expect(again.session).toBe(r.session)
-    expect(again.session.derived.energyApplied).toBe(1)
+    expect(again.session.derived.measuredChange).toBeNull()
   })
   it('never leaks player words through the public view', () => {
     const r = replay(WORKSHOP_BAR_ID, [...WORKSHOP_TENDING, ...workshopRefinement('shift_confirmed')])
