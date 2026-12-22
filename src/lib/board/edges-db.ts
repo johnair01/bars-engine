@@ -22,20 +22,31 @@ type Db = PrismaClient | Prisma.TransactionClient
 const BOARD = 'council'
 export interface Neighbour { node: string; kind: string; direction: 'out' | 'in'; source: string }
 
-/** A node's live edges, out (what it names) and in (what names it), at most `limit`. */
+/** A LensGoal by either of its ids. Links are stored under whichever id the writer used, so a reader asks for both. */
+export async function resolveGoalNode(node: string, db: Db = defaultDb) {
+  if (!node.startsWith('goal:')) return null
+  const key = node.slice('goal:'.length).trim()
+  return db.lensGoal.findFirst({ where: { OR: [{ id: key }, { stableKey: key }] }, select: { id: true, stableKey: true, playerId: true, title: true, cadence: true, domain: true, status: true, parentGoalId: true } })
+}
+
+/** A node's live edges, out (what it names) and in (what names it), at most `limit`. A goal answers for both its ids. */
 export async function neighbours(node: string, opts: { direction?: 'out' | 'in' | 'both'; kind?: string; limit?: number } = {}, db: Db = defaultDb): Promise<Neighbour[]> {
   const n = nodeId(node)
+  const goal = await resolveGoalNode(n, db)
+  const at = goal ? { in: [`goal:${goal.id}`, `goal:${goal.stableKey}`] } : n
   const dir = opts.direction ?? 'both'
   const kind = opts.kind && (EDGE_KINDS as readonly string[]).includes(opts.kind) ? opts.kind : undefined
   const take = Math.max(1, Math.min(opts.limit ?? 40, 100))
   const [out, inn] = await Promise.all([
-    dir === 'in' ? [] : db.boardEdge.findMany({ where: { board: BOARD, fromNode: n, retiredAt: null, kind }, take, orderBy: { createdAt: 'desc' } }),
-    dir === 'out' ? [] : db.boardEdge.findMany({ where: { board: BOARD, toNode: n, retiredAt: null, kind }, take, orderBy: { createdAt: 'desc' } }),
+    dir === 'in' ? [] : db.boardEdge.findMany({ where: { board: BOARD, fromNode: at, retiredAt: null, kind }, take, orderBy: { createdAt: 'desc' } }),
+    dir === 'out' ? [] : db.boardEdge.findMany({ where: { board: BOARD, toNode: at, retiredAt: null, kind }, take, orderBy: { createdAt: 'desc' } }),
   ])
+  // Something that names a goal by both ids is one link, not two.
+  const seen = new Set<string>()
   return [
     ...out.map(e => ({ node: e.toNode, kind: e.kind, direction: 'out' as const, source: e.source })),
     ...inn.map(e => ({ node: e.fromNode, kind: e.kind, direction: 'in' as const, source: e.source })),
-  ].slice(0, take)
+  ].filter(l => { const k = `${l.direction}|${l.kind}|${l.node}`; return seen.has(k) ? false : (seen.add(k), true) }).slice(0, take)
 }
 
 /** The goal nodes under a goal: itself and every LensGoal below it, each by id and by stable key. */

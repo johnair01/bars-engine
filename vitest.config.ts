@@ -144,6 +144,8 @@ export default defineConfig({
       'src/lib/board/__tests__/ontology-seal.test.ts',
       'src/lib/board/__tests__/author.test.ts',
       'src/lib/cred/__tests__/mint.test.ts',
+      'src/lib/board/__tests__/goal-neighbours.test.ts',
+      'src/lib/campaign/__tests__/native-campaign.test.ts',
       'src/lib/board/__tests__/edges.test.ts',
       'src/lib/board/__tests__/bottlenecks.test.ts',
       'src/lib/work/__tests__/hero-block.test.ts',
