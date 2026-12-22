@@ -49,8 +49,9 @@ import { contractGaps, contractLine, contractOf } from '@/lib/work/contract'
 import { readOntologyRecord } from '@/lib/board/ontology-records'
 import { authorStamp, clientHost } from '@/lib/board/author'
 import { afterBoardSave, checkChatAnswer } from '@/lib/board/chat-answer'
-import { actorOf, buildMoveLog, MOVES, readLedger, recordArgs, withParentFrame, type LedgerDb } from '@/lib/board/move-log'
+import { actorOf, buildMoveLog, moveKey, MOVES, readLedger, recordArgs, withParentFrame, type LedgerDb } from '@/lib/board/move-log'
 import { checkMove, frameOf, nextMove, parseMoveRecord } from '@/lib/board/move-rules'
+import { receiptDocs, rollGate, rollOpenUp, rollView, storedReceiptIds, withServerRolls } from '@/lib/board/ea-roll'
 import { barMintedEdge, edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
 import { gateRow, type GateStore } from '@/lib/board/row-gate'
@@ -253,11 +254,58 @@ export const parentIdOf = async (barId: string): Promise<string | null> =>
 export const creatorTypeOf = async (playerId: string): Promise<string | null> =>
   (await db.player.findUnique({ where: { id: playerId }, select: { creatorType: true } }))?.creatorType ?? null
 
-export async function logMoveTool(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
+export async function logMoveTool(input: Record<string, unknown>, who: Principal): Promise<ToolResult> {
+  // The EA d20 rolls live here, in the native move operation (agent-first-ea-d20-native-roll-author-ruling-001):
+  // `roll: true` on an Open Up rolls (or replays) the two server rolls before the record is checked (src/lib/board/ea-roll.ts).
+  let args = input
+  let rolled: ReturnType<typeof rollView> | null = null
+  let receiptIds: string[] = []
+  const rollEdgeErrors: string[] = []
+  if (input.roll !== undefined) {
+    if (input.roll !== true) return bad('log_move: roll is true or absent')
+    if (moveKey(input.move) !== 'openUp') return bad('log_move: roll belongs to an Open Up; the two rolls fill its q2 and q4')
+    if (input.rolls !== undefined) return bad('log_move: with roll: true the server rolls; send no rolls of your own')
+    const ticketId = typeof input.ticket === 'string' ? input.ticket.trim().replace(/^ticket:/, '') : ''
+    if (!ticketId || !(await db.workTicket.findUnique({ where: { id: ticketId }, select: { id: true } })))
+      return bad(`log_move: ${ticketId || 'the ticket'} is not a ticket the store holds; nothing rolled`)
+    const actor = await actorOf(who, input.agent, creatorTypeOf)
+    const gate = rollGate(actor, who.via === 'oauth' ? who.playerId : undefined)
+    const frame = typeof input.frame === 'string' && input.frame.trim() ? input.frame.trim() : 'root'
+    // An Open Up that is out of order on this frame rolls nothing: the order is checked before a die is drawn. A frame
+    // that already holds its receipts replays them, so a retried call still answers after the frame moved on.
+    if ((await storedReceiptIds(db, ticketId, frame)).length < 2) {
+      const ledger = await readLedger(db as unknown as LedgerDb, ticketId)
+      const probe = await withParentFrame(ledger, { move: 'openUp', frame,
+        ...(typeof input.parentFrame === 'string' ? { parentFrame: input.parentFrame } : {}) }, parentIdOf)
+      const order = checkMove(ledger, probe, { actor }, { orderOnly: true })
+      if (!order.ok) return bad(`log_move refused, nothing rolled: ${order.reasons.join('; ')}. next_move says: ${JSON.stringify(nextMove(ledger, frame))}`)
+    }
+    const source = authorStamp(who, byOf(input))
+    const named = typeof input.agent === 'string' && input.agent.trim() ? input.agent.trim().slice(0, 80) : byOf(input)
+    const outcome = await rollOpenUp(db, { ticket: ticketId, frame, actor, roller: named ?? (actor === 'agent' ? 'agent' : 'player'),
+      source, locked: gate })
+    if (!outcome.ok) return bad(`log_move: ${outcome.error}`)
+    rolled = rollView(outcome)
+    receiptIds = outcome.receipts.map(r => r.receiptId)
+    if (!outcome.replayed) {
+      rollEdgeErrors.push(...await edgesAfterWrite(db, receiptDocs(outcome.receipts), receiptIds.map(id => `records/${id}`), source)
+        .catch((e): string[] => [`roll receipt edges not written: ${e instanceof Error ? e.message : String(e)}`]))
+    }
+    args = withServerRolls(input, outcome)
+  }
+  const result = await logMoveChecked(args, who, receiptIds)
+  if (!rolled) return result
+  const first = result.content[0]
+  const textOut = first && first.type === 'text' ? first.text : ''
+  if (result.isError) return bad(`${textOut} | rolled: ${JSON.stringify(rolled)}`)
+  return ok({ ...(JSON.parse(textOut) as Record<string, unknown>), rolled, ...(rollEdgeErrors.length ? { rollEdgeErrors } : {}) })
+}
+
+async function logMoveChecked(args: Record<string, unknown>, who: Principal, receiptIds: string[] = []): Promise<ToolResult> {
   // NPG-15: the move record (what this move carries) is checked against the ticket's ledger before anything is written.
   const parsed = parseMoveRecord(recordArgs(args.move, args))
   const built = buildMoveLog({ ticket: args.ticket, move: args.move, result: args.result, agent: args.agent,
-    pendingAward: args.pendingAward, bar: args.bar, record: parsed.ok ? parsed.record : undefined, at: new Date().toISOString() })
+    pendingAward: args.pendingAward, bar: args.bar, record: parsed.ok ? parsed.record : undefined, receipts: receiptIds, at: new Date().toISOString() })
   if (!built.ok) return bad(`log_move: ${built.errors.join('; ')}`)
   if (!parsed.ok) return bad(`log_move refused: ${parsed.reasons.join('; ')}`)
   const t = await db.workTicket.findUnique({ where: { id: built.ticket }, select: { id: true } })

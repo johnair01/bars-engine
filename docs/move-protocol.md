@@ -62,6 +62,18 @@ Since NPG-15 the board decides the next move. The rules live in one module, `src
 - The record shapes are published as JSON Schema in `schemas/moves/` (`npx tsx scripts/export-move-schemas.ts`); Python
   tools build their Pydantic models from those files and call `next_move` instead of keeping ordering logic of their own.
 
+## The EA d20 rolls inside log_move
+
+An Open Up's two Emotional Alchemy rolls are made by the server, inside `log_move`, with `roll: true`. There is no separate roll tool (Wendell, 2026-12-21, record `agent-first-ea-d20-native-roll-author-ruling-001`). The code is `src/lib/board/ea-roll.ts`.
+
+- The die is the pinned faces file, `src/lib/board/dice/aligned-action-oracle-001-faces.json`, whose SHA-256 is `KNOWN_DICE.d20`. If the hash does not match, every roll is refused.
+- The server draws with `node:crypto.randomInt(0, 20)` and no seed. The first roll is the desired roll: its destination word is q2, a satisfied feeling. The second is the present roll: its source word's dissatisfied state is q4. q3 keeps the conditions and is never rolled.
+- Each roll is stored as a receipt record, `ea-roll-<ticket>-<frame>-openup-<1|2>`. It carries die, faceId, dieSha, method, result, actor, move, ticket, frame, time and roller. A transaction-scoped advisory lock gives racing callers one pair of receipts.
+- An Open Up that is out of order on its frame rolls nothing. The Open Up record keeps the receipt ids (`provenance.rollReceipts`) and cites both receipts. `create_custom_bar` with `moveType: "openUp"` and `ticket` puts the frame's stored receipt ids on the BAR and links them in the graph, so roll first (a dry call), then make the BAR, then log live.
+- A dry call rolls too, so the agent can write q5 for the rolled feelings before the live call. Every later call on the same ticket and frame replays the stored pair. A third roll is refused, and nothing is re-rolled or deleted.
+- When a person gives their own answer (`origin: reported`) beside a rolled line, the rolled line is kept and marked `superseded: true`. It needs no q5 logic, and the record's `proposedVibeulons` are dropped. A roll mints nothing; only the board owner awards a vibeulon.
+- Agents roll first. Anyone who may log the move can replay stored receipts, so a person can answer over an agent's roll without an unlock. A `superseded` line with no reported answer beside it is refused. A person makes a new draw once unlocked: their player id is in `EA_ROLL_PLAYERS`, a design choice until the game names its own unlock.
+
 ## Bounded loop lease and expired claim reconciliation
 
 A work-loop claim carries a bounded 30-minute lease (`LOOP_LEASE_MS`) on its claim, chat session and work ticket. A valid `work_begin({ sessionKey })` before the lease expires renews all three to 30 minutes from that call, so `work_advance` is not the only way to keep a claim alive. A call after the lease lapses is refused with `claim-ended` or `claim-expired` and cannot mutate the claim, session, move, ticket or receipts.
