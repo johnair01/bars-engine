@@ -46,8 +46,6 @@ export interface ChallengerMoveChoice {
   description: string
   /** Narrative from the canonical move */
   narrative: string
-  /** Energy delta from the canonical move */
-  energyDelta: number
   /** Element association */
   element: ElementKey
   /** Action prompt — what the player will do */
@@ -62,7 +60,6 @@ export const CHALLENGER_MOVES: ChallengerMoveChoice[] = [
     title: 'Issue Challenge',
     description: 'Name the thing you\'ve been avoiding. Say it out loud. The discomfort is the signal — lean in.',
     narrative: 'Anger → boundary honored',
-    energyDelta: 2,
     element: 'fire',
     actionPrompt: 'What challenge will you name? What boundary needs honoring?',
   },
@@ -72,7 +69,6 @@ export const CHALLENGER_MOVES: ChallengerMoveChoice[] = [
     title: 'Declare Intention',
     description: 'Convert your momentum into a clear next action. No hedging, no "maybe" — declare what you will do.',
     narrative: 'Momentum into action',
-    energyDelta: 1,
     element: 'fire',
     actionPrompt: 'What intention will you declare? What action are you committing to?',
   },
@@ -206,22 +202,11 @@ export function ActionPhaseStep({
                   `}
                   aria-label={`Choose ${move.title}: ${move.description}`}
                 >
-                  {/* Move title + energy badge */}
+                  {/* Move title */}
                   <div className="flex items-start justify-between gap-2 mb-2">
                     <h4 className={`text-sm font-semibold ${fireTokens.textAccent} group-hover:text-orange-200 transition-colors`}>
                       {move.title}
                     </h4>
-                    <span
-                      className={`
-                        shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded
-                        ${move.energyDelta >= 2
-                          ? 'bg-orange-800/60 text-orange-300'
-                          : 'bg-amber-900/50 text-amber-300'
-                        }
-                      `}
-                    >
-                      {move.energyDelta >= 0 ? '+' : ''}{move.energyDelta} energy
-                    </span>
                   </div>
 
                   {/* Move description */}
@@ -389,9 +374,6 @@ export function ActionPhaseStep({
             <div className="flex items-center justify-between">
               <span className={`text-xs font-medium ${fireTokens.textAccent}`}>
                 {selectedMove.title}
-              </span>
-              <span className="text-[10px] font-mono text-zinc-500">
-                {selectedMove.energyDelta >= 0 ? '+' : ''}{selectedMove.energyDelta} energy
               </span>
             </div>
             <p className="text-xs text-zinc-300 leading-relaxed italic">

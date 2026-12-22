@@ -752,7 +752,10 @@ export const TOOLS = [
     description: 'One call for a charge felt about a piece of work. Give the work (`record:<id>`, `ticket:<id>`, '
       + '`row:<id>`, `quest:<id>`, or a bare record id), the before and after readings (dissatisfaction and/or '
       + 'satisfaction as [before, after]) and the vector (full, or `channel`, or `from` and `to`: fear, anger, sadness, joy, '
-      + 'neutrality). It answers a new BAR record that cites the work and holds the reported charge, and, when the shift '
+      + 'neutrality). When the player gave the change in one number ("+3 poignance"), give `delta`, `emotion` and `event` '
+      + 'instead, and leave the readings out: never make up a before or an after. Readings the player did give may ride along, '
+      + 'and are refused when they disagree with the delta. One event and one feeling settle once: a repeat writes nothing, '
+      + 'and a different amount is refused until the player says which stands. It answers a new BAR record that cites the work and holds the reported charge, and, when the shift '
       + 'mints under the standing rule (a real player\'s dissatisfaction dropping by more than 2, or satisfaction rising), '
       + 'one unvested vibeulon. The agent that did the work holds it (Wendell, 2026-12-16), linked `held_by` '
       + '`person:agent:<name>`: give `agent`, or it is read from the ticket\'s lane or the stamp on the record\'s first '
@@ -766,6 +769,9 @@ export const TOOLS = [
         target: { type: 'string', description: 'The work the shift is about, e.g. `record:aesthetic-bar-ontology-001` or `ticket:cmx...`.' },
         dissatisfaction: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: '[before, after].' },
         satisfaction: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: '[before, after].' },
+        delta: { type: 'number', description: 'The change exactly as the player gave it, e.g. 3. Needs emotion and event.' },
+        emotion: { type: 'string', description: 'The feeling the delta is of, e.g. Triumph, Poignance, Despair.' },
+        event: { type: 'string', description: 'The moment the charge was given in, as a node like target, e.g. `record:settlement-recognizes-transformation-001`.' },
         vector: { type: 'string', description: 'e.g. `fear:dissatisfied->joy:satisfied`. Or give channel, or from and to.' },
         channel: { type: 'string', enum: ['fear', 'anger', 'sadness', 'joy', 'neutrality'] },
         from: { type: 'string', enum: ['fear', 'anger', 'sadness', 'joy', 'neutrality'] },

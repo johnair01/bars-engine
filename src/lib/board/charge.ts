@@ -31,6 +31,9 @@ export type ChargeSource = (typeof CHARGE_SOURCES)[number]
 /** A before and after reading on one scale, as the person reported it. */
 export type Reading = [before: number, after: number]
 
+/** One number for each side of a felt shift: what changed, after minus before. Null when nobody reported it. */
+export interface ShiftChange { dissatisfaction: number | null; satisfaction: number | null }
+
 export interface Charge {
   /** The Emotional Alchemy vector, in the quest grammar's form: `fear:dissatisfied->joy:satisfied`. */
   vector: string
@@ -40,8 +43,16 @@ export interface Charge {
   at: string
   /** What a simulated vector was worked out from, so the guess can be checked against a felt shift later. */
   basis?: string
-  /** A player's reported shift: dissatisfaction and satisfaction, each as [before, after]. */
-  shift?: { dissatisfaction?: Reading; satisfaction?: Reading }
+  /**
+   * A player's reported shift: dissatisfaction and satisfaction, each as [before, after], or `delta`, the change they gave
+   * in one number. Wendell, 2026-12-21: "The charge given IS the collapsing of the before and after". A delta stands alone:
+   * the readings it came from stay absent when nobody gave them, and are never filled in.
+   */
+  shift?: { dissatisfaction?: Reading; satisfaction?: Reading; delta?: { dissatisfaction?: number; satisfaction?: number } }
+  /** The feeling named with the delta, by its channel's own word (Poignance, Triumph). */
+  emotion?: string
+  /** The node of the moment the charge was given in. One event and one feeling settle once. */
+  event?: string
   /** An agent's own charge: the work it moved (throughput), in words. It gives no vibeulon value by itself. */
   throughput?: string
   /** A human's reported satisfaction with an agent's work: the only thing that gives an agent's vibeulon charge value. */
@@ -65,6 +76,25 @@ const isReading = (v: unknown): v is Reading => Array.isArray(v) && v.length ===
 const obj = (v: unknown): Record<string, unknown> | null =>
   v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null
 
+const SIDES = ['dissatisfaction', 'satisfaction'] as const
+const same = (a: number, b: number) => Math.abs(a - b) < 1e-9
+
+/** What changed on each side, from the stated delta or else the paired readings. A side nobody reported is null, never 0. */
+export function shiftChange(c: Pick<Charge, 'shift'>): ShiftChange {
+  const of = (k: (typeof SIDES)[number]) => {
+    const r = c.shift?.[k]
+    return c.shift?.delta?.[k] ?? (r ? r[1] - r[0] : null)
+  }
+  return { dissatisfaction: of('dissatisfaction'), satisfaction: of('satisfaction') }
+}
+
+/** Whether two reports say the same thing, whichever way each was given: every side both report must match, and one must. */
+export function sameChange(a: Pick<Charge, 'shift'>, b: Pick<Charge, 'shift'>): boolean {
+  const x = shiftChange(a), y = shiftChange(b)
+  const both = SIDES.filter(k => x[k] !== null && y[k] !== null)
+  return both.length > 0 && both.every(k => same(x[k]!, y[k]!))
+}
+
 /** Why a charge would be refused, or none. */
 export function chargeErrors(c: unknown): string[] {
   const o = obj(c)
@@ -84,10 +114,18 @@ export function chargeErrors(c: unknown): string[] {
   if (o.source === 'reported' && r?.kind === 'agent') errors.push('an agent has no soma to report a felt shift: its own charge is throughput')
   if (o.shift !== undefined) {
     const s = obj(o.shift)
-    if (!s || (!isReading(s.dissatisfaction) && !isReading(s.satisfaction)) ||
-      (s.dissatisfaction !== undefined && !isReading(s.dissatisfaction)) || (s.satisfaction !== undefined && !isReading(s.satisfaction)))
-      errors.push('a shift gives dissatisfaction or satisfaction as [before, after]')
+    const d = s && s.delta !== undefined ? obj(s.delta) : null
+    const deltaBad = !!s && s.delta !== undefined && (!d || SIDES.every(k => d[k] === undefined) || SIDES.some(k => d[k] !== undefined && !isNum(d[k])))
+    if (deltaBad) errors.push('a shift\'s delta gives dissatisfaction or satisfaction as one number, the change')
+    if (!s || (!d && SIDES.every(k => !isReading(s[k]))) || SIDES.some(k => s[k] !== undefined && !isReading(s[k])))
+      errors.push('a shift gives dissatisfaction or satisfaction as [before, after], or a delta')
+    else if (d) for (const k of SIDES) {
+      const r = s[k]
+      if (isReading(r) && isNum(d[k]) && !same(r[1] - r[0], d[k]))
+        errors.push(`the ${k} readings [${r[0]}, ${r[1]}] change by ${r[1] - r[0]}, but the delta says ${d[k]}: ask the person which one stands`)
+    }
   }
+  for (const k of ['emotion', 'event'] as const) if (o[k] !== undefined && (typeof o[k] !== 'string' || !(o[k] as string).trim())) errors.push(`${k} is a word or an id`)
   if (o.throughput !== undefined && (typeof o.throughput !== 'string' || !o.throughput.trim())) errors.push('throughput is the work moved, in words')
   if (o.value !== undefined) {
     const v = obj(o.value)
@@ -114,8 +152,8 @@ export function isBar(data: Record<string, unknown>): boolean {
  */
 export function mintsVibeulon(c: Charge): boolean {
   if (c.source !== 'reported' || c.reporter.kind !== 'player' || !c.shift) return false
-  const d = c.shift.dissatisfaction, s = c.shift.satisfaction
-  return (!!d && d[0] - d[1] > 2) || (!!s && s[1] > s[0])
+  const { dissatisfaction: d, satisfaction: s } = shiftChange(c)
+  return (d !== null && d < -2) || (s !== null && s > 0)
 }
 
 /**

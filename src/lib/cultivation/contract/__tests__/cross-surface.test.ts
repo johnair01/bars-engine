@@ -2,13 +2,33 @@
  * One test replays the Workshop fixture through the Garden and Lantern adapters and asserts both surfaces see the same
  * applicable moves and the same outcome (shared-bar-cultivation T008).
  */
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+// A stand-in database: it answers the quests below and keeps every write, so a test can see what was spent.
+const store = vi.hoisted(() => ({ quests: {} as Record<string, Record<string, unknown>>, writes: [] as { on: string; data: Record<string, unknown> }[] }))
+vi.mock('@/lib/auth', () => ({ getCurrentPlayer: async () => ({ id: 'p1', vibulons: [] }) }))
+vi.mock('next/cache', () => ({ revalidatePath: () => {} }))
+vi.mock('@/lib/db', () => {
+  const table = (on: string) => new Proxy({}, {
+    get: (_t, op: string) => async (a: { where?: { id?: string }; data?: Record<string, unknown> }) => {
+      if (op.startsWith('find')) return op === 'findMany' ? [] : store.quests[a.where?.id ?? ''] ?? null
+      store.writes.push({ on: `${on}.${op}`, data: a.data ?? {} })
+      return { id: 'new', ...a.data }
+    },
+  })
+  const db: Record<string, unknown> = new Proxy({}, {
+    get: (_t, k: string) => (k === '$transaction' ? (f: (tx: unknown) => unknown) => f(db) : table(k)),
+  })
+  return { db }
+})
 import { replay, applicableMoves, publicView, elementOfFeeling } from '../index'
 import { WORKSHOP_BAR_ID, WORKSHOP_TENDING, workshopRefinement } from '../fixtures'
 import { plantTriadFromSession, elementsFromStored } from '../../../garden/cultivation-adapter'
 import { elementsFromRead, lanternSentence } from '../../../lantern/cultivation-adapter'
 import { unpackRead, FEEL_NOW, FEEL_WANT } from '../../../lantern/unpack-read'
 import { EA_SEP } from '../../../garden/plant'
+import { createSubQuest, appendExistingQuest } from '@/actions/quest-nesting'
+import { BASIC_MOVE_CHOICES, FREE_NESTED_EFFECTS, baseReward, quoteNesting } from '../../../quest-grammar/nesting-quote'
 
 const run = (outcome: 'shift_confirmed' | 'no_shift') => {
   const step = replay(WORKSHOP_BAR_ID, [...WORKSHOP_TENDING, ...workshopRefinement(outcome)])
@@ -71,13 +91,49 @@ describe('the same cultivation on both surfaces', () => {
     const view = publicView(session)
     expect(view.outcome).toBe('shift_confirmed')
     expect(view.chosenMove).toBe('water_wood')
-    expect(view.energyApplied).toBeGreaterThan(0)
+    expect(view.measuredChange).toBeNull()
   })
 
-  it('no-shift applies no energy and is still a finished cultivation', () => {
+  it('no-shift is still a finished cultivation', () => {
     const v = publicView(run('no_shift'))
     expect(v.outcome).toBe('no_shift')
-    expect(v.energyApplied).toBe(0)
+    expect(v.measuredChange).toBeNull()
     expect(v.phase).toBe('refined')
+  })
+})
+
+describe('putting a quest under another', () => {
+  beforeEach(() => {
+    store.writes = []
+    store.quests = {
+      parent: { id: 'parent', rootId: null, title: 'Parent' },
+      aligned: { id: 'aligned', parentId: null, claimedById: 'p1', moveType: 'cleanUp', reward: 4 },
+      other: { id: 'other', parentId: null, claimedById: 'p1', moveType: null, reward: 4 },
+    }
+  })
+  const quest = { title: 'Call the venue', description: 'Ask about the date.' }
+
+  it.each(BASIC_MOVE_CHOICES.map((m) => m.id))('makes a %s sub-quest free for a player with no vibeulons', async (moveType) => {
+    expect(await createSubQuest('parent', { ...quest, moveType })).toMatchObject({ success: true })
+    expect(store.writes.map((w) => w.on)).toEqual(['customBar.create', 'playerQuest.create'])
+    expect(store.writes[0].data).toMatchObject({ reward: 0, moveType, completionEffects: FREE_NESTED_EFFECTS })
+    expect(baseReward(store.writes[0].data)).toBe(0)
+  })
+  it.each([undefined, '', 'tidyUp'])('refuses a sub-quest whose move is %s, with no price named and nothing written', async (moveType) => {
+    expect(quoteNesting(moveType)).toMatchObject({ known: false, price: null })
+    expect(await createSubQuest('parent', { ...quest, moveType })).toMatchObject({ error: expect.stringContaining('Nothing was spent') })
+    expect(store.writes).toEqual([])
+  })
+  it('appends a quest with a basic move free and leaves its reward alone, and refuses one without', async () => {
+    expect(await appendExistingQuest('parent', 'aligned')).toEqual({ success: true })
+    expect(store.writes).toEqual([{ on: 'customBar.update', data: { parentId: 'parent', rootId: 'parent' } }])
+    store.writes = []
+    expect(await appendExistingQuest('parent', 'other')).toMatchObject({ error: expect.stringContaining('Nothing was spent') })
+    expect(store.writes).toEqual([])
+  })
+  it('keeps the old reward reading for every quest made before', () => {
+    expect(baseReward({ reward: 0, completionEffects: null })).toBe(1)
+    expect(baseReward({ reward: 3, completionEffects: 'not json' })).toBe(3)
+    expect(baseReward({ reward: 0, completionEffects: '{"questSource":"campaign"}' })).toBe(1)
   })
 })

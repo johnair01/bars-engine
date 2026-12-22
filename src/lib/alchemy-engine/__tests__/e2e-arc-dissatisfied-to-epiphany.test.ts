@@ -188,7 +188,7 @@ function summarizeEmotionalArc(ctx: ReflectionContext): string {
     `${ctx.channel} arc`,
     `${ctx.face} face`,
     `${ctx.waveMove} wave`,
-    `${ctx.action.moveTitle} (${ctx.action.energyDelta > 0 ? '+' : ''}${ctx.action.energyDelta} energy)`,
+    `${ctx.action.moveTitle}`,
     'dissatisfied → neutral → satisfied',
   ].join(' · ')
 }
@@ -348,7 +348,6 @@ describe('AC 11: End-to-end arc — dissatisfied → neutral → epiphany', () =
       const meta = CHALLENGER_MOVE_META[SCENARIO.actionMoveId]
       expect(meta.canonicalMoveId).toBe('fire_transcend')
       expect(meta.title).toBe('Issue Challenge')
-      expect(meta.energyDelta).toBe(2)
       expect(meta.element).toBe('fire')
       expect(meta.narrative).toBe('Anger → boundary honored')
     })
@@ -378,7 +377,6 @@ describe('AC 11: End-to-end arc — dissatisfied → neutral → epiphany', () =
       expect(meta.challengerMoveId).toBe('issue_challenge')
       expect(meta.challengerMove.moveId).toBe('issue_challenge')
       expect(meta.challengerMove.canonicalMoveId).toBe('fire_transcend')
-      expect(meta.challengerMove.energyDelta).toBe(2)
     })
 
     test('action BAR passes Wake Up typing assertion', () => {
@@ -492,7 +490,6 @@ describe('AC 11: End-to-end arc — dissatisfied → neutral → epiphany', () =
         moveId: SCENARIO.actionMoveId,
         moveTitle: 'Issue Challenge',
         canonicalMoveId: 'fire_transcend',
-        energyDelta: 2,
         moveNarrative: 'Anger → boundary honored',
         channel: 'anger',
         regulationFrom: 'neutral',
@@ -588,7 +585,6 @@ describe('AC 11: End-to-end arc — dissatisfied → neutral → epiphany', () =
         moveId: SCENARIO.actionMoveId,
         moveTitle: 'Issue Challenge',
         canonicalMoveId: 'fire_transcend',
-        energyDelta: 2,
         moveNarrative: 'Anger → boundary honored',
         channel: 'anger',
         regulationFrom: 'neutral',
@@ -956,7 +952,6 @@ describe('AC 11: End-to-end arc — dissatisfied → neutral → epiphany', () =
           moveId: moveId,
           moveTitle: CHALLENGER_MOVE_META[moveId].title,
           canonicalMoveId: CHALLENGER_MOVE_META[moveId].canonicalMoveId,
-          energyDelta: CHALLENGER_MOVE_META[moveId].energyDelta,
           moveNarrative: CHALLENGER_MOVE_META[moveId].narrative,
           channel: dbChannels[channel],
           regulationFrom: 'neutral',
@@ -1002,7 +997,6 @@ describe('AC 11: End-to-end arc — dissatisfied → neutral → epiphany', () =
         expect(meta.challengerMoveId).toBe(moveId)
         expect(meta.challengerMove.title).toBe(moveMeta.title)
         expect(meta.challengerMove.canonicalMoveId).toBe(moveMeta.canonicalMoveId)
-        expect(meta.challengerMove.energyDelta).toBe(moveMeta.energyDelta)
 
         // Action BAR correctly typed
         expect(actionBar.type).toBe('action')
@@ -1049,7 +1043,7 @@ describe('AC 11: End-to-end arc — dissatisfied → neutral → epiphany', () =
         action: {
           barId: 'a', title: 'T', content: 'C', moveId: 'propose_move',
           moveTitle: 'Declare Intention', canonicalMoveId: 'wood_fire',
-          energyDelta: 1, moveNarrative: 'Momentum into action',
+          moveNarrative: 'Momentum into action',
           channel: 'joy', regulationFrom: 'neutral', regulationTo: 'neutral', createdAt: new Date(),
         },
       })
