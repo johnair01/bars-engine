@@ -8,16 +8,33 @@ const mem = vi.hoisted(() => ({
   records: {} as Record<string, string>,
   live: {} as Record<string, { sha: string; text: string }>,
   pictures: new Set<string>(),
+  /** Revision 2 of Wendell's figure as served bytes: a binary glTF whose JSON names a talking clip. */
+  gmGlb: (() => {
+    let json = JSON.stringify({ asset: { version: '2.0' }, animations: ['run.001', 'bow.001', 'Idle_Talking_Loop', 'Idle_Loop'].map((name) => ({ name })) })
+    while (json.length % 4) json += ' '
+    const body = new TextEncoder().encode(json)
+    const out = new Uint8Array(20 + body.length)
+    const v = new DataView(out.buffer)
+    v.setUint32(0, 0x46546c67, true); v.setUint32(4, 2, true); v.setUint32(8, out.length, true)
+    v.setUint32(12, body.length, true); v.setUint32(16, 0x4e4f534a, true); out.set(body, 20)
+    return out
+  })(),
 }))
+const GM_SHA = '34c664e5865cc2dd0d98b9b67068a38c8026ebc6d4d66dfe66d5816b462b7152'
 const { createHash } = await import('node:crypto')
 const h = (t: string) => createHash('sha256').update(t).digest('hex')
 
 vi.mock('@/lib/board/store', () => ({ latestDoc: async (_b: string, _c: string, id: string) => (id in mem.records ? { body: mem.records[id] } : null) }))
 vi.mock('@/lib/board/picture-store', () => ({ readPictureBytes: async (s: string) => (mem.pictures.has(s) ? { bytes: new Uint8Array(1), type: 'image/png' } : null) }))
-vi.mock('@/lib/live/asset-foundry', () => ({ readRegistry: async () => ({ registry: { assets: [{ id: 'anim-ual', revisions: [{ sha: '1'.repeat(64), path: '/sect/cult/ual.glb' }] }] }, sha: null }) }))
+vi.mock('@/lib/live/asset-foundry', () => ({ readRegistry: async () => ({ registry: { assets: [
+  { id: 'anim-ual', revisions: [{ sha: '1'.repeat(64), path: '/sect/cult/ual.glb' }] },
+  { id: 'wendell-gm-character', revisions: [{ sha: '34c664e5865cc2dd0d98b9b67068a38c8026ebc6d4d66dfe66d5816b462b7152', path: '/live/wendell-gm-figure-001/wendell.glb' }] },
+] }, sha: null }) }))
 vi.mock('@/lib/live/store', () => ({
   liveManifest: async () => ({ files: Object.fromEntries(Object.entries(mem.live).map(([p, f]) => [p, { sha: f.sha }])) }),
   readLiveFile: async (p: string) => (mem.live[p] ? { body: new Response(mem.live[p].text).body, entry: { sha: mem.live[p].sha } } : null),
+  readLiveRevision: async (p: string, sha: string) => (p === 'wendell-gm-figure-001/wendell.glb' && sha === '34c664e5865cc2dd0d98b9b67068a38c8026ebc6d4d66dfe66d5816b462b7152'
+    ? { body: new Response(mem.gmGlb).body } : null),
 }))
 
 const B = await import('../inheritance-boundary')
@@ -30,7 +47,7 @@ const SOURCES = ['unpacking-resolution-002-ontology-coverage-proof-plan', 'wende
 const STUDIO_TEXT = '<!doctype html><title>Character Studio 006E</title>'
 const PICS = ['b'.repeat(64), 'c'.repeat(64)]
 const PAGE = { path: 'gm-encounter-002/index.html', text: `<script type="module">
-const studio = '../character-studio-006e/index.html'; const clip = '../sect/cult/ual.glb'
+const studio = '../character-studio-006e/index.html'; const gm = '../wendell-gm-figure-001/wendell.glb'
 const questions = ${JSON.stringify(UNPACKING_QUESTIONS.map((q) => q.label))}
 </script>` }
 
@@ -42,7 +59,7 @@ async function submission() {
   return { pin: c.pin, sub: {
     receiver: 'claude', manifestDigest: c.pin.manifestDigest,
     sources: c.pin.manifest.map((e) => ({ ref: e.ref, digest: h(mem.records[e.ref.slice(8)]) })),
-    bindings: [{ requirement: 'character-3d', target: 'live/character-studio-006e/index.html', sha: h(STUDIO_TEXT) }, { requirement: 'gm-motion', target: `uaf:anim-ual@${'1'.repeat(64)}` }],
+    bindings: [{ requirement: 'character-3d', target: 'live/character-studio-006e/index.html', sha: h(STUDIO_TEXT) }, { requirement: 'gm-motion', target: `uaf:wendell-gm-character@${GM_SHA}` }],
     runtime: [{ requirement: 'character-3d', kind: 'browser-preflight' as const, pictures: [PICS[0]] }, { requirement: 'gm-motion', kind: 'motion-frames' as const, pictures: PICS },
       { requirement: 'browser-preflight', kind: 'browser-preflight' as const, pictures: [PICS[0]] }],
     artDirection: 'gm-encounter-002-art-direction', files: [PAGE.path],

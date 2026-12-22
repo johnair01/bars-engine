@@ -16,11 +16,11 @@
  */
 import { latestDoc } from '@/lib/board/store'
 import { readPictureBytes } from '@/lib/board/picture-store'
-import { liveManifest, readLiveFile } from '@/lib/live/store'
+import { liveManifest, readLiveFile, readLiveRevision } from '@/lib/live/store'
 import { readRegistry } from '@/lib/live/asset-foundry'
 import { profileForGame, type Selectors } from './inheritance-requirements'
 import {
-  RECEIPT_FILE, checkInheritance, compileForGame, compileInheritance, gameOf, isCandidatePath, refusalText,
+  RECEIPT_FILE, checkInheritance, compileForGame, compileInheritance, gameOf, glbAnimationNames, isCandidatePath, refusalText,
   type InheritanceReader, type Pin, type Receipt, type Submission,
 } from './inheritance-gate'
 
@@ -38,6 +38,16 @@ export function serverReader(): InheritanceReader {
       const { registry } = await readRegistry()
       const rev = registry.assets.find((a) => a.id === m[1])?.revisions.find((r) => r.sha === m[2])
       return rev ? rev.path ?? '' : null
+    },
+    async assetClips(ref) {
+      // The pinned revision's own bytes (readLiveRevision), so a later republish of the path cannot change the answer.
+      const m = /^uaf:([a-z0-9][a-z0-9._-]*)@([0-9a-f]{64})$/.exec(ref)
+      if (!m) return null
+      const { registry } = await readRegistry()
+      const path = registry.assets.find((a) => a.id === m[1])?.revisions.find((r) => r.sha === m[2])?.path
+      if (!path?.startsWith('/live/')) return null
+      const got = await readLiveRevision(path.slice('/live/'.length), m[2])
+      return got ? glbAnimationNames(new Uint8Array(await new Response(got.body).arrayBuffer())) : null
     },
     async picture(sha) { return !!(await readPictureBytes(sha)) },
     conformanceKey() { return process.env.BOX_RECEIPT_KEY },
