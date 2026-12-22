@@ -46,3 +46,261 @@ terms:
   - council
   ruling: 'Wendell, council board, 2026-10-02: proposed.'
   glossary: none; council register. This registry is the record. Only Wendell locks.
+
+# Core game terms, 2026-12-22. Typed by backend/app/contracts/terms.py; an entry with `id` can be named by a contract.
+# basis: ruled (his words, in quote), recorded (a council file says it), code_only, undefined.
+# keys: how each environment spells it today. conflicts: two sources disagree. needs: the decision that settles it.
+- id: quest
+  term: quest
+  state: candidate
+  basis: ruled
+  whose: Wendell, 2026-12-03
+  source: records/mtgoa-whole-book-rulings-001 (row mtgoa-quest-definition-q1)
+  quote: A quest is any practice run with a capture at the end; it need not touch anyone.
+  plain: A practice the player runs, ending in a capture. It may stay solo.
+  register: [council, product, book]
+  keys: {ontology: [QuestDefinition, QuestInstance], db: [Quest, PlayerQuest, CustomBar.type=quest], python: [QuestNode], mcp: [quest]}
+  conflicts:
+  - {where: .agent/context/terminology.md, says: a user-created mission}
+  - {where: src/lib/graph/models.py, says: quest and bar are separate kinds of node}
+  - {where: ontology/v0.1/QUICKSTART.md, says: 'a quest is a BAR only once it is captured as a reusable kernel'}
+  needs: Nothing from Wendell. records/recursive-quest-ledger-001-contract holds his 2026-12-12 clarification that every quest is a BAR; the graph, the ontology and the old glossary do not follow it yet.
+- id: campaign
+  term: campaign
+  state: candidate
+  basis: undefined
+  whose: nobody yet
+  source: records/calrunia-ui-campaign-001, records/art-of-abundant-living-raise-awareness-campaign-003, prisma CampaignStatus
+  plain: No source says what a campaign is or what ends one. The record says it holds adventures, which hold quests, and that it has a graph.
+  register: [council, product, book]
+  keys: {ontology: [CampaignInstance], db: [Campaign, CampaignStatus], python: [CampaignNode], mcp: [campaignRef]}
+  conflicts:
+  - {where: records/mtgoa-whole-book-rulings-001 (PDF 337), says: a longer practice that is shared}
+  - {where: records/art-of-abundant-living-raise-awareness-campaign-003, says: 'scope personal, with dates and numeric milestones'}
+  - {where: records/calrunia-ui-campaign-001, says: 'a body of work with no domain, dates or numeric targets'}
+  - {where: prisma CampaignStatus, says: a campaign can be abandoned or archived and has no completed value}
+  needs: What a campaign is, and what completes it.
+- id: bar
+  term: BAR
+  state: candidate
+  basis: recorded
+  whose: the ontology, council phase A decision
+  source: ontology/v0.1/QUICKSTART.md, BAR scope (six-faces-council)
+  plain: An intentionally captured, portable kernel of potential with stable identity and provenance.
+  register: [council, product, book]
+  keys: {ontology: [BAR, ChargedBAR, BARExpression], db: [CustomBar, Bar], python: [BarNode], mcp: [vibe, insight, story, quest]}
+  conflicts:
+  - {where: .agent/context/terminology.md, says: an I Ching hexagram}
+  - {where: src/lib/graph/models.py BarNode, says: the record of one move or felt shift}
+  - {where: board records, says: 'barType campaign and capacity are in use, and the MCP accepts neither'}
+  needs: Which BAR types exist, capacity and campaign included.
+- id: encounter
+  term: encounter
+  state: candidate
+  basis: ruled
+  whose: Wendell, 2026-12-16
+  source: records/encounter-as-narrative-event-author-ruling-001
+  quote: something inbetween a quest and a move
+  plain: Sits between a quest and a move. It is the event in the event-triggered graph.
+  register: [council, product]
+  keys: {ontology: [EncounterDefinition, EncounterOccurrence]}
+- id: basic_move
+  term: Basic Move
+  state: candidate
+  basis: recorded
+  whose: the ontology
+  source: ontology/v0.1/source/world-grammar.md:149 (six-faces-council)
+  plain: One of Wake Up, Open Up, Clean Up, Grow Up and Show Up.
+  register: [council, product, book]
+  keys:
+    ontology: [WakeUp, OpenUp, CleanUp, GrowUp, ShowUp]
+    typescript: [wakeUp, wake_up, wake-up, WAKE]
+    python: [wake_up, clean_up, grow_up, show_up]
+    mcp: [wakeUp, openUp, cleanUp, growUp, showUp]
+  conflicts:
+  - {where: backend/app/schemas/agents.py and backend/app/orientation_quest/models.py, says: 'four moves, with no Open Up'}
+  - {where: .agent/context/terminology.md, says: 'four moves, with no Open Up'}
+  needs: Nothing from Wendell. The code needs the fifth move and one spelling, wakeUp as the MCP uses.
+- id: wave
+  term: WAVE
+  state: candidate
+  basis: recorded
+  whose: the ontology, binding decision
+  source: ontology/v0.1/source/council-phase-a/wave-terminology/owner-decision.md (six-faces-council)
+  plain: Welcome, Acknowledge, Validate, Exhale. The breathing practice inside Open Up.
+  register: [council, product]
+  keys: {typescript: [WaveStage]}
+  conflicts:
+  - {where: FOUNDATIONS.md, says: the five moves are WAVE moves}
+  needs: Nothing from Wendell. FOUNDATIONS.md and the code names need the binding decision applied.
+- id: allyship_domain
+  term: allyship domain
+  state: candidate
+  basis: recorded
+  whose: bars-engine, from the book
+  source: .specify/memory/allyship-domain-definitions.md
+  plain: Where the work lands. One of Gather Resources, Raise Awareness, Skillful Organizing and Direct Action.
+  register: [council, product, book]
+  keys:
+    db: [GATHERING_RESOURCES, DIRECT_ACTION, RAISE_AWARENESS, SKILLFUL_ORGANIZING]
+    mcp: [GATHERING_RESOURCES, DIRECT_ACTION, RAISE_AWARENESS, SKILLFUL_ORGANIZING]
+- id: raise_awareness
+  term: Raise Awareness
+  state: candidate
+  basis: recorded
+  whose: bars-engine, from the book
+  source: .specify/memory/allyship-domain-definitions.md
+  plain: Helping people see what is possible, when they are not aware of resources, organization or actions available.
+  register: [council, product, book]
+  keys: {db: [RAISE_AWARENESS], mcp: [RAISE_AWARENESS]}
+- id: move_card
+  term: move card
+  state: candidate
+  basis: code_only
+  whose: bars-engine
+  source: src/lib/allyship-deck/move-library.ts
+  plain: One basic move in one domain through one face, with its question, forbidden moves and remediation.
+  register: [product]
+  keys: {typescript: [SHOW-RA-SHAMAN]}
+- id: aspect
+  term: aspect
+  state: candidate
+  basis: recorded
+  whose: bars-engine
+  source: FOUNDATIONS.md, "Move × aspect"; AllyshipAspect in src/lib/quest-grammar/types.ts
+  plain: Inner is the player's own development. Outer is the same move made with or for others.
+  register: [council, product]
+  keys: {typescript: [inner, outer]}
+- id: allyship_target
+  term: allyship target
+  state: candidate
+  basis: recorded
+  whose: bars-engine
+  source: FOUNDATIONS.md, "Move × aspect"; AllyshipTarget in src/lib/quest-grammar/types.ts
+  plain: Who an outer move is made with or for. An individual, a collective or a system.
+  register: [council, product]
+  keys: {typescript: [individual, collective, system]}
+- id: practice
+  term: practice
+  state: candidate
+  basis: undefined
+  whose: nobody yet
+  source: records/mtgoa-whole-book-rulings-001; game-masters-guide calrunia/yun-gates-life-canon-draft.md
+  plain: The thing a player runs in a quest. No source says what makes something a practice.
+  register: [council, product, book]
+  keys: {ontology: [PracticeInstance]}
+  conflicts:
+  - {where: game-masters-guide calrunia/yun-gates-life-canon-draft.md, says: 'something people do together, which solved a real problem'}
+  - {where: records/mtgoa-whole-book-rulings-001, says: 'something a player runs, and it may stay solo'}
+  needs: What makes something a practice, since the quest ruling rests on it.
+- id: capture
+  term: capture
+  state: candidate
+  basis: undefined
+  whose: nobody yet
+  source: records/mtgoa-whole-book-rulings-001
+  plain: What ends a quest. No source says what counts as one.
+  register: [council, product, book]
+  keys: {typescript: [charge_capture], db: [CustomBar.type=charge_capture]}
+  conflicts:
+  - {where: ontology pipeline stage `capture`, says: a colour render and a depth render from a camera}
+  - {where: ontology/v0.1/QUICKSTART.md, says: the act that gives something BAR identity}
+  needs: Whether a capture is always a BAR, since every quest completion rests on it.
+- id: quest_disposition
+  term: quest disposition
+  state: candidate
+  basis: recorded
+  whose: the ontology
+  source: ontology/v0.1/source/design-ontology-v0.1.yaml (six-faces-council)
+  plain: How a quest ended. One of ten values, from completed to unassessed.
+  register: [council, product]
+  keys:
+    ontology: [completed, incomplete, failed, expired, declined, abandoned, superseded, composted, disputed, unassessed]
+    db: [assigned, completed]
+  conflicts:
+  - {where: prisma PlayerQuest.status, says: 'any text, with assigned as the default'}
+  needs: Nothing from Wendell. The database column needs the ontology's values, with progress kept apart from ending.
+- id: milestone
+  term: milestone
+  state: candidate
+  basis: recorded
+  whose: Wendell and the campaign records
+  source: records/recursive-quest-ledger-001-contract; records/art-of-abundant-living-raise-awareness-campaign-003
+  plain: A measurable target inside a campaign. Every milestone is also a quest.
+  register: [council, product]
+  conflicts:
+  - {where: records/art-of-abundant-living-raise-awareness-campaign-003, says: 'a metric, a target and a deadline, with no practice or capture'}
+  needs: Nothing from Wendell. A milestone that is a quest needs a practice and a capture, and the campaign record has neither.
+- id: source_work
+  term: source
+  state: candidate
+  basis: recorded
+  whose: the Raise Awareness intake ruling
+  source: records/raise-awareness-typed-intake-quality-gates-001
+  plain: The BAR, record, artifact or event the quest tells people about.
+  register: [council, product]
+- id: audience
+  term: audience
+  state: candidate
+  basis: recorded
+  whose: the Raise Awareness intake ruling
+  source: records/raise-awareness-typed-intake-quality-gates-001; card SHOW-RA-SHAMAN
+  plain: The one group of people a Raise Awareness quest is for, marked as evidence or hypothesis.
+  register: [council, product]
+  keys: {ontology: [AudienceHypothesis]}
+- id: awareness_change
+  term: awareness shift
+  state: candidate
+  basis: recorded
+  whose: the Raise Awareness intake ruling
+  source: records/raise-awareness-typed-intake-quality-gates-001
+  plain: What the audience is aware of before the quest, and what it is meant to be aware of after.
+  register: [council, product]
+- id: invitation
+  term: invitation
+  state: candidate
+  basis: recorded
+  whose: the Raise Awareness intake ruling and the 30 Days of Visibility campaign
+  source: records/raise-awareness-typed-intake-quality-gates-001; records/art-of-abundant-living-raise-awareness-campaign-003
+  plain: The voluntary action the audience is offered.
+  register: [council, product]
+- id: delivery_channel
+  term: delivery channel
+  state: candidate
+  basis: recorded
+  whose: Claude's name, to keep it apart from an emotional channel
+  source: records/fundraiser-campaign-001-authorization; card SHOW-RA-SHAMAN, which says "channel"
+  plain: Where the text goes. A draft, a page we own, a public post or a direct message.
+  register: [council, product]
+  conflicts:
+  - {where: EmotionalChannel in src and EmotionChannel in backend, says: 'fear, anger, sadness, neutrality or joy'}
+  needs: Nothing from Wendell. The bare word channel stays with the emotions, and this one is always called delivery channel.
+- id: publication
+  term: publication
+  state: candidate
+  basis: recorded
+  whose: the Raise Awareness intake ruling
+  source: records/raise-awareness-typed-intake-quality-gates-001; records/fundraiser-campaign-001-authorization
+  plain: The approved text going out on its delivery channel, with proof of when and where.
+  register: [council, product]
+- id: player
+  term: player
+  state: candidate
+  basis: recorded
+  whose: the ontology
+  source: ontology/v0.1/source/design-ontology-v0.1.yaml (six-faces-council)
+  plain: A person playing the game, with their own account and graph.
+  register: [council, product, book]
+  keys: {ontology: [Player], db: [Player], python: [PlayerNode]}
+- id: agent
+  term: agent
+  state: candidate
+  basis: recorded
+  whose: this contract, narrowing the ontology's word
+  source: ontology/v0.1/source/design-ontology-v0.1.yaml (six-faces-council), entity family Agent
+  plain: An AI acting for a player.
+  register: [council, product]
+  keys: {ontology: [AI], mcp: [agent]}
+  conflicts:
+  - {where: ontology entity family Agent, says: 'anyone who acts, players and groups included'}
+  needs: Nothing from Wendell. The ontology's type for this is AI, so the contract key should become ai if the ontology is adopted as written.

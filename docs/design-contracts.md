@@ -18,3 +18,9 @@ Pilots in `app/contracts/pilots/`: `mountain-passage-homestead-001` (environment
 ## Not built here
 
 Measuring a GLB or a screenshot against a rule (conformance), TS profiles for `character`/`environment` in the inheritance gate, the negative fixture corpus beyond the unit cases, and the board/claim/close wiring. Those are the later steps in the wake record's section 6.
+
+## Terms and the Raise Awareness contract
+
+`council/terms.yaml` is the term registry. `terms.py` types it: an entry with an `id` gives a plain definition, its source, its basis (`ruled`, `recorded`, `code_only`, `undefined`), how each environment spells it (`keys`), and where two sources disagree (`conflicts`, with what would settle it in `needs`). Only Wendell locks a term, so `locked` without a `ruling` is refused. `Registry.load().holes` lists what is undefined or disputed.
+
+`raise_awareness.py` types a Raise Awareness campaign and quest. `TERMS` maps each field that carries a game term to its registry entry, and a test fails when a new field has none. The models are drafts: Wendell has not ruled on which delivery channels an agent may use. `Quest.missing()` returns what goes back to intake; `Quest.card_gaps()` returns the card's forbidden moves nobody checked. The models check shape, authority and references. They cannot tell whether an audience or a sentence is any good.

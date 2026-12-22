@@ -10,7 +10,9 @@ from pydantic import BaseModel
 from .contract import DesignContract, EffectiveContract, SurfaceBinding
 from .findings import Finding
 from .look import Answer, Look
+from .raise_awareness import Campaign, Quest
 from .stages import StageLog
+from .terms import Registry
 
 DIR = Path(__file__).parent / "schema"
 MODELS: dict[str, type[BaseModel]] = {
@@ -21,6 +23,9 @@ MODELS: dict[str, type[BaseModel]] = {
     "finding": Finding,
     "look": Look,
     "look-answer": Answer,
+    "term-registry": Registry,
+    "raise-awareness-campaign": Campaign,
+    "raise-awareness-quest": Quest,
 }
 
 
