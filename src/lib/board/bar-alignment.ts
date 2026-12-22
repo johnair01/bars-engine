@@ -219,6 +219,7 @@ export async function readAlignment(docId: string, lookup: Lookup, edgesOut: (no
     docId,
     status: declared ? str(declared.status) : (campaign ? 'legacy-campaignId' : 'undeclared'),
     campaign: campaign || null,
+    isCampaign: isCampaign(docId, doc),
     milestone: str(declared?.milestone) || null,
     ancestry: w.chain, ancestryBrokenAt: w.broken, ancestryLoops: w.loop,
     campaignOnChain: campaign ? w.chain.includes(campaign) || [...w.docs.values()].some(d => campaignOf(d) === campaign) : false,

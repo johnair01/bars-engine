@@ -6,6 +6,7 @@ import { wakeClaudeAfter } from './claude-wake'
 import { advanceQuest, breakdownTicket, classifyBounce } from './bounce'
 import { conceptGate, IMAGE_LANES, isImageLane, needsImage, NEEDS_IMAGE, releaseDependents, splitForConcept } from './concept-art'
 import { continueAfterReceipt } from './continuation'
+import { vestOnCompletion, ticketEvent } from '@/lib/board/vesting'
 import { MAX_ATTEMPTS, invalidLaneBoundary, notFoundBoundary, recoveryRecord, ticketBoundary, withRecovery,
   type BoundaryCause, type RecoveryRecord, type TicketBoundary } from './recovery'
 import { dryLanes, type Db } from './queue-shared'
@@ -67,6 +68,7 @@ export async function closeTicket(db: Db, id: string, result: string, by: string
   const ticket = await db.workTicket.update({ where: { id }, data: {
     state: 'done', result, doneAt: now, leaseUntil: null, basis: basis as Prisma.InputJsonValue } })
   await writeTicketEdges(db, ticket)
+  await vestOnCompletion(db, ticketEvent(ticket.id), now)
   // A concept ticket the council closes with the picture ids releases the builds waiting on it.
   const released = pictures.length ? await releaseDependents(db, id, pictures, result, now) : []
   await advanceQuest(db, ticket, now)

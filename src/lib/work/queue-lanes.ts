@@ -5,6 +5,7 @@ import { fileStall } from './stall'
 import { EXECUTION_LANE } from './execution-fence'
 import { advanceQuest } from './bounce'
 import { continueAfterReceipt } from './continuation'
+import { vestOnCompletion, ticketEvent } from '@/lib/board/vesting'
 import { AUTO_HELD, MAX_ATTEMPTS } from './recovery'
 import { dryLanes, type Db } from './queue-shared'
 import { returnLapsed } from './queue-admit'
@@ -58,7 +59,7 @@ export async function moveTicket(db: Db, id: string, lane: string | null, move: 
   if (!ticket) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (move === 'done') await advanceQuest(db, ticket, now)
   // A finished ticket writes what it built: the live games its result names and the look it brought home.
-  if (move === 'done') await writeTicketEdges(db, ticket)
+  if (move === 'done') { await writeTicketEdges(db, ticket); await vestOnCompletion(db, ticketEvent(ticket.id), now) }
   // The terminal receipt is an event: a child's done or failed moves its parent's quest on (continuation.ts).
   if (move === 'done' || move === 'failed') await continueAfterReceipt(db, ticket)
   // A failed or held ticket is work that stopped, so it files its row here, where the stop is seen (2026-12-02,
