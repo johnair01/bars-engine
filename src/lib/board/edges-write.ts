@@ -5,6 +5,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { edgesOfRecord, edgesOfRow, edgesOfTicket, nodeId, type Edge, type EdgeKind } from './edges'
 import { contractOf } from '@/lib/work/contract'
+import { syncDependsAfterWrite } from './edges-depends'
 
 type Db = PrismaClient | Prisma.TransactionClient
 const BOARD = 'council'
@@ -77,6 +78,7 @@ export async function keepExistingRecords(db: Db, edges: Edge[]): Promise<Edge[]
 export async function writeRecordEdges(db: Db, docId: string, data: Record<string, unknown>, source: string): Promise<string | null> {
   try {
     await writeEdges(db, await keepExistingRecords(db, edgesOfRecord(docId, data)), source, { from: nodeId(docId, 'record'), kinds: RECORD_KINDS })
+    await syncDependsAfterWrite(db, docId, data)
     return null
   } catch (e) { return `${docId}: edges not written (${e instanceof Error ? e.message : String(e)})` }
 }

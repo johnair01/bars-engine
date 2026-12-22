@@ -328,7 +328,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     try {
       return ok({ board: 'council', ...(await backfillEdges(db, { after: typeof args.after === 'string' ? args.after : undefined,
         take: typeof args.take === 'number' ? args.take : undefined,
-        pass: args.pass === 'tickets' || args.pass === 'live' ? args.pass : 'docs' })) })
+        pass: args.pass === 'tickets' || args.pass === 'live' || args.pass === 'depends' ? args.pass : 'docs' })) })
     } catch (e) { return bad(errText(e)) }
   }
   if (name === 'look_record_dry_run') {

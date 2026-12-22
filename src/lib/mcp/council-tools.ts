@@ -735,11 +735,12 @@ export const TOOLS = [
     name: 'graph_backfill',
     title: 'Write the links the store already implies',
     description: 'Write the links the store already implies, one pass per call so each fits the 60 s limit. `pass` is '
-      + '"docs" (rows and records, the default), "tickets" or "live" (live games built by a record). Run each pass with no '
+      + '"docs" (rows and records, the default), "tickets", "live" (live games built by a record) or "depends" (the blocks '
+      + 'links record bodies declare; run it after "docs"). Run each pass with no '
       + '`after`, then again with the `next` it answers as `after`, until next is null; then run the next pass. `take` sizes '
       + 'a page (docs 300, tickets and live 500 by default). A second run adds nothing.',
     inputSchema: { type: 'object', properties: {
-      pass: { type: 'string', enum: ['docs', 'tickets', 'live'] }, after: { type: 'string' }, take: { type: 'integer', minimum: 1, maximum: 1000 } } },
+      pass: { type: 'string', enum: ['docs', 'tickets', 'live', 'depends'] }, after: { type: 'string' }, take: { type: 'integer', minimum: 1, maximum: 1000 } } },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
