@@ -1,0 +1,10 @@
+{
+  "_note": "Vesper collar, stronger recipe (fre001 round 2, after his B on fre001-look-1). Heights and widths are glTF rest units (Y up, Z forward). Pass 1 moves clavicle weight off the neckline and upper chest onto Spine02. Pass 2 moves upper-arm weight off the middle chest panel, front and back (the sleeve seam at |x|>0.055 keeps it, or the armpit tears). Passes 3 and 4 let the collar rim follow the neck skin it wraps, front stronger than back; the skin's clavicle weights are left out so the shoulders do not lift with the head.",
+  "mesh": "tripo_part_3",
+  "passes": [
+    {"kind": "anchor", "y_min": 0.70, "x_max": 0.09, "blend": 0.05, "anchor": "Spine02", "pair": ["L_Clavicle", "R_Clavicle"], "coherence": 1.0, "shed": {"L_Clavicle": 0, "R_Clavicle": 0}},
+    {"kind": "anchor", "y_min": 0.66, "x_max": 0.055, "blend": 0.03, "anchor": "Spine02", "shed": {"L_Upperarm": 0, "R_Upperarm": 0}},
+    {"kind": "transfer", "source": "tripo_part_1", "y_min": 0.765, "x_max": 0.05, "blend": 0.015, "front_only": -0.01, "front_blend": 0.04, "strength": 0.75, "exclude": ["L_Clavicle", "R_Clavicle"]},
+    {"kind": "transfer", "source": "tripo_part_1", "y_min": 0.775, "x_max": 0.065, "blend": 0.015, "front_only": -0.2, "front_blend": 0.01, "strength": 0.5, "exclude": ["L_Clavicle", "R_Clavicle"]}
+  ]
+}

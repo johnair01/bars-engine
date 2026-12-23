@@ -5,6 +5,7 @@ import {
     getVibeulonLedgerMode,
     isAuthBypassEmailVerificationEnabled
 } from '@/lib/mvp-flags'
+import { playerSessionConfigured } from '@/lib/player-session'
 
 /**
  * @route GET /api/health
@@ -69,6 +70,8 @@ export async function GET() {
             },
             gameLoop: {
                 signup: playerCount > 0 ? 'WORKING' : 'NEEDS_TEST',
+                // Whether this server can sign sessions (src/lib/player-session.ts); never the key itself.
+                signIn: playerSessionConfigured() ? 'READY' : 'NOT_CONFIGURED',
                 nationArchetype: nationCount > 0 && archetypeCount > 0 ? 'READY' : 'NEEDS_SEED',
                 questCreation: 'READY',
                 barCreation: 'READY',

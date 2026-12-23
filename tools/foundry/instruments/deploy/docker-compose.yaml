@@ -1,0 +1,32 @@
+# Foundry greybox instruments over HTTP (serve.py and the instrument modules copied into ./app from tools/foundry/instruments; the commit is in app/COMMIT).
+# Public at https://foundry.masteringallyship.com through Traefik; every tool call needs the bearer token.
+services:
+  foundry-tools:
+    image: python:3.12-alpine
+    restart: unless-stopped
+    working_dir: /app
+    command: ["python3", "-B", "serve.py"]
+    env_file: /etc/box/foundry-tools.env
+    environment:
+      FOUNDRY_TOOLS_HOST: 0.0.0.0
+      FOUNDRY_TOOLS_PORT: "8787"
+    volumes:
+      - ./app:/app:ro
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 300m
+    pids_limit: 64
+    networks: [edge]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: edge
+      traefik.http.routers.foundry-tls.rule: "Host(`foundry.masteringallyship.com`)"
+      traefik.http.routers.foundry-tls.entryPoints: websecure
+      traefik.http.routers.foundry-tls.tls: "true"
+      traefik.http.routers.foundry-tls.tls.certresolver: myresolver
+      traefik.http.services.foundry.loadbalancer.server.port: "8787"
+networks:
+  edge:
+    external: true

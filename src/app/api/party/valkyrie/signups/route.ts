@@ -1,8 +1,11 @@
 import { NextResponse } from 'next/server'
 import { joinParty } from '@/lib/valkyrie-party/service'
 import { getPartySessionId, setPartyPlayerCookie, withPartySession } from '@/lib/valkyrie-party/http'
+import { partyApiSignInRequired } from '@/lib/party-access'
 
 export async function POST(request: Request) {
+  const signedOut = await partyApiSignInRequired()
+  if (signedOut) return signedOut
   try {
     const body = await request.json()
     const sessionId = await getPartySessionId()

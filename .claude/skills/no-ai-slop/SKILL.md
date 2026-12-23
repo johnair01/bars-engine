@@ -14,6 +14,43 @@ project. This is the bars-engine mirror so a fresh clone carries the rule too â€
 edit the user-level one first, then mirror here. The rule was first written for
 the book in `The Library/.claude/skills/llm-writing/SKILL.md`.
 
+## First: every line names its thing
+
+Ask each line **what, specifically?** If the answer is not a word in the line, rewrite it or cut it. Shortening a vague
+line keeps it vague. The rule, his words and worked examples: `concrete-referent.md` beside this file. The reader pass is
+`python3 scripts/copy-scan.py --ask <file>`; `scripts/copy-scan.py` fails `scripts/local/check.sh` on the gestures it can
+catch.
+
+## The voice gate: three machine checks and a second reader
+
+Council board row `voice-gate-coverage-1`, answered A on 2026-12-19. A new customer-facing file needs no list entry.
+
+- `python3 scripts/copy-scan.py --strict` reads every file matched by `scripts/copy-scan.roots`, minus `scripts/copy-scan.exempt`
+  (each line carries a reason). A discovered file may hold no more hits than its line in `scripts/copy-scan.debt`; a new file
+  has no line and must be clean. Lower a count by rewriting, then run `--write-debt`. Never raise one.
+- The `Copy scan` GitHub check runs that scan on every pull request. A red check blocks `ship-next`.
+- `put_live_files` refuses an `.html` or `.js` page whose copy hits the scan (`src/lib/live/copy-gate.ts`). A page under
+  `<game>/candidate/` is not read.
+- **The second reader.** Before a look row with new copy reaches Wendell, start a separate agent that did not write the copy.
+  Give it the changed lines and nothing else. It runs `python3 scripts/copy-scan.py --ask <file>`, answers "what,
+  specifically?" for every changed line, and rewrites each line whose answer is not a word in the line. The look row
+  names the reviewer and lists the lines it rewrote. The writer never reviews its own copy.
+
+## Then: the village voice
+
+Every game surface talks like the Patreon village walk (Wendell, 2026-12-08: "we need to make all the game surfaces
+conform to this rule"). A guide is a person with a job, a mechanic comes out of a character's mouth, and a quest is a
+small act in the player's real day with a number in it. The seven moves, with before/after pairs: `village-voice.md`
+beside this file.
+
+## Before drafting: run the voice packet
+
+`python3 scripts/voice-packet.py <screen>` (screen ids: `--list`, from `content/voice/screens.yaml`) prints the words that
+screen has shown and what each means, the words it may not use yet, the voice chart, and the lines Wendell kept for
+that screen. Read it first and write from it. A word that never appeared on the screen, or on one the player passed
+before it, fails `python3 scripts/copy-scan.py --lexicon` in `check.sh`. Say what the word names first, or use a plain
+word. Only a line he kept or wrote is law; the packet's lines are his.
+
 ## The rule that keeps breaking
 
 > Pairing clauses where one half already carries the meaning ("It's not X, it's

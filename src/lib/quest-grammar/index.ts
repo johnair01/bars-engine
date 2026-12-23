@@ -87,7 +87,6 @@ export {
   GENERATIVE_MOVES,
   CONTROL_MOVES,
   getMoveById,
-  getEnergyDelta,
 } from './move-engine'
 export { getMovesForLens } from './lens-moves'
 export type { LensKey } from './lens-moves'

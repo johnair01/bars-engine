@@ -1,0 +1,344 @@
+{
+  "book": "Mastering the Game of Allyship",
+  "source": "Appendix B, Quests & Campaigns, trade edition MTGOA_2026-09-24_trade.pdf (uploaded 2026-11-18)",
+  "parsedBy": "scripts/books/parse_appendix_b.py (no model call)",
+  "quadrantNote": "foregroundedQuadrants and channel are an agent reading, not the book and not ruled by Wendell.",
+  "quests": [
+    {
+      "id": "forest-walk",
+      "kind": "quest",
+      "number": 1,
+      "title": "The Forest Walk",
+      "chapter": "Chapter 2",
+      "daemons": "Protector",
+      "domain": "Gather Resources",
+      "length": "7 days",
+      "shadowRunning": "You walk the forest blindfolded — reacting all day without ever knowing which daemon is driving. You can’t work with what you can’t name.",
+      "gift": "Recognition. Before you fix anything, you locate the signal — which part of you just showed up.",
+      "tasks": [
+        "Once a day, after a moment where you tried to help, name which daemon was running in you. Just name it. Don’t manage it.",
+        "By the end of the week, name your two most-traveled daemons — the ones that show up first when the pressure is on.",
+        "Capture each day’s daemon, one line."
+      ],
+      "capture": "Capture each day’s daemon, one line.",
+      "foregroundedQuadrants": [
+        "I"
+      ],
+      "quadrantReason": "naming which daemon runs in you is interior and individual",
+      "reading": "agent",
+      "channel": null
+    },
+    {
+      "id": "shaman-read",
+      "kind": "quest",
+      "number": 2,
+      "title": "The Shaman Read",
+      "chapter": "Chapter 3",
+      "daemons": "Controller",
+      "domain": "Gather Resources",
+      "length": "7 days",
+      "shadowRunning": "You read the space perfectly and then do nothing with it — attunement without transfer. Sensing what’s needed is not the same as moving it.",
+      "gift": "You name which of the five channels is running — anger, fear, sadness, joy, neutrality — and let the reading change what you actually offer.",
+      "tasks": [
+        "Before you respond to anything charged this week, name the channel that’s running. Out loud if you can.",
+        "Run one full Five-Move Form in a live moment — the one from Chapter 3 — and let the reading change your next move, not just your understanding of it.",
+        "Capture what the channel did once you worked with it instead of around it."
+      ],
+      "capture": "Capture what the channel did once you worked with it instead of around it.",
+      "foregroundedQuadrants": [
+        "I"
+      ],
+      "quadrantReason": "reading the channel in yourself before you respond",
+      "reading": "agent",
+      "channel": "all five, named"
+    },
+    {
+      "id": "challengers-question",
+      "kind": "quest",
+      "number": 3,
+      "title": "The Challenger’s Question",
+      "chapter": "Chapter 4",
+      "daemons": "Skeptic",
+      "domain": "Raise Awareness",
+      "length": "7 days",
+      "shadowRunning": "Either the question that paralyzes you (the Skeptic aimed at yourself — “I’ll get this wrong”) or the cheap shot dressed up as inquiry.",
+      "gift": "Deliberate deceleration. You slow down long enough to find the question that’s actually about the essence — and you ask it out loud.",
+      "tasks": [
+        "When you feel the pull to react fast this week, run the 30-Second Protocol from Chapter 4 first. The pause is the move.",
+        "Ask one person the question nobody present is asking — aimed at what the situation is actually about, not at scoring a point.",
+        "Capture what the second look showed you that the first reaction missed."
+      ],
+      "capture": "Capture what the second look showed you that the first reaction missed.",
+      "foregroundedQuadrants": [
+        "I",
+        "We"
+      ],
+      "quadrantReason": "the pause is interior; task 2 asks one person a question",
+      "reading": "agent",
+      "channel": null
+    },
+    {
+      "id": "regents-inventory",
+      "kind": "quest",
+      "number": 4,
+      "title": "The Regent’s Inventory",
+      "chapter": "Chapter 5",
+      "daemons": "Fixer/Healer",
+      "domain": "Skillful Organizing",
+      "length": "One session (~2 hours)",
+      "shadowRunning": "You hold inherited standing without ever naming it — or you guard it so hard nothing moves through it.",
+      "gift": "You take stock of what you were handed, claim it out loud, and set the one limit that keeps your capacity intact.",
+      "tasks": [
+        "List what you’ve inherited that gives you standing here: access, credibility, position, relationships, the benefit of the doubt.",
+        "Name one inheritance out loud to the people who actually hold it — and say whether you’re claiming it or moving to reform it (the Chapter 5 move).",
+        "Set one concrete limit that keeps you functional, and capture: what did you name, and what did it make possible?"
+      ],
+      "capture": "Set one concrete limit that keeps you functional, and capture: what did you name, and what did it make possible?",
+      "foregroundedQuadrants": [
+        "It",
+        "Its"
+      ],
+      "quadrantReason": "listing inherited standing and setting a limit are exterior acts on a held position",
+      "reading": "agent",
+      "channel": null
+    },
+    {
+      "id": "architects-blueprint",
+      "kind": "quest",
+      "number": 5,
+      "title": "The Architect’s Blueprint",
+      "chapter": "Chapter 6",
+      "daemons": "Emotional Body",
+      "domain": "Skillful Organizing",
+      "length": "7 days",
+      "shadowRunning": "You design all of it in your head and never say the load-bearing part — or you enforce a standard nobody agreed to.",
+      "gift": "You name what’s working and what isn’t, choose the standard on purpose, and build one condition around it.",
+      "tasks": [
+        "Find the unstated assumption holding a situation in place. Name it to yourself first, exactly.",
+        "Say it out loud to the people inside the situation — hold the flinch, stay warm while you stay clear (the Chapter 6 move).",
+        "Choose one standard deliberately and design a single condition that holds it. Capture what you built."
+      ],
+      "capture": "Choose one standard deliberately and design a single condition that holds it. Capture what you built.",
+      "foregroundedQuadrants": [
+        "It",
+        "Its"
+      ],
+      "quadrantReason": "naming the load-bearing assumption and building one condition",
+      "reading": "agent",
+      "channel": null
+    },
+    {
+      "id": "diplomats-bridge",
+      "kind": "quest",
+      "number": 6,
+      "title": "The Diplomat’s Bridge",
+      "chapter": "Chapter 7",
+      "daemons": "Victim",
+      "domain": "Gather Resources",
+      "length": "7 days",
+      "shadowRunning": "You manage the container so smoothly that nothing real ever crosses it — politeness as a way to avoid contact.",
+      "gift": "Genuine curiosity. You enter to find out, not to be right, willing to be changed by what you learn.",
+      "tasks": [
+        "Enter one situation this week to learn something, not to win it. Pick your orientation: grow, learn, play, or explore.",
+        "Close with honest terms — say what is actually true, then make real contact across the gap (the Chapter 7 move).",
+        "Capture the surprise — what happened that you didn’t see coming? If nothing surprised you, curiosity wasn’t leading."
+      ],
+      "capture": "Capture the surprise — what happened that you didn’t see coming? If nothing surprised you, curiosity wasn’t leading.",
+      "foregroundedQuadrants": [
+        "We"
+      ],
+      "quadrantReason": "entering to learn and making real contact across a gap",
+      "reading": "agent",
+      "channel": null
+    },
+    {
+      "id": "sages-principle",
+      "kind": "quest",
+      "number": 7,
+      "title": "The Sage’s Principle",
+      "chapter": "Chapter 8",
+      "daemons": "Damaged Self",
+      "domain": "Raise Awareness",
+      "length": "7 days",
+      "shadowRunning": "You see the whole game and use the seeing to float above everyone in it. Altitude becomes a place to hide.",
+      "gift": "You name the game without leaving the table — make the pattern visible to someone who’s still in it, and stay.",
+      "tasks": [
+        "Name it. Before you say anything, name the game running in a space you’re in: power, strategy, harmony or whole-board (the first move in Chapter 8).",
+        "Say it in their game. One sentence that puts what you see in the words of the game they are playing: what was crossed, who has been waiting, what the plan leaves out. Plain, not clever.",
+        "Stay. Don’t go up afterward. Your next sentence is about the work in front of the group, not the pattern you noticed. Capture what shifted because you stayed."
+      ],
+      "capture": "Stay. Don’t go up afterward. Your next sentence is about the work in front of the group, not the pattern you noticed. Capture what shifted because you stayed.",
+      "foregroundedQuadrants": [
+        "We"
+      ],
+      "quadrantReason": "naming the game to people still in it, and staying",
+      "reading": "agent",
+      "channel": null
+    },
+    {
+      "id": "players-full-game",
+      "kind": "quest",
+      "number": 8,
+      "title": "The Player’s Full Game",
+      "chapter": "Chapter 9",
+      "daemons": "All daemons",
+      "domain": "All domains",
+      "length": "30 days",
+      "shadowRunning": "You collect moves like a scoreboard — allyship as another skill to be good at, another way to win.",
+      "gift": "You play. The whole game, across all four domains, for long enough to see who you become.",
+      "tasks": [
+        "Each week, pick a different domain — Gather Resources, Skillful Organizing, Direct Action, Raise Awareness — and run one rep in it.",
+        "Each day, one small move from any daemon. Capture it the same day.",
+        "At thirty days, read your BARs back. Which daemon grew? Which domain is calling next? That answer is your next quest."
+      ],
+      "capture": "At thirty days, read your BARs back. Which daemon grew? Which domain is calling next? That answer is your next quest.",
+      "foregroundedQuadrants": [
+        "I",
+        "We",
+        "It",
+        "Its"
+      ],
+      "quadrantReason": "all four domains for thirty days; read back as who you become",
+      "reading": "agent",
+      "channel": null
+    },
+    {
+      "id": "gather-resources",
+      "kind": "campaign",
+      "title": "Gather Resources Campaign",
+      "domain": "Gather Resources",
+      "daemons": "Emotional Body + Vulnerable Child",
+      "length": "21 days",
+      "company": "Partner practice",
+      "whatItBuilds": "the habit of sensing what’s actually depleted — in you, in the people you’re allied with — and moving the real resource, not the gesture.",
+      "weeks": [
+        {
+          "week": 1,
+          "name": "Name it",
+          "task": "Capture what is actually depleted in your circle. Not the obvious ask; the real shortage."
+        },
+        {
+          "week": 2,
+          "name": "Move it",
+          "task": "Transfer one real resource to someone who needs it. It has to cost you something. Capture what moved."
+        },
+        {
+          "week": 3,
+          "name": "Track it",
+          "task": "What did the transfer free up? Capture the downstream effect."
+        }
+      ],
+      "runWith": "Run it with a partner: check each other’s transfers. Did something actually move, or did it just feel generous?",
+      "foregroundedQuadrants": [
+        "We"
+      ],
+      "quadrantReason": "move a real resource to someone who needs it; a partner checks",
+      "reading": "agent",
+      "channel": null
+    },
+    {
+      "id": "skillful-organizing",
+      "kind": "campaign",
+      "title": "Skillful Organizing Campaign",
+      "domain": "Skillful Organizing",
+      "daemons": "Protector + Controller",
+      "length": "21 days",
+      "company": "Team / community container",
+      "whatItBuilds": "the conditions that let other people act — the unglamorous infrastructure of effective allyship.",
+      "weeks": [
+        {
+          "week": 1,
+          "name": "Inventory",
+          "task": "Name the conditions a situation is missing. Capture the gap."
+        },
+        {
+          "week": 2,
+          "name": "Set the terms",
+          "task": "Name the standards and the limits out loud. Capture what held."
+        },
+        {
+          "week": 3,
+          "name": "Build",
+          "task": "Make a single condition durable — one that keeps running after you step back. Capture it."
+        }
+      ],
+      "runWith": "Run it with a group: a team holds the container together; no one carries it alone.",
+      "foregroundedQuadrants": [
+        "Its"
+      ],
+      "quadrantReason": "the conditions that let other people act; a team container",
+      "reading": "agent",
+      "channel": null
+    },
+    {
+      "id": "direct-action",
+      "kind": "campaign",
+      "title": "Direct Action Campaign",
+      "domain": "Direct Action",
+      "daemons": "Fixer/Healer + Damaged Self",
+      "length": "21 days",
+      "company": "Accountability partner",
+      "whatItBuilds": "surgical action inside your actual scope — and the damage you take on purpose instead of by default.",
+      "weeks": [
+        {
+          "week": 1,
+          "name": "Name what’s yours",
+          "task": "What in this situation is actually yours to fix? If you can’t name the object, you don’t have permission. Capture it."
+        },
+        {
+          "week": 2,
+          "name": "Intervene once",
+          "task": "One clean intervention within your scope. Capture what you did."
+        },
+        {
+          "week": 3,
+          "name": "Step back and account",
+          "task": "Does it still need you, or does it run without you? Name the damage you chose to take. Capture both."
+        }
+      ],
+      "runWith": "Run it with an accountability partner: they hold you to scope (no overreach) and to chosen damage (not the kind that just accumulates).",
+      "foregroundedQuadrants": [
+        "Its",
+        "It"
+      ],
+      "quadrantReason": "one clean intervention inside a situation; an accountability partner",
+      "reading": "agent",
+      "channel": null
+    },
+    {
+      "id": "raise-awareness",
+      "kind": "campaign",
+      "title": "Raise Awareness Campaign",
+      "domain": "Raise Awareness",
+      "daemons": "Skeptic + Victim",
+      "length": "21 days",
+      "company": "Public or community audience",
+      "whatItBuilds": "telling the story that moves awareness — not the one that fishes for sympathy or clout.",
+      "weeks": [
+        {
+          "week": 1,
+          "name": "Choose the form",
+          "task": "Name the kind of story this moment needs: felt, naming, contextual, structural, relational, or meta. Most people default to the one they’re comfortable with. Capture your choice."
+        },
+        {
+          "week": 2,
+          "name": "Tell it",
+          "task": "Put the story in the right form — a post, a conversation, a document, a message to one person. Capture how you told it."
+        },
+        {
+          "week": 3,
+          "name": "Track the shift",
+          "task": "What awareness actually moved? Not how it performed — what changed in someone. Capture it."
+        }
+      ],
+      "runWith": "Run it with an audience: community or public, where the story can do its work.",
+      "foregroundedQuadrants": [
+        "We",
+        "Its"
+      ],
+      "quadrantReason": "a story that moves awareness in someone; a community audience",
+      "reading": "agent",
+      "channel": null
+    }
+  ]
+}

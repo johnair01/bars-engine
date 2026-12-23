@@ -25,8 +25,10 @@ const SECTIONS: {
     hint: 'Learn the world',
     items: [
       { name: 'Dashboard', href: '/admin', icon: '🏠' },
+      { name: 'Games', href: '/admin/games', icon: '🎮' },
       { name: 'Onboarding', href: '/admin/onboarding', icon: '✨' },
       { name: 'Instances', href: '/admin/instances', icon: '🧩' },
+      { name: 'Friendcraft text', href: '/admin/friendcraft', icon: '🍵' },
       { name: 'Players', href: '/admin/players', icon: '👥' },
       { name: 'World Data', href: '/admin/world', icon: '🌍' },
       { name: 'Governance', href: '/admin/governance', icon: '🏛️' },
@@ -71,6 +73,8 @@ const SECTIONS: {
     hint: 'Player-facing surfaces',
     items: [
       { name: 'Launch leads', href: '/admin/launch-leads', icon: '📣' },
+      { name: 'Podcast guests', href: '/admin/podcast-guests', icon: '🎙️' },
+      { name: 'Patreon demo funnel', href: '/admin/patreon-demo', icon: '📊' },
       { name: 'Game Lobby', href: '/lobby', icon: '🎂' },
     ],
   },

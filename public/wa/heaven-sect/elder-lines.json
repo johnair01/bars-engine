@@ -1,0 +1,18 @@
+{
+ "placeholder": true,
+ "about": "The Shaman Elder's scripted lines (FR-008, FR-009). Draft two of board row ebq-elder-lines-1 (B, 2026-12-01), shipped as a placeholder marked as such; the look at the Definition-of-done finalises them. Every line is under twelve words, names one thing the player can see or do, and never asks who the player is or what they feel. No label object: the voice carries it, and writtenAheadLine is the line inside her offer that says her words were written ahead (FR-010, ebq-author-label-1, C). The questTitle here must match the link record (src/lib/wa/elder-quest.ts) and the level's quest block; check_assets refuses a mismatch.",
+ "elder": "elder-shaman",
+ "writtenAheadLine": "Her words were written ahead; a sect figure speaks them.",
+ "first": [
+  "Welcome to the Gate Court, walker.",
+  "One practice waits: Embodiment Exercise.",
+  "Walk as your alter ego; the court keeps what changed.",
+  "The book's own words sit one tap away."
+ ],
+ "return": [
+  "You are back, walker. The court kept what changed.",
+  "Embodiment Exercise still waits, if you have not walked it.",
+  "Your note keeps what the walking changed."
+ ],
+ "questTitle": "Embodiment Exercise"
+}

@@ -1,6 +1,7 @@
 import { db } from '@/lib/db'
 import { cookies } from 'next/headers'
 import { cache } from 'react'
+import { PLAYER_SESSION_COOKIE, playerIdFromSessionValue } from '@/lib/player-session'
 
 export interface SafePlayerResult {
     playerId: string | null
@@ -21,7 +22,7 @@ export const getCurrentPlayerSafe = cache(async (options: { includeRoles?: boole
 
     try {
         const cookieStore = await cookies()
-        playerId = cookieStore.get('bars_player_id')?.value || null
+        playerId = playerIdFromSessionValue(cookieStore.get(PLAYER_SESSION_COOKIE)?.value) || null
 
         // DEV BYPASS: Allow testing auth-protected pages
         if (!playerId && process.env.NODE_ENV === 'development' && process.env.DEV_PLAYER_ID) {

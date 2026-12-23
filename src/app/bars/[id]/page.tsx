@@ -19,12 +19,15 @@ import { BarSocialLinks } from '@/components/bars/BarSocialLinks'
 import { BarSocialLinksForm } from '@/components/bars/BarSocialLinksForm'
 import { DeleteBarButton } from '@/components/bars/DeleteBarButton'
 import { HandLocationToggle } from '@/components/hand/HandLocationToggle'
+import { SlipSeedPanel } from '@/components/bars/SlipSeedPanel'
 import { QuestLineagePanel } from '@/components/quests/QuestLineagePanel'
 import { getQuestLineage, listActiveWeeklyGoals } from '@/actions/quests'
 import { readHandDb } from '@/lib/hand-service'
 import { effectiveMaturity, parseSeedMetabolization } from '@/lib/bar-seed-metabolization'
 import { isHandVaultMovable } from '@/lib/hand-movement'
 import { ELEMENT_TOKENS, type ElementKey } from '@/lib/ui/card-tokens'
+import { getTaskWorkspaceForBar } from '@/actions/tap-the-vein'
+import { CommitmentWorkspace } from './CommitmentWorkspace'
 
 // Charge level → human label (mirrors the Seed Capture Whiteboard).
 const CHARGE_LABELS: Record<number, string> = {
@@ -103,6 +106,13 @@ export default async function BarDetailPage({
     const inHand = hand ? hand.slots.some(s => s.barId === bar.id) : false
     const handFull = hand ? hand.filledCount >= hand.size : false
 
+    // TTV-CHARGE: if this BAR is a Tap the Vein commitment, the owner works it
+    // here — charge, blockers, context, and completion. Players reported wanting
+    // exactly this on /bars/[id]; the commitment loop had no surface on the page.
+    const commitmentRes = isOwner ? await getTaskWorkspaceForBar(bar.id) : null
+    const commitment =
+        commitmentRes && !('error' in commitmentRes) ? commitmentRes : null
+
     // QLA: quests get a lineage panel (week→year) + alignment / shadow state,
     // with fold-in / acknowledge when the quest is a shadow.
     const questLineage =
@@ -110,6 +120,14 @@ export default async function BarDetailPage({
     const questLineageOk = questLineage && !('error' in questLineage) ? questLineage : null
     const shadowWeeklyGoals =
         questLineageOk && !questLineageOk.aligned ? await listActiveWeeklyGoals() : []
+
+    const slipSnap = (bar.plantSnapshot ?? null) as { source?: string; side?: 'inner' | 'outer'; trigram?: string; good?: string } | null
+    let slipInputs: { whatHappened?: string | null; storyFit?: string | null } = {}
+    try { slipInputs = bar.inputs ? JSON.parse(bar.inputs) : {} } catch { /* a plain BAR's inputs are not ours */ }
+    const slipPanel = isOwner && slipSnap?.source === 'iching-two-move' && slipSnap.trigram && slipSnap.good && slipSnap.side ? (
+        <SlipSeedPanel barId={bar.id} maturity={barMaturity} trigram={slipSnap.trigram} good={slipSnap.good} side={slipSnap.side}
+            whatHappened={slipInputs.whatHappened ?? null} storyFit={slipInputs.storyFit ?? null} />
+    ) : null
 
     return (
         <BarDetailClient bar={bar} isOwner={isOwner} isRecipient={isRecipient} recipientShare={recipientShare ?? null}>
@@ -164,6 +182,8 @@ export default async function BarDetailPage({
                         </div>
                     )}
                 </div>
+
+                {slipPanel}
 
                 {/* QLA — quest lens lineage + alignment / shadow state (fold-in when shadow) */}
                 {questLineageOk && (
@@ -220,6 +240,11 @@ export default async function BarDetailPage({
                     element={element}
                     charge={charge}
                 />
+
+                {/* TTV-CHARGE: working surface for a Tap the Vein commitment —
+                    sits directly under the card so a blocker is the first thing
+                    you can reach, not buried under the sharing tools. */}
+                {commitment && <CommitmentWorkspace workspace={commitment} />}
 
                 {/* Pending external shares (owner only) */}
                 {isOwner && bar.shareExternals && bar.shareExternals.length > 0 && (

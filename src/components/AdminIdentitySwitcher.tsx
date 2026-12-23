@@ -46,8 +46,9 @@ export function AdminIdentitySwitcher() {
             ) : (
                 <button
                     onClick={() => setIsOpen(true)}
-                    className="bg-purple-900/30 text-purple-400 border border-purple-900/50 hover:text-white hover:border-purple-500 w-10 h-10 flex items-center justify-center rounded-full shadow-lg transition-all"
+                    className="bg-purple-900/30 text-purple-400 border border-purple-900/50 hover:text-white hover:border-purple-500 w-11 h-11 flex items-center justify-center rounded-full shadow-lg transition-all"
                     title="Switch Identity (Admin Only)"
+                    aria-label="Switch identity (admin only)"
                 >
                     🕵️
                 </button>

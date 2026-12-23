@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The First Tree: shared cultivation</title>
+<!-- First Tree adapter for Promotion 001 (store record shared-cultivation-promotion-implementation-001).
+     Same ledger as index.html (unchanged baseline), but the tree's evidence comes from the shared cultivation core:
+     only a certified aligned action yields evidence, and insight alone earns no axe. Fixture numbers stay NONCANON. -->
+<style>
+ html,body{margin:0;background:#cfd8d4;color:#2b2118;font:15px/1.35 system-ui,sans-serif}
+ main{max-width:560px;margin:0 auto;padding:10px 12px calc(24px + env(safe-area-inset-bottom,0px))}
+ h1{font-size:1.1rem;margin:4px 0}
+ .panel{background:#f6eedb;border:2px solid #2b2118;border-radius:14px;padding:10px 12px;margin:10px 0}
+ .row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+ .b{min-height:44px;border-radius:22px;border:2px solid #2b2118;background:#fffaf0;font:inherit;font-weight:700;padding:0 14px;cursor:pointer}
+ .b.go{background:#2f6f6a;color:#f6eedb}.b[disabled]{opacity:.4}
+ input{width:100%;box-sizing:border-box;min-height:44px;border-radius:12px;border:2px solid #2b2118;padding:0 10px;font:inherit;background:#fff9ea}
+ #line{background:#2b2118;color:#f6eedb;border-radius:12px;padding:8px 12px;min-height:1.4em}
+ .small{font-size:.8rem;opacity:.75}.meter{height:14px;border-radius:7px;background:#fff9ea;border:2px solid #2b2118;overflow:hidden}.meter i{display:block;height:100%;background:#8a5a2b}
+</style></head><body><main>
+<h1>The First Tree · shared cultivation</h1>
+<div id="line" role="status" aria-live="polite">Say what the house is for, tend it, take an aligned action, then the axe will serve.</div>
+<div class="panel"><input id="say" maxlength="140" placeholder="What is the house for? (your own words)" aria-label="What the house is for"><div class="row"><button class="b" id="b-say">Lay the intention on the plan</button></div></div>
+<div id="root"></div>
+<div class="panel" id="world"></div>
+<div class="row"><button class="b" id="b-reload">Reload from save</button><button class="b" id="b-reset">Start over</button><a class="b" style="display:inline-flex;align-items:center;text-decoration:none;color:inherit" href="index.html">Original baseline</a></div>
+<p class="small">Fixture only: a tree gives <b>4</b> timber, the house wants <b>6</b>, one earned axe swing per tended tree (noncanon). Coins are simulated links; nothing touches a wallet, the live farm or a mint.</p>
+</main>
+<script type="module">
+import * as L from './ledger.js'
+import * as C from '../cultivation/core.js'
+import { mount } from '../cultivation/ui.js'
+const ME = 'fixture-player', K1 = 'first-tree-shared-world-v1', K2 = 'first-tree-shared-cult-v1', $ = (id) => document.getElementById(id)
+const table = await (await fetch('/calrunia/move-table.json')).json()
+const ld = (k, f) => { try { return JSON.parse(localStorage.getItem(k)) || f() } catch { return f() } }
+let world = ld(K1, () => L.newWorld({ ownerId: ME })), store = (() => { try { return C.load(localStorage.getItem(K2), ME) } catch { return C.newStore({ ownerId: ME, moveTable: table }) } })()
+let cur = Object.keys(store.creations)[0] || null, n = 0, mounted = false
+const save = () => { try { localStorage.setItem(K1, L.save(world)); localStorage.setItem(K2, C.save(store)) } catch {} }
+const say = (t) => { $('line').textContent = t }
+const act = (fn, ...a) => { const r = fn(world, ME, ...a, `w${Date.now()}-${++n}`); if (r.ok) { world = r.state; save(); say('Done.') } else say(r.why); render(); return r }
+const setStore = (s) => { store = s; save(); renderWorld() }
+$('b-say').onclick = () => {
+  const r = act(L.setIntention, $('say').value)
+  if (r.ok && !cur) { const c = C.createCreation(store, ME, { title: $('say').value.slice(0, 60) }, `c${Date.now()}`); if (c.ok) { store = c.store; cur = c.id; save() } }
+  render()
+}
+function evidence() { return cur ? C.evidenceFor(store, cur) : null }
+function renderWorld() {
+  const p = world.project, w = $('world'), ev = evidence()
+  const trees = Object.values(world.trees)
+  w.replaceChildren()
+  const mk = (t, f, go, off) => { const b = document.createElement('button'); b.className = 'b' + (go ? ' go' : ''); b.textContent = t; b.disabled = !!off; b.onclick = f; return b }
+  const meter = document.createElement('div'); meter.className = 'meter'; meter.innerHTML = `<i style="width:${100 * p.deposited / p.bill.timber}%"></i>`
+  const h = document.createElement('div'); h.innerHTML = `<b>House plan</b> ${p.deposited}/${p.bill.timber} timber${p.complete ? ' · standing' : ''} · axe capacity ${world.axe.capacity}`
+  w.append(h, meter)
+  const row = document.createElement('div'); row.className = 'row'
+  for (const t of trees) {
+    row.append(mk(t.cultivated ? `${t.id}: tended${t.harvested ? ', harvested' : ''}` : `Tend ${t.id} with certified action`, () => { const e = evidence(); if (!e) return say('Certify an action in the card first. Feeling something move is not the same as acting.'); const r = act(L.cultivate, t.id, e); if (r.ok) say(`${t.id} answers. One axe swing earned.`) }, !t.cultivated, t.cultivated))
+    row.append(mk(`Swing the axe at ${t.id}`, () => { const r = act(L.harvest, t.id); if (r.ok) say(`${r.lot.quantity} timber, ${r.lot.id}.`) }, false, !t.cultivated || t.harvested))
+  }
+  row.append(mk('Carry timber to the house', () => { const l = world.lots.find((x) => x.remaining > 0); if (!l) return say('No timber in hand'); act(L.deposit, l.id, Math.min(l.remaining, p.bill.timber - p.deposited)) }))
+  row.append(mk('Raise the house', () => act(L.complete)))
+  w.append(row)
+  const lin = L.lineage(world), a = L.audit(world)
+  const d = document.createElement('div'); d.className = 'small'; d.textContent = `Evidence ids for the next tree: ${ev ? `${ev.moveId} · ${ev.eaId} · ${ev.barId}` : 'none until an action is certified'}${lin.length ? ' · lineage ' + lin.map((x) => `${x.quantity} from ${x.treeId} (${x.evidenceIds.join(', ')})`).join('; ') : ''}${a.length ? ' · BROKEN: ' + a.join(', ') : ''}`
+  w.append(d)
+}
+function render() {
+  const root = $('root'); root.replaceChildren()
+  if (cur && world.project.intention) { const m = document.createElement('div'); root.append(m); mount(m, { actor: ME, getStore: () => store, setStore, creationId: cur, certify: { label: 'I took the action', placeholder: 'The aligned action you took, in a few words' }, onCertified: () => { say('Action certified. Now a tree can be tended with it.'); renderWorld() } }) }
+  renderWorld()
+}
+$('b-reload').onclick = () => { world = ld(K1, () => L.newWorld({ ownerId: ME })); try { store = C.load(localStorage.getItem(K2), ME) } catch {} cur = Object.keys(store.creations)[0] || null; say('Reloaded from save.'); render() }
+$('b-reset').onclick = () => { world = L.newWorld({ ownerId: ME }); store = C.newStore({ ownerId: ME, moveTable: table }); cur = null; save(); say('A fresh tent and two trees.'); render() }
+render()
+</script></body></html>

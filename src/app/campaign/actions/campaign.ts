@@ -10,6 +10,7 @@ import { createRequestId, logActionError } from '@/lib/mvp-observability'
 import { isAuthBypassEmailVerificationEnabled } from '@/lib/mvp-flags'
 import { login } from '@/actions/conclave-auth'
 import { getPostSignupRedirect, getDashboardRedirectForPlayer } from '@/actions/config'
+import { setPlayerSessionCookie } from '@/lib/player-session'
 
 const CampaignIdentitySchema = z.object({
     contact: z.string().email(),
@@ -254,12 +255,7 @@ export async function createCampaignPlayer(prevState: any, formData: FormData) {
         console.log(`[MVP] Seeded ${seedAmount} vibeulons for campaign player ${player.id}`)
 
         const cookieStore = await cookies()
-        cookieStore.set('bars_player_id', player.id, {
-            httpOnly: true,
-            secure: process.env.NODE_ENV === 'production',
-            path: '/',
-            maxAge: 60 * 60 * 24 * 30 // 30 days
-        })
+        setPlayerSessionCookie(cookieStore, player.id) // signed, 30 days
 
         const postSignupRedirect = await getPostSignupRedirect()
         const shareToken = typeof state?.shareToken === 'string' && state.shareToken.trim() ? state.shareToken.trim() : null

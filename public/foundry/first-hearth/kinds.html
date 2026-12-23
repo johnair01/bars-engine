@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>First Hearth hall kinds</title>
+<!-- One hall@2 from one fixed three-quarter camera, for side-by-side comparison (pass first-hearth-moves-1, Sage (f)).
+     ?element=&opening=&heart=&size=&door=&stage=&cam=three-quarter|front|inside. tools/foundry/first_hearth_kinds.mjs shoots the set. -->
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#cfd8d4}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head><body>
+<script type="module">
+import * as THREE from 'three';
+import { buildHall } from './build.js';
+import { layout, cleanOptions } from './hearth.js';
+const Q = new URLSearchParams(location.search), element = Q.get('element') || 'fire';
+const p = { element, opening: Q.get('opening') || 'door', heart: Q.get('heart') || cleanOptions(element)[0].id, size: Q.get('size') || 'middle', door: Q.get('door') || 's' };
+const R = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); R.setPixelRatio(Math.min(devicePixelRatio, 2)); R.setSize(innerWidth, innerHeight);
+R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; R.outputColorSpace = THREE.SRGBColorSpace; document.body.appendChild(R.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xb7c2c8);
+scene.add(new THREE.HemisphereLight(0xeef2f4, 0x7a6a52, 1.5), new THREE.AmbientLight(0xffffff, 0.4));
+const sun = new THREE.DirectionalLight(0xfff0d6, 2.4); sun.position.set(-10, 18, 14); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 1, far: 60 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05; scene.add(sun);
+const g = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x8c7a60, roughness: 1 })); g.rotation.x = -Math.PI / 2; g.receiveShadow = true; scene.add(g);
+const H = buildHall({ id: 'k', x: 0, z: 0 }, p, Q.get('stage') || 'full'); scene.add(H);
+const L = layout(p), cam = new THREE.PerspectiveCamera(Q.get('cam') === 'inside' ? 60 : 32, innerWidth / innerHeight, 0.1, 200), c = Q.get('cam') || 'three-quarter';
+if (c === 'front') { cam.position.set(0, 2.2, 19); cam.lookAt(0, 2.2, 0); }
+else if (c === 'inside') { cam.position.set(0, 2.1, L.inside.z1 + 0.6); cam.lookAt(0, 1.4, 0); }
+else { cam.position.set(13, 9.5, 15.5); cam.lookAt(0, 1.9, 0); }
+R.render(scene, cam); document.body.dataset.ready = '1'; window.__kind = { p, kind: L.kind };
+</script></body></html>

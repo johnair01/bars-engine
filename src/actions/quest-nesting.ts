@@ -3,10 +3,11 @@
 import { db } from '@/lib/db'
 import { getCurrentPlayer } from '@/lib/auth'
 import { revalidatePath } from 'next/cache'
+import { FREE_NESTED_EFFECTS, quoteNesting } from '@/lib/quest-grammar/nesting-quote'
 
 /**
- * Creates a new sub-quest nested under a parent quest.
- * Costs 1 Vibeulon.
+ * Creates a new sub-quest nested under a parent quest. Free when it makes one of the five basic moves, and then it pays
+ * nothing by itself. Any other sub-quest has no agreed price, so it is refused with nothing spent (nesting-quote.ts).
  */
 export async function createSubQuest(parentId: string, data: {
     title: string,
@@ -24,6 +25,8 @@ export async function createSubQuest(parentId: string, data: {
 }) {
     const player = await getCurrentPlayer()
     if (!player) return { error: 'Not logged in' }
+    const quote = quoteNesting(data.moveType)
+    if (!quote.known) return { error: quote.refusal }
 
     try {
         const result = await db.$transaction(async (tx) => {
@@ -34,33 +37,7 @@ export async function createSubQuest(parentId: string, data: {
             })
             if (!parent) throw new Error('Parent quest not found')
 
-            // 2. Charge 1 Vibeulon
-            const wallet = await tx.vibulon.findMany({
-                where: { ownerId: player.id },
-                orderBy: { createdAt: 'asc' },
-                take: 1
-            })
-
-            if (wallet.length < 1) {
-                throw new Error('Insufficient Vibeulons to create a sub-quest (costs 1 ♦)')
-            }
-
-            const tokenToBurn = wallet[0]
-            await tx.vibulon.delete({ where: { id: tokenToBurn.id } })
-
-            // 3. Log the stake (Provenance)
-            await tx.vibulonEvent.create({
-                data: {
-                    playerId: player.id,
-                    source: 'subquest_creation',
-                    amount: -1,
-                    notes: `Nested under: ${parent.title}`,
-                    questId: parentId,
-                    archetypeMove: 'INITIATE'
-                }
-            })
-
-            // 4. Create the child bar
+            // 2. Create the child bar
             const frictionSuffix = data.frictionNote ? `\n\nFriction: ${data.frictionNote}` : ''
             const description = data.description + frictionSuffix
 
@@ -81,7 +58,8 @@ export async function createSubQuest(parentId: string, data: {
                     title: data.title,
                     description,
                     type: 'vibe',
-                    reward: 1,
+                    reward: 0,
+                    completionEffects: FREE_NESTED_EFFECTS,
                     inputs,
                     visibility: 'private', // Subquests are private by default
                     claimedById: player.id, // Assigned to self
@@ -111,7 +89,7 @@ export async function createSubQuest(parentId: string, data: {
                 }
             }
 
-            // 5. Assign to player's hand
+            // 3. Assign to player's hand
             await tx.playerQuest.create({
                 data: {
                     playerId: player.id,
@@ -132,8 +110,8 @@ export async function createSubQuest(parentId: string, data: {
 }
 
 /**
- * Appends an existing quest as a sub-quest of another.
- * Costs 1 Vibeulon.
+ * Appends an existing quest as a sub-quest of another. Free when that quest already makes one of the five basic moves;
+ * otherwise its price is unknown and it is refused with nothing spent. Its own reward is left as it was.
  */
 export async function appendExistingQuest(parentId: string, questId: string) {
     const player = await getCurrentPlayer()
@@ -151,7 +129,7 @@ export async function appendExistingQuest(parentId: string, questId: string) {
                 }),
                 tx.customBar.findUnique({
                     where: { id: questId },
-                    select: { id: true, parentId: true, title: true, claimedById: true }
+                    select: { id: true, parentId: true, title: true, claimedById: true, moveType: true }
                 })
             ])
 
@@ -159,34 +137,10 @@ export async function appendExistingQuest(parentId: string, questId: string) {
             if (!child) throw new Error('Quest to append not found')
             if (child.claimedById !== player.id) throw new Error('You do not own the quest you are trying to nest')
             if (child.parentId === parentId) throw new Error('Quest is already a sub-quest of this parent')
+            const quote = quoteNesting(child.moveType)
+            if (!quote.known) throw new Error(quote.refusal)
 
-            // 2. Charge 1 Vibeulon
-            const wallet = await tx.vibulon.findMany({
-                where: { ownerId: player.id },
-                orderBy: { createdAt: 'asc' },
-                take: 1
-            })
-
-            if (wallet.length < 1) {
-                throw new Error('Insufficient Vibeulons to append quest (costs 1 ♦)')
-            }
-
-            const tokenToBurn = wallet[0]
-            await tx.vibulon.delete({ where: { id: tokenToBurn.id } })
-
-            // 3. Log the stake
-            await tx.vibulonEvent.create({
-                data: {
-                    playerId: player.id,
-                    source: 'quest_append',
-                    amount: -1,
-                    notes: `Appended ${child.title} → ${parent.title}`,
-                    questId: parentId,
-                    archetypeMove: 'NURTURE'
-                }
-            })
-
-            // 4. Update child bar
+            // 2. Update child bar
             await tx.customBar.update({
                 where: { id: questId },
                 data: {

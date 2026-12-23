@@ -1,0 +1,5 @@
+# BP-001B — Register stored aesthetic evidence
+
+Owner direction: Council records aesthetic-bar-ontology-001 and bible-portability-foundry-001. Extend the existing Foundry registry, not a new BAR store. Inherit repair receipt 2026-12-04-env-bible-v1_1-reference-index-receipt and ticket cmx8ds3fv021di0pdlkof2kt3.
+
+FR1: Authorized write operation resolves a pinned manifest entry, not arbitrary URL or arbitrary private hash. Verify original SHA and size; reconstruct multipart entries with bounded reads and verified part hashes. FR2: Reuse publishFoundryEvidence and private reference namespace. Preserve original bytes and distinguish derivatives. FR3: Derive approval and scope from authoritative existing decisions; missing authority defaults unapproved. Never widen access. FR4: Dry-run validates without writes; deterministic retry; bounded batches with per-item outcomes. FR5: Backfill 29 environment and 11 known character originals to respective parents; reconcile existing associations and additional source archives. FR6: Fresh client discovers by semantic query and retrieves original pixels. No paid generation or external transfer.

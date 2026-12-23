@@ -1,0 +1,438 @@
+{
+  "note": "The Cave of Lessons asset manifest (DESIGN.md). Game data names these ids, never file paths. Every asset lists its source and licence (council position c3d-cc0-only). status: built, planned. Every anchor on the figure is a portal; the chamber is one generic shape dressed by the charge, channel and face named at the portal (c3d-spot-shape overruled 2026-10-09). spots.json's shape fields are unused.",
+  "assets": [
+    {
+      "id": "body.figure",
+      "file": "../body/figure.glb",
+      "kind": "model",
+      "source": "body/build_figure.py",
+      "licence": "own work",
+      "status": "built",
+      "bytes": 204264
+    },
+    {
+      "id": "cave.kit",
+      "file": "cave-kit.glb",
+      "kind": "model",
+      "source": "cave/build_kit.py",
+      "licence": "own work",
+      "status": "built",
+      "budget_bytes": 3000000,
+      "day": 2,
+      "pieces": [
+        "wall_ring",
+        "floor",
+        "pool",
+        "gate_stones",
+        "portal_arch",
+        "path_tube",
+        "stone_spire",
+        "glow_cap",
+        "root_curl",
+        "crystal_cluster",
+        "crystal_cluster_bed",
+        "root_hang",
+        "root_creep",
+        "mush_clump",
+        "mush_colony"
+      ],
+      "bytes": 408228,
+      "dressing": [
+        {
+          "piece": "stone_spire",
+          "built_from": "pictures/stone_spire.jpg",
+          "how": "lathe",
+          "outline_match": 0.987
+        },
+        {
+          "piece": "glow_cap",
+          "built_from": "pictures/glow_cap.jpg",
+          "how": "lathe",
+          "outline_match": 0.974
+        },
+        {
+          "piece": "root_curl",
+          "built_from": "pictures/root_curl.jpg",
+          "how": "inflate",
+          "outline_match": 0.885
+        },
+        {
+          "piece": "crystal_cluster",
+          "parts": [
+            "crystal_cluster",
+            "crystal_cluster_bed"
+          ],
+          "built_from": "pictures/crystal_cluster.jpg",
+          "picture_made_with": "ChatGPT (Wendell, Drive inbox cave-crystal-growth.png, 2026-10-12)",
+          "how": "crystals",
+          "outline_match": 0.829,
+          "varies": {
+            "note": "A building block (Wendell, 2026-10-13): cave.js crystalBlock gives each crystal its own size, height, width and tint. The rock bed is not stretched upward.",
+            "tints": [
+              "violet",
+              "ice",
+              "rose",
+              "amber",
+              "jade",
+              "smoke"
+            ],
+            "size_of_chamber_height": [
+              0.28,
+              0.62
+            ],
+            "tall": [
+              0.8,
+              1.35
+            ],
+            "wide": [
+              0.85,
+              1.2
+            ]
+          }
+        }
+      ],
+      "dressing_note": "Built in Blender from the pictures by tools/blender-cloud/from_picture.py (cave studio, 2026-10-12). A picture is concept only (cs-chatgpt-ai-art); the built piece is own work. outline_match is the overlap of the model's front outline with the picture's, 1.0 exact.",
+      "grown": [
+        {
+          "piece": "root_hang",
+          "made_by": "procgen.root_cluster knot, hanging, 3 systems",
+          "where": "through the roof and high wall, thick end in the stone",
+          "faces": 1400,
+          "sized_by": "height"
+        },
+        {
+          "piece": "root_creep",
+          "made_by": "procgen.root_cluster mat, creeping, 5 systems, pressed to 0.3 deep",
+          "where": "along the middle and high wall",
+          "faces": 1800,
+          "sized_by": "span"
+        },
+        {
+          "piece": "mush_clump",
+          "made_by": "procgen.mushroom_cluster clump of 7, bell, cone and dome",
+          "where": "the caps' places: the floor's edge and the wall",
+          "faces": 2200,
+          "sized_by": "span"
+        },
+        {
+          "piece": "mush_colony",
+          "made_by": "procgen.colony of 9 with mycelium threads, dome, bell, parasol and bulbous",
+          "where": "beside the pool, across the path from the element",
+          "faces": 3000,
+          "sized_by": "span"
+        }
+      ],
+      "grown_note": "Made from numbers by tools/blender-cloud/procgen.py through cave/grow.py, grown at the face budget with crisp cap rims, shade and baked shadow (COLOR_0) by tools/blender-cloud/detail.py, no decimation. Own work, no picture. Wendell, 2026-10-13: \"let's wire this into the cave\"."
+    },
+    {
+      "id": "cave.picks",
+      "file": "picks/",
+      "kind": "source models",
+      "source": "Blendkit CC0 models Wendell picked (2026-10-13): Fern 02 by Poly Haven, Rock with Moss (Photoscanned) by Nik Kottmann, High grass clump by Slinc_HD Janzen, Stylized fly trap by Amal David; exported from .blend to GLB at 256 px textures, a licence sidecar beside each",
+      "licence": "CC0",
+      "bytes": 1233745,
+      "status": "built",
+      "ships": false
+    },
+    {
+      "id": "cave.pictures",
+      "file": "pictures/",
+      "kind": "concept pictures",
+      "source": "pictures/draw_standins.py (stone_spire, glow_cap, root_curl, offering_bowl: stand-ins drawn in code, own work); crystal_cluster.jpg: Wendell's ChatGPT concept picture, reference only; j3_mushroom.jpg, j3_crystal.jpg, j3_root.jpg: Wendell's ChatGPT concept pictures for J3 (Drive inbox, prompts in the J3 vibe interview, 2026-10-13), reference only, resized to 640 px",
+      "licence": "own work",
+      "status": "built",
+      "ships": false,
+      "bytes": 517431
+    },
+    {
+      "id": "cave.spots",
+      "file": "spots.json",
+      "kind": "data",
+      "source": "cave/build_kit.py, from body/build_figure.py ANCHORS and radii",
+      "licence": "own work",
+      "status": "built",
+      "day": 2,
+      "fields": [
+        "id",
+        "words",
+        "position",
+        "side",
+        "width",
+        "height",
+        "length",
+        "bend"
+      ],
+      "bytes": 19731
+    },
+    {
+      "id": "cave.tiles",
+      "file": "textures/",
+      "kind": "textures",
+      "source": "cave/bake_tiles.py, from the chamber's textures in cave/textures.py (J1, chamber.py)",
+      "licence": "own work",
+      "status": "built",
+      "tiles": {
+        "wet_stone": "tunnel walls",
+        "dry_stone": "tunnel floor",
+        "crystal_vein": "stone spires and the crystals' rock beds"
+      },
+      "px": 512,
+      "tile_units": 3.2,
+      "note": "Seamless: each point is taken on a torus in 4D. Neutral grey, tinted by the charge's wall colour in cave.js (stoneOf). Wendell, 2026-10-13: \"Let's incorporate what we've made so far into the cave games\".",
+      "bytes": 123175
+    },
+    {
+      "id": "chamber.boulder.1",
+      "kind": "object",
+      "in": "chamber.glb",
+      "source": "Blendkit 'Boulder 01' by Poly Haven, https://www.blendkit.com/asset-gallery-detail/ab2917c6-22a7-4f20-9f8b-72ce5079b2f0/ (query 'boulder', result 0)",
+      "licence": "CC0",
+      "blenderkit_id": "eff99517-c257-4525-9fe3-41bf2e367197",
+      "budget_bytes": 120000,
+      "faces": 1200,
+      "at": [
+        -3.2,
+        -4.6
+      ],
+      "height_m": 0.9,
+      "bytes": 66940,
+      "lowest_cm": 0.0,
+      "status": "built"
+    },
+    {
+      "id": "chamber.bowl.1",
+      "kind": "object",
+      "in": "chamber.glb",
+      "source": "cave/objects.py from pictures/offering_bowl.jpg (lathe, tools/blender-cloud/from_picture.py)",
+      "licence": "own work",
+      "outline_match": 0.991,
+      "budget_bytes": 60000,
+      "faces": 134,
+      "at": [
+        0.7,
+        -3.4
+      ],
+      "height_m": 0.3,
+      "bytes": 44504,
+      "lowest_cm": 0.0,
+      "status": "built"
+    },
+    {
+      "id": "chamber.cushion.1",
+      "kind": "object",
+      "in": "chamber.glb",
+      "source": "cave/objects.py, cushion()",
+      "licence": "own work",
+      "budget_bytes": 20000,
+      "faces": 113,
+      "at": [
+        -0.8,
+        -3.5
+      ],
+      "height_m": 0.22,
+      "bytes": 5164,
+      "lowest_cm": 0.0,
+      "status": "built"
+    },
+    {
+      "id": "chamber.mushrooms.1",
+      "kind": "object",
+      "in": "chamber.glb",
+      "source": "cave/objects.py from pictures/j3_mushroom.jpg (mushrooms, tools/blender-cloud/from_picture.py)",
+      "licence": "own work",
+      "outline_match": 0.822,
+      "budget_bytes": 200000,
+      "faces": 2301,
+      "at": [
+        -4.1,
+        1.6
+      ],
+      "height_m": 0.9,
+      "bytes": 167612,
+      "lowest_cm": 0.0,
+      "status": "built"
+    },
+    {
+      "id": "chamber.amber.1",
+      "kind": "object",
+      "in": "chamber.glb",
+      "source": "cave/objects.py from pictures/j3_crystal.jpg (crystals, tools/blender-cloud/from_picture.py)",
+      "licence": "own work",
+      "outline_match": 0.855,
+      "budget_bytes": 100000,
+      "faces": 401,
+      "at": [
+        3.2,
+        -4.8
+      ],
+      "height_m": 1.1,
+      "bytes": 88228,
+      "lowest_cm": 0.0,
+      "status": "built"
+    },
+    {
+      "id": "chamber.mossrock.1",
+      "kind": "object",
+      "in": "chamber.glb",
+      "source": "Blendkit 'Rock with Moss (Photoscanned)' by Nik Kottmann, https://www.blendkit.com/asset-gallery-detail/79e8d4bd-b5a3-43be-97ae-2a0cf228a867/ (exported to rock-with-moss.glb)",
+      "licence": "CC0",
+      "blenderkit_id": "4e142bae-6a0f-4bdc-94f0-2521b53de988",
+      "budget_bytes": 150000,
+      "faces": 1200,
+      "at": [
+        -4.9,
+        2.8
+      ],
+      "height_m": 0.55,
+      "bytes": 76344,
+      "lowest_cm": 0.0,
+      "status": "built"
+    },
+    {
+      "id": "chamber.fern.1",
+      "kind": "object",
+      "in": "chamber.glb",
+      "source": "Blendkit 'Fern 02' by Poly Haven, https://www.blendkit.com/asset-gallery-detail/b6155e0a-79eb-44da-acc2-6587f7f533da/ (exported to fern-02.glb, mesh fern_02_b)",
+      "licence": "CC0",
+      "blenderkit_id": "ac5a7010-e00c-46e7-8fbc-a8a0d9b7a9c4",
+      "budget_bytes": 170000,
+      "faces": 1199,
+      "at": [
+        -5.6,
+        -1.4
+      ],
+      "height_m": 0.5,
+      "bytes": 153684,
+      "lowest_cm": 0.0,
+      "status": "built"
+    },
+    {
+      "id": "chamber.fern.2",
+      "kind": "object",
+      "in": "chamber.glb",
+      "source": "Blendkit 'Fern 02' by Poly Haven, https://www.blendkit.com/asset-gallery-detail/b6155e0a-79eb-44da-acc2-6587f7f533da/ (exported to fern-02.glb, mesh fern_02_a)",
+      "licence": "CC0",
+      "blenderkit_id": "ac5a7010-e00c-46e7-8fbc-a8a0d9b7a9c4",
+      "budget_bytes": 170000,
+      "faces": 784,
+      "at": [
+        2.1,
+        4.9
+      ],
+      "height_m": 0.4,
+      "bytes": 139656,
+      "lowest_cm": 0.0,
+      "status": "built"
+    },
+    {
+      "id": "chamber.grass.1",
+      "kind": "object",
+      "in": "chamber.glb",
+      "source": "Blendkit 'High grass clump' by Slinc_HD Janzen, https://www.blendkit.com/asset-gallery-detail/973a530c-c5bc-4035-80ab-89cf35a83562/ (exported to high-grass-clump.glb)",
+      "licence": "CC0",
+      "blenderkit_id": "b21584e9-56bb-43a2-b00b-f0bd7e1e6c03",
+      "budget_bytes": 80000,
+      "faces": 1164,
+      "at": [
+        -1.9,
+        -4.5
+      ],
+      "height_m": 0.35,
+      "bytes": 68748,
+      "lowest_cm": 0.0,
+      "status": "built"
+    },
+    {
+      "id": "chamber.grass.2",
+      "kind": "object",
+      "in": "chamber.glb",
+      "source": "Blendkit 'High grass clump' by Slinc_HD Janzen, https://www.blendkit.com/asset-gallery-detail/973a530c-c5bc-4035-80ab-89cf35a83562/ (exported to high-grass-clump.glb)",
+      "licence": "CC0",
+      "blenderkit_id": "b21584e9-56bb-43a2-b00b-f0bd7e1e6c03",
+      "budget_bytes": 80000,
+      "faces": 1164,
+      "at": [
+        1.9,
+        -4.2
+      ],
+      "height_m": 0.3,
+      "bytes": 68760,
+      "lowest_cm": 0.0,
+      "status": "built"
+    },
+    {
+      "id": "chamber.pitcher.1",
+      "kind": "object",
+      "in": "chamber.glb",
+      "source": "Blendkit 'Stylized fly trap' by Amal David, https://www.blendkit.com/asset-gallery-detail/0825e69e-faa3-4814-ae66-ee39c25c1d9e/ (exported to pitcher-plant.glb)",
+      "licence": "CC0",
+      "blenderkit_id": "bb9424ca-0bc6-49f2-89ff-bb66fcca60cf",
+      "budget_bytes": 120000,
+      "faces": 1200,
+      "at": [
+        4.9,
+        0.3
+      ],
+      "height_m": 0.6,
+      "bytes": 59644,
+      "lowest_cm": 0.0,
+      "status": "built"
+    },
+    {
+      "id": "chamber.rootknot.1",
+      "kind": "object",
+      "in": "chamber.glb",
+      "source": "cave/objects.py from pictures/j3_root.jpg (roots, tools/blender-cloud/from_picture.py)",
+      "licence": "own work",
+      "outline_match": 0.91,
+      "budget_bytes": 290000,
+      "faces": 4612,
+      "at": [
+        -1.6,
+        4.0
+      ],
+      "height_m": 2.0,
+      "hangs_from_m": 4.85,
+      "top_gap_cm": 0.0,
+      "bytes": 249264,
+      "lowest_cm": 285.0,
+      "status": "built"
+    },
+    {
+      "id": "daemon.figure",
+      "file": "daemon.glb",
+      "kind": "model",
+      "source": "cave/build_daemon.py",
+      "licence": "own work",
+      "status": "planned",
+      "budget_bytes": 500000,
+      "day": 4
+    },
+    {
+      "id": "lib.three",
+      "url": "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js",
+      "kind": "script",
+      "source": "three.js r128, as body-map.js loads it",
+      "licence": "MIT",
+      "status": "built"
+    }
+  ],
+  "places": [
+    "mouth",
+    "pool",
+    "passage",
+    "gate",
+    "way_out"
+  ],
+  "place_of_block_step": {
+    "sensation": "mouth",
+    "element": "pool",
+    "daemon": "passage",
+    "gate": "gate",
+    "release": "way_out"
+  },
+  "paths": {
+    "source": "OAGBody.marks() of the current sitting, plus places named inside the cave",
+    "rule": "every pair of places named in one sitting is joined by a path inside the body; each chamber's way out holds one portal per other place"
+  }
+}

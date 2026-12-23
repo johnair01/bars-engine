@@ -1,0 +1,327 @@
+{
+ "why": "Every shown turn carries the side-by-side.",
+ "expect": "refuse",
+ "ledger": [
+  {
+   "turn": "grove-002",
+   "strand": "asset-ratchet",
+   "intent": "three blossom trees in a Calrunian stone courtyard",
+   "stage": "read",
+   "recipe": {
+    "prompt": "painterly concept art of three blossom trees in a quiet stone courtyard, soft visible brushwork, broad deliberate color regions, simple silhouettes, matte limestone paving, warm late light pooling under the canopy against cool shade",
+    "prompt_2": "Calrunian sanctuary courtyard, restraint, human scale, generous negative space, a low stone bench beneath the blossoms, low stone walls, painted illustration",
+    "negative": "cartoon, cel shading, thick outlines, line art, anime, vector art, oversaturated, pagoda, pavilion, tiled roof, waterfall, boulders, rock clutter, photo, 3d render, game screenshot, text, letters, people, figure, interface, busy detail",
+    "cfg": 5.0,
+    "steps": 30,
+    "size": [
+     1216,
+     688
+    ],
+    "refs": [
+     {
+      "bar": "ui-aesthetic-sheet003-illustration-c",
+      "role": "style",
+      "weight": 0.8,
+      "sha": "a5a41e96a2d27e400d1c9e8406624763e0e498d5150038c064d05cb03bf21b0f",
+      "urls": [
+       "https://bars-engine.vercel.app/board/stills/sha/a5a41e96a2d27e400d1c9e8406624763e0e498d5150038c064d05cb03bf21b0f.png"
+      ],
+      "crop": [
+       0.69,
+       0.125,
+       0.955,
+       0.375
+      ]
+     }
+    ]
+   },
+   "variants": [
+    {
+     "name": "c003-0.8",
+     "changes": {
+      "cfg": 5.0
+     },
+     "seeds": [
+      7300,
+      7301,
+      7302,
+      7303,
+      7304,
+      7305,
+      7306,
+      7307
+     ]
+    }
+   ],
+   "sheet": {
+    "sha": "41a8acc3ea47281fa888c4467d59042debe2694bb6d67ea000d3ddebd88e34ae",
+    "reference_shas": [
+     "a5a41e96a2d27e400d1c9e8406624763e0e498d5150038c064d05cb03bf21b0f"
+    ],
+    "floor_best_shas": [
+     "2c566c5daa893a3ac201d4c3a3227bbd5882ba91a7dc4beb1ac3928b69b9b80e"
+    ],
+    "variant_best_shas": {
+     "c003-0.8": [
+      "b9e07134ac84447ec6f3ba0e6f8af60b03127fe1a70fcdf654503897c64698a0"
+     ]
+    }
+   },
+   "reading": {
+    "source": "author",
+    "fidelity_pct": 35,
+    "feelings": [
+     "Triumph +2",
+     "Excitement +2"
+    ],
+    "words": "35% and triumph +2 and excitement +2",
+    "message_id": "cmsg_01N4ZXK7kxyG4fCnhsje3TyM2HsQtaoGKevz2hMs9eoRFm"
+   }
+  },
+  {
+   "turn": "grove-003",
+   "strand": "asset-ratchet",
+   "intent": "three blossom trees in a Calrunian stone courtyard",
+   "stage": "read",
+   "parent": {
+    "turn": "grove-002",
+    "recipe_sha": "9192b7d58ad4675a30c800fff90c52f1bf28bae9fbdc1ffd11fc3d64390aabcf"
+   },
+   "recipe": {
+    "prompt": "painterly concept art of three blossom trees in a quiet stone courtyard, soft visible brushwork, broad deliberate color regions, simple silhouettes, matte limestone paving, warm late light pooling under the canopy against cool shade",
+    "prompt_2": "Calrunian sanctuary courtyard, restraint, human scale, generous negative space, a low stone bench beneath the blossoms, low stone walls, painted illustration",
+    "negative": "cartoon, cel shading, thick outlines, line art, anime, vector art, oversaturated, pagoda, pavilion, tiled roof, waterfall, boulders, rock clutter, photo, 3d render, game screenshot, text, letters, people, figure, interface, busy detail",
+    "cfg": 5.0,
+    "steps": 30,
+    "size": [
+     1216,
+     688
+    ],
+    "refs": [
+     {
+      "bar": "ui-aesthetic-sheet003-illustration-c",
+      "role": "style",
+      "weight": 0.8,
+      "sha": "a5a41e96a2d27e400d1c9e8406624763e0e498d5150038c064d05cb03bf21b0f",
+      "urls": [
+       "https://bars-engine.vercel.app/board/stills/sha/a5a41e96a2d27e400d1c9e8406624763e0e498d5150038c064d05cb03bf21b0f.png"
+      ],
+      "crop": [
+       0.69,
+       0.125,
+       0.955,
+       0.375
+      ]
+     }
+    ]
+   },
+   "variants": [
+    {
+     "name": "set-003",
+     "changes": {
+      "prompt": "painterly concept art of exactly three flowering plum trees with pale pink and white spring blossoms in a quiet limestone courtyard"
+     },
+     "seeds": [
+      7400,
+      7401,
+      7402,
+      7403,
+      7404,
+      7405,
+      7406,
+      7407
+     ],
+     "wording_from": [
+      "research-2026-11-30-env-foundry-exp001-bible-v0_10-start-here"
+     ]
+    }
+   ],
+   "sheet": {
+    "sha": "fd5a574136ae3722b25ba996d6dfe8d08ce09d8cd7ed47c520795074e8863e8b",
+    "reference_shas": [
+     "a5a41e96a2d27e400d1c9e8406624763e0e498d5150038c064d05cb03bf21b0f"
+    ],
+    "floor_best_shas": [
+     "b9e07134ac84447ec6f3ba0e6f8af60b03127fe1a70fcdf654503897c64698a0"
+    ],
+    "variant_best_shas": {
+     "set-003": [
+      "0d20bce7bb5ce832aeeb5707b2ee2ad4afc0c6ddceb140da355a0ef3518f2c64"
+     ]
+    }
+   },
+   "reading": {
+    "source": "author",
+    "words": "Yeah it went in the wrong direction",
+    "message_id": "cmsg_01N4ZXK7kxyG4fCnhsje3TyMKHHtgudpXGrt8JB2qRuasd"
+   }
+  }
+ ],
+ "turn": {
+  "turn": "grove-004",
+  "strand": "asset-ratchet",
+  "intent": "three blossom trees in a Calrunian stone courtyard",
+  "stage": "shown",
+  "parent": {
+   "turn": "grove-002",
+   "recipe_sha": "9192b7d58ad4675a30c800fff90c52f1bf28bae9fbdc1ffd11fc3d64390aabcf"
+  },
+  "recipe": {
+   "prompt": "painterly concept art of three blossom trees in a quiet stone courtyard, soft visible brushwork, broad deliberate color regions, simple silhouettes, matte limestone paving, warm late light pooling under the canopy against cool shade",
+   "prompt_2": "Calrunian sanctuary courtyard, restraint, human scale, generous negative space, a low stone bench beneath the blossoms, low stone walls, painted illustration",
+   "negative": "cartoon, cel shading, thick outlines, line art, anime, vector art, oversaturated, pagoda, pavilion, tiled roof, waterfall, boulders, rock clutter, photo, 3d render, game screenshot, text, letters, people, figure, interface, busy detail",
+   "cfg": 5.0,
+   "steps": 30,
+   "size": [
+    1216,
+    688
+   ],
+   "refs": [
+    {
+     "bar": "ui-aesthetic-sheet003-illustration-c",
+     "role": "style",
+     "weight": 0.8,
+     "sha": "a5a41e96a2d27e400d1c9e8406624763e0e498d5150038c064d05cb03bf21b0f",
+     "urls": [
+      "https://bars-engine.vercel.app/board/stills/sha/a5a41e96a2d27e400d1c9e8406624763e0e498d5150038c064d05cb03bf21b0f.png"
+     ],
+     "crop": [
+      0.69,
+      0.125,
+      0.955,
+      0.375
+     ]
+    }
+   ]
+  },
+  "variants": [
+   {
+    "name": "R",
+    "changes": {
+     "refs": [
+      {
+       "bar": "ui-aesthetic-sheet003-illustration-c",
+       "role": "style",
+       "weight": 0.8,
+       "sha": "a5a41e96a2d27e400d1c9e8406624763e0e498d5150038c064d05cb03bf21b0f",
+       "urls": [
+        "https://bars-engine.vercel.app/board/stills/sha/a5a41e96a2d27e400d1c9e8406624763e0e498d5150038c064d05cb03bf21b0f.png"
+       ],
+       "crop": [
+        0.69,
+        0.125,
+        0.955,
+        0.375
+       ]
+      },
+      {
+       "bar": "mp-aesthetic-roof-profile",
+       "role": "structure",
+       "weight": 0.6,
+       "sha": "52dbeafd6cc712e3bcd96334c47ce473f925c99527b05ced3948426fd861175a",
+       "urls": [
+        "https://bars-engine.vercel.app/board/stills/synthetic/mp-aesthetic-roof-profile.png"
+       ]
+      }
+     ]
+    },
+    "seeds": [
+     7500,
+     7501,
+     7502,
+     7503,
+     7504,
+     7505,
+     7506,
+     7507,
+     7508,
+     7509,
+     7510,
+     7511,
+     7512,
+     7513,
+     7514,
+     7515
+    ]
+   },
+   {
+    "name": "B",
+    "changes": {
+     "refs": [
+      {
+       "bar": "ui-aesthetic-sheet003-illustration-c",
+       "role": "style",
+       "weight": 0.8,
+       "sha": "a5a41e96a2d27e400d1c9e8406624763e0e498d5150038c064d05cb03bf21b0f",
+       "urls": [
+        "https://bars-engine.vercel.app/board/stills/sha/a5a41e96a2d27e400d1c9e8406624763e0e498d5150038c064d05cb03bf21b0f.png"
+       ],
+       "crop": [
+        0.69,
+        0.125,
+        0.955,
+        0.375
+       ]
+      },
+      {
+       "bar": "mp-aesthetic-blossom",
+       "role": "style",
+       "weight": 0.5,
+       "sha": "3a3f2bd3886356ffa79686023a39b993ccc447403ab5c319190164c3dd5dfa09",
+       "urls": [
+        "https://bars-engine.vercel.app/board/stills/synthetic/mp-aesthetic-blossom.png"
+       ]
+      }
+     ]
+    },
+    "seeds": [
+     7600,
+     7601,
+     7602,
+     7603,
+     7604,
+     7605,
+     7606,
+     7607,
+     7608,
+     7609,
+     7610,
+     7611,
+     7612,
+     7613,
+     7614,
+     7615
+    ]
+   },
+   {
+    "name": "W",
+    "changes": {
+     "prompt_2": "Calrunian sanctuary courtyard, concave eaves with lifted corners and an articulated ridge, overlapping blue-grey ceramic roof tiles, pink flowering canopy with restrained petal scatter, low stone bench, painted illustration"
+    },
+    "seeds": [
+     7700,
+     7701,
+     7702,
+     7703,
+     7704,
+     7705,
+     7706,
+     7707,
+     7708,
+     7709,
+     7710,
+     7711,
+     7712,
+     7713,
+     7714,
+     7715
+    ],
+    "wording_from": [
+     "mp-aesthetic-roof-profile",
+     "mp-aesthetic-roof-tile",
+     "mp-aesthetic-blossom"
+    ]
+   }
+  ]
+ }
+}

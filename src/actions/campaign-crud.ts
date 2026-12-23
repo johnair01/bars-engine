@@ -8,6 +8,7 @@ import { cookies } from 'next/headers'
 import { revalidatePath } from 'next/cache'
 import { validateEdit, validateDelete } from '@/lib/campaign-lifecycle'
 import { validateCampaignParentAssignment } from '@/lib/campaign-hierarchy'
+import { stewardInstances } from '@/lib/campaign/steward-instances'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -457,76 +458,7 @@ export type StewardInstance = {
 export async function listStewardInstances(): Promise<StewardInstance[]> {
   const playerId = await getPlayerId()
   if (!playerId) return []
-
-  const isAdmin = await isGlobalAdmin(playerId)
-
-  if (isAdmin) {
-    // Admins see all instances
-    const instances = await db.instance.findMany({
-      orderBy: { name: 'asc' },
-      select: {
-        id: true,
-        slug: true,
-        name: true,
-        _count: { select: { campaigns: true } },
-        campaigns: {
-          orderBy: { name: 'asc' },
-          select: {
-            id: true,
-            slug: true,
-            name: true,
-            parentCampaignId: true,
-            status: true,
-          },
-        },
-      },
-    })
-    return instances.map((i) => ({
-      id: i.id,
-      slug: i.slug,
-      name: i.name,
-      campaignCount: i._count.campaigns,
-      campaigns: i.campaigns,
-    }))
-  }
-
-  // Non-admin: only instances where player is owner or steward
-  const memberships = await db.instanceMembership.findMany({
-    where: {
-      playerId,
-      roleKey: { in: ['owner', 'steward'] },
-    },
-    include: {
-      instance: {
-        select: {
-          id: true,
-          slug: true,
-          name: true,
-          _count: { select: { campaigns: true } },
-          campaigns: {
-            orderBy: { name: 'asc' },
-            select: {
-              id: true,
-              slug: true,
-              name: true,
-              parentCampaignId: true,
-              status: true,
-            },
-          },
-        },
-      },
-    },
-  })
-
-  return memberships
-    .filter((m) => m.instance)
-    .map((m) => ({
-      id: m.instance.id,
-      slug: m.instance.slug,
-      name: m.instance.name,
-      campaignCount: m.instance._count.campaigns,
-      campaigns: m.instance.campaigns,
-    }))
+  return (await stewardInstances(db, playerId)).instances
 }
 
 // ---------------------------------------------------------------------------

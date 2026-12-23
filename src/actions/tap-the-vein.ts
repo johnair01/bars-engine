@@ -17,6 +17,21 @@ import { db } from '@/lib/db'
 import { revalidatePath } from 'next/cache'
 import { getCurrentPlayer } from '@/lib/auth'
 import { MAX_TASKS_PER_DAY } from '@/lib/tap-the-vein/constants'
+import { PATREON_REF, goalKeyOf } from '@/lib/patreon-goals/tally'
+import { ttvNextDay } from '@/lib/tap-the-vein/day'
+import { todayKey, todayStart } from '@/lib/tap-the-vein/day-server'
+import { TTV_PATH_SOURCES } from '@/lib/tap-the-vein/paths'
+import { normalizeChargeLevel, parseBrainstormCandidates } from '@/lib/tap-the-vein/charge'
+import type { UnchosenLine } from '@/lib/tap-the-vein/unchosen'
+import { loadPile, loadResidueKeys } from '@/lib/tap-the-vein/unchosen-store'
+import {
+  TTV_CHARGE_LEVELS,
+  TTV_NOTE_KINDS,
+  type TtvBrainstormCandidate,
+  type TtvChargeLevel,
+  type TtvNoteKind,
+  type TtvTaskNoteDTO,
+} from '@/lib/tap-the-vein/types'
 import { isLensDomainKey } from '@/lib/lenses/domains'
 import { buildLensGoalSnapshot, resolveLensGoalTrace } from '@/lib/lenses/lineage'
 import type { LensGoalTrace } from '@/lib/lenses/lineage-types'
@@ -27,6 +42,19 @@ import { ensureTodayLens } from '@/lib/lenses/ensure'
 import { addBarToHandForPlayer, type OverflowContext } from '@/lib/hand-service'
 import { writePlantTriadToBar } from '@/lib/garden/plant'
 import { mintQuestFromText } from '@/lib/quests/mint'
+import {
+  drawNote,
+  isOutOfDay,
+  LIBRARY_NOTE_KIND,
+  RESTABLE_STATUSES,
+  RESTING_STATUS,
+  restNote,
+  toSeedLibrary,
+  keepNote,
+  libraryDays,
+  resurfacing,
+  type SeedLibraryEntry,
+} from '@/lib/tap-the-vein/seed-library'
 
 /** Maturity/provenance for a TTV task's projected BAR (mirrors captureBar). */
 const TTV_BAR_SEED_METABOLIZATION = mergeSeedMetabolization(null, {
@@ -132,10 +160,13 @@ const EXIT_STATES = new Set([
 const ALLOWED_TRANSITIONS: Record<string, Set<string>> = {
   committed: new Set(['in_progress', ...EXIT_STATES]),
   in_progress: new Set([...EXIT_STATES]),
+  // The seed library: a resting task can be let go from there. Drawing it back is drawSeed, not a status change.
+  [RESTING_STATUS]: new Set(['composted']),
   // Exit states are terminal — no outbound transitions (carry clones a fresh task instead).
 }
 
 const COMPOST_REASONS = new Set([
+  'no_reason',
   'not_relevant',
   'already_done',
   'assigned_elsewhere',
@@ -162,6 +193,9 @@ export type TtvTaskDTO = {
   priorityRank: number | null
   completedAt: string | null
   createdAt: string
+  chargeLevel: TtvChargeLevel | null
+  chargeNote: string | null
+  blockedAt: string | null
 }
 
 export type TtvLensGoalOption = {
@@ -179,18 +213,22 @@ export type TtvToday = {
   rawEntry: string
   wordCount: number
   committedTaskCount: number
+  /** When "Pull what's useful" first read the page (a time only, never a sentence). */
+  pulledAt: Date | null
   tasks: TtvTaskDTO[]
   lensGoals: TtvLensGoalOption[]
+  brainstormCandidates: TtvBrainstormCandidate[]
+}
+
+/** A commitment plus its working log — what `/bars/[id]` needs to show. */
+export type TtvTaskWorkspace = {
+  task: TtvTaskDTO
+  notes: TtvTaskNoteDTO[]
+  /** Where "shrink the charge" sends the player (3·2·1 on this commitment). */
+  shrinkChargeHref: string | null
 }
 
 export type TtvResult<T> = T | { error: string }
-
-/** Local start-of-day, matching the convention used elsewhere (e.g. /adventures). */
-function startOfDay(d = new Date()): Date {
-  const x = new Date(d)
-  x.setHours(0, 0, 0, 0)
-  return x
-}
 
 function countWords(text: string): number {
   return text.trim().split(/\s+/).filter(Boolean).length
@@ -221,6 +259,9 @@ function toTaskDTO(t: {
   priorityRank: number | null
   completedAt: Date | null
   createdAt: Date
+  chargeLevel?: string | null
+  chargeNote?: string | null
+  blockedAt?: Date | null
 }, goalById: Map<string, TtvLensGoalOption>, lensGoalTrace: LensGoalTrace | null): TtvTaskDTO {
   const goal = t.lensGoalId ? goalById.get(t.lensGoalId) : null
   return {
@@ -241,8 +282,12 @@ function toTaskDTO(t: {
     priorityRank: t.priorityRank,
     completedAt: t.completedAt ? t.completedAt.toISOString() : null,
     createdAt: t.createdAt.toISOString(),
+    chargeLevel: normalizeChargeLevel(t.chargeLevel),
+    chargeNote: t.chargeNote ?? null,
+    blockedAt: t.blockedAt ? t.blockedAt.toISOString() : null,
   }
 }
+
 
 const TASK_SELECT = {
   id: true,
@@ -260,6 +305,9 @@ const TASK_SELECT = {
   priorityRank: true,
   completedAt: true,
   createdAt: true,
+  chargeLevel: true,
+  chargeNote: true,
+  blockedAt: true,
 } as const
 
 /** Get-or-create the player's session for a given day, returning the serialized view. */
@@ -292,13 +340,15 @@ async function loadOrCreateSession(playerId: string, sessionDate: Date): Promise
 
   return {
     sessionId: session.id,
-    sessionDate: startOfDay(session.sessionDate).toISOString().slice(0, 10),
+    sessionDate: session.sessionDate.toISOString().slice(0, 10),
     status: session.status,
     rawEntry: session.rawEntry,
     wordCount: session.wordCount,
     committedTaskCount: session.committedTaskCount,
+    pulledAt: session.pulledAt,
     tasks,
     lensGoals,
+    brainstormCandidates: parseBrainstormCandidates(session.brainstormCandidates),
   }
 }
 
@@ -307,7 +357,7 @@ export async function getToday(): Promise<TtvResult<TtvToday>> {
   const player = await getCurrentPlayer()
   if (!player) return { error: 'Not authenticated' }
   try {
-    return await loadOrCreateSession(player.id, startOfDay())
+    return await loadOrCreateSession(player.id, await todayStart())
   } catch (e) {
     console.error('[ttv:getToday]', e)
     return { error: 'Failed to load today’s ritual' }
@@ -321,7 +371,7 @@ export async function saveBrainstorm(rawEntry: string): Promise<TtvResult<{ word
   try {
     const wordCount = countWords(rawEntry)
     await db.tapTheVeinDailySession.update({
-      where: { playerId_sessionDate: { playerId: player.id, sessionDate: startOfDay() } },
+      where: { playerId_sessionDate: { playerId: player.id, sessionDate: await todayStart() } },
       data: { rawEntry, wordCount },
     })
     revalidatePath('/tap-the-vein')
@@ -339,6 +389,8 @@ export async function commitTask(input: {
   lensCategory?: string | null
   lensFaceKey?: string | null
   lensGoalId?: string | null
+  /** `pull`: the line was offered by "Pull what's useful" and kept; it counts toward the same daily cap. */
+  source?: 'pull'
 }): Promise<TtvResult<{ task: TtvTaskDTO; questId: string; aligned: boolean; placedIn: 'hand' | 'vault'; overflow?: OverflowContext }>> {
   const player = await getCurrentPlayer()
   if (!player) return { error: 'Not authenticated' }
@@ -348,7 +400,7 @@ export async function commitTask(input: {
 
   try {
     const session = await db.tapTheVeinDailySession.findUnique({
-      where: { playerId_sessionDate: { playerId: player.id, sessionDate: startOfDay() } },
+      where: { playerId_sessionDate: { playerId: player.id, sessionDate: await todayStart() } },
       select: { id: true },
     })
     if (!session) return { error: 'No open session — reload the page' }
@@ -367,7 +419,8 @@ export async function commitTask(input: {
 
     const created = await db.$transaction(async (tx) => {
       const liveCount = await tx.tapTheVeinTask.count({
-        where: { dailySessionId: session.id, status: { in: [...ACTIVE_TTV_TASK_STATUSES] } },
+        // The board's list is everything he can do today, not commitments: board tasks stay outside the cap (ttv-one-store).
+        where: { dailySessionId: session.id, status: { in: [...ACTIVE_TTV_TASK_STATUSES] }, source: { notIn: ['board', ...TTV_PATH_SOURCES] } },
       })
       if (!canCommitTtvTask(liveCount, MAX_TASKS_PER_DAY)) {
         throw new Error('TTV_CAP_REACHED')
@@ -381,7 +434,7 @@ export async function commitTask(input: {
           playerId: player.id,
           dailySessionId: session.id,
           originalText: text,
-          source: 'brainstorm',
+          source: input.source === 'pull' ? 'pull' : 'brainstorm',
           lensLevel: lensGoal?.cadence ?? input.lensLevel ?? null,
           lensCategory: lensGoal?.domain ?? input.lensCategory ?? null,
           lensFaceKey: input.lensFaceKey ?? null,
@@ -560,8 +613,7 @@ export async function carryTask(taskId: string): Promise<TtvResult<{ newSessionI
       return { error: `Cannot carry a ${task.status} task` }
     }
 
-    const tomorrow = startOfDay()
-    tomorrow.setDate(tomorrow.getDate() + 1)
+    const tomorrow = ttvNextDay(await todayStart())
 
     const result = await db.$transaction(async (tx) => {
       const next = await tx.tapTheVeinDailySession.upsert({
@@ -609,13 +661,212 @@ export async function carryTask(taskId: string): Promise<TtvResult<{ newSessionI
   }
 }
 
+function dayKey(d: Date): string {
+  return d.toISOString().slice(0, 10)
+}
+
+/**
+ * The seed library (six-faces-council docs/seed-library.md): set a live task aside to draw from later.
+ * It rests where it was named, out of the day's count, and nothing brings it back unasked. No reason is asked.
+ */
+export async function restTask(taskId: string): Promise<TtvResult<{ task: TtvTaskDTO }>> {
+  const player = await getCurrentPlayer()
+  if (!player) return { error: 'Not authenticated' }
+
+  try {
+    const task = await db.tapTheVeinTask.findUnique({
+      where: { id: taskId },
+      select: { id: true, playerId: true, status: true },
+    })
+    if (!task) return { error: 'Task not found' }
+    if (task.playerId !== player.id) return { error: 'Forbidden' }
+    if (!RESTABLE_STATUSES.has(task.status)) return { error: `Cannot set aside a ${task.status} task` }
+
+    const updated = await db.$transaction(async (tx) => {
+      const t = await tx.tapTheVeinTask.update({
+        where: { id: task.id },
+        data: { status: RESTING_STATUS },
+        select: TASK_SELECT,
+      })
+      await tx.tapTheVeinTaskNote.create({
+        data: { taskId: task.id, playerId: player.id, kind: LIBRARY_NOTE_KIND, body: restNote(await todayKey()) },
+      })
+      return t
+    })
+
+    revalidatePath('/tap-the-vein')
+    return { task: toTaskDTO(updated, new Map(), null) }
+  } catch (e) {
+    console.error('[ttv:restTask]', e)
+    return { error: 'Failed to set the task aside' }
+  }
+}
+
+/** Everything resting in his seed library, most recently set aside first. */
+export async function getSeedLibrary(): Promise<TtvResult<{ seeds: SeedLibraryEntry[] }>> {
+  const player = await getCurrentPlayer()
+  if (!player) return { error: 'Not authenticated' }
+  try {
+    return { seeds: await loadSeedLibrary(player.id) }
+  } catch (e) {
+    console.error('[ttv:getSeedLibrary]', e)
+    return { error: 'Failed to load the seed library' }
+  }
+}
+
+/**
+ * The lines he named on past mornings and did not choose (six-faces-council pass unchosen1). Read-only: nothing here
+ * moves a line or asks anything of him. A line the council's read composted comes back marked as residue, so the view
+ * shows it muted (unchosen-gold FR-013); the view works without that mark (a database that has not run the read yet).
+ */
+export async function getUnchosen(): Promise<TtvResult<{ lines: UnchosenLine[] }>> {
+  const player = await getCurrentPlayer()
+  if (!player) return { error: 'Not authenticated' }
+  try {
+    const lines = await loadPile(player.id, await todayStart())
+    const residue = await loadResidueKeys(player.id).catch((e) => {
+      console.error('[ttv:getUnchosen:residue]', e)
+      return new Set<string>()
+    })
+    return { lines: lines.map((l) => (residue.has(l.key) ? { ...l, residue: true } : l)) }
+  } catch (e) {
+    console.error('[ttv:getUnchosen]', e)
+    return { error: 'Failed to load unchosen lines' }
+  }
+}
+
+async function loadSeedLibrary(playerId: string): Promise<SeedLibraryEntry[]> {
+  const rows = await db.tapTheVeinTask.findMany({
+    where: { playerId, status: RESTING_STATUS },
+    select: {
+      id: true,
+      originalText: true,
+      updatedAt: true,
+      lensGoalId: true,
+      barId: true,
+      questId: true,
+      dailySession: { select: { sessionDate: true } },
+      notes: { where: { kind: LIBRARY_NOTE_KIND }, select: { body: true, createdAt: true } },
+    },
+  })
+  return toSeedLibrary(rows)
+}
+
+/**
+ * Keep a resurfaced seed resting (six-faces-council docs/seed-library.md): it climbs one rung of the ladder and comes
+ * back later. The note keeps the path. Nothing else about the task changes.
+ */
+export async function keepResting(taskId: string): Promise<TtvResult<{ dueDay: string }>> {
+  const player = await getCurrentPlayer()
+  if (!player) return { error: 'Not authenticated' }
+
+  try {
+    const task = await db.tapTheVeinTask.findUnique({
+      where: { id: taskId },
+      select: {
+        id: true,
+        playerId: true,
+        status: true,
+        updatedAt: true,
+        notes: { where: { kind: LIBRARY_NOTE_KIND }, select: { body: true, createdAt: true } },
+      },
+    })
+    if (!task) return { error: 'Task not found' }
+    if (task.playerId !== player.id) return { error: 'Forbidden' }
+    if (task.status !== RESTING_STATUS) return { error: 'That task is not in the seed library' }
+
+    const now = new Date()
+    const today = now.toISOString().slice(0, 10)
+    const { restDay, keepDays } = libraryDays(task.notes, task.updatedAt)
+    const { dueDay } = resurfacing(restDay, [...keepDays, today], today)
+    await db.tapTheVeinTaskNote.create({
+      data: { taskId: task.id, playerId: player.id, kind: LIBRARY_NOTE_KIND, body: keepNote(today, dueDay) },
+    })
+
+    revalidatePath('/tap-the-vein')
+    return { dueDay }
+  } catch (e) {
+    console.error('[ttv:keepResting]', e)
+    return { error: 'Failed to keep the seed resting' }
+  }
+}
+
+/**
+ * Draw a seed back into today: the same task (same id, same quest or BAR) moves into today's session as a fresh
+ * commitment, so one id still runs from the morning it was named (`ttv-one-store`). It counts toward the day's cap
+ * like any commitment, and it is not a carry: carryCount stays as it was.
+ */
+export async function drawSeed(taskId: string): Promise<TtvResult<{ task: TtvTaskDTO }>> {
+  const player = await getCurrentPlayer()
+  if (!player) return { error: 'Not authenticated' }
+
+  try {
+    const task = await db.tapTheVeinTask.findUnique({
+      where: { id: taskId },
+      select: { id: true, playerId: true, status: true, dailySession: { select: { sessionDate: true } } },
+    })
+    if (!task) return { error: 'Task not found' }
+    if (task.playerId !== player.id) return { error: 'Forbidden' }
+    if (task.status !== RESTING_STATUS) return { error: 'That task is not in the seed library' }
+
+    const today = await todayStart()
+    const updated = await db.$transaction(async (tx) => {
+      const session = await tx.tapTheVeinDailySession.upsert({
+        where: { playerId_sessionDate: { playerId: player.id, sessionDate: today } },
+        update: {},
+        create: { playerId: player.id, sessionDate: today, rawEntry: '', wordCount: 0 },
+        select: { id: true },
+      })
+      const live = await tx.tapTheVeinTask.count({
+        where: { dailySessionId: session.id, status: { in: [...ACTIVE_TTV_TASK_STATUSES] }, source: { notIn: ['board', ...TTV_PATH_SOURCES] } },
+      })
+      if (!canCommitTtvTask(live, MAX_TASKS_PER_DAY)) throw new Error('TTV_CAP_REACHED')
+      const maxRank = await tx.tapTheVeinTask.aggregate({
+        where: { dailySessionId: session.id },
+        _max: { priorityRank: true },
+      })
+      const t = await tx.tapTheVeinTask.update({
+        where: { id: task.id },
+        data: {
+          status: 'committed',
+          dailySessionId: session.id,
+          priorityRank: nextHistoricalPriorityRank(maxRank._max.priorityRank),
+        },
+        select: TASK_SELECT,
+      })
+      await tx.tapTheVeinTaskNote.create({
+        data: {
+          taskId: task.id,
+          playerId: player.id,
+          kind: LIBRARY_NOTE_KIND,
+          body: drawNote(dayKey(today), dayKey(task.dailySession.sessionDate)),
+        },
+      })
+      await tx.tapTheVeinDailySession.update({
+        where: { id: session.id },
+        data: { committedTaskCount: { increment: 1 } },
+      })
+      return t
+    })
+
+    revalidatePath('/tap-the-vein')
+    return { task: toTaskDTO(updated, new Map(), null) }
+  } catch (e) {
+    if (e instanceof Error && e.message === 'TTV_CAP_REACHED') {
+      return { error: `Today already has ${MAX_TASKS_PER_DAY} commitments; finish, carry or set one aside first` }
+    }
+    console.error('[ttv:drawSeed]', e)
+    return { error: 'Failed to draw the seed' }
+  }
+}
+
 /**
  * Keep/plant gesture (CGLA H1, lazy) — promote a task into a BAR so it joins the
  * core loop. Idempotent; returns the (existing or new) barId.
  */
 type PromoteTaskToBarResult = { error: string } | { barId: string; plantSnapshot: unknown | null }
 
-export async function promoteTaskToBar(taskId: string): Promise<PromoteTaskToBarResult> {
+export async function promoteTaskToBar(taskId: string, patreonGoal?: string): Promise<PromoteTaskToBarResult> {
   const player = await getCurrentPlayer()
   if (!player) return { error: 'Not authenticated' }
   try {
@@ -631,6 +882,11 @@ export async function promoteTaskToBar(taskId: string): Promise<PromoteTaskToBar
     const barId = await artifactIdForTask(player.id, task)
     if (!barId) return { error: 'Failed to plant task as a BAR' }
 
+    // A chosen Patreon goal tags the BAR so the goal totals move (same tag writePlantTriadToBar writes).
+    const goalKey = goalKeyOf(patreonGoal)
+    if (goalKey) {
+      await db.customBar.updateMany({ where: { id: barId, creatorId: player.id }, data: { campaignRef: PATREON_REF, campaignGoal: goalKey } })
+    }
     revalidatePath('/tap-the-vein')
     revalidatePath('/vault')
     const bar = await db.customBar.findFirst({ where: { id: barId, creatorId: player.id }, select: { plantSnapshot: true } })
@@ -652,6 +908,7 @@ export async function plantTask(input: {
   experienceIntent: string
   dissatisfaction: string[]
   satisfaction: string[]
+  patreonGoal?: string
 }): Promise<TtvResult<{ barId: string; plantSnapshot: LensGoalTrace | null }>> {
   const player = await getCurrentPlayer()
   if (!player) return { error: 'Not authenticated' }
@@ -678,7 +935,7 @@ export async function plantTask(input: {
       experienceIntent,
       dissatisfaction: input.dissatisfaction,
       satisfaction: input.satisfaction,
-    })
+    }, input.patreonGoal)
 
     revalidatePath('/tap-the-vein')
     revalidatePath('/garden')
@@ -746,10 +1003,25 @@ export async function upgradeTaskToQuest(taskId: string): Promise<TtvResult<{ ta
  */
 export type TtvPanelSummary = {
   status: 'not_started' | 'in_progress' | 'sealed'
-  setForToday: number // committed/in_progress/completed/assigned/upgraded — excludes composted + carried_over
+  setForToday: number // committed/in_progress/completed/assigned/upgraded — excludes composted, carried_over and resting
   carried: number // carried-in, still live
   completed: number
   sealedAt: string | null
+  /** TTV-CHARGE: how many live commitments are currently blocked. */
+  blocked: number
+  /**
+   * Today's live commitments, so the dashboard can show the work itself.
+   * Player signal: "There should also be a way to access your daily tasks from
+   * the dashboard." `href` points at the commitment's own page when it has one.
+   */
+  openTasks: Array<{
+    id: string
+    text: string
+    status: string
+    chargeLevel: TtvChargeLevel | null
+    blocked: boolean
+    href: string | null
+  }>
 }
 
 export async function getTodayPanelSummary(): Promise<TtvResult<TtvPanelSummary>> {
@@ -757,29 +1029,56 @@ export async function getTodayPanelSummary(): Promise<TtvResult<TtvPanelSummary>
   if (!player) return { error: 'Not authenticated' }
   try {
     const session = await db.tapTheVeinDailySession.findUnique({
-      where: { playerId_sessionDate: { playerId: player.id, sessionDate: startOfDay() } },
+      where: { playerId_sessionDate: { playerId: player.id, sessionDate: await todayStart() } },
       select: {
         status: true,
         rawEntry: true,
         sealedAt: true,
-        tasks: { select: { status: true, carryCount: true, carriedFromDailySessionId: true } },
+        tasks: {
+          select: {
+            id: true,
+            originalText: true,
+            status: true,
+            carryCount: true,
+            carriedFromDailySessionId: true,
+            chargeLevel: true,
+            blockedAt: true,
+            questId: true,
+            barId: true,
+          },
+          orderBy: { createdAt: 'asc' },
+        },
       },
     })
 
     if (!session) {
-      return { status: 'not_started', setForToday: 0, carried: 0, completed: 0, sealedAt: null }
+      return { status: 'not_started', setForToday: 0, carried: 0, completed: 0, sealedAt: null, blocked: 0, openTasks: [] }
     }
 
-    const setForToday = session.tasks.filter(
-      (t) => t.status !== 'composted' && t.status !== 'carried_over',
-    ).length
+    const setForToday = session.tasks.filter((t) => !isOutOfDay(t.status)).length
     const carried = session.tasks.filter(
-      (t) => t.status !== 'composted' && t.status !== 'carried_over' && (t.carryCount > 0 || !!t.carriedFromDailySessionId),
+      (t) => !isOutOfDay(t.status) && (t.carryCount > 0 || !!t.carriedFromDailySessionId),
     ).length
     const completed = session.tasks.filter((t) => t.status === 'completed').length
 
+    const live = session.tasks.filter(
+      (t) => t.status === 'committed' || t.status === 'in_progress',
+    )
+    const blocked = live.filter((t) => !!t.blockedAt).length
+    const openTasks = live.map((t) => {
+      const artifactId = t.questId ?? t.barId
+      return {
+        id: t.id,
+        text: t.originalText,
+        status: t.status,
+        chargeLevel: normalizeChargeLevel(t.chargeLevel),
+        blocked: !!t.blockedAt,
+        href: artifactId ? `/bars/${artifactId}` : null,
+      }
+    })
+
     if (session.status === 'sealed') {
-      return { status: 'sealed', setForToday, carried, completed, sealedAt: session.sealedAt?.toISOString() ?? null }
+      return { status: 'sealed', setForToday, carried, completed, sealedAt: session.sealedAt?.toISOString() ?? null, blocked, openTasks }
     }
 
     // Open but untouched (no tasks, empty free-write) reads as "not started" to the player.
@@ -790,6 +1089,8 @@ export async function getTodayPanelSummary(): Promise<TtvResult<TtvPanelSummary>
       carried,
       completed,
       sealedAt: null,
+      blocked,
+      openTasks,
     }
   } catch (e) {
     console.error('[ttv:getTodayPanelSummary]', e)
@@ -830,7 +1131,7 @@ export async function sealSession(): Promise<TtvResult<{ status: string }>> {
   if (!player) return { error: 'Not authenticated' }
   try {
     await db.tapTheVeinDailySession.update({
-      where: { playerId_sessionDate: { playerId: player.id, sessionDate: startOfDay() } },
+      where: { playerId_sessionDate: { playerId: player.id, sessionDate: await todayStart() } },
       data: { status: 'sealed', sealedAt: new Date() },
     })
     revalidatePath('/tap-the-vein')
@@ -840,4 +1141,311 @@ export async function sealSession(): Promise<TtvResult<{ status: string }>> {
     console.error('[ttv:sealSession]', e)
     return { error: 'Failed to seal session' }
   }
+}
+
+// ─── TTV-CHARGE: charge assessment + blocker loop ─────────────────────────────
+//
+// Player signal, 2026-08-10: "we need a process for assessing how much charge
+// each committed item has and a link to do a process that can shrink the charge…
+// This will allow users to be able to track what their blockers are and how to
+// get over them" — and 2026-08-10: "moving into this page should move users into
+// being able to report a blocker and add context to the task as they are working
+// on it. highlighting and overcoming blockers is the main game."
+//
+// The player is always the authority: the system never infers a charge level and
+// never decides something is blocked.
+
+/** Task the caller owns, or null. Ownership is checked on every mutation. */
+async function ownedTask(playerId: string, taskId: string) {
+  const task = await db.tapTheVeinTask.findUnique({
+    where: { id: taskId },
+    select: { id: true, playerId: true, chargeLevel: true, blockedAt: true },
+  })
+  if (!task || task.playerId !== playerId) return null
+  return task
+}
+
+function toNoteDTO(n: {
+  id: string
+  kind: string
+  body: string
+  chargeLevel: string | null
+  createdAt: Date
+}): TtvTaskNoteDTO {
+  return {
+    id: n.id,
+    kind: (TTV_NOTE_KINDS as readonly string[]).includes(n.kind)
+      ? (n.kind as TtvNoteKind)
+      : 'context',
+    body: n.body,
+    chargeLevel: (TTV_CHARGE_LEVELS as readonly string[]).includes(n.chargeLevel ?? '')
+      ? (n.chargeLevel as TtvChargeLevel)
+      : null,
+    createdAt: n.createdAt.toISOString(),
+  }
+}
+
+const MAX_NOTE_LENGTH = 4000
+
+/**
+ * Name how charged a commitment feels. Recorded on the task and appended to the
+ * log, so the shrink is legible as history rather than a single overwritten value.
+ */
+export async function setTaskCharge(input: {
+  taskId: string
+  chargeLevel: string
+  chargeNote?: string | null
+}): Promise<TtvResult<{ task: TtvTaskDTO }>> {
+  const player = await getCurrentPlayer()
+  if (!player) return { error: 'Not authenticated' }
+
+  const level = normalizeChargeLevel(input.chargeLevel)
+  if (!level) return { error: 'Pick a charge level' }
+
+  try {
+    const existing = await ownedTask(player.id, input.taskId)
+    if (!existing) return { error: 'Task not found' }
+
+    const note = (input.chargeNote ?? '').trim().slice(0, MAX_NOTE_LENGTH)
+    const changed = existing.chargeLevel !== level
+
+    const updated = await db.$transaction(async (tx) => {
+      const task = await tx.tapTheVeinTask.update({
+        where: { id: input.taskId },
+        data: { chargeLevel: level, ...(note ? { chargeNote: note } : {}) },
+        select: TASK_SELECT,
+      })
+      // Only log a shift, not a re-affirmation of the same level with no words.
+      if (changed || note) {
+        await tx.tapTheVeinTaskNote.create({
+          data: {
+            taskId: input.taskId,
+            playerId: player.id,
+            kind: 'charge',
+            body: note || `Charge set to ${level}.`,
+            chargeLevel: level,
+          },
+        })
+      }
+      return task
+    })
+
+    revalidatePath('/tap-the-vein')
+    revalidatePath('/')
+    return { task: await hydrateTaskDTO(player.id, updated) }
+  } catch (e) {
+    console.error('[ttv:setTaskCharge]', e)
+    return { error: 'Failed to save charge' }
+  }
+}
+
+/** Add working context to a commitment without changing its state. */
+export async function addTaskContext(input: {
+  taskId: string
+  body: string
+}): Promise<TtvResult<{ note: TtvTaskNoteDTO }>> {
+  const player = await getCurrentPlayer()
+  if (!player) return { error: 'Not authenticated' }
+
+  const body = (input.body || '').trim().slice(0, MAX_NOTE_LENGTH)
+  if (!body) return { error: 'Write a line of context first' }
+
+  try {
+    const existing = await ownedTask(player.id, input.taskId)
+    if (!existing) return { error: 'Task not found' }
+
+    const note = await db.tapTheVeinTaskNote.create({
+      data: {
+        taskId: input.taskId,
+        playerId: player.id,
+        kind: 'context',
+        body,
+        chargeLevel: existing.chargeLevel,
+      },
+      select: { id: true, kind: true, body: true, chargeLevel: true, createdAt: true },
+    })
+
+    revalidatePath('/tap-the-vein')
+    return { note: toNoteDTO(note) }
+  } catch (e) {
+    console.error('[ttv:addTaskContext]', e)
+    return { error: 'Failed to add context' }
+  }
+}
+
+/**
+ * Name what is in the way. Sets `blockedAt` so the blocker is visible everywhere
+ * the task appears — the point of "highlighting blockers is the main game".
+ * Reporting a blocker on an already-blocked task appends without resetting the
+ * clock, so how long it has been stuck stays true.
+ */
+export async function reportTaskBlocker(input: {
+  taskId: string
+  body: string
+}): Promise<TtvResult<{ task: TtvTaskDTO; note: TtvTaskNoteDTO }>> {
+  const player = await getCurrentPlayer()
+  if (!player) return { error: 'Not authenticated' }
+
+  const body = (input.body || '').trim().slice(0, MAX_NOTE_LENGTH)
+  if (!body) return { error: 'Name what is in the way' }
+
+  try {
+    const existing = await ownedTask(player.id, input.taskId)
+    if (!existing) return { error: 'Task not found' }
+
+    const { task, note } = await db.$transaction(async (tx) => {
+      const note = await tx.tapTheVeinTaskNote.create({
+        data: {
+          taskId: input.taskId,
+          playerId: player.id,
+          kind: 'blocker',
+          body,
+          chargeLevel: existing.chargeLevel,
+        },
+        select: { id: true, kind: true, body: true, chargeLevel: true, createdAt: true },
+      })
+      const task = await tx.tapTheVeinTask.update({
+        where: { id: input.taskId },
+        // Keep the original blockedAt — elapsed-while-stuck is the useful number.
+        data: existing.blockedAt ? {} : { blockedAt: new Date() },
+        select: TASK_SELECT,
+      })
+      return { task, note }
+    })
+
+    revalidatePath('/tap-the-vein')
+    revalidatePath('/')
+    return { task: await hydrateTaskDTO(player.id, task), note: toNoteDTO(note) }
+  } catch (e) {
+    console.error('[ttv:reportTaskBlocker]', e)
+    return { error: 'Failed to report blocker' }
+  }
+}
+
+/** Record how a blocker was overcome and clear the blocked state. */
+export async function clearTaskBlocker(input: {
+  taskId: string
+  body: string
+}): Promise<TtvResult<{ task: TtvTaskDTO; note: TtvTaskNoteDTO }>> {
+  const player = await getCurrentPlayer()
+  if (!player) return { error: 'Not authenticated' }
+
+  const body = (input.body || '').trim().slice(0, MAX_NOTE_LENGTH)
+  if (!body) return { error: 'Say how you got over it — that is the part worth keeping' }
+
+  try {
+    const existing = await ownedTask(player.id, input.taskId)
+    if (!existing) return { error: 'Task not found' }
+    if (!existing.blockedAt) return { error: 'That commitment is not blocked' }
+
+    const { task, note } = await db.$transaction(async (tx) => {
+      const note = await tx.tapTheVeinTaskNote.create({
+        data: {
+          taskId: input.taskId,
+          playerId: player.id,
+          kind: 'unblock',
+          body,
+          chargeLevel: existing.chargeLevel,
+        },
+        select: { id: true, kind: true, body: true, chargeLevel: true, createdAt: true },
+      })
+      const task = await tx.tapTheVeinTask.update({
+        where: { id: input.taskId },
+        data: { blockedAt: null },
+        select: TASK_SELECT,
+      })
+      return { task, note }
+    })
+
+    revalidatePath('/tap-the-vein')
+    revalidatePath('/')
+    return { task: await hydrateTaskDTO(player.id, task), note: toNoteDTO(note) }
+  } catch (e) {
+    console.error('[ttv:clearTaskBlocker]', e)
+    return { error: 'Failed to clear blocker' }
+  }
+}
+
+/** Persist the brainstorm field so the commit step can show it. */
+export async function saveBrainstormCandidates(
+  candidates: TtvBrainstormCandidate[]
+): Promise<TtvResult<{ saved: number }>> {
+  const player = await getCurrentPlayer()
+  if (!player) return { error: 'Not authenticated' }
+
+  const clean = parseBrainstormCandidates(candidates).slice(0, 200)
+
+  try {
+    await db.tapTheVeinDailySession.update({
+      where: { playerId_sessionDate: { playerId: player.id, sessionDate: await todayStart() } },
+      data: {
+        brainstormCandidates: clean,
+        brainstormCandidateCount: clean.length,
+      },
+    })
+    revalidatePath('/tap-the-vein')
+    return { saved: clean.length }
+  } catch (e) {
+    console.error('[ttv:saveBrainstormCandidates]', e)
+    return { error: 'Failed to save brainstorm' }
+  }
+}
+
+/**
+ * The commitment behind a BAR/quest page, with its working log.
+ *
+ * `/bars/[id]` is where players reported wanting to report blockers and complete
+ * work, so the page needs to resolve a bar id back to its task. A TTV commitment
+ * is minted as a quest (`questId`); older ones carry a projected `barId`.
+ */
+export async function getTaskWorkspaceForBar(
+  barId: string
+): Promise<TtvResult<TtvTaskWorkspace | null>> {
+  const player = await getCurrentPlayer()
+  if (!player) return { error: 'Not authenticated' }
+
+  try {
+    const task = await db.tapTheVeinTask.findFirst({
+      where: { playerId: player.id, OR: [{ questId: barId }, { barId }] },
+      orderBy: { createdAt: 'desc' },
+      select: TASK_SELECT,
+    })
+    if (!task) return null
+
+    const notes = await db.tapTheVeinTaskNote.findMany({
+      where: { taskId: task.id },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      select: { id: true, kind: true, body: true, chargeLevel: true, createdAt: true },
+    })
+
+    const dto = await hydrateTaskDTO(player.id, task)
+    // The shrink-charge process is 3·2·1, run against this commitment's artifact.
+    const chargeArtifactId = dto.questId ?? dto.barId
+    return {
+      task: dto,
+      notes: notes.map(toNoteDTO),
+      shrinkChargeHref: chargeArtifactId
+        ? `/shadow/321?chargeBarId=${encodeURIComponent(chargeArtifactId)}&returnTo=${encodeURIComponent(`/bars/${barId}`)}&personalMove=cleanUp`
+        : null,
+    }
+  } catch (e) {
+    console.error('[ttv:getTaskWorkspaceForBar]', e)
+    return { error: 'Failed to load commitment' }
+  }
+}
+
+/** Shared DTO hydration — resolves lens goal + lineage for a raw task row. */
+async function hydrateTaskDTO(
+  playerId: string,
+  task: { lensGoalId: string | null; attachSnapshot?: unknown } & Record<string, unknown>
+): Promise<TtvTaskDTO> {
+  const lensGoals = await listActiveLensGoals(playerId)
+  const goalById = new Map(lensGoals.map((g) => [g.id, g]))
+  const lensGoalTrace = await resolveLensGoalTrace({
+    playerId,
+    lensGoalId: task.lensGoalId,
+    attachSnapshot: task.attachSnapshot,
+  })
+  return toTaskDTO(task as Parameters<typeof toTaskDTO>[0], goalById, lensGoalTrace)
 }

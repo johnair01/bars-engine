@@ -1,8 +1,13 @@
 import { redirect } from 'next/navigation'
 import { getCurrentPlayer } from '@/lib/auth'
+import { spendableBalance } from '@/lib/economy/bar-mint'
 import { db } from '@/lib/db'
-import { getToday, listPlayerCampaigns } from '@/actions/tap-the-vein'
+import { getSeedLibrary, getToday, getUnchosen, listPlayerCampaigns } from '@/actions/tap-the-vein'
+import { UNCHOSEN_SAMPLE } from '@/lib/tap-the-vein/unchosen-sample'
 import type { ElementKey } from '@/lib/ui/card-tokens'
+import { loadNextLensDomain } from '@/lib/lenses/onboarding-data'
+import { loadClose } from '@/lib/close/store'
+import { morningSeed } from '@/lib/close/seed'
 import { TapTheVeinRunner } from './TapTheVeinRunner'
 
 /**
@@ -29,11 +34,22 @@ function normalizeElement(raw: string | null | undefined): ElementKey {
   return (VALID_ELEMENTS.has(v) ? v : 'earth') as ElementKey
 }
 
-export default async function TapTheVeinPage() {
+/** Yesterday in Pacific time, as YYYY-MM-DD. */
+function yesterday(now = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(new Date(now.getTime() - 24 * 3600 * 1000))
+}
+
+export default async function TapTheVeinPage({ searchParams }: { searchParams?: Promise<{ view?: string; sample?: string }> }) {
   const player = await getCurrentPlayer()
   if (!player) redirect('/login')
 
-  const [today, campaignsRes] = await Promise.all([getToday(), listPlayerCampaigns()])
+  const [today, campaignsRes, libraryRes, unchosenRes, params] = await Promise.all([
+    getToday(),
+    listPlayerCampaigns(),
+    getSeedLibrary(),
+    getUnchosen(),
+    searchParams ?? Promise.resolve({} as { view?: string; sample?: string }),
+  ])
 
   if ('error' in today) {
     return (
@@ -46,9 +62,13 @@ export default async function TapTheVeinPage() {
     )
   }
 
+  const lensDomain = await loadNextLensDomain(player.id).catch(() => null)
+
+  const closeSeed = await loadClose(yesterday()).then(morningSeed).catch(() => null)
+
   let vibulons = 0
   try {
-    vibulons = await db.vibulon.count({ where: { ownerId: player.id } })
+    vibulons = await spendableBalance(db, player.id)
   } catch {
     // wallet not provisioned yet — show 0
   }
@@ -59,6 +79,11 @@ export default async function TapTheVeinPage() {
       element={normalizeElement(player.nation?.element)}
       nationName={player.nation?.name ?? null}
       vibulons={vibulons}
+      lensDomain={lensDomain}
+      seeds={'error' in libraryRes ? [] : libraryRes.seeds}
+      unchosen={params.sample === '1' ? { ...UNCHOSEN_SAMPLE, sample: true } : 'error' in unchosenRes ? undefined : unchosenRes}
+      openUnchosen={params.view === 'unchosen'}
+      closeSeed={closeSeed}
       campaigns={'error' in campaignsRes ? [] : campaignsRes.campaigns}
     />
   )

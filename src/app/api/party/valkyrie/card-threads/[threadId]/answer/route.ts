@@ -1,7 +1,10 @@
 import { answerCardThread } from '@/lib/valkyrie-party/service'
 import { requirePartyPlayer } from '@/lib/valkyrie-party/http'
+import { partyApiSignInRequired } from '@/lib/party-access'
 
 export async function POST(request: Request, { params }: { params: Promise<{ threadId: string }> }) {
+  const signedOut = await partyApiSignInRequired()
+  if (signedOut) return signedOut
   try {
     const actor = await requirePartyPlayer()
     const body = await request.json()

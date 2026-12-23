@@ -11,8 +11,10 @@
  * visuals. Cards use the CultivationCard primitive; chrome uses --bars-* tokens.
  */
 
+import { usePatreonGoal } from '@/lib/patreon-goals/use-goal'
+import { goalTitleOf } from '@/lib/patreon-goals/tally'
 import { useMemo, useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import {
   type TtvToday,
@@ -22,17 +24,30 @@ import {
   commitTask,
   updateTaskStatus,
   carryTask,
+  restTask,
+  drawSeed,
+  keepResting,
   plantTask,
   sealSession,
+  saveBrainstormCandidates,
 } from '@/actions/tap-the-vein'
 import { MAX_TASKS_PER_DAY } from '@/lib/tap-the-vein/constants'
 import type { ElementKey } from '@/lib/ui/card-tokens'
+import { LENS_DOMAINS, type LensDomainKey } from '@/lib/lenses/domains'
 import { lensTraceSourceLabel, type LensGoalTrace } from '@/lib/lenses/lineage-types'
 import { ELEMENT_TOKENS } from '@/lib/ui/card-tokens'
 import { CultivationCard } from '@/components/ui/CultivationCard'
 import { TaskCard } from './TaskCard'
 import { TaskActionSheet, type SheetAction } from './TaskActionSheet'
 import { BrainstormFlow } from '@/components/brainstorm/BrainstormFlow'
+import { MenuPhase } from './MenuPhase'
+import type { MorningSeed } from '@/lib/close/seed'
+import { skippedLine } from '@/lib/close/render'
+import { initialTtvPhase } from '@/lib/tap-the-vein/initial-phase'
+import { isOutOfDay, type SeedLibraryEntry } from '@/lib/tap-the-vein/seed-library'
+import { Resurfaced, SeedLibrary } from './SeedLibrary'
+import { Unchosen } from './Unchosen'
+import type { UnchosenLine } from '@/lib/tap-the-vein/unchosen'
 
 const WORD_FLOOR = 750
 const mono = 'var(--bars-font-mono)'
@@ -41,9 +56,10 @@ const body = 'var(--bars-font-body)'
 const purple = 'var(--bars-liminal)'
 
 // Morning sequence: tap the vein (free-write) → brainstorm (dump → distill the
-// moves) → commit (review the committed cards) → work → seal.
-type Phase = 'open' | 'freewrite' | 'brainstorm' | 'commit' | 'work' | 'seal'
-const PHASES: Phase[] = ['open', 'freewrite', 'brainstorm', 'commit', 'work', 'seal']
+// moves) → commit (review the committed cards) → menu (bridge each kept line to
+// a Lens goal and seal it for the council, TTV-MENU) → work → seal.
+type Phase = 'open' | 'freewrite' | 'brainstorm' | 'commit' | 'menu' | 'work' | 'seal'
+const PHASES: Phase[] = ['open', 'freewrite', 'brainstorm', 'commit', 'menu', 'work', 'seal']
 
 type Props = {
   initial: TtvToday
@@ -51,17 +67,31 @@ type Props = {
   nationName: string | null
   vibulons: number
   campaigns: TtvCampaignOption[]
+  /** The next year lens not yet locked in: one lens a morning (mm-intake-one-a-morning). */
+  lensDomain?: LensDomainKey | null
+  /** What he set aside to draw from later. */
+  seeds?: SeedLibraryEntry[]
+  /** Lines named on past mornings and not chosen, and the words that keep coming back (pass unchosen1). */
+  unchosen?: { lines: UnchosenLine[]; sample?: boolean }
+  /** ?view=unchosen opens that section, so a preview link lands on it. */
+  openUnchosen?: boolean
+  /** Last night's close, as a short banner on the open screen. */
+  closeSeed?: MorningSeed | null
 }
 
 function countWords(s: string) {
   return s.trim().split(/\s+/).filter(Boolean).length
 }
 function isLive(t: TtvTaskDTO) {
-  return t.status !== 'composted' && t.status !== 'carried_over'
+  return !isOutOfDay(t.status)
 }
 
-export function TapTheVeinRunner({ initial, element, nationName, vibulons, campaigns }: Props) {
+export function TapTheVeinRunner({ initial, element, nationName, vibulons, campaigns, lensDomain = null, seeds = [], unchosen = { lines: [] }, openUnchosen = false, closeSeed = null }: Props) {
   const router = useRouter()
+  // /tap-the-vein/embed is this same runner inside the Council Board's Morning tab (/board/council), so the board
+  // shows Tap the Vein itself, never a copy of it (Wendell, 2026-10-19: "They differ enough as to confuse me an annoy me").
+  const embedded = usePathname() === '/tap-the-vein/embed'
+  const patreonGoal = usePatreonGoal()
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
 
@@ -76,12 +106,9 @@ export function TapTheVeinRunner({ initial, element, nationName, vibulons, campa
   const [plantedTrace, setPlantedTrace] = useState<LensGoalTrace | null>(null)
 
   const sealed = initial.status === 'sealed'
-  const [phase, setPhase] = useState<Phase>(() => {
-    if (sealed) return 'seal'
-    if (initial.tasks.some(isLive)) return 'work'
-    if (initial.rawEntry.trim()) return 'commit'
-    return 'open'
-  })
+  const [phase, setPhase] = useState<Phase>(() =>
+    initialTtvPhase({ sealed, rawEntry: initial.rawEntry, tasks: initial.tasks }),
+  )
 
   const liveTasks = useMemo(() => initial.tasks.filter(isLive), [initial.tasks])
   const carriedIn = useMemo(() => liveTasks.filter((t) => t.isCarried), [liveTasks])
@@ -101,6 +128,11 @@ export function TapTheVeinRunner({ initial, element, nationName, vibulons, campa
       after?.()
       router.refresh()
     })
+  }
+  // Tells the board around the embed that today is sealed, so its Tap-the-Vein-first gate opens without a recheck.
+  const onSealed = () => {
+    setPhase('seal')
+    if (embedded && window.parent !== window) window.parent.postMessage({ type: 'ttv-sealed', date: initial.sessionDate }, window.location.origin)
   }
 
   // Commit one named move: persists + deals it into the Hand (or Vault if full).
@@ -124,6 +156,15 @@ export function TapTheVeinRunner({ initial, element, nationName, vibulons, campa
   }
 
   // Brainstorm → commit: persist each distilled "play" move, then review them.
+  /**
+   * Keeps the brainstormed field alive past the modal so the commit step can
+   * show it. Fire-and-forget: losing the save must never block the ritual, and
+   * the field is re-sent on every exit from the brainstorm.
+   */
+  const persistCandidates = (candidates: Array<{ text: string; fate: 'raw' | 'play' | 'composted' }>) => {
+    void saveBrainstormCandidates(candidates).catch(() => {})
+  }
+
   const commitPlayForward = (texts: string[]) => {
     setError(null)
     setCommitNote(null)
@@ -154,12 +195,15 @@ export function TapTheVeinRunner({ initial, element, nationName, vibulons, campa
             return updateTaskStatus({ taskId: id, status: 'completed' })
           case 'carry':
             return carryTask(id)
+          case 'rest':
+            return restTask(id)
           case 'plant':
             return plantTask({
               taskId: id,
               experienceIntent: a.experienceIntent,
               dissatisfaction: a.dissatisfaction,
               satisfaction: a.satisfaction,
+              ...(patreonGoal ? { patreonGoal } : {}),
             }).then((res) => {
               if (!('error' in res)) setPlantedTrace(res.plantSnapshot ?? null)
               return res
@@ -181,9 +225,11 @@ export function TapTheVeinRunner({ initial, element, nationName, vibulons, campa
       <div className="w-full flex flex-col" style={{ maxWidth: 432, minHeight: '100dvh', padding: '20px 20px calc(20px + env(safe-area-inset-bottom))' }}>
         {/* Header */}
         <header className="flex items-center justify-between" style={{ marginBottom: 14 }}>
-          <Link href="/" style={{ fontFamily: mono, fontSize: 10, letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--bars-text-muted)' }}>
-            ← Back
-          </Link>
+          {embedded ? <span /> : (
+            <Link href="/" style={{ fontFamily: mono, fontSize: 10, letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--bars-text-muted)' }}>
+              ← Back
+            </Link>
+          )}
           <span style={{ fontFamily: mono, fontSize: 9, letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--bars-text-muted)' }}>
             Tap the Vein · {initial.sessionDate}
           </span>
@@ -204,6 +250,12 @@ export function TapTheVeinRunner({ initial, element, nationName, vibulons, campa
             />
           ))}
         </div>
+
+        {patreonGoal && (
+          <p style={{ fontFamily: mono, fontSize: 10, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--bars-liminal)', margin: '0 0 10px' }}>
+            Planting toward · {goalTitleOf(patreonGoal)}
+          </p>
+        )}
 
         {error && (
           <p style={{ fontFamily: body, fontSize: 13, color: '#e05c2e', marginBottom: 10 }}>{error}</p>
@@ -227,6 +279,7 @@ export function TapTheVeinRunner({ initial, element, nationName, vibulons, campa
               carriedIn={carriedIn}
               element={element}
               nationName={nationName}
+              closeSeed={closeSeed}
               onBegin={() => setPhase('freewrite')}
             />
           )}
@@ -237,6 +290,7 @@ export function TapTheVeinRunner({ initial, element, nationName, vibulons, campa
               setRawEntry={setRawEntry}
               words={words}
               pending={pending}
+              lensDomain={lensDomain}
               onContinue={() => run(() => saveBrainstorm(rawEntry), () => setPhase('brainstorm'))}
             />
           )}
@@ -250,14 +304,19 @@ export function TapTheVeinRunner({ initial, element, nationName, vibulons, campa
               setLensGoalId={setLensGoalId}
               lensGoals={initial.lensGoals}
               liveTasks={liveTasks}
+              candidates={initial.brainstormCandidates}
               element={element}
               nationName={nationName}
               pending={pending}
               commitNote={commitNote}
               onCommit={handleCommit}
-              onNext={() => setPhase('work')}
+              onUseCandidate={setDraft}
+              onReopenBrainstorm={() => setPhase('brainstorm')}
+              onNext={() => setPhase('menu')}
             />
           )}
+
+          {phase === 'menu' && <MenuPhase onDone={() => setPhase('work')} />}
 
           {phase === 'work' && (
             <WorkPhase
@@ -268,12 +327,35 @@ export function TapTheVeinRunner({ initial, element, nationName, vibulons, campa
               vibulons={vibulons}
               pending={pending}
               onOpenMenu={(t) => setMenuTask(t)}
-              onSeal={() => run(() => sealSession(), () => setPhase('seal'))}
+              onOpenMorningMenu={() => setPhase('menu')}
+              onSeal={() => run(() => sealSession(), onSealed)}
+              library={
+                <>
+                  <Resurfaced
+                    seeds={seeds}
+                    pending={pending}
+                    onDraw={(id) => run(() => drawSeed(id))}
+                    onKeep={(id) => run(() => keepResting(id))}
+                    onLetGo={(id) => run(() => updateTaskStatus({ taskId: id, status: 'composted', compostReason: 'no_reason' }))}
+                  />
+                  <SeedLibrary
+                    seeds={seeds}
+                    pending={pending}
+                    onDraw={(id) => run(() => drawSeed(id))}
+                    onLetGo={(id) => run(() => updateTaskStatus({ taskId: id, status: 'composted', compostReason: 'no_reason' }))}
+                  />
+                  <Unchosen lines={unchosen.lines} sample={unchosen.sample} defaultOpen={openUnchosen} />
+                </>
+              }
             />
           )}
 
           {phase === 'seal' && (
             <SealPhase tasks={initial.tasks} element={element} vibulons={vibulons} />
+          )}
+
+          {(phase === 'open' || phase === 'seal') && (
+            <Unchosen lines={unchosen.lines} sample={unchosen.sample} defaultOpen={openUnchosen} />
           )}
         </main>
       </div>
@@ -292,6 +374,8 @@ export function TapTheVeinRunner({ initial, element, nationName, vibulons, campa
 
       {phase === 'brainstorm' && (
         <BrainstormFlow
+          initialIdeas={initial.brainstormCandidates}
+          onPersistCandidates={persistCandidates}
           onCarryForward={commitPlayForward}
           onClose={() => setPhase('commit')}
         />
@@ -347,15 +431,34 @@ function PrimaryCta({ children, onClick, disabled }: { children: React.ReactNode
 
 // ─── Phases ───────────────────────────────────────────────────────────────────
 
+function CloseBanner({ seed }: { seed: MorningSeed }) {
+  const lines = seed.kind === 'skipped'
+    ? [skippedLine()]
+    : [
+        ...seed.wins.map((w) => `Lit last night: ${w}`),
+        ...(seed.lantern ? [`Today's lantern: ${seed.lantern.title}`] : []),
+      ]
+  if (lines.length === 0) return null
+  return (
+    <div data-testid="close-seed" style={{ marginTop: 14, padding: '10px 12px', border: '1px solid var(--bars-line)', borderRadius: 10, background: 'var(--bars-surface-inset)' }}>
+      {lines.map((l) => (
+        <p key={l} style={{ fontFamily: body, fontSize: 12.5, lineHeight: 1.5, color: 'var(--bars-text-secondary)', margin: 0 }}>{l}</p>
+      ))}
+    </div>
+  )
+}
+
 function OpenPhase({
   carriedIn,
   element,
   nationName,
+  closeSeed,
   onBegin,
 }: {
   carriedIn: TtvTaskDTO[]
   element: ElementKey
   nationName: string | null
+  closeSeed: MorningSeed | null
   onBegin: () => void
 }) {
   const hasCarried = carriedIn.length > 0
@@ -363,6 +466,7 @@ function OpenPhase({
     <>
       <Eyebrow>Tap the Vein</Eyebrow>
       <H1>{hasCarried ? 'The morning vein' : 'Begin the check-in'}</H1>
+      {closeSeed && <CloseBanner seed={closeSeed} />}
 
       {hasCarried ? (
         <div style={{ marginTop: 18 }}>
@@ -412,19 +516,36 @@ function FreewritePhase({
   setRawEntry,
   words,
   pending,
+  lensDomain,
   onContinue,
 }: {
   rawEntry: string
   setRawEntry: (s: string) => void
   words: number
   pending: boolean
+  lensDomain: LensDomainKey | null
   onContinue: () => void
 }) {
+  const lens = lensDomain ? LENS_DOMAINS.find((d) => d.key === lensDomain) : null
   const pct = Math.min(1, words / WORD_FLOOR)
   return (
     <>
       <Eyebrow>Tap the Vein · Free-write</Eyebrow>
       <H1>What&rsquo;s alive this morning?</H1>
+
+      {lens && (
+        <Link
+          href={`/lenses/onboarding?domain=${lens.key}`}
+          style={{ display: 'block', textDecoration: 'none', margin: '12px 0 0', padding: '10px 12px', borderRadius: 10, boxShadow: 'inset 0 0 0 1px var(--bars-line)', background: 'var(--bars-surface-card)' }}
+        >
+          <span style={{ display: 'block', fontFamily: mono, fontSize: 8.5, letterSpacing: '0.14em', textTransform: 'uppercase', color: purple }}>
+            This morning&rsquo;s lens · {lens.label}
+          </span>
+          <span style={{ display: 'block', fontFamily: body, fontSize: 13, lineHeight: 1.5, color: 'var(--bars-text-secondary)', marginTop: 4 }}>
+            {lens.prompt} Write this one lens instead, or skip it and free-write below. →
+          </span>
+        </Link>
+      )}
 
       <p style={{ fontFamily: mono, fontSize: 8.5, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--bars-text-muted)', margin: '14px 0 6px' }}>
         Raw · pre-form · unjudged
@@ -478,11 +599,14 @@ function CommitPhase({
   setLensGoalId,
   lensGoals,
   liveTasks,
+  candidates,
   element,
   nationName,
   pending,
   commitNote,
   onCommit,
+  onUseCandidate,
+  onReopenBrainstorm,
   onNext,
 }: {
   rawEntry: string
@@ -492,11 +616,14 @@ function CommitPhase({
   setLensGoalId: (s: string) => void
   lensGoals: TtvToday['lensGoals']
   liveTasks: TtvTaskDTO[]
+  candidates: TtvToday['brainstormCandidates']
   element: ElementKey
   nationName: string | null
   pending: boolean
   commitNote: string | null
   onCommit: () => void
+  onUseCandidate: (text: string) => void
+  onReopenBrainstorm: () => void
   onNext: () => void
 }) {
   const count = liveTasks.length
@@ -538,6 +665,65 @@ function CommitPhase({
         </div>
       )}
 
+      {/* The brainstormed field, still here. Choosing five should not be done
+          from memory — tap one to load it into the compose line. */}
+      {candidates.length > 0 && (
+        <div style={{ marginTop: 12, padding: 12, border: '1px solid var(--bars-line)', borderRadius: 12, background: 'var(--bars-surface-inset)' }}>
+          <div className="flex items-center justify-between" style={{ marginBottom: 8 }}>
+            <span style={{ fontFamily: mono, fontSize: 8, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--bars-text-muted)' }}>
+              What you brainstormed
+            </span>
+            <button
+              type="button"
+              onClick={onReopenBrainstorm}
+              style={{ fontFamily: mono, fontSize: 8, letterSpacing: '0.14em', textTransform: 'uppercase', color: purple, background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
+            >
+              reopen
+            </button>
+          </div>
+          <ul style={{ margin: 0, padding: 0, listStyle: 'none', maxHeight: 168, overflowY: 'auto' }}>
+            {candidates.map((c, i) => {
+              const spent = c.fate === 'play'
+              return (
+                <li key={`${i}-${c.text.slice(0, 24)}`} style={{ marginBottom: 4 }}>
+                  <button
+                    type="button"
+                    onClick={() => onUseCandidate(c.text)}
+                    disabled={pending}
+                    className="w-full text-left"
+                    title={spent ? 'Already carried into today’s play' : 'Use this line'}
+                    style={{
+                      display: 'flex',
+                      gap: 8,
+                      alignItems: 'baseline',
+                      minHeight: 32,
+                      padding: '6px 8px',
+                      borderRadius: 8,
+                      border: '1px solid transparent',
+                      background: 'transparent',
+                      cursor: pending ? 'default' : 'pointer',
+                      fontFamily: body,
+                      fontSize: 12.5,
+                      lineHeight: 1.4,
+                      color: spent || c.fate === 'composted' ? 'var(--bars-text-muted)' : 'var(--bars-text-secondary)',
+                      textDecoration: c.fate === 'composted' ? 'line-through' : 'none',
+                    }}
+                  >
+                    <span aria-hidden style={{ fontFamily: mono, fontSize: 9, color: spent ? purple : 'var(--bars-text-muted)' }}>
+                      {spent ? '◆' : c.fate === 'composted' ? '·' : '○'}
+                    </span>
+                    <span>{c.text}</span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+          <p style={{ fontFamily: mono, fontSize: 8, letterSpacing: '0.06em', color: 'var(--bars-text-muted)', margin: '6px 0 0' }}>
+            ◆ carried into play · ○ still on the field · · composted
+          </p>
+        </div>
+      )}
+
       {!atCap && (weeklyGoals.length > 0 ? (
         <select
           value={lensGoalId}
@@ -565,7 +751,8 @@ function CommitPhase({
         </select>
       ) : (
         <p style={{ marginTop: 14, fontFamily: mono, fontSize: 9, letterSpacing: '0.06em', color: 'var(--bars-text-muted)' }}>
-          No weekly goals yet — <a href="/lenses" style={{ color: purple, textDecoration: 'underline' }}>set one in Lenses</a> to align today&rsquo;s quests, or commit them as shadow quests.
+          No weekly goals yet. Commit them as they are: a task with no home yet is fine, and the council suggests one
+          from your saved free writes (pass ttv-loop 1). Or <a href="/lenses" style={{ color: purple, textDecoration: 'underline' }}>set one in Lenses</a>.
         </p>
       ))}
 
@@ -636,7 +823,7 @@ function CommitPhase({
 
       <div style={{ marginTop: 'auto' }}>
         <PrimaryCta onClick={onNext} disabled={count === 0}>
-          Carry these into the day →
+          Make today&rsquo;s menu →
         </PrimaryCta>
       </div>
     </>
@@ -651,8 +838,11 @@ function WorkPhase({
   vibulons,
   pending,
   onOpenMenu,
+  onOpenMorningMenu,
   onSeal,
+  library,
 }: {
+  library?: React.ReactNode
   tasks: TtvTaskDTO[]
   liveTasks: TtvTaskDTO[]
   element: ElementKey
@@ -660,6 +850,7 @@ function WorkPhase({
   vibulons: number
   pending: boolean
   onOpenMenu: (t: TtvTaskDTO) => void
+  onOpenMorningMenu: () => void
   onSeal: () => void
 }) {
   const setForToday = liveTasks.length
@@ -692,8 +883,18 @@ function WorkPhase({
       </div>
 
       <p style={{ fontFamily: mono, fontSize: 8, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--bars-text-muted)', textAlign: 'center', margin: '16px 0 0' }}>
-        Tap a card · start · complete · carry · compost · assign · upgrade
+        Tap a card · start · complete · carry · set aside · compost · assign · upgrade
       </p>
+
+      {library}
+
+      <button
+        type="button"
+        onClick={onOpenMorningMenu}
+        style={{ marginTop: 10, fontFamily: mono, fontSize: 9, letterSpacing: '0.14em', textTransform: 'uppercase', color: purple, background: 'none' }}
+      >
+        Today&rsquo;s menu for the council →
+      </button>
 
       <div style={{ marginTop: 'auto' }}>
         <button

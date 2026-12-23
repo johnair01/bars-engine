@@ -11,6 +11,7 @@
  * This is the Fortune register in action — true randomness that shapes fictional outcomes.
  */
 
+import { hexagramFromLines, transformLines } from '@/lib/iching/king-wen'
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { cookies } from 'next/headers'
@@ -79,7 +80,7 @@ export async function POST(request: NextRequest) {
     const lines: Array<0 | 1> = Array.from({ length: 6 }, () =>
       Math.random() < 0.5 ? 0 : 1
     )
-    const hexagramId = 1 + lines.reduce<number>((acc, bit, i) => acc + bit * Math.pow(2, i), 0)
+    const hexagramId = hexagramFromLines(lines) // King Wen number (= Bar id), not a binary value of the lines
 
     // Changing lines (1-3 random)
     const changingIndices: number[] = []
@@ -91,11 +92,8 @@ export async function POST(request: NextRequest) {
     const changingLines = changingIndices.map((i) => i + 1)
 
     // Resulting hexagram after line transformation
-    const transformedLines = lines.map((b, i) => (changingIndices.includes(i) ? (1 - b) as 0 | 1 : b))
     const transformedHexagramId =
-      changingIndices.length > 0
-        ? 1 + transformedLines.reduce<number>((acc, bit, i) => acc + bit * Math.pow(2, i), 0)
-        : hexagramId
+      changingIndices.length > 0 ? hexagramFromLines(transformLines(lines, changingIndices)) : hexagramId
 
     // Fetch narrative from DB
     const hexagram = await db.bar.findUnique({ where: { id: hexagramId } })

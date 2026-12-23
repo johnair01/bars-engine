@@ -7,6 +7,7 @@ import { writeFile, mkdir, readFile } from 'fs/promises'
 import path from 'path'
 import { put } from '@vercel/blob'
 import { extractTextFromPdf } from '@/lib/pdf-extract'
+import { buildEdition, mergeExtractionMetadata } from '@/lib/book-foundry/edition'
 import { extractTocFromText } from '@/lib/book-toc'
 import { mapSectionsToDimensions } from '@/lib/book-section-mapper'
 
@@ -149,21 +150,34 @@ export async function extractBookText(bookId: string) {
       const ab = await res.arrayBuffer()
       buffer = Buffer.from(ab)
     } else if (book.sourcePdfUrl) {
-      const filePath = path.join(process.cwd(), book.sourcePdfUrl)
+      // Local uploads live in public/uploads/books (see uploadBook). Joining a fixed
+      // directory with the basename keeps the build's file tracer from packing the whole repo.
+      const filePath = path.join(UPLOAD_DIR, path.basename(book.sourcePdfUrl))
       buffer = await readFile(filePath)
     } else {
       return { error: 'No PDF URL' }
     }
 
-    const { text, pageCount } = await extractTextFromPdf(buffer)
+    const { text, pageCount, pageStarts } = await extractTextFromPdf(buffer)
 
     // PostgreSQL rejects null bytes (0x00) in UTF-8; PDF extraction can produce them
     const sanitizedText = text.replace(/\0/g, '')
 
+    const extractedAt = new Date().toISOString()
+    // Book Foundry: name the edition this text came from (source bytes hash, text hash, page map).
+    const edition = buildEdition({
+      sourceBytes: buffer,
+      text: sanitizedText,
+      pageStarts,
+      pageCount,
+      extractor: 'pdf-parse-new',
+      extractedAt,
+    })
     const metadata = {
       pageCount,
       wordCount: sanitizedText.split(/\s+/).filter(Boolean).length,
-      extractedAt: new Date().toISOString(),
+      extractedAt,
+      edition,
     }
 
     await db.book.update({
@@ -171,7 +185,8 @@ export async function extractBookText(bookId: string) {
       data: {
         extractedText: sanitizedText,
         status: 'extracted',
-        metadataJson: JSON.stringify(metadata),
+        // Keeps a steward's keys (praxis and the like); drops the old table of contents and analysis record, whose offsets are stale.
+        metadataJson: mergeExtractionMetadata(book.metadataJson, metadata),
       },
     })
 

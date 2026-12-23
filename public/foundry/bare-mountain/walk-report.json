@@ -1,0 +1,301 @@
+{
+ "walk": [
+  {
+   "from": "A-spawn",
+   "to": "A-inspect",
+   "seconds": 24.8,
+   "metres": 31.98,
+   "stairSeconds": 0,
+   "airSeconds": 0,
+   "stuck": [],
+   "arrived": true,
+   "missBy_m": 0.41,
+   "endY": 0,
+   "falls": []
+  },
+  {
+   "from": "A-inspect",
+   "to": "A-sit-1",
+   "seconds": 41.63,
+   "metres": 40.22,
+   "stairSeconds": 17.8,
+   "airSeconds": 0,
+   "stuck": [],
+   "arrived": true,
+   "missBy_m": 0.3,
+   "endY": 6,
+   "falls": []
+  },
+  {
+   "from": "A-sit-1",
+   "to": "A-north-vista",
+   "seconds": 24.52,
+   "metres": 31.68,
+   "stairSeconds": 0,
+   "airSeconds": 0,
+   "stuck": [],
+   "arrived": true,
+   "missBy_m": 0.21,
+   "endY": 6,
+   "falls": []
+  },
+  {
+   "from": "A-north-vista",
+   "to": "A-trav-kerbs",
+   "seconds": 29.05,
+   "metres": 33.58,
+   "stairSeconds": 0,
+   "airSeconds": 0,
+   "stuck": [],
+   "arrived": true,
+   "missBy_m": 0.08,
+   "endY": 6,
+   "falls": []
+  },
+  {
+   "from": "A-trav-kerbs",
+   "to": "A-ramp-mid",
+   "seconds": 45.4,
+   "metres": 57.52,
+   "stairSeconds": 0,
+   "airSeconds": 0,
+   "stuck": [],
+   "arrived": true,
+   "missBy_m": 0.3,
+   "endY": 2.5,
+   "falls": []
+  },
+  {
+   "from": "A-ramp-mid",
+   "to": "A-lane-end",
+   "seconds": 27.63,
+   "metres": 31.14,
+   "stairSeconds": 0,
+   "airSeconds": 0,
+   "stuck": [],
+   "arrived": true,
+   "missBy_m": 0.24,
+   "endY": 0,
+   "falls": []
+  },
+  {
+   "from": "A-lane-end",
+   "to": "A-lane-start",
+   "seconds": 16.87,
+   "metres": 21.85,
+   "stairSeconds": 0,
+   "airSeconds": 0,
+   "stuck": [],
+   "arrived": true,
+   "missBy_m": 0.4,
+   "endY": 0,
+   "falls": []
+  },
+  {
+   "from": "A-lane-start",
+   "to": "A-spawn",
+   "seconds": 13.85,
+   "metres": 17.93,
+   "stairSeconds": 0,
+   "airSeconds": 0,
+   "stuck": [],
+   "arrived": true,
+   "missBy_m": 0.31,
+   "endY": 0,
+   "falls": []
+  }
+ ],
+ "runLoop": [
+  {
+   "from": "A-spawn",
+   "to": "A-inspect",
+   "seconds": 9.47,
+   "metres": 31.99,
+   "stairSeconds": 0,
+   "airSeconds": 0,
+   "stuck": [],
+   "arrived": true,
+   "missBy_m": 0.41,
+   "endY": 0,
+   "falls": []
+  },
+  {
+   "from": "A-inspect",
+   "to": "A-sit-1",
+   "seconds": 17.8,
+   "metres": 40.22,
+   "stairSeconds": 8.62,
+   "airSeconds": 0,
+   "stuck": [],
+   "arrived": true,
+   "missBy_m": 0.3,
+   "endY": 6,
+   "falls": []
+  },
+  {
+   "from": "A-sit-1",
+   "to": "A-north-vista",
+   "seconds": 9.33,
+   "metres": 31.73,
+   "stairSeconds": 0,
+   "airSeconds": 0,
+   "stuck": [],
+   "arrived": true,
+   "missBy_m": 0.19,
+   "endY": 6,
+   "falls": []
+  },
+  {
+   "from": "A-north-vista",
+   "to": "A-trav-kerbs",
+   "seconds": 11.08,
+   "metres": 33.54,
+   "stairSeconds": 0,
+   "airSeconds": 0,
+   "stuck": [],
+   "arrived": true,
+   "missBy_m": 0.08,
+   "endY": 6,
+   "falls": []
+  },
+  {
+   "from": "A-trav-kerbs",
+   "to": "A-ramp-mid",
+   "seconds": 17.3,
+   "metres": 57.57,
+   "stairSeconds": 0,
+   "airSeconds": 0,
+   "stuck": [],
+   "arrived": true,
+   "missBy_m": 0.28,
+   "endY": 2.5,
+   "falls": []
+  },
+  {
+   "from": "A-ramp-mid",
+   "to": "A-lane-end",
+   "seconds": 10.6,
+   "metres": 31.15,
+   "stairSeconds": 0,
+   "airSeconds": 0,
+   "stuck": [],
+   "arrived": true,
+   "missBy_m": 0.24,
+   "endY": 0,
+   "falls": []
+  },
+  {
+   "from": "A-lane-end",
+   "to": "A-lane-start",
+   "seconds": 6.43,
+   "metres": 21.87,
+   "stairSeconds": 0,
+   "airSeconds": 0,
+   "stuck": [],
+   "arrived": true,
+   "missBy_m": 0.38,
+   "endY": 0,
+   "falls": []
+  },
+  {
+   "from": "A-lane-start",
+   "to": "A-spawn",
+   "seconds": 5.27,
+   "metres": 17.91,
+   "stairSeconds": 0,
+   "airSeconds": 0,
+   "stuck": [],
+   "arrived": true,
+   "missBy_m": 0.3,
+   "endY": 0,
+   "falls": []
+  }
+ ],
+ "summitMetres": 31.07,
+ "summit": [
+  {
+   "from": "A-trav-kerbs",
+   "to": "A-summit",
+   "seconds": 34.98,
+   "metres": 30.29,
+   "stairSeconds": 17.82,
+   "airSeconds": 0,
+   "stuck": [],
+   "arrived": true,
+   "missBy_m": 0.06,
+   "endY": 12,
+   "falls": []
+  }
+ ],
+ "down": [
+  {
+   "from": "A-summit",
+   "to": "A-trav-kerbs",
+   "seconds": 36.03,
+   "metres": 30.37,
+   "stairSeconds": 18.77,
+   "airSeconds": 0,
+   "stuck": [],
+   "arrived": true,
+   "missBy_m": 0.06,
+   "endY": 6,
+   "falls": []
+  }
+ ],
+ "obst": [
+  {
+   "id": "kerb-1",
+   "walkedOnto": true,
+   "endY": 6.171
+  },
+  {
+   "id": "kerb-2",
+   "walkedOnto": true,
+   "endY": 6.343
+  },
+  {
+   "id": "block-1",
+   "walkedOnto": false,
+   "endY": 6.5
+  },
+  {
+   "id": "block-1 with a jump",
+   "walkedOnto": false,
+   "endY": 6
+  }
+ ],
+ "wallMs": 19001,
+ "falls": [],
+ "errors": [],
+ "totals": {
+  "walk": {
+   "seconds": 223.8,
+   "metres": 265.9,
+   "stairSeconds": 17.8,
+   "arrived": "8/8",
+   "stuck": []
+  },
+  "run": {
+   "seconds": 87.3,
+   "metres": 266,
+   "stairSeconds": 8.6,
+   "arrived": "8/8",
+   "stuck": []
+  },
+  "summit": {
+   "seconds": 35,
+   "metres": 30.3,
+   "stairSeconds": 17.8,
+   "arrived": "1/1",
+   "stuck": []
+  },
+  "down": {
+   "seconds": 36,
+   "metres": 30.4,
+   "stairSeconds": 18.8,
+   "arrived": "1/1",
+   "stuck": []
+  }
+ },
+ "fpsWalk": 5
+}
