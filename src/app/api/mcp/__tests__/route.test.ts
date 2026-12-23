@@ -173,7 +173,10 @@ describe('the board MCP server', () => {
     const unlinked = await call('read_picture', { namespace: 'private-reference', sha, docId: 'foundry-image-unknown' })
     expect(unlinked.result?.isError).toBe(true)
     const found = await call('read_picture', { namespace: 'private-reference', sha, docId })
-    expect(found.result?.content).toEqual([{ type: 'image', data: PNG.toString('base64'), mimeType: 'image/png' }])
+    expect(found.result?.content).toEqual([
+      { type: 'image', data: PNG.toString('base64'), mimeType: 'image/png' },
+      { type: 'text', text: expect.stringContaining('you have not seen the picture') },
+    ])
     docs.delete(`records/${docId}`)
   })
 
@@ -448,6 +451,8 @@ describe('the board MCP server', () => {
     const seen = await call('read_picture', { sha: String(stored.sha) })
     expect(seen.result?.content?.[0]?.type).toBe('image')
     expect(seen.result?.content?.[0]?.mimeType).toBe('image/png')
+    // The receipt carries a link with an extension, for a lane that fetches instead of rendering the block.
+    expect(seen.result?.content?.[1]?.text).toContain(`/board/stills/sha/${String(stored.sha)}.png`)
 
     const listed = await call('list_pictures', { round: '2026-11-12-probe' })
     const pictures = payload(listed).pictures as { sha: string }[]
