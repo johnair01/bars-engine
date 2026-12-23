@@ -345,7 +345,7 @@ describe('the board MCP server', () => {
     expect((tix.rows[0].basis as Record<string, unknown>)).toMatchObject({ basis: 'chat', ruling: 'Yes, build both', source: 'thread cmsg_1' })
     const listed = payload(await call('list_tickets', {})) as { tickets: { title: string }[] }
     expect(listed.tickets.map((t) => t.title)).toContain('Build battle tools')
-    const held = await call('steer_ticket', { id: made.ticket.id, lane: 'hold' })
+    const held = await call('steer_ticket', { id: made.ticket.id, lane: 'hold', holdReason: 'owner-choice' })
     expect(held.result?.isError).toBeFalsy()
     expect(tix.rows[0].state).toBe('held')
     const dup = await call('post_ticket', args)

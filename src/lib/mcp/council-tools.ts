@@ -494,7 +494,9 @@ export const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' },
-        lane: { type: 'string', description: 'claude, freebuff, deepai, zo, calrunian, chatgpt, claude-team, gemini, hold, split, breakdown or unbounce. A steer to calrunian or chatgpt makes it the ticket\'s only lane; claude-team and gemini are claimed only by a session signed in to that lane\'s own allowlisted identity.' } },
+        lane: { type: 'string', description: 'claude, freebuff, deepai, zo, calrunian, chatgpt, claude-team, gemini, hold, split, breakdown or unbounce. A steer to calrunian or chatgpt makes it the ticket\'s only lane; claude-team and gemini are claimed only by a session signed in to that lane\'s own allowlisted identity.' },
+        waitsOn: { type: 'array', items: { type: 'string' }, description: 'With lane hold: the nodes the ticket waits on (ticket:<id>, record:<id>, row:<id>, goal:<id>), stored as blocks links. A hold needs this or holdReason.' },
+        holdReason: { type: 'string', description: 'With lane hold, when the ticket waits on nothing: owner-choice, no-worker, retry-limit or run-failed.' } },
       required: ['id', 'lane'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },

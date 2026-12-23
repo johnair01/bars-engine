@@ -2,6 +2,7 @@ import type { PrismaClient } from '@prisma/client'
 import { advanceLoopWork, beginLoopWork, finishLoopWork, releaseLoopWork, type LoopWho } from '@/lib/work/loop'
 import { readLedgerWitnesses, projectWorkFrame, type LedgerDb } from '@/lib/board/move-log'
 import { framesOf, nextMove, ROOT_FRAME, type NextMove } from '@/lib/board/move-rules'
+import { linkBlockers, resolveWaits } from '@/lib/work/waits-on'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 
 type Result = { content: { type: 'text'; text: string }[]; isError: boolean }
@@ -131,6 +132,7 @@ export const LOOP_TOOLS = [
       properties: {
         ...loopSchema,
         reason: { type: 'string', description: 'Optional reason kept on the ticket and receipt.' },
+        waitsOn: { type: 'array', items: { type: 'string' }, description: 'If you release because the ticket waits on something: the nodes it waits on (ticket:<id>, record:<id>, row:<id>, goal:<id>), stored as blocks links.' },
       },
       required: ['sessionKey', 'claimId', 'fencingToken'],
     },
@@ -169,6 +171,9 @@ export async function callLoopMcpTool(
     return out({ board: 'council', ticket, ...answer, call: callsFor(ticket, answer), frames: framesOf(ledger), workFrame: projectWorkFrame(ticket, frame, witnesses, receipt, native, claim) })
   }
   const common = { claimId: String(args.claimId ?? ''), fencingToken: typeof args.fencingToken === 'number' ? args.fencingToken : Number.NaN }
+  // A release may name what the ticket waits on; the link is stored once the release lands (waits-on.ts).
+  const waits = name === 'work_release' ? await resolveWaits(db, '', args.waitsOn) : { nodes: [] as string[] }
+  if ('error' in waits) return out({ board: 'council', ok: false, status: 400, code: 'bad-waits-on', error: waits.error }, true)
   const r = await (async () => {
     try {
     if (name === 'work_begin') {
@@ -201,5 +206,9 @@ export async function callLoopMcpTool(
       throw e
     }
   })()
+  if (r.ok && waits.nodes.length && 'ticket' in r && r.ticket) {
+    const id = (r.ticket as { id: string }).id
+    await linkBlockers(db, id, waits.nodes.filter(n => n !== `ticket:${id}`))
+  }
   return r.ok ? out(r) : out({ board: 'council', ok: false, code: r.code, status: r.status, error: r.error, ...(r.details ?? {}) }, true)
 }
