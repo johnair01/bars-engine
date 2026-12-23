@@ -16,7 +16,8 @@ import { isPrivateDoc } from '@/lib/graph/subgraph'
 import { bottlenecks } from './bottlenecks'
 import { backfillDepends } from './edges-depends'
 import { blockSnapshot, type BlockSnapshot } from './bottlenecks-db'
-import { shipNextProblems } from './pr-state'
+import { deliveryOf, readPulls, shipNextProblems } from './pr-state'
+import { gatesDue, milestoneTickets, type GateDue } from './gates-due'
 
 export { edgesAfterWrite, writeEdges, writeEdgesBatch, writeRecordEdges, writeRowEdges, writeTicketEdges } from './edges-write'
 
@@ -110,7 +111,8 @@ export async function goalFrontier(goal: string, limit = 15, db: Db = defaultDb)
     const t = r.node.startsWith('row:') ? await db.boardEdge.findFirst({ where: { board: BOARD, toNode: r.node, kind: 'answers', retiredAt: null }, select: { fromNode: true } }) : null
     lines.push({ ...r, title, ...(t ? { ticket: t.fromNode } : {}) })
   }
-  return { goal, goalTitle: tree.title, goalNodes: tree.nodes.length, served: served.length, frontier: lines, bottlenecks: goalBottlenecks(snap, servedNodes, limit) }
+  return { goal, goalTitle: tree.title, goalNodes: tree.nodes.length, served: served.length, frontier: lines, bottlenecks: goalBottlenecks(snap, servedNodes, limit),
+    gatesDue: await goalGatesDue(snap, servedNodes, db) }
 }
 
 /**
@@ -136,6 +138,21 @@ function goalBottlenecks(snap: BlockSnapshot, served: string[], limit: number) {
     cycles: r.cycles, unknownGates: r.unknownGates, undelivered, issues, incomplete: snap.incomplete,
     complete: !r.cycles.length && !r.unknownGates.length && !issues.length && !snap.incomplete.length,
   }
+}
+
+/** The milestones under this goal whose tickets are all finished and whose gate is not recorded. */
+async function goalGatesDue(snap: BlockSnapshot, served: string[], db: Db): Promise<GateDue[]> {
+  const docs = [...snap.docs].filter(([node]) => served.includes(node))
+  const ids = [...new Set(docs.flatMap(([, d]) => milestoneTickets(d)))]
+  if (!ids.length) return []
+  const [tickets, built] = await Promise.all([
+    db.workTicket.findMany({ where: { id: { in: ids.map(t => t.slice(7)) } }, select: { id: true, state: true } }),
+    db.boardEdge.findMany({ where: { board: BOARD, kind: 'built_by', retiredAt: null, fromNode: { in: ids }, toNode: { startsWith: 'pr:' } }, select: { fromNode: true, toNode: true } }),
+  ])
+  const pulls = built.length ? await readPulls([...new Set(built.map(b => b.toNode))]) : []
+  const delivery = new Map([...new Set(built.map(b => b.fromNode))].map(t =>
+    [t, deliveryOf(pulls.filter(p => built.some(b => b.fromNode === t && b.toNode === p.node)))]))
+  return gatesDue(docs, new Map(tickets.map(t => [`ticket:${t.id}`, t.state])), delivery)
 }
 
 /** His active goals, so a client can find the id to walk. */

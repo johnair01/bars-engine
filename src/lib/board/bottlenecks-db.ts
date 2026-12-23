@@ -7,6 +7,7 @@ import { db as defaultDb } from '@/lib/db'
 import { isPrivateDoc } from '@/lib/graph/subgraph'
 import { projectDepends, recordOpen, type BlockEdge, type DependsIssue } from './bottlenecks'
 import type { OpenState } from './edges'
+import { gatePassed } from './gates-due'
 import { deliveryOf, readPulls, type Pull, type ReadPulls } from './pr-state'
 import { readAnswers } from './mcp-reads'
 
@@ -21,6 +22,8 @@ export interface BlockSnapshot {
   issues: DependsIssue[]
   open: (node: string) => OpenState
   titles: Map<string, string>
+  /** The readable records the snapshot read, by node. */
+  docs: Map<string, Record<string, unknown>>
   /** Tickets the queue calls done whose pull request is not known to have merged: finished is not delivered. */
   undelivered: string[]
   /** The pull requests of the done tickets above and of the delivered ones, as GitHub answered them. */
@@ -94,7 +97,7 @@ export async function blockSnapshot(seeds: string[], db: Db = defaultDb, read: R
 
   const state = new Map<string, OpenState>(), titles = new Map<string, string>()
   for (const [node, d] of [...docs, ...more]) {
-    state.set(node, recordOpen(d.status))
+    state.set(node, gatePassed(d) ? false : recordOpen(d.status))
     if (typeof d.title === 'string' && !isPrivateDoc(d)) titles.set(node, d.title.replace(/\s+/g, ' ').slice(0, 120))
   }
   for (const a of answers) state.set(`row:${a.id}`, a.state === 'answered' ? false : a.state === 'open' ? true : null)
@@ -104,5 +107,5 @@ export async function blockSnapshot(seeds: string[], db: Db = defaultDb, read: R
     const d = delivery.get(node)
     state.set(node, t.state !== 'done' ? true : d === 'blocked' ? true : d === 'unknown' ? null : false)
   }
-  return { edges: [...edges.values()], issues: declared.issues, open: n => state.get(n) ?? null, titles, undelivered, pulls, incomplete }
+  return { edges: [...edges.values()], issues: declared.issues, open: n => state.get(n) ?? null, titles, undelivered, pulls, incomplete, docs: new Map([...docs, ...more].filter(([, d]) => !isPrivateDoc(d))) }
 }
