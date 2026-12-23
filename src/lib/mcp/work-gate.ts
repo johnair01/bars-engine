@@ -71,7 +71,7 @@ export const TOOL_TABLE: Readonly<Record<string, ToolCategory>> = {
   gemini_release: 'board-management', gemini_renew: 'board-management',
   create_custom_bar: 'board-management', farm_world_change: 'board-management', farm_world_read: 'board-management',
   foundry_file_export_drive: 'board-management', foundry_file_finalize: 'board-management',
-  foundry_file_put_chunk: 'board-management', foundry_file_verify: 'board-management', graph_backfill: 'board-management',
+  foundry_file_put_chunk: 'board-management', foundry_file_verify: 'board-management', graph_backfill: 'board-management', graph_doctor: 'board-management',
   import_custom_bar: 'board-management', instantiate_environment: 'board-management', ledger_edit: 'board-management',
   ledger_publish: 'board-management', log_move: 'board-management', play_say: 'board-management',
   post_feedback: 'board-management', post_ticket: 'board-management', propose_bar_cross_link: 'board-management', publish_research_image: 'board-management',

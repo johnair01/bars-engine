@@ -36,7 +36,7 @@ const local = (n: string) => n.slice(n.indexOf(':') + 1)
 const ofType = (nodes: Iterable<string>, type: string) => [...new Set(nodes)].filter(n => n.startsWith(`${type}:`)).map(local).sort()
 
 /** The latest body of each record, in one query however many there are. */
-async function recordDocs(db: Db, ids: string[]): Promise<Map<string, Record<string, unknown>>> {
+export async function recordDocs(db: Db, ids: string[]): Promise<Map<string, Record<string, unknown>>> {
   if (!ids.length) return new Map()
   const saves = await db.$queryRaw<{ doc_id: string; data: Record<string, unknown> | null }[]>`
     SELECT DISTINCT ON (doc_id) doc_id, data FROM board_saves

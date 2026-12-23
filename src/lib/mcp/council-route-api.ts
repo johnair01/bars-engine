@@ -327,6 +327,12 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       return ok({ board: 'council', ...(await goalFrontier(args.goal, typeof args.limit === 'number' ? args.limit : 15)) })
     } catch (e) { return bad(errText(e)) }
   }
+  if (name === 'graph_doctor') {
+    try {
+      const { diagnose } = await import('@/lib/board/doctor')
+      return ok({ board: 'council', ...(await diagnose(db, { fix: args.fix === true, days: typeof args.days === 'number' ? args.days : undefined })) })
+    } catch (e) { return bad(errText(e)) }
+  }
   if (name === 'graph_backfill') {
     try {
       return ok({ board: 'council', ...(await backfillEdges(db, { after: typeof args.after === 'string' ? args.after : undefined,

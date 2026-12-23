@@ -43,6 +43,7 @@ import { readAlignment, storeLookup } from '@/lib/board/bar-alignment'
 import { sessionWrite } from '@/lib/board/session-write'
 import { sessionWriteGoverned } from '@/lib/board/session-write-governed'
 import { closeTicket, steerTicket } from '@/lib/work/queue'
+import { parseLeftovers, withLeftovers } from '@/lib/work/leftovers'
 import { postChatTicket } from '@/lib/work/chat-ticket'
 import { amendTicket } from '@/lib/work/amend'
 import { contractGaps, contractLine, contractOf } from '@/lib/work/contract'
@@ -520,7 +521,10 @@ export async function chatgptTool(name: string, args: Record<string, unknown>, w
 export async function closeTool(args: Record<string, unknown>): Promise<ToolResult> {
   if (typeof args.id !== 'string' || typeof args.result !== 'string') return bad('close_ticket needs id and result')
   const pictures = Array.isArray(args.pictures) ? args.pictures.filter((x): x is string => typeof x === 'string').slice(0, 50) : []
-  const r = await closeTicket(db, args.id, args.result.slice(0, 2000), 'mcp', new Date(), pictures)
+  if (!args.result.trim()) return bad('close_ticket needs a result: the pull request link, or one line saying no code was needed')
+  const left = await parseLeftovers(db, args.id, args.leftovers)
+  if ('error' in left) return bad(left.error)
+  const r = await closeTicket(db, args.id, withLeftovers(args.result, left.line, 2000), 'mcp', new Date(), pictures)
   if (!r.ok) return bad(r.error)
   return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, result: r.ticket.result }, ...(r.released.length ? { released: r.released } : {}) })
 }

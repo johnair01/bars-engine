@@ -3,6 +3,7 @@ import { advanceLoopWork, beginLoopWork, finishLoopWork, releaseLoopWork, type L
 import { readLedgerWitnesses, projectWorkFrame, type LedgerDb } from '@/lib/board/move-log'
 import { framesOf, nextMove, ROOT_FRAME, type NextMove } from '@/lib/board/move-rules'
 import { linkBlockers, resolveWaits } from '@/lib/work/waits-on'
+import { parseLeftovers, withLeftovers } from '@/lib/work/leftovers'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 
 type Result = { content: { type: 'text'; text: string }[]; isError: boolean }
@@ -106,6 +107,7 @@ export const LOOP_TOOLS = [
       properties: {
         ...loopSchema,
         summary: { type: 'string', description: 'What the aligned action did.' },
+        leftovers: { type: 'array', items: { type: 'object' }, description: 'What is not done: {ticket: id} for each piece filed (post_ticket with from), {question: row id} for what only Wendell can answer, or one {none: reason}. Unchecked, unmerged and undeployed work counts.' },
         evidence: {
           type: 'object',
           description: 'A check result or an https link.',
@@ -119,7 +121,7 @@ export const LOOP_TOOLS = [
           },
         },
       },
-      required: ['sessionKey', 'claimId', 'fencingToken', 'summary', 'evidence'],
+      required: ['sessionKey', 'claimId', 'fencingToken', 'summary', 'evidence', 'leftovers'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
@@ -192,8 +194,14 @@ export async function callLoopMcpTool(
       })
     }
     if (name === 'work_finish') {
+      // The claim names the ticket; a claim that is not there is refused by finishLoopWork in its own words.
+      const claim = await db.workLoopClaim.findUnique({ where: { id: common.claimId }, select: { ticketId: true } })
+      const left = claim ? await parseLeftovers(db, claim.ticketId, args.leftovers) : null
+      if (left && 'error' in left) return { ok: false as const, status: 400, code: 'leftovers-required', error: left.error, details: undefined }
+      const summary = String(args.summary ?? '').trim()
       return finishLoopWork(db, {
-        ...common, who, sessionKey: String(args.sessionKey ?? ''), summary: String(args.summary ?? ''), evidence: args.evidence,
+        ...common, who, sessionKey: String(args.sessionKey ?? ''), evidence: args.evidence,
+        summary: left && summary ? withLeftovers(summary, left.line, 1500) : summary,
       })
     }
     return releaseLoopWork(db, {

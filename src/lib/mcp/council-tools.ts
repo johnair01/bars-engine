@@ -579,10 +579,10 @@ export const TOOLS = [
       + 'Use it as the last step of any work that answered a ticket, however the work was picked up. A done ticket is left alone.',
     inputSchema: {
       type: 'object',
-      properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' },
+      properties: { leftovers: { type: 'array', items: { type: 'object' }, description: 'What is not done: {ticket: id} for each piece filed, {question: row id} for what only he can answer, or one {none: reason}.' }, id: { type: 'string', description: 'The ticket id, from list_tickets.' },
         result: { type: 'string', description: 'The pull request link, the look row, or one line saying no code was needed.' },
         pictures: { type: 'array', items: { type: 'string' }, description: 'Closing a concept-art ticket: the picture ids it produced. They are written onto the build ticket waiting on it, which is how a concept drawn outside the chatgpt lane releases its build.' } },
-      required: ['id', 'result'],
+      required: ['id', 'result', 'leftovers'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
@@ -625,15 +625,17 @@ export const TOOLS = [
     description: 'Write one work ticket, state ready, from a ruling Wendell gave in a chat or thread instead of on a board '
       + 'row. It is the record an answered row writes, with basis chat and his words, the source and the time kept on it. '
       + 'It shows with the other tickets (list_tickets, the harbour) and steer_ticket moves or holds it. A ticket with no '
-      + 'ruling or no source is refused, and so is a second one with the same ruling, source and title. Give repo, files and '
+      + 'ruling needs `from` instead: the ticket whose work turned this one up. Such a found ticket keeps that ticket\'s goal '
+      + 'and repo and goes to the claude lane. A second ticket with the same ruling, source and title is refused. Give repo, files and '
       + 'done so every lane can work it; a ticket without them stays out of the Freebuff and DeepAI lanes.',
     inputSchema: {
       type: 'object',
       properties: {
         title: { type: 'string', description: 'What the ticket is, a few words.' },
         brief: { type: 'string', description: 'What the worker does, written as a `then` line is.' },
-        ruling: { type: 'string', description: 'His words, quoted exactly.' },
-        source: { type: 'string', description: 'Where he said it: the thread or chat and the message id.' },
+        ruling: { type: 'string', description: 'His words, quoted exactly. Leave out only for found work, with `from`.' },
+        from: { type: 'string', description: 'Found work, no ruling: the id of the ticket whose work turned this up. Needs by and done.' },
+        source: { type: 'string', description: 'With ruling: where he said it, the thread or chat and the message id.' },
         at: { type: 'string', description: 'When he said it, ISO 8601. Defaults to now.' },
         lanes: { type: 'array', items: { type: 'string' }, description: 'The lanes in order; default claude (Freebuff takes work only by a steer).' },
         by: { type: 'string', description: 'The session posting it.' },
@@ -651,7 +653,7 @@ export const TOOLS = [
         build: { type: 'string', description: 'With concept art: the Claude build that follows, written as a `then` line. The ticket becomes two: this brief is the concept ticket (image lane), and the build is held behind it until the concept finishes with pictures.' },
         gate: { type: 'string', description: 'With build: `look` (default) holds the build for his approval of the pictures (unhold lifts it); `auto` readies it the moment the pictures exist.' },
       },
-      required: ['title', 'brief', 'ruling', 'source'],
+      required: ['title', 'brief'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   },
@@ -732,6 +734,17 @@ export const TOOLS = [
       properties: { goal: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 40 } },
     },
     annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'graph_doctor',
+    title: 'Find and repair faults in how work is linked',
+    description: 'Read the board for faults by stored rules: a ticket closed without saying what was left over, a hold whose '
+      + 'blocker is not linked or is already finished, a held ticket with no cause, a ready ticket with an open blocker, an '
+      + 'open blocker record with no ticket to close it. `fix: true` repairs the ones with one right answer (stores the '
+      + 'missing link; files the missing ticket under the blocked ticket\'s goal) and never lifts a hold or closes anything. '
+      + 'A second run adds nothing. `days` is how far back done tickets are read (default 7). Run it after closing work.',
+    inputSchema: { type: 'object', properties: { fix: { type: 'boolean' }, days: { type: 'integer', minimum: 1, maximum: 90 } } },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
     name: 'graph_backfill',
