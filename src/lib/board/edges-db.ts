@@ -17,6 +17,7 @@ import { bottlenecks } from './bottlenecks'
 import { backfillDepends } from './edges-depends'
 import { blockSnapshot, type BlockSnapshot } from './bottlenecks-db'
 import { deliveryOf, readPulls, shipNextProblems } from './pr-state'
+import { closingOf } from './closing'
 import { gatesDue, milestoneTickets, type GateDue } from './gates-due'
 
 export { edgesAfterWrite, writeEdges, writeEdgesBatch, writeRecordEdges, writeRowEdges, writeTicketEdges } from './edges-write'
@@ -132,7 +133,7 @@ function goalBottlenecks(snap: BlockSnapshot, served: string[], limit: number) {
   const pulls = snap.pulls.filter(p => p.tickets.some(t => tree.has(t)))
   return {
     pulls, shipNext: pulls.map(p => ({ node: p.node, problems: shipNextProblems(p) })).filter(p => p.problems.length),
-    top: r.bottlenecks.slice(0, limit).map(b => ({ ...b, title: snap.titles.get(b.node) ?? '' })),
+    top: r.bottlenecks.slice(0, limit).map(b => ({ ...b, title: snap.titles.get(b.node) ?? '', closing: closingOf(snap.docs.get(b.node) ?? {}) })),
     total: r.bottlenecks.length,
     edges: { stored: edges.filter(e => e.source === 'edge').length, declared: edges.filter(e => e.source !== 'edge').length },
     cycles: r.cycles, unknownGates: r.unknownGates, undelivered, issues, incomplete: snap.incomplete,

@@ -131,6 +131,7 @@ export default defineConfig({
       'src/lib/board/__tests__/edges-depends.test.ts',
       'src/lib/board/__tests__/pr-state.test.ts',
       'src/lib/board/__tests__/gates-due.test.ts',
+      'src/lib/board/__tests__/closing.test.ts',
       'src/lib/board/support/__tests__/answer.test.ts',
       'src/lib/mcp/__tests__/foundry-tools.test.ts',
       'src/lib/mcp/__tests__/custom-bars.test.ts',

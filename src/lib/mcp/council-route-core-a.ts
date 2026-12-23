@@ -42,6 +42,7 @@ import { type SessionDoc } from '@/lib/board/session-write'
 import { readAlignment, storeLookup } from '@/lib/board/bar-alignment'
 import { sessionWrite } from '@/lib/board/session-write'
 import { sessionWriteGoverned } from '@/lib/board/session-write-governed'
+import { refuseOpenBlocks } from '@/lib/board/closing'
 import { closeTicket, steerTicket } from '@/lib/work/queue'
 import { postChatTicket } from '@/lib/work/chat-ticket'
 import { amendTicket } from '@/lib/work/amend'
@@ -707,6 +708,8 @@ export async function postBoardDocs(args: Record<string, unknown>, who: Principa
   }
   const dry = args.dry === true
   const source = authorStamp(who, byOf(args))
+  const open = await refuseOpenBlocks(db, writes)
+  if (open) return bad(open)
   const result = await sessionWriteGoverned(db, writes, dry, undefined, undefined, source)
   const edgeErrors = dry ? [] : await edgesAfterWrite(db, writes, result.written, source).catch(() => [])
   return ok({ board: 'council', dry, ...result, postedAs: source, ...(edgeErrors.length ? { edgeErrors } : {}) })
