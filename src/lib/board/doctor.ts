@@ -138,3 +138,13 @@ export async function diagnose(db: PrismaClient, opts: { fix?: boolean; days?: n
   const shown = [...faults].sort((a, b) => Number(b.repairable) - Number(a.repairable) || a.kind.localeCompare(b.kind) || a.node.localeCompare(b.node))
   return { days, counts, faults: shown.slice(0, 100), ...(shown.length > 100 ? { more: shown.length - 100 } : {}), repaired: faults.filter(f => f.repaired).length, incomplete }
 }
+
+/** After a close: diagnose with fix, and answer what concerns the closed ticket. A close never fails for this. */
+export async function doctorAfterClose(db: PrismaClient, ticketId: string) {
+  try {
+    const r = await diagnose(db, { fix: true })
+    return { counts: r.counts, repaired: r.repaired, onThisTicket: r.faults.filter(f => f.node === `ticket:${ticketId}`), incomplete: r.incomplete }
+  } catch (e) {
+    return { error: `graph_doctor did not run: ${e instanceof Error ? e.message.slice(0, 200) : 'unknown error'}. The close stands.` }
+  }
+}

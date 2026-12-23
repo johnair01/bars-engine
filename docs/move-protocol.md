@@ -26,8 +26,10 @@ Rules:
 - `post_ticket` takes one of two grounds. His words in chat: `ruling` and `source`. Work you found while on a ticket:
   `from: <that ticket id>`, with `by` and `done`; it keeps that ticket's goal and repo and goes to the claude lane.
   Work for another goal, or a choice that is his, is a board question.
-- After closing work, run `graph_doctor` (then with `fix: true`): it names missing links, unexplained holds and
-  blockers with no ticket, and repairs the ones with one answer. The HTTP and Box close routes are not gated; the
+- Every loop answer carries `loop.line`, naming the stage you are in: say it when you report. Lost your key or place,
+  call `loop_status`. Advance each stage as you do it; stages written down afterwards are left out of `loop_velocity`.
+- Every `work_finish` and `close_ticket` runs `graph_doctor` with `fix: true` and answers what it found. It names
+  missing links, unexplained holds and blockers with no ticket, and repairs the ones with one answer. The HTTP and Box close routes are not gated; the
   doctor lists their tickets as closed without leftovers.
 - Vibeulons: put the felt shift in `log_move`'s `pendingAward`, or run `award_vibeulon` dry. Only Wendell's own sign-in writes a live vibeulon. A thread never claims one for itself, and does not state a charge he has not reported.
 - Questions for Wendell go to the project chat, not a board row.

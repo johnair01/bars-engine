@@ -253,6 +253,7 @@ export default defineConfig({
       'src/lib/work/__tests__/bounce.test.ts',
       'src/lib/work/__tests__/loop-rules.test.ts',
       'src/lib/work/__tests__/loop.test.ts',
+      'src/lib/work/__tests__/loop-position.test.ts',
       'src/lib/work/__tests__/leftovers.test.ts',
       'src/lib/work/__tests__/claim-cap.test.ts',
       'src/lib/work/__tests__/stats.test.ts',

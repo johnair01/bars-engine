@@ -6,7 +6,7 @@ import { FOUNDRY_TOOLS } from '@/lib/mcp/foundry-tools'
 import { FOUNDRY_FILE_TOOLS } from '@/lib/mcp/foundry-file-tools'
 import { ASSET_FOUNDRY_TOOLS } from '@/lib/mcp/asset-foundry-tools'
 import { LEDGER_MCP_TOOLS } from '@/lib/mcp/ledger-tools'
-import { LOOP_TOOLS } from '@/lib/mcp/loop-tools'
+import { LOOP_READ_TOOLS, LOOP_TOOLS } from '@/lib/mcp/loop-tools'
 import { CUSTOM_BAR_MCP_TOOLS } from '@/lib/mcp/custom-bars'
 import { BAR_QUERY_TOOLS } from '@/lib/mcp/bar-query'
 
@@ -1380,6 +1380,7 @@ export const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   ...LOOP_TOOLS,
+  ...LOOP_READ_TOOLS,
   ...LOOK_TOOLS,
   ...SPRITE_TOOLS,
   ...FOUNDRY_TOOLS,

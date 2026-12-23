@@ -58,7 +58,7 @@ export const TOOL_TABLE: Readonly<Record<string, ToolCategory>> = {
   work_advance: 'loop-control', work_begin: 'loop-control', work_finish: 'loop-control', work_release: 'loop-control',
 
   // NPG-15: reads the ticket's move ledger; writes nothing.
-  next_move: 'read',
+  next_move: 'read', loop_status: 'read', loop_velocity: 'read',
 
   // Board management tools: open.
   amend_ticket: 'board-management', answer_look: 'board-management', answer_row: 'board-management',

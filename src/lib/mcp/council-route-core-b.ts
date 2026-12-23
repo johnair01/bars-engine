@@ -526,7 +526,9 @@ export async function closeTool(args: Record<string, unknown>): Promise<ToolResu
   if ('error' in left) return bad(left.error)
   const r = await closeTicket(db, args.id, withLeftovers(args.result, left.line, 2000), 'mcp', new Date(), pictures)
   if (!r.ok) return bad(r.error)
-  return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, result: r.ticket.result }, ...(r.released.length ? { released: r.released } : {}) })
+  const { doctorAfterClose } = await import('@/lib/board/doctor')
+  const doctor = await doctorAfterClose(db, r.ticket.id)
+  return ok({ board: 'council', doctor, ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, result: r.ticket.result }, ...(r.released.length ? { released: r.released } : {}) })
 }
 
 export async function pipelineStatusTool(args: Record<string, unknown>): Promise<ToolResult> {
