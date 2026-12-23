@@ -9,7 +9,7 @@ import { EXT_APPS_BUNDLE } from './ext-apps-bundle.generated'
  * section 1. Aesthetic contract (council/aesthetic-contract.md):
  *   4 the game's 5:7 dusk card, a rim in its face's colour, brass corners, a corner index with a wax seal;
  *     Put it down at top right is the one way back, and Escape does the same;
- *   5 Marcellus for titles, Atkinson Hyperlegible for reading, Caveat only for his own words;
+ *   5 Marcellus for titles, Atkinson Hyperlegible for reading, Caveat only for his words;
  *   6 colours from tokens.css (--ui-bg, --ui-brass, the face trims); 7 n/a; 8 three wax seals, Claude Takes It large.
  * 1 to 3 (harbour, boats, ship cards) are n/a: the card is drawn alone in the chat, not in the harbour.
  *
@@ -141,7 +141,7 @@ const KEY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
 const DOWN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 9c3 5 11 5 14 0"/><path d="M12 14v6"/><path d="M8.5 17.5 12 21l3.5-3.5"/></svg>';
 const CHECK = '<svg viewBox="-20 -20 40 40" aria-hidden="true"><path d="M-9 1l6 6 12-13" fill="none" stroke="rgba(20,10,4,.6)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let look = null, open = '', pick = {choice: '', choices: [], note: '', stall: '', keep: []}, say = '', bad = false, busy = false, sent = null, whole = {pic: false, miss: false}, fresh = true;
+let look = null, open = '', pick = {choice: '', choices: [], note: '', stall: '', keep: []}, foldTo = '', say = '', bad = false, busy = false, sent = null, whole = {pic: false, miss: false}, fresh = true;
 let app = null;
 let deck = null, at = -1, done = {};
 const MOVE = {
@@ -173,11 +173,19 @@ function moves(v){
       + '<textarea data-note placeholder="Add a note in your words (optional)" aria-label="Your note">' + esc(pick.note) + '</textarea>'
       + '<button type="button" class="go" data-go="compost"' + (busy ? ' disabled' : '') + '>Drop it through</button></div>';
   }
+  let fold = '';
+  if (v.foldInto && v.foldInto.length) {
+    fold = '<div class="fold"><button type="button" class="more" data-move="fold" aria-expanded="' + (open === 'fold') + '">' + (open === 'fold' ? 'Close fold' : 'Fold into another look') + '</button>'
+      + (open === 'fold' ? '<div class="tray"><b>Keep one look, fold this extra into it.</b><div class="tags">'
+        + v.foldInto.map(c => '<button type="button" class="tag" data-into="' + esc(c.id) + '" aria-pressed="' + (foldTo === c.id) + '">' + esc(c.title) + '</button>').join('')
+        + '</div><button type="button" class="go" data-go="fold"' + (busy ? ' disabled' : '') + '>Fold and compost this extra</button></div>' : '')
+      + '</div>';
+  }
   return '<div class="moves">'
     + seal('claude_takes_it', 'Claude Takes It', rec ? rec.label : '', true)
     + seal('steer', 'Steer', others.length ? 'Pick another way, or add a note' : 'Add a note in your words', false)
     + seal('compost', 'Compost', 'Nothing is deleted', false)
-    + '</div>' + tray;
+    + '</div>' + tray + fold;
 }
 
 function sentBlock(line, note){
@@ -235,7 +243,8 @@ function render(){
 
 async function press(move){
   if (!look || busy) return;
-  const v = look, args = {id: v.id, move};
+  const v = look, args = move === 'fold' ? {id: v.id, into: foldTo} : {id: v.id, move};
+  if (move === 'fold' && !foldTo) { bad = true; say = 'Tap the look to keep first.'; return render(); }
   if (move === 'steer') {
     if (!pick.choice && !pick.choices.length && !pick.note.trim()) { bad = true; say = 'Tap a way, or write a note, first.'; return render(); }
     if (v.max > 1 && pick.choices.length) args.choices = pick.choices; else if (pick.choice) args.choice = pick.choice;
@@ -247,7 +256,7 @@ async function press(move){
   }
   busy = true; bad = false; say = 'Saving…'; render();
   try {
-    const r = await app.callServerTool({name: 'answer_look', arguments: args});
+    const r = await app.callServerTool({name: move === 'fold' ? 'fold_look' : 'answer_look', arguments: args});
     const t = (r && r.content || []).map(c => c.text || '').join(' ');
     if (r && r.isError) { bad = true; say = t || 'That move did not save. Try again.'; }
     else {
@@ -275,6 +284,7 @@ root.addEventListener('click', async e => {
     else pick.choice = pick.choice === d.opt ? '' : d.opt;
   }
   else if (d.stall) pick.stall = d.stall;
+  else if (d.into) foldTo = foldTo === d.into ? '' : d.into;
   else if (d.keep) {
     const k = pick.keep, i = k.indexOf(d.keep);
     if (d.keep === 'nothing') pick.keep = i < 0 ? ['nothing'] : [];
@@ -297,7 +307,7 @@ function mode(m){ if (!app || !modes.includes(m)) return; try { app.requestDispl
 function openCard(i){
   const v = deck && deck[i]; if (!v) return;
   mode('fullscreen');
-  at = i; look = v; open = ''; say = ''; bad = false; fresh = true; pick = {choice: '', choices: [], note: '', stall: '', keep: []};
+  at = i; look = v; open = ''; foldTo = ''; say = ''; bad = false; fresh = true; pick = {choice: '', choices: [], note: '', stall: '', keep: []};
   sent = done[v.id] ? {line: done[v.id], note: ''} : null;
   render();
   try { const h = root.querySelector('article'); if (h) h.focus && h.scrollIntoView({block: 'start'}); } catch (e) {}
@@ -310,7 +320,7 @@ function take(sc){
   }
   if (!sc || typeof sc !== 'object' || !sc.id || !Array.isArray(sc.options)) return false;
   deck = null;
-  look = sc; open = ''; sent = null; say = ''; bad = false; fresh = true; pick = {choice: '', choices: [], note: '', stall: '', keep: []};
+  look = sc; open = ''; foldTo = ''; sent = null; say = ''; bad = false; fresh = true; pick = {choice: '', choices: [], note: '', stall: '', keep: []};
   render(); return true;
 }
 
