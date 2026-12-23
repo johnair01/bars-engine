@@ -87,7 +87,7 @@ import { listSkills, readSkillFile, skillEntry, parseSkillUri, SERVED } from '@/
 import { bookQuests, listBooks } from '@/lib/mcp/book-quests'
 import { bookManifest, bookRead } from '@/lib/mcp/book-read'
 import {
-  assetBrief, canonBlock, evaluateMechanic, faceLens, nextLines, ontologyProfile, pipelineNext, pipelineStatus,
+  assetBrief, canonBlock, evaluateMechanic, faceLens, nextLines, ontologyProfile, pipelineNext, pipelineOrderLines, pipelineStatus,
   readLoop, refusalLines, statusLines, verifyRound,
 } from '@/lib/board/pipeline'
 import { ATLAS_IDS_MAX } from '@/lib/board/ontology-seal'
@@ -535,6 +535,8 @@ export async function pipelineStatusTool(args: Record<string, unknown>): Promise
 }
 
 export async function pipelineNextTool(args: Record<string, unknown>): Promise<ToolResult> {
+  // No strand named: the canonical order itself, for a session with no checkout.
+  if (args.strand === undefined || args.strand === '') return ok((await pipelineOrderLines()).join('\n'))
   const s = strandOf(args)
   if ('error' in s) return bad(s.error)
   return ok(nextLines(await pipelineNext(s.strand)).join('\n'))

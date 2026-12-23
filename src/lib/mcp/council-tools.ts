@@ -395,11 +395,12 @@ export const TOOLS = [
   {
     name: 'pipeline_next',
     title: 'The next gate',
-    description: 'Answer the one stage a strand moves to next: its gate and the command that runs it.',
+    description: 'Answer the one stage a strand moves to next: its gate and the command that runs it. With no strand, '
+      + 'answer the whole pipeline from council/pipeline.yaml: every stage in order with its owners, what it produces, '
+      + 'its gate, and where it goes on a pass or a fail.',
     inputSchema: {
       type: 'object',
       properties: { strand: STRAND },
-      required: ['strand'],
     },
     annotations: { readOnlyHint: true },
   },
