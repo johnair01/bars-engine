@@ -316,7 +316,10 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     // Only the council's own goals are named here; another player's goal keeps its title to itself.
     const { playerId: owner, ...goalFacts } = found ?? { playerId: null }
     const goal = owner && owner === process.env.COUNCIL_MENU_PLAYER_ID ? goalFacts : null
-    return ok({ board: 'council', node: args.node, ...(goal ? { goal } : {}), links, ...(charge ? { charge } : {}) })
+    // A pull request node also answers what GitHub says of it now.
+    const node = args.node.trim()
+    const [pull] = node.startsWith('pr:') ? await (await import('@/lib/board/pr-state')).readPulls([node]) : []
+    return ok({ board: 'council', node: args.node, ...(goal ? { goal } : {}), links, ...(charge ? { charge } : {}), ...(pull ? { pull } : {}) })
   }
   if (name === 'frontier') {
     try {

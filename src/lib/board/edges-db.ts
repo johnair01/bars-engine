@@ -16,6 +16,7 @@ import { isPrivateDoc } from '@/lib/graph/subgraph'
 import { bottlenecks } from './bottlenecks'
 import { backfillDepends } from './edges-depends'
 import { blockSnapshot, type BlockSnapshot } from './bottlenecks-db'
+import { shipNextProblems } from './pr-state'
 
 export { edgesAfterWrite, writeEdges, writeEdgesBatch, writeRecordEdges, writeRowEdges, writeTicketEdges } from './edges-write'
 
@@ -92,7 +93,10 @@ export async function goalFrontier(goal: string, limit = 15, db: Db = defaultDb)
   ])
   const state = new Map<string, OpenState>()
   for (const a of answers) state.set(`row:${a.id}`, a.state === 'answered' ? false : a.state === 'open' ? true : null)
-  for (const t of ticketRows) state.set(`ticket:${t.id}`, ['ready', 'claimed', 'held'].includes(t.state))
+  for (const t of ticketRows) {
+    const node = `ticket:${t.id}`
+    state.set(node, snap.undelivered.includes(node) ? snap.open(node) : ['ready', 'claimed', 'held'].includes(t.state))
+  }
   for (const n of nodes) if (n.startsWith('record:')) state.set(n, snap.open(n))
   const ranked = frontier(servedNodes, edges, n => (state.has(n) ? state.get(n)! : null)).slice(0, limit)
   const titleOf = new Map(ticketRows.map(t => [`ticket:${t.id}`, t.title]))
@@ -123,7 +127,9 @@ function goalBottlenecks(snap: BlockSnapshot, served: string[], limit: number) {
   const r = bottlenecks(edges, snap.open)
   const issues = snap.issues.filter(i => tree.has(i.node))
   const undelivered = snap.undelivered.filter(n => tree.has(n))
+  const pulls = snap.pulls.filter(p => p.tickets.some(t => tree.has(t)))
   return {
+    pulls, shipNext: pulls.map(p => ({ node: p.node, problems: shipNextProblems(p) })).filter(p => p.problems.length),
     top: r.bottlenecks.slice(0, limit).map(b => ({ ...b, title: snap.titles.get(b.node) ?? '' })),
     total: r.bottlenecks.length,
     edges: { stored: edges.filter(e => e.source === 'edge').length, declared: edges.filter(e => e.source !== 'edge').length },

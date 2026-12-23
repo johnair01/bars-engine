@@ -7,6 +7,7 @@ import { db as defaultDb } from '@/lib/db'
 import { isPrivateDoc } from '@/lib/graph/subgraph'
 import { projectDepends, recordOpen, type BlockEdge, type DependsIssue } from './bottlenecks'
 import type { OpenState } from './edges'
+import { deliveryOf, readPulls, type Pull, type ReadPulls } from './pr-state'
 import { readAnswers } from './mcp-reads'
 
 type Db = PrismaClient | Prisma.TransactionClient
@@ -20,8 +21,10 @@ export interface BlockSnapshot {
   issues: DependsIssue[]
   open: (node: string) => OpenState
   titles: Map<string, string>
-  /** Tickets the queue calls done whose pull request the store cannot say was merged: finished is not delivered. */
+  /** Tickets the queue calls done whose pull request is not known to have merged: finished is not delivered. */
   undelivered: string[]
+  /** The pull requests of the done tickets above and of the delivered ones, as GitHub answered them. */
+  pulls: (Pull & { tickets: string[] })[]
   /** What was cut or withheld. An empty list means the snapshot is whole. */
   incomplete: string[]
 }
@@ -43,7 +46,7 @@ async function recordDocs(db: Db, ids: string[]): Promise<Map<string, Record<str
  * The snapshot around some seed nodes. The seeds and every node a `blocks` edge touches name their campaigns through
  * `serves` edges; the records serving those campaigns are the siblings a milestone number is looked up among.
  */
-export async function blockSnapshot(seeds: string[], db: Db = defaultDb): Promise<BlockSnapshot> {
+export async function blockSnapshot(seeds: string[], db: Db = defaultDb, read: ReadPulls = readPulls): Promise<BlockSnapshot> {
   const incomplete: string[] = []
   const stored = await db.boardEdge.findMany({ where: { board: BOARD, kind: 'blocks', retiredAt: null }, select: { fromNode: true, toNode: true, source: true },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: MAX_BLOCKS + 1 })
@@ -82,9 +85,12 @@ export async function blockSnapshot(seeds: string[], db: Db = defaultDb): Promis
   ])
   const doneIds = tickets.filter(t => t.state === 'done').map(t => `ticket:${t.id}`)
   const built = doneIds.length
-    ? await db.boardEdge.findMany({ where: { board: BOARD, kind: 'built_by', retiredAt: null, fromNode: { in: doneIds }, toNode: { startsWith: 'pr:' } }, select: { fromNode: true } })
+    ? await db.boardEdge.findMany({ where: { board: BOARD, kind: 'built_by', retiredAt: null, fromNode: { in: doneIds }, toNode: { startsWith: 'pr:' } }, select: { fromNode: true, toNode: true } })
     : []
-  const undelivered = [...new Set(built.map(b => b.fromNode))].sort()
+  const answered = built.length ? await read([...new Set(built.map(b => b.toNode))].sort()) : []
+  const pulls = answered.map(p => ({ ...p, tickets: [...new Set(built.filter(b => b.toNode === p.node).map(b => b.fromNode))].sort() }))
+  const delivery = new Map([...new Set(built.map(b => b.fromNode))].map(t => [t, deliveryOf(pulls.filter(p => p.tickets.includes(t)))]))
+  const undelivered = [...delivery].filter(([, d]) => d !== 'delivered').map(([t]) => t).sort()
 
   const state = new Map<string, OpenState>(), titles = new Map<string, string>()
   for (const [node, d] of [...docs, ...more]) {
@@ -95,7 +101,8 @@ export async function blockSnapshot(seeds: string[], db: Db = defaultDb): Promis
   for (const t of tickets) {
     const node = `ticket:${t.id}`
     titles.set(node, t.title)
-    state.set(node, t.state !== 'done' ? true : undelivered.includes(node) ? null : false)
+    const d = delivery.get(node)
+    state.set(node, t.state !== 'done' ? true : d === 'blocked' ? true : d === 'unknown' ? null : false)
   }
-  return { edges: [...edges.values()], issues: declared.issues, open: n => state.get(n) ?? null, titles, undelivered, incomplete }
+  return { edges: [...edges.values()], issues: declared.issues, open: n => state.get(n) ?? null, titles, undelivered, pulls, incomplete }
 }
