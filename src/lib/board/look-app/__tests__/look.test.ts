@@ -28,6 +28,8 @@ vi.mock('@/lib/work/from-save', () => ({ ticketFromSave: ticket }))
 const wake = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/work/wake', () => ({ wakePickupAfter: wake }))
 vi.mock('@/lib/board/ready-drafts', () => ({ readyDraftsAfterSave: vi.fn() }))
+const writeRowEdges = vi.hoisted(() => vi.fn(async () => null))
+vi.mock('@/lib/board/edges-db', () => ({ writeRowEdges }))
 vi.mock('@/lib/board/session-write', () => ({ sessionWrite: vi.fn() }))
 vi.mock('@/lib/board/picture-store', () => ({
   listPictures: vi.fn(), liftInlinePictures: vi.fn(), readPictureBytes: vi.fn(), shaFromUrl: vi.fn(), storePicture: vi.fn(),
@@ -39,7 +41,7 @@ vi.mock('@/lib/live/store', () => ({
 }))
 
 import { POST } from '@/app/api/mcp/route'
-import { lookView, answerBody, elicitModes, signState, readState, moveFromForm, routeMove } from '../view'
+import { lookView, answerBody, elicitModes, signState, readState, moveFromForm, routeMove, foldBody, foldedSupersedes, supersedesOf } from '../view'
 
 const LOOK = {
   kind: 'questions', look: true, list: 'calrunian-dojo', faces: ['architect', 'diplomat'],
@@ -75,8 +77,10 @@ describe('the look card (MCP Apps)', () => {
     const { tools } = await result(await rpc('tools/list'))
     const show = tools.find((t: { name: string }) => t.name === 'show_look')
     const answer = tools.find((t: { name: string }) => t.name === 'answer_look')
+    const fold = tools.find((t: { name: string }) => t.name === 'fold_look')
     expect(show._meta.ui.resourceUri).toBe('ui://council-board/look-card.html')
     expect(answer._meta.ui.visibility).toEqual(['app'])
+    expect(fold._meta.ui.visibility).toEqual(['app'])
     expect(tools.some((t: { name: string }) => t.name === 'ask_look')).toBe(true)
   })
 
@@ -91,6 +95,7 @@ describe('the look card (MCP Apps)', () => {
     expect(page._meta.ui.csp.resourceDomains).toEqual(['https://bars-engine.vercel.app', 'https://fonts.googleapis.com', 'https://fonts.gstatic.com'])
     expect(page.text).toContain('window.McpExtApps=')
     expect(page.text).toContain('Claude Takes It')
+    expect(page.text).toContain('Fold into another look')
     expect(page.text.match(/<\/script>/g)).toHaveLength(2)
     const missing = await (await rpc('resources/read', { uri: 'ui://elsewhere' })).json()
     expect(missing.error.code).toBe(-32602)
@@ -159,6 +164,27 @@ describe('the look card (MCP Apps)', () => {
     const r = await result(await rpc('tools/call', { name: 'answer_look', arguments: { id: 'cd-dojo-doors-look-1', move: 'claude_takes_it' } }))
     expect(r.isError).toBe(true)
     expect(saves.rows).toHaveLength(0)
+  })
+
+  it('fold_look folds the extra look into the canonical look and saves its compost answer', async () => {
+    docs.set('rows/dup-madi-look-1', { ...LOOK, q: 'Duplicate ask' })
+    docs.set('rows/canon-madi-look-1', { ...LOOK, q: 'Canonical ask', supersedes: ['older-look-0'] })
+    const r = await result(await rpc('tools/call', { name: 'fold_look', arguments: { id: 'dup-madi-look-1', into: 'canon-madi-look-1' } }))
+    expect(r.isError).toBe(false)
+    expect(r.structuredContent).toMatchObject({ folded: 'dup-madi-look-1', into: 'canon-madi-look-1' })
+    const saved = saves.rows.map((x) => ({ c: x.collection, id: x.docId, d: x.data as Record<string, unknown> }))
+    const canon = saved.find((x) => x.c === 'rows' && x.id === 'canon-madi-look-1')
+    const dup = saved.find((x) => x.c === 'rows' && x.id === 'dup-madi-look-1')
+    const answer = saved.find((x) => x.c === 'questions' && x.id === 'dup-madi-look-1')
+    expect(canon?.d.supersedes).toEqual(['older-look-0', 'dup-madi-look-1'])
+    expect(dup?.d.foldedInto).toBe('canon-madi-look-1')
+    expect(answer?.d).toMatchObject({ via: 'board-look-fold' })
+    expect(String(answer?.d.steer)).toContain('Folded into canon-madi-look-1')
+    expect(writeRowEdges).toHaveBeenCalledWith(expect.anything(), 'canon-madi-look-1', expect.objectContaining({ supersedes: ['older-look-0', 'dup-madi-look-1'] }), 'board-look-fold')
+    // A look already answered cannot be folded again, and the canonical look must still be open.
+    docs.set('questions/dup-madi-look-1', { steer: 'done' })
+    const again = await result(await rpc('tools/call', { name: 'fold_look', arguments: { id: 'dup-madi-look-1', into: 'canon-madi-look-1' } }))
+    expect(again.isError).toBe(true)
   })
 
   it('ask_look asks in a form when the client takes elicitation, and saves only what he sends back', async () => {
@@ -240,6 +266,17 @@ describe('the look card as data', () => {
     } })
   })
 
+  it('folds an extra look into a canonical look and saves that extra as composted', () => {
+    expect(supersedesOf({ supersedes: 'a' })).toEqual(['a'])
+    expect(foldedSupersedes({ supersedes: ['a'] }, 'b')).toEqual(['a', 'b'])
+    expect(foldedSupersedes({ supersedes: ['a'] }, 'a')).toEqual(['a'])
+    const body = foldBody('ff-madi-card-look-1', now)
+    expect(body).toEqual({ steer: 'Compost. Stalled: Superseded by another project. Folded into ff-madi-card-look-1.',
+      savedAt: now.toISOString(), via: 'board-look-fold' })
+    expect(lookView('x-look-1', LOOK, null, [{ id: 'ff-madi-card-look-1', title: 'Canonical', ask: 'Keep?' }]).foldInto[0].id)
+      .toBe('ff-madi-card-look-1')
+  })
+
   it('reads elicitation modes from the request alone', () => {
     expect(elicitModes({})).toEqual({ form: false, url: false })
     expect(elicitModes({ _meta: { 'io.modelcontextprotocol/clientCapabilities': { elicitation: {} } } })).toEqual({ form: true, url: false })
@@ -277,5 +314,16 @@ describe('look deep link', () => {
     expect(open).toContain('Claude Takes It'); expect(open).toContain('Turn the helm'); expect(open).toContain('Drop it through')
     const answered = lookPageHtml(makeView('x-look-1', row, { choice: 'a', label: 'Yes' }))
     expect(answered).toContain('Already answered'); expect(answered).not.toContain('Turn the helm')
+  })
+  it('draws one-press Compost and a Fold picker that posts to the look page', () => {
+    const canon = [{ id: 'ff-madi-card-look-1', title: 'Canonical card', ask: 'Keep this?' }]
+    const open = lookPageHtml(makeView('x-look-1', row, null, canon))
+    expect(open).toContain('Compost this look')
+    expect(open).toContain('Fold into another look')
+    expect(open).toContain('Fold and compost this extra')
+    expect(open).toContain('ff-madi-card-look-1')
+    expect(open).toContain("action:'fold'")
+    const answered = lookPageHtml(makeView('x-look-1', row, { choice: 'a', label: 'Yes' }, canon))
+    expect(answered).not.toContain('Fold and compost this extra')
   })
 })

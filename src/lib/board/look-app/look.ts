@@ -6,12 +6,14 @@ import { listOpen, readAnswers } from '@/lib/board/mcp-reads'
 import { ticketFromSave } from '@/lib/work/from-save'
 import { wakePickupAfter } from '@/lib/work/wake'
 import { readyDraftsAfterSave } from '@/lib/board/ready-drafts'
+import { writeRowEdges } from '@/lib/board/edges-db'
 import type { AnswerDoc, RowDoc } from '@/lib/work/ticket'
 import { lookCardHtml } from './card-html'
 import { lookUrl } from './link'
 import {
-  BOARD_ORIGIN, LOOK_CARD_URI, answerBody, answerForm, elicitModes, inputResponses, lookView, moveFromForm, readState,
-  rowIsLook, savedLine, signState, BASIC_MOVE_NAME, type Answered, type LookRow, type LookView, type MoveInput,
+  BOARD_ORIGIN, LOOK_CARD_URI, answerBody, answerForm, elicitModes, foldedSupersedes, foldBody, inputResponses, lookView,
+  moveFromForm, readState, rowIsLook, savedLine, signState, BASIC_MOVE_NAME, type Answered, type FoldCandidate, type LookRow,
+  type LookView, type MoveInput,
 } from './view'
 
 /**
@@ -115,6 +117,19 @@ export const LOOK_TOOLS = [
     _meta: { ui: { resourceUri: LOOK_CARD_URI, visibility: ['app'] } },
   },
   {
+    name: 'fold_look',
+    title: 'Fold one look into another and compost the extra',
+    description: 'Only the look card calls this, when the board owner folds a duplicate look into a canonical look. It adds '
+      + 'the extra look to the canonical look\'s supersedes list and saves a compost answer on the extra, so both leave '
+      + 'the open deck and decision_queue at once. A model never calls it: his fold is his.',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string' }, into: { type: 'string' } },
+      required: ['id', 'into'],
+    },
+    _meta: { ui: { resourceUri: LOOK_CARD_URI, visibility: ['app'] } },
+  },
+  {
     name: 'ask_look',
     title: 'Ask him a look in chat',
     description: 'Ask Wendell for his answer to one look through a form in the chat (elicitation), for a client that '
@@ -147,13 +162,73 @@ async function answeredOf(id: string): Promise<Answered | null> {
   return a?.state === 'answered' ? { choice: a.choice, label: a.label, steer: a.steer, savedAt: a.savedAt } : null
 }
 
+/** The other open looks this one can fold into: the canonical cards that survive. Empty when none can be read. */
+async function foldCandidatesFor(id: string): Promise<FoldCandidate[]> {
+  try {
+    const open = await listOpen(50)
+    const out: FoldCandidate[] = []
+    for (const q of open.questions) {
+      if (q.id === id || out.length >= 20) continue
+      const row = await latestDoc('council', 'rows', q.id) as LookRow | null
+      if (!rowIsLook(q.id, row)) continue
+      const s = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
+      out.push({ id: q.id, title: s(row?.lookTitle) || s(row?.title) || s(row?.q) || q.id, ask: s(row?.q) })
+    }
+    return out
+  } catch { return [] }
+}
+
 /** The look as a view, by id (the look's own page reads it). */
 export const lookViewById = (id: string) => viewOf(id)
 
 async function viewOf(rawId: unknown): Promise<LookView | { error: string }> {
   const found = await findLook(rawId)
   if ('error' in found) return found
-  return lookView(found.id, found.row, await answeredOf(found.id))
+  const [answered, foldInto] = await Promise.all([answeredOf(found.id), foldCandidatesFor(found.id)])
+  return lookView(found.id, found.row, answered, foldInto)
+}
+
+/**
+ * Fold a duplicate look into a canonical look and compost the extra: the canonical row names the extra in `supersedes`
+ * and the extra gets a compost answer, so both leave decision_queue and the open deck and survive a reload. Called by
+ * the look page's Fold button and the look card's hidden fold_look tool; the page checks the board owner first.
+ */
+export interface FoldOutcome { ok?: true; line?: string; error?: string; status?: number }
+export async function foldLookInto(duplicateId: string, canonicalId: string): Promise<FoldOutcome> {
+  const dup = duplicateId.trim(), canonId = canonicalId.trim()
+  if (!dup || !canonId) return { error: 'Fold needs both the extra look and the look to fold it into.', status: 400 }
+  if (dup === canonId) return { error: 'A look cannot fold into itself.', status: 400 }
+  const [dupRow, canonRow, dupAnswer, canonAnswer] = await Promise.all([
+    latestDoc('council', 'rows', dup) as Promise<LookRow | null>,
+    latestDoc('council', 'rows', canonId) as Promise<LookRow | null>,
+    latestDoc('council', 'questions', dup),
+    latestDoc('council', 'questions', canonId),
+  ])
+  if (!rowIsLook(dup, dupRow)) return { error: `${dup}: no look by that id on the Council Board.`, status: 404 }
+  if (!rowIsLook(canonId, canonRow)) return { error: `${canonId}: no look by that id on the Council Board.`, status: 404 }
+  if (dupAnswer) return { error: `${dup} is already answered, so it cannot be folded.`, status: 409 }
+  if (canonAnswer) return { error: `${canonId} is already answered; choose a look that is still open.`, status: 409 }
+  const supersedes = foldedSupersedes(canonRow!, dup)
+  const nextCanon = { ...canonRow!, supersedes }
+  await db.boardSave.create({ data: { board: 'council', collection: 'rows', docId: canonId, recordedAt: null, record: null,
+    data: nextCanon as object } })
+  const nextDup = { ...dupRow!, foldedInto: canonId }
+  await db.boardSave.create({ data: { board: 'council', collection: 'rows', docId: dup, recordedAt: null, record: null,
+    data: nextDup as object } })
+  await db.boardSave.create({ data: { board: 'council', collection: 'questions', docId: dup, recordedAt: new Date(),
+    record: 'board state; not recorded on main', data: foldBody(canonId) as object } })
+  await writeRowEdges(db, canonId, nextCanon, 'board-look-fold').catch(() => null)
+  return { ok: true, line: `Folded ${dup} into ${canonId} and composted the extra look.` }
+}
+
+/** fold_look: called only by the look card. */
+export async function foldLook(args: Record<string, unknown>): Promise<AppResult> {
+  const id = typeof args.id === 'string' ? args.id.trim() : ''
+  const into = typeof args.into === 'string' ? args.into.trim() : ''
+  if (!id || !into) return refuse('fold_look needs the extra look id and the canonical look id as into')
+  const r = await foldLookInto(id, into)
+  if (r.error) return refuse(r.error)
+  return done(r.line ?? `Folded ${id} into ${into}.`, { structuredContent: { folded: id, into, line: r.line } })
 }
 
 /** The look as words, for the model and for a client that draws no app. */
