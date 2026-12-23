@@ -84,6 +84,49 @@ class Option(BaseModel):
     then: str = ""
 
 
+VALUE_DELTA_DIRECTIONS = ("increase_satisfaction", "decrease_dissatisfaction")
+ValueDirection = Literal["increase_satisfaction", "decrease_dissatisfaction"]
+
+
+class ValueDelta(BaseModel):
+    """What an option does to Value(path) = delta(Satisfaction) - delta(Dissatisfaction)."""
+    model_config = STRICT
+    direction: ValueDirection
+    emotion: str = Field(min_length=1, max_length=80)
+    precedentAwardId: str | None = Field(default=None, pattern=r"^records/award-[a-z0-9][a-z0-9-]*$")
+    expectedEffect: str = Field(min_length=1, max_length=400)
+
+
+class DeftOption(Option):
+    """One real branch of a look card: its name, the exact change it makes, and the value it serves."""
+    model_config = STRICT
+    label: str = Field(min_length=2, max_length=160)
+    mutation: str = Field(min_length=8, max_length=800)
+    valueDelta: ValueDelta
+
+
+DEFT_GATES = ("artifact_inline", "distinct_options", "consequence_clarity", "value_vector_check")
+DeftGate = Literal["artifact_inline", "distinct_options", "consequence_clarity", "value_vector_check"]
+
+
+class DeftGateFailure(BaseModel):
+    model_config = STRICT
+    gate: DeftGate
+    detail: str
+
+
+class DeftPreflight(BaseModel):
+    """The 4-gate pre-flight verdict on one look row, with the delta_note that bounces a failing card to its lane."""
+    model_config = STRICT
+    ok: bool
+    id: str
+    lane: str
+    gates: dict[DeftGate, bool]
+    failures: tuple[DeftGateFailure, ...]
+    delta_note: str
+    options: tuple[DeftOption, ...] = ()
+
+
 class Timeout(BaseModel):
     """When he must answer by, and what the board does if he does not."""
     model_config = STRICT
@@ -262,6 +305,101 @@ def answer_doc(look: Look, inp: MoveInput, via: str, now: datetime) -> Answer:
     steer = f"Compost. Stalled: {STALLS[inp.stall]}." + (f" Keep: {', '.join(keep).lower()}." if keep else "")
     steer += f" Note: {note}" if note else ""
     return Answer(choice=look.compost_option, steer=steer, savedAt=saved, via=via)
+
+
+_PICTURE_URL = re.compile(r"\.(png|jpe?g|gif|webp)(\?|#|$)", re.I)
+_DATA_PICTURE = re.compile(r"^data:image/(png|jpe?g|gif|webp);base64,", re.I)
+_NON_BRANCH = re.compile(r"^(compost|hold)\b", re.I)
+_STEER_NOTE = re.compile(r"^(?:note\.?\s*)?steer\b", re.I)
+_VAGUE_MUTATION = re.compile(
+    r"\b(nothing\s+(moves|changes|happens|waits\s+on\s+it)|no\s+change|none|n/?a|tbd|todo|dead|closed|steer\s+it)\b", re.I)
+_DEAD_REF = re.compile(r"\b(?:ticket|row|card|look)\b[^.;]{0,60}\b(?:is\s+)?(?:dead|closed|done|retired)\b", re.I)
+
+
+def _text(v: Any) -> str:
+    return v.strip() if isinstance(v, str) else ""
+
+
+def inline_artifact(row: dict[str, Any]) -> str:
+    """The literal picture, text or diff the card approves, inline on the row. Empty when it only describes it."""
+    still = _text(row.get("still"))
+    if _DATA_PICTURE.match(still):
+        return still
+    if (still.startswith("https://") or still.startswith("/")) and _PICTURE_URL.search(still):
+        return still
+    for f in row.get("files") or []:
+        if not isinstance(f, dict):
+            continue
+        src = _text(f.get("src"))
+        if _DATA_PICTURE.match(src) or ((src.startswith("https://") or src.startswith("/")) and _PICTURE_URL.search(src)):
+            return src
+    a = row.get("artifact")
+    if isinstance(a, str) and a.strip():
+        return a.strip()
+    if isinstance(a, dict):
+        kind = _text(a.get("kind"))
+        body = next((_text(a.get(k)) for k in ("body", "content", "text", "diff", "src", "url") if _text(a.get(k))), "")
+        if body and (not kind or kind in ("text", "diff", "image")):
+            return body
+    for key in ("diff", "artifact_text", "artifactText"):
+        v = _text(row.get(key))
+        if v:
+            return v
+    return ""
+
+
+def _lane_of(row: dict[str, Any]) -> str:
+    return _text(row.get("lane")) or _text(row.get("originLane")) or _text(row.get("owner")) or "unassigned"
+
+
+def deft_preflight(look_id: str, row: dict[str, Any]) -> DeftPreflight:
+    """Run the four DeftOption gates on one look row before show_look or decision_queue renders a card."""
+    from pydantic import ValidationError
+
+    lane = _lane_of(row)
+    issues: dict[str, list[str]] = {g: [] for g in DEFT_GATES}
+    if not inline_artifact(row):
+        issues["artifact_inline"].append("the artifact being approved is not inline (show a picture, literal text or diff on the card)")
+    raw_opts = [o for o in (row.get("options") or []) if isinstance(o, dict)]
+    branches: set[str] = set()
+    parsed: list[DeftOption] = []
+    for i, o in enumerate(raw_opts):
+        v, label, mutation = _text(o.get("v")), _text(o.get("label")), _text(o.get("mutation"))
+        tag = f"option {v}" if v else f"option #{i + 1}"
+        non_branch = (not v or not label or bool(_NON_BRANCH.match(v)) or bool(_NON_BRANCH.match(label))
+                      or bool(_STEER_NOTE.match(label)) or bool(re.fullmatch(r"note", v, re.I)))
+        mutation_ok = len(mutation) >= 8 and not _VAGUE_MUTATION.search(mutation) and not _DEAD_REF.search(mutation)
+        if not non_branch and mutation_ok:
+            branches.add(" ".join(mutation.lower().split()))
+        if not mutation:
+            issues["consequence_clarity"].append(f"{tag} declares no mutation")
+        elif len(mutation) < 8:
+            issues["consequence_clarity"].append(f"{tag} mutation is too short to name the exact change")
+        elif _VAGUE_MUTATION.search(mutation) or _DEAD_REF.search(mutation):
+            issues["consequence_clarity"].append(f'{tag} mutation is a no-op or names a dead/closed ref: "{mutation}"')
+        try:
+            delta = ValueDelta.model_validate(o.get("valueDelta"))
+        except ValidationError as e:
+            why = "; ".join(f"{'.'.join(str(p) for p in err['loc']) or 'valueDelta'}: {err['msg']}" for err in e.errors())
+            issues["value_vector_check"].append(f"{tag} valueDelta is missing or invalid ({why})")
+            delta = None
+        if mutation_ok and delta is not None and label:
+            try:
+                parsed.append(DeftOption(v=v, label=label, c=_text(o.get("c")), then=_text(o.get("then")),
+                                         mutation=mutation, valueDelta=delta))
+            except ValidationError:
+                pass
+    if len(branches) < 2:
+        issues["distinct_options"].append(
+            f"need at least two concrete named options with different real mutations (found {len(branches)})")
+    gates: dict[DeftGate, bool] = {g: not issues[g] for g in DEFT_GATES}
+    failures = tuple(DeftGateFailure(gate=g, detail="; ".join(issues[g])) for g in DEFT_GATES if issues[g])
+    delta_note = ""
+    if failures:
+        delta_note = (f"delta_note: {look_id} bounced to lane {lane}; failed gates: "
+                      + "; ".join(f"{f.gate} ({f.detail})" for f in failures))
+    return DeftPreflight(ok=not failures, id=look_id, lane=lane, gates=gates, failures=failures,
+                         delta_note=delta_note, options=tuple(parsed))
 
 
 def _plain(label: str) -> str:
