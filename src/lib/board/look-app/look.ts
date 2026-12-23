@@ -8,6 +8,7 @@ import { wakePickupAfter } from '@/lib/work/wake'
 import { readyDraftsAfterSave } from '@/lib/board/ready-drafts'
 import type { AnswerDoc, RowDoc } from '@/lib/work/ticket'
 import { lookCardHtml } from './card-html'
+import { deftPreflight } from './deft'
 import { lookUrl } from './link'
 import {
   BOARD_ORIGIN, LOOK_CARD_URI, answerBody, answerForm, elicitModes, inputResponses, lookView, moveFromForm, readState,
@@ -188,8 +189,18 @@ async function saveAnswer(view: LookView, body: Record<string, unknown>): Promis
 }
 
 export async function showLook(args: Record<string, unknown>): Promise<AppResult> {
-  const v = await viewOf(args.id)
-  if ('error' in v) return refuse(v.error)
+  const found = await findLook(args.id)
+  if ('error' in found) return refuse(found.error)
+  // 4-gate DeftOption pre-flight: a rubber-stamp card or prose-only card never reaches his eyes.
+  const pre = deftPreflight(found.id, found.row)
+  if (!pre.ok) {
+    return {
+      content: [text(`LOOK BOUNCED to lane ${pre.lane}. ${pre.delta_note}`)], isError: true,
+      structuredContent: { bounced: true, id: found.id, lane: pre.lane, delta_note: pre.delta_note,
+        failedGates: pre.failures.map((f) => f.gate), gates: pre.gates },
+    }
+  }
+  const v = lookView(found.id, found.row, await answeredOf(found.id))
   return done(lookText(v), { structuredContent: { ...v, link: lookUrl(v.id) }, _meta: { ui: { resourceUri: LOOK_CARD_URI } } })
 }
 
@@ -211,20 +222,32 @@ export function queueLine(rank: number, v: LookView, r: { stakes?: { tickets: nu
  * the card saves it as his answer, the same questions document the board writes. Nothing here writes an answer.
  */
 type Picked = { view: LookView; r: { id: string; stakes?: unknown; defaultOnTimeout?: string; defaultWhy?: string } }
+export type BouncedDecision = { id: string; lane: string; delta_note: string; failedGates: string[] }
 
-/** The open decisions with options, most stakes first, as listOpen ranks them; answered ones are skipped. */
-async function openDecisions(n: number): Promise<Picked[]> {
+/**
+ * The open decisions with options, most stakes first, as listOpen ranks them; answered ones are skipped. Every
+ * candidate runs the 4-gate DeftOption pre-flight first: a failing card is bounced to its lane, never returned.
+ */
+async function openDecisions(n: number): Promise<{ picked: Picked[]; bounced: BouncedDecision[] }> {
   const open = await listOpen(50)
   const picked: Picked[] = []
+  const bounced: BouncedDecision[] = []
   for (const q of open.questions) {
     if (picked.length >= n) break
     const row = await latestDoc('council', 'rows', q.id) as LookRow | null
     if (!row || row.kind !== 'questions') continue
-    const view = lookView(q.id, row, await answeredOf(q.id))
-    if (view.answered || !view.options.length) continue
+    const answered = await answeredOf(q.id)
+    if (answered) continue
+    const pre = deftPreflight(q.id, row)
+    if (!pre.ok) {
+      bounced.push({ id: q.id, lane: pre.lane, delta_note: pre.delta_note, failedGates: pre.failures.map((f) => f.gate) })
+      continue
+    }
+    const view = lookView(q.id, row, null)
+    if (!view.options.length) continue
     picked.push({ view, r: q as Picked['r'] })
   }
-  return picked
+  return { picked, bounced }
 }
 
 /**
@@ -234,14 +257,22 @@ async function openDecisions(n: number): Promise<Picked[]> {
  */
 export async function decisionQueue(args: Record<string, unknown>): Promise<AppResult> {
   const n = Math.min(Math.max(Number(args.limit) || QUEUE_SIZE, 1), 10)
-  const picked = await openDecisions(n)
-  if (!picked.length) return done('No decision is open on the Council Board right now.', { structuredContent: { decisions: [] } })
+  const { picked, bounced } = await openDecisions(n)
+  if (!picked.length && !bounced.length) {
+    return done('No decision is open on the Council Board right now.', { structuredContent: { decisions: [], bounced: [] } })
+  }
+  const bounceText = bounced.map((b) => b.delta_note).join('\n')
+  if (!picked.length) {
+    return done(`No deft card is ready to render. Cards bounced back to their lanes:\n${bounceText}`,
+      { structuredContent: { decisions: [], bounced } })
+  }
   const text = picked.map((p, i) => queueLine(i + 1, p.view, p.r as never)).join('\n\n')
+    + (bounceText ? `\n\nBounced back to their lanes:\n${bounceText}` : '')
     + `\n\nDeal them as a hand with deal_deck, or draw one with show_look (its id). His press saves his answer; never answer for him.`
   return done(text, { structuredContent: { decisions: picked.map((p) => ({
     id: p.view.id, title: p.view.title, ask: p.view.ask, recommended: p.view.recommended, basicMove: p.view.basicMove,
     options: p.view.options.map((o) => o.v), stakes: p.r.stakes, defaultOnTimeout: p.r.defaultOnTimeout, link: lookUrl(p.view.id),
-  })) } })
+  })), bounced } })
 }
 
 /** The hand as words, for the model and for a client that draws no app. Pure, for the tests. */
@@ -253,7 +284,7 @@ export function deckText(cards: LookView[]): string {
 /** deal_deck: up to DECK_MAX open decisions as one hand of cards. Nothing here writes an answer. */
 export async function dealDeck(args: Record<string, unknown>): Promise<AppResult> {
   const n = Math.min(Math.max(Number(args.limit) || DECK_MAX, 1), DECK_MAX)
-  const picked = await openDecisions(n)
+  const { picked } = await openDecisions(n)
   if (!picked.length)
     return done('No decision is open on the Council Board right now. The hand is empty.', { structuredContent: { deck: [] }, _meta: { ui: { resourceUri: LOOK_CARD_URI } } })
   const deck = picked.map((p) => ({ ...p.view, link: lookUrl(p.view.id) }))
