@@ -97,7 +97,7 @@ export const CreateCustomBarArgsSchema = z.strictObject({
   title: NonBlank.max(160),
   description: NonBlank.max(20000),
   type: BarTypeSchema.default('insight'),
-  visibility: BarVisibilitySchema.default('public'),
+  visibility: BarVisibilitySchema.default('private'),
   reward: z.number().int().min(0).max(100).default(1),
   moveType: BarMoveTypeSchema.optional(),
   /** NPG-15: the ticket this move serves. With moveType, the BAR is refused before it is written when the move is out of order on the ticket's ledger. */
