@@ -16,7 +16,8 @@ vi.mock('@/lib/board/store', () => ({
   latestDoc: async (_b: string, c: string, id: string) => docs.get(`${c}/${id}`) ?? null,
 }))
 vi.mock('@/lib/board/mcp-reads', () => ({
-  listOpen: async () => ({ questions: [{ id: 'mr-numbers' }, { id: 'cd-dojo-doors-look-1' }] }),
+  listOpen: async () => ({ questions: [{ id: 'mr-numbers' }, { id: 'cd-dojo-doors-look-1' },
+    { id: 'ff-madi-card-look-1' }, { id: 'ff-madi-card-look-3' }] }),
   readAnswers: async (ids: string[]) => ids.map((id) => {
     const a = docs.get(`questions/${id}`)
     return a ? { id, state: 'answered', choice: a.choice, label: 'Yes, the doors work', steer: a.steer } : { id, state: 'open' }
@@ -40,19 +41,64 @@ vi.mock('@/lib/live/store', () => ({
 
 import { POST } from '@/app/api/mcp/route'
 import { lookView, answerBody, elicitModes, signState, readState, moveFromForm, routeMove } from '../view'
+import { DeftOptionSchema, ValueDeltaSchema, deftPreflight } from '../deft'
 
 const LOOK = {
-  kind: 'questions', look: true, list: 'calrunian-dojo', faces: ['architect', 'diplomat'],
+  kind: 'questions', look: true, list: 'calrunian-dojo', faces: ['architect', 'diplomat'], lane: 'freebuff',
   q: 'Do the four doors take you to the hall their plaque names?',
   why: 'A real browser walked each door.', why_you: 'You said to merge the stack.',
   lookTitle: 'The four new doors', still: '/board/stills/724db75a756ed448.jpg',
   href: 'https://bars-engine.vercel.app/board/look?t=x&i=724db75a756ed448.jpg',
   options: [
-    { v: 'A', label: 'Yes, the doors work (recommended)', c: 'The doors stand.' },
-    { v: 'B', label: 'Rename or re-aim a door', c: 'Say which door.' },
-    { v: 'C', label: 'Something else is off' },
+    { v: 'A', label: 'Yes, the doors work (recommended)', c: 'The doors stand.',
+      mutation: 'Merge the four-door stack so each door keeps its plaque hall.',
+      valueDelta: { direction: 'increase_satisfaction', emotion: 'relief', precedentAwardId: 'records/award-doors-001',
+        expectedEffect: 'Wendell walks each door once and finds the named hall.' } },
+    { v: 'B', label: 'Rename or re-aim a door', c: 'Say which door.',
+      mutation: 'Re-aim the named door to the hall its plaque names, leaving the other three.',
+      valueDelta: { direction: 'decrease_dissatisfaction', emotion: 'frustration',
+        expectedEffect: 'The mismatched plaque no longer sends a player to the wrong hall.' } },
+    { v: 'C', label: 'Something else is off',
+      mutation: 'Hold the merge and open one finding on the door that reads wrong.',
+      valueDelta: { direction: 'decrease_dissatisfaction', emotion: 'unease',
+        expectedEffect: 'The remaining door defect is named before the stack ships.' } },
   ],
   recommended: 'A',
+}
+
+// The old rubber-stamp card ff-madi-card-look-1: Approve vs. a blank Steer note, no real mutation or value delta.
+const RUBBER = {
+  kind: 'questions', look: true, lane: 'freebuff',
+  q: 'Madi release text card', lookTitle: "Madi's release and the $260 bills on one card",
+  still: 'https://bars-engine.vercel.app/board/stills/578a353d8ae1c96b.jpg',
+  options: [
+    { v: 'A', label: 'A. Card reads right (recommended)', c: 'Nothing moves.' },
+    { v: 'note', label: 'B. Steer it (note)', c: 'Your note changes the text or the amounts.' },
+  ],
+  recommended: 'A',
+}
+
+// The 4-option deft replacement: four named branches, each with exact mutation and value delta.
+const DEFT_CARD = {
+  ...RUBBER,
+  options: [
+    { v: 'A', label: 'Send the card as drafted', c: 'The draft goes out as shown.',
+      mutation: 'Mark the drafted release card ready and send it to Madi unchanged.',
+      valueDelta: { direction: 'increase_satisfaction', emotion: 'relief', precedentAwardId: 'records/award-release-001',
+        expectedEffect: 'Madi receives the release card with the bills shown.' } },
+    { v: 'B', label: 'Show only the phone bill', c: 'The U-Haul and overdraft lines drop off.',
+      mutation: 'Remove the U-Haul and overdraft lines from the card before sending.',
+      valueDelta: { direction: 'decrease_dissatisfaction', emotion: 'unease',
+        expectedEffect: 'The card no longer exposes lines Madi did not ask to see.' } },
+    { v: 'C', label: 'Put the bills on their own card', c: 'Release text and bills split.',
+      mutation: 'Split the release text and the $260 bills into two linked cards.',
+      valueDelta: { direction: 'increase_satisfaction', emotion: 'clarity',
+        expectedEffect: 'Wendell reads the release text apart from the money lines.' } },
+    { v: 'D', label: 'Hold the send for his rewrite', c: 'No release goes out.',
+      mutation: 'Keep the draft unsent and flag it for Wendell to rewrite the release text.',
+      valueDelta: { direction: 'decrease_dissatisfaction', emotion: 'control',
+        expectedEffect: 'No draft written by an agent reaches Madi before Wendell edits it.' } },
+  ],
 }
 
 const rpc = (method: string, params: Record<string, unknown> = {}) => POST({
@@ -105,25 +151,60 @@ describe('the look card (MCP Apps)', () => {
     })
     expect(r.structuredContent.options[0]).toEqual({ v: 'A', label: 'Yes, the doors work', detail: 'The doors stand.', recommended: true })
     expect(r.content[0].text).toContain('Picture: https://bars-engine.vercel.app/board/stills/')
-    // A question without a picture draws as a card by id (decision_queue relies on it); a non-question row is refused.
+    // A question with no inline artifact and no deft options bounces instead of drawing; a non-question row is refused.
     const plain = await result(await rpc('tools/call', { name: 'show_look', arguments: { id: 'mr-numbers' } }))
-    expect(plain.isError).toBe(false)
-    expect(plain.structuredContent).toMatchObject({ id: 'mr-numbers', still: '' })
+    expect(plain.isError).toBe(true)
+    expect(plain.structuredContent).toMatchObject({ bounced: true, id: 'mr-numbers' })
+    expect(plain.structuredContent.delta_note).toContain('artifact_inline')
     docs.set('rows/a-battle', { kind: 'battles' })
     const notQuestion = await result(await rpc('tools/call', { name: 'show_look', arguments: { id: 'a-battle' } }))
     expect(notQuestion.isError).toBe(true)
   })
 
-  it('decision_queue names the open decisions with what they unblock and the timeout default, and writes nothing', async () => {
+  it('show_look bounces a rubber-stamp card back to its lane with a delta_note naming the failed gates', async () => {
+    docs.set('rows/ff-madi-card-look-1', RUBBER)
+    const r = await result(await rpc('tools/call', { name: 'show_look', arguments: { id: 'ff-madi-card-look-1' } }))
+    expect(r.isError).toBe(true)
+    expect(r.structuredContent.bounced).toBe(true)
+    expect(r.structuredContent.lane).toBe('freebuff')
+    expect(r.structuredContent.delta_note).toContain('delta_note:')
+    expect(r.structuredContent.delta_note).toContain('ff-madi-card-look-1')
+    expect(r.structuredContent.delta_note).toContain('freebuff')
+    expect(r.structuredContent.failedGates).toEqual(expect.arrayContaining(['distinct_options', 'consequence_clarity', 'value_vector_check']))
+    expect(r.content[0].text).toContain('LOOK BOUNCED to lane freebuff')
+  })
+
+  it('show_look draws the 4-option deft replacement card', async () => {
+    docs.set('rows/ff-madi-card-look-3', DEFT_CARD)
+    const r = await result(await rpc('tools/call', { name: 'show_look', arguments: { id: 'ff-madi-card-look-3' } }))
+    expect(r.isError).toBe(false)
+    expect(r.structuredContent.options).toHaveLength(4)
+  })
+
+  it('decision_queue names only deft open decisions, bounces failing cards to their lanes, and writes nothing', async () => {
+    docs.set('rows/ff-madi-card-look-1', RUBBER)
     const r = await result(await rpc('tools/call', { name: 'decision_queue', arguments: {} }))
     expect(r.isError).toBe(false)
-    expect(r.structuredContent.decisions.map((d: { id: string }) => d.id)).toEqual(['mr-numbers', 'cd-dojo-doors-look-1'])
+    expect(r.structuredContent.decisions.map((d: { id: string }) => d.id)).toEqual(['cd-dojo-doors-look-1'])
+    expect(r.structuredContent.bounced.map((b: { id: string }) => b.id)).toEqual(['mr-numbers', 'ff-madi-card-look-1'])
+    expect(r.structuredContent.bounced.every((b: { delta_note: string }) => b.delta_note.startsWith('delta_note: '))).toBe(true)
     expect(r.content[0].text).toContain('If he does not answer')
     expect(r.content[0].text).toContain('show_look')
+    expect(r.content[0].text).not.toContain("Madi's release")
     expect(saves.rows).toHaveLength(0)
     docs.set('questions/mr-numbers', { choice: 'A' })
     const after = await result(await rpc('tools/call', { name: 'decision_queue', arguments: {} }))
     expect(after.structuredContent.decisions.map((d: { id: string }) => d.id)).toEqual(['cd-dojo-doors-look-1'])
+    expect(after.structuredContent.bounced.map((b: { id: string }) => b.id)).toEqual(['ff-madi-card-look-1'])
+  })
+
+  it('decision_queue renders the 4-option deft replacement and not the rubber stamp', async () => {
+    docs.set('rows/ff-madi-card-look-1', RUBBER)
+    docs.set('rows/ff-madi-card-look-3', DEFT_CARD)
+    const r = await result(await rpc('tools/call', { name: 'decision_queue', arguments: {} }))
+    expect(r.structuredContent.decisions.map((d: { id: string }) => d.id)).toEqual(['cd-dojo-doors-look-1', 'ff-madi-card-look-3'])
+    expect(r.structuredContent.bounced.map((b: { id: string }) => b.id)).toContain('ff-madi-card-look-1')
+    expect(r.content[0].text).toContain('ff-madi-card-look-3')
   })
 
   it('deal_deck deals the open decisions as one hand on the look card, each with its basic move, and writes nothing', async () => {
@@ -131,9 +212,10 @@ describe('the look card (MCP Apps)', () => {
     expect(r.isError).toBe(false)
     expect(r._meta).toEqual({ ui: { resourceUri: 'ui://council-board/look-card.html' } })
     const deck = r.structuredContent.deck as { id: string; basicMove: string; link: string }[]
-    expect(deck.map((c) => c.id)).toEqual(['mr-numbers', 'cd-dojo-doors-look-1'])
-    expect(deck[1].basicMove).toBe('showUp')
-    expect(deck[1].link).toContain('/board/look/cd-dojo-doors-look-1')
+    // mr-numbers has no inline artifact or deft options, so it is not dealt; the deft look is.
+    expect(deck.map((c) => c.id)).toEqual(['cd-dojo-doors-look-1'])
+    expect(deck[0].basicMove).toBe('showUp')
+    expect(deck[0].link).toContain('/board/look/cd-dojo-doors-look-1')
     expect(r.content[0].text).toContain('Show Up: The four new doors')
     expect(saves.rows).toHaveLength(0)
     docs.set('questions/mr-numbers', { choice: 'A' })
@@ -208,6 +290,62 @@ describe('the look card (MCP Apps)', () => {
   it('remove_live_file works as before for a client with no elicitation (the box agents)', async () => {
     await rpc('tools/call', { name: 'remove_live_file', arguments: { path: 'dojo/index.html' } })
     expect(live.removeLiveFile).toHaveBeenCalledWith('dojo/index.html')
+  })
+})
+
+describe('DeftOption pre-flight', () => {
+  it('Zod validates ValueDelta and DeftOption', () => {
+    const delta = { direction: 'increase_satisfaction', emotion: 'relief', precedentAwardId: 'records/award-doors-001',
+      expectedEffect: 'Wendell walks each door once.' }
+    expect(ValueDeltaSchema.safeParse(delta).success).toBe(true)
+    expect(ValueDeltaSchema.safeParse({ ...delta, direction: 'sideways' }).success).toBe(false)
+    expect(ValueDeltaSchema.safeParse({ ...delta, precedentAwardId: 'records/ticket-1' }).success).toBe(false)
+    expect(ValueDeltaSchema.safeParse({ ...delta, emotion: '' }).success).toBe(false)
+    expect(ValueDeltaSchema.safeParse({ ...delta, expectedEffect: '' }).success).toBe(false)
+    expect(ValueDeltaSchema.safeParse({ ...delta, direction: 'decrease_dissatisfaction' }).success).toBe(true)
+    const opt = { v: 'A', label: 'Merge the doors', mutation: 'Merge the four-door stack into main.', valueDelta: delta }
+    expect(DeftOptionSchema.safeParse(opt).success).toBe(true)
+    expect(DeftOptionSchema.safeParse({ ...opt, mutation: '' }).success).toBe(false)
+    expect(DeftOptionSchema.safeParse({ ...opt, valueDelta: undefined }).success).toBe(false)
+  })
+
+  it('rejects the old rubber-stamp card ff-madi-card-look-1 with a delta_note naming the failed gates', () => {
+    const pre = deftPreflight('ff-madi-card-look-1', RUBBER)
+    expect(pre.ok).toBe(false)
+    expect(pre.gates.artifact_inline).toBe(true)
+    expect(pre.gates.distinct_options).toBe(false)
+    expect(pre.gates.consequence_clarity).toBe(false)
+    expect(pre.gates.value_vector_check).toBe(false)
+    expect(pre.failures.map((f) => f.gate)).toEqual(['distinct_options', 'consequence_clarity', 'value_vector_check'])
+    expect(pre.delta_note).toContain('ff-madi-card-look-1')
+    expect(pre.delta_note).toContain('freebuff')
+    for (const gate of ['distinct_options', 'consequence_clarity', 'value_vector_check']) expect(pre.delta_note).toContain(gate)
+  })
+
+  it('rejects a card that describes the artifact in prose and shows nothing inline', () => {
+    const row = { ...DEFT_CARD, still: '', href: 'https://example.com/writeup', q: 'The draft card describes what the release says.' }
+    const pre = deftPreflight('prose-only-look-1', row)
+    expect(pre.ok).toBe(false)
+    expect(pre.failures.map((f) => f.gate)).toEqual(['artifact_inline'])
+    expect(pre.delta_note).toContain('artifact_inline')
+  })
+
+  it('rejects a mutation that says nothing waits on it or points at a closed ticket', () => {
+    for (const mutation of ['Nothing waits on it.', 'Close ticket-abcd as closed and merge the stack.']) {
+      const row = { ...DEFT_CARD, options: DEFT_CARD.options.map((o, i) => (i === 0 ? { ...o, mutation } : o)) }
+      const pre = deftPreflight('bad-mutation-look-1', row)
+      expect(pre.ok).toBe(false)
+      expect(pre.gates.consequence_clarity).toBe(false)
+      expect(pre.delta_note).toContain('consequence_clarity')
+    }
+  })
+
+  it('passes the 4-option deft replacement card', () => {
+    const pre = deftPreflight('ff-madi-card-look-3', DEFT_CARD)
+    expect(pre.ok).toBe(true)
+    expect(pre.delta_note).toBe('')
+    expect(pre.options).toHaveLength(4)
+    expect(pre.gates).toEqual({ artifact_inline: true, distinct_options: true, consequence_clarity: true, value_vector_check: true })
   })
 })
 
