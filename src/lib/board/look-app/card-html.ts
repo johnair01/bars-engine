@@ -1,16 +1,16 @@
 import { EXT_APPS_BUNDLE } from './ext-apps-bundle.generated'
+import { MOVES_PANEL_CSS, MOVES_PANEL_JS } from './moves-panel'
 
 /**
  * The look card's page (ui://council-board/look-card.html), drawn by Claude beside the chat.
  *
- * Mechanic: the board's own look card and its three seals, moved into Claude. dispatch-lever (Claude Takes It: one
- * press is the whole move), steer-helm (Steer: pick the way, add a note, Turn the helm) and compost-hatch (Compost:
- * why it stalled, what to keep, Drop it through), from six-faces-council canon/mechanics/. Spec: council-board-v2.md
+ * Its buttons are the shared panel (moves-panel.ts), a front set per kind of card read from card-moves.ts (Wendell's
+ * answer B on card-logic-seals-q-1, 2026-12-23, in place of the three seals of six-faces-council council-board-v2.md
  * section 1. Aesthetic contract (council/aesthetic-contract.md):
  *   4 the game's 5:7 dusk card, a rim in its face's colour, brass corners, a corner index with a wax seal;
  *     Put it down at top right is the one way back, and Escape does the same;
  *   5 Marcellus for titles, Atkinson Hyperlegible for reading, Caveat only for his own words;
- *   6 colours from tokens.css (--ui-bg, --ui-brass, the face trims); 7 n/a; 8 three wax seals, Claude Takes It large.
+ *   6 colours from tokens.css (--ui-bg, --ui-brass, the face trims); 7 n/a; 8 changed by card-logic-seals-q-1: a wax seal per move.
  * 1 to 3 (harbour, boats, ship cards) are n/a: the card is drawn alone in the chat, not in the harbour.
  *
  * deal_deck hands the same page a deck (structuredContent.deck): a hand of up to five cards face up, each badged with
@@ -66,29 +66,6 @@ h1.long{font-size:20px;line-height:1.26}
 .miss.whole span{display:block}
 .more,.open{all:unset;cursor:pointer;min-height:44px;display:inline-flex;align-items:center;font-size:15px;font-weight:700;color:var(--cap);text-decoration:underline;text-underline-offset:3px}
 .links{display:flex;gap:18px;flex-wrap:wrap}
-.moves{margin-top:22px;display:flex;flex-direction:column;gap:12px}
-.mv{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:56px 1fr;column-gap:14px;align-items:center;min-height:56px;padding:6px 8px 6px 0;border-radius:30px;color:var(--cap)}
-.mv i{justify-self:center;width:40px;height:40px;border-radius:50%;
-  background:radial-gradient(circle at 36% 30%,color-mix(in oklab,var(--fc) 55%,#fff) 0%,var(--fc) 32%,color-mix(in oklab,var(--fc) 60%,#000) 72%,color-mix(in oklab,var(--fc) 35%,#000) 100%);
-  box-shadow:0 2px 3px rgba(0,0,0,.5),inset 0 -3px 5px rgba(0,0,0,.35),0 0 0 2px color-mix(in oklab,var(--fc) 60%,#000),0 0 0 5px color-mix(in oklab,var(--fc) 45%,transparent),0 0 14px color-mix(in oklab,var(--fc) 50%,transparent)}
-.mv.big i{width:52px;height:52px}
-.mv span{display:block;font:700 16px/1.2 var(--ui-body)}
-.mv.big span{font:400 21px/1.15 var(--ui-display)}
-.mv small{display:block;margin-top:4px;font:400 14px/1.35 var(--ui-body);color:var(--cap2)}
-.mv[aria-expanded="true"] i,.mv:hover i,.mv:focus-visible i{box-shadow:0 2px 3px rgba(0,0,0,.5),inset 0 -3px 5px rgba(0,0,0,.35),0 0 0 3px var(--fc),0 0 0 7px color-mix(in oklab,var(--fc) 60%,transparent),0 0 22px var(--fc)}
-.mv:focus-visible,.tag:focus-visible,.go:focus-visible,.down:focus-visible,.more:focus-visible,.open:focus-visible,.pic button:focus-visible,.eli5:focus-visible{outline:3px solid #ffd76a;outline-offset:2px}
-.mv:disabled{cursor:progress;opacity:.6}
-.tray{display:flex;flex-direction:column;gap:10px;margin-top:18px;padding-top:14px;border-top:1px solid color-mix(in oklab,var(--fc) 45%,transparent);font-size:15px}
-.tray b{font:400 19px/1.2 var(--ui-display);font-weight:400}
-.tags{display:flex;flex-wrap:wrap;gap:8px}
-.tag{font:inherit;font-size:14px;min-height:44px;padding:6px 12px;border:1px solid color-mix(in oklab,var(--cap) 40%,transparent);border-radius:10px;background:rgba(255,236,210,.06);color:var(--cap);cursor:pointer;text-align:left}
-.tag small{display:block;margin-top:2px;font-size:13px;color:var(--cap2)}
-.tag[aria-pressed="true"]{background:var(--fc);border-color:var(--fc);color:#fff}
-.tag[aria-pressed="true"] small{color:#fff}
-textarea{width:100%;min-height:72px;font:400 22px/1.25 var(--ui-hand);border:1px solid color-mix(in oklab,var(--cap) 40%,transparent);border-radius:10px;padding:8px 10px;background:rgba(255,236,210,.06);color:var(--cap)}
-textarea::placeholder{font:400 15px/1.4 var(--ui-body);color:var(--cap2)}
-.go{align-self:flex-start;font:700 15px/1 var(--ui-body);min-height:44px;padding:0 18px;border:0;border-radius:22px;color:#fff;cursor:pointer;
-  background:radial-gradient(circle at 30% 20%,color-mix(in oklab,var(--fc) 80%,#000),color-mix(in oklab,var(--fc) 55%,#000));box-shadow:0 0 0 4px color-mix(in oklab,var(--fc) 40%,transparent)}
 .say{min-height:22px;margin:12px 0 0;font-size:15px;font-weight:700}
 .say.bad{color:#ffb38a}
 .eli5{all:unset;cursor:pointer;margin-top:auto;padding-top:14px;min-height:44px;display:inline-flex;align-items:center;align-self:flex-start;font-size:14px;color:var(--cap2);text-decoration:underline;text-underline-offset:3px}
@@ -141,7 +118,7 @@ const KEY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
 const DOWN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 9c3 5 11 5 14 0"/><path d="M12 14v6"/><path d="M8.5 17.5 12 21l3.5-3.5"/></svg>';
 const CHECK = '<svg viewBox="-20 -20 40 40" aria-hidden="true"><path d="M-9 1l6 6 12-13" fill="none" stroke="rgba(20,10,4,.6)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let look = null, open = '', pick = {choice: '', choices: [], note: '', stall: '', keep: []}, say = '', bad = false, busy = false, sent = null, whole = {pic: false, miss: false}, fresh = true;
+let look = null, panel = null, say = '', bad = false, sent = null, whole = {pic: false, miss: false}, fresh = true;
 let app = null;
 let deck = null, at = -1, done = {};
 const MOVE = {
@@ -153,32 +130,6 @@ const MOVE = {
 };
 const moveOf = m => MOVE[m] || MOVE.openUp;
 const moveBadge = (m, line) => { const x = moveOf(m); return '<span class="mvb">' + x[2] + x[0] + (line ? '<em>' + x[1] + '</em>' : '') + '</span>'; };
-
-function moves(v){
-  const rec = v.options.find(o => o.recommended) || v.options[0];
-  const others = v.options.filter(o => o !== rec && o.v !== v.compost);
-  const seal = (m, name, sub, big) => '<button type="button" class="mv' + (big ? ' big' : '') + '" data-move="' + m + '" aria-expanded="' + (open === m) + '"' + (busy ? ' disabled' : '') + '><i aria-hidden="true"></i><span>' + name + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span></button>';
-  let tray = '';
-  if (open === 'steer') {
-    const many = v.max > 1;
-    tray = '<div class="tray"><b>Steer: pick the way' + (many ? ' (up to ' + v.max + ')' : '') + '.</b>'
-      + (others.length ? '<div class="tags">' + others.map(o => '<button type="button" class="tag" data-opt="' + esc(o.v) + '" aria-pressed="' + (many ? pick.choices.includes(o.v) : pick.choice === o.v) + '">' + esc(o.label) + (o.detail ? '<small>' + esc(o.detail) + '</small>' : '') + '</button>').join('') + '</div>' : '')
-      + '<textarea data-note placeholder="Add a note in your words (optional)" aria-label="Your note">' + esc(pick.note) + '</textarea>'
-      + '<button type="button" class="go" data-go="steer"' + (busy ? ' disabled' : '') + '>Turn the helm</button></div>';
-  } else if (open === 'compost') {
-    tray = '<div class="tray"><b>Compost: nothing is deleted. Why did it stall?</b><div class="tags">'
-      + v.stalls.map(s => '<button type="button" class="tag" data-stall="' + s.v + '" aria-pressed="' + (pick.stall === s.v) + '">' + esc(s.label) + '</button>').join('') + '</div>'
-      + '<b>What is worth keeping?</b><div class="tags">'
-      + v.keep.map(k => '<button type="button" class="tag" data-keep="' + k.v + '" aria-pressed="' + pick.keep.includes(k.v) + '">' + esc(k.label) + '</button>').join('') + '</div>'
-      + '<textarea data-note placeholder="Add a note in your words (optional)" aria-label="Your note">' + esc(pick.note) + '</textarea>'
-      + '<button type="button" class="go" data-go="compost"' + (busy ? ' disabled' : '') + '>Drop it through</button></div>';
-  }
-  return '<div class="moves">'
-    + seal('claude_takes_it', 'Claude Takes It', rec ? rec.label : '', true)
-    + seal('steer', 'Steer', others.length ? 'Pick another way, or add a note' : 'Add a note in your words', false)
-    + seal('compost', 'Compost', 'Nothing is deleted', false)
-    + '</div>' + tray;
-}
 
 function sentBlock(line, note){
   return '<div class="sent" role="status"><i>' + CHECK + '</i><span>Sent. Claude has it.<small>' + esc(line) + '</small>'
@@ -213,11 +164,11 @@ function render(){
   let foot;
   if (sent) foot = sentBlock(sent.line, sent.note);
   else if (v.answered) foot = sentBlock('Answered' + (v.answered.label ? ': ' + v.answered.label : '') + '. Its card on the board is settled.', v.answered.steer && !/^Steer: |^Compost\./.test(v.answered.steer) ? v.answered.steer : '');
-  else foot = moves(v);
+  else foot = '<div data-moves></div>';
   root.innerHTML = '<article class="card' + (fresh ? ' turn' : '') + '" aria-label="Look card: ' + esc(v.title || v.ask) + '">'
     + '<span class="br tl"></span><span class="br tr"></span><span class="br bl"></span><span class="br bb"></span>'
     + '<span class="idx" aria-hidden="true">' + esc(v.faceName[0]) + '<i></i></span>'
-    + (open ? '<button type="button" class="down" data-down>' + DOWN + 'Put it down</button>' : deck ? '<button type="button" class="down" data-hand>' + DOWN + 'The hand</button>' : '')
+    + (deck ? '<button type="button" class="down" data-hand>' + DOWN + 'The hand</button>' : '')
     + (v.basicMove ? moveBadge(v.basicMove, true) : '')
     + '<p class="deck">' + esc(v.deck) + ', held by the ' + esc(v.faceName) + '</p>'
     + pic
@@ -231,56 +182,32 @@ function render(){
     + (!sent && !v.answered ? '<button type="button" class="eli5" data-eli5>This makes no sense, explain it like I’m 5</button>' : '')
     + '</article>';
   fresh = false;
+  // The panel keeps its own node, so opening the picture whole never clears a note he is writing.
+  const slot = root.querySelector('[data-moves]');
+  if (!slot) { panel = null; return; }
+  if (panel && panel.id === v.id) { slot.replaceWith(panel.el); return; }
+  panel = {id: v.id, el: slot, ui: window.cardMoves.mount(slot, v, a => press(v, a))};
 }
 
-async function press(move){
-  if (!look || busy) return;
-  const v = look, args = {id: v.id, move};
-  if (move === 'steer') {
-    if (!pick.choice && !pick.choices.length && !pick.note.trim()) { bad = true; say = 'Tap a way, or write a note, first.'; return render(); }
-    if (v.max > 1 && pick.choices.length) args.choices = pick.choices; else if (pick.choice) args.choice = pick.choice;
-    if (pick.note.trim()) args.note = pick.note.trim();
-  }
-  if (move === 'compost') {
-    if (!pick.stall) { bad = true; say = 'Tap why it stalled first.'; return render(); }
-    args.stall = pick.stall; args.keep = pick.keep; if (pick.note.trim()) args.note = pick.note.trim();
-  }
-  busy = true; bad = false; say = 'Saving…'; render();
-  try {
-    const r = await app.callServerTool({name: 'answer_look', arguments: args});
-    const t = (r && r.content || []).map(c => c.text || '').join(' ');
-    if (r && r.isError) { bad = true; say = t || 'That move did not save. Try again.'; }
-    else {
-      sent = {line: (r.structuredContent && r.structuredContent.line) || t, note: args.note || ''};
-      open = ''; say = ''; done[v.id] = sent.line;
-      try { await app.updateModelContext({content: [{type: 'text', text: sent.line}]}); } catch (e) {}
-    }
-  } catch (e) { bad = true; say = 'That move did not save (' + (e && e.message || 'no answer') + '). Try again.'; }
-  busy = false; render();
+async function press(v, input){
+  const r = await app.callServerTool({name: 'answer_look', arguments: Object.assign({id: v.id}, input)});
+  const t = (r && r.content || []).map(c => c.text || '').join(' ');
+  if (!r || r.isError) return {ok: false, line: t || 'Try again.'};
+  const line = (r.structuredContent && r.structuredContent.line) || t;
+  done[v.id] = line;
+  if (look === v) { sent = {line, note: ''}; say = ''; render(); }
+  try { await app.updateModelContext({content: [{type: 'text', text: line}]}); } catch (e) {}
+  return {ok: true, line};
 }
 
 root.addEventListener('click', async e => {
   const t = e.target.closest('button'); if (!t) return;
   const d = t.dataset;
   if (deck && d.pick !== undefined) { const i = Number(d.pick); return openCard(i); }
-  if (deck && d.hand !== undefined) { look = null; at = -1; open = ''; say = ''; mode('inline'); return render(); }
+  if (deck && d.hand !== undefined) { look = null; at = -1; say = ''; mode('inline'); return render(); }
   if (deck && d.next !== undefined) { const j = nextOpen(); if (j >= 0) return openCard(j); return; }
-  if (!look) return;
-  if (d.move === 'claude_takes_it') return press('claude_takes_it');
-  if (d.move) { open = open === d.move ? '' : d.move; bad = false; say = ''; }
-  else if (d.down !== undefined) { open = ''; say = ''; }
-  else if (d.go) return press(d.go);
-  else if (d.opt) {
-    if (look.max > 1) { const i = pick.choices.indexOf(d.opt); if (i >= 0) pick.choices.splice(i, 1); else if (pick.choices.length < look.max) pick.choices.push(d.opt); }
-    else pick.choice = pick.choice === d.opt ? '' : d.opt;
-  }
-  else if (d.stall) pick.stall = d.stall;
-  else if (d.keep) {
-    const k = pick.keep, i = k.indexOf(d.keep);
-    if (d.keep === 'nothing') pick.keep = i < 0 ? ['nothing'] : [];
-    else { pick.keep = k.filter(x => x !== 'nothing'); if (i < 0) pick.keep.push(d.keep); else pick.keep = pick.keep.filter(x => x !== d.keep); }
-  }
-  else if (d.whole) whole[d.whole] = !whole[d.whole];
+  if (!look || t.closest('.cm')) return;
+  if (d.whole) whole[d.whole] = !whole[d.whole];
   else if (d.open !== undefined) { try { await app.openLink({url: look.href}); } catch (e) { bad = true; say = 'Claude did not open the link. It is ' + look.href; } }
   else if (d.eli5 !== undefined) {
     try { await app.sendMessage({role: 'user', content: [{type: 'text', text: 'The look "' + (look.title || look.id) + '" (' + look.id + ') makes no sense to me. Explain it like I’m 5, then show me the card again.'}]}); say = 'Asked Claude to explain it plainly.'; bad = false; }
@@ -288,8 +215,7 @@ root.addEventListener('click', async e => {
   }
   render();
 });
-root.addEventListener('input', e => { if (e.target.matches('textarea[data-note]')) pick.note = e.target.value; });
-document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (open) { open = ''; say = ''; render(); } else if (deck && look) { look = null; at = -1; say = ''; render(); } });
+document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (panel && panel.ui.close()) return; if (deck && look) { look = null; at = -1; say = ''; render(); } });
 
 let modes = [];
 function mode(m){ if (!app || !modes.includes(m)) return; try { app.requestDisplayMode({mode: m}).catch(() => {}); } catch (e) {} }
@@ -297,7 +223,7 @@ function mode(m){ if (!app || !modes.includes(m)) return; try { app.requestDispl
 function openCard(i){
   const v = deck && deck[i]; if (!v) return;
   mode('fullscreen');
-  at = i; look = v; open = ''; say = ''; bad = false; fresh = true; pick = {choice: '', choices: [], note: '', stall: '', keep: []};
+  at = i; look = v; panel = null; say = ''; bad = false; fresh = true;
   sent = done[v.id] ? {line: done[v.id], note: ''} : null;
   render();
   try { const h = root.querySelector('article'); if (h) h.focus && h.scrollIntoView({block: 'start'}); } catch (e) {}
@@ -310,7 +236,7 @@ function take(sc){
   }
   if (!sc || typeof sc !== 'object' || !sc.id || !Array.isArray(sc.options)) return false;
   deck = null;
-  look = sc; open = ''; sent = null; say = ''; bad = false; fresh = true; pick = {choice: '', choices: [], note: '', stall: '', keep: []};
+  look = sc; panel = null; sent = null; say = ''; bad = false; fresh = true;
   render(); return true;
 }
 
@@ -324,7 +250,7 @@ app.onhostcontextchanged = c => { try { if (c && Array.isArray(c.availableDispla
 app.connect().then(() => { try { const c = app.getHostContext && app.getHostContext(); if (c && Array.isArray(c.availableDisplayModes)) modes = c.availableDisplayModes; } catch (e) {} }).catch(e => { say = 'The card could not reach Claude (' + (e && e.message || 'no answer') + ').'; render(); });
 // A preview outside Claude: ?demo=<json> draws a card with no host, so a look can be checked in a plain browser.
 try { const q = new URLSearchParams(location.search).get('demo'); if (q) take(JSON.parse(q)); } catch (e) {}
-window.__lookCard = {take, state: () => ({look, open, pick, sent, say, deck, at, done})};
+window.__lookCard = {take, state: () => ({look, sent, say, deck, at, done})};
 })();
 `
 
@@ -337,7 +263,7 @@ export function lookCardHtml(): string {
     + '<title>Look card</title>'
     + '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
     + '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Caveat:wght@500&family=Marcellus&display=swap">'
-    + `<style>${STYLE}</style></head><body><main id="table"></main>`
-    + `<script>${EXT_APPS_BUNDLE}</script><script>${SCRIPT}</script></body></html>`
+    + `<style>${STYLE}${MOVES_PANEL_CSS}</style></head><body><main id="table"></main>`
+    + `<script>${EXT_APPS_BUNDLE}</script><script>${MOVES_PANEL_JS}</script><script>${SCRIPT}</script></body></html>`
   return cached
 }

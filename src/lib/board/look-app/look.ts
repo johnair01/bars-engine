@@ -5,10 +5,12 @@ import { applyWrite, validateSave } from '@/lib/board/save'
 import { listOpen, readAnswers } from '@/lib/board/mcp-reads'
 import { ticketFromSave } from '@/lib/work/from-save'
 import { wakePickupAfter } from '@/lib/work/wake'
+import { LANES } from '@/lib/work/lanes'
 import { readyDraftsAfterSave } from '@/lib/board/ready-drafts'
 import type { AnswerDoc, RowDoc } from '@/lib/work/ticket'
 import { lookCardHtml } from './card-html'
 import { lookUrl } from './link'
+import { CARD_MOVES, EXITS, UNMATCHED } from './card-moves'
 import {
   BOARD_ORIGIN, LOOK_CARD_URI, answerBody, answerForm, elicitModes, inputResponses, lookView, moveFromForm, readState,
   rowIsLook, savedLine, signState, BASIC_MOVE_NAME, type Answered, type LookRow, type LookView, type MoveInput,
@@ -47,7 +49,7 @@ export const LOOK_RESOURCE = {
   uri: LOOK_CARD_URI,
   name: 'look-card',
   title: 'Look card',
-  description: 'An open look from the Council Board as the game\'s 5:7 card: the picture, the ask, and three wax seals.',
+  description: 'An open look from the Council Board as the game\'s 5:7 card: the picture, the ask, and the buttons for its kind.',
   mimeType: 'text/html;profile=mcp-app',
   _meta: LOOK_CARD_META,
 }
@@ -66,8 +68,8 @@ export const LOOK_TOOLS = [
   {
     name: 'show_look',
     title: 'Show him a look',
-    description: 'Draw one look from the Council Board beside the chat as its card: the picture, the ask, and the three '
-      + 'moves (Claude Takes It, Steer, Compost). When Wendell presses a seal, the card saves his answer to the store '
+    description: 'Draw one look from the Council Board beside the chat as its card: the picture, the ask, and the '
+      + 'buttons for its kind (judge, decide, tell or do). When Wendell presses a seal, the card saves his answer to the store '
       + 'itself; do not answer for him. With no id it draws the newest open look. In a client that draws no apps, the '
       + 'text names the look, its options and its picture link.',
     inputSchema: { type: 'object', properties: { id: LOOK_ID } },
@@ -88,7 +90,7 @@ export const LOOK_TOOLS = [
     title: 'Deal him the deck',
     description: 'Deal the open decisions from the Council Board beside the chat as a hand of cards (up to 5, most '
       + 'stakes first): each card shows its picture, the basic move it is worked in (Wake Up, Open Up, Clean Up, Grow '
-      + 'Up or Show Up), and opens to the three moves. When Wendell presses a seal, the card saves his answer itself; '
+      + 'Up or Show Up), and opens to the buttons for its kind. When Wendell presses a seal, the card saves his answer itself; '
       + 'do not answer for him. In a client that draws no apps, the text lists the cards and their links.',
     inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: DECK_MAX } } },
     annotations: { readOnlyHint: true },
@@ -103,11 +105,13 @@ export const LOOK_TOOLS = [
       type: 'object',
       properties: {
         id: { type: 'string' },
-        move: { type: 'string', enum: ['claude_takes_it', 'steer', 'compost'] },
+        move: { type: 'string', enum: ['claude_takes_it', 'steer', ...CARD_MOVES.map((m) => m.id), ...EXITS.map((m) => m.id), UNMATCHED] },
         choice: { type: 'string' },
         choices: { type: 'array', items: { type: 'string' } },
         note: { type: 'string', maxLength: 2000 },
         stall: { type: 'string' },
+        lane: { type: 'string', enum: LANES },
+        campaign: { type: 'string', maxLength: 80 },
         keep: { type: 'array', items: { type: 'string' } },
       },
       required: ['id', 'move'],
@@ -144,7 +148,7 @@ async function findLook(rawId: unknown): Promise<{ id: string; row: LookRow } | 
 
 async function answeredOf(id: string): Promise<Answered | null> {
   const [a] = await readAnswers([id])
-  return a?.state === 'answered' ? { choice: a.choice, label: a.label, steer: a.steer, savedAt: a.savedAt } : null
+  return a?.state === 'answered' ? { choice: a.choice, label: a.label, steer: a.steer, savedAt: a.savedAt, deferred: a.deferred } : null
 }
 
 /** The look as a view, by id (the look's own page reads it). */
@@ -169,7 +173,8 @@ function lookText(v: LookView): string {
 
 /** Save his answer as the board's POST /api/board/saves does: one document, then the ticket, the wake and the drafts. */
 async function saveAnswer(view: LookView, body: Record<string, unknown>): Promise<AppResult> {
-  if (await latestDoc('council', 'questions', view.id))
+  const before = await latestDoc('council', 'questions', view.id) as (AnswerDoc & { deferred?: boolean }) | null
+  if (before && !(before.deferred && !before.choice && !before.steer)) // a parked card still takes its answer
     return refuse(`${view.id} is already answered, so this move was not saved. The board keeps his first answer.`)
   const v = validateSave({ board: 'council', collection: 'questions', docId: view.id, mode: 'set', data: body })
   if (!v.ok) return refuse(`${view.id}: the store refused the answer (${v.errors.join('; ')})`)
@@ -221,7 +226,7 @@ async function openDecisions(n: number): Promise<Picked[]> {
     const row = await latestDoc('council', 'rows', q.id) as LookRow | null
     if (!row || row.kind !== 'questions') continue
     const view = lookView(q.id, row, await answeredOf(q.id))
-    if (view.answered || !view.options.length) continue
+    if (view.answered || view.parked || !view.options.length) continue
     picked.push({ view, r: q as Picked['r'] })
   }
   return picked

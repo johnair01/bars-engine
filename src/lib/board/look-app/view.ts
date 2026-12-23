@@ -1,6 +1,6 @@
 /**
  * The look card that Claude draws beside the chat (MCP Apps), as plain data: what the card shows and what each of its
- * three moves saves. No database here, so the tests read it directly.
+ * buttons saves. No database here, so the tests read it directly.
  *
  * The card is the Council Board's own look card moved into Claude (six-faces-council docs/specs/council-board-v2.md
  * section 1; council/aesthetic-contract.md rules 4, 5, 6 and 8). Each move saves `questions/<id>` the way the board's
@@ -9,8 +9,16 @@
  *   Claude Takes It: the recommended option, no note (dispatch-lever).
  *   Steer: another option and/or his note (steer-helm).
  *   Compost: why it stalled, what to keep, his note (compost-hatch).
+ *
+ * Since his answer B on card-logic-seals-q-1 (2026-12-23) a card's buttons come from the move list in card-moves.ts, a
+ * front set per kind of card. The first two of the three seals above are what the chat form (ask_look) still sends.
  */
 import { createHmac, timingSafeEqual } from 'node:crypto'
+import { isLane } from '@/lib/work/lanes'
+import {
+  BASIC_MOVES, EXITS, LANE_CHOICES, UNMATCHED, cardKindOf, cardMove, cleanCampaign, movesFor, type BasicMove, type CardKind, type CardMove,
+} from './card-moves'
+export { BASIC_MOVES, type BasicMove } from './card-moves'
 
 export const LOOK_CARD_URI = 'ui://council-board/look-card.html'
 export const BOARD_ORIGIN = 'https://bars-engine.vercel.app'
@@ -35,7 +43,7 @@ export type Move = (typeof MOVES)[number]
 
 type Opt = { v?: unknown; label?: unknown; c?: unknown; then?: unknown }
 export type LookRow = Record<string, unknown>
-export interface Answered { choice?: string; label?: string; steer?: string; savedAt?: string }
+export interface Answered { choice?: string; label?: string; steer?: string; savedAt?: string; deferred?: boolean }
 
 export interface LookOption { v: string; label: string; detail: string; recommended: boolean }
 export interface LookView {
@@ -59,6 +67,16 @@ export interface LookView {
   answered: Answered | null
   /** The basic move this decision is worked in (Wendell, 2026-12-19: "Every decision should itself route to one of the basic moves"). */
   basicMove: BasicMove
+  /** What the card asks of him, which picks its front buttons (card-moves.ts). */
+  cardKind: CardKind
+  front: CardMove[]
+  more: CardMove[]
+  exits: CardMove[]
+  lanes: { v: string; label: string }[]
+  /** The campaign the row names, which fills the campaign slot. '' when it names none. */
+  campaign: string
+  /** True when he pressed Not now: the card is parked, and can still be answered. */
+  parked: boolean
 }
 
 const s = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
@@ -79,8 +97,6 @@ export function wholeUrl(u: unknown): string {
 }
 
 /** The five basic moves of the game loop, in order, with the words a card shows. */
-export const BASIC_MOVES = ['wakeUp', 'openUp', 'cleanUp', 'growUp', 'showUp'] as const
-export type BasicMove = (typeof BASIC_MOVES)[number]
 export const BASIC_MOVE_NAME: Record<BasicMove, string> = {
   wakeUp: 'Wake Up', openUp: 'Open Up', cleanUp: 'Clean Up', growUp: 'Grow Up', showUp: 'Show Up',
 }
@@ -120,6 +136,7 @@ export function lookView(id: string, row: LookRow, answered: Answered | null): L
   const faces = Array.isArray(row.faces) ? row.faces.map(s) : [s(row.faces)]
   const face = faces.find((f) => FACE_TRIM[f]) || 'sage'
   const max = Number(row.max)
+  const cardKind = cardKindOf(row.cardKind, rowIsLook(id, row))
   return {
     id,
     title: s(row.lookTitle) || s(row.title),
@@ -140,13 +157,19 @@ export function lookView(id: string, row: LookRow, answered: Answered | null): L
     max: Number.isInteger(max) && max > 1 ? max : 1,
     stalls: STALLS.map(([v, label]) => ({ v, label })),
     keep: KEEP.map(([v, label]) => ({ v, label })),
-    answered,
+    answered: answered?.deferred && !answered.choice && !answered.steer ? null : answered,
     basicMove: routeMove(id, row),
+    cardKind,
+    ...movesFor(cardKind),
+    exits: [...EXITS],
+    lanes: LANE_CHOICES,
+    campaign: cleanCampaign(row.campaign),
+    parked: !!answered?.deferred && !answered.choice && !answered.steer,
   }
 }
 
 /** What a seal press sends. `choice` is an option's v; `keep` holds KEEP values. */
-export interface MoveInput { move?: unknown; choice?: unknown; choices?: unknown; note?: unknown; stall?: unknown; keep?: unknown }
+export interface MoveInput { move?: unknown; choice?: unknown; choices?: unknown; note?: unknown; stall?: unknown; keep?: unknown; lane?: unknown; campaign?: unknown }
 
 /**
  * The `questions/<id>` document one move saves, or the sentence that refuses it. The shapes match the board's
@@ -156,7 +179,8 @@ export interface MoveInput { move?: unknown; choice?: unknown; choices?: unknown
 export function answerBody(view: LookView, input: MoveInput, via: string, now = new Date()):
   { body: Record<string, unknown> } | { error: string } {
   const move = s(input.move) as Move
-  if (!MOVES.includes(move)) return { error: 'move is claude_takes_it, steer or compost' }
+  if (move !== 'compost' && (cardMove(move) || (move as string) === UNMATCHED)) return moveBody(view, move, input, via, now)
+  if (!MOVES.includes(move)) return { error: 'move is one from the card move list, or claude_takes_it, steer or compost' }
   const note = s(input.note).slice(0, 2000)
   const known = new Set(view.options.map((o) => o.v))
   const labelOf = (v: string) => view.options.find((o) => o.v === v)?.label ?? v
@@ -181,7 +205,28 @@ export function answerBody(view: LookView, input: MoveInput, via: string, now = 
     .map((v) => KEEP.find(([k]) => k === v)?.[1]).filter((v): v is string => !!v)
   const steer = `Compost. Stalled: ${stall[1]}.` + (keep.length ? ` Keep: ${keep.join(', ').toLowerCase()}.` : '')
     + (note ? ` Note: ${note}` : '')
-  return { body: { choice: view.compost, steer, ...base } }
+  return { body: { choice: view.compost, steer, cardMove: 'compost', ...(note ? { note } : {}), ...base } }
+}
+
+/** The document a button from the move list saves. MOVES_PANEL_JS `body` writes the same one for the phone page. */
+function moveBody(view: LookView, id: string, input: MoveInput, via: string, now: Date): { body: Record<string, unknown> } | { error: string } {
+  const move = cardMove(id)
+  const note = s(input.note).slice(0, 2000)
+  const lane = s(input.lane)
+  if (lane && !isLane(lane)) return { error: `${lane} is not a lane` }
+  if ((!move || move.needsNote) && !note) return { error: `${move?.label ?? 'A note'} needs a few words from him` }
+  const campaign = cleanCampaign(input.campaign)
+  const base = { savedAt: now.toISOString(), via }
+  const kept = { cardMove: id, ...(note ? { note } : {}) }
+  if (id === 'not-now') return { body: { choice: '', steer: '', ...kept, deferred: true, ...base } }
+  const many = Array.isArray(input.choices) ? input.choices.map(s).filter(Boolean).slice(0, view.max) : []
+  const choice = move?.takesWay ? s(input.choice) || many[0] || '' : ''
+  for (const c of move?.takesWay ? [choice, ...many].filter(Boolean) : [])
+    if (!view.options.some((o) => o.v === c)) return { error: `${c} is not one of this look's options` }
+  if (move?.takesWay && view.options.length && !choice) return { error: `${move.label} needs one of the card's answers picked` }
+  const steer = !move ? note : note ? `${move.label}: ${note}` : move.takesWay && choice ? '' : `${move.label}.`
+  return { body: { choice, steer, ...kept, ...(move?.takesWay && many.length ? { choices: many } : {}),
+    ...(lane ? { lane } : {}), ...(campaign ? { campaign } : {}), ...base } }
 }
 
 /** The line a tool answers once a move saved, in plain words. */
@@ -190,6 +235,12 @@ export function savedLine(view: LookView, body: Record<string, unknown>): string
   const label = view.options.find((o) => o.v === choice)?.label ?? ''
   const steer = s(body.steer)
   if (steer.startsWith('Compost.')) return `Wendell composted ${view.id}. ${steer}`
+  if (body.deferred === true) return `Wendell parked ${view.id} for now${s(body.note) ? `: "${s(body.note)}"` : ''}. It stays on the board.`
+  const lane = view.lanes.find((l) => l.v === body.lane)?.label
+  const sentTo = [lane && `to ${lane}`, s(body.campaign) && `in the campaign ${s(body.campaign)}`].filter(Boolean).join(', ')
+  const pressed = cardMove(body.cardMove)
+  if (pressed) return `Wendell pressed "${pressed.label}" on ${view.id}${label ? `, answering: ${label}` : ''}`
+    + `${s(body.note) ? `, with the note: "${s(body.note)}"` : ''}${sentTo ? `, sent ${sentTo}` : ''}.`
   return `Wendell answered: ${label || 'Steer only'}${steer ? `, with the note: "${steer}"` : ''}.`
 }
 

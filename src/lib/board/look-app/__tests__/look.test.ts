@@ -90,7 +90,7 @@ describe('the look card (MCP Apps)', () => {
     expect(page.mimeType).toBe('text/html;profile=mcp-app')
     expect(page._meta.ui.csp.resourceDomains).toEqual(['https://bars-engine.vercel.app', 'https://fonts.googleapis.com', 'https://fonts.gstatic.com'])
     expect(page.text).toContain('window.McpExtApps=')
-    expect(page.text).toContain('Claude Takes It')
+    expect(page.text).toContain('Yes, with this change')
     expect(page.text.match(/<\/script>/g)).toHaveLength(2)
     const missing = await (await rpc('resources/read', { uri: 'ui://elsewhere' })).json()
     expect(missing.error.code).toBe(-32602)
@@ -236,7 +236,7 @@ describe('the look card as data', () => {
   it('Compost names why it stalled and what to keep, as the board writes it', () => {
     expect(answerBody(v, { move: 'compost' }, 'x', now)).toHaveProperty('error')
     expect(answerBody(v, { move: 'compost', stall: 'too_big', keep: ['idea', 'look'], note: 'later' }, 'x', now)).toEqual({ body: {
-      choice: '', steer: 'Compost. Stalled: Too big for one card. Keep: the idea, the look. Note: later', savedAt: now.toISOString(), via: 'x',
+      choice: '', steer: 'Compost. Stalled: Too big for one card. Keep: the idea, the look. Note: later', cardMove: 'compost', note: 'later', savedAt: now.toISOString(), via: 'x',
     } })
   })
 
@@ -272,10 +272,10 @@ describe('look deep link', () => {
     expect(validLookId('cd-look-1')).toBe(true)
     expect(validLookId('../x')).toBe(false)
   })
-  it('draws the page with the three moves, or only the answer when answered', () => {
+  it('draws the page with the buttons of its kind, or only the answer when answered', () => {
     const open = lookPageHtml(makeView('x-look-1', row, null))
-    expect(open).toContain('Claude Takes It'); expect(open).toContain('Turn the helm'); expect(open).toContain('Drop it through')
+    expect(open).toContain('id="moves"'); expect(open).toContain('"cardKind":"judge"'); expect(open).toContain('Yes, with this change')
     const answered = lookPageHtml(makeView('x-look-1', row, { choice: 'a', label: 'Yes' }))
-    expect(answered).toContain('Already answered'); expect(answered).not.toContain('Turn the helm')
+    expect(answered).toContain('Already answered'); expect(answered).not.toContain('id="moves"')
   })
 })
