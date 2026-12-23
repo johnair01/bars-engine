@@ -280,6 +280,7 @@ terms:
   conflicts:
   - {where: records/recursive-quest-ledger-001-contract, says: 'every milestone is also a quest (2026-12-12), which his 2026-12-22 answer replaces'}
   - {where: .specify/specs/campaign-lifecycle/spec.md, says: 'decompose the vision into milestone steps, without saying how'}
+  - {where: BARs cmy0dusmd0od79o9907k7vsy1 and cmy0dusz40odc9o997m3hryjo, says: 'ThresholdQuest names an amount and its target a quest; read against his 2026-12-22 ruling it is a milestone with a metric (reading by Claude, not ruled)'}
   needs: Nothing from Wendell on the question itself, which he accepted on 2026-12-22. How a truth is asked is under truth, and what a mature milestone carries is under milestone maturity.
 - id: strike
   term: strike
