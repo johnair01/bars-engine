@@ -620,7 +620,8 @@ function seenPicture(bytes: Uint8Array, type: string, sha?: string): ToolResult 
   const link = sha ? ` https://bars-engine.vercel.app/board/stills/sha/${sha}.${ext}` : ''
   return {
     content: [pictureContent(bytes, type), text(`Picture receipt: sha256 ${hash}, ${bytes.length} bytes, ${type}.${link} `
-      + 'The pixels are in this result\'s image block. If you see no image, your client dropped it: you have not seen the picture.')],
+      + 'The pixels are in this result\'s image block. If you see no image, your client dropped it: you have not seen the picture.'
+      + (sha ? ` To open it from Drive, call foundry_file_export_drive with still ${sha}.` : ''))],
     isError: false,
   }
 }
