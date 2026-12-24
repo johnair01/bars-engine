@@ -162,7 +162,9 @@ async function cardFaults(db: PrismaClient, cards: string[]): Promise<Fault[]> {
   const state = new Map((waiting.length ? await db.workTicket.findMany({ where: { id: { in: waiting } }, select: { id: true, state: true } }) : []).map(t => [t.id, t.state]))
   return nodes.flatMap((node): Fault[] => {
     const near = edges.filter(e => e.fromNode === node || e.toNode === node)
-    const others = near.map(e => (e.fromNode === node ? e.toNode : e.fromNode))
+    // A record that merely cites a card (a move log, a pass) does not say what the card is for.
+    const others = near.filter(e => e.fromNode === node || !(e.kind === 'cites' && e.fromNode.startsWith('record:')))
+      .map(e => (e.fromNode === node ? e.toNode : e.fromNode))
     const out: Fault[] = []
     if (!others.some(n => /^(ticket|goal|record|bar):/.test(n)))
       out.push({ kind: 'card-without-link', node, detail: others.some(n => n.startsWith('row:')) ? 'it links only to other cards' : 'it links to nothing', repairable: false })

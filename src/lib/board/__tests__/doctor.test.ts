@@ -50,6 +50,7 @@ describe('graph_doctor', () => {
     const edges = [
       { fromNode: 'row:asks-done', toNode: 'ticket:d1', kind: 'blocks' }, { fromNode: 'row:asks-open', toNode: 'ticket:h1', kind: 'blocks' },
       { fromNode: 'row:chain', toNode: 'row:older', kind: 'supersedes' },
+      { fromNode: 'record:move-log', toNode: 'row:alone', kind: 'cites' },
     ]
     const cardDb = { ...(db as object), boardEdge: { findMany: async ({ where }: { where: { kind?: string } }) => (where.kind ? [] : edges) } } as never
     const r = await diagnose(cardDb, { cards: ['asks-done', 'asks-open', 'chain', 'alone'] })
