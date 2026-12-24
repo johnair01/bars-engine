@@ -65,7 +65,7 @@ export const TOOL_TABLE: Readonly<Record<string, ToolCategory>> = {
   oracle_route: 'read',
 
   // Board management tools: open.
-  amend_ticket: 'board-management', answer_look: 'board-management', answer_row: 'board-management',
+  amend_ticket: 'board-management', answer_look: 'board-management', answer_row: 'board-management', fold_look: 'board-management',
   ask_look: 'board-management', award_vibeulon: 'board-management', chatgpt_checkpoint: 'board-management',
   chatgpt_claim: 'board-management', chatgpt_complete: 'board-management', chatgpt_release: 'board-management',
   chatgpt_renew: 'board-management', claude_context: 'board-management', claude_team_checkpoint: 'board-management',

@@ -695,15 +695,12 @@ export const TOOLS = [
   {
     name: 'graph_neighbors',
     title: 'What a node links to',
-    description: 'Answer the live links of one node: what it names (out) and what names it (in). A node is typed: '
-      + '`row:<id>` (a bare id reads as a row), `ticket:<id>`, `goal:<id>` (its id or stable key; both answer the same links), `record:<id>`, `vibeulon:<id>`, '
+    description: 'The live links of one node: what it names (out) and what names it (in). Nodes: '
+      + '`row:<id>` (a bare id is a row), `ticket:<id>`, `goal:<id>` (id or stable key), `record:<id>`, `vibeulon:<id>`, '
       + '`person:<player id>`, `pr:owner/repo#n`. Kinds: blocks, serves, supersedes, answers, built_by, parent, posted_in, '
-      + 'cites, inherits (record to the record it inherits), minted_by (vibeulon to the BAR that minted it), bought '
-      + '(vibeulon to the work it bought) and held_by (vibeulon to the person who holds it; `person:<id>` direction in '
-      + 'lists what that person holds). Rows make '
-      + 'links from their `parent`, `blocks`, `supersedes`, `goal`, `pr`, `pass` and `links: [{to, kind}]` fields when '
-      + 'posted. A `record:` node also answers `charge`: whether it counts as a BAR, the charge in its provenance and its '
-      + 'vibeulons.',
+      + 'cites, inherits (record to record), minted_by (vibeulon to BAR), bought (vibeulon to work), held_by '
+      + '(vibeulon to person). Rows link from `parent`, `blocks`, `supersedes`, `goal`, `pr`, `pass` and '
+      + '`links: [{to, kind}]`. A `record:` node also answers `charge`: whether it counts as a BAR, its charge and vibeulons.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -814,12 +811,9 @@ export const TOOLS = [
   {
     name: 'log_move',
     title: 'Log the result of a basic move against a ticket',
-    description: 'A Claude thread logs one basic move (wakeUp, openUp, cleanUp, growUp, showUp) and what it found or did, '
-      + 'against the ticket it served. Writes a record on the council board that cites the ticket, held by the agent, and '
-      + 'reads it back. A vibeulon is a real player\'s felt shift and only the board owner\'s own sign-in writes one, so a '
-      + 'shift the thread wants awarded goes in `pendingAward` (the fields award_vibeulon takes); the owner awards it by '
-      + 'calling award_vibeulon on the returned record. Dry by default. The same move, ticket and result on the same day is the same record. '
-      + '(Wendell, 2026-12-18.)',
+    description: 'Log one basic move (wakeUp, openUp, cleanUp, growUp, showUp) against its ticket, as a board record that cites it. '
+      + 'Only the board owner\'s sign-in writes a felt vibeulon: put a shift in `pendingAward` for them to award with '
+      + 'award_vibeulon. Dry by default. The same move, ticket and result on one day is the same record.',
     inputSchema: {
       type: 'object',
       properties: {
