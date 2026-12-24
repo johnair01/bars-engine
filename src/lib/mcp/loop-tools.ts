@@ -129,7 +129,7 @@ export const LOOP_TOOLS = [
   {
     name: 'work_release',
     title: 'Release the claim and free the slot',
-    description: 'Give the claimed ticket back to its lane and free the slot. The fence must hold. A ticket released after repeated claims rests held. A repeat returns the first receipt.',
+    description: 'Give the claimed ticket back to its lane and free its lane slot. The fence must hold. A ticket released after repeated claims rests held. A repeat returns the first receipt.',
     inputSchema: {
       type: 'object',
       properties: {
