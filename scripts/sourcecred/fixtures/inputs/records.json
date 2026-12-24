@@ -1,0 +1,63 @@
+{
+ "campaign-owner-qualification": {
+  "body": "{\"inherits\": [\"campaign-parent-bar\"], \"source\": \"owner\", \"campaign\": \"campaign-campaign\", \"ownerRuling\": \"Ship it.\"}",
+  "kind": "bar",
+  "status": "active",
+  "title": "Owner qualification PASS on the campaign BAR",
+  "visibility": "campaign"
+ },
+ "campaign-parent-bar": {
+  "body": "{\"viewerSha\": \"b3bceb54f8aafbb75cb9cc00735cf8f11649eaddbf88ec48568a619022072a4b\"}",
+  "kind": "bar",
+  "status": "active",
+  "title": "A campaign BAR the qualification inherits",
+  "visibility": "campaign"
+ },
+ "none-owner-qualification": {
+  "body": "{\"inherits\": [\"none-parent-bar\"], \"source\": \"owner\", \"campaign\": \"none-campaign\", \"ownerRuling\": \"Ship it.\"}",
+  "kind": "bar",
+  "status": "active",
+  "title": "Owner qualification PASS on the none BAR"
+ },
+ "none-parent-bar": {
+  "body": "{\"viewerSha\": \"7829b54125f6a7cf5c4f6b9e68b5040e2aa56d2f4b7b1aaabd964911c2c6111c\"}",
+  "kind": "bar",
+  "status": "active",
+  "title": "A none BAR the qualification inherits"
+ },
+ "private-owner-qualification": {
+  "body": "{\"inherits\": [\"private-parent-bar\"], \"source\": \"owner\", \"campaign\": \"private-campaign\", \"ownerRuling\": \"Ship it.\"}",
+  "kind": "bar",
+  "status": "active",
+  "title": "Owner qualification PASS on the private BAR",
+  "visibility": "private"
+ },
+ "private-parent-bar": {
+  "body": "{\"viewerSha\": \"13e1de568ceb4b611e7c8d5a8fe3007aacbf7e87ca039418f3820fbb6ce066d8\"}",
+  "kind": "bar",
+  "status": "active",
+  "title": "A private BAR the qualification inherits",
+  "visibility": "private"
+ },
+ "public-mixed-owner-qualification": {
+  "body": "{\"inherits\": [\"public-parent-bar\", \"private-parent-bar\", \"campaign-parent-bar\"], \"source\": \"owner\", \"notes\": \"see records/private-parent-bar, records/campaign-owner-qualification and records/public-owner-qualification\"}",
+  "kind": "bar",
+  "status": "active",
+  "title": "Owner qualification PARTIAL on mixed parents",
+  "visibility": "public"
+ },
+ "public-owner-qualification": {
+  "body": "{\"inherits\": [\"public-parent-bar\"], \"source\": \"owner\", \"campaign\": \"public-campaign\", \"ownerRuling\": \"Ship it.\"}",
+  "kind": "bar",
+  "status": "active",
+  "title": "Owner qualification PASS on the public BAR",
+  "visibility": "public"
+ },
+ "public-parent-bar": {
+  "body": "{\"viewerSha\": \"fd6da6833e24aa77ddefe67fbb15544a7860cf23ceffd6d69f0e047185dbe762\"}",
+  "kind": "bar",
+  "status": "active",
+  "title": "A public BAR the qualification inherits",
+  "visibility": "public"
+ }
+}

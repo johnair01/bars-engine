@@ -1,0 +1,30 @@
+{
+ "campaign": {
+  "campaign/index.html": {
+   "at": "2026-12-11T00:00:00Z",
+   "by": "thread: fixture",
+   "sha": "b3bceb54f8aafbb75cb9cc00735cf8f11649eaddbf88ec48568a619022072a4b"
+  }
+ },
+ "none": {
+  "none/index.html": {
+   "at": "2026-12-13T00:00:00Z",
+   "by": "thread: fixture",
+   "sha": "7829b54125f6a7cf5c4f6b9e68b5040e2aa56d2f4b7b1aaabd964911c2c6111c"
+  }
+ },
+ "private": {
+  "private/index.html": {
+   "at": "2026-12-12T00:00:00Z",
+   "by": "thread: fixture",
+   "sha": "13e1de568ceb4b611e7c8d5a8fe3007aacbf7e87ca039418f3820fbb6ce066d8"
+  }
+ },
+ "public": {
+  "public/index.html": {
+   "at": "2026-12-10T00:00:00Z",
+   "by": "thread: fixture",
+   "sha": "fd6da6833e24aa77ddefe67fbb15544a7860cf23ceffd6d69f0e047185dbe762"
+  }
+ }
+}
