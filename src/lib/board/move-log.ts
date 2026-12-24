@@ -13,6 +13,8 @@
  */
 import { createHash } from 'node:crypto'
 import { LEGACY_FRAME, MOVE_LABEL as LABEL, MOVE_RULES_VERSION, MOVES, ROOT_FRAME, frameOf, moveKey, type Move, type MoveRecord } from '@/lib/board/move-rules'
+import { chargeOf, type Charge } from '@/lib/board/charge'
+import { moveById } from '@/lib/cultivation/contract'
 
 // The move list and its spellings live in the one rule module (NPG-15); re-exported for the callers that import them here.
 export { MOVES, moveKey, type Move }
@@ -30,6 +32,9 @@ export interface MoveLogInput {
   record?: MoveRecord
   /** The EA d20 receipt records this Open Up's server rolls came from (ea-roll.ts). The move record cites them. */
   receipts?: string[]
+  /** Clean Up: the card (EA move id) played and the open charge BAR it works. The move record cites both. */
+  card?: string | null
+  chargeBar?: string | null
   at: string
 }
 
@@ -49,6 +54,14 @@ export function buildMoveLog(input: MoveLogInput):
   if (pa !== undefined && (!pa || typeof pa !== 'object' || Array.isArray(pa))) errors.push('pendingAward is an object with the fields award_vibeulon takes')
   const bar = typeof input.bar === 'string' ? input.bar.trim().replace(/^bar:/, '') : ''
   if (input.bar !== undefined && !/^[A-Za-z0-9_-]{3,64}$/.test(bar)) errors.push('bar is the id of the BAR the move made (from create_custom_bar)')
+  const card = typeof input.card === 'string' && input.card.trim() ? input.card.trim()
+    : typeof input.record?.card === 'string' && input.record.card.trim() ? input.record.card.trim() : ''
+  const chargeBar = typeof input.chargeBar === 'string' && input.chargeBar.trim() ? input.chargeBar.trim().replace(/^bar:/, '').replace(/^record:/, '')
+    : typeof input.record?.chargeBar === 'string' && input.record.chargeBar.trim() ? input.record.chargeBar.trim().replace(/^bar:/, '').replace(/^record:/, '') : ''
+  if (move === 'cleanUp') {
+    if (!card && !bar) errors.push('Clean Up names the card it played (card): an Emotional Alchemy move id such as fire_earth')
+    else if (card && !moveById(card)) errors.push(`card ${card} is not an Emotional Alchemy move on the contract`)
+  }
   if (errors.length || !move) return { ok: false, errors }
   const day = input.at.slice(0, 10)
   // A move in a child frame (NPG-15b) hashes its frame too, so the same words in two frames are two records; root ids are unchanged.
@@ -61,8 +74,10 @@ export function buildMoveLog(input: MoveLogInput):
   const data: Record<string, unknown> = {
     kind: 'bar', path: `board/moves/${docId}.md`, title: `${LABEL[move]}: ticket ${ticket}`, body,
     links: [{ to: `ticket:${ticket}`, kind: 'cites' }, ...(bar ? [{ to: `bar:${bar}`, kind: 'cites' }] : []),
+      ...(chargeBar ? [{ to: `bar:${chargeBar}`, kind: 'cites' }] : []),
+      ...(card ? [{ to: `move:${card}`, kind: 'cites' }] : []),
       ...(input.receipts ?? []).map(id => ({ to: `record:${id}`, kind: 'cites' }))],
-    provenance: { source: 'log_move', agent, move, ticket, at: input.at, ...(bar ? { bar } : {}), ...(pa ? { pendingAward: pa } : {}),
+    provenance: { source: 'log_move', agent, move, ticket, at: input.at, ...(bar ? { bar } : {}), ...(chargeBar ? { chargeBar } : {}), ...(card ? { card } : {}), ...(pa ? { pendingAward: pa } : {}),
       ...(input.receipts?.length ? { rollReceipts: input.receipts } : {}),
       ...(input.record ? { rules: MOVE_RULES_VERSION, record: input.record } : {}) },
   }
@@ -77,8 +92,8 @@ export const ledgerPrefix = (ticket: string) => `move-${ticket.trim().replace(/^
 /** The tables the ledger reads; passed in so the reader stays testable without a database. */
 export interface LedgerDb {
   boardDocHead: { findMany: (args: {
-    where: { board: string; collection: string; docId: { startsWith: string } }
-    orderBy: { receivedAt: 'asc' }; select: { docId: true; saveId: true }; take: number
+    where: { board: string; collection: string; docId?: { startsWith?: string; in?: string[] } }
+    orderBy?: { receivedAt: 'asc' | 'desc' }; select: { docId: true; saveId: true }; take: number
   }) => Promise<{ docId: string; saveId: string }[]> }
   boardSave: { findMany: (args: { where: { id: { in: string[] } }; select: { id: true; data: true } }) => Promise<{ id: string; data: unknown }[]> }
 }
@@ -138,6 +153,54 @@ export async function readLedgerWitnesses(db: LedgerDb, ticket: string): Promise
 
 export async function readLedger(db: LedgerDb, ticket: string): Promise<MoveRecord[]> {
   return (await readLedgerWitnesses(db, ticket)).map(w => w.record)
+}
+
+/** An open charge BAR that cites a ticket: its record id, its charge and its stored data. */
+export interface OpenChargeBar { id: string; charge: Charge; data: Record<string, unknown> }
+
+/** The charge BARs that cite this ticket and still hold an open charge, newest first. Pure read; no edge is required. */
+export async function readOpenChargeBars(db: LedgerDb, ticket: string): Promise<OpenChargeBar[]> {
+  const own = ticket.trim().replace(/^ticket:/, '')
+  const ticketNode = `ticket:${own}`
+  let ids: string[] = []
+  try {
+    const edges = await (db as unknown as { boardEdge?: { findMany: (a: unknown) => Promise<{ fromNode: string }[]> } }).boardEdge?.findMany({
+      where: { board: 'council', kind: 'cites', retiredAt: null, toNode: ticketNode, fromNode: { startsWith: 'record:' } },
+      select: { fromNode: true },
+    }) ?? []
+    ids = [...new Set(edges.map(e => e.fromNode.replace(/^record:/, '')).filter(id => !id.startsWith('move-')))]
+  } catch { /* fall back to the latest records */ }
+  if (!ids.length) {
+    // A caller that has the record but not its edge (or a small fake store) still gets the hand: read recent records.
+    const heads = await db.boardDocHead.findMany({
+      where: { board: 'council', collection: 'records' } as never,
+      orderBy: { receivedAt: 'desc' }, select: { docId: true, saveId: true }, take: 300,
+    })
+    ids = [...new Set(heads.map(h => h.docId).filter(id => !id.startsWith('move-')))]
+  }
+  if (!ids.length) return []
+  const heads = await db.boardDocHead.findMany({
+    where: { board: 'council', collection: 'records', docId: { in: ids } } as never,
+    orderBy: { receivedAt: 'desc' }, select: { docId: true, saveId: true }, take: 300,
+  })
+  const saves = await db.boardSave.findMany({ where: { id: { in: heads.map(h => h.saveId) } }, select: { id: true, data: true } })
+  const byId = new Map(saves.map(s => [s.id, s.data]))
+  const out: OpenChargeBar[] = []
+  const seen = new Set<string>()
+  for (const h of heads) {
+    if (seen.has(h.docId)) continue
+    const data = byId.get(h.saveId) as Record<string, unknown> | undefined
+    if (!data || typeof data !== 'object') continue
+    const charge = chargeOf(data)
+    if (!charge) continue
+    const links = Array.isArray(data.links) ? data.links as { to?: unknown }[] : []
+    const cites = links.some(l => l && (l.to === ticketNode || l.to === `record:${own}`))
+    const fromEdge = ids.includes(h.docId)
+    if (!cites && !fromEdge) continue
+    seen.add(h.docId)
+    out.push({ id: h.docId, charge, data })
+  }
+  return out
 }
 
 /** A historical receipt is a witness, not a claim, a legal offer, or a practice record. */
@@ -220,7 +283,7 @@ export async function actorOf(
 }
 
 /** The move-record fields log_move takes beside ticket, move and result. */
-export const MOVE_RECORD_FIELDS = ['cites', 'newFact', 'unpacking', 'rolls', 'proposedVibeulons', 'block', 'builds', 'shows', 'skipped', 'exemptions', 'frame', 'parentFrame'] as const
+export const MOVE_RECORD_FIELDS = ['cites', 'newFact', 'unpacking', 'rolls', 'proposedVibeulons', 'block', 'card', 'chargeBar', 'builds', 'shows', 'skipped', 'exemptions', 'frame', 'parentFrame'] as const
 
 export function recordArgs(move: unknown, args: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = { move }
