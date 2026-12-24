@@ -12,10 +12,9 @@ import type { GameMasterFace } from './types'
 /**
  * Face → preferred trigram, used only to score hexagram alignment.
  * This is a face affinity, not a list of sects. Sects are trigram sects: Heaven
- * holds all six Elders (one per face, Wendell 2026-11-07), and the other
- * trigram sects (Earth, Thunder, Water, Mountain, Wind, Fire, Lake) are set by
- * council board row shv-sect-set-q-1 (Mountain = Mountain Passage sect,
- * Lake = Intimate Sect, his chat ruling 2026-12-08). See
+ * holds all six Elders (one per face, Wendell 2026-11-07). Heaven, Mountain
+ * (Mountain Passage) and Lake (Intimate) are named; the other trigram sects are
+ * candidates, not ratified. See
  * .agent/context/game-master-sects.md. Consumers must import this rather than
  * re-declaring their own copy.
  */

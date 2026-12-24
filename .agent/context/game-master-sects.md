@@ -8,7 +8,7 @@ Game Masters are reframed as **heads of Taoist sects**. Players choose to show u
 
 ## Sects are trigram sects (corrected 2026-12-08)
 
-Wendell ruled 2026-11-07 that the Heaven sect is a template the other sects are based on: Heaven holds all six Elders, one per face. So a sect is a trigram place, not one face. The sects after Heaven are Earth, Thunder, Water, Mountain, Wind, Fire and Lake (council board row `shv-sect-set-q-1`, read as option A from his chat ruling of 2026-12-08: Mountain = Mountain Passage sect, Lake = Intimate Sect). The table below is the older face-to-trigram affinity. Code still uses it only to score hexagram alignment; it does not name sects. Sect homestead and village briefs: council callsheet `sect-homesteads-villages`.
+Wendell ruled 2026-11-07 that the Heaven sect is a template the other sects are based on: Heaven holds all six Elders, one per face. So a sect is a trigram place, not one face. Three sects are named: Heaven, Mountain (the Mountain Passage sect) and Lake (the Intimate sect); on 2026-12-09 he answered `shv-sect-set-q-1` with "Intimate sect and mountain passage sect". The sects for Earth, Thunder, Water, Wind and Fire are candidates, not ratified. The table below is the older face-to-trigram affinity. Code still uses it only to score hexagram alignment; it does not name sects. Sect homestead and village briefs: council callsheet `sect-homesteads-villages`.
 
 ## Face Affinity (older "Six Sects" table)
 
