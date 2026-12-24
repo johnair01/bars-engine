@@ -8,8 +8,10 @@ function fakeDb() {
   return {
     rows,
     boardSave: {
-      findFirst: async ({ where }: { where: Record<string, string> }) =>
-        [...rows].reverse().find(r => r.board === where.board && r.collection === where.collection && r.docId === where.docId) ?? null,
+      findFirst: async ({ where, orderBy }: { where: Record<string, string>; orderBy?: Record<string, string>[] }) => {
+        const hit = rows.filter(r => r.board === where.board && r.collection === where.collection && r.docId === where.docId)
+        return (orderBy?.[0]?.receivedAt === 'asc' ? hit[0] : hit[hit.length - 1]) ?? null
+      },
       create: async ({ data }: { data: Record<string, unknown> }) => { rows.push(data); return data },
     },
   }
@@ -155,5 +157,30 @@ describe('the picture gate (a look he cannot see is refused)', () => {
       href2: 'https://bars-engine.vercel.app/between' })).toEqual([])
     expect(lookErrors('x-look-1', { look: true, still, href: 'https://bars-engine.vercel.app/live/vesper-a2/' })).toEqual([])
     expect(lookErrors('x-look-1', { look: true, still, href: 'https://bars-engine.vercel.app/live/' })[0]).toMatch(/app page/)
+  })
+})
+
+describe('sessionWrite records saved time', () => {
+  const rec = { kind: 'callsheet', path: 'council/callsheets/x.md', body: 'text' }
+  it('stamps savedAt on a new record and keeps it on an unchanged rerun', async () => {
+    const db = fakeDb()
+    await sessionWrite(db as never, [{ collection: 'records', docId: 'x', data: rec }])
+    const at = (db.rows[0].data as Record<string, string>).savedAt
+    expect(new Date(at).toISOString()).toBe(at)
+    const r = await sessionWrite(db as never, [{ collection: 'records', docId: 'x', data: { ...rec } }])
+    expect(r.same).toBe(1)
+  })
+  it('keeps the first savedAt when the body changes', async () => {
+    const db = fakeDb()
+    await sessionWrite(db as never, [{ collection: 'records', docId: 'x', data: rec }])
+    const at = (db.rows[0].data as Record<string, string>).savedAt
+    await sessionWrite(db as never, [{ collection: 'records', docId: 'x', data: { ...rec, body: 'new' } }])
+    expect((db.rows[1].data as Record<string, string>).savedAt).toBe(at)
+  })
+  it('backfills an old record from its first save time', async () => {
+    const db = fakeDb()
+    db.rows.push({ board: 'council', collection: 'records', docId: 'old', data: rec, receivedAt: new Date('2026-12-11T10:00:00Z') })
+    await sessionWrite(db as never, [{ collection: 'records', docId: 'old', data: { ...rec } }])
+    expect((db.rows[1].data as Record<string, string>).savedAt).toBe('2026-12-11T10:00:00.000Z')
   })
 })
