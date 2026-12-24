@@ -13,9 +13,9 @@ export function load() {
 }
 
 export const UNRESOLVED = [
-  'The Direct Action specimen file (universal-creative-grammar-direct-action-001.json, revision 2d42efd7...) is not held anywhere. Wendell ruled on 2026-12-12 (row ucg-da-specimen-source-1, B) that the deck\'s 30 Direct Action cards stand in as the specimen; that comparison is marked UNQUALIFIED because the deck is compared with itself, and it stays so until the file is found',
-  'No card carries an emotional channel field; channels stay derived from capabilities with the canonical table and are marked derived on every card. Wendell ruled on 2026-12-12 to keep deriving them (row ucg-emotional-alignment-1, A)',
-  'Neutral operation wording for the 30 move x face cells is accepted as the base layer (Wendell, 2026-12-12, row ucg-neutral-wording-1, A); it is still not authored card text, and the original cards are unchanged',
+  'The Direct Action specimen file (universal-creative-grammar-direct-action-001.json, revision 2d42efd7...) is missing from every store. On 2026-12-12 Wendell chose the deck\'s 30 Direct Action cards as the stand-in specimen (row ucg-da-specimen-source-1, B). That comparison is marked UNQUALIFIED, because it compares the deck with itself. It stays that way until the file is found',
+  'Emotional channels are derived from capabilities with the canonical table, since the cards carry no channel field. Every card marks them derived. Wendell ruled on 2026-12-12 to keep deriving them (row ucg-emotional-alignment-1, A)',
+  'Wendell accepted the neutral wording for the 30 move x face cells as the base layer (2026-12-12, row ucg-neutral-wording-1, A). The authored card text is separate. The original cards are unchanged',
   'Capability sets differ across domains for some move x face pairs (see audit)',
   'Only 4 of 120 cards carry applications; dialect examples are proposed',
 ]

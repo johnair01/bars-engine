@@ -330,7 +330,7 @@ export function replayCheck(r: OracleReceipt): string[] {
 /** Synthetic Patreon-like BAR for fixtures. Not a real person's words. */
 export const SYNTHETIC_PATREON_BAR: SourceBar = {
   id: 'synthetic-patreon-bar-001',
-  text: 'I want my first supporters to feel the game is real, and I am afraid I will not finish in time.',
+  text: 'I want my first supporters to feel the game is real. I am afraid of running out of time.',
   emotionalProvenance: [
     { element: 'metal', state: 'satisfied', note: 'synthetic: eager about the launch' },
     { element: 'metal', state: 'dissatisfied', note: 'synthetic: afraid of the deadline' },

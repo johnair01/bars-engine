@@ -8,6 +8,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: [
+      'src/lib/card-copy/__tests__/*.test.ts',
       'src/lib/work/__tests__/inheritance-gate.test.ts',
       'src/lib/handcraft/__tests__/handcraft.test.ts',
       'src/lib/work/__tests__/inheritance-boundary.test.ts',
