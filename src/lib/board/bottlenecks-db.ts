@@ -45,11 +45,12 @@ async function recordDocs(db: Db, ids: string[]): Promise<Map<string, Record<str
  */
 export async function blockSnapshot(seeds: string[], db: Db = defaultDb): Promise<BlockSnapshot> {
   const incomplete: string[] = []
-  const stored = await db.boardEdge.findMany({ where: { board: BOARD, kind: 'blocks', retiredAt: null }, select: { fromNode: true, toNode: true },
+  const stored = await db.boardEdge.findMany({ where: { board: BOARD, kind: 'blocks', retiredAt: null }, select: { fromNode: true, toNode: true, source: true },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: MAX_BLOCKS + 1 })
   if (stored.length > MAX_BLOCKS) incomplete.push(`only the first ${MAX_BLOCKS} blocks edges were read`)
   const edges = new Map<string, BlockEdge>()
-  for (const e of stored.slice(0, MAX_BLOCKS)) edges.set(`${e.fromNode}|${e.toNode}`, { from: e.fromNode, to: e.toNode, source: 'edge' })
+  for (const e of stored.slice(0, MAX_BLOCKS)) edges.set(`${e.fromNode}|${e.toNode}`, { from: e.fromNode, to: e.toNode,
+    source: e.source === 'body.depends' || e.source === 'body.dependsOn' ? e.source : 'edge' })
 
   const touched = [...seeds, ...[...edges.values()].flatMap(e => [e.from, e.to])].filter(n => n.startsWith('record:'))
   const serves = touched.length

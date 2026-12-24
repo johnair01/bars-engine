@@ -3,6 +3,9 @@ import { NextRequest } from 'next/server'
 
 vi.mock('server-only', () => ({}))
 
+// A dynamically registered OAuth client: its id is a JWT, far longer than a `via` may be.
+const jwt = vi.hoisted(() => ({ id: `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${'eyJ0eXAiOiJjbGllbnQi'.repeat(20)}.sig` }))
+
 // One open question with two options; `answered-1` already carries his answer, `settled-1` is resolved.
 const store = vi.hoisted(() => ({ latestDoc: vi.fn() }))
 vi.mock('@/lib/board/store', async (orig) => ({ ...(await orig<typeof import('@/lib/board/store')>()), latestDoc: store.latestDoc }))
@@ -25,9 +28,11 @@ vi.mock('@/lib/mcp-oauth', async (orig) => ({
   verifyAccessToken: (t: string) =>
     t === 'owner-token' ? { playerId: 'owner-1', clientId: 'claude.ai', scope: 'council' }
       : t === 'owner-read' ? { playerId: 'owner-1', clientId: 'claude.ai', scope: 'council:read' }
+      : t === 'jwt-token' ? { playerId: 'owner-1', clientId: jwt.id, scope: 'council' }
       : t === 'other-token' ? { playerId: 'player-2', clientId: 'claude.ai', scope: 'council' } : null,
 }))
 
+import { createHash } from 'node:crypto'
 import { POST } from '../route'
 
 const KEY = 'test-council-key'
@@ -71,6 +76,24 @@ describe('answer_row', () => {
     }) }))
     expect(work.ticketFromSave).toHaveBeenCalledWith(expect.anything(), 'council', 'questions', 'open-1', expect.objectContaining({ choice: 'A' }))
     expect(work.wakePickupAfter).toHaveBeenCalledWith('answer to open-1')
+  })
+
+  it('saves from an enrolled lane with a JWT client id as chat:<lane>', async () => {
+    vi.stubEnv('GEMINI_LANE_PLAYER_ID', 'owner-1')
+    vi.stubEnv('GEMINI_LANE_CLIENT_SHA256', createHash('sha256').update(jwt.id).digest('hex'))
+    const r = await call('jwt-token', { id: 'open-1', choice: 'A' })
+    vi.unstubAllEnvs()
+    expect(r.isError).toBe(false)
+    expect(r.body).toMatchObject({ via: 'chat:gemini', choice: 'A', dry: false })
+    expect(saves.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({
+      data: expect.objectContaining({ via: 'chat:gemini' }),
+    }) }))
+  })
+
+  it('saves from a JWT client with no lane under a short label checkChatAnswer accepts', async () => {
+    const r = await call('jwt-token', { id: 'open-1', choice: 'A' })
+    expect(r.isError).toBe(false)
+    expect(r.body.via).toBe(`chat:client-${createHash('sha256').update(jwt.id).digest('hex').slice(0, 12)}`)
   })
 
   it('a dry run checks the answer and writes nothing', async () => {

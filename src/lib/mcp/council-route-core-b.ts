@@ -47,7 +47,8 @@ import { postChatTicket } from '@/lib/work/chat-ticket'
 import { amendTicket } from '@/lib/work/amend'
 import { contractGaps, contractLine, contractOf } from '@/lib/work/contract'
 import { readOntologyRecord } from '@/lib/board/ontology-records'
-import { authorStamp, clientHost } from '@/lib/board/author'
+import { authorStamp, chatVia } from '@/lib/board/author'
+import { workLaneGrant } from '@/lib/work/chatgpt-lane'
 import { afterBoardSave, checkChatAnswer } from '@/lib/board/chat-answer'
 import { actorOf, buildMoveLog, moveKey, MOVES, readLedger, recordArgs, withParentFrame, type LedgerDb } from '@/lib/board/move-log'
 import { checkMove, frameOf, nextMove, parseMoveRecord } from '@/lib/board/move-rules'
@@ -228,7 +229,7 @@ export async function awardVibeulonTool(args: Record<string, unknown>, who: Prin
   if (prior.state === 'conflict') return bad(`award_vibeulon: ${prior.why}`)
   const already = prior.state === 'settled'
   const answer = { board: 'council', docId: a.docId, target: a.target, targetFound, mints: a.mints, why: a.why, charge: a.charge,
-    vibeulon: a.vibeulon, holder: a.holder, agent, agentFrom, edges: a.edges, already,
+    vibeulons: a.vibeulons, count: a.vibeulons.length, holder: a.holder, agent, agentFrom, edges: a.edges, already,
     ...(event ? { event, eventFound } : {}), ...(already ? { settledBy: prior.docId } : {}) }
   if (!wantsLive || already) return ok({ ...answer, dry: true,
     ...(already ? { note: `${prior.why} Nothing new to write.` } : {}) })
@@ -254,7 +255,7 @@ export async function answerRowTool(args: Record<string, unknown>, who: Principa
   if (who.via !== 'oauth' || who.scope !== SCOPE || who.playerId !== owner)
     return bad('answer_row: an answer is the board owner\'s own. Only his own sign-in saves one; this caller is '
       + (who.via === 'oauth' ? `player ${who.playerId}` : 'an agent token') + '. Ask him to tap it on the board.')
-  const data: Record<string, unknown> = { savedAt: new Date().toISOString(), via: `chat:${clientHost(who.clientId)}` }
+  const data: Record<string, unknown> = { savedAt: new Date().toISOString(), via: chatVia(who.clientId, workLaneGrant(who)?.lane) }
   if (args.choice !== undefined) data.choice = args.choice
   if (args.steer !== undefined) data.steer = args.steer
   const check = await checkChatAnswer(id, data)

@@ -741,11 +741,12 @@ export const TOOLS = [
     name: 'graph_backfill',
     title: 'Write the links the store already implies',
     description: 'Write the links the store already implies, one pass per call so each fits the 60 s limit. `pass` is '
-      + '"docs" (rows and records, the default), "tickets" or "live" (live games built by a record). Run each pass with no '
+      + '"docs" (rows and records, the default), "tickets", "live" (live games built by a record) or "depends" (the blocks '
+      + 'links record bodies declare; run it after "docs"). Run each pass with no '
       + '`after`, then again with the `next` it answers as `after`, until next is null; then run the next pass. `take` sizes '
       + 'a page (docs 300, tickets and live 500 by default). A second run adds nothing.',
     inputSchema: { type: 'object', properties: {
-      pass: { type: 'string', enum: ['docs', 'tickets', 'live'] }, after: { type: 'string' }, take: { type: 'integer', minimum: 1, maximum: 1000 } } },
+      pass: { type: 'string', enum: ['docs', 'tickets', 'live', 'depends'] }, after: { type: 'string' }, take: { type: 'integer', minimum: 1, maximum: 1000 } } },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
@@ -768,7 +769,8 @@ export const TOOLS = [
       + 'and are refused when they disagree with the delta. One event and one feeling settle once: a repeat writes nothing, '
       + 'and a different amount is refused until the player says which stands. It answers a new BAR record that cites the work and holds the reported charge, and, when the shift '
       + 'mints under the standing rule (a real player\'s dissatisfaction dropping by more than 2, or satisfaction rising), '
-      + 'one unvested vibeulon. The agent that did the work holds it (Wendell, 2026-12-16), linked `held_by` '
+      + 'one unvested vibeulon for each whole point satisfaction rose, so +3 gives three (Wendell, 2026-12-22); a drop in '
+      + 'dissatisfaction alone gives one. The agent that did the work holds them (Wendell, 2026-12-16), linked `held_by` '
       + '`person:agent:<name>`: give `agent`, or it is read from the ticket\'s lane or the stamp on the record\'s first '
       + 'save. When no agent did the work, the player who felt the shift holds it (`person:<player id>`). The work itself is never '
       + 'rewritten. Dry by default. A live write (`dry: false`) is the board owner\'s own: it lands only when his own '

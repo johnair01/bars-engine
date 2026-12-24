@@ -114,7 +114,7 @@ describe('inheritance boundaries', () => {
   })
 
   it('a pinned ticket cannot be completed without the gate or closed around it', async () => {
-    const pinned = await B.pinForTicket({ artifactType: 'player-encounter', campaign: 'commons' })
+    const pinned = await B.pinForTicket({ artifactType: 'gm-encounter', campaign: 'commons' })
     expect(pinned.ok && pinned.inheritance?.pin.requirements.length).toBe(6)
     const basis = { inheritance: pinned.ok ? pinned.inheritance : null }
     expect(B.closeRefusal(basis)).toMatch(/close_ticket cannot finish it around the gate/)
