@@ -154,7 +154,7 @@ describe('work loop service', () => {
     expect(r.session.identityLevel).toBe('shared-chat')
     expect(r.claim.fencingToken).toBe(1)
     expect(r.moves.map(m => [m.move, m.status])).toEqual([['wakeUp', 'open']])
-    expect(r.slots).toMatchObject({ lane: 'claude', floor: 1, ceiling: 8, capacity: 1, liveChats: 0, liveSlots: 1, heldClaimIds: [r.claim.id], limiter: 'environment_at_capacity' })
+    expect(r.slots).toMatchObject({ lane: 'claude', floor: 1, ceiling: 8, capacity: 1, liveChats: 0, liveSlots: 1, heldClaimIds: [r.claim.id], limiter: null })
     expect(r.ticket.lacks).toContain('repo')
     expect(tickets[0]).toMatchObject({ state: 'claimed', attempts: 1 })
     expect(tickets[0].leaseUntil.getTime()).toBe(NOW.getTime() + LOOP_LEASE_MS)
@@ -167,7 +167,7 @@ describe('work loop service', () => {
     if (!resumed.ok) return
     expect(resumed.claim.id).toBe(r.claim.id)
     expect(resumed.sessionKey).toBe(r.sessionKey)
-    expect(resumed.slots).toMatchObject({ lane: 'claude', floor: 1, ceiling: 8, capacity: 1, liveChats: 0, liveSlots: 1, heldClaimIds: [r.claim.id], limiter: 'environment_at_capacity' })
+    expect(resumed.slots).toMatchObject({ lane: 'claude', floor: 1, ceiling: 8, capacity: 1, liveChats: 0, liveSlots: 1, heldClaimIds: [r.claim.id], limiter: null })
     expect(tickets[0].attempts).toBe(1)
     expect(claims).toHaveLength(1)
   })
@@ -363,7 +363,7 @@ describe('lane slots', () => {
     const first = await beginLoopWork(two.db, { ticketId: 'c1', who: WHO, now: NOW, env: {} }, two.deps)
     const second = await beginLoopWork(two.db, { ticketId: 'c2', who: WHO, now: NOW, env: {} }, two.deps)
     expect(first).toMatchObject({ ok: true })
-    expect(second).toMatchObject({ ok: true, slots: { lane: 'claude', ceiling: 8, liveSlots: 2 } })
+    expect(second).toMatchObject({ ok: true, slots: { lane: 'claude', ceiling: 8, liveSlots: 2, limiter: null } })
   })
 
   it('four claimed chats past a floor of four still leave room for a fifth', async () => {
