@@ -3,6 +3,9 @@ import { POST as postHandler, GET as getHandler, DELETE as deleteHandler, OPTION
 import { postWithPlayCard } from '@/lib/mcp/play-card-server'
 import { authenticate } from '@/lib/mcp/council-route-core-a'
 import { callInvestChargeTool } from '@/lib/mcp/invest-charge'
+import { db } from '@/lib/db'
+import { recordArgs, wakeUpCiteErrors } from '@/lib/board/move-log'
+import { parseMoveRecord } from '@/lib/board/move-rules'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -39,6 +42,22 @@ export async function POST(req: NextRequest) {
       ? params.arguments as Record<string, unknown> : {}
     const result = await callInvestChargeTool(args, who)
     return NextResponse.json({ jsonrpc: '2.0', id, result: { content: result.content, isError: result.isError } })
+  }
+  // NPG-15: a Wake Up must cite only nodes the board holds; refuse before the move is written.
+  if (body && body.method === 'tools/call' && params && params.name === 'log_move') {
+    const id = typeof body.id === 'string' || typeof body.id === 'number' ? body.id : null
+    const args = params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments)
+      ? params.arguments as Record<string, unknown> : {}
+    const parsed = parseMoveRecord(recordArgs(args.move, args))
+    if (parsed.ok && parsed.record.move === 'wakeUp') {
+      const ticket = typeof args.ticket === 'string' ? args.ticket.trim().replace(/^ticket:/, '') : ''
+      const citeErrors = ticket ? await wakeUpCiteErrors(db as never, ticket, parsed.record) : []
+      if (citeErrors.length) {
+        return NextResponse.json({ jsonrpc: '2.0', id, result: {
+          content: [{ type: 'text', text: `log_move refused, nothing written: ${citeErrors.join('; ')}` }], isError: true,
+        } })
+      }
+    }
   }
   return postWithPlayCard(req, postHandler)
 }
