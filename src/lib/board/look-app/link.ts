@@ -24,6 +24,13 @@ export function lookPageHtml(v: LookView): string {
     + `<span><b>${esc(o.label)}</b>${o.recommended ? ' <em>(Claude takes it)</em>' : ''}${o.detail ? `<small>${esc(o.detail)}</small>` : ''}</span></label>`).join('')
   const stalls = v.stalls.map((s) => `<option value="${esc(s.v)}">${esc(s.label)}</option>`).join('')
   const keeps = v.keep.map((k) => `<label class="chk"><input type="checkbox" name="keep" value="${esc(k.label)}"> ${esc(k.label)}</label>`).join('')
+  const canon = v.foldInto.map((c) => `<option value="${esc(c.id)}">${esc(c.title)} (${esc(c.id)})</option>`).join('')
+  const fold = v.foldInto.length
+    ? `<details id="fold"><summary>Fold into another look</summary><div class="box">
+<label>Keep this look, fold this extra into it<select id="canon">${canon}</select></label>
+<p class="small">The chosen look keeps the card. This extra look is composted and leaves the open deck.</p>
+<button class="go" id="foldGo">Fold and compost this extra</button></div></details>`
+    : '<p class="small">No other open look is on the board to fold this one into.</p>'
   const pic = v.still ? `<figure><a href="${esc(here(v.href || v.still))}"><img src="${esc(here(v.still))}" alt=""></a></figure>`
     : '<p class="small">This look has no picture.</p>'
   const done = v.answered
@@ -33,6 +40,7 @@ export function lookPageHtml(v: LookView): string {
     labels: Object.fromEntries(v.options.map((o) => [o.v, o.label])), stalls: Object.fromEntries(v.stalls.map((s) => [s.v, s.label])) }).replace(/</g, '\\u003c')
   const controls = v.answered ? '' : `
 <button class="take" id="take">Claude Takes It${v.recommended ? '' : ' (no recommended way)'}</button>
+<button class="go" id="compostOne">Compost this look</button>
 <details id="steer"><summary>Steer</summary><div class="box">${opts}
 <textarea id="note" rows="3" maxlength="2000" placeholder="A note in your words (optional)"></textarea>
 <button class="go" id="steerGo">Turn the helm</button></div></details>
@@ -40,7 +48,7 @@ export function lookPageHtml(v: LookView): string {
 <label>Why did it stall?<select id="stall">${stalls}</select></label>
 <div class="keeps">${keeps}</div>
 <textarea id="cnote" rows="2" maxlength="2000" placeholder="A note (optional)"></textarea>
-<button class="go" id="compostGo">Drop it through</button></div></details>`
+<button class="go" id="compostGo">Drop it through</button></div></details>${fold}`
   const script = `<script>
 const D=${data};const $=id=>document.getElementById(id);
 async function save(data){
@@ -54,8 +62,15 @@ $('take')&&($('take').onclick=()=>D.recommended?save({choice:D.recommended,steer
 $('steerGo')&&($('steerGo').onclick=()=>{const w=document.querySelector('input[name=way]:checked'),n=$('note').value.trim();
   if(!w&&!n){$('done').hidden=false;$('done').textContent='Pick a way or write a note.';return}
   save({choice:w?w.value:'',steer:n||('Steer: '+D.labels[w.value]+'.')})});
+$('compostOne')&&($('compostOne').onclick=()=>save({steer:'Compost. Stalled: Superseded by another project.'}));
 $('compostGo')&&($('compostGo').onclick=()=>{const s=$('stall').value,keep=[...document.querySelectorAll('input[name=keep]:checked')].map(e=>e.value),n=$('cnote').value.trim();
   save({choice:D.compost,steer:'Compost. Stalled: '+D.stalls[s]+'.'+(keep.length?' Keep: '+keep.join(', ').toLowerCase()+'.':'')+(n?' Note: '+n:'')})});
+$('foldGo')&&($('foldGo').onclick=async()=>{const into=$('canon')?$('canon').value:'',d=$('done');d.hidden=false;
+  if(!into){d.textContent='Choose a look to fold into.';return}
+  const r=await fetch(location.pathname,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({action:'fold',into})});
+  let j={};try{j=await r.json()}catch{}
+  if(r.ok){d.textContent=j.line||('Folded '+D.id+' into '+into+' and composted the extra look.');document.querySelectorAll('button,textarea,select,input').forEach(e=>e.disabled=true)}
+  else d.textContent='Not folded ('+r.status+'). '+(j.error||'')});
 </script>`
   return shell(v.title || v.id, `<main class="card" style="--fc:${esc(v.trim)}"><p class="deck">${esc(v.deck)} · held by the ${esc(v.faceName)}</p>${pic}
 <h1>${esc(v.title || v.id)}</h1><p class="ask">${esc(v.ask)}</p>${v.whyYou ? `<p class="why">${esc(v.whyYou)}</p>` : ''}${done}${controls}
