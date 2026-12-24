@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { contractGaps, contractOf, laneTakes, type TicketContract } from './contract'
-import { isAttendedLane, isInteractiveLane, isLane, laneKind, lanePullRefusal, laneSlotPolicy, type LaneKind } from './lanes'
+import { isAttendedLane, isInteractiveLane, isLane, laneKind, lanePullRefusal, LANE_SLOT_RULE, laneSlotPolicy, type LaneKind } from './lanes'
 import { laneGrant } from './chatgpt-lane'
 import { claimTicket, dryLanes, moveTicket } from './queue'
 import {
@@ -358,9 +358,9 @@ export interface LaneSlotState {
 }
 
 /**
- * Capacity is the larger of the lane's floor and its live chats that hold no claim (plus a chat asking now), up to
- * the declared ceiling. A live chat that already holds a claim adds no slot. A slot is one active claim whose chat
- * session and lease are still live. Lapsed claims free a slot at once. The lane lamp (dryLanes) is the environment's
+ * Capacity follows LANE_SLOT_RULE: the live claims, plus the live chats holding none, plus a chat asking now, never
+ * under the lane's floor and never over its declared ceiling. So a chat is refused for room only at the ceiling. A slot
+ * is one active claim whose chat session and lease are still live. Lapsed claims free a slot at once. The lane lamp (dryLanes) is the environment's
  * report that usage is up, including a silent standing-worker lane.
  */
 export async function laneSlotState(
@@ -373,13 +373,13 @@ export async function laneSlotState(
   }) as { id: string; claimId: string | null }[]
   const liveIds = liveSessions.map(s => s.id)
   const liveChats = liveSessions.filter(s => !s.claimId).length + incomingChats
-  const capacity = Math.min(ceiling, Math.max(floor, liveChats))
   const claims = liveIds.length ? await db.workLoopClaim.findMany({
     where: { lane, status: 'active', leaseUntil: { gt: now }, sessionId: { in: liveIds } },
     select: { id: true, sessionId: true, leaseUntil: true }, orderBy: { leaseUntil: 'asc' },
   }) as { id: string; sessionId: string; leaseUntil: Date }[] : []
   const live = claims.map(c => ({ id: c.id, leaseUntil: c.leaseUntil }))
   live.sort((a, b) => a.leaseUntil.getTime() - b.leaseUntil.getTime())
+  const capacity = Math.min(ceiling, Math.max(floor, live.length + liveChats))
   // An attended lane is always open: no heartbeat or lamp check applies, and only the flexible slot capacity limits it.
   // An automated lane keeps the lamp and standing-worker heartbeat check exactly as before.
   const dry = attended ? new Set<string>() : await dryLanes(db, now)
@@ -400,10 +400,13 @@ export async function laneSlotState(
 function slotRefusal(lane: string, slots: LaneSlotState): Failure {
   const why = slots.limiter === 'usage_limit'
     ? `the environment reported its usage limit is reached${slots.usageResetsAt ? `; usage resets at ${slots.usageResetsAt}` : ''}`
-    : `${slots.kind === 'attended' ? 'the attended lane is at capacity' : 'the environment is at capacity'} (${slots.capacity} slots)`
+    : `the lane is at its ceiling (${slots.capacity} of ${slots.ceiling} slots)`
   const held = slots.heldClaimIds.length ? slots.heldClaimIds.join(', ') : 'none'
   const frees = slots.nextLeaseExpiresAt ? `a slot frees when the next lease expires at ${slots.nextLeaseExpiresAt}` : 'a slot frees when a claim is released'
-  const error = `no_slots_available in ${lane}: ${why}. Limiter is ${slots.limiter}. Capacity is ${slots.capacity}, held claims are ${held}; ${frees} or when usage resets. Stop or wait before opening another chat.`
+  const raise = slots.limiter === 'usage_limit'
+    ? 'More slots would not help until usage resets.'
+    : `To open more, set WORK_LANE_CEILINGS (${lane}=${slots.ceiling + 1} or higher) in the deployment's environment. ${LANE_SLOT_RULE}`
+  const error = `no_slots_available in ${lane}: ${why}. Limiter is ${slots.limiter}. Capacity is ${slots.capacity}, held claims are ${held}; ${frees} or when usage resets. ${raise}`
   return fail(409, 'no_slots_available', error, {
     lane, kind: slots.kind, alwaysOpen: slots.alwaysOpen,
     capacity: slots.capacity, floor: slots.floor, ceiling: slots.ceiling, liveChats: slots.liveChats,

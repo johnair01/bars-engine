@@ -22,7 +22,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto'
 import type { Prisma, PrismaClient } from '@prisma/client'
-import { CAP_LIVE_MS, CHATGPT_LANE, CLAUDE_TEAM_LANE, GEMINI_LANE, LANES, LANE_WORKERS, isAttendedLane, isInteractiveLane, isLane, leaseMs,
+import { CAP_LIVE_MS, LANE_SLOT_RULE, CHATGPT_LANE, CLAUDE_TEAM_LANE, GEMINI_LANE, LANES, LANE_WORKERS, isAttendedLane, isInteractiveLane, isLane, leaseMs,
   type InteractiveLane } from './lanes'
 import { claimTicket, HEARTBEAT_LANES, laneState, moveTicket, MAX_ATTEMPTS } from './queue'
 import { contractGaps, contractOf, type TicketContract } from './contract'
@@ -671,7 +671,7 @@ export async function laneAvailability(db: Db, now = new Date()): Promise<{ at: 
         maxWorkers: LANE_WORKERS, leaseMs: leaseMs(l.lane),
         requiresOwnIdentity: interactive,
         note: attended
-          ? 'Attended pull lane: a signed-in chat or operator session starts its work through work_begin. It is always open and needs no heartbeat; capacity is its flexible ticket slots (four floor, grown by live chats).'
+          ? 'Attended pull lane: a signed-in chat or operator session starts its work through work_begin. It is always open and needs no heartbeat; ' + LANE_SLOT_RULE
           : interactive
             ? `Interactive, pull-only: only an allowlisted OAuth principal claims here (${LANE_SPECS[l.lane as InteractiveLane].toolPrefix}claim), and only while the lane is lit. A closed session is not a running worker.`
             : HEARTBEAT_LANES.includes(l.lane) && !l.lit
