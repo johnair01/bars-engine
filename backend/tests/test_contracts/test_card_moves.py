@@ -5,7 +5,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.contracts.card_moves import CardPlay
-from app.contracts.schema import MOVES_DIR, render
+from app.contracts.schema import render
 
 SCHEMA = json.loads(render(CardPlay))
 DEFS = {d["properties"]["move"]["const"]: d for d in SCHEMA["$defs"].values()}
@@ -62,17 +62,25 @@ def test_every_value_cites_a_quoted_card_or_says_it_has_none():
                 assert all(c["note"] is None or c["note"] in QUOTED for c in n["x-choices"])
 
 
-def test_the_feelings_are_the_five_the_dice_use():
-    roll = json.loads((MOVES_DIR / "roll.schema.json").read_text())
-    dice = next(n["enum"] for n in nodes(roll) if "Triumph" in n.get("enum", []))
-    assert set(DEFS["other-ways"]["properties"]["feel"]["enum"]) == set(dice)
+def test_every_state_leads_somewhere_and_never_down():
+    legal = DEFS["other-ways"]["properties"]["to_state"]["x-legal"]["from_state"]
+    assert len(legal) == 15 and sum(map(len, legal.values())) == 135
+    for a in legal:
+        for b in legal:
+            play = {"move": "other-ways", "from_state": a, "to_state": b}
+            if b in legal[a]:
+                CardPlay.model_validate(play)
+            else:
+                with pytest.raises(ValidationError):
+                    CardPlay.model_validate(play)
 
 
 @pytest.mark.parametrize("bad", [
-    {"move": "other-ways"},                                         # no feeling picked
+    {"move": "other-ways"},                                         # no state picked
     {"move": "other-ways", "own_words": "make it feel nice"},       # words never stand in for the choice
-    {"move": "other-ways", "feel": "nice"},                         # not one of the five
-    {"move": "other-ways", "feel": "Wonder", "note": "x"},          # unknown field
+    {"move": "other-ways", "from_state": "anger:dissatisfied"},     # nowhere to go
+    {"move": "other-ways", "from_state": "nice", "to_state": "anger:satisfied"},
+    {"move": "other-ways", "from_state": "anger:dissatisfied", "to_state": "anger:satisfied", "note": "x"},  # unknown field
     {"move": "unmatched", "own_words": "x"},                        # a note with no move
     {"move": "yes", "ways": []},
     {"move": "when", "limit": "one-day"},                           # the day is missing
@@ -85,8 +93,8 @@ def test_a_loose_play_is_refused(bad):
 
 
 def test_a_typed_play_holds_with_or_without_his_own_words():
-    for play in ({"move": "other-ways", "feel": "Wonder", "like": "cards"},
-                 {"move": "other-ways", "feel": "Wonder", "own_words": "like the harbour at night"},
+    for play in ({"move": "other-ways", "from_state": "anger:dissatisfied", "to_state": "anger:satisfied", "like": "cards"},
+                 {"move": "other-ways", "from_state": "anger:dissatisfied", "to_state": "anger:satisfied", "own_words": "like the harbour at night"},
                  {"move": "add-design", "subject": "spirit", "does": "vouches-for", "object": "player"},
                  {"move": "when", "limit": "one-day", "on": "2027-01-02"}):
         assert CardPlay.model_validate(play).model_dump(mode="json", exclude_none=True) == play

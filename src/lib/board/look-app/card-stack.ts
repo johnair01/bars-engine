@@ -92,7 +92,13 @@ export const CARD_STACK_CSS = String.raw`
 .cs-card:focus-visible{outline:0}
 .cs ::selection{background:#e6c98a;color:#140e0b}
 .cs :disabled{opacity:.6;cursor:progress}
-@media (max-width:360px){.cs-ans{margin-bottom:4px;padding-top:0;padding-bottom:0}.cs-slots select{margin-top:1px;padding:6px 8px}}
+.cs-grid{display:grid;grid-template-columns:1.32fr 1fr 1.12fr;gap:6px;margin-bottom:8px}
+.cs-grid:not(.head){min-height:44px}
+.cs-grid.head{margin-bottom:4px;font-size:14px;color:#c9b49a;text-align:center}
+.cs-cell{min-height:48px;padding:2px 0 4px;border:1px solid #7d654a;border-bottom:3px solid var(--el);border-radius:10px;background:#241912;cursor:pointer;font-size:15px;text-align:center}
+.cs-cell[aria-pressed=true]{border-color:#e6c98a;background:#4a3420;box-shadow:inset 0 0 0 1px #e6c98a}
+@media (hover:hover){.cs-cell:hover{background:#33241a}}
+@media (max-width:360px){.cs-grid{grid-template-columns:97fr 64fr 83fr;gap:4px;margin-bottom:5px}.cs-grid.head,.cs-cell{font-size:14px}.cs-cell{min-height:44px}.cs-ans{margin-bottom:4px;padding-top:0;padding-bottom:0}.cs-slots select{margin-top:1px;padding:6px 8px}}
 @media (prefers-reduced-motion:reduce){.cs-card.on{animation:none}}
 `
 
@@ -151,7 +157,9 @@ function mount(el, v, host){
   const asks = () => PLAY[open].filter(q => (!q.source || from(q).length) && (!q.when || Object.keys(q.when).every(k => picks[k] === q.when[k])));
   const has = q => q.kind === 'many' ? !!(picks[q.name] || []).length : !!picks[q.name];
   const needed = q => q.when || !q.optional;
-  const told = q => q.kind === 'day' ? picks[q.name] : [].concat(picks[q.name]).map(c => (from(q).find(o => o.v === c) || {}).label || c).join(', ');
+  const told = q => q.kind === 'day' ? picks[q.name] : (q.lead ? q.lead + ' ' : '') + [].concat(picks[q.name]).map(c => (from(q).find(o => o.v === c) || {}).label || c).map(t => q.lead ? t.toLowerCase() : t).join(', ');
+  // What an earlier answer leaves open: a state the first one cannot lead to is not offered.
+  const legal = (q, x) => Object.keys(q.legal || {}).every(k => !picks[k] || (q.legal[k][picks[k]] || []).includes(x));
   const top1 = q => q.source === 'ways' ? v.max : 99;
   // On a card that asks him to choose or judge, the recommended way is picked for him to see and change. "Yes" on a
   // card that asks for an act only he can do picks nothing, since the recommended way there says he did it.
@@ -205,8 +213,14 @@ function mount(el, v, host){
   function askSheets(q){
     if (q.kind === 'day') return [{title: q.ask, html: '<input class="cs-day" type="date" data-day aria-label="' + esc(q.ask) + '" value="' + esc(picks[q.name] || '') + '">'}];
     const on = o => [].concat(picks[q.name] || []).includes(o.v), list = from(q);
-    const one = (o, cls) => '<button type="button" class="' + cls + '" data-pick="' + esc(o.v) + '" aria-pressed="' + on(o) + '">' + esc(o.label) + (o.detail ? '<small>' + esc(o.detail) + '</small>' : '') + '</button>';
-    const short = list.every(o => o.label.length <= 15 && !o.detail), rows = [];
+    const one = (o, cls) => '<button type="button" class="' + cls + '" data-pick="' + esc(o.v) + '" aria-pressed="' + on(o) + '">' + esc(o.label) + '</button>';
+    if (q.grid) {
+      const n = q.grid.length, cell = o => legal(q, o.v) ? one(o, 'cs-cell').replace(' data-pick', ' style="--el:' + esc(o.tint || 'currentColor') + '" data-pick') : '<span></span>';
+      const used = i => list.some((o, k) => k % n === i && legal(q, o.v)), rows = ['<div class="cs-grid head">' + q.grid.map((h, i) => '<span>' + (used(i) ? esc(h) : '') + '</span>').join('') + '</div>'];
+      for (let i = 0; i < list.length; i += n) rows.push('<div class="cs-grid">' + list.slice(i, i + n).map(cell).join('') + '</div>');
+      return [{title: q.ask, html: rows.join('')}];
+    }
+    const short = list.every(o => o.label.length <= 15), rows = [];
     if (short) for (let i = 0; i < list.length; i += 2) rows.push('<div class="cs-tags">' + list.slice(i, i + 2).map(o => one(o, 'cs-tag')).join('') + '</div>');
     else rows.push(...list.map(o => one(o, 'cs-way')));
     return measured(() => pack(q.ask, rows));
@@ -278,6 +292,7 @@ function mount(el, v, host){
     }
     picks[q.name] = q.kind === 'many' ? [value] : value;
     for (const o of PLAY[open]) if (o.when && !Object.keys(o.when).every(k => picks[k] === o.when[k])) delete picks[o.name];
+    for (const o of PLAY[open]) if (o.legal && picks[o.name] && !legal(o, picks[o.name])) delete picks[o.name];
     next(here.q);
   }
   el.onclick = async e => {

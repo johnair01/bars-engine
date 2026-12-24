@@ -1,3 +1,5 @@
+import { allAlchemyStates } from '@/lib/alchemy/alchemy-graph'
+import { planPracticeRoutes } from '@/lib/alchemy/move-planner'
 import { describe, expect, it } from 'vitest'
 import { ticketFromAnswer } from '@/lib/work/ticket'
 import { LANES } from '@/lib/work/lanes'
@@ -64,7 +66,8 @@ describe('the card moves', () => {
     const play: Play = { move: id }
     for (const q of PLAY_QUESTIONS[id]) {
       if (q.when && !Object.entries(q.when).every(([k, x]) => play[k] === x)) continue
-      const from = q.source ? v.held[q.source] : q.choices
+      const from = (q.source ? v.held[q.source] : q.choices)
+        .filter((c) => Object.entries(q.legal ?? {}).every(([k, map]) => map[play[k] as string].includes(c.v)))
       if (q.kind === 'day') play[q.name] = '2027-01-02'
       else if (from.length) play[q.name] = q.kind === 'many' ? [from[0].v] : from[0].v
     }
@@ -85,13 +88,30 @@ describe('the card moves', () => {
     }
   })
 
+  it('offers the fifteen feeling-states of the alchemy graph, and only the pairs its growth planner can route', () => {
+    const [from, to] = PLAY_QUESTIONS['other-ways']
+    const states = allAlchemyStates()
+    for (const q of [from, to]) {
+      expect(q.choices.map((c) => c.v).sort()).toEqual(states.map((s) => s.key).sort())
+      for (const s of states) expect(q.choices.find((c) => c.v === s.key)!.label.toLowerCase()).toBe(s.label.toLowerCase())
+    }
+    for (const a of states) for (const b of states) {
+      const routed = a.key !== b.key && planPracticeRoutes(a, b, { maxPaths: 1 }).length > 0
+      expect(to.legal!.from_state[a.key].includes(b.key), `${a.key} -> ${b.key}`).toBe(routed)
+    }
+  })
+
   it('refuses a save that does not validate', () => {
     const v = lookView('x-look-1', row(undefined, { still: 'https://x/y.jpg' }), null, ['Living Binding'])
     const bad: Record<string, unknown>[] = [
       { move: 'other-ways' },                                               // nothing picked
       { move: 'other-ways', own_words: 'make it feel nice' },               // words in place of a choice
-      { move: 'other-ways', feel: 'nice' },                                 // not one of the five
-      { move: 'other-ways', feel: 'Wonder', note: 'x' },                    // a field the model does not know
+      { move: 'other-ways', from_state: 'anger:dissatisfied' },             // nowhere to go
+      { move: 'other-ways', to_state: 'anger:satisfied' },                  // no start
+      { move: 'other-ways', from_state: 'nice', to_state: 'anger:satisfied' },
+      { move: 'other-ways', from_state: 'anger:satisfied', to_state: 'anger:satisfied' },  // the same state is no move
+      { move: 'other-ways', from_state: 'joy:satisfied', to_state: 'fear:dissatisfied' },  // the planner never steps down
+      { move: 'other-ways', from_state: 'anger:dissatisfied', to_state: 'anger:satisfied', note: 'x' },  // a field the model does not know
       { move: 'unmatched', own_words: 'x' },                                // a note with no move
       { move: 'fix', where: 'her left arm', defect: 'missing' },            // a part this card does not hold
       { move: 'fix', where: 'picture', defect: 'missing', lane: 'nonesuch' },
@@ -127,11 +147,11 @@ describe('the card moves', () => {
   }
 
   it('sends the typed work to the lane and campaign he named, with his own words unaltered beside it', () => {
-    const play = { move: 'other-ways', feel: 'Wonder', like: 'cards', lane: 'zo', campaign: 'Living Binding', own_words: 'like the harbour  at night' }
+    const play = { move: 'other-ways', from_state: 'anger:dissatisfied', to_state: 'anger:satisfied', like: 'cards', lane: 'zo', campaign: 'Living Binding', own_words: 'like the harbour  at night' }
     const { ticket, line } = press(play)
-    expect(ticket).toMatchObject({ lanes: ['zo'], explicitLanes: true, title: 'Show me other ways: Wonder; Cards in the hand',
+    expect(ticket).toMatchObject({ lanes: ['zo'], explicitLanes: true, title: 'Show me other ways: From frustration to triumph; Cards in the hand',
       basis: { cardMove: 'other-ways', campaign: 'Living Binding', play } })
-    expect(ticket!.brief).toContain('choosing: Wonder; Cards in the hand, and in his own words: "like the harbour  at night"')
+    expect(ticket!.brief).toContain('choosing: From frustration to triumph; Cards in the hand, and in his own words: "like the harbour  at night"')
     expect(line).toContain('sent to Zo, in the campaign Living Binding')
   })
 

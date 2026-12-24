@@ -2401,6 +2401,7 @@
     },
     "OtherWays": {
       "additionalProperties": false,
+      "description": "A move from the feeling-state the work gives him now to the one the new ways should take it to.",
       "properties": {
         "campaign": {
           "anyOf": [
@@ -2418,49 +2419,110 @@
           "default": null,
           "title": "Campaign"
         },
-        "feel": {
+        "from_state": {
           "enum": [
-            "Triumph",
-            "Poignance",
-            "Wonder",
-            "Peace",
-            "Bliss"
+            "anger:dissatisfied",
+            "anger:neutral",
+            "anger:satisfied",
+            "sadness:dissatisfied",
+            "sadness:neutral",
+            "sadness:satisfied",
+            "fear:dissatisfied",
+            "fear:neutral",
+            "fear:satisfied",
+            "joy:dissatisfied",
+            "joy:neutral",
+            "joy:satisfied",
+            "neutrality:dissatisfied",
+            "neutrality:neutral",
+            "neutrality:satisfied"
           ],
-          "title": "Feel",
+          "title": "From State",
           "type": "string",
-          "x-ask": "What should the other ways feel like?",
+          "x-ask": "How does this work feel now?",
           "x-choices": [
             {
-              "detail": "I can act",
+              "label": "Frustration",
+              "note": null,
+              "v": "anger:dissatisfied"
+            },
+            {
+              "label": "Anger",
+              "note": null,
+              "v": "anger:neutral"
+            },
+            {
               "label": "Triumph",
               "note": null,
-              "v": "Triumph"
+              "v": "anger:satisfied"
             },
             {
-              "detail": "I can connect",
+              "label": "Grief",
+              "note": null,
+              "v": "sadness:dissatisfied"
+            },
+            {
+              "label": "Sadness",
+              "note": null,
+              "v": "sadness:neutral"
+            },
+            {
               "label": "Poignance",
               "note": null,
-              "v": "Poignance"
+              "v": "sadness:satisfied"
             },
             {
-              "detail": "I can explore",
-              "label": "Wonder",
+              "label": "Anxiety",
               "note": null,
-              "v": "Wonder"
+              "v": "fear:dissatisfied"
             },
             {
-              "detail": "I can rest",
-              "label": "Peace",
+              "label": "Fear",
               "note": null,
-              "v": "Peace"
+              "v": "fear:neutral"
             },
             {
-              "detail": "I can participate",
+              "label": "Excitement",
+              "note": null,
+              "v": "fear:satisfied"
+            },
+            {
+              "label": "Restlessness",
+              "note": null,
+              "v": "joy:dissatisfied"
+            },
+            {
+              "label": "Joy",
+              "note": null,
+              "v": "joy:neutral"
+            },
+            {
               "label": "Bliss",
               "note": null,
-              "v": "Bliss"
+              "v": "joy:satisfied"
+            },
+            {
+              "label": "Apathy",
+              "note": null,
+              "v": "neutrality:dissatisfied"
+            },
+            {
+              "label": "Neutral",
+              "note": null,
+              "v": "neutrality:neutral"
+            },
+            {
+              "label": "Peace",
+              "note": null,
+              "v": "neutrality:satisfied"
             }
-          ]
+          ],
+          "x-grid": [
+            "Dissatisfied",
+            "Neutral",
+            "Satisfied"
+          ],
+          "x-lead": "From"
         },
         "lane": {
           "anyOf": [
@@ -2579,16 +2641,292 @@
           ],
           "default": null,
           "title": "Own Words"
+        },
+        "to_state": {
+          "enum": [
+            "anger:dissatisfied",
+            "anger:neutral",
+            "anger:satisfied",
+            "sadness:dissatisfied",
+            "sadness:neutral",
+            "sadness:satisfied",
+            "fear:dissatisfied",
+            "fear:neutral",
+            "fear:satisfied",
+            "joy:dissatisfied",
+            "joy:neutral",
+            "joy:satisfied",
+            "neutrality:dissatisfied",
+            "neutrality:neutral",
+            "neutrality:satisfied"
+          ],
+          "title": "To State",
+          "type": "string",
+          "x-ask": "Where should they take it?",
+          "x-choices": [
+            {
+              "label": "Frustration",
+              "note": null,
+              "v": "anger:dissatisfied"
+            },
+            {
+              "label": "Anger",
+              "note": null,
+              "v": "anger:neutral"
+            },
+            {
+              "label": "Triumph",
+              "note": null,
+              "v": "anger:satisfied"
+            },
+            {
+              "label": "Grief",
+              "note": null,
+              "v": "sadness:dissatisfied"
+            },
+            {
+              "label": "Sadness",
+              "note": null,
+              "v": "sadness:neutral"
+            },
+            {
+              "label": "Poignance",
+              "note": null,
+              "v": "sadness:satisfied"
+            },
+            {
+              "label": "Anxiety",
+              "note": null,
+              "v": "fear:dissatisfied"
+            },
+            {
+              "label": "Fear",
+              "note": null,
+              "v": "fear:neutral"
+            },
+            {
+              "label": "Excitement",
+              "note": null,
+              "v": "fear:satisfied"
+            },
+            {
+              "label": "Restlessness",
+              "note": null,
+              "v": "joy:dissatisfied"
+            },
+            {
+              "label": "Joy",
+              "note": null,
+              "v": "joy:neutral"
+            },
+            {
+              "label": "Bliss",
+              "note": null,
+              "v": "joy:satisfied"
+            },
+            {
+              "label": "Apathy",
+              "note": null,
+              "v": "neutrality:dissatisfied"
+            },
+            {
+              "label": "Neutral",
+              "note": null,
+              "v": "neutrality:neutral"
+            },
+            {
+              "label": "Peace",
+              "note": null,
+              "v": "neutrality:satisfied"
+            }
+          ],
+          "x-grid": [
+            "Dissatisfied",
+            "Neutral",
+            "Satisfied"
+          ],
+          "x-lead": "To",
+          "x-legal": {
+            "from_state": {
+              "anger:dissatisfied": [
+                "anger:neutral",
+                "anger:satisfied",
+                "sadness:dissatisfied",
+                "sadness:neutral",
+                "sadness:satisfied",
+                "fear:dissatisfied",
+                "fear:neutral",
+                "fear:satisfied",
+                "joy:dissatisfied",
+                "joy:neutral",
+                "joy:satisfied",
+                "neutrality:dissatisfied",
+                "neutrality:neutral",
+                "neutrality:satisfied"
+              ],
+              "anger:neutral": [
+                "anger:satisfied",
+                "sadness:neutral",
+                "sadness:satisfied",
+                "fear:neutral",
+                "fear:satisfied",
+                "joy:neutral",
+                "joy:satisfied",
+                "neutrality:neutral",
+                "neutrality:satisfied"
+              ],
+              "anger:satisfied": [
+                "sadness:satisfied",
+                "fear:satisfied",
+                "joy:satisfied",
+                "neutrality:satisfied"
+              ],
+              "fear:dissatisfied": [
+                "anger:dissatisfied",
+                "anger:neutral",
+                "anger:satisfied",
+                "sadness:dissatisfied",
+                "sadness:neutral",
+                "sadness:satisfied",
+                "fear:neutral",
+                "fear:satisfied",
+                "joy:dissatisfied",
+                "joy:neutral",
+                "joy:satisfied",
+                "neutrality:dissatisfied",
+                "neutrality:neutral",
+                "neutrality:satisfied"
+              ],
+              "fear:neutral": [
+                "anger:neutral",
+                "anger:satisfied",
+                "sadness:neutral",
+                "sadness:satisfied",
+                "fear:satisfied",
+                "joy:neutral",
+                "joy:satisfied",
+                "neutrality:neutral",
+                "neutrality:satisfied"
+              ],
+              "fear:satisfied": [
+                "anger:satisfied",
+                "sadness:satisfied",
+                "joy:satisfied",
+                "neutrality:satisfied"
+              ],
+              "joy:dissatisfied": [
+                "anger:dissatisfied",
+                "anger:neutral",
+                "anger:satisfied",
+                "sadness:dissatisfied",
+                "sadness:neutral",
+                "sadness:satisfied",
+                "fear:dissatisfied",
+                "fear:neutral",
+                "fear:satisfied",
+                "joy:neutral",
+                "joy:satisfied",
+                "neutrality:dissatisfied",
+                "neutrality:neutral",
+                "neutrality:satisfied"
+              ],
+              "joy:neutral": [
+                "anger:neutral",
+                "anger:satisfied",
+                "sadness:neutral",
+                "sadness:satisfied",
+                "fear:neutral",
+                "fear:satisfied",
+                "joy:satisfied",
+                "neutrality:neutral",
+                "neutrality:satisfied"
+              ],
+              "joy:satisfied": [
+                "anger:satisfied",
+                "sadness:satisfied",
+                "fear:satisfied",
+                "neutrality:satisfied"
+              ],
+              "neutrality:dissatisfied": [
+                "anger:dissatisfied",
+                "anger:neutral",
+                "anger:satisfied",
+                "sadness:dissatisfied",
+                "sadness:neutral",
+                "sadness:satisfied",
+                "fear:dissatisfied",
+                "fear:neutral",
+                "fear:satisfied",
+                "joy:dissatisfied",
+                "joy:neutral",
+                "joy:satisfied",
+                "neutrality:neutral",
+                "neutrality:satisfied"
+              ],
+              "neutrality:neutral": [
+                "anger:neutral",
+                "anger:satisfied",
+                "sadness:neutral",
+                "sadness:satisfied",
+                "fear:neutral",
+                "fear:satisfied",
+                "joy:neutral",
+                "joy:satisfied",
+                "neutrality:satisfied"
+              ],
+              "neutrality:satisfied": [
+                "anger:satisfied",
+                "sadness:satisfied",
+                "fear:satisfied",
+                "joy:satisfied"
+              ],
+              "sadness:dissatisfied": [
+                "anger:dissatisfied",
+                "anger:neutral",
+                "anger:satisfied",
+                "sadness:neutral",
+                "sadness:satisfied",
+                "fear:dissatisfied",
+                "fear:neutral",
+                "fear:satisfied",
+                "joy:dissatisfied",
+                "joy:neutral",
+                "joy:satisfied",
+                "neutrality:dissatisfied",
+                "neutrality:neutral",
+                "neutrality:satisfied"
+              ],
+              "sadness:neutral": [
+                "anger:neutral",
+                "anger:satisfied",
+                "sadness:satisfied",
+                "fear:neutral",
+                "fear:satisfied",
+                "joy:neutral",
+                "joy:satisfied",
+                "neutrality:neutral",
+                "neutrality:satisfied"
+              ],
+              "sadness:satisfied": [
+                "anger:satisfied",
+                "fear:satisfied",
+                "joy:satisfied",
+                "neutrality:satisfied"
+              ]
+            }
+          }
         }
       },
       "required": [
         "move",
-        "feel"
+        "from_state",
+        "to_state"
       ],
       "title": "OtherWays",
       "type": "object",
       "x-order": [
-        "feel",
+        "from_state",
+        "to_state",
         "like"
       ]
     },

@@ -29,11 +29,10 @@ Source = Literal["ways", "parts", "lines", "records", "assets", "people", "campa
 Table = dict[str, tuple[str, str | None]]
 
 
-def one(ask: str, table: Table, detail: dict[str, str] | None = None) -> Any:
+def one(ask: str, table: Table, extra: dict[str, Any] | None = None) -> Any:
     """One value from a table of value -> (label, the card whose note asked for it)."""
-    choices = [{"v": v, "label": label, "note": note, **({"detail": detail[v]} if detail and v in detail else {})}
-               for v, (label, note) in table.items()]
-    return Annotated[Literal[tuple(table)], Field(json_schema_extra={"x-ask": ask, "x-choices": choices})]
+    choices = [{"v": v, "label": label, "note": note} for v, (label, note) in table.items()]
+    return Annotated[Literal[tuple(table)], Field(json_schema_extra={"x-ask": ask, "x-choices": choices, **(extra or {})})]
 
 
 def many(ask: str, table: Table) -> Any:
@@ -146,21 +145,49 @@ class WhyFailed(Work):
 
 # ── Open Up ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-# The five satisfied feelings of Emotional Alchemy, the words the d20's faces use (roll.schema.json), each with the
-# capability it gives (src/lib/allyship-deck/move-library.ts CAPABILITIES). No quoted note names one of them.
-FEELINGS: Table = {f: (f, None) for f in ("Triumph", "Poignance", "Wonder", "Peace", "Bliss")}
-FEELING_LINE = {"Triumph": "I can act", "Poignance": "I can connect", "Wonder": "I can explore", "Peace": "I can rest",
-                "Bliss": "I can participate"}
+# The fifteen feeling-states: five feelings, each dissatisfied, neutral or satisfied, keyed and named as
+# src/lib/alchemy/alchemy-graph.ts does. Wendell picked this shape for the move on 2026-12-24: "A move from one state to
+# another. The code already has dissatisfied, neutral and satisfied. You'd pick the feeling the current work gives you
+# and where the new ways should take it." (option 2, answered "2" in chat). No quoted card names one of the states.
+LEVELS = ("dissatisfied", "neutral", "satisfied")
+FEELINGS = {
+    "anger": ("Frustration", "Anger", "Triumph"), "sadness": ("Grief", "Sadness", "Poignance"),
+    "fear": ("Anxiety", "Fear", "Excitement"), "joy": ("Restlessness", "Joy", "Bliss"),
+    "neutrality": ("Apathy", "Neutral", "Peace"),
+}
+STATES: Table = {f"{f}:{level}": (names[n], None) for f, names in FEELINGS.items() for n, level in enumerate(LEVELS)}
+
+
+def _level(state: str) -> int:
+    return LEVELS.index(state.split(":")[1])
+
+
+# Where each state can lead: any other state at its own level or higher. This is what the growth route planner in
+# src/lib/alchemy/move-planner.ts can reach (it never steps down), and card-moves.test.ts holds the two equal.
+LEADS_TO = {a: [b for b in STATES if b != a and _level(b) >= _level(a)] for a in STATES}
+
+
+def state(ask: str, lead: str, **extra: Any) -> Any:
+    """One feeling-state. `x-grid` names the columns the card lays the choices in; `x-lead` is the word it reads back with."""
+    return one(ask, STATES, extra={"x-grid": [x.capitalize() for x in LEVELS], "x-lead": lead, **extra})
 
 
 class OtherWays(Work):
+    """A move from the feeling-state the work gives him now to the one the new ways should take it to."""
     move: Literal["other-ways"]
-    feel: one("What should the other ways feel like?", FEELINGS, FEELING_LINE)
+    from_state: state("How does this work feel now?", "From")
+    to_state: state("Where should they take it?", "To", **{"x-legal": {"from_state": LEADS_TO}})
     like: one("What should they play like?", {
         "cards": ("Cards in the hand", "sp-unpack-look-3"),
         "a-game": ("A game, less like a dashboard", "wp-feature-map-look-1"),
         "a-place": ("A place I am inside", "lh-table-look-1"),
     }) | None = None
+
+    @model_validator(mode="after")
+    def _leads_there(self) -> "OtherWays":
+        if self.to_state not in LEADS_TO[self.from_state]:
+            raise ValueError(f"{self.from_state} does not lead to {self.to_state}")
+        return self
 
 
 class Unpack(Work):
