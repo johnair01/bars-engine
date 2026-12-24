@@ -22,17 +22,23 @@
       "channel": "same",
       "state": { "dissatisfied": "neutral", "neutral": "satisfied", "satisfied": null },
       "steps": { "dissatisfied": "metabolize", "neutral": "transcend" },
-      "note": "Two steps in one channel. From satisfied there is no transcend step (null: not offered)."
+      "cost": 1,
+      "cost_source": "proposal",
+      "note": "Two steps in one channel. From satisfied there is no transcend step (null: not offered). Cost 1 is a proposal: Wendell said control cards cost more (2026-12-23) and named no number."
     },
     "generative": {
       "channel": "sheng",
       "state": { "dissatisfied": "neutral", "neutral": "satisfied", "satisfied": "satisfied" },
-      "note": "Carries the charge to the channel sheng feeds and raises it one state; satisfied is the ceiling."
+      "cost": 1,
+      "cost_source": "proposal",
+      "note": "Carries the charge to the channel sheng feeds and raises it one state; satisfied is the ceiling. Cost 1 is a proposal: Wendell said control cards cost more (2026-12-23) and named no number."
     },
     "control": {
       "channel": "ke",
-      "state": { "dissatisfied": "dissatisfied", "neutral": "dissatisfied", "satisfied": "satisfied" },
-      "note": "Depends on where you start: from satisfied it holds, from neutral it pulls back, from dissatisfied it holds. Never raises; acts by releasing grip (ea13b-ke-release)."
+      "state": { "dissatisfied": "neutral", "neutral": "satisfied", "satisfied": "satisfied" },
+      "cost": 2,
+      "cost_source": "proposal",
+      "note": "Raises one state toward satisfaction (dissatisfied to neutral, neutral to satisfied, satisfied holds) like generative, and costs more. Wendell, 2026-12-23: control cards move dissatisfaction to satisfaction and cost more. Cost 2 is a proposal; he named no number."
     }
   },
   "cycles": {
@@ -69,6 +75,6 @@
     "daemons": {}
   },
   "checks": [
-    { "id": "temper-action-play", "from": { "channel": "anger", "state": "dissatisfied" }, "move": "fire_metal", "ends": { "channel": "fear", "state": "dissatisfied" }, "why": "Pass move-nature1 Tests: one charge through Anger dissatisfied and Temper Action ends in one cell on every surface." }
+    { "id": "temper-action-play", "from": { "channel": "anger", "state": "dissatisfied" }, "move": "fire_metal", "ends": { "channel": "fear", "state": "neutral" }, "why": "Pass move-nature1 Tests: one charge through Anger dissatisfied and Temper Action ends in one cell on every surface. Control now raises one state (2026-12-23)." }
   ]
 }
