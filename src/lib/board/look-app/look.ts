@@ -9,7 +9,6 @@ import { readyDraftsAfterSave } from '@/lib/board/ready-drafts'
 import type { AnswerDoc, RowDoc } from '@/lib/work/ticket'
 import { lookCardHtml } from './card-html'
 import { lookUrl } from './link'
-import { PLAY_IDS } from './card-play'
 import { authorStamp, type Author } from '@/lib/board/author'
 import {
   PRESS_META, QUOTE_MAX, chatRuling, isOwnerSignIn, ownerRefusal, pressHolds, pressSeals, type Signer,
@@ -110,7 +109,7 @@ export const LOOK_TOOLS = [
       type: 'object',
       properties: {
         id: { type: 'string' },
-        play: { type: 'object', properties: { move: { type: 'string', enum: PLAY_IDS } }, required: ['move'],
+        play: { type: 'object',
           description: 'A card move with its typed choices, checked against schemas/moves/card-play.schema.json. The card sends it.' },
         move: { type: 'string', enum: MOVES, description: 'A chat ruling with no card move.' },
         choice: { type: 'string' },
