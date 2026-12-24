@@ -15,12 +15,12 @@
 export const COACHING_GIFT_SKU = 'coaching-gift'
 
 /**
- * Prices are Wendell's (money is reserved to him in council/faces.yaml). These
- * are the draft positions from the gift card doc of 2026-12-08, waiting on his
- * ruling on the board row `coaching-gift-price`.
+ * Prices are Wendell's (money is reserved to him in council/faces.yaml).
+ * Wendell, 2026-12-09, board row `coaching-gift-price` (option c): $10 lowest,
+ * $150 suggested, to match the session tiers.
  */
 export const GIFT_MIN_CENTS = 1000
-export const GIFT_SUGGESTED_CENTS = 7500
+export const GIFT_SUGGESTED_CENTS = 15000
 export const GIFT_MAX_CENTS = 100000
 
 /** The other prices of a session, shown beside the amount for reference. */

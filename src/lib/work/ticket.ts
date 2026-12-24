@@ -10,8 +10,12 @@ type ThenValue = string | string[] | Record<string, string | string[]>
  * `then` (the brief a worker runs on that answer) and the row may carry `lanes`. */
 export interface RowDoc {
   q?: string
-  options?: { v?: string; label?: string; then?: ThenValue; contract?: TicketContract }[]
+  options?: { v?: string; label?: string; c?: string; then?: ThenValue; contract?: TicketContract; nowork?: boolean }[]
   then?: ThenValue
+  /** A look the poster drew for his eye: a plain yes on it asks for no build (answer-ticket rule R14). */
+  look?: boolean
+  /** The LensGoal id the row serves; the ticket it makes carries it. */
+  goal?: string
   /** What the ticket an answer makes tells a lane: repo, files, done, goal (src/lib/work/contract.ts). An option's own
    * contract wins over the row's. */
   contract?: TicketContract
@@ -32,7 +36,11 @@ export interface TicketDraft {
   sourceKey: string
   title: string
   brief: string
-  basis: { rows: string[]; answer: string; label: string; steer: string; savedAt: string; contract?: TicketContract }
+  basis: { rows: string[]; answer: string; label: string; steer: string; savedAt: string; contract?: TicketContract
+    /** A child ticket from a split release: its parent ticket, basic move, parent quest and place (src/lib/work/disposition.ts). */
+    parent?: string; move?: string; quest?: string; part?: number; of?: number
+    /** A sent lane ticket (POST /api/work/lane-sign-in): its goal, the card it came from, its lane, files and receipt. */
+    goal?: string; card?: string; lane?: string; files?: string[]; receipt?: string }
   lanes: Lane[]
   /** True when the poster named the lanes: the ticket stays in one of them (no ceiling overflow). */
   explicitLanes?: boolean
@@ -75,8 +83,9 @@ export function ticketFromAnswer(board: string, collection: string, docId: strin
   if (!answer && !steer) return null
   const label = answer ? labelOf(row, answer) : 'Steer only'
   const picked = (row?.options ?? []).find(o => o.v && o.v === answer)
-  const said = `Wendell answered ${docId} on the Council Board: ${label}` + (steer ? `, with the note: "${steer}"` : '') + '.'
   const carried = thenText(picked?.then, answer) || thenText(row?.then, answer)
+  if (answersNeedNoWork(row, picked, answer, steer, carried)) return null
+  const said = `Wendell answered ${docId} on the Council Board: ${label}` + (steer ? `, with the note: "${steer}"` : '') + '.'
   const brief = carried
     ? `${said}\n\n${carried}`
     : `${said}\n\nIn ${COUNCIL}, this ticket is the gate's claim: no other thread takes ${docId} while you hold it, `
@@ -84,15 +93,48 @@ export function ticketFromAnswer(board: string, collection: string, docId: strin
       + `above is the ruling and main may not have it yet; read the board with python3 board/read.py --live, never wait `
       + `for a board-pull run.`
   const key = answer + (steer ? '+' + createHash('sha1').update(steer).digest('hex').slice(0, 8) : '')
-  const q = (row?.q ?? '').trim()
-  const contract = cleanContract(picked?.contract ?? row?.contract)
+  // R14 (2026-12-13): the ticket's title is the work the answer names, never the question; the contract carries repo,
+  // a done line and the goal, so no answer makes a bare ticket that sits unread.
+  const contract = cleanContract({
+    repo: COUNCIL,
+    done: `The gate line for ${docId} reports it done: the work his answer names is shipped or filed, and the result names the pull request, look row or ticket.`,
+    ...(row?.goal ? { goal: row.goal } : {}),
+    ...(picked?.contract ?? row?.contract ?? {}),
+  })
   return {
     sourceKey: `${board}/${collection}/${docId}@${key}`,
-    title: q ? (q.length > 90 ? q.slice(0, 89) + '…' : q) : `His answer on ${docId}`,
+    title: answerTitle(docId, label, steer, picked?.c),
     brief,
-    basis: { rows: [docId], answer, label, steer, savedAt: doc.savedAt ?? '', ...(Object.keys(contract).length ? { contract } : {}) },
+    basis: { rows: [docId], answer, label, steer, savedAt: doc.savedAt ?? '', contract },
     lanes: row?.lanes ? cleanLanes(row.lanes) : [...DEFAULT_LANES],
   }
+}
+
+const clip = (t: string, n = 90) => (t.length > n ? t.slice(0, n - 1) + '…' : t)
+
+/** The work an answer names as a ticket title: the chosen option's first consequence sentence, else a verb-first line
+ * built from his label or his steer. Never the question text (R14). */
+export function answerTitle(docId: string, label: string, steer: string, consequence?: string): string {
+  const first = (consequence ?? '').replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s/)[0]?.replace(/[.!?]$/, '')
+  if (first && first.length >= 12) return clip(first)
+  if (!label || label === 'Steer only') return clip(`Act on his steer on ${docId}`)
+  return clip(`Carry out "${label}" from ${docId}`)
+}
+
+const APPROVAL = /^(yes\b|keep\b|use it\b|reads? right|poses read right|smooth now|works?\b|close enough|looks? right|the whole walk works|good\b)/i
+
+/**
+ * True when his answer asks for no build, so no ticket is made (R14): a compost with no choice, an option the poster
+ * marked `nowork`, an option whose consequence says nothing moves, or a plain yes on a look with no brief anywhere.
+ * A steer (a note) always makes work, except a compost.
+ */
+export function answersNeedNoWork(row: RowDoc | null, picked: { label?: string; c?: string; nowork?: boolean; contract?: unknown } | undefined,
+                                  answer: string, steer: string, carried: string): boolean {
+  if (!answer && /^compost\b/i.test(steer)) return true
+  if (picked?.nowork) return true
+  if (steer || carried || picked?.contract || row?.contract) return false
+  if (picked?.c && /^nothing (moves|changes|is built|is sent)\b/i.test(picked.c.trim())) return true
+  return !!row?.look && !!picked?.label && APPROVAL.test(picked.label.replace(/^[A-Z]\.\s*/, '').trim())
 }
 
 /** A card on Your steps (steps collection) as the board saves it: `grow` is the hand-off Wendell made (Grow Up, Call
@@ -227,6 +269,25 @@ export function ticketFromNotYet(docId: string, doc: StepDoc, now = new Date()):
     title: title.length > 90 ? title.slice(0, 89) + '…' : title,
     brief,
     basis: { rows: [docId], answer: `notyet:${charge}`, label: title, steer: note, savedAt: at },
+    lanes: ['claude'],
+  }
+}
+
+/** One message he wrote in the chat on a card or look (collection chat, docId <about>--<time>). It becomes a Claude-lane
+ * ticket so a session wakes, reads the thread and replies in the same chat with a `chat` session write. The key holds
+ * the message id, so a resave never makes two. Null for a message that is not his. */
+export interface ChatDoc { about?: string; from?: string; text?: string; savedAt?: string }
+export function ticketFromChat(board: string, collection: string, docId: string, doc: ChatDoc): TicketDraft | null {
+  if (board !== 'council' || collection !== 'chat' || doc.from !== 'wendell' || !doc.about || !doc.text?.trim()) return null
+  const said = doc.text.replace(/\s+/g, ' ').trim()
+  const title = `Reply to Wendell on ${doc.about}`
+  return {
+    sourceKey: `${board}/${collection}/${docId}`,
+    title,
+    brief: `Wendell wrote in the chat on board card ${doc.about}: "${said}"\n\nIn ${COUNCIL}, read the card and the thread (GET /api/board/session-writes?ids=rows/${doc.about},chat/${docId}, `
+      + `and the earlier chat/${doc.about}--* messages), answer him in plain words, and reply with a session write to collection chat at docId ${doc.about}--<time> `
+      + `with mode set and data {about: "${doc.about}", text, savedAt}. If he asks for a change, make it or file a ticket for it.`,
+    basis: { rows: [doc.about], answer: 'chat', label: title, steer: said, savedAt: doc.savedAt ?? '' },
     lanes: ['claude'],
   }
 }

@@ -68,8 +68,6 @@ export interface ActionPhaseData {
   moveTitle: string
   /** Canonical move ID (e.g. 'fire_transcend'). */
   canonicalMoveId: string | null
-  /** Energy delta from the selected move. */
-  energyDelta: number
   /** Move narrative (e.g. "Anger → boundary honored"). */
   moveNarrative: string
   /** Emotional channel at time of action. */
@@ -171,6 +169,7 @@ interface BarAlchemyMetadata {
     moveId?: string
     canonicalMoveId?: string
     title?: string
+    /** On BARs saved before 2026-12-21 only: an unvalidated placeholder, kept as history and never read. */
     energyDelta?: number
     element?: string
     narrative?: string
@@ -377,7 +376,6 @@ export async function aggregateReflectionContext(
     moveId,
     moveTitle: moveMeta?.title ?? 'Unknown Move',
     canonicalMoveId: moveMeta?.canonicalMoveId ?? null,
-    energyDelta: moveMeta?.energyDelta ?? 0,
     moveNarrative: moveMeta?.narrative ?? '',
     channel: channelDb,
     regulationFrom: PHASE_REGULATION_MAP.action.from,
@@ -617,7 +615,6 @@ function buildAIUserPrompt(
   if (ctx.action.moveNarrative) {
     lines.push(`Pattern: ${ctx.action.moveNarrative}`)
   }
-  lines.push(`Energy: ${ctx.action.energyDelta > 0 ? '+' : ''}${ctx.action.energyDelta}`)
   lines.push('')
   lines.push(ctx.action.content || '(No action response)')
   lines.push('')
@@ -657,7 +654,7 @@ export function summarizeEmotionalArc(ctx: ReflectionContext): string {
     `${channel} arc`,
     `${face} face`,
     `${waveMove} wave`,
-    `${action.moveTitle} (${action.energyDelta > 0 ? '+' : ''}${action.energyDelta} energy)`,
+    action.moveTitle,
     `dissatisfied → neutral → satisfied`,
   ].join(' · ')
 }

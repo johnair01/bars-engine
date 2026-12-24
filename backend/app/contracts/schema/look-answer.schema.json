@@ -1,0 +1,45 @@
+{
+  "additionalProperties": false,
+  "description": "The `questions/<id>` document one move saves. Same keys as the board's `drAnswer` (view.ts `answerBody`).",
+  "properties": {
+    "choice": {
+      "title": "Choice",
+      "type": "string"
+    },
+    "choices": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Choices"
+    },
+    "savedAt": {
+      "title": "Savedat",
+      "type": "string"
+    },
+    "steer": {
+      "title": "Steer",
+      "type": "string"
+    },
+    "via": {
+      "title": "Via",
+      "type": "string"
+    }
+  },
+  "required": [
+    "choice",
+    "steer",
+    "savedAt",
+    "via"
+  ],
+  "title": "Answer",
+  "type": "object"
+}

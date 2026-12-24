@@ -1,0 +1,17 @@
+{
+  "ledger": [
+    {
+      "move": "wakeUp",
+      "cites": [
+        "ticket:t1"
+      ]
+    }
+  ],
+  "expect": {
+    "next": "openUp",
+    "needsInclude": [
+      "unpacking.q5 (logic for each feeling in q2 and q4)",
+      "rolls (two, for an agent)"
+    ]
+  }
+}

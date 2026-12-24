@@ -43,13 +43,20 @@ shipping session a day merges every `ship-next` pull request in one batch (`docs
 Only an urgent fix (production down, payment or sign-in broken) merges straight to `main` by hand, and its description
 says why. Council pull requests are unchanged.
 
-## Hand off before the context passes 250,000 tokens
+## Finish the piece; hand off past 700,000 tokens
 
 A PostToolUse hook (`.claude/settings.json`, `council/tools/context_size.py --hook`, a copy of the council's) adds the
-handoff order to every tool result once the session rereads 250,000 tokens a call (raised from 150,000 on 2026-11-14 for a week's test; the hook also keeps a per-call log, `usage-audit/calls/`). Finish the step, record the work in
+handoff order to every tool result once the session rereads 700,000 tokens a call (raised from 250,000 on 2026-12-23, Wendell: "It's an hindrance now more than a help"; the hook also keeps a per-call log, `usage-audit/calls/`). Under the line, keep working. Past it, finish the piece, record the work in
 the repo and on the board, send the coordinator the handoff, drop PR watches and resolve. Why: council #272.
 
 Wendell, 2026-10-04: *"If you need rulings from me this should've gone to the council?"*
+
+## Lane slots grow; a refusal is a fault to fix
+
+Wendell, 2026-12-24: "This isn't a fixed number", then "This isn't up for interpretation harden the contract so you
+don't make that mistake again". Every chat that asks for a ticket opens its own slot, up to the lane's ceiling (8, or
+`WORK_LANE_CEILINGS`). The rule is `LANE_SLOT_RULE` in `src/lib/work/lanes.ts`, tested on every lane. If `work_begin`
+answers `no_slots_available` below the ceiling, that is a bug: fix it. Never tell him the lane is full below its ceiling.
 
 ## UI Work — Read First
 
@@ -120,6 +127,7 @@ See [.cursor/rules/fail-fix-workflow.mdc](.cursor/rules/fail-fix-workflow.mdc).
 - [README.md](README.md), [ARCHITECTURE.md](ARCHITECTURE.md), [FOUNDATIONS.md](FOUNDATIONS.md)
 - [docs/DEVELOPER_ONBOARDING.md](docs/DEVELOPER_ONBOARDING.md), [docs/ENV_AND_VERCEL.md](docs/ENV_AND_VERCEL.md)
 - [docs/PRISMA_MIGRATE_STRATEGY.md](docs/PRISMA_MIGRATE_STRATEGY.md) — **`db push` forbidden**; `migrate deploy`, baselining, squash
+- Migration checks: `migrate deploy` on an empty database fails at 38 legacy migrations (docs/PRISMA_MIGRATE_STRATEGY.md, "Which test is real"). Build the test database from `schema.prisma`, baseline it (`scripts/local/dev.sh`), then deploy only your new migration.
 - [docs/DB_STRATEGY.md](docs/DB_STRATEGY.md) — migrations-only workflow
 
 <!-- MANUAL ADDITIONS END -->

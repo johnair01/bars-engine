@@ -254,10 +254,12 @@ model Role {
 }
 
 model Account {
-  id           String   @id @default(cuid())
-  email        String   @unique
-  passwordHash String?
-  createdAt    DateTime @default(now())
+  id              String    @id @default(cuid())
+  email           String    @unique
+  passwordHash    String?
+  /// Set only when ownership of the email is verified (Google/GitHub sign-in). Password signup leaves it null.
+  emailVerifiedAt DateTime?
+  createdAt       DateTime  @default(now())
   updatedAt    DateTime @updatedAt
   players      Player[]
 
@@ -5576,6 +5578,24 @@ model WorkTicket {
   @@map("work_tickets")
 }
 
+/// Box remote GPU job (spec box-remote-gpu-orchestration, gate G3). One row per job; `data` is the whole Job.
+/// Unique (requester, idempotency_key) makes submit idempotent; `version` is the compare-and-set token.
+model RemoteGpuJob {
+  id             String   @id
+  requester      String
+  idempotencyKey String   @map("idempotency_key")
+  version        Int      @default(0)
+  /// Open until the job is terminal and its cleanup is confirmed (listOpen reads this).
+  open           Boolean  @default(true)
+  data           Json
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@unique([requester, idempotencyKey])
+  @@index([open])
+  @@map("remote_gpu_jobs")
+}
+
 /// A lane's lamp: dry while its environment has no usage left (a worker calls dry, or he taps the lamp).
 model WorkLane {
   lane      String   @id
@@ -5585,6 +5605,93 @@ model WorkLane {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("work_lanes")
+}
+
+/// One chat's game loop session. The chat receives a private key at work_begin; only its hash is stored.
+model WorkLoopSession {
+  id            String    @id @default(cuid())
+  actor         String
+  lane          String
+  /// shared-chat for council/lane tokens, oauth-chat for a signed-in player.
+  identityLevel String    @map("identity_level")
+  principal     String
+  principalRef  String?   @map("principal_ref")
+  playerId      String    @map("player_id")
+  secretHash    String    @unique @map("secret_hash")
+  ticketId      String?   @map("ticket_id")
+  claimId       String?   @map("claim_id")
+  leaseUntil    DateTime? @map("lease_until")
+  endReason     String?   @map("end_reason")
+  endedAt       DateTime? @map("ended_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  @@index([playerId])
+  @@index([lane, endedAt, leaseUntil])
+  @@map("work_loop_sessions")
+}
+
+/// A shared claim on one work ticket. fencingToken is the ticket attempt number at claim time.
+model WorkLoopClaim {
+  id           String    @id @default(cuid())
+  ticketId     String    @map("ticket_id")
+  sessionId    String    @map("session_id")
+  playerId     String    @map("player_id")
+  actor        String
+  lane         String
+  claimant     String
+  fencingToken Int       @map("fencing_token")
+  status       String    @default("active")
+  claimedAt    DateTime  @default(now()) @map("claimed_at")
+  leaseUntil   DateTime  @map("lease_until")
+  endedAt      DateTime? @map("ended_at")
+  endReason    String?   @map("end_reason")
+
+  @@index([ticketId, status])
+  @@index([sessionId, status])
+  @@index([lane, status, leaseUntil])
+  // Partial unique indexes one_active_per_session and one_active_per_ticket live in migration.sql.
+  @@map("work_loop_claims")
+}
+
+/// One basic move inside a claim. Wake Up, Open Up and Show Up are mandatory; Clean Up and Grow Up need an exemption.
+model WorkLoopMove {
+  id        String    @id @default(cuid())
+  claimId   String    @map("claim_id")
+  ticketId  String    @map("ticket_id")
+  move      String
+  ordinal   Int
+  /// open | done | skipped
+  status    String    @default("open")
+  exemption Json?
+  summary   String?
+  evidence  Json?
+  openedAt  DateTime  @default(now()) @map("opened_at")
+  closedAt  DateTime? @map("closed_at")
+
+  @@unique([claimId, move])
+  @@index([claimId, status])
+  @@map("work_loop_moves")
+}
+
+/// An append-only record of a loop action: begin, move, write or finish.
+model WorkLoopReceipt {
+  id             String   @id @default(cuid())
+  sessionId      String   @map("session_id")
+  claimId        String   @map("claim_id")
+  ticketId       String   @map("ticket_id")
+  moveId         String?  @map("move_id")
+  kind           String
+  tool           String
+  summary        String?
+  evidence       Json?
+  idempotencyKey String?  @map("idempotency_key")
+  payloadHash    String?  @map("payload_hash")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@unique([claimId, idempotencyKey])
+  @@index([ticketId, createdAt])
+  @@map("work_loop_receipts")
 }
 
 /// The Chronicler's story ladder (six-faces-council callsheet chronicler-ladder, Wendell 2026-11-15). A card is a
@@ -5720,4 +5827,122 @@ model PatreonDemoEvent {
   @@id([guestHash, step])
   @@index([step, createdAt])
   @@map("patreon_demo_events")
+}
+
+/// A guest request from /podcast. Private: read only on /admin/podcast-guests.
+/// Nothing books automatically; the Calendly link is shown only after the owner approves.
+model PodcastGuestRequest {
+  id           String    @id @default(cuid())
+  name         String
+  pronouns     String?
+  contact      String
+  work         String
+  topics       String
+  situation    String?
+  links        String?
+  availability String
+  /// The guest ticked the box agreeing to be recorded and to the owner storing this request.
+  consent      Boolean
+  /// new | approved | declined
+  status       String    @default("new")
+  reviewedAt   DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([status, createdAt])
+  @@map("podcast_guest_requests")
+}
+
+/// A player's dated self-report of change (council ticket cmxksnnxn, spec records/scf002-self-report-spec-2026-12-12). The server
+/// dates it (`createdAt`, never the player); `parent` is the typed node it follows (`bar:`, `quest:` or `look:`), also written as a
+/// `parent` edge in board_edges from `report:<id>`. Private to the player (and Wendell) until `shared`. `signalKind`/`signalRef`
+/// hold the second signal (an answer, a facilitator's note or a viewer count) that makes it an outcome; with none, it mints nothing.
+model SelfReport {
+  id         String   @id @default(cuid())
+  guestId    String   @map("guest_id")
+  sentence   String
+  move       String
+  parent     String
+  shared     Boolean  @default(false)
+  signalKind String?  @map("signal_kind")
+  signalRef  String?  @map("signal_ref")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([guestId, createdAt])
+  @@map("self_reports")
+}
+
+/// A guest's saved BAR (council ticket cmxi566fd02ag2oehoata5qwx; his ruling guest-bar-save-q-1 A, 2026-12-12: reuse the
+/// patreon-demo guest code). Keyed to the guest's return code and a campaign goal, so no Player account is needed. Apart from
+/// canon: `canon` is always false and nothing here is read as a canon BAR. `data` is the cleaned BAR sheet, size-capped by the route.
+model GuestBar {
+  id        String   @id @default(cuid())
+  guestId   String   @map("guest_id")
+  goalId    Int      @map("goal_id")
+  barId     String   @map("bar_id")
+  data      Json
+  canon     Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([guestId, goalId, barId])
+  @@index([guestId, updatedAt])
+  @@map("guest_bars")
+}
+
+/// Invite-only Council Board access. A pending invite names the email that may accept it and the role it grants.
+model CouncilInvite {
+  id                 String    @id @default(cuid())
+  email              String
+  role               String
+  /// SHA-256 of the per-invite secret sent to the invited address. Null only on pre-secret rows.
+  secretHash         String?
+  /// Ticket lanes this member may read once the invite is accepted.
+  lanes              String[]  @default([])
+  /// Membership permissions, e.g. personal_tickets.
+  permissions        String[]  @default([])
+  invitedByPlayerId  String
+  createdAt          DateTime  @default(now())
+  expiresAt          DateTime
+  acceptedAt         DateTime?
+  acceptedByPlayerId String?
+  revokedAt          DateTime?
+  revokedByPlayerId  String?
+
+  @@index([email, createdAt])
+  @@map("council_invites")
+}
+
+/// Active or revoked Council Board membership for one Player. The unique playerId makes the role one per account.
+model CouncilMember {
+  id                 String    @id @default(cuid())
+  playerId           String    @unique
+  role               String
+  status             String    @default("active")
+  /// Ticket lanes this member may read.
+  lanes              String[]  @default([])
+  /// Membership permissions, e.g. personal_tickets.
+  permissions        String[]  @default([])
+  invitedByPlayerId  String?
+  acceptedAt         DateTime  @default(now())
+  revokedAt          DateTime?
+  revokedByPlayerId  String?
+
+  @@index([status])
+  @@map("council_members")
+}
+
+/// A Google or GitHub sign-in linked to an existing bars-engine Account. Provider ids are stable; email is verified.
+model OAuthIdentity {
+  id                String   @id @default(cuid())
+  accountId         String
+  provider          String
+  providerAccountId String
+  email             String
+  emailVerified     Boolean  @default(true)
+  createdAt         DateTime @default(now())
+
+  @@unique([provider, providerAccountId])
+  @@unique([accountId, provider])
+  @@index([email])
+  @@map("oauth_identities")
 }

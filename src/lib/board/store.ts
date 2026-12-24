@@ -93,6 +93,14 @@ export async function latestSource(board: string, collection: string, docId: str
   return row?.source ?? null
 }
 
+/** When a document's latest save arrived, as an ISO time (null when the document holds nothing). */
+export async function latestSavedAt(board: string, collection: string, docId: string) {
+  const row = await db.boardSave.findFirst({
+    where: { board, collection, docId }, orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }], select: { receivedAt: true },
+  })
+  return row?.receivedAt ? row.receivedAt.toISOString() : null
+}
+
 /**
  * Find the latest documents of one collection by words in their id, title, path or body start. Reads only the small
  * fields (never a whole document), so a collection of long records stays far under the 5 MB answer limit.
@@ -233,7 +241,8 @@ export async function unrecordedSaves(board: string) {
 export const SETTLE_MS = 10_000
 export const CHANGES_LIMIT = 200
 
-export type Change = { seq: number; collection: string; docId: string; data: Record<string, unknown> }
+/** `at` is when the store received the save: the only clock a record has, since records keep no time of their own. */
+export type Change = { seq: number; collection: string; docId: string; data: Record<string, unknown>; at: string }
 
 /**
  * The change log (live board step 2): every save on a board after number `after`, oldest first, at most `limit`, and
@@ -257,7 +266,7 @@ export function foldChanges(rows: { seq: bigint | number; collection: string; do
     const seq = Number(r.seq)
     if (settled && now - r.receivedAt.getTime() >= SETTLE_MS) next = seq
     else settled = false
-    return { seq, collection: r.collection, docId: r.docId, data: r.data as Record<string, unknown> }
+    return { seq, collection: r.collection, docId: r.docId, data: r.data as Record<string, unknown>, at: r.receivedAt.toISOString() }
   })
   return { changes, next, more: rows.length >= limit && settled }
 }
@@ -302,6 +311,18 @@ export async function findResearch(query: string, limit: number, offset: number)
     WHERE ${query} = '' OR document @@ words.query
     ORDER BY score DESC, lower(left(title, 300)), doc_id
     LIMIT ${limit} OFFSET ${offset}`
+}
+
+/** The foundry files deposited against a research record (foundry_file_finalize), newest record id order. */
+export async function listResearchFiles(researchId: string, limit: number) {
+  return db.$queryRaw<{ id: string }[]>`
+    SELECT doc_id AS id FROM (
+      SELECT DISTINCT ON (doc_id) doc_id, data FROM board_saves
+      WHERE board = 'council' AND collection = 'records' AND doc_id LIKE 'foundry-file-%'
+      ORDER BY doc_id, received_at DESC, id DESC
+    ) heads
+    WHERE data->>'recordType' = 'foundry-file' AND data->>'researchId' = ${researchId}
+    ORDER BY doc_id LIMIT ${limit}`
 }
 
 /** The references a research record carries: its images and its 3D models. A model is listed beside a picture so a client

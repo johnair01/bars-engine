@@ -17,8 +17,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { isLane, laneCaller, lanePullRefusal, LANES } from '@/lib/work/lanes'
-import { claimTicket } from '@/lib/work/queue'
+import { claimRefusal, claimTicket } from '@/lib/work/queue'
 import { recordClaimShadow } from '@/lib/work/shadow'
+import { ticketBoundary } from '@/lib/work/recovery'
 
 export const dynamic = 'force-dynamic'
 const NO_STORE = { 'Cache-Control': 'no-store' }
@@ -33,9 +34,17 @@ export async function POST(req: NextRequest) {
   const b = (await req.json().catch(() => ({}))) as { by?: unknown }
   const by = typeof b.by === 'string' && b.by.trim() ? b.by.trim().slice(0, 200) : lane
   const id = req.nextUrl.searchParams.get('id')?.trim() || undefined
-  const ticket = await claimTicket(db, lane, by, new Date(), id)
-  if (!ticket) return new NextResponse(null, { status: 204, headers: NO_STORE })
+  const now = new Date()
+  const ticket = await claimTicket(db, lane, by, now, id)
+  if (!ticket) {
+    if (id) {
+      const refusal = await claimRefusal(db, lane, id, now)
+      if (refusal) return NextResponse.json({ error: refusal.error, cause: refusal.cause, boundary: refusal.boundary },
+        { status: refusal.status, headers: NO_STORE })
+    }
+    return new NextResponse(null, { status: 204, headers: NO_STORE })
+  }
   // Shadow check (pipeline-discipline-gates-1): record what a game-work ticket lacks; never refuses.
   await recordClaimShadow(db, ticket)
-  return NextResponse.json({ ticket }, { headers: NO_STORE })
+  return NextResponse.json({ ticket, boundary: ticketBoundary(ticket, { now }) }, { headers: NO_STORE })
 }

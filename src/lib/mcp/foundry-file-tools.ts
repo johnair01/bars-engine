@@ -6,7 +6,7 @@
  */
 import 'server-only'
 import { FoundryInputError } from '@/lib/board/foundry-images'
-import { exportFoundryFileToDrive } from '@/lib/board/foundry-drive-export'
+import { exportFoundryFileToDrive, exportStillToDrive } from '@/lib/board/foundry-drive-export'
 import {
   finalizeFoundryFile, foundryFileRecord, readFoundryChunk, storeFoundryChunk, verifyFoundryFile,
 } from '@/lib/board/foundry-files'
@@ -32,12 +32,12 @@ export const FOUNDRY_FILE_TOOLS = [
     description: 'Write the file record from its ordered chunk hashes and the whole-file SHA-256. The store re-reads every chunk and refuses a mismatch. Links to an existing research record.',
     inputSchema: { type: 'object', additionalProperties: false,
       properties: { researchId: { type: 'string' }, title: { type: 'string' }, source: { type: 'string' }, name: { type: 'string' },
-        type: { type: 'string', enum: ['application/zip', 'model/gltf-binary', 'application/json', 'application/pdf', 'application/octet-stream'] },
+        type: { type: 'string', enum: ['application/zip', 'model/gltf-binary', 'application/json', 'application/pdf', 'application/octet-stream', 'image/png', 'image/jpeg', 'image/gif', 'image/webp'] },
         classification: { type: 'string' }, sha: { type: 'string', pattern: SHA }, chunks: { type: 'array', items: { type: 'string', pattern: SHA } }, producer },
       required: ['researchId', 'title', 'source', 'name', 'type', 'classification', 'sha', 'chunks'] },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
   { name: 'foundry_file_read', title: 'Read a Foundry file record or one part',
-    description: 'Without part: the file record (whole-file sha, size, chunk list, producer). With part: that chunk as base64 with its sha, checked on the way out. Parts above 3 MiB are refused here; use the HTTP route.',
+    description: 'Without part: the file record (whole-file sha, size, chunk list, producer). With part: that chunk as base64 with its sha, checked on the way out. Parts above 3 MiB are refused here; use the HTTP route. To look at a picture file, call read_picture with id set to the fileId instead.',
     inputSchema: { type: 'object', additionalProperties: false,
       properties: { fileId: { type: 'string' }, part: { type: 'integer', minimum: 0 } }, required: ['fileId'] },
     annotations: { readOnlyHint: true, openWorldHint: false } },
@@ -47,9 +47,9 @@ export const FOUNDRY_FILE_TOOLS = [
       properties: { fileId: { type: 'string' }, sha: { type: 'string', pattern: SHA }, environment: { type: 'string' }, record: { type: 'boolean' } },
       required: ['fileId', 'sha'] },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
-  { name: 'foundry_file_export_drive', title: 'Copy a Foundry file to the scoped Drive folder',
-    description: 'Copy the canonical bytes of one Foundry file into the one Drive folder this server may write to, so a Drive-native client can fetch the file. Returns the Drive file id, SHA-256, size and a retention date. Makes no public link. Refuses when no scoped credential is configured.',
-    inputSchema: { type: 'object', additionalProperties: false, properties: { fileId: { type: 'string' } }, required: ['fileId'] },
+  { name: 'foundry_file_export_drive', title: 'Copy a Foundry file or a board still to the scoped Drive folder',
+    description: 'Copy one Foundry file (fileId) or one board still (still: its sha256 or stills link) into the one Drive folder this server may write to, so a Drive-native client can open it. Use it for a still when your client shows no image from read_picture. Give one of the two. Returns the Drive file id and link, SHA-256, size and a retention date. Makes no public link. Refuses when no scoped credential is configured.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: { fileId: { type: 'string' }, still: { type: 'string' } } },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } },
 ]
 
@@ -72,7 +72,12 @@ export async function callFoundryFileTool(name: string, args: Record<string, unk
     }
     if (name === 'foundry_file_finalize') return out(await finalizeFoundryFile(args))
     if (name === 'foundry_file_verify') return out(await verifyFoundryFile(args))
-    if (name === 'foundry_file_export_drive') return out(await exportFoundryFileToDrive(typeof args.fileId === 'string' ? args.fileId : ''))
+    if (name === 'foundry_file_export_drive') {
+      const fileId = typeof args.fileId === 'string' ? args.fileId.trim() : ''
+      const still = typeof args.still === 'string' ? args.still.trim() : ''
+      if (!fileId === !still) return bad('Give one of fileId or still.')
+      return out(await (still ? exportStillToDrive(still) : exportFoundryFileToDrive(fileId)))
+    }
     const fileId = typeof args.fileId === 'string' ? args.fileId : ''
     const record = await foundryFileRecord(fileId)
     if (!record) return bad('No Foundry file has that ID.')
