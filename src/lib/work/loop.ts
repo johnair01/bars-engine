@@ -4,6 +4,8 @@ import { contractGaps, contractOf, laneTakes, type TicketContract } from './cont
 import { isAttendedLane, isInteractiveLane, isLane, laneKind, lanePullRefusal, laneSlotPolicy, type LaneKind } from './lanes'
 import { laneGrant } from './chatgpt-lane'
 import { claimTicket, dryLanes, moveTicket } from './queue'
+import { liveClaims } from './queue-admit'
+import { LANE_WORKERS } from './lanes'
 import {
   cleanExemptions, cleanSkips, closeEvidence, closeResult, exemptionsOf, hashSessionSecret, LOOP_MOVES, loopMove,
   makeSessionSecret, parseSessionKey, planAfter, sessionKeyOf, sessionSecretMatches, type CloseEvidence,
@@ -506,6 +508,10 @@ export async function beginLoopWork(db: Db, input: BeginInput, deps: LoopDeps = 
       const claimant = `${lane}:${playerId}`
       const claimed = await deps.claimTicket(tx, lane, claimant, now, ticketId)
       if (!claimed) {
+        // A full lane also answers null (queue-admit.ts), so say which it was: a ready ticket is not the reason then.
+        const holders = await liveClaims(tx, lane, now)
+        if (holders.length >= LANE_WORKERS) throw new Rollback(fail(409, 'lane-full',
+          `${lane} already holds ${holders.length} live claims, its limit of ${LANE_WORKERS}, held by ${[...new Set(holders)].join(', ')}`))
         throw new Rollback(fail(409, 'no-ticket', `no ready ticket is available in ${lane}${ticketId ? ` (${ticketId} was not ready there)` : ''}`))
       }
       const freshContract = contractOf(claimed.basis, claimed.brief)
