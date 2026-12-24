@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client'
-import { CAP_LIVE_MS, LANE_WORKERS, LANES, firstLitLane, kindBars, leaseMs, routeLane, ticketKind } from './lanes'
+import { CAP_LIVE_MS, LANES, firstLitLane, kindBars, laneCeiling, leaseMs, routeLane, ticketKind } from './lanes'
 import type { TicketDraft } from './ticket'
 import { writeTicketEdges } from '@/lib/board/edges-write'
 import { CONTRACT_LANES, contractOf, laneTakes, lanesForContract } from './contract'
@@ -97,6 +97,16 @@ export async function returnLapsed(db: Db, now = new Date()): Promise<number> {
   return r.count + held
 }
 
+/** The claims that count against a lane's limit. */
+const liveWhere = (lane: string, now: Date) => ({ lane, state: 'claimed', leaseUntil: { gte: now },
+  updatedAt: { gte: new Date(now.getTime() - CAP_LIVE_MS) } })
+
+/** Who holds each of them. */
+export async function liveClaims(db: Db, lane: string, now = new Date()): Promise<string[]> {
+  const rows = await db.workTicket.findMany({ where: liveWhere(lane, now), select: { claimedBy: true } })
+  return rows.map(r => r.claimedBy ?? 'unknown')
+}
+
 /**
  * Claim the oldest ready ticket in a lane (or the one named by `id`, if it is ready in that lane), inside one UPDATE ... WHERE id = (SELECT ... FOR UPDATE SKIP LOCKED), so two
  * workers in one lane never take the same ticket. Null when the lane's deck is empty.
@@ -106,11 +116,10 @@ export async function claimTicket(db: Db, lane: string, by: string, now = new Da
   await returnLapsed(db, now)
   await rehomeIncomplete(db, lane)
   await rehomeImageNeeds(db, lane)
-  // A lane holds at most LANE_WORKERS live claims; the settle pass claims only to close, so it is not counted out.
+  // A lane holds at most its ceiling of live claims; the settle pass claims only to close, so it is not counted out.
   if (by !== 'settle') {
-    const live = await db.workTicket.count({ where: { lane, state: 'claimed', leaseUntil: { gte: now },
-      updatedAt: { gte: new Date(now.getTime() - CAP_LIVE_MS) } } })
-    if (live >= LANE_WORKERS) return null
+    const live = await db.workTicket.count({ where: liveWhere(lane, now) })
+    if (live >= laneCeiling(lane)) return null
   }
   const until = new Date(now.getTime() + leaseMs(lane))
   // With an id, only that ticket may be taken (still ready, still in this lane); otherwise the lane's oldest.

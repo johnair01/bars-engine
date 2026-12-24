@@ -34,6 +34,13 @@ describe('the per-lane worker cap', () => {
     expect(await claimTicket(d, 'claude', 'pickup routine', now)).toBeNull()
     expect(queryRaw).not.toHaveBeenCalled()
   })
+  it('follows WORK_LANE_CEILINGS, the same number work_begin reads, so raising it really opens a slot', async () => {
+    vi.stubEnv('WORK_LANE_CEILINGS', `claude=${LANE_WORKERS + 1}`)
+    try {
+      expect(await claimTicket(db(LANE_WORKERS).db, 'claude', 'pickup routine', now)).toMatchObject({ id: 't1' })
+      expect(await claimTicket(db(LANE_WORKERS + 1).db, 'claude', 'pickup routine', now)).toBeNull()
+    } finally { vi.unstubAllEnvs() }
+  })
   it('takes a claim while the lane has a free worker', async () => {
     const { db: d, queryRaw } = db(LANE_WORKERS - 1)
     expect(await claimTicket(d, 'claude', 'pickup routine', now)).toMatchObject({ id: 't1' })

@@ -336,7 +336,9 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'graph_doctor') {
     try {
       const { diagnose } = await import('@/lib/board/doctor')
-      return ok({ board: 'council', ...(await diagnose(db, { fix: args.fix === true, days: typeof args.days === 'number' ? args.days : undefined })) })
+      const pile = await listOpen(500)
+      const report = await diagnose(db, { fix: args.fix === true, days: typeof args.days === 'number' ? args.days : undefined, cards: pile.questions.map((q) => q.id) })
+      return ok({ board: 'council', ...report })
     } catch (e) { return bad(errText(e)) }
   }
   if (name === 'graph_backfill') {
@@ -468,7 +470,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'put_content') return putContentTool(args)
   if (name === 'post_ticket') return postTicketTool(args, who)
   if (name === 'post_feedback') return postFeedbackTool(args, who)
-  if (name === 'lane_availability' || name.startsWith('chatgpt_') || name.startsWith('claude_team_') || name.startsWith('gemini_')) return chatgptTool(name, args, who)
+  if (name === 'lane_availability' || name === 'practice_check' || name.startsWith('chatgpt_') || name.startsWith('claude_team_') || name.startsWith('gemini_')) return chatgptTool(name, args, who)
   if (name === 'read_live_file') return readLiveFileTool(args)
   if (name === 'resolve_reference') return resolveReferenceTool(args)
   if (name === 'list_live_files') {
