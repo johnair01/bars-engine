@@ -1,3 +1,4 @@
+import { holdCause } from '@/lib/work/waits-on'
 import { db } from '@/lib/db'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { memberCanReadTicket, memberTicketRefusal } from '@/lib/council/access'
@@ -79,7 +80,10 @@ export async function ticketCheck(args: Record<string, unknown>, who: Principal)
 
 export async function steerTool(args: Record<string, unknown>): Promise<ToolResult> {
   if (typeof args.id !== 'string' || typeof args.lane !== 'string') return bad('steer_ticket needs id and lane')
-  const r = await steerTicket(db, args.id, args.lane, 'mcp')
+  // A hold says what the ticket waits on, or why it rests without waiting (waits-on.ts).
+  const cause = args.lane === 'hold' ? await holdCause(db, args.id, args) : null
+  if (cause && 'error' in cause) return bad(cause.error)
+  const r = await steerTicket(db, args.id, args.lane, 'mcp', new Date(), cause)
   if (!r.ok) return bad(JSON.stringify({ error: r.error, cause: r.cause, boundary: r.boundary }))
   const followup = await heroBlockFor(db, r.ticket)
   return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes, attempts: r.ticket.attempts }, recovered: r.recovery !== null, recovery: r.recovery, boundary: r.boundary, ...(followup ? { followup } : {}), ...('split' in r && r.split ? { split: r.split } : {}), ...('quests' in r && r.quests ? { quests: r.quests } : {}), ...('bounce' in r && r.bounce ? { bounce: r.bounce } : {}) })

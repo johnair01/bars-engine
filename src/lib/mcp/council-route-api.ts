@@ -37,6 +37,8 @@ import { MAX_DOCS, MAX_IDS, MAX_LIVE_FILES, MAX_ROWS, ROW_DATA, STRAND, TOOLS } 
 import { toolsFor } from '@/lib/mcp/tool-catalog'
 import { laneForWorkToken } from '@/lib/work/lanes'
 import { memberCanReadTicket, memberTicketRefusal, resolveCouncilAccess, type CouncilMemberScope } from '@/lib/council/access'
+import { hexagramPool, type PoolDb } from '@/lib/oracle-bridge/pool'
+import { oracleRoute } from '@/lib/oracle-bridge/route'
 import { getContract, listApplicableMoves, getFixture } from '@/lib/cultivation/contract/gateway'
 import { createHash } from 'node:crypto'
 import { type SessionDoc } from '@/lib/board/session-write'
@@ -316,12 +318,25 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     // Only the council's own goals are named here; another player's goal keeps its title to itself.
     const { playerId: owner, ...goalFacts } = found ?? { playerId: null }
     const goal = owner && owner === process.env.COUNCIL_MENU_PLAYER_ID ? goalFacts : null
-    return ok({ board: 'council', node: args.node, ...(goal ? { goal } : {}), links, ...(charge ? { charge } : {}) })
+    // A pull request node also answers what GitHub says of it now.
+    const node = args.node.trim()
+    const [pull] = node.startsWith('pr:') ? await (await import('@/lib/board/pr-state')).readPulls([node]) : []
+    return ok({ board: 'council', node: args.node, ...(goal ? { goal } : {}), links, ...(charge ? { charge } : {}), ...(pull ? { pull } : {}) })
+  }
+  if (name === 'oracle_route') {
+    const r = await oracleRoute(args, hexagramPool(db as unknown as PoolDb))
+    return r.status === 'refused' ? bad(JSON.stringify(r)) : ok(r)
   }
   if (name === 'frontier') {
     try {
       if (typeof args.goal !== 'string' || !args.goal.trim()) return ok({ board: 'council', goals: await listGoals() })
       return ok({ board: 'council', ...(await goalFrontier(args.goal, typeof args.limit === 'number' ? args.limit : 15)) })
+    } catch (e) { return bad(errText(e)) }
+  }
+  if (name === 'graph_doctor') {
+    try {
+      const { diagnose } = await import('@/lib/board/doctor')
+      return ok({ board: 'council', ...(await diagnose(db, { fix: args.fix === true, days: typeof args.days === 'number' ? args.days : undefined })) })
     } catch (e) { return bad(errText(e)) }
   }
   if (name === 'graph_backfill') {
@@ -506,12 +521,12 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
  * results: structuredContent and _meta for the card, or a 2026-07-28 input_required result for an elicitation.
  * The request state is signed with the council key, which refused() has already checked is set.
  */
-async function lookTool(name: string, args: Record<string, unknown>, params: Record<string, unknown>): Promise<AppResult | null> {
+async function lookTool(name: string, args: Record<string, unknown>, params: Record<string, unknown>, who: Principal): Promise<AppResult | null> {
   const secret = process.env.COUNCIL_MENU_TOKEN ?? ''
-  if (name === 'show_look') return showLook(args)
-  if (name === 'answer_look') return answerLook(args)
+  if (name === 'show_look') return showLook(args, who, secret)
+  if (name === 'answer_look') return answerLook(args, who, secret)
   if (name === 'decision_queue') return decisionQueue(args)
-  if (name === 'deal_deck') return dealDeck(args)
+  if (name === 'deal_deck') return dealDeck(args, who, secret)
   if (name === 'ask_look') return askLook(args, params, secret)
   if (name === 'remove_live_file') return confirmRemove(args, params, secret)
   return null
@@ -641,7 +656,7 @@ async function postRpc(req: NextRequest) {
         return rpcError(id, -32003, 'Private references and owner-only files are not available to invited members.', 403)
       const gate = await workLoopGate({ name: resolvedName, args, db, actor: who.via === 'lane-token' ? `lane:${who.lane}` : who.via })
       if (gate) return rpcResult(id, { content: gate.content, isError: gate.isError })
-      const look = await lookTool(name, args, params)
+      const look = await lookTool(name, args, params, who)
       if (look) return rpcResult(id, look)
       const result = await callTool(name, args, who)
       return rpcResult(id, { content: result.content, isError: result.isError })
