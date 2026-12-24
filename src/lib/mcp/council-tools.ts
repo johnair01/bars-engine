@@ -656,14 +656,14 @@ export const TOOLS = [
   {
     name: 'bar_alignment',
     title: 'Which campaign a BAR serves',
-    description: 'Read a BAR record\'s campaign alignment back from the store: what it declares (aligned with a milestone, or '
-      + 'unaligned with a reason), its parent chain up to the campaign, which declared links have a persisted edge, and campaigns '
-      + 'its text names with no edge (text alone is not a link). New BAR records written through post_board_docs must declare '
+    description: 'Read a BAR record\'s stored campaign alignment: what it declares (aligned with a milestone, or '
+      + 'unaligned with a reason), its parent chain up to the campaign, which declared links have an edge, and campaigns '
+      + 'its text names with no edge (text alone is not a link). New BAR records must declare '
       + '`alignment: {status:"aligned", campaign, parent?, milestone, secondary?:[{campaign, evidence}]}` or '
-      + '`{status:"unaligned", reason}`; campaign, parent and evidence must be records the store holds. campaignId and parentId '
-      + 'are accepted as the campaign and parent when they agree with alignment. An existing BAR rewritten without alignment is left alone. '
-      + '`native` is the campaign players join, matched by exact id or slug: resolved (with its milestones and quests), or missing, '
-      + 'with who may open it, where, and the instances open to that person. A ticket that serves a goal is not in a campaign.',
+      + '`{status:"unaligned", reason}`; campaign, parent and evidence must be stored records. campaignId and parentId '
+      + 'count as campaign and parent when they agree with alignment. A BAR rewritten without it is left alone. '
+      + '`native` is the joinable campaign, by exact id or slug: resolved (milestones, quests), or missing, '
+      + 'with who may open it, where, and the instances open to them. A goal-serving ticket is not in a campaign.',
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The BAR record id.' } },
@@ -773,21 +773,15 @@ export const TOOLS = [
   {
     name: 'award_vibeulon',
     title: 'Report a felt shift on a piece of work, and award the vibeulon it mints',
-    description: 'One call for a charge felt about a piece of work. Give the work (`record:<id>`, `ticket:<id>`, '
-      + '`row:<id>`, `quest:<id>`, or a bare record id), the before and after readings (dissatisfaction and/or '
-      + 'satisfaction as [before, after]) and the vector (full, or `channel`, or `from` and `to`: fear, anger, sadness, joy, '
-      + 'neutrality). When the player gave the change in one number ("+3 poignance"), give `delta`, `emotion` and `event` '
-      + 'instead, and leave the readings out: never make up a before or an after. Readings the player did give may ride along, '
-      + 'and are refused when they disagree with the delta. One event and one feeling settle once: a repeat writes nothing, '
-      + 'and a different amount is refused until the player says which stands. It answers a new BAR record that cites the work and holds the reported charge, and, when the shift '
-      + 'mints under the standing rule (a real player\'s dissatisfaction dropping by more than 2, or satisfaction rising), '
-      + 'one unvested vibeulon for each whole point satisfaction rose, so +3 gives three (Wendell, 2026-12-22); a drop in '
-      + 'dissatisfaction alone gives one. The agent that did the work holds them (Wendell, 2026-12-16), linked `held_by` '
-      + '`person:agent:<name>`: give `agent`, or it is read from the ticket\'s lane or the stamp on the record\'s first '
-      + 'save. When no agent did the work, the player who felt the shift holds it (`person:<player id>`). The work itself is never '
-      + 'rewritten. Dry by default. A live write (`dry: false`) is the board owner\'s own: it lands only when his own '
-      + 'sign-in calls it; any other caller gets the dry run. The same report on the same work on the same day is the same '
-      + 'award, so a repeat writes nothing new.',
+    description: 'One call for a charge felt about work. Give the work (`record:<id>`, `ticket:<id>`, `row:<id>`, `quest:<id>` '
+      + 'or a bare record id), the before and after readings (dissatisfaction and/or satisfaction as [before, after]) and the vector '
+      + '(full, `channel`, or `from` and `to`: fear, anger, sadness, joy, neutrality). For a one-number change ("+3 poignance") '
+      + 'give `delta`, `emotion` and `event` and no readings: never make up a before or an after. Readings that disagree with the delta are '
+      + 'refused. One event and one feeling settle once: a repeat writes nothing, and a different amount waits for the player to say which '
+      + 'stands. It answers a new BAR record citing the work, and, when a real player\'s dissatisfaction drops by more than 2 or '
+      + 'satisfaction rises, one unvested vibeulon per whole point of satisfaction (a drop alone gives one). The working agent '
+      + 'holds them (`person:agent:<name>`, from `agent`, the ticket\'s lane or the record\'s first save); with no agent, the player does. '
+      + 'The work is never rewritten. Dry by default; `dry: false` lands only on the board owner\'s own sign-in.',
     inputSchema: {
       type: 'object',
       properties: {

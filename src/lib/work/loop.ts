@@ -5,6 +5,7 @@ import { isAttendedLane, isInteractiveLane, isLane, laneKind, lanePullRefusal, L
 import { laneGrant } from './chatgpt-lane'
 import { claimTicket, dryLanes, moveTicket } from './queue'
 import { liveClaims } from './queue-admit'
+import { unmergedRefusal } from './merged-gate'
 import {
   cleanExemptions, cleanSkips, closeEvidence, closeResult, exemptionsOf, hashSessionSecret, LOOP_MOVES, loopMove,
   makeSessionSecret, parseSessionKey, planAfter, sessionKeyOf, sessionSecretMatches, type CloseEvidence,
@@ -644,6 +645,8 @@ export async function finishLoopWork(db: Db, input: FinishInput, deps: LoopDeps 
   const now = input.now ?? new Date()
   const env = input.env ?? process.env
   try {
+    // Read any pull request named here before the transaction opens, so moveTicket inside it answers from the cache.
+    await unmergedRefusal(`${input.summary ?? ''} ${JSON.stringify(input.evidence ?? '')}`)
     return await inTx(db, async (tx) => {
       const loaded = await openSession(tx, input.sessionKey)
       if (!loaded.ok) return loaded
