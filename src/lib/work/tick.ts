@@ -3,6 +3,11 @@ import type { PrismaClient } from '@prisma/client'
 import { dryLanes, beatLane, returnLapsed, unholdTicket, pushTicket } from './queue'
 import { LANE_WORKERS } from './lanes'
 import { openWakeWindow, wakePickup } from './wake'
+import { sweepClaudeWake } from './claude-wake'
+import { sweepContinuations } from './continuation'
+import { fileStall } from './stall'
+import { ROAD_STRANDS, nextStage, stageDraft } from './stage-road'
+import { readText } from '@/lib/board/content-store'
 
 /**
  * The orchestrator's tick (Wendell, 2026-11-19). It reads the Claude lane (ready tickets, live claims, the cooldown) and
@@ -143,11 +148,42 @@ export function deckEmptyDraft(now: Date) {
   }
 }
 
-export type TickResult = { fired: number; ready: number; live: number; reason: string; woke?: string; unheld?: string; filed?: string }
+/**
+ * The restock road (pass restock-road-ouroboros-2026-11-26, step 3). Reads the stage tickets again at filing time, files
+ * one stage for the first yes-strand with nothing open, and stays under the $5 day cap counted over every self-started ticket.
+ */
+export async function fileStage(db: PrismaClient, now: Date): Promise<string | null> {
+  const since = new Date(now.getTime() - 24 * 60 * 60 * 1000)
+  const spent = await db.workTicket.findMany({
+    where: { lane: TICK_LANE, state: { in: ['ready', 'claimed', 'done', 'failed'] }, updatedAt: { gt: since },
+      OR: [{ title: { startsWith: NEXT_LOOK_PREFIX } }, { sourceKey: { startsWith: 'stage:' } }] },
+    select: { basis: true },
+  })
+  const spentUsd = spent.reduce((n, t) => n + costOf(t), 0)
+  const tickets = await db.workTicket.findMany({ where: { lane: TICK_LANE, sourceKey: { startsWith: 'stage:' } }, select: { sourceKey: true, state: true, result: true, createdAt: true } })
+  const nextLooks = await db.workTicket.findMany({ where: { lane: TICK_LANE, title: { startsWith: NEXT_LOOK_PREFIX }, state: { in: ['ready', 'claimed'] } }, select: { sourceKey: true } })
+  const busy = new Set(nextLooks.map(t => strandOf(t.sourceKey)).filter((s): s is string => !!s))
+  for (const strand of ROAD_STRANDS) {
+    if (busy.has(strand)) continue
+    const sheet = await readText(`council/callsheets/${strand}.md`)
+    if (!sheet) continue
+    const step = nextStage(strand, sheet, tickets)
+    if (!step || 'stop' in step) continue // a stop is posted as a stop card by the worker that sees the third redirect
+    const draft = stageDraft(strand, step.stage, step.round, now)
+    if (spentUsd + costOf(draft) > SELF_START_DAILY_CAP_USD) return null
+    const { ticket, created } = await pushTicket(db, draft)
+    if (created) return ticket.id
+  }
+  return null
+}
+
+export type TickResult = { fired: number; ready: number; live: number; reason: string; woke?: string; unheld?: string; filed?: string; swept?: Record<string, string> }
 
 export async function tick(db: PrismaClient, opts: { now?: Date; dry?: boolean } = {}): Promise<TickResult> {
   const now = opts.now ?? new Date()
   await returnLapsed(db, now)
+  // The road runs every tick, not only an idle one (2026-12-01): a strand's next stage is filed when its last is done.
+  const road = opts.dry ? null : await fileStage(db, now)
   const [ready, live, out, lock] = await Promise.all([
     db.workTicket.count({ where: { lane: TICK_LANE, state: 'ready' } }),
     db.workTicket.count({ where: { lane: TICK_LANE, state: 'claimed', leaseUntil: { gt: now } } }),
@@ -163,8 +199,19 @@ export async function tick(db: PrismaClient, opts: { now?: Date; dry?: boolean }
       woke = await wakePickup(`${ready} Claude ticket(s) ready more than 20 minutes (tick backstop)`)
     }
   }
-  const n = decideFires({ ready, live, dry: out.has(TICK_LANE), cooldownOpen })
-  const base = { ready, live, ...(woke ? { woke } : {}) }
+  // Receipt-driven continuation's backstop (Ascension 001B): unsettled receipt events and lifted suspensions.
+  if (!opts.dry) await sweepContinuations(db, { now }).catch(() => undefined)
+  // The Claude wake's backstop (2026-12-07): a ready ticket whose ready event fired no worker gets one now, within the
+  // wake's own slot and day caps (src/lib/work/claude-wake.ts). Empty when WORKER_ROUTINE_* are unset.
+  const swept = ready > 0 && !opts.dry && !out.has(TICK_LANE) ? await sweepClaudeWake(db, { now }) : {}
+  const sent = Object.values(swept).filter(r => r === 'sent').length
+  const n = sent > 0 ? 0 : decideFires({ ready, live, dry: out.has(TICK_LANE), cooldownOpen })
+  const base = { ready, live, ...(woke ? { woke } : {}), ...(road ? { filed: road } : {}), ...(Object.keys(swept).length ? { swept } : {}) }
+  if (sent > 0) {
+    await beatLane(db, 'tick', `woke ${sent} Claude worker(s): ${ready} ready, ${live} live`, now)
+    return { ...base, fired: sent, reason: 'woke-workers' }
+  }
+  if (road) await beatLane(db, 'tick', `road: filed ${road}`, now)
   if (n === 0) {
     if (ready === 0 && live === 0 && !out.has(TICK_LANE) && !opts.dry) {
       const unheld = await unholdNextLook(db, now)
@@ -184,6 +231,12 @@ export async function tick(db: PrismaClient, opts: { now?: Date; dry?: boolean }
     await beatLane(db, 'tick', `${reason}: ${ready} ready, ${live} live`, now)
     return { ...base, fired: 0, reason }
   }
+  // A lane that wants workers and starts none is the one stop the tick sees for itself, and it used to say so only on
+  // the `tick` beat, which the next tick overwrote. It files a board row once a day instead (2026-12-02, hole 10).
+  const wanting = await db.workTicket.findMany({ where: { lane: TICK_LANE, state: 'ready' },
+    orderBy: { createdAt: 'asc' }, select: { id: true }, take: 10 })
+  await fileStall(db, 'wants-workers', { ids: wanting.map(t => t.id), lanes: [TICK_LANE],
+    note: `${n} worker(s) wanted, none started by the tick: ${ready} ready, ${live} live` }, now)
   // Workers are started by the hourly :07 scheduled task "Council worker (hourly :07)", not by this tick. The routine API
   // refused every fire from here with 403 "this project is paused" (2026-11-21), so the tick only reports what it sees.
   await beatLane(db, 'tick', `${n} worker(s) wanted, started by the scheduled task: ${ready} ready, ${live} live`, now)

@@ -30,3 +30,23 @@ describe('wa map resolution', () => {
     expect(details.wamUrl).toContain('/heaven-sect/heaven-sect-court.wam')
   })
 })
+
+describe('guest walk-in switches', () => {
+  const dojo =
+    'https://world.masteringallyship.com/_/global/world.masteringallyship.com/~/calrunian-dojo/calrunian-dojo.wam'
+
+  it('sends a guest a fixed name, no camera page and no tour', () => {
+    const details = resolveMapForPlayUri(dojo, false, true)
+    expect(details.provideDefaultWokaName).toBe('fix-plus-random-numbers')
+    expect(details.defaultWokaName).toBe('Guest')
+    expect(details.skipCameraPage).toBe(true)
+    expect(details.metadata).toEqual({ enableTutorial: false })
+  })
+
+  it('sends a signed-in player none of them', () => {
+    const details = resolveMapForPlayUri(dojo, false)
+    expect(details.provideDefaultWokaName).toBeUndefined()
+    expect(details.skipCameraPage).toBeUndefined()
+    expect(details.metadata).toBeUndefined()
+  })
+})

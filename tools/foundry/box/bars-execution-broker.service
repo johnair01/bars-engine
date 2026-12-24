@@ -1,0 +1,26 @@
+[Unit]
+Description=BARS dedicated execution broker (staged)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=bars-exec
+Group=bars-exec
+WorkingDirectory=/home/bars-exec
+Environment=HOME=/home/bars-exec
+Environment=BOX_EXECUTION_STATE=/home/bars-exec/gateway
+Environment=BOX_EXECUTION_APPROVALS=/etc/bars-execution/approved-commits
+EnvironmentFile=/etc/bars-execution/runtime.env
+LoadCredential=broker-token:/etc/bars-execution/broker-token
+ExecStart=/usr/bin/python3 -B /opt/bars-execution/broker_service.py
+UMask=0077
+KillMode=control-group
+TimeoutStopSec=45
+Restart=on-failure
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target

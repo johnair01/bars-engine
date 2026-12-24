@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { newFarm, till, plant, water, ripen, reclear, pick, settle, enter, plantByMark, markShipped, ripenByMark, TILL_COST, STARTING_MANA, type Farm } from '../farm'
+import { newFarm, till, plant, tillAndPlant, canPlantBar, water, ripen, reclear, pick, settle, enter, setSatchel, satchelOf, DEFAULT_SATCHEL, plantByMark, markShipped, ripenByMark, TILL_COST, STARTING_MANA, DAY_ONE_MANA, MIN_DAY_MANA, credit, type Farm } from '../farm'
 
 const day = (n: number) => new Date(Date.UTC(2026, 10, 1 + n)).toISOString().slice(0, 10)
 const ok = (r: { ok: boolean; why?: string; farm: Farm }) => { expect(r.why).toBeUndefined(); return r.farm }
@@ -60,6 +60,26 @@ describe('farm rules on a test clock', () => {
     expect(r.harvest).toMatchObject({ fromBarId: 'bar1', line: 'steady', notes: [{ on: day(1), line: 'sent it' }] })
     expect(r.farm.slots['5'].state).toBe('tilled')
     expect(pick(planted(), 5, day(1)).ok).toBe(false)
+  })
+})
+
+describe('the satchel (farm-toolbox)', () => {
+  it('starts with the hoe and the watering can', () => expect(satchelOf(newFarm())).toEqual(DEFAULT_SATCHEL))
+  it('saves up to six tools and seeds and reads them back', () => {
+    const ids = ['tool:trowel', 'seed:pcl-abc-0', 'tool:hoe']
+    expect(satchelOf(ok(setSatchel(newFarm(), ids)))).toEqual(ids)
+  })
+  it('refuses a seventh place, a repeat, or something that is not a tool or seed', () => {
+    const six = ['tool:hoe', 'tool:watering-can', 'tool:trowel', 'tool:sickle', 'tool:gloves', 'seed:a']
+    expect(setSatchel(newFarm(), six).ok).toBe(true)
+    expect(setSatchel(newFarm(), [...six, 'seed:b']).ok).toBe(false)
+    expect(setSatchel(newFarm(), ['tool:hoe', 'tool:hoe']).ok).toBe(false)
+    expect(setSatchel(newFarm(), ['tool:axe']).ok).toBe(false)
+    expect(setSatchel(newFarm(), 'tool:hoe').ok).toBe(false)
+  })
+  it('leaves the original farm unchanged and costs nothing', () => {
+    const f = newFarm(), r = setSatchel(f, ['tool:hoe'])
+    expect(f.kit).toBeUndefined(); expect(r.mint).toBe(0); expect(r.farm.mana).toBe(f.mana)
   })
 })
 
@@ -127,5 +147,59 @@ describe('the game master\'s mark on the farm (H-till-mana, H-marks)', () => {
     const h = pick(ok(ripen(planted(), 5, 'sent it', day(1))), 5, day(1))
     expect(h.harvest!.crop).toBeUndefined()
     expect(h.harvest!.marks).toBeUndefined()
+  })
+})
+
+describe('First Spark seams', () => {
+  it('a refused plant on bare earth costs no mana', () => {
+    const f = newFarm()
+    const r = tillAndPlant(f, 4, 'bar-x', '   ', 'n', day(0))
+    expect(r.ok).toBe(false)
+    expect(r.farm.mana).toBe(STARTING_MANA)
+    expect(r.farm.slots['4']).toBeUndefined()
+  })
+  it('a plant on bare earth tills and plants, charging once after it succeeds', () => {
+    const r = tillAndPlant(newFarm(), 4, 'bar-x', 'one line', 'n', day(0))
+    expect(r.ok).toBe(true)
+    expect(r.farm.mana).toBe(STARTING_MANA - TILL_COST)
+    expect(r.farm.slots['4'].plant?.barId).toBe('bar-x')
+  })
+  it('refuses a BAR id that is missing, another player\'s, or archived; allows a typed seed and an owned active BAR', () => {
+    const mine = { creatorId: 'p1', status: 'active', archivedAt: null }
+    expect(canPlantBar('cabc123', 'p1', null)).toBe(false)
+    expect(canPlantBar('cabc123', 'p1', { ...mine, creatorId: 'p2' })).toBe(false)
+    expect(canPlantBar('cabc123', 'p1', { ...mine, archivedAt: new Date() })).toBe(false)
+    expect(canPlantBar('cabc123', 'p1', mine)).toBe(true)
+    expect(canPlantBar('bar-ask-my-sister-1a2b', 'p1', null)).toBe(true)
+  })
+})
+
+describe('the earned day budget (cf2-rate-compare-look-1, answered B)', () => {
+  const d = (n: number) => `2026-12-${String(10 + n).padStart(2, '0')}`
+  it('a farm with no budget record keeps its mana today and starts counting', () => {
+    const f = { ...newFarm(), mana: 17 }
+    const s = settle(f, d(0))
+    expect(s.mana).toBe(17)
+    expect(s.budget).toEqual({ day: d(0), minted: 0 })
+    expect(settle(s, d(0))).toBe(s)
+  })
+  it('tomorrow opens with 5 mana for each vibeulon minted today', () => {
+    let f = settle(newFarm(), d(0))
+    f = credit(f, 3, d(0))
+    f = settle(f, d(1))
+    expect(f.mana).toBe(15)
+    expect(f.budget).toEqual({ day: d(1), minted: 0 })
+  })
+  it('a quiet day, or a gap of two days, falls to the floor', () => {
+    const f = credit(settle(newFarm(), d(0)), 4, d(0))
+    expect(settle(f, d(2)).mana).toBe(MIN_DAY_MANA)
+    expect(settle(settle(f, d(1)), d(2)).mana).toBe(MIN_DAY_MANA)
+  })
+  it('a new farm starts with the day-one budget', () => {
+    expect(newFarm().mana).toBe(DAY_ONE_MANA)
+  })
+  it('credit counts only real mints', () => {
+    const f = settle(newFarm(), d(0))
+    expect(credit(f, 0, d(0))).toBe(f)
   })
 })

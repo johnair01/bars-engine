@@ -1,0 +1,2 @@
+# Plan
+Reuse tools/foundry/ops/registry.json and lib/receipt.mjs sealReceipt. Initial increment adds inventory.mjs and node:test fixtures. Fixed PATH presence probes only; no runtime launch or model enumeration yet. Report model lists, versions and inference performance as unknown. Next increment after Box OS/runtime discovery: bounded approved local model enumeration and separate qualification. Review actual worker dispatch and deployment before routing. Do not merge or deploy from this branch without review.

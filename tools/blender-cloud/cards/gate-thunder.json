@@ -1,0 +1,4 @@
+{"name": "gate-thunder",
+ "says": "The Thunder gate as the live sect builds it: a red three-bay paifang, 9 m wide and 6.5 m high. Same camera as the live screenshot.",
+ "pieces": [{"kind": "paifang", "at": [0, 0], "w": 9, "h": 6.5, "stage": "full"}],
+ "camera": {"from": [11, 21, 4.6], "look": [0, 0, 3.0], "lens": 35.3}}

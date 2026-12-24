@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "council-board": {
+      "type": "http",
+      "url": "https://bars-engine.vercel.app/api/mcp",
+      "headers": { "Authorization": "Bearer ${COUNCIL_MENU_TOKEN:-proxy-injected}" }
+    }
+  }
+}

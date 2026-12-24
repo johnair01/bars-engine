@@ -7,6 +7,7 @@ import { z } from 'zod'
 
 import { hashPassword } from '@/lib/auth-utils'
 import { assignOrientationThreads } from './quest-thread'
+import { setPlayerSessionCookie } from '@/lib/player-session'
 
 /** Map a school (GM face) invite target to a Bruised Banana orientation lens. */
 const FACE_TO_LENS: Record<string, string> = {
@@ -277,7 +278,7 @@ export async function createCharacter(prevState: any, formData: FormData) {
         }
 
         const cookieStore = await cookies()
-        cookieStore.set('bars_player_id', player.id, { httpOnly: true, secure: process.env.NODE_ENV === 'production' })
+        setPlayerSessionCookie(cookieStore, player.id)
 
     } catch (e: any) {
         console.error("Character creation failed:", e?.message || e)

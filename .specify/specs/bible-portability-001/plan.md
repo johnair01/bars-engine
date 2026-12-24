@@ -1,0 +1,3 @@
+# Plan
+
+Reuse src/lib/board/foundry-images.ts publishFoundryEvidence, verifiedReference, content-store readObject/readRefObject and existing live manifest reader. Keep attachment host restrictions intact. Pin source manifest revision, resolve approved path and verify bytes, then invoke shared evidence service only under existing write authorization. Avoid public fallback, arbitrary URLs, unbounded reads and caller-supplied approval escalation. Private original bytes and published derivatives must be individually retrievable. Existing 4 MiB image limit covers known 40 originals; large archives need separate existing chunk bridge review. Use Spec Kit and existing tests; do not deploy until review.

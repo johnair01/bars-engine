@@ -4,11 +4,48 @@ import { NextRequest } from 'next/server'
 // The route reaches the board's store, which imports 'server-only'; every sibling suite stubs it the same way.
 vi.mock('server-only', () => ({}))
 
-import { createHash } from 'node:crypto'
+import { createHash, createHmac } from 'node:crypto'
+import { signJwt } from '@/lib/wa/jwt'
+import { publicOrigin } from '@/lib/mcp-oauth'
 // The steer tools write the work queue; the suite gives them a one-ticket store.
 const tix = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[] }))
+const loop = vi.hoisted(() => ({
+  sessions: [] as Record<string, any>[], claims: [] as Record<string, any>[], moves: [] as Record<string, any>[],
+  receipts: [] as Record<string, any>[], seq: 0, laneRows: [] as Record<string, any>[], failCode: '' as string,
+}))
 vi.mock('@/lib/db', () => ({
   db: {
+    player: {
+      findUnique: async ({ where }: { where: { id: string } }) => ({ id: where.id, roles: [{ role: { key: 'admin' } }] }),
+    },
+    councilMember: { findUnique: async () => null },
+    workLoopSession: {
+      findMany: async ({ where }: { where?: Record<string, any> }) => {
+        if (loop.failCode) throw Object.assign(new Error('race'), { code: loop.failCode })
+        return loop.sessions.filter((s) => (!where?.lane || s.lane === where.lane)
+          && (where?.endedAt === undefined || s.endedAt === where.endedAt)
+          && (!where?.leaseUntil?.gt || (s.leaseUntil instanceof Date && s.leaseUntil > where.leaseUntil.gt)))
+      },
+      findUnique: async ({ where }: { where: { id: string } }) => loop.sessions.find((s) => s.id === where.id) ?? null,
+      create: async ({ data }: { data: Record<string, unknown> }) => { const row = { id: 's-new', endedAt: null, endReason: null, ticketId: null, claimId: null, ...data }; loop.sessions.push(row); return row },
+      update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => { const row = loop.sessions.find((s) => s.id === where.id)!; Object.assign(row, data); return row },
+    },
+    workLoopClaim: {
+      findMany: async () => [],
+      findUnique: async ({ where }: { where: { id: string } }) => loop.claims.find((c) => c.id === where.id) ?? null,
+      create: async ({ data }: { data: Record<string, unknown> }) => { const row = { status: 'active', ...data }; loop.claims.push(row); return row },
+      update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => { const row = loop.claims.find((c) => c.id === where.id)!; Object.assign(row, data); return row },
+    },
+    workLoopMove: {
+      findMany: async () => [],
+      create: async ({ data }: { data: Record<string, unknown> }) => { loop.seq += 1; const row = { id: `m${loop.seq}`, status: 'open', ...data }; loop.moves.push(row); return row },
+      update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => { const row = loop.moves.find((m) => m.id === where.id)!; Object.assign(row, data); return row },
+    },
+    workLoopReceipt: {
+      findFirst: async () => null,
+      findUnique: async ({ where }: { where: { id: string } }) => loop.receipts.find((r) => r.id === where.id) ?? null,
+      create: async ({ data }: { data: Record<string, unknown> }) => { const row = { ...data }; loop.receipts.push(row); return row },
+    },
     workTicket: {
       findUnique: async ({ where }: { where: { id?: string; sourceKey?: string } }) =>
         tix.rows.find((t) => (where.id ? t.id === where.id : t.sourceKey === where.sourceKey)) ?? null,
@@ -19,13 +56,28 @@ vi.mock('@/lib/db', () => ({
       },
       findMany: async () => tix.rows,
       groupBy: async () => [],
+      count: async () => 0,
       update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
         const t = tix.rows.find((x) => x.id === where.id)!
         Object.assign(t, data)
         return t
       },
+      updateMany: async ({ where, data }: { where: { id: string; state: { in: string[] } }; data: Record<string, unknown> }) => {
+        const t = tix.rows.find((x) => x.id === where.id && where.state.in.includes(x.state as string))
+        if (t) Object.assign(t, data)
+        return { count: t ? 1 : 0 }
+      },
     },
-    workLane: { findMany: async () => [] },
+    workLane: {
+      findMany: async () => loop.laneRows,
+      findUnique: async ({ where }: { where: { lane: string } }) => loop.laneRows.find((l) => l.lane === where.lane) ?? null,
+    },
+    // Only the work-loop claim query answers here; every other raw read still fails as before.
+    $queryRaw: (strings: TemplateStringsArray | string[]) => {
+      if (Array.isArray(strings) && strings.join(' ').includes('work_tickets')) return Promise.resolve([])
+      // Throw synchronously, as a missing $queryRaw did, so list_open still reports its one failed read.
+      throw new Error('queryRaw not mocked')
+    },
   },
 }))
 
@@ -42,13 +94,20 @@ vi.mock('@/lib/board/session-write', async (orig) => ({
 }))
 
 
+import { boardTools } from '@/lib/mcp/tool-catalog'
 import { POST } from '../route'
 
 const KEY = 'test-council-key'
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')
 const PICTURE = `data:image/png;base64,${PNG.toString('base64')}`
 
-type Content = { type: string; text?: string; data?: string; mimeType?: string }
+type Content = {
+  type: string
+  text?: string
+  data?: string
+  mimeType?: string
+  resource?: { uri: string; mimeType: string; blob: string }
+}
 type Rpc = {
   result?: { content?: Content[]; isError?: boolean; tools?: { name: string }[] }
   error?: { code: number; message: string }
@@ -81,7 +140,71 @@ async function rpc(method: string, params: Record<string, unknown> = {}): Promis
 const call = (name: string, args: Record<string, unknown>) => rpc('tools/call', { name, arguments: args })
 const payload = (r: Rpc) => JSON.parse(r.result?.content?.[0]?.text ?? '{}') as Record<string, unknown>
 
+function postWith(token: string, method: string, params: Record<string, unknown> = {}) {
+  const req = new NextRequest('http://localhost/api/mcp', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+  })
+  return POST(req)
+}
+async function callWith(token: string, name: string, args: Record<string, unknown>) {
+  return (await (await postWith(token, 'tools/call', { name, arguments: args })).json()) as Rpc
+}
+function oauthToken(scope: 'council' | 'council:read'): string {
+  const key = createHmac('sha256', KEY).update('bars-engine mcp-oauth v1').digest('base64url')
+  const origin = publicOrigin()
+  return signJwt({ typ: 'at', sub: 'player-1', cid: 'client-1', scope, iss: origin, aud: `${origin}/api/mcp`, iat: 1, exp: 9999999999 }, key)
+}
+
 describe('the board MCP server', () => {
+  it('advertises an attachment field and returns only linked private bytes as MCP image content', async () => {
+    const listed = await rpc('tools/list')
+    expect(listed.result?.tools).toContainEqual(expect.objectContaining({
+      name: 'publish_research_image', _meta: { 'openai/fileParams': ['file'] },
+    }))
+
+    const sha = createHash('sha256').update(PNG).digest('hex')
+    const docId = 'foundry-image-test'
+    docs.set(`records/${docId}`, { recordType: 'visual-reference', original: { sha } })
+    mem.files.set(`refs/${sha}`, PNG)
+    const plain = await call('read_picture', { sha })
+    expect(plain.result?.isError).toBe(true)
+    const unlinked = await call('read_picture', { namespace: 'private-reference', sha, docId: 'foundry-image-unknown' })
+    expect(unlinked.result?.isError).toBe(true)
+    const found = await call('read_picture', { namespace: 'private-reference', sha, docId })
+    expect(found.result?.content).toEqual([
+      { type: 'image', data: PNG.toString('base64'), mimeType: 'image/png' },
+      { type: 'text', text: expect.stringContaining('you have not seen the picture') },
+    ])
+    docs.delete(`records/${docId}`)
+  })
+
+  it('answers a stored model as an embedded resource, and never as an image block', async () => {
+    // A GLB cannot come back as image content, so a receiving session was left with a receipt it could not manufacture
+    // from. The model is answered as a resource holding the exact bytes the receipt hashed.
+    const model = Buffer.from('glTF', 'utf8')
+    const sha = createHash('sha256').update(model).digest('hex')
+    const docId = 'foundry-model-test'
+    docs.set(`records/${docId}`, { recordType: 'model-reference', original: { sha }, published: { sha } })
+    setBackend({
+      name: 'memory-model',
+      async read(key) {
+        return key === `refs/${sha}` ? { body: new Response(new Uint8Array(model)).body!, type: 'model/gltf-binary' } : null
+      },
+      async write() {},
+    })
+    const found = await call('read_research_model', { docId, sha })
+    expect(found.result?.isError).toBe(false)
+    expect(found.result?.content).toEqual([{
+      type: 'resource',
+      resource: { uri: `council-model://${docId}`, mimeType: 'model/gltf-binary', blob: model.toString('base64') },
+    }])
+    const asImage = await call('read_picture', { namespace: 'private-reference', sha, docId })
+    expect(asImage.result?.isError).toBe(true)
+    docs.delete(`records/${docId}`)
+  })
+
   it('names why list_open could not read, instead of a blank 500', async () => {
     // The live server answered list_open with a blank 500 for weeks; every caller fell back to other tools and the
     // pile stayed invisible. The tool now says which read failed and still returns the parts it could reach.
@@ -94,6 +217,9 @@ describe('the board MCP server', () => {
 
   beforeEach(() => {
     process.env.COUNCIL_MENU_TOKEN = KEY
+    delete process.env.WORK_TOKEN_FREEBUFF
+    loop.sessions.length = 0; loop.claims.length = 0; loop.moves.length = 0; loop.receipts.length = 0
+    loop.laneRows.length = 0; loop.failCode = ''
     mem = memory()
     setBackend(mem)
   })
@@ -101,6 +227,11 @@ describe('the board MCP server', () => {
   it('answers the handshake and lists the tools', async () => {
     const init = await rpc('initialize', { protocolVersion: '2025-06-18' })
     expect(init.error).toBeUndefined()
+    const instructions = String((init.result as { instructions?: string } | undefined)?.instructions ?? '')
+    expect(instructions).toContain('Lane slots are not a fixed number')
+    expect(instructions).toContain('no_slots_available')
+    expect(instructions).toContain('heartbeat lapses')
+    expect(instructions).toContain('one live claim')
     const list = await rpc('tools/list')
     const names = (list.result?.tools ?? []).map((t) => t.name)
     expect(names).toContain('post_rows')
@@ -109,8 +240,56 @@ describe('the board MCP server', () => {
     expect(names).toContain('list_pictures')
     expect(names).toContain('post_board_docs')
     expect(names).toContain('steer_ticket')
+    expect(names).toContain('amend_ticket')
     expect(names).toContain('close_ticket')
     expect(names).toContain('list_tickets')
+  })
+
+  it('lists the claude-team lane tools beside the chatgpt ones, renamed through and through', async () => {
+    const tools = boardTools() // each lane's client is shown only its own; tool-catalog.test.ts holds that
+    const team = tools.filter((t) => t.name.startsWith('claude_team_')).map((t) => t.name).sort()
+    expect(team).toEqual(['claude_team_checkpoint', 'claude_team_claim', 'claude_team_complete', 'claude_team_context',
+      'claude_team_release', 'claude_team_renew'])
+    for (const t of tools.filter((x) => x.name.startsWith('claude_team_')))
+      expect(JSON.stringify(t)).not.toMatch(/chatgpt|ChatGPT/)
+  })
+
+  it('refuses a claude-team claim from the council token, and writes nothing', async () => {
+    tix.rows = [{ id: 't1', title: 'x', state: 'ready', lane: 'claude-team', lanes: ['claude-team'], basis: {} }]
+    const r = await rpc('tools/call', { name: 'claude_team_claim', arguments: { ticketId: 't1' } })
+    expect(r.result?.isError).toBe(true)
+    expect(JSON.stringify(r.result)).toContain('claude-team lane requires its own authenticated identity')
+    expect(tix.rows[0]).toMatchObject({ state: 'ready' })
+  })
+
+  it('steer_ticket sends a ticket to claude-team, first in its order', async () => {
+    tix.rows = [{ id: 't1', title: 'x', state: 'ready', lane: 'claude', lanes: ['claude'], basis: {} }]
+    const moved = await rpc('tools/call', { name: 'steer_ticket', arguments: { id: 't1', lane: 'claude-team' } })
+    expect(moved.result?.isError).toBe(false)
+    expect(tix.rows[0]).toMatchObject({ lane: 'claude-team', lanes: ['claude-team', 'claude'] })
+  })
+
+  it('lists the gemini lane tools, renamed through and through', async () => {
+    const tools = boardTools() // each lane's client is shown only its own; tool-catalog.test.ts holds that
+    const gem = tools.filter((t) => t.name.startsWith('gemini_')).map((t) => t.name).sort()
+    expect(gem).toEqual(['gemini_checkpoint', 'gemini_claim', 'gemini_complete', 'gemini_context', 'gemini_release', 'gemini_renew'])
+    for (const t of tools.filter((x) => x.name.startsWith('gemini_')))
+      expect(JSON.stringify(t)).not.toMatch(/chatgpt|ChatGPT|claude_team|Claude Team/)
+  })
+
+  it('refuses a gemini claim from the council token, and writes nothing', async () => {
+    tix.rows = [{ id: 't1', title: 'x', state: 'ready', lane: 'gemini', lanes: ['gemini'], basis: {} }]
+    const r = await rpc('tools/call', { name: 'gemini_claim', arguments: { ticketId: 't1' } })
+    expect(r.result?.isError).toBe(true)
+    expect(JSON.stringify(r.result)).toContain('gemini lane requires its own authenticated identity')
+    expect(tix.rows[0]).toMatchObject({ state: 'ready' })
+  })
+
+  it('steer_ticket sends a ticket to gemini, first in its order', async () => {
+    tix.rows = [{ id: 't1', title: 'x', state: 'ready', lane: 'claude', lanes: ['claude'], basis: {} }]
+    const moved = await rpc('tools/call', { name: 'steer_ticket', arguments: { id: 't1', lane: 'gemini' } })
+    expect(moved.result?.isError).toBe(false)
+    expect(tix.rows[0]).toMatchObject({ lane: 'gemini', lanes: ['gemini', 'claude'] })
   })
 
   it('put_content stores callsheets and loops, answers same the second time, and refuses pages and strangers', async () => {
@@ -145,15 +324,30 @@ describe('the board MCP server', () => {
     expect([...mem.files.keys()]).toEqual([...stored.keys()])
   })
 
+  it('post_ticket binds a validated inheritance manifest and its digest, and refuses a malformed one', async () => {
+    tix.rows = []
+    const manifest = [{ ref: 'records/cap-1', digest: 'c'.repeat(64), profile: 'record-json-v1', maxBytes: 2000, required: true, scope: ['box: agent worker'] }]
+    const args = { title: 'Inherit one', brief: 'Use the manifest.', ruling: 'Run the loop', source: 'thread cmsg_2', at: '2026-12-06T19:14:54Z', by: 'test', goal: 'career-y1', manifest, undertaking: 'Pavilion 002' }
+    const made = await call('post_ticket', args)
+    expect(made.result?.isError).toBeFalsy()
+    const basis = tix.rows[0].basis as Record<string, unknown>
+    expect(basis).toMatchObject({ manifest, undertaking: 'Pavilion 002' })
+    expect(basis.manifestDigest).toMatch(/^[0-9a-f]{64}$/)
+    const bad = await call('post_ticket', { ...args, title: 'Inherit two', manifest: [{ ...manifest[0], profile: 'whatever' }] })
+    expect(bad.result?.isError).toBe(true)
+    expect(bad.result?.content?.[0].text).toMatch(/profile/)
+    expect(tix.rows).toHaveLength(1)
+  })
+
   it('post_ticket makes a chat ticket, refuses a duplicate and a missing ruling, and steer_ticket holds it', async () => {
     tix.rows = []
-    const args = { title: 'Build battle tools', brief: 'Build put_content.', ruling: 'Yes, build both', source: 'thread cmsg_1', at: '2026-11-28T22:26:24Z', by: 'test' }
+    const args = { title: 'Build battle tools', brief: 'Build put_content.', ruling: 'Yes, build both', source: 'thread cmsg_1', at: '2026-11-28T22:26:24Z', by: 'test', goal: 'career-y1' }
     const made = payload(await call('post_ticket', args)) as { ticket: { id: string; lane: string; state: string } }
     expect(made.ticket).toMatchObject({ lane: 'claude', state: 'ready' })
     expect((tix.rows[0].basis as Record<string, unknown>)).toMatchObject({ basis: 'chat', ruling: 'Yes, build both', source: 'thread cmsg_1' })
     const listed = payload(await call('list_tickets', {})) as { tickets: { title: string }[] }
     expect(listed.tickets.map((t) => t.title)).toContain('Build battle tools')
-    const held = await call('steer_ticket', { id: made.ticket.id, lane: 'hold' })
+    const held = await call('steer_ticket', { id: made.ticket.id, lane: 'hold', holdReason: 'owner-choice' })
     expect(held.result?.isError).toBeFalsy()
     expect(tix.rows[0].state).toBe('held')
     const dup = await call('post_ticket', args)
@@ -161,6 +355,17 @@ describe('the board MCP server', () => {
     expect(dup.result?.content?.[0].text).toMatch(/duplicate/)
     const none = await call('post_ticket', { ...args, ruling: ' ', title: 'Other' })
     expect(none.result?.isError).toBe(true)
+    expect(tix.rows).toHaveLength(1)
+  })
+
+  it('post_ticket honors a named lane and refuses an unknown one (never substitutes)', async () => {
+    tix.rows = []
+    const args = { title: 'Fix routing', brief: 'Do it.', ruling: 'Yes', source: 'thread cmsg_2', at: '2026-12-08T01:00:00Z', by: 'test', goal: 'career-y1' }
+    const named = payload(await call('post_ticket', { ...args, lanes: ['claude'] })) as { ticket: { lane: string } }
+    expect(named.ticket.lane).toBe('claude')
+    const bad = await call('post_ticket', { ...args, title: 'Other', lanes: ['claud'] })
+    expect(bad.result?.isError).toBe(true)
+    expect(bad.result?.content?.[0].text).toMatch(/Unknown lane.*Lanes that exist/)
     expect(tix.rows).toHaveLength(1)
   })
 
@@ -179,18 +384,62 @@ describe('the board MCP server', () => {
     expect(listed.result?.content?.[0].text).toContain('t1')
   })
 
+  it('amend_ticket repairs a held ticket\'s contract, reads it back, repeats as a no-op, and refuses a claimed one', async () => {
+    const ruling = { rows: [], answer: 'Yes', ruling: 'Yes', source: 'thread cmsg_1', basis: 'chat' }
+    tix.rows = [
+      { id: 't1', title: 'x', brief: 'Do it.', state: 'held', lane: 'claude', lanes: ['claude'], basis: structuredClone(ruling) },
+      { id: 't2', title: 'y', brief: 'Do it.', state: 'claimed', lane: 'claude', lanes: ['claude'], basis: {} },
+    ]
+    const args = { id: 't1', repo: 'johnair01/bars-engine', files: ['src/a.ts'], done: 'tests pass', goal: 'career-q1', reason: 'no contract', by: 'test' }
+    const first = payload(await call('amend_ticket', args)) as { changed: boolean; lacks: string[]; amendments: unknown[] }
+    expect(first).toMatchObject({ changed: true, lacks: [] }); expect(first.amendments).toHaveLength(1)
+    expect(tix.rows[0].basis).toMatchObject({ ...ruling, contract: { repo: 'johnair01/bars-engine' } })
+    expect(tix.rows[0].state).toBe('held')
+    const second = payload(await call('amend_ticket', args)) as { changed: boolean; amendments: unknown[] }
+    expect(second.changed).toBe(false); expect(second.amendments).toHaveLength(1)
+    const check = payload(await call('ticket_check', { id: 't1' })) as { lacks: string[] }
+    expect(check.lacks).toEqual([])
+    expect((await call('amend_ticket', { id: 't2', done: 'x' })).result?.isError).toBe(true)
+    expect((await call('amend_ticket', { id: 't1', repo: 'nope' })).result?.isError).toBe(true)
+    expect((await call('amend_ticket', { id: 't1' })).result?.isError).toBe(true)
+  })
+
+  it('read_ticket answers one ticket whole: brief, result, basis and what its contract lacks', async () => {
+    tix.rows = [{ id: 't1', title: 'Which plan', state: 'ready', lane: 'claude', lanes: ['claude'], brief: 'Spec the report.',
+      result: null, basis: { basis: 'chat', ruling: 'A', rows: ['scf002-after-research-1'] } }]
+    const got = payload(await call('read_ticket', { id: 't1' })) as { ticket: { brief: string; basis: Record<string, unknown> }; lacks: string[]; links: unknown[] }
+    expect(got.ticket.brief).toBe('Spec the report.')
+    expect(got.ticket.basis).toMatchObject({ ruling: 'A', rows: ['scf002-after-research-1'] })
+    expect(got.lacks).toContain('repo')
+    expect(Array.isArray(got.links)).toBe(true)
+    expect((await call('read_ticket', { id: 'nope' })).result?.isError).toBe(true)
+    const page = payload(await call('list_tickets', { query: 'plan', limit: 1 })) as { tickets: unknown[]; next: string | null }
+    expect(page.tickets).toHaveLength(1)
+    expect(page.next).toBeNull()
+  })
+
+  it('steer_ticket sends a ticket to calrunian as its only lane', async () => {
+    tix.rows = [{ id: 't1', title: 'x', state: 'ready', lane: 'claude', lanes: ['claude', 'deepai'], basis: {} }]
+    const moved = await rpc('tools/call', { name: 'steer_ticket', arguments: { id: 't1', lane: 'calrunian' } })
+    expect(moved.result?.isError).toBe(false)
+    expect(tix.rows[0]).toMatchObject({ lane: 'calrunian', lanes: ['calrunian'] })
+  })
+
   it('close_ticket closes a held ticket with its result, needs a result, and leaves a done one alone', async () => {
     tix.rows = [
       { id: 'h1', title: 'x', state: 'held', lane: 'claude', lanes: ['claude'], attempts: 3, basis: {} },
       { id: 'd1', title: 'y', state: 'done', lane: 'claude', lanes: ['claude'], basis: {} },
     ]
-    const empty = await rpc('tools/call', { name: 'close_ticket', arguments: { id: 'h1', result: ' ' } })
+    const empty = await rpc('tools/call', { name: 'close_ticket', arguments: { id: 'h1', result: ' ', leftovers: [{ none: 'no code was needed here' }] } })
     expect(empty.result?.isError).toBe(true)
     expect(tix.rows[0].state).toBe('held')
-    const closed = await rpc('tools/call', { name: 'close_ticket',
+    const unsaid = await rpc('tools/call', { name: 'close_ticket',
       arguments: { id: 'h1', result: 'https://github.com/johnair01/bars-engine/pull/1045' } })
+    expect(unsaid.result?.isError).toBe(true)
+    const closed = await rpc('tools/call', { name: 'close_ticket',
+      arguments: { id: 'h1', result: 'https://github.com/johnair01/bars-engine/pull/1045', leftovers: [{ none: 'merged and checked live' }] } })
     expect(closed.result?.isError).toBe(false)
-    expect(tix.rows[0]).toMatchObject({ state: 'done', result: 'https://github.com/johnair01/bars-engine/pull/1045' })
+    expect(tix.rows[0]).toMatchObject({ state: 'done', result: 'https://github.com/johnair01/bars-engine/pull/1045\nLeft over: none (merged and checked live)' })
     const again = await rpc('tools/call', { name: 'close_ticket', arguments: { id: 'd1', result: 'no code was needed' } })
     expect(again.result?.isError).toBe(true)
   })
@@ -204,10 +453,28 @@ describe('the board MCP server', () => {
     const seen = await call('read_picture', { sha: String(stored.sha) })
     expect(seen.result?.content?.[0]?.type).toBe('image')
     expect(seen.result?.content?.[0]?.mimeType).toBe('image/png')
+    // The receipt carries a link with an extension, for a lane that fetches instead of rendering the block.
+    expect(seen.result?.content?.[1]?.text).toContain(`/board/stills/sha/${String(stored.sha)}.png`)
 
     const listed = await call('list_pictures', { round: '2026-11-12-probe' })
     const pictures = payload(listed).pictures as { sha: string }[]
     expect(pictures.map((p) => p.sha)).toContain(stored.sha)
+  })
+
+  it('copies a picture the store already holds, by its sha, without the bytes in the call', async () => {
+    const first = payload(await call('put_picture', { data: PICTURE, round: '2026-11-12-probe' }))
+    const copy = await call('put_picture', { from: String(first.sha), path: 'council/callsheets/stills/2026-11-12-probe/copy.png' })
+    expect(copy.result?.isError).toBe(false)
+    const copied = payload(copy)
+    expect(copied.sha).toBe(first.sha)
+    expect(copied.path).toBe('council/callsheets/stills/2026-11-12-probe/copy.png')
+  })
+
+  it('refuses a copy with data beside it, and one it cannot find', async () => {
+    const both = await call('put_picture', { data: PICTURE, from: 'a'.repeat(64) })
+    expect(both.result?.content?.[0]?.text).toContain('not both')
+    const missing = await call('put_picture', { from: 'foundry-image-nothing' })
+    expect(missing.result?.isError).toBe(true)
   })
 
   it('refuses a picture type it cannot serve', async () => {
@@ -246,6 +513,93 @@ describe('the board MCP server', () => {
     const refused = await call('post_rows', { docs: [{ docId: 'waker-result-2', data: sneaky }] })
     expect(refused.result?.isError).toBe(true)
     expect(refused.result?.content?.[0]?.text).toContain('lane receipt may not name design faces')
+  })
+
+  it('gates a new question: eye, ontology kind and strand, and no new causes rows', async () => {
+    docs.clear()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-22T00:00:00Z'))
+    try {
+    const q = { kind: 'questions', pass: 'p-gate', faces: ['sage'], q: 'Which door first?', options: [{ v: 'A', label: 'A' }] }
+    const refused = await call('post_rows', { docs: [{ docId: 'gate-q-1', data: q }] })
+    expect(refused.result?.isError).toBe(true)
+    const text = refused.result?.content?.[0]?.text ?? ''
+    expect(text).toContain('`eye`'); expect(text).toContain('`ontology`'); expect(text).toContain('`strand`')
+    const ok = await call('post_rows', { docs: [{ docId: 'gate-q-1', data: { ...q, eye: 'taste', ontology: 'decision', strand: 'gate' } }] })
+    expect(ok.result?.isError).toBe(false)
+    const cause = await call('post_rows', { docs: [{ docId: 'gate-cause-1', data: { kind: 'causes', desc: 'x' } }] })
+    expect(cause.result?.isError).toBe(true)
+    expect(cause.result?.content?.[0]?.text).toContain('causes rows are closed')
+    } finally { vi.useRealTimers() }
+  })
+
+  it('only warns before the gate is enforced (grace week)', async () => {
+    docs.clear()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-14T00:00:00Z'))
+    try {
+      const q = { kind: 'questions', pass: 'p-gate', faces: ['sage'], q: 'Which door first?', options: [{ v: 'A', label: 'A' }] }
+      const r = await call('post_rows', { docs: [{ docId: 'gate-q-grace', data: q }] })
+      expect(r.result?.isError).toBe(false)
+      expect(r.result?.content?.[0]?.text).toContain('gateWarnings')
+    } finally { vi.useRealTimers() }
+  })
+
+  it('lets a lane token list and call only the work loop tools for its own lane, and lets a signed-in session start the attended Freebuff lane', async () => {
+    process.env.WORK_TOKEN_FREEBUFF = 'fb-lane-key'
+    const listed = await postWith('fb-lane-key', 'tools/list')
+    const names = ((await listed.json()) as Rpc).result?.tools?.map((t) => t.name) ?? []
+    expect(names).toContain('work_begin')
+    expect(names).toContain('work_advance')
+    expect(names).toContain('work_finish')
+    expect(names).toContain('work_release')
+    expect(names).not.toContain('create_custom_bar')
+
+    loop.laneRows.push({ lane: 'freebuff', dry: true, dryUntil: new Date(Date.now() + 3600_000), updatedAt: new Date() })
+    // The attended lane is always open and needs no heartbeat: a dry row does not refuse its claim.
+    const own = await callWith('fb-lane-key', 'work_begin', { lane: 'freebuff' })
+    expect(own.result?.isError).toBe(true)
+    expect(own.result?.content?.[0]?.text).toContain('no-ticket')
+    expect(own.result?.content?.[0]?.text).not.toContain('no_slots_available')
+    expect(own.result?.content?.[0]?.text).not.toContain('usage_limit')
+
+    const cross = await callWith('fb-lane-key', 'work_begin', { lane: 'claude' })
+    expect(cross.result?.isError).toBe(true)
+    expect(cross.result?.content?.[0]?.text).toContain('may work only the freebuff lane')
+
+    // A signed-in operator session starts the attended lane through work_begin: no fence refusal.
+    const council = await call('work_begin', { lane: 'freebuff' })
+    expect(council.result?.isError).toBe(true)
+    expect(council.result?.content?.[0]?.text).not.toContain('pulled only from Freebuff')
+    expect(council.result?.content?.[0]?.text).toContain('no-ticket')
+  })
+
+  it('refuses work tools on a read-only OAuth grant and keeps restricted lanes on their allowlists for a write grant', async () => {
+    const write = oauthToken('council')
+    const read = oauthToken('council:read')
+    const blocked = await postWith(read, 'tools/call', { name: 'work_begin', arguments: { lane: 'claude' } })
+    expect(blocked.status).toBe(403)
+
+    const freebuff = await callWith(write, 'work_begin', { lane: 'freebuff' })
+    expect(freebuff.result?.isError).toBe(true)
+    expect(freebuff.result?.content?.[0]?.text).not.toContain('pulled only from Freebuff')
+    expect(freebuff.result?.content?.[0]?.text).toContain('no-ticket')
+
+    const chatgpt = await callWith(write, 'work_begin', { lane: 'chatgpt' })
+    expect(chatgpt.result?.isError).toBe(true)
+    expect(chatgpt.result?.content?.[0]?.text).toContain('unauthorized-lane-identity')
+
+    const team = await callWith(write, 'work_begin', { lane: 'claude-team' })
+    expect(team.result?.isError).toBe(true)
+    expect(team.result?.content?.[0]?.text).toContain('unauthorized-lane-identity')
+  })
+
+  it('turns a unique-constraint race into an MCP error instead of a blank failure', async () => {
+    process.env.WORK_TOKEN_FREEBUFF = 'fb-lane-key'
+    loop.failCode = 'P2002'
+    const r = await callWith('fb-lane-key', 'work_begin', { lane: 'freebuff' })
+    expect(r.result?.isError).toBe(true)
+    expect(r.result?.content?.[0]?.text).toContain('already-claimed')
   })
 
   it('refuses a call without the key', async () => {
@@ -323,6 +677,15 @@ describe('the pipeline door', () => {
       expect(names).toContain(n)
   })
 
+  it('practice_check dry-runs the practice gate: the premature Grow Up is rejected, a woken Grow Up passes', async () => {
+    const parse = (r: Awaited<ReturnType<typeof call>>) => JSON.parse((r.result as { content: { text: string }[] }).content[0].text)
+    const bad = parse(await call('practice_check', { practice: { move: 'Grow Up', mode: 'observation' } }))
+    expect(bad.ok).toBe(false); expect(bad.findings[0].rule).toBe('grow-without-wake')
+    const good = parse(await call('practice_check', { practice: { move: 'Grow Up', mode: 'observation' },
+      history: [{ move: 'Wake Up', mode: 'observation', recovered: ['accelerate-practice-003'] }, { move: 'Open Up', mode: 'observation' }, { move: 'Clean Up', mode: 'observation' }] }))
+    expect(good.ok).toBe(true)
+  })
+
   it('keeps every tool name and input schema inside what the Anthropic API accepts', async () => {
     type Tool = { name: string; description?: string; inputSchema?: Record<string, unknown> }
     const tools = ((await rpc('tools/list')).result?.tools ?? []) as Tool[]
@@ -392,7 +755,7 @@ describe('the pipeline door', () => {
   it('refuses a held round with his sentence, and passes a clear one', async () => {
     const no = await call('asset_verify', { strand: 'hand-grip', round: 'r-held' })
     expect(no.result?.isError).toBe(true)
-    expect(no.result?.content?.[0]?.text).toContain('"The thumb is on the wrong side of the brush"')
+    expect(no.result?.content?.[0]?.text).toContain('The thumb is on the wrong side of the brush')
 
     const yes = await call('asset_verify', { strand: 'hand-grip', round: 'r-clear' })
     expect(yes.result?.isError).toBe(false)

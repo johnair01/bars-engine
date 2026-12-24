@@ -52,7 +52,9 @@ const SATISFIED_CHANNEL: Record<string, Channel> = {
   triumphant: 'fire', proud: 'fire', strong: 'fire',
   peaceful: 'earth', fulfilled: 'earth', settled: 'earth', whole: 'earth', content: 'earth',
   excited: 'metal', relieved: 'metal', brave: 'metal', safe: 'metal',
-  poignant: 'water', blissful: 'water', moved: 'water', grateful: 'water',
+  poignant: 'water', moved: 'water', grateful: 'water',
+  // Bliss is Wood's satisfaction (the shared cultivation contract; engine STATE.wood[2]); it sat under water until 2026-11-30.
+  blissful: 'wood',
 }
 /** The dissatisfied states of q4 the shared lists leave without a channel (unpacking-constants DISSATISFACTION_OPTIONS). */
 const DISSATISFIED_CHANNEL: Record<string, Channel> = {

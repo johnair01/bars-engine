@@ -1,12 +1,20 @@
 import { describe, expect, it, vi } from 'vitest'
-import { MAX_ATTEMPTS, returnLapsed, laneStatus, moveTicket, pushTicket, closeTicket, retryTicket, setLaneDry, steerTicket, unholdTicket } from '../queue'
-import { routeLane, ticketKind } from '../lanes'
+import { HEARTBEAT_LANES, MAX_ATTEMPTS, claimTicket, returnLapsed, laneStatus, moveTicket, pushTicket, closeTicket, retryTicket, setLaneDry, steerTicket, unholdTicket } from '../queue'
+import { FREEBB_LEASE_MS, LEASE_MS, parseExplicitLanes, routeLane, ticketKind } from '../lanes'
 
-function fakeDb(tickets: Record<string, unknown>[], lanes: { lane: string; dry: boolean; dryUntil: Date | null }[] = []) {
+type LaneRow = { lane: string; dry: boolean; dryUntil: Date | null; note?: string | null; updatedAt?: Date }
+
+// A standing-worker lane (DeepAI) is lit only while a worker has beaten; these tests are about routing, so it beats now
+// unless a test gives the row its own `note: null` or an old `updatedAt`.
+function fakeDb(tickets: Record<string, unknown>[], lanes: LaneRow[] = []) {
   return {
     workLane: {
-      findMany: vi.fn(async () => lanes.filter(l => l.dry)),
-      upsert: vi.fn(async ({ create }: { create: { lane: string; dry: boolean; dryUntil: Date | null } }) => {
+      findMany: vi.fn(async () => {
+        const beat = (l: string) => ({ lane: l, dry: false, dryUntil: null, note: 'beat', updatedAt: new Date() })
+        const rows = lanes.map(r => (HEARTBEAT_LANES.includes(r.lane) && r.note === undefined ? { ...beat(r.lane), ...r, note: 'beat', updatedAt: r.updatedAt ?? new Date() } : r))
+        return [...rows, ...HEARTBEAT_LANES.filter(l => !lanes.some(r => r.lane === l)).map(beat)]
+      }),
+      upsert: vi.fn(async ({ create }: { create: LaneRow }) => {
         const i = lanes.findIndex(l => l.lane === create.lane); if (i >= 0) lanes[i] = create; else lanes.push(create)
       }),
     },
@@ -26,35 +34,43 @@ function fakeDb(tickets: Record<string, unknown>[], lanes: { lane: string; dry: 
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => { const t = { id: 't' + tickets.length, state: 'ready', ...data }; tickets.push(t); return t }),
       update: vi.fn(async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
         const t = tickets.find(x => x.id === where.id)!; Object.assign(t, data); return t }),
-      updateMany: vi.fn(async ({ where, data }: { where: { state: string; leaseUntil?: { lt: Date }; attempts?: { gte: number } }; data: Record<string, unknown> }) => {
-        const hit = tickets.filter(t => t.state === where.state
-          && (!where.leaseUntil || (t.leaseUntil instanceof Date && t.leaseUntil < where.leaseUntil.lt))
-          && (!where.attempts || (t.attempts as number) >= where.attempts.gte))
+      updateMany: vi.fn(async ({ where, data }: { where: Record<string, any>; data: Record<string, unknown> }) => {
+        const hit = tickets.filter(t => (!where.id || t.id === where.id)
+          && (where.state === undefined || (typeof where.state === 'string' ? t.state === where.state : where.state.in.includes(t.state)))
+          && (typeof where.lane !== 'string' || t.lane === where.lane)
+          && (where.claimedBy === undefined || t.claimedBy === where.claimedBy)
+          && (where.attempts === undefined || (typeof where.attempts === 'number' ? t.attempts === where.attempts : (t.attempts as number) >= where.attempts.gte))
+          && (!where.leaseUntil || (t.leaseUntil instanceof Date && t.leaseUntil < where.leaseUntil.lt)))
         hit.forEach(t => Object.assign(t, data))
         return { count: hit.length } }),
     },
   } as never
 }
 
-const draft = { sourceKey: 'council/questions/a@A', title: 't', brief: 'b', basis: { rows: ['a'], answer: 'A', label: 'A', steer: '', savedAt: '' }, lanes: ['claude', 'freebuff'] as ('claude' | 'freebuff')[] }
+const draft = { sourceKey: 'council/questions/a@A', title: 't', brief: 'b', basis: { rows: [], answer: 'A', label: 'A', steer: '', savedAt: '' }, lanes: ['claude', 'freebuff'] as ('claude' | 'freebuff')[] }
 
 describe('the queue', () => {
-  it('pushes into the first lit lane, once per answer', async () => {
+  it('pushes into the first lit lane, once per answer, and never into Freebuff by itself', async () => {
     const tickets: Record<string, unknown>[] = []
+    // Freebuff left the default order on 2026-12-02: its work is pulled only from that environment, so a save in
+    // another lane passes over it (Claude is the order, then the ceiling's shortest lit deck).
     const db = fakeDb(tickets, [{ lane: 'claude', dry: true, dryUntil: null }])
-    expect((await pushTicket(db, draft)).ticket).toMatchObject({ lane: 'freebuff' })
+    expect((await pushTicket(db, draft)).ticket).toMatchObject({ lane: 'deepai' })
     expect((await pushTicket(db, draft)).created).toBe(false)
     expect(tickets).toHaveLength(1)
+    // A ticket that names Freebuff alone still goes there: that is a steer, or a filing from that environment.
+    expect((await pushTicket(fakeDb([]), { ...draft, sourceKey: 'fb', lanes: ['freebuff'] })).ticket)
+      .toMatchObject({ lane: 'freebuff' })
   })
-  it("passes a dry lane's ready tickets to the next lit lane in each ticket's order", async () => {
+  it("passes a dry lane's ready tickets to the next lit lane in each ticket's order, never into Freebuff", async () => {
     const tickets = [
       { id: 'a', lane: 'claude', state: 'ready', lanes: ['claude', 'freebuff'] },
-      { id: 'b', lane: 'claude', state: 'ready', lanes: ['claude'] },
+      { id: 'b', lane: 'claude', state: 'ready', lanes: ['claude', 'deepai'] },
       { id: 'c', lane: 'claude', state: 'claimed', lanes: ['claude', 'freebuff'] },
     ]
     const r = await setLaneDry(fakeDb(tickets), 'claude', true, 'limit', new Date('2026-10-31T15:00:00Z'))
     expect(r.moved).toBe(1)
-    expect(tickets.map(t => t.lane)).toEqual(['freebuff', 'claude', 'claude'])
+    expect(tickets.map(t => t.lane)).toEqual(['claude', 'deepai', 'claude'])
   })
   it('sets the renewal gate by hand, defaults to five hours, and never further out than a week', async () => {
     const now = new Date('2026-10-31T15:00:00Z')
@@ -78,23 +94,55 @@ describe('the queue', () => {
         leaseUntil: new Date('2026-10-31T16:00:00Z'), lanes: ['claude', 'freebuff'] },
     ]
     const r = await setLaneDry(fakeDb(tickets), 'claude', true, 'limit', now)
-    expect(r.moved).toBe(1)
-    expect(tickets[0]).toMatchObject({ state: 'ready', lane: 'freebuff', claimedBy: null })
+    expect(r.moved).toBe(0)
+    // The lapsed claim returns to ready and stays in Claude: Freebuff is never handed work from another lane.
+    expect(tickets[0]).toMatchObject({ state: 'ready', lane: 'claude', claimedBy: null })
     expect(tickets[1]).toMatchObject({ state: 'claimed', lane: 'claude' })
   })
 
   it('lets only the holding lane move a claimed ticket', async () => {
-    const tickets = [{ id: 'a', lane: 'claude', state: 'claimed' }]
+    const tickets = [{ id: 'a', lane: 'claude', state: 'claimed', claimedBy: 'claude:chat-1', attempts: 1 }]
     expect(await moveTicket(fakeDb(tickets), 'a', 'freebuff', 'done', 'x')).toMatchObject({ ok: false, status: 403 })
     expect(await moveTicket(fakeDb(tickets), 'a', 'claude', 'done', 'pr')).toMatchObject({ ok: true })
     expect(tickets[0]).toMatchObject({ state: 'done', result: 'pr' })
     expect(await moveTicket(fakeDb(tickets), 'a', null, 'release', null)).toMatchObject({ ok: false, status: 409 })
+  })
+  it('refuses a move when the ticket was recovered or re-claimed since it was read', async () => {
+    const tickets = [{ id: 'a', lane: 'claude', state: 'claimed', claimedBy: 'claude:other', attempts: 2 }]
+    // Read a stale view first by racing a direct mutation through the updateMany mock.
+    const db = fakeDb(tickets)
+    const original = (db as any).workTicket.updateMany
+    let first = true
+    ;(db as any).workTicket.updateMany = vi.fn(async (args: any) => {
+      if (first) { first = false; tickets[0].attempts = 3 }
+      return original(args)
+    })
+    expect(await moveTicket(db, 'a', 'claude', 'done', 'pr')).toMatchObject({ ok: false, status: 409 })
+    expect(tickets[0].state).toBe('claimed')
   })
   it('refuses a done with no result, and keeps a pull request link as the ticket draft', async () => {
     const tickets: Record<string, unknown>[] = [{ id: 'a', lane: 'claude', state: 'claimed', basis: { rows: ['r1'] } }]
     expect(await moveTicket(fakeDb(tickets), 'a', 'claude', 'done', '  ')).toMatchObject({ ok: false, status: 400 })
     expect(await moveTicket(fakeDb(tickets), 'a', 'claude', 'done', 'Opened https://github.com/johnair01/bars-engine/pull/900')).toMatchObject({ ok: true })
     expect(tickets[0].basis).toMatchObject({ rows: ['r1'], draft: { url: 'https://github.com/johnair01/bars-engine/pull/900', label: 'bars-engine #900' } })
+  })
+  it('holds a ticket with a reason when every lane in its order is dark, instead of placing it in a dry lane', async () => {
+    const tickets: Record<string, unknown>[] = []
+    const db = fakeDb(tickets, [{ lane: 'claude', dry: true, dryUntil: null }, { lane: 'deepai', dry: true, dryUntil: null }])
+    const r = await pushTicket(db, { ...draft, sourceKey: 'no-route', lanes: ['claude', 'deepai'] })
+    expect(r.admission).toBe('held-no-eligible-lane')
+    // The incomplete contract drops DeepAI from the order, so the ticket rests held in the lane that is left.
+    expect(tickets[0]).toMatchObject({ state: 'held', lane: 'claude' })
+    expect(String(tickets[0].result)).toMatch(/admission-hold: no eligible lane/)
+  })
+  it('refuses to unhold into a dark lane, and to retry into one', async () => {
+    const dry = [{ lane: 'claude', dry: true, dryUntil: null }]
+    const held = [{ id: 'h', state: 'held', lane: 'claude', lanes: ['claude'], attempts: 0, basis: {} }]
+    expect(await unholdTicket(fakeDb(held, dry), 'h')).toMatchObject({ ok: false, status: 409 })
+    expect(held[0].state).toBe('held')
+    const failed = [{ id: 'f', state: 'failed', lane: 'claude', lanes: ['claude'], attempts: 1, basis: {}, result: 'timed out' }]
+    expect(await retryTicket(fakeDb(failed, dry), 'f', 'AAR', 'council')).toMatchObject({ ok: false, status: 409 })
+    expect(failed[0].state).toBe('failed')
   })
   it('creates a held ticket that no claim takes, and unhold readies it', async () => {
     const tickets: Record<string, unknown>[] = []
@@ -116,6 +164,13 @@ describe('the queue', () => {
       expect(r.ok).toBe(true)
       expect(tickets[0]).toMatchObject({ lane: 'freebuff', state: 'ready', lanes: ['freebuff', 'claude'], leaseUntil: null })
       expect((tickets[0].basis as unknown as { steered: { from: string; by: string } }).steered).toMatchObject({ from: 'claude', by: 'owner' })
+    })
+    it('makes calrunian the only lane on a steer to it, and a later steer lifts that', async () => {
+      const tickets = ready()
+      expect((await steerTicket(fakeDb(tickets), 'a', 'calrunian', 'mcp')).ok).toBe(true)
+      expect(tickets[0]).toMatchObject({ lane: 'calrunian', state: 'ready', lanes: ['calrunian'] })
+      await steerTicket(fakeDb(tickets), 'a', 'claude', 'owner')
+      expect(tickets[0]).toMatchObject({ lane: 'claude', lanes: ['claude', 'calrunian'] })
     })
     it('adds a lane the ticket did not list', async () => {
       const tickets = ready()
@@ -174,12 +229,12 @@ describe('the ceiling', () => {
   it('sends the answer past a lane that is at the ceiling into the next lit lane in his order', async () => {
     const tickets = full('claude', 20)
     const db = fakeDb(tickets)
-    expect((await pushTicket(db, draft)).ticket).toMatchObject({ lane: 'freebuff' })
+    expect((await pushTicket(db, draft)).ticket).toMatchObject({ lane: 'deepai' })
   })
   it('counts a lane\'s claimed tickets against the ceiling, so 3 ready and 17 claimed is full', async () => {
     const tickets = [...full('claude', 3), ...full('claude', 17, 'claimed')]
     const db = fakeDb(tickets)
-    expect((await pushTicket(db, draft)).ticket).toMatchObject({ lane: 'freebuff' })
+    expect((await pushTicket(db, draft)).ticket).toMatchObject({ lane: 'deepai' })
   })
   it('keeps the first lane while it has room', async () => {
     const db = fakeDb(full('claude', 19))
@@ -199,7 +254,8 @@ describe('the ceiling', () => {
   it('keeps picture builds and design questions out of DeepAI, even when the lanes ahead are full', () => {
     const lit = new Set(['claude', 'freebuff', 'deepai'])
     const full = { claude: 30, freebuff: 25, deepai: 0 }
-    expect(routeLane(['claude', 'freebuff'], lit, full, 20, 'picture')?.lane).toBe('freebuff')
+    // Freebuff is never overflow (2026-12-02): a picture ticket whose lanes ahead are full waits in Claude, its first lane.
+    expect(routeLane(['claude', 'freebuff'], lit, full, 20, 'picture')?.lane).toBe('claude')
     expect(routeLane(['claude', 'freebuff'], lit, full, 20, 'build')?.lane).toBe('deepai')
     expect(routeLane(['deepai'], lit, { claude: 0, deepai: 0 }, 20, 'design')?.lane).toBe('claude')
   })
@@ -238,14 +294,15 @@ describe('the ceiling', () => {
     expect(routeLane(['claude', 'freebuff'], new Set(), {})).toBeNull()
   })
   it('names why it routed: his order while the lane has room, the ceiling otherwise', () => {
-    expect(routeLane(['claude', 'freebuff'], new Set(['claude', 'freebuff']), { claude: 19 }))
+    expect(routeLane(['claude', 'freebuff'], new Set(['claude', 'freebuff', 'deepai']), { claude: 19 }))
       .toEqual({ lane: 'claude', reason: 'order' })
-    expect(routeLane(['claude', 'freebuff'], new Set(['claude', 'freebuff']), { claude: 20 }))
-      .toEqual({ lane: 'freebuff', reason: 'order' })
-    expect(routeLane(['claude', 'freebuff'], new Set(['claude', 'freebuff']), { claude: 20, freebuff: 24 }))
-      .toEqual({ lane: 'claude', reason: 'ceiling' })
-    expect(routeLane(['claude', 'freebuff'], new Set(['claude', 'freebuff']), { claude: 41, freebuff: 25 }))
-      .toEqual({ lane: 'freebuff', reason: 'ceiling' })
+    // Freebuff is not in the order after 2026-12-02: a full Claude lane hands the ticket to the ceiling's shortest lit deck.
+    expect(routeLane(['claude', 'freebuff'], new Set(['claude', 'freebuff', 'deepai']), { claude: 20 }))
+      .toEqual({ lane: 'deepai', reason: 'ceiling' })
+    expect(routeLane(['claude', 'freebuff'], new Set(['claude', 'freebuff', 'deepai']), { claude: 20, freebuff: 24 }))
+      .toEqual({ lane: 'deepai', reason: 'ceiling' })
+    expect(routeLane(['claude', 'freebuff'], new Set(['claude', 'freebuff', 'deepai']), { claude: 41, freebuff: 25 }))
+      .toEqual({ lane: 'deepai', reason: 'ceiling' })
   })
 })
 
@@ -334,5 +391,85 @@ describe('release with hold', () => {
     const tickets = [{ id: 'h', lane: 'claude', state: 'claimed', basis: {}, attempts: MAX_ATTEMPTS - 1 }]
     await moveTicket(fakeDb(tickets), 'h', 'claude', 'release', 'why')
     expect(tickets[0]).toMatchObject({ state: 'ready' })
+  })
+})
+
+describe('the Freebuff lane', () => {
+  const now = new Date('2026-12-02T12:00:00Z')
+  it('extends a claim by four hours there, and by six in every other lane', async () => {
+    const tickets = [{ id: 'f', lane: 'freebuff', state: 'claimed', leaseUntil: null },
+      { id: 'c', lane: 'claude', state: 'claimed', leaseUntil: null }]
+    const db = fakeDb(tickets)
+    await moveTicket(db, 'f', 'freebuff', 'heartbeat', null, now)
+    await moveTicket(db, 'c', 'claude', 'heartbeat', null, now)
+    expect(FREEBB_LEASE_MS).toBe(4 * 60 * 60 * 1000)
+    expect(tickets[0].leaseUntil).toEqual(new Date('2026-12-02T16:00:00Z'))
+    expect(tickets[1].leaseUntil).toEqual(new Date('2026-12-02T18:00:00Z'))
+  })
+  it('claims its ticket on the four-hour lease', async () => {
+    const until: Date[] = []
+    const d = {
+      workTicket: { updateMany: vi.fn(async () => ({ count: 0 })), count: vi.fn(async () => 0), findMany: vi.fn(async () => []) },
+      $queryRaw: vi.fn(async (_strings: TemplateStringsArray, ...values: unknown[]) => {
+        until.push(values[1] as Date); return [{ id: 't1' }] }),
+    } as never
+    expect(await claimTicket(d, 'freebuff', 'waker (freebuff)', now)).toMatchObject({ id: 't1' })
+    expect(until[0]).toEqual(new Date('2026-12-02T16:00:00Z'))
+    await claimTicket(d, 'claude', 'pickup routine', now)
+    expect(until[1]).toEqual(new Date('2026-12-02T18:00:00Z'))
+    expect(LEASE_MS).toBe(6 * 60 * 60 * 1000)
+  })
+  it('routes no work into it by preference or ceiling, only a ticket that names it alone', () => {
+    const lit = new Set(['claude', 'freebuff', 'deepai'])
+    expect(routeLane(['claude', 'freebuff'], lit, { claude: 30 })).toMatchObject({ lane: 'deepai' })
+    expect(routeLane(['claude', 'freebuff'], lit, { claude: 30, deepai: 30 })).toMatchObject({ lane: 'claude' })
+    expect(routeLane(['freebuff'], lit, {})).toMatchObject({ lane: 'freebuff', reason: 'order' })
+  })
+})
+
+describe('explicit lanes are honored (2026-12-08, Character Studio 006B asked for claude and got deepai)', () => {
+  const lit = new Set(['claude', 'freebuff', 'deepai', 'zo', 'calrunian'])
+  const base = { sourceKey: 'k1', title: 'Fix a thing', brief: 'Do it', basis: { rows: [], answer: '', label: '', steer: '', savedAt: '' } }
+  it('keeps a full claude lane when claude was named, but overflows when the order was automatic', () => {
+    expect(routeLane(['claude'], lit, { claude: 41, deepai: 0 }, 20, 'build', true)).toMatchObject({ lane: 'claude', reason: 'order' })
+    expect(routeLane(['claude'], lit, { claude: 41, deepai: 0 }, 20, 'build', false)).toMatchObject({ lane: 'deepai' })
+  })
+  it('names each supported lane and moves to the next named lane only when a lamp is out', () => {
+    for (const l of ['claude', 'freebuff', 'deepai', 'zo', 'calrunian']) expect(routeLane([l], lit, { claude: 99, deepai: 99 }, 20, 'build', true)?.lane).toBe(l)
+    expect(routeLane(['claude', 'deepai'], new Set(['deepai']), {}, 20, 'build', true)?.lane).toBe('deepai')
+    expect(routeLane(['claude'], new Set(['deepai']), {}, 20, 'build', true)).toBeNull()
+  })
+  it('pushTicket stores the named lane on a full deck, and parseExplicitLanes refuses a lane that does not exist', async () => {
+    const full = Array.from({ length: 25 }, (_, i) => ({ id: 'c' + i, lane: 'claude', state: 'ready', sourceKey: 'x' + i }))
+    const d = fakeDb(full)
+    const r = await pushTicket(d as never, { ...base, lanes: ['claude'], explicitLanes: true })
+    expect(r.ticket.lane).toBe('claude')
+    expect(parseExplicitLanes(['claud'])).toMatchObject({ ok: false })
+    expect(parseExplicitLanes(undefined)).toMatchObject({ ok: true, explicit: false })
+    expect(parseExplicitLanes(['claude'])).toMatchObject({ ok: true, explicit: true, lanes: ['claude'] })
+  })
+})
+
+describe('a lane with no worker heartbeat', () => {
+  const silent = (extra: Partial<LaneRow> = {}): LaneRow[] => [{ lane: 'deepai', dry: false, dryUntil: null, note: null, ...extra }]
+  it('reads unlit when it has never beaten, so nothing is routed to it', async () => {
+    const tickets: Record<string, unknown>[] = []
+    const t = await pushTicket(fakeDb(tickets, silent()), { ...draft, lanes: ['deepai', 'claude'] as never })
+    expect(t.ticket).toMatchObject({ lane: 'claude' })
+  })
+  it('reads unlit once its last beat is older than 45 minutes', async () => {
+    const old = new Date(Date.now() - 46 * 60 * 1000)
+    const t = await pushTicket(fakeDb([], silent({ note: 'beat', updatedAt: old })), { ...draft, lanes: ['deepai', 'claude'] as never })
+    expect(t.ticket).toMatchObject({ lane: 'claude' })
+  })
+  it('refuses a steer to it before a lease starts', async () => {
+    const tickets: Record<string, unknown>[] = [{ id: 'x1', state: 'ready', lane: 'claude', lanes: ['claude'], basis: {} }]
+    const r = await steerTicket(fakeDb(tickets, silent()), 'x1', 'deepai', 'test')
+    expect(r).toMatchObject({ ok: false, status: 409 })
+  })
+  it('takes a steer again as soon as a worker beats', async () => {
+    const tickets: Record<string, unknown>[] = [{ id: 'x1', state: 'ready', lane: 'claude', lanes: ['claude'], basis: {} }]
+    const r = await steerTicket(fakeDb(tickets, silent({ note: 'beat', updatedAt: new Date() })), 'x1', 'deepai', 'test')
+    expect(r).toMatchObject({ ok: true })
   })
 })

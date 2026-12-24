@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { getCurrentPlayer } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { VALKYRIE_PARTY_SLUG, ensurePartyExperience, isPartyAdmin } from '@/lib/valkyrie-party/service'
+import { setPlayerSessionCookie } from '@/lib/player-session'
 
 export const PARTY_SESSION_COOKIE = 'valkyrie_party_session'
 
@@ -81,13 +82,7 @@ export async function partyParticipantSummary() {
 }
 
 export function setPartyPlayerCookie(response: NextResponse, playerId: string) {
-  response.cookies.set('bars_player_id', playerId, {
-    httpOnly: false,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
-    path: '/',
-    maxAge: 60 * 60 * 24 * 14,
-  })
+  setPlayerSessionCookie(response.cookies, playerId, 60 * 60 * 24 * 14)
 }
 
 export async function findParticipantByName(displayName: string) {

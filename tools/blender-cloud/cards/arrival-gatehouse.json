@@ -1,0 +1,30 @@
+{
+ "name": "arrival-gatehouse",
+ "says": "The arrival court gatehouse: a 7 m by 6 m hall with walls 3.4 m to the eave, beside the notice wall.",
+ "pieces": [
+  {
+   "kind": "hall",
+   "at": [
+    0,
+    0
+   ],
+   "w": 6,
+   "d": 5,
+   "ph": 2.7,
+   "stage": "full"
+  }
+ ],
+ "camera": {
+  "from": [
+   10,
+   16,
+   5.5
+  ],
+  "look": [
+   0,
+   0,
+   2.2
+  ],
+  "lens": 35
+ }
+}

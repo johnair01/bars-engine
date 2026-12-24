@@ -30,7 +30,12 @@ export const dynamic = 'force-dynamic'
 function anonymousResponse(userIdentifier: string, playUri: string, requested: string[]) {
   const catalog = loadWokaCatalog()
   const layers = loadWokaLayerCatalog()
-  const { textures, valid } = resolveRequestedCharacter(catalog, layers, requested)
+  const chosen = resolveRequestedCharacter(catalog, layers, requested)
+  // A guest with no saved look walks in as the starter disciple instead of being sent to the picker
+  // (sprite-dojo-guest-walk-look-1, answer A). A look the browser already holds is echoed as before.
+  const { textures, valid } = chosen.valid
+    ? chosen
+    : resolveRequestedCharacter(catalog, layers, [GUEST_STARTER_LOOK_ID])
   return {
     status: 'ok' as const,
     email: null,
@@ -55,6 +60,8 @@ function anonymousResponse(userIdentifier: string, playUri: string, requested: s
     analyticsEventsEnabled: false,
   }
 }
+
+const GUEST_STARTER_LOOK_ID = 'wa:look:sect-disciple-male'
 
 const PLAYER_SELECT = {
   id: true,

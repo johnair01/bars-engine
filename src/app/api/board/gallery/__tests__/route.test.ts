@@ -6,6 +6,8 @@ import { memoryBackend } from '@/lib/board/__tests__/memory-backend'
 
 vi.mock('@/lib/board/owner', () => ({ isBoardOwner: async () => false }))
 import { GET } from '../route'
+import { allCrates } from '@/lib/board/gallery'
+import { serveArt } from '@/app/board/art'
 
 const URL_ = 'https://bars-engine.vercel.app/api/board/gallery'
 const auth = { authorization: 'Bearer t0ken' }
@@ -48,7 +50,21 @@ describe('/api/board/gallery', () => {
       crate(3, { reviewed: { choice: 'B', at: '2026-11-11T03:00:00Z' } })])
     const j = await (await GET(new NextRequest(`${URL_}?view=recent`, { headers: auth }))).json()
     expect(j.shelf.map((c: { title: string }) => c.title)).toEqual(['crate 3', 'crate 1'])
-    expect(j.cards[0].picture).toBe(`/board/stills/sha/${sha('c3')}`)
+    expect(j.cards[0].picture).toBe(`/board/stills/sha/${sha('c3')}.jpg`)
+  })
+  it('serves indexed gallery images through the same URLs used by the Wings and shelf', async () => {
+    const bytes = new TextEncoder().encode('gallery picture')
+    const hash = createHash('sha256').update(bytes).digest('hex')
+    await storeObject(hash, bytes, 'image/png')
+    await push('council/gallery/crates.json', [crate(1, { sha: hash, type: 'image/png', reviewed: { choice: 'A', at: '2026-11-11' } })])
+    const j = await (await GET(new NextRequest(URL_, { headers: auth }))).json()
+    const wings = await allCrates()
+    for (const url of [j.cards[0].picture, j.shelf[0].picture, wings[0].picture]) {
+      const res = await serveArt(url.replace('/board/stills/', '').split('/'))
+      expect(res.status).toBe(200)
+      expect(res.headers.get('content-type')).toBe('image/png')
+      expect(new Uint8Array(await res.arrayBuffer())).toEqual(bytes)
+    }
   })
   it('lists holes cheapest first and refuses an unknown view', async () => {
     const hole = (id: string, tokens: number) => ({ id, node: 'n', class: 'dressing', name: id, pipe: 'code', price: { tokens, dollars: 0 } })

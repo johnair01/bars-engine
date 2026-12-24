@@ -34,8 +34,8 @@ jobs:
       - name: Council Board API saves
         run: npx vitest run src/app/api/board/saves/__tests__/route.test.ts src/app/api/board/saves/__tests__/route-post.test.ts
 
-      - name: Board MCP library quests (list_books, book_quests)
-        run: npx vitest run src/app/api/mcp/__tests__/book-quests.test.ts
+      - name: Board MCP library quests and book reads (list_books, book_quests, book_manifest, book_read)
+        run: npx vitest run src/app/api/mcp/__tests__/book-quests.test.ts src/app/api/mcp/__tests__/book-read.test.ts src/lib/book-foundry/__tests__/edition.test.ts
 
       - name: WA woka catalog (Heaven sect looks and parts, tall sheets)
         run: |
@@ -46,6 +46,11 @@ jobs:
 
       - name: Move table (one cell per move on every surface)
         run: npm run test:move-table
+
+      # Foundry browser-verify: the manifest rules and the receipt fingerprint, with no browser and no database. The
+      # operation itself needs Chromium and a local Postgres, which is the box's job (tools/foundry/ops/README.md).
+      - name: Foundry browser-verify operation (pure half)
+        run: npx vitest run tools/foundry/ops/__tests__/manifest.test.mjs tools/foundry/ops/__tests__/receipt.test.mjs
 
       # Blender pipeline, offline tier only: licence gate, manifest budgets, key handling. Plain Python, no bpy.
       # Known gaps are logged and do not fail the job (.specify/specs/blender-pipeline-test/).

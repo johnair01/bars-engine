@@ -1,0 +1,25 @@
+{
+  "ledger": [
+    {
+      "move": "wakeUp",
+      "cites": [
+        "ticket:t1"
+      ]
+    }
+  ],
+  "record": {
+    "move": "wakeUp",
+    "cites": [
+      "bar:bar1"
+    ],
+    "frame": "bar:bar1",
+    "parentFrame": "bar:nope"
+  },
+  "ctx": {
+    "actor": "agent"
+  },
+  "expect": {
+    "ok": false,
+    "reason": "is not a frame on this ticket yet"
+  }
+}

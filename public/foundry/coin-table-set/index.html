@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1c1410">
+<title>Coin Table Set Proof</title>
+<!-- Nook Asset Decomposition 002: an isolated proof that the recovered coins, low table and cushion stand on their own. An R&D page, not a player place. -->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1c1410; font: 15px/1.35 system-ui, sans-serif; color: #f3ead6; }
+  canvas { display: block; touch-action: none; }
+  .hud { position: fixed; z-index: 5; left: 12px; right: 12px; top: calc(10px + env(safe-area-inset-top, 0px)); background: rgba(28,20,16,.78); border-radius: 12px; padding: 6px 12px; pointer-events: none; }
+  .hud b { display: block; } .hud span { font-size: .85rem; opacity: .9; }
+  .dock { position: fixed; z-index: 5; left: 0; right: 0; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); display: flex; justify-content: space-between; align-items: flex-end; padding: 0 14px; pointer-events: none; }
+  .dock > * { pointer-events: auto; }
+  .stick { width: 110px; height: 110px; border-radius: 55px; background: rgba(243,234,214,.15); border: 2px solid #f3ead6; position: relative; touch-action: none; }
+  .stick div { position: absolute; left: 31px; top: 31px; width: 44px; height: 44px; border-radius: 22px; background: #f3ead6; opacity: .9; }
+  .acts { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+  .btn { min-height: 48px; min-width: 48px; border-radius: 24px; border: 2px solid #f3ead6; background: #2b4a78; color: #f3ead6; font: inherit; font-weight: 700; padding: 0 16px; cursor: pointer; }
+  .btn[hidden] { display: none; }
+  body.clean .hud, body.clean .dock { display: none; }
+</style>
+<script type="importmap">{"imports":{
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+}}</script>
+</head><body>
+<div class="hud"><b id="where">The coin table</b><span id="say">Walk to the table. Drag the pad to move.</span></div>
+<div class="dock">
+  <div class="stick" id="stick"><div id="knob"></div></div>
+  <div class="acts"><button class="btn" id="inspect" hidden>Look closely</button><button class="btn" id="other" hidden>Carry it across</button><button class="btn" id="toss" hidden>Toss the coins</button><button class="btn" id="compare" hidden>Show the original</button><button class="btn" id="back" hidden>Step back</button></div>
+</div>
+<script type="module" src="./page.js"></script>
+</body></html>

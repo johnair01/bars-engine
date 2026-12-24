@@ -1,0 +1,11 @@
+{
+  "_note": "Specimen-specific settings for vesper.glb. The techniques in refine_embodiment.py name no specimen; these values do.",
+  "mesh": "tripo_part_3",
+  "z_min": 0.74,
+  "x_max": 0.075,
+  "blend": 0.02,
+  "shoulder_bones": ["L_Clavicle", "R_Clavicle"],
+  "anchor": "Spine02",
+  "coherence": 1.0,
+  "shoulder_scale": 0.5
+}

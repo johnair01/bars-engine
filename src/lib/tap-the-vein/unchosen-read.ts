@@ -24,7 +24,7 @@ export const TITLE_MAX_CHARS = 80
 export const QUOTE_RUN_WORDS = 6
 export const DEFAULT_STRAND = 'morning-menu'
 
-export const READ_FACES = ['shaman', 'architect', 'challenger', 'regent', 'diplomat', 'sage'] as const
+export const READ_FACES = ['shaman', 'challenger', 'regent', 'architect', 'diplomat', 'sage'] as const
 export type ReadFace = (typeof READ_FACES)[number]
 export const GOLD_KINDS = ['idea', 'link', 'ask', 'returning'] as const
 export type GoldKind = (typeof GOLD_KINDS)[number]

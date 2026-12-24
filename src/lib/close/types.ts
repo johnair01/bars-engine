@@ -39,7 +39,7 @@ export interface Rating { n: number; about: string }
 export type RatingKey = 'peace' | 'triumph' | 'wonder'
 export type Ratings = Partial<Record<RatingKey, Rating>>
 
-export type FaceName = 'Shaman' | 'Architect' | 'Challenger' | 'Regent' | 'Diplomat' | 'Sage'
+export type FaceName = 'Shaman' | 'Challenger' | 'Regent' | 'Architect' | 'Diplomat' | 'Sage'
 export interface Pick extends Safety {
   face: FaceName
   text: string

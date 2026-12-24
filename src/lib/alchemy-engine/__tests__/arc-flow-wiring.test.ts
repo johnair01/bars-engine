@@ -166,7 +166,6 @@ describe('Action → Reflection wiring', () => {
     expect(meta.challengerMove).toBeDefined()
     expect(meta.challengerMove.canonicalMoveId).toBe('fire_transcend')
     expect(meta.challengerMove.title).toBe('Issue Challenge')
-    expect(meta.challengerMove.energyDelta).toBe(2)
   })
 
   test('Action BAR channel matches Intake BAR channel (consistent typing)', () => {

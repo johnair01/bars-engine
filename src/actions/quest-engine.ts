@@ -1,5 +1,6 @@
 'use server'
 
+import { baseReward as questBaseReward } from '@/lib/quest-grammar/nesting-quote'
 import { db } from '@/lib/db'
 import { getCurrentPlayer } from '@/lib/auth'
 import { isCampaignQuest } from '@/lib/quest-scope'
@@ -216,7 +217,7 @@ export async function completeQuestForPlayer(
         })
 
         // GRANT VIBEULONS with bonus (BYPASS IF REPEAT ONBOARDING)
-        const baseReward = quest.reward || 1
+        const baseReward = questBaseReward(quest)
         let finalReward = Math.floor(baseReward * bonusMultiplier)
 
         if (isOnboarding && isRepeat) {

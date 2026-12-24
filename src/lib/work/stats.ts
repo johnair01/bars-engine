@@ -67,8 +67,8 @@ export function summarise(counts: { lane: string; state: string; n: number }[], 
 
 export async function laneStats(db: PrismaClient, days = 30, now = new Date()) {
   const since = new Date(now.getTime() - days * 86_400_000)
-  const grouped = await db.workTicket.groupBy({ by: ['lane', 'state'], _count: { _all: true } })
-  const done = await db.workTicket.findMany({ where: { state: 'done', doneAt: { gte: since } },
+  const grouped = await db.workTicket.groupBy({ by: ['lane', 'state'], where: { lane: { not: 'box-execution' } }, _count: { _all: true } })
+  const done = await db.workTicket.findMany({ where: { lane: { not: 'box-execution' }, state: 'done', doneAt: { gte: since } },
     select: { lane: true, attempts: true, createdAt: true, doneAt: true, result: true } })
   return {
     asOf: now.toISOString(),

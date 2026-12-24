@@ -1,0 +1,39 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "fix": {
+      "minLength": 1,
+      "title": "Fix",
+      "type": "string"
+    },
+    "reason": {
+      "minLength": 1,
+      "title": "Reason",
+      "type": "string"
+    },
+    "requirement": {
+      "minLength": 1,
+      "title": "Requirement",
+      "type": "string"
+    },
+    "tier": {
+      "enum": [
+        "source",
+        "binding",
+        "runtime",
+        "produced",
+        "conformance"
+      ],
+      "title": "Tier",
+      "type": "string"
+    }
+  },
+  "required": [
+    "requirement",
+    "tier",
+    "reason",
+    "fix"
+  ],
+  "title": "Finding",
+  "type": "object"
+}

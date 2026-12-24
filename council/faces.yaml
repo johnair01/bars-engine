@@ -16,7 +16,7 @@ standing: >
   places a person at a level, Cowan doubted the tier break, and the "Mean Green Meme" was invented
   to shame Green. The council uses the levels as lenses on a question. It never rates a person.
 
-order: [shaman, architect, challenger, regent, diplomat, sage]
+order: [shaman, challenger, regent, architect, diplomat, sage]
 
 sage_role: synthesise   # ruled by Wendell 2026-10-02 on the board; see ledger/2026-10-02-board-read-2.json
 sage_rule: >

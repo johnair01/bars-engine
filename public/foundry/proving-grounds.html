@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2a332f">
+<title>Foundry Proving Grounds</title>
+<!-- Character Foundry Experiment 003: the shared character test harness and the generated proving grounds. An R&D page, not a player-facing place. -->
+<style>
+  :root { --ink: #2b2118; --paper: #f3ead6; --red: #a3322a; --teal: #2f6f6a; --glass: rgba(243,234,214,.92); }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #cfdbe0; font: 15px/1.35 system-ui, sans-serif; color: var(--ink); }
+  #stage canvas { display: block; touch-action: none; }
+  .hud { position: fixed; z-index: 5; left: 12px; top: calc(10px + env(safe-area-inset-top, 0px)); max-width: min(360px, calc(100vw - 150px)); background: var(--glass); border-radius: 12px; padding: 8px 12px; }
+  .hud b { display: block; font-size: 1rem; } .hud span { font-size: .85rem; }
+  button, select { font: inherit; }
+  .btn, .tech button { min-height: 44px; border-radius: 22px; border: 2px solid var(--paper); background: var(--teal); color: var(--paper); font-weight: 700; padding: 0 14px; cursor: pointer; }
+  .tech button[aria-pressed="true"] { background: var(--red); }
+  .tech { position: fixed; z-index: 6; right: 10px; top: calc(10px + env(safe-area-inset-top, 0px)); width: min(420px, calc(100vw - 20px)); }
+  .tech > summary { list-style: none; margin-left: auto; width: fit-content; min-height: 44px; display: flex; align-items: center; padding: 0 16px; border-radius: 22px; background: var(--ink); color: var(--paper); font-weight: 700; cursor: pointer; }
+  .tech > summary::-webkit-details-marker { display: none; }
+  .tech[open] > summary { background: var(--red); }
+  .tech .body { margin-top: 8px; background: var(--glass); border-radius: 14px; padding: 10px; max-height: calc(100vh - 150px); overflow: auto; display: grid; gap: 8px; }
+  .tech .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } .tech label { font-size: .8rem; font-weight: 700; }
+  .tech select { min-height: 40px; border-radius: 12px; padding: 0 8px; max-width: 100%; flex: 1; }
+  .tech input[type=range] { flex: 1; min-width: 120px; min-height: 40px; }
+  #rep { font: 11px/1.3 ui-monospace, monospace; margin: 0; max-height: 190px; overflow: auto; white-space: pre-wrap; background: rgba(43,33,24,.08); border-radius: 8px; padding: 6px; }
+  .dock { position: fixed; z-index: 5; left: 0; right: 0; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); display: flex; justify-content: space-between; align-items: flex-end; padding: 0 14px; pointer-events: none; }
+  .dock > * { pointer-events: auto; }
+  .stick { width: 110px; height: 110px; border-radius: 55px; background: rgba(30,20,20,.35); border: 2px solid var(--paper); position: relative; touch-action: none; visibility: hidden; }
+  .stick div { position: absolute; left: 31px; top: 31px; width: 44px; height: 44px; border-radius: 22px; background: var(--paper); opacity: .92; }
+  body[data-mode="walk"] .stick { visibility: visible; }
+  .acts { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+  .acts .row { display: flex; gap: 8px; } #strike { display: none; } body[data-mode="walk"] #strike { display: inline-block; }
+  .views { display: flex; gap: 6px; } body[data-mode="walk"] .views { display: none; }
+  #hint { position: fixed; z-index: 4; left: 12px; top: calc(76px + env(safe-area-inset-top, 0px)); font-size: .8rem; background: var(--glass); border-radius: 10px; padding: 6px 10px; max-width: min(300px, calc(100vw - 150px)); }
+  @media (pointer: coarse) { #hint { display: none; } }
+</style>
+<script type="importmap">{"imports":{
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+}}</script>
+</head><body data-mode="inspect">
+<div id="stage"></div>
+<div class="hud"><b>Foundry Proving Grounds</b><span id="where">Loading the three characters…</span></div>
+<div id="hint">Drag to look round, pinch or scroll to zoom. Walk mode: WASD or the stick, Shift to run.</div>
+<details class="tech" id="tech"><summary>Technical</summary><div class="body">
+  <div class="row"><label>Look at</label></div><div class="row" id="focusRow"></div>
+  <div class="row"><label>Appearance</label><button id="rTex" type="button" aria-pressed="true">Textured</button><button id="rClay" type="button" aria-pressed="false">Untextured</button><button id="rWire" type="button" aria-pressed="false">Wireframe</button><button id="rSkel" type="button" aria-pressed="false">Skeleton</button></div>
+  <div class="row"><label for="clip">Animation</label><select id="clip"></select></div>
+  <div class="row"><button id="pp" type="button">Pause</button><label for="speed">Speed <span id="speedV">1.00×</span></label><input id="speed" type="range" min="0.1" max="1.5" step="0.05" value="1"></div>
+  <div class="row"><label for="scrub">Scrub</label><input id="scrub" type="range" min="0" max="1" step="0.01" value="0"></div>
+  <div class="row"><button id="copy" type="button">Copy measurements</button><span id="who"></span></div>
+  <pre id="rep" aria-label="Measurements"></pre>
+</div></details>
+<div class="dock">
+  <div class="stick" id="stickBase" aria-label="Walk stick"><div id="stickKnob"></div></div>
+  <div class="views"><button class="btn" data-view="front" type="button">Front</button><button class="btn" data-view="side" type="button">Side</button><button class="btn" data-view="rear" type="button">Rear</button></div>
+  <div class="acts"><div class="row"><button class="btn" id="strike" type="button">Strike</button><button class="btn" id="next" type="button">Next character</button></div><button class="btn" id="mode" type="button" style="background:var(--red)">Walk</button></div>
+</div>
+<script type="module" src="/foundry/proving-grounds.js"></script>
+</body></html>

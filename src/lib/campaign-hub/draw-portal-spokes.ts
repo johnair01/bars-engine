@@ -2,6 +2,7 @@
  * Deterministic/random portal draws for campaign hub (8 spokes × hex + changing lines).
  * Shared by `campaign-portals` (lazy persist) and allyship intake spawn (ECI-B).
  */
+import { hexagramFromLines } from '@/lib/iching/king-wen'
 import { getFaceForLine } from '@/lib/portal-context'
 import type { GameMasterFace } from '@/lib/quest-grammar/types'
 import type { CampaignHubStateV1 } from '@/lib/campaign-hub/types'
@@ -18,8 +19,7 @@ export type PortalSpokeCast = {
  */
 export function castHexagramWithChangingLines(): PortalSpokeCast {
   const lines = Array.from({ length: 6 }, () => (Math.random() < 0.5 ? 0 : 1))
-  const hexagramId = 1 + lines.reduce<number>((acc, bit, i) => acc + bit * Math.pow(2, i), 0)
-  const clampedId = Math.max(1, Math.min(64, hexagramId))
+  const clampedId = hexagramFromLines(lines) // King Wen number (always 1-64), not a binary value of the lines
 
   const changeCount = 1 + Math.floor(Math.random() * 3)
   const indices: number[] = []

@@ -1,0 +1,29 @@
+{
+ "name": "court-gate",
+ "says": "An Elder's court gate: a red three-bay paifang 7 m wide and 4.6 m high, at the south edge of the yard, as the founder's standard court sets it (world.js court()).",
+ "pieces": [
+  {
+   "kind": "paifang",
+   "at": [
+    0,
+    0
+   ],
+   "w": 7,
+   "h": 4.6,
+   "stage": "full"
+  }
+ ],
+ "camera": {
+  "from": [
+   9,
+   17,
+   3.6
+  ],
+  "look": [
+   0,
+   0,
+   2.4
+  ],
+  "lens": 35.3
+ }
+}

@@ -30,11 +30,15 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Agent worktrees and generated files:
     ".claude/**",
+    "vendor/**",
+    "public/vendor/**",
     "prisma/generated/**",
     // The MCP Apps client, vendored as one string by scripts/mcp/vendor-ext-apps.mjs.
     "src/lib/board/look-app/ext-apps-bundle.generated.ts",
     // Bundles that `npm run build` writes into public/ (gitignored; minified, not project source):
     "public/ontology-game/**",
+    // Third-party libraries served as-is (three.js, three-mesh-bvh), not project source:
+    "public/vendor/**",
     // The inkjs runtime copied beside the Lantern Walk notices (minified vendor file):
     "public/wa/lantern-walk/ink.js",
     // Vendor / third-party dirs:

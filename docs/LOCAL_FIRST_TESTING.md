@@ -19,7 +19,7 @@ scripts/local/dev.sh stop
 | --- | --- | --- |
 | App | Next.js 16 (`next dev --webpack`), TypeScript, Tailwind | `scripts/local/dev.sh dev` |
 | Database | PostgreSQL through Prisma 5 (`DATABASE_URL`; Accelerate `prisma+postgres://` in production) | one local server, one database per workspace |
-| Sign-in | a `bars_player_id` cookie naming a `Player` row (`src/lib/auth.ts`); email + password through `Account.passwordHash` | seeded `admin@admin.local` / `password`, player id `test-admin` |
+| Sign-in | a signed `bars_player_id` cookie naming a `Player` row (`src/lib/player-session.ts`, checked on every request by `src/proxy.ts`); email + password through `Account.passwordHash` | seeded `admin@admin.local` / `password`, player id `test-admin` |
 | Board | `/board/council` and `/board` wrap pages pushed from six-faces-council into a private Vercel Blob store; saves go to Postgres through `/api/board/*` | pages read from a six-faces-council checkout (`BOARD_CONTENT_DIR`); saves go to the local database |
 | Python backend | `backend/` (FastAPI, hosted on Render) for agent features | not started; features that need it degrade or show their error |
 | AI | OpenAI / Anthropic / AI Gateway keys, optional | used only if a key is in your `.env.local`; costs money, touches no live data |
@@ -182,9 +182,10 @@ passes every suite here, so a failure belongs to the branch until you show it on
 today: `vitest-include-registration` guards `vitest.config.ts` and caught `route-post.test.ts` missing from the include
 list (now in it), and `land-place` passes with the same tree.
 
-`npm run check:registry` fails when `public/registry.json` does not match the routes in `src`. It writes nothing: it
-renders the file the build would write and compares. A route added without refreshing the registry now fails the check
-instead of turning up as a changed file after a build; `npm run build:registry` refreshes it.
+`public/registry.json` is generated, not committed: `npm run build` runs `npm run build:registry` before `next build`,
+and `scripts/local/dev.sh dev` runs it before `next dev`. It records each route's line number, so while it was committed
+almost every pull request that touched a route conflicted with `main` on it (2026-12-18). `npm run check:registry` builds
+it in memory and fails when it cannot be built or finds no routes.
 
 A tree that has drifted from the lock is named before any step runs. `node_modules` can hold versions
 `package-lock.json` does not pin, and then eslint and tsc report the tree's faults as the branch's. On 2026-11-12 six

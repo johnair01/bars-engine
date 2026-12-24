@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The First Tree</title>
+<!-- The First Tree (store record first-tree-wake-up-001): an isolated playable proof. One tree, an earned axe, a material lot,
+     a partial deposit into a house plan. Fixture numbers are NONCANON. Nothing here touches a live wallet, the farm or a mint. -->
+<style>
+  :root { --ink:#2b2118; --paper:#f3ead6; --teal:#2f6f6a; --red:#a3322a; --amber:#e09a3e; }
+  html,body{margin:0;background:#cfd8d4;color:var(--ink);font:15px/1.35 system-ui,sans-serif}
+  main{max-width:760px;margin:0 auto;padding:10px 12px calc(20px + env(safe-area-inset-bottom,0px))}
+  h1{font-size:1.1rem;margin:4px 0}
+  canvas{width:100%;display:block;border-radius:12px;background:#9fc08a;touch-action:none}
+  .bar{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+  .btn{min-height:44px;border-radius:22px;border:2px solid var(--ink);background:var(--paper);font:inherit;font-weight:700;padding:0 14px;cursor:pointer}
+  .btn.go{background:var(--teal);color:var(--paper);border-color:var(--paper)}
+  .btn[disabled]{opacity:.4;cursor:default}
+  #say{width:100%;box-sizing:border-box;min-height:44px;border-radius:12px;border:2px solid var(--ink);padding:0 10px;font:inherit;background:#fff9ea}
+  #line{background:var(--ink);color:var(--paper);border-radius:12px;padding:8px 12px;min-height:1.4em}
+  .note{font-size:.8rem;opacity:.75}
+  ol{margin:6px 0;padding-left:20px;font-size:.85rem}
+</style></head><body><main>
+<h1>The First Tree</h1>
+<canvas id="c" width="720" height="420" aria-label="Tent, farm with two trees, and a house plan"></canvas>
+<div id="line" role="status">Walk to a tree, or tap the buttons. A proof with made-up numbers.</div>
+<input id="say" maxlength="140" placeholder="What is the house for? (your own words)" aria-label="What the house is for">
+<div class="bar">
+  <button class="btn" id="b-say">Lay the intention on the plan</button>
+  <button class="btn go" id="b-cult">Tend this tree (aligned action)</button>
+  <button class="btn go" id="b-axe">Swing the axe</button>
+  <button class="btn go" id="b-dep">Carry timber to the house</button>
+  <button class="btn" id="b-done">Raise the house</button>
+  <button class="btn" id="b-reload">Reload from save</button>
+  <button class="btn" id="b-reset">Start over</button>
+</div>
+<div class="note" id="stat"></div>
+<div id="lineage"></div>
+<canvas id="cam" width="720" height="150" aria-label="Camera framing for four room sizes"></canvas>
+<p class="note">Fixture only: a tree gives <b>4</b> timber, the house wants <b>6</b>, one earned axe swing per tended tree. These numbers are noncanon and nothing here mints, spends mana or writes to a live farm.</p>
+</main>
+<script type="module">
+import * as L from './ledger.js'
+import * as F from './frame.js'
+const KEY = 'first-tree-proof-v1', P = 'fixture-player'
+const $ = (id) => document.getElementById(id)
+const cv = $('c'), g = cv.getContext('2d')
+let st = (() => { try { const t = localStorage.getItem(KEY); if (t) return L.load(t) } catch {} return L.newWorld() })()
+let n = 0, near = 'tree-1', me = { x: 120, y: 330 }
+const spots = { tent: { x: 90, y: 330 }, 'tree-1': { x: 330, y: 250 }, 'tree-2': { x: 470, y: 330 }, house: { x: 620, y: 250 } }
+const say = (t) => { $('line').textContent = t }
+const persist = () => { try { localStorage.setItem(KEY, L.save(st)) } catch {} }
+const act = (fn, ...a) => { const r = fn(st, P, ...a, `k${Date.now()}-${++n}`); if (r.ok) { st = r.state; persist() } say(r.ok ? 'Done.' : r.why); draw(); return r }
+$('b-say').onclick = () => act(L.setIntention, $('say').value)
+$('b-cult').onclick = () => { const r = act(L.cultivate, near, { moveId: 'move-show-up', eaId: 'ea-fixture', barId: 'bar-fixture' }); if (r.ok) say('The tree answers. One axe swing earned.') }
+$('b-axe').onclick = () => { const r = act(L.harvest, near); if (r.ok) say(`${r.lot.quantity} timber, lot ${r.lot.id}.`) }
+$('b-dep').onclick = () => { const l = st.lots.find((x) => x.remaining > 0); if (!l) return say('No timber in hand'); const need = st.project.bill.timber - st.project.deposited; act(L.deposit, l.id, Math.min(l.remaining, need)) }
+$('b-done').onclick = () => act(L.complete)
+$('b-reload').onclick = () => { try { st = L.load(localStorage.getItem(KEY)); say('Reloaded from save.') } catch { say('Nothing saved yet') } draw() }
+$('b-reset').onclick = () => { st = L.newWorld(); persist(); say('A fresh tent and two trees.'); draw() }
+addEventListener('keydown', (e) => { const d = { ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, -12], ArrowDown: [0, 12], a: [-12, 0], d: [12, 0], w: [0, -12], s: [0, 12] }[e.key]; if (d) { me.x = Math.max(20, Math.min(700, me.x + d[0])); me.y = Math.max(160, Math.min(390, me.y + d[1])); nearest(); draw() } })
+cv.addEventListener('pointerdown', (e) => { const r = cv.getBoundingClientRect(); me = { x: (e.clientX - r.left) * 720 / r.width, y: Math.max(160, (e.clientY - r.top) * 420 / r.height) }; nearest(); draw() })
+function nearest() { let b = 'tree-1', bd = 1e9; for (const t of ['tree-1', 'tree-2']) { const d = Math.hypot(me.x - spots[t].x, me.y - spots[t].y); if (d < bd) { bd = d; b = t } } near = b }
+function tree(id) {
+  const s = spots[id], t = st.trees[id]; g.save()
+  g.fillStyle = '#5b3d22'; g.fillRect(s.x - 8, s.y - 40, 16, 50)
+  if (!t.harvested) { g.fillStyle = t.cultivated ? '#3f8f4f' : '#4f7a46'; g.beginPath(); g.arc(s.x, s.y - 60, 38, 0, 7); g.fill() }
+  else { g.fillStyle = '#6b4a2a'; g.fillRect(s.x - 14, s.y + 4, 28, 10) }
+  if (t.cultivated && !t.harvested) { g.strokeStyle = '#e09a3e'; g.lineWidth = 4; g.beginPath(); g.arc(s.x, s.y - 60, 46, 0, 7); g.stroke() }
+  g.fillStyle = '#2b2118'; g.font = '12px system-ui'; g.fillText(`${id}${near === id ? '  ◀ here' : ''}`, s.x - 30, s.y + 30); g.restore()
+}
+function draw() {
+  g.clearRect(0, 0, 720, 420); g.fillStyle = '#b8d4a0'; g.fillRect(0, 150, 720, 270); g.fillStyle = '#9fc08a'; g.fillRect(0, 0, 720, 150)
+  // tent (free, always there)
+  g.fillStyle = '#c9a64f'; g.beginPath(); g.moveTo(50, 340); g.lineTo(90, 270); g.lineTo(130, 340); g.fill(); g.fillStyle = '#2b2118'; g.font = '12px system-ui'; g.fillText('your tent', 56, 358)
+  tree('tree-1'); tree('tree-2')
+  // house plan: grows with deposits
+  const p = st.project, f = p.deposited / p.bill.timber; g.strokeStyle = '#2b2118'; g.setLineDash([6, 4]); g.strokeRect(560, 190, 120, 80); g.setLineDash([])
+  g.fillStyle = p.complete ? '#a3322a' : '#8a5a2b'; g.fillRect(560, 270 - 80 * f, 120, 80 * f)
+  if (p.complete) { g.fillStyle = '#7a2a22'; g.beginPath(); g.moveTo(550, 192); g.lineTo(620, 150); g.lineTo(690, 192); g.fill() }
+  g.fillStyle = '#2b2118'; g.fillText(`house plan ${p.deposited}/${p.bill.timber} timber${p.complete ? ' · standing' : ''}`, 480, 290)
+  g.fillText(p.intention ? `“${p.intention.slice(0, 40)}”` : 'no intention laid yet', 480, 306)
+  // avatar
+  g.fillStyle = '#2f6f6a'; g.beginPath(); g.arc(me.x, me.y - 14, 10, 0, 7); g.fill(); g.fillRect(me.x - 7, me.y - 4, 14, 20)
+  const lots = st.lots.map((l) => `${l.id}: ${l.remaining}/${l.quantity}`).join(' · ') || 'none'
+  $('stat').textContent = `axe capacity ${st.axe.capacity} (earned ${st.axe.earned}, spent ${st.axe.spent}) · lots: ${lots} · conservation: ${L.audit(st).length ? L.audit(st).join('; ') : 'sound'} · mint: 0`
+  $('lineage').innerHTML = p.deposits.length ? '<ol>' + L.lineage(st).map((d) => `<li>${d.quantity} timber ← ${d.lotId} ← ${d.treeId} ← evidence ${d.evidenceIds.join(', ')} · quest ${d.questId} · recipe ${d.recipeId}</li>`).join('') + '</ol>' : ''
+  cam()
+}
+function cam() {
+  const c = $('cam'), x = c.getContext('2d'); x.clearRect(0, 0, 720, 150); x.fillStyle = '#e4ebe6'; x.fillRect(0, 0, 720, 150); x.font = '12px system-ui'
+  const rooms = [{ cx: 0, cz: 0, w: 4, d: 4, h: 3, walled: true }, { cx: 0, cz: 0, w: 7, d: 7, h: 4, walled: true }, { cx: 0, cz: 0, w: 14, d: 12, h: 6, walled: true }, { cx: 0, cz: 0, w: 14, d: 14, h: 6, walled: false }]
+  rooms.forEach((r, i) => {
+    const fr = F.frameRoom({ room: r, avatar: { x: 0.3, z: -0.4 }, heading: 0.8 }), sc = 7, ox = 90 + i * 180, oy = 75
+    x.strokeStyle = '#2b2118'; x.setLineDash(r.walled ? [] : [4, 4]); x.strokeRect(ox - r.w * sc / 2, oy - r.d * sc / 2, r.w * sc, r.d * sc); x.setLineDash([])
+    x.fillStyle = '#2f6f6a'; x.beginPath(); x.arc(ox + 0.3 * sc, oy - 0.4 * sc, 4, 0, 7); x.fill()
+    x.fillStyle = '#a3322a'; x.fillRect(ox + fr.pos.x * sc - 3, oy + fr.pos.z * sc - 3, 6, 6)
+    x.fillStyle = '#2b2118'; x.fillText(`${fr.kind} · ${fr.dist.toFixed(1)}m`, ox - 40, 143)
+  })
+}
+window.__tree = { get state() { return st }, L, F, near: (id) => { near = id; draw() }, walkTo: (id) => { me = { ...spots[id] }; near = id; draw() } }
+nearest(); draw()
+</script></body></html>

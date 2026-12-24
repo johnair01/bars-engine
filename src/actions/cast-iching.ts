@@ -4,6 +4,7 @@ import { db } from '@/lib/db'
 import { cookies } from 'next/headers'
 import { revalidatePath } from 'next/cache'
 import { fireTrigger } from '@/actions/quest-engine'
+import { hexagramFromLines, transformLines, IChingInputError, LINE_TO_FACE } from '@/lib/iching/king-wen'
 import { getAlignmentContext, drawAlignedHexagram, scoreHexagramAlignment } from '@/lib/iching-alignment'
 import { GAME_MASTER_FACES } from '@/lib/quest-grammar/types'
 import type { GameMasterFace } from '@/lib/quest-grammar/types'
@@ -14,8 +15,7 @@ import {
   type IChingCastContext,
 } from '@/lib/iching-cast-context'
 
-/** Line-to-face mapping: line 1 (bottom) = Shaman, 2 = Challenger, 3 = Regent, 4 = Architect, 5 = Diplomat, 6 = Sage */
-const LINE_TO_FACE: GameMasterFace[] = ['shaman', 'challenger', 'regent', 'architect', 'diplomat', 'sage']
+// Line-to-face mapping (line 1 bottom = Shaman ... line 6 top = Sage) lives in the King Wen authority.
 
 export type CastIChingTraditionalResult = {
   hexagramId: number
@@ -60,8 +60,14 @@ export async function castIChingTraditional(opts?: {
     const lines = opts?.lines ?? Array.from({ length: 6 }, () => (Math.random() < 0.5 ? 0 : 1))
     if (lines.length !== 6) return { error: 'Must provide 6 lines' }
 
-    const hexagramId = 1 + lines.reduce((acc, bit, i) => acc + bit * Math.pow(2, i), 0)
-    if (hexagramId < 1 || hexagramId > 64) return { error: 'Invalid hexagram' }
+    // King Wen lookup, not a binary value of the lines (Priority 0 parity repair; the old 1 + sum(bit * 2^i) was right for 1 of 64).
+    let hexagramId: number
+    try {
+      hexagramId = hexagramFromLines(lines)
+    } catch (e) {
+      if (e instanceof IChingInputError) return { error: e.message }
+      throw e
+    }
 
     const changingIndices =
       opts?.changingIndices ??
@@ -75,13 +81,14 @@ export async function castIChingTraditional(opts?: {
         return indices
       })()
 
-    const transformedLines = lines.map((b, i) =>
-      changingIndices.includes(i) ? 1 - b : b
-    )
-    const transformedHexagramId =
-      changingIndices.length > 0
-        ? 1 + transformedLines.reduce((acc, bit, i) => acc + bit * Math.pow(2, i), 0)
-        : undefined
+    let transformedHexagramId: number | undefined
+    try {
+      transformedHexagramId =
+        changingIndices.length > 0 ? hexagramFromLines(transformLines(lines, changingIndices)) : undefined
+    } catch (e) {
+      if (e instanceof IChingInputError) return { error: e.message }
+      throw e
+    }
 
     const faceMapping: Record<number, GameMasterFace> = {}
     for (let i = 0; i < 6; i++) {

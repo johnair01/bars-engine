@@ -8,7 +8,7 @@
 export const TTV_FEELINGS = ['anger', 'fear', 'sadness', 'joy', 'flat', 'unsure'] as const
 export type TtvFeeling = (typeof TTV_FEELINGS)[number]
 
-export const TTV_FACES = ['shaman', 'architect', 'challenger', 'regent', 'diplomat', 'sage'] as const
+export const TTV_FACES = ['shaman', 'challenger', 'regent', 'architect', 'diplomat', 'sage'] as const
 export type TtvFace = (typeof TTV_FACES)[number]
 
 /** Where a Take lands. `free-write` appends to the sitting's own text; `task` adds one row to a sitting's list. */

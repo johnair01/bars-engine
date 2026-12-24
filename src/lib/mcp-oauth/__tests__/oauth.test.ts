@@ -6,6 +6,11 @@ vi.mock('server-only', () => ({}))
 const session = vi.hoisted(() => ({ player: null as null | Record<string, unknown> }))
 vi.mock('@/lib/auth', () => ({ getCurrentPlayer: async () => session.player }))
 vi.mock('@/lib/db', () => ({ db: {} }))
+const access = vi.hoisted(() => ({ byPlayer: new Map<string, Record<string, unknown>>() }))
+vi.mock('@/lib/council/access', async (orig) => ({
+  ...(await orig<typeof import('@/lib/council/access')>()),
+  resolveCouncilAccess: async (id: string) => access.byPlayer.get(id) ?? null,
+}))
 
 import { GET as authorizeGet, POST as authorizePost } from '@/app/api/mcp/oauth/authorize/route'
 import { POST as registerPost } from '@/app/api/mcp/oauth/register/route'
@@ -13,13 +18,16 @@ import { POST as tokenPost } from '@/app/api/mcp/oauth/token/route'
 import { GET as protectedMeta } from '@/app/.well-known/oauth-protected-resource/api/mcp/route'
 import { GET as serverMeta } from '@/app/.well-known/oauth-authorization-server/route'
 import { POST as mcpPost } from '@/app/api/mcp/route'
-import { resolveClient, registerClient, exchangeCode, createCode, READ_ONLY_TOOLS, grantsOffered } from '@/lib/mcp-oauth'
+import { boardTools } from '@/lib/mcp/tool-catalog'
+import { laneOfTool } from '@/lib/work/chatgpt-lane'
+import { resolveClient, registerClient, exchangeCode, createCode, READ_ONLY_TOOLS, MEMBER_READ_TOOLS, grantsOffered } from '@/lib/mcp-oauth'
 
 const ORIGIN = 'https://board.test'
 const REDIRECT = 'https://claude.ai/api/mcp/auth_callback'
 const VERIFIER = 'a'.repeat(43) + 'b'.repeat(20)
 const CHALLENGE = createHash('sha256').update(VERIFIER).digest('base64url')
 const admin = { id: 'p-admin', name: 'Wendell', roles: [{ role: { key: 'admin' } }] }
+const member = { id: 'p-member', name: 'Member', roles: [] }
 const json = (url: string, body: unknown) =>
   new Request(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
 const form = (url: string, data: Record<string, string>, headers: Record<string, string> = {}) =>
@@ -30,6 +38,9 @@ beforeEach(() => {
   process.env.COUNCIL_MENU_TOKEN = 'council-key'
   delete process.env.MCP_OAUTH_SECRET
   session.player = admin
+  access.byPlayer.clear()
+  access.byPlayer.set('p-admin', { kind: 'admin' })
+  access.byPlayer.set('someone-else', { kind: 'admin' })
 })
 
 async function register() {
@@ -55,6 +66,7 @@ async function fullFlow() {
   const back = new URL(done.headers.get('location')!)
   expect(back.origin + back.pathname).toBe(REDIRECT)
   expect(back.searchParams.get('state')).toBe('st1')
+  expect(back.searchParams.get('iss')).toBe(ORIGIN)
   const tokenRes = await tokenPost(form(`${ORIGIN}/api/mcp/oauth/token`, {
     grant_type: 'authorization_code', code: back.searchParams.get('code')!, code_verifier: VERIFIER, client_id: clientId, redirect_uri: REDIRECT,
   }))
@@ -76,6 +88,7 @@ describe('metadata', () => {
     expect(as.code_challenge_methods_supported).toEqual(['S256'])
     expect(as.registration_endpoint).toBe(`${ORIGIN}/api/mcp/oauth/register`)
     expect(as.client_id_metadata_document_supported).toBe(true)
+    expect(as.authorization_response_iss_parameter_supported).toBe(true)
   })
 })
 
@@ -96,6 +109,69 @@ describe('client-ID metadata documents', () => {
     expect(await resolveClient('https://app.example/client.json', doc({ client_id: 'https://x.example/c.json' }))).toBeNull()
     expect(await resolveClient('https://10.0.0.1/client.json', doc())).toBeNull()
     expect(await resolveClient('https://localhost/client.json', doc())).toBeNull()
+  })
+})
+
+describe('ChatGPT client-ID metadata document', () => {
+  // Verbatim shape of https://chatgpt.com/oauth/client.json (2026-11-30): the singular field prefers private_key_jwt.
+  const CHATGPT_ID = 'https://chatgpt.com/oauth/client.json'
+  const CHATGPT_REDIRECT = 'https://chatgpt.com/connector_platform_oauth_redirect'
+  const chatgptDoc = (over: Record<string, unknown> = {}) => ({
+    client_id: CHATGPT_ID, client_uri: 'https://chatgpt.com/', redirect_uris: [CHATGPT_REDIRECT],
+    token_endpoint_auth_method: 'private_key_jwt', token_endpoint_auth_methods_supported: ['none', 'private_key_jwt'],
+    grant_types: ['authorization_code', 'refresh_token', 'urn:ietf:params:oauth:grant-type:jwt-bearer'], response_types: ['code'],
+    client_name: 'ChatGPT', token_endpoint_auth_signing_alg: 'RS256', jwks_uri: 'https://chatgpt.com/oauth/jwks.json', ...over,
+  })
+  const serve = (doc: Record<string, unknown>) => (async () => new Response(JSON.stringify(doc))) as unknown as typeof fetch
+
+  it('resolves: the plural list offers none, so the legacy private_key_jwt preference does not reject it', async () => {
+    const c = await resolveClient(CHATGPT_ID, serve(chatgptDoc()))
+    expect(c).toMatchObject({ clientId: CHATGPT_ID, name: 'ChatGPT', redirectUris: [CHATGPT_REDIRECT] })
+  })
+  it('resolves the callback-id document and its redirect', async () => {
+    const id = 'https://chatgpt.com/oauth/cb_123/client.json'
+    const r = 'https://chatgpt.com/connector/oauth/cb_123'
+    expect((await resolveClient(id, serve(chatgptDoc({ client_id: id, redirect_uris: [r] }))))?.redirectUris).toEqual([r])
+  })
+  it('still refuses a document that cannot use none', async () => {
+    expect(await resolveClient(CHATGPT_ID, serve(chatgptDoc({ token_endpoint_auth_methods_supported: ['private_key_jwt'] })))).toBeNull()
+    expect(await resolveClient(CHATGPT_ID, serve(chatgptDoc({ token_endpoint_auth_methods_supported: 'none' })))).toBeNull()
+    const { token_endpoint_auth_methods_supported: _drop, ...legacy } = chatgptDoc()
+    expect(await resolveClient(CHATGPT_ID, serve(legacy))).toBeNull() // singular only, and it is private_key_jwt
+    expect(await resolveClient(CHATGPT_ID, serve(chatgptDoc({ token_endpoint_auth_method: undefined, token_endpoint_auth_methods_supported: undefined })))).not.toBeNull()
+  })
+  it('still refuses a mismatched client_id and a non-https or fragment redirect', async () => {
+    expect(await resolveClient(CHATGPT_ID, serve(chatgptDoc({ client_id: 'https://evil.example/client.json' })))).toBeNull()
+    expect(await resolveClient(CHATGPT_ID, serve(chatgptDoc({ redirect_uris: ['http://chatgpt.com/cb'] })))).toBeNull()
+  })
+
+  it('runs the whole flow: authorize page, PKCE, resource, redirect check, token without a client assertion', async () => {
+    vi.stubGlobal('fetch', serve(chatgptDoc()))
+    try {
+      const url = (extra: Record<string, string> = {}) => authorizeUrl(CHATGPT_ID, { redirect_uri: CHATGPT_REDIRECT, scope: 'council', ...extra })
+      const page = await authorizeGet(new NextRequest(url()))
+      expect(page.status).toBe(200)
+      expect(await page.text()).toContain('Connect (read and write)')
+      // A redirect URI the document does not list is still refused, and nothing redirects.
+      const bad = await authorizeGet(new NextRequest(url({ redirect_uri: 'https://chatgpt.com/other' })))
+      expect(bad.status).toBe(400)
+      // PKCE is still required.
+      expect((await authorizeGet(new NextRequest(url({ code_challenge_method: 'plain' })))).headers.get('location')).toContain('error=invalid_request')
+      const request = /name="request" value="([^"]+)"/.exec(await (await authorizeGet(new NextRequest(url()))).text())![1]
+      const done = await authorizePost(form(`${ORIGIN}/api/mcp/oauth/authorize`, { request, decision: 'approve' }, { origin: ORIGIN }))
+      const back = new URL(done.headers.get('location')!)
+      expect(back.origin + back.pathname).toBe(CHATGPT_REDIRECT)
+      const tokenRes = await tokenPost(form(`${ORIGIN}/api/mcp/oauth/token`, {
+        grant_type: 'authorization_code', code: back.searchParams.get('code')!, code_verifier: VERIFIER, client_id: CHATGPT_ID,
+        redirect_uri: CHATGPT_REDIRECT, resource: `${ORIGIN}/api/mcp`,
+      }))
+      expect(tokenRes.status).toBe(200)
+      const t = (await tokenRes.json()) as { access_token: string; scope: string }
+      expect(t.scope).toBe('council')
+      expect((await mcp({ authorization: `Bearer ${t.access_token}` })).status).toBe(200)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
 
@@ -151,7 +227,7 @@ describe('the MCP route', () => {
     expect((await mcp({ authorization: 'Bearer council-key' })).status).toBe(200)
     const no = await mcp({ authorization: 'Bearer nope' })
     expect(no.status).toBe(401)
-    expect(no.headers.get('www-authenticate')).toBe(`Bearer resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/api/mcp"`)
+    expect(no.headers.get('www-authenticate')).toBe(`Bearer resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/api/mcp", scope="council:read"`)
   })
 
   it('refuses a token aimed at another audience', async () => {
@@ -191,7 +267,8 @@ const rpc = (token: string, method: string, params: Record<string, unknown> = {}
   }))
 
 const WRITE_TOOLS = ['post_rows', 'put_picture', 'post_board_docs', 'steer_ticket', 'close_ticket', 'put_content', 'post_ticket',
-  'close_read', 'close_say', 'put_live_files', 'revert_live_file', 'remove_live_file', 'answer_look', 'ask_look']
+  'close_read', 'close_say', 'put_live_files', 'revert_live_file', 'remove_live_file',
+  'put_kit_files', 'revert_kit_file', 'remove_kit_file', 'answer_look', 'ask_look']
 
 describe('the read-only grant', () => {
   it('metadata advertises both scopes', async () => {
@@ -229,16 +306,18 @@ describe('the read-only grant', () => {
   it('lists only the read tools, with their definitions unchanged, and discovers over an authenticated call', async () => {
     const { token } = await signIn({ redirect: CHATGPT_REDIRECT, scope: 'council:read' })
     expect(token!.scope).toBe('council:read')
-    const full = ((await (await rpc('council-key', 'tools/list')).json()) as { result: { tools: { name: string }[] } }).result.tools
+    // An interactive lane's tools are shown only to a client that lane admits, and this client is on no lane.
+    const readable = READ_ONLY_TOOLS.filter((n) => !laneOfTool(n))
+    const full = boardTools()
     const ro = ((await (await rpc(token!.access_token, 'tools/list')).json()) as { result: { tools: { name: string }[] } }).result.tools
-    expect(ro.map((t) => t.name).sort()).toEqual([...READ_ONLY_TOOLS].sort())
-    expect(ro).toEqual(full.filter((t) => READ_ONLY_TOOLS.includes(t.name)))
+    expect(ro.map((t) => t.name).sort()).toEqual([...readable].sort())
+    expect(ro).toEqual(JSON.parse(JSON.stringify(full.filter((t) => readable.includes(t.name)))))
     expect(ro.map((t) => t.name)).toContain('pipeline_status')
     for (const w of WRITE_TOOLS) expect(ro.map((t) => t.name)).not.toContain(w)
   })
 
   it('keeps the allowlist and the tools\' readOnlyHint in step', async () => {
-    const full = ((await (await rpc('council-key', 'tools/list')).json()) as { result: { tools: { name: string; annotations?: { readOnlyHint?: boolean } }[] } }).result.tools
+    const full = boardTools() as { name: string; annotations?: { readOnlyHint?: boolean } }[]
     const hinted = full.filter((t) => t.annotations?.readOnlyHint === true).map((t) => t.name).sort()
     expect(hinted).toEqual([...READ_ONLY_TOOLS].sort())
     for (const n of READ_ONLY_TOOLS) expect(full.map((t) => t.name)).toContain(n)
@@ -278,5 +357,68 @@ describe('the read-only grant', () => {
     expect((await rpc(old, 'tools/call', { name: 'post_rows', arguments: {} })).status).toBe(403)
     const out = JSON.parse(((await (await rpc('council-key', 'tools/call', { name: 'whoami' })).json()) as { result: { content: { text: string }[] } }).result.content[0].text)
     expect(out.tools).toEqual(expect.arrayContaining(['post_rows', 'put_live_files']))
+  })
+})
+
+describe('the invite gate for invited members', () => {
+  it('refuses an account with no invite or admin role', async () => {
+    session.player = { id: 'p-guest', name: 'Guest', roles: [] }
+    const clientId = await register()
+    expect((await authorizeGet(new NextRequest(authorizeUrl(clientId)))).status).toBe(403)
+  })
+
+  it('offers an invited member read-only alone, with the safe read list', async () => {
+    session.player = member
+    access.byPlayer.set('p-member', { kind: 'member', role: 'contributor' })
+    const r = await signIn({ redirect: CHATGPT_REDIRECT, scope: 'council', decision: 'approve_read' })
+    expect(r.html).not.toContain('Connect (read and write)')
+    expect(r.html).toContain('Connect read-only')
+    expect(r.token!.scope).toBe('council:read')
+    const res = await rpc(r.token!.access_token, 'tools/list')
+    expect(res.status).toBe(200)
+    const names = ((await res.json()) as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name).sort()
+    expect(names).toEqual([...MEMBER_READ_TOOLS].sort())
+    expect(names).not.toContain('post_rows')
+    expect(names).not.toContain('read_research_model')
+  })
+
+  it('refuses a forged full approval from an invited member', async () => {
+    session.player = member
+    access.byPlayer.set('p-member', { kind: 'member', role: 'contributor' })
+    const r = await signIn({ redirect: CHATGPT_REDIRECT, scope: 'council', decision: 'approve' })
+    expect(r.token).toBeNull()
+    expect(r.back.searchParams.get('error')).toBe('access_denied')
+  })
+
+  it('refuses writes and private-reference reads for an invited member', async () => {
+    session.player = member
+    access.byPlayer.set('p-member', { kind: 'member', role: 'observer' })
+    const { token } = await signIn({ redirect: CHATGPT_REDIRECT, scope: 'council:read' })
+    const write = await rpc(token!.access_token, 'tools/call', { name: 'post_rows', arguments: {} })
+    expect(write.status).toBe(403)
+    expect(((await write.json()) as { error: { code: number } }).error.code).toBe(-32003)
+    const privatePicture = await rpc(token!.access_token, 'tools/call', {
+      name: 'read_picture', arguments: { namespace: 'private-reference', id: 'foundry-image-x' },
+    })
+    expect(privatePicture.status).toBe(403)
+    const privateRef = await rpc(token!.access_token, 'tools/call', {
+      name: 'resolve_reference', arguments: { id: 'foundry-file-x' },
+    })
+    expect(privateRef.status).toBe(403)
+  })
+
+  it('stops a revoked member at the next request and at refresh', async () => {
+    session.player = member
+    access.byPlayer.set('p-member', { kind: 'member', role: 'contributor' })
+    const { token, clientId } = await signIn({ redirect: CHATGPT_REDIRECT, scope: 'council:read' })
+    expect((await rpc(token!.access_token, 'tools/list')).status).toBe(200)
+    access.byPlayer.delete('p-member')
+    const mcpRes = await rpc(token!.access_token, 'tools/list')
+    expect(mcpRes.status).toBe(403)
+    const refresh = await tokenPost(form(`${ORIGIN}/api/mcp/oauth/token`, {
+      grant_type: 'refresh_token', refresh_token: token!.refresh_token, client_id: clientId,
+    }))
+    expect(refresh.status).toBe(400)
+    expect(((await refresh.json()) as { error: string }).error).toBe('invalid_grant')
   })
 })

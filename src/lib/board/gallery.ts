@@ -10,6 +10,13 @@ export type Crate = {
 export type Hole = { id: string; node: string; class: string | null; name: string; pipe: string | null; price: { tokens: number; dollars: number } }
 export const PAGE = 12
 
+/** The stills route requires an image extension even when the object is addressed by hash. */
+function picture(c: Crate): string {
+  const extensions: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp' }
+  const extension = extensions[c.type?.toLowerCase()] ?? c.path?.match(/\.(jpe?g|png|gif|webp)$/i)?.[1]?.toLowerCase()
+  return extension ? `/board/stills/sha/${c.sha}.${extension}` : ''
+}
+
 async function rows<T>(path: string): Promise<T[]> {
   const t = await readText(path).catch(() => null)
   if (!t) return []
@@ -32,7 +39,7 @@ export async function recent(cursor: string | null) {
   const all = (await rows<Crate>('council/gallery/crates.json')).slice().sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
   const shelf = all.filter(c => c.reviewed).sort((a, b) => (a.reviewed!.at < b.reviewed!.at ? 1 : -1)).slice(0, PAGE)
   const { items, next } = page(all, cursor)
-  return { view: 'recent', cards: items.map(c => ({ ...c, picture: `/board/stills/sha/${c.sha}` })), shelf: shelf.map(c => ({ ...c, picture: `/board/stills/sha/${c.sha}` })), next }
+  return { view: 'recent', cards: items.map(c => ({ ...c, picture: picture(c) })), shelf: shelf.map(c => ({ ...c, picture: picture(c) })), next }
 }
 
 /** One planned row by id, searched over every hole: a call takes its real price from here, never from the page. */
@@ -50,5 +57,5 @@ export async function holes(cursor: string | null) {
 /** Every finished crate, newest made first, each with its picture url: the wings group them by strand. */
 export async function allCrates() {
   const all = (await rows<Crate>('council/gallery/crates.json')).slice().sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
-  return all.map(c => ({ ...c, picture: `/board/stills/sha/${c.sha}` }))
+  return all.map(c => ({ ...c, picture: picture(c) }))
 }

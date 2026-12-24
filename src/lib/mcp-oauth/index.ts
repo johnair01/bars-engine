@@ -44,12 +44,34 @@ export function grantsOffered(scope: string | undefined | null): 'read' | 'both'
  * hint added to a writing tool cannot open it. A test keeps this list and the tools' hints in step.
  */
 export const READ_ONLY_TOOLS: readonly string[] = [
-  'read_rows', 'read_picture', 'list_pictures', 'list_tickets', 'pipeline_status', 'read_answers', 'pipeline_next',
+  'search_research', 'list_research_references', 'read_research_model', 'read_rows', 'find_records', 'read_picture', 'list_pictures', 'list_tickets', 'worker_health', 'capability_view', 'pipeline_status', 'read_answers', 'pipeline_next',
   'loop_checks', 'asset_brief', 'check_visible', 'asset_verify', 'list_open', 'canon_lookup', 'ontology_profile',
-  'mechanic_eval', 'faces_lens', 'shaman_intake', 'read_live_file', 'list_live_files', 'list_books', 'book_quests',
-  'whoami', 'show_look',
+  'mechanic_eval', 'faces_lens', 'shaman_intake', 'read_live_file', 'list_live_files', 'read_kit_file', 'list_kit_files', 'list_books', 'book_quests', 'book_manifest', 'book_read',
+  'whoami', 'resolve_reference', 'show_look', 'deal_deck', 'decision_queue', 'get_bar_cultivation_contract', 'list_applicable_bar_moves', 'get_cultivation_fixture', 'list_sprite_parts',
+  'read_sprite_part', 'compose_sprite', 'ticket_check', 'inheritance_check', 'read_ticket', 'graph_neighbors', 'graph_subgraph', 'bar_alignment', 'frontier', 'bar_charge_dry_run',
+  'look_record_dry_run', 'extract_aesthetic_bar',
+  'greybox_audit', 'greybox_insert', 'greybox_recognize', 'greybox_transform', 'foundry_file_read', 'list_assets', 'resolve_asset', 'ledger_visitor_view',
+  'lane_availability', 'chatgpt_context', 'claude_team_context', 'gemini_context', 'practice_check',
+  'ledger_catalog', 'ledger_state',
+  'query_custom_bars',
+  'play_read',
+  'list_bars', 'search_bars', 'get_bar',
+  'next_move', 'loop_status', 'loop_velocity', 'oracle_route',
 ]
 export const toolAllowedFor = (scope: string, tool: string): boolean => scope === SCOPE || READ_ONLY_TOOLS.includes(tool)
+
+/**
+ * The safe read list for invited members. It is a deny-by-default list of its own, smaller than READ_ONLY_TOOLS:
+ * private references, owner downloads, live files, kits and local research files are not on it.
+ */
+export const MEMBER_READ_TOOLS: readonly string[] = [
+  'whoami', 'read_rows', 'read_picture', 'list_pictures', 'resolve_reference', 'show_look',
+  'list_tickets', 'read_ticket', 'ticket_check', 'list_open', 'worker_health', 'lane_availability',
+  'pipeline_status', 'pipeline_next', 'loop_checks', 'asset_brief', 'asset_verify', 'check_visible',
+  'canon_lookup', 'ontology_profile', 'mechanic_eval', 'faces_lens', 'shaman_intake',
+  'list_books', 'book_quests', 'book_manifest', 'book_read',
+]
+export const memberToolAllowed = (tool: string): boolean => MEMBER_READ_TOOLS.includes(tool)
 
 /** The public origin. Fixed by environment so the token's audience does not move with the request's Host header. */
 export function publicOrigin(): string {
@@ -145,6 +167,19 @@ function privateHost(host: string): boolean {
 }
 
 /**
+ * This server's token endpoint takes public clients only (`none`, PKCE S256). A metadata document may still name other
+ * methods: ChatGPT's lists `none` and `private_key_jwt` and keeps `private_key_jwt` as the legacy singular preference.
+ * The client picks from the intersection of its own list and ours, so a document is acceptable when it can use `none`.
+ * The plural list governs when present; the singular field is read only when there is no plural list.
+ */
+function publicClientAllowed(doc: Record<string, unknown>): boolean {
+  const plural = doc.token_endpoint_auth_methods_supported
+  if (plural !== undefined) return Array.isArray(plural) && plural.includes('none')
+  const single = doc.token_endpoint_auth_method
+  return single === undefined || single === null || single === '' || single === 'none'
+}
+
+/**
  * Find a client from its client_id: either a client-ID metadata document (the id is an https URL whose JSON names that
  * same URL and its redirect URIs) or an id this server issued by registration.
  */
@@ -166,7 +201,7 @@ export async function resolveClient(clientId: string, fetcher: typeof fetch = fe
       const doc = JSON.parse(text) as Record<string, unknown>
       const uris = Array.isArray(doc.redirect_uris) ? doc.redirect_uris.filter((u): u is string => typeof u === 'string') : []
       if (doc.client_id !== clientId || uris.length === 0 || !uris.every(redirectUriAllowed)) return null
-      if (doc.token_endpoint_auth_method && doc.token_endpoint_auth_method !== 'none') return null
+      if (!publicClientAllowed(doc)) return null
       const name = typeof doc.client_name === 'string' && doc.client_name.trim() ? doc.client_name.trim().slice(0, 80) : url.hostname
       return { clientId, name, redirectUris: uris }
     } catch {
@@ -225,7 +260,7 @@ function tokens(playerId: string, clientId: string, grant: Grant): TokenSet {
 /** A token's grant. A token with no scope claim, or one this module does not know, is read-only. */
 const grantOf = (p: JwtPayload): Grant => (p.scope === SCOPE ? SCOPE : SCOPE_READ)
 
-export type Exchange = { ok: true; tokens: TokenSet } | { ok: false; error: string; description: string }
+export type Exchange = { ok: true; tokens: TokenSet; playerId: string } | { ok: false; error: string; description: string }
 
 export function exchangeCode(code: string, verifier: string, clientId: string, redirectUri: string): Exchange {
   const p = read(code, 'code', publicOrigin())
@@ -233,13 +268,15 @@ export function exchangeCode(code: string, verifier: string, clientId: string, r
   if (p.cid !== clientId || p.ru !== redirectUri) return { ok: false, error: 'invalid_grant', description: 'client_id or redirect_uri differs from the request' }
   if (!/^[A-Za-z0-9\-._~]{43,128}$/.test(verifier) || !verifyPkce(verifier, String(p.cc)))
     return { ok: false, error: 'invalid_grant', description: 'code_verifier does not match the code_challenge' }
-  return { ok: true, tokens: tokens(String(p.sub), clientId, grantOf(p)) }
+  const playerId = String(p.sub)
+  return { ok: true, tokens: tokens(playerId, clientId, grantOf(p)), playerId }
 }
 
 export function exchangeRefresh(refresh: string, clientId: string): Exchange {
   const p = read(refresh, 'rt', publicOrigin())
   if (!p || p.cid !== clientId) return { ok: false, error: 'invalid_grant', description: 'the refresh token is wrong or has expired' }
-  return { ok: true, tokens: tokens(String(p.sub), clientId, grantOf(p)) }
+  const playerId = String(p.sub)
+  return { ok: true, tokens: tokens(playerId, clientId, grantOf(p)), playerId }
 }
 
 /** The person an access token names, or null. The audience must be this MCP endpoint (RFC 8707). */

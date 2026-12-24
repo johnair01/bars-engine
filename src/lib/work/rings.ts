@@ -67,7 +67,7 @@ export async function ringsRead(db: PrismaClient, now = new Date()) {
   for (const look of looks) {
     // his FIRST answer on the look: the earliest save that holds an answer (the store keeps every save)
     const saves = await db.boardSave.findMany({ where: { board: 'council', collection: 'questions', docId: look },
-      orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }], select: { data: true } })
+      orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }], take: 200, select: { data: true } })
     const first = saves.map(s => s.data as AnswerDoc).find(d => answerOf(d))
     const rowSave = await db.boardSave.findFirst({ where: { board: 'council', collection: 'rows', docId: look },
       orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }], select: { data: true } })

@@ -1,3 +1,4 @@
+import { EXECUTION_LANE } from './execution-fence'
 import type { PrismaClient } from '@prisma/client'
 import { AUTO_HELD } from './queue'
 import { recentAnswers, type SavedAnswer } from './saves'
@@ -35,7 +36,7 @@ export function unworkedFrom(answers: SavedAnswer[], tickets: UnworkedTicket[], 
 
 export async function unworkedRead(db: PrismaClient, minutes: number, now = new Date()) {
   const answers = await recentAnswers(db, now)
-  const tickets = await db.workTicket.findMany({ where: { sourceKey: { in: answers.map(a => a.draft.sourceKey) } },
+  const tickets = await db.workTicket.findMany({ where: { lane: { not: EXECUTION_LANE }, sourceKey: { in: answers.map(a => a.draft.sourceKey) } },
     select: { sourceKey: true, state: true, lane: true, lanes: true, result: true } })
   const lanes = await db.workLane.findMany({ where: { dry: true }, select: { lane: true, dryUntil: true } })
   const dry = new Set(lanes.filter(l => !l.dryUntil || l.dryUntil > now).map(l => l.lane))

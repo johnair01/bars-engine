@@ -11,7 +11,7 @@
  * never more); Commitment = commitment (a pressed move, due in one round); Outcome = outcome; BAR = bar (compost);
  * Ruling = inside.rulings.
  */
-export const CARD_FACES = ['shaman', 'architect', 'challenger', 'regent', 'diplomat', 'sage'] as const
+export const CARD_FACES = ['shaman', 'challenger', 'regent', 'architect', 'diplomat', 'sage'] as const
 export const CARD_MOVES = ['claude_takes_it', 'steer', 'compost'] as const
 export const CARD_MECHANICS = ['dispatch-lever', 'steer-helm', 'compost-hatch'] as const
 export const CARD_CHANNELS = ['wood', 'fire', 'earth', 'metal', 'water'] as const

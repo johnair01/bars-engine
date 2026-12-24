@@ -258,140 +258,220 @@
         "name": "Sect robe · Pyrakanth",
         "path": "/wa/woka/sect-parts/clothes/robe-pyrakanth.png",
         "part": "clothes",
-        "nationKey": "pyrakanth"
+        "nationKey": "pyrakanth",
+        "variants": {
+          "female": "/wa/woka/sect-parts/clothes/robe-pyrakanth-f.png",
+          "male": "/wa/woka/sect-parts/clothes/robe-pyrakanth-m.png"
+        }
       },
       {
         "id": "wa:clothes:sect-robe-lamenth",
         "name": "Sect robe · Lamenth",
         "path": "/wa/woka/sect-parts/clothes/robe-lamenth.png",
         "part": "clothes",
-        "nationKey": "lamenth"
+        "nationKey": "lamenth",
+        "variants": {
+          "female": "/wa/woka/sect-parts/clothes/robe-lamenth-f.png",
+          "male": "/wa/woka/sect-parts/clothes/robe-lamenth-m.png"
+        }
       },
       {
         "id": "wa:clothes:sect-robe-virelune",
         "name": "Sect robe · Virelune",
         "path": "/wa/woka/sect-parts/clothes/robe-virelune.png",
         "part": "clothes",
-        "nationKey": "virelune"
+        "nationKey": "virelune",
+        "variants": {
+          "female": "/wa/woka/sect-parts/clothes/robe-virelune-f.png",
+          "male": "/wa/woka/sect-parts/clothes/robe-virelune-m.png"
+        }
       },
       {
         "id": "wa:clothes:sect-robe-meridia",
         "name": "Sect robe · Meridia",
         "path": "/wa/woka/sect-parts/clothes/robe-meridia.png",
         "part": "clothes",
-        "nationKey": "meridia"
+        "nationKey": "meridia",
+        "variants": {
+          "female": "/wa/woka/sect-parts/clothes/robe-meridia-f.png",
+          "male": "/wa/woka/sect-parts/clothes/robe-meridia-m.png"
+        }
       },
       {
         "id": "wa:clothes:sect-robe-argyra",
         "name": "Sect robe · Argyra",
         "path": "/wa/woka/sect-parts/clothes/robe-argyra.png",
         "part": "clothes",
-        "nationKey": "argyra"
+        "nationKey": "argyra",
+        "variants": {
+          "female": "/wa/woka/sect-parts/clothes/robe-argyra-f.png",
+          "male": "/wa/woka/sect-parts/clothes/robe-argyra-m.png"
+        }
       },
       {
         "id": "wa:clothes:sect-gown-pyrakanth",
         "name": "Flowing gown · Pyrakanth",
         "path": "/wa/woka/sect-parts/clothes/gown-pyrakanth.png",
         "part": "clothes",
-        "nationKey": "pyrakanth"
+        "nationKey": "pyrakanth",
+        "variants": {
+          "female": "/wa/woka/sect-parts/clothes/gown-pyrakanth-f.png",
+          "male": "/wa/woka/sect-parts/clothes/gown-pyrakanth-m.png"
+        }
       },
       {
         "id": "wa:clothes:sect-gown-lamenth",
         "name": "Flowing gown · Lamenth",
         "path": "/wa/woka/sect-parts/clothes/gown-lamenth.png",
         "part": "clothes",
-        "nationKey": "lamenth"
+        "nationKey": "lamenth",
+        "variants": {
+          "female": "/wa/woka/sect-parts/clothes/gown-lamenth-f.png",
+          "male": "/wa/woka/sect-parts/clothes/gown-lamenth-m.png"
+        }
       },
       {
         "id": "wa:clothes:sect-gown-virelune",
         "name": "Flowing gown · Virelune",
         "path": "/wa/woka/sect-parts/clothes/gown-virelune.png",
         "part": "clothes",
-        "nationKey": "virelune"
+        "nationKey": "virelune",
+        "variants": {
+          "female": "/wa/woka/sect-parts/clothes/gown-virelune-f.png",
+          "male": "/wa/woka/sect-parts/clothes/gown-virelune-m.png"
+        }
       },
       {
         "id": "wa:clothes:sect-gown-meridia",
         "name": "Flowing gown · Meridia",
         "path": "/wa/woka/sect-parts/clothes/gown-meridia.png",
         "part": "clothes",
-        "nationKey": "meridia"
+        "nationKey": "meridia",
+        "variants": {
+          "female": "/wa/woka/sect-parts/clothes/gown-meridia-f.png",
+          "male": "/wa/woka/sect-parts/clothes/gown-meridia-m.png"
+        }
       },
       {
         "id": "wa:clothes:sect-gown-argyra",
         "name": "Flowing gown · Argyra",
         "path": "/wa/woka/sect-parts/clothes/gown-argyra.png",
         "part": "clothes",
-        "nationKey": "argyra"
+        "nationKey": "argyra",
+        "variants": {
+          "female": "/wa/woka/sect-parts/clothes/gown-argyra-f.png",
+          "male": "/wa/woka/sect-parts/clothes/gown-argyra-m.png"
+        }
       },
       {
         "id": "wa:clothes:sect-tunic-pyrakanth",
         "name": "Tunic and trousers · Pyrakanth",
         "path": "/wa/woka/sect-parts/clothes/tunic-pyrakanth.png",
         "part": "clothes",
-        "nationKey": "pyrakanth"
+        "nationKey": "pyrakanth",
+        "variants": {
+          "female": "/wa/woka/sect-parts/clothes/tunic-pyrakanth-f.png",
+          "male": "/wa/woka/sect-parts/clothes/tunic-pyrakanth-m.png"
+        }
       },
       {
         "id": "wa:clothes:sect-tunic-lamenth",
         "name": "Tunic and trousers · Lamenth",
         "path": "/wa/woka/sect-parts/clothes/tunic-lamenth.png",
         "part": "clothes",
-        "nationKey": "lamenth"
+        "nationKey": "lamenth",
+        "variants": {
+          "female": "/wa/woka/sect-parts/clothes/tunic-lamenth-f.png",
+          "male": "/wa/woka/sect-parts/clothes/tunic-lamenth-m.png"
+        }
       },
       {
         "id": "wa:clothes:sect-tunic-virelune",
         "name": "Tunic and trousers · Virelune",
         "path": "/wa/woka/sect-parts/clothes/tunic-virelune.png",
         "part": "clothes",
-        "nationKey": "virelune"
+        "nationKey": "virelune",
+        "variants": {
+          "female": "/wa/woka/sect-parts/clothes/tunic-virelune-f.png",
+          "male": "/wa/woka/sect-parts/clothes/tunic-virelune-m.png"
+        }
       },
       {
         "id": "wa:clothes:sect-tunic-meridia",
         "name": "Tunic and trousers · Meridia",
         "path": "/wa/woka/sect-parts/clothes/tunic-meridia.png",
         "part": "clothes",
-        "nationKey": "meridia"
+        "nationKey": "meridia",
+        "variants": {
+          "female": "/wa/woka/sect-parts/clothes/tunic-meridia-f.png",
+          "male": "/wa/woka/sect-parts/clothes/tunic-meridia-m.png"
+        }
       },
       {
         "id": "wa:clothes:sect-tunic-argyra",
         "name": "Tunic and trousers · Argyra",
         "path": "/wa/woka/sect-parts/clothes/tunic-argyra.png",
         "part": "clothes",
-        "nationKey": "argyra"
+        "nationKey": "argyra",
+        "variants": {
+          "female": "/wa/woka/sect-parts/clothes/tunic-argyra-f.png",
+          "male": "/wa/woka/sect-parts/clothes/tunic-argyra-m.png"
+        }
       },
       {
         "id": "wa:clothes:sect-cloak-pyrakanth",
         "name": "Travel cloak over robe · Pyrakanth",
         "path": "/wa/woka/sect-parts/clothes/cloak-pyrakanth.png",
         "part": "clothes",
-        "nationKey": "pyrakanth"
+        "nationKey": "pyrakanth",
+        "variants": {
+          "female": "/wa/woka/sect-parts/clothes/cloak-pyrakanth-f.png",
+          "male": "/wa/woka/sect-parts/clothes/cloak-pyrakanth-m.png"
+        }
       },
       {
         "id": "wa:clothes:sect-cloak-lamenth",
         "name": "Travel cloak over robe · Lamenth",
         "path": "/wa/woka/sect-parts/clothes/cloak-lamenth.png",
         "part": "clothes",
-        "nationKey": "lamenth"
+        "nationKey": "lamenth",
+        "variants": {
+          "female": "/wa/woka/sect-parts/clothes/cloak-lamenth-f.png",
+          "male": "/wa/woka/sect-parts/clothes/cloak-lamenth-m.png"
+        }
       },
       {
         "id": "wa:clothes:sect-cloak-virelune",
         "name": "Travel cloak over robe · Virelune",
         "path": "/wa/woka/sect-parts/clothes/cloak-virelune.png",
         "part": "clothes",
-        "nationKey": "virelune"
+        "nationKey": "virelune",
+        "variants": {
+          "female": "/wa/woka/sect-parts/clothes/cloak-virelune-f.png",
+          "male": "/wa/woka/sect-parts/clothes/cloak-virelune-m.png"
+        }
       },
       {
         "id": "wa:clothes:sect-cloak-meridia",
         "name": "Travel cloak over robe · Meridia",
         "path": "/wa/woka/sect-parts/clothes/cloak-meridia.png",
         "part": "clothes",
-        "nationKey": "meridia"
+        "nationKey": "meridia",
+        "variants": {
+          "female": "/wa/woka/sect-parts/clothes/cloak-meridia-f.png",
+          "male": "/wa/woka/sect-parts/clothes/cloak-meridia-m.png"
+        }
       },
       {
         "id": "wa:clothes:sect-cloak-argyra",
         "name": "Travel cloak over robe · Argyra",
         "path": "/wa/woka/sect-parts/clothes/cloak-argyra.png",
         "part": "clothes",
-        "nationKey": "argyra"
+        "nationKey": "argyra",
+        "variants": {
+          "female": "/wa/woka/sect-parts/clothes/cloak-argyra-f.png",
+          "male": "/wa/woka/sect-parts/clothes/cloak-argyra-m.png"
+        }
       }
     ],
     "hat": [
