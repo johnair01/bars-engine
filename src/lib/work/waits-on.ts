@@ -7,11 +7,11 @@
  * linked only when the caller names it and it exists.
  */
 import type { Prisma, PrismaClient } from '@prisma/client'
-import { writeEdges } from '@/lib/board/edges-write'
+import { WAITS_SOURCE, writeEdges } from '@/lib/board/edges-write'
 
 type Db = PrismaClient | Prisma.TransactionClient
 const BOARD = 'council'
-export const WAITS_SOURCE = 'hold:waitsOn'
+export { WAITS_SOURCE }
 export const MAX_WAITS = 5
 
 /** Why a ticket may rest without waiting on anything. */

@@ -12,6 +12,7 @@ import { LEFTOVERS_MARK } from '@/lib/work/leftovers'
 import { pushTicket } from '@/lib/work/queue'
 import { linkBlockers } from '@/lib/work/waits-on'
 import { recordOpen } from './bottlenecks'
+import { droppedBlocks, retireBlocks } from './edges-write'
 import { recordDocs } from './bottlenecks-db'
 import { closingOf } from './closing'
 import { gatePassed } from './gates-due'
@@ -23,7 +24,7 @@ export const MAX_FILED = 10
 
 export type FaultKind =
   | 'closed-without-leftovers' | 'hold-link-missing' | 'hold-unexplained' | 'blocker-gone'
-  | 'ready-but-blocked' | 'blocker-without-ticket' | 'closer-finished-blocker-open'
+  | 'ready-but-blocked' | 'blocks-link-dropped' | 'blocker-without-ticket' | 'closer-finished-blocker-open'
 
 export interface Fault {
   kind: FaultKind
@@ -46,22 +47,29 @@ export async function diagnose(db: PrismaClient, opts: { fix?: boolean; days?: n
   const faults: Fault[] = []
   const incomplete: string[] = []
   const select = { id: true, title: true, state: true, lane: true, result: true, basis: true, sourceKey: true } as const
-  const [edges, resting, done] = await Promise.all([
+  const [read, resting, done] = await Promise.all([
     db.boardEdge.findMany({ where: { board: BOARD, kind: 'blocks', retiredAt: null }, select: { fromNode: true, toNode: true }, take: MAX_READ }),
     db.workTicket.findMany({ where: { state: { in: ['ready', 'held'] }, lane: { not: EXECUTION_LANE } }, select, take: MAX_READ }),
     db.workTicket.findMany({ where: { state: 'done', lane: { not: EXECUTION_LANE }, doneAt: { gte: new Date(now.getTime() - days * 86_400_000) } }, select, take: MAX_READ }),
   ])
-  for (const [name, list] of [['blocks links', edges], ['resting tickets', resting], ['done tickets', done]] as const)
+  for (const [name, list] of [['blocks links', read], ['resting tickets', resting], ['done tickets', done]] as const)
     if (list.length >= MAX_READ) incomplete.push(`only ${MAX_READ} ${name} were read`)
 
   for (const t of done) if (!(t.result ?? '').includes(LEFTOVERS_MARK))
     faults.push({ kind: 'closed-without-leftovers', node: `ticket:${t.id}`, detail: t.title, repairable: false })
 
   // Whether each blocker still needs work: a ticket by its state, a record by its status or passed gate.
-  const sources = [...new Set(edges.map(e => e.fromNode))]
+  const sources = [...new Set(read.map(e => e.fromNode))]
   const named = [...sources.filter(n => n.startsWith('ticket:')).map(bare), ...resting.flatMap(t => strings((t.basis as Basis | null)?.blockedOn))]
   const tickets = new Map((named.length ? await db.workTicket.findMany({ where: { id: { in: [...new Set(named)] } }, select }) : []).map(t => [t.id, t]))
   const docs = await recordDocs(db, sources.filter(n => n.startsWith('record:')).map(bare))
+  // A link its record stopped naming is stale: it is reported, repaired with fix, and counted by no rule below.
+  const dropped = await droppedBlocks(db, docs)
+  for (const e of dropped) faults.push({ kind: 'blocks-link-dropped', node: e.toNode, repairable: true,
+    detail: `${e.fromNode} no longer names it`, ...(opts.fix ? { repaired: 'retired' } : {}) })
+  if (opts.fix) await retireBlocks(db, dropped)
+  const stale = new Set(dropped.map(e => `${e.fromNode}|${e.toNode}`))
+  const edges = read.filter(e => !stale.has(`${e.fromNode}|${e.toNode}`))
   const open = (node: string): boolean | null => {
     if (node.startsWith('ticket:')) { const t = tickets.get(bare(node)); return t ? t.state !== 'done' : null }
     const d = docs.get(node)

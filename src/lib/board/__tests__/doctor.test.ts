@@ -6,6 +6,11 @@ const filed: { sourceKey: string; title: string; lane?: string }[] = []
 vi.mock('@/lib/db', () => ({ db: {} }))
 vi.mock('@/lib/work/waits-on', () => ({ linkBlockers: async (_: unknown, id: string, nodes: string[]) => { links.push([id, ...nodes]) } }))
 vi.mock('@/lib/work/queue', () => ({ pushTicket: async (_: unknown, d: { sourceKey: string; title: string }) => { filed.push(d); return { created: true, ticket: { id: 'new1' } } } }))
+const retired: string[] = []
+vi.mock('../edges-write', () => ({
+  droppedBlocks: async () => [{ id: 'e9', fromNode: 'record:r1', toNode: 'ticket:gone' }],
+  retireBlocks: async (_: unknown, es: { id: string }[]) => { retired.push(...es.map(e => e.id)) },
+}))
 vi.mock('../bottlenecks-db', () => ({ recordDocs: async () => new Map([
   // No status at all, as most receipts have none: it still blocks.
   ['record:r1', { links: [{ to: 'ticket:h1', kind: 'blocks', closes: 'the probe passes', closedBy: 'none-yet' }] }],
@@ -26,14 +31,15 @@ const db = {
 describe('graph_doctor', () => {
   it('names each fault and writes nothing without fix', async () => {
     const r = await diagnose(db)
-    expect(r.counts).toEqual({ 'closed-without-leftovers': 1, 'hold-link-missing': 1, 'blocker-without-ticket': 2 })
-    expect([links.length, filed.length, r.repaired]).toEqual([0, 0, 0])
+    expect(r.counts).toEqual({ 'blocks-link-dropped': 1, 'closed-without-leftovers': 1, 'hold-link-missing': 1, 'blocker-without-ticket': 2 })
+    expect([links.length, filed.length, retired.length, r.repaired]).toEqual([0, 0, 0, 0])
   })
 
   it('with fix, repairs only what has one answer', async () => {
     const r = await diagnose(db, { fix: true })
     expect(links).toEqual([['h2', 'ticket:d1']])
     expect(filed.map(f => f.title)).toEqual(['Close the blocker r1'])
-    expect(r.repaired).toBe(2)
+    expect(retired).toEqual(['e9'])
+    expect(r.repaired).toBe(3)
   })
 })

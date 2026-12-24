@@ -7,7 +7,7 @@ import { db as defaultDb } from '@/lib/db'
 import { EDGE_KINDS, edgesOfRow, frontier, nodeId, type Edge, type OpenState } from './edges'
 import { readAnswers } from './mcp-reads'
 import { latestDoc } from './store'
-import { keepExistingRecords, RECORD_KINDS, retireStaleGoalEdges, ROW_KINDS, writeEdges, writeEdgesBatch } from './edges-write'
+import { droppedBlocks, keepExistingRecords, retireBlocks, RECORD_KINDS, retireStaleGoalEdges, ROW_KINDS, writeEdges, writeEdgesBatch } from './edges-write'
 import { edgesOfTicket } from './edges'
 import { contractOf } from '@/lib/work/contract'
 import { edgesOfRecord, liveBuiltBy } from './edges'
@@ -194,6 +194,7 @@ export async function backfillEdges(db: Db = defaultDb, opts: { after?: string; 
     // Replace, so a link the doc no longer implies (a sentence split into ids, a pass never posted) is retired, not kept.
     await writeEdges(db, es, 'backfill', collection === 'rows'
       ? { from: nodeId(doc_id), kinds: ROW_KINDS } : { from: nodeId(doc_id, 'record'), kinds: RECORD_KINDS })
+    if (collection === 'records') await retireBlocks(db, await droppedBlocks(db, new Map([[nodeId(doc_id, 'record'), data]])))
     if (collection === 'rows') rows++; else records++
     edges += es.length
   }
