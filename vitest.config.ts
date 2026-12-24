@@ -196,6 +196,7 @@ export default defineConfig({
       'src/lib/__tests__/passport-contract.test.ts',
       'src/app/api/board/gallery/__tests__/route.test.ts',
       'src/app/api/board/saves/__tests__/route.test.ts',
+      'src/app/api/board/trajectory/__tests__/route.test.ts',
       'src/app/api/board/saves/__tests__/route-post.test.ts',
       'src/app/api/board/saves/__tests__/seal.test.ts',
       'src/app/api/board/voice/__tests__/route.test.ts',
