@@ -57,6 +57,8 @@ export interface LookView {
   stalls: { v: string; label: string }[]
   keep: { v: string; label: string }[]
   answered: Answered | null
+  /** The basic move this decision is worked in (Wendell, 2026-12-19: "Every decision should itself route to one of the basic moves"). */
+  basicMove: BasicMove
 }
 
 const s = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
@@ -74,6 +76,37 @@ export function wholeUrl(u: unknown): string {
   if (!v) return ''
   if (v.startsWith('/')) return BOARD_ORIGIN + v
   return /^https:\/\//.test(v) || /^data:image\//.test(v) ? v : ''
+}
+
+/** The five basic moves of the game loop, in order, with the words a card shows. */
+export const BASIC_MOVES = ['wakeUp', 'openUp', 'cleanUp', 'growUp', 'showUp'] as const
+export type BasicMove = (typeof BASIC_MOVES)[number]
+export const BASIC_MOVE_NAME: Record<BasicMove, string> = {
+  wakeUp: 'Wake Up', openUp: 'Open Up', cleanUp: 'Clean Up', growUp: 'Grow Up', showUp: 'Show Up',
+}
+/** What working the card in that move means, as the card says it. */
+export const BASIC_MOVE_LINE: Record<BasicMove, string> = {
+  wakeUp: 'Learn what is true before you choose',
+  openUp: 'Choose among the ways',
+  cleanUp: 'Clear what is in the way',
+  growUp: 'Grow a capacity the work needs',
+  showUp: 'Look, then act on what you see',
+}
+
+/**
+ * The basic move a decision routes to. A row that names its move (`move` or `moveType`) keeps it. Otherwise a look is
+ * Show Up (he looks and acts), a blocker is Clean Up, a research ask is Wake Up, a capacity or tool is Grow Up, and any
+ * other choice among ways is Open Up. A stand-in until the board's move rules (NPG-15, move-rules.ts) are on main.
+ */
+export function routeMove(id: string, row: LookRow | null): BasicMove {
+  const named = s(row?.move) || s(row?.moveType)
+  if ((BASIC_MOVES as readonly string[]).includes(named)) return named as BasicMove
+  if (rowIsLook(id, row)) return 'showUp'
+  const words = `${id} ${s(row?.title)} ${s(row?.q)} ${s(row?.why)}`.toLowerCase()
+  if (/\b(block(ed|er|s)?|stall(ed|s)?|stuck|unblock|cause|broken|fix(ed)?|correct(ed)?|fail(ed|s|ure)?)\b/.test(words)) return 'cleanUp'
+  if (/\b(research|wake[- ]?up|learn|study|find out|investigate|audit)\b/.test(words)) return 'wakeUp'
+  if (/\b(capacity|tool(s|ing)?|skill|grow[- ]?up|train(ing)?|infrastructure|pipeline)\b/.test(words)) return 'growUp'
+  return 'openUp'
 }
 
 /** A deck name read from a list id: `calrunian-dojo` reads as "Calrunian Dojo". */
@@ -108,6 +141,7 @@ export function lookView(id: string, row: LookRow, answered: Answered | null): L
     stalls: STALLS.map(([v, label]) => ({ v, label })),
     keep: KEEP.map(([v, label]) => ({ v, label })),
     answered,
+    basicMove: routeMove(id, row),
   }
 }
 
@@ -190,8 +224,8 @@ const b64 = (v: string) => Buffer.from(v, 'utf8').toString('base64url')
  * The opaque `requestState` the client echoes back. It decides what gets saved or removed, so the spec asks for its
  * integrity: an HMAC under the council key, bound to the tool, the target and a 30-minute expiry.
  */
-export function signState(payload: Record<string, unknown>, secret: string, now = Date.now()): string {
-  const body = b64(JSON.stringify({ ...payload, exp: now + STATE_TTL_MS }))
+export function signState(payload: Record<string, unknown>, secret: string, now = Date.now(), ttl = STATE_TTL_MS): string {
+  const body = b64(JSON.stringify({ ...payload, exp: now + ttl }))
   return `${body}.${createHmac('sha256', secret).update(body).digest('base64url')}`
 }
 

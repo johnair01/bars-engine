@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Exercise Library</title>
+    <meta name="description" content="Exercises in 3D. Turn the body, slow it down, compare good form with common mistakes." />
+    <meta name="color-scheme" content="light" />
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <aside id="library">
+      <header>
+        <h1>3D Exercises</h1>
+        <input id="search" type="search" placeholder="Search" aria-label="Search exercises" autocomplete="off" />
+        <select id="muscle" aria-label="Muscle"><option value="">All muscles</option></select>
+        <p id="count" role="status"></p>
+      </header>
+      <ul id="list"></ul>
+    </aside>
+    <main>
+      <canvas id="stage" aria-label="3D exercise. Drag to turn, scroll to zoom."></canvas>
+      <div id="top">
+        <div>
+          <h2 id="name"></h2>
+          <div id="muscles" class="chips" role="group" aria-label="Working muscles"></div>
+        </div>
+        <div id="sex" class="pair" role="group" aria-label="Body">
+          <button data-sex="male">Male</button><button data-sex="female">Female</button>
+        </div>
+      </div>
+      <p id="message" role="alert" hidden></p>
+      <div id="bottom">
+        <div id="mistakes" class="chips" role="group" aria-label="Common mistakes"></div>
+        <div id="transport">
+          <button id="previous" aria-label="Previous exercise">‹</button>
+          <button id="play">Pause</button>
+          <button id="next" aria-label="Next exercise">›</button>
+          <input id="time" type="range" min="0" value="0" aria-label="Frame" />
+          <output id="frame"></output>
+          <select id="speed" aria-label="Speed">
+            <option value="0.25">0.25×</option>
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1×</option>
+            <option value="2">2×</option>
+          </select>
+        </div>
+      </div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

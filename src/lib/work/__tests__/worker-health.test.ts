@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PrismaClient } from '@prisma/client'
-import { assessLane, parseHost, preflight, workerHealth, type LaneInput } from '../worker-health'
+import { assessLane, bounceCounts, parseHost, preflight, workerHealth, type LaneInput } from '../worker-health'
 
 const now = new Date('2026-12-05T12:00:00Z')
 const GB = 1024 ** 3
@@ -34,7 +34,7 @@ function fakeDb(o: {
     return Object.entries(o.claims24h ?? {}).map(([name, n]) => ({ lane: name, _count: { _all: n } }))
   }
   const db = {
-    workTicket: { groupBy, count: async () => { calls.push('workTicket.count'); return 0 } },
+    workTicket: { groupBy, findMany: async () => { calls.push('workTicket.findMany'); return [] }, count: async () => { calls.push('workTicket.count'); return 0 } },
     workLane: {
       findMany: async (args: { where?: { dry?: boolean } }) => {
         calls.push('workLane.findMany')
@@ -177,11 +177,32 @@ describe('worker health', () => {
     const p = preflight({ lane: 'claude', equivalent: ['not-a-lane'] }, [full])
     expect(p.alternatives).toEqual([])
   })
-  it('keeps the freebuff fence in both eligibilities', () => {
+  it('reports the attended Freebuff lane as always open, without a heartbeat blocker, and pull-only for routing', () => {
     const r = healthy('freebuff')
-    expect(r.reasons).toContain('lane-fenced')
+    expect(r.kind).toBe('attended')
+    expect(r.alwaysOpen).toBe(true)
+    expect(r.reasons).not.toContain('heartbeat-missing')
+    expect(r.reasons).not.toContain('heartbeat-stale')
+    expect(r.reasons).not.toContain('capacity-unreported')
+    expect(r.reasons).toContain('attended-pull-only')
+    expect(r.verdict).toBe('healthy')
+    expect(r.eligibility.claiming.allowed).toBe(true)
     expect(r.eligibility.routing.allowed).toBe(false)
-    expect(r.eligibility.claiming.allowed).toBe(false)
+  })
+  it('claims an attended lane with no heartbeat at all, and keeps automated lanes fenced without one', () => {
+    const attended = assessLane(lane({ lane: 'freebuff', lit: false, beatAt: null, beatNote: null }), now)
+    expect(attended).toMatchObject({ kind: 'attended', alwaysOpen: true, verdict: 'healthy', beatAgeMs: null, capacity: 'unreported' })
+    expect(attended.reasons).toEqual(['attended-pull-only'])
+    expect(attended.eligibility.claiming.allowed).toBe(true)
+    expect(attended.eligibility.routing.allowed).toBe(false)
+    expect(attended.occupancy).toEqual({ liveClaims: 2, claimedTickets: 3, workers: 8 })
+    // An attended lane at its worker occupancy still refuses claims.
+    expect(assessLane(lane({ lane: 'freebuff', live: 8, held: 40, beatAt: null, beatNote: null }), now).eligibility.claiming.allowed).toBe(false)
+
+    const automated = assessLane(lane({ lane: 'deepai', lit: false, beatAt: null, beatNote: null }), now)
+    expect(automated).toMatchObject({ kind: 'automated', alwaysOpen: false })
+    expect(automated.reasons).toContain('heartbeat-missing')
+    expect(automated.eligibility.claiming.allowed).toBe(false)
   })
   it('holds for a lane with no telemetry row', () => {
     const p = preflight({ lane: 'nowhere' }, [h()])
@@ -223,7 +244,26 @@ describe('worker health', () => {
     expect(claude.occupancy).toEqual({ liveClaims: 2, claimedTickets: 5, workers: 8 })
     expect(claude.verdict).toBe('healthy')
     expect(claude.eligibility.routing.allowed).toBe(true)
-    expect(calls.every(c => c === 'workTicket.groupBy' || c === 'workLane.findMany')).toBe(true)
+    expect(calls.every(c => c === 'workTicket.groupBy' || c === 'workTicket.findMany' || c === 'workLane.findMany')).toBe(true)
     expect(calls.some(c => /create|update|upsert|delete|count/.test(c))).toBe(false)
+  })
+})
+
+describe('bounce counts', () => {
+  const since = new Date('2026-12-12T12:00:00Z')
+  const rel = (kind: string, at: string, extra: object = {}) => ({ kind, at, reason: 'because of a reason', by: 'w', ...extra })
+  it('counts the last day of releases by kind, repeats of three or more, and context misses per lane', () => {
+    const rows = [
+      { id: 'a', lane: 'claude', basis: { releases: [rel('hold', '2026-12-12T13:00:00Z'), rel('split', '2026-12-12T14:00:00Z'), rel('hold', '2026-12-10T14:00:00Z')] } },
+      { id: 'b', lane: 'chatgpt', basis: { releases: [rel('steer', '2026-12-12T15:00:00Z', { from: 'claude', to: 'chatgpt' })] } },
+      { id: 'c', lane: 'claude', basis: { shadow: { context: { at: '2026-12-12T16:00:00Z', ok: false } } } },
+      { id: 'd', lane: 'claude', basis: null },
+    ]
+    expect(bounceCounts(rows, since)).toEqual([
+      { lane: 'claude', steer: 1, split: 1, hold: 1, repeated: ['a'], noContext: 1 },
+    ])
+  })
+  it('reads a malformed log as empty', () => {
+    expect(bounceCounts([{ id: 'x', lane: 'claude', basis: { releases: 'nope' } }], since)).toEqual([])
   })
 })
