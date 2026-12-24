@@ -17,6 +17,8 @@ import os
 import re
 import subprocess
 import sys
+import time
+import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
@@ -26,6 +28,33 @@ RULING = 'Wendell, 2026-12-24, on the queue\'s 48-hour limit, dead entries and h
 REPO = 'johnair01/bars-engine'
 BOARD = 'https://bars-engine.vercel.app/api/mcp'
 TICKET = re.compile(r'\bcm[a-z0-9]{23}\b')
+
+
+RETRY_WAITS = (5, 20, 60)
+
+
+class Challenged(OSError):
+    """Vercel answered with a bot challenge instead of the board."""
+
+
+def challenged(error, body):
+    return error.code == 403 and (error.headers.get('x-vercel-mitigated') == 'challenge' or b'"challenge"' in body)
+
+
+def fetch(req, opener=urllib.request.urlopen, sleep=time.sleep):
+    """The answer's text. A Vercel challenge or a 5xx is waited out and tried again; anything else is raised."""
+    for wait in (*RETRY_WAITS, None):
+        try:
+            return opener(req, timeout=30).read().decode()
+        except urllib.error.HTTPError as error:
+            was_challenge = challenged(error, error.read())
+            if not was_challenge and error.code < 500:
+                raise
+            if wait is None:
+                if was_challenge:
+                    raise Challenged("Vercel's bot challenge blocked the board") from error
+                raise
+            sleep(wait)
 
 
 def gh(path):
@@ -38,7 +67,7 @@ def board(tool, arguments):
         'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream',
         'Authorization': 'Bearer ' + (os.environ.get('COUNCIL_MENU_TOKEN') or 'x'),
     })
-    text = urllib.request.urlopen(req, timeout=30).read().decode()
+    text = fetch(req)
     if text.startswith(('event:', 'data:')):
         text = next(line[5:] for line in text.splitlines() if line.startswith('data:'))
     result = json.loads(text)['result']
@@ -105,7 +134,8 @@ def main(apply):
     counted, dead, due = judge(entries)
     print(f"\n{len(counted)} of {THRESHOLD}. " + ('DUE: the six faces read the batch, then the ship ticket goes to him.' if due else 'Not due: nothing ships.'))
     if not reachable:
-        print('::warning::The board could not be read, so nothing was written. Is COUNCIL_MENU_TOKEN set?')
+        print('::warning::The board could not be read, so nothing was written. '
+              'Challenged means Vercel blocked the call; HTTPError usually means COUNCIL_MENU_TOKEN is missing.')
         return
     if not apply:
         return
