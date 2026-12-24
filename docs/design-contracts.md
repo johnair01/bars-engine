@@ -13,7 +13,7 @@ A design contract is a strict, frozen, versioned Pydantic document of typed rule
 
 JSON Schema is committed in `backend/app/contracts/schema/`. Regenerate with `python -m app.contracts.schema` from `backend/`; `--check` fails on drift (a test runs it).
 
-Pilots in `app/contracts/pilots/`: `mountain-passage-homestead-001` (environment; numbers from the live `homestead.js`, sha in its `SourceRef`) and `head-contract-001` (character; numbers from `council/tools/head_contract/CONTRACT.md`).
+Pilots in `app/contracts/pilots/`: `mountain-passage-homestead-001` (environment; numbers from the live `homestead.js`, sha in its `SourceRef`) and `head-contract-001` (character, UAL rig: BoneRoot, NeckTwist01) with `head-contract-001-mpfb` (MPFB rig: Root, neck_01); numbers from `council/tools/head_contract/CONTRACT.md`. The socket plane is a per-body dimension rule, not a node.
 
 ## Not built here
 
