@@ -40,7 +40,7 @@ export const TOOL_TABLE: Readonly<Record<string, ToolCategory>> = {
   book_manifest: 'read', book_quests: 'read', book_read: 'read', canon_lookup: 'read', capability_view: 'read',
   chatgpt_context: 'read', check_visible: 'read', claude_team_context: 'read', compose_sprite: 'read', gemini_context: 'read',
   extract_aesthetic_bar: 'read', faces_lens: 'read', find_records: 'read', foundry_file_read: 'read',
-  frontier: 'read', get_bar: 'read', get_bar_cultivation_contract: 'read', get_cultivation_fixture: 'read',
+  frontier: 'read', whats_next: 'read', get_bar: 'read', get_bar_cultivation_contract: 'read', get_cultivation_fixture: 'read',
   graph_neighbors: 'read', graph_subgraph: 'read', greybox_audit: 'read', greybox_insert: 'read',
   greybox_recognize: 'read', greybox_transform: 'read', inheritance_check: 'read', lane_availability: 'read',
   practice_check: 'read',

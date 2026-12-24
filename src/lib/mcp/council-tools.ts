@@ -740,6 +740,22 @@ export const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   {
+    name: 'whats_next',
+    title: 'The next deft move',
+    description: 'Ask this before saying what comes next. It answers one move for him and one for you from the whole '
+      + 'board: your open loop, a hold whose block has cleared, or the ready ticket that unblocks most; and his top open '
+      + 'decision. It names what it did not read, and you read that with your own tools. Read only: it claims, lifts and '
+      + 'answers nothing.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        by: { type: 'string', description: 'The name you gave work_begin, so your own open loop comes first.' },
+        lane: { type: 'string', description: 'The lane whose ready tickets you can claim; claude unless given.' },
+      },
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
     name: 'graph_doctor',
     title: 'Find and repair faults in how work is linked',
     description: 'Find linking faults: a close with no leftovers, a hold with no linked or a finished blocker, a ready ticket still blocked, a blocker with no ticket, ready work with no goal, an open card that reaches no work, and a card that asks about finished work. `stewards` lists each face\'s own. `fix: true` stores missing links and files missing tickets; it never lifts a hold or closes anything. `days` of done work read (default 7).',

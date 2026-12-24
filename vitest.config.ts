@@ -136,6 +136,7 @@ export default defineConfig({
       'src/lib/board/__tests__/gates-due.test.ts',
       'src/lib/board/__tests__/closing.test.ts',
       'src/lib/board/__tests__/doctor.test.ts',
+      'src/lib/board/__tests__/whats-next.test.ts',
       'src/lib/board/__tests__/dropped-blocks.test.ts',
       'src/lib/board/support/__tests__/answer.test.ts',
       'src/lib/mcp/__tests__/foundry-tools.test.ts',
