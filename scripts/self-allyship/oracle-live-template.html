@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Self-Allyship Oracle 001</title>
+<style>
+:root{--bg:#14161a;--card:#1d2026;--line:#323744;--ink:#ecebe6;--dim:#a4a8b3;--accent:#e0b862;--ok:#7fc29b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 Georgia,serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:560px;margin:0 auto;padding:16px 16px 40px}
+h1{font-size:1.25rem;margin:.2em 0}h2{font-size:1.05rem;margin:.6em 0 .2em}.dim{color:var(--dim);font-size:.9rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:10px 14px;min-height:44px;cursor:pointer}
+button.on{border-color:var(--accent);background:#2b2616}
+button.primary{background:var(--accent);color:#1b1608;border-color:var(--accent);font-weight:bold;width:100%;border-radius:12px}
+textarea{width:100%;font:inherit;color:var(--ink);background:#101216;border:1px solid var(--line);border-radius:10px;padding:10px;min-height:64px}
+pre{white-space:pre-wrap;word-break:break-all;font-size:.72rem;background:#101216;border:1px solid var(--line);border-radius:10px;padding:10px}
+.ok{color:var(--ok)}.tag{display:inline-block;font-size:.75rem;color:var(--dim);border:1px solid var(--line);border-radius:6px;padding:0 6px;margin:0 4px 4px 0}
+</style></head><body><main id="app"></main>
+<script>/*__BUNDLE__*/</script>
+<script>
+(function(){
+var S=window.SO,app=document.getElementById('app');
+function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+var W=[['none','No weighting'],['satisfaction-first','Satisfaction first (Excitement)'],['meaning-accomplishment','Meaning and accomplishment']];
+var ui={bar:'',domains:['RAISE_AWARENESS'],weighting:'none',s:null,words:false,copied:'',replay:'',replayOut:''};
+function sess(){return ui.s}
+function render(){
+ var s=ui.s,h='<h1>Self-Allyship Oracle</h1><p class="dim">Roll for direction. Roll again for clarity. Your BAR stays exactly as you wrote it. The die offers; you choose.</p>';
+ if(!s){
+  h+='<div class="card"><h2>Your BAR</h2><textarea id="bar" placeholder="Your own words">'+esc(ui.bar)+'</textarea><div class="chips"><button id="fx">Use a synthetic Patreon-like BAR</button></div></div>';
+  h+='<div class="card"><h2>Allyship domains</h2><div class="chips">'+S.DOMAIN_KEYS.map(function(d){return '<button data-d="'+d+'" class="'+(ui.domains.indexOf(d)>=0?'on':'')+'">'+esc(S.DOMAIN_LABELS[d])+'</button>'}).join('')+'</div></div>';
+  h+='<div class="card"><h2>Weighting (optional)</h2><p class="dim">Only labels how the roll sits against what you chose. It never changes the roll.</p><div class="chips">'+W.map(function(w){return '<button data-w="'+w[0]+'" class="'+(ui.weighting===w[0]?'on':'')+'">'+esc(w[1])+'</button>'}).join('')+'</div></div>';
+  h+='<button class="primary" id="go">Roll direction</button>';
+ } else {
+  s.rolls.forEach(function(r){var f=S.FACES.filter(function(x){return x.id===r.faceId})[0];
+   h+='<div class="card"><span class="tag">'+(r.ordinal===1?'Direction':'Clarity')+'</span><span class="tag">Face '+r.face+' · '+esc(r.move)+'</span><span class="tag">'+r.orientation.source+' → '+r.orientation.mediator+' → '+r.orientation.destination+'</span>'+(r.weighting!=='none'?'<span class="tag">'+esc(r.weighting)+': '+r.weightingFit+'</span>':'')+'<h2>'+esc(f.title)+'</h2><p>'+esc(f.invocation)+'</p><p class="dim">Done when: '+esc(f.done)+'</p>'+(r.readings.some(function(x){return x.via==='alias'})?'<p class="dim">Wonder is the die\'s word; the contract reads it as Excitement.</p>':'')+'</div>'});
+  if(s.rolls.length===1)h+='<button class="primary" id="r2">Roll for clarity (optional, once)</button>';
+  h+='<div class="card"><h2>'+esc(S.clarityQuestion(s))+'</h2><textarea id="cl" placeholder="Your answer">'+esc(s.clarification?s.clarification.text:'')+'</textarea><h2>What is the smallest physical action you can take?</h2><textarea id="ac" placeholder="e.g. Send a message to Sam">'+esc(s.action?s.action.text:'')+'</textarea><button class="primary" id="seal">Confirm my words</button></div>';
+  var rb=S.refinedBar(s);
+  h+='<div class="card"><h2>Refined BAR (proposed, not assigned)</h2><p class="dim">Parent: '+esc(rb.parent.id)+' (unchanged)</p>'+(rb.authored.action?'<p><b>Yours:</b> '+esc(rb.authored.action)+'</p>':'<p class="dim">Add your action above.</p>')+'</div>';
+  var c=S.deckCandidates(s).map(function(x){return x.cardIds.length}).join(' + ');
+  h+='<p class="dim">The deck offers '+c+' authored cards for these moves in your domains. Nothing is posted.</p>';
+  h+='<div class="card"><h2>Receipt</h2><label class="dim"><input type="checkbox" id="wd" '+(ui.words?'checked':'')+'> Include my words (off by default)</label><pre id="rc">'+esc(JSON.stringify(S.oracleReceipt(s,{includeWords:ui.words})))+'</pre><button class="primary" id="copy">'+(ui.copied||'Copy receipt')+'</button></div>';
+  h+='<button id="again">Start over</button>';
+ }
+ h+='<div class="card"><h2>Replay a receipt</h2><textarea id="rp" placeholder="Paste a receipt">'+esc(ui.replay)+'</textarea><button id="rpgo">Check it</button><p class="'+(ui.replayOut==='Consistent with the recovered die.'?'ok':'dim')+'">'+esc(ui.replayOut)+'</p></div>';
+ app.innerHTML=h;wire();
+}
+function $(i){return document.getElementById(i)}
+function wire(){
+ var q;
+ if($('bar'))$('bar').oninput=function(){ui.bar=this.value};
+ if($('fx'))$('fx').onclick=function(){ui.bar=S.SYNTHETIC_PATREON_BAR.text;render()};
+ document.querySelectorAll('[data-d]').forEach(function(b){b.onclick=function(){var d=b.getAttribute('data-d'),i=ui.domains.indexOf(d);if(i>=0)ui.domains.splice(i,1);else ui.domains.push(d);render()}});
+ document.querySelectorAll('[data-w]').forEach(function(b){b.onclick=function(){ui.weighting=b.getAttribute('data-w');render()}});
+ if($('go'))$('go').onclick=function(){if(!ui.bar.trim()||!ui.domains.length)return;
+  var src=ui.bar===S.SYNTHETIC_PATREON_BAR.text?S.SYNTHETIC_PATREON_BAR:{id:'player-bar-'+Date.now().toString(36),text:ui.bar,emotionalProvenance:[]};
+  ui.s=S.rollDirection(S.startSession(src,ui.domains.slice(),ui.weighting),S.cryptoRandom32);render()};
+ if($('r2'))$('r2').onclick=function(){ui.s=S.rollClarity(ui.s,S.cryptoRandom32);render()};
+ if($('seal'))$('seal').onclick=function(){var c=$('cl').value,a=$('ac').value,s=ui.s;if(c.trim())s=S.confirmClarification(s,c);if(a.trim())s=S.confirmAction(s,a);ui.s=s;render()};
+ if($('wd'))$('wd').onchange=function(){ui.words=this.checked;render()};
+ if($('copy'))$('copy').onclick=function(){var t=$('rc').textContent;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){ui.copied='Copied';render()},function(){var r=document.createRange();r.selectNodeContents($('rc'));var g=getSelection();g.removeAllRanges();g.addRange(r);ui.copied='Selected: copy it'; $('copy').textContent=ui.copied})};
+ if($('again'))$('again').onclick=function(){ui.s=null;ui.copied='';render()};
+ if($('rp'))$('rp').oninput=function(){ui.replay=this.value};
+ if($('rpgo'))$('rpgo').onclick=function(){try{var p=S.replayCheck(JSON.parse($('rp').value));ui.replayOut=p.length?p.join('; '):'Consistent with the recovered die.'}catch(e){ui.replayOut='Not a receipt.'}render()};
+}
+render();
+})();
+</script></body></html>
