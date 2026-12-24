@@ -239,6 +239,10 @@ pull request; each ended in a long thread). `POST /api/work/:id/release` (src/li
   plus an optional `quest` naming the parent quest. Children are tickets (`split:<parent>:<n>`, idempotent) with
   `basis.parent`, `basis.move`, `basis.quest`, a `parent` edge on the graph, and a `done:` line in the brief. The parent closes as done with `basis.split`.
 - `hold: true` with `result` naming the blocker (what is missing, who has it). The hold files its stall row (hole 2 above), so it reaches the board.
+  It also takes `waitsOn` (the nodes it waits on: `ticket:`, `record:`, `row:` or `goal:`), stored as `blocks` links so
+  `frontier` can rank the blocker, or `holdReason` (`owner-choice`, `no-worker`, `retry-limit`, `run-failed`) when it
+  waits on nothing. `steer` to `hold` takes the same two; `failed` takes `waitsOn`, or `waitsOn: "nothing"`
+  (src/lib/work/waits-on.ts). A closed blocker stops counting; it does not lift the hold.
 
 A plain release is taken only while the lane's lamp is out (usage ran out). Each disposition is kept in `basis.releases`
 (last ten), so bounces can be counted by kind. The circuit breaker (MAX_ATTEMPTS) is unchanged.

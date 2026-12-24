@@ -248,8 +248,8 @@ const b64 = (v: string) => Buffer.from(v, 'utf8').toString('base64url')
  * The opaque `requestState` the client echoes back. It decides what gets saved or removed, so the spec asks for its
  * integrity: an HMAC under the council key, bound to the tool, the target and a 30-minute expiry.
  */
-export function signState(payload: Record<string, unknown>, secret: string, now = Date.now()): string {
-  const body = b64(JSON.stringify({ ...payload, exp: now + STATE_TTL_MS }))
+export function signState(payload: Record<string, unknown>, secret: string, now = Date.now(), ttl = STATE_TTL_MS): string {
+  const body = b64(JSON.stringify({ ...payload, exp: now + ttl }))
   return `${body}.${createHmac('sha256', secret).update(body).digest('base64url')}`
 }
 

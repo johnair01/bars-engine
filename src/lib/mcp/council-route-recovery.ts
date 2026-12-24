@@ -1,3 +1,4 @@
+import { holdCause } from '@/lib/work/waits-on'
 import { db } from '@/lib/db'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { memberCanReadTicket, memberTicketRefusal } from '@/lib/council/access'
@@ -79,7 +80,10 @@ export async function ticketCheck(args: Record<string, unknown>, who: Principal)
 
 export async function steerTool(args: Record<string, unknown>): Promise<ToolResult> {
   if (typeof args.id !== 'string' || typeof args.lane !== 'string') return bad('steer_ticket needs id and lane')
-  const r = await steerTicket(db, args.id, args.lane, 'mcp')
+  // A hold says what the ticket waits on, or why it rests without waiting (waits-on.ts).
+  const cause = args.lane === 'hold' ? await holdCause(db, args.id, args) : null
+  if (cause && 'error' in cause) return bad(cause.error)
+  const r = await steerTicket(db, args.id, args.lane, 'mcp', new Date(), cause)
   if (!r.ok) return bad(JSON.stringify({ error: r.error, cause: r.cause, boundary: r.boundary }))
   const followup = await heroBlockFor(db, r.ticket)
   return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes, attempts: r.ticket.attempts }, recovered: r.recovery !== null, recovery: r.recovery, boundary: r.boundary, ...(followup ? { followup } : {}), ...('split' in r && r.split ? { split: r.split } : {}), ...('quests' in r && r.quests ? { quests: r.quests } : {}), ...('bounce' in r && r.bounce ? { bounce: r.bounce } : {}) })
@@ -88,6 +92,15 @@ export async function steerTool(args: Record<string, unknown>): Promise<ToolResu
 export async function chatgptTool(name: string, args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const L = await import('@/lib/work/chatgpt-lane')
   if (name === 'lane_availability') return ok({ board: 'council', ...(await L.laneAvailability(db)) })
+  if (name === 'practice_check') {
+    const P = await import('@/lib/work/practice-gate')
+    const inv = P.parseInvocation(args.practice)
+    if (!inv) return bad('practice needs move (Wake Up, Open Up, Clean Up, Grow Up or Show Up) and mode (observation or execution)')
+    const history = (Array.isArray(args.history) ? args.history : []).map(h => P.parseInvocation(h))
+    if (history.some(h => !h)) return bad('history holds an invocation that is not shaped like one')
+    const known = Array.isArray(args.knownRevisions) ? args.knownRevisions.filter((r): r is string => typeof r === 'string') : undefined
+    return ok({ board: 'council', ...P.checkInvocation(inv, { history: history as import('@/lib/work/practice-gate').PracticeInvocation[], knownRevisions: known }) })
+  }
   const lane = L.laneOfTool(name)
   if (!lane) return bad(`unknown tool: ${name}`)
   const verb = name.slice(L.LANE_SPECS[lane].toolPrefix.length)
@@ -100,7 +113,8 @@ export async function chatgptTool(name: string, args: Record<string, unknown>, w
       by: typeof args.by === 'string' ? args.by : undefined })
     if (verb === 'checkpoint') return L.checkpointChatgptWork(db, { ...fence, summary: String(args.summary ?? ''),
       revision: typeof args.revision === 'string' ? args.revision : undefined,
-      next: typeof args.next === 'string' ? args.next : undefined, private: args.private === true })
+      next: typeof args.next === 'string' ? args.next : undefined, private: args.private === true,
+      ...(args.practice !== undefined ? { practice: args.practice } : {}) })
     if (verb === 'context') return L.inheritChatgptContext(db, { lane, who, ticketId: String(args.ticketId ?? '') })
     if (verb === 'renew') return L.renewChatgptWork(db, fence)
     if (verb === 'release') return L.releaseChatgptWork(db, { ...fence, reason: typeof args.reason === 'string' ? args.reason : undefined })

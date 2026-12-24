@@ -173,7 +173,10 @@ describe('the board MCP server', () => {
     const unlinked = await call('read_picture', { namespace: 'private-reference', sha, docId: 'foundry-image-unknown' })
     expect(unlinked.result?.isError).toBe(true)
     const found = await call('read_picture', { namespace: 'private-reference', sha, docId })
-    expect(found.result?.content).toEqual([{ type: 'image', data: PNG.toString('base64'), mimeType: 'image/png' }])
+    expect(found.result?.content).toEqual([
+      { type: 'image', data: PNG.toString('base64'), mimeType: 'image/png' },
+      { type: 'text', text: expect.stringContaining('you have not seen the picture') },
+    ])
     docs.delete(`records/${docId}`)
   })
 
@@ -225,8 +228,7 @@ describe('the board MCP server', () => {
     const init = await rpc('initialize', { protocolVersion: '2025-06-18' })
     expect(init.error).toBeUndefined()
     const instructions = String((init.result as { instructions?: string } | undefined)?.instructions ?? '')
-    expect(instructions).toContain('Lane slots follow live available chats')
-    expect(instructions).toContain('floor and ceiling')
+    expect(instructions).toContain('Lane slots are not a fixed number')
     expect(instructions).toContain('no_slots_available')
     expect(instructions).toContain('heartbeat lapses')
     expect(instructions).toContain('one live claim')
@@ -345,7 +347,7 @@ describe('the board MCP server', () => {
     expect((tix.rows[0].basis as Record<string, unknown>)).toMatchObject({ basis: 'chat', ruling: 'Yes, build both', source: 'thread cmsg_1' })
     const listed = payload(await call('list_tickets', {})) as { tickets: { title: string }[] }
     expect(listed.tickets.map((t) => t.title)).toContain('Build battle tools')
-    const held = await call('steer_ticket', { id: made.ticket.id, lane: 'hold' })
+    const held = await call('steer_ticket', { id: made.ticket.id, lane: 'hold', holdReason: 'owner-choice' })
     expect(held.result?.isError).toBeFalsy()
     expect(tix.rows[0].state).toBe('held')
     const dup = await call('post_ticket', args)
@@ -428,13 +430,16 @@ describe('the board MCP server', () => {
       { id: 'h1', title: 'x', state: 'held', lane: 'claude', lanes: ['claude'], attempts: 3, basis: {} },
       { id: 'd1', title: 'y', state: 'done', lane: 'claude', lanes: ['claude'], basis: {} },
     ]
-    const empty = await rpc('tools/call', { name: 'close_ticket', arguments: { id: 'h1', result: ' ' } })
+    const empty = await rpc('tools/call', { name: 'close_ticket', arguments: { id: 'h1', result: ' ', leftovers: [{ none: 'no code was needed here' }] } })
     expect(empty.result?.isError).toBe(true)
     expect(tix.rows[0].state).toBe('held')
-    const closed = await rpc('tools/call', { name: 'close_ticket',
+    const unsaid = await rpc('tools/call', { name: 'close_ticket',
       arguments: { id: 'h1', result: 'https://github.com/johnair01/bars-engine/pull/1045' } })
+    expect(unsaid.result?.isError).toBe(true)
+    const closed = await rpc('tools/call', { name: 'close_ticket',
+      arguments: { id: 'h1', result: 'https://github.com/johnair01/bars-engine/pull/1045', leftovers: [{ none: 'merged and checked live' }] } })
     expect(closed.result?.isError).toBe(false)
-    expect(tix.rows[0]).toMatchObject({ state: 'done', result: 'https://github.com/johnair01/bars-engine/pull/1045' })
+    expect(tix.rows[0]).toMatchObject({ state: 'done', result: 'https://github.com/johnair01/bars-engine/pull/1045\nLeft over: none (merged and checked live)' })
     const again = await rpc('tools/call', { name: 'close_ticket', arguments: { id: 'd1', result: 'no code was needed' } })
     expect(again.result?.isError).toBe(true)
   })
@@ -448,6 +453,8 @@ describe('the board MCP server', () => {
     const seen = await call('read_picture', { sha: String(stored.sha) })
     expect(seen.result?.content?.[0]?.type).toBe('image')
     expect(seen.result?.content?.[0]?.mimeType).toBe('image/png')
+    // The receipt carries a link with an extension, for a lane that fetches instead of rendering the block.
+    expect(seen.result?.content?.[1]?.text).toContain(`/board/stills/sha/${String(stored.sha)}.png`)
 
     const listed = await call('list_pictures', { round: '2026-11-12-probe' })
     const pictures = payload(listed).pictures as { sha: string }[]
@@ -668,6 +675,15 @@ describe('the pipeline door', () => {
     for (const n of ['pipeline_status', 'pipeline_next', 'loop_checks', 'asset_brief', 'asset_verify', 'canon_lookup',
       'ontology_profile', 'mechanic_eval', 'faces_lens'])
       expect(names).toContain(n)
+  })
+
+  it('practice_check dry-runs the practice gate: the premature Grow Up is rejected, a woken Grow Up passes', async () => {
+    const parse = (r: Awaited<ReturnType<typeof call>>) => JSON.parse((r.result as { content: { text: string }[] }).content[0].text)
+    const bad = parse(await call('practice_check', { practice: { move: 'Grow Up', mode: 'observation' } }))
+    expect(bad.ok).toBe(false); expect(bad.findings[0].rule).toBe('grow-without-wake')
+    const good = parse(await call('practice_check', { practice: { move: 'Grow Up', mode: 'observation' },
+      history: [{ move: 'Wake Up', mode: 'observation', recovered: ['accelerate-practice-003'] }, { move: 'Open Up', mode: 'observation' }, { move: 'Clean Up', mode: 'observation' }] }))
+    expect(good.ok).toBe(true)
   })
 
   it('keeps every tool name and input schema inside what the Anthropic API accepts', async () => {

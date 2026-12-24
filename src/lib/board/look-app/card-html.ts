@@ -241,10 +241,14 @@ function render(){
   fresh = false;
 }
 
+// The press seals the board handed this card, by look id (owner-ruling.ts).
+const seals = {};
+
 async function press(move){
   if (!look || busy) return;
   const v = look, args = move === 'fold' ? {id: v.id, into: foldTo} : {id: v.id, move};
   if (move === 'fold' && !foldTo) { bad = true; say = 'Tap the look to keep first.'; return render(); }
+  if (seals[v.id]) args.press = seals[v.id];
   if (move === 'steer') {
     if (!pick.choice && !pick.choices.length && !pick.note.trim()) { bad = true; say = 'Tap a way, or write a note, first.'; return render(); }
     if (v.max > 1 && pick.choices.length) args.choices = pick.choices; else if (pick.choice) args.choice = pick.choice;
@@ -313,7 +317,8 @@ function openCard(i){
   try { const h = root.querySelector('article'); if (h) h.focus && h.scrollIntoView({block: 'start'}); } catch (e) {}
 }
 
-function take(sc){
+function take(sc, meta){
+  Object.assign(seals, meta && meta['council-board/press'] || {});
   if (sc && typeof sc === 'object' && Array.isArray(sc.deck)) {
     deck = sc.deck.filter(v => v && v.id && Array.isArray(v.options)); look = null; at = -1; done = {}; sent = null; say = ''; bad = false;
     render(); return true;
@@ -328,7 +333,7 @@ render();
 if (!App) { say = 'The card could not start: its client did not load.'; render(); return; }
 app = new App({name: 'Council Board look card', version: '1.0.0'}, {availableDisplayModes: ['inline', 'fullscreen']}, {autoResize: true});
 app.ontoolresult = p => {
-  if (!take(p && p.structuredContent)) { const t = ((p && p.content) || []).map(c => c.text || '').join(' '); look = null; say = t || 'No look came back.'; render(); }
+  if (!take(p && p.structuredContent, p && p._meta)) { const t = ((p && p.content) || []).map(c => c.text || '').join(' '); look = null; say = t || 'No look came back.'; render(); }
 };
 app.onhostcontextchanged = c => { try { if (c && Array.isArray(c.availableDisplayModes)) modes = c.availableDisplayModes; if (c && c.styles && c.styles.css && c.styles.css.fonts) applyHostFonts(c.styles.css.fonts); } catch (e) {} };
 app.connect().then(() => { try { const c = app.getHostContext && app.getHostContext(); if (c && Array.isArray(c.availableDisplayModes)) modes = c.availableDisplayModes; } catch (e) {} }).catch(e => { say = 'The card could not reach Claude (' + (e && e.message || 'no answer') + ').'; render(); });

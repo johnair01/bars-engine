@@ -43,6 +43,7 @@ export const TOOL_TABLE: Readonly<Record<string, ToolCategory>> = {
   frontier: 'read', get_bar: 'read', get_bar_cultivation_contract: 'read', get_cultivation_fixture: 'read',
   graph_neighbors: 'read', graph_subgraph: 'read', greybox_audit: 'read', greybox_insert: 'read',
   greybox_recognize: 'read', greybox_transform: 'read', inheritance_check: 'read', lane_availability: 'read',
+  practice_check: 'read',
   ledger_catalog: 'read', ledger_state: 'read', ledger_visitor_view: 'read', list_applicable_bar_moves: 'read',
   list_assets: 'read', list_bars: 'read', list_books: 'read', list_kit_files: 'read', list_live_files: 'read',
   list_open: 'read', list_pictures: 'read', list_research_references: 'read', list_sprite_parts: 'read',
@@ -58,7 +59,10 @@ export const TOOL_TABLE: Readonly<Record<string, ToolCategory>> = {
   work_advance: 'loop-control', work_begin: 'loop-control', work_finish: 'loop-control', work_release: 'loop-control',
 
   // NPG-15: reads the ticket's move ledger; writes nothing.
-  next_move: 'read',
+  next_move: 'read', loop_status: 'read', loop_velocity: 'read',
+
+  // oracle-route-01: reads the hexagram BAR pool; writes nothing.
+  oracle_route: 'read',
 
   // Board management tools: open.
   amend_ticket: 'board-management', answer_look: 'board-management', answer_row: 'board-management',
@@ -71,7 +75,7 @@ export const TOOL_TABLE: Readonly<Record<string, ToolCategory>> = {
   gemini_release: 'board-management', gemini_renew: 'board-management',
   create_custom_bar: 'board-management', farm_world_change: 'board-management', farm_world_read: 'board-management',
   foundry_file_export_drive: 'board-management', foundry_file_finalize: 'board-management',
-  foundry_file_put_chunk: 'board-management', foundry_file_verify: 'board-management', graph_backfill: 'board-management',
+  foundry_file_put_chunk: 'board-management', foundry_file_verify: 'board-management', graph_backfill: 'board-management', graph_doctor: 'board-management',
   import_custom_bar: 'board-management', instantiate_environment: 'board-management', ledger_edit: 'board-management',
   ledger_publish: 'board-management', log_move: 'board-management', play_say: 'board-management',
   post_feedback: 'board-management', post_ticket: 'board-management', propose_bar_cross_link: 'board-management', publish_research_image: 'board-management',

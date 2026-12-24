@@ -8,7 +8,8 @@
  *   - steer: the ticket goes to another lit lane, with a reason (`steer: "chatgpt"`, `result: "needs an image model"`);
  *   - split: the ticket becomes 2 to 6 child tickets, each sized for one hourly run, each tagged with its basic move
  *     (Wake Up, Open Up, Clean Up, Grow Up, Show Up) and its parent quest, each with a `done` line a check can test;
- *   - hold: the ticket rests with a named blocker (`hold: true`, `result: "<what is missing and who has it>"`).
+ *   - hold: the ticket rests with a named blocker (`hold: true`, `result: "<what is missing and who has it>"`), with
+ *     `waitsOn` naming the node it waits on, or `holdReason` when it waits on nothing (waits-on.ts).
  * A plain release is still taken when the lane's lamp is out (usage ran out: the worker did nothing wrong), and the
  * circuit breaker in queue.ts (MAX_ATTEMPTS) still catches loops. Every disposition is kept in `basis.releases`, so a
  * ticket's bounce history is readable and the worker health check can count bounces by kind.
@@ -18,6 +19,7 @@ import { cleanLanes, isLane, LANES } from './lanes'
 import { cleanContract, type TicketContract } from './contract'
 import { dryLanes, moveTicket, pushTicket, steerTicket } from './queue'
 import { EXECUTION_LANE } from './execution-fence'
+import { holdCause, linkBlockers, resolveWaits, HOLD_REASONS } from './waits-on'
 
 type Db = PrismaClient | Prisma.TransactionClient
 
@@ -46,7 +48,8 @@ export type Disposition =
 export const NEEDS_DISPOSITION =
   'release must do one of three things: steer the ticket to another lane (`steer` a lane + `result` the reason), split it into 2 to 6 '
   + 'child tickets sized for one hourly run (`split`: [{title, brief, move: Wake Up|Open Up|Clean Up|Grow Up|Show Up, done}] + `result` why), '
-  + 'or hold it with a named blocker (`hold: true` + `result` naming what is missing and who has it). A plain release is taken only while the lane\'s lamp is out.'
+  + 'or hold it with a named blocker (`hold: true` + `result` naming what is missing and who has it, plus `waitsOn` a node '
+  + 'such as record:<id> or ticket:<id>, or `holdReason` when it waits on nothing). A plain release is taken only while the lane\'s lamp is out.'
 
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
 
@@ -106,14 +109,25 @@ export async function releaseTicket(db: Db, id: string, lane: string | null, bod
   const by = t.claimedBy ?? 'worker'
   const at = now.toISOString()
 
+  const waits = d.kind === 'hold' ? { nodes: [] as string[] } : await resolveWaits(db, id, body.waitsOn)
+  if ('error' in waits) return { ok: false as const, status: 400, error: waits.error }
+
   if (d.kind === 'plain') {
     // The lamp is out: the worker ran out of usage and did nothing wrong, so the ticket goes back as it was.
     if (!(await dryLanes(db, now)).has(t.lane)) return { ok: false as const, status: 400, error: NEEDS_DISPOSITION }
-    return moveTicket(db, id, lane, 'release', d.result, now)
+    const r = await moveTicket(db, id, lane, 'release', d.result, now)
+    if (r.ok) await linkBlockers(db, id, waits.nodes)
+    return r
   }
   if (d.kind === 'hold') {
+    const cause = await holdCause(db, id, body)
+    if ('error' in cause) return { ok: false as const, status: 400, error: cause.error }
     const r = await moveTicket(db, id, lane, 'release', d.blocker, now, null, true)
-    if (r.ok) await db.workTicket.update({ where: { id }, data: { basis: logRelease(r.ticket.basis, { kind: 'hold', reason: d.blocker, by, at }) } })
+    if (r.ok) {
+      await linkBlockers(db, id, cause.nodes)
+      await db.workTicket.update({ where: { id }, data: { basis: logRelease(r.ticket.basis,
+        { kind: 'hold', reason: d.blocker, ...(cause.nodes.length ? { waitsOn: cause.nodes } : {}), ...(cause.reason ? { holdReason: cause.reason } : {}), by, at }) } })
+    }
     return r
   }
   if (d.kind === 'steer') {
@@ -125,6 +139,7 @@ export async function releaseTicket(db: Db, id: string, lane: string | null, bod
     await db.workTicket.update({ where: { id }, data: { state: 'ready', claimedBy: null, leaseUntil: null, attempts: 0, result: d.reason } })
     const s = await steerTicket(db, id, d.to, `worker:${by}`, now)
     if (!s.ok) return s
+    await linkBlockers(db, id, waits.nodes)
     const ticket = await db.workTicket.update({ where: { id }, data: { result: `steered to ${d.to}: ${d.reason}`.slice(0, 2000),
       basis: logRelease(s.ticket.basis, { kind: 'steer', to: d.to, reason: d.reason, from: t.lane, by, at }) } })
     return { ok: true as const, ticket }

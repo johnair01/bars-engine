@@ -51,12 +51,12 @@ export const READ_ONLY_TOOLS: readonly string[] = [
   'read_sprite_part', 'compose_sprite', 'ticket_check', 'inheritance_check', 'read_ticket', 'graph_neighbors', 'graph_subgraph', 'bar_alignment', 'frontier', 'bar_charge_dry_run',
   'look_record_dry_run', 'extract_aesthetic_bar',
   'greybox_audit', 'greybox_insert', 'greybox_recognize', 'greybox_transform', 'foundry_file_read', 'list_assets', 'resolve_asset', 'ledger_visitor_view',
-  'lane_availability', 'chatgpt_context', 'claude_team_context', 'gemini_context',
+  'lane_availability', 'chatgpt_context', 'claude_team_context', 'gemini_context', 'practice_check',
   'ledger_catalog', 'ledger_state',
   'query_custom_bars',
   'play_read',
   'list_bars', 'search_bars', 'get_bar',
-  'next_move',
+  'next_move', 'loop_status', 'loop_velocity', 'oracle_route',
 ]
 export const toolAllowedFor = (scope: string, tool: string): boolean => scope === SCOPE || READ_ONLY_TOOLS.includes(tool)
 

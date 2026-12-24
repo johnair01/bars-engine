@@ -1,9 +1,13 @@
 import { createHash } from 'node:crypto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { exportFoundryFileToDrive, driveExportConfig, type DriveUploader } from '../foundry-drive-export'
+import { exportFoundryFileToDrive, exportStillToDrive, driveExportConfig, type DriveUploader } from '../foundry-drive-export'
 
 vi.mock('server-only', () => ({}))
 const store = vi.hoisted(() => ({ record: null as unknown, chunks: new Map<string, Buffer>() }))
+vi.mock('../picture-store', async (orig) => ({
+  ...(await orig<typeof import('../picture-store')>()),
+  readPictureBytes: async (h: string) => (store.chunks.has(h) ? { bytes: store.chunks.get(h)!, type: 'image/png' } : null),
+}))
 vi.mock('../foundry-files', () => ({
   foundryFileRecord: async () => store.record,
   readFoundryChunk: async (sha: string) => store.chunks.get(sha) ?? null,
@@ -46,5 +50,36 @@ describe('ARC-001 Foundry file to Drive', () => {
   it('refuses an unknown file id', async () => {
     store.record = null
     await expect(exportFoundryFileToDrive('foundry-file-nope', { uploader: vi.fn() as unknown as DriveUploader, env })).rejects.toThrow(/No Foundry file/)
+  })
+})
+
+describe('a board still to Drive', () => {
+  const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')
+  beforeEach(() => { store.chunks = new Map([[sha(png), png], [sha(a), a]]) })
+
+  it('uploads the exact picture, named by its hash, from a sha or a stills link', async () => {
+    const seen: Parameters<DriveUploader>[0][] = []
+    const uploader: DriveUploader = async input => { seen.push(input); return { id: 'drive-2' } }
+    for (const asked of [sha(png), `https://bars-engine.vercel.app/board/stills/sha/${sha(png)}.png`]) {
+      const r = await exportStillToDrive(asked, { uploader, env })
+      expect(r).toMatchObject({ driveFileId: 'drive-2', link: 'https://drive.google.com/file/d/drive-2/view', sha256: sha(png), type: 'image/png' })
+    }
+    expect(seen).toHaveLength(2)
+    expect(seen[0]).toMatchObject({ name: `${sha(png)}.png`, mimeType: 'image/png', folderId: 'folder_abcdefghij' })
+    expect(seen[0].bytes.equals(png)).toBe(true)
+  })
+
+  it('exports nothing for a private refs link, an unknown hash, a non-picture or no credential', async () => {
+    const uploader = vi.fn() as unknown as DriveUploader
+    await expect(exportStillToDrive(`/board/refs/sha/${sha(png)}.png`, { uploader, env })).rejects.toThrow(/Give a still/)
+    await expect(exportStillToDrive('0'.repeat(64), { uploader, env })).rejects.toThrow(/holds no still/)
+    await expect(exportStillToDrive(sha(a), { uploader, env })).rejects.toThrow(/not a PNG/)
+    await expect(exportStillToDrive(sha(png), { uploader, env: {} as NodeJS.ProcessEnv })).rejects.toThrow(/Drive export is off/)
+    expect(uploader).not.toHaveBeenCalled()
+  })
+
+  it('passes on why Drive refused', async () => {
+    const uploader: DriveUploader = async () => { throw new Error('Service Accounts do not have storage quota') }
+    await expect(exportStillToDrive(sha(png), { uploader, env })).rejects.toThrow(/storage quota/)
   })
 })
