@@ -4,11 +4,11 @@ description: Game Masters as Taoist sect heads; players serve a sect to learn mi
 
 # Game Master Sects
 
-Game Masters are reframed as **heads of Taoist sects**. Players choose to show up to a sect to learn its missions and align with the campaign. The developmental lens (active_face) determines which sect the player is serving.
+Each trigram sect contains all six Game Master Elders. A player's developmental lens (active_face) determines the Face they are practicing with, not their geographic sect. Author ruling: calrunia-sect-six-elders-author-ruling-001.
 
-## The Six Sects
+## The Six Elder Roles
 
-| Sect (Face) | Role | Mission | Trigram Preference |
+| Elder (Face) | Role | Mission | Trigram Preference |
 |-------------|------|---------|---------------------|
 | **Shaman** | Mythic threshold | Belonging, ritual space, bridge between worlds | Earth |
 | **Challenger** | Proving ground | Action, edge, lever | Fire |
@@ -34,17 +34,17 @@ export const FACE_TRIGRAM_PREFERENCE: Record<string, string> = {
 
 ## Serving a Game Master
 
-**Serving** = the player has chosen that face as their developmental lens. Quests drawn from the I Ching should align with that sect's mission — e.g. Shaman-aligned quests emphasize belonging/ritual; Architect-aligned quests emphasize strategy/structure.
+**Serving** = the player has chosen that face as their developmental lens within their current sect. Quests drawn from the I Ching should align with that Elder's mission — e.g. Shaman-aligned quests emphasize belonging/ritual; Architect-aligned quests emphasize strategy/structure.
 
 ## Domain Constraint
 
 Faces must not leave their domains except with counsel from the Sage. When a face would act outside its domain, route to the Sage; the Sage may run as the appropriate face (mask) or delegate. See [.specify/specs/game-master-face-moves/spec.md](../../.specify/specs/game-master-face-moves/spec.md).
 
-**Alignment implication**: When scoring hexagrams for alignment, add +1 to sect score if the hexagram's upper or lower trigram matches FACE_TRIGRAM_PREFERENCE[active_face].
+**Alignment implication**: When scoring hexagrams for alignment, add +1 to the existing alignment score if the hexagram's upper or lower trigram matches FACE_TRIGRAM_PREFERENCE[active_face].
 
 ## Architect Game Master: Sys-Admin Teacher
 
-The **Architect Game Master** is a virtual sys-admin teacher who helps players in that school steward the collective backlog with honor and amusement. BARs Engine can be understood as "if Jira could interface with GitHub via a procedurally generated choose-your-own-adventure game." The Architect sect teaches version management, fork-on-decline, and backlog stewardship — turning work items into legible, playful narrative. See [docs/JIRA_GITHUB_CYOA_METAPHOR.md](../../docs/JIRA_GITHUB_CYOA_METAPHOR.md).
+The **Architect Game Master** is a virtual sys-admin teacher who helps players in that school steward the collective backlog with honor and amusement. BARs Engine can be understood as "if Jira could interface with GitHub via a procedurally generated choose-your-own-adventure game." The Architect Elder teaches version management, fork-on-decline, and backlog stewardship — turning work items into legible, playful narrative. See [docs/JIRA_GITHUB_CYOA_METAPHOR.md](../../docs/JIRA_GITHUB_CYOA_METAPHOR.md).
 
 ## Spiral Dynamics Correspondence (NOW CONSCIOUS CONTEXT)
 
