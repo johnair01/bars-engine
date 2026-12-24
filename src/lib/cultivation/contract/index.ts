@@ -271,7 +271,7 @@ export function publicView(s: CultivationSession) {
     reservationCount: s.authored.reservations === 'none' ? 0 : (s.authored.reservations?.length ?? 0),
     answered: s.derived.answered,
     applicable: s.derived.applicable,
-    chosenMove: s.derived.chosenMove,
+    chosenMove: s.derived.chosenMove ?? null,
     outcome: s.derived.outcome ?? null,
     measuredChange: s.derived.measuredChange,
     mintEligible: s.derived.mintEligible,
