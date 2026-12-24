@@ -205,6 +205,8 @@
     "seed:cert:go-deeper": "tsx scripts/with-env.ts \"tsx scripts/seed-cert-go-deeper.ts\"",
     "seed:barn-sendoff": "tsx scripts/seed-barn-sendoff.ts",
     "seed:cert:barn-raising-live": "tsx scripts/seed-cert-barn-raising-live.ts",
+    "test:core-loop": "tsx src/lib/economy/core-loop/__tests__/core-loop.test.ts",
+    "sim:core-loop": "tsx scripts/core-loop-sim.ts",
     "test:barn": "tsx src/lib/event/__tests__/barn-raising.test.ts && tsx src/lib/launch/__tests__/barn-credit.test.ts",
     "seed:cert:book-paywall": "tsx scripts/with-env.ts \"tsx scripts/seed-cert-book-launch-paywall.ts\"",
     "seed:cert:infinite-arcade-hall": "tsx scripts/seed-cert-infinite-arcade-hall.ts",
