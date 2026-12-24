@@ -250,6 +250,39 @@ async function receiptOut(db: Db, id: string): Promise<ReceiptRow | null> {
   return await db.workLoopReceipt.findUnique({ where: { id } }) as ReceiptRow | null
 }
 
+/** An authorized reset of the ticket's retry count, as the ticket's basis keeps it. */
+export interface AuthorizedReset { kind: 'recovery' | 'retry'; action: string; at: string; by: string; attemptsBefore: number }
+
+/**
+ * The ticket's retry count (`attempts`) is also the loop claim's fencing token, and an authorized recovery resets it:
+ * steer and unhold write `basis.recoveries` (#1459), and a reviewed retry writes `basis.attempts`. A lapsed claim whose
+ * fence no longer equals the ticket's count is reconciled only when one of those resets explains the gap: it happened
+ * after the claim began, no later than now, and it reset a count at or above the claim's fence, so the claim's attempt is
+ * one the reset counted. Without such a record the gap stays unexplained and the claim is refused as stale, as before.
+ * The reset never grants the old claim authority: it is marked expired, and every loop write names its own claim id.
+ */
+export function authorizedResetAfter(basis: unknown, claim: { claimedAt: Date; fencingToken: number }, now: Date): AuthorizedReset | null {
+  const b = (basis && typeof basis === 'object' ? basis : {}) as Record<string, unknown>
+  const entries: AuthorizedReset[] = []
+  const take = (kind: AuthorizedReset['kind'], list: unknown, actionOf: (e: Record<string, unknown>) => string | null) => {
+    if (!Array.isArray(list)) return
+    for (const raw of list) {
+      if (!raw || typeof raw !== 'object') continue
+      const e = raw as Record<string, unknown>
+      const action = actionOf(e)
+      if (!action || typeof e.at !== 'string' || typeof e.attemptsBefore !== 'number' || !Number.isInteger(e.attemptsBefore)) continue
+      entries.push({ kind, action, at: e.at, by: typeof e.by === 'string' ? e.by : '', attemptsBefore: e.attemptsBefore })
+    }
+  }
+  take('recovery', b.recoveries, e => (e.action === 'steer' || e.action === 'unhold') && e.attemptsAfter === 0 ? e.action : null)
+  take('retry', b.attempts, e => typeof e.aar === 'string' && e.aar ? 'retry' : null)
+  const begun = claim.claimedAt.getTime()
+  return entries.find(e => {
+    const at = Date.parse(e.at)
+    return Number.isFinite(at) && at > begun && at <= now.getTime() && e.attemptsBefore >= claim.fencingToken
+  }) ?? null
+}
+
 /**
  * Reconcile one lapsed active loop claim before a fresh claim on its ready ticket. This never touches a live claim, a
  * completed or held ticket, or a session whose lease is still live: the claim, its session and its open move are
@@ -272,11 +305,15 @@ async function reconcileExpiredClaim(db: Db, ticketId: string, lane: string, now
   if (!sessionLapsed)
     return fail(409, 'already-claimed', 'the claim lease lapsed but its chat session is still live; refusing to displace it')
   const ticket = await db.workTicket.findUnique({ where: { id: ticketId } }) as
-    { id: string; lane: string; state: string; claimedBy: string | null; leaseUntil: Date | null; attempts: number } | null
+    { id: string; lane: string; state: string; claimedBy: string | null; leaseUntil: Date | null; attempts: number; basis: unknown } | null
   if (!ticket) return fail(404, 'no-ticket', `No ticket ${ticketId}`)
   if (ticket.state !== 'ready' || ticket.claimedBy !== null || ticket.leaseUntil !== null)
     return fail(409, 'claim-lost', `the ticket is ${ticket.state}; only a ready, unowned ticket is reconciled`)
-  if (ticket.lane !== claim.lane || ticket.attempts !== claim.fencingToken)
+  if (ticket.lane !== claim.lane)
+    return fail(409, 'claim-lost', 'the ticket fence moved; the active claim is stale for this ticket and was not reconciled')
+  // An authorized recovery resets attempts, which is also the fence: accept that gap only when the reset is on record.
+  const reset = ticket.attempts === claim.fencingToken ? null : authorizedResetAfter(ticket.basis, claim, now)
+  if (ticket.attempts !== claim.fencingToken && !reset)
     return fail(409, 'claim-lost', 'the ticket fence moved; the active claim is stale for this ticket and was not reconciled')
   const openMoves = await db.workLoopMove.findMany({ where: { claimId: claim.id, status: 'open' } }) as MoveRow[]
   const changed = await db.workLoopClaim.updateMany({
@@ -300,10 +337,11 @@ async function reconcileExpiredClaim(db: Db, ticketId: string, lane: string, now
     data: {
       id: randomUUID(), sessionId: session.id, claimId: claim.id, ticketId, moveId: openMoves[0]?.id ?? null,
       kind: 'reconcile', tool: 'work_begin',
-      summary: `expired active claim ${claim.id} (fence ${claim.fencingToken}); reconciled before fresh claim`,
+      summary: `expired active claim ${claim.id} (fence ${claim.fencingToken}); reconciled before fresh claim${reset ? ` after authorized ${reset.action} at ${reset.at} reset attempts ${reset.attemptsBefore} to 0` : ''}`,
       evidence: json({
         expiredClaimId: claim.id, expiredFencingToken: claim.fencingToken, expiredLeaseUntil: claim.leaseUntil.toISOString(),
         ticketAttempts: ticket.attempts, ticketState: ticket.state, priorSessionEndedAt: session.endedAt ? session.endedAt.toISOString() : null,
+        ...(reset ? { authorizedReset: reset } : {}),
       }), createdAt: now,
     },
   })

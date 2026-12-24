@@ -58,6 +58,13 @@ describe('POST /api/work/:id/steer', () => {
     expect((await call({}, { lane: 'hold' })).status).toBe(200)
     expect(m.rows[0].state).toBe('held')
   })
+  it('answers a Hero Block beside a handoff on both doors, none on a hold, and never undoes the steer over it', async () => {
+    const r = await (await call({ authorization: 'Bearer key' }, { lane: 'freebuff' })).json()
+    expect(r.followup).toMatchObject({ practice: 'hero-block-practice-001', parentTicketId: 't1', unresolved: expect.any(Array) })
+    const back = await mcpPayload(await mcpCall('steer_ticket', { id: 't1', lane: 'claude' }))
+    expect(back.data.followup).toMatchObject({ practice: 'hero-block-practice-001', parentTicketId: 't1' })
+    expect((await (await call({ authorization: 'Bearer key' }, { lane: 'hold' })).json()).followup).toBeUndefined()
+  })
   it('steers to calrunian as its only lane', async () => {
     m.rows[0].lanes = ['claude', 'freebuff']
     expect((await call({ authorization: 'Bearer key' }, { lane: 'calrunian' })).status).toBe(200)
@@ -84,11 +91,12 @@ describe('POST /api/work/:id/steer', () => {
     expect(await expired.json()).toMatchObject({ cause: 'expired-claim', boundary: { cause: 'expired-claim' } })
     expect(m.rows[0]).toMatchObject({ state: 'claimed', lane: 'claude', attempts: 1 })
   })
+  // Freebuff is an attended lane and always open (#1521), so the dark lane here is an automated one.
   it('refuses a steer into a dark lane with a typed boundary and leaves the ticket held', async () => {
-    m.laneRows = [{ lane: 'freebuff', dry: true, dryUntil: null }]
-    m.rows[0] = { id: 't1', state: 'held', lane: 'claude', lanes: ['claude', 'freebuff'], attempts: 3,
+    m.laneRows = [{ lane: 'deepai', dry: true, dryUntil: null }]
+    m.rows[0] = { id: 't1', state: 'held', lane: 'claude', lanes: ['claude', 'deepai'], attempts: 3,
       result: 'auto-held: claimed 3 or more times and never closed. Lift the hold or steer it from the board.', basis: {} }
-    const r = await call({ authorization: 'Bearer key' }, { lane: 'freebuff' })
+    const r = await call({ authorization: 'Bearer key' }, { lane: 'deepai' })
     expect(r.status).toBe(409)
     expect(await r.json()).toMatchObject({ cause: 'dark-lane', boundary: { cause: 'dark-lane', authority: expect.arrayContaining(['council', 'owner']),
       remediation: expect.arrayContaining([expect.objectContaining({ permitted: true })]), continuation: expect.any(String) } })
@@ -161,10 +169,11 @@ describe('MCP recovery boundaries and steer_ticket', () => {
     expect(active.data.boundary.remediation.some((r: { action: string; permitted: boolean }) => r.action === 'release' && r.permitted)).toBe(true)
     expect(activeRow).toMatchObject({ state: 'claimed', lane: 'claude', attempts: 1 })
 
-    const darkRow = { id: 'd1', state: 'ready', lane: 'claude', lanes: ['claude', 'freebuff'], attempts: 0, basis: {} }
+    // An automated lane: Freebuff is attended and always open (#1521).
+    const darkRow = { id: 'd1', state: 'ready', lane: 'claude', lanes: ['claude', 'deepai'], attempts: 0, basis: {} }
     m.rows = [darkRow]
-    m.laneRows = [{ lane: 'freebuff', dry: true, dryUntil: null }]
-    const dark = await mcpPayload(await mcpCall('steer_ticket', { id: 'd1', lane: 'freebuff' }))
+    m.laneRows = [{ lane: 'deepai', dry: true, dryUntil: null }]
+    const dark = await mcpPayload(await mcpCall('steer_ticket', { id: 'd1', lane: 'deepai' }))
     expect(dark.isError).toBe(true)
     expect(dark.data.cause).toBe('dark-lane')
     expect(dark.data.boundary.authority).toEqual(expect.arrayContaining(['council', 'owner']))

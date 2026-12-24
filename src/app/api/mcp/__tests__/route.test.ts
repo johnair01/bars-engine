@@ -94,6 +94,7 @@ vi.mock('@/lib/board/session-write', async (orig) => ({
 }))
 
 
+import { boardTools } from '@/lib/mcp/tool-catalog'
 import { POST } from '../route'
 
 const KEY = 'test-council-key'
@@ -172,7 +173,10 @@ describe('the board MCP server', () => {
     const unlinked = await call('read_picture', { namespace: 'private-reference', sha, docId: 'foundry-image-unknown' })
     expect(unlinked.result?.isError).toBe(true)
     const found = await call('read_picture', { namespace: 'private-reference', sha, docId })
-    expect(found.result?.content).toEqual([{ type: 'image', data: PNG.toString('base64'), mimeType: 'image/png' }])
+    expect(found.result?.content).toEqual([
+      { type: 'image', data: PNG.toString('base64'), mimeType: 'image/png' },
+      { type: 'text', text: expect.stringContaining('you have not seen the picture') },
+    ])
     docs.delete(`records/${docId}`)
   })
 
@@ -243,7 +247,7 @@ describe('the board MCP server', () => {
   })
 
   it('lists the claude-team lane tools beside the chatgpt ones, renamed through and through', async () => {
-    const tools = ((await rpc('tools/list')).result?.tools ?? []) as { name: string; description?: string; inputSchema?: unknown }[]
+    const tools = boardTools() // each lane's client is shown only its own; tool-catalog.test.ts holds that
     const team = tools.filter((t) => t.name.startsWith('claude_team_')).map((t) => t.name).sort()
     expect(team).toEqual(['claude_team_checkpoint', 'claude_team_claim', 'claude_team_complete', 'claude_team_context',
       'claude_team_release', 'claude_team_renew'])
@@ -264,6 +268,29 @@ describe('the board MCP server', () => {
     const moved = await rpc('tools/call', { name: 'steer_ticket', arguments: { id: 't1', lane: 'claude-team' } })
     expect(moved.result?.isError).toBe(false)
     expect(tix.rows[0]).toMatchObject({ lane: 'claude-team', lanes: ['claude-team', 'claude'] })
+  })
+
+  it('lists the gemini lane tools, renamed through and through', async () => {
+    const tools = boardTools() // each lane's client is shown only its own; tool-catalog.test.ts holds that
+    const gem = tools.filter((t) => t.name.startsWith('gemini_')).map((t) => t.name).sort()
+    expect(gem).toEqual(['gemini_checkpoint', 'gemini_claim', 'gemini_complete', 'gemini_context', 'gemini_release', 'gemini_renew'])
+    for (const t of tools.filter((x) => x.name.startsWith('gemini_')))
+      expect(JSON.stringify(t)).not.toMatch(/chatgpt|ChatGPT|claude_team|Claude Team/)
+  })
+
+  it('refuses a gemini claim from the council token, and writes nothing', async () => {
+    tix.rows = [{ id: 't1', title: 'x', state: 'ready', lane: 'gemini', lanes: ['gemini'], basis: {} }]
+    const r = await rpc('tools/call', { name: 'gemini_claim', arguments: { ticketId: 't1' } })
+    expect(r.result?.isError).toBe(true)
+    expect(JSON.stringify(r.result)).toContain('gemini lane requires its own authenticated identity')
+    expect(tix.rows[0]).toMatchObject({ state: 'ready' })
+  })
+
+  it('steer_ticket sends a ticket to gemini, first in its order', async () => {
+    tix.rows = [{ id: 't1', title: 'x', state: 'ready', lane: 'claude', lanes: ['claude'], basis: {} }]
+    const moved = await rpc('tools/call', { name: 'steer_ticket', arguments: { id: 't1', lane: 'gemini' } })
+    expect(moved.result?.isError).toBe(false)
+    expect(tix.rows[0]).toMatchObject({ lane: 'gemini', lanes: ['gemini', 'claude'] })
   })
 
   it('put_content stores callsheets and loops, answers same the second time, and refuses pages and strangers', async () => {
@@ -321,7 +348,7 @@ describe('the board MCP server', () => {
     expect((tix.rows[0].basis as Record<string, unknown>)).toMatchObject({ basis: 'chat', ruling: 'Yes, build both', source: 'thread cmsg_1' })
     const listed = payload(await call('list_tickets', {})) as { tickets: { title: string }[] }
     expect(listed.tickets.map((t) => t.title)).toContain('Build battle tools')
-    const held = await call('steer_ticket', { id: made.ticket.id, lane: 'hold' })
+    const held = await call('steer_ticket', { id: made.ticket.id, lane: 'hold', holdReason: 'owner-choice' })
     expect(held.result?.isError).toBeFalsy()
     expect(tix.rows[0].state).toBe('held')
     const dup = await call('post_ticket', args)
@@ -404,13 +431,16 @@ describe('the board MCP server', () => {
       { id: 'h1', title: 'x', state: 'held', lane: 'claude', lanes: ['claude'], attempts: 3, basis: {} },
       { id: 'd1', title: 'y', state: 'done', lane: 'claude', lanes: ['claude'], basis: {} },
     ]
-    const empty = await rpc('tools/call', { name: 'close_ticket', arguments: { id: 'h1', result: ' ' } })
+    const empty = await rpc('tools/call', { name: 'close_ticket', arguments: { id: 'h1', result: ' ', leftovers: [{ none: 'no code was needed here' }] } })
     expect(empty.result?.isError).toBe(true)
     expect(tix.rows[0].state).toBe('held')
-    const closed = await rpc('tools/call', { name: 'close_ticket',
+    const unsaid = await rpc('tools/call', { name: 'close_ticket',
       arguments: { id: 'h1', result: 'https://github.com/johnair01/bars-engine/pull/1045' } })
+    expect(unsaid.result?.isError).toBe(true)
+    const closed = await rpc('tools/call', { name: 'close_ticket',
+      arguments: { id: 'h1', result: 'https://github.com/johnair01/bars-engine/pull/1045', leftovers: [{ none: 'merged and checked live' }] } })
     expect(closed.result?.isError).toBe(false)
-    expect(tix.rows[0]).toMatchObject({ state: 'done', result: 'https://github.com/johnair01/bars-engine/pull/1045' })
+    expect(tix.rows[0]).toMatchObject({ state: 'done', result: 'https://github.com/johnair01/bars-engine/pull/1045\nLeft over: none (merged and checked live)' })
     const again = await rpc('tools/call', { name: 'close_ticket', arguments: { id: 'd1', result: 'no code was needed' } })
     expect(again.result?.isError).toBe(true)
   })
@@ -424,6 +454,8 @@ describe('the board MCP server', () => {
     const seen = await call('read_picture', { sha: String(stored.sha) })
     expect(seen.result?.content?.[0]?.type).toBe('image')
     expect(seen.result?.content?.[0]?.mimeType).toBe('image/png')
+    // The receipt carries a link with an extension, for a lane that fetches instead of rendering the block.
+    expect(seen.result?.content?.[1]?.text).toContain(`/board/stills/sha/${String(stored.sha)}.png`)
 
     const listed = await call('list_pictures', { round: '2026-11-12-probe' })
     const pictures = payload(listed).pictures as { sha: string }[]

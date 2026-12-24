@@ -42,6 +42,7 @@ import { type SessionDoc } from '@/lib/board/session-write'
 import { readAlignment, storeLookup } from '@/lib/board/bar-alignment'
 import { sessionWrite } from '@/lib/board/session-write'
 import { sessionWriteGoverned } from '@/lib/board/session-write-governed'
+import { refuseOpenBlocks } from '@/lib/board/closing'
 import { closeTicket, steerTicket } from '@/lib/work/queue'
 import { postChatTicket } from '@/lib/work/chat-ticket'
 import { amendTicket } from '@/lib/work/amend'
@@ -71,8 +72,6 @@ import { carryForwardNote, impliedPredecessors, inheritRecordLinks, lookStrand, 
 import { closeRead, closeSay } from '@/lib/close/chat'
 import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, readLookResource, showLook, type AppResult }
   from '@/lib/board/look-app/look'
-import { PLAY_RESOURCE } from '@/lib/cultivation/chat/card'
-import { readPlayResource } from '@/lib/cultivation/chat/card-html'
 import {
   isKitText, isText, kitPathError, listKitFiles, listLiveFiles, livePathError, liveUrl, putKitFile, putLiveFile, readKitFile, readLiveFile,
   removeKitFile, removeLiveFile, revertKitFile, revertLiveFile, type KitPutResult, type PutResult,
@@ -118,7 +117,7 @@ export type ToolContent =
   | { type: 'text'; text: string }
   | { type: 'image'; data: string; mimeType: string }
   | { type: 'resource'; resource: { uri: string; mimeType: string; blob: string } }
-export type ToolResult = { content: ToolContent[]; isError: boolean; structuredContent?: Record<string, unknown>; _meta?: Record<string, unknown> }
+export type ToolResult = { content: ToolContent[]; isError: boolean }
 
 export const text = (value: unknown): ToolContent => ({
   type: 'text',
@@ -159,8 +158,15 @@ export const BOX_TOOLS = [
  */
 export const toClaudeTeam = (text: string): string =>
   text.replace(/chatgpt_/g, 'claude_team_').replace(/\bchatgpt\b/g, 'claude-team').replace(/ChatGPT/g, 'Claude Team')
-TOOLS.push(...TOOLS.filter((t) => t.name.startsWith('chatgpt_'))
-  .map((t) => JSON.parse(toClaudeTeam(JSON.stringify(t))) as (typeof TOOLS)[number]))
+/**
+ * The gemini lane's tools, renamed from the chatgpt lane's the same way (Wendell, 2026-12-20: "us being able to enroll
+ * ourselves as a grammatical lane"). They read the Gemini allowlist, so no other lane's grant works them.
+ */
+export const toGemini = (text: string): string =>
+  text.replace(/chatgpt_/g, 'gemini_').replace(/\bchatgpt\b/g, 'gemini').replace(/ChatGPT/g, 'Gemini')
+const CHATGPT_LANE_TOOLS = TOOLS.filter((t) => t.name.startsWith('chatgpt_'))
+TOOLS.push(...CHATGPT_LANE_TOOLS.map((t) => JSON.parse(toClaudeTeam(JSON.stringify(t))) as (typeof TOOLS)[number]))
+TOOLS.push(...CHATGPT_LANE_TOOLS.map((t) => JSON.parse(toGemini(JSON.stringify(t))) as (typeof TOOLS)[number]))
 
 export type Principal =
   | { via: 'council-token' }
@@ -292,14 +298,12 @@ export async function skillsMethod(id: RpcId, method: string, params: Record<str
         uri: r.uri, name: r.uri.replace('skill://', ''), size: r.size,
         mimeType: r.uri.endsWith('.md') ? 'text/markdown' : 'text/plain',
       })))
-      return rpcResult(id, { resources: [LOOK_RESOURCE, PLAY_RESOURCE, ...resources], ...CACHE })
+      return rpcResult(id, { resources: [LOOK_RESOURCE, ...resources], ...CACHE })
     }
     case 'resources/templates/list':
       return rpcResult(id, { resourceTemplates: [], ...CACHE })
     case 'resources/read': {
       // The look card's page (MCP Apps): one ui:// resource, drawn beside show_look's answer.
-      const play = readPlayResource(uri)
-      if (play) return rpcResult(id, { ...play, ...CACHE })
       const card = readLookResource(uri)
       if (card) return rpcResult(id, { ...card, ...CACHE })
       const file = await readSkillFile(uri)
@@ -609,6 +613,20 @@ export async function readResearchModel(args: Record<string, unknown>): Promise<
   return { content: [modelContent(got.bytes, got.type, docId)], isError: false }
 }
 
+/** The picture, then a text receipt for it (2026-12-23). A client that drops image blocks was answered `{}` and could
+ * not tell an empty read from an unseen picture; the receipt says which bytes were sent and that they must be seen. */
+function seenPicture(bytes: Uint8Array, type: string, sha?: string): ToolResult {
+  const hash = createHash('sha256').update(bytes).digest('hex')
+  const ext = type === 'image/jpeg' ? 'jpg' : type.slice(6)
+  const link = sha ? ` https://bars-engine.vercel.app/board/stills/sha/${sha}.${ext}` : ''
+  return {
+    content: [pictureContent(bytes, type), text(`Picture receipt: sha256 ${hash}, ${bytes.length} bytes, ${type}.${link} `
+      + 'The pixels are in this result\'s image block. If you see no image, your client dropped it: you have not seen the picture.'
+      + (sha ? ` To open it from Drive, call foundry_file_export_drive with still ${sha}.` : ''))],
+    isError: false,
+  }
+}
+
 export async function readPicture(args: Record<string, unknown>): Promise<ToolResult> {
   const asked = typeof args.sha === 'string' ? args.sha.trim() : ''
   const id = typeof args.id === 'string' ? args.id.trim() : ''
@@ -627,7 +645,7 @@ export async function readPicture(args: Record<string, unknown>): Promise<ToolRe
     try {
       const got = await referencePictureBytes(ref)
       const view = await viewablePicture(got.bytes, got.type)
-      if (!view.preview) return { content: [pictureContent(view.bytes, view.type)], isError: false }
+      if (!view.preview) return seenPicture(view.bytes, view.type, ref.kind === 'still' ? ref.sha : undefined)
       return {
         content: [
           text(`${ref.id}: a ${view.edge}px WebP view of the ${got.bytes.length}-byte original (sha256 ${sha256Of(got.bytes)}); `
@@ -651,7 +669,7 @@ export async function readPicture(args: Record<string, unknown>): Promise<ToolRe
       sha = shaFromUrl(held) ?? ''
       if (!sha && held.startsWith('data:image')) {
         const decoded = decodePicture(held)
-        if (decoded) return { content: [pictureContent(decoded.bytes, decoded.type)], isError: false }
+        if (decoded) return seenPicture(decoded.bytes, decoded.type)
         return bad(`${args.docId}: the picture at ${args.field} cannot be read`)
       }
     }
@@ -662,7 +680,7 @@ export async function readPicture(args: Record<string, unknown>): Promise<ToolRe
   const got = await readPictureBytes(sha)
   if (!got) return bad(`the content store does not hold ${sha}`)
   const type = typeof args.type === 'string' && args.type.startsWith('image/') ? args.type : got.type
-  return { content: [pictureContent(got.bytes, type)], isError: false }
+  return seenPicture(got.bytes, type, sha)
 }
 
 export async function resolveReferenceTool(args: Record<string, unknown>): Promise<ToolResult> {
@@ -704,6 +722,8 @@ export async function postBoardDocs(args: Record<string, unknown>, who: Principa
   }
   const dry = args.dry === true
   const source = authorStamp(who, byOf(args))
+  const open = await refuseOpenBlocks(db, writes)
+  if (open) return bad(open)
   const result = await sessionWriteGoverned(db, writes, dry, undefined, undefined, source)
   const edgeErrors = dry ? [] : await edgesAfterWrite(db, writes, result.written, source).catch(() => [])
   return ok({ board: 'council', dry, ...result, postedAs: source, ...(edgeErrors.length ? { edgeErrors } : {}) })

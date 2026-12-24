@@ -1,3 +1,4 @@
+import { holdCause } from '@/lib/work/waits-on'
 import { db } from '@/lib/db'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { memberCanReadTicket, memberTicketRefusal } from '@/lib/council/access'
@@ -5,6 +6,7 @@ import { contractGaps, contractLine, contractOf } from '@/lib/work/contract'
 import { claimRefusal, dryLanes, steerTicket } from '@/lib/work/queue'
 import { ticketBoundary } from '@/lib/work/recovery'
 import { neighbours } from '@/lib/board/edges-db'
+import { heroBlockFor } from '@/lib/work/hero-block-db'
 import { bad, isMember, memberScopeOf, ok, type Principal, type ToolResult } from './council-route-core-a'
 
 // Older partial test doubles may not stub the lane table; production always has it.
@@ -56,9 +58,11 @@ export async function readTicket(args: Record<string, unknown>, who: Principal):
   }
   const contract = contractOf(t.basis, t.brief)
   const links = await neighbours(`ticket:${t.id}`, { direction: 'both', limit: 40 }).catch(() => [])
+  // The offer names other tickets, which a member may not be allowed to read.
+  const followup = isMember(who) ? null : await heroBlockFor(db, t)
   return ok({ board: 'council', ticket: { id: t.id, title: t.title, state: t.state, lane: t.lane, lanes: t.lanes,
     claimedBy: t.claimedBy, attempts: t.attempts, createdAt: t.createdAt, doneAt: t.doneAt, brief: t.brief, result: t.result,
-    basis: t.basis }, contract, lacks: contractGaps(contract), line: contractLine(contract), links, boundary: ticketBoundary(t, { dry: await dryFor() }) })
+    basis: t.basis }, contract, lacks: contractGaps(contract), line: contractLine(contract), links, ...(followup ? { followup } : {}), boundary: ticketBoundary(t, { dry: await dryFor() }) })
 }
 
 export async function ticketCheck(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
@@ -76,9 +80,13 @@ export async function ticketCheck(args: Record<string, unknown>, who: Principal)
 
 export async function steerTool(args: Record<string, unknown>): Promise<ToolResult> {
   if (typeof args.id !== 'string' || typeof args.lane !== 'string') return bad('steer_ticket needs id and lane')
-  const r = await steerTicket(db, args.id, args.lane, 'mcp')
+  // A hold says what the ticket waits on, or why it rests without waiting (waits-on.ts).
+  const cause = args.lane === 'hold' ? await holdCause(db, args.id, args) : null
+  if (cause && 'error' in cause) return bad(cause.error)
+  const r = await steerTicket(db, args.id, args.lane, 'mcp', new Date(), cause)
   if (!r.ok) return bad(JSON.stringify({ error: r.error, cause: r.cause, boundary: r.boundary }))
-  return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes, attempts: r.ticket.attempts }, recovered: r.recovery !== null, recovery: r.recovery, boundary: r.boundary, ...('split' in r && r.split ? { split: r.split } : {}), ...('quests' in r && r.quests ? { quests: r.quests } : {}), ...('bounce' in r && r.bounce ? { bounce: r.bounce } : {}) })
+  const followup = await heroBlockFor(db, r.ticket)
+  return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes, attempts: r.ticket.attempts }, recovered: r.recovery !== null, recovery: r.recovery, boundary: r.boundary, ...(followup ? { followup } : {}), ...('split' in r && r.split ? { split: r.split } : {}), ...('quests' in r && r.quests ? { quests: r.quests } : {}), ...('bounce' in r && r.bounce ? { bounce: r.bounce } : {}) })
 }
 
 export async function chatgptTool(name: string, args: Record<string, unknown>, who: Principal): Promise<ToolResult> {

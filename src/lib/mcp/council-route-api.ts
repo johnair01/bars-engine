@@ -34,9 +34,11 @@ import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
 import { memberToolAllowed, oauthConfigured, READ_ONLY_TOOLS, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
 import { MAX_DOCS, MAX_IDS, MAX_LIVE_FILES, MAX_ROWS, ROW_DATA, STRAND, TOOLS } from '@/lib/mcp/council-tools'
-import { withMoveBarTools } from '@/lib/mcp/move-bar-tools'
+import { toolsFor } from '@/lib/mcp/tool-catalog'
 import { laneForWorkToken } from '@/lib/work/lanes'
 import { memberCanReadTicket, memberTicketRefusal, resolveCouncilAccess, type CouncilMemberScope } from '@/lib/council/access'
+import { hexagramPool, type PoolDb } from '@/lib/oracle-bridge/pool'
+import { oracleRoute } from '@/lib/oracle-bridge/route'
 import { getContract, listApplicableMoves, getFixture } from '@/lib/cultivation/contract/gateway'
 import { createHash } from 'node:crypto'
 import { type SessionDoc } from '@/lib/board/session-write'
@@ -54,7 +56,7 @@ import { buildMoveLog, MOVES } from '@/lib/board/move-log'
 import { edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
 import { gateRow, type GateStore } from '@/lib/board/row-gate'
-import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours, writeEdges } from '@/lib/board/edges-db'
+import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours, resolveGoalNode, writeEdges } from '@/lib/board/edges-db'
 import { liveBuiltBy } from '@/lib/board/edges'
 import { chargeDryRun, chargeOfNode, lookRecordDryRun } from '@/lib/board/charge-db'
 import { agentOfSource, buildAward } from '@/lib/board/award'
@@ -70,8 +72,8 @@ import { checkVisible, listOpen, readAnswers } from '@/lib/board/mcp-reads'
 import { lookUrl } from '@/lib/board/look-app/link'
 import { carryForwardNote, impliedPredecessors, inheritRecordLinks, lookStrand, normaliseSupersedes, recordsServed, type Predecessor } from '@/lib/board/look-lineage'
 import { closeRead, closeSay } from '@/lib/close/chat'
-import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, dealDeck, decisionQueue, readLookResource, showLook, type AppResult } from '@/lib/board/look-app/look'
-import { PLAY_CARD_URI, playCardView } from '@/lib/cultivation/chat/card'
+import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, dealDeck, decisionQueue, readLookResource, showLook, type AppResult }
+  from '@/lib/board/look-app/look'
 import {
   isKitText, isText, kitPathError, listKitFiles, listLiveFiles, livePathError, liveUrl, putKitFile, putLiveFile, readKitFile, readLiveFile,
   removeKitFile, removeLiveFile, revertKitFile, revertLiveFile, type KitPutResult, type PutResult,
@@ -203,14 +205,6 @@ export const runtime = 'nodejs'
  * The tools' first names had a dot (pipeline.status). The Anthropic API accepts only ^[a-zA-Z0-9_-]{1,128}$ for a
  * tool name, so a client that forwards the list (Wizardgenie) got a 400. The dotted names still work on tools/call.
  */
-/** The play card's note for the tool list; the card resource is the same one play_read and play_say answer with. */
-const PLAY_CARD_LIST_NOTE = ' In a client that draws MCP Apps, a card draws beside the chat; every answer also carries a durable '
-  + '/board/play/<game> link for a client that prints no card.'
-const withPlayCardMeta = <T extends { name: string; description?: string; _meta?: Record<string, unknown> }>(tool: T): T =>
-  tool.name === 'play_read' || tool.name === 'play_say'
-    ? { ...tool, description: `${tool.description ?? ''}${PLAY_CARD_LIST_NOTE}`, _meta: { ...tool._meta, ui: { resourceUri: PLAY_CARD_URI }, 'ui/resourceUri': PLAY_CARD_URI } }
-    : tool
-
 const LEGACY_TOOL_NAMES: Record<string, string> = {
   'pipeline.status': 'pipeline_status',
   'pipeline.next': 'pipeline_next',
@@ -293,7 +287,16 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     if (typeof args.id !== 'string' || !args.id.trim()) return bad('bar_alignment needs id')
     const id = args.id.trim()
     const got = await readAlignment(id, storeLookup(db as never), async node => (await neighbours(node, { direction: 'out', limit: 100 }).catch(() => [])).map(l => ({ node: l.node, kind: l.kind })))
-    return got ? ok({ board: 'council', ...got }) : bad(`No record ${id}`)
+    if (!got) return bad(`No record ${id}`)
+    // The native campaign behind the record: the record itself when it is one, else the campaign it declares.
+    const campaign = got.campaign ?? (got.isCampaign ? id : null)
+    if (!campaign) return ok({ board: 'council', ...got })
+    try {
+      const { readNativeCampaign } = await import('@/lib/campaign/native-campaign')
+      const council = !isMember(who) && scopeOf(who) === SCOPE
+      const playerId = who.via === 'oauth' ? who.playerId : process.env.COUNCIL_MENU_PLAYER_ID
+      return ok({ board: 'council', ...got, native: await readNativeCampaign(db, campaign, { council, playerId }) })
+    } catch (e) { return ok({ board: 'council', ...got, native: { status: 'unavailable', error: errText(e) } }) }
   }
   if (name === 'graph_subgraph') {
     const { subgraph, exportGraph } = await import('@/lib/graph/subgraph')
@@ -311,8 +314,18 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     const dir = args.direction === 'out' || args.direction === 'in' ? args.direction : 'both'
     const links = await neighbours(args.node, { direction: dir, kind: typeof args.kind === 'string' ? args.kind : undefined,
       limit: typeof args.limit === 'number' ? args.limit : undefined })
-    const charge = await chargeOfNode(args.node)
-    return ok({ board: 'council', node: args.node, links, ...(charge ? { charge } : {}) })
+    const [charge, found] = await Promise.all([chargeOfNode(args.node), resolveGoalNode(args.node.trim())])
+    // Only the council's own goals are named here; another player's goal keeps its title to itself.
+    const { playerId: owner, ...goalFacts } = found ?? { playerId: null }
+    const goal = owner && owner === process.env.COUNCIL_MENU_PLAYER_ID ? goalFacts : null
+    // A pull request node also answers what GitHub says of it now.
+    const node = args.node.trim()
+    const [pull] = node.startsWith('pr:') ? await (await import('@/lib/board/pr-state')).readPulls([node]) : []
+    return ok({ board: 'council', node: args.node, ...(goal ? { goal } : {}), links, ...(charge ? { charge } : {}), ...(pull ? { pull } : {}) })
+  }
+  if (name === 'oracle_route') {
+    const r = await oracleRoute(args, hexagramPool(db as unknown as PoolDb))
+    return r.status === 'refused' ? bad(JSON.stringify(r)) : ok(r)
   }
   if (name === 'frontier') {
     try {
@@ -320,11 +333,17 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       return ok({ board: 'council', ...(await goalFrontier(args.goal, typeof args.limit === 'number' ? args.limit : 15)) })
     } catch (e) { return bad(errText(e)) }
   }
+  if (name === 'graph_doctor') {
+    try {
+      const { diagnose } = await import('@/lib/board/doctor')
+      return ok({ board: 'council', ...(await diagnose(db, { fix: args.fix === true, days: typeof args.days === 'number' ? args.days : undefined })) })
+    } catch (e) { return bad(errText(e)) }
+  }
   if (name === 'graph_backfill') {
     try {
       return ok({ board: 'council', ...(await backfillEdges(db, { after: typeof args.after === 'string' ? args.after : undefined,
         take: typeof args.take === 'number' ? args.take : undefined,
-        pass: args.pass === 'tickets' || args.pass === 'live' ? args.pass : 'docs' })) })
+        pass: args.pass === 'tickets' || args.pass === 'live' || args.pass === 'depends' ? args.pass : 'docs' })) })
     } catch (e) { return bad(errText(e)) }
   }
   if (name === 'look_record_dry_run') {
@@ -391,24 +410,15 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     const { GAME_ID } = await import('@/lib/cultivation/chat/play')
     if (!GAME_ID.test(game)) return bad('game needs a name of lowercase letters, digits and dashes, up to 48, e.g. `dinner`')
     const play = await import('@/lib/cultivation/chat/store')
-    const card = (a: Parameters<typeof playCardView>[0]): ToolResult => {
-      const view = playCardView(a)
-      return {
-        content: [text(a), { type: 'text', text: `Open this card on the board: ${view.link}` }],
-        isError: !!a.refused,
-        structuredContent: view as unknown as Record<string, unknown>,
-        _meta: { ui: { resourceUri: PLAY_CARD_URI } },
-      }
-    }
     if (name === 'play_read') {
       const a = await play.playReadFor(who.playerId, game, typeof args.text === 'string' ? args.text : undefined)
-      return 'error' in a ? bad(a.error) : card(a)
+      return 'error' in a ? bad(a.error) : ok(a)
     }
     if (typeof args.say !== 'string') return bad('play_say needs say: the number of a move play_read offered')
     if (typeof args.digest !== 'string') return bad('play_say needs digest: the state the player saw, from play_read')
     const a = await play.playSayFor(who.playerId, game, args.say, args.digest.trim(), authorStamp(who, byOf(args)))
     if ('error' in a) return bad(a.error)
-    return card(a)
+    return { content: [text(a)], isError: !!a.refused }
   }
   if (name === 'pipeline_status') return pipelineStatusTool(args)
   if (name === 'pipeline_next') return pipelineNextTool(args)
@@ -458,7 +468,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'put_content') return putContentTool(args)
   if (name === 'post_ticket') return postTicketTool(args, who)
   if (name === 'post_feedback') return postFeedbackTool(args, who)
-  if (name === 'lane_availability' || name.startsWith('chatgpt_') || name.startsWith('claude_team_')) return chatgptTool(name, args, who)
+  if (name === 'lane_availability' || name.startsWith('chatgpt_') || name.startsWith('claude_team_') || name.startsWith('gemini_')) return chatgptTool(name, args, who)
   if (name === 'read_live_file') return readLiveFileTool(args)
   if (name === 'resolve_reference') return resolveReferenceTool(args)
   if (name === 'list_live_files') {
@@ -487,18 +497,18 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
         player: who.playerId, client: who.clientId, scope: who.scope, access: who.access,
         ...(who.memberRole ? { councilRole: who.memberRole } : {}),
       } : {}),
-      // The client's hash is what CHATGPT_LANE_CLIENT_SHA256 / CLAUDE_TEAM_LANE_CLIENT_SHA256 hold, so a session can read the
+      // The client's hash is what CHATGPT_LANE_CLIENT_SHA256 / CLAUDE_TEAM_LANE_CLIENT_SHA256 / GEMINI_LANE_CLIENT_SHA256 hold, so a session can read the
       // values that would allowlist it. The client id itself is shown above only to the caller that holds it.
       ...(who.via === 'oauth' ? { clientSha256: (await import('@/lib/work/chatgpt-lane')).clientSha256(who.clientId) } : {}),
       // Lane authority is the allowlist, not the client's own name: an OAuth connector that is on no lane's list reads null.
       workLane: await (async () => {
         if (isMember(who)) return null
         const L = await import('@/lib/work/chatgpt-lane')
-        const grant = (['chatgpt', 'claude-team'] as const).map((l) => L.laneGrant(l, who)).find(Boolean)
+        const grant = L.workLaneGrant(who)
         return grant ? { lane: grant.lane, capabilities: L.CHATGPT_CAPABILITIES } : null
       })(),
       deployment: process.env.VERCEL_DEPLOYMENT_ID ?? null,
-      tools: [...TOOLS.filter((t) => toolAllowedForWho(who, t.name)), ...(extensionAllowed(who) && executionGrant(who) ? BOX_TOOLS : []), ...(extensionAllowed(who) && kaggleGrant(who) ? KAGGLE_TOOLS : [])].map((t) => t.name),
+      tools: toolsFor(who).map((t) => t.name),
       protocols: [...MODERN_VERSIONS, ...PROTOCOL_VERSIONS],
       skills: [...SERVED],
     })
@@ -511,12 +521,12 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
  * results: structuredContent and _meta for the card, or a 2026-07-28 input_required result for an elicitation.
  * The request state is signed with the council key, which refused() has already checked is set.
  */
-async function lookTool(name: string, args: Record<string, unknown>, params: Record<string, unknown>): Promise<AppResult | null> {
+async function lookTool(name: string, args: Record<string, unknown>, params: Record<string, unknown>, who: Principal): Promise<AppResult | null> {
   const secret = process.env.COUNCIL_MENU_TOKEN ?? ''
-  if (name === 'show_look') return showLook(args)
-  if (name === 'answer_look') return answerLook(args)
+  if (name === 'show_look') return showLook(args, who, secret)
+  if (name === 'answer_look') return answerLook(args, who, secret)
   if (name === 'decision_queue') return decisionQueue(args)
-  if (name === 'deal_deck') return dealDeck(args)
+  if (name === 'deal_deck') return dealDeck(args, who, secret)
   if (name === 'ask_look') return askLook(args, params, secret)
   if (name === 'remove_live_file') return confirmRemove(args, params, secret)
   return null
@@ -623,7 +633,7 @@ async function postRpc(req: NextRequest) {
     case 'ping': // removed in 2026-07-28; kept for older clients
       return rpcResult(id, {})
     case 'tools/list':
-      return rpcResult(id, { tools: [...withMoveBarTools(TOOLS).filter((t) => toolAllowedForWho(who, t.name)).map(withPlayCardMeta), ...(extensionAllowed(who) && executionGrant(who) ? BOX_TOOLS : []), ...(extensionAllowed(who) && kaggleGrant(who) ? KAGGLE_TOOLS : [])], cacheScope: 'private', ttlMs: 0 })
+      return rpcResult(id, { tools: toolsFor(who), cacheScope: 'private', ttlMs: 0 })
     case 'tools/call': {
       const rawName = params.name
       const name = typeof rawName === 'string' ? rawName : ''
@@ -646,15 +656,10 @@ async function postRpc(req: NextRequest) {
         return rpcError(id, -32003, 'Private references and owner-only files are not available to invited members.', 403)
       const gate = await workLoopGate({ name: resolvedName, args, db, actor: who.via === 'lane-token' ? `lane:${who.lane}` : who.via })
       if (gate) return rpcResult(id, { content: gate.content, isError: gate.isError })
-      const look = await lookTool(name, args, params)
+      const look = await lookTool(name, args, params, who)
       if (look) return rpcResult(id, look)
       const result = await callTool(name, args, who)
-      return rpcResult(id, {
-        content: result.content,
-        isError: result.isError,
-        ...(result.structuredContent ? { structuredContent: result.structuredContent } : {}),
-        ...(result._meta ? { _meta: result._meta } : {}),
-      })
+      return rpcResult(id, { content: result.content, isError: result.isError })
     }
     default:
       return rpcError(id, -32601, `Method not found: ${method || '(none)'}`, modern ? 404 : 200)

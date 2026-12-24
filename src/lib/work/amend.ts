@@ -99,7 +99,8 @@ export async function amendTicket(db: Db, id: string, amendment: unknown, by: st
   }
   const back = await db.workTicket.findUnique({ where: { id } })
   if (!back) return no(404, 'No such ticket')
-  if (wrote) await writeTicketEdges(db, back)
+  // A goal sent again unchanged still rewrites the edges, which retires a stale `serves` link left from before.
+  if (wrote || v.set.goal !== undefined) await writeTicketEdges(db, back)
   const contract = contractOf(back.basis, back.brief)
   const amendments = ((back.basis as Record<string, unknown> | null)?.amendments ?? []) as AmendmentEntry[]
   return { ok: true as const, changed: wrote, fields: keys, ticket: back, contract, lacks: contractGaps(contract), line: contractLine(contract), amendments }

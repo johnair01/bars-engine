@@ -6,7 +6,7 @@ import { FOUNDRY_TOOLS } from '@/lib/mcp/foundry-tools'
 import { FOUNDRY_FILE_TOOLS } from '@/lib/mcp/foundry-file-tools'
 import { ASSET_FOUNDRY_TOOLS } from '@/lib/mcp/asset-foundry-tools'
 import { LEDGER_MCP_TOOLS } from '@/lib/mcp/ledger-tools'
-import { LOOP_TOOLS } from '@/lib/mcp/loop-tools'
+import { LOOP_READ_TOOLS, LOOP_TOOLS } from '@/lib/mcp/loop-tools'
 import { CUSTOM_BAR_MCP_TOOLS } from '@/lib/mcp/custom-bars'
 import { BAR_QUERY_TOOLS } from '@/lib/mcp/bar-query'
 
@@ -373,8 +373,9 @@ export const TOOLS = [
       + 'options (`choice`, its `v`), a steer note in his words, or both. It is stored as his board answer with '
       + '`via: chat:<client>`, and starts the same work a tap on the board starts (the ticket, the look group\'s carry, the '
       + 'pickup wake). Call it only with what he said in this conversation, after showing him the question and its '
-      + 'options; never to answer on his behalf, from a recommendation, or from an earlier chat. Only his own sign-in '
-      + 'saves: an agent token or another player is refused. It refuses an option the row does not list, a row he already '
+      + 'options; never to answer on his behalf, from a recommendation, or from an earlier chat. A save needs '
+      + '`artifactShown: true` (you drew the row with show_look first) and `quotedAuthority` (his exact words). Only his '
+      + 'own sign-in saves: an agent token or another player is refused. It refuses an option the row does not list, a row he already '
       + 'answered and a settled row. `dry: true` checks and writes nothing.',
     inputSchema: {
       type: 'object',
@@ -382,6 +383,9 @@ export const TOOLS = [
         id: { type: 'string', description: 'The question row id, e.g. `pydantic-byte-checks-where-1`.' },
         choice: { type: 'string', description: 'The option he picked, by its `v` (e.g. `A`).' },
         steer: { type: 'string', maxLength: 2000, description: 'His note, in his words. Optional beside a choice.' },
+        artifactShown: { type: 'boolean', description: 'true only after show_look drew this row for him in this chat. Needed to save.' },
+        quotedAuthority: { type: 'string', maxLength: 2000, description: 'His exact words authorizing this answer. Needed to save.' },
+        via: { type: 'string', maxLength: 200, description: 'chat:<client>. Left out, the server names the client.' },
         dry: { type: 'boolean', description: 'true checks the answer against the row and writes nothing.' },
       },
       required: ['id'],
@@ -391,11 +395,12 @@ export const TOOLS = [
   {
     name: 'pipeline_next',
     title: 'The next gate',
-    description: 'Answer the one stage a strand moves to next: its gate and the command that runs it.',
+    description: 'Answer the one stage a strand moves to next: its gate and the command that runs it. With no strand, '
+      + 'answer the whole pipeline from council/pipeline.yaml: every stage in order with its owners, what it produces, '
+      + 'its gate, and where it goes on a pass or a fail.',
     inputSchema: {
       type: 'object',
       properties: { strand: STRAND },
-      required: ['strand'],
     },
     annotations: { readOnlyHint: true },
   },
@@ -486,14 +491,13 @@ export const TOOLS = [
   {
     name: 'steer_ticket',
     title: 'Steer a ticket to another lane',
-    description: 'The same move as the harbour page\'s lantern drag (POST /api/work/:id/steer), written to the store at '
-      + 'once: send a ready or held ticket to the lane `lane` (claude, freebuff, deepai, zo, calrunian, chatgpt, claude-team), or pass `hold` to hold it back, `breakdown` to turn a ticket into a campaign of five quests (Wake Up, Open Up, Clean Up, Grow Up, Show Up), each one tick of work, the next held until the one before is done, or `unbounce` to read why an auto-held ticket bounced and make the move that reason calls for (split, steer to the box, or breakdown; a wait, a step only he can take, or a stale ticket is reported and left held), or `split` to break a ticket that needs a picture into a concept ticket in the image lane (chatgpt) and this ticket kept as the build, held until the concept has pictures. A ticket that needs an image model is refused by every lane without one. '
-      + 'A claimed ticket is its crew\'s and is refused, and so is a lane whose lamp is out: hold the ticket or send it '
-      + 'to a lit lane.',
+    description: 'The harbour lantern drag, written at once: send a ready or held ticket to `lane`, or pass `hold`; `breakdown` (a campaign of five move quests, each held until the one before is done); `unbounce` (read why an auto-held ticket bounced and make the move that calls for); or `split` (a concept ticket in the image lane, this ticket held as the build). A ticket that needs an image model is refused by other lanes. A claimed ticket and a lane whose lamp is out are refused. A steer or unhold also answers `followup`, an offer only; nothing is claimed or dispatched.',
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' },
-        lane: { type: 'string', description: 'claude, freebuff, deepai, zo, calrunian, chatgpt, claude-team, hold, split, breakdown or unbounce. A steer to calrunian or chatgpt makes it the ticket\'s only lane; claude-team is claimed only by a session signed in to the allowlisted Claude Team identity.' } },
+        lane: { type: 'string', description: 'claude, freebuff, deepai, zo, calrunian, chatgpt, claude-team, gemini, hold, split, breakdown or unbounce. A steer to calrunian or chatgpt makes it the ticket\'s only lane; claude-team and gemini are claimed only by a session signed in to that lane\'s own allowlisted identity.' },
+        waitsOn: { type: 'array', items: { type: 'string' }, description: 'With hold: ticket:, record:, row: or goal: ids it waits on. A hold needs this or holdReason.' },
+        holdReason: { type: 'string', description: 'With hold and no blocker: owner-choice, no-worker, retry-limit or run-failed.' } },
       required: ['id', 'lane'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -570,16 +574,13 @@ export const TOOLS = [
   {
     name: 'close_ticket',
     title: 'Close a ticket whose work is done',
-    description: 'The council\'s close move (POST /api/work/:id/close), written to the store at once: shut a held, failed, '
-      + 'ready or claimed ticket whose work is already done, which a claim\'s `done` refuses. `result` is the pull request '
-      + 'link, the look row, or one line saying no code was needed; a pull request link is kept as the ticket\'s draft. '
-      + 'Use it as the last step of any work that answered a ticket, however the work was picked up. A done ticket is left alone.',
+    description: 'Shut a held, failed, ready or claimed ticket whose work is already done, which a claim\'s `done` refuses. `result` is the pull request link, the look row, or one line saying no code was needed. Use it as the last step of any work that answered a ticket.',
     inputSchema: {
       type: 'object',
-      properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' },
+      properties: { leftovers: { type: 'array', items: { type: 'object' }, description: 'What is not done: {ticket: id}, {question: row id}, or one {none: reason}.' }, id: { type: 'string', description: 'The ticket id, from list_tickets.' },
         result: { type: 'string', description: 'The pull request link, the look row, or one line saying no code was needed.' },
         pictures: { type: 'array', items: { type: 'string' }, description: 'Closing a concept-art ticket: the picture ids it produced. They are written onto the build ticket waiting on it, which is how a concept drawn outside the chatgpt lane releases its build.' } },
-      required: ['id', 'result'],
+      required: ['id', 'result', 'leftovers'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
@@ -619,18 +620,15 @@ export const TOOLS = [
   {
     name: 'post_ticket',
     title: 'Make a work ticket from a chat ruling',
-    description: 'Write one work ticket, state ready, from a ruling Wendell gave in a chat or thread instead of on a board '
-      + 'row. It is the record an answered row writes, with basis chat and his words, the source and the time kept on it. '
-      + 'It shows with the other tickets (list_tickets, the harbour) and steer_ticket moves or holds it. A ticket with no '
-      + 'ruling or no source is refused, and so is a second one with the same ruling, source and title. Give repo, files and '
-      + 'done so every lane can work it; a ticket without them stays out of the Freebuff and DeepAI lanes.',
+    description: 'Write one ready work ticket. Give `ruling`, his words from a chat or thread, or for found work `from`, the ticket whose work turned it up (it keeps that goal and repo, claude lane). A repeat of ruling, source and title is refused. Without repo, files and done it stays out of the Freebuff and DeepAI lanes.',
     inputSchema: {
       type: 'object',
       properties: {
         title: { type: 'string', description: 'What the ticket is, a few words.' },
         brief: { type: 'string', description: 'What the worker does, written as a `then` line is.' },
-        ruling: { type: 'string', description: 'His words, quoted exactly.' },
-        source: { type: 'string', description: 'Where he said it: the thread or chat and the message id.' },
+        ruling: { type: 'string', description: 'His words, quoted exactly. Leave out only for found work, with `from`.' },
+        from: { type: 'string', description: 'Found work, no ruling: the id of the ticket whose work turned this up. Needs by and done.' },
+        source: { type: 'string', description: 'With ruling: where he said it, the thread or chat and the message id.' },
         at: { type: 'string', description: 'When he said it, ISO 8601. Defaults to now.' },
         lanes: { type: 'array', items: { type: 'string' }, description: 'The lanes in order; default claude (Freebuff takes work only by a steer).' },
         by: { type: 'string', description: 'The session posting it.' },
@@ -648,7 +646,7 @@ export const TOOLS = [
         build: { type: 'string', description: 'With concept art: the Claude build that follows, written as a `then` line. The ticket becomes two: this brief is the concept ticket (image lane), and the build is held behind it until the concept finishes with pictures.' },
         gate: { type: 'string', description: 'With build: `look` (default) holds the build for his approval of the pictures (unhold lifts it); `auto` readies it the moment the pictures exist.' },
       },
-      required: ['title', 'brief', 'ruling', 'source'],
+      required: ['title', 'brief'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   },
@@ -660,7 +658,9 @@ export const TOOLS = [
       + 'its text names with no edge (text alone is not a link). New BAR records written through post_board_docs must declare '
       + '`alignment: {status:"aligned", campaign, parent?, milestone, secondary?:[{campaign, evidence}]}` or '
       + '`{status:"unaligned", reason}`; campaign, parent and evidence must be records the store holds. campaignId and parentId '
-      + 'are accepted as the campaign and parent when they agree with alignment. An existing BAR rewritten without alignment is left alone.',
+      + 'are accepted as the campaign and parent when they agree with alignment. An existing BAR rewritten without alignment is left alone. '
+      + '`native` is the campaign players join, matched by exact id or slug: resolved (with its milestones and quests), or missing, '
+      + 'with who may open it, where, and the instances open to that person. A ticket that serves a goal is not in a campaign.',
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The BAR record id.' } },
@@ -693,7 +693,7 @@ export const TOOLS = [
     name: 'graph_neighbors',
     title: 'What a node links to',
     description: 'Answer the live links of one node: what it names (out) and what names it (in). A node is typed: '
-      + '`row:<id>` (a bare id reads as a row), `ticket:<id>`, `goal:<id>`, `record:<id>`, `vibeulon:<id>`, '
+      + '`row:<id>` (a bare id reads as a row), `ticket:<id>`, `goal:<id>` (its id or stable key; both answer the same links), `record:<id>`, `vibeulon:<id>`, '
       + '`person:<player id>`, `pr:owner/repo#n`. Kinds: blocks, serves, supersedes, answers, built_by, parent, posted_in, '
       + 'cites, inherits (record to the record it inherits), minted_by (vibeulon to the BAR that minted it), bought '
       + '(vibeulon to the work it bought) and held_by (vibeulon to the person who holds it; `person:<id>` direction in '
@@ -718,8 +718,10 @@ export const TOOLS = [
     title: 'What blocks a goal',
     description: 'Answer the open work that serves one of his goals or blocks something that does, ranked by how many '
       + 'open things each one unblocks, with its title and the ticket working it. Give `goal` as a LensGoal id or stable '
-      + 'key; with no goal, answer his active goals so you can pick one. Restock and the morning goal pass read this '
-      + 'before searching.',
+      + 'key, or a campaign as `record:<id>`; with no goal, answer his active goals so you can pick one. Restock and the '
+      + 'morning goal pass read this before searching. `bottlenecks` ranks the blockers by what closing each one alone '
+      + 'makes ready (`readies`), then by all that waits on it (`reach`), counting the dependencies milestones declare in '
+      + 'their bodies; `complete: false` means the lists beside it name something the store could not say.',
     inputSchema: {
       type: 'object',
       properties: { goal: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 40 } },
@@ -727,14 +729,33 @@ export const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   {
+    name: 'oracle_route',
+    title: 'Route a stuck signal through the oracle',
+    description: 'oracle-route-01: a stuck signal plus a three-coin cast and its Retrospective-Three-Coin toss give one hexagram BAR and `nextAtomId`. `input`: targetGoalId, frontier {served, edgesStored, edgesDeclared}, openDecisionIds, activeStuckSignal {gmFace, quadrant, trigger}, deltaNote. `cast`: {hexagramId, seed?, changingLines?, relatingHexagramId?}. `rtcm`: {seed, coins, heads, verdict, confirmed}; under 2 heads it routes nothing. Writes nothing.',
+    inputSchema: {
+      type: 'object',
+      properties: { input: { type: 'object' }, cast: { type: 'object' }, rtcm: { type: 'object' }, targetTicketId: { type: 'string' } },
+      required: ['input', 'cast', 'rtcm'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'graph_doctor',
+    title: 'Find and repair faults in how work is linked',
+    description: 'Find linking faults: a close with no leftovers, a hold with no linked or a finished blocker, a ready ticket still blocked, a blocker with no ticket. `fix: true` stores missing links and files missing tickets; it never lifts a hold or closes anything. `days` of done work read (default 7).',
+    inputSchema: { type: 'object', properties: { fix: { type: 'boolean' }, days: { type: 'integer', minimum: 1, maximum: 90 } } },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
     name: 'graph_backfill',
     title: 'Write the links the store already implies',
     description: 'Write the links the store already implies, one pass per call so each fits the 60 s limit. `pass` is '
-      + '"docs" (rows and records, the default), "tickets" or "live" (live games built by a record). Run each pass with no '
+      + '"docs" (rows and records, the default), "tickets", "live" (live games built by a record) or "depends" (the blocks '
+      + 'links record bodies declare; run it after "docs"). Run each pass with no '
       + '`after`, then again with the `next` it answers as `after`, until next is null; then run the next pass. `take` sizes '
       + 'a page (docs 300, tickets and live 500 by default). A second run adds nothing.',
     inputSchema: { type: 'object', properties: {
-      pass: { type: 'string', enum: ['docs', 'tickets', 'live'] }, after: { type: 'string' }, take: { type: 'integer', minimum: 1, maximum: 1000 } } },
+      pass: { type: 'string', enum: ['docs', 'tickets', 'live', 'depends'] }, after: { type: 'string' }, take: { type: 'integer', minimum: 1, maximum: 1000 } } },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
@@ -752,9 +773,13 @@ export const TOOLS = [
     description: 'One call for a charge felt about a piece of work. Give the work (`record:<id>`, `ticket:<id>`, '
       + '`row:<id>`, `quest:<id>`, or a bare record id), the before and after readings (dissatisfaction and/or '
       + 'satisfaction as [before, after]) and the vector (full, or `channel`, or `from` and `to`: fear, anger, sadness, joy, '
-      + 'neutrality). It answers a new BAR record that cites the work and holds the reported charge, and, when the shift '
+      + 'neutrality). When the player gave the change in one number ("+3 poignance"), give `delta`, `emotion` and `event` '
+      + 'instead, and leave the readings out: never make up a before or an after. Readings the player did give may ride along, '
+      + 'and are refused when they disagree with the delta. One event and one feeling settle once: a repeat writes nothing, '
+      + 'and a different amount is refused until the player says which stands. It answers a new BAR record that cites the work and holds the reported charge, and, when the shift '
       + 'mints under the standing rule (a real player\'s dissatisfaction dropping by more than 2, or satisfaction rising), '
-      + 'one unvested vibeulon. The agent that did the work holds it (Wendell, 2026-12-16), linked `held_by` '
+      + 'one unvested vibeulon for each whole point satisfaction rose, so +3 gives three (Wendell, 2026-12-22); a drop in '
+      + 'dissatisfaction alone gives one. The agent that did the work holds them (Wendell, 2026-12-16), linked `held_by` '
       + '`person:agent:<name>`: give `agent`, or it is read from the ticket\'s lane or the stamp on the record\'s first '
       + 'save. When no agent did the work, the player who felt the shift holds it (`person:<player id>`). The work itself is never '
       + 'rewritten. Dry by default. A live write (`dry: false`) is the board owner\'s own: it lands only when his own '
@@ -766,6 +791,9 @@ export const TOOLS = [
         target: { type: 'string', description: 'The work the shift is about, e.g. `record:aesthetic-bar-ontology-001` or `ticket:cmx...`.' },
         dissatisfaction: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: '[before, after].' },
         satisfaction: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: '[before, after].' },
+        delta: { type: 'number', description: 'The change exactly as the player gave it, e.g. 3. Needs emotion and event.' },
+        emotion: { type: 'string', description: 'The feeling the delta is of, e.g. Triumph, Poignance, Despair.' },
+        event: { type: 'string', description: 'The moment the charge was given in, as a node like target, e.g. `record:settlement-recognizes-transformation-001`.' },
         vector: { type: 'string', description: 'e.g. `fear:dissatisfied->joy:satisfied`. Or give channel, or from and to.' },
         channel: { type: 'string', enum: ['fear', 'anger', 'sadness', 'joy', 'neutrality'] },
         from: { type: 'string', enum: ['fear', 'anger', 'sadness', 'joy', 'neutrality'] },
@@ -1340,7 +1368,7 @@ export const TOOLS = [
   {
     name: 'lane_availability',
     title: 'Read lane availability and capacity',
-    description: 'Every lane with its lamp, deck, live claims and capacity, saying which lanes are interactive sessions and which are unattended workers. The chatgpt and claude-team lanes report pull-only and their own-identity requirement; a closed session is never counted as a running worker. Read only.',
+    description: 'Every lane with its lamp, deck, live claims and capacity, saying which lanes are interactive sessions and which are unattended workers. The chatgpt, claude-team and gemini lanes report pull-only and their own-identity requirement; a closed session is never counted as a running worker. Read only.',
     inputSchema: { type: 'object', properties: {} },
     annotations: { readOnlyHint: true },
   },
@@ -1352,6 +1380,7 @@ export const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   ...LOOP_TOOLS,
+  ...LOOP_READ_TOOLS,
   ...LOOK_TOOLS,
   ...SPRITE_TOOLS,
   ...FOUNDRY_TOOLS,

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import {
   CHATGPT_CAPABILITIES, chatgptLaneGrant, claimChatgptWork, checkpointChatgptWork, completeChatgptWork,
   clientSha256, contextDigest, evidenceGaps, inheritChatgptContext, laneAvailability, laneGrant, laneOfTool, laneSession,
-  releaseChatgptWork, renewChatgptWork, type LaneWho,
+  releaseChatgptWork, renewChatgptWork, type LaneWho, GEMINI_ENROLLED_CLIENT_SHA256, workLaneGrant,
 } from '../chatgpt-lane'
 import { DEFAULT_LANES, LANES, laneTokenName, lanePullRefusal, parseExplicitLanes, routeLane } from '../lanes'
 
@@ -374,5 +374,109 @@ describe('The claude-team lane (Claude Team account, 2026-12-15)', () => {
     expect(routeLane(['claude-team', 'claude'], lit, {}, 20, 'build', true)).toMatchObject({ lane: 'claude-team', reason: 'order' })
     expect(routeLane(['claude-team', 'claude'], new Set(['claude']), {}, 20, 'build', true)).toMatchObject({ lane: 'claude' })
     expect(parseExplicitLanes(['claude-team'])).toMatchObject({ ok: true, lanes: ['claude-team'], explicit: true })
+  })
+})
+
+describe('The gemini lane (Gemini Council Board chat, 2026-12-20)', () => {
+  // The enrolled Google client's id is not ours to hold, so the enrolled-client checks pass its hash as whoami read it.
+  const GOOGLE: LaneWho = { via: 'oauth', playerId: 'test-admin', clientId: 'google-oauth-client', scope: 'council' }
+  const GEM = GEMINI_ENROLLED_CLIENT_SHA256
+  // A Gemini session the tests can sign in with: its own client, allowlisted through the settings.
+  const GEM_CLIENT = 'gemini-fixture-client'
+  const GEMINI: LaneWho = { via: 'oauth', playerId: 'test-admin', clientId: GEM_CLIENT, scope: 'council' }
+  const GEM_ENV = { ...ENV, GEMINI_LANE_CLIENT_SHA256: clientSha256(GEM_CLIENT) }
+  const gemTicket = (over: Row = {}) => ticket({ lane: 'gemini', lanes: ['gemini'], ...over })
+
+  it('resolves the enrolled Google client to the gemini lane, with no settings at all', () => {
+    expect(GEM).toBe('eb0084f2f5fe6f4df28dd284605c930377377b62f038663f67e00c962a06b069')
+    expect(laneGrant('gemini', GOOGLE, {}, GEM)).toMatchObject({ lane: 'gemini', claimant: 'gemini:test-admin', clientHash: GEM })
+    expect(workLaneGrant(GOOGLE, {}, GEM)?.lane).toBe('gemini')
+    expect(workLaneGrant(GOOGLE, ENV, GEM)?.lane).toBe('gemini')
+  })
+
+  it('admits the enrolled client only as its own player, with a council grant, and in no other lane', () => {
+    expect(laneGrant('gemini', { ...GOOGLE, playerId: 'someone-else' }, {}, GEM)).toBeNull()
+    expect(laneGrant('gemini', { ...GOOGLE, scope: 'council:read' }, {}, GEM)).toBeNull()
+    expect(laneGrant('gemini', { via: 'council-token' }, {}, GEM)).toBeNull()
+    expect(laneGrant('gemini', GOOGLE, {})).toBeNull()
+    expect(laneGrant('gemini', GOOGLE, { GEMINI_LANE_PLAYER_ID: 'someone-else' }, GEM)).toBeNull()
+    expect(laneGrant('gemini', GOOGLE, { GEMINI_LANE_CLIENT_SHA256: 'nothex' }, GEM)).toBeNull()
+    expect(laneGrant('chatgpt', GOOGLE, ENV, GEM)).toBeNull()
+    expect(laneGrant('claude-team', GOOGLE, { CLAUDE_TEAM_LANE_PLAYER_ID: 'test-admin', CLAUDE_TEAM_LANE_CLIENT_SHA256: clientSha256('x') }, GEM)).toBeNull()
+    // The ChatGPT client resolves to chatgpt, never to gemini.
+    expect(workLaneGrant(WHO, ENV)?.lane).toBe('chatgpt')
+    expect(laneGrant('gemini', WHO, ENV)).toBeNull()
+  })
+
+  it('claims, checkpoints, renews, releases and completes in its own lane with a receipt that names it', async () => {
+    const { db, tickets } = fakeDb([gemTicket(), gemTicket({ id: 't2', createdAt: new Date('2026-12-11T19:30:00Z') })])
+    const c = claimOf(await claimChatgptWork(db, { lane: 'gemini', who: GEMINI, ticketId: 't1', now: NOW, env: GEM_ENV })).claim
+    expect(c.claimant).toBe('gemini:test-admin')
+    expect(tickets[0]).toMatchObject({ state: 'claimed', claimedBy: 'gemini:test-admin' })
+    const fence = { lane: 'gemini' as const, who: GEMINI, ticketId: 't1', claimId: c.claimId, fencingToken: c.fencingToken, now: NOW, env: GEM_ENV }
+    expect(await checkpointChatgptWork(db, { ...fence, summary: 'first step', revision: 'abc1234' })).toMatchObject({ ok: true })
+    expect(await renewChatgptWork(db, fence)).toMatchObject({ ok: true })
+    expect(contextOf(await inheritChatgptContext(db, { lane: 'gemini', who: GEMINI, ticketId: 't1', env: GEM_ENV })).checkpoints)
+      .toHaveLength(1)
+    expect(await releaseChatgptWork(db, { ...fence, reason: 'handing back' })).toMatchObject({ ok: true })
+    expect(tickets[0].state).toBe('ready')
+    const again = claimOf(await claimChatgptWork(db, { lane: 'gemini', who: GEMINI, ticketId: 't2', now: NOW, env: GEM_ENV })).claim
+    const fence2 = { ...fence, ticketId: 't2', claimId: again.claimId, fencingToken: again.fencingToken }
+    const done = await completeChatgptWork(db, { ...fence2, evidence: { revision: 'b0f820d', summary: 'built',
+      commands: [{ command: 'npx vitest run', exit: 0 }] } })
+    expect(done).toMatchObject({ ok: true, receipt: { lane: 'gemini', principal: 'test-admin', claimant: 'gemini:test-admin' } })
+    expect(tickets[1].state).toBe('done')
+  })
+
+  it('refuses cross-lane claims both ways and shares no claim state', async () => {
+    const team = { CLAUDE_TEAM_LANE_PLAYER_ID: 'test-admin', CLAUDE_TEAM_LANE_CLIENT_SHA256: clientSha256('team-client') }
+    const TEAM: LaneWho = { ...GEMINI, clientId: 'team-client' }
+    const env = { ...GEM_ENV, ...team }
+    const { db, tickets } = fakeDb([ticket(), ticket({ id: 't2', lane: 'claude-team', lanes: ['claude-team'] }), gemTicket({ id: 't3' })])
+    // Gemini cannot take a chatgpt or claude-team ticket.
+    expect(await claimChatgptWork(db, { lane: 'gemini', who: GEMINI, ticketId: 't1', now: NOW, env })).toMatchObject({ ok: false, reason: 'not-gemini-lane' })
+    expect(await claimChatgptWork(db, { lane: 'gemini', who: GEMINI, ticketId: 't2', now: NOW, env })).toMatchObject({ ok: false, reason: 'not-gemini-lane' })
+    // The ChatGPT and Claude Team grants cannot work the gemini lane.
+    expect(await claimChatgptWork(db, { lane: 'gemini', who: WHO, ticketId: 't3', now: NOW, env })).toMatchObject({ ok: false, reason: 'unauthorized-lane-identity' })
+    expect(await claimChatgptWork(db, { lane: 'gemini', who: TEAM, ticketId: 't3', now: NOW, env })).toMatchObject({ ok: false, reason: 'unauthorized-lane-identity' })
+    // Nor can a Gemini grant be used in their lanes.
+    expect(await claimChatgptWork(db, { lane: 'chatgpt', who: GEMINI, ticketId: 't1', now: NOW, env })).toMatchObject({ ok: false, reason: 'unauthorized-lane-identity' })
+    expect(await claimChatgptWork(db, { lane: 'claude-team', who: GEMINI, ticketId: 't2', now: NOW, env })).toMatchObject({ ok: false, reason: 'unauthorized-lane-identity' })
+    expect(tickets.map(t => t.state)).toEqual(['ready', 'ready', 'ready'])
+    // A chatgpt claim's fence does not move a gemini ticket, and a gemini fence does not move a chatgpt ticket.
+    const cg = claimOf(await claimChatgptWork(db, { who: WHO, ticketId: 't1', now: NOW, env })).claim
+    const gm = claimOf(await claimChatgptWork(db, { lane: 'gemini', who: GEMINI, ticketId: 't3', now: NOW, env })).claim
+    expect(await renewChatgptWork(db, { lane: 'gemini', who: GEMINI, ticketId: 't1', claimId: cg.claimId, fencingToken: cg.fencingToken, now: NOW, env }))
+      .toMatchObject({ ok: false, reason: 'not-gemini-lane' })
+    expect(await releaseChatgptWork(db, { who: WHO, ticketId: 't3', claimId: gm.claimId, fencingToken: gm.fencingToken, now: NOW, env }))
+      .toMatchObject({ ok: false, reason: 'not-chatgpt-lane' })
+    expect(tickets[0]).toMatchObject({ state: 'claimed', claimedBy: 'chatgpt:test-admin' })
+    expect(tickets[2]).toMatchObject({ state: 'claimed', claimedBy: 'gemini:test-admin' })
+    expect(tickets[1].state).toBe('ready')
+  })
+
+  it('is read as interactive and pull-only, needs its own identity, and names its claim tool', async () => {
+    const { db } = fakeDb([], [{ lane: 'gemini', dry: false, dryUntil: null, updatedAt: NOW }])
+    const by = Object.fromEntries((await laneAvailability(db, NOW)).lanes.map(l => [l.lane, l]))
+    expect(by.gemini).toMatchObject({ kind: 'interactive', requiresOwnIdentity: true, lit: true })
+    expect(by.gemini.note).toContain('gemini_claim')
+    expect(by.gemini.note).toContain('pull-only')
+    expect(by.chatgpt).toMatchObject({ kind: 'interactive', requiresOwnIdentity: true })
+    expect(by['claude-team']).toMatchObject({ kind: 'interactive', requiresOwnIdentity: true })
+    expect(laneOfTool('gemini_claim')).toBe('gemini')
+    expect(laneOfTool('claude_team_claim')).toBe('claude-team')
+  })
+
+  it('is never pulled by a token, never routed by overflow, and taken when named', () => {
+    expect(LANES).toContain('gemini')
+    expect(DEFAULT_LANES).not.toContain('gemini')
+    expect(lanePullRefusal('gemini', 'council')).toContain('gemini_claim')
+    expect(lanePullRefusal('gemini', 'lane')).toContain('gemini_claim')
+    const lit = new Set(LANES)
+    expect(routeLane(['claude'], lit, { claude: 99, freebuff: 99, deepai: 99, calrunian: 0, chatgpt: 0, 'claude-team': 0, gemini: 0 })?.lane)
+      .not.toBe('gemini')
+    expect(routeLane(['gemini', 'claude'], lit, {})?.lane).toBe('claude')
+    expect(routeLane(['gemini'], lit, {}, 20, 'build', true)).toMatchObject({ lane: 'gemini', reason: 'order' })
+    expect(parseExplicitLanes(['gemini'])).toMatchObject({ ok: true, lanes: ['gemini'], explicit: true })
   })
 })

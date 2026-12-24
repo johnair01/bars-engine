@@ -38,7 +38,7 @@ export const TOOL_TABLE: Readonly<Record<string, ToolCategory>> = {
   // Read tools: open.
   asset_brief: 'read', asset_verify: 'read', bar_alignment: 'read', bar_charge_dry_run: 'read',
   book_manifest: 'read', book_quests: 'read', book_read: 'read', canon_lookup: 'read', capability_view: 'read',
-  chatgpt_context: 'read', check_visible: 'read', claude_team_context: 'read', compose_sprite: 'read',
+  chatgpt_context: 'read', check_visible: 'read', claude_team_context: 'read', compose_sprite: 'read', gemini_context: 'read',
   extract_aesthetic_bar: 'read', faces_lens: 'read', find_records: 'read', foundry_file_read: 'read',
   frontier: 'read', get_bar: 'read', get_bar_cultivation_contract: 'read', get_cultivation_fixture: 'read',
   graph_neighbors: 'read', graph_subgraph: 'read', greybox_audit: 'read', greybox_insert: 'read',
@@ -52,10 +52,16 @@ export const TOOL_TABLE: Readonly<Record<string, ToolCategory>> = {
   read_picture: 'read', read_research_model: 'read', read_rows: 'read', read_sprite_part: 'read',
   read_ticket: 'read', resolve_asset: 'read', resolve_reference: 'read', search_bars: 'read',
   search_research: 'read', shaman_intake: 'read', show_look: 'read', deal_deck: 'read', ticket_check: 'read', whoami: 'read',
-  worker_health: 'read',
+  worker_health: 'read', decision_queue: 'read',
 
   // Loop control tools: open.
   work_advance: 'loop-control', work_begin: 'loop-control', work_finish: 'loop-control', work_release: 'loop-control',
+
+  // NPG-15: reads the ticket's move ledger; writes nothing.
+  next_move: 'read', loop_status: 'read', loop_velocity: 'read',
+
+  // oracle-route-01: reads the hexagram BAR pool; writes nothing.
+  oracle_route: 'read',
 
   // Board management tools: open.
   amend_ticket: 'board-management', answer_look: 'board-management', answer_row: 'board-management',
@@ -64,12 +70,14 @@ export const TOOL_TABLE: Readonly<Record<string, ToolCategory>> = {
   chatgpt_renew: 'board-management', claude_context: 'board-management', claude_team_checkpoint: 'board-management',
   claude_team_claim: 'board-management', claude_team_complete: 'board-management', claude_team_release: 'board-management',
   claude_team_renew: 'board-management', close_read: 'board-management', close_say: 'board-management',
+  gemini_checkpoint: 'board-management', gemini_claim: 'board-management', gemini_complete: 'board-management',
+  gemini_release: 'board-management', gemini_renew: 'board-management',
   create_custom_bar: 'board-management', farm_world_change: 'board-management', farm_world_read: 'board-management',
   foundry_file_export_drive: 'board-management', foundry_file_finalize: 'board-management',
-  foundry_file_put_chunk: 'board-management', foundry_file_verify: 'board-management', graph_backfill: 'board-management',
+  foundry_file_put_chunk: 'board-management', foundry_file_verify: 'board-management', graph_backfill: 'board-management', graph_doctor: 'board-management',
   import_custom_bar: 'board-management', instantiate_environment: 'board-management', ledger_edit: 'board-management',
   ledger_publish: 'board-management', log_move: 'board-management', play_say: 'board-management',
-  post_ticket: 'board-management', propose_bar_cross_link: 'board-management', publish_research_image: 'board-management',
+  post_feedback: 'board-management', post_ticket: 'board-management', propose_bar_cross_link: 'board-management', publish_research_image: 'board-management',
   put_picture: 'board-management', register_asset: 'board-management', register_existing_bible_reference: 'board-management',
   remove_kit_file: 'board-management', remove_live_file: 'board-management', revert_kit_file: 'board-management',
   revert_live_file: 'board-management', steer_ticket: 'board-management',
@@ -83,7 +91,7 @@ export const TOOL_TABLE: Readonly<Record<string, ToolCategory>> = {
   box_exec: 'board-management', box_gpu_capabilities: 'read', box_gpu_put_input: 'board-management',
   box_gpu_quote: 'board-management', box_gpu_submit: 'board-management', box_gpu_status: 'board-management',
   box_gpu_cancel: 'board-management', kaggle_list_tools: 'read', kaggle_call_tool: 'board-management',
-  kaggle_profile: 'board-management',
+  kaggle_profile: 'board-management', kaggle_receive: 'board-management',
 }
 
 export function gateMode(env: Record<string, string | undefined> = process.env): WorkGateMode {

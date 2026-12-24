@@ -5,9 +5,16 @@ Author rules (Wendell, 2026-12-16): campaigns have graphs, quests do not (a ques
 node inside its campaign graph); vibeulons attach to quests via minted_by / bought and
 roll up to the campaign graph; a cross-graph link is a proposal until each graph's
 owner accepts.
+
+Author rules (Wendell, 2026-12-18): each player has their own graph and can contribute to the
+campaign graphs they belong to; the graph computes cred as vibeulons itself. A player graph is
+owned by one player node. A contribution is a cross-graph link the player proposes (which is
+the player graph's acceptance) and the campaign owner accepts. A contributed node leaves the
+player graph as a redacted receipt unless the player chooses to share it.
 """
 from __future__ import annotations
 
+import hashlib
 import re
 from datetime import datetime
 from enum import Enum
@@ -15,7 +22,9 @@ from typing import Annotated, Callable, Generic, Literal, Optional, TypeVar, Uni
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel, field_validator, model_validator
 
-NODE_KINDS = ("record", "row", "ticket", "goal", "vibeulon", "pr", "live", "campaign", "quest")
+NODE_KINDS = (
+    "record", "row", "ticket", "goal", "vibeulon", "pr", "live", "campaign", "quest", "player", "person", "bar",
+)
 _SEG = r"[A-Za-z0-9][A-Za-z0-9._\-]*"
 _GRAPH_RE = re.compile(rf"^({_SEG}):({'|'.join(NODE_KINDS)}):({_SEG}(?::{_SEG})*)$")
 
@@ -131,8 +140,30 @@ class QuestNode(_NodeBase):
         return False
 
 
+class PlayerNode(_NodeBase):
+    """A player owns a graph, as a campaign does: their own SourceCred graph."""
+    kind: Literal["player"] = "player"
+    player_id: str = Field(min_length=1)
+
+    @property
+    def owns_graph(self) -> bool:
+        return True
+
+
+class PersonNode(_NodeBase):
+    """Who holds a vibeulon: a player (`person:<player id>`) or an agent (`person:agent:<name>`)."""
+    kind: Literal["person"] = "person"
+
+
+class BarNode(_NodeBase):
+    """A BAR, the record of one move or felt shift."""
+    kind: Literal["bar"] = "bar"
+    move_type: str = ""
+
+
 Node = Annotated[
-    Union[RecordNode, RowNode, TicketNode, GoalNode, VibeulonNode, PrNode, LiveNode, CampaignNode, QuestNode],
+    Union[RecordNode, RowNode, TicketNode, GoalNode, VibeulonNode, PrNode, LiveNode, CampaignNode, QuestNode,
+          PlayerNode, PersonNode, BarNode],
     Field(discriminator="kind"),
 ]
 
@@ -149,6 +180,7 @@ class EdgeKind(str, Enum):
     inherits = "inherits"
     minted_by = "minted_by"
     bought = "bought"
+    held_by = "held_by"
 
 
 class Edge(_Frozen):
@@ -164,6 +196,9 @@ class Edge(_Frozen):
         if self.kind in (EdgeKind.minted_by, EdgeKind.bought):
             if self.src.kind != "vibeulon" or self.dst.kind != "quest":
                 raise ValueError(f"{self.kind.value} runs from a vibeulon to a quest")
+        # who holds a vibeulon: held_by runs from a vibeulon to a person
+        if self.kind is EdgeKind.held_by and (self.src.kind != "vibeulon" or self.dst.kind != "person"):
+            raise ValueError("held_by runs from a vibeulon to a person")
         return self
 
 
@@ -244,7 +279,25 @@ class Graph(_Frozen):
             for end in (e.src, e.dst):
                 if end.graph == self.id and str(end) not in known:
                     raise ValueError(f"edge end {end} is not a node of {self.id!r}")
+        players = [n for n in self.nodes if n.kind == "player"]
+        if len(players) > 1:
+            raise ValueError("a player graph has one owner")
+        if players and any(n.kind == "campaign" for n in self.nodes):
+            raise ValueError("a player graph holds no campaign node; campaigns own their own graphs")
         return self
+
+    @property
+    def owner(self) -> Optional[Union["PlayerNode", "CampaignNode"]]:
+        """The player who owns this graph, else its campaign when it holds exactly one."""
+        players = [n for n in self.nodes if isinstance(n, PlayerNode)]
+        if players:
+            return players[0]
+        campaigns = [n for n in self.nodes if isinstance(n, CampaignNode)]
+        return campaigns[0] if len(campaigns) == 1 else None
+
+    def node(self, gid: Union[GraphId, str]) -> Optional[Node]:
+        key = str(gid)
+        return next((n for n in self.nodes if str(n.id) == key), None)
 
 
 I = TypeVar("I", bound=BaseModel)
@@ -293,3 +346,73 @@ def add_node_move() -> Move:
         return len(new.nodes) == len(old.nodes) + 1
 
     return Move(name="add_node", input_type=AddNodeInput, precondition=pre, transition=run, postcondition=post)
+
+
+# --- contributions: a player graph to a campaign graph ----------------------------------
+
+
+class NodeReceipt(_Frozen):
+    """What a campaign graph learns about a contributed node.
+
+    Always the id, the kind and the sha256 of the node's JSON, so the contribution can be checked later.
+    The node itself only when the player chose to share it.
+    """
+    id: GraphId
+    kind: str
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    redacted: bool
+    node: Optional[Node] = None
+
+    @model_validator(mode="after")
+    def _shared_or_redacted(self):
+        if self.redacted and self.node is not None:
+            raise ValueError("a redacted receipt carries no node")
+        if not self.redacted:
+            if self.node is None:
+                raise ValueError("a shared receipt carries its node")
+            if str(self.node.id) != str(self.id) or node_sha256(self.node) != self.sha256:
+                raise ValueError("a shared receipt's node must match its id and sha256")
+        return self
+
+
+def node_sha256(node: BaseModel) -> str:
+    return hashlib.sha256(node.model_dump_json().encode("utf-8")).hexdigest()
+
+
+class ContributeInput(_Frozen):
+    src: GraphId               # the node in the player's graph
+    dst: GraphId               # the node in the campaign's graph it contributes to
+    kind: EdgeKind = EdgeKind.serves
+    by: str = Field(min_length=1)  # the player, as they sign
+    at: datetime
+    share: bool = False        # True sends the node's words; False sends a redacted receipt
+
+
+class Contribution(_Frozen):
+    link: CrossGraphLink
+    receipt: NodeReceipt
+
+
+def contribute(player_graph: Graph, campaign_graph: Graph, raw: Union[ContributeInput, dict]) -> Contribution:
+    """A player offers one node of their graph to a campaign graph. Pure; no store.
+
+    The proposal is the player graph's acceptance; the campaign owner completes it with
+    `link.accept(campaign_graph.id, ...)` or turns it down with `link.reject(...)`.
+    """
+    inp = raw if isinstance(raw, ContributeInput) else ContributeInput.model_validate(raw)
+    if not isinstance(player_graph.owner, PlayerNode):
+        raise MoveRefused("contribute: the source graph is not owned by a player")
+    if not isinstance(campaign_graph.owner, CampaignNode):
+        raise MoveRefused("contribute: the target graph is not owned by one campaign")
+    if inp.src.graph != player_graph.id or inp.dst.graph != campaign_graph.id:
+        raise MoveRefused("contribute: src must be in the player graph and dst in the campaign graph")
+    node = player_graph.node(inp.src)
+    if node is None:
+        raise MoveRefused(f"contribute: {inp.src} is not a node of {player_graph.id!r}")
+    if campaign_graph.node(inp.dst) is None:
+        raise MoveRefused(f"contribute: {inp.dst} is not a node of {campaign_graph.id!r}")
+    link = CrossGraphLink(src=inp.src, dst=inp.dst, kind=inp.kind, proposed_by=inp.by, proposed_at=inp.at)
+    link = link.accept(player_graph.id, inp.by, inp.at)
+    receipt = NodeReceipt(id=node.id, kind=node.kind, sha256=node_sha256(node), redacted=not inp.share,
+                          node=node if inp.share else None)
+    return Contribution(link=link, receipt=receipt)

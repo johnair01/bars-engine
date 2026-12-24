@@ -1,10 +1,15 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { MANDATORY_MOVES as RULE_MANDATORY, MOVES, PASSABLE_MOVES, moveKey, passOverErrors, type Move } from '@/lib/board/move-rules'
 
-/** The five basic moves of the work loop, in order. */
-export const LOOP_MOVES = ['wakeUp', 'openUp', 'cleanUp', 'growUp', 'showUp'] as const
-export type LoopMove = (typeof LOOP_MOVES)[number]
-export const MANDATORY_MOVES: readonly LoopMove[] = ['wakeUp', 'openUp', 'showUp']
-export const EXEMPTABLE_MOVES: readonly LoopMove[] = ['cleanUp', 'growUp']
+/**
+ * The five basic moves of the work loop, in order. The move order, the mandatory set and the skip rule come from the one
+ * rule module, src/lib/board/move-rules.ts (NPG-15, position ou-1490-yields); this file keeps the claim's fenced stages,
+ * which use that module's `fenced` policy: forward only, a stage skipped only by an exemption Wake Up or Open Up recorded.
+ */
+export const LOOP_MOVES = MOVES
+export type LoopMove = Move
+export const MANDATORY_MOVES: readonly LoopMove[] = RULE_MANDATORY
+export const EXEMPTABLE_MOVES: readonly LoopMove[] = PASSABLE_MOVES
 
 export interface LoopExemption {
   move: 'cleanUp' | 'growUp'
@@ -24,8 +29,7 @@ export interface CloseEvidence {
   url?: string
 }
 
-export const loopMove = (raw: unknown): LoopMove | null =>
-  typeof raw === 'string' ? LOOP_MOVES.find(m => m.toLowerCase() === raw.replace(/[\s_-]+/g, '').toLowerCase()) ?? null : null
+export const loopMove = (raw: unknown): LoopMove | null => moveKey(raw)
 
 const clip = (v: unknown, max: number): string => typeof v === 'string' ? v.trim().slice(0, max) : ''
 const cleanList = (raw: unknown): unknown[] => Array.isArray(raw) ? raw : []
@@ -104,8 +108,9 @@ export interface StageStep {
 }
 
 /**
- * What comes after the move just completed. A Clean Up or Grow Up skip needs an exemption recorded by Wake Up or
- * Open Up. Show Up is always the last open stage.
+ * What comes after the move just completed. A Clean Up or Grow Up stage is skipped with a validated reason (cleanSkips:
+ * one of those two, a non-empty reason), ahead of the move just completed and never past a stage still open; an exemption
+ * Wake Up or Open Up recorded earlier is kept on the skipped stage. Show Up is always the last open stage.
  */
 export function planAfter(
   completed: LoopMove,
@@ -128,8 +133,9 @@ export function planAfter(
     const skip = skips.find(s => s.move === move)
     if (skip) {
       const exemption = exemptions.find(e => e.move === move)
-      if (!exemption) return { ok: false, error: `${move} needs an exemption recorded by Wake Up or Open Up before it can be skipped` }
-      steps.push({ move, status: 'skipped', reason: skip.reason, exemptionBy: exemption.by })
+      const refused = passOverErrors({ between: [move], skipped: [skip], exempted: exemption ? [exemption] : [], done: [] }, 'fenced')
+      if (refused.length) return { ok: false, error: refused[0] }
+      steps.push({ move, status: 'skipped', reason: skip.reason, ...(exemption ? { exemptionBy: exemption.by } : {}) })
       continue
     }
     steps.push({ move, status: 'open' })

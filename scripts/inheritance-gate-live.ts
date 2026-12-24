@@ -12,7 +12,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { basename } from 'node:path'
-import { checkInheritance, compileForGame, compileInheritance, refusalText, type InheritanceReader } from '../src/lib/work/inheritance-gate'
+import { checkInheritance, compileForGame, compileInheritance, glbAnimationNames, refusalText, sha256, type InheritanceReader } from '../src/lib/work/inheritance-gate'
 
 const BASE = process.env.BARS_URL ?? 'https://bars-engine.vercel.app'
 
@@ -38,6 +38,14 @@ export const liveReader: InheritanceReader = {
     registry ??= await (await fetch(`${BASE}/live/asset-foundry/registry.json`)).json()
     const rev = registry!.assets.find((a) => a.id === m[1])?.revisions.find((r) => r.sha === m[2])
     return rev ? rev.path ?? '' : null
+  },
+  async assetClips(ref) {
+    const path = await liveReader.assetPath(ref)
+    if (!path) return null
+    const r = await fetch(`${BASE}${path}?v=${ref.split('@')[1]}`)
+    if (!r.ok) return null
+    const bytes = new Uint8Array(await r.arrayBuffer())
+    return sha256(bytes) === ref.split('@')[1] ? glbAnimationNames(bytes) : null
   },
   async picture(sha) {
     for (const ext of ['png', 'jpg', 'webp']) if ((await fetch(`${BASE}/board/stills/sha/${sha}.${ext}`, { method: 'HEAD' })).ok) return true

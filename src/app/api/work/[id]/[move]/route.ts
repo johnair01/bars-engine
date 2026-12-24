@@ -15,7 +15,8 @@
  *   recorded for every ticket; a claude-lane done without a receipt this server wrote is refused unless the result starts `stale:`)
  * @example POST /api/work/ckx123/release {"result":"needs an image model; this lane has none","steer":"chatgpt"}
  * @example POST /api/work/ckx123/release {"result":"too big for one run","split":[{"title":"...","brief":"...","move":"Clean Up","done":"..."}, ...]}
- * @example POST /api/work/ckx123/release {"result":"needs his Mac: the Blender harness lives there","hold":true}
+ * @example POST /api/work/ckx123/release {"result":"needs his Mac: the Blender harness lives there","hold":true,"waitsOn":"record:<id>"}
+ * @example POST /api/work/ckx123/failed {"result":"tests fail on main","waitsOn":"ticket:<id>"}   (or "waitsOn":"nothing")
  *   (release takes one of steer, split or hold; a plain release is taken only while the lane's lamp is out. src/lib/work/disposition.ts.
  *   `hold` with a reason: the ticket rests held with the reason kept as basis.hold, instead of going back to the deck.
  *   `split` makes 2 to 6 child tickets, each with a basic move and `done`, and closes the parent as split; optional `quest` names the parent quest)
@@ -32,6 +33,7 @@ import { ticketKind } from '@/lib/work/lanes'
 import { cleanIds, recordDoneShadow } from '@/lib/work/shadow'
 import { contextFinding, contextRequired, NEEDS_CONTEXT } from '@/lib/work/claude-context'
 import { closeTicket, moveTicket, retryTicket, unholdTicket } from '@/lib/work/queue'
+import { failCause, linkBlockers } from '@/lib/work/waits-on'
 import { releaseTicket } from '@/lib/work/disposition'
 
 export const dynamic = 'force-dynamic'
@@ -54,7 +56,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!who && !owner) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   if (owner && !OWNER_MOVES.has(move))
     return NextResponse.json({ error: `the owner signs unhold, close and retry; ${move} is a worker's move and stays its lane's` }, { status: 403 })
-  const b = (await req.json().catch(() => ({}))) as { result?: unknown; look?: unknown; aar?: unknown; hold?: unknown; inheritance?: unknown; cites?: unknown; built_by?: unknown; steer?: unknown; split?: unknown; quest?: unknown; context?: unknown }
+  const b = (await req.json().catch(() => ({}))) as { result?: unknown; look?: unknown; aar?: unknown; hold?: unknown; inheritance?: unknown; cites?: unknown; built_by?: unknown; steer?: unknown; split?: unknown; quest?: unknown; context?: unknown; waitsOn?: unknown; holdReason?: unknown }
   const result = typeof b.result === 'string' ? b.result.slice(0, 2000) : null
   if (move === 'unhold') {
     const u = await unholdTicket(db, id, who ?? 'owner', new Date())
@@ -101,8 +103,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const cur = await db.workTicket.findUnique({ where: { id }, select: { basis: true } })
     if (!contextFinding(cur?.basis, cleanIds(b.context)).ok) return NextResponse.json({ error: NEEDS_CONTEXT }, { status: 400 })
   }
+  // A failed ticket says what it waits on, or that it waits on nothing (waits-on.ts); the link is stored with the move.
+  const waits = move === 'failed' ? await failCause(db, id, b.waitsOn) : { nodes: [] as string[] }
+  if ('error' in waits) return NextResponse.json({ error: waits.error }, { status: 400 })
   const r = await moveTicket(db, id, who === 'lane' ? t.lane : null, move as 'done', result, new Date(), look, b.hold === true)
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status })
+  await linkBlockers(db, id, waits.nodes)
   if (inheritance) {
     const nb = r.ticket.basis as { inheritance?: object } | null
     await db.workTicket.update({ where: { id }, data: { basis: { ...(nb ?? {}), inheritance: { ...(nb?.inheritance ?? {}), receipt: inheritance } } as never } })

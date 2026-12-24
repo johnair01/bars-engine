@@ -4,7 +4,7 @@ import { NextRequest } from 'next/server'
 vi.mock('server-only', () => ({}))
 
 // The store holds one record to award against; the award itself is not in it yet.
-const heads = vi.hoisted(() => ({ records: new Set<string>(['aesthetic-bar-ontology-001']) }))
+const heads = vi.hoisted(() => ({ records: new Set<string>(['aesthetic-bar-ontology-001']), docs: {} as Record<string, unknown> }))
 vi.mock('@/lib/db', () => ({
   db: {
     boardDocHead: {
@@ -14,7 +14,8 @@ vi.mock('@/lib/db', () => ({
     },
     workTicket: { findUnique: async ({ where }: { where: { id: string } }) => (where.id === 'cmx1' ? { id: 'cmx1', lane: 'chatgpt' } : null) },
     // The record was first posted by a Claude worker; its later saves don't change who made it.
-    boardSave: { findFirst: async () => ({ source: 'mcp:council-token by ux-worker' }) },
+    boardSave: { findFirst: async ({ where, select }: { where: { docId: string }; select: { data?: boolean } }) =>
+      select.data ? (heads.docs[where.docId] ? { data: heads.docs[where.docId] } : null) : { source: 'mcp:council-token by ux-worker' } },
     boardEdge: { upsert: async () => ({}), findMany: async () => [], updateMany: async () => ({ count: 0 }) },
   },
 }))
@@ -23,6 +24,7 @@ vi.mock('@/lib/board/session-write', async (orig) => ({
   ...(await orig<typeof import('@/lib/board/session-write')>()),
   sessionWrite: async (_db: unknown, w: { collection: string; docId: string }[]) => {
     writes.calls.push(w)
+    for (const d of w as { docId: string; data?: unknown }[]) heads.docs[d.docId] = d.data
     return { written: w.map((d) => `${d.collection}/${d.docId}`), same: 0, refused: [] }
   },
 }))
@@ -57,6 +59,7 @@ describe('award_vibeulon', () => {
     process.env.COUNCIL_MENU_TOKEN = KEY
     process.env.BOARD_OWNER_PLAYER_ID = 'owner-1'
     writes.calls = []
+    heads.docs = {}
   })
 
   it('is dry by default, and the agent that made the record holds the vibeulon', async () => {
@@ -113,5 +116,30 @@ describe('award_vibeulon', () => {
     const r = await call(KEY, { target: 'record:aesthetic-bar-ontology-001' })
     expect(r.isError).toBe(true)
     expect(r.text).toMatch(/dissatisfaction or satisfaction/)
+  })
+
+  it('settles a bare +3 once: a replay and equal readings write nothing, and another amount is refused', async () => {
+    const at = 'record:aesthetic-bar-ontology-001'
+    const plus3 = { target: at, event: at, emotion: 'Poignance', delta: 3, dry: false }
+    const first = await call('owner-token', plus3)
+    expect(first.body).toMatchObject({ dry: false, mints: true, event: at, eventFound: true, count: 3, charge: { shift: { delta: { satisfaction: 3 } } } })
+    expect(writes.calls).toHaveLength(1)
+    for (const again of [plus3, { ...plus3, delta: undefined, satisfaction: [2, 5] }]) {
+      const r = await call('owner-token', again)
+      expect(r.body).toMatchObject({ dry: true, already: true, settledBy: first.body.docId })
+    }
+    const other = await call('owner-token', { ...plus3, delta: 4 })
+    expect(other.isError).toBe(true)
+    expect(other.text).toMatch(/different change/)
+    expect(writes.calls).toHaveLength(1)
+    expect((await call('owner-token', { ...plus3, emotion: 'Triumph' })).body.dry).toBe(false)
+    expect(writes.calls).toHaveLength(2)
+  })
+
+  it('an agent token or another player cannot settle a delta, and a missing event is refused', async () => {
+    const plus3 = { target: 'record:aesthetic-bar-ontology-001', event: 'record:aesthetic-bar-ontology-001', emotion: 'Triumph', delta: 3, dry: false }
+    for (const t of [KEY, 'other-token']) expect((await call(t, plus3)).body).toMatchObject({ dry: true, refused: expect.stringMatching(/owner/) })
+    expect((await call('owner-token', { ...plus3, event: 'record:no-such-moment' })).isError).toBe(true)
+    expect(writes.calls).toEqual([])
   })
 })
