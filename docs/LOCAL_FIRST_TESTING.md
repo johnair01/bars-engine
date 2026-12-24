@@ -218,7 +218,10 @@ the number of production builds. To keep that number low, merges are batched:
 2. The queue ships when **five** pull requests are ready, mergeable and aligned (Wendell, 2026-12-24; this replaces the
    once-a-day ship). `python3 scripts/ship-queue.py` says which count. Aligned means the description names a ticket that
    serves a goal, and the six faces have read the batch (board `ship-align-1`, answer B). The thread that fills the queue
-   convenes that read and raises the ship ticket for Wendell; it does not merge. On his yes, one shipping session
+   convenes that read and raises the ship ticket for Wendell; it does not merge. The queue is also due when a pull request that counts has waited **48 hours**. One that has not counted for 48 hours
+   gets a fix ticket and loses the label. The `steward-queue` workflow runs the count hourly; it needs the repository
+   secret `COUNCIL_MENU_TOKEN`, and without it only prints.
+   On his yes, one shipping session
    (Sonnet) takes those pull requests, oldest first, and merges them
    into a branch `ship/<YYYY-MM-DD>` cut from `main`. Branch builds are off, so this costs nothing on Vercel. A pull
    request that conflicts or breaks the batch is left out, keeps its label, and its thread is told why.
