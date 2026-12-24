@@ -74,6 +74,35 @@ class Conformance(unittest.TestCase):
         self.assertFalse(C.run({"rules": []}, glb(DOC), key=KEY)["ok"])
 
 
+class MeshoptSkinnedBodies(unittest.TestCase):
+    """The sect bodies keep their inverse bind matrices in EXT_meshopt_compression buffers (bars-engine #1491 left them unmeasured)."""
+    ROOT = __import__("os").path.join(__import__("os").path.dirname(__file__), "..", "..", "public", "foundry", "characters")
+
+    def facts(self, name):
+        raw = open(__import__("os").path.join(self.ROOT, name + ".glb"), "rb").read()
+        return C.glb_facts(*C.read_glb_chunks(raw))
+
+    def test_sect_bodies_read_in_metres(self):
+        for name in ("sect-woman-b", "sect-man-a"):
+            f = self.facts(name)
+            self.assertIsNone(f["size_note"], name)
+            # Measured, not assumed: both files are one metre tall (positions span +-1, skin scale 0.5, offset 0.5).
+            self.assertAlmostEqual(f["size"]["height"], 1.0, delta=0.01, msg=name)
+
+    def test_decoder_rejects_non_meshopt(self):
+        with self.assertRaises(ValueError):
+            C.meshopt_attributes(b"\x00" * 80, 4, 16)
+
+    def test_undecodable_stays_unmeasured(self):
+        doc = {"asset": {"version": "2.0"}, "nodes": [{"mesh": 0, "skin": 0}, {}], "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
+               "accessors": [{"count": 3, "min": [0, 0, 0], "max": [1, 1, 1]}, {"count": 1, "type": "MAT4", "componentType": 5126, "bufferView": 0}],
+               "bufferViews": [{"buffer": 1, "byteLength": 64, "extensions": {"EXT_meshopt_compression": {"buffer": 0, "byteOffset": 0, "byteLength": 8, "mode": "ATTRIBUTES", "byteStride": 64, "count": 1}}}],
+               "skins": [{"joints": [1], "inverseBindMatrices": 1}]}
+        f = C.glb_facts(doc, b"\xa0" + b"\x00" * 7)
+        self.assertIsNone(f["size"])
+        self.assertIsNotNone(f["size_note"])
+
+
 if __name__ == "__main__":
     unittest.main()
 
