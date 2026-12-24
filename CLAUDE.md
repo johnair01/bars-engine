@@ -86,12 +86,20 @@ The project contains distinct narrative **voices** derived from the creator's ar
 
 The Portland community around this project has a strong allergy to AI. Design choices, documentation, and public-facing language should respect this. The non-AI version is not a fallback; it is a first-class delivery mode.
 
-## Character model: cultivation, not Average Dusk
+## Character model: the Foundry standard bodies
 
-Wendell, 2026-11-16: "We shouldn't be using this model for tests anymore now we have the cultivation model we've
-created. We need to deprecate this figure." Tests, previews, looks and new briefs use the cultivation characters
-(`public/between/cult/`, `player-body.js`, `walker.js`), never `average-dusk.glb`. Deprecated means labeled, not
-deleted: [`docs/DEPRECATED_DUSK_FIGURE.md`](docs/DEPRECATED_DUSK_FIGURE.md) lists what still loads it at runtime.
+Wendell, 2026-12-13, on the Between walk test page: "This model in the beteeen walk should be one of our new standard
+models," and, told the rules still named the cultivation figure, "We need to change those rules then." Tests, previews,
+looks and new briefs use the Foundry standard bodies: the rigged bodies in `public/foundry/characters/manifest.json` that
+carry `"adapter": "ual-tripo"` (sect-woman-b first, the body his Living Village 002 playtest passed on 2026-12-07:
+"character belongs in Calrunia; walking/running correct"). Load one with `loadPortable` in `public/foundry/core.js`; it
+plays every shared-library clip by name through the clip bank (`public/sect/cult/clipbank.js`). The cultivation figure
+(`public/between/cult/`, `player-body.js`, `walker.js`) is superseded, and `average-dusk.glb` stays deprecated (2026-11-16).
+Superseded means labeled, not deleted: [`docs/SUPERSEDED_CHARACTER_FIGURES.md`](docs/SUPERSEDED_CHARACTER_FIGURES.md)
+lists what still loads the cultivation figure, and [`docs/DEPRECATED_DUSK_FIGURE.md`](docs/DEPRECATED_DUSK_FIGURE.md)
+what still loads Average Dusk. Wendell, 2026-12-13: "Swap them all now": every page that built the cultivation figure now gets a standard body through
+`public/foundry/standard-figure.js` (`?figure=cult` on a page brings the old figure back for comparison); the moves the
+standard bodies can't do yet are listed in the superseded doc.
 
 ## Stack
 

@@ -6,7 +6,9 @@
 //   { holder, mixer, isPlayer, scale, dressed, cult, stance, setWalking, wave, pose(t, dt, wantSit, wantRest, seatAt),
 //     breathe(k), hold(on), give() }
 //
-// The figure is walker.js's: built in the page from make/ (UBC body, shells, accessories), the walk drawn by aiming the
+// Since 2026-12-13 (Wendell: "Swap them all now") walker.js gives a Foundry standard body, so this is that body; the breath
+// and the ember work on its arms the same way. ?figure=cult brings back the cultivation figure described next.
+// The figure was walker.js's: built in the page from make/ (UBC body, shells, accessories), the walk drawn by aiming the
 // limbs. breathe(k) lifts the forearms toward chest height, palms up (the first part of Holding Up the Sky): k 0 is the
 // standing rest, 1 the top of the in-breath. hold(on) puts a small ember of light between the hands.
 //
@@ -22,8 +24,10 @@ export function useKneel(fn) { KNEEL = fn; }
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const ease = x => x * x * (3 - 2 * x);
 
-export async function makeCultBody({ who = "f", outfit = "B2", look = {}, ring = null, ringR = 0.42, ringW = 0.09, ringA = 0.85, ...dress } = {}) {
-  const W = await makeWalker({ who, outfit, look, ...dress });   // dress: outfitDef, build, skin, hairColor (walker.js)
+// motion: "clips" (default since the clip bank, 2026-12-13) stands and walks the body on the shared library clips, and W.act(name)
+// plays any of its 46 clips once; "hand" keeps walker.js's drawn walk.
+export async function makeCultBody({ who = "f", outfit = "B2", look = {}, ring = null, ringR = 0.42, ringW = 0.09, ringA = 0.85, motion = "clips", ...dress } = {}) {
+  const W = await makeWalker({ who, outfit, look, motion, ...dress });   // dress: outfitDef, build, skin, hairColor (walker.js)
   const F = W.X.F, holder = W.holder;
   /* garden.js turns a body by holder.rotation.y = yaw + FACE with FACE = 0: the figure must face +z in the holder. The
      figure faces F.fr.f; turn the figure's root to +z and turn its body frame with it, so every aim stays in holder space. */
@@ -39,10 +43,24 @@ export async function makeCultBody({ who = "f", outfit = "B2", look = {}, ring =
   }
 
   const { f, l } = F.fr, dn = V(0, -1, 0), up = V(0, 1, 0), q = new THREE.Quaternion();
-  const aim = (name, child, d) => { holder.getWorldQuaternion(q); FG.aim(F, name, child, d.clone().applyQuaternion(q)); };
+  // a standard body (walker.js, since 2026-12-13) turns its own bones the same way (foundry/standard-figure.js aim)
+  const aimBone = W.foundry ? (await import("../../foundry/standard-figure.js")).aim : FG.aim;
+  const aim = (name, child, d) => { holder.getWorldQuaternion(q); aimBone(F, name, child, d.clone().applyQuaternion(q)); };
   /* the arms: the walker's standing arms (k 0) toward the breath's lift (k 1): the upper arm forward and a little out,
      the forearm level and turned in, so the hands meet in front of the chest, a hand's width apart */
+  /* With the library clips the arms start from wherever the clip's idle has them this frame (read before any arm is aimed),
+     so the lift begins from there and the arms do not jump to the drawn walk's rest first. */
   function arms(k) {
+    if (W.motion === "clips") {
+      const from0 = {}; for (const s of ["L", "R"]) for (const [b, c] of [["shoulder", "elbow"], ["elbow", "wrist"]]) from0[b + s] = wpos(F.bones[c + s]).sub(wpos(F.bones[b + s])).normalize();
+      for (const [s, sg] of [["L", 1], ["R", -1]]) {
+        const ua1 = V().copy(dn).addScaledVector(l, sg * 0.32).addScaledVector(f, 0.62);
+        const fa1 = V().copy(f).addScaledVector(l, -sg * 0.62).addScaledVector(up, 0.22);
+        aim("shoulder" + s, "elbow" + s, from0["shoulder" + s].clone().lerp(ua1.normalize(), k));
+        aim("elbow" + s, "wrist" + s, from0["elbow" + s].clone().lerp(fa1.normalize(), k));
+      }
+      return;
+    }
     for (const [s, sg] of [["L", 1], ["R", -1]]) {
       const ua0 = V().copy(dn).addScaledVector(l, sg * 0.29).addScaledVector(f, 0.03);
       const fa0 = V().copy(dn).addScaledVector(l, sg * 0.16).addScaledVector(f, 0.24);
