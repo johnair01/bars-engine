@@ -16,6 +16,9 @@ import { isPrivateDoc } from '@/lib/graph/subgraph'
 import { bottlenecks } from './bottlenecks'
 import { backfillDepends } from './edges-depends'
 import { blockSnapshot, type BlockSnapshot } from './bottlenecks-db'
+import { deliveryOf, readPulls, shipNextProblems } from './pr-state'
+import { closingOf } from './closing'
+import { gatesDue, milestoneTickets, type GateDue } from './gates-due'
 
 export { edgesAfterWrite, writeEdges, writeEdgesBatch, writeRecordEdges, writeRowEdges, writeTicketEdges } from './edges-write'
 
@@ -92,7 +95,10 @@ export async function goalFrontier(goal: string, limit = 15, db: Db = defaultDb)
   ])
   const state = new Map<string, OpenState>()
   for (const a of answers) state.set(`row:${a.id}`, a.state === 'answered' ? false : a.state === 'open' ? true : null)
-  for (const t of ticketRows) state.set(`ticket:${t.id}`, ['ready', 'claimed', 'held'].includes(t.state))
+  for (const t of ticketRows) {
+    const node = `ticket:${t.id}`
+    state.set(node, snap.undelivered.includes(node) ? snap.open(node) : ['ready', 'claimed', 'held'].includes(t.state))
+  }
   for (const n of nodes) if (n.startsWith('record:')) state.set(n, snap.open(n))
   const ranked = frontier(servedNodes, edges, n => (state.has(n) ? state.get(n)! : null)).slice(0, limit)
   const titleOf = new Map(ticketRows.map(t => [`ticket:${t.id}`, t.title]))
@@ -106,7 +112,8 @@ export async function goalFrontier(goal: string, limit = 15, db: Db = defaultDb)
     const t = r.node.startsWith('row:') ? await db.boardEdge.findFirst({ where: { board: BOARD, toNode: r.node, kind: 'answers', retiredAt: null }, select: { fromNode: true } }) : null
     lines.push({ ...r, title, ...(t ? { ticket: t.fromNode } : {}) })
   }
-  return { goal, goalTitle: tree.title, goalNodes: tree.nodes.length, served: served.length, frontier: lines, bottlenecks: goalBottlenecks(snap, servedNodes, limit) }
+  return { goal, goalTitle: tree.title, goalNodes: tree.nodes.length, served: served.length, frontier: lines, bottlenecks: goalBottlenecks(snap, servedNodes, limit),
+    gatesDue: await goalGatesDue(snap, servedNodes, db) }
 }
 
 /**
@@ -123,13 +130,30 @@ function goalBottlenecks(snap: BlockSnapshot, served: string[], limit: number) {
   const r = bottlenecks(edges, snap.open)
   const issues = snap.issues.filter(i => tree.has(i.node))
   const undelivered = snap.undelivered.filter(n => tree.has(n))
+  const pulls = snap.pulls.filter(p => p.tickets.some(t => tree.has(t)))
   return {
-    top: r.bottlenecks.slice(0, limit).map(b => ({ ...b, title: snap.titles.get(b.node) ?? '' })),
+    pulls, shipNext: pulls.map(p => ({ node: p.node, problems: shipNextProblems(p) })).filter(p => p.problems.length),
+    top: r.bottlenecks.slice(0, limit).map(b => ({ ...b, title: snap.titles.get(b.node) ?? '', closing: closingOf(snap.docs.get(b.node) ?? {}) })),
     total: r.bottlenecks.length,
     edges: { stored: edges.filter(e => e.source === 'edge').length, declared: edges.filter(e => e.source !== 'edge').length },
     cycles: r.cycles, unknownGates: r.unknownGates, undelivered, issues, incomplete: snap.incomplete,
     complete: !r.cycles.length && !r.unknownGates.length && !issues.length && !snap.incomplete.length,
   }
+}
+
+/** The milestones under this goal whose tickets are all finished and whose gate is not recorded. */
+async function goalGatesDue(snap: BlockSnapshot, served: string[], db: Db): Promise<GateDue[]> {
+  const docs = [...snap.docs].filter(([node]) => served.includes(node))
+  const ids = [...new Set(docs.flatMap(([, d]) => milestoneTickets(d)))]
+  if (!ids.length) return []
+  const [tickets, built] = await Promise.all([
+    db.workTicket.findMany({ where: { id: { in: ids.map(t => t.slice(7)) } }, select: { id: true, state: true } }),
+    db.boardEdge.findMany({ where: { board: BOARD, kind: 'built_by', retiredAt: null, fromNode: { in: ids }, toNode: { startsWith: 'pr:' } }, select: { fromNode: true, toNode: true } }),
+  ])
+  const pulls = built.length ? await readPulls([...new Set(built.map(b => b.toNode))]) : []
+  const delivery = new Map([...new Set(built.map(b => b.fromNode))].map(t =>
+    [t, deliveryOf(pulls.filter(p => built.some(b => b.fromNode === t && b.toNode === p.node)))]))
+  return gatesDue(docs, new Map(tickets.map(t => [`ticket:${t.id}`, t.state])), delivery)
 }
 
 /** His active goals, so a client can find the id to walk. */

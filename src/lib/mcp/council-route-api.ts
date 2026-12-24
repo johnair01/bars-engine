@@ -318,7 +318,10 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     // Only the council's own goals are named here; another player's goal keeps its title to itself.
     const { playerId: owner, ...goalFacts } = found ?? { playerId: null }
     const goal = owner && owner === process.env.COUNCIL_MENU_PLAYER_ID ? goalFacts : null
-    return ok({ board: 'council', node: args.node, ...(goal ? { goal } : {}), links, ...(charge ? { charge } : {}) })
+    // A pull request node also answers what GitHub says of it now.
+    const node = args.node.trim()
+    const [pull] = node.startsWith('pr:') ? await (await import('@/lib/board/pr-state')).readPulls([node]) : []
+    return ok({ board: 'council', node: args.node, ...(goal ? { goal } : {}), links, ...(charge ? { charge } : {}), ...(pull ? { pull } : {}) })
   }
   if (name === 'oracle_route') {
     const r = await oracleRoute(args, hexagramPool(db as unknown as PoolDb))
@@ -328,6 +331,12 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     try {
       if (typeof args.goal !== 'string' || !args.goal.trim()) return ok({ board: 'council', goals: await listGoals() })
       return ok({ board: 'council', ...(await goalFrontier(args.goal, typeof args.limit === 'number' ? args.limit : 15)) })
+    } catch (e) { return bad(errText(e)) }
+  }
+  if (name === 'graph_doctor') {
+    try {
+      const { diagnose } = await import('@/lib/board/doctor')
+      return ok({ board: 'council', ...(await diagnose(db, { fix: args.fix === true, days: typeof args.days === 'number' ? args.days : undefined })) })
     } catch (e) { return bad(errText(e)) }
   }
   if (name === 'graph_backfill') {

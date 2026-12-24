@@ -348,7 +348,7 @@ describe('the board MCP server', () => {
     expect((tix.rows[0].basis as Record<string, unknown>)).toMatchObject({ basis: 'chat', ruling: 'Yes, build both', source: 'thread cmsg_1' })
     const listed = payload(await call('list_tickets', {})) as { tickets: { title: string }[] }
     expect(listed.tickets.map((t) => t.title)).toContain('Build battle tools')
-    const held = await call('steer_ticket', { id: made.ticket.id, lane: 'hold' })
+    const held = await call('steer_ticket', { id: made.ticket.id, lane: 'hold', holdReason: 'owner-choice' })
     expect(held.result?.isError).toBeFalsy()
     expect(tix.rows[0].state).toBe('held')
     const dup = await call('post_ticket', args)
@@ -431,13 +431,16 @@ describe('the board MCP server', () => {
       { id: 'h1', title: 'x', state: 'held', lane: 'claude', lanes: ['claude'], attempts: 3, basis: {} },
       { id: 'd1', title: 'y', state: 'done', lane: 'claude', lanes: ['claude'], basis: {} },
     ]
-    const empty = await rpc('tools/call', { name: 'close_ticket', arguments: { id: 'h1', result: ' ' } })
+    const empty = await rpc('tools/call', { name: 'close_ticket', arguments: { id: 'h1', result: ' ', leftovers: [{ none: 'no code was needed here' }] } })
     expect(empty.result?.isError).toBe(true)
     expect(tix.rows[0].state).toBe('held')
-    const closed = await rpc('tools/call', { name: 'close_ticket',
+    const unsaid = await rpc('tools/call', { name: 'close_ticket',
       arguments: { id: 'h1', result: 'https://github.com/johnair01/bars-engine/pull/1045' } })
+    expect(unsaid.result?.isError).toBe(true)
+    const closed = await rpc('tools/call', { name: 'close_ticket',
+      arguments: { id: 'h1', result: 'https://github.com/johnair01/bars-engine/pull/1045', leftovers: [{ none: 'merged and checked live' }] } })
     expect(closed.result?.isError).toBe(false)
-    expect(tix.rows[0]).toMatchObject({ state: 'done', result: 'https://github.com/johnair01/bars-engine/pull/1045' })
+    expect(tix.rows[0]).toMatchObject({ state: 'done', result: 'https://github.com/johnair01/bars-engine/pull/1045\nLeft over: none (merged and checked live)' })
     const again = await rpc('tools/call', { name: 'close_ticket', arguments: { id: 'd1', result: 'no code was needed' } })
     expect(again.result?.isError).toBe(true)
   })

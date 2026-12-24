@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { checkMove, framesOf, moveKey, nextMove, parseMoveRecord, type MoveContext, type MoveRecord } from '../move-rules'
+import { checkMove, framesOf, KNOWN_DICE, moveKey, nextMove, parseMoveRecord, type MoveContext, type MoveRecord } from '../move-rules'
 import { projectWorkFrame, readLedgerWitnesses, type LedgerWitness } from '../move-log'
 import { chargesFromRolls, type RolledFace } from '../charges-from-rolls'
 import { MOVE_SCHEMAS } from '../../../../scripts/export-move-schemas'
@@ -98,6 +98,30 @@ describe('frames (NPG-15b)', () => {
       { frame: 'root', parent: null, status: 'open', moves: ['wakeUp'] },
       { frame: 'bar:bar1', parent: 'root', status: 'returned', moves: ['wakeUp', 'showUp'] },
     ])
+  })
+})
+
+describe('a roll names a real face of the die', () => {
+  const roll = (faceId: string, grammar: ['Peace' | 'Triumph', 'Wonder' | 'Bliss', 'Poignance' | 'Bliss']) =>
+    ({ die: 'd20', faceId, dieSha: KNOWN_DICE.d20, method: 'test', result: { grammar } })
+  const errorsFor = (r: ReturnType<typeof roll>) => {
+    const out = checkMove([], { move: 'openUp', rolls: [r, r], unpacking: {
+      q1: { answer: 'a', sources: ['s'] }, q2: [{ feeling: r.result.grammar[2], origin: 'rolled' }],
+      q3: { answer: 'a', sources: ['s'] }, q4: [{ feeling: 'Apathy', origin: 'rolled' }],
+      q5: [{ feeling: r.result.grammar[2], logic: 'l', simulated: true }, { feeling: 'Apathy', logic: 'l', simulated: true }],
+      q6: { answer: 'a', simulated: true },
+    } }, { actor: 'agent' })
+    return out.ok ? '' : out.reasons.join('; ')
+  }
+
+  it('accepts a face with its own words', () => {
+    expect(errorsFor(roll('aligned-action-001-01', ['Peace', 'Wonder', 'Poignance']))).not.toContain('roll')
+  })
+  it('refuses a face that is not on the die', () => {
+    expect(errorsFor(roll('aligned-action-001-99', ['Peace', 'Wonder', 'Poignance']))).toContain('is not on the d20')
+  })
+  it('refuses a face given other words', () => {
+    expect(errorsFor(roll('aligned-action-001-01', ['Triumph', 'Bliss', 'Bliss']))).toContain("are not face aligned-action-001-01's")
   })
 })
 

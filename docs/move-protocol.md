@@ -20,7 +20,17 @@ Rules:
 - Skip Clean Up or Grow Up only with a reason (`skipped`); never skip Wake Up, Open Up or Show Up. Do not Wake twice in a row without a named new fact. The board enforces these (below).
 - A proposed action is not a completed action. Say what you did and what you did not check.
 - Each move: one BAR via `create_custom_bar` (with `agent`), then one `log_move` result against the ticket (bars #1471). Same move, ticket and result on the same day is one record.
-- Anything "not done" becomes a ticket with a remediation plan (`post_ticket`).
+- Anything "not done" becomes a ticket with a remediation plan (`post_ticket`), and the server checks it: `work_finish`
+  and `close_ticket` refuse a close without `leftovers` (`{ticket}`, `{question}`, or `{none: reason}`). Unchecked,
+  unmerged and undeployed work counts as left over.
+- `post_ticket` takes one of two grounds. His words in chat: `ruling` and `source`. Work you found while on a ticket:
+  `from: <that ticket id>`, with `by` and `done`; it keeps that ticket's goal and repo and goes to the claude lane.
+  Work for another goal, or a choice that is his, is a board question.
+- Every loop answer carries `loop.line`, naming the stage you are in: say it when you report. Lost your key or place,
+  call `loop_status`. Advance each stage as you do it; stages written down afterwards are left out of `loop_velocity`.
+- Every `work_finish` and `close_ticket` runs `graph_doctor` with `fix: true` and answers what it found. It names
+  missing links, unexplained holds and blockers with no ticket, and repairs the ones with one answer. The HTTP and Box close routes are not gated; the
+  doctor lists their tickets as closed without leftovers.
 - Vibeulons: put the felt shift in `log_move`'s `pendingAward`, or run `award_vibeulon` dry. Only Wendell's own sign-in writes a live vibeulon. A thread never claims one for itself, and does not state a charge he has not reported.
 - Questions for Wendell go to the project chat, not a board row.
 - The coordinator's chat runs the same loop on his asks.

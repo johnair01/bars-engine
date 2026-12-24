@@ -28,6 +28,7 @@
  * mints only after a verified simulation of an EA move (Wendell, 2026-12-14), and no worker awards vibeulons.
  */
 import { z } from 'zod'
+import { D20_FACES_JSON } from '@/lib/board/dice/ea-d20-faces'
 import { chargesFromRolls, CHANNEL_OF_WORD, type DieWord } from '@/lib/board/charges-from-rolls'
 
 export const MOVES = ['wakeUp', 'openUp', 'cleanUp', 'growUp', 'showUp'] as const
@@ -59,10 +60,15 @@ export function moveKey(raw: unknown): Move | null {
 /**
  * The Emotional Alchemy dice the record holds, by name, with the sha of their faces file. The d20 is PR #1323's
  * (src/lib/self-allyship/oracle/faces-001.json). No d12 exists yet; adding one is a new entry here, not a schema change.
- * While #1323 is a draft a roll is checked by shape and die sha; replaying the face from the seed waits on its merge.
+ * A roll is checked by die sha and against the face it names: the id is on the die and the three words are that face's.
+ * Replaying the face from the method's seed is not checked here.
  */
 export const KNOWN_DICE: Record<string, string> = {
   d20: '21beb1168315f999fe8f01557b7ca579de31cd052278869b0a15d2e93f816adb',
+}
+
+const DIE_FACES: Record<string, Map<string, string>> = {
+  d20: new Map((JSON.parse(D20_FACES_JSON) as { id: string; grammar: string[] }[]).map(f => [f.id, f.grammar.join(', ')])),
 }
 
 const DIE_WORDS = Object.keys(CHANNEL_OF_WORD) as [DieWord, ...DieWord[]]
@@ -193,6 +199,11 @@ function rollErrors(rolls: Roll[] | undefined): string[] {
     const sha = KNOWN_DICE[r.die]
     if (!sha) errors.push(`the ${which} roll names die ${r.die}, which the record does not hold (known: ${Object.keys(KNOWN_DICE).join(', ')})`)
     else if (r.dieSha !== sha) errors.push(`the ${which} roll's dieSha is not the ${r.die}'s faces file (${sha})`)
+    else {
+      const words = DIE_FACES[r.die].get(r.faceId)
+      if (!words) errors.push(`the ${which} roll names face ${r.faceId}, which is not on the ${r.die}`)
+      else if (words !== r.result.grammar.join(', ')) errors.push(`the ${which} roll's words are not face ${r.faceId}'s (${words})`)
+    }
   })
   return errors
 }

@@ -2,6 +2,9 @@ import type { PrismaClient } from '@prisma/client'
 import { advanceLoopWork, beginLoopWork, finishLoopWork, releaseLoopWork, type LoopWho } from '@/lib/work/loop'
 import { readLedgerWitnesses, projectWorkFrame, type LedgerDb } from '@/lib/board/move-log'
 import { framesOf, nextMove, ROOT_FRAME, type NextMove } from '@/lib/board/move-rules'
+import { linkBlockers, resolveWaits } from '@/lib/work/waits-on'
+import { parseLeftovers, withLeftovers } from '@/lib/work/leftovers'
+import { claimPosition, openLoops, velocity } from '@/lib/work/loop-position'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 
 type Result = { content: { type: 'text'; text: string }[]; isError: boolean }
@@ -105,6 +108,7 @@ export const LOOP_TOOLS = [
       properties: {
         ...loopSchema,
         summary: { type: 'string', description: 'What the aligned action did.' },
+        leftovers: { type: 'array', items: { type: 'object' }, description: 'What is not done: {ticket: id} for each piece filed (post_ticket with from), {question: row id} for what only Wendell can answer, or one {none: reason}. Unchecked, unmerged and undeployed work counts.' },
         evidence: {
           type: 'object',
           description: 'A check result or an https link.',
@@ -118,7 +122,7 @@ export const LOOP_TOOLS = [
           },
         },
       },
-      required: ['sessionKey', 'claimId', 'fencingToken', 'summary', 'evidence'],
+      required: ['sessionKey', 'claimId', 'fencingToken', 'summary', 'evidence', 'leftovers'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
@@ -131,6 +135,7 @@ export const LOOP_TOOLS = [
       properties: {
         ...loopSchema,
         reason: { type: 'string', description: 'Optional reason kept on the ticket and receipt.' },
+        waitsOn: { type: 'array', items: { type: 'string' }, description: 'If you release because the ticket waits on something: the nodes it waits on (ticket:<id>, record:<id>, row:<id>, goal:<id>), stored as blocks links.' },
       },
       required: ['sessionKey', 'claimId', 'fencingToken'],
     },
@@ -138,12 +143,41 @@ export const LOOP_TOOLS = [
   },
 ] as const
 
-const LOOP_TOOL_NAMES = new Set<string>([...LOOP_TOOLS.map(t => t.name), NEXT_MOVE_TOOL.name])
+export const LOOP_READ_TOOLS = [
+  {
+    name: 'loop_status',
+    title: 'Where each open loop stands',
+    description: 'Answer the open work loops and, for each, one line naming the stage it is in, the stages done, and the minutes. '
+      + 'Give `by` (the name you gave work_begin) to find your own. Call it when you do not know your stage, and tell him the line. Read only.',
+    inputSchema: { type: 'object', properties: { by: { type: 'string' } } },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'loop_velocity',
+    title: 'How fast loops are moving',
+    description: 'Answer loops started, finished, dropped and open over `days` (default 14), minutes from claim to close and '
+      + 'per stage (median and 90th percentile), and how many loops were written down after the fact, which are left out of '
+      + 'the times. `lane` narrows it. Read only.',
+    inputSchema: { type: 'object', properties: { days: { type: 'integer', minimum: 1, maximum: 90 }, lane: { type: 'string' } } },
+    annotations: { readOnlyHint: true },
+  },
+] as const
+
+const LOOP_TOOL_NAMES = new Set<string>([...LOOP_TOOLS.map(t => t.name), ...LOOP_READ_TOOLS.map(t => t.name), NEXT_MOVE_TOOL.name])
 
 export async function callLoopMcpTool(
   name: string, args: Record<string, unknown>, who: LoopWho, db: PrismaClient,
 ): Promise<Result | null> {
   if (!LOOP_TOOL_NAMES.has(name)) return null
+  if (name === 'loop_status') {
+    const by = typeof args.by === 'string' && args.by.trim() ? args.by.trim() : undefined
+    const loops = await openLoops(db, by)
+    return out({ board: 'council', loops, ...(loops.length ? {} : { line: by ? `No open loop for ${by}.` : 'No loop is open.' }) })
+  }
+  if (name === 'loop_velocity') {
+    return out({ board: 'council', ...(await velocity(db, { days: typeof args.days === 'number' ? args.days : undefined,
+      lane: typeof args.lane === 'string' && args.lane.trim() ? args.lane.trim() : undefined })) })
+  }
   if (name === 'next_move') {
     const ticket = typeof args.ticket === 'string' ? args.ticket.trim().replace(/^ticket:/, '') : ''
     if (!/^[A-Za-z0-9_-]{3,64}$/.test(ticket)) return out({ board: 'council', ok: false, error: 'next_move needs ticket: the ticket id' }, true)
@@ -169,6 +203,9 @@ export async function callLoopMcpTool(
     return out({ board: 'council', ticket, ...answer, call: callsFor(ticket, answer), frames: framesOf(ledger), workFrame: projectWorkFrame(ticket, frame, witnesses, receipt, native, claim) })
   }
   const common = { claimId: String(args.claimId ?? ''), fencingToken: typeof args.fencingToken === 'number' ? args.fencingToken : Number.NaN }
+  // A release may name what the ticket waits on; the link is stored once the release lands (waits-on.ts).
+  const waits = name === 'work_release' ? await resolveWaits(db, '', args.waitsOn) : { nodes: [] as string[] }
+  if ('error' in waits) return out({ board: 'council', ok: false, status: 400, code: 'bad-waits-on', error: waits.error }, true)
   const r = await (async () => {
     try {
     if (name === 'work_begin') {
@@ -187,8 +224,14 @@ export async function callLoopMcpTool(
       })
     }
     if (name === 'work_finish') {
+      // The claim names the ticket; a claim that is not there is refused by finishLoopWork in its own words.
+      const claim = await db.workLoopClaim.findUnique({ where: { id: common.claimId }, select: { ticketId: true } })
+      const left = claim ? await parseLeftovers(db, claim.ticketId, args.leftovers) : null
+      if (left && 'error' in left) return { ok: false as const, status: 400, code: 'leftovers-required', error: left.error, details: undefined }
+      const summary = String(args.summary ?? '').trim()
       return finishLoopWork(db, {
-        ...common, who, sessionKey: String(args.sessionKey ?? ''), summary: String(args.summary ?? ''), evidence: args.evidence,
+        ...common, who, sessionKey: String(args.sessionKey ?? ''), evidence: args.evidence,
+        summary: left && summary ? withLeftovers(summary, left.line, 1500) : summary,
       })
     }
     return releaseLoopWork(db, {
@@ -201,5 +244,15 @@ export async function callLoopMcpTool(
       throw e
     }
   })()
-  return r.ok ? out(r) : out({ board: 'council', ok: false, code: r.code, status: r.status, error: r.error, ...(r.details ?? {}) }, true)
+  if (r.ok && waits.nodes.length && 'ticket' in r && r.ticket) {
+    const id = (r.ticket as { id: string }).id
+    await linkBlockers(db, id, waits.nodes.filter(n => n !== `ticket:${id}`))
+  }
+  if (!r.ok) return out({ board: 'council', ok: false, code: r.code, status: r.status, error: r.error, ...(r.details ?? {}) }, true)
+  // Every answer says where the chat is now; a close also runs the doctor. Neither can fail the call that just landed.
+  const claimId = (r as { claim?: { id?: string } }).claim?.id ?? common.claimId
+  const loop = claimId ? await claimPosition(db, claimId).catch(() => null) : null
+  const doctor = name === 'work_finish' && !(r as { alreadyDone?: boolean }).alreadyDone && loop
+    ? await (await import('@/lib/board/doctor')).doctorAfterClose(db, loop.ticketId) : null
+  return out({ ...r, ...(loop ? { loop } : {}), ...(doctor ? { doctor } : {}) })
 }
