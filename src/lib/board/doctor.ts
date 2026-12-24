@@ -16,15 +16,19 @@ import { droppedBlocks, retireBlocks } from './edges-write'
 import { recordDocs } from './bottlenecks-db'
 import { closingOf } from './closing'
 import { gatePassed } from './gates-due'
+import { byStewards, STEWARD, type Face } from './stewards'
 
 const BOARD = 'council'
 export const MAX_READ = 2000
 export const DEFAULT_DAYS = 7
 export const MAX_FILED = 10
+/** Faults of one kind listed in full; the counts carry the rest, so 420 of one kind never hide 4 of another. */
+export const SHOWN_PER_KIND = 15
 
 export type FaultKind =
   | 'closed-without-leftovers' | 'hold-link-missing' | 'hold-unexplained' | 'blocker-gone'
   | 'ready-but-blocked' | 'blocks-link-dropped' | 'blocker-without-ticket' | 'closer-finished-blocker-open'
+  | 'card-without-link' | 'card-for-finished-work' | 'ready-without-goal'
 
 export interface Fault {
   kind: FaultKind
@@ -34,6 +38,8 @@ export interface Fault {
   repairable: boolean
   /** What this run did about it. */
   repaired?: string
+  /** The face that keeps this part of the graph (stewards.ts). */
+  steward?: Face
 }
 
 type Basis = { blockedOn?: unknown; waits?: unknown; hold?: unknown; releases?: unknown; contract?: unknown }
@@ -41,7 +47,7 @@ const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string =>
 const bare = (n: string) => n.slice(n.indexOf(':') + 1)
 const closerKey = (record: string) => `doctor/close/${createHash('sha256').update(record).digest('hex').slice(0, 24)}`
 
-export async function diagnose(db: PrismaClient, opts: { fix?: boolean; days?: number; now?: Date } = {}) {
+export async function diagnose(db: PrismaClient, opts: { fix?: boolean; days?: number; now?: Date; cards?: string[] } = {}) {
   const now = opts.now ?? new Date()
   const days = Math.min(Math.max(Math.floor(opts.days ?? DEFAULT_DAYS), 1), 90)
   const faults: Fault[] = []
@@ -83,6 +89,7 @@ export async function diagnose(db: PrismaClient, opts: { fix?: boolean; days?: n
     if (t.state === 'ready') {
       const blockers = into.filter(n => open(n) === true)
       if (blockers.length) faults.push({ kind: 'ready-but-blocked', node, detail: `waits on ${blockers.join(', ')}`, repairable: false })
+      if (!cleanContract((basis as { contract?: unknown }).contract).goal) faults.push({ kind: 'ready-without-goal', node, detail: t.title, repairable: false })
       continue
     }
     const unlinked = strings(basis.blockedOn).filter(id => tickets.has(id) && !into.includes(`ticket:${id}`))
@@ -144,10 +151,39 @@ export async function diagnose(db: PrismaClient, opts: { fix?: boolean; days?: n
     faults.push(f)
   }
 
+  if (opts.cards?.length) faults.push(...await cardFaults(db, opts.cards))
+
+  for (const f of faults) f.steward = STEWARD[f.kind]
   const counts: Partial<Record<FaultKind, number>> = {}
   for (const f of faults) counts[f.kind] = (counts[f.kind] ?? 0) + 1
   const shown = [...faults].sort((a, b) => Number(b.repairable) - Number(a.repairable) || a.kind.localeCompare(b.kind) || a.node.localeCompare(b.node))
-  return { days, counts, faults: shown.slice(0, 100), ...(shown.length > 100 ? { more: shown.length - 100 } : {}), repaired: faults.filter(f => f.repaired).length, incomplete }
+  const taken: Partial<Record<FaultKind, number>> = {}
+  const list = shown.filter(f => (taken[f.kind] = (taken[f.kind] ?? 0) + 1) <= SHOWN_PER_KIND)
+  return { days, counts, stewards: byStewards(faults), faults: list, ...(shown.length > list.length ? { more: shown.length - list.length } : {}), repaired: faults.filter(f => f.repaired).length, incomplete }
+}
+
+/** The open cards: one that reaches no work or goal, and one that asks about tickets that are all finished. */
+async function cardFaults(db: PrismaClient, cards: string[]): Promise<Fault[]> {
+  const nodes = cards.map(id => `row:${id}`)
+  const edges = await db.boardEdge.findMany({
+    where: { board: BOARD, retiredAt: null, OR: [{ fromNode: { in: nodes } }, { toNode: { in: nodes } }] },
+    select: { fromNode: true, toNode: true, kind: true }, take: MAX_READ,
+  })
+  const waiting = [...new Set(edges.filter(e => e.kind === 'blocks' && e.toNode.startsWith('ticket:')).map(e => bare(e.toNode)))]
+  const state = new Map((waiting.length ? await db.workTicket.findMany({ where: { id: { in: waiting } }, select: { id: true, state: true } }) : []).map(t => [t.id, t.state]))
+  return nodes.flatMap((node): Fault[] => {
+    const near = edges.filter(e => e.fromNode === node || e.toNode === node)
+    // A record that merely cites a card (a move log, a pass) does not say what the card is for.
+    const others = near.filter(e => e.fromNode === node || !(e.kind === 'cites' && e.fromNode.startsWith('record:')))
+      .map(e => (e.fromNode === node ? e.toNode : e.fromNode))
+    const out: Fault[] = []
+    if (!others.some(n => /^(ticket|goal|record|bar):/.test(n)))
+      out.push({ kind: 'card-without-link', node, detail: others.some(n => n.startsWith('row:')) ? 'it links only to other cards' : 'it links to nothing', repairable: false })
+    const blocks = edges.filter(e => e.kind === 'blocks' && e.fromNode === node && e.toNode.startsWith('ticket:')).map(e => bare(e.toNode))
+    if (blocks.length && blocks.every(id => state.get(id) === 'done'))
+      out.push({ kind: 'card-for-finished-work', node, detail: `it blocks ${blocks.map(id => `ticket:${id}`).join(', ')}, already finished`, repairable: false })
+    return out
+  })
 }
 
 /** After a close: diagnose with fix, and answer what concerns the closed ticket. A close never fails for this. */

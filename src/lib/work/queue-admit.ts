@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client'
-import { CAP_LIVE_MS, LANE_WORKERS, LANES, firstLitLane, kindBars, leaseMs, routeLane, ticketKind } from './lanes'
+import { CAP_LIVE_MS, LANES, firstLitLane, kindBars, laneCeiling, leaseMs, routeLane, ticketKind } from './lanes'
 import type { TicketDraft } from './ticket'
 import { writeTicketEdges } from '@/lib/board/edges-write'
 import { CONTRACT_LANES, contractOf, laneTakes, lanesForContract } from './contract'
@@ -116,10 +116,10 @@ export async function claimTicket(db: Db, lane: string, by: string, now = new Da
   await returnLapsed(db, now)
   await rehomeIncomplete(db, lane)
   await rehomeImageNeeds(db, lane)
-  // A lane holds at most LANE_WORKERS live claims; the settle pass claims only to close, so it is not counted out.
+  // A lane holds at most its ceiling of live claims; the settle pass claims only to close, so it is not counted out.
   if (by !== 'settle') {
     const live = await db.workTicket.count({ where: liveWhere(lane, now) })
-    if (live >= LANE_WORKERS) return null
+    if (live >= laneCeiling(lane)) return null
   }
   const until = new Date(now.getTime() + leaseMs(lane))
   // With an id, only that ticket may be taken (still ready, still in this lane); otherwise the lane's oldest.
