@@ -11,9 +11,10 @@ import { withMoveBarTools, type ToolMeta } from '@/lib/mcp/move-bar-tools'
 import { laneGrant, laneOfTool } from '@/lib/work/chatgpt-lane'
 import { executionGrant } from '@/lib/work/execution-access'
 import { KAGGLE_TOOLS, kaggleGrant } from '@/lib/work/kaggle-mcp'
+import { INVEST_CHARGE_TOOL } from '@/lib/mcp/invest-charge'
 
 /** The board's own tools, before a caller's authority narrows them. */
-export const boardTools = (): ToolMeta[] => withMoveBarTools(TOOLS)
+export const boardTools = (): ToolMeta[] => [...withMoveBarTools(TOOLS), INVEST_CHARGE_TOOL as unknown as ToolMeta]
 /** Every tool the server can publish to anyone, the granted extensions included. */
 export const allTools = (): ToolMeta[] => [...boardTools(), ...BOX_TOOLS, ...KAGGLE_TOOLS]
 

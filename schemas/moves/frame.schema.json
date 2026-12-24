@@ -8,13 +8,9 @@
       "type": "string"
     },
     "parent": {
-      "anyOf": [
-        {
-          "type": "string"
-        },
-        {
-          "type": "null"
-        }
+      "type": [
+        "string",
+        "null"
       ]
     },
     "status": {

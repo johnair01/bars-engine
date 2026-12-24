@@ -389,7 +389,8 @@ export async function laneSlotState(
   const laneRow = usageUp ? await db.workLane.findUnique({ where: { lane }, select: { dry: true, dryUntil: true } }) as
     { dry: boolean; dryUntil: Date | null } | null : null
   const limiter = usageUp ? 'usage_limit' as const
-    : live.length >= capacity ? 'environment_at_capacity' as const : null
+    // Only the ceiling is full. A lane under it opens a slot for the next chat, so it is never reported as at capacity.
+    : live.length >= ceiling ? 'environment_at_capacity' as const : null
   return {
     lane, kind: laneKind(lane), alwaysOpen: attended,
     floor, ceiling, liveChats, capacity, liveSlots: live.length, heldClaimIds: live.map(c => c.id),

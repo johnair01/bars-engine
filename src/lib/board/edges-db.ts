@@ -74,7 +74,15 @@ async function goalTree(goal: string, db: Db): Promise<{ nodes: string[]; title:
   return { nodes: [...nodes], title: root.title }
 }
 
-export interface FrontierLine { node: string; title: string; unblocks: number; serves: boolean; open: OpenState; ticket?: string }
+export interface FrontierLine { node: string; title: string; unblocks: number; serves: boolean; open: OpenState; ticket?: string; milestone?: string }
+
+/** The milestone a ticket attempts: its contract's, or a `milestone` on its basis. */
+function ticketMilestone(t: { basis?: unknown; brief?: string | null }): string | null {
+  const b = t.basis && typeof t.basis === 'object' ? (t.basis as { milestone?: unknown; contract?: { milestone?: unknown } }) : null
+  const own = b?.contract?.milestone ?? b?.milestone
+  const text = typeof own === 'string' && own.trim() ? own.trim() : contractOf(t.basis, t.brief ?? '').milestone
+  return text && text.trim() ? text.trim() : null
+}
 
 /**
  * A goal's frontier, at most `limit` lines: what serves the goal or blocks something that does, still open, ranked by
@@ -91,7 +99,7 @@ export async function goalFrontier(goal: string, limit = 15, db: Db = defaultDb)
   const tickets = [...nodes].filter(n => n.startsWith('ticket:')).map(n => n.slice(7))
   const [answers, ticketRows] = await Promise.all([
     rows.length ? readAnswers(rows) : Promise.resolve([]),
-    tickets.length ? db.workTicket.findMany({ where: { id: { in: tickets } }, select: { id: true, state: true, title: true } }) : Promise.resolve([]),
+    tickets.length ? db.workTicket.findMany({ where: { id: { in: tickets } }, select: { id: true, state: true, title: true, basis: true, brief: true } }) : Promise.resolve([]),
   ])
   const state = new Map<string, OpenState>()
   for (const a of answers) state.set(`row:${a.id}`, a.state === 'answered' ? false : a.state === 'open' ? true : null)
@@ -102,6 +110,7 @@ export async function goalFrontier(goal: string, limit = 15, db: Db = defaultDb)
   for (const n of nodes) if (n.startsWith('record:')) state.set(n, snap.open(n))
   const ranked = frontier(servedNodes, edges, n => (state.has(n) ? state.get(n)! : null)).slice(0, limit)
   const titleOf = new Map(ticketRows.map(t => [`ticket:${t.id}`, t.title]))
+  const milestoneOf = new Map(ticketRows.map(t => [`ticket:${t.id}`, ticketMilestone(t)]))
   const lines: FrontierLine[] = []
   for (const r of ranked) {
     let title = titleOf.get(r.node) ?? snap.titles.get(r.node) ?? ''
@@ -110,9 +119,13 @@ export async function goalFrontier(goal: string, limit = 15, db: Db = defaultDb)
       title = String(d?.q ?? d?.title ?? d?.pos ?? d?.lookTitle ?? '').replace(/\s+/g, ' ').slice(0, 120)
     }
     const t = r.node.startsWith('row:') ? await db.boardEdge.findFirst({ where: { board: BOARD, toNode: r.node, kind: 'answers', retiredAt: null }, select: { fromNode: true } }) : null
-    lines.push({ ...r, title, ...(t ? { ticket: t.fromNode } : {}) })
+    const milestone = milestoneOf.get(r.node)
+    lines.push({ ...r, title, ...(t ? { ticket: t.fromNode } : {}), ...(milestone ? { milestone } : {}) })
   }
-  return { goal, goalTitle: tree.title, goalNodes: tree.nodes.length, served: served.length, frontier: lines, bottlenecks: goalBottlenecks(snap, servedNodes, limit),
+  const groups = new Map<string, string[]>()
+  for (const l of lines) if (l.milestone) (groups.get(l.milestone) ?? groups.set(l.milestone, []).get(l.milestone)!).push(l.node)
+  const milestones = [...groups].map(([milestone, nodes]) => ({ milestone, node: `milestone:${milestone}`, tickets: nodes }))
+  return { goal, goalTitle: tree.title, goalNodes: tree.nodes.length, served: served.length, frontier: lines, ...(milestones.length ? { milestones } : {}), bottlenecks: goalBottlenecks(snap, servedNodes, limit),
     gatesDue: await goalGatesDue(snap, servedNodes, db) }
 }
 

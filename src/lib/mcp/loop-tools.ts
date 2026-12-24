@@ -1,7 +1,7 @@
 import type { PrismaClient } from '@prisma/client'
 import { advanceLoopWork, beginLoopWork, finishLoopWork, releaseLoopWork, type LoopWho } from '@/lib/work/loop'
-import { readLedgerWitnesses, projectWorkFrame, type LedgerDb } from '@/lib/board/move-log'
-import { framesOf, nextMove, ROOT_FRAME, type NextMove } from '@/lib/board/move-rules'
+import { readLedgerWitnesses, projectWorkFrame, readOpenChargeBars, type LedgerDb } from '@/lib/board/move-log'
+import { framesOf, nextMove, handForCharge, ROOT_FRAME, type NextMove } from '@/lib/board/move-rules'
 import { linkBlockers, resolveWaits } from '@/lib/work/waits-on'
 import { parseLeftovers, withLeftovers } from '@/lib/work/leftovers'
 import { claimPosition, openLoops, velocity } from '@/lib/work/loop-position'
@@ -198,7 +198,12 @@ export async function callLoopMcpTool(
     }) : null
     const frame = typeof args.frame === 'string' && args.frame.trim() ? args.frame.trim() : ROOT_FRAME
     const answer = nextMove(ledger, frame)
-    return out({ board: 'council', ticket, ...answer, call: callsFor(ticket, answer), frames: framesOf(ledger), workFrame: projectWorkFrame(ticket, frame, witnesses, receipt, native, claim) })
+    const charges = await readOpenChargeBars(db as unknown as LedgerDb, ticket).catch(() => [])
+    const dealt = charges.map(c => ({ chargeBar: c.id, charge: c.charge, hand: handForCharge(c.charge) })).filter(c => c.hand)
+    const hand = dealt[0]?.hand ?? null
+    return out({ board: 'council', ticket, ...answer, call: callsFor(ticket, answer), frames: framesOf(ledger),
+      ...(hand ? { hand, handMoves: hand.moves, charges: dealt.map(c => ({ chargeBar: c.chargeBar, vector: c.charge.vector, emotion: c.charge.emotion ?? null, element: c.hand!.element })) } : {}),
+      workFrame: projectWorkFrame(ticket, frame, witnesses, receipt, native, claim) })
   }
   const common = { claimId: String(args.claimId ?? ''), fencingToken: typeof args.fencingToken === 'number' ? args.fencingToken : Number.NaN }
   // A release may name what the ticket waits on; the link is stored once the release lands (waits-on.ts).
