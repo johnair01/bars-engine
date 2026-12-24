@@ -30,38 +30,8 @@ export const ROW_DATA = {
   additionalProperties: true,
 }
 
-/** Points at practice_check, so the full schema is listed once and the tool list stays under its size budget. */
-const PRACTICE_REF = { type: 'object', description: 'Optional typed practice invocation, shaped as practice_check.practice.' }
-
-/** The typed practice invocation (src/lib/work/practice-gate.ts), shared by chatgpt_checkpoint and practice_check. */
-const PRACTICE_SCHEMA = {
-  type: 'object',
-  description: 'Optional typed practice invocation. The gate rejects a Grow Up with no earlier Wake Up that recovered capacities, a skipped move, '
-    + 'an executed move with no receipt, a receipt revision never checkpointed, a repeated blocker with nothing new, and a campaign dependency with no evidence.',
-  properties: {
-    move: { type: 'string', enum: ['Wake Up', 'Open Up', 'Clean Up', 'Grow Up', 'Show Up'] },
-    mode: { type: 'string', enum: ['observation', 'execution'], description: 'observation looked; execution did and must carry a receipt.' },
-    recovered: { type: 'array', items: { type: 'string' }, description: 'Wake Up: ids of the existing capacities, records or tickets recovered.' },
-    proposes: { type: 'string', enum: ['Wake Up', 'Open Up', 'Clean Up', 'Grow Up', 'Show Up'] },
-    receipt: {
-      type: 'object',
-      properties: {
-        ref: { type: 'string' }, revision: { type: 'string' }, url: { type: 'string' },
-        commands: { type: 'array', items: { type: 'object', properties: { command: { type: 'string' }, exit: { type: 'integer' } }, required: ['command', 'exit'] } },
-        outcome: { type: 'string', enum: ['success', 'partial', 'failure'] },
-      },
-    },
-    blocker: {
-      type: 'object',
-      properties: {
-        id: { type: 'string' }, kind: { type: 'string', enum: ['agent-limitation', 'campaign-dependency'] },
-        newEvidence: { type: 'string' }, evidenceOfNecessity: { type: 'string' }, capacitiesChecked: { type: 'array', items: { type: 'string' } },
-      },
-      required: ['id', 'kind'],
-    },
-  },
-  required: ['move', 'mode'],
-}
+/** The typed practice invocation (src/lib/work/practice-gate.ts), named in one line: the tool list has a size budget and the gate's parser checks the shape. */
+const PRACTICE_SCHEMA = { type: 'object', description: 'Optional: {move, mode: observation|execution, recovered?, receipt?, blocker?}' }
 
 export const TOOLS = [
   {
@@ -1088,7 +1058,7 @@ export const TOOLS = [
           },
         },
         by: { type: 'string', description: 'Who published it, e.g. `box:deepseek` or a thread name. Kept with the version.' },
-        inheritance: { type: 'object', description: 'For a governed game (an orientation or GM encounter) its canonical files publish only with the inheritance submission; `<game>/candidate/` is exploratory and needs none. The submission the gate checks (inheritance_check shows what is missing first): {receiver: your lane, manifestDigest: the pin, sources: [{ref, digest: sha256 of the body you read}], bindings: [{requirement, target: live/<game>/<file> or uaf:<id>@<sha>, sha}], runtime: [{requirement, kind: browser-preflight | motion-frames, pictures: [put_picture sha256]}], artDirection: record id, contracts: [{requirement, contract: the design contract JSON, receipt: the box-signed conformance.json text}] for a character, environment or ui-surface, files: [<game>/<file> published]}.' },
+        inheritance: { type: 'object', description: 'A governed game (orientation or GM encounter) publishes canonical files only with this submission (`<game>/candidate/` needs none; inheritance_check shows gaps): {receiver: your lane, manifestDigest: the pin, sources: [{ref, digest: sha256 of the body you read}], bindings: [{requirement, target: live/<game>/<file> or uaf:<id>@<sha>, sha}], runtime: [{requirement, kind: browser-preflight | motion-frames, pictures: [put_picture sha256]}], artDirection: record id, contracts: [{requirement, contract: the design contract JSON, receipt: the box-signed conformance.json text}] for a character, environment or ui-surface, files: [<game>/<file> published]}.' },
       },
       required: ['files'],
     },
@@ -1305,7 +1275,7 @@ export const TOOLS = [
         revision: { type: 'string', description: 'Optional: the commit or revision, 7 to 40 hex characters.' },
         next: { type: 'string', description: 'Optional: the next executable step for a successor.' },
         private: { type: 'boolean', description: 'true keeps this checkpoint out of another principal\'s context read.' },
-        practice: PRACTICE_REF,
+        practice: PRACTICE_SCHEMA,
       },
       required: ['ticketId', 'claimId', 'fencingToken', 'summary'],
     },
@@ -1328,19 +1298,9 @@ export const TOOLS = [
   },
   {
     name: 'practice_check',
-    title: 'Dry-run a typed practice invocation',
-    description: 'Check a practice invocation (move, mode, recovered capacities, receipt, blocker) against earlier invocations without writing anything. '
-      + 'Answers ok and the findings: reject findings stop a chatgpt_checkpoint that carries the same practice; flag findings are kept with it. '
-      + 'Governs only what passes through a tool; it cannot see chat prose. Read only.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        practice: PRACTICE_SCHEMA,
-        history: { type: 'array', items: PRACTICE_REF, description: 'Earlier invocations on this claim, oldest first.' },
-        knownRevisions: { type: 'array', items: { type: 'string' }, description: 'Revisions already checkpointed, to test a receipt revision against.' },
-      },
-      required: ['practice'],
-    },
+    title: 'Check a practice',
+    description: 'Practice gate dry run.',
+    inputSchema: { type: 'object', properties: { practice: PRACTICE_SCHEMA, history: { type: 'array', items: { type: 'object' } } }, required: ['practice'] },
     annotations: { readOnlyHint: true },
   },
   {
@@ -1388,7 +1348,7 @@ export const TOOLS = [
   {
     name: 'chatgpt_complete',
     title: 'Complete the ticket with evidence',
-    description: 'Finish the claimed ticket. Evidence must name a revision, a summary and either commands with their exit status (all zero) or an https link. A concept-art ticket (one that needs an image model) is finished by its pictures instead: a summary and evidence.pictures, the ids put_picture returned (each is checked against the store), and no revision is asked for; finishing it hands the pictures to the build ticket waiting on it. Writes a receipt naming the lane, principal, revision, commands and context digest. Repeating the same completion returns the same receipt and writes nothing. The fence must hold.',
+    description: 'Finish the claimed ticket. Evidence must name a revision, a summary and either commands with their exit status (all zero) or an https link. A concept-art ticket instead takes a summary and evidence.pictures (put_picture ids, checked against the store), no revision; the pictures pass to the waiting build ticket. Writes a receipt naming the lane, principal, revision, commands and context digest. A repeat returns the same receipt. The fence must hold.',
     inputSchema: {
       type: 'object',
       properties: {
