@@ -334,6 +334,30 @@
       "minLength": 1,
       "maxLength": 120
     },
+    "sources": {
+      "description": "Wake Up: outside sources, each with a Living Bibliography record id and a grade against the standards index.",
+      "maxItems": 30,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": {}
+      }
+    },
+    "findings": {
+      "description": "Wake Up: findings, each its own BAR naming the source it came from.",
+      "maxItems": 30,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": {}
+      }
+    },
+    "outside": {
+      "description": "Wake Up: true when it read outside the board; sources are then required.",
+      "type": "boolean"
+    },
     "builds": {
       "description": "Grow Up: what it built (a commit, file, test or tool).",
       "maxItems": 20,

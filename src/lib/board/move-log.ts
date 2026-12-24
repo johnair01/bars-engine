@@ -35,6 +35,8 @@ export interface MoveLogInput {
   /** Clean Up: the card (EA move id) played and the open charge BAR it works. The move record cites both. */
   card?: string | null
   chargeBar?: string | null
+  /** Wake Up cites, for callers that pass them beside the parsed record. */
+  cites?: string[]
   at: string
 }
 
@@ -71,9 +73,10 @@ export function buildMoveLog(input: MoveLogInput):
   const body = [`# ${LABEL[move]} on ticket ${ticket}`, '', `${agent} logged this move on ${day}.`, '', result, '',
     bar ? `The move made BAR \`${bar}\`.` : '',
     pa ? 'A felt shift is waiting for the board owner to award (provenance.pendingAward).' : ''].join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n'
+  const cites = (input.record?.cites ?? input.cites ?? []).filter(c => c.trim() && c !== 'frame:legacy').map(c => citeNode(c, ticket))
   const data: Record<string, unknown> = {
     kind: 'bar', path: `board/moves/${docId}.md`, title: `${LABEL[move]}: ticket ${ticket}`, body,
-    links: [{ to: `ticket:${ticket}`, kind: 'cites' }, ...(bar ? [{ to: `bar:${bar}`, kind: 'cites' }] : []),
+    links: [{ to: `ticket:${ticket}`, kind: 'cites' }, ...cites.map(to => ({ to, kind: 'cites' })), ...(bar ? [{ to: `bar:${bar}`, kind: 'cites' }] : []),
       ...(chargeBar ? [{ to: `bar:${chargeBar}`, kind: 'cites' }] : []),
       ...(card ? [{ to: `move:${card}`, kind: 'cites' }] : []),
       ...(input.receipts ?? []).map(id => ({ to: `record:${id}`, kind: 'cites' }))],
@@ -82,6 +85,45 @@ export function buildMoveLog(input: MoveLogInput):
       ...(input.record ? { rules: MOVE_RULES_VERSION, record: input.record } : {}) },
   }
   return { ok: true, docId, data, move, ticket, bar: bar || null }
+}
+
+/** A cite as its graph node: a typed node keeps its type, the ticket's own id names the ticket, anything else a record. */
+export function citeNode(raw: string, ticket: string): string {
+  const c = raw.trim().replace(/^ticket:/, '')
+  if (c === ticket.trim().replace(/^ticket:/, '')) return `ticket:${c}`
+  if (/^(ticket|record|bar|row|goal|milestone|move|pr|live|frame):/.test(raw.trim())) return raw.trim()
+  return `record:${raw.trim()}`
+}
+
+/**
+ * Resolve every cite of a Wake Up to a node the board holds: a ticket, a record, a BAR or a goal. Returns a line for
+ * each cite that does not resolve. The log_move handler and tests call this with the store's tables.
+ */
+export async function wakeUpCiteErrors(db: LedgerDb & { workTicket?: { findMany: (a: unknown) => Promise<{ id: string }[]> }; customBar?: { findMany: (a: unknown) => Promise<{ id: string }[]> } }, ticket: string, record: MoveRecord): Promise<string[]> {
+  const cites = record.cites ?? []
+  if (!cites.length) return []
+  const recordIds: string[] = []; const ticketIds: string[] = []; const other: string[] = []
+  for (const c of cites) {
+    if (c === 'frame:legacy') continue
+    if (c.startsWith('ticket:')) ticketIds.push(c.slice('ticket:'.length))
+    else if (c.startsWith('record:')) recordIds.push(c.slice('record:'.length))
+    else if (c === ticket) ticketIds.push(c)
+    else if (/^(bar|row|goal|milestone|move|pr|live|frame):/.test(c)) other.push(c)
+    else recordIds.push(c)
+  }
+  const errors: string[] = []
+  if (recordIds.length) {
+    const id = ticket.trim().replace(/^ticket:/, '')
+    const heads = await db.boardDocHead.findMany({ where: { board: 'council', collection: 'records', docId: { in: recordIds } } as never, select: { docId: true, saveId: true }, take: 100 })
+    const found = new Set(heads.map(h => h.docId)); void id
+    for (const r of recordIds) if (!found.has(r)) errors.push(`cite record:${r} does not resolve to a node the board holds`)
+  }
+  if (ticketIds.length) {
+    const found = db.workTicket ? new Set((await db.workTicket.findMany({ where: { id: { in: ticketIds } }, select: { id: true } })).map(t => t.id)) : new Set(ticketIds.filter(t => t === ticket))
+    for (const t of ticketIds) if (!found.has(t)) errors.push(`cite ticket:${t} does not resolve to a node the board holds`)
+  }
+  for (const o of other) errors.push(`cite ${o} does not resolve to a node the board holds`)
+  return errors
 }
 
 // ---- the ledger: a ticket's move records under the rules, oldest first (NPG-15) --------------------------------------
@@ -283,7 +325,7 @@ export async function actorOf(
 }
 
 /** The move-record fields log_move takes beside ticket, move and result. */
-export const MOVE_RECORD_FIELDS = ['cites', 'newFact', 'unpacking', 'rolls', 'proposedVibeulons', 'block', 'card', 'chargeBar', 'builds', 'shows', 'skipped', 'exemptions', 'frame', 'parentFrame'] as const
+export const MOVE_RECORD_FIELDS = ['cites', 'newFact', 'unpacking', 'rolls', 'proposedVibeulons', 'block', 'card', 'chargeBar', 'sources', 'findings', 'outside', 'builds', 'shows', 'skipped', 'exemptions', 'frame', 'parentFrame'] as const
 
 export function recordArgs(move: unknown, args: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = { move }
