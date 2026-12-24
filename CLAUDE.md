@@ -34,12 +34,14 @@ tests and shows its change locally. Full procedure: [`docs/LOCAL_FIRST_TESTING.m
 - A change that only Vercel can show (middleware, crons, Blob, Vercel-only env) says "needs hosted check" in its pull
   request; the options are in the guide, section 7.
 
-## Ship once a day: do not merge your own pull request
+## Ship by queue of five: do not merge your own pull request
 
 Wendell, 2026-11-04 (council board `lf-daily-ship`, answer A). Every merge to `main` is a production build, so threads
 no longer self-merge in bars-engine. When `scripts/local/check.sh --build` is green and no look gates the pull request
-(`board/answered.py --repo johnair01/bars-engine --pr N` in the council repo; without `--repo` the number reads as a council PR), mark it ready for review and add the `ship-next` label, then stop. One
-shipping session a day merges every `ship-next` pull request in one batch (`docs/LOCAL_FIRST_TESTING.md` section 7).
+(`board/answered.py --repo johnair01/bars-engine --pr N` in the council repo; without `--repo` the number reads as a council PR), mark it ready for review and add the `ship-next` label, then run
+`python3 scripts/ship-queue.py` and stop. Wendell, 2026-12-24: "Change the daily ship to a queue. We'll start at five".
+At five ready, mergeable and aligned pull requests, the six faces read the batch, a ship ticket goes to him, and on his
+yes one shipping session merges them (`docs/LOCAL_FIRST_TESTING.md` section 7).
 Only an urgent fix (production down, payment or sign-in broken) merges straight to `main` by hand, and its description
 says why. Council pull requests are unchanged.
 

@@ -208,14 +208,18 @@ It skips, saying why, when Playwright, chromium or the CDN is unavailable. When 
 `look-data.js` from the council's `look.json`, run `node scripts/local/look-check.mjs --update`, and cite the new look hash
 (`LOOK_HASH`) in the pull request. Spec: six-faces-council `.specify/specs/between-look-data`.
 
-## 7. Shipping: one production deploy a day
+## 7. Shipping: a queue of five
 
 Production behaviour is unchanged: **every push to `main` builds production.** So the number of merges to `main` is
-the number of production builds. To ship about once a day, merges are batched:
+the number of production builds. To keep that number low, merges are batched:
 
 1. A thread finishes its pull request with `scripts/local/check.sh --build` green and its looks answered, marks it
    ready for review, and labels it `ship-next`. It does not merge it.
-2. Once a day, one shipping session (Sonnet) takes every open `ship-next` pull request, oldest first, and merges them
+2. The queue ships when **five** pull requests are ready, mergeable and aligned (Wendell, 2026-12-24; this replaces the
+   once-a-day ship). `python3 scripts/ship-queue.py` says which count. Aligned means the description names a ticket that
+   serves a goal, and the six faces have read the batch (board `ship-align-1`, answer B). The thread that fills the queue
+   convenes that read and raises the ship ticket for Wendell; it does not merge. On his yes, one shipping session
+   (Sonnet) takes those pull requests, oldest first, and merges them
    into a branch `ship/<YYYY-MM-DD>` cut from `main`. Branch builds are off, so this costs nothing on Vercel. A pull
    request that conflicts or breaks the batch is left out, keeps its label, and its thread is told why.
    Before including a pull request it runs `python3 board/answered.py --repo johnair01/bars-engine --pr N` in the council
