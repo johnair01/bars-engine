@@ -20,7 +20,7 @@ import { GET as serverMeta } from '@/app/.well-known/oauth-authorization-server/
 import { POST as mcpPost } from '@/app/api/mcp/route'
 import { boardTools } from '@/lib/mcp/tool-catalog'
 import { laneOfTool } from '@/lib/work/chatgpt-lane'
-import { resolveClient, registerClient, exchangeCode, createCode, READ_ONLY_TOOLS, MEMBER_READ_TOOLS, grantsOffered } from '@/lib/mcp-oauth'
+import { resolveClient, registerClient, exchangeCode, exchangeRefresh, createCode, READ_ONLY_TOOLS, MEMBER_READ_TOOLS, NEWCOMER_TOOLS, grantsOffered, newcomerGrantFor, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
 
 const ORIGIN = 'https://board.test'
 const REDIRECT = 'https://claude.ai/api/mcp/auth_callback'
@@ -201,14 +201,19 @@ describe('the sign-in flow', () => {
     expect(exchangeCode(code, VERIFIER, clientId, 'https://other.example/cb').ok).toBe(false)
   })
 
-  it('sends a signed-out visitor to /login and refuses a non-admin', async () => {
+  it('sends a signed-out visitor to /login and offers an uninvited non-admin the newcomer grant alone', async () => {
     const clientId = await register()
     session.player = null
     const out = await authorizeGet(new NextRequest(authorizeUrl(clientId)))
     expect(out.status).toBe(302)
     expect(out.headers.get('location')).toContain('/login?returnTo=')
     session.player = { id: 'p2', name: 'Guest', roles: [] }
-    expect((await authorizeGet(new NextRequest(authorizeUrl(clientId)))).status).toBe(403)
+    const page = await authorizeGet(new NextRequest(authorizeUrl(clientId)))
+    expect(page.status).toBe(200)
+    const html = await page.text()
+    expect(html).toContain('Connect as a newcomer')
+    expect(html).not.toContain('Connect (read and write)')
+    expect(html).not.toContain('Connect read-only')
   })
 
   it('refuses an unregistered redirect, a missing PKCE challenge and a stolen consent form', async () => {
@@ -271,9 +276,9 @@ const WRITE_TOOLS = ['post_rows', 'put_picture', 'post_board_docs', 'steer_ticke
   'put_kit_files', 'revert_kit_file', 'remove_kit_file', 'answer_look', 'ask_look']
 
 describe('the read-only grant', () => {
-  it('metadata advertises both scopes', async () => {
-    expect(((await serverMeta().json()) as { scopes_supported: string[] }).scopes_supported).toEqual(['council', 'council:read'])
-    expect(((await protectedMeta().json()) as { scopes_supported: string[] }).scopes_supported).toEqual(['council', 'council:read'])
+  it('metadata advertises the three scopes', async () => {
+    expect(((await serverMeta().json()) as { scopes_supported: string[] }).scopes_supported).toEqual(['council', 'council:read', 'newcomer'])
+    expect(((await protectedMeta().json()) as { scopes_supported: string[] }).scopes_supported).toEqual(['council', 'council:read', 'newcomer'])
   })
 
   it('offers read and write or read-only to Claude, and keeps the old approve button working', async () => {
@@ -361,10 +366,14 @@ describe('the read-only grant', () => {
 })
 
 describe('the invite gate for invited members', () => {
-  it('refuses an account with no invite or admin role', async () => {
+  it('refuses council and council:read to an account with no invite or admin role (it may connect as a newcomer)', async () => {
     session.player = { id: 'p-guest', name: 'Guest', roles: [] }
-    const clientId = await register()
-    expect((await authorizeGet(new NextRequest(authorizeUrl(clientId)))).status).toBe(403)
+    for (const scope of ['council', 'council:read']) {
+      const clientId = await register()
+      const res = await authorizeGet(new NextRequest(authorizeUrl(clientId, { scope })))
+      expect(res.status).toBe(302)
+      expect(new URL(res.headers.get('location')!).searchParams.get('error')).toBe('invalid_scope')
+    }
   })
 
   it('offers an invited member read-only alone, with the safe read list', async () => {
@@ -420,5 +429,68 @@ describe('the invite gate for invited members', () => {
     }))
     expect(refresh.status).toBe(400)
     expect(((await refresh.json()) as { error: string }).error).toBe('invalid_grant')
+  })
+})
+
+// ---- newcomer, the grant before player (NPG-3, Wendell 2026-12-18) -------------------------------------------------------
+
+describe('the newcomer grant', () => {
+  const newcomer = { id: 'p-new', name: 'Newcomer', roles: [] as { role: { key: string } }[] }
+
+  it('offers newcomer to a request with no scope or one that names newcomer, and refuses council or council:read alone', () => {
+    expect(newcomerGrantFor(undefined)).toBe('newcomer')
+    expect(newcomerGrantFor('')).toBe('newcomer')
+    expect(newcomerGrantFor('newcomer')).toBe('newcomer')
+    expect(newcomerGrantFor('council council:read newcomer')).toBe('newcomer')
+    expect(newcomerGrantFor('council')).toBeNull()
+    expect(newcomerGrantFor('council:read')).toBeNull()
+    expect(newcomerGrantFor('council council:read')).toBeNull()
+  })
+
+  it('lets newcomer reach its own list only: never a board read tool, never a write tool', () => {
+    expect([...NEWCOMER_TOOLS].sort()).toEqual(['create_custom_bar', 'log_move', 'whoami'])
+    for (const t of NEWCOMER_TOOLS) expect(toolAllowedFor('newcomer', t)).toBe(true)
+    for (const t of ['list_tickets', 'read_ticket', 'read_rows', 'find_records', 'query_custom_bars', ...WRITE_TOOLS, 'award_vibeulon', 'claude_team_claim'])
+      expect(toolAllowedFor('newcomer', t), t).toBe(false)
+    expect(toolAllowedFor('council', 'post_rows')).toBe(true)
+    expect(toolAllowedFor('council:read', 'list_tickets')).toBe(true)
+    expect(toolAllowedFor('council:read', 'create_custom_bar')).toBe(false)
+  })
+
+  it('keeps newcomer through a code exchange and a refresh, and verifies the access token as newcomer', () => {
+    const req = { clientId: 'c1', redirectUri: REDIRECT, codeChallenge: CHALLENGE, offered: 'newcomer' as const }
+    const ex = exchangeCode(createCode(req, 'p-new', 'newcomer'), VERIFIER, 'c1', REDIRECT)
+    expect(ex.ok && ex.tokens.scope).toBe('newcomer')
+    if (!ex.ok) return
+    expect(verifyAccessToken(ex.tokens.access_token)).toEqual({ playerId: 'p-new', clientId: 'c1', scope: 'newcomer' })
+    const again = exchangeRefresh(ex.tokens.refresh_token, 'c1')
+    expect(again.ok && again.tokens.scope).toBe('newcomer')
+  })
+
+  it('needs no invite, lists only the newcomer tools, and refuses list_tickets before any handler runs', async () => {
+    session.player = newcomer
+    const { token, clientId } = await signIn({ decision: 'approve_newcomer' })
+    expect(token!.scope).toBe('newcomer')
+    const listed = ((await (await rpc(token!.access_token, 'tools/list')).json()) as { result: { tools: { name: string }[] } }).result.tools
+    expect(listed.map((t) => t.name).sort()).toEqual([...NEWCOMER_TOOLS].sort())
+    const res = await rpc(token!.access_token, 'tools/call', { name: 'list_tickets', arguments: {} })
+    expect(res.status).toBe(403)
+    expect(res.headers.get('www-authenticate')).toContain('insufficient_scope')
+    const body = (await res.json()) as { error: { code: number; message: string } }
+    expect(body.error.code).toBe(-32003)
+    expect(body.error.message).toContain('scope newcomer')
+    const who = JSON.parse(((await (await rpc(token!.access_token, 'tools/call', { name: 'whoami' })).json()) as { result: { content: { text: string }[] } }).result.content[0].text)
+    expect(who).toMatchObject({ player: 'p-new', scope: 'newcomer', workLane: null })
+    const refresh = await tokenPost(form(`${ORIGIN}/api/mcp/oauth/token`, { grant_type: 'refresh_token', refresh_token: token!.refresh_token, client_id: clientId }))
+    expect(((await refresh.json()) as { scope: string }).scope).toBe('newcomer')
+  })
+
+  it('keeps an invited member on the member read list, not the newcomer grant', async () => {
+    session.player = member
+    access.byPlayer.set('p-member', { kind: 'member', role: 'contributor' })
+    const r = await signIn({ redirect: CHATGPT_REDIRECT, decision: 'approve_newcomer' })
+    expect(r.html).not.toContain('Connect as a newcomer')
+    expect(r.token).toBeNull()
+    expect(r.back.searchParams.get('error')).toBe('access_denied')
   })
 })

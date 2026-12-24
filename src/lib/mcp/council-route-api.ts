@@ -32,7 +32,7 @@ import { KAGGLE_TOOLS, kaggleGrant, kaggleTool } from '@/lib/work/kaggle-mcp'
 import { CapabilityRefusal } from '@/lib/work/capability-profile'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
-import { memberToolAllowed, oauthConfigured, READ_ONLY_TOOLS, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
+import { memberToolAllowed, oauthConfigured, READ_ONLY_TOOLS, resourceMetadataUrl, SCOPE, SCOPE_NEWCOMER, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
 import { MAX_DOCS, MAX_IDS, MAX_LIVE_FILES, MAX_ROWS, ROW_DATA, STRAND, TOOLS } from '@/lib/mcp/council-tools'
 import { toolsFor } from '@/lib/mcp/tool-catalog'
 import { laneForWorkToken } from '@/lib/work/lanes'
@@ -145,6 +145,7 @@ import {
   isDesignLook,
   isLaneReceipt,
   isMember,
+  isNewcomerGrant,
   listPicturesTool,
   listResearchImages,
   listTickets,
@@ -647,6 +648,8 @@ async function postRpc(req: NextRequest) {
         return NextResponse.json(
           { jsonrpc: '2.0', id, error: { code: -32003, message: who.via === 'lane-token'
             ? `${name} is not open to a lane token; a lane token calls the work loop tools for its own lane and read tools only`
+            : isNewcomerGrant(who)
+              ? `${name} is not open to a newcomer connection (scope ${SCOPE_NEWCOMER}); it reaches whoami, create_custom_bar and log_move, and reading the board opens after orientation`
             : isMember(who)
               ? `${name} is not on the invited-member read list`
               : `${name} writes to the board; this connection is read-only (scope ${SCOPE_READ})` } },

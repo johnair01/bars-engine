@@ -458,6 +458,10 @@ export async function callCustomBarMcpTool(
       return out({ ok: false, error: 'create_custom_bar validation failed', issues: parsed.error.issues }, true)
     }
     const input = parsed.data
+    // A newcomer connection (NPG-3) cannot sign as an agent. Colorless vibeulons are for agents, which can only simulate
+    // emotional alchemy; a player earns vibeulons from their own emotional alchemy work (Wendell, 2026-12-18).
+    if (who.via === 'oauth' && who.scope === 'newcomer' && input.agent)
+      return out({ ok: false, error: 'create_custom_bar: a newcomer connection cannot pass agent. Colorless vibeulons are for agents; a player earns vibeulons from their own emotional alchemy work. Leave agent out.' }, true)
     // An Open Up BAR carries the receipts of the EA d20 rolls its frame already holds (log_move, roll: true). Read only.
     let rollReceipts: string[] = []
     // NPG-15: a move BAR on a ticket keeps the ticket's move order (the one rule module). Without ticket, as before.
@@ -474,6 +478,9 @@ export async function callCustomBarMcpTool(
       if (input.moveType === 'openUp') rollReceipts = await storedReceiptIds(db, ticket, frameOf(record))
     }
     const arbitration = arbitrateCustomBarWrite(who, input.creatorId)
+    // A newcomer connection (NPG-3) writes to its own account only: no proposal into another account's graph either.
+    if (arbitration.decision !== 'direct_write' && who.via === 'oauth' && who.scope === 'newcomer')
+      return out({ ok: false, error: `create_custom_bar: a newcomer connection writes to its own account only (${who.playerId}); leave creatorId out or set it to your own id` }, true)
     if (arbitration.decision !== 'direct_write') {
       const stamp = authorStamp(who, input.provenance.authorStamp ?? input.provenance.author_stamp)
       const cleanProv = sanitizeProvenanceForStorage(input.provenance, input.visibility, stamp)

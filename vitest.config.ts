@@ -19,6 +19,7 @@ export default defineConfig({
       'src/lib/board/__tests__/foundry-authority-transaction-001a.test.ts',
       'src/lib/board/__tests__/foundry-authority-001b-routes.test.ts',
       'src/lib/mcp-oauth/__tests__/oauth.test.ts',
+      'src/app/api/mcp/oauth/authorize/__tests__/player-scope.test.ts',
       'src/lib/mcp/__tests__/bar-query.test.ts',
       'src/lib/board/__tests__/move-log-bar.test.ts',
       'src/lib/work/__tests__/amend-goal-edges.test.ts',
