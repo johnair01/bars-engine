@@ -35,6 +35,7 @@ const { state, fakeDb } = vi.hoisted(() => {
 const fakeDb = {
   workTicket: {
     findUnique: async ({ where }: Row) => state.tickets.get(where.id) ?? null,
+    findMany: async () => [],
   },
   customBar: {
     findUnique: async ({ where }: Row) => state.bars.get(where.id) ?? null,
@@ -93,6 +94,7 @@ import { barMintedEdge, edgesOfRecord, EDGE_KINDS } from '../edges'
 import { buildMoveLog } from '../move-log'
 import { neighbours } from '../edges-db'
 import { logMoveTool } from '@/lib/mcp/council-route-core-b'
+import { POST } from '@/app/api/mcp/route'
 
 const WHO: Principal = { via: 'council-token' }
 const TICKET = 'cmxticketnpg14'
@@ -190,6 +192,25 @@ describe('log_move bar provenance (NPG-14)', () => {
     expect(res.isError).toBe(true)
     const first = res.content[0] as { text?: string }
     expect(first.text).toContain('is not a BAR the store holds')
+    expect(state.saves).toHaveLength(0)
+    expect(state.edges).toHaveLength(0)
+  })
+
+  it('the route surfaces a cite error for an unresolved Wake Up cite and writes nothing', async () => {
+    process.env.COUNCIL_MENU_TOKEN = 'test-council-key'
+    const origin = 'http://localhost:3000'
+    const res = await POST({
+      url: `${origin}/api/mcp`,
+      nextUrl: new URL(`${origin}/api/mcp`),
+      headers: new Headers({ authorization: 'Bearer test-council-key', host: 'localhost:3000' }),
+      json: async () => ({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'log_move', arguments: {
+        ticket: TICKET, move: 'wakeUp', result: 'Cited a missing record.', agent: 'freebuff/npg-15',
+        cites: ['record:missing-record-001'], dry: false,
+      } } }),
+    } as never)
+    const body = await res.json()
+    expect(body.result.isError).toBe(true)
+    expect(body.result.content[0].text).toContain('does not resolve to a node the board holds')
     expect(state.saves).toHaveLength(0)
     expect(state.edges).toHaveLength(0)
   })

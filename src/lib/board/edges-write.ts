@@ -5,10 +5,12 @@
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { edgesOfRecord, edgesOfRow, edgesOfTicket, nodeId, type Edge, type EdgeKind } from './edges'
 import { contractOf } from '@/lib/work/contract'
-import { syncDependsAfterWrite } from './edges-depends'
+import { DERIVED_SOURCES, syncDependsAfterWrite } from './edges-depends'
 
 type Db = PrismaClient | Prisma.TransactionClient
 const BOARD = 'council'
+/** The source on a `blocks` link a hold stored (waits-on.ts): the ticket's to drop, never a record save's. */
+export const WAITS_SOURCE = 'hold:waitsOn'
 export const ROW_KINDS: EdgeKind[] = ['parent', 'blocks', 'supersedes', 'serves', 'built_by', 'posted_in', 'cites']
 export const RECORD_KINDS: EdgeKind[] = ['parent', 'cites', 'serves', 'built_by', 'shown_in', 'inherits']
 
@@ -74,10 +76,34 @@ export async function keepExistingRecords(db: Db, edges: Edge[]): Promise<Edge[]
   return edges.filter(e => !check(e) || exists.has(e.to))
 }
 
+/**
+ * The live `blocks` links out of these records that the record itself no longer names. A link a hold stored, a derived
+ * depends link, and a link whose ticket says it waits on the record are not the record's to drop. A record with no
+ * `links` list says nothing about its blockers, so nothing of its is dropped.
+ */
+export async function droppedBlocks(db: Db, records: Map<string, Record<string, unknown>>) {
+  const froms = [...records].filter(([, d]) => Array.isArray(d.links)).map(([node]) => node)
+  if (!froms.length) return []
+  const live = await db.boardEdge.findMany({ where: { board: BOARD, kind: 'blocks', retiredAt: null, fromNode: { in: froms } },
+    select: { id: true, fromNode: true, toNode: true, source: true } })
+  const named = new Map(froms.map(f => [f, new Set(edgesOfRecord(f.slice('record:'.length), records.get(f)!)
+    .filter(e => e.kind === 'blocks').map(e => e.to))]))
+  const gone = live.filter(e => e.source !== WAITS_SOURCE && !DERIVED_SOURCES.includes(e.source ?? '') && !named.get(e.fromNode)!.has(e.toNode))
+  const ids = gone.filter(e => e.toNode.startsWith('ticket:')).map(e => e.toNode.slice('ticket:'.length))
+  const tickets = new Map((ids.length
+    ? await db.workTicket.findMany({ where: { id: { in: ids } }, select: { id: true, basis: true } }) : []).map(t => [`ticket:${t.id}`, t.basis]))
+  return gone.filter(e => !((tickets.get(e.toNode) as { waits?: { on?: string[] } } | null | undefined)?.waits?.on ?? []).includes(e.fromNode))
+}
+
+export async function retireBlocks(db: Db, edges: { id: string }[]) {
+  if (edges.length) await db.boardEdge.updateMany({ where: { id: { in: edges.map(e => e.id) } }, data: { retiredAt: new Date() } })
+}
+
 /** A record's edges (its parent quest, what it inherits, its vibeulons), written after the record is saved. */
 export async function writeRecordEdges(db: Db, docId: string, data: Record<string, unknown>, source: string): Promise<string | null> {
   try {
     await writeEdges(db, await keepExistingRecords(db, edgesOfRecord(docId, data)), source, { from: nodeId(docId, 'record'), kinds: RECORD_KINDS })
+    await retireBlocks(db, await droppedBlocks(db, new Map([[nodeId(docId, 'record'), data]])))
     await syncDependsAfterWrite(db, docId, data)
     return null
   } catch (e) { return `${docId}: edges not written (${e instanceof Error ? e.message : String(e)})` }

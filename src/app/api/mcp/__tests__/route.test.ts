@@ -228,8 +228,7 @@ describe('the board MCP server', () => {
     const init = await rpc('initialize', { protocolVersion: '2025-06-18' })
     expect(init.error).toBeUndefined()
     const instructions = String((init.result as { instructions?: string } | undefined)?.instructions ?? '')
-    expect(instructions).toContain('Lane slots follow live available chats')
-    expect(instructions).toContain('floor and ceiling')
+    expect(instructions).toContain('Lane slots are not a fixed number')
     expect(instructions).toContain('no_slots_available')
     expect(instructions).toContain('heartbeat lapses')
     expect(instructions).toContain('one live claim')
@@ -676,6 +675,15 @@ describe('the pipeline door', () => {
     for (const n of ['pipeline_status', 'pipeline_next', 'loop_checks', 'asset_brief', 'asset_verify', 'canon_lookup',
       'ontology_profile', 'mechanic_eval', 'faces_lens'])
       expect(names).toContain(n)
+  })
+
+  it('practice_check dry-runs the practice gate: the premature Grow Up is rejected, a woken Grow Up passes', async () => {
+    const parse = (r: Awaited<ReturnType<typeof call>>) => JSON.parse((r.result as { content: { text: string }[] }).content[0].text)
+    const bad = parse(await call('practice_check', { practice: { move: 'Grow Up', mode: 'observation' } }))
+    expect(bad.ok).toBe(false); expect(bad.findings[0].rule).toBe('grow-without-wake')
+    const good = parse(await call('practice_check', { practice: { move: 'Grow Up', mode: 'observation' },
+      history: [{ move: 'Wake Up', mode: 'observation', recovered: ['accelerate-practice-003'] }, { move: 'Open Up', mode: 'observation' }, { move: 'Clean Up', mode: 'observation' }] }))
+    expect(good.ok).toBe(true)
   })
 
   it('keeps every tool name and input schema inside what the Anthropic API accepts', async () => {

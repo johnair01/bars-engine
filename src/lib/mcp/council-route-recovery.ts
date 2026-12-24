@@ -92,6 +92,15 @@ export async function steerTool(args: Record<string, unknown>): Promise<ToolResu
 export async function chatgptTool(name: string, args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const L = await import('@/lib/work/chatgpt-lane')
   if (name === 'lane_availability') return ok({ board: 'council', ...(await L.laneAvailability(db)) })
+  if (name === 'practice_check') {
+    const P = await import('@/lib/work/practice-gate')
+    const inv = P.parseInvocation(args.practice)
+    if (!inv) return bad('practice needs move (Wake Up, Open Up, Clean Up, Grow Up or Show Up) and mode (observation or execution)')
+    const history = (Array.isArray(args.history) ? args.history : []).map(h => P.parseInvocation(h))
+    if (history.some(h => !h)) return bad('history holds an invocation that is not shaped like one')
+    const known = Array.isArray(args.knownRevisions) ? args.knownRevisions.filter((r): r is string => typeof r === 'string') : undefined
+    return ok({ board: 'council', ...P.checkInvocation(inv, { history: history as import('@/lib/work/practice-gate').PracticeInvocation[], knownRevisions: known }) })
+  }
   const lane = L.laneOfTool(name)
   if (!lane) return bad(`unknown tool: ${name}`)
   const verb = name.slice(L.LANE_SPECS[lane].toolPrefix.length)
@@ -104,7 +113,8 @@ export async function chatgptTool(name: string, args: Record<string, unknown>, w
       by: typeof args.by === 'string' ? args.by : undefined })
     if (verb === 'checkpoint') return L.checkpointChatgptWork(db, { ...fence, summary: String(args.summary ?? ''),
       revision: typeof args.revision === 'string' ? args.revision : undefined,
-      next: typeof args.next === 'string' ? args.next : undefined, private: args.private === true })
+      next: typeof args.next === 'string' ? args.next : undefined, private: args.private === true,
+      ...(args.practice !== undefined ? { practice: args.practice } : {}) })
     if (verb === 'context') return L.inheritChatgptContext(db, { lane, who, ticketId: String(args.ticketId ?? '') })
     if (verb === 'renew') return L.renewChatgptWork(db, fence)
     if (verb === 'release') return L.releaseChatgptWork(db, { ...fence, reason: typeof args.reason === 'string' ? args.reason : undefined })

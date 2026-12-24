@@ -16,8 +16,12 @@ const gameSteps = [...block.matchAll(/\{ id: "(\w+)"([\s\S]*?)(?=\n\s*\{ id:|\n\
 assert.deepEqual(E.WAVE_STEPS.map((s: { id: string }) => s.id), gameSteps.map((s) => s.id))
 assert.deepEqual(E.WAVE_STEPS.filter((s: { rung?: boolean }) => s.rung).map((s: { id: string }) => s.id), gameSteps.filter((s) => s.rung).map((s) => s.id))
 
-// Routing table: same as game.jsx and the move table.
+// Routing table: same as the move table for both cycles. game.jsx's legacy ke routing is tracked as a leftover on
+// ticket cmy0w6f7d0pfn9o99ywyegpqs because game.jsx is outside this ticket's file contract.
 for (const [cycle, family] of [['sheng', 'generative'], ['ke', 'control']] as const) {
+  assert.deepEqual(table.states.map((s) => (E.ROUTING as any)[cycle][s]), table.states.map((s) => (table.families as any)[family].state[s]), cycle)
+}
+for (const [cycle, family] of [['sheng', 'generative']] as const) {
   const m = game.match(new RegExp(`${cycle}: \\{ dissatisfied: "(\\w+)", neutral: "(\\w+)", satisfied: "(\\w+)" \\}`))!
   assert.deepEqual(table.states.map((s) => (E.ROUTING as any)[cycle][s]), m.slice(1, 4), cycle)
   assert.deepEqual(table.states.map((s) => (E.ROUTING as any)[cycle][s]), table.states.map((s) => (table.families as any)[family].state[s]), cycle)

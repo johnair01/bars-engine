@@ -47,6 +47,8 @@ export type LookRow = Record<string, unknown>
 export interface Answered { choice?: string; label?: string; steer?: string; savedAt?: string; deferred?: boolean }
 
 export interface LookOption { v: string; label: string; detail: string; recommended: boolean }
+/** Another open look this one can be folded into: the canonical card that survives. */
+export interface FoldCandidate { id: string; title: string; ask: string }
 export interface LookView {
   id: string
   title: string
@@ -64,6 +66,8 @@ export interface LookView {
   compost: string
   max: number
   answered: Answered | null
+  /** The other open looks the board owner can fold this extra look into (the canonical look survives; this one is composted). */
+  foldInto: FoldCandidate[]
   /** The basic move this decision is worked in (Wendell, 2026-12-19: "Every decision should itself route to one of the basic moves"). */
   basicMove: BasicMove
   /** What the card asks of him, which picks its front buttons (card-moves.ts). */
@@ -160,7 +164,7 @@ export function heldBy(id: string, row: LookRow, options: LookOption[], campaign
 }
 
 /** `campaigns` are the live ones a card may be sent to, beside the one its row names. */
-export function lookView(id: string, row: LookRow, answered: Answered | null, campaigns: string[] = []): LookView {
+export function lookView(id: string, row: LookRow, answered: Answered | null, campaigns: string[] = [], foldInto: FoldCandidate[] = []): LookView {
   const opts = (Array.isArray(row.options) ? row.options : []) as Opt[]
   const recV = s(row.recommended) || s(opts.find((o) => /recommended/i.test(s(o.label)))?.v) || s(opts[0]?.v)
   const compost = s(opts.find((o) => /compost/i.test(s(o.label)))?.v)
@@ -189,6 +193,7 @@ export function lookView(id: string, row: LookRow, answered: Answered | null, ca
     compost,
     max: Number.isInteger(max) && max > 1 ? max : 1,
     answered: answered?.deferred && !answered.choice && !answered.steer ? null : answered,
+    foldInto,
     basicMove: routeMove(id, row),
     cardKind,
     ...movesFor(cardKind, (m) => playable(m, held)),
@@ -196,6 +201,25 @@ export function lookView(id: string, row: LookRow, answered: Answered | null, ca
     held,
     campaign: cleanCampaign(row.campaign),
     parked: !!answered?.deferred && !answered.choice && !answered.steer,
+  }
+}
+
+/** The ids a row already folds, as a list (a bare string is one id). */
+export function supersedesOf(row: LookRow | null): string[] {
+  const v = row?.supersedes
+  return (Array.isArray(v) ? v : typeof v === 'string' ? [v] : []).filter((x): x is string => typeof x === 'string' && !!x.trim())
+}
+
+/** The canonical look's new `supersedes` list after folding the extra look `id` into it. */
+export function foldedSupersedes(canonical: LookRow, id: string): string[] {
+  return [...new Set([...supersedesOf(canonical), id])]
+}
+
+/** The composted answer body a fold saves on the extra look: one press puts it out of the open deck for good. */
+export function foldBody(canonicalId: string, now = new Date()): Record<string, unknown> {
+  return {
+    steer: `Compost. Stalled: Superseded by another project. Folded into ${canonicalId}.`,
+    savedAt: now.toISOString(), via: 'board-look-fold',
   }
 }
 

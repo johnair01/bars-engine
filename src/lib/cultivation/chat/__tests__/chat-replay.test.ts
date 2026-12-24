@@ -48,6 +48,7 @@ vi.mock('@/lib/board/session-write', () => ({
 import { POST } from '@/app/api/mcp/route'
 import { createCode, exchangeCode } from '@/lib/mcp-oauth'
 import { playSayFor, playReadFor } from '../store'
+import { PLAY_CARD_URI } from '../card'
 import { db } from '@/lib/db'
 
 const ORIGIN = 'https://bars-engine.vercel.app'
@@ -76,14 +77,25 @@ function grant(playerId: string, clientId: string): string {
   return `Bearer ${ex.tokens.access_token}`
 }
 
-async function call(authorization: string, tool: string, args: Record<string, unknown>) {
+type RawResult = {
+  content: { type?: string; text?: string }[]; isError: boolean
+  structuredContent?: { kind?: string; game?: string; phase?: string; digest: string; refused?: string | null; link?: string; moves: { id: string }[] }
+  _meta?: { ui?: { resourceUri?: string } }
+}
+
+async function rpc(authorization: string, method: string, params: Record<string, unknown> = {}) {
   const res = await POST(new NextRequest(`${ORIGIN}/api/mcp`, {
     method: 'POST', headers: { 'content-type': 'application/json', authorization },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: args } }),
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
   }))
-  const body = await res.json() as { result: { content: { text: string }[]; isError: boolean } }
-  const text = body.result.content[0].text
-  return { line: `${body.result.isError ? 'refused' : 'ok'} ${text}`, isError: body.result.isError, text }
+  return await res.json() as { result: RawResult & { contents?: { mimeType: string; text: string }[] }; error?: { message: string } }
+}
+
+async function call(authorization: string, tool: string, args: Record<string, unknown>) {
+  const body = await rpc(authorization, 'tools/call', { name: tool, arguments: args })
+  const raw = body.result
+  const text = raw.content[0]?.text ?? ''
+  return { line: `${raw.isError ? 'refused' : 'ok'} ${text}`, isError: raw.isError, text, raw }
 }
 
 /** Play the recorded chat, turn i going to clients[i % clients.length]; each pick carries the digest last seen. */
@@ -153,6 +165,33 @@ describe('the recorded chat, private to its player', () => {
     const shared = await call('Bearer menu', 'play_read', { game: 'dinner' })
     expect(shared.isError).toBe(true)
     expect(shared.text).toContain('needs a signed-in player')
+  })
+
+  it('answers the MCP App card with the exact text, the durable page link, and refuses stale or unoffered picks with the refreshed card', async () => {
+    const first = await call(gpt, 'play_read', { game: 'dinner' })
+    expect(first.raw._meta).toEqual({ ui: { resourceUri: PLAY_CARD_URI } })
+    expect(first.raw.structuredContent).toMatchObject({ kind: 'play-card', game: 'dinner', phase: 'seed', refused: null })
+    expect(first.raw.structuredContent?.link).toBe('https://bars-engine.vercel.app/board/play/dinner')
+    expect(first.raw.content[1]?.text).toContain('/board/play/dinner')
+    expect(JSON.parse(first.text).text).toContain('Plant this BAR')
+    const digest = first.raw.structuredContent!.digest
+    const planted = await call(gpt, 'play_say', { game: 'dinner', say: '1', digest })
+    expect(planted.isError).toBe(false)
+    expect(planted.raw._meta?.ui?.resourceUri).toBe(PLAY_CARD_URI)
+    const now = planted.raw.structuredContent!
+    expect(now.phase).toBe('planted')
+    const stale = await call(gpt, 'play_say', { game: 'dinner', say: '1: a dinner', digest })
+    expect(stale.isError).toBe(true)
+    expect(stale.raw.structuredContent?.refused).toContain('This BAR changed since you last saw it')
+    expect(stale.raw.structuredContent?.digest).toBe(now.digest)
+    expect(stale.raw.structuredContent?.moves.map((m) => m.id)).toEqual(now.moves.map((m) => m.id))
+    const unoffered = await call(gpt, 'play_say', { game: 'dinner', say: '99', digest: now.digest })
+    expect(unoffered.isError).toBe(true)
+    expect(unoffered.raw.structuredContent?.refused).toContain('names no move')
+    expect(unoffered.raw.structuredContent?.digest).toBe(now.digest)
+    const res = await rpc(gpt, 'resources/read', { uri: PLAY_CARD_URI })
+    expect(res.result.contents?.[0]).toMatchObject({ mimeType: 'text/html;profile=mcp-app' })
+    expect(res.result.contents?.[0].text).toContain('play_say')
   })
 
   it('refuses the second of two concurrent picks on the same state, and a stale pick', async () => {

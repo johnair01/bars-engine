@@ -33,6 +33,10 @@ window.cardMoves.mount(document.getElementById('moves'),V,{send:async play=>{
   if(r.ok)return{ok:true,line:play.move==='not-now'?'Parked. It stays on the board.':'Your answer is on the board.'};
   let m='';try{m=(await r.json()).error||''}catch{}
   return{ok:false,line:'('+r.status+') '+m};
+},fold:async into=>{
+  const r=await fetch(location.pathname,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({action:'fold',into})});
+  let j={};try{j=await r.json()}catch{}
+  return r.ok?{ok:true,line:j.line||'Folded and composted.'}:{ok:false,line:'('+r.status+') '+(j.error||'')};
 }});
 </script>`)
 }

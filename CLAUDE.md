@@ -51,6 +51,13 @@ the repo and on the board, send the coordinator the handoff, drop PR watches and
 
 Wendell, 2026-10-04: *"If you need rulings from me this should've gone to the council?"*
 
+## Lane slots grow; a refusal is a fault to fix
+
+Wendell, 2026-12-24: "This isn't a fixed number", then "This isn't up for interpretation harden the contract so you
+don't make that mistake again". Every chat that asks for a ticket opens its own slot, up to the lane's ceiling (8, or
+`WORK_LANE_CEILINGS`). The rule is `LANE_SLOT_RULE` in `src/lib/work/lanes.ts`, tested on every lane. If `work_begin`
+answers `no_slots_available` below the ceiling, that is a bug: fix it. Never tell him the lane is full below its ceiling.
+
 ## UI Work — Read First
 
 **Before any UI work:** Read [`UI_COVENANT.md`](UI_COVENANT.md) at the start of every session.

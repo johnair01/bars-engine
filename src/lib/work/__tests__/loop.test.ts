@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { advanceLoopWork, authorizedResetAfter, beginLoopWork, finishLoopWork, laneSlotState, LOOP_LEASE_MS, recordLoopWork, releaseLoopWork, type LoopDeps, type LoopWho } from '../loop'
 import { returnLapsed } from '../queue'
 import { retryTicket, steerTicket } from '../queue-recover'
-import { laneSlotPolicy } from '../lanes'
+import { LANE_SLOT_RULE, LANES, laneSlotPolicy } from '../lanes'
 import { LOOP_TOOLS } from '@/lib/mcp/loop-tools'
 
 const NOW = new Date('2026-12-18T12:00:00Z')
@@ -154,7 +154,7 @@ describe('work loop service', () => {
     expect(r.session.identityLevel).toBe('shared-chat')
     expect(r.claim.fencingToken).toBe(1)
     expect(r.moves.map(m => [m.move, m.status])).toEqual([['wakeUp', 'open']])
-    expect(r.slots).toMatchObject({ lane: 'claude', floor: 1, ceiling: 8, capacity: 1, liveChats: 0, liveSlots: 1, heldClaimIds: [r.claim.id], limiter: 'environment_at_capacity' })
+    expect(r.slots).toMatchObject({ lane: 'claude', floor: 1, ceiling: 8, capacity: 1, liveChats: 0, liveSlots: 1, heldClaimIds: [r.claim.id], limiter: null })
     expect(r.ticket.lacks).toContain('repo')
     expect(tickets[0]).toMatchObject({ state: 'claimed', attempts: 1 })
     expect(tickets[0].leaseUntil.getTime()).toBe(NOW.getTime() + LOOP_LEASE_MS)
@@ -167,7 +167,7 @@ describe('work loop service', () => {
     if (!resumed.ok) return
     expect(resumed.claim.id).toBe(r.claim.id)
     expect(resumed.sessionKey).toBe(r.sessionKey)
-    expect(resumed.slots).toMatchObject({ lane: 'claude', floor: 1, ceiling: 8, capacity: 1, liveChats: 0, liveSlots: 1, heldClaimIds: [r.claim.id], limiter: 'environment_at_capacity' })
+    expect(resumed.slots).toMatchObject({ lane: 'claude', floor: 1, ceiling: 8, capacity: 1, liveChats: 0, liveSlots: 1, heldClaimIds: [r.claim.id], limiter: null })
     expect(tickets[0].attempts).toBe(1)
     expect(claims).toHaveLength(1)
   })
@@ -342,7 +342,31 @@ describe('lane slots', () => {
     expect(await laneSlotState(db, 'freebuff', NOW, {})).toMatchObject({ liveChats: 12, capacity: 8, limiter: null })
   })
 
-  it('counts only chats with no claim, so four claimed chats fill the floor of four under ceiling eight', async () => {
+  // Wendell, 2026-12-24: "This isn't a fixed number", then "This isn't up for interpretation harden the contract".
+  it.each(LANES.map(l => [l]))('LANE_SLOT_RULE: %s opens a slot for every chat that asks, up to its ceiling, whatever its floor', async (lane) => {
+    const { db, sessions, claims } = fakeLoopDb([], [{ lane, dry: false, dryUntil: null, lastBeatAt: NOW, updatedAt: NOW }])
+    const { ceiling } = laneSlotPolicy(lane, {})
+    expect(ceiling).toBeGreaterThanOrEqual(8)
+    for (let held = 0; held <= ceiling; held += 1) {
+      const s = await laneSlotState(db, lane, NOW, {}, 1)
+      expect(s.liveSlots).toBe(held)
+      if (held < ceiling) expect(s.capacity, `${lane} with ${held} held`).toBeGreaterThan(held)
+      if (s.limiter !== 'usage_limit') expect(s.limiter).toBe(held < ceiling ? null : 'environment_at_capacity')
+      const claim = liveClaim(`c${held}`, `s${held}`, lane)
+      sessions.push(liveSession(`s${held}`, lane, claim.leaseUntil as Date, claim.id as string))
+      claims.push(claim)
+    }
+  })
+
+  it('a second claude chat claims while the first still holds its slot', async () => {
+    const two = fakeLoopDb([ticket('c1'), ticket('c2')])
+    const first = await beginLoopWork(two.db, { ticketId: 'c1', who: WHO, now: NOW, env: {} }, two.deps)
+    const second = await beginLoopWork(two.db, { ticketId: 'c2', who: WHO, now: NOW, env: {} }, two.deps)
+    expect(first).toMatchObject({ ok: true })
+    expect(second).toMatchObject({ ok: true, slots: { lane: 'claude', ceiling: 8, liveSlots: 2, limiter: null } })
+  })
+
+  it('four claimed chats past a floor of four still leave room for a fifth', async () => {
     const seed = fakeLoopDb([fbTicket('t-new')])
     for (let i = 0; i < 4; i += 1) {
       const claim = liveClaim(`c${i}`, `s${i}`)
@@ -350,15 +374,9 @@ describe('lane slots', () => {
       seed.claims.push(claim)
     }
     const state = await laneSlotState(seed.db, 'freebuff', NOW, {})
-    expect(state).toMatchObject({ floor: 4, ceiling: 8, liveChats: 0, capacity: 4, liveSlots: 4, limiter: 'environment_at_capacity' })
+    expect(state).toMatchObject({ floor: 4, ceiling: 8, liveChats: 0, liveSlots: 4 })
     const r = await beginLoopWork(seed.db, { ticketId: 't-new', who: FB_WHO, now: NOW, env: {} }, seed.deps)
-    expect(r).toMatchObject({ ok: false, status: 409, code: 'no_slots_available' })
-    if (r.ok) return
-    expect(r.details).toMatchObject({ lane: 'freebuff', capacity: 4, liveSlots: 4, limiter: 'environment_at_capacity' })
-    expect(r.error).toContain('Limiter is environment_at_capacity')
-    expect(r.error).toContain('Capacity is 4')
-    expect(r.error).toContain('Stop or wait')
-    expect(seed.tickets[0].state).toBe('ready')
+    expect(r).toMatchObject({ ok: true, slots: { lane: 'freebuff', liveSlots: 5, ceiling: 8 } })
   })
 
   it('refuses at capacity with the lane, cap, held claims, limiter and next lease expiry', async () => {
@@ -371,12 +389,15 @@ describe('lane slots', () => {
     const r = await beginLoopWork(seed.db, { ticketId: 't-new', who: FB_WHO, now: NOW, env: {} }, seed.deps)
     expect(r).toMatchObject({ ok: false, status: 409, code: 'no_slots_available' })
     if (r.ok) return
-    expect(r.details).toMatchObject({ lane: 'freebuff', capacity: 4, liveSlots: 8, limiter: 'environment_at_capacity' })
+    expect(r.details).toMatchObject({ lane: 'freebuff', capacity: 8, ceiling: 8, liveSlots: 8, limiter: 'environment_at_capacity' })
     expect((r.details?.heldClaimIds as string[]).length).toBe(8)
     expect(r.details?.nextLeaseExpiresAt).toBeDefined()
     expect(r.error).toContain('freebuff')
     expect(r.error).toContain('held claims')
     expect(r.error).toContain('next lease expires')
+    expect(r.error).toContain('set WORK_LANE_CEILINGS (freebuff=9 or higher)')
+    expect(r.error).toContain(LANE_SLOT_RULE)
+    expect(seed.tickets[0].state).toBe('ready')
   })
 
   it('keeps an attended lane always open, and still refuses an automated lane whose heartbeat is missing', async () => {
@@ -889,7 +910,7 @@ describe('loop MCP tool definitions', () => {
     expect(finish.inputSchema.required).toContain('fencingToken')
     expect(LOOP_TOOLS.every(t => t.annotations.readOnlyHint === false)).toBe(true)
     const descriptions = Object.fromEntries(LOOP_TOOLS.map(t => [t.name, t.description]))
-    expect(descriptions.work_begin).toContain('floor and ceiling')
+    expect(descriptions.work_begin).toContain(LANE_SLOT_RULE)
     expect(descriptions.work_begin).toContain('live slots')
     expect(descriptions.work_begin).toContain('no_slots_available')
     expect(descriptions.work_begin).toContain('lane token works only its own lane')

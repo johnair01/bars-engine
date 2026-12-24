@@ -30,6 +30,9 @@ export const ROW_DATA = {
   additionalProperties: true,
 }
 
+/** The typed practice invocation (src/lib/work/practice-gate.ts), named in one line: the tool list has a size budget and the gate's parser checks the shape. */
+const PRACTICE_SCHEMA = { type: 'object', description: 'Optional: {move, mode: observation|execution, recovered?, receipt?, blocker?}' }
+
 export const TOOLS = [
   {
     name: 'post_rows',
@@ -653,14 +656,14 @@ export const TOOLS = [
   {
     name: 'bar_alignment',
     title: 'Which campaign a BAR serves',
-    description: 'Read a BAR record\'s campaign alignment back from the store: what it declares (aligned with a milestone, or '
-      + 'unaligned with a reason), its parent chain up to the campaign, which declared links have a persisted edge, and campaigns '
-      + 'its text names with no edge (text alone is not a link). New BAR records written through post_board_docs must declare '
+    description: 'Read a BAR record\'s stored campaign alignment: what it declares (aligned with a milestone, or '
+      + 'unaligned with a reason), its parent chain up to the campaign, which declared links have an edge, and campaigns '
+      + 'its text names with no edge (text alone is not a link). New BAR records must declare '
       + '`alignment: {status:"aligned", campaign, parent?, milestone, secondary?:[{campaign, evidence}]}` or '
-      + '`{status:"unaligned", reason}`; campaign, parent and evidence must be records the store holds. campaignId and parentId '
-      + 'are accepted as the campaign and parent when they agree with alignment. An existing BAR rewritten without alignment is left alone. '
-      + '`native` is the campaign players join, matched by exact id or slug: resolved (with its milestones and quests), or missing, '
-      + 'with who may open it, where, and the instances open to that person. A ticket that serves a goal is not in a campaign.',
+      + '`{status:"unaligned", reason}`; campaign, parent and evidence must be stored records. campaignId and parentId '
+      + 'count as campaign and parent when they agree with alignment. A BAR rewritten without it is left alone. '
+      + '`native` is the joinable campaign, by exact id or slug: resolved (milestones, quests), or missing, '
+      + 'with who may open it, where, and the instances open to them. A goal-serving ticket is not in a campaign.',
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The BAR record id.' } },
@@ -692,15 +695,12 @@ export const TOOLS = [
   {
     name: 'graph_neighbors',
     title: 'What a node links to',
-    description: 'Answer the live links of one node: what it names (out) and what names it (in). A node is typed: '
-      + '`row:<id>` (a bare id reads as a row), `ticket:<id>`, `goal:<id>` (its id or stable key; both answer the same links), `record:<id>`, `vibeulon:<id>`, '
+    description: 'The live links of one node: what it names (out) and what names it (in). Nodes: '
+      + '`row:<id>` (a bare id is a row), `ticket:<id>`, `goal:<id>` (id or stable key), `record:<id>`, `vibeulon:<id>`, '
       + '`person:<player id>`, `pr:owner/repo#n`. Kinds: blocks, serves, supersedes, answers, built_by, parent, posted_in, '
-      + 'cites, inherits (record to the record it inherits), minted_by (vibeulon to the BAR that minted it), bought '
-      + '(vibeulon to the work it bought) and held_by (vibeulon to the person who holds it; `person:<id>` direction in '
-      + 'lists what that person holds). Rows make '
-      + 'links from their `parent`, `blocks`, `supersedes`, `goal`, `pr`, `pass` and `links: [{to, kind}]` fields when '
-      + 'posted. A `record:` node also answers `charge`: whether it counts as a BAR, the charge in its provenance and its '
-      + 'vibeulons.',
+      + 'cites, inherits (record to record), minted_by (vibeulon to BAR), bought (vibeulon to work), held_by '
+      + '(vibeulon to person). Rows link from `parent`, `blocks`, `supersedes`, `goal`, `pr`, `pass` and '
+      + '`links: [{to, kind}]`. A `record:` node also answers `charge`: whether it counts as a BAR, its charge and vibeulons.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -742,7 +742,7 @@ export const TOOLS = [
   {
     name: 'graph_doctor',
     title: 'Find and repair faults in how work is linked',
-    description: 'Find linking faults: a close with no leftovers, a hold with no linked or a finished blocker, a ready ticket still blocked, a blocker with no ticket. `fix: true` stores missing links and files missing tickets; it never lifts a hold or closes anything. `days` of done work read (default 7).',
+    description: 'Find linking faults: a close with no leftovers, a hold with no linked or a finished blocker, a ready ticket still blocked, a blocker with no ticket, ready work with no goal, an open card that reaches no work, and a card that asks about finished work. `stewards` lists each face\'s own. `fix: true` stores missing links and files missing tickets; it never lifts a hold or closes anything. `days` of done work read (default 7).',
     inputSchema: { type: 'object', properties: { fix: { type: 'boolean' }, days: { type: 'integer', minimum: 1, maximum: 90 } } },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
@@ -770,21 +770,15 @@ export const TOOLS = [
   {
     name: 'award_vibeulon',
     title: 'Report a felt shift on a piece of work, and award the vibeulon it mints',
-    description: 'One call for a charge felt about a piece of work. Give the work (`record:<id>`, `ticket:<id>`, '
-      + '`row:<id>`, `quest:<id>`, or a bare record id), the before and after readings (dissatisfaction and/or '
-      + 'satisfaction as [before, after]) and the vector (full, or `channel`, or `from` and `to`: fear, anger, sadness, joy, '
-      + 'neutrality). When the player gave the change in one number ("+3 poignance"), give `delta`, `emotion` and `event` '
-      + 'instead, and leave the readings out: never make up a before or an after. Readings the player did give may ride along, '
-      + 'and are refused when they disagree with the delta. One event and one feeling settle once: a repeat writes nothing, '
-      + 'and a different amount is refused until the player says which stands. It answers a new BAR record that cites the work and holds the reported charge, and, when the shift '
-      + 'mints under the standing rule (a real player\'s dissatisfaction dropping by more than 2, or satisfaction rising), '
-      + 'one unvested vibeulon for each whole point satisfaction rose, so +3 gives three (Wendell, 2026-12-22); a drop in '
-      + 'dissatisfaction alone gives one. The agent that did the work holds them (Wendell, 2026-12-16), linked `held_by` '
-      + '`person:agent:<name>`: give `agent`, or it is read from the ticket\'s lane or the stamp on the record\'s first '
-      + 'save. When no agent did the work, the player who felt the shift holds it (`person:<player id>`). The work itself is never '
-      + 'rewritten. Dry by default. A live write (`dry: false`) is the board owner\'s own: it lands only when his own '
-      + 'sign-in calls it; any other caller gets the dry run. The same report on the same work on the same day is the same '
-      + 'award, so a repeat writes nothing new.',
+    description: 'One call for a charge felt about work. Give the work (`record:<id>`, `ticket:<id>`, `row:<id>`, `quest:<id>` '
+      + 'or a bare record id), the before and after readings (dissatisfaction and/or satisfaction as [before, after]) and the vector '
+      + '(full, `channel`, or `from` and `to`: fear, anger, sadness, joy, neutrality). For a one-number change ("+3 poignance") '
+      + 'give `delta`, `emotion` and `event` and no readings: never make up a before or an after. Readings that disagree with the delta are '
+      + 'refused. One event and one feeling settle once: a repeat writes nothing, and a different amount waits for the player to say which '
+      + 'stands. It answers a new BAR record citing the work, and, when a real player\'s dissatisfaction drops by more than 2 or '
+      + 'satisfaction rises, one unvested vibeulon per whole point of satisfaction (a drop alone gives one). The working agent '
+      + 'holds them (`person:agent:<name>`, from `agent`, the ticket\'s lane or the record\'s first save); with no agent, the player does. '
+      + 'The work is never rewritten. Dry by default; `dry: false` lands only on the board owner\'s own sign-in.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -811,12 +805,9 @@ export const TOOLS = [
   {
     name: 'log_move',
     title: 'Log the result of a basic move against a ticket',
-    description: 'A Claude thread logs one basic move (wakeUp, openUp, cleanUp, growUp, showUp) and what it found or did, '
-      + 'against the ticket it served. Writes a record on the council board that cites the ticket, held by the agent, and '
-      + 'reads it back. A vibeulon is a real player\'s felt shift and only the board owner\'s own sign-in writes one, so a '
-      + 'shift the thread wants awarded goes in `pendingAward` (the fields award_vibeulon takes); the owner awards it by '
-      + 'calling award_vibeulon on the returned record. Dry by default. The same move, ticket and result on the same day is the same record. '
-      + '(Wendell, 2026-12-18.)',
+    description: 'Log one basic move (wakeUp, openUp, cleanUp, growUp, showUp) against its ticket, as a board record that cites it. '
+      + 'Only the board owner\'s sign-in writes a felt vibeulon: put a shift in `pendingAward` for them to award with '
+      + 'award_vibeulon. Dry by default. The same move, ticket and result on one day is the same record.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1055,7 +1046,7 @@ export const TOOLS = [
           },
         },
         by: { type: 'string', description: 'Who published it, e.g. `box:deepseek` or a thread name. Kept with the version.' },
-        inheritance: { type: 'object', description: 'For a governed game (an orientation or GM encounter) its canonical files publish only with the inheritance submission; `<game>/candidate/` is exploratory and needs none. The submission the gate checks (inheritance_check shows what is missing first): {receiver: your lane, manifestDigest: the pin, sources: [{ref, digest: sha256 of the body you read}], bindings: [{requirement, target: live/<game>/<file> or uaf:<id>@<sha>, sha}], runtime: [{requirement, kind: browser-preflight | motion-frames, pictures: [put_picture sha256]}], artDirection: record id, contracts: [{requirement, contract: the design contract JSON, receipt: the box-signed conformance.json text}] for a character, environment or ui-surface, files: [<game>/<file> published]}.' },
+        inheritance: { type: 'object', description: 'A governed game (orientation or GM encounter) publishes canonical files only with this submission (`<game>/candidate/` needs none; inheritance_check shows gaps): {receiver: your lane, manifestDigest: the pin, sources: [{ref, digest: sha256 of the body you read}], bindings: [{requirement, target: live/<game>/<file> or uaf:<id>@<sha>, sha}], runtime: [{requirement, kind: browser-preflight | motion-frames, pictures: [put_picture sha256]}], artDirection: record id, contracts: [{requirement, contract: the design contract JSON, receipt: the box-signed conformance.json text}] for a character, environment or ui-surface, files: [<game>/<file> published]}.' },
       },
       required: ['files'],
     },
@@ -1272,6 +1263,7 @@ export const TOOLS = [
         revision: { type: 'string', description: 'Optional: the commit or revision, 7 to 40 hex characters.' },
         next: { type: 'string', description: 'Optional: the next executable step for a successor.' },
         private: { type: 'boolean', description: 'true keeps this checkpoint out of another principal\'s context read.' },
+        practice: PRACTICE_SCHEMA,
       },
       required: ['ticketId', 'claimId', 'fencingToken', 'summary'],
     },
@@ -1291,6 +1283,13 @@ export const TOOLS = [
       },
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
+    name: 'practice_check',
+    title: 'Check a practice',
+    description: 'Practice gate dry run.',
+    inputSchema: { type: 'object', properties: { practice: PRACTICE_SCHEMA, history: { type: 'array', items: { type: 'object' } } }, required: ['practice'] },
+    annotations: { readOnlyHint: true },
   },
   {
     name: 'chatgpt_context',
@@ -1337,7 +1336,7 @@ export const TOOLS = [
   {
     name: 'chatgpt_complete',
     title: 'Complete the ticket with evidence',
-    description: 'Finish the claimed ticket. Evidence must name a revision, a summary and either commands with their exit status (all zero) or an https link. A concept-art ticket (one that needs an image model) is finished by its pictures instead: a summary and evidence.pictures, the ids put_picture returned (each is checked against the store), and no revision is asked for; finishing it hands the pictures to the build ticket waiting on it. Writes a receipt naming the lane, principal, revision, commands and context digest. Repeating the same completion returns the same receipt and writes nothing. The fence must hold.',
+    description: 'Finish the claimed ticket. Evidence must name a revision, a summary and either commands with their exit status (all zero) or an https link. A concept-art ticket instead takes a summary and evidence.pictures (put_picture ids, checked against the store), no revision; the pictures pass to the waiting build ticket. Writes a receipt naming the lane, principal, revision, commands and context digest. A repeat returns the same receipt. The fence must hold.',
     inputSchema: {
       type: 'object',
       properties: {

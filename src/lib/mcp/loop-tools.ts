@@ -1,11 +1,12 @@
 import type { PrismaClient } from '@prisma/client'
 import { advanceLoopWork, beginLoopWork, finishLoopWork, releaseLoopWork, type LoopWho } from '@/lib/work/loop'
-import { readLedgerWitnesses, projectWorkFrame, type LedgerDb } from '@/lib/board/move-log'
-import { framesOf, nextMove, ROOT_FRAME, type NextMove } from '@/lib/board/move-rules'
+import { readLedgerWitnesses, projectWorkFrame, readOpenChargeBars, type LedgerDb } from '@/lib/board/move-log'
+import { framesOf, nextMove, handForCharge, ROOT_FRAME, type NextMove } from '@/lib/board/move-rules'
 import { linkBlockers, resolveWaits } from '@/lib/work/waits-on'
 import { parseLeftovers, withLeftovers } from '@/lib/work/leftovers'
 import { claimPosition, openLoops, velocity } from '@/lib/work/loop-position'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
+import { LANE_SLOT_RULE } from '@/lib/work/lanes'
 
 type Result = { content: { type: 'text'; text: string }[]; isError: boolean }
 const out = (v: unknown, isError = false): Result => ({ content: [{ type: 'text', text: JSON.stringify(v, null, 2) }], isError })
@@ -62,7 +63,7 @@ export const LOOP_TOOLS = [
   {
     name: 'work_begin',
     title: 'Begin a chat session and claim a ticket',
-    description: 'Start a per-chat work session, take one lane slot, claim one ready ticket, and open Wake Up. A lane token works only its own lane; a council token or signed-in operator session works lanes it already has rights in; the ChatGPT and Claude Team lanes keep their own allowlists. Freebuff is an attended pull lane: a signed-in chat or operator session starts its work here, the lane is always open, it needs no heartbeat, and no lane fence or missing heartbeat refuses the claim. Slots follow live available chats: each live opted-in chat with no claim adds one slot, within the lane floor and ceiling (Freebuff floor 4, default ceiling 8, set by WORK_LANE_FLOORS and WORK_LANE_CEILINGS). A chat holds one live claim. A full lane or reported usage limit refuses with no_slots_available and a note naming the lane, capacity, held claims, limiter, when a slot frees, and what to do next. An attended lane refuses only at its flexible slot capacity. A slot frees when the ticket closes, the claim is released, the heartbeat lapses, or usage resets. Returns the private sessionKey, player id, claim id, fencing token, campaign, quest, player, ticket contract, open move, and the current lane slot state (kind, always open, floor, ceiling, capacity, live slots, held claims, usage limiter). Call it again with sessionKey before the bounded 30-minute lease expires to resume the claim and renew its heartbeat. A fresh begin on a ready ticket reconciles only its expired active claim, session and open move before opening a new Wake Up and fence. There is no enforcement on other write tools yet.',
+    description: 'Start a per-chat work session, take one lane slot, claim one ready ticket, and open Wake Up. A lane token works only its own lane; a council token or signed-in operator session works lanes it already has rights in; the ChatGPT and Claude Team lanes keep their own allowlists. Freebuff is an attended pull lane: always open, no heartbeat needed. ' + LANE_SLOT_RULE + ' A chat holds one live claim. A lane at its ceiling or a reported usage limit refuses with no_slots_available and a note naming the limiter, who holds claims, when a slot frees and how to raise the ceiling. Returns the private sessionKey, claim id, fencing token, ticket contract, open move and lane slot state (live slots, limiter). Call it again with sessionKey before the bounded 30-minute lease expires to resume the claim and renew its heartbeat. A fresh begin on a ready ticket first clears its expired claim.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -197,7 +198,12 @@ export async function callLoopMcpTool(
     }) : null
     const frame = typeof args.frame === 'string' && args.frame.trim() ? args.frame.trim() : ROOT_FRAME
     const answer = nextMove(ledger, frame)
-    return out({ board: 'council', ticket, ...answer, call: callsFor(ticket, answer), frames: framesOf(ledger), workFrame: projectWorkFrame(ticket, frame, witnesses, receipt, native, claim) })
+    const charges = await readOpenChargeBars(db as unknown as LedgerDb, ticket).catch(() => [])
+    const dealt = charges.map(c => ({ chargeBar: c.id, charge: c.charge, hand: handForCharge(c.charge) })).filter(c => c.hand)
+    const hand = dealt[0]?.hand ?? null
+    return out({ board: 'council', ticket, ...answer, call: callsFor(ticket, answer), frames: framesOf(ledger),
+      ...(hand ? { hand, handMoves: hand.moves, charges: dealt.map(c => ({ chargeBar: c.chargeBar, vector: c.charge.vector, emotion: c.charge.emotion ?? null, element: c.hand!.element })) } : {}),
+      workFrame: projectWorkFrame(ticket, frame, witnesses, receipt, native, claim) })
   }
   const common = { claimId: String(args.claimId ?? ''), fencingToken: typeof args.fencingToken === 'number' ? args.fencingToken : Number.NaN }
   // A release may name what the ticket waits on; the link is stored once the release lands (waits-on.ts).

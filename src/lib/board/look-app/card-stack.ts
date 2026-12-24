@@ -116,7 +116,9 @@ const BASIC = {
 const EXIT = {
   compost: svg('<path d="M4 8h16"/><path d="M6 8l1 12h10l1-12"/><path d="M12 17v-5"/><path d="M12 13c-2 0-3-1-3-3 2 0 3 1 3 3z"/>'),
   'not-now': svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+  fold: svg('<path d="M4 5h10v14H4z"/><path d="M14 8l6 2-3 10-5-1"/>'),
 };
+const FOLD = {id: 'fold', move: null, label: 'Fold into another look', object: 'keep that one, compost this extra'};
 const all = v => v.front.concat(v.more, v.exits);
 
 const CHECK = svg('<path d="M5 13l4 4L19 7"/>');
@@ -145,7 +147,7 @@ function split(text, fits){
 
 function mount(el, v, host){
   const send = host.send;
-  let sheets = [], extra = [], down = [], at = 0, busy = false, say = '', bad = false, sent = '', dir = '';
+  let sheets = [], extra = [], down = [], into = [], foldTo = '', at = 0, busy = false, say = '', bad = false, sent = '', dir = '';
   // Where he is inside the pile: the step, the question asked and the page of it. past holds the way back.
   let here = {step: '', q: 0, page: 0}, past = [];
   let open = '', picks = {}, lane = '', campaign = v.campaign, words = '', editing = false;
@@ -202,7 +204,9 @@ function mount(el, v, host){
       sheets.push(...pack('Play a move', v.front.map(seal)).map(s => ({...s, moves: true})));
       // The moves he seldom asks for, and the ways out, are stacks of their own, so the one he holds stays short.
       extra = []; for (const k of Object.keys(BASIC)) { const g = v.more.filter(m => m.move === k); if (g.length) extra.push(...pack(BASIC[k][0], g.map(seal))); }
-      down = pack('Put it down', v.exits.map(seal));
+      const folds = host.fold ? v.foldInto || [] : [];
+      down = pack('Put it down', v.exits.concat(folds.length ? FOLD : []).map(seal));
+      into = folds.length ? pack('Keep which look?', folds.map(c => '<button type="button" class="cs-way" data-into="' + esc(c.id) + '" aria-pressed="false">' + esc(c.title) + '</button>')) : [];
     } else sheets.push({title: 'Your answer', html: sentHtml('Already answered' + (v.answered.savedAt ? ' ' + v.answered.savedAt.slice(0, 10) : ''), [v.answered.label || v.answered.choice, v.answered.steer].filter(Boolean).join(' — ')), answer: true});
     at = Math.min(at, sheets.length - 1);
   }); }
@@ -252,6 +256,7 @@ function mount(el, v, host){
       h += words.trim() ? row('“' + words.trim() + '”', 'data-words-open', 'Change', 'your own words') : btn('data-words-open', 'Add my own words', 'cs-last');
       return {title: m.label, body: h, foot: back + btn('data-send', busy ? 'Saving…' : 'Play this card', 'go wide'), behind: 2};
     }
+    if (here.step === 'fold') { const s = into[here.page]; return {title: s.title, count: into.length > 1 ? (here.page + 1) + ' of ' + into.length : '', body: s.html.replace('data-into="' + esc(foldTo) + '" aria-pressed="false"', () => 'data-into="' + esc(foldTo) + '" aria-pressed="true"'), foot: back + (here.page < into.length - 1 ? btn('data-page', 'Next') : '') + btn('data-fold', busy ? 'Saving…' : 'Fold into this', 'go'), behind: 2}; }
     if (here.step === 'more' || here.step === 'leave') { const l = here.step === 'more' ? extra : down, s = l[here.page]; return {title: s.title, count: l.length > 1 ? (here.page + 1) + ' of ' + l.length : '', body: s.html, foot: back + (here.page < l.length - 1 ? btn('data-page', 'Next') : ''), behind: Math.min(2, l.length - here.page)}; }
     const s = sheets[at], last = at === sheets.length - 1;
     const first = s.front ? (v.href ? link('Open it') : '<span></span>') : back;
@@ -273,7 +278,7 @@ function mount(el, v, host){
   const undo = () => { here = past.pop(); editing = false; dir = 'back'; };
   const fail = t => { bad = true; say = t; draw(); };
   const turn = n => { const to = at + n; if (to < 0 || to >= sheets.length) return false; at = to; dir = n > 0 ? 'fwd' : 'back'; return true; };
-  const pages = () => here.step === 'ask' ? askSheets(asks()[here.q]).length : here.step === 'more' ? extra.length : here.step === 'leave' ? down.length : 1;
+  const pages = () => here.step === 'ask' ? askSheets(asks()[here.q]).length : here.step === 'more' ? extra.length : here.step === 'leave' ? down.length : here.step === 'fold' ? into.length : 1;
   const ahead = () => { if (!here.step) return turn(1); if (here.page >= pages() - 1) return false; go(here.step, here.q, here.page + 1); return true; };
   const back = () => { if (busy || sent) return false; if (past.length) { undo(); return true; } return turn(-1); };
   /** Open a move at its first question, or at its last card when the card has picked for him. */
@@ -307,6 +312,16 @@ function mount(el, v, host){
     else if (d.side) go(d.side);
     else if (d.page !== undefined) go(here.step, here.q, here.page + 1);
     else if (d.pic !== undefined) go('pic');
+    else if (d.mv === 'fold') go('fold');
+    else if (d.into) foldTo = foldTo === d.into ? '' : d.into;
+    else if (d.fold !== undefined) {
+      if (!foldTo) return fail('Tap the look to keep first.');
+      busy = true; draw();
+      let r; try { r = await host.fold(foldTo); } catch (x) { r = {ok: false, line: (x && x.message) || 'No answer came back.'}; }
+      busy = false;
+      if (!r.ok) return fail('Not folded. ' + r.line);
+      sent = r.line; dir = 'fwd';
+    }
     else if (d.mv) begin(d.mv, start(moveOf(d.mv)));
     else if (d.way) begin('yes', {ways: [d.way]});
     else if (d.pick !== undefined) pick(q, d.pick);

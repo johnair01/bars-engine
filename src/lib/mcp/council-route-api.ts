@@ -72,7 +72,7 @@ import { checkVisible, listOpen, readAnswers } from '@/lib/board/mcp-reads'
 import { lookUrl } from '@/lib/board/look-app/link'
 import { carryForwardNote, impliedPredecessors, inheritRecordLinks, lookStrand, normaliseSupersedes, recordsServed, type Predecessor } from '@/lib/board/look-lineage'
 import { closeRead, closeSay } from '@/lib/close/chat'
-import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, dealDeck, decisionQueue, readLookResource, showLook, type AppResult }
+import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, dealDeck, decisionQueue, foldLook, readLookResource, showLook, type AppResult }
   from '@/lib/board/look-app/look'
 import {
   isKitText, isText, kitPathError, listKitFiles, listLiveFiles, livePathError, liveUrl, putKitFile, putLiveFile, readKitFile, readLiveFile,
@@ -336,7 +336,9 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'graph_doctor') {
     try {
       const { diagnose } = await import('@/lib/board/doctor')
-      return ok({ board: 'council', ...(await diagnose(db, { fix: args.fix === true, days: typeof args.days === 'number' ? args.days : undefined })) })
+      const pile = await listOpen(500)
+      const report = await diagnose(db, { fix: args.fix === true, days: typeof args.days === 'number' ? args.days : undefined, cards: pile.questions.map((q) => q.id) })
+      return ok({ board: 'council', ...report })
     } catch (e) { return bad(errText(e)) }
   }
   if (name === 'graph_backfill') {
@@ -468,7 +470,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'put_content') return putContentTool(args)
   if (name === 'post_ticket') return postTicketTool(args, who)
   if (name === 'post_feedback') return postFeedbackTool(args, who)
-  if (name === 'lane_availability' || name.startsWith('chatgpt_') || name.startsWith('claude_team_') || name.startsWith('gemini_')) return chatgptTool(name, args, who)
+  if (name === 'lane_availability' || name === 'practice_check' || name.startsWith('chatgpt_') || name.startsWith('claude_team_') || name.startsWith('gemini_')) return chatgptTool(name, args, who)
   if (name === 'read_live_file') return readLiveFileTool(args)
   if (name === 'resolve_reference') return resolveReferenceTool(args)
   if (name === 'list_live_files') {
@@ -497,7 +499,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
         player: who.playerId, client: who.clientId, scope: who.scope, access: who.access,
         ...(who.memberRole ? { councilRole: who.memberRole } : {}),
       } : {}),
-      // The client's hash is what CHATGPT_LANE_CLIENT_SHA256 / CLAUDE_TEAM_LANE_CLIENT_SHA256 / GEMINI_LANE_CLIENT_SHA256 hold, so a session can read the
+      // The client's hash is what CHATGPT_LANE_CLIENT_SHA256 / CLAUDE_TEAM_LANE_CLIENT_SHA256 / GEMINI_LANE_CLIENT_SHA256 holds, so a session can read the
       // values that would allowlist it. The client id itself is shown above only to the caller that holds it.
       ...(who.via === 'oauth' ? { clientSha256: (await import('@/lib/work/chatgpt-lane')).clientSha256(who.clientId) } : {}),
       // Lane authority is the allowlist, not the client's own name: an OAuth connector that is on no lane's list reads null.
@@ -525,6 +527,7 @@ async function lookTool(name: string, args: Record<string, unknown>, params: Rec
   const secret = process.env.COUNCIL_MENU_TOKEN ?? ''
   if (name === 'show_look') return showLook(args, who, secret)
   if (name === 'answer_look') return answerLook(args, who, secret)
+  if (name === 'fold_look') return foldLook(args)
   if (name === 'decision_queue') return decisionQueue(args)
   if (name === 'deal_deck') return dealDeck(args, who, secret)
   if (name === 'ask_look') return askLook(args, params, secret)
@@ -586,7 +589,7 @@ async function postRpc(req: NextRequest) {
     ? (message.params as Record<string, unknown>)
     : {}
 
-  // A 2026-07-28 request names its version in params._meta and the MCP-Protocol-Version header; an older client
+  // A 2026-07-28 request names its version in params._meta and the MCP-Protocol-Version header; a newer client
   // opened with `initialize` and sends neither in the body. One endpoint serves both eras.
   const meta = params._meta && typeof params._meta === 'object' ? (params._meta as Record<string, unknown>) : {}
   const bodyVersion = typeof meta[META_VERSION] === 'string' ? (meta[META_VERSION] as string) : ''
@@ -671,7 +674,7 @@ async function postRpc(req: NextRequest) {
  * @entity SYSTEM
  * @description The MCP transport's GET, answered 405: this server answers a POST with JSON and opens no SSE stream
  * @permissions COUNCIL_MENU_TOKEN
- * @energyCost 0
+ * @energyCost 0 (the board's store, no model call)
  * @dimensions WHO:agent, WHAT:SYSTEM, WHERE:council board, ENERGY:0
  * @relationships SYSTEM (board store)
  * @example GET /api/mcp
@@ -689,9 +692,9 @@ export function GET() {
  * @entity SYSTEM
  * @description Answered 405: the server keeps no session to end (MCP 2026-07-28 removed sessions)
  * @permissions COUNCIL_MENU_TOKEN
- * @energyCost 0
+ * @energyCost 0 (the board's store, no model call)
  * @dimensions WHO:agent, WHAT:SYSTEM, WHERE:council board, ENERGY:0
- * @relationships SYSTEM (board store)
+ * @relationships SYSTEM (board store), BAR (a row is a unit of the council's record)
  * @example DELETE /api/mcp
  * @agentDiscoverable false
  */

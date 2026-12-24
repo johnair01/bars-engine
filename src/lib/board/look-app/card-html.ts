@@ -107,7 +107,7 @@ function render(){
   // The card is the stack (card-stack.ts), and it keeps its own node, so nothing out here clears a note he is writing.
   if (!panel || panel.id !== v.id) {
     root.innerHTML = '<section class="table"><div data-stack></div><p class="say" role="status" aria-live="polite"></p><div class="nav"></div></section>';
-    panel = {id: v.id, ui: window.cardMoves.mount(root.querySelector('[data-stack]'), v, {send: play => press(v, play), open: url => app.openLink({url}).catch(() => { bad = true; say = 'Claude did not open the link. It is ' + url; render(); })})};
+    panel = {id: v.id, ui: window.cardMoves.mount(root.querySelector('[data-stack]'), v, {send: play => press(v, play), fold: into => press(v, null, into), open: url => app.openLink({url}).catch(() => { bad = true; say = 'Claude did not open the link. It is ' + url; render(); })})};
   }
   const line = root.querySelector('.say'); line.textContent = say; line.classList.toggle('bad', bad);
   const played = done[v.id] || v.answered;
@@ -119,8 +119,8 @@ function render(){
 // The press seals the board handed this card, by look id (owner-ruling.ts).
 const seals = {};
 
-async function press(v, play){
-  const r = await app.callServerTool({name: 'answer_look', arguments: Object.assign({id: v.id, play}, seals[v.id] ? {press: seals[v.id]} : {})});
+async function press(v, play, into){
+  const r = await app.callServerTool({name: into ? 'fold_look' : 'answer_look', arguments: Object.assign(into ? {id: v.id, into} : {id: v.id, play}, seals[v.id] ? {press: seals[v.id]} : {})});
   const t = (r && r.content || []).map(c => c.text || '').join(' ');
   if (!r || r.isError) return {ok: false, line: t || 'Try again.'};
   const line = (r.structuredContent && r.structuredContent.line) || t;

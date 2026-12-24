@@ -85,7 +85,16 @@ export const CAP_LIVE_MS = 3 * 60 * 60 * 1000
 A ninth claim waits for a worker to finish (Wendell, 2026-11-19: "4 workers at a time per lane"; raised to 8 on 2026-11-22 when he said yes to more parallel workers). */
 export const LANE_WORKERS = 8
 
-/** Freebuff starts with four slots; the cap grows with live opted-in chats up to the environment ceiling. */
+/**
+ * The slot contract, in one sentence every tool description and refusal repeats (Wendell, 2026-12-24: "I'm certain we're
+ * supposed to be able to increase the number of slots available. This isn't a fixed number", then "This isn't up for
+ * interpretation harden the contract so you don't make that mistake again"). Until that day only chats holding no claim
+ * added a slot, and a chat's session is made by its claim, so a lane with a floor of one never had a second slot.
+ */
+export const LANE_SLOT_RULE = 'Lane slots are not a fixed number: every chat that asks opens its own slot, beside the '
+  + 'slots already claimed, until the lane reaches its ceiling (8 unless WORK_LANE_CEILINGS says otherwise).'
+
+/** Freebuff starts with four slots; every lane grows with the chats that ask, up to the environment ceiling. */
 export const DEFAULT_LANE_FLOORS: Partial<Record<Lane, number>> = { freebuff: 4 }
 
 /**
@@ -120,6 +129,10 @@ export function laneSlotPolicy(lane: string, env: Record<string, string | undefi
   const floor = parseLaneNumbers(env.WORK_LANE_FLOORS)[lane] ?? DEFAULT_LANE_FLOORS[lane] ?? 1
   const declaredCeiling = parseLaneNumbers(env.WORK_LANE_CEILINGS)[lane] ?? LANE_WORKERS
   return { floor, ceiling: Math.max(floor, declaredCeiling) }
+}
+/** The one number of live claims a lane may hold. work_begin and claimTicket both read it, so raising it raises both. */
+export function laneCeiling(lane: string, env: Record<string, string | undefined> = process.env): number {
+  return laneSlotPolicy(lane, env).ceiling || LANE_WORKERS
 }
 /** A dry lane's lamp comes back on by itself after this long, unless a worker or he lights it sooner. */
 export const DRY_MS = 5 * 60 * 60 * 1000
