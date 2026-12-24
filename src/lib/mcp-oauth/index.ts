@@ -57,6 +57,7 @@ export const READ_ONLY_TOOLS: readonly string[] = [
   'play_read',
   'list_bars', 'search_bars', 'get_bar',
   'next_move',
+  'oracle_route',
 ]
 export const toolAllowedFor = (scope: string, tool: string): boolean => scope === SCOPE || READ_ONLY_TOOLS.includes(tool)
 

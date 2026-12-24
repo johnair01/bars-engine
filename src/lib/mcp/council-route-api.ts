@@ -37,6 +37,8 @@ import { MAX_DOCS, MAX_IDS, MAX_LIVE_FILES, MAX_ROWS, ROW_DATA, STRAND, TOOLS } 
 import { toolsFor } from '@/lib/mcp/tool-catalog'
 import { laneForWorkToken } from '@/lib/work/lanes'
 import { memberCanReadTicket, memberTicketRefusal, resolveCouncilAccess, type CouncilMemberScope } from '@/lib/council/access'
+import { hexagramPool, type PoolDb } from '@/lib/oracle-bridge/pool'
+import { oracleRoute } from '@/lib/oracle-bridge/route'
 import { getContract, listApplicableMoves, getFixture } from '@/lib/cultivation/contract/gateway'
 import { createHash } from 'node:crypto'
 import { type SessionDoc } from '@/lib/board/session-write'
@@ -317,6 +319,10 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     const { playerId: owner, ...goalFacts } = found ?? { playerId: null }
     const goal = owner && owner === process.env.COUNCIL_MENU_PLAYER_ID ? goalFacts : null
     return ok({ board: 'council', node: args.node, ...(goal ? { goal } : {}), links, ...(charge ? { charge } : {}) })
+  }
+  if (name === 'oracle_route') {
+    const r = await oracleRoute(args, hexagramPool(db as unknown as PoolDb))
+    return r.status === 'refused' ? bad(JSON.stringify(r)) : ok(r)
   }
   if (name === 'frontier') {
     try {

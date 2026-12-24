@@ -732,6 +732,22 @@ export const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   {
+    name: 'oracle_route',
+    title: 'Route a stuck signal through the oracle',
+    description: 'oracle-route-01. Turn graph state plus a three-coin cast and its Retrospective-Three-Coin toss into '
+      + 'one hexagram BAR and one `nextAtomId`. `input` needs targetGoalId, frontier {served, edgesStored, edgesDeclared} '
+      + '(the counts `frontier` answers), openDecisionIds and activeStuckSignal {gmFace, quadrant, trigger} from the 6x4 '
+      + 'AQAL matrix; `deltaNote` is the only free text. `cast` is {hexagramId, seed?, changingLines?, relatingHexagramId?}; '
+      + '`rtcm` is {seed, coins, heads, verdict, confirmed}. Under 2 heads it answers `interpret` with the receipt and '
+      + 'routes nothing. A hexagram with no BAR in the pool is refused. It writes nothing: keep the receipt it returns.',
+    inputSchema: {
+      type: 'object',
+      properties: { input: { type: 'object' }, cast: { type: 'object' }, rtcm: { type: 'object' }, targetTicketId: { type: 'string' } },
+      required: ['input', 'cast', 'rtcm'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
     name: 'graph_backfill',
     title: 'Write the links the store already implies',
     description: 'Write the links the store already implies, one pass per call so each fits the 60 s limit. `pass` is '

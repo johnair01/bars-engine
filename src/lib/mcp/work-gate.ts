@@ -60,6 +60,9 @@ export const TOOL_TABLE: Readonly<Record<string, ToolCategory>> = {
   // NPG-15: reads the ticket's move ledger; writes nothing.
   next_move: 'read',
 
+  // oracle-route-01: reads the hexagram BAR pool; writes nothing.
+  oracle_route: 'read',
+
   // Board management tools: open.
   amend_ticket: 'board-management', answer_look: 'board-management', answer_row: 'board-management',
   ask_look: 'board-management', award_vibeulon: 'board-management', chatgpt_checkpoint: 'board-management',
