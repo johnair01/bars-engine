@@ -5,6 +5,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { edgesOfRecord, edgesOfRow, edgesOfTicket, nodeId, type Edge, type EdgeKind } from './edges'
 import { contractOf } from '@/lib/work/contract'
+import { syncDependsAfterWrite } from './edges-depends'
 
 type Db = PrismaClient | Prisma.TransactionClient
 const BOARD = 'council'
@@ -14,9 +15,8 @@ export const RECORD_KINDS: EdgeKind[] = ['parent', 'cites', 'serves', 'built_by'
 /**
  * Write a node's edges. With `replace`, the node's live edges of those kinds that it no longer names are retired (never
  * deleted), so a row that stops blocking something stops showing as a blocker; a retired edge named again comes back.
- * `replace.sources` keeps the retirement to edges those writers made.
  */
-export async function writeEdges(db: Db, edges: Edge[], source: string, replace?: { from: string; kinds: EdgeKind[]; sources?: string[] }) {
+export async function writeEdges(db: Db, edges: Edge[], source: string, replace?: { from: string; kinds: EdgeKind[] }) {
   for (const e of edges) {
     await db.boardEdge.upsert({
       where: { board_fromNode_toNode_kind: { board: BOARD, fromNode: e.from, toNode: e.to, kind: e.kind } },
@@ -26,7 +26,7 @@ export async function writeEdges(db: Db, edges: Edge[], source: string, replace?
   }
   if (replace) {
     const keep = new Set(edges.map(e => `${e.to}|${e.kind}`))
-    const live = await db.boardEdge.findMany({ where: { board: BOARD, fromNode: replace.from, kind: { in: replace.kinds }, retiredAt: null, ...(replace.sources ? { source: { in: replace.sources } } : {}) } })
+    const live = await db.boardEdge.findMany({ where: { board: BOARD, fromNode: replace.from, kind: { in: replace.kinds }, retiredAt: null } })
     const stale = live.filter(e => !keep.has(`${e.toNode}|${e.kind}`)).map(e => e.id)
     if (stale.length) await db.boardEdge.updateMany({ where: { id: { in: stale } }, data: { retiredAt: new Date() } })
   }
@@ -78,19 +78,33 @@ export async function keepExistingRecords(db: Db, edges: Edge[]): Promise<Edge[]
 export async function writeRecordEdges(db: Db, docId: string, data: Record<string, unknown>, source: string): Promise<string | null> {
   try {
     await writeEdges(db, await keepExistingRecords(db, edgesOfRecord(docId, data)), source, { from: nodeId(docId, 'record'), kinds: RECORD_KINDS })
+    await syncDependsAfterWrite(db, docId, data)
     return null
   } catch (e) { return `${docId}: edges not written (${e instanceof Error ? e.message : String(e)})` }
 }
 
 /**
- * A ticket's edges: the rows it answers, its contract's goal, its parent and campaign, its pull request, its look, the
- * live games it built. A goal, parent or campaign the ticket no longer names is retired, so a replaced goal stops
- * counting the ticket in its frontier; a link some other writer made is left alone.
+ * A ticket serves one goal: its contract's. Retire the `serves` edges to any other goal, so an amended goal does not
+ * leave the old link live beside the new one. Only ticket-to-goal `serves` edges are touched.
  */
+export async function retireStaleGoalEdges(db: Db, tickets: { id: string; goal: string }[]) {
+  for (let i = 0; i < tickets.length; i += 500) {
+    await db.boardEdge.updateMany({
+      where: {
+        board: BOARD, kind: 'serves', retiredAt: null,
+        OR: tickets.slice(i, i + 500).map(t => ({ fromNode: `ticket:${t.id}`, toNode: { startsWith: 'goal:', not: nodeId(t.goal, 'goal') } })),
+      },
+      data: { retiredAt: new Date() },
+    })
+  }
+}
+
+/** A ticket's edges: the rows it answers, its contract's goal, its pull request, its look, the live games it built. */
 export async function writeTicketEdges(db: Db, t: { id: string; brief: string; basis: unknown; result?: string | null }, source = 'ticket') {
   try {
-    await writeEdges(db, edgesOfTicket(t.id, t.basis, contractOf(t.basis, t.brief).goal, { brief: t.brief, result: t.result }), source,
-      { from: `ticket:${t.id}`, kinds: ['serves', 'parent'], sources: ['ticket', 'backfill'] })
+    const { goal } = contractOf(t.basis, t.brief)
+    await writeEdges(db, edgesOfTicket(t.id, t.basis, goal, { brief: t.brief, result: t.result }), source)
+    if (goal) await retireStaleGoalEdges(db, [{ id: t.id, goal }])
   } catch { /* the ticket stands without its edges */ }
 }
 
