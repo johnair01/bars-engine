@@ -612,6 +612,20 @@ export async function readResearchModel(args: Record<string, unknown>): Promise<
   return { content: [modelContent(got.bytes, got.type, docId)], isError: false }
 }
 
+/** The picture, then a text receipt for it (2026-12-23). A client that drops image blocks was answered `{}` and could
+ * not tell an empty read from an unseen picture; the receipt says which bytes were sent and that they must be seen. */
+function seenPicture(bytes: Uint8Array, type: string, sha?: string): ToolResult {
+  const hash = createHash('sha256').update(bytes).digest('hex')
+  const ext = type === 'image/jpeg' ? 'jpg' : type.slice(6)
+  const link = sha ? ` https://bars-engine.vercel.app/board/stills/sha/${sha}.${ext}` : ''
+  return {
+    content: [pictureContent(bytes, type), text(`Picture receipt: sha256 ${hash}, ${bytes.length} bytes, ${type}.${link} `
+      + 'The pixels are in this result\'s image block. If you see no image, your client dropped it: you have not seen the picture.'
+      + (sha ? ` To open it from Drive, call foundry_file_export_drive with still ${sha}.` : ''))],
+    isError: false,
+  }
+}
+
 export async function readPicture(args: Record<string, unknown>): Promise<ToolResult> {
   const asked = typeof args.sha === 'string' ? args.sha.trim() : ''
   const id = typeof args.id === 'string' ? args.id.trim() : ''
@@ -630,7 +644,7 @@ export async function readPicture(args: Record<string, unknown>): Promise<ToolRe
     try {
       const got = await referencePictureBytes(ref)
       const view = await viewablePicture(got.bytes, got.type)
-      if (!view.preview) return { content: [pictureContent(view.bytes, view.type)], isError: false }
+      if (!view.preview) return seenPicture(view.bytes, view.type, ref.kind === 'still' ? ref.sha : undefined)
       return {
         content: [
           text(`${ref.id}: a ${view.edge}px WebP view of the ${got.bytes.length}-byte original (sha256 ${sha256Of(got.bytes)}); `
@@ -654,7 +668,7 @@ export async function readPicture(args: Record<string, unknown>): Promise<ToolRe
       sha = shaFromUrl(held) ?? ''
       if (!sha && held.startsWith('data:image')) {
         const decoded = decodePicture(held)
-        if (decoded) return { content: [pictureContent(decoded.bytes, decoded.type)], isError: false }
+        if (decoded) return seenPicture(decoded.bytes, decoded.type)
         return bad(`${args.docId}: the picture at ${args.field} cannot be read`)
       }
     }
@@ -665,7 +679,7 @@ export async function readPicture(args: Record<string, unknown>): Promise<ToolRe
   const got = await readPictureBytes(sha)
   if (!got) return bad(`the content store does not hold ${sha}`)
   const type = typeof args.type === 'string' && args.type.startsWith('image/') ? args.type : got.type
-  return { content: [pictureContent(got.bytes, type)], isError: false }
+  return seenPicture(got.bytes, type, sha)
 }
 
 export async function resolveReferenceTool(args: Record<string, unknown>): Promise<ToolResult> {
