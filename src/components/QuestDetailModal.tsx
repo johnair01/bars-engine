@@ -628,7 +628,7 @@ export function QuestDetailModal({ isOpen, onClose, quest, context, isCompleted,
                                         <div className="rounded-lg border border-amber-800/50 bg-amber-950/20 px-4 py-3 space-y-2">
                                             <div className="text-lg mb-1">🧬</div>
                                             <div className="font-semibold text-amber-100 text-sm">Add subquest to unblock</div>
-                                            <div className="text-[11px] text-amber-200/70">Quick create (costs 1 ♦ each):</div>
+                                            <div className="text-[11px] text-amber-200/70">Quick create, free:</div>
                                             <div className="flex flex-wrap gap-2">
                                                 <button
                                                     type="button"

@@ -37,7 +37,7 @@
   "places": {
     "about": "The commons' three places (Wendell, 2026-11-29: the court past the Tea Library is the landing and the commons; every player has their own nook, farm and village elsewhere; community gardens are tended together). Laid out only: nothing a player makes lives in them yet. Each has a plaque and a named area with a role.",
     "garden": {"label": "Community Garden", "id": "community-garden", "plots": [[22, 17], [27, 17], [22, 21], [27, 21], [22, 25], [27, 25]], "plot_w": 3, "plot_h": 2, "state": ["ripe", "young", "young", "empty", "empty", "empty"], "plaque_at": [23, 29]},
-    "board": {"label": "Mission Board", "id": "mission-board", "at": [30, 62], "plaque_at": [30, 60]},
+    "board": {"label": "Mission Board", "id": "mission-board", "at": [31, 62], "plaque_at": [31, 60]},
     "village": {"label": "Your Village", "id": "your-village", "box": [79, 64, 17, 3], "torii_at": [85, 64], "plaque_at": [85, 63], "about": "The road to the player's own village, a per-player instance. Not built, so it has no exit yet."}
   },
   "first_hour": {
@@ -76,5 +76,6 @@
     {"id": "to-calrunian-dojo", "label": "Calrunian Dojo", "box": [46, 78, 4, 2], "exitUrl": "https://world.masteringallyship.com/_/global/world.masteringallyship.com/~/calrunian-dojo/calrunian-dojo.wam", "plaque_at": [39, 75]},
     {"id": "to-forest-edge", "label": "Forest Edge", "box": [17, 0, 3, 2], "exitUrl": "forest-edge.tmj", "built": false, "plaque_at": [20, 2]},
     {"id": "to-inner-island", "label": "Inner Island", "box": [76, 0, 3, 2], "exitUrl": "inner-island.tmj", "built": false, "plaque_at": [70, 2]}
-  ]
+  ],
+  "quest": {"about": "The elder of the north-west hall offers one book quest (spec elder-book-quest; the offer is built from admin/books like the MCP book_quests tool reads them). The action square stands on the paved walk outside her door, never inside the meeting zone, so standing there never joins a call. The mark floats one square above her (10,17); the script shows it while she has an offer and this player has not accepted, and hides it otherwise (FR-007). The court's one script (heaven-sect-court.js) runs her offer; a map reads one script, so the generator writes no second one.", "elder": "elder-shaman", "script": "heaven-sect-court.js", "action": [14, 26], "mark": [10, 17], "questTitle": "Embodiment Exercise"}
 }

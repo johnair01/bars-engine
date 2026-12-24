@@ -59,6 +59,7 @@ const SELECTOR_STATES = ['attached', 'detached', 'visible', 'hidden']
 const SLUG = /^[a-z0-9][a-z0-9-]{1,60}$/
 const PLAYER_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{1,60}$/
 const COMMIT = /^[0-9a-f]{40}$/
+const HEAD = 'HEAD'
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const isText = value => typeof value === 'string' && value.trim() !== ''
@@ -89,7 +90,8 @@ export function validateManifest(manifest) {
   if (manifest.operation !== 'browser-verify') add("operation must be 'browser-verify'")
   if (!isText(manifest.id) || !SLUG.test(manifest.id)) add('id must be a slug: lower case letters, digits and hyphens, 2 to 61 characters')
   if (!isText(manifest.ticketId)) add('ticketId must name the work ticket this run belongs to')
-  if (!isText(manifest.commit) || !COMMIT.test(manifest.commit)) add('commit must be the 40 characters of the commit this run verifies')
+  // HEAD lets one registered run verify whatever commit the caller checked out; the receipt still names the sha.
+  if (!isText(manifest.commit) || !(COMMIT.test(manifest.commit) || manifest.commit === HEAD)) add(`commit must be the 40 characters of the commit this run verifies, or ${HEAD} for the commit that is checked out`)
   if (manifest.repo !== undefined && !isText(manifest.repo)) add('repo, when given, must be a string like johnair01/bars-engine')
   if (manifest.hosts !== undefined && !(Array.isArray(manifest.hosts) && manifest.hosts.every(isText))) {
     add('hosts, when given, must be a list of host names')

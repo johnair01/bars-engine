@@ -10,7 +10,11 @@
  * line; this module reads that receipt and refuses a round whose receipt is missing, belongs to another strand, or
  * predates a check the loop now runs. A check's sentence is his, quoted from the loop, never rewritten.
  */
-import { readText } from './content-store'
+import { listPaths, manifest, readText } from './content-store'
+import { verifyConformance } from './conformance'
+import {
+  ATLAS, atlasEntries, findAtlas, pushedFrom, readPart, readRevision, REVISION, sealOf, type PartRead, type Revision, type Seal,
+} from './ontology-seal'
 
 export const PIPELINE = 'council/pipeline.yaml'
 export const FACES = 'council/faces.yaml'
@@ -189,46 +193,34 @@ export async function readLoop(strand: string): Promise<{ path: string; loop: Lo
 
 // ------------------------------------------------------------ the pipeline
 
-export type Stage = { id: string; owners: string[]; gate: string; line: number }
+export type Stage = { id: string; owners: string[]; gate: string; line: number; produces: string; next: string; onFail: string }
 
 function stagesIn(text: string): Stage[] {
   const ls = lines(text)
   const out: Stage[] = []
   let inside = false
   let cur: Stage | null = null
-  let gate: string[] | null = null
-  const flush = () => {
-    if (cur) {
-      if (gate) cur.gate = gate.join(' ').replace(/\s+/g, ' ').trim()
-      out.push(cur)
-    }
-    gate = null
-  }
+  const flush = () => { if (cur) out.push(cur) }
   for (let i = 0; i < ls.length; i++) {
     const l = ls[i]
     if (/^stages:\s*$/.test(l)) { inside = true; continue }
     if (!inside) continue
     if (/^\S/.test(l)) { flush(); cur = null; inside = false; continue }
     const id = /^ {2}- id:\s*(\S+)/.exec(l)
-    if (id) { flush(); cur = { id: id[1], owners: [], gate: '', line: i + 1 }; continue }
+    if (id) { flush(); cur = { id: id[1], owners: [], gate: '', line: i + 1, produces: '', next: '', onFail: '' }; continue }
     if (!cur) continue
     const owners = /^ {4}owners:\s*(.+)$/.exec(l)
     if (owners) { cur.owners = inlineList(owners[1]); continue }
-    const g = /^ {4}gate:\s*(.*)$/.exec(l)
-    if (!g) continue
-    const rest = g[1].trim()
-    const body: string[] = []
-    let j = i + 1
-    if (rest && rest !== '>' && rest !== '|') body.push(rest)
-    else
-      for (; j < ls.length; j++) {
-        const b = ls[j]
-        if (!b.trim()) { body.push(''); continue }
-        if (!/^\s{6,}/.test(b)) break
-        body.push(b.trim())
-      }
-    gate = body
-    i = Math.max(i, j - 1)
+    const edge = /^ {4}(next|on_fail):\s*(\S+)/.exec(l)
+    if (edge) { cur[edge[1] === 'next' ? 'next' : 'onFail'] = edge[2]; continue }
+    const field = /^ {4}(gate|produces):\s*(.*)$/.exec(l)
+    if (!field) continue
+    const rest = field[2].trim()
+    const key = field[1] as 'gate' | 'produces'
+    if (rest && rest !== '>' && rest !== '|') { cur[key] = rest.replace(/\s+/g, ' '); continue }
+    const folded = foldFrom(ls, i, 4)
+    cur[key] = folded.value
+    i = folded.next - 1
   }
   flush()
   return out
@@ -239,6 +231,21 @@ export async function readPipeline(): Promise<{ stages: Stage[]; check: string |
   const text = await readText(PIPELINE)
   if (!text) return { stages: [], check: null, error: `${PIPELINE} is not in the store; push it with board/push_content.py` }
   return { stages: stagesIn(text), check: scalarAt(text, 'check', 2)?.value ?? null, error: null }
+}
+
+/** The whole pipeline as lines: each stage in order, who signs it, its edges, what it leaves and its gate. */
+export async function pipelineOrderLines(): Promise<string[]> {
+  const { stages, check, error } = await readPipeline()
+  if (error) return [error]
+  const out = [`stages (${PIPELINE}): ${stages.map((s) => s.id).join(' -> ')}`]
+  if (check) out.push(`contract check: ${check}`)
+  for (const s of stages) {
+    const edges = [s.next && `next ${s.next}`, s.onFail && `on fail ${s.onFail}`].filter(Boolean).join(', ')
+    out.push(`${s.id} (${s.owners.join(', ')})${edges ? `; ${edges}` : ''} (${PIPELINE}:${s.line})`)
+    if (s.produces) out.push(`  produces: ${s.produces}`)
+    out.push(`  gate: ${s.gate}`)
+  }
+  return cap(out)
 }
 
 /** The first script a stage's gate names, so a session has something to run. */
@@ -258,6 +265,8 @@ export type Standing = {
   /** The strand's spec kit in the store: the folder, which of spec.md, plan.md and tasks.md it holds, and the handoff
    * an agent picks the work up from when the kit carries one. */
   spec: { folder: string; found: string[]; handoff: string | null }
+  /** The strand's files under council/callsheets/pipeline/<strand>/, named only: they sign no stage. */
+  artifacts: string[]
   stage: { id: string; source: string } | null
   signed: SignedLine[]
   gaps: Gap[]
@@ -377,12 +386,15 @@ async function standingOf(strand: string): Promise<{ status: Standing; deft: Loo
   for (const c of deft?.checks ?? [])
     if (c.holds === 'no') gaps.push({ check: c.id, sentence: c.note ?? '', source: loops })
 
+  const artifactFolder = `council/callsheets/pipeline/${strand}/`
+  const artifacts = await listPaths(artifactFolder)
   const files = [loops, sheetPath, ...specFiles, PIPELINE]
   return {
     status: {
       strand,
       sheet: { path: sheetPath, found: Boolean(sheetText) },
       spec: { folder: specFolder, found: specFound, handoff: handoffFound ? handoffPath : null },
+      artifacts,
       stage,
       signed,
       gaps,
@@ -422,6 +434,10 @@ export function statusLines(s: Standing): string[] {
   out.push(s.spec.handoff
     ? `handoff: ${s.spec.handoff}`
     : `handoff: none (${s.spec.folder}/handoff.md not in the store)`)
+  if (s.artifacts.length) {
+    const folder = `council/callsheets/pipeline/${s.strand}/`
+    out.push(`strand files: ${s.artifacts.map((p) => p.slice(folder.length)).join(', ')} (${folder})`)
+  }
   out.push(s.stage
     ? `stage: ${s.stage.id} (signed, ${s.stage.source})`
     : `stage: none signed (${s.sheet.path})`)
@@ -629,6 +645,19 @@ export async function verifyRound(strand: string, round: string): Promise<Verdic
       reason: `${receiptPath} says the round is held but names no failing check; run ${run} again`,
     })
 
+  // A box conformance receipt beside the judge receipt, when the round has one, must verify and clear every rule.
+  const conf = await readText(`${folder}/conformance.json`)
+  if (conf) {
+    const c = verifyConformance(conf, process.env.BOX_RECEIPT_KEY)
+    if (!c.ok)
+      return verdict({
+        ok: false,
+        registry: rec.registry ?? null,
+        reason: c.reasons.join('; '),
+        refused: c.failing.map((f) => ({ id: `conformance:${f.kind}:${f.key}`, note: f.status, sentence: `"${f.status}"`, detail: f.detail })),
+      })
+  }
+
   return verdict({ ok: true, judge: rec.line ?? null, registry: rec.registry ?? null })
 }
 
@@ -645,7 +674,7 @@ export function refusalLines(v: Verdict): string[] {
 
 export type CanonBlock = {
   name: string
-  kind: 'mechanic' | 'rule'
+  kind: 'mechanic' | 'rule' | 'atlas'
   rule: string
   said: string | null
   ask: string | null
@@ -654,6 +683,11 @@ export type CanonBlock = {
   standard?: string | null
   status?: string | null
   feel_status?: string | null
+  /** An atlas entry's own fields (system, fit, objects, types, keep, breaks, reshaped). */
+  atlas?: Record<string, string>
+  /** The sha the store holds for the file this block came from, and the commit its pusher named. */
+  file_sha?: string | null
+  pushed_from?: string | null
 }
 
 function mechanicBlock(name: string, path: string, text: string): CanonBlock {
@@ -695,21 +729,41 @@ function ruleBlock(name: string, text: string): CanonBlock | null {
   return null
 }
 
-/** One canon block: a mechanic's file, or a rule in canon/play-canon.md. */
+/** The sha the store holds for a block's file and the commit the council said it pushed it from. */
+async function withProvenance(block: CanonBlock): Promise<CanonBlock> {
+  const path = block.source.replace(/:\d+$/, '')
+  const rev = await readRevision()
+  return { ...block, file_sha: (await manifest()).files[path]?.sha ?? null, pushed_from: pushedFrom(rev?.revision ?? null) }
+}
+
+/** One canon block: a mechanic's file, a rule in canon/play-canon.md, or an atlas entry by id. */
 export async function canonBlock(name: string): Promise<{ block: CanonBlock | null; error: string | null }> {
   const asked = name.trim()
-  if (!asked) return { block: null, error: `canon_lookup needs a name: a ${MECHANICS} file, or a rule in ${PLAY_CANON}` }
+  if (!asked) return { block: null, error: `canon_lookup needs a name: a ${MECHANICS} file, a rule in ${PLAY_CANON}, or an atlas id` }
   if (/^[A-Za-z0-9._-]+$/.test(asked)) {
     const path = `${MECHANICS}/${asked}.yaml`
     const text = await readText(path)
-    if (text) return { block: mechanicBlock(asked, path, text), error: null }
+    if (text) return { block: await withProvenance(mechanicBlock(asked, path, text)), error: null }
   }
   const canon = await readText(PLAY_CANON)
   const rule = canon ? ruleBlock(asked, canon) : null
-  if (rule) return { block: rule, error: null }
+  if (rule) return { block: await withProvenance(rule), error: null }
+  const atlasText = await readText(ATLAS)
+  const entry = atlasText ? findAtlas(atlasEntries(atlasText), asked) : null
+  if (entry) {
+    return {
+      block: await withProvenance({
+        name: entry.id, kind: 'atlas', rule: entry.name, said: null, ask: entry.fields.keep ?? entry.fields.reshaped ?? null,
+        source: `${ATLAS}:${entry.line}`, atlas: entry.fields,
+      }),
+      error: null,
+    }
+  }
+  const dark = [canon ? '' : `${PLAY_CANON} is not in the store`, atlasText ? '' : `${ATLAS} is not in the store`].filter(Boolean)
   return {
     block: null,
-    error: `no canon block named ${asked}: no ${MECHANICS}/${asked}.yaml, and no rule of that name in ${PLAY_CANON}`,
+    error: `no canon block named ${asked}: no ${MECHANICS}/${asked}.yaml, no rule of that name in ${PLAY_CANON}, no atlas entry`
+      + (dark.length ? `. Not checked, because ${dark.join(' and ')}: the council pushes them with board/push_content.py` : ''),
   }
 }
 
@@ -721,15 +775,25 @@ export type Profile = {
   fields: { field: string; owner: string }[]
   source: string
   kinds: string[]
+  /** Each file the profile loads, with the sha the store holds for it: names and hashes, never text (read a part for that). */
+  index?: { path: string; sha: string | null; size: number | null; in_store: boolean }[]
+  /** What the council pushed as ontology/revision.json, and the sha of that file; null when none was pushed. */
+  revision?: { repo: string; commit: string; sha: string | null; pushed_from: string } | null
+  /** Computed on every call from the revision and the manifest, never stored. */
+  seal?: Seal
+  /** One bounded part of one file, when the caller asked for a path. */
+  read?: PartRead
   error: string | null
 }
 
 function loadProfilesIn(text: string): Record<string, { loads: string[]; line: number }> {
   const out: Record<string, { loads: string[]; line: number }> = {}
   let kind: string | null = null
+  let inside = false
   for (const [i, l] of lines(text).entries()) {
-    if (/^load_profiles:\s*$/.test(l)) { kind = null; continue }
-    if (/^\S/.test(l)) { kind = null; continue }
+    if (/^load_profiles:\s*$/.test(l)) { inside = true; kind = null; continue }
+    if (/^\S/.test(l)) { inside = false; kind = null; continue }
+    if (!inside) continue
     const k = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(l)
     if (k) { kind = k[1]; out[kind] = { loads: [], line: i + 1 }; continue }
     const item = /^ {4}-\s*(\S+)\s*$/.exec(l)
@@ -752,12 +816,14 @@ function fieldOwnersIn(text: string): { field: string; owner: string; line: numb
   return out
 }
 
-/** A task kind's load profile and the eleven design-ontology fields the stage owes. */
-export async function ontologyProfile(kind: string): Promise<Profile> {
+/** A task kind's load profile and the eleven design-ontology fields the stage owes. By default the files it loads as
+ * an index with the revision and the computed seal; `path` (and `part`) reads one bounded part of one file the profile
+ * loads, or of ontology/revision.json; `sha` pins an older object the store still holds. */
+export async function ontologyProfile(kind: string, ask: { path?: string; part?: number; sha?: string } = {}): Promise<Profile> {
   const asked = kind.trim()
-  const manifest = await readText(ONTOLOGY)
+  const manifestText = await readText(ONTOLOGY)
   const pipeline = await readText(PIPELINE)
-  const profiles = manifest ? loadProfilesIn(manifest) : {}
+  const profiles = manifestText ? loadProfilesIn(manifestText) : {}
   const fields = pipeline ? fieldOwnersIn(pipeline).map(({ field, owner }) => ({ field, owner })) : []
   const kinds = Object.keys(profiles)
   const base = { kind: asked, loads: [], fields, source: `${ONTOLOGY}:1`, kinds, error: null as string | null }
@@ -767,7 +833,26 @@ export async function ontologyProfile(kind: string): Promise<Profile> {
   }
   const found = profiles[asked]
   if (!found) return { ...base, error: `no load profile named ${asked}: ${kinds.join(', ')}` }
-  return { ...base, loads: found.loads, source: `${ONTOLOGY}:${found.line}` }
+
+  const files = (await manifest()).files
+  const got = await readRevision()
+  const revision = got ? { repo: got.revision.repo, commit: got.revision.commit, sha: got.sha, pushed_from: pushedFrom(got.revision)! } : null
+  const seal = sealOf(got?.revision ?? null, files)
+  const out: Profile = {
+    ...base, loads: found.loads, source: `${ONTOLOGY}:${found.line}`, revision, seal,
+    index: found.loads.map(path => ({ path, sha: files[path]?.sha ?? null, size: files[path]?.size ?? null, in_store: Boolean(files[path]) })),
+  }
+  if (ask.path) {
+    if (!found.loads.includes(ask.path) && ask.path !== REVISION) {
+      return { ...out, error: `${ask.path} is not in the ${asked} profile (${found.loads.join(', ')}) and is not ${REVISION}` }
+    }
+    const r = await readPart(ask.path, ask.part ?? 1, ask.sha)
+    if (!r.read) {
+      return { ...out, error: `${r.error}${seal.state === 'dark' ? ` (seal is dark: ${seal.reason})` : ''}` }
+    }
+    out.read = r.read
+  }
+  return out
 }
 
 // -------------------------------------------------------------- a mechanic

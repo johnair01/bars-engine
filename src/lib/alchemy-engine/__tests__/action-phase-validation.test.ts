@@ -47,7 +47,7 @@ for (const moveId of CHALLENGER_MOVE_IDS) {
   assert(meta !== undefined, `metadata should exist for ${moveId}`)
   assert(!!meta.canonicalMoveId, `${moveId} should have canonicalMoveId`)
   assert(!!meta.title, `${moveId} should have title`)
-  assert(typeof meta.energyDelta === 'number', `${moveId} energyDelta should be number`)
+  assert(!('energyDelta' in meta), `${moveId} should carry no charge number`)
   assert(!!meta.element, `${moveId} should have element`)
   assert(!!meta.narrative, `${moveId} should have narrative`)
 }
@@ -56,13 +56,11 @@ for (const moveId of CHALLENGER_MOVE_IDS) {
 const issueMeta = CHALLENGER_MOVE_META.issue_challenge
 assert(issueMeta.canonicalMoveId === 'fire_transcend', 'issue_challenge → fire_transcend')
 assert(issueMeta.element === 'fire', 'issue_challenge element = fire')
-assert(issueMeta.energyDelta === 2, 'issue_challenge energyDelta = 2')
 
 // propose_move maps to wood_fire
 const proposeMeta = CHALLENGER_MOVE_META.propose_move
 assert(proposeMeta.canonicalMoveId === 'wood_fire', 'propose_move → wood_fire')
 assert(proposeMeta.element === 'fire', 'propose_move element = fire')
-assert(proposeMeta.energyDelta === 1, 'propose_move energyDelta = 1')
 
 // ─── Phase-locked state validation for Action phase ─────────────────────────
 

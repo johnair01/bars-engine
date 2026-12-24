@@ -1,0 +1,450 @@
+{
+  "$id": "https://bars-engine.vercel.app/schemas/moves/move-record.schema.json",
+  "x-rules-version": "npg-15/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "move": {
+      "type": "string",
+      "enum": [
+        "wakeUp",
+        "openUp",
+        "cleanUp",
+        "growUp",
+        "showUp"
+      ]
+    },
+    "cites": {
+      "description": "Wake Up: the ids it found (ticket, record, BAR or contract).",
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      }
+    },
+    "newFact": {
+      "description": "A Wake Up straight after a Wake Up: the new fact it names.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "unpacking": {
+      "description": "Open Up: all six unpacking questions.",
+      "type": "object",
+      "properties": {
+        "q1": {
+          "type": "object",
+          "properties": {
+            "answer": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            },
+            "sources": {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              }
+            }
+          },
+          "required": [
+            "answer",
+            "sources"
+          ],
+          "additionalProperties": false,
+          "description": "Desired creation: what experience do you want to create?"
+        },
+        "q2": {
+          "minItems": 1,
+          "maxItems": 5,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "feeling": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "origin": {
+                "type": "string",
+                "enum": [
+                  "rolled",
+                  "reported"
+                ],
+                "description": "rolled: from the two dice rolls. reported: a person's own report."
+              },
+              "superseded": {
+                "description": "A rolled line a person answered for themselves: kept, struck through, needs no q5 logic and mints nothing.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "feeling",
+              "origin"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Desired satisfied feelings: how will you feel when you get this?"
+        },
+        "q3": {
+          "type": "object",
+          "properties": {
+            "answer": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            },
+            "sources": {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              }
+            }
+          },
+          "required": [
+            "answer",
+            "sources"
+          ],
+          "additionalProperties": false,
+          "description": "Current reality: what is life like right now?"
+        },
+        "q4": {
+          "minItems": 1,
+          "maxItems": 5,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "feeling": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "origin": {
+                "type": "string",
+                "enum": [
+                  "rolled",
+                  "reported"
+                ],
+                "description": "rolled: from the two dice rolls. reported: a person's own report."
+              },
+              "superseded": {
+                "description": "A rolled line a person answered for themselves: kept, struck through, needs no q5 logic and mints nothing.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "feeling",
+              "origin"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Present dissatisfied feelings: how does it feel to live here?"
+        },
+        "q5": {
+          "minItems": 1,
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "feeling": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "logic": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "simulated": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "feeling",
+              "logic"
+            ],
+            "additionalProperties": false
+          },
+          "description": "For each feeling in q2 and q4: what would have to be true for someone to feel this way?"
+        },
+        "q6": {
+          "type": "object",
+          "properties": {
+            "answer": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            },
+            "simulated": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "answer"
+          ],
+          "additionalProperties": false,
+          "description": "Reservations: what reservations do you have about your creation?"
+        }
+      },
+      "required": [
+        "q1",
+        "q2",
+        "q3",
+        "q4",
+        "q5",
+        "q6"
+      ],
+      "additionalProperties": false
+    },
+    "rolls": {
+      "description": "Open Up with rolled charges: exactly two, [desired, present].",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "die": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "description": "The die rolled, e.g. d20."
+          },
+          "faceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "The face the roll landed on, e.g. aligned-action-001-07."
+          },
+          "dieSha": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "SHA-256 of the die's faces file."
+          },
+          "method": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "How the roll was made, so it can be replayed, e.g. \"mulberry32 seed 5024ad43\"."
+          },
+          "result": {
+            "type": "object",
+            "properties": {
+              "grammar": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "Triumph",
+                      "Bliss",
+                      "Poignance",
+                      "Wonder",
+                      "Peace"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "Triumph",
+                      "Bliss",
+                      "Poignance",
+                      "Wonder",
+                      "Peace"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "Triumph",
+                      "Bliss",
+                      "Poignance",
+                      "Wonder",
+                      "Peace"
+                    ]
+                  }
+                ],
+                "items": false,
+                "minItems": 3,
+                "maxItems": 3,
+                "description": "The face's three words in grammar order: source, mediator, destination."
+              }
+            },
+            "required": [
+              "grammar"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "die",
+          "faceId",
+          "dieSha",
+          "method",
+          "result"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "proposedVibeulons": {
+      "description": "The vibeulon output a rolled Open Up suggests. Kept for the board owner; nothing is minted.",
+      "maxItems": 10,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "origin": {
+            "type": "string",
+            "const": "rolled"
+          }
+        },
+        "required": [
+          "origin"
+        ],
+        "additionalProperties": {}
+      }
+    },
+    "block": {
+      "description": "Clean Up: the block it clears.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "card": {
+      "description": "Clean Up: the Emotional Alchemy move id it played, e.g. fire_earth.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "chargeBar": {
+      "description": "Clean Up: the open charge BAR it works.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "sources": {
+      "description": "Wake Up: outside sources, each with a Living Bibliography record id and a grade against the standards index.",
+      "maxItems": 30,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": {}
+      }
+    },
+    "findings": {
+      "description": "Wake Up: findings, each its own BAR naming the source it came from.",
+      "maxItems": 30,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": {}
+      }
+    },
+    "outside": {
+      "description": "Wake Up: true when it read outside the board; sources are then required.",
+      "type": "boolean"
+    },
+    "builds": {
+      "description": "Grow Up: what it built (a commit, file, test or tool).",
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300
+      }
+    },
+    "shows": {
+      "description": "Show Up: what it shows (a pull request link, a live page or a check command with its exit status).",
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+      }
+    },
+    "skipped": {
+      "description": "Moving forward past Clean Up or Grow Up: a reason for each one passed over.",
+      "maxItems": 5,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "move": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "move",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "exemptions": {
+      "description": "Wake Up or Open Up: Clean Up or Grow Up exempted ahead of time.",
+      "maxItems": 2,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "move": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "move",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "frame": {
+      "description": "The frame this move works in: root (the default), or a BAR as bar:<id>. A Show Up returns its frame; further work opens a child frame.",
+      "type": "string",
+      "pattern": "^(root|legacy|bar:[A-Za-z0-9_-]{3,64})$"
+    },
+    "parentFrame": {
+      "description": "The first move in a new frame names the frame it nests in: root, or a frame already open on the ticket.",
+      "type": "string",
+      "pattern": "^(root|bar:[A-Za-z0-9_-]{3,64})$"
+    },
+    "legacy": {
+      "description": "Set by the ledger reader on a move record written before these rules; never by a caller.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "move"
+  ],
+  "additionalProperties": false
+}

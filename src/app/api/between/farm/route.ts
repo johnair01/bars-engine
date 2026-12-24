@@ -19,6 +19,7 @@ import { mintVibulon } from '@/actions/economy'
 import * as F from '@/lib/between/farm'
 import { plantSeedAct, worldAndSeeds } from '@/lib/between/farm-world-store'
 import { loadFarm, saveFarm } from '@/lib/between/farm-store'
+import { shippedNotice } from '@/lib/founder-gate/shipped-notice'
 
 export const dynamic = 'force-dynamic'
 
@@ -41,7 +42,7 @@ export async function GET(req: NextRequest) {
   const farm = F.settle(s.farm, today)
   // What agents changed in this farm (farm-world-write): applied signs, notes and objects, and the not-yets. Read-only here.
   const { world, satchelSeeds } = await worldAndSeeds(db, s.gardenId, player.id).catch(() => ({ world: { changes: [], notYet: [], parcels: [] }, satchelSeeds: [] }))
-  return NextResponse.json({ farm, today, first: !s.farm.firstEntryAt, cols: F.COLS, rows: F.ROWS, world, parcels: world.parcels, satchelSeeds })
+  return NextResponse.json({ farm, today, shippedNotice: shippedNotice(farm), first: !s.farm.firstEntryAt, cols: F.COLS, rows: F.ROWS, world, parcels: world.parcels, satchelSeeds })
 }
 
 export async function POST(req: NextRequest) {
@@ -93,6 +94,7 @@ export async function POST(req: NextRequest) {
     default: return NextResponse.json({ error: 'Unknown act' }, { status: 400 })
   }
   if (!r.ok) return NextResponse.json({ error: r.why, farm: base }, { status: 422 })
+  r = { ...r, farm: F.credit(r.farm, r.mint, today) }
   await save(s.gardenId, player.id, r.farm)
   if (r.mint > 0) {
     const title = b.act === 'pick' ? 'Farm harvest' : b.act === 'reclear' ? 'Farm return' : 'Farm aligned action'

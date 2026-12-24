@@ -1,8 +1,11 @@
 import { db } from '@/lib/db'
 import { buildPartyDeck, upsertCardOverride } from '@/lib/valkyrie-party/service'
 import { requirePartyAdmin } from '@/lib/valkyrie-party/http'
+import { partyApiSignInRequired } from '@/lib/party-access'
 
 export async function POST(request: Request) {
+  const signedOut = await partyApiSignInRequired()
+  if (signedOut) return signedOut
   try {
     const body = await request.json()
     const actor = await requirePartyAdmin(body.admin_token ? String(body.admin_token) : null)

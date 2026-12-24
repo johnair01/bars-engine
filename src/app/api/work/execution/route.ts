@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { claimExecution, completeExecution } from '@/lib/work/execution-jobs'
 import { renewExecution, EXECUTION_LANE } from '@/lib/work/execution-fence'
+import { hostInspectRevision } from '@/lib/work/execution-access'
 import { isRegisteredNode } from '@/lib/work/registered-jobs'
 
 export const dynamic = 'force-dynamic'
@@ -37,7 +38,10 @@ export async function POST(req: NextRequest) {
   let b
   try { b=JSON.parse(Buffer.concat(chunks).toString('utf8')) } catch { return reply({error:'Invalid JSON'},400) }
   if (!b || typeof b!=='object') return reply({error:'Invalid body'},400)
-  if (b.action==='claim') return reply({job:await claimExecution(db,broker)})
+  if (b.action==='claim') {
+    const revision=hostInspectRevision()
+    return reply({job:await claimExecution(db,broker,new Date(),revision && b.hostRevision===revision ? revision : null)})
+  }
   if (!['heartbeat','complete'].includes(b.action) || typeof b.id!=='string' || typeof b.claimant!=='string' || !b.claimant.startsWith(broker+':') || !Number.isSafeInteger(b.attempt) || b.attempt<1) return reply({error:'Invalid claim'},400)
   const now=new Date()
   if (b.action==='heartbeat') {
@@ -46,11 +50,13 @@ export async function POST(req: NextRequest) {
   }
   const ticket=await db.workTicket.findFirst({where:{id:b.id,lane:EXECUTION_LANE,claimedBy:b.claimant,attempts:b.attempt,state:{in:['claimed','held','done','failed']}}})
   if(!ticket) return reply({error:'Stale claim'},409)
-  const basis=ticket.basis as {fingerprint:string;request:{commit:string;argv:string[];cwd:string;timeout:number}}
+  const basis=ticket.basis as {fingerprint:string;request:{commit:string;profile:string;argv:string[];cwd:string;timeout:number}}
   const node=basis.request.argv[0]==='node' && isRegisteredNode(basis.request.argv,basis.request.cwd,basis.request.timeout)
   const expectedImage=node ? process.env.BOX_EXECUTION_NODE_IMAGE : image
   const r=b.receipt
-  if(!r || typeof r!=='object' || Array.isArray(r) || r.jobId!==b.id || r.claimant!==b.claimant || r.attempt!==b.attempt || r.commit!==basis.request.commit || r.requestFingerprint!==basis.fingerprint || !expectedImage || r.image!==expectedImage || !(basis.request.argv[0]==='python3' || node)) return reply({error:'Invalid provenance'},400)
+  if(!r || typeof r!=='object' || Array.isArray(r) || r.jobId!==b.id || r.claimant!==b.claimant || r.attempt!==b.attempt || r.commit!==basis.request.commit || r.requestFingerprint!==basis.fingerprint) return reply({error:'Invalid provenance'},400)
+  const host=basis.request.profile==='host-inspect'
+  if(host ? (basis.request.argv.length!==1 || basis.request.argv[0]!=='host-inspect-v1' || basis.request.cwd!=='.' || basis.request.timeout>20 || r.backend!=='host-readonly' || r.recipeRevision!==basis.request.commit || r.image!==undefined) : (basis.request.profile!=='development' || r.backend!=='podman' || !expectedImage || r.image!==expectedImage || !(basis.request.argv[0]==='python3' || node))) return reply({error:'Invalid execution profile'},400)
   const {receiptSha256,...payload}=r
   if(typeof receiptSha256!=='string' || digest(canonical(payload)).toString('hex')!==receiptSha256) return reply({error:'Receipt hash mismatch'},400)
   if (ticket.state==='done' || ticket.state==='failed') {

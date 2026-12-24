@@ -42,7 +42,7 @@ describe('the board MCP server on 2026-07-28', () => {
   it('lists tools with cache fields', async () => {
     const { body } = await modern('tools/list')
     expect((body.result?.tools as unknown[]).length).toBeGreaterThan(20)
-    // Per-principal tools (d01abb04): the list is private and never cached.
+    // Tools differ per principal since d01abb04 (grant-gated Box tools), so the list is never cached publicly.
     expect(body.result?.cacheScope).toBe('private')
     expect(body.result?.ttlMs).toBe(0)
   })

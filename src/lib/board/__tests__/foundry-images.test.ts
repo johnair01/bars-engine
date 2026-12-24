@@ -152,6 +152,15 @@ describe('Foundry publication', () => {
     expect(blobs.size).toBe(0)
   })
 
+  it('reads a GLB back when the blob host reports a generic type', async () => {
+    const bytes = rigged()
+    const sha = hash(bytes)
+    blobs.set('refs/' + sha, { bytes, type: 'application/octet-stream' })
+    const got = await verifiedReference(sha)
+    expect(got?.type).toBe('model/gltf-binary')
+    expect(got?.bytes.equals(bytes)).toBe(true)
+  })
+
   it('optimizes an oversized PNG while verifying the exact original separately', async () => {
     const bytes = Buffer.alloc(1024 * 1024 * 3)
     const tile = Buffer.alloc(256 * 3)
