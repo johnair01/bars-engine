@@ -678,6 +678,15 @@ describe('the pipeline door', () => {
       expect(names).toContain(n)
   })
 
+  it('practice_check dry-runs the practice gate: the premature Grow Up is rejected, a woken Grow Up passes', async () => {
+    const parse = (r: Awaited<ReturnType<typeof call>>) => JSON.parse((r.result as { content: { text: string }[] }).content[0].text)
+    const bad = parse(await call('practice_check', { practice: { move: 'Grow Up', mode: 'observation' } }))
+    expect(bad.ok).toBe(false); expect(bad.findings[0].rule).toBe('grow-without-wake')
+    const good = parse(await call('practice_check', { practice: { move: 'Grow Up', mode: 'observation' },
+      history: [{ move: 'Wake Up', mode: 'observation', recovered: ['accelerate-practice-003'] }, { move: 'Open Up', mode: 'observation' }, { move: 'Clean Up', mode: 'observation' }] }))
+    expect(good.ok).toBe(true)
+  })
+
   it('keeps every tool name and input schema inside what the Anthropic API accepts', async () => {
     type Tool = { name: string; description?: string; inputSchema?: Record<string, unknown> }
     const tools = ((await rpc('tools/list')).result?.tools ?? []) as Tool[]

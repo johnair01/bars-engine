@@ -43,6 +43,7 @@ export const TOOL_TABLE: Readonly<Record<string, ToolCategory>> = {
   frontier: 'read', get_bar: 'read', get_bar_cultivation_contract: 'read', get_cultivation_fixture: 'read',
   graph_neighbors: 'read', graph_subgraph: 'read', greybox_audit: 'read', greybox_insert: 'read',
   greybox_recognize: 'read', greybox_transform: 'read', inheritance_check: 'read', lane_availability: 'read',
+  practice_check: 'read',
   ledger_catalog: 'read', ledger_state: 'read', ledger_visitor_view: 'read', list_applicable_bar_moves: 'read',
   list_assets: 'read', list_bars: 'read', list_books: 'read', list_kit_files: 'read', list_live_files: 'read',
   list_open: 'read', list_pictures: 'read', list_research_references: 'read', list_sprite_parts: 'read',
