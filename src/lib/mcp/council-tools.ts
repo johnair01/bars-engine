@@ -742,7 +742,7 @@ export const TOOLS = [
   {
     name: 'graph_doctor',
     title: 'Find and repair faults in how work is linked',
-    description: 'Find linking faults: a close with no leftovers, a hold with no linked or a finished blocker, a ready ticket still blocked, a blocker with no ticket. `fix: true` stores missing links and files missing tickets; it never lifts a hold or closes anything. `days` of done work read (default 7).',
+    description: 'Find linking faults: a close with no leftovers, a hold with no linked or a finished blocker, a ready ticket still blocked, a blocker with no ticket, ready work with no goal, an open card that reaches no work, and a card that asks about finished work. Every fault names its steward, one of the six faces, and `stewards` answers each face\'s own list. `fix: true` stores missing links and files missing tickets; it never lifts a hold or closes anything. `days` of done work read (default 7).',
     inputSchema: { type: 'object', properties: { fix: { type: 'boolean' }, days: { type: 'integer', minimum: 1, maximum: 90 } } },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },

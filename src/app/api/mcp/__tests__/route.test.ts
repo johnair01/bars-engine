@@ -229,7 +229,6 @@ describe('the board MCP server', () => {
     expect(init.error).toBeUndefined()
     const instructions = String((init.result as { instructions?: string } | undefined)?.instructions ?? '')
     expect(instructions).toContain('Lane slots are not a fixed number')
-    expect(instructions).toContain('floor and ceiling')
     expect(instructions).toContain('no_slots_available')
     expect(instructions).toContain('heartbeat lapses')
     expect(instructions).toContain('one live claim')

@@ -32,7 +32,10 @@ Rules:
   missing links, unexplained holds and blockers with no ticket, and repairs the ones with one answer. The HTTP and Box close routes are not gated; the
   doctor lists their tickets as closed without leftovers.
 - Vibeulons: put the felt shift in `log_move`'s `pendingAward`, or run `award_vibeulon` dry. Only Wendell's own sign-in writes a live vibeulon. A thread never claims one for itself, and does not state a charge he has not reported.
-- Questions for Wendell go to the project chat, not a board row.
+- Questions for Wendell go to the Council Board as a row, never the project chat (CLAUDE.md).
+- The six faces steward the graph (`src/lib/board/stewards.ts`). `graph_doctor` answers each face's own list of what is
+  torn. A face mends what has one right answer in its own domain without asking, and files a ticket for what has a
+  choice in it. There is no meeting and no standing agent.
 - The coordinator's chat runs the same loop on his asks.
 
 ## The server enforces the order (NPG-15)
