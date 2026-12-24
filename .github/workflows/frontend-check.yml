@@ -28,6 +28,9 @@ jobs:
       - name: Install
         run: npm ci
 
+      - name: Foundry visual registration regression
+        run: npx vitest run src/lib/board/__tests__/visual-registration-gate.test.ts src/lib/board/__tests__/visual-construction-gate.test.ts
+
       - name: Check (generate + verify + lint + tsc)
         run: npm run check
 
