@@ -1,0 +1,45 @@
+{
+  "$id": "https://bars-engine.vercel.app/schemas/moves/frame.schema.json",
+  "x-rules-version": "npg-15/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "frame": {
+      "type": "string"
+    },
+    "parent": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "open",
+        "returned",
+        "composted"
+      ]
+    },
+    "moves": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "wakeUp",
+          "openUp",
+          "cleanUp",
+          "growUp",
+          "showUp"
+        ]
+      }
+    }
+  },
+  "required": [
+    "frame",
+    "parent",
+    "status",
+    "moves"
+  ],
+  "additionalProperties": false
+}

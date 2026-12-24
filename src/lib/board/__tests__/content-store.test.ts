@@ -12,14 +12,21 @@ describe('allowedPath', () => {
       'council/callsheets/INDEX.md', 'council/loops/spirit-generator.json',
       'council/ledger/2026-10-25-pull-014112.json', 'council/needs-work-done.json', 'council/faces.yaml',
       'council/pipeline.yaml', 'ontology/manifest.yaml', 'ontology/v0.1/QUICKSTART.md', 'canon/mechanics/pier-walk.yaml',
-      'council/callsheets/hand-grip.md', 'council/look/floors.json', '.specify/specs/elder-book-quest/spec.md',
-      '.specify/specs/elder-book-quest/tasks.md', '.specify/specs/elder-book-quest/handoff.md'])
+      'council/callsheets/hand-grip.md', 'council/look/floors.json',
+      'council/callsheets/pipeline/cyoa-threshold-quests/game-frame.md',
+      'council/callsheets/pipeline/integral-octalysis/roles/game-designer.md', '.specify/specs/elder-book-quest/spec.md',
+      '.specify/specs/elder-book-quest/tasks.md', '.specify/specs/elder-book-quest/handoff.md',
+      'ontology/v0.1/source/design-ontology-six-face-council-brief.md',
+      'ontology/v0.1/source/council-phase-a/sage-canon-reconciliation.md', 'ontology/revision.json'])
       expect(allowedPath(p), p).toBe(true)
     for (const p of ['board/stills/x.jpg', 'council/callsheets/stills/../../faces.png',
       'council/callsheets/stills/a.glb', 'council/callsheets/stills/r 1/notes.md', 'council/faces.yaml.bak',
       'council/callsheets/stills/r 1/MANIFEST.md', 'council/callsheets/history/harbour.md',
+      'council/callsheets/pipeline/game-frame.md', 'council/callsheets/pipeline/a/b/c/d.md',
+      'council/callsheets/pipeline/cyoa-threshold-quests/game.json',
       'canon/mechanics/x.txt', 'council/ledger/sub/x.json', '.env', 'board//council-board.html',
-      '.specify/specs/elder-book-quest/notes.md', '.specify/specs/a/b/spec.md', '.specify/memory/constitution.md'])
+      '.specify/specs/elder-book-quest/notes.md', '.specify/specs/a/b/spec.md', '.specify/memory/constitution.md',
+      'ontology/v0.1/source/council-phase-a/other.md'])
       expect(allowedPath(p), p).toBe(false)
   })
 })

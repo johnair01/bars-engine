@@ -111,3 +111,25 @@ describe('findDocsPage reads board_doc_heads', () => {
     expect(p.hits.map(h => h.docId)).toEqual(['d1'])
   })
 })
+
+describe('findDocsPage says which table served it, and headsAudit counts', () => {
+  it('reports board_doc_heads, or board_saves with the reason after a fallback', async () => {
+    const { findDocsPage } = await import('../store')
+    db.$queryRaw.mockReset()
+    db.$queryRaw.mockResolvedValueOnce([])
+    expect((await findDocsPage('council', 'records', { limit: 5 })).servedFrom).toBe('board_doc_heads')
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    db.$queryRaw.mockReset()
+    db.$queryRaw.mockRejectedValueOnce(new Error('no heads table'))
+    db.$queryRaw.mockResolvedValue([])
+    const p = await findDocsPage('council', 'records', { limit: 5 })
+    expect(p.servedFrom).toBe('board_saves')
+    expect(p.fallbackReason).toContain('no heads table')
+  })
+  it('headsAudit turns bigint counts into numbers', async () => {
+    const { headsAudit } = await import('../store')
+    db.$queryRaw.mockReset()
+    db.$queryRaw.mockResolvedValueOnce([{ heads: BigInt(10), docs: BigInt(10), missing: BigInt(0), orphans: BigInt(0) }])
+    expect(await headsAudit('council')).toEqual({ board: 'council', headRows: 10, distinctDocsInSaves: 10, missingHeads: 0, orphanHeads: 0 })
+  })
+})

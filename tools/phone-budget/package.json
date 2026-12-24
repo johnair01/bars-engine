@@ -1,0 +1,15 @@
+{
+  "name": "phone-budget",
+  "private": true,
+  "type": "module",
+  "description": "Make accepted models phone-weight and refuse pages that pass the phone budget",
+  "dependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "draco3dgltf": "^1.5.7",
+    "meshoptimizer": "^1.3.0",
+    "sharp": "^0.34.5",
+    "three": "0.160.0"
+  }
+}

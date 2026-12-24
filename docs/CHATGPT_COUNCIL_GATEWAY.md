@@ -36,13 +36,13 @@ the Plugin Creator form):**
 the six-faces skill from this server; the server's copy is canonical." If ChatGPT does not read MCP skills (unverified),
 the fallback is to have it call `faces_lens` and `canon_lookup`, which return the same lenses and canon.
 
-**Tool inventory (46):** read: read_rows, read_picture, read_research_model, list_pictures, list_tickets, pipeline_status, read_answers,
+**Tool inventory (48):** read: read_rows, read_picture, read_research_model, list_pictures, list_tickets, pipeline_status, read_answers,
 pipeline_next, loop_checks, asset_brief, check_visible, asset_verify, list_open, canon_lookup, ontology_profile,
-mechanic_eval, faces_lens, shaman_intake, read_live_file, list_live_files, read_kit_file, list_kit_files, list_books, book_quests, whoami, show_look,
-search_research, list_research_references.
+mechanic_eval, faces_lens, shaman_intake, read_live_file, list_live_files, read_kit_file, list_kit_files, list_books, book_quests, book_manifest, book_read, whoami, show_look,
+search_research, list_research_references, play_read.
 Write: post_rows, put_picture, post_board_docs, steer_ticket, close_ticket, put_content, post_ticket, close_read,
-close_say, put_live_files, revert_live_file, remove_live_file, put_kit_files, revert_kit_file, remove_kit_file, answer_look, ask_look, publish_research_image.
-(`answer_look` and `ask_look` save Wendell's own answer; the model must not call them for him.)
+close_say, play_say, put_live_files, revert_live_file, remove_live_file, put_kit_files, revert_kit_file, remove_kit_file, answer_look, ask_look, publish_research_image.
+(`answer_look`, `answer_row` and `ask_look` save Wendell's own answer. `answer_look` and `answer_row` save only under his own sign-in; a chat ruling needs `artifactShown: true` after `show_look`, his exact words in `quotedAuthority`, and `via: chat:<client>`.)
 
 **Operating discipline for the plugin's instructions** (instructions, not security): read freely; post rows and
 pictures only with his go-ahead in the chat; never call close_ticket, remove_live_file, revert_live_file,

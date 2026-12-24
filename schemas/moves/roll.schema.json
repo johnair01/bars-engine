@@ -1,0 +1,87 @@
+{
+  "$id": "https://bars-engine.vercel.app/schemas/moves/roll.schema.json",
+  "x-rules-version": "npg-15/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "die": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20,
+      "description": "The die rolled, e.g. d20."
+    },
+    "faceId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "description": "The face the roll landed on, e.g. aligned-action-001-07."
+    },
+    "dieSha": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "SHA-256 of the die's faces file."
+    },
+    "method": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "How the roll was made, so it can be replayed, e.g. \"mulberry32 seed 5024ad43\"."
+    },
+    "result": {
+      "type": "object",
+      "properties": {
+        "grammar": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "string",
+              "enum": [
+                "Triumph",
+                "Bliss",
+                "Poignance",
+                "Wonder",
+                "Peace"
+              ]
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Triumph",
+                "Bliss",
+                "Poignance",
+                "Wonder",
+                "Peace"
+              ]
+            },
+            {
+              "type": "string",
+              "enum": [
+                "Triumph",
+                "Bliss",
+                "Poignance",
+                "Wonder",
+                "Peace"
+              ]
+            }
+          ],
+          "items": false,
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "The face's three words in grammar order: source, mediator, destination."
+        }
+      },
+      "required": [
+        "grammar"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "die",
+    "faceId",
+    "dieSha",
+    "method",
+    "result"
+  ],
+  "additionalProperties": false
+}

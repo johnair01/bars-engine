@@ -43,6 +43,14 @@ test('execution queue concurrency on disposable PostgreSQL', async () => {
     assert.equal((await quarantineExpiredExecutions(db,expired)).count,1)
     assert.equal(await claimExecution(db,'other',expired),null)
     assert.equal((await db.workTicket.findUniqueOrThrow({where:{id:d.id}})).state,'held')
+    const host=await submitExecution(db,'test-requester',{...request,profile:'host-inspect',argv:['host-inspect-v1'],timeout:20,idempotencyKey:'host-integration-001'})
+    assert.equal(await claimExecution(db,'legacy',expired),null)
+    assert.equal(await claimExecution(db,'wrong-revision',expired,'b'.repeat(40)),null)
+    const h=await claimExecution(db,'host-broker',expired,request.commit)
+    assert.equal(h?.id,host.id)
+    assert.equal(await claimExecution(db,'other-host',expired,request.commit),null)
+    assert.ok(h)
+    assert.equal(await completeExecution(db,h.id,h.claimedBy,h.attempts,{...receipt,backend:'host-readonly',jobId:h.id,claimant:h.claimedBy,attempt:h.attempts},expired),true)
   } finally {
     await db.$disconnect()
   }

@@ -31,7 +31,9 @@ Each element supports four stages. Translation (element-to-element) may only occ
 
 ## 15 Canonical Moves
 
-### Transcend (vertical completion) — Energy +2
+No move has a charge, energy, price or reward number. The +2 / +1 / -1 once written here were an unvalidated placeholder and are gone (Wendell, 2026-12-20). A charge is what a person reports; anything else is unknown. State steps come from `src/lib/quest-grammar/move-table.json`.
+
+### Transcend (vertical completion)
 
 Complete WAVE within same element.
 
@@ -43,7 +45,7 @@ Complete WAVE within same element.
 | Achieve Breakthrough (Triumph) | Fire | Anger → boundary honored |
 | Stabilize Coherence | Earth | Neutrality → system clarity |
 
-### Generative translate (flow cycle) — Energy +1
+### Generative translate (flow cycle)
 
 Cycle: Wood → Fire → Earth → Metal → Water → Wood. Natural forward movement.
 
@@ -55,7 +57,7 @@ Cycle: Wood → Fire → Earth → Metal → Water → Wood. Natural forward mov
 | Deepen Value | Metal → Water | Clarity into meaning |
 | Renew Vitality | Water → Wood | Meaning into vitality |
 
-### Control translate (high-cost precision) — Energy -1
+### Control translate (high-cost precision)
 
 Control cycle: Wood↔Earth, Fire↔Metal, Earth↔Water, Metal↔Wood, Water↔Fire. NOT negative—protective, catalytic, strategic pivots. Higher friction, higher mastery requirement.
 
@@ -69,10 +71,10 @@ Control cycle: Wood↔Earth, Fire↔Metal, Earth↔Water, Metal↔Wood, Water↔
 
 ## Transcend vs Translate
 
-- **Transcend**: Same channel; altitude shift (dissatisfied → neutral → satisfied). 5 moves; energy +2.
+- **Transcend**: Same channel; altitude shift (dissatisfied → neutral → satisfied). 5 moves; two separate steps (dissatisfied to neutral, then neutral to satisfied).
 - **Translate**: Different channels; element-to-element. 10 moves (5 Generative + 5 Control).
-- **Generative**: Translate in alignment with flow cycle (Wood→Fire→Earth→Metal→Water→Wood). Energy +1.
-- **Control**: Translate out of alignment (precision pivot). Energy -1.
+- **Generative**: Translate in alignment with flow cycle (Wood→Fire→Earth→Metal→Water→Wood).
+- **Control**: Translate out of alignment (precision pivot).
 
 **Vector format**: `channel:fromAltitude->channel:toAltitude` (e.g. `fear:dissatisfied->fear:neutral` for Transcend; `fear:dissatisfied->anger:neutral` for Translate).
 
@@ -115,7 +117,7 @@ Emotional alchemy is the scaffolding for onboarding. Story progresses with emoti
 
 - **Types**: `MovementType`, `EmotionalChannel` in `src/lib/quest-grammar/types.ts`
 - **Elements**: `src/lib/quest-grammar/elements.ts` — element-channel mapping
-- **Move engine**: `src/lib/quest-grammar/move-engine.ts` — 15 moves config, energy deltas
+- **Move engine**: `src/lib/quest-grammar/move-engine.ts` — 15 moves config
 - **Derivation**: `deriveMovementPerNode()` in `src/lib/quest-grammar/emotional-alchemy.ts`
 - **Consumers**: `compileQuest`, AI prompts, publishQuestPacketToPassages
 

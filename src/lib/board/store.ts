@@ -93,6 +93,14 @@ export async function latestSource(board: string, collection: string, docId: str
   return row?.source ?? null
 }
 
+/** When a document's latest save arrived, as an ISO time (null when the document holds nothing). */
+export async function latestSavedAt(board: string, collection: string, docId: string) {
+  const row = await db.boardSave.findFirst({
+    where: { board, collection, docId }, orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }], select: { receivedAt: true },
+  })
+  return row?.receivedAt ? row.receivedAt.toISOString() : null
+}
+
 /**
  * Find the latest documents of one collection by words in their id, title, path or body start. Reads only the small
  * fields (never a whole document), so a collection of long records stays far under the 5 MB answer limit.
@@ -109,13 +117,28 @@ export async function findDocs(board: string, collection: string,
  * rather than fails. */
 export async function findDocsPage(board: string, collection: string,
   opts: { query?: string; kind?: string; status?: string; limit?: number; cursor?: string } = {}):
-  Promise<{ hits: DocMatch[]; truncated: boolean; next: string | null }> {
+  Promise<{ hits: DocMatch[]; truncated: boolean; next: string | null; servedFrom: 'board_doc_heads' | 'board_saves'; fallbackReason?: string }> {
   try {
-    return await findDocsFromHeads(board, collection, opts)
+    return { ...(await findDocsFromHeads(board, collection, opts)), servedFrom: 'board_doc_heads' }
   } catch (e) {
-    console.warn(`[board-read] find_records fell back to board_saves: ${e instanceof Error ? e.message.slice(0, 200) : String(e)}`)
-    return findDocsFromSaves(board, collection, opts)
+    const fallbackReason = e instanceof Error ? e.message.slice(0, 200) : String(e)
+    console.warn(`[board-read] find_records fell back to board_saves: ${fallbackReason}`)
+    return { ...(await findDocsFromSaves(board, collection, opts)), servedFrom: 'board_saves', fallbackReason }
   }
+}
+
+/** Read-only count that settles whether board_doc_heads holds one row per document: head rows against the distinct
+ * (board, collection, doc_id) in board_saves. `missing` is the documents with no head row (a backfill or trigger gap);
+ * `orphans` is head rows whose document no longer has a save. Both should be 0. */
+export async function headsAudit(board?: string) {
+  const b = board ? Prisma.sql`WHERE board = ${board}` : Prisma.empty
+  const [r] = await db.$queryRaw<{ heads: bigint; docs: bigint; missing: bigint; orphans: bigint }[]>(Prisma.sql`
+    WITH d AS (SELECT DISTINCT board, collection, doc_id FROM board_saves ${b}),
+         h AS (SELECT board, collection, doc_id FROM board_doc_heads ${b})
+    SELECT (SELECT count(*) FROM h) AS heads, (SELECT count(*) FROM d) AS docs,
+      (SELECT count(*) FROM d WHERE NOT EXISTS (SELECT 1 FROM h WHERE h.board = d.board AND h.collection = d.collection AND h.doc_id = d.doc_id)) AS missing,
+      (SELECT count(*) FROM h WHERE NOT EXISTS (SELECT 1 FROM d WHERE h.board = d.board AND h.collection = d.collection AND h.doc_id = d.doc_id)) AS orphans`)
+  return { board: board ?? 'all', headRows: Number(r.heads), distinctDocsInSaves: Number(r.docs), missingHeads: Number(r.missing), orphanHeads: Number(r.orphans) }
 }
 
 type FindOpts = { query?: string; kind?: string; status?: string; limit?: number; cursor?: string }
@@ -218,7 +241,8 @@ export async function unrecordedSaves(board: string) {
 export const SETTLE_MS = 10_000
 export const CHANGES_LIMIT = 200
 
-export type Change = { seq: number; collection: string; docId: string; data: Record<string, unknown> }
+/** `at` is when the store received the save: the only clock a record has, since records keep no time of their own. */
+export type Change = { seq: number; collection: string; docId: string; data: Record<string, unknown>; at: string }
 
 /**
  * The change log (live board step 2): every save on a board after number `after`, oldest first, at most `limit`, and
@@ -242,7 +266,7 @@ export function foldChanges(rows: { seq: bigint | number; collection: string; do
     const seq = Number(r.seq)
     if (settled && now - r.receivedAt.getTime() >= SETTLE_MS) next = seq
     else settled = false
-    return { seq, collection: r.collection, docId: r.docId, data: r.data as Record<string, unknown> }
+    return { seq, collection: r.collection, docId: r.docId, data: r.data as Record<string, unknown>, at: r.receivedAt.toISOString() }
   })
   return { changes, next, more: rows.length >= limit && settled }
 }
@@ -287,6 +311,18 @@ export async function findResearch(query: string, limit: number, offset: number)
     WHERE ${query} = '' OR document @@ words.query
     ORDER BY score DESC, lower(left(title, 300)), doc_id
     LIMIT ${limit} OFFSET ${offset}`
+}
+
+/** The foundry files deposited against a research record (foundry_file_finalize), newest record id order. */
+export async function listResearchFiles(researchId: string, limit: number) {
+  return db.$queryRaw<{ id: string }[]>`
+    SELECT doc_id AS id FROM (
+      SELECT DISTINCT ON (doc_id) doc_id, data FROM board_saves
+      WHERE board = 'council' AND collection = 'records' AND doc_id LIKE 'foundry-file-%'
+      ORDER BY doc_id, received_at DESC, id DESC
+    ) heads
+    WHERE data->>'recordType' = 'foundry-file' AND data->>'researchId' = ${researchId}
+    ORDER BY doc_id LIMIT ${limit}`
 }
 
 /** The references a research record carries: its images and its 3D models. A model is listed beside a picture so a client

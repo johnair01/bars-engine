@@ -1,0 +1,561 @@
+{
+  "schema": "hand-bindings/1",
+  "units": "meters",
+  "rotation": "local xyzw",
+  "order": "index, middle, ring, pinky, thumb from proximal to distal",
+  "frame": {
+    "positiveX": "toward fingertips",
+    "positiveY": "toward thumb",
+    "positiveZ": "toward palm on left, dorsal on right"
+  },
+  "masks": {
+    "l": [
+      "index_01_l",
+      "index_02_l",
+      "index_03_l",
+      "middle_01_l",
+      "middle_02_l",
+      "middle_03_l",
+      "ring_01_l",
+      "ring_02_l",
+      "ring_03_l",
+      "pinky_01_l",
+      "pinky_02_l",
+      "pinky_03_l",
+      "thumb_01_l",
+      "thumb_02_l",
+      "thumb_03_l"
+    ],
+    "r": [
+      "index_01_r",
+      "index_02_r",
+      "index_03_r",
+      "middle_01_r",
+      "middle_02_r",
+      "middle_03_r",
+      "ring_01_r",
+      "ring_02_r",
+      "ring_03_r",
+      "pinky_01_r",
+      "pinky_02_r",
+      "pinky_03_r",
+      "thumb_01_r",
+      "thumb_02_r",
+      "thumb_03_r"
+    ]
+  },
+  "bones": {
+    "l": [
+      {
+        "joint": "hand_l",
+        "parent": null,
+        "bindRotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "bindTranslation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "joint": "index_01_l",
+        "parent": "hand_l",
+        "bindRotation": [
+          0.0,
+          0.0,
+          0.031410759,
+          0.99950656
+        ],
+        "bindTranslation": [
+          0.098,
+          0.03,
+          0.0019
+        ]
+      },
+      {
+        "joint": "index_02_l",
+        "parent": "index_01_l",
+        "bindRotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "bindTranslation": [
+          0.04,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "joint": "index_03_l",
+        "parent": "index_02_l",
+        "bindRotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "bindTranslation": [
+          0.024,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "joint": "middle_01_l",
+        "parent": "hand_l",
+        "bindRotation": [
+          0.0,
+          0.0,
+          0.002617991,
+          0.999996573
+        ],
+        "bindTranslation": [
+          0.102,
+          0.009,
+          -0.0002
+        ]
+      },
+      {
+        "joint": "middle_02_l",
+        "parent": "middle_01_l",
+        "bindRotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "bindTranslation": [
+          0.044,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "joint": "middle_03_l",
+        "parent": "middle_02_l",
+        "bindRotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "bindTranslation": [
+          0.027,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "joint": "ring_01_l",
+        "parent": "hand_l",
+        "bindRotation": [
+          0.0,
+          0.0,
+          -0.030538513,
+          0.999533591
+        ],
+        "bindTranslation": [
+          0.098,
+          -0.0114,
+          0.0012
+        ]
+      },
+      {
+        "joint": "ring_02_l",
+        "parent": "ring_01_l",
+        "bindRotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "bindTranslation": [
+          0.041,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "joint": "ring_03_l",
+        "parent": "ring_02_l",
+        "bindRotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "bindTranslation": [
+          0.026,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "joint": "pinky_01_l",
+        "parent": "hand_l",
+        "bindRotation": [
+          0.0,
+          0.0,
+          -0.074978727,
+          0.997185134
+        ],
+        "bindTranslation": [
+          0.089,
+          -0.0308,
+          0.0054
+        ]
+      },
+      {
+        "joint": "pinky_02_l",
+        "parent": "pinky_01_l",
+        "bindRotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "bindTranslation": [
+          0.033,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "joint": "pinky_03_l",
+        "parent": "pinky_02_l",
+        "bindRotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "bindTranslation": [
+          0.02,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "joint": "thumb_01_l",
+        "parent": "hand_l",
+        "bindRotation": [
+          0.309668481,
+          0.058904197,
+          0.449611273,
+          0.835754408
+        ],
+        "bindTranslation": [
+          0.034,
+          0.0257,
+          0.0119
+        ]
+      },
+      {
+        "joint": "thumb_02_l",
+        "parent": "thumb_01_l",
+        "bindRotation": [
+          0.0,
+          -0.043619387,
+          -0.0,
+          0.999048222
+        ],
+        "bindTranslation": [
+          0.043,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "joint": "thumb_03_l",
+        "parent": "thumb_02_l",
+        "bindRotation": [
+          -0.0,
+          -0.052335956,
+          0.0,
+          0.998629535
+        ],
+        "bindTranslation": [
+          0.031,
+          0.0,
+          0.0
+        ]
+      }
+    ],
+    "r": [
+      {
+        "joint": "hand_r",
+        "parent": null,
+        "bindRotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "bindTranslation": [
+          0.0,
+          0.0,
+          -0.0
+        ]
+      },
+      {
+        "joint": "index_01_r",
+        "parent": "hand_r",
+        "bindRotation": [
+          0.0,
+          0.0,
+          0.031410759,
+          0.99950656
+        ],
+        "bindTranslation": [
+          0.098,
+          0.03,
+          -0.0019
+        ]
+      },
+      {
+        "joint": "index_02_r",
+        "parent": "index_01_r",
+        "bindRotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "bindTranslation": [
+          0.04,
+          0.0,
+          -0.0
+        ]
+      },
+      {
+        "joint": "index_03_r",
+        "parent": "index_02_r",
+        "bindRotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "bindTranslation": [
+          0.024,
+          0.0,
+          -0.0
+        ]
+      },
+      {
+        "joint": "middle_01_r",
+        "parent": "hand_r",
+        "bindRotation": [
+          0.0,
+          0.0,
+          0.002617991,
+          0.999996573
+        ],
+        "bindTranslation": [
+          0.102,
+          0.009,
+          0.0002
+        ]
+      },
+      {
+        "joint": "middle_02_r",
+        "parent": "middle_01_r",
+        "bindRotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "bindTranslation": [
+          0.044,
+          0.0,
+          -0.0
+        ]
+      },
+      {
+        "joint": "middle_03_r",
+        "parent": "middle_02_r",
+        "bindRotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "bindTranslation": [
+          0.027,
+          0.0,
+          -0.0
+        ]
+      },
+      {
+        "joint": "ring_01_r",
+        "parent": "hand_r",
+        "bindRotation": [
+          0.0,
+          0.0,
+          -0.030538513,
+          0.999533591
+        ],
+        "bindTranslation": [
+          0.098,
+          -0.0114,
+          -0.0012
+        ]
+      },
+      {
+        "joint": "ring_02_r",
+        "parent": "ring_01_r",
+        "bindRotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "bindTranslation": [
+          0.041,
+          0.0,
+          -0.0
+        ]
+      },
+      {
+        "joint": "ring_03_r",
+        "parent": "ring_02_r",
+        "bindRotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "bindTranslation": [
+          0.026,
+          0.0,
+          -0.0
+        ]
+      },
+      {
+        "joint": "pinky_01_r",
+        "parent": "hand_r",
+        "bindRotation": [
+          0.0,
+          0.0,
+          -0.074978727,
+          0.997185134
+        ],
+        "bindTranslation": [
+          0.089,
+          -0.0308,
+          -0.0054
+        ]
+      },
+      {
+        "joint": "pinky_02_r",
+        "parent": "pinky_01_r",
+        "bindRotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "bindTranslation": [
+          0.033,
+          0.0,
+          -0.0
+        ]
+      },
+      {
+        "joint": "pinky_03_r",
+        "parent": "pinky_02_r",
+        "bindRotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "bindTranslation": [
+          0.02,
+          0.0,
+          -0.0
+        ]
+      },
+      {
+        "joint": "thumb_01_r",
+        "parent": "hand_r",
+        "bindRotation": [
+          -0.309668481,
+          -0.058904197,
+          0.449611273,
+          0.835754408
+        ],
+        "bindTranslation": [
+          0.034,
+          0.0257,
+          -0.0119
+        ]
+      },
+      {
+        "joint": "thumb_02_r",
+        "parent": "thumb_01_r",
+        "bindRotation": [
+          -0.0,
+          0.043619387,
+          -0.0,
+          0.999048222
+        ],
+        "bindTranslation": [
+          0.043,
+          0.0,
+          -0.0
+        ]
+      },
+      {
+        "joint": "thumb_03_r",
+        "parent": "thumb_02_r",
+        "bindRotation": [
+          0.0,
+          0.052335956,
+          0.0,
+          0.998629535
+        ],
+        "bindTranslation": [
+          0.031,
+          0.0,
+          -0.0
+        ]
+      }
+    ]
+  },
+  "lengthsM": [
+    [
+      0.04,
+      0.024,
+      0.019
+    ],
+    [
+      0.044,
+      0.027,
+      0.02
+    ],
+    [
+      0.041,
+      0.026,
+      0.019
+    ],
+    [
+      0.033,
+      0.02,
+      0.016
+    ],
+    [
+      0.043,
+      0.031,
+      0.023
+    ]
+  ],
+  "endAtDistalLocalX": true
+}
