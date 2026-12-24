@@ -1,0 +1,157 @@
+{
+  "ontology": "dreamsmith-ontology@1",
+  "recipe": "dreamsmith-recipe@1",
+  "results": {
+    "1 same prior and inputs give the same transition": {
+      "traceHash": "ff1b1f16d226",
+      "ranked": [
+        "flow-forward:4",
+        "tempering:3",
+        "go-deeper:2",
+        "branch-new:1",
+        "complete:0"
+      ]
+    },
+    "2 a newly confirmed BAR changes eligible and ranked branches": {
+      "before": [
+        "flow-forward:4",
+        "tempering:3",
+        "go-deeper:2",
+        "branch-new:1",
+        "complete:0"
+      ],
+      "after": [
+        "tempering:5",
+        "flow-forward:4",
+        "revisit:4",
+        "go-deeper:2",
+        "branch-new:1",
+        "complete:0"
+      ]
+    },
+    "3 an alternate branch and a recursive revisit": {
+      "alternate": "branch:flow-forward->sadness|ranked:tempering,flow-forward,revisit,go-deeper,branch-new,complete|incoming:satisfied",
+      "recursive": [
+        "channel:fear",
+        "lens:magenta|belief:baseline:1ba270659006",
+        "shifted:true",
+        "end:satisfied",
+        "claim:fear@magenta",
+        "harvest:insight:satisfied",
+        "branch:revisit->joy|ranked:tempering,flow-forward,revisit,go-deeper,branch-new,complete",
+        "lens:orange|belief:baseline:64c2ca3a138d",
+        "shifted:true",
+        "end:neutral",
+        "harvest:awareness:unresolved",
+        "branch:complete->-|ranked:go-deeper,flow-forward,tempering,branch-new,complete|return:fear@0",
+        "branch:complete->-|ranked:tempering,flow-forward,revisit,go-deeper,branch-new,complete"
+      ]
+    },
+    "4 pause and resume continue the same path": {
+      "resumedAt": "confirm"
+    },
+    "5 no-AI baseline and bounded fallback": {
+      "baseline": "lens:magenta|belief:baseline:1ba270659006",
+      "error": "lens:magenta|belief:fallback-error:1ba270659006",
+      "bounds": "lens:magenta|belief:fallback-bounds:1ba270659006"
+    },
+    "6 injected variation replays from its capture and promotes only by review": {
+      "live": "lens:magenta|belief:injected:09742d0a5b8a",
+      "v2Alternates": {
+        "fear|magenta": [
+          "The cold went quiet, and I could not tell if anyone was still there."
+        ]
+      }
+    },
+    "7 Metal: wonder, excitement, both or neither, kept apart from channel and polarity": {
+      "both": {
+        "wonder": true,
+        "excitement": true
+      },
+      "neither": {
+        "wonder": false,
+        "excitement": false
+      },
+      "exciteOnly": {
+        "wonder": false,
+        "excitement": true
+      }
+    },
+    "8 ticket 3 cases: theme, belief, intended, reported, capacity stay separate": {
+      "recognizedNoSat": {
+        "satisfiedTheme": "The sacred boundary holds, and I'm not the only one holding it up.",
+        "satisfiedBelief": "yes",
+        "intendedFeeling": "wonder",
+        "reportedFeeling": null,
+        "expression": {
+          "wonder": false,
+          "excitement": false
+        },
+        "playerSatisfied": false,
+        "namedClaim": null,
+        "capacity": null
+      },
+      "partialSat": {
+        "wonder": true,
+        "excitement": false
+      },
+      "mixed": [
+        "wonder",
+        "grief"
+      ],
+      "named": {
+        "channel": "fear",
+        "polarity": "satisfied",
+        "named": "magenta"
+      }
+    },
+    "9 ambiguous Joy words never move the channel": {
+      "lexicon": {
+        "wonder": "Joy",
+        "excitement": "Joy"
+      },
+      "dreamsmithChannel": "fear"
+    },
+    "10 historical OAG2 claims stay valid priors": {
+      "prior": {
+        "id": "oag2-1763350000000-fear",
+        "kind": "claim",
+        "status": "confirmed",
+        "channel": "fear",
+        "lens": "red",
+        "named": "magenta",
+        "outcome": "satisfied",
+        "legacyTitle": "Wonder",
+        "words": "[private]"
+      },
+      "ranked": [
+        "flow-forward",
+        "tempering",
+        "go-deeper",
+        "branch-new",
+        "complete"
+      ]
+    },
+    "11 privacy: no grant, no view; a grant shows no words": {
+      "rows": 3
+    },
+    "12 altitude lenses and GM operations are separate axes": {
+      "lenses": [
+        "magenta",
+        "red",
+        "amber",
+        "orange",
+        "green",
+        "teal"
+      ],
+      "operations": [
+        "shaman",
+        "challenger",
+        "regent",
+        "architect",
+        "diplomat",
+        "sage"
+      ]
+    }
+  }
+}
