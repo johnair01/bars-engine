@@ -9,13 +9,15 @@ import { kindBars, parseExplicitLanes, ticketKind } from './lanes'
 import { pushTicket } from './queue'
 import { validateManifest } from './manifest'
 import { cleanContract } from './contract'
+import { goalOwners } from '@/lib/board/context-reconcile-db'
+import { checkGoal, goalOptions, goalRefusal, type GoalRemedy } from './alignment-gate'
 import { conceptBrief, IMAGE_LANES, needsImage, NEEDS_IMAGE } from './concept-art'
 
 type Db = PrismaClient | Prisma.TransactionClient
 const clip = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
 
-export async function postChatTicket(db: Db, a: Record<string, unknown>):
-  Promise<{ ok: true; id: string; lane: string; state: string; build?: { id: string; lane: string; state: string } } | { ok: false; error: string }> {
+export async function postChatTicket(db: Db, a: Record<string, unknown>, owners = goalOwners()):
+  Promise<{ ok: true; id: string; lane: string; state: string; build?: { id: string; lane: string; state: string } } | { ok: false; error: string; remedy?: GoalRemedy }> {
   const title = clip(a.title, 200), brief = clip(a.brief, 20000), ruling = clip(a.ruling, 4000)
   const source = clip(a.source, 300), by = clip(a.by, 120), postedAs = clip(a.postedAs, 200)
   if (!title) return { ok: false, error: 'post_ticket needs title' }
@@ -56,10 +58,11 @@ export async function postChatTicket(db: Db, a: Record<string, unknown>):
     // delivers the exact pinned bytes and proves retrieval by its nonce challenge (body-utf8-v1 is its PROFILE_BODY).
     if (p.inheritance) inherit = { ...(inherit.manifest ? inherit : { manifest: p.inheritance.pin.manifest, manifestDigest: p.inheritance.pin.manifestDigest }), ...inherit, inheritance: p.inheritance }
   }
-  if (!contract.goal) {
-    const goals = await db.lensGoal.findMany({ where: { status: 'active' }, select: { stableKey: true }, orderBy: { stableKey: 'asc' }, take: 24 })
-    const ids = goals.map(g => g.stableKey).join(', ')
-    return { ok: false, error: `post_ticket needs goal: a LensGoal id the ticket serves${ids ? ` (${ids})` : ''}; run python3 council/goal_pass.py cascade for the tree.` }
+  // A goal is admitted only when it resolves the way a claim will resolve it; otherwise he is offered real ones.
+  const goal = await checkGoal(db, contract.goal ?? '', owners)
+  if (goal.status !== 'resolved') {
+    const remedy = await goalOptions(db, `${title} ${brief} ${contract.done ?? ''}`, owners)
+    return { ok: false, error: `post_ticket needs goal, a LensGoal the ticket serves: ${goalRefusal(goal, remedy)}`, remedy }
   }
   const digest = createHash('sha256').update([ruling, source, title].join('\n')).digest('hex').slice(0, 24)
   const common = { rows: [], answer: ruling, label: 'chat ruling', steer: '', savedAt: at,

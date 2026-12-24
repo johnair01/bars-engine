@@ -77,7 +77,7 @@ export const TOOL_TABLE: Readonly<Record<string, ToolCategory>> = {
   post_feedback: 'board-management', post_ticket: 'board-management', propose_bar_cross_link: 'board-management', publish_research_image: 'board-management',
   put_picture: 'board-management', register_asset: 'board-management', register_existing_bible_reference: 'board-management',
   remove_kit_file: 'board-management', remove_live_file: 'board-management', revert_kit_file: 'board-management',
-  revert_live_file: 'board-management', steer_ticket: 'board-management',
+  revert_live_file: 'board-management', steer_ticket: 'board-management', reconcile_terminal_attribution: 'board-management',
 
   // First gated set: work tools.
   put_live_files: 'work', put_kit_files: 'work', put_content: 'work', post_rows: 'work', post_board_docs: 'work',

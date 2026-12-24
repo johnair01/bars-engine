@@ -456,12 +456,13 @@ export async function steerTool(args: Record<string, unknown>): Promise<ToolResu
   return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes }, ...('split' in r && r.split ? { split: r.split } : {}), ...('quests' in r && r.quests ? { quests: r.quests } : {}), ...('bounce' in r && r.bounce ? { bounce: r.bounce } : {}) })
 }
 
-export async function amendTool(args: Record<string, unknown>): Promise<ToolResult> {
+export async function amendTool(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   if (typeof args.id !== 'string' || !args.id.trim()) return bad('amend_ticket needs id')
-  const { id, reason, by, ...amendment } = args
-  const r = await amendTicket(db, id.trim(), amendment, typeof by === 'string' && by.trim() ? by.trim() : 'mcp', typeof reason === 'string' ? reason : '')
-  if (!r.ok) return bad(r.error)
-  return ok({ board: 'council', changed: r.changed, fields: r.fields, ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes },
+  const { id, reason, by, authority, ...amendment } = args
+  const r = await amendTicket(db, id.trim(), amendment, typeof by === 'string' && by.trim() ? by.trim() : 'mcp', typeof reason === 'string' ? reason : '',
+    new Date(), { authority, postedAs: authorStamp(who, byOf(args)) })
+  if (!r.ok) return r.remedy ? { content: [text({ error: r.error, ...r.remedy })], isError: true } : bad(r.error)
+  return ok({ board: 'council', ...(r.alignment ? { alignment: r.alignment } : {}), changed: r.changed, fields: r.fields, ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes },
     contract: r.contract, lacks: r.lacks, line: r.line, amendments: r.amendments })
 }
 
@@ -689,7 +690,8 @@ export async function putContentTool(args: Record<string, unknown>): Promise<Too
 export async function postTicketTool(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   try {
     const r = await postChatTicket(db, { ...args, postedAs: authorStamp(who, byOf(args)) })
-    return r.ok ? ok({ board: 'council', ticket: { id: r.id, lane: r.lane, state: r.state }, ...(r.build ? { build: r.build } : {}) }) : bad(r.error)
+    return r.ok ? ok({ board: 'council', ticket: { id: r.id, lane: r.lane, state: r.state }, ...(r.build ? { build: r.build } : {}) })
+      : r.remedy ? { content: [text({ error: r.error, ...r.remedy })], isError: true } : bad(r.error)
   } catch (e) { return bad(errText(e)) }
 }
 

@@ -502,10 +502,12 @@ export const TOOLS = [
   {
     name: 'amend_ticket',
     title: 'Amend a ticket\'s contract',
-    description: 'Repair the contract of a ready or held ticket in place (POST /api/work/:id/amend): set `repo`, `files`, `done` and/or `goal` '
+    description: 'Repair the contract of a ready or held ticket in place (POST /api/work/:id/amend): set `repo`, `files`, `done`, `goal`, `parent` and/or `campaign` '
       + 'without filing a new ticket. The ticket id, his ruling, the source, the title, the brief and the rows stay as they were; each change is '
       + 'logged in basis.amendments with who, when, why and the old and new values. A claimed, done or failed ticket is refused, and so is a bad '
-      + 'repo (owner/name), an empty files list, a path that is absolute or has "..", or an unknown field. The same amendment twice changes nothing '
+      + 'repo (owner/name), an empty files list, a path that is absolute or has "..", or an unknown field. A goal must be a LensGoal the council serves; one that is not is refused with named options and a suggestion. '
+      + 'Binding a parent or campaign, or replacing a goal that still resolves, needs `authority` (the person\'s words and where they said them), kept in the log. '
+      + 'The answer\'s `alignment` is what the next claim will read. The same amendment twice changes nothing '
       + 'the second time (`changed: false`). The answer is read back from the store: the stored contract, what it still lacks and the history.',
     inputSchema: {
       type: 'object',
@@ -514,7 +516,11 @@ export const TOOLS = [
         repo: { type: 'string', description: 'owner/name, e.g. `johnair01/bars-engine`.' },
         files: { type: 'array', items: { type: 'string' }, description: 'Repo-relative paths a lane may change.' },
         done: { type: 'string', description: 'One sentence a check can test, saying when the work is done.' },
-        goal: { type: 'string', description: 'The goal it serves, a LensGoal id.' },
+        goal: { type: 'string', description: 'The personal goal it serves, a LensGoal id or stable key.' },
+        parent: { type: 'string', description: 'The ticket or record this ticket sits under, `ticket:<id>` or `record:<id>`. Needs authority.' },
+        campaign: { type: 'string', description: 'The collective campaign it serves, the id of a campaign record. Never a LensGoal. Needs authority.' },
+        authority: { type: 'object', description: 'Who allowed an alignment change. Never written from an agent\'s own judgement.', properties: {
+          ruling: { type: 'string', description: 'The person\'s words, quoted exactly.' }, source: { type: 'string', description: 'The chat or thread and message where they said it.' } }, required: ['ruling', 'source'] },
         reason: { type: 'string', description: 'Why the contract is being amended; kept in the audit entry.' },
         by: { type: 'string', description: 'The session amending it.' },
       },
@@ -644,7 +650,7 @@ export const TOOLS = [
         repo: { type: 'string', description: 'The repo a lane works in, owner/name, e.g. `johnair01/bars-engine`.' },
         files: { type: 'array', items: { type: 'string' }, description: 'The paths a lane may change.' },
         done: { type: 'string', description: 'One sentence a check can test, saying when the work is done.' },
-        goal: { type: 'string', description: 'The goal it serves, a LensGoal id such as `career-q1`.' },
+        goal: { type: 'string', description: 'The personal goal it serves, an open LensGoal id or stable key. One that does not resolve is refused with named options and a suggestion.' },
         needs: { type: 'array', items: { type: 'string' }, description: 'What a lane must hold to start it. `["image"]` means the work is a drawing: it goes to the image lane (chatgpt) whatever `lanes` says, and Claude lanes cannot claim it. Left out, a title that names concept art, key art, a character sheet or style frames is read the same way; `[]` says it is not.' },
         build: { type: 'string', description: 'With concept art: the Claude build that follows, written as a `then` line. The ticket becomes two: this brief is the concept ticket (image lane), and the build is held behind it until the concept finishes with pictures.' },
         gate: { type: 'string', description: 'With build: `look` (default) holds the build for his approval of the pictures (unhold lifts it); `auto` readies it the moment the pictures exist.' },

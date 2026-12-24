@@ -149,6 +149,8 @@ export default defineConfig({
       'src/lib/board/__tests__/goal-neighbours.test.ts',
       'src/lib/campaign/__tests__/native-campaign.test.ts',
       'src/lib/board/__tests__/edges.test.ts',
+      'src/lib/board/__tests__/context-reconcile.test.ts',
+      'src/lib/work/__tests__/loop-context.test.ts',
       'src/lib/board/__tests__/bottlenecks.test.ts',
       'src/lib/work/__tests__/hero-block.test.ts',
       'src/lib/work/__tests__/hero-block-db.test.ts',

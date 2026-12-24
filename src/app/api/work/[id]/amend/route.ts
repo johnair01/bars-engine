@@ -1,7 +1,7 @@
 /**
  * @route POST /api/work/:id/amend
  * @entity SYSTEM
- * @description Amend the contract (repo, files, done, goal) of a ready or held ticket without changing its id, his
+ * @description Amend the contract (repo, files, done, goal) or the alignment (parent, campaign) of a ready or held ticket without changing its id, his
  *   ruling, its source or its history: src/lib/work/amend.ts. The change is written to basis.contract and logged in
  *   basis.amendments. The same amendment twice changes nothing the second time. The answer is read back from the store.
  *   A claimed, done or failed ticket is refused (409); a bad repo, empty files or an unknown field is refused (400).
@@ -21,11 +21,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const { id } = await params
   const council = councilCaller(req)
   if (!council && !(await isBoardOwner())) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const b = (await req.json().catch(() => ({}))) as { amendment?: unknown; reason?: unknown; by?: unknown }
+  const b = (await req.json().catch(() => ({}))) as { amendment?: unknown; reason?: unknown; by?: unknown; authority?: unknown }
   const by = typeof b.by === 'string' && b.by.trim() ? b.by.trim() : council ? 'council' : 'owner'
-  const r = await amendTicket(db, id, b.amendment, by, typeof b.reason === 'string' ? b.reason : '')
-  if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status })
-  return NextResponse.json({ changed: r.changed, fields: r.fields, contract: r.contract, lacks: r.lacks, line: r.line,
+  const r = await amendTicket(db, id, b.amendment, by, typeof b.reason === 'string' ? b.reason : '', new Date(), { authority: b.authority })
+  if (!r.ok) return NextResponse.json({ error: r.error, ...(r.remedy ?? {}) }, { status: r.status })
+  return NextResponse.json({ changed: r.changed, alignment: r.alignment, fields: r.fields, contract: r.contract, lacks: r.lacks, line: r.line,
     amendments: r.amendments, ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes } },
   { headers: { 'Cache-Control': 'no-store' } })
 }
