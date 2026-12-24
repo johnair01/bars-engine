@@ -48,6 +48,7 @@ async function call(token: string, args: Record<string, unknown>) {
   return { isError, body: (isError ? {} : JSON.parse(text || '{}')) as Record<string, unknown>, text }
 }
 
+const PROOF = { artifactShown: true, quotedAuthority: 'Yes, take the box.' }
 const QUESTION = { kind: 'questions', q: 'Where should the checks run?', options: [{ v: 'A', label: 'The box' }, { v: 'B', label: 'Railway' }] }
 
 describe('answer_row', () => {
@@ -67,7 +68,7 @@ describe('answer_row', () => {
   })
 
   it('saves his listed choice as a chat answer and starts the same work a board tap starts', async () => {
-    const r = await call('owner-token', { id: 'open-1', choice: 'A', steer: 'The box already does Foundry checks.' })
+    const r = await call('owner-token', { id: 'open-1', choice: 'A', steer: 'The box already does Foundry checks.', ...PROOF })
     expect(r.isError).toBe(false)
     expect(r.body).toMatchObject({ id: 'open-1', choice: 'A', label: 'The box', via: 'chat:claude.ai', dry: false })
     expect(saves.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({
@@ -81,7 +82,7 @@ describe('answer_row', () => {
   it('saves from an enrolled lane with a JWT client id as chat:<lane>', async () => {
     vi.stubEnv('GEMINI_LANE_PLAYER_ID', 'owner-1')
     vi.stubEnv('GEMINI_LANE_CLIENT_SHA256', createHash('sha256').update(jwt.id).digest('hex'))
-    const r = await call('jwt-token', { id: 'open-1', choice: 'A' })
+    const r = await call('jwt-token', { id: 'open-1', choice: 'A', ...PROOF })
     vi.unstubAllEnvs()
     expect(r.isError).toBe(false)
     expect(r.body).toMatchObject({ via: 'chat:gemini', choice: 'A', dry: false })
@@ -91,7 +92,7 @@ describe('answer_row', () => {
   })
 
   it('saves from a JWT client with no lane under a short label checkChatAnswer accepts', async () => {
-    const r = await call('jwt-token', { id: 'open-1', choice: 'A' })
+    const r = await call('jwt-token', { id: 'open-1', choice: 'A', ...PROOF })
     expect(r.isError).toBe(false)
     expect(r.body.via).toBe(`chat:client-${createHash('sha256').update(jwt.id).digest('hex').slice(0, 12)}`)
   })
@@ -104,20 +105,37 @@ describe('answer_row', () => {
 
   it('refuses an agent token, another player and a read-only grant', async () => {
     for (const token of [KEY, 'other-token']) {
-      const r = await call(token, { id: 'open-1', choice: 'A' })
+      const r = await call(token, { id: 'open-1', choice: 'A', ...PROOF })
       expect(r.isError).toBe(true)
       expect(r.text).toMatch(/board owner's own/)
     }
-    expect((await call('owner-read', { id: 'open-1', choice: 'A' })).isError).toBe(true)
+    expect((await call('owner-read', { id: 'open-1', choice: 'A', ...PROOF })).isError).toBe(true)
     expect(saves.create).not.toHaveBeenCalled()
   })
 
   it('refuses an invented option, an answered row, a settled row, a missing row and an empty answer', async () => {
-    expect((await call('owner-token', { id: 'open-1', choice: 'Z' })).text).toMatch(/option not found/)
-    expect((await call('owner-token', { id: 'answered-1', choice: 'A' })).text).toMatch(/already answered/)
-    expect((await call('owner-token', { id: 'settled-1', choice: 'A' })).text).toMatch(/already settled/)
-    expect((await call('owner-token', { id: 'missing-1', choice: 'A' })).text).toMatch(/not found/)
-    expect((await call('owner-token', { id: 'open-1' })).isError).toBe(true)
+    expect((await call('owner-token', { id: 'open-1', choice: 'Z', ...PROOF })).text).toMatch(/option not found/)
+    expect((await call('owner-token', { id: 'answered-1', choice: 'A', ...PROOF })).text).toMatch(/already answered/)
+    expect((await call('owner-token', { id: 'settled-1', choice: 'A', ...PROOF })).text).toMatch(/already settled/)
+    expect((await call('owner-token', { id: 'missing-1', choice: 'A', ...PROOF })).text).toMatch(/not found/)
+    expect((await call('owner-token', { id: 'open-1', ...PROOF })).isError).toBe(true)
+    expect(saves.create).not.toHaveBeenCalled()
+  })
+
+  it('saves his quoted words, the shown attestation and a given via beside the answer', async () => {
+    const r = await call('owner-token', { id: 'open-1', choice: 'A', via: 'chat:claude-code', ...PROOF })
+    expect(r.body).toMatchObject({ via: 'chat:claude-code', dry: false })
+    expect(saves.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({
+      source: 'mcp:oauth:owner-1@claude.ai',
+      data: expect.objectContaining({ via: 'chat:claude-code', quotedAuthority: 'Yes, take the box.', artifactShown: true }),
+    }) }))
+  })
+
+  it('refuses his own sign-in without his words, without the card shown, or with a via that is not a chat', async () => {
+    expect((await call('owner-token', { id: 'open-1', choice: 'A', artifactShown: true })).text).toMatch(/quotedAuthority/)
+    expect((await call('owner-token', { id: 'open-1', choice: 'A', artifactShown: true, quotedAuthority: '  ' })).text).toMatch(/quotedAuthority/)
+    expect((await call('owner-token', { id: 'open-1', choice: 'A', quotedAuthority: 'Yes' })).text).toMatch(/artifactShown/)
+    expect((await call('owner-token', { id: 'open-1', choice: 'A', ...PROOF, via: 'board' })).text).toMatch(/via is chat/)
     expect(saves.create).not.toHaveBeenCalled()
   })
 })

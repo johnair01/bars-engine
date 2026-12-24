@@ -62,6 +62,7 @@ import { chargeDryRun, chargeOfNode, lookRecordDryRun } from '@/lib/board/charge
 import { agentOfSource, buildAward, priorSettlement } from '@/lib/board/award'
 import { COLORLESS_ORIGIN_SOURCE } from '@/lib/economy/colorless'
 import { boardOwnerId } from '@/lib/board/owner'
+import { chatRuling, isOwnerSignIn, ownerRefusal } from '@/lib/board/look-app/owner-ruling'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
 import { findDocs, findDocsPage, findResearch, headsAudit, latestDoc, latestSavedAt, latestSource, listResearchFiles, listResearchReferences } from '@/lib/board/store'
 import type { DocMatch } from '@/lib/board/find-docs'
@@ -86,7 +87,7 @@ import { listSkills, readSkillFile, skillEntry, parseSkillUri, SERVED } from '@/
 import { bookQuests, listBooks } from '@/lib/mcp/book-quests'
 import { bookManifest, bookRead } from '@/lib/mcp/book-read'
 import {
-  assetBrief, canonBlock, evaluateMechanic, faceLens, nextLines, ontologyProfile, pipelineNext, pipelineStatus,
+  assetBrief, canonBlock, evaluateMechanic, faceLens, nextLines, ontologyProfile, pipelineNext, pipelineOrderLines, pipelineStatus,
   readLoop, refusalLines, statusLines, verifyRound,
 } from '@/lib/board/pipeline'
 import { ATLAS_IDS_MAX } from '@/lib/board/ontology-seal'
@@ -246,16 +247,17 @@ export async function awardVibeulonTool(args: Record<string, unknown>, who: Prin
 /**
  * answer_row: his answer given in a chat, saved on an open Council question (src/lib/board/chat-answer.ts). An answer is
  * his ruling, so only the board owner's own sign-in writes one; an agent token or another player is refused outright.
+ * A live save also carries his quoted words and `artifactShown` (look-app/owner-ruling.ts); a dry check needs neither.
  */
 export async function answerRowTool(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const id = typeof args.id === 'string' ? args.id.trim() : ''
   if (!id) return bad('answer_row needs id: the question row he answered')
-  const owner = boardOwnerId()
-  if (!owner) return bad('answer_row: no board owner is configured (BOARD_OWNER_PLAYER_ID)')
-  if (who.via !== 'oauth' || who.scope !== SCOPE || who.playerId !== owner)
-    return bad('answer_row: an answer is the board owner\'s own. Only his own sign-in saves one; this caller is '
-      + (who.via === 'oauth' ? `player ${who.playerId}` : 'an agent token') + '. Ask him to tap it on the board.')
-  const data: Record<string, unknown> = { savedAt: new Date().toISOString(), via: chatVia(who.clientId, workLaneGrant(who)?.lane) }
+  if (!boardOwnerId()) return bad('answer_row: no board owner is configured (BOARD_OWNER_PLAYER_ID)')
+  if (who.via !== 'oauth' || !isOwnerSignIn(who)) return bad(ownerRefusal('answer_row', who))
+  const lane = workLaneGrant(who)?.lane
+  const ruling = args.dry === true ? null : chatRuling(args, who, lane)
+  if (ruling && 'error' in ruling) return bad(`answer_row: ${ruling.error}`)
+  const data: Record<string, unknown> = { savedAt: new Date().toISOString(), via: ruling?.via ?? chatVia(who.clientId, lane) }
   if (args.choice !== undefined) data.choice = args.choice
   if (args.steer !== undefined) data.steer = args.steer
   const check = await checkChatAnswer(id, data)
@@ -264,9 +266,10 @@ export async function answerRowTool(args: Record<string, unknown>, who: Principa
     steer: check.data.steer ?? null, via: check.data.via }
   if (args.dry === true) return ok({ ...answer, dry: true })
   const source = authorStamp(who)
-  const row = await db.boardSave.create({ data: { board: 'council', collection: 'questions', docId: id, data: check.data as object,
+  const doc = { ...check.data, quotedAuthority: ruling?.quotedAuthority, artifactShown: true }
+  const row = await db.boardSave.create({ data: { board: 'council', collection: 'questions', docId: id, data: doc as object,
     recordedAt: null, record: null, source }, select: { receivedAt: true } })
-  const work = await afterBoardSave('council', 'questions', id, check.data)
+  const work = await afterBoardSave('council', 'questions', id, doc)
   return ok({ ...answer, dry: false, savedAt: row.receivedAt, postedAs: source, ...(work ? { work } : {}) })
 }
 
@@ -532,6 +535,8 @@ export async function pipelineStatusTool(args: Record<string, unknown>): Promise
 }
 
 export async function pipelineNextTool(args: Record<string, unknown>): Promise<ToolResult> {
+  // No strand named: the canonical order itself, for a session with no checkout.
+  if (args.strand === undefined || args.strand === '') return ok((await pipelineOrderLines()).join('\n'))
   const s = strandOf(args)
   if ('error' in s) return bad(s.error)
   return ok(nextLines(await pipelineNext(s.strand)).join('\n'))

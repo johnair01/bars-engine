@@ -512,12 +512,12 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
  * results: structuredContent and _meta for the card, or a 2026-07-28 input_required result for an elicitation.
  * The request state is signed with the council key, which refused() has already checked is set.
  */
-async function lookTool(name: string, args: Record<string, unknown>, params: Record<string, unknown>): Promise<AppResult | null> {
+async function lookTool(name: string, args: Record<string, unknown>, params: Record<string, unknown>, who: Principal): Promise<AppResult | null> {
   const secret = process.env.COUNCIL_MENU_TOKEN ?? ''
-  if (name === 'show_look') return showLook(args)
-  if (name === 'answer_look') return answerLook(args)
+  if (name === 'show_look') return showLook(args, who, secret)
+  if (name === 'answer_look') return answerLook(args, who, secret)
   if (name === 'decision_queue') return decisionQueue(args)
-  if (name === 'deal_deck') return dealDeck(args)
+  if (name === 'deal_deck') return dealDeck(args, who, secret)
   if (name === 'ask_look') return askLook(args, params, secret)
   if (name === 'remove_live_file') return confirmRemove(args, params, secret)
   return null
@@ -647,7 +647,7 @@ async function postRpc(req: NextRequest) {
         return rpcError(id, -32003, 'Private references and owner-only files are not available to invited members.', 403)
       const gate = await workLoopGate({ name: resolvedName, args, db, actor: who.via === 'lane-token' ? `lane:${who.lane}` : who.via })
       if (gate) return rpcResult(id, { content: gate.content, isError: gate.isError })
-      const look = await lookTool(name, args, params)
+      const look = await lookTool(name, args, params, who)
       if (look) return rpcResult(id, look)
       const result = await callTool(name, args, who)
       return rpcResult(id, { content: result.content, isError: result.isError })

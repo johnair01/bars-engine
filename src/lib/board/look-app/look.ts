@@ -9,6 +9,10 @@ import { readyDraftsAfterSave } from '@/lib/board/ready-drafts'
 import type { AnswerDoc, RowDoc } from '@/lib/work/ticket'
 import { lookCardHtml } from './card-html'
 import { lookUrl } from './link'
+import { authorStamp, type Author } from '@/lib/board/author'
+import {
+  PRESS_META, QUOTE_MAX, chatRuling, isOwnerSignIn, ownerRefusal, pressHolds, pressSeals, type Signer,
+} from './owner-ruling'
 import {
   BOARD_ORIGIN, LOOK_CARD_URI, answerBody, answerForm, elicitModes, inputResponses, lookView, moveFromForm, readState,
   rowIsLook, savedLine, signState, BASIC_MOVE_NAME, type Answered, type LookRow, type LookView, type MoveInput,
@@ -17,12 +21,12 @@ import {
 /**
  * The board MCP's look card (MCP Apps) and its asks (elicitation). Three tools:
  *   show_look   draws an open look beside the chat, with its picture and the three moves (the model calls it).
- *   answer_look saves the move he pressed on that card (only the card calls it: `_meta.ui.visibility: ["app"]`).
+ *   answer_look saves the move he pressed on that card, or a ruling he gave in chat (owner-ruling.ts).
  *   ask_look    asks him for his answer in a form, for a client that takes elicitation and draws no app.
  * remove_live_file asks him to confirm first, when the client takes elicitation (confirmRemove).
  *
- * His answers are his to save, never a session's (src/lib/board/session-write.ts). So nothing here lets a model write
- * an answer: answer_look is hidden from the model, and ask_look saves only what his own form returns.
+ * His answers are his (src/lib/board/session-write.ts). answer_look saves one only under his own sign-in, from a press
+ * on the card or with his quoted words after the card was shown; ask_look saves only what his own form returns.
  */
 
 /** A tool's whole result, as the route sends it: a plain result, or a 2026-07-28 input_required result. */
@@ -68,7 +72,7 @@ export const LOOK_TOOLS = [
     title: 'Show him a look',
     description: 'Draw one look from the Council Board beside the chat as its card: the picture, the ask, and the three '
       + 'moves (Claude Takes It, Steer, Compost). When Wendell presses a seal, the card saves his answer to the store '
-      + 'itself; do not answer for him. With no id it draws the newest open look. In a client that draws no apps, the '
+      + 'itself. If he rules in chat instead and tells you to save it, call answer_look with his exact words. With no id it draws the newest open look. In a client that draws no apps, the '
       + 'text names the look, its options and its picture link.',
     inputSchema: { type: 'object', properties: { id: LOOK_ID } },
     annotations: { readOnlyHint: true },
@@ -79,7 +83,7 @@ export const LOOK_TOOLS = [
     title: 'The top open decisions',
     description: 'List the top three open decisions (limit up to 10), ranked by what each unblocks, each with its ask, '
       + 'options, what it unblocks and what happens if he does not answer. Then call show_look with each id to draw '
-      + 'its card in the chat. His press saves his answer as his ruling; a model never answers.',
+      + 'its card in the chat. His press saves his answer as his ruling; never answer from your own judgment.',
     inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 10 } } },
     annotations: { readOnlyHint: true },
   },
@@ -89,16 +93,20 @@ export const LOOK_TOOLS = [
     description: 'Deal the open decisions from the Council Board beside the chat as a hand of cards (up to 5, most '
       + 'stakes first): each card shows its picture, the basic move it is worked in (Wake Up, Open Up, Clean Up, Grow '
       + 'Up or Show Up), and opens to the three moves. When Wendell presses a seal, the card saves his answer itself; '
-      + 'do not answer for him. In a client that draws no apps, the text lists the cards and their links.',
+      + 'never answer from your own judgment. In a client that draws no apps, the text lists the cards and their links.',
     inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: DECK_MAX } } },
     annotations: { readOnlyHint: true },
     _meta: { ui: { resourceUri: LOOK_CARD_URI }, 'ui/resourceUri': LOOK_CARD_URI },
   },
   {
     name: 'answer_look',
-    title: 'Save the move he pressed',
-    description: 'Only the look card calls this, when Wendell presses one of its seals. It saves his move on the look '
-      + 'to the store, as the board does. A model never calls it: his answers are his.',
+    title: 'Save his move on a look',
+    description: 'Save Wendell\'s move on a look, as the board does. The look card calls this when he presses a seal. '
+      + 'You may call it when he rules in this chat and authorizes you to save it: show him the card with show_look '
+      + 'first, then send `artifactShown: true`, `quotedAuthority` (his exact words from this conversation) and '
+      + '`via: chat:<client>`. Never call it from a recommendation, your own judgment or an earlier chat. Only his own '
+      + 'sign-in saves: an agent token or another player is refused, and so is a call without his words or without the '
+      + 'card shown. He is never overwritten: an answered look is refused.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -109,10 +117,14 @@ export const LOOK_TOOLS = [
         note: { type: 'string', maxLength: 2000 },
         stall: { type: 'string' },
         keep: { type: 'array', items: { type: 'string' } },
+        via: { type: 'string', maxLength: 200, description: 'A chat ruling: chat:<client>.' },
+        artifactShown: { type: 'boolean', description: 'A chat ruling: true only after show_look drew this look for him in this chat.' },
+        quotedAuthority: { type: 'string', maxLength: QUOTE_MAX, description: 'A chat ruling: his exact words authorizing it.' },
+        press: { type: 'string', description: 'The card\'s own press seal. The card sends it; leave it out in a chat ruling.' },
       },
       required: ['id', 'move'],
     },
-    _meta: { ui: { resourceUri: LOOK_CARD_URI, visibility: ['app'] } },
+    _meta: { ui: { resourceUri: LOOK_CARD_URI, visibility: ['model', 'app'] } },
   },
   {
     name: 'ask_look',
@@ -168,7 +180,7 @@ function lookText(v: LookView): string {
 }
 
 /** Save his answer as the board's POST /api/board/saves does: one document, then the ticket, the wake and the drafts. */
-async function saveAnswer(view: LookView, body: Record<string, unknown>): Promise<AppResult> {
+async function saveAnswer(view: LookView, body: Record<string, unknown>, source?: string): Promise<AppResult> {
   if (await latestDoc('council', 'questions', view.id))
     return refuse(`${view.id} is already answered, so this move was not saved. The board keeps his first answer.`)
   const v = validateSave({ board: 'council', collection: 'questions', docId: view.id, mode: 'set', data: body })
@@ -176,7 +188,7 @@ async function saveAnswer(view: LookView, body: Record<string, unknown>): Promis
   const doc = applyWrite(null, v.save)
   const saved = await db.boardSave.create({
     data: { board: 'council', collection: 'questions', docId: view.id, recordedAt: new Date(),
-            record: 'board state; not recorded on main', data: doc as object },
+            record: 'board state; not recorded on main', data: doc as object, ...(source ? { source } : {}) },
     select: { receivedAt: true },
   })
   const work = await ticketFromSave(db, 'council', 'questions', view.id, doc)
@@ -187,10 +199,16 @@ async function saveAnswer(view: LookView, body: Record<string, unknown>): Promis
   return done(line, { structuredContent: { saved: true, id: view.id, line, receivedAt: saved.receivedAt, work: work ?? null } })
 }
 
-export async function showLook(args: Record<string, unknown>): Promise<AppResult> {
+/** The card's `_meta`: the page it draws on, and for his own sign-in the press seals the model does not see. */
+function cardMeta(ids: string[], who: Signer, secret: string) {
+  const seals = pressSeals(ids, who, secret)
+  return { ui: { resourceUri: LOOK_CARD_URI }, ...(Object.keys(seals).length ? { [PRESS_META]: seals } : {}) }
+}
+
+export async function showLook(args: Record<string, unknown>, who: Signer, secret: string): Promise<AppResult> {
   const v = await viewOf(args.id)
   if ('error' in v) return refuse(v.error)
-  return done(lookText(v), { structuredContent: { ...v, link: lookUrl(v.id) }, _meta: { ui: { resourceUri: LOOK_CARD_URI } } })
+  return done(lookText(v), { structuredContent: { ...v, link: lookUrl(v.id) }, _meta: cardMeta([v.id], who, secret) })
 }
 
 const QUEUE_SIZE = 3
@@ -237,7 +255,7 @@ export async function decisionQueue(args: Record<string, unknown>): Promise<AppR
   const picked = await openDecisions(n)
   if (!picked.length) return done('No decision is open on the Council Board right now.', { structuredContent: { decisions: [] } })
   const text = picked.map((p, i) => queueLine(i + 1, p.view, p.r as never)).join('\n\n')
-    + `\n\nDeal them as a hand with deal_deck, or draw one with show_look (its id). His press saves his answer; never answer for him.`
+    + `\n\nDeal them as a hand with deal_deck, or draw one with show_look (its id). His press saves his answer; never answer from your own judgment.`
   return done(text, { structuredContent: { decisions: picked.map((p) => ({
     id: p.view.id, title: p.view.title, ask: p.view.ask, recommended: p.view.recommended, basicMove: p.view.basicMove,
     options: p.view.options.map((o) => o.v), stakes: p.r.stakes, defaultOnTimeout: p.r.defaultOnTimeout, link: lookUrl(p.view.id),
@@ -251,23 +269,30 @@ export function deckText(cards: LookView[]): string {
 }
 
 /** deal_deck: up to DECK_MAX open decisions as one hand of cards. Nothing here writes an answer. */
-export async function dealDeck(args: Record<string, unknown>): Promise<AppResult> {
+export async function dealDeck(args: Record<string, unknown>, who: Signer, secret: string): Promise<AppResult> {
   const n = Math.min(Math.max(Number(args.limit) || DECK_MAX, 1), DECK_MAX)
   const picked = await openDecisions(n)
   if (!picked.length)
     return done('No decision is open on the Council Board right now. The hand is empty.', { structuredContent: { deck: [] }, _meta: { ui: { resourceUri: LOOK_CARD_URI } } })
   const deck = picked.map((p) => ({ ...p.view, link: lookUrl(p.view.id) }))
-  return done(deckText(deck), { structuredContent: { deck }, _meta: { ui: { resourceUri: LOOK_CARD_URI } } })
+  return done(deckText(deck), { structuredContent: { deck }, _meta: cardMeta(deck.map((v) => v.id), who, secret) })
 }
 
-export async function answerLook(args: Record<string, unknown>): Promise<AppResult> {
+export async function answerLook(args: Record<string, unknown>, who: Signer & Author, secret: string): Promise<AppResult> {
+  if (!isOwnerSignIn(who)) return refuse(ownerRefusal('answer_look', who))
   const id = typeof args.id === 'string' ? args.id.trim() : ''
   if (!id) return refuse('answer_look needs the id of the look the card shows')
+  const pressed = args.press !== undefined
+  if (pressed && !pressHolds(args.press, id, who, secret))
+    return refuse(`${id}: this card is too old to save a press. Ask Claude to show the card again, or tap it on the board.`)
+  const ruling = pressed ? null : chatRuling(args, who)
+  if (ruling && 'error' in ruling) return refuse(`answer_look: ${ruling.error}`)
   const v = await viewOf(id)
   if ('error' in v) return refuse(v.error)
-  const made = answerBody(v, args as MoveInput, 'claude-look-card')
+  const made = answerBody(v, args as MoveInput, ruling?.via ?? 'claude-look-card')
   if ('error' in made) return refuse(made.error)
-  return saveAnswer(v, made.body)
+  if (!ruling) return saveAnswer(v, made.body)
+  return saveAnswer(v, { ...made.body, quotedAuthority: ruling.quotedAuthority, artifactShown: true }, authorStamp(who))
 }
 
 /**

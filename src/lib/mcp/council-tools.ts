@@ -373,8 +373,9 @@ export const TOOLS = [
       + 'options (`choice`, its `v`), a steer note in his words, or both. It is stored as his board answer with '
       + '`via: chat:<client>`, and starts the same work a tap on the board starts (the ticket, the look group\'s carry, the '
       + 'pickup wake). Call it only with what he said in this conversation, after showing him the question and its '
-      + 'options; never to answer on his behalf, from a recommendation, or from an earlier chat. Only his own sign-in '
-      + 'saves: an agent token or another player is refused. It refuses an option the row does not list, a row he already '
+      + 'options; never to answer on his behalf, from a recommendation, or from an earlier chat. A save needs '
+      + '`artifactShown: true` (you drew the row with show_look first) and `quotedAuthority` (his exact words). Only his '
+      + 'own sign-in saves: an agent token or another player is refused. It refuses an option the row does not list, a row he already '
       + 'answered and a settled row. `dry: true` checks and writes nothing.',
     inputSchema: {
       type: 'object',
@@ -382,6 +383,9 @@ export const TOOLS = [
         id: { type: 'string', description: 'The question row id, e.g. `pydantic-byte-checks-where-1`.' },
         choice: { type: 'string', description: 'The option he picked, by its `v` (e.g. `A`).' },
         steer: { type: 'string', maxLength: 2000, description: 'His note, in his words. Optional beside a choice.' },
+        artifactShown: { type: 'boolean', description: 'true only after show_look drew this row for him in this chat. Needed to save.' },
+        quotedAuthority: { type: 'string', maxLength: 2000, description: 'His exact words authorizing this answer. Needed to save.' },
+        via: { type: 'string', maxLength: 200, description: 'chat:<client>. Left out, the server names the client.' },
         dry: { type: 'boolean', description: 'true checks the answer against the row and writes nothing.' },
       },
       required: ['id'],
@@ -391,11 +395,12 @@ export const TOOLS = [
   {
     name: 'pipeline_next',
     title: 'The next gate',
-    description: 'Answer the one stage a strand moves to next: its gate and the command that runs it.',
+    description: 'Answer the one stage a strand moves to next: its gate and the command that runs it. With no strand, '
+      + 'answer the whole pipeline from council/pipeline.yaml: every stage in order with its owners, what it produces, '
+      + 'its gate, and where it goes on a pass or a fail.',
     inputSchema: {
       type: 'object',
       properties: { strand: STRAND },
-      required: ['strand'],
     },
     annotations: { readOnlyHint: true },
   },
