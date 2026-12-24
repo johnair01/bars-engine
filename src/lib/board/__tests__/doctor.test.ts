@@ -15,6 +15,7 @@ vi.mock('../bottlenecks-db', () => ({ recordDocs: async () => new Map([
   // No status at all, as most receipts have none: it still blocks.
   ['record:r1', { links: [{ to: 'ticket:h1', kind: 'blocks', closes: 'the probe passes', closedBy: 'none-yet' }] }],
   ['record:receipt', { links: [{ to: 'ticket:h1', kind: 'blocks' }] }],
+  ['record:moot', { links: [{ to: 'ticket:d1', kind: 'blocks' }, { to: 'record:other', kind: 'blocks' }] }],
 ]) }))
 import { diagnose } from '../doctor'
 
@@ -22,7 +23,8 @@ const goal = { contract: { goal: 'g1' } }
 const t = (id: string, state: string, basis: object = goal, result = '') => ({ id, title: id, state, lane: 'claude', basis, result, sourceKey: id })
 const rows = [t('h1', 'held'), t('h2', 'held', { ...goal, blockedOn: ['d1'] }), t('d1', 'done'), t('ok', 'done', goal, 'x\nLeft over: none (all live)')]
 const db = {
-  boardEdge: { findMany: async () => [{ fromNode: 'record:r1', toNode: 'ticket:h1' }, { fromNode: 'record:receipt', toNode: 'ticket:h1' }] },
+  boardEdge: { findMany: async () => [{ fromNode: 'record:r1', toNode: 'ticket:h1' }, { fromNode: 'record:receipt', toNode: 'ticket:h1' },
+    { fromNode: 'record:moot', toNode: 'ticket:d1' }, { fromNode: 'record:moot', toNode: 'record:other' }] },
   workTicket: { findMany: async ({ where }: { where: { state?: unknown; id?: { in: string[] }; sourceKey?: unknown } }) =>
     where.sourceKey ? [] : where.id ? rows.filter(r => where.id!.in.includes(r.id))
       : rows.filter(r => (where.state === 'done' ? r.state === 'done' : r.state !== 'done')) },

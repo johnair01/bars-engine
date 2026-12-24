@@ -120,7 +120,10 @@ export async function diagnose(db: PrismaClient, opts: { fix?: boolean; days?: n
       continue
     }
     const blocked = edges.filter(e => e.fromNode === node && e.toNode.startsWith('ticket:')).map(e => bare(e.toNode))
-    const from = resting.filter(t => blocked.includes(t.id)).find(t => cleanContract((t.basis as Basis | null)?.contract).goal)
+    // A link into another record, or into a ticket that is done, holds no work back, so no ticket is owed for it.
+    const waiting = resting.filter(t => blocked.includes(t.id))
+    if (!waiting.length) continue
+    const from = waiting.find(t => cleanContract((t.basis as Basis | null)?.contract).goal)
     const closes = conditions[0]?.closes
     const f: Fault = { kind: 'blocker-without-ticket', node, repairable: !!from && !!closes,
       detail: !closes ? 'its blocks link says no closing condition' : from ? `blocks ticket:${from.id}` : 'no held or ready ticket with a goal to file under' }
