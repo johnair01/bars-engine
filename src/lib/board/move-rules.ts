@@ -122,6 +122,11 @@ export const MoveRecordSchema = z.object({
   block: Text(2000).optional().describe('Clean Up: the block it clears.'),
   card: Text(120).optional().describe('Clean Up: the Emotional Alchemy move id it played, e.g. fire_earth.'),
   chargeBar: Text(120).optional().describe('Clean Up: the open charge BAR it works.'),
+  sources: z.array(z.object({}).passthrough()).max(30).optional()
+    .describe('Wake Up: outside sources, each with a Living Bibliography record id and a grade against the standards index.'),
+  findings: z.array(z.object({}).passthrough()).max(30).optional()
+    .describe('Wake Up: findings, each its own BAR naming the source it came from.'),
+  outside: z.boolean().optional().describe('Wake Up: true when it read outside the board; sources are then required.'),
   builds: z.array(Text(300)).max(20).optional().describe('Grow Up: what it built (a commit, file, test or tool).'),
   shows: z.array(Text(500)).max(20).optional().describe('Show Up: what it shows (a pull request link, a live page or a check command with its exit status).'),
   skipped: z.array(SkipSchema).max(5).optional().describe('Moving forward past Clean Up or Grow Up: a reason for each one passed over.'),
@@ -246,9 +251,34 @@ function unpackingErrors(record: MoveRecord, ctx: MoveContext): string[] {
   return errors
 }
 
+/**
+ * Wake Up research gate: each outside source names a Living Bibliography record and carries a grade from the standards
+ * index; each finding names its own BAR and the source it came from. The bibliography record must exist on the board
+ * when the caller can resolve it (log_move checks that); these are the record's own fields.
+ */
+export function wakeUpResearchErrors(record: MoveRecord): string[] {
+  const errors: string[] = []
+  const sources = Array.isArray(record.sources) ? record.sources as Record<string, unknown>[] : []
+  if (record.outside === true && !sources.length) errors.push('Wake Up reading outside the board carries its sources (sources), each a Living Bibliography record with a grade')
+  sources.forEach((s, i) => {
+    const bib = s && typeof s === 'object' ? (s.bibliographyRecord ?? s.bibliography ?? s.sourceRecord ?? s.record ?? (typeof s.source === 'string' ? s.source : undefined)) : undefined
+    if (typeof bib !== 'string' || !bib.trim()) errors.push(`Wake Up source ${i + 1} has no Living Bibliography record (bibliographyRecord)`)
+    const grade = s && typeof s === 'object' ? (s.grade ?? s.standardGrade) : undefined
+    if (typeof grade !== 'string' || !grade.trim()) errors.push(`Wake Up source ${i + 1} has no grade against the standards index (grade)`)
+  })
+  const findings = Array.isArray(record.findings) ? record.findings as Record<string, unknown>[] : []
+  findings.forEach((f, i) => {
+    const bar = f && typeof f === 'object' ? (f.bar ?? f.barId ?? f.record) : undefined
+    const source = f && typeof f === 'object' ? (f.sourceRecord ?? f.source ?? f.bibliographyRecord ?? f.bibliography) : undefined
+    if (typeof bar !== 'string' || !bar.trim()) errors.push(`Wake Up finding ${i + 1} is its own BAR naming its source (bar)`)
+    if (typeof source !== 'string' || !source.trim()) errors.push(`Wake Up finding ${i + 1} names the source it came from (source)`)
+  })
+  return errors
+}
+
 function contentErrors(record: MoveRecord, ctx: MoveContext): string[] {
   switch (record.move) {
-    case 'wakeUp': return record.cites?.length ? [] : ['Wake Up cites at least one id it found (cites): a ticket, record, BAR or contract']
+    case 'wakeUp': return [...(record.cites?.length ? [] : ['Wake Up cites at least one id it found (cites): a ticket, record, BAR or contract']), ...wakeUpResearchErrors(record)]
     case 'openUp': return unpackingErrors(record, ctx)
     case 'cleanUp': return record.block ? [] : ['Clean Up names the block it clears (block)']
     case 'growUp': return record.builds?.length ? [] : ['Grow Up names what it built (builds): a commit, file, test or tool']
