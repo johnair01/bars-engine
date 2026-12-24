@@ -1,7 +1,7 @@
 {
  "version": "ucg-neutral-ops/0.1.0",
- "status": "proposed",
- "note": "Proposed neutral wording for the 30 move x face operations. Not authored. Each entry keeps the authored source in core rules (move-library-core-rules.md, The 36 submoves). Awaiting author review; no original card is changed.",
+ "status": "accepted-base",
+ "note": "Neutral wording for the 30 move x face operations. Accepted by Wendell as the proposed base on 2026-12-12 (board row ucg-neutral-wording-1, A). Accepted as the base layer, not authored card text: each entry keeps the authored source in core rules (move-library-core-rules.md, The 36 submoves), and no original card is changed.",
  "ops": {
   "wake_up": {
    "shaman": {
