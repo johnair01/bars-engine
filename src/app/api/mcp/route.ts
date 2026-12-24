@@ -1,6 +1,8 @@
-import { NextRequest } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { POST as postHandler, GET as getHandler, DELETE as deleteHandler, OPTIONS as optionsHandler } from '@/lib/mcp/council-route-api'
 import { postWithPlayCard } from '@/lib/mcp/play-card-server'
+import { authenticate } from '@/lib/mcp/council-route-core-a'
+import { callInvestChargeTool } from '@/lib/mcp/invest-charge'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -23,6 +25,21 @@ export const runtime = 'nodejs'
  * @agentDiscoverable false
  */
 export async function POST(req: NextRequest) {
+  // NPG-13: invest_charge has its own handler, so the route answers it before the core dispatch.
+  let body: Record<string, unknown> | null = null
+  try {
+    body = typeof req.clone === 'function' ? await req.clone().json() : await req.json()
+  } catch { body = null }
+  const params = body && typeof body.params === 'object' && body.params !== null ? body.params as Record<string, unknown> : null
+  if (body && body.method === 'tools/call' && params && params.name === 'invest_charge') {
+    const id = typeof body.id === 'string' || typeof body.id === 'number' ? body.id : null
+    const who = await authenticate(req)
+    if (who instanceof NextResponse) return who
+    const args = params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments)
+      ? params.arguments as Record<string, unknown> : {}
+    const result = await callInvestChargeTool(args, who)
+    return NextResponse.json({ jsonrpc: '2.0', id, result: { content: result.content, isError: result.isError } })
+  }
   return postWithPlayCard(req, postHandler)
 }
 
