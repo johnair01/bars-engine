@@ -309,7 +309,7 @@ export function growthPracticeEdgesFrom(state: AlchemyState): AlchemyEdge[] {
 
   edges.push(buildEdge('control', state, {
     channel: KE_CYCLE[state.channel],
-    altitude: state.altitude,
+    altitude: up ?? state.altitude,
   }))
 
   return edges
@@ -339,7 +339,8 @@ export function allMasteryPracticeEdges(): AlchemyEdge[] {
 
 export function allSceneResolutionEdges(): AlchemyEdge[] {
   const upwardAltitudes: AlchemyAltitude[] = ['dissatisfied', 'neutral']
-  const controlAltitudes: AlchemyAltitude[] = ['neutral', 'satisfied']
+  // Control now raises one state toward satisfaction, like generative (move table, 2026-12-23).
+  const controlAltitudes: AlchemyAltitude[] = ['dissatisfied', 'neutral']
   return [
     ...ALCHEMY_CHANNELS.flatMap((channel) =>
       upwardAltitudes.flatMap((altitude) => {
@@ -354,8 +355,8 @@ export function allSceneResolutionEdges(): AlchemyEdge[] {
     ...ALCHEMY_CHANNELS.flatMap((channel) =>
       controlAltitudes.map((altitude) => {
         const state = { channel, altitude }
-        const down = altitudeDown(altitude)!
-        return buildEdge('control', state, { channel: KE_CYCLE[channel], altitude: down })
+        const up = altitudeUp(altitude)!
+        return buildEdge('control', state, { channel: KE_CYCLE[channel], altitude: up })
       }),
     ),
   ]

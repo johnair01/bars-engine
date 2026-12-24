@@ -33,7 +33,7 @@ export function listApplicableMoves(args: Record<string, unknown>): object | { e
     contractVersion: CONTRACT.version,
     moves,
     unreached: unreachedSatisfactions({ current, desired }),
-    note: 'A move carries no charge, energy, price or reward number: those stay unknown until a player reports them. `steps` is the move table\'s state step, never a claimed shift. This contract mints nothing.',
+    note: '`cost` is the family\'s proposed relative cost: control costs more than generative (Wendell, 2026-12-23) and no number is ruled yet. A move carries no charge, energy, price or reward number: those stay unknown until a player reports them. `steps` is the move table\'s state step, never a claimed shift. This contract mints nothing.',
   }
 }
 
