@@ -108,7 +108,7 @@ export const LOOP_TOOLS = [
       properties: {
         ...loopSchema,
         summary: { type: 'string', description: 'What the aligned action did.' },
-        leftovers: { type: 'array', items: { type: 'object' }, description: 'What is not done: {ticket: id} for each piece filed (post_ticket with from), {question: row id} for what only Wendell can answer, or one {none: reason}. Unchecked, unmerged and undeployed work counts.' },
+        leftovers: { type: 'array', items: { type: 'object' }, description: 'What is not done (unchecked, unmerged, undeployed too): {ticket: id}, {question: row id}, or one {none: reason}.' },
         evidence: {
           type: 'object',
           description: 'A check result or an https link.',
@@ -129,13 +129,13 @@ export const LOOP_TOOLS = [
   {
     name: 'work_release',
     title: 'Release the claim and free the slot',
-    description: 'Give the claimed ticket back to its lane, end the chat session, and free its lane slot for another chat. The fence must hold. A chat holds one live claim. A ticket released after repeated claims rests held as the queue already does. Repeating the same release returns the first receipt.',
+    description: 'Give the claimed ticket back to its lane and free the slot. The fence must hold. A ticket released after repeated claims rests held. A repeat returns the first receipt.',
     inputSchema: {
       type: 'object',
       properties: {
         ...loopSchema,
         reason: { type: 'string', description: 'Optional reason kept on the ticket and receipt.' },
-        waitsOn: { type: 'array', items: { type: 'string' }, description: 'If you release because the ticket waits on something: the nodes it waits on (ticket:<id>, record:<id>, row:<id>, goal:<id>), stored as blocks links.' },
+        waitsOn: { type: 'array', items: { type: 'string' }, description: 'What the ticket waits on, as ticket:, record:, row: or goal: ids.' },
       },
       required: ['sessionKey', 'claimId', 'fencingToken'],
     },
@@ -147,17 +147,14 @@ export const LOOP_READ_TOOLS = [
   {
     name: 'loop_status',
     title: 'Where each open loop stands',
-    description: 'Answer the open work loops and, for each, one line naming the stage it is in, the stages done, and the minutes. '
-      + 'Give `by` (the name you gave work_begin) to find your own. Call it when you do not know your stage, and tell him the line. Read only.',
+    description: 'Open work loops, one line each: stage, stages done, minutes. `by` (your work_begin name) finds yours. Say the line. Read only.',
     inputSchema: { type: 'object', properties: { by: { type: 'string' } } },
     annotations: { readOnlyHint: true },
   },
   {
     name: 'loop_velocity',
     title: 'How fast loops are moving',
-    description: 'Answer loops started, finished, dropped and open over `days` (default 14), minutes from claim to close and '
-      + 'per stage (median and 90th percentile), and how many loops were written down after the fact, which are left out of '
-      + 'the times. `lane` narrows it. Read only.',
+    description: 'Loops started, finished, dropped and open over `days` (default 14), with minutes to close and per stage. Loops recorded after the fact are left out of the times. Read only.',
     inputSchema: { type: 'object', properties: { days: { type: 'integer', minimum: 1, maximum: 90 }, lane: { type: 'string' } } },
     annotations: { readOnlyHint: true },
   },

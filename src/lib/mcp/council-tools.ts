@@ -491,17 +491,13 @@ export const TOOLS = [
   {
     name: 'steer_ticket',
     title: 'Steer a ticket to another lane',
-    description: 'The same move as the harbour page\'s lantern drag (POST /api/work/:id/steer), written to the store at '
-      + 'once: send a ready or held ticket to the lane `lane` (claude, freebuff, deepai, zo, calrunian, chatgpt, claude-team, gemini), or pass `hold` to hold it back, `breakdown` to turn a ticket into a campaign of five quests (Wake Up, Open Up, Clean Up, Grow Up, Show Up), each one tick of work, the next held until the one before is done, or `unbounce` to read why an auto-held ticket bounced and make the move that reason calls for (split, steer to the box, or breakdown; a wait, a step only he can take, or a stale ticket is reported and left held), or `split` to break a ticket that needs a picture into a concept ticket in the image lane (chatgpt) and this ticket kept as the build, held until the concept has pictures. A ticket that needs an image model is refused by every lane without one. '
-      + 'A claimed ticket is its crew\'s and is refused, and so is a lane whose lamp is out: hold the ticket or send it '
-      + 'to a lit lane. A steer to a lane, or a release from a hold, also answers `followup`: the Hero Block, what the '
-      + 'lane that handed the work on may do for it. It is an offer; nothing is claimed or dispatched.',
+    description: 'The harbour lantern drag, written at once: send a ready or held ticket to `lane`, or pass `hold`; `breakdown` (a campaign of five move quests, each held until the one before is done); `unbounce` (read why an auto-held ticket bounced and make the move that calls for); or `split` (a concept ticket in the image lane, this ticket held as the build). A ticket that needs an image model is refused by other lanes. A claimed ticket and a lane whose lamp is out are refused. A steer or unhold also answers `followup`, an offer only; nothing is claimed or dispatched.',
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' },
         lane: { type: 'string', description: 'claude, freebuff, deepai, zo, calrunian, chatgpt, claude-team, gemini, hold, split, breakdown or unbounce. A steer to calrunian or chatgpt makes it the ticket\'s only lane; claude-team and gemini are claimed only by a session signed in to that lane\'s own allowlisted identity.' },
-        waitsOn: { type: 'array', items: { type: 'string' }, description: 'With lane hold: the nodes the ticket waits on (ticket:<id>, record:<id>, row:<id>, goal:<id>), stored as blocks links. A hold needs this or holdReason.' },
-        holdReason: { type: 'string', description: 'With lane hold, when the ticket waits on nothing: owner-choice, no-worker, retry-limit or run-failed.' } },
+        waitsOn: { type: 'array', items: { type: 'string' }, description: 'With hold: ticket:, record:, row: or goal: ids it waits on. A hold needs this or holdReason.' },
+        holdReason: { type: 'string', description: 'With hold and no blocker: owner-choice, no-worker, retry-limit or run-failed.' } },
       required: ['id', 'lane'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -578,13 +574,10 @@ export const TOOLS = [
   {
     name: 'close_ticket',
     title: 'Close a ticket whose work is done',
-    description: 'The council\'s close move (POST /api/work/:id/close), written to the store at once: shut a held, failed, '
-      + 'ready or claimed ticket whose work is already done, which a claim\'s `done` refuses. `result` is the pull request '
-      + 'link, the look row, or one line saying no code was needed; a pull request link is kept as the ticket\'s draft. '
-      + 'Use it as the last step of any work that answered a ticket, however the work was picked up. A done ticket is left alone.',
+    description: 'Shut a held, failed, ready or claimed ticket whose work is already done, which a claim\'s `done` refuses. `result` is the pull request link, the look row, or one line saying no code was needed. Use it as the last step of any work that answered a ticket.',
     inputSchema: {
       type: 'object',
-      properties: { leftovers: { type: 'array', items: { type: 'object' }, description: 'What is not done: {ticket: id} for each piece filed, {question: row id} for what only he can answer, or one {none: reason}.' }, id: { type: 'string', description: 'The ticket id, from list_tickets.' },
+      properties: { leftovers: { type: 'array', items: { type: 'object' }, description: 'What is not done: {ticket: id}, {question: row id}, or one {none: reason}.' }, id: { type: 'string', description: 'The ticket id, from list_tickets.' },
         result: { type: 'string', description: 'The pull request link, the look row, or one line saying no code was needed.' },
         pictures: { type: 'array', items: { type: 'string' }, description: 'Closing a concept-art ticket: the picture ids it produced. They are written onto the build ticket waiting on it, which is how a concept drawn outside the chatgpt lane releases its build.' } },
       required: ['id', 'result', 'leftovers'],
@@ -627,12 +620,7 @@ export const TOOLS = [
   {
     name: 'post_ticket',
     title: 'Make a work ticket from a chat ruling',
-    description: 'Write one work ticket, state ready, from a ruling Wendell gave in a chat or thread instead of on a board '
-      + 'row. It is the record an answered row writes, with basis chat and his words, the source and the time kept on it. '
-      + 'It shows with the other tickets (list_tickets, the harbour) and steer_ticket moves or holds it. A ticket with no '
-      + 'ruling needs `from` instead: the ticket whose work turned this one up. Such a found ticket keeps that ticket\'s goal '
-      + 'and repo and goes to the claude lane. A second ticket with the same ruling, source and title is refused. Give repo, files and '
-      + 'done so every lane can work it; a ticket without them stays out of the Freebuff and DeepAI lanes.',
+    description: 'Write one ready work ticket. Give `ruling`, his words from a chat or thread, or for found work `from`, the ticket whose work turned it up (it keeps that goal and repo, claude lane). A repeat of ruling, source and title is refused. Without repo, files and done it stays out of the Freebuff and DeepAI lanes.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -743,12 +731,7 @@ export const TOOLS = [
   {
     name: 'oracle_route',
     title: 'Route a stuck signal through the oracle',
-    description: 'oracle-route-01. Turn graph state plus a three-coin cast and its Retrospective-Three-Coin toss into '
-      + 'one hexagram BAR and one `nextAtomId`. `input` needs targetGoalId, frontier {served, edgesStored, edgesDeclared} '
-      + '(the counts `frontier` answers), openDecisionIds and activeStuckSignal {gmFace, quadrant, trigger} from the 6x4 '
-      + 'AQAL matrix; `deltaNote` is the only free text. `cast` is {hexagramId, seed?, changingLines?, relatingHexagramId?}; '
-      + '`rtcm` is {seed, coins, heads, verdict, confirmed}. Under 2 heads it answers `interpret` with the receipt and '
-      + 'routes nothing. A hexagram with no BAR in the pool is refused. It writes nothing: keep the receipt it returns.',
+    description: 'oracle-route-01: a stuck signal plus a three-coin cast and its Retrospective-Three-Coin toss give one hexagram BAR and `nextAtomId`. `input`: targetGoalId, frontier {served, edgesStored, edgesDeclared}, openDecisionIds, activeStuckSignal {gmFace, quadrant, trigger}, deltaNote. `cast`: {hexagramId, seed?, changingLines?, relatingHexagramId?}. `rtcm`: {seed, coins, heads, verdict, confirmed}; under 2 heads it routes nothing. Writes nothing.',
     inputSchema: {
       type: 'object',
       properties: { input: { type: 'object' }, cast: { type: 'object' }, rtcm: { type: 'object' }, targetTicketId: { type: 'string' } },
@@ -759,11 +742,7 @@ export const TOOLS = [
   {
     name: 'graph_doctor',
     title: 'Find and repair faults in how work is linked',
-    description: 'Read the board for faults by stored rules: a ticket closed without saying what was left over, a hold whose '
-      + 'blocker is not linked or is already finished, a held ticket with no cause, a ready ticket with an open blocker, an '
-      + 'open blocker record with no ticket to close it. `fix: true` repairs the ones with one right answer (stores the '
-      + 'missing link; files the missing ticket under the blocked ticket\'s goal) and never lifts a hold or closes anything. '
-      + 'A second run adds nothing. `days` is how far back done tickets are read (default 7). Run it after closing work.',
+    description: 'Find linking faults: a close with no leftovers, a hold with no linked or a finished blocker, a ready ticket still blocked, a blocker with no ticket. `fix: true` stores missing links and files missing tickets; it never lifts a hold or closes anything. `days` of done work read (default 7).',
     inputSchema: { type: 'object', properties: { fix: { type: 'boolean' }, days: { type: 'integer', minimum: 1, maximum: 90 } } },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
