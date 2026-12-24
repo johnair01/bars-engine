@@ -30,6 +30,8 @@
 import { z } from 'zod'
 import { D20_FACES_JSON } from '@/lib/board/dice/ea-d20-faces'
 import { chargesFromRolls, CHANNEL_OF_WORD, type DieWord } from '@/lib/board/charges-from-rolls'
+import { ELEMENTS as EA_ELEMENTS, MOVES as EA_MOVES, elementOfFeeling, type Element as EAElement } from '@/lib/cultivation/contract'
+import moveTable from '@/lib/quest-grammar/move-table.json'
 
 export const MOVES = ['wakeUp', 'openUp', 'cleanUp', 'growUp', 'showUp'] as const
 export type Move = (typeof MOVES)[number]
@@ -118,6 +120,8 @@ export const MoveRecordSchema = z.object({
   proposedVibeulons: z.array(z.object({ origin: z.literal('rolled') }).passthrough()).max(10).optional()
     .describe('The vibeulon output a rolled Open Up suggests. Kept for the board owner; nothing is minted.'),
   block: Text(2000).optional().describe('Clean Up: the block it clears.'),
+  card: Text(120).optional().describe('Clean Up: the Emotional Alchemy move id it played, e.g. fire_earth.'),
+  chargeBar: Text(120).optional().describe('Clean Up: the open charge BAR it works.'),
   builds: z.array(Text(300)).max(20).optional().describe('Grow Up: what it built (a commit, file, test or tool).'),
   shows: z.array(Text(500)).max(20).optional().describe('Show Up: what it shows (a pull request link, a live page or a check command with its exit status).'),
   skipped: z.array(SkipSchema).max(5).optional().describe('Moving forward past Clean Up or Grow Up: a reason for each one passed over.'),
@@ -371,4 +375,70 @@ export function nextMove(ledger: MoveRecord[], frame: string = ROOT_FRAME): Next
     case 'cleanUp': return { frame, next: 'growUp', needs: ['builds', 'or skipped: [{ move: "growUp", reason }] to move past it'] }
     default: return { frame, next: 'showUp', needs: ['shows'] }
   }
+}
+
+// ---- the hand: an open charge dealt as Emotional Alchemy moves ------------------------------------------------------
+
+export interface HandPath { target: EAElement; moves: string[] }
+export interface Hand {
+  element: EAElement
+  singles: string[]
+  paths: HandPath[]
+  moves: string[]
+}
+
+/** The element of a channel id as the shared move table names it. */
+function elementOfChannel(channel: string): EAElement | null {
+  const id = channel.trim().toLowerCase()
+  const hit = (moveTable.channels as { id: string; element: EAElement }[]).find(c => c.id.toLowerCase() === id)
+  return hit?.element ?? null
+}
+
+/** The present element a charge names: by its emotion word first, then by the vector's from-channel. */
+export function chargeElement(charge: { vector?: unknown; emotion?: unknown }): EAElement | null {
+  if (typeof charge.emotion === 'string' && charge.emotion.trim()) {
+    const byWord = elementOfFeeling(charge.emotion, 'dissatisfied')
+    if (byWord) return byWord
+  }
+  if (typeof charge.vector === 'string') {
+    const m = charge.vector.trim().match(/^([a-z]+):/i)
+    if (m) return elementOfChannel(m[1])
+  }
+  return null
+}
+
+/**
+ * Deal the hand for a charge in `element` from the shared cultivation contract: every single move out of the present
+ * element, plus each generate/control path of two to four moves to every wanted element no single move reaches. The
+ * moves and cycles come from the contract's move table; this module keeps no second table. The output is deterministic:
+ * singles by move-table order, paths shortest first then by move id.
+ */
+export function handForElement(element: EAElement): Hand {
+  const singles = EA_MOVES.filter(m => m.from === element).map(m => m.id)
+  const direct = new Set(EA_MOVES.filter(m => m.from === element).map(m => m.to))
+  const wanted = EA_ELEMENTS.filter(e => !direct.has(e))
+  const out: HandPath[] = []
+  for (const target of wanted) {
+    const found: string[][] = []
+    const walk = (at: EAElement, seen: EAElement[], moves: string[]) => {
+      if (moves.length >= 4) return
+      for (const m of EA_MOVES) {
+        if (m.from !== at || (m.family !== 'generative' && m.family !== 'control')) continue
+        if (seen.includes(m.to)) continue
+        const next = [...moves, m.id]
+        if (m.to === target) { if (next.length >= 2) found.push(next); continue }
+        if (next.length < 4) walk(m.to, [...seen, m.to], next)
+      }
+    }
+    walk(element, [element], [])
+    found.sort((a, b) => a.length - b.length || a.join(',').localeCompare(b.join(',')))
+    for (const moves of found) out.push({ target, moves })
+  }
+  return { element, singles, paths: out, moves: [...singles, ...out.flatMap(p => p.moves)] }
+}
+
+/** The hand an open charge BAR deals, or null when the charge names no element this table holds. */
+export function handForCharge(charge: { vector?: unknown; emotion?: unknown }): Hand | null {
+  const element = chargeElement(charge)
+  return element ? handForElement(element) : null
 }
