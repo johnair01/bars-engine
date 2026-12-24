@@ -526,3 +526,18 @@ Cron routes check `Authorization: Bearer <CRON_SECRET>` and return `401` if it i
 ## Production recovery (after DB reset or first deploy)
 
 Same as above; see **Production demo readiness**. The canonical admin for demos is `admin@admin.local` (from seed / `ensure-admin-local`). The `create-admin` script creates `admin@bars-engine.local` / `veritaserum` — a different account.
+
+## Drive export (`foundry_file_export_drive`)
+
+Copies a Foundry file or a board still into one Google Drive folder, for a chat that cannot show an MCP image. The
+tool refuses until both variables are set in Vercel (Production), followed by a new deployment.
+
+| Variable | Value |
+|---|---|
+| `FOUNDRY_DRIVE_EXPORT_CREDENTIALS_JSON` | the whole key file of a Google Cloud service account, with the Drive API enabled in its project |
+| `FOUNDRY_DRIVE_EXPORT_FOLDER_ID` | the id at the end of the folder's Drive link |
+
+Put the folder in a **shared drive** and add the service account's email to that drive as Contributor. A service
+account has no storage of its own, so Google refuses its uploads into a personal My Drive folder. The person reading
+the pictures needs access to the same shared drive.
+

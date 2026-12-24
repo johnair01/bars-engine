@@ -38,6 +38,12 @@ vi.mock('@/lib/live/store', () => ({
   readLiveFile: vi.fn(), removeLiveFile: live.removeLiveFile, revertLiveFile: vi.fn(),
 }))
 
+vi.mock('@/lib/mcp-oauth', async (orig) => ({
+  ...(await orig<typeof import('@/lib/mcp-oauth')>()),
+  oauthConfigured: () => true,
+  verifyAccessToken: (t: string) => t === 'owner-token' ? { playerId: 'owner-1', clientId: 'claude.ai', scope: 'council' } : null,
+}))
+
 import { POST } from '@/app/api/mcp/route'
 import { lookView, answerBody, elicitModes, signState, readState, moveFromForm, routeMove } from '../view'
 
@@ -55,28 +61,38 @@ const LOOK = {
   recommended: 'A',
 }
 
-const rpc = (method: string, params: Record<string, unknown> = {}) => POST({
+const rpc = (method: string, params: Record<string, unknown> = {}, token = 'menu') => POST({
   nextUrl: { searchParams: new URLSearchParams() },
-  headers: new Headers({ authorization: 'Bearer menu' }),
+  headers: new Headers({ authorization: `Bearer ${token}` }),
   json: async () => ({ jsonrpc: '2.0', id: 7, method, params }),
 } as never)
 const result = async (res: Response) => (await res.json()).result
+const tool = async (name: string, args: Record<string, unknown>, token = 'owner-token') =>
+  result(await rpc('tools/call', { name, arguments: args }, token))
+const answer = (args: Record<string, unknown>, token?: string) =>
+  tool('answer_look', { id: 'cd-dojo-doors-look-1', move: 'claude_takes_it', ...args }, token)
+/** The press seal show_look hands the card for this look. */
+const sealOf = async (id = 'cd-dojo-doors-look-1') => (await tool('show_look', { id }))._meta['council-board/press'][id] as string
+const RULING = { via: 'chat:claude.ai', artifactShown: true, quotedAuthority: 'Claude takes it, save that.' }
 const FORM = { 'io.modelcontextprotocol/clientCapabilities': { elicitation: { form: {} } } }
 
 describe('the look card (MCP Apps)', () => {
   beforeEach(() => {
     process.env.COUNCIL_MENU_TOKEN = 'menu'
+    process.env.BOARD_OWNER_PLAYER_ID = 'owner-1'
     docs.clear(); saves.rows.length = 0; ticket.mockClear(); wake.mockClear(); live.removeLiveFile.mockClear()
     docs.set('rows/cd-dojo-doors-look-1', LOOK)
     docs.set('rows/mr-numbers', { kind: 'questions', q: 'Do the numbers stand?', options: [{ v: 'A', label: 'Yes' }] })
   })
 
-  it('lists the tools with the card attached and answer_look hidden from the model', async () => {
+  it('lists the tools with the card attached and answer_look open to the card and to a chat ruling', async () => {
     const { tools } = await result(await rpc('tools/list'))
     const show = tools.find((t: { name: string }) => t.name === 'show_look')
     const answer = tools.find((t: { name: string }) => t.name === 'answer_look')
     expect(show._meta.ui.resourceUri).toBe('ui://council-board/look-card.html')
-    expect(answer._meta.ui.visibility).toEqual(['app'])
+    expect(answer._meta.ui.visibility).toEqual(['model', 'app'])
+    expect(Object.keys(answer.inputSchema.properties)).toEqual(expect.arrayContaining(['via', 'artifactShown', 'quotedAuthority', 'press']))
+    expect(answer.description).not.toMatch(/never calls it/i)
     expect(tools.some((t: { name: string }) => t.name === 'ask_look')).toBe(true)
   })
 
@@ -143,8 +159,8 @@ describe('the look card (MCP Apps)', () => {
     expect(empty.content[0].text).toContain('The hand is empty')
   })
 
-  it('answer_look saves Claude Takes It as the board does, then makes the ticket and wakes the pickup', async () => {
-    const r = await result(await rpc('tools/call', { name: 'answer_look', arguments: { id: 'cd-dojo-doors-look-1', move: 'claude_takes_it' } }))
+  it('a press on the card saves as the board does, then makes the ticket and wakes the pickup', async () => {
+    const r = await answer({ press: await sealOf() })
     expect(r.isError).toBe(false)
     expect(saves.rows).toHaveLength(1)
     expect(saves.rows[0]).toMatchObject({ board: 'council', collection: 'questions', docId: 'cd-dojo-doors-look-1' })
@@ -154,9 +170,48 @@ describe('the look card (MCP Apps)', () => {
     expect(r.structuredContent.line).toBe('Wendell answered: Yes, the doors work.')
   })
 
+  it('a chat ruling under his sign-in saves his quoted words and who carried them', async () => {
+    const r = await answer(RULING)
+    expect(r.isError).toBe(false)
+    expect(saves.rows[0].source).toBe('mcp:oauth:owner-1@claude.ai')
+    expect(saves.rows[0].data).toMatchObject({ choice: 'A', via: 'chat:claude.ai', artifactShown: true,
+      quotedAuthority: 'Claude takes it, save that.' })
+  })
+
+  it('refuses an agent token, even with his words or a real press seal', async () => {
+    const press = await sealOf()
+    for (const args of [{}, RULING, { press }]) {
+      const r = await answer(args, 'menu')
+      expect(r.isError).toBe(true)
+      expect(r.content[0].text).toMatch(/board owner's own/)
+    }
+    const anonymous = await rpc('tools/call', { name: 'answer_look', arguments: { id: 'cd-dojo-doors-look-1', move: 'compost', ...RULING } }, 'nobody')
+    expect(anonymous.status).toBe(401)
+    expect(saves.rows).toHaveLength(0)
+    const shown = await tool('show_look', { id: 'cd-dojo-doors-look-1' }, 'menu')
+    expect(shown._meta['council-board/press']).toBeUndefined()
+  })
+
+  it('refuses his sign-in without his words, without the card shown, or with a seal for another look', async () => {
+    expect((await answer({})).content[0].text).toMatch(/artifactShown/)
+    expect((await answer({ quotedAuthority: 'yes' })).content[0].text).toMatch(/artifactShown/)
+    expect((await answer({ artifactShown: true })).content[0].text).toMatch(/quotedAuthority/)
+    expect((await answer({ press: await sealOf('mr-numbers') })).content[0].text).toMatch(/too old/)
+    expect((await answer({ press: 'forged.seal' })).isError).toBe(true)
+    expect(saves.rows).toHaveLength(0)
+  })
+
+  it('keeps the press seals out of what the model reads', async () => {
+    const shown = await tool('show_look', { id: 'cd-dojo-doors-look-1' })
+    const seal = shown._meta['council-board/press']['cd-dojo-doors-look-1']
+    expect(JSON.stringify([shown.content, shown.structuredContent])).not.toContain(seal)
+    const deck = await tool('deal_deck', {})
+    expect(Object.keys(deck._meta['council-board/press'])).toContain('cd-dojo-doors-look-1')
+  })
+
   it('answer_look never replaces an answer he already gave', async () => {
     docs.set('questions/cd-dojo-doors-look-1', { choice: 'B', steer: 'west door' })
-    const r = await result(await rpc('tools/call', { name: 'answer_look', arguments: { id: 'cd-dojo-doors-look-1', move: 'claude_takes_it' } }))
+    const r = await answer(RULING)
     expect(r.isError).toBe(true)
     expect(saves.rows).toHaveLength(0)
   })
@@ -276,6 +331,6 @@ describe('look deep link', () => {
     const open = lookPageHtml(makeView('x-look-1', row, null))
     expect(open).toContain('id="moves"'); expect(open).toContain('"cardKind":"judge"'); expect(open).toContain('Yes, with this change')
     const answered = lookPageHtml(makeView('x-look-1', row, { choice: 'a', label: 'Yes' }))
-    expect(answered).toContain('Already answered'); expect(answered).not.toContain('id="moves"')
+    expect(answered).toContain('"answered":{"choice":"a"')
   })
 })

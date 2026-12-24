@@ -1,5 +1,5 @@
 import { BOARD_ORIGIN, type LookView } from './view'
-import { MOVES_PANEL_CSS, MOVES_PANEL_JS } from './moves-panel'
+import { CARD_STACK_CSS, CARD_STACK_JS } from './card-stack'
 
 /**
  * The link that lands him on one look, ready to answer (Wendell, 2026-12-10: "links to the council board that jumps me
@@ -20,38 +20,33 @@ export function notFoundPage(id: string, why: string): string {
     + `<p class="small">${esc(id)}</p><a class="back" href="/board/council">Open the whole board</a></main>`)
 }
 
+/** The look as a stack of 5:7 cards (card-stack.ts). Only the way back to the board sits off the cards. */
 export function lookPageHtml(v: LookView): string {
-  const pic = v.still ? `<figure><a href="${esc(here(v.href || v.still))}"><img src="${esc(here(v.still))}" alt=""></a></figure>`
-    : '<p class="small">This look has no picture.</p>'
-  const done = v.answered
-    ? `<p class="done" id="done">Already answered${v.answered.savedAt ? ` (${esc(v.answered.savedAt)})` : ''}: ${esc(v.answered.label || v.answered.choice || 'a note')}${v.answered.steer ? ` — "${esc(v.answered.steer)}"` : ''}</p>`
-    : '<p class="done" id="done" hidden></p>'
-  const parked = v.parked ? '<p class="done">You parked this one. It still takes an answer.</p>' : ''
-  const controls = v.answered ? '' : '<div id="moves"></div>'
-  const script = v.answered ? '' : `<script>${MOVES_PANEL_JS}
-const V=${JSON.stringify(v).replace(/</g, '\\u003c')};
-window.cardMoves.mount(document.getElementById('moves'),V,async a=>{
+  const shown = { ...v, still: here(v.still), href: here(v.href) }
+  return shell(v.title || v.id, `<main style="--fc:${esc(v.trim)}">${v.parked ? '<p class="small">You parked this one. It still takes an answer.</p>' : ''}
+<div id="moves"><noscript>${esc(v.ask)}</noscript></div>
+<a class="back" href="/board/council">Open the whole board</a></main><script>${CARD_STACK_JS}
+const V=${JSON.stringify(shown).replace(/</g, '\\u003c')};
+window.cardMoves.mount(document.getElementById('moves'),V,{send:async a=>{
   const r=await fetch('/api/board/saves',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',
     body:JSON.stringify({board:'council',collection:'questions',docId:V.id,mode:'set',data:{...window.cardMoves.body(V,a),savedAt:new Date().toISOString(),via:'board-look-link'}})});
-  if(r.ok)return{ok:true,line:a.move==='not-now'?'Parked. It stays on the board.':'Saved. Your answer is on the board.'};
+  if(r.ok)return{ok:true,line:a.move==='not-now'?'Parked. It stays on the board.':'Your answer is on the board.'};
   let m='';try{m=(await r.json()).error||''}catch{}
   return{ok:false,line:'('+r.status+') '+m};
-});
-</script>`
-  return shell(v.title || v.id, `<main class="card" style="--fc:${esc(v.trim)}"><p class="deck">${esc(v.deck)} · held by the ${esc(v.faceName)}</p>${pic}
-<h1>${esc(v.title || v.id)}</h1><p class="ask">${esc(v.ask)}</p>${v.whyYou ? `<p class="why">${esc(v.whyYou)}</p>` : ''}${done}${parked}${controls}
-<a class="back" href="/board/council">Open the whole board</a></main>${script}`)
+}});
+</script>`)
 }
 
 function shell(title: string, body: string): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>${esc(title)}</title><style>
+<title>${esc(title)}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Caveat:wght@500&family=Marcellus&display=swap"><style>
 :root{--fc:#2f9e9e;color-scheme:dark}*{box-sizing:border-box}
 body{margin:0;background:#140e0b;color:#f6ecdc;font:16px/1.45 "Atkinson Hyperlegible",system-ui,sans-serif;padding:12px;display:flex;justify-content:center}
 .card{width:min(480px,100%);border-radius:14px;padding:18px 16px 20px;background:#1d140f;box-shadow:inset 0 0 0 3px var(--fc),0 12px 28px rgba(0,0,0,.5)}
-.deck{margin:0 0 10px;color:#c9b49a;font-size:14px}figure{margin:0 0 12px}img{display:block;width:100%;height:auto;border-radius:8px;background:#0b0806}
-h1{margin:6px 0 0;font:400 22px/1.2 Marcellus,Georgia,serif;overflow-wrap:break-word}.ask{margin:10px 0 0}.why{margin:10px 0 0;color:#c9b49a;font-size:15px}
-.small{color:#c9b49a;font-size:13px}.done{margin:14px 0 0;padding:10px 12px;border-radius:8px;background:#2b1e16;color:#e6c98a}
-.back{display:block;margin-top:18px;color:#c9b49a;font-size:14px;min-height:44px}
-${MOVES_PANEL_CSS}</style></head><body>${body}</body></html>`
+h1{margin:6px 0 0;font:400 22px/1.2 Marcellus,Georgia,serif;overflow-wrap:break-word}.ask{margin:10px 0 0}
+.small{color:#c9b49a;font-size:13px}
+.back{display:block;margin-top:4px;text-align:center;color:#c9b49a;font-size:14px;min-height:44px}
+${CARD_STACK_CSS}</style></head><body>${body}</body></html>`
 }

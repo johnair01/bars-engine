@@ -364,17 +364,17 @@ def collect(job):
     if receipt and not problems and rc.get("verdict") == "pass":
         move, body = "done", {"result": text}
     elif receipt and not problems and rc.get("verdict") == "blocked":
-        move, body = "release", {"hold": True, "result": "box agent blocked: " + text}
+        move, body = "release", {"hold": True, "holdReason": "run-failed", "result": "box agent blocked: " + text}
     elif not receipt and usage_limit(job):
         msg = usage_limit(job)
         pause_until(msg)
         move, body = "release", {"result": f"box agent paused by the Claude usage limit before it started ({msg}); "
                                            "the ticket goes back to ready and runs after the reset"}
     elif not receipt:
-        move, body = "release", {"hold": True, "result": f"box agent stopped ({unit_result}) before a receipt; "
+        move, body = "release", {"hold": True, "holdReason": "run-failed", "result": f"box agent stopped ({unit_result}) before a receipt; "
                                                          f"logs on the box in {ARCHIVE}/{tid}"}
     else:
-        move, body = "failed", {"result": text}
+        move, body = "failed", {"result": text, "waitsOn": "nothing"}
     dest = ARCHIVE / tid
     dest.mkdir(parents=True, exist_ok=True)
     (dest / "filed.json").write_text(json.dumps(filed, indent=1))
@@ -541,7 +541,7 @@ def launch(t):
     if inh is not None and not inh["ok"]:
         why = inh["receipt"].get("blocked") or json.dumps([i for i in inh["receipt"]["items"] if i["status"] == "blocked"])[:300]
         (job / "state").write_text("blocked-inheritance\n")
-        api("POST", f"/api/work/{tid}/release", {"hold": True, "result": f"box agent did not start: inheritance blocked ({why})"[:1900]})
+        api("POST", f"/api/work/{tid}/release", {"hold": True, "holdReason": "run-failed", "result": f"box agent did not start: inheritance blocked ({why})"[:1900]})
         log(f"inheritance of {tid} blocked: {why[:200]}")
         return False
     refresh_snapshot()

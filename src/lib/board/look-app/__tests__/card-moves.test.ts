@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ticketFromAnswer } from '@/lib/work/ticket'
 import { CARD_KINDS, CARD_MOVES, EXITS, FRONT, UNMATCHED, type CardKind } from '../card-moves'
-import { MOVES_PANEL_JS } from '../moves-panel'
+import { CARD_STACK_CSS, CARD_STACK_JS } from '../card-stack'
 import { answerBody, lookView, savedLine } from '../view'
 
 const row = (cardKind?: string, extra = {}) => ({
@@ -10,10 +10,31 @@ const row = (cardKind?: string, extra = {}) => ({
 })
 const now = new Date('2026-12-23T19:00:00Z')
 const panel = () => {
-  const w = {} as { cardMoves: { body: (v: unknown, a: unknown) => Record<string, unknown> } }
-  new Function('window', MOVES_PANEL_JS)(w)
+  const w = {} as { cardMoves: { body: (v: unknown, a: unknown) => Record<string, unknown>; split: (t: string, fits: (t: string, n: number) => boolean) => string[] } }
+  new Function('window', CARD_STACK_JS)(w)
   return w.cardMoves
 }
+
+describe('the card stack', () => {
+  it('holds one playing-card size: 5:7, clipped, never grown', () => {
+    expect(CARD_STACK_CSS).toMatch(/\.cs-pile\{[^}]*width:var\(--w\);height:calc\(var\(--w\)\*1\.4\)/)
+    expect(CARD_STACK_CSS).not.toMatch(/overflow(-y)?:(auto|scroll)/)
+  })
+
+  it('deals long text onto more cards, after a sentence, and loses no word', () => {
+    const { split } = panel()
+    const text = 'One two three. Four five six seven. Eight nine. ' + 'word '.repeat(30) + 'end.'
+    const cards = split(text, (t) => t.length <= 40)
+    expect(cards.join(' ')).toBe(text.trim())
+    expect(cards.every((c) => c.length <= 40)).toBe(true)
+    expect(cards[0]).toBe('One two three. Four five six seven.')
+    expect(split('', () => true)).toEqual([])
+    // A first card already full of picture and title passes the whole text on.
+    expect(split('A sentence.', (_t, n) => n > 0)).toEqual(['', 'A sentence.'])
+    // A word longer than a card still lands on one, so the deal ends.
+    expect(split('abc', () => false).slice(0, 2)).toEqual(['', 'abc'])
+  })
+})
 
 describe('the card moves', () => {
   it('every front button is on the list, and ids are unique', () => {

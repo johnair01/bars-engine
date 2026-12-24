@@ -9,12 +9,23 @@ import { UI_TOKENS } from '@/lib/ui/tokens-link'
 
 const TYPES: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp' }
 
+/** PNG, JPEG, GIF or WebP by magic bytes, or null. */
+function magicType(b: Buffer): string | null {
+  const head = b.subarray(0, 12).toString('latin1')
+  if (head.startsWith('\x89PNG\r\n\x1a\n')) return TYPES.png
+  if (head.startsWith('\xff\xd8\xff')) return TYPES.jpg
+  if (/^GIF8[79]a/.test(head)) return TYPES.gif
+  return head.startsWith('RIFF') && head.slice(8) === 'WEBP' ? TYPES.webp : null
+}
+
 /** The repo path a /board/stills/ request names, or null. A bare `<hash>.<ext>` is a board still (board/stills/,
- * named by its content, so it never changes); `sha/<sha256>.<ext>` is a stored object by its full hash, pushed by
+ * named by its content, so it never changes); `sha/<sha256>[.<ext>]` is a stored object by its full hash, pushed by
  * board/post_rows.py from any branch before its row (the seal); a longer path must sit under council/callsheets/stills/. */
 export function artPath(parts: string[]): string | null {
   let p: string
   try { p = parts.map(decodeURIComponent).join('/') } catch { return null }
+  // The bare hash is the link resolve_reference hands out; serveArt names its type from the bytes.
+  if (/^sha\/[0-9a-f]{64}$/.test(p)) return p
   if (!/\.(jpe?g|png|gif|webp)$/i.test(p) || p.includes('..') || p.includes('//') || /[^A-Za-z0-9._\/ -]/.test(p)) return null
   // A look's references are not the board's to publish: /board/refs serves them to the owner and to a session, and this
   // route must not become the way round that gate. Found live on 2026-11-09, minutes after the first reference landed:
@@ -33,9 +44,19 @@ export async function serveArt(parts: string[]): Promise<NextResponse> {
   if (!f) return new NextResponse(byHash ? 'That picture is not in the content store.'
     : 'That picture has not been pushed from six-faces-council main.', { status: 404 })
   const hashed = byHash || p.startsWith('board/stills/')
-  return new NextResponse(f.body, {
+  let body: BodyInit = f.body
+  let type = TYPES[p.split('.').pop()!.toLowerCase()]
+  if (!type) {
+    // No extension: only bytes that are a picture leave, since sha/ holds other stored objects too.
+    const bytes = Buffer.from(await new Response(f.body).arrayBuffer())
+    const sniffed = magicType(bytes)
+    if (!sniffed) return new NextResponse('Not a look picture.', { status: 404 })
+    body = bytes
+    type = sniffed
+  }
+  return new NextResponse(body, {
     headers: {
-      'Content-Type': TYPES[p.split('.').pop()!.toLowerCase()],
+      'Content-Type': type,
       // A board still is named by its content: cache it for good. A callsheet frame can be redrawn under its name.
       'Cache-Control': hashed ? 'public, max-age=31536000, immutable' : 'public, max-age=300, s-maxage=86400, stale-while-revalidate=604800',
     },

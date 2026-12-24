@@ -71,7 +71,10 @@ describe('one picture ID works for every lane', () => {
   it('answers a generic foundry-file picture by its ID, in any of the forms lanes already send', async () => {
     const id = 'foundry-file-bark'
     depositFile(id, PNG, 'forest-bark.png')
-    const image = [{ type: 'image', data: PNG.toString('base64'), mimeType: 'image/png' }]
+    const image = [
+      { type: 'image', data: PNG.toString('base64'), mimeType: 'image/png' },
+      { type: 'text', text: expect.stringContaining(`Picture receipt: sha256 ${sha(PNG)}, ${PNG.length} bytes, image/png.`) },
+    ]
     expect((await call('read_picture', { id })).result?.content).toEqual(image)
     // The exact call ChatGPT made: private-reference, the file ID as docId, the corrected hash.
     expect((await call('read_picture', { namespace: 'private-reference', docId: id, sha: sha(PNG) })).result?.content).toEqual(image)
