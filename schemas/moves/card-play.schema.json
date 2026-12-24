@@ -1,0 +1,4921 @@
+{
+  "$defs": {
+    "AddDesign": {
+      "additionalProperties": false,
+      "description": "A design truth as one sentence: a thing, what it does, and to what.",
+      "properties": {
+        "campaign": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ask": "Which campaign?",
+              "x-source": "campaigns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Campaign"
+        },
+        "does": {
+          "enum": [
+            "vouches-for",
+            "counts-as",
+            "opposes",
+            "rewards",
+            "records",
+            "opens",
+            "is-made-from",
+            "helps",
+            "teaches",
+            "needs",
+            "never-touches"
+          ],
+          "title": "Does",
+          "type": "string",
+          "x-ask": "What does it do?",
+          "x-choices": [
+            {
+              "label": "vouches for",
+              "note": "bmt-show-spirit",
+              "v": "vouches-for"
+            },
+            {
+              "label": "counts as",
+              "note": "hj-moves",
+              "v": "counts-as"
+            },
+            {
+              "label": "tries to defeat",
+              "note": "ds-strategies",
+              "v": "opposes"
+            },
+            {
+              "label": "rewards",
+              "note": "hj-moves",
+              "v": "rewards"
+            },
+            {
+              "label": "is kept on record, never punished, for",
+              "note": "hj-moves",
+              "v": "records"
+            },
+            {
+              "label": "opens",
+              "note": "bmt-show-spirit",
+              "v": "opens"
+            },
+            {
+              "label": "is made from",
+              "note": "bm-craft-look-1",
+              "v": "is-made-from"
+            },
+            {
+              "label": "gives an advantage to",
+              "note": "bm-craft-look-1",
+              "v": "helps"
+            },
+            {
+              "label": "teaches",
+              "note": "boat-grid-look-1",
+              "v": "teaches"
+            },
+            {
+              "label": "needs",
+              "note": null,
+              "v": "needs"
+            },
+            {
+              "label": "never touches",
+              "note": null,
+              "v": "never-touches"
+            }
+          ]
+        },
+        "lane": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude",
+                "freebuff",
+                "deepai",
+                "zo",
+                "calrunian",
+                "chatgpt",
+                "claude-team",
+                "gemini"
+              ],
+              "type": "string",
+              "x-ask": "Who does it?",
+              "x-choices": [
+                {
+                  "label": "Claude",
+                  "note": "ttv-cmvykjlie000fxpmg793m9w6r",
+                  "v": "claude"
+                },
+                {
+                  "label": "Freebuff",
+                  "note": null,
+                  "v": "freebuff"
+                },
+                {
+                  "label": "DeepAI",
+                  "note": null,
+                  "v": "deepai"
+                },
+                {
+                  "label": "Zo",
+                  "note": null,
+                  "v": "zo"
+                },
+                {
+                  "label": "Calrunian box",
+                  "note": "rs2-pod-uploads",
+                  "v": "calrunian"
+                },
+                {
+                  "label": "ChatGPT",
+                  "note": null,
+                  "v": "chatgpt"
+                },
+                {
+                  "label": "Claude Team",
+                  "note": null,
+                  "v": "claude-team"
+                },
+                {
+                  "label": "Gemini",
+                  "note": null,
+                  "v": "gemini"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lane"
+        },
+        "move": {
+          "const": "add-design",
+          "title": "Move",
+          "type": "string"
+        },
+        "object": {
+          "enum": [
+            "player",
+            "spirit",
+            "move",
+            "practice",
+            "progress",
+            "badge",
+            "gate",
+            "item",
+            "bar",
+            "quest",
+            "goal",
+            "card",
+            "face",
+            "place"
+          ],
+          "title": "Object",
+          "type": "string",
+          "x-ask": "To what?",
+          "x-choices": [
+            {
+              "label": "The player",
+              "note": "ds-strategies",
+              "v": "player"
+            },
+            {
+              "label": "A spirit",
+              "note": "bmt-show-spirit",
+              "v": "spirit"
+            },
+            {
+              "label": "A move",
+              "note": "hj-moves",
+              "v": "move"
+            },
+            {
+              "label": "Showing up to practice",
+              "note": "hj-moves",
+              "v": "practice"
+            },
+            {
+              "label": "Progress",
+              "note": "hj-moves",
+              "v": "progress"
+            },
+            {
+              "label": "A badge or proof",
+              "note": "bmt-show-spirit",
+              "v": "badge"
+            },
+            {
+              "label": "A gate to pass",
+              "note": "bmt-show-spirit",
+              "v": "gate"
+            },
+            {
+              "label": "A crafted item",
+              "note": "bm-craft-look-1",
+              "v": "item"
+            },
+            {
+              "label": "A BAR",
+              "note": "bm-craft-look-1",
+              "v": "bar"
+            },
+            {
+              "label": "A quest",
+              "note": "vg-321-villagers",
+              "v": "quest"
+            },
+            {
+              "label": "My goal",
+              "note": "lh-brass-look-1",
+              "v": "goal"
+            },
+            {
+              "label": "A card",
+              "note": "sp-unpack-look-3",
+              "v": "card"
+            },
+            {
+              "label": "One of the six faces",
+              "note": "boat-grid-look-1",
+              "v": "face"
+            },
+            {
+              "label": "A place",
+              "note": "wa-own-first-1",
+              "v": "place"
+            }
+          ]
+        },
+        "own_words": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Words"
+        },
+        "subject": {
+          "enum": [
+            "player",
+            "spirit",
+            "move",
+            "practice",
+            "progress",
+            "badge",
+            "gate",
+            "item",
+            "bar",
+            "quest",
+            "goal",
+            "card",
+            "face",
+            "place"
+          ],
+          "title": "Subject",
+          "type": "string",
+          "x-ask": "What is this truth about?",
+          "x-choices": [
+            {
+              "label": "The player",
+              "note": "ds-strategies",
+              "v": "player"
+            },
+            {
+              "label": "A spirit",
+              "note": "bmt-show-spirit",
+              "v": "spirit"
+            },
+            {
+              "label": "A move",
+              "note": "hj-moves",
+              "v": "move"
+            },
+            {
+              "label": "Showing up to practice",
+              "note": "hj-moves",
+              "v": "practice"
+            },
+            {
+              "label": "Progress",
+              "note": "hj-moves",
+              "v": "progress"
+            },
+            {
+              "label": "A badge or proof",
+              "note": "bmt-show-spirit",
+              "v": "badge"
+            },
+            {
+              "label": "A gate to pass",
+              "note": "bmt-show-spirit",
+              "v": "gate"
+            },
+            {
+              "label": "A crafted item",
+              "note": "bm-craft-look-1",
+              "v": "item"
+            },
+            {
+              "label": "A BAR",
+              "note": "bm-craft-look-1",
+              "v": "bar"
+            },
+            {
+              "label": "A quest",
+              "note": "vg-321-villagers",
+              "v": "quest"
+            },
+            {
+              "label": "My goal",
+              "note": "lh-brass-look-1",
+              "v": "goal"
+            },
+            {
+              "label": "A card",
+              "note": "sp-unpack-look-3",
+              "v": "card"
+            },
+            {
+              "label": "One of the six faces",
+              "note": "boat-grid-look-1",
+              "v": "face"
+            },
+            {
+              "label": "A place",
+              "note": "wa-own-first-1",
+              "v": "place"
+            }
+          ]
+        }
+      },
+      "required": [
+        "move",
+        "subject",
+        "does",
+        "object"
+      ],
+      "title": "AddDesign",
+      "type": "object",
+      "x-order": [
+        "subject",
+        "does",
+        "object"
+      ]
+    },
+    "Blocked": {
+      "additionalProperties": false,
+      "properties": {
+        "campaign": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ask": "Which campaign?",
+              "x-source": "campaigns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Campaign"
+        },
+        "lane": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude",
+                "freebuff",
+                "deepai",
+                "zo",
+                "calrunian",
+                "chatgpt",
+                "claude-team",
+                "gemini"
+              ],
+              "type": "string",
+              "x-ask": "Who does it?",
+              "x-choices": [
+                {
+                  "label": "Claude",
+                  "note": "ttv-cmvykjlie000fxpmg793m9w6r",
+                  "v": "claude"
+                },
+                {
+                  "label": "Freebuff",
+                  "note": null,
+                  "v": "freebuff"
+                },
+                {
+                  "label": "DeepAI",
+                  "note": null,
+                  "v": "deepai"
+                },
+                {
+                  "label": "Zo",
+                  "note": null,
+                  "v": "zo"
+                },
+                {
+                  "label": "Calrunian box",
+                  "note": "rs2-pod-uploads",
+                  "v": "calrunian"
+                },
+                {
+                  "label": "ChatGPT",
+                  "note": null,
+                  "v": "chatgpt"
+                },
+                {
+                  "label": "Claude Team",
+                  "note": null,
+                  "v": "claude-team"
+                },
+                {
+                  "label": "Gemini",
+                  "note": null,
+                  "v": "gemini"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lane"
+        },
+        "move": {
+          "const": "blocked",
+          "title": "Move",
+          "type": "string"
+        },
+        "own_words": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Words"
+        },
+        "stopped_by": {
+          "enum": [
+            "wrong-room",
+            "freezes",
+            "no-next-step",
+            "no-instructions",
+            "a-person",
+            "access",
+            "money"
+          ],
+          "title": "Stopped By",
+          "type": "string",
+          "x-ask": "What stopped you?",
+          "x-choices": [
+            {
+              "label": "The link put me in the wrong place",
+              "note": "between-dais-freeze-look-01",
+              "v": "wrong-room"
+            },
+            {
+              "label": "It froze",
+              "note": "between-round3-try-01",
+              "v": "freezes"
+            },
+            {
+              "label": "I do not know the next step",
+              "note": "virtual-launch-restart-01",
+              "v": "no-next-step"
+            },
+            {
+              "label": "The steps are missing",
+              "note": "morning-menu-key-02",
+              "v": "no-instructions"
+            },
+            {
+              "label": "I am waiting on someone",
+              "note": null,
+              "v": "a-person"
+            },
+            {
+              "label": "I have no key or access",
+              "note": null,
+              "v": "access"
+            },
+            {
+              "label": "It costs money I have not approved",
+              "note": null,
+              "v": "money"
+            }
+          ]
+        }
+      },
+      "required": [
+        "move",
+        "stopped_by"
+      ],
+      "title": "Blocked",
+      "type": "object",
+      "x-order": [
+        "stopped_by"
+      ]
+    },
+    "BuildTool": {
+      "additionalProperties": false,
+      "properties": {
+        "campaign": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ask": "Which campaign?",
+              "x-source": "campaigns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Campaign"
+        },
+        "does": {
+          "enum": [
+            "press",
+            "turn-into",
+            "connect",
+            "upload",
+            "check"
+          ],
+          "title": "Does",
+          "type": "string",
+          "x-ask": "What should the tool do?",
+          "x-choices": [
+            {
+              "label": "Give me a button in place of typing",
+              "note": "wp-note-readback",
+              "v": "press"
+            },
+            {
+              "label": "Turn one thing into another",
+              "note": "vg-321-villagers",
+              "v": "turn-into"
+            },
+            {
+              "label": "Connect another service",
+              "note": "qr-runner-bars-engine",
+              "v": "connect"
+            },
+            {
+              "label": "Let me send something in",
+              "note": "between-round3-try-01",
+              "v": "upload"
+            },
+            {
+              "label": "Catch this before it reaches me",
+              "note": null,
+              "v": "check"
+            }
+          ]
+        },
+        "lane": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude",
+                "freebuff",
+                "deepai",
+                "zo",
+                "calrunian",
+                "chatgpt",
+                "claude-team",
+                "gemini"
+              ],
+              "type": "string",
+              "x-ask": "Who does it?",
+              "x-choices": [
+                {
+                  "label": "Claude",
+                  "note": "ttv-cmvykjlie000fxpmg793m9w6r",
+                  "v": "claude"
+                },
+                {
+                  "label": "Freebuff",
+                  "note": null,
+                  "v": "freebuff"
+                },
+                {
+                  "label": "DeepAI",
+                  "note": null,
+                  "v": "deepai"
+                },
+                {
+                  "label": "Zo",
+                  "note": null,
+                  "v": "zo"
+                },
+                {
+                  "label": "Calrunian box",
+                  "note": "rs2-pod-uploads",
+                  "v": "calrunian"
+                },
+                {
+                  "label": "ChatGPT",
+                  "note": null,
+                  "v": "chatgpt"
+                },
+                {
+                  "label": "Claude Team",
+                  "note": null,
+                  "v": "claude-team"
+                },
+                {
+                  "label": "Gemini",
+                  "note": null,
+                  "v": "gemini"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lane"
+        },
+        "move": {
+          "const": "build-tool",
+          "title": "Move",
+          "type": "string"
+        },
+        "own_words": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Words"
+        },
+        "works_on": {
+          "enum": [
+            "cards",
+            "321s",
+            "quests",
+            "models",
+            "pictures",
+            "clips",
+            "figures",
+            "money"
+          ],
+          "title": "Works On",
+          "type": "string",
+          "x-ask": "What does it work on?",
+          "x-choices": [
+            {
+              "label": "Board cards",
+              "note": "wp-note-readback",
+              "v": "cards"
+            },
+            {
+              "label": "321s",
+              "note": "vg-321-villagers",
+              "v": "321s"
+            },
+            {
+              "label": "Quests",
+              "note": "vg-321-villagers",
+              "v": "quests"
+            },
+            {
+              "label": "AI models and credits",
+              "note": "qr-runner-bars-engine",
+              "v": "models"
+            },
+            {
+              "label": "Pictures and screenshots",
+              "note": "between-round3-try-01",
+              "v": "pictures"
+            },
+            {
+              "label": "Clips",
+              "note": "pod-clip-no-words",
+              "v": "clips"
+            },
+            {
+              "label": "Figures and animation",
+              "note": null,
+              "v": "figures"
+            },
+            {
+              "label": "Money",
+              "note": null,
+              "v": "money"
+            }
+          ]
+        }
+      },
+      "required": [
+        "move",
+        "does",
+        "works_on"
+      ],
+      "title": "BuildTool",
+      "type": "object",
+      "x-order": [
+        "does",
+        "works_on"
+      ]
+    },
+    "CantSee": {
+      "additionalProperties": false,
+      "properties": {
+        "campaign": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ask": "Which campaign?",
+              "x-source": "campaigns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Campaign"
+        },
+        "got": {
+          "enum": [
+            "nothing",
+            "wrong-page",
+            "cannot-read",
+            "no-preview",
+            "sign-in",
+            "error"
+          ],
+          "title": "Got",
+          "type": "string",
+          "x-ask": "What did you get instead?",
+          "x-choices": [
+            {
+              "label": "Nothing to look at",
+              "note": "mb-return-build-look-2",
+              "v": "nothing"
+            },
+            {
+              "label": "The link went somewhere else",
+              "note": "mph004-farm-sim-look-4",
+              "v": "wrong-page"
+            },
+            {
+              "label": "I cannot read it from here",
+              "note": "waker-brief-rlxug39g",
+              "v": "cannot-read"
+            },
+            {
+              "label": "No preview",
+              "note": "place-generator-01",
+              "v": "no-preview"
+            },
+            {
+              "label": "It asked me to sign in",
+              "note": null,
+              "v": "sign-in"
+            },
+            {
+              "label": "An error",
+              "note": null,
+              "v": "error"
+            }
+          ]
+        },
+        "lane": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude",
+                "freebuff",
+                "deepai",
+                "zo",
+                "calrunian",
+                "chatgpt",
+                "claude-team",
+                "gemini"
+              ],
+              "type": "string",
+              "x-ask": "Who does it?",
+              "x-choices": [
+                {
+                  "label": "Claude",
+                  "note": "ttv-cmvykjlie000fxpmg793m9w6r",
+                  "v": "claude"
+                },
+                {
+                  "label": "Freebuff",
+                  "note": null,
+                  "v": "freebuff"
+                },
+                {
+                  "label": "DeepAI",
+                  "note": null,
+                  "v": "deepai"
+                },
+                {
+                  "label": "Zo",
+                  "note": null,
+                  "v": "zo"
+                },
+                {
+                  "label": "Calrunian box",
+                  "note": "rs2-pod-uploads",
+                  "v": "calrunian"
+                },
+                {
+                  "label": "ChatGPT",
+                  "note": null,
+                  "v": "chatgpt"
+                },
+                {
+                  "label": "Claude Team",
+                  "note": null,
+                  "v": "claude-team"
+                },
+                {
+                  "label": "Gemini",
+                  "note": null,
+                  "v": "gemini"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lane"
+        },
+        "move": {
+          "const": "cant-see",
+          "title": "Move",
+          "type": "string"
+        },
+        "own_words": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Words"
+        }
+      },
+      "required": [
+        "move",
+        "got"
+      ],
+      "title": "CantSee",
+      "type": "object",
+      "x-order": [
+        "got"
+      ]
+    },
+    "CheckOurs": {
+      "additionalProperties": false,
+      "properties": {
+        "campaign": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ask": "Which campaign?",
+              "x-source": "campaigns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Campaign"
+        },
+        "lane": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude",
+                "freebuff",
+                "deepai",
+                "zo",
+                "calrunian",
+                "chatgpt",
+                "claude-team",
+                "gemini"
+              ],
+              "type": "string",
+              "x-ask": "Who does it?",
+              "x-choices": [
+                {
+                  "label": "Claude",
+                  "note": "ttv-cmvykjlie000fxpmg793m9w6r",
+                  "v": "claude"
+                },
+                {
+                  "label": "Freebuff",
+                  "note": null,
+                  "v": "freebuff"
+                },
+                {
+                  "label": "DeepAI",
+                  "note": null,
+                  "v": "deepai"
+                },
+                {
+                  "label": "Zo",
+                  "note": null,
+                  "v": "zo"
+                },
+                {
+                  "label": "Calrunian box",
+                  "note": "rs2-pod-uploads",
+                  "v": "calrunian"
+                },
+                {
+                  "label": "ChatGPT",
+                  "note": null,
+                  "v": "chatgpt"
+                },
+                {
+                  "label": "Claude Team",
+                  "note": null,
+                  "v": "claude-team"
+                },
+                {
+                  "label": "Gemini",
+                  "note": null,
+                  "v": "gemini"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lane"
+        },
+        "look_in": {
+          "enum": [
+            "other-threads",
+            "what-went-live",
+            "the-reference",
+            "the-library",
+            "the-code",
+            "my-rulings"
+          ],
+          "title": "Look In",
+          "type": "string",
+          "x-ask": "Where might we have it already?",
+          "x-choices": [
+            {
+              "label": "Another thread solved it",
+              "note": "anim-robe-look-4",
+              "v": "other-threads"
+            },
+            {
+              "label": "Something that already went live",
+              "note": "pod6-thumb-look-1",
+              "v": "what-went-live"
+            },
+            {
+              "label": "The reference this came from",
+              "note": "lsr-slice1-look-3",
+              "v": "the-reference"
+            },
+            {
+              "label": "My Library",
+              "note": "hpb-polarity-source",
+              "v": "the-library"
+            },
+            {
+              "label": "Our code",
+              "note": null,
+              "v": "the-code"
+            },
+            {
+              "label": "My earlier rulings",
+              "note": null,
+              "v": "my-rulings"
+            }
+          ]
+        },
+        "move": {
+          "const": "check-ours",
+          "title": "Move",
+          "type": "string"
+        },
+        "own_words": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Words"
+        },
+        "record": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ask": "Which record?",
+              "x-source": "records"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Record"
+        }
+      },
+      "required": [
+        "move",
+        "look_in"
+      ],
+      "title": "CheckOurs",
+      "type": "object",
+      "x-order": [
+        "look_in",
+        "record"
+      ]
+    },
+    "Compost": {
+      "additionalProperties": false,
+      "properties": {
+        "keep": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "idea",
+                  "research",
+                  "look",
+                  "nothing"
+                ],
+                "type": "string",
+                "x-ask": "What is worth keeping?",
+                "x-choices": [
+                  {
+                    "label": "The idea",
+                    "note": null,
+                    "v": "idea"
+                  },
+                  {
+                    "label": "The research",
+                    "note": null,
+                    "v": "research"
+                  },
+                  {
+                    "label": "The look",
+                    "note": null,
+                    "v": "look"
+                  },
+                  {
+                    "label": "Nothing",
+                    "note": null,
+                    "v": "nothing"
+                  }
+                ]
+              },
+              "minItems": 1,
+              "type": "array",
+              "x-ask": "What is worth keeping?"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Keep"
+        },
+        "move": {
+          "const": "compost",
+          "title": "Move",
+          "type": "string"
+        },
+        "own_words": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Words"
+        },
+        "stall": {
+          "enum": [
+            "missing_context",
+            "wrong_mechanic",
+            "lost_charge",
+            "superseded",
+            "too_big",
+            "blocked_outside"
+          ],
+          "title": "Stall",
+          "type": "string",
+          "x-ask": "Why did it stall?",
+          "x-choices": [
+            {
+              "label": "Missing context",
+              "note": null,
+              "v": "missing_context"
+            },
+            {
+              "label": "Wrong mechanic",
+              "note": null,
+              "v": "wrong_mechanic"
+            },
+            {
+              "label": "Lost charge",
+              "note": null,
+              "v": "lost_charge"
+            },
+            {
+              "label": "Superseded by another project",
+              "note": "boat-grid-grows-both-ways",
+              "v": "superseded"
+            },
+            {
+              "label": "Too big for one card",
+              "note": null,
+              "v": "too_big"
+            },
+            {
+              "label": "Blocked by something outside the work",
+              "note": null,
+              "v": "blocked_outside"
+            }
+          ]
+        }
+      },
+      "required": [
+        "move",
+        "stall"
+      ],
+      "title": "Compost",
+      "type": "object",
+      "x-order": [
+        "stall",
+        "keep"
+      ]
+    },
+    "Done": {
+      "additionalProperties": false,
+      "properties": {
+        "campaign": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ask": "Which campaign?",
+              "x-source": "campaigns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Campaign"
+        },
+        "happened": {
+          "enum": [
+            "published",
+            "sent",
+            "permission",
+            "someone-has-it",
+            "did-it",
+            "paid",
+            "fell-through"
+          ],
+          "title": "Happened",
+          "type": "string",
+          "x-ask": "What happened?",
+          "x-choices": [
+            {
+              "label": "It is submitted or published",
+              "note": "rs-paperback",
+              "v": "published"
+            },
+            {
+              "label": "It is sent and confirmed",
+              "note": "replies-owed-20261008-1",
+              "v": "sent"
+            },
+            {
+              "label": "Permission is granted",
+              "note": "pof-ike-regis-permissions",
+              "v": "permission"
+            },
+            {
+              "label": "Someone has agreed to do it",
+              "note": "work-dbt-clinician-01",
+              "v": "someone-has-it"
+            },
+            {
+              "label": "I did it",
+              "note": null,
+              "v": "did-it"
+            },
+            {
+              "label": "It is paid",
+              "note": null,
+              "v": "paid"
+            },
+            {
+              "label": "It fell through",
+              "note": null,
+              "v": "fell-through"
+            }
+          ]
+        },
+        "lane": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude",
+                "freebuff",
+                "deepai",
+                "zo",
+                "calrunian",
+                "chatgpt",
+                "claude-team",
+                "gemini"
+              ],
+              "type": "string",
+              "x-ask": "Who does it?",
+              "x-choices": [
+                {
+                  "label": "Claude",
+                  "note": "ttv-cmvykjlie000fxpmg793m9w6r",
+                  "v": "claude"
+                },
+                {
+                  "label": "Freebuff",
+                  "note": null,
+                  "v": "freebuff"
+                },
+                {
+                  "label": "DeepAI",
+                  "note": null,
+                  "v": "deepai"
+                },
+                {
+                  "label": "Zo",
+                  "note": null,
+                  "v": "zo"
+                },
+                {
+                  "label": "Calrunian box",
+                  "note": "rs2-pod-uploads",
+                  "v": "calrunian"
+                },
+                {
+                  "label": "ChatGPT",
+                  "note": null,
+                  "v": "chatgpt"
+                },
+                {
+                  "label": "Claude Team",
+                  "note": null,
+                  "v": "claude-team"
+                },
+                {
+                  "label": "Gemini",
+                  "note": null,
+                  "v": "gemini"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lane"
+        },
+        "move": {
+          "const": "done",
+          "title": "Move",
+          "type": "string"
+        },
+        "on": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string",
+              "x-ask": "On which day?"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "On"
+        },
+        "own_words": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Words"
+        },
+        "ways": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string",
+                "x-ask": "Which way?",
+                "x-source": "ways"
+              },
+              "minItems": 1,
+              "type": "array",
+              "x-ask": "Which way?"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ways"
+        }
+      },
+      "required": [
+        "move",
+        "happened"
+      ],
+      "title": "Done",
+      "type": "object",
+      "x-order": [
+        "happened",
+        "ways",
+        "on"
+      ]
+    },
+    "Explain": {
+      "additionalProperties": false,
+      "properties": {
+        "campaign": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ask": "Which campaign?",
+              "x-source": "campaigns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Campaign"
+        },
+        "how": {
+          "enum": [
+            "plain-words",
+            "as-a-move",
+            "more-context",
+            "an-example"
+          ],
+          "title": "How",
+          "type": "string",
+          "x-ask": "How should it be explained?",
+          "x-choices": [
+            {
+              "label": "In plain words",
+              "note": "pos-slice-rules",
+              "v": "plain-words"
+            },
+            {
+              "label": "As a move in the game",
+              "note": "io-sit-needs-flame",
+              "v": "as-a-move"
+            },
+            {
+              "label": "With the context I am missing",
+              "note": "va-hair-skills-take",
+              "v": "more-context"
+            },
+            {
+              "label": "With a worked example",
+              "note": "pm-hatch-play-02",
+              "v": "an-example"
+            }
+          ]
+        },
+        "lane": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude",
+                "freebuff",
+                "deepai",
+                "zo",
+                "calrunian",
+                "chatgpt",
+                "claude-team",
+                "gemini"
+              ],
+              "type": "string",
+              "x-ask": "Who does it?",
+              "x-choices": [
+                {
+                  "label": "Claude",
+                  "note": "ttv-cmvykjlie000fxpmg793m9w6r",
+                  "v": "claude"
+                },
+                {
+                  "label": "Freebuff",
+                  "note": null,
+                  "v": "freebuff"
+                },
+                {
+                  "label": "DeepAI",
+                  "note": null,
+                  "v": "deepai"
+                },
+                {
+                  "label": "Zo",
+                  "note": null,
+                  "v": "zo"
+                },
+                {
+                  "label": "Calrunian box",
+                  "note": "rs2-pod-uploads",
+                  "v": "calrunian"
+                },
+                {
+                  "label": "ChatGPT",
+                  "note": null,
+                  "v": "chatgpt"
+                },
+                {
+                  "label": "Claude Team",
+                  "note": null,
+                  "v": "claude-team"
+                },
+                {
+                  "label": "Gemini",
+                  "note": null,
+                  "v": "gemini"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lane"
+        },
+        "move": {
+          "const": "explain",
+          "title": "Move",
+          "type": "string"
+        },
+        "own_words": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Words"
+        },
+        "what": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "What",
+          "type": "string",
+          "x-ask": "Which part makes no sense?",
+          "x-source": "parts"
+        }
+      },
+      "required": [
+        "move",
+        "what",
+        "how"
+      ],
+      "title": "Explain",
+      "type": "object",
+      "x-order": [
+        "what",
+        "how"
+      ]
+    },
+    "Faces": {
+      "additionalProperties": false,
+      "properties": {
+        "bring": {
+          "enum": [
+            "recommendation",
+            "research",
+            "a-reading"
+          ],
+          "title": "Bring",
+          "type": "string",
+          "x-ask": "What should they bring back?",
+          "x-choices": [
+            {
+              "label": "A recommendation and why",
+              "note": "bld-look-scope",
+              "v": "recommendation"
+            },
+            {
+              "label": "Deeper research",
+              "note": "q-slice-typechart-inferred",
+              "v": "research"
+            },
+            {
+              "label": "Their reading of this card",
+              "note": "wp-cult-hands-look-1",
+              "v": "a-reading"
+            }
+          ]
+        },
+        "campaign": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ask": "Which campaign?",
+              "x-source": "campaigns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Campaign"
+        },
+        "faces": {
+          "items": {
+            "enum": [
+              "shaman",
+              "challenger",
+              "regent",
+              "architect",
+              "diplomat",
+              "sage"
+            ],
+            "type": "string",
+            "x-ask": "Who should weigh in?",
+            "x-choices": [
+              {
+                "label": "Shaman",
+                "note": "bld-look-scope",
+                "v": "shaman"
+              },
+              {
+                "label": "Challenger",
+                "note": "wp-cult-hands-look-1",
+                "v": "challenger"
+              },
+              {
+                "label": "Regent",
+                "note": "bld-look-scope",
+                "v": "regent"
+              },
+              {
+                "label": "Architect",
+                "note": "fo-vibeulons-slice-3",
+                "v": "architect"
+              },
+              {
+                "label": "Diplomat",
+                "note": "bld-look-scope",
+                "v": "diplomat"
+              },
+              {
+                "label": "Sage",
+                "note": "bld-look-scope",
+                "v": "sage"
+              }
+            ]
+          },
+          "minItems": 1,
+          "title": "Faces",
+          "type": "array",
+          "x-ask": "Who should weigh in?"
+        },
+        "lane": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude",
+                "freebuff",
+                "deepai",
+                "zo",
+                "calrunian",
+                "chatgpt",
+                "claude-team",
+                "gemini"
+              ],
+              "type": "string",
+              "x-ask": "Who does it?",
+              "x-choices": [
+                {
+                  "label": "Claude",
+                  "note": "ttv-cmvykjlie000fxpmg793m9w6r",
+                  "v": "claude"
+                },
+                {
+                  "label": "Freebuff",
+                  "note": null,
+                  "v": "freebuff"
+                },
+                {
+                  "label": "DeepAI",
+                  "note": null,
+                  "v": "deepai"
+                },
+                {
+                  "label": "Zo",
+                  "note": null,
+                  "v": "zo"
+                },
+                {
+                  "label": "Calrunian box",
+                  "note": "rs2-pod-uploads",
+                  "v": "calrunian"
+                },
+                {
+                  "label": "ChatGPT",
+                  "note": null,
+                  "v": "chatgpt"
+                },
+                {
+                  "label": "Claude Team",
+                  "note": null,
+                  "v": "claude-team"
+                },
+                {
+                  "label": "Gemini",
+                  "note": null,
+                  "v": "gemini"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lane"
+        },
+        "move": {
+          "const": "faces",
+          "title": "Move",
+          "type": "string"
+        },
+        "own_words": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Words"
+        }
+      },
+      "required": [
+        "move",
+        "faces",
+        "bring"
+      ],
+      "title": "Faces",
+      "type": "object",
+      "x-order": [
+        "faces",
+        "bring"
+      ]
+    },
+    "Fix": {
+      "additionalProperties": false,
+      "properties": {
+        "campaign": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ask": "Which campaign?",
+              "x-source": "campaigns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Campaign"
+        },
+        "defect": {
+          "enum": [
+            "passes-through",
+            "misshapen",
+            "reads-as-other",
+            "stiff",
+            "in-step",
+            "leads-nowhere",
+            "quality-drop",
+            "freezes",
+            "missing",
+            "wrong-size",
+            "wrong-colour"
+          ],
+          "title": "Defect",
+          "type": "string",
+          "x-ask": "What is wrong there?",
+          "x-choices": [
+            {
+              "label": "It passes through something",
+              "note": "tea-cult-look-2",
+              "v": "passes-through"
+            },
+            {
+              "label": "It is out of shape",
+              "note": "lsr-slice1-look-3",
+              "v": "misshapen"
+            },
+            {
+              "label": "It reads as the wrong thing",
+              "note": "fp-hearth-concept-look-1",
+              "v": "reads-as-other"
+            },
+            {
+              "label": "It moves like a machine",
+              "note": "efx-sect-people-look-3",
+              "v": "stiff"
+            },
+            {
+              "label": "Everything moves at the same time",
+              "note": "efx-sect-people-look-3",
+              "v": "in-step"
+            },
+            {
+              "label": "It leads nowhere",
+              "note": "cc-heaven-r22",
+              "v": "leads-nowhere"
+            },
+            {
+              "label": "It looks worse than before",
+              "note": "pod6-thumb-look-1",
+              "v": "quality-drop"
+            },
+            {
+              "label": "It freezes or stops",
+              "note": "between-round3-try-01",
+              "v": "freezes"
+            },
+            {
+              "label": "Something is missing",
+              "note": null,
+              "v": "missing"
+            },
+            {
+              "label": "It is the wrong size",
+              "note": null,
+              "v": "wrong-size"
+            },
+            {
+              "label": "It is the wrong colour",
+              "note": null,
+              "v": "wrong-colour"
+            }
+          ]
+        },
+        "lane": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude",
+                "freebuff",
+                "deepai",
+                "zo",
+                "calrunian",
+                "chatgpt",
+                "claude-team",
+                "gemini"
+              ],
+              "type": "string",
+              "x-ask": "Who does it?",
+              "x-choices": [
+                {
+                  "label": "Claude",
+                  "note": "ttv-cmvykjlie000fxpmg793m9w6r",
+                  "v": "claude"
+                },
+                {
+                  "label": "Freebuff",
+                  "note": null,
+                  "v": "freebuff"
+                },
+                {
+                  "label": "DeepAI",
+                  "note": null,
+                  "v": "deepai"
+                },
+                {
+                  "label": "Zo",
+                  "note": null,
+                  "v": "zo"
+                },
+                {
+                  "label": "Calrunian box",
+                  "note": "rs2-pod-uploads",
+                  "v": "calrunian"
+                },
+                {
+                  "label": "ChatGPT",
+                  "note": null,
+                  "v": "chatgpt"
+                },
+                {
+                  "label": "Claude Team",
+                  "note": null,
+                  "v": "claude-team"
+                },
+                {
+                  "label": "Gemini",
+                  "note": null,
+                  "v": "gemini"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lane"
+        },
+        "move": {
+          "const": "fix",
+          "title": "Move",
+          "type": "string"
+        },
+        "own_words": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Words"
+        },
+        "where": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Where",
+          "type": "string",
+          "x-ask": "Where is it wrong?",
+          "x-source": "parts"
+        }
+      },
+      "required": [
+        "move",
+        "where",
+        "defect"
+      ],
+      "title": "Fix",
+      "type": "object",
+      "x-order": [
+        "where",
+        "defect"
+      ]
+    },
+    "HandOff": {
+      "additionalProperties": false,
+      "properties": {
+        "bring": {
+          "enum": [
+            "a-prompt",
+            "the-finished-thing",
+            "uploaded",
+            "a-look"
+          ],
+          "title": "Bring",
+          "type": "string",
+          "x-ask": "What should they bring back?",
+          "x-choices": [
+            {
+              "label": "A prompt I can run myself",
+              "note": "book-shipping-2a",
+              "v": "a-prompt"
+            },
+            {
+              "label": "The finished thing",
+              "note": "ttv-cmvykjlie000fxpmg793m9w6r",
+              "v": "the-finished-thing"
+            },
+            {
+              "label": "It uploaded where it belongs",
+              "note": "rs2-pod-uploads",
+              "v": "uploaded"
+            },
+            {
+              "label": "A look for me to judge",
+              "note": null,
+              "v": "a-look"
+            }
+          ]
+        },
+        "campaign": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ask": "Which campaign?",
+              "x-source": "campaigns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Campaign"
+        },
+        "lane": {
+          "enum": [
+            "claude",
+            "freebuff",
+            "deepai",
+            "zo",
+            "calrunian",
+            "chatgpt",
+            "claude-team",
+            "gemini"
+          ],
+          "title": "Lane",
+          "type": "string",
+          "x-ask": "Who does it?",
+          "x-choices": [
+            {
+              "label": "Claude",
+              "note": "ttv-cmvykjlie000fxpmg793m9w6r",
+              "v": "claude"
+            },
+            {
+              "label": "Freebuff",
+              "note": null,
+              "v": "freebuff"
+            },
+            {
+              "label": "DeepAI",
+              "note": null,
+              "v": "deepai"
+            },
+            {
+              "label": "Zo",
+              "note": null,
+              "v": "zo"
+            },
+            {
+              "label": "Calrunian box",
+              "note": "rs2-pod-uploads",
+              "v": "calrunian"
+            },
+            {
+              "label": "ChatGPT",
+              "note": null,
+              "v": "chatgpt"
+            },
+            {
+              "label": "Claude Team",
+              "note": null,
+              "v": "claude-team"
+            },
+            {
+              "label": "Gemini",
+              "note": null,
+              "v": "gemini"
+            }
+          ]
+        },
+        "move": {
+          "const": "hand-off",
+          "title": "Move",
+          "type": "string"
+        },
+        "own_words": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Words"
+        }
+      },
+      "required": [
+        "lane",
+        "move",
+        "bring"
+      ],
+      "title": "HandOff",
+      "type": "object",
+      "x-order": [
+        "lane",
+        "bring"
+      ]
+    },
+    "MakeRule": {
+      "additionalProperties": false,
+      "description": "A rule as one sentence: always or never, the thing, and how far it reaches.",
+      "properties": {
+        "campaign": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ask": "Which campaign?",
+              "x-source": "campaigns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Campaign"
+        },
+        "force": {
+          "enum": [
+            "always",
+            "never",
+            "ask-first"
+          ],
+          "title": "Force",
+          "type": "string",
+          "x-ask": "Always or never?",
+          "x-choices": [
+            {
+              "label": "Always",
+              "note": "retro2-weekly-retro",
+              "v": "always"
+            },
+            {
+              "label": "Never",
+              "note": "pod-clip-no-words",
+              "v": "never"
+            },
+            {
+              "label": "Ask me first",
+              "note": null,
+              "v": "ask-first"
+            }
+          ]
+        },
+        "lane": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude",
+                "freebuff",
+                "deepai",
+                "zo",
+                "calrunian",
+                "chatgpt",
+                "claude-team",
+                "gemini"
+              ],
+              "type": "string",
+              "x-ask": "Who does it?",
+              "x-choices": [
+                {
+                  "label": "Claude",
+                  "note": "ttv-cmvykjlie000fxpmg793m9w6r",
+                  "v": "claude"
+                },
+                {
+                  "label": "Freebuff",
+                  "note": null,
+                  "v": "freebuff"
+                },
+                {
+                  "label": "DeepAI",
+                  "note": null,
+                  "v": "deepai"
+                },
+                {
+                  "label": "Zo",
+                  "note": null,
+                  "v": "zo"
+                },
+                {
+                  "label": "Calrunian box",
+                  "note": "rs2-pod-uploads",
+                  "v": "calrunian"
+                },
+                {
+                  "label": "ChatGPT",
+                  "note": null,
+                  "v": "chatgpt"
+                },
+                {
+                  "label": "Claude Team",
+                  "note": null,
+                  "v": "claude-team"
+                },
+                {
+                  "label": "Gemini",
+                  "note": null,
+                  "v": "gemini"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lane"
+        },
+        "move": {
+          "const": "make-rule",
+          "title": "Move",
+          "type": "string"
+        },
+        "own_words": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Words"
+        },
+        "reach": {
+          "enum": [
+            "this-kind",
+            "every-round",
+            "every-card"
+          ],
+          "title": "Reach",
+          "type": "string",
+          "x-ask": "How far does it reach?",
+          "x-choices": [
+            {
+              "label": "This kind of work",
+              "note": "pod-clip-no-words",
+              "v": "this-kind"
+            },
+            {
+              "label": "Every round",
+              "note": "retro2-weekly-retro",
+              "v": "every-round"
+            },
+            {
+              "label": "Every card",
+              "note": null,
+              "v": "every-card"
+            }
+          ]
+        },
+        "what": {
+          "enum": [
+            "words-on-screen",
+            "retro",
+            "compost-round",
+            "a-preview",
+            "right-link",
+            "copy-paste-steps",
+            "approved-assets",
+            "editorial-pass"
+          ],
+          "title": "What",
+          "type": "string",
+          "x-ask": "What does the rule cover?",
+          "x-choices": [
+            {
+              "label": "Words on the screen",
+              "note": "pod-clip-no-words",
+              "v": "words-on-screen"
+            },
+            {
+              "label": "A retro after the round",
+              "note": "retro2-weekly-retro",
+              "v": "retro"
+            },
+            {
+              "label": "A compost round for a dropped idea",
+              "note": "boat-grid-look-1",
+              "v": "compost-round"
+            },
+            {
+              "label": "Something to look at on the card",
+              "note": "ma-bodymap-look-02",
+              "v": "a-preview"
+            },
+            {
+              "label": "A link that lands on the thing itself",
+              "note": "mph004-farm-sim-look-4",
+              "v": "right-link"
+            },
+            {
+              "label": "Steps I can copy and paste",
+              "note": "morning-menu-key-02",
+              "v": "copy-paste-steps"
+            },
+            {
+              "label": "The approved asset",
+              "note": "cc-rs-heaven-walk-look-1",
+              "v": "approved-assets"
+            },
+            {
+              "label": "An editorial pass on the words",
+              "note": "sc-crops-build-look-1",
+              "v": "editorial-pass"
+            }
+          ]
+        }
+      },
+      "required": [
+        "move",
+        "force",
+        "what",
+        "reach"
+      ],
+      "title": "MakeRule",
+      "type": "object",
+      "x-order": [
+        "force",
+        "what",
+        "reach"
+      ]
+    },
+    "NotNow": {
+      "additionalProperties": false,
+      "properties": {
+        "back": {
+          "anyOf": [
+            {
+              "enum": [
+                "when-ready",
+                "seed-library",
+                "a-month",
+                "next-week"
+              ],
+              "type": "string",
+              "x-ask": "When should it come back?",
+              "x-choices": [
+                {
+                  "label": "When the work is ready for it",
+                  "note": "bi-lines-are-faces",
+                  "v": "when-ready"
+                },
+                {
+                  "label": "Keep it as a seed I can draw",
+                  "note": "ttv-fruit-is-his",
+                  "v": "seed-library"
+                },
+                {
+                  "label": "In a month",
+                  "note": "rs-seattle-venue",
+                  "v": "a-month"
+                },
+                {
+                  "label": "Next week",
+                  "note": null,
+                  "v": "next-week"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Back"
+        },
+        "move": {
+          "const": "not-now",
+          "title": "Move",
+          "type": "string"
+        },
+        "own_words": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Words"
+        }
+      },
+      "required": [
+        "move"
+      ],
+      "title": "NotNow",
+      "type": "object",
+      "x-order": [
+        "back"
+      ]
+    },
+    "OtherWays": {
+      "additionalProperties": false,
+      "properties": {
+        "campaign": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ask": "Which campaign?",
+              "x-source": "campaigns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Campaign"
+        },
+        "feel": {
+          "enum": [
+            "Triumph",
+            "Poignance",
+            "Wonder",
+            "Peace",
+            "Bliss"
+          ],
+          "title": "Feel",
+          "type": "string",
+          "x-ask": "What should the other ways feel like?",
+          "x-choices": [
+            {
+              "detail": "I can act",
+              "label": "Triumph",
+              "note": null,
+              "v": "Triumph"
+            },
+            {
+              "detail": "I can connect",
+              "label": "Poignance",
+              "note": null,
+              "v": "Poignance"
+            },
+            {
+              "detail": "I can explore",
+              "label": "Wonder",
+              "note": null,
+              "v": "Wonder"
+            },
+            {
+              "detail": "I can rest",
+              "label": "Peace",
+              "note": null,
+              "v": "Peace"
+            },
+            {
+              "detail": "I can participate",
+              "label": "Bliss",
+              "note": null,
+              "v": "Bliss"
+            }
+          ]
+        },
+        "lane": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude",
+                "freebuff",
+                "deepai",
+                "zo",
+                "calrunian",
+                "chatgpt",
+                "claude-team",
+                "gemini"
+              ],
+              "type": "string",
+              "x-ask": "Who does it?",
+              "x-choices": [
+                {
+                  "label": "Claude",
+                  "note": "ttv-cmvykjlie000fxpmg793m9w6r",
+                  "v": "claude"
+                },
+                {
+                  "label": "Freebuff",
+                  "note": null,
+                  "v": "freebuff"
+                },
+                {
+                  "label": "DeepAI",
+                  "note": null,
+                  "v": "deepai"
+                },
+                {
+                  "label": "Zo",
+                  "note": null,
+                  "v": "zo"
+                },
+                {
+                  "label": "Calrunian box",
+                  "note": "rs2-pod-uploads",
+                  "v": "calrunian"
+                },
+                {
+                  "label": "ChatGPT",
+                  "note": null,
+                  "v": "chatgpt"
+                },
+                {
+                  "label": "Claude Team",
+                  "note": null,
+                  "v": "claude-team"
+                },
+                {
+                  "label": "Gemini",
+                  "note": null,
+                  "v": "gemini"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lane"
+        },
+        "like": {
+          "anyOf": [
+            {
+              "enum": [
+                "cards",
+                "a-game",
+                "a-place"
+              ],
+              "type": "string",
+              "x-ask": "What should they play like?",
+              "x-choices": [
+                {
+                  "label": "Cards in the hand",
+                  "note": "sp-unpack-look-3",
+                  "v": "cards"
+                },
+                {
+                  "label": "A game, less like a dashboard",
+                  "note": "wp-feature-map-look-1",
+                  "v": "a-game"
+                },
+                {
+                  "label": "A place I am inside",
+                  "note": "lh-table-look-1",
+                  "v": "a-place"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Like"
+        },
+        "move": {
+          "const": "other-ways",
+          "title": "Move",
+          "type": "string"
+        },
+        "own_words": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Words"
+        }
+      },
+      "required": [
+        "move",
+        "feel"
+      ],
+      "title": "OtherWays",
+      "type": "object",
+      "x-order": [
+        "feel",
+        "like"
+      ]
+    },
+    "Person": {
+      "additionalProperties": false,
+      "properties": {
+        "about": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "About",
+          "type": "string",
+          "x-ask": "About which part?",
+          "x-source": "parts"
+        },
+        "campaign": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ask": "Which campaign?",
+              "x-source": "campaigns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Campaign"
+        },
+        "lane": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude",
+                "freebuff",
+                "deepai",
+                "zo",
+                "calrunian",
+                "chatgpt",
+                "claude-team",
+                "gemini"
+              ],
+              "type": "string",
+              "x-ask": "Who does it?",
+              "x-choices": [
+                {
+                  "label": "Claude",
+                  "note": "ttv-cmvykjlie000fxpmg793m9w6r",
+                  "v": "claude"
+                },
+                {
+                  "label": "Freebuff",
+                  "note": null,
+                  "v": "freebuff"
+                },
+                {
+                  "label": "DeepAI",
+                  "note": null,
+                  "v": "deepai"
+                },
+                {
+                  "label": "Zo",
+                  "note": null,
+                  "v": "zo"
+                },
+                {
+                  "label": "Calrunian box",
+                  "note": "rs2-pod-uploads",
+                  "v": "calrunian"
+                },
+                {
+                  "label": "ChatGPT",
+                  "note": null,
+                  "v": "chatgpt"
+                },
+                {
+                  "label": "Claude Team",
+                  "note": null,
+                  "v": "claude-team"
+                },
+                {
+                  "label": "Gemini",
+                  "note": null,
+                  "v": "gemini"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lane"
+        },
+        "move": {
+          "const": "person",
+          "title": "Move",
+          "type": "string"
+        },
+        "own_words": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Words"
+        },
+        "person": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ask": "Is it one of these people?",
+              "x-source": "people"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Person"
+        },
+        "role": {
+          "enum": [
+            "level-designer",
+            "clinician",
+            "player",
+            "artist",
+            "editor",
+            "community"
+          ],
+          "title": "Role",
+          "type": "string",
+          "x-ask": "Who should be asked?",
+          "x-choices": [
+            {
+              "label": "A level designer",
+              "note": "cc-heaven-r22",
+              "v": "level-designer"
+            },
+            {
+              "label": "A clinician",
+              "note": "work-dbt-clinician-01",
+              "v": "clinician"
+            },
+            {
+              "label": "Someone who plays it",
+              "note": null,
+              "v": "player"
+            },
+            {
+              "label": "An artist",
+              "note": null,
+              "v": "artist"
+            },
+            {
+              "label": "An editor",
+              "note": null,
+              "v": "editor"
+            },
+            {
+              "label": "Someone it affects",
+              "note": null,
+              "v": "community"
+            }
+          ]
+        }
+      },
+      "required": [
+        "move",
+        "role",
+        "about"
+      ],
+      "title": "Person",
+      "type": "object",
+      "x-order": [
+        "role",
+        "person",
+        "about"
+      ]
+    },
+    "Purpose": {
+      "additionalProperties": false,
+      "properties": {
+        "campaign": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ask": "Which campaign?",
+              "x-source": "campaigns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Campaign"
+        },
+        "lane": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude",
+                "freebuff",
+                "deepai",
+                "zo",
+                "calrunian",
+                "chatgpt",
+                "claude-team",
+                "gemini"
+              ],
+              "type": "string",
+              "x-ask": "Who does it?",
+              "x-choices": [
+                {
+                  "label": "Claude",
+                  "note": "ttv-cmvykjlie000fxpmg793m9w6r",
+                  "v": "claude"
+                },
+                {
+                  "label": "Freebuff",
+                  "note": null,
+                  "v": "freebuff"
+                },
+                {
+                  "label": "DeepAI",
+                  "note": null,
+                  "v": "deepai"
+                },
+                {
+                  "label": "Zo",
+                  "note": null,
+                  "v": "zo"
+                },
+                {
+                  "label": "Calrunian box",
+                  "note": "rs2-pod-uploads",
+                  "v": "calrunian"
+                },
+                {
+                  "label": "ChatGPT",
+                  "note": null,
+                  "v": "chatgpt"
+                },
+                {
+                  "label": "Claude Team",
+                  "note": null,
+                  "v": "claude-team"
+                },
+                {
+                  "label": "Gemini",
+                  "note": null,
+                  "v": "gemini"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lane"
+        },
+        "move": {
+          "const": "purpose",
+          "title": "Move",
+          "type": "string"
+        },
+        "own_words": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Words"
+        },
+        "unclear": {
+          "enum": [
+            "impact",
+            "my-goal",
+            "mechanics",
+            "who-for"
+          ],
+          "title": "Unclear",
+          "type": "string",
+          "x-ask": "What can you not tell from this?",
+          "x-choices": [
+            {
+              "label": "What the player's actions change",
+              "note": "pm-hatch-play-02",
+              "v": "impact"
+            },
+            {
+              "label": "How my goal fits in",
+              "note": "lh-brass-look-1",
+              "v": "my-goal"
+            },
+            {
+              "label": "How the game works",
+              "note": "pm-hatch-play-01",
+              "v": "mechanics"
+            },
+            {
+              "label": "Who it is for",
+              "note": null,
+              "v": "who-for"
+            }
+          ]
+        }
+      },
+      "required": [
+        "move",
+        "unclear"
+      ],
+      "title": "Purpose",
+      "type": "object",
+      "x-order": [
+        "unclear"
+      ]
+    },
+    "Research": {
+      "additionalProperties": false,
+      "properties": {
+        "about": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ask": "For which part?",
+              "x-source": "parts"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "About"
+        },
+        "campaign": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ask": "Which campaign?",
+              "x-source": "campaigns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Campaign"
+        },
+        "lane": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude",
+                "freebuff",
+                "deepai",
+                "zo",
+                "calrunian",
+                "chatgpt",
+                "claude-team",
+                "gemini"
+              ],
+              "type": "string",
+              "x-ask": "Who does it?",
+              "x-choices": [
+                {
+                  "label": "Claude",
+                  "note": "ttv-cmvykjlie000fxpmg793m9w6r",
+                  "v": "claude"
+                },
+                {
+                  "label": "Freebuff",
+                  "note": null,
+                  "v": "freebuff"
+                },
+                {
+                  "label": "DeepAI",
+                  "note": null,
+                  "v": "deepai"
+                },
+                {
+                  "label": "Zo",
+                  "note": null,
+                  "v": "zo"
+                },
+                {
+                  "label": "Calrunian box",
+                  "note": "rs2-pod-uploads",
+                  "v": "calrunian"
+                },
+                {
+                  "label": "ChatGPT",
+                  "note": null,
+                  "v": "chatgpt"
+                },
+                {
+                  "label": "Claude Team",
+                  "note": null,
+                  "v": "claude-team"
+                },
+                {
+                  "label": "Gemini",
+                  "note": null,
+                  "v": "gemini"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lane"
+        },
+        "look_at": {
+          "enum": [
+            "real-movement",
+            "other-games",
+            "the-craft",
+            "a-model-system",
+            "studies"
+          ],
+          "title": "Look At",
+          "type": "string",
+          "x-ask": "What should Claude look at?",
+          "x-choices": [
+            {
+              "label": "Real footage of someone doing it",
+              "note": "al-look-4",
+              "v": "real-movement"
+            },
+            {
+              "label": "How other games do it",
+              "note": "bm-craft-look-1",
+              "v": "other-games"
+            },
+            {
+              "label": "How the craft is done, and why ours failed",
+              "note": "wp-guandao-smooth-look-1",
+              "v": "the-craft"
+            },
+            {
+              "label": "A known system to model it on",
+              "note": "q-slice-typechart-inferred",
+              "v": "a-model-system"
+            },
+            {
+              "label": "What studies say",
+              "note": null,
+              "v": "studies"
+            }
+          ]
+        },
+        "move": {
+          "const": "research",
+          "title": "Move",
+          "type": "string"
+        },
+        "own_words": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Words"
+        }
+      },
+      "required": [
+        "move",
+        "look_at"
+      ],
+      "title": "Research",
+      "type": "object",
+      "x-order": [
+        "look_at",
+        "about"
+      ]
+    },
+    "SmallFirst": {
+      "additionalProperties": false,
+      "properties": {
+        "campaign": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ask": "Which campaign?",
+              "x-source": "campaigns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Campaign"
+        },
+        "lane": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude",
+                "freebuff",
+                "deepai",
+                "zo",
+                "calrunian",
+                "chatgpt",
+                "claude-team",
+                "gemini"
+              ],
+              "type": "string",
+              "x-ask": "Who does it?",
+              "x-choices": [
+                {
+                  "label": "Claude",
+                  "note": "ttv-cmvykjlie000fxpmg793m9w6r",
+                  "v": "claude"
+                },
+                {
+                  "label": "Freebuff",
+                  "note": null,
+                  "v": "freebuff"
+                },
+                {
+                  "label": "DeepAI",
+                  "note": null,
+                  "v": "deepai"
+                },
+                {
+                  "label": "Zo",
+                  "note": null,
+                  "v": "zo"
+                },
+                {
+                  "label": "Calrunian box",
+                  "note": "rs2-pod-uploads",
+                  "v": "calrunian"
+                },
+                {
+                  "label": "ChatGPT",
+                  "note": null,
+                  "v": "chatgpt"
+                },
+                {
+                  "label": "Claude Team",
+                  "note": null,
+                  "v": "claude-team"
+                },
+                {
+                  "label": "Gemini",
+                  "note": null,
+                  "v": "gemini"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lane"
+        },
+        "move": {
+          "const": "small-first",
+          "title": "Move",
+          "type": "string"
+        },
+        "own_words": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Words"
+        },
+        "piece": {
+          "enum": [
+            "one-place",
+            "one-battle",
+            "test-ground",
+            "one-move",
+            "one-card"
+          ],
+          "title": "Piece",
+          "type": "string",
+          "x-ask": "Which small piece?",
+          "x-choices": [
+            {
+              "label": "One place to walk in",
+              "note": "wa-own-first-1",
+              "v": "one-place"
+            },
+            {
+              "label": "One battle",
+              "note": "battle-road-opens-face-off",
+              "v": "one-battle"
+            },
+            {
+              "label": "A test ground for the characters",
+              "note": "vg-spirits-look-2",
+              "v": "test-ground"
+            },
+            {
+              "label": "One walk, run and jump",
+              "note": "ar-recipe-process-look-3",
+              "v": "one-move"
+            },
+            {
+              "label": "One card",
+              "note": null,
+              "v": "one-card"
+            }
+          ]
+        },
+        "view": {
+          "anyOf": [
+            {
+              "enum": [
+                "2.5d",
+                "snes",
+                "3d"
+              ],
+              "type": "string",
+              "x-ask": "Drawn how?",
+              "x-choices": [
+                {
+                  "label": "2.5D",
+                  "note": "wa-own-first-1",
+                  "v": "2.5d"
+                },
+                {
+                  "label": "Like a SNES game",
+                  "note": "battle-road-opens-face-off",
+                  "v": "snes"
+                },
+                {
+                  "label": "3D",
+                  "note": "battle-road-opens-face-off",
+                  "v": "3d"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "View"
+        }
+      },
+      "required": [
+        "move",
+        "piece"
+      ],
+      "title": "SmallFirst",
+      "type": "object",
+      "x-order": [
+        "piece",
+        "view"
+      ]
+    },
+    "Unpack": {
+      "additionalProperties": false,
+      "description": "Opens the six unpacking questions (unpacking.schema.json) at the one he picks.",
+      "properties": {
+        "campaign": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ask": "Which campaign?",
+              "x-source": "campaigns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Campaign"
+        },
+        "lane": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude",
+                "freebuff",
+                "deepai",
+                "zo",
+                "calrunian",
+                "chatgpt",
+                "claude-team",
+                "gemini"
+              ],
+              "type": "string",
+              "x-ask": "Who does it?",
+              "x-choices": [
+                {
+                  "label": "Claude",
+                  "note": "ttv-cmvykjlie000fxpmg793m9w6r",
+                  "v": "claude"
+                },
+                {
+                  "label": "Freebuff",
+                  "note": null,
+                  "v": "freebuff"
+                },
+                {
+                  "label": "DeepAI",
+                  "note": null,
+                  "v": "deepai"
+                },
+                {
+                  "label": "Zo",
+                  "note": null,
+                  "v": "zo"
+                },
+                {
+                  "label": "Calrunian box",
+                  "note": "rs2-pod-uploads",
+                  "v": "calrunian"
+                },
+                {
+                  "label": "ChatGPT",
+                  "note": null,
+                  "v": "chatgpt"
+                },
+                {
+                  "label": "Claude Team",
+                  "note": null,
+                  "v": "claude-team"
+                },
+                {
+                  "label": "Gemini",
+                  "note": null,
+                  "v": "gemini"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lane"
+        },
+        "move": {
+          "const": "unpack",
+          "title": "Move",
+          "type": "string"
+        },
+        "own_words": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Words"
+        },
+        "start": {
+          "enum": [
+            "q1",
+            "q2",
+            "q3",
+            "q4",
+            "q5",
+            "q6"
+          ],
+          "title": "Start",
+          "type": "string",
+          "x-ask": "Where should the questions start?",
+          "x-choices": [
+            {
+              "label": "What do I want to create?",
+              "note": "place-generator-02",
+              "v": "q1"
+            },
+            {
+              "label": "How will I feel when I get it?",
+              "note": null,
+              "v": "q2"
+            },
+            {
+              "label": "What is it like right now?",
+              "note": null,
+              "v": "q3"
+            },
+            {
+              "label": "How does it feel to live here?",
+              "note": null,
+              "v": "q4"
+            },
+            {
+              "label": "What would have to be true?",
+              "note": null,
+              "v": "q5"
+            },
+            {
+              "label": "What reservations do I have?",
+              "note": null,
+              "v": "q6"
+            }
+          ]
+        }
+      },
+      "required": [
+        "move",
+        "start"
+      ],
+      "title": "Unpack",
+      "type": "object",
+      "x-order": [
+        "start"
+      ]
+    },
+    "UseApproved": {
+      "additionalProperties": false,
+      "properties": {
+        "asset": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ask": "Is it one of these?",
+              "x-source": "assets"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Asset"
+        },
+        "campaign": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ask": "Which campaign?",
+              "x-source": "campaigns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Campaign"
+        },
+        "lane": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude",
+                "freebuff",
+                "deepai",
+                "zo",
+                "calrunian",
+                "chatgpt",
+                "claude-team",
+                "gemini"
+              ],
+              "type": "string",
+              "x-ask": "Who does it?",
+              "x-choices": [
+                {
+                  "label": "Claude",
+                  "note": "ttv-cmvykjlie000fxpmg793m9w6r",
+                  "v": "claude"
+                },
+                {
+                  "label": "Freebuff",
+                  "note": null,
+                  "v": "freebuff"
+                },
+                {
+                  "label": "DeepAI",
+                  "note": null,
+                  "v": "deepai"
+                },
+                {
+                  "label": "Zo",
+                  "note": null,
+                  "v": "zo"
+                },
+                {
+                  "label": "Calrunian box",
+                  "note": "rs2-pod-uploads",
+                  "v": "calrunian"
+                },
+                {
+                  "label": "ChatGPT",
+                  "note": null,
+                  "v": "chatgpt"
+                },
+                {
+                  "label": "Claude Team",
+                  "note": null,
+                  "v": "claude-team"
+                },
+                {
+                  "label": "Gemini",
+                  "note": null,
+                  "v": "gemini"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lane"
+        },
+        "move": {
+          "const": "use-approved",
+          "title": "Move",
+          "type": "string"
+        },
+        "own_words": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Words"
+        },
+        "what": {
+          "enum": [
+            "walk",
+            "run",
+            "body",
+            "card-style",
+            "place",
+            "words"
+          ],
+          "title": "What",
+          "type": "string",
+          "x-ask": "Which approved thing should it use?",
+          "x-choices": [
+            {
+              "label": "The approved walk",
+              "note": "cc-rs-heaven-walk-look-1",
+              "v": "walk"
+            },
+            {
+              "label": "The approved run",
+              "note": "robe-run-look-1",
+              "v": "run"
+            },
+            {
+              "label": "The approved figures",
+              "note": "wpn-strikes-dao-look-1",
+              "v": "body"
+            },
+            {
+              "label": "The approved card style",
+              "note": "sp-unpack-look-3",
+              "v": "card-style"
+            },
+            {
+              "label": "The approved place",
+              "note": null,
+              "v": "place"
+            },
+            {
+              "label": "The approved words",
+              "note": null,
+              "v": "words"
+            }
+          ]
+        }
+      },
+      "required": [
+        "move",
+        "what"
+      ],
+      "title": "UseApproved",
+      "type": "object",
+      "x-order": [
+        "what",
+        "asset"
+      ]
+    },
+    "WalkMe": {
+      "additionalProperties": false,
+      "properties": {
+        "campaign": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ask": "Which campaign?",
+              "x-source": "campaigns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Campaign"
+        },
+        "form": {
+          "enum": [
+            "copy-paste",
+            "links",
+            "together"
+          ],
+          "title": "Form",
+          "type": "string",
+          "x-ask": "What helps you most?",
+          "x-choices": [
+            {
+              "label": "Commands I can copy and paste",
+              "note": "morning-menu-key-02",
+              "v": "copy-paste"
+            },
+            {
+              "label": "A link for each step",
+              "note": "flirtcraft-own-database-06",
+              "v": "links"
+            },
+            {
+              "label": "Do it with me on my screen",
+              "note": "podcast-pipeline-03",
+              "v": "together"
+            }
+          ]
+        },
+        "lane": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude",
+                "freebuff",
+                "deepai",
+                "zo",
+                "calrunian",
+                "chatgpt",
+                "claude-team",
+                "gemini"
+              ],
+              "type": "string",
+              "x-ask": "Who does it?",
+              "x-choices": [
+                {
+                  "label": "Claude",
+                  "note": "ttv-cmvykjlie000fxpmg793m9w6r",
+                  "v": "claude"
+                },
+                {
+                  "label": "Freebuff",
+                  "note": null,
+                  "v": "freebuff"
+                },
+                {
+                  "label": "DeepAI",
+                  "note": null,
+                  "v": "deepai"
+                },
+                {
+                  "label": "Zo",
+                  "note": null,
+                  "v": "zo"
+                },
+                {
+                  "label": "Calrunian box",
+                  "note": "rs2-pod-uploads",
+                  "v": "calrunian"
+                },
+                {
+                  "label": "ChatGPT",
+                  "note": null,
+                  "v": "chatgpt"
+                },
+                {
+                  "label": "Claude Team",
+                  "note": null,
+                  "v": "claude-team"
+                },
+                {
+                  "label": "Gemini",
+                  "note": null,
+                  "v": "gemini"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lane"
+        },
+        "move": {
+          "const": "walk-me",
+          "title": "Move",
+          "type": "string"
+        },
+        "own_words": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Words"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "enum": [
+                "beginning",
+                "where-i-am"
+              ],
+              "type": "string",
+              "x-ask": "Where should it start?",
+              "x-choices": [
+                {
+                  "label": "From the very beginning",
+                  "note": null,
+                  "v": "beginning"
+                },
+                {
+                  "label": "From where I am stuck",
+                  "note": null,
+                  "v": "where-i-am"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Start"
+        }
+      },
+      "required": [
+        "move",
+        "form"
+      ],
+      "title": "WalkMe",
+      "type": "object",
+      "x-order": [
+        "form",
+        "start"
+      ]
+    },
+    "When": {
+      "additionalProperties": false,
+      "properties": {
+        "campaign": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ask": "Which campaign?",
+              "x-source": "campaigns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Campaign"
+        },
+        "lane": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude",
+                "freebuff",
+                "deepai",
+                "zo",
+                "calrunian",
+                "chatgpt",
+                "claude-team",
+                "gemini"
+              ],
+              "type": "string",
+              "x-ask": "Who does it?",
+              "x-choices": [
+                {
+                  "label": "Claude",
+                  "note": "ttv-cmvykjlie000fxpmg793m9w6r",
+                  "v": "claude"
+                },
+                {
+                  "label": "Freebuff",
+                  "note": null,
+                  "v": "freebuff"
+                },
+                {
+                  "label": "DeepAI",
+                  "note": null,
+                  "v": "deepai"
+                },
+                {
+                  "label": "Zo",
+                  "note": null,
+                  "v": "zo"
+                },
+                {
+                  "label": "Calrunian box",
+                  "note": "rs2-pod-uploads",
+                  "v": "calrunian"
+                },
+                {
+                  "label": "ChatGPT",
+                  "note": null,
+                  "v": "chatgpt"
+                },
+                {
+                  "label": "Claude Team",
+                  "note": null,
+                  "v": "claude-team"
+                },
+                {
+                  "label": "Gemini",
+                  "note": null,
+                  "v": "gemini"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lane"
+        },
+        "limit": {
+          "enum": [
+            "a-month",
+            "january",
+            "five-a-day",
+            "each-round",
+            "this-week",
+            "one-day"
+          ],
+          "title": "Limit",
+          "type": "string",
+          "x-ask": "What is the limit?",
+          "x-choices": [
+            {
+              "label": "A month from now",
+              "note": "rs-seattle-venue",
+              "v": "a-month"
+            },
+            {
+              "label": "By January",
+              "note": "gf-bars-merge",
+              "v": "january"
+            },
+            {
+              "label": "$5 a day",
+              "note": "sr-daily-cap-1",
+              "v": "five-a-day"
+            },
+            {
+              "label": "Every round",
+              "note": "retro2-weekly-retro",
+              "v": "each-round"
+            },
+            {
+              "label": "This week",
+              "note": null,
+              "v": "this-week"
+            },
+            {
+              "label": "By a day I pick",
+              "note": null,
+              "v": "one-day"
+            }
+          ]
+        },
+        "move": {
+          "const": "when",
+          "title": "Move",
+          "type": "string"
+        },
+        "on": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string",
+              "x-ask": "By which day?",
+              "x-when": {
+                "limit": "one-day"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "On"
+        },
+        "own_words": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Words"
+        }
+      },
+      "required": [
+        "move",
+        "limit"
+      ],
+      "title": "When",
+      "type": "object",
+      "x-order": [
+        "limit",
+        "on"
+      ]
+    },
+    "WhyFailed": {
+      "additionalProperties": false,
+      "properties": {
+        "campaign": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ask": "Which campaign?",
+              "x-source": "campaigns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Campaign"
+        },
+        "lane": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude",
+                "freebuff",
+                "deepai",
+                "zo",
+                "calrunian",
+                "chatgpt",
+                "claude-team",
+                "gemini"
+              ],
+              "type": "string",
+              "x-ask": "Who does it?",
+              "x-choices": [
+                {
+                  "label": "Claude",
+                  "note": "ttv-cmvykjlie000fxpmg793m9w6r",
+                  "v": "claude"
+                },
+                {
+                  "label": "Freebuff",
+                  "note": null,
+                  "v": "freebuff"
+                },
+                {
+                  "label": "DeepAI",
+                  "note": null,
+                  "v": "deepai"
+                },
+                {
+                  "label": "Zo",
+                  "note": null,
+                  "v": "zo"
+                },
+                {
+                  "label": "Calrunian box",
+                  "note": "rs2-pod-uploads",
+                  "v": "calrunian"
+                },
+                {
+                  "label": "ChatGPT",
+                  "note": null,
+                  "v": "chatgpt"
+                },
+                {
+                  "label": "Claude Team",
+                  "note": null,
+                  "v": "claude-team"
+                },
+                {
+                  "label": "Gemini",
+                  "note": null,
+                  "v": "gemini"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lane"
+        },
+        "miss": {
+          "enum": [
+            "nothing-to-see",
+            "keeps-failing",
+            "came-out-broken",
+            "missed-the-ask"
+          ],
+          "title": "Miss",
+          "type": "string",
+          "x-ask": "What went wrong?",
+          "x-choices": [
+            {
+              "label": "There was nothing to look at",
+              "note": "place-generator-01",
+              "v": "nothing-to-see"
+            },
+            {
+              "label": "The same thing keeps failing",
+              "note": "rjc-look-1",
+              "v": "keeps-failing"
+            },
+            {
+              "label": "It came out needing repair",
+              "note": "sect-village-look-2",
+              "v": "came-out-broken"
+            },
+            {
+              "label": "It was not what I asked for",
+              "note": null,
+              "v": "missed-the-ask"
+            }
+          ]
+        },
+        "move": {
+          "const": "why-failed",
+          "title": "Move",
+          "type": "string"
+        },
+        "own_words": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Words"
+        },
+        "then": {
+          "enum": [
+            "change-process",
+            "three-tries",
+            "list-repairs"
+          ],
+          "title": "Then",
+          "type": "string",
+          "x-ask": "What should come of it?",
+          "x-choices": [
+            {
+              "label": "Change the process so we learn",
+              "note": "place-generator-01",
+              "v": "change-process"
+            },
+            {
+              "label": "Three more tries, then a new approach",
+              "note": "rjc-look-1",
+              "v": "three-tries"
+            },
+            {
+              "label": "A list of what needs repair",
+              "note": "sect-village-look-2",
+              "v": "list-repairs"
+            }
+          ]
+        }
+      },
+      "required": [
+        "move",
+        "miss",
+        "then"
+      ],
+      "title": "WhyFailed",
+      "type": "object",
+      "x-order": [
+        "miss",
+        "then"
+      ]
+    },
+    "Words": {
+      "additionalProperties": false,
+      "properties": {
+        "campaign": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ask": "Which campaign?",
+              "x-source": "campaigns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Campaign"
+        },
+        "lane": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude",
+                "freebuff",
+                "deepai",
+                "zo",
+                "calrunian",
+                "chatgpt",
+                "claude-team",
+                "gemini"
+              ],
+              "type": "string",
+              "x-ask": "Who does it?",
+              "x-choices": [
+                {
+                  "label": "Claude",
+                  "note": "ttv-cmvykjlie000fxpmg793m9w6r",
+                  "v": "claude"
+                },
+                {
+                  "label": "Freebuff",
+                  "note": null,
+                  "v": "freebuff"
+                },
+                {
+                  "label": "DeepAI",
+                  "note": null,
+                  "v": "deepai"
+                },
+                {
+                  "label": "Zo",
+                  "note": null,
+                  "v": "zo"
+                },
+                {
+                  "label": "Calrunian box",
+                  "note": "rs2-pod-uploads",
+                  "v": "calrunian"
+                },
+                {
+                  "label": "ChatGPT",
+                  "note": null,
+                  "v": "chatgpt"
+                },
+                {
+                  "label": "Claude Team",
+                  "note": null,
+                  "v": "claude-team"
+                },
+                {
+                  "label": "Gemini",
+                  "note": null,
+                  "v": "gemini"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lane"
+        },
+        "line": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Line",
+          "type": "string",
+          "x-ask": "Which line?",
+          "x-source": "lines"
+        },
+        "move": {
+          "const": "words",
+          "title": "Move",
+          "type": "string"
+        },
+        "off": {
+          "enum": [
+            "says-nothing",
+            "dangling-and",
+            "machine-voice",
+            "off-grammar",
+            "jargon",
+            "too-long",
+            "not-true"
+          ],
+          "title": "Off",
+          "type": "string",
+          "x-ask": "What is off about it?",
+          "x-choices": [
+            {
+              "label": "It does not mean anything",
+              "note": "hdw-own-walk-look-1",
+              "v": "says-nothing"
+            },
+            {
+              "label": "A dangling \"and\"",
+              "note": "io-fragments-look-1",
+              "v": "dangling-and"
+            },
+            {
+              "label": "It reads like AI wrote it",
+              "note": "io-fragments-look-1",
+              "v": "machine-voice"
+            },
+            {
+              "label": "It strays from the grammar of the cards",
+              "note": "hdw-own-walk-look-1",
+              "v": "off-grammar"
+            },
+            {
+              "label": "It is mumbo jumbo",
+              "note": "pos-slice-rules",
+              "v": "jargon"
+            },
+            {
+              "label": "It is too long",
+              "note": null,
+              "v": "too-long"
+            },
+            {
+              "label": "It is not true",
+              "note": null,
+              "v": "not-true"
+            }
+          ]
+        },
+        "own_words": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Words"
+        }
+      },
+      "required": [
+        "move",
+        "line",
+        "off"
+      ],
+      "title": "Words",
+      "type": "object",
+      "x-order": [
+        "line",
+        "off"
+      ]
+    },
+    "WrongPlace": {
+      "additionalProperties": false,
+      "properties": {
+        "campaign": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ask": "Which campaign?",
+              "x-source": "campaigns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Campaign"
+        },
+        "lane": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude",
+                "freebuff",
+                "deepai",
+                "zo",
+                "calrunian",
+                "chatgpt",
+                "claude-team",
+                "gemini"
+              ],
+              "type": "string",
+              "x-ask": "Who does it?",
+              "x-choices": [
+                {
+                  "label": "Claude",
+                  "note": "ttv-cmvykjlie000fxpmg793m9w6r",
+                  "v": "claude"
+                },
+                {
+                  "label": "Freebuff",
+                  "note": null,
+                  "v": "freebuff"
+                },
+                {
+                  "label": "DeepAI",
+                  "note": null,
+                  "v": "deepai"
+                },
+                {
+                  "label": "Zo",
+                  "note": null,
+                  "v": "zo"
+                },
+                {
+                  "label": "Calrunian box",
+                  "note": "rs2-pod-uploads",
+                  "v": "calrunian"
+                },
+                {
+                  "label": "ChatGPT",
+                  "note": null,
+                  "v": "chatgpt"
+                },
+                {
+                  "label": "Claude Team",
+                  "note": null,
+                  "v": "claude-team"
+                },
+                {
+                  "label": "Gemini",
+                  "note": null,
+                  "v": "gemini"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lane"
+        },
+        "move": {
+          "const": "wrong-place",
+          "title": "Move",
+          "type": "string"
+        },
+        "own_words": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Words"
+        },
+        "pane": {
+          "enum": [
+            "eyes",
+            "open",
+            "morning",
+            "steps",
+            "outreach",
+            "projects",
+            "features"
+          ],
+          "title": "Pane",
+          "type": "string",
+          "x-ask": "Where should it be?",
+          "x-choices": [
+            {
+              "label": "Your eyes",
+              "note": "ma-bodymap-look-02",
+              "v": "eyes"
+            },
+            {
+              "label": "Open",
+              "note": null,
+              "v": "open"
+            },
+            {
+              "label": "Morning",
+              "note": null,
+              "v": "morning"
+            },
+            {
+              "label": "Your steps",
+              "note": null,
+              "v": "steps"
+            },
+            {
+              "label": "Outreach",
+              "note": null,
+              "v": "outreach"
+            },
+            {
+              "label": "Projects",
+              "note": null,
+              "v": "projects"
+            },
+            {
+              "label": "Features",
+              "note": null,
+              "v": "features"
+            }
+          ]
+        }
+      },
+      "required": [
+        "move",
+        "pane"
+      ],
+      "title": "WrongPlace",
+      "type": "object",
+      "x-order": [
+        "pane"
+      ]
+    },
+    "Yes": {
+      "additionalProperties": false,
+      "properties": {
+        "campaign": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ask": "Which campaign?",
+              "x-source": "campaigns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Campaign"
+        },
+        "lane": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude",
+                "freebuff",
+                "deepai",
+                "zo",
+                "calrunian",
+                "chatgpt",
+                "claude-team",
+                "gemini"
+              ],
+              "type": "string",
+              "x-ask": "Who does it?",
+              "x-choices": [
+                {
+                  "label": "Claude",
+                  "note": "ttv-cmvykjlie000fxpmg793m9w6r",
+                  "v": "claude"
+                },
+                {
+                  "label": "Freebuff",
+                  "note": null,
+                  "v": "freebuff"
+                },
+                {
+                  "label": "DeepAI",
+                  "note": null,
+                  "v": "deepai"
+                },
+                {
+                  "label": "Zo",
+                  "note": null,
+                  "v": "zo"
+                },
+                {
+                  "label": "Calrunian box",
+                  "note": "rs2-pod-uploads",
+                  "v": "calrunian"
+                },
+                {
+                  "label": "ChatGPT",
+                  "note": null,
+                  "v": "chatgpt"
+                },
+                {
+                  "label": "Claude Team",
+                  "note": null,
+                  "v": "claude-team"
+                },
+                {
+                  "label": "Gemini",
+                  "note": null,
+                  "v": "gemini"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lane"
+        },
+        "move": {
+          "const": "yes",
+          "title": "Move",
+          "type": "string"
+        },
+        "own_words": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Words"
+        },
+        "ways": {
+          "items": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string",
+            "x-ask": "Which way?",
+            "x-source": "ways"
+          },
+          "minItems": 1,
+          "title": "Ways",
+          "type": "array",
+          "x-ask": "Which way?"
+        }
+      },
+      "required": [
+        "move",
+        "ways"
+      ],
+      "title": "Yes",
+      "type": "object",
+      "x-order": [
+        "ways"
+      ]
+    },
+    "YesChange": {
+      "additionalProperties": false,
+      "properties": {
+        "campaign": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ask": "Which campaign?",
+              "x-source": "campaigns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Campaign"
+        },
+        "change": {
+          "enum": [
+            "easier-to-use",
+            "other-subject",
+            "no-collisions",
+            "more-play",
+            "more-alive",
+            "shorter",
+            "bigger",
+            "smaller",
+            "take-out"
+          ],
+          "title": "Change",
+          "type": "string",
+          "x-ask": "What is the change?",
+          "x-choices": [
+            {
+              "label": "Make it easier to use",
+              "note": "oag-dig-deeper",
+              "v": "easier-to-use"
+            },
+            {
+              "label": "Show something else in it",
+              "note": "ar-recipe-process-look-3",
+              "v": "other-subject"
+            },
+            {
+              "label": "Keep the look, fix the collisions",
+              "note": "practice-crouch-cloth-look-1",
+              "v": "no-collisions"
+            },
+            {
+              "label": "Make it more like a game",
+              "note": "wp-feature-map-look-1",
+              "v": "more-play"
+            },
+            {
+              "label": "Make it more alive",
+              "note": "efx-sect-people-look-3",
+              "v": "more-alive"
+            },
+            {
+              "label": "Make it shorter",
+              "note": null,
+              "v": "shorter"
+            },
+            {
+              "label": "Make it bigger",
+              "note": null,
+              "v": "bigger"
+            },
+            {
+              "label": "Make it smaller",
+              "note": null,
+              "v": "smaller"
+            },
+            {
+              "label": "Take it out",
+              "note": null,
+              "v": "take-out"
+            }
+          ]
+        },
+        "lane": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude",
+                "freebuff",
+                "deepai",
+                "zo",
+                "calrunian",
+                "chatgpt",
+                "claude-team",
+                "gemini"
+              ],
+              "type": "string",
+              "x-ask": "Who does it?",
+              "x-choices": [
+                {
+                  "label": "Claude",
+                  "note": "ttv-cmvykjlie000fxpmg793m9w6r",
+                  "v": "claude"
+                },
+                {
+                  "label": "Freebuff",
+                  "note": null,
+                  "v": "freebuff"
+                },
+                {
+                  "label": "DeepAI",
+                  "note": null,
+                  "v": "deepai"
+                },
+                {
+                  "label": "Zo",
+                  "note": null,
+                  "v": "zo"
+                },
+                {
+                  "label": "Calrunian box",
+                  "note": "rs2-pod-uploads",
+                  "v": "calrunian"
+                },
+                {
+                  "label": "ChatGPT",
+                  "note": null,
+                  "v": "chatgpt"
+                },
+                {
+                  "label": "Claude Team",
+                  "note": null,
+                  "v": "claude-team"
+                },
+                {
+                  "label": "Gemini",
+                  "note": null,
+                  "v": "gemini"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lane"
+        },
+        "move": {
+          "const": "yes-change",
+          "title": "Move",
+          "type": "string"
+        },
+        "own_words": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Words"
+        },
+        "ways": {
+          "items": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string",
+            "x-ask": "Which way?",
+            "x-source": "ways"
+          },
+          "minItems": 1,
+          "title": "Ways",
+          "type": "array",
+          "x-ask": "Which way?"
+        },
+        "where": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Where",
+          "type": "string",
+          "x-ask": "Which part changes?",
+          "x-source": "parts"
+        }
+      },
+      "required": [
+        "move",
+        "ways",
+        "where",
+        "change"
+      ],
+      "title": "YesChange",
+      "type": "object",
+      "x-order": [
+        "ways",
+        "where",
+        "change"
+      ]
+    }
+  },
+  "description": "What one press on a card saves as `play`.",
+  "discriminator": {
+    "mapping": {
+      "add-design": "#/$defs/AddDesign",
+      "blocked": "#/$defs/Blocked",
+      "build-tool": "#/$defs/BuildTool",
+      "cant-see": "#/$defs/CantSee",
+      "check-ours": "#/$defs/CheckOurs",
+      "compost": "#/$defs/Compost",
+      "done": "#/$defs/Done",
+      "explain": "#/$defs/Explain",
+      "faces": "#/$defs/Faces",
+      "fix": "#/$defs/Fix",
+      "hand-off": "#/$defs/HandOff",
+      "make-rule": "#/$defs/MakeRule",
+      "not-now": "#/$defs/NotNow",
+      "other-ways": "#/$defs/OtherWays",
+      "person": "#/$defs/Person",
+      "purpose": "#/$defs/Purpose",
+      "research": "#/$defs/Research",
+      "small-first": "#/$defs/SmallFirst",
+      "unpack": "#/$defs/Unpack",
+      "use-approved": "#/$defs/UseApproved",
+      "walk-me": "#/$defs/WalkMe",
+      "when": "#/$defs/When",
+      "why-failed": "#/$defs/WhyFailed",
+      "words": "#/$defs/Words",
+      "wrong-place": "#/$defs/WrongPlace",
+      "yes": "#/$defs/Yes",
+      "yes-change": "#/$defs/YesChange"
+    },
+    "propertyName": "move"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/Research"
+    },
+    {
+      "$ref": "#/$defs/CheckOurs"
+    },
+    {
+      "$ref": "#/$defs/Explain"
+    },
+    {
+      "$ref": "#/$defs/Purpose"
+    },
+    {
+      "$ref": "#/$defs/WhyFailed"
+    },
+    {
+      "$ref": "#/$defs/OtherWays"
+    },
+    {
+      "$ref": "#/$defs/Unpack"
+    },
+    {
+      "$ref": "#/$defs/Faces"
+    },
+    {
+      "$ref": "#/$defs/Person"
+    },
+    {
+      "$ref": "#/$defs/Fix"
+    },
+    {
+      "$ref": "#/$defs/CantSee"
+    },
+    {
+      "$ref": "#/$defs/UseApproved"
+    },
+    {
+      "$ref": "#/$defs/WrongPlace"
+    },
+    {
+      "$ref": "#/$defs/Words"
+    },
+    {
+      "$ref": "#/$defs/Blocked"
+    },
+    {
+      "$ref": "#/$defs/AddDesign"
+    },
+    {
+      "$ref": "#/$defs/BuildTool"
+    },
+    {
+      "$ref": "#/$defs/MakeRule"
+    },
+    {
+      "$ref": "#/$defs/WalkMe"
+    },
+    {
+      "$ref": "#/$defs/Yes"
+    },
+    {
+      "$ref": "#/$defs/YesChange"
+    },
+    {
+      "$ref": "#/$defs/Done"
+    },
+    {
+      "$ref": "#/$defs/SmallFirst"
+    },
+    {
+      "$ref": "#/$defs/HandOff"
+    },
+    {
+      "$ref": "#/$defs/When"
+    },
+    {
+      "$ref": "#/$defs/Compost"
+    },
+    {
+      "$ref": "#/$defs/NotNow"
+    }
+  ],
+  "title": "CardPlay"
+}
