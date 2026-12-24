@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server'
 import { POST as postHandler, GET as getHandler, DELETE as deleteHandler, OPTIONS as optionsHandler } from '@/lib/mcp/council-route-api'
+import { postWithPlayCard } from '@/lib/mcp/play-card-server'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -22,7 +23,7 @@ export const runtime = 'nodejs'
  * @agentDiscoverable false
  */
 export async function POST(req: NextRequest) {
-  return postHandler(req)
+  return postWithPlayCard(req, postHandler)
 }
 
 /**
