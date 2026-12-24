@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Ajian Motion · Selected motions</title>
+<style>/*STYLES*/</style>
+</head>
+<body>
+<svg aria-hidden="true" width="0" height="0" style="position:absolute">
+<defs>
+ <path id="petal" d="M23.3 20C5 10 18 -3 25 3Q36 10 23.3 20Z"/>
+ <symbol id="flower" viewBox="0 0 48 48">
+  <g fill="currentColor"><use href="#petal"/><use href="#petal" transform="rotate(72 24 24)"/><use href="#petal" transform="rotate(144 24 24)"/><use href="#petal" transform="rotate(216 24 24)"/><use href="#petal" transform="rotate(288 24 24)"/></g>
+  <circle cx="24" cy="24" r="4" fill="#e59257"/>
+ </symbol>
+ <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></symbol>
+ <symbol id="down" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
+ <symbol id="open" viewBox="0 0 24 24"><path d="M3 17V6a2 2 0 0 1 2-2h5l2 3h6a2 2 0 0 1 2 2v2M3 18l2-7h17l-2 8a1.5 1.5 0 0 1-1.5 1H5a2 2 0 0 1-2-2Z"/></symbol>
+ <symbol id="export" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4q0 1 1 1h14q1 0 1-1v-4"/></symbol>
+ <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
+ <symbol id="library" viewBox="0 0 24 24"><path d="M3 5h3m4 0h11M3 12h3m4 0h11M3 19h3m4 0h11"/></symbol>
+ <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></symbol>
+ <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></symbol>
+ <symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c0-7.7 15-7.7 15 0Z"/></symbol>
+ <symbol id="bones" viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2"/><circle cx="5" cy="10" r="1.5"/><circle cx="19" cy="10" r="1.5"/><path d="M6.5 10h11M12 7v7l-5 7m5-7 5 7"/></symbol>
+ <symbol id="hills" viewBox="0 0 24 24"><circle cx="17" cy="6" r="2.5"/><path d="M2 19 9 6l7 13Zm11-5 4-3 5 8h-6"/></symbol>
+ <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/></symbol>
+ <symbol id="shrink" viewBox="0 0 24 24"><path d="M8 4v5H3m18 0h-5V4M3 15h5v5m8 0v-5h5"/></symbol>
+ <symbol id="camera" viewBox="0 0 24 24"><rect x="2" y="7" width="14" height="11" rx="2"/><path d="m16 11 6-4v11l-6-4Z"/></symbol>
+ <symbol id="restart" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 1 7M3 4v6h6"/></symbol>
+ <symbol id="repeat" viewBox="0 0 24 24"><path d="m14 3 3 3-3 3M3 13v-3q0-4 4-4h10m-7 9-3 3 3 3m11-10v3q0 4-4 4H7"/></symbol>
+ <symbol id="prev" viewBox="0 0 24 24"><path d="M5 5v14m13-14L9 12l9 7Z" fill="currentColor"/></symbol>
+ <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></symbol>
+ <symbol id="clockFace" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></symbol>
+</defs></svg>
+<header class="bar">
+ <div class="brand"><svg aria-hidden="true"><use href="#flower"/></svg><span>Ajian Motion</span><small>6.3</small></div>
+ <div class="actions">
+  <label class="picker language"><svg><use href="#globe"/></svg><select aria-label="Language / 语言 / 言語" id="uiLanguage"><option value="en">English</option><option value="zh">简体中文</option><option value="ja">日本語</option></select><svg class="chevron"><use href="#down"/></svg></label>
+  <button id="import"><svg><use href="#open"/></svg><span data-text="Open motion">Open motion</span></button>
+  <button class="primary" id="save"><svg><use href="#export"/></svg><span data-text="Export JSON">Export JSON</span></button>
+ </div>
+</header>
+<main>
+ <aside>
+  <div class="libraryHead"><h2 id="libTitle" data-text="Motion library">Motion library</h2><span id="counter"></span></div>
+  <label class="filter"><svg><use href="#search"/></svg><input type="search" id="filter" autocomplete="off"><kbd>/</kbd></label>
+  <nav id="menu" data-aria="Motion library"></nav>
+  <div id="noResults" hidden data-text="No motions found"></div>
+  <button class="termsLink" id="licenseLink"><svg><use href="#shield"/></svg><span data-text="Character license"></span><svg class="chevron"><use href="#down"/></svg></button>
+ </aside>
+ <section id="workspace">
+  <article id="stage">
+   <canvas id="land" aria-hidden="true"></canvas>
+   <canvas id="floor" aria-hidden="true"></canvas>
+   <canvas id="gl" data-aria="Motion preview"></canvas>
+   <canvas id="cutting" hidden></canvas>
+   <div class="top">
+    <div class="clipInfo"><div class="eyebrow"><i id="clipId"></i><span id="kind"></span></div>
+     <h1 id="title">Ajian Motion</h1><div id="subtitle"></div>
+    </div>
+    <div class="tools">
+     <div class="segmented actorTabs">
+      <button id="rigView" aria-pressed="true"><svg><use href="#bones"/></svg><span data-text="Skeleton"></span></button>
+      <button id="load" aria-pressed="false"><svg><use href="#person"/></svg><span data-text="Ajian AC02"></span></button>
+     </div>
+     <button id="scenery" class="square" data-aria="Landscape" aria-pressed="true"><svg><use href="#hills"/></svg></button>
+     <button id="focus" class="square" data-aria="Focus mode" aria-pressed="false"><svg><use href="#expand"/></svg></button>
+    </div>
+   </div>
+   <div id="toast" hidden role="status"></div>
+   <div class="cameras segmented">
+    <svg><use href="#camera"/></svg>
+    <button data-camera="0" data-text="Front"></button><button data-camera="42" data-text="Angle"></button><button data-camera="90" data-text="Side"></button><button data-camera="180" data-text="Back"></button>
+    <button hidden id="detail"></button>
+    <button id="reset" data-aria="Reset"><svg><use href="#restart"/></svg></button>
+   </div>
+  </article>
+  <div class="player">
+   <div class="transport">
+    <button id="previous" data-aria="Previous frame"><svg><use href="#prev"/></svg></button>
+    <button id="play" class="primary" aria-label="Pause"></button>
+    <button id="next" data-aria="Next frame"><svg><use href="#prev"/></svg></button>
+   </div>
+   <div class="scrub"><input type="range" id="seek" min="0" max="10000" value="0" data-aria="Playback position"></div>
+   <span id="clock"><b id="elapsed">0.00</b> <i>/</i> <span id="length"></span></span>
+   <label class="picker rate"><select id="speed" data-aria="Speed"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value=".75">0.75×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option></select><svg class="chevron"><use href="#down"/></svg></label>
+   <button id="loop" data-aria="Loop" aria-pressed="true"><svg><use href="#repeat"/></svg></button>
+   <div class="modes segmented" data-aria="Input poses" hidden><button data-count="7">7</button><button data-count="13">13</button><button data-count="21" aria-pressed="true">21</button></div>
+  </div>
+  <footer><svg><use href="#info"/></svg><b id="caption"></b><span id="note"></span><span id="character"></span></footer>
+ </section>
+</main>
+<dialog id="license" aria-labelledby="licenseTitle">
+ <div class="intro">
+  <canvas id="banner" aria-hidden="true"></canvas>
+  <div class="row"><div class="brand"><svg aria-hidden="true"><use href="#flower"/></svg>Ajian Motion</div>
+   <label class="picker language"><svg><use href="#globe"/></svg><select aria-label="Language / 语言 / 言語" id="language"><option value="en">English</option><option value="zh">简体中文</option><option value="ja">日本語</option></select><svg class="chevron"><use href="#down"/></svg></label>
+  </div>
+  <h2 id="licenseTitle" data-text="Ajian Character License"></h2>
+ </div>
+ <div class="termsBody">
+  <div class="scope"><strong>MIT</strong><p data-text="Motion terms"></p></div>
+  <div class="scope"><strong>AC02</strong><p data-text="Character terms"></p></div>
+  <details id="fullTerms"><summary><span data-text="Read the full license"></span><small>1.0</small><svg class="chevron"><use href="#down"/></svg></summary>
+    <div id="terms" tabindex="0"></div>
+  </details>
+  <label id="acceptRow"><input type="checkbox" id="consent"><span id="agreement" data-text="I agree to the Ajian Character License 1.0."></span></label>
+  <div id="feedback" role="alert"></div>
+  <div class="row dialogBtns"><button id="cancel"></button><button id="browse" class="primary" disabled></button></div>
+  <p id="hint"></p>
+ </div>
+</dialog>
+<input type="file" id="actorFile" hidden accept=".ajian"><input type="file" id="motionFile" hidden accept=".json">
+<script>/*BUNDLE*/</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+interface:
+  display_name: "Ajian Motion"
+  short_description: "Create and preview humanoid motion on Ajian AC02"
+  default_prompt: "Use $ajian-motion to preview the coordinated run and seven wrist-led cuts on Ajian AC02."
+policy:
+  allow_implicit_invocation: true
