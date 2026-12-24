@@ -253,6 +253,7 @@ export default defineConfig({
       'src/lib/work/__tests__/chatgpt-lane.test.ts',
       'src/lib/work/__tests__/practice-gate.test.ts',
       'src/lib/work/__tests__/lane-sign-in.test.ts',
+      'src/lib/work/__tests__/merged-gate.test.ts',
       'src/lib/work/__tests__/concept-art.test.ts',
       'src/lib/work/__tests__/bounce.test.ts',
       'src/lib/work/__tests__/loop-rules.test.ts',
