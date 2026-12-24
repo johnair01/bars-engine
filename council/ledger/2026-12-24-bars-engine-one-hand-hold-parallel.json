@@ -1,0 +1,108 @@
+{
+ "id": "2026-12-24-bars-engine-one-hand-hold-parallel",
+ "date": "2026-12-24",
+ "project": "bars-engine",
+ "cause": "acceleration",
+ "question": "If it finds you can't speed up then it needs to do a 6 game master analysis for how to speed up by working in parallel or leveraging more agents on the work",
+ "convened_by": "Wendell, 2026-12-24, in chat (claude-code-cloud)",
+ "invoked_from": "chat, dao one-hand round, ticket cmy1xwu680qbq9o99yz28wpjc",
+ "source_doc": "council/passes/6FACE_PASS_one-hand-hold-parallel_2026-12-24.md",
+ "faces_present": [
+  "shaman",
+  "challenger",
+  "regent",
+  "architect",
+  "diplomat",
+  "sage"
+ ],
+ "casts": [
+  {
+   "agent": "shaman",
+   "method": "three coins",
+   "n": 24,
+   "name": "Turning",
+   "changing_lines": []
+  },
+  {
+   "agent": "challenger",
+   "method": "three coins",
+   "n": 42,
+   "name": "Windfall",
+   "changing_lines": [
+    5
+   ],
+   "becomes": 27
+  },
+  {
+   "agent": "regent",
+   "method": "three coins",
+   "n": 26,
+   "name": "Reserves",
+   "changing_lines": [
+    3
+   ],
+   "becomes": 41
+  },
+  {
+   "agent": "architect",
+   "method": "three coins",
+   "n": 2,
+   "name": "Bearing",
+   "changing_lines": [
+    1,
+    3
+   ],
+   "becomes": 36
+  },
+  {
+   "agent": "diplomat",
+   "method": "three coins",
+   "n": 61,
+   "name": "Incubation",
+   "changing_lines": [
+    1,
+    3,
+    4,
+    5
+   ],
+   "becomes": 50,
+   "note": "second call; the first call's output was cut off"
+  },
+  {
+   "agent": "sage",
+   "method": "three coins",
+   "n": 4,
+   "name": "Fog",
+   "changing_lines": [
+    3
+   ],
+   "becomes": 18,
+   "note": "second call; the first call's output was cut off"
+  }
+ ],
+ "casts_note": "Run without --json, so the coin tosses were not kept; hexagrams and changing lines are from the printed casts.",
+ "ontology": "not game design",
+ "daemons": [],
+ "subagent_tokens": 0,
+ "dissent": true,
+ "dissent_note": "Challenger holds width at two until the seat measure is qualified; Architect and Regent start three; Diplomat would use the image lane now.",
+ "positions": [
+  "Three strands run in parallel inside this session, each for one move, then report.",
+  "Strand A starts from the measuring script in pull request 1409.",
+  "The accelerate skill holds a six-face pass on parallel work when a run finds no speedup.",
+  "Thirteen bodies fan out only after one body passes."
+ ],
+ "questions": [],
+ "lessons_pending": [
+  {
+   "face": "sage",
+   "wendell": "If it finds you can't speed up then it needs to do a 6 game master analysis for how to speed up by working in parallel or leveraging more agents on the work",
+   "lesson": "An accelerate run that finds no speedup is not finished until the six have looked for parallel work.",
+   "date": "2026-12-24",
+   "source": "chat, claude-code-cloud"
+  }
+ ],
+ "not_run": [
+  "convene.py, positions.py and pass_check.py: they live in the council's home repo, which is not attached to this session"
+ ]
+}
