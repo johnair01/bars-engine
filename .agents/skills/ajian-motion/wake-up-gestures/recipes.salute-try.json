@@ -1,0 +1,5 @@
+[{"name": "Salute_try", "kind": "scene", "keys": 21, "fps": 20, "scene": {"label": "Salute", "seconds": 4, "events": [
+ {"kind": "arm", "side": "right", "at": 0.3, "duration": 3.2, "lift": 38, "spread": -10, "bend": 95, "twist": 52, "wrist": 0, "roll": 0},
+ {"kind": "arm", "side": "left", "at": 0.3, "duration": 3.2, "lift": 38, "spread": -10, "bend": 95, "twist": 52, "wrist": 0, "roll": 0},
+ {"kind": "bow", "at": 1.0, "duration": 1.8, "amount": 14},
+ {"kind": "nod", "at": 1.3, "duration": 1.0, "cycles": 1, "amount": 6}]}}]
