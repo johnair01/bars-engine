@@ -115,6 +115,10 @@ Before moving on, verify (on the local database, docs/LOCAL_FIRST_TESTING.md):
 
 - `scripts/local/check.sh --build` — `npm run check` (lint + type-check), vitest, and the full `npm run build`
 
+Before fixing a fault you found on `main`: `git fetch origin main`, run the failing check again on the fresh copy, and
+search open pull requests for the failing file names. A board search does not see work that has no ticket. On 2026-12-24
+a session fixed five tests another session had fixed twenty minutes earlier (BAR `cmy23kjc20qtj9o991m01l45h`).
+
 After modifying `prisma/schema.prisma`:
 
 - `npx prisma migrate dev --name describe_change` — create migration; then `migrate deploy`; then `npm run db:record-schema-hash`
