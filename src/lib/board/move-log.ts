@@ -69,10 +69,9 @@ export function buildMoveLog(input: MoveLogInput):
   const cites = (input.record?.cites ?? input.cites ?? []).filter(c => c.trim() && c !== 'frame:legacy').map(c => citeNode(c, ticket))
   const data: Record<string, unknown> = {
     kind: 'bar', path: `board/moves/${docId}.md`, title: `${LABEL[move]}: ticket ${ticket}`, body,
-    links: [{ to: `ticket:${ticket}`, kind: 'cites' }, ...cites.map(to => ({ to, kind: 'cites' })), ...(bar ? [{ to: `bar:${bar}`, kind: 'cites' }] : []),
-      ...(chargeBar ? [{ to: `bar:${chargeBar}`, kind: 'cites' }] : []),
-      ...(card ? [{ to: `move:${card}`, kind: 'cites' }] : []),
-      ...(input.receipts ?? []).map(id => ({ to: `record:${id}`, kind: 'cites' }))],
+    // One link per node: a move that cites its own ticket, or the BAR it made, would otherwise name it twice.
+    links: [...new Set([`ticket:${ticket}`, ...cites, ...(bar ? [`bar:${bar}`] : []), ...(chargeBar ? [`bar:${chargeBar}`] : []),
+      ...(card ? [`move:${card}`] : []), ...(input.receipts ?? []).map(id => `record:${id}`)])].map(to => ({ to, kind: 'cites' })),
     provenance: { source: 'log_move', agent, move, ticket, at: input.at, ...(carriedAgentPlayerId ? { agentPlayerId: carriedAgentPlayerId } : {}), ...(bar ? { bar } : {}), ...(chargeBar ? { chargeBar } : {}), ...(card ? { card } : {}), ...(pa ? { pendingAward: pa } : {}),
       ...(input.receipts?.length ? { rollReceipts: input.receipts } : {}),
       ...(input.record ? { rules: MOVE_RULES_VERSION, record: input.record } : {}) },
