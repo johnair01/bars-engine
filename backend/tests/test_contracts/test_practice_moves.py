@@ -12,7 +12,8 @@ INTEGRATE = {
                 "strands": [{"ref": "a", **STRAND}, {"ref": "b", **STRAND}], "receipt": OK},
     "open_up": {"relationship": "share one gate", "receipt": OK},
     "clean_up": {"preserved": ["both acceptances"], "receipt": OK},
-    "show_up": {"level": "composed", "contribution": "x", "next_action": "y", "receipt": OK},
+    "show_up": {"level": "composed", "contribution": "x", "order": ["a: unblocks b"], "goal": "g",
+                "next_action": "y", "receipt": OK},
 }
 ACCELERATE = {
     "wake_up": {"parent_milestone": "m", "ancestor_milestones": ["m0"], "constraint": "c",
@@ -44,6 +45,8 @@ def test_complete_runs_validate():
     (["clean_up"], None),
     (["open_up", "leave_separate_because"], "both cannot be true"),
     (["show_up", "receipt"], {"outcome": "success", "result": "trust me"}),
+    (["show_up", "order"], []),
+    (["show_up", "goal"], ""),
 ])
 def test_integrate_refuses(path, value):
     with pytest.raises(ValidationError):
