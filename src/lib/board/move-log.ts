@@ -69,7 +69,7 @@ export function buildMoveLog(input: MoveLogInput):
   const cites = (input.record?.cites ?? input.cites ?? []).filter(c => c.trim() && c !== 'frame:legacy').map(c => citeNode(c, ticket))
   const data: Record<string, unknown> = {
     kind: 'bar', path: `board/moves/${docId}.md`, title: `${LABEL[move]}: ticket ${ticket}`, body,
-    links: [{ to: `ticket:${ticket}`, kind: 'cites' }, ...cites.map(to => ({ to, kind: 'cites' })), ...(bar ? [{ to: `bar:${bar}`, kind: 'cites' }] : []),
+    links: [{ to: `ticket:${ticket}`, kind: 'cites' }, ...cites.filter(to => to !== `ticket:${ticket}`).map(to => ({ to, kind: 'cites' })), ...(bar ? [{ to: `bar:${bar}`, kind: 'cites' }] : []),
       ...(chargeBar ? [{ to: `bar:${chargeBar}`, kind: 'cites' }] : []),
       ...(card ? [{ to: `move:${card}`, kind: 'cites' }] : []),
       ...(input.receipts ?? []).map(id => ({ to: `record:${id}`, kind: 'cites' }))],
