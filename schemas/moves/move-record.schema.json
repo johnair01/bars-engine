@@ -276,9 +276,6 @@
                     ]
                   }
                 ],
-                "items": false,
-                "minItems": 3,
-                "maxItems": 3,
                 "description": "The face's three words in grammar order: source, mediator, destination."
               }
             },

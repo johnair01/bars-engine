@@ -228,6 +228,10 @@ the number of production builds. To ship about once a day, merges are batched:
    one-line ship note with the list. If production is broken, Vercel's Instant Rollback to the previous production
    deployment is the fix while the cause is found.
 
+A ticket is done only when its pull request merged. A thread that has queued one releases its ticket with hold and the
+reason `waiting on merge: <pull request>`; after step 4 the shipping session runs `close_ticket` on each ticket held
+that way for the pull requests it merged (Wendell, 2026-12-24; `src/lib/work/merged-gate.ts`).
+
 Urgent fixes (production is down, a payment or sign-in is broken) merge straight to `main` as before.
 
 Wendell ruled this on 2026-11-04 (board `lf-daily-ship`, answer A). It replaces threads merging their own pull

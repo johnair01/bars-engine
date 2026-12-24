@@ -1,3 +1,4 @@
+import { unmergedRefusal } from './merged-gate'
 import { linkBlockers, type HoldCause } from './waits-on'
 import type { Prisma } from '@prisma/client'
 import { CALRUNIAN_LANE, CHATGPT_LANE, isLane, LANES } from './lanes'
@@ -63,6 +64,8 @@ export async function closeTicket(db: Db, id: string, result: string, by: string
     const c = contractGatesEnforced() ? contractFinding(t, 'close', now) : null
     if (c?.wouldRefuse) return { ok: false as const, status: 412, error: `contract-gate: ${c.findings.join('; ')}` }
   }
+  const unmerged = await unmergedRefusal(result)
+  if (unmerged) return { ok: false as const, status: 409, error: unmerged }
   const pr = result.match(/https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/)
   const basis = { ...((t.basis ?? {}) as object), closed: { by, at: now.toISOString(), from: t.state },
     ...(pr ? { draft: { url: pr[0], label: `${pr[2]} #${pr[3]}` } } : {}) }
