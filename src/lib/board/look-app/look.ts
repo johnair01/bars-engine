@@ -72,10 +72,9 @@ export const LOOK_TOOLS = [
   {
     name: 'show_look',
     title: 'Show him a look',
-    description: 'Draw one look from the Council Board beside the chat as its card: the picture, the ask, and the '
-      + 'buttons for its kind (judge, decide, tell or do). When Wendell presses a seal, the card saves his answer to the store '
-      + 'itself. If he rules in chat instead and tells you to save it, call answer_look with his exact words. With no id it draws the newest open look. In a client that draws no apps, the '
-      + 'text names the look, its options and its picture link.',
+    description: 'Draw one look from the Council Board beside the chat as its card, with the buttons for its kind. '
+      + 'His press saves his answer. If he rules in chat instead and tells you to save it, call answer_look with his exact '
+      + 'words. With no id it draws the newest open look. A client that draws no apps gets the look as text.',
     inputSchema: { type: 'object', properties: { id: LOOK_ID } },
     annotations: { readOnlyHint: true },
     _meta: { ui: { resourceUri: LOOK_CARD_URI }, 'ui/resourceUri': LOOK_CARD_URI },
@@ -83,9 +82,9 @@ export const LOOK_TOOLS = [
   {
     name: 'decision_queue',
     title: 'The top open decisions',
-    description: 'List the top three open decisions (limit up to 10), ranked by what each unblocks, each with its ask, '
-      + 'options, what it unblocks and what happens if he does not answer. Then call show_look with each id to draw '
-      + 'its card in the chat. His press saves his answer as his ruling; never answer from your own judgment.',
+    description: 'List the top three open decisions (limit up to 10), ranked by what each unblocks, with the ask, the '
+      + 'options and what happens if he does not answer. Then call show_look with an id to draw its card. His press '
+      + 'saves his ruling; never answer from your own judgment.',
     inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 10 } } },
     annotations: { readOnlyHint: true },
   },
@@ -93,9 +92,8 @@ export const LOOK_TOOLS = [
     name: 'deal_deck',
     title: 'Deal him the deck',
     description: 'Deal the open decisions from the Council Board beside the chat as a hand of cards (up to 5, most '
-      + 'stakes first): each card shows its picture, the basic move it is worked in (Wake Up, Open Up, Clean Up, Grow '
-      + 'Up or Show Up), and opens to the buttons for its kind. When Wendell presses a seal, the card saves his answer itself; '
-      + 'never answer from your own judgment. In a client that draws no apps, the text lists the cards and their links.',
+      + 'stakes first): each names the basic move it is worked in and opens to the buttons for its kind. His press saves '
+      + 'his answer; never answer from your own judgment. A client that draws no apps gets the cards and links as text.',
     inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: DECK_MAX } } },
     annotations: { readOnlyHint: true },
     _meta: { ui: { resourceUri: LOOK_CARD_URI }, 'ui/resourceUri': LOOK_CARD_URI },
@@ -134,8 +132,8 @@ export const LOOK_TOOLS = [
     name: 'ask_look',
     title: 'Ask him a look in chat',
     description: 'Ask Wendell for his answer to one look through a form in the chat (elicitation), for a client that '
-      + 'takes it. His form answer is saved as his. In a client that draws apps, show_look is better: it shows the '
-      + 'picture. With no id it asks the newest open look.',
+      + 'takes it. His form answer is saved as his. Where apps draw, show_look is better: it shows the picture. '
+      + 'With no id it asks the newest open look.',
     inputSchema: { type: 'object', properties: { id: LOOK_ID } },
   },
 ]
