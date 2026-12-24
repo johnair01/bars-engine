@@ -32,7 +32,7 @@ jobs:
       # COUNCIL_MENU_TOKEN secret it only prints the count.
       - if: always()
         run: |
-          git show origin/${{ github.event.repository.default_branch }}:scripts/ship-queue.py > /tmp/ship-queue.py
+          git show origin/${{ github.event.repository.default_branch }}:scripts/ship-queue.py > /tmp/ship-queue.py || { echo "ship-queue.py is not on the default branch yet"; exit 0; }
           python3 /tmp/ship-queue.py --apply
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
