@@ -14,10 +14,11 @@
  * front set per kind of card. The first two of the three seals above are what the chat form (ask_look) still sends.
  */
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { isLane } from '@/lib/work/lanes'
+import { edgesOfRow } from '@/lib/board/edges'
 import {
-  BASIC_MOVES, EXITS, LANE_CHOICES, UNMATCHED, cardKindOf, cardMove, cleanCampaign, movesFor, type BasicMove, type CardKind, type CardMove,
+  BASIC_MOVES, EXITS, cardKindOf, cardMove, cleanCampaign, movesFor, type BasicMove, type CardKind, type CardMove,
 } from './card-moves'
+import { LANE_CHOICES, checkPlay, playLine, playable, type Choice, type Held } from './card-play'
 export { BASIC_MOVES, type BasicMove } from './card-moves'
 
 export const LOOK_CARD_URI = 'ui://council-board/look-card.html'
@@ -62,8 +63,6 @@ export interface LookView {
   recommended: string
   compost: string
   max: number
-  stalls: { v: string; label: string }[]
-  keep: { v: string; label: string }[]
   answered: Answered | null
   /** The basic move this decision is worked in (Wendell, 2026-12-19: "Every decision should itself route to one of the basic moves"). */
   basicMove: BasicMove
@@ -72,7 +71,8 @@ export interface LookView {
   front: CardMove[]
   more: CardMove[]
   exits: CardMove[]
-  lanes: { v: string; label: string }[]
+  /** The card's own lists, which a move's choices may come from (card-play.ts). */
+  held: Held
   /** The campaign the row names, which fills the campaign slot. '' when it names none. */
   campaign: string
   /** True when he pressed Not now: the card is parked, and can still be answered. */
@@ -129,7 +129,38 @@ export function routeMove(id: string, row: LookRow | null): BasicMove {
 export const deckName = (list: unknown) =>
   s(list).split(/[-_]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(' ')
 
-export function lookView(id: string, row: LookRow, answered: Answered | null): LookView {
+/** A list a row names, as strings or `{v, label}`. */
+const named = (v: unknown): Choice[] => (Array.isArray(v) ? v : []).map((x) => {
+  const o: Json = x && typeof x === 'object' ? x as Json : { v: x }
+  return { v: s(o.v), label: s(o.label) || s(o.v) }
+}).filter((c) => c.v)
+type Json = Record<string, unknown>
+
+/**
+ * What the card holds that a choice can point at: its answers, the parts and lines he can see on it, the records it
+ * links, and the people, assets and campaigns its row names. A row may name finer parts of its picture in `parts`.
+ */
+export function heldBy(id: string, row: LookRow, options: LookOption[], campaigns: string[] = []): Held {
+  const lines: Choice[] = [
+    ...(s(row.lookTitle) || s(row.title) ? [{ v: 'title', label: 'The title' }] : []),
+    { v: 'question', label: 'The question' },
+    ...(s(row.why) || s(row.why_you) ? [{ v: 'why', label: 'Why it needs me' }] : []),
+    ...options.map((o) => ({ v: `answer:${o.v}`, label: `The answer “${o.label}”` })),
+  ]
+  const records = edgesOfRow(id, row).map((e) => e.to).filter((n) => /^(record|row):/.test(n))
+    .map((n) => ({ v: n, label: deckName(n.slice(n.indexOf(':') + 1).replace(/_\d{4}-\d\d-\d\d$/, '')) }))
+  const joins = [...new Set([cleanCampaign(row.campaign), ...campaigns.map(cleanCampaign)].filter(Boolean))]
+  return {
+    ways: options.map(({ v, label }) => ({ v, label })),
+    parts: [...named(row.parts), ...(s(row.still) ? [{ v: 'picture', label: 'The picture' }] : []),
+      ...(s(row.href) ? [{ v: 'link', label: 'What the link opens' }] : []), ...lines, { v: 'whole', label: 'The whole card' }],
+    lines, records, assets: named(row.assets), people: named(row.people),
+    campaigns: joins.map((c) => ({ v: c, label: c })),
+  }
+}
+
+/** `campaigns` are the live ones a card may be sent to, beside the one its row names. */
+export function lookView(id: string, row: LookRow, answered: Answered | null, campaigns: string[] = []): LookView {
   const opts = (Array.isArray(row.options) ? row.options : []) as Opt[]
   const recV = s(row.recommended) || s(opts.find((o) => /recommended/i.test(s(o.label)))?.v) || s(opts[0]?.v)
   const compost = s(opts.find((o) => /compost/i.test(s(o.label)))?.v)
@@ -137,6 +168,10 @@ export function lookView(id: string, row: LookRow, answered: Answered | null): L
   const face = faces.find((f) => FACE_TRIM[f]) || 'sage'
   const max = Number(row.max)
   const cardKind = cardKindOf(row.cardKind, rowIsLook(id, row))
+  const options = opts.filter((o) => s(o.v)).map((o) => ({
+    v: s(o.v), label: plainLabel(o.label) || s(o.v), detail: s(o.c), recommended: s(o.v) === recV,
+  }))
+  const held = heldBy(id, row, options, campaigns)
   return {
     id,
     title: s(row.lookTitle) || s(row.title),
@@ -149,27 +184,26 @@ export function lookView(id: string, row: LookRow, answered: Answered | null): L
     faceName: FACE_NAME[face],
     trim: FACE_TRIM[face],
     deck: deckName(row.list) || 'Council Board',
-    options: opts.filter((o) => s(o.v)).map((o) => ({
-      v: s(o.v), label: plainLabel(o.label) || s(o.v), detail: s(o.c), recommended: s(o.v) === recV,
-    })),
+    options,
     recommended: recV,
     compost,
     max: Number.isInteger(max) && max > 1 ? max : 1,
-    stalls: STALLS.map(([v, label]) => ({ v, label })),
-    keep: KEEP.map(([v, label]) => ({ v, label })),
     answered: answered?.deferred && !answered.choice && !answered.steer ? null : answered,
     basicMove: routeMove(id, row),
     cardKind,
-    ...movesFor(cardKind),
+    ...movesFor(cardKind, (m) => playable(m, held)),
     exits: [...EXITS],
-    lanes: LANE_CHOICES,
+    held,
     campaign: cleanCampaign(row.campaign),
     parked: !!answered?.deferred && !answered.choice && !answered.steer,
   }
 }
 
-/** What a seal press sends. `choice` is an option's v; `keep` holds KEEP values. */
-export interface MoveInput { move?: unknown; choice?: unknown; choices?: unknown; note?: unknown; stall?: unknown; keep?: unknown; lane?: unknown; campaign?: unknown }
+/**
+ * What answers a look. A press on the card sends `play`, the typed choices of one move (card-play.ts). The other fields
+ * are the board's older three moves, which the chat form (ask_look) and a ruling he gives in chat still send.
+ */
+export interface MoveInput { move?: unknown; choice?: unknown; choices?: unknown; note?: unknown; stall?: unknown; keep?: unknown; play?: unknown }
 
 /**
  * The `questions/<id>` document one move saves, or the sentence that refuses it. The shapes match the board's
@@ -179,8 +213,8 @@ export interface MoveInput { move?: unknown; choice?: unknown; choices?: unknown
 export function answerBody(view: LookView, input: MoveInput, via: string, now = new Date()):
   { body: Record<string, unknown> } | { error: string } {
   const move = s(input.move) as Move
-  if (move !== 'compost' && (cardMove(move) || (move as string) === UNMATCHED)) return moveBody(view, move, input, via, now)
-  if (!MOVES.includes(move)) return { error: 'move is one from the card move list, or claude_takes_it, steer or compost' }
+  if (input.play !== undefined) return playBody(view, input.play, via, now)
+  if (!MOVES.includes(move)) return { error: 'Send a card move as `play`, or move as claude_takes_it, steer or compost' }
   const note = s(input.note).slice(0, 2000)
   const known = new Set(view.options.map((o) => o.v))
   const labelOf = (v: string) => view.options.find((o) => o.v === v)?.label ?? v
@@ -208,25 +242,26 @@ export function answerBody(view: LookView, input: MoveInput, via: string, now = 
   return { body: { choice: view.compost, steer, cardMove: 'compost', ...(note ? { note } : {}), ...base } }
 }
 
-/** The document a button from the move list saves. MOVES_PANEL_JS `body` writes the same one for the phone page. */
-function moveBody(view: LookView, id: string, input: MoveInput, via: string, now: Date): { body: Record<string, unknown> } | { error: string } {
-  const move = cardMove(id)
-  const note = s(input.note).slice(0, 2000)
-  const lane = s(input.lane)
-  if (lane && !isLane(lane)) return { error: `${lane} is not a lane` }
-  if ((!move || move.needsNote) && !note) return { error: `${move?.label ?? 'A note'} needs a few words from him` }
-  const campaign = cleanCampaign(input.campaign)
-  const base = { savedAt: now.toISOString(), via }
-  const kept = { cardMove: id, ...(note ? { note } : {}) }
-  if (id === 'not-now') return { body: { choice: '', steer: '', ...kept, deferred: true, ...base } }
-  const many = Array.isArray(input.choices) ? input.choices.map(s).filter(Boolean).slice(0, view.max) : []
-  const choice = move?.takesWay ? s(input.choice) || many[0] || '' : ''
-  for (const c of move?.takesWay ? [choice, ...many].filter(Boolean) : [])
-    if (!view.options.some((o) => o.v === c)) return { error: `${c} is not one of this look's options` }
-  if (move?.takesWay && view.options.length && !choice) return { error: `${move.label} needs one of the card's answers picked` }
-  const steer = !move ? note : note ? `${move.label}: ${note}` : move.takesWay && choice ? '' : `${move.label}.`
-  return { body: { choice, steer, ...kept, ...(move?.takesWay && many.length ? { choices: many } : {}),
-    ...(lane ? { lane } : {}), ...(campaign ? { campaign } : {}), ...base } }
+/** The document a press on the card saves, or the sentence that refuses it. Every page saves through here. */
+function playBody(view: LookView, raw: unknown, via: string, now: Date): { body: Record<string, unknown> } | { error: string } {
+  const got = checkPlay(raw, view.held, view.max)
+  if ('error' in got) return got
+  const { play } = got
+  const said = playLine(play, view.held)
+  const words = s(play.own_words)
+  const base = { cardMove: play.move, play, ...(said ? { said } : {}), ...(words ? { note: words } : {}), savedAt: now.toISOString(), via }
+  if (play.move === 'not-now') return { body: { choice: '', steer: '', deferred: true, ...base } }
+  if (play.move === 'compost') {
+    const keep = (play.keep as string[] | undefined ?? []).map((k) => KEEP.find(([v]) => v === k)![1])
+    const steer = `Compost. Stalled: ${STALLS.find(([v]) => v === play.stall)![1]}.` + (keep.length ? ` Keep: ${keep.join(', ').toLowerCase()}.` : '')
+      + (words ? ` Note: ${words}` : '')
+    return { body: { choice: view.compost, steer, ...base } }
+  }
+  const ways = (play.ways as string[] | undefined) ?? []
+  const label = cardMove(play.move)!.label
+  const steer = [said ? `${label}: ${said}.` : ways.length ? '' : `${label}.`, words && `In his own words: ${words}`].filter(Boolean).join(' ')
+  return { body: { choice: ways[0] ?? '', steer, ...(view.max > 1 && ways.length ? { choices: ways } : {}),
+    ...(play.lane ? { lane: play.lane } : {}), ...(play.campaign ? { campaign: play.campaign } : {}), ...base } }
 }
 
 /** The line a tool answers once a move saved, in plain words. */
@@ -235,12 +270,12 @@ export function savedLine(view: LookView, body: Record<string, unknown>): string
   const label = view.options.find((o) => o.v === choice)?.label ?? ''
   const steer = s(body.steer)
   if (steer.startsWith('Compost.')) return `Wendell composted ${view.id}. ${steer}`
-  if (body.deferred === true) return `Wendell parked ${view.id} for now${s(body.note) ? `: "${s(body.note)}"` : ''}. It stays on the board.`
-  const lane = view.lanes.find((l) => l.v === body.lane)?.label
+  if (body.deferred === true) return `Wendell parked ${view.id} for now${s(body.said) ? `: ${s(body.said)}` : ''}${s(body.note) ? `, saying: "${s(body.note)}"` : ''}. It stays on the board.`
+  const lane = LANE_CHOICES.find((l) => l.v === body.lane)?.label
   const sentTo = [lane && `to ${lane}`, s(body.campaign) && `in the campaign ${s(body.campaign)}`].filter(Boolean).join(', ')
   const pressed = cardMove(body.cardMove)
   if (pressed) return `Wendell pressed "${pressed.label}" on ${view.id}${label ? `, answering: ${label}` : ''}`
-    + `${s(body.note) ? `, with the note: "${s(body.note)}"` : ''}${sentTo ? `, sent ${sentTo}` : ''}.`
+    + `${s(body.said) ? `, choosing: ${s(body.said)}` : ''}${s(body.note) ? `, and in his own words: "${s(body.note)}"` : ''}${sentTo ? `, sent ${sentTo}` : ''}.`
   return `Wendell answered: ${label || 'Steer only'}${steer ? `, with the note: "${steer}"` : ''}.`
 }
 

@@ -160,14 +160,19 @@ describe('the look card (MCP Apps)', () => {
   })
 
   it('a press on the card saves as the board does, then makes the ticket and wakes the pickup', async () => {
-    const r = await answer({ press: await sealOf() })
+    const press = await sealOf()
+    // A press with an open note, or with choices that do not validate, saves nothing.
+    for (const bad of [{ move: 'steer', note: 'nicer' }, { play: { move: 'other-ways', own_words: 'nicer' } }])
+      expect((await tool('answer_look', { id: 'cd-dojo-doors-look-1', press, ...bad })).isError).toBe(true)
+    expect(saves.rows).toHaveLength(0)
+    const r = await tool('answer_look', { id: 'cd-dojo-doors-look-1', press, play: { move: 'yes', ways: ['A'] } })
     expect(r.isError).toBe(false)
     expect(saves.rows).toHaveLength(1)
     expect(saves.rows[0]).toMatchObject({ board: 'council', collection: 'questions', docId: 'cd-dojo-doors-look-1' })
     expect(saves.rows[0].data).toMatchObject({ choice: 'A', steer: '', via: 'claude-look-card' })
     expect(ticket).toHaveBeenCalledOnce()
     expect(wake).toHaveBeenCalledWith('answer to cd-dojo-doors-look-1')
-    expect(r.structuredContent.line).toBe('Wendell answered: Yes, the doors work.')
+    expect(r.structuredContent.line).toBe('Wendell pressed "Yes, ship it" on cd-dojo-doors-look-1, answering: Yes, the doors work.')
   })
 
   it('a chat ruling under his sign-in saves his quoted words and who carried them', async () => {

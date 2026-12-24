@@ -16,6 +16,7 @@ import { lastPull, latestDoc, latestDocs, settledSeq, unrecordedSaves } from '@/
 import { writeBoardSeal } from '@/lib/tap-the-vein/board-seal'
 import { setAsideFromBoard } from '@/lib/tap-the-vein/board-set-aside'
 import { afterBoardSave, checkChatAnswer } from '@/lib/board/chat-answer'
+import { playedAnswer } from '@/lib/board/look-app/look'
 import { replyToChatAfter } from '@/lib/board/support/respond'
 import { PAGE_PATHS, pushedSha } from '@/lib/board/content-store'
 import { carriesLink, leanDoc, leanDocs, originOf, restorePictures } from '@/lib/board/pictures'
@@ -54,6 +55,10 @@ export async function POST(req: NextRequest) {
   if (raw.length > MAX_SAVE_BYTES) return NextResponse.json({ error: 'Save too large' }, { status: 413 })
   let body: unknown
   try { body = JSON.parse(raw) } catch { return NextResponse.json({ error: 'Not JSON' }, { status: 400 }) }
+  // A press on a card carries typed choices. They are checked against the card, and the server writes the answer.
+  const played = await playedAnswer(body)
+  if (played && 'error' in played) return NextResponse.json({ error: played.error }, { status: 422 })
+  if (played) body = { ...(body as object), data: played.data }
   const v = validateSave(body)
   if (!v.ok) return NextResponse.json({ error: 'Not a board save', details: v.errors }, { status: 422 })
   const { board, collection, docId } = v.save

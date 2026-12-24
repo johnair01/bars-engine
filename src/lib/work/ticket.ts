@@ -31,8 +31,11 @@ export interface AnswerDoc {
   choices?: string[]
   steer?: string
   savedAt?: string
-  /** The button he pressed (src/lib/board/look-app/card-moves.ts), his own words under it, and where he sent it. */
+  /** The button he pressed (src/lib/board/look-app/card-moves.ts), his typed choices, the same choices as one line
+   * (card-play.ts), his own words if he added any, and where he sent it. */
   cardMove?: string
+  play?: Record<string, unknown>
+  said?: string
   note?: string
   lane?: string
   campaign?: string
@@ -50,7 +53,9 @@ export interface TicketDraft {
     /** A sent lane ticket (POST /api/work/lane-sign-in): its goal, the card it came from, its lane, files and receipt. */
     goal?: string; card?: string; lane?: string; files?: string[]; receipt?: string
     /** The card button he pressed, and the campaign he sent the work to (src/lib/work/loop.ts reads `campaign`). */
-    cardMove?: string; campaign?: string }
+    cardMove?: string; campaign?: string
+    /** The typed choices he played (schemas/moves/card-play.schema.json). */
+    play?: Record<string, unknown> }
   lanes: Lane[]
   /** True when the poster named the lanes: the ticket stays in one of them (no ceiling overflow). */
   explicitLanes?: boolean
@@ -93,6 +98,7 @@ export function ticketFromAnswer(board: string, collection: string, docId: strin
   if (!answer && (!steer || doc.deferred)) return null
   const pressed = cardMove(doc.cardMove)
   const note = (doc.note ?? '').trim()
+  const chose = (doc.said ?? '').trim()
   const lane = isLane(doc.lane) ? doc.lane : null
   const campaign = cleanCampaign(doc.campaign)
   const label = answer ? labelOf(row, answer) : 'Steer only'
@@ -101,7 +107,8 @@ export function ticketFromAnswer(board: string, collection: string, docId: strin
   // Naming a lane is asking for work there, so a plain yes he sent somewhere still makes its ticket.
   if (!(lane && pressed?.move) && answersNeedNoWork(row, picked, answer, steer, carried)) return null
   const said = (pressed?.move
-    ? `Wendell pressed "${pressed.label}" on ${docId} on the Council Board (${pressed.object})` + (answer ? `, answering: ${label}` : '') + (note ? `, with the note: "${note}"` : '')
+    ? `Wendell pressed "${pressed.label}" on ${docId} on the Council Board (${pressed.object})` + (answer ? `, answering: ${label}` : '')
+      + (chose ? `, choosing: ${chose}` : '') + (note ? `, and in his own words: "${note}"` : '')
     : `Wendell answered ${docId} on the Council Board: ${label}` + (steer ? `, with the note: "${steer}"` : ''))
     + '.' + (campaign ? ` It belongs to the campaign "${campaign}".` : '')
   const brief = carried
@@ -121,10 +128,10 @@ export function ticketFromAnswer(board: string, collection: string, docId: strin
   })
   return {
     sourceKey: `${board}/${collection}/${docId}@${key}`,
-    title: pressed?.move && !answer ? clip(`${pressed.label}: ${note || docId}`) : answerTitle(docId, label, steer, picked?.c),
+    title: pressed?.move && !answer ? clip(`${pressed.label}: ${chose || note || docId}`) : answerTitle(docId, label, steer, picked?.c),
     brief,
     basis: { rows: [docId], answer, label, steer, savedAt: doc.savedAt ?? '', contract,
-      ...(pressed ? { cardMove: pressed.id } : {}), ...(campaign ? { campaign } : {}) },
+      ...(pressed ? { cardMove: pressed.id } : {}), ...(doc.play ? { play: doc.play } : {}), ...(campaign ? { campaign } : {}) },
     lanes: lane ? [lane] : row?.lanes ? cleanLanes(row.lanes) : [...DEFAULT_LANES],
     ...(lane ? { explicitLanes: true } : {}),
   }

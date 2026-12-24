@@ -5,19 +5,18 @@ import { applyWrite, validateSave } from '@/lib/board/save'
 import { listOpen, readAnswers } from '@/lib/board/mcp-reads'
 import { ticketFromSave } from '@/lib/work/from-save'
 import { wakePickupAfter } from '@/lib/work/wake'
-import { LANES } from '@/lib/work/lanes'
 import { readyDraftsAfterSave } from '@/lib/board/ready-drafts'
 import type { AnswerDoc, RowDoc } from '@/lib/work/ticket'
 import { lookCardHtml } from './card-html'
 import { lookUrl } from './link'
-import { CARD_MOVES, EXITS, UNMATCHED } from './card-moves'
+import { PLAY_IDS } from './card-play'
 import { authorStamp, type Author } from '@/lib/board/author'
 import {
   PRESS_META, QUOTE_MAX, chatRuling, isOwnerSignIn, ownerRefusal, pressHolds, pressSeals, type Signer,
 } from './owner-ruling'
 import {
   BOARD_ORIGIN, LOOK_CARD_URI, answerBody, answerForm, elicitModes, inputResponses, lookView, moveFromForm, readState,
-  rowIsLook, savedLine, signState, BASIC_MOVE_NAME, type Answered, type LookRow, type LookView, type MoveInput,
+  rowIsLook, savedLine, signState, BASIC_MOVE_NAME, MOVES, type Answered, type LookRow, type LookView, type MoveInput,
 } from './view'
 
 /**
@@ -111,20 +110,20 @@ export const LOOK_TOOLS = [
       type: 'object',
       properties: {
         id: { type: 'string' },
-        move: { type: 'string', enum: ['claude_takes_it', 'steer', ...CARD_MOVES.map((m) => m.id), ...EXITS.map((m) => m.id), UNMATCHED] },
+        play: { type: 'object', properties: { move: { type: 'string', enum: PLAY_IDS } }, required: ['move'],
+          description: 'A card move with its typed choices, checked against schemas/moves/card-play.schema.json. The card sends it.' },
+        move: { type: 'string', enum: MOVES, description: 'A chat ruling with no card move.' },
         choice: { type: 'string' },
         choices: { type: 'array', items: { type: 'string' } },
         note: { type: 'string', maxLength: 2000 },
         stall: { type: 'string' },
-        lane: { type: 'string', enum: LANES },
-        campaign: { type: 'string', maxLength: 80 },
         keep: { type: 'array', items: { type: 'string' } },
         via: { type: 'string', maxLength: 200, description: 'A chat ruling: chat:<client>.' },
         artifactShown: { type: 'boolean', description: 'A chat ruling: true only after show_look drew this look for him in this chat.' },
         quotedAuthority: { type: 'string', maxLength: QUOTE_MAX, description: 'A chat ruling: his exact words authorizing it.' },
         press: { type: 'string', description: 'The card\'s own press seal. The card sends it; leave it out in a chat ruling.' },
       },
-      required: ['id', 'move'],
+      required: ['id'],
     },
     _meta: { ui: { resourceUri: LOOK_CARD_URI, visibility: ['model', 'app'] } },
   },
@@ -167,7 +166,31 @@ export const lookViewById = (id: string) => viewOf(id)
 async function viewOf(rawId: unknown): Promise<LookView | { error: string }> {
   const found = await findLook(rawId)
   if ('error' in found) return found
-  return lookView(found.id, found.row, await answeredOf(found.id))
+  const [answered, campaigns] = await Promise.all([answeredOf(found.id), liveCampaigns()])
+  return lookView(found.id, found.row, answered, campaigns)
+}
+
+/** The campaigns a card can be sent to. A card still draws when they cannot be read. */
+async function liveCampaigns(): Promise<string[]> {
+  try {
+    const live = await db.campaign.findMany({ where: { status: 'LIVE' }, select: { name: true }, orderBy: { updatedAt: 'desc' }, take: 12 })
+    return live.map((c) => c.name)
+  } catch { return [] }
+}
+
+/**
+ * The phone page posts the typed play alone. This checks it against the card and answers the document to save, so both
+ * pages save through one check. Null when the save is not a card move (the board page's own answers).
+ */
+export async function playedAnswer(save: unknown): Promise<{ data: Record<string, unknown> } | { error: string } | null> {
+  const o = (save && typeof save === 'object' ? save : {}) as Record<string, unknown>
+  const data = (o.data && typeof o.data === 'object' ? o.data : {}) as Record<string, unknown>
+  if (o.board !== 'council' || o.collection !== 'questions' || (data.play === undefined && data.cardMove === undefined)) return null
+  if (typeof o.docId !== 'string' || !o.docId.trim()) return { error: 'the save names no card' }
+  const v = await viewOf(o.docId)
+  if ('error' in v) return v
+  const made = answerBody(v, { play: data.play ?? null }, 'board-look-link')
+  return 'error' in made ? made : { data: made.body }
 }
 
 /** The look as words, for the model and for a client that draws no app. */
@@ -290,6 +313,8 @@ export async function answerLook(args: Record<string, unknown>, who: Signer & Au
     return refuse(`${id}: this card is too old to save a press. Ask Claude to show the card again, or tap it on the board.`)
   const ruling = pressed ? null : chatRuling(args, who)
   if (ruling && 'error' in ruling) return refuse(`answer_look: ${ruling.error}`)
+  if (pressed && args.play === undefined)
+    return refuse(`${id}: this card is too old to save a press. Ask Claude to show the card again.`)
   const v = await viewOf(id)
   if ('error' in v) return refuse(v.error)
   const made = answerBody(v, args as MoveInput, ruling?.via ?? 'claude-look-card')

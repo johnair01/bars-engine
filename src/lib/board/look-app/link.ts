@@ -27,10 +27,10 @@ export function lookPageHtml(v: LookView): string {
 <div id="moves"><noscript>${esc(v.ask)}</noscript></div>
 <a class="back" href="/board/council">Open the whole board</a></main><script>${CARD_STACK_JS}
 const V=${JSON.stringify(shown).replace(/</g, '\\u003c')};
-window.cardMoves.mount(document.getElementById('moves'),V,{send:async a=>{
+window.cardMoves.mount(document.getElementById('moves'),V,{send:async play=>{
   const r=await fetch('/api/board/saves',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',
-    body:JSON.stringify({board:'council',collection:'questions',docId:V.id,mode:'set',data:{...window.cardMoves.body(V,a),savedAt:new Date().toISOString(),via:'board-look-link'}})});
-  if(r.ok)return{ok:true,line:a.move==='not-now'?'Parked. It stays on the board.':'Your answer is on the board.'};
+    body:JSON.stringify({board:'council',collection:'questions',docId:V.id,mode:'set',data:{play}})});
+  if(r.ok)return{ok:true,line:play.move==='not-now'?'Parked. It stays on the board.':'Your answer is on the board.'};
   let m='';try{m=(await r.json()).error||''}catch{}
   return{ok:false,line:'('+r.status+') '+m};
 }});
