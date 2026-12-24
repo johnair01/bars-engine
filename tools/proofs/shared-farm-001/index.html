@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shared farm proof</title>
+<!-- Isolated proof for ticket cmx68px8d01ici0pd7gkb8p95. rules.js is the bundle of bars-engine src/lib/between/shared-farm.ts
+     and world-graph.ts (built by tools/proofs/shared-farm-001/build.sh), the same code the tests run. No sign-in, no database:
+     the five members are fixture players kept apart by name. Colours and type follow public/between/farm.html. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Marcellus&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+  :root { --sky: #cfe8f3; --grass: #86b84f; --soil: #8a5a36; --soil-dark: #5e3a20; --ink: #2a332f; --cream: #f3ece2; --pill: rgba(42,51,47,.88); --leaf: #3f6a3a; --gold: #d9a441; --red: #b8261a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--sky); color: var(--ink); font: 16px/1.45 'Atkinson Hyperlegible', sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+  h1, h2 { font-family: Marcellus, serif; font-weight: 400; margin: 0; }
+  h1 { font-size: 1.6rem; } h2 { font-size: 1.2rem; }
+  .lede { margin: 4px 0 0; max-width: 60ch; }
+  .panel { min-width: 0; align-content: start; background: #e9f3e0; border-radius: 16px; padding: 14px; display: grid; gap: 10px; border: 1px solid #b9d3a0; }
+  .cols { display: grid; gap: 16px; grid-template-columns: minmax(0,1fr); align-items: start; }
+  @media (min-width: 900px) { .cols { grid-template-columns: minmax(0,1.1fr) minmax(0,1fr); } }
+  svg { width: 100%; height: auto; display: block; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  button { min-height: 44px; border-radius: 12px; border: 1px solid rgba(0,0,0,.12); background: var(--leaf); color: var(--cream); font: 700 .92rem 'Atkinson Hyperlegible', sans-serif; padding: 0 14px; cursor: pointer; }
+  button.alt { background: transparent; color: var(--ink); border-color: var(--leaf); }
+  button:disabled { opacity: .4; cursor: default; }
+  button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .chip { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; border-radius: 22px; padding: 0 12px 0 6px; background: #fff; border: 2px solid transparent; font-weight: 700; color: var(--ink); }
+  .chip i { width: 28px; height: 28px; border-radius: 50%; display: inline-block; }
+  .chip[aria-pressed="true"] { border-color: var(--ink); }
+  .chip.out { opacity: .65; font-weight: 400; }
+  #field { display: grid; gap: 3px; background: var(--soil-dark); padding: 8px; border-radius: 12px; border: 6px solid #a5743f; }
+  .slot { aspect-ratio: 1; border-radius: 4px; background: #9c6b42; border: 0; padding: 0; min-height: 0; position: relative; }
+  .slot.tilled { background: #6e4426; box-shadow: inset 0 -3px 0 rgba(0,0,0,.25); }
+  .slot.weeded { background: #55703a; }
+  .slot .c { position: absolute; inset: 18%; border-radius: 50%; }
+  .slot .by { position: absolute; right: 1px; bottom: 1px; width: 34%; height: 34%; border-radius: 50%; border: 1px solid #fff; }
+  .slot.sel { outline: 3px solid var(--gold); outline-offset: -1px; }
+  .card { background: var(--pill); color: var(--cream); border-radius: 16px; padding: 12px 14px; display: grid; gap: 6px; min-height: 120px; }
+  .card h3 { margin: 0; font: 400 1.15rem Marcellus, serif; }
+  .card p { margin: 0; font-size: .95rem; }
+  .card .kept { color: #f0c58a; }
+  .bar { height: 8px; background: rgba(255,255,255,.2); border-radius: 4px; overflow: hidden; } .bar b { display: block; height: 100%; background: var(--grass); }
+  #say { min-height: 1.5em; font-weight: 700; }
+  #say.no { color: var(--red); }
+  ol#log { margin: 0; padding-left: 2.2em; max-height: 220px; overflow: auto; font-size: .92rem; }
+  .note { font-size: .88rem; opacity: .8; }
+</style>
+</head><body>
+<main>
+  <header>
+    <h1>The shared farm</h1>
+    <p class="lede">A proof, before anything changes in the game. Five people tend one field. Each one sees every crop and who tended it. What a planter wrote stays theirs until they share it.</p>
+  </header>
+
+  <section class="panel" aria-labelledby="map-h">
+    <h2 id="map-h">The map: every door is a portal you walk through</h2>
+    <svg id="map" viewBox="0 0 960 380" role="img" aria-label="The world map: home, your farm, the shared farm, the village and two Betweens joined by portals."></svg>
+    <div class="row" id="doors"></div>
+    <p class="note">Dashed gold: a remote portal between two Betweens that sit far apart. A portal never lets you in by itself; each place checks who may stand there.</p>
+  </section>
+
+  <div class="cols">
+    <section class="panel" aria-labelledby="field-h">
+      <h2 id="field-h">The shared field, 14 by 11</h2>
+      <div class="row" id="who" aria-label="Acting as"></div>
+      <div id="field"></div>
+    </section>
+    <section class="panel" aria-labelledby="card-h">
+      <h2 id="card-h"><span id="viewer">You</span>, looking</h2>
+      <div class="card" id="card"><p>Tap a slot on the field.</p></div>
+      <div class="row" id="acts"></div>
+      <p id="say" aria-live="polite"></p>
+      <h2>Try to break it</h2>
+      <div class="row">
+        <button type="button" class="alt" id="race">Two pick the same crop at once</button>
+        <button type="button" class="alt" id="resend">Send the same pick twice</button>
+        <button type="button" class="alt" id="sixth">Invite a sixth</button>
+        <button type="button" class="alt" id="outsider">A stranger tries to water</button>
+        <button type="button" class="alt" id="nextday">Next day</button>
+      </div>
+      <h2>Who did what</h2>
+      <ol id="log"></ol>
+      <p class="note">Harvest rewards are recorded once each and paid to nobody yet: who receives a shared harvest waits on Wendell.</p>
+    </section>
+  </div>
+</main>
+<script type="module" src="./page.js"></script>
+</body></html>
