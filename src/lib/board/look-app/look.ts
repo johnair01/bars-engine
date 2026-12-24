@@ -130,8 +130,8 @@ export const LOOK_TOOLS = [
   {
     name: 'fold_look',
     title: 'Fold a look into another',
-    description: 'Only the look card calls this: the board owner folds a duplicate look into a canonical look, which '
-      + 'supersedes it; the extra gets a compost answer.',
+    description: 'Only the look card calls this: the board owner folds a duplicate look into the canonical one; '
+      + 'the extra gets a compost answer.',
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string' }, into: { type: 'string' } },
