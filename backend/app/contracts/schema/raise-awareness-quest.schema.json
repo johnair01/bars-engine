@@ -1,0 +1,492 @@
+{
+  "$defs": {
+    "Actor": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "player",
+            "agent"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "Actor",
+      "type": "object"
+    },
+    "Audience": {
+      "additionalProperties": false,
+      "properties": {
+        "basis": {
+          "enum": [
+            "evidence",
+            "hypothesis"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "who": {
+          "minLength": 1,
+          "title": "Who",
+          "type": "string"
+        }
+      },
+      "required": [
+        "who",
+        "basis"
+      ],
+      "title": "Audience",
+      "type": "object"
+    },
+    "AwarenessChange": {
+      "additionalProperties": false,
+      "description": "What the audience knows before, and what it can see after.",
+      "properties": {
+        "after": {
+          "minLength": 1,
+          "title": "After",
+          "type": "string"
+        },
+        "before": {
+          "minLength": 1,
+          "title": "Before",
+          "type": "string"
+        }
+      },
+      "required": [
+        "before",
+        "after"
+      ],
+      "title": "AwarenessChange",
+      "type": "object"
+    },
+    "Capture": {
+      "additionalProperties": false,
+      "description": "What the player kept from running the practice.",
+      "properties": {
+        "by": {
+          "$ref": "#/$defs/Actor"
+        },
+        "ref": {
+          "minLength": 1,
+          "title": "Ref",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ref",
+        "by"
+      ],
+      "title": "Capture",
+      "type": "object"
+    },
+    "CardCheck": {
+      "additionalProperties": false,
+      "description": "One forbidden move printed on the card, and whether the quest avoided it.",
+      "properties": {
+        "avoided": {
+          "title": "Avoided",
+          "type": "boolean"
+        },
+        "forbidden_move": {
+          "minLength": 1,
+          "title": "Forbidden Move",
+          "type": "string"
+        },
+        "note": {
+          "minLength": 1,
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "forbidden_move",
+        "avoided",
+        "note"
+      ],
+      "title": "CardCheck",
+      "type": "object"
+    },
+    "Channel": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "draft",
+            "own_page",
+            "public_post",
+            "direct_message"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "name"
+      ],
+      "title": "Channel",
+      "type": "object"
+    },
+    "Person": {
+      "additionalProperties": false,
+      "description": "Someone other than the player who appears in the text.",
+      "properties": {
+        "agreed": {
+          "default": [],
+          "items": {
+            "enum": [
+              "named",
+              "quoted",
+              "pictured",
+              "tagged"
+            ],
+            "type": "string"
+          },
+          "title": "Agreed",
+          "type": "array"
+        },
+        "agreement_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Agreement Ref"
+        },
+        "ref": {
+          "minLength": 1,
+          "title": "Ref",
+          "type": "string"
+        },
+        "uses": {
+          "items": {
+            "enum": [
+              "named",
+              "quoted",
+              "pictured",
+              "tagged"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Uses",
+          "type": "array"
+        }
+      },
+      "required": [
+        "ref",
+        "uses"
+      ],
+      "title": "Person",
+      "type": "object"
+    },
+    "Publication": {
+      "additionalProperties": false,
+      "description": "Proof that the approved text went where the quest said.",
+      "properties": {
+        "approved_by": {
+          "$ref": "#/$defs/Actor"
+        },
+        "approved_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Approved Sha256",
+          "type": "string"
+        },
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "channel": {
+          "$ref": "#/$defs/Channel"
+        },
+        "proof": {
+          "minLength": 1,
+          "title": "Proof",
+          "type": "string"
+        },
+        "published_by": {
+          "$ref": "#/$defs/Actor"
+        },
+        "text_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Text Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text_sha256",
+        "approved_sha256",
+        "approved_by",
+        "published_by",
+        "channel",
+        "at",
+        "proof"
+      ],
+      "title": "Publication",
+      "type": "object"
+    },
+    "SourceWork": {
+      "additionalProperties": false,
+      "description": "The piece of work the quest tells people about.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "bar",
+            "record",
+            "artifact",
+            "event"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "ref": {
+          "minLength": 1,
+          "title": "Ref",
+          "type": "string"
+        },
+        "sharing_agreed_by": {
+          "minLength": 1,
+          "title": "Sharing Agreed By",
+          "type": "string"
+        },
+        "what": {
+          "minLength": 1,
+          "title": "What",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "ref",
+        "what",
+        "sharing_agreed_by"
+      ],
+      "title": "SourceWork",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "aspect": {
+      "enum": [
+        "inner",
+        "outer"
+      ],
+      "title": "Aspect",
+      "type": "string"
+    },
+    "audience": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Audience"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "campaign_id": {
+      "minLength": 1,
+      "title": "Campaign Id",
+      "type": "string"
+    },
+    "capture": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Capture"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "card": {
+      "pattern": "^(WAKE|OPEN|CLEAN|GROW|SHOW)-RA-(SHAMAN|CHALLENGER|REGENT|ARCHITECT|DIPLOMAT|SAGE)$",
+      "title": "Card",
+      "type": "string"
+    },
+    "change": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AwarenessChange"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "channel": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Channel"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "checks": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/CardCheck"
+      },
+      "title": "Checks",
+      "type": "array"
+    },
+    "disposition": {
+      "default": "unassessed",
+      "enum": [
+        "completed",
+        "incomplete",
+        "failed",
+        "expired",
+        "declined",
+        "abandoned",
+        "superseded",
+        "composted",
+        "disputed",
+        "unassessed"
+      ],
+      "title": "Disposition",
+      "type": "string"
+    },
+    "invitation": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Invitation"
+    },
+    "milestone_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Milestone Id"
+    },
+    "outcomes": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Outcomes",
+      "type": "object"
+    },
+    "people": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Person"
+      },
+      "title": "People",
+      "type": "array"
+    },
+    "practice": {
+      "minLength": 1,
+      "title": "Practice",
+      "type": "string"
+    },
+    "publication": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Publication"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "quest_id": {
+      "minLength": 1,
+      "title": "Quest Id",
+      "type": "string"
+    },
+    "source": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SourceWork"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "target": {
+      "anyOf": [
+        {
+          "enum": [
+            "individual",
+            "collective",
+            "system"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Target"
+    },
+    "title": {
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "quest_id",
+    "campaign_id",
+    "title",
+    "card",
+    "aspect",
+    "practice"
+  ],
+  "title": "Quest",
+  "type": "object"
+}

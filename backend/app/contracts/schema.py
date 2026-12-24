@@ -7,10 +7,13 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
+from .campaign import Campaign
 from .contract import DesignContract, EffectiveContract, SurfaceBinding
 from .findings import Finding
 from .look import Answer, Look
+from .raise_awareness import Quest
 from .stages import StageLog
+from .terms import Registry
 
 DIR = Path(__file__).parent / "schema"
 MODELS: dict[str, type[BaseModel]] = {
@@ -21,6 +24,9 @@ MODELS: dict[str, type[BaseModel]] = {
     "finding": Finding,
     "look": Look,
     "look-answer": Answer,
+    "term-registry": Registry,
+    "campaign": Campaign,
+    "raise-awareness-quest": Quest,
 }
 
 
