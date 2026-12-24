@@ -128,13 +128,25 @@ function point(m: LiveManifest, path: string, e: LiveEntry): LiveManifest {
 export type PutResult = { path: string; sha: string; size: number; previous: string | null; same: boolean; url: string }
 
 /** Stores one file's bytes and points its path at them. Writing the same bytes again changes nothing. */
-async function putFile(shelf: Shelf, path: string, bytes: Uint8Array, by?: string): Promise<Omit<PutResult, 'url'>> {
+export class StaleWriteError extends Error {
+  constructor(path: string, public expected: string | null, public actual: string | null) {
+    super(`${path} moved: expected ${expected?.slice(0, 12) ?? 'absent'}, found ${actual?.slice(0, 12) ?? 'absent'}`)
+  }
+}
+
+/**
+ * `ifMatch` makes the write conditional: a sha, or null for "the path must not exist yet". When the manifest read here
+ * names another sha the write is refused with StaleWriteError. The manifest is re-read just before the write, so this
+ * narrows the lost-update window to the gap between that read and the manifest write; it is not a store-level lock.
+ */
+async function putFile(shelf: Shelf, path: string, bytes: Uint8Array, by?: string, ifMatch?: string | null): Promise<Omit<PutResult, 'url'>> {
   const err = pathError(shelf, path)
   if (err) throw new Error(err)
   if (bytes.length > MAX_FILE_BYTES) throw new Error(`${path}: ${bytes.length} bytes is over the ${MAX_FILE_BYTES}-byte limit`)
   const sha = sha256(bytes), type = shelf.types[extOf(path)]
   const m = await shelfManifest(shelf, true)
   const prev = m.files[path] ?? null
+  if (ifMatch !== undefined && (prev?.sha ?? null) !== ifMatch) throw new StaleWriteError(path, ifMatch, prev?.sha ?? null)
   if (prev?.sha === sha) return { path, sha, size: bytes.length, previous: sha, same: true }
   await store().write('sha/' + sha, bytes, type)
   await writeManifest(shelf, point(m, path, { sha, type, size: bytes.length, at: new Date().toISOString(), ...(by ? { by } : {}) }))
@@ -191,8 +203,8 @@ async function listFiles(shelf: Shelf, game?: string): Promise<{ games: string[]
   return { games, files: pick(m.files), history: pick(m.history) }
 }
 
-export const putLiveFile = async (path: string, bytes: Uint8Array, by?: string): Promise<PutResult> =>
-  ({ ...(await putFile(LIVE, path, bytes, by)), url: liveUrl(path) })
+export const putLiveFile = async (path: string, bytes: Uint8Array, by?: string, ifMatch?: string | null): Promise<PutResult> =>
+  ({ ...(await putFile(LIVE, path, bytes, by, ifMatch)), url: liveUrl(path) })
 export const revertLiveFile = async (path: string, sha: string, by?: string): Promise<PutResult> =>
   ({ ...(await revertFile(LIVE, path, sha, by)), url: liveUrl(path) })
 export const removeLiveFile = (path: string) => removeFile(LIVE, path)
