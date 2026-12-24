@@ -71,14 +71,13 @@ assert.deepStrictEqual(
   restlessnessToPeace[0].moves.map((move) => move.vector),
   [
     'joy:dissatisfied->joy:neutral',
-    'joy:neutral->neutrality:neutral',
-    'neutrality:neutral->neutrality:satisfied',
+    'joy:neutral->neutrality:satisfied',
   ],
 )
 
 assert.deepStrictEqual(
   restlessnessToPeace[0].moves.map((move) => move.operation),
-  ['stabilize', 'control', 'transcend'],
+  ['stabilize', 'control'],
 )
 
 const beginnerAngerToPoignance = planBeginnerRouteHand(
@@ -162,10 +161,7 @@ assert.strictEqual(restlessnessToNeutral[0].targetIntent, 'stabilization')
 assert.strictEqual(restlessnessToNeutral[0].routeType, 'stabilization')
 assert.deepStrictEqual(
   restlessnessToNeutral[0].moves.map((move) => move.vector),
-  [
-    'joy:dissatisfied->joy:neutral',
-    'joy:neutral->neutrality:neutral',
-  ],
+  ['joy:dissatisfied->neutrality:neutral'],
 )
 
 const restlessnessToFrustration = planPracticeRoutes(
@@ -229,14 +225,14 @@ assert.deepStrictEqual(resolveMoveDestination('joy', 'neutral', 'generate'), {
 
 assert.deepStrictEqual(resolveMoveDestination('joy', 'neutral', 'control'), {
   targetChannel: 'neutrality',
-  targetAltitude: 'dissatisfied',
-  vector: 'joy:neutral→neutrality:dissatisfied',
+  targetAltitude: 'satisfied',
+  vector: 'joy:neutral→neutrality:satisfied',
 })
 
 assert.deepStrictEqual(resolveMoveDestination('joy', 'dissatisfied', 'control'), {
   targetChannel: 'neutrality',
-  targetAltitude: 'dissatisfied',
-  vector: 'joy:dissatisfied→neutrality:dissatisfied',
+  targetAltitude: 'neutral',
+  vector: 'joy:dissatisfied→neutrality:neutral',
 })
 
 console.log('Alchemy move planner tests passed')
