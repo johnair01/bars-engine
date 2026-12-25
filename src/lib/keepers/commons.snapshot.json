@@ -1,0 +1,158 @@
+{
+  "source": "live/commons-shared-foundation-001/composition.json",
+  "sha256": "ae5d62a41741cab36aa170ccd746bf1485244196bf6edb941f2434d557e5d722",
+  "npcs": [
+    {
+      "id": "npc-lamp",
+      "at": [
+        -9.5,
+        0,
+        -6.4
+      ],
+      "speed": 0.7
+    },
+    {
+      "id": "npc-joiner",
+      "at": [
+        8.1,
+        0,
+        -7.4
+      ],
+      "speed": 0.7
+    },
+    {
+      "id": "npc-seed",
+      "at": [
+        -9.5,
+        0,
+        6.6
+      ],
+      "speed": 0.7
+    },
+    {
+      "id": "npc-tea",
+      "at": [
+        9.5,
+        0,
+        6.6
+      ],
+      "speed": 0.7
+    },
+    {
+      "id": "npc-gate",
+      "at": [
+        -12.8,
+        0,
+        0.8
+      ],
+      "speed": 0.6
+    },
+    {
+      "id": "npc-road",
+      "at": [
+        3,
+        0,
+        2.5
+      ],
+      "speed": 0.9
+    }
+  ],
+  "homeDoor": {
+    "id": "homestead-portal",
+    "at": [
+      -2.2,
+      0,
+      -4
+    ],
+    "title": "Your homestead",
+    "url": "https://bars-engine.vercel.app/live/commons-lobby-001/homesteads.html"
+  },
+  "quests": [
+    {
+      "id": "steven-welcome",
+      "title": "Find your way in",
+      "requires": [],
+      "steps": [
+        {
+          "npc": "npc-gate",
+          "move": "wakeUp",
+          "prompt": "What is this place?"
+        },
+        {
+          "npc": "npc-lamp",
+          "move": "wakeUp",
+          "prompt": "The Gate keeper sent me. What is the World?",
+          "action": {
+            "label": "Walk the village \u2197",
+            "url": "https://bars-engine.vercel.app/live/living-village-adventure-007/index.html"
+          }
+        }
+      ]
+    },
+    {
+      "id": "steven-factory",
+      "title": "See how things are made",
+      "requires": [
+        "steven-welcome"
+      ],
+      "steps": [
+        {
+          "npc": "npc-joiner",
+          "move": "growUp",
+          "prompt": "Show me how things get made here."
+        },
+        {
+          "npc": "npc-joiner",
+          "move": "showUp",
+          "prompt": "Let me make one.",
+          "action": {
+            "kind": "workshop",
+            "label": "Open the Joiner's bench",
+            "focus": "joiner-axe"
+          }
+        }
+      ]
+    },
+    {
+      "id": "steven-commons",
+      "title": "Plant something in the Commons",
+      "requires": [
+        "steven-welcome"
+      ],
+      "steps": [
+        {
+          "npc": "npc-seed",
+          "move": "openUp",
+          "prompt": "What grows here?"
+        },
+        {
+          "npc": "npc-seed",
+          "move": "cleanUp",
+          "prompt": "How do I give you one?",
+          "action": {
+            "kind": "bar",
+            "label": "Capture a BAR"
+          }
+        }
+      ]
+    },
+    {
+      "id": "steven-invite",
+      "title": "Take a seat at the table",
+      "requires": [
+        "steven-welcome"
+      ],
+      "steps": [
+        {
+          "npc": "npc-tea",
+          "move": "showUp",
+          "prompt": "How do I join in?",
+          "action": {
+            "label": "Book a podcast time \u2197",
+            "url": "https://calendly.com/wendell-britt/podcast-recording"
+          }
+        }
+      ]
+    }
+  ]
+}
