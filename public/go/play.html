@@ -1,13 +1,18 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Go, nine by nine</title>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<link rel="stylesheet" href="./play.css"></head><body>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Marcellus&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="/ui/tokens.css"><link rel="stylesheet" href="/ui/bible.css"><link rel="stylesheet" href="./play.css"></head><body>
 <canvas id="table" tabindex="0" role="application" aria-label="Go board. Arrow keys aim, Enter places a stone, Escape sits back." aria-describedby="status aim"></canvas>
 <div id="edges" aria-hidden="true"></div><div id="tag" aria-hidden="true" hidden></div>
+<!-- @ui-bible ui-aesthetic-sheet003-controls-b (one lacquer button for the act, plain ones beside it, all outside the panel)
+     @ui-bible global-user-ui-bible-living-hand-inheritance-01-hand-semantics-bar-001 (aiming and placing are two steps; moving the view keeps the game)
+     @ui-bible global-user-ui-bible-living-grammar-010-mobile-author-refine-001 (nothing scrolls, and the table stays in view) -->
 <section id="bar" aria-label="Your turn">
-  <p id="status" role="status">Setting the board.</p>
-  <p id="aim" aria-live="polite"></p>
-  <div class="row"><button id="place" class="main" disabled>Place stone</button><button id="view">Look closer</button></div>
-  <div class="row"><button id="pass">Pass</button><button id="again">New game</button></div>
+  <div class="ub-panel"><p id="status" class="ub-title" role="status">Setting the board.</p><p id="aim" class="ub-quiet" aria-live="polite"></p></div>
+  <div class="row"><button id="place" class="ub-button primary" disabled>Place stone</button><button id="view" class="ub-button">Look closer</button></div>
+  <div class="row"><button id="pass" class="ub-button">Pass</button><button id="again" class="ub-button">New game</button></div>
 </section>
-<dialog id="ask" aria-labelledby="ask-title"><h1 id="ask-title"></h1><p id="ask-text"></p><div class="row"><button id="ask-yes" class="main"></button><button id="ask-no"></button></div></dialog>
+<!-- @ui-bible ui-aesthetic-sheet003-typography-composition-c (serif title on a light field, with its buttons below the card) -->
+<dialog id="ask" aria-labelledby="ask-title"><div class="ub-card"><h1 id="ask-title" class="ub-title"></h1><hr class="ub-rule"><p id="ask-text"></p></div>
+  <div class="row"><button id="ask-yes" class="ub-button primary"></button><button id="ask-no" class="ub-button"></button></div></dialog>
 <script type="module" src="./play.js"></script></body></html>

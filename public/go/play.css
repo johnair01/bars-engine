@@ -1,23 +1,20 @@
-/* The Go page. Colours from UI_COVENANT.md: surfaces, warm text, and Earth ochre for the one thing to press. */
-:root { --bg-base: #0a0908; --surface-card: #1a1a18; --surface-elevated: #242420; --text-primary: #e8e6e0; --text-secondary: #a09e98; --earth-frame: #b5651d; --earth-glow: #D4A017; }
+/* The Go page. The panel, card and buttons are the shared pieces in /ui/bible.css; this file only places them and marks the board.
+   @ui-bible ui-aesthetic-sheet003-coherence-b (the board's letters and tag use the same brass as the panel) */
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg-base); color: var(--text-primary); font: 400 16px/1.35 ui-rounded, Nunito, system-ui, sans-serif; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ui-bg); color: var(--ui-ink); font: 400 16px/1.35 var(--ui-body); }
 #table { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; outline: none; }
-#table:focus-visible { box-shadow: inset 0 0 0 2px #fff; }
+#table:focus-visible { box-shadow: inset 0 0 0 3px #fff; }
 [hidden] { display: none !important; }
-#edges span { position: fixed; left: 0; top: 0; width: 24px; margin: -12px 0 0 -12px; line-height: 24px; text-align: center; font-weight: 700; font-size: 14px; border-radius: 6px; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; font-variant-numeric: tabular-nums; pointer-events: none; }
-#edges span.on { background: var(--earth-glow); color: var(--bg-base); text-shadow: none; }
-#tag { position: fixed; left: 0; top: 0; padding: 4px 10px; border-radius: 8px; background: var(--earth-glow); color: var(--bg-base); font-weight: 700; font-size: 18px; pointer-events: none; }
-#tag.no { background: var(--surface-elevated); color: var(--text-primary); box-shadow: 0 0 0 2px var(--text-secondary); }
-#bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--surface-card); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 0 0 1px var(--earth-frame); border-radius: 12px 12px 0 0; }
-#bar p { margin: 0; } #status { font-weight: 700; } #aim { min-height: 1.35em; color: var(--text-secondary); }
-.row { display: flex; gap: 8px; margin-top: 8px; }
-button { flex: 1; min-height: 48px; padding: 0 12px; border: 2px solid var(--earth-frame); border-radius: 12px; background: var(--surface-elevated); color: var(--text-primary); font: inherit; font-weight: 700; cursor: pointer; transition: transform 80ms ease-in; }
-button.main { background: var(--earth-glow); border-color: var(--earth-glow); color: var(--bg-base); }
-button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; } button:active { transform: scale(.97); } button:disabled { opacity: .45; cursor: default; transform: none; }
-@media (hover: hover) { button:not(:disabled):hover { box-shadow: 0 0 6px var(--earth-glow); } }
-dialog { width: min(420px, calc(100vw - 32px)); padding: 20px; border: 2px solid var(--earth-frame); border-radius: 12px; background: var(--surface-elevated); color: var(--text-primary); }
-dialog::backdrop { background: rgba(10, 9, 8, .55); } dialog h1 { margin: 0 0 6px; font-size: 20px; } dialog p { margin: 0 0 8px; }
+#edges span { position: fixed; left: 0; top: 0; width: 24px; margin: -12px 0 0 -12px; line-height: 24px; text-align: center; font: 700 14px/24px var(--ui-body); border-radius: 6px; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; font-variant-numeric: tabular-nums; pointer-events: none; }
+#edges span.on, #tag { background: var(--ui-brass-hi); color: var(--ui-lacquer); text-shadow: none; }
+#tag { position: fixed; left: 0; top: 0; padding: 4px 10px; border: 1px solid var(--ui-brass-lo); border-radius: 8px; font: 700 18px/1.35 var(--ui-body); pointer-events: none; }
+#tag.no { background: var(--ui-lacquer); color: var(--ui-lacquer-ink); border-color: var(--ui-brass); }
+#bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 0 12px calc(12px + env(safe-area-inset-bottom)); }
+#aim { min-height: 1.35em; }
+.row { display: flex; gap: 8px; margin-top: 8px; } .row > * { flex: 1; }
+/* the question sits low, under the thumb, so the game it asks about stays in view */
+#ask { width: min(420px, calc(100vw - 24px)); margin: auto auto calc(8px + env(safe-area-inset-bottom)); padding: 4px; border: 0; background: none; } #ask .ub-card { padding: 16px 20px; } #ask::backdrop { background: rgb(10 9 8 / .4); }
 /* a wide or short screen gives its height to the board and puts the buttons beside it */
-@media (min-aspect-ratio: 1/1) { #bar { left: auto; right: calc(12px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); width: clamp(248px, 26vw, 320px); padding: 12px; border-radius: 12px; } button { padding: 0 4px; white-space: nowrap; } }
-@media (prefers-reduced-motion: reduce) { button { transition: none; } button:active { transform: none; } }
+@media (min-aspect-ratio: 1/1) { #bar { left: auto; right: calc(12px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); width: clamp(260px, 26vw, 320px); padding: 0; } #bar .ub-button { padding: 0 4px; white-space: nowrap; } #ask { margin-right: 8px; width: 340px; } }
+/* the question replaces the panel while it is open */
+body:has(#ask[open]) #bar { visibility: hidden; }

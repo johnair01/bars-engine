@@ -76,3 +76,19 @@ Open `/go/stone-lab.html?at=E5` (any point A1 to J9, no I; `&cam=seat|hand|side|
 - The wrist bends up to 59 degrees and the forearm turns up to 86.
 - The forearm ends in an open cuff at the wrist. That is the body's hand swap (`handswap.js`), seen in her sitting clip too.
 - The arm against the braid and the body is not measured.
+
+## The page you play on: `play.html`
+
+Wendell, 2026-12-25: "Camera movement should have the player be able to inspect the board", "They can choose to pick up their
+game (if they are playing with a computer) and restart whenever", "there should be a way for players to know where they are
+putting their stones on the board" (his spelling corrected here; the ticket holds his exact words).
+
+- Two places to look from. The seat shows the table and the hands. Close shows the whole board as large as the free screen allows. Tap the board, pinch, turn the wheel, or press Look closer and Sit back.
+- Aim, then place. Touching the board shows a see-through stone, a line each way to the edge, the lit letter and number, and the name on the button. Nothing is placed until the button, a second tap on the same point, or Enter. A point the rules refuse says why.
+- The game is kept on this device after every turn (`localStorage`, key `go-9x9-game`). Coming back asks whether to go on. New game asks first.
+- The rules and White's moves are `src/lib/go`, bundled into `rules.js` by `npm run go:rules`; a test fails when the two differ.
+- The panel, card and buttons are `/ui/bible.css`, and each file cites the UI Bible rule it follows.
+
+Driven in a browser on 2026-12-25 at 390x844, 390x664 (touch), 844x390, 900x700 (reduced motion) and 1280x800: aiming, placing,
+refusals, captures, the score after two passes, keyboard, pinch, coming back and restarting. Points are 36 by 39 px apart at 390 wide,
+under the 44 px target, so a finger aims first and the button commits. Not tried on a real phone.

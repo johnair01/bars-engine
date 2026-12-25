@@ -11,7 +11,7 @@ import { firstHand, BEATS, EYE, BOWL_AT } from './first-hand.js';
 
 const $ = id => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), KEEP = 'go-9x9-game', COLS = 'ABCDEFGHJ';
 const still = matchMedia('(prefers-reduced-motion: reduce)'), wait = ms => new Promise(r => setTimeout(r, ms)), Name = c => c === 'black' ? 'Black' : 'White';
-const WHY = { occupied: 'has a stone on it already', suicide: 'would be captured as soon as you placed it', ko: 'takes back the stone just captured. Play somewhere else first', superko: 'would repeat an earlier board' };
+const WHY = { occupied: at => `${at} has a stone on it already.`, suicide: at => `A stone at ${at} would be captured right away.`, ko: at => `${at} would retake the stone White just captured. Play somewhere else first.`, superko: at => `Playing ${at} would repeat an earlier position, which the rules don't allow.` };
 
 // ---- the room ------------------------------------------------------------------------------------------------------------------------
 const canvas = $('table'), R = new THREE.WebGLRenderer({ canvas, antialias: true }); R.setPixelRatio(Math.min(2, devicePixelRatio)); R.toneMapping = THREE.ACESFilmicToneMapping; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -46,14 +46,14 @@ const mine = () => !busy && !isOver(game) && toPlay(game) === ME;
 
 function say() {
   const t = game.turns.at(-1), over = isOver(game), n = game.turns.length + 1;
-  if (over) { const s = score(game), b = s.black > s.white; $('status').textContent = `${b ? 'You win' : 'White wins'} by ${Math.abs(s.black - s.white)}.`; $('aim').textContent = `Black ${s.black}, White ${s.white}. White starts with 6.5 for going second.`; }
-  else { $('status').textContent = toPlay(game) === ME ? `Your turn, move ${n}. You play black.` : 'White is thinking.'; $('aim').textContent = aim ? aim.why ? `${aim.at} ${aim.why}.` : `${aim.at} is open.` : t ? (t.move === 'pass' ? `${Name(t.color)} passed.` : `${Name(t.color)} played ${t.at}.`) + (toPlay(game) === ME && close < 0.5 ? ' Tap the board to look closer.' : '') : close < 0.5 ? 'Tap the board to look closer.' : 'Touch a point to aim, then place your stone.'; }
+  if (over) { const s = score(game), b = s.black > s.white; $('status').textContent = `${b ? 'You win' : 'White wins'} by ${Math.abs(s.black - s.white)}.`; $('aim').textContent = `Black ${s.black}, White ${s.white}. White's score includes 6.5 points for going second.`; }
+  else { $('status').textContent = toPlay(game) === ME ? n === 1 ? 'You play black' : `Your turn, move ${n}` : 'White is thinking'; $('aim').textContent = aim ? aim.why ? aim.why : `${aim.at} is open.` : t ? (t.move === 'pass' ? (t.color === ME ? 'You passed.' : 'White passed. Pass too and the game ends.') : `${Name(t.color)} played ${t.at}.`) + (toPlay(game) === ME && close < 0.5 ? ' Tap the board to look closer.' : '') : close < 0.5 ? 'Tap the board to look closer.' : 'Touch a point to aim, then place your stone.'; }
   $('place').textContent = aim && !aim.why ? `Place at ${aim.at}` : 'Place stone'; $('place').disabled = !mine() || !aim || !!aim.why; $('pass').disabled = !mine(); $('again').disabled = !game.turns.length;
   $('view').textContent = goal ? 'Sit back' : 'Look closer';
 }
 function aimTo(at) {
   if (at === (aim?.at ?? null)) return;
-  if (!at || !mine()) aim = null; else { const r = play(game, turnOf(at)); aim = { at, why: r.ok ? '' : WHY[r.reason] || r.why }; }
+  if (!at || !mine()) aim = null; else { const r = play(game, turnOf(at)); aim = { at, why: r.ok ? '' : WHY[r.reason]?.(at) || r.why }; }
   aimAt.visible = !!aim;
   if (aim) { const p = pointAt(at); across.position.z = along.position.z = PLACE.board.z; across.position.z = p.z; along.position.x = p.x; across.position.x = PLACE.board.x; aimRing.position.set(p.x, top + 0.0006, p.z); aimRing.visible = !aim.why; for (const c in ghosts) { ghosts[c].visible = !aim.why && c === ME; ghosts[c].position.copy(p); } }
   say();
@@ -143,4 +143,4 @@ fit(); R.setAnimationLoop(frame);
 const old = kept(); say();
 window.GO = { get game() { return game; }, get aim() { return aim; }, get close() { return close; }, get busy() { return busy; }, get hand() { return !!hand; }, px: at => px(pointAt(at)), ready: true };
 hands().catch(e => console.warn('Playing without the hands:', e.message)); // the game plays without them
-if (old && !isOver(old.game)) { game = old.game; lay(game); say(); await ask('Pick up your game?', `You left it at move ${game.turns.length + 1}.`, 'Pick it up', 'New game') === 'no' ? fresh() : start(old.game, old.seed); } else fresh();
+if (old && !isOver(old.game)) { game = old.game; lay(game); say(); await ask('Continue your game?', `Your last game is at move ${game.turns.length + 1}.`, 'Keep playing', 'New game') === 'no' ? fresh() : start(old.game, old.seed); } else fresh();
