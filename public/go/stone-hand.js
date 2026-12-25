@@ -31,13 +31,13 @@ export const pointAt = name => { const { x, z } = pointXZ(name); return V(PLACE.
 
 // ---- the bowl's stones: each let down until it touches the bowl's floor or a stone already there; the last is the one taken ---------
 const SKIN = stoneProfile(5, 2).flatMap(([r, y]) => Array.from({ length: r ? 16 : 1 }, (_, k) => V(r * Math.cos(k * Math.PI / 8), y, r * Math.sin(k * Math.PI / 8))));
-export function heap() {
+export function heap(x = 0, z = 0) { // x, z: where the top stone lies
   const out = []; let rs = 5; const rnd = () => (rs = (rs * 16807) % 2147483647) / 2147483647 - 0.5, inv = new THREE.Matrix4(), p = V();
   const drop = (x, z, tilt) => { const q = Q().setFromEuler(new THREE.Euler(tilt * rnd() * DEG, 0, tilt * rnd() * DEG)), pts = SKIN.map(s => s.clone().applyQuaternion(q)), near = out.filter(o => Math.hypot(o.p.x - x, o.p.z - z) < 0.024);
     let lo = BOWL.wall + 0.004, y = 0.12; const hit = h => pts.some(s => h + s.y < BOWL.wall) || near.some(o => { inv.compose(o.p, o.q, V(1, 1, 1)).invert(); return pts.some(s => { p.set(s.x + x, s.y + h, s.z + z).applyMatrix4(inv); return stoneSDF(p.x, p.y, p.z) < 0; }); });
     for (const st of [0.002, 0.0002]) { while (y - st > lo && !hit(y - st)) y -= st; } out.push({ p: V(x, y, z), q }); };
   for (let l = 0; l < 4; l++) { const a = l * 0.9; for (let k = 0; k < 9; k++) drop(0.034 * Math.cos(a + k * 2 * Math.PI / 9), 0.034 * Math.sin(a + k * 2 * Math.PI / 9), 14); for (let k = 0; k < 3; k++) drop(0.0135 * Math.cos(a + k * 2.094), 0.0135 * Math.sin(a + k * 2.094), 8); }
-  drop(0, 0, 0); return out;
+  drop(x, z, 0); return out;
 }
 
 // ---- the arm: the wrist put at a place and a turn; the elbow swings round the shoulder-wrist line by `swivel` --------------------------
@@ -58,7 +58,7 @@ export function solveArm(p, s, pos, quat, swivel, w = 1) {
 }
 export const SHARE = [0.6, 0.2, 0.15];
 // the skin of the forearm turns with the hand: SHARE at the elbow, its middle and the wrist
-function spreadTwist(p, s, ax, twist) {
+export function spreadTwist(p, s, ax, twist) {
   const F = p.bones[s + '_Forearm'], A = p.bones[s + '_ForearmTwist01'], B = p.bones[s + '_ForearmTwist02'], H = p.bones[s + '_Hand'], q = wq(H), by = (b, k) => b && turnWorld(b, Q().setFromAxisAngle(ax, twist * k * DEG));
   by(F, SHARE[0]); by(A, SHARE[1]); by(B, SHARE[2]); H.quaternion.copy(wq(H.parent).invert().multiply(q)); H.updateMatrixWorld(true);
 }

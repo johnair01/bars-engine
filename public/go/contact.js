@@ -44,3 +44,12 @@ export function stoneHold(H, inv, sdf, opt) {
   const why = [o.thumb > HELD.gap && 'thumb off', o.index > HELD.gap && 'index off', o.deepest < -HELD.deep && where + ' sunk in', o.apart < HELD.apart && 'not opposed', o.rim < HELD.rim && 'not on the rim'].filter(Boolean);
   return { ...o, why, held: !why.length };
 }
+// is a stone held the Go player's way? The middle finger touches its top and the index its underside (gap 0.5 mm or less each), no skin
+// is over 1 mm deep, and the two touches are within half a stone of each other, so the stone is squeezed and not levered out.
+export const CLAMPED = { gap: 0.5, deep: 1, apart: 11 };
+export function clampHold(H, inv, sdf, opt) {
+  const r = readParts(H, inv, sdf, opt), mm = x => +(x * 1000).toFixed(2), m = r.Mid3, ix = r.Index3; let deepest = Infinity, where = null; for (const [k, v] of Object.entries(r)) if (v.d < deepest) { deepest = v.d; where = k; }
+  const o = { mid: mm(m.d), index: mm(ix.d), apart: +(Math.hypot(m.at[0] - ix.at[0], m.at[2] - ix.at[2]) * 1000).toFixed(1), deepest: mm(deepest), deepestPart: where, at: { mid: m.at.map(mm), index: ix.at.map(mm) } };
+  const why = [o.mid > CLAMPED.gap && 'middle off', o.index > CLAMPED.gap && 'index off', o.deepest < -CLAMPED.deep && where + ' sunk in', m.at[1] <= 0 && 'middle not on top', ix.at[1] >= 0 && 'index not underneath', o.apart > CLAMPED.apart && 'levered'].filter(Boolean);
+  return { ...o, why, held: !why.length };
+}

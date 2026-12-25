@@ -2,6 +2,7 @@
 // contact measure (contact.js) and the hand (stone-hand.js), so what is measured is what is drawn.
 //
 // The stone is a lens 22 mm across and 9 mm thick, its rim rounded to 1 mm. Its frame: centre at the origin, +Y through the flat way.
+import { Matrix4 } from 'three';
 export const STONE = { a: 0.011, h: 0.0045, r: 0.001 };
 // 9x9 board: lines 22 mm apart across and 23.7 mm deep (a point is a little longer than wide, as on a full board)
 export const BOARD = { n: 9, dx: 0.022, dz: 0.0237, margin: 0.014, thick: 0.02 };
@@ -32,3 +33,8 @@ export function pointXZ(name) { // metres from the board's middle: x to the play
   return { x: (c - 4) * BOARD.dx, z: (r - 4) * BOARD.dz };
 }
 export function nearestPoint(x, z) { const c = Math.round(x / BOARD.dx) + 4, r = Math.round(z / BOARD.dz) + 4; return c < 0 || r < 0 || c > 8 || r > 8 ? null : COLS[c] + (r + 1); }
+// a stone tipped `deg` about the crosswise axis, its far rim on the board, as a matrix from the stone's frame to its point's frame
+export function stoneTilt(deg) {
+  const t = deg * Math.PI / 180, c = Math.cos(t), s = Math.sin(t); let low = 0; for (const [r, y] of stoneProfile()) low = Math.max(low, r * s + Math.abs(y) * c);
+  return new Matrix4().makeRotationX(-t).setPosition(0, low - STONE.h, 0);
+}

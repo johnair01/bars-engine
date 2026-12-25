@@ -1,13 +1,15 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Placing a Go stone</title>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <style>html,body{margin:0;height:100%;overflow:hidden;background:#d9c4a6}</style></head><body>
-<!-- One person, one Go stone. ?at=E5 names the point; ?cam=seat|hand|side|bowl; ?t=2.1 holds one moment. window.GO drives it for films and measures. -->
+<!-- One person, one Go stone. ?at=E5 names the point; ?view=eyes shows the player's own hands; ?crowd fills the four points beside it; ?cam=seat|hand|side|front|over; ?t=2.1 holds one moment. window.GO drives it for films and measures. -->
 <script type="module">
 import * as THREE from 'three';
 import { loadPerson } from '/live/sect-courts/foundry/people/people.js';
 import { swapHands } from '/live/sect-courts/foundry/people/handswap.js';
 import * as HC from '/handcraft/handcraft.js';
 import { loadSet, seatGo, HEIGHT, PLACE } from './stone-hand.js';
+import { firstHand } from './first-hand.js';
+import { BOARD, pointXZ, nearestPoint } from './stone.js';
 import { measureTurn } from './stone-check.js';
 const A = new URLSearchParams(location.search);
 const R = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); R.setPixelRatio(Math.min(2, devicePixelRatio)); R.outputColorSpace = THREE.SRGBColorSpace; R.toneMapping = THREE.ACESFilmicToneMapping; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; document.body.append(R.domElement);
@@ -18,11 +20,13 @@ const floor = new THREE.Mesh(new THREE.CircleGeometry(8, 48), new THREE.MeshStan
 { const { x, z, thick } = PLACE.table, cx = (x[0] + x[1]) / 2, cz = (z[0] + z[1]) / 2, w = x[1] - x[0], d = z[1] - z[0], y = PLACE.top - thick; box(w, thick, d, cx, PLACE.top - thick / 2, cz, 0x7d5a40); for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(0.035, y, 0.035, cx + sx * (w / 2 - 0.03), y / 2, cz + sz * (d / 2 - 0.03), 0x66482f); box(0.42, 0.04, 0.36, 0, 0.4, -0.3, 0x66482f); for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(0.035, 0.38, 0.035, sx * 0.18, 0.19, -0.3 + sz * 0.15, 0x5a4029); }
 const p = await loadPerson('sect-woman-b', { height: HEIGHT }); await swapHands(p); scene.add(p.holder); p.holder.updateMatrixWorld(true);
 const [bank, set] = await Promise.all([HC.loadBank(p.key), loadSet()]), point = (A.get('at') || 'E5').toUpperCase();
-const go = seatGo(p, bank, set, { point, stones: [['G7', 'black'], ['C3', 'white'], ['C7', 'black'], ['G3', 'white']].filter(([n]) => n !== point) }); scene.add(go.group);
+const neighbours = n => { const { x, z } = pointXZ(n); return [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b], i) => [nearestPoint(x + a * BOARD.dx, z + b * BOARD.dz), i < 2 ? 'white' : 'black']).filter(([m]) => m); };
+const eyes = A.get('view') === 'eyes', go = (eyes ? firstHand : seatGo)(p, bank, set, { point, stones: [['G7', 'black'], ['C3', 'white'], ['C7', 'black'], ['G3', 'white'], ...(A.has('crowd') ? neighbours(point) : [])].filter(([n]) => n !== point) }); scene.add(go.group);
 const CAMS = { seat: [[-0.8, 1.22, 1.25], [-0.04, 0.88, 0], 30], hand: [[-0.42, 0.98, 0.42], [-0.06, 0.72, 0.07], 30], side: [[-1.5, 0.95, 0.15], [0, 0.78, 0.02], 28], front: [[0.05, 1.05, 1.15], [-0.05, 0.75, 0], 30], over: [[-0.08, 1.4, 0.12], [-0.08, 0.7, 0.08], 30] };
+if (eyes) CAMS.eyes = [go.eye.at.toArray(), go.eye.to.toArray(), go.eye.fov];
 const cam = new THREE.PerspectiveCamera(30, 1, 0.02, 30); let view = null;
 function look(v) { view = typeof v === 'string' ? CAMS[v] : v; const [a, b, f] = view; cam.position.set(...a); cam.fov = f; cam.lookAt(...b); cam.updateProjectionMatrix(); }
-function size() { R.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); } addEventListener('resize', size); size(); look(CAMS[A.get('cam')] ? A.get('cam') : 'seat');
+function size() { R.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); } addEventListener('resize', size); size(); look(CAMS[A.get('cam')] ? A.get('cam') : eyes ? 'eyes' : 'seat');
 const draw = t => { const r = go.pose(t); R.render(scene, cam); return r; };
 window.GO = { go, p, THREE, draw, look, cam, scene, measure: opt => measureTurn(p, go, opt), ready: true };
 if (A.has('t')) draw(+A.get('t')); else if (!A.has('film')) { const t0 = performance.now(); R.setAnimationLoop(() => draw(((performance.now() - t0) / 1000) % (go.seconds + 0.6))); }

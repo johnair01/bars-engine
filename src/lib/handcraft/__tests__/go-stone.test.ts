@@ -54,4 +54,22 @@ describe('go stone', () => {
     for (const c of 'ABCDEFGHJ') for (let r = 1; r <= 9; r++) { const { x, z } = S.pointXZ(c + r); expect(S.nearestPoint(x, z)).toBe(c + r) }
     for (const bad of ['I5', 'A0', 'A10', 'K1']) expect(() => S.pointXZ(bad)).toThrow()
   })
+  it('calls the player\'s clamp held only with the middle finger on top and the index underneath', () => {
+    // a flat fingertip lying over (+1) or under (-1) the stone, `gap` metres off its crown, `x` metres off its middle
+    const tip = (part: string, side: 1 | -1, gap: number, x = 0) => ({ part, at: [[x - 0.006, side * (S.STONE.h + gap), -0.006], [x + 0.006, side * (S.STONE.h + gap), -0.006], [x, side * (S.STONE.h + gap), 0.008]] as [number, number, number][] })
+    const read = (...tris: ReturnType<typeof tip>[]) => C.clampHold(hand(tris), I, S.stoneSDF, { step: 0.0005 })
+    expect(read(tip('Mid3', 1, 0.0001), tip('Index3', -1, 0.0001))).toMatchObject({ held: true, why: [] })
+    expect(read(tip('Mid3', 1, 0.002), tip('Index3', -1, 0)).why).toEqual(['middle off'])
+    expect(read(tip('Mid3', 1, 0), tip('Index3', -1, 0.002)).why).toEqual(['index off'])
+    expect(read(tip('Mid3', 1, 0), tip('Index3', 1, 0)).why).toContain('index not underneath')
+    expect(read(tip('Mid3', 1, -0.002), tip('Index3', -1, 0)).why).toContain('Mid3 sunk in')
+  })
+  it('tips a stone with its lowest edge always on the board', () => {
+    for (const deg of [0, 15, 30, 52.12]) {
+      const M = S.stoneTilt(deg); let low = Infinity
+      for (const [r, y] of S.stoneProfile(60, 24)) for (const z of [r, -r]) low = Math.min(low, v(0, y, z).applyMatrix4(M).y)
+      expect(low).toBeCloseTo(-S.STONE.h, 5)
+    }
+    expect(v(0, 0, -1).transformDirection(S.stoneTilt(30)).y).toBeLessThan(0) // the far side goes down
+  })
 })
