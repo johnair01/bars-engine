@@ -8,6 +8,7 @@
  */
 import type { Pull } from './pr-state'
 import { bottlenecks } from './bottlenecks'
+import { rateLine, type DayRate } from './vibeulon-rate'
 
 export interface NextSnapshot {
   /** The caller's own open loops, oldest first. */
@@ -23,6 +24,8 @@ export interface NextSnapshot {
   blockersDone: string[]
   pulls: Pull[]
   decision: { id: string; title: string; ask: string } | null
+  /** His reports per logged move, yesterday then today. */
+  rates?: DayRate[]
   /** What this call did not read, in plain words. */
   unread: string[]
 }
@@ -35,7 +38,7 @@ export interface Move {
   ref: string
 }
 
-export interface NextAnswer { yours: Move | null; mine: Move | null; unseen: string[]; text: string }
+export interface NextAnswer { yours: Move | null; mine: Move | null; rates: DayRate[]; unseen: string[]; text: string }
 
 const WAITS = /not (?:yet )?merged|until\b.{0,60}?(?:merge|ship)|after\b.{0,60}?(?:merge|ship)|\bwaits? (?:on|for)\b|\bstill (?:all )?open\b|open with ship-next|once\b.{0,60}?(?:merge|ship)/i
 const NAMED = /\b(bars-engine|bars|council|six-faces-council)\s+(?:PR\s*)?((?:#\d{2,5}(?:\s*[/,]\s*)?)+)/gi
@@ -101,7 +104,8 @@ export function whatsNext(s: NextSnapshot): NextAnswer {
   const text = [
     line('His', yours, 'no open decision was found.'),
     line('Yours', own, 'nothing is ready to take.'),
+    ...(s.rates ?? []).map(rateLine),
     ...(unseen.length ? ['Not read:', ...unseen.map(u => `- ${u}`)] : []),
   ].join('\n')
-  return { yours, mine: own, unseen, text }
+  return { yours, mine: own, rates: s.rates ?? [], unseen, text }
 }

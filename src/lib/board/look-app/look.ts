@@ -16,8 +16,8 @@ import {
 } from './owner-ruling'
 import {
   BOARD_ORIGIN, LOOK_CARD_URI, answerBody, answerForm, elicitModes, foldedSupersedes, foldBody, inputResponses, lookView,
-  moveFromForm, readState, rowIsLook, savedLine, signState, BASIC_MOVE_NAME, type Answered, type FoldCandidate, type LookRow,
-  type LookView, type MoveInput,
+  moveFromForm, readState, rowIsLook, savedLine, signState, BASIC_MOVE_NAME, MOVES, type Answered, type FoldCandidate,
+  type LookRow, type LookView, type MoveInput,
 } from './view'
 
 /**
@@ -53,7 +53,7 @@ export const LOOK_RESOURCE = {
   uri: LOOK_CARD_URI,
   name: 'look-card',
   title: 'Look card',
-  description: 'An open look from the Council Board as the game\'s 5:7 card: the picture, the ask, and three wax seals.',
+  description: 'An open look from the Council Board as the game\'s 5:7 card: the picture, the ask, and the buttons for its kind.',
   mimeType: 'text/html;profile=mcp-app',
   _meta: LOOK_CARD_META,
 }
@@ -72,10 +72,9 @@ export const LOOK_TOOLS = [
   {
     name: 'show_look',
     title: 'Show him a look',
-    description: 'Draw one look from the Council Board as its card, in the chat: the picture, the ask, and the three '
-      + 'moves (Claude Takes It, Steer, Compost). The card saves his answer when he presses a seal. If he rules in chat '
-      + 'and asks you to save it, call answer_look with his words. With no id it draws the newest open look. '
-      + 'Without apps, the text names the look, its options and picture link.',
+    description: 'Draw one look from the Council Board as its card in the chat, with the buttons for its kind. His press '
+      + 'saves his answer. If he rules in chat and asks you to save it, call answer_look with his exact words. '
+      + 'With no id it draws the newest open look. Without apps it answers text.',
     inputSchema: { type: 'object', properties: { id: LOOK_ID } },
     annotations: { readOnlyHint: true },
     _meta: { ui: { resourceUri: LOOK_CARD_URI }, 'ui/resourceUri': LOOK_CARD_URI },
@@ -83,19 +82,18 @@ export const LOOK_TOOLS = [
   {
     name: 'decision_queue',
     title: 'The top open decisions',
-    description: 'List the top three open decisions (limit up to 10), ranked by what each unblocks, with its ask, '
-      + 'options and what happens if he does not answer. Then call show_look with each id to draw '
-      + 'its card. His press saves his answer; never answer from your own judgment.',
+    description: 'List the top three open decisions (limit up to 10), ranked by what each unblocks, with the ask, the '
+      + 'options and what happens if he does not answer. Then call show_look with an id to draw its card. His press '
+      + 'saves his ruling; never answer from your own judgment.',
     inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 10 } } },
     annotations: { readOnlyHint: true },
   },
   {
     name: 'deal_deck',
     title: 'Deal him the deck',
-    description: 'Deal the open decisions from the Council Board as a hand of cards in the chat (up to 5, most stakes '
-      + 'first): each card shows its picture, its basic move (Wake Up, Open Up, Clean Up, Grow Up or '
-      + 'Show Up), and opens to the three moves. His press saves his answer. Without apps, the text lists the '
-      + 'cards and their links.',
+    description: 'Deal the open decisions as a hand of cards in the chat (up to 5, most stakes first): each names its '
+      + 'basic move and opens to the buttons for its kind. His press saves his answer; never answer from your own '
+      + 'judgment. Without apps it answers the cards and links as text.',
     inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: DECK_MAX } } },
     annotations: { readOnlyHint: true },
     _meta: { ui: { resourceUri: LOOK_CARD_URI }, 'ui/resourceUri': LOOK_CARD_URI },
@@ -112,7 +110,9 @@ export const LOOK_TOOLS = [
       type: 'object',
       properties: {
         id: { type: 'string' },
-        move: { type: 'string', enum: ['claude_takes_it', 'steer', 'compost'] },
+        play: { type: 'object',
+          description: 'A card move with its typed choices, checked against schemas/moves/card-play.schema.json. The card sends it.' },
+        move: { type: 'string', enum: MOVES, description: 'A chat ruling with no card move.' },
         choice: { type: 'string' },
         choices: { type: 'array', items: { type: 'string' } },
         note: { type: 'string', maxLength: 2000 },
@@ -123,7 +123,7 @@ export const LOOK_TOOLS = [
         quotedAuthority: { type: 'string', maxLength: QUOTE_MAX, description: 'A chat ruling: his exact words.' },
         press: { type: 'string', description: 'The card\'s own press seal. The card sends it; leave it out in a chat ruling.' },
       },
-      required: ['id', 'move'],
+      required: ['id'],
     },
     _meta: { ui: { resourceUri: LOOK_CARD_URI, visibility: ['model', 'app'] } },
   },
@@ -142,9 +142,9 @@ export const LOOK_TOOLS = [
   {
     name: 'ask_look',
     title: 'Ask him a look in chat',
-    description: 'Ask Wendell for his answer to one look through a chat form (elicitation), for a client that takes '
-      + 'it. His form answer is saved as his. In an app client, show_look is better. With no id it asks the newest '
-      + 'open look.',
+    description: 'Ask Wendell for his answer to one look through a form in the chat (elicitation), for a client that '
+      + 'takes it. His form answer is saved as his. Where apps draw, use show_look. '
+      + 'With no id it asks the newest open look.',
     inputSchema: { type: 'object', properties: { id: LOOK_ID } },
   },
 ]
@@ -169,7 +169,7 @@ async function findLook(rawId: unknown): Promise<{ id: string; row: LookRow } | 
 
 async function answeredOf(id: string): Promise<Answered | null> {
   const [a] = await readAnswers([id])
-  return a?.state === 'answered' ? { choice: a.choice, label: a.label, steer: a.steer, savedAt: a.savedAt } : null
+  return a?.state === 'answered' ? { choice: a.choice, label: a.label, steer: a.steer, savedAt: a.savedAt, deferred: a.deferred } : null
 }
 
 /** The other open looks this one can fold into: the canonical cards that survive. Empty when none can be read. */
@@ -194,8 +194,31 @@ export const lookViewById = (id: string) => viewOf(id)
 async function viewOf(rawId: unknown): Promise<LookView | { error: string }> {
   const found = await findLook(rawId)
   if ('error' in found) return found
-  const [answered, foldInto] = await Promise.all([answeredOf(found.id), foldCandidatesFor(found.id)])
-  return lookView(found.id, found.row, answered, foldInto)
+  const [answered, campaigns, foldInto] = await Promise.all([answeredOf(found.id), liveCampaigns(), foldCandidatesFor(found.id)])
+  return lookView(found.id, found.row, answered, campaigns, foldInto)
+}
+
+/** The campaigns a card can be sent to. A card still draws when they cannot be read. */
+async function liveCampaigns(): Promise<string[]> {
+  try {
+    const live = await db.campaign.findMany({ where: { status: 'LIVE' }, select: { name: true }, orderBy: { updatedAt: 'desc' }, take: 12 })
+    return live.map((c) => c.name)
+  } catch { return [] }
+}
+
+/**
+ * The phone page posts the typed play alone. This checks it against the card and answers the document to save, so both
+ * pages save through one check. Null when the save is not a card move (the board page's own answers).
+ */
+export async function playedAnswer(save: unknown): Promise<{ data: Record<string, unknown> } | { error: string } | null> {
+  const o = (save && typeof save === 'object' ? save : {}) as Record<string, unknown>
+  const data = (o.data && typeof o.data === 'object' ? o.data : {}) as Record<string, unknown>
+  if (o.board !== 'council' || o.collection !== 'questions' || (data.play === undefined && data.cardMove === undefined)) return null
+  if (typeof o.docId !== 'string' || !o.docId.trim()) return { error: 'the save names no card' }
+  const v = await viewOf(o.docId)
+  if ('error' in v) return v
+  const made = answerBody(v, { play: data.play ?? null }, 'board-look-link')
+  return 'error' in made ? made : { data: made.body }
 }
 
 /**
@@ -254,7 +277,8 @@ function lookText(v: LookView): string {
 
 /** Save his answer as the board's POST /api/board/saves does: one document, then the ticket, the wake and the drafts. */
 async function saveAnswer(view: LookView, body: Record<string, unknown>, source?: string): Promise<AppResult> {
-  if (await latestDoc('council', 'questions', view.id))
+  const before = await latestDoc('council', 'questions', view.id) as (AnswerDoc & { deferred?: boolean }) | null
+  if (before && !(before.deferred && !before.choice && !before.steer)) // a parked card still takes its answer
     return refuse(`${view.id} is already answered, so this move was not saved. The board keeps his first answer.`)
   const v = validateSave({ board: 'council', collection: 'questions', docId: view.id, mode: 'set', data: body })
   if (!v.ok) return refuse(`${view.id}: the store refused the answer (${v.errors.join('; ')})`)
@@ -312,7 +336,7 @@ async function openDecisions(n: number): Promise<Picked[]> {
     const row = await latestDoc('council', 'rows', q.id) as LookRow | null
     if (!row || row.kind !== 'questions') continue
     const view = lookView(q.id, row, await answeredOf(q.id))
-    if (view.answered || !view.options.length) continue
+    if (view.answered || view.parked || !view.options.length) continue
     picked.push({ view, r: q as Picked['r'] })
   }
   return picked
@@ -360,6 +384,8 @@ export async function answerLook(args: Record<string, unknown>, who: Signer & Au
     return refuse(`${id}: this card is too old to save a press. Ask Claude to show the card again, or tap it on the board.`)
   const ruling = pressed ? null : chatRuling(args, who)
   if (ruling && 'error' in ruling) return refuse(`answer_look: ${ruling.error}`)
+  if (pressed && args.play === undefined)
+    return refuse(`${id}: this card is too old to save a press. Ask Claude to show the card again.`)
   const v = await viewOf(id)
   if ('error' in v) return refuse(v.error)
   const made = answerBody(v, args as MoveInput, ruling?.via ?? 'claude-look-card')
