@@ -1,0 +1,78 @@
+# A Go stone, placed by hand
+
+## First person: the player's own hands
+
+Wendell, 2026-12-25: "This can also be first person so you can see your own hands but we don't need to render the players character aside from their hands". Open `/go/stone-lab.html?view=eyes&at=E5` (`&crowd` fills the four points beside it).
+
+`first-hand.js` draws the hands and a plain sleeve; the body is loaded for its arm and hidden.
+
+### The reference
+
+Wendell, 2026-12-25, on the first film: "the movement looks quite unnatural we need to tune this against reference photos of people playing chess and go". The photos are linked, not copied here:
+
+- A professional Go player's hands, by Pakutaso: [reaching into the bowl](https://www.pakutaso.com/en/20250133031post-53689.html), [carrying the stone](https://www.pakutaso.com/en/20250123029post-53602.html), [just before placing, the stone sliding over the fingernail](https://www.pakutaso.com/en/20250112031post-53682.html), [the stone just placed](https://www.pakutaso.com/en/20250120031post-53684.html).
+- The Nihon Ki-in's page on [how to play a stone](https://archive.nihonkiin.or.jp/lesson/knowledge-e/uchikata-e.htm): take it with the thumb and index or middle finger, pass it to between the index and middle fingers, middle on top, fingertips stretched out straight.
+
+Reference only: no photo is in this repo. Read 2026-12-25: [Pakutaso's terms](https://www.pakutaso.com/userpolicy.html) (in Japanese) allow free use, commercial use included, with no credit needed except for redistribution and book covers. They forbid selling a photo nearly as it is. No reuse terms were found on the Nihon Ki-in page, so treat it as read-only.
+
+Still open: his note names chess too, and no chess photo has been studied. Unsplash and Uppbeat refused automated access, and a search of Pakutaso found no chess hands. A chess piece is lifted by its head, so its grip would be a different one; the reach and the way the hand leaves could still be compared.
+
+What the photos changed: the fingers are long and nearly straight, in line with a low hand; the free fingers ride along loose; the stone is carried 29 degrees from level (it was 52); the index comes to rest just behind the placed stone; and the stone leaves the bowl in a pinch from a hanging hand and changes hold on the way over.
+
+### How it is made
+
+| Part | Table in `first-hand.js` | Found by |
+| --- | --- | --- |
+| the pinch at the bowl | `PINCH` | `bakeStone` in `stone-bake.js` (seed 424, pitch 34 to 42, roll -14 to 20, lift -15 to 12, over -0.003) |
+| the change of hold in the air | `SWAP` | `bakeSwap` in `clamp-bake.js`: where the stone lies, and how far the fingers swing out of its way |
+| the two-finger hold, half tipped, and down | `CLAMP` | `bakeClamp` in `clamp-bake.js` (seed 21) |
+
+The hand turns to fit between the stones already down (`crowd` in `first-hand.js`).
+
+### Measured 2026-12-25, Sect Woman B's hands at 1.68 m, 10 frames a second, all 81 points, empty board
+
+- Lands on the named point 81 of 81, held in every carrying frame, first as a pinch (`stoneHold`), then as the clamp (`clampHold`).
+- During the change of hold the stone never leaves the skin; the deepest skin in it is 1.05 mm, a hair over the 1 mm rule, for one frame.
+- Nearest other things: stones 1.2 mm (in the bowl), board 2.7 mm, bowl 3.4 mm, the other hand 31 mm. Wrist bend up to 66 degrees, at the bowl (before the change below).
+- Every other point filled, 20 frames a second round the landing: clear at all 81, nearest 0.1 mm.
+
+These numbers show contact and position. Whether it looks natural is judged by eye.
+
+### The wrist at the bowl
+
+Wendell, 2026-12-25: "Wrist bends down unnaturally before picking up the stones". The hand hung 33 degrees down off a forearm climbing 33. `TIP` in `first-hand.js` now tips the pinch and the stone 25 degrees up together, and the elbow may swing out. Measured on all 81 points at 10 frames a second: worst bend before the pickup 36 degrees (was 66), 48 just after the lift (was 64), 61 over the whole turn (was 66), 81 of 81 landed and held, nearest stone 0.32 mm (was 1.17), deepest skin 1.05 mm. At 30 degrees the bend was 32 but a finger went 0.8 mm into a stone. The crowded-board measure was not run again. The numbers above and in the list are from before this change where they differ.
+
+Not yet: at the bowl the sleeve hides part of the hand from the player's eyes. Not checked: a phone, other people's hands, the sleeve against the bowl or board, white's side, a floor board with the player cross-legged.
+
+## Third person: a seated body
+
+A seated person takes one stone from the bowl and sets it on a named point. Wendell, 2026-12-25: "We can use handcraft for creating the go hand moves". Ticket `cmy292qz40rjm9o99bkwqzyu8`; one body so far, Sect Woman B.
+
+Open `/go/stone-lab.html?at=E5` (any point A1 to J9, no I; `&cam=seat|hand|side|front|over`; `&t=2.1` holds a moment).
+
+| File | What |
+| --- | --- |
+| `stone.js` | sizes of the stone, board and bowl, the stone's exact surface, and the point names |
+| `stone-black.glb`, `stone-white.glb`, `bowl.glb`, `board-9x9.glb` | the models, written by `node scripts/handcraft/go-props.mjs` from `stone.js` |
+| `contact.js` | how a hand touches a thing, read on the skin's surface; `stoneHold` is the rule for "held" |
+| `first-hand.js`, `clamp-bake.js` | the first-person turn, and the search that found its hold |
+| `stone-bake.js` | the pinch: the search that found the hold, starting on handcraft's Token at "Take token" |
+| `stone-hand.js` | the runtime: the baked hold, the arm, the timing. `seatGo(...).pose(t)` is a function of time |
+| `stone-check.js` | `measureTurn`: contact, landing point and clearances for a whole turn |
+
+## The measure came first
+
+`grip.js` reads the skin's points. These hands have about 20 points on a fingertip, so a small stone fits between them. `contact.js` reads the surface. On this body at 1.68 m, the height the grips were baked at, `grip.js`'s own points repeat its cup, brush and sword numbers, and the surface reads those holds as seated (deepest 0.95 mm). At 1.62 m the same tables sink 2 to 3 mm in, and it says so. A contact table is good at its own height only. Handcraft's takes as authored are refused too: the thumb is 4.5 mm inside the stone in Pinch and 4 mm in Token.
+
+## What was measured (2026-12-25, all 81 points, empty board, 10 frames a second)
+
+- The stone lands on the named point 81 times of 81, its foot on the board.
+- Held in every carrying frame: thumb and index pads 0.15 mm into the stone, on opposite sides. Deepest skin in the stone over the whole turn, 0.43 mm.
+- Nearest the hand comes to other things: other stones 1.1 mm, board 0.6 mm, bowl 6.9 mm, table 20 mm, the other hand 34 mm (skin points).
+
+## What is not right yet
+
+- With a stone on the next point, a fingertip goes into it: up to 2.7 mm (right), 1.7 (near), 0.9 (left), 0.7 (a diagonal); the far side clears. A pinch needs room on both sides. Players clamp the stone between the index nail and the middle pad for this reason.
+- The wrist bends up to 59 degrees and the forearm turns up to 86.
+- The forearm ends in an open cuff at the wrist. That is the body's hand swap (`handswap.js`), seen in her sitting clip too.
+- The arm against the braid and the body is not measured.

@@ -1,0 +1,19 @@
+{
+  "about": "The UI Bible's rules a component can cite. Each id is a record in the Council store (collection records); `rule` is what a builder does about it. His panel and facet picks are his; the wording of each rule is an agent's reading of the picture he picked. Sheet 003: https://bars-engine.vercel.app/board/stills/council/callsheets/stills/global-ui-bible-exploration-003/sheet-03.png",
+  "words": "\\b(ui|ux|gui|hud|interfaces?|mini-?games?|playable|menus?|buttons?|dialogs?|modals?|pop-?ups?|tooltips?|touch controls?|on-?screen|game screens?|card hand|inventory|landing page|player pages?)\\b",
+  "rules": [
+    { "id": "ui-aesthetic-sheet003-form-b", "facet": "form", "rule": "Upright rectangle, softly rounded corners. A curve or circle sits inside the rectangle and never becomes the outline.", "use": ".ub-panel, .ub-card" },
+    { "id": "ui-aesthetic-sheet003-material-b", "facet": "material", "rule": "Deep blue-black lacquer ground with thin aged-brass edge lines.", "use": ".ub-panel, --ui-lacquer, --ui-brass" },
+    { "id": "ui-aesthetic-sheet003-ornament-b", "facet": "ornament", "rule": "Fine ruled brass lines, small corner joints, one bead on a divider.", "use": ".ub-panel, .ub-rule" },
+    { "id": "ui-aesthetic-sheet003-controls-b", "facet": "controls", "rule": "One dark lacquer button with brass trim for the main act, plain neutral buttons for the rest. Buttons sit outside the card face.", "use": ".ub-button, .ub-button.primary" },
+    { "id": "ui-aesthetic-sheet003-typography-composition-c", "facet": "typography", "rule": "Serif title, dark on a clean light reading field, plain readable body, generous empty space.", "use": ".ub-title, .ub-card" },
+    { "id": "ui-aesthetic-sheet003-illustration-c", "facet": "illustration", "rule": "Warm painted scene with an asymmetric crop. The scene comes before the frame.", "use": "pictures" },
+    { "id": "ui-aesthetic-sheet003-coherence-b", "facet": "coherence", "rule": "Large cards and small panels repeat the same outline, lacquer and brass, so they read as one family.", "use": "link /ui/bible.css instead of styling again" },
+    { "id": "global-user-ui-bible-living-grammar-010-mobile-author-refine-001", "facet": "feel", "rule": "On a phone: no needless scrolling, the game world stays in view, and cards feel like things and not form fields.", "use": "layout" },
+    { "id": "global-user-ui-bible-living-hand-inheritance-01-hand-semantics-bar-001", "facet": "state", "rule": "Looking, choosing and committing are separate steps. Resizing or moving the view never changes what was chosen.", "use": "interaction" },
+    { "id": "global-user-ui-bible-v0-1", "facet": "invariants", "rule": "44px targets, WCAG AA contrast, reduced motion, keyboard and screen-reader parity, no tilted controls, plain player-facing words.", "use": "everything" }
+  ],
+  "avoid": [
+    { "id": "ui-aesthetic-sheet003-avoid-a", "rule": "No faceted stone frame, no thick raised leaves, no heavy sculpted card." }
+  ]
+}

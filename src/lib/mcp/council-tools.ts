@@ -509,10 +509,10 @@ export const TOOLS = [
     name: 'amend_ticket',
     title: 'Amend a ticket\'s contract',
     description: 'Repair the contract of a ready or held ticket in place (POST /api/work/:id/amend): set `repo`, `files`, `done` and/or `goal` '
-      + 'without filing a new ticket. The ticket id, his ruling, the source, the title, the brief and the rows stay as they were; each change is '
+      + 'without filing a new ticket. `title` or `brief` can be corrected with `authority`. The id, his ruling, the source and the rows stay; each change is '
       + 'logged in basis.amendments with who, when, why and the old and new values. A claimed, done or failed ticket is refused, and so is a bad '
       + 'repo (owner/name), an empty files list, a path that is absolute or has "..", or an unknown field. The same amendment twice changes nothing '
-      + 'the second time (`changed: false`). The answer is read back from the store: the stored contract, what it still lacks and the history.',
+      + '(`changed: false`). The answer is read back from the store: the stored contract, what it still lacks and the history.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -521,6 +521,10 @@ export const TOOLS = [
         files: { type: 'array', items: { type: 'string' }, description: 'Repo-relative paths a lane may change.' },
         done: { type: 'string', description: 'One sentence a check can test, saying when the work is done.' },
         goal: { type: 'string', description: 'The goal it serves, a LensGoal id.' },
+        title: { type: 'string', description: 'The corrected title. Needs authority.' },
+        brief: { type: 'string', description: 'The corrected brief, whole. Needs authority.' },
+        authority: { type: 'object', description: 'Who allowed a title or brief change.', properties: {
+          ruling: { type: 'string', description: 'The person\'s words, quoted exactly.' }, source: { type: 'string', description: 'Where they said it.' } }, required: ['ruling', 'source'] },
         reason: { type: 'string', description: 'Why the contract is being amended; kept in the audit entry.' },
         by: { type: 'string', description: 'The session amending it.' },
       },
