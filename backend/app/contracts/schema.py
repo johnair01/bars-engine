@@ -9,6 +9,7 @@ from pydantic import BaseModel
 
 from .contract import DesignContract, EffectiveContract, SurfaceBinding
 from .findings import Finding
+from .go_turns import GoResult, GoTurn
 from .look import Answer, Look
 from .stages import StageLog
 
@@ -21,7 +22,16 @@ MODELS: dict[str, type[BaseModel]] = {
     "finding": Finding,
     "look": Look,
     "look-answer": Answer,
+    "go-turn": GoTurn,
+    "go-result": GoResult,
 }
+# A game's shapes sit with the other move shapes the board reads, at the repo root.
+MOVES_DIR = Path(__file__).resolve().parents[3] / "schemas" / "moves"
+HOME: dict[str, Path] = {"go-turn": MOVES_DIR, "go-result": MOVES_DIR}
+
+
+def path_of(name: str) -> Path:
+    return HOME.get(name, DIR) / f"{name}.schema.json"
 
 
 def render(model: type[BaseModel]) -> str:
@@ -32,7 +42,7 @@ def main(argv: list[str]) -> int:
     check = "--check" in argv
     bad = 0
     for name, model in MODELS.items():
-        path, text = DIR / f"{name}.schema.json", render(model)
+        path, text = path_of(name), render(model)
         if check:
             if not path.exists() or path.read_text() != text:
                 print(f"drift: {path.name}")

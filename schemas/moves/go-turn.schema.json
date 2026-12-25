@@ -1,0 +1,87 @@
+{
+  "$defs": {
+    "Pass": {
+      "additionalProperties": false,
+      "properties": {
+        "color": {
+          "enum": [
+            "black",
+            "white"
+          ],
+          "title": "Color",
+          "type": "string"
+        },
+        "move": {
+          "const": "pass",
+          "title": "Move",
+          "type": "string"
+        },
+        "turn": {
+          "minimum": 1,
+          "title": "Turn",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "color",
+        "turn",
+        "move"
+      ],
+      "title": "Pass",
+      "type": "object"
+    },
+    "Place": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "pattern": "^[A-HJ][1-9]$",
+          "title": "At",
+          "type": "string"
+        },
+        "color": {
+          "enum": [
+            "black",
+            "white"
+          ],
+          "title": "Color",
+          "type": "string"
+        },
+        "move": {
+          "const": "place",
+          "title": "Move",
+          "type": "string"
+        },
+        "turn": {
+          "minimum": 1,
+          "title": "Turn",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "color",
+        "turn",
+        "move",
+        "at"
+      ],
+      "title": "Place",
+      "type": "object"
+    }
+  },
+  "description": "One turn on a 9x9 board.",
+  "discriminator": {
+    "mapping": {
+      "pass": "#/$defs/Pass",
+      "place": "#/$defs/Place"
+    },
+    "propertyName": "move"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/Place"
+    },
+    {
+      "$ref": "#/$defs/Pass"
+    }
+  ],
+  "title": "GoTurn"
+}
