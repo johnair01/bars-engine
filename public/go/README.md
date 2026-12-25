@@ -124,13 +124,13 @@ outline in 4 cm slices, so good to about a centimetre), over a whole beckon, ove
 
 | | beckon | placing a stone |
 | --- | --- | --- |
-| sect-woman-c | 3 mm | 40 mm, in passing on the way to A1 |
+| sect-woman-c | 3 mm | 21 mm, in passing on the way to J9 |
 | vsix-joiner | 0 mm | 0 mm |
 | sect-man-a | 0 mm | 69 mm, his bunched sleeve at the armpit, J9 |
 
 Before, the Joiner's forearm went 156 mm in while beckoning. The hand and sleeve stay out of the table and board through a beckon and those three turns, but for 3 mm of the Sect Sister's cuff at E5. The
-forearm now turns 76 degrees at most while placing (it was 147), and the elbow never moves faster
-than 2.3 m/s at the points timed.
+forearm now turns 76 degrees at most while placing (it was 147), and the elbow tops out at
+about 3 m/s at the points timed (it jumped at up to 18 in an earlier pass).
 
 Photos looked at, linked and not copied: [a beckoning hand](https://commons.wikimedia.org/wiki/File:Beckoning_hand_(6884592914).jpg) (fingers together, lightly curled) and
 [an arm held palm up](https://www.pakutaso.com/en/20250807232post-33511.html) (elbow just off the ribs, forearm out and up). No film of a real beckon was studied, so the timing is judged by eye.
