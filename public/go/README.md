@@ -13,7 +13,9 @@ Wendell, 2026-12-25, on the first film: "the movement looks quite unnatural we n
 - A professional Go player's hands, by Pakutaso: [reaching into the bowl](https://www.pakutaso.com/en/20250133031post-53689.html), [carrying the stone](https://www.pakutaso.com/en/20250123029post-53602.html), [just before placing, the stone sliding over the fingernail](https://www.pakutaso.com/en/20250112031post-53682.html), [the stone just placed](https://www.pakutaso.com/en/20250120031post-53684.html).
 - The Nihon Ki-in's page on [how to play a stone](https://archive.nihonkiin.or.jp/lesson/knowledge-e/uchikata-e.htm): take it with the thumb and index or middle finger, pass it to between the index and middle fingers, middle on top, fingertips stretched out straight.
 
-No chess photo was used. A chess piece is held by its head, so its grip is a different one.
+Reference only: no photo is in this repo. Read 2026-12-25: [Pakutaso's terms](https://www.pakutaso.com/userpolicy.html) (in Japanese) allow free use, commercial use included, with no credit needed except for redistribution and book covers. They forbid selling a photo nearly as it is. No reuse terms were found on the Nihon Ki-in page, so treat it as read-only.
+
+Still open: his note names chess too, and no chess photo has been studied. Unsplash and Uppbeat refused automated access, and a search of Pakutaso found no chess hands. A chess piece is lifted by its head, so its grip would be a different one; the reach and the way the hand leaves could still be compared.
 
 What the photos changed: the fingers are long and nearly straight, in line with a low hand; the free fingers ride along loose; the stone is carried 29 degrees from level (it was 52); the index comes to rest just behind the placed stone; and the stone leaves the bowl in a pinch from a hanging hand and changes hold on the way over.
 
