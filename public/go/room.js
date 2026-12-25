@@ -8,9 +8,9 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const FLOOR = 0.36, SEAT_Z = 0.6, APART = 1.55, WHITE_BOWL = V(-BOWL_AT.x, BOWL_AT.y, 0.15);
 // who can be played. The Joiner is the village's; the two sect people have no names on record yet, so they go by a plain one.
 export const CAST = [
-  { key: 'sect-woman-c', name: 'the Sect Sister', height: 1.66 },
-  { key: 'vsix-joiner', name: 'the Joiner', height: 1.8, joints: true },
-  { key: 'sect-man-a', name: 'the Sect Brother', height: 1.72 },
+  { key: 'sect-woman-c', name: 'the Sect Sister', height: 1.66, manner: { pitch: 29 } },
+  { key: 'vsix-joiner', name: 'the Joiner', height: 1.8, joints: true, manner: { tempo: 0.75, calls: 2 } },
+  { key: 'sect-man-a', name: 'the Sect Brother', height: 1.72, manner: { tempo: 1.2 } },
 ];
 const wood = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.72 });
 export function table() {
@@ -30,7 +30,7 @@ export function makeRoom(scene, set) {
   async function fill(i) { // one body, with its hands and their motions
     const s = seats[i]; if (s.wait) return s.wait; return (s.wait = (async () => {
       const [{ loadPerson }, { swapHands }, HC] = await Promise.all([import('/live/sect-courts/foundry/people/people.js'), import('/live/sect-courts/foundry/people/handswap.js'), import('/handcraft/handcraft.js')]);
-      const p = await loadPerson(s.who.key, { height: s.who.height }); await swapHands(p, s.who.joints ? { joints: true } : undefined); const o = seatOpponent(p, await HC.loadBank(s.who.key));
+      const p = await loadPerson(s.who.key, { height: s.who.height }); await swapHands(p, s.who.joints ? { joints: true } : undefined); const o = seatOpponent(p, await HC.loadBank(s.who.key), s.who.manner); // each calls at their own pace
       o.group.position.set(0, FLOOR, SEAT_Z); o.group.rotation.y = Math.PI; o.pose(0, {}); s.g.add(o.group); return (s.body = o); })());
   }
   // the chosen table stands at the origin, where the game is, or back in the row

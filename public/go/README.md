@@ -100,7 +100,7 @@ cross legged beckoning the player closer".
 
 - `room.js` is the row: a mat floor, a low table and cushion each, and `CAST`, the list. Adding a person takes a body in the people library and a handcraft bank.
 - `opponent.js` seats them. No library clip sits cross-legged, so the legs are solved from each body's own leg lengths. The trunk is the library's idle, so it breathes.
-- The beckon is the whole hand, palm up and fingers together. The elbow stays put, the forearm draws in, the wrist follows and the fingers fold last: three quick pulls, then the hand goes back to the knee (`CALL`). One crooked finger is rude in many places where Go is played.
+- The beckon is the whole hand, palm up and fingers together. The elbow stays put, the forearm draws in, the wrist follows and the fingers fold last: two or three quick pulls at each person's own pace (`manner` in `CAST`), with a small nod and lean, then the hand goes back to the knee (`CALL`). One crooked finger is rude in many places where Go is played.
 - Elbows swing out from the body, never in. The trunk's outline is read from the skin, and each elbow swings as far as it needs to stay outside it. The swing is found once for each beat of a turn and eased between beats. The upper arm rolls at the shoulder so the elbow folds the right way.
 - They take white from their own bowl and set it on the point. The lean is the least that lets the arm reach, found once for each place.
 - Test page: `opponent-lab.html?who=sect-man-a&set=1`.
@@ -109,7 +109,7 @@ Measured on all 81 points for each of the three, at the moment the stone is set 
 
 | | reach left over | skin into the stone | hand over the board | wrist bend, at most |
 | --- | --- | --- | --- | --- |
-| sect-woman-c | 0 mm short | 2.2 mm | 0.9 mm into it | 41 degrees |
+| sect-woman-c | 0 mm short | 2.4 mm | 0.6 mm into it | 47 degrees |
 | vsix-joiner | 0 mm short | 0.3 mm | 7.8 mm | 38 degrees |
 | sect-man-a | 0 mm short | 3.4 mm | 4.8 mm | 41 degrees |
 
@@ -120,15 +120,16 @@ This is a plain pinch, not the player's measured two-finger hold. It is not chec
 
 Wendell, 2026-12-25, on the first film: "The arms on the models are unnatural the wave is off and the arms are colliding with their torsos".
 The cause was a sign: the turn meant to swing the elbow out swung it in, against the chest. Deepest arm skin inside the trunk (a trunk
-outline in 4 cm slices, so good to about a centimetre), over a whole beckon and over all 81 points mid-carry and as the stone is set:
+outline in 4 cm slices, so good to about a centimetre), over a whole beckon, over all 81 points mid-carry and as the stone is set, and over the whole turn at E5, A1 and J9:
 
 | | beckon | placing a stone |
 | --- | --- | --- |
-| sect-woman-c | 0 mm | 15 mm, forearm, J9 |
+| sect-woman-c | 3 mm | 40 mm, in passing on the way to A1 |
 | vsix-joiner | 0 mm | 0 mm |
 | sect-man-a | 0 mm | 69 mm, his bunched sleeve at the armpit, J9 |
 
-Before, the Joiner's forearm went 156 mm in while beckoning. The forearm now turns 75 degrees at most while placing (it was 147), and the elbow never moves faster
+Before, the Joiner's forearm went 156 mm in while beckoning. The hand and sleeve stay out of the table and board through a beckon and those three turns, but for 3 mm of the Sect Sister's cuff at E5. The
+forearm now turns 76 degrees at most while placing (it was 147), and the elbow never moves faster
 than 2.3 m/s at the points timed.
 
 Photos looked at, linked and not copied: [a beckoning hand](https://commons.wikimedia.org/wiki/File:Beckoning_hand_(6884592914).jpg) (fingers together, lightly curled) and
