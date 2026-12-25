@@ -35,3 +35,5 @@ const t = transition(p, 'R', bank, holdPose(bank, 'Cup', 'R', 'Spread'), to, 0.5
 ```
 
 Rebuild a bank: `node scripts/handcraft/build-banks.mjs <handcraft checkout> <dir of <key>-j<0|1>.glb>`. Tests: `npx vitest run src/lib/handcraft`.
+
+Sect Woman B's bank also carries Token (34 takes), for the Go stone in [`../go`](../go/README.md). `build-banks.mjs` takes a figure key as a third argument; rebuilding hers left the 32 older takes byte for byte the same.

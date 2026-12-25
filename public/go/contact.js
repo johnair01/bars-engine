@@ -41,6 +41,6 @@ export function stoneHold(H, inv, sdf, opt) {
   let apart = Math.abs(Math.atan2(th.at[2], th.at[0]) - Math.atan2(ix.at[2], ix.at[0])) * 180 / Math.PI; if (apart > 180) apart = 360 - apart;
   const rim = Math.min(Math.hypot(th.at[0], th.at[2]), Math.hypot(ix.at[0], ix.at[2]));
   const o = { thumb: mm(th.d), index: mm(ix.d), apart: +apart.toFixed(0), rim: mm(rim), deepest: mm(deepest), deepestPart: where, at: { thumb: th.at.map(mm), index: ix.at.map(mm) } };
-  o.why = [o.thumb > HELD.gap && 'thumb off', o.index > HELD.gap && 'index off', o.deepest < -HELD.deep && where + ' sunk in', o.apart < HELD.apart && 'not opposed', o.rim < HELD.rim && 'not on the rim'].filter(Boolean);
-  o.held = !o.why.length; return o;
+  const why = [o.thumb > HELD.gap && 'thumb off', o.index > HELD.gap && 'index off', o.deepest < -HELD.deep && where + ' sunk in', o.apart < HELD.apart && 'not opposed', o.rim < HELD.rim && 'not on the rim'].filter(Boolean);
+  return { ...o, why, held: !why.length };
 }

@@ -16,8 +16,8 @@ const cat = JSON.parse(fs.readFileSync(path.join(here, '../../public/handcraft/v
 export const TAKES = ['Rest', 'Fidget', 'Point', 'Wave', 'Beckon', 'Halt', 'Approve', 'Rail', 'Handle', 'Loop', 'Line', 'Cup', 'Pinch', 'Card', 'Case', 'Stylus']
 // figure key -> swapHands mode it is fitted for (1 = {joints: true}, the homestead hands)
 export const FIGURES = { 'sect-man-a': 0, 'sect-woman-b': 0, 'sect-woman-c': 0, 'vsix-joiner': 1, 'village-joiner': 1 }
-// takes only some figures carry: Token and Tap are the Go stone's (public/go, 2026-12-25), tried on one body first
-export const EXTRA = { 'sect-woman-b': ['Token', 'Tap'] }
+// takes only some figures carry: Token closes on the Go stone (public/go, 2026-12-25), tried on one body first
+export const EXTRA = { 'sect-woman-b': ['Token'] }
 const fing = { index: 'Index', middle: 'Mid', ring: 'Ring', pinky: 'Pinky', thumb: 'Thumb' }
 const mapFor = (s) => { const m = { ['hand_' + s]: s.toUpperCase() + '_Hand' }; for (const [d, n] of Object.entries(fing)) for (let j = 1; j <= 3; j++) m[`${d}_0${j}_${s}`] = `${s.toUpperCase()}_${n}${j}`; return m }
 // handcraft's fitter pushes neighbouring fingers apart frame by frame, and on our hands that correction can pop (a thumb turned 30

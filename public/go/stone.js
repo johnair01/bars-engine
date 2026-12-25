@@ -5,8 +5,8 @@
 export const STONE = { a: 0.011, h: 0.0045, r: 0.001 };
 // 9x9 board: lines 22 mm apart across and 23.7 mm deep (a point is a little longer than wide, as on a full board)
 export const BOARD = { n: 9, dx: 0.022, dz: 0.0237, margin: 0.014, thick: 0.02 };
-// the bowl: outer radius, height, wall, and how high its stones are heaped (from its foot)
-export const BOWL = { r: 0.056, h: 0.05, wall: 0.005, mouth: 0.05 };
+// the bowl: outer radius, height, wall
+export const BOWL = { r: 0.056, h: 0.042, wall: 0.005 };
 
 const ai = STONE.a - STONE.r, hi = STONE.h - STONE.r, R = (ai * ai + hi * hi) / (2 * hi), C = R - hi; // the inner lens the rim rounding grows from
 // signed distance to the stone's surface (negative inside), exact

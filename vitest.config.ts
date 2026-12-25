@@ -10,6 +10,7 @@ export default defineConfig({
     include: [
       'src/lib/work/__tests__/inheritance-gate.test.ts',
       'src/lib/handcraft/__tests__/handcraft.test.ts',
+      'src/lib/handcraft/__tests__/go-stone.test.ts',
       'src/lib/work/__tests__/inheritance-boundary.test.ts',
       'src/lib/graph/__tests__/subgraph.test.ts',
       'src/app/api/graph/subgraph/__tests__/route.test.ts',
