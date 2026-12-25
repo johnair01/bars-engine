@@ -391,6 +391,14 @@ class WalkMe(Work):
 
 # ── Show Up ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+class SeedCampaign(Work):
+    """Offered on a card with no campaign to inherit (Wendell, 2026-12-25: "or for a Campaign seed intake move")."""
+    move: Literal["seed-campaign"]
+    shape: one("Does it finish?", {
+        "finite": ("It finishes", "campaign-finite-infinite-author-ruling-001"), "infinite": ("It keeps going", "upkeep-campaign-author-ruling-002"),
+    })
+
+
 class Yes(Work):
     move: Literal["yes"]
     ways: Ways
@@ -486,6 +494,6 @@ class NotNow(Exit):
 class CardPlay(RootModel[Annotated[Union[
     Research, CheckOurs, Explain, Purpose, WhyFailed, OtherWays, Unpack, Faces, Person, Fix, CantSee, UseApproved,
     WrongPlace, Words, Blocked, AddDesign, BuildTool, MakeRule, WalkMe, Yes, YesChange, Done, SmallFirst, HandOff, When,
-    Compost, NotNow,
+    Compost, NotNow, SeedCampaign,
 ], Field(discriminator="move")]]):
     """What one press on a card saves as `play`."""

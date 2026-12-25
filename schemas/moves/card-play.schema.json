@@ -3430,6 +3430,141 @@
         "about"
       ]
     },
+    "SeedCampaign": {
+      "additionalProperties": false,
+      "description": "Offered on a card with no campaign to inherit (Wendell, 2026-12-25: \"or for a Campaign seed intake move\").",
+      "properties": {
+        "campaign": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ask": "Which campaign?",
+              "x-source": "campaigns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Campaign"
+        },
+        "lane": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude",
+                "freebuff",
+                "deepai",
+                "zo",
+                "calrunian",
+                "chatgpt",
+                "claude-team",
+                "gemini"
+              ],
+              "type": "string",
+              "x-ask": "Who does it?",
+              "x-choices": [
+                {
+                  "label": "Claude",
+                  "note": "ttv-cmvykjlie000fxpmg793m9w6r",
+                  "v": "claude"
+                },
+                {
+                  "label": "Freebuff",
+                  "note": null,
+                  "v": "freebuff"
+                },
+                {
+                  "label": "DeepAI",
+                  "note": null,
+                  "v": "deepai"
+                },
+                {
+                  "label": "Zo",
+                  "note": null,
+                  "v": "zo"
+                },
+                {
+                  "label": "Calrunian box",
+                  "note": "rs2-pod-uploads",
+                  "v": "calrunian"
+                },
+                {
+                  "label": "ChatGPT",
+                  "note": null,
+                  "v": "chatgpt"
+                },
+                {
+                  "label": "Claude Team",
+                  "note": null,
+                  "v": "claude-team"
+                },
+                {
+                  "label": "Gemini",
+                  "note": null,
+                  "v": "gemini"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lane"
+        },
+        "move": {
+          "const": "seed-campaign",
+          "title": "Move",
+          "type": "string"
+        },
+        "own_words": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Words"
+        },
+        "shape": {
+          "enum": [
+            "finite",
+            "infinite"
+          ],
+          "title": "Shape",
+          "type": "string",
+          "x-ask": "Does it finish?",
+          "x-choices": [
+            {
+              "label": "It finishes",
+              "note": "campaign-finite-infinite-author-ruling-001",
+              "v": "finite"
+            },
+            {
+              "label": "It keeps going",
+              "note": "upkeep-campaign-author-ruling-002",
+              "v": "infinite"
+            }
+          ]
+        }
+      },
+      "required": [
+        "move",
+        "shape"
+      ],
+      "title": "SeedCampaign",
+      "type": "object",
+      "x-order": [
+        "shape"
+      ]
+    },
     "SmallFirst": {
       "additionalProperties": false,
       "properties": {
@@ -5159,6 +5294,7 @@
       "person": "#/$defs/Person",
       "purpose": "#/$defs/Purpose",
       "research": "#/$defs/Research",
+      "seed-campaign": "#/$defs/SeedCampaign",
       "small-first": "#/$defs/SmallFirst",
       "unpack": "#/$defs/Unpack",
       "use-approved": "#/$defs/UseApproved",
@@ -5253,6 +5389,9 @@
     },
     {
       "$ref": "#/$defs/NotNow"
+    },
+    {
+      "$ref": "#/$defs/SeedCampaign"
     }
   ],
   "title": "CardPlay"

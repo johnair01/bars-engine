@@ -199,7 +199,8 @@ export function lookView(id: string, row: LookRow, answered: Answered | null, ca
     foldInto,
     basicMove: routeMove(id, row),
     cardKind,
-    ...movesFor(cardKind, (m) => playable(m, held)),
+    // A card with a campaign has nothing to seed.
+    ...movesFor(cardKind, (m) => playable(m, held) && (m !== 'seed-campaign' || !cleanCampaign(row.campaign))),
     exits: [...EXITS],
     held,
     campaign: cleanCampaign(row.campaign),
