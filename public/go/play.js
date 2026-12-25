@@ -9,7 +9,7 @@ import { loadSet, pointAt, HEIGHT, PLACE } from './stone-hand.js';
 import { BOARD, STONE, nearestPoint } from './stone.js';
 import { firstHand, BEATS, BOWL_AT } from './first-hand.js';
 import { makeRoom, bowlOf, CAST, WHITE_BOWL, APART } from './room.js';
-import { MOVE } from './opponent.js';
+import { CALL, MOVE } from './opponent.js';
 
 const $ = id => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), KEEP = 'go-9x9-game:', LAST = 'go-9x9-opponent', COLS = 'ABCDEFGHJ';
 const still = matchMedia('(prefers-reduced-motion: reduce)'), wait = ms => new Promise(r => setTimeout(r, ms));
@@ -155,8 +155,8 @@ addEventListener('resize', fit); { const o = new ResizeObserver(fit); o.observe(
 
 // the people: the one you face calls you over, then waits (leaning in to play, they look a little up, so the face is seen); once you sit they watch the board, or you
 function people(t, dt) {
-  room.seats.forEach((s, i) => { if (!s.body || close === 1 && !moving || sat != null && i !== sat) return; const calling = sat == null && i === face && !still.matches && (s.since = s.since ?? t, (t - s.since) % 4.6 < 3.2); if (sat != null || i !== face) s.since = null; s.call = Math.max(0, Math.min(1, s.call + (calling ? dt : -dt) / 0.6));
-    const mv = i === sat ? moving : null, look = sat == null || !(moving || toPlay(game) !== ME) ? cam.getWorldPosition(V()) : pointAt('E5').add(V(0, moving ? 0.3 : 0, moving ? -0.1 : 0)); s.eyes = (s.eyes || look.clone()).lerp(look, 1 - Math.exp(-dt * 5)); const r = s.body.pose(t + i * 1.3, { beckon: still.matches && sat == null && i === face ? 1 : s.call, look: s.eyes, move: mv }); if (i === sat) { carried.visible = !!r.stone; if (r.stone) carried.position.copy(r.stone); } });
+  room.seats.forEach((s, i) => { if (!s.body || close === 1 && !moving || sat != null && i !== sat) return; const calling = sat == null && i === face && !still.matches && (s.since = s.since ?? t, s.at = (t - s.since) % (CALL.end + 1.6), s.at < CALL.end - CALL.lower); if (sat != null || i !== face) s.since = null; s.call = Math.max(0, Math.min(1, s.call + (calling ? dt / CALL.raise : -dt / CALL.lower)));
+    const mv = i === sat ? moving : null, look = sat == null || !(moving || toPlay(game) !== ME) ? cam.getWorldPosition(V()) : pointAt('E5').add(V(0, moving ? 0.3 : 0, moving ? -0.1 : 0)); s.eyes = (s.eyes || look.clone()).lerp(look, 1 - Math.exp(-dt * 5)); const r = s.body.pose(t + i * 1.3, { beckon: still.matches && sat == null && i === face ? 1 : s.call, since: still.matches ? null : s.at, look: s.eyes, move: mv }); if (i === sat) { carried.visible = !!r.stone; if (r.stone) carried.position.copy(r.stone); } });
 }
 
 // ---- each frame ------------------------------------------------------------------------------------------------------------------------------
