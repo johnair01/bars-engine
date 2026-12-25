@@ -61,7 +61,9 @@ export async function afterBoardSave(board: string, collection: string, docId: s
     try { plan = await planFromStore(db, board, docId, await latestDoc(board, 'rows', docId), doc) }
     catch (e) { console.error('[board] look group plan failed', docId, e) }
   }
-  const work = plan?.skipTicket || docId.startsWith('closing-read-') ? null : await ticketFromSave(db, board, collection, docId, doc)
+  const charged = board === 'council' && collection === 'questions'
+    && (docId.startsWith('closing-read-') || doc.cardMove === 'charge')
+  const work = plan?.skipTicket || charged ? null : await ticketFromSave(db, board, collection, docId, doc)
   if (plan) {
     try {
       if (plan.carryTo.length) await carryAnswer(db, board, docId, plan.carryTo, doc)
@@ -69,8 +71,8 @@ export async function afterBoardSave(board: string, collection: string, docId: s
       if (work?.created && plan.carryTo.length) await groupTicket(db, work.id, [docId, ...plan.carryTo])
     } catch (e) { console.error('[board] look group carry failed', docId, e) }
   }
-  // A closing read is feedback: it is kept on its ticket and opens no work of its own.
-  if (collection === 'questions' && docId.startsWith('closing-read-')) {
+  // A charge is feedback: it is kept on the work it is about and opens no work of its own.
+  if (charged) {
     try { await (await import('./closing-read-db')).recordClosingRead(db, docId, doc) }
     catch (e) { console.error('[board] closing read not recorded', docId, e) }
   }

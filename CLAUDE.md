@@ -39,9 +39,10 @@ tests and shows its change locally. Full procedure: [`docs/LOCAL_FIRST_TESTING.m
 Wendell, 2026-11-04 (council board `lf-daily-ship`, answer A). Every merge to `main` is a production build, so threads
 no longer self-merge in bars-engine. When `scripts/local/check.sh --build` is green and no look gates the pull request
 (`board/answered.py --repo johnair01/bars-engine --pr N` in the council repo; without `--repo` the number reads as a council PR), mark it ready for review and add the `ship-next` label, then run
-`python3 scripts/ship-queue.py` and stop. Wendell, 2026-12-24: "Change the daily ship to a queue. We'll start at five".
-At five ready, mergeable and aligned pull requests, the six faces read the batch, a ship ticket goes to him, and on his
-yes one shipping session merges them (`docs/LOCAL_FIRST_TESTING.md` section 7).
+`python3 scripts/ship-queue.py --join` and do what it prints. Under five, or when another chat has the batch, stop. When it
+names a batch ticket to claim, the read is yours: claim it with `work_begin` and convene the six faces without being asked.
+Wendell, 2026-12-24: "Change the daily ship to a queue. We'll start at five". The ship question then goes to him, and on
+his yes one shipping session merges the batch (`docs/LOCAL_FIRST_TESTING.md` section 7).
 Only an urgent fix (production down, payment or sign-in broken) merges straight to `main` by hand, and its description
 says why. Council pull requests are unchanged.
 
