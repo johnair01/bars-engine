@@ -4,12 +4,12 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 // at: the point of the place the middle table stands on. face: degrees the place is turned, so the players look at its best side.
 export const PLACES = {
-  commons: { name: 'the Commons', live: '/live/commons-shared-foundation-001/', layer: 'building-receiver.js', overlay: 'registry-overlay.json', at: [0, 0.75], face: 180, fog: [11, 32] },
+  commons: { name: 'the Commons', live: '/live/commons-shared-foundation-001/', layer: 'building-receiver.js', overlay: 'registry-overlay.json', at: [0, 1.5], face: 180, fog: [11, 32] },
 };
 const rad = d => d * Math.PI / 180;
 // the sun's own shadows are kept sharp for the table, so the place's are drawn once: a soft dark patch under each thing that meets the ground
 function shade(root, B) {
-  const K = 24, w = B.x1 - B.x0, d = B.z1 - B.z0, c = document.createElement('canvas'), x = c.getContext('2d'), far = 9999, b = new THREE.Box3(); c.width = w * K; c.height = d * K; x.shadowColor = 'rgba(38,30,24,.5)'; x.shadowBlur = 0.3 * K; x.shadowOffsetX = far; x.fillStyle = '#000'; root.updateMatrixWorld(true); const back = root.matrixWorld.clone().invert();
+  const K = 24, w = B.x1 - B.x0, d = B.z1 - B.z0, c = document.createElement('canvas'), x = c.getContext('2d'), far = 9999, b = new THREE.Box3(); c.width = w * K; c.height = d * K; x.shadowColor = 'rgba(34,26,20,.78)'; x.shadowBlur = 0.3 * K; x.shadowOffsetX = far; x.fillStyle = '#000'; root.updateMatrixWorld(true); const back = root.matrixWorld.clone().invert();
   root.traverse(o => { if (!o.isMesh) return; o.geometry.computeBoundingBox(); b.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).applyMatrix4(back); if (b.min.y > 0.2 || b.max.y < 0.15) return; const e = Math.min(0.5, b.max.y * 0.18); x.fillRect((b.min.x - B.x0 - e) * K - far, (b.min.z - B.z0 - e * 0.4) * K, (b.max.x - b.min.x + e) * K, (b.max.z - b.min.z + e) * K); });
   const t = new THREE.CanvasTexture(c); t.anisotropy = 4; const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.rotation.x = -Math.PI / 2; m.position.set((B.x0 + B.x1) / 2, 0.026, (B.z0 + B.z1) / 2); return m;
 }
@@ -30,7 +30,7 @@ export async function loadPlace(key) {
   const tile = comp.map.ground.tile || 2; { const B = comp.map.bounds, w = B.x1 - B.x0, d = B.z1 - B.z0, m = (await L.material(comp.map.ground.material)).clone(); for (const k of ['map', 'normalMap', 'roughnessMap']) if (m[k]) { m[k] = m[k].clone(); m[k].repeat.set(w / tile, d / tile); m[k].anisotropy = 8; m[k].needsUpdate = true; } m.vertexColors = false;
     const f = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m); f.rotation.x = -Math.PI / 2; f.position.set((B.x0 + B.x1) / 2, 0, (B.z0 + B.z1) / 2); f.receiveShadow = true; inner.add(f); }
   // what stands inside a house cannot be seen from the square, and the people who live there are not drawn: an opponent may be one of them
-  const houses = comp.buildings || [], behind = e => { const a = rad(P.face); return -Math.sin(a) * (e.at[0] - P.at[0]) + Math.cos(a) * (e.at[2] - P.at[1]) < -0.4; }, // the player never turns round, and nothing may stand between them and the row
+  const houses = comp.buildings || [], behind = e => { const a = rad(P.face); return -Math.sin(a) * (e.at[0] - P.at[0]) + Math.cos(a) * (e.at[2] - P.at[1]) < 0.4; }, // the player never turns round, and nothing may stand between them and the row
     indoors = e => houses.some(b => Math.abs(e.at[0] - b.at[0]) < 5 && Math.abs(e.at[2] - b.at[2]) < 4), put = async (e, turn) => {
     try { const { obj } = await L.placeable(e.asset, e.p); if (e.materials) await L.applyMaterials(obj, e.materials, e.keep); if (e.materials && e.p?.w && e.p?.d) obj.traverse(o => { if (o.isMesh) for (const k of ['map', 'normalMap', 'roughnessMap']) if (o.material[k]) { const t = o.material[k] = o.material[k].clone(); t.repeat.set(e.p.w / tile, e.p.d / tile); t.anisotropy = 8; t.needsUpdate = true; } }); // a long slab's paving at its own size, not pulled the length of the lane
       obj.position.set(...e.at); obj.rotation.set(...turn.map(rad)); obj.scale.setScalar(e.scale || 1); obj.traverse(o => { if (o.isMesh) o.receiveShadow = true; }); inner.add(obj); } catch (x) { missed.push(`${e.id}: ${x.message}`); }
