@@ -143,7 +143,7 @@ export function seatOpponent(p, bank, opts = {}) {
         pos = bow(pos0, back, c.pos, (a, b, x) => a.clone().lerp(b, x)); f = HC.blendPose(easy(w), c.f, sm(w * 1.6)); sw = c.sw; lead1 = { w, to: inFore('R', foreFrame('R', c.pos, c.sw), c.q) }; }
       if (s === 'R' && move) { const m = reach(move, pos0, q0); pos = m.pos; q = m.q; f = m.w < 1 ? HC.blendPose(easy(m.w), m.f, sm(m.w * 1.6)) : m.f; arms.stone = m.stone; lead1 = m.w < 1 ? { w: m.w } : null; }
       sw = swing ? keyed(swing[s], move.t) : sw == null ? sw0[s] : sw0[s] + (sw - sw0[s]) * w;
-      if (lead1) { const F = foreFrame(s, pos, sw); q = led(s, F, inFore(s, foreFrame(s, pos0, sw0[s]), q0), lead1.to || inFore(s, F, work), lead1.w); }
+      if (lead1) { const F = foreFrame(s, pos, sw); const l = led(s, F, inFore(s, foreFrame(s, pos0, sw0[s]), q0), lead1.to || inFore(s, F, work), lead1.w); q = move ? q.clone().slerp(l, keyed([[0, 0], [0.12, 0], [0.4, 1], [MOVE.end - 0.5, 1], [MOVE.end - 0.2, 0], [MOVE.end, 0]], move.t)) : l; } // leaving the knee and coming back to it the hand stays flat, clear of the table's edge
       const r = setArm(s, pos, q, sw); spreadTwist(p, s, r.ax, r.twist); HC.setFingers(p, s, f, bank); arms[s] = { short: r.short, twist: r.twist, bend: G[s].D.clone().applyQuaternion(q).angleTo(r.ax) / DEG }; }
     p.holder.updateMatrixWorld(true); return arms;
   }

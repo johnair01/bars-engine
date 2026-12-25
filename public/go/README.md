@@ -146,3 +146,15 @@ or sect is a new entry with its live folder, the point the middle table stands o
 - Left out: what is inside the houses, what stands behind the player or between them and the row (two planters), and the residents (the Joiner lives there and may be your opponent).
 - Pieces that share a material are joined: 627 meshes became 32, 94 thousand triangles. Ground shadows are one drawn texture; the sun's own stay sharp for the table.
 - Download: the shared registry is 1.6 MB (212 KB zipped) and the pieces are 147 KB before zipping.
+
+### Three other ways to be there, and a light that follows the game
+
+Wendell, 2026-12-25, on go-commons-look-1: "Show me other ways: From apathy to triumph; A place I am inside."
+
+- `?place=commons-house` is inside the Commons house, `?place=commons-door` is the same room facing its open door, and `?place=commons-circle` is the square at dusk with five residents standing round the row. `commons` stays the default until he picks.
+- `quiet` is the light on arrival and `lit` is the light when the player wins. It warms with each turn, up to three quarters. A loss settles at a dim glow.
+- `eye` and `sit` are where the player looks from in that place.
+
+### The wave, corrected
+
+Wendell, 2026-12-25: "The joiners hand looks weird here". The hand was turned in the room's directions while the forearm swung, so the wrist folded to 51 degrees on the way. Now the forearm leads: the hand's lean and roll are blended on the arm itself. Going up and coming down the wrist bends 23 degrees at most; the call itself still curls to 31.

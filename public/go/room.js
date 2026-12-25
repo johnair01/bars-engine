@@ -36,6 +36,6 @@ export function makeRoom(scene, set) {
   // the chosen table stands at the origin, where the game is, or back in the row
   const sitAt = i => { row.position.x = i == null ? 0 : -seats[i].x; seats.forEach((s, k) => { s.own.visible = k !== i; s.g.visible = i == null || k === i; }); };
   // the place around the row: it moves with the row, so the one you sit down with stays where they were
-  function stand(place) { const m = mats(APART * CAST.length + 0.6, 2.625, 0.35); m.position.x = place.group.position.x = -APART * (CAST.length - 1) / 2; place.group.position.y = FLOOR - 0.035; row.add(m, place.group); plain.visible = false; scene.background = new THREE.Color(place.sky); scene.fog = new THREE.Fog(place.sky, ...place.fog); }
+  function stand(place) { const m = !place.mat ? new THREE.Group() : mats(APART * CAST.length + 0.6, 2.625, 0.35); m.position.x = place.group.position.x = place.ring.position.x = -APART * (CAST.length - 1) / 2; place.group.position.y = FLOOR - (place.mat ? 0.035 : 0.02); place.ring.position.y = FLOOR - 0.01; row.add(m, place.group, place.ring); plain.visible = false; }
   return { seats, fill, sitAt, stand };
 }
