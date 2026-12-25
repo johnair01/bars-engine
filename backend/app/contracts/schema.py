@@ -15,6 +15,8 @@ from .stages import StageLog
 
 DIR = Path(__file__).parent / "schema"
 MODELS: dict[str, type[BaseModel]] = {
+    "go-turn": GoTurn,
+    "go-result": GoResult,
     "design-contract": DesignContract,
     "surface-binding": SurfaceBinding,
     "effective-contract": EffectiveContract,
@@ -22,12 +24,10 @@ MODELS: dict[str, type[BaseModel]] = {
     "finding": Finding,
     "look": Look,
     "look-answer": Answer,
-    "go-turn": GoTurn,
-    "go-result": GoResult,
 }
-# A game's shapes sit with the other move shapes the board reads, at the repo root.
+# The card's shape sits with the other move shapes the board reads, at the repo root.
 MOVES_DIR = Path(__file__).resolve().parents[3] / "schemas" / "moves"
-HOME: dict[str, Path] = {"go-turn": MOVES_DIR, "go-result": MOVES_DIR}
+HOME: dict[str, Path] = {"card-play": MOVES_DIR}
 
 
 def path_of(name: str) -> Path:
@@ -36,6 +36,9 @@ def path_of(name: str) -> Path:
 
 def render(model: type[BaseModel]) -> str:
     return json.dumps(model.model_json_schema(), indent=2, sort_keys=True) + "\n"
+
+
+HOME.update({"go-turn": MOVES_DIR, "go-result": MOVES_DIR})
 
 
 def main(argv: list[str]) -> int:
