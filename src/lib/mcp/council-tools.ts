@@ -42,7 +42,8 @@ export const TOOLS = [
       + 'picture gate is refused with its reason. A look replaces older looks by `supersedes`: a list of row ids (the old '
       + '`replaces` is read as the same thing). A look with no `supersedes` replaces the open looks of its strand (`<stem>-look-N`, '
       + 'lower N); `supersedes: []` posts a parallel look. The answer names each replaced look, his answer and note on it, and '
-      + 'what to carry into the new look: carry them before you stop.',
+      + 'what to carry into the new look: carry them before you stop. A question he answered keeps its words: a new question takes '
+      + 'a new id. A `ship-batch-<n>` question needs the stored pass `ship-batch-read-<n>` with the same `batch`.',
     inputSchema: {
       type: 'object',
       properties: {

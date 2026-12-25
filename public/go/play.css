@@ -1,0 +1,20 @@
+/* The Go page. The panel, card and buttons are the shared pieces in /ui/bible.css; this file only places them and marks the board.
+   @ui-bible ui-aesthetic-sheet003-coherence-b (the board's letters and tag use the same brass as the panel) */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ui-bg); color: var(--ui-ink); font: 400 16px/1.35 var(--ui-body); }
+#table { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; outline: none; }
+#table:focus-visible { box-shadow: inset 0 0 0 3px #fff; }
+[hidden] { display: none !important; }
+#edges span { position: fixed; left: 0; top: 0; width: 24px; margin: -12px 0 0 -12px; line-height: 24px; text-align: center; font: 700 14px/24px var(--ui-body); border-radius: 6px; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; font-variant-numeric: tabular-nums; pointer-events: none; }
+#edges span.on, #tag { background: var(--ui-brass-hi); color: var(--ui-lacquer); text-shadow: none; }
+#tag { position: fixed; left: 0; top: 0; padding: 4px 10px; border: 1px solid var(--ui-brass-lo); border-radius: 8px; font: 700 18px/1.35 var(--ui-body); pointer-events: none; }
+#tag.no { background: var(--ui-lacquer); color: var(--ui-lacquer-ink); border-color: var(--ui-brass); }
+#bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 0 12px calc(12px + env(safe-area-inset-bottom)); }
+#aim { min-height: 1.35em; }
+.row { display: flex; gap: 8px; margin-top: 8px; } .row > * { flex: 1; }
+/* the question sits low, under the thumb, so the game it asks about stays in view */
+#ask { width: min(420px, calc(100vw - 24px)); margin: auto auto calc(8px + env(safe-area-inset-bottom)); padding: 4px; border: 0; background: none; } #ask .ub-card { padding: 16px 20px; } #ask::backdrop { background: rgb(10 9 8 / .4); }
+/* a wide or short screen gives its height to the board and puts the buttons beside it */
+@media (min-aspect-ratio: 1/1) { #bar { left: auto; right: calc(12px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); width: clamp(260px, 26vw, 320px); padding: 0; } #bar .ub-button { padding: 0 4px; white-space: nowrap; } #ask { margin-right: 8px; width: 340px; } }
+/* the question replaces the panel while it is open */
+body:has(#ask[open]) #bar { visibility: hidden; }
