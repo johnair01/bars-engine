@@ -29,13 +29,21 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           STEWARD_MODE: queue
-      # The ship queue (scripts/ship-queue.py): counts `ship-next` pull requests each hour and on every PR event. From the
-      # default branch only, so a pull request never runs its own copy with the board token. Without the
-      # COUNCIL_MENU_TOKEN secret it only prints the count.
+      # The ship queue's own tests, offline.
       - if: always()
-        run: |
-          git show origin/${{ github.event.repository.default_branch }}:scripts/ship-queue.py > /tmp/ship-queue.py || { echo "ship-queue.py is not on the default branch yet"; exit 0; }
-          python3 /tmp/ship-queue.py --apply
+        run: python3 scripts/test_ship_queue.py
+
+  # The ship queue (scripts/ship-queue.py) counts `ship-next` pull requests each hour, as the net for a batch that fills
+  # with no chat running. It fails when it cannot read the board, so it never runs as a pull request's check: one failing
+  # check makes GitHub call that pull request unstable, and the queue would then count nothing.
+  ship-queue:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - run: python3 scripts/ship-queue.py --apply
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           COUNCIL_MENU_TOKEN: ${{ secrets.COUNCIL_MENU_TOKEN }}

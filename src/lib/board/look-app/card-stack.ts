@@ -1,4 +1,5 @@
 import { LANE_CHOICES, PLAY_QUESTIONS } from './card-play'
+import { CHARGE_CARD_CSS, CHARGE_CARD_JS } from './charge-card'
 
 /**
  * One board card, drawn as a small stack of playing cards, for both pages that show one: the card in Claude
@@ -19,7 +20,7 @@ import { LANE_CHOICES, PLAY_QUESTIONS } from './card-play'
  * Aesthetic contract rule 8 (three wax seals) is changed here by his answer B on card-logic-seals-q-1. Each button is
  * still a wax seal in the card's colour, stamped with the glyph of its basic move.
  */
-export const CARD_STACK_CSS = String.raw`
+export const CARD_STACK_CSS = CHARGE_CARD_CSS + String.raw`
 .cs{--w:min(360px,calc(100vw - 32px));width:var(--w);margin:0 auto;font:400 16px/1.4 "Atkinson Hyperlegible",system-ui,sans-serif;color:#f6ecdc}
 .cs *{box-sizing:border-box}
 .cs button,.cs select,.cs input,.cs textarea{font:inherit;color:inherit}
@@ -102,7 +103,7 @@ export const CARD_STACK_CSS = String.raw`
 @media (prefers-reduced-motion:reduce){.cs-card.on{animation:none}}
 `
 
-export const CARD_STACK_JS = `const PLAY=${JSON.stringify(PLAY_QUESTIONS)},LANES=${JSON.stringify(LANE_CHOICES)};` + String.raw`
+export const CARD_STACK_JS = `const PLAY=${JSON.stringify(PLAY_QUESTIONS)},LANES=${JSON.stringify(LANE_CHOICES)};` + CHARGE_CARD_JS + String.raw`
 window.cardMoves = (() => {
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const svg = p => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>';
@@ -146,6 +147,8 @@ function split(text, fits){
 }
 
 function mount(el, v, host){
+  // A charge card has its own contract (charge.ts) and takes none of the card moves.
+  if (v.charge) return window.chargeCard.mount(el, v, host);
   const send = host.send;
   let sheets = [], extra = [], down = [], into = [], foldTo = '', at = 0, busy = false, say = '', bad = false, sent = '', dir = '';
   // Where he is inside the pile: the step, the question asked and the page of it. past holds the way back.
