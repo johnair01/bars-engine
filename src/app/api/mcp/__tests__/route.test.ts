@@ -404,6 +404,26 @@ describe('the board MCP server', () => {
     expect((await call('amend_ticket', { id: 't1' })).result?.isError).toBe(true)
   })
 
+  it('amend_ticket corrects a brief only with authority, and read_ticket answers the corrections before the brief, newest first', async () => {
+    tix.rows = [{ id: 't1', title: 'x', brief: 'Fit the fist.', state: 'held', lane: 'claude', lanes: ['claude'], result: null, basis: { basis: 'chat', ruling: 'Yes', rows: [] } }]
+    expect(Object.keys(payload(await call('read_ticket', { id: 't1' })))[1]).toBe('corrections')
+    expect(payload(await call('read_ticket', { id: 't1' })).corrections).toEqual([])
+    const refused = await call('amend_ticket', { id: 't1', brief: 'Refit the arm.' })
+    expect(refused.result?.isError).toBe(true); expect(refused.result?.content?.[0].text).toContain('authority: { ruling, source }')
+    expect(tix.rows[0]).toMatchObject({ brief: 'Fit the fist.', basis: { basis: 'chat', ruling: 'Yes', rows: [] } })
+    expect((await call('amend_ticket', { id: 't1', ruling: 'No', authority: { ruling: 'r', source: 's' } })).result?.isError).toBe(true)
+    await call('amend_ticket', { id: 't1', done: 'tests pass', reason: 'no done' })
+    const authority = { ruling: 'Refit the arm around the fist', source: 'chat 2026-12-25' }
+    expect(payload(await call('amend_ticket', { id: 't1', brief: 'Refit the arm.', title: 'Arm', authority, reason: 'wrong limb', by: 'test' }))).toMatchObject({ changed: true, fields: ['title', 'brief'] })
+    const raw = (await call('read_ticket', { id: 't1' })).result?.content?.[0].text ?? ''
+    const got = JSON.parse(raw) as { corrections: Record<string, unknown>[]; ticket: { title: string; brief: string; basis: { ruling: string; amendments: { changed: Record<string, unknown> }[] } } }
+    expect(raw.indexOf('"corrections"')).toBeLessThan(raw.indexOf('"ticket"')); expect(raw.indexOf('"corrections"')).toBeLessThan(raw.indexOf('"brief"'))
+    expect(got.corrections.map(c => c.fields)).toEqual([['title', 'brief'], ['done']])
+    expect(got.corrections[0]).toMatchObject({ by: 'test', reason: 'wrong limb', authority }); expect(got.corrections[1].authority).toBeNull()
+    expect(got.ticket).toMatchObject({ title: 'Arm', brief: 'Refit the arm.', basis: { ruling: 'Yes' } })
+    expect(got.ticket.basis.amendments[1].changed.brief).toEqual({ from: 'Fit the fist.', to: 'Refit the arm.' })
+  })
+
   it('read_ticket answers one ticket whole: brief, result, basis and what its contract lacks', async () => {
     tix.rows = [{ id: 't1', title: 'Which plan', state: 'ready', lane: 'claude', lanes: ['claude'], brief: 'Spec the report.',
       result: null, basis: { basis: 'chat', ruling: 'A', rows: ['scf002-after-research-1'] } }]
