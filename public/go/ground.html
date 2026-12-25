@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Go test ground</title>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Marcellus&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="/ui/tokens.css"><link rel="stylesheet" href="/ui/bible.css"><link rel="stylesheet" href="./play.css"></head><body>
+<canvas id="table" tabindex="0" role="application" aria-label="The person at their Go table. Arrow keys walk round them, plus and minus move closer and back."></canvas>
+<!-- @ui-bible ui-aesthetic-sheet003-controls-b (one lacquer button for the act, plain ones beside it, all outside the panel)
+     @ui-bible global-user-ui-bible-living-hand-inheritance-01-hand-semantics-bar-001 (looking round never changes who is chosen or what they are doing) -->
+<section id="choose" aria-label="Test ground">
+  <div class="ub-panel"><p id="who" class="ub-title">Setting the room.</p><p id="call" class="ub-quiet" aria-live="polite">Drag to look around. Pinch or scroll to move closer.</p></div>
+  <div class="row"><button id="wave" class="ub-button primary" disabled>Wave</button><button id="stone" class="ub-button" disabled>Place a stone</button></div>
+  <div class="row" id="names" role="group" aria-label="People"></div>
+  <div class="row"><button id="light" class="ub-button" disabled>Light the room</button><button id="play" class="ub-button">Play a game</button></div>
+</section>
+<script type="module" src="./ground.js"></script></body></html>

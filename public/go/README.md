@@ -158,3 +158,9 @@ Wendell, 2026-12-25, on go-commons-look-1: "Show me other ways: From apathy to t
 ### The wave, corrected
 
 Wendell, 2026-12-25: "The joiners hand looks weird here". The hand was turned in the room's directions while the forearm swung, so the wrist folded to 51 degrees on the way. Now the forearm leads: the hand's lean and roll are blended on the arm itself. Going up and coming down the wrist bends 23 degrees at most; the call itself still curls to 31.
+
+## The test ground: `ground.html`
+
+Wendell, 2026-12-25, on go-commons-look-2: "Build a small one I can play: A test ground for the characters; 3D."
+
+One room, the three opponents, and four things to try: walk round someone, have them wave, have them place a stone (the middle first, then each corner), and light the room. It uses the game's own files, so a change to an opponent shows here first.
