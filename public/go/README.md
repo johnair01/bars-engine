@@ -85,10 +85,32 @@ putting their stones on the board" (his spelling corrected here; the ticket hold
 
 - Two places to look from. The seat shows the table and the hands. Close shows the whole board as large as the free screen allows. Tap the board, pinch, turn the wheel, or press Look closer and Sit back.
 - Aim, then place. Touching the board shows a see-through stone, a line each way to the edge, the lit letter and number, and the name on the button. Nothing is placed until the button, a second tap on the same point, or Enter. A point the rules refuse says why.
-- The game is kept on this device after every turn (`localStorage`, key `go-9x9-game`). Coming back asks whether to go on. New game asks first.
+- One game is kept with each opponent on this device after every turn (`localStorage`, keys `go-9x9-game:<who>`). Choosing them again carries it on. New game asks first.
 - The rules and White's moves are `src/lib/go`, bundled into `rules.js` by `npm run go:rules`; a test fails when the two differ.
 - The panel, card and buttons are `/ui/bible.css`, and each file cites the UI Bible rule it follows.
 
 Driven in a browser on 2026-12-25 at 390x844, 390x664 (touch), 844x390, 900x700 (reduced motion) and 1280x800: aiming, placing,
 refusals, captures, the score after two passes, keyboard, pinch, coming back and restarting. Points are 36 by 39 px apart at 390 wide,
 under the 44 px target, so a finger aims first and the button commits. Not tried on a real phone.
+
+## The opponent: `opponent.js` and `room.js`
+
+Wendell, 2026-12-25: "we should start with a minigame where you can pick your opponent from a list of NPCs sitting in front of a board
+cross legged beckoning the player closer".
+
+- `room.js` is the row: a mat floor, a low table and cushion each, and `CAST`, the list. Adding a person takes a body in the people library and a handcraft bank.
+- `opponent.js` seats them. No library clip sits cross-legged, so the legs are solved from each body's own leg lengths. The trunk is the library's idle, so it breathes.
+- The beckon is the whole hand, palm up and then curling in. One crooked finger is rude in many places where Go is played.
+- They take white from their own bowl and set it on the point. The lean is the least that lets the arm reach, found once for each place.
+- Test page: `opponent-lab.html?who=sect-man-a&set=1`.
+
+Measured on all 81 points for each of the three, at the moment the stone is set (skin points, one pose for each point):
+
+| | reach left over | skin into the stone | hand over the board | wrist bend, at most |
+| --- | --- | --- | --- | --- |
+| sect-woman-c | 0 mm short | 2.2 mm | 0.9 mm into it | 40 degrees |
+| vsix-joiner | 0 mm short | 0.3 mm | 7.8 mm | 40 degrees |
+| sect-man-a | 0 mm short | 3.4 mm | 4.8 mm | 38 degrees |
+
+This is a plain pinch, not the player's measured two-finger hold. It is not checked against stones already down. Trouser cloth dips up to
+2 cm under the floor on two of them. All three play at the same strength.

@@ -50,6 +50,7 @@ function say() {
   if (sat == null) return choose();
   const t = game.turns.at(-1), over = isOver(game), n = game.turns.length + 1;
   if (over) { const s = score(game), b = s.black > s.white; $('status').textContent = `${b ? 'You win' : `${They()} wins`} by ${Math.abs(s.black - s.white)}.`; $('aim').textContent = `You ${s.black}, ${They()} ${s.white}. Going second is worth 6.5 of those points.`; }
+  else if (busy && toPlay(game) === ME && t) { $('status').textContent = `${They()} ${t.move === 'pass' ? 'passes' : 'is placing a stone'}`; $('aim').textContent = ''; }
   else { $('status').textContent = toPlay(game) === ME ? n === 1 ? 'You play black' : `Your turn, move ${n}` : `${They()} is thinking`; $('aim').textContent = aim ? aim.why ? aim.why : `${aim.at} is open.` : t ? (t.move === 'pass' ? (t.color === ME ? 'You passed.' : `${They()} passed. Pass too and the game ends.`) : `${t.color === ME ? 'You' : They()} played ${t.at}.`) + (toPlay(game) === ME && close < 0.5 ? ' Tap the board to look closer.' : '') : close < 0.5 ? 'Tap the board to look closer.' : 'Touch a point to aim, then place your stone.'; }
   $('place').textContent = aim && !aim.why ? `Place at ${aim.at}` : 'Place stone'; $('place').disabled = !mine() || !aim || !!aim.why; $('pass').disabled = !mine(); $('again').disabled = !game.turns.length;
   $('view').textContent = goal ? 'Sit back' : 'Look closer';
@@ -80,7 +81,7 @@ async function theirs(at, c) { // the opponent takes a white stone and sets it d
 }
 async function reply(round) {
   if (!isOver(game) && toPlay(game) !== ME) { say(); await wait(still.matches ? 300 : 650); if (round !== thinking) return; const t = chooseTurn(game, seed), r = play(game, t); if (!r.ok) throw new Error(r.why); game = r.game; keep();
-    if (t.move === 'place') { await theirs(t.at, t.color); if (round !== thinking) return; const gone = taken(game); if (gone.length) await lift(gone); if (round !== thinking) return; } lay(game); }
+    if (t.move === 'place') { say(); await theirs(t.at, t.color); if (round !== thinking) return; const gone = taken(game); if (gone.length) await lift(gone); if (round !== thinking) return; } lay(game); }
   busy = false; mark(); say();
 }
 function start(g, s) { thinking++; live.clear(); game = g; seed = s; aim = null; aimAt.visible = false; moving = null; busy = true; layer.clear(); stones.clear(); rest(); lay(game); reply(thinking); }
@@ -106,7 +107,7 @@ async function hands() {
 // ---- the two places to look from ---------------------------------------------------------------------------------------------------------
 const cam = new THREE.PerspectiveCamera(50, 1, 0.02, 30), spot = (at, to, f, half) => ({ p: at, q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(at, to, V(0, 1, 0))), f, own: f, half }), mixAt = (a, b, u) => ({ p: a.p.clone().lerp(b.p, u), q: a.q.clone().slerp(b.q, u), f: a.f + (b.f - a.f) * u });
 // across the row; at the table, with the opponent's face and the board both in view; and over the board. half: metres kept each side at one metre away
-const stood = spot(V(0, 1.42, -1.55), V(0, 0.86, 0.45), 38, 0.3), seat = spot(V(-0.03, 1.27, -0.36), V(-0.03, 0.8, 0.3), 58, 0.5), over = { p: V(), q: new THREE.Quaternion(), f: 26 }; let close = 0, goal = 0, sitting = 0, slide = 0, free = { x: 0, y: 0, w: 1, h: 1 };
+const stood = spot(V(0.62, 1.36, -1.45), V(0, 0.79, 0.4), 38, 0.3), seat = spot(V(-0.03, 1.29, -0.42), V(-0.03, 0.88, 0.3), 64, 0.5), over = { p: V(), q: new THREE.Quaternion(), f: 26 }; let close = 0, goal = 0, sitting = 0, slide = 0, free = { x: 0, y: 0, w: 1, h: 1 };
 { const m = new THREE.Matrix4(); over.q.setFromRotationMatrix(m.lookAt(V(0, 1, 0), V(), V(0, 0, 1))); }
 const edges = [...COLS].map((c, i) => ({ t: c, x: PLACE.board.x - (i - 4) * BOARD.dx, z: PLACE.board.z - D / 2 - 0.0195 })).concat(Array.from({ length: 9 }, (_, i) => ({ t: String(i + 1), x: PLACE.board.x + W / 2 + 0.0195, z: PLACE.board.z + (i - 4) * BOARD.dz })));
 for (const e of edges) { e.el = document.createElement('span'); e.el.textContent = e.t; $('edges').append(e.el); }
@@ -123,7 +124,8 @@ function look() { const u = ease(close), a = mixAt(stood, seat, ease(sitting)), 
 function go(to) { if (goal === to) return; goal = to; if (!to) aimTo(null); if (still.matches) close = to; say(); look(); showHands(); }
 
 // ---- choosing who to play: the row, one opponent in front of you calling you over ----------------------------------------------------
-const picks = CAST.map((c, i) => { const b = document.createElement('button'); b.className = 'ub-button'; b.textContent = c.name; b.onclick = () => turnTo(i); $('names').append(b); return b; });
+// @ui-bible global-user-ui-bible-living-hand-inheritance-01-hand-semantics-bar-001 (turning to someone and sitting down are two steps)
+const picks = CAST.map((c, i) => { const b = document.createElement('button'); b.className = 'ub-button'; b.textContent = c.name.replace('the ', ''); b.onclick = () => turnTo(i); $('names').append(b); return b; });
 function choose() { const k = kept(), on = k && !isOver(k.game); $('who').textContent = 'Choose your opponent'; $('call').textContent = !room.seats[face].body ? `${They()} is on the way.` : on ? `Your game with ${them()} is at move ${k.game.turns.length + 1}.` : `${They()} is calling you over.`; $('sit').textContent = on ? 'Continue your game' : `Play ${them()}`; picks.forEach((b, i) => b.setAttribute('aria-pressed', i === face)); }
 function turnTo(i) { if (sat != null || i < 0 || i >= CAST.length) return; face = i; room.fill(i).then(say).catch(() => {}); if (still.matches) slide = room.seats[i].x; say(); look(); }
 function show() { $('choose').hidden = sat != null; $('bar').hidden = sat == null; live3.visible = layer.visible = sat != null; last.visible = false; room.sitAt(sat); fit(); showHands(); }
