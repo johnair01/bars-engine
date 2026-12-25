@@ -143,6 +143,6 @@ the game's Commons changes when the Commons does. `PLACES` lists the places; `?p
 or sect is a new entry with its live folder, the point the middle table stands on, and which way to face.
 
 - The plain matted room shows first, and stays if the place cannot be read. The game never waits for the place.
-- Left out: what is inside the houses, what is always behind the player, and the residents (the Joiner lives there and may be your opponent).
+- Left out: what is inside the houses, what stands behind the player or between them and the row (two planters), and the residents (the Joiner lives there and may be your opponent).
 - Pieces that share a material are joined: 627 meshes became 32, 94 thousand triangles. Ground shadows are one drawn texture; the sun's own stay sharp for the table.
 - Download: the shared registry is 1.6 MB (212 KB zipped) and the pieces are 147 KB before zipping.
