@@ -227,8 +227,10 @@ the number of production builds. To keep that number low, merges are batched:
      commit. A later arrival waits for the next batch. The pass is stored as `records/ship-batch-read-<n>` with that `batch`.
    - **What he is asked.** Row `ship-batch-<n>`, with the same `batch`. The board refuses it without a matching read, and
      refuses to change it once he has answered.
-   - **When the ticket closes.** The reader releases it with `waitsOn: ["row:ship-batch-<n>"]`. It closes when the batch has
-     shipped, or when he says not yet and what he held back has lost its label. The next number opens then, not before.
+   - **When the ticket closes.** The reader releases it, then holds it: `steer_ticket` with lane `hold` and
+     `waitsOn: ["row:ship-batch-<n>"]`. A release alone leaves it ready, and another thread would read the batch again. It
+     closes when the batch has shipped, or when he says not yet and what he held back has lost its label. The next number
+     opens then, not before.
    - **The net.** The `steward-queue` workflow runs the count hourly, for a batch that fills with no thread running. It
      needs the repository secret `COUNCIL_MENU_TOKEN`. When the board cannot be read the count is `UNKNOWN` and the run
      fails, so a blind count never passes for an empty queue.
