@@ -4,7 +4,7 @@ import { latestDoc } from './store'
 import { sessionWriteGoverned } from './session-write-governed'
 import { edgesAfterWrite } from './edges-write'
 import { lookUrl } from './look-app/link'
-import { chatLines, closingRow, readAnswer, type Proposed } from './closing-read'
+import { chatLines, closingRow, readAnswers, type Proposed } from './closing-read'
 
 export interface Asked { id: string; url: string; say: string; then: string }
 
@@ -35,21 +35,23 @@ export async function askClosingRead(db: PrismaClient, ticket: string, summary: 
   }
 }
 
-/** His answer to a closing read, kept as a record on the ticket with the award it would take. Mints nothing itself. */
+/** His answer to a charge card, kept as one record on the work with the award each feeling would take. Mints nothing itself. */
 export async function recordClosingRead(db: PrismaClient, id: string, answer: Record<string, unknown>): Promise<void> {
   const row = await latestDoc('council', 'rows', id)
-  const read = readAnswer(row, answer)
-  if (!row || !read) return
-  const ticket = (row as unknown as ReturnType<typeof closingRow>).closingRead.ticket
+  const reads = row ? readAnswers(row, answer) : []
+  if (!reads.length) return
+  const ticket = (row as unknown as Partial<ReturnType<typeof closingRow>>).closingRead?.ticket
+  const about = ticket ? `ticket:${ticket}` : `row:${id}`
   const docId = `closeread-${id}`
-  const award = read.landed ? `award_vibeulon target ticket:${ticket}, emotion ${read.feeling}, delta ${read.strength}, event record:${docId}` : null
+  const felt = reads.filter(r => r.landed)
+  const awards = felt.map(r => `award_vibeulon target ${about}, emotion ${r.feeling}, delta ${r.strength}, event record:${docId}`)
   const doc = { collection: 'records' as const, docId, mode: 'set' as const, data: {
-    kind: 'bar', path: `board/closing-reads/${docId}.md`, title: `Closing read on ticket:${ticket}`,
-    body: [`# Closing read on ticket:${ticket}`, read.landed ? `${read.feeling} ${read.strength} of 5.` : 'Not yet.',
+    kind: 'bar', path: `board/closing-reads/${docId}.md`, title: `Charge on ${about}`,
+    body: [`# Charge on ${about}`, felt.length ? felt.map(r => `${r.feeling} ${r.strength} of 5.`).join('\n') : 'Not yet.',
       typeof answer.steer === 'string' && answer.steer.trim() ? `His words: ${answer.steer.trim()}` : '',
-      award ? `To mint it: ${award}.` : ''].filter(Boolean).join('\n\n') + '\n',
-    links: [{ to: `ticket:${ticket}`, kind: 'cites' }],
-    provenance: { source: 'closing-read', row: id, ticket, read },
+      ...awards.map(a => `To mint it: ${a}.`)].filter(Boolean).join('\n\n') + '\n',
+    links: [{ to: about, kind: 'cites' }],
+    provenance: { source: 'closing-read', row: id, ...(ticket ? { ticket } : {}), reads },
   } }
   const written = await sessionWriteGoverned(db, [doc], false, undefined, undefined, 'closing-read')
   await edgesAfterWrite(db, [doc], written.written, 'closing-read')
