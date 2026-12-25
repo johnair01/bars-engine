@@ -373,7 +373,9 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
     catch (e) { edgeErrors.push(`${barEdge.from} ${barEdge.kind} ${barEdge.to}: edge not written (${e instanceof Error ? e.message : String(e)})`) }
   }
   const head = await db.boardDocHead.findFirst({ where: { board: 'council', collection: 'records', docId: built.docId }, select: { docId: true } })
-  return ok({ ...answer, dry: false, ...result, readBack: !!head, postedAs: source, ...(barEdge ? { barEdge } : {}), ...(edgeErrors.length ? { edgeErrors } : {}) })
+  const closingRead = answer.move === 'showUp'
+    ? await (await import('@/lib/board/closing-read-db')).askClosingRead(db, answer.ticket, String(args.result ?? ''), source) : null
+  return ok({ ...answer, dry: false, ...result, readBack: !!head, postedAs: source, ...(closingRead ? { closingRead } : {}), ...(barEdge ? { barEdge } : {}), ...(edgeErrors.length ? { edgeErrors } : {}) })
 }
 
 export async function listTickets(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
