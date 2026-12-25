@@ -15,10 +15,10 @@ const POINTS = ['E5', 'C7', 'G3', 'J9', 'A1', 'G7', 'C3', 'A9', 'J1']; // the mi
 let face = 1, act = null, lit = 0, bright = 0, around = null, view = { a: 0.35, h: 0.3, r: 1.9 }; row.position.x = -room.seats[face].x;
 const name = () => { const n = CAST[face].name; return n[0].toUpperCase() + n.slice(1); };
 const picks = CAST.map((c, i) => { const b = document.createElement('button'); b.className = 'ub-button'; b.textContent = c.name.replace('the ', ''); b.onclick = () => to(i); $('names').append(b); return b; });
-function say(text) { const s = room.seats[face]; $('who').textContent = name(); $('call').textContent = text || (!s.body ? 'On the way.' : 'Drag to look around. Pinch or scroll to move closer.'); $('wave').disabled = $('stone').disabled = !s.body || !!act; picks.forEach((b, i) => b.setAttribute('aria-pressed', i === face)); $('light').disabled = !around; $('light').textContent = lit ? 'Dim the room' : 'Light the room'; }
+function say(text) { const s = room.seats[face]; $('who').textContent = name(); $('call').textContent = text || (!s.body ? `Loading ${CAST[face].name}.` : 'Drag to look around. Pinch or scroll to move closer.'); $('wave').disabled = $('stone').disabled = !s.body || !!act; picks.forEach((b, i) => b.setAttribute('aria-pressed', i === face)); $('light').disabled = !around; $('light').textContent = lit ? 'Dim the room' : 'Light the room'; }
 function to(i) { if (i === face) return; act = null; carried.visible = false; face = i; room.fill(i).then(() => say()).catch(() => say('Could not be loaded. Reload to try again.')); if (still.matches) row.position.x = -room.seats[i].x; say(); }
-$('wave').onclick = () => { act = { kind: 'wave', t: 0 }; say('Calling you over.'); };
-$('stone').onclick = () => { const s = room.seats[face]; if (s.laid.children.length >= POINTS.length) { s.laid.clear(); } const at = POINTS[s.laid.children.length]; act = { kind: 'stone', t: 0, at }; say(`Placing a stone at ${at}.`); };
+$('wave').onclick = () => { act = { kind: 'wave', t: 0 }; say('Waving to you.'); };
+$('stone').onclick = () => { const s = room.seats[face]; if (s.laid.children.length >= POINTS.length) { s.laid.clear(); } const at = POINTS[s.laid.children.length]; act = { kind: 'stone', t: 0, at }; say('Placing a stone.'); };
 $('light').onclick = () => { lit = 1 - lit; say(); }; $('play').onclick = () => { location.href = './play.html'; };
 
 // ---- looking round: a drag walks round the person, a pinch or the wheel comes closer. The walls stay behind them --------------------------
