@@ -108,23 +108,31 @@ class IntegrateClean(BaseModel):
 
 
 class IntegrateShow(BaseModel):
-    """Exercise the composed relationship and return to the parent milestone."""
+    """Exercise the composed relationship and return to the parent milestone.
+
+    order, goal and outside_goal come from integrate-ends-wake-up-rounds-ruling-001 ("come up with deft orders
+    and align with campaign goals"). Putting them on the Show Up is a design choice, not part of the ruling.
+    """
 
     model_config = STRICT
     level: Literal["composed", "enacted"]
     contribution: str = Field(min_length=1)
     stays_distinct: tuple[str, ...] = ()
     unresolved: tuple[str, ...] = ()
+    order: tuple[str, ...] = Field(min_length=1, description="the work in order, each with why it sits there")
+    goal: str = Field(min_length=1, description="the campaign goal the order was aligned to")
+    outside_goal: tuple[str, ...] = Field(default=(), description="work that serves no active goal, named, not filed under the nearest one")
     next_action: str = Field(min_length=1)
     receipt: Receipt
 
 
 class IntegrateRun(BaseModel):
-    VERSION: ClassVar[int] = 1
+    VERSION: ClassVar[int] = 2
     SOURCES: ClassVar[tuple[str, ...]] = (
         "rhizomia-sage-integrating-move-001",
         "rhizomia-integrating-practice-001",
         "accelerate-integrating-ancestor-milestones-ruling-001",
+        "integrate-ends-wake-up-rounds-ruling-001",
     )
 
     model_config = STRICT
