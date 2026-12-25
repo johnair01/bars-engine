@@ -61,7 +61,7 @@ export function seatOpponent(p, bank, opts = {}) {
     const up = V(0, 0.06, 0), B1 = m.bowl.clone().sub(palm), P1 = m.point.clone().sub(palm), over = B1.clone().add(up), above = P1.clone().add(up), up0 = V(pos0.x + 0.01, pos0.y + 0.12 + (S.pitch - 20) * 0.003, pos0.z - 0.1), t = m.t, K = MOVE;
     const pos = keyed([[0, pos0], [K.lift0, up0], [K.over, over], [K.touch, B1], [K.grip, B1], [K.lift, over], [K.above, above], [K.down, P1], [K.leave, P1.clone().add(V(0, 0.022, 0))], [K.up, above], [K.end - 0.3, up0], [K.end, pos0]], t, mixV);
     const w = keyed([[0, 0], [K.over, 1], [K.up, 1], [K.end, 0]], t), shut = keyed([[0, 0], [K.touch, 0], [K.grip, 1], [K.down, 1], [K.leave, 0.6], [K.up, 0]], t), q = q0.clone().slerp(work, w);
-    return { pos, q, f: HC.blendPose(rest.R, HC.blendPose(apart, nip, shut), w), stone: t >= K.grip && t < K.down ? pos.clone().add(tip.clone().applyQuaternion(q)) : null };
+    return { pos, q, w, f: HC.blendPose(rest.R, HC.blendPose(apart, nip, shut), w), stone: t >= K.grip && t < K.down ? pos.clone().add(tip.clone().applyQuaternion(q)) : null };
   }
   // how far to lean in for the hand to arrive: the least that leaves the arm long enough, found once for each place
   const leans = new Map(); function leanFor(c) { const k = [c.x, c.y, c.z].map(v => Math.round(v * 500)).join(); if (leans.has(k)) return leans.get(k); let a = 0; const arm = p.bones.R_Upperarm, full = wp(B.R_Upperarm).distanceTo(wp(B.R_Forearm)) + wp(B.R_Forearm).distanceTo(wp(B.R_Hand)), w = c.clone().sub(palm).add(V(0, 0.0, 0));
@@ -126,6 +126,11 @@ export function seatOpponent(p, bank, opts = {}) {
     let was = S.swing; for (const t of KEYS) { stand(0); sit(leanAt(m, t)); was = clearSwing('R', reach({ ...m, t }, lay.R, Q()).pos, was * 0.5 + S.swing * 0.5); o.R.push([t, was]); o.L.push([t, clearSwing('L', lay.L, restSwing.L)]); } o.R.push([MOVE.end - 0.3, restSwing.R]); /* folded close to the body, the elbow hangs down again */ for (const s of ['L', 'R']) o[s].push([MOVE.end, restSwing[s]]); swings.set(k, o); return o; }
   function turnHead(look) { const e = wp(B.Head).add(V(0, 0.08, 0)), l = p.holder.worldToLocal(look.clone()), d = l.sub(p.holder.worldToLocal(e.clone())), y = Math.max(-0.7, Math.min(0.7, Math.atan2(d.x, d.z))), x = Math.max(-0.4, Math.min(0.6, Math.atan2(-d.y, Math.hypot(d.x, d.z))));
     for (const [n, w] of [['NeckTwist01', 0.4], ['Head', 0.6]]) turn(B[n], Q().setFromAxisAngle(Y, y * w).multiply(Q().setFromAxisAngle(X, x * w))); }
+  // between two poses the hand is led by the forearm: how far it leans off the forearm and how far it is rolled about it are blended, never its
+  // own direction in the room, so the wrist cannot fold while the arm is on its way
+  const foreFrame = (s, pos, sw) => { const [S0, a, b] = armLen(s), el = elbowAt(s, S0, a, b, pos, sw), d = pos.clone().sub(S0).normalize(), o = el.clone().sub(S0); o.addScaledVector(d, -o.dot(d)); return frame(pos.clone().sub(el), o.cross(d)); };
+  const inFore = (s, F, q) => { const i = F.clone().invert().multiply(q), D = G[s].D.clone().applyQuaternion(i), N = G[s].N.clone().applyQuaternion(i), n = N.applyQuaternion(Q().setFromUnitVectors(D, Y)); return { D, a: Math.atan2(n.z, n.x) }; };
+  function led(s, F, A, B1, w) { const D = A.D.clone().lerp(B1.D, w).normalize(), da = Math.atan2(Math.sin(B1.a - A.a), Math.cos(B1.a - A.a)), a = A.a + da * w, N = V(Math.cos(a), 0, Math.sin(a)).applyQuaternion(Q().setFromUnitVectors(Y, D)); return handQ(s, D.applyQuaternion(F), N.applyQuaternion(F)); }
   function solve(t, { beckon = 0, since = null, look = null, move = null }) {
     const pulse = move || beckon <= 0 ? 0 : since == null ? 0.35 : pullAt(beat(since) - CALL.first + 0.04), lean = move ? leanAt(move, move.t) : sm(beckon) * (2.5 + 2 * pulse); // the body and head go along with the call
     stand(t); if (!lay) { sit(0); layHands(); readHull(); stand(t); } sit(lean);
@@ -133,11 +138,12 @@ export function seatOpponent(p, bank, opts = {}) {
     const w = sm(beckon), arms = {}, sw0 = restSwing || (restSwing = { L: clearSwing('L', lay.L, 25), R: clearSwing('R', lay.R, 25) }), swing = move && swingsFor(move);
     if (move) { stand(t); sit(lean); if (look) turnHead(look); }
     for (const s of ['L', 'R']) { const d = s === 'L' ? 1 : -1, k = out.knees[s], sh = wp(B[s + '_Upperarm']); // each hand on its own knee
-      const D0 = V(d * 0.3, -0.3, 0.9).normalize(), pos0 = lay[s], q0 = handQ(s, D0, V(0, -1, 0)); let pos = pos0, q = q0, sw = null, f = rest[s];
-      if (s === 'R' && w > 0) { const c = callArm(since); const back = V(pos0.x - 0.03, (pos0.y + c.pos.y) / 2 + 0.04, -0.2), side = handQ('R', V(0.15, 0.55, 0.8).normalize(), V(1, 0, 0)), bow = (a, b, c, mix) => mix(mix(a, b, w), mix(b, c, w), w); // up and down close to the body, clear of the table, the palm turning through a handshake
-        pos = bow(pos0, back, c.pos, (a, b, x) => a.clone().lerp(b, x)); q = bow(q0, side, c.q, (a, b, x) => a.clone().slerp(b, x)); f = HC.blendPose(rest.R, c.f, w); sw = c.sw; }
-      if (s === 'R' && move) { const m = reach(move, pos0, q0); pos = m.pos; q = m.q; f = m.f; arms.stone = m.stone; }
+      const D0 = V(d * 0.3, -0.3, 0.9).normalize(), pos0 = lay[s], q0 = handQ(s, D0, V(0, -1, 0)); let pos = pos0, q = q0, sw = null, f = rest[s], lead1 = null; const easy = u => HC.blendPose(rest.R, curled, 0.4 * Math.sin(Math.PI * u)); // on the way the fingers hang loosely closed, not spread as they lie on the knee
+      if (s === 'R' && w > 0) { const c = callArm(since); const back = V(pos0.x - 0.03, (pos0.y + c.pos.y) / 2 + 0.04, -0.2), bow = (a, b, c, mix) => mix(mix(a, b, w), mix(b, c, w), w); // up and down close to the body, clear of the table
+        pos = bow(pos0, back, c.pos, (a, b, x) => a.clone().lerp(b, x)); f = HC.blendPose(easy(w), c.f, sm(w * 1.6)); sw = c.sw; lead1 = { w, to: inFore('R', foreFrame('R', c.pos, c.sw), c.q) }; }
+      if (s === 'R' && move) { const m = reach(move, pos0, q0); pos = m.pos; q = m.q; f = m.w < 1 ? HC.blendPose(easy(m.w), m.f, sm(m.w * 1.6)) : m.f; arms.stone = m.stone; lead1 = m.w < 1 ? { w: m.w } : null; }
       sw = swing ? keyed(swing[s], move.t) : sw == null ? sw0[s] : sw0[s] + (sw - sw0[s]) * w;
+      if (lead1) { const F = foreFrame(s, pos, sw); q = led(s, F, inFore(s, foreFrame(s, pos0, sw0[s]), q0), lead1.to || inFore(s, F, work), lead1.w); }
       const r = setArm(s, pos, q, sw); spreadTwist(p, s, r.ax, r.twist); HC.setFingers(p, s, f, bank); arms[s] = { short: r.short, twist: r.twist, bend: G[s].D.clone().applyQuaternion(q).angleTo(r.ax) / DEG }; }
     p.holder.updateMatrixWorld(true); return arms;
   }
