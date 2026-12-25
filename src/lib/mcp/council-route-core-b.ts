@@ -45,7 +45,7 @@ import { sessionWriteGoverned } from '@/lib/board/session-write-governed'
 import { closeTicket, steerTicket } from '@/lib/work/queue'
 import { parseLeftovers, withLeftovers } from '@/lib/work/leftovers'
 import { postChatTicket } from '@/lib/work/chat-ticket'
-import { amendTicket } from '@/lib/work/amend'
+import { amendTicket, correctionsOf } from '@/lib/work/amend'
 import { contractGaps, contractLine, contractOf } from '@/lib/work/contract'
 import { readOntologyRecord } from '@/lib/board/ontology-records'
 import { authorStamp, chatVia } from '@/lib/board/author'
@@ -423,7 +423,7 @@ export async function readTicket(args: Record<string, unknown>, who: Principal):
   }
   const contract = contractOf(t.basis, t.brief)
   const links = await neighbours(`ticket:${t.id}`, { direction: 'both', limit: 40 }).catch(() => [])
-  return ok({ board: 'council', ticket: { id: t.id, title: t.title, state: t.state, lane: t.lane, lanes: t.lanes,
+  return ok({ board: 'council', corrections: correctionsOf(t.basis), ticket: { id: t.id, title: t.title, state: t.state, lane: t.lane, lanes: t.lanes,
     claimedBy: t.claimedBy, attempts: t.attempts, createdAt: t.createdAt, doneAt: t.doneAt, brief: t.brief, result: t.result,
     basis: t.basis }, contract, lacks: contractGaps(contract), line: contractLine(contract), links })
 }
@@ -464,8 +464,8 @@ export async function steerTool(args: Record<string, unknown>): Promise<ToolResu
 
 export async function amendTool(args: Record<string, unknown>): Promise<ToolResult> {
   if (typeof args.id !== 'string' || !args.id.trim()) return bad('amend_ticket needs id')
-  const { id, reason, by, ...amendment } = args
-  const r = await amendTicket(db, id.trim(), amendment, typeof by === 'string' && by.trim() ? by.trim() : 'mcp', typeof reason === 'string' ? reason : '')
+  const { id, reason, by, authority, ...amendment } = args
+  const r = await amendTicket(db, id.trim(), amendment, typeof by === 'string' && by.trim() ? by.trim() : 'mcp', typeof reason === 'string' ? reason : '', new Date(), { authority })
   if (!r.ok) return bad(r.error)
   return ok({ board: 'council', changed: r.changed, fields: r.fields, ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes },
     contract: r.contract, lacks: r.lacks, line: r.line, amendments: r.amendments })
