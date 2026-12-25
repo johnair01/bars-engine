@@ -1,11 +1,11 @@
-"""Typed runs of the Integrate practice and the Accelerate meta-move. No model calls.
+"""Typed runs of Integrate, Accelerate, Hero Block and the upstream adjustment. No model calls.
 
 A run carries the five basic moves in order, so asking for either one always asks for the same set.
 Sources (council store records) are named on each type. Where a newer record supersedes one, update
 the constant and VERSION together.
 
-The mapping of each procedure's steps onto the five moves is a design choice made on 2026-12-24,
-not a ruling.
+The mapping of each procedure's steps onto the five moves is a design choice made on 2026-12-24
+(Hero Block and the upstream adjustment: 2026-12-25), not a ruling.
 """
 from __future__ import annotations
 
@@ -238,4 +238,223 @@ class AccelerateRun(BaseModel):
             raise ValueError("acting needs a clean_up with acceptance and instrument")
         if self.grow_up and not self.clean_up.instrument_qualified:
             raise ValueError("qualify the instrument before building")
+        return self
+
+
+HandoffState = Literal["accepted", "offered", "blocked", "returned"]
+SupportKind = Literal["remove-dependency", "prepare-resources-or-fixtures", "protect-focus", "preserve-context",
+                      "ready-downstream-integration"]
+
+
+class HeroWake(BaseModel):
+    """Recover the handoff and its parent milestone. Acceptance is recorded, never presumed."""
+
+    model_config = STRICT
+    parent_milestone: str = Field(min_length=1)
+    handoff: str = Field(min_length=1, description="the ticket, steer or message that handed the work on")
+    handoff_state: HandoffState
+    recipient: str = Field(min_length=1)
+    recipient_scope: str = Field(min_length=1, description="what they accepted, or 'unknown'")
+    receipt: Receipt
+
+
+class HeroOpen(BaseModel):
+    """One bounded complementary action, or deliberate space. The choice names match src/lib/work/hero-block.ts."""
+
+    model_config = STRICT
+    choice: Literal["contribute-support", "make-deliberate-space"]
+    action: str | None = None
+    kind: SupportKind | None = None
+    scope_check: str | None = Field(default=None, description="how it stays clear of the recipient's scope")
+    space_because: str | None = None
+    receipt: Receipt
+
+    @model_validator(mode="after")
+    def _one_of(self) -> "HeroOpen":
+        support = (self.action, self.kind, self.scope_check)
+        if self.choice == "contribute-support" and (not all(support) or self.space_because):
+            raise ValueError("support names one action, its kind and the check against the recipient's scope")
+        if self.choice == "make-deliberate-space" and (any(support) or not self.space_because):
+            raise ValueError("deliberate space names why, and no action")
+        return self
+
+
+class HeroClean(BaseModel):
+    """Written before acting: the benefit someone could observe, and what stays the recipient's."""
+
+    model_config = STRICT
+    expected_benefit: str = Field(min_length=1)
+    stays_recipients: tuple[str, ...] = Field(min_length=1)
+    receipt: Receipt
+
+
+class HeroGrow(BaseModel):
+    """Executed support. A proposal or an undelivered draft has no locator and does not count."""
+
+    model_config = STRICT
+    delivered_at: str = Field(min_length=1, description="where the recipient can reach it")
+    receipt: Receipt
+
+
+class HeroShow(BaseModel):
+    """Support delivered and effect observed are two fields. An effect not yet observable is pending."""
+
+    model_config = STRICT
+    support_delivered: str = Field(min_length=1, description="what was delivered, or that space was made")
+    observed_effect: Literal["pass", "fail", "unclear", "untested"]
+    effect_evidence: tuple[str, ...] = ()
+    pending_until: str | None = Field(default=None, description="what observation would settle the effect")
+    remaining: tuple[str, ...] = ()
+    released: Literal["integrated", "no-longer-useful", "withdrawn"] | None = None
+    receipt: Receipt
+
+    @model_validator(mode="after")
+    def _effect_is_shown(self) -> "HeroShow":
+        settled = self.observed_effect in ("pass", "fail")
+        if settled and not self.effect_evidence:
+            raise ValueError("pass or fail names the evidence")
+        if settled and self.pending_until:
+            raise ValueError("a pending effect is untested or unclear, never pass or fail")
+        return self
+
+
+class HeroBlockRun(BaseModel):
+    VERSION: ClassVar[int] = 1
+    SOURCES: ClassVar[tuple[str, ...]] = (
+        "hero-block-practice-001",
+        "farm-moves-6-hero-block-run-001",
+        "hero-block-and-upstream-adjustment-callable-ruling-001",
+        "weapon-bench-acceptance-001",
+    )
+
+    model_config = STRICT
+    wake_up: HeroWake
+    open_up: HeroOpen
+    clean_up: HeroClean
+    grow_up: HeroGrow | None = None
+    show_up: HeroShow
+
+    @model_validator(mode="after")
+    def _order(self) -> "HeroBlockRun":
+        if self.open_up.choice == "contribute-support" and self.grow_up is None:
+            raise ValueError("an action taken names where it was delivered (grow_up)")
+        if self.open_up.choice == "make-deliberate-space" and self.grow_up:
+            raise ValueError("deliberate space delivers nothing")
+        return self
+
+
+class Signal(BaseModel):
+    """One place the board, graph or a rule misled, or left to a hand what the graph could hold."""
+
+    model_config = STRICT
+    id: str = Field(min_length=1)
+    signal: str = Field(min_length=1, description="the wrong signal")
+    evidence: tuple[str, ...] = Field(min_length=1)
+    misleads: str = Field(min_length=1, description="who it misleads")
+
+
+class UpstreamWake(BaseModel):
+    model_config = STRICT
+    signals: tuple[Signal, ...] = Field(min_length=1)
+    receipt: Receipt
+
+
+class Ranked(BaseModel):
+    model_config = STRICT
+    id: str = Field(min_length=1)
+    reason: str = Field(min_length=1, description="how many sessions it misleads and what it costs")
+
+
+class UpstreamOpen(BaseModel):
+    """The signals in rank order, worst first. The first is the pick."""
+
+    model_config = STRICT
+    ranking: tuple[Ranked, ...] = Field(min_length=1)
+    receipt: Receipt
+
+
+class Searched(BaseModel):
+    """What the board already holds for a signal, looked up before anything is proposed."""
+
+    model_config = STRICT
+    id: str = Field(min_length=1)
+    found: Literal["ticketed", "fixed", "new"]
+    ref: str | None = Field(default=None, description="the ticket id, or the fix")
+    words: tuple[str, ...] = Field(default=(), description="the words searched")
+
+    @model_validator(mode="after")
+    def _shown(self) -> "Searched":
+        if self.found == "new" and not self.words:
+            raise ValueError("'new' names the words searched")
+        if self.found != "new" and not self.ref:
+            raise ValueError("an existing ticket or fix is named (ref)")
+        return self
+
+
+class UpstreamClean(BaseModel):
+    model_config = STRICT
+    searches: tuple[Searched, ...] = Field(min_length=1)
+    receipt: Receipt
+
+
+HERE = ("fixed-here", "ticketed-here")
+
+
+class Line(BaseModel):
+    """One row of the report: the fix at source and where it stands."""
+
+    model_config = STRICT
+    id: str = Field(min_length=1)
+    fix_at_source: str = Field(min_length=1, description="the rule module, tool, skill or contract to change")
+    state: Literal["fixed-here", "ticketed-here", "already-ticketed", "already-fixed", "left"]
+    locator: str | None = Field(default=None, description="pull request, record or ticket id")
+    left_because: str | None = None
+
+    @model_validator(mode="after")
+    def _shown(self) -> "Line":
+        if self.state == "left" and not self.left_because:
+            raise ValueError("an item left names the reason")
+        if self.state != "left" and not self.locator:
+            raise ValueError("a fixed or ticketed item names its pull request, record or ticket")
+        return self
+
+
+class UpstreamShow(BaseModel):
+    model_config = STRICT
+    lines: tuple[Line, ...] = Field(min_length=1)
+    nothing_new: str | None = Field(default=None, description="stated when every item was already ticketed or fixed")
+    receipt: Receipt
+
+
+class UpstreamAdjustmentRun(BaseModel):
+    VERSION: ClassVar[int] = 1
+    SOURCES: ClassVar[tuple[str, ...]] = ("hero-block-and-upstream-adjustment-callable-ruling-001",)
+
+    model_config = STRICT
+    wake_up: UpstreamWake
+    open_up: UpstreamOpen
+    clean_up: UpstreamClean
+    grow_up: Grow | None = None
+    show_up: UpstreamShow
+
+    @model_validator(mode="after")
+    def _order(self) -> "UpstreamAdjustmentRun":
+        ids = [s.id for s in self.wake_up.signals]
+        if len(set(ids)) != len(ids):
+            raise ValueError("each signal has its own id")
+        found = {s.id: s.found for s in self.clean_up.searches}
+        for name, got in (("ranking", [r.id for r in self.open_up.ranking]), ("searches", list(found)),
+                          ("lines", [line.id for line in self.show_up.lines])):
+            if sorted(got) != sorted(ids):
+                raise ValueError(f"{name} covers every signal once")
+        for line in self.show_up.lines:
+            if line.state.startswith("already-") and found[line.id] != line.state.removeprefix("already-"):
+                raise ValueError("an 'already' state matches what the search found")
+        acted = [line for line in self.show_up.lines if line.state in HERE]
+        if len(acted) > 1:
+            raise ValueError("one item is fixed or ticketed per call")
+        if acted and self.grow_up is None:
+            raise ValueError("the item acted on has a grow_up that says what was built or posted")
+        if not acted and (self.grow_up or "new" in found.values() or not self.show_up.nothing_new):
+            raise ValueError("act on one item, unless every item was already ticketed or fixed and the run says so")
         return self
