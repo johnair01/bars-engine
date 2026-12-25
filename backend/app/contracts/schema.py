@@ -10,11 +10,14 @@ from pydantic import BaseModel
 from .card_moves import CardPlay
 from .contract import DesignContract, EffectiveContract, SurfaceBinding
 from .findings import Finding
+from .go_turns import GoResult, GoTurn
 from .look import Answer, Look
 from .stages import StageLog
 
 DIR = Path(__file__).parent / "schema"
 MODELS: dict[str, type[BaseModel]] = {
+    "go-turn": GoTurn,
+    "go-result": GoResult,
     "design-contract": DesignContract,
     "surface-binding": SurfaceBinding,
     "effective-contract": EffectiveContract,
@@ -35,6 +38,9 @@ def path_of(name: str) -> Path:
 
 def render(model: type[BaseModel]) -> str:
     return json.dumps(model.model_json_schema(), indent=2, sort_keys=True) + "\n"
+
+
+HOME.update({"go-turn": MOVES_DIR, "go-result": MOVES_DIR})
 
 
 def main(argv: list[str]) -> int:
