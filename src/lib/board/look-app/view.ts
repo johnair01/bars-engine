@@ -13,6 +13,7 @@
  * Since his answer B on card-logic-seals-q-1 (2026-12-23) a card's buttons come from the move list in card-moves.ts, a
  * front set per kind of card. The first two of the three seals above are what the chat form (ask_look) still sends.
  */
+import { chargeBody, chargeView, isChargeRow, type ChargeView } from './charge'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { edgesOfRow } from '@/lib/board/edges'
 import {
@@ -79,6 +80,8 @@ export interface LookView {
   held: Held
   /** The campaign the row names, which fills the campaign slot. '' when it names none. */
   campaign: string
+  /** Present on a charge card, which takes charges and no card moves (charge.ts). */
+  charge?: ChargeView
   /** True when he pressed Not now: the card is parked, and can still be answered. */
   parked: boolean
 }
@@ -200,6 +203,7 @@ export function lookView(id: string, row: LookRow, answered: Answered | null, ca
     exits: [...EXITS],
     held,
     campaign: cleanCampaign(row.campaign),
+    ...(isChargeRow(row) ? { charge: chargeView(row) } : {}),
     parked: !!answered?.deferred && !answered.choice && !answered.steer,
   }
 }
@@ -268,6 +272,7 @@ export function answerBody(view: LookView, input: MoveInput, via: string, now = 
 
 /** The document a press on the card saves, or the sentence that refuses it. Every page saves through here. */
 function playBody(view: LookView, raw: unknown, via: string, now: Date): { body: Record<string, unknown> } | { error: string } {
+  if (view.charge) return chargeBody((raw ?? {}) as Record<string, unknown>, via, now)
   const got = checkPlay(raw, view.held, view.max)
   if ('error' in got) return got
   const { play } = got
@@ -297,6 +302,7 @@ export function savedLine(view: LookView, body: Record<string, unknown>): string
   if (body.deferred === true) return `Wendell parked ${view.id} for now${s(body.said) ? `: ${s(body.said)}` : ''}${s(body.note) ? `, saying: "${s(body.note)}"` : ''}. It stays on the board.`
   const lane = LANE_CHOICES.find((l) => l.v === body.lane)?.label
   const sentTo = [lane && `to ${lane}`, s(body.campaign) && `in the campaign ${s(body.campaign)}`].filter(Boolean).join(', ')
+  if (body.cardMove === 'charge') return `Wendell answered the charge card ${view.id}: ${steer}`
   const pressed = cardMove(body.cardMove)
   if (pressed) return `Wendell pressed "${pressed.label}" on ${view.id}${label ? `, answering: ${label}` : ''}`
     + `${s(body.said) ? `, choosing: ${s(body.said)}` : ''}${s(body.note) ? `, and in his own words: "${s(body.note)}"` : ''}${sentTo ? `, sent ${sentTo}` : ''}.`
