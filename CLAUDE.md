@@ -93,12 +93,14 @@ The project contains distinct narrative **voices** derived from the creator's ar
 
 The Portland community around this project has a strong allergy to AI. Design choices, documentation, and public-facing language should respect this. The non-AI version is not a fallback; it is a first-class delivery mode.
 
-## Character model: cultivation, not Average Dusk
+## Character models: the sect characters; the cultivation figure is deprecated
 
-Wendell, 2026-11-16: "We shouldn't be using this model for tests anymore now we have the cultivation model we've
-created. We need to deprecate this figure." Tests, previews, looks and new briefs use the cultivation characters
-(`public/between/cult/`, `player-body.js`, `walker.js`), never `average-dusk.glb`. Deprecated means labeled, not
-deleted: [`docs/DEPRECATED_DUSK_FIGURE.md`](docs/DEPRECATED_DUSK_FIGURE.md) lists what still loads it at runtime.
+Wendell, 2026-12-25: "We don't use this model it should be depricated." New work (game pages, tests, previews, looks and
+briefs) uses the sect characters in `public/foundry/characters/`. Do not use the cultivation figure (`public/between/cult/`,
+`player-body.js`, `walker.js`) or `average-dusk.glb`. This replaces the 2026-11-16 rule that pointed new work at the
+cultivation figure. Deprecated means labeled, not deleted:
+[`docs/DEPRECATED_CULTIVATION_FIGURE.md`](docs/DEPRECATED_CULTIVATION_FIGURE.md) and
+[`docs/DEPRECATED_DUSK_FIGURE.md`](docs/DEPRECATED_DUSK_FIGURE.md) list what still loads each one.
 
 ## Stack
 

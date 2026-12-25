@@ -1,11 +1,11 @@
 # Deprecated: the Average Dusk figure
 
 Deprecated 2026-11-16 (Wendell: "We shouldn't be using this model for tests anymore now we have the cultivation model
-we've created. We need to deprecate this figure."). The cultivation characters in `public/between/cult/` are the one
-character model. Do not use `public/between/m/dusk/average-dusk.glb` for a test, preview, look or new brief.
+we've created. We need to deprecate this figure."). The cultivation characters it named as the replacement were themselves
+deprecated on 2026-12-25 ([`DEPRECATED_CULTIVATION_FIGURE.md`](DEPRECATED_CULTIVATION_FIGURE.md)). Do not use `public/between/m/dusk/average-dusk.glb` for a test, preview, look or new brief.
 
 Nothing is deleted. These places still load the figure at runtime, so they are left alone until a pull request
-replaces each one with the cultivation model. Wendell decides the order.
+replaces each one with a sect character. Wendell decides the order.
 
 Game routes and scripts:
 - `public/between/wardrobe.js`, `garden.js`, `brush-figure.js`, `tea-pose.js`, `land/land.js`, `land/friends-fire.js`,
