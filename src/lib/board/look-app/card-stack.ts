@@ -184,6 +184,11 @@ function mount(el, v, host){
     return out.map((c, i) => ({title, html: (i ? '' : lead || '') + c.join('')}));
   }
 
+  // A card that asks for an act only he can do offers no accept: the recommended way there says he did it.
+  const answers = () => v.options.length > 0 && (v.cardKind === 'decide' || v.cardKind === 'judge');
+  const accepts = () => answers() && v.options.some(o => o.v === v.recommended);
+  const recommendedFirst = () => [...v.options].sort((a, b) => Number(b.recommended) - Number(a.recommended));
+
   function deal(){ measured(() => {
     const p = t => t ? '<p>' + esc(t) + '</p>' : '';
     const art = v.still ? '<button type="button" class="cs-art" data-pic aria-label="See the picture larger"><img src="' + esc(v.still) + '" alt="' + esc(v.title || 'The picture on this card') + '"></button>' : '<div class="cs-art glyph" aria-hidden="true">' + glyph + '</div>';
@@ -200,7 +205,9 @@ function mount(el, v, host){
     }
     if (run) sheets.push({title: W, html: run});
     if (!v.answered) {
-      if (v.cardKind === 'decide' && v.options.length) sheets.push(...pack(v.max > 1 ? 'Pick up to ' + v.max : 'Pick one', v.options.map(way)).map(s => ({...s, ways: true})));
+      // His answers come before the moves on every card that has them, the recommended one first (Wendell, 2026-12-25:
+      // "the accept the option was hidden too deep in show up").
+      if (answers()) sheets.push(...pack(v.max > 1 ? 'Pick up to ' + v.max : 'Pick one', recommendedFirst().map(way)).map(s => ({...s, ways: true})));
       sheets.push(...pack('Play a move', v.front.map(seal)).map(s => ({...s, moves: true})));
       // The moves he seldom asks for, and the ways out, are stacks of their own, so the one he holds stays short.
       extra = []; for (const k of Object.keys(BASIC)) { const g = v.more.filter(m => m.move === k); if (g.length) extra.push(...pack(BASIC[k][0], g.map(seal))); }
@@ -261,7 +268,7 @@ function mount(el, v, host){
     const s = sheets[at], last = at === sheets.length - 1;
     const first = s.front ? (v.href ? link('Open it') : '<span></span>') : back;
     return {title: s.title, count: (at + 1) + ' of ' + sheets.length, body: s.html,
-      foot: first + (last ? '' : btn('data-next', 'Next')) + (v.answered ? '' : s.moves && last ? btn('data-side="more"', 'More moves') + btn('data-side="leave"', 'Put it down') : s.ways ? btn('data-moves', 'Other moves') : btn('data-play', 'Play it', 'go')),
+      foot: first + (last ? '' : btn('data-next', 'Next')) + (v.answered ? '' : s.front && accepts() ? btn('data-accept', 'Accept', 'go') : s.moves && last ? btn('data-side="more"', 'More moves') + btn('data-side="leave"', 'Put it down') : s.ways ? btn('data-moves', 'Other moves') : btn('data-play', 'Play it', 'go')),
       behind: Math.min(2, sheets.length - 1 - at)};
   }
   const link = t => '<a class="cs-b" data-open href="' + esc(v.href) + '" target="_blank" rel="noopener">' + t + '</a>';
@@ -307,7 +314,8 @@ function mount(el, v, host){
     const q = here.step === 'ask' ? asks()[here.q] : null;
     if (d.back !== undefined) back();
     else if (d.next !== undefined) turn(1);
-    else if (d.play !== undefined) { at = sheets.findIndex(s => v.cardKind === 'decide' && v.options.length ? s.ways : s.moves); dir = 'fwd'; }
+    else if (d.accept !== undefined) begin('yes', {ways: [v.recommended]});
+    else if (d.play !== undefined) { at = sheets.findIndex(s => answers() ? s.ways : s.moves); dir = 'fwd'; }
     else if (d.moves !== undefined) { at = sheets.findIndex(s => s.moves); dir = 'fwd'; }
     else if (d.side) go(d.side);
     else if (d.page !== undefined) go(here.step, here.q, here.page + 1);
