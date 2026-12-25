@@ -9,6 +9,7 @@ export default defineConfig({
     environment: 'node',
     include: [
       'src/lib/work/__tests__/inheritance-gate.test.ts',
+      'src/lib/work/__tests__/interface-work.test.ts',
       'src/lib/handcraft/__tests__/handcraft.test.ts',
       'src/lib/go/__tests__/go.test.ts',
       'src/lib/work/__tests__/inheritance-boundary.test.ts',
