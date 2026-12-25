@@ -106,6 +106,10 @@ echo; echo "── copy-scan --lexicon ──"
 python3 scripts/copy-scan.py --lexicon || { echo "FAILED: say what the word names on that screen first, or use a plain word (python3 scripts/voice-packet.py <screen>)"; failed+=("copy-scan-lexicon"); }
 python3 -m unittest tests/test_voice_gate.py tests/test_copy_scan_live.py || failed+=("voice-gate-tests")
 python3 -m unittest scripts/board/test_board_oauth.py || failed+=("board-oauth-tests")
+# The UI Bible check (scripts/ui-bible.mjs): a new interface file that cites no rule fails (Wendell, 2026-12-25: "Every
+# game interface fails if it doesn't cite the UI bible in its components").
+echo; echo "── ui-bible ──"
+node scripts/ui-bible.mjs; [ $? -eq 1 ] && failed+=("ui-bible")
 if look_touched; then step look node scripts/local/look-check.mjs; else echo; echo "── look ── (skipped: no change under public/between or public/calrunia; LOOK_CHECK=1 forces it)"; fi
 if [ "${1:-}" = "--build" ]; then
   step build env NODE_OPTIONS="$BUILD_NODE_OPTIONS" $DEV run -- npm run build

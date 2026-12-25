@@ -67,6 +67,13 @@ answers `no_slots_available` below the ceiling, that is a bug: fix it. Never tel
 Session-start prompt for AI UI work:
 > "Read `UI_COVENANT.md` before writing any UI code. Apply the three-channel encoding system (element=color, altitude=border, stage=density). Use CSS classes from `src/styles/cultivation-cards.css` for all game aesthetic. Use Tailwind only for layout. Reference `src/lib/ui/card-tokens.ts` for all color values."
 
+### Every game interface cites the UI Bible
+
+Wendell, 2026-12-25: "Every game interface fails if it doesn't cite the UI bible in its components". Nobody has to mark the
+work: a hook says the rules when his words or a file you write show interface work, and `scripts/local/check.sh` fails a new
+interface file that cites none. Run `node scripts/ui-bible.mjs --brief`, build from `public/ui/bible.css`, add a missing
+piece there, and cite with `@ui-bible <record id>`. Rules: `src/lib/ui/ui-bible.json`; how it works: `docs/UI_BIBLE.md`.
+
 ## Project Ethos
 
 BARs Engine is built on **Integral Theory** (AQAL). This gives the project a moral center strong enough to navigate the tensions of AI-augmented creative work. If you are ever unsure about a design or implementation choice, check it against the four quadrants (I/We/It/Its) and the developmental stages.
