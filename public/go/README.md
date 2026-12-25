@@ -33,10 +33,14 @@ The hand turns to fit between the stones already down (`crowd` in `first-hand.js
 
 - Lands on the named point 81 of 81, held in every carrying frame, first as a pinch (`stoneHold`), then as the clamp (`clampHold`).
 - During the change of hold the stone never leaves the skin; the deepest skin in it is 1.05 mm, a hair over the 1 mm rule, for one frame.
-- Nearest other things: stones 1.2 mm (in the bowl), board 2.7 mm, bowl 3.4 mm, the other hand 31 mm. Wrist bend up to 66 degrees, at the bowl.
+- Nearest other things: stones 1.2 mm (in the bowl), board 2.7 mm, bowl 3.4 mm, the other hand 31 mm. Wrist bend up to 66 degrees, at the bowl (before the change below).
 - Every other point filled, 20 frames a second round the landing: clear at all 81, nearest 0.1 mm.
 
 These numbers show contact and position. Whether it looks natural is judged by eye.
+
+### The wrist at the bowl
+
+Wendell, 2026-12-25: "Wrist bends down unnaturally before picking up the stones". The hand hung 33 degrees down off a forearm climbing 33. `TIP` in `first-hand.js` now tips the pinch and the stone 25 degrees up together, and the elbow may swing out. Measured on all 81 points at 10 frames a second: worst bend before the pickup 36 degrees (was 66), 48 just after the lift (was 64), 61 over the whole turn (was 66), 81 of 81 landed and held, nearest stone 0.32 mm (was 1.17), deepest skin 1.05 mm. At 30 degrees the bend was 32 but a finger went 0.8 mm into a stone. The crowded-board measure was not run again. The numbers above and in the list are from before this change where they differ.
 
 Not yet: at the bowl the sleeve hides part of the hand from the player's eyes. Not checked: a phone, other people's hands, the sleeve against the bowl or board, white's side, a floor board with the player cross-legged.
 

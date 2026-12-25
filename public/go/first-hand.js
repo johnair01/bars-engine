@@ -32,6 +32,10 @@ export const PINCH = {
 };
 // Where the stone lies in the hand while the hold changes, pinch first, clamp last (clamp-bake.js, bakeSwap): place, then turn.
 export const SWAP = { 'sect-woman-b': [[-0.00973, 0.11366, -0.07303, -0.8905, 0.0335, 0.062, -0.4496, 0, 0, 0, 0, 0, 0], [-0.00983, 0.11454, -0.07337, -0.8967, -0.0524, 0.1149, -0.4241, 0, 4.5, 0.9, 0, 0.9, 1.8], [-0.01248, 0.11811, -0.07071, -0.8317, -0.0665, 0.1333, -0.5349, 0, 4.5, 4.5, 0, 0.9, 5.4], [-0.00313, 0.12364, -0.06804, -0.8533, 0.0395, 0.0607, -0.5164, 0, 0, 9.9, 0, 0, 1.4], [-0.00083, 0.12707, -0.06628, -0.8514, 0.0334, 0.0762, -0.5178, 0, 1.8, 9, -9, 0, 0], [-0.00168, 0.13544, -0.06272, -0.8236, 0.099, -0.0215, -0.558, 0, 0, 0, 0, 0, 0], [-0.00103, 0.13782, -0.06006, -0.7822, 0.1324, -0.0114, -0.6087, 0, 0, 0, 0, 0, 0], [-0.00008, 0.1405, -0.0574, -0.7522, 0.1424, -0.0214, -0.643, 0, 0, 0, 0, 0, 0], [0.00087, 0.14407, -0.05473, -0.7429, 0.1435, -0.0293, -0.6532, 0, 0, 0, 0, 0, 0], [0.00182, 0.14855, -0.05207, -0.756, 0.0939, 0.0296, -0.6471, -2.3, 3.1, 0, 0, 0, 0], [0.00277, 0.15393, -0.04941, -0.7555, 0.0878, 0.0265, -0.6487, 0, 0.9, 0, 0, 0, 0], [0.00372, 0.15706, -0.0445, -0.6782, 0.0785, 0.0355, -0.7298, 0, 0, 0, 0, 0, 0], [0.00167, 0.16018, -0.04109, 0.6324, -0.0835, -0.0367, 0.7693, 0, 0, 0, 0, 0, 0]] };
+// How far the pinch is tipped up from the angle it was baked at. Wendell, 2026-12-25: "Wrist bends down unnaturally before picking up
+// the stones": the hand hung 33 degrees down off a forearm climbing 33, a 66 degree fold. Hand and stone turn together about the stone, so
+// the baked grip is unchanged. The angle is a choice, picked from the measured wrist bend; see README.
+export const TIP = 25;
 export const BOWL_AT = V(-0.235, PLACE.top, 0.125); // farther out than the seated set's, so the hand clears it at the board's right edge
 export const EYE = { at: V(-0.07, 1.13, -0.17), to: V(-0.07, 0.7, 0.115), fov: 50 };
 export const BEATS = { reach: 0.2, over: 0.85, touch: 1.1, pinched: 1.3, lift: 1.36, swap: 1.5, up: 1.75, held: 2.05, above: 2.45, down: 2.72, flat: 2.84, leave: 3.1, clear: 3.45, home: 4.3, end: 4.8 };
@@ -61,18 +65,19 @@ export function firstHand(p, bank, set, { point = 'E5', color = 'black', stones 
   // the pinch at the bowl: thumb and index on the stone's rim, the hand hanging over it (PINCH, on handcraft's Token)
   const T = PINCH[p.key], Pinv = new THREE.Matrix4().fromArray(T.inHand).invert(), ev = Object.fromEntries(HC.events(bank, T.take, 'R').map(e => [e.label, e.t])), fix = HC.holdPose(bank, T.take, 'R', T.at).map((q, i) => q.clone().invert().multiply(Q().fromArray(T.fingers[i]).normalize()));
   const pinchF = w => HC.sample(bank, T.take, 'R', ev[T.open] + (ev[T.at] - ev[T.open]) * w).map((q, i) => q.multiply(fix[i])), pin = { pos: V(), q: Q() }; Pinv.decompose(pin.pos, pin.q, V());
+  const tipped = Q().setFromAxisAngle(G.D.clone().applyQuaternion(pin.q).cross(UP).normalize(), TIP * DEG); pin.q.premultiply(tipped); pin.pos.applyQuaternion(tipped);
   // a point's frame in the world: +X to the player's right, +Z toward the player, turned by yaw so the wrist lies off to the right
   const frameQ = yaw => Q().setFromAxisAngle(UP, (180 + yaw) * DEG), handAt = (c, yaw, h) => { const q = frameQ(yaw); return { pos: h.pos.clone().applyQuaternion(q).add(c), q: q.clone().multiply(h.q) }; };
   const wrist = (q, ax) => G.D.clone().applyQuaternion(q).angleTo(ax) / DEG;
-  const settle = (c, h, lean = 35, lo = -50, hi = 70, more = () => 0) => { let best = null; for (let yaw = lo; yaw <= hi; yaw += 5) for (let sw = 0; sw <= 80; sw += 10) { reset(); const a = handAt(c, yaw, h), r = solveArm(p, 'R', a.pos, a.q, sw), bend = wrist(a.q, r.ax), e = r.elbow;
-    const cost = Math.max(0, bend - 15) + 0.35 * Math.max(0, Math.abs(r.twist) - 30) + 2000 * Math.max(0, r.short) + 400 * Math.max(0, e.x + 0.19) + 0.15 * sw + 0.5 * Math.abs(yaw - lean) + more(yaw); if (!best || cost < best.cost) best = { cost, yaw, sw, bend, twist: r.twist, short: r.short }; } return best; };
+  const settle = (c, h, lean = 35, lo = -50, hi = 70, more = () => 0, swLo = 0) => { let best = null; for (let yaw = lo; yaw <= hi; yaw += 5) for (let sw = swLo; sw <= 80; sw += 10) { reset(); const a = handAt(c, yaw, h), r = solveArm(p, 'R', a.pos, a.q, sw), bend = wrist(a.q, r.ax), e = r.elbow;
+    const cost = Math.max(0, bend - 15) + 0.35 * Math.max(0, Math.abs(r.twist) - 30) + 2000 * Math.max(0, r.short) + 400 * Math.max(0, e.x + 0.19) + 0.15 * Math.abs(sw) + 0.5 * Math.abs(yaw - lean) + more(yaw); if (!best || cost < best.cost) best = { cost, yaw, sw, bend, twist: r.twist, short: r.short }; } return best; };
   // the hand turns to fit between the stones already down, as a player's does: how deep its skin would go into them at each yaw
   function crowd() {
     const near = stones.map(([n]) => pointAt(n).sub(to)).filter(o => o.length() < 0.09); if (!near.length) return () => 0; const H = handParts(G.hand), pts = [];
     for (const w of [1, 0.75, 0.5, 0.25, 0]) { const h = hold(w); HC.setFingers(p, 'R', h.f, bank); p.holder.updateMatrixWorld(true); const P = posed(H, new THREE.Matrix4().compose(h.pos, h.q, V(1, 1, 1)).multiply(GR.handWorld(G).invert())); for (const { v } of H.tris) { const [a, b, c] = v.map(i => P[i]); if (Math.min(a.y, b.y, c.y) < STONE.h) overTriangle(a, b, c, (x, y, z) => { if (y < STONE.h) pts.push([x, y, z]); return 0; }, 0.002); } }
     return yaw => { const q = frameQ(yaw).invert(); let d = Infinity; for (const o of near) { const n = o.clone().applyQuaternion(q); for (const [x, y, z] of pts) d = Math.min(d, stoneSDF(x - n.x, y, z - n.z)); } return 25 * Math.max(0, 0.0003 - d) * 1000; };
   }
-  const homeC = V(-0.15, P.top + 0.03, 0.062), S0 = settle(homeC, hold(0), 0), S1 = settle(from, pin, 180, 100, 260), S2 = settle(to, hold(1), 35, -50, 70, crowd());
+  const homeC = V(-0.15, P.top + 0.03, 0.062), S0 = settle(homeC, hold(0), 0), S1 = settle(from, pin, 180, 100, 260, undefined, -40), S2 = settle(to, hold(1), 35, -50, 70, crowd());
   const flat = v => v.clone().setY(0), mixV = (a, b, w) => a.clone().lerp(b, w), rise = 0.045;
   const SC = settle(mixV(from, to, 0.4).setY(from.y + 0.06), hold(1), 15); // the clamp, part way over
   const xz = [[0, flat(homeC)], [B.reach, flat(homeC)], [B.over, flat(from)], [B.lift, flat(from)], [B.above, flat(to)], [B.leave, flat(to)], [B.home, flat(homeC)]];
@@ -83,6 +88,7 @@ export function firstHand(p, bank, set, { point = 'E5', color = 'black', stones 
   const left = {}; { const DL = V(-0.55, -0.22, 0.8).normalize(), g = GR.gripRig(p, 'L'), N = V(0, -1, 0).addScaledVector(DL, DL.y).normalize(), a = new THREE.Matrix4().makeBasis(g.D, g.N, g.D.clone().cross(g.N)), b = new THREE.Matrix4().makeBasis(DL, N, DL.clone().cross(N)); left.q = Q().setFromRotationMatrix(b.multiply(a.invert())); left.pos = V(0.25, P.top + 0.055, -0.02); }
   const dress = (s, ax) => { cuffs[s].position.copy(p.bones[s + '_Hand'].getWorldPosition(V())); cuffs[s].quaternion.setFromUnitVectors(UP, ax); };
   const roll = SWAP[p.key].map(a => ({ p: V(...a.slice(0, 3)), q: Q().fromArray(a, 3).normalize(), o: a.slice(7) })), swing = swinger(G, bank.bones);
+  const lying = frameQ(S1.yaw).multiply(tipped).multiply(frameQ(S1.yaw).invert()); // the stone as it waits in the bowl, tipped as the hand takes it
   let how = 'pinch';
   function pose(t) {
     reset(); const w = track(tip, t), h = hold(w), c = track(xz, t, mixV).setY(track(ys, t)), yaw = track(yaws, t), k = track(pinch, t), a = handAt(c, yaw, h);
@@ -90,9 +96,9 @@ export function firstHand(p, bank, set, { point = 'E5', color = 'black', stones 
     const r = solveArm(p, 'R', a.pos, a.q, track(sws, t)); spreadTwist(p, 'R', r.ax, r.twist);
     const x = (1 - k) * (roll.length - 1), i = Math.min(roll.length - 2, Math.floor(x)), u = x - i, A = roll[i], Z = roll[i + 1]; // where the change of hold is
     HC.setFingers(p, 'R', HC.blendPose(rest, k > 0 ? swing(HC.blendPose(h.f, pinchF(track(close, t)), k), A.o.map((v, j) => t < B.swap ? 0 : v + (Z.o[j] - v) * u)) : h.f, track(work, t)), bank); const l = solveArm(p, 'L', left.pos, left.q, 25); spreadTwist(p, 'L', l.ax, l.twist); HC.setFingers(p, 'L', restL, bank); p.holder.updateMatrixWorld(true); dress('R', r.ax); dress('L', l.ax);
-    const mine = t >= B.pinched && t < B.flat, W = mine ? new THREE.Matrix4().compose(c, frameQ(yaw), V(1, 1, 1)).multiply(stoneTilt(h.tilt * (1 - k))) : null; how = t < B.held ? 'pinch' : 'clamp';
+    const mine = t >= B.pinched && t < B.flat, W = mine ? new THREE.Matrix4().compose(c, k === 1 ? lying.clone().multiply(frameQ(yaw)) : frameQ(yaw), V(1, 1, 1)).multiply(stoneTilt(h.tilt * (1 - k))) : null; how = t < B.held ? 'pinch' : 'clamp';
     if (mine && t > B.swap && k > 0) W.compose(A.p.clone().lerp(Z.p, u), A.q.clone().slerp(Z.q, u), V(1, 1, 1)).premultiply(GR.handWorld(G));
-    if (mine) W.decompose(stone.position, stone.quaternion, V()); else { stone.position.copy(t < B.pinched ? from : to); stone.quaternion.identity(); } stone.updateMatrixWorld(true);
+    if (mine) W.decompose(stone.position, stone.quaternion, V()); else { stone.position.copy(t < B.pinched ? from : to); if (t < B.pinched) stone.quaternion.copy(lying); else stone.quaternion.identity(); } stone.updateMatrixWorld(true);
     return { t, w, held: (t >= B.pinched && t <= B.swap) || (t >= B.held && t <= B.down), swap: t > B.swap && t < B.held, touching: t > B.down && t < B.flat, bend: wrist(a.q, r.ax), twist: r.twist, short: r.short };
   }
   return { group, pose, seconds: B.end, stone, bowl, inBowl, down, to, from, point, G, eye: EYE, hold: (...a) => how === 'pinch' ? stoneHold(...a) : clampHold(...a), settled: { home: S0, bowl: S1, point: S2 } };
