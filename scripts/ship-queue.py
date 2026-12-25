@@ -3,14 +3,22 @@
 alignment check"). Lists the open `ship-next` pull requests, says which count, and why the others do not.
 
 The queue is DUE when five count, or when one that counts has carried the label for 48 hours, so finished work does not
-wait for four more. A pull request that has not counted for 48 hours is dead weight: with `--apply` it gets a fix ticket
-and loses the label, and a due queue gets a ticket for the six-face read. Without `--apply` nothing is written. When the
-board cannot be read, nothing is judged on alignment and nothing is written.
+wait for four more. A due queue gets one numbered ticket, `Read ship batch <n>`, and the chat that claims it runs the
+six-face read. The next number opens only when that ticket closes, which is when the batch has shipped or he said not yet,
+so a sixth arrival or a second run files nothing new. A pull request that has not counted for 48 hours is dead weight:
+with `--apply` it gets a fix ticket and loses the label.
+
+When the board or GitHub cannot be read the count is UNKNOWN: nothing is written and the exit status is 1, so a blind
+count never passes for an empty queue (2026-12-25: it printed "0 of 5. Not due" and passed).
 
 A pull request counts when it is not a draft, GitHub calls it clean, and its description names a board ticket whose
 contract has a goal. The six-face read of the batch (row ship-align-1, answer B) happens after this script says full.
 
-    python3 scripts/ship-queue.py [--apply]     # needs `gh`, and COUNCIL_MENU_TOKEN or a proxy that adds it
+    python3 scripts/ship-queue.py             # counts, writes nothing
+    python3 scripts/ship-queue.py --join      # for the chat that labelled a pull request: files the batch ticket when due
+    python3 scripts/ship-queue.py --apply     # the hourly run: the same, and clears dead entries
+
+Needs `gh`, and COUNCIL_MENU_TOKEN or a proxy that adds it.
 """
 import json
 import os
@@ -25,6 +33,11 @@ from datetime import datetime, timezone
 THRESHOLD = 5
 MAX_WAIT_HOURS = 48
 RULING = 'Wendell, 2026-12-24, on the queue\'s 48-hour limit, dead entries and hourly count: "Yes do that"'
+BATCH_RULING = ('Wendell, 2026-12-25: "Make a ticket to lake side that the 6 game masters are called when the queue hits 5"')
+GOAL = 'career-q1'
+# Batches 1 and 2 shipped on 2026-12-25 before batches had tickets; their board rows hold his answers.
+FIRST_BATCH = 3
+BATCH_TITLE = re.compile(r'^Read ship batch (\d+)$')
 REPO = 'johnair01/bars-engine'
 BOARD = 'https://bars-engine.vercel.app/api/mcp'
 TICKET = re.compile(r'\bcm[a-z0-9]{23}\b')
@@ -61,6 +74,10 @@ def gh(path):
     return json.loads(subprocess.check_output(['gh', 'api', path]))
 
 
+class Refused(Exception):
+    """The board answered, and the answer was no."""
+
+
 def board(tool, arguments):
     body = {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': tool, 'arguments': arguments}}
     req = urllib.request.Request(BOARD, json.dumps(body).encode(), {
@@ -72,13 +89,16 @@ def board(tool, arguments):
         text = next(line[5:] for line in text.splitlines() if line.startswith('data:'))
     result = json.loads(text)['result']
     if result.get('isError'):
-        return None
+        raise Refused(result['content'][0]['text'])
     return json.loads(result['content'][0]['text'])
 
 
 def ticket_goal(ticket_id):
-    answer = board('read_ticket', {'id': ticket_id})
-    return ((answer or {}).get('contract') or {}).get('goal')
+    try:
+        answer = board('read_ticket', {'id': ticket_id})
+    except Refused:
+        return None  # the id in the description is not a ticket
+    return (answer.get('contract') or {}).get('goal')
 
 
 def blocker(pull, goal_of):
@@ -112,43 +132,125 @@ def judge(entries):
     return counted, dead, due
 
 
-def ticket(title, brief, done):
-    """A repeat of ruling, source and title is refused by the board, so an hourly run posts each ticket once."""
-    board('post_ticket', {'title': title, 'brief': brief, 'done': done, 'repo': REPO, 'ruling': RULING,
-                          'source': 'scripts/ship-queue.py', 'by': 'ship-queue'})
+def verdict(entries, reachable):
+    """`unknown`, `full` or `under`. Unknown when the board was not read, or when GitHub is still working out enough
+    pull requests to change the answer."""
+    counted, _, due = judge(entries)
+    if not reachable:
+        return 'unknown'
+    if due:
+        return 'full'
+    pending = [n for n, why, _ in entries if why == 'not mergeable (unknown)']
+    return 'unknown' if pending and len(counted) + len(pending) >= THRESHOLD else 'under'
 
 
-def main(apply):
+def ticket(title, brief, done, ruling, post=None):
+    """File one ticket. One ruling, source and title make one ticket, so a repeat is the board saying it already has it.
+    Any other refusal is raised, so nothing is done on the strength of a ticket that was not stored."""
+    try:
+        (post or board)('post_ticket', {'title': title, 'brief': brief, 'done': done, 'repo': REPO, 'ruling': ruling, 'goal': GOAL,
+                                        'source': 'scripts/ship-queue.py', 'by': 'ship-queue'})
+    except Refused as error:
+        if not str(error).startswith('duplicate'):
+            raise
+
+
+def batch_tickets(call=None):
+    """Every batch ticket as {number: ticket}."""
+    found, cursor = {}, None
+    while True:
+        page = (call or board)('list_tickets', {'query': 'Read ship batch', 'limit': 100, **({'cursor': cursor} if cursor else {})})
+        for t in page['tickets']:
+            match = BATCH_TITLE.match(t['title'])
+            if match:
+                found[int(match[1])] = t
+        cursor = page.get('next')
+        if not cursor:
+            return found
+
+
+def standing(tickets):
+    """The open batch as (number, ticket), or the next free number with None."""
+    waiting = [n for n, t in tickets.items() if t['state'] not in ('done', 'failed')]
+    if waiting:
+        return min(waiting), tickets[min(waiting)]
+    return max([FIRST_BATCH - 1, *tickets]) + 1, None
+
+
+def batch_brief(n, counted):
+    listed = ' '.join(f'#{c}' for c in counted)
+    return (f'The ship queue is full. When filed it held {listed}; run `python3 scripts/ship-queue.py` as you start and read the '
+            'pull requests and commits it prints. That list is the batch: a later arrival waits for the next one.\n\n'
+            f'If the board already holds his answer to ship-batch-{n}, do not read again: ship or close as he said.\n\n'
+            f'1. Convene the six faces on the batch (board ship-align-1, answer B). Store the pass as records/ship-batch-read-{n} '
+            'with `batch`, the printed list.\n'
+            f'2. Post the ship question as row ship-batch-{n} with the same `batch`. The board refuses it without the read.\n'
+            f'3. Release this ticket with waitsOn ["row:ship-batch-{n}"]. Do not merge and do not close it: the next batch opens when it closes.')
+
+
+def hand_over(counted, call=None):
+    """Make sure the due batch has its one ticket, and say what this chat does next."""
+    call = call or board
+    n, open_ticket = standing(batch_tickets(call))
+    if not open_ticket:
+        ticket(f'Read ship batch {n}', batch_brief(n, counted),
+               f'Batch {n} has shipped, or he said not yet and what he held back lost its ship-next label.', BATCH_RULING, call)
+        # Read back: when two runs file at once, both find the one ticket the board kept.
+        open_ticket = batch_tickets(call).get(n)
+        if not open_ticket:
+            raise Refused(f'ticket "Read ship batch {n}" was filed but does not read back')
+    if open_ticket['state'] == 'ready':
+        return (f'Batch {n} needs its six-face read. Claim it now: work_begin with ticketId {open_ticket["id"]}, then follow its brief '
+                '(docs/LOCAL_FIRST_TESTING.md section 7). If the claim is refused, another chat has it: stop.')
+    if open_ticket['state'] == 'claimed':
+        return f'Batch {n} is being read by {open_ticket.get("claimedBy") or "another chat"} (ticket {open_ticket["id"]}). Stop here.'
+    return f'Batch {n} is on hold, waiting on his answer or a fix (ticket {open_ticket["id"]}). Stop here; new arrivals wait for the next batch.'
+
+
+def read_pull(n):
+    """GitHub works out mergeability after the first ask, so `unknown` is asked again."""
+    for pause in (3, 6, None):
+        pull = gh(f'repos/{REPO}/pulls/{n}')
+        if pull['mergeable_state'] != 'unknown' or pause is None:
+            return pull
+        time.sleep(pause)
+
+
+def main(mode):
     now = datetime.now(timezone.utc)
     numbers = [i['number'] for i in gh(f'repos/{REPO}/issues?labels=ship-next&state=open&per_page=100') if 'pull_request' in i]
-    entries, titles, reachable = [], {}, True
+    entries, pulls, reachable = [], {}, True
     for n in sorted(numbers):
-        pull = gh(f'repos/{REPO}/pulls/{n}')
+        pull = read_pull(n)
         try:
             why = blocker(pull, ticket_goal)
         except (OSError, KeyError, ValueError) as error:
             why, reachable = f'board unreachable ({type(error).__name__})', False
         entries.append((n, why, labelled_hours(n, now)))
-        titles[n] = pull['title']
+        pulls[n] = pull
         print(f"#{n} {'counts' if why is None else why}: {pull['title'][:70]}")
-    counted, dead, due = judge(entries)
-    print(f"\n{len(counted)} of {THRESHOLD}. " + ('DUE: the six faces read the batch, then the ship ticket goes to him.' if due else 'Not due: nothing ships.'))
-    if not reachable:
-        print('::warning::The board could not be read, so nothing was written. '
-              'Challenged means Vercel blocked the call; HTTPError usually means COUNCIL_MENU_TOKEN is missing.')
-        return
-    if not apply:
-        return
-    for n, why in dead:
-        ticket(f'Fix or close #{n} so it can ship', f'#{n} ({titles[n]}) has not counted in the ship queue for {MAX_WAIT_HOURS} hours: {why}. '
-               'Fix it and label it ship-next again, or close it with the reason.', f'#{n} counts in scripts/ship-queue.py, or is closed.')
-        subprocess.run(['gh', 'api', '-X', 'DELETE', f'repos/{REPO}/issues/{n}/labels/ship-next'], check=True, stdout=subprocess.DEVNULL)
-        print(f'#{n} label removed, fix ticket posted')
-    if due:
-        batch = ' '.join(f'#{n}' for n in counted)
-        ticket(f'Read the ship batch: {batch}', 'Convene the six faces on these pull requests for alignment (board row ship-align-1, answer B), '
-               'then raise the ship ticket for Wendell. Do not merge.', 'A ship question for this batch is on the board and drawn in chat.')
+    counted, dead, _ = judge(entries)
+    state = verdict(entries, reachable)
+    if state == 'unknown':
+        print('\nUNKNOWN: the queue could not be counted, so nothing was written.')
+        print('::error::The ship queue count is unknown. Challenged means Vercel blocked the call; HTTPError usually means '
+              'COUNCIL_MENU_TOKEN is missing; "not mergeable (unknown)" means GitHub is still working it out.')
+        return 1
+    print(f"\n{len(counted)} of {THRESHOLD}. " + ('FULL: the six faces read this batch.' if state == 'full' else 'Under: nothing ships. Stop here.'))
+    if state == 'full':
+        print('batch: ' + json.dumps([f"{n}@{pulls[n]['head']['sha']}" for n in counted]))
+        print(hand_over(counted) if mode else 'Run it with --join to file the batch ticket and see who reads it.')
+    if mode == '--apply':
+        for n, why in dead:
+            ticket(f'Fix or close #{n} so it can ship', f"#{n} ({pulls[n]['title']}) has not counted in the ship queue for {MAX_WAIT_HOURS} hours: {why}. "
+                   'Fix it and label it ship-next again, or close it with the reason.', f'#{n} counts in scripts/ship-queue.py, or is closed.', RULING)
+            subprocess.run(['gh', 'api', '-X', 'DELETE', f'repos/{REPO}/issues/{n}/labels/ship-next'], check=True, stdout=subprocess.DEVNULL)
+            print(f'#{n} label removed, fix ticket posted')
+    return 0
 
 
 if __name__ == '__main__':
-    main('--apply' in sys.argv[1:])
+    args = sys.argv[1:]
+    if args not in ([], ['--join'], ['--apply']):
+        sys.exit('usage: python3 scripts/ship-queue.py [--join | --apply]')
+    sys.exit(main(args[0] if args else ''))
