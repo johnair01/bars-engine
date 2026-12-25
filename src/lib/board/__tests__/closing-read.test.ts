@@ -21,6 +21,8 @@ describe('closing read', () => {
     expect(readAnswers(row, { choice: 'A' })).toEqual([{ landed: true, feeling: 'Triumph', strength: 4 }])
     expect(readAnswers(row, { choice: 'A', steer: 'more like Poignance 2' })).toEqual([{ landed: true, feeling: 'Poignance', strength: 2 }])
     expect(readAnswers(row, { steer: 'not sure' })).toEqual([])
+    expect(readAnswers(row, { steer: 'Charge card +3 triumph' })).toEqual([{ landed: true, feeling: 'Triumph', strength: 3 }])
+    expect(readAnswers(row, { steer: 'Triumph 4, 2 frustration' }).map((r) => [r.feeling, r.strength])).toEqual([['Triumph', 4], ['Frustration', 2]])
     expect(readAnswers(row, { steer: 'Triumph 4, Frustration 2' }).map((r) => r.feeling)).toEqual(['Triumph', 'Frustration'])
   })
 })

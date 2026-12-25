@@ -62,9 +62,12 @@ export function readAnswers(row: unknown, answer: { choice?: unknown; steer?: un
   const whole = typeof answer.steer === 'string' ? answer.steer : ''
   const note = answer.cardMove === 'charge' ? whole.split('In his own words:')[0] : whole
   const found: Read[] = []
-  for (const m of note.matchAll(/\b([A-Za-z]+)\s*\+?\s*([0-5])\b/g)) {
-    const f = feelingOf(m[1])
-    if (f && !found.some(r => r.feeling === f.name)) found.push({ landed: Number(m[2]) > 0, feeling: f.name, strength: Number(m[2]) })
+  // He writes it either way round: "Triumph 3" or "+3 triumph".
+  const pairs = [...note.matchAll(/\b([A-Za-z]+)\s*\+?\s*([0-5])\b/g)].map(m => [m[1], m[2], m.index] as const)
+    .concat([...note.matchAll(/(?<![\w.])\+?([0-5])\s+([A-Za-z]+)\b/g)].map(m => [m[2], m[1], m.index] as const))
+  for (const [word, n] of pairs.sort((a, b) => a[2] - b[2])) {
+    const f = feelingOf(word)
+    if (f && !found.some(r => r.feeling === f.name)) found.push({ landed: Number(n) > 0, feeling: f.name, strength: Number(n) })
   }
   if (found.length) return found
   if (answer.cardMove === 'charge') return [{ landed: false, feeling: null, strength: 0 }]
