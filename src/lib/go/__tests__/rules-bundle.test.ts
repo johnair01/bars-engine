@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
-// @ts-expect-error a plain build script
 import { bundle, OUT } from '../../../../scripts/build-go-rules.mjs'
 import { play, newGame } from '../game'
 
