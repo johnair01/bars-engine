@@ -31,7 +31,9 @@
     },
     {
       "key": "door-elder-man",
-      "label": "Door body: older man, grey beard, indigo tunic (Tripo text-to-model, rigged)",
+      "label": "Yun: older man, grey beard, indigo tunic (Tripo text-to-model, rigged)",
+      "person": "Yun",
+      "note": "Yun's alone (Wendell, 2026-12-25); never offered to a player",
       "file": "door-elder-man.glb",
       "sha256": "a1f633b887ab91ff28313c84b2a86f2016bfa8f108f0bd311943905f7ee4745b",
       "adapter": "ual-tripo",
