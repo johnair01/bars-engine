@@ -12,6 +12,7 @@ A design contract is a strict, frozen, versioned Pydantic document of typed rule
 - **Finding** mirrors `Missing` in `src/lib/work/inheritance-gate.ts` (`requirement, tier, reason, fix`) and adds the tier `conformance`.
 
 JSON Schema is committed in `backend/app/contracts/schema/`. Regenerate with `python -m app.contracts.schema` from `backend/`; `--check` fails on drift (a test runs it).
+One schema lives elsewhere: `card_moves.py`, the typed choices behind every button on a board card, goes to `schemas/moves/card-play.schema.json` beside the other move shapes. The card draws its questions from that file and the server checks each save with it (`src/lib/board/look-app/card-play.ts`), so a choice is added in the Python table and nowhere else.
 
 Pilots in `app/contracts/pilots/`: `mountain-passage-homestead-001` (environment; numbers from the live `homestead.js`, sha in its `SourceRef`) and `head-contract-001` (character; numbers from `council/tools/head_contract/CONTRACT.md`).
 

@@ -1,0 +1,181 @@
+{
+  "$defs": {
+    "Pass": {
+      "additionalProperties": false,
+      "properties": {
+        "color": {
+          "enum": [
+            "black",
+            "white"
+          ],
+          "title": "Color",
+          "type": "string"
+        },
+        "move": {
+          "const": "pass",
+          "title": "Move",
+          "type": "string"
+        },
+        "turn": {
+          "minimum": 1,
+          "title": "Turn",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "color",
+        "turn",
+        "move"
+      ],
+      "title": "Pass",
+      "type": "object"
+    },
+    "Place": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "pattern": "^[A-HJ][1-9]$",
+          "title": "At",
+          "type": "string"
+        },
+        "color": {
+          "enum": [
+            "black",
+            "white"
+          ],
+          "title": "Color",
+          "type": "string"
+        },
+        "move": {
+          "const": "place",
+          "title": "Move",
+          "type": "string"
+        },
+        "turn": {
+          "minimum": 1,
+          "title": "Turn",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "color",
+        "turn",
+        "move",
+        "at"
+      ],
+      "title": "Place",
+      "type": "object"
+    },
+    "Score": {
+      "additionalProperties": false,
+      "description": "Area scoring: stones on the board plus the empty points only one color reaches. White's includes komi.",
+      "properties": {
+        "black": {
+          "minimum": 0,
+          "title": "Black",
+          "type": "number"
+        },
+        "white": {
+          "minimum": 0,
+          "title": "White",
+          "type": "number"
+        }
+      },
+      "required": [
+        "black",
+        "white"
+      ],
+      "title": "Score",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "A finished game. `turns` replays to the same score, so an award that cites it can be checked.",
+  "properties": {
+    "black": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Black",
+      "type": "string"
+    },
+    "game": {
+      "pattern": "^go-[a-z0-9][a-z0-9-]{0,59}$",
+      "title": "Game",
+      "type": "string"
+    },
+    "komi": {
+      "exclusiveMinimum": 0,
+      "maximum": 20.5,
+      "title": "Komi",
+      "type": "number"
+    },
+    "margin": {
+      "exclusiveMinimum": 0,
+      "title": "Margin",
+      "type": "number"
+    },
+    "moves": {
+      "minimum": 2,
+      "title": "Moves",
+      "type": "integer"
+    },
+    "score": {
+      "$ref": "#/$defs/Score"
+    },
+    "size": {
+      "const": 9,
+      "title": "Size",
+      "type": "integer"
+    },
+    "turns": {
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "pass": "#/$defs/Pass",
+            "place": "#/$defs/Place"
+          },
+          "propertyName": "move"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/Place"
+          },
+          {
+            "$ref": "#/$defs/Pass"
+          }
+        ]
+      },
+      "minItems": 2,
+      "title": "Turns",
+      "type": "array"
+    },
+    "white": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "White",
+      "type": "string"
+    },
+    "winner": {
+      "enum": [
+        "black",
+        "white"
+      ],
+      "title": "Winner",
+      "type": "string"
+    }
+  },
+  "required": [
+    "game",
+    "size",
+    "komi",
+    "black",
+    "white",
+    "winner",
+    "score",
+    "margin",
+    "moves",
+    "turns"
+  ],
+  "title": "GoResult",
+  "type": "object"
+}

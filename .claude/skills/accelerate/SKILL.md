@@ -19,6 +19,12 @@ store records; before running, search the store for a record that supersedes one
 5. **Show Up.** Log success, partial or failure. Claim no speedup without a matched baseline. Record the next
    move, or why there is none.
 
+**When a run finds no speedup.** Before reporting it, hold a six-face pass (`.claude/skills/six-faces/`) on how to
+speed up by working in parallel or by putting more agents on the work, and report the pass with the run. Wendell,
+2026-12-24: "If it finds you can't speed up then it needs to do a 6 game master analysis for how to speed up by
+working in parallel or leveraging more agents on the work". First pass held under this rule:
+council store record `one-hand-hold-parallel-six-face-pass-002`.
+
 Log each move with `create_custom_bar` and `log_move` (`docs/move-protocol.md`). Do not repeat an unchanged
 blocker, dispatch, mint or spend on the strength of this skill.
 
