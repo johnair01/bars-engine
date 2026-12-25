@@ -134,3 +134,7 @@ about 3 m/s at the points timed (it jumped at up to 18 in an earlier pass).
 
 Photos looked at, linked and not copied: [a beckoning hand](https://commons.wikimedia.org/wiki/File:Beckoning_hand_(6884592914).jpg) (fingers together, lightly curled) and
 [an arm held palm up](https://www.pakutaso.com/en/20250807232post-33511.html) (elbow just off the ribs, forearm out and up). No film of a real beckon was studied, so the timing is judged by eye.
+
+### The wave, corrected
+
+Wendell, 2026-12-25: "The joiners hand looks weird here". The hand was turned in the room's directions while the forearm swung, so the wrist folded to 51 degrees on the way. Now the forearm leads: the hand's lean and roll are blended on the arm itself. Going up and coming down the wrist bends 23 degrees at most; the call itself still curls to 31.
