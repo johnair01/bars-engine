@@ -291,6 +291,7 @@ export default defineConfig({
       'src/app/api/board/receipts/__tests__/route.test.ts',
       'src/lib/board/__tests__/council-page.test.ts',
       'src/lib/board/__tests__/session-write-rows.test.ts',
+      'src/lib/board/__tests__/settled-row.test.ts',
       'src/app/api/board/pull/__tests__/route.test.ts',
       'src/app/api/board/import/__tests__/route.test.ts',
       'src/app/api/board/session-writes/__tests__/route.test.ts',
