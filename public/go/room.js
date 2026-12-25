@@ -26,7 +26,7 @@ function mats() { // woven floor mats with dark edges, drawn once
 export function makeRoom(scene, set) {
   const row = new THREE.Group(); scene.add(mats(), row);
   { const w = new THREE.Mesh(new THREE.PlaneGeometry(35, 6), new THREE.MeshStandardMaterial({ color: 0xcdb692, roughness: 1 })); w.position.set(0, FLOOR + 2.8, 3.4); w.rotation.y = Math.PI; scene.add(w); const r = new THREE.Mesh(new THREE.BoxGeometry(35, 0.1, 0.05), wood(0x5d4130)); r.position.set(0, FLOOR + 0.05, 3.36); scene.add(r); }
-  const seats = CAST.map((who, i) => { const g = new THREE.Group(), own = new THREE.Group(), b = set['board-9x9'].clone(true); b.position.copy(PLACE.board); own.add(b, bowlOf(set, 'black', BOWL_AT), bowlOf(set, 'white', WHITE_BOWL)); g.add(table(), own); g.position.x = -i * APART; row.add(g); return { who, g, own, body: null, x: -i * APART, call: 0 }; }); // screen right is -x
+  const seats = CAST.map((who, i) => { const g = new THREE.Group(), own = new THREE.Group(), laid = new THREE.Group(), b = set['board-9x9'].clone(true); b.position.copy(PLACE.board); own.add(b, laid, bowlOf(set, 'black', BOWL_AT), bowlOf(set, 'white', WHITE_BOWL)); g.add(table(), own); g.position.x = -i * APART; row.add(g); return { who, g, own, laid, body: null, x: -i * APART, call: 0 }; }); // screen right is -x
   async function fill(i) { // one body, with its hands and their motions
     const s = seats[i]; if (s.wait) return s.wait; return (s.wait = (async () => {
       const [{ loadPerson }, { swapHands }, HC] = await Promise.all([import('/live/sect-courts/foundry/people/people.js'), import('/live/sect-courts/foundry/people/handswap.js'), import('/handcraft/handcraft.js')]);
@@ -34,6 +34,6 @@ export function makeRoom(scene, set) {
       o.group.position.set(0, FLOOR, SEAT_Z); o.group.rotation.y = Math.PI; o.pose(0, {}); s.g.add(o.group); return (s.body = o); })());
   }
   // the chosen table stands at the origin, where the game is, or back in the row
-  const sitAt = i => { row.position.x = i == null ? 0 : -seats[i].x; seats.forEach((s, k) => { s.own.visible = k !== i; }); };
+  const sitAt = i => { row.position.x = i == null ? 0 : -seats[i].x; seats.forEach((s, k) => { s.own.visible = k !== i; s.g.visible = i == null || k === i; }); };
   return { seats, fill, sitAt };
 }

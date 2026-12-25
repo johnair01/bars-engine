@@ -18,7 +18,7 @@ const WHY = { occupied: at => `${at} has a stone on it already.`, suicide: at =>
 // ---- the room ------------------------------------------------------------------------------------------------------------------------
 const canvas = $('table'), R = new THREE.WebGLRenderer({ canvas, antialias: true }); R.setPixelRatio(Math.min(2, devicePixelRatio)); R.toneMapping = THREE.ACESFilmicToneMapping; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0xd9c4a6); scene.add(new THREE.HemisphereLight(0xf6f1ea, 0xa89a86, 2.1));
-const sun = new THREE.DirectionalLight(0xfff0d8, 2.2); sun.position.set(-0.9, 2.4, 2); sun.target.position.set(0, 0.7, 0); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -1.5, right: 1.5, top: 1.5, bottom: -1.5, near: 0.5, far: 6 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.004; scene.add(sun, sun.target);
+const sun = new THREE.DirectionalLight(0xfff0d8, 2.2); sun.position.set(-1.1, 2.4, -0.7); sun.target.position.set(0, 0.7, 0); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -1.5, right: 1.5, top: 1.5, bottom: -1.5, near: 0.5, far: 6 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.004; scene.add(sun, sun.target);
 const set = await loadSet(), top = PLACE.board.y, stones = new Map(), layer = new THREE.Group(); scene.add(layer);
 const room = makeRoom(scene, set), live3 = new THREE.Group(); scene.add(live3); // the board and bowls the game is played with
 { const b = set['board-9x9'].clone(true); b.position.copy(PLACE.board); live3.add(b, bowlOf(set, 'black', BOWL_AT), bowlOf(set, 'white', WHITE_BOWL)); }
@@ -49,9 +49,9 @@ const mine = () => !busy && !isOver(game) && toPlay(game) === ME;
 function say() {
   if (sat == null) return choose();
   const t = game.turns.at(-1), over = isOver(game), n = game.turns.length + 1;
-  if (over) { const s = score(game), b = s.black > s.white; $('status').textContent = `${b ? 'You win' : `${They()} wins`} by ${Math.abs(s.black - s.white)}.`; $('aim').textContent = `You ${s.black}, ${They()} ${s.white}. Going second is worth 6.5 of those points.`; }
+  if (over) { const s = score(game), b = s.black > s.white; $('status').textContent = `${b ? 'You win' : `${They()} wins`} by ${Math.abs(s.black - s.white)}.`; $('aim').textContent = `You ${s.black}, ${them()} ${s.white}. White's score includes 6.5 points for going second.`; }
   else if (busy && toPlay(game) === ME && t) { $('status').textContent = `${They()} ${t.move === 'pass' ? 'passes' : 'is placing a stone'}`; $('aim').textContent = ''; }
-  else { $('status').textContent = toPlay(game) === ME ? n === 1 ? 'You play black' : `Your turn, move ${n}` : `${They()} is thinking`; $('aim').textContent = aim ? aim.why ? aim.why : `${aim.at} is open.` : t ? (t.move === 'pass' ? (t.color === ME ? 'You passed.' : `${They()} passed. Pass too and the game ends.`) : `${t.color === ME ? 'You' : They()} played ${t.at}.`) + (toPlay(game) === ME && close < 0.5 ? ' Tap the board to look closer.' : '') : close < 0.5 ? 'Tap the board to look closer.' : 'Touch a point to aim, then place your stone.'; }
+  else { $('status').textContent = toPlay(game) === ME ? n === 1 ? 'You play black and go first' : `Your turn, move ${n}` : `${They()} is thinking`; $('aim').textContent = aim ? aim.why ? aim.why : `${aim.at} is open.` : t ? (t.move === 'pass' ? (t.color === ME ? 'You passed.' : `${They()} passed. Pass too and the game ends.`) : `${t.color === ME ? 'You' : They()} played ${t.at}.`) + (toPlay(game) === ME && close < 0.5 ? ' Tap the board to look closer.' : '') : close < 0.5 ? 'Tap the board to look closer.' : 'Tap where two lines cross to aim.'; }
   $('place').textContent = aim && !aim.why ? `Place at ${aim.at}` : 'Place stone'; $('place').disabled = !mine() || !aim || !!aim.why; $('pass').disabled = !mine(); $('again').disabled = !game.turns.length;
   $('view').textContent = goal ? 'Sit back' : 'Look closer';
 }
@@ -91,7 +91,7 @@ function ask(title, text, yes, no) { $('ask-title').textContent = title; $('ask-
 // ---- the hands: drawn while they work, and resting on the table when seen from the seat --------------------------------------------------
 let current = null;
 function rest() { if (current) { current.go.pose(0); current.go.stone.visible = false; } showHands(); }
-function showHands() { if (!current) return; const on = sat != null && (busy && live.size > 0 && !moving || close < 0.5); current.person.holder.visible = on; current.go.group.visible = on; }
+function showHands() { if (!current) return; const on = sat != null && sitting === 1 && (busy && live.size > 0 && !moving || close < 0.5); current.person.holder.visible = on; current.go.group.visible = on; }
 async function hands() {
   const [{ loadPerson }, { swapHands }, HC] = await Promise.all([import('/live/sect-courts/foundry/people/people.js'), import('/live/sect-courts/foundry/people/handswap.js'), import('/handcraft/handcraft.js')]);
   const p = await loadPerson('sect-woman-b', { height: HEIGHT }); await swapHands(p); const bank = await HC.loadBank(p.key); scene.add(p.holder); p.holder.updateMatrixWorld(true);
@@ -128,7 +128,7 @@ function go(to) { if (goal === to) return; goal = to; if (!to) aimTo(null); if (
 const picks = CAST.map((c, i) => { const b = document.createElement('button'); b.className = 'ub-button'; b.textContent = c.name.replace('the ', ''); b.onclick = () => turnTo(i); $('names').append(b); return b; });
 function choose() { const k = kept(), on = k && !isOver(k.game); $('who').textContent = 'Choose your opponent'; $('call').textContent = !room.seats[face].body ? `${They()} is on the way.` : on ? `Your game with ${them()} is at move ${k.game.turns.length + 1}.` : `${They()} is calling you over.`; $('sit').textContent = on ? 'Continue your game' : `Play ${them()}`; picks.forEach((b, i) => b.setAttribute('aria-pressed', i === face)); }
 function turnTo(i) { if (sat != null || i < 0 || i >= CAST.length) return; face = i; room.fill(i).then(say).catch(() => {}); if (still.matches) slide = room.seats[i].x; say(); look(); }
-function show() { $('choose').hidden = sat != null; $('bar').hidden = sat == null; live3.visible = layer.visible = sat != null; last.visible = false; room.sitAt(sat); fit(); showHands(); }
+function show() { $('choose').hidden = sat != null; $('bar').hidden = sat == null; live3.visible = layer.visible = sat != null; last.visible = false; room.sitAt(sat); if (sat == null) room.seats.forEach((s, i) => { const k = kept(i); s.laid.clear(); if (k && !isOver(k.game)) for (const [n, c] of onBoard(k.game)) { const o = set['stone-' + c].clone(true); o.position.copy(pointAt(n)); s.laid.add(o); } }); fit(); showHands(); }
 function sitDown() { if (sat != null) return; sat = face; slide = 0; try { localStorage.setItem(LAST, CAST[face].key); } catch { /* not kept */ } show(); if (still.matches) sitting = 1; const k = kept(); k && !isOver(k.game) ? start(k.game, k.seed) : fresh(); $('view').focus({ preventScroll: true }); }
 function standUp() { thinking++; live.clear(); moving = null; aim = null; aimAt.visible = false; carried.visible = false; busy = true; goal = 0; if (still.matches) close = sitting = 0; sat = null; slide = room.seats[face].x; show(); say(); look(); $('sit').focus({ preventScroll: true }); }
 
@@ -153,17 +153,17 @@ $('again').onclick = async () => { if (isOver(game) || await ask('Start a new ga
 $('sit').onclick = sitDown; $('leave').onclick = standUp;
 addEventListener('resize', fit); { const o = new ResizeObserver(fit); o.observe($('bar')); o.observe($('choose')); }
 
-// the people: the one you face calls you over, twice, then waits; once you sit they watch the board, or you
+// the people: the one you face calls you over, then waits (leaning in to play, they look a little up, so the face is seen); once you sit they watch the board, or you
 function people(t, dt) {
-  room.seats.forEach((s, i) => { if (!s.body || close === 1 && !moving || sat != null && i !== sat) return; const calling = sat == null && i === face && !still.matches && (s.since = s.since ?? t, (t - s.since) % 5.2 < 2.9); if (sat != null || i !== face) s.since = null; s.call = Math.max(0, Math.min(1, s.call + (calling ? dt : -dt) / 0.6));
-    const mv = i === sat ? moving : null, look = sat == null || !(moving || toPlay(game) !== ME) ? cam.getWorldPosition(V()) : pointAt(moving ? 'E5' : 'E5'); s.eyes = (s.eyes || look.clone()).lerp(look, 1 - Math.exp(-dt * 5)); const r = s.body.pose(t + i * 1.3, { beckon: still.matches && sat == null && i === face ? 1 : s.call, look: s.eyes, move: mv }); if (i === sat) { carried.visible = !!r.stone; if (r.stone) carried.position.copy(r.stone); } });
+  room.seats.forEach((s, i) => { if (!s.body || close === 1 && !moving || sat != null && i !== sat) return; const calling = sat == null && i === face && !still.matches && (s.since = s.since ?? t, (t - s.since) % 4.6 < 3.2); if (sat != null || i !== face) s.since = null; s.call = Math.max(0, Math.min(1, s.call + (calling ? dt : -dt) / 0.6));
+    const mv = i === sat ? moving : null, look = sat == null || !(moving || toPlay(game) !== ME) ? cam.getWorldPosition(V()) : pointAt('E5').add(V(0, moving ? 0.3 : 0, moving ? -0.1 : 0)); s.eyes = (s.eyes || look.clone()).lerp(look, 1 - Math.exp(-dt * 5)); const r = s.body.pose(t + i * 1.3, { beckon: still.matches && sat == null && i === face ? 1 : s.call, look: s.eyes, move: mv }); if (i === sat) { carried.visible = !!r.stone; if (r.stone) carried.position.copy(r.stone); } });
 }
 
 // ---- each frame ------------------------------------------------------------------------------------------------------------------------------
 let then = performance.now();
 function frame(now) {
   const dt = Math.min(0.1, (now - then) / 1000); then = now; if (close !== goal) { close = goal > close ? Math.min(1, close + dt / 0.7) : Math.max(0, close - dt / 0.7); look(); showHands(); if (close === goal) say(); }
-  const s1 = sat == null ? 0 : 1, sx = sat == null ? room.seats[face].x : 0; if (sitting !== s1 && close === 0) { sitting = s1 > sitting ? Math.min(1, sitting + dt / 1.1) : Math.max(0, sitting - dt / 0.8); look(); } if (Math.abs(slide - sx) > 1e-4) { slide += (sx - slide) * (1 - Math.exp(-dt * 7)); look(); }
+  const s1 = sat == null ? 0 : 1, sx = sat == null ? room.seats[face].x : 0; if (sitting !== s1 && close === 0) { sitting = s1 > sitting ? Math.min(1, sitting + dt / 1.1) : Math.max(0, sitting - dt / 0.8); look(); if (sitting === 1) showHands(); } if (Math.abs(slide - sx) > 1e-4) { slide += (sx - slide) * (1 - Math.exp(-dt * 7)); look(); }
   for (const f of [...live]) f(now);
   people(now / 1000, dt);
   for (const e of edges) e.el.className = aim && aim.at.includes(e.t) ? 'on' : ''; const tag = $('tag'); tag.hidden = !aim || close < 0.98; if (!tag.hidden) { const s = px(pointAt(aim.at)); tag.textContent = aim.at; tag.className = aim.why ? 'no' : ''; const w = tag.offsetWidth, y = s.y - 78 < 4 ? s.y + 44 : s.y - 78; tag.style.transform = `translate(${Math.max(4, Math.min(innerWidth - w - 4, s.x - w / 2))}px,${y}px)`; }
