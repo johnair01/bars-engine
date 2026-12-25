@@ -72,9 +72,9 @@ export const LOOK_TOOLS = [
   {
     name: 'show_look',
     title: 'Show him a look',
-    description: 'Draw one look from the Council Board beside the chat as its card, with the buttons for its kind. '
-      + 'His press saves his answer. If he rules in chat instead and tells you to save it, call answer_look with his exact '
-      + 'words. With no id it draws the newest open look. A client that draws no apps gets the look as text.',
+    description: 'Draw one look from the Council Board as its card in the chat, with the buttons for its kind. His press '
+      + 'saves his answer. If he rules in chat and asks you to save it, call answer_look with his exact words. '
+      + 'With no id it draws the newest open look. Without apps it answers text.',
     inputSchema: { type: 'object', properties: { id: LOOK_ID } },
     annotations: { readOnlyHint: true },
     _meta: { ui: { resourceUri: LOOK_CARD_URI }, 'ui/resourceUri': LOOK_CARD_URI },
@@ -91,9 +91,9 @@ export const LOOK_TOOLS = [
   {
     name: 'deal_deck',
     title: 'Deal him the deck',
-    description: 'Deal the open decisions from the Council Board beside the chat as a hand of cards (up to 5, most '
-      + 'stakes first): each names the basic move it is worked in and opens to the buttons for its kind. His press saves '
-      + 'his answer; never answer from your own judgment. A client that draws no apps gets the cards and links as text.',
+    description: 'Deal the open decisions as a hand of cards in the chat (up to 5, most stakes first): each names its '
+      + 'basic move and opens to the buttons for its kind. His press saves his answer; never answer from your own '
+      + 'judgment. Without apps it answers the cards and links as text.',
     inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: DECK_MAX } } },
     annotations: { readOnlyHint: true },
     _meta: { ui: { resourceUri: LOOK_CARD_URI }, 'ui/resourceUri': LOOK_CARD_URI },
@@ -143,7 +143,7 @@ export const LOOK_TOOLS = [
     name: 'ask_look',
     title: 'Ask him a look in chat',
     description: 'Ask Wendell for his answer to one look through a form in the chat (elicitation), for a client that '
-      + 'takes it. His form answer is saved as his. Where apps draw, show_look is better: it shows the picture. '
+      + 'takes it. His form answer is saved as his. Where apps draw, use show_look. '
       + 'With no id it asks the newest open look.',
     inputSchema: { type: 'object', properties: { id: LOOK_ID } },
   },
