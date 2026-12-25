@@ -106,6 +106,7 @@ echo; echo "── copy-scan --lexicon ──"
 python3 scripts/copy-scan.py --lexicon || { echo "FAILED: say what the word names on that screen first, or use a plain word (python3 scripts/voice-packet.py <screen>)"; failed+=("copy-scan-lexicon"); }
 python3 -m unittest tests/test_voice_gate.py tests/test_copy_scan_live.py || failed+=("voice-gate-tests")
 python3 -m unittest scripts/board/test_board_oauth.py || failed+=("board-oauth-tests")
+python3 -m unittest tests/test_open_items.py || failed+=("open-items-tests")
 # The UI Bible check (scripts/ui-bible.mjs): a new interface file that cites no rule fails (Wendell, 2026-12-25: "Every
 # game interface fails if it doesn't cite the UI bible in its components").
 echo; echo "── ui-bible ──"
