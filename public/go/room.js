@@ -19,13 +19,13 @@ export function table() {
   for (const x of [-0.32, 0.32]) for (const z of [-0.075, 0.18]) add(0.032, PLACE.top - T - FLOOR, 0.032, x, (PLACE.top - T + FLOOR) / 2, z, dark); return g;
 }
 export function bowlOf(set, color, at) { const g = new THREE.Group(), b = set.bowl.clone(true); b.position.copy(at); g.add(b); for (const o of heap(0, 0.01)) { const s = set['stone-' + color].clone(true); s.position.copy(o.p).add(at); s.quaternion.copy(o.q); g.add(s); } return g; }
-function mats() { // woven floor mats with dark edges, drawn once
+function mats(w = 35, d = 14, z = 2) { // woven floor mats with dark edges, drawn once
   const c = document.createElement('canvas'); c.width = 512; c.height = 256; const x = c.getContext('2d'); x.fillStyle = '#b39a68'; x.fillRect(0, 0, 512, 256); for (let i = 0; i < 256; i += 3) { x.fillStyle = i % 2 ? 'rgba(70,52,24,.10)' : 'rgba(255,240,200,.07)'; x.fillRect(0, i, 512, 1.5); } x.fillStyle = '#3d2f2b'; x.fillRect(0, 0, 512, 9); x.fillRect(0, 247, 512, 9);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(20, 16); t.anisotropy = 8; const m = new THREE.Mesh(new THREE.PlaneGeometry(35, 14), new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 })); m.rotation.x = -Math.PI / 2; m.position.set(0, FLOOR, 2); m.receiveShadow = true; return m;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(w / 1.75, d / 0.875); t.anisotropy = 8; const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 })); m.rotation.x = -Math.PI / 2; m.position.set(0, FLOOR, z); m.receiveShadow = true; return m;
 }
 export function makeRoom(scene, set) {
-  const row = new THREE.Group(); scene.add(mats(), row);
-  { const w = new THREE.Mesh(new THREE.PlaneGeometry(35, 6), new THREE.MeshStandardMaterial({ color: 0xcdb692, roughness: 1 })); w.position.set(0, FLOOR + 2.8, 3.4); w.rotation.y = Math.PI; scene.add(w); const r = new THREE.Mesh(new THREE.BoxGeometry(35, 0.1, 0.05), wood(0x5d4130)); r.position.set(0, FLOOR + 0.05, 3.36); scene.add(r); }
+  const row = new THREE.Group(), plain = new THREE.Group(); plain.add(mats()); scene.add(plain, row);
+  { const w = new THREE.Mesh(new THREE.PlaneGeometry(35, 6), new THREE.MeshStandardMaterial({ color: 0xcdb692, roughness: 1 })); w.position.set(0, FLOOR + 2.8, 3.4); w.rotation.y = Math.PI; plain.add(w); const r = new THREE.Mesh(new THREE.BoxGeometry(35, 0.1, 0.05), wood(0x5d4130)); r.position.set(0, FLOOR + 0.05, 3.36); plain.add(r); }
   const seats = CAST.map((who, i) => { const g = new THREE.Group(), own = new THREE.Group(), laid = new THREE.Group(), b = set['board-9x9'].clone(true); b.position.copy(PLACE.board); own.add(b, laid, bowlOf(set, 'black', BOWL_AT), bowlOf(set, 'white', WHITE_BOWL)); g.add(table(), own); g.position.x = -i * APART; row.add(g); return { who, g, own, laid, body: null, x: -i * APART, call: 0 }; }); // screen right is -x
   async function fill(i) { // one body, with its hands and their motions
     const s = seats[i]; if (s.wait) return s.wait; return (s.wait = (async () => {
@@ -35,5 +35,7 @@ export function makeRoom(scene, set) {
   }
   // the chosen table stands at the origin, where the game is, or back in the row
   const sitAt = i => { row.position.x = i == null ? 0 : -seats[i].x; seats.forEach((s, k) => { s.own.visible = k !== i; s.g.visible = i == null || k === i; }); };
-  return { seats, fill, sitAt };
+  // the place around the row: it moves with the row, so the one you sit down with stays where they were
+  function stand(place) { const m = mats(APART * CAST.length + 0.6, 2.625, 0.35); m.position.x = place.group.position.x = -APART * (CAST.length - 1) / 2; place.group.position.y = FLOOR - 0.035; row.add(m, place.group); plain.visible = false; scene.background = new THREE.Color(place.sky); scene.fog = new THREE.Fog(place.sky, ...place.fog); }
+  return { seats, fill, sitAt, stand };
 }

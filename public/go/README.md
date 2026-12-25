@@ -134,3 +134,15 @@ about 3 m/s at the points timed (it jumped at up to 18 in an earlier pass).
 
 Photos looked at, linked and not copied: [a beckoning hand](https://commons.wikimedia.org/wiki/File:Beckoning_hand_(6884592914).jpg) (fingers together, lightly curled) and
 [an arm held palm up](https://www.pakutaso.com/en/20250807232post-33511.html) (elbow just off the ribs, forearm out and up). No film of a real beckon was studied, so the timing is judged by eye.
+
+## The place around the row (`places.js`)
+
+The row sits in the Commons square, looking north to the two arches with the World and Factory houses either side. The place is built from the live
+composition (`/live/commons-shared-foundation-001/composition.json`) through the Commons' own asset layer, at its pinned revisions. Nothing is copied, so
+the game's Commons changes when the Commons does. `PLACES` lists the places; `?place=<key>` picks one, and `commons` is the default. A village, homestead
+or sect is a new entry with its live folder, the point the middle table stands on, and which way to face.
+
+- The plain matted room shows first, and stays if the place cannot be read. The game never waits for the place.
+- Left out: what is inside the houses, what is always behind the player, and the residents (the Joiner lives there and may be your opponent).
+- Pieces that share a material are joined: 627 meshes became 32, 94 thousand triangles. Ground shadows are one drawn texture; the sun's own stay sharp for the table.
+- Download: the shared registry is 1.6 MB (212 KB zipped) and the pieces are 147 KB before zipping.

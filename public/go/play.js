@@ -8,6 +8,7 @@ import { newGame, play, replay, toPlay, isOver, score, chooseTurn } from './rule
 import { loadSet, pointAt, HEIGHT, PLACE } from './stone-hand.js';
 import { BOARD, STONE, nearestPoint } from './stone.js';
 import { firstHand, BEATS, BOWL_AT } from './first-hand.js';
+import { loadPlace } from './places.js';
 import { makeRoom, bowlOf, CAST, WHITE_BOWL, APART } from './room.js';
 import { CALL, MOVE } from './opponent.js';
 
@@ -105,7 +106,7 @@ async function hands() {
 }
 
 // ---- the two places to look from ---------------------------------------------------------------------------------------------------------
-const cam = new THREE.PerspectiveCamera(50, 1, 0.02, 30), spot = (at, to, f, half) => ({ p: at, q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(at, to, V(0, 1, 0))), f, own: f, half }), mixAt = (a, b, u) => ({ p: a.p.clone().lerp(b.p, u), q: a.q.clone().slerp(b.q, u), f: a.f + (b.f - a.f) * u });
+const cam = new THREE.PerspectiveCamera(50, 1, 0.02, 80), spot = (at, to, f, half) => ({ p: at, q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(at, to, V(0, 1, 0))), f, own: f, half }), mixAt = (a, b, u) => ({ p: a.p.clone().lerp(b.p, u), q: a.q.clone().slerp(b.q, u), f: a.f + (b.f - a.f) * u });
 // across the row; at the table, with the opponent's face and the board both in view; and over the board. half: metres kept each side at one metre away
 const stood = spot(V(0.62, 1.36, -1.45), V(0, 0.79, 0.4), 38, 0.3), seat = spot(V(-0.03, 1.29, -0.42), V(-0.03, 0.88, 0.3), 64, 0.5), over = { p: V(), q: new THREE.Quaternion(), f: 26 }; let close = 0, goal = 0, sitting = 0, slide = 0, free = { x: 0, y: 0, w: 1, h: 1 };
 { const m = new THREE.Matrix4(); over.q.setFromRotationMatrix(m.lookAt(V(0, 1, 0), V(), V(0, 0, 1))); }
@@ -176,3 +177,4 @@ window.GO = { get game() { return game; }, get aim() { return aim; }, get close(
 await room.fill(face).then(say).catch(e => console.warn('No opponent drawn:', e.message));
 for (const i of CAST.keys()) await room.fill(i).then(say).catch(() => {});
 hands().catch(e => console.warn('Playing without the hands:', e.message));
+loadPlace(new URLSearchParams(location.search).get('place') || 'commons').then(p => { room.stand(p); window.GO.place = p; }).catch(e => console.warn('Playing in the plain room:', e.message));
