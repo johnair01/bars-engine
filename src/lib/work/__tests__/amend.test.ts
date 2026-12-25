@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { amendTicket, validateAmendment } from '../amend'
+import { amendTicket, correctionsOf, validateAmendment } from '../amend'
 import { contractGaps, contractOf, laneTakes } from '../contract'
 
 vi.mock('@/lib/board/edges-write', () => ({ writeTicketEdges: vi.fn(async () => undefined) }))
@@ -78,10 +78,80 @@ describe('amendTicket', () => {
   })
 })
 
+describe('title and brief corrections', () => {
+  const authority = { ruling: 'The brief is wrong, it is the hands, fix it', source: 'chat 2026-12-25' }
+  const at = new Date('2026-12-25T00:00:00Z')
+  it('changes the brief with authority, reads it back, and keeps the whole old text and the authority in the entry', async () => {
+    const rows = [mk()]
+    const r = await amendTicket(fakeDb(rows), 't1', { brief: '  Refit the arm.  ' }, 'w', 'wrong limb', at, { authority })
+    if (!r.ok) throw new Error('refused')
+    expect(r).toMatchObject({ changed: true, fields: ['brief'] }); expect(r.ticket.brief).toBe('Refit the arm.')
+    expect(rows[0]).toMatchObject({ title: 'Foundry', brief: 'Refit the arm.', state: 'held' })
+    expect(rows[0].basis).toMatchObject({ ruling: ruling.ruling, answer: ruling.answer, source: ruling.source, rows: [] })
+    expect(r.amendments).toEqual([{ at: at.toISOString(), by: 'w', authority, reason: 'wrong limb', changed: { brief: { from: 'Do the thing.', to: 'Refit the arm.' } } }])
+  })
+  it.each([[undefined], [{}], [{ ruling: 'yes' }], [{ ruling: ' ', source: 'chat' }], ['he said so']])('refuses a brief change with authority %j: 403, nothing written', async a => {
+    const rows = [mk()]; const before = structuredClone(rows[0]); const db = fakeDb(rows)
+    const r = await amendTicket(db, 't1', { brief: 'Refit the arm.', done: 'vitest passes' }, 'w', '', at, { authority: a })
+    expect(r).toMatchObject({ ok: false, status: 403 }); expect(!r.ok && r.error).toContain('authority: { ruling, source }')
+    expect(rows[0]).toEqual(before)
+    expect((db as never as { workTicket: { updateMany: { mock: { calls: unknown[] } } } }).workTicket.updateMany.mock.calls).toHaveLength(0)
+  })
+  it('refuses a call naming ruling, with or without authority, and says what is never changed', async () => {
+    const rows = [mk()]; const before = structuredClone(rows[0])
+    const r = await amendTicket(fakeDb(rows), 't1', { ruling: 'No, drop it', brief: 'x' }, 'w', '', at, { authority })
+    expect(r).toMatchObject({ ok: false, status: 400 }); expect(!r.ok && r.error).toContain('His ruling and the rows are never changed here')
+    expect(rows[0]).toEqual(before)
+  })
+  it('changes the title with authority and leaves the brief alone', async () => {
+    const rows = [mk()]
+    const r = await amendTicket(fakeDb(rows), 't1', { title: 'Refit the arm around the fist' }, 'w', '', at, { authority })
+    if (!r.ok) throw new Error('refused')
+    expect(rows[0]).toMatchObject({ title: 'Refit the arm around the fist', brief: 'Do the thing.' })
+    expect(r.amendments[0].changed).toEqual({ title: { from: 'Foundry', to: 'Refit the arm around the fist' } })
+  })
+  it('writes nothing for an unchanged brief or title, with or without authority', async () => {
+    const rows = [mk()]; const before = structuredClone(rows[0]); const db = fakeDb(rows)
+    for (const o of [{}, { authority }]) {
+      const r = await amendTicket(db, 't1', { brief: 'Do the thing.', title: 'Foundry' }, 'w', '', at, o)
+      expect(r).toMatchObject({ ok: true, changed: false, fields: [] })
+    }
+    expect(rows[0]).toEqual(before)
+    expect((db as never as { workTicket: { updateMany: { mock: { calls: unknown[] } } } }).workTicket.updateMany.mock.calls).toHaveLength(0)
+  })
+  it('needs no authority for the contract, and stores none on that entry even when one is sent', async () => {
+    const rows = [mk()]
+    const r = await amendTicket(fakeDb(rows), 't1', full, 'w', '', at, { authority })
+    if (!r.ok) throw new Error('refused')
+    expect(r.amendments[0]).not.toHaveProperty('authority')
+  })
+  it('logs a contract field that moves because the new brief carries a different line for it', async () => {
+    const rows = [mk({ brief: 'Do it.\nrepo: a/b' })]
+    const r = await amendTicket(fakeDb(rows), 't1', { brief: 'Do it.\nrepo: c/d' }, 'w', '', at, { authority })
+    if (!r.ok) throw new Error('refused')
+    expect(r.contract.repo).toBe('c/d'); expect(r.amendments[0].changed.repo).toEqual({ from: 'a/b', to: 'c/d' })
+    expect((rows[0].basis as unknown as { contract: unknown }).contract).toEqual({})
+  })
+  it('refuses a claimed ticket before it looks at authority', async () => {
+    expect(await amendTicket(fakeDb([mk({ state: 'claimed' })]), 't1', { brief: 'x' }, 'w', '', at, { authority })).toMatchObject({ ok: false, status: 409 })
+  })
+  it('lists corrections newest first with the fields each changed, and none for a ticket never amended', async () => {
+    const rows = [mk()]; const db = fakeDb(rows)
+    expect(correctionsOf(rows[0].basis)).toEqual([])
+    await amendTicket(db, 't1', full, 'a', 'no contract', new Date('2026-12-10T00:00:00Z'))
+    await amendTicket(db, 't1', { brief: 'Refit the arm.' }, 'b', 'wrong limb', at, { authority })
+    expect(correctionsOf(rows[0].basis)).toEqual([
+      { at: at.toISOString(), by: 'b', reason: 'wrong limb', authority, fields: ['brief'] },
+      { at: '2026-12-10T00:00:00.000Z', by: 'a', reason: 'no contract', authority: null, fields: ['repo', 'files', 'done', 'goal'] },
+    ])
+  })
+})
+
 describe('validateAmendment', () => {
   it.each([
     [undefined], [{}], [[]], [{ repo: 'not a repo' }], [{ repo: 'a/b/c' }], [{ files: [] }], [{ files: ['/etc/passwd'] }],
-    [{ files: ['../x'] }], [{ files: [3] }], [{ done: '  ' }], [{ goal: '' }], [{ title: 'new' }], [{ ruling: 'edited' }], [{ basis: {} }],
+    [{ files: ['../x'] }], [{ files: [3] }], [{ done: '  ' }], [{ goal: '' }], [{ title: ' ' }], [{ title: 'two\nlines' }], [{ title: 'x'.repeat(201) }], [{ brief: '' }], [{ brief: 'x'.repeat(20001) }],
+    [{ ruling: 'edited' }], [{ answer: 'No' }], [{ source: 'elsewhere' }], [{ rows: [] }], [{ basis: {} }], [{ authority: { ruling: 'a', source: 'b' } }],
   ])('rejects %j', a => { expect(validateAmendment(a)).toMatchObject({ ok: false, status: 400 }) })
   it('accepts comma-separated files, trims and dedupes', () => {
     expect(validateAmendment({ files: ' a.ts, b.ts ,a.ts' })).toEqual({ ok: true, set: { files: ['a.ts', 'b.ts'] } })

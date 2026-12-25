@@ -7,6 +7,7 @@ import { parseLeftovers, withLeftovers } from '@/lib/work/leftovers'
 import { claimPosition, openLoops, velocity } from '@/lib/work/loop-position'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { LANE_SLOT_RULE } from '@/lib/work/lanes'
+import type { Proposed } from '@/lib/board/closing-read'
 
 type Result = { content: { type: 'text'; text: string }[]; isError: boolean }
 const out = (v: unknown, isError = false): Result => ({ content: [{ type: 'text', text: JSON.stringify(v, null, 2) }], isError })
@@ -103,12 +104,13 @@ export const LOOP_TOOLS = [
   {
     name: 'work_finish',
     title: 'Show Up and close the ticket',
-    description: 'Close the claimed ticket through Show Up. Needs a summary and either a check command with its integer exit status or an https link. Closing frees the lane slot for another chat. A chat holds one live claim. Repeating the same finish returns the first receipt.',
+    description: 'Close the claimed ticket through Show Up: a summary and a check (command, exit) or https link; frees the lane slot. Show him `closingRead.say`. A repeat returns the first receipt.',
     inputSchema: {
       type: 'object',
       properties: {
         ...loopSchema,
         summary: { type: 'string', description: 'What the aligned action did.' },
+        read: { type: 'object', description: '{feeling, strength 0-5, why}' },
         leftovers: { type: 'array', items: { type: 'object' }, description: 'What is not done (unchecked, unmerged, undeployed too): {ticket: id}, {question: row id}, or one {none: reason}.' },
         evidence: {
           type: 'object',
@@ -257,5 +259,9 @@ export async function callLoopMcpTool(
   const loop = claimId ? await claimPosition(db, claimId).catch(() => null) : null
   const doctor = name === 'work_finish' && !(r as { alreadyDone?: boolean }).alreadyDone && loop
     ? await (await import('@/lib/board/doctor')).doctorAfterClose(db, loop.ticketId) : null
-  return out({ ...r, ...(loop ? { loop } : {}), ...(doctor ? { doctor } : {}) })
+  // Every finished loop asks him how it landed, and the words come back here so the chat shows them.
+  const closingRead = name === 'work_finish' && !(r as { alreadyDone?: boolean }).alreadyDone && loop
+    ? await (await import('@/lib/board/closing-read-db')).askClosingRead(db, loop.ticketId, String(args.summary ?? ''), 'closing-read',
+      args.read as Proposed | undefined) : null
+  return out({ ...r, ...(loop ? { loop } : {}), ...(doctor ? { doctor } : {}), ...(closingRead ? { closingRead } : {}) })
 }

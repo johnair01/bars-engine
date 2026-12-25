@@ -61,13 +61,18 @@ export async function afterBoardSave(board: string, collection: string, docId: s
     try { plan = await planFromStore(db, board, docId, await latestDoc(board, 'rows', docId), doc) }
     catch (e) { console.error('[board] look group plan failed', docId, e) }
   }
-  const work = plan?.skipTicket ? null : await ticketFromSave(db, board, collection, docId, doc)
+  const work = plan?.skipTicket || docId.startsWith('closing-read-') ? null : await ticketFromSave(db, board, collection, docId, doc)
   if (plan) {
     try {
       if (plan.carryTo.length) await carryAnswer(db, board, docId, plan.carryTo, doc)
       if (plan.rehome) await rehomeTickets(db, plan.rehome.from, plan.rehome.to)
       if (work?.created && plan.carryTo.length) await groupTicket(db, work.id, [docId, ...plan.carryTo])
     } catch (e) { console.error('[board] look group carry failed', docId, e) }
+  }
+  // A closing read is feedback: it is kept on its ticket and opens no work of its own.
+  if (collection === 'questions' && docId.startsWith('closing-read-')) {
+    try { await (await import('./closing-read-db')).recordClosingRead(db, docId, doc) }
+    catch (e) { console.error('[board] closing read not recorded', docId, e) }
   }
   // His answer starts the work: a new Claude-lane ticket wakes the pickup now, not at the next hourly run.
   if (work?.created && work.lane === 'claude' && work.state !== 'held')
