@@ -1,7 +1,7 @@
 /**
  * @route GET /board/look/[id]
  * @entity SYSTEM
- * @description One Council Board look as its own phone-sized page: picture, ask and the three moves, so a link lands him ready to answer
+ * @description One Council Board look as its own phone-sized page, a stack of 5:7 cards holding the picture, the ask and the moves, so a link lands him ready to answer
  * @permissions owner (BOARD_OWNER_PLAYER_ID); a visitor with no sign-in is sent to /login and back
  * @agentDiscoverable false
  * @route POST /board/look/[id]

@@ -110,9 +110,10 @@ describe('the look card (MCP Apps)', () => {
     expect(page.mimeType).toBe('text/html;profile=mcp-app')
     expect(page._meta.ui.csp.resourceDomains).toEqual(['https://bars-engine.vercel.app', 'https://fonts.googleapis.com', 'https://fonts.gstatic.com'])
     expect(page.text).toContain('window.McpExtApps=')
-    expect(page.text).toContain('Claude Takes It')
+    expect(page.text).toContain('cardMoves.mount')
+    expect(page.text.match(/<\/script>/g)).toHaveLength(3)
     expect(page.text).toContain('Fold into another look')
-    expect(page.text.match(/<\/script>/g)).toHaveLength(2)
+    expect(page.text).toContain("'fold_look'")
     const missing = await (await rpc('resources/read', { uri: 'ui://elsewhere' })).json()
     expect(missing.error.code).toBe(-32602)
   })
@@ -165,14 +166,19 @@ describe('the look card (MCP Apps)', () => {
   })
 
   it('a press on the card saves as the board does, then makes the ticket and wakes the pickup', async () => {
-    const r = await answer({ press: await sealOf() })
+    const press = await sealOf()
+    // A press with an open note, or with choices that do not validate, saves nothing.
+    for (const bad of [{ move: 'steer', note: 'nicer' }, { play: { move: 'other-ways', own_words: 'nicer' } }])
+      expect((await tool('answer_look', { id: 'cd-dojo-doors-look-1', press, ...bad })).isError).toBe(true)
+    expect(saves.rows).toHaveLength(0)
+    const r = await tool('answer_look', { id: 'cd-dojo-doors-look-1', press, play: { move: 'yes', ways: ['A'] } })
     expect(r.isError).toBe(false)
     expect(saves.rows).toHaveLength(1)
     expect(saves.rows[0]).toMatchObject({ board: 'council', collection: 'questions', docId: 'cd-dojo-doors-look-1' })
     expect(saves.rows[0].data).toMatchObject({ choice: 'A', steer: '', via: 'claude-look-card' })
     expect(ticket).toHaveBeenCalledOnce()
     expect(wake).toHaveBeenCalledWith('answer to cd-dojo-doors-look-1')
-    expect(r.structuredContent.line).toBe('Wendell answered: Yes, the doors work.')
+    expect(r.structuredContent.line).toBe('Wendell pressed "Yes, ship it" on cd-dojo-doors-look-1, answering: Yes, the doors work.')
   })
 
   it('a chat ruling under his sign-in saves his quoted words and who carried them', async () => {
@@ -317,7 +323,7 @@ describe('the look card as data', () => {
   it('Compost names why it stalled and what to keep, as the board writes it', () => {
     expect(answerBody(v, { move: 'compost' }, 'x', now)).toHaveProperty('error')
     expect(answerBody(v, { move: 'compost', stall: 'too_big', keep: ['idea', 'look'], note: 'later' }, 'x', now)).toEqual({ body: {
-      choice: '', steer: 'Compost. Stalled: Too big for one card. Keep: the idea, the look. Note: later', savedAt: now.toISOString(), via: 'x',
+      choice: '', steer: 'Compost. Stalled: Too big for one card. Keep: the idea, the look. Note: later', cardMove: 'compost', note: 'later', savedAt: now.toISOString(), via: 'x',
     } })
   })
 
@@ -328,7 +334,7 @@ describe('the look card as data', () => {
     const body = foldBody('ff-madi-card-look-1', now)
     expect(body).toEqual({ steer: 'Compost. Stalled: Superseded by another project. Folded into ff-madi-card-look-1.',
       savedAt: now.toISOString(), via: 'board-look-fold' })
-    expect(lookView('x-look-1', LOOK, null, [{ id: 'ff-madi-card-look-1', title: 'Canonical', ask: 'Keep?' }]).foldInto[0].id)
+    expect(lookView('x-look-1', LOOK, null, [], [{ id: 'ff-madi-card-look-1', title: 'Canonical', ask: 'Keep?' }]).foldInto[0].id)
       .toBe('ff-madi-card-look-1')
   })
 
@@ -364,21 +370,17 @@ describe('look deep link', () => {
     expect(validLookId('cd-look-1')).toBe(true)
     expect(validLookId('../x')).toBe(false)
   })
-  it('draws the page with the three moves, or only the answer when answered', () => {
+  it('draws the page with the buttons of its kind, or only the answer when answered', () => {
     const open = lookPageHtml(makeView('x-look-1', row, null))
-    expect(open).toContain('Claude Takes It'); expect(open).toContain('Turn the helm'); expect(open).toContain('Drop it through')
+    expect(open).toContain('id="moves"'); expect(open).toContain('"cardKind":"judge"'); expect(open).toContain('Yes, with this change')
     const answered = lookPageHtml(makeView('x-look-1', row, { choice: 'a', label: 'Yes' }))
-    expect(answered).toContain('Already answered'); expect(answered).not.toContain('Turn the helm')
+    expect(answered).toContain('"answered":{"choice":"a"')
   })
-  it('draws one-press Compost and a Fold picker that posts to the look page', () => {
+  it('hands the page the looks it can fold into, and posts the fold to the look page', () => {
     const canon = [{ id: 'ff-madi-card-look-1', title: 'Canonical card', ask: 'Keep this?' }]
-    const open = lookPageHtml(makeView('x-look-1', row, null, canon))
-    expect(open).toContain('Compost this look')
+    const open = lookPageHtml(makeView('x-look-1', row, null, [], canon))
     expect(open).toContain('Fold into another look')
-    expect(open).toContain('Fold and compost this extra')
-    expect(open).toContain('ff-madi-card-look-1')
+    expect(open).toContain('"foldInto":[{"id":"ff-madi-card-look-1"')
     expect(open).toContain("action:'fold'")
-    const answered = lookPageHtml(makeView('x-look-1', row, { choice: 'a', label: 'Yes' }, canon))
-    expect(answered).not.toContain('Fold and compost this extra')
   })
 })
