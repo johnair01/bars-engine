@@ -139,7 +139,7 @@ Photos looked at, linked and not copied: [a beckoning hand](https://commons.wiki
 
 The row sits in the Commons square, looking north to the two arches with the World and Factory houses either side. The place is built from the live
 composition (`/live/commons-shared-foundation-001/composition.json`) through the Commons' own asset layer, at its pinned revisions. Nothing is copied, so
-the game's Commons changes when the Commons does. `PLACES` lists the places; `?place=<key>` picks one, and `commons` is the default. A village, homestead
+the game's Commons changes when the Commons does. `PLACES` lists the places; `?place=<key>` picks one, and `commons-door` is the default. A village, homestead
 or sect is a new entry with its live folder, the point the middle table stands on, and which way to face.
 
 - The plain matted room shows first, and stays if the place cannot be read. The game never waits for the place.
@@ -151,7 +151,7 @@ or sect is a new entry with its live folder, the point the middle table stands o
 
 Wendell, 2026-12-25, on go-commons-look-1: "Show me other ways: From apathy to triumph; A place I am inside."
 
-- `?place=commons-house` is inside the Commons house, `?place=commons-door` is the same room facing its open door, and `?place=commons-circle` is the square at dusk with four residents standing round the row. `commons` stays the default until he picks.
+- `?place=commons-house` is inside the Commons house, `?place=commons-door` is the same room facing its open door, and `?place=commons-circle` is the square at dusk with four residents standing round the row. Wendell, 2026-12-25: "Go with inside the house by the open door", so `commons-door` is the setting and the others stay in the list.
 - `quiet` is the light on arrival and `lit` is the light when the player wins. It warms with each turn, up to three quarters. A loss settles at a dim glow.
 - `eye` and `sit` are where the player looks from in that place.
 
