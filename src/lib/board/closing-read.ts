@@ -12,7 +12,7 @@ import { feelingOf } from './award'
 export interface Read { landed: boolean; feeling: string | null; strength: number }
 export interface Proposed { feeling?: unknown; strength?: unknown; why?: unknown }
 export interface ClosingRow {
-  kind: 'questions'; faces: string[]; q: string; detail: string; options: { v: string; label: string }[]
+  kind: 'questions'; cardKind: 'charge'; faces: string[]; q: string; detail: string; options: { v: string; label: string }[]
   eye: 'taste'; ontology: 'decision'; strand: string; pass: 'closing-read'
   closingRead: { ticket: string; reads: Record<string, Read> }
 }
@@ -40,8 +40,8 @@ export function closingRow(ticket: string, title: string, summary: string, propo
   ]
   const letters = 'ABCDE'
   return {
-    kind: 'questions', faces: ['sage'], q: `How did "${one(title, 90)}" land?`,
-    detail: `${one(summary, 600)}\n\nPick one, or say another feeling and a strength from 0 to 5, for example "Poignance 4".`,
+    kind: 'questions', cardKind: 'charge', faces: ['sage'], q: `How did "${one(title, 90)}" land?`,
+    detail: `${one(summary, 600)}\n\nSay each feeling and a strength from 0 to 5, for example "Triumph 4, Frustration 2".`,
     options: offered.map((o, i) => ({ v: letters[i], label: o.label })),
     eye: 'taste', ontology: 'decision', strand: `closing-read-${ticket}`, pass: 'closing-read',
     closingRead: { ticket, reads: Object.fromEntries(offered.map((o, i) => [letters[i], { landed: o.landed, feeling: o.feeling, strength: o.strength }])) },
@@ -50,17 +50,24 @@ export function closingRow(ticket: string, title: string, summary: string, propo
 
 /** The words the finishing chat shows him: the question and its options. */
 export function chatLines(row: ClosingRow, url: string): string {
-  return [row.q, ...row.options.map(o => `${o.v}. ${o.label}`), `Or say a feeling and 0 to 5. Answer here or at ${url}`].join('\n')
+  return [row.q, ...row.options.map(o => `${o.v}. ${o.label}`), `Or say every feeling you have and 0 to 5 for each, e.g. "Triumph 4, Frustration 2". The sliders are at ${url}`].join('\n')
 }
 
-/** His answer as a reading: a feeling and number in his note win over the option he pressed. */
-export function readAnswer(row: unknown, answer: { choice?: unknown; steer?: unknown }): Read | null {
-  const reads = (row as Partial<ClosingRow> | null)?.closingRead?.reads
-  if (!reads) return null
-  const note = typeof answer.steer === 'string' ? answer.steer : ''
+/**
+ * His answer as readings: every feeling and number in his note, each once, else the option he pressed. One charge card
+ * can carry several (charge.ts). Words after "In his own words:" are kept as words and never read as charges.
+ */
+export function readAnswers(row: unknown, answer: { choice?: unknown; steer?: unknown; cardMove?: unknown }): Read[] {
+  const reads = (row as Partial<ClosingRow> | null)?.closingRead?.reads ?? {}
+  const whole = typeof answer.steer === 'string' ? answer.steer : ''
+  const note = answer.cardMove === 'charge' ? whole.split('In his own words:')[0] : whole
+  const found: Read[] = []
   for (const m of note.matchAll(/\b([A-Za-z]+)\s*\+?\s*([0-5])\b/g)) {
     const f = feelingOf(m[1])
-    if (f) return { landed: Number(m[2]) > 0, feeling: f.name, strength: Number(m[2]) }
+    if (f && !found.some(r => r.feeling === f.name)) found.push({ landed: Number(m[2]) > 0, feeling: f.name, strength: Number(m[2]) })
   }
-  return (typeof answer.choice === 'string' && reads[answer.choice]) || null
+  if (found.length) return found
+  if (answer.cardMove === 'charge') return [{ landed: false, feeling: null, strength: 0 }]
+  const pressed = typeof answer.choice === 'string' ? reads[answer.choice] : undefined
+  return pressed ? [pressed] : []
 }
