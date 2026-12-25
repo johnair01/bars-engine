@@ -12,7 +12,9 @@ permissions:
   pull-requests: write
   statuses: read
 concurrency:
-  group: steward-queue
+  # One group per pull request: a shared one cancelled other pull requests' runs, and the cancelled check
+  # left them "unstable", so the ship queue never counted them.
+  group: steward-queue-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
   queue:
