@@ -373,6 +373,7 @@ export default defineConfig({
       'src/lib/self-report/__tests__/report.test.ts',
       'src/lib/dissatisfaction/__tests__/report.test.ts',
       'src/lib/patreon-demo/__tests__/funnel.test.ts',
+      'src/app/api/board/demo-counts/__tests__/route.test.ts',
       'src/lib/patreon-demo/__tests__/pause.test.ts',
       'src/lib/patreon-demo/__tests__/guest-bar.test.ts',
       'src/lib/founder-gate/__tests__/shared-shelf.test.ts',
