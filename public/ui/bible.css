@@ -1,0 +1,32 @@
+/* The UI Bible as pieces to build with. Link /ui/tokens.css first, then this. Each piece cites the record it comes from;
+   the rules are in src/lib/ui/ui-bible.json (node scripts/ui-bible.mjs --brief). Add a missing piece here, not in a page.
+   Lacquer and the light field hold in both phone themes, because they are the material and not a colour scheme. */
+
+/* @ui-bible ui-aesthetic-sheet003-material-b  @ui-bible ui-aesthetic-sheet003-form-b  @ui-bible ui-aesthetic-sheet003-ornament-b */
+.ub-panel { position: relative; padding: var(--ui-s3) var(--ui-s4); border: 1px solid var(--ui-brass); border-radius: var(--ui-r-card); color: var(--ui-lacquer-ink); font: 400 16px/1.35 var(--ui-body);
+  background: linear-gradient(var(--ui-lacquer-hi), var(--ui-lacquer)); box-shadow: inset 0 0 0 3px var(--ui-lacquer), inset 0 0 0 4px var(--ui-brass-lo), 0 4px 14px rgb(0 0 0 / .4); }
+.ub-panel p { margin: 0; }
+.ub-quiet { color: var(--ui-lacquer-muted); }
+
+/* @ui-bible ui-aesthetic-sheet003-typography-composition-c */
+.ub-title { margin: 0; font: 400 20px/1.25 var(--ui-display); }
+
+/* A light reading field in a lacquer and brass frame. Its buttons go after it, never inside it.
+   @ui-bible ui-aesthetic-sheet003-typography-composition-c  @ui-bible ui-aesthetic-sheet003-coherence-b */
+.ub-card { padding: var(--ui-s5); border: 5px solid var(--ui-lacquer); border-radius: var(--ui-r-face); color: var(--ui-field-ink); background: var(--ui-field); font: 400 16px/1.45 var(--ui-body); text-align: center;
+  box-shadow: inset 0 0 0 1px var(--ui-brass), 0 0 0 1px var(--ui-brass), 0 10px 30px rgb(0 0 0 / .5); }
+.ub-card .ub-title { font-size: 26px; }
+.ub-card p { margin: 0; }
+
+/* @ui-bible ui-aesthetic-sheet003-ornament-b */
+.ub-rule { height: 9px; margin: var(--ui-s3) auto; border: 0; background: radial-gradient(circle, var(--ui-brass) 0 4px, transparent 4.5px), linear-gradient(var(--ui-brass), var(--ui-brass)) center / 100% 1px no-repeat; }
+
+/* @ui-bible ui-aesthetic-sheet003-controls-b  @ui-bible global-user-ui-bible-v0-1 */
+.ub-button { min-height: max(48px, var(--ui-touch)); padding: 0 var(--ui-s3); border: 1px solid var(--ui-control-line); border-radius: var(--ui-r-card); background: var(--ui-control); color: var(--ui-lacquer-ink); font: 700 16px/1.2 var(--ui-body); cursor: pointer; transition: transform 80ms ease-in; }
+.ub-button.primary { border: 2px solid var(--ui-brass); background: linear-gradient(var(--ui-lacquer-hi), var(--ui-lacquer)); box-shadow: inset 0 0 0 2px var(--ui-lacquer), inset 0 0 0 3px var(--ui-brass-lo); font: 400 18px/1.2 var(--ui-display); }
+.ub-button.primary:not(:disabled) { color: var(--ui-brass-hi); }
+.ub-button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.ub-button:active { transform: scale(.97); }
+.ub-button:disabled { color: var(--ui-lacquer-muted); border-color: var(--ui-control-line); box-shadow: none; cursor: default; transform: none; }
+@media (hover: hover) { .ub-button:not(:disabled):hover { box-shadow: 0 0 8px var(--ui-brass-hi); } }
+@media (prefers-reduced-motion: reduce) { .ub-button { transition: none; } .ub-button:active { transform: none; } }
