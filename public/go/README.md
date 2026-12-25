@@ -151,7 +151,7 @@ or sect is a new entry with its live folder, the point the middle table stands o
 
 Wendell, 2026-12-25, on go-commons-look-1: "Show me other ways: From apathy to triumph; A place I am inside."
 
-- `?place=commons-house` is inside the Commons house, `?place=commons-door` is the same room facing its open door, and `?place=commons-circle` is the square at dusk with five residents standing round the row. `commons` stays the default until he picks.
+- `?place=commons-house` is inside the Commons house, `?place=commons-door` is the same room facing its open door, and `?place=commons-circle` is the square at dusk with four residents standing round the row. `commons` stays the default until he picks.
 - `quiet` is the light on arrival and `lit` is the light when the player wins. It warms with each turn, up to three quarters. A loss settles at a dim glow.
 - `eye` and `sit` are where the player looks from in that place.
 
