@@ -18,6 +18,8 @@ vi.mock('@/lib/db', () => ({
     player: {
       findUnique: async ({ where }: { where: { id: string } }) => ({ id: where.id, roles: [{ role: { key: 'admin' } }] }),
     },
+    // The settled-row gate reads the newest save of each posted row; these tests post new rows.
+    boardSave: { findFirst: async () => null },
     councilMember: { findUnique: async () => null },
     workLoopSession: {
       findMany: async ({ where }: { where?: Record<string, any> }) => {
