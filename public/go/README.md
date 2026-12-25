@@ -4,17 +4,39 @@
 
 Wendell, 2026-12-25: "This can also be first person so you can see your own hands but we don't need to render the players character aside from their hands". Open `/go/stone-lab.html?view=eyes&at=E5` (`&crowd` fills the four points beside it).
 
-`first-hand.js` draws the hands and a plain sleeve; the body is loaded for its arm and hidden. The hold is the Go player's: the stone between the middle fingertip (on top) and the back of the index fingertip (underneath). `clamp-bake.js` found it as three keys: held, half tipped, and flat with the index drawn out. The far edge touches the board first, the stone tips down, the index slides out. Played backwards, it takes a stone from the bowl.
+`first-hand.js` draws the hands and a plain sleeve; the body is loaded for its arm and hidden.
 
-Why not the pinch below: from the player's eyes the back of the pinching hand hides the stone and the point, and a pinch needs room on both sides.
+### The reference
 
-Measured 2026-12-25 on Sect Woman B's hands at 1.68 m, 10 frames a second, all 81 points, empty board:
+Wendell, 2026-12-25, on the first film: "the movement looks quite unnatural we need to tune this against reference photos of people playing chess and go". The photos are linked, not copied here:
 
-- Lands on the named point 81 of 81. Held in every carrying frame (`clampHold`): both fingertips 0.16 mm into the stone, deepest skin 0.29 mm over the whole turn.
-- Nearest other things: stones 4.9 mm, board 7.7 mm, bowl 8.6 mm, the other hand 34 mm. Wrist bend up to 38 degrees.
-- Every other point filled, 20 frames a second round the landing: the worst of the 81 has a fingertip 0.83 mm into a neighbour, inside the 1 mm skin rule. The pinch went 2.7 mm into a single neighbour.
+- A professional Go player's hands, by Pakutaso: [reaching into the bowl](https://www.pakutaso.com/en/20250133031post-53689.html), [carrying the stone](https://www.pakutaso.com/en/20250123029post-53602.html), [just before placing, the stone sliding over the fingernail](https://www.pakutaso.com/en/20250112031post-53682.html), [the stone just placed](https://www.pakutaso.com/en/20250120031post-53684.html).
+- The Nihon Ki-in's page on [how to play a stone](https://archive.nihonkiin.or.jp/lesson/knowledge-e/uchikata-e.htm): take it with the thumb and index or middle finger, pass it to between the index and middle fingers, middle on top, fingertips stretched out straight.
 
-Not yet: a phone, other people's hands, the sleeve against the bowl or the board, white's side, a floor board with the player cross-legged.
+No chess photo was used. A chess piece is held by its head, so its grip is a different one.
+
+What the photos changed: the fingers are long and nearly straight, in line with a low hand; the free fingers ride along loose; the stone is carried 29 degrees from level (it was 52); the index comes to rest just behind the placed stone; and the stone leaves the bowl in a pinch from a hanging hand and changes hold on the way over.
+
+### How it is made
+
+| Part | Table in `first-hand.js` | Found by |
+| --- | --- | --- |
+| the pinch at the bowl | `PINCH` | `bakeStone` in `stone-bake.js` (seed 424, pitch 34 to 42, roll -14 to 20, lift -15 to 12, over -0.003) |
+| the change of hold in the air | `SWAP` | `bakeSwap` in `clamp-bake.js`: where the stone lies, and how far the fingers swing out of its way |
+| the two-finger hold, half tipped, and down | `CLAMP` | `bakeClamp` in `clamp-bake.js` (seed 21) |
+
+The hand turns to fit between the stones already down (`crowd` in `first-hand.js`).
+
+### Measured 2026-12-25, Sect Woman B's hands at 1.68 m, 10 frames a second, all 81 points, empty board
+
+- Lands on the named point 81 of 81, held in every carrying frame, first as a pinch (`stoneHold`), then as the clamp (`clampHold`).
+- During the change of hold the stone never leaves the skin; the deepest skin in it is 1.05 mm, a hair over the 1 mm rule, for one frame.
+- Nearest other things: stones 1.2 mm (in the bowl), board 2.7 mm, bowl 3.4 mm, the other hand 31 mm. Wrist bend up to 66 degrees, at the bowl.
+- Every other point filled, 20 frames a second round the landing: clear at all 81, nearest 0.1 mm.
+
+These numbers show contact and position. Whether it looks natural is judged by eye.
+
+Not yet: at the bowl the sleeve hides part of the hand from the player's eyes. Not checked: a phone, other people's hands, the sleeve against the bowl or board, white's side, a floor board with the player cross-legged.
 
 ## Third person: a seated body
 

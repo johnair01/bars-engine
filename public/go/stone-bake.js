@@ -30,13 +30,13 @@ export function stoneM(G, x) { // the stone in the hand frame: its up is the boa
   const X = G.K.clone().addScaledVector(Y, -G.K.dot(Y)).normalize(), Z = X.clone().cross(Y);
   return new THREE.Matrix4().makeBasis(X, Y, Z).setPosition(G.palmC.clone().addScaledVector(G.K, x.k).addScaledVector(G.D, x.d).addScaledVector(G.N, x.n));
 }
-export function bakeStone(G, bank, { take = 'Token', at = 'Take token', n = 3000, seed = 7, pitch = [15, 70], clear = 0.0006, keep = 5 } = {}) {
+export function bakeStone(G, bank, { take = 'Token', at = 'Take token', n = 3000, seed = 7, pitch = [15, 70], clear = 0.0006, keep = 5, roll = [-35, 35], lift = [0, 40], over = 0.002 } = {}) {
   const base = HC.holdPose(bank, take, 'R', at), H = C.handParts(G.hand), hg = hinges(G), HB = G.HB;
   const setF = q => { HC.setFingers(G.p, 'R', q, bank); HB.updateMatrixWorld(true); }; setF(base);
   // where the stone starts: between the two authored pads
   const Wi = GR.handWorld(G).invert(), tip = f => { const D = G.digits[f], b = D.bones[2]; return b.getWorldPosition(V()).add(D.along[2].clone().applyQuaternion(b.getWorldQuaternion(Q())).multiplyScalar(D.len[2] * 0.7)).applyMatrix4(Wi).sub(G.palmC); };
   const m = tip('Thumb').add(tip('Index')).multiplyScalar(0.5), c0 = { k: m.dot(G.K), d: m.dot(G.D), n: m.dot(G.N) };
-  const R = { k: [c0.k - 0.02, c0.k + 0.02], d: [c0.d - 0.02, c0.d + 0.025], n: [c0.n - 0.02, c0.n + 0.025], pitch, roll: [-35, 35], i1: [-30, 30], is: [-12, 12], i2: [-35, 35], i3: [-30, 30], t1: [-25, 25], ts: [-25, 25], tr: [-20, 20], t2: [-30, 30], t3: [-35, 35], lift: [0, 40] };
+  const R = { k: [c0.k - 0.02, c0.k + 0.02], d: [c0.d - 0.02, c0.d + 0.025], n: [c0.n - 0.02, c0.n + 0.025], pitch, roll, i1: [-30, 30], is: [-12, 12], i2: [-35, 35], i3: [-30, 30], t1: [-25, 25], ts: [-25, 25], tr: [-20, 20], t2: [-30, 30], t3: [-35, 35], lift };
   const keys = Object.keys(R), S = { k: 1e-3, d: 1e-3, n: 1e-3 };
   const fine = new Set(['Thumb2', 'Thumb3', 'Index2', 'Index3']);
   const freeV = new Uint8Array(H.count); H.tris.forEach(t => { if (/^(Mid|Ring|Pinky)/.test(t.part)) t.v.forEach(i => { freeV[i] = 1; }); });
@@ -52,7 +52,7 @@ export function bakeStone(G, bank, { take = 'Token', at = 'Take token', n = 3000
     const pt = padOn('Thumb', hg.thumbPad), pi = padOn('Index', hg.indexPad);
     let eff = 0; for (const k of keys) if (!S[k] && k !== 'pitch' && k !== 'roll') eff += x[k] * x[k];
     const mm = 1000, cost = 4 * (Math.abs(th.d * mm + 0.15) + Math.abs(ix.d * mm + 0.15)) + 40 * Math.max(0, -0.5 - deep * mm) + 0.25 * Math.max(0, 172 - ap) + 1.5 * Math.max(0, hgt * mm - 2) + 3 * Math.max(0, 9.5 - rim * mm)
-      + 6 * Math.max(0, (clear - low) * mm) + 3 * Math.max(0, (2 * STONE.h + 0.002 - free) * mm) + 12 * Math.max(0, 0.75 - pt) + 12 * Math.max(0, 0.75 - pi) + 0.0012 * eff + 0.02 * Math.abs(x.roll);
+      + 6 * Math.max(0, (clear - low) * mm) + 3 * Math.max(0, (2 * STONE.h + over - free) * mm) + 12 * Math.max(0, 0.75 - pt) + 12 * Math.max(0, 0.75 - pi) + 0.0012 * eff + 0.02 * Math.abs(x.roll);
     return { x, cost, th: th.d * mm, ix: ix.d * mm, deep: deep * mm, ap, hgt: hgt * mm, rim: rim * mm, low: low * mm, free: free * mm, pt, pi, eff: Math.sqrt(eff) };
   };
   let rs = seed; const rnd = () => (rs = (rs * 16807) % 2147483647) / 2147483647, cl = (k, v) => Math.max(R[k][0], Math.min(R[k][1], v));
