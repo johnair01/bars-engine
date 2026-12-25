@@ -406,17 +406,8 @@ class Line(BaseModel):
     model_config = STRICT
     id: str = Field(min_length=1)
     fix_at_source: str = Field(min_length=1, description="the rule module, tool, skill or contract to change")
-    state: Literal["fixed-here", "ticketed-here", "already-ticketed", "already-fixed", "left"]
-    locator: str | None = Field(default=None, description="pull request, record or ticket id")
-    left_because: str | None = None
-
-    @model_validator(mode="after")
-    def _shown(self) -> "Line":
-        if self.state == "left" and not self.left_because:
-            raise ValueError("an item left names the reason")
-        if self.state != "left" and not self.locator:
-            raise ValueError("a fixed or ticketed item names its pull request, record or ticket")
-        return self
+    state: Literal["fixed-here", "ticketed-here", "already-ticketed", "already-fixed"]
+    locator: str = Field(min_length=1, description="pull request, record or ticket id")
 
 
 class UpstreamShow(BaseModel):
@@ -450,11 +441,11 @@ class UpstreamAdjustmentRun(BaseModel):
         for line in self.show_up.lines:
             if line.state.startswith("already-") and found[line.id] != line.state.removeprefix("already-"):
                 raise ValueError("an 'already' state matches what the search found")
+            if (found[line.id] == "new") != (line.state in HERE):
+                raise ValueError("every new item is fixed or ticketed in this call; none is left for later")
         acted = [line for line in self.show_up.lines if line.state in HERE]
-        if len(acted) > 1:
-            raise ValueError("one item is fixed or ticketed per call")
         if acted and self.grow_up is None:
-            raise ValueError("the item acted on has a grow_up that says what was built or posted")
-        if not acted and (self.grow_up or "new" in found.values() or not self.show_up.nothing_new):
-            raise ValueError("act on one item, unless every item was already ticketed or fixed and the run says so")
+            raise ValueError("the items acted on have a grow_up that says what was built or posted")
+        if not acted and (self.grow_up or not self.show_up.nothing_new):
+            raise ValueError("with nothing new, the run says so and builds nothing")
         return self

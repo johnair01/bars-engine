@@ -101,7 +101,7 @@ HERO_SPACE = {**HERO, "open_up": {"choice": "make-deliberate-space", "space_beca
               "grow_up": None, "show_up": {"support_delivered": "space made", "observed_effect": "untested", "receipt": OK}}
 
 # The upstream adjustment of 2026-12-25 (record hero-block-and-upstream-adjustment-callable-ruling-001).
-# The first item was posted as ticket cmy37p3vp0sed9o99ixi7lt6c in that call.
+# All four were ticketed that day; the first two share one ticket.
 FOUND = [
     ("hold-lifts", "a hold lifts when the ticket it waits on closes although that ticket's change never landed",
      "whats_next gave a false all-clear twice", "every session that reads whats_next"),
@@ -111,15 +111,19 @@ FOUND = [
     ("late-moves", "moves are logged after the build and read as if the thinking came first", "move order on the ticket",
      "anyone reading the move log"),
 ]
+TICKETED = [
+    ("hold-lifts", "the hold rule: wait for the change to land", "ticket:cmy37p3vp0sed9o99ixi7lt6c"),
+    ("built-held", "whats_next: a held ticket whose pull request merged reads as shipped", "ticket:cmy37p3vp0sed9o99ixi7lt6c"),
+    ("bench-nodes", "the graph: bench and exhibit nodes with an edge between them", "ticket:cmy38vvnm0shy9o99rc3pbbr9"),
+    ("late-moves", "log_move: a move logged after its work is marked late", "ticket:cmy38vw4r0si09o99assn721z"),
+]
 UPSTREAM = {
     "wake_up": {"signals": [{"id": i, "signal": s, "evidence": [e], "misleads": m} for i, s, e, m in FOUND], "receipt": OK},
     "open_up": {"ranking": [{"id": i, "reason": f"misleads {m}"} for i, _, _, m in FOUND], "receipt": OK},
     "clean_up": {"searches": [{"id": i, "found": "new", "words": [i.replace("-", " ")]} for i, *_ in FOUND], "receipt": OK},
-    "grow_up": {"built": ["a ticket for the hold that lifts early"], "receipt": OK},
-    "show_up": {"lines": [{"id": "hold-lifts", "fix_at_source": "the hold rule: wait for the change to land",
-                           "state": "ticketed-here", "locator": "ticket:cmy37p3vp0sed9o99ixi7lt6c"}]
-                + [{"id": i, "fix_at_source": "the graph", "state": "left", "left_because": "one per call"}
-                   for i, *_ in FOUND[1:]], "receipt": OK},
+    "grow_up": {"built": ["three tickets, one for each fix at source"], "receipt": OK},
+    "show_up": {"lines": [{"id": i, "fix_at_source": f, "state": "ticketed-here", "locator": t} for i, f, t in TICKETED],
+                "receipt": OK},
 }
 HELD = {"id": "hold-lifts", "found": "ticketed", "ref": "ticket:t1"}
 HELD_LINE = {"id": "hold-lifts", "fix_at_source": "the hold rule", "state": "already-ticketed", "locator": "ticket:t1"}
@@ -170,9 +174,9 @@ def test_hero_block_refuses(base, path, value):
     (UPSTREAM, ["open_up", "ranking", 1, "id"], "hold-lifts"),
     (UPSTREAM, ["open_up", "ranking", 0, "reason"], ""),
     (UPSTREAM, ["show_up", "lines", 0, "locator"], None),
-    (UPSTREAM, ["show_up", "lines", 1, "left_because"], None),
-    (UPSTREAM, ["show_up", "lines", 1], {"id": "built-held", "fix_at_source": "f", "state": "fixed-here", "locator": "pr"}),
-    (UPSTREAM, ["show_up", "lines", 0], {"id": "hold-lifts", "fix_at_source": "f", "state": "left", "left_because": "later"}),
+    (UPSTREAM, ["show_up", "lines", 1], {"id": "built-held", "fix_at_source": "f", "state": "left", "locator": "later"}),
+    (UPSTREAM, ["show_up", "lines", 1], {"id": "built-held", "fix_at_source": "f", "state": "already-ticketed", "locator": "t"}),
+    (ALL_HELD, ["show_up", "lines", 0], {"id": "hold-lifts", "fix_at_source": "f", "state": "ticketed-here", "locator": "t"}),
     (UPSTREAM, ["show_up", "lines", 0], HELD_LINE),
     (UPSTREAM, ["grow_up"], None),
     (ALL_HELD, ["show_up", "nothing_new"], None),
