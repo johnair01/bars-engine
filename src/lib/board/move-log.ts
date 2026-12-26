@@ -3,7 +3,7 @@
  * against a ticket, as a record on the council board.
  */
 import { createHash } from 'node:crypto'
-import { LEGACY_FRAME, MOVE_LABEL as LABEL, MOVE_RULES_VERSION, MOVES, ROOT_FRAME, frameOf, moveKey, type Move, type MoveRecord } from '@/lib/board/move-rules'
+import { LEGACY_FRAME, MOVE_LABEL as LABEL, MOVE_RULES_VERSION, MOVES, ROOT_FRAME, frameOf, moveKey, type LedgerRecord, type Move, type MoveRecord } from '@/lib/board/move-rules'
 import { chargeOf, type Charge } from '@/lib/board/charge'
 import { moveById } from '@/lib/cultivation/contract'
 
@@ -123,12 +123,12 @@ export interface LedgerDb {
   boardSave: { findMany: (args: { where: { id: { in: string[] } }; select: { id: true; data: true } }) => Promise<{ id: string; data: unknown }[]> }
 }
 
-export function ledgerEntry(data: unknown): MoveRecord | null {
+export function ledgerEntry(data: unknown): LedgerRecord | null {
   const p = data && typeof data === 'object' ? (data as { provenance?: Record<string, unknown> }).provenance : undefined
   if (!p) return null
   if (p.rules === MOVE_RULES_VERSION && p.record && typeof p.record === 'object') {
     const r = p.record as MoveRecord
-    return moveKey(r.move) ? { ...r, move: moveKey(r.move)! } : null
+    return moveKey(r.move) ? { ...r, move: moveKey(r.move)!, ...(typeof p.at === 'string' ? { loggedAt: p.at } : {}) } : null
   }
   const move = p.source === 'log_move' ? moveKey(p.move) : null
   return move ? { move, frame: LEGACY_FRAME, legacy: true } : null
@@ -144,7 +144,7 @@ export async function withParentFrame(
   return { ...record, parentFrame: candidate && ledger.some(r => frameOf(r) === candidate) ? candidate : ROOT_FRAME }
 }
 
-export type LedgerWitness = { docId: string; saveId: string; record: MoveRecord }
+export type LedgerWitness = { docId: string; saveId: string; record: LedgerRecord }
 
 export async function readLedgerWitnesses(db: LedgerDb, ticket: string): Promise<LedgerWitness[]> {
   const heads = await db.boardDocHead.findMany({
@@ -163,7 +163,7 @@ export async function readLedgerWitnesses(db: LedgerDb, ticket: string): Promise
   })
 }
 
-export async function readLedger(db: LedgerDb, ticket: string): Promise<MoveRecord[]> {
+export async function readLedger(db: LedgerDb, ticket: string): Promise<LedgerRecord[]> {
   return (await readLedgerWitnesses(db, ticket)).map(w => w.record)
 }
 
@@ -279,7 +279,7 @@ export async function actorOf(
   return (await creatorTypeOf(who.playerId)) === 'agent' ? 'agent' : 'person'
 }
 
-export const MOVE_RECORD_FIELDS = ['cites', 'newFact', 'unpacking', 'rolls', 'proposedVibeulons', 'block', 'card', 'chargeBar', 'builds', 'shows', 'skipped', 'exemptions', 'frame', 'parentFrame'] as const
+export const MOVE_RECORD_FIELDS = ['cites', 'newFact', 'unpacking', 'rolls', 'proposedVibeulons', 'block', 'card', 'chargeBar', 'builds', 'shows', 'buildStarted', 'skipped', 'exemptions', 'frame', 'parentFrame'] as const
 
 export function recordArgs(move: unknown, args: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = { move }
