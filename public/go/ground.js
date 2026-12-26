@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { loadSet } from './stone-hand.js';
 import { loadPlace, PLACES } from './places.js';
 import { makeRoom, CAST, FLOOR, APART } from './room.js';
+import { duel, wait, cap } from './duel.js';
 const $ = id => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), still = matchMedia('(prefers-reduced-motion: reduce)');
 const canvas = $('table'), R = new THREE.WebGLRenderer({ canvas, antialias: true }); R.setPixelRatio(Math.min(2, devicePixelRatio)); R.toneMapping = THREE.ACESFilmicToneMapping; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0xd9c4a6); const hemi = new THREE.HemisphereLight(0xf6f1ea, 0xa89a86, 2.1), sun = new THREE.DirectionalLight(0xfff0d8, 2.2), SUN = V(-2.2, 4.8, -1.4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 0.5, far: 12 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.01; scene.add(hemi, sun, sun.target);
@@ -15,7 +16,7 @@ const room = makeRoom(scene, await loadSet()), row = room.seats[0].g.parent; row
 // where each of them stands, and which way they look until you come near (degrees; 180 is into the room from the door)
 const SPOTS = { 'vsix-joiner': [0.95, 1.5, 200], 'sect-woman-c': [-2.3, -0.4, 90], 'sect-man-a': [-0.75, 5, 180] };
 const folk = CAST.map(who => ({ who, x: SPOTS[who.key][0], z: SPOTS[who.key][1], own: SPOTS[who.key][2] * Math.PI / 180, body: null, kept: null, line: '' }));
-const NEAR = 1.9, HINT = () => matchMedia('(hover: hover)').matches ? 'Use the arrow keys to walk and turn. Drag to look.' : 'Use the stick to walk. Drag to look.', cap = n => n[0].toUpperCase() + n.slice(1);
+const NEAR = 1.9, HINT = () => matchMedia('(hover: hover)').matches ? 'Use the arrow keys to walk and turn. Drag to look.' : 'Use the stick to walk. Drag to look.';
 let face = null, lit = 0, bright = 0, around = null, busy = null; // busy: the one you are playing
 function say() {
   const f = folk[face]; $('invite').disabled = !f || !!busy; $('invite').textContent = f?.kept ? 'Continue your game' : f?.line.startsWith('You ') ? 'Play again' : 'Ask for a game of Go'; $('light').disabled = !around || !!busy; $('light').textContent = lit ? 'Dim the room' : 'Light the room';
@@ -23,18 +24,11 @@ function say() {
 }
 $('light').onclick = () => { lit = 1 - lit; say(); };
 
-// ---- the game's own screen: a nod, a cut to black, the game, black again, and the room just as you left it ------------------------------------
-const wait = ms => new Promise(r => setTimeout(r, ms)), black = (on, text = '') => { if (text) $('black').firstElementChild.textContent = text; $('black').classList.toggle('on', on); return wait(still.matches ? 30 : 480); };
-let heard = null; addEventListener('message', e => { if (e.source === $('game').contentWindow && e.data?.go) heard?.(e.data); });
+// ---- the game's own screen: a nod, a cut to black, the game, black again, and the room just as you left it (duel.js) ----------------------------
 $('invite').onclick = async () => {
   const f = folk[face]; if (!f || busy) return; busy = f; f.line = ''; say(); if (!still.matches && f.body.byName.Yes) { f.body.play('Yes'); await wait(900); }
-  await black(true, `${cap(f.who.name)} sits down to play.`); R.setAnimationLoop(null); const G = $('game'); let end = null;
-  const opened = new Promise(ok => { heard = m => { if (m.ready) ok(true); if (m.failed) ok(false); if (m.leave) { ok(true); end(m); } }; setTimeout(() => ok(false), 60000); }), over = new Promise(ok => { end = ok; });
-  G.src = `./play.html?met=${f.who.key}#${encodeURIComponent(JSON.stringify(f.kept))}`; G.hidden = false; const ok = await opened;
-  let m = { result: null, kept: f.kept }; if (ok) { await black(false); G.focus(); m = await over; await black(true, ' '); }
-  heard = null; G.hidden = true; G.src = 'about:blank'; f.kept = m.kept?.turns?.length ? m.kept : null;
-  f.line = !ok ? 'The game stopped loading. Ask again to retry.' : m.result == null ? '' : m.result > 0 ? `You won by ${m.result} points.` : `You lost by ${-m.result} points.`;
-  f.body.play('Idle_Loop'); keys.clear(); busy = null; then = performance.now(); R.setAnimationLoop(frame); say(); await black(false); canvas.focus({ preventScroll: true });
+  const m = await duel(f.who, f.kept, { hidden: () => R.setAnimationLoop(null), back: () => { f.body.play('Idle_Loop'); keys.clear(); then = performance.now(); R.setAnimationLoop(frame); } });
+  f.kept = m.kept; f.line = m.line; busy = null; say(); canvas.focus({ preventScroll: true });
 };
 
 // ---- where you may stand: the floor is a grid, and a square with anything between knee and head height in it is closed -----------------------
