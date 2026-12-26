@@ -45,3 +45,14 @@ export function whichHolds<T extends Entry>(entries: T[]): Held<T> {
   const entry = last.reduce((a, b) => ((madeAt(b)?.[1] ?? 0) > (madeAt(a)?.[1] ?? 0) ? b : a))
   return { state: 'holds', entry, over: spoken.filter((e) => e !== entry) }
 }
+
+/**
+ * The one entry a page draws from. The page only needs to know whether a card is off the board, so where the decision was
+ * to defer and a stamp then took the card off, the stamp stands; and where two answers disagree, the one stored last.
+ */
+export function drawnFrom<T extends Entry>(original: T | undefined, later: T | undefined): T {
+  if (!original || !later) return (original ?? later) as T
+  const held = whichHolds([original, later])
+  if (held.state !== 'holds' || (said(held.entry) === 'deferred' && isStamp(later))) return later
+  return held.entry
+}

@@ -3,6 +3,8 @@ import { db } from '@/lib/db'
 import { latestDocs, type Docs } from './store'
 import { leanDocs } from './pictures'
 import { SINGULAR, listOf } from './settled'
+import { listsForPage } from './blank/lists'
+import { drawnFrom } from './blank/holds'
 
 /**
  * The board's cards and the answers on them, all from bars-engine's own store. `rows` holds one document per card, its
@@ -213,7 +215,11 @@ export function merge(docs: Docs): Doc {
   for (const [kind, cards] of Object.entries(foldRows(docs.rows ?? {})))
     out[kind] = overlay(cards, docs[kind] ?? {})
   const resolved = foldRecords(docs.records ?? {})
-  for (const [kind, entries] of Object.entries(foldResolved(docs.resolved ?? {}))) resolved[kind] = { ...(resolved[kind] ?? {}), ...entries }
+  for (const [kind, entries] of Object.entries(foldResolved(docs.resolved ?? {}))) {
+    const was = resolved[kind] ?? {}
+    // A bulk `logged` stamp says a card left the board; the decision under it is still the decision (blank/holds.ts).
+    resolved[kind] = { ...was, ...Object.fromEntries(Object.entries(entries).map(([id, e]) => [id, drawnFrom(was[id], e)])) }
+  }
   // Always present, so the page can look up any kind before anything is settled.
   out.resolved = { positions: {}, questions: {}, terms: {}, causes: {}, ...resolved }
   const morning = docs.morning
@@ -236,6 +242,8 @@ export function merge(docs: Docs): Doc {
   const battles = [...held, ...fromRows.filter((b) => !named.has(String(b.id)))]
   if (battles.length) out.battles = battles
   trimSettled(out)
+  // The lists a build used to bake into the page (projects, decks, the harbour): one store record each.
+  Object.assign(out, listsForPage(docs.records ?? {}))
   return out
 }
 
@@ -250,9 +258,9 @@ export async function boardData(board = 'council', origin?: string): Promise<Doc
   const seq = await newestSeq(board)
   const key = seq === null ? null : `${board}|${origin ?? ''}|${seq}`
   if (key && built?.key === key) return built.data
-  // Only the `resolved` records fold into the page (foldRecords); the rest of `records` is the council's files (44 MB of
+  // Only the `resolved` and `board-list` records fold into the page (foldRecords, listsForPage); the rest of `records` is the council's files (44 MB of
   // research alone on 2026-12-07) and made this read take about 14 s.
-  const docs = await latestDocs(board, { recordKinds: ['resolved'] }).catch(() => ({}) as Docs)
+  const docs = await latestDocs(board, { recordKinds: ['resolved', 'board-list'] }).catch(() => ({}) as Docs)
   if (!Object.keys(docs).length) return null
   // Pictures go out as links to /api/board/picture, fetched when the page draws them: the question rows held about 7 MB
   // of base64, which kept /board/data.js from loading. Links name the collection each picture lives in, so the overlay

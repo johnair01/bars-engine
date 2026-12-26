@@ -1,4 +1,5 @@
 import { chargeErrors } from './charge'
+import { foldLists } from './blank/lists'
 
 /**
  * The council's records, stored one document per file (six-faces-council .specify/specs/store-only, FR-001):
@@ -9,7 +10,7 @@ import { chargeErrors } from './charge'
  * schema/board-save.schema.json's `record` rule, which board/records_write.py runs before it writes, so a
  * record this refuses never leaves the session.
  */
-export const RECORD_TYPES = ['callsheet', 'pass', 'ledger', 'rows', 'research', 'resolved', 'bar', 'ontology'] as const
+export const RECORD_TYPES = ['callsheet', 'pass', 'ledger', 'rows', 'research', 'resolved', 'bar', 'ontology', 'board-list', 'steer-note'] as const
 /** An ontology profile (kind `ontology`) is a bounded read for lanes, so it is capped lower than other records. */
 export const MAX_ONTOLOGY_BYTES = 512 * 1024
 /** A profile's name: lowercase words joined by hyphens or underscores, the way a lane asks for it. */
@@ -32,6 +33,7 @@ export function recordErrors(data: Record<string, unknown>): string[] {
   if (prov && typeof prov === 'object' && !Array.isArray(prov) && 'charge' in prov)
     errors.push(...chargeErrors((prov as Record<string, unknown>).charge).map(e => `provenance.charge: ${e}`))
   if (data.kind === 'ontology') errors.push(...ontologyErrors(data))
+  if (data.kind === 'board-list' && typeof data.body === 'string') errors.push(...foldLists({ [`board-list-${String(data.name).replace(/^board-list\//, '')}`]: data }).faults)
   return errors
 }
 

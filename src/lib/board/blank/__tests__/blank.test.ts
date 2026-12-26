@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { carry, lost, notesIn } from '../whole'
-import { madeAt, whichHolds } from '../holds'
-import { foldLists, listDoc } from '../lists'
+import { drawnFrom, madeAt, whichHolds, type Entry } from '../holds'
+import { foldLists, listDoc, listsForPage, LIVE_LISTS } from '../lists'
 
 const records = (docs: { docId: string; data: Record<string, unknown> }[]) => Object.fromEntries(docs.map((d) => [d.docId, d.data]))
 
@@ -90,5 +90,32 @@ describe('lists: any list read live', () => {
   })
   it('a retired list is not served', () => {
     expect(foldLists({ 'board-list-fleet': { ...listDoc('fleet', [1]).data, status: 'retired' } }).lists).toEqual({})
+  })
+})
+
+describe('listsForPage: the lists under the keys the page reads', () => {
+  const asRecords = (lists: Record<string, unknown>) => records(Object.entries(lists).map(([k, v]) => listDoc(k as never, v)) as never)
+  it('spreads how far the record has read, and names every list that did not come', () => {
+    const got = listsForPage(asRecords({ projects: [{ id: 'a' }], marks: { updated: '2026-12-26' } }))
+    expect(got).toMatchObject({ projects: [{ id: 'a' }], updated: '2026-12-26' })
+    expect(got).not.toHaveProperty('marks')
+    expect(got.lists_missing).toEqual(expect.arrayContaining(['fleet', 'harbour', 'decks']))
+    expect(got.lists_missing).not.toContain('steers_recorded')
+    expect(LIVE_LISTS).toContain('harbour')
+  })
+  it('a list of the wrong shape is a fault and a missing list, never an empty one', () => {
+    const got = listsForPage(asRecords({ projects: { not: 'a list' } }))
+    expect(got).not.toHaveProperty('projects')
+    expect(got.list_faults).toHaveLength(1)
+    expect(got.lists_missing).toContain('projects')
+  })
+})
+
+describe('drawnFrom: what the page draws for a settled card', () => {
+  const stamp = { decision: 'logged', recorded: '2026-11-11' }
+  it('the decision under a stamp, but never a deferral back from under one', () => {
+    expect(drawnFrom({ decision: 'stands', recorded: '2026-10-04' }, stamp)).toMatchObject({ decision: 'stands' })
+    expect(drawnFrom<Entry>({ decision: 'deferred', until: '2026-10-05', recorded: '2026-10-04' }, stamp)).toEqual(stamp)
+    expect(drawnFrom(undefined, stamp)).toEqual(stamp)
   })
 })
