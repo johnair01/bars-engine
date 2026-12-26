@@ -174,7 +174,7 @@ Wendell, 2026-12-26, on go-ground-look-1: "What I'm imagining is not unlike a po
 
 Wendell, 2026-12-25 and 26: "Play Go with any NPC", "at the end of the game they return to where they met the NPC".
 
-- `commons.js` boots the Commons' own kernel and composition from `/live/commons-shared-foundation-001/`, unchanged, and adds one button to its talk sheet. A story quest built on the same kernel can call `mountGo(api)` the same way.
+- `commons.js` boots the Commons' own kernel and composition from `/live/commons-shared-foundation-001/`, unchanged. `ask.js` adds one button to its talk sheet; a story quest on the same kernel imports `mountGo` from it (the page needs `#game` and `#black`, as in `commons.html`).
 - All six residents play. `VILLAGE` in `room.js` holds their names and pace; each has a bank of finger motions in `../handcraft/banks`. `play.html?met=<key>` opens with only that person.
 - `duel.js` is the cut to black and the way back, shared with `ground.html`. The world stops drawing while the game is open. The talk is still open when you return, on the same spot, and they say how it went.
 - An unfinished game waits with each person until the page closes.
