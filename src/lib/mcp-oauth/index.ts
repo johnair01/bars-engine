@@ -56,7 +56,7 @@ export const READ_ONLY_TOOLS: readonly string[] = [
   'query_custom_bars',
   'play_read',
   'list_bars', 'search_bars', 'get_bar',
-  'next_move', 'loop_status', 'loop_velocity', 'oracle_route',
+  'next_move', 'loop_status', 'loop_velocity', 'oracle_route', 'game_master_offer',
 ]
 export const toolAllowedFor = (scope: string, tool: string): boolean => scope === SCOPE || READ_ONLY_TOOLS.includes(tool)
 
@@ -69,7 +69,7 @@ export const MEMBER_READ_TOOLS: readonly string[] = [
   'list_tickets', 'read_ticket', 'ticket_check', 'list_open', 'worker_health', 'lane_availability',
   'pipeline_status', 'pipeline_next', 'loop_checks', 'asset_brief', 'asset_verify', 'check_visible',
   'canon_lookup', 'ontology_profile', 'mechanic_eval', 'faces_lens', 'shaman_intake',
-  'list_books', 'book_quests', 'book_manifest', 'book_read',
+  'list_books', 'book_quests', 'book_manifest', 'book_read', 'game_master_offer',
 ]
 export const memberToolAllowed = (tool: string): boolean => MEMBER_READ_TOOLS.includes(tool)
 

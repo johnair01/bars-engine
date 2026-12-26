@@ -30,11 +30,11 @@ const reasonMove = {
 export const NEXT_MOVE_TOOL = {
   name: 'next_move',
   title: 'The next basic move on a ticket',
-  description: 'Answer the move that comes next in a frame of a ticket and what it must carry, from the board\'s one rule '
-    + 'module and the ticket\'s move ledger. Moves nest in frames: root, a BAR as bar:<id>, and legacy (moves logged before the '
-    + 'rules, composted). `next` is wakeUp, openUp, cleanUp, growUp, showUp, returned (the frame\'s Show Up is logged: open a '
-    + 'child frame) or composted; `needs` names the fields and `call` names the tools to call, in order. `frames` lists every frame with its parent and status. '
-    + 'log_move and create_custom_bar refuse a record out of order. The workFrame field witnesses the latest historical native receipt separately; it grants no claim or move authority. Read only. Shapes: schemas/moves/.',
+  description: 'The move that comes next in a frame of a ticket, from the board\'s one rule module and the ticket\'s move '
+    + 'ledger. `next` is wakeUp, openUp, cleanUp, growUp, showUp, returned (its Show Up is logged: open a child frame) or '
+    + 'composted (moves from before the rules). `needs` names the fields, `call` the tools in order, `frames` every frame with '
+    + 'its parent and status. log_move and create_custom_bar refuse a record out of order. `workFrame` is history and grants '
+    + 'nothing. Read only. Shapes: schemas/moves/.',
   inputSchema: {
     type: 'object',
     properties: {

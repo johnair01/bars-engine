@@ -64,6 +64,9 @@ export const TOOL_TABLE: Readonly<Record<string, ToolCategory>> = {
   // oracle-route-01: reads the hexagram BAR pool; writes nothing.
   oracle_route: 'read',
 
+  // What a game master may offer a player from its own dominion; reads two files, writes nothing.
+  game_master_offer: 'read',
+
   // Board management tools: open.
   amend_ticket: 'board-management', answer_look: 'board-management', answer_row: 'board-management',
   ask_look: 'board-management', fold_look: 'board-management', award_vibeulon: 'board-management', chatgpt_checkpoint: 'board-management',

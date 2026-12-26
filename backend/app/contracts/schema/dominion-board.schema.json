@@ -1,0 +1,62 @@
+{
+  "$defs": {
+    "Dominion": {
+      "additionalProperties": false,
+      "description": "One game master in one allyship domain.",
+      "properties": {
+        "domain": {
+          "enum": [
+            "GATHERING_RESOURCES",
+            "RAISE_AWARENESS",
+            "DIRECT_ACTION",
+            "SKILLFUL_ORGANIZING"
+          ],
+          "title": "Domain",
+          "type": "string"
+        },
+        "face": {
+          "enum": [
+            "shaman",
+            "challenger",
+            "regent",
+            "architect",
+            "diplomat",
+            "sage"
+          ],
+          "title": "Face",
+          "type": "string"
+        },
+        "offer": {
+          "description": "What this game master does with a player here.",
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Offer",
+          "type": "string"
+        }
+      },
+      "required": [
+        "face",
+        "domain",
+        "offer"
+      ],
+      "title": "Dominion",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "All 24, each once. A guide reads this and nothing else to know what it may offer.",
+  "properties": {
+    "dominions": {
+      "items": {
+        "$ref": "#/$defs/Dominion"
+      },
+      "title": "Dominions",
+      "type": "array"
+    }
+  },
+  "required": [
+    "dominions"
+  ],
+  "title": "DominionBoard",
+  "type": "object"
+}

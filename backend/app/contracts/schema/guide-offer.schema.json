@@ -1,0 +1,54 @@
+{
+  "additionalProperties": false,
+  "description": "What a guide puts in front of a player: three to five cards from one dominion.\n\nThere is no field for a goal. Extra fields are refused, so a guide cannot offer a player their own goal.",
+  "properties": {
+    "cards": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 5,
+      "minItems": 3,
+      "title": "Cards",
+      "type": "array"
+    },
+    "domain": {
+      "enum": [
+        "GATHERING_RESOURCES",
+        "RAISE_AWARENESS",
+        "DIRECT_ACTION",
+        "SKILLFUL_ORGANIZING"
+      ],
+      "title": "Domain",
+      "type": "string"
+    },
+    "face": {
+      "enum": [
+        "shaman",
+        "challenger",
+        "regent",
+        "architect",
+        "diplomat",
+        "sage"
+      ],
+      "title": "Face",
+      "type": "string"
+    },
+    "side": {
+      "description": "inner: about the player. outer: about someone or something they are helping.",
+      "enum": [
+        "inner",
+        "outer"
+      ],
+      "title": "Side",
+      "type": "string"
+    }
+  },
+  "required": [
+    "face",
+    "domain",
+    "side",
+    "cards"
+  ],
+  "title": "GuideOffer",
+  "type": "object"
+}
