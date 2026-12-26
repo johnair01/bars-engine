@@ -42,7 +42,9 @@ export const TOOLS = [
       + 'picture gate is refused with its reason. A look replaces older looks by `supersedes`: a list of row ids (the old '
       + '`replaces` is read as the same thing). A look with no `supersedes` replaces the open looks of its strand (`<stem>-look-N`, '
       + 'lower N); `supersedes: []` posts a parallel look. The answer names each replaced look, his answer and note on it, and '
-      + 'what to carry into the new look: carry them before you stop.',
+      + 'what to carry into the new look: carry them before you stop. A question he answered keeps its words: a new question takes '
+      + 'a new id. A `ship-batch-<n>` question needs the stored pass `ship-batch-read-<n>` with the same `batch`, and its `carrier`. '
+      + '`carrier` on a question names the ticket that carries out his answer: the answer wakes it and files no new ticket.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -509,10 +511,10 @@ export const TOOLS = [
     name: 'amend_ticket',
     title: 'Amend a ticket\'s contract',
     description: 'Repair the contract of a ready or held ticket in place (POST /api/work/:id/amend): set `repo`, `files`, `done` and/or `goal` '
-      + 'without filing a new ticket. The ticket id, his ruling, the source, the title, the brief and the rows stay as they were; each change is '
+      + 'without filing a new ticket. `title` or `brief` can be corrected with `authority`. The id, his ruling, the source and the rows stay; each change is '
       + 'logged in basis.amendments with who, when, why and the old and new values. A claimed, done or failed ticket is refused, and so is a bad '
       + 'repo (owner/name), an empty files list, a path that is absolute or has "..", or an unknown field. The same amendment twice changes nothing '
-      + 'the second time (`changed: false`). The answer is read back from the store: the stored contract, what it still lacks and the history.',
+      + '(`changed: false`). The answer is read back from the store: the stored contract, what it still lacks and the history.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -521,6 +523,10 @@ export const TOOLS = [
         files: { type: 'array', items: { type: 'string' }, description: 'Repo-relative paths a lane may change.' },
         done: { type: 'string', description: 'One sentence a check can test, saying when the work is done.' },
         goal: { type: 'string', description: 'The goal it serves, a LensGoal id.' },
+        title: { type: 'string', description: 'The corrected title. Needs authority.' },
+        brief: { type: 'string', description: 'The corrected brief, whole. Needs authority.' },
+        authority: { type: 'object', description: 'Who allowed a title or brief change.', properties: {
+          ruling: { type: 'string', description: 'The person\'s words, quoted exactly.' }, source: { type: 'string', description: 'Where they said it.' } }, required: ['ruling', 'source'] },
         reason: { type: 'string', description: 'Why the contract is being amended; kept in the audit entry.' },
         by: { type: 'string', description: 'The session amending it.' },
       },
@@ -736,6 +742,22 @@ export const TOOLS = [
       type: 'object',
       properties: { input: { type: 'object' }, cast: { type: 'object' }, rtcm: { type: 'object' }, targetTicketId: { type: 'string' } },
       required: ['input', 'cast', 'rtcm'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'whats_next',
+    title: 'The next deft move',
+    description: 'Ask this before saying what comes next. It answers one move for him and one for you from the whole '
+      + 'board: your open loop, a hold whose block has cleared, or the ready ticket that unblocks most; and his top open '
+      + 'decision. It names what it did not read, and you read that with your own tools. Read only: it claims, lifts and '
+      + 'answers nothing.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        by: { type: 'string', description: 'The name you gave work_begin, so your own open loop comes first.' },
+        lane: { type: 'string', description: 'The lane whose ready tickets you can claim; claude unless given.' },
+      },
     },
     annotations: { readOnlyHint: true },
   },

@@ -333,6 +333,13 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       return ok({ board: 'council', ...(await goalFrontier(args.goal, typeof args.limit === 'number' ? args.limit : 15)) })
     } catch (e) { return bad(errText(e)) }
   }
+  if (name === 'whats_next') {
+    try {
+      const { readWhatsNext } = await import('@/lib/board/whats-next-db')
+      const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
+      return ok({ board: 'council', ...(await readWhatsNext(db, { by: text(args.by), lane: text(args.lane) })) })
+    } catch (e) { return bad(errText(e)) }
+  }
   if (name === 'graph_doctor') {
     try {
       const { diagnose } = await import('@/lib/board/doctor')

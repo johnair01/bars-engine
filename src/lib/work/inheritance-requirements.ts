@@ -143,6 +143,16 @@ const GM_TALKING_MOTION: Requirement = {
   fix: 'Bind uaf:wendell-gm-character at a revision that carries a talking clip (Idle_Talking_Loop), load it from the published page, and store two distinct browser frames of his figure mid-talk.',
 }
 
+/** An interface inherits the UI Bible and his own picks from Sheet 003, not only the note on how contracts work. */
+const UI_BIBLE: Requirement = {
+  id: 'ui-bible',
+  why: 'Interfaces kept being styled from nothing and corrected afterwards (Wendell, 2026-12-25: "Every game interface fails if it doesn\'t cite the UI bible in its components").',
+  sources: ['records/global-user-ui-bible-v0-1', 'records/global-user-ui-bible-sheet-003-author-harvest-001',
+    'records/global-user-ui-bible-living-grammar-010-mobile-author-refine-001'],
+  authorJudges: 'Whether it reads as one family with his Sheet 003 picks. A citation proves the rule was read, not that it was met.',
+  fix: 'Build from public/ui/bible.css and cite the rules in each component; node scripts/ui-bible.mjs --brief lists them and the same command without --brief checks the branch.',
+}
+
 export const PROFILES: Profile[] = [
   PLAYER_ENCOUNTER,
   {
@@ -167,6 +177,7 @@ export const PROFILES: Profile[] = [
         fix: `Declare the ${kind}'s design contract (backend/app/contracts, entity_kind "${kind}") and run `
           + 'scripts/box/conformance.py on the box against the produced files; submit the contract and the signed conformance.json.',
       },
+      ...(kind === 'ui-surface' ? [UI_BIBLE] : []),
     ],
   })),
 ]

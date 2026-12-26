@@ -12,7 +12,9 @@ permissions:
   pull-requests: write
   statuses: read
 concurrency:
-  group: steward-queue
+  # One group per pull request: a shared one cancelled other pull requests' runs, and the cancelled check
+  # left them "unstable", so the ship queue never counted them.
+  group: steward-queue-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
   queue:
@@ -27,3 +29,21 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           STEWARD_MODE: queue
+      # The ship queue's own tests, offline.
+      - if: always()
+        run: python3 scripts/test_ship_queue.py
+
+  # The ship queue (scripts/ship-queue.py) counts `ship-next` pull requests each hour, as the net for a batch that fills
+  # with no chat running. It fails when it cannot read the board, so it never runs as a pull request's check: one failing
+  # check makes GitHub call that pull request unstable, and the queue would then count nothing.
+  ship-queue:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - run: python3 scripts/ship-queue.py --apply
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COUNCIL_MENU_TOKEN: ${{ secrets.COUNCIL_MENU_TOKEN }}
