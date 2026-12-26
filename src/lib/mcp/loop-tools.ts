@@ -67,15 +67,15 @@ export const LOOP_TOOLS = [
   {
     name: 'work_begin',
     title: 'Begin a chat session and claim a ticket',
-    description: 'Start a per-chat work session, take one lane slot, claim one ready ticket, and open Wake Up. A lane token works only its own lane; a council token or signed-in operator session works lanes it already has rights in; the ChatGPT and Claude Team lanes keep their own allowlists. Freebuff is an attended pull lane: always open, no heartbeat needed. ' + LANE_SLOT_RULE + ' A chat holds one live claim. A lane at its ceiling or a reported usage limit refuses with no_slots_available and a note naming the limiter, who holds claims, when a slot frees and how to raise the ceiling. Returns the private sessionKey, claim id, fencing token, ticket contract, open move and lane slot state (live slots, limiter). Call it again with sessionKey before the bounded 30-minute lease expires to resume the claim and renew its heartbeat. A fresh begin on a ready ticket first clears its expired claim.',
+    description: 'Start a per-chat work session, take one lane slot, claim one ready ticket, and open Wake Up. A lane token works only its own lane; a council token or signed-in operator session works lanes it already has rights in; the ChatGPT and Claude Team lanes keep their own allowlists. Freebuff is an attended pull lane: always open, no heartbeat needed. ' + LANE_SLOT_RULE + ' A chat holds one live claim. A lane at its ceiling or a reported usage limit refuses with no_slots_available and a note naming the limiter, who holds claims, when a slot frees and how to raise the ceiling. Returns the private sessionKey, claim id, fencing token, ticket contract, open move and lane slot state (live slots, limiter). Call it again with sessionKey before the 30-minute lease expires to resume the claim and renew its heartbeat. A fresh begin on a ready ticket first clears its expired claim.',
     inputSchema: {
       type: 'object',
       properties: {
-        ticketId: { type: 'string', description: 'The ready ticket to claim. When omitted, claim the oldest ready ticket in lane.' },
-        lane: { type: 'string', description: 'The lane to claim from, e.g. claude or freebuff. Optional when ticketId is given.' },
+        ticketId: { type: 'string', description: "The ready ticket to claim; the lane's oldest if omitted." },
+        lane: { type: 'string', description: 'The lane to claim from, e.g. claude. Optional with ticketId.' },
         by: { type: 'string', description: 'A short name for this chat or agent, kept on the session and receipts.' },
-        worker: { type: 'string', description: 'The named worker, e.g. Tiller. A name used before brings him back with his earlier work. Log his moves with agent set to it.' },
-        summoner: { type: 'string', description: 'Who called the worker. Defaults to by.' },
+        worker: { type: 'string', description: 'The named worker, e.g. Tiller. A used name brings him back. Log his moves with agent set to it.' },
+        summoner: { type: 'string', description: 'Who called him; by if omitted.' },
         sessionKey: { type: 'string', description: 'Resume this chat session and return its live claim.' },
       },
     },
@@ -84,7 +84,7 @@ export const LOOP_TOOLS = [
   {
     name: 'work_advance',
     title: 'Finish the open move and open the next stage',
-    description: 'Record what the open move found or did and open the next basic move. Clean Up and Grow Up can be skipped with a reason in skips, only ahead of the open move and never past a stage still open; Wake Up, Open Up and Show Up are never skipped. Show Up stays open and closes only through work_finish. Advancing renews the claim heartbeat; a lapsed heartbeat frees the lane slot. A chat holds one live claim.',
+    description: 'Record what the open move found or did and open the next basic move. Clean Up and Grow Up can be skipped with a reason in skips, only ahead of the open move and never past a stage still open; Wake Up, Open Up and Show Up are never skipped. Show Up stays open and closes only through work_finish. Advancing renews the claim heartbeat; a lapsed heartbeat frees the lane slot.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -100,7 +100,7 @@ export const LOOP_TOOLS = [
           },
         },
         skips: { type: 'array', description: 'Clean Up or Grow Up moves to skip now, each with its reason. An exemption Wake Up or Open Up recorded is kept beside it.', items: reasonMove },
-        evidence: { type: 'object', description: 'Optional structured evidence. `made: [{ title, href }]` lists what it handed over, e.g. a map.' },
+        evidence: { type: 'object', description: 'Optional. `made: [{ title, href }]` lists what it handed over.' },
       },
       required: ['sessionKey', 'claimId', 'fencingToken', 'summary'],
     },
