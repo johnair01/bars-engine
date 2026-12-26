@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { latestDoc, latestDocs } from '@/lib/board/store'
 import { merge, recordedAt, replacedBy, LISTS, type Resolved } from '@/lib/board/data'
 import { lookUrl } from '@/lib/board/look-app/link'
+import { whichHolds, type Entry } from '@/lib/board/blank/holds'
 import { answerOf, type AnswerDoc, type RowDoc } from '@/lib/work/ticket'
 import { memberCanReadTicket, type CouncilMemberScope } from '@/lib/council/access'
 
@@ -13,13 +14,15 @@ import { memberCanReadTicket, type CouncilMemberScope } from '@/lib/council/acce
 
 export interface AnswerRead {
   id: string
-  state: 'answered' | 'open' | 'unknown id'
+  state: 'answered' | 'unsettled' | 'open' | 'unknown id'
   choice?: string
   label?: string
   steer?: string
   via?: string
   deferred?: boolean
   savedAt?: string
+  /** Unsettled: the store holds answers that disagree and nothing says which came later. Every one is here; none is picked. */
+  between?: Omit<AnswerRead, 'id' | 'state'>[]
 }
 
 type Opt = { v?: string; label?: string }
@@ -31,36 +34,65 @@ export function labelsOf(row: RowDoc | null, answer: string): string {
     .map(a => (opts.get(a) ?? a).replace(' (recommended)', '').replace(/^[A-Z]\. /, '')).join(' and ')
 }
 
-/** Pure: one id's answer from its latest `questions` save, its row, and its settled `resolved` entry. */
-export function answerFrom(id: string, save: (AnswerDoc & { deferred?: boolean; via?: string }) | null, row: RowDoc | null,
-                           settled: Record<string, unknown> | null): AnswerRead {
-  const choice = save ? answerOf(save) : ''
-  const steer = (save?.steer ?? '').trim()
-  if (save && (choice || steer || save.deferred)) {
-    return {
-      id, state: 'answered', choice, label: choice ? labelsOf(row, choice) : save.deferred ? 'Later' : 'Steer only',
-      ...(steer ? { steer } : {}), ...(save.via ? { via: save.via } : {}), ...(save.deferred ? { deferred: true } : {}),
-      ...(save.savedAt ? { savedAt: save.savedAt } : {}),
-    }
+type Save = AnswerDoc & { deferred?: boolean; via?: string; status?: string }
+type Settled = Record<string, unknown>
+
+const fromSave = (save: Save, row: RowDoc | null): Omit<AnswerRead, 'id' | 'state'> => {
+  const choice = answerOf(save) || (save.status ?? ''), steer = (save.steer ?? '').trim()
+  return {
+    choice, label: choice ? labelsOf(row, choice) : save.deferred ? 'Later' : 'Steer only',
+    ...(steer ? { steer } : {}), ...(save.via ? { via: save.via } : {}), ...(save.deferred ? { deferred: true } : {}),
+    ...(save.savedAt ? { savedAt: save.savedAt } : {}),
   }
-  // Answers settled before the store kept saves live only in `resolved/questions--<id>`.
-  if (settled && typeof settled.decision === 'string') {
-    return {
-      id, state: 'answered', choice: settled.decision, label: String(settled.label ?? ''),
-      ...(typeof settled.steer === 'string' && settled.steer ? { steer: settled.steer } : {}),
-      ...(typeof settled.via === 'string' && settled.via ? { via: settled.via } : {}),
-      ...(typeof settled.saved_at === 'string' ? { savedAt: settled.saved_at } : {}),
-    }
+}
+const fromSettled = (settled: Settled): Omit<AnswerRead, 'id' | 'state'> => ({
+  choice: String(settled.decision), label: String(settled.label ?? ''),
+  ...(typeof settled.steer === 'string' && settled.steer ? { steer: settled.steer } : {}),
+  ...(typeof settled.via === 'string' && settled.via ? { via: settled.via } : {}),
+  ...(typeof settled.saved_at === 'string' ? { savedAt: settled.saved_at } : {}),
+})
+
+/**
+ * Pure: one id's answer from its latest save, its row, its settled `resolved` entry and the original entry the record
+ * kept. A bulk `logged` stamp never hides the decision under it, and between decisions the newest holds
+ * (blank/holds.ts). Two that disagree with nothing to order them come back `unsettled`, with both.
+ */
+export function answerFrom(id: string, save: Save | null, row: RowDoc | null, settled: Settled | null, original: Settled | null = null): AnswerRead {
+  const read = new Map<Entry, Omit<AnswerRead, 'id' | 'state'>>()
+  if (save && (answerOf(save) || (save.steer ?? '').trim() || save.deferred || save.status)) {
+    const r = fromSave(save, row)
+    read.set({ decision: r.choice || (save.deferred ? 'deferred' : 'steer'), saved_at: save.savedAt, steer: r.steer }, r)
   }
+  for (const s of [settled, original]) if (s && typeof s.decision === 'string' && s.decision) read.set({ ...s }, fromSettled(s))
+  const held = whichHolds([...read.keys()])
+  if (held.state === 'holds') return { id, state: 'answered', ...read.get(held.entry)! }
+  if (held.state === 'unsettled') return { id, state: 'unsettled', between: held.between.map((e) => read.get(e)!) }
   return { id, state: row ? 'open' : 'unknown id' }
 }
 
+/** The body of a `resolved` record, or null when the record is missing or does not parse. */
+function entryIn(record: Record<string, unknown> | null): Settled | null {
+  if (record?.kind !== 'resolved' || typeof record.body !== 'string') return null
+  try { const e = JSON.parse(record.body); return e && typeof e === 'object' ? e as Settled : null } catch { return null }
+}
+
+const ANSWERED_KINDS = ['questions', 'positions', 'terms', 'causes'] as const
+
 export async function readAnswers(ids: string[]): Promise<AnswerRead[]> {
   return Promise.all(ids.map(async (id) => {
-    const [save, row, settled] = await Promise.all([
-      latestDoc('council', 'questions', id), latestDoc('council', 'rows', id), latestDoc('council', 'resolved', `questions--${id}`),
-    ])
-    return answerFrom(id, save as never, row as RowDoc | null, settled)
+    const row = await latestDoc('council', 'rows', id) as RowDoc | null
+    const own = (row as { kind?: string } | null)?.kind
+    // A row names its list. An id with no row is looked for in each, since the record outlives some cards.
+    const kinds = ANSWERED_KINDS.filter((k) => !row || k === own)
+    let last = answerFrom(id, null, row, null)
+    for (const kind of kinds) {
+      const [save, settled, original] = await Promise.all([
+        latestDoc('council', kind, id), latestDoc('council', 'resolved', `${kind}--${id}`), latestDoc('council', 'records', `resolved-${kind}-${id}`),
+      ])
+      last = answerFrom(id, save as never, row, settled, entryIn(original))
+      if (last.state === 'answered' || last.state === 'unsettled') return last
+    }
+    return last
   }))
 }
 

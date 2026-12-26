@@ -1,8 +1,8 @@
 /**
  * @file "What's next?" as one answer (ticket cmy26y3fo0r9d9o99w6mcv6k5): one act for him, one for whoever asks.
  * @description A fixed ladder, not a score, so anyone can check why a line was picked. For the caller: finish the loop
- * they already hold; check a hold whose named block has cleared; take the ready ticket that makes the most other work
- * ready. For him: the top open decision. Whatever was not read is named. It claims, lifts and answers nothing.
+ * they already hold; check a hold whose named block has cleared, or whose own change has merged; take the ready ticket
+ * that makes the most other work ready. A closed ticket clears a hold only when its change is shown to have landed. For him: the top open decision. Whatever was not read is named. It claims, lifts and answers nothing.
  *
  * Pure: the same snapshot always answers the same words. Reading the store is whats-next-db.ts's job.
  */
@@ -22,6 +22,10 @@ export interface NextSnapshot {
   open: (node: string) => boolean | null
   /** Held tickets the graph already shows as waiting on finished work only. */
   blockersDone: string[]
+  /** The result of each closed ticket a held ticket waits on, by `ticket:<id>`. */
+  results?: Record<string, string>
+  /** The pull requests each held ticket was built by, by ticket id. */
+  own?: Record<string, string[]>
   pulls: Pull[]
   decision: { id: string; title: string; ask: string } | null
   /** His reports per logged move, yesterday then today. */
@@ -43,15 +47,35 @@ export interface NextAnswer { yours: Move | null; mine: Move | null; rates: DayR
 const WAITS = /not (?:yet )?merged|until\b.{0,60}?(?:merge|ship)|after\b.{0,60}?(?:merge|ship)|\bwaits? (?:on|for)\b|\bstill (?:all )?open\b|open with ship-next|once\b.{0,60}?(?:merge|ship)/i
 const NAMED = /\b(bars-engine|bars|council|six-faces-council)\s+(?:PR\s*)?((?:#\d{2,5}(?:\s*[/,]\s*)?)+)/gi
 
-/** The pull requests a hold says it waits on. A number with no repo word beside it is left alone rather than guessed. */
-export function waitedPulls(why: string): string[] {
-  if (!WAITS.test(why)) return []
-  const nodes = new Set<string>()
-  for (const m of why.matchAll(NAMED)) {
+const URLS = /github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/g
+const NO_CODE = /\bno code change/i
+const AWAITS_MERGE = /\bwaiting on merge\b:?([^.\n]*)/gi
+
+/** Every pull request a text names, by link or by repo word and number. */
+export function namedPulls(text: string): string[] {
+  const nodes = new Set([...text.matchAll(URLS)].map(m => `pr:${m[1]}#${m[2]}`))
+  for (const m of text.matchAll(NAMED)) {
     const repo = m[1].toLowerCase().startsWith('bars') ? 'johnair01/bars-engine' : 'wendell-britt/six-faces-council'
     for (const n of m[2].match(/\d+/g) ?? []) nodes.add(`pr:${repo}#${n}`)
   }
   return [...nodes]
+}
+
+/** The pull requests a held ticket's own work is in: what it was built by, and what its hold says awaits a merge. */
+export const ownPulls = (why: string, builtBy: string[] = []) =>
+  [...new Set([...builtBy, ...[...why.matchAll(AWAITS_MERGE)].flatMap(m => namedPulls(m[1]))])]
+
+/** At least one merged, none still open, all of them read. A closed, unmerged one beside a merged one was replaced. */
+function landed(nodes: string[], pulls: Map<string, Pull>): 'yes' | 'no' | 'unread' {
+  const read = nodes.map(n => pulls.get(n))
+  if (read.some(p => !p || p.unread)) return 'unread'
+  return read.some(p => p!.merged) && !read.some(p => p!.state === 'open' && !p!.merged) ? 'yes' : 'no'
+}
+
+/** The pull requests a hold says it waits on. A number with no repo word beside it is left alone rather than guessed. */
+export function waitedPulls(why: string): string[] {
+  if (!WAITS.test(why)) return []
+  return namedPulls(why.replace(URLS, ''))
 }
 
 const short = (s: string) => {
@@ -60,25 +84,61 @@ const short = (s: string) => {
 }
 const pullName = (node: string) => node.replace(/^pr:[\w.-]+\//, '')
 
+/** Whether every closed ticket this hold waits on really delivered. Records keep the graph's own answer. */
+function proof(s: NextSnapshot, id: string, pulls: Map<string, Pull>): { ok: true; read: string[] } | { ok: false; because: string } {
+  const read: string[] = []
+  for (const { from } of s.blocks.filter(e => e.to === `ticket:${id}` && e.from.startsWith('ticket:'))) {
+    const result = s.results?.[from]
+    if (result !== undefined && NO_CODE.test(result)) continue
+    const named = namedPulls(result ?? '')
+    const short = from.slice('ticket:'.length)
+    if (!named.length) return { ok: false, because: `closed ticket ${short} names no pull request and does not say no code change was needed` }
+    const got = landed(named, pulls)
+    const names = named.map(pullName).join(', ')
+    if (got === 'unread') return { ok: false, because: `${names}, named by closed ticket ${short}, could not be read` }
+    if (got === 'no') return { ok: false, because: `${names}, named by closed ticket ${short}, has not merged` }
+    read.push(...named.map(pullName))
+  }
+  return { ok: true, read }
+}
+
+const capped = (list: string[]) => `${list.slice(0, 5).join('; ')}${list.length > 5 ? `, and ${list.length - 5} more` : ''}`
+
 function mine(s: NextSnapshot, unseen: string[]): Move | null {
   const loop = s.loops[0]
   if (loop) return { do: `Finish "${short(loop.title)}".`, why: `You hold its loop at ${loop.stage}.`, blockedBy: null, ref: `ticket:${loop.ticketId}` }
 
   const pulls = new Map(s.pulls.map(p => [p.node, p]))
   const unreadHolds: string[] = []
+  const unproven: string[] = []
+  let unreadOwn = 0
   let cleared: Move | null = null
   for (const t of s.held) {
     const check = (why: string): Move => ({ do: `Check the hold on "${short(t.title)}".`, why, blockedBy: null, ref: `ticket:${t.id}` })
-    if (s.blockersDone.includes(t.id)) { cleared ??= check('Everything the graph says it waits on is finished.'); continue }
+    const own = ownPulls(t.why, s.own?.[t.id])
+    const shipped = own.length ? landed(own, pulls) : 'no'
+    if (shipped === 'unread') unreadOwn++
+    if (shipped === 'yes') {
+      cleared ??= { do: `Close "${short(t.title)}", or write what is left.`, why: `It shipped: ${own.map(pullName).join(', ')} merged and it is waiting to be closed.`, blockedBy: null, ref: `ticket:${t.id}` }
+      continue
+    }
+    if (s.blockersDone.includes(t.id)) {
+      const p = proof(s, t.id, pulls)
+      if (p.ok) cleared ??= check(p.read.length ? `What it waits on is finished, and ${p.read.join(', ')} merged.` : 'Everything the graph says it waits on is finished.')
+      else unproven.push(`"${short(t.title)}" (ticket ${t.id}): ${p.because}`)
+      continue
+    }
     const waits = waitedPulls(t.why)
     if (!waits.length) continue
     const read = waits.map(n => pulls.get(n))
     if (read.some(p => !p || p.unread)) { unreadHolds.push(`${waits.map(pullName).join(', ')} (ticket ${t.id})`); continue }
     if (read.every(p => p!.merged)) cleared ??= check(`${waits.map(pullName).join(', ')} merged, and it was waiting on that.`)
   }
+  if (unproven.length) unseen.push(`Holds not called clear, though the ticket they wait on is closed: ${capped(unproven)}.`)
+  if (unreadOwn) unseen.push(`Whether ${unreadOwn} held tickets' own pull requests merged.`)
   if (unreadHolds.length) {
-    const more = unreadHolds.length > 5 ? `, and ${unreadHolds.length - 5} more` : ''
-    unseen.push(`Pull requests that ${unreadHolds.length} held tickets wait on. Read them with your own GitHub tools: ${unreadHolds.slice(0, 5).join('; ')}${more}.`)
+    const why = s.pulls.find(p => p.unread)?.unread
+    unseen.push(`Pull requests that ${unreadHolds.length} held tickets wait on${why ? ` (${why})` : ''}. Read them with your own GitHub tools: ${capped(unreadHolds)}.`)
   }
   if (cleared) return cleared
 

@@ -1,7 +1,6 @@
-/** The boat deck of the studio game (/board/studio): every number on it is read from six-faces-council main
- * (position ty-real-data). Strands come from council/callsheets/INDEX.md, loop rounds from council/loops/*.json,
+/** The boat deck of the studio game (/board/studio): no page draws it now, so it
+ * reads nothing; these are its parsers for a callsheet index and a loop file, and
  * staff from the Claude-Code-Game-Studios roster, the gate bar from the seven stages applied to Chapter 1. */
-import { listNames, readText } from '@/lib/board/content-store'
 import { ROSTER, type Staff } from './roster'
 
 
@@ -80,30 +79,4 @@ export function gateBar(passed: string[], here: string): Gate[] {
 export function crew(): Staff[] {
   const rank = { director: 0, lead: 1, specialist: 2 }
   return ROSTER.filter(s => !s.engine).sort((a, b) => rank[a.tier] - rank[b.tier] || a.id.localeCompare(b.id))
-}
-
-let cache: { deck: Deck; at: number } | null = null
-
-async function loops(): Promise<Map<string, LoopState>> {
-  const out = new Map<string, LoopState>()
-  const listed = (await listNames('council/loops/')).filter(n => n.endsWith('.json'))
-  const names = listed.length ? listed : ['spirit-generator.json']
-  await Promise.all(names.map(async n => {
-    const body = await readText('council/loops/' + n)
-    try { const l = body && parseLoop(JSON.parse(body)); if (l) out.set(n.replace(/\.json$/, ''), l) } catch { /* skip */ }
-  }))
-  return out
-}
-
-/** The deck as main has it now, cached five minutes like the boards. */
-export async function loadDeck(now = new Date()): Promise<Deck | null> {
-  if (cache && now.getTime() - cache.at < 5 * 60_000) return cache.deck
-  const index = await readText('council/callsheets/INDEX.md')
-  if (!index) return cache?.deck ?? null
-  const passengers = parseIndex(index, now), loopMap = await loops()
-  for (const p of passengers) { const l = loopMap.get(p.strand); if (l) p.loop = l }
-  const deck: Deck = { at: now.toISOString(), passengers, crew: crew(), gates: gateBar(CHAPTER1.passed, CHAPTER1.here),
-    gateNote: CHAPTER1.note, source: 'six-faces-council main: council/callsheets/INDEX.md, council/loops/' }
-  cache = { deck, at: now.getTime() }
-  return deck
 }
