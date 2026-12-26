@@ -1,0 +1,99 @@
+[
+ {
+  "name": "Ajian_Walk",
+  "kind": "walk",
+  "speed": 1.2,
+  "seconds": 6,
+  "loop": true,
+  "fps": 30
+ },
+ {
+  "name": "Ajian_Run",
+  "kind": "run",
+  "speed": 3.0,
+  "seconds": 5,
+  "loop": true,
+  "fps": 30
+ },
+ {
+  "name": "Ajian_Wave",
+  "kind": "scene",
+  "keys": 21,
+  "scene": {
+   "label": "Wave",
+   "seconds": 4,
+   "events": [
+    {
+     "kind": "shift",
+     "at": 0.2,
+     "duration": 3.45,
+     "side": "left",
+     "amount": 0.025
+    },
+    {
+     "kind": "look",
+     "at": 0.3,
+     "duration": 3.2,
+     "yaw": 12,
+     "pitch": 0
+    },
+    {
+     "kind": "wave",
+     "side": "right",
+     "at": 0.55,
+     "duration": 2.9,
+     "cycles": 2,
+     "size": 0.64
+    },
+    {
+     "kind": "nod",
+     "at": 1.1,
+     "duration": 0.86,
+     "cycles": 1,
+     "amount": 8
+    }
+   ]
+  },
+  "fps": 20
+ },
+ {
+  "name": "Ajian_Idle",
+  "kind": "scene",
+  "keys": 21,
+  "scene": {
+   "label": "Idle",
+   "seconds": 8,
+   "events": [
+    {
+     "kind": "shift",
+     "at": 0.6,
+     "duration": 3.0,
+     "side": "left",
+     "amount": 0.03
+    },
+    {
+     "kind": "look",
+     "at": 1.4,
+     "duration": 2.2,
+     "yaw": -18,
+     "pitch": 2
+    },
+    {
+     "kind": "shift",
+     "at": 4.2,
+     "duration": 3.2,
+     "side": "right",
+     "amount": 0.03
+    },
+    {
+     "kind": "look",
+     "at": 5.0,
+     "duration": 2.0,
+     "yaw": 14,
+     "pitch": -3
+    }
+   ]
+  },
+  "fps": 15
+ }
+]
