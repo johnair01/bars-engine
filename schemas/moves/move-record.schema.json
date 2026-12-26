@@ -210,6 +210,300 @@
       ],
       "additionalProperties": false
     },
+    "plot": {
+      "description": "Open Up: where it makes space for the seed.",
+      "type": "object",
+      "properties": {
+        "domain": {
+          "type": "string",
+          "enum": [
+            "GATHERING_RESOURCES",
+            "DIRECT_ACTION",
+            "RAISE_AWARENESS",
+            "SKILLFUL_ORGANIZING"
+          ]
+        },
+        "campaign": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "A ticket, record, BAR or goal id the board holds."
+        }
+      },
+      "required": [
+        "domain",
+        "campaign"
+      ],
+      "additionalProperties": false
+    },
+    "options": {
+      "description": "Open Up: each option as its own entry, with what became of it and why.",
+      "minItems": 1,
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "option": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "offered",
+              "chosen",
+              "folded",
+              "parked"
+            ]
+          },
+          "why": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "option",
+          "state",
+          "why"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "chosenBy": {
+      "description": "Open Up: who chose, when an option is chosen.",
+      "type": "object",
+      "properties": {
+        "by": {
+          "type": "string",
+          "enum": [
+            "person",
+            "record",
+            "roll",
+            "agent"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        }
+      },
+      "required": [
+        "by"
+      ],
+      "additionalProperties": false
+    },
+    "answeredBy": {
+      "description": "Open Up: who gave each answer. An agent names q1 and q3; log_move fills in the rest. A person's answer logged by an agent has its source.",
+      "type": "object",
+      "properties": {
+        "q1": {
+          "type": "object",
+          "properties": {
+            "by": {
+              "type": "string",
+              "enum": [
+                "person",
+                "record",
+                "roll",
+                "agent"
+              ]
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          },
+          "required": [
+            "by"
+          ],
+          "additionalProperties": false
+        },
+        "q2": {
+          "type": "object",
+          "properties": {
+            "by": {
+              "type": "string",
+              "enum": [
+                "person",
+                "record",
+                "roll",
+                "agent"
+              ]
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          },
+          "required": [
+            "by"
+          ],
+          "additionalProperties": false
+        },
+        "q3": {
+          "type": "object",
+          "properties": {
+            "by": {
+              "type": "string",
+              "enum": [
+                "person",
+                "record",
+                "roll",
+                "agent"
+              ]
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          },
+          "required": [
+            "by"
+          ],
+          "additionalProperties": false
+        },
+        "q4": {
+          "type": "object",
+          "properties": {
+            "by": {
+              "type": "string",
+              "enum": [
+                "person",
+                "record",
+                "roll",
+                "agent"
+              ]
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          },
+          "required": [
+            "by"
+          ],
+          "additionalProperties": false
+        },
+        "q5": {
+          "type": "object",
+          "properties": {
+            "by": {
+              "type": "string",
+              "enum": [
+                "person",
+                "record",
+                "roll",
+                "agent"
+              ]
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          },
+          "required": [
+            "by"
+          ],
+          "additionalProperties": false
+        },
+        "q6": {
+          "type": "object",
+          "properties": {
+            "by": {
+              "type": "string",
+              "enum": [
+                "person",
+                "record",
+                "roll",
+                "agent"
+              ]
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          },
+          "required": [
+            "by"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "socratic": {
+      "description": "Open Up: any Socratic question asked, its answer and who gave it.",
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "answer": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "gave": {
+            "type": "object",
+            "properties": {
+              "by": {
+                "type": "string",
+                "enum": [
+                  "person",
+                  "record",
+                  "roll",
+                  "agent"
+                ]
+              },
+              "source": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              }
+            },
+            "required": [
+              "by"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "question",
+          "answer",
+          "gave"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "stillOpen": {
+      "description": "Open Up: what is still open.",
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000
+      }
+    },
+    "simulated": {
+      "description": "Open Up: set by log_move. True when no person gave any answer or made the choice.",
+      "type": "boolean"
+    },
     "rolls": {
       "description": "Open Up with rolled charges: exactly two, [desired, present].",
       "type": "array",
@@ -365,6 +659,62 @@
         "maxLength": 300
       }
     },
+    "feedings": {
+      "description": "Grow Up: each Game Master face it grew in, the composted weed that face was fed, and the capability that came out.",
+      "minItems": 1,
+      "maxItems": 12,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "face": {
+            "type": "string",
+            "enum": [
+              "shaman",
+              "challenger",
+              "regent",
+              "architect",
+              "diplomat",
+              "sage"
+            ]
+          },
+          "compost": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The id of a Clean Up record or BAR."
+          },
+          "capability": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "What can be done now that could not be done before."
+          },
+          "seen": {
+            "description": "How it worked on a case its maker had not used.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "face",
+          "compost",
+          "capability"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "reached": {
+      "description": "Show Up: how far it got. planted: built. watered: tested and shown. ripened: live. picked: used where it lives, and how it landed is known.",
+      "type": "string",
+      "enum": [
+        "planted",
+        "watered",
+        "ripened",
+        "picked"
+      ]
+    },
     "shows": {
       "description": "Show Up: what it shows (a pull request link, a live page or a check command with its exit status).",
       "maxItems": 20,
@@ -432,7 +782,7 @@
       }
     },
     "frame": {
-      "description": "The frame this move works in: root (the default), or a BAR as bar:<id>. A Show Up returns its frame; further work opens a child frame.",
+      "description": "The frame this move works in: root (the default), or a BAR as bar:<id>. A Show Up that is picked returns its frame; further work opens a child frame.",
       "type": "string",
       "pattern": "^(root|legacy|bar:[A-Za-z0-9_-]{3,64})$"
     },

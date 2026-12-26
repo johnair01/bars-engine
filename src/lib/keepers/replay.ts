@@ -3,7 +3,8 @@
  *
  * Each frame of the ticket is one BAR. Its first Wake Up plants it. Open Up, Clean Up, Grow Up and a later Wake Up water
  * it, and Show Up ripens it. Closing the ticket picks the ticket's own BAR, so work that is shown and not closed stays
- * ripe on the plant. A child frame's BAR has nothing further to close, so its Show Up picks it.
+ * ripe on the plant. A child frame's BAR has nothing further to close, so its Show Up picks it. A Show Up that says how far
+ * it reached waters the BAR until it says ripened, and a child's is picked only when it says picked.
  *
  * Every farm act goes through src/lib/between/farm.ts, and the ticket's state is never used to choose an act: it says
  * when the pick is tried, and the farm says whether the BAR can be picked. Pure: no clock, network or store. The keeper
@@ -11,9 +12,9 @@
  */
 import * as F from '../between/farm'
 import { ledgerEntry } from '../board/move-log'
-import { frameOf, LEGACY_FRAME, MOVE_LABEL, ROOT_FRAME, type Move } from '../board/move-rules'
+import { frameOf, LEGACY_FRAME, MOVE_LABEL, ROOT_FRAME, type Move, type Stage } from '../board/move-rules'
 
-export type LoggedMove = { move: Move; frame: string; at: string }
+export type LoggedMove = { move: Move; frame: string; at: string; reached?: Stage }
 export type RealTicket = { id: string; title: string; state: string; doneAt: string | null; moves: LoggedMove[] }
 export type Ending = 'picked' | 'ripe' | 'growing' | 'weeded' | 'never planted'
 export type Replay = {
@@ -38,10 +39,12 @@ export function movesFrom(ticket: string, records: Record<string, unknown>): Log
     const entry = ledgerEntry(data)
     if (!entry) return []
     if (typeof p?.at !== 'string' || !Number.isFinite(Date.parse(p.at))) throw new Error(`${id} has no readable time`)
-    return [{ move: entry.move as Move, frame: frameOf(entry), at: new Date(p.at).toISOString() }]
+    return [{ move: entry.move as Move, frame: frameOf(entry), at: new Date(p.at).toISOString(), ...(entry.reached ? { reached: entry.reached } : {}) }]
   }).sort((a, b) => a.at.localeCompare(b.at))
 }
 
+/** A Show Up ripens its BAR unless it says it only planted or watered it. */
+const ripens = (m: LoggedMove) => m.move === 'showUp' && m.reached !== 'planted' && m.reached !== 'watered'
 const dayOf = (at: string) => at.slice(0, 10)
 
 export function replayTicket(t: RealTicket, asOf: string): Replay {
@@ -96,14 +99,16 @@ export function replayTicket(t: RealTicket, asOf: string): Replay {
       if (!r.ok) { no(r.why); continue }
       farm = F.credit(r.farm, r.mint, today)
       log.push(`${today} ${name}: cleared the weeds, which waters it`)
-      if (move.move !== 'showUp') continue
+      if (!ripens(move)) continue
     }
-    if (move.move === 'showUp') {
-      const r = F.ripen(farm, i, 'Show Up', today)
-      if (!r.ok) { no(r.why); continue }
-      farm = r.farm
-      log.push(`${today} ${name}: ripe`)
-      if (bar !== root) pick(bar, today)
+    if (ripens(move)) {
+      if (!farm.slots[slot].plant?.ripe) {
+        const r = F.ripen(farm, i, 'Show Up', today)
+        if (!r.ok) { no(r.why); continue }
+        farm = r.farm
+        log.push(`${today} ${name}: ripe`)
+      }
+      if (bar !== root && move.reached !== 'ripened') pick(bar, today)
     } else {
       const r = F.water(farm, i, 'mana', today)
       if (!r.ok) { no(r.why); continue }

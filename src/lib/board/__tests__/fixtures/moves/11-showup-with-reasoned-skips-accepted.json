@@ -94,7 +94,8 @@
         "move": "growUp",
         "reason": "No build required"
       }
-    ]
+    ],
+    "reached": "picked"
   },
   "ctx": {
     "actor": "agent"

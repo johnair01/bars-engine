@@ -8,25 +8,49 @@
 
 import { z } from 'zod'
 import { NEXT_MOVE_TOOL } from '@/lib/mcp/loop-tools'
-import { MoveRecordSchema } from '@/lib/board/move-rules'
+import { MoveRecordSchema, QUESTIONS } from '@/lib/board/move-rules'
 import { MOVE_RECORD_FIELDS } from '@/lib/board/move-log'
+
+/**
+ * A field as the tool list carries it: without the length limits and closed-object marks, which every chat would pay to
+ * read. The server still checks them, and schemas/moves/ publishes them whole.
+ */
+const LEFT_OUT = new Set(['minLength', 'maxLength', 'maxItems'])
+function listed(node: unknown, named = false): unknown {
+  if (Array.isArray(node)) return node.map(n => listed(n))
+  if (!node || typeof node !== 'object') return node
+  // Inside `properties` the keys are field names, so none of them is dropped.
+  return Object.fromEntries(Object.entries(node)
+    .filter(([k, v]) => named || !(LEFT_OUT.has(k) || (k === 'additionalProperties' && v === false)))
+    .map(([k, v]) => [k, listed(v, !named && k === 'properties')]))
+}
 
 /** log_move's move-record fields, published from the one rule module's Zod schema so the list and the rules agree (NPG-15). */
 const RECORD_PROPS: Record<string, unknown> = (() => {
   const all = (z.toJSONSchema(MoveRecordSchema) as { properties?: Record<string, unknown> }).properties ?? {}
-  return Object.fromEntries(MOVE_RECORD_FIELDS.map(k => [k, all[k]]).filter(([, v]) => v))
+  const fields = Object.fromEntries(MOVE_RECORD_FIELDS.map(k => [k, listed(all[k]) as Record<string, unknown> | undefined]).filter(([, v]) => v)) as Record<string, Record<string, unknown>>
+  // One shape repeated six times is sent once, and hand-made rolls, which `roll: true` replaced, name their published shape.
+  const { by, source } = (fields.chosenBy as { properties: Record<string, unknown> }).properties
+  const { properties: _six, ...answeredBy } = fields.answeredBy
+  void _six
+  // q4 is shaped as q2, whose descriptions say it once.
+  const u = fields.unpacking as { properties: Record<string, Record<string, unknown>> }
+  const { feeling } = (u.properties.q4.items as { properties: Record<string, unknown> }).properties
+  const q4 = { ...u.properties.q4, items: { type: 'object', properties: { feeling, origin: { enum: ['rolled', 'reported'] }, superseded: { type: 'boolean' } }, required: ['feeling', 'origin'] } }
+  return { ...fields, unpacking: { ...u, properties: { ...u.properties, q4 } },
+    answeredBy: { ...answeredBy, propertyNames: { enum: QUESTIONS }, additionalProperties: { type: 'object', properties: { by, source }, required: ['by'] } },
+    proposedVibeulons: { type: 'array', items: { type: 'object' }, description: 'What a rolled Open Up suggests, each with origin: rolled. Nothing is minted.' },
+    rolls: { type: 'array', items: { type: 'object' }, description: 'Prefer roll: true. Otherwise exactly two, [desired, present], shaped as schemas/moves/roll.schema.json.' } }
 })()
-export const LOG_MOVE_RULES_NOTE = ' Each move carries what the board\'s one rule module asks (next_move names it): Wake Up cites, '
-  + 'Open Up all six unpacking questions (an agent\'s q2 and q4 rolled from two die rolls), Clean Up its block, Grow Up what it '
-  + 'builds, Show Up what it shows. A move out of order, or missing what it must carry, is refused before anything is written.'
+export const LOG_MOVE_RULES_NOTE = ' next_move names what each move carries; the fields below say which move each belongs to. A move out '
+  + 'of order, or missing what it must carry, is refused before anything is written.'
 
 /** The native EA d20 roll (agent-first-ea-d20-native-roll-author-ruling-001): no separate tool, a field of log_move. */
 export const LOG_MOVE_ROLL_PROPERTY = {
   type: 'boolean',
-  description: 'Open Up only. true: the server rolls the Emotional Alchemy d20 twice (desired, then present), stores a receipt for '
-    + 'each, and fills q2 and q4 with the rolled feelings, marked rolled. Send no rolls of your own. Calling again on the same '
-    + 'ticket and frame replays the same two receipts (a dry call rolls too, so you can write q5 for the rolled feelings '
-    + 'before the live call); there is no third roll. Agents roll first; a player rolls once unlocked. A roll mints nothing.',
+  description: 'Open Up only. true: the server rolls the Emotional Alchemy d20 twice (desired, then present), stores a receipt '
+    + 'for each, and fills q2 and q4, marked rolled. Send no rolls of your own. A dry call rolls too, so you can write q5 for the '
+    + 'rolled feelings; calling again replays the same two. Agents roll first; a player rolls once unlocked. A roll mints nothing.',
 }
 
 export type ToolMeta = {
