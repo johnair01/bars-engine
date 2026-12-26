@@ -121,6 +121,7 @@ class Batch(unittest.TestCase):
         code, text, _ = run('--join', board)
         self.assertEqual((code, [t['title'] for t in board.tickets]), (0, ['Read ship batch 3']))
         self.assertIn('work_begin with ticketId t1', text)
+        self.assertIn('`carrier`', board.tickets[0]['brief'])
         self.assertIn('lane "hold" and waitsOn ["row:ship-batch-3"]', board.tickets[0]['brief'])
         self.assertIn(f'"1@{1:040x}"', text)
 
