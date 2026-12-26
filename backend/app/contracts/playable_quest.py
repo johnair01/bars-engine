@@ -194,7 +194,7 @@ class PlayableQuest(BaseModel):
         if self.start not in nodes:
             raise ValueError("no start node")
         if self.polarity is None and any(c.turn for n in self.nodes for c in n.choices):
-            raise ValueError("a choice turns a polarity and the quest holds no polarity map")
+            raise ValueError("this quest turns a polarity without holding its map")
         return self
 
 

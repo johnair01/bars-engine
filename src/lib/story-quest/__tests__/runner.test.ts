@@ -174,6 +174,6 @@ describe('the grove and the workshop', () => {
     const q = structuredClone(g); q.polarity!.poles[0].warnings = []
     expect(check(q)).toContain('the keep pole has no warnings')
     delete q.polarity
-    expect(check(q)).toContain('a choice turns a polarity and the quest holds no polarity map')
+    expect(check(q)).toContain('this quest turns a polarity without holding its map')
   })
 })

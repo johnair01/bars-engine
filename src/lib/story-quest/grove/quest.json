@@ -2,7 +2,7 @@
  "schema": "playable-quest-0.2",
  "id": "grove-workshop",
  "version": "0.1.0",
- "title": "The grove and the workshop",
+ "title": "The Grove workshop",
  "about": "The first polarity a player meets: keep the old grove or build in it. Both people's opening lines come from live/living-commons-story-001. Farm numbers live in src/lib/between/farm.ts.",
  "wording": "The residents' first lines come from living-commons-story-001. The other lines and the polarity map are agent drafts for Wendell to correct.",
  "source": "live/living-commons-story-001/index.html, grove-workshop",
