@@ -15,7 +15,7 @@ const bank = unpack(fs.readFileSync(path.join(src, 'library/hands.glb')))
 const cat = JSON.parse(fs.readFileSync(path.join(here, '../../public/handcraft/vendor/library/catalog.json')))
 export const TAKES = ['Rest', 'Fidget', 'Point', 'Wave', 'Beckon', 'Halt', 'Approve', 'Rail', 'Handle', 'Loop', 'Line', 'Cup', 'Pinch', 'Card', 'Case', 'Stylus']
 // figure key -> swapHands mode it is fitted for (1 = {joints: true}, the homestead hands)
-export const FIGURES = { 'sect-man-a': 0, 'sect-woman-b': 0, 'sect-woman-c': 0, 'vsix-joiner': 1, 'village-joiner': 1 }
+export const FIGURES = { 'sect-man-a': 0, 'sect-woman-b': 0, 'sect-woman-c': 0, 'vsix-joiner': 1, 'village-joiner': 1, 'vsix-lamp': 1, 'vsix-seed': 1, 'vsix-tea': 1, 'vsix-gate': 1, 'vsix-road': 1 }
 // takes only some figures carry: Token closes on the Go stone (public/go, 2026-12-25), tried on one body first
 export const EXTRA = { 'sect-woman-b': ['Token'] }
 const fing = { index: 'Index', middle: 'Mid', ring: 'Ring', pinky: 'Pinky', thumb: 'Thumb' }

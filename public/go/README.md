@@ -169,3 +169,18 @@ Wendell, 2026-12-26, on go-ground-look-1: "What I'm imagining is not unlike a po
 - The two pages talk by `postMessage`: `ready` lifts the black, `leave` carries the result, or the unfinished game, which comes back in the address after `#` when you ask again.
 - `play.html` on its own goes to the room. `play.html?row` still opens the earlier row of tables.
 - Walls, furniture and people stop you. The floor is a 10 cm grid read from the place itself (`close`), so another entry in `PLACES` needs no hand-made map. `loadPlace(key, { whole: true })` also draws what the seated game leaves out behind the player.
+
+## Asking someone in the real Commons: `commons.html`
+
+Wendell, 2026-12-25 and 26: "Play Go with any NPC", "at the end of the game they return to where they met the NPC".
+
+- `commons.js` boots the Commons' own kernel and composition from `/live/commons-shared-foundation-001/`, unchanged, and adds one button to its talk sheet. A story quest built on the same kernel can call `mountGo(api)` the same way.
+- All six residents play. `VILLAGE` in `room.js` holds their names and pace; each has a bank of finger motions in `../handcraft/banks`. `play.html?met=<key>` opens with only that person.
+- `duel.js` is the cut to black and the way back, shared with `ground.html`. The world stops drawing while the game is open. The talk is still open when you return, on the same spot, and they say how it went.
+- An unfinished game waits with each person until the page closes.
+
+Driven on 2026-12-26 at 390x780 with the Road traveler: walked to them, talked, asked, one stone each, left, continued at move 2,
+finished, returned to the same spot, walked on. The other five were each asked for one stone on the game page. No real phone yet.
+
+The Tea keeper's right sleeve is joined to the skirt in the model file, so thin dark slivers show between them on a reach.
+Cutting stretched triangles at load was tried twice and tore the clothes; it needs the model repaired.
