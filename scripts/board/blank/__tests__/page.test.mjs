@@ -49,6 +49,7 @@ describe('ifTabLeaves: what a page can let go of', () => {
     expect(ifTabLeaves(star, 'z')).toMatchObject({ reaches: [{ line: 3, ids: ['zz'] }], promises: [4] })
     for (const pick of ['#zz,#q', '#zz:empty', '#zz>b', 'i #zz']) expect(ifTabLeaves(star + `\n<script>document.querySelector("${pick}")</script>`, 'z').reaches).toHaveLength(2)
     expect(ifTabLeaves(star + `\n<script>el("zz-other")</script>`, 'z').reaches).toHaveLength(1)
+    expect(ifTabLeaves(star.replace('id="zz"', "id='zz'"), 'z').holds).toContain('zz')
     expect(() => ifTabLeaves(PAGE, 'none')).toThrow('no tab called none')
   })
 })

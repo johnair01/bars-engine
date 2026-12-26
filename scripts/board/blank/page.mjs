@@ -6,7 +6,8 @@
  * does not know a street address, another country's phone number or a name spelled in code, so a person has the last look.
  * `withoutComments` serves the same program with its comments left at home.
  * The Sage's: what a page can let go of. `ifTabLeaves` says what a tab holds, which lines still reach for it, and which
- * sentences elsewhere promise it, so a tab is let go with its promises kept.
+ * sentences elsewhere promise it, so a tab is let go with its promises kept. An id in the middle of a list of ids, as in
+ * `aria-describedby="other this"`, is not seen.
  *
  * The person's names are passed in and never written here.
  */
@@ -105,7 +106,7 @@ function labelOf(html, tab) {
 
 export function ifTabLeaves(html, tab) {
   const [open, shut] = span(html, tab)
-  const holds = [...html.slice(open, shut).matchAll(/\bid="([^"]+)"/g)].map((m) => m[1])
+  const holds = [...html.slice(open, shut).matchAll(/\bid=(["'])(.+?)\1/g)].map((m) => m[2])
   const ids = [...holds, `tab-${tab}`, `n-${tab}`]
   const lineOf = (at) => html.slice(0, at).split('\n').length
   const first = lineOf(open), last = lineOf(shut)
