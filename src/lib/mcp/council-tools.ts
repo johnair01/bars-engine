@@ -510,11 +510,10 @@ export const TOOLS = [
   {
     name: 'amend_ticket',
     title: 'Amend a ticket\'s contract',
-    description: 'Repair the contract of a ready or held ticket in place (POST /api/work/:id/amend): set `repo`, `files`, `done` and/or `goal` '
-      + 'without filing a new ticket. `title` or `brief` can be corrected with `authority`. The id, his ruling, the source and the rows stay; each change is '
-      + 'logged in basis.amendments with who, when, why and the old and new values. A claimed, done or failed ticket is refused, and so is a bad '
-      + 'repo (owner/name), an empty files list, a path that is absolute or has "..", or an unknown field. The same amendment twice changes nothing '
-      + '(`changed: false`). The answer is read back from the store: the stored contract, what it still lacks and the history.',
+    description: 'Repair a ready or held ticket\'s contract in place: set `repo`, `files`, `done` or `goal` without a new ticket. '
+      + '`title` or `brief` needs `authority`. The id, his ruling, the source and the rows stay, and basis.amendments logs who, when, why '
+      + 'and the old and new values. Refused: a claimed, done or failed ticket, a bad repo, an empty files list, an absolute path or one with '
+      + '"..", an unknown field. The same amendment twice changes nothing. Answers the stored contract, what it still lacks and the history.',
     inputSchema: {
       type: 'object',
       properties: {
