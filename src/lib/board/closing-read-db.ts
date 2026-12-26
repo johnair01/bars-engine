@@ -51,8 +51,12 @@ export async function recordClosingRead(db: PrismaClient, id: string, answer: Re
       typeof answer.steer === 'string' && answer.steer.trim() ? `His words: ${answer.steer.trim()}` : '',
       ...awards.map(a => `To mint it: ${a}.`)].filter(Boolean).join('\n\n') + '\n',
     links: [{ to: about, kind: 'cites' }],
+    // A new bar record is refused without this. The work it cites carries the campaign.
+    alignment: { status: 'unaligned', reason: 'A charge on finished work; the work it cites carries its campaign.' },
     provenance: { source: 'closing-read', row: id, ...(ticket ? { ticket } : {}), reads },
   } }
   const written = await sessionWriteGoverned(db, [doc], false, undefined, undefined, 'closing-read')
+  // A refusal is returned, not thrown: without this his charge is lost and nothing says so.
+  if (written.refused.length) throw new Error(written.refused.join('; '))
   await edgesAfterWrite(db, [doc], written.written, 'closing-read')
 }

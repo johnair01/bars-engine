@@ -4,13 +4,19 @@
 <link rel="stylesheet" href="/ui/tokens.css"><link rel="stylesheet" href="/ui/bible.css"><link rel="stylesheet" href="./play.css"></head><body>
 <canvas id="table" tabindex="0" role="application" aria-label="Go board. Arrow keys aim, Enter places a stone, Escape sits back." aria-describedby="status aim"></canvas>
 <div id="edges" aria-hidden="true"></div><div id="tag" aria-hidden="true" hidden></div>
+<!-- @ui-bible ui-aesthetic-sheet003-controls-b (the row of opponents: one lacquer button sits you down, plain ones turn you to someone else) -->
+<section id="choose" aria-label="Choose your opponent">
+  <div class="ub-panel"><p id="who" class="ub-title"></p><p id="call" class="ub-quiet" aria-live="polite"></p></div>
+  <div class="row"><button id="sit" class="ub-button primary"></button></div>
+  <div class="row" id="names" role="group" aria-label="Opponents"></div>
+</section>
 <!-- @ui-bible ui-aesthetic-sheet003-controls-b (one lacquer button for the act, plain ones beside it, all outside the panel)
      @ui-bible global-user-ui-bible-living-hand-inheritance-01-hand-semantics-bar-001 (aiming and placing are two steps; moving the view keeps the game)
      @ui-bible global-user-ui-bible-living-grammar-010-mobile-author-refine-001 (nothing scrolls, and the table stays in view) -->
-<section id="bar" aria-label="Your turn">
+<section id="bar" hidden aria-label="Your turn">
   <div class="ub-panel"><p id="status" class="ub-title" role="status">Setting the board.</p><p id="aim" class="ub-quiet" aria-live="polite"></p></div>
   <div class="row"><button id="place" class="ub-button primary" disabled>Place stone</button><button id="view" class="ub-button">Look closer</button></div>
-  <div class="row"><button id="pass" class="ub-button">Pass</button><button id="again" class="ub-button">New game</button></div>
+  <div class="row"><button id="pass" class="ub-button">Pass</button><button id="again" class="ub-button">New game</button><button id="leave" class="ub-button">Leave table</button></div>
 </section>
 <!-- @ui-bible ui-aesthetic-sheet003-typography-composition-c (serif title on a light field, with its buttons below the card) -->
 <dialog id="ask" aria-labelledby="ask-title"><div class="ub-card"><h1 id="ask-title" class="ub-title"></h1><hr class="ub-rule"><p id="ask-text"></p></div>
