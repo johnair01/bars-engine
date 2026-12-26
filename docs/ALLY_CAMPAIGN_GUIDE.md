@@ -495,7 +495,7 @@ a board where both are visible.
 | A picked task shows as "already taken" | Working as designed. Claims are conditional on `status='open'`, so two simultaneous submits can't both win. The finish screen names how many were skipped. |
 | Figures show *(estimate)* | The key is still in `UNCONFIRMED`. |
 | "prisma db push is forbidden" | It is. Hand-author a migration; see [`PRISMA_MIGRATE_STRATEGY.md`](./PRISMA_MIGRATE_STRATEGY.md). |
-| `vitest` says "No test files found" | `vitest.config.ts` uses an explicit include allowlist. Add the path. |
+| `vitest` says "No test files found" | `vitest.config.ts` includes the test files under `src`, `tools`, `scripts` and `tests` that import vitest. Check the import and the folder. |
 
 ---
 
