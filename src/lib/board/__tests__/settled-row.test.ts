@@ -23,7 +23,7 @@ const sha = (c: string) => c.repeat(40)
 const five = ['1583', '1584', '1585', '1589', '1590'].map((n, i) => `${n}@${sha('abcde'[i])}`)
 const six = [...five, `1591@${sha('f')}`]
 const ship = (batch?: string[], then = 'Ship #1583.') => ({ kind: 'questions', pass: 'p', faces: ['sage'], strand: 'ship-batch',
-  q: 'Ship them?', options: [{ v: 'A', label: 'Ship', then }], ...(batch ? { batch } : {}) })
+  q: 'Ship them?', options: [{ v: 'A', label: 'Ship', then }], carrier: 'ticket:cmbatchticket000000000003', ...(batch ? { batch } : {}) })
 const read = (batch?: string[], kind = 'pass') => ({ collection: 'records', docId: 'ship-batch-read-3',
   data: { kind, path: 'council/passes/x.md', body: 'x', ...(batch ? { batch } : {}) } })
 const asked = { kind: 'questions', pass: 'p', faces: ['sage'], q: 'Which door?', options: [{ v: 'A', label: 'Red' }] }
@@ -76,6 +76,9 @@ describe('a ship question needs the read of its batch', () => {
     const r = await board(seed).post('ship-batch-3', ship(batch))
     expect(r.written).toEqual([])
     expect(r.refused.join()).toMatch(why)
+  })
+  it.each([['none', undefined], ['no ticket id', 'the batch']])('refuses a question whose carrier is %s', async (_n, carrier) => {
+    expect((await board([read(five)]).post('ship-batch-3', { ...ship(five), carrier })).refused.join()).toMatch(/names its `carrier`/)
   })
   it('refuses an option that ships what was not read', async () => {
     expect((await board([read(five)]).post('ship-batch-3', ship(five, 'Ship #1583 and #1591'))).refused.join()).toMatch(/ships #1591/)

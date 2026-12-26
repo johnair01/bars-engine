@@ -1,3 +1,4 @@
+import { alreadyTold } from './ticket'
 import { unmergedRefusal } from './merged-gate'
 import { linkBlockers, type HoldCause } from './waits-on'
 import type { Prisma } from '@prisma/client'
@@ -138,6 +139,8 @@ export async function steerTicket(db: Db, id: string, to: string, by: string, no
     const ticket = await db.workTicket.findUniqueOrThrow({ where: { id } })
     return { ok: true as const, ticket, bounce: r.bounce, quests: r.quests, recovery: null, boundary: ticketBoundary(ticket, { now, dry }) }
   }
+  if (to === 'hold' && cause && alreadyTold(t.basis, cause.nodes))
+    return refuse(409, ticketBoundary(t, { now, dry }), 'He has already answered what this would wait on, and his answer is on the ticket. Claim it and carry the answer out.')
   // `split` breaks the ticket into a concept ticket in an image lane and this ticket as the build, held until the concept has pictures.
   if (to === 'split') {
     const lit = IMAGE_LANES.filter(l => !dry.has(l))
