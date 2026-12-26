@@ -43,4 +43,35 @@ describe('whats_next', () => {
     expect(a.yours?.ref).toBe('row:secrets-paste-1')
     expect(a.text.split('\n')[0]).toBe('His: Answer "Where do keys go?". It is the top open decision.')
   })
+
+  const waiting = { held: [{ id: 'amend', title: 'Amend a ticket', why: '' }], blockersDone: ['amend'],
+    blocks: [{ from: 'ticket:old', to: 'ticket:amend' }], results: { 'ticket:old': 'Closed. bars-engine #1421 holds the change.' } }
+
+  it('2026-12-25: a closed ticket whose pull request never merged clears no hold', () => {
+    const a = whatsNext({ ...base, ...waiting, pulls: [pr(1421, { state: 'open', merged: false })] })
+    expect(a.mine).toBeNull()
+    expect(a.unseen.join(' ')).toContain('bars-engine#1421, named by closed ticket old, has not merged')
+  })
+
+  it('clears it once that pull request merged, and says which it read', () => {
+    const a = whatsNext({ ...base, ...waiting, pulls: [pr(1421, { state: 'closed', merged: true })] })
+    expect(a.mine).toMatchObject({ ref: 'ticket:amend', why: 'What it waits on is finished, and bars-engine#1421 merged.' })
+  })
+
+  it('says it could not read it, and does not clear on a result that names nothing', () => {
+    expect(whatsNext({ ...base, ...waiting }).unseen.join(' ')).toContain('could not be read')
+    const bare = whatsNext({ ...base, ...waiting, results: { 'ticket:old': 'Done.' } })
+    expect([bare.mine, bare.unseen.join(' ').includes('names no pull request')]).toEqual([null, true])
+    expect(whatsNext({ ...base, ...waiting, results: { 'ticket:old': 'No code change was needed.' } }).mine?.ref).toBe('ticket:amend')
+  })
+
+  it('reports a held ticket whose own pull request merged as shipped and waiting to be closed', () => {
+    const merged = [pr(1589, { state: 'closed', merged: true })]
+    const t = { id: 'amend', title: 'Amend a ticket', why: 'waiting on merge: bars-engine #1589' }
+    for (const snap of [{ held: [t] }, { held: [{ ...t, why: '' }], own: { amend: ['pr:johnair01/bars-engine#1589'] } }]) {
+      const a = whatsNext({ ...base, ...snap, pulls: merged })
+      expect(a.mine?.why).toBe('It shipped: bars-engine#1589 merged and it is waiting to be closed.')
+    }
+    expect(whatsNext({ ...base, held: [t], pulls: [pr(1589, { state: 'open', merged: false })] }).mine).toBeNull()
+  })
 })
