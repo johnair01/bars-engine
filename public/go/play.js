@@ -4,7 +4,7 @@
 // "there should be a way for players to know where they are putting their stones on the board in a way that makes sense").
 // The rules are src/lib/go, bundled as rules.js. The game is kept on this device after every turn, so it can be picked up or restarted.
 import * as THREE from 'three';
-import { newGame, play, replay, toPlay, isOver, score, chooseTurn } from './rules.js';
+import { newGame, play, replay, toPlay, isOver, score, deadStones, chooseTurn } from './rules.js';
 import { loadSet, pointAt, HEIGHT, PLACE } from './stone-hand.js';
 import { BOARD, STONE, nearestPoint } from './stone.js';
 import { firstHand, BEATS, BOWL_AT } from './first-hand.js';
@@ -56,7 +56,7 @@ const mine = () => !busy && !isOver(game) && toPlay(game) === ME;
 function say() {
   if (sat == null) return choose();
   const t = game.turns.at(-1), over = isOver(game), n = game.turns.length + 1;
-  if (over) { const s = score(game), b = s.black > s.white; $('status').textContent = `${b ? 'You win' : `${They()} wins`} by ${Math.abs(s.black - s.white)}.`; $('aim').textContent = `You ${s.black}, ${them()} ${s.white}. White's score includes 6.5 points for going second.`; }
+  if (over) { const s = score(game), b = s.black > s.white; $('status').textContent = `${b ? 'You win' : `${They()} wins`} by ${Math.abs(s.black - s.white)}.`; $('aim').textContent = `You ${s.black}, ${them()} ${s.white}. White's score includes 6.5 points for going second.${deadStones(game).length ? ' The faded stones were dead, so they came off first.' : ''}`; }
   else if (busy && toPlay(game) === ME && t) { $('status').textContent = `${They()} ${t.move === 'pass' ? 'passes' : 'is placing a stone'}`; $('aim').textContent = ''; }
   else { $('status').textContent = toPlay(game) === ME ? n === 1 ? 'You play black and go first' : `Your turn, move ${n}` : `${They()} is thinking`; $('aim').textContent = aim ? aim.why ? aim.why : `${aim.at} is open.` : t ? (t.move === 'pass' ? (t.color === ME ? 'You passed.' : `${They()} passed. Pass too and the game ends.`) : `${t.color === ME ? 'You' : They()} played ${t.at}.`) + (toPlay(game) === ME && close < 0.5 ? ' Tap the board to look closer.' : '') : close < 0.5 ? 'Tap the board to look closer.' : 'Tap where two lines cross to aim.'; }
   $('place').textContent = aim && !aim.why ? `Place at ${aim.at}` : 'Place stone'; $('place').disabled = !mine() || !aim || !!aim.why; $('pass').disabled = !mine(); $('again').disabled = !game.turns.length;
@@ -89,8 +89,10 @@ async function theirs(at, c) { // the opponent takes a white stone and sets it d
 async function reply(round) {
   if (!isOver(game) && toPlay(game) !== ME) { say(); await wait(still.matches ? 300 : 650); if (round !== thinking) return; const t = chooseTurn(game, seed), r = play(game, t); if (!r.ok) throw new Error(r.why); game = r.game; keep();
     if (t.move === 'place') { say(); await theirs(t.at, t.color); if (round !== thinking) return; const gone = taken(game); if (gone.length) await lift(gone); if (round !== thinking) return; } lay(game); }
-  busy = false; mark(); say();
+  busy = false; mark(); say(); if (isOver(game)) fade(deadStones(game));
 }
+// the dead stones stay where they were played, faded, so the count can be followed on the board
+function fade(names) { for (const n of names) stones.get(n)?.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.45; o.castShadow = false; } }); }
 function start(g, s) { thinking++; live.clear(); game = g; seed = s; aim = null; aimAt.visible = false; moving = null; busy = true; layer.clear(); stones.clear(); rest(); lay(game); reply(thinking); }
 const fresh = () => { const s = 1 + Math.floor(Math.random() * 1e6); start(newGame(`go-${Date.now().toString(36)}`), s); keep(); };
 function ask(title, text, yes, no) { $('ask-title').textContent = title; $('ask-text').textContent = text; $('ask-yes').textContent = yes; $('ask-no').textContent = no; const d = $('ask'); d.showModal(); return new Promise(r => { $('ask-yes').onclick = () => { d.close(); r('yes'); }; $('ask-no').onclick = () => { d.close(); r('no'); }; d.oncancel = () => r('closed'); }); }

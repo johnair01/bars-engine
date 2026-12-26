@@ -86,6 +86,7 @@ putting their stones on the board" (his spelling corrected here; the ticket hold
 - Two places to look from. The seat shows the table and the hands. Close shows the whole board as large as the free screen allows. Tap the board, pinch, turn the wheel, or press Look closer and Sit back.
 - Aim, then place. Touching the board shows a see-through stone, a line each way to the edge, the lit letter and number, and the name on the button. Nothing is placed until the button, a second tap on the same point, or Enter. A point the rules refuse says why.
 - One game is kept with each opponent on this device after every turn (`localStorage`, keys `go-9x9-game:<who>`). Choosing them again carries it on. New game asks first.
+- The count takes dead stones off first (`src/lib/go/alive.ts`): the final board is played out 240 times with random turns, and a chain that mostly ends as the other color's is dead. The end screen shows them faded. Wendell, 2026-12-26: "Sect brother shouldn't have won its game. It didn't have any alive stones".
 - The rules and White's moves are `src/lib/go`, bundled into `rules.js` by `npm run go:rules`; a test fails when the two differ.
 - The panel, card and buttons are `/ui/bible.css`, and each file cites the UI Bible rule it follows.
 
