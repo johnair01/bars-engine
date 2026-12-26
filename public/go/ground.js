@@ -1,5 +1,5 @@
 // ground.js: a small room to walk about in, to try the Go opponents in 3D: walk right round each one, have them wave or place a stone,
-// and light the room. Whoever you are nearest is the one who answers.
+// and light the room. The nearest person you are looking at is the one who answers.
 // Wendell, on go-commons-look-2: "Build a small one I can play: A test ground for the characters; 3D." Then, 2026-12-26, of a page that
 // only turned the view: "I don't have a link to being able to walk around them".
 // The people, tables and room are the game's own files, so what is seen here is what the game plays.
@@ -15,7 +15,7 @@ const scene = new THREE.Scene(); scene.background = new THREE.Color(0xd9c4a6); c
 const set = await loadSet(), room = makeRoom(scene, set), row = room.seats[0].g.parent, carried = set['stone-white'].clone(true); carried.visible = false; scene.add(carried);
 row.position.x = APART * (CAST.length - 1) / 2; const X = room.seats.map(s => row.position.x + s.x); // the row stands still with its middle at 0, and you do the moving
 const POINTS = ['E5', 'C7', 'G3', 'J9', 'A1', 'G7', 'C3', 'A9', 'J1']; // the middle, then further out to each corner
-const HINT = 'Use the stick to walk. Drag to look.', KEYS = 'Arrow keys walk and turn. Drag to look.', hint = () => matchMedia('(hover: hover)').matches ? KEYS : HINT;
+const HINT = 'Use the stick to walk. Drag to look.', KEYS = 'Use the arrow keys to walk and turn. Drag to look.', hint = () => matchMedia('(hover: hover)').matches ? KEYS : HINT;
 let face = 1, act = null, lit = 0, bright = 0, around = null, failed = false;
 const name = () => { const n = CAST[face].name; return n[0].toUpperCase() + n.slice(1); };
 function say(text) { const s = room.seats[face]; $('who').textContent = name(); $('call').textContent = text || (failed ? 'Could not be loaded. Reload to try again.' : !s.body ? `Loading ${CAST[face].name}.` : hint()); $('wave').disabled = $('stone').disabled = !s.body || !!act; $('light').disabled = !around; $('light').textContent = lit ? 'Dim the room' : 'Light the room'; }
@@ -61,13 +61,13 @@ const size = () => R.setSize(innerWidth, innerHeight, false); addEventListener('
 let then = performance.now(); const eyes = X.map(x => V(x, 1.2, -1));
 function frame(now) {
   const dt = Math.min(0.1, (now - then) / 1000), t = now / 1000; then = now; walk(dt); look();
-  if (!act) { const d = i => Math.hypot(me.x - X[i], me.z - 0.5), i = X.map((_, k) => k).sort((a, b) => d(a) - d(b))[0]; if (i !== face && d(i) < d(face) - 0.15) { face = i; say(); } }
+  if (!act) { const d = i => Math.hypot(me.x - X[i], me.z - 0.5) + (Math.cos(Math.atan2(X[i] - me.x, 0.5 - me.z) - me.yaw) < 0.6 ? 0.8 : 0), i = X.map((_, k) => k).sort((a, b) => d(a) - d(b))[0]; if (i !== face && d(i) < d(face) - 0.15) { face = i; say(); } }
   if (act) act.t += dt; const s = room.seats[face], here = V(X[face], 0, 0); let beckon = 0, since = null, move = null;
   if (act?.kind === 'wave') { since = act.t; beckon = Math.max(0, Math.min(1, act.t / CALL.raise, (CALL.end - act.t) / CALL.lower)); if (act.t >= CALL.end) { act = null; say(); } }
   if (act?.kind === 'stone') { move = { t: Math.min(act.t, MOVE.end), bowl: WHITE_BOWL.clone().add(V(0, 0.045, 0)).add(here), point: pointAt(act.at).add(here) }; if (act.t >= MOVE.down && !act.laid) { act.laid = true; const o = set['stone-white'].clone(true); o.position.copy(pointAt(act.at)); s.laid.add(o); } if (act.t >= MOVE.end) { act = null; say(); } }
   carried.visible = false;
-  room.seats.forEach((k, i) => { const at = V(X[i], 0, 0), mine = i === face, back = me.z > 0.6 - 0.35 * Math.abs(me.x - X[i]); // they watch you while you are in front of them, and look ahead once you are behind
-    eyes[i].lerp(mine && move ? pointAt('E5').add(at).add(V(0, 0.3, -0.1)) : back ? V(X[i], FLOOR + 1, -2) : cam.position, 1 - Math.exp(-dt * 4)); if (!k.body) return;
+  room.seats.forEach((k, i) => { const at = V(X[i], 0, 0), mine = i === face, back = me.z > 0.6 - 0.35 * Math.abs(me.x - X[i]); // they watch you while you are in front of them, look ahead once you are behind, and look past the board as they place a stone, so a face still shows from standing height
+    eyes[i].lerp(mine && move ? pointAt('E5').add(at).add(V(0, 0.42, -0.6)) : back ? V(X[i], FLOOR + 1, -2) : cam.position, 1 - Math.exp(-dt * 4)); if (!k.body) return;
     const r = k.body.pose(t + i * 1.3, mine ? { beckon, since, move, look: eyes[i] } : { look: eyes[i] }); if (mine && r.stone && !act?.laid) { carried.visible = true; carried.position.copy(r.stone); } });
   if (around) { if (Math.abs(lit - bright) > 1e-3) { bright += (lit - bright) * (1 - Math.exp(-dt * 1.5)); around.light(bright, { scene, hemi, sun }); } if (!still.matches) around.tick(dt); }
   R.render(scene, cam);

@@ -11,11 +11,11 @@
 #knob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px; border: 2px solid var(--ui-brass); border-radius: 50%; background: var(--ui-lacquer); pointer-events: none; }
 #acts { position: fixed; right: calc(12px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); width: min(196px, calc(100vw - 176px)); display: grid; gap: 8px; } #acts .ub-button { width: 100%; padding: 0 4px; }
 </style></head><body>
-<canvas id="table" tabindex="0" role="application" aria-label="A room with three people at Go tables. Use the arrow keys: up and down walk, left and right turn."></canvas>
+<canvas id="table" tabindex="0" role="application" aria-label="A room with three people at Go tables. Use the arrow keys to walk and turn."></canvas>
 <!-- @ui-bible ui-aesthetic-sheet003-controls-b (one lacquer button for the act, plain ones beside it, all outside the panel)
      @ui-bible global-user-ui-bible-living-hand-inheritance-01-hand-semantics-bar-001 (walking and looking never start or stop what someone is doing) -->
 <div id="top"><div class="ub-panel"><p id="who" class="ub-title">Loading the room.</p><p id="call" class="ub-quiet" aria-live="polite">Use the stick to walk. Drag to look.</p></div>
 <div class="row"><button id="light" class="ub-button" disabled>Light the room</button><button id="play" class="ub-button">Play Go</button></div></div>
 <div id="stick" aria-hidden="true"><div id="knob"></div></div>
-<div id="acts" role="group" aria-label="Ask them to"><button id="wave" class="ub-button primary" disabled>Wave</button><button id="stone" class="ub-button" disabled>Place a stone</button></div>
+<div id="acts" role="group" aria-label="Ask the nearest person"><button id="wave" class="ub-button primary" disabled>Ask for a wave</button><button id="stone" class="ub-button" disabled>Ask for a move</button></div>
 <script type="module" src="./ground.js"></script></body></html>
