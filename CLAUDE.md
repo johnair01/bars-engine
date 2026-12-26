@@ -54,6 +54,11 @@ the repo and on the board, send the coordinator the handoff, drop PR watches and
 
 Wendell, 2026-10-04: *"If you need rulings from me this should've gone to the council?"*
 
+A second hook holds a report that ends in a list of undone work (`council/tools/open_items.py --hook`, on Stop, SubagentStop and a
+worker's hand-back; Wendell, 2026-12-25: "This should trigger another loop"). Each item under "Not done", "Not tested", "Left out"
+or "Limits" ends done with evidence, blocked with its ticket, out of the ask with the reason, or named as his decision. The hook
+refuses twice, lets the third try through and tells him; every worker gets the rule at its start. Known misses are listed in the file.
+
 ## Lane slots grow; a refusal is a fault to fix
 
 Wendell, 2026-12-24: "This isn't a fixed number", then "This isn't up for interpretation harden the contract so you

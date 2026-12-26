@@ -9,6 +9,7 @@ export default defineConfig({
     environment: 'node',
     include: [
       'src/lib/board/__tests__/closing-read.test.ts',
+      'src/lib/board/__tests__/closing-read-record.test.ts',
       'src/lib/board/__tests__/closing-read-db.test.ts',
       'src/lib/work/__tests__/inheritance-gate.test.ts',
       'src/lib/work/__tests__/interface-work.test.ts',
@@ -246,6 +247,7 @@ export default defineConfig({
       'src/app/api/mcp/__tests__/book-read.test.ts',
       'src/lib/book-foundry/__tests__/edition.test.ts',
       'src/lib/board/look-app/__tests__/card-moves.test.ts',
+      'src/lib/board/look-app/__tests__/accept.test.ts',
       'src/lib/board/look-app/__tests__/charge.test.ts',
       'src/app/api/board/saves/__tests__/route-card-play.test.ts',
       'src/lib/board/look-app/__tests__/look.test.ts',
