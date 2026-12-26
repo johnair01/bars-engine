@@ -221,7 +221,7 @@ His ruling: work is not complete until it gets to a decision row, so the row com
 - **Hole 7, a steer into a dry lane**: `steerTicket` refuses it with 409 and says to pick a lit lane or hold.
 
 `src/lib/work/__tests__/stall.test.ts` covers the pure parts (one row a shape a day, ids read back off a body and
-merged, nothing written without a store) and is registered in `vitest.config.ts`.
+merged, nothing written without a store).
 
 Still open: the dated hold (`basis.hold.until`, hole 3's second half), the close asking him about work still in flight
 (hole 8), the picture `no look:` escape (9), a quiet lane with a full deck (11), answers older than seven days (12), a
