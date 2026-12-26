@@ -129,6 +129,8 @@ export const MoveRecordSchema = z.object({
   outside: z.boolean().optional().describe('Wake Up: true when it read outside the board; sources are then required.'),
   builds: z.array(Text(300)).max(20).optional().describe('Grow Up: what it built (a commit, file, test or tool).'),
   shows: z.array(Text(500)).max(20).optional().describe('Show Up: what it shows (a pull request link, a live page or a check command with its exit status).'),
+  buildStarted: Text(40).optional().refine(v => v === undefined || !Number.isNaN(Date.parse(v)), 'buildStarted is an ISO date and time')
+    .describe('ISO time this round\'s building began, if it has. Marks a Wake Up or Open Up logged after it as late.'),
   skipped: z.array(SkipSchema).max(5).optional().describe('Moving forward past Clean Up or Grow Up: a reason for each one passed over.'),
   exemptions: z.array(ExemptionSchema).max(2).optional().describe('Wake Up or Open Up: Clean Up or Grow Up exempted ahead of time.'),
   frame: z.string().regex(/^(root|legacy|bar:[A-Za-z0-9_-]{3,64})$/).optional()
@@ -405,6 +407,22 @@ export function nextMove(ledger: MoveRecord[], frame: string = ROOT_FRAME): Next
     case 'cleanUp': return { frame, next: 'growUp', needs: ['builds', 'or skipped: [{ move: "growUp", reason }] to move past it'] }
     default: return { frame, next: 'showUp', needs: ['shows'] }
   }
+}
+
+// ---- a late log: recorded, never refused (ticket cmy38vw4r0si09o99assn721z) ----------------------------------------
+
+/** A record as the ledger holds it: `loggedAt` is when the board wrote it, set by the ledger reader. */
+export type LedgerRecord = MoveRecord & { loggedAt?: string }
+export interface LateMove { move: Move; loggedAt: string; buildStarted: string }
+
+/** The Wake Up and Open Up of a frame that were logged after its building began, by the earliest start any move gives. */
+export function lateMoves(ledger: LedgerRecord[], frame: string = ROOT_FRAME): LateMove[] {
+  const own = ledger.filter(r => frameOf(r) === frame)
+  const starts = own.flatMap(r => (r.buildStarted ? [Date.parse(r.buildStarted)] : []))
+  if (!starts.length) return []
+  const began = Math.min(...starts)
+  return own.filter(r => (r.move === 'wakeUp' || r.move === 'openUp') && r.loggedAt && Date.parse(r.loggedAt) > began)
+    .map(r => ({ move: r.move, loggedAt: r.loggedAt!, buildStarted: new Date(began).toISOString() }))
 }
 
 // ---- the hand: an open charge dealt as Emotional Alchemy moves ------------------------------------------------------

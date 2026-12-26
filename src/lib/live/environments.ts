@@ -23,7 +23,7 @@ export function refsIn(v: unknown, out: string[] = []): string[] {
 
 export type InstantiateInput = { environment: string; composition: Record<string, unknown>; kernel?: string; replaces?: string; title?: string }
 
-export async function instantiateEnvironment(input: InstantiateInput, by: string) {
+export async function instantiateEnvironment(input: InstantiateInput, by: string, ticket?: string) {
   const env = (input.environment ?? '').trim()
   if (!ENV_ID.test(env) || RESERVED.has(env)) throw new Error('environment must be 3-64 lowercase letters, digits or dashes, and not a reserved name')
   const kv = input.kernel ?? '0.1', kernel = KERNELS[kv]
@@ -51,8 +51,8 @@ export async function instantiateEnvironment(input: InstantiateInput, by: string
   if (!page) throw new Error(`kernel page ${kernel.page} is not live`)
   const html = (await new Response(page.body).text()).replace(/%TITLE%/g, title)
   const text = JSON.stringify(comp, null, 1) + '\n'
-  const c = await putLiveFile(`${env}/composition.json`, new TextEncoder().encode(text), by)
-  const p = await putLiveFile(`${env}/index.html`, new TextEncoder().encode(html), by)
+  const c = await putLiveFile(`${env}/composition.json`, new TextEncoder().encode(text), by, ticket)
+  const p = await putLiveFile(`${env}/index.html`, new TextEncoder().encode(html), by, ticket)
   return { ok: true, environment: env, url: liveUrl(`${env}/index.html`), kernel: kv, composition: { sha: c.sha, canon: sha256(Buffer.from(canon(comp), 'utf8')), previous: c.previous },
     page: { sha: p.sha }, registry: registrySha, refs: refs.length, resolved: [...graph.values()],
     validation: { refsResolved: true, browserCheck: 'the page re-hashes every revision it loads and refuses drift; window.__env.receipt() reports it' } }

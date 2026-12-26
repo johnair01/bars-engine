@@ -52,13 +52,13 @@ import { authorStamp, chatVia } from '@/lib/board/author'
 import { workLaneGrant } from '@/lib/work/chatgpt-lane'
 import { afterBoardSave, checkChatAnswer } from '@/lib/board/chat-answer'
 import { actorOf, buildMoveLog, moveKey, MOVES, readLedger, recordArgs, withParentFrame, type LedgerDb } from '@/lib/board/move-log'
-import { checkMove, frameOf, nextMove, parseMoveRecord } from '@/lib/board/move-rules'
+import { checkMove, frameOf, lateMoves, type LateMove, nextMove, parseMoveRecord } from '@/lib/board/move-rules'
 import { receiptDocs, rollGate, rollOpenUp, rollView, storedReceiptIds, withServerRolls } from '@/lib/board/ea-roll'
 import { barMintedEdge, edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
 import { gateRow, type GateStore } from '@/lib/board/row-gate'
 import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours, writeEdges } from '@/lib/board/edges-db'
-import { liveBuiltBy } from '@/lib/board/edges'
+import { liveBuiltBy, liveUnderTicket } from '@/lib/board/edges'
 import { chargeDryRun, chargeOfNode, lookRecordDryRun } from '@/lib/board/charge-db'
 import { agentOfSource, buildAward, priorSettlement } from '@/lib/board/award'
 import { COLORLESS_ORIGIN_SOURCE } from '@/lib/economy/colorless'
@@ -354,6 +354,7 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
   }
   const barInfo = built.bar ? { bar: built.bar, ...(barEdge?.to ? { vibeulon: barEdge.to.slice('vibeulon:'.length) } : {}) } : {}
   const already = !!(await db.boardDocHead.findFirst({ where: { board: 'council', collection: 'records', docId: built.docId }, select: { docId: true } }))
+  let late: LateMove[] = []
   // The same record logged twice is the same record; anything new is checked against the ledger, dry or live.
   if (!already) {
     const ledger = await readLedger(db as unknown as LedgerDb, built.ticket)
@@ -361,8 +362,11 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
     const verdict = checkMove(ledger, record, { actor: await actorOf(who, args.agent, creatorTypeOf) })
     if (!verdict.ok) return bad(`log_move refused, nothing written: ${verdict.reasons.join('; ')}. next_move says: ${JSON.stringify(nextMove(ledger, frameOf(record)))}`)
     if (record !== parsed.record) Object.assign(built.data.provenance as Record<string, unknown>, { record })
+    // A Wake Up or Open Up written after the building began says so on this record and in the answer; it is never refused.
+    late = lateMoves([...ledger, { ...record, loggedAt: String((built.data.provenance as { at?: unknown }).at) }], frameOf(record))
+    if (late.length) Object.assign(built.data.provenance as Record<string, unknown>, { late })
   }
-  const answer = { board: 'council', docId: built.docId, move: built.move, ticket: built.ticket, already, path: built.data.path, ...barInfo }
+  const answer = { board: 'council', docId: built.docId, move: built.move, ticket: built.ticket, already, path: built.data.path, ...barInfo, ...(late.length ? { late } : {}) }
   if (args.dry !== false || already) return ok({ ...answer, dry: true, ...(already ? { note: 'This move is already logged.' } : {}) })
   const source = authorStamp(who, byOf(args))
   const writes: SessionDoc[] = [{ collection: 'records', docId: built.docId, mode: 'set', data: built.data }]
@@ -710,6 +714,11 @@ export async function putLiveFiles(args: Record<string, unknown>): Promise<ToolR
   const files = Array.isArray(args.files) ? args.files.slice(0, MAX_LIVE_FILES) : []
   if (files.length === 0) return bad('put_live_files needs files: [{path, text} or {path, base64}]')
   const by = byOf(args)
+  const { ticketLock } = await import('@/lib/live/ticket-lock')
+  const lock = await ticketLock('put_live_files',
+    files.map((raw) => { const p = ((raw ?? {}) as Record<string, unknown>).path; return typeof p === 'string' ? p.trim() : '' }),
+    args.ticket, (id) => db.workTicket.findUnique({ where: { id }, select: { id: true, state: true } }))
+  if (!lock.ok) return bad(lock.error)
   // The inheritance gate (inheritance-boundary.ts): a governed game's canonical files publish only when the knowledge
   // they must inherit is retrieved, bound into these bytes and shown running. Candidate paths stay exploratory.
   const { gatePublication } = await import('@/lib/work/inheritance-boundary')
@@ -735,7 +744,7 @@ export async function putLiveFiles(args: Record<string, unknown>): Promise<ToolR
     if (typeof f.text === 'string') bytes = new TextEncoder().encode(f.text)
     else if (typeof f.base64 === 'string') bytes = new Uint8Array(Buffer.from(f.base64, 'base64'))
     else { refused.push(`${path}: send text or base64`); continue }
-    try { published.push(await putLiveFile(path, bytes, by)) } catch (e) { refused.push(errText(e)) }
+    try { published.push(await putLiveFile(path, bytes, by, lock.ticket)) } catch (e) { refused.push(errText(e)) }
   }
   if (!refused.length) for (const g of gate.receipts) {
     try { published.push(await putLiveFile(`${g.game}/inheritance-receipt.json`, new TextEncoder().encode(JSON.stringify(g.receipt, null, 1)), 'inheritance-gate')) }
@@ -750,7 +759,10 @@ export async function putLiveFiles(args: Record<string, unknown>): Promise<ToolR
     games.add(e.from)
     try { if (await latestDoc('council', 'records', e.to.slice('record:'.length))) await writeEdges(db, [e], 'live') } catch { /* the files are live */ }
   }
-  const out = { published, refused }
+  // The ticket it was published under is linked too, so a live page walks back to its work.
+  const worked = published.map((p) => liveUnderTicket(p.path, lock.ticket)).filter((e) => e !== null)
+  if (worked.length) try { await writeEdges(db, [...new Map(worked.map((e) => [e.from, e])).values()], 'live') } catch { /* the files are live */ }
+  const out = { published, refused, ...(lock.ticket ? { ticket: lock.ticket } : {}) }
   return published.length ? ok(out) : { content: [text(out)], isError: true }
 }
 
