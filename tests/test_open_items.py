@@ -90,6 +90,17 @@ class Parsing(unittest.TestCase):
         self.assertEqual(oi.open_items("```\nNot done:\n- the phone load\n```\n"), [])
         self.assertEqual(oi.open_items("Did not see a plain phone load, so I asked the board.\n- one\n- two\n"), [])
 
+    def test_a_sentence_with_a_listed_word_and_a_colon_passes(self):
+        for sentence in ("To do this you open the page: then press Wave.",
+                         "Gaps in the floorboards are fixed: the sheet was raised.",
+                         "Skipped the build, because it is a docs change: see the log."):
+            self.assertEqual(oi.open_item_lists(sentence), [], sentence)
+
+    def test_a_not_tested_lead_in_with_an_unanswered_item_is_still_refused(self):
+        for text in ("Not tested:\n\n- The phone load.\n", "Not tested on a real phone: the Wave button.",
+                     "**Not tested, because it is late:**\n\n- The phone load.\n"):
+            self.assertEqual(len(oi.open_items(text)), 1, text)
+
     def test_two_sections_and_a_quoted_list(self):
         text = "> ### What still fails\n> 1. The living staff bench\n\nSkipped:\n* the weapon bench\n"
         self.assertEqual(oi.open_items(text),
