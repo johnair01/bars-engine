@@ -387,6 +387,18 @@ export function parseMoveRecord(raw: unknown): { ok: true; record: MoveRecord } 
 const SIX = ['unpacking.q1 (answer and sources)', 'unpacking.q2', 'unpacking.q3 (answer and sources)', 'unpacking.q4',
   'unpacking.q5 (logic for each feeling in q2 and q4)', 'unpacking.q6', 'rolls (two, for an agent)']
 
+/** What log_move asks of a Clean Up besides its block, naming the card that runs from the rolled present to the rolled desired. */
+function cardNeed(rolls: Roll[] | undefined): string {
+  let card = ''
+  if (rolls?.length === 2) {
+    const want: EAElement = CHANNEL_OF_WORD[rolls[0].result.grammar[2]]
+    const at: EAElement = CHANNEL_OF_WORD[rolls[1].result.grammar[0]]
+    const hand = handForElement(at)
+    card = EA_MOVES.find(m => m.from === at && m.to === want)?.id ?? hand.paths.find(p => p.target === want)?.moves[0] ?? ''
+  }
+  return `card (an Emotional Alchemy move id${card ? `; the rolled Open Up points to ${card}` : ' such as fire_earth'}), or bar (the BAR this move made)`
+}
+
 /** What comes next in a frame of a ticket (the root unless named), and what that move must carry. */
 export function nextMove(ledger: MoveRecord[], frame: string = ROOT_FRAME): NextMove {
   if (frame === LEGACY_FRAME) return { frame, next: 'composted', needs: [] }
@@ -401,7 +413,7 @@ export function nextMove(ledger: MoveRecord[], frame: string = ROOT_FRAME): Next
   const last = own[own.length - 1]
   if (!own.some(r => r.move === 'openUp') || last.move === 'wakeUp') return { frame, next: 'openUp', needs: SIX }
   switch (last.move) {
-    case 'openUp': return { frame, next: 'cleanUp', needs: ['block', 'or skipped: [{ move: "cleanUp", reason }] to move past it'] }
+    case 'openUp': return { frame, next: 'cleanUp', needs: ['block', cardNeed(last.rolls), 'or skipped: [{ move: "cleanUp", reason }] to move past it'] }
     case 'cleanUp': return { frame, next: 'growUp', needs: ['builds', 'or skipped: [{ move: "growUp", reason }] to move past it'] }
     default: return { frame, next: 'showUp', needs: ['shows'] }
   }
