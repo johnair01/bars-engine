@@ -165,6 +165,6 @@ Wendell, 2026-12-26, on go-ground-look-1: "What I'm imagining is not unlike a po
 
 - You walk about the Commons house and its courtyard in first person: the stick or the arrow keys walk, a drag looks. Nobody sits at a board. Three people stand about (`SPOTS` in `ground.js`) and turn to you as you come near.
 - Ask the one in front of you to play: a nod, a cut to black, and `play.html?met=<key>` opens over the room in a frame with only that opponent. The room keeps your place underneath, so leaving or finishing puts you back where you stood.
-- The two pages talk by `postMessage`: `ready` lifts the black, `leave` carries the result, or the unfinished game, which comes back in the frame's name when you ask again.
+- The two pages talk by `postMessage`: `ready` lifts the black, `leave` carries the result, or the unfinished game, which comes back in the address after `#` when you ask again.
 - `play.html` on its own goes to the room. `play.html?row` still opens the earlier row of tables.
 - Walls, furniture and people stop you. The floor is a 10 cm grid read from the place itself (`close`), so another entry in `PLACES` needs no hand-made map. `loadPlace(key, { whole: true })` also draws what the seated game leaves out behind the player.

@@ -18,9 +18,9 @@ const WHY = { occupied: at => `${at} has a stone on it already.`, suicide: at =>
 
 // ---- met: this page as the screen a game is played on, opened by the room you met them in (ground.js). Only that opponent is here; when you
 // leave, the room is told how it went. Wendell, 2026-12-26: "not unlike a pokemon battle screen ... at the end of the game they return to
-// where they met the NPC". The room hands an unfinished game back in the frame's name, for a page that may keep nothing on the device.
+// where they met the NPC". The room hands an unfinished game back in the address after #, for a page that may keep nothing on the device.
 const met = CAST.findIndex(c => c.key === new URLSearchParams(location.search).get('met')), tell = o => { if (parent !== window) parent.postMessage({ go: true, ...o }, '*'); else if (o.leave) location.href = './ground.html'; };
-const given = (() => { try { return met < 0 ? null : JSON.parse(window.name); } catch { return null; } })();
+const given = (() => { try { return met < 0 ? null : JSON.parse(decodeURIComponent(location.hash.slice(1))); } catch { return null; } })();
 
 // ---- the room ------------------------------------------------------------------------------------------------------------------------
 const canvas = $('table'), R = new THREE.WebGLRenderer({ canvas, antialias: true }); R.setPixelRatio(Math.min(2, devicePixelRatio)); R.toneMapping = THREE.ACESFilmicToneMapping; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;

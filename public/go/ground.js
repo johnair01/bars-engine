@@ -30,10 +30,10 @@ $('invite').onclick = async () => {
   const f = folk[face]; if (!f || busy) return; busy = f; f.line = ''; say(); if (!still.matches && f.body.byName.Yes) { f.body.play('Yes'); await wait(900); }
   await black(true, `${cap(f.who.name)} sits down to play.`); R.setAnimationLoop(null); const G = $('game'); let end = null;
   const opened = new Promise(ok => { heard = m => { if (m.ready) ok(true); if (m.failed) ok(false); if (m.leave) { ok(true); end(m); } }; setTimeout(() => ok(false), 60000); }), over = new Promise(ok => { end = ok; });
-  G.name = JSON.stringify(f.kept); G.src = `./play.html?met=${f.who.key}`; G.hidden = false; const ok = await opened;
+  G.src = `./play.html?met=${f.who.key}#${encodeURIComponent(JSON.stringify(f.kept))}`; G.hidden = false; const ok = await opened;
   let m = { result: null, kept: f.kept }; if (ok) { await black(false); G.focus(); m = await over; await black(true, ' '); }
   heard = null; G.hidden = true; G.src = 'about:blank'; f.kept = m.kept?.turns?.length ? m.kept : null;
-  f.line = !ok ? 'The game could not be loaded. Ask again to retry.' : m.result == null ? '' : m.result > 0 ? `You won by ${m.result} points.` : `You lost by ${-m.result} points.`;
+  f.line = !ok ? 'The game stopped loading. Ask again to retry.' : m.result == null ? '' : m.result > 0 ? `You won by ${m.result} points.` : `You lost by ${-m.result} points.`;
   f.body.play('Idle_Loop'); keys.clear(); busy = null; then = performance.now(); R.setAnimationLoop(frame); say(); await black(false); canvas.focus({ preventScroll: true });
 };
 
