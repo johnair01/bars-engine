@@ -120,7 +120,7 @@ export function till(farm: Farm, i: number, now: string): Result {
   if (!inGrid(i)) return fail(farm, 'That slot is off the field')
   const k = String(i)
   if (farm.slots[k]) return fail(farm, 'Already soil')
-  if (farm.mana < TILL_COST) return fail(farm, 'Not enough mana to till')
+  if (farm.mana < TILL_COST) return fail(farm, 'Tilling needs more mana than you have')
   const f = clone(farm)
   f.mana -= TILL_COST
   f.slots[k] = { state: 'tilled', clearedAt: now, plant: null }
@@ -132,7 +132,7 @@ export function plant(farm: Farm, i: number, barId: string, line: string, now: s
   const s = inGrid(i) ? farm.slots[String(i)] : undefined
   if (!s || s.state !== 'tilled') return fail(farm, 'Till the slot first')
   const l = words(line)
-  if (!barId || !l) return fail(farm, 'A BAR and one line')
+  if (!barId || !l) return fail(farm, 'Planting needs a BAR with one line')
   if (!okDate(today)) return fail(farm, 'No date')
   if (Object.values(farm.slots).some(x => x.plant?.barId === barId)) return fail(farm, 'That BAR is already planted')
   const f = clone(farm)
@@ -147,7 +147,7 @@ export function plant(farm: Farm, i: number, barId: string, line: string, now: s
 export function tillAndPlant(farm: Farm, i: number, barId: string, line: string, now: string, today: string, crop?: unknown): Result {
   if (!inGrid(i)) return fail(farm, 'That slot is off the field')
   if (farm.slots[String(i)]) return plant(farm, i, barId, line, now, today, crop)
-  if (farm.mana < TILL_COST) return fail(farm, 'Not enough mana to till')
+  if (farm.mana < TILL_COST) return fail(farm, 'Tilling needs more mana than you have')
   const t = till(farm, i, now)
   if (!t.ok) return t
   const p = plant(t.farm, i, barId, line, now, today, crop)
@@ -245,7 +245,7 @@ const hasMark = (farm: Farm, kind: MarkKind, ref: string) =>
 export function plantByMark(farm: Farm, a: { ref: string; barId: string; line: string; crop?: unknown; now: string; today: string }): Result & { slot?: number } {
   if (!isRefStr(a.ref)) return fail(farm, 'A reference')
   const l = words(a.line)
-  if (!a.barId || !l) return fail(farm, 'A BAR and one line')
+  if (!a.barId || !l) return fail(farm, 'Planting needs a BAR with one line')
   if (!okDate(a.today)) return fail(farm, 'No date')
   if (hasMark(farm, 'gift', a.ref)) return { farm, ok: true, mint: 0 }
   if (Object.values(farm.slots).some(x => x.plant?.barId === a.barId)) return fail(farm, 'That BAR is already planted')
