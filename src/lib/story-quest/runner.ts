@@ -140,7 +140,7 @@ export function check(written: Quest, binding?: Binding): string[] {
   if (acts.includes('plant') && !q.seed && !q.polarity) bad.push('the quest plants a seed without naming it')
   if (q.nodes.some(waits) && !q.weeds) bad.push('a plant can be covered by weeds and no node clears them')
   if (!q.polarity && q.nodes.some(n => n.choices?.some(c => c.turn))) bad.push('this quest turns a polarity without holding its map')
-  if (!q.polarity?.mend && q.nodes.some(n => n.choices?.some(c => c.set?.seed === MEND))) bad.push('a player is sent to mend and there is no seed for it')
+  if (!q.polarity?.mend && q.nodes.some(n => n.choices?.some(c => c.set?.seed === MEND))) bad.push('the polarity has no mend seed for a player who goes back')
   if (q.polarity) {
     if (q.polarity.poles.length !== 2) bad.push('a polarity needs two poles')
     for (const p of q.polarity.poles) for (const k of ['upsides', 'downsides', 'practice', 'warnings', 'seed'] as const) if (!p[k] || (Array.isArray(p[k]) && !p[k].length)) bad.push(`the ${p.id} pole has no ${k}`)

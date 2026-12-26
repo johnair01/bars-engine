@@ -7,6 +7,8 @@
  * figure kneel. The old check passed them, because it never read the words.
  *
  * The list of deeds is backend/app/contracts/player-deeds.json. The Pydantic contract reads the same file.
+ * `says` holds the words a button may open with. `quest` is how a story asks for the deed (a farm act or a world verb), or null
+ * when the quest player cannot run it yet. `kind` splits hands from talking and walking. Add a deed only after a player can do it.
  */
 import registry from '../../../backend/app/contracts/player-deeds.json'
 import type { Choice, Effect, Node, Quest } from './runner'

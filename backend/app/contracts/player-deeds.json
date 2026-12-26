@@ -1,6 +1,5 @@
 {
   "schema": "player-deeds-0.1",
-  "about": "Everything a player can already do, read from the working code. A story step may only ask for one of these (Wendell, 2026-12-26: \"you aren't building stories out of loops they CAN do\"). `says` holds the words a button may open with. `quest` is how a story file asks for the deed: a farm act, a world verb, or null when the quest player cannot run it yet. `kind` splits what the hands do from talking and walking. Add a deed here only after a player can do it.",
   "deeds": [
     { "id": "till", "kind": "hands", "says": ["Dig a plot", "Swing the hoe"], "quest": "till", "place": "homestead", "uses": ["mana"], "makes": ["plot"], "source": "src/lib/between/farm.ts till" },
     { "id": "plant", "kind": "hands", "says": ["Plant"], "quest": "plant", "place": "homestead", "uses": ["seed", "plot"], "makes": ["plant"], "source": "src/lib/between/farm.ts plant" },
