@@ -31,25 +31,30 @@ const R = await import('data:text/javascript;base64,' + Buffer.from(runnerSrc).t
 const quest = JSON.parse(questSrc)
 const bindings = bindSrc.map(s => JSON.parse(s))
 
-function problems(q) {
-  const bad = bindings.flatMap((b, i) => R.check(q, b).map(p => `${worlds[i]}: ${p}`))
+function problems(written) {
+  const bad = bindings.flatMap((b, i) => R.check(written, b).map(p => `${worlds[i]}: ${p}`))
   if (bad.length) return bad
+  const q = R.compile ? R.compile(written) : written // scenes become steps
+  const now = R.clock ? R.clock() : undefined, saved = new Set()
   const seen = new Set(), stack = [R.initial(q)]
   let ends = 0
   while (stack.length) {
-    const s = stack.pop(), key = JSON.stringify(s)
+    const s = stack.pop(), key = JSON.stringify({ ...s, vars: Object.entries(s.vars).sort() }) // the order questions were asked in does not matter
     if (seen.has(key)) continue
     seen.add(key)
     const v = R.view(q, s, 'the keeper')
     if (/undefined|null|\{\w*\}/.test([v.line || '', v.cue, v.act || '', ...v.recap.flat()].join(' '))) bad.push(`${v.id} prints a blank`)
-    if (JSON.stringify(R.unpack(q, R.pack(s))) !== key) bad.push(`${v.id} does not open again from its save`)
-    if (v.end) { ends++; if (s.done.length !== q.stops.length) bad.push(`a run ends with ${s.done.length} of ${q.stops.length} stops done`); continue }
+    const was = `${s.at}|${s.done.length}` // a save is opened once for each step, since packing every state takes minutes
+    if (!saved.has(was) && saved.add(was) && JSON.stringify(R.unpack(q, R.pack(s))) !== JSON.stringify(s)) bad.push(`${v.id} does not open again from its save`)
+    if (v.end) { ends++; if (!q.polarity && s.done.length !== q.stops.length) bad.push(`a run ends with ${s.done.length} of ${q.stops.length} stops done`); continue }
     for (const id of v.choices.length ? v.choices.map(c => c.id) : [undefined]) {
-      const next = R.act(q, s, id).state
+      const next = R.act(q, s, id, now).state
       if (next === s) bad.push(`${v.id} ignores ${id}`)
       else stack.push(next)
     }
   }
+  const met = new Set([...saved].map(k => k.split('|')[0])) // a polarity story has more than one road, so together the runs must reach every step (weeds need days away; runner.test.ts plays them)
+  if (q.polarity) for (const n of q.nodes) if (n.farm !== 'reclear' && !met.has(n.id)) bad.push(`no run reaches ${n.id}`)
   if (!ends) bad.push('no run ends')
   problems.count = { states: seen.size, ends }
   return [...new Set(bad)]
