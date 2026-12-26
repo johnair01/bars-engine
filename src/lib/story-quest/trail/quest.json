@@ -1,0 +1,1070 @@
+{
+ "schema": "playable-quest-0.3",
+ "id": "trail-gate",
+ "version": "0.1.0",
+ "title": "Lamps on the trail",
+ "about": "The second polarity: go out past the ridge, or keep watch at the gate. The same farm loop as the Grove, with the two people the first walk introduced. Every button is a deed in backend/app/contracts/player-deeds.json. Farm numbers live in src/lib/between/farm.ts.",
+ "wording": "Every line and the polarity map are agent drafts for Wendell to correct. The rivalry is trail-gate in live/living-commons-story-001. What each person wants comes from live/village-inhabitants-002/residents.json.",
+ "start": "hail",
+ "weeds": "farm.weeds",
+ "places": [
+  "gate",
+  "road",
+  "farm",
+  "trail"
+ ],
+ "content": {},
+ "polarity": {
+  "id": "venture-and-watch",
+  "name": "Venture and watch",
+  "purpose": "People go out and people come home",
+  "poles": [
+   {
+    "id": "watch",
+    "name": "Watch",
+    "resident": "gate",
+    "upsides": [
+     "Everyone who goes out is home by dusk",
+     "A stranger is somebody's business"
+    ],
+    "downsides": [
+     "Nobody has been past the bar since autumn",
+     "People feel like suspects at their own gate"
+    ],
+    "practice": "Light the way back before you count who is on it",
+    "warnings": [
+     "You count people and never talk to them",
+     "Every trip sounds like an accident"
+    ],
+    "seed": {
+     "id": "bar-hear-the-road-walker-out",
+     "line": "Hear the Road Walker out"
+    }
+   },
+   {
+    "id": "venture",
+    "name": "Venture",
+    "resident": "road",
+    "upsides": [
+     "People come home knowing they can do it",
+     "The beds over the hill get their seed"
+    ],
+    "downsides": [
+     "Nobody knows who is out there",
+     "The ones at home lie awake"
+    ],
+    "practice": "Say where you are going and when you will be back",
+    "warnings": [
+     "You stop saying when you will be back",
+     "A plain question sounds like a leash"
+    ],
+    "seed": {
+     "id": "bar-hear-the-gate-keeper-out",
+     "line": "Hear the Gate Keeper out"
+    }
+   }
+  ],
+  "mend": {
+   "id": "bar-trail-go-back-and-ask",
+   "line": "Go back and ask the one you left out"
+  }
+ },
+ "stops": [
+  {
+   "id": "gate",
+   "name": "The Gate Keeper",
+   "cue": "Talk to {who}"
+  },
+  {
+   "id": "road",
+   "name": "The Road Walker",
+   "cue": "Talk to {who}"
+  },
+  {
+   "id": "farm",
+   "name": "Your homestead",
+   "cue": "Take the seed home"
+  },
+  {
+   "id": "harvest",
+   "name": "Your homestead",
+   "cue": "Go home to your plant",
+   "place": "farm"
+  },
+  {
+   "id": "choose",
+   "name": "The trail",
+   "cue": "Bring your harvest to the trail",
+   "place": "trail",
+   "with": [
+    "gate",
+    "road"
+   ]
+  },
+  {
+   "id": "again-farm",
+   "name": "Your homestead",
+   "cue": "Take the seed home",
+   "place": "farm"
+  },
+  {
+   "id": "gate-again",
+   "name": "The Gate Keeper",
+   "cue": "Go back to {who}",
+   "place": "gate"
+  },
+  {
+   "id": "road-again",
+   "name": "The Road Walker",
+   "cue": "Go back to {who}",
+   "place": "road"
+  },
+  {
+   "id": "again-harvest",
+   "name": "Your homestead",
+   "cue": "Go home to your plant",
+   "place": "farm"
+  },
+  {
+   "id": "gate-give",
+   "name": "The Gate Keeper",
+   "cue": "Carry your harvest to {who}",
+   "place": "gate"
+  },
+  {
+   "id": "road-give",
+   "name": "The Road Walker",
+   "cue": "Carry your harvest to {who}",
+   "place": "road"
+  },
+  {
+   "id": "glad",
+   "name": "The trail",
+   "cue": "Go and look at the trail",
+   "place": "trail",
+   "with": [
+    "gate",
+    "road"
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "id": "hail",
+   "stop": "gate",
+   "act": "Talk to {who}",
+   "answers": "gate",
+   "line": "Hold on. Nobody's in trouble. I ask everyone the same thing, these days. What do you want from that trail?",
+   "choices": [
+    {
+     "id": "quiet",
+     "label": "To know we'll all get back",
+     "to": "gate",
+     "set": {
+      "lean": "watch",
+      "came": "back"
+     }
+    },
+    {
+     "id": "make",
+     "label": "To see what's out there",
+     "to": "gate.send",
+     "set": {
+      "lean": "venture",
+      "came": "out"
+     }
+    },
+    {
+     "id": "no",
+     "label": "I'd rather not say",
+     "to": "gate.send",
+     "set": {
+      "lean": "venture",
+      "came": "no"
+     }
+    }
+   ]
+  },
+  {
+   "id": "gate.send",
+   "stop": "gate",
+   "answers": "gate",
+   "line": "Then talk to the Road Walker. He's seen it. Come back after and tell me what he's planning, since he won't.",
+   "lineIf": [
+    {
+     "when": {
+      "came": "no"
+     },
+     "line": "That's allowed. I'll put a dash. Try the Road Walker. He doesn't say either."
+    }
+   ],
+   "choices": [
+    {
+     "id": "go",
+     "label": "Go to the Road Walker",
+     "to": "road"
+    }
+   ]
+  },
+  {
+   "id": "gate.part",
+   "stop": "gate",
+   "answers": "gate",
+   "line": "Plant this amber seed for me. It stands for one job: hear the Road Walker out. When you've done that, it ripens.",
+   "lineIf": [
+    {
+     "when": {
+      "lean": "venture",
+      "gate.showUp": "yes",
+      "road.showUp": "yes"
+     },
+     "line": "Back for the bell, he says? He could have said it to me. Go and see to your plant. It'll be ready now."
+    },
+    {
+     "when": {
+      "lean": "venture"
+     },
+     "line": "Go and see to your plant. It'll be ready now."
+    }
+   ],
+   "choices": [
+    {
+     "id": "take",
+     "label": "Take the seed",
+     "to": "farm.till",
+     "set": {
+      "seed": "watch"
+     },
+     "when": {
+      "vars": {
+       "lean": "watch"
+      }
+     }
+    },
+    {
+     "id": "home",
+     "label": "Go home to your plant",
+     "to": "harvest.ripen",
+     "when": {
+      "vars": {
+       "lean": "venture"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "road.part",
+   "stop": "road",
+   "answers": "road",
+   "line": "Amber seed. Plant it. It stands for one job: hear the Gate Keeper out. I tried. I got a number.",
+   "lineIf": [
+    {
+     "when": {
+      "lean": "watch",
+      "gate.showUp": "yes",
+      "road.showUp": "yes"
+     },
+     "line": "Since autumn? Over the dark? I thought it was me. Go and see to your plant. It'll be ready now."
+    },
+    {
+     "when": {
+      "lean": "watch"
+     },
+     "line": "Go and see to your plant. It'll be ready now."
+    }
+   ],
+   "choices": [
+    {
+     "id": "take",
+     "label": "Take the seed",
+     "to": "farm.till",
+     "set": {
+      "seed": "venture"
+     },
+     "when": {
+      "vars": {
+       "lean": "venture"
+      }
+     }
+    },
+    {
+     "id": "home",
+     "label": "Go home to your plant",
+     "to": "harvest.ripen",
+     "when": {
+      "vars": {
+       "lean": "watch"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "farm.till",
+   "stop": "farm",
+   "act": "Dig a plot",
+   "farm": "till",
+   "move": "wakeUp",
+   "do": [
+    {
+     "till": true
+    }
+   ],
+   "to": "farm.plant"
+  },
+  {
+   "id": "farm.plant",
+   "stop": "farm",
+   "act": "Plant the seed",
+   "farm": "plant",
+   "line": "The Gate Keeper's amber seed. It stands for one job: hear the Road Walker out. It ripens when you've done it.",
+   "lineIf": [
+    {
+     "when": {
+      "seed": "venture"
+     },
+     "line": "The Road Walker's amber seed. It stands for one job: hear the Gate Keeper out. It ripens when you've done it."
+    }
+   ],
+   "choices": [
+    {
+     "id": "plant",
+     "label": "Plant the seed",
+     "to": "farm.water",
+     "do": [
+      {
+       "plant": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "farm.water",
+   "stop": "farm",
+   "act": "Water the seed",
+   "farm": "water",
+   "move": "openUp",
+   "do": [
+    {
+     "water": true
+    }
+   ],
+   "to": "road",
+   "toIf": [
+    {
+     "when": {
+      "seed": "venture"
+     },
+     "to": "gate"
+    }
+   ]
+  },
+  {
+   "id": "farm.weeds",
+   "stop": "farm",
+   "act": "Pull the weeds",
+   "farm": "reclear",
+   "move": "cleanUp",
+   "line": "Weeds grew while you were away. Your plant is alive under them. What kept you?",
+   "choices": [
+    {
+     "id": "work",
+     "label": "Other work",
+     "to": "@back",
+     "do": [
+      {
+       "weeds": false
+      }
+     ]
+    },
+    {
+     "id": "rest",
+     "label": "I needed rest",
+     "to": "@back",
+     "do": [
+      {
+       "weeds": false
+      }
+     ]
+    },
+    {
+     "id": "forgot",
+     "label": "I forgot",
+     "to": "@back",
+     "do": [
+      {
+       "weeds": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "harvest.ripen",
+   "stop": "harvest",
+   "act": "Kneel by your plant",
+   "farm": "ripen",
+   "move": "growUp",
+   "line": "You went, but you didn't stay to listen. Your plant ripens all the same. What stayed with you?",
+   "lineIf": [
+    {
+     "when": {
+      "gate.showUp": "yes",
+      "road.showUp": "yes"
+     },
+     "line": "You went and heard them out, so your plant can ripen. What stayed with you?"
+    }
+   ],
+   "choices": [
+    {
+     "id": "seats",
+     "label": "It was the dark all along",
+     "to": "harvest.pick",
+     "set": {
+      "learned": "It was the dark all along"
+     },
+     "do": [
+      {
+       "kneel": true
+      },
+      {
+       "ripen": true
+      }
+     ]
+    },
+    {
+     "id": "ask",
+     "label": "Nobody asked him kindly",
+     "to": "harvest.pick",
+     "set": {
+      "learned": "Nobody asked him kindly"
+     },
+     "do": [
+      {
+       "kneel": true
+      },
+      {
+       "ripen": true
+      }
+     ]
+    },
+    {
+     "id": "same",
+     "label": "They want the same thing",
+     "to": "harvest.pick",
+     "set": {
+      "learned": "They want the same thing"
+     },
+     "do": [
+      {
+       "kneel": true
+      },
+      {
+       "ripen": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "harvest.pick",
+   "stop": "harvest",
+   "act": "Pick your harvest",
+   "farm": "pick",
+   "set": {
+    "picked": "yes"
+   },
+   "do": [
+    {
+     "pick": true
+    }
+   ],
+   "to": "choose"
+  },
+  {
+   "id": "choose.agree",
+   "stop": "choose",
+   "set": {
+    "trail": "lit"
+   },
+   "line": "One lamp goes up at the first bend and one at the second. The Road Walker pockets his pod, says \"back for the bell\", and lifts the bar.",
+   "choices": [
+    {
+     "id": "stay",
+     "label": "Stay and watch the lamps",
+     "to": "end",
+     "do": [
+      {
+       "trail": "lit"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "choose.left",
+   "stop": "choose",
+   "line": "The Gate Keeper has oil for a month, and the bar stays down. The Road Walker takes off his pack and sits on it.",
+   "lineIf": [
+    {
+     "when": {
+      "left": "gate"
+     },
+     "line": "The Road Walker lifts the bar with his pockets full. The Gate Keeper holds two empty lamps. The trail is dark."
+    }
+   ],
+   "choices": [
+    {
+     "id": "mend",
+     "label": "Ask for a spare seed",
+     "to": "mend.seed",
+     "turn": "recover"
+    },
+    {
+     "id": "leave",
+     "label": "Leave it like this",
+     "to": "end.left"
+    }
+   ]
+  },
+  {
+   "id": "mend.seed",
+   "stop": "choose",
+   "line": "\"Take one,\" says the Gate Keeper. \"I've oil to spare and nobody out there to light home. Go and ask him what he needed.\"",
+   "lineIf": [
+    {
+     "when": {
+      "left": "gate"
+     },
+     "line": "\"Here,\" says the Road Walker. \"I can't eat three. Go and ask what the other two were for.\""
+    }
+   ],
+   "choices": [
+    {
+     "id": "take",
+     "label": "Take the seed",
+     "to": "mend.plant",
+     "set": {
+      "seed": "mend"
+     }
+    }
+   ]
+  },
+  {
+   "id": "mend.plant",
+   "stop": "again-farm",
+   "act": "Plant the seed",
+   "farm": "plant",
+   "line": "This one stands for a harder job: go back and ask the Road Walker what he needed. It ripens when you've done it.",
+   "lineIf": [
+    {
+     "when": {
+      "left": "gate"
+     },
+     "line": "This one stands for a harder job: go back and ask the Gate Keeper about those lamps. It ripens when you've done it."
+    }
+   ],
+   "choices": [
+    {
+     "id": "plant",
+     "label": "Plant the seed",
+     "to": "mend.water",
+     "do": [
+      {
+       "plant": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "mend.water",
+   "stop": "again-farm",
+   "act": "Water the seed",
+   "farm": "water",
+   "move": "openUp",
+   "do": [
+    {
+     "water": true
+    }
+   ],
+   "to": "road.again",
+   "toIf": [
+    {
+     "when": {
+      "left": "gate"
+     },
+     "to": "gate.again"
+    }
+   ]
+  },
+  {
+   "id": "gate.again",
+   "stop": "gate-again",
+   "act": "Talk to {who}",
+   "answers": "gate",
+   "line": "You came back. Good. Two pods, one for each bend. I'd have told you, only I was busy counting.",
+   "choices": [
+    {
+     "id": "grow",
+     "label": "I'm growing more",
+     "to": "mend.ripen"
+    }
+   ]
+  },
+  {
+   "id": "road.again",
+   "stop": "road-again",
+   "act": "Talk to {who}",
+   "answers": "road",
+   "line": "Come to sit with me? One pod. That's supper. And somebody to say \"see you at the bell\" as if they meant it.",
+   "choices": [
+    {
+     "id": "grow",
+     "label": "I'm growing more",
+     "to": "mend.ripen"
+    }
+   ]
+  },
+  {
+   "id": "mend.ripen",
+   "stop": "again-harvest",
+   "act": "Kneel by your plant",
+   "farm": "ripen",
+   "move": "growUp",
+   "line": "You went back, so your plant can ripen. What did it take?",
+   "choices": [
+    {
+     "id": "late",
+     "label": "Asking, even late",
+     "to": "mend.pick",
+     "set": {
+      "learned": "Asking, even late"
+     },
+     "do": [
+      {
+       "kneel": true
+      },
+      {
+       "ripen": true
+      }
+     ]
+    },
+    {
+     "id": "walk",
+     "label": "A long walk back",
+     "to": "mend.pick",
+     "set": {
+      "learned": "A long walk back"
+     },
+     "do": [
+      {
+       "kneel": true
+      },
+      {
+       "ripen": true
+      }
+     ]
+    },
+    {
+     "id": "little",
+     "label": "Less than I thought",
+     "to": "mend.pick",
+     "set": {
+      "learned": "Less than I thought"
+     },
+     "do": [
+      {
+       "kneel": true
+      },
+      {
+       "ripen": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "mend.pick",
+   "stop": "again-harvest",
+   "act": "Pick your harvest",
+   "farm": "pick",
+   "set": {
+    "picked": "yes"
+   },
+   "do": [
+    {
+     "pick": true
+    }
+   ],
+   "to": "road.give",
+   "toIf": [
+    {
+     "when": {
+      "left": "gate"
+     },
+     "to": "gate.give"
+    }
+   ]
+  },
+  {
+   "id": "gate.give",
+   "stop": "gate-give",
+   "act": "Give your harvest to {who}",
+   "farm": "give",
+   "move": "showUp",
+   "set": {
+    "trail": "lit"
+   },
+   "do": [
+    {
+     "give": true
+    },
+    {
+     "trail": "lit"
+    }
+   ],
+   "to": "gate.thanks"
+  },
+  {
+   "id": "gate.thanks",
+   "stop": "gate-give",
+   "answers": "gate",
+   "line": "Three? I only need two. The third's his. Tell him the bar's up and I'm not asking. I'm just saying what time supper is.",
+   "choices": [
+    {
+     "id": "go",
+     "label": "Go to the trail",
+     "to": "end"
+    }
+   ]
+  },
+  {
+   "id": "road.give",
+   "stop": "road-give",
+   "act": "Give your harvest to {who}",
+   "farm": "give",
+   "move": "showUp",
+   "set": {
+    "trail": "lit"
+   },
+   "do": [
+    {
+     "give": true
+    },
+    {
+     "trail": "lit"
+    }
+   ],
+   "to": "road.thanks"
+  },
+  {
+   "id": "road.thanks",
+   "stop": "road-give",
+   "answers": "road",
+   "line": "That's supper, and one for the man who can't bake. Tell the Gate Keeper I'll be back for the bell. In those words.",
+   "choices": [
+    {
+     "id": "go",
+     "label": "Go to the trail",
+     "to": "end"
+    }
+   ]
+  },
+  {
+   "id": "end",
+   "stop": "glad",
+   "act": "Look at the trail",
+   "end": true,
+   "line": "Two lamps burn on the trail. On the last stroke of the bell the Road Walker comes round the second bend. The Gate Keeper has held the gate for him.",
+   "lineIf": [
+    {
+     "when": {
+      "way": "down",
+      "came": "no"
+     },
+     "line": "Two lamps burn on the trail. On the last stroke of the bell the Road Walker comes round the second bend. It took you a second harvest. There's still a dash by your name on the slate."
+    },
+    {
+     "when": {
+      "way": "down"
+     },
+     "line": "Two lamps burn on the trail. On the last stroke of the bell the Road Walker comes round the second bend. It took you a second harvest. The Gate Keeper has held the gate, and says nothing about it."
+    },
+    {
+     "when": {
+      "came": "no"
+     },
+     "line": "Two lamps burn on the trail. On the last stroke of the bell the Road Walker comes round the second bend. The Gate Keeper has held the gate for him. There's still a dash by your name on the slate."
+    }
+   ],
+   "recap": [
+    [
+     "You wanted",
+     "{came}",
+     {
+      "came": {
+       "back": "To know we'll all get back",
+       "out": "To see what's out there",
+       "no": "You didn't say"
+      }
+     }
+    ],
+    [
+     "Your seed",
+     "{seed}",
+     {
+      "seed": {
+       "watch": "The Gate Keeper's",
+       "venture": "The Road Walker's",
+       "mend": "Two of them. You went back"
+      }
+     }
+    ],
+    [
+     "What stayed with you",
+     "{learned}"
+    ],
+    [
+     "You earned",
+     "{way}",
+     {
+      "way": {
+       "up": "Two vibeulons",
+       "down": "One vibeulon for each harvest"
+      }
+     }
+    ]
+   ]
+  },
+  {
+   "id": "end.left",
+   "stop": "choose",
+   "end": true,
+   "line": "The bar is down, and the lamps burn over an empty trail. Nobody was late tonight. Nobody went.",
+   "lineIf": [
+    {
+     "when": {
+      "left": "gate"
+     },
+     "line": "The bell stops. The gate is shut and the trail is dark. The Gate Keeper stands there, looking at a slate with one name still out."
+    }
+   ],
+   "recap": [
+    [
+     "You wanted",
+     "{came}",
+     {
+      "came": {
+       "back": "To know we'll all get back",
+       "out": "To see what's out there",
+       "no": "You didn't say"
+      }
+     }
+    ],
+    [
+     "You left out",
+     "{left}",
+     {
+      "left": {
+       "gate": "The Gate Keeper",
+       "road": "The Road Walker"
+      }
+     }
+    ],
+    [
+     "What stayed with you",
+     "{learned}"
+    ],
+    [
+     "You earned",
+     "One vibeulon"
+    ]
+   ]
+  }
+ ],
+ "scenes": [
+  {
+   "id": "gate",
+   "stop": "gate",
+   "kind": "meet",
+   "pole": "watch",
+   "act": "Talk to {who}",
+   "shift": {
+    "from": "The bar is down and you don't know why",
+    "to": "You know it's the dark, and not the people"
+   },
+   "wakeUp": {
+    "line": "The Road Walker wants this bar gone. No slate, no count. Out you go past the ridge, and nobody the wiser.",
+    "plays": "venture.downsides.0"
+   },
+   "openUp": {
+    "ask": "What do you want?",
+    "line": "Everyone who went out, back in by dusk. Shutting that gate on a full count is the best minute of my day.",
+    "plays": "watch.upsides.0"
+   },
+   "cleanUp": {
+    "ask": "What's in the way?",
+    "line": "The dark. Past the first bend you can't see your own feet. So the bar's been down since autumn. I'm not proud of it.",
+    "plays": "watch.downsides.0"
+   },
+   "growUp": {
+    "ask": "What would help?",
+    "line": "Amber pods, pressed for lamp oil. Two lamps would light both bends. Then someone could ask him when he'd be back. He bristles when I do.",
+    "plays": "watch.practice"
+   },
+   "showUp": [
+    {
+     "id": "help",
+     "ask": "I'll help with the lamps",
+     "plays": "purpose",
+     "to": "gate.part"
+    }
+   ],
+   "leave": {
+    "ask": "I have to go",
+    "to": "gate.part"
+   }
+  },
+  {
+   "id": "road",
+   "stop": "road",
+   "kind": "meet",
+   "pole": "venture",
+   "act": "Talk to {who}",
+   "shift": {
+    "from": "He looks like a man who hates rules",
+    "to": "You know he'd say when he'll be back, if he were asked kindly"
+   },
+   "wakeUp": {
+    "line": "Watch your shins on that bar. Down since autumn. There's a whole ridge out there with nothing on it but weather.",
+    "plays": "watch.downsides.0"
+   },
+   "openUp": {
+    "ask": "What's past the ridge?",
+    "line": "Four empty beds, a fine view, and a man who can't bake. You come back from there standing up straighter.",
+    "plays": "venture.upsides.0"
+   },
+   "cleanUp": {
+    "ask": "What's stopping you?",
+    "line": "Supper, for one. I've walked it hungry. And that slate. I'd say where I'm going, if it didn't feel like being searched.",
+    "plays": "watch.downsides.1"
+   },
+   "growUp": {
+    "ask": "What would help?",
+    "line": "One pod for my pocket. Then tell the Gate Keeper I'll be back for the bell. I don't mind a lamp. I mind a bar.",
+    "plays": "venture.practice"
+   },
+   "showUp": [
+    {
+     "id": "help",
+     "ask": "I'll help you get out there",
+     "plays": "purpose",
+     "to": "road.part"
+    }
+   ],
+   "leave": {
+    "ask": "I have to go",
+    "to": "road.part"
+   }
+  },
+  {
+   "id": "choose",
+   "stop": "choose",
+   "kind": "crossing",
+   "act": "Step between them",
+   "shift": {
+    "from": "You carry one harvest and two people need it",
+    "to": "Your harvest is used, and you know who it left out"
+   },
+   "wakeUp": {
+    "line": "\"That's oil for my lamps,\" says the Gate Keeper. \"That's my supper,\" says the Road Walker. You have three amber pods.",
+    "plays": "watch.warnings.1"
+   },
+   "openUp": {
+    "ask": "Ask what it's all for",
+    "line": "\"So people come home,\" says the Gate Keeper. \"They have to go somewhere first,\" says the Road Walker.",
+    "plays": "purpose"
+   },
+   "cleanUp": {
+    "ask": "Ask why they stopped talking",
+    "line": "\"You never say when you'll be back,\" says the Gate Keeper. \"You never asked. You counted,\" says the Road Walker.",
+    "plays": "venture.warnings.0"
+   },
+   "growUp": {
+    "ask": "Ask how many each one needs",
+    "line": "\"Two lamps, two pods,\" says the Gate Keeper. \"One fits my pocket,\" says the Road Walker. They both look at your three.",
+    "plays": "venture.practice",
+    "needs": [
+     "gate.showUp",
+     "road.showUp"
+    ]
+   },
+   "showUp": [
+    {
+     "id": "share",
+     "ask": "Share the pods with both",
+     "plays": "purpose",
+     "needs": [
+      "choose.growUp"
+     ],
+     "to": "choose.agree",
+     "turn": "up",
+     "farm": "give",
+     "do": [
+      {
+       "give": true
+      },
+      {
+       "trail": "lit"
+      }
+     ]
+    },
+    {
+     "id": "gate",
+     "ask": "Give them all to the Gate Keeper",
+     "plays": "watch.downsides.0",
+     "needs": [],
+     "to": "choose.left",
+     "turn": "down",
+     "farm": "give",
+     "set": {
+      "left": "road",
+      "trail": "shut"
+     },
+     "do": [
+      {
+       "give": true
+      },
+      {
+       "trail": "shut"
+      }
+     ]
+    },
+    {
+     "id": "road",
+     "ask": "Give them all to the Road Walker",
+     "plays": "venture.downsides.0",
+     "needs": [],
+     "to": "choose.left",
+     "turn": "down",
+     "farm": "give",
+     "set": {
+      "left": "gate",
+      "trail": "dark"
+     },
+     "do": [
+      {
+       "give": true
+      },
+      {
+       "trail": "dark"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

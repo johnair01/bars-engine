@@ -6,11 +6,15 @@ import commons from '../live/commons.binding.json'
 import groveJson from '../grove/quest.json'
 import groveVillage from '../grove/village.binding.json'
 import groveCommons from '../grove/commons.binding.json'
+import trailJson from '../trail/quest.json'
+import trailVillage from '../trail/village.binding.json'
+import trailCommons from '../trail/commons.binding.json'
 import { DAY_ONE_MANA, TILL_COST, WATER_COST, RECLEAR_COST, MIN_DAY_MANA, WEEDS_AFTER, MANA_PER_VIBEULON } from '../../between/farm'
 import { DEEDS } from '../deeds'
 import { act, basket, check, clearPlot, compile, FARM_ACTS, HOMESTEAD_PLOTS, VERBS, initial, vibeulons, plotWhy, newPlayer, pack, standing, start, unpack, view, wake, type Clock, type Quest, type State } from '../runner'
 
 const quest = questJson as unknown as Quest
+const q1 = compile(quest)
 const on = (n: number): Clock => { const d = new Date(Date.UTC(2026, 11, 26 + n)).toISOString(); return { now: d, today: d.slice(0, 10) } }
 /** Plays the first offered choice until `stop` says so. */
 function play(q: Quest, s: State, until: (s: State) => boolean, t = on(0)) {
@@ -35,10 +39,10 @@ const grove: Quest = {
 describe('the first walk, home with a harvest', () => {
   it('has no broken step in either world', () => { expect(check(quest, village)).toEqual([]); expect(check(quest, commons)).toEqual([]) })
   it('goes from an empty farm to a given harvest in one day, by the farm rules', () => {
-    const picked = play(quest, initial(quest), at('home.give'))
+    const picked = play(q1, initial(q1), at('home.give'))
     expect(basket(picked.player)).toHaveLength(1)
-    const end = play(quest, picked, s => view(quest, s).end), f = end.player.farm
-    expect(f.mana).toBe(DAY_ONE_MANA - 3 * TILL_COST - WATER_COST)
+    const end = play(q1, picked, s => view(q1, s).end), f = end.player.farm
+    expect(f.mana).toBe(DAY_ONE_MANA - TILL_COST - WATER_COST)
     expect(f.harvests[0]).toMatchObject({ fromBarId: 'bar-first-walk', vibeulon: 1, quests: ['orientation-ch1'] })
     expect(f.harvests[0].notes[0].line).toBe('Carrying the seed')
     expect(end.done).toHaveLength(quest.stops.length)
@@ -46,44 +50,68 @@ describe('the first walk, home with a harvest', () => {
     expect(f.budget).toEqual({ day: on(0).today, minted: 1 })
   })
   it('the plant is not full before the walk is done', () => {
-    const s = play(quest, initial(quest), at('harvest.ripen'))
+    const s = play(q1, initial(q1), at('harvest.ripen'))
     expect(s.player.farm.slots[s.plot!].plant!.ripe).toBe(false)
   })
   it('a player who stays away meets the weeds first, then carries on', () => {
-    const left = play(quest, initial(quest), at('harvest.ripen')), back = start(quest, pack(left), on(WEEDS_AFTER))
+    const left = play(q1, initial(q1), at('harvest.ripen')), back = start(q1, pack(left), on(WEEDS_AFTER))
     expect(back.at).toBe('farm.weeds')
-    const cleared = act(quest, back, 'rest', on(WEEDS_AFTER))
+    const cleared = act(q1, back, 'rest', on(WEEDS_AFTER))
     expect(cleared.state.at).toBe('harvest.ripen')
     expect(cleared.state.player.farm.mana).toBe(MIN_DAY_MANA - RECLEAR_COST)
-    expect(view(quest, play(quest, cleared.state, s => view(quest, s).end, on(WEEDS_AFTER))).end).toBe(true)
+    expect(view(q1, play(q1, cleared.state, s => view(q1, s).end, on(WEEDS_AFTER))).end).toBe(true)
   })
   it('weeds that come while the page is open stop the act and clear the same way', () => {
-    const r = act(quest, play(quest, initial(quest), at('harvest.ripen')), 'seed', on(5))
+    const r = act(q1, play(q1, initial(q1), at('harvest.ripen')), 'seed', on(5))
     expect(r.state.at).toBe('farm.weeds')
     expect(r.effects).toEqual([{ weeds: true }])
   })
   it('weeds before the first watering clear and lead on', () => {
-    const s = start(quest, pack(play(quest, initial(quest), at('farm.water'))), on(4))
+    const s = start(q1, pack(play(q1, initial(q1), at('farm.water'))), on(4))
     expect(s.at).toBe('farm.weeds')
-    play(quest, s, x => view(quest, x).end, on(4))
+    play(q1, s, x => view(q1, x).end, on(4))
   })
   it('says why when the farm refuses, and changes nothing', () => {
     const p = newPlayer(); p.farm.mana = 0
-    const s = play(quest, initial(quest, p), at('farm.till')), r = act(quest, s, undefined, on(0))
+    const s = play(q1, initial(q1, p), at('farm.till')), r = act(q1, s, undefined, on(0))
     expect(r.why).toBe('Tilling needs more mana than you have')
     expect(r.state.at).toBe('farm.till'); expect(r.effects).toEqual([])
   })
   it('can be walked again by the same player on the same soil', () => {
-    const once = play(quest, initial(quest), s => view(quest, s).end)
-    const twice = play(quest, initial(quest, once.player), s => view(quest, s).end)
+    const once = play(q1, initial(q1), s => view(q1, s).end)
+    const twice = play(q1, initial(q1, once.player), s => view(q1, s).end)
     expect(twice.player.farm.harvests).toHaveLength(2)
     expect(twice.player.farm.mana).toBe(once.player.farm.mana - WATER_COST)
-    expect(wake(quest, twice, on(1)).player.farm.mana).toBe(2 * MANA_PER_VIBEULON)
+    expect(wake(q1, twice, on(1)).player.farm.mana).toBe(2 * MANA_PER_VIBEULON)
+  })
+  const way = (picks: Record<string, string>, until = (s: State) => view(q1, s).end) => { let s = initial(q1); for (let i = 0; i < 60 && !until(s); i++) { const r = act(q1, s, picks[s.at] ?? view(q1, s).choices[0]?.id, on(0)); expect(r.why).toBeUndefined(); s = r.state } expect(until(s)).toBe(true); return s }
+  it('can be walked by a player who says no to everybody', () => {
+    const s = way({ seed: 'leave', road: 'leave', gate: 'leave', lamp: 'leave', 'home.thanks': 'nothing' })
+    expect([s.vars.sacks, s.vars.rang, s.player.farm.harvests.length]).toEqual(['none', undefined, 1])
+    expect(view(q1, s).line).toContain('You went out to look round')
+    expect(standing(q1, s).some(e => e.drop || e.carry)).toBe(false) // no sack was carried, so none stands on the court
+    expect(view(q1, way({ seed: 'leave', road: 'leave', gate: 'leave', lamp: 'leave' }, at('harvest.ripen'))).choices.map(c => c.id)).toEqual(['people', 'wall'])
+  })
+  it('lets a player pass on only what they asked about', () => {
+    const news = (picks: Record<string, string>) => view(q1, way(picks, at('home.thanks'))).choices.map(c => c.id)
+    expect(news({ seed: 'help', road: 'plant', gate: 'errand', lamp: 'promise' })).toEqual(['nothing'])
+    expect(news({ seed: 'help', road: 'cleanUp', gate: 'cleanUp', lamp: 'cleanUp', 'lamp.cleanUp': 'growUp' })).toEqual(['husks', 'road', 'gate', 'nothing'])
+  })
+  it('meets every resident it names, and speaks for nobody outside a scene', () => {
+    const broken = (f: (q: Quest) => void) => { const q = structuredClone(quest); f(q); return check(q).join('; ') }
+    expect(broken(q => { q.scenes!.find(s => s.id === 'gate')!.person = 'lamp' })).toContain('the gate person has no scene')
+    expect(broken(q => { q.scenes![0].wakeUp.plays = 'seed.dreams' })).toContain('which the map does not hold')
+    expect(broken(q => { delete q.nodes.find(n => n.id === 'home.road')!.answers })).toContain('home.road speaks for a person outside a scene')
+    expect(broken(q => { q.scenes![1].wakeUp.lineIf![0].line = 'x'.repeat(151) })).toContain('a scene line holds 150')
+  })
+  it('remembers the look round the farm in every later story', () => {
+    const s = initial(q1, { ...newPlayer(), toured: true })
+    expect(start(grove, pack(s), on(0)).player.toured).toBe(true)
   })
   it('rebuilds the world from a save at every step', () => {
-    let s = initial(quest)
-    while (!view(quest, s).end) { expect(start(quest, pack(s), on(0)).at).toBe(s.at); standing(quest, s); s = act(quest, s, view(quest, s).choices[0]?.id, on(0)).state }
-    expect(standing(quest, s)).toContainEqual({ give: 'field' })
+    let s = initial(q1)
+    while (!view(q1, s).end) { expect(start(q1, pack(s), on(0)).at).toBe(s.at); standing(q1, s); s = act(q1, s, view(q1, s).choices[0]?.id, on(0)).state }
+    expect(standing(q1, s)).toContainEqual({ give: 'field' })
   })
 })
 
@@ -94,7 +122,7 @@ describe('one player across quests, and the turns of a polarity', () => {
     expect(act(grove, s, 'both', on(0)).state).toBe(s)
   })
   it('a harvest carried from the first walk opens it', () => {
-    const save = pack(play(quest, initial(quest), at('home.give')))
+    const save = pack(play(q1, initial(q1), at('home.give')))
     expect(unpack(grove, save)).toBeNull()
     const s = start(grove, save, on(0))
     expect(view(grove, s).choices.map(c => c.id)).toEqual(['clear', 'both'])
@@ -110,7 +138,7 @@ describe('one player across quests, and the turns of a polarity', () => {
     const q = structuredClone(grove); q.nodes[0].choices!.shift(); q.nodes = q.nodes.filter(n => n.id !== 'cost')
     expect(check(q)).toContain('ask can leave a player with no choice')
   })
-  it('ignores a damaged save', () => { expect(start(quest, 'zzz', on(0)).at).toBe(quest.start) })
+  it('ignores a damaged save', () => { expect(start(q1, 'zzz', on(0)).at).toBe(q1.start) })
 })
 
 describe('the grove and the workshop', () => {
@@ -176,7 +204,7 @@ describe('the grove and the workshop', () => {
     }
   })
   it('carries the player and the farm over from the first walk', () => {
-    const first = play(quest, initial(quest), s => view(quest, s).end)
+    const first = play(q1, initial(q1), s => view(q1, s).end)
     const s = walk(start(g, pack(first), on(0)), {})
     expect(s.player.finished).toEqual(['orientation-ch1', 'grove-workshop'])
     expect(s.player.farm.harvests).toHaveLength(2)
@@ -186,7 +214,7 @@ describe('the grove and the workshop', () => {
     const left = play(g, initial(g), at('harvest.ripen')), back = start(g, pack(left), on(9))
     expect(back.at).toBe('farm.weeds')
     walk(back, {}, on(9))
-    const first = play(quest, initial(quest), s => view(quest, s).end)
+    const first = play(q1, initial(q1), s => view(q1, s).end)
     walk(start(g, pack(first), on(6)), {}, on(6))
   })
   it('meets each person in the order of the five moves', () => {
@@ -247,5 +275,27 @@ describe('the grove and the workshop', () => {
     expect(check(q)).toContain('the keep pole has no warnings')
     delete q.polarity
     expect(check(q)).toContain('this quest turns a polarity without holding its map')
+  })
+})
+
+describe('the trail and the gate', () => {
+  const written = trailJson as unknown as Quest, t = compile(written)
+  const run = (picks: Record<string, string>) => { let s = initial(t); for (let i = 0; i < 80 && !view(t, s).end; i++) { const r = act(t, s, picks[s.at] ?? view(t, s).choices[0]?.id, on(0)); expect(r.why).toBeUndefined(); s = r.state } expect(view(t, s).end).toBe(true); return s }
+  const last = (picks: Record<string, string>) => { const s = run({ 'gate.cleanUp': 'growUp', 'road.cleanUp': 'growUp', gate: 'cleanUp', road: 'cleanUp', ...picks }); return s }
+  it('stands on people both worlds hold', () => {
+    expect(check(written, trailVillage as never)).toEqual([])
+    expect(check(written, trailCommons as never)).toEqual([])
+  })
+  it('opens the shared way only to a player who heard both people out', () => {
+    let s = initial(t); const seen: string[][] = []
+    for (let i = 0; i < 80 && s.at !== 'choose'; i++) s = act(t, s, view(t, s).choices.some(c => c.id === 'leave') ? 'leave' : view(t, s).choices[0]?.id, on(0)).state
+    seen.push(view(t, s).choices.map(c => c.label)); expect(seen[0].join()).not.toContain('Share the pods')
+  })
+  it('leaves the trail the way the player left it', () => {
+    const ends = new Set<string>()
+    for (const pick of view(t, (() => { let s = initial(t); for (let i = 0; i < 80 && s.at !== 'choose'; i++) s = act(t, s, view(t, s).choices[0]?.id, on(0)).state; return s })()).choices.filter(c => /^Give/.test(c.label))) {
+      const s = last({ choose: pick.id, 'choose.left': 'leave' }); ends.add(String(standing(t, s).find(e => e.trail)?.trail))
+    }
+    expect([...ends].sort()).toEqual(['dark', 'shut'])
   })
 })

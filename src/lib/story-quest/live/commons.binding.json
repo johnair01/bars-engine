@@ -6,7 +6,6 @@
   "field": {
    "person": "npc-seed",
    "who": "the Seed Carrier",
-   "name": "The seed house",
    "prop": [
     1.8,
     -0.6
@@ -15,7 +14,6 @@
   "court": {
    "person": "npc-road",
    "who": "the Road Walker",
-   "name": "The plaza",
    "prop": [
     1.6,
     0.8

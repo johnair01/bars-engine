@@ -52,7 +52,10 @@ export async function mountQuest(host, written, binding, { save, onChange } = {}
     grove: g => { // three old trees: green when both people are heard, grey when one is not. Three benches fit between them.
       const u = g.userData; u.leaf = mat(0x5d9a48); u.trees = [[-2.3, -3.6], [.1, -5], [2.3, -3.8]].map(([x, z], i) => { const t = new T.Group(); t.position.set(x, 0, z); t.scale.setScalar(.8); mk(t, new T.CylinderGeometry(.2, .38, 2.5, 9), cord, 0, 1.25, 0); for (let r = 0; r < 4; r++) { const a = r * 1.57 + i, m = mk(t, new T.CylinderGeometry(.07, .12, .8, 6), cord, Math.cos(a) * .45, .08, Math.sin(a) * .45); m.rotation.set(Math.sin(a) * 1.35, 0, -Math.cos(a) * 1.35); } [[0, 2.9, 0, 1.05], [-.65, 2.5, .2, .75], [.65, 2.55, -.15, .8]].forEach(([a, b, c, s]) => mk(t, new T.IcosahedronGeometry(s, 1), u.leaf, a, b, c)); g.add(t); return t; });
       u.benches = [[-1.5, -1.7], [-.1, -3.1], [1.2, -2.3]].map(([x, z]) => { const b = new T.Group(); mk(b, new T.BoxGeometry(1, .08, .4), wood, 0, .5, 0); for (const a of [-.4, .4]) mk(b, new T.BoxGeometry(.08, .5, .34), wood, a, .25, 0); b.position.set(x, 0, z); b.visible = false; g.add(b); return b; }); },
-    tea: () => {}, joiner: () => {},
+    trail: g => { // a bar across the way out, and a lamp at each bend: lit when both people are heard
+      const u = g.userData; for (const x of [-1.5, 1.5]) mk(g, new T.CylinderGeometry(.09, .12, 1.2, 8), wood, x, .6, -1.6); const bar = u.bar = new T.Group(); bar.position.set(-1.5, 1, -1.6); mk(bar, new T.BoxGeometry(3.1, .13, .13), wood, 1.5, 0, 0); g.add(bar);
+      u.lamps = [[-1.9, -3.4], [1.7, -5.6]].map(([x, z]) => { mk(g, new T.CylinderGeometry(.05, .08, 2.1, 8), wood, x, 1.05, z); mk(g, new T.CylinderGeometry(.2, .24, .07, 10), brass, x, 2.1, z); const flame = mat(0x4a453c); mk(g, new T.SphereGeometry(.17, 12, 10), flame, x, 2.3, z); mk(g, new T.ConeGeometry(.24, .18, 10), brass, x, 2.56, z); return flame; }); },
+    tea: () => {}, joiner: () => {}, road: () => {},
     stone: g => { mk(g, new T.CylinderGeometry(.42, .52, .55, 8), stone, 0, .27, 0); mk(g, new T.IcosahedronGeometry(.24, 0), mat(0xe8c264, { emissive: 0x6a4a10 }), 0, .78, 0); const c = new T.Group(); c.position.set(0, 1.12, 0); g.add(c); g.userData.cup = c; }
   };
   const prop = {};
@@ -66,6 +69,7 @@ export async function mountQuest(host, written, binding, { save, onChange } = {}
   const GREEN = new T.Color(0x5d9a48), GREY = new T.Color(0x8d8a80);
   const DO = {
     grove: how => { const u = prop.grove.userData, to = how === 'grey' ? GREY : GREEN, n = how === 'whole' ? 3 : how === 'bench' ? 1 : 0; const from = u.leaf.color.clone(); anim(1.6, k => { u.leaf.color.copy(from).lerp(to, k); if (how === 'tree') u.trees[1].scale.setScalar(.8 + .12 * k); }); u.benches.forEach((b, i) => { b.visible = i < n; }); },
+    trail: how => { const u = prop.trail.userData, lit = how !== 'dark', up = how === 'shut' ? 0 : 1.25, was = u.bar.rotation.z; u.lamps.forEach(m => { m.color.set(lit ? 0xffd98a : 0x4a453c); m.emissive.set(lit ? 0xffb347 : 0x000000); }); anim(1.2, k => { u.bar.rotation.z = was + (up - was) * k; }); },
     carry: n => { load = n; pack0.clear(); for (let i = 0; i < n; i++) { const s = sack(); s.position.set(n === 2 ? (i ? .17 : -.17) : 0, n === 2 ? .98 : 1.0, -.3); s.rotation.z = n === 2 ? (i ? -.14 : .14) : 0; pack0.add(s); if (prop.field.userData.sacks[i]) prop.field.userData.sacks[i].visible = false; } },
     drop: (_, e) => { const n = e.count || load || 1; load = 0; pack0.clear(); prop.field.userData.sacks.forEach((s, i) => { s.visible = i >= n; }); for (let i = 0; i < n; i++) { const s = sack(); s.position.set(n === 2 ? (i ? .26 : -.26) : 0, .1, 0); prop.court.add(s); } },
     open: () => { const d = prop.gate.userData.door; anim(.9, k => { d.rotation.y = -1.9 * k * (2 - k); }); },
@@ -122,7 +126,7 @@ export async function mountQuest(host, written, binding, { save, onChange } = {}
     sheet.hidden = false; sheet.scrollTop = 0; r.querySelector('button').focus({ preventScroll: true }); if (!frameTalk(v)) { endTalk(); const p = spot(v.stop); if (p) face(p); }
   }
   function hide() { open = false; endTalk(); sheet.hidden = true; document.body.classList.remove('oq-open'); }
-  function play(id, bed = host.bed && host.bed()) { const was = S, r = act(quest, S, id, undefined, bed); refused = r.why ? { text: r.why, until: performance.now() + 5000 } : null; if (r.why) hide(); if (r.state === was && !r.effects.length) return; S = r.state; run(r.effects); changed(); if (r.why) return; const n0 = quest.nodes.find(n => n.id === was.at), n1 = quest.nodes.find(n => n.id === S.at); if (n1.stop === n0.stop && n1 !== n0 && (!n1.act || (n0.line && n1.line && !n0.farm && !n1.farm))) { soon = true; setTimeout(() => { soon = false; show(); }, r.effects.length && !RM ? 650 : 0); } else hide(); }
+  function play(id, bed = host.bed && host.bed()) { const was = S, r = act(quest, S, id, undefined, bed); refused = r.why ? { text: r.why, until: performance.now() + 5000 } : null; if (r.why) hide(); if (r.state === was && !r.effects.length) return; S = r.state; run(r.effects); changed(); if (r.why) return; const n0 = quest.nodes.find(n => n.id === was.at), n1 = quest.nodes.find(n => n.id === S.at); if (n1.stop === n0.stop && n1 !== n0 && (!n1.act || (n1.line && !n0.farm && !n1.farm))) { soon = true; setTimeout(() => { soon = false; show(); }, r.effects.length && !RM ? 650 : 0); } else hide(); }
   function changed() { if (onChange) onChange(S, pack(S)); }
   btn.onclick = () => { const t = target(); if (!t) return; if (t.page) return host.go(t.page, pack(S)); if (t.travel) return host.travel(t.travel); const v = V(); if (v.line) show(); else play(); };
 

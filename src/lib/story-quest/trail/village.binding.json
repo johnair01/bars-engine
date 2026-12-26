@@ -1,0 +1,67 @@
+{
+ "schema": "quest-binding-0.1",
+ "world": "patreon-village-3d",
+ "quest": "trail-gate",
+ "places": {
+  "gate": {
+   "person": "gate",
+   "who": "the Gate Keeper",
+   "prop": [
+    1.5,
+    0.3
+   ]
+  },
+  "road": {
+   "person": "road",
+   "who": "the Road Walker",
+   "prop": [
+    0.9,
+    0.5
+   ]
+  },
+  "farm": {
+   "page": "home.html",
+   "at": [
+    -12,
+    6
+   ],
+   "act": "Go home",
+   "who": "Your homestead"
+  },
+  "trail": {
+   "zone": "forest",
+   "at": [
+    100,
+    0
+   ],
+   "who": "the trail",
+   "name": "The trail",
+   "prop": [
+    0,
+    -0.6
+   ]
+  }
+ },
+ "paths": {
+  "forest": {
+   "at": [
+    13,
+    6
+   ],
+   "label": "Take the path to the forest"
+  },
+  "village": {
+   "label": "Go back to the village",
+   "from": {
+    "forest": [
+     100,
+     8
+    ],
+    "home": [
+     200,
+     8
+    ]
+   }
+  }
+ }
+}

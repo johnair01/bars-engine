@@ -46,7 +46,7 @@ export function checkDeeds(q: Quest): string[] {
       else if (q.scenes?.length && !free(n, c)) say(n, fault(c.label, n.farm && promised(c.label)?.quest === n.farm ? n.farm : undefined, verbs(c.do)))
       if (c.turn === 'up' && !c.farm) bad.push(`${n.id} opens the upward way with words alone`)
     }
-    if (verbs(n.do).includes('grove') && !n.farm) bad.push(`${n.id} changes the world and the player did nothing`)
+    if (verbs(n.do).some(v => v === 'grove' || v === 'trail') && !n.farm) bad.push(`${n.id} changes the world and the player did nothing`)
   }
   const acts = new Set(q.nodes.flatMap(n => [n.farm, ...(n.choices || []).map(c => c.farm)]))
   if (acts.has('plant') && !acts.has('pick')) bad.push('a seed is planted and never harvested')

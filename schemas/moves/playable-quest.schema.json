@@ -34,7 +34,7 @@
           "type": "array"
         },
         "plays": {
-          "pattern": "^(purpose|[A-Za-z0-9_-]+\\.((upsides|downsides|warnings)\\.\\d+|practice|seed))$",
+          "pattern": "^(purpose|[A-Za-z0-9_-]+\\.((upsides|downsides|warnings)\\.\\d+|practice|seed|wants|blocked|helps|tie))$",
           "title": "Plays",
           "type": "string"
         }
@@ -352,6 +352,23 @@
           "default": null,
           "title": "Till"
         },
+        "trail": {
+          "anyOf": [
+            {
+              "enum": [
+                "lit",
+                "shut",
+                "dark"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Trail"
+        },
         "water": {
           "anyOf": [
             {
@@ -425,6 +442,14 @@
           "minLength": 1,
           "title": "Ask",
           "type": "string"
+        },
+        "set": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Set",
+          "type": "object"
         },
         "to": {
           "maxLength": 80,
@@ -764,7 +789,7 @@
           "title": "Needs"
         },
         "plays": {
-          "pattern": "^(purpose|[A-Za-z0-9_-]+\\.((upsides|downsides|warnings)\\.\\d+|practice|seed))$",
+          "pattern": "^(purpose|[A-Za-z0-9_-]+\\.((upsides|downsides|warnings)\\.\\d+|practice|seed|wants|blocked|helps|tie))$",
           "title": "Plays",
           "type": "string"
         },
@@ -808,6 +833,66 @@
         "to"
       ],
       "title": "Offer",
+      "type": "object"
+    },
+    "Person": {
+      "additionalProperties": false,
+      "description": "Who a resident is, in a story with no polarity. Every part is required, so nobody is met as a signpost.",
+      "properties": {
+        "blocked": {
+          "description": "what stops them",
+          "minLength": 1,
+          "title": "Blocked",
+          "type": "string"
+        },
+        "helps": {
+          "description": "what a player could do about it",
+          "minLength": 1,
+          "title": "Helps",
+          "type": "string"
+        },
+        "id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9@][A-Za-z0-9._-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "resident": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9@][A-Za-z0-9._-]*$",
+          "title": "Resident",
+          "type": "string"
+        },
+        "tie": {
+          "description": "where they stand with a neighbour",
+          "minLength": 1,
+          "title": "Tie",
+          "type": "string"
+        },
+        "voice": {
+          "description": "how this person talks",
+          "minLength": 1,
+          "title": "Voice",
+          "type": "string"
+        },
+        "wants": {
+          "minLength": 1,
+          "title": "Wants",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "resident",
+        "voice",
+        "wants",
+        "blocked",
+        "helps",
+        "tie"
+      ],
+      "title": "Person",
       "type": "object"
     },
     "Pick": {
@@ -973,7 +1058,7 @@
     },
     "Said": {
       "additionalProperties": false,
-      "description": "Wake Up: the person speaks first. `plays` names the part of the polarity map the line brings to life.",
+      "description": "Wake Up: the person speaks first. `plays` names the part of the polarity map, or of the person, the line brings to life.",
       "properties": {
         "line": {
           "maxLength": 150,
@@ -981,8 +1066,16 @@
           "title": "Line",
           "type": "string"
         },
+        "lineIf": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/SceneLineIf"
+          },
+          "title": "Lineif",
+          "type": "array"
+        },
         "plays": {
-          "pattern": "^(purpose|[A-Za-z0-9_-]+\\.((upsides|downsides|warnings)\\.\\d+|practice|seed))$",
+          "pattern": "^(purpose|[A-Za-z0-9_-]+\\.((upsides|downsides|warnings)\\.\\d+|practice|seed|wants|blocked|helps|tie))$",
           "title": "Plays",
           "type": "string"
         }
@@ -1038,6 +1131,19 @@
         "openUp": {
           "$ref": "#/$defs/Asked"
         },
+        "person": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "who is met, in a story with no polarity",
+          "title": "Person"
+        },
         "pole": {
           "anyOf": [
             {
@@ -1085,6 +1191,30 @@
         "showUp"
       ],
       "title": "Scene",
+      "type": "object"
+    },
+    "SceneLineIf": {
+      "additionalProperties": false,
+      "properties": {
+        "line": {
+          "maxLength": 150,
+          "minLength": 1,
+          "title": "Line",
+          "type": "string"
+        },
+        "when": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "When",
+          "type": "object"
+        }
+      },
+      "required": [
+        "when",
+        "line"
+      ],
+      "title": "SceneLineIf",
       "type": "object"
     },
     "Seed": {
@@ -1285,6 +1415,14 @@
       },
       "minItems": 2,
       "title": "Nodes",
+      "type": "array"
+    },
+    "people": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Person"
+      },
+      "title": "People",
       "type": "array"
     },
     "places": {

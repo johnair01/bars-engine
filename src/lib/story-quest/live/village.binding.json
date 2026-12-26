@@ -12,14 +12,11 @@
    ]
   },
   "court": {
-   "at": [
-    0.4,
-    2.2
-   ],
-   "who": "Yun",
+   "person": "road",
+   "who": "the Road Walker",
    "prop": [
-    1.9,
-    0.5
+    1.4,
+    -1.0
    ]
   },
   "gate": {
@@ -60,11 +57,14 @@
    ]
   },
   "stone": {
-   "person": "road",
-   "who": "the Road Walker",
+   "at": [
+    0.4,
+    2.2
+   ],
+   "who": "the heart stone",
    "prop": [
-    1.4,
-    -1.0
+    0,
+    1.2
    ]
   }
  },

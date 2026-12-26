@@ -21,14 +21,14 @@ export const CHOICES_MAX = 4
 /** Two talks may follow each other. Then the player's hands get something to do. */
 export const TALKS_IN_A_ROW = 2
 
-type Said = { line: string; plays: string }
+type Said = { line: string; plays: string; lineIf?: { when: Vars; line: string }[] }
 /** `needs` closes a beat until the player has played others, e.g. ["tea.showUp"]. */
 type Asked = Said & { ask: string; do?: Effect[]; needs?: string[] }
 /** One way to show up. `needs` lists what the player must have done first, by scene and beat, e.g. "tea.showUp". */
 export type Offer = { id: string; ask: string; plays: string; needs?: string[]; line?: string; to: string; set?: Vars; do?: Effect[]; turn?: Dir; farm?: 'give' }
 export type Scene = {
-  id: string; stop: string; kind: 'meet' | 'crossing'; pole?: string; act: string; shift: { from: string; to: string }
-  wakeUp: Said; openUp: Asked; cleanUp: Asked; growUp: Asked; showUp: Offer[]; leave?: { ask: string; to: string }
+  id: string; stop: string; kind: 'meet' | 'crossing'; pole?: string; person?: string; act: string; shift: { from: string; to: string }
+  wakeUp: Said; openUp: Asked; cleanUp: Asked; growUp: Asked; showUp: Offer[]; leave?: { ask: string; to: string; set?: Vars }
 }
 
 const YES = 'yes'
@@ -48,13 +48,13 @@ function nodesOf(s: Scene): Node[] {
       for (const need of o.needs || (s.kind === 'meet' ? [k('growUp')] : [])) vars[need] = YES
       out.push({ id: o.id, label: o.ask, to: o.line ? `${s.id}.${o.id}` : o.to, set: { ...(o.set || {}), [k('showUp')]: YES }, do: o.do, turn: o.turn, farm: o.farm, when: o.farm || Object.keys(vars).length ? { vars, harvest: !!o.farm } : undefined })
     }
-    if (s.leave) out.push({ id: 'leave', label: s.leave.ask, to: s.leave.to })
+    if (s.leave) out.push({ id: 'leave', label: s.leave.ask, to: s.leave.to, set: s.leave.set })
     return out.map(c => ({ ...c, set: { ...known, ...(c.set || {}) }, when: c.when?.vars && k(now) in c.when.vars ? { ...c.when, vars: Object.fromEntries(Object.entries(c.when.vars).filter(([x]) => x !== k(now))) } : c.when }))
   }
-  const beat = (id: string, b: Beat, line: string, act?: string): Node => ({ id, stop: s.stop, scene: s.id, beat: b, move: b, act, line, choices: offers(b) })
+  const beat = (id: string, b: Beat, said: Said, act?: string): Node => ({ id, stop: s.stop, scene: s.id, beat: b, move: b, act, line: said.line, lineIf: said.lineIf, choices: offers(b) })
   return [
-    beat(s.id, 'wakeUp', s.wakeUp.line, s.act),
-    ...(['openUp', 'cleanUp', 'growUp'] as const).map(b => beat(k(b), b, s[b].line)),
+    beat(s.id, 'wakeUp', s.wakeUp, s.act),
+    ...(['openUp', 'cleanUp', 'growUp'] as const).map(b => beat(k(b), b, s[b])),
     ...s.showUp.filter(o => o.line).map((o): Node => ({ id: `${s.id}.${o.id}`, stop: s.stop, scene: s.id, beat: 'showUp', move: 'showUp', line: o.line, choices: [{ id: 'on', label: 'Go', to: o.to }] })),
   ]
 }
@@ -65,10 +65,10 @@ export function compile(q: Quest): Quest {
   return { ...q, nodes: [...q.scenes.flatMap(nodesOf), ...q.nodes] }
 }
 
-/** The words of the map a beat plays, e.g. "keep.downsides.0", "build.practice" or "purpose". */
+/** The words of the map a beat plays, e.g. "keep.downsides.0" or "purpose". A story with no polarity plays its people instead, e.g. "lamp.wants". */
 export function played(q: Quest, ref: string): string | undefined {
   if (ref === 'purpose') return q.polarity?.purpose
-  const [pole, part, i] = ref.split('.'), p = q.polarity?.poles.find(x => x.id === pole) as Record<string, unknown> | undefined, v = p?.[part]
+  const [who, part, i] = ref.split('.'), p = (q.polarity?.poles.find(x => x.id === who) || q.people?.find(x => x.id === who)) as Record<string, unknown> | undefined, v = p?.[part]
   const got = Array.isArray(v) ? v[Number(i)] : part === 'seed' ? (v as { line?: string })?.line : v
   return typeof got === 'string' ? got : undefined
 }
@@ -76,11 +76,14 @@ export function played(q: Quest, ref: string): string | undefined {
 /** Where a written-out quest breaks the scene contract. */
 export function checkScenes(q: Quest): string[] {
   const bad: string[] = [], scenes = q.scenes || [], at = (id: string) => q.stops.find(s => s.id === id), placeOf = (id: string) => at(id)?.place || id
+  for (const p of q.people || []) if (!scenes.some(s => s.person === p.id && placeOf(s.stop) === p.resident)) bad.push(`the ${p.id} person has no scene`)
   if (q.polarity) {
     for (const p of q.polarity.poles) if (!scenes.some(s => s.kind === 'meet' && s.pole === p.id && placeOf(s.stop) === p.resident)) bad.push(`the ${p.id} pole has no scene with its person`)
     if (scenes.filter(s => s.kind === 'crossing').length !== 1) bad.push('a polarity needs one scene where both people meet')
-    const people = new Set(q.polarity.poles.map(p => p.resident))
-    for (const n of q.nodes) if (n.line && !n.scene && !n.farm && !n.answers && people.has(placeOf(n.stop))) bad.push(`${n.id} speaks for a person outside a scene`)
+  }
+  if (q.polarity || q.people) {
+    const people = new Set([...(q.polarity?.poles || []), ...(q.people || [])].map(p => p.resident))
+    for (const n of q.nodes) if (n.line && !n.end && !n.scene && !n.farm && !n.answers && people.has(placeOf(n.stop))) bad.push(`${n.id} speaks for a person outside a scene`)
   }
   for (const s of scenes) {
     if (s.shift.from === s.shift.to) bad.push(`${s.id} changes nothing`)
@@ -93,7 +96,7 @@ export function checkScenes(q: Quest): string[] {
     for (const [b, ref] of said) if (!played(q, ref)) bad.push(`${s.id} ${b} plays "${ref}", which the map does not hold`)
   }
   for (const n of q.nodes) if (n.scene) {
-    if ((n.line || '').length > LINE_MAX) bad.push(`${n.id} says ${n.line!.length} letters and a scene line holds ${LINE_MAX}`)
+    for (const said of [n.line || '', ...(n.lineIf || []).map(x => x.line)]) if (said.length > LINE_MAX) bad.push(`${n.id} says ${said.length} letters and a scene line holds ${LINE_MAX}`)
     const open = n.choices!.filter(c => !c.when?.vars || !Object.keys(c.when.vars).length).length
     if (n.beat === 'wakeUp' && open > CHOICES_MAX) bad.push(`${n.id} opens with ${open} choices and a scene opens with ${CHOICES_MAX} at most`)
   }

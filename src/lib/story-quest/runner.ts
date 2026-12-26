@@ -1,7 +1,7 @@
 /**
  * The rules that play a story quest (live/orientation-quest-001/runner.js, moved here and extended for 0.2).
  * Pure: no page, no three.js, no network. A world, a chat or a test can run it. `scripts/build-story-quest.mjs`
- * bundles this file into live/orientation-quest-003/runner.js.
+ * bundles this file into live/orientation-quest-004/runner.js.
  *
  * New in 0.2 (council pass 6FACE_PASS_story-graph-integrate_2026-12-25):
  * - a `farm` act on a node, answered by the farm's own rules (src/lib/between/farm.ts). No farm number is written here.
@@ -21,13 +21,14 @@
  * - deeds.ts refuses a button whose words no player can do, or that does something else.
  * - a choice can be a farm act, so handing over a harvest is how a player takes a side.
  * - `mend` on a polarity: the seed a player grows to go back to the person they left out.
+ * - `people` on a quest: the first walk meets its residents through scenes too, and has no polarity to play from.
  * - the upward way pays when it is taken, because the harvest now comes before the choice.
  */
 import { checkDeeds } from './deeds'
 import { checkScenes, compile, type Scene } from './scenes'
 import * as Farm from '../between/farm'
 
-export const VERBS = ['carry', 'drop', 'open', 'kneel', 'ring', 'till', 'plant', 'water', 'weeds', 'ripen', 'pick', 'give', 'spirit', 'rest', 'grove', 'bonus']
+export const VERBS = ['carry', 'drop', 'open', 'kneel', 'ring', 'till', 'plant', 'water', 'weeds', 'ripen', 'pick', 'give', 'spirit', 'rest', 'grove', 'trail', 'bonus']
 export const FARM_ACTS = ['till', 'plant', 'water', 'reclear', 'ripen', 'pick', 'give'] as const
 export const TURNS = ['up', 'down', 'recover'] as const
 /** A node may lead back to the step the weeds interrupted. */
@@ -59,15 +60,17 @@ type Entry = { id: string; label: string; color?: string }
 export type Seed = { id: string; line: string }
 export type Pole = { id: string; name: string; resident: string; upsides: string[]; downsides: string[]; practice: string; warnings: string[]; seed: Seed }
 export type Polarity = { id: string; name: string; purpose: string; poles: Pole[]; mend?: Seed }
+/** Who a resident is, in a story with no polarity: what they want, what stops them, what would help, and where they stand with a neighbour. */
+export type Person = { id: string; resident: string; voice: string; wants: string; blocked: string; helps: string; tie: string }
 export type Quest = {
-  polarity?: Polarity
+  polarity?: Polarity; people?: Person[]
   schema: string; id: string; version: string; title: string; start: string; weeds?: string
   seed?: Seed; places: string[]; stops: Stop[]; content: Record<string, (string | Entry)[]>; nodes: Node[]
   scenes?: Scene[]
 }
 export type Turn = { quest: string; node: string; choice: string; dir: Dir }
 /** `cleared` holds the homestead plots pulled free of weeds or stones and not dug yet. `upward` holds the quests whose upward way has paid. */
-export type Player = { v: 1; farm: Farm.Farm; turns: Turn[]; finished: string[]; cleared?: number[]; upward?: string[] }
+export type Player = { v: 1; farm: Farm.Farm; turns: Turn[]; finished: string[]; cleared?: number[]; upward?: string[]; toured?: boolean }
 export type State = {
   quest: string; version: string; at: string; vars: Vars; times: number; done: string[]; entered?: string | null
   beds: number[]; plot: number | null; back?: string | null; player: Player
@@ -302,7 +305,7 @@ export function standing(q: Quest, s: State): Effect[] {
   const out: Effect[] = [], v = s.vars, past = (id: string) => s.done.includes(id), two = v.sacks === 'two' ? 2 : 1
   const slot = s.player.farm.slots[String(s.plot)], mine = slot?.plant && slot.plant.barId === seedOf(q, s)?.id ? slot : undefined
   if (v.sacks && s.at === 'court.drop') out.push({ carry: two })
-  if (past('court')) out.push({ drop: true, count: two })
+  if (past('court') && v.sacks !== 'none') out.push({ drop: true, count: two })
   if (past('gate')) out.push({ open: 'gate' })
   const dug = s.beds.filter(b => s.player.farm.slots[String(b)]).length
   if (dug) out.push({ till: dug })
@@ -312,6 +315,7 @@ export function standing(q: Quest, s: State): Effect[] {
   if (mine?.plant?.ripe) out.push({ ripen: true })
   if (v.picked) out.push(basket(s.player).length ? { pick: true } : { give: v.given || true })
   if (v.grove) out.push({ grove: v.grove })
+  if (v.trail) out.push({ trail: v.trail })
   if (v.wall) out.push(past('stone') ? { rest: true } : { spirit: list(q, 'feelings').find(f => f.id === v.charge)?.color })
   return out
 }

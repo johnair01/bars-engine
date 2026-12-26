@@ -36,10 +36,20 @@ function problems(written) {
   if (bad.length) return bad
   const q = R.compile ? R.compile(written) : written // scenes become steps
   const now = R.clock ? R.clock() : undefined, saved = new Set()
+  // A run is told apart only by answers a later step still reads. Without this, four talks multiply into millions of the same run.
+  const reads = n => {
+    const stop = q.stops.find(s => s.id === n.stop), whens = [...(n.lineIf || []), ...(n.toIf || []), ...(stop.cueIf || []), ...(n.choices || []).flatMap(c => (c.when ? [{ when: c.when.vars || {} }, { when: c.when.unless || {} }] : []))]
+    // Words only print an answer, so there it matters whether it was given and not which one it was.
+    const words = [n.act, n.line, stop.cue, ...(n.lineIf || []).map(x => x.line), ...(n.recap || []).map(r => r[1])].join(' ')
+    return [...whens.flatMap(w => Object.keys(w.when)), ...[...words.matchAll(/\{(\w+)\}/g)].map(m => '?' + m[1]), 'seed', 'way', 'given', 'grove', 'trail']
+  }
+  const later = new Map(q.nodes.map(n => [n.id, new Set(reads(n))]))
+  for (let grew = true; grew;) { grew = false; for (const n of q.nodes) if (R.edges) for (const t of R.edges(q, n)) for (const k of later.get(t) || []) if (!later.get(n.id).has(k)) { later.get(n.id).add(k); grew = true } }
+  const live = s => Object.entries(s.vars).flatMap(([k, v]) => (!R.edges || later.get(s.at).has(k) ? [[k, v]] : later.get(s.at).has('?' + k) ? [[k, 'given']] : [])).sort() // the order questions were asked in does not matter
   const seen = new Set(), stack = [R.initial(q)]
   let ends = 0
   while (stack.length) {
-    const s = stack.pop(), key = JSON.stringify({ ...s, vars: Object.entries(s.vars).sort() }) // the order questions were asked in does not matter
+    const s = stack.pop(), key = JSON.stringify({ ...s, vars: live(s) }, (k, v) => (k === 'notes' || k === 'at' && v !== s.at ? 0 : v))
     if (seen.has(key)) continue
     seen.add(key)
     const v = R.view(q, s, 'the keeper')
@@ -62,7 +72,7 @@ function problems(written) {
 
 if (args.includes('--selftest')) {
   const broken = structuredClone(quest)
-  broken.nodes.find(n => n.id === 'gate.open').choices[0].to = 'nowhere'
+  broken.nodes.find(n => !n.end && n.choices?.length).choices[0].to = 'nowhere'
   const caught = problems(broken)
   console.log(caught.length ? `PASS selftest: caught "${caught[0]}"` : 'FAIL selftest: a broken graph passed')
   process.exit(caught.length ? 0 : 1)

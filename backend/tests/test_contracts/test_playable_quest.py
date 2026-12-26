@@ -104,3 +104,23 @@ def test_the_way_both_accept_is_opened_by_a_deed(change, why):
     change(q["scenes"][2]["showUp"][0])
     with pytest.raises(ValidationError, match=why):
         PlayableQuest.model_validate(q)
+
+
+TRAIL = json.loads((Path(__file__).resolve().parents[3] / "src/lib/story-quest/trail/quest.json").read_text())
+
+
+def test_the_trail_holds_a_whole_polarity_map():
+    q = PlayableQuest.model_validate(TRAIL)
+    assert [p.id for p in q.polarity.poles] == ["watch", "venture"]
+
+
+@pytest.mark.parametrize("change", [
+    lambda q: q["people"][0].pop("blocked"),
+    lambda q: q["scenes"][0].pop("person"),
+    lambda q: q["scenes"][2].update(person="lamp"),
+])
+def test_a_person_nobody_meets_is_refused(change):
+    q = copy.deepcopy(QUEST)
+    change(q)
+    with pytest.raises(ValidationError):
+        PlayableQuest.model_validate(q)

@@ -53,6 +53,7 @@ class Effect(BaseModel):
     rest: Literal[True] | None = None
     bonus: int | None = Field(default=None, ge=1, le=9)
     grove: Literal["green", "grey", "tree", "bench", "whole"] | None = None
+    trail: Literal["lit", "shut", "dark"] | None = None
 
     @model_validator(mode="after")
     def _one_verb(self) -> "Effect":
@@ -196,16 +197,23 @@ class PolarityMap(BaseModel):
     mend: Seed | None = Field(default=None, description="the seed grown to go back to the person left out")
 
 
-MapPart = Annotated[str, Field(pattern=r"^(purpose|[A-Za-z0-9_-]+\.((upsides|downsides|warnings)\.\d+|practice|seed))$")]
+MapPart = Annotated[str, Field(pattern=r"^(purpose|[A-Za-z0-9_-]+\.((upsides|downsides|warnings)\.\d+|practice|seed|wants|blocked|helps|tie))$")]
 SceneLine = Annotated[str, Field(min_length=1, max_length=150)]
 Ask = Annotated[str, Field(min_length=1, max_length=60)]
 
 
+class SceneLineIf(BaseModel):
+    model_config = STRICT
+    when: dict[str, str]
+    line: SceneLine
+
+
 class Said(BaseModel):
-    """Wake Up: the person speaks first. `plays` names the part of the polarity map the line brings to life."""
+    """Wake Up: the person speaks first. `plays` names the part of the polarity map, or of the person, the line brings to life."""
 
     model_config = STRICT
     line: SceneLine
+    lineIf: tuple[SceneLineIf, ...] = ()
     plays: MapPart
 
 
@@ -263,6 +271,7 @@ class Leave(BaseModel):
     model_config = STRICT
     ask: Ask
     to: str = Id
+    set: dict[str, str] = {}
 
 
 class Scene(BaseModel):
@@ -276,6 +285,7 @@ class Scene(BaseModel):
     stop: str = Id
     kind: Literal["meet", "crossing"]
     pole: str | None = None
+    person: str | None = Field(default=None, description="who is met, in a story with no polarity")
     act: str = Field(min_length=1)
     shift: Shift
     wakeUp: Said
@@ -287,9 +297,22 @@ class Scene(BaseModel):
 
     @model_validator(mode="after")
     def _can_leave(self) -> "Scene":
-        if self.kind == "meet" and not (self.leave and self.pole):
-            raise ValueError(f"{self.id} is a meeting: it names a pole and lets the player leave")
+        if self.kind == "meet" and not (self.leave and (self.pole or self.person)):
+            raise ValueError(f"{self.id} is a meeting: it names a pole or a person and lets the player leave")
         return self
+
+
+class Person(BaseModel):
+    """Who a resident is, in a story with no polarity. Every part is required, so nobody is met as a signpost."""
+
+    model_config = STRICT
+    id: str = Id
+    resident: str = Id
+    voice: str = Field(min_length=1, description="how this person talks")
+    wants: str = Field(min_length=1)
+    blocked: str = Field(min_length=1, description="what stops them")
+    helps: str = Field(min_length=1, description="what a player could do about it")
+    tie: str = Field(min_length=1, description="where they stand with a neighbour")
 
 
 class PlayableQuest(BaseModel):
@@ -305,6 +328,7 @@ class PlayableQuest(BaseModel):
     weeds: str | None = None
     seed: Seed | None = None
     polarity: PolarityMap | None = None
+    people: tuple[Person, ...] = ()
     places: tuple[str, ...] = Field(min_length=1)
     stops: tuple[Stop, ...] = Field(min_length=1)
     content: dict[str, tuple[Entry | str, ...]]
@@ -328,6 +352,8 @@ class PlayableQuest(BaseModel):
                     raise ValueError(f"{s.id} leads to missing {to}")
         if self.polarity and {p.id for p in self.polarity.poles} - {s.pole for s in self.scenes}:
             raise ValueError("a polarity needs a scene with the person on each side")
+        if {p.id for p in self.people} - {s.person for s in self.scenes}:
+            raise ValueError("a person in this story is never met")
         if self.start not in nodes:
             raise ValueError("no start node")
         if self.polarity is None and any(c.turn for n in self.nodes for c in n.choices):
