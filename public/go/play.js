@@ -60,7 +60,7 @@ function say() {
   else if (busy && toPlay(game) === ME && t) { $('status').textContent = `${They()} ${t.move === 'pass' ? 'passes' : 'is placing a stone'}`; $('aim').textContent = ''; }
   else { $('status').textContent = toPlay(game) === ME ? n === 1 ? 'You play black and go first' : `Your turn, move ${n}` : `${They()} is thinking`; $('aim').textContent = aim ? aim.why ? aim.why : `${aim.at} is open.` : t ? (t.move === 'pass' ? (t.color === ME ? 'You passed.' : `${They()} passed. Pass too and the game ends.`) : `${t.color === ME ? 'You' : They()} played ${t.at}.`) + (toPlay(game) === ME && close < 0.5 ? ' Tap the board to look closer.' : '') : close < 0.5 ? 'Tap the board to look closer.' : 'Tap where two lines cross to aim.'; }
   $('place').textContent = aim && !aim.why ? `Place at ${aim.at}` : 'Place stone'; $('place').disabled = !mine() || !aim || !!aim.why; $('pass').disabled = !mine(); $('again').disabled = !game.turns.length;
-  $('view').textContent = goal ? 'Sit back' : 'Look closer'; if (met >= 0) { $('leave').textContent = 'Leave game'; if (over) { $('place').textContent = 'Stand up'; $('place').disabled = false; } }
+  $('view').textContent = goal ? 'Sit back' : 'Look closer'; if (met >= 0) { $('leave').textContent = 'Leave game'; if (over) { $('place').textContent = 'Back to the room'; $('place').disabled = false; } }
 }
 function aimTo(at) {
   if (at === (aim?.at ?? null)) return;

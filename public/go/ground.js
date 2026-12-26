@@ -18,8 +18,8 @@ const folk = CAST.map(who => ({ who, x: SPOTS[who.key][0], z: SPOTS[who.key][1],
 const NEAR = 1.9, HINT = () => matchMedia('(hover: hover)').matches ? 'Use the arrow keys to walk and turn. Drag to look.' : 'Use the stick to walk. Drag to look.', cap = n => n[0].toUpperCase() + n.slice(1);
 let face = null, lit = 0, bright = 0, around = null, busy = null; // busy: the one you are playing
 function say() {
-  const f = folk[face]; $('invite').disabled = !f || !!busy; $('invite').textContent = f?.kept ? 'Continue your game' : 'Ask for a game of Go'; $('light').disabled = !around || !!busy; $('light').textContent = lit ? 'Dim the room' : 'Light the room';
-  $('who').textContent = !around ? 'Loading the room.' : f ? cap(f.who.name) : 'Walk up to someone'; $('call').textContent = f ? f.line || (f.kept ? `Your game is at move ${f.kept.turns.length + 1}.` : 'Ready for a game of Go.') : HINT();
+  const f = folk[face]; $('invite').disabled = !f || !!busy; $('invite').textContent = f?.kept ? 'Continue your game' : f?.line.startsWith('You ') ? 'Play again' : 'Ask for a game of Go'; $('light').disabled = !around || !!busy; $('light').textContent = lit ? 'Dim the room' : 'Light the room';
+  $('who').textContent = !around ? 'Loading the room.' : f ? cap(f.who.name) : 'Walk up to someone'; $('call').textContent = f ? f.line || (f.kept ? `You stopped at move ${f.kept.turns.length + 1}.` : 'Ready for a game of Go.') : HINT();
 }
 $('light').onclick = () => { lit = 1 - lit; say(); };
 
@@ -29,11 +29,11 @@ let heard = null; addEventListener('message', e => { if (e.source === $('game').
 $('invite').onclick = async () => {
   const f = folk[face]; if (!f || busy) return; busy = f; f.line = ''; say(); if (!still.matches && f.body.byName.Yes) { f.body.play('Yes'); await wait(900); }
   await black(true, `${cap(f.who.name)} sits down to play.`); R.setAnimationLoop(null); const G = $('game'); let end = null;
-  const opened = new Promise(ok => { heard = m => { if (m.ready) ok(true); if (m.leave) { ok(true); end(m); } }; setTimeout(() => ok(false), 60000); }), over = new Promise(ok => { end = ok; });
+  const opened = new Promise(ok => { heard = m => { if (m.ready) ok(true); if (m.failed) ok(false); if (m.leave) { ok(true); end(m); } }; setTimeout(() => ok(false), 60000); }), over = new Promise(ok => { end = ok; });
   G.name = JSON.stringify(f.kept); G.src = `./play.html?met=${f.who.key}`; G.hidden = false; const ok = await opened;
   let m = { result: null, kept: f.kept }; if (ok) { await black(false); G.focus(); m = await over; await black(true, ' '); }
   heard = null; G.hidden = true; G.src = 'about:blank'; f.kept = m.kept?.turns?.length ? m.kept : null;
-  f.line = !ok ? 'The game could not be loaded. Ask again to retry.' : m.result == null ? '' : m.result > 0 ? `You won by ${m.result}.` : `You lost by ${-m.result}.`;
+  f.line = !ok ? 'The game could not be loaded. Ask again to retry.' : m.result == null ? '' : m.result > 0 ? `You won by ${m.result} points.` : `You lost by ${-m.result} points.`;
   f.body.play('Idle_Loop'); keys.clear(); busy = null; then = performance.now(); R.setAnimationLoop(frame); say(); await black(false); canvas.focus({ preventScroll: true });
 };
 

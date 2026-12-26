@@ -22,4 +22,4 @@
 <!-- @ui-bible ui-aesthetic-sheet003-typography-composition-c (serif title on a light field, with its buttons below the card) -->
 <dialog id="ask" aria-labelledby="ask-title"><div class="ub-card"><h1 id="ask-title" class="ub-title"></h1><hr class="ub-rule"><p id="ask-text"></p></div>
   <div class="row"><button id="ask-yes" class="ub-button primary"></button><button id="ask-no" class="ub-button"></button></div></dialog>
-<script type="module" src="./play.js"></script></body></html>
+<script type="module" src="./play.js" onerror="if (parent !== window) parent.postMessage({ go: true, failed: true }, '*')"></script></body></html>
