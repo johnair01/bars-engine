@@ -131,7 +131,7 @@ describe('sessionWrite records (store-only)', () => {
     it('keeps every existing record kind valid', () => {
       for (const kind of ['callsheet', 'pass', 'ledger', 'rows', 'research', 'resolved'])
         expect(recordErrors({ kind, path: 'council/x.md', body: 'x' })).toEqual([])
-      expect(RECORD_TYPES).toEqual(['callsheet', 'pass', 'ledger', 'rows', 'research', 'resolved', 'bar', 'ontology'])
+      expect(RECORD_TYPES).toEqual(['callsheet', 'pass', 'ledger', 'rows', 'research', 'resolved', 'bar', 'ontology', 'board-list', 'steer-note'])
     })
   })
 })
