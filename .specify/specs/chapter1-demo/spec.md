@@ -1,5 +1,7 @@
 # Spec: Chapter 1 demo, the route into the Heaven sect
 
+> **Composted 2026-12-25. Do not build from this spec.** Wendell, in chat: "We're not doing the walk to the haven sect anymore." The Chapter 1 route now runs Patreon door, commons, village: the commons is where a player gets oriented and explores, and it links to the village where they plant. Ruling record: `chapter1-route-through-commons-ruling-001`. The Heaven sect as a place is unaffected. FR-004 below also names the deprecated cultivation figure.
+
 game: yes
 intake: council/callsheets/chapter1-demo.md (experience intake signed by Shaman and Diplomat, store record records/chapter1-demo)
 assets: none - the spec names a route, a registry line and tests; every figure, hall and prop on it is already built (Arcade, `/calrunia/arrive`, `public/between/`, `public/sect/`)
