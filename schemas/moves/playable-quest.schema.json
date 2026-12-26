@@ -1,5 +1,52 @@
 {
   "$defs": {
+    "Asked": {
+      "additionalProperties": false,
+      "description": "Open Up, Clean Up or Grow Up: what the player asks and what the person answers.",
+      "properties": {
+        "ask": {
+          "maxLength": 60,
+          "minLength": 1,
+          "title": "Ask",
+          "type": "string"
+        },
+        "do": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Effect"
+          },
+          "title": "Do",
+          "type": "array"
+        },
+        "line": {
+          "maxLength": 150,
+          "minLength": 1,
+          "title": "Line",
+          "type": "string"
+        },
+        "needs": {
+          "default": [],
+          "description": "beats played first, e.g. tea.showUp",
+          "items": {
+            "type": "string"
+          },
+          "title": "Needs",
+          "type": "array"
+        },
+        "plays": {
+          "pattern": "^(purpose|[A-Za-z0-9_-]+\\.((upsides|downsides|warnings)\\.\\d+|practice|seed))$",
+          "title": "Plays",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ask",
+        "line",
+        "plays"
+      ],
+      "title": "Asked",
+      "type": "object"
+    },
     "Choice": {
       "additionalProperties": false,
       "properties": {
@@ -103,6 +150,20 @@
       "additionalProperties": false,
       "description": "One thing the world does: exactly one verb.",
       "properties": {
+        "bonus": {
+          "anyOf": [
+            {
+              "maximum": 9,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bonus"
+        },
         "carry": {
           "anyOf": [
             {
@@ -342,6 +403,30 @@
       "title": "Entry",
       "type": "object"
     },
+    "Leave": {
+      "additionalProperties": false,
+      "properties": {
+        "ask": {
+          "maxLength": 60,
+          "minLength": 1,
+          "title": "Ask",
+          "type": "string"
+        },
+        "to": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9@][A-Za-z0-9._-]*$",
+          "title": "To",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ask",
+        "to"
+      ],
+      "title": "Leave",
+      "type": "object"
+    },
     "LineIf": {
       "additionalProperties": false,
       "properties": {
@@ -379,6 +464,22 @@
           ],
           "default": null,
           "title": "Act"
+        },
+        "answers": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9@][A-Za-z0-9._-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "the scene this short reply belongs to",
+          "title": "Answers"
         },
         "choices": {
           "default": [],
@@ -580,6 +681,107 @@
       "title": "Node",
       "type": "object"
     },
+    "Offer": {
+      "additionalProperties": false,
+      "description": "One way to Show Up. A meeting opens it after Grow Up unless `needs` says otherwise.",
+      "properties": {
+        "ask": {
+          "maxLength": 60,
+          "minLength": 1,
+          "title": "Ask",
+          "type": "string"
+        },
+        "do": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Effect"
+          },
+          "title": "Do",
+          "type": "array"
+        },
+        "id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9@][A-Za-z0-9._-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "line": {
+          "anyOf": [
+            {
+              "maxLength": 150,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Line"
+        },
+        "needs": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Needs"
+        },
+        "plays": {
+          "pattern": "^(purpose|[A-Za-z0-9_-]+\\.((upsides|downsides|warnings)\\.\\d+|practice|seed))$",
+          "title": "Plays",
+          "type": "string"
+        },
+        "set": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Set",
+          "type": "object"
+        },
+        "to": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9@][A-Za-z0-9._-]*$",
+          "title": "To",
+          "type": "string"
+        },
+        "turn": {
+          "anyOf": [
+            {
+              "enum": [
+                "up",
+                "down",
+                "recover"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turn"
+        }
+      },
+      "required": [
+        "id",
+        "ask",
+        "plays",
+        "to"
+      ],
+      "title": "Offer",
+      "type": "object"
+    },
     "Pick": {
       "additionalProperties": false,
       "properties": {
@@ -729,6 +931,122 @@
       "title": "Pole",
       "type": "object"
     },
+    "Said": {
+      "additionalProperties": false,
+      "description": "Wake Up: the person speaks first. `plays` names the part of the polarity map the line brings to life.",
+      "properties": {
+        "line": {
+          "maxLength": 150,
+          "minLength": 1,
+          "title": "Line",
+          "type": "string"
+        },
+        "plays": {
+          "pattern": "^(purpose|[A-Za-z0-9_-]+\\.((upsides|downsides|warnings)\\.\\d+|practice|seed))$",
+          "title": "Plays",
+          "type": "string"
+        }
+      },
+      "required": [
+        "line",
+        "plays"
+      ],
+      "title": "Said",
+      "type": "object"
+    },
+    "Scene": {
+      "additionalProperties": false,
+      "description": "The contract for meeting a person, made of the five basic moves (Wendell, 2026-12-26).\n\n`scenes.ts` turns one scene into the steps the player walks, so the pace is the same everywhere.",
+      "properties": {
+        "act": {
+          "minLength": 1,
+          "title": "Act",
+          "type": "string"
+        },
+        "cleanUp": {
+          "$ref": "#/$defs/Asked"
+        },
+        "growUp": {
+          "$ref": "#/$defs/Asked"
+        },
+        "id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9@][A-Za-z0-9._-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "meet",
+            "crossing"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "leave": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Leave"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "openUp": {
+          "$ref": "#/$defs/Asked"
+        },
+        "pole": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pole"
+        },
+        "shift": {
+          "$ref": "#/$defs/Shift"
+        },
+        "showUp": {
+          "items": {
+            "$ref": "#/$defs/Offer"
+          },
+          "minItems": 1,
+          "title": "Showup",
+          "type": "array"
+        },
+        "stop": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9@][A-Za-z0-9._-]*$",
+          "title": "Stop",
+          "type": "string"
+        },
+        "wakeUp": {
+          "$ref": "#/$defs/Said"
+        }
+      },
+      "required": [
+        "id",
+        "stop",
+        "kind",
+        "act",
+        "shift",
+        "wakeUp",
+        "openUp",
+        "cleanUp",
+        "growUp",
+        "showUp"
+      ],
+      "title": "Scene",
+      "type": "object"
+    },
     "Seed": {
       "additionalProperties": false,
       "description": "The task the planted seed stands for. The plant ripens when the task is done.",
@@ -750,6 +1068,28 @@
         "line"
       ],
       "title": "Seed",
+      "type": "object"
+    },
+    "Shift": {
+      "additionalProperties": false,
+      "description": "What is different for the player when the scene ends.",
+      "properties": {
+        "from": {
+          "minLength": 1,
+          "title": "From",
+          "type": "string"
+        },
+        "to": {
+          "minLength": 1,
+          "title": "To",
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "title": "Shift",
       "type": "object"
     },
     "Stop": {
@@ -791,6 +1131,15 @@
           ],
           "default": null,
           "title": "Place"
+        },
+        "with": {
+          "default": [],
+          "description": "people who come and stand here",
+          "items": {
+            "type": "string"
+          },
+          "title": "With",
+          "type": "array"
         }
       },
       "required": [
@@ -836,6 +1185,15 @@
           "default": false,
           "title": "Harvest",
           "type": "boolean"
+        },
+        "unless": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "description": "any of these answers closes the choice",
+          "title": "Unless",
+          "type": "object"
         },
         "vars": {
           "additionalProperties": {
@@ -908,8 +1266,16 @@
       ],
       "default": null
     },
+    "scenes": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Scene"
+      },
+      "title": "Scenes",
+      "type": "array"
+    },
     "schema": {
-      "const": "playable-quest-0.2",
+      "const": "playable-quest-0.3",
       "title": "Schema",
       "type": "string"
     },

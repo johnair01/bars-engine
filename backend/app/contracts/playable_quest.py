@@ -6,7 +6,7 @@ src/lib/between/farm.ts. The Player and the turns a polarity took are typed here
 """
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -14,6 +14,7 @@ STRICT = ConfigDict(extra="forbid", frozen=True)
 Id = Field(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9@][A-Za-z0-9._-]*$")
 FarmAct = Literal["till", "plant", "water", "reclear", "ripen", "pick", "give"]
 Direction = Literal["up", "down", "recover"]
+Id_ = Annotated[str, Id]
 Move = Literal["wakeUp", "openUp", "cleanUp", "growUp", "showUp"]
 
 
@@ -35,6 +36,7 @@ class Effect(BaseModel):
     give: Literal[True] | None = None
     spirit: str | None = None
     rest: Literal[True] | None = None
+    bonus: int | None = Field(default=None, ge=1, le=9)
     grove: Literal["green", "grey", "tree", "bench", "whole"] | None = None
 
     @model_validator(mode="after")
@@ -50,6 +52,7 @@ class When(BaseModel):
     model_config = STRICT
     vars: dict[str, str] = {}
     harvest: bool = False
+    unless: dict[str, str] = Field(default={}, description="any of these answers closes the choice")
 
 
 class Choice(BaseModel):
@@ -106,6 +109,7 @@ class Node(BaseModel):
     repeat: int | None = Field(default=None, ge=2, le=9)
     farm: FarmAct | None = None
     move: Move | None = None
+    answers: Id_ | None = Field(default=None, description="the scene this short reply belongs to")
     end: bool = False
     recap: tuple[tuple[str, str] | tuple[str, str, dict[str, dict[str, str]]], ...] = ()
 
@@ -119,11 +123,12 @@ class Node(BaseModel):
 
 
 class Stop(BaseModel):
-    model_config = STRICT
+    model_config = ConfigDict(extra="forbid", frozen=True, populate_by_name=True)
     id: str = Id
     name: str = Field(min_length=1)
     cue: str = Field(min_length=1)
     place: str | None = None
+    with_: tuple[str, ...] = Field(default=(), alias="with", description="people who come and stand here")
     cueIf: tuple[CueIf, ...] = ()
 
 
@@ -164,9 +169,95 @@ class PolarityMap(BaseModel):
     poles: tuple[Pole, Pole]
 
 
+MapPart = Annotated[str, Field(pattern=r"^(purpose|[A-Za-z0-9_-]+\.((upsides|downsides|warnings)\.\d+|practice|seed))$")]
+SceneLine = Annotated[str, Field(min_length=1, max_length=150)]
+Ask = Annotated[str, Field(min_length=1, max_length=60)]
+
+
+class Said(BaseModel):
+    """Wake Up: the person speaks first. `plays` names the part of the polarity map the line brings to life."""
+
+    model_config = STRICT
+    line: SceneLine
+    plays: MapPart
+
+
+class Asked(BaseModel):
+    """Open Up, Clean Up or Grow Up: what the player asks and what the person answers."""
+
+    model_config = STRICT
+    ask: Ask
+    line: SceneLine
+    plays: MapPart
+    needs: tuple[str, ...] = Field(default=(), description="beats played first, e.g. tea.showUp")
+    do: tuple[Effect, ...] = ()
+
+
+class Offer(BaseModel):
+    """One way to Show Up. A meeting opens it after Grow Up unless `needs` says otherwise."""
+
+    model_config = STRICT
+    id: str = Id
+    ask: Ask
+    plays: MapPart
+    line: SceneLine | None = None
+    to: str = Id
+    needs: tuple[str, ...] | None = None
+    set: dict[str, str] = {}
+    do: tuple[Effect, ...] = ()
+    turn: Direction | None = None
+
+
+class Shift(BaseModel):
+    """What is different for the player when the scene ends."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, populate_by_name=True)
+    from_: str = Field(alias="from", min_length=1)
+    to: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _moves(self) -> "Shift":
+        if self.from_ == self.to:
+            raise ValueError("a scene that changes nothing is not a scene")
+        return self
+
+
+class Leave(BaseModel):
+    model_config = STRICT
+    ask: Ask
+    to: str = Id
+
+
+class Scene(BaseModel):
+    """The contract for meeting a person, made of the five basic moves (Wendell, 2026-12-26).
+
+    `scenes.ts` turns one scene into the steps the player walks, so the pace is the same everywhere.
+    """
+
+    model_config = STRICT
+    id: str = Id
+    stop: str = Id
+    kind: Literal["meet", "crossing"]
+    pole: str | None = None
+    act: str = Field(min_length=1)
+    shift: Shift
+    wakeUp: Said
+    openUp: Asked
+    cleanUp: Asked
+    growUp: Asked
+    showUp: tuple[Offer, ...] = Field(min_length=1)
+    leave: Leave | None = None
+
+    @model_validator(mode="after")
+    def _can_leave(self) -> "Scene":
+        if self.kind == "meet" and not (self.leave and self.pole):
+            raise ValueError(f"{self.id} is a meeting: it names a pole and lets the player leave")
+        return self
+
+
 class PlayableQuest(BaseModel):
     model_config = STRICT
-    schema_: Literal["playable-quest-0.2"] = Field(alias="schema")
+    schema_: Literal["playable-quest-0.3"] = Field(alias="schema")
     id: str = Id
     version: str = Field(pattern=r"^\d+\.\d+\.\d+$")
     title: str = Field(min_length=1)
@@ -181,16 +272,25 @@ class PlayableQuest(BaseModel):
     stops: tuple[Stop, ...] = Field(min_length=1)
     content: dict[str, tuple[Entry | str, ...]]
     nodes: tuple[Node, ...] = Field(min_length=2)
+    scenes: tuple[Scene, ...] = ()
 
     @model_validator(mode="after")
     def _names_meet(self) -> "PlayableQuest":
-        nodes, stops = {n.id for n in self.nodes}, {s.id for s in self.stops}
+        nodes, stops = {n.id for n in self.nodes} | {s.id for s in self.scenes}, {s.id for s in self.stops}
         for n in self.nodes:
             if n.stop not in stops:
                 raise ValueError(f"{n.id} names no stop")
             for to in (n.to, *(t.to for t in n.toIf), *(c.to for c in n.choices)):
                 if to and to != "@back" and to not in nodes:
                     raise ValueError(f"{n.id} leads to missing {to}")
+        for s in self.scenes:
+            if s.stop not in stops:
+                raise ValueError(f"{s.id} names no stop")
+            for to in (*(o.to for o in s.showUp), *((s.leave.to,) if s.leave else ())):
+                if to not in nodes:
+                    raise ValueError(f"{s.id} leads to missing {to}")
+        if self.polarity and {p.id for p in self.polarity.poles} - {s.pole for s in self.scenes}:
+            raise ValueError("a polarity needs a scene with the person on each side")
         if self.start not in nodes:
             raise ValueError("no start node")
         if self.polarity is None and any(c.turn for n in self.nodes for c in n.choices):

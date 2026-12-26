@@ -1,7 +1,7 @@
 /**
  * The rules that play a story quest (live/orientation-quest-001/runner.js, moved here and extended for 0.2).
  * Pure: no page, no three.js, no network. A world, a chat or a test can run it. `scripts/build-story-quest.mjs`
- * bundles this file into live/orientation-quest-002/runner.js.
+ * bundles this file into live/orientation-quest-003/runner.js.
  *
  * New in 0.2 (council pass 6FACE_PASS_story-graph-integrate_2026-12-25):
  * - a `farm` act on a node, answered by the farm's own rules (src/lib/between/farm.ts). No farm number is written here.
@@ -11,27 +11,41 @@
  * - `toIf` on a node: the next step depends on what the player chose before.
  * - `polarity` on a quest: the whole map of one tension. A quest with turns is refused without it, and the seed a player
  *   grows is the one from the pole named in their `seed` answer.
+ *
+ * New in 0.3 (Wendell's answers of 2026-12-26):
+ * - `scenes`: the contract for meeting a person, made of the five basic moves. scenes.ts turns each scene into nodes.
+ * - the farm acts take the plot the player stands on, anywhere on the homestead's 720 plots. No quest brings its own bed.
+ * - the upward way of a polarity earns one more vibeulon, once per quest.
  */
+import { checkScenes, compile, type Scene } from './scenes'
 import * as Farm from '../between/farm'
 
-export const VERBS = ['carry', 'drop', 'open', 'kneel', 'ring', 'till', 'plant', 'water', 'weeds', 'ripen', 'pick', 'give', 'spirit', 'rest', 'grove']
+export const VERBS = ['carry', 'drop', 'open', 'kneel', 'ring', 'till', 'plant', 'water', 'weeds', 'ripen', 'pick', 'give', 'spirit', 'rest', 'grove', 'bonus']
 export const FARM_ACTS = ['till', 'plant', 'water', 'reclear', 'ripen', 'pick', 'give'] as const
 export const TURNS = ['up', 'down', 'recover'] as const
 /** A node may lead back to the step the weeds interrupted. */
 export const BACK = '@back'
+/** Every plot of the homestead (30 by 24, homestead-greybox-006). farm.ts keeps the first 154 for the app's own farm page. */
+export const HOMESTEAD_PLOTS = 720
+/** grove-upward-bonus-q-1, answered A 2026-12-26: "One extra vibeulon. The upward way earns two." */
+export const UPWARD_BONUS = 1
 
 export type FarmAct = (typeof FARM_ACTS)[number]
 export type Dir = (typeof TURNS)[number]
 export type Vars = Record<string, string>
 export type Effect = Record<string, unknown>
-export type When = { vars?: Vars; harvest?: boolean }
+/** `unless` closes a choice when any of its answers has been given. */
+export type When = { vars?: Vars; harvest?: boolean; unless?: Vars }
 export type Choice = { id: string; label: string; to: string; set?: Vars; do?: Effect[]; when?: When; turn?: Dir }
 export type Node = {
   id: string; stop: string; toIf?: { when: Vars; to: string }[]; act?: string; line?: string; lineIf?: { when: Vars; line: string }[]; choices?: Choice[]
-  pick?: { from: string; set: string; ifEmpty?: string }; to?: string; set?: Vars; do?: Effect[]; repeat?: number
+  pick?: { from: string; set: string; ifEmpty?: string }; to?: string; set?: Vars; do?: Effect[]; repeat?: number; scene?: string; beat?: string; answers?: string
   farm?: FarmAct; move?: string; end?: boolean; recap?: [string, string, Record<string, Record<string, string>>?][]
 }
-export type Stop = { id: string; name: string; cue: string; place?: string; cueIf?: { when: Vars; cue: string }[] }
+/** `with` names the people who come and stand here while this stop is played. */
+export type Stop = { id: string; name: string; cue: string; place?: string; with?: string[]; cueIf?: { when: Vars; cue: string }[] }
+/** The answer that holds which way a polarity went first in this run. */
+export const WAY = 'way'
 type Entry = { id: string; label: string; color?: string }
 export type Seed = { id: string; line: string }
 export type Pole = { id: string; name: string; resident: string; upsides: string[]; downsides: string[]; practice: string; warnings: string[]; seed: Seed }
@@ -40,19 +54,24 @@ export type Quest = {
   polarity?: Polarity
   schema: string; id: string; version: string; title: string; start: string; weeds?: string
   seed?: Seed; places: string[]; stops: Stop[]; content: Record<string, (string | Entry)[]>; nodes: Node[]
+  scenes?: Scene[]
 }
 export type Turn = { quest: string; node: string; choice: string; dir: Dir }
-export type Player = { v: 1; farm: Farm.Farm; turns: Turn[]; finished: string[] }
+/** `cleared` holds the homestead plots pulled free of weeds or stones and not dug yet. `upward` holds the quests whose upward way has paid. */
+export type Player = { v: 1; farm: Farm.Farm; turns: Turn[]; finished: string[]; cleared?: number[]; upward?: string[] }
 export type State = {
   quest: string; version: string; at: string; vars: Vars; times: number; done: string[]; entered?: string | null
-  beds: number[]; back?: string | null; player: Player
+  beds: number[]; plot: number | null; back?: string | null; player: Player
 }
 export type Clock = { now: string; today: string }
 export type Binding = { places: Record<string, unknown> }
+export { compile } from './scenes'
 
 /** The player's own calendar day, as the farm counts days. */
 export const clock = (d = new Date()): Clock => ({ now: d.toISOString(), today: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` })
-export const newPlayer = (): Player => ({ v: 1, farm: Farm.newFarm(), turns: [], finished: [] })
+export const newPlayer = (): Player => ({ v: 1, farm: { ...Farm.newFarm(), field: HOMESTEAD_PLOTS }, turns: [], finished: [] })
+/** Every vibeulon this player has earned by harvest and by an upward way. */
+export const vibeulons = (p: Player) => p.farm.harvests.length + (p.upward?.length || 0) * UPWARD_BONUS
 
 const list = (q: Quest, key: string): Entry[] => (q.content[key] || []).map(x => (typeof x === 'string' ? { id: x, label: x } : x))
 const fits = (when: Vars, vars: Vars) => Object.entries(when).every(([k, v]) => vars[k] === v)
@@ -63,7 +82,7 @@ export const placeOf = (s: Stop) => s.place || s.id
 
 /** Harvests the player carries: picked, and not yet given to anyone. */
 export const basket = (p: Player) => p.farm.harvests.filter(h => !h.quests.length)
-const earned = (w: When | undefined, s: State) => !w || (fits(w.vars || {}, s.vars) && (!w.harvest || basket(s.player).length > 0))
+const earned = (w: When | undefined, s: State) => !w || (fits(w.vars || {}, s.vars) && (!w.harvest || basket(s.player).length > 0) && !Object.entries(w.unless || {}).some(([k, v]) => s.vars[k] === v))
 const waits = (n: Node) => n.farm === 'water' || n.farm === 'ripen'
 
 /** The seed this player grows: the quest's one seed, or the one from the pole they were offered. */
@@ -90,8 +109,8 @@ function covers(q: Quest, n: Node): boolean {
 }
 
 /** Problems a player would hit. An empty list means every step can be reached and the end is always ahead. */
-export function check(q: Quest, binding?: Binding): string[] {
-  const bad: string[] = [], ids = new Set(q.nodes.map(n => n.id))
+export function check(written: Quest, binding?: Binding): string[] {
+  const q = compile(written), bad: string[] = checkScenes(q), ids = new Set(q.nodes.map(n => n.id))
   if (ids.size !== q.nodes.length) bad.push('two nodes share an id')
   if (!ids.has(q.start)) bad.push('no start node')
   if (q.weeds && !ids.has(q.weeds)) bad.push('the weeds node is missing')
@@ -127,19 +146,21 @@ export function check(q: Quest, binding?: Binding): string[] {
   return bad
 }
 
-/** Step past a list that has no entries yet. */
+const bare = (f: Farm.Farm) => Object.keys(f.slots).map(Number).filter(k => !f.slots[String(k)].plant)
+/** Step past a list that has no entries yet, and past digging one plot when the player already has a dug plot with nothing in it. */
 function settle(q: Quest, s: State): State {
   const n = node(q, s.at)
+  if (n.farm === 'till' && !n.repeat && n.to && bare(s.player.farm).length) return { ...s, at: n.to }
   return n.pick?.ifEmpty && !list(q, n.pick.from).length ? { ...s, at: n.pick.ifEmpty, entered: s.entered || n.act || null } : s
 }
 export const initial = (q: Quest, player: Player = newPlayer()): State =>
-  settle(q, { quest: q.id, version: q.version, at: q.start, vars: {}, times: 0, done: [], beds: [], player })
+  settle(q, { quest: q.id, version: q.version, at: q.start, vars: {}, times: 0, done: [], beds: [], plot: null, player })
 
 /** Days may have passed. Settles the farm, and sends the player to the weeds first when they cover this quest's plant. */
 export function wake(q: Quest, s: State, t: Clock = clock()): State {
   const farm = Farm.settle(s.player.farm, t.today)
   const w = farm === s.player.farm ? s : { ...s, player: { ...s.player, farm } }
-  return q.weeds && waits(node(q, w.at)) && farm.slots[String(w.beds[1])]?.state === 'weeded' ? { ...w, back: w.at, at: q.weeds } : w
+  return q.weeds && waits(node(q, w.at)) && farm.slots[String(w.plot)]?.state === 'weeded' ? { ...w, back: w.at, at: q.weeds } : w
 }
 
 const label = (q: Quest, k: string, v: string) => { for (const key of Object.keys(q.content)) { const f = list(q, key).find(x => x.id === v); if (f) return f.label } return v }
@@ -172,38 +193,51 @@ function findBeds(f: Farm.Farm, need: number): number[] {
   return best
 }
 
-type Did = { farm: Farm.Farm; beds?: number[]; why?: string }
-/** One farm act, answered by farm.ts. A `why` is the farm's own refusal and nothing has changed. */
-function tend(q: Quest, s: State, n: Node, line: string, t: Clock): Did {
-  const f = s.player.farm, today = t.today, bed = s.beds[1]
-  const seed = seedOf(q, s)
-  const from = (r: Farm.Result): Did => (r.ok ? { farm: Farm.credit(r.farm, r.mint, today) } : { farm: f, why: r.why || 'Not now' })
+type Did = { farm: Farm.Farm; beds?: number[]; plot?: number; why?: string }
+/** One farm act, answered by farm.ts. `bed` is the plot the player stands on; without one the first plot that fits is used. A `why` is a refusal and nothing has changed. */
+function tend(q: Quest, s: State, n: Node, line: string, t: Clock, bed?: number): Did {
+  const f = s.player.farm, today = t.today, seed = seedOf(q, s), no = (why: string): Did => ({ farm: f, why })
+  const from = (r: Farm.Result): Did => (r.ok ? { farm: Farm.credit(r.farm, r.mint, today) } : no(r.why || 'Not now'))
+  if (n.farm === 'till') {
+    const beds = bed === undefined && !s.times ? findBeds(f, n.repeat || 1) : s.beds, at = bed ?? beds[s.times]
+    if (at === undefined) return no('Every plot is full')
+    if (bed !== undefined && (f.slots[String(bed)]?.plant || (s.times && beds.includes(bed)))) return no('Pick another plot')
+    const all = bed === undefined ? beds : [...(s.times ? beds : []), bed]
+    return f.slots[String(at)] ? { farm: f, beds: all } : { ...from(Farm.till(f, at, t.now)), beds: all }
+  }
+  if (n.farm === 'plant') {
+    if (!seed) return no('You carry no seed')
+    const held = Object.entries(f.slots).find(([, x]) => x.plant?.barId === seed.id)
+    if (held) return { farm: f, plot: Number(held[0]) }
+    const free = bare(f), at = bed ?? [s.beds[1], s.beds[0], ...free].find(b => free.includes(b))
+    if (at === undefined || !free.includes(at)) return no('Dig this plot first')
+    return { ...from(Farm.plant(f, at, seed.id, seed.line, t.now, today)), plot: at }
+  }
+  if (n.farm === 'give') {
+    const i = f.harvests.findIndex(h => !h.quests.length)
+    if (i < 0) return no('You carry no harvest')
+    return { farm: { ...f, harvests: f.harvests.map((h, k) => (k === i ? { ...h, quests: [q.id] } : h)) } }
+  }
+  const plot = s.plot ?? -1, p = f.slots[String(plot)]?.plant
+  if (bed !== undefined && bed !== plot) return no('Your seed is in another plot')
   switch (n.farm) {
-    case 'till': {
-      const beds = s.times ? s.beds : findBeds(f, n.repeat || 3), at = beds[s.times]
-      if (at === undefined) return { farm: f, why: 'Every bed is full' }
-      return f.slots[String(at)] ? { farm: f, beds } : { ...from(Farm.till(f, at, t.now)), beds }
-    }
-    case 'plant': {
-      if (!seed) return { farm: f, why: 'You carry no seed' }
-      const held = Object.entries(f.slots).find(([, x]) => x.plant?.barId === seed.id)
-      return held ? { farm: f, beds: [Number(held[0]) - 1, Number(held[0]), Number(held[0]) + 1] } : from(Farm.plant(f, bed, seed.id, seed.line, t.now, today))
-    }
-    case 'water': { const p = f.slots[String(bed)]?.plant; return p && (p.ripe || p.lastTendedOn === today) ? { farm: f } : from(Farm.water(f, bed, 'mana', today)) }
-    case 'reclear': return from(Farm.reclear(f, bed, line, today))
-    case 'ripen': return f.slots[String(bed)]?.plant?.ripe ? { farm: f } : from(Farm.ripen(f, bed, line, today))
-    case 'pick': return from(Farm.pick(f, bed, today))
-    case 'give': {
-      const i = f.harvests.findIndex(h => !h.quests.length)
-      if (i < 0) return { farm: f, why: 'You carry no harvest' }
-      return { farm: { ...f, harvests: f.harvests.map((h, k) => (k === i ? { ...h, quests: [q.id] } : h)) } }
-    }
+    case 'water': return p && (p.ripe || p.lastTendedOn === today) ? { farm: f } : from(Farm.water(f, plot, 'mana', today))
+    case 'reclear': return from(Farm.reclear(f, plot, line, today))
+    case 'ripen': return p?.ripe ? { farm: f } : from(Farm.ripen(f, plot, line, today))
+    case 'pick': return from(Farm.pick(f, plot, today))
     default: return { farm: f }
   }
 }
+/** Why this plot cannot take the player's next farm act, asked before any words are shown. */
+export function plotWhy(q: Quest, s: State, bed: number, t: Clock = clock()): string | undefined {
+  const n = node(q, s.at)
+  return n.farm ? tend(q, s, n, 'x', t, bed).why : 'Not now'
+}
+/** Pull the weeds or lift the stone on a plot that was never dug. It costs nothing and opens no new step. */
+export const clearPlot = (s: State, bed: number): State => ({ ...s, player: { ...s.player, cleared: [...new Set([...(s.player.cleared || []), bed])] } })
 
 /** One move by the player. Returns the next state, what the world should do, and `why` when the farm refuses. */
-export function act(q: Quest, s0: State, choiceId?: string, t: Clock = clock()): { state: State; effects: Effect[]; why?: string } {
+export function act(q: Quest, s0: State, choiceId?: string, t: Clock = clock(), bed?: number): { state: State; effects: Effect[]; why?: string } {
   const s = wake(q, s0, t)
   if (s.at !== s0.at) return { state: s, effects: [{ weeds: true }] }
   const n = node(q, s.at), stay = { state: s0, effects: [] as Effect[] }
@@ -216,17 +250,24 @@ export function act(q: Quest, s0: State, choiceId?: string, t: Clock = clock()):
     const c = n.choices.find(x => x.id === choiceId)
     if (!c || !earned(c.when, s)) return stay
     to = c.to; line = c.label; Object.assign(set, c.set || {}); effects.push(...(c.do || []))
+    if (c.turn && c.turn !== 'recover' && !s.vars[WAY]) set[WAY] = c.turn
     if (c.turn) player = { ...player, turns: [...player.turns, { quest: q.id, node: n.id, choice: c.id, dir: c.turn }] }
   }
-  const did: Did = n.farm ? tend(q, { ...s, player }, n, line, t) : { farm: player.farm }
+  const did: Did = n.farm ? tend(q, { ...s, player }, n, line, t, bed) : { farm: player.farm }
   if (did.why) return { state: s, effects: [], why: did.why }
   if (did.farm !== player.farm) player = { ...player, farm: did.farm }
-  const vars: Vars = { ...s.vars, ...set }, times = s.times + 1, beds = did.beds || s.beds
+  if (n.farm === 'pick' && q.polarity) {
+    // The first turn this run took decides it: a player who had to recover earns the one vibeulon every harvest earns.
+    const up = s.vars[WAY] === 'up' && !(player.upward || []).includes(q.id)
+    set.earned = up ? 'two' : 'one'
+    if (up) { player = { ...player, upward: [...(player.upward || []), q.id], farm: Farm.credit(player.farm, UPWARD_BONUS, t.today) }; effects.push({ bonus: UPWARD_BONUS }) }
+  }
+  const vars: Vars = { ...s.vars, ...set }, times = s.times + 1, beds = did.beds || s.beds, plot = did.plot ?? s.plot
   effects = effects.map(e => (e.spirit ? { spirit: list(q, 'feelings').find(f => f.id === vars[e.spirit as string])?.color || '#ffd98a' } : e.till ? { till: times } : e))
-  if (n.repeat && times < n.repeat) return { state: { ...s, vars, times, beds, player }, effects }
+  if (n.repeat && times < n.repeat) return { state: { ...s, vars, times, beds, plot, player }, effects }
   if (!n.choices) to = n.toIf?.find(x => fits(x.when, vars))?.to ?? to
   if (to === BACK) to = s.back || q.start
-  const next = settle(q, { ...s, at: to, vars, times: 0, entered: null, back: null, beds, player })
+  const next = settle(q, { ...s, at: to, vars, times: 0, entered: null, back: null, beds, plot, player })
   if (node(q, to).stop !== n.stop) next.done = [...new Set([...s.done, n.stop])]
   if (node(q, next.at).end) {
     next.done = [...new Set([...next.done, n.stop])]
@@ -238,7 +279,7 @@ export function act(q: Quest, s0: State, choiceId?: string, t: Clock = clock()):
 /** What the world must rebuild when a player comes back part way: the last lasting effects. */
 export function standing(q: Quest, s: State): Effect[] {
   const out: Effect[] = [], v = s.vars, past = (id: string) => s.done.includes(id), two = v.sacks === 'two' ? 2 : 1
-  const slot = s.player.farm.slots[String(s.beds[1])], mine = slot?.plant && slot.plant.barId === seedOf(q, s)?.id ? slot : undefined
+  const slot = s.player.farm.slots[String(s.plot)], mine = slot?.plant && slot.plant.barId === seedOf(q, s)?.id ? slot : undefined
   if (v.sacks && s.at === 'court.drop') out.push({ carry: two })
   if (past('court')) out.push({ drop: true, count: two })
   if (past('gate')) out.push({ open: 'gate' })
@@ -258,11 +299,12 @@ export const pack = (s: State) => btoa(unescape(encodeURIComponent(JSON.stringif
 const read = (t: string): State | null => { try { const s = JSON.parse(decodeURIComponent(escape(atob(t.replace(/-/g, '+').replace(/_/g, '/'))))); return s && typeof s === 'object' ? s : null } catch { return null } }
 const isPlayer = (p: Player | undefined): p is Player => p?.v === 1 && !!p.farm?.slots && Array.isArray(p.farm.harvests) && Array.isArray(p.turns) && Array.isArray(p.finished)
 /** A save of this same quest and version, or null. */
-export function unpack(q: Quest, t: string): State | null { const s = read(t); return s && s.quest === q.id && s.version === q.version && nodeOf(q, s.at) && s.vars && Array.isArray(s.beds) && isPlayer(s.player) ? s : null }
+export function unpack(q: Quest, t: string): State | null { const s = read(t); return s && s.quest === q.id && s.version === q.version && nodeOf(q, s.at) && s.vars && Array.isArray(s.beds) && 'plot' in s && isPlayer(s.player) ? s : null }
 /** Open a save. The same quest carries on where it stopped. A save from another quest starts this one with the same player. */
 export function start(q: Quest, save?: string | null, t: Clock = clock()): State {
   const same = save ? unpack(q, save) : null
   if (same) return wake(q, same, t)
   const other = save ? read(save)?.player : undefined
-  return wake(q, initial(q, isPlayer(other) ? other : newPlayer()), t)
+  const p = isPlayer(other) ? { ...other, farm: { ...other.farm, field: HOMESTEAD_PLOTS } } : newPlayer()
+  return wake(q, initial(q, p), t)
 }

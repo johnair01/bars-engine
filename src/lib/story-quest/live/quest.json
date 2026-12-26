@@ -1,7 +1,7 @@
 {
- "schema": "playable-quest-0.2",
+ "schema": "playable-quest-0.3",
  "id": "orientation-ch1",
- "version": "0.2.0",
+ "version": "0.3.0",
  "title": "The first walk",
  "about": "Chapter 1's seven stops, then home with a first harvest. Nothing here names a world, a coordinate or an engine. A world supplies those in its own binding file. Farm numbers live in src/lib/between/farm.ts.",
  "wording": "Agent drafts, except where source says otherwise. The seven oath lines are Wendell's to write; the list stays empty until he does (board row ch1-oath-words-2).",
@@ -14,10 +14,10 @@
   {"id": "court", "name": "Yun's training ground", "cue": "Carry the sacks to {who}", "cueIf": [{"when": {"sacks": "one"}, "cue": "Carry the sack to {who}"}]},
   {"id": "gate", "name": "The warden's gate", "cue": "Find the small door"},
   {"id": "bell", "name": "The oath", "cue": "Go to the bell"},
-  {"id": "farm", "name": "Your farm", "cue": "Walk to your plot"},
+  {"id": "farm", "name": "Your homestead", "cue": "Take the seed home"},
   {"id": "hollow", "name": "The Hollow", "cue": "Walk to the Hollow"},
   {"id": "stone", "name": "The heart stone", "cue": "Bring your spirit to the stone"},
-  {"id": "harvest", "place": "farm", "name": "Your farm", "cue": "Go back to your plot"},
+  {"id": "harvest", "place": "farm", "name": "Your homestead", "cue": "Go home to your plant"},
   {"id": "home", "place": "field", "name": "Tam's field", "cue": "Carry your harvest to {who}"}
  ],
  "nodes": [

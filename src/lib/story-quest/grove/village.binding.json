@@ -33,28 +33,16 @@
    ]
   },
   "farm": {
-   "zone": "home",
-   "at": [
-    200,
-    -3
-   ],
-   "who": "Your plot",
-   "bed": true,
-   "prop": [
-    0,
-    0,
-    0.34
-   ]
-  }
- },
- "paths": {
-  "home": {
+   "page": "home.html",
    "at": [
     -12,
     6
    ],
-   "label": "Take the path home"
-  },
+   "act": "Go home",
+   "who": "Your homestead"
+  }
+ },
+ "paths": {
   "forest": {
    "at": [
     13,
@@ -65,12 +53,12 @@
   "village": {
    "label": "Go back to the village",
    "from": {
-    "home": [
-     200,
-     8
-    ],
     "forest": [
      100,
+     8
+    ],
+    "home": [
+     200,
      8
     ]
    }

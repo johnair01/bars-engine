@@ -57,7 +57,9 @@ export type Kit = { satchel: string[] }
 export const DEFAULT_SATCHEL = ['tool:hoe', 'tool:watering-can']
 /** The day the mana was last refilled, and the vibeulons the farm has minted on that day so far (tomorrow's budget). */
 export type Budget = { day: string; minted: number }
-export type Farm = { firstEntryAt: string | null; mana: number; slots: Record<string, Slot>; harvests: Harvest[]; kit?: Kit; budget?: Budget }
+export type Farm = { firstEntryAt: string | null; mana: number; slots: Record<string, Slot>; harvests: Harvest[]; kit?: Kit; budget?: Budget
+  /** How many plots this field has. Absent means SLOTS, the app's own farm page. The story's homestead has 720. */
+  field?: number }
 export type Result = { farm: Farm; ok: boolean; why?: string; mint: number; harvest?: Harvest }
 
 export const newFarm = (): Farm => ({ firstEntryAt: null, mana: STARTING_MANA, slots: {}, harvests: [] })
@@ -68,7 +70,7 @@ export const daysBetween = (a: string, b: string) => dayNum(b) - dayNum(a)
 const okDate = (d: unknown): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(Date.parse(d))
 const clone = (f: Farm): Farm => JSON.parse(JSON.stringify(f))
 const fail = (farm: Farm, why: string): Result => ({ farm, ok: false, why, mint: 0 })
-const inGrid = (i: unknown): i is number => Number.isInteger(i) && (i as number) >= 0 && (i as number) < SLOTS
+const inGrid = (farm: Farm, i: unknown): i is number => Number.isInteger(i) && (i as number) >= 0 && (i as number) < (farm.field ?? SLOTS)
 const words = (s: unknown) => (typeof s === 'string' ? s.trim().slice(0, 280) : '')
 
 /** First entry stamps firstEntryAt (the cinematic plays when it was null). */
@@ -117,7 +119,7 @@ export function settle(farm: Farm, today: string): Farm {
 
 /** The hoe: tills any slot (bare earth, weeds or soil). First till costs 5 mana; a tilled slot stays tilled. */
 export function till(farm: Farm, i: number, now: string): Result {
-  if (!inGrid(i)) return fail(farm, 'That slot is off the field')
+  if (!inGrid(farm, i)) return fail(farm, 'That slot is off the field')
   const k = String(i)
   if (farm.slots[k]) return fail(farm, 'Already soil')
   if (farm.mana < TILL_COST) return fail(farm, 'Tilling needs more mana than you have')
@@ -129,7 +131,7 @@ export function till(farm: Farm, i: number, now: string): Result {
 
 /** Plant one BAR with one line (one word is enough) in tilled soil. */
 export function plant(farm: Farm, i: number, barId: string, line: string, now: string, today: string, crop?: unknown): Result {
-  const s = inGrid(i) ? farm.slots[String(i)] : undefined
+  const s = inGrid(farm, i) ? farm.slots[String(i)] : undefined
   if (!s || s.state !== 'tilled') return fail(farm, 'Till the slot first')
   const l = words(line)
   if (!barId || !l) return fail(farm, 'Planting needs a BAR with one line')
@@ -145,7 +147,7 @@ export function plant(farm: Farm, i: number, barId: string, line: string, now: s
  * the 5 mana is taken only once the seed is in the ground.
  */
 export function tillAndPlant(farm: Farm, i: number, barId: string, line: string, now: string, today: string, crop?: unknown): Result {
-  if (!inGrid(i)) return fail(farm, 'That slot is off the field')
+  if (!inGrid(farm, i)) return fail(farm, 'That slot is off the field')
   if (farm.slots[String(i)]) return plant(farm, i, barId, line, now, today, crop)
   if (farm.mana < TILL_COST) return fail(farm, 'Tilling needs more mana than you have')
   const t = till(farm, i, now)
@@ -165,7 +167,7 @@ export function canPlantBar(barId: string, playerId: string, bar: { creatorId: s
 
 /** Water once per local day with 1 mana or an aligned action (which mints one vibeulon). Seven tended days bring it to full. */
 export function water(farm: Farm, i: number, how: 'mana' | { aligned: string }, today: string): Result {
-  const s0 = inGrid(i) ? farm.slots[String(i)] : undefined
+  const s0 = inGrid(farm, i) ? farm.slots[String(i)] : undefined
   if (!s0?.plant) return fail(farm, 'Nothing planted there')
   if (s0.state === 'weeded') return fail(farm, 'Clear the weeds first')
   if (s0.plant.ripe) return fail(farm, 'Already full')
@@ -188,7 +190,7 @@ function tend(p: Plant, today: string) {
 
 /** The planted BAR's task is done: kneel, say one line about what you did, and the plant ripens at once. */
 export function ripen(farm: Farm, i: number, line: string, today: string): Result {
-  const s0 = inGrid(i) ? farm.slots[String(i)] : undefined
+  const s0 = inGrid(farm, i) ? farm.slots[String(i)] : undefined
   const l = words(line)
   if (!s0?.plant || s0.state !== 'planted') return fail(farm, 'Nothing growing there')
   if (s0.plant.ripe) return fail(farm, 'Already full')
@@ -204,7 +206,7 @@ export function ripen(farm: Farm, i: number, line: string, today: string): Resul
 
 /** Re-clear weeds: 1 mana and one line about what kept you away; the line is a note, waters the plant, mints a vibeulon. */
 export function reclear(farm: Farm, i: number, line: string, today: string): Result {
-  const s0 = inGrid(i) ? farm.slots[String(i)] : undefined
+  const s0 = inGrid(farm, i) ? farm.slots[String(i)] : undefined
   const l = words(line)
   if (!s0?.plant || s0.state !== 'weeded') return fail(farm, 'No weeds there')
   if (!l) return fail(farm, 'One line about what kept you away')
@@ -220,7 +222,7 @@ export function reclear(farm: Farm, i: number, line: string, today: string): Res
 
 /** Pick a full plant: a harvest carrying the seed's id, lines and notes, and one vibeulon. The slot stays soil. */
 export function pick(farm: Farm, i: number, today: string): Result {
-  const s0 = inGrid(i) ? farm.slots[String(i)] : undefined
+  const s0 = inGrid(farm, i) ? farm.slots[String(i)] : undefined
   if (!s0?.plant?.ripe) return fail(farm, 'Not full yet')
   const f = clone(farm)
   const p = s0.plant

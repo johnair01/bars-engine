@@ -60,3 +60,19 @@ def test_turns_need_a_map():
     del q["polarity"]
     with pytest.raises(ValidationError):
         PlayableQuest.model_validate(q)
+
+
+@pytest.mark.parametrize("change", [
+    lambda s: s[0].pop("cleanUp"),
+    lambda s: s[0].pop("leave"),
+    lambda s: s[0]["openUp"].update(plays="keep.dreams.0"),
+    lambda s: s[0]["wakeUp"].update(line="x" * 151),
+    lambda s: s[0].update(shift={"from": "a", "to": "a"}),
+    lambda s: s[0]["showUp"][0].update(to="nowhere"),
+    lambda s: s.pop(0),
+])
+def test_a_scene_that_breaks_the_contract_is_refused(change):
+    q = copy.deepcopy(GROVE)
+    change(q["scenes"])
+    with pytest.raises(ValidationError):
+        PlayableQuest.model_validate(q)

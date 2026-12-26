@@ -3,8 +3,8 @@
  *
  *   node scripts/build-story-quest.mjs <out folder> [grove]
  *
- * The source is src/lib/story-quest: runner.ts, live/ (the pages and the first walk) and grove/ (the grove quest, which
- * replaces the story and the two bindings). The folders are published to live/orientation-quest-002/ and live/grove-workshop-001/.
+ * The source is src/lib/story-quest: runner.ts and scenes.ts, live/ (the pages and the first walk) and grove/ (the grove quest, which
+ * replaces the story and the two bindings). The folders are published to live/orientation-quest-003/ and live/grove-workshop-002/.
  */
 import { build } from 'esbuild'
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -31,9 +31,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (story) {
     cpSync(path.join(root, 'src/lib/story-quest', story), out, { recursive: true })
     const { title } = JSON.parse(readFileSync(path.join(out, 'quest.json'), 'utf8'))
-    for (const page of ['village.html', 'commons.html']) {
+    for (const page of ['village.html', 'commons.html', 'home.html']) {
       const f = path.join(out, page), html = readFileSync(f, 'utf8')
-      writeFileSync(f, html.replace('The first walk,', title + ',').replaceAll('/live/orientation-quest-002/', `/live/${path.basename(out)}/`))
+      writeFileSync(f, html.replace('The first walk,', title + ',').replaceAll('/live/orientation-quest-003/', `/live/${path.basename(out)}/`))
     }
   }
   const js = await bundle()

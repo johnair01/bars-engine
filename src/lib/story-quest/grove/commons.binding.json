@@ -32,15 +32,13 @@
    ]
   },
   "farm": {
+   "page": "home.html",
    "at": [
-    -1.6,
-    -12
+    -2.2,
+    -2.6
    ],
-   "who": "Your plot",
-   "prop": [
-    0,
-    0
-   ]
+   "act": "Go home",
+   "who": "Your homestead"
   }
  }
 }
