@@ -5,11 +5,12 @@
  *    question over the answered `ship-batch-2`, so his saved "A" pointed at words he never saw. A new question takes a new id;
  *  - a ship question (`ship-batch-<n>`) posts only after the six faces' read of that batch is stored
  *    (`ship-batch-read-<n>`), and only for the same pull requests at the same commits (board `ship-align-1`, answer B).
+ *    It names its batch ticket as `carrier`, so his answer wakes that ticket (src/lib/work/carrier.ts).
  *
  * Both sit in sessionWriteGoverned, so the MCP tools and the session-writes route answer the same way. The checks are
  * pure; the store reads come in through SettledStore.
  */
-import { answerOf, type AnswerDoc } from '@/lib/work/ticket'
+import { answerOf, carrierId, type AnswerDoc } from '@/lib/work/ticket'
 import { canonical, type SessionDoc } from './session-write'
 
 type Doc = Record<string, unknown>
@@ -48,6 +49,7 @@ export async function shipReadRefusal(docId: string, data: Doc, store: SettledSt
   if (!n) return 'a ship question is named ship-batch-<n>, the number on its batch ticket'
   const batch = batchOf(data.batch)
   if (!batch) return 'a ship question needs `batch`, one "<pull request>@<40-character commit>" for each pull request the six faces read'
+  if (!carrierId(data.carrier)) return 'a ship question names its `carrier`, the id of its batch ticket, so his answer wakes that ticket and files no second one'
   const readId = `ship-batch-read-${n}`
   const read = await store('records', readId)
   if (read?.kind !== 'pass') return `the six faces have not read this batch: store their pass as records/${readId} with the same \`batch\` first`
