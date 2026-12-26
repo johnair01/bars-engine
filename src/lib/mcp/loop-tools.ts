@@ -7,6 +7,7 @@ import { parseLeftovers, withLeftovers } from '@/lib/work/leftovers'
 import { claimPosition, openLoops, velocity } from '@/lib/work/loop-position'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { LANE_SLOT_RULE } from '@/lib/work/lanes'
+import { readWorkerCard, workerHref } from '@/lib/work/worker'
 import type { Proposed } from '@/lib/board/closing-read'
 
 type Result = { content: { type: 'text'; text: string }[]; isError: boolean }
@@ -71,6 +72,8 @@ export const LOOP_TOOLS = [
         ticketId: { type: 'string', description: 'The ready ticket to claim. When omitted, claim the oldest ready ticket in lane.' },
         lane: { type: 'string', description: 'The lane to claim from, e.g. claude or freebuff. Optional when ticketId is given.' },
         by: { type: 'string', description: 'A short name for this chat or agent, kept on the session and receipts.' },
+        worker: { type: 'string', description: 'The named worker, e.g. Tiller. A name used before brings him back with his earlier work. Log his moves with agent set to it.' },
+        summoner: { type: 'string', description: 'Who called the worker. Defaults to by.' },
         sessionKey: { type: 'string', description: 'Resume this chat session and return its live claim.' },
       },
     },
@@ -95,7 +98,7 @@ export const LOOP_TOOLS = [
           },
         },
         skips: { type: 'array', description: 'Clean Up or Grow Up moves to skip now, each with its reason. An exemption Wake Up or Open Up recorded is kept beside it.', items: reasonMove },
-        evidence: { type: 'object', description: 'Optional structured evidence for this move.' },
+        evidence: { type: 'object', description: 'Optional structured evidence. `made: [{ title, href }]` lists what it handed over, e.g. a map.' },
       },
       required: ['sessionKey', 'claimId', 'fencingToken', 'summary'],
     },
@@ -219,6 +222,8 @@ export async function callLoopMcpTool(
         ticketId: typeof args.ticketId === 'string' ? args.ticketId : undefined,
         lane: typeof args.lane === 'string' ? args.lane : undefined,
         by: typeof args.by === 'string' ? args.by : undefined,
+        worker: typeof args.worker === 'string' ? args.worker : undefined,
+        summoner: typeof args.summoner === 'string' ? args.summoner : undefined,
         sessionKey: typeof args.sessionKey === 'string' ? args.sessionKey : undefined,
       })
     }
@@ -263,5 +268,10 @@ export async function callLoopMcpTool(
   const closingRead = name === 'work_finish' && !(r as { alreadyDone?: boolean }).alreadyDone && loop
     ? await (await import('@/lib/board/closing-read-db')).askClosingRead(db, loop.ticketId, String(args.summary ?? ''), 'closing-read',
       args.read as Proposed | undefined) : null
-  return out({ ...r, ...(loop ? { loop } : {}), ...(doctor ? { doctor } : {}), ...(closingRead ? { closingRead } : {}) })
+  // A returning worker is handed his own earlier work, so he can build on it. The claim has landed: a failed read cannot undo it.
+  const called = (r as { worker?: { name: string } }).worker
+  const card = called ? await readWorkerCard(db, called.name).catch(() => null) : null
+  const earlier = card?.visits.filter(v => v.claimId !== claimId).slice(0, 5)
+    .map(v => ({ ticket: v.ticketId, title: v.title, at: v.at.toISOString(), moves: v.moves }))
+  return out({ ...r, ...(called ? { card: workerHref(called.name), earlier: earlier ?? 'could not be read; open his card' } : {}), ...(loop ? { loop } : {}), ...(doctor ? { doctor } : {}), ...(closingRead ? { closingRead } : {}) })
 }
