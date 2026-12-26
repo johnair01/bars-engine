@@ -43,7 +43,7 @@ describe.skipIf(!PG)('the blank Council Board on a real local database', () => {
     await save('rows', `open-${run}`, { kind: 'questions', q: 'And this one?' }, '2026-12-01T00:00:00Z')
     await save('records', `resolved-questions-${card}`, { kind: 'resolved', name: `questions/${card}`, path: 'x.json', body: JSON.stringify({ decision: 'left', recorded: '2026-10-04' }) }, '2026-10-04T00:00:00Z')
     await save('resolved', `questions--${card}`, { kind: 'questions', id: card, decision: 'logged', recorded: '2026-11-11' }, '2026-11-11T00:00:00Z')
-    for (const d of [listDoc('projects', [{ id: `project-${run}` }]), ...carry(notes)]) await save('records', d.docId, d.data, '2099-01-01T00:00:00Z')
+    for (const d of [listDoc('projects', [{ id: `project-${run}` }]), listDoc('sheet_order', { [`sheet-${run}`]: [`open-${run}`, `late-${run}`] }), ...carry(notes)]) await save('records', d.docId, d.data, '2099-01-01T00:00:00Z')
   })
   afterAll(async () => {
     await db.boardSave.deleteMany({ where: { source } })
@@ -63,6 +63,14 @@ describe.skipIf(!PG)('the blank Council Board on a real local database', () => {
     expect(got.account).toMatchObject({ name: 'Ada Example' })
     expect(got.questions.map((q: { id: string }) => q.id)).toContain(`open-${run}`)
     expect(got.questions.map((q: { id: string }) => q.id)).not.toContain(card)
+  })
+  it('a question saved now stands in its deck on the next load, and no deck is saved', async () => {
+    const decks = async () => { const s = await (await data(req('/board/data.js'))).text(); return JSON.parse(s.slice(s.indexOf('=') + 1).trim().replace(/;$/, '')).decks }
+    const mine = (d: { decks: { id: string; order: string[] }[] }) => d.decks.find((x) => x.id === `sheet-${run}`)?.order
+    expect(mine(await decks())).toEqual([`open-${run}`])
+    await db.boardSave.create({ data: { board: 'council', collection: 'rows', docId: `late-${run}`, data: { kind: 'questions', q: 'New?' }, receivedAt: new Date(), source } })
+    expect(mine(await decks())).toEqual([`open-${run}`, `late-${run}`])
+    expect(await db.boardSave.count({ where: { source, docId: 'board-list-decks' } })).toBe(0)
   })
   it('an agent reads the decision under the stamp, and every steer note whole', async () => {
     expect((await readAnswers([card]))[0]).toMatchObject({ state: 'answered', choice: 'left' })

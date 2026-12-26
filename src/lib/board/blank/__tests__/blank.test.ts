@@ -81,7 +81,7 @@ describe('lists: any list read live', () => {
   it('reports a damaged, unknown or doubled list and never serves it as empty', () => {
     const good = listDoc('fleet', [])
     const { lists, faults } = foldLists({ 'board-list-fleet': good.data, again: good.data,
-      'board-list-decks': { kind: 'board-list', name: 'board-list/decks', body: '{' }, 'board-list-x': { kind: 'board-list', name: 'board-list/x', body: '[]' } })
+      'board-list-harbour': { kind: 'board-list', name: 'board-list/harbour', body: '{' }, 'board-list-x': { kind: 'board-list', name: 'board-list/x', body: '[]' } })
     expect(lists).toEqual({ fleet: [] })
     expect(faults).toHaveLength(3)
   })

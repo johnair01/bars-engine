@@ -8,7 +8,9 @@
  * A list that is damaged or that nobody named is reported in `faults` and never served as empty: an empty list looks
  * like "nothing to do", and that hides the fault.
  */
-const SHAPE = { projects: 'array', fleet: 'array', feature_map: 'object', weather_glass: 'object', steers_recorded: 'array', decks: 'object',
+import { decksOf, type Card, type SheetOrder } from './decks'
+
+const SHAPE = { projects: 'array', fleet: 'array', feature_map: 'object', weather_glass: 'object', steers_recorded: 'array', sheet_order: 'object',
   working: 'string', compost_due: 'object', lessons: 'object', steer_grid: 'object', unpacking: 'object', harbour: 'object', marks: 'object' } as const
 export type LiveList = keyof typeof SHAPE
 export const LIVE_LISTS = Object.keys(SHAPE) as LiveList[]
@@ -40,15 +42,19 @@ export function foldLists(records: Record<string, Rec | null>): { lists: Partial
 /** Lists the page no longer draws: `steers_recorded` stood on the Resolved tab, and its notes are `steer-note` records now. */
 const NOT_DRAWN: LiveList[] = ['steers_recorded']
 const DRAWN = LIVE_LISTS.filter((k) => !NOT_DRAWN.includes(k))
+/** What the page calls a list it draws from: `sheet_order` never leaves the server, since the decks are worked out from it. */
+const PAGE_NAME: Partial<Record<LiveList, string>> = { sheet_order: 'decks' }
 
 /**
  * The lists under the keys the page reads, with `marks` (how far the record has read) spread to the top as the page has
  * them. `lists_missing` names every list the page draws that did not arrive, and is left out when all of them did, so
- * a missing list is said on the page and never looks like "nothing to do".
+ * a missing list is said on the page and never looks like "nothing to do". `open` is the open questions, which the decks
+ * are grouped from on every read (blank/decks.ts); no deck is ever saved.
  */
-export function listsForPage(records: Record<string, Rec | null>): Record<string, unknown> {
+export function listsForPage(records: Record<string, Rec | null>, open: Card[] = []): Record<string, unknown> {
   const { lists, faults, absent } = foldLists(records)
-  const { marks, ...drawn } = lists
-  const missing = absent.filter((k) => DRAWN.includes(k))
-  return { ...(marks as Record<string, unknown> | undefined), ...drawn, ...(missing.length ? { lists_missing: missing } : {}), ...(faults.length ? { list_faults: faults } : {}) }
+  const { marks, sheet_order, ...drawn } = lists
+  const missing = absent.filter((k) => DRAWN.includes(k)).map((k) => PAGE_NAME[k] ?? k)
+  return { ...(marks as Record<string, unknown> | undefined), ...drawn, ...(sheet_order ? { decks: decksOf(open, sheet_order as SheetOrder) } : {}),
+    ...(missing.length ? { lists_missing: missing } : {}), ...(faults.length ? { list_faults: faults } : {}) }
 }

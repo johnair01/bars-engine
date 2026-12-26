@@ -242,8 +242,11 @@ export function merge(docs: Docs): Doc {
   const battles = [...held, ...fromRows.filter((b) => !named.has(String(b.id)))]
   if (battles.length) out.battles = battles
   trimSettled(out)
-  // The lists a build used to bake into the page (projects, decks, the harbour): one store record each.
-  Object.assign(out, listsForPage(docs.records ?? {}))
+  // The lists a build used to bake into the page (projects, the harbour): one store record each. The decks are worked out
+  // here from the open questions, and never saved.
+  const settled = (out.resolved as Resolved).questions ?? {}
+  const open = ((out.questions as Doc[] | undefined) ?? []).filter((q) => q.id && !settled[String(q.id)])
+  Object.assign(out, listsForPage(docs.records ?? {}, open as unknown as { id: string }[]))
   return out
 }
 
