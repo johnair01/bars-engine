@@ -21,10 +21,10 @@ describe('handcraft', () => {
   it('has a bank for each fitted figure', () => {
     expect(banks.sort()).toEqual(['sect-man-a.json', 'sect-woman-b.json', 'sect-woman-c.json', 'village-joiner.json', 'vsix-joiner.json'])
   })
-  it.each(banks)('%s decodes to 32 takes of unit rotations on the 15 finger bones', (f) => {
+  it.each(banks)('%s decodes to its takes, both hands, as unit rotations on the 15 finger bones', (f) => {
     const bank = read(f)
     expect(bank.bones).toEqual(['Index1', 'Index2', 'Index3', 'Mid1', 'Mid2', 'Mid3', 'Ring1', 'Ring2', 'Ring3', 'Pinky1', 'Pinky2', 'Pinky3', 'Thumb1', 'Thumb2', 'Thumb3'])
-    expect(Object.keys(bank.clips)).toHaveLength(32)
+    expect(Object.keys(bank.clips)).toHaveLength(f === 'sect-woman-b.json' ? 34 : 32) // Sect Woman B also carries Token, for the Go stone
     for (const [name, c] of Object.entries(bank.clips) as [string, { q: Float32Array; frames: number; last: number; events: { t: number }[] }][]) {
       expect(c.q.length, name).toBe(c.frames * 15 * 4)
       expect(c.last, name).toBeGreaterThan(1)

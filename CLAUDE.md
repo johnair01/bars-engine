@@ -39,9 +39,10 @@ tests and shows its change locally. Full procedure: [`docs/LOCAL_FIRST_TESTING.m
 Wendell, 2026-11-04 (council board `lf-daily-ship`, answer A). Every merge to `main` is a production build, so threads
 no longer self-merge in bars-engine. When `scripts/local/check.sh --build` is green and no look gates the pull request
 (`board/answered.py --repo johnair01/bars-engine --pr N` in the council repo; without `--repo` the number reads as a council PR), mark it ready for review and add the `ship-next` label, then run
-`python3 scripts/ship-queue.py` and stop. Wendell, 2026-12-24: "Change the daily ship to a queue. We'll start at five".
-At five ready, mergeable and aligned pull requests, the six faces read the batch, a ship ticket goes to him, and on his
-yes one shipping session merges them (`docs/LOCAL_FIRST_TESTING.md` section 7).
+`python3 scripts/ship-queue.py --join` and do what it prints. Under five, or when another chat has the batch, stop. When it
+names a batch ticket to claim, the read is yours: claim it with `work_begin` and convene the six faces without being asked.
+Wendell, 2026-12-24: "Change the daily ship to a queue. We'll start at five". The ship question then goes to him, and on
+his yes one shipping session merges the batch (`docs/LOCAL_FIRST_TESTING.md` section 7).
 Only an urgent fix (production down, payment or sign-in broken) merges straight to `main` by hand, and its description
 says why. Council pull requests are unchanged.
 
@@ -52,6 +53,11 @@ handoff order to every tool result once the session rereads 700,000 tokens a cal
 the repo and on the board, send the coordinator the handoff, drop PR watches and resolve. Why: council #272.
 
 Wendell, 2026-10-04: *"If you need rulings from me this should've gone to the council?"*
+
+A second hook holds a report that ends in a list of undone work (`council/tools/open_items.py --hook`, on Stop, SubagentStop and a
+worker's hand-back; Wendell, 2026-12-25: "This should trigger another loop"). Each item under "Not done", "Not tested", "Left out"
+or "Limits" ends done with evidence, blocked with its ticket, out of the ask with the reason, or named as his decision. The hook
+refuses twice, lets the third try through and tells him; every worker gets the rule at its start. Known misses are listed in the file.
 
 ## Lane slots grow; a refusal is a fault to fix
 
@@ -66,6 +72,13 @@ answers `no_slots_available` below the ceiling, that is a bug: fix it. Never tel
 
 Session-start prompt for AI UI work:
 > "Read `UI_COVENANT.md` before writing any UI code. Apply the three-channel encoding system (element=color, altitude=border, stage=density). Use CSS classes from `src/styles/cultivation-cards.css` for all game aesthetic. Use Tailwind only for layout. Reference `src/lib/ui/card-tokens.ts` for all color values."
+
+### Every game interface cites the UI Bible
+
+Wendell, 2026-12-25: "Every game interface fails if it doesn't cite the UI bible in its components". Nobody has to mark the
+work: a hook says the rules when his words or a file you write show interface work, and `scripts/local/check.sh` fails a new
+interface file that cites none. Run `node scripts/ui-bible.mjs --brief`, build from `public/ui/bible.css`, add a missing
+piece there, and cite with `@ui-bible <record id>`. Rules: `src/lib/ui/ui-bible.json`; how it works: `docs/UI_BIBLE.md`.
 
 ## Project Ethos
 
@@ -116,6 +129,10 @@ Spec kits (`.specify/specs/`), the backlog, the agent-context refresh and Ourobo
 Before moving on, verify (on the local database, docs/LOCAL_FIRST_TESTING.md):
 
 - `scripts/local/check.sh --build` — `npm run check` (lint + type-check), vitest, and the full `npm run build`
+
+Before fixing a fault you found on `main`: `git fetch origin main`, run the failing check again on the fresh copy, and
+search open pull requests for the failing file names. A board search does not see work that has no ticket. On 2026-12-24
+a session fixed five tests another session had fixed twenty minutes earlier (BAR `cmy23kjc20qtj9o991m01l45h`).
 
 After modifying `prisma/schema.prisma`:
 

@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { memberCanReadTicket, memberTicketRefusal } from '@/lib/council/access'
 import { contractGaps, contractLine, contractOf } from '@/lib/work/contract'
+import { correctionsOf } from '@/lib/work/amend'
 import { claimRefusal, dryLanes, steerTicket } from '@/lib/work/queue'
 import { ticketBoundary } from '@/lib/work/recovery'
 import { neighbours } from '@/lib/board/edges-db'
@@ -60,7 +61,7 @@ export async function readTicket(args: Record<string, unknown>, who: Principal):
   const links = await neighbours(`ticket:${t.id}`, { direction: 'both', limit: 40 }).catch(() => [])
   // The offer names other tickets, which a member may not be allowed to read.
   const followup = isMember(who) ? null : await heroBlockFor(db, t)
-  return ok({ board: 'council', ticket: { id: t.id, title: t.title, state: t.state, lane: t.lane, lanes: t.lanes,
+  return ok({ board: 'council', corrections: correctionsOf(t.basis), ticket: { id: t.id, title: t.title, state: t.state, lane: t.lane, lanes: t.lanes,
     claimedBy: t.claimedBy, attempts: t.attempts, createdAt: t.createdAt, doneAt: t.doneAt, brief: t.brief, result: t.result,
     basis: t.basis }, contract, lacks: contractGaps(contract), line: contractLine(contract), links, ...(followup ? { followup } : {}), boundary: ticketBoundary(t, { dry: await dryFor() }) })
 }

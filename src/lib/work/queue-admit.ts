@@ -1,3 +1,4 @@
+import { withUiBible } from './interface-work'
 import type { Prisma } from '@prisma/client'
 import { CAP_LIVE_MS, LANES, firstLitLane, kindBars, laneCeiling, leaseMs, routeLane, ticketKind } from './lanes'
 import type { TicketDraft } from './ticket'
@@ -49,7 +50,7 @@ export async function pushTicket(db: Db, t: TicketDraft) {
   const existing = await db.workTicket.findUnique({ where: { sourceKey: t.sourceKey } })
   if (existing) return { ticket: existing, created: false, admission: null }
   const ticket = await db.workTicket.create({
-    data: { sourceKey: t.sourceKey, title: t.title, brief: t.brief, basis: t.basis as object, lanes: t.lanes, lane: resting,
+    data: { sourceKey: t.sourceKey, title: t.title, brief: withUiBible(t.title, t.brief), basis: t.basis as object, lanes: t.lanes, lane: resting,
       ...(noAudio ? { state: 'held', result: NO_AUDIO_LANE } : admitted ? (t.state === 'held' ? { state: 'held' } : {}) : { state: 'held', result: NO_ELIGIBLE_LANE }) },
   })
   await writeTicketEdges(db, ticket)

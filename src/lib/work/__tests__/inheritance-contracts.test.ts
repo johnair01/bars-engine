@@ -18,7 +18,7 @@ const NOW = new Date((1766080000 + 2 * 24 * 3600) * 1000)
 
 function reader(key: string | undefined = KEY): InheritanceReader {
   return {
-    record: async (id) => (id === 'pydantic-design-contracts-wake-001' ? { body: 'wake-up body' } : null),
+    record: async (id) => (id === 'pydantic-design-contracts-wake-001' || id.startsWith('global-user-ui-bible') ? { body: `body of ${id}` } : null),
     liveSha: async () => null,
     assetPath: async () => null,
     picture: async () => false,
@@ -55,8 +55,10 @@ describe('inheritance gate: character, environment and ui-surface profiles', () 
     for (const kind of ['character', 'environment', 'ui-surface']) {
       expect(profilesFor({ artifactType: kind }).map((p) => p.id)).toEqual([`${kind}-contract-v1`])
       const pin = await pinFor(kind)
-      expect(pin.requirements).toEqual([`${kind}-design-contract`])
-      expect(pin.manifest.map((e) => e.ref)).toEqual(['records/pydantic-design-contracts-wake-001'])
+      const ui = kind === 'ui-surface'
+      expect(pin.requirements).toEqual([`${kind}-design-contract`, ...(ui ? ['ui-bible'] : [])])
+      expect(pin.manifest.map((e) => e.ref)).toEqual(expect.arrayContaining(['records/pydantic-design-contracts-wake-001',
+        ...(ui ? ['records/global-user-ui-bible-v0-1', 'records/global-user-ui-bible-sheet-003-author-harvest-001'] : [])]))
     }
   })
 

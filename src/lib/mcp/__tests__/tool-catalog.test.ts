@@ -77,6 +77,17 @@ describe('the catalog stays known and small', () => {
   it('keeps the council token\'s list under 120,000 characters', async () => {
     expect(JSON.stringify(await listed('menu')).length).toBeLessThan(120_000)
   })
+
+  // The list leaves out a hint that restates the protocol default, and never a hint that changes what a client does.
+  it('sends no annotation that only restates the protocol default, and keeps every one that differs', async () => {
+    const sent = new Map((await listed('menu') as { name: string; annotations?: Record<string, boolean> }[]).map((t) => [t.name, t.annotations]))
+    for (const t of boardTools() as { name: string; annotations?: Record<string, boolean> }[]) {
+      if (!sent.has(t.name) || !t.annotations) continue
+      const differs = Object.entries(t.annotations).filter(([k, v]) => ({ readOnlyHint: false, idempotentHint: false, openWorldHint: true } as Record<string, boolean>)[k] !== v)
+      if (differs.length) expect(sent.get(t.name), t.name).toEqual(Object.fromEntries(differs))
+      else expect(sent.get(t.name), t.name).toEqual(t.annotations)
+    }
+  })
 })
 
 describe('next_move names the calls that make the move', () => {

@@ -24,10 +24,25 @@ const laneShown = (who: Principal, tool: string): boolean => {
   return !lane || laneGrant(lane, who) !== null
 }
 
+/**
+ * The Model Context Protocol's own defaults for tool annotations (schema 2025-06-18, ToolAnnotations): a client reads a
+ * missing hint as this value, so sending it says nothing and costs every chat that loads the list. destructiveHint
+ * (default true) is not listed here: no tool sends true, and a tool's false must stay.
+ */
+const ANNOTATION_DEFAULTS: Record<string, boolean> = { readOnlyHint: false, idempotentHint: false, openWorldHint: true }
+
+/** Drop hints that restate the protocol default. A tool whose every hint is a default keeps them, so it is never left without annotations. */
+function lean<T extends ToolMeta>(tool: T): T {
+  const hints = (tool as { annotations?: Record<string, unknown> }).annotations
+  if (!hints) return tool
+  const kept = Object.fromEntries(Object.entries(hints).filter(([k, v]) => ANNOTATION_DEFAULTS[k] !== v))
+  return Object.keys(kept).length && Object.keys(kept).length < Object.keys(hints).length ? { ...tool, annotations: kept } : tool
+}
+
 export function toolsFor(who: Principal): ToolMeta[] {
   return [
     ...boardTools().filter((t) => toolAllowedForWho(who, t.name) && laneShown(who, t.name)),
     ...(extensionAllowed(who) && executionGrant(who) ? BOX_TOOLS : []),
     ...(extensionAllowed(who) && kaggleGrant(who) ? KAGGLE_TOOLS : []),
-  ]
+  ].map(lean)
 }

@@ -179,13 +179,17 @@ pictures it took. Also run the narrow `npm run test:<area>` scripts for what you
 
 Failures that already exist on main are not yours to fix in an unrelated change. As of 2026-11-12 `npm run test:vitest`
 passes every suite here, so a failure belongs to the branch until you show it on main. The two that used to fail pass
-today: `vitest-include-registration` guards `vitest.config.ts` and caught `route-post.test.ts` missing from the include
-list (now in it), and `land-place` passes with the same tree.
+today: `vitest-include-registration` and `land-place`.
+
+A new vitest file needs no registration. `vitest.config.ts` finds every test file that imports vitest, so do not add
+paths to it. If it conflicts when you merge `main`, take `main`'s copy whole. The hand-kept list it replaced was one of the
+two files most pull requests conflicted on (2026-12-26).
 
 `public/registry.json` is generated, not committed: `npm run build` runs `npm run build:registry` before `next build`,
 and `scripts/local/dev.sh dev` runs it before `next dev`. It records each route's line number, so while it was committed
 almost every pull request that touched a route conflicted with `main` on it (2026-12-18). `npm run check:registry` builds
-it in memory and fails when it cannot be built or finds no routes.
+it in memory and fails when it cannot be built, finds no routes, or is committed again (a merge put it back on
+2026-12-19). If a merge reports it as changed here and deleted on `main`, run `git rm --cached public/registry.json`.
 
 A tree that has drifted from the lock is named before any step runs. `node_modules` can hold versions
 `package-lock.json` does not pin, and then eslint and tsc report the tree's faults as the branch's. On 2026-11-12 six
@@ -217,14 +221,29 @@ the number of production builds. To keep that number low, merges are batched:
    ready for review, and labels it `ship-next`. It does not merge it.
 2. The queue ships when **five** pull requests are ready, mergeable and aligned (Wendell, 2026-12-24; this replaces the
    once-a-day ship). `python3 scripts/ship-queue.py` says which count. Aligned means the description names a ticket that
-   serves a goal, and the six faces have read the batch (board `ship-align-1`, answer B). The thread that fills the queue
-   convenes that read and raises the ship ticket for Wendell; it does not merge. The queue is also due when a pull request that counts has waited **48 hours**. One that has not counted for 48 hours
-   gets a fix ticket and loses the label. The `steward-queue` workflow runs the count hourly; it needs the repository
-   secret `COUNCIL_MENU_TOKEN`, and without it only prints.
+   serves a goal, and the six faces have read the batch (board `ship-align-1`, answer B). The queue is also due when a
+   pull request that counts has waited **48 hours**. One that has not counted for 48 hours gets a fix ticket and loses the
+   label.
+   - **Who reads it.** The thread that labels a pull request runs `python3 scripts/ship-queue.py --join`. When the queue is
+     due this files one ticket, `Read ship batch <n>`, and prints the `work_begin` line. The claim on that ticket is the
+     claim on the batch, so a second thread is refused. The thread that holds it convenes the six faces without being asked.
+   - **What is read.** The list is fixed when the read starts: the `batch` line the script prints, each pull request at its
+     commit. A later arrival waits for the next batch. The pass is stored as `records/ship-batch-read-<n>` with that `batch`.
+   - **What he is asked.** Row `ship-batch-<n>`, with the same `batch`. The board refuses it without a matching read, and
+     refuses to change it once he has answered. It names the batch ticket as `carrier`, and the board refuses it without
+     one: his answer wakes that ticket with what he chose on it and files no second ticket. The chat that claims it ships.
+   - **When the ticket closes.** The reader releases it, then holds it: `steer_ticket` with lane `hold` and
+     `waitsOn: ["row:ship-batch-<n>"]`. A release alone leaves it ready, and another thread would read the batch again. It
+     closes when the batch has shipped, or when he says not yet and what he held back has lost its label. The next number
+     opens then, not before.
+   - **The net.** The `steward-queue` workflow runs the count hourly, for a batch that fills with no thread running. It
+     needs the repository secret `COUNCIL_MENU_TOKEN`. When the board cannot be read the count is `UNKNOWN` and the run
+     fails, so a blind count never passes for an empty queue.
    On his yes, one shipping session
    (Sonnet) takes those pull requests, oldest first, and merges them
    into a branch `ship/<YYYY-MM-DD>` cut from `main`. Branch builds are off, so this costs nothing on Vercel. A pull
-   request that conflicts or breaks the batch is left out, keeps its label, and its thread is told why.
+   request that conflicts or breaks the batch is left out, keeps its label, and its thread is told why. So is one whose
+   head is no longer the commit in `batch`: the six faces did not read it.
    Before including a pull request it runs `python3 board/answered.py --repo johnair01/bars-engine --pr N` in the council
    repo (without `--repo`, the number is read as a council PR and matches unrelated board rows).
 3. The shipping session runs `scripts/local/check.sh --build` on `ship/<date>` and takes pictures of the day's
@@ -236,7 +255,7 @@ the number of production builds. To keep that number low, merges are batched:
    deployment is the fix while the cause is found.
 
 A ticket is done only when its pull request merged. A thread that has queued one releases its ticket with hold and the
-reason `waiting on merge: <pull request>`; after step 4 the shipping session runs `close_ticket` on each ticket held
+reason `waiting on merge: <pull request>`; after step 4 the shipping session runs `close_ticket` on the batch ticket and on each ticket held
 that way for the pull requests it merged (Wendell, 2026-12-24; `src/lib/work/merged-gate.ts`).
 
 Urgent fixes (production is down, a payment or sign-in is broken) merge straight to `main` as before.
