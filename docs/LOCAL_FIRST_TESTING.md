@@ -226,7 +226,8 @@ the number of production builds. To keep that number low, merges are batched:
    - **What is read.** The list is fixed when the read starts: the `batch` line the script prints, each pull request at its
      commit. A later arrival waits for the next batch. The pass is stored as `records/ship-batch-read-<n>` with that `batch`.
    - **What he is asked.** Row `ship-batch-<n>`, with the same `batch`. The board refuses it without a matching read, and
-     refuses to change it once he has answered.
+     refuses to change it once he has answered. It names the batch ticket as `carrier`, and the board refuses it without
+     one: his answer wakes that ticket with what he chose on it and files no second ticket. The chat that claims it ships.
    - **When the ticket closes.** The reader releases it, then holds it: `steer_ticket` with lane `hold` and
      `waitsOn: ["row:ship-batch-<n>"]`. A release alone leaves it ready, and another thread would read the batch again. It
      closes when the batch has shipped, or when he says not yet and what he held back has lost its label. The next number
