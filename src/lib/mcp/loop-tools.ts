@@ -1,10 +1,12 @@
 import type { PrismaClient } from '@prisma/client'
 import { advanceLoopWork, beginLoopWork, finishLoopWork, releaseLoopWork, type LoopWho } from '@/lib/work/loop'
 import { readLedgerWitnesses, projectWorkFrame, readOpenChargeBars, type LedgerDb } from '@/lib/board/move-log'
-import { framesOf, nextMove, handForCharge, ROOT_FRAME, type NextMove } from '@/lib/board/move-rules'
+import { framesOf, lateMoves, nextMove, handForCharge, ROOT_FRAME, type NextMove } from '@/lib/board/move-rules'
 import { linkBlockers, resolveWaits } from '@/lib/work/waits-on'
 import { parseLeftovers, withLeftovers } from '@/lib/work/leftovers'
 import { claimPosition, openLoops, velocity } from '@/lib/work/loop-position'
+import { equipFor, EXITS, putDown } from '@/lib/work/equip'
+import { gateDays } from '@/lib/work/gate-days'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { LANE_SLOT_RULE } from '@/lib/work/lanes'
 import { readWorkerCard, workerHref } from '@/lib/work/worker'
@@ -35,7 +37,7 @@ export const NEXT_MOVE_TOOL = {
     + 'module and the ticket\'s move ledger. Moves nest in frames: root, a BAR as bar:<id>, and legacy (moves logged before the '
     + 'rules, composted). `next` is wakeUp, openUp, cleanUp, growUp, showUp, returned (the frame\'s Show Up is logged: open a '
     + 'child frame) or composted; `needs` names the fields and `call` names the tools to call, in order. `frames` lists every frame with its parent and status. '
-    + 'log_move and create_custom_bar refuse a record out of order. The workFrame field witnesses the latest historical native receipt separately; it grants no claim or move authority. Read only. Shapes: schemas/moves/.',
+    + 'log_move and create_custom_bar refuse a record out of order. `late` names moves logged after the building began. `workFrame` is the latest past receipt and grants nothing. Read only. Shapes: schemas/moves/.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -135,15 +137,16 @@ export const LOOP_TOOLS = [
   {
     name: 'work_release',
     title: 'Release the claim and free the slot',
-    description: 'Give the claimed ticket back to its lane and free its lane slot. The fence must hold. A ticket released after repeated claims rests held. A repeat returns the first receipt.',
+    description: 'Give the claimed ticket back to its lane and free its lane slot. The fence must hold. A ticket released after repeated claims rests held. A repeat returns the first receipt. Needs an `exit`; without one, do the next move.',
     inputSchema: {
       type: 'object',
       properties: {
         ...loopSchema,
-        reason: { type: 'string', description: 'Optional reason kept on the ticket and receipt.' },
+        exit: { type: 'string', enum: [...EXITS], description: 'no-energy (say why in reason), next-move (it is not yours; needs waitsOn) or no-plots (no ready ticket beside this work).' },
+        reason: { type: 'string', description: 'Kept on the ticket and receipt.' },
         waitsOn: { type: 'array', items: { type: 'string' }, description: 'What the ticket waits on, as ticket:, record:, row: or goal: ids.' },
       },
-      required: ['sessionKey', 'claimId', 'fencingToken'],
+      required: ['sessionKey', 'claimId', 'fencingToken', 'exit'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
@@ -153,14 +156,14 @@ export const LOOP_READ_TOOLS = [
   {
     name: 'loop_status',
     title: 'Where each open loop stands',
-    description: 'Open work loops, one line each: stage, stages done, minutes. `by` (your work_begin name) finds yours. Say the line. Read only.',
+    description: 'Open work loops, one line each: stage, stages done, minutes. `by` (your work_begin name) finds yours; with none, `equip` names the ticket to pick up. Say the line. Read only.',
     inputSchema: { type: 'object', properties: { by: { type: 'string' } } },
     annotations: { readOnlyHint: true },
   },
   {
     name: 'loop_velocity',
     title: 'How fast loops are moving',
-    description: 'Loops started, finished, dropped and open over `days` (default 14), with minutes to close and per stage. Loops recorded after the fact are left out of the times. Read only.',
+    description: 'Loops started, finished, dropped and open over `days` (default 14), with minutes to close and per stage. `gate`: chats refused or sent back, by day. Read only.',
     inputSchema: { type: 'object', properties: { days: { type: 'integer', minimum: 1, maximum: 90 }, lane: { type: 'string' } } },
     annotations: { readOnlyHint: true },
   },
@@ -175,11 +178,13 @@ export async function callLoopMcpTool(
   if (name === 'loop_status') {
     const by = typeof args.by === 'string' && args.by.trim() ? args.by.trim() : undefined
     const loops = await openLoops(db, by)
-    return out({ board: 'council', loops, ...(loops.length ? {} : { line: by ? `No open loop for ${by}.` : 'No loop is open.' }) })
+    const equip = by && !loops.length ? await equipFor(db, by) : null
+    return out({ board: 'council', loops, ...(equip ? { equip } : {}), ...(loops.length ? {} : { line: by ? `No open loop for ${by}.` : 'No loop is open.' }) })
   }
   if (name === 'loop_velocity') {
-    return out({ board: 'council', ...(await velocity(db, { days: typeof args.days === 'number' ? args.days : undefined,
-      lane: typeof args.lane === 'string' && args.lane.trim() ? args.lane.trim() : undefined })) })
+    const speed = await velocity(db, { days: typeof args.days === 'number' ? args.days : undefined,
+      lane: typeof args.lane === 'string' && args.lane.trim() ? args.lane.trim() : undefined })
+    return out({ board: 'council', ...speed, gate: await gateDays(db, speed.days) })
   }
   if (name === 'next_move') {
     const ticket = typeof args.ticket === 'string' ? args.ticket.trim().replace(/^ticket:/, '') : ''
@@ -203,10 +208,11 @@ export async function callLoopMcpTool(
     }) : null
     const frame = typeof args.frame === 'string' && args.frame.trim() ? args.frame.trim() : ROOT_FRAME
     const answer = nextMove(ledger, frame)
+    const late = lateMoves(ledger, frame)
     const charges = await readOpenChargeBars(db as unknown as LedgerDb, ticket).catch(() => [])
     const dealt = charges.map(c => ({ chargeBar: c.id, charge: c.charge, hand: handForCharge(c.charge) })).filter(c => c.hand)
     const hand = dealt[0]?.hand ?? null
-    return out({ board: 'council', ticket, ...answer, call: callsFor(ticket, answer), frames: framesOf(ledger),
+    return out({ board: 'council', ticket, ...answer, call: callsFor(ticket, answer), frames: framesOf(ledger), ...(late.length ? { late } : {}),
       ...(hand ? { hand, handMoves: hand.moves, charges: dealt.map(c => ({ chargeBar: c.chargeBar, vector: c.charge.vector, emotion: c.charge.emotion ?? null, element: c.hand!.element })) } : {}),
       workFrame: projectWorkFrame(ticket, frame, witnesses, receipt, native, claim) })
   }
@@ -214,6 +220,9 @@ export async function callLoopMcpTool(
   // A release may name what the ticket waits on; the link is stored once the release lands (waits-on.ts).
   const waits = name === 'work_release' ? await resolveWaits(db, '', args.waitsOn) : { nodes: [] as string[] }
   if ('error' in waits) return out({ board: 'council', ok: false, status: 400, code: 'bad-waits-on', error: waits.error }, true)
+  // A tool is put down only in one of the three exits.
+  const down = name === 'work_release' ? await putDown(db, { exit: args.exit, reason: args.reason, waits: waits.nodes, claimId: common.claimId }) : null
+  if (down && !down.ok) return out({ board: 'council', ok: false, status: 400, code: 'exit-required', error: down.error }, true)
   const r = await (async () => {
     try {
     if (name === 'work_begin') {
@@ -246,6 +255,7 @@ export async function callLoopMcpTool(
     }
     return releaseLoopWork(db, {
       ...common, who, sessionKey: String(args.sessionKey ?? ''), reason: typeof args.reason === 'string' ? args.reason : undefined,
+      exit: down?.ok ? down.exit : undefined,
     })
     } catch (e) {
       const code = (e as { code?: string } | null)?.code

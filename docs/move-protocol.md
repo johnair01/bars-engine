@@ -86,6 +86,11 @@ Since NPG-15 the board decides the next move. The rules live in one module, `src
   read as written. Records from before the rules are composted, not destroyed: read through an upcaster into the frame
   `legacy` with only the move they hold, never rewritten in the store, never taking a new move and never closing the
   root. The root frame's first Wake Up cites them (`cites` includes `frame:legacy`), so the old work feeds the new.
+- A tool is put down in one of three cases (Wendell, 2026-12-26, record `tools-equipped-by-default-ruling-001`).
+  `work_release` needs `exit`: `no-energy` (say why in `reason`), `next-move` (the next move is not yours; `waitsOn` names
+  what it waits on) or `no-plots` (refused while a ready ticket sits beside your own work). `loop_status` with `by` answers
+  `equip`: what you last held and the ticket to pick up. The code is `src/lib/work/equip.ts`.
+- Publishing to a live page needs `ticket`, an open ticket's id; `<game>/candidate/` is free (`src/lib/live/ticket-lock.ts`).
 - The claim's work loop (`work_begin`, `work_advance`, `work_finish`) takes its move order from the same module with the
   `fenced` policy: forward only, and Clean Up or Grow Up is skipped with a validated reason (Wendell, 2026-12-20), never
   past a stage still open.

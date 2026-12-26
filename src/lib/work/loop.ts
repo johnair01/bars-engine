@@ -113,6 +113,8 @@ interface ReleaseInput {
   claimId: string
   fencingToken: number
   reason?: string
+  /** Which of the three exits (equip.ts); the MCP tool checks it before this runs. */
+  exit?: string
   who: LoopWho
   now?: Date
   env?: Record<string, string | undefined>
@@ -819,6 +821,7 @@ export async function releaseLoopWork(db: Db, input: ReleaseInput, deps: LoopDep
         data: {
           id: receiptId, sessionId: session.id, claimId: ctx.claim.id, ticketId: ctx.claim.ticketId, moveId: open?.id ?? null,
           kind: 'release', tool: 'work_release', summary: reason, createdAt: now,
+          evidence: input.exit ? json({ exit: input.exit }) : undefined,
         },
       })
       return { ok: true, board: 'council', ticket: { id: moved.ticket.id, state: moved.ticket.state, lane: moved.ticket.lane }, receipt: { id: receiptId }, alreadyDone: false }
