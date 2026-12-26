@@ -37,3 +37,26 @@ def test_a_turn_has_one_of_three_directions():
     PolarityTurn(quest="grove", node="ask", choice="both", dir="up")
     with pytest.raises(ValidationError):
         PolarityTurn(quest="grove", node="ask", choice="both", dir="over")
+
+
+GROVE = json.loads((Path(__file__).resolve().parents[3] / "src/lib/story-quest/grove/quest.json").read_text())
+
+
+def test_the_grove_holds_a_whole_polarity_map():
+    q = PlayableQuest.model_validate(GROVE)
+    assert [p.id for p in q.polarity.poles] == ["keep", "build"]
+
+
+@pytest.mark.parametrize("part", ["upsides", "downsides", "practice", "warnings", "seed"])
+def test_a_map_missing_a_part_is_refused(part):
+    q = copy.deepcopy(GROVE)
+    del q["polarity"]["poles"][0][part]
+    with pytest.raises(ValidationError):
+        PlayableQuest.model_validate(q)
+
+
+def test_turns_need_a_map():
+    q = copy.deepcopy(GROVE)
+    del q["polarity"]
+    with pytest.raises(ValidationError):
+        PlayableQuest.model_validate(q)

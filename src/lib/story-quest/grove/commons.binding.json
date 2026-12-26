@@ -1,0 +1,46 @@
+{
+ "schema": "quest-binding-0.1",
+ "world": "commons-shared-foundation-001",
+ "quest": "grove-workshop",
+ "places": {
+  "grove": {
+   "at": [
+    0,
+    -19
+   ],
+   "who": "The grove",
+   "name": "The grove",
+   "prop": [
+    0,
+    -0.6
+   ]
+  },
+  "tea": {
+   "person": "npc-tea",
+   "who": "the Tea keeper",
+   "prop": [
+    0.9,
+    0.5
+   ]
+  },
+  "joiner": {
+   "person": "npc-joiner",
+   "who": "the Joiner",
+   "prop": [
+    0.9,
+    0.5
+   ]
+  },
+  "farm": {
+   "at": [
+    -1.6,
+    -12
+   ],
+   "who": "Your plot",
+   "prop": [
+    0,
+    0
+   ]
+  }
+ }
+}

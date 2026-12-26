@@ -35,6 +35,7 @@ class Effect(BaseModel):
     give: Literal[True] | None = None
     spirit: str | None = None
     rest: Literal[True] | None = None
+    grove: Literal["green", "grey", "tree", "bench", "whole"] | None = None
 
     @model_validator(mode="after")
     def _one_verb(self) -> "Effect":
@@ -81,6 +82,14 @@ class Pick(BaseModel):
     ifEmpty: str | None = None
 
 
+class ToIf(BaseModel):
+    """A next step that depends on what the player chose before."""
+
+    model_config = STRICT
+    when: dict[str, str] = Field(min_length=1)
+    to: str = Id
+
+
 class Node(BaseModel):
     model_config = STRICT
     id: str = Id
@@ -91,6 +100,7 @@ class Node(BaseModel):
     choices: tuple[Choice, ...] = ()
     pick: Pick | None = None
     to: str | None = None
+    toIf: tuple[ToIf, ...] = ()
     set: dict[str, str] = {}
     do: tuple[Effect, ...] = ()
     repeat: int | None = Field(default=None, ge=2, le=9)
@@ -132,6 +142,28 @@ class Seed(BaseModel):
     line: str = Field(min_length=1, max_length=280)
 
 
+class Pole(BaseModel):
+    """One side of a polarity. Every part is required: a tension missing one is refused (Wendell, interview answer 17)."""
+
+    model_config = STRICT
+    id: str = Id
+    name: str = Field(min_length=1)
+    resident: str = Id
+    upsides: tuple[str, ...] = Field(min_length=1)
+    downsides: tuple[str, ...] = Field(min_length=1)
+    practice: str = Field(min_length=1, description="the act that lives this pole's upside")
+    warnings: tuple[str, ...] = Field(min_length=1, description="early signs that this pole is being overdone")
+    seed: Seed
+
+
+class PolarityMap(BaseModel):
+    model_config = STRICT
+    id: str = Id
+    name: str = Field(min_length=1)
+    purpose: str = Field(min_length=1, description="what both poles serve")
+    poles: tuple[Pole, Pole]
+
+
 class PlayableQuest(BaseModel):
     model_config = STRICT
     schema_: Literal["playable-quest-0.2"] = Field(alias="schema")
@@ -144,6 +176,7 @@ class PlayableQuest(BaseModel):
     start: str = Id
     weeds: str | None = None
     seed: Seed | None = None
+    polarity: PolarityMap | None = None
     places: tuple[str, ...] = Field(min_length=1)
     stops: tuple[Stop, ...] = Field(min_length=1)
     content: dict[str, tuple[Entry | str, ...]]
@@ -155,11 +188,13 @@ class PlayableQuest(BaseModel):
         for n in self.nodes:
             if n.stop not in stops:
                 raise ValueError(f"{n.id} names no stop")
-            for to in (n.to, *(c.to for c in n.choices)):
+            for to in (n.to, *(t.to for t in n.toIf), *(c.to for c in n.choices)):
                 if to and to != "@back" and to not in nodes:
                     raise ValueError(f"{n.id} leads to missing {to}")
         if self.start not in nodes:
             raise ValueError("no start node")
+        if self.polarity is None and any(c.turn for n in self.nodes for c in n.choices):
+            raise ValueError("a choice turns a polarity and the quest holds no polarity map")
         return self
 
 

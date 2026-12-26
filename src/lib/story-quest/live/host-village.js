@@ -1,5 +1,5 @@
 import { mountQuest } from './play.js';
-const json = u => fetch(u, { cache: 'no-store' }).then(r => r.json()), D = '/live/orientation-quest-002/', key = 'oq';
+const json = u => fetch(u, { cache: 'no-store' }).then(r => r.json()), D = new URL('.', import.meta.url).pathname, key = 'oq';
 const hash = new RegExp('[#&]' + key + '=([^&]+)').exec(location.hash);
 const ready = new Promise(ok => { const t = setInterval(() => { if (window.__ready && window.PAT && window.__PATSCENE && window.__PATSCENE.avatar) { clearInterval(t); ok(); } }, 200); });
 const [quest, binding] = await Promise.all([json(D + 'quest.json'), json(D + 'village.binding.json'), ready]);

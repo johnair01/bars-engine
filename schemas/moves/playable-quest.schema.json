@@ -143,6 +143,25 @@
           "default": null,
           "title": "Give"
         },
+        "grove": {
+          "anyOf": [
+            {
+              "enum": [
+                "green",
+                "grey",
+                "tree",
+                "bench",
+                "whole"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Grove"
+        },
         "kneel": {
           "anyOf": [
             {
@@ -544,6 +563,14 @@
           ],
           "default": null,
           "title": "To"
+        },
+        "toIf": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ToIf"
+          },
+          "title": "Toif",
+          "type": "array"
         }
       },
       "required": [
@@ -584,6 +611,122 @@
         "set"
       ],
       "title": "Pick",
+      "type": "object"
+    },
+    "PolarityMap": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9@][A-Za-z0-9._-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "poles": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/Pole"
+            },
+            {
+              "$ref": "#/$defs/Pole"
+            }
+          ],
+          "title": "Poles",
+          "type": "array"
+        },
+        "purpose": {
+          "description": "what both poles serve",
+          "minLength": 1,
+          "title": "Purpose",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "purpose",
+        "poles"
+      ],
+      "title": "PolarityMap",
+      "type": "object"
+    },
+    "Pole": {
+      "additionalProperties": false,
+      "description": "One side of a polarity. Every part is required: a tension missing one is refused (Wendell, interview answer 17).",
+      "properties": {
+        "downsides": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Downsides",
+          "type": "array"
+        },
+        "id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9@][A-Za-z0-9._-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "practice": {
+          "description": "the act that lives this pole's upside",
+          "minLength": 1,
+          "title": "Practice",
+          "type": "string"
+        },
+        "resident": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9@][A-Za-z0-9._-]*$",
+          "title": "Resident",
+          "type": "string"
+        },
+        "seed": {
+          "$ref": "#/$defs/Seed"
+        },
+        "upsides": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Upsides",
+          "type": "array"
+        },
+        "warnings": {
+          "description": "early signs that this pole is being overdone",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Warnings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "resident",
+        "upsides",
+        "downsides",
+        "practice",
+        "warnings",
+        "seed"
+      ],
+      "title": "Pole",
       "type": "object"
     },
     "Seed": {
@@ -658,6 +801,33 @@
       "title": "Stop",
       "type": "object"
     },
+    "ToIf": {
+      "additionalProperties": false,
+      "description": "A next step that depends on what the player chose before.",
+      "properties": {
+        "to": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9@][A-Za-z0-9._-]*$",
+          "title": "To",
+          "type": "string"
+        },
+        "when": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "minProperties": 1,
+          "title": "When",
+          "type": "object"
+        }
+      },
+      "required": [
+        "when",
+        "to"
+      ],
+      "title": "ToIf",
+      "type": "object"
+    },
     "When": {
       "additionalProperties": false,
       "description": "What a player must have before a choice is offered.",
@@ -726,6 +896,17 @@
       "minItems": 1,
       "title": "Places",
       "type": "array"
+    },
+    "polarity": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PolarityMap"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "schema": {
       "const": "playable-quest-0.2",
