@@ -111,6 +111,26 @@ describe('next_move', () => {
     expect(await next()).toMatchObject({ next: 'returned', frames: [{ frame: 'root', status: 'returned', moves: ['wakeUp', 'openUp', 'showUp'] }] })
   })
 
+  it('marks a Wake Up logged after the building began as late, on the record and in next_move, and refuses nothing', async () => {
+    const wake = JSON.parse(text(await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO)))
+    expect(wake.late).toBeUndefined()
+    await logMoveTool({ ticket: TICKET, move: 'openUp', result: 'six', agent: 'claude/t', ...OPEN, dry: false }, WHO)
+    expect((await next()).late).toBeUndefined()
+    const built = '2020-01-01T00:00:00Z'
+    const grow = JSON.parse(text(await logMoveTool({ ticket: TICKET, move: 'growUp', result: 'built', builds: ['a.ts'], buildStarted: built, skipped: [{ move: 'cleanUp', reason: 'none' }], dry: false }, WHO)))
+    expect(grow.late.map((l: Row) => l.move)).toEqual(['wakeUp', 'openUp'])
+    expect(moveSaves().at(-1)!.data.provenance.late[0]).toMatchObject({ move: 'wakeUp', buildStarted: '2020-01-01T00:00:00.000Z' })
+    expect((await next()).late).toHaveLength(2)
+    const show = JSON.parse(text(await logMoveTool({ ticket: TICKET, move: 'showUp', result: 'pr', shows: ['https://example.test/pr/1'], dry: false }, WHO)))
+    expect(show.late).toHaveLength(2)
+  })
+
+  it('marks a Wake Up late in its own record when it says the building had begun', async () => {
+    await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], buildStarted: '2020-01-01T00:00:00Z', dry: false }, WHO)
+    expect(moveSaves().at(-1)!.data.provenance.late).toHaveLength(1)
+    expect((await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'x', cites: [TICKET], buildStarted: 'soon' }, WHO)).isError).toBe(true)
+  })
+
   it('opens a child frame after the root returns, nesting a BAR frame in its parent BAR\'s frame (NPG-15b)', async () => {
     state.bars.push({ id: 'barparent', parentId: null }, { id: 'barchild', parentId: 'barparent' })
     await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO)

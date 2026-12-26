@@ -179,5 +179,16 @@ class Batch(unittest.TestCase):
             run('--apply', board, numbers=[1], hours=49, state='dirty')
 
 
+class SignIn(unittest.TestCase):
+    def test_the_hourly_job_signs_in_with_github_and_no_secret(self):
+        env = {'ACTIONS_ID_TOKEN_REQUEST_URL': 'https://token.example/?x=1', 'ACTIONS_ID_TOKEN_REQUEST_TOKEN': 'runner'}
+        with mock.patch.dict(q.os.environ, env, clear=True), mock.patch.object(q, 'fetch', lambda req: '{"value": "signed"}'):
+            self.assertEqual(q.sign_in(), (q.CI_BOARD, 'signed'))
+
+    def test_a_chat_keeps_using_the_board(self):
+        with mock.patch.dict(q.os.environ, {}, clear=True):
+            self.assertEqual(q.sign_in(), (q.BOARD, 'x'))
+
+
 if __name__ == '__main__':
     unittest.main()
