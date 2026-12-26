@@ -700,12 +700,11 @@ export const TOOLS = [
   {
     name: 'graph_neighbors',
     title: 'What a node links to',
-    description: 'The live links of one node: what it names (out) and what names it (in). Nodes: '
-      + '`row:<id>` (a bare id is a row), `ticket:<id>`, `goal:<id>` (id or stable key), `record:<id>`, `vibeulon:<id>`, '
-      + '`person:<player id>`, `pr:owner/repo#n`. Kinds: blocks, serves, supersedes, answers, built_by, parent, posted_in, '
-      + 'cites, inherits (record to record), minted_by (vibeulon to BAR), bought (vibeulon to work), held_by '
-      + '(vibeulon to person). Rows link from `parent`, `blocks`, `supersedes`, `goal`, `pr`, `pass` and '
-      + '`links: [{to, kind}]`. A `record:` node also answers `charge`: whether it counts as a BAR, its charge and vibeulons.',
+    description: 'The live links of one node: what it names (out) and what names it (in). Nodes: `row:<id>` (a bare id is a row), '
+      + '`ticket:<id>`, `goal:<id or stable key>`, `record:<id>`, `vibeulon:<id>`, `person:<player id>`, `pr:owner/repo#n`. Kinds: blocks, '
+      + 'serves, supersedes, answers, built_by, parent, posted_in, cites, inherits, minted_by, bought, held_by. Rows link from `parent`, '
+      + '`blocks`, `supersedes`, `goal`, `pr`, `pass` and `links: [{to, kind}]`. A record also answers `charge`: whether it counts as a BAR, '
+      + 'its charge and vibeulons.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -791,15 +790,13 @@ export const TOOLS = [
   {
     name: 'award_vibeulon',
     title: 'Report a felt shift on a piece of work, and award the vibeulon it mints',
-    description: 'One call for a charge felt about work. Give the work (`record:<id>`, `ticket:<id>`, `row:<id>`, `quest:<id>` '
-      + 'or a bare record id), the before and after readings (dissatisfaction and/or satisfaction as [before, after]) and the vector '
-      + '(full, `channel`, or `from` and `to`: fear, anger, sadness, joy, neutrality). For a one-number change ("+3 poignance") '
-      + 'give `delta`, `emotion` and `event` and no readings: never make up a before or an after. Readings that disagree with the delta are '
-      + 'refused. One event and one feeling settle once: a repeat writes nothing, and a different amount waits for the player to say which '
-      + 'stands. It answers a new BAR record citing the work, and, when a real player\'s dissatisfaction drops by more than 2 or '
-      + 'satisfaction rises, one unvested vibeulon per whole point of satisfaction (a drop alone gives one). The working agent '
-      + 'holds them (`person:agent:<name>`, from `agent`, the ticket\'s lane or the record\'s first save); with no agent, the player does. '
-      + 'The work is never rewritten. Dry by default; `dry: false` lands only on the board owner\'s own sign-in.',
+    description: 'One call for a charge felt about work. Give the work (`record:<id>`, `ticket:<id>`, `row:<id>`, `quest:<id>` or a bare '
+      + 'record id), the readings (dissatisfaction and/or satisfaction as [before, after]) and the vector (full, `channel`, or `from` and '
+      + '`to`: fear, anger, sadness, joy, neutrality). For a one-number change ("+3 poignance") give `delta`, `emotion` and `event`: never '
+      + 'make up a before or an after. One event and one feeling settle once; a different amount waits for the player to say which stands. '
+      + 'It writes a BAR record citing the work and, when a real player\'s satisfaction rises or dissatisfaction drops by more than 2, one '
+      + 'unvested vibeulon per point of satisfaction (a drop alone gives one), held by the working agent, or by the player when there is '
+      + 'none. Dry by default; `dry: false` lands only on the board owner\'s own sign-in.',
     inputSchema: {
       type: 'object',
       properties: {
