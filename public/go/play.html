@@ -1,4 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Go, nine by nine</title>
+<script>if (!/[?&](met|place|row)\b/.test(location.search)) location.replace('./ground.html');/* a game starts by meeting someone in the room; ?row still opens the row of tables */</script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Marcellus&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
 <link rel="stylesheet" href="/ui/tokens.css"><link rel="stylesheet" href="/ui/bible.css"><link rel="stylesheet" href="./play.css"></head><body>
@@ -21,4 +22,4 @@
 <!-- @ui-bible ui-aesthetic-sheet003-typography-composition-c (serif title on a light field, with its buttons below the card) -->
 <dialog id="ask" aria-labelledby="ask-title"><div class="ub-card"><h1 id="ask-title" class="ub-title"></h1><hr class="ub-rule"><p id="ask-text"></p></div>
   <div class="row"><button id="ask-yes" class="ub-button primary"></button><button id="ask-no" class="ub-button"></button></div></dialog>
-<script type="module" src="./play.js"></script></body></html>
+<script type="module" src="./play.js" onerror="if (parent !== window) parent.postMessage({ go: true, failed: true }, '*')"></script></body></html>

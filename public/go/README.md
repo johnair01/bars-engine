@@ -86,6 +86,7 @@ putting their stones on the board" (his spelling corrected here; the ticket hold
 - Two places to look from. The seat shows the table and the hands. Close shows the whole board as large as the free screen allows. Tap the board, pinch, turn the wheel, or press Look closer and Sit back.
 - Aim, then place. Touching the board shows a see-through stone, a line each way to the edge, the lit letter and number, and the name on the button. Nothing is placed until the button, a second tap on the same point, or Enter. A point the rules refuse says why.
 - One game is kept with each opponent on this device after every turn (`localStorage`, keys `go-9x9-game:<who>`). Choosing them again carries it on. New game asks first.
+- The count takes dead stones off first (`src/lib/go/alive.ts`): the final board is played out 240 times with random turns, and a chain that mostly ends as the other color's is dead. The end screen shows them faded. Wendell, 2026-12-26: "Sect brother shouldn't have won its game. It didn't have any alive stones".
 - The rules and White's moves are `src/lib/go`, bundled into `rules.js` by `npm run go:rules`; a test fails when the two differ.
 - The panel, card and buttons are `/ui/bible.css`, and each file cites the UI Bible rule it follows.
 
@@ -159,8 +160,12 @@ Wendell, 2026-12-25, on go-commons-look-1: "Show me other ways: From apathy to t
 
 Wendell, 2026-12-25: "The joiners hand looks weird here". The hand was turned in the room's directions while the forearm swung, so the wrist folded to 51 degrees on the way. Now the forearm leads: the hand's lean and roll are blended on the arm itself. Going up and coming down the wrist bends 23 degrees at most; the call itself still curls to 31.
 
-## The test ground: `ground.html`
+## Meeting someone: `ground.html`
 
-Wendell, 2026-12-25, on go-commons-look-2: "Build a small one I can play: A test ground for the characters; 3D."
+Wendell, 2026-12-26, on go-ground-look-1: "What I'm imagining is not unlike a pokemon battle screen. These people will ask the NPCs to play go the screen will cut to black and open on a separate screen at the end of the game they return to where they met the NPC. Right now it seems like the room will be crowded with NPCs sitting a go boards in the room". And in chat: "I don't have a link to being able to walk around them".
 
-One room, the three opponents, and four things to try: walk round someone, have them wave, have them place a stone (the middle first, then each corner), and light the room. It uses the game's own files, so a change to an opponent shows here first.
+- You walk about the Commons house and its courtyard in first person: the stick or the arrow keys walk, a drag looks. Nobody sits at a board. Three people stand about (`SPOTS` in `ground.js`) and turn to you as you come near.
+- Ask the one in front of you to play: a nod, a cut to black, and `play.html?met=<key>` opens over the room in a frame with only that opponent. The room keeps your place underneath, so leaving or finishing puts you back where you stood.
+- The two pages talk by `postMessage`: `ready` lifts the black, `leave` carries the result, or the unfinished game, which comes back in the address after `#` when you ask again.
+- `play.html` on its own goes to the room. `play.html?row` still opens the earlier row of tables.
+- Walls, furniture and people stop you. The floor is a 10 cm grid read from the place itself (`close`), so another entry in `PLACES` needs no hand-made map. `loadPlace(key, { whole: true })` also draws what the seated game leaves out behind the player.

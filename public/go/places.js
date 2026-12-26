@@ -32,7 +32,8 @@ function melt(root) {
     if (!sets.has(key)) sets.set(key, { m, gs: [] }); sets.get(key).gs.push(g); gone.push(o); });
   for (const o of gone) o.removeFromParent(); for (const { m, gs } of sets.values()) { const f = new THREE.Mesh(mergeGeometries(gs), m); f.receiveShadow = true; root.add(f); }
 }
-export async function loadPlace(key) {
+// whole: draw what stands behind the player too, for a page where you walk about and turn round
+export async function loadPlace(key, { whole = false } = {}) {
   const P = PLACES[key]; if (!P) throw new Error('no such place: ' + key);
   const [{ Resolver, sha256, canon }, { assetLayer }, comp] = await Promise.all([import('/live/asset-foundry/resolver.js'), import(P.live + P.layer), fetch(P.live + 'composition.json').then(r => { if (!r.ok) throw new Error('composition ' + r.status); return r.json(); })]);
   const [base, over] = await Promise.all([Resolver.load(), Resolver.load(P.live + P.overlay)]);
@@ -41,7 +42,7 @@ export async function loadPlace(key) {
   const tile = comp.map.ground.tile || 2; { const B = comp.map.bounds, w = B.x1 - B.x0, d = B.z1 - B.z0, m = (await L.material(comp.map.ground.material)).clone(); for (const k of ['map', 'normalMap', 'roughnessMap']) if (m[k]) { m[k] = m[k].clone(); m[k].repeat.set(w / tile, d / tile); m[k].anisotropy = 8; m[k].needsUpdate = true; } m.vertexColors = false;
     const f = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m); f.rotation.x = -Math.PI / 2; f.position.set((B.x0 + B.x1) / 2, 0, (B.z0 + B.z1) / 2); f.receiveShadow = true; inner.add(f); }
   // what stands inside a house cannot be seen from the square, and the people who live there are not drawn: an opponent may be one of them
-  const houses = comp.buildings || [], behind = e => { const a = rad(P.face); return -Math.sin(a) * (e.at[0] - P.at[0]) + Math.cos(a) * (e.at[2] - P.at[1]) < 0.4; }, // the player never turns round, and nothing may stand between them and the row
+  const houses = comp.buildings || [], behind = e => { if (whole) return false; const a = rad(P.face); return -Math.sin(a) * (e.at[0] - P.at[0]) + Math.cos(a) * (e.at[2] - P.at[1]) < 0.4; }, // in the game the player never turns round, and nothing may stand between them and the row
     indoors = e => houses.some(b => b.id !== P.house && Math.abs(e.at[0] - b.at[0]) < 5 && Math.abs(e.at[2] - b.at[2]) < 4), put = async (e, turn) => {
     try { const { obj } = await L.placeable(e.asset, e.p); if (e.materials) await L.applyMaterials(obj, e.materials, e.keep); if (e.materials && e.p?.w && e.p?.d) obj.traverse(o => { if (o.isMesh) for (const k of ['map', 'normalMap', 'roughnessMap']) if (o.material[k]) { const t = o.material[k] = o.material[k].clone(); t.repeat.set(e.p.w / tile, e.p.d / tile); t.anisotropy = 8; t.needsUpdate = true; } }); // a long slab's paving at its own size, not pulled the length of the lane
       obj.position.set(...e.at); obj.rotation.set(...turn.map(rad)); obj.scale.setScalar(e.scale || 1); obj.traverse(o => { if (o.isMesh) o.receiveShadow = true; if (e.id === P.house && o.userData.inst?.role === 'furniture') o.traverse(k => { k.visible = false; }); }); // the house's rug lies under its floorboards and only shows through the gaps

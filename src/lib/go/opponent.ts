@@ -5,7 +5,7 @@
 import type GoBoard from '@sabaki/go-board'
 import type { Vertex } from '@sabaki/go-board'
 import { rng } from '@/lib/shadow-alchemy/session'
-import { SIZE, isOver, play, score, toPlay } from './game'
+import { SIZE, isOver, play, reading, score, toPlay } from './game'
 import type { GoGame, GoTurn } from './game'
 
 /** An empty point walled in by one color, with too few enemy corners to break it. */
@@ -29,8 +29,11 @@ export function chooseTurn(game: GoGame, seed: number): GoTurn {
   if (isOver(game)) throw new Error('The game is over.')
   const color = toPlay(game), sign = color === 'black' ? 1 : -1, turn = game.turns.length + 1
   const pass: GoTurn = { move: 'pass', color, turn }
-  const s = score(game), ahead = (s.black - s.white) * sign > 0
-  if (ahead && game.turns.at(-1)?.move === 'pass') return pass
+  // A pass is answered with a pass when this side is ahead, or when nothing is left to fight over.
+  if (game.turns.at(-1)?.move === 'pass') {
+    const s = score(game)
+    if ((s.black - s.white) * sign > 0 || reading(game).settled) return pass
+  }
 
   const roll = rng(seed * 1009 + turn)
   let best: GoTurn = pass, bestWorth = -Infinity

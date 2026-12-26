@@ -7,6 +7,8 @@
  */
 import GoBoard from '@sabaki/go-board'
 import { z } from 'zod'
+import { read } from './alive'
+import type { Reading } from './alive'
 import turnSchema from '../../../schemas/moves/go-turn.schema.json'
 
 export const SIZE = 9
@@ -73,12 +75,25 @@ export function replay(id: string, turns: readonly unknown[], komi = KOMI): GoGa
   }, newGame(id, komi))
 }
 
+const readings = new WeakMap<GoBoard, Reading>()
+/** What `alive.ts` makes of this board, worked out once. */
+export function reading(game: GoGame): Reading {
+  const known = readings.get(game.board)
+  if (known) return known
+  const r = read(game.board.signMap)
+  readings.set(game.board, r)
+  return r
+}
+/** The dead stones, by name (`E5`). They come off before the count. */
+export const deadStones = (game: GoGame): string[] => reading(game).dead.map((v) => game.board.stringifyVertex(v))
+
 /**
- * Area scoring: stones plus the empty points only one color reaches. Every stone on the board counts as alive, so a
- * player captures dead stones before passing.
+ * Area scoring: the dead stones come off, then each side has its stones plus the empty points only it reaches. Nobody has to
+ * capture a dead stone before passing.
  */
 export function score(game: GoGame): Record<Color, number> {
-  const { board } = game
+  const board = game.board.clone()
+  for (const v of reading(game).dead) board.set(v, 0)
   const points = { 1: 0, [-1]: 0 } as Record<1 | -1, number>
   const counted = new Set<string>()
   board.signMap.forEach((row, y) => row.forEach((sign, x) => {

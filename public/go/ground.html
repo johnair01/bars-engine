@@ -1,14 +1,27 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Go test ground</title>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Go in the Commons</title>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Marcellus&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
-<link rel="stylesheet" href="/ui/tokens.css"><link rel="stylesheet" href="/ui/bible.css"><link rel="stylesheet" href="./play.css"></head><body>
-<canvas id="table" tabindex="0" role="application" aria-label="The person at their Go table. Use the arrow keys to look around. Press plus to move closer or minus to move back."></canvas>
+<link rel="stylesheet" href="/ui/tokens.css"><link rel="stylesheet" href="/ui/bible.css"><link rel="stylesheet" href="./play.css">
+<style>
+/* The room stays in view: the name is at the top, the stick is under the left thumb and the buttons are under the right.
+   @ui-bible global-user-ui-bible-living-grammar-010-mobile-author-refine-001 (the game world stays in view)
+   @ui-bible ui-aesthetic-sheet003-material-b (the stick is the same lacquer and brass as the panel) */
+#top { position: fixed; top: calc(12px + env(safe-area-inset-top)); left: 12px; width: min(340px, calc(100vw - 24px)); pointer-events: none; } 
+#stick { position: fixed; left: calc(16px + env(safe-area-inset-left)); bottom: calc(16px + env(safe-area-inset-bottom)); width: 124px; height: 124px; border: 1px solid var(--ui-brass); border-radius: 50%; background: rgb(14 18 28 / .55); touch-action: none; }
+#knob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px; border: 2px solid var(--ui-brass); border-radius: 50%; background: var(--ui-lacquer); pointer-events: none; }
+#acts { position: fixed; right: calc(12px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); width: min(196px, calc(100vw - 176px)); display: grid; gap: 8px; } #acts .ub-button { width: 100%; padding: 0 4px; }
+/* the cut to black between the room and the game */
+#game { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
+#black { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; background: #000; color: var(--ui-lacquer-ink); text-align: center; font: 400 20px/1.35 var(--ui-display); opacity: 0; pointer-events: none; transition: opacity .45s; } #black.on { opacity: 1; pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) { #black { transition: none; } }
+</style></head><body>
+<canvas id="table" tabindex="0" role="application" aria-label="Three Go players standing in the Commons house. Use the arrow keys to walk and turn."></canvas>
 <!-- @ui-bible ui-aesthetic-sheet003-controls-b (one lacquer button for the act, plain ones beside it, all outside the panel)
-     @ui-bible global-user-ui-bible-living-hand-inheritance-01-hand-semantics-bar-001 (looking round never changes who is chosen or what they are doing) -->
-<section id="choose" aria-label="Test ground">
-  <div class="ub-panel"><p id="who" class="ub-title">Loading the room.</p><p id="call" class="ub-quiet" aria-live="polite">Drag to look around, pinch to zoom.</p></div>
-  <div class="row"><button id="wave" class="ub-button primary" disabled>Wave</button><button id="stone" class="ub-button" disabled>Place a stone</button></div>
-  <div class="row" id="names" role="group" aria-label="People"></div>
-  <div class="row"><button id="light" class="ub-button" disabled>Light the room</button><button id="play" class="ub-button">Play Go</button></div>
-</section>
-<script type="module" src="./ground.js"></script></body></html>
+     @ui-bible global-user-ui-bible-living-hand-inheritance-01-hand-semantics-bar-001 (walking up to someone and asking for a game are two steps) -->
+<div id="top"><div class="ub-panel"><p id="who" class="ub-title">Loading the room.</p><p id="call" class="ub-quiet" aria-live="polite">Use the stick to walk. Drag to look.</p></div>
+</div>
+<div id="stick" aria-hidden="true"><div id="knob"></div></div>
+<div id="acts"><button id="invite" class="ub-button primary" disabled>Ask for a game of Go</button><button id="light" class="ub-button" disabled>Light the room</button></div>
+<iframe id="game" title="Your game of Go" hidden></iframe>
+<div id="black" role="status"><p></p></div>
+<script type="module" src="./ground.js" onerror="document.getElementById('who').textContent='This page stopped loading.';document.getElementById('call').textContent='Reload the page to try again.'"></script></body></html>
