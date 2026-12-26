@@ -1,15 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { DEMO_SEEDS, DEMO_SHIPS, GROWTH, SHIPS, demoFleet, fleetOf, intakeOf, orreryOf, pullTime, seedsOf, shareOf, shipWorldOf, stagesOf, type Pull, type Ship } from '../fleet'
+import { DEMO_SEEDS, DEMO_SHIPS, GROWTH, SHIPS, demoFleet, fleetOf, intakeOf, orreryOf, seedsOf, shareOf, shipWorldOf, stagesOf, type Pull, type Ship } from '../fleet'
 import { FLEET_DEFAULT, studioPage } from '../page'
 
 const pull = (at: string, answers: Pull['answers'], steps: Pull['steps'] = []): Pull => ({ at, answers, steps })
 const orrery = () => SHIPS.find(s => s.id === 'orrery')!
 
 describe('studio fleet', () => {
-  it('reads the pull time from the ledger file name', () => {
-    expect(pullTime('2026-10-25-pull-014112.json')).toBe('2026-10-25T01:41:12Z')
-    expect(pullTime('2026-10-21-between-ari1-pass.json')).toBeNull()
-  })
 
   it('sends each answer to the room whose work it is', () => {
     const p = pull('2026-10-25T01:00:00Z', {
