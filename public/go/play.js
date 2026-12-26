@@ -8,6 +8,7 @@ import { newGame, play, replay, toPlay, isOver, score, chooseTurn } from './rule
 import { loadSet, pointAt, HEIGHT, PLACE } from './stone-hand.js';
 import { BOARD, STONE, nearestPoint } from './stone.js';
 import { firstHand, BEATS, BOWL_AT } from './first-hand.js';
+import { loadPlace, PLACES } from './places.js';
 import { makeRoom, bowlOf, CAST, WHITE_BOWL, APART } from './room.js';
 import { CALL, MOVE } from './opponent.js';
 
@@ -17,7 +18,7 @@ const WHY = { occupied: at => `${at} has a stone on it already.`, suicide: at =>
 
 // ---- the room ------------------------------------------------------------------------------------------------------------------------
 const canvas = $('table'), R = new THREE.WebGLRenderer({ canvas, antialias: true }); R.setPixelRatio(Math.min(2, devicePixelRatio)); R.toneMapping = THREE.ACESFilmicToneMapping; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
-const scene = new THREE.Scene(); scene.background = new THREE.Color(0xd9c4a6); scene.add(new THREE.HemisphereLight(0xf6f1ea, 0xa89a86, 2.1));
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xd9c4a6); const hemi = new THREE.HemisphereLight(0xf6f1ea, 0xa89a86, 2.1); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff0d8, 2.2); sun.position.set(-1.1, 2.4, -0.7); sun.target.position.set(0, 0.7, 0); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -1.5, right: 1.5, top: 1.5, bottom: -1.5, near: 0.5, far: 6 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.004; scene.add(sun, sun.target);
 const set = await loadSet(), top = PLACE.board.y, stones = new Map(), layer = new THREE.Group(); scene.add(layer);
 const room = makeRoom(scene, set), live3 = new THREE.Group(); scene.add(live3); // the board and bowls the game is played with
@@ -105,9 +106,9 @@ async function hands() {
 }
 
 // ---- the two places to look from ---------------------------------------------------------------------------------------------------------
-const cam = new THREE.PerspectiveCamera(50, 1, 0.02, 30), spot = (at, to, f, half) => ({ p: at, q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(at, to, V(0, 1, 0))), f, own: f, half }), mixAt = (a, b, u) => ({ p: a.p.clone().lerp(b.p, u), q: a.q.clone().slerp(b.q, u), f: a.f + (b.f - a.f) * u });
+const cam = new THREE.PerspectiveCamera(50, 1, 0.02, 80), spot = (at, to, f, half) => ({ p: at, q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(at, to, V(0, 1, 0))), f, own: f, half }), mixAt = (a, b, u) => ({ p: a.p.clone().lerp(b.p, u), q: a.q.clone().slerp(b.q, u), f: a.f + (b.f - a.f) * u });
 // across the row; at the table, with the opponent's face and the board both in view; and over the board. half: metres kept each side at one metre away
-const stood = spot(V(0.62, 1.36, -1.45), V(0, 0.79, 0.4), 38, 0.3), seat = spot(V(-0.03, 1.29, -0.42), V(-0.03, 0.88, 0.3), 64, 0.5), over = { p: V(), q: new THREE.Quaternion(), f: 26 }; let close = 0, goal = 0, sitting = 0, slide = 0, free = { x: 0, y: 0, w: 1, h: 1 };
+const placeKey = new URLSearchParams(location.search).get('place') || 'commons-door', eye = PLACES[placeKey]?.eye || { from: [0.62, 1.36, -1.45], to: [0, 0.79, 0.4], f: 38 }, stood = spot(V(...eye.from), V(...eye.to), eye.f, 0.3), chair = PLACES[placeKey]?.sit || { from: [-0.03, 1.29, -0.42], to: [-0.03, 0.88, 0.3], f: 64 }, seat = spot(V(...chair.from), V(...chair.to), chair.f, 0.5), over = { p: V(), q: new THREE.Quaternion(), f: 26 }; let close = 0, goal = 0, sitting = 0, slide = 0, free = { x: 0, y: 0, w: 1, h: 1 };
 { const m = new THREE.Matrix4(); over.q.setFromRotationMatrix(m.lookAt(V(0, 1, 0), V(), V(0, 0, 1))); }
 const edges = [...COLS].map((c, i) => ({ t: c, x: PLACE.board.x - (i - 4) * BOARD.dx, z: PLACE.board.z - D / 2 - 0.0195 })).concat(Array.from({ length: 9 }, (_, i) => ({ t: String(i + 1), x: PLACE.board.x + W / 2 + 0.0195, z: PLACE.board.z + (i - 4) * BOARD.dz })));
 for (const e of edges) { e.el = document.createElement('span'); e.el.textContent = e.t; $('edges').append(e.el); }
@@ -160,12 +161,17 @@ function people(t, dt) {
 }
 
 // ---- each frame ------------------------------------------------------------------------------------------------------------------------------
+// the light of the place follows the game: dull as you arrive, warmer with every stone, and fully lit only if you win
+let around = null, spiritNow = 0, shown = null;
+const ends = new WeakMap(), won = () => { if (!ends.has(game)) { const k = score(game); ends.set(game, k.black > k.white); } return ends.get(game); };
+const spirit = () => sat == null ? 0 : isOver(game) ? (won() ? 1 : 0.35) : Math.min(0.75, game.turns.length / 50);
 let then = performance.now();
 function frame(now) {
   const dt = Math.min(0.1, (now - then) / 1000); then = now; if (close !== goal) { close = goal > close ? Math.min(1, close + dt / 0.7) : Math.max(0, close - dt / 0.7); look(); showHands(); if (close === goal) say(); }
   const s1 = sat == null ? 0 : 1, sx = sat == null ? room.seats[face].x : 0; if (sitting !== s1 && close === 0) { sitting = s1 > sitting ? Math.min(1, sitting + dt / 1.1) : Math.max(0, sitting - dt / 0.8); look(); if (sitting === 1) showHands(); } if (Math.abs(slide - sx) > 1e-4) { slide += (sx - slide) * (1 - Math.exp(-dt * 7)); look(); }
   for (const f of [...live]) f(now);
   people(now / 1000, dt);
+  if (around) { const to = shown ?? spirit(); if (Math.abs(to - spiritNow) > 1e-3) { spiritNow += (to - spiritNow) * (1 - Math.exp(-dt * 1.5)); around.light(spiritNow, { scene, hemi, sun }); } if (!still.matches) around.tick(dt); }
   for (const e of edges) e.el.className = aim && aim.at.includes(e.t) ? 'on' : ''; const tag = $('tag'); tag.hidden = !aim || close < 0.98; if (!tag.hidden) { const s = px(pointAt(aim.at)); tag.textContent = aim.at; tag.className = aim.why ? 'no' : ''; const w = tag.offsetWidth, y = s.y - 78 < 4 ? s.y + 44 : s.y - 78; tag.style.transform = `translate(${Math.max(4, Math.min(innerWidth - w - 4, s.x - w / 2))}px,${y}px)`; }
   R.render(scene, cam);
 }
@@ -176,3 +182,4 @@ window.GO = { get game() { return game; }, get aim() { return aim; }, get close(
 await room.fill(face).then(say).catch(e => console.warn('No opponent drawn:', e.message));
 for (const i of CAST.keys()) await room.fill(i).then(say).catch(() => {});
 hands().catch(e => console.warn('Playing without the hands:', e.message));
+loadPlace(placeKey).then(p => { room.stand(p); around = p; p.light(0, { scene, hemi, sun }); window.GO.place = p; window.GO.glow = () => spiritNow; window.GO.show = u => { shown = spiritNow = u; p.light(u, { scene, hemi, sun }); }; }).catch(e => console.warn('Playing in the plain room:', e.message));
