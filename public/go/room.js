@@ -12,6 +12,12 @@ export const CAST = [
   { key: 'vsix-joiner', name: 'the Joiner', height: 1.8, joints: true, manner: { tempo: 0.75, calls: 2 } },
   { key: 'sect-man-a', name: 'the Sect Brother', height: 1.72, manner: { tempo: 1.2 } },
 ];
+// the people of the Commons, asked where they stand (commons.js). One of them at a time comes to the table: the page opened to play them holds only them.
+export const VILLAGE = [
+  { key: 'vsix-lamp', name: 'the Lamp keeper', manner: { tempo: 0.9 } }, { key: 'vsix-joiner', name: 'the Joiner', manner: { tempo: 0.75, calls: 2 } }, { key: 'vsix-seed', name: 'the Seed keeper', manner: { tempo: 0.85 } },
+  { key: 'vsix-tea', name: 'the Tea keeper', manner: { tempo: 0.8 } }, { key: 'vsix-gate', name: 'the Gate keeper', manner: { tempo: 0.7 } }, { key: 'vsix-road', name: 'the Road traveler', manner: { tempo: 1.15 } },
+].map(w => ({ height: 1.8, joints: true, ...w }));
+{ const w = VILLAGE.find(v => v.key === new URLSearchParams(location.search).get('met')); if (w) CAST.splice(0, CAST.length, w); }
 const wood = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.72 });
 export function table() {
   const g = new THREE.Group(), T = PLACE.table.thick, add = (w, h, d, x, y, z, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; g.add(b); }, top = wood(0x7d5a40), dark = wood(0x5d4130);

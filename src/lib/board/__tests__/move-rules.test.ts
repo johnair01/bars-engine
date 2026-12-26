@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { checkMove, framesOf, KNOWN_DICE, moveKey, nextMove, parseMoveRecord, type MoveContext, type MoveRecord } from '../move-rules'
+import { moveById } from '@/lib/cultivation/contract'
 import { projectWorkFrame, readLedgerWitnesses, type LedgerWitness } from '../move-log'
 import { chargesFromRolls, type RolledFace } from '../charges-from-rolls'
 import { MOVE_SCHEMAS } from '../../../../scripts/export-move-schemas'
@@ -168,4 +169,32 @@ describe('receipt witness / work-frame-cleanup-001', () => {
   it('another frame never inherits a root witness by stage alone',()=>{const f=fixture();f.bind();expect(projectWorkFrame(ticket,'bar:child',f.ledger,f.receipt,f.native,f.claim)).toMatchObject({status:'unbound',reason:'different_practice_frame'})})
   it('finish without practice binding is historical and does not return practice root',()=>{const f=fixture();f.receipt.kind='finish';f.receipt.tool='work_finish';f.native.move='showUp';expect(projectWorkFrame(ticket,'root',[],f.receipt,f.native,f.claim)).toMatchObject({status:'unbound',completedMove:'showUp',nativeNextAtReceipt:null,authority:'none'});expect(nextMove([],'root').next).toBe('wakeUp')})
   it('no native receipt still grants no authority',()=>{expect(projectWorkFrame(ticket,'root',[],null,null,null)).toMatchObject({status:'unbound',reason:'no_native_completion',authority:'none'})})
+})
+
+describe('next_move names everything log_move asks of a Clean Up', () => {
+  const roll = (a: string, b: string, c: string) => ({ die: 'd20', faceId: 'x', dieSha: 'a'.repeat(64), method: 'test', result: { grammar: [a, b, c] } })
+  const after = (rolls?: unknown[]) => nextMove([{ move: 'wakeUp' }, { move: 'openUp', ...(rolls ? { rolls } : {}) }] as MoveRecord[])
+
+  it('lists block and card, and suggests the card from the rolled present to the rolled desired', () => {
+    const answer = after([roll('Peace', 'Peace', 'Bliss'), roll('Poignance', 'Peace', 'Peace')])
+    expect(answer.next).toBe('cleanUp')
+    expect(answer.needs[0]).toBe('block')
+    expect(answer.needs[1]).toContain('card (')
+    const card = answer.needs[1].match(/points to (\w+)/)?.[1]
+    expect(card).toBeTruthy()
+    expect(moveById(card!)).toBeTruthy()
+    expect(card!.startsWith('water')).toBe(true)
+  })
+
+  it('suggests a real card for every pair of die words', () => {
+    const words = ['Bliss', 'Triumph', 'Peace', 'Wonder', 'Poignance']
+    for (const desired of words) for (const present of words) {
+      const card = after([roll(desired, desired, desired), roll(present, present, present)]).needs[1].match(/points to (\w+)/)?.[1]
+      expect(card && moveById(card), `${present} to ${desired}`).toBeTruthy()
+    }
+  })
+
+  it('asks for a card without suggesting one when nothing was rolled', () => {
+    expect(after().needs[1]).toBe('card (an Emotional Alchemy move id such as fire_earth), or bar (the BAR this move made)')
+  })
 })

@@ -29,9 +29,25 @@ export async function writeEdges(db: Db, edges: Edge[], source: string, replace?
   if (replace) {
     const keep = new Set(edges.map(e => `${e.to}|${e.kind}`))
     const live = await db.boardEdge.findMany({ where: { board: BOARD, fromNode: replace.from, kind: { in: replace.kinds }, retiredAt: null } })
-    const stale = live.filter(e => !keep.has(`${e.toNode}|${e.kind}`)).map(e => e.id)
+    const unnamed = live.filter(e => !keep.has(`${e.toNode}|${e.kind}`))
+    // A hold's link is the ticket's to drop: a card says nothing about who was held on it.
+    const stale = (await notHeld(db, unnamed)).map(e => e.id)
     if (stale.length) await db.boardEdge.updateMany({ where: { id: { in: stale } }, data: { retiredAt: new Date() } })
   }
+}
+
+/**
+ * Of these links, the ones no hold keeps. A `blocks` link into a ticket is kept when a hold stored it (waits-on.ts), or
+ * when the ticket still says it waits on that node (a link first written by someone else keeps its old source).
+ */
+async function notHeld<E extends { fromNode: string; toNode: string; kind?: string; source?: string | null }>(db: Db, edges: E[]) {
+  const blocksTicket = (e: E) => (e.kind ?? 'blocks') === 'blocks' && e.toNode.startsWith('ticket:')
+  const rest = edges.filter(e => !(blocksTicket(e) && e.source === WAITS_SOURCE))
+  const ids = rest.filter(blocksTicket).map(e => e.toNode.slice('ticket:'.length))
+  const tickets = new Map((ids.length
+    ? await db.workTicket.findMany({ where: { id: { in: ids } }, select: { id: true, basis: true } }) : []).map(t => [`ticket:${t.id}`, t.basis]))
+  return rest.filter(e => !blocksTicket(e)
+    || !((tickets.get(e.toNode) as { waits?: { on?: string[] } } | null | undefined)?.waits?.on ?? []).includes(e.fromNode))
 }
 
 /**
@@ -88,11 +104,8 @@ export async function droppedBlocks(db: Db, records: Map<string, Record<string, 
     select: { id: true, fromNode: true, toNode: true, source: true } })
   const named = new Map(froms.map(f => [f, new Set(edgesOfRecord(f.slice('record:'.length), records.get(f)!)
     .filter(e => e.kind === 'blocks').map(e => e.to))]))
-  const gone = live.filter(e => e.source !== WAITS_SOURCE && !DERIVED_SOURCES.includes(e.source ?? '') && !named.get(e.fromNode)!.has(e.toNode))
-  const ids = gone.filter(e => e.toNode.startsWith('ticket:')).map(e => e.toNode.slice('ticket:'.length))
-  const tickets = new Map((ids.length
-    ? await db.workTicket.findMany({ where: { id: { in: ids } }, select: { id: true, basis: true } }) : []).map(t => [`ticket:${t.id}`, t.basis]))
-  return gone.filter(e => !((tickets.get(e.toNode) as { waits?: { on?: string[] } } | null | undefined)?.waits?.on ?? []).includes(e.fromNode))
+  const gone = live.filter(e => !DERIVED_SOURCES.includes(e.source ?? '') && !named.get(e.fromNode)!.has(e.toNode))
+  return notHeld(db, gone)
 }
 
 export async function retireBlocks(db: Db, edges: { id: string }[]) {
