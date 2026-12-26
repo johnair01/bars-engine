@@ -32,7 +32,7 @@
    "zone": "forest",
    "at": [
     100,
-    0
+    3
    ],
    "who": "the trail",
    "name": "The trail",
@@ -40,6 +40,46 @@
     0,
     -0.6
    ]
+  },
+  "hedge": {
+   "zone": "forest",
+   "at": [
+    103.1,
+    1
+   ],
+   "who": "the bar",
+   "prop": [
+    0,
+    0
+   ]
+  },
+  "resin": {
+   "zone": "forest",
+   "at": [
+    96,
+    -1.9
+   ],
+   "who": "the grove"
+  },
+  "crystal": {
+   "zone": "forest",
+   "at": [
+    104,
+    -1.8
+   ],
+   "who": "the crystals"
+  },
+  "mirror": {
+   "at": [
+    0,
+    3.4
+   ],
+   "who": "the mirror",
+   "prop": [
+    0,
+    -1.4
+   ],
+   "glass": true
   }
  },
  "paths": {

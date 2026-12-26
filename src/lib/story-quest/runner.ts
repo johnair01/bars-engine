@@ -23,14 +23,20 @@
  * - `mend` on a polarity: the seed a player grows to go back to the person they left out.
  * - `people` on a quest: the first walk meets its residents through scenes too, and has no polarity to play from.
  * - the upward way pays when it is taken, because the harvest now comes before the choice.
+ *
+ * New in 0.5 (Wendell, 2026-12-26: "none of the polarities block the main progression of the game"):
+ * - `main` on a quest: the step the wider story needs. `check` refuses a story where taking a side is the only way there, or
+ *   where a player can finish without it. A polarity changes what the way costs and who stands with the player.
+ * - `around` as a turn: the player took neither side and went past. It is kept on the Player like the other turns.
+ * - `gather` and `repair`: the forest's resin and crystals, and the village mirror.
  */
 import { checkDeeds } from './deeds'
 import { checkScenes, compile, type Scene } from './scenes'
 import * as Farm from '../between/farm'
 
-export const VERBS = ['carry', 'drop', 'open', 'kneel', 'ring', 'till', 'plant', 'water', 'weeds', 'ripen', 'pick', 'give', 'spirit', 'rest', 'grove', 'trail', 'bonus']
+export const VERBS = ['carry', 'drop', 'open', 'kneel', 'ring', 'till', 'plant', 'water', 'weeds', 'ripen', 'pick', 'give', 'spirit', 'rest', 'grove', 'trail', 'gather', 'repair', 'bonus']
 export const FARM_ACTS = ['till', 'plant', 'water', 'reclear', 'ripen', 'pick', 'give'] as const
-export const TURNS = ['up', 'down', 'recover'] as const
+export const TURNS = ['up', 'down', 'recover', 'around'] as const
 /** A node may lead back to the step the weeds interrupted. */
 export const BACK = '@back'
 /** Every plot of the homestead (30 by 24, homestead-greybox-006). farm.ts keeps the first 154 for the app's own farm page. */
@@ -64,7 +70,7 @@ export type Polarity = { id: string; name: string; purpose: string; poles: Pole[
 export type Person = { id: string; resident: string; voice: string; wants: string; blocked: string; helps: string; tie: string }
 export type Quest = {
   polarity?: Polarity; people?: Person[]
-  schema: string; id: string; version: string; title: string; start: string; weeds?: string
+  schema: string; id: string; version: string; title: string; start: string; main?: string; weeds?: string
   seed?: Seed; places: string[]; stops: Stop[]; content: Record<string, (string | Entry)[]>; nodes: Node[]
   scenes?: Scene[]
 }
@@ -133,6 +139,20 @@ function carries(q: Quest, id: string): boolean {
   return walk(q.start, false)
 }
 
+/** Where a polarity stands between the player and the step the wider story needs. */
+function checkMain(q: Quest): string[] {
+  if (!q.main) return []
+  if (!nodeOf(q, q.main)) return ['the main step is missing']
+  const reach = (next: (n: Node) => string[]) => { const seen = new Set<string>(), walk = (id: string) => { const n = nodeOf(q, id); if (!n || seen.has(id)) return; seen.add(id); next(n).forEach(walk) }; walk(q.start); return seen }
+  const bad: string[] = [], sided = (c: Choice) => !!c.turn && c.turn !== 'around'
+  // A road that takes no side and hands over no harvest. A choice the player must earn does not count, because it can be shut.
+  const free = reach(n => (n.farm === 'give' ? [] : [...(n.to ? [n.to] : []), ...(n.choices || []).filter(c => !c.when && !c.farm && !sided(c)).map(c => c.to)]))
+  if (!free.has(q.main)) bad.push(`a player who takes no side cannot reach ${q.main}`)
+  const without = reach(n => (n.id === q.main ? [] : edges(q, n)))
+  for (const n of q.nodes) if (n.end && without.has(n.id)) bad.push(`a player can finish at ${n.id} without ${q.main}`)
+  return bad
+}
+
 /** Problems a player would hit. An empty list means every step can be reached and the end is always ahead. */
 export function check(written: Quest, binding?: Binding): string[] {
   const q = compile(written), bad: string[] = [...checkScenes(q), ...checkDeeds(q)], ids = new Set(q.nodes.map(n => n.id))
@@ -161,6 +181,7 @@ export function check(written: Quest, binding?: Binding): string[] {
     for (const c of n.choices || []) if (c.turn && !TURNS.includes(c.turn)) bad.push(n.id + ' turns an unknown way ' + c.turn)
     for (const d of [...(n.do || []), ...(n.choices || []).flatMap(c => c.do || [])]) for (const v of Object.keys(d)) if (!VERBS.includes(v)) bad.push(n.id + ' uses unknown verb ' + v)
   }
+  bad.push(...checkMain(q))
   if (bad.length) return bad
   const seen = new Set<string>(), walk = (id: string) => { if (seen.has(id)) return; seen.add(id); edges(q, node(q, id)).forEach(walk) }
   walk(q.start)
@@ -316,6 +337,8 @@ export function standing(q: Quest, s: State): Effect[] {
   if (v.picked) out.push(basket(s.player).length ? { pick: true } : { give: v.given || true })
   if (v.grove) out.push({ grove: v.grove })
   if (v.trail) out.push({ trail: v.trail })
+  if (v.mirror) out.push({ repair: true })
+  else for (const k of ['resin', 'crystal']) for (let i = 0; i < (nodeOf(q, s.at)?.do?.some(e => e.gather === k) ? s.times : v[k] ? 2 : 0); i++) out.push({ gather: k })
   if (v.wall) out.push(past('stone') ? { rest: true } : { spirit: list(q, 'feelings').find(f => f.id === v.charge)?.color })
   return out
 }

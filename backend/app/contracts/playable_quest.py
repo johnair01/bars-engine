@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 STRICT = ConfigDict(extra="forbid", frozen=True)
 Id = Field(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9@][A-Za-z0-9._-]*$")
 FarmAct = Literal["till", "plant", "water", "reclear", "ripen", "pick", "give"]
-Direction = Literal["up", "down", "recover"]
+Direction = Literal["up", "down", "recover", "around"]
 Id_ = Annotated[str, Id]
 DEEDS = json.loads((Path(__file__).parent / "player-deeds.json").read_text())["deeds"]
 
@@ -53,7 +53,9 @@ class Effect(BaseModel):
     rest: Literal[True] | None = None
     bonus: int | None = Field(default=None, ge=1, le=9)
     grove: Literal["green", "grey", "tree", "bench", "whole"] | None = None
-    trail: Literal["lit", "shut", "dark"] | None = None
+    trail: Literal["lit", "shut", "dark", "belled"] | None = None
+    gather: Literal["resin", "crystal"] | None = None
+    repair: Literal[True] | None = None
 
     @model_validator(mode="after")
     def _one_verb(self) -> "Effect":
@@ -325,6 +327,7 @@ class PlayableQuest(BaseModel):
     wording: str = Field(min_length=1, description="whose words the lines are")
     source: str = ""
     start: str = Id
+    main: Id_ | None = Field(default=None, description="the step the wider story needs. No polarity may stand in its way")
     weeds: str | None = None
     seed: Seed | None = None
     polarity: PolarityMap | None = None
@@ -354,6 +357,8 @@ class PlayableQuest(BaseModel):
             raise ValueError("a polarity needs a scene with the person on each side")
         if {p.id for p in self.people} - {s.person for s in self.scenes}:
             raise ValueError("a person in this story is never met")
+        if self.main and self.main not in nodes:
+            raise ValueError("the main step is missing")
         if self.start not in nodes:
             raise ValueError("no start node")
         if self.polarity is None and any(c.turn for n in self.nodes for c in n.choices):

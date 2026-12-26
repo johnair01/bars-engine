@@ -248,7 +248,7 @@ describe('the grove and the workshop', () => {
     const step = (q: Quest, act: string, rest = {}) => { const n = q.nodes.find(n => n.id === 'farm.water')!, to = n.to!; delete n.toIf; n.to = 'x'; q.nodes.push({ id: 'x', stop: 'choose', act, to, do: [{ kneel: true }], ...rest }) }
     for (const fake of ['Measure between the roots', 'Water the oldest tree', 'Build one small bench']) expect(broken(q => step(q, fake))).toContain(`x says "${fake}", and no player can do that`) // the first Grove had these
     expect(broken(q => step(q, 'Water the seed'))).toContain('nothing in the game does it')
-    expect(broken(q => step(q, 'Gather resin'))).toContain('which a quest cannot run yet')
+    expect(broken(q => step(q, 'Exchange one resin'))).toContain('which a quest cannot run yet')
     expect(broken(q => step(q, 'Look at the grove', { do: [{ grove: 'tree' }] }))).toContain('changes the world and the player did nothing')
     expect(broken(q => { q.scenes![2].showUp[0].ask = 'Mark the trees for cutting' })).toContain('no player can do that')
     expect(broken(q => { delete q.scenes![2].showUp[0].farm })).toContain('opens the upward way with words alone')
@@ -294,8 +294,36 @@ describe('the trail and the gate', () => {
   it('leaves the trail the way the player left it', () => {
     const ends = new Set<string>()
     for (const pick of view(t, (() => { let s = initial(t); for (let i = 0; i < 80 && s.at !== 'choose'; i++) s = act(t, s, view(t, s).choices[0]?.id, on(0)).state; return s })()).choices.filter(c => /^Give/.test(c.label))) {
-      const s = last({ choose: pick.id, 'choose.left': 'leave' }); ends.add(String(standing(t, s).find(e => e.trail)?.trail))
+      const s = last({ choose: pick.id }); ends.add(String(standing(t, s).find(e => e.trail)?.trail))
     }
     expect([...ends].sort()).toEqual(['dark', 'shut'])
+  })
+  const turn = (s: ReturnType<typeof run>) => s.player.turns.map(x => x.dir).join()
+  it('lets a player walk round the bar from the first talk, and the mirror is mended without a side taken', () => {
+    const s = run({ hail: 'round' })
+    expect([s.vars.mirror, s.vars.heard, turn(s), s.player.farm.harvests.length]).toEqual(['mended', 'nobody', 'around', 0])
+    expect(view(t, s).recap.map(r => r[1])).toContain('Nobody. You went round')
+    expect(standing(t, s)).toEqual(expect.arrayContaining([{ trail: 'belled' }, { repair: true }]))
+  })
+  it('makes the player who went round answer for it, and remembers the answer', () => {
+    const sorry = view(t, run({ hail: 'round', 'after.round': 'sorry' })).line, again = view(t, run({ hail: 'round', 'after.round': 'again' })).line
+    expect(sorry).toContain('kettle'); expect(again).toContain('limps')
+  })
+  it('mends the mirror whichever side wins, and a side only changes the work and who stands there', () => {
+    const gathers = (picks: Record<string, string>) => { let s = initial(t), n = 0; for (let i = 0; i < 90 && !view(t, s).end; i++) { if (/^Gather/.test(view(t, s).act || '')) n++; s = act(t, s, picks[s.at] ?? view(t, s).choices[0]?.id, on(0)).state } expect(s.vars.mirror).toBe('mended'); return n }
+    const heard = { 'gate.cleanUp': 'growUp', 'road.cleanUp': 'growUp', gate: 'cleanUp', road: 'cleanUp', 'gate.growUp': 'help', 'road.growUp': 'help', choose: 'cleanUp', 'choose.cleanUp': 'growUp', 'choose.growUp': 'share' }
+    expect([gathers({ hail: 'round' }), gathers({ ...heard, choose: 'gate' }), gathers({ ...heard, choose: 'road' }), gathers(heard)]).toEqual([4, 3, 3, 2])
+  })
+  it('refuses a story where taking a side is the only way on, or where it can end early', () => {
+    const shut = structuredClone(written); for (const n of shut.nodes) n.choices = n.choices?.filter(c => c.turn !== 'around')
+    shut.nodes = shut.nodes.filter(n => !['hedge.round', 'mirror.voice.round', 'after.round'].includes(n.id)); shut.nodes.find(n => n.id === 'mirror.repair')!.toIf = []
+    expect(check(shut)).toContain('a player who takes no side cannot reach mirror.repair')
+    const early = structuredClone(written); early.nodes.find(n => n.id === 'hedge.round')!.to = 'end'
+    expect(check(early)).toContain('a player can finish at end without mirror.repair')
+  })
+  it('puts what was gathered back on the player when a save opens half way', () => {
+    let s = initial(t); for (let i = 0; i < 20 && s.at !== 'crystal.one'; i++) s = act(t, s, s.at === 'hail' ? 'round' : view(t, s).choices[0]?.id, on(0)).state
+    s = act(t, s, undefined, on(0)).state
+    expect(standing(t, s).filter(e => e.gather).map(e => e.gather)).toEqual(['resin', 'resin', 'crystal'])
   })
 })

@@ -1,17 +1,22 @@
 {
  "schema": "playable-quest-0.3",
  "id": "trail-gate",
- "version": "0.1.0",
+ "version": "0.2.0",
  "title": "Lamps on the trail",
- "about": "The second polarity: go out past the ridge, or keep watch at the gate. The same farm loop as the Grove, with the two people the first walk introduced. Every button is a deed in backend/app/contracts/player-deeds.json. Farm numbers live in src/lib/between/farm.ts.",
- "wording": "Every line and the polarity map are agent drafts for Wendell to correct. The rivalry is trail-gate in live/living-commons-story-001. What each person wants comes from live/village-inhabitants-002/residents.json.",
- "start": "hail",
+ "about": "The village mirror is dark and the crystals that mend it are in the forest, past the Gate Keeper's bar. The second polarity, go out or keep watch, decides what the trip costs and who stands with the player. It never closes the way: a player can always walk round the bar, and the Gate Keeper finds the tracks. Every button is a deed in backend/app/contracts/player-deeds.json. Farm numbers live in src/lib/between/farm.ts.",
+ "wording": "Every line and the polarity map are agent drafts for Wendell to correct. That no polarity blocks the way, and that sneaking past costs something later, is his ruling of 2026-12-26. The mirror, the resin, the crystals and the second branch come from live/patreon-village-3d. The rivalry is trail-gate in live/living-commons-story-001. What each person wants comes from live/village-inhabitants-002/residents.json.",
+ "start": "mirror.look",
+ "main": "mirror.repair",
  "weeds": "farm.weeds",
  "places": [
   "gate",
   "road",
   "farm",
-  "trail"
+  "trail",
+  "hedge",
+  "resin",
+  "crystal",
+  "mirror"
  ],
  "content": {},
  "polarity": {
@@ -70,6 +75,11 @@
   }
  },
  "stops": [
+  {
+   "id": "mirror",
+   "name": "The village mirror",
+   "cue": "Go to the mirror"
+  },
   {
    "id": "gate",
    "name": "The Gate Keeper",
@@ -138,6 +148,33 @@
    "place": "road"
   },
   {
+   "id": "hedge",
+   "name": "The end of the bar",
+   "cue": "Go round the bar"
+  },
+  {
+   "id": "resin",
+   "name": "The amber grove",
+   "cue": "Find the resin"
+  },
+  {
+   "id": "crystal",
+   "name": "The crystals",
+   "cue": "Find the crystals"
+  },
+  {
+   "id": "mend-mirror",
+   "name": "The village mirror",
+   "cue": "Carry it all to the mirror",
+   "place": "mirror"
+  },
+  {
+   "id": "after",
+   "name": "The Gate Keeper",
+   "cue": "{who} is looking for you",
+   "place": "gate"
+  },
+  {
    "id": "glad",
    "name": "The trail",
    "cue": "Go and look at the trail",
@@ -150,11 +187,24 @@
  ],
  "nodes": [
   {
+   "id": "mirror.look",
+   "stop": "mirror",
+   "act": "Look at the mirror",
+   "line": "The village mirror has gone dark. It takes two resin and two crystals to mend. The crystals are in the forest, and the Gate Keeper has the bar down.",
+   "choices": [
+    {
+     "id": "go",
+     "label": "Go to the Gate Keeper",
+     "to": "hail"
+    }
+   ]
+  },
+  {
    "id": "hail",
    "stop": "gate",
    "act": "Talk to {who}",
    "answers": "gate",
-   "line": "Hold on. Nobody's in trouble. I ask everyone the same thing, these days. What do you want from that trail?",
+   "line": "Hold on. Nobody's in trouble. I ask everyone the same thing, these days. What do you want from the forest?",
    "choices": [
     {
      "id": "quiet",
@@ -182,6 +232,18 @@
       "lean": "venture",
       "came": "no"
      }
+    },
+    {
+     "id": "round",
+     "label": "Walk on and tell him nothing",
+     "to": "hedge.round",
+     "set": {
+      "came": "mirror",
+      "round": "yes",
+      "heard": "nobody",
+      "learned": "I can do it alone"
+     },
+     "turn": "around"
     }
    ]
   },
@@ -250,6 +312,17 @@
        "lean": "venture"
       }
      }
+    },
+    {
+     "id": "round",
+     "label": "Walk round the bar instead",
+     "to": "hedge.round",
+     "set": {
+      "round": "yes",
+      "heard": "nobody",
+      "learned": "I can do it alone"
+     },
+     "turn": "around"
     }
    ]
   },
@@ -297,6 +370,17 @@
        "lean": "watch"
       }
      }
+    },
+    {
+     "id": "round",
+     "label": "Walk round the bar instead",
+     "to": "hedge.round",
+     "set": {
+      "round": "yes",
+      "heard": "nobody",
+      "learned": "I can do it alone"
+     },
+     "turn": "around"
     }
    ]
   },
@@ -489,12 +573,12 @@
    "set": {
     "trail": "lit"
    },
-   "line": "One lamp goes up at the first bend and one at the second. The Road Walker pockets his pod, says \"back for the bell\", and lifts the bar.",
+   "line": "One lamp goes up at each bend. The Road Walker pockets his pod and lifts the bar. \"Cut low,\" he says. \"There's always a second branch.\"",
    "choices": [
     {
-     "id": "stay",
-     "label": "Stay and watch the lamps",
-     "to": "end",
+     "id": "on",
+     "label": "Go into the forest",
+     "to": "resin.both",
      "do": [
       {
        "trail": "lit"
@@ -506,26 +590,41 @@
   {
    "id": "choose.left",
    "stop": "choose",
-   "line": "The Gate Keeper has oil for a month, and the bar stays down. The Road Walker takes off his pack and sits on it.",
+   "line": "The bar stays down. \"Shut won't mend that mirror, though,\" says the Gate Keeper. \"Somebody has to go. Duck under. I'll keep the lamps lit.\"",
    "lineIf": [
     {
      "when": {
       "left": "gate"
      },
-     "line": "The Road Walker lifts the bar with his pockets full. The Gate Keeper holds two empty lamps. The trail is dark."
+     "line": "The Road Walker lifts the bar. \"Cut low. There's always a second branch.\" The Gate Keeper holds two empty lamps. The trail is dark."
     }
    ],
    "choices": [
+    {
+     "id": "on",
+     "label": "Go into the forest",
+     "to": "resin.both",
+     "when": {
+      "vars": {
+       "left": "gate"
+      }
+     }
+    },
+    {
+     "id": "duck",
+     "label": "Go under the bar",
+     "to": "resin.one",
+     "when": {
+      "vars": {
+       "left": "road"
+      }
+     }
+    },
     {
      "id": "mend",
      "label": "Ask for a spare seed",
      "to": "mend.seed",
      "turn": "recover"
-    },
-    {
-     "id": "leave",
-     "label": "Leave it like this",
-     "to": "end.left"
     }
    ]
   },
@@ -716,7 +815,8 @@
    "farm": "give",
    "move": "showUp",
    "set": {
-    "trail": "lit"
+    "trail": "lit",
+    "heard": "late"
    },
    "do": [
     {
@@ -732,12 +832,12 @@
    "id": "gate.thanks",
    "stop": "gate-give",
    "answers": "gate",
-   "line": "Three? I only need two. The third's his. Tell him the bar's up and I'm not asking. I'm just saying what time supper is.",
+   "line": "Three? I only need two. The third's his. The bar's up. Go and fetch your crystals, and I'll have the lamps lit when you turn round.",
    "choices": [
     {
-     "id": "go",
-     "label": "Go to the trail",
-     "to": "end"
+     "id": "on",
+     "label": "Go into the forest",
+     "to": "resin.both"
     }
    ]
   },
@@ -748,7 +848,8 @@
    "farm": "give",
    "move": "showUp",
    "set": {
-    "trail": "lit"
+    "trail": "lit",
+    "heard": "late"
    },
    "do": [
     {
@@ -764,12 +865,212 @@
    "id": "road.thanks",
    "stop": "road-give",
    "answers": "road",
-   "line": "That's supper, and one for the man who can't bake. Tell the Gate Keeper I'll be back for the bell. In those words.",
+   "line": "That's supper. Tell the Gate Keeper I'll be back for the bell, in those words. Now, the grove. Cut low. There's always a second branch.",
+   "choices": [
+    {
+     "id": "on",
+     "label": "Go into the forest",
+     "to": "resin.both"
+    }
+   ]
+  },
+  {
+   "id": "hedge.round",
+   "stop": "hedge",
+   "act": "Walk round the bar",
+   "set": {
+    "round": "yes"
+   },
+   "to": "resin.one"
+  },
+  {
+   "id": "resin.one",
+   "stop": "resin",
+   "act": "Gather resin",
+   "do": [
+    {
+     "gather": "resin"
+    }
+   ],
+   "repeat": 2,
+   "set": {
+    "resin": "two"
+   },
+   "to": "crystal.one",
+   "toIf": [
+    {
+     "when": {
+      "trail": "shut"
+     },
+     "to": "crystal.both"
+    }
+   ]
+  },
+  {
+   "id": "resin.both",
+   "stop": "resin",
+   "act": "Gather resin from both branches",
+   "do": [
+    {
+     "gather": "resin"
+    },
+    {
+     "gather": "resin"
+    }
+   ],
+   "set": {
+    "resin": "two"
+   },
+   "to": "crystal.one",
+   "toIf": [
+    {
+     "when": {
+      "trail": "lit"
+     },
+     "to": "crystal.both"
+    }
+   ]
+  },
+  {
+   "id": "crystal.one",
+   "stop": "crystal",
+   "act": "Gather crystals in the dark",
+   "do": [
+    {
+     "gather": "crystal"
+    }
+   ],
+   "repeat": 2,
+   "set": {
+    "crystal": "two"
+   },
+   "to": "mirror.repair"
+  },
+  {
+   "id": "crystal.both",
+   "stop": "crystal",
+   "act": "Gather crystals by lamplight",
+   "do": [
+    {
+     "gather": "crystal"
+    },
+    {
+     "gather": "crystal"
+    }
+   ],
+   "set": {
+    "crystal": "two"
+   },
+   "to": "mirror.repair"
+  },
+  {
+   "id": "mirror.repair",
+   "stop": "mend-mirror",
+   "act": "Repair the mirror",
+   "do": [
+    {
+     "repair": true
+    }
+   ],
+   "set": {
+    "mirror": "mended"
+   },
+   "to": "mirror.voice",
+   "toIf": [
+    {
+     "when": {
+      "round": "yes"
+     },
+     "to": "mirror.voice.round"
+    }
+   ]
+  },
+  {
+   "id": "mirror.voice",
+   "stop": "mend-mirror",
+   "line": "The glass clears. A voice breaks through, a long way off: \"...five... paths... remember...\" Then only your own face.",
+   "choices": [
+    {
+     "id": "go",
+     "label": "Go to the Gate Keeper",
+     "to": "after"
+    }
+   ]
+  },
+  {
+   "id": "mirror.voice.round",
+   "stop": "mend-mirror",
+   "line": "The glass clears. A voice breaks through, a long way off: \"...five... paths... remember...\" Then only your own face.",
+   "choices": [
+    {
+     "id": "go",
+     "label": "Go to the Gate Keeper",
+     "to": "after.round"
+    }
+   ]
+  },
+  {
+   "id": "after",
+   "stop": "after",
+   "act": "Talk to {who}",
+   "answers": "gate",
+   "line": "Back by dusk, and the mirror lit. That's a full count. I'll sleep tonight. Now for the Road Walker. He said he'd be back for the bell.",
+   "lineIf": [
+    {
+     "when": {
+      "trail": "dark"
+     },
+     "line": "You're back. I heard the mirror from here. I'd have lit you home, if I'd had anything to light. The Road Walker's still out."
+    },
+    {
+     "when": {
+      "trail": "shut"
+     },
+     "line": "You're back. That's the count. It took sending somebody out to mend it, didn't it? Don't tell the Road Walker I said so."
+    }
+   ],
    "choices": [
     {
      "id": "go",
      "label": "Go to the trail",
      "to": "end"
+    }
+   ]
+  },
+  {
+   "id": "after.round",
+   "stop": "after",
+   "act": "Talk to {who}",
+   "answers": "gate",
+   "line": "There you are. I found your tracks round the end of the bar. I was out till dawn calling you, with no lamp. That's how I did my ankle.",
+   "choices": [
+    {
+     "id": "sorry",
+     "label": "I should have told you",
+     "to": "end",
+     "set": {
+      "said": "sorry",
+      "trail": "belled"
+     },
+     "do": [
+      {
+       "trail": "belled"
+      }
+     ]
+    },
+    {
+     "id": "again",
+     "label": "I'd do it again",
+     "to": "end",
+     "set": {
+      "said": "again",
+      "trail": "belled"
+     },
+     "do": [
+      {
+       "trail": "belled"
+      }
+     ]
     }
    ]
   },
@@ -782,14 +1083,31 @@
    "lineIf": [
     {
      "when": {
-      "way": "down",
-      "came": "no"
+      "said": "sorry"
      },
-     "line": "Two lamps burn on the trail. On the last stroke of the bell the Road Walker comes round the second bend. It took you a second harvest. There's still a dash by your name on the slate."
+     "line": "The mirror is lit. A small bell hangs at the end of the bar, the kind you put on a goat. \"So I'll know to put the kettle on,\" says the Gate Keeper."
     },
     {
      "when": {
-      "way": "down"
+      "said": "again"
+     },
+     "line": "The mirror is lit. A small bell hangs at the end of the bar, the kind you put on a goat. The Gate Keeper limps past it and doesn't say good evening."
+    },
+    {
+     "when": {
+      "trail": "dark"
+     },
+     "line": "The mirror is lit and the trail is dark. The Gate Keeper stands at the open bar, looking at a slate with one name still out."
+    },
+    {
+     "when": {
+      "trail": "shut"
+     },
+     "line": "The mirror is lit. The bar is down, and the lamps burn over an empty trail. The Road Walker sits on his pack with his back to you."
+    },
+    {
+     "when": {
+      "heard": "late"
      },
      "line": "Two lamps burn on the trail. On the last stroke of the bell the Road Walker comes round the second bend. It took you a second harvest. The Gate Keeper has held the gate, and says nothing about it."
     },
@@ -797,7 +1115,7 @@
      "when": {
       "came": "no"
      },
-     "line": "Two lamps burn on the trail. On the last stroke of the bell the Road Walker comes round the second bend. The Gate Keeper has held the gate for him. There's still a dash by your name on the slate."
+     "line": "Two lamps burn on the trail. On the last stroke of the bell the Road Walker comes round the second bend. There's still a dash by your name on the slate."
     }
    ],
    "recap": [
@@ -808,69 +1126,21 @@
       "came": {
        "back": "To know we'll all get back",
        "out": "To see what's out there",
-       "no": "You didn't say"
+       "no": "You didn't say",
+       "mirror": "To mend the mirror"
       }
      }
     ],
     [
-     "Your seed",
-     "{seed}",
+     "Who stood with you",
+     "{heard}",
      {
-      "seed": {
-       "watch": "The Gate Keeper's",
-       "venture": "The Road Walker's",
-       "mend": "Two of them. You went back"
-      }
-     }
-    ],
-    [
-     "What stayed with you",
-     "{learned}"
-    ],
-    [
-     "You earned",
-     "{way}",
-     {
-      "way": {
-       "up": "Two vibeulons",
-       "down": "One vibeulon for each harvest"
-      }
-     }
-    ]
-   ]
-  },
-  {
-   "id": "end.left",
-   "stop": "choose",
-   "end": true,
-   "line": "The bar is down, and the lamps burn over an empty trail. Nobody was late tonight. Nobody went.",
-   "lineIf": [
-    {
-     "when": {
-      "left": "gate"
-     },
-     "line": "The bell stops. The gate is shut and the trail is dark. The Gate Keeper stands there, looking at a slate with one name still out."
-    }
-   ],
-   "recap": [
-    [
-     "You wanted",
-     "{came}",
-     {
-      "came": {
-       "back": "To know we'll all get back",
-       "out": "To see what's out there",
-       "no": "You didn't say"
-      }
-     }
-    ],
-    [
-     "You left out",
-     "{left}",
-     {
-      "left": {
+      "heard": {
+       "both": "Both of them",
+       "late": "Both, the second time",
        "gate": "The Gate Keeper",
-       "road": "The Road Walker"
+       "road": "The Road Walker",
+       "nobody": "Nobody. You went round"
       }
      }
     ],
@@ -880,7 +1150,16 @@
     ],
     [
      "You earned",
-     "One vibeulon"
+     "{heard}",
+     {
+      "heard": {
+       "both": "Two vibeulons",
+       "late": "One vibeulon for each harvest",
+       "gate": "One vibeulon",
+       "road": "One vibeulon",
+       "nobody": "No vibeulons. You picked no harvest"
+      }
+     }
     ]
    ]
   }
@@ -939,12 +1218,12 @@
     "to": "You know he'd say when he'll be back, if he were asked kindly"
    },
    "wakeUp": {
-    "line": "Watch your shins on that bar. Down since autumn. There's a whole ridge out there with nothing on it but weather.",
+    "line": "Watch your shins on that bar. Down since autumn. There's a whole forest out there, and nothing on it but weather.",
     "plays": "watch.downsides.0"
    },
    "openUp": {
-    "ask": "What's past the ridge?",
-    "line": "Four empty beds, a fine view, and a man who can't bake. You come back from there standing up straighter.",
+    "ask": "What's out there?",
+    "line": "The amber grove. Cut low and there's always a second branch. I'd show you. You come back from there standing up straighter.",
     "plays": "venture.upsides.0"
    },
    "cleanUp": {
@@ -1020,7 +1299,10 @@
       {
        "trail": "lit"
       }
-     ]
+     ],
+     "set": {
+      "heard": "both"
+     }
     },
     {
      "id": "gate",
@@ -1032,7 +1314,8 @@
      "farm": "give",
      "set": {
       "left": "road",
-      "trail": "shut"
+      "trail": "shut",
+      "heard": "gate"
      },
      "do": [
       {
@@ -1053,7 +1336,8 @@
      "farm": "give",
      "set": {
       "left": "gate",
-      "trail": "dark"
+      "trail": "dark",
+      "heard": "road"
      },
      "do": [
       {

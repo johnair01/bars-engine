@@ -124,3 +124,9 @@ def test_a_person_nobody_meets_is_refused(change):
     change(q)
     with pytest.raises(ValidationError):
         PlayableQuest.model_validate(q)
+
+
+def test_the_trail_names_the_step_no_polarity_may_block():
+    assert PlayableQuest.model_validate(TRAIL).main == "mirror.repair"
+    with pytest.raises(ValidationError, match="main step is missing"):
+        PlayableQuest.model_validate({**TRAIL, "main": "nowhere"})

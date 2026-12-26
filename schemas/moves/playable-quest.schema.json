@@ -106,7 +106,8 @@
               "enum": [
                 "up",
                 "down",
-                "recover"
+                "recover",
+                "around"
               ],
               "type": "string"
             },
@@ -205,6 +206,22 @@
           "default": null,
           "title": "Drop"
         },
+        "gather": {
+          "anyOf": [
+            {
+              "enum": [
+                "resin",
+                "crystal"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gather"
+        },
         "give": {
           "anyOf": [
             {
@@ -288,6 +305,19 @@
           "default": null,
           "title": "Plant"
         },
+        "repair": {
+          "anyOf": [
+            {
+              "const": true,
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Repair"
+        },
         "rest": {
           "anyOf": [
             {
@@ -358,7 +388,8 @@
               "enum": [
                 "lit",
                 "shut",
-                "dark"
+                "dark",
+                "belled"
               ],
               "type": "string"
             },
@@ -814,7 +845,8 @@
               "enum": [
                 "up",
                 "down",
-                "recover"
+                "recover",
+                "around"
               ],
               "type": "string"
             },
@@ -1408,6 +1440,22 @@
       "pattern": "^[A-Za-z0-9@][A-Za-z0-9._-]*$",
       "title": "Id",
       "type": "string"
+    },
+    "main": {
+      "anyOf": [
+        {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9@][A-Za-z0-9._-]*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "the step the wider story needs. No polarity may stand in its way",
+      "title": "Main"
     },
     "nodes": {
       "items": {
