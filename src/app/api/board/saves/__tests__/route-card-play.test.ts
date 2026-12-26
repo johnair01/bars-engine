@@ -3,12 +3,12 @@ import { NextRequest } from 'next/server'
 
 vi.mock('server-only', () => ({}))
 const store = vi.hoisted(() => ({ latestDoc: vi.fn() }))
-const dbMock = vi.hoisted(() => ({ create: vi.fn(), campaigns: vi.fn() }))
+const dbMock = vi.hoisted(() => ({ create: vi.fn() }))
 const work = vi.hoisted(() => ({ ticketFromSave: vi.fn() }))
 vi.mock('@/lib/board/owner', () => ({ isBoardOwner: async () => true, boardOwnerId: () => 'owner-id' }))
 vi.mock('@/lib/board/store', () => store)
 vi.mock('@/lib/board/mcp-reads', () => ({ listOpen: vi.fn(), readAnswers: async () => [] }))
-vi.mock('@/lib/db', () => ({ db: { boardSave: { create: dbMock.create }, campaign: { findMany: dbMock.campaigns } } }))
+vi.mock('@/lib/db', () => ({ db: { boardSave: { create: dbMock.create } } }))
 vi.mock('@/lib/work/from-save', () => ({ ticketFromSave: work.ticketFromSave }))
 vi.mock('@/lib/work/wake', () => ({ wakePickupAfter: vi.fn() }))
 vi.mock('@/lib/board/ready-drafts', () => ({ readyDraftsAfterSave: vi.fn() }))
@@ -24,9 +24,8 @@ describe('POST /api/board/saves with a press from the phone page', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     dbMock.create.mockResolvedValue({ receivedAt: new Date() })
-    dbMock.campaigns.mockResolvedValue([{ name: 'Living Binding' }])
     store.latestDoc.mockImplementation(async (_b: string, c: string) => c === 'rows'
-      ? { kind: 'questions', look: true, q: 'Which way?', still: 'https://x/y.jpg', options: [{ v: 'A', label: 'A. This way' }] } : null)
+      ? { kind: 'questions', look: true, q: 'Which way?', campaign: 'Living Binding', still: 'https://x/y.jpg', options: [{ v: 'A', label: 'A. This way' }] } : null)
   })
 
   it('saves typed choices as the server writes them, not as the page describes them', async () => {

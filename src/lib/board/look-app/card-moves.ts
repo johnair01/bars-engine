@@ -50,6 +50,7 @@ export const CARD_MOVES: readonly CardMove[] = [
   { id: 'build-tool', move: 'growUp', label: 'Build the tool for this', object: 'a capability or pipeline', field: 'builds', notes: 38 },
   { id: 'make-rule', move: 'growUp', label: 'Make it a rule', object: 'so the same miss stops coming back', field: 'builds', notes: 16 },
   { id: 'walk-me', move: 'growUp', label: 'Walk me through it', object: 'steps I can copy and paste', field: 'builds', notes: 6 },
+  { id: 'seed-campaign', move: 'growUp', label: 'Seed a campaign', object: 'a new campaign for this work', field: 'builds', notes: 1 },
   { id: 'yes', move: 'showUp', label: 'Yes, ship it', object: 'as shown', field: 'shows', notes: 52 },
   { id: 'yes-change', move: 'showUp', label: 'Yes, with this change', object: 'as shown, plus one change', field: 'shows', notes: 47 },
   { id: 'done', move: 'showUp', label: 'Done, here is what happened', object: 'a fact or an act only you have', field: 'shows', notes: 44 },
