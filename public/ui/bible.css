@@ -30,3 +30,31 @@
 .ub-button:disabled { color: var(--ui-lacquer-muted); border-color: var(--ui-control-line); box-shadow: none; cursor: default; transform: none; }
 @media (hover: hover) { .ub-button:not(:disabled):hover { box-shadow: 0 0 8px var(--ui-brass-hi); } }
 @media (prefers-reduced-motion: reduce) { .ub-button { transition: none; } .ub-button:active { transform: none; } }
+
+/* The page itself: the lacquer ground the panels and cards sit on. @ui-bible ui-aesthetic-sheet003-material-b */
+.ub-page { margin: 0; background: var(--ui-lacquer); color: var(--ui-lacquer-ink); font: 400 16px/1.45 var(--ui-body); }
+.ub-page *, .ub-page *::before { box-sizing: border-box; }
+
+/* Where a person types or picks: a light field with a brass edge.
+   @ui-bible ui-aesthetic-sheet003-typography-composition-c  @ui-bible global-user-ui-bible-v0-1 */
+.ub-field { display: block; width: 100%; min-height: max(48px, var(--ui-touch)); margin: var(--ui-s1) 0; padding: var(--ui-s2) var(--ui-s3); border: 1px solid var(--ui-brass); border-radius: var(--ui-r-card); background: var(--ui-field); color: var(--ui-field-ink); font: 400 16px/1.35 var(--ui-body); }
+textarea.ub-field { min-height: 80px; resize: vertical; }
+.ub-field:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+/* A choice that stays on once picked. It is a plain button until then, so looking and choosing stay apart.
+   @ui-bible global-user-ui-bible-living-hand-inheritance-01-hand-semantics-bar-001  @ui-bible ui-aesthetic-sheet003-controls-b */
+.ub-chips { display: flex; flex-wrap: wrap; gap: var(--ui-s2); margin: var(--ui-s2) 0; }
+.ub-chip[aria-pressed="true"] { border-color: var(--ui-brass-hi); color: var(--ui-brass-hi); box-shadow: inset 0 0 0 1px var(--ui-brass); }
+.ub-chip[aria-pressed="true"]::before { content: "✓ "; }
+
+/* A tick box with its words, the whole line a target. @ui-bible global-user-ui-bible-v0-1 */
+.ub-check { display: flex; align-items: center; gap: var(--ui-s2); min-height: var(--ui-touch); cursor: pointer; }
+.ub-check input { width: 22px; height: 22px; accent-color: var(--ui-brass); }
+
+/* A small label, and a block of text to copy. @ui-bible ui-aesthetic-sheet003-coherence-b */
+.ub-tag { display: inline-block; margin: 0 var(--ui-s1) var(--ui-s1) 0; padding: 0 var(--ui-s2); border: 1px solid var(--ui-brass-lo); border-radius: 6px; font-size: var(--ui-read-min); }
+.ub-code { white-space: pre-wrap; overflow-wrap: anywhere; padding: var(--ui-s3); border: 1px solid var(--ui-brass-lo); border-radius: var(--ui-r-card); background: rgb(0 0 0 / .3); font: 400 13px/1.45 ui-monospace, monospace; }
+
+/* On the light field, quiet words and links keep their contrast. @ui-bible global-user-ui-bible-v0-1 */
+.ub-card .ub-quiet, .ub-card a { color: #5a4636; }
+.ub-card .ub-tag { border-color: var(--ui-brass); }

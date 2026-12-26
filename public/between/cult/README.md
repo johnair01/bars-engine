@@ -1,5 +1,7 @@
 # Cultivation characters, as the game loads them
 
+**Deprecated 2026-12-25.** Do not use for new work: see [`docs/DEPRECATED_CULTIVATION_FIGURE.md`](../../../docs/DEPRECATED_CULTIVATION_FIGURE.md).
+
 A copy of the cultivation characters' review preview (Six-faces-council, the shells preview at
 `/mnt/project-files/3d-build/cultivation-shells-4-preview/`, accessories round 4, 2026-11-05), so a place in the game
 can build her or him in the page exactly as the preview does. First used by the coaching walk

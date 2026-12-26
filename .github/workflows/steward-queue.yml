@@ -39,6 +39,12 @@ jobs:
   ship-queue:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    # id-token lets GitHub sign this run so the board knows it (src/lib/work/github-oidc.ts); no secret is copied here.
+    permissions:
+      contents: read
+      pull-requests: write
+      statuses: read
+      id-token: write
     steps:
       - uses: actions/checkout@v5
         with:
@@ -46,4 +52,3 @@ jobs:
       - run: python3 scripts/ship-queue.py --apply
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          COUNCIL_MENU_TOKEN: ${{ secrets.COUNCIL_MENU_TOKEN }}

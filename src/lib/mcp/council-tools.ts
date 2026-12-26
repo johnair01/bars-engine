@@ -849,10 +849,9 @@ export const TOOLS = [
     name: 'bar_charge_dry_run',
     title: 'Propose charges for a strand of BARs',
     description: 'Dry run, writes nothing. For a strand of research records (the root and every record that inherits it), '
-      + 'answer what a reading agent would write into each record\'s provenance: a simulated Emotional Alchemy vector in '
-      + '`provenance.charge` (a record counts as a BAR once it holds one), one unvested vibeulon, and the `inherits` links '
-      + 'the graph would hold (only to ids that exist as records). A simulated charge gives no vibeulon value until a human '
-      + 'reports satisfaction with the work. Wendell or a steward approves the list before anything is written.',
+      + 'answer what a reading agent would write into each record: a simulated Emotional Alchemy vector in `provenance.charge`, '
+      + 'one unvested vibeulon, and the `inherits` links. It gives no vibeulon value until a human reports satisfaction. '
+      + 'Wendell or a steward approves the list before anything is written.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -867,10 +866,8 @@ export const TOOLS = [
   {
     name: 'read_ticket',
     title: 'Read one ticket whole',
-    description: 'Answer one ticket as the lanes hold it: title, state, lane, its brief, its result, its basis (the rows it '
-      + 'answers, steered, hold, bounce, concept, quest, needs, look, draft and his ruling where a chat ticket keeps one), '
-      + 'its contract and what that lacks, and the links it makes in the graph. Use it before working, steering or '
-      + 'closing a ticket whose title alone does not say what it asks.',
+    description: 'Answer one ticket whole: title, state, lane, brief, result, basis (with his ruling where a chat ticket keeps one), '
+      + 'contract and what it lacks, and its graph links. Use it before working, steering or closing a ticket.',
     inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'The ticket id from list_tickets.' } }, required: ['id'] },
     annotations: { readOnlyHint: true },
   },
@@ -1068,6 +1065,7 @@ export const TOOLS = [
           },
         },
         by: { type: 'string', description: 'Who published it, e.g. `box:deepseek` or a thread name. Kept with the version.' },
+        ticket: { type: 'string', description: 'The open ticket it serves. Required, except under <game>/candidate/.' },
         inheritance: { type: 'object', description: 'A governed game (orientation or GM encounter) publishes canonical files only with this submission (`<game>/candidate/` needs none; inheritance_check shows gaps): {receiver: your lane, manifestDigest: the pin, sources: [{ref, digest: sha256 of the body you read}], bindings: [{requirement, target: live/<game>/<file> or uaf:<id>@<sha>, sha}], runtime: [{requirement, kind: browser-preflight | motion-frames, pictures: [put_picture sha256]}], artDirection: record id, contracts: [{requirement, contract: the design contract JSON, receipt: the box-signed conformance.json text}] for a character, environment or ui-surface, files: [<game>/<file> published]}.' },
       },
       required: ['files'],

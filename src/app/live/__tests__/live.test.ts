@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 
 vi.mock('server-only', () => ({}))
-vi.mock('@/lib/db', () => ({ db: {} }))
+const tickets: Record<string, string> = { t1: 'claimed', t2: 'ready', t3: 'done' }
+vi.mock('@/lib/db', () => ({ db: { workTicket: { findUnique: async ({ where }: { where: { id: string } }) =>
+  tickets[where.id] ? { id: where.id, state: tickets[where.id] } : null } } }))
+const edges = vi.hoisted(() => [] as { from: string; to: string; kind: string }[])
+vi.mock('@/lib/board/edges-db', async (original) => ({ ...(await original<object>()),
+  writeEdges: async (_: unknown, e: typeof edges) => { edges.push(...e) } }))
 
 import { setBackend, type ContentBackend } from '@/lib/board/content-store'
 import { POST } from '@/app/api/mcp/route'
@@ -44,7 +49,7 @@ describe('live game files', () => {
   })
 
   it('publishes a file through the MCP and serves it sandboxed at /live', async () => {
-    const put = await call('put_live_files', { files: [{ path: 'lantern-walk/index.html', text: '<h1>walk</h1>' }], by: 'test' })
+    const put = await call('put_live_files', { ticket: 't1', files: [{ path: 'lantern-walk/index.html', text: '<h1>walk</h1>' }], by: 'test' })
     expect(put.isError).toBe(false)
     expect(put.body.published[0]).toMatchObject({ path: 'lantern-walk/index.html', previous: null, same: false })
     const res = await get('lantern-walk/index.html')
@@ -66,8 +71,8 @@ describe('live game files', () => {
   })
 
   it('keeps earlier versions, so a bad publish reverts in one call', async () => {
-    const first = await call('put_live_files', { files: [{ path: 'g/a.js', text: 'one' }] })
-    const second = await call('put_live_files', { files: [{ path: 'g/a.js', text: 'two' }] })
+    const first = await call('put_live_files', { ticket: 't1', files: [{ path: 'g/a.js', text: 'one' }] })
+    const second = await call('put_live_files', { ticket: 't1', files: [{ path: 'g/a.js', text: 'two' }] })
     expect(second.body.published[0].previous).toBe(first.body.published[0].sha)
     const list = await call('list_live_files', { game: 'g' })
     expect(list.body.history['g/a.js'][0].sha).toBe(first.body.published[0].sha)
@@ -78,7 +83,7 @@ describe('live game files', () => {
 
   it('stores binary files from base64 and answers them as base64', async () => {
     const png = Buffer.from('89504e470d0a1a0a', 'hex').toString('base64')
-    await call('put_live_files', { files: [{ path: 'g/art/tile.png', base64: png }] })
+    await call('put_live_files', { ticket: 't1', files: [{ path: 'g/art/tile.png', base64: png }] })
     const read = await call('read_live_file', { path: 'g/art/tile.png' })
     expect(read.body.base64).toBe(png)
     expect((await get('g/art/tile.png')).headers.get('content-type')).toBe('image/png')
@@ -90,17 +95,56 @@ describe('live game files', () => {
     expect(livePathError('g/run.exe')).toBeTruthy()
     expect(livePathError('Game/a.js')).toBeTruthy()
     expect(livePathError('g/sub/a.js')).toBeNull()
-    const put = await call('put_live_files', { files: [{ path: 'g/run.exe', text: 'x' }] })
+    const put = await call('put_live_files', { ticket: 't1', files: [{ path: 'g/run.exe', text: 'x' }] })
     expect(put.isError).toBe(true)
     expect(put.body.refused[0]).toMatch(/extension/)
   })
 
   it('stops serving a removed file and brings it back by revert', async () => {
-    const put = await call('put_live_files', { files: [{ path: 'g/a.js', text: 'one' }] })
+    const put = await call('put_live_files', { ticket: 't1', files: [{ path: 'g/a.js', text: 'one' }] })
     await call('remove_live_file', { path: 'g/a.js' })
     expect((await get('g/a.js')).status).toBe(404)
     await call('revert_live_file', { path: 'g/a.js', sha: put.body.published[0].sha })
     expect((await get('g/a.js')).status).toBe(200)
+  })
+})
+
+describe('publishing to a live page requires a ticket', () => {
+  beforeEach(() => {
+    process.env.COUNCIL_MENU_TOKEN = KEY
+    files = new Map()
+    edges.length = 0
+    setBackend(memory())
+  })
+  const page = [{ path: 'g/a.js', text: 'one' }]
+
+  it('refuses a live path with no ticket, an unknown one or a closed one, and publishes nothing', async () => {
+    for (const [args, why] of [[{}, /needs an open ticket/], [{ ticket: 'nope' }, /no ticket nope/], [{ ticket: 't3' }, /is done/]] as const) {
+      const put = await call('put_live_files', { files: page, ...args })
+      expect(put.isError).toBe(true)
+      expect(put.body.error).toMatch(why)
+      expect(put.body.error).toMatch(/work_begin/)
+    }
+    expect((await get('g/a.js')).status).toBe(404)
+  })
+
+  it('publishes with an open ticket, keeps it on the version and links the game to it', async () => {
+    const put = await call('put_live_files', { files: page, ticket: 'ticket:t2' })
+    expect(put.isError).toBe(false)
+    expect((await call('list_live_files', { game: 'g' })).body.files['g/a.js'].ticket).toBe('t2')
+    expect(edges).toContainEqual({ from: 'live:g', to: 'ticket:t2', kind: 'built_by' })
+  })
+
+  it('leaves the candidate folder free, and a mixed publish is not a candidate publish', async () => {
+    const trial = { path: 'g/candidate/a.js', text: 'try' }
+    expect((await call('put_live_files', { files: [trial] })).isError).toBe(false)
+    expect((await call('put_live_files', { files: [trial, ...page] })).isError).toBe(true)
+  })
+
+  it('locks the other way of writing a page, instantiate_environment', async () => {
+    const put = await call('instantiate_environment', { environment: 'some-place', composition: {} })
+    expect(put.isError).toBe(true)
+    expect(put.body.error).toMatch(/instantiate_environment refused/)
   })
 })
 
@@ -128,7 +172,7 @@ describe('game kits', () => {
     await call('put_kit_files', { files: [{ path: 'g/index.html', text: '<h1>source</h1>' }] })
     expect((await get('g/index.html')).status).toBe(404)
     expect((await call('list_live_files', { game: 'g' })).body.files).toEqual({})
-    await call('put_live_files', { files: [{ path: 'g/index.html', text: '<h1>live</h1>' }] })
+    await call('put_live_files', { ticket: 't1', files: [{ path: 'g/index.html', text: '<h1>live</h1>' }] })
     expect((await call('read_kit_file', { path: 'g/index.html' })).body.text).toBe('<h1>source</h1>')
   })
 
