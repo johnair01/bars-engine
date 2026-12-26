@@ -17,21 +17,27 @@ What it does on each event:
                        of the chat before it thinks. With no claim it gives the exact work_begin call.
     PreToolUse         an acting call with no live claim is refused, and the refusal carries the way back. Reading,
                        searching, board calls and the scratchpad are always open.
-    Stop               shows the owner the engine's own answer beside the chat's words, whatever the chat said. If the
-                       chat acted this turn and logged no move, it is sent back with the next move, at most twice.
+    Stop               shows the owner the engine's own answer beside the chat's words, whatever the chat said. A chat
+                       that still holds a ticket with a move to do, or that put one down beside a ready ticket of its
+                       own work, is sent back to it (record tools-equipped-by-default-ruling-001: a tool is set down
+                       only for no energy, a next move that is not yours, or no plots left).
 
 The board's record decides; nothing here reads prose. A chat is known by its session id, so the name it claims under is
 the name this file prints, and a scripted board call counts the same as a tool call.
 
-Design choices (mine, open to change): two send-backs, then the turn ends and the owner is told; when the board cannot
-be reached, publishing and pushing ask the owner and repo edits go ahead with a warning; the owner's words "no ticket"
+Every refusal and send-back is counted, and each working turn ends by saving this chat's count for the day as one record,
+`gate-day-<date>-<chat>` (ticket cmy4oi8p30u439o99i59qibug); `loop_velocity` adds them up by day. A working turn is one
+that acted, held a ticket or was stopped by this gate. A count that could not be saved is sent with the next one.
+
+Design choices (mine, open to change): two send-backs with no move logged between them, or eight in one prompt, then the
+turn ends and the owner is told; when the board cannot be reached, publishing and pushing ask the owner and repo edits go ahead with a warning; the owner's words "no ticket"
 open the gate for that one prompt.
 
 A hook that dies is silent by default (exit 1 lets the call through), and that is the failure other people report most.
 So any error here is printed for the owner, and Stop always prints one "Board:" line: no line means no gate.
 
 Known holes: a Bash command that writes a file or publishes through a script this list does not name. The closing lock
-for publishing is on the server (ticket cmy3r4ept0t249o99mx33q8jn), where no chat can route around it.
+for publishing is on the server (src/lib/live/ticket-lock.ts), where no chat can route around it.
 """
 import json
 import os
@@ -44,9 +50,13 @@ from pathlib import Path
 
 URL = os.environ.get("WORK_GATE_URL", "https://bars-engine.vercel.app/api/mcp")
 MAX_SENDS = 2
+MAX_TURN_SENDS = 8
 OUTWARD = re.compile(r"(put_live_files|remove_live_file|publish_files|publish_version|edit_version|put_kit_files)$")
 EDITS = {"Edit", "Write", "NotebookEdit"}
-BASH_OUT = re.compile(r"\bgit\b[^\n;&|]*\b(push|commit)\b|put_live_files|put_kit_files|/pulls\b[^\n]*(-X|-f|--method)")
+# A command that does it, never one that only mentions it: `git push`, a scripted board call by name, a pull request write.
+BASH_OUT = re.compile(r"\bgit(\s+-[Cc]\s+\S+|\s+--?[\w-]+(=\S+)?)*\s+(push|commit)\b"
+                      r"|(\bcall\(\s*|\bname\\?[\"']\s*:\s*)\\?[\"'](put_live_files|put_kit_files)\b"
+                      r"|/pulls\b[^\n]*(-X|-f|--method)")
 MATCHER = "Bash|Edit|Write|NotebookEdit|mcp__.*(put_live_files|remove_live_file|publish_files|publish_version|edit_version|put_kit_files)"
 NAMES = {"wakeUp": "Wake Up", "openUp": "Open Up", "cleanUp": "Clean Up", "growUp": "Grow Up", "showUp": "Show Up"}
 
@@ -76,12 +86,26 @@ def chat_name(session):
 
 
 def look(session):
-    """(reached, claim, engine): this chat's live claim and the engine's next move on it."""
+    """(reached, claim, engine): this chat's live claim and the engine's next move on it. With no claim, `engine` is what
+    the board says to pick up instead: {"equip": {last, next}}, or None when this chat worked nothing lately."""
     loops = board("loop_status", {"by": chat_name(session)})
     if not loops or "loops" not in loops:
         return False, None, None
     claim = next((x for x in loops["loops"] if x.get("claimStatus") == "active"), None)
-    return True, claim, board("next_move", {"ticket": claim["ticketId"]}) if claim else None
+    if claim:
+        return True, claim, board("next_move", {"ticket": claim["ticketId"]})
+    return True, None, {"equip": loops["equip"]} if loops.get("equip") else None
+
+
+def plot(engine):
+    """The ready ticket the board hands a chat with empty hands, unless it put the last one down for want of energy."""
+    equip = (engine or {}).get("equip") or {}
+    return None if (equip.get("last") or {}).get("exit") == "no-energy" else equip.get("next")
+
+
+def pick_up(found):
+    return ('Pick up %s, "%s". %s Call work_begin with %s, then next_move.' % (
+        found["ticketId"], found.get("title", ""), found.get("why", ""), json.dumps(found["call"]["args"])))
 
 
 # One small file per session: what happened this turn. The claim itself is never kept here; the board holds it.
@@ -101,6 +125,37 @@ def _load(session):
 
 def _save(session, state):
     _file(session).write_text(json.dumps(state))
+
+
+def count(state, event, tool="", ticket=None):
+    """One miss, kept for the day: how many of each, and the last twenty with what they were about."""
+    today = time.strftime("%Y-%m-%d", time.gmtime())
+    day = state.get("day") or {}
+    if day.get("date") != today:
+        day = {"date": today, "working": 0, "refused": 0, "sentBack": 0, "stoppedAnyway": 0, "backOnPath": 0, "events": []}
+    day[event] += 1
+    if event != "working":
+        day["events"] = (day["events"] + [{"at": time.strftime("%H:%M:%SZ", time.gmtime()), "event": event,
+                                           "tool": tool, "ticket": ticket}])[-20:]
+    state["day"] = day
+
+
+def end_turn(session, state, ticket):
+    """Count the turn if it was a working one, and save the day. Returns words for the owner when the save failed."""
+    if not (state.get("acted") or ticket or state.get("missed")):
+        return ""
+    if state.get("missed") and (state.get("acted") or state.get("progress")):
+        count(state, "backOnPath", ticket=ticket)
+    count(state, "working")
+    day, name = state["day"], chat_name(session)
+    state.update(acted=0, missed=False, progress=False)
+    _save(session, state)
+    doc = "gate-day-%s-%s" % (day["date"], name)
+    kept = board("post_board_docs", {"docs": [{"collection": "records", "docId": doc, "mode": "set", "data": {
+        "kind": "gate-day", "title": "Board gate, %s, %s" % (name, day["date"]), "path": "board/gate/%s.md" % doc,
+        "chat": name, **day, "body": "%(working)d working turns: %(refused)d calls refused, %(sentBack)d send-backs, "
+        "%(stoppedAnyway)d turns ended anyway, %(backOnPath)d turns got back on the path." % day}}]})
+    return "" if kept and not kept.get("refused") else " (The day's count was not saved; it goes with the next one.)"
 
 
 def step(engine):
@@ -139,7 +194,7 @@ def on_prompt(event):
     reached, claim, engine = look(session)
     free = bool(re.search(r"\bno ticket\b", event.get("prompt") or "", re.I))
     _save(session, {"acted": 0, "sent": 0, "free": free, "moves": moves(engine),
-                    "ticket": claim["ticketId"] if claim else None})
+                    "ticket": claim["ticketId"] if claim else None, "day": _load(session).get("day")})
     if not reached:
         said = "Board gate: the board could not be reached. Say so; do not name a next move for it."
     elif claim:
@@ -147,7 +202,7 @@ def on_prompt(event):
             claim["ticketId"], step(engine))
     else:
         said = ("Board gate: this chat holds no ticket. Reading and answering are open; publishing, pushing and repo "
-                "edits are refused until it does. " + way_back(session))
+                "edits are refused until it does. " + (pick_up(plot(engine)) if plot(engine) else way_back(session)))
     return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": said}}
 
 
@@ -158,11 +213,15 @@ def on_tool(event):
         return None
     state = _load(session)
     if not state.get("free") and time.time() - state.get("seen", 0) > 60:  # one check a minute is enough
-        reached, claim, _ = look(session)
+        reached, claim, engine = look(session)
         if reached and not claim:
+            count(state, "refused", event.get("tool_name"))
+            state["missed"] = True
+            _save(session, state)
             return {"hookSpecificOutput": {
                 "hookEventName": "PreToolUse", "permissionDecision": "deny",
-                "permissionDecisionReason": "This chat holds no ticket, so this was refused. " + way_back(session)}}
+                "permissionDecisionReason": "This chat holds no ticket, so this was refused. " + (
+                    pick_up(plot(engine)) + " " if plot(engine) else "") + way_back(session)}}
         if not reached and kind == "out":
             return {"hookSpecificOutput": {
                 "hookEventName": "PreToolUse", "permissionDecision": "ask",
@@ -182,19 +241,35 @@ def on_stop(event):
     reached, claim, engine = look(session)
     if not reached:
         return {"systemMessage": "Board: not reached, so nothing here was checked against it."}
-    if not claim:
-        return {"systemMessage": "Board: this chat holds no ticket. Any next move it named is its own idea."}
-    logged = moves(engine) - state.get("moves", 0) if state.get("ticket") == claim["ticketId"] else moves(engine)
-    line = "Board: %s, %s." % (claim["ticketId"], step(engine))
-    if state.get("acted") and logged <= 0 and not state.get("free"):
-        if state.get("sent", 0) < MAX_SENDS:
-            state["sent"] = state.get("sent", 0) + 1
-            _save(session, state)
-            return {"decision": "block", "reason": (
-                "You acted this turn and logged no move. The engine says: %s. Log the work that was done, or release "
-                "the ticket with the reason and what it waits on, then finish your answer." % step(engine))}
-        line += " This chat acted and logged no move after %d reminders." % MAX_SENDS
-    return {"systemMessage": line}
+    if claim:
+        line = "Board: %s, %s." % (claim["ticketId"], step(engine))
+        why = ("You still hold %s and it has a move to do. The engine says: %s. Do that move and log it. If work is "
+               "already done, log it. To put the ticket down, call work_release with one of the three exits: no-energy, "
+               "next-move with waitsOn, no-plots." % (claim["ticketId"], step(engine))
+               if (engine or {}).get("next") in NAMES else "")
+    elif plot(engine):
+        line = 'Board: this chat holds no ticket, and %s is ready beside its work.' % plot(engine)["ticketId"]
+        why = "Your hands are empty and your own work has a ready ticket beside it. " + pick_up(plot(engine))
+    else:
+        line, why = "Board: this chat holds no ticket. Any next move it named is its own idea.", ""
+    ticket = claim["ticketId"] if claim else None
+    if not why or state.get("free"):
+        return {"systemMessage": line + end_turn(session, state, ticket)}
+    # A send-back that led to a logged move or another ticket starts the count again, so a working chat keeps working.
+    mark = "%s:%d" % (claim["ticketId"] if claim else "none", moves(engine))
+    if state.get("mark") not in (None, mark):
+        state["progress"] = True
+    state["sent"] = state.get("sent", 0) + 1 if state.get("mark") == mark else 1
+    state["total"] = state.get("total", 0) + 1
+    state["mark"] = mark
+    if state["sent"] <= MAX_SENDS and state["total"] <= MAX_TURN_SENDS:
+        count(state, "sentBack", "Stop", ticket)
+        state["missed"] = True
+        _save(session, state)
+        return {"decision": "block", "reason": why + " Then finish your answer to the owner."}
+    count(state, "stoppedAnyway", "Stop", ticket)
+    return {"systemMessage": line + " It stopped anyway, after %d reminders." % (state["total"] - 1)
+            + end_turn(session, state, ticket)}
 
 
 EVENTS = {"UserPromptSubmit": on_prompt, "PreToolUse": on_tool, "Stop": on_stop}

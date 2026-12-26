@@ -187,7 +187,7 @@ def relay_files(job, want, tid):
             and (isinstance(f.get("text"), str) or isinstance(f.get("base64"), str))]
     if live:
         files = [{k: f[k] for k in ("path", "text", "base64") if k in f} for f in live]
-        ok, txt = mcp("put_live_files", {"by": f"box agent {tid}", "files": files})
+        ok, txt = mcp("put_live_files", {"by": f"box agent {tid}", "ticket": tid, "files": files})
         report["live"] = {"ok": ok, "paths": [f["path"] for f in files], "answer": txt[:600]}
     return report
 

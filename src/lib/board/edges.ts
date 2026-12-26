@@ -75,6 +75,12 @@ export function liveBuiltBy(path: string, by: unknown): Edge | null {
   return game && m && m[1].includes('-') ? { from: `live:${game}`, to: `record:${m[1]}`, kind: 'built_by' } : null
 }
 
+/** The ticket a live version was published under (live/ticket-lock.ts), as a link from the game to that work. */
+export function liveUnderTicket(path: string, ticket: unknown): Edge | null {
+  const game = path.split('/')[0]
+  return game && typeof ticket === 'string' && ticket ? { from: `live:${game}`, to: `ticket:${ticket}`, kind: 'built_by' } : null
+}
+
 const PROSE_FIELDS = ['link', 'play', 'research', 'why', 'then', 'body', 'brief', 'result'] as const
 
 const list = (v: unknown): string[] =>

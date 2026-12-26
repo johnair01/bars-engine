@@ -10,7 +10,7 @@ import { latestDoc } from './store'
 import { droppedBlocks, keepExistingRecords, retireBlocks, RECORD_KINDS, retireStaleGoalEdges, ROW_KINDS, writeEdges, writeEdgesBatch } from './edges-write'
 import { edgesOfTicket } from './edges'
 import { contractOf } from '@/lib/work/contract'
-import { edgesOfRecord, liveBuiltBy } from './edges'
+import { edgesOfRecord, liveBuiltBy, liveUnderTicket } from './edges'
 import { liveManifest } from '@/lib/live/store'
 import { isPrivateDoc } from '@/lib/graph/subgraph'
 import { bottlenecks } from './bottlenecks'
@@ -240,17 +240,19 @@ async function backfillLive(db: Db, opts: { after?: string; take?: number }) {
   const m = await liveManifest(true).catch(() => null)
   const paths = Object.keys(m?.files ?? {}).sort().filter(p => !opts.after || p > opts.after)
   const page = paths.slice(0, take)
-  const cand = new Map<string, Edge>()
+  const cand = new Map<string, Edge>(), worked = new Map<string, Edge>()
   for (const path of page) {
     const e = liveBuiltBy(path, m!.files[path].by)
     if (e) cand.set(`${e.from}|${e.to}`, e)
+    const t = liveUnderTicket(path, m!.files[path].ticket)
+    if (t) worked.set(`${t.from}|${t.to}`, t)
   }
   const recIds = [...new Set([...cand.values()].map(e => e.to.slice('record:'.length)))]
   const found = recIds.length
     ? await db.boardDocHead.findMany({ where: { board: BOARD, collection: 'records', docId: { in: recIds } }, select: { docId: true } })
     : []
   const exists = new Set(found.map(f => `record:${f.docId}`))
-  const keep = [...cand.values()].filter(e => exists.has(e.to))
+  const keep = [...[...cand.values()].filter(e => exists.has(e.to)), ...worked.values()]
   await writeEdgesBatch(db, keep, 'backfill')
   return { pass: 'live' as const, rows: 0, records: 0, edges: keep.length, tickets: 0, live: keep.length, next: paths.length > take ? page[page.length - 1] : null }
 }
