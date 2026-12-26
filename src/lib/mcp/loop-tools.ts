@@ -106,7 +106,7 @@ export const LOOP_TOOLS = [
   {
     name: 'work_finish',
     title: 'Show Up and close the ticket',
-    description: 'Close the claimed ticket through Show Up: a summary and a check (command, exit) or https link; frees the lane slot. Show him `closingRead.say`. A repeat returns the first receipt.',
+    description: 'Close the claimed ticket through Show Up: a summary and a check (command, exit) or https link; frees the lane slot. Then call show_look with `closingRead.id`. A repeat returns the first receipt.',
     inputSchema: {
       type: 'object',
       properties: {
