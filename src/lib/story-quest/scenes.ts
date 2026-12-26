@@ -25,7 +25,7 @@ type Said = { line: string; plays: string }
 /** `needs` closes a beat until the player has played others, e.g. ["tea.showUp"]. */
 type Asked = Said & { ask: string; do?: Effect[]; needs?: string[] }
 /** One way to show up. `needs` lists what the player must have done first, by scene and beat, e.g. "tea.showUp". */
-export type Offer = { id: string; ask: string; plays: string; needs?: string[]; line?: string; to: string; set?: Vars; do?: Effect[]; turn?: Dir }
+export type Offer = { id: string; ask: string; plays: string; needs?: string[]; line?: string; to: string; set?: Vars; do?: Effect[]; turn?: Dir; farm?: 'give' }
 export type Scene = {
   id: string; stop: string; kind: 'meet' | 'crossing'; pole?: string; act: string; shift: { from: string; to: string }
   wakeUp: Said; openUp: Asked; cleanUp: Asked; growUp: Asked; showUp: Offer[]; leave?: { ask: string; to: string }
@@ -46,7 +46,7 @@ function nodesOf(s: Scene): Node[] {
     for (const o of s.showUp) {
       const vars: Vars = {}
       for (const need of o.needs || (s.kind === 'meet' ? [k('growUp')] : [])) vars[need] = YES
-      out.push({ id: o.id, label: o.ask, to: o.line ? `${s.id}.${o.id}` : o.to, set: { ...(o.set || {}), [k('showUp')]: YES }, do: o.do, turn: o.turn, when: Object.keys(vars).length ? { vars } : undefined })
+      out.push({ id: o.id, label: o.ask, to: o.line ? `${s.id}.${o.id}` : o.to, set: { ...(o.set || {}), [k('showUp')]: YES }, do: o.do, turn: o.turn, farm: o.farm, when: o.farm || Object.keys(vars).length ? { vars, harvest: !!o.farm } : undefined })
     }
     if (s.leave) out.push({ id: 'leave', label: s.leave.ask, to: s.leave.to })
     return out.map(c => ({ ...c, set: { ...known, ...(c.set || {}) }, when: c.when?.vars && k(now) in c.when.vars ? { ...c.when, vars: Object.fromEntries(Object.entries(c.when.vars).filter(([x]) => x !== k(now))) } : c.when }))

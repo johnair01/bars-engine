@@ -16,7 +16,14 @@
  * - `scenes`: the contract for meeting a person, made of the five basic moves. scenes.ts turns each scene into nodes.
  * - the farm acts take the plot the player stands on, anywhere on the homestead's 720 plots. No quest brings its own bed.
  * - the upward way of a polarity earns one more vibeulon, once per quest.
+ *
+ * New in 0.4 (Wendell, 2026-12-26: "you aren't building stories out of loops they CAN do"):
+ * - deeds.ts refuses a button whose words no player can do, or that does something else.
+ * - a choice can be a farm act, so handing over a harvest is how a player takes a side.
+ * - `mend` on a polarity: the seed a player grows to go back to the person they left out.
+ * - the upward way pays when it is taken, because the harvest now comes before the choice.
  */
+import { checkDeeds } from './deeds'
 import { checkScenes, compile, type Scene } from './scenes'
 import * as Farm from '../between/farm'
 
@@ -36,7 +43,7 @@ export type Vars = Record<string, string>
 export type Effect = Record<string, unknown>
 /** `unless` closes a choice when any of its answers has been given. */
 export type When = { vars?: Vars; harvest?: boolean; unless?: Vars }
-export type Choice = { id: string; label: string; to: string; set?: Vars; do?: Effect[]; when?: When; turn?: Dir }
+export type Choice = { id: string; label: string; to: string; set?: Vars; do?: Effect[]; when?: When; turn?: Dir; farm?: 'give' }
 export type Node = {
   id: string; stop: string; toIf?: { when: Vars; to: string }[]; act?: string; line?: string; lineIf?: { when: Vars; line: string }[]; choices?: Choice[]
   pick?: { from: string; set: string; ifEmpty?: string }; to?: string; set?: Vars; do?: Effect[]; repeat?: number; scene?: string; beat?: string; answers?: string
@@ -46,10 +53,12 @@ export type Node = {
 export type Stop = { id: string; name: string; cue: string; place?: string; with?: string[]; cueIf?: { when: Vars; cue: string }[] }
 /** The answer that holds which way a polarity went first in this run. */
 export const WAY = 'way'
+/** The `seed` answer that means the player is growing for the person they left out. */
+export const MEND = 'mend'
 type Entry = { id: string; label: string; color?: string }
 export type Seed = { id: string; line: string }
 export type Pole = { id: string; name: string; resident: string; upsides: string[]; downsides: string[]; practice: string; warnings: string[]; seed: Seed }
-export type Polarity = { id: string; name: string; purpose: string; poles: Pole[] }
+export type Polarity = { id: string; name: string; purpose: string; poles: Pole[]; mend?: Seed }
 export type Quest = {
   polarity?: Polarity
   schema: string; id: string; version: string; title: string; start: string; weeds?: string
@@ -86,7 +95,7 @@ const earned = (w: When | undefined, s: State) => !w || (fits(w.vars || {}, s.va
 const waits = (n: Node) => n.farm === 'water' || n.farm === 'ripen'
 
 /** The seed this player grows: the quest's one seed, or the one from the pole they were offered. */
-export const seedOf = (q: Quest, s: State): Seed | undefined => q.seed || q.polarity?.poles.find(p => p.id === s.vars.seed)?.seed
+export const seedOf = (q: Quest, s: State): Seed | undefined => q.seed || (s.vars.seed === MEND ? q.polarity?.mend : q.polarity?.poles.find(p => p.id === s.vars.seed)?.seed)
 
 /** Every way a node can lead on. */
 export function edges(q: Quest, n: Node): string[] {
@@ -108,9 +117,22 @@ function covers(q: Quest, n: Node): boolean {
   return !!first?.choices?.every(c => c.set?.[key]) && [...answers].every(v => asks.some(a => a[0][1] === v))
 }
 
+/** True when no road reaches this node without a harvest in hand, so a choice that needs one is always open. */
+function carries(q: Quest, id: string): boolean {
+  const seen = new Set<string>(), walk = (at: string, has: boolean): boolean => {
+    const n = nodeOf(q, at), key = at + has
+    if (!n || seen.has(key)) return true
+    if (at === id && !has) return false
+    seen.add(key)
+    const after = n.farm === 'pick' || (has && n.farm !== 'give')
+    return [n.to, ...(n.toIf || []).map(t => t.to)].every(t => !t || walk(t, after)) && (n.choices || []).every(c => walk(c.to, after && c.farm !== 'give'))
+  }
+  return walk(q.start, false)
+}
+
 /** Problems a player would hit. An empty list means every step can be reached and the end is always ahead. */
 export function check(written: Quest, binding?: Binding): string[] {
-  const q = compile(written), bad: string[] = checkScenes(q), ids = new Set(q.nodes.map(n => n.id))
+  const q = compile(written), bad: string[] = [...checkScenes(q), ...checkDeeds(q)], ids = new Set(q.nodes.map(n => n.id))
   if (ids.size !== q.nodes.length) bad.push('two nodes share an id')
   if (!ids.has(q.start)) bad.push('no start node')
   if (q.weeds && !ids.has(q.weeds)) bad.push('the weeds node is missing')
@@ -118,6 +140,7 @@ export function check(written: Quest, binding?: Binding): string[] {
   if (acts.includes('plant') && !q.seed && !q.polarity) bad.push('the quest plants a seed without naming it')
   if (q.nodes.some(waits) && !q.weeds) bad.push('a plant can be covered by weeds and no node clears them')
   if (!q.polarity && q.nodes.some(n => n.choices?.some(c => c.turn))) bad.push('this quest turns a polarity without holding its map')
+  if (!q.polarity?.mend && q.nodes.some(n => n.choices?.some(c => c.set?.seed === MEND))) bad.push('a player is sent to mend and there is no seed for it')
   if (q.polarity) {
     if (q.polarity.poles.length !== 2) bad.push('a polarity needs two poles')
     for (const p of q.polarity.poles) for (const k of ['upsides', 'downsides', 'practice', 'warnings', 'seed'] as const) if (!p[k] || (Array.isArray(p[k]) && !p[k].length)) bad.push(`the ${p.id} pole has no ${k}`)
@@ -131,7 +154,7 @@ export function check(written: Quest, binding?: Binding): string[] {
     if (n.pick && q.content[n.pick.from] && !q.content[n.pick.from].length && !n.pick.ifEmpty) bad.push(n.id + ' picks from an empty list')
     if (n.farm && !FARM_ACTS.includes(n.farm)) bad.push(n.id + ' uses unknown farm act ' + n.farm)
     if ((n.farm === 'ripen' || n.farm === 'reclear') && !n.choices) bad.push(n.id + ' needs one line from the player')
-    if (n.choices?.length && n.choices.every(c => c.when) && !covers(q, n)) bad.push(n.id + ' can leave a player with no choice')
+    if (n.choices?.length && n.choices.every(c => c.when) && !covers(q, n) && !(n.choices.some(c => c.when!.harvest && !Object.keys(c.when!.vars || {}).length && !c.when!.unless) && carries(q, n.id))) bad.push(n.id + ' can leave a player with no choice')
     for (const c of n.choices || []) if (c.turn && !TURNS.includes(c.turn)) bad.push(n.id + ' turns an unknown way ' + c.turn)
     for (const d of [...(n.do || []), ...(n.choices || []).flatMap(c => c.do || [])]) for (const v of Object.keys(d)) if (!VERBS.includes(v)) bad.push(n.id + ' uses unknown verb ' + v)
   }
@@ -242,28 +265,26 @@ export function act(q: Quest, s0: State, choiceId?: string, t: Clock = clock(), 
   if (s.at !== s0.at) return { state: s, effects: [{ weeds: true }] }
   const n = node(q, s.at), stay = { state: s0, effects: [] as Effect[] }
   if (n.end) return stay
-  let to = n.to!, line = ''
+  let to = n.to!, line = '', farm = n.farm
   const set: Vars = { ...(n.set || {}) }
-  let effects: Effect[] = [...(n.do || [])], player = s.player
+  let effects: Effect[] = [...(n.do || [])], player = s.player, upward = false
   if (n.pick) { const o = list(q, n.pick.from).find(x => x.id === choiceId); if (!o) return stay; set[n.pick.set] = o.id }
   else if (n.choices) {
     const c = n.choices.find(x => x.id === choiceId)
     if (!c || !earned(c.when, s)) return stay
-    to = c.to; line = c.label; Object.assign(set, c.set || {}); effects.push(...(c.do || []))
+    to = c.to; line = c.label; farm = c.farm || farm; Object.assign(set, c.set || {}); effects.push(...(c.do || []))
     if (c.turn && c.turn !== 'recover' && !s.vars[WAY]) set[WAY] = c.turn
+    // Only the first turn of a run can pay, and once per quest: a player who had to go back earns what every harvest earns.
+    if (c.turn === 'up' && set[WAY] === 'up' && !(player.upward || []).includes(q.id)) upward = true
     if (c.turn) player = { ...player, turns: [...player.turns, { quest: q.id, node: n.id, choice: c.id, dir: c.turn }] }
   }
-  const did: Did = n.farm ? tend(q, { ...s, player }, n, line, t, bed) : { farm: player.farm }
+  const did: Did = farm ? tend(q, { ...s, player }, { ...n, farm }, line, t, bed) : { farm: player.farm }
   if (did.why) return { state: s, effects: [], why: did.why }
   if (did.farm !== player.farm) player = { ...player, farm: did.farm }
-  if (n.farm === 'pick' && q.polarity) {
-    // The first turn this run took decides it: a player who had to recover earns the one vibeulon every harvest earns.
-    const up = s.vars[WAY] === 'up' && !(player.upward || []).includes(q.id)
-    set.earned = up ? 'two' : 'one'
-    if (up) { player = { ...player, upward: [...(player.upward || []), q.id], farm: Farm.credit(player.farm, UPWARD_BONUS, t.today) }; effects.push({ bonus: UPWARD_BONUS }) }
-  }
+  if (farm === 'give') set.given = placeOf(stopOf(q, n.stop)!)
+  if (upward) { player = { ...player, upward: [...(player.upward || []), q.id], farm: Farm.credit(player.farm, UPWARD_BONUS, t.today) }; effects.push({ bonus: UPWARD_BONUS }) }
   const vars: Vars = { ...s.vars, ...set }, times = s.times + 1, beds = did.beds || s.beds, plot = did.plot ?? s.plot
-  effects = effects.map(e => (e.spirit ? { spirit: list(q, 'feelings').find(f => f.id === vars[e.spirit as string])?.color || '#ffd98a' } : e.till ? { till: times } : e))
+  effects = effects.map(e => (e.spirit ? { spirit: list(q, 'feelings').find(f => f.id === vars[e.spirit as string])?.color || '#ffd98a' } : e.till ? { till: times } : e.give && set.given ? { give: set.given } : e))
   if (n.repeat && times < n.repeat) return { state: { ...s, vars, times, beds, plot, player }, effects }
   if (!n.choices) to = n.toIf?.find(x => fits(x.when, vars))?.to ?? to
   if (to === BACK) to = s.back || q.start
@@ -289,7 +310,7 @@ export function standing(q: Quest, s: State): Effect[] {
   if (mine?.plant?.lastTendedOn) out.push({ water: true })
   if (mine?.state === 'weeded') out.push({ weeds: true })
   if (mine?.plant?.ripe) out.push({ ripen: true })
-  if (v.picked) out.push(basket(s.player).length ? { pick: true } : { give: true })
+  if (v.picked) out.push(basket(s.player).length ? { pick: true } : { give: v.given || true })
   if (v.grove) out.push({ grove: v.grove })
   if (v.wall) out.push(past('stone') ? { rest: true } : { spirit: list(q, 'feelings').find(f => f.id === v.charge)?.color })
   return out

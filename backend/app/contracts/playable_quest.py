@@ -2,10 +2,12 @@
 
 `python -m app.contracts.schema` writes `PlayableQuest` to schemas/moves/playable-quest.schema.json. These models hold
 the shape. Whether every step can be reached is `check` in src/lib/story-quest/runner.ts, and what a farm act costs is
-src/lib/between/farm.ts. The Player and the turns a polarity took are typed here too, so a saved run can be checked.
+src/lib/between/farm.ts. What a player can do at all is player-deeds.json, beside this file. The Player and the turns a polarity took are typed here too, so a saved run can be checked.
 """
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -15,6 +17,19 @@ Id = Field(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9@][A-Za-z0-9._-]*$"
 FarmAct = Literal["till", "plant", "water", "reclear", "ripen", "pick", "give"]
 Direction = Literal["up", "down", "recover"]
 Id_ = Annotated[str, Id]
+DEEDS = json.loads((Path(__file__).parent / "player-deeds.json").read_text())["deeds"]
+
+
+def deed_fault(label: str, runs: set[str]) -> str | None:
+    """Why no player can do what a button says, or None. `runs` is what the button really does. deeds.ts asks the same."""
+    deed = next((d for d in DEEDS if any(label == s or label.startswith(s + " ") for s in d["says"])), None)
+    if deed is None:
+        return f'says "{label}", and no player can do that'
+    if deed["kind"] == "hands" and deed["quest"] not in runs:
+        return f'says "{label}" and nothing in the game does it'
+    return None
+
+
 Move = Literal["wakeUp", "openUp", "cleanUp", "growUp", "showUp"]
 
 
@@ -64,6 +79,13 @@ class Choice(BaseModel):
     do: tuple[Effect, ...] = ()
     when: When | None = None
     turn: Direction | None = None
+    farm: Literal["give"] | None = Field(default=None, description="this choice hands over a harvest")
+
+    @model_validator(mode="after")
+    def _deed(self) -> "Choice":
+        if self.farm and (why := deed_fault(self.label, {self.farm})):
+            raise ValueError(f"{self.id} {why}")
+        return self
 
 
 class LineIf(BaseModel):
@@ -119,6 +141,10 @@ class Node(BaseModel):
             raise ValueError(f"{self.id} leads nowhere")
         if not (self.act or self.line):
             raise ValueError(f"{self.id} shows the player nothing")
+        if self.act and not self.end:
+            effects = (*self.do, *(e for c in self.choices for e in c.do))
+            if why := deed_fault(self.act, {self.farm or "", *(v for e in effects for v in e.model_fields_set)}):
+                raise ValueError(f"{self.id} {why}")
         return self
 
 
@@ -167,6 +193,7 @@ class PolarityMap(BaseModel):
     name: str = Field(min_length=1)
     purpose: str = Field(min_length=1, description="what both poles serve")
     poles: tuple[Pole, Pole]
+    mend: Seed | None = Field(default=None, description="the seed grown to go back to the person left out")
 
 
 MapPart = Annotated[str, Field(pattern=r"^(purpose|[A-Za-z0-9_-]+\.((upsides|downsides|warnings)\.\d+|practice|seed))$")]
@@ -206,6 +233,16 @@ class Offer(BaseModel):
     set: dict[str, str] = {}
     do: tuple[Effect, ...] = ()
     turn: Direction | None = None
+    farm: Literal["give"] | None = Field(default=None, description="this choice hands over a harvest")
+
+    @model_validator(mode="after")
+    def _deed(self) -> "Offer":
+        said = self.ask.endswith("?") or self.ask.startswith(("I ", "I'll ", "I'd ", "I'm "))
+        if not said and (why := deed_fault(self.ask, {self.farm or ""})):
+            raise ValueError(f"{self.id} {why}")
+        if self.turn == "up" and not self.farm:
+            raise ValueError(f"{self.id} opens the upward way with words alone")
+        return self
 
 
 class Shift(BaseModel):
@@ -295,6 +332,9 @@ class PlayableQuest(BaseModel):
             raise ValueError("no start node")
         if self.polarity is None and any(c.turn for n in self.nodes for c in n.choices):
             raise ValueError("this quest turns a polarity without holding its map")
+        acts = {n.farm for n in self.nodes} | {c.farm for n in self.nodes for c in n.choices} | {o.farm for s in self.scenes for o in s.showUp}
+        if "pick" in acts and "give" not in acts:
+            raise ValueError("a harvest is picked and never used")
         return self
 
 

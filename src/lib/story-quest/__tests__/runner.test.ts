@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { existsSync } from 'node:fs'
 import questJson from '../live/quest.json'
 import village from '../live/village.binding.json'
 import commons from '../live/commons.binding.json'
@@ -6,7 +7,8 @@ import groveJson from '../grove/quest.json'
 import groveVillage from '../grove/village.binding.json'
 import groveCommons from '../grove/commons.binding.json'
 import { DAY_ONE_MANA, TILL_COST, WATER_COST, RECLEAR_COST, MIN_DAY_MANA, WEEDS_AFTER, MANA_PER_VIBEULON } from '../../between/farm'
-import { act, basket, check, clearPlot, compile, HOMESTEAD_PLOTS, initial, vibeulons, plotWhy, newPlayer, pack, standing, start, unpack, view, wake, type Clock, type Quest, type State } from '../runner'
+import { DEEDS } from '../deeds'
+import { act, basket, check, clearPlot, compile, FARM_ACTS, HOMESTEAD_PLOTS, VERBS, initial, vibeulons, plotWhy, newPlayer, pack, standing, start, unpack, view, wake, type Clock, type Quest, type State } from '../runner'
 
 const quest = questJson as unknown as Quest
 const on = (n: number): Clock => { const d = new Date(Date.UTC(2026, 11, 26 + n)).toISOString(); return { now: d, today: d.slice(0, 10) } }
@@ -81,7 +83,7 @@ describe('the first walk, home with a harvest', () => {
   it('rebuilds the world from a save at every step', () => {
     let s = initial(quest)
     while (!view(quest, s).end) { expect(start(quest, pack(s), on(0)).at).toBe(s.at); standing(quest, s); s = act(quest, s, view(quest, s).choices[0]?.id, on(0)).state }
-    expect(standing(quest, s)).toContainEqual({ give: true })
+    expect(standing(quest, s)).toContainEqual({ give: 'field' })
   })
 })
 
@@ -117,15 +119,15 @@ describe('the grove and the workshop', () => {
   const every = () => {
     const seen = new Set<string>(), saved = new Set<string>(), ends: State[] = [], stack = [initial(g)]
     while (stack.length) {
-      const s = stack.pop()!, key = JSON.stringify({ ...s, vars: Object.entries(s.vars).sort() }) // the order questions were asked in does not matter
+      const s = stack.pop()!, key = JSON.stringify({ ...s, vars: Object.entries(s.vars).filter(([k]) => k !== 'learned').sort() }, (k, v) => (k === 'notes' ? 0 : v)) // no step reads the order questions were asked in, or the words said over the plant
       if (seen.has(key)) continue
       seen.add(key)
-      const v = view(g, s, 'the keeper')
-      expect([v.line || '', v.cue, v.act || '', ...v.recap.flat()].join(' ')).not.toMatch(/undefined|null|\{\w*\}/)
+      const v = view(g, s, 'the keeper'), words = [v.line || '', v.cue, v.act || '', ...v.recap.flat()].join(' ')
+      if (/undefined|null|\{\w*\}/.test(words)) expect(words).toBe('words with no blank in them')
       if (!saved.has(s.at)) { saved.add(s.at); expect(unpack(g, pack(s))).toEqual(JSON.parse(JSON.stringify(s))) }
       if (v.end) { ends.push(s); continue }
-      if (view(g, s).line && !view(g, s).act) expect(v.choices.length).toBeGreaterThan(0)
-      for (const id of v.choices.length ? v.choices.map(c => c.id) : [undefined]) { const r = act(g, s, id, on(0)); expect(r.why).toBeUndefined(); expect(r.state).not.toBe(s); stack.push(r.state) }
+      if (v.line && !v.act && !v.choices.length) expect(s.at).toBe('a step with a choice')
+      for (const id of v.choices.length ? v.choices.map(c => c.id) : [undefined]) { const r = act(g, s, id, on(0)); if (r.why || r.state === s) expect([s.at, id, r.why]).toEqual(['a step that moves on']); stack.push(r.state) }
     }
     return ends
   }
@@ -133,35 +135,45 @@ describe('the grove and the workshop', () => {
   const walk = (s: State, picks: Record<string, string>, t = on(0)) => { for (let i = 0; i < 60 && !view(g, s).end; i++) { const r = act(g, s, picks[s.at] ?? view(g, s).choices[0]?.id, t); expect(r.why).toBeUndefined(); s = r.state } expect(view(g, s).end).toBe(true); return s }
 
   it('is whole in both worlds', () => { expect(check(g, groveVillage)).toEqual([]); expect(check(g, groveCommons)).toEqual([]) })
-  it('ends every run with both people glad and one harvest given', () => {
+  it('ends every run with the harvest used, and says who was left out', () => {
     const ends = every()
     expect(ends.length).toBeGreaterThan(10)
     for (const s of ends) {
-      expect(s.vars.grove).toBe('whole')
-      expect(s.player.farm.harvests).toHaveLength(1)
-      expect(s.player.farm.harvests[0]).toMatchObject({ vibeulon: 1, quests: ['grove-workshop'] })
-      expect(vibeulons(s.player)).toBe(s.vars.way === 'up' ? 2 : 1)
+      const went = s.player.turns.map(t => t.dir).join(), h = s.player.farm.harvests
+      expect(h.every(x => x.quests[0] === 'grove-workshop')).toBe(true) // nothing picked is left unused
+      expect([s.at, went, h.length, vibeulons(s.player), s.vars.grove]).toEqual(
+        s.at === 'end.left' ? ['end.left', 'down', 1, 1, 'grey'] : went === 'up' ? ['end', 'up', 1, 2, 'whole'] : ['end', 'down,recover', 2, 2, 'whole'])
       expect(s.player.farm.budget!.minted).toBe(vibeulons(s.player))
-      const dirs = s.player.turns.map(t => t.dir)
-      expect(dirs).toEqual(s.vars.way === 'up' ? ['up'] : ['down', 'recover'])
     }
-    expect(new Set(ends.map(s => s.vars.way))).toEqual(new Set(['up', 'down']))
+    expect(new Set(ends.map(s => `${s.at} ${s.vars.way} ${s.vars.left || ''} ${s.vars.came}`)).size).toBe(15) // five outcomes for each thing you came for
   })
-  it('offers the choice both accept only to a player who asked both people', () => {
+  it('offers the share only to a player who heard both people', () => {
     const rushed = run(initial(g), { tea: 'leave', joiner: 'leave' }, at('choose'))
-    expect(view(g, rushed).choices.map(c => c.id)).toEqual(['openUp', 'cleanUp', 'cut', 'close'])
+    expect(view(g, rushed).choices.map(c => c.id)).toEqual(['openUp', 'cleanUp', 'tea', 'joiner'])
     const asked = act(g, rushed, 'cleanUp', on(0)).state
-    expect(view(g, asked).choices.map(c => c.id)).toEqual(['openUp', 'cut', 'close'])
-    expect(act(g, asked, 'fit', on(0)).state).toBe(asked)
+    expect(view(g, asked).choices.map(c => c.id)).toEqual(['openUp', 'tea', 'joiner'])
+    expect(act(g, asked, 'share', on(0)).state).toBe(asked)
     const heard = run(initial(g), {}, at('choose.cleanUp'))
-    expect(view(g, heard).choices.map(c => c.id)).toEqual(['growUp', 'cut', 'close'])
-    expect(view(g, act(g, heard, 'growUp', on(0)).state).choices.map(c => c.id)).toEqual(['fit', 'cut', 'close'])
+    expect(view(g, act(g, heard, 'growUp', on(0)).state).choices.map(c => c.id)).toEqual(['share', 'tea', 'joiner'])
   })
-  it('gives the player the seed of the side they left out', () => {
-    expect(walk(initial(g), { hail: 'keep' }).player.farm.harvests[0].fromBarId).toBe('bar-build-one-small-bench')
-    expect(walk(initial(g), { hail: 'build' }).player.farm.harvests[0].fromBarId).toBe('bar-tend-one-old-tree')
-    expect(walk(initial(g), { choose: 'cut' }).player.farm.harvests[0].fromBarId).toBe('bar-tend-one-old-tree')
-    expect(walk(initial(g), { choose: 'close' }).player.farm.harvests[0].fromBarId).toBe('bar-build-one-small-bench')
+  it('gives the seed of the person you leaned toward, and it stands for hearing the other one', () => {
+    expect(walk(initial(g), { hail: 'quiet' }).player.farm.harvests[0].fromBarId).toBe('bar-hear-the-joiner-out')
+    expect(walk(initial(g), { hail: 'make' }).player.farm.harvests[0].fromBarId).toBe('bar-hear-the-tea-keeper-out')
+    for (const hail of ['quiet', 'make']) { // the plant ripens only after the other person has been met
+      const s = run(initial(g), { hail }, at('harvest.ripen'))
+      expect([s.vars['tea.showUp'], s.vars['joiner.showUp']]).toEqual(['yes', 'yes'])
+    }
+  })
+  it('remembers a player who would not say what they came for', () => {
+    expect(view(g, walk(initial(g), { hail: 'no' })).line).toContain('Your cup is still empty')
+    expect(view(g, walk(initial(g), { hail: 'quiet' })).line).toContain('pours your cup first')
+  })
+  it('goes back to the person left out with a second harvest', () => {
+    for (const [first, left] of [['tea', 'joiner'], ['joiner', 'tea']]) {
+      const s = walk(initial(g), { choose: first })
+      expect(s.vars.left).toBe(left); expect(s.vars.given).toBe(left)
+      expect(s.player.farm.harvests.map(h => h.fromBarId)[1]).toBe('bar-go-back-and-ask')
+    }
   })
   it('carries the player and the farm over from the first walk', () => {
     const first = play(quest, initial(quest), s => view(quest, s).end)
@@ -178,14 +190,14 @@ describe('the grove and the workshop', () => {
     walk(start(g, pack(first), on(6)), {}, on(6))
   })
   it('meets each person in the order of the five moves', () => {
-    let s = act(g, initial(g), 'keep', on(0)).state
+    let s = act(g, initial(g), 'quiet', on(0)).state
     const open = () => view(g, s).choices.map(c => c.id)
     expect(open()).toEqual(['openUp', 'cleanUp', 'leave'])
     s = act(g, s, 'cleanUp', on(0)).state; expect(open()).toEqual(['openUp', 'growUp', 'leave'])
-    s = act(g, s, 'growUp', on(0)).state; expect(open()).toEqual(['openUp', 'look', 'leave'])
-    s = act(g, s, 'openUp', on(0)).state; expect(open()).toEqual(['look', 'leave'])
-    s = act(g, s, 'look', on(0)).state; expect(s.vars['tea.showUp']).toBe('yes')
-    expect(act(g, s, 'on', on(0)).state.at).toBe('joiner')
+    s = act(g, s, 'growUp', on(0)).state; expect(open()).toEqual(['openUp', 'help', 'leave'])
+    s = act(g, s, 'openUp', on(0)).state; expect(open()).toEqual(['help', 'leave'])
+    s = act(g, s, 'help', on(0)).state; expect(s.vars['tea.showUp']).toBe('yes')
+    expect(open()).toEqual(['take'])
   })
   it('pays the upward way once', () => {
     const once = walk(initial(g), {})
@@ -200,8 +212,24 @@ describe('the grove and the workshop', () => {
     expect(broken(q => { q.scenes![1].shift.to = q.scenes![1].shift.from })).toContain('joiner changes nothing')
     expect(broken(q => { q.stops.find(s => s.id === 'choose')!.with = ['tea'] })).toContain('the joiner is not at the choose scene')
     expect(broken(q => { delete q.nodes.find(n => n.id === 'tea.thanks')!.answers })).toContain('speaks for a person outside a scene')
-    expect(broken(q => { q.scenes![1].leave!.to = 'choose'; q.scenes![1].showUp[0].to = 'choose' })).toContain('choose is a third talk in a row')
+    expect(broken(q => { q.nodes.find(n => n.id === 'joiner.part')!.choices!.forEach(c => { c.to = 'choose' }); q.nodes.find(n => n.id === 'tea.part')!.choices!.forEach(c => { c.to = 'joiner' }) })).toContain('choose is a third talk in a row')
     expect(broken(q => { q.scenes!.shift(); q.nodes.forEach(n => n.choices?.forEach(c => { if (c.to === 'tea') c.to = 'joiner' })) })).toContain('the keep pole has no scene with its person')
+  })
+  it('refuses a step no player can do', () => {
+    const broken = (f: (q: Quest) => void) => { const q = structuredClone(written); f(q); return check(q).join('; ') }
+    const step = (q: Quest, act: string, rest = {}) => { const n = q.nodes.find(n => n.id === 'farm.water')!, to = n.to!; delete n.toIf; n.to = 'x'; q.nodes.push({ id: 'x', stop: 'choose', act, to, do: [{ kneel: true }], ...rest }) }
+    for (const fake of ['Measure between the roots', 'Water the oldest tree', 'Build one small bench']) expect(broken(q => step(q, fake))).toContain(`x says "${fake}", and no player can do that`) // the first Grove had these
+    expect(broken(q => step(q, 'Water the seed'))).toContain('nothing in the game does it')
+    expect(broken(q => step(q, 'Gather resin'))).toContain('which a quest cannot run yet')
+    expect(broken(q => step(q, 'Look at the grove', { do: [{ grove: 'tree' }] }))).toContain('changes the world and the player did nothing')
+    expect(broken(q => { q.scenes![2].showUp[0].ask = 'Mark the trees for cutting' })).toContain('no player can do that')
+    expect(broken(q => { delete q.scenes![2].showUp[0].farm })).toContain('opens the upward way with words alone')
+    expect(broken(q => { q.scenes![2].showUp.forEach(o => { delete o.farm }); q.nodes.forEach(n => { if (n.farm === 'give') delete n.farm }) })).toContain('a harvest is picked and never used')
+  })
+  it('names where every deed lives, and lists every farm act', () => {
+    expect(FARM_ACTS.filter(a => !DEEDS.some(d => d.quest === a))).toEqual([])
+    expect(DEEDS.filter(d => d.quest && !VERBS.includes(d.quest) && !(FARM_ACTS as readonly string[]).includes(d.quest))).toEqual([])
+    for (const d of DEEDS) if (d.source.startsWith('src/')) expect(existsSync(d.source.split(' ')[0]), d.source).toBe(true)
   })
   it('works any plot of the homestead, and only where the seed is', () => {
     const last = HOMESTEAD_PLOTS - 1, to = (s: State, bed: number) => { const r = act(g, s, view(g, s).choices[0]?.id, on(0), bed); expect(r.why).toBeUndefined(); return r.state }

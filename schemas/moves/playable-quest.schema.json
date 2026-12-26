@@ -58,6 +58,20 @@
           "title": "Do",
           "type": "array"
         },
+        "farm": {
+          "anyOf": [
+            {
+              "const": "give",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "this choice hands over a harvest",
+          "title": "Farm"
+        },
         "id": {
           "maxLength": 80,
           "minLength": 1,
@@ -699,6 +713,20 @@
           "title": "Do",
           "type": "array"
         },
+        "farm": {
+          "anyOf": [
+            {
+              "const": "give",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "this choice hands over a harvest",
+          "title": "Farm"
+        },
         "id": {
           "maxLength": 80,
           "minLength": 1,
@@ -824,6 +852,18 @@
           "pattern": "^[A-Za-z0-9@][A-Za-z0-9._-]*$",
           "title": "Id",
           "type": "string"
+        },
+        "mend": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Seed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "the seed grown to go back to the person left out"
         },
         "name": {
           "minLength": 1,

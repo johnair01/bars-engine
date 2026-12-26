@@ -77,9 +77,9 @@ export async function mountQuest(host, written, binding, { save, onChange } = {}
     weeds: on => { const f = prop.farm.userData; if (on) f.tuft.forEach(w => { w.visible = true; }); else anim(.6, k => f.tuft.forEach(w => { w.scale.setScalar(Math.max(.01, 1 - k)); }), () => f.tuft.forEach(w => { w.visible = false; w.scale.setScalar(1); })); },
     ripen: () => { const f = prop.farm.userData; f.sprout.visible = f.fruit.visible = true; anim(1.6, k => { f.sprout.scale.setScalar(1 + 1.7 * k); f.fruit.scale.setScalar(Math.max(.01, k)); }); },
     pick: () => { prop.farm.userData.sprout.visible = false; pack0.clear(); const b = pods(); b.position.set(0, 1.12, -.28); b.scale.setScalar(1.5); pack0.add(b); },
-    give: () => { const n = quest.nodes.find(x => x.farm === 'give' && (S.done.includes(x.stop) || S.at === x.id || S.at === x.to)) || quest.nodes.find(x => x.farm === 'give'), to = prop[at(n.stop)]; prop.farm.userData.sprout.visible = false; pack0.clear(); const b = pods(); b.position.set(0, .1, .42); b.scale.setScalar(1.7); to.add(b); },
+    give: place => { const n = quest.nodes.find(x => x.farm === 'give'), to = prop[typeof place === 'string' ? place : n && at(n.stop)]; prop.farm.userData.sprout.visible = false; pack0.clear(); if (!to) return; const b = pods(); b.position.set(0, .1, .42); b.scale.setScalar(1.7); to.add(b); },
     spirit: c => { orb.material.color.set(c); halo.material.color.set(c); spirit.visible = true; spiritAt = 'you'; const a = host.avatar().position; spirit.position.set(a.x, a.y + .3, a.z); },
-    bonus: () => { const b = pods(); b.position.set(0, 1.42, -.28); b.scale.setScalar(1.2); pack0.add(b); chime(); note = { text: 'Two vibeulons', until: performance.now() + 6000 }; },
+    bonus: () => { chime(); note = { text: 'Two vibeulons', until: performance.now() + 20000 }; }, // the harvest is already given, so nothing goes back on the player's back
     rest: () => { spirit.visible = true; spiritAt = 'stone'; }
   };
   const run = fx => fx.forEach(e => { const k = Object.keys(e)[0]; DO[k](e[k], e); });
@@ -145,7 +145,7 @@ export async function mountQuest(host, written, binding, { save, onChange } = {}
     requestAnimationFrame(tick); const dt = Math.min(.05, (now - lastT) / 1000); lastT = now; const A = host.avatar(); if (!A) return; seat(); gather(V()); talkTick(dt); lens(dt);
     if (had && load) { const dx = A.position.x - last.x, dz = A.position.z - last.z, m = Math.hypot(dx, dz); if (m > 0 && m < .6) { A.position.x = last.x + dx * LOAD[load]; A.position.z = last.z + dz * LOAD[load]; } } // the sacks slow you: part of each step is given back
     last.copy(A.position); had = true;
-    pack0.position.copy(A.position); pack0.rotation.y = A.rotation.y; pack0.position.y += load ? Math.sin(now / 160) * .012 : 0;
+    pack0.visible = !(shot && shot.two); pack0.position.copy(A.position); pack0.rotation.y = A.rotation.y; pack0.position.y += load ? Math.sin(now / 160) * .012 : 0;
     for (const a of [...anims]) { a.t += dt; const k = Math.min(1, a.t / a.secs); a.f(k); if (k >= 1) { anims.splice(anims.indexOf(a), 1); a.end && a.end(); } }
     if (spirit.visible) { const g = spiritAt === 'stone' ? prop.stone.localToWorld(new T.Vector3(0, 1.3, 0)) : new T.Vector3(A.position.x + Math.cos(A.rotation.y) * .55, A.position.y + 1.45 + still(Math.sin(now / 600)) * .06, A.position.z - Math.sin(A.rotation.y) * .55); spirit.position.lerp(g, RM ? 1 : Math.min(1, dt * 4)); if (spirit.position.distanceTo(g) > 12) spirit.position.copy(g); }
     const t = target(), busy = host.busy(); beam.visible = !!t && !open; if (t) { beam.position.set(t.pos.x, host.groundAt(t.pos.x, t.pos.z), t.pos.z); }

@@ -76,3 +76,31 @@ def test_a_scene_that_breaks_the_contract_is_refused(change):
     change(q["scenes"])
     with pytest.raises(ValidationError):
         PlayableQuest.model_validate(q)
+
+
+@pytest.mark.parametrize("act, why", [
+    ("Measure between the roots", "no player can do that"),
+    ("Water the oldest tree", "no player can do that"),
+    ("Build one small bench", "no player can do that"),
+    ("Water the seed", "nothing in the game does it"),
+    ("Gather resin", "nothing in the game does it"),
+])
+def test_a_step_no_player_can_do_is_refused(act, why):
+    q = copy.deepcopy(GROVE)
+    step = next(n for n in q["nodes"] if n["id"] == "farm.till")
+    del step["farm"]
+    step.update(act=act, do=[{"kneel": True}])
+    with pytest.raises(ValidationError, match=why):
+        PlayableQuest.model_validate(q)
+
+
+@pytest.mark.parametrize("change, why", [
+    (lambda o: o.update(ask="Mark the trees for cutting"), "no player can do that"),
+    (lambda o: o.pop("farm"), "nothing in the game does it"),
+    (lambda o: (o.pop("farm"), o.update(ask="I'll share them")), "words alone"),
+])
+def test_the_way_both_accept_is_opened_by_a_deed(change, why):
+    q = copy.deepcopy(GROVE)
+    change(q["scenes"][2]["showUp"][0])
+    with pytest.raises(ValidationError, match=why):
+        PlayableQuest.model_validate(q)

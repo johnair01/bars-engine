@@ -4,7 +4,7 @@
  *   node scripts/build-story-quest.mjs <out folder> [grove]
  *
  * The source is src/lib/story-quest: runner.ts and scenes.ts, live/ (the pages and the first walk) and grove/ (the grove quest, which
- * replaces the story and the two bindings). The folders are published to live/orientation-quest-003/ and live/grove-workshop-002/.
+ * replaces the story and the two bindings). The folders are published to live/orientation-quest-003/ and live/grove-workshop-003/.
  */
 import { build } from 'esbuild'
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
