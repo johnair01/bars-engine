@@ -163,4 +163,6 @@ Wendell, 2026-12-25: "The joiners hand looks weird here". The hand was turned in
 
 Wendell, 2026-12-25, on go-commons-look-2: "Build a small one I can play: A test ground for the characters; 3D."
 
-One room, the three opponents, and four things to try: walk round someone, have them wave, have them place a stone (the middle first, then each corner), and light the room. It uses the game's own files, so a change to an opponent shows here first.
+Then, 2026-12-26, of a first version that only turned the view: "I don't have a link to being able to walk around them".
+
+You walk about the whole Commons house in first person: the stick or the arrow keys walk, a drag looks. The person you are nearest is the one who waves or places a stone (the middle first, then each corner), and you can light the room. Walls, furniture, tables and people stop you; the floor is a 10 cm grid read from the place itself (`close` in `ground.js`), so another place in `PLACES` works without a hand-made map. `loadPlace(key, { whole: true })` also draws what the seated game leaves out behind the player. It uses the game's own files, so a change to an opponent shows here first.
