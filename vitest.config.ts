@@ -9,6 +9,7 @@ export default defineConfig({
     environment: 'node',
     include: [
       'src/lib/board/__tests__/closing-read.test.ts',
+      'src/lib/board/__tests__/closing-read-record.test.ts',
       'src/lib/board/__tests__/closing-read-db.test.ts',
       'src/lib/work/__tests__/inheritance-gate.test.ts',
       'src/lib/work/__tests__/interface-work.test.ts',
