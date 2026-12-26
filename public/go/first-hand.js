@@ -43,7 +43,7 @@ const sm = x => { x = Math.max(0, Math.min(1, x)); return x * x * x * (x * (6 * 
 const track = (keys, t, mix = (a, b, w) => a + (b - a) * w) => { if (t <= keys[0][0]) return keys[0][1]; for (let i = 1; i < keys.length; i++) if (t < keys[i][0]) return mix(keys[i - 1][1], keys[i][1], sm((t - keys[i - 1][0]) / (keys[i][0] - keys[i - 1][0]))); return keys[keys.length - 1][1]; };
 
 function sleeve(color) { // a cloth tube round the forearm, its cuff over the edge where the hand is cut
-  const g = new THREE.LatheGeometry([[0.025, 0.014], [0.032, 0.011], [0.033, 0.0], [0.034, -0.03], [0.041, -0.14], [0.049, -0.3]].map(a => new THREE.Vector2(...a)), 28), m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color, roughness: 0.9, side: THREE.DoubleSide }));
+  const g = new THREE.LatheGeometry([[0.025, 0.014], [0.032, 0.011], [0.033, 0.0], [0.034, -0.03], [0.041, -0.14], [0.047, -0.3], [0.049, -0.42]].map(a => new THREE.Vector2(...a)), 28), m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color, roughness: 0.9, side: THREE.DoubleSide }));
   m.castShadow = m.receiveShadow = true; m.frustumCulled = false; return m;
 }
 export function firstHand(p, bank, set, { point = 'E5', color = 'black', stones = [], cloth = 0x8f3d36 } = {}) {

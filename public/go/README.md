@@ -85,10 +85,82 @@ putting their stones on the board" (his spelling corrected here; the ticket hold
 
 - Two places to look from. The seat shows the table and the hands. Close shows the whole board as large as the free screen allows. Tap the board, pinch, turn the wheel, or press Look closer and Sit back.
 - Aim, then place. Touching the board shows a see-through stone, a line each way to the edge, the lit letter and number, and the name on the button. Nothing is placed until the button, a second tap on the same point, or Enter. A point the rules refuse says why.
-- The game is kept on this device after every turn (`localStorage`, key `go-9x9-game`). Coming back asks whether to go on. New game asks first.
+- One game is kept with each opponent on this device after every turn (`localStorage`, keys `go-9x9-game:<who>`). Choosing them again carries it on. New game asks first.
 - The rules and White's moves are `src/lib/go`, bundled into `rules.js` by `npm run go:rules`; a test fails when the two differ.
 - The panel, card and buttons are `/ui/bible.css`, and each file cites the UI Bible rule it follows.
 
 Driven in a browser on 2026-12-25 at 390x844, 390x664 (touch), 844x390, 900x700 (reduced motion) and 1280x800: aiming, placing,
 refusals, captures, the score after two passes, keyboard, pinch, coming back and restarting. Points are 36 by 39 px apart at 390 wide,
 under the 44 px target, so a finger aims first and the button commits. Not tried on a real phone.
+
+## The opponent: `opponent.js` and `room.js`
+
+Wendell, 2026-12-25: "we should start with a minigame where you can pick your opponent from a list of NPCs sitting in front of a board
+cross legged beckoning the player closer".
+
+- `room.js` is the row: a mat floor, a low table and cushion each, and `CAST`, the list. Adding a person takes a body in the people library and a handcraft bank.
+- `opponent.js` seats them. No library clip sits cross-legged, so the legs are solved from each body's own leg lengths. The trunk is the library's idle, so it breathes.
+- The beckon is the whole hand, palm up and fingers together. The elbow stays put, the forearm draws in, the wrist follows and the fingers fold last: two or three quick pulls at each person's own pace (`manner` in `CAST`), with a small nod and lean, then the hand goes back to the knee (`CALL`). One crooked finger is rude in many places where Go is played.
+- Elbows swing out from the body, never in. The trunk's outline is read from the skin, and each elbow swings as far as it needs to stay outside it. The swing is found once for each beat of a turn and eased between beats. The upper arm rolls at the shoulder so the elbow folds the right way.
+- They take white from their own bowl and set it on the point. The lean is the least that lets the arm reach, found once for each place.
+- Test page: `opponent-lab.html?who=sect-man-a&set=1`.
+
+Measured on all 81 points for each of the three, at the moment the stone is set (skin points, one pose for each point):
+
+| | reach left over | skin into the stone | hand over the board | wrist bend, at most |
+| --- | --- | --- | --- | --- |
+| sect-woman-c | 0 mm short | 2.4 mm | 0.6 mm into it | 47 degrees |
+| vsix-joiner | 0 mm short | 0.3 mm | 7.8 mm | 38 degrees |
+| sect-man-a | 0 mm short | 3.4 mm | 4.8 mm | 41 degrees |
+
+This is a plain pinch, not the player's measured two-finger hold. It is not checked against stones already down. Trouser cloth dips up to
+2 cm under the floor on two of them. All three play at the same strength.
+
+### The arms, second pass
+
+Wendell, 2026-12-25, on the first film: "The arms on the models are unnatural the wave is off and the arms are colliding with their torsos".
+The cause was a sign: the turn meant to swing the elbow out swung it in, against the chest. Deepest arm skin inside the trunk (a trunk
+outline in 4 cm slices, so good to about a centimetre), over a whole beckon, over all 81 points mid-carry and as the stone is set, and over the whole turn at E5, A1 and J9:
+
+| | beckon | placing a stone |
+| --- | --- | --- |
+| sect-woman-c | 3 mm | 21 mm, in passing on the way to J9 |
+| vsix-joiner | 0 mm | 0 mm |
+| sect-man-a | 0 mm | 69 mm, his bunched sleeve at the armpit, J9 |
+
+Before, the Joiner's forearm went 156 mm in while beckoning. The hand and sleeve stay out of the table and board through a beckon and those three turns, but for 3 mm of the Sect Sister's cuff at E5. The
+forearm now turns 76 degrees at most while placing (it was 147), and the elbow tops out at
+about 3 m/s at the points timed (it jumped at up to 18 in an earlier pass).
+
+Photos looked at, linked and not copied: [a beckoning hand](https://commons.wikimedia.org/wiki/File:Beckoning_hand_(6884592914).jpg) (fingers together, lightly curled) and
+[an arm held palm up](https://www.pakutaso.com/en/20250807232post-33511.html) (elbow just off the ribs, forearm out and up). No film of a real beckon was studied, so the timing is judged by eye.
+
+## The place around the row (`places.js`)
+
+The row sits in the Commons square, looking north to the two arches with the World and Factory houses either side. The place is built from the live
+composition (`/live/commons-shared-foundation-001/composition.json`) through the Commons' own asset layer, at its pinned revisions. Nothing is copied, so
+the game's Commons changes when the Commons does. `PLACES` lists the places; `?place=<key>` picks one, and `commons-door` is the default. A village, homestead
+or sect is a new entry with its live folder, the point the middle table stands on, and which way to face.
+
+- The plain matted room shows first, and stays if the place cannot be read. The game never waits for the place.
+- Left out: what is inside the houses, what stands behind the player or between them and the row (two planters), and the residents (the Joiner lives there and may be your opponent).
+- Pieces that share a material are joined: 627 meshes became 32, 94 thousand triangles. Ground shadows are one drawn texture; the sun's own stay sharp for the table.
+- Download: the shared registry is 1.6 MB (212 KB zipped) and the pieces are 147 KB before zipping.
+
+### Three other ways to be there, and a light that follows the game
+
+Wendell, 2026-12-25, on go-commons-look-1: "Show me other ways: From apathy to triumph; A place I am inside."
+
+- `?place=commons-house` is inside the Commons house, `?place=commons-door` is the same room facing its open door, and `?place=commons-circle` is the square at dusk with four residents standing round the row. Wendell, 2026-12-25: "Go with inside the house by the open door", so `commons-door` is the setting and the others stay in the list.
+- `quiet` is the light on arrival and `lit` is the light when the player wins. It warms with each turn, up to three quarters. A loss settles at a dim glow.
+- `eye` and `sit` are where the player looks from in that place.
+
+### The wave, corrected
+
+Wendell, 2026-12-25: "The joiners hand looks weird here". The hand was turned in the room's directions while the forearm swung, so the wrist folded to 51 degrees on the way. Now the forearm leads: the hand's lean and roll are blended on the arm itself. Going up and coming down the wrist bends 23 degrees at most; the call itself still curls to 31.
+
+## The test ground: `ground.html`
+
+Wendell, 2026-12-25, on go-commons-look-2: "Build a small one I can play: A test ground for the characters; 3D."
+
+One room, the three opponents, and four things to try: walk round someone, have them wave, have them place a stone (the middle first, then each corner), and light the room. It uses the game's own files, so a change to an opponent shows here first.
