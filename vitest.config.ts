@@ -248,6 +248,7 @@ export default defineConfig({
       'src/lib/board/look-app/__tests__/card-moves.test.ts',
       'src/lib/board/look-app/__tests__/campaign-of.test.ts',
       'src/lib/board/look-app/__tests__/accept.test.ts',
+      'src/lib/board/look-app/__tests__/seed-button.test.ts',
       'src/lib/board/look-app/__tests__/charge.test.ts',
       'src/app/api/board/saves/__tests__/route-card-play.test.ts',
       'src/lib/board/look-app/__tests__/look.test.ts',

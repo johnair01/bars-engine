@@ -3544,12 +3544,12 @@
           "x-choices": [
             {
               "label": "It finishes",
-              "note": "campaign-finite-infinite-author-ruling-001",
+              "note": null,
               "v": "finite"
             },
             {
               "label": "It keeps going",
-              "note": "upkeep-campaign-author-ruling-002",
+              "note": null,
               "v": "infinite"
             }
           ]

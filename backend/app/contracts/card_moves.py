@@ -395,7 +395,7 @@ class SeedCampaign(Work):
     """Offered on a card with no campaign to inherit (Wendell, 2026-12-25: "or for a Campaign seed intake move")."""
     move: Literal["seed-campaign"]
     shape: one("Does it finish?", {
-        "finite": ("It finishes", "campaign-finite-infinite-author-ruling-001"), "infinite": ("It keeps going", "upkeep-campaign-author-ruling-002"),
+        "finite": ("It finishes", None), "infinite": ("It keeps going", None),
     })
 
 

@@ -259,7 +259,7 @@ function mount(el, v, host){
       let h = asks().map((q, i) => has(q) ? row(told(q), 'data-edit="' + i + '"', 'Change', q.ask) : needed(q) ? row(q.ask, 'data-edit="' + i + '"', 'Pick', q.ask) : '').join('');
       const sel = (name, k, cur, none, list) => '<label>' + name + '<select data-' + k + '><option value="">' + none + '</option>' + list.map(l => '<option value="' + esc(l.v) + '"' + (cur === l.v ? ' selected' : '') + '>' + esc(l.label) + '</option>').join('') + '</select></label>';
       if (m.move) {
-        const lanes = PLAY[open].some(q => q.name === 'lane') ? '' : sel('Goes to', 'lane', lane, 'Usual lane', LANES), camps = v.campaign ? '<p>Campaign: ' + esc(v.campaign) + '</p>' : open === 'seed-campaign' ? '' : btn('data-seed', 'No campaign found: seed one');
+        const lanes = PLAY[open].some(q => q.name === 'lane') ? '' : sel('Goes to', 'lane', lane, 'Usual lane', LANES), camps = v.campaign ? '<p>Campaign: ' + esc(v.campaign) + '</p>' : open === 'seed-campaign' ? '' : takesWay(open) ? '<p>No campaign found</p>' : btn('data-seed', 'No campaign found: seed one');
         if (lanes || camps) h += '<div class="cs-slots">' + lanes + camps + '</div>';
       }
       // His own words are the last resort: closed until he opens them, and never needed.
@@ -317,7 +317,7 @@ function mount(el, v, host){
     const q = here.step === 'ask' ? asks()[here.q] : null;
     if (d.back !== undefined) back();
     else if (d.next !== undefined) turn(1);
-    else if (d.seed !== undefined) begin('seed-campaign');
+    else if (d.seed !== undefined) begin('seed-campaign', {});
     else if (d.accept !== undefined) begin('yes', {ways: [v.recommended]});
     else if (d.play !== undefined) { at = sheets.findIndex(s => answers() ? s.ways : s.moves); dir = 'fwd'; }
     else if (d.moves !== undefined) { at = sheets.findIndex(s => s.moves); dir = 'fwd'; }
