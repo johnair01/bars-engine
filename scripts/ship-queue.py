@@ -18,7 +18,7 @@ contract has a goal. The six-face read of the batch (row ship-align-1, answer B)
     python3 scripts/ship-queue.py --join      # for the chat that labelled a pull request: files the batch ticket when due
     python3 scripts/ship-queue.py --apply     # the hourly run: the same, and clears dead entries
 
-Needs `gh`, and COUNCIL_MENU_TOKEN or a proxy that adds it.
+Needs `gh`, and one of: the hourly job's GitHub sign-in, COUNCIL_MENU_TOKEN, or a proxy that adds it.
 """
 import json
 import os
@@ -40,6 +40,7 @@ FIRST_BATCH = 3
 BATCH_TITLE = re.compile(r'^Read ship batch (\d+)$')
 REPO = 'johnair01/bars-engine'
 BOARD = 'https://bars-engine.vercel.app/api/mcp'
+CI_BOARD = BOARD + '/ci-ship-queue'
 TICKET = re.compile(r'\bcm[a-z0-9]{23}\b')
 
 
@@ -78,11 +79,22 @@ class Refused(Exception):
     """The board answered, and the answer was no."""
 
 
+def sign_in():
+    """(where the board is, the key to send). In the hourly GitHub job GitHub signs the run itself, so no secret is copied
+    there; elsewhere the council token or the session's proxy does it."""
+    token, url, bearer = (os.environ.get(k) for k in ('COUNCIL_MENU_TOKEN', 'ACTIONS_ID_TOKEN_REQUEST_URL', 'ACTIONS_ID_TOKEN_REQUEST_TOKEN'))
+    if token or not (url and bearer):
+        return BOARD, token or 'x'
+    req = urllib.request.Request(f'{url}&audience={CI_BOARD}', headers={'Authorization': 'Bearer ' + bearer})
+    return CI_BOARD, json.loads(fetch(req))['value']
+
+
 def board(tool, arguments):
     body = {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': tool, 'arguments': arguments}}
-    req = urllib.request.Request(BOARD, json.dumps(body).encode(), {
+    url, key = sign_in()
+    req = urllib.request.Request(url, json.dumps(body).encode(), {
         'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream',
-        'Authorization': 'Bearer ' + (os.environ.get('COUNCIL_MENU_TOKEN') or 'x'),
+        'Authorization': 'Bearer ' + key,
     })
     text = fetch(req)
     if text.startswith(('event:', 'data:')):
@@ -236,7 +248,7 @@ def main(mode):
     if state == 'unknown':
         print('\nUNKNOWN: the queue could not be counted, so nothing was written.')
         print('::error::The ship queue count is unknown. Challenged means Vercel blocked the call; HTTPError usually means '
-              'COUNCIL_MENU_TOKEN is missing; "not mergeable (unknown)" means GitHub is still working it out.')
+              'the board refused the sign-in; "not mergeable (unknown)" means GitHub is still working it out.')
         return 1
     print(f"\n{len(counted)} of {THRESHOLD}. " + ('FULL: the six faces read this batch.' if state == 'full' else 'Under: nothing ships. Stop here.'))
     if state == 'full':
