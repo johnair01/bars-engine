@@ -3,26 +3,19 @@ import path from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
+import config from '../../../vitest.config'
+
 /**
  * The guard that keeps a vitest suite from silently not running.
  *
- * `vitest.config.ts` lists the files it runs in a hand-maintained `include`
- * allowlist, because this repo names two harnesses the same: some `*.test.ts`
- * files are vitest suites, and ~100 others are `tsx` + `node:assert` scripts that
- * vitest cannot run. A glob over `*.test.ts` would sweep the node:assert files in
- * and break them, so the allowlist stays — but nothing stopped a new vitest file
- * from being left off it, and a suite that is not in the list is not run and not
- * reported. Day 13's suites shipped that way and sat unrun until this guard.
- *
- * This test is cheap and exact: it finds every file under `src` that imports from
- * vitest (the reliable mark of a vitest suite) and asserts each is registered. It
- * does not touch the node:assert scripts. When it fails, the fix is one line per
- * file in `vitest.config.ts` — add the path, and the suite runs from then on.
+ * `vitest.config.ts` builds its `include` list by finding the test files that import vitest, because this repo names two
+ * harnesses the same: some `*.test.ts` files are vitest suites, and about 200 others are `tsx` + `node:assert` scripts
+ * that vitest cannot run. This test finds the suites under `src` its own way and asserts the config picked up each one,
+ * so a change to the config cannot drop suites without a failure here.
  */
 
 const ROOT = process.cwd()
 const SRC = path.join(ROOT, 'src')
-const CONFIG = path.join(ROOT, 'vitest.config.ts')
 
 /** A file is a vitest suite if it imports from the vitest package. */
 const IMPORTS_VITEST = /(?:import|require)\b[^\n]*['"]vitest['"]/
@@ -46,33 +39,10 @@ function vitestSuitesUnderSrc(): string[] {
     .sort()
 }
 
-/** Turn an include entry into a matcher; `**` crosses folders and `*` stays inside one. */
-function includeMatcher(entry: string): RegExp {
-  const body = entry
-    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-    .replace(/\*\*\//g, '\u0000')
-    .replace(/\*/g, '[^/]*')
-    .replace(/\u0000/g, '(?:.*/)?')
-  return new RegExp(`^${body}$`)
-}
-
-function registeredIncludes(): { has(file: string): boolean } {
-  const config = readFileSync(CONFIG, 'utf-8')
-  const matches = config.match(/src\/[^'"]+\.test\.tsx?/g) ?? []
-  const matchers = matches.map(includeMatcher)
-  return { has: (file) => matchers.some((m) => m.test(file)) }
-}
-
 describe('vitest include registration', () => {
-  it('registers every vitest suite under src in vitest.config.ts', () => {
-    const registered = registeredIncludes()
-    const missing = vitestSuitesUnderSrc().filter((file) => !registered.has(file))
-    expect(
-      missing,
-      missing.length
-        ? `These vitest suites are not in vitest.config.ts include, so they do not run:\n  ${missing.join('\n  ')}\nAdd each path to the include array.`
-        : '',
-    ).toEqual([])
+  it('includes every vitest suite under src, and none of the node:assert scripts', () => {
+    const included = (config.test?.include ?? []).filter((file) => file.startsWith('src/'))
+    expect(included).toEqual(vitestSuitesUnderSrc())
   })
 
   it('finds itself, proving the detector actually matches vitest suites', () => {

@@ -179,13 +179,17 @@ pictures it took. Also run the narrow `npm run test:<area>` scripts for what you
 
 Failures that already exist on main are not yours to fix in an unrelated change. As of 2026-11-12 `npm run test:vitest`
 passes every suite here, so a failure belongs to the branch until you show it on main. The two that used to fail pass
-today: `vitest-include-registration` guards `vitest.config.ts` and caught `route-post.test.ts` missing from the include
-list (now in it), and `land-place` passes with the same tree.
+today: `vitest-include-registration` and `land-place`.
+
+A new vitest file needs no registration. `vitest.config.ts` finds every test file that imports vitest, so do not add
+paths to it. If it conflicts when you merge `main`, take `main`'s copy whole. The hand-kept list it replaced was one of the
+two files most pull requests conflicted on (2026-12-26).
 
 `public/registry.json` is generated, not committed: `npm run build` runs `npm run build:registry` before `next build`,
 and `scripts/local/dev.sh dev` runs it before `next dev`. It records each route's line number, so while it was committed
 almost every pull request that touched a route conflicted with `main` on it (2026-12-18). `npm run check:registry` builds
-it in memory and fails when it cannot be built or finds no routes.
+it in memory and fails when it cannot be built, finds no routes, or is committed again (a merge put it back on
+2026-12-19). If a merge reports it as changed here and deleted on `main`, run `git rm --cached public/registry.json`.
 
 A tree that has drifted from the lock is named before any step runs. `node_modules` can hold versions
 `package-lock.json` does not pin, and then eslint and tsc report the tree's faults as the branch's. On 2026-11-12 six
