@@ -35,6 +35,7 @@ import { givenToken, tokenMatches } from '@/lib/council/token'
 import { memberToolAllowed, oauthConfigured, READ_ONLY_TOOLS, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
 import { MAX_DOCS, MAX_IDS, MAX_LIVE_FILES, MAX_ROWS, ROW_DATA, STRAND, TOOLS } from '@/lib/mcp/council-tools'
 import { toolsFor } from '@/lib/mcp/tool-catalog'
+import { gameMasterOffer } from '@/lib/guide/offer'
 import { laneForWorkToken } from '@/lib/work/lanes'
 import { memberCanReadTicket, memberTicketRefusal, resolveCouncilAccess, type CouncilMemberScope } from '@/lib/council/access'
 import { hexagramPool, type PoolDb } from '@/lib/oracle-bridge/pool'
@@ -438,6 +439,10 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'ontology_profile') return ontologyProfileTool(args)
   if (name === 'mechanic_eval') return mechanicEval(args)
   if (name === 'faces_lens') return facesLens(args)
+  if (name === 'game_master_offer') {
+    const r = gameMasterOffer(args)
+    return 'error' in r ? bad(r.error) : ok(r)
+  }
   if (name === 'shaman_intake') return shamanIntake(args)
   if (name === 'get_bar_cultivation_contract') return ok(getContract())
   if (name === 'list_applicable_bar_moves') {

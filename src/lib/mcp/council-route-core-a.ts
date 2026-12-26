@@ -259,7 +259,7 @@ export function rpcError(id: RpcId, code: number, message: string, status = 200,
   return NextResponse.json({ jsonrpc: '2.0', id, error }, { status, headers: NO_STORE })
 }
 
-export const INSTRUCTIONS = 'The Council Board on bars-engine. Store a picture with put_picture, post a question, position, '
+export const INSTRUCTIONS = 'The Council Board on bars-engine. New here, or asking how to help? Call game_master_offer. Store a picture with put_picture, post a question, position, '
   + 'term, cause or battle with post_rows, and see one back with read_picture. Every row carries its pass and a '
   + 'lane naming the environment that posted it. Run the reach test first (council/faces.yaml in '
   + 'six-faces-council, or the six-faces skill this server publishes). A question for Wendell is a row, never a line '

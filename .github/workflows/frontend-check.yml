@@ -49,7 +49,13 @@ jobs:
 
       # These three failed on main on 2026-12-24 while this job passed, because the job ran none of them. No database.
       - name: Board MCP tool list, move rules and move log
-        run: npx vitest run src/lib/mcp/__tests__/tool-catalog.test.ts src/lib/board/__tests__/move-rules.test.ts src/lib/board/__tests__/move-log-bar.test.ts
+        run: npx vitest run src/lib/mcp/__tests__/tool-catalog.test.ts src/lib/board/__tests__/move-rules.test.ts src/lib/board/__tests__/move-log-bar.test.ts src/lib/guide/__tests__/offer.test.ts
+
+      # The Pydantic contracts: dominion, practice moves, cards, looks. No job ran these before 2026-12-26. No database.
+      - name: Pydantic contracts
+        run: |
+          python3 -m venv /tmp/contracts && /tmp/contracts/bin/pip install -q 'pydantic>=2' pytest
+          cd backend && /tmp/contracts/bin/python -m pytest tests/test_contracts -q && /tmp/contracts/bin/python -m app.contracts.schema --check
 
       # Foundry browser-verify: the manifest rules and the receipt fingerprint, with no browser and no database. The
       # operation itself needs Chromium and a local Postgres, which is the box's job (tools/foundry/ops/README.md).
