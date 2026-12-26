@@ -16,6 +16,12 @@ const $ = id => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new TH
 const still = matchMedia('(prefers-reduced-motion: reduce)'), wait = ms => new Promise(r => setTimeout(r, ms));
 const WHY = { occupied: at => `${at} has a stone on it already.`, suicide: at => `A stone at ${at} would be captured right away.`, ko: at => `${at} would retake the stone just captured. Play somewhere else first.`, superko: at => `Playing ${at} would repeat an earlier position, which the rules don't allow.` };
 
+// ---- met: this page as the screen a game is played on, opened by the room you met them in (ground.js). Only that opponent is here; when you
+// leave, the room is told how it went. Wendell, 2026-12-26: "not unlike a pokemon battle screen ... at the end of the game they return to
+// where they met the NPC". The room hands an unfinished game back in the frame's name, for a page that may keep nothing on the device.
+const met = CAST.findIndex(c => c.key === new URLSearchParams(location.search).get('met')), tell = o => { if (parent !== window) parent.postMessage({ go: true, ...o }, '*'); else if (o.leave) location.href = './ground.html'; };
+const given = (() => { try { return met < 0 ? null : JSON.parse(window.name); } catch { return null; } })();
+
 // ---- the room ------------------------------------------------------------------------------------------------------------------------
 const canvas = $('table'), R = new THREE.WebGLRenderer({ canvas, antialias: true }); R.setPixelRatio(Math.min(2, devicePixelRatio)); R.toneMapping = THREE.ACESFilmicToneMapping; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0xd9c4a6); const hemi = new THREE.HemisphereLight(0xf6f1ea, 0xa89a86, 2.1); scene.add(hemi);
@@ -35,7 +41,7 @@ for (const c of ['black', 'white']) { const g = set['stone-' + c].clone(true); g
 // ---- the game ------------------------------------------------------------------------------------------------------------------------
 let game = newGame('g'), seed = 1, aim = null, busy = true, hand = null, thinking = 0, sat = null, face = 0, moving = null; const ME = 'black', them = () => CAST[face].name, They = () => { const n = them(); return n[0].toUpperCase() + n.slice(1); };
 const keep = () => { try { localStorage.setItem(KEEP + CAST[face].key, JSON.stringify({ id: game.id, seed, turns: game.turns })); } catch { /* a private window keeps nothing; the game still plays */ } };
-const kept = (i = face) => { try { const k = JSON.parse(localStorage.getItem(KEEP + CAST[i].key)); return k?.turns?.length ? { game: replay(k.id, k.turns), seed: k.seed } : null; } catch { return null; } };
+const kept = (i = face) => { try { const k = JSON.parse(localStorage.getItem(KEEP + CAST[i].key)); if (k?.turns?.length) return { game: replay(k.id, k.turns), seed: k.seed }; } catch { /* a private window */ } return i === met && given?.turns?.length ? { game: replay(given.id, given.turns), seed: given.seed } : null; };
 const onBoard = g => { const out = new Map(); g.board.signMap.forEach((row, y) => row.forEach((s, x) => { if (s) out.set(COLS[x] + (BOARD.n - y), s > 0 ? 'black' : 'white'); })); return out; };
 function setStone(n, c) { const s = set['stone-' + c].clone(true); s.position.copy(pointAt(n)); s.userData.color = c; stones.set(n, s); layer.add(s); return s; }
 function lay(g) { const want = onBoard(g); for (const [n, s] of stones) if (want.get(n) !== s.userData.color) { layer.remove(s); stones.delete(n); } for (const [n, c] of want) if (!stones.has(n)) setStone(n, c); mark(); }
@@ -54,7 +60,7 @@ function say() {
   else if (busy && toPlay(game) === ME && t) { $('status').textContent = `${They()} ${t.move === 'pass' ? 'passes' : 'is placing a stone'}`; $('aim').textContent = ''; }
   else { $('status').textContent = toPlay(game) === ME ? n === 1 ? 'You play black and go first' : `Your turn, move ${n}` : `${They()} is thinking`; $('aim').textContent = aim ? aim.why ? aim.why : `${aim.at} is open.` : t ? (t.move === 'pass' ? (t.color === ME ? 'You passed.' : `${They()} passed. Pass too and the game ends.`) : `${t.color === ME ? 'You' : They()} played ${t.at}.`) + (toPlay(game) === ME && close < 0.5 ? ' Tap the board to look closer.' : '') : close < 0.5 ? 'Tap the board to look closer.' : 'Tap where two lines cross to aim.'; }
   $('place').textContent = aim && !aim.why ? `Place at ${aim.at}` : 'Place stone'; $('place').disabled = !mine() || !aim || !!aim.why; $('pass').disabled = !mine(); $('again').disabled = !game.turns.length;
-  $('view').textContent = goal ? 'Sit back' : 'Look closer';
+  $('view').textContent = goal ? 'Sit back' : 'Look closer'; if (met >= 0) { $('leave').textContent = 'Leave game'; if (over) { $('place').textContent = 'Stand up'; $('place').disabled = false; } }
 }
 function aimTo(at) {
   if (at === (aim?.at ?? null)) return;
@@ -149,9 +155,10 @@ canvas.addEventListener('wheel', e => { e.preventDefault(); if (sat != null && M
 addEventListener('keydown', e => { if ($('ask').open) return; if (sat == null) { if (e.key === 'ArrowRight') turnTo(face + 1); else if (e.key === 'ArrowLeft') turnTo(face - 1); return; } if (e.target.closest?.('button') && !e.key.startsWith('Arrow') && e.key !== 'Escape') return; const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
   if (step) { e.preventDefault(); go(1); picked = true; const at = aim?.at || 'E5', c = Math.max(0, Math.min(8, COLS.indexOf(at[0]) + (aim ? step[0] : 0))), r = Math.max(1, Math.min(9, +at[1] + (aim ? step[1] : 0))); aimTo(COLS[c] + r); }
   else if (e.key === 'Enter' && aim && !aim.why) { e.preventDefault(); take(aim.at); } else if (e.key === 'Escape') go(0); });
-$('place').onclick = () => { if (aim && !aim.why) { picked = false; take(aim.at); } }; $('pass').onclick = () => take(null); $('view').onclick = () => go(goal ? 0 : 1);
+$('place').onclick = () => { if (met >= 0 && isOver(game)) return leave(); if (aim && !aim.why) { picked = false; take(aim.at); } }; $('pass').onclick = () => take(null); $('view').onclick = () => go(goal ? 0 : 1);
 $('again').onclick = async () => { if (isOver(game) || await ask('Start a new game?', `This clears the board and the ${game.turns.length} ${game.turns.length === 1 ? 'move' : 'moves'} played.`, 'New game', 'Keep playing') === 'yes') fresh(); };
-$('sit').onclick = sitDown; $('leave').onclick = standUp;
+$('sit').onclick = sitDown; $('leave').onclick = () => met < 0 ? standUp() : leave();
+function leave() { const s = isOver(game) ? score(game) : null; tell({ leave: true, result: s && s.black - s.white, kept: s ? null : { id: game.id, seed, turns: game.turns } }); }
 addEventListener('resize', fit); { const o = new ResizeObserver(fit); o.observe($('bar')); o.observe($('choose')); }
 
 // the people: the one you face calls you over, then waits (leaning in to play, they look a little up, so the face is seen); once you sit they watch the board, or you
@@ -175,11 +182,12 @@ function frame(now) {
   for (const e of edges) e.el.className = aim && aim.at.includes(e.t) ? 'on' : ''; const tag = $('tag'); tag.hidden = !aim || close < 0.98; if (!tag.hidden) { const s = px(pointAt(aim.at)); tag.textContent = aim.at; tag.className = aim.why ? 'no' : ''; const w = tag.offsetWidth, y = s.y - 78 < 4 ? s.y + 44 : s.y - 78; tag.style.transform = `translate(${Math.max(4, Math.min(innerWidth - w - 4, s.x - w / 2))}px,${y}px)`; }
   R.render(scene, cam);
 }
-{ let k = null; try { k = localStorage.getItem(LAST); } catch { /* none kept */ } const i = CAST.findIndex(c => c.key === k); face = i < 0 ? 1 : i; slide = room.seats[face].x; }
-show(); say(); R.setAnimationLoop(frame);
+{ let k = null; try { k = localStorage.getItem(LAST); } catch { /* none kept */ } const i = CAST.findIndex(c => c.key === k); face = met >= 0 ? met : i < 0 ? 1 : i; slide = room.seats[face].x; }
+if (met >= 0) { sitDown(); sitting = 1; look(); } else { show(); say(); } R.setAnimationLoop(frame);
 window.GO = { get game() { return game; }, get aim() { return aim; }, get close() { return close; }, get sitting() { return sitting; }, get busy() { return busy; }, get hand() { return !!hand; }, get here() { return room.seats.map(s => !!s.body); }, px: at => px(pointAt(at)), turnTo, room, ready: true };
 // the one in front first, then the rest, then your own hands; the game plays without any of them
 await room.fill(face).then(say).catch(e => console.warn('No opponent drawn:', e.message));
-for (const i of CAST.keys()) await room.fill(i).then(say).catch(() => {});
+if (met < 0) for (const i of CAST.keys()) await room.fill(i).then(say).catch(() => {});
 hands().catch(e => console.warn('Playing without the hands:', e.message));
-loadPlace(placeKey).then(p => { room.stand(p); around = p; p.light(0, { scene, hemi, sun }); window.GO.place = p; window.GO.glow = () => spiritNow; window.GO.show = u => { shown = spiritNow = u; p.light(u, { scene, hemi, sun }); }; }).catch(e => console.warn('Playing in the plain room:', e.message));
+const set3 = loadPlace(placeKey).then(p => { room.stand(p); around = p; p.light(0, { scene, hemi, sun }); window.GO.place = p; window.GO.glow = () => spiritNow; window.GO.show = u => { shown = spiritNow = u; p.light(u, { scene, hemi, sun }); }; }).catch(e => console.warn('Playing in the plain room:', e.message));
+set3.then(() => requestAnimationFrame(() => requestAnimationFrame(() => tell({ ready: true })))); // the curtain goes up on a finished picture

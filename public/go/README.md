@@ -159,10 +159,12 @@ Wendell, 2026-12-25, on go-commons-look-1: "Show me other ways: From apathy to t
 
 Wendell, 2026-12-25: "The joiners hand looks weird here". The hand was turned in the room's directions while the forearm swung, so the wrist folded to 51 degrees on the way. Now the forearm leads: the hand's lean and roll are blended on the arm itself. Going up and coming down the wrist bends 23 degrees at most; the call itself still curls to 31.
 
-## The test ground: `ground.html`
+## Meeting someone: `ground.html`
 
-Wendell, 2026-12-25, on go-commons-look-2: "Build a small one I can play: A test ground for the characters; 3D."
+Wendell, 2026-12-26, on go-ground-look-1: "What I'm imagining is not unlike a pokemon battle screen. These people will ask the NPCs to play go the screen will cut to black and open on a separate screen at the end of the game they return to where they met the NPC. Right now it seems like the room will be crowded with NPCs sitting a go boards in the room". And in chat: "I don't have a link to being able to walk around them".
 
-Then, 2026-12-26, of a first version that only turned the view: "I don't have a link to being able to walk around them".
-
-You walk about the whole Commons house in first person: the stick or the arrow keys walk, a drag looks. The nearest person you are looking at is the one who waves or places a stone (the middle first, then each corner), and you can light the room. Walls, furniture, tables and people stop you; the floor is a 10 cm grid read from the place itself (`close` in `ground.js`), so another place in `PLACES` works without a hand-made map. `loadPlace(key, { whole: true })` also draws what the seated game leaves out behind the player. It uses the game's own files, so a change to an opponent shows here first.
+- You walk about the Commons house and its courtyard in first person: the stick or the arrow keys walk, a drag looks. Nobody sits at a board. Three people stand about (`SPOTS` in `ground.js`) and turn to you as you come near.
+- Ask the one in front of you to play: a nod, a cut to black, and `play.html?met=<key>` opens over the room in a frame with only that opponent. The room keeps your place underneath, so leaving or finishing puts you back where you stood.
+- The two pages talk by `postMessage`: `ready` lifts the black, `leave` carries the result, or the unfinished game, which comes back in the frame's name when you ask again.
+- `play.html` on its own goes to the room. `play.html?row` still opens the earlier row of tables.
+- Walls, furniture and people stop you. The floor is a 10 cm grid read from the place itself (`close`), so another entry in `PLACES` needs no hand-made map. `loadPlace(key, { whole: true })` also draws what the seated game leaves out behind the player.
