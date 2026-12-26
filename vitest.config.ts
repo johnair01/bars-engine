@@ -16,6 +16,7 @@ export default defineConfig({
       'src/lib/handcraft/__tests__/handcraft.test.ts',
       'src/lib/handcraft/__tests__/go-stone.test.ts',
       'src/lib/go/__tests__/go.test.ts',
+      'src/lib/keepers/__tests__/run.test.ts',
       'src/lib/go/__tests__/rules-bundle.test.ts',
       'src/lib/work/__tests__/inheritance-boundary.test.ts',
       'src/lib/graph/__tests__/subgraph.test.ts',
