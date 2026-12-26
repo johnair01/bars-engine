@@ -184,7 +184,8 @@ def batch_brief(n, counted):
             f'If the board already holds his answer to ship-batch-{n}, do not read again: ship or close as he said.\n\n'
             f'1. Convene the six faces on the batch (board ship-align-1, answer B). Store the pass as records/ship-batch-read-{n} '
             'with `batch`, the printed list.\n'
-            f'2. Post the ship question as row ship-batch-{n} with the same `batch`. The board refuses it without the read.\n'
+            f'2. Post the ship question as row ship-batch-{n} with the same `batch` and `carrier`, this ticket\'s id: his answer '
+            'wakes this ticket and files no other. The board refuses the row without the read or the carrier.\n'
             f'3. Release this ticket, then hold it: steer_ticket with lane "hold" and waitsOn ["row:ship-batch-{n}"]. A release alone leaves it '
             'ready, and another chat would read the batch again. Do not merge and do not close it: the next batch opens when it closes.')
 

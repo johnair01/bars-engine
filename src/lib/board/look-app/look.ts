@@ -1,4 +1,5 @@
 import 'server-only'
+import { inheritedCampaign } from './campaign-of'
 import { db } from '@/lib/db'
 import { latestDoc } from '@/lib/board/store'
 import { applyWrite, validateSave } from '@/lib/board/save'
@@ -194,16 +195,8 @@ export const lookViewById = (id: string) => viewOf(id)
 async function viewOf(rawId: unknown): Promise<LookView | { error: string }> {
   const found = await findLook(rawId)
   if ('error' in found) return found
-  const [answered, campaigns, foldInto] = await Promise.all([answeredOf(found.id), liveCampaigns(), foldCandidatesFor(found.id)])
-  return lookView(found.id, found.row, answered, campaigns, foldInto)
-}
-
-/** The campaigns a card can be sent to. A card still draws when they cannot be read. */
-async function liveCampaigns(): Promise<string[]> {
-  try {
-    const live = await db.campaign.findMany({ where: { status: 'LIVE' }, select: { name: true }, orderBy: { updatedAt: 'desc' }, take: 12 })
-    return live.map((c) => c.name)
-  } catch { return [] }
+  const [answered, campaign, foldInto] = await Promise.all([answeredOf(found.id), inheritedCampaign(found.id, found.row), foldCandidatesFor(found.id)])
+  return lookView(found.id, { ...found.row, campaign }, answered, [], foldInto)
 }
 
 /**
@@ -335,7 +328,7 @@ async function openDecisions(n: number): Promise<Picked[]> {
     if (picked.length >= n) break
     const row = await latestDoc('council', 'rows', q.id) as LookRow | null
     if (!row || row.kind !== 'questions') continue
-    const view = lookView(q.id, row, await answeredOf(q.id))
+    const view = lookView(q.id, { ...row, campaign: await inheritedCampaign(q.id, row) }, await answeredOf(q.id))
     if (view.answered || view.parked || !view.options.length) continue
     picked.push({ view, r: q as Picked['r'] })
   }
