@@ -1,0 +1,797 @@
+{
+ "schema": "playable-quest-0.3",
+ "id": "grove-workshop",
+ "version": "0.2.0",
+ "title": "The Grove workshop",
+ "about": "The first polarity a player meets: keep the old grove or build in it. Each person is met in one scene made of the five basic moves (src/lib/story-quest/scenes.ts). Farm numbers live in src/lib/between/farm.ts.",
+ "wording": "Two first lines keep the substance of living-commons-story-001. Every other line and the polarity map are agent drafts for Wendell to correct.",
+ "source": "live/living-commons-story-001/index.html, grove-workshop",
+ "start": "hail",
+ "weeds": "farm.weeds",
+ "places": [
+  "grove",
+  "tea",
+  "joiner",
+  "farm"
+ ],
+ "content": {},
+ "polarity": {
+  "id": "keep-and-build",
+  "name": "Keep and build",
+  "purpose": "A village people want to stay in",
+  "poles": [
+   {
+    "id": "keep",
+    "name": "Keep",
+    "resident": "tea",
+    "upsides": [
+     "People remember together",
+     "Old trees give shade and shelter"
+    ],
+    "downsides": [
+     "Nothing new has room",
+     "The people who make things leave"
+    ],
+    "practice": "Tend something old before you change it",
+    "warnings": [
+     "Every new idea sounds like a threat",
+     "You stop asking who needs room"
+    ],
+    "seed": {
+     "id": "bar-tend-one-old-tree",
+     "line": "Tend one old tree"
+    }
+   },
+   {
+    "id": "build",
+    "name": "Build",
+    "resident": "joiner",
+    "upsides": [
+     "People have a dry place to work",
+     "Someone new can learn a trade"
+    ],
+    "downsides": [
+     "Shared memory is lost",
+     "The work outgrows the place"
+    ],
+    "practice": "Make one small thing that fits the place",
+    "warnings": [
+     "You stop asking who was here before",
+     "Every open space looks empty"
+    ],
+    "seed": {
+     "id": "bar-build-one-small-bench",
+     "line": "Build one small bench"
+    }
+   }
+  ]
+ },
+ "stops": [
+  {
+   "id": "tea",
+   "name": "The Tea keeper",
+   "cue": "Talk to {who}"
+  },
+  {
+   "id": "joiner",
+   "name": "The Joiner",
+   "cue": "Talk to {who}"
+  },
+  {
+   "id": "ground",
+   "place": "grove",
+   "name": "The grove",
+   "cue": "Go and measure the ground"
+  },
+  {
+   "id": "choose",
+   "place": "grove",
+   "name": "The grove",
+   "cue": "They are both in the grove",
+   "with": [
+    "tea",
+    "joiner"
+   ]
+  },
+  {
+   "id": "tea-seed",
+   "place": "tea",
+   "name": "The Tea keeper",
+   "cue": "Go to {who}"
+  },
+  {
+   "id": "joiner-seed",
+   "place": "joiner",
+   "name": "The Joiner",
+   "cue": "Go to {who}"
+  },
+  {
+   "id": "farm",
+   "name": "Your homestead",
+   "cue": "Take the seed home"
+  },
+  {
+   "id": "task",
+   "place": "grove",
+   "name": "The grove",
+   "cue": "Do the task in the grove"
+  },
+  {
+   "id": "harvest",
+   "place": "farm",
+   "name": "Your homestead",
+   "cue": "Go home to your plant"
+  },
+  {
+   "id": "tea-give",
+   "place": "tea",
+   "name": "The Tea keeper",
+   "cue": "Carry your harvest to {who}"
+  },
+  {
+   "id": "joiner-give",
+   "place": "joiner",
+   "name": "The Joiner",
+   "cue": "Carry your harvest to {who}"
+  },
+  {
+   "id": "glad",
+   "place": "grove",
+   "name": "The grove",
+   "cue": "Go and see the grove",
+   "with": [
+    "tea",
+    "joiner"
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "id": "hail",
+   "stop": "tea",
+   "act": "Talk to {who}",
+   "answers": "tea",
+   "line": "You there, with the clean hands. Say you had an old grove. Would you keep it, or build in it?",
+   "choices": [
+    {
+     "id": "keep",
+     "label": "I would keep it",
+     "to": "tea",
+     "set": {
+      "lean": "keep"
+     }
+    },
+    {
+     "id": "build",
+     "label": "I would build in it",
+     "to": "tea",
+     "set": {
+      "lean": "build"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ground.measure",
+   "stop": "ground",
+   "act": "Measure between the roots",
+   "do": [
+    {
+     "kneel": true
+    }
+   ],
+   "to": "choose"
+  },
+  {
+   "id": "choose.agree",
+   "stop": "choose",
+   "line": "\"I could live with that,\" says the Tea keeper. \"So could I,\" says the Joiner. Now learn from the one you leaned away from.",
+   "choices": [
+    {
+     "id": "go",
+     "label": "Go to the Tea keeper",
+     "to": "tea.seed",
+     "when": {
+      "vars": {
+       "lean": "build"
+      }
+     }
+    },
+    {
+     "id": "on",
+     "label": "Go to the Joiner",
+     "to": "joiner.seed",
+     "when": {
+      "vars": {
+       "lean": "keep"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "choose.cut",
+   "stop": "choose",
+   "line": "The leaves turn grey. The Tea keeper won't look at you. The Joiner lets the axe hang. Every tree is still standing.",
+   "choices": [
+    {
+     "id": "listen",
+     "label": "Go and listen to the Tea keeper",
+     "to": "tea.seed",
+     "turn": "recover"
+    }
+   ]
+  },
+  {
+   "id": "choose.close",
+   "stop": "choose",
+   "line": "The leaves turn grey. The trees are safe. The Joiner rolls up the tools and won't look at you.",
+   "choices": [
+    {
+     "id": "listen",
+     "label": "Go and listen to the Joiner",
+     "to": "joiner.seed",
+     "turn": "recover"
+    }
+   ]
+  },
+  {
+   "id": "tea.seed",
+   "stop": "tea-seed",
+   "act": "Listen to {who}",
+   "line": "You asked what I was afraid of. Nobody does. Take this seed and tend one old tree. Then bring me what grows.",
+   "lineIf": [
+    {
+     "when": {
+      "way": "down"
+     },
+     "line": "You marked my grandmother's trees. Learn what they hold. Take this seed and tend one old tree. Then bring me what grows."
+    }
+   ],
+   "choices": [
+    {
+     "id": "take",
+     "label": "Take the seed",
+     "to": "farm.till",
+     "set": {
+      "seed": "keep"
+     }
+    }
+   ],
+   "answers": "tea"
+  },
+  {
+   "id": "joiner.seed",
+   "stop": "joiner-seed",
+   "act": "Listen to {who}",
+   "line": "You measured it. I only worried about it. Take this seed and build one small bench. Then bring me what grows.",
+   "lineIf": [
+    {
+     "when": {
+      "way": "down"
+     },
+     "line": "You closed the grove to me. Learn what I need. Take this seed and build one small bench. Then bring me what grows."
+    }
+   ],
+   "choices": [
+    {
+     "id": "take",
+     "label": "Take the seed",
+     "to": "farm.till",
+     "set": {
+      "seed": "build"
+     }
+    }
+   ],
+   "answers": "joiner"
+  },
+  {
+   "id": "farm.till",
+   "stop": "farm",
+   "act": "Dig a plot",
+   "do": [
+    {
+     "till": true
+    }
+   ],
+   "to": "farm.plant",
+   "farm": "till",
+   "move": "wakeUp"
+  },
+  {
+   "id": "farm.plant",
+   "stop": "farm",
+   "act": "Plant the seed",
+   "farm": "plant",
+   "line": "This seed stands for one task: tend one old tree. It ripens when the task is done.",
+   "lineIf": [
+    {
+     "when": {
+      "seed": "build"
+     },
+     "line": "This seed stands for one task: build one small bench. It ripens when the task is done."
+    }
+   ],
+   "choices": [
+    {
+     "id": "plant",
+     "label": "Plant the seed",
+     "to": "farm.water",
+     "do": [
+      {
+       "plant": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "farm.water",
+   "stop": "farm",
+   "act": "Water the seed",
+   "farm": "water",
+   "move": "openUp",
+   "do": [
+    {
+     "water": true
+    }
+   ],
+   "to": "task.tree",
+   "toIf": [
+    {
+     "when": {
+      "seed": "build"
+     },
+     "to": "task.bench"
+    }
+   ]
+  },
+  {
+   "id": "farm.weeds",
+   "stop": "farm",
+   "act": "Pull the weeds",
+   "farm": "reclear",
+   "move": "cleanUp",
+   "line": "Weeds grew while you were away. Your plant is alive under them. What kept you?",
+   "choices": [
+    {
+     "id": "work",
+     "label": "Other work",
+     "to": "@back",
+     "do": [
+      {
+       "weeds": false
+      }
+     ]
+    },
+    {
+     "id": "rest",
+     "label": "I needed rest",
+     "to": "@back",
+     "do": [
+      {
+       "weeds": false
+      }
+     ]
+    },
+    {
+     "id": "forgot",
+     "label": "I forgot",
+     "to": "@back",
+     "do": [
+      {
+       "weeds": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "task.tree",
+   "stop": "task",
+   "act": "Water the oldest tree",
+   "set": {
+    "grove": "tree"
+   },
+   "do": [
+    {
+     "kneel": true
+    },
+    {
+     "grove": "tree"
+    }
+   ],
+   "to": "harvest.ripen"
+  },
+  {
+   "id": "task.bench",
+   "stop": "task",
+   "act": "Build one small bench",
+   "set": {
+    "grove": "bench"
+   },
+   "do": [
+    {
+     "kneel": true
+    },
+    {
+     "grove": "bench"
+    }
+   ],
+   "to": "harvest.ripen"
+  },
+  {
+   "id": "harvest.ripen",
+   "stop": "harvest",
+   "act": "Kneel by your plant",
+   "farm": "ripen",
+   "move": "growUp",
+   "line": "Your task is done, so your plant can ripen. What did the task show you?",
+   "choices": [
+    {
+     "id": "care",
+     "label": "Old things need care",
+     "to": "harvest.pick",
+     "set": {
+      "learned": "Old things need care"
+     },
+     "do": [
+      {
+       "kneel": true
+      },
+      {
+       "ripen": true
+      }
+     ]
+    },
+    {
+     "id": "room",
+     "label": "New things need room",
+     "to": "harvest.pick",
+     "set": {
+      "learned": "New things need room"
+     },
+     "do": [
+      {
+       "kneel": true
+      },
+      {
+       "ripen": true
+      }
+     ]
+    },
+    {
+     "id": "both",
+     "label": "The grove can hold both",
+     "to": "harvest.pick",
+     "set": {
+      "learned": "The grove can hold both"
+     },
+     "do": [
+      {
+       "kneel": true
+      },
+      {
+       "ripen": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "harvest.pick",
+   "stop": "harvest",
+   "act": "Pick your harvest",
+   "farm": "pick",
+   "set": {
+    "picked": "yes"
+   },
+   "do": [
+    {
+     "pick": true
+    }
+   ],
+   "to": "tea.give",
+   "toIf": [
+    {
+     "when": {
+      "seed": "build"
+     },
+     "to": "joiner.give"
+    }
+   ]
+  },
+  {
+   "id": "tea.give",
+   "stop": "tea-give",
+   "act": "Give your harvest to {who}",
+   "farm": "give",
+   "move": "showUp",
+   "set": {
+    "grove": "whole"
+   },
+   "do": [
+    {
+     "give": true
+    },
+    {
+     "grove": "whole"
+    }
+   ],
+   "to": "tea.thanks"
+  },
+  {
+   "id": "tea.thanks",
+   "stop": "tea-give",
+   "answers": "tea",
+   "line": "You grew this from her tree? Sit down. I'll pour three cups.",
+   "choices": [
+    {
+     "id": "go",
+     "label": "Walk to the grove together",
+     "to": "end"
+    }
+   ]
+  },
+  {
+   "id": "joiner.give",
+   "stop": "joiner-give",
+   "act": "Give your harvest to {who}",
+   "farm": "give",
+   "move": "showUp",
+   "set": {
+    "grove": "whole"
+   },
+   "do": [
+    {
+     "give": true
+    },
+    {
+     "grove": "whole"
+    }
+   ],
+   "to": "joiner.thanks"
+  },
+  {
+   "id": "joiner.thanks",
+   "stop": "joiner-give",
+   "answers": "joiner",
+   "line": "Look at that. You built it to fit. Come and see, the bucket is empty.",
+   "choices": [
+    {
+     "id": "go",
+     "label": "Walk to the grove together",
+     "to": "end"
+    }
+   ]
+  },
+  {
+   "id": "end",
+   "stop": "glad",
+   "act": "Look at the grove",
+   "end": true,
+   "line": "The leaves are green. Three small benches stand between the trees. The Tea keeper and the Joiner are both glad you asked first.",
+   "lineIf": [
+    {
+     "when": {
+      "way": "down"
+     },
+     "line": "The leaves are green again. Three small benches stand between the trees. You left one person out, then you went back and listened. The Tea keeper and the Joiner are both glad."
+    }
+   ],
+   "recap": [
+    [
+     "You leaned toward",
+     "{lean}",
+     {
+      "lean": {
+       "keep": "Keeping what is old",
+       "build": "Making something new"
+      }
+     }
+    ],
+    [
+     "You grew",
+     "{seed}",
+     {
+      "seed": {
+       "keep": "The Tea keeper's seed",
+       "build": "The Joiner's seed"
+      }
+     }
+    ],
+    [
+     "You learned",
+     "{learned}"
+    ],
+    [
+     "You earned",
+     "{earned}",
+     {
+      "earned": {
+       "one": "One vibeulon",
+       "two": "Two vibeulons"
+      }
+     }
+    ]
+   ]
+  }
+ ],
+ "scenes": [
+  {
+   "id": "tea",
+   "stop": "tea",
+   "kind": "meet",
+   "pole": "keep",
+   "act": "Talk to {who}",
+   "shift": {
+    "from": "The grove is someone else's quarrel",
+    "to": "You promised to look at the roots"
+   },
+   "wakeUp": {
+    "line": "My grandmother planted those trees. The Joiner wants a workshop there before the rains.",
+    "plays": "build.downsides.0"
+   },
+   "openUp": {
+    "ask": "What do you want it to be?",
+    "line": "A place to sit with the people I miss. Every spring I pour her a cup there.",
+    "plays": "keep.upsides.0"
+   },
+   "cleanUp": {
+    "ask": "What are you afraid of?",
+    "line": "If one tree goes, what stops the rest? I quit talking to the Joiner over it.",
+    "plays": "keep.warnings.0"
+   },
+   "growUp": {
+    "ask": "What would help?",
+    "line": "Someone who looks at the roots before taking a side. I can't. I only see her hands.",
+    "plays": "keep.practice"
+   },
+   "showUp": [
+    {
+     "id": "look",
+     "ask": "I will look at the roots",
+     "plays": "purpose",
+     "line": "Then hear the Joiner first. Follow the hammering.",
+     "to": "joiner"
+    }
+   ],
+   "leave": {
+    "ask": "I have to go",
+    "to": "joiner"
+   }
+  },
+  {
+   "id": "joiner",
+   "stop": "joiner",
+   "kind": "meet",
+   "pole": "build",
+   "act": "Talk to {who}",
+   "shift": {
+    "from": "The Joiner looks like the one who wants to cut",
+    "to": "The Joiner never wanted to cut anything"
+   },
+   "wakeUp": {
+    "line": "Mind the bucket. The roof leaks, and six orders are waiting for a dry bench.",
+    "plays": "build.upsides.0"
+   },
+   "openUp": {
+    "ask": "What do you want to build?",
+    "line": "One dry room. I want to teach someone this trade before my hands give out.",
+    "plays": "build.upsides.1"
+   },
+   "cleanUp": {
+    "ask": "Why haven't you started?",
+    "line": "I would have to cut the old trees. I keep sharpening the axe, then I hang it up again.",
+    "plays": "build.downsides.0"
+   },
+   "growUp": {
+    "ask": "What do you need to know?",
+    "line": "How much room the roots leave. Three small benches would do. I never measured.",
+    "plays": "build.practice"
+   },
+   "showUp": [
+    {
+     "id": "measure",
+     "ask": "I will measure it",
+     "plays": "purpose",
+     "line": "Do that. I'll bring the Tea keeper, and we'll meet you there.",
+     "to": "ground.measure"
+    }
+   ],
+   "leave": {
+    "ask": "I have to go",
+    "to": "ground.measure"
+   }
+  },
+  {
+   "id": "choose",
+   "stop": "choose",
+   "kind": "crossing",
+   "act": "Step between them",
+   "shift": {
+    "from": "One of them has to lose",
+    "to": "The grove has a way forward, or someone has been left out"
+   },
+   "wakeUp": {
+    "line": "\"Not this tree,\" says the Tea keeper. \"Then where?\" says the Joiner, holding the axe.",
+    "plays": "keep.warnings.0"
+   },
+   "openUp": {
+    "ask": "Ask what they both want",
+    "line": "\"People sitting here,\" says the Tea keeper. \"Same,\" says the Joiner. \"On something I made.\"",
+    "plays": "purpose"
+   },
+   "cleanUp": {
+    "ask": "Ask what is in the way",
+    "line": "\"You never asked me,\" says the Tea keeper. The Joiner puts the axe down.",
+    "plays": "build.warnings.0"
+   },
+   "growUp": {
+    "ask": "Show them what you measured",
+    "line": "You pace it out between the roots. Three small benches fit. No root gets cut.",
+    "plays": "build.practice",
+    "do": [
+     {
+      "kneel": true
+     }
+    ],
+    "needs": [
+     "tea.showUp",
+     "joiner.showUp"
+    ]
+   },
+   "showUp": [
+    {
+     "id": "fit",
+     "ask": "Set small benches between the trees",
+     "plays": "purpose",
+     "needs": [
+      "choose.growUp"
+     ],
+     "to": "choose.agree",
+     "turn": "up",
+     "do": [
+      {
+       "grove": "green"
+      }
+     ]
+    },
+    {
+     "id": "cut",
+     "ask": "Mark the trees for cutting",
+     "plays": "build.downsides.0",
+     "needs": [],
+     "to": "choose.cut",
+     "set": {
+      "seed": "keep",
+      "grove": "grey"
+     },
+     "turn": "down",
+     "do": [
+      {
+       "grove": "grey"
+      }
+     ]
+    },
+    {
+     "id": "close",
+     "ask": "Keep all building out",
+     "plays": "keep.downsides.1",
+     "needs": [],
+     "to": "choose.close",
+     "set": {
+      "seed": "build",
+      "grove": "grey"
+     },
+     "turn": "down",
+     "do": [
+      {
+       "grove": "grey"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

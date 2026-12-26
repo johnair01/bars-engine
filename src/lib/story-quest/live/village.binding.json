@@ -1,0 +1,93 @@
+{
+ "schema": "quest-binding-0.1",
+ "world": "patreon-village-3d",
+ "quest": "orientation-ch1",
+ "places": {
+  "field": {
+   "person": "seed",
+   "who": "the Seed Carrier",
+   "prop": [
+    -1.5,
+    1.0
+   ]
+  },
+  "court": {
+   "at": [
+    0.4,
+    2.2
+   ],
+   "who": "Yun",
+   "prop": [
+    1.9,
+    0.5
+   ]
+  },
+  "gate": {
+   "person": "gate",
+   "who": "the Gate Keeper",
+   "prop": [
+    1.5,
+    0.3
+   ]
+  },
+  "bell": {
+   "person": "lamp",
+   "who": "the Lamp Keeper",
+   "prop": [
+    1.5,
+    0.4
+   ]
+  },
+  "farm": {
+   "page": "home.html",
+   "at": [
+    -12,
+    6
+   ],
+   "act": "Go home",
+   "who": "Your homestead"
+  },
+  "hollow": {
+   "zone": "forest",
+   "at": [
+    100,
+    0
+   ],
+   "who": "The Hollow",
+   "prop": [
+    0,
+    0
+   ]
+  },
+  "stone": {
+   "person": "road",
+   "who": "the Road Walker",
+   "prop": [
+    1.4,
+    -1.0
+   ]
+  }
+ },
+ "paths": {
+  "forest": {
+   "at": [
+    13,
+    6
+   ],
+   "label": "Take the path to the forest"
+  },
+  "village": {
+   "label": "Go back to the village",
+   "from": {
+    "forest": [
+     100,
+     8
+    ],
+    "home": [
+     200,
+     8
+    ]
+   }
+  }
+ }
+}

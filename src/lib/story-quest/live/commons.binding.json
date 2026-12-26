@@ -1,0 +1,72 @@
+{
+ "schema": "quest-binding-0.1",
+ "world": "commons-shared-foundation-001",
+ "quest": "orientation-ch1",
+ "places": {
+  "field": {
+   "person": "npc-seed",
+   "who": "the Seed Carrier",
+   "name": "The seed house",
+   "prop": [
+    1.8,
+    -0.6
+   ]
+  },
+  "court": {
+   "person": "npc-road",
+   "who": "the Road Walker",
+   "name": "The plaza",
+   "prop": [
+    1.6,
+    0.8
+   ]
+  },
+  "gate": {
+   "person": "npc-gate",
+   "who": "the Gate Keeper",
+   "prop": [
+    0,
+    2.0
+   ]
+  },
+  "bell": {
+   "person": "npc-lamp",
+   "who": "the Lamp Keeper",
+   "prop": [
+    2.0,
+    0.6
+   ]
+  },
+  "farm": {
+   "page": "home.html",
+   "at": [
+    -2.2,
+    -2.6
+   ],
+   "act": "Go home",
+   "who": "Your homestead"
+  },
+  "hollow": {
+   "at": [
+    0,
+    -17
+   ],
+   "who": "The Hollow",
+   "prop": [
+    0,
+    0
+   ]
+  },
+  "stone": {
+   "at": [
+    0,
+    15
+   ],
+   "who": "the heart stone",
+   "prop": [
+    0,
+    1.2
+   ]
+  }
+ }
+}
