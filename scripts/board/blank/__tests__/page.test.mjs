@@ -47,6 +47,8 @@ describe('ifTabLeaves: what a page can let go of', () => {
     expect(ifTabLeaves(nested, 'a').reaches.map((r) => r.how[0])).toEqual(['name', 'built id'])
     const star = `<button id="tab-z">Your eyes <b>1</b></button><section id="view-z"><i id="zz"></i></section>\n<script>inp.accept="image/*"\ndocument.getElementById("zz").hidden=true /* note */\nsay('look on Your eyes')</script>`
     expect(ifTabLeaves(star, 'z')).toMatchObject({ reaches: [{ line: 3, ids: ['zz'] }], promises: [4] })
+    for (const pick of ['#zz,#q', '#zz:empty', '#zz>b', 'i #zz']) expect(ifTabLeaves(star + `\n<script>document.querySelector("${pick}")</script>`, 'z').reaches).toHaveLength(2)
+    expect(ifTabLeaves(star + `\n<script>el("zz-other")</script>`, 'z').reaches).toHaveLength(1)
     expect(() => ifTabLeaves(PAGE, 'none')).toThrow('no tab called none')
   })
 })

@@ -16,7 +16,7 @@ const words = (v: unknown) => (typeof v === 'string' ? v.trim().replace(/\s+/g, 
 const said = (e: Entry) => words(e.decision).replace(/[.!]+$/, '')
 export const isStamp = (e: Entry) => said(e) === 'logged'
 
-/** Where, when and how an entry was kept. Every other field may be what the person said. */
+/** Where, when and how an entry was kept, its status included. Every other field may be what the person said. */
 const KEEPING = new Set(['decision', 'id', 'kind', 'label', 'savedAt', 'saved_at', 'recorded', 'record', 'pass', 'faces', 'status', 'via', 'by', 'carriedFrom', 'history'])
 const told = (v: unknown) => (v === undefined || v === null || v === '' ? '' : typeof v === 'string' ? words(v) : JSON.stringify(v))
 /** Two entries agree when the decision is the same and no field both of them fill says something else. */

@@ -116,9 +116,9 @@ export function ifTabLeaves(html, tab) {
   // A page also reaches a tab by its bare name, or by an id it builds from the name: 'tab-' + which.
   const byName = new RegExp(`['"\`#]${escaped(tab)}['"\`]`), built = /['"`#](?:tab|view|n)-(?:['"`]\s*\+|\$\{)/
   const reaches = outside.flatMap(({ text, line }) => {
-    const hit = ids.filter((id) => new RegExp(`['"\`#]${escaped(id)}['"\`\\s.\\])]`).test(text))
+    const hit = ids.filter((id) => new RegExp(`['"\`#]${escaped(id)}(?![\\w-])`).test(text))
     const how = [...(hit.length ? ['id'] : []), ...(byName.test(text) ? ['name'] : []), ...(built.test(text) ? ['built id'] : [])]
     return how.length ? [{ line, how, ids: hit }] : []
   })
-  return { holds, reaches, promises: outside.filter(({ text }) => said.test(text)).map(({ line }) => line) }
+  return { holds, reaches, promises: outside.filter(({ text }) => said.test(text) && !text.includes(`id="tab-${tab}"`)).map(({ line }) => line) }
 }
