@@ -99,6 +99,12 @@ vi.mock('@/lib/board/session-write', async (orig) => ({
 import { boardTools } from '@/lib/mcp/tool-catalog'
 import { POST } from '../route'
 
+// Done means merged: these tickets name pull requests, so GitHub's answer is stood in for as merged.
+vi.mock('@/lib/board/pr-state', async original => ({
+  ...await original<typeof import('@/lib/board/pr-state')>(),
+  readPullsKeyless: async (nodes: string[]) => nodes.map(node => ({ node, readAt: '', state: 'closed', merged: true })),
+}))
+
 const KEY = 'test-council-key'
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')
 const PICTURE = `data:image/png;base64,${PNG.toString('base64')}`

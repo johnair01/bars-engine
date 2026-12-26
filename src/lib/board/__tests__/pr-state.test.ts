@@ -55,4 +55,15 @@ describe('readPull', () => {
     expect((await readPull('pr:o/r#1', undefined)).unread).toBe('no GitHub token')
     expect((await readPull('pr:o/r#1', 't', answers({}, 404))).unread).toBe('GitHub answered 404')
   })
+
+  const refusesKey = (keylessStatus: number) => (async (_url: string, init?: RequestInit) =>
+    (init?.headers as Record<string, string>).Authorization
+      ? new Response('{}', { status: 401 })
+      : new Response(JSON.stringify({ state: 'closed', merged: true }), { status: keylessStatus })) as typeof fetch
+
+  it('reads a public repository without a key when asked and the token is refused', async () => {
+    expect(await readPull('pr:o/r#1', 't', refusesKey(200), true)).toMatchObject({ state: 'closed', merged: true })
+    expect((await readPull('pr:o/r#1', 't', refusesKey(200))).unread).toBe('GitHub answered 401')
+    expect((await readPull('pr:o/r#1', 't', refusesKey(404), true)).unread).toBe('GitHub answered 401')
+  })
 })
