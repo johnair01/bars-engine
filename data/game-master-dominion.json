@@ -1,0 +1,124 @@
+{
+  "dominions": [
+    {
+      "face": "shaman",
+      "domain": "GATHERING_RESOURCES",
+      "offer": "helps you feel what you need before you count it"
+    },
+    {
+      "face": "shaman",
+      "domain": "RAISE_AWARENESS",
+      "offer": "helps you notice what is around you and how it feels"
+    },
+    {
+      "face": "shaman",
+      "domain": "DIRECT_ACTION",
+      "offer": "helps you check whether you are ready to act, fear included"
+    },
+    {
+      "face": "shaman",
+      "domain": "SKILLFUL_ORGANIZING",
+      "offer": "helps a group feel that they belong together"
+    },
+    {
+      "face": "challenger",
+      "domain": "GATHERING_RESOURCES",
+      "offer": "dares you to ask for as much as you need"
+    },
+    {
+      "face": "challenger",
+      "domain": "RAISE_AWARENESS",
+      "offer": "dares you to say what you believe is true, even if people push back"
+    },
+    {
+      "face": "challenger",
+      "domain": "DIRECT_ACTION",
+      "offer": "dares you to draw a line and act on it"
+    },
+    {
+      "face": "challenger",
+      "domain": "SKILLFUL_ORGANIZING",
+      "offer": "dares you to say so when a group is not working"
+    },
+    {
+      "face": "regent",
+      "domain": "GATHERING_RESOURCES",
+      "offer": "helps you choose what to fund and account for it honestly"
+    },
+    {
+      "face": "regent",
+      "domain": "RAISE_AWARENESS",
+      "offer": "helps you choose a message and keep telling it"
+    },
+    {
+      "face": "regent",
+      "domain": "DIRECT_ACTION",
+      "offer": "helps you take responsibility for one action and finish it"
+    },
+    {
+      "face": "regent",
+      "domain": "SKILLFUL_ORGANIZING",
+      "offer": "helps a group agree on roles and keep them"
+    },
+    {
+      "face": "architect",
+      "domain": "GATHERING_RESOURCES",
+      "offer": "helps you count what you have and choose what to multiply"
+    },
+    {
+      "face": "architect",
+      "domain": "RAISE_AWARENESS",
+      "offer": "helps you build a story and test whether it reaches people"
+    },
+    {
+      "face": "architect",
+      "domain": "DIRECT_ACTION",
+      "offer": "helps you compare actions and pick one that changes more for less effort"
+    },
+    {
+      "face": "architect",
+      "domain": "SKILLFUL_ORGANIZING",
+      "offer": "helps you design how a group shares its work"
+    },
+    {
+      "face": "diplomat",
+      "domain": "GATHERING_RESOURCES",
+      "offer": "helps you ask in a way that leaves people free to say no"
+    },
+    {
+      "face": "diplomat",
+      "domain": "RAISE_AWARENESS",
+      "offer": "helps people speak for themselves"
+    },
+    {
+      "face": "diplomat",
+      "domain": "DIRECT_ACTION",
+      "offer": "helps you act with people and keep them safe"
+    },
+    {
+      "face": "diplomat",
+      "domain": "SKILLFUL_ORGANIZING",
+      "offer": "helps a group share power"
+    },
+    {
+      "face": "sage",
+      "domain": "GATHERING_RESOURCES",
+      "offer": "helps you learn from how resources come and go"
+    },
+    {
+      "face": "sage",
+      "domain": "RAISE_AWARENESS",
+      "offer": "helps you ask whether one event belongs to a larger pattern"
+    },
+    {
+      "face": "sage",
+      "domain": "DIRECT_ACTION",
+      "offer": "helps you look at what an action might change, before and after it"
+    },
+    {
+      "face": "sage",
+      "domain": "SKILLFUL_ORGANIZING",
+      "offer": "helps a group learn from how it works together"
+    }
+  ]
+}

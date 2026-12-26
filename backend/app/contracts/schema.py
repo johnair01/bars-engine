@@ -9,6 +9,7 @@ from pydantic import BaseModel
 
 from .card_moves import CardPlay
 from .contract import DesignContract, EffectiveContract, SurfaceBinding
+from .dominion import DominionBoard, GuideOffer
 from .findings import Finding
 from .go_turns import GoResult, GoTurn
 from .look import Answer, Look
@@ -26,6 +27,8 @@ MODELS: dict[str, type[BaseModel]] = {
     "look": Look,
     "look-answer": Answer,
     "card-play": CardPlay,
+    "dominion-board": DominionBoard,
+    "guide-offer": GuideOffer,
 }
 # The card's shape sits with the other move shapes the board reads, at the repo root.
 MOVES_DIR = Path(__file__).resolve().parents[3] / "schemas" / "moves"
