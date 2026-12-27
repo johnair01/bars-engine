@@ -7,7 +7,7 @@
  */
 
 import { z } from 'zod'
-import { NEXT_MOVE_TOOL } from '@/lib/mcp/loop-tools'
+import { NEXT_MOVE_TOOL, RECONCILE_TERMINAL_TOOL } from '@/lib/mcp/loop-tools'
 import { MoveRecordSchema } from '@/lib/board/move-rules'
 import { MOVE_RECORD_FIELDS } from '@/lib/board/move-log'
 
@@ -44,8 +44,10 @@ export const MINTED_KIND_DOC = 'minted (BAR to the colorless vibeulon it minted)
 
 export function withMoveBarTools<T extends ToolMeta>(tools: T[]): ToolMeta[] {
   // NPG-15: next_move joins the list here (dispatched by loop-tools.ts), beside the work-loop tools it does not belong to:
-  // it is read only, and they each write a claim stage.
-  const withNext: ToolMeta[] = tools.some(t => t.name === NEXT_MOVE_TOOL.name) ? tools : [...tools, NEXT_MOVE_TOOL]
+  // it is read only, and they each write a claim stage. Terminal attribution reconciliation joins beside it: it writes
+  // only a context receipt and never claims, reopens or awards.
+  const joined = [NEXT_MOVE_TOOL, RECONCILE_TERMINAL_TOOL].filter(t => !tools.some(x => x.name === t.name))
+  const withNext: ToolMeta[] = joined.length ? [...tools, ...joined] : tools
   return withNext.map((tool): ToolMeta => {
     if (tool.name === 'log_move' && tool.inputSchema?.properties && !('cites' in tool.inputSchema.properties)) {
       return {

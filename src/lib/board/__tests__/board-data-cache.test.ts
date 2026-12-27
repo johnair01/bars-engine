@@ -13,12 +13,12 @@ const docs = { rows: { r1: { kind: 'questions', id: 'r1', q: 'Does it load?', or
 beforeEach(() => { db.boardSave.aggregate.mockReset(); store.latestDocs.mockReset(); store.latestDocs.mockResolvedValue(docs) })
 
 describe('boardData', () => {
-  it('reads only the resolved records, and reuses the result until a newer save lands', async () => {
+  it('reads only the resolved records and the lists, and reuses the result until a newer save lands', async () => {
     db.boardSave.aggregate.mockResolvedValue({ _max: { seq: BigInt(41) } })
     await boardData('council', 'https://x')
     await boardData('council', 'https://x')
     expect(store.latestDocs).toHaveBeenCalledTimes(1)
-    expect(store.latestDocs).toHaveBeenCalledWith('council', { recordKinds: ['resolved'] })
+    expect(store.latestDocs).toHaveBeenCalledWith('council', { recordKinds: ['resolved', 'board-list'] })
     db.boardSave.aggregate.mockResolvedValue({ _max: { seq: BigInt(42) } })
     await boardData('council', 'https://x')
     expect(store.latestDocs).toHaveBeenCalledTimes(2)
