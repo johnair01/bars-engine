@@ -2,7 +2,7 @@ import unittest
 
 from pydantic import ValidationError
 
-from crafting import CraftAttempt, CraftOffer, Fruit, Ingredient, Recipe, candidate_receipt
+from app.contracts.crafting import CraftAttempt, CraftOffer, Fruit, Ingredient, Recipe, candidate_receipt
 
 
 def recipe():
