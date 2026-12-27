@@ -1,4 +1,5 @@
 import { compostLivingArchitecture1A } from '@/lib/board/foundry-visual-compost'
+import { signatureFor } from '@/lib/work/worker'
 import { reviewedBibleAssociation } from '@/lib/board/foundry-bible-backfill'
 import { registerReviewedStoredReference } from '@/lib/board/foundry-stored-registration'
 /**
@@ -344,6 +345,11 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
   const t = await db.workTicket.findUnique({ where: { id: built.ticket }, select: { id: true } })
   if (!t) return bad(`log_move: ${built.ticket} is not a ticket the store holds`)
 
+  // Who answers for the move, what carried it and who called him, from the live claim (src/lib/work/worker.ts).
+  const provenance = built.data.provenance as Record<string, unknown>
+  const signature = typeof provenance.agentPlayerId === 'string' ? await signatureFor(db, built.ticket, provenance.agentPlayerId, new Date()) : null
+  if (signature) Object.assign(provenance, signature)
+
   let barEdge: ReturnType<typeof barMintedEdge> | null = null
   if (built.bar) {
     const bar = await db.customBar.findUnique({ where: { id: built.bar }, select: { id: true } })
@@ -366,7 +372,7 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
     late = lateMoves([...ledger, { ...record, loggedAt: String((built.data.provenance as { at?: unknown }).at) }], frameOf(record))
     if (late.length) Object.assign(built.data.provenance as Record<string, unknown>, { late })
   }
-  const answer = { board: 'council', docId: built.docId, move: built.move, ticket: built.ticket, already, path: built.data.path, ...barInfo, ...(late.length ? { late } : {}) }
+  const answer = { board: 'council', docId: built.docId, move: built.move, ticket: built.ticket, already, path: built.data.path, ...barInfo, ...(signature ?? {}), ...(late.length ? { late } : {}) }
   if (args.dry !== false || already) return ok({ ...answer, dry: true, ...(already ? { note: 'This move is already logged.' } : {}) })
   const source = authorStamp(who, byOf(args))
   const writes: SessionDoc[] = [{ collection: 'records', docId: built.docId, mode: 'set', data: built.data }]
