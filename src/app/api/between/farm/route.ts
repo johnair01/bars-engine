@@ -13,6 +13,7 @@
  * @example POST /api/between/farm { "act": "till", "i": 17, "today": "2026-11-09" }
  */
 import { NextRequest, NextResponse } from 'next/server'
+import { Prisma } from '@prisma/client'
 import { db } from '@/lib/db'
 import { currentPlayer, ensureHome } from '@/lib/between/store'
 import { mintVibulon } from '@/actions/economy'
@@ -75,6 +76,30 @@ export async function POST(req: NextRequest) {
     const sat = await worldAndSeeds(db, s.gardenId, player.id)
     return NextResponse.json({ farm: planted, mint: 0, harvest: null, satchelSeeds: sat.satchelSeeds })
   }
+  if (b.act === 'pick') {
+    // Read and write the picked harvest in one serializable transaction. Its
+    // array index becomes the source identity of a later accepted fruit receipt.
+    let picked: F.Result
+    try {
+      picked = await db.$transaction(async tx => {
+        const current = F.settle(await loadFarm(tx, s.gardenId, player.id), today)
+        const result = F.pick(current, i, today)
+        if (!result.ok) return result
+        const credited = { ...result, farm: F.credit(result.farm, result.mint, today) }
+        await save(s.gardenId, player.id, credited.farm, tx)
+        return credited
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+    } catch (error) {
+      if ((error as { code?: string }).code === 'P2034') {
+        return NextResponse.json({ error: 'Farm changed while picking. Read it again.' }, { status: 409 })
+      }
+      throw error
+    }
+    if (!picked.ok) return NextResponse.json({ error: picked.why, farm: picked.farm }, { status: 422 })
+    await mintVibulon(player.id, picked.mint, { source: 'farm', id: `farm-${i}-${today}`, title: 'Farm harvest' })
+    return NextResponse.json({ farm: picked.farm, mint: picked.mint, harvest: picked.harvest,
+      harvestIndex: picked.farm.harvests.length - 1 })
+  }
   let r: F.Result
   switch (b.act) {
     case 'enter': r = { farm: F.enter(base, now), ok: true, mint: 0 }; break
@@ -89,7 +114,6 @@ export async function POST(req: NextRequest) {
     case 'water': r = F.water(base, i, typeof b.aligned === 'string' && b.aligned ? { aligned: b.aligned } : 'mana', today); break
     case 'ripen': r = F.ripen(base, i, str(b.line), today); break
     case 'reclear': r = F.reclear(base, i, str(b.line), today); break
-    case 'pick': r = F.pick(base, i, today); break
     case 'satchel': r = F.setSatchel(base, b.ids); break
     default: return NextResponse.json({ error: 'Unknown act' }, { status: 400 })
   }
@@ -97,7 +121,7 @@ export async function POST(req: NextRequest) {
   r = { ...r, farm: F.credit(r.farm, r.mint, today) }
   await save(s.gardenId, player.id, r.farm)
   if (r.mint > 0) {
-    const title = b.act === 'pick' ? 'Farm harvest' : b.act === 'reclear' ? 'Farm return' : 'Farm aligned action'
+    const title = b.act === 'reclear' ? 'Farm return' : 'Farm aligned action'
     await mintVibulon(player.id, r.mint, { source: 'farm', id: `farm-${i}-${today}`, title })
   }
   return NextResponse.json({ farm: r.farm, mint: r.mint, harvest: r.harvest ?? null })

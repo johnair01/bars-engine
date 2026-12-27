@@ -4166,6 +4166,25 @@ model CampaignMilestone {
   @@map("campaign_milestones")
 }
 
+/// One accepted piece of cultivated material. Source acceptance is independent
+/// of a milestone's condition, a craft attempt, and any currency award.
+model FruitReceipt {
+  id                 String   @id @default(cuid())
+  sourceKind         String
+  sourceKey          String
+  ownerPlayerId      String
+  sourceBarId        String
+  material           Json
+  materialSha256     String
+  acceptedByPlayerId String
+  acceptedAt         DateTime @default(now())
+
+  @@unique([sourceKind, sourceKey])
+  @@index([ownerPlayerId, acceptedAt])
+  @@index([sourceBarId])
+  @@map("fruit_receipts")
+}
+
 /// A superpower-typed, well-scoped NEED a milestone decomposes into (Mobility
 /// Quest tiered donation). A matched player (superpower + orientation) sees it
 /// as a scoped quest; completion records a MilestoneContribution.
