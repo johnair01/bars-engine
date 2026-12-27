@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { db } from '@/lib/db'
-import { createCampaignForActor } from '@/actions/campaign-crud'
+import { createCampaignForActor } from '@/lib/campaign/create-draft'
 import type { Principal, ToolResult } from '@/lib/mcp/council-route-core'
 
 const identifier = z.string().trim().min(1).max(128)
