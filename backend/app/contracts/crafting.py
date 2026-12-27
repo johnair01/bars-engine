@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 STRICT = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True)
 Use = Literal["reference", "consume"]
 Reason = Literal[
-    "fruit_not_accepted", "missing_material", "incompatible_material",
+    "not_planted", "harvest_missing", "fruit_not_accepted", "missing_material", "incompatible_material",
     "permission_missing", "builder_not_authorized", "station_unavailable",
     "stale_offer", "duplicate_conflict",
 ]
@@ -25,11 +25,47 @@ class Fruit(BaseModel):
     ref: str = Field(min_length=1)
     kind: str = Field(min_length=1)
     source_ref: str = Field(min_length=1)
+    planting_ref: str = Field(min_length=1)
+    harvest_ref: str = Field(min_length=1)
     owner_id: str = Field(min_length=1)
     acceptance_ref: str = Field(min_length=1)
     permission_ref: str = Field(min_length=1)
     scope: str = Field(min_length=1)
     quantity: int = Field(ge=1)
+
+
+class SourceSnapshot(BaseModel):
+    """Read from canonical farm, harvest, acceptance and permission authorities.
+
+    A BAR or a PR alone has none of these receipts. Optional fields preserve an
+    exact refusal instead of allowing a caller to fabricate a Fruit.
+    """
+
+    model_config = STRICT
+    ref: str = Field(min_length=1)
+    kind: str = Field(min_length=1)
+    source_ref: str = Field(min_length=1)
+    owner_id: str = Field(min_length=1)
+    planting_ref: str | None = None
+    harvest_ref: str | None = None
+    acceptance_ref: str | None = None
+    permission_ref: str | None = None
+    scope: str = Field(min_length=1)
+    quantity: int = Field(ge=1)
+
+    def admission(self) -> tuple[Fruit | None, tuple[Reason, ...]]:
+        blockers: list[Reason] = []
+        if not self.planting_ref:
+            blockers.append("not_planted")
+        if not self.harvest_ref:
+            blockers.append("harvest_missing")
+        if not self.acceptance_ref:
+            blockers.append("fruit_not_accepted")
+        if not self.permission_ref:
+            blockers.append("permission_missing")
+        if blockers:
+            return None, tuple(blockers)
+        return Fruit.model_validate(self.model_dump()), ()
 
 
 class Ingredient(BaseModel):
@@ -96,6 +132,43 @@ class CraftOffer(BaseModel):
     @property
     def ready(self) -> bool:
         return not self.blockers
+
+
+def offer_from_snapshot(
+    *, ticket_ref: str, frame_ref: str, state_digest: str, actor_id: str,
+    builder_grant_ref: str | None, station_available: bool,
+    recipe: Recipe, sources: tuple[SourceSnapshot, ...],
+) -> CraftOffer:
+    """Project a read-only station offer; only evidenced sources become fruit.
+
+    The caller must read these snapshots from the authoritative stores and bind
+    state_digest to their versions before offering an action. This pure function
+    performs no writes and grants no authority of its own.
+    """
+    fruit: list[Fruit] = []
+    blockers: set[Reason] = set()
+    for source in sources:
+        admitted, reasons = source.admission()
+        if admitted is not None:
+            fruit.append(admitted)
+        blockers.update(reasons)
+    if not builder_grant_ref:
+        blockers.add("builder_not_authorized")
+    if not station_available:
+        blockers.add("station_unavailable")
+    kinds: dict[str, int] = {}
+    for item in fruit:
+        kinds[item.kind] = kinds.get(item.kind, 0) + item.quantity
+    if any(kinds.get(item.kind, 0) < item.quantity for item in recipe.ingredients):
+        blockers.add("missing_material")
+    if set(kinds) - {item.kind for item in recipe.ingredients}:
+        blockers.add("incompatible_material")
+    return CraftOffer(
+        ticket_ref=ticket_ref, frame_ref=frame_ref, state_digest=state_digest,
+        actor_id=actor_id, builder_grant_ref=builder_grant_ref,
+        station_available=station_available, recipe=recipe, fruit=tuple(fruit),
+        blockers=tuple(sorted(blockers)),
+    )
 
 
 class CraftAttempt(BaseModel):
