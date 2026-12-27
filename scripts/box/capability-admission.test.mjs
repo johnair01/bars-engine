@@ -56,3 +56,14 @@ inheritedProvider.operationGrant.inheritedReceipt={id:'receipt-claude',lane:'cla
 test('admission accepts exact inherited qualification behind existing verified grant',()=>assert.equal(route([inheritedProvider],healthy,scopedTask).status,'recommended'));
 test('admission rejects drifted artifact despite existing grant',()=>assert.equal(route([inheritedProvider],healthy,{...scopedTask,artifactSha256:'b'.repeat(64)}).exclusions[0].reason,'inherited-qualification-outside-scope'));
 test('inherited evidence alone never mints operation grant',()=>{const p={...inheritedProvider,operationGrant:{inheritedReceipt:inheritedProvider.operationGrant.inheritedReceipt}};assert.equal(route([p],healthy,scopedTask).exclusions[0].reason,'scoped-grant-not-established')});
+const {proposeRepairOption}=await import('./capability-routing.mjs');
+const option={ticketId:'capacity',frame:'root',move:'growUp',sources:['receiver-readback'],files:['scripts/box/capability-routing.mjs'],operation:'admission-qualification',acceptance:['hosted-readback'],alternatives:['reuse-registered-instrument','offline-receiver-repair']};
+const contract={id:'capacity',files:['scripts/box/','src/lib/work/']};
+const state={frame:'root',next:'growUp'};
+test('diagnosis becomes an offered option under native Grow Up',()=>assert.equal(proposeRepairOption(option,contract,state).status,'offered'));
+test('offered option carries no execution authority',()=>assert.deepEqual(proposeRepairOption(option,contract,state).pending,['native-claim','scoped-operation-authorization']));
+test('wrong ticket cannot inherit claim',()=>assert.equal(proposeRepairOption({...option,ticketId:'polyhaven'},contract,state).reason,'wrong-ticket-or-move'));
+test('wrong native move cannot advance',()=>assert.equal(proposeRepairOption({...option,move:'cleanUp'},contract,state).reason,'wrong-ticket-or-move'));
+test('file outside ticket contract cannot be proposed here',()=>assert.equal(proposeRepairOption({...option,files:['public/sect/heaven.html']},contract,state).reason,'missing-evidence-or-outside-file-scope'));
+test('missing source cannot become work',()=>assert.equal(proposeRepairOption({...option,sources:[]},contract,state).reason,'missing-evidence-or-outside-file-scope'));
+test('native claim and operation authorization permit bounded option only',()=>{const x=proposeRepairOption(option,contract,state,{claimVerified:true,operationAuthorized:true});assert.equal(x.status,'admissible-option');assert.equal(x.authority,'none')});
