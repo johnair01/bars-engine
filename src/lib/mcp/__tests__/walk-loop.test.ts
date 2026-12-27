@@ -17,7 +17,7 @@ import { advanceLoopWork, beginLoopWork, finishLoopWork, type LoopDeps, type Loo
 import { callsFor, practiceWitnessFor, withPracticeWitness, type SignedSave } from '@/lib/mcp/loop-tools'
 import { boardTools } from '@/lib/mcp/tool-catalog'
 import { ledgerEntry, projectWorkFrame, type LedgerWitness } from '@/lib/board/move-log'
-import { checkMove, MOVE_RULES_VERSION, nextMove, ROOT_FRAME, type MoveRecord, type NextMove } from '@/lib/board/move-rules'
+import { checkMove, MOVE_RULES_VERSION, nextMove, ROOT_FRAME, withReceipt, type MoveRecord, type NextMove } from '@/lib/board/move-rules'
 
 const NOW = new Date('2026-12-27T20:30:00Z')
 type Row = Record<string, any>
@@ -163,8 +163,13 @@ function fill(answer: NextMove): Partial<MoveRecord> {
     else if (key === 'rolls') out.rolls = ROLLS
     else if (key === 'block') out.block = 'the step the engine named'
     else if (key === 'card') { const m = /points to ([a-z_]+)/.exec(need); if (m) out.card = m[1] }
+    else if (key === 'plot') out.plot = { domain: 'SKILLFUL_ORGANIZING', campaign: `ticket:${T}` }
+    else if (key === 'options') out.options = [{ option: 'Play the move the engine names.', state: 'offered', why: 'It is the only legal one.' }]
+    else if (key === 'answeredBy') out.answeredBy = { q1: { by: 'agent' }, q3: { by: 'record' } }
     else if (key === 'builds') out.builds = ['src/lib/mcp/__tests__/walk-loop.test.ts']
+    else if (key === 'feedings') out.feedings = [{ face: 'architect', compost: `move-${T}-cleanup`, capability: 'The walk can name its next move.' }]
     else if (key === 'shows') out.shows = ['npx vitest run src/lib/mcp/__tests__/walk-loop.test.ts (exit 0)']
+    else if (key === 'reached') { const stages = /\(([^)]*)\)/.exec(need)?.[1].split(', ') ?? []; out.reached = stages.at(-1) }
   }
   return out as Partial<MoveRecord>
 }
@@ -193,7 +198,8 @@ describe('the walk: a ticket played only from what the engine names', () => {
       for (const c of calls) for (const arg of Object.keys(c.args)) expect(published.get(c.tool), `${c.tool}.${arg}`).toHaveProperty(arg)
 
       // The record is the named log_move call's arguments plus what `needs` asks, checked by the one rule module.
-      const record = { ...(calls[1].args as unknown as MoveRecord), ...fill(answer) } as MoveRecord
+      // log_move fills in who gave each answer the record already shows (withReceipt) before it checks the record.
+      const record = withReceipt({ ...(calls[1].args as unknown as MoveRecord), ...fill(answer) } as MoveRecord, { actor: 'agent' })
       const verdict = checkMove(ledger(), record, { actor: 'agent' })
       expect(verdict.ok ? [] : verdict.reasons, `turn ${turn}: ${answer.next}`).toEqual([])
       const n = saves.length + 1

@@ -52,8 +52,8 @@ import { readOntologyRecord } from '@/lib/board/ontology-records'
 import { authorStamp, chatVia } from '@/lib/board/author'
 import { workLaneGrant } from '@/lib/work/chatgpt-lane'
 import { afterBoardSave, checkChatAnswer } from '@/lib/board/chat-answer'
-import { actorOf, buildMoveLog, moveKey, MOVES, readLedger, recordArgs, withParentFrame, type LedgerDb } from '@/lib/board/move-log'
-import { checkMove, frameOf, lateMoves, type LateMove, nextMove, parseMoveRecord } from '@/lib/board/move-rules'
+import { actorOf, buildMoveLog, moveKey, MOVES, readLedger, recordArgs, resolveReceiptRefs, withParentFrame, type LedgerDb } from '@/lib/board/move-log'
+import { checkMove, frameOf, lateMoves, type LateMove, nextMove, parseMoveRecord, SIMULATED_OPEN_UP, withReceipt } from '@/lib/board/move-rules'
 import { receiptDocs, rollGate, rollOpenUp, rollView, storedReceiptIds, withServerRolls } from '@/lib/board/ea-roll'
 import { barMintedEdge, edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
@@ -338,6 +338,10 @@ export async function logMoveTool(input: Record<string, unknown>, who: Principal
 async function logMoveChecked(args: Record<string, unknown>, who: Principal, receiptIds: string[] = []): Promise<ToolResult> {
   // NPG-15: the move record (what this move carries) is checked against the ticket's ledger before anything is written.
   const parsed = parseMoveRecord(recordArgs(args.move, args))
+  const actor = await actorOf(who, args.agent, creatorTypeOf)
+  // Who gave each answer is filled in, and the ids the receipt names are looked up, before the record is checked or built.
+  const refs = parsed.ok ? await resolveReceiptRefs(db as unknown as Parameters<typeof resolveReceiptRefs>[0], withReceipt(parsed.record, { actor })) : null
+  if (parsed.ok && refs) parsed.record = refs.record
   const built = buildMoveLog({ ticket: args.ticket, move: args.move, result: args.result, agent: args.agent,
     pendingAward: args.pendingAward, bar: args.bar, record: parsed.ok ? parsed.record : undefined, receipts: receiptIds, at: new Date().toISOString() })
   if (!built.ok) return bad(`log_move: ${built.errors.join('; ')}`)
@@ -365,14 +369,16 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
   if (!already) {
     const ledger = await readLedger(db as unknown as LedgerDb, built.ticket)
     const record = await withParentFrame(ledger, parsed.record, parentIdOf)
-    const verdict = checkMove(ledger, record, { actor: await actorOf(who, args.agent, creatorTypeOf) })
-    if (!verdict.ok) return bad(`log_move refused, nothing written: ${verdict.reasons.join('; ')}. next_move says: ${JSON.stringify(nextMove(ledger, frameOf(record)))}`)
+    const verdict = checkMove(ledger, record, { actor })
+    const reasons = [...(verdict.ok ? [] : verdict.reasons), ...(refs?.errors ?? [])]
+    if (reasons.length) return bad(`log_move refused, nothing written: ${reasons.join('; ')}. next_move says: ${JSON.stringify(nextMove(ledger, frameOf(record)))}`)
     if (record !== parsed.record) Object.assign(built.data.provenance as Record<string, unknown>, { record })
     // A Wake Up or Open Up written after the building began says so on this record and in the answer; it is never refused.
     late = lateMoves([...ledger, { ...record, loggedAt: String((built.data.provenance as { at?: unknown }).at) }], frameOf(record))
     if (late.length) Object.assign(built.data.provenance as Record<string, unknown>, { late })
   }
-  const answer = { board: 'council', docId: built.docId, move: built.move, ticket: built.ticket, already, path: built.data.path, ...barInfo, ...(signature ?? {}), ...(late.length ? { late } : {}) }
+  const answer = { board: 'council', docId: built.docId, move: built.move, ticket: built.ticket, already, path: built.data.path, ...barInfo, ...(signature ?? {}), ...(late.length ? { late } : {}),
+    ...(parsed.record.simulated ? { simulated: SIMULATED_OPEN_UP } : {}) }
   if (args.dry !== false || already) return ok({ ...answer, dry: true, ...(already ? { note: 'This move is already logged.' } : {}) })
   const source = authorStamp(who, byOf(args))
   const writes: SessionDoc[] = [{ collection: 'records', docId: built.docId, mode: 'set', data: built.data }]
@@ -383,10 +389,12 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
     catch (e) { edgeErrors.push(`${barEdge.from} ${barEdge.kind} ${barEdge.to}: edge not written (${e instanceof Error ? e.message : String(e)})`) }
   }
   const head = await db.boardDocHead.findFirst({ where: { board: 'council', collection: 'records', docId: built.docId }, select: { docId: true } })
-  // Every move asks him what he felt, on its own card. Show Up ends the loop, so it asks through the loop's closing read.
+  // Every move asks him what he felt, on its own card. A Show Up that is live ends the loop, so it asks through the loop's
+  // closing read; one that is only built or tested asks as any other move does.
   const { askClosingRead, askMoveCharge } = await import('@/lib/board/closing-read-db')
   const about = { docId: answer.docId, move: answer.move }
-  const closingRead = result.refused.length ? null : answer.move === 'showUp'
+  const live = parsed.record.reached === 'ripened' || parsed.record.reached === 'picked'
+  const closingRead = result.refused.length ? null : answer.move === 'showUp' && live
     ? await askClosingRead(db, answer.ticket, String(args.result ?? ''), source, undefined, about)
     : await askMoveCharge(db, answer.ticket, about, String(args.result ?? ''), source)
   return ok({ ...answer, dry: false, ...result, readBack: !!head, postedAs: source, ...(closingRead ? { closingRead } : {}), ...(barEdge ? { barEdge } : {}), ...(edgeErrors.length ? { edgeErrors } : {}) })

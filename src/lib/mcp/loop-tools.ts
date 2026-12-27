@@ -1,7 +1,7 @@
 import type { PrismaClient } from '@prisma/client'
 import { advanceLoopWork, beginLoopWork, finishLoopWork, releaseLoopWork, type LoopWho } from '@/lib/work/loop'
 import { ledgerEntry, ledgerPrefix, readLedgerWitnesses, projectWorkFrame, readOpenChargeBars, type LedgerDb } from '@/lib/board/move-log'
-import { frameOf, framesOf, lateMoves, LEGACY_FRAME, moveKey, nextMove, handForCharge, ROOT_FRAME, type Move, type NextMove } from '@/lib/board/move-rules'
+import { auditFrame, frameOf, framesOf, lateMoves, LEGACY_FRAME, moveKey, nextMove, handForCharge, ROOT_FRAME, SIMULATED_OPEN_UP, type Move, type NextMove } from '@/lib/board/move-rules'
 import { linkBlockers, resolveWaits } from '@/lib/work/waits-on'
 import { parseLeftovers, withLeftovers } from '@/lib/work/leftovers'
 import { claimPosition, openLoops, velocity } from '@/lib/work/loop-position'
@@ -36,9 +36,9 @@ export const NEXT_MOVE_TOOL = {
   title: 'The next basic move on a ticket',
   description: 'Answer the move that comes next in a frame of a ticket and what it must carry, from the board\'s one rule '
     + 'module and the ticket\'s move ledger. Moves nest in frames: root, a BAR as bar:<id>, and legacy (moves logged before the '
-    + 'rules, composted). `next` is wakeUp, openUp, cleanUp, growUp, showUp, returned (the frame\'s Show Up is logged: open a '
+    + 'rules, composted). `next` is wakeUp, openUp, cleanUp, growUp, showUp, returned (the frame\'s Show Up is picked: open a '
     + 'child frame) or composted; `needs` names the fields and `call` names the tools to call, in order. `frames` lists every frame with its parent and status. '
-    + '`log_move` and `create_custom_bar` refuse a record out of order. `late` names moves logged after building began. `workFrame` is the latest receipt and grants nothing. Read only. Shapes: schemas/moves/.',
+    + '`log_move` and `create_custom_bar` refuse a record out of order. `late` names moves logged after building began, `audit` each move whose receipt has gaps, and `simulated` an Open Up no person took part in. `workFrame` is the latest receipt and grants nothing. Read only. Shapes: schemas/moves/.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -122,6 +122,27 @@ export function withPracticeWitness(evidence: unknown, witness: PracticeWitness 
  * a client does not search the whole tool list for it. A client keeps the list it read when it connected, so a tool
  * named in the answer reaches a running chat; a list that changed by stage would not.
  */
+/** An agent's Open Up as log_move takes it. The list publishes this shape in words only (move-bar-tools.ts), so the chat gets it here. */
+export const OPEN_UP_EXAMPLE = {
+  how: 'Call log_move with dry: true first. It rolls, and names the q2 and q4 feelings under `rolled` even when it refuses the placeholders. Put those two in q5, then call with dry: false. With roll: true, leave q2 and q4 out. The campaign is a ticket, record, BAR or goal the board holds. Where a person answered or chose, say by: person with the source.',
+  args: {
+    roll: true,
+    unpacking: {
+      q1: { answer: 'What to create.', sources: ['ticket:<id>'] },
+      q3: { answer: 'What is true now.', sources: ['<file or record>'] },
+      q5: [
+        { feeling: '<q2 rolled>', logic: 'What would have to be true to feel this.', simulated: true },
+        { feeling: '<q4 rolled>', logic: 'What would have to be true to feel this.', simulated: true },
+      ],
+      q6: { answer: 'Reservations.', simulated: true },
+    },
+    plot: { domain: 'SKILLFUL_ORGANIZING', campaign: '<campaign id>' },
+    options: [{ option: 'One way to do it.', state: 'chosen', why: 'Why this one.' }, { option: 'Another way.', state: 'folded', why: 'Why not.' }],
+    chosenBy: { by: 'agent' },
+    answeredBy: { q1: { by: 'agent' }, q3: { by: 'record' } },
+  },
+}
+
 export function callsFor(ticket: string, answer: NextMove): { tool: string; args: Record<string, string> }[] {
   if (answer.next === 'returned' || answer.next === 'composted') return []
   const frame: Record<string, string> = answer.frame === ROOT_FRAME ? {} : { frame: answer.frame }
@@ -284,10 +305,12 @@ export async function callLoopMcpTool(
     const frame = typeof args.frame === 'string' && args.frame.trim() ? args.frame.trim() : ROOT_FRAME
     const answer = nextMove(ledger, frame)
     const late = lateMoves(ledger, frame)
+    const audit = auditFrame(ledger, frame)
     const charges = await readOpenChargeBars(db as unknown as LedgerDb, ticket).catch(() => [])
     const dealt = charges.map(c => ({ chargeBar: c.id, charge: c.charge, hand: handForCharge(c.charge) })).filter(c => c.hand)
     const hand = dealt[0]?.hand ?? null
-    return out({ board: 'council', ticket, ...answer, call: callsFor(ticket, answer), frames: framesOf(ledger), ...(late.length ? { late } : {}),
+    return out({ board: 'council', ticket, ...answer, call: callsFor(ticket, answer), ...(answer.next === 'openUp' ? { example: OPEN_UP_EXAMPLE } : {}), frames: framesOf(ledger), ...(late.length ? { late } : {}),
+      ...(audit.gaps.length ? { audit: audit.gaps } : {}), ...(audit.simulated ? { simulated: SIMULATED_OPEN_UP } : {}),
       ...(hand ? { hand, handMoves: hand.moves, charges: dealt.map(c => ({ chargeBar: c.chargeBar, vector: c.charge.vector, emotion: c.charge.emotion ?? null, element: c.hand!.element })) } : {}),
       workFrame: projectWorkFrame(ticket, frame, witnesses, receipt, native, claim) })
   }

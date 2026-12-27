@@ -28,13 +28,22 @@ async function readRates(db: PrismaClient, now = new Date()): Promise<DayRate[]>
 
 /** His steps that are not done and not settled by a `resolved` record. */
 export async function readSteps(db: PrismaClient) {
-  const heads = await db.boardDocHead.findMany({ where: { board: BOARD, collection: { in: ['steps', 'resolved'] } },
-    select: { collection: true, docId: true, saveId: true }, take: MAX_READ })
-  const settled = new Set(heads.filter(h => h.collection === 'resolved' && h.docId.startsWith('steps--')).map(h => h.docId.slice(7)))
-  const steps = heads.filter(h => h.collection === 'steps' && !settled.has(h.docId))
+  // Two reads, each narrowed to steps. One shared, capped read let thousands of `resolved` records push every step out,
+  // and the answer then said he had none (2026-12-27).
+  const select = { docId: true, saveId: true } as const
+  const [all, done] = await Promise.all([
+    db.boardDocHead.findMany({ where: { board: BOARD, collection: 'steps' }, select, take: MAX_READ }),
+    db.boardDocHead.findMany({ where: { board: BOARD, collection: 'resolved', docId: { startsWith: 'steps--' } }, select, take: MAX_READ }),
+  ])
+  // A cut list is not the list, so it is reported as unread.
+  if (all.length >= MAX_READ || done.length >= MAX_READ) throw new Error(`more than ${MAX_READ} step records`)
+  const settled = new Set(done.map(h => h.docId.slice('steps--'.length)))
+  const steps = all.filter(h => !settled.has(h.docId))
   const saves = await db.boardSave.findMany({ where: { id: { in: steps.map(h => h.saveId) } }, select: { docId: true, data: true } })
   return saves.flatMap(s => {
-    const d = (s.data ?? {}) as { do?: unknown; due?: unknown; done?: unknown; optional?: unknown }
+    const d = (s.data ?? {}) as { do?: unknown; due?: unknown; done?: unknown; optional?: unknown; retired?: unknown; deprecated?: unknown }
+    // A retired or deprecated step is composted, though nothing marks it done.
+    if (d.retired || d.deprecated) return []
     // An optional step never crowds out his real ones.
     return d.done === true || d.optional === true || typeof d.do !== 'string' ? [] : [{ id: s.docId, do: d.do, due: typeof d.due === 'string' ? d.due : '' }]
   })
