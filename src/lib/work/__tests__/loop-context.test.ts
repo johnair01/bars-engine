@@ -329,7 +329,7 @@ describe.each([['memory', memoryDb], ...(URL ? [['postgres', () => new PrismaCli
     const one = await begin('t-ind')
     const adv = await call('work_advance', { sessionKey: one.sessionKey, claimId: one.claim.id, fencingToken: one.claim.fencingToken, summary: 'read it' })
     expect(adv.context).toMatchObject({ campaign: 'z-campaign-001', reconcile: { replayed: true } })
-    await call('work_release', { sessionKey: one.sessionKey, claimId: one.claim.id, fencingToken: one.claim.fencingToken, reason: 'hand over' })
+    await call('work_release', { sessionKey: one.sessionKey, claimId: one.claim.id, fencingToken: one.claim.fencingToken, exit: 'no-energy', reason: 'hand over' })
     const two = await begin('t-ind')
     expect(two.claim.id).not.toBe(one.claim.id)
     expect(two.context.reconcile).toMatchObject({ event: one.context.reconcile.event, replayed: false })
