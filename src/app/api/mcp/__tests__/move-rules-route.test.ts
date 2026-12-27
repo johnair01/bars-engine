@@ -118,6 +118,27 @@ describe('next_move', () => {
     expect(await next()).toMatchObject({ next: 'returned', frames: [{ frame: 'root', status: 'returned', moves: ['wakeUp', 'openUp', 'showUp'] }] })
   })
 
+  it('answers an Open Up example that log_move takes once the two rolled feelings are filled in', async () => {
+    await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO)
+    const { example } = await next()
+    const call = (args: Row, dry: boolean) => logMoveTool({ ticket: TICKET, move: 'openUp', result: 'six', agent: 'claude/t', ...args, dry }, WHO)
+    example.args.plot.campaign = TICKET
+    const said = text(await call(example.args, true))
+    const rolled = JSON.parse(said.slice(said.indexOf('rolled: ') + 8)) as { q2: string; q4: string }
+    const filled = JSON.parse(JSON.stringify(example.args).replace('<q2 rolled>', rolled.q2).replace('<q4 rolled>', rolled.q4))
+    const live = await call(filled, false)
+    expect(live.isError, text(live)).toBe(false)
+    expect((await next()).example).toBeUndefined()
+  })
+
+  it('still refuses an Open Up the short form in the tool list no longer spells out', async () => {
+    await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO)
+    const u = OPEN.unpacking
+    for (const bad of [{ ...u, q6: undefined }, { ...u, q1: { answer: 'no sources' } }, { ...u, q2: [{ feeling: 'Triumph', origin: 'guessed' }] }, { ...u, q1: { answer: 'x'.repeat(4001), sources: ['s'] } }])
+      expect((await logMoveTool({ ticket: TICKET, move: 'openUp', result: 'six', agent: 'claude/t', ...OPEN, unpacking: bad, dry: false }, WHO)).isError).toBe(true)
+    expect(moveSaves()).toHaveLength(1)
+  })
+
   it('marks a Wake Up logged after the building began as late, on the record and in next_move, and refuses nothing', async () => {
     const wake = JSON.parse(text(await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO)))
     // Every move, not only Show Up, answers with its own charge card, and the card cites the move record.
@@ -438,7 +459,8 @@ describe('a move leaves a receipt the game can audit (ticket cmy4pqrjl0ug09o99bs
     await log({ move: 'openUp', ...OPEN })
     const show = (reached?: string, extra: Row = {}) => log({ move: 'showUp', shows: ['x'], ...(reached ? { reached } : {}), result: `to ${reached}`, ...extra })
     expect(text(await show(undefined, SKIPS))).toContain('how far it reached')
-    expect(JSON.parse(text(await show('watered', SKIPS))).closingRead).toBeUndefined()
+    // Before it is live it asks the move's own charge card; how it landed is asked once it is live.
+    expect(JSON.parse(text(await show('watered', SKIPS))).closingRead.id).toMatch(/^move-charge-/)
     expect(await next()).toMatchObject({ next: 'showUp', needs: ['shows', 'reached (ripened, picked)'], frames: [{ status: 'open', reached: 'watered' }] })
     expect(text(await show('planted'))).toContain('the next one goes further (ripened, picked)')
     expect((await show('ripened')).isError).toBe(false)
