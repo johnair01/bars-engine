@@ -16,6 +16,7 @@ const STYLE = String.raw`
 *{box-sizing:border-box}
 html,body{margin:0;background:transparent}
 body{font:400 16px/1.45 var(--ui-body);color:var(--ui-ink);padding:14px 10px 18px;display:flex;justify-content:center}
+#table{width:100%}
 .wait{font:400 18px/1.3 var(--ui-display);color:var(--ui-muted);margin:40px 0}
 .card{position:relative;width:min(430px,100%);border-radius:14px;padding:20px 18px 18px;
   background:radial-gradient(120% 70% at 50% 0%,#2a1d15 0%,var(--ui-bg) 62%),var(--ui-bg);
@@ -58,10 +59,10 @@ textarea::placeholder{color:var(--ui-muted)}
 
 const SCRIPT = String.raw`
 (() => {
-const {App, applyHostFonts} = window.McpExtApps || {};
+const {App, PostMessageTransport, applyHostFonts} = window.McpExtApps || {};
 const root = document.getElementById('table');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let view = null, openMove = null, words = '', say = '', bad = false, busy = false, fresh = true, app = null;
+let view = null, openMove = null, words = '', say = '', bad = false, busy = false, fresh = true, app = null, ready = false;
 let modes = [];
 
 function moveBy(n) { return view && view.moves.find(m => m.n === n); }
@@ -140,7 +141,7 @@ root.addEventListener('input', e => { if (e.target.matches('textarea[data-words]
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && openMove) { openMove = null; bad = false; say = ''; render(); } });
 
 render();
-if (!App) { say = 'The card could not start: its client did not load.'; render(); return; }
+if (!App || !PostMessageTransport) { say = 'The card could not start: its MCP Apps client did not load.'; render(); return; }
 app = new App({name: 'Council Board play card', version: '1.0.0'}, {availableDisplayModes: ['inline', 'fullscreen']}, {autoResize: true});
 app.ontoolresult = p => {
   if (!take(p && p.structuredContent)) {
@@ -148,9 +149,10 @@ app.ontoolresult = p => {
   }
 };
 app.onhostcontextchanged = c => { try { if (c && Array.isArray(c.availableDisplayModes)) modes = c.availableDisplayModes; if (c && c.styles && c.styles.css && c.styles.css.fonts) applyHostFonts(c.styles.css.fonts); } catch (e) {} };
-app.connect().then(() => { try { const c = app.getHostContext && app.getHostContext(); if (c && Array.isArray(c.availableDisplayModes)) modes = c.availableDisplayModes; } catch (e) {} }).catch(e => { say = 'The card could not reach the chat (' + (e && e.message || 'no answer') + ').'; render(); });
+const transport = new PostMessageTransport(window.parent, window.parent);
+app.connect(transport).then(() => { ready = true; try { const c = app.getHostContext && app.getHostContext(); if (c && Array.isArray(c.availableDisplayModes)) modes = c.availableDisplayModes; } catch (e) {} }).catch(e => { say = 'The card could not reach the chat (' + (e && e.message || 'no answer') + ').'; render(); });
 try { const q = new URLSearchParams(location.search).get('demo'); if (q) take(JSON.parse(q)); } catch (e) {}
-window.__playCard = {take, state: () => ({view, openMove, words, say, bad, busy})};
+window.__playCard = {take, state: () => ({view, openMove, words, say, bad, busy, ready})};
 })();
 `
 

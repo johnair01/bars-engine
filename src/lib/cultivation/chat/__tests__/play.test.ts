@@ -167,6 +167,8 @@ describe('the BAR play card pages', () => {
     const res = readPlayResource(PLAY_CARD_URI)
     expect(res?.contents[0]).toMatchObject({ uri: PLAY_CARD_URI, mimeType: 'text/html;profile=mcp-app' })
     expect(res?.contents[0].text).toContain('window.McpExtApps=')
+    expect(res?.contents[0].text).toContain('new PostMessageTransport(window.parent, window.parent)')
+    expect(res?.contents[0].text).toContain('app.connect(transport)')
     expect(res?.contents[0].text).toContain('play_say')
     expect(res?.contents[0].text.match(/<\/script>/g)).toHaveLength(2)
     expect(readPlayResource('ui://elsewhere')).toBeNull()

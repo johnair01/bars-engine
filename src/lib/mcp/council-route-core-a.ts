@@ -70,8 +70,10 @@ import { checkVisible, listOpen, readAnswers } from '@/lib/board/mcp-reads'
 import { lookUrl } from '@/lib/board/look-app/link'
 import { carryForwardNote, impliedPredecessors, inheritRecordLinks, lookStrand, normaliseSupersedes, recordsServed, type Predecessor } from '@/lib/board/look-lineage'
 import { closeRead, closeSay } from '@/lib/close/chat'
-import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, readLookResource, showLook, type AppResult }
+import { LOOK_TOOLS, answerLook, askLook, confirmRemove, showLook, type AppResult }
   from '@/lib/board/look-app/look'
+import '@/lib/mcp/apps-resources'
+import { APP_MIME_TYPE, UI_EXTENSION_ID, appResources, readAppResource } from '@/lib/mcp/apps'
 import {
   isKitText, isText, kitPathError, listKitFiles, listLiveFiles, livePathError, liveUrl, putKitFile, putLiveFile, readKitFile, readLiveFile,
   removeKitFile, removeLiveFile, revertKitFile, revertLiveFile, type KitPutResult, type PutResult,
@@ -277,7 +279,11 @@ export const INSTRUCTIONS = 'The Council Board on bars-engine. Store a picture w
 export const CAPABILITIES = {
   tools: { listChanged: false },
   resources: {},
-  extensions: { [SKILLS_EXT]: {} },
+  extensions: {
+    [SKILLS_EXT]: {},
+    // MCP Apps (SEP-1865): the View MIME type this server serves, per the extension handshake.
+    [UI_EXTENSION_ID]: { mimeTypes: [APP_MIME_TYPE] },
+  },
 }
 
 /** The skills extension's methods and the resource reads behind them; null when the method is not one of them. */
@@ -298,13 +304,13 @@ export async function skillsMethod(id: RpcId, method: string, params: Record<str
         uri: r.uri, name: r.uri.replace('skill://', ''), size: r.size,
         mimeType: r.uri.endsWith('.md') ? 'text/markdown' : 'text/plain',
       })))
-      return rpcResult(id, { resources: [LOOK_RESOURCE, ...resources], ...CACHE })
+      return rpcResult(id, { resources: [...appResources(), ...resources], ...CACHE })
     }
     case 'resources/templates/list':
       return rpcResult(id, { resourceTemplates: [], ...CACHE })
     case 'resources/read': {
-      // The look card's page (MCP Apps): one ui:// resource, drawn beside show_look's answer.
-      const card = readLookResource(uri)
+      // The two MCP App Views: ui://council-board/look-card.html and ui://council-board/play-card.html.
+      const card = readAppResource(uri)
       if (card) return rpcResult(id, { ...card, ...CACHE })
       const file = await readSkillFile(uri)
       if (!file) return rpcError(id, -32602, `Resource not found: ${uri || '(no uri)'}`, missing)

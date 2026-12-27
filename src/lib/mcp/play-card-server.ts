@@ -1,6 +1,7 @@
 /**
  * The BAR play card on the MCP transport: play_read and play_say answer with the card's structuredContent, the
- * MCP App resource uri and the durable /board/play/<game> link, and resources/list, resources/read serve the card.
+ * MCP App resource uri and the durable /board/play/<game> link. The card's resources/list and resources/read are served
+ * by the route's MCP Apps registration (src/lib/mcp/apps-resources.ts).
  *
  * The card is a view over the same playReadFor/playSayFor engine and digest guard the plain tools use, so the card
  * and a cardless client see the same state, offers, text and refusals. Everything else goes to the board route.
@@ -9,12 +10,10 @@ import { NextRequest, NextResponse } from 'next/server'
 import { MCP_CORS_HEADERS } from '@/lib/mcp/cors'
 import { db } from '@/lib/db'
 import { authorStamp } from '@/lib/board/author'
-import { LOOK_RESOURCE } from '@/lib/board/look-app/look'
-import { PLAY_CARD_URI, PLAY_RESOURCE, playCardView } from '@/lib/cultivation/chat/card'
-import { readPlayResource } from '@/lib/cultivation/chat/card-html'
+import { PLAY_CARD_URI, playCardView } from '@/lib/cultivation/chat/card'
 import { workLoopGate } from '@/lib/mcp/work-gate'
 import {
-  CACHE, META_VERSION, MODERN_VERSIONS, authenticate, bad, byOf, rpcResult, text, toolAllowedForWho,
+  META_VERSION, MODERN_VERSIONS, authenticate, bad, byOf, rpcResult, text, toolAllowedForWho,
   type Principal, type RpcId, type ToolResult,
 } from '@/lib/mcp/council-route-core'
 
@@ -61,7 +60,7 @@ async function playCardTool(name: string, args: Record<string, unknown>, who: Pr
 }
 
 /**
- * POST /api/mcp with the play card layered on: play_read/play_say and the play card resource are answered here,
+ * POST /api/mcp with the play card layered on: play_read/play_say are answered here with the card view,
  * and every other request is handed to the board route unchanged.
  */
 export async function postWithPlayCard(req: NextRequest, delegate: Delegate): Promise<NextResponse> {
@@ -84,10 +83,7 @@ export async function postWithPlayCard(req: NextRequest, delegate: Delegate): Pr
     ? (message.params as Record<string, unknown>)
     : {}
   const toolName = typeof params.name === 'string' ? params.name : ''
-  const uri = typeof params.uri === 'string' ? params.uri : ''
-  const wanted = (method === 'tools/call' && (toolName === 'play_read' || toolName === 'play_say'))
-    || (method === 'resources/read' && uri === PLAY_CARD_URI)
-    || method === 'resources/list'
+  const wanted = method === 'tools/call' && (toolName === 'play_read' || toolName === 'play_say')
   if (!wanted) return delegate(replay())
 
   const rawId = message.id
@@ -103,26 +99,6 @@ export async function postWithPlayCard(req: NextRequest, delegate: Delegate): Pr
     const headerMethod = req.headers.get('mcp-method')
     if ((headerVersion && headerVersion !== bodyVersion) || !MODERN_VERSIONS.includes(bodyVersion)
       || (headerMethod && headerMethod !== method)) return delegate(replay())
-  }
-
-  if (method === 'resources/read') return withCors(rpcResult(id, { ...readPlayResource(uri)!, ...CACHE }))
-
-  if (method === 'resources/list') {
-    const res = await delegate(replay())
-    try {
-      const json = await res.json() as Record<string, unknown>
-      const result = json && typeof json === 'object' && 'result' in json
-        ? (json as { result?: Record<string, unknown> }).result : undefined
-      const resources = result && Array.isArray(result.resources) ? result.resources as { uri?: string }[] : null
-      if (!resources || resources.some((r) => r && r.uri === PLAY_CARD_URI)) return res
-      if (resources[0] && resources[0].uri === LOOK_RESOURCE.uri) resources.splice(1, 0, PLAY_RESOURCE)
-      else resources.unshift(PLAY_RESOURCE)
-      const headers = new Headers(res.headers)
-      headers.delete('content-length')
-      return new NextResponse(JSON.stringify(json), { status: res.status, headers })
-    } catch {
-      return res
-    }
   }
 
   if (!toolAllowedForWho(who, toolName)) return delegate(replay())

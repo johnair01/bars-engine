@@ -194,6 +194,35 @@ describe('the recorded chat, private to its player', () => {
     expect(res.result.contents?.[0].text).toContain('play_say')
   })
 
+  it('declares MCP Apps metadata on UI tools and serves both ui:// cards with CSP through resources/list and resources/read', async () => {
+    const listed = await rpc('Bearer menu', 'tools/list') as unknown as { result: { tools: { name: string; _meta?: Record<string, any> }[] } }
+    for (const name of ['play_read', 'play_say']) {
+      const tool = listed.result.tools.find((t) => t.name === name)
+      expect(tool?._meta?.ui).toMatchObject({ resourceUri: PLAY_CARD_URI })
+      expect(tool?._meta?.['ui/resourceUri']).toBe(PLAY_CARD_URI)
+    }
+    expect(listed.result.tools.find((t) => t.name === 'show_look')?._meta?.ui?.resourceUri).toBe('ui://council-board/look-card.html')
+
+    const init = await rpc('Bearer menu', 'initialize', { protocolVersion: '2025-06-18' }) as unknown as { result: { capabilities: Record<string, any> } }
+    expect(init.result.capabilities.extensions['io.modelcontextprotocol/ui']).toEqual({ mimeTypes: ['text/html;profile=mcp-app'] })
+
+    const listedRes = await rpc('Bearer menu', 'resources/list') as unknown as { result: { resources: { uri: string; mimeType?: string; _meta?: Record<string, any> }[] } }
+    const ui = listedRes.result.resources.filter((r) => r.uri.startsWith('ui://'))
+    expect(ui.map((r) => r.uri)).toEqual(['ui://council-board/look-card.html', PLAY_CARD_URI])
+    for (const resource of ui) {
+      expect(resource.mimeType).toBe('text/html;profile=mcp-app')
+      expect(resource._meta?.ui?.csp?.resourceDomains).toEqual(['https://bars-engine.vercel.app', 'https://fonts.googleapis.com', 'https://fonts.gstatic.com'])
+      const body = await rpc('Bearer menu', 'resources/read', { uri: resource.uri }) as unknown as { result: { contents: { mimeType: string; text: string; _meta?: Record<string, any> }[] } }
+      expect(body.result.contents[0].mimeType).toBe('text/html;profile=mcp-app')
+      expect(body.result.contents[0]._meta?.ui?.csp?.resourceDomains).toEqual(['https://bars-engine.vercel.app', 'https://fonts.googleapis.com', 'https://fonts.gstatic.com'])
+      expect(body.result.contents[0].text).toContain('window.McpExtApps=')
+      expect(body.result.contents[0].text).toContain('new PostMessageTransport(window.parent, window.parent)')
+      expect(body.result.contents[0].text).toContain('app.connect(transport)')
+    }
+    const play = await rpc('Bearer menu', 'resources/read', { uri: PLAY_CARD_URI }) as unknown as { result: { contents: { text: string }[] } }
+    expect(play.result.contents[0].text).toContain("'play_say'")
+  })
+
   it('refuses the second of two concurrent picks on the same state, and a stale pick', async () => {
     const deps = { db: db as never, home: async (p: string) => `home-${p}` }
     const start = await playReadFor('player-a', 'race', undefined, deps)

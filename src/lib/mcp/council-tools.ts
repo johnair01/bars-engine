@@ -1,4 +1,6 @@
 import { MOVES } from '@/lib/board/move-log'
+import { PLAY_CARD_URI } from '@/lib/cultivation/chat/card'
+import { appTool } from '@/lib/mcp/apps'
 import { MAX_CONTENT_FILES } from '@/lib/board/put-content'
 import { LOOK_TOOLS } from '@/lib/board/look-app/look'
 import { SPRITE_TOOLS } from '@/lib/wa/sprite-tools'
@@ -908,13 +910,12 @@ export const TOOLS = [
     inputSchema: { type: 'object', properties: { say: { type: 'string' }, date: { type: 'string' } }, required: ['say'] },
     annotations: { readOnlyHint: false },
   },
-  {
+  appTool({
     name: 'play_read',
     title: 'What can I do next in my BAR?',
-    description: 'Play the core loop in chat. Answer a BAR\'s state and its next moves, numbered, as the exact `text` to show '
-      + 'the player word for word. Pass the player\'s own words as `text` when they ask what is next: the server reads '
-      + 'them with no model and says what it heard. Writes nothing. The same state gives the same bytes on every client. '
-      + 'A BAR is private to the signed-in player: it needs their own grant, and no other player or board read sees it.',
+    description: 'Play the core loop in chat. Show `text` word for word: this BAR\'s state and numbered next moves. '
+      + 'Pass the player\'s words as `text` when they ask what is next; the server reads them with no model. '
+      + 'Writes nothing. It is private to its player.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -924,14 +925,14 @@ export const TOOLS = [
       required: ['game'],
     },
     annotations: { readOnlyHint: true },
-  },
-  {
+    _meta: { ui: { resourceUri: PLAY_CARD_URI } },
+  }),
+  appTool({
     name: 'play_say',
     title: 'Pick a move in my BAR',
-    description: 'Apply the player\'s pick: `say` is the number (or id) of a move play_read offered, with the player\'s '
-      + 'words after it when the move asks a question, e.g. "2: a dinner for my neighbours". `digest` is the state the '
-      + 'player saw. Show the answer\'s `text` word for word. A reply that names no offered move, or a stale digest, is '
-      + 'refused with the list again and changes nothing.',
+    description: 'Apply a pick: `say` is an offered move\'s number (or id), with words after it when asked; '
+      + '`digest` is the state they saw. Show the answer\'s `text` verbatim. An unoffered move or stale digest is '
+      + 'refused with the list and saves nothing.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -942,7 +943,8 @@ export const TOOLS = [
       required: ['game', 'say', 'digest'],
     },
     annotations: { readOnlyHint: false },
-  },
+    _meta: { ui: { resourceUri: PLAY_CARD_URI } },
+  }),
   {
     name: 'ontology_profile',
     title: 'What a task kind loads',

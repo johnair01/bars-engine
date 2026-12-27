@@ -1,4 +1,6 @@
 import 'server-only'
+import { RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server'
+import { appTool } from '@/lib/mcp/apps'
 import { inheritedCampaign } from './campaign-of'
 import { db } from '@/lib/db'
 import { latestDoc } from '@/lib/board/store'
@@ -53,7 +55,7 @@ export const LOOK_RESOURCE = {
   name: 'look-card',
   title: 'Look card',
   description: 'An open look from the Council Board as the game\'s 5:7 card: the picture, the ask, and the buttons for its kind.',
-  mimeType: 'text/html;profile=mcp-app',
+  mimeType: RESOURCE_MIME_TYPE,
   _meta: LOOK_CARD_META,
 }
 
@@ -67,7 +69,7 @@ export const DECK_MAX = 5
 
 const LOOK_ID = { type: 'string', description: 'The look row\'s id, e.g. `cd-dojo-doors-look-1`. Leave it out for the newest open look.' }
 
-export const LOOK_TOOLS = [
+const LOOK_TOOL_DEFS = [
   {
     name: 'show_look',
     title: 'Show him a look',
@@ -147,6 +149,9 @@ export const LOOK_TOOLS = [
     inputSchema: { type: 'object', properties: { id: LOOK_ID } },
   },
 ]
+
+/** The tools registered through the MCP Apps server helper so their `_meta.ui.resourceUri` is normalised. */
+export const LOOK_TOOLS = LOOK_TOOL_DEFS.map((tool) => ('_meta' in tool ? appTool(tool as never) : tool))
 
 /** The look to draw: the id named, or the newest open question row that is a look. */
 async function findLook(rawId: unknown): Promise<{ id: string; row: LookRow } | { error: string }> {
