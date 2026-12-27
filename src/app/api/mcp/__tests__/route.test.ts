@@ -21,6 +21,8 @@ vi.mock('@/lib/db', () => ({
     // The settled-row gate reads the newest save of each posted row; these tests post new rows.
     boardSave: { findFirst: async () => null },
     councilMember: { findUnique: async () => null },
+    // The two goals these tickets name, as real rows: a goal that does not resolve is refused (alignment-gate.ts).
+    lensGoal: { findMany: async () => ['career-y1', 'career-q1'].map((stableKey, i) => ({ id: `g${i}`, stableKey, playerId: 'menu-player', title: stableKey, cadence: 'year', status: 'active', supersededById: null })) },
     workLoopSession: {
       findMany: async ({ where }: { where?: Record<string, any> }) => {
         if (loop.failCode) throw Object.assign(new Error('race'), { code: loop.failCode })
@@ -219,6 +221,7 @@ describe('the board MCP server', () => {
 
   beforeEach(() => {
     process.env.COUNCIL_MENU_TOKEN = KEY
+    process.env.COUNCIL_MENU_PLAYER_ID = 'menu-player'
     delete process.env.WORK_TOKEN_FREEBUFF
     loop.sessions.length = 0; loop.claims.length = 0; loop.moves.length = 0; loop.receipts.length = 0
     loop.laneRows.length = 0; loop.failCode = ''
