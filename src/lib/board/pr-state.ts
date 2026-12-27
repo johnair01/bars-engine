@@ -3,7 +3,9 @@
  * @description A done ticket is delivered only if its pull request merged (record graph-logjam-regression-001). The
  * state is never stored or guessed: no token, a refusal or a timeout answers `unread`, which stays unknown. Reads only;
  * nothing here merges, closes or labels. Answers are kept in memory for a minute so one walk does not ask twice.
- * Token: BOARD_GITHUB_TOKEN, else BOARD_DISPATCH_TOKEN.
+ * Token: BOARD_GITHUB_TOKEN, else BOARD_DISPATCH_TOKEN. A caller may ask for `keyless`: if GitHub refuses the token
+ * (401), the same read is tried without one, which answers for public repositories only, 60 times an hour per address.
+ * Only the merge gate asks, so bulk reads do not spend that allowance.
  */
 export interface Pull {
   node: string
@@ -26,22 +28,31 @@ export const MAX_PULLS = 60
 const TTL_MS = 60_000
 const cache = new Map<string, { at: number; pull: Pull }>()
 
-async function get(url: string, token: string, fetcher: typeof fetch) {
+async function get(url: string, token: string | null, fetcher: typeof fetch) {
   const res = await fetcher(url, { signal: AbortSignal.timeout(5000), headers: {
-    Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}), Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28',
     'User-Agent': 'bars-engine pr-state' } })
   if (!res.ok) throw new Error(`GitHub answered ${res.status}`)
   return res.json() as Promise<Record<string, unknown>>
 }
 
-export async function readPull(node: string, token: string | undefined, fetcher: typeof fetch = fetch): Promise<Pull> {
+export async function readPull(node: string, token: string | undefined, fetcher: typeof fetch = fetch, keyless = false): Promise<Pull> {
   const readAt = new Date().toISOString()
   const m = node.match(/^pr:([\w.-]+)\/([\w.-]+)#(\d+)$/)
   if (!m) return { node, readAt, unread: 'not a pull request id' }
   if (!token) return { node, readAt, unread: 'no GitHub token' }
   const repo = `https://api.github.com/repos/${m[1]}/${m[2]}`
   try {
-    const p = await get(`${repo}/pulls/${m[3]}`, token, fetcher)
+    let key: string | null = token
+    let p: Record<string, unknown>
+    try {
+      p = await get(`${repo}/pulls/${m[3]}`, key, fetcher)
+    } catch (e) {
+      if (!keyless || !(e instanceof Error) || e.message !== 'GitHub answered 401') throw e
+      key = null
+      // A private repository answers 404 here; the refused key is the fact worth reporting.
+      p = await get(`${repo}/pulls/${m[3]}`, key, fetcher).catch(() => { throw e })
+    }
     if (p.state !== 'open' && p.state !== 'closed') return { node, readAt, unread: 'no state in the answer' }
     const labels = Array.isArray(p.labels) ? p.labels.map(l => String((l as { name?: unknown }).name ?? '')) : []
     const head = String((p.head as { sha?: unknown } | undefined)?.sha ?? '')
@@ -49,7 +60,7 @@ export async function readPull(node: string, token: string | undefined, fetcher:
       conflicting: p.mergeable_state === 'dirty', labels, head }
     if (pull.state === 'open' && labels.includes('ship-next') && head) {
       try {
-        const runs = ((await get(`${repo}/commits/${head}/check-runs?per_page=100`, token, fetcher)).check_runs ?? []) as
+        const runs = ((await get(`${repo}/commits/${head}/check-runs?per_page=100`, key, fetcher)).check_runs ?? []) as
           { status?: string; conclusion?: string | null }[]
         pull.checks = runs.some(r => ['failure', 'timed_out', 'cancelled', 'action_required'].includes(r.conclusion ?? '')) ? 'failing'
           : runs.some(r => r.status !== 'completed') ? 'pending' : 'passing'
@@ -62,17 +73,21 @@ export async function readPull(node: string, token: string | undefined, fetcher:
 }
 
 /** At most MAX_PULLS are read; the rest answer `unread`, so a cut list is never taken for a merged one. */
-export const readPulls: ReadPulls = async (nodes) => {
+const readAll = async (nodes: string[], keyless: boolean) => {
   const token = process.env.BOARD_GITHUB_TOKEN || process.env.BOARD_DISPATCH_TOKEN
   return Promise.all([...new Set(nodes)].map(async (node, i) => {
     const hit = cache.get(node)
     if (hit && Date.now() - hit.at < TTL_MS) return hit.pull
     if (i >= MAX_PULLS) return { node, readAt: new Date().toISOString(), unread: `only ${MAX_PULLS} pull requests are read at once` }
-    const pull = await readPull(node, token)
+    const pull = await readPull(node, token, fetch, keyless)
     if (!pull.unread) cache.set(node, { at: Date.now(), pull })
     return pull
   }))
 }
+
+export const readPulls: ReadPulls = nodes => readAll(nodes, false)
+/** readPulls for the merge gate: a refused token falls back to a keyless read of a public repository. */
+export const readPullsKeyless: ReadPulls = nodes => readAll(nodes, true)
 
 export type Delivery = 'delivered' | 'blocked' | 'unknown'
 

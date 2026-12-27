@@ -10,6 +10,7 @@ import { gateDays } from '@/lib/work/gate-days'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { goalOwners, reconcileTerminalAttribution } from '@/lib/board/context-reconcile-db'
 import { LANE_SLOT_RULE } from '@/lib/work/lanes'
+import { readWorkerCard, workerHref } from '@/lib/work/worker'
 import type { Proposed } from '@/lib/board/closing-read'
 
 type Result = { content: { type: 'text'; text: string }[]; isError: boolean }
@@ -103,13 +104,15 @@ export const LOOP_TOOLS = [
   {
     name: 'work_begin',
     title: 'Begin a chat session and claim a ticket',
-    description: 'Start a per-chat work session, take one lane slot, claim one ready ticket, and open Wake Up. A lane token works only its own lane; a council token or signed-in operator session works lanes it already has rights in; the ChatGPT and Claude Team lanes keep their own allowlists. Freebuff is an attended pull lane: always open, no heartbeat needed. ' + LANE_SLOT_RULE + ' A chat holds one live claim. A lane at its ceiling or a reported usage limit refuses with no_slots_available and a note naming the limiter, who holds claims, when a slot frees and how to raise the ceiling. Returns the private sessionKey, player id, claim id, fencing token, context, ticket contract, open move and lane slot state (live slots, limiter). Call it again with sessionKey before the 30-minute lease expires to resume the claim and renew its heartbeat. A fresh begin on a ready ticket first clears its expired claim.',
+    description: 'Start a per-chat work session, take one lane slot, claim one ready ticket, and open Wake Up. A lane token works only its own lane; a council token or signed-in operator session works lanes it already has rights in; the ChatGPT and Claude Team lanes keep their own allowlists. Freebuff is an attended pull lane: always open, no heartbeat needed. ' + LANE_SLOT_RULE + ' A chat holds one live claim. A lane at its ceiling or a reported usage limit refuses with no_slots_available and says why, who holds claims and when a slot frees. Returns the private sessionKey, claim id, fencing token, context, ticket contract, open move and live slots. Call again with sessionKey within the 30-minute lease to resume and renew the claim.',
     inputSchema: {
       type: 'object',
       properties: {
-        ticketId: { type: 'string', description: 'The ready ticket to claim. When omitted, claim the oldest ready ticket in lane.' },
-        lane: { type: 'string', description: 'The lane to claim from, e.g. claude or freebuff. Optional when ticketId is given.' },
+        ticketId: { type: 'string', description: "The ready ticket to claim; the lane's oldest if omitted." },
+        lane: { type: 'string', description: 'The lane to claim from, e.g. claude. Optional with ticketId.' },
         by: { type: 'string', description: 'A short name for this chat or agent, kept on the session and receipts.' },
+        worker: { type: 'string', description: 'The named worker, e.g. Tiller. A used name brings him back. Log his moves with agent set to it.' },
+        summoner: { type: 'string', description: 'Who called him; by if omitted.' },
         sessionKey: { type: 'string', description: 'Resume this chat session and return its live claim.' },
       },
     },
@@ -118,7 +121,7 @@ export const LOOP_TOOLS = [
   {
     name: 'work_advance',
     title: 'Finish the open move and open the next stage',
-    description: 'Record what the open move found or did and open the next basic move. Clean Up and Grow Up can be skipped with a reason in skips, only ahead of the open move and never past a stage still open; Wake Up, Open Up and Show Up are never skipped. Show Up stays open and closes only through work_finish. Advancing renews the claim heartbeat; a lapsed heartbeat frees the lane slot. A chat holds one live claim.',
+    description: 'Record what the open move found or did and open the next basic move. Clean Up and Grow Up can be skipped with a reason in skips, only ahead of the open move and never past a stage still open; Wake Up, Open Up and Show Up are never skipped. Show Up stays open and closes only through work_finish. Advancing renews the claim heartbeat; a lapsed heartbeat frees the lane slot.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -134,7 +137,7 @@ export const LOOP_TOOLS = [
           },
         },
         skips: { type: 'array', description: 'Clean Up or Grow Up moves to skip now, each with its reason. An exemption Wake Up or Open Up recorded is kept beside it.', items: reasonMove },
-        evidence: { type: 'object', description: 'Optional structured evidence for this move.' },
+        evidence: { type: 'object', description: 'Optional. `made: [{ title, href }]` lists what it handed over.' },
       },
       required: ['sessionKey', 'claimId', 'fencingToken', 'summary'],
     },
@@ -143,7 +146,7 @@ export const LOOP_TOOLS = [
   {
     name: 'work_finish',
     title: 'Show Up and close the ticket',
-    description: 'Close the claimed ticket through Show Up: a summary and a check (command, exit) or https link; frees the lane slot. Show him `closingRead.say`. A repeat returns the first receipt.',
+    description: 'Close the claimed ticket through Show Up: a summary and a check (command, exit) or https link; frees the lane slot. Then call show_look with `closingRead.id`. A repeat returns the first receipt.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -272,6 +275,8 @@ export async function callLoopMcpTool(
         ticketId: typeof args.ticketId === 'string' ? args.ticketId : undefined,
         lane: typeof args.lane === 'string' ? args.lane : undefined,
         by: typeof args.by === 'string' ? args.by : undefined,
+        worker: typeof args.worker === 'string' ? args.worker : undefined,
+        summoner: typeof args.summoner === 'string' ? args.summoner : undefined,
         sessionKey: typeof args.sessionKey === 'string' ? args.sessionKey : undefined,
       })
     }
@@ -317,5 +322,10 @@ export async function callLoopMcpTool(
   const closingRead = name === 'work_finish' && !(r as { alreadyDone?: boolean }).alreadyDone && loop
     ? await (await import('@/lib/board/closing-read-db')).askClosingRead(db, loop.ticketId, String(args.summary ?? ''), 'closing-read',
       args.read as Proposed | undefined) : null
-  return out({ ...r, ...(loop ? { loop } : {}), ...(doctor ? { doctor } : {}), ...(closingRead ? { closingRead } : {}) })
+  // A returning worker is handed his own earlier work, so he can build on it. The claim has landed: a failed read cannot undo it.
+  const called = (r as { worker?: { name: string } }).worker
+  const card = called ? await readWorkerCard(db, called.name).catch(() => null) : null
+  const earlier = card?.visits.filter(v => v.claimId !== claimId).slice(0, 5)
+    .map(v => ({ ticket: v.ticketId, title: v.title, at: v.at.toISOString(), moves: v.moves }))
+  return out({ ...r, ...(called ? { card: workerHref(called.name), earlier: earlier ?? 'could not be read; open his card' } : {}), ...(loop ? { loop } : {}), ...(doctor ? { doctor } : {}), ...(closingRead ? { closingRead } : {}) })
 }

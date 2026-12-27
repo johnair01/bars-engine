@@ -1,4 +1,5 @@
 import { compostLivingArchitecture1A } from '@/lib/board/foundry-visual-compost'
+import { signatureFor } from '@/lib/work/worker'
 import { reviewedBibleAssociation } from '@/lib/board/foundry-bible-backfill'
 import { registerReviewedStoredReference } from '@/lib/board/foundry-stored-registration'
 /**
@@ -344,6 +345,11 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
   const t = await db.workTicket.findUnique({ where: { id: built.ticket }, select: { id: true } })
   if (!t) return bad(`log_move: ${built.ticket} is not a ticket the store holds`)
 
+  // Who answers for the move, what carried it and who called him, from the live claim (src/lib/work/worker.ts).
+  const provenance = built.data.provenance as Record<string, unknown>
+  const signature = typeof provenance.agentPlayerId === 'string' ? await signatureFor(db, built.ticket, provenance.agentPlayerId, new Date()) : null
+  if (signature) Object.assign(provenance, signature)
+
   let barEdge: ReturnType<typeof barMintedEdge> | null = null
   if (built.bar) {
     const bar = await db.customBar.findUnique({ where: { id: built.bar }, select: { id: true } })
@@ -366,7 +372,7 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
     late = lateMoves([...ledger, { ...record, loggedAt: String((built.data.provenance as { at?: unknown }).at) }], frameOf(record))
     if (late.length) Object.assign(built.data.provenance as Record<string, unknown>, { late })
   }
-  const answer = { board: 'council', docId: built.docId, move: built.move, ticket: built.ticket, already, path: built.data.path, ...barInfo, ...(late.length ? { late } : {}) }
+  const answer = { board: 'council', docId: built.docId, move: built.move, ticket: built.ticket, already, path: built.data.path, ...barInfo, ...(signature ?? {}), ...(late.length ? { late } : {}) }
   if (args.dry !== false || already) return ok({ ...answer, dry: true, ...(already ? { note: 'This move is already logged.' } : {}) })
   const source = authorStamp(who, byOf(args))
   const writes: SessionDoc[] = [{ collection: 'records', docId: built.docId, mode: 'set', data: built.data }]
@@ -377,8 +383,12 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
     catch (e) { edgeErrors.push(`${barEdge.from} ${barEdge.kind} ${barEdge.to}: edge not written (${e instanceof Error ? e.message : String(e)})`) }
   }
   const head = await db.boardDocHead.findFirst({ where: { board: 'council', collection: 'records', docId: built.docId }, select: { docId: true } })
-  const closingRead = answer.move === 'showUp'
-    ? await (await import('@/lib/board/closing-read-db')).askClosingRead(db, answer.ticket, String(args.result ?? ''), source) : null
+  // Every move asks him what he felt, on its own card. Show Up ends the loop, so it asks through the loop's closing read.
+  const { askClosingRead, askMoveCharge } = await import('@/lib/board/closing-read-db')
+  const about = { docId: answer.docId, move: answer.move }
+  const closingRead = result.refused.length ? null : answer.move === 'showUp'
+    ? await askClosingRead(db, answer.ticket, String(args.result ?? ''), source, undefined, about)
+    : await askMoveCharge(db, answer.ticket, about, String(args.result ?? ''), source)
   return ok({ ...answer, dry: false, ...result, readBack: !!head, postedAs: source, ...(closingRead ? { closingRead } : {}), ...(barEdge ? { barEdge } : {}), ...(edgeErrors.length ? { edgeErrors } : {}) })
 }
 

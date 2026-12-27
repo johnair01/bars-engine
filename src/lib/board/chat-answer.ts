@@ -5,6 +5,7 @@ import { ticketFromSave } from '@/lib/work/from-save'
 import { carryAnswer, groupTicket, planFromStore, rehomeTickets } from '@/lib/board/look-group-db'
 import { readyDraftsAfterSave } from '@/lib/board/ready-drafts'
 import { wakePickupAfter } from '@/lib/work/wake'
+import { isChargeRow } from '@/lib/board/look-app/charge'
 
 /**
  * His answer given in a chat, saved on an existing Council question row (bars-engine #1462): a listed option, a steer
@@ -57,12 +58,13 @@ export async function afterBoardSave(board: string, collection: string, docId: s
   // Related looks answer as one (look groups): the answer carries to the open looks in its group, a compost with a
   // survivor moves its tickets there instead of orphaning them, and a look that supersedes others takes their tickets.
   let plan = null
+  let row: Record<string, unknown> | null = null
   if (board === 'council' && collection === 'questions') {
-    try { plan = await planFromStore(db, board, docId, await latestDoc(board, 'rows', docId), doc) }
+    try { row = await latestDoc(board, 'rows', docId); plan = await planFromStore(db, board, docId, row, doc) }
     catch (e) { console.error('[board] look group plan failed', docId, e) }
   }
   const charged = board === 'council' && collection === 'questions'
-    && (docId.startsWith('closing-read-') || doc.cardMove === 'charge')
+    && (docId.startsWith('closing-read-') || doc.cardMove === 'charge' || isChargeRow(row))
   const work = plan?.skipTicket || charged ? null : await ticketFromSave(db, board, collection, docId, doc)
   if (plan) {
     try {

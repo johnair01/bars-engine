@@ -133,6 +133,9 @@ describe('next_move', () => {
 
   it('marks a Wake Up logged after the building began as late, on the record and in next_move, and refuses nothing', async () => {
     const wake = JSON.parse(text(await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO)))
+    // Every move, not only Show Up, answers with its own charge card, and the card cites the move record.
+    expect(wake.closingRead.id).toBe(`move-charge-${wake.docId.replace(/^move-/, '')}`)
+    expect(state.saves.find(s => s.docId === wake.closingRead.id)?.data).toMatchObject({ cardKind: 'charge', links: [{ to: `record:${wake.docId}`, kind: 'cites' }] })
     expect(wake.late).toBeUndefined()
     await logMoveTool({ ticket: TICKET, move: 'openUp', result: 'six', agent: 'claude/t', ...OPEN, dry: false }, WHO)
     expect((await next()).late).toBeUndefined()
