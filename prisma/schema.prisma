@@ -4135,6 +4135,15 @@ model SpokeMoveBedKernel {
 model CampaignMilestone {
   id                 String                  @id @default(cuid())
   campaignRef        String
+  /// Legacy numeric milestones retain their old threshold settlement. Evidence
+  /// milestones have a separately admitted condition and never auto-settle.
+  milestoneKind      String                  @default("numeric")
+  conditionKey       String?
+  custody            String?
+  linkedMilestoneId  String?
+  sourceBarId        String?
+  lastFruitReceiptId String?
+  refusalReason      String?
   title              String
   description        String?
   targetValue        Float?
@@ -4152,6 +4161,7 @@ model CampaignMilestone {
   needs              MilestoneNeed[]
 
   @@index([campaignRef, status])
+  @@unique([campaignRef, conditionKey])
   @@index([campaignRef, wallKey])
   @@map("campaign_milestones")
 }
