@@ -1406,4 +1406,22 @@ export const TOOLS = [
   ...LEDGER_MCP_TOOLS,
   ...CUSTOM_BAR_MCP_TOOLS,
   ...BAR_QUERY_TOOLS,
+  {
+    name: 'list_instances_admin', title: 'List native Instances (admin)',
+    description: 'Authenticated Council admin only. List Instance identities and domain types; no player names or private BARs.',
+    inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 50 } }, additionalProperties: false },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'read_instance_admin', title: 'Read native Instance relationships (admin)',
+    description: 'Authenticated Council admin only. Read one Instance by exact id or slug, its Campaign IDs, map ID and relationship counts.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string', minLength: 1, maxLength: 128 } }, required: ['id'], additionalProperties: false },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'read_campaign_admin', title: 'Read native Campaign binding (admin)',
+    description: 'Authenticated Council admin only. Read one Campaign by exact id or slug, its Instance and parent binding.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string', minLength: 1, maxLength: 128 } }, required: ['id'], additionalProperties: false },
+    annotations: { readOnlyHint: true },
+  },
 ]

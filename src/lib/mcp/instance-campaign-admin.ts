@@ -1,0 +1,66 @@
+import { z } from 'zod'
+import { db } from '@/lib/db'
+import type { Principal, ToolResult } from '@/lib/mcp/council-route-core'
+
+const identifier = z.string().trim().min(1).max(128)
+const readInput = z.strictObject({ id: identifier })
+const listInput = z.strictObject({ limit: z.number().int().min(1).max(50).optional() })
+
+const reply = (value: unknown, isError = false): ToolResult => ({
+  content: [{ type: 'text', text: JSON.stringify(value) }], isError,
+})
+
+/** Game admin OAuth only: a board token or invited member must not enumerate private memberships. */
+export async function instanceCampaignAdminRead(
+  name: string, args: Record<string, unknown>, who: Principal,
+): Promise<ToolResult> {
+  if (who.via !== 'oauth' || who.access !== 'admin')
+    return reply({ error: 'An authenticated Council admin is required' }, true)
+
+  try {
+    const gameAdmin = await db.playerRole.findFirst({
+      where: { playerId: who.playerId, role: { key: 'admin' } }, select: { id: true },
+    })
+    if (!gameAdmin) return reply({ error: 'Game admin role required' }, true)
+    if (name === 'list_instances_admin') {
+      const parsed = listInput.safeParse(args)
+      if (!parsed.success) return reply({ error: 'Invalid list input' }, true)
+      const instances = await db.instance.findMany({
+        orderBy: [{ slug: 'asc' }], take: parsed.data.limit ?? 50,
+        select: { id: true, slug: true, name: true, domainType: true, isEventMode: true, updatedAt: true },
+      })
+      return reply({ instances })
+    }
+    if (name === 'read_instance_admin') {
+      const parsed = readInput.safeParse(args)
+      if (!parsed.success) return reply({ error: 'Invalid instance id' }, true)
+      const instance = await db.instance.findFirst({
+        where: { OR: [{ id: parsed.data.id }, { slug: parsed.data.id }] },
+        select: {
+          id: true, slug: true, name: true, domainType: true, isEventMode: true,
+          sourceInstanceId: true, parentInstanceId: true, linkedInstanceId: true,
+          spatialMapId: true, campaignRef: true, updatedAt: true,
+          campaigns: { select: { id: true, slug: true, name: true, status: true, parentCampaignId: true }, orderBy: { slug: 'asc' } },
+          _count: { select: { memberships: true, childInstances: true, instancesLinkedToMe: true } },
+        },
+      })
+      return instance ? reply({ instance }) : reply({ error: 'Instance not found' }, true)
+    }
+    if (name === 'read_campaign_admin') {
+      const parsed = readInput.safeParse(args)
+      if (!parsed.success) return reply({ error: 'Invalid campaign id' }, true)
+      const campaign = await db.campaign.findFirst({
+        where: { OR: [{ id: parsed.data.id }, { slug: parsed.data.id }] },
+        select: {
+          id: true, slug: true, name: true, status: true, instanceId: true,
+          parentCampaignId: true, allyshipDomain: true, updatedAt: true,
+          _count: { select: { memberships: true, childCampaigns: true } },
+        },
+      })
+      return campaign ? reply({ campaign }) : reply({ error: 'Campaign not found' }, true)
+    }
+    return reply({ error: 'Unknown administration tool' }, true)
+  } catch {
+    return reply({ error: 'Administration read unavailable' }, true)
+  }
+}

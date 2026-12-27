@@ -11,6 +11,7 @@ import {
   mergeBruisedBananaHouseGoalData,
 } from '@/lib/bruised-banana-house-state'
 import { parseCampaignDeckTopology } from '@/lib/campaign-deck-topology'
+import { isInstanceDomainType } from '@/lib/instance-domain'
 
 function toCents(raw: FormDataEntryValue | null): number | null {
   if (raw == null) return null
@@ -182,7 +183,7 @@ export async function upsertInstance(formData: FormData): Promise<void> {
 
     if (!slug) throw new Error('Slug is required')
     if (!name) throw new Error('Name is required')
-    if (!domainType) throw new Error('Domain type is required')
+    if (!isInstanceDomainType(domainType)) throw new Error('Invalid domain type')
 
     let mergedHouseGoalData: string | undefined
     if (isBruisedBananaHouseInstance(slug, campaignRef)) {
