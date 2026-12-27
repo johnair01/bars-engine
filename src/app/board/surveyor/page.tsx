@@ -51,7 +51,7 @@ export default async function SurveyorPage({ searchParams }: { searchParams: Pro
         <span><strong>{count('held')}</strong> held</span>
         <span><strong>{count('ready')}</strong> ready</span>
       </div>
-      <h3 className="surveyor-kicker">Choose a lane</h3>
+      <details className="surveyor-lanes"><summary>Choose a lane · {lane ?? 'All lanes'}</summary>
       <div className="grid grid-cols-2 gap-2">
         <Link href={href(undefined, state)} aria-current={!lane ? 'page' : undefined} className="surveyor-lane">All lanes</Link>
         {LANES.map(l => {
@@ -60,16 +60,12 @@ export default async function SurveyorPage({ searchParams }: { searchParams: Pro
             <strong>{l}</strong><p className="ub-quiet">{n('claimed')} claimed · {n('ready')} ready · {n('held')} held</p>
           </Link>
         })}
-      </div>
+      </div></details>
     </section>
     <nav aria-label="Ticket state" className="flex flex-wrap gap-3">{STATES.map(s =>
       <Link key={s} href={href(lane, s)} aria-current={s === state ? 'page' : undefined}
         className={s === state ? 'font-bold underline' : 'underline'}>{s}</Link>)}</nav>
     <p className="ub-quiet surveyor-note">{map.total} tickets in this view · Page {page} of {pages}. Crop state and work state are separate.</p>
-    <aside className="surveyor-legend" aria-label="Map key"><strong>Reading the ground</strong>
-      <span>◆ needs attention</span><span>✿ ripe</span><span>♧ growing</span><span>□ unplanted</span>
-      <small>These signs summarize existing receipts. Open a plot to inspect its evidence.</small>
-    </aside>
     {map.plots.length === 0 && <p className="ub-panel">No plots on this page.</p>}
     {groups.map(l => <section key={l} className="surveyor-bed flex flex-col gap-3" aria-label={`${l} plots`}>
       <h2 className="ub-title surveyor-bed__title">{l} · {map.plots.filter(p => p.lane === l).length} plots on this page</h2>
@@ -120,6 +116,10 @@ export default async function SurveyorPage({ searchParams }: { searchParams: Pro
         </details>
       })}
     </section>)}
+    <aside className="surveyor-legend" aria-label="Map key"><strong>Reading the ground</strong>
+      <span>◆ needs attention</span><span>✿ ripe</span><span>♧ growing</span><span>□ unplanted</span>
+      <small>These signs summarize existing receipts. Open a plot to inspect its evidence.</small>
+    </aside>
     <nav aria-label="Pages" className="flex justify-between gap-4">
       {page > 1 && <Link href={href(lane, state, page - 1)}>Previous</Link>}
       {page < pages && <Link href={href(lane, state, page + 1)}>Next</Link>}
