@@ -37,6 +37,16 @@
           "showUp"
         ]
       }
+    },
+    "reached": {
+      "description": "How far the frame's latest Show Up got.",
+      "type": "string",
+      "enum": [
+        "planted",
+        "watered",
+        "ripened",
+        "picked"
+      ]
     }
   },
   "required": [

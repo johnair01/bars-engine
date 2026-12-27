@@ -94,7 +94,8 @@
     "move": "showUp",
     "shows": [
       "x"
-    ]
+    ],
+    "reached": "picked"
   },
   "ctx": {
     "actor": "agent"
