@@ -11,7 +11,6 @@ export type FarmFruitMaterial = {
   notes: Note[]
   crop?: Harvest['crop']
 }
-
 type FruitDb = Pick<PrismaClient, '$transaction' | 'fruitReceipt'>
 type FruitTx = Pick<PrismaClient, 'betweenPrivate' | 'customBar' | 'fruitReceipt'>
 type Refusal = { ok: false; reason: string }
@@ -28,9 +27,9 @@ const canonical = (v: unknown): unknown => Array.isArray(v) ? v.map(canonical) :
 const sha = (material: FarmFruitMaterial) =>
   createHash('sha256').update(JSON.stringify(canonical(material))).digest('hex')
 
-/** This index belongs to the stored harvest array, so a replanted BAR has a different source. */
-export const farmHarvestKey = (gardenId: string, playerId: string, harvestIndex: number) =>
-  `${gardenId}:${playerId}:${harvestIndex}`
+/** The server assigns the pick's id; a replanted BAR has a different source. */
+export const farmHarvestKey = (gardenId: string, playerId: string, harvestId: string) =>
+  `${gardenId}:${playerId}:${harvestId}`
 
 function materialOf(raw: unknown): FarmFruitMaterial | null {
   if (!raw || typeof raw !== 'object') return null
@@ -55,21 +54,21 @@ function accepted(row: {
   acceptedByPlayerId: string; acceptedAt: Date
 }, replayed: boolean): Accepted | Refusal {
   const material = row.material as FarmFruitMaterial
-  if (material?.schema !== 'farm-fruit.v1' || material.sourceBarId !== row.sourceBarId ||
+  if (row.sourceKind !== 'between-farm-pick' || material?.schema !== 'farm-fruit.v1' || material.sourceBarId !== row.sourceBarId ||
       sha(material) !== row.materialSha256) return refusal('Fruit receipt failed its material readback.')
   return { ok: true, receipt: { ...row, material }, replayed }
 }
 
 /** Owner acceptance is a separate, idempotent act after the ripe-gated pick was persisted. */
 export async function acceptFarmFruit(db: FruitDb, input: {
-  gardenId: string; playerId: string; harvestIndex: number
+  gardenId: string; playerId: string; harvestId: string
 }): Promise<Accepted | Refusal> {
-  const { gardenId, playerId, harvestIndex } = input
-  if (!gardenId || !playerId || !Number.isSafeInteger(harvestIndex) || harvestIndex < 0) {
-    return refusal('A stored harvest index and owner are required.')
+  const { gardenId, playerId, harvestId } = input
+  if (!gardenId || !playerId || !/^[a-f0-9-]{36}$/.test(harvestId)) {
+    return refusal('A stored harvest identity and owner are required.')
   }
   const sourceKind = 'between-farm-pick'
-  const sourceKey = farmHarvestKey(gardenId, playerId, harvestIndex)
+  const sourceKey = farmHarvestKey(gardenId, playerId, harvestId)
   const where = { sourceKind_sourceKey: { sourceKind, sourceKey } }
   // A source can be accepted only once; the unique index closes simultaneous requests.
   const prior = await db.fruitReceipt.findUnique({ where })
@@ -83,8 +82,9 @@ export async function acceptFarmFruit(db: FruitDb, input: {
         select: { data: true },
       })
       const harvests = (farm?.data as { harvests?: unknown[] } | null)?.harvests
-      const material = materialOf(harvests?.[harvestIndex])
-      if (!material) return refusal('There is no persisted picked harvest at that index.')
+      const candidate = harvests?.find(h => h && typeof h === 'object' && (h as Harvest).id === harvestId)
+      const material = materialOf(candidate)
+      if (!material) return refusal('There is no persisted picked harvest with that identity.')
       // Typed seed captures need their own provenance adapter; an unresolvable string is not a BAR.
       const bar = await tx.customBar.findUnique({
         where: { id: material.sourceBarId }, select: { id: true, creatorId: true },

@@ -14,6 +14,7 @@
  */
 import { NextRequest, NextResponse } from 'next/server'
 import { Prisma } from '@prisma/client'
+import { randomUUID } from 'node:crypto'
 import { db } from '@/lib/db'
 import { currentPlayer, ensureHome } from '@/lib/between/store'
 import { mintVibulon } from '@/actions/economy'
@@ -77,13 +78,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ farm: planted, mint: 0, harvest: null, satchelSeeds: sat.satchelSeeds })
   }
   if (b.act === 'pick') {
-    // Read and write the picked harvest in one serializable transaction. Its
-    // array index becomes the source identity of a later accepted fruit receipt.
+    // Assign the pick its own identity; replanting or another writer cannot
+    // turn an array position into a different fruit's source identity.
+    const harvestId = randomUUID()
     let picked: F.Result
     try {
       picked = await db.$transaction(async tx => {
         const current = F.settle(await loadFarm(tx, s.gardenId, player.id), today)
-        const result = F.pick(current, i, today)
+        const result = F.pick(current, i, today, harvestId)
         if (!result.ok) return result
         const credited = { ...result, farm: F.credit(result.farm, result.mint, today) }
         await save(s.gardenId, player.id, credited.farm, tx)
@@ -97,8 +99,7 @@ export async function POST(req: NextRequest) {
     }
     if (!picked.ok) return NextResponse.json({ error: picked.why, farm: picked.farm }, { status: 422 })
     await mintVibulon(player.id, picked.mint, { source: 'farm', id: `farm-${i}-${today}`, title: 'Farm harvest' })
-    return NextResponse.json({ farm: picked.farm, mint: picked.mint, harvest: picked.harvest,
-      harvestIndex: picked.farm.harvests.length - 1 })
+    return NextResponse.json({ farm: picked.farm, mint: picked.mint, harvest: picked.harvest })
   }
   let r: F.Result
   switch (b.act) {
