@@ -43,6 +43,7 @@ class LifeFarm(BaseModel):
     goal: str = Field(min_length=1)
     needs: str = Field(min_length=1)
     grower: str = Id
+    tells: Line = Field(description="what they say to somebody new")
 
 
 class LifeAsks(BaseModel):
@@ -77,6 +78,8 @@ class LifeAnswers(BaseModel):
 class LifeSide(BaseModel):
     model_config = STRICT
     line: Line
+    more: Line = Field(description="the second line, for the next day")
+    gives: bool = Field(default=False, description="`line` hands the player some of the crop")
     sign: str = Field(min_length=1, description="a pattern this side has and the other side must not")
     longest: int | None = Field(default=None, ge=4, le=40)
 
@@ -103,6 +106,8 @@ class LifeLeans(BaseModel):
 class LifeDay(BaseModel):
     model_config = STRICT
     line: Line
+    more: Line
+    gives: bool = False
     does: Effect_ = Field(description="what a day like this makes them do. village.ts plays each one")
 
 
@@ -118,6 +123,14 @@ class LifeWork(BaseModel):
         return self
 
 
+class LifeEnds(BaseModel):
+    """What they say about the finished thing, with help and without."""
+
+    model_config = STRICT
+    helped: Line
+    alone: Line
+
+
 class Life(BaseModel):
     """How a resident asks for help, how their polarity shifts their speech, and how their work changes them (Wendell, 2026-12-27)."""
 
@@ -127,6 +140,7 @@ class Life(BaseModel):
     answers: LifeAnswers
     leans: LifeLeans
     work: LifeWork
+    ends: LifeEnds
 
 
 class Voice(BaseModel):

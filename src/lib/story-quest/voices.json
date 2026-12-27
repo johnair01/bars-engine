@@ -40,7 +40,8 @@
      "grows": "beans",
      "goal": "A white gourd at every bend of the forest road, so nobody misses the way home",
      "needs": "gourds",
-     "grower": "road"
+     "grower": "road",
+     "tells": "I grow beans. Four rows. I want a white gourd at every bend of the road. I grow none."
     },
     "asks": {
      "manner": "As paperwork. The feeling leaks out at the edges of the form",
@@ -62,22 +63,31 @@
      "over": {
       "line": "Stand there. Nobody goes out. I'm counting again.",
       "sign": "\\b(nobody|again|stand)\\b",
-      "longest": 7
+      "longest": 7,
+      "more": "Nobody leaves. I've counted the gate twice."
      },
      "whole": {
       "line": "Nineteen, all in. How was it out there? That part isn't for the slate.",
-      "sign": "\\?"
+      "sign": "\\?",
+      "more": "Three out, three back. What did you see out there?"
      }
     },
     "work": {
      "good": {
       "line": "Beans are in. Two hundred and six. The odd ones are for whoever asks.",
-      "does": "gives-more"
+      "does": "gives-more",
+      "more": "Four rows picked. I wrote it down twice, for pleasure.",
+      "gives": true
      },
      "poor": {
       "line": "I missed a row today. One row. I've checked it four times since.",
-      "does": "keeps-back"
+      "does": "keeps-back",
+      "more": "The beans went dry today. I noted the hour."
      }
+    },
+    "ends": {
+     "helped": "A gourd at every bend. Nobody has missed the way since.",
+     "alone": "Bean poles at every bend. They mark the way. They'd be better as gourds."
     }
    }
   },
@@ -116,7 +126,8 @@
      "grows": "gourds",
      "goal": "A pot of his own on the court table",
      "needs": "mint",
-     "grower": "tea"
+     "grower": "tea",
+     "tells": "I grow gourds, I eat gourds, and I'm sick of gourds. One pot with mint in it, on the court table. That's all I want!"
     },
     "asks": {
      "manner": "As a joke, with the real ask in the middle of it",
@@ -137,22 +148,30 @@
      "pole": "venture",
      "over": {
       "line": "Can't stop, I'm off. Don't wait up and don't ask where. It's only over the hill.",
-      "sign": "\\b(can't stop|i'm off|don't ask)\\b"
+      "sign": "\\b(can't stop|i'm off|don't ask)\\b",
+      "more": "I'm off again. If somebody wants me, they'll have to walk faster."
      },
      "whole": {
       "line": "I'm going as far as the ford. I'll be back by the bell. If I'm not, shout.",
-      "sign": "\\bback by\\b"
+      "sign": "\\bback by\\b",
+      "more": "Walk with me if you like. We'd be back by supper, and I'd enjoy the company."
      }
     },
     "work": {
      "good": {
       "line": "Would you look at these gourds! I've named the big one after the Gate Keeper. It's very upright.",
-      "does": "gives-more"
+      "does": "gives-more",
+      "more": "I picked four gourds and I can only carry three. Guess how I found that out!"
      },
      "poor": {
       "line": "Slugs. I'd tell you the story, but they've eaten the ending.",
-      "does": "works-alone"
+      "does": "works-alone",
+      "more": "I forgot to water them. I was telling the gourds about the ford, and they're very good listeners."
      }
+    },
+    "ends": {
+     "helped": "That's my pot on the court table! Have some. The mint's doing most of the work.",
+     "alone": "That's my pot on the table. It's gourd. It's all gourd. I've eaten worse, but I can't remember when."
     }
    }
   },
@@ -187,7 +206,8 @@
      "grows": "mint",
      "goal": "Supper for everyone at the court table",
      "needs": "beans",
-     "grower": "gate"
+     "grower": "gate",
+     "tells": "I'm making supper for everyone, darling. I've mint to my knees and not a single bean to put under it."
     },
     "asks": {
      "manner": "Out loud, with gossip in it, and as if you had already said yes",
@@ -208,22 +228,31 @@
      "pole": "keep",
      "over": {
       "line": "We've always done it this way, darling. The same six people, and everybody knows their chair.",
-      "sign": "\\b(always|the same)\\b"
+      "sign": "\\b(always|the same)\\b",
+      "more": "The same chairs and the same six bowls, sweetheart. I don't see why anybody would move one."
      },
      "whole": {
       "line": "There's a chair by the wall nobody's claimed, darling. Who do you know that needs one?",
-      "sign": "\\bwho\\b.*\\?"
+      "sign": "\\bwho\\b.*\\?",
+      "more": "I've put out one bowl too many on purpose, darling. Who shall we ask?"
      }
     },
     "work": {
      "good": {
       "line": "Smell that, darling! The mint's up past my knees. Everyone's going home with some and I won't hear a word.",
-      "does": "gives-more"
+      "does": "gives-more",
+      "more": "I've picked so much mint, darling, the whole court smells of it. Everybody keeps telling me so, as if I hadn't noticed.",
+      "gives": true
      },
      "poor": {
       "line": "Don't look at the mint, sweetheart. I was talking to the Seed Carrier and forgot to water it. We had a lovely time.",
-      "does": "asks-sooner"
+      "does": "asks-sooner",
+      "more": "The mint's thirsty and so are my guests, darling. I watered the guests."
      }
+    },
+    "ends": {
+     "helped": "Supper's on the table, darling. Beans and mint, and everyone came. Even the Gate Keeper sat down.",
+     "alone": "There's soup on the table, darling. It's mint and hot water. Everyone was very kind about it."
     }
    }
   },
@@ -263,7 +292,8 @@
      "grows": "canes",
      "goal": "A roof over the bench before the rains",
      "needs": "rushes",
-     "grower": "lamp"
+     "grower": "lamp",
+     "tells": "Bench needs a roof before the rains. I grow canes. Rushes keep water out. Don't have any."
     },
     "asks": {
      "manner": "Once, short, and visibly against his will",
@@ -283,22 +313,31 @@
      "pole": "build",
      "over": {
       "line": "That corner's empty. So's that one. Two more benches.",
-      "sign": "\\bempty\\b"
+      "sign": "\\bempty\\b",
+      "more": "Court's half empty. Room for a bench there."
      },
      "whole": {
       "line": "One more bench to cut. First I asked who sits there.",
-      "sign": "\\basked\\b"
+      "sign": "\\basked\\b",
+      "more": "I asked the Tea Keeper where the bench goes. Better spot."
      }
     },
     "work": {
      "good": {
       "line": "Canes came up straight. Never seen it. Take one.",
-      "does": "gives-more"
+      "does": "gives-more",
+      "more": "Cut four canes. Every joint held. Strange day.",
+      "gives": true
      },
      "poor": {
       "line": "Canes split. One good joint all day. Don't talk to me.",
-      "does": "works-alone"
+      "does": "works-alone",
+      "more": "Forgot to water the canes. Was measuring a bench."
      }
+    },
+    "ends": {
+     "helped": "Roof's on. Bench is dry. Sit on it.",
+     "alone": "Roof's on. One end leaks. Sit on the other."
     }
    }
   },
@@ -334,7 +373,8 @@
      "grows": "husks",
      "goal": "Stakes for the far bed before it falls over",
      "needs": "canes",
-     "grower": "joiner"
+     "grower": "joiner",
+     "tells": "The far bed is leaning. It's the best grain I grow, and it needs canes to hold it up."
     },
     "asks": {
      "manner": "As something she has noticed, with the ask left for you to find",
@@ -348,29 +388,39 @@
     },
     "answers": {
      "yes": "So that's where my husks go. Take them. I kept a record of the harvest and it never added up.",
-     "no": "I have none until the next harvest. Six days, depending on the rain."
+     "no": "I have none until the next harvest. I'll remember that somebody asked."
     },
     "leans": {
      "polarity": "guard-and-share",
      "pole": "guard",
      "over": {
       "line": "Please don't touch that bed. Nor that one. I'd rather not say what's in it.",
-      "sign": "\\b(don't touch|rather not)\\b"
+      "sign": "\\b(don't touch|rather not)\\b",
+      "more": "Walk round the beds, please. I'd rather not have them looked at today."
      },
      "whole": {
-      "line": "I hold some husks back every harvest and tell nobody. I counted six handfuls. Take two.",
-      "sign": "\\btake\\b"
+      "line": "I hold some husks back every harvest and tell nobody. I counted six handfuls. Take one.",
+      "sign": "\\btake\\b",
+      "more": "Take a look at the west bed. I've written down why it grows, and nobody has asked me before.",
+      "gives": true
      }
     },
     "work": {
      "good": {
       "line": "Every seed in the west bed came up on the same day. I checked each one. You should have some.",
-      "does": "gives-more"
+      "does": "gives-more",
+      "more": "The harvest is in and I've a record of every bed. None of them did what I predicted.",
+      "gives": true
      },
      "poor": {
       "line": "Something ate four shoots in the night. It left the fifth. I'd like to know why.",
-      "does": "asks-sooner"
+      "does": "asks-sooner",
+      "more": "I watered the wrong bed today. The other one waited, and I noticed it waiting."
      }
+    },
+    "ends": {
+     "helped": "The far bed is standing. I check the canes every day, and they don't need me to.",
+     "alone": "The far bed is still up, depending on the wind. I listen for it at night."
     }
    }
   },
@@ -407,7 +457,8 @@
      "grows": "rushes",
      "goal": "Oil in every lamp until the last stroke of the bell",
      "needs": "husks",
-     "grower": "seed"
+     "grower": "seed",
+     "tells": "I want oil in every lamp until the last bell. Oil comes out of husks, and I grow rushes."
     },
     "asks": {
      "manner": "As a schedule with a gap in it, and a deadline",
@@ -428,22 +479,31 @@
      "pole": "on-time",
      "over": {
       "line": "You're late. The lamp's late. First the wicks, then the bell, then you can talk.",
-      "sign": "\\blate\\b"
+      "sign": "\\blate\\b",
+      "more": "First you're late, then the lamps are late, then everybody asks me why."
      },
      "whole": {
       "line": "I can hold the bell a while. Who's still out? We'll wait for them.",
-      "sign": "\\b(hold|we'll wait)\\b"
+      "sign": "\\b(hold|we'll wait)\\b",
+      "more": "The bell can hold until the Road Walker's in. I used to hate saying that."
      }
     },
     "work": {
      "good": {
       "line": "Rushes cut and stacked before noon. Nobody's ever early in this village. Take a bundle.",
-      "does": "gives-more"
+      "does": "gives-more",
+      "more": "Five bundles of rushes before the bell. I lit the lamps early and nobody knew what to do.",
+      "gives": true
      },
      "poor": {
       "line": "Rain got into the rushes. Five hours' work, and the bell won't wait for them to dry.",
-      "does": "asks-sooner"
+      "does": "asks-sooner",
+      "more": "The rushes needed water at noon and I was up a ladder with a lamp. One of us had to wait."
      }
+    },
+    "ends": {
+     "helped": "Every lamp burned until the last bell. I stood by the gate and had nothing to do.",
+     "alone": "Half the lamps are lit. I picked which half, and I'd rather not pick again."
     }
    }
   }

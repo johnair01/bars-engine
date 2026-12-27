@@ -13,7 +13,8 @@ import { hasHabit, lineFaults, type Voice } from './voices'
 export const EFFECTS = ['gives-more', 'keeps-back', 'asks-sooner', 'works-alone'] as const
 export type Effect = (typeof EFFECTS)[number]
 export type Life = {
-  farm: { grows: string; goal: string; needs: string; grower: string }
+  /** `tells` is what they say to somebody new: what they grow, what they want, and what they lack. */
+  farm: { grows: string; goal: string; needs: string; grower: string; tells: string }
   asks: {
     manner: string
     /** How often they ask the same person. The Joiner asks once. */
@@ -26,9 +27,13 @@ export type Life = {
   }
   answers: { yes: string; no: string }
   /** `over` is the pole held too hard, `whole` is both poles heard. `sign` is what one has and the other must not. */
-  leans: { polarity: string; pole: string; over: { line: string; sign: string; longest?: number }; whole: { line: string; sign: string } }
-  work: { good: { line: string; does: Effect }; poor: { line: string; does: Effect } }
+  leans: { polarity: string; pole: string; over: Said & { sign: string; longest?: number }; whole: Said & { sign: string } }
+  work: { good: Said & { does: Effect }; poor: Said & { does: Effect } }
+  /** What they say about the finished thing, with help and without. */
+  ends: { helped: string; alone: string }
 }
+/** `more` is the second line, for the next day. `gives` marks a `line` that hands the player some of the crop, so it is said only when there is some. */
+export type Said = { line: string; more: string; gives?: boolean }
 /** A no is an answer. These are ways of making somebody pay for one. */
 const BLAME = /\b(you owe|after all i|i thought you|disappointed|shame on|never mind then|some neighbour)\b/i
 const NEEDED = 0.75
@@ -36,7 +41,8 @@ const NEEDED = 0.75
 export function lifeLines(l: Life): [string, string][] {
   const a = l.asks
   return ([['asks.neighbour', a.neighbour], ['asks.player', a.player], ['asks.again', a.again], ['asks.refused', a.refused], ['asks.helped', a.helped], ['asks.alone', a.alone], ['answers.yes', l.answers.yes], ['answers.no', l.answers.no],
-    ['leans.over', l.leans.over.line], ['leans.whole', l.leans.whole.line], ['work.good', l.work.good.line], ['work.poor', l.work.poor.line]] as [string, string | undefined][]).filter((x): x is [string, string] => !!x[1])
+    ['leans.over', l.leans.over.line], ['leans.whole', l.leans.whole.line], ['work.good', l.work.good.line], ['work.poor', l.work.poor.line],
+    ['farm.tells', l.farm.tells], ['leans.over.more', l.leans.over.more], ['leans.whole.more', l.leans.whole.more], ['work.good.more', l.work.good.more], ['work.poor.more', l.work.poor.more], ['ends.helped', l.ends?.helped], ['ends.alone', l.ends?.alone]] as [string, string | undefined][]).filter((x): x is [string, string] => !!x[1])
 }
 
 /** What is missing or wrong in one resident's life. `all` is every resident, so a crop can be traced to who grows it. */
@@ -56,6 +62,10 @@ export function checkLife(v: Omit<Voice, 'life'> & { life?: Life }, all: Record<
   if (a.again === a.player) bad.push(`${n} asks twice in the same words`)
   if (BLAME.test(a.refused)) bad.push(`${n} makes somebody pay for saying no: "${a.refused}"`)
   const { over, whole } = l.leans, has = (s: string, line: string) => new RegExp(s, 'i').test(line)
+  for (const [k, x] of [['over', over], ['whole', whole], ['good', l.work.good], ['poor', l.work.poor]] as const) if (!x.more || x.more === x.line) bad.push(`${n} has no second line for ${k}`)
+  if (!l.farm.tells?.toLowerCase().includes(l.farm.needs.replace(/s$/, ''))) bad.push(`${n} never tells a newcomer what they lack`)
+  if (!l.ends?.helped || !l.ends.alone || l.ends.helped === l.ends.alone) bad.push(`${n} says the same thing whether or not anybody helped`)
+  if ([over.more, whole.more].some((x, i) => !has(i ? whole.sign : over.sign, x) || has(i ? over.sign : whole.sign, x))) bad.push(`${n}'s second lines do not hold the shift across ${l.leans.polarity}`)
   if (!has(over.sign, over.line) || has(over.sign, whole.line) || !has(whole.sign, whole.line) || has(whole.sign, over.line)) bad.push(`${n} sounds the same on both sides of ${l.leans.polarity}`)
   if (over.longest) bad.push(...lineFaults({ ...(v as Voice), longest: over.longest }, over.line).map(f => `leans.over: ${f}`))
   if (l.work.good.does === l.work.poor.does) bad.push(`a good day and a poor day leave ${n} doing the same thing`)

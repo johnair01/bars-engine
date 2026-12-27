@@ -15,17 +15,17 @@ import type { Life } from '../story-quest/life'
 import { VOICES } from '../story-quest/voices'
 import { rng } from './run'
 
-export const PLOTS = 4, OWN = 3, ALONE_EXTRA = 2, ASK_GAP = 2, PATIENCE = 4, POOR_DAY = 0.2, MEMORY = 3, QUIET = 7
+export const PLOTS = 4, OWN = 3, ALONE_EXTRA = 2, ASK_GAP = 2, PATIENCE = 4, POOR_DAY = 0.2, MEMORY = 3, QUIET = 7, GROWING = 10
 export type Outcome = 'open' | 'given' | 'alone'
 /** `asked` is who has heard it and how often. `told` means the grower knows, whoever carried the word. */
-export type Bid = { id: string; from: string; what: string; grower: string; opened: number; asked: { to: string; day: number }[]; refusals: { by: string; day: number }[]; told: boolean; outcome: Outcome; by?: string; closed?: number }
+export type Bid = { id: string; from: string; what: string; grower: string; opened: number; asked: { to: string; day: number }[]; refusals: { by: string; day: number }[]; told: boolean; /** The player said they would grow it, so the asker waits this long. */ until?: number; outcome: Outcome; by?: string; closed?: number }
 export type Lean = 'home' | 'over' | 'whole'
 export type Work = 'plain' | 'good' | 'poor'
 export type Villager = { id: string; farm: F.Farm; own: number; gift: number; alone: boolean; /** The day the goal was reached. Each villager has one goal so far, so they ask for one thing. */ finished: number; planted: number; picked: number; used: number; gave: number; work: Work; lastGood: number; lastPoor: number; warm: number; cold: number }
-export type Village = { seed: number; day: number; people: Villager[]; bids: Bid[]; said: Said[]; broke: string[] }
+export type Village = { /** Crops a villager handed the player for nothing. */ gifts: { from: string; day: number }[]; seed: number; day: number; people: Villager[]; bids: Bid[]; said: Said[]; broke: string[] }
 export type Said = { day: number; who: string; to: string; line: string; why: string }
-/** What a player may do about a bid: hand over a harvest, take the word to the neighbour who grows it, or say no. No answer at all is allowed. */
-export type Answer = 'give' | 'carry' | 'no'
+/** What a player may do about a bid: hand over a harvest, take the word to the neighbour who grows it, say they will grow it, or say no. No answer at all is allowed. */
+export type Answer = 'give' | 'carry' | 'grow' | 'no'
 export type Answers = (b: Bid, day: number) => Answer | undefined
 
 const IDS = Object.keys(VOICES)
@@ -34,7 +34,7 @@ const dateOf = (day: number) => new Date(Date.UTC(2027, 0, day)).toISOString().s
 const recent = (day: number, then: number) => then > 0 && day - then <= MEMORY
 
 export const newVillage = (seed: number): Village => ({
-  seed, day: 0, bids: [], said: [], broke: [],
+  seed, day: 0, gifts: [], bids: [], said: [], broke: [],
   people: IDS.map(id => ({ id, farm: F.newFarm(), own: 0, gift: 0, alone: false, finished: 0, planted: 0, picked: 0, used: 0, gave: 0, work: 'plain', lastGood: 0, lastPoor: 0, warm: 0, cold: 0 })),
 })
 
@@ -50,11 +50,45 @@ export const bidOf = (v: Village, id: string) => v.bids.find(b => b.from === id 
 /** The crop this person can part with today. After a good day they also give what they had put by for their own goal. */
 const spare = (p: Villager) => (effectOf(p) === 'keeps-back' || effectOf(p) === 'works-alone' ? 0 : effectOf(p) === 'gives-more' || leanOf(p, p.lastGood) === 'whole' || p.finished ? p.own : Math.max(0, p.own - OWN))
 
+/** What the villagers do to each other on this day. `step` uses it, and so does a player who walks up and acts. */
+function hands(v: Village) {
+  const day = v.day, of = (id: string) => v.people.find(p => p.id === id)!
+  // Nobody says the same words twice in a week. They still do the thing, and `line` is empty.
+  const say = (who: string, to: string, line: string, why: string) => v.said.push({ day, who, to, line: v.said.some(s => s.who === who && s.line === line && day - s.day < QUIET) ? '' : line, why })
+  const give = (b: Bid, by: string) => { const p = of(b.from); b.outcome = 'given'; b.by = by; b.closed = day; p.gift++; p.warm = day; say(p.id, by, life(p.id).asks.helped, `${b.what} from ${by}`) }
+  const hear = (b: Bid) => { // the grower answers a bid they know about
+    const g = of(b.grower)
+    b.told = true
+    if (spare(g) > 0) { g.own--; g.gave++; g.warm = day; say(g.id, b.from, life(g.id).answers.yes, 'has some over'); give(b, g.id); return true }
+    if (!b.refusals.some(r => r.by === g.id && r.day === day)) { b.refusals.push({ by: g.id, day }); say(g.id, b.from, life(g.id).answers.no, 'has none to spare')
+      // A neighbour's last no is what pushes a person onto their own side. A player's no never does.
+      const a = life(b.from).asks; if (a.neighbour && b.asked.filter(x => x.to === g.id).length >= a.times) of(b.from).cold = day }
+    return false
+  }
+  const answer = (b: Bid, how: Answer | undefined) => {
+    if (how === 'give') give(b, 'player')
+    if (how === 'carry' && !b.told) hear(b)
+    if (how === 'grow') b.until ??= day + GROWING // a plant takes seven days, so without this a player could never grow what is asked in time
+    if (how === 'no') { delete b.until; b.refusals.push({ by: 'player', day }); say(b.from, 'player', life(b.from).asks.refused, 'the player said no') }
+  }
+  return { of, say, give, hear, answer }
+}
+/** The player answers one open bid now, in the middle of a day. */
+export function answer(v0: Village, bid: string, how: Answer): Village {
+  const v = structuredClone(v0), b = v.bids.find(x => x.id === bid)
+  if (b?.outcome === 'open') hands(v).answer(b, how)
+  return v
+}
+/** The player takes what a villager held out. */
+export function take(v0: Village, id: string): Village {
+  const v = structuredClone(v0), p = v.people.find(x => x.id === id)!
+  if (spare(p) > 0) { p.own--; p.gave++; p.warm = v.day; v.gifts.push({ from: id, day: v.day }) }
+  return v
+}
+
 export function step(v0: Village, answers: Answers = () => undefined): Village {
   const v: Village = structuredClone(v0), day = ++v.day, today = dateOf(day), now = `${today}T09:00:00.000Z`
-  // Nobody says the same words twice in a week. They still do the thing, and `line` is empty: it marks where a second line is wanted.
-  const say = (who: string, to: string, line: string, why: string) => v.said.push({ day, who, to, line: v.said.some(s => s.who === who && s.line === line && day - s.day < QUIET) ? '' : line, why })
-  const of = (id: string) => v.people.find(p => p.id === id)!
+  const { of, say, hear, answer } = hands(v)
   const farm = (p: Villager, r: F.Result, what: string) => { if (r.ok) p.farm = F.credit(r.farm, r.mint, today); else v.broke.push(`day ${day} ${p.id}: ${what} refused, ${r.why}`); return r.ok }
 
   // The morning: work.
@@ -85,15 +119,6 @@ export function step(v0: Village, answers: Answers = () => undefined): Village {
 
   // The day: ask, answer, give. The order turns each day, so nobody is always served first.
   const order = v.people.map((_, i) => v.people[(i + day) % v.people.length])
-  const give = (b: Bid, by: string) => { const p = of(b.from); b.outcome = 'given'; b.by = by; b.closed = day; p.gift++; p.warm = day; say(p.id, by, life(p.id).asks.helped, `${b.what} from ${by}`) }
-  const hear = (b: Bid) => { // the grower answers a bid they know about
-    const g = of(b.grower)
-    if (spare(g) > 0) { g.own--; g.gave++; g.warm = day; say(g.id, b.from, life(g.id).answers.yes, 'has some over'); give(b, g.id); return true }
-    if (!b.refusals.some(r => r.by === g.id && r.day === day)) { b.refusals.push({ by: g.id, day }); say(g.id, b.from, life(g.id).answers.no, 'has none to spare')
-      // A neighbour's last no is what pushes a person onto their own side. A player's no never does.
-      const a = life(b.from).asks; if (a.neighbour && b.asked.filter(x => x.to === g.id).length >= a.times) of(b.from).cold = day }
-    return false
-  }
   for (const p of order) {
     const l = life(p.id), a = l.asks
     let b = bidOf(v, p.id)
@@ -104,20 +129,18 @@ export function step(v0: Village, answers: Answers = () => undefined): Village {
     if (b) {
       const last = b.asked.at(-1), to = a.neighbour && b.asked.filter(x => x.to === b!.grower).length < a.times ? b.grower : 'player'
       const times = b.asked.filter(x => x.to === to).length
-      if ((!last || day - last.day >= ASK_GAP) && times < a.times && !b.refusals.some(r => r.by === 'player')) {
+      if ((!last || day - last.day >= ASK_GAP) && times < a.times && !b.until && !b.refusals.some(r => r.by === 'player')) {
         b.asked.push({ to, day }); if (to === b.grower) b.told = true
         say(p.id, to, times ? a.again! : to === 'player' ? a.player : a.neighbour!, `needs ${b.what}`)
         if (to === b.grower) hear(b)
       }
       if (b.outcome === 'open' && b.asked.some(x => x.to === 'player') && !b.refusals.some(r => r.by === 'player')) {
         const got = answers(structuredClone(b), day)
-        if (got === 'give') give(b, 'player')
-        if (got === 'carry' && !b.told) { b.told = true; hear(b) }
-        if (got === 'no') { b.refusals.push({ by: 'player', day }); say(p.id, 'player', a.refused, 'the player said no') }
+        answer(b, got)
       }
       // A neighbour who heard it and had nothing can still turn up with some later.
       if (b.outcome === 'open' && b.told && !b.refusals.some(r => r.by === b!.grower && r.day === day) && spare(of(b.grower)) > 0) hear(b)
-      const asks = a.times * (a.neighbour ? 2 : 1), done = day - b.opened >= (asks - 1) * ASK_GAP + PATIENCE // the same wait whatever the player answered, so a no costs the asker nothing
+      const asks = a.times * (a.neighbour ? 2 : 1), done = day >= Math.max(b.until ?? 0, b.opened + (asks - 1) * ASK_GAP + PATIENCE) // the same wait whatever the player answered, so a no costs the asker nothing
       if (b.outcome === 'open' && done) { b.outcome = 'alone'; b.closed = day; p.alone = true; p.cold = day; say(p.id, 'anyone', a.alone, 'nobody came') }
     }
     const need = OWN + (p.alone ? ALONE_EXTRA : 0)
@@ -134,7 +157,7 @@ export function faults(v: Village): string[] {
     if (p.farm.mana < 0) out.push(`${at} ${p.id}: mana went under zero`)
     if (p.own < 0 || p.own !== p.picked - p.used - p.gave) out.push(`${at} ${p.id}: holds ${p.own} and the farm accounts for ${p.picked - p.used - p.gave}`)
     if (v.bids.filter(b => b.from === p.id && b.outcome === 'open').length > 1) out.push(`${at} ${p.id}: two bids at once`)
-    const given = v.bids.filter(b => b.by === p.id).length
+    const given = v.bids.filter(b => b.by === p.id).length + v.gifts.filter(g => g.from === p.id).length
     if (given !== p.gave) out.push(`${at} ${p.id}: gave ${p.gave} and the bids say ${given}`)
   }
   for (const b of v.bids) {
@@ -145,13 +168,21 @@ export function faults(v: Village): string[] {
   return out
 }
 
-/** The one thing a person would say if you walked up to them now, and why. */
-export function greets(v: Village, id: string): Said {
+/** What a player has already heard from people. A name means they have met; `alone:` and `ends:` lines are said once before anything else. */
+export type Heard = readonly string[]
+/** The one thing a person would say if you walked up to them now, and why. `gives` means they are holding some of their crop out to you. */
+export function greets(v: Village, id: string, heard: Heard = [id]): Said & { key: string; gives?: boolean } {
   const p = v.people.find(x => x.id === id)!, l = life(id), b = bidOf(v, id), lean = leanOf(p, v.day), base = { day: v.day, who: id, to: 'player' }
-  if (b?.asked.some(x => x.to === 'player') && !b.refusals.some(r => r.by === 'player')) { const n = b.asked.filter(x => x.to === 'player').length; return { ...base, line: n > 1 ? l.asks.again! : l.asks.player, why: `asking for ${b.what}` } }
-  if (lean !== 'home') return { ...base, line: l.leans[lean].line, why: lean === 'over' ? 'asked and nobody came' : 'gave or was given help' }
-  if (p.work !== 'plain') return { ...base, line: l.work[p.work].line, why: `a ${p.work} day at the farm` }
-  return { ...base, line: '', why: 'an ordinary day: the line comes from the story they are in' }
+  const n = b && !b.refusals.some(r => r.by === 'player') ? b.asked.filter(x => x.to === 'player').length : 0, end = p.alone ? 'alone' : 'helped'
+  // The second line on odd days. A line that holds something out is said only when there is something to give, once in a week.
+  const pick = (x: { line: string; more: string; gives?: boolean }) => { const free = !!x.gives && v.day % 2 === 0 && spare(p) > 0 && !v.gifts.some(g => g.from === id && v.day - g.day < QUIET); return free ? { line: x.line, gives: true, key: `gives:${id}:${v.day}` } : { line: x.gives || v.day % 2 ? x.more : x.line } }
+  if (!heard.includes(id)) return { ...base, key: id, line: l.farm.tells, why: 'has not met you' }
+  if (n) return { ...base, key: `ask:${b!.id}:${n}`, line: n > 1 ? l.asks.again! : l.asks.player, why: `asking for ${b!.what}` }
+  if (p.alone && !p.finished && !heard.includes('alone:' + id)) return { ...base, key: 'alone:' + id, line: l.asks.alone, why: 'nobody came' }
+  if (p.finished && !heard.includes('ends:' + id)) return { ...base, key: 'ends:' + id, line: l.ends[end], why: 'the thing they wanted is done' }
+  if (lean !== 'home') return { ...base, key: lean, ...pick(l.leans[lean]), why: lean === 'over' ? 'asked and nobody came' : 'gave or was given help' }
+  if (p.work !== 'plain') return { ...base, key: p.work, ...pick(l.work[p.work]), why: `a ${p.work} day at the farm` }
+  return { ...base, key: 'plain', line: p.finished ? l.ends[end] : l.farm.tells, why: 'an ordinary day' }
 }
 
 export function runVillage(seed: number, days: number, answers?: Answers): Village {
