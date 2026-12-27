@@ -17,8 +17,9 @@ export const RECORD_KINDS: EdgeKind[] = ['parent', 'cites', 'serves', 'built_by'
 /**
  * Write a node's edges. With `replace`, the node's live edges of those kinds that it no longer names are retired (never
  * deleted), so a row that stops blocking something stops showing as a blocker; a retired edge named again comes back.
+ * `replace.sources` keeps the retirement to edges those writers made.
  */
-export async function writeEdges(db: Db, edges: Edge[], source: string, replace?: { from: string; kinds: EdgeKind[] }) {
+export async function writeEdges(db: Db, edges: Edge[], source: string, replace?: { from: string; kinds: EdgeKind[]; sources?: string[] }) {
   for (const e of edges) {
     await db.boardEdge.upsert({
       where: { board_fromNode_toNode_kind: { board: BOARD, fromNode: e.from, toNode: e.to, kind: e.kind } },
@@ -28,10 +29,26 @@ export async function writeEdges(db: Db, edges: Edge[], source: string, replace?
   }
   if (replace) {
     const keep = new Set(edges.map(e => `${e.to}|${e.kind}`))
-    const live = await db.boardEdge.findMany({ where: { board: BOARD, fromNode: replace.from, kind: { in: replace.kinds }, retiredAt: null } })
-    const stale = live.filter(e => !keep.has(`${e.toNode}|${e.kind}`)).map(e => e.id)
+    const live = await db.boardEdge.findMany({ where: { board: BOARD, fromNode: replace.from, kind: { in: replace.kinds }, retiredAt: null, ...(replace.sources ? { source: { in: replace.sources } } : {}) } })
+    const unnamed = live.filter(e => !keep.has(`${e.toNode}|${e.kind}`))
+    // A hold's link is the ticket's to drop: a card says nothing about who was held on it.
+    const stale = (await notHeld(db, unnamed)).map(e => e.id)
     if (stale.length) await db.boardEdge.updateMany({ where: { id: { in: stale } }, data: { retiredAt: new Date() } })
   }
+}
+
+/**
+ * Of these links, the ones no hold keeps. A `blocks` link into a ticket is kept when a hold stored it (waits-on.ts), or
+ * when the ticket still says it waits on that node (a link first written by someone else keeps its old source).
+ */
+async function notHeld<E extends { fromNode: string; toNode: string; kind?: string; source?: string | null }>(db: Db, edges: E[]) {
+  const blocksTicket = (e: E) => (e.kind ?? 'blocks') === 'blocks' && e.toNode.startsWith('ticket:')
+  const rest = edges.filter(e => !(blocksTicket(e) && e.source === WAITS_SOURCE))
+  const ids = rest.filter(blocksTicket).map(e => e.toNode.slice('ticket:'.length))
+  const tickets = new Map((ids.length
+    ? await db.workTicket.findMany({ where: { id: { in: ids } }, select: { id: true, basis: true } }) : []).map(t => [`ticket:${t.id}`, t.basis]))
+  return rest.filter(e => !blocksTicket(e)
+    || !((tickets.get(e.toNode) as { waits?: { on?: string[] } } | null | undefined)?.waits?.on ?? []).includes(e.fromNode))
 }
 
 /**
@@ -88,11 +105,8 @@ export async function droppedBlocks(db: Db, records: Map<string, Record<string, 
     select: { id: true, fromNode: true, toNode: true, source: true } })
   const named = new Map(froms.map(f => [f, new Set(edgesOfRecord(f.slice('record:'.length), records.get(f)!)
     .filter(e => e.kind === 'blocks').map(e => e.to))]))
-  const gone = live.filter(e => e.source !== WAITS_SOURCE && !DERIVED_SOURCES.includes(e.source ?? '') && !named.get(e.fromNode)!.has(e.toNode))
-  const ids = gone.filter(e => e.toNode.startsWith('ticket:')).map(e => e.toNode.slice('ticket:'.length))
-  const tickets = new Map((ids.length
-    ? await db.workTicket.findMany({ where: { id: { in: ids } }, select: { id: true, basis: true } }) : []).map(t => [`ticket:${t.id}`, t.basis]))
-  return gone.filter(e => !((tickets.get(e.toNode) as { waits?: { on?: string[] } } | null | undefined)?.waits?.on ?? []).includes(e.fromNode))
+  const gone = live.filter(e => !DERIVED_SOURCES.includes(e.source ?? '') && !named.get(e.fromNode)!.has(e.toNode))
+  return notHeld(db, gone)
 }
 
 export async function retireBlocks(db: Db, edges: { id: string }[]) {
@@ -125,12 +139,15 @@ export async function retireStaleGoalEdges(db: Db, tickets: { id: string; goal: 
   }
 }
 
-/** A ticket's edges: the rows it answers, its contract's goal, its pull request, its look, the live games it built. */
+/**
+ * A ticket's edges: the rows it answers, its contract's goal, its parent and campaign, its pull request, its look, the
+ * live games it built. A goal, parent or campaign the ticket no longer names is retired, so a replaced goal stops
+ * counting the ticket in its frontier; a link some other writer made is left alone.
+ */
 export async function writeTicketEdges(db: Db, t: { id: string; brief: string; basis: unknown; result?: string | null }, source = 'ticket') {
   try {
-    const { goal } = contractOf(t.basis, t.brief)
-    await writeEdges(db, edgesOfTicket(t.id, t.basis, goal, { brief: t.brief, result: t.result }), source)
-    if (goal) await retireStaleGoalEdges(db, [{ id: t.id, goal }])
+    await writeEdges(db, edgesOfTicket(t.id, t.basis, contractOf(t.basis, t.brief).goal, { brief: t.brief, result: t.result }), source,
+      { from: `ticket:${t.id}`, kinds: ['serves', 'parent'], sources: ['ticket', 'backfill'] })
   } catch { /* the ticket stands without its edges */ }
 }
 

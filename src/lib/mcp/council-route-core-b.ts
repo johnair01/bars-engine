@@ -1,4 +1,5 @@
 import { compostLivingArchitecture1A } from '@/lib/board/foundry-visual-compost'
+import { signatureFor } from '@/lib/work/worker'
 import { reviewedBibleAssociation } from '@/lib/board/foundry-bible-backfill'
 import { registerReviewedStoredReference } from '@/lib/board/foundry-stored-registration'
 /**
@@ -344,6 +345,11 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
   const t = await db.workTicket.findUnique({ where: { id: built.ticket }, select: { id: true } })
   if (!t) return bad(`log_move: ${built.ticket} is not a ticket the store holds`)
 
+  // Who answers for the move, what carried it and who called him, from the live claim (src/lib/work/worker.ts).
+  const provenance = built.data.provenance as Record<string, unknown>
+  const signature = typeof provenance.agentPlayerId === 'string' ? await signatureFor(db, built.ticket, provenance.agentPlayerId, new Date()) : null
+  if (signature) Object.assign(provenance, signature)
+
   let barEdge: ReturnType<typeof barMintedEdge> | null = null
   if (built.bar) {
     const bar = await db.customBar.findUnique({ where: { id: built.bar }, select: { id: true } })
@@ -366,7 +372,7 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
     late = lateMoves([...ledger, { ...record, loggedAt: String((built.data.provenance as { at?: unknown }).at) }], frameOf(record))
     if (late.length) Object.assign(built.data.provenance as Record<string, unknown>, { late })
   }
-  const answer = { board: 'council', docId: built.docId, move: built.move, ticket: built.ticket, already, path: built.data.path, ...barInfo, ...(late.length ? { late } : {}) }
+  const answer = { board: 'council', docId: built.docId, move: built.move, ticket: built.ticket, already, path: built.data.path, ...barInfo, ...(signature ?? {}), ...(late.length ? { late } : {}) }
   if (args.dry !== false || already) return ok({ ...answer, dry: true, ...(already ? { note: 'This move is already logged.' } : {}) })
   const source = authorStamp(who, byOf(args))
   const writes: SessionDoc[] = [{ collection: 'records', docId: built.docId, mode: 'set', data: built.data }]
@@ -377,8 +383,12 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
     catch (e) { edgeErrors.push(`${barEdge.from} ${barEdge.kind} ${barEdge.to}: edge not written (${e instanceof Error ? e.message : String(e)})`) }
   }
   const head = await db.boardDocHead.findFirst({ where: { board: 'council', collection: 'records', docId: built.docId }, select: { docId: true } })
-  const closingRead = answer.move === 'showUp'
-    ? await (await import('@/lib/board/closing-read-db')).askClosingRead(db, answer.ticket, String(args.result ?? ''), source) : null
+  // Every move asks him what he felt, on its own card. Show Up ends the loop, so it asks through the loop's closing read.
+  const { askClosingRead, askMoveCharge } = await import('@/lib/board/closing-read-db')
+  const about = { docId: answer.docId, move: answer.move }
+  const closingRead = result.refused.length ? null : answer.move === 'showUp'
+    ? await askClosingRead(db, answer.ticket, String(args.result ?? ''), source, undefined, about)
+    : await askMoveCharge(db, answer.ticket, about, String(args.result ?? ''), source)
   return ok({ ...answer, dry: false, ...result, readBack: !!head, postedAs: source, ...(closingRead ? { closingRead } : {}), ...(barEdge ? { barEdge } : {}), ...(edgeErrors.length ? { edgeErrors } : {}) })
 }
 
@@ -466,12 +476,13 @@ export async function steerTool(args: Record<string, unknown>): Promise<ToolResu
   return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes }, ...('split' in r && r.split ? { split: r.split } : {}), ...('quests' in r && r.quests ? { quests: r.quests } : {}), ...('bounce' in r && r.bounce ? { bounce: r.bounce } : {}) })
 }
 
-export async function amendTool(args: Record<string, unknown>): Promise<ToolResult> {
+export async function amendTool(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   if (typeof args.id !== 'string' || !args.id.trim()) return bad('amend_ticket needs id')
   const { id, reason, by, authority, ...amendment } = args
-  const r = await amendTicket(db, id.trim(), amendment, typeof by === 'string' && by.trim() ? by.trim() : 'mcp', typeof reason === 'string' ? reason : '', new Date(), { authority })
-  if (!r.ok) return bad(r.error)
-  return ok({ board: 'council', changed: r.changed, fields: r.fields, ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes },
+  const r = await amendTicket(db, id.trim(), amendment, typeof by === 'string' && by.trim() ? by.trim() : 'mcp', typeof reason === 'string' ? reason : '',
+    new Date(), { authority, postedAs: authorStamp(who, byOf(args)) })
+  if (!r.ok) return r.remedy ? { content: [text({ error: r.error, ...r.remedy })], isError: true } : bad(r.error)
+  return ok({ board: 'council', ...(r.alignment ? { alignment: r.alignment } : {}), changed: r.changed, fields: r.fields, ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes },
     contract: r.contract, lacks: r.lacks, line: r.line, amendments: r.amendments })
 }
 
@@ -706,7 +717,8 @@ export async function putContentTool(args: Record<string, unknown>): Promise<Too
 export async function postTicketTool(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   try {
     const r = await postChatTicket(db, { ...args, postedAs: authorStamp(who, byOf(args)) })
-    return r.ok ? ok({ board: 'council', ticket: { id: r.id, lane: r.lane, state: r.state }, ...(r.build ? { build: r.build } : {}) }) : bad(r.error)
+    return r.ok ? ok({ board: 'council', ticket: { id: r.id, lane: r.lane, state: r.state }, ...(r.build ? { build: r.build } : {}) })
+      : r.remedy ? { content: [text({ error: r.error, ...r.remedy })], isError: true } : bad(r.error)
   } catch (e) { return bad(errText(e)) }
 }
 

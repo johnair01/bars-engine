@@ -249,6 +249,40 @@ describe('work loop service', () => {
   })
 })
 
+describe('a named worker takes a ticket', () => {
+  const called = (deps: LoopDeps) => ({ ...deps, workerPlayer: async (_db: unknown, name: string) => ({ id: `player-${name.toLowerCase()}` }) }) as LoopDeps
+
+  it('keeps his identity across two chats while each chat keeps its own lock', async () => {
+    const { db, deps, tickets, receipts } = fakeLoopDb([ticket('t1'), ticket('t2')])
+    const first = await beginLoopWork(db, { ticketId: 't1', worker: 'tiller', summoner: 'Wendell', by: 'chat-a', who: WHO, now: NOW }, called(deps))
+    const second = await beginLoopWork(db, { ticketId: 't2', worker: 'Tiller', by: 'chat-b', who: WHO, now: NOW }, called(deps))
+    if (!first.ok || !second.ok) throw new Error(JSON.stringify([first, second]))
+    expect(first.session.playerId).toBe('player-tiller')
+    expect(second.session.playerId).toBe('player-tiller')
+    expect(first.claim.claimant).toMatch(/^claude:chat-[0-9a-f]{12}$/)
+    expect(first.claim.claimant).not.toBe(second.claim.claimant)
+    expect(tickets[0].claimedBy).toBe(first.claim.claimant)
+    expect(receipts[0].evidence).toEqual({ worker: { id: 'player-tiller', name: 'Tiller' }, summoner: 'Wendell' })
+    expect(second).toMatchObject({ worker: { name: 'Tiller' }, summoner: 'chat-b' })
+  })
+
+  it('resumes as the same worker and refuses to become another', async () => {
+    const { db, deps } = fakeLoopDb([ticket('t1')])
+    const r = await beginLoopWork(db, { ticketId: 't1', worker: 'Tiller', who: WHO, now: NOW }, called(deps))
+    if (!r.ok) throw new Error(r.error)
+    expect(await beginLoopWork(db, { sessionKey: keyOf(r), worker: 'tiller', who: WHO, now: NOW }, called(deps))).toMatchObject({ ok: true, worker: { name: 'Tiller' } })
+    expect(await beginLoopWork(db, { sessionKey: keyOf(r), who: WHO, now: NOW }, called(deps))).toMatchObject({ ok: true, worker: { name: 'Tiller' } })
+    expect(await beginLoopWork(db, { sessionKey: keyOf(r), worker: 'Surveyor', who: WHO, now: NOW }, called(deps))).toMatchObject({ ok: false, code: 'worker-fixed' })
+  })
+
+  it('refuses a name that is a chat\'s or a lane\'s before it claims anything', async () => {
+    const { db, deps, tickets } = fakeLoopDb([ticket('t1')])
+    for (const worker of ['claude/x', 'claude', ''])
+      expect(await beginLoopWork(db, { ticketId: 't1', worker, who: WHO, now: NOW }, called(deps))).toMatchObject({ ok: false, code: 'worker-name' })
+    expect(tickets[0].state).toBe('ready')
+  })
+})
+
 describe('work loop lane access', () => {
   it('lets a lane token work its own lane only, and lets a signed-in operator session start the attended Freebuff lane', async () => {
     const fb = fakeLoopDb([fbTicket('t1'), fbTicket('t2')])

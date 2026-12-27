@@ -7,7 +7,8 @@ import { diagnose, MAX_READ } from './doctor'
 import { decisionQueue } from './look-app/look'
 import { MAX_PULLS, readPulls, type ReadPulls } from './pr-state'
 import { awardRow, dayRate, type DayRate } from './vibeulon-rate'
-import { waitedPulls, whatsNext, type NextAnswer } from './whats-next'
+import { readShipQueue, type ReadQueue } from './ship-queue-read'
+import { namedPulls, ownPulls, waitedPulls, whatsNext, type NextAnswer } from './whats-next'
 
 const BOARD = 'council'
 type Basis = { hold?: { reason?: unknown } | null; contract?: unknown }
@@ -25,8 +26,31 @@ async function readRates(db: PrismaClient, now = new Date()): Promise<DayRate[]>
   return days.map(day => dayRate(day, moves.map(m => m.docId), rows))
 }
 
-export async function readWhatsNext(db: PrismaClient, opts: { by?: string; lane?: string } = {}, read: ReadPulls = readPulls): Promise<NextAnswer> {
-  const unread = ['His steps list.', 'The ship queue.']
+/** His steps that are not done and not settled by a `resolved` record. */
+export async function readSteps(db: PrismaClient) {
+  const heads = await db.boardDocHead.findMany({ where: { board: BOARD, collection: { in: ['steps', 'resolved'] } },
+    select: { collection: true, docId: true, saveId: true }, take: MAX_READ })
+  const settled = new Set(heads.filter(h => h.collection === 'resolved' && h.docId.startsWith('steps--')).map(h => h.docId.slice(7)))
+  const steps = heads.filter(h => h.collection === 'steps' && !settled.has(h.docId))
+  const saves = await db.boardSave.findMany({ where: { id: { in: steps.map(h => h.saveId) } }, select: { docId: true, data: true } })
+  return saves.flatMap(s => {
+    const d = (s.data ?? {}) as { do?: unknown; due?: unknown; done?: unknown; optional?: unknown }
+    // An optional step never crowds out his real ones.
+    return d.done === true || d.optional === true || typeof d.do !== 'string' ? [] : [{ id: s.docId, do: d.do, due: typeof d.due === 'string' ? d.due : '' }]
+  })
+}
+
+async function readBatch(db: PrismaClient) {
+  const t = await db.workTicket.findFirst({ where: { title: { startsWith: 'Read ship batch ' }, state: { not: 'done' } },
+    select: { id: true, title: true, state: true, basis: true } })
+  if (!t) return null
+  const carried = (t.basis as { carried?: unknown[] } | null)?.carried
+  return { id: t.id, n: Number(t.title.replace(/\D+/g, '')), state: t.state, answered: Boolean(carried?.length) }
+}
+
+export async function readWhatsNext(db: PrismaClient, opts: { by?: string; lane?: string } = {}, read: ReadPulls = readPulls,
+  readQueue: ReadQueue = readShipQueue): Promise<NextAnswer> {
+  const unread: string[] = []
   const lane = opts.lane || 'claude'
   const [loops, rows, edges, report, queue, rates] = await Promise.all([
     opts.by ? openLoops(db, opts.by) : Promise.resolve([]),
@@ -37,18 +61,39 @@ export async function readWhatsNext(db: PrismaClient, opts: { by?: string; lane?
     decisionQueue({ limit: 1 }),
     readRates(db),
   ])
+  const goalOf = async (ids: string[]) => new Set((ids.length
+    ? await db.workTicket.findMany({ where: { id: { in: ids } }, select: { id: true, basis: true } }) : [])
+    .filter(t => cleanContract((t.basis as Basis | null)?.contract).goal).map(t => t.id))
+  // Each of these may fail alone; a failed read is named and the rest of the answer stands.
+  const failed = (what: string) => (e: unknown) => { unread.push(`${what} (${e instanceof Error ? e.message : String(e)}).`); return undefined }
+  const [steps, shipQueue, batch] = await Promise.all([
+    readSteps(db).catch(failed('His steps list')),
+    readQueue(goalOf).catch(failed('The ship queue')),
+    readBatch(db).catch(failed('The ship batch ticket')),
+  ])
   if (!opts.by) unread.push('Your open loops: give `by`, the name you gave work_begin.')
   if (rows.length >= MAX_READ) unread.push(`Tickets past the first ${MAX_READ}.`)
   if (edges.length >= MAX_READ) unread.push(`Links past the first ${MAX_READ}.`)
 
   const held = rows.filter(t => t.state === 'held').map(t => ({ id: t.id, title: t.title,
     why: [String((t.basis as Basis | null)?.hold?.reason ?? ''), t.result ?? ''].join(' ') }))
-  const pulls = await read([...new Set(held.flatMap(t => waitedPulls(t.why)))].slice(0, MAX_PULLS))
-
   const blocks = edges.map(e => ({ from: e.fromNode, to: e.toNode }))
   const ids = [...new Set(blocks.flatMap(e => [e.from, e.to]).filter(n => n.startsWith('ticket:')).map(n => n.slice(7)))]
   const states = new Map((ids.length ? await db.workTicket.findMany({ where: { id: { in: ids } }, select: { id: true, state: true } }) : [])
     .map(t => [`ticket:${t.id}`, t.state !== 'done']))
+
+  const blockersDone = report.faults.filter(f => f.kind === 'blocker-gone').map(f => f.node.slice(7))
+  const feeding = [...new Set(blocks.filter(e => blockersDone.includes(e.to.slice(7)) && e.from.startsWith('ticket:')).map(e => e.from.slice(7)))]
+  const results = Object.fromEntries((feeding.length
+    ? await db.workTicket.findMany({ where: { id: { in: feeding } }, select: { id: true, result: true } }) : [])
+    .map(t => [`ticket:${t.id}`, t.result ?? '']))
+  const own: Record<string, string[]> = {}
+  for (const e of held.length ? await db.boardEdge.findMany({ where: { board: BOARD, kind: 'built_by', retiredAt: null,
+    fromNode: { in: held.map(t => `ticket:${t.id}`) }, toNode: { startsWith: 'pr:' } }, select: { fromNode: true, toNode: true } }) : [])
+    (own[e.fromNode.slice(7)] ??= []).push(e.toNode)
+  // What would clear a hold is read first, so the cap drops the least telling reads.
+  const wanted = [...new Set([...Object.values(results).flatMap(namedPulls), ...held.flatMap(t => ownPulls(t.why, own[t.id])), ...held.flatMap(t => waitedPulls(t.why))])]
+  const pulls = await read(wanted.slice(0, MAX_PULLS))
 
   const decisions = (queue as { structuredContent?: { decisions?: { id: string; title: string; ask: string }[] } }).structuredContent?.decisions ?? []
   return whatsNext({
@@ -60,10 +105,16 @@ export async function readWhatsNext(db: PrismaClient, opts: { by?: string; lane?
     blocks,
     // A record's state is not read here, so it stays unknown and holds its ticket back.
     open: node => states.get(node) ?? null,
-    blockersDone: report.faults.filter(f => f.kind === 'blocker-gone').map(f => f.node.slice(7)),
+    blockersDone,
+    results,
+    own,
     pulls,
     decision: decisions[0] ?? null,
     rates,
+    today: new Date().toISOString().slice(0, 10),
+    steps,
+    queue: shipQueue,
+    batch,
     unread,
   })
 }

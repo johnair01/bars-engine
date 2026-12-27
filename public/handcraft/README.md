@@ -7,7 +7,7 @@ Kevin Ngo's [handcraft](https://github.com/kevintngo/handcraft) (MIT, `vendor/LI
 | Path | What |
 | --- | --- |
 | `vendor/` | handcraft's retargeter (`retarget/*.js`, pure three.js), `catalog.json`, `bindings.json`, the MIT license. The 8.7 MB `library/hands.glb` is not copied; `build-banks.mjs` reads it from a checkout. |
-| `banks/<figure>.json` | 32 takes (16 takes, both hands) fitted to one figure's swapped MPFB hands: sect-man-a, sect-woman-b, sect-woman-c (default `swapHands`), vsix-joiner and village-joiner (`swapHands(p, {joints: true})`). 30 fps int16 quaternions, about 500 KB each. |
+| `banks/<figure>.json` | 32 takes (16 takes, both hands) fitted to one figure's swapped MPFB hands: sect-man-a, sect-woman-b, sect-woman-c (default `swapHands`), the six Commons villagers (vsix-*) and village-joiner (`swapHands(p, {joints: true})`). 30 fps int16 quaternions, about 500 KB each. |
 | `handcraft.js` | the runtime: `loadBank`, `sample`, `holdPose` (a take frozen at a named event), `setFingers`, `playTake` (a gesture on a hand), `poseOf` and `transition` (from a take into a grip.js baked pose). |
 | `../../scripts/handcraft/` | `export-hands.mjs` (writes a figure's two hands and bones as GLB from the live lab page), `build-banks.mjs` (fits and smooths). |
 

@@ -19,7 +19,7 @@ describe('handcraft', () => {
     expect(readFileSync(path.join(DIR, 'vendor/LICENSE'), 'utf8')).toMatch(/MIT License[\s\S]*Kevin Ngo/)
   })
   it('has a bank for each fitted figure', () => {
-    expect(banks.sort()).toEqual(['sect-man-a.json', 'sect-woman-b.json', 'sect-woman-c.json', 'village-joiner.json', 'vsix-joiner.json'])
+    expect(banks.sort()).toEqual(['sect-man-a.json', 'sect-woman-b.json', 'sect-woman-c.json', 'village-joiner.json', 'vsix-gate.json', 'vsix-joiner.json', 'vsix-lamp.json', 'vsix-road.json', 'vsix-seed.json', 'vsix-tea.json'])
   })
   it.each(banks)('%s decodes to its takes, both hands, as unit rotations on the 15 finger bones', (f) => {
     const bank = read(f)

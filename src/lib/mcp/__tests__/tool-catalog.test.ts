@@ -6,6 +6,7 @@ const dbm = vi.hoisted(() => ({ player: { findUnique: vi.fn() }, councilMember: 
 vi.mock('@/lib/db', () => ({ db: dbm }))
 
 import { POST } from '@/app/api/mcp/route'
+import { INSTRUCTIONS } from '@/lib/mcp/council-route-core-a'
 import { callsFor } from '@/lib/mcp/loop-tools'
 import { allTools, boardTools } from '@/lib/mcp/tool-catalog'
 import { toolCategory } from '@/lib/mcp/work-gate'
@@ -64,6 +65,13 @@ describe('one catalog answers tools/list and whoami', () => {
     expect(lanesIn(await named(oauth('p-admin', 'claude-client', 'council')))).toEqual(['claude-team'])
     expect(lanesIn(await named(oauth('p-admin', 'other-client', 'council')))).toEqual([])
     expect(lanesIn(await named('menu'))).toEqual([])
+  })
+})
+
+describe('what every connecting chat is told', () => {
+  it('names the charge card that closes a move, and the link for a client that draws none', () => {
+    expect(INSTRUCTIONS).toContain('call show_look with the `closingRead.id`')
+    expect(INSTRUCTIONS).toContain('closingRead.url')
   })
 })
 
