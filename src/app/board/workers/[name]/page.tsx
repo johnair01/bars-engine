@@ -24,13 +24,14 @@ export default async function WorkerPage({ params }: { params: Promise<{ name: s
   if (!(await isBoardOwner())) notFound()
   const card = await readWorkerCard(db, named((await params).name))
   if (!card) notFound()
-  const { worker, namedBy, visits } = card
+  const { worker, namedBy, lines, visits } = card
   return (
     <WorkersFrame>
       <header className="ub-panel">
         <h1 className="ub-title" style={{ fontSize: 28 }}>{worker.name}</h1>
         {namedBy && <p>Named by {namedBy}.</p>}
         <p className="ub-quiet">Called {times(visits.length)}. To call {worker.name} back, say the name in a chat.</p>
+        {lines.length > 0 && <p>Has grown in: {lines.map(l => l.line.replaceAll('_', ' ')).join(', ')}.</p>}
       </header>
       {visits.map(v => (
         <section key={v.claimId} className="ub-panel" aria-label={`${onDay(v.at)}, ${v.title}`}>

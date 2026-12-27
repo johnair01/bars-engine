@@ -1,6 +1,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { normalizeAgentName } from '@/lib/mcp/agent-name'
 import { LANES } from './lanes'
+import { readGrownLines, type GrownLine } from './lines'
 import { LOOP_MOVES } from './loop-rules'
 
 /**
@@ -69,7 +70,7 @@ export interface WorkerVisit {
   claimId: string; ticketId: string; title: string; lane: string; summoner: string; at: Date
   moves: { move: string; summary: string; made: Made[]; record: string | null }[]
 }
-export interface WorkerCard { worker: WorkerRef; namedBy: string; visits: WorkerVisit[] }
+export interface WorkerCard { worker: WorkerRef; namedBy: string; lines: GrownLine[]; visits: WorkerVisit[] }
 
 /** One worker's earlier work, newest visit first, read from his claims. Null when no worker has that name. */
 export async function readWorkerCard(db: Db, rawName: string): Promise<WorkerCard | null> {
@@ -83,7 +84,7 @@ export async function readWorkerCard(db: Db, rawName: string): Promise<WorkerCar
   })
   if (!claims.length) return null
   const claimIds = claims.map(c => c.id), ticketIds = [...new Set(claims.map(c => c.ticketId))]
-  const [tickets, moves, begins, first, heads] = await Promise.all([
+  const [tickets, moves, begins, first, heads, lines] = await Promise.all([
     db.workTicket.findMany({ where: { id: { in: ticketIds } }, select: { id: true, title: true } }),
     db.workLoopMove.findMany({ where: { claimId: { in: claimIds }, status: 'done' }, orderBy: { ordinal: 'asc' },
       select: { claimId: true, move: true, summary: true, evidence: true } }),
@@ -93,6 +94,7 @@ export async function readWorkerCard(db: Db, rawName: string): Promise<WorkerCar
       where: { board: 'council', collection: 'records', OR: ticketIds.map(id => ({ docId: { startsWith: `move-${id.toLowerCase()}-` } })) },
       select: { docId: true, saveId: true }, take: 500,
     }),
+    readGrownLines(db, player.id),
   ])
   const saves = heads.length ? await db.boardSave.findMany({ where: { id: { in: heads.map(h => h.saveId) } }, select: { id: true, data: true } }) : []
   const provenance = new Map(saves.map(s => [s.id, obj(obj(s.data).provenance)]))
@@ -105,6 +107,7 @@ export async function readWorkerCard(db: Db, rawName: string): Promise<WorkerCar
   return {
     worker: { id: player.id, name: titled(player.name) },
     namedBy: firstCall?.summoner ?? '',
+    lines,
     visits: claims.map(c => ({
       claimId: c.id, ticketId: c.ticketId, title: title.get(c.ticketId) ?? 'A ticket that is gone', lane: c.lane,
       summoner: called.get(c.id)?.summoner ?? '', at: c.claimedAt,
