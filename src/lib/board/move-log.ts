@@ -61,10 +61,14 @@ export function buildMoveLog(input: MoveLogInput):
   if (errors.length || !move) return { ok: false, errors }
   const day = input.at.slice(0, 10)
   const frame = input.record?.frame && input.record.frame !== ROOT_FRAME ? [input.record.frame] : []
-  const hash = createHash('sha256').update(JSON.stringify([ticket, move, agent, result, day, ...frame])).digest('hex').slice(0, 10)
-  const docId = `move-${ticket.toLowerCase()}-${move.toLowerCase()}-${day}-${hash}`
+  const interview = input.record?.interview
+  // Stable across dates, hosts and result wording. The receiver rejects a changed witness on replay.
+  const identity = interview ? [ticket, move, input.record?.frame ?? ROOT_FRAME, interview.sessionId] : [ticket, move, agent, result, day, ...frame]
+  const hash = createHash('sha256').update(JSON.stringify(identity)).digest('hex').slice(0, interview ? 24 : 10)
+  const docId = `move-${ticket.toLowerCase()}-${move.toLowerCase()}-${interview ? 'interview' : day}-${hash}`
   const body = [`# ${LABEL[move]} on ticket ${ticket}`, '', `${agent} logged this move on ${day}.`, '', result, '',
     bar ? `The move made BAR \`${bar}\`.` : '',
+    interview && 'reportedFeelings' in interview ? `His reported feelings: ${interview.reportedFeelings.map(f => `${f.feeling} ${f.strength}`).join(', ')}.` : '',
     pa ? 'A felt shift is waiting for the board owner to award (provenance.pendingAward).' : ''].join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n'
   const cites = (input.record?.cites ?? input.cites ?? []).filter(c => c.trim() && c !== 'frame:legacy').map(c => citeNode(c, ticket))
   const named = [...new Set([...(input.record?.plot ? [input.record.plot.campaign] : []), ...(input.record?.feedings ?? []).map(f => f.compost)]
@@ -75,7 +79,11 @@ export function buildMoveLog(input: MoveLogInput):
       ...(chargeBar ? [{ to: `bar:${chargeBar}`, kind: 'cites' }] : []),
       ...(card ? [{ to: `move:${card}`, kind: 'cites' }] : []),
       ...named.map(to => ({ to, kind: 'cites' })),
-      ...(input.receipts ?? []).map(id => ({ to: `record:${id}`, kind: 'cites' }))],
+      ...(input.receipts ?? []).map(id => ({ to: `record:${id}`, kind: 'cites' })),
+      ...(interview ? [{ to: `record:${interview.approvalRecord}`, kind: 'cites' }, ...('source' in interview ? [
+        { to: `record:${interview.answersRecord}`, kind: 'cites' },
+        { to: `row:${interview.chargeRow}`, kind: 'cites' },
+      ] : [])] : [])],
     provenance: { source: 'log_move', agent, move, ticket, at: input.at, ...(carriedAgentPlayerId ? { agentPlayerId: carriedAgentPlayerId } : {}), ...(bar ? { bar } : {}), ...(chargeBar ? { chargeBar } : {}), ...(card ? { card } : {}), ...(pa ? { pendingAward: pa } : {}),
       ...(input.receipts?.length ? { rollReceipts: input.receipts } : {}),
       ...(input.record ? { rules: MOVE_RULES_VERSION, record: input.record } : {}) },
@@ -328,7 +336,7 @@ export async function actorOf(
   return (await creatorTypeOf(who.playerId)) === 'agent' ? 'agent' : 'person'
 }
 
-export const MOVE_RECORD_FIELDS = ['cites', 'newFact', 'unpacking', 'rolls', 'proposedVibeulons', 'block', 'card', 'chargeBar', 'builds', 'feedings', 'shows', 'reached', 'plot', 'options',
+export const MOVE_RECORD_FIELDS = ['cites', 'newFact', 'interview', 'unpacking', 'rolls', 'proposedVibeulons', 'block', 'card', 'chargeBar', 'builds', 'feedings', 'shows', 'reached', 'plot', 'options',
   'chosenBy', 'answeredBy', 'socratic', 'stillOpen', 'buildStarted', 'skipped', 'exemptions', 'frame', 'parentFrame'] as const
 
 export function recordArgs(move: unknown, args: Record<string, unknown>): Record<string, unknown> {
