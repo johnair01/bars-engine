@@ -7,6 +7,7 @@ src/lib/between/farm.ts. What a player can do at all is player-deeds.json, besid
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -30,6 +31,104 @@ def deed_fault(label: str, runs: set[str]) -> str | None:
     return None
 
 
+Effect_ = Literal["gives-more", "keeps-back", "asks-sooner", "works-alone"]
+Line = Annotated[str, Field(min_length=1, max_length=150)]
+
+
+class LifeFarm(BaseModel):
+    """What a resident grows, what it is for, and the one thing they need from somebody else to finish it."""
+
+    model_config = STRICT
+    grows: str = Field(min_length=1)
+    goal: str = Field(min_length=1)
+    needs: str = Field(min_length=1)
+    grower: str = Id
+
+
+class LifeAsks(BaseModel):
+    """How a resident asks for help. `silent` is why they will not ask the neighbour who grows it."""
+
+    model_config = STRICT
+    manner: str = Field(min_length=1)
+    times: int = Field(ge=1, le=3, description="how often they ask the same person")
+    neighbour: Line | None = None
+    silent: str | None = None
+    player: Line
+    again: Line | None = None
+    refused: Line
+    helped: Line
+    alone: Line
+
+    @model_validator(mode="after")
+    def _asks(self) -> "LifeAsks":
+        if bool(self.neighbour) == bool(self.silent):
+            raise ValueError("a resident either asks the neighbour or has a reason not to")
+        if (self.times > 1) != bool(self.again):
+            raise ValueError("a second ask needs its own words, and only a second ask does")
+        return self
+
+
+class LifeAnswers(BaseModel):
+    model_config = STRICT
+    yes: Line
+    no: Line
+
+
+class LifeSide(BaseModel):
+    model_config = STRICT
+    line: Line
+    sign: str = Field(min_length=1, description="a pattern this side has and the other side must not")
+    longest: int | None = Field(default=None, ge=4, le=40)
+
+
+class LifeLeans(BaseModel):
+    """`over` is the pole held too hard. `whole` is both poles heard."""
+
+    model_config = STRICT
+    polarity: str = Id
+    pole: str = Id
+    over: LifeSide
+    whole: LifeSide
+
+    @model_validator(mode="after")
+    def _shifts(self) -> "LifeLeans":
+        def has(sign: str, line: str) -> bool:
+            return re.search(sign, line, re.I) is not None
+
+        if not has(self.over.sign, self.over.line) or not has(self.whole.sign, self.whole.line) or has(self.over.sign, self.whole.line) or has(self.whole.sign, self.over.line):
+            raise ValueError(f"the voice does not change across {self.polarity}")
+        return self
+
+
+class LifeDay(BaseModel):
+    model_config = STRICT
+    line: Line
+    does: Effect_ = Field(description="what a day like this makes them do. village.ts plays each one")
+
+
+class LifeWork(BaseModel):
+    model_config = STRICT
+    good: LifeDay
+    poor: LifeDay
+
+    @model_validator(mode="after")
+    def _differs(self) -> "LifeWork":
+        if self.good.does == self.poor.does:
+            raise ValueError("a good day and a poor day leave them doing the same thing")
+        return self
+
+
+class Life(BaseModel):
+    """How a resident asks for help, how their polarity shifts their speech, and how their work changes them (Wendell, 2026-12-27)."""
+
+    model_config = STRICT
+    farm: LifeFarm
+    asks: LifeAsks
+    answers: LifeAnswers
+    leans: LifeLeans
+    work: LifeWork
+
+
 class Voice(BaseModel):
     """How one resident talks (src/lib/story-quest/voices.json). `voices.ts` reads every line they say against it."""
 
@@ -46,6 +145,7 @@ class Voice(BaseModel):
     never: tuple[str, ...] = Field(min_length=1, description="words this person does not use")
     records: tuple[str, ...] = Field(min_length=1, description="the voice and diction BARs on the board")
     passed: tuple[str, ...] = Field(min_length=3, description="lines Wendell passed, to put a new one beside")
+    life: Life
 
 
 VOICES = {k: Voice.model_validate(v) for k, v in json.loads((Path(__file__).resolve().parents[3] / "src/lib/story-quest/voices.json").read_text())["voices"].items()}

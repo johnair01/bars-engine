@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from app.contracts.playable_quest import PlayableQuest, PolarityTurn
+from app.contracts.playable_quest import VOICES, PlayableQuest, PolarityTurn, Voice
 
 QUEST = json.loads((Path(__file__).resolve().parents[3] / "src/lib/story-quest/live/quest.json").read_text())
 
@@ -148,3 +148,39 @@ def test_a_resident_who_ignores_the_player_is_refused(change, why):
     change(q)
     with pytest.raises(ValidationError, match=why):
         PlayableQuest.model_validate(q)
+
+
+def _gate(**change):
+    voice = VOICES["gate"].model_dump(mode="json", exclude_none=True)
+    for path, value in change.items():
+        *parts, last = path.split("__")
+        at = voice["life"]
+        for part in parts:
+            at = at[part]
+        if value is None:
+            del at[last]
+        else:
+            at[last] = value
+    return voice
+
+
+def test_every_villager_needs_what_another_grows():
+    for v in VOICES.values():
+        assert VOICES[v.life.farm.grower].life.farm.grows == v.life.farm.needs
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"asks": None},
+        {"asks__neighbour": None},
+        {"asks__again": None},
+        {"leans__whole__line": "Stand there. Nobody goes out."},
+        {"work__poor__does": "gives-more"},
+        {"work__poor__does": "sulks"},
+    ],
+)
+def test_a_villager_who_cannot_ask_shift_or_change_is_refused(change):
+    Voice.model_validate(_gate())
+    with pytest.raises(ValidationError):
+        Voice.model_validate(_gate(**change))

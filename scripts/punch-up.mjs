@@ -26,6 +26,8 @@ if (blind) {
 }
 console.log(`${v.name}. ${v.personality}.\n  Talks: ${v.diction}\n  Wants: ${v.wants}\n  Keeps back: ${v.keepsBack}\n\nLines Wendell passed (Adventure 007):`)
 for (const l of v.passed) console.log('  ' + l)
+console.log(`\nHow they ask, lean and work (${v.life.asks.manner}):`)
+for (const [k, l] of [...Object.entries(v.life.asks).filter(([k]) => !['manner', 'times'].includes(k)), ...Object.entries(v.life.answers), ['over', v.life.leans.over.line], ['whole', v.life.leans.whole.line], ['good day', v.life.work.good.line], ['poor day', v.life.work.poor.line]]) console.log(`  ${k}: ${l}`)
 console.log(`\nLines in ${q.title} ${q.version}:`)
 let bad = 0
 for (const s of said) {

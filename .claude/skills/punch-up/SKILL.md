@@ -25,3 +25,15 @@ for how NPCs interface with players in dynamic ways."
    2026-12-27 a reader placed the old Gate Keeper lines as well as the new ones, because he talks about gates. So the score
    does not show that a line is good. The list of flat lines is the useful part.
 7. **Show Wendell the old lines beside the new ones** on a card, in full. His ear is the judge, and it comes last.
+
+## Asking for help, polarity and work
+
+Every voice also holds a `life` (`src/lib/story-quest/life.ts` checks it): how they ask, what they say to a yes, a no and
+to nobody coming, how they sound on each side of their polarity, and what a good or poor day at the farm makes them say
+and do. `npx tsx scripts/village-days.ts --days 24 --seed 3` plays the six farms and prints who said what to whom.
+Read a run aloud before you call the lines done: a line that works once can be wrong for the person hearing it, and `...`
+marks a day when somebody had nothing new to say.
+
+Every line has to point at something that can be done or seen in this game. The Seed Carrier once said "That bed is called
+Late Riser. I named it." Nobody can name a bed here, and Wendell called it nonsense (2026-12-27). No machine check
+catches this, so ask it of each line: what is the thing they mean, and where would a player find it?

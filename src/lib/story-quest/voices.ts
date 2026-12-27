@@ -12,9 +12,10 @@
  * The three places and the numbers are the session's design, not his ruling.
  */
 import type { Quest, Vars } from './runner'
+import type { Life } from './life'
 import held from './voices.json'
 
-export type Voice = { id: string; resident: string; name: string; personality: string; diction: string; wants: string; keepsBack: string; longest: number; habit: string; never: string[]; records: string[]; passed: string[] }
+export type Voice = { id: string; resident: string; name: string; personality: string; diction: string; wants: string; keepsBack: string; longest: number; habit: string; never: string[]; records: string[]; passed: string[]; life: Life }
 export const VOICES = held.voices as Record<string, Voice>
 export const DYNAMIC = 'playable-quest-0.4'
 /** The share of a person's lines that must carry their habit. His passed lines carry it in five of six at the least. */
