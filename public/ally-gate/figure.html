@@ -26,6 +26,7 @@
    'f' is sect-woman-b and 'm' sect-man-a, standing in the library's idle, turned to the walk's four views. A standard body
    wears its own clothes, so the walk's outfit and skin do not change it. ?figure=cult brings back the cultivation figure. */
 import * as THREE from "three";
+const FAILED = "The figure did not load on this device.";   // one line, said by both figures
 import * as SF from "/foundry/standard-figure.js";
 if (SF.figureAsked() === "standard") await standardStill();
 else await cultStill();
@@ -54,7 +55,7 @@ async function standardStill() {
       cam.aspect = w / h; cam.position.set(0, 0.92, 5.4); cam.lookAt(0, 0.92, 0); cam.updateProjectionMatrix();
       r.render(scene, cam); img.src = r.domElement.toDataURL("image/png");
       img.hidden = false; say.textContent = ""; parent.postMessage({ type: "ally-gate-ready", ...want }, location.origin);
-    } catch (e) { console.warn(e); say.textContent = "The figure did not load on this device."; parent.postMessage({ type: "ally-gate-failed" }, location.origin); }
+    } catch (e) { console.warn(e); say.textContent = FAILED; parent.postMessage({ type: "ally-gate-failed" }, location.origin); }
     busy = false; if (again) { again = false; draw(); }
   }
   addEventListener("message", e => {
@@ -93,7 +94,7 @@ async function draw() {
     const h = innerHeight, w = innerWidth, s = 2;
     img.src = M.shoot(X, VIEWS[want.view % 4], Math.round(w * s), Math.round(h * s), { ty: 0.92, dist: 5.4, fov: 19 });
     img.hidden = false; say.textContent = ""; parent.postMessage({ type: "ally-gate-ready", ...want }, location.origin);
-  } catch (e) { say.textContent = "The figure did not load on this device."; parent.postMessage({ type: "ally-gate-failed" }, location.origin); }
+  } catch (e) { say.textContent = FAILED; parent.postMessage({ type: "ally-gate-failed" }, location.origin); }
   busy = false; if (again) { again = false; draw(); }
 }
 addEventListener("message", e => {

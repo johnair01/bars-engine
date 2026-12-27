@@ -2,6 +2,7 @@
 // walker.js's bank (sect/cult/clipbank.js cultBank), figures on the shared NPC skeleton through core.js loadPortable's bank.
 // Since 2026-12-13 the standard bodies are the character model and the cultivation figure is superseded: "Everyone" is the
 // ten standard bodies, and the two cultivation figures are listed last, labeled, for comparison.
+// @ui-bible ui-aesthetic-sheet003-controls-b (each clip is a shared plain button, a ub-button ub-chip, outside the scene)
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import * as core from './core.js';
@@ -70,7 +71,7 @@ async function play(name) {
   document.body.dataset.ready = '1';
 }
 
-for (const n of await libNames()) { const b = document.createElement('button'); b.type = 'button'; b.textContent = n.replace(/_/g, ' '); b.dataset.clip = n; b.onclick = () => play(n); $('clips').appendChild(b); }
+for (const n of await libNames()) { const b = document.createElement('button'); b.type = 'button'; b.className = 'ub-button ub-chip'; b.textContent = n.replace(/_/g, ' '); b.dataset.clip = n; b.onclick = () => play(n); $('clips').appendChild(b); }
 $('who').onchange = lineUp; $('repeat').onchange = () => play(clip);
 await lineUp();
 

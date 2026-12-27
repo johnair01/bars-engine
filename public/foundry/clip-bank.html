@@ -6,17 +6,19 @@
 <title>The clip bank</title>
 <!-- The clip bank (2026-12-13): every figure plays every clip of the shared library by name. An R&D page, not a player-facing place.
      ?who=f,m,door-elder-man (or all)  ?clip=Sword_Attack  ?t=0.6 holds every figure at that second (for pictures). -->
+<!-- @ui-bible ui-aesthetic-sheet003-material-b (the control panel is the shared lacquer and brass panel)
+     @ui-bible ui-aesthetic-sheet003-controls-b (plain shared buttons for the clips, outside the scene)
+     @ui-bible global-user-ui-bible-living-grammar-010-mobile-author-refine-001 (the figures stay in view on a phone)
+     @ui-bible global-user-ui-bible-v0-1 (44px targets, keyboard reachable, plain words) -->
+<link rel="stylesheet" href="/ui/tokens.css">
+<link rel="stylesheet" href="/ui/bible.css">
 <style>
-  :root { --ink: #2b2118; --paper: #f3ead6; --red: #a3322a; --teal: #2f6f6a; --glass: rgba(243,234,214,.92); }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #cfdbe0; font: 15px/1.35 system-ui, sans-serif; color: var(--ink); }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #cfdbe0; }
   #stage canvas { display: block; touch-action: none; }
-  .hud { position: fixed; z-index: 5; left: 12px; top: calc(10px + env(safe-area-inset-top, 0px)); max-width: min(380px, calc(100vw - 24px)); background: var(--glass); border-radius: 12px; padding: 8px 12px; display: grid; gap: 6px; }
-  .hud b { font-size: 1rem; } #msg { font-size: .85rem; }
-  select { font: inherit; min-height: 44px; border-radius: 12px; padding: 0 8px; }
-  label { font-size: .85rem; display: flex; gap: 6px; align-items: center; min-height: 32px; }
-  .clips { position: fixed; z-index: 5; left: 0; right: 0; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 6px; overflow-x: auto; padding: 4px 12px; }
-  .clips button { flex: none; min-height: 44px; border-radius: 22px; border: 2px solid var(--paper); background: var(--teal); color: var(--paper); font: inherit; font-weight: 700; padding: 0 14px; cursor: pointer; }
-  .clips button[aria-pressed="true"] { background: var(--red); }
+  .hud.ub-panel { position: fixed; z-index: 5; left: 12px; top: calc(10px + env(safe-area-inset-top, 0px)); max-width: min(380px, calc(100vw - 24px)); margin: 0; display: grid; gap: var(--ui-s2); }
+  #msg { font-size: .85rem; }
+  .clips.ub-chips { position: fixed; z-index: 5; left: 0; right: 0; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); flex-wrap: nowrap; overflow-x: auto; padding: 4px 12px; margin: 0; }
+  .clips .ub-button { flex: none; }
 </style>
 <script type="importmap">{ "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -25,12 +27,12 @@
 } }</script>
 </head><body>
 <div id="stage" aria-label="Figures standing in a row, each playing the chosen library clip. Drag to look around."></div>
-<div class="hud">
-  <b>The clip bank</b>
-  <select id="who" aria-label="Who plays"></select>
-  <label><input type="checkbox" id="repeat" checked> Repeat clips that play once</label>
+<div class="hud ub-panel">
+  <b class="ub-title">The clip bank</b>
+  <select id="who" class="ub-field" aria-label="Who plays"></select>
+  <label class="ub-check"><input type="checkbox" id="repeat" checked> Repeat clips that play once</label>
   <span id="msg">Loading the library…</span>
 </div>
-<nav class="clips" id="clips" aria-label="Library clips"></nav>
+<nav class="clips ub-chips" id="clips" aria-label="Library clips"></nav>
 <script type="module" src="./clip-bank.js"></script>
 </body></html>
