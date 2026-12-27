@@ -43,25 +43,27 @@ import { readAlignment, storeLookup } from '@/lib/board/bar-alignment'
 import { sessionWrite } from '@/lib/board/session-write'
 import { sessionWriteGoverned } from '@/lib/board/session-write-governed'
 import { closeTicket, steerTicket } from '@/lib/work/queue'
+import { parseLeftovers, withLeftovers } from '@/lib/work/leftovers'
 import { postChatTicket } from '@/lib/work/chat-ticket'
-import { amendTicket } from '@/lib/work/amend'
+import { amendTicket, correctionsOf } from '@/lib/work/amend'
 import { contractGaps, contractLine, contractOf } from '@/lib/work/contract'
 import { readOntologyRecord } from '@/lib/board/ontology-records'
 import { authorStamp, chatVia } from '@/lib/board/author'
 import { workLaneGrant } from '@/lib/work/chatgpt-lane'
 import { afterBoardSave, checkChatAnswer } from '@/lib/board/chat-answer'
 import { actorOf, buildMoveLog, moveKey, MOVES, readLedger, recordArgs, withParentFrame, type LedgerDb } from '@/lib/board/move-log'
-import { checkMove, frameOf, nextMove, parseMoveRecord } from '@/lib/board/move-rules'
+import { checkMove, frameOf, lateMoves, type LateMove, nextMove, parseMoveRecord } from '@/lib/board/move-rules'
 import { receiptDocs, rollGate, rollOpenUp, rollView, storedReceiptIds, withServerRolls } from '@/lib/board/ea-roll'
 import { barMintedEdge, edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
 import { gateRow, type GateStore } from '@/lib/board/row-gate'
 import { backfillEdges, edgesAfterWrite, goalFrontier, listGoals, neighbours, writeEdges } from '@/lib/board/edges-db'
-import { liveBuiltBy } from '@/lib/board/edges'
+import { liveBuiltBy, liveUnderTicket } from '@/lib/board/edges'
 import { chargeDryRun, chargeOfNode, lookRecordDryRun } from '@/lib/board/charge-db'
 import { agentOfSource, buildAward, priorSettlement } from '@/lib/board/award'
 import { COLORLESS_ORIGIN_SOURCE } from '@/lib/economy/colorless'
 import { boardOwnerId } from '@/lib/board/owner'
+import { chatRuling, isOwnerSignIn, ownerRefusal } from '@/lib/board/look-app/owner-ruling'
 import { MAX_CONTENT_FILES, putContent } from '@/lib/board/put-content'
 import { findDocs, findDocsPage, findResearch, headsAudit, latestDoc, latestSavedAt, latestSource, listResearchFiles, listResearchReferences } from '@/lib/board/store'
 import type { DocMatch } from '@/lib/board/find-docs'
@@ -86,7 +88,7 @@ import { listSkills, readSkillFile, skillEntry, parseSkillUri, SERVED } from '@/
 import { bookQuests, listBooks } from '@/lib/mcp/book-quests'
 import { bookManifest, bookRead } from '@/lib/mcp/book-read'
 import {
-  assetBrief, canonBlock, evaluateMechanic, faceLens, nextLines, ontologyProfile, pipelineNext, pipelineStatus,
+  assetBrief, canonBlock, evaluateMechanic, faceLens, nextLines, ontologyProfile, pipelineNext, pipelineOrderLines, pipelineStatus,
   readLoop, refusalLines, statusLines, verifyRound,
 } from '@/lib/board/pipeline'
 import { ATLAS_IDS_MAX } from '@/lib/board/ontology-seal'
@@ -246,16 +248,17 @@ export async function awardVibeulonTool(args: Record<string, unknown>, who: Prin
 /**
  * answer_row: his answer given in a chat, saved on an open Council question (src/lib/board/chat-answer.ts). An answer is
  * his ruling, so only the board owner's own sign-in writes one; an agent token or another player is refused outright.
+ * A live save also carries his quoted words and `artifactShown` (look-app/owner-ruling.ts); a dry check needs neither.
  */
 export async function answerRowTool(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const id = typeof args.id === 'string' ? args.id.trim() : ''
   if (!id) return bad('answer_row needs id: the question row he answered')
-  const owner = boardOwnerId()
-  if (!owner) return bad('answer_row: no board owner is configured (BOARD_OWNER_PLAYER_ID)')
-  if (who.via !== 'oauth' || who.scope !== SCOPE || who.playerId !== owner)
-    return bad('answer_row: an answer is the board owner\'s own. Only his own sign-in saves one; this caller is '
-      + (who.via === 'oauth' ? `player ${who.playerId}` : 'an agent token') + '. Ask him to tap it on the board.')
-  const data: Record<string, unknown> = { savedAt: new Date().toISOString(), via: chatVia(who.clientId, workLaneGrant(who)?.lane) }
+  if (!boardOwnerId()) return bad('answer_row: no board owner is configured (BOARD_OWNER_PLAYER_ID)')
+  if (who.via !== 'oauth' || !isOwnerSignIn(who)) return bad(ownerRefusal('answer_row', who))
+  const lane = workLaneGrant(who)?.lane
+  const ruling = args.dry === true ? null : chatRuling(args, who, lane)
+  if (ruling && 'error' in ruling) return bad(`answer_row: ${ruling.error}`)
+  const data: Record<string, unknown> = { savedAt: new Date().toISOString(), via: ruling?.via ?? chatVia(who.clientId, lane) }
   if (args.choice !== undefined) data.choice = args.choice
   if (args.steer !== undefined) data.steer = args.steer
   const check = await checkChatAnswer(id, data)
@@ -264,9 +267,10 @@ export async function answerRowTool(args: Record<string, unknown>, who: Principa
     steer: check.data.steer ?? null, via: check.data.via }
   if (args.dry === true) return ok({ ...answer, dry: true })
   const source = authorStamp(who)
-  const row = await db.boardSave.create({ data: { board: 'council', collection: 'questions', docId: id, data: check.data as object,
+  const doc = { ...check.data, quotedAuthority: ruling?.quotedAuthority, artifactShown: true }
+  const row = await db.boardSave.create({ data: { board: 'council', collection: 'questions', docId: id, data: doc as object,
     recordedAt: null, record: null, source }, select: { receivedAt: true } })
-  const work = await afterBoardSave('council', 'questions', id, check.data)
+  const work = await afterBoardSave('council', 'questions', id, doc)
   return ok({ ...answer, dry: false, savedAt: row.receivedAt, postedAs: source, ...(work ? { work } : {}) })
 }
 
@@ -350,6 +354,7 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
   }
   const barInfo = built.bar ? { bar: built.bar, ...(barEdge?.to ? { vibeulon: barEdge.to.slice('vibeulon:'.length) } : {}) } : {}
   const already = !!(await db.boardDocHead.findFirst({ where: { board: 'council', collection: 'records', docId: built.docId }, select: { docId: true } }))
+  let late: LateMove[] = []
   // The same record logged twice is the same record; anything new is checked against the ledger, dry or live.
   if (!already) {
     const ledger = await readLedger(db as unknown as LedgerDb, built.ticket)
@@ -357,8 +362,11 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
     const verdict = checkMove(ledger, record, { actor: await actorOf(who, args.agent, creatorTypeOf) })
     if (!verdict.ok) return bad(`log_move refused, nothing written: ${verdict.reasons.join('; ')}. next_move says: ${JSON.stringify(nextMove(ledger, frameOf(record)))}`)
     if (record !== parsed.record) Object.assign(built.data.provenance as Record<string, unknown>, { record })
+    // A Wake Up or Open Up written after the building began says so on this record and in the answer; it is never refused.
+    late = lateMoves([...ledger, { ...record, loggedAt: String((built.data.provenance as { at?: unknown }).at) }], frameOf(record))
+    if (late.length) Object.assign(built.data.provenance as Record<string, unknown>, { late })
   }
-  const answer = { board: 'council', docId: built.docId, move: built.move, ticket: built.ticket, already, path: built.data.path, ...barInfo }
+  const answer = { board: 'council', docId: built.docId, move: built.move, ticket: built.ticket, already, path: built.data.path, ...barInfo, ...(late.length ? { late } : {}) }
   if (args.dry !== false || already) return ok({ ...answer, dry: true, ...(already ? { note: 'This move is already logged.' } : {}) })
   const source = authorStamp(who, byOf(args))
   const writes: SessionDoc[] = [{ collection: 'records', docId: built.docId, mode: 'set', data: built.data }]
@@ -369,7 +377,9 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
     catch (e) { edgeErrors.push(`${barEdge.from} ${barEdge.kind} ${barEdge.to}: edge not written (${e instanceof Error ? e.message : String(e)})`) }
   }
   const head = await db.boardDocHead.findFirst({ where: { board: 'council', collection: 'records', docId: built.docId }, select: { docId: true } })
-  return ok({ ...answer, dry: false, ...result, readBack: !!head, postedAs: source, ...(barEdge ? { barEdge } : {}), ...(edgeErrors.length ? { edgeErrors } : {}) })
+  const closingRead = answer.move === 'showUp'
+    ? await (await import('@/lib/board/closing-read-db')).askClosingRead(db, answer.ticket, String(args.result ?? ''), source) : null
+  return ok({ ...answer, dry: false, ...result, readBack: !!head, postedAs: source, ...(closingRead ? { closingRead } : {}), ...(barEdge ? { barEdge } : {}), ...(edgeErrors.length ? { edgeErrors } : {}) })
 }
 
 export async function listTickets(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
@@ -417,7 +427,7 @@ export async function readTicket(args: Record<string, unknown>, who: Principal):
   }
   const contract = contractOf(t.basis, t.brief)
   const links = await neighbours(`ticket:${t.id}`, { direction: 'both', limit: 40 }).catch(() => [])
-  return ok({ board: 'council', ticket: { id: t.id, title: t.title, state: t.state, lane: t.lane, lanes: t.lanes,
+  return ok({ board: 'council', corrections: correctionsOf(t.basis), ticket: { id: t.id, title: t.title, state: t.state, lane: t.lane, lanes: t.lanes,
     claimedBy: t.claimedBy, attempts: t.attempts, createdAt: t.createdAt, doneAt: t.doneAt, brief: t.brief, result: t.result,
     basis: t.basis }, contract, lacks: contractGaps(contract), line: contractLine(contract), links })
 }
@@ -456,13 +466,12 @@ export async function steerTool(args: Record<string, unknown>): Promise<ToolResu
   return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes }, ...('split' in r && r.split ? { split: r.split } : {}), ...('quests' in r && r.quests ? { quests: r.quests } : {}), ...('bounce' in r && r.bounce ? { bounce: r.bounce } : {}) })
 }
 
-export async function amendTool(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
+export async function amendTool(args: Record<string, unknown>): Promise<ToolResult> {
   if (typeof args.id !== 'string' || !args.id.trim()) return bad('amend_ticket needs id')
   const { id, reason, by, authority, ...amendment } = args
-  const r = await amendTicket(db, id.trim(), amendment, typeof by === 'string' && by.trim() ? by.trim() : 'mcp', typeof reason === 'string' ? reason : '',
-    new Date(), { authority, postedAs: authorStamp(who, byOf(args)) })
-  if (!r.ok) return r.remedy ? { content: [text({ error: r.error, ...r.remedy })], isError: true } : bad(r.error)
-  return ok({ board: 'council', ...(r.alignment ? { alignment: r.alignment } : {}), changed: r.changed, fields: r.fields, ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes },
+  const r = await amendTicket(db, id.trim(), amendment, typeof by === 'string' && by.trim() ? by.trim() : 'mcp', typeof reason === 'string' ? reason : '', new Date(), { authority })
+  if (!r.ok) return bad(r.error)
+  return ok({ board: 'council', changed: r.changed, fields: r.fields, ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes },
     contract: r.contract, lacks: r.lacks, line: r.line, amendments: r.amendments })
 }
 
@@ -521,9 +530,14 @@ export async function chatgptTool(name: string, args: Record<string, unknown>, w
 export async function closeTool(args: Record<string, unknown>): Promise<ToolResult> {
   if (typeof args.id !== 'string' || typeof args.result !== 'string') return bad('close_ticket needs id and result')
   const pictures = Array.isArray(args.pictures) ? args.pictures.filter((x): x is string => typeof x === 'string').slice(0, 50) : []
-  const r = await closeTicket(db, args.id, args.result.slice(0, 2000), 'mcp', new Date(), pictures)
+  if (!args.result.trim()) return bad('close_ticket needs a result: the pull request link, or one line saying no code was needed')
+  const left = await parseLeftovers(db, args.id, args.leftovers)
+  if ('error' in left) return bad(left.error)
+  const r = await closeTicket(db, args.id, withLeftovers(args.result, left.line, 2000), 'mcp', new Date(), pictures)
   if (!r.ok) return bad(r.error)
-  return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, result: r.ticket.result }, ...(r.released.length ? { released: r.released } : {}) })
+  const { doctorAfterClose } = await import('@/lib/board/doctor')
+  const doctor = await doctorAfterClose(db, r.ticket.id)
+  return ok({ board: 'council', doctor, ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, result: r.ticket.result }, ...(r.released.length ? { released: r.released } : {}) })
 }
 
 export async function pipelineStatusTool(args: Record<string, unknown>): Promise<ToolResult> {
@@ -533,6 +547,8 @@ export async function pipelineStatusTool(args: Record<string, unknown>): Promise
 }
 
 export async function pipelineNextTool(args: Record<string, unknown>): Promise<ToolResult> {
+  // No strand named: the canonical order itself, for a session with no checkout.
+  if (args.strand === undefined || args.strand === '') return ok((await pipelineOrderLines()).join('\n'))
   const s = strandOf(args)
   if ('error' in s) return bad(s.error)
   return ok(nextLines(await pipelineNext(s.strand)).join('\n'))
@@ -690,8 +706,7 @@ export async function putContentTool(args: Record<string, unknown>): Promise<Too
 export async function postTicketTool(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   try {
     const r = await postChatTicket(db, { ...args, postedAs: authorStamp(who, byOf(args)) })
-    return r.ok ? ok({ board: 'council', ticket: { id: r.id, lane: r.lane, state: r.state }, ...(r.build ? { build: r.build } : {}) })
-      : r.remedy ? { content: [text({ error: r.error, ...r.remedy })], isError: true } : bad(r.error)
+    return r.ok ? ok({ board: 'council', ticket: { id: r.id, lane: r.lane, state: r.state }, ...(r.build ? { build: r.build } : {}) }) : bad(r.error)
   } catch (e) { return bad(errText(e)) }
 }
 
@@ -699,6 +714,11 @@ export async function putLiveFiles(args: Record<string, unknown>): Promise<ToolR
   const files = Array.isArray(args.files) ? args.files.slice(0, MAX_LIVE_FILES) : []
   if (files.length === 0) return bad('put_live_files needs files: [{path, text} or {path, base64}]')
   const by = byOf(args)
+  const { ticketLock } = await import('@/lib/live/ticket-lock')
+  const lock = await ticketLock('put_live_files',
+    files.map((raw) => { const p = ((raw ?? {}) as Record<string, unknown>).path; return typeof p === 'string' ? p.trim() : '' }),
+    args.ticket, (id) => db.workTicket.findUnique({ where: { id }, select: { id: true, state: true } }))
+  if (!lock.ok) return bad(lock.error)
   // The inheritance gate (inheritance-boundary.ts): a governed game's canonical files publish only when the knowledge
   // they must inherit is retrieved, bound into these bytes and shown running. Candidate paths stay exploratory.
   const { gatePublication } = await import('@/lib/work/inheritance-boundary')
@@ -724,7 +744,7 @@ export async function putLiveFiles(args: Record<string, unknown>): Promise<ToolR
     if (typeof f.text === 'string') bytes = new TextEncoder().encode(f.text)
     else if (typeof f.base64 === 'string') bytes = new Uint8Array(Buffer.from(f.base64, 'base64'))
     else { refused.push(`${path}: send text or base64`); continue }
-    try { published.push(await putLiveFile(path, bytes, by)) } catch (e) { refused.push(errText(e)) }
+    try { published.push(await putLiveFile(path, bytes, by, lock.ticket)) } catch (e) { refused.push(errText(e)) }
   }
   if (!refused.length) for (const g of gate.receipts) {
     try { published.push(await putLiveFile(`${g.game}/inheritance-receipt.json`, new TextEncoder().encode(JSON.stringify(g.receipt, null, 1)), 'inheritance-gate')) }
@@ -739,7 +759,10 @@ export async function putLiveFiles(args: Record<string, unknown>): Promise<ToolR
     games.add(e.from)
     try { if (await latestDoc('council', 'records', e.to.slice('record:'.length))) await writeEdges(db, [e], 'live') } catch { /* the files are live */ }
   }
-  const out = { published, refused }
+  // The ticket it was published under is linked too, so a live page walks back to its work.
+  const worked = published.map((p) => liveUnderTicket(p.path, lock.ticket)).filter((e) => e !== null)
+  if (worked.length) try { await writeEdges(db, [...new Map(worked.map((e) => [e.from, e])).values()], 'live') } catch { /* the files are live */ }
+  const out = { published, refused, ...(lock.ticket ? { ticket: lock.ticket } : {}) }
   return published.length ? ok(out) : { content: [text(out)], isError: true }
 }
 

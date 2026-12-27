@@ -6,7 +6,7 @@ import { FOUNDRY_TOOLS } from '@/lib/mcp/foundry-tools'
 import { FOUNDRY_FILE_TOOLS } from '@/lib/mcp/foundry-file-tools'
 import { ASSET_FOUNDRY_TOOLS } from '@/lib/mcp/asset-foundry-tools'
 import { LEDGER_MCP_TOOLS } from '@/lib/mcp/ledger-tools'
-import { LOOP_TOOLS } from '@/lib/mcp/loop-tools'
+import { LOOP_READ_TOOLS, LOOP_TOOLS } from '@/lib/mcp/loop-tools'
 import { CUSTOM_BAR_MCP_TOOLS } from '@/lib/mcp/custom-bars'
 import { BAR_QUERY_TOOLS } from '@/lib/mcp/bar-query'
 
@@ -30,6 +30,9 @@ export const ROW_DATA = {
   additionalProperties: true,
 }
 
+/** The typed practice invocation (src/lib/work/practice-gate.ts), named in one line: the tool list has a size budget and the gate's parser checks the shape. */
+const PRACTICE_SCHEMA = { type: 'object', description: 'Optional: {move, mode: observation|execution, recovered?, receipt?, blocker?}' }
+
 export const TOOLS = [
   {
     name: 'post_rows',
@@ -39,7 +42,9 @@ export const TOOLS = [
       + 'picture gate is refused with its reason. A look replaces older looks by `supersedes`: a list of row ids (the old '
       + '`replaces` is read as the same thing). A look with no `supersedes` replaces the open looks of its strand (`<stem>-look-N`, '
       + 'lower N); `supersedes: []` posts a parallel look. The answer names each replaced look, his answer and note on it, and '
-      + 'what to carry into the new look: carry them before you stop.',
+      + 'what to carry into the new look: carry them before you stop. A question he answered keeps its words: a new question takes '
+      + 'a new id. A `ship-batch-<n>` question needs the stored pass `ship-batch-read-<n>` with the same `batch`, and its `carrier`. '
+      + '`carrier` on a question names the ticket that carries out his answer: the answer wakes it and files no new ticket.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -373,8 +378,9 @@ export const TOOLS = [
       + 'options (`choice`, its `v`), a steer note in his words, or both. It is stored as his board answer with '
       + '`via: chat:<client>`, and starts the same work a tap on the board starts (the ticket, the look group\'s carry, the '
       + 'pickup wake). Call it only with what he said in this conversation, after showing him the question and its '
-      + 'options; never to answer on his behalf, from a recommendation, or from an earlier chat. Only his own sign-in '
-      + 'saves: an agent token or another player is refused. It refuses an option the row does not list, a row he already '
+      + 'options; never to answer on his behalf, from a recommendation, or from an earlier chat. A save needs '
+      + '`artifactShown: true` (you drew the row with show_look first) and `quotedAuthority` (his exact words). Only his '
+      + 'own sign-in saves: an agent token or another player is refused. It refuses an option the row does not list, a row he already '
       + 'answered and a settled row. `dry: true` checks and writes nothing.',
     inputSchema: {
       type: 'object',
@@ -382,6 +388,9 @@ export const TOOLS = [
         id: { type: 'string', description: 'The question row id, e.g. `pydantic-byte-checks-where-1`.' },
         choice: { type: 'string', description: 'The option he picked, by its `v` (e.g. `A`).' },
         steer: { type: 'string', maxLength: 2000, description: 'His note, in his words. Optional beside a choice.' },
+        artifactShown: { type: 'boolean', description: 'true only after show_look drew this row for him in this chat. Needed to save.' },
+        quotedAuthority: { type: 'string', maxLength: 2000, description: 'His exact words authorizing this answer. Needed to save.' },
+        via: { type: 'string', maxLength: 200, description: 'chat:<client>. Left out, the server names the client.' },
         dry: { type: 'boolean', description: 'true checks the answer against the row and writes nothing.' },
       },
       required: ['id'],
@@ -391,11 +400,12 @@ export const TOOLS = [
   {
     name: 'pipeline_next',
     title: 'The next gate',
-    description: 'Answer the one stage a strand moves to next: its gate and the command that runs it.',
+    description: 'Answer the one stage a strand moves to next: its gate and the command that runs it. With no strand, '
+      + 'answer the whole pipeline from council/pipeline.yaml: every stage in order with its owners, what it produces, '
+      + 'its gate, and where it goes on a pass or a fail.',
     inputSchema: {
       type: 'object',
       properties: { strand: STRAND },
-      required: ['strand'],
     },
     annotations: { readOnlyHint: true },
   },
@@ -486,15 +496,13 @@ export const TOOLS = [
   {
     name: 'steer_ticket',
     title: 'Steer a ticket to another lane',
-    description: 'The same move as the harbour page\'s lantern drag (POST /api/work/:id/steer), written to the store at '
-      + 'once: send a ready or held ticket to the lane `lane` (claude, freebuff, deepai, zo, calrunian, chatgpt, claude-team, gemini), or pass `hold` to hold it back, `breakdown` to turn a ticket into a campaign of five quests (Wake Up, Open Up, Clean Up, Grow Up, Show Up), each one tick of work, the next held until the one before is done, or `unbounce` to read why an auto-held ticket bounced and make the move that reason calls for (split, steer to the box, or breakdown; a wait, a step only he can take, or a stale ticket is reported and left held), or `split` to break a ticket that needs a picture into a concept ticket in the image lane (chatgpt) and this ticket kept as the build, held until the concept has pictures. A ticket that needs an image model is refused by every lane without one. '
-      + 'A claimed ticket is its crew\'s and is refused, and so is a lane whose lamp is out: hold the ticket or send it '
-      + 'to a lit lane. A steer to a lane, or a release from a hold, also answers `followup`: the Hero Block, what the '
-      + 'lane that handed the work on may do for it. It is an offer; nothing is claimed or dispatched.',
+    description: 'The harbour lantern drag, written at once: send a ready or held ticket to `lane`, or pass `hold`; `breakdown` (a campaign of five move quests, each held until the one before is done); `unbounce` (read why an auto-held ticket bounced and make the move that calls for); or `split` (a concept ticket in the image lane, this ticket held as the build). A ticket that needs an image model is refused by other lanes. A claimed ticket and a lane whose lamp is out are refused. A steer or unhold also answers `followup`, an offer only; nothing is claimed or dispatched.',
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' },
-        lane: { type: 'string', description: 'claude, freebuff, deepai, zo, calrunian, chatgpt, claude-team, gemini, hold, split, breakdown or unbounce. A steer to calrunian or chatgpt makes it the ticket\'s only lane; claude-team and gemini are claimed only by a session signed in to that lane\'s own allowlisted identity.' } },
+        lane: { type: 'string', description: 'claude, freebuff, deepai, zo, calrunian, chatgpt, claude-team, gemini, hold, split, breakdown or unbounce. A steer to calrunian or chatgpt makes it the ticket\'s only lane; claude-team and gemini are claimed only by a session signed in to that lane\'s own allowlisted identity.' },
+        waitsOn: { type: 'array', items: { type: 'string' }, description: 'With hold: ticket:, record:, row: or goal: ids it waits on. A hold needs this or holdReason.' },
+        holdReason: { type: 'string', description: 'With hold and no blocker: owner-choice, no-worker, retry-limit or run-failed.' } },
       required: ['id', 'lane'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -502,13 +510,11 @@ export const TOOLS = [
   {
     name: 'amend_ticket',
     title: 'Amend a ticket\'s contract',
-    description: 'Repair the contract of a ready or held ticket in place (POST /api/work/:id/amend): set `repo`, `files`, `done`, `goal`, `parent` and/or `campaign` '
-      + 'without filing a new ticket. The ticket id, his ruling, the source, the title, the brief and the rows stay as they were; each change is '
+    description: 'Repair the contract of a ready or held ticket in place (POST /api/work/:id/amend): set `repo`, `files`, `done` and/or `goal` '
+      + 'without filing a new ticket. `title` or `brief` can be corrected with `authority`. The id, his ruling, the source and the rows stay; each change is '
       + 'logged in basis.amendments with who, when, why and the old and new values. A claimed, done or failed ticket is refused, and so is a bad '
-      + 'repo (owner/name), an empty files list, a path that is absolute or has "..", or an unknown field. A goal must be a LensGoal the council serves; one that is not is refused with named options and a suggestion. '
-      + 'Binding a parent or campaign, or replacing a goal that still resolves, needs `authority` (the person\'s words and where they said them), kept in the log. '
-      + 'The answer\'s `alignment` is what the next claim will read. The same amendment twice changes nothing '
-      + 'the second time (`changed: false`). The answer is read back from the store: the stored contract, what it still lacks and the history.',
+      + 'repo (owner/name), an empty files list, a path that is absolute or has "..", or an unknown field. The same amendment twice changes nothing '
+      + '(`changed: false`). The answer is read back from the store: the stored contract, what it still lacks and the history.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -516,11 +522,11 @@ export const TOOLS = [
         repo: { type: 'string', description: 'owner/name, e.g. `johnair01/bars-engine`.' },
         files: { type: 'array', items: { type: 'string' }, description: 'Repo-relative paths a lane may change.' },
         done: { type: 'string', description: 'One sentence a check can test, saying when the work is done.' },
-        goal: { type: 'string', description: 'The personal goal it serves, a LensGoal id or stable key.' },
-        parent: { type: 'string', description: 'The ticket or record this ticket sits under, `ticket:<id>` or `record:<id>`. Needs authority.' },
-        campaign: { type: 'string', description: 'The collective campaign it serves, the id of a campaign record. Never a LensGoal. Needs authority.' },
-        authority: { type: 'object', description: 'Who allowed an alignment change. Never written from an agent\'s own judgement.', properties: {
-          ruling: { type: 'string', description: 'The person\'s words, quoted exactly.' }, source: { type: 'string', description: 'The chat or thread and message where they said it.' } }, required: ['ruling', 'source'] },
+        goal: { type: 'string', description: 'The goal it serves, a LensGoal id.' },
+        title: { type: 'string', description: 'The corrected title. Needs authority.' },
+        brief: { type: 'string', description: 'The corrected brief, whole. Needs authority.' },
+        authority: { type: 'object', description: 'Who allowed a title or brief change.', properties: {
+          ruling: { type: 'string', description: 'The person\'s words, quoted exactly.' }, source: { type: 'string', description: 'Where they said it.' } }, required: ['ruling', 'source'] },
         reason: { type: 'string', description: 'Why the contract is being amended; kept in the audit entry.' },
         by: { type: 'string', description: 'The session amending it.' },
       },
@@ -577,16 +583,13 @@ export const TOOLS = [
   {
     name: 'close_ticket',
     title: 'Close a ticket whose work is done',
-    description: 'The council\'s close move (POST /api/work/:id/close), written to the store at once: shut a held, failed, '
-      + 'ready or claimed ticket whose work is already done, which a claim\'s `done` refuses. `result` is the pull request '
-      + 'link, the look row, or one line saying no code was needed; a pull request link is kept as the ticket\'s draft. '
-      + 'Use it as the last step of any work that answered a ticket, however the work was picked up. A done ticket is left alone.',
+    description: 'Shut a held, failed, ready or claimed ticket whose work is already done, which a claim\'s `done` refuses. `result` is the pull request link, the look row, or one line saying no code was needed. Use it as the last step of any work that answered a ticket.',
     inputSchema: {
       type: 'object',
-      properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' },
+      properties: { leftovers: { type: 'array', items: { type: 'object' }, description: 'What is not done: {ticket: id}, {question: row id}, or one {none: reason}.' }, id: { type: 'string', description: 'The ticket id, from list_tickets.' },
         result: { type: 'string', description: 'The pull request link, the look row, or one line saying no code was needed.' },
         pictures: { type: 'array', items: { type: 'string' }, description: 'Closing a concept-art ticket: the picture ids it produced. They are written onto the build ticket waiting on it, which is how a concept drawn outside the chatgpt lane releases its build.' } },
-      required: ['id', 'result'],
+      required: ['id', 'result', 'leftovers'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
@@ -626,18 +629,15 @@ export const TOOLS = [
   {
     name: 'post_ticket',
     title: 'Make a work ticket from a chat ruling',
-    description: 'Write one work ticket, state ready, from a ruling Wendell gave in a chat or thread instead of on a board '
-      + 'row. It is the record an answered row writes, with basis chat and his words, the source and the time kept on it. '
-      + 'It shows with the other tickets (list_tickets, the harbour) and steer_ticket moves or holds it. A ticket with no '
-      + 'ruling or no source is refused, and so is a second one with the same ruling, source and title. Give repo, files and '
-      + 'done so every lane can work it; a ticket without them stays out of the Freebuff and DeepAI lanes.',
+    description: 'Write one ready work ticket. Give `ruling`, his words from a chat or thread, or for found work `from`, the ticket whose work turned it up (it keeps that goal and repo, claude lane). A repeat of ruling, source and title is refused. Without repo, files and done it stays out of the Freebuff and DeepAI lanes.',
     inputSchema: {
       type: 'object',
       properties: {
         title: { type: 'string', description: 'What the ticket is, a few words.' },
         brief: { type: 'string', description: 'What the worker does, written as a `then` line is.' },
-        ruling: { type: 'string', description: 'His words, quoted exactly.' },
-        source: { type: 'string', description: 'Where he said it: the thread or chat and the message id.' },
+        ruling: { type: 'string', description: 'His words, quoted exactly. Leave out only for found work, with `from`.' },
+        from: { type: 'string', description: 'Found work, no ruling: the id of the ticket whose work turned this up. Needs by and done.' },
+        source: { type: 'string', description: 'With ruling: where he said it, the thread or chat and the message id.' },
         at: { type: 'string', description: 'When he said it, ISO 8601. Defaults to now.' },
         lanes: { type: 'array', items: { type: 'string' }, description: 'The lanes in order; default claude (Freebuff takes work only by a steer).' },
         by: { type: 'string', description: 'The session posting it.' },
@@ -650,26 +650,26 @@ export const TOOLS = [
         repo: { type: 'string', description: 'The repo a lane works in, owner/name, e.g. `johnair01/bars-engine`.' },
         files: { type: 'array', items: { type: 'string' }, description: 'The paths a lane may change.' },
         done: { type: 'string', description: 'One sentence a check can test, saying when the work is done.' },
-        goal: { type: 'string', description: 'The personal goal it serves, an open LensGoal id or stable key. One that does not resolve is refused with named options and a suggestion.' },
+        goal: { type: 'string', description: 'The goal it serves, a LensGoal id such as `career-q1`.' },
         needs: { type: 'array', items: { type: 'string' }, description: 'What a lane must hold to start it. `["image"]` means the work is a drawing: it goes to the image lane (chatgpt) whatever `lanes` says, and Claude lanes cannot claim it. Left out, a title that names concept art, key art, a character sheet or style frames is read the same way; `[]` says it is not.' },
         build: { type: 'string', description: 'With concept art: the Claude build that follows, written as a `then` line. The ticket becomes two: this brief is the concept ticket (image lane), and the build is held behind it until the concept finishes with pictures.' },
         gate: { type: 'string', description: 'With build: `look` (default) holds the build for his approval of the pictures (unhold lifts it); `auto` readies it the moment the pictures exist.' },
       },
-      required: ['title', 'brief', 'ruling', 'source'],
+      required: ['title', 'brief'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   },
   {
     name: 'bar_alignment',
     title: 'Which campaign a BAR serves',
-    description: 'Read a BAR record\'s campaign alignment back from the store: what it declares (aligned with a milestone, or '
-      + 'unaligned with a reason), its parent chain up to the campaign, which declared links have a persisted edge, and campaigns '
-      + 'its text names with no edge (text alone is not a link). New BAR records written through post_board_docs must declare '
+    description: 'Read a BAR record\'s stored campaign alignment: what it declares (aligned with a milestone, or '
+      + 'unaligned with a reason), its parent chain up to the campaign, which declared links have an edge, and campaigns '
+      + 'its text names with no edge (text alone is not a link). New BAR records must declare '
       + '`alignment: {status:"aligned", campaign, parent?, milestone, secondary?:[{campaign, evidence}]}` or '
-      + '`{status:"unaligned", reason}`; campaign, parent and evidence must be records the store holds. campaignId and parentId '
-      + 'are accepted as the campaign and parent when they agree with alignment. An existing BAR rewritten without alignment is left alone. '
-      + '`native` is the campaign players join, matched by exact id or slug: resolved (with its milestones and quests), or missing, '
-      + 'with who may open it, where, and the instances open to that person. A ticket that serves a goal is not in a campaign.',
+      + '`{status:"unaligned", reason}`; campaign, parent and evidence must be stored records. campaignId and parentId '
+      + 'count as campaign and parent when they agree with alignment. A BAR rewritten without it is left alone. '
+      + '`native` is the joinable campaign, by exact id or slug: resolved (milestones, quests), or missing, '
+      + 'with who may open it, where, and the instances open to them. A goal-serving ticket is not in a campaign.',
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The BAR record id.' } },
@@ -701,15 +701,12 @@ export const TOOLS = [
   {
     name: 'graph_neighbors',
     title: 'What a node links to',
-    description: 'Answer the live links of one node: what it names (out) and what names it (in). A node is typed: '
-      + '`row:<id>` (a bare id reads as a row), `ticket:<id>`, `goal:<id>` (its id or stable key; both answer the same links), `record:<id>`, `vibeulon:<id>`, '
+    description: 'The live links of one node: what it names (out) and what names it (in). Nodes: '
+      + '`row:<id>` (a bare id is a row), `ticket:<id>`, `goal:<id>` (id or stable key), `record:<id>`, `vibeulon:<id>`, '
       + '`person:<player id>`, `pr:owner/repo#n`. Kinds: blocks, serves, supersedes, answers, built_by, parent, posted_in, '
-      + 'cites, inherits (record to the record it inherits), minted_by (vibeulon to the BAR that minted it), bought '
-      + '(vibeulon to the work it bought) and held_by (vibeulon to the person who holds it; `person:<id>` direction in '
-      + 'lists what that person holds). Rows make '
-      + 'links from their `parent`, `blocks`, `supersedes`, `goal`, `pr`, `pass` and `links: [{to, kind}]` fields when '
-      + 'posted. A `record:` node also answers `charge`: whether it counts as a BAR, the charge in its provenance and its '
-      + 'vibeulons.',
+      + 'cites, inherits (record to record), minted_by (vibeulon to BAR), bought (vibeulon to work), held_by '
+      + '(vibeulon to person). Rows link from `parent`, `blocks`, `supersedes`, `goal`, `pr`, `pass` and '
+      + '`links: [{to, kind}]`. A `record:` node also answers `charge`: whether it counts as a BAR, its charge and vibeulons.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -738,6 +735,40 @@ export const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   {
+    name: 'oracle_route',
+    title: 'Route a stuck signal through the oracle',
+    description: 'oracle-route-01: a stuck signal plus a three-coin cast and its Retrospective-Three-Coin toss give one hexagram BAR and `nextAtomId`. `input`: targetGoalId, frontier {served, edgesStored, edgesDeclared}, openDecisionIds, activeStuckSignal {gmFace, quadrant, trigger}, deltaNote. `cast`: {hexagramId, seed?, changingLines?, relatingHexagramId?}. `rtcm`: {seed, coins, heads, verdict, confirmed}; under 2 heads it routes nothing. Writes nothing.',
+    inputSchema: {
+      type: 'object',
+      properties: { input: { type: 'object' }, cast: { type: 'object' }, rtcm: { type: 'object' }, targetTicketId: { type: 'string' } },
+      required: ['input', 'cast', 'rtcm'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'whats_next',
+    title: 'The next deft move',
+    description: 'Ask this before saying what comes next. It answers one move for him and one for you from the whole '
+      + 'board: your open loop, a hold whose block has cleared, or the ready ticket that unblocks most; and his top open '
+      + 'decision. It names what it did not read, and you read that with your own tools. Read only: it claims, lifts and '
+      + 'answers nothing.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        by: { type: 'string', description: 'The name you gave work_begin, so your own open loop comes first.' },
+        lane: { type: 'string', description: 'The lane whose ready tickets you can claim; claude unless given.' },
+      },
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'graph_doctor',
+    title: 'Find and repair faults in how work is linked',
+    description: 'Find linking faults: a close with no leftovers, a hold with no linked or a finished blocker, a ready ticket still blocked, a blocker with no ticket, ready work with no goal, an open card that reaches no work, and a card that asks about finished work. `stewards` lists each face\'s own. `fix: true` stores missing links and files missing tickets; it never lifts a hold or closes anything. `days` of done work read (default 7).',
+    inputSchema: { type: 'object', properties: { fix: { type: 'boolean' }, days: { type: 'integer', minimum: 1, maximum: 90 } } },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
     name: 'graph_backfill',
     title: 'Write the links the store already implies',
     description: 'Write the links the store already implies, one pass per call so each fits the 60 s limit. `pass` is '
@@ -761,21 +792,15 @@ export const TOOLS = [
   {
     name: 'award_vibeulon',
     title: 'Report a felt shift on a piece of work, and award the vibeulon it mints',
-    description: 'One call for a charge felt about a piece of work. Give the work (`record:<id>`, `ticket:<id>`, '
-      + '`row:<id>`, `quest:<id>`, or a bare record id), the before and after readings (dissatisfaction and/or '
-      + 'satisfaction as [before, after]) and the vector (full, or `channel`, or `from` and `to`: fear, anger, sadness, joy, '
-      + 'neutrality). When the player gave the change in one number ("+3 poignance"), give `delta`, `emotion` and `event` '
-      + 'instead, and leave the readings out: never make up a before or an after. Readings the player did give may ride along, '
-      + 'and are refused when they disagree with the delta. One event and one feeling settle once: a repeat writes nothing, '
-      + 'and a different amount is refused until the player says which stands. It answers a new BAR record that cites the work and holds the reported charge, and, when the shift '
-      + 'mints under the standing rule (a real player\'s dissatisfaction dropping by more than 2, or satisfaction rising), '
-      + 'one unvested vibeulon for each whole point satisfaction rose, so +3 gives three (Wendell, 2026-12-22); a drop in '
-      + 'dissatisfaction alone gives one. The agent that did the work holds them (Wendell, 2026-12-16), linked `held_by` '
-      + '`person:agent:<name>`: give `agent`, or it is read from the ticket\'s lane or the stamp on the record\'s first '
-      + 'save. When no agent did the work, the player who felt the shift holds it (`person:<player id>`). The work itself is never '
-      + 'rewritten. Dry by default. A live write (`dry: false`) is the board owner\'s own: it lands only when his own '
-      + 'sign-in calls it; any other caller gets the dry run. The same report on the same work on the same day is the same '
-      + 'award, so a repeat writes nothing new.',
+    description: 'One call for a charge felt about work. Give the work (`record:<id>`, `ticket:<id>`, `row:<id>`, `quest:<id>` '
+      + 'or a bare record id), the before and after readings (dissatisfaction and/or satisfaction as [before, after]) and the vector '
+      + '(full, `channel`, or `from` and `to`: fear, anger, sadness, joy, neutrality). For a one-number change ("+3 poignance") '
+      + 'give `delta`, `emotion` and `event` and no readings: never make up a before or an after. Readings that disagree with the delta are '
+      + 'refused. One event and one feeling settle once: a repeat writes nothing, and a different amount waits for the player to say which '
+      + 'stands. It answers a new BAR record citing the work, and, when a real player\'s dissatisfaction drops by more than 2 or '
+      + 'satisfaction rises, one unvested vibeulon per whole point of satisfaction (a drop alone gives one). The working agent '
+      + 'holds them (`person:agent:<name>`, from `agent`, the ticket\'s lane or the record\'s first save); with no agent, the player does. '
+      + 'The work is never rewritten. Dry by default; `dry: false` lands only on the board owner\'s own sign-in.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -802,12 +827,9 @@ export const TOOLS = [
   {
     name: 'log_move',
     title: 'Log the result of a basic move against a ticket',
-    description: 'A Claude thread logs one basic move (wakeUp, openUp, cleanUp, growUp, showUp) and what it found or did, '
-      + 'against the ticket it served. Writes a record on the council board that cites the ticket, held by the agent, and '
-      + 'reads it back. A vibeulon is a real player\'s felt shift and only the board owner\'s own sign-in writes one, so a '
-      + 'shift the thread wants awarded goes in `pendingAward` (the fields award_vibeulon takes); the owner awards it by '
-      + 'calling award_vibeulon on the returned record. Dry by default. The same move, ticket and result on the same day is the same record. '
-      + '(Wendell, 2026-12-18.)',
+    description: 'Log one basic move (wakeUp, openUp, cleanUp, growUp, showUp) against its ticket, as a board record that cites it. '
+      + 'Only the board owner\'s sign-in writes a felt vibeulon: put a shift in `pendingAward` for them to award with '
+      + 'award_vibeulon. Dry by default. The same move, ticket and result on one day is the same record.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -827,10 +849,9 @@ export const TOOLS = [
     name: 'bar_charge_dry_run',
     title: 'Propose charges for a strand of BARs',
     description: 'Dry run, writes nothing. For a strand of research records (the root and every record that inherits it), '
-      + 'answer what a reading agent would write into each record\'s provenance: a simulated Emotional Alchemy vector in '
-      + '`provenance.charge` (a record counts as a BAR once it holds one), one unvested vibeulon, and the `inherits` links '
-      + 'the graph would hold (only to ids that exist as records). A simulated charge gives no vibeulon value until a human '
-      + 'reports satisfaction with the work. Wendell or a steward approves the list before anything is written.',
+      + 'answer what a reading agent would write into each record: a simulated Emotional Alchemy vector in `provenance.charge`, '
+      + 'one unvested vibeulon, and the `inherits` links. It gives no vibeulon value until a human reports satisfaction. '
+      + 'Wendell or a steward approves the list before anything is written.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -845,10 +866,8 @@ export const TOOLS = [
   {
     name: 'read_ticket',
     title: 'Read one ticket whole',
-    description: 'Answer one ticket as the lanes hold it: title, state, lane, its brief, its result, its basis (the rows it '
-      + 'answers, steered, hold, bounce, concept, quest, needs, look, draft and his ruling where a chat ticket keeps one), '
-      + 'its contract and what that lacks, and the links it makes in the graph. Use it before working, steering or '
-      + 'closing a ticket whose title alone does not say what it asks.',
+    description: 'Answer one ticket whole: title, state, lane, brief, result, basis (with his ruling where a chat ticket keeps one), '
+      + 'contract and what it lacks, and its graph links. Use it before working, steering or closing a ticket.',
     inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'The ticket id from list_tickets.' } }, required: ['id'] },
     annotations: { readOnlyHint: true },
   },
@@ -1046,7 +1065,8 @@ export const TOOLS = [
           },
         },
         by: { type: 'string', description: 'Who published it, e.g. `box:deepseek` or a thread name. Kept with the version.' },
-        inheritance: { type: 'object', description: 'For a governed game (an orientation or GM encounter) its canonical files publish only with the inheritance submission; `<game>/candidate/` is exploratory and needs none. The submission the gate checks (inheritance_check shows what is missing first): {receiver: your lane, manifestDigest: the pin, sources: [{ref, digest: sha256 of the body you read}], bindings: [{requirement, target: live/<game>/<file> or uaf:<id>@<sha>, sha}], runtime: [{requirement, kind: browser-preflight | motion-frames, pictures: [put_picture sha256]}], artDirection: record id, contracts: [{requirement, contract: the design contract JSON, receipt: the box-signed conformance.json text}] for a character, environment or ui-surface, files: [<game>/<file> published]}.' },
+        ticket: { type: 'string', description: 'The open ticket it serves. Required, except under <game>/candidate/.' },
+        inheritance: { type: 'object', description: 'A governed game (orientation or GM encounter) publishes canonical files only with this submission (`<game>/candidate/` needs none; inheritance_check shows gaps): {receiver: your lane, manifestDigest: the pin, sources: [{ref, digest: sha256 of the body you read}], bindings: [{requirement, target: live/<game>/<file> or uaf:<id>@<sha>, sha}], runtime: [{requirement, kind: browser-preflight | motion-frames, pictures: [put_picture sha256]}], artDirection: record id, contracts: [{requirement, contract: the design contract JSON, receipt: the box-signed conformance.json text}] for a character, environment or ui-surface, files: [<game>/<file> published]}.' },
       },
       required: ['files'],
     },
@@ -1263,6 +1283,7 @@ export const TOOLS = [
         revision: { type: 'string', description: 'Optional: the commit or revision, 7 to 40 hex characters.' },
         next: { type: 'string', description: 'Optional: the next executable step for a successor.' },
         private: { type: 'boolean', description: 'true keeps this checkpoint out of another principal\'s context read.' },
+        practice: PRACTICE_SCHEMA,
       },
       required: ['ticketId', 'claimId', 'fencingToken', 'summary'],
     },
@@ -1282,6 +1303,13 @@ export const TOOLS = [
       },
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
+    name: 'practice_check',
+    title: 'Check a practice',
+    description: 'Practice gate dry run.',
+    inputSchema: { type: 'object', properties: { practice: PRACTICE_SCHEMA, history: { type: 'array', items: { type: 'object' } } }, required: ['practice'] },
+    annotations: { readOnlyHint: true },
   },
   {
     name: 'chatgpt_context',
@@ -1328,7 +1356,7 @@ export const TOOLS = [
   {
     name: 'chatgpt_complete',
     title: 'Complete the ticket with evidence',
-    description: 'Finish the claimed ticket. Evidence must name a revision, a summary and either commands with their exit status (all zero) or an https link. A concept-art ticket (one that needs an image model) is finished by its pictures instead: a summary and evidence.pictures, the ids put_picture returned (each is checked against the store), and no revision is asked for; finishing it hands the pictures to the build ticket waiting on it. Writes a receipt naming the lane, principal, revision, commands and context digest. Repeating the same completion returns the same receipt and writes nothing. The fence must hold.',
+    description: 'Finish the claimed ticket. Evidence must name a revision, a summary and either commands with their exit status (all zero) or an https link. A concept-art ticket instead takes a summary and evidence.pictures (put_picture ids, checked against the store), no revision; the pictures pass to the waiting build ticket. Writes a receipt naming the lane, principal, revision, commands and context digest. A repeat returns the same receipt. The fence must hold.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1371,6 +1399,7 @@ export const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   ...LOOP_TOOLS,
+  ...LOOP_READ_TOOLS,
   ...LOOK_TOOLS,
   ...SPRITE_TOOLS,
   ...FOUNDRY_TOOLS,
