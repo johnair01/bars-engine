@@ -47,7 +47,18 @@
       "q6": {
         "answer": "c"
       }
-    }
+    },
+    "plot": {
+      "domain": "SKILLFUL_ORGANIZING",
+      "campaign": "ticket:c1"
+    },
+    "options": [
+      {
+        "option": "one rule module",
+        "state": "offered",
+        "why": "it holds the order"
+      }
+    ]
   },
   "ctx": {
     "actor": "person"
