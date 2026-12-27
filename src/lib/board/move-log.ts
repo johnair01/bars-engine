@@ -4,7 +4,7 @@
  */
 import { createHash } from 'node:crypto'
 import { LEGACY_FRAME, MOVE_LABEL as LABEL, MOVE_RULES_VERSION, MOVES, ROOT_FRAME, frameOf, moveKey, type LedgerRecord, type Move, type MoveRecord } from '@/lib/board/move-rules'
-import { chargeOf, type Charge } from '@/lib/board/charge'
+import { chargeOf, shiftChange, type Charge } from '@/lib/board/charge'
 import { moveById } from '@/lib/cultivation/contract'
 
 export { MOVES, moveKey, type Move }
@@ -169,47 +169,39 @@ export async function readLedger(db: LedgerDb, ticket: string): Promise<LedgerRe
 
 export interface OpenChargeBar { id: string; charge: Charge; data: Record<string, unknown> }
 
+/** How big the change was, on whichever side moved most. A simulated charge reports no change, so it counts 0. */
+export function chargeSize(c: Charge): number {
+  const { dissatisfaction, satisfaction } = shiftChange(c)
+  return Math.max(Math.abs(dissatisfaction ?? 0), Math.abs(satisfaction ?? 0))
+}
+
+/**
+ * The charges on this ticket's own work, strongest first and newest first among equals: a record that cites the ticket
+ * or one of its logged moves. A ticket nothing cites has none; another ticket's charge is never lent to it.
+ */
 export async function readOpenChargeBars(db: LedgerDb, ticket: string): Promise<OpenChargeBar[]> {
   const own = ticket.trim().replace(/^ticket:/, '')
-  const ticketNode = `ticket:${own}`
-  let ids: string[] = []
-  try {
-    const edges = await (db as unknown as { boardEdge?: { findMany: (a: unknown) => Promise<{ fromNode: string }[]> } }).boardEdge?.findMany({
-      where: { board: 'council', kind: 'cites', retiredAt: null, toNode: ticketNode, fromNode: { startsWith: 'record:' } },
-      select: { fromNode: true },
-    }) ?? []
-    ids = [...new Set(edges.map(e => e.fromNode.replace(/^record:/, '')).filter(id => !id.startsWith('move-')))]
-  } catch { /* fall back to the latest records */ }
-  if (!ids.length) {
-    const heads = await db.boardDocHead.findMany({
-      where: { board: 'council', collection: 'records' } as never,
-      orderBy: { receivedAt: 'desc' }, select: { docId: true, saveId: true }, take: 300,
-    })
-    ids = [...new Set(heads.map(h => h.docId).filter(id => !id.startsWith('move-')))]
-  }
+  const movePrefix = `record:${ledgerPrefix(own)}`
+  const isOwn = (node: unknown) => typeof node === 'string' && (node === `ticket:${own}` || node.startsWith(movePrefix))
+  const edges = await (db as unknown as { boardEdge: { findMany: (a: unknown) => Promise<{ fromNode: string }[]> } }).boardEdge.findMany({
+    where: { board: 'council', kind: 'cites', retiredAt: null, fromNode: { startsWith: 'record:' },
+      OR: [{ toNode: `ticket:${own}` }, { toNode: { startsWith: movePrefix } }] },
+    select: { fromNode: true },
+  })
+  const ids = [...new Set(edges.map(e => e.fromNode.replace(/^record:/, '')).filter(id => !id.startsWith('move-')))]
   if (!ids.length) return []
   const heads = await db.boardDocHead.findMany({
-    where: { board: 'council', collection: 'records', docId: { in: ids } } as never,
+    where: { board: 'council', collection: 'records', docId: { in: ids } },
     orderBy: { receivedAt: 'desc' }, select: { docId: true, saveId: true }, take: 300,
   })
   const saves = await db.boardSave.findMany({ where: { id: { in: heads.map(h => h.saveId) } }, select: { id: true, data: true } })
   const byId = new Map(saves.map(s => [s.id, s.data]))
-  const out: OpenChargeBar[] = []
-  const seen = new Set<string>()
-  for (const h of heads) {
-    if (seen.has(h.docId)) continue
+  return heads.flatMap(h => {
     const data = byId.get(h.saveId) as Record<string, unknown> | undefined
-    if (!data || typeof data !== 'object') continue
-    const charge = chargeOf(data)
-    if (!charge) continue
-    const links = Array.isArray(data.links) ? data.links as { to?: unknown }[] : []
-    const cites = links.some(l => l && (l.to === ticketNode || l.to === `record:${own}`))
-    const fromEdge = ids.includes(h.docId)
-    if (!cites && !fromEdge) continue
-    seen.add(h.docId)
-    out.push({ id: h.docId, charge, data })
-  }
-  return out
+    const charge = data && typeof data === 'object' ? chargeOf(data) : null
+    const links = Array.isArray(data?.links) ? data.links as { to?: unknown }[] : []
+    return data && charge && links.some(l => isOwn(l?.to)) ? [{ id: h.docId, charge, data }] : []
+  }).sort((a, b) => chargeSize(b.charge) - chargeSize(a.charge))
 }
 
 type ReceiptWitness = { id: string; ticketId: string; claimId: string; sessionId: string; moveId: string | null; kind: string; tool: string; evidence: unknown }

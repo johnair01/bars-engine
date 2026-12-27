@@ -41,7 +41,7 @@ describe('whats_next', () => {
   it('gives him the top decision in its own line', () => {
     const a = whatsNext({ ...base, decision: { id: 'secrets-paste-1', title: 'Where do keys go?', ask: '' } })
     expect(a.yours?.ref).toBe('row:secrets-paste-1')
-    expect(a.text.split('\n')[0]).toBe('His: Answer "Where do keys go?". It is the top open decision.')
+    expect(a.text.split('\n')[0]).toBe('His: Answer "Where do keys go?". It is the top open decision. Nothing blocks it.')
   })
 
   const waiting = { held: [{ id: 'amend', title: 'Amend a ticket', why: '' }], blockersDone: ['amend'],
@@ -73,5 +73,30 @@ describe('whats_next', () => {
       expect(a.mine?.why).toBe('It shipped: bars-engine#1589 merged and it is waiting to be closed.')
     }
     expect(whatsNext({ ...base, held: [t], pulls: [pr(1589, { state: 'open', merged: false })] }).mine).toBeNull()
+  })
+
+  const today = '2026-12-26'
+  const step = { id: 'keys', do: 'Make new keys', due: '2026-12-25' }
+
+  it('2026-12-26: names his step that is past due before the top decision', () => {
+    const a = whatsNext({ ...base, today, steps: [step], decision: { id: 'd', title: 'Land?', ask: '' } })
+    expect(a.yours?.ref).toBe('step:keys')
+    expect(a.text).toContain('His steps: 1 open, 1 past due.')
+    expect(whatsNext({ ...base, today, steps: [{ ...step, due: '2026-12-28' }] }).text).toContain('0 past due; next due 2026-12-28')
+  })
+
+  it('2026-12-26: a full queue with no batch ticket is the next move, ahead of any ready ticket', () => {
+    const ready = [{ id: 'card', title: 'Charge card', goal: true }]
+    const a = whatsNext({ ...base, ready, batch: null, queue: { counted: 6, waiting: 1, unsure: 0 } })
+    expect(a.mine?.ref).toBe('queue')
+    expect(a.text).toContain('Ship queue: 6 of 5 count, 1 labelled do not.')
+  })
+
+  it('follows the batch ticket: read it, wait on him, then ship it', () => {
+    const batch = { id: 'b', n: 7, state: 'ready', answered: false }
+    expect(whatsNext({ ...base, batch }).mine?.do).toBe('Read ship batch 7.')
+    expect(whatsNext({ ...base, batch: { ...batch, state: 'held' } }).yours?.ref).toBe('row:ship-batch-7')
+    expect(whatsNext({ ...base, batch: { ...batch, answered: true } }).mine?.do).toBe('Ship batch 7.')
+    expect(whatsNext({ ...base, batch: { ...batch, state: 'claimed' } }).mine).toBeNull()
   })
 })

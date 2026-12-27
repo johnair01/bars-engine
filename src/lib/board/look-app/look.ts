@@ -4,11 +4,9 @@ import { db } from '@/lib/db'
 import { latestDoc } from '@/lib/board/store'
 import { applyWrite, validateSave } from '@/lib/board/save'
 import { listOpen, readAnswers } from '@/lib/board/mcp-reads'
-import { ticketFromSave } from '@/lib/work/from-save'
-import { wakePickupAfter } from '@/lib/work/wake'
-import { readyDraftsAfterSave } from '@/lib/board/ready-drafts'
+import { afterBoardSave } from '@/lib/board/chat-answer'
 import { writeRowEdges } from '@/lib/board/edges-db'
-import type { AnswerDoc, RowDoc } from '@/lib/work/ticket'
+import type { AnswerDoc } from '@/lib/work/ticket'
 import { lookCardHtml } from './card-html'
 import { lookUrl } from './link'
 import { authorStamp, type Author } from '@/lib/board/author'
@@ -268,7 +266,7 @@ function lookText(v: LookView): string {
     + `\n\nAnswer it here (opens on this look): ${lookUrl(v.id)}` + (v.still ? `\nPicture: ${v.still}` : '') + (v.href ? `\nOpen it: ${v.href}` : '') + state
 }
 
-/** Save his answer as the board's POST /api/board/saves does: one document, then the ticket, the wake and the drafts. */
+/** Save his answer as the board's POST /api/board/saves does: one document, then everything a saved answer starts (afterBoardSave). */
 async function saveAnswer(view: LookView, body: Record<string, unknown>, source?: string): Promise<AppResult> {
   const before = await latestDoc('council', 'questions', view.id) as (AnswerDoc & { deferred?: boolean }) | null
   if (before && !(before.deferred && !before.choice && !before.steer)) // a parked card still takes its answer
@@ -281,10 +279,7 @@ async function saveAnswer(view: LookView, body: Record<string, unknown>, source?
             record: 'board state; not recorded on main', data: doc as object, ...(source ? { source } : {}) },
     select: { receivedAt: true },
   })
-  const work = await ticketFromSave(db, 'council', 'questions', view.id, doc)
-  if (work?.created && work.lane === 'claude' && work.state !== 'held') wakePickupAfter(`answer to ${view.id}`)
-  const row = await latestDoc('council', 'rows', view.id) as RowDoc | null
-  readyDraftsAfterSave('council', 'questions', view.id, doc as AnswerDoc, row)
+  const work = await afterBoardSave('council', 'questions', view.id, doc)
   const line = savedLine(view, doc)
   return done(line, { structuredContent: { saved: true, id: view.id, line, receivedAt: saved.receivedAt, work: work ?? null } })
 }

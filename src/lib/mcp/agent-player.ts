@@ -8,6 +8,9 @@
  * graph ends with one player per name rather than two.
  */
 import { db } from '@/lib/db'
+import { normalizeAgentName } from './agent-name'
+
+export { normalizeAgentName }
 
 /** The slice of the Prisma client this module uses, so a test can hand it a fake. */
 export interface AgentPlayerClient {
@@ -34,11 +37,6 @@ export interface AgentPlayerClient {
 }
 
 export type AgentPlayer = { id: string; created: boolean }
-
-/** Lowercase and trim, so 'FreeBuff' and ' freebuff ' are the same player. */
-export function normalizeAgentName(name: string): string {
-  return name.trim().toLowerCase()
-}
 
 function isUniqueViolation(e: unknown): boolean {
   return typeof e === 'object' && e !== null && (e as { code?: string }).code === 'P2002'

@@ -17,8 +17,11 @@ describe('done means merged', () => {
     expect(await unmergedRefusal(`${link(1)} replaced by ${link(2)}`, reads({ 1: { state: 'closed', merged: false }, 2: { state: 'closed', merged: true } }))).toBeNull()
     expect(await unmergedRefusal('no code was needed', reads({}))).toBeNull()
   })
-  it('does not refuse what it could not read', async () => {
-    expect(await unmergedRefusal(link(9), reads({ 9: { unread: 'no GitHub token' } }))).toBeNull()
+  it('refuses what it could not read, and says why', async () => {
+    expect(await unmergedRefusal(link(9), reads({ 9: { unread: 'GitHub answered 401' } })))
+      .toContain('could not be read for o/r#9 (GitHub answered 401)')
+    expect(await unmergedRefusal(`${link(1)} ${link(9)}`, reads({ 1: { state: 'closed', merged: true }, 9: { unread: 'x' } })))
+      .toContain('o/r#9 (x)')
   })
   it('knows the reason that holds a finished ticket', () => {
     expect(WAITING_ON_MERGE.test('waiting on merge: o/r#1')).toBe(true)
