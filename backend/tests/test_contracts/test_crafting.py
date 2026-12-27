@@ -1,0 +1,84 @@
+import unittest
+
+from pydantic import ValidationError
+
+from crafting import CraftAttempt, CraftOffer, Fruit, Ingredient, Recipe, candidate_receipt
+
+
+def recipe():
+    return Recipe(
+        ref="uaf:recipe-behaviour-binding-001@sha", version="1",
+        station_ref="station:commons-builder", output_kind="interface",
+        ingredients=(Ingredient(kind="surveyor-map", quantity=1, use="reference"),),
+        checks=("receiver play",), refusals=("no unapproved assets",),
+    )
+
+
+def fruit():
+    return Fruit(
+        ref="fruit:accepted-1", kind="surveyor-map", source_ref="record:map-1",
+        owner_id="owner-1", acceptance_ref="record:accept-1",
+        permission_ref="grant:use-1", scope="Surveyor on phone", quantity=1,
+    )
+
+
+def offer(**overrides):
+    data = dict(ticket_ref="ticket:surveyor", frame_ref="bar:workbench",
+                state_digest="digest-1", actor_id="builder-1", builder_grant_ref="grant:builder-1",
+                station_available=True, recipe=recipe(), fruit=(fruit(),), blockers=())
+    data.update(overrides)
+    return CraftOffer(**data)
+
+
+class CraftingContractTests(unittest.TestCase):
+    def test_ready_offer_yields_candidate_only(self):
+        attempt = CraftAttempt(idempotency_key="once", offer=offer(), submitted_digest="digest-1",
+                               actor_id="builder-1", candidate_ref="candidate:surveyor")
+        result = candidate_receipt(attempt)
+        self.assertEqual(result.status, "candidate")
+        self.assertEqual(result.fruit_refs, ("fruit:accepted-1",))
+        self.assertEqual(result.recipe_ref, recipe().ref)
+        self.assertEqual(candidate_receipt(attempt, result), result)
+
+    def test_absent_fruit_cannot_be_ready_or_crafted(self):
+        with self.assertRaises(ValidationError):
+            offer(fruit=())
+        blocked = offer(fruit=(), blockers=("fruit_not_accepted", "missing_material"))
+        with self.assertRaises(ValidationError):
+            CraftAttempt(idempotency_key="x", offer=blocked, submitted_digest="digest-1",
+                         actor_id="builder-1", candidate_ref="candidate:x")
+
+    def test_missing_grant_and_station_are_explicit(self):
+        with self.assertRaises(ValidationError):
+            offer(builder_grant_ref=None, station_available=False)
+        blocked = offer(builder_grant_ref=None, station_available=False,
+                        blockers=("builder_not_authorized", "station_unavailable"))
+        self.assertFalse(blocked.ready)
+
+    def test_stale_offer_and_other_actor_refused(self):
+        with self.assertRaises(ValidationError):
+            CraftAttempt(idempotency_key="x", offer=offer(), submitted_digest="old",
+                         actor_id="builder-1", candidate_ref="candidate:x")
+        with self.assertRaises(ValidationError):
+            CraftAttempt(idempotency_key="x", offer=offer(), submitted_digest="digest-1",
+                         actor_id="other", candidate_ref="candidate:x")
+
+    def test_duplicate_key_with_new_output_refused(self):
+        first = CraftAttempt(idempotency_key="once", offer=offer(), submitted_digest="digest-1",
+                             actor_id="builder-1", candidate_ref="candidate:one")
+        second = first.model_copy(update={"candidate_ref": "candidate:two"})
+        with self.assertRaises(ValueError):
+            candidate_receipt(second, candidate_receipt(first))
+
+    def test_unsupported_input_and_unverified_fruit_refused(self):
+        with self.assertRaises(ValidationError):
+            Fruit(ref="fruit:x", kind="surveyor-map", source_ref="record:map", owner_id="owner",
+                  permission_ref="grant:use", scope="scope", quantity=1)
+        with self.assertRaises(ValidationError):
+            Ingredient(kind="surveyor-map", quantity=0, use="consume")
+        with self.assertRaises(ValidationError):
+            Recipe.model_validate(recipe().model_dump() | {"unexpected": "extra"})
+
+
+if __name__ == "__main__":
+    unittest.main()
