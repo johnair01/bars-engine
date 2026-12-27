@@ -1,0 +1,25 @@
+name: tmp apply pr1421 resolve
+on:
+  push:
+    branches: [agent/claude/quest-context-reconcile]
+    paths:
+      - '.github/tmp-apply/**'
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: agent/claude/quest-context-reconcile
+      - name: Apply resolved files
+        run: |
+          if [ ! -f .github/tmp-apply/READY ]; then echo 'not ready'; exit 0; fi
+          set -euo pipefail
+          git apply --whitespace=nowarn .github/tmp-apply/route.patch
+          git apply --whitespace=nowarn .github/tmp-apply/tools.patch
+          rm -rf .github/tmp-apply .github/workflows/tmp-apply-pr1421.yml
+          git add -A
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Resolve merge with main: rebuild council route and tools'
+          git push origin HEAD:agent/claude/quest-context-reconcile
