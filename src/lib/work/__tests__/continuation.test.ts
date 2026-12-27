@@ -5,6 +5,12 @@ vi.mock('next/server', () => ({ after: (fn: () => unknown) => { void fn() } }))
 import { continueAfterReceipt, hasEvidence, parentOf, readCheckpoint, sweepContinuations, eventKey, verifyKey } from '../continuation'
 import { moveTicket, closeTicket } from '../queue'
 
+// Done means merged: these tickets name pull requests, so GitHub's answer is stood in for as merged.
+vi.mock('@/lib/board/pr-state', async original => ({
+  ...await original<typeof import('@/lib/board/pr-state')>(),
+  readPullsKeyless: async (nodes: string[]) => nodes.map(node => ({ node, readAt: '', state: 'closed', merged: true })),
+}))
+
 type Row = Record<string, any>
 /** Just enough of Prisma: tickets by id or sourceKey, and the lane table with a unique key. */
 function fakeDb(tickets: Row[], lanes: Row[] = []) {

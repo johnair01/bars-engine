@@ -3,7 +3,10 @@ import type { Prisma, PrismaClient } from '@prisma/client'
 import { contractGaps, contractOf, laneTakes, type TicketContract } from './contract'
 import { isAttendedLane, isInteractiveLane, isLane, laneKind, lanePullRefusal, LANE_SLOT_RULE, laneCeiling, laneSlotPolicy, type LaneKind } from './lanes'
 import { laneGrant } from './chatgpt-lane'
+import { reconcileClaimContext, type ReconciledContext } from '@/lib/board/context-reconcile-db'
 import { claimTicket, dryLanes, moveTicket } from './queue'
+import { normalizeAgentName } from '@/lib/mcp/agent-name'
+import { calledBy, workerName, type WorkerRef } from './worker'
 import { liveClaims } from './queue-admit'
 import { unmergedRefusal } from './merged-gate'
 import {
@@ -23,12 +26,19 @@ export interface LoopWho {
   playerId?: string
   clientId?: string
   scope?: string
+  access?: string
 }
 export interface LoopDeps {
   claimTicket: typeof claimTicket
   moveTicket: typeof moveTicket
+  /** The permanent player a worker's name stands for. */
+  workerPlayer?: (db: Db, name: string) => Promise<{ id: string }>
 }
+/** How long an answer waits for the campaign graph: the claim has landed, and its sessionKey must reach the caller. */
+export const CONTEXT_READ_MS = 5000
 const defaultDeps: LoopDeps = { claimTicket, moveTicket }
+const workerPlayer: NonNullable<LoopDeps['workerPlayer']> = async (db, name) =>
+  (await import('@/lib/mcp/agent-player')).getOrCreateAgentPlayer(name, db as never)
 
 export type LoopResult<T> = ({ ok: true } & T) | ({ ok: false; status: number; code: string; error: string; details?: Record<string, unknown> })
 type Failure = { ok: false; status: number; code: string; error: string; details?: Record<string, unknown> }
@@ -59,6 +69,9 @@ interface BeginInput {
   ticketId?: string
   lane?: string
   by?: string
+  /** The named worker who takes the ticket, and who called him (worker.ts). A claim without one works as it always did. */
+  worker?: string
+  summoner?: string
   sessionKey?: string
   who: LoopWho
   now?: Date
@@ -129,20 +142,51 @@ type ReceiptRow = {
   summary: string | null; evidence: unknown; idempotencyKey: string | null; payloadHash: string | null; createdAt: Date
 }
 
-function campaignOf(ticket: { basis: unknown }): { campaign: string | null; quest: string | null } {
-  const b = (ticket.basis && typeof ticket.basis === 'object' ? ticket.basis : {}) as Record<string, unknown>
-  return {
-    campaign: typeof b.campaign === 'string' && b.campaign.trim() ? b.campaign.trim() : null,
-    quest: typeof b.quest === 'string' && b.quest.trim() ? b.quest.trim() : null,
-  }
+type BeginAnswer = ReturnType<typeof view> & { sessionKey: string; receipt: { id: string }; slots: LaneSlotState }
+type AdvanceAnswer = ReturnType<typeof view> & { receipt: { id: string }; steps: StageStep[] }
+
+/** What the claim's surroundings are: the reconciled answer, or why it could not be read. Never a bare null. */
+export type LoopContext = { player: string; campaign: string | null; quest: string | null }
+  & ({ status: 'reconciled' } & Omit<ReconciledContext, 'campaign' | 'quest'> | { status: 'unavailable'; reason: string })
+
+/**
+ * Put the graph's answer on a claim that was just begun, resumed or advanced (ticket cmxmh95f600mz1lobqt9q9mmy). It runs
+ * after the claim's transaction, so a failed read leaves the claim standing and says `unavailable` instead of undoing it;
+ * the next resume tries again.
+ */
+async function withContext<T extends ReturnType<typeof view>>(db: Db, r: LoopResult<T>, tool: string, now: Date, who: LoopWho): Promise<LoopResult<T>> {
+  if (!r.ok) return r
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`no answer in ${CONTEXT_READ_MS} ms`)), CONTEXT_READ_MS) })
+  try {
+    return await Promise.race([readContext(db, r, tool, now, who), late])
+  } catch (e) {
+    console.error('[work-loop] context reconcile failed', e)
+    return { ...r, context: { status: 'unavailable' as const, player: r.context.player, campaign: null, quest: null, reason: 'the campaign graph could not be read; resume with your sessionKey to try again' } }
+  } finally { clearTimeout(timer) }
+}
+
+/** As readNativeCampaign does: a campaign that is not LIVE reads as missing to anyone but a full council caller. */
+const seesDrafts = (who: LoopWho) => who.via === 'council-token' || (who.via === 'oauth' && who.scope === 'council' && who.access !== 'member')
+
+async function readContext<T extends ReturnType<typeof view>>(db: Db, r: { ok: true } & T, tool: string, now: Date, who: LoopWho): Promise<LoopResult<T>> {
+  const [ticket, claim] = await Promise.all([
+    db.workTicket.findUnique({ where: { id: r.ticket.id }, select: { id: true, basis: true, brief: true, state: true } }),
+    db.workLoopClaim.findUnique({ where: { id: r.claim.id }, select: { sessionId: true } }),
+  ])
+  if (!ticket || !claim) throw new Error('the claim or its ticket is gone')
+  const c = await reconcileClaimContext(db, { ticket, claimId: r.claim.id, sessionId: claim.sessionId, tool, now })
+  const { native } = c.collective
+  if (native?.status === 'resolved' && !native.live && !seesDrafts(who)) c.collective = { ...c.collective, native: { status: 'missing', id: null } }
+  return { ...r, context: { status: 'reconciled' as const, player: r.context.player, ...c } }
 }
 
 function view(input: {
   session: SessionRow; claim: ClaimRow; ticket: { id: string; title: string; state: string; lane: string; basis: unknown; brief?: string }
   contract: TicketContract; move: MoveRow; moves: MoveRow[]; steps?: StageStep[]
+  called?: { worker: WorkerRef; summoner: string } | null
 }) {
   const { session, claim, ticket, contract, move, moves } = input
-  const { campaign, quest } = campaignOf(ticket)
   return {
     board: 'council' as const,
     nextStage: move.move,
@@ -157,10 +201,11 @@ function view(input: {
     ticket: {
       id: ticket.id, title: ticket.title, state: ticket.state, lane: ticket.lane, contract, lacks: contractGaps(contract),
     },
-    context: { campaign, quest, player: session.playerId },
+    context: { status: 'unavailable', reason: 'not read yet', campaign: null, quest: null, player: session.playerId } as LoopContext,
     move: { id: move.id, move: move.move, status: move.status },
     moves: moves.map(m => ({ id: m.id, move: m.move, status: m.status, summary: m.summary, exemption: m.exemption })),
     ...(input.steps ? { steps: input.steps } : {}),
+    ...(input.called ? { worker: input.called.worker, summoner: input.called.summoner } : {}),
   }
 }
 
@@ -421,15 +466,15 @@ function slotRefusal(lane: string, slots: LaneSlotState): Failure {
 }
 
 /** Start a chat session and claim one ready ticket. No existing write path calls this yet. */
-export async function beginLoopWork(db: Db, input: BeginInput, deps: LoopDeps = defaultDeps): Promise<LoopResult<ReturnType<typeof view> & {
-  sessionKey: string; receipt: { id: string }; slots: LaneSlotState
-}>> {
+export async function beginLoopWork(db: Db, input: BeginInput, deps: LoopDeps = defaultDeps): Promise<LoopResult<BeginAnswer>> {
   const now = input.now ?? new Date()
   const by = clip(input.by, 80)
   const env = input.env ?? process.env
+  const named = input.worker === undefined ? null : workerName(input.worker)
+  if (named && !named.ok) return fail(400, 'worker-name', named.error)
   if (input.sessionKey) {
     try {
-      return await inTx(db, async (tx) => {
+      return await withContext<BeginAnswer>(db, await inTx<LoopResult<BeginAnswer>>(db, async (tx) => {
         const loaded = await openSession(tx, input.sessionKey!)
         if (!loaded.ok) return loaded
         const session = loaded.session
@@ -448,9 +493,12 @@ export async function beginLoopWork(db: Db, input: BeginInput, deps: LoopDeps = 
         const contract = contractOf(ctx.ticket.basis, ctx.ticket.brief)
         const until = await renewLease(tx, claim, session, now)
         const prior = await tx.workLoopReceipt.findFirst({ where: { claimId: claim.id, kind: 'begin' }, orderBy: { createdAt: 'desc' } }) as ReceiptRow | null
+        const called = calledBy(prior?.evidence)
+        if (named && normalizeAgentName(named.name) !== normalizeAgentName(called?.worker.name ?? ''))
+          throw new Rollback(fail(409, 'worker-fixed', `this claim is ${called ? `${called.worker.name}'s` : 'held with no named worker'}; ${named.name} takes a ticket with a fresh work_begin`))
         const slots = await laneSlotState(tx, session.lane, now, env)
-        return { ok: true, ...view({ session: { ...session, leaseUntil: until }, claim: { ...claim, leaseUntil: until }, ticket: ctx.ticket, contract, move, moves }), sessionKey: input.sessionKey!, receipt: { id: prior?.id ?? '' }, slots }
-      })
+        return { ok: true, ...view({ session: { ...session, leaseUntil: until }, claim: { ...claim, leaseUntil: until }, ticket: ctx.ticket, contract, move, moves, called }), sessionKey: input.sessionKey!, receipt: { id: prior?.id ?? '' }, slots }
+      }), 'work_begin', now, input.who)
     } catch (e) {
       if (e instanceof Rollback) return e.failure
       if (isUniqueViolation(e)) return fail(409, 'already-claimed', 'another chat already holds a live claim on this ticket or session')
@@ -476,8 +524,11 @@ export async function beginLoopWork(db: Db, input: BeginInput, deps: LoopDeps = 
     }
   }
 
+  // Outside the claim's transaction: two chats calling a new name at once race on its unique index, and the loser reads the winner's row.
+  const worker: WorkerRef | null = named ? { id: (await (deps.workerPlayer ?? workerPlayer)(db, named.name)).id, name: named.name } : null
+
   try {
-    return await inTx(db, async (tx) => {
+    return await withContext<BeginAnswer>(db, await inTx<LoopResult<BeginAnswer>>(db, async (tx) => {
       await lockLane(tx, lane)
       const slots = await laneSlotState(tx, lane, now, env, 1)
       if (slots.limiter) return slotRefusal(lane, slots)
@@ -499,8 +550,11 @@ export async function beginLoopWork(db: Db, input: BeginInput, deps: LoopDeps = 
       }
 
       const secret = makeSessionSecret()
-      const playerId = `chat-${randomUUID().replace(/-/g, '').slice(0, 12)}`
+      // The lock is this chat's alone, so one worker called in two chats never shares a claim; the identity is the worker's.
+      const chatId = `chat-${randomUUID().replace(/-/g, '').slice(0, 12)}`
+      const playerId = worker?.id ?? chatId
       const actor = by || (input.who.via === 'oauth' ? `player:${input.who.playerId}` : input.who.via)
+      const called = worker ? { worker, summoner: clip(input.summoner, 80) || actor } : null
       const principalRef = input.who.via === 'oauth' ? input.who.playerId ?? null : input.who.via === 'lane-token' ? input.who.lane ?? null : null
       const identityLevel = input.who.via === 'oauth' ? 'oauth-chat' : 'shared-chat'
       const sessionId = randomUUID()
@@ -511,7 +565,7 @@ export async function beginLoopWork(db: Db, input: BeginInput, deps: LoopDeps = 
         },
       })
       const session = await tx.workLoopSession.findUnique({ where: { id: sessionId } }) as SessionRow
-      const claimant = `${lane}:${playerId}`
+      const claimant = `${lane}:${chatId}`
       const claimed = await deps.claimTicket(tx, lane, claimant, now, ticketId)
       if (!claimed) {
         // A full lane also answers null (queue-admit.ts), so say which it was: a ready ticket is not the reason then.
@@ -547,7 +601,8 @@ export async function beginLoopWork(db: Db, input: BeginInput, deps: LoopDeps = 
       await tx.workLoopReceipt.create({
         data: {
           id: receiptId, sessionId, claimId, ticketId: claimed.id, moveId, kind: 'begin', tool: 'work_begin',
-          summary: `claimed ${claimed.id} in ${lane}; opened Wake Up`, createdAt: now,
+          summary: `${worker ? `${worker.name} ` : ''}claimed ${claimed.id} in ${lane}; opened Wake Up`, createdAt: now,
+          ...(called ? { evidence: json(called) } : {}),
         },
       })
       const fresh = await tx.workTicket.findUnique({ where: { id: claimed.id } }) as
@@ -556,10 +611,10 @@ export async function beginLoopWork(db: Db, input: BeginInput, deps: LoopDeps = 
       const currentSlots = await laneSlotState(tx, lane, now, env)
       return {
         ok: true, ...view({ session: { ...session, ticketId: claimed.id, claimId, leaseUntil: until }, claim: claimRow,
-          ticket: fresh, contract, move, moves: [move] }),
+          ticket: fresh, contract, move, moves: [move], called }),
         sessionKey: sessionKeyOf(sessionId, secret), receipt: { id: receiptId }, slots: currentSlots,
       }
-    })
+    }), 'work_begin', now, input.who)
   } catch (e) {
     if (e instanceof Rollback) return e.failure
     if (isUniqueViolation(e)) return fail(409, 'already-claimed', 'another chat already holds a live claim on this ticket or session; resume with your sessionKey or try another ticket')
@@ -567,13 +622,13 @@ export async function beginLoopWork(db: Db, input: BeginInput, deps: LoopDeps = 
   }
 }
 
-export async function advanceLoopWork(db: Db, input: AdvanceInput): Promise<LoopResult<ReturnType<typeof view> & { receipt: { id: string }; steps: StageStep[] }>> {
+export async function advanceLoopWork(db: Db, input: AdvanceInput): Promise<LoopResult<AdvanceAnswer>> {
   const now = input.now ?? new Date()
   const env = input.env ?? process.env
   const summary = clip(input.summary, 4000)
   if (!summary) return fail(400, 'summary-required', 'work_advance needs summary: what this move found or did')
   try {
-    return await inTx(db, async (tx) => {
+    return await withContext<AdvanceAnswer>(db, await inTx<LoopResult<AdvanceAnswer>>(db, async (tx) => {
       const loaded = await openSession(tx, input.sessionKey)
       if (!loaded.ok) return loaded
       const session = loaded.session
@@ -632,7 +687,7 @@ export async function advanceLoopWork(db: Db, input: AdvanceInput): Promise<Loop
           ticket: ctx.ticket, contract, move: next, moves: allMoves, steps: plan.steps }),
         receipt: { id: receiptId }, steps: plan.steps,
       }
-    })
+    }), 'work_advance', now, input.who)
   } catch (e) {
     if (e instanceof Rollback) return e.failure
     if (isUniqueViolation(e)) return fail(409, 'conflict', 'this move collided with another write; read the claim state and retry')

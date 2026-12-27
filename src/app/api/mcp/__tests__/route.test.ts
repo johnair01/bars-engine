@@ -21,6 +21,8 @@ vi.mock('@/lib/db', () => ({
     // The settled-row gate reads the newest save of each posted row; these tests post new rows.
     boardSave: { findFirst: async () => null },
     councilMember: { findUnique: async () => null },
+    // The two goals these tickets name, as real rows: a goal that does not resolve is refused (alignment-gate.ts).
+    lensGoal: { findMany: async () => ['career-y1', 'career-q1'].map((stableKey, i) => ({ id: `g${i}`, stableKey, playerId: 'menu-player', title: stableKey, cadence: 'year', status: 'active', supersededById: null })) },
     workLoopSession: {
       findMany: async ({ where }: { where?: Record<string, any> }) => {
         if (loop.failCode) throw Object.assign(new Error('race'), { code: loop.failCode })
@@ -98,6 +100,12 @@ vi.mock('@/lib/board/session-write', async (orig) => ({
 
 import { boardTools } from '@/lib/mcp/tool-catalog'
 import { POST } from '../route'
+
+// Done means merged: these tickets name pull requests, so GitHub's answer is stood in for as merged.
+vi.mock('@/lib/board/pr-state', async original => ({
+  ...await original<typeof import('@/lib/board/pr-state')>(),
+  readPullsKeyless: async (nodes: string[]) => nodes.map(node => ({ node, readAt: '', state: 'closed', merged: true })),
+}))
 
 const KEY = 'test-council-key'
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')
@@ -219,6 +227,7 @@ describe('the board MCP server', () => {
 
   beforeEach(() => {
     process.env.COUNCIL_MENU_TOKEN = KEY
+    process.env.COUNCIL_MENU_PLAYER_ID = 'menu-player'
     delete process.env.WORK_TOKEN_FREEBUFF
     loop.sessions.length = 0; loop.claims.length = 0; loop.moves.length = 0; loop.receipts.length = 0
     loop.laneRows.length = 0; loop.failCode = ''

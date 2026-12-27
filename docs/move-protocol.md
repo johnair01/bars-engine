@@ -38,6 +38,21 @@ Rules:
   choice in it. There is no meeting and no standing agent.
 - The coordinator's chat runs the same loop on his asks.
 
+## Every move names its worker
+
+A move names three parties: the **worker** answers for it, the **lane** carried it, and the **summoner** called him
+(record `named-worker-compost-regent-001`).
+
+- Call a worker with `work_begin { ticketId, worker: "Tiller", summoner: "Wendell" }`. One name is one worker. A name used
+  before brings that worker back, and the answer's `earlier` hands him his own earlier work to build on. Whoever calls a
+  new worker names him. A worker's name is neither a chat's name nor a lane's.
+- Log his moves with `agent` set to his name. While he holds the ticket, `log_move` signs the record with `worker`,
+  `lane`, `summoner` and `claimId`, read from the live claim. A move logged under another name is not signed as his.
+- What a move hands over goes in `work_advance`'s `evidence.made: [{ title, href }]`. It shows on his page,
+  `/board/workers/<name>`.
+- The claim's lock stays random per chat, so one worker called in two chats holds two claims and shares neither.
+- A claim with no worker works as before. Old moves are not given a worker afterwards.
+
 ## The server enforces the order (NPG-15)
 
 Since NPG-15 the board decides the next move. The rules live in one module, `src/lib/board/move-rules.ts`
