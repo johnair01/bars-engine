@@ -1,5 +1,9 @@
 /** @page /board/surveyor @permissions owner
  * @ui-bible global-user-ui-bible-v0-1
+ * @ui-bible global-user-ui-bible-living-grammar-010-mobile-author-refine-001
+ * Visual source selection: record:surveyor-visual-source-selection-growup-001.
+ * The shared frame and tokens are the implementation source. Sheet 003 is a
+ * scoped candidate for author comparison, not an approved asset binding.
  * Oddboro's shared farm, projected from the same live headless ticket and BAR records.
  */
 import Link from 'next/link'
@@ -29,18 +33,30 @@ export default async function SurveyorPage({ searchParams }: { searchParams: Pro
   const map = await readSurveyor(lane, state, page)
   const pages = Math.max(1, Math.ceil(map.total / PAGE_SIZE))
   const groups = [...new Set(map.plots.map(p => p.lane))]
+  const count = (name: string) => map.counts
+    .filter(c => (!lane || c.lane === lane) && c.state === name)
+    .reduce((n, c) => n + c._count._all, 0)
   return <WorkersFrame>
     <nav className="flex flex-wrap gap-3"><Link href="/board/workers">Workers</Link><Link href="/board/surveyor">Surveyor</Link></nav>
     <header><h1 className="ub-title" style={{ fontSize: 26 }}>The Living Surveyor Map</h1>
       <p className="ub-quiet">Oddboro · shared headless farm · read only</p>
       <p className="ub-quiet">Read at {map.asOf.slice(0, 16).replace('T', ' ')} UTC. <Link href={href(lane, state, page)}>Refresh</Link></p></header>
-    <section className="ub-panel">
-      <h2 className="ub-title">Farm lanes</h2>
+    <section className="surveyor-overlook ub-panel" aria-label="Farm overlook">
+      <div className="surveyor-overlook__heading">
+        <div><p className="surveyor-kicker">The farm at a glance</p><h2 className="ub-title">Where work is alive</h2></div>
+        <p className="ub-quiet">A live read of tickets and their move receipts</p>
+      </div>
+      <div className="surveyor-overlook__counts" aria-label="Ticket counts">
+        <span><strong>{count('claimed')}</strong> tended</span>
+        <span><strong>{count('held')}</strong> held</span>
+        <span><strong>{count('ready')}</strong> ready</span>
+      </div>
+      <h3 className="surveyor-kicker">Choose a lane</h3>
       <div className="grid grid-cols-2 gap-2">
-        <Link href={href(undefined, state)} aria-current={!lane ? 'page' : undefined} className="ub-panel">All lanes</Link>
+        <Link href={href(undefined, state)} aria-current={!lane ? 'page' : undefined} className="surveyor-lane">All lanes</Link>
         {LANES.map(l => {
           const n = (s: string) => map.counts.find(c => c.lane === l && c.state === s)?._count._all ?? 0
-          return <Link key={l} href={href(l, state)} aria-current={lane === l ? 'page' : undefined} className="ub-panel">
+          return <Link key={l} href={href(l, state)} aria-current={lane === l ? 'page' : undefined} className="surveyor-lane">
             <strong>{l}</strong><p className="ub-quiet">{n('claimed')} claimed · {n('ready')} ready · {n('held')} held</p>
           </Link>
         })}
@@ -50,22 +66,30 @@ export default async function SurveyorPage({ searchParams }: { searchParams: Pro
       <Link key={s} href={href(lane, s)} aria-current={s === state ? 'page' : undefined}
         className={s === state ? 'font-bold underline' : 'underline'}>{s}</Link>)}</nav>
     <p className="ub-quiet">{map.total} tickets in this view · Page {page} of {pages}. Crop state and work state are separate.</p>
+    <aside className="surveyor-legend" aria-label="Map key"><strong>Reading the ground</strong>
+      <span>◆ needs attention</span><span>✿ ripe</span><span>♧ growing</span><span>□ unplanted</span>
+      <small>These signs summarize existing receipts. Open a plot to inspect its evidence.</small>
+    </aside>
     {map.plots.length === 0 && <p className="ub-panel">No plots on this page.</p>}
-    {groups.map(l => <section key={l} className="flex flex-col gap-3">
-      <h2 className="ub-title">{l}</h2>
+    {groups.map(l => <section key={l} className="surveyor-bed flex flex-col gap-3" aria-label={`${l} plots`}>
+      <h2 className="ub-title surveyor-bed__title">{l} · {map.plots.filter(p => p.lane === l).length} plots on this page</h2>
       {map.plots.filter(p => p.lane === l).map(p => {
         const crop = p.replay?.ending ?? 'unknown'
         const hot = p.state === 'held' || p.blockers.some(b => b.open === true)
         const soil = soilLabel(crop, p.gaps.length)
-        return <details key={p.id} className="ub-panel" style={{ overflowWrap: 'anywhere' }}>
-          <summary className="cursor-pointer">
-            <span aria-hidden="true">{hot ? '◆' : p.replay ? marks[p.replay.ending] : '?'}</span>{' '}
-            <strong>{p.title}</strong>
-            <div className="ub-quiet">{soil} · {p.state}{hot ? ' · blocked / held hotspot' : ''}
-              {p.claim ? ` · ${p.claim.worker?.name ?? 'unnamed worker'}${p.claim.live ? '' : ' (lease expired)'}` : ''}</div>
-            <div>{p.frames.find(f => f.frame === 'root') ? `Root: ${moveName(p.frames.find(f => f.frame === 'root')!.next)}` : 'Next move unknown'}</div>
+        return <details key={p.id}
+          className={`surveyor-plot surveyor-plot--${hot ? 'blocked' : crop.replace(/\s+/g, '-')}`}
+          data-crop={crop} data-work={p.state}>
+          <summary className="surveyor-plot__front">
+            <span className="surveyor-plot__sigil" aria-hidden="true">{hot ? '◆' : p.replay ? marks[p.replay.ending] : '?'}</span>
+            <span className="surveyor-plot__story">
+              <strong>{p.title}</strong>
+              <span className="surveyor-plot__status">{soil} · {p.state}{hot ? ' · attention needed' : ''}
+                {p.claim ? ` · ${p.claim.worker?.name ?? 'unnamed worker'}${p.claim.live ? '' : ' (lease expired)'}` : ''}</span>
+              <span className="surveyor-plot__next">{p.frames.find(f => f.frame === 'root') ? `Next: ${moveName(p.frames.find(f => f.frame === 'root')!.next)}` : 'Next move unknown'}</span>
+            </span>
           </summary>
-          <div className="mt-3 flex flex-col gap-3">
+          <div className="surveyor-plot__inside flex flex-col gap-3">
             <p className="ub-quiet">{p.id}</p>
             <p>Last move: {p.lastMove ? moveName(p.lastMove) : p.replay ? 'none' : 'unknown'} · Holder: {p.claim?.holder ?? p.claimedBy ?? 'none recorded'}</p>
             {p.incomplete.map(s => <p key={s}>{s}</p>)}
