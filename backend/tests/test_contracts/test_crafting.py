@@ -70,6 +70,9 @@ class CraftingContractTests(unittest.TestCase):
         self.assertEqual(result.status, "candidate")
         self.assertEqual(result.fruit_refs, ("fruit:accepted-1",))
         self.assertEqual(result.recipe_ref, recipe().ref)
+        self.assertEqual(result.inputs[0].acceptance_ref, "record:accept-1")
+        self.assertEqual(result.input_uses, ("reference",))
+        self.assertEqual(result.checks_to_run, ("receiver play",))
         self.assertEqual(candidate_receipt(attempt, result), result)
 
     def test_absent_fruit_cannot_be_ready_or_crafted(self):
@@ -104,6 +107,9 @@ class CraftingContractTests(unittest.TestCase):
         changed_input = first.model_copy(update={"offer": offer(fruit=(fruit().model_copy(update={"ref": "fruit:other"}),))})
         with self.assertRaises(ValueError):
             candidate_receipt(changed_input, candidate_receipt(first))
+        changed_evidence = first.model_copy(update={"offer": offer(fruit=(fruit().model_copy(update={"acceptance_ref": "record:other"}),))})
+        with self.assertRaises(ValueError):
+            candidate_receipt(changed_evidence, candidate_receipt(first))
 
     def test_unlisted_fruit_is_incompatible(self):
         extra = fruit().model_copy(update={"ref": "fruit:extra", "kind": "unlisted"})
