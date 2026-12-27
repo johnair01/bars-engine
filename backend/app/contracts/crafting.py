@@ -1,4 +1,4 @@
-"""V1 contract for a cultivated fruit offered to a Builder at a workbench.
+"""V1 contract for qualified material offered to a Builder at a workbench.
 
 This is a pure admission contract. Persistence, grants, and source qualification
 must be read from their existing authorities before constructing these values.
@@ -18,33 +18,43 @@ Reason = Literal[
     "permission_missing", "builder_not_authorized", "station_unavailable",
     "stale_offer", "duplicate_conflict",
 ]
+Origin = Literal["cultivated_fruit", "qualified_work"]
 
 
-class Fruit(BaseModel):
+class CraftMaterial(BaseModel):
     model_config = STRICT
     ref: str = Field(min_length=1)
     kind: str = Field(min_length=1)
     source_ref: str = Field(min_length=1)
-    planting_ref: str = Field(min_length=1)
-    harvest_ref: str = Field(min_length=1)
+    origin: Origin
+    planting_ref: str | None = None
+    harvest_ref: str | None = None
     owner_id: str = Field(min_length=1)
     acceptance_ref: str = Field(min_length=1)
     permission_ref: str = Field(min_length=1)
     scope: str = Field(min_length=1)
     quantity: int = Field(ge=1)
 
+    @model_validator(mode="after")
+    def cultivation_lineage(self) -> "CraftMaterial":
+        if self.origin == "cultivated_fruit" and (not self.planting_ref or not self.harvest_ref):
+            raise ValueError("cultivated fruit requires planting and harvest receipts")
+        return self
+
 
 class SourceSnapshot(BaseModel):
     """Read from canonical farm, harvest, acceptance and permission authorities.
 
-    A BAR or a PR alone has none of these receipts. Optional fields preserve an
-    exact refusal instead of allowing a caller to fabricate a Fruit.
+    A BAR or a PR alone has no acceptance or use grant. Cultivated fruit also
+    needs planting and harvest; qualified existing work can have a distinct
+    provenance path rather than fabricated retroactive Garden events.
     """
 
     model_config = STRICT
     ref: str = Field(min_length=1)
     kind: str = Field(min_length=1)
     source_ref: str = Field(min_length=1)
+    origin: Origin
     owner_id: str = Field(min_length=1)
     planting_ref: str | None = None
     harvest_ref: str | None = None
@@ -53,11 +63,11 @@ class SourceSnapshot(BaseModel):
     scope: str = Field(min_length=1)
     quantity: int = Field(ge=1)
 
-    def admission(self) -> tuple[Fruit | None, tuple[Reason, ...]]:
+    def admission(self) -> tuple[CraftMaterial | None, tuple[Reason, ...]]:
         blockers: list[Reason] = []
-        if not self.planting_ref:
+        if self.origin == "cultivated_fruit" and not self.planting_ref:
             blockers.append("not_planted")
-        if not self.harvest_ref:
+        if self.origin == "cultivated_fruit" and not self.harvest_ref:
             blockers.append("harvest_missing")
         if not self.acceptance_ref:
             blockers.append("fruit_not_accepted")
@@ -65,7 +75,7 @@ class SourceSnapshot(BaseModel):
             blockers.append("permission_missing")
         if blockers:
             return None, tuple(blockers)
-        return Fruit.model_validate(self.model_dump()), ()
+        return CraftMaterial.model_validate(self.model_dump()), ()
 
 
 class Ingredient(BaseModel):
@@ -101,7 +111,7 @@ class CraftOffer(BaseModel):
     builder_grant_ref: str | None = None
     station_available: bool
     recipe: Recipe
-    fruit: tuple[Fruit, ...] = ()
+    materials: tuple[CraftMaterial, ...] = ()
     blockers: tuple[Reason, ...]
 
     @model_validator(mode="after")
@@ -112,15 +122,15 @@ class CraftOffer(BaseModel):
         if not self.station_available:
             expected.add("station_unavailable")
         kinds: dict[str, int] = {}
-        for fruit in self.fruit:
-            kinds[fruit.kind] = kinds.get(fruit.kind, 0) + fruit.quantity
+        for material in self.materials:
+            kinds[material.kind] = kinds.get(material.kind, 0) + material.quantity
         for item in self.recipe.ingredients:
             if kinds.get(item.kind, 0) < item.quantity:
                 expected.add("missing_material")
         if set(kinds) - {item.kind for item in self.recipe.ingredients}:
             expected.add("incompatible_material")
-        if len({fruit.ref for fruit in self.fruit}) != len(self.fruit):
-            raise ValueError("fruit refs must be distinct")
+        if len({material.ref for material in self.materials}) != len(self.materials):
+            raise ValueError("material refs must be distinct")
         # A missing material or authority may have a more specific source
         # refusal attached by the canonical reader, but may not be omitted.
         if not expected.issubset(set(self.blockers)):
@@ -145,19 +155,19 @@ def offer_from_snapshot(
     state_digest to their versions before offering an action. This pure function
     performs no writes and grants no authority of its own.
     """
-    fruit: list[Fruit] = []
+    materials: list[CraftMaterial] = []
     blockers: set[Reason] = set()
     for source in sources:
         admitted, reasons = source.admission()
         if admitted is not None:
-            fruit.append(admitted)
+            materials.append(admitted)
         blockers.update(reasons)
     if not builder_grant_ref:
         blockers.add("builder_not_authorized")
     if not station_available:
         blockers.add("station_unavailable")
     kinds: dict[str, int] = {}
-    for item in fruit:
+    for item in materials:
         kinds[item.kind] = kinds.get(item.kind, 0) + item.quantity
     if any(kinds.get(item.kind, 0) < item.quantity for item in recipe.ingredients):
         blockers.add("missing_material")
@@ -166,7 +176,7 @@ def offer_from_snapshot(
     return CraftOffer(
         ticket_ref=ticket_ref, frame_ref=frame_ref, state_digest=state_digest,
         actor_id=actor_id, builder_grant_ref=builder_grant_ref,
-        station_available=station_available, recipe=recipe, fruit=tuple(fruit),
+        station_available=station_available, recipe=recipe, materials=tuple(materials),
         blockers=tuple(sorted(blockers)),
     )
 
@@ -203,14 +213,14 @@ class CraftReceipt(BaseModel):
     station_ref: str = Field(min_length=1)
     recipe_ref: str = Field(min_length=1)
     recipe_version: str = Field(min_length=1)
-    inputs: tuple[Fruit, ...] = Field(min_length=1)
+    inputs: tuple[CraftMaterial, ...] = Field(min_length=1)
     input_uses: tuple[Use, ...] = Field(min_length=1)
     candidate_ref: str = Field(min_length=1)
     checks_to_run: tuple[str, ...] = Field(min_length=1)
     status: Literal["candidate"] = "candidate"
 
     @property
-    def fruit_refs(self) -> tuple[str, ...]:
+    def material_refs(self) -> tuple[str, ...]:
         return tuple(f.ref for f in self.inputs)
 
 
@@ -227,8 +237,8 @@ def candidate_receipt(attempt: CraftAttempt, existing: CraftReceipt | None = Non
         station_ref=attempt.offer.recipe.station_ref,
         recipe_ref=attempt.offer.recipe.ref,
         recipe_version=attempt.offer.recipe.version,
-        inputs=attempt.offer.fruit,
-        input_uses=tuple(ingredients[f.kind].use for f in attempt.offer.fruit),
+        inputs=attempt.offer.materials,
+        input_uses=tuple(ingredients[f.kind].use for f in attempt.offer.materials),
         candidate_ref=attempt.candidate_ref,
         checks_to_run=attempt.offer.recipe.checks,
     )
