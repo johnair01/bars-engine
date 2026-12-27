@@ -12,6 +12,8 @@ import { laneGrant, laneOfTool } from '@/lib/work/chatgpt-lane'
 import { executionGrant } from '@/lib/work/execution-access'
 import { KAGGLE_TOOLS, kaggleGrant } from '@/lib/work/kaggle-mcp'
 import { INVEST_CHARGE_TOOL } from '@/lib/mcp/invest-charge'
+import { SERVER_VERSION } from '@/lib/mcp/council-route-core-a'
+import { createHash } from 'node:crypto'
 
 /** The board's own tools, before a caller's authority narrows them. */
 export const boardTools = (): ToolMeta[] => [...withMoveBarTools(TOOLS), INVEST_CHARGE_TOOL as unknown as ToolMeta]
@@ -46,3 +48,17 @@ export function toolsFor(who: Principal): ToolMeta[] {
     ...(extensionAllowed(who) && kaggleGrant(who) ? KAGGLE_TOOLS : []),
   ].map(lean)
 }
+
+let listHash: string | null = null
+/**
+ * The first twelve hex digits of the SHA-256 of every tool the server can publish. A client that keeps the tool list it
+ * read on connecting can see from the version below that the list changed, which listChanged cannot say: this server is
+ * stateless and sends no notifications. One deploy builds one list, so it is hashed once per process.
+ */
+export function toolListHash(): string {
+  listHash ??= createHash('sha256').update(JSON.stringify(allTools())).digest('hex').slice(0, 12)
+  return listHash
+}
+
+/** The version the server reports: the release, then the tool list's hash as semver build metadata (1.11.0+tools.ab12cd34ef56). */
+export const serverVersion = (): string => `${SERVER_VERSION}+tools.${toolListHash()}`

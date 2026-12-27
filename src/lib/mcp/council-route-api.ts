@@ -34,7 +34,7 @@ import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
 import { memberToolAllowed, oauthConfigured, READ_ONLY_TOOLS, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
 import { MAX_DOCS, MAX_IDS, MAX_LIVE_FILES, MAX_ROWS, ROW_DATA, STRAND, TOOLS } from '@/lib/mcp/council-tools'
-import { toolsFor } from '@/lib/mcp/tool-catalog'
+import { serverVersion, toolsFor } from '@/lib/mcp/tool-catalog'
 import { laneForWorkToken } from '@/lib/work/lanes'
 import { memberCanReadTicket, memberTicketRefusal, resolveCouncilAccess, type CouncilMemberScope } from '@/lib/council/access'
 import { hexagramPool, type PoolDb } from '@/lib/oracle-bridge/pool'
@@ -120,7 +120,6 @@ import {
   Principal,
   RpcId,
   SERVER_NAME,
-  SERVER_VERSION,
   SKILLS_EXT,
   ToolContent,
   ToolResult,
@@ -498,7 +497,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     return ok({
       board: 'council',
       server: SERVER_NAME,
-      version: SERVER_VERSION,
+      version: serverVersion(),
       endpoint: '/api/mcp',
       store: 'bars-engine',
       signedInVia: who.via,
@@ -623,7 +622,7 @@ async function postRpc(req: NextRequest) {
       return rpcResult(id, {
         supportedVersions: [...MODERN_VERSIONS, ...PROTOCOL_VERSIONS],
         capabilities: CAPABILITIES,
-        _meta: { 'io.modelcontextprotocol/serverInfo': { name: SERVER_NAME, title: 'Council Board', version: SERVER_VERSION } },
+        _meta: { 'io.modelcontextprotocol/serverInfo': { name: SERVER_NAME, title: 'Council Board', version: serverVersion() } },
         instructions: INSTRUCTIONS,
         ...CACHE,
       })
@@ -633,7 +632,7 @@ async function postRpc(req: NextRequest) {
       return rpcResult(id, {
         protocolVersion,
         capabilities: CAPABILITIES,
-        serverInfo: { name: SERVER_NAME, title: 'Council Board', version: SERVER_VERSION },
+        serverInfo: { name: SERVER_NAME, title: 'Council Board', version: serverVersion() },
         instructions: INSTRUCTIONS,
       })
     }

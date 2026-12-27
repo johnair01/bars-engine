@@ -55,6 +55,7 @@ import { afterBoardSave, checkChatAnswer } from '@/lib/board/chat-answer'
 import { actorOf, buildMoveLog, moveKey, MOVES, readLedger, recordArgs, resolveReceiptRefs, withParentFrame, type LedgerDb } from '@/lib/board/move-log'
 import { checkMove, frameOf, lateMoves, type LateMove, nextMove, parseMoveRecord, SIMULATED_OPEN_UP, withReceipt } from '@/lib/board/move-rules'
 import { receiptDocs, rollGate, rollOpenUp, rollView, storedReceiptIds, withServerRolls } from '@/lib/board/ea-roll'
+import { STALE_LIST_RECOVERY, unstaleMoveArgs, withStaleHint } from '@/lib/mcp/move-bar-tools'
 import { barMintedEdge, edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
 import { gateRow, type GateStore } from '@/lib/board/row-gate'
@@ -289,6 +290,22 @@ export const creatorTypeOf = async (playerId: string): Promise<string | null> =>
   (await db.player.findUnique({ where: { id: playerId }, select: { creatorType: true } }))?.creatorType ?? null
 
 export async function logMoveTool(input: Record<string, unknown>, who: Principal): Promise<ToolResult> {
+  // A chat that read the tool list before a move-rule change sends a field it does not know as text (move-bar-tools.ts).
+  // The server's version names its tool list, so a refusal can say which list is current.
+  const version = (await import('@/lib/mcp/tool-catalog')).serverVersion()
+  const stale = unstaleMoveArgs(input, version)
+  if (!stale.ok) return bad(stale.error)
+  const result = await logMoveRead(stale.args, who)
+  const first = result.content[0]
+  const textOut = first && first.type === 'text' ? first.text : ''
+  if (result.isError) return bad(withStaleHint(textOut, version, Object.keys(input)))
+  if (!stale.readAsJson.length) return result
+  let answer: Record<string, unknown>
+  try { answer = JSON.parse(textOut) as Record<string, unknown> } catch { return result }
+  return ok({ ...answer, staleToolList: { readAsJson: stale.readAsJson, serverVersion: version, recovery: STALE_LIST_RECOVERY } })
+}
+
+async function logMoveRead(input: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   // The EA d20 rolls live here, in the native move operation (agent-first-ea-d20-native-roll-author-ruling-001):
   // `roll: true` on an Open Up rolls (or replays) the two server rolls before the record is checked (src/lib/board/ea-roll.ts).
   let args = input

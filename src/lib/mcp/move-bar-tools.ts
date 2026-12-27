@@ -98,3 +98,61 @@ export function withMoveBarTools<T extends ToolMeta>(tools: T[]): ToolMeta[] {
     return tool
   })
 }
+
+/**
+ * A chat keeps the tool list it read when it connected. When a deploy adds a field to log_move (batch 9 added feedings,
+ * reached, plot, options and answeredBy), a chat that read the older list does not know the field's shape, and its client
+ * sends the value as text: `feedings: expected array, received string`. log_move reads such text as the JSON it is, and
+ * refuses text that is not, with a message that says the chat's list is stale and how to get the current one.
+ */
+export const STALE_LIST_RECOVERY = 'Reconnect the Council Board connector, or open a new chat, so the client reads the current tool list.'
+
+/** The JSON type log_move publishes for each move-record field. */
+const PUBLISHED_TYPE: Record<string, string | undefined> = Object.fromEntries(
+  Object.entries(RECORD_PROPS).map(([k, v]) => [k, (v as { type?: string }).type]))
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+
+export type StaleArgs =
+  | { ok: true; args: Record<string, unknown>; readAsJson: string[] }
+  | { ok: false; error: string }
+
+/** Read a move-record field that came as text where the server publishes an array or object. `version` is the server's. */
+export function unstaleMoveArgs(args: Record<string, unknown>, version: string): StaleArgs {
+  const out: Record<string, unknown> = { ...args }
+  const readAsJson: string[] = []
+  for (const [field, type] of Object.entries(PUBLISHED_TYPE)) {
+    const value = args[field]
+    if (typeof value !== 'string' || (type !== 'array' && type !== 'object')) continue
+    let parsed: unknown
+    try { parsed = JSON.parse(value) } catch { parsed = undefined }
+    if (type === 'array' ? Array.isArray(parsed) : isPlainObject(parsed)) {
+      out[field] = parsed
+      readAsJson.push(field)
+      continue
+    }
+    return { ok: false, error: `log_move: ${field} came as text, and the server takes ${type === 'array' ? 'an array' : 'an object'}. `
+      + `This chat's tool list is older than the server's (version ${version}), so the client did not know ${field}'s shape. `
+      + `${STALE_LIST_RECOVERY} Nothing was written.` }
+  }
+  return { ok: true, args: out, readAsJson }
+}
+
+/** Fields whose names also read as plain words in refusals, so naming them is no sign of a stale list. */
+const COMMON_WORDS = new Set(['frame', 'parentFrame'])
+
+/**
+ * A refusal that names a move-record field the call did not send gets one line on recovery: a chat that cannot send the
+ * field may hold an older tool list. The line is added once, only to refusals, and ahead of the rolls a refused Open Up
+ * reports, so that part still ends the text.
+ */
+export function withStaleHint(text: string, version: string, sent: Iterable<string> = []): string {
+  if (text.includes(STALE_LIST_RECOVERY)) return text
+  const given = new Set(sent)
+  const named = Object.keys(PUBLISHED_TYPE).filter(f => !COMMON_WORDS.has(f) && !given.has(f) && new RegExp(`\\b${f}\\b`).test(text))
+  if (!named.length) return text
+  const fields = named.length === 1 ? `${named[0]} field` : `${named.slice(0, -1).join(', ')} or ${named.at(-1)} field`
+  const hint = ` | If this chat's tool list has no ${fields}, it is older than the server's (version ${version}). ${STALE_LIST_RECOVERY}`
+  const rolls = text.indexOf(' | rolled: ')
+  return rolls < 0 ? text + hint : text.slice(0, rolls) + hint + text.slice(rolls)
+}
