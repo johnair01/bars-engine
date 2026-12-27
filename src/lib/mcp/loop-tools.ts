@@ -8,6 +8,7 @@ import { claimPosition, openLoops, velocity } from '@/lib/work/loop-position'
 import { equipFor, EXITS, putDown } from '@/lib/work/equip'
 import { gateDays } from '@/lib/work/gate-days'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
+import { goalOwners, reconcileTerminalAttribution } from '@/lib/board/context-reconcile-db'
 import { LANE_SLOT_RULE } from '@/lib/work/lanes'
 import type { Proposed } from '@/lib/board/closing-read'
 
@@ -36,7 +37,7 @@ export const NEXT_MOVE_TOOL = {
     + 'module and the ticket\'s move ledger. Moves nest in frames: root, a BAR as bar:<id>, and legacy (moves logged before the '
     + 'rules, composted). `next` is wakeUp, openUp, cleanUp, growUp, showUp, returned (the frame\'s Show Up is logged: open a '
     + 'child frame) or composted; `needs` names the fields and `call` names the tools to call, in order. `frames` lists every frame with its parent and status. '
-    + 'log_move and create_custom_bar refuse a record out of order. `late` names moves logged after the building began. `workFrame` is the latest past receipt and grants nothing. Read only. Shapes: schemas/moves/.',
+    + '`log_move` and `create_custom_bar` refuse a record out of order. `late` names moves logged after building began. `workFrame` is the latest receipt and grants nothing. Read only. Shapes: schemas/moves/.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -46,6 +47,25 @@ export const NEXT_MOVE_TOOL = {
     required: ['ticket'],
   },
   annotations: { readOnlyHint: true },
+}
+
+/**
+ * Terminal attribution reconciliation: the historical read of a done or failed ticket. It joins the tools list beside
+ * next_move through withMoveBarTools, and is dispatched by loop-tools.ts. It writes only a context receipt.
+ */
+export const RECONCILE_TERMINAL_TOOL = {
+  name: 'reconcile_terminal_attribution',
+  title: 'Reconcile a finished ticket',
+  description: 'Reconcile a done or failed ticket\'s campaign and goal attribution and write one repeat-safe receipt. It claims, '
+    + 'reopens and awards nothing.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      ticketId: { type: 'string', description: 'The done or failed ticket to reconcile.' },
+    },
+    required: ['ticketId'],
+  },
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 }
 
 /**
@@ -66,7 +86,7 @@ export const LOOP_TOOLS = [
   {
     name: 'work_begin',
     title: 'Begin a chat session and claim a ticket',
-    description: 'Start a per-chat work session, take one lane slot, claim one ready ticket, and open Wake Up. A lane token works only its own lane; a council token or signed-in operator session works lanes it already has rights in; the ChatGPT and Claude Team lanes keep their own allowlists. Freebuff is an attended pull lane: always open, no heartbeat needed. ' + LANE_SLOT_RULE + ' A chat holds one live claim. A lane at its ceiling or a reported usage limit refuses with no_slots_available and a note naming the limiter, who holds claims, when a slot frees and how to raise the ceiling. Returns the private sessionKey, claim id, fencing token, ticket contract, open move and lane slot state (live slots, limiter). Call it again with sessionKey before the bounded 30-minute lease expires to resume the claim and renew its heartbeat. A fresh begin on a ready ticket first clears its expired claim.',
+    description: 'Start a per-chat work session, take one lane slot, claim one ready ticket, and open Wake Up. A lane token works only its own lane; a council token or signed-in operator session works lanes it already has rights in; the ChatGPT and Claude Team lanes keep their own allowlists. Freebuff is an attended pull lane: always open, no heartbeat needed. ' + LANE_SLOT_RULE + ' A chat holds one live claim. A lane at its ceiling or a reported usage limit refuses with no_slots_available and a note naming the limiter, who holds claims, when a slot frees and how to raise the ceiling. Returns the private sessionKey, player id, claim id, fencing token, context, ticket contract, open move and lane slot state (live slots, limiter). Call it again with sessionKey before the 30-minute lease expires to resume the claim and renew its heartbeat. A fresh begin on a ready ticket first clears its expired claim.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -166,12 +186,19 @@ export const LOOP_READ_TOOLS = [
   },
 ] as const
 
-const LOOP_TOOL_NAMES = new Set<string>([...LOOP_TOOLS.map(t => t.name), ...LOOP_READ_TOOLS.map(t => t.name), NEXT_MOVE_TOOL.name])
+const LOOP_TOOL_NAMES = new Set<string>([...LOOP_TOOLS.map(t => t.name), ...LOOP_READ_TOOLS.map(t => t.name), NEXT_MOVE_TOOL.name, RECONCILE_TERMINAL_TOOL.name])
 
 export async function callLoopMcpTool(
   name: string, args: Record<string, unknown>, who: LoopWho, db: PrismaClient,
 ): Promise<Result | null> {
   if (!LOOP_TOOL_NAMES.has(name)) return null
+  if (name === 'reconcile_terminal_attribution') {
+    const ticketId = typeof args.ticketId === 'string' ? args.ticketId.trim().replace(/^ticket:/, '') : ''
+    if (!/^[A-Za-z0-9_-]{3,64}$/.test(ticketId))
+      return out({ board: 'council', ok: false, error: 'reconcile_terminal_attribution needs ticketId: the ticket id' }, true)
+    const r = await reconcileTerminalAttribution(db, { ticketId, now: new Date(), owners: goalOwners(), tool: name })
+    return out(r, !r.ok)
+  }
   if (name === 'loop_status') {
     const by = typeof args.by === 'string' && args.by.trim() ? args.by.trim() : undefined
     const loops = await openLoops(db, by)
