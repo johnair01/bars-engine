@@ -15,6 +15,7 @@ export const dynamic = 'force-dynamic'
 type Query = { lane?: string; state?: string; page?: string }
 const moveName = (m: string) => MOVE_LABEL[m as Move] ?? m
 const marks = { picked: '◉', ripe: '✿', growing: '♧', weeded: '≋', 'never planted': '□' } as const
+const soilLabel = (crop: string, gaps: number) => crop === 'never planted' ? (gaps ? 'untilled' : 'tilling unverified') : crop
 const href = (lane: string | undefined, state: SurveyState, page = 1) =>
   '/board/surveyor?' + new URLSearchParams({ ...(lane ? { lane } : {}), state, page: String(page) })
 
@@ -55,7 +56,7 @@ export default async function SurveyorPage({ searchParams }: { searchParams: Pro
       {map.plots.filter(p => p.lane === l).map(p => {
         const crop = p.replay?.ending ?? 'unknown'
         const hot = p.state === 'held' || p.blockers.some(b => b.open === true)
-        const soil = crop === 'never planted' ? (p.gaps.length ? 'untilled' : 'tilling unverified') : crop
+        const soil = soilLabel(crop, p.gaps.length)
         return <details key={p.id} className="ub-panel" style={{ overflowWrap: 'anywhere' }}>
           <summary className="cursor-pointer">
             <span aria-hidden="true">{hot ? '◆' : p.replay ? marks[p.replay.ending] : '?'}</span>{' '}
