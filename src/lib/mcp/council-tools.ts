@@ -1439,4 +1439,16 @@ export const TOOLS = [
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
+  {
+    name: 'classify_world_instance_admin', title: 'Classify an existing Instance as a world (admin)',
+    description: 'Authenticated game admin only. Change only domainType to world with an exact updatedAt version from read_instance_admin; stale or missing Instance fails closed. Idempotent when already world.',
+    inputSchema: {
+      type: 'object', additionalProperties: false, required: ['id', 'expectedUpdatedAt'],
+      properties: {
+        id: { type: 'string', minLength: 1, maxLength: 128 },
+        expectedUpdatedAt: { type: 'string', minLength: 1, maxLength: 64 },
+      },
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
 ]

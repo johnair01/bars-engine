@@ -446,7 +446,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     return 'error' in r ? bad(r.error as string) : ok(r)
   }
   if (name === 'get_cultivation_fixture') return ok(getFixture())
-  if (name === 'list_instances_admin' || name === 'read_instance_admin' || name === 'read_campaign_admin' || name === 'create_draft_campaign_admin')
+  if (name === 'list_instances_admin' || name === 'read_instance_admin' || name === 'read_campaign_admin' || name === 'create_draft_campaign_admin' || name === 'classify_world_instance_admin')
     return instanceCampaignAdminRead(name, args, who)
   // The character manufacturing's three: the parts a character is built from, one part's own sheet, and one composition.
   if (name === 'list_sprite_parts' || name === 'read_sprite_part' || name === 'compose_sprite')

@@ -42,3 +42,9 @@ class CampaignDraftInput(BaseModel):
     slug: str = Field(pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$", max_length=128)
     description: str = Field(default="", max_length=4000)
     parentCampaignId: NonEmptyId | None = None
+
+
+class ClassifyWorldInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    id: NonEmptyId
+    expectedUpdatedAt: str = Field(min_length=1, max_length=64)

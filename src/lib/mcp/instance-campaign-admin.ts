@@ -13,6 +13,7 @@ const draftInput = z.strictObject({
   description: z.string().max(4000).optional(),
   parentCampaignId: identifier.nullable().optional(),
 })
+const worldInput = z.strictObject({ id: identifier, expectedUpdatedAt: z.string().min(1).max(64) })
 
 const reply = (value: unknown, isError = false): ToolResult => ({
   content: [{ type: 'text', text: JSON.stringify(value) }], isError,
@@ -86,6 +87,30 @@ export async function instanceCampaignAdminRead(
       const result = await createCampaignForActor(input, who.playerId)
       return 'error' in result ? reply({ error: result.error }, true)
         : reply({ campaignId: result.campaignId, slug: result.slug, replayed: false })
+    }
+    if (name === 'classify_world_instance_admin') {
+      const parsed = worldInput.safeParse(args)
+      if (!parsed.success) return reply({ error: 'Invalid world classification input' }, true)
+      const expected = new Date(parsed.data.expectedUpdatedAt)
+      if (!Number.isFinite(expected.getTime()) || expected.toISOString() !== parsed.data.expectedUpdatedAt)
+        return reply({ error: 'expectedUpdatedAt must be an exact UTC ISO timestamp' }, true)
+      const current = await db.instance.findUnique({
+        where: { id: parsed.data.id },
+        select: { id: true, slug: true, domainType: true, updatedAt: true },
+      })
+      if (!current) return reply({ error: 'Instance not found' }, true)
+      if (current.domainType === 'world')
+        return reply({ instance: current, replayed: true })
+      if (current.updatedAt.getTime() !== expected.getTime())
+        return reply({ error: 'Stale Instance version; read it again' }, true)
+      const result = await db.instance.updateMany({
+        where: { id: current.id, updatedAt: expected }, data: { domainType: 'world' },
+      })
+      if (result.count !== 1) return reply({ error: 'Concurrent Instance change; read it again' }, true)
+      const instance = await db.instance.findUnique({
+        where: { id: current.id }, select: { id: true, slug: true, domainType: true, updatedAt: true },
+      })
+      return reply({ instance, replayed: false })
     }
     return reply({ error: 'Unknown administration tool' }, true)
   } catch {
