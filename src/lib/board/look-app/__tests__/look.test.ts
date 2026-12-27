@@ -34,6 +34,8 @@ vi.mock('@/lib/board/session-write', () => ({ sessionWrite: vi.fn() }))
 vi.mock('@/lib/board/picture-store', () => ({
   listPictures: vi.fn(), liftInlinePictures: vi.fn(), readPictureBytes: vi.fn(), shaFromUrl: vi.fn(), storePicture: vi.fn(),
 }))
+const recorded = vi.hoisted(() => vi.fn(async () => undefined))
+vi.mock('@/lib/board/closing-read-db', () => ({ recordClosingRead: recorded, askClosingRead: vi.fn(), askMoveCharge: vi.fn() }))
 const live = vi.hoisted(() => ({ removeLiveFile: vi.fn(async (p: string) => ({ removed: p })) }))
 vi.mock('@/lib/live/store', () => ({
   isText: vi.fn(), listLiveFiles: vi.fn(), livePathError: () => null, liveUrl: vi.fn(), putLiveFile: vi.fn(),
@@ -179,6 +181,18 @@ describe('the look card (MCP Apps)', () => {
     expect(ticket).toHaveBeenCalledOnce()
     expect(wake).toHaveBeenCalledWith('answer to cd-dojo-doors-look-1')
     expect(r.structuredContent.line).toBe('Wendell pressed "Yes, ship it" on cd-dojo-doors-look-1, answering: Yes, the doors work.')
+  })
+
+  it('a press on a charge card writes his charge record and opens no work ticket', async () => {
+    recorded.mockClear()
+    const id = 'move-charge-t1-growup-1'
+    docs.set(`rows/${id}`, { kind: 'questions', cardKind: 'charge', q: 'How did it land?', closingRead: { ticket: 't1', reads: {} } })
+    const r = await tool('answer_look', { id, press: await sealOf(id), play: { move: 'charge', charges: [{ feeling: 'Frustration', strength: 4 }] } })
+    expect(r.isError).toBe(false)
+    expect(saves.rows).toHaveLength(1)
+    expect(recorded).toHaveBeenCalledWith(expect.anything(), id, expect.objectContaining({ cardMove: 'charge', charges: [{ feeling: 'Frustration', strength: 4 }] }))
+    expect(ticket).not.toHaveBeenCalled()
+    expect(wake).not.toHaveBeenCalled()
   })
 
   it('a chat ruling under his sign-in saves his quoted words and who carried them', async () => {

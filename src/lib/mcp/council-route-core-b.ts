@@ -383,8 +383,12 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
     catch (e) { edgeErrors.push(`${barEdge.from} ${barEdge.kind} ${barEdge.to}: edge not written (${e instanceof Error ? e.message : String(e)})`) }
   }
   const head = await db.boardDocHead.findFirst({ where: { board: 'council', collection: 'records', docId: built.docId }, select: { docId: true } })
-  const closingRead = answer.move === 'showUp'
-    ? await (await import('@/lib/board/closing-read-db')).askClosingRead(db, answer.ticket, String(args.result ?? ''), source) : null
+  // Every move asks him what he felt, on its own card. Show Up ends the loop, so it asks through the loop's closing read.
+  const { askClosingRead, askMoveCharge } = await import('@/lib/board/closing-read-db')
+  const about = { docId: answer.docId, move: answer.move }
+  const closingRead = result.refused.length ? null : answer.move === 'showUp'
+    ? await askClosingRead(db, answer.ticket, String(args.result ?? ''), source, undefined, about)
+    : await askMoveCharge(db, answer.ticket, about, String(args.result ?? ''), source)
   return ok({ ...answer, dry: false, ...result, readBack: !!head, postedAs: source, ...(closingRead ? { closingRead } : {}), ...(barEdge ? { barEdge } : {}), ...(edgeErrors.length ? { edgeErrors } : {}) })
 }
 
