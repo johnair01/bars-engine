@@ -110,6 +110,7 @@ export function InstanceEditModal({
                 <option value="hackathon">hackathon</option>
                 <option value="business">business</option>
                 <option value="house">house</option>
+                <option value="world">world</option>
               </select>
             </div>
 
