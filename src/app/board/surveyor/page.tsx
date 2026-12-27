@@ -38,7 +38,7 @@ export default async function SurveyorPage({ searchParams }: { searchParams: Pro
     .reduce((n, c) => n + c._count._all, 0)
   return <WorkersFrame>
     <nav className="flex flex-wrap gap-3"><Link href="/board/workers">Workers</Link><Link href="/board/surveyor">Surveyor</Link></nav>
-    <header><h1 className="ub-title" style={{ fontSize: 26 }}>The Living Surveyor Map</h1>
+    <header className="surveyor-header"><h1 className="ub-title" style={{ fontSize: 26 }}>The Living Surveyor Map</h1>
       <p className="ub-quiet">Oddboro · shared headless farm · read only</p>
       <p className="ub-quiet">Read at {map.asOf.slice(0, 16).replace('T', ' ')} UTC. <Link href={href(lane, state, page)}>Refresh</Link></p></header>
     <section className="surveyor-overlook ub-panel" aria-label="Farm overlook">
@@ -65,7 +65,7 @@ export default async function SurveyorPage({ searchParams }: { searchParams: Pro
     <nav aria-label="Ticket state" className="flex flex-wrap gap-3">{STATES.map(s =>
       <Link key={s} href={href(lane, s)} aria-current={s === state ? 'page' : undefined}
         className={s === state ? 'font-bold underline' : 'underline'}>{s}</Link>)}</nav>
-    <p className="ub-quiet">{map.total} tickets in this view · Page {page} of {pages}. Crop state and work state are separate.</p>
+    <p className="ub-quiet surveyor-note">{map.total} tickets in this view · Page {page} of {pages}. Crop state and work state are separate.</p>
     <aside className="surveyor-legend" aria-label="Map key"><strong>Reading the ground</strong>
       <span>◆ needs attention</span><span>✿ ripe</span><span>♧ growing</span><span>□ unplanted</span>
       <small>These signs summarize existing receipts. Open a plot to inspect its evidence.</small>
