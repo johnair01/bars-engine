@@ -69,6 +69,16 @@ class CraftingContractTests(unittest.TestCase):
         second = first.model_copy(update={"candidate_ref": "candidate:two"})
         with self.assertRaises(ValueError):
             candidate_receipt(second, candidate_receipt(first))
+        changed_input = first.model_copy(update={"offer": offer(fruit=(fruit().model_copy(update={"ref": "fruit:other"}),))})
+        with self.assertRaises(ValueError):
+            candidate_receipt(changed_input, candidate_receipt(first))
+
+    def test_unlisted_fruit_is_incompatible(self):
+        extra = fruit().model_copy(update={"ref": "fruit:extra", "kind": "unlisted"})
+        with self.assertRaises(ValidationError):
+            offer(fruit=(fruit(), extra))
+        blocked = offer(fruit=(fruit(), extra), blockers=("incompatible_material",))
+        self.assertFalse(blocked.ready)
 
     def test_unsupported_input_and_unverified_fruit_refused(self):
         with self.assertRaises(ValidationError):
