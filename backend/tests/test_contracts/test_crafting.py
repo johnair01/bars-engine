@@ -2,7 +2,10 @@ import unittest
 
 from pydantic import ValidationError
 
-from app.contracts.crafting import CraftAttempt, CraftOffer, Fruit, Ingredient, Recipe, candidate_receipt
+from app.contracts.crafting import (
+    CraftAttempt, CraftOffer, Fruit, Ingredient, Recipe, SourceSnapshot,
+    candidate_receipt, offer_from_snapshot,
+)
 
 
 def recipe():
@@ -17,7 +20,8 @@ def recipe():
 def fruit():
     return Fruit(
         ref="fruit:accepted-1", kind="surveyor-map", source_ref="record:map-1",
-        owner_id="owner-1", acceptance_ref="record:accept-1",
+        owner_id="owner-1", planting_ref="garden:plant-1", harvest_ref="garden:harvest-1",
+        acceptance_ref="record:accept-1",
         permission_ref="grant:use-1", scope="Surveyor on phone", quantity=1,
     )
 
@@ -31,6 +35,34 @@ def offer(**overrides):
 
 
 class CraftingContractTests(unittest.TestCase):
+    def test_live_surveyor_candidate_is_blocked_without_harvest_or_acceptance(self):
+        source = SourceSnapshot(
+            ref="candidate:pr-1646", kind="surveyor-map", source_ref="github:pr-1646",
+            owner_id="test-admin", scope="Surveyor on phone", quantity=1,
+        )
+        projected = offer_from_snapshot(
+            ticket_ref="ticket:surveyor", frame_ref="bar:workbench", state_digest="source-sha-1",
+            actor_id="builder-1", builder_grant_ref=None, station_available=False,
+            recipe=recipe(), sources=(source,),
+        )
+        self.assertEqual(projected.fruit, ())
+        self.assertTrue({"not_planted", "harvest_missing", "fruit_not_accepted",
+                         "permission_missing", "missing_material", "builder_not_authorized",
+                         "station_unavailable"}.issubset(projected.blockers))
+        with self.assertRaises(ValidationError):
+            CraftAttempt(idempotency_key="no", offer=projected, submitted_digest="source-sha-1",
+                         actor_id="builder-1", candidate_ref="candidate:pretend")
+
+    def test_source_with_receipts_projects_ready_offer(self):
+        source = SourceSnapshot.model_validate(fruit().model_dump())
+        projected = offer_from_snapshot(
+            ticket_ref="ticket:surveyor", frame_ref="bar:workbench", state_digest="source-sha-1",
+            actor_id="builder-1", builder_grant_ref="grant:builder-1", station_available=True,
+            recipe=recipe(), sources=(source,),
+        )
+        self.assertTrue(projected.ready)
+        self.assertEqual(projected.fruit[0].harvest_ref, "garden:harvest-1")
+
     def test_ready_offer_yields_candidate_only(self):
         attempt = CraftAttempt(idempotency_key="once", offer=offer(), submitted_digest="digest-1",
                                actor_id="builder-1", candidate_ref="candidate:surveyor")
