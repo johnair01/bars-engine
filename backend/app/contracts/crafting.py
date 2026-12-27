@@ -195,35 +195,47 @@ class CraftReceipt(BaseModel):
 
     model_config = STRICT
     attempt_key: str = Field(min_length=1)
+    ticket_ref: str = Field(min_length=1)
+    frame_ref: str = Field(min_length=1)
+    state_digest: str = Field(min_length=1)
     actor_id: str = Field(min_length=1)
+    builder_grant_ref: str = Field(min_length=1)
     station_ref: str = Field(min_length=1)
     recipe_ref: str = Field(min_length=1)
     recipe_version: str = Field(min_length=1)
-    fruit_refs: tuple[str, ...] = Field(min_length=1)
+    inputs: tuple[Fruit, ...] = Field(min_length=1)
+    input_uses: tuple[Use, ...] = Field(min_length=1)
     candidate_ref: str = Field(min_length=1)
-    checks: tuple[str, ...] = ()
+    checks_to_run: tuple[str, ...] = Field(min_length=1)
     status: Literal["candidate"] = "candidate"
+
+    @property
+    def fruit_refs(self) -> tuple[str, ...]:
+        return tuple(f.ref for f in self.inputs)
 
 
 def candidate_receipt(attempt: CraftAttempt, existing: CraftReceipt | None = None) -> CraftReceipt:
     """Pure idempotency check; caller must transact against its existing store."""
-    if existing is not None:
-        if existing.attempt_key != attempt.idempotency_key:
-            raise ValueError("existing receipt belongs to another attempt")
-        if (existing.actor_id, existing.candidate_ref, existing.recipe_ref,
-            existing.recipe_version, existing.station_ref, existing.fruit_refs) != (
-            attempt.actor_id, attempt.candidate_ref, attempt.offer.recipe.ref,
-            attempt.offer.recipe.version, attempt.offer.recipe.station_ref,
-            tuple(f.ref for f in attempt.offer.fruit)
-        ):
-            raise ValueError("duplicate key with different output")
-        return existing
-    return CraftReceipt(
+    ingredients = {item.kind: item for item in attempt.offer.recipe.ingredients}
+    candidate = CraftReceipt(
         attempt_key=attempt.idempotency_key,
+        ticket_ref=attempt.offer.ticket_ref,
+        frame_ref=attempt.offer.frame_ref,
+        state_digest=attempt.offer.state_digest,
         actor_id=attempt.actor_id,
+        builder_grant_ref=attempt.offer.builder_grant_ref or "",
         station_ref=attempt.offer.recipe.station_ref,
         recipe_ref=attempt.offer.recipe.ref,
         recipe_version=attempt.offer.recipe.version,
-        fruit_refs=tuple(f.ref for f in attempt.offer.fruit),
+        inputs=attempt.offer.fruit,
+        input_uses=tuple(ingredients[f.kind].use for f in attempt.offer.fruit),
         candidate_ref=attempt.candidate_ref,
+        checks_to_run=attempt.offer.recipe.checks,
     )
+    if existing is not None:
+        if existing.attempt_key != attempt.idempotency_key:
+            raise ValueError("existing receipt belongs to another attempt")
+        if existing != candidate:
+            raise ValueError("duplicate key with different evidence or output")
+        return existing
+    return candidate
