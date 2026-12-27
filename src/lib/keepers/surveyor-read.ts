@@ -45,7 +45,7 @@ export async function readSurveyor(lane: string | undefined, state: SurveyState,
     const [records, claim, serves] = await Promise.all([
       readRecords(t.id).catch(() => ({ records: {}, incomplete: ['Move ledger unavailable.'] })),
       db.workLoopClaim.findFirst({ where: { ticketId: t.id, status: 'active' },
-        orderBy: { claimedAt: 'desc' }, select: { id: true, lane: true, leaseUntil: true } }),
+        orderBy: { claimedAt: 'desc' }, select: { id: true, lane: true, claimant: true, leaseUntil: true } }),
       neighbours(node, { direction: 'out', kind: 'serves', limit: 100 }).catch(() => null),
     ])
     const [begin, position] = claim ? await Promise.all([
@@ -63,10 +63,10 @@ export async function readSurveyor(lane: string | undefined, state: SurveyState,
       where: { id: { in: incoming.filter(e => e.node.startsWith('ticket:')).map(e => e.node.slice(7)) } },
       select: { id: true, lane: true },
     })
-    return { id: t.id, title: t.title, lane: t.lane, state: t.state, holdReason,
+    return { id: t.id, title: t.title, lane: t.lane, state: t.state, holdReason, claimedBy: t.claimedBy,
       gaps: contractGaps(contract), laneEligible: laneTakes(t.lane, contract),
       ...surveyPlot({ id: t.id, title: t.title, state: t.state, doneAt: t.doneAt?.toISOString() ?? null }, records, asOf),
-      claim: claim ? { lane: claim.lane, live: claim.leaseUntil > now, worker: calledBy(begin?.evidence)?.worker ?? null,
+      claim: claim ? { lane: claim.lane, holder: claim.claimant, live: claim.leaseUntil > now, worker: calledBy(begin?.evidence)?.worker ?? null,
         stage: position?.stage ?? null } : null,
       blockers: incoming.map(e => ({ ...e, lane: blockerTickets.find(b => `ticket:${b.id}` === e.node)?.lane ?? null })),
       unblocks: outgoing, serves,
