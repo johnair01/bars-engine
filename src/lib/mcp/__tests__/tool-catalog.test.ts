@@ -6,10 +6,10 @@ const dbm = vi.hoisted(() => ({ player: { findUnique: vi.fn() }, councilMember: 
 vi.mock('@/lib/db', () => ({ db: dbm }))
 
 import { POST } from '@/app/api/mcp/route'
-import { MOVE_RECORD_FIELDS } from '@/lib/board/move-log'
 import { callsFor } from '@/lib/mcp/loop-tools'
 import { allTools, boardTools } from '@/lib/mcp/tool-catalog'
 import { toolCategory } from '@/lib/mcp/work-gate'
+import { MOVE_RECORD_FIELDS } from '@/lib/board/move-log'
 import { laneOfTool } from '@/lib/work/chatgpt-lane'
 import { signJwt } from '@/lib/wa/jwt'
 
