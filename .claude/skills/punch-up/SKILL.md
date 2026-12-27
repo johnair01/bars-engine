@@ -37,3 +37,6 @@ marks a day when somebody had nothing new to say.
 Every line has to point at something that can be done or seen in this game. The Seed Carrier once said "That bed is called
 Late Riser. I named it." Nobody can name a bed here, and Wendell called it nonsense (2026-12-27). No machine check
 catches this, so ask it of each line: what is the thing they mean, and where would a player find it?
+
+Run the voice gate on the page before you publish it: `python3 scripts/copy-scan.py <built folder>/*.js`. Publishing refuses any
+line it flags, and a villager's speech counts. A story's `quest.json` is not read by it, so scan that file by hand too.

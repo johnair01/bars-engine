@@ -49,7 +49,7 @@
      "neighbour": "Gourds, please. One for each bend. This is a request and not an inspection.",
      "player": "I'm short of gourds. I've a form for asking. You may say no. There's a box for it.",
      "again": "Second request for gourds. The first is still on the slate. It's getting company.",
-     "refused": "No is an answer. I've written it down. The sheet is closed.",
+     "refused": "That's a no. I've written it on the sheet. That closes the sheet.",
      "helped": "Received, with thanks. That's the one line on this slate I enjoyed writing.",
      "alone": "I marked the bends with bean poles. It took twice the beans. I counted."
     },
@@ -67,9 +67,9 @@
       "more": "Nobody leaves. I've counted the gate twice."
      },
      "whole": {
-      "line": "Nineteen, all in. How was it out there? That part isn't for the slate.",
+      "line": "Nineteen, all in. How was it out there? I'll keep that part off the slate.",
       "sign": "\\?",
-      "more": "Three out, three back. What did you see out there?"
+      "more": "Three went out today. Three came back. What did you see out there?"
      }
     },
     "work": {
@@ -127,34 +127,34 @@
      "goal": "A pot of his own on the court table",
      "needs": "mint",
      "grower": "tea",
-     "tells": "I grow gourds, I eat gourds, and I'm sick of gourds. One pot with mint in it, on the court table. That's all I want!"
+     "tells": "I grow gourds. I eat gourds. I'm sick of gourds! I want one pot with mint in it, on the court table."
     },
     "asks": {
      "manner": "As a joke, with the real ask in the middle of it",
      "times": 2,
-     "neighbour": "Any mint going spare? I'm cooking. Don't look like that, I've cooked before. Once.",
-     "player": "I'm after a bit of mint. I'm making a pot for the court table, and so far it tastes of road. Can you help?",
-     "again": "Me again, about the mint. I've tried it without. It's not better without.",
+     "neighbour": "Any mint going spare? I'm cooking. Stop looking at me like that, I've cooked before. Once.",
+     "player": "I'm after a bit of mint. I'm making a pot for the court table. So far it tastes of road. Can you help?",
+     "again": "Me again, about the mint. I tried the pot without it. Even I stopped eating.",
      "refused": "That's all right! I've asked worse people for less. Mind how you go.",
      "helped": "You've saved supper. I'll tell everyone I had a plan.",
-     "alone": "Nobody had mint, so it's gourd stewed in a gourd. I'm proud of it. Don't eat it."
+     "alone": "Nobody had mint, so it's gourd stewed in a gourd. I'm proud of it. Eat something else."
     },
     "answers": {
-     "yes": "Take a gourd, I've a cartload. They don't walk far and they're no good at jokes.",
-     "no": "Can't, sorry! I've given away the last one and I'm drinking out of my hat."
+     "yes": "Take a gourd, I've a cartload. They walk badly. Their jokes are worse.",
+     "no": "Sorry! I gave away my last gourd this morning. I'm drinking out of my hat."
     },
     "leans": {
      "polarity": "venture-and-watch",
      "pole": "venture",
      "over": {
-      "line": "Can't stop, I'm off. Don't wait up and don't ask where. It's only over the hill.",
-      "sign": "\\b(can't stop|i'm off|don't ask)\\b",
+      "line": "I'm off! Eat without me. If anyone asks, I'm just over the hill.",
+      "sign": "\\bi'm off\\b",
       "more": "I'm off again. If somebody wants me, they'll have to walk faster."
      },
      "whole": {
-      "line": "I'm going as far as the ford. I'll be back by the bell. If I'm not, shout.",
+      "line": "I'm going as far as the ford. I'll be back by the bell. If I'm late, shout.",
       "sign": "\\bback by\\b",
-      "more": "Walk with me if you like. We'd be back by supper, and I'd enjoy the company."
+      "more": "Walk with me if you like. We'd be back by supper. I'd enjoy the company."
      }
     },
     "work": {
@@ -166,12 +166,12 @@
      "poor": {
       "line": "Slugs. I'd tell you the story, but they've eaten the ending.",
       "does": "works-alone",
-      "more": "I forgot to water them. I was telling the gourds about the ford, and they're very good listeners."
+      "more": "I forgot to water them. I was telling the gourds about the ford. They're very good listeners."
      }
     },
     "ends": {
      "helped": "That's my pot on the court table! Have some. The mint's doing most of the work.",
-     "alone": "That's my pot on the table. It's gourd. It's all gourd. I've eaten worse, but I can't remember when."
+     "alone": "That's my pot on the table. It's gourd. It's all gourd. I've eaten worse, once, in a ditch."
     }
    }
   },
@@ -210,13 +210,13 @@
      "tells": "I'm making supper for everyone, darling. I've mint to my knees and not a single bean to put under it."
     },
     "asks": {
-     "manner": "Out loud, with gossip in it, and as if you had already said yes",
+     "manner": "Out loud, with gossip in it, as if you had already said yes",
      "times": 3,
-     "neighbour": "Gate Keeper, darling, you've rows and rows of beans and nobody to feed. I've a table full of people and an empty pot.",
-     "player": "I need beans for the supper, sweetheart. I won't tell you who forgot to ask for them. It was me.",
+     "neighbour": "Gate Keeper, darling, you've rows of beans with nobody to feed. I've a table full of people with an empty pot.",
+     "player": "I need beans for the supper, sweetheart. Somebody forgot to ask for them. It was me.",
      "again": "Beans, darling. I'm asking again because you were thinking about it. I saw your face.",
-     "refused": "Then come and eat anyway, darling. I never fed anybody because they carried something.",
-     "helped": "Look at those beans! Sit down, sweetheart. You're having the first bowl and the Road Walker can wait.",
+     "refused": "Then come and eat anyway, darling. Supper's for everybody, beans or no beans.",
+     "helped": "Look at those beans! Sit down, sweetheart. You're having the first bowl. The Road Walker can wait.",
      "alone": "Mint soup, darling. Only mint. The Joiner had two bowls and said nothing, which is how I know."
     },
     "answers": {
@@ -227,9 +227,9 @@
      "polarity": "keep-and-build",
      "pole": "keep",
      "over": {
-      "line": "We've always done it this way, darling. The same six people, and everybody knows their chair.",
+      "line": "We've always done it this way, darling. The same six people sit in the same six chairs.",
       "sign": "\\b(always|the same)\\b",
-      "more": "The same chairs and the same six bowls, sweetheart. I don't see why anybody would move one."
+      "more": "I've put out the same six bowls, sweetheart. Somebody moved one last week. I moved it back."
      },
      "whole": {
       "line": "There's a chair by the wall nobody's claimed, darling. Who do you know that needs one?",
@@ -239,19 +239,19 @@
     },
     "work": {
      "good": {
-      "line": "Smell that, darling! The mint's up past my knees. Everyone's going home with some and I won't hear a word.",
+      "line": "Smell that, darling! The mint's up past my knees. Everyone's going home with some, whether they like it or not.",
       "does": "gives-more",
       "more": "I've picked so much mint, darling, the whole court smells of it. Everybody keeps telling me so, as if I hadn't noticed.",
       "gives": true
      },
      "poor": {
-      "line": "Don't look at the mint, sweetheart. I was talking to the Seed Carrier and forgot to water it. We had a lovely time.",
+      "line": "Look away from the mint, sweetheart. I was talking to the Seed Carrier and forgot to water it. We had a lovely time.",
       "does": "asks-sooner",
       "more": "The mint's thirsty and so are my guests, darling. I watered the guests."
      }
     },
     "ends": {
-     "helped": "Supper's on the table, darling. Beans and mint, and everyone came. Even the Gate Keeper sat down.",
+     "helped": "Supper's on the table, darling. It's beans with mint. Everyone came. Even the Gate Keeper sat down.",
      "alone": "There's soup on the table, darling. It's mint and hot water. Everyone was very kind about it."
     }
    }
@@ -293,13 +293,13 @@
      "goal": "A roof over the bench before the rains",
      "needs": "rushes",
      "grower": "lamp",
-     "tells": "Bench needs a roof before the rains. I grow canes. Rushes keep water out. Don't have any."
+     "tells": "Bench needs a roof before the rains. I grow canes. Rushes keep water out. I'm short of rushes."
     },
     "asks": {
-     "manner": "Once, short, and visibly against his will",
+     "manner": "Once, short, visibly against his will",
      "times": 1,
      "neighbour": "Roof needs rushes. You grow rushes. That's the whole speech.",
-     "player": "Roof's short of rushes. That was me asking. Didn't enjoy it.",
+     "player": "Roof's short of rushes. That was me asking. Hated it.",
      "refused": "Fair. Bench has been wet before. So have I.",
      "helped": "Good rushes. Roof's got a middle now. Stand under it.",
      "alone": "Used canes for the roof. Leaks at one end. My end."
@@ -324,13 +324,13 @@
     },
     "work": {
      "good": {
-      "line": "Canes came up straight. Never seen it. Take one.",
+      "line": "Canes came up straight. First time ever. Take one.",
       "does": "gives-more",
       "more": "Cut four canes. Every joint held. Strange day.",
       "gives": true
      },
      "poor": {
-      "line": "Canes split. One good joint all day. Don't talk to me.",
+      "line": "Canes split. One good joint all day. Come back tomorrow.",
       "does": "works-alone",
       "more": "Forgot to water the canes. Was measuring a bench."
      }
@@ -374,34 +374,34 @@
      "goal": "Stakes for the far bed before it falls over",
      "needs": "canes",
      "grower": "joiner",
-     "tells": "The far bed is leaning. It's the best grain I grow, and it needs canes to hold it up."
+     "tells": "The far bed is leaning. It's the best grain I grow. It needs canes to hold it up."
     },
     "asks": {
      "manner": "As something she has noticed, with the ask left for you to find",
      "times": 2,
-     "silent": "She and the Joiner argued over the timber from the well cover, and they do not talk",
-     "player": "The far bed needs canes before the wind gets up. The Joiner has some. I'd rather you didn't say who was looking.",
+     "silent": "She fell out with the Joiner over the timber from the well cover",
+     "player": "The far bed needs canes before the wind gets up. The Joiner has some. Please keep my name out of it.",
      "again": "The far bed is leaning further than it was. I measured it. It still needs canes.",
-     "refused": "That's clear, thank you. Seeds never say no. They just don't come up.",
-     "helped": "These canes are the right length. You looked at the bed before you chose them, didn't you?",
+     "refused": "That's clear, thank you. Seeds are less polite. They just stay underground.",
+     "helped": "These canes are the right length. You must have looked at the bed before you chose them.",
      "alone": "I tied the far bed up with old stalks. It'll hold until the first real wind, depending on which way it comes."
     },
     "answers": {
-     "yes": "So that's where my husks go. Take them. I kept a record of the harvest and it never added up.",
+     "yes": "So that's where my husks go. Take them. My harvest record has been short for years.",
      "no": "I have none until the next harvest. I'll remember that somebody asked."
     },
     "leans": {
      "polarity": "guard-and-share",
      "pole": "guard",
      "over": {
-      "line": "Please don't touch that bed. Nor that one. I'd rather not say what's in it.",
+      "line": "Please keep off that bed. Off that one too. I'd rather not say what's in it.",
       "sign": "\\b(don't touch|rather not)\\b",
       "more": "Walk round the beds, please. I'd rather not have them looked at today."
      },
      "whole": {
       "line": "I hold some husks back every harvest and tell nobody. I counted six handfuls. Take one.",
       "sign": "\\btake\\b",
-      "more": "Take a look at the west bed. I've written down why it grows, and nobody has asked me before.",
+      "more": "Take a look at the west bed. I've written down why it grows. You're the first person to ask.",
       "gives": true
      }
     },
@@ -415,11 +415,11 @@
      "poor": {
       "line": "Something ate four shoots in the night. It left the fifth. I'd like to know why.",
       "does": "asks-sooner",
-      "more": "I watered the wrong bed today. The other one waited, and I noticed it waiting."
+      "more": "I watered the wrong bed today. The other one waited. I noticed it waiting."
      }
     },
     "ends": {
-     "helped": "The far bed is standing. I check the canes every day, and they don't need me to.",
+     "helped": "The far bed is standing. I check the canes every day. They'd manage without me.",
      "alone": "The far bed is still up, depending on the wind. I listen for it at night."
     }
    }
@@ -458,21 +458,21 @@
      "goal": "Oil in every lamp until the last stroke of the bell",
      "needs": "husks",
      "grower": "seed",
-     "tells": "I want oil in every lamp until the last bell. Oil comes out of husks, and I grow rushes."
+     "tells": "I want oil in every lamp until the last bell. Oil comes out of husks. I grow rushes."
     },
     "asks": {
-     "manner": "As a schedule with a gap in it, and a deadline",
+     "manner": "As a schedule with a gap in it",
      "times": 2,
-     "silent": "He burns oil pressed from her husks and has never told her",
+     "silent": "He burns oil pressed from her husks. He has kept that from her",
      "player": "I need husks pressed before the bell, or the gate lamp goes out first. The Seed Carrier has them. I haven't asked her.",
-     "again": "Two lamps are down to the wick. Husks, by the bell, if you can. If you can't, say so now and I'll plan.",
+     "again": "Two lamps are down to the wick. I need husks by the bell. If that's a no, say so now and I'll plan.",
      "refused": "Good, that's quick. A quick no I can work with. I'll light the gate first and walk the rest.",
-     "helped": "Right on time. That's the gate lamp and the well. I'll put your name in the journal, spelled properly.",
+     "helped": "Right on time. That's the gate lamp lit. I'll put your name in the journal, spelled properly.",
      "alone": "I lit every other lamp. Three people walked into the well post. I've made a note."
     },
     "answers": {
      "yes": "Take the rushes. They're cut, tied and stacked by the bell. Bring the string back.",
-     "no": "Not before the bell. Every rush I've got is a wick by tonight."
+     "no": "Ask me after the bell. Every rush I've got is a wick by tonight."
     },
     "leans": {
      "polarity": "on-time-and-together",
@@ -496,14 +496,14 @@
       "gives": true
      },
      "poor": {
-      "line": "Rain got into the rushes. Five hours' work, and the bell won't wait for them to dry.",
+      "line": "Rain got into the rushes. That's five hours' work gone. The bell rings whether they dry or stay wet.",
       "does": "asks-sooner",
       "more": "The rushes needed water at noon and I was up a ladder with a lamp. One of us had to wait."
      }
     },
     "ends": {
      "helped": "Every lamp burned until the last bell. I stood by the gate and had nothing to do.",
-     "alone": "Half the lamps are lit. I picked which half, and I'd rather not pick again."
+     "alone": "Half the lamps are lit. I picked which half. I'd rather leave the picking to somebody else next time."
     }
    }
   }

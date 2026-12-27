@@ -41,7 +41,7 @@ export function talk(s: Visit, id: string): { line: string; key: string; picks: 
   if (w?.grower === id) picks.push({ id: 'tell', label: life(w.from).asks.silent ? `Somebody needs ${w.what}` : `${up(nameOf(w.from))} needs ${w.what}` })
   if (mine && !mine.told && s.word !== mine.id) picks.push({ id: 'carry', label: `I'll ask ${nameOf(mine.grower)}` })
   if (mine && !mine.until && !carries(s)[mine.what]) picks.push({ id: 'grow', label: `I'll grow some ${mine.what}` })
-  if (mine) picks.push({ id: 'no', label: "I can't this time" })
+  if (mine) picks.push({ id: 'no', label: 'Sorry, no' })
   if (g.gives) picks.push({ id: 'take', label: `Take some ${life(id).farm.grows}` })
   picks.push({ id: 'bye', label: mine ? "I'll think about it" : picks.length ? 'Not now' : 'Goodbye' })
   return { line: g.line, key: g.key, picks }
@@ -87,7 +87,7 @@ export function ledger(s: Visit): { id: string; name: string; text: string }[] {
   return s.village.people.map(p => {
     const l = life(p.id).farm, b = bidOf(s.village, p.id), got = s.village.bids.find(x => x.from === p.id && x.outcome === 'given')
     const text = got ? `${up(got.what)} from ${nameOf(got.by!)}` : p.alone ? 'Nobody came. Managed alone' : b ? (b.until ? `Waiting for the ${l.needs} you are growing` : `Looking for ${l.needs}`) : `Will need ${l.needs}`
-    return { id: p.id, name: VOICES[p.id].name, text: s.heard.includes(p.id) || got || p.alone || b ? text : 'You have not met' }
+    return { id: p.id, name: VOICES[p.id].name, text: s.heard.includes(p.id) || got || p.alone || b ? text : 'Still to meet' }
   })
 }
 

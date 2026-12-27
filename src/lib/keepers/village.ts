@@ -176,7 +176,7 @@ export function greets(v: Village, id: string, heard: Heard = [id]): Said & { ke
   const n = b && !b.refusals.some(r => r.by === 'player') ? b.asked.filter(x => x.to === 'player').length : 0, end = p.alone ? 'alone' : 'helped'
   // The second line on odd days. A line that holds something out is said only when there is something to give, once in a week.
   const pick = (x: { line: string; more: string; gives?: boolean }) => { const free = !!x.gives && v.day % 2 === 0 && spare(p) > 0 && !v.gifts.some(g => g.from === id && v.day - g.day < QUIET); return free ? { line: x.line, gives: true, key: `gives:${id}:${v.day}` } : { line: x.gives || v.day % 2 ? x.more : x.line } }
-  if (!heard.includes(id)) return { ...base, key: id, line: l.farm.tells, why: 'has not met you' }
+  if (!heard.includes(id)) return { ...base, key: id, line: l.farm.tells, why: 'first meeting' }
   if (n) return { ...base, key: `ask:${b!.id}:${n}`, line: n > 1 ? l.asks.again! : l.asks.player, why: `asking for ${b!.what}` }
   if (p.alone && !p.finished && !heard.includes('alone:' + id)) return { ...base, key: 'alone:' + id, line: l.asks.alone, why: 'nobody came' }
   if (p.finished && !heard.includes('ends:' + id)) return { ...base, key: 'ends:' + id, line: l.ends[end], why: 'the thing they wanted is done' }

@@ -37,4 +37,4 @@ window.VH = {
     window.__quest = { get state() { return S; }, get open() { return ui.open; }, get ended() { return !!S.ended; }, next: () => next(S), sheet, set }; window.__world2 = { avatar: () => api.avatar, kind: 'home' }; window.__questReady = true;
   }
 };
-import('/live/village-homestead-002/home-scene.js').catch(e => { console.error(e); if (status) status.textContent = 'Your homestead did not open. Go back and try again.'; });
+import('/live/village-homestead-002/home-scene.js').catch(e => { console.error(e); if (status) status.textContent = 'Your homestead failed to open. Go back and try again.'; });
