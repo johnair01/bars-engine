@@ -24,6 +24,15 @@
           "title": "Line",
           "type": "string"
         },
+        "lineIf": {
+          "default": [],
+          "description": "what they say instead to a player who did something else first",
+          "items": {
+            "$ref": "#/$defs/SceneLineIf"
+          },
+          "title": "Lineif",
+          "type": "array"
+        },
         "needs": {
           "default": [],
           "description": "beats played first, e.g. tea.showUp",
@@ -1065,6 +1074,22 @@
           "title": "Upsides",
           "type": "array"
         },
+        "voice": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9@][A-Za-z0-9._-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "a voice in voices.json. A 0.4 story needs one",
+          "title": "Voice"
+        },
         "warnings": {
           "description": "early signs that this pole is being overdone",
           "items": {
@@ -1492,6 +1517,18 @@
       ],
       "default": null
     },
+    "remembers": {
+      "additionalProperties": {
+        "maxLength": 80,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9@][A-Za-z0-9._-]*$",
+        "type": "string"
+      },
+      "default": {},
+      "description": "other stories the residents speak of: a short name and the quest id",
+      "title": "Remembers",
+      "type": "object"
+    },
     "scenes": {
       "default": [],
       "items": {
@@ -1501,7 +1538,10 @@
       "type": "array"
     },
     "schema": {
-      "const": "playable-quest-0.3",
+      "enum": [
+        "playable-quest-0.3",
+        "playable-quest-0.4"
+      ],
       "title": "Schema",
       "type": "string"
     },

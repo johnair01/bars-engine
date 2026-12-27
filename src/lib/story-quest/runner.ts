@@ -29,9 +29,15 @@
  *   where a player can finish without it. A polarity changes what the way costs and who stands with the player.
  * - `around` as a turn: the player took neither side and went past. It is kept on the Player like the other turns.
  * - `gather` and `repair`: the forest's resin and crystals, and the village mirror.
+ *
+ * New in 0.6 (Wendell, 2026-12-27: "a contract for how NPCs interface with players in dynamic ways"):
+ * - voices.ts refuses a person with no voice and a meeting that ignores what the player did, in a story of schema 0.4.
+ * - `remembers`: what the player did in another story, read from the turns kept on the Player, is an answer like any other.
+ * - a scene keeps which question was asked first.
  */
 import { checkDeeds } from './deeds'
 import { checkScenes, compile, type Scene } from './scenes'
+import { checkVoices, wasKey } from './voices'
 import * as Farm from '../between/farm'
 
 export const VERBS = ['carry', 'drop', 'open', 'kneel', 'ring', 'till', 'plant', 'water', 'weeds', 'ripen', 'pick', 'give', 'spirit', 'rest', 'grove', 'trail', 'gather', 'repair', 'bonus']
@@ -64,13 +70,15 @@ export const WAY = 'way'
 export const MEND = 'mend'
 type Entry = { id: string; label: string; color?: string }
 export type Seed = { id: string; line: string }
-export type Pole = { id: string; name: string; resident: string; upsides: string[]; downsides: string[]; practice: string; warnings: string[]; seed: Seed }
+export type Pole = { id: string; name: string; resident: string; upsides: string[]; downsides: string[]; practice: string; warnings: string[]; seed: Seed; voice?: string }
 export type Polarity = { id: string; name: string; purpose: string; poles: Pole[]; mend?: Seed }
 /** Who a resident is, in a story with no polarity: what they want, what stops them, what would help, and where they stand with a neighbour. */
 export type Person = { id: string; resident: string; voice: string; wants: string; blocked: string; helps: string; tie: string }
 export type Quest = {
   polarity?: Polarity; people?: Person[]
   schema: string; id: string; version: string; title: string; start: string; main?: string; weeds?: string
+  /** Other stories the residents speak of: a short name for each, and the quest's id. */
+  remembers?: Record<string, string>
   seed?: Seed; places: string[]; stops: Stop[]; content: Record<string, (string | Entry)[]>; nodes: Node[]
   scenes?: Scene[]
 }
@@ -84,6 +92,7 @@ export type State = {
 export type Clock = { now: string; today: string }
 export type Binding = { places: Record<string, unknown> }
 export { compile } from './scenes'
+export { DYNAMIC, hasHabit, lineFaults, linesOf, VOICES, wasKey } from './voices'
 
 /** The player's own calendar day, as the farm counts days. */
 export const clock = (d = new Date()): Clock => ({ now: d.toISOString(), today: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` })
@@ -155,7 +164,7 @@ function checkMain(q: Quest): string[] {
 
 /** Problems a player would hit. An empty list means every step can be reached and the end is always ahead. */
 export function check(written: Quest, binding?: Binding): string[] {
-  const q = compile(written), bad: string[] = [...checkScenes(q), ...checkDeeds(q)], ids = new Set(q.nodes.map(n => n.id))
+  const q = compile(written), bad: string[] = [...checkScenes(q), ...checkDeeds(q), ...checkVoices(q)], ids = new Set(q.nodes.map(n => n.id))
   if (ids.size !== q.nodes.length) bad.push('two nodes share an id')
   if (!ids.has(q.start)) bad.push('no start node')
   if (q.weeds && !ids.has(q.weeds)) bad.push('the weeds node is missing')
@@ -200,8 +209,15 @@ function settle(q: Quest, s: State): State {
   if (n.farm === 'till' && !n.repeat && n.to && bare(s.player.farm).length) return { ...s, at: n.to }
   return n.pick?.ifEmpty && !list(q, n.pick.from).length ? { ...s, at: n.pick.ifEmpty, entered: s.entered || n.act || null } : s
 }
+/** What a player did in another story: the way it went last, `done` for a story with no sides, or nothing. */
+export const WAS = ['up', 'down', 'mended', 'around', 'done'] as const
+export function was(p: Player, quest: string): string | undefined {
+  const last = p.turns.filter(t => t.quest === quest).at(-1)
+  return last ? (last.dir === 'recover' ? 'mended' : last.dir) : p.finished.includes(quest) ? 'done' : undefined
+}
+const recall = (q: Quest, p: Player): Vars => Object.fromEntries(Object.entries(q.remembers || {}).flatMap(([k, id]) => { const w = was(p, id); return w ? [[wasKey(k), w]] : [] }))
 export const initial = (q: Quest, player: Player = newPlayer()): State =>
-  settle(q, { quest: q.id, version: q.version, at: q.start, vars: {}, times: 0, done: [], beds: [], plot: null, player })
+  settle(q, { quest: q.id, version: q.version, at: q.start, vars: recall(q, player), times: 0, done: [], beds: [], plot: null, player })
 
 /** Days may have passed. Settles the farm, and sends the player to the weeds first when they cover this quest's plant. */
 export function wake(q: Quest, s: State, t: Clock = clock()): State {
@@ -216,13 +232,13 @@ export function fill(q: Quest, text: string, vars: Vars, who?: string) { return 
 /** What the world should show now. `who` is the name this world gives the person at the stop. */
 export function view(q: Quest, s: State, who?: string) {
   const n = node(q, s.at), stop = stopOf(q, n.stop)!, v = s.vars
-  const line = n.lineIf?.find(x => fits(x.when, v))?.line ?? n.line, cue = stop.cueIf?.find(x => fits(x.when, v))?.cue ?? stop.cue
+  const said = n.lineIf?.findIndex(x => fits(x.when, v)) ?? -1, line = said < 0 ? n.line : n.lineIf![said].line, cue = stop.cueIf?.find(x => fits(x.when, v))?.cue ?? stop.cue
   const choices = n.pick ? list(q, n.pick.from).map(o => ({ id: o.id, label: o.label, color: o.color }))
     : (n.choices || []).filter(c => earned(c.when, s)).map(c => ({ id: c.id, label: c.label, color: undefined as string | undefined }))
   return {
     id: n.id, stop: stop.id, place: placeOf(stop), name: stop.name, step: q.stops.indexOf(stop) + 1, of: q.stops.length, end: !!n.end,
     cue: fill(q, cue, v, who), act: n.act || s.entered ? fill(q, (n.act || s.entered)!, v, who) : null, line: line ? fill(q, line, v, who) : null,
-    choices, left: n.repeat ? n.repeat - s.times : 0,
+    said, choices, left: n.repeat ? n.repeat - s.times : 0,
     recap: (n.recap || []).map(([k, t, map]) => { const key = map && Object.keys(map)[0]; return [k, key ? map![key][v[key]] : fill(q, t, v, who)] }),
   }
 }

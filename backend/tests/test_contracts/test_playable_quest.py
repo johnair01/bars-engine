@@ -130,3 +130,21 @@ def test_the_trail_names_the_step_no_polarity_may_block():
     assert PlayableQuest.model_validate(TRAIL).main == "mirror.repair"
     with pytest.raises(ValidationError, match="main step is missing"):
         PlayableQuest.model_validate({**TRAIL, "main": "nowhere"})
+
+
+def _scene(q, id):
+    return next(s for s in q["scenes"] if s["id"] == id)
+
+
+@pytest.mark.parametrize("change, why", [
+    (lambda q: q["polarity"]["poles"][0].pop("voice"), "watch has no voice"),
+    (lambda q: q["polarity"]["poles"][1].update(voice="nobody"), "venture has no voice"),
+    (lambda q: _scene(q, "gate")["wakeUp"].pop("lineIf"), "greets every player the same way"),
+    (lambda q: [_scene(q, "road")[b].pop("lineIf", None) for b in ("openUp", "cleanUp", "growUp")], "whatever was asked first"),
+    (lambda q: next(n for n in q["nodes"] if n["id"] == "gate.part").pop("lineIf"), "parts the same way"),
+])
+def test_a_resident_who_ignores_the_player_is_refused(change, why):
+    q = copy.deepcopy(TRAIL)
+    change(q)
+    with pytest.raises(ValidationError, match=why):
+        PlayableQuest.model_validate(q)

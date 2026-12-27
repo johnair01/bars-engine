@@ -1,10 +1,10 @@
 {
- "schema": "playable-quest-0.3",
+ "schema": "playable-quest-0.4",
  "id": "trail-gate",
- "version": "0.2.0",
+ "version": "0.3.0",
  "title": "Lamps on the trail",
  "about": "The village mirror is dark and the crystals that mend it are in the forest, past the Gate Keeper's bar. The second polarity, go out or keep watch, decides what the trip costs and who stands with the player. It never closes the way: a player can always walk round the bar, and the Gate Keeper finds the tracks. Every button is a deed in backend/app/contracts/player-deeds.json. Farm numbers live in src/lib/between/farm.ts.",
- "wording": "Every line and the polarity map are agent drafts for Wendell to correct. That no polarity blocks the way, and that sneaking past costs something later, is his ruling of 2026-12-26. The mirror, the resin, the crystals and the second branch come from live/patreon-village-3d. The rivalry is trail-gate in live/living-commons-story-001. What each person wants comes from live/village-inhabitants-002/residents.json.",
+ "wording": "Every line and the polarity map are agent drafts for Wendell to correct. That no polarity blocks the way, and that sneaking past costs something later, is his ruling of 2026-12-26. The mirror, the resin, the crystals and the second branch come from live/patreon-village-3d. The rivalry is trail-gate in live/living-commons-story-001. The Gate Keeper and the Road Walker were rewritten on 2026-12-27 beside the Adventure 007 lines Wendell passed (voices.json). What each person wants comes from live/village-inhabitants-002/residents.json.",
  "start": "mirror.look",
  "main": "mirror.repair",
  "weeds": "farm.weeds",
@@ -44,7 +44,8 @@
     "seed": {
      "id": "bar-hear-the-road-walker-out",
      "line": "Hear the Road Walker out"
-    }
+    },
+    "voice": "gate"
    },
    {
     "id": "venture",
@@ -66,7 +67,8 @@
     "seed": {
      "id": "bar-hear-the-gate-keeper-out",
      "line": "Hear the Gate Keeper out"
-    }
+    },
+    "voice": "road"
    }
   ],
   "mend": {
@@ -204,7 +206,7 @@
    "stop": "gate",
    "act": "Talk to {who}",
    "answers": "gate",
-   "line": "Hold on. Nobody's in trouble. I ask everyone the same thing, these days. What do you want from the forest?",
+   "line": "Stop there, please. New face, going east. I've put you down as number nineteen. What do you want from the forest?",
    "choices": [
     {
      "id": "quiet",
@@ -235,7 +237,7 @@
     },
     {
      "id": "round",
-     "label": "Walk on and tell him nothing",
+     "label": "Walk on and say nothing",
      "to": "hedge.round",
      "set": {
       "came": "mirror",
@@ -245,19 +247,27 @@
      },
      "turn": "around"
     }
+   ],
+   "lineIf": [
+    {
+     "when": {
+      "was.walk": "done"
+     },
+     "line": "You again. Good, I have the name already. That saves me one line. What do you want from the forest?"
+    }
    ]
   },
   {
    "id": "gate.send",
    "stop": "gate",
    "answers": "gate",
-   "line": "Then talk to the Road Walker. He's seen it. Come back after and tell me what he's planning, since he won't.",
+   "line": "What's out there: trees. Resin left, crystals right. The bar stays down. For the longer version, ask the Road Walker. Allow an hour.",
    "lineIf": [
     {
      "when": {
       "came": "no"
      },
-     "line": "That's allowed. I'll put a dash. Try the Road Walker. He doesn't say either."
+     "line": "That's allowed. I've put a dash. The Road Walker is also a dash. Go and talk to him. You can both not tell each other things."
     }
    ],
    "choices": [
@@ -272,7 +282,7 @@
    "id": "gate.part",
    "stop": "gate",
    "answers": "gate",
-   "line": "Plant this amber seed for me. It stands for one job: hear the Road Walker out. When you've done that, it ripens.",
+   "line": "You're leaving. Noted. Take one amber seed. Your bed's on the west path. It ripens when you've heard the Road Walker out. I got as far as \"about\".",
    "lineIf": [
     {
      "when": {
@@ -280,13 +290,19 @@
       "gate.showUp": "yes",
       "road.showUp": "yes"
      },
-     "line": "Back for the bell, he says? He could have said it to me. Go and see to your plant. It'll be ready now."
+     "line": "Back by the bell. He told you that? It's four words. I've been asking since autumn. Go home, west path. Your plant's ready."
     },
     {
      "when": {
       "lean": "venture"
      },
-     "line": "Go and see to your plant. It'll be ready now."
+     "line": "You're leaving in the middle. That's allowed. Home is the west path. Your plant's ready. I'll be here. I'm always here, it's a gate."
+    },
+    {
+     "when": {
+      "gate.showUp": "yes"
+     },
+     "line": "One helper. Noted. I've never had to write that. Take this amber seed home, west path. It ripens when you've heard the Road Walker out."
     }
    ],
    "choices": [
@@ -330,7 +346,7 @@
    "id": "road.part",
    "stop": "road",
    "answers": "road",
-   "line": "Amber seed. Plant it. It stands for one job: hear the Gate Keeper out. I tried. I got a number.",
+   "line": "Off already? Take this amber seed with you. Plant it at home. It ripens when you've heard the Gate Keeper out, so pack a lunch.",
    "lineIf": [
     {
      "when": {
@@ -338,13 +354,19 @@
       "gate.showUp": "yes",
       "road.showUp": "yes"
      },
-     "line": "Since autumn? Over the dark? I thought it was me. Go and see to your plant. It'll be ready now."
+     "line": "Since autumn? Over the dark? I thought it was me! I've been rude to a gate for months over that. Go home. Your plant's ready."
     },
     {
      "when": {
       "lean": "watch"
      },
-     "line": "Go and see to your plant. It'll be ready now."
+     "line": "Go on, then. I hear your plant's ready. I'd walk you home, only you'd get the whole story of the grove and never forgive me."
+    },
+    {
+     "when": {
+      "road.showUp": "yes"
+     },
+     "line": "You will? Well! Here's an amber seed. It's been in my pocket since the grove. Plant it at home. It ripens when you've heard the Gate Keeper out."
     }
    ],
    "choices": [
@@ -590,7 +612,7 @@
   {
    "id": "choose.left",
    "stop": "choose",
-   "line": "The bar stays down. \"Shut won't mend that mirror, though,\" says the Gate Keeper. \"Somebody has to go. Duck under. I'll keep the lamps lit.\"",
+   "line": "The bar stays down. \"That mirror's still broken,\" says the Gate Keeper. \"So you're going under the bar I shut. Resin left, crystals right. I'll keep two lamps lit.\"",
    "lineIf": [
     {
      "when": {
@@ -631,7 +653,7 @@
   {
    "id": "mend.seed",
    "stop": "choose",
-   "line": "\"Take one,\" says the Gate Keeper. \"I've oil to spare and nobody out there to light home. Go and ask him what he needed.\"",
+   "line": "\"Take one seed,\" says the Gate Keeper. \"I have three pods and two lamps. The third one was his. Go and ask him what for.\"",
    "lineIf": [
     {
      "when": {
@@ -704,7 +726,7 @@
    "stop": "gate-again",
    "act": "Talk to {who}",
    "answers": "gate",
-   "line": "You came back. Good. Two pods, one for each bend. I'd have told you, only I was busy counting.",
+   "line": "You came back. That's one more return than I had down. I needed two pods, one for each bend. I should have started with the number.",
    "choices": [
     {
      "id": "grow",
@@ -718,7 +740,7 @@
    "stop": "road-again",
    "act": "Talk to {who}",
    "answers": "road",
-   "line": "Come to sit with me? One pod. That's supper. And somebody to say \"see you at the bell\" as if they meant it.",
+   "line": "You came back to sit with me? Careful, I'll talk. I needed one pod. That's supper. Also somebody saying \"see you at the bell\" and meaning it.",
    "choices": [
     {
      "id": "grow",
@@ -832,7 +854,7 @@
    "id": "gate.thanks",
    "stop": "gate-give",
    "answers": "gate",
-   "line": "Three? I only need two. The third's his. The bar's up. Go and fetch your crystals, and I'll have the lamps lit when you turn round.",
+   "line": "Three pods. I asked for two. The third one's his. The bar's going up. Resin left, crystals right, two lamps lit behind you. Go.",
    "choices": [
     {
      "id": "on",
@@ -865,7 +887,7 @@
    "id": "road.thanks",
    "stop": "road-give",
    "answers": "road",
-   "line": "That's supper. Tell the Gate Keeper I'll be back for the bell, in those words. Now, the grove. Cut low. There's always a second branch.",
+   "line": "That's supper! Tell the Gate Keeper I'll be back by the bell. Use those exact words. Now, the grove. Cut low, there's always a second branch.",
    "choices": [
     {
      "id": "on",
@@ -1014,19 +1036,25 @@
    "stop": "after",
    "act": "Talk to {who}",
    "answers": "gate",
-   "line": "Back by dusk, and the mirror lit. That's a full count. I'll sleep tonight. Now for the Road Walker. He said he'd be back for the bell.",
+   "line": "One out, one in. The mirror's lit. I counted it twice because I liked it. The Road Walker's due at the bell. He gave me a time.",
    "lineIf": [
     {
      "when": {
       "trail": "dark"
      },
-     "line": "You're back. I heard the mirror from here. I'd have lit you home, if I'd had anything to light. The Road Walker's still out."
+     "line": "One out, one in. Two lamps, no oil. So I stood here and called out numbers. The Road Walker's still out. I'm on four hundred."
     },
     {
      "when": {
       "trail": "shut"
      },
-     "line": "You're back. That's the count. It took sending somebody out to mend it, didn't it? Don't tell the Road Walker I said so."
+     "line": "One out, one in. The bar worked. I did have to send you under it. That isn't in the rule. Don't tell the Road Walker."
+    },
+    {
+     "when": {
+      "came": "no"
+     },
+     "line": "One out, one in. I still had you down as a dash. I've made it a tick. It only took one more line. The Road Walker's due at the bell."
     }
    ],
    "choices": [
@@ -1042,7 +1070,7 @@
    "stop": "after",
    "act": "Talk to {who}",
    "answers": "gate",
-   "line": "There you are. I found your tracks round the end of the bar. I was out till dawn calling you, with no lamp. That's how I did my ankle.",
+   "line": "There you are. Your tracks go round the end of my bar. I went out after them, with no lamp. I found the ditch first. That's the ankle.",
    "choices": [
     {
      "id": "sorry",
@@ -1072,6 +1100,14 @@
       }
      ]
     }
+   ],
+   "lineIf": [
+    {
+     "when": {
+      "gate.showUp": "yes"
+     },
+     "line": "There you are. You said lamps. Then your tracks went round my bar. I went out after them, with no lamp. I found the ditch first. That's the ankle."
+    }
    ]
   },
   {
@@ -1085,13 +1121,13 @@
      "when": {
       "said": "sorry"
      },
-     "line": "The mirror is lit. A small bell hangs at the end of the bar, the kind you put on a goat. \"So I'll know to put the kettle on,\" says the Gate Keeper."
+     "line": "The mirror is lit. A small bell hangs at the end of the bar, the kind you put on a goat. \"Go round if you like,\" says the Gate Keeper. \"Ring it, though. I'll count that.\""
     },
     {
      "when": {
       "said": "again"
      },
-     "line": "The mirror is lit. A small bell hangs at the end of the bar, the kind you put on a goat. The Gate Keeper limps past it and doesn't say good evening."
+     "line": "The mirror is lit. A small bell hangs at the end of the bar, the kind you put on a goat. The Gate Keeper limps past it and writes on the slate: one out, one in, no comment."
     },
     {
      "when": {
@@ -1115,7 +1151,7 @@
      "when": {
       "came": "no"
      },
-     "line": "Two lamps burn on the trail. On the last stroke of the bell the Road Walker comes round the second bend. There's still a dash by your name on the slate."
+     "line": "Two lamps burn on the trail. On the last stroke of the bell the Road Walker comes round the second bend. The dash by your name on the slate is a tick now."
     }
    ],
    "recap": [
@@ -1176,23 +1212,61 @@
     "to": "You know it's the dark, and not the people"
    },
    "wakeUp": {
-    "line": "The Road Walker wants this bar gone. No slate, no count. Out you go past the ridge, and nobody the wiser.",
-    "plays": "venture.downsides.0"
+    "line": "\"We'll all get back.\" Noted, word for word. The Road Walker wants this bar up for good. No slate, no count. I asked who'd look for him. He laughed.",
+    "plays": "venture.downsides.0",
+    "lineIf": [
+     {
+      "when": {
+       "came": "out"
+      },
+      "line": "You've been to the Road Walker. I asked him where he was going. He said \"about\". I have no column for \"about\"."
+     },
+     {
+      "when": {
+       "came": "no"
+      },
+      "line": "You're the dash. I left room. You've been to the Road Walker. I asked him where he was going. He said \"about\". Two dashes."
+     }
+    ]
    },
    "openUp": {
     "ask": "What do you want?",
-    "line": "Everyone who went out, back in by dusk. Shutting that gate on a full count is the best minute of my day.",
-    "plays": "watch.upsides.0"
+    "line": "Nineteen people out, nineteen people in, by the bell. Then I shut the gate. Then I sit down. I haven't sat down since autumn.",
+    "plays": "watch.upsides.0",
+    "lineIf": [
+     {
+      "when": {
+       "gate.first": "cleanUp"
+      },
+      "line": "What I want? Nobody asks that. Nineteen people out, nineteen people in, by the bell. Then I sit down. I haven't sat down since autumn."
+     }
+    ]
    },
    "cleanUp": {
     "ask": "What's in the way?",
-    "line": "The dark. Past the first bend you can't see your own feet. So the bar's been down since autumn. I'm not proud of it.",
-    "plays": "watch.downsides.0"
+    "line": "The dark. Two bends, no lamps. I can't count what I can't see. The rule is, bar down at dusk. It's been dusk since autumn.",
+    "plays": "watch.downsides.0",
+    "lineIf": [
+     {
+      "when": {
+       "gate.first": "openUp"
+      },
+      "line": "The dark. Two bends, no lamps. One night in autumn I put the bar down. It was meant to be one night. I've counted the nights, too."
+     }
+    ]
    },
    "growUp": {
     "ask": "What would help?",
-    "line": "Amber pods, pressed for lamp oil. Two lamps would light both bends. Then someone could ask him when he'd be back. He bristles when I do.",
-    "plays": "watch.practice"
+    "line": "Two lamps, one for each bend. Each lamp takes one amber pod, pressed for oil. So, two pods. I have none. I've checked twice.",
+    "plays": "watch.practice",
+    "lineIf": [
+     {
+      "when": {
+       "road.showUp": "yes"
+      },
+      "line": "Two lamps, one for each bend. Each lamp takes one amber pod. So, two pods. Also one time of day from the Road Walker. I'd accept \"after supper\"."
+     }
+    ]
    },
    "showUp": [
     {
@@ -1218,23 +1292,53 @@
     "to": "You know he'd say when he'll be back, if he were asked kindly"
    },
    "wakeUp": {
-    "line": "Watch your shins on that bar. Down since autumn. There's a whole forest out there, and nothing on it but weather.",
-    "plays": "watch.downsides.0"
+    "line": "The Gate Keeper sent you? To me? I'm flattered. Mind your shins on that bar. It came down in autumn, and nobody's been past it since.",
+    "plays": "watch.downsides.0",
+    "lineIf": [
+     {
+      "when": {
+       "lean": "watch"
+      },
+      "line": "You've come to hear me out? On purpose? Mind your shins on that bar. It came down in autumn, and nobody's been past it since."
+     },
+     {
+      "when": {
+       "came": "no"
+      },
+      "line": "So you wouldn't say what you're here for either! Good. Mind your shins on that bar. It came down in autumn, and nobody's been past it since."
+     }
+    ]
    },
    "openUp": {
     "ask": "What's out there?",
-    "line": "The amber grove. Cut low and there's always a second branch. I'd show you. You come back from there standing up straighter.",
+    "line": "The amber grove! I fell in it, my first time. Cut low, there's always a second branch. You walk home two inches taller. Everybody does.",
     "plays": "venture.upsides.0"
    },
    "cleanUp": {
     "ask": "What's stopping you?",
-    "line": "Supper, for one. I've walked it hungry. And that slate. I'd say where I'm going, if it didn't feel like being searched.",
-    "plays": "watch.downsides.1"
+    "line": "Supper, since you ask. I did that road hungry once and started eyeing my boots. Also, that slate. It's like being searched by a very polite wall.",
+    "plays": "watch.downsides.1",
+    "lineIf": [
+     {
+      "when": {
+       "road.first": "openUp"
+      },
+      "line": "The Gate Keeper's slate. I'd say where I'm going, if it didn't feel like being searched! That, and supper. I walked it hungry once. I eyed my boots."
+     }
+    ]
    },
    "growUp": {
     "ask": "What would help?",
-    "line": "One pod for my pocket. Then tell the Gate Keeper I'll be back for the bell. I don't mind a lamp. I mind a bar.",
-    "plays": "venture.practice"
+    "line": "One pod, that's supper sorted. Also, somebody could tell the Gate Keeper I'll be back by the bell. I'd do it myself, but I'd get counted for it.",
+    "plays": "venture.practice",
+    "lineIf": [
+     {
+      "when": {
+       "gate.showUp": "yes"
+      },
+      "line": "One pod in my pocket, that's supper. The lamps can have the rest. I like lamps! Then tell the Gate Keeper I'll be back by the bell. Yes, really."
+     }
+    ]
    },
    "showUp": [
     {
@@ -1259,22 +1363,22 @@
     "to": "Your harvest is used, and you know who it left out"
    },
    "wakeUp": {
-    "line": "\"That's oil for my lamps,\" says the Gate Keeper. \"That's my supper,\" says the Road Walker. You have three amber pods.",
+    "line": "\"Lamp oil,\" says the Gate Keeper, pointing at your pods. \"Supper,\" says the Road Walker, pointing at the same pods. You have three.",
     "plays": "watch.warnings.1"
    },
    "openUp": {
     "ask": "Ask what it's all for",
-    "line": "\"So people come home,\" says the Gate Keeper. \"They have to go somewhere first,\" says the Road Walker.",
+    "line": "\"Nineteen back,\" says the Gate Keeper. \"Nobody comes back who's never been out,\" says the Road Walker.",
     "plays": "purpose"
    },
    "cleanUp": {
     "ask": "Ask why they stopped talking",
-    "line": "\"You never say when you'll be back,\" says the Gate Keeper. \"You never asked. You counted,\" says the Road Walker.",
+    "line": "\"I asked him when. He said 'about',\" says the Gate Keeper. \"I was asked like a parcel,\" says the Road Walker.",
     "plays": "venture.warnings.0"
    },
    "growUp": {
     "ask": "Ask how many each one needs",
-    "line": "\"Two lamps, two pods,\" says the Gate Keeper. \"One fits my pocket,\" says the Road Walker. They both look at your three.",
+    "line": "\"Two bends, two lamps, two pods,\" says the Gate Keeper. \"One pocket,\" says the Road Walker. They both count your three.",
     "plays": "venture.practice",
     "needs": [
      "gate.showUp",
@@ -1350,5 +1454,8 @@
     }
    ]
   }
- ]
+ ],
+ "remembers": {
+  "walk": "orientation-ch1"
+ }
 }

@@ -11,7 +11,7 @@ import trailVillage from '../trail/village.binding.json'
 import trailCommons from '../trail/commons.binding.json'
 import { DAY_ONE_MANA, TILL_COST, WATER_COST, RECLEAR_COST, MIN_DAY_MANA, WEEDS_AFTER, MANA_PER_VIBEULON } from '../../between/farm'
 import { DEEDS } from '../deeds'
-import { act, basket, check, clearPlot, compile, FARM_ACTS, HOMESTEAD_PLOTS, VERBS, initial, vibeulons, plotWhy, newPlayer, pack, standing, start, unpack, view, wake, type Clock, type Quest, type State } from '../runner'
+import { act, basket, check, clearPlot, compile, FARM_ACTS, hasHabit, HOMESTEAD_PLOTS, lineFaults, VOICES, VERBS, initial, vibeulons, plotWhy, newPlayer, pack, standing, start, unpack, view, wake, type Clock, type Quest, type State } from '../runner'
 
 const quest = questJson as unknown as Quest
 const q1 = compile(quest)
@@ -307,7 +307,7 @@ describe('the trail and the gate', () => {
   })
   it('makes the player who went round answer for it, and remembers the answer', () => {
     const sorry = view(t, run({ hail: 'round', 'after.round': 'sorry' })).line, again = view(t, run({ hail: 'round', 'after.round': 'again' })).line
-    expect(sorry).toContain('kettle'); expect(again).toContain('limps')
+    expect(sorry).toContain('Ring it'); expect(again).toContain('limps')
   })
   it('mends the mirror whichever side wins, and a side only changes the work and who stands there', () => {
     const gathers = (picks: Record<string, string>) => { let s = initial(t), n = 0; for (let i = 0; i < 90 && !view(t, s).end; i++) { if (/^Gather/.test(view(t, s).act || '')) n++; s = act(t, s, picks[s.at] ?? view(t, s).choices[0]?.id, on(0)).state } expect(s.vars.mirror).toBe('mended'); return n }
@@ -325,5 +325,34 @@ describe('the trail and the gate', () => {
     let s = initial(t); for (let i = 0; i < 20 && s.at !== 'crystal.one'; i++) s = act(t, s, s.at === 'hail' ? 'round' : view(t, s).choices[0]?.id, on(0)).state
     s = act(t, s, undefined, on(0)).state
     expect(standing(t, s).filter(e => e.gather).map(e => e.gather)).toEqual(['resin', 'resin', 'crystal'])
+  })
+  it('answers the player: how they came, what they asked first, and how they left', () => {
+    const hear = (s: State, ...ids: string[]) => { for (const id of ['go', ...ids]) s = act(t, s, id, on(0)).state; return view(t, s).line }
+    const p = newPlayer(), known = { ...p, finished: ['orientation-ch1'] }
+    expect(hear(initial(t, known))).toContain('You again'); expect(hear(initial(t, p))).toContain('New face')
+    expect(hear(initial(t), 'quiet', 'cleanUp')).not.toBe(hear(initial(t), 'quiet', 'openUp', 'cleanUp'))
+    expect(hear(initial(t), 'quiet', 'leave')).not.toBe(hear(initial(t), 'quiet', 'cleanUp', 'growUp', 'help'))
+  })
+  it('refuses a person with no voice, a line in the wrong voice, and a meeting that ignores the player', () => {
+    const broken = (f: (q: Quest) => void) => { const q = structuredClone(written); f(q); return check(q).join('\n') }
+    const gate = (q: Quest) => q.scenes!.find(s => s.id === 'gate')!
+    expect(broken(q => { delete q.polarity!.poles[0].voice })).toContain('watch has no voice')
+    expect(broken(q => { gate(q).openUp.line = 'Perhaps we could sit, darling.' })).toContain('never says "darling"')
+    expect(broken(q => { gate(q).openUp.line = 'Shutting that gate on a full count is the best minute of my day.' })).toContain('stops at 12')
+    expect(broken(q => { delete gate(q).wakeUp.lineIf })).toContain('gate greets every player the same way')
+    expect(broken(q => { for (const b of ['openUp', 'cleanUp', 'growUp'] as const) delete gate(q)[b].lineIf })).toContain('whatever was asked first')
+    expect(broken(q => { delete q.nodes.find(n => n.id === 'gate.part')!.lineIf })).toContain('parts the same way')
+    expect(broken(q => { q.remembers!.grove = 'grove-workshop' })).toContain('remembers grove and nobody speaks of it')
+  })
+  it('passes every line Wendell passed, in the voice it belongs to', () => {
+    expect(Object.keys(VOICES)).toHaveLength(6)
+    for (const v of Object.values(VOICES)) {
+      expect(v.passed.flatMap(l => lineFaults(v, l)), v.id).toEqual([])
+      expect(v.passed.filter(l => hasHabit(v, l)).length / v.passed.length, v.id).toBeGreaterThanOrEqual(0.8)
+    }
+  })
+  it('carries what happened in another story into this one', () => {
+    const p = newPlayer(), turned = (dir: 'up' | 'recover' | 'around') => ({ ...p, turns: [{ quest: 'orientation-ch1', node: 'x', choice: 'y', dir }] })
+    expect([p, turned('up'), turned('recover'), turned('around')].map(x => initial(t, x).vars['was.walk'])).toEqual([undefined, 'up', 'mended', 'around'])
   })
 })

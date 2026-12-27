@@ -4,19 +4,30 @@
  *   node scripts/build-story-quest.mjs <out folder> [grove|trail]
  *
  * The source is src/lib/story-quest: runner.ts and scenes.ts, live/ (the pages and the first walk) and grove/ and trail/ (the two rivalries, each of which
- * replaces the story and the two bindings). The folders are published to live/orientation-quest-004/ and live/grove-workshop-003/ and live/trail-gate-002/.
+ * replaces the story and the two bindings). The folders are published to live/orientation-quest-004/ and live/grove-workshop-003/ and live/trail-gate-003/.
  */
 import { build } from 'esbuild'
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
-export async function bundle() {
+/** The page checks its story with these. The lines Wendell passed and the notes on each voice are for the writer, so they stay here. */
+const MEASURES = ['id', 'resident', 'name', 'longest', 'habit', 'never']
+const measuresOnly = {
+  name: 'voice-measures',
+  setup: b => b.onLoad({ filter: /story-quest\/voices\.json$/ }, ({ path: f }) => {
+    const { voices } = JSON.parse(readFileSync(f, 'utf8'))
+    return { loader: 'json', contents: JSON.stringify({ voices: Object.fromEntries(Object.entries(voices).map(([k, v]) => [k, Object.fromEntries(MEASURES.map(m => [m, v[m]]))])) }) }
+  }),
+}
+
+/** `notes: true` keeps the whole of voices.json, for scripts/punch-up.mjs. */
+export async function bundle({ notes = false } = {}) {
   const r = await build({
     entryPoints: [path.join(root, 'src/lib/story-quest/runner.ts')], alias: { '@': path.join(root, 'src') }, bundle: true, minifySyntax: true,
-    format: 'esm', target: 'es2020', write: false, legalComments: 'none', charset: 'utf8',
+    format: 'esm', target: 'es2020', write: false, legalComments: 'none', charset: 'utf8', plugins: notes ? [] : [measuresOnly],
     banner: { js: '// Built by scripts/build-story-quest.mjs from src/lib/story-quest/runner.ts and src/lib/between/farm.ts. Do not edit.' },
   })
   return r.outputFiles[0].text

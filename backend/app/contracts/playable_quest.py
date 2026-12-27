@@ -30,6 +30,25 @@ def deed_fault(label: str, runs: set[str]) -> str | None:
     return None
 
 
+class Voice(BaseModel):
+    """How one resident talks (src/lib/story-quest/voices.json). `voices.ts` reads every line they say against it."""
+
+    model_config = STRICT
+    id: str = Id
+    resident: str = Id
+    name: str = Field(min_length=1)
+    personality: str = Field(min_length=1)
+    diction: str = Field(min_length=1)
+    wants: str = Field(min_length=1)
+    keepsBack: str = Field(min_length=1, description="what they do not say at the first ask")
+    longest: int = Field(ge=4, le=40, description="the most words one sentence runs")
+    habit: str = Field(min_length=1, description="a pattern most of their lines carry")
+    never: tuple[str, ...] = Field(min_length=1, description="words this person does not use")
+    records: tuple[str, ...] = Field(min_length=1, description="the voice and diction BARs on the board")
+    passed: tuple[str, ...] = Field(min_length=3, description="lines Wendell passed, to put a new one beside")
+
+
+VOICES = {k: Voice.model_validate(v) for k, v in json.loads((Path(__file__).resolve().parents[3] / "src/lib/story-quest/voices.json").read_text())["voices"].items()}
 Move = Literal["wakeUp", "openUp", "cleanUp", "growUp", "showUp"]
 
 
@@ -188,6 +207,7 @@ class Pole(BaseModel):
     practice: str = Field(min_length=1, description="the act that lives this pole's upside")
     warnings: tuple[str, ...] = Field(min_length=1, description="early signs that this pole is being overdone")
     seed: Seed
+    voice: Id_ | None = Field(default=None, description="a voice in voices.json. A 0.4 story needs one")
 
 
 class PolarityMap(BaseModel):
@@ -225,6 +245,7 @@ class Asked(BaseModel):
     model_config = STRICT
     ask: Ask
     line: SceneLine
+    lineIf: tuple[SceneLineIf, ...] = Field(default=(), description="what they say instead to a player who did something else first")
     plays: MapPart
     needs: tuple[str, ...] = Field(default=(), description="beats played first, e.g. tea.showUp")
     do: tuple[Effect, ...] = ()
@@ -319,7 +340,7 @@ class Person(BaseModel):
 
 class PlayableQuest(BaseModel):
     model_config = STRICT
-    schema_: Literal["playable-quest-0.3"] = Field(alias="schema")
+    schema_: Literal["playable-quest-0.3", "playable-quest-0.4"] = Field(alias="schema")
     id: str = Id
     version: str = Field(pattern=r"^\d+\.\d+\.\d+$")
     title: str = Field(min_length=1)
@@ -328,6 +349,7 @@ class PlayableQuest(BaseModel):
     source: str = ""
     start: str = Id
     main: Id_ | None = Field(default=None, description="the step the wider story needs. No polarity may stand in its way")
+    remembers: dict[str, Id_] = Field(default={}, description="other stories the residents speak of: a short name and the quest id")
     weeds: str | None = None
     seed: Seed | None = None
     polarity: PolarityMap | None = None
@@ -366,6 +388,24 @@ class PlayableQuest(BaseModel):
         acts = {n.farm for n in self.nodes} | {c.farm for n in self.nodes for c in n.choices} | {o.farm for s in self.scenes for o in s.showUp}
         if "pick" in acts and "give" not in acts:
             raise ValueError("a harvest is picked and never used")
+        return self
+
+    @model_validator(mode="after")
+    def _answers_the_player(self) -> "PlayableQuest":
+        """A 0.4 story: every person has a voice, and every meeting changes with what the player did."""
+        if self.schema_ != "playable-quest-0.4":
+            return self
+        for p in (*(self.polarity.poles if self.polarity else ()), *self.people):
+            if p.voice not in VOICES:
+                raise ValueError(f"{p.id} has no voice")
+        parts = {n.id: {k for x in n.lineIf for k in x.when} for n in self.nodes}
+        for s in (s for s in self.scenes if s.kind == "meet"):
+            if not s.wakeUp.lineIf:
+                raise ValueError(f"{s.id} greets every player the same way")
+            if not any(k.startswith(f"{s.id}.") for b in (s.openUp, s.cleanUp, s.growUp) for x in b.lineIf for k in x.when):
+                raise ValueError(f"{s.id} answers the same whatever was asked first")
+            if s.leave and f"{s.id}.showUp" not in parts.get(s.leave.to, set()):
+                raise ValueError(f"{s.id} parts the same way from a player who agreed and one who walked off")
         return self
 
 

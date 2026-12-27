@@ -13,6 +13,7 @@
  * `check` refuses a map whose people have no scene, and a scene that plays nothing from the map.
  */
 import type { Dir, Effect, Node, Quest, Vars } from './runner'
+import { firstKey } from './voices'
 
 export const BEATS = ['wakeUp', 'openUp', 'cleanUp', 'growUp', 'showUp'] as const
 export type Beat = (typeof BEATS)[number]
@@ -41,7 +42,7 @@ function nodesOf(s: Scene): Node[] {
   const offers = (now: Beat): Node['choices'] => {
     const known: Vars = { [k(now)]: YES }, has = (b: Beat) => now === b
     const out: NonNullable<Node['choices']> = []
-    for (const b of ['openUp', 'cleanUp'] as const) if (!has(b)) out.push({ ...ask(b), when: { unless: { [k(b)]: YES } } })
+    for (const b of ['openUp', 'cleanUp'] as const) if (!has(b)) out.push({ ...ask(b), set: now === 'wakeUp' ? { [firstKey(s.id)]: b } : undefined, when: { unless: { [k(b)]: YES } } })
     if (now !== 'growUp') out.push({ ...ask('growUp'), when: { vars: Object.fromEntries([k('cleanUp'), ...(s.growUp.needs || [])].map(x => [x, YES])), unless: { [k('growUp')]: YES } } })
     for (const o of s.showUp) {
       const vars: Vars = {}

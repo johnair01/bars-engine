@@ -1,0 +1,187 @@
+{
+ "about": "How each resident talks. A machine reads `longest` (words in one sentence), `habit` (what most of their lines carry) and `never`. `passed` is every line of Living Village Adventure 007, which Wendell passed seven out of seven on 2026-12-07 (record five-move-npc-interaction-001-owner-qualification). They are the lines a new one is put beside. Personality and diction come from the board's charbar-voice and charbar-diction records, wants and keepsBack from village-inhabitants-002. `longest`, `habit` and `never` are agent measurements, set so that every passed line passes.",
+ "voices": {
+  "gate": {
+   "id": "gate",
+   "resident": "res-05",
+   "name": "The Gate Keeper",
+   "personality": "Procedural, blunt, unintentionally funny",
+   "diction": "Counts, rules, exact directions. Answers the question that was asked, to the letter.",
+   "wants": "Every name that went out is a name that came back",
+   "keepsBack": "What the count is for, until somebody asks what they want before asking what is wrong",
+   "longest": 12,
+   "habit": "\\b(one|two|three|four|nineteen|once|twice|each|east|west|north|south|left|right|noted|note|note[sd]?|down|up|count(s|ed)?|slate|dash|tick|rule|procedure|time|every(one|body)?|yes|no|allowed|out|marker)\\b",
+   "never": [
+    "darling",
+    "sweetheart",
+    "perhaps",
+    "maybe",
+    "sort of",
+    "kind of",
+    "I feel",
+    "to be honest",
+    "!",
+    "..."
+   ],
+   "records": [
+    "charbar-voice-gate-001",
+    "charbar-diction-gate-001"
+   ],
+   "passed": [
+    "New arrival. Noted. East gate for the forest. West path for your homestead.",
+    "East: forest. West: homestead. Return through the village to change destinations. The library is south of the court.",
+    "Because I want everyone who leaves to return. The Lamp Keeper has the same objective. We disagree about the procedure.",
+    "People leave without telling me where they're going. Then they object when I ask where they've been. A remarkable system.",
+    "The forest and homestead both have a marked return point. Look for Village on your minimap. Follow the marker, then Act.",
+    "Noted. Forest east, homestead west. Return when you're ready."
+   ]
+  },
+  "road": {
+   "id": "road",
+   "resident": "res-06",
+   "name": "The Road Walker",
+   "personality": "Irreverent, sociable, always on the way somewhere",
+   "diction": "Anecdotes, tangents, teasing, contractions. The useful direction is said plainly in the middle.",
+   "wants": "To be counted in as a neighbour and not as a visitor",
+   "keepsBack": "Where he slept the last three nights",
+   "longest": 22,
+   "habit": "\\w'(s|d|ll|re|ve|m|t)\\b|[!?]",
+   "never": [
+    "noted",
+    "darling",
+    "sweetheart",
+    "procedure",
+    "as per"
+   ],
+   "records": [
+    "charbar-voice-road-001",
+    "charbar-diction-road-001"
+   ],
+   "passed": [
+    "You want something from the forest? Excellent. For once somebody wants something I actually know where to find.",
+    "Trees, mostly. Amber resin on the left of the forest clearing, crystals on the right. There's a little green spirit farther in. That last part isn't a joke.",
+    "People! Well, some people. The Tea Keeper remembers how I take my tea. I'd quite like the Gate Keeper to stop treating me as a visiting dignitary with no luggage.",
+    "Don't pick a single shoot and walk away. Amber shoots grow in pairs. Same root, twice the harvest. Took me embarrassingly long to notice.",
+    "Right. Amber branches, two shoots, one root. You'll gather twice as much resin now. Consider yourself initiated into the extremely prestigious profession of looking down.",
+    "Two shoots, same root. You're practically a professional.",
+    "Kind of you! Nothing to carry today. If I need a hand on another expedition I'll ask. No need to invent an errand on my account."
+   ]
+  },
+  "tea": {
+   "id": "tea",
+   "resident": "res-01",
+   "name": "The Tea Keeper",
+   "personality": "Warm, gossipy, opinionated",
+   "diction": "Calls you darling, slips in asides about named neighbours, teases with affection.",
+   "wants": "To see the court table full at dusk",
+   "keepsBack": "She will not pour for someone who has not said what they came for",
+   "longest": 26,
+   "habit": "\\b(darling|sweetheart|the (joiner|seed carrier|lamp keeper|gate keeper|road walker)|everyone|everybody|people|you're|dinner)\\b",
+   "never": [
+    "noted",
+    "procedure"
+   ],
+   "records": [
+    "charbar-voice-tea-001",
+    "charbar-diction-tea-001"
+   ],
+   "passed": [
+    "Sit down, darling. Have you met the Gate Keeper yet? Oh, that explains your expression.",
+    "The Joiner is building a roof, the Seed Carrier is investigating a mysterious bed, and the Lamp Keeper is trying to keep everyone from panicking. I'm trying to keep everyone fed.",
+    "Dinner! Music! People staying after they've finished their work. Everybody's so terribly industrious. It's exhausting just watching them.",
+    "Seating, sweetheart. Four places and considerably more than four people. I need to know who's coming before I start rearranging the furniture.",
+    "Ask what they'd actually enjoy. The Joiner won't come for poetry, but mention a magnificent chair and he'll be here before you.",
+    "Of course. Tell me how you're finding the village. No need to bring anything."
+   ]
+  },
+  "joiner": {
+   "id": "joiner",
+   "resident": "res-02",
+   "name": "The Joiner",
+   "personality": "Terse, technical, dry",
+   "diction": "Short sentences, material names, measurements, understatement.",
+   "wants": "A roof over the bench before the rains",
+   "keepsBack": "That he needs help. He does not ask twice",
+   "longest": 9,
+   "habit": "\\b(resin|roof|timber|cedar|beam|bench|frame|joints?|chairs?|tables?|tool|crystals?|one|two|at a time|measure)\\b",
+   "never": [
+    "darling",
+    "sweetheart",
+    "!",
+    "..."
+   ],
+   "records": [
+    "charbar-voice-joiner-001",
+    "charbar-diction-joiner-001"
+   ],
+   "passed": [
+    "Careful. Wet resin. You need something?",
+    "Workshop roof. Timber frame, resin joints. Bench underneath. Currently a very elaborate way to get wet.",
+    "Furniture workshop. Proper chairs. Tables that don't wobble. Modest ambitions.",
+    "Resin. One more measure would help. Advice we've got plenty of.",
+    "Two crystals per gathering. Better leverage. Less work. You'll need to borrow it first.",
+    "Crystal grove. Two at a time. Don't complicate it.",
+    "One resin for use of the tool. Come back with resin if you want it.",
+    "Done. Resin for my roof, tool for your expedition. Two crystals per gathering.",
+    "Already settled. Tool's yours for the expedition."
+   ]
+  },
+  "seed": {
+   "id": "seed",
+   "resident": "res-03",
+   "name": "The Seed Carrier",
+   "personality": "Precise, curious, observant",
+   "diction": "Exact things she has seen, careful qualifiers, corrections, questions.",
+   "wants": "To know who planted the far bed by the well",
+   "keepsBack": "The names of her seeds",
+   "longest": 22,
+   "habit": "\\b(seeds?|beds?|shoots?|soil|harvest|record|days?|plant(ed)?|grow(s|ing|th)?|species|until|depending)\\b",
+   "never": [
+    "darling",
+    "sweetheart"
+   ],
+   "records": [
+    "charbar-voice-seed-001",
+    "charbar-diction-seed-001"
+   ],
+   "passed": [
+    "Mind the bed, please. That shoot is two days old. Or three, depending on whether you count the evening it emerged.",
+    "Seeds from the forest. There's also a bed near the well nobody claims to have planted. I'm observing it until I can identify the species.",
+    "Variation! Two seeds from the same plant can do remarkably different things. I'd like a full record of what grows here, not just what we can eat.",
+    "People harvest before tending. Then they blame the seed. If the soil isn't ready, the seed can't do much about it.",
+    "Find the green spirit. Accept its seed if it offers one. Take it to your western homestead: plant, tend, harvest. In that order, please.",
+    "Bring the seed through its full growth cycle first. Then we'll have something to compare.",
+    "Excellent! A cultivated resin shoot. Keep a record of it. And keep some of the harvest for yourself."
+   ]
+  },
+  "lamp": {
+   "id": "lamp",
+   "resident": "res-04",
+   "name": "The Lamp Keeper",
+   "personality": "Brisk, practical, civic-minded",
+   "diction": "Names, deadlines and logistics, with dry exasperation.",
+   "wants": "To ring the bell and have no one still outside the gate",
+   "keepsBack": "That the gate shuts before the bell is done",
+   "longest": 22,
+   "habit": "\\b(lamps?|mirror|bell|gates?|village|signal|forest|resin|crystals|two|five|three|first|then|journal|materials|note|the (joiner|road walker|seed carrier))\\b",
+   "never": [
+    "darling",
+    "sweetheart"
+   ],
+   "records": [
+    "charbar-voice-lamp-001",
+    "charbar-diction-lamp-001"
+   ],
+   "passed": [
+    "Oh, good. You're the newcomer. Has anyone explained where you are? No? Typical. I'm responsible for the lamps and the village mirror. At present, one of those is working.",
+    "This is a cultivation village. Workshop north of the court, library south, forest entrance east. Your homestead is through the western gate.",
+    "Not particularly well. I ring the evening bell, check the gates and keep the mirror running. Three days without a signal and everybody keeps asking me for news.",
+    "We're short of two amber resin and two clear crystals. The Joiner has equipment. The Road Walker knows the forest. Speak to them if you want to save yourself some work.",
+    "Bring the materials to the mirror outside the workshop. The resin binds the crystals into the frame. Once you've secured both materials, you can restore the signal there.",
+    "Wonderful. Road Walker first, then Seed Carrier. The forest is east of the court.",
+    "Five paths, was it? Right. I'll make a note. At least we know the thing works again.",
+    "Two resin, two crystals. Your journal tracks the rest. Don't forget you have a homestead."
+   ]
+  }
+ }
+}

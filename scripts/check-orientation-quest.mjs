@@ -46,7 +46,10 @@ function problems(written) {
   const later = new Map(q.nodes.map(n => [n.id, new Set(reads(n))]))
   for (let grew = true; grew;) { grew = false; for (const n of q.nodes) if (R.edges) for (const t of R.edges(q, n)) for (const k of later.get(t) || []) if (!later.get(n.id).has(k)) { later.get(n.id).add(k); grew = true } }
   const live = s => Object.entries(s.vars).flatMap(([k, v]) => (!R.edges || later.get(s.at).has(k) ? [[k, v]] : later.get(s.at).has('?' + k) ? [[k, 'given']] : [])).sort() // the order questions were asked in does not matter
-  const seen = new Set(), stack = [R.initial(q)]
+  // Every way a player could arrive: each other story this one remembers, in each way it could have gone.
+  const past = Object.entries(q.remembers || {}).reduce((all, [k]) => all.flatMap(v => [v, ...R.WAS.map(w => ({ ...v, [R.wasKey(k)]: w }))]), [{}])
+  const heard = new Set() // the lines each run hears, so an answer nobody can ever get is a fault
+  const seen = new Set(), stack = past.map(vars => ({ ...R.initial(q), vars }))
   let ends = 0
   while (stack.length) {
     const s = stack.pop(), key = JSON.stringify({ ...s, vars: live(s) }, (k, v) => (k === 'notes' || k === 'at' && v !== s.at ? 0 : v))
@@ -56,6 +59,7 @@ function problems(written) {
     if (/undefined|null|\{\w*\}/.test([v.line || '', v.cue, v.act || '', ...v.recap.flat()].join(' '))) bad.push(`${v.id} prints a blank`)
     const was = `${s.at}|${s.done.length}` // a save is opened once for each step, since packing every state takes minutes
     if (!saved.has(was) && saved.add(was) && JSON.stringify(R.unpack(q, R.pack(s))) !== JSON.stringify(s)) bad.push(`${v.id} does not open again from its save`)
+    heard.add(`${v.id}#${v.said}`)
     if (v.end) { ends++; if (!q.polarity && s.done.length !== q.stops.length) bad.push(`a run ends with ${s.done.length} of ${q.stops.length} stops done`); continue }
     for (const id of v.choices.length ? v.choices.map(c => c.id) : [undefined]) {
       const next = R.act(q, s, id, now).state
@@ -65,6 +69,7 @@ function problems(written) {
   }
   const met = new Set([...saved].map(k => k.split('|')[0])) // a polarity story has more than one road, so together the runs must reach every step (weeds need days away; runner.test.ts plays them)
   if (q.polarity) for (const n of q.nodes) if (n.farm !== 'reclear' && !met.has(n.id)) bad.push(`no run reaches ${n.id}`)
+  if (q.schema === R.DYNAMIC) for (const n of q.nodes) (n.lineIf || []).forEach((x, i) => { if (!heard.has(`${n.id}#${i}`)) bad.push(`${n.id} holds an answer no player can get: "${x.line}"`) })
   if (!ends) bad.push('no run ends')
   problems.count = { states: seen.size, ends }
   return [...new Set(bad)]
