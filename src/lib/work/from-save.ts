@@ -1,6 +1,6 @@
 import type { PrismaClient } from '@prisma/client'
 import { latestDoc } from '@/lib/board/store'
-import { pushTicket } from './queue'
+import { fileAnswer } from './carrier'
 import { ticketFromAnswer, ticketFromLever, ticketFromStep, type AnswerDoc, type LeverDoc, type RowDoc, type StepDoc } from './ticket'
 
 /**
@@ -20,7 +20,8 @@ export async function ticketFromSave(db: PrismaClient, board: string, collection
         ? ticketFromLever(board, collection, docId, doc as LeverDoc, row)
         : ticketFromAnswer(board, collection, docId, doc as AnswerDoc, row)
     if (!draft) return null
-    const r = await pushTicket(db, draft)
+    const r = await fileAnswer(db, draft)
+    if (!r) return null
     return { id: r.ticket.id, lane: r.ticket.lane, state: r.ticket.state, created: r.created }
   } catch (e) {
     console.error('[work] ticket from save failed', docId, e)

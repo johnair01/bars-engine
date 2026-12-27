@@ -1,8 +1,9 @@
 import 'server-only'
 import { db } from '@/lib/db'
 import { latestDoc, latestDocs } from '@/lib/board/store'
-import { merge, recordedAt, LISTS, type Resolved } from '@/lib/board/data'
+import { merge, recordedAt, replacedBy, LISTS, type Resolved } from '@/lib/board/data'
 import { lookUrl } from '@/lib/board/look-app/link'
+import { whichHolds, type Entry } from '@/lib/board/blank/holds'
 import { answerOf, type AnswerDoc, type RowDoc } from '@/lib/work/ticket'
 import { memberCanReadTicket, type CouncilMemberScope } from '@/lib/council/access'
 
@@ -13,13 +14,15 @@ import { memberCanReadTicket, type CouncilMemberScope } from '@/lib/council/acce
 
 export interface AnswerRead {
   id: string
-  state: 'answered' | 'open' | 'unknown id'
+  state: 'answered' | 'unsettled' | 'open' | 'unknown id'
   choice?: string
   label?: string
   steer?: string
   via?: string
   deferred?: boolean
   savedAt?: string
+  /** Unsettled: the store holds answers that disagree and nothing says which came later. Every one is here; none is picked. */
+  between?: Omit<AnswerRead, 'id' | 'state'>[]
 }
 
 type Opt = { v?: string; label?: string }
@@ -31,36 +34,65 @@ export function labelsOf(row: RowDoc | null, answer: string): string {
     .map(a => (opts.get(a) ?? a).replace(' (recommended)', '').replace(/^[A-Z]\. /, '')).join(' and ')
 }
 
-/** Pure: one id's answer from its latest `questions` save, its row, and its settled `resolved` entry. */
-export function answerFrom(id: string, save: (AnswerDoc & { deferred?: boolean; via?: string }) | null, row: RowDoc | null,
-                           settled: Record<string, unknown> | null): AnswerRead {
-  const choice = save ? answerOf(save) : ''
-  const steer = (save?.steer ?? '').trim()
-  if (save && (choice || steer || save.deferred)) {
-    return {
-      id, state: 'answered', choice, label: choice ? labelsOf(row, choice) : save.deferred ? 'Later' : 'Steer only',
-      ...(steer ? { steer } : {}), ...(save.via ? { via: save.via } : {}), ...(save.deferred ? { deferred: true } : {}),
-      ...(save.savedAt ? { savedAt: save.savedAt } : {}),
-    }
+type Save = AnswerDoc & { deferred?: boolean; via?: string; status?: string }
+type Settled = Record<string, unknown>
+
+const fromSave = (save: Save, row: RowDoc | null): Omit<AnswerRead, 'id' | 'state'> => {
+  const choice = answerOf(save) || (save.status ?? ''), steer = (save.steer ?? '').trim()
+  return {
+    choice, label: choice ? labelsOf(row, choice) : save.deferred ? 'Later' : 'Steer only',
+    ...(steer ? { steer } : {}), ...(save.via ? { via: save.via } : {}), ...(save.deferred ? { deferred: true } : {}),
+    ...(save.savedAt ? { savedAt: save.savedAt } : {}),
   }
-  // Answers settled before the store kept saves live only in `resolved/questions--<id>`.
-  if (settled && typeof settled.decision === 'string') {
-    return {
-      id, state: 'answered', choice: settled.decision, label: String(settled.label ?? ''),
-      ...(typeof settled.steer === 'string' && settled.steer ? { steer: settled.steer } : {}),
-      ...(typeof settled.via === 'string' && settled.via ? { via: settled.via } : {}),
-      ...(typeof settled.saved_at === 'string' ? { savedAt: settled.saved_at } : {}),
-    }
+}
+const fromSettled = (settled: Settled): Omit<AnswerRead, 'id' | 'state'> => ({
+  choice: String(settled.decision), label: String(settled.label ?? ''),
+  ...(typeof settled.steer === 'string' && settled.steer ? { steer: settled.steer } : {}),
+  ...(typeof settled.via === 'string' && settled.via ? { via: settled.via } : {}),
+  ...(typeof settled.saved_at === 'string' ? { savedAt: settled.saved_at } : {}),
+})
+
+/**
+ * Pure: one id's answer from its latest save, its row, its settled `resolved` entry and the original entry the record
+ * kept. A bulk `logged` stamp never hides the decision under it, and between decisions the newest holds
+ * (blank/holds.ts). Two that disagree with nothing to order them come back `unsettled`, with both.
+ */
+export function answerFrom(id: string, save: Save | null, row: RowDoc | null, settled: Settled | null, original: Settled | null = null): AnswerRead {
+  const read = new Map<Entry, Omit<AnswerRead, 'id' | 'state'>>()
+  if (save && (answerOf(save) || (save.steer ?? '').trim() || save.deferred || save.status)) {
+    const r = fromSave(save, row)
+    read.set({ decision: r.choice || (save.deferred ? 'deferred' : 'steer'), saved_at: save.savedAt, steer: r.steer }, r)
   }
+  for (const s of [settled, original]) if (s && typeof s.decision === 'string' && s.decision) read.set({ ...s }, fromSettled(s))
+  const held = whichHolds([...read.keys()])
+  if (held.state === 'holds') return { id, state: 'answered', ...read.get(held.entry)! }
+  if (held.state === 'unsettled') return { id, state: 'unsettled', between: held.between.map((e) => read.get(e)!) }
   return { id, state: row ? 'open' : 'unknown id' }
 }
 
+/** The body of a `resolved` record, or null when the record is missing or does not parse. */
+function entryIn(record: Record<string, unknown> | null): Settled | null {
+  if (record?.kind !== 'resolved' || typeof record.body !== 'string') return null
+  try { const e = JSON.parse(record.body); return e && typeof e === 'object' ? e as Settled : null } catch { return null }
+}
+
+const ANSWERED_KINDS = ['questions', 'positions', 'terms', 'causes'] as const
+
 export async function readAnswers(ids: string[]): Promise<AnswerRead[]> {
   return Promise.all(ids.map(async (id) => {
-    const [save, row, settled] = await Promise.all([
-      latestDoc('council', 'questions', id), latestDoc('council', 'rows', id), latestDoc('council', 'resolved', `questions--${id}`),
-    ])
-    return answerFrom(id, save as never, row as RowDoc | null, settled)
+    const row = await latestDoc('council', 'rows', id) as RowDoc | null
+    const own = (row as { kind?: string } | null)?.kind
+    // A row names its list. An id with no row is looked for in each, since the record outlives some cards.
+    const kinds = ANSWERED_KINDS.filter((k) => !row || k === own)
+    let last = answerFrom(id, null, row, null)
+    for (const kind of kinds) {
+      const [save, settled, original] = await Promise.all([
+        latestDoc('council', kind, id), latestDoc('council', 'resolved', `${kind}--${id}`), latestDoc('council', 'records', `resolved-${kind}-${id}`),
+      ])
+      last = answerFrom(id, save as never, row, settled, entryIn(original))
+      if (last.state === 'answered' || last.state === 'unsettled') return last
+    }
+    return last
   }))
 }
 
@@ -75,6 +107,7 @@ interface Head {
   steer: string | null
   deferred: string | null
   supersedes?: unknown
+  unfolded?: string | null
   look?: string | null
   rounds: unknown
   body: string | null
@@ -139,21 +172,16 @@ export function openFrom(heads: Head[], limit: number) {
     const many = Array.isArray(s.choices) ? s.choices.filter(Boolean) : []
     return !!(s.choice || many.length || (s.steer ?? '').trim() || s.deferred === 'true')
   }
-  // A look a newer open look names in `supersedes` is folded under it: the page draws it under the newer card and asks
-  // nothing, so the pile list leaves it out too and says where it went (`folded`).
-  const names = (v: unknown): string[] => (Array.isArray(v) ? v : typeof v === 'string' ? [v] : []).filter((x): x is string => typeof x === 'string')
-  const foldedInto = new Map<string, string>()
-  for (const h of rows.values()) {
-    if (h.kind !== 'questions' || answered(h.doc_id)) continue
-    for (const old of names(h.supersedes)) if (old !== h.doc_id && !foldedInto.has(old)) foldedInto.set(old, h.doc_id)
-  }
+  // A card a newer card names in `supersedes` is folded under it and asks nothing, so the pile list leaves it out too and
+  // says where it went (`folded`). An answered replacement folds it just the same: his answer there is the answer.
+  const foldedInto = replacedBy([...rows.values()].filter((h) => h.kind === 'questions' || h.kind === 'positions')
+    .map((h) => ({ id: h.doc_id, supersedes: h.supersedes })))
   const questions: OpenQuestion[] = []
   const folded: { id: string; into: string }[] = []
   for (const h of rows.values()) {
     if (h.kind !== 'questions' || answered(h.doc_id)) continue
-    let into = foldedInto.get(h.doc_id)
-    for (const seen = new Set([h.doc_id]); into && foldedInto.has(into) && !seen.has(into); ) { seen.add(into); into = foldedInto.get(into) }
-    if (into && into !== h.doc_id && rows.has(into)) { folded.push({ id: h.doc_id, into }); continue }
+    const into = saved.get(h.doc_id)?.unfolded ? undefined : foldedInto.get(h.doc_id)
+    if (into) { folded.push({ id: h.doc_id, into }); continue }
     questions.push({ id: h.doc_id, q: (typeof h.q === 'string' ? h.q : '').slice(0, 300), kind: h.kind, postedAt: iso(h.received_at),
       ...(isLookHead(h.doc_id, h.look) ? { link: lookUrl(h.doc_id) } : {}) })
   }
@@ -180,7 +208,7 @@ export async function listOpen(limit: number, ticketScope?: CouncilMemberScope) 
     SELECT DISTINCT ON (collection, doc_id) collection, doc_id,
       data->>'kind' AS kind, data->>'q' AS q, data->>'name' AS name,
       data->>'decision' AS decision,
-      data->>'choice' AS choice, data->'choices' AS choices, data->>'steer' AS steer, data->>'deferred' AS deferred, data->'supersedes' AS supersedes, data->>'look' AS look,
+      data->>'choice' AS choice, data->'choices' AS choices, data->>'steer' AS steer, data->>'deferred' AS deferred, data->'supersedes' AS supersedes, data->>'unfolded' AS unfolded, data->>'look' AS look,
       CASE WHEN data->>'kind' = 'battles' OR collection = 'battles' THEN data->'rounds' END AS rounds,
       data->>'savedAt' AS saved_at, received_at
     FROM board_saves
@@ -190,7 +218,7 @@ export async function listOpen(limit: number, ticketScope?: CouncilMemberScope) 
     SELECT DISTINCT ON (collection, doc_id) collection, doc_id,
       data->>'kind' AS kind, data->>'q' AS q, data->>'name' AS name,
       data->>'decision' AS decision,
-      data->>'choice' AS choice, data->>'steer' AS steer, data->>'deferred' AS deferred, data->'supersedes' AS supersedes, data->>'look' AS look,
+      data->>'choice' AS choice, data->>'steer' AS steer, data->>'deferred' AS deferred, data->'supersedes' AS supersedes, data->>'unfolded' AS unfolded, data->>'look' AS look,
       data->>'savedAt' AS saved_at, received_at
     FROM board_saves
     WHERE board = 'council' AND collection IN ('rows', 'questions', 'battles', 'resolved')
@@ -270,7 +298,8 @@ export interface VisibleRead {
  * Pure: for each id, whether the page will draw it and where, from the data the page's script would carry. It runs the
  * same `merge` as /board/data.js, then the page's own status rule (`status` and `qLook` in board/template.html): a save
  * later than the record is `saved`, a record alone is `recorded`, neither is `open`; a look sits on Your eyes, a card
- * inside a battle sits in the battle, and a question a newer open question supersedes asks nothing.
+ * inside a battle sits in the battle, and a question a newer card supersedes asks nothing, answered or not, unless he
+ * brought it back.
  */
 export function visibleFrom(docs: Parameters<typeof merge>[0], ids: string[]): VisibleRead[] {
   const out = merge(docs)
@@ -285,8 +314,8 @@ export function visibleFrom(docs: Parameters<typeof merge>[0], ids: string[]): V
     if (typeof c.savedAt === 'string' && (!r || Date.parse(c.savedAt) > recordedAt(r))) return 'saved'
     return r ? 'recorded' : 'open'
   }
-  const openQuestions = cards('questions').filter((q) => statusOf('questions', q) === 'open') // rwFolds folds any replaced question, a look or not
-  const superseded = new Set(openQuestions.flatMap((q) => (Array.isArray(q.supersedes) ? (q.supersedes as string[]) : typeof q.supersedes === 'string' ? [q.supersedes] : [])))
+  const replaced = replacedBy(Object.entries(docs.rows ?? {}).filter(([, r]) => r.kind === 'questions' || r.kind === 'positions')
+    .map(([id, r]) => ({ id, supersedes: r.supersedes })))
   return ids.map((id): VisibleRead => {
     const raw = docs.rows?.[id] ?? docs.battles?.[id] // the record's own battles draw too (#971)
     if (!raw) return { id, visible: false, where: 'nowhere', why: 'No row with this id in the store, so the page has nothing to draw.' }
@@ -294,12 +323,16 @@ export function visibleFrom(docs: Parameters<typeof merge>[0], ids: string[]): V
     if (!(LISTS as readonly string[]).includes(kind))
       return { id, visible: false, where: 'nowhere', why: `The row's kind is "${kind}", and the page draws only ${LISTS.join(', ')}.` }
     const card = cards(kind).find((c) => c.id === id)
+    const top = replaced.get(id)
+    const foldWhy = `${top} replaced it, so it folds under that card and asks nothing.`
+    if (!card && top && kind === 'questions' && !docs.questions?.[id]?.savedAt && !docs.resolved?.[`questions--${id}`])
+      return { id, visible: false, where: 'nowhere', why: foldWhy }
     if (!card) return { id, visible: false, where: 'nowhere', why: 'The record settled it, so /board/data.js leaves it out; it stays in the store.' }
     const st = statusOf(kind, card)
     if (st === 'saved') return { id, visible: false, where: 'Answered', why: `He answered it (saved ${String(card.savedAt)}), so it left Open. It is not missing.` }
     if (st === 'recorded') return { id, visible: false, where: 'Settled', why: 'The record holds a decision for it, so it is off Open.' }
     if (inBattle.has(id)) return { id, visible: true, where: 'a battle card', why: 'A battle names it, so it draws inside the battle, not on Open.' }
-    if (kind === 'questions' && superseded.has(id)) return { id, visible: false, where: 'nowhere', why: 'A newer open look supersedes it.' }
+    if (kind === 'questions' && top && !card.unfolded) return { id, visible: false, where: 'nowhere', why: foldWhy }
     if (kind === 'questions' && card.look === true) return { id, visible: true, where: 'Your eyes', why: 'Open look; the page draws it on Your eyes.' }
     return { id, visible: true, where: 'Open', why: 'Open and not in a battle; the page draws it on Open.' }
   })

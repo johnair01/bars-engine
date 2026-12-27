@@ -1,8 +1,19 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { NextRequest } from 'next/server'
 import { applicableMoves } from '../../contract'
 import { offersFor } from '../offers'
 import { ASKS_NEXT, digestOf, feelingsIn, gateRefusal, heardLine, newPlay, parsePick, playRead, playSay, reservationsIn, sessionOf, type PlayRecord } from '../play'
+import { PLAY_CARD_URI, PLAY_RESOURCE, playCardView, playLink } from '../card'
+import { playCardHtml, playPageHtml, playPageMessage, readPlayResource } from '../card-html'
 import { UNPACKING_QUESTIONS } from '@/lib/quest-grammar/unpacking-constants'
+
+// The durable page's route: the player's own board session, the same playReadFor/playSayFor engine and digest guard.
+const pageAuth = vi.hoisted(() => ({ player: { id: 'player-a' } as { id: string } | null }))
+vi.mock('@/lib/auth', () => ({ getCurrentPlayer: async () => pageAuth.player }))
+const pageStore = vi.hoisted(() => ({ read: vi.fn(), say: vi.fn() }))
+vi.mock('@/lib/cultivation/chat/store', () => ({ playReadFor: pageStore.read, playSayFor: pageStore.say }))
+vi.mock('server-only', () => ({}))
+import { GET as pageGet, POST as pagePost } from '@/app/board/play/[game]/route'
 
 /** Pick through the loop the way a chat client does: each pick carries the digest it saw. */
 function pick(r: PlayRecord, say: string) {
@@ -124,5 +135,109 @@ describe('the chat-played core loop', () => {
       expect(out.answer).toEqual(playRead(r))
     }
     for (const say of ['1', '2: frustrated', 'next steps for my dinner']) expect(ASKS_NEXT.test(say)).toBe(false)
+  })
+})
+
+describe('the BAR play card as data', () => {
+  it('wraps play_read with the same text, digest, moves and the durable page link', () => {
+    const a = playRead(newPlay('dinner'))
+    const v = playCardView(a)
+    expect(v).toMatchObject({
+      kind: 'play-card', game: 'dinner', phase: 'seed', digest: digestOf(newPlay('dinner')),
+      refused: null, link: 'https://bars-engine.vercel.app/board/play/dinner', text: a.text,
+    })
+    expect(v.moves).toEqual(a.moves)
+    expect(playLink('my bar', 'https://example.test')).toBe('https://example.test/board/play/my%20bar')
+  })
+
+  it('carries a refusal and the refreshed list, so the card and the model see the same state', () => {
+    const r0 = newPlay('dinner')
+    const r1 = playSay(r0, '1', digestOf(r0)).next!
+    const stale = playSay(r1, '1: a dinner', digestOf(r0)).answer
+    const v = playCardView(stale)
+    expect(v.refused).toContain('This BAR changed since you last saw it')
+    expect(v.digest).toBe(digestOf(r1))
+    expect(v.moves.map((m) => m.id)).toEqual(playRead(r1).moves.map((m) => m.id))
+  })
+})
+
+describe('the BAR play card pages', () => {
+  it('serves the MCP App page with the apps bundle and the play_say call', () => {
+    expect(PLAY_RESOURCE.uri).toBe(PLAY_CARD_URI)
+    const res = readPlayResource(PLAY_CARD_URI)
+    expect(res?.contents[0]).toMatchObject({ uri: PLAY_CARD_URI, mimeType: 'text/html;profile=mcp-app' })
+    expect(res?.contents[0].text).toContain('window.McpExtApps=')
+    expect(res?.contents[0].text).toContain('play_say')
+    expect(res?.contents[0].text.match(/<\/script>/g)).toHaveLength(2)
+    expect(readPlayResource('ui://elsewhere')).toBeNull()
+    expect(playCardHtml()).toContain('Open this card on the board')
+  })
+
+  it('draws the durable page with the exact text, the moves and no secret', () => {
+    const a = playRead(newPlay('dinner'))
+    const html = playPageHtml(playCardView(a))
+    expect(html).toContain('Plant this BAR')
+    expect(html).toContain('/board/play/')
+    expect(html).toContain('Send this answer')
+    expect(html).toContain('"dinner"')
+    expect(html).not.toContain('Bearer')
+    expect(html).not.toContain('COUNCIL_MENU_TOKEN')
+    expect(playPageMessage('Not a BAR name', 'bad')).toContain('Not a BAR name')
+  })
+})
+
+describe('the durable BAR play page', () => {
+  const ctx = (game = 'dinner') => ({ params: Promise.resolve({ game }) })
+  const req = (body?: unknown) => new NextRequest('https://bars-engine.vercel.app/board/play/dinner', {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  } as never)
+  const answer = {
+    game: 'dinner', phase: 'seed' as const, digest: 'a'.repeat(64),
+    moves: [{ n: 1, id: 'plant', line: 'Plant this BAR', needs: 'none' as const }],
+    text: 'BAR "dinner": not planted yet.\nWhat\'s next:\n1. Plant this BAR',
+  }
+  beforeEach(() => { pageAuth.player = { id: 'player-a' }; pageStore.read.mockReset(); pageStore.say.mockReset() })
+
+  it('sends a visitor with no sign-in to /login and back', async () => {
+    pageAuth.player = null
+    const res = await pageGet(req(), ctx())
+    expect(res.status).toBe(307)
+    expect(res.headers.get('location')).toContain('/login?returnTo=')
+  })
+
+  it('refuses a bad BAR name and draws the card for a signed-in player', async () => {
+    const badRes = await pageGet(req(), ctx('../etc'))
+    expect(badRes.status).toBe(400)
+    expect(await badRes.text()).toContain('Not a BAR name')
+    pageStore.read.mockResolvedValue(answer)
+    const res = await pageGet(req(), ctx())
+    expect(res.status).toBe(200)
+    const html = await res.text()
+    expect(html).toContain('Plant this BAR')
+    expect(html).toContain('dinner')
+    expect(pageStore.read).toHaveBeenCalledWith('player-a', 'dinner')
+  })
+
+  it('posts a pick through playSayFor and refuses a stale digest with the refreshed card', async () => {
+    pageStore.say.mockResolvedValue({
+      ...answer, refused: 'This BAR changed since you last saw it (state aaaaaaaaaaaa). Here is where it stands now.',
+    })
+    const res = await pagePost(req({ say: '1', digest: 'old-digest' }), ctx())
+    expect(res.status).toBe(200)
+    expect(pageStore.say).toHaveBeenCalledWith('player-a', 'dinner', '1', 'old-digest', 'board-play-page')
+    const body = await res.json()
+    expect(body.isError).toBe(true)
+    expect(body.view.refused).toContain('This BAR changed since you last saw it')
+    expect(body.view.moves[0].id).toBe('plant')
+  })
+
+  it('refuses missing say or digest and a visitor with no sign-in', async () => {
+    expect((await pagePost(req({ digest: 'd' }), ctx())).status).toBe(400)
+    expect((await pagePost(req({ say: '1' }), ctx())).status).toBe(400)
+    pageAuth.player = null
+    expect((await pagePost(req({ say: '1', digest: 'd' }), ctx())).status).toBe(401)
+    expect(pageStore.say).not.toHaveBeenCalled()
   })
 })

@@ -15,6 +15,8 @@ export interface TicketContract {
   done?: string
   /** A LensGoal id (bars-engine /api/lenses/goals), e.g. `career-q1`. */
   goal?: string
+  /** The milestone this ticket attempts, as a name or node id; it becomes `milestone:<name>` in the graph. */
+  milestone?: string
 }
 
 /** The fields a lane without the project's context needs before it can start. `goal` is asked for, not required yet. */
@@ -36,11 +38,12 @@ export function cleanContract(v: unknown): TicketContract {
   const files = (Array.isArray(o.files) ? o.files : typeof o.files === 'string' ? o.files.split(',') : [])
     .map(f => str(f, 300)).filter(Boolean).slice(0, 50)
   const out: TicketContract = {}
-  const repo = str(o.repo, 200), done = str(o.done, 1000), goal = str(o.goal, 120)
+  const repo = str(o.repo, 200), done = str(o.done, 1000), goal = str(o.goal, 120), milestone = str(o.milestone, 200)
   if (repo) out.repo = repo
   if (files.length) out.files = files
   if (done) out.done = done
   if (goal) out.goal = goal
+  if (milestone) out.milestone = milestone
   return out
 }
 
@@ -51,7 +54,7 @@ export function cleanContract(v: unknown): TicketContract {
 export function contractFromBrief(brief: string): TicketContract {
   const found: Record<string, string> = {}
   for (const line of brief.split('\n')) {
-    const m = line.match(/^\s*[-*]?\s*(repo|files|done|goal)\s*:\s*(.+)$/i)
+    const m = line.match(/^\s*[-*]?\s*(repo|files|done|goal|milestone)\s*:\s*(.+)$/i)
     if (m && !found[m[1].toLowerCase()]) found[m[1].toLowerCase()] = m[2].replace(/`/g, '')
   }
   return cleanContract(found)

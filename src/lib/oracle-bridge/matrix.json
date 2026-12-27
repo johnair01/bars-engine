@@ -1,0 +1,8 @@
+{
+  "shaman": { "UL": "somatic_or_fear_charge", "UR": "agent_thrashing_anomaly", "LL": "unspoken_field_tension", "LR": "systemic_ritual_deadlock" },
+  "challenger": { "UL": "avoided_risk_impulse", "UR": "unverified_claim", "LL": "unspoken_conflict", "LR": "weak_gate_enforcement" },
+  "regent": { "UL": "role_confusion", "UR": "contract_violation", "LL": "ownership_deadlock", "LR": "missing_governance_rule" },
+  "architect": { "UL": "over_optimization_loop", "UR": "unbounded_execution", "LL": "protocol_mismatch", "LR": "topology_defect" },
+  "diplomat": { "UL": "empathy_blindspot", "UR": "unreadable_output", "LL": "context_collapse", "LR": "fragmented_vocab" },
+  "sage": { "UL": "altitude_mismatch_ul", "UR": "premature_execution", "LL": "phase_desync", "LR": "emergent_cycle_stall" }
+}

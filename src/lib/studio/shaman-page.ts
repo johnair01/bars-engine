@@ -3,7 +3,7 @@
  * Shaman walks there along the ring and does that room's own verb with his body (VERBS below; the machine answers in
  * altitude.js verbFx), and only then the waiting row opens as a card beside the room, in the Council Board's card
  * language. A seal or a steer is the board's own save (POST /api/board/saves); the card then folds into an ember on the
- * room, which brightens once the board pull has recorded the save on main. When a root blocker holds the Hearth it is
+ * room, which brightens once a load finds the save in the board store. When a root blocker holds the Hearth it is
  * cold: tap it and the Shaman walks in off the ring, kneels, breathes once over the coals, and the root's card opens
  * beside the Hearth; "Relight the Hearth: say go ahead" is the board's blocking-gate save, and the Hearth goes to
  * kindling. The cards are the only words; nothing in the scene is text, a number or a panel.
@@ -97,8 +97,7 @@ canvas{display:block;margin:0 auto;touch-action:manipulation;cursor:pointer}
     const h = world.hearth || { state: 'lit', root: null, queue: [] }, root = h.root
     if (!root) return { state: 'lit', root: null, queue: [], holds: [], bright: false }
     const state = h.state === 'cold' && given(root.id) ? 'kindling' : h.state
-    // a cold pull holds every room holding an ember, which only this browser knows
-    const holds = root.source === 'pull' ? STAGES.filter(function (st) { return embers.some(function (e) { return e.stage === st }) }) : (root.holds || [])
+    const holds = root.holds || []
     return { state: state, root: root, queue: h.queue || [], holds: holds, bright: !!(world.answered && world.answered[root.id]) }
   }
   // ---- each room's verb: what the body does, in figure-local units (feet at 0, head near -22, +x the way he faces) ----
@@ -329,7 +328,7 @@ canvas{display:block;margin:0 auto;touch-action:manipulation;cursor:pointer}
     card.appendChild(el('p', 'why', 'Given: ' + (e.given || '')))
     let when = e.savedAt; try { when = new Date(e.savedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) } catch (x) { /* as saved */ }
     card.appendChild(el('p', 'why', 'When: ' + when))
-    card.appendChild(el('p', 'note', on ? 'Recorded on main.' : demo ? 'demo: nothing is saved' : 'Waiting for the board pull, which records it on main within about fifteen minutes.'))
+    card.appendChild(el('p', 'note', on ? 'Saved on the board.' : demo ? 'demo: nothing is saved' : 'Sent. The next load shows it as saved.'))
     const row = el('div', 'row'), c = el('button', 'quiet', 'Close'); c.type = 'button'; c.onclick = function () { closeCard() }; row.appendChild(c); card.appendChild(row)
     show(e.stage)
   }

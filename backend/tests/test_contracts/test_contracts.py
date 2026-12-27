@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from app.contracts import (BudgetRule, ContractRef, DesignContract, DimensionRule, ImageRef, PaletteRule, SilhouetteRule,
                            StageLog, SurfaceBinding, Swatch, resolve)
 from app.contracts.pilots import HEAD_CONTRACT_001, MOUNTAIN_PASSAGE_HOMESTEAD, PILOTS
-from app.contracts.schema import DIR, MODELS, render
+from app.contracts.schema import MODELS, path_of, render
 from app.contracts.stages import EventAdapter
 
 SHA = "a" * 64
@@ -136,7 +136,7 @@ def test_stage_log_rejects_skips_and_mixed_contracts():
 
 def test_committed_schema_matches_model_json_schema():
     for name, model in MODELS.items():
-        assert (DIR / f"{name}.schema.json").read_text() == render(model), name
-        json.loads((DIR / f"{name}.schema.json").read_text())
+        assert path_of(name).read_text() == render(model), name
+        json.loads(path_of(name).read_text())
     r = subprocess.run([sys.executable, "-m", "app.contracts.schema", "--check"], capture_output=True, text=True)
     assert r.returncode == 0, r.stdout

@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { db } from '@/lib/db'
 import { authorStamp } from '@/lib/board/author'
 import { agentOfSource } from '@/lib/board/award'
+import { getOrCreateAgentPlayer } from '@/lib/mcp/agent-player'
 import { boardOwnerId } from '@/lib/board/owner'
 import { sessionWrite, type SessionDoc } from '@/lib/board/session-write'
 import { mintColorlessVibulon } from '@/lib/economy/colorless'
@@ -65,6 +66,7 @@ export const StrictBarProvenanceSchema = z
     tweet_id: NonBlank.optional(),
     face: GmFaceSchema.optional(),
     note: z.string().max(1000).optional(),
+    agentPlayerId: NonBlank.max(120).optional(),
   })
   .superRefine((prov, ctx) => {
     const hasOrigin = Boolean(
@@ -92,7 +94,6 @@ export const CreateCustomBarArgsSchema = z.strictObject({
     .regex(/^[A-Za-z0-9_-]{4,120}$/, 'id must be 4..120 chars of letters, digits, underscore, or hyphen')
     .optional(),
   creatorId: NonBlank.max(120).optional(),
-  /** The agent making this BAR (e.g. `claude/thread-name`). The server signs it into the author stamp, so a BAR made through the shared sign-in still says which agent made it. */
   agent: NonBlank.max(80).optional(),
   title: NonBlank.max(160),
   description: NonBlank.max(20000),
@@ -100,9 +101,7 @@ export const CreateCustomBarArgsSchema = z.strictObject({
   visibility: BarVisibilitySchema.default('private'),
   reward: z.number().int().min(0).max(100).default(1),
   moveType: BarMoveTypeSchema.optional(),
-  /** NPG-15: the ticket this move serves. With moveType, the BAR is refused before it is written when the move is out of order on the ticket's ledger. */
   ticket: z.string().regex(/^(ticket:)?[A-Za-z0-9_-]{3,64}$/, 'ticket is a ticket id').optional(),
-  /** NPG-15b: the frame of the ticket this move works in (root, or a BAR as bar:<id>). With ticket and moveType. */
   frame: z.string().regex(/^(root|bar:[A-Za-z0-9_-]{3,64})$/, 'frame is root or bar:<id>').optional(),
   allyshipDomain: AllyshipDomainSchema.optional(),
   gmFace: GmFaceSchema.optional(),
@@ -126,7 +125,6 @@ export const QueryCustomBarsArgsSchema = z.strictObject({
   gmFace: GmFaceSchema.optional(),
   hexagramId: z.number().int().min(1).max(64).optional(),
   campaignRef: NonBlank.max(120).optional(),
-  /** Only BARs whose server-signed author stamp names this agent. */
   agent: NonBlank.max(80).optional(),
   text: NonBlank.max(160).optional(),
   limit: z.number().int().min(1).max(100).default(25),
@@ -162,10 +160,6 @@ export type CreateCustomBarInput = z.infer<typeof CreateCustomBarArgsSchema>
 export type StrictBarProvenance = z.infer<typeof StrictBarProvenanceSchema>
 export type ImportCustomBarInput = z.infer<typeof ImportCustomBarArgsSchema>
 
-/**
- * Accounts whose private BARs this MCP principal owns and may read directly.
- * Godmode / admin never silently reads another account's private BARs.
- */
 export function allowedPrivateReaderIds(who: McpPrincipal): string[] {
   if (who.via === 'oauth') return [who.playerId]
   const ownerId = boardOwnerId()
@@ -176,11 +170,6 @@ export type ArbitrationResult =
   | { decision: 'direct_write'; creatorId: string; reason: string }
   | { decision: 'proposed_cross_graph_link'; creatorId: string; reason: string }
 
-/**
- * Enforce account-scoped BAR write arbitration (aligned with Skills/council-board-pydantic arbitrate_bar_write):
- * - OAuth callers write directly only into their own playerId; cross-account requests must propose a link.
- * - Council-token callers may seed into `test-admin` or `BOARD_OWNER_PLAYER_ID`, never silently into arbitrary player graphs.
- */
 export function arbitrateCustomBarWrite(who: McpPrincipal, requestedCreatorId?: string): ArbitrationResult {
   if (who.via === 'oauth') {
     const target = requestedCreatorId ?? who.playerId
@@ -215,9 +204,6 @@ export function arbitrateCustomBarWrite(who: McpPrincipal, requestedCreatorId?: 
   }
 }
 
-/**
- * Redact personal prose/somatic readings when `privacy_tier === 'structural_only'` on shared/public BARs.
- */
 export function sanitizeProvenanceForStorage(
   prov: StrictBarProvenance,
   visibility: 'public' | 'private' | 'campaign',
@@ -458,9 +444,7 @@ export async function callCustomBarMcpTool(
       return out({ ok: false, error: 'create_custom_bar validation failed', issues: parsed.error.issues }, true)
     }
     const input = parsed.data
-    // An Open Up BAR carries the receipts of the EA d20 rolls its frame already holds (log_move, roll: true). Read only.
     let rollReceipts: string[] = []
-    // NPG-15: a move BAR on a ticket keeps the ticket's move order (the one rule module). Without ticket, as before.
     if (input.moveType && input.ticket) {
       const ticket = input.ticket.replace(/^ticket:/, '')
       const ledger = await readLedger(db as unknown as LedgerDb, ticket)
@@ -473,10 +457,15 @@ export async function callCustomBarMcpTool(
         return out({ ok: false, error: `create_custom_bar refused, nothing written: ${verdict.reasons.join('; ')}`, nextMove: nextMove(ledger, frameOf(record)) }, true)
       if (input.moveType === 'openUp') rollReceipts = await storedReceiptIds(db, ticket, frameOf(record))
     }
+    let agentPlayerId: string | null = null
+    if (input.agent) {
+      try { agentPlayerId = (await getOrCreateAgentPlayer(input.agent, db as never)).id } catch { agentPlayerId = null }
+    }
     const arbitration = arbitrateCustomBarWrite(who, input.creatorId)
     if (arbitration.decision !== 'direct_write') {
       const stamp = authorStamp(who, input.provenance.authorStamp ?? input.provenance.author_stamp)
       const cleanProv = sanitizeProvenanceForStorage(input.provenance, input.visibility, stamp)
+      if (agentPlayerId) (cleanProv as Record<string, unknown>).agentPlayerId = agentPlayerId
       const slug = (input.id ?? input.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)).replace(
         /^-+|-+$/g,
         '',
@@ -570,11 +559,10 @@ export async function callCustomBarMcpTool(
       }
     }
 
-    // No agent given: sign the lane the connector's host names (claude.ai -> claude, chatgpt.com -> chatgpt), so a BAR
-    // made through the shared test-admin sign-in still names its lane and query_custom_bars { agent } finds it.
     const laneFallback = who.via === 'oauth' ? agentOfSource(authorStamp(who)) : null
     const stamp = authorStamp(who, input.agent ?? input.provenance.authorStamp ?? input.provenance.author_stamp ?? laneFallback ?? undefined)
     const cleanProv = sanitizeProvenanceForStorage(input.provenance, input.visibility, stamp)
+    if (agentPlayerId) (cleanProv as Record<string, unknown>).agentPlayerId = agentPlayerId
     const strandMetadata = JSON.stringify({
       schemaVersion: SCHEMA_VERSION,
       authorStamp: stamp,
@@ -632,8 +620,6 @@ export async function callCustomBarMcpTool(
       catch (e) { edgeErrors.push(`roll receipts not linked in the graph: ${e instanceof Error ? e.message : String(e)}`) }
     }
 
-    // A BAR made by an agent (`agent` argument) or by the system (council key) is born with one colorless vibeulon.
-    // A BAR a player makes by hand gets none, as before.
     const colorlessVibulonId = await mintColorlessVibulon(db, {
       barId: bar.id,
       title: bar.title,

@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { contractGaps, contractOf, laneTakes, type TicketContract } from './contract'
-import { isAttendedLane, isInteractiveLane, isLane, laneKind, lanePullRefusal, laneSlotPolicy, type LaneKind } from './lanes'
+import { isAttendedLane, isInteractiveLane, isLane, laneKind, lanePullRefusal, LANE_SLOT_RULE, laneCeiling, laneSlotPolicy, type LaneKind } from './lanes'
 import { laneGrant } from './chatgpt-lane'
 import { reconcileClaimContext, type ReconciledContext } from '@/lib/board/context-reconcile-db'
 import { claimTicket, dryLanes, moveTicket } from './queue'
+import { liveClaims } from './queue-admit'
+import { unmergedRefusal } from './merged-gate'
 import {
   cleanExemptions, cleanSkips, closeEvidence, closeResult, exemptionsOf, hashSessionSecret, LOOP_MOVES, loopMove,
   makeSessionSecret, parseSessionKey, planAfter, sessionKeyOf, sessionSecretMatches, type CloseEvidence,
@@ -106,6 +108,8 @@ interface ReleaseInput {
   claimId: string
   fencingToken: number
   reason?: string
+  /** Which of the three exits (equip.ts); the MCP tool checks it before this runs. */
+  exit?: string
   who: LoopWho
   now?: Date
   env?: Record<string, string | undefined>
@@ -392,9 +396,9 @@ export interface LaneSlotState {
 }
 
 /**
- * Capacity is the larger of the lane's floor and its live chats that hold no claim (plus a chat asking now), up to
- * the declared ceiling. A live chat that already holds a claim adds no slot. A slot is one active claim whose chat
- * session and lease are still live. Lapsed claims free a slot at once. The lane lamp (dryLanes) is the environment's
+ * Capacity follows LANE_SLOT_RULE: the live claims, plus the live chats holding none, plus a chat asking now, never
+ * under the lane's floor and never over its declared ceiling. So a chat is refused for room only at the ceiling. A slot
+ * is one active claim whose chat session and lease are still live. Lapsed claims free a slot at once. The lane lamp (dryLanes) is the environment's
  * report that usage is up, including a silent standing-worker lane.
  */
 export async function laneSlotState(
@@ -407,13 +411,13 @@ export async function laneSlotState(
   }) as { id: string; claimId: string | null }[]
   const liveIds = liveSessions.map(s => s.id)
   const liveChats = liveSessions.filter(s => !s.claimId).length + incomingChats
-  const capacity = Math.min(ceiling, Math.max(floor, liveChats))
   const claims = liveIds.length ? await db.workLoopClaim.findMany({
     where: { lane, status: 'active', leaseUntil: { gt: now }, sessionId: { in: liveIds } },
     select: { id: true, sessionId: true, leaseUntil: true }, orderBy: { leaseUntil: 'asc' },
   }) as { id: string; sessionId: string; leaseUntil: Date }[] : []
   const live = claims.map(c => ({ id: c.id, leaseUntil: c.leaseUntil }))
   live.sort((a, b) => a.leaseUntil.getTime() - b.leaseUntil.getTime())
+  const capacity = Math.min(ceiling, Math.max(floor, live.length + liveChats))
   // An attended lane is always open: no heartbeat or lamp check applies, and only the flexible slot capacity limits it.
   // An automated lane keeps the lamp and standing-worker heartbeat check exactly as before.
   const dry = attended ? new Set<string>() : await dryLanes(db, now)
@@ -421,7 +425,8 @@ export async function laneSlotState(
   const laneRow = usageUp ? await db.workLane.findUnique({ where: { lane }, select: { dry: true, dryUntil: true } }) as
     { dry: boolean; dryUntil: Date | null } | null : null
   const limiter = usageUp ? 'usage_limit' as const
-    : live.length >= capacity ? 'environment_at_capacity' as const : null
+    // Only the ceiling is full. A lane under it opens a slot for the next chat, so it is never reported as at capacity.
+    : live.length >= ceiling ? 'environment_at_capacity' as const : null
   return {
     lane, kind: laneKind(lane), alwaysOpen: attended,
     floor, ceiling, liveChats, capacity, liveSlots: live.length, heldClaimIds: live.map(c => c.id),
@@ -434,10 +439,13 @@ export async function laneSlotState(
 function slotRefusal(lane: string, slots: LaneSlotState): Failure {
   const why = slots.limiter === 'usage_limit'
     ? `the environment reported its usage limit is reached${slots.usageResetsAt ? `; usage resets at ${slots.usageResetsAt}` : ''}`
-    : `${slots.kind === 'attended' ? 'the attended lane is at capacity' : 'the environment is at capacity'} (${slots.capacity} slots)`
+    : `the lane is at its ceiling (${slots.capacity} of ${slots.ceiling} slots)`
   const held = slots.heldClaimIds.length ? slots.heldClaimIds.join(', ') : 'none'
   const frees = slots.nextLeaseExpiresAt ? `a slot frees when the next lease expires at ${slots.nextLeaseExpiresAt}` : 'a slot frees when a claim is released'
-  const error = `no_slots_available in ${lane}: ${why}. Limiter is ${slots.limiter}. Capacity is ${slots.capacity}, held claims are ${held}; ${frees} or when usage resets. Stop or wait before opening another chat.`
+  const raise = slots.limiter === 'usage_limit'
+    ? 'More slots would not help until usage resets.'
+    : `To open more, set WORK_LANE_CEILINGS (${lane}=${slots.ceiling + 1} or higher) in the deployment's environment. ${LANE_SLOT_RULE}`
+  const error = `no_slots_available in ${lane}: ${why}. Limiter is ${slots.limiter}. Capacity is ${slots.capacity}, held claims are ${held}; ${frees} or when usage resets. ${raise}`
   return fail(409, 'no_slots_available', error, {
     lane, kind: slots.kind, alwaysOpen: slots.alwaysOpen,
     capacity: slots.capacity, floor: slots.floor, ceiling: slots.ceiling, liveChats: slots.liveChats,
@@ -538,6 +546,10 @@ export async function beginLoopWork(db: Db, input: BeginInput, deps: LoopDeps = 
       const claimant = `${lane}:${playerId}`
       const claimed = await deps.claimTicket(tx, lane, claimant, now, ticketId)
       if (!claimed) {
+        // A full lane also answers null (queue-admit.ts), so say which it was: a ready ticket is not the reason then.
+        const holders = await liveClaims(tx, lane, now)
+        if (holders.length >= laneCeiling(lane, env)) throw new Rollback(fail(409, 'lane-full',
+          `${lane} already holds ${holders.length} live claims, its ceiling of ${laneCeiling(lane, env)}, held by ${[...new Set(holders)].join(', ')}`))
         throw new Rollback(fail(409, 'no-ticket', `no ready ticket is available in ${lane}${ticketId ? ` (${ticketId} was not ready there)` : ''}`))
       }
       const freshContract = contractOf(claimed.basis, claimed.brief)
@@ -667,6 +679,8 @@ export async function finishLoopWork(db: Db, input: FinishInput, deps: LoopDeps 
   const now = input.now ?? new Date()
   const env = input.env ?? process.env
   try {
+    // Read any pull request named here before the transaction opens, so moveTicket inside it answers from the cache.
+    await unmergedRefusal(`${input.summary ?? ''} ${JSON.stringify(input.evidence ?? '')}`)
     return await inTx(db, async (tx) => {
       const loaded = await openSession(tx, input.sessionKey)
       if (!loaded.ok) return loaded
@@ -816,6 +830,7 @@ export async function releaseLoopWork(db: Db, input: ReleaseInput, deps: LoopDep
         data: {
           id: receiptId, sessionId: session.id, claimId: ctx.claim.id, ticketId: ctx.claim.ticketId, moveId: open?.id ?? null,
           kind: 'release', tool: 'work_release', summary: reason, createdAt: now,
+          evidence: input.exit ? json({ exit: input.exit }) : undefined,
         },
       })
       return { ok: true, board: 'council', ticket: { id: moved.ticket.id, state: moved.ticket.state, lane: moved.ticket.lane }, receipt: { id: receiptId }, alreadyDone: false }

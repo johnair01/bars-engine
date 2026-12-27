@@ -56,14 +56,24 @@ const mockState = vi.hoisted(() => {
   ]
   const boardWrites: Array<Record<string, unknown>> = []
   const vibulons: Array<Record<string, unknown>> = []
-  return { players, bars, shares, boardWrites, vibulons }
+  const agentPlayers = new Map<string, { id: string; name: string | null }>()
+  return { players, bars, shares, boardWrites, vibulons, agentPlayers }
 })
 
 vi.mock('@/lib/db', () => ({
   db: {
     player: {
-      findUnique: async ({ where }: { where: { id: string } }) => mockState.players.get(where.id) ?? null,
+      findUnique: async ({ where }: { where: { id?: string; contactType_contactValue?: { contactValue: string } } }) => {
+        if (where.contactType_contactValue) return mockState.agentPlayers.get(where.contactType_contactValue.contactValue) ?? null
+        return mockState.players.get(where.id ?? '') ?? null
+      },
+      create: async ({ data }: { data: { contactValue: string } }) => {
+        const row = { id: `agent-player-${data.contactValue}`, name: data.contactValue }
+        mockState.agentPlayers.set(data.contactValue, row)
+        return row
+      },
     },
+    invite: { findFirst: async () => ({ id: 'invite-1' }) },
     customBar: {
       findUnique: async ({
         where,
@@ -383,6 +393,31 @@ describe('custom-bars MCP tools & strict provenance contract', () => {
     )
     expect(handRes?.isError).toBe(false)
     expect(mockState.vibulons).toHaveLength(0)
+  })
+
+  it('writes provenance.agentPlayerId for an agent and keeps creatorId as the signed-in player (NPG-2)', async () => {
+    const res = await callCustomBarMcpTool(
+      'create_custom_bar',
+      { id: 'bar-agent-sign-test', title: 'Agent signed BAR', description: 'Signed with the agent player id.',
+        agent: 'claude/sign-test', provenance: { source: 'test' } },
+      { via: 'oauth', playerId: 'player-1', clientId: 'c1', scope: 'council' },
+    )
+    expect(res?.isError).toBe(false)
+    const body = JSON.parse(res!.content[0].text)
+    expect(body.bar.creatorId).toBe('player-1')
+    expect(body.bar.provenance.agentPlayerId).toBe('agent-player-claude/sign-test')
+    const stored = mockState.bars.find((b) => b.id === 'bar-agent-sign-test')!
+    expect(stored.creatorId).toBe('player-1')
+    const prov = JSON.parse(String(stored.strandMetadata)).provenance
+    expect(prov.agentPlayerId).toBe('agent-player-claude/sign-test')
+
+    const hand = await callCustomBarMcpTool(
+      'create_custom_bar',
+      { id: 'bar-hand-sign-test', title: 'Hand made BAR', description: 'No agent.', provenance: { source: 'test' } },
+      { via: 'oauth', playerId: 'player-1', clientId: 'c1', scope: 'council' },
+    )
+    const handBody = JSON.parse(hand!.content[0].text)
+    expect(handBody.bar.provenance.agentPlayerId).toBeUndefined()
   })
 
   it('writes own BARs only into caller account and stores cross-account writes as proposals', async () => {

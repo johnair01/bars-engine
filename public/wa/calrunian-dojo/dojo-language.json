@@ -4,7 +4,9 @@
  "owner_note": "The map in map-storage is owned by the WorkAdventure map editor: it is edited in the client, and the editor writes the .tmj and the .wam. This language stays the contract for the art and the room rules; gen_dojo.py is a seeder, not the source of truth.",
  "src_px": 16,
  "scale": 2,
- "native_sheets": ["yun"],
+ "native_sheets": [
+  "yun"
+ ],
  "sheets": {
   "house": "src16/TilesetHouse.png",
   "nature": "src16/TilesetNature.png",
@@ -552,6 +554,20 @@
     19
    ],
    "about": "A dirt road from the courtyard's east corner under a torii to the player's own village, a per-player instance. Not built, so the road has no exit yet."
+  },
+  "podcast_invite": {
+   "label": "Podcast Invitation",
+   "id": "podcast-invite",
+   "at": [
+    13,
+    21
+   ],
+   "plaque_at": [
+    13,
+    19
+   ],
+   "url": "https://bars-engine.vercel.app/podcast#be-a-guest",
+      "about": "A notice board in the courtyard, west of the dojo door, mirroring the mission board. Standing before it and pressing Space opens the /podcast guest sign-up in a side panel. Nothing books by itself: the guest sends a request there, and if it is a fit Wendell replies with the booking link. The board carries no personal data."
   }
  }
 }

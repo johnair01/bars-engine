@@ -9,6 +9,7 @@ import {
   feedbackBrief, feedbackSourceKey, feedbackTitle, parseFeedback, surfaceFromUrl, MAX_NOTE, TRAIL_WINDOW_MS,
 } from '../note-format'
 import { FEEDBACK_SCRIPT, feedbackEnabled, withFeedback } from '@/lib/live/feedback'
+import { UI_TOKENS } from '@/lib/ui/tokens-link'
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
 let passed = 0
@@ -127,10 +128,17 @@ check('the /live shell carries the feedback window only in development builds', 
   assert.equal(feedbackEnabled({ NODE_ENV: 'production', VERCEL_ENV: 'preview' }), true)
   assert.equal(feedbackEnabled({ NODE_ENV: 'production', VERCEL_ENV: 'production', FEEDBACK_WIDGET: '1' }), true)
   assert.equal(feedbackEnabled({ NODE_ENV: 'development', FEEDBACK_WIDGET: '0' }), false)
-  const html = '<!doctype html><html><body><canvas></canvas></body></html>'
+  const html = '<!doctype html><html><head><title>t</title></head><body><canvas></canvas></body></html>'
   assert.equal(withFeedback(html, false), html)
-  assert.equal(withFeedback(html, true), `<!doctype html><html><body><canvas></canvas>${FEEDBACK_SCRIPT}</body></html>`)
-  assert.equal(withFeedback('<h1>x</h1>', true), `<h1>x</h1>${FEEDBACK_SCRIPT}`)
+  assert.equal(withFeedback(html, false).includes('/ui/tokens.css'), false)
+  const on = withFeedback(html, true)
+  assert.equal(on, `<!doctype html><html><head><title>t</title>${UI_TOKENS}</head><body><canvas></canvas>${FEEDBACK_SCRIPT}</body></html>`)
+  // The live shell links the shared UI tokens, the same two lines the board and look pages link (uu1-one-namespace).
+  assert.equal(UI_TOKENS.includes('href="/ui/tokens.css"'), true)
+  assert.equal(on.includes('href="/ui/tokens.css"'), true)
+  // No data-theme is set, so tokens.css follows the phone (uu-theme-follow).
+  assert.equal(on.includes('data-theme'), false)
+  assert.equal(withFeedback('<h1>x</h1>', true), `${UI_TOKENS}<h1>x</h1>${FEEDBACK_SCRIPT}`)
   assert.equal(FEEDBACK_SCRIPT.includes('src="/feedback/council-feedback.js"'), true)
   assert.equal(FEEDBACK_SCRIPT.includes('data-mcp="/api/mcp"'), true)
 })
@@ -150,7 +158,15 @@ check('the widget has a touch-first opening and works without a keyboard', () =>
   // A visible launcher button on touch devices, with a 44px target, and a visible Close button in the window.
   assert.equal(src.includes("button('Feedback', 'cf-launch')"), true)
   assert.equal(src.includes("matchMedia('(hover: none), (pointer: coarse)')"), true)
-  assert.equal(src.includes("button('Close', 'cf-close')"), true)
+  // The shared back move is "Put it down", and the send control names where the note lands (uu1-one-grammar).
+  assert.equal(src.includes("button('Put it down', 'cf-close')"), true)
+  assert.equal(src.includes("button('Send to the Board', 'cf-send')"), true)
+  assert.equal(src.includes("button('Close', 'cf-close')"), false)
+  assert.equal(src.includes("button('Send', 'cf-send')"), false)
+  // Put it down also works by a press on the page outside the sheet and by a swipe down on the sheet header.
+  assert.equal(src.includes('swallowNextClick()\n    closeWindow(true)'), true)
+  assert.equal(src.includes("head.addEventListener('pointermove'"), true)
+  assert.equal(src.includes('touch-action:none'), true)
   assert.equal(src.includes('aria-label'), true)
   // Area drag and object tagging use pointer events (mouse, pen and touch), not mouse-only events.
   assert.equal(src.includes("layer.addEventListener('pointerdown'"), true)
@@ -172,9 +188,15 @@ check('the widget keeps the shared UI tokens and leaks no global style', () => {
   assert.equal(src.includes('var(--ui-read-min, 14px)'), true)
   assert.equal(src.includes('var(--ui-body,'), true)
   assert.equal(src.includes('var(--ui-display,'), true)
-  for (const token of ['--ui-bg', '--ui-panel', '--ui-ink', '--ui-muted', '--ui-line', '--ui-accent', '--ui-warn', '--ui-ok', '--ui-brass']) {
+  for (const token of ['--ui-bg', '--ui-panel', '--ui-ink', '--ui-muted', '--ui-line', '--ui-accent', '--ui-accent-ink', '--ui-warn', '--ui-ok', '--ui-brass', '--ui-brass-hi', '--ui-s1', '--ui-s2', '--ui-s3', '--ui-s4', '--ui-s5', '--ui-ease', '--ui-loud', '--ui-r-card', '--ui-r-face', '--ui-r-pill']) {
     assert.equal(src.includes(`var(${token},`), true, `${token} is read through its token`)
   }
+  // The window follows the phone with no stylesheet linked: dusk fallback, and light under prefers-color-scheme.
+  assert.equal(src.includes('@media (prefers-color-scheme: light){#cf-root{'), true)
+  assert.equal(src.includes('--cf-bg:var(--ui-bg, #140e0b)'), true)
+  assert.equal(src.includes('--cf-bg:var(--ui-bg, #f6f5f1)'), true)
+  // No raw rgba colour: shadows come from color-mix over a --cf-* alias.
+  assert.equal(src.includes('rgba('), false, 'no raw rgba colour')
   // Every hex colour sits inside a var(--ui-..., #hex) fallback; no stray palette.
   const withoutTokenFallbacks = src.replace(/var\(--ui-[a-z-]+,\s*#[0-9a-f]{3,8}\)/gi, '')
   assert.equal(/#[0-9a-f]{3,8}/i.test(withoutTokenFallbacks), false, 'no hex colour outside a --ui-* fallback')

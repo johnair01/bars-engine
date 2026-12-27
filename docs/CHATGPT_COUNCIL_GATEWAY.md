@@ -42,7 +42,7 @@ mechanic_eval, faces_lens, shaman_intake, read_live_file, list_live_files, read_
 search_research, list_research_references, play_read.
 Write: post_rows, put_picture, post_board_docs, steer_ticket, close_ticket, put_content, post_ticket, close_read,
 close_say, play_say, put_live_files, revert_live_file, remove_live_file, put_kit_files, revert_kit_file, remove_kit_file, answer_look, ask_look, publish_research_image.
-(`answer_look` and `ask_look` save Wendell's own answer; the model must not call them for him.)
+(`answer_look`, `answer_row` and `ask_look` save Wendell's own answer. `answer_look` and `answer_row` save only under his own sign-in; a chat ruling needs `artifactShown: true` after `show_look`, his exact words in `quotedAuthority`, and `via: chat:<client>`.)
 
 **Operating discipline for the plugin's instructions** (instructions, not security): read freely; post rows and
 pictures only with his go-ahead in the chat; never call close_ticket, remove_live_file, revert_live_file,

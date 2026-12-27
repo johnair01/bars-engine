@@ -28,7 +28,10 @@
  * mints only after a verified simulation of an EA move (Wendell, 2026-12-14), and no worker awards vibeulons.
  */
 import { z } from 'zod'
+import { D20_FACES_JSON } from '@/lib/board/dice/ea-d20-faces'
 import { chargesFromRolls, CHANNEL_OF_WORD, type DieWord } from '@/lib/board/charges-from-rolls'
+import { ELEMENTS as EA_ELEMENTS, MOVES as EA_MOVES, elementOfFeeling, type Element as EAElement } from '@/lib/cultivation/contract'
+import moveTable from '@/lib/quest-grammar/move-table.json'
 
 export const MOVES = ['wakeUp', 'openUp', 'cleanUp', 'growUp', 'showUp'] as const
 export type Move = (typeof MOVES)[number]
@@ -59,10 +62,15 @@ export function moveKey(raw: unknown): Move | null {
 /**
  * The Emotional Alchemy dice the record holds, by name, with the sha of their faces file. The d20 is PR #1323's
  * (src/lib/self-allyship/oracle/faces-001.json). No d12 exists yet; adding one is a new entry here, not a schema change.
- * While #1323 is a draft a roll is checked by shape and die sha; replaying the face from the seed waits on its merge.
+ * A roll is checked by die sha and against the face it names: the id is on the die and the three words are that face's.
+ * Replaying the face from the method's seed is not checked here.
  */
 export const KNOWN_DICE: Record<string, string> = {
   d20: '21beb1168315f999fe8f01557b7ca579de31cd052278869b0a15d2e93f816adb',
+}
+
+const DIE_FACES: Record<string, Map<string, string>> = {
+  d20: new Map((JSON.parse(D20_FACES_JSON) as { id: string; grammar: string[] }[]).map(f => [f.id, f.grammar.join(', ')])),
 }
 
 const DIE_WORDS = Object.keys(CHANNEL_OF_WORD) as [DieWord, ...DieWord[]]
@@ -112,8 +120,17 @@ export const MoveRecordSchema = z.object({
   proposedVibeulons: z.array(z.object({ origin: z.literal('rolled') }).passthrough()).max(10).optional()
     .describe('The vibeulon output a rolled Open Up suggests. Kept for the board owner; nothing is minted.'),
   block: Text(2000).optional().describe('Clean Up: the block it clears.'),
+  card: Text(120).optional().describe('Clean Up: the Emotional Alchemy move id it played, e.g. fire_earth.'),
+  chargeBar: Text(120).optional().describe('Clean Up: the open charge BAR it works.'),
+  sources: z.array(z.object({}).passthrough()).max(30).optional()
+    .describe('Wake Up: outside sources, each with a Living Bibliography record id and a grade against the standards index.'),
+  findings: z.array(z.object({}).passthrough()).max(30).optional()
+    .describe('Wake Up: findings, each its own BAR naming the source it came from.'),
+  outside: z.boolean().optional().describe('Wake Up: true when it read outside the board; sources are then required.'),
   builds: z.array(Text(300)).max(20).optional().describe('Grow Up: what it built (a commit, file, test or tool).'),
   shows: z.array(Text(500)).max(20).optional().describe('Show Up: what it shows (a pull request link, a live page or a check command with its exit status).'),
+  buildStarted: Text(40).optional().refine(v => v === undefined || !Number.isNaN(Date.parse(v)), 'buildStarted is an ISO date and time')
+    .describe('ISO time this round\'s building began, if it has. Marks a Wake Up or Open Up logged after it as late.'),
   skipped: z.array(SkipSchema).max(5).optional().describe('Moving forward past Clean Up or Grow Up: a reason for each one passed over.'),
   exemptions: z.array(ExemptionSchema).max(2).optional().describe('Wake Up or Open Up: Clean Up or Grow Up exempted ahead of time.'),
   frame: z.string().regex(/^(root|legacy|bar:[A-Za-z0-9_-]{3,64})$/).optional()
@@ -193,6 +210,11 @@ function rollErrors(rolls: Roll[] | undefined): string[] {
     const sha = KNOWN_DICE[r.die]
     if (!sha) errors.push(`the ${which} roll names die ${r.die}, which the record does not hold (known: ${Object.keys(KNOWN_DICE).join(', ')})`)
     else if (r.dieSha !== sha) errors.push(`the ${which} roll's dieSha is not the ${r.die}'s faces file (${sha})`)
+    else {
+      const words = DIE_FACES[r.die].get(r.faceId)
+      if (!words) errors.push(`the ${which} roll names face ${r.faceId}, which is not on the ${r.die}`)
+      else if (words !== r.result.grammar.join(', ')) errors.push(`the ${which} roll's words are not face ${r.faceId}'s (${words})`)
+    }
   })
   return errors
 }
@@ -231,9 +253,34 @@ function unpackingErrors(record: MoveRecord, ctx: MoveContext): string[] {
   return errors
 }
 
+/**
+ * Wake Up research gate: each outside source names a Living Bibliography record and carries a grade from the standards
+ * index; each finding names its own BAR and the source it came from. The bibliography record must exist on the board
+ * when the caller can resolve it (log_move checks that); these are the record's own fields.
+ */
+export function wakeUpResearchErrors(record: MoveRecord): string[] {
+  const errors: string[] = []
+  const sources = Array.isArray(record.sources) ? record.sources as Record<string, unknown>[] : []
+  if (record.outside === true && !sources.length) errors.push('Wake Up reading outside the board carries its sources (sources), each a Living Bibliography record with a grade')
+  sources.forEach((s, i) => {
+    const bib = s && typeof s === 'object' ? (s.bibliographyRecord ?? s.bibliography ?? s.sourceRecord ?? s.record ?? (typeof s.source === 'string' ? s.source : undefined)) : undefined
+    if (typeof bib !== 'string' || !bib.trim()) errors.push(`Wake Up source ${i + 1} has no Living Bibliography record (bibliographyRecord)`)
+    const grade = s && typeof s === 'object' ? (s.grade ?? s.standardGrade) : undefined
+    if (typeof grade !== 'string' || !grade.trim()) errors.push(`Wake Up source ${i + 1} has no grade against the standards index (grade)`)
+  })
+  const findings = Array.isArray(record.findings) ? record.findings as Record<string, unknown>[] : []
+  findings.forEach((f, i) => {
+    const bar = f && typeof f === 'object' ? (f.bar ?? f.barId ?? f.record) : undefined
+    const source = f && typeof f === 'object' ? (f.sourceRecord ?? f.source ?? f.bibliographyRecord ?? f.bibliography) : undefined
+    if (typeof bar !== 'string' || !bar.trim()) errors.push(`Wake Up finding ${i + 1} is its own BAR naming its source (bar)`)
+    if (typeof source !== 'string' || !source.trim()) errors.push(`Wake Up finding ${i + 1} names the source it came from (source)`)
+  })
+  return errors
+}
+
 function contentErrors(record: MoveRecord, ctx: MoveContext): string[] {
   switch (record.move) {
-    case 'wakeUp': return record.cites?.length ? [] : ['Wake Up cites at least one id it found (cites): a ticket, record, BAR or contract']
+    case 'wakeUp': return [...(record.cites?.length ? [] : ['Wake Up cites at least one id it found (cites): a ticket, record, BAR or contract']), ...wakeUpResearchErrors(record)]
     case 'openUp': return unpackingErrors(record, ctx)
     case 'cleanUp': return record.block ? [] : ['Clean Up names the block it clears (block)']
     case 'growUp': return record.builds?.length ? [] : ['Grow Up names what it built (builds): a commit, file, test or tool']
@@ -342,6 +389,18 @@ export function parseMoveRecord(raw: unknown): { ok: true; record: MoveRecord } 
 const SIX = ['unpacking.q1 (answer and sources)', 'unpacking.q2', 'unpacking.q3 (answer and sources)', 'unpacking.q4',
   'unpacking.q5 (logic for each feeling in q2 and q4)', 'unpacking.q6', 'rolls (two, for an agent)']
 
+/** What log_move asks of a Clean Up besides its block, naming the card that runs from the rolled present to the rolled desired. */
+function cardNeed(rolls: Roll[] | undefined): string {
+  let card = ''
+  if (rolls?.length === 2) {
+    const want: EAElement = CHANNEL_OF_WORD[rolls[0].result.grammar[2]]
+    const at: EAElement = CHANNEL_OF_WORD[rolls[1].result.grammar[0]]
+    const hand = handForElement(at)
+    card = EA_MOVES.find(m => m.from === at && m.to === want)?.id ?? hand.paths.find(p => p.target === want)?.moves[0] ?? ''
+  }
+  return `card (an Emotional Alchemy move id${card ? `; the rolled Open Up points to ${card}` : ' such as fire_earth'}), or bar (the BAR this move made)`
+}
+
 /** What comes next in a frame of a ticket (the root unless named), and what that move must carry. */
 export function nextMove(ledger: MoveRecord[], frame: string = ROOT_FRAME): NextMove {
   if (frame === LEGACY_FRAME) return { frame, next: 'composted', needs: [] }
@@ -356,8 +415,90 @@ export function nextMove(ledger: MoveRecord[], frame: string = ROOT_FRAME): Next
   const last = own[own.length - 1]
   if (!own.some(r => r.move === 'openUp') || last.move === 'wakeUp') return { frame, next: 'openUp', needs: SIX }
   switch (last.move) {
-    case 'openUp': return { frame, next: 'cleanUp', needs: ['block', 'or skipped: [{ move: "cleanUp", reason }] to move past it'] }
+    case 'openUp': return { frame, next: 'cleanUp', needs: ['block', cardNeed(last.rolls), 'or skipped: [{ move: "cleanUp", reason }] to move past it'] }
     case 'cleanUp': return { frame, next: 'growUp', needs: ['builds', 'or skipped: [{ move: "growUp", reason }] to move past it'] }
     default: return { frame, next: 'showUp', needs: ['shows'] }
   }
+}
+
+// ---- a late log: recorded, never refused (ticket cmy38vw4r0si09o99assn721z) ----------------------------------------
+
+/** A record as the ledger holds it: `loggedAt` is when the board wrote it, set by the ledger reader. */
+export type LedgerRecord = MoveRecord & { loggedAt?: string }
+export interface LateMove { move: Move; loggedAt: string; buildStarted: string }
+
+/** The Wake Up and Open Up of a frame that were logged after its building began, by the earliest start any move gives. */
+export function lateMoves(ledger: LedgerRecord[], frame: string = ROOT_FRAME): LateMove[] {
+  const own = ledger.filter(r => frameOf(r) === frame)
+  const starts = own.flatMap(r => (r.buildStarted ? [Date.parse(r.buildStarted)] : []))
+  if (!starts.length) return []
+  const began = Math.min(...starts)
+  return own.filter(r => (r.move === 'wakeUp' || r.move === 'openUp') && r.loggedAt && Date.parse(r.loggedAt) > began)
+    .map(r => ({ move: r.move, loggedAt: r.loggedAt!, buildStarted: new Date(began).toISOString() }))
+}
+
+// ---- the hand: an open charge dealt as Emotional Alchemy moves ------------------------------------------------------
+
+export interface HandPath { target: EAElement; moves: string[] }
+export interface Hand {
+  element: EAElement
+  singles: string[]
+  paths: HandPath[]
+  moves: string[]
+}
+
+/** The element of a channel id as the shared move table names it. */
+function elementOfChannel(channel: string): EAElement | null {
+  const id = channel.trim().toLowerCase()
+  const hit = (moveTable.channels as { id: string; element: EAElement }[]).find(c => c.id.toLowerCase() === id)
+  return hit?.element ?? null
+}
+
+/** The present element a charge names: by its emotion word first, then by the vector's from-channel. */
+export function chargeElement(charge: { vector?: unknown; emotion?: unknown }): EAElement | null {
+  if (typeof charge.emotion === 'string' && charge.emotion.trim()) {
+    const byWord = elementOfFeeling(charge.emotion, 'dissatisfied')
+    if (byWord) return byWord
+  }
+  if (typeof charge.vector === 'string') {
+    const m = charge.vector.trim().match(/^([a-z]+):/i)
+    if (m) return elementOfChannel(m[1])
+  }
+  return null
+}
+
+/**
+ * Deal the hand for a charge in `element` from the shared cultivation contract: every single move out of the present
+ * element, plus each generate/control path of two to four moves to every wanted element no single move reaches. The
+ * moves and cycles come from the contract's move table; this module keeps no second table. The output is deterministic:
+ * singles by move-table order, paths shortest first then by move id.
+ */
+export function handForElement(element: EAElement): Hand {
+  const singles = EA_MOVES.filter(m => m.from === element).map(m => m.id)
+  const direct = new Set(EA_MOVES.filter(m => m.from === element).map(m => m.to))
+  const wanted = EA_ELEMENTS.filter(e => !direct.has(e))
+  const out: HandPath[] = []
+  for (const target of wanted) {
+    const found: string[][] = []
+    const walk = (at: EAElement, seen: EAElement[], moves: string[]) => {
+      if (moves.length >= 4) return
+      for (const m of EA_MOVES) {
+        if (m.from !== at || (m.family !== 'generative' && m.family !== 'control')) continue
+        if (seen.includes(m.to)) continue
+        const next = [...moves, m.id]
+        if (m.to === target) { if (next.length >= 2) found.push(next); continue }
+        if (next.length < 4) walk(m.to, [...seen, m.to], next)
+      }
+    }
+    walk(element, [element], [])
+    found.sort((a, b) => a.length - b.length || a.join(',').localeCompare(b.join(',')))
+    for (const moves of found) out.push({ target, moves })
+  }
+  return { element, singles, paths: out, moves: [...singles, ...out.flatMap(p => p.moves)] }
+}
+
+/** The hand an open charge BAR deals, or null when the charge names no element this table holds. */
+export function handForCharge(charge: { vector?: unknown; emotion?: unknown }): Hand | null {
+  const element = chargeElement(charge)
+  return element ? handForElement(element) : null
 }

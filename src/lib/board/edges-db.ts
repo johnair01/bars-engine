@@ -7,15 +7,18 @@ import { db as defaultDb } from '@/lib/db'
 import { EDGE_KINDS, edgesOfRow, frontier, nodeId, type Edge, type OpenState } from './edges'
 import { readAnswers } from './mcp-reads'
 import { latestDoc } from './store'
-import { keepExistingRecords, RECORD_KINDS, retireStaleGoalEdges, ROW_KINDS, writeEdges, writeEdgesBatch } from './edges-write'
+import { droppedBlocks, keepExistingRecords, retireBlocks, RECORD_KINDS, retireStaleGoalEdges, ROW_KINDS, writeEdges, writeEdgesBatch } from './edges-write'
 import { edgesOfTicket } from './edges'
 import { contractOf } from '@/lib/work/contract'
-import { edgesOfRecord, liveBuiltBy } from './edges'
+import { edgesOfRecord, liveBuiltBy, liveUnderTicket } from './edges'
 import { liveManifest } from '@/lib/live/store'
 import { isPrivateDoc } from '@/lib/graph/subgraph'
 import { bottlenecks } from './bottlenecks'
 import { backfillDepends } from './edges-depends'
 import { blockSnapshot, type BlockSnapshot } from './bottlenecks-db'
+import { deliveryOf, readPulls, shipNextProblems } from './pr-state'
+import { closingOf } from './closing'
+import { gatesDue, milestoneTickets, type GateDue } from './gates-due'
 
 export { edgesAfterWrite, writeEdges, writeEdgesBatch, writeRecordEdges, writeRowEdges, writeTicketEdges } from './edges-write'
 
@@ -71,7 +74,15 @@ async function goalTree(goal: string, db: Db): Promise<{ nodes: string[]; title:
   return { nodes: [...nodes], title: root.title }
 }
 
-export interface FrontierLine { node: string; title: string; unblocks: number; serves: boolean; open: OpenState; ticket?: string }
+export interface FrontierLine { node: string; title: string; unblocks: number; serves: boolean; open: OpenState; ticket?: string; milestone?: string }
+
+/** The milestone a ticket attempts: its contract's, or a `milestone` on its basis. */
+function ticketMilestone(t: { basis?: unknown; brief?: string | null }): string | null {
+  const b = t.basis && typeof t.basis === 'object' ? (t.basis as { milestone?: unknown; contract?: { milestone?: unknown } }) : null
+  const own = b?.contract?.milestone ?? b?.milestone
+  const text = typeof own === 'string' && own.trim() ? own.trim() : contractOf(t.basis, t.brief ?? '').milestone
+  return text && text.trim() ? text.trim() : null
+}
 
 /**
  * A goal's frontier, at most `limit` lines: what serves the goal or blocks something that does, still open, ranked by
@@ -88,14 +99,18 @@ export async function goalFrontier(goal: string, limit = 15, db: Db = defaultDb)
   const tickets = [...nodes].filter(n => n.startsWith('ticket:')).map(n => n.slice(7))
   const [answers, ticketRows] = await Promise.all([
     rows.length ? readAnswers(rows) : Promise.resolve([]),
-    tickets.length ? db.workTicket.findMany({ where: { id: { in: tickets } }, select: { id: true, state: true, title: true } }) : Promise.resolve([]),
+    tickets.length ? db.workTicket.findMany({ where: { id: { in: tickets } }, select: { id: true, state: true, title: true, basis: true, brief: true } }) : Promise.resolve([]),
   ])
   const state = new Map<string, OpenState>()
   for (const a of answers) state.set(`row:${a.id}`, a.state === 'answered' ? false : a.state === 'open' ? true : null)
-  for (const t of ticketRows) state.set(`ticket:${t.id}`, ['ready', 'claimed', 'held'].includes(t.state))
+  for (const t of ticketRows) {
+    const node = `ticket:${t.id}`
+    state.set(node, snap.undelivered.includes(node) ? snap.open(node) : ['ready', 'claimed', 'held'].includes(t.state))
+  }
   for (const n of nodes) if (n.startsWith('record:')) state.set(n, snap.open(n))
   const ranked = frontier(servedNodes, edges, n => (state.has(n) ? state.get(n)! : null)).slice(0, limit)
   const titleOf = new Map(ticketRows.map(t => [`ticket:${t.id}`, t.title]))
+  const milestoneOf = new Map(ticketRows.map(t => [`ticket:${t.id}`, ticketMilestone(t)]))
   const lines: FrontierLine[] = []
   for (const r of ranked) {
     let title = titleOf.get(r.node) ?? snap.titles.get(r.node) ?? ''
@@ -104,9 +119,14 @@ export async function goalFrontier(goal: string, limit = 15, db: Db = defaultDb)
       title = String(d?.q ?? d?.title ?? d?.pos ?? d?.lookTitle ?? '').replace(/\s+/g, ' ').slice(0, 120)
     }
     const t = r.node.startsWith('row:') ? await db.boardEdge.findFirst({ where: { board: BOARD, toNode: r.node, kind: 'answers', retiredAt: null }, select: { fromNode: true } }) : null
-    lines.push({ ...r, title, ...(t ? { ticket: t.fromNode } : {}) })
+    const milestone = milestoneOf.get(r.node)
+    lines.push({ ...r, title, ...(t ? { ticket: t.fromNode } : {}), ...(milestone ? { milestone } : {}) })
   }
-  return { goal, goalTitle: tree.title, goalNodes: tree.nodes.length, served: served.length, frontier: lines, bottlenecks: goalBottlenecks(snap, servedNodes, limit) }
+  const groups = new Map<string, string[]>()
+  for (const l of lines) if (l.milestone) (groups.get(l.milestone) ?? groups.set(l.milestone, []).get(l.milestone)!).push(l.node)
+  const milestones = [...groups].map(([milestone, nodes]) => ({ milestone, node: `milestone:${milestone}`, tickets: nodes }))
+  return { goal, goalTitle: tree.title, goalNodes: tree.nodes.length, served: served.length, frontier: lines, ...(milestones.length ? { milestones } : {}), bottlenecks: goalBottlenecks(snap, servedNodes, limit),
+    gatesDue: await goalGatesDue(snap, servedNodes, db) }
 }
 
 /**
@@ -123,13 +143,30 @@ function goalBottlenecks(snap: BlockSnapshot, served: string[], limit: number) {
   const r = bottlenecks(edges, snap.open)
   const issues = snap.issues.filter(i => tree.has(i.node))
   const undelivered = snap.undelivered.filter(n => tree.has(n))
+  const pulls = snap.pulls.filter(p => p.tickets.some(t => tree.has(t)))
   return {
-    top: r.bottlenecks.slice(0, limit).map(b => ({ ...b, title: snap.titles.get(b.node) ?? '' })),
+    pulls, shipNext: pulls.map(p => ({ node: p.node, problems: shipNextProblems(p) })).filter(p => p.problems.length),
+    top: r.bottlenecks.slice(0, limit).map(b => ({ ...b, title: snap.titles.get(b.node) ?? '', closing: closingOf(snap.docs.get(b.node) ?? {}) })),
     total: r.bottlenecks.length,
     edges: { stored: edges.filter(e => e.source === 'edge').length, declared: edges.filter(e => e.source !== 'edge').length },
     cycles: r.cycles, unknownGates: r.unknownGates, undelivered, issues, incomplete: snap.incomplete,
     complete: !r.cycles.length && !r.unknownGates.length && !issues.length && !snap.incomplete.length,
   }
+}
+
+/** The milestones under this goal whose tickets are all finished and whose gate is not recorded. */
+async function goalGatesDue(snap: BlockSnapshot, served: string[], db: Db): Promise<GateDue[]> {
+  const docs = [...snap.docs].filter(([node]) => served.includes(node))
+  const ids = [...new Set(docs.flatMap(([, d]) => milestoneTickets(d)))]
+  if (!ids.length) return []
+  const [tickets, built] = await Promise.all([
+    db.workTicket.findMany({ where: { id: { in: ids.map(t => t.slice(7)) } }, select: { id: true, state: true } }),
+    db.boardEdge.findMany({ where: { board: BOARD, kind: 'built_by', retiredAt: null, fromNode: { in: ids }, toNode: { startsWith: 'pr:' } }, select: { fromNode: true, toNode: true } }),
+  ])
+  const pulls = built.length ? await readPulls([...new Set(built.map(b => b.toNode))]) : []
+  const delivery = new Map([...new Set(built.map(b => b.fromNode))].map(t =>
+    [t, deliveryOf(pulls.filter(p => built.some(b => b.fromNode === t && b.toNode === p.node)))]))
+  return gatesDue(docs, new Map(tickets.map(t => [`ticket:${t.id}`, t.state])), delivery)
 }
 
 /** His active goals, so a client can find the id to walk. */
@@ -170,6 +207,7 @@ export async function backfillEdges(db: Db = defaultDb, opts: { after?: string; 
     // Replace, so a link the doc no longer implies (a sentence split into ids, a pass never posted) is retired, not kept.
     await writeEdges(db, es, 'backfill', collection === 'rows'
       ? { from: nodeId(doc_id), kinds: ROW_KINDS } : { from: nodeId(doc_id, 'record'), kinds: RECORD_KINDS })
+    if (collection === 'records') await retireBlocks(db, await droppedBlocks(db, new Map([[nodeId(doc_id, 'record'), data]])))
     if (collection === 'rows') rows++; else records++
     edges += es.length
   }
@@ -202,17 +240,19 @@ async function backfillLive(db: Db, opts: { after?: string; take?: number }) {
   const m = await liveManifest(true).catch(() => null)
   const paths = Object.keys(m?.files ?? {}).sort().filter(p => !opts.after || p > opts.after)
   const page = paths.slice(0, take)
-  const cand = new Map<string, Edge>()
+  const cand = new Map<string, Edge>(), worked = new Map<string, Edge>()
   for (const path of page) {
     const e = liveBuiltBy(path, m!.files[path].by)
     if (e) cand.set(`${e.from}|${e.to}`, e)
+    const t = liveUnderTicket(path, m!.files[path].ticket)
+    if (t) worked.set(`${t.from}|${t.to}`, t)
   }
   const recIds = [...new Set([...cand.values()].map(e => e.to.slice('record:'.length)))]
   const found = recIds.length
     ? await db.boardDocHead.findMany({ where: { board: BOARD, collection: 'records', docId: { in: recIds } }, select: { docId: true } })
     : []
   const exists = new Set(found.map(f => `record:${f.docId}`))
-  const keep = [...cand.values()].filter(e => exists.has(e.to))
+  const keep = [...[...cand.values()].filter(e => exists.has(e.to)), ...worked.values()]
   await writeEdgesBatch(db, keep, 'backfill')
   return { pass: 'live' as const, rows: 0, records: 0, edges: keep.length, tickets: 0, live: keep.length, next: paths.length > take ? page[page.length - 1] : null }
 }

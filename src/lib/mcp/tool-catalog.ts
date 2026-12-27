@@ -11,9 +11,10 @@ import { withMoveBarTools, type ToolMeta } from '@/lib/mcp/move-bar-tools'
 import { laneGrant, laneOfTool } from '@/lib/work/chatgpt-lane'
 import { executionGrant } from '@/lib/work/execution-access'
 import { KAGGLE_TOOLS, kaggleGrant } from '@/lib/work/kaggle-mcp'
+import { INVEST_CHARGE_TOOL } from '@/lib/mcp/invest-charge'
 
 /** The board's own tools, before a caller's authority narrows them. */
-export const boardTools = (): ToolMeta[] => withMoveBarTools(TOOLS)
+export const boardTools = (): ToolMeta[] => [...withMoveBarTools(TOOLS), INVEST_CHARGE_TOOL as unknown as ToolMeta]
 /** Every tool the server can publish to anyone, the granted extensions included. */
 export const allTools = (): ToolMeta[] => [...boardTools(), ...BOX_TOOLS, ...KAGGLE_TOOLS]
 
@@ -23,10 +24,25 @@ const laneShown = (who: Principal, tool: string): boolean => {
   return !lane || laneGrant(lane, who) !== null
 }
 
+/**
+ * The Model Context Protocol's own defaults for tool annotations (schema 2025-06-18, ToolAnnotations): a client reads a
+ * missing hint as this value, so sending it says nothing and costs every chat that loads the list. destructiveHint
+ * (default true) is not listed here: no tool sends true, and a tool's false must stay.
+ */
+const ANNOTATION_DEFAULTS: Record<string, boolean> = { readOnlyHint: false, idempotentHint: false, openWorldHint: true }
+
+/** Drop hints that restate the protocol default. A tool whose every hint is a default keeps them, so it is never left without annotations. */
+function lean<T extends ToolMeta>(tool: T): T {
+  const hints = (tool as { annotations?: Record<string, unknown> }).annotations
+  if (!hints) return tool
+  const kept = Object.fromEntries(Object.entries(hints).filter(([k, v]) => ANNOTATION_DEFAULTS[k] !== v))
+  return Object.keys(kept).length && Object.keys(kept).length < Object.keys(hints).length ? { ...tool, annotations: kept } : tool
+}
+
 export function toolsFor(who: Principal): ToolMeta[] {
   return [
     ...boardTools().filter((t) => toolAllowedForWho(who, t.name) && laneShown(who, t.name)),
     ...(extensionAllowed(who) && executionGrant(who) ? BOX_TOOLS : []),
     ...(extensionAllowed(who) && kaggleGrant(who) ? KAGGLE_TOOLS : []),
-  ]
+  ].map(lean)
 }
