@@ -75,10 +75,14 @@ class CraftOffer(BaseModel):
             expected.add("builder_not_authorized")
         if not self.station_available:
             expected.add("station_unavailable")
-        kinds = {fruit.kind: fruit.quantity for fruit in self.fruit}
+        kinds: dict[str, int] = {}
+        for fruit in self.fruit:
+            kinds[fruit.kind] = kinds.get(fruit.kind, 0) + fruit.quantity
         for item in self.recipe.ingredients:
             if kinds.get(item.kind, 0) < item.quantity:
                 expected.add("missing_material")
+        if set(kinds) - {item.kind for item in self.recipe.ingredients}:
+            expected.add("incompatible_material")
         if len({fruit.ref for fruit in self.fruit}) != len(self.fruit):
             raise ValueError("fruit refs must be distinct")
         # A missing material or authority may have a more specific source
@@ -133,8 +137,11 @@ def candidate_receipt(attempt: CraftAttempt, existing: CraftReceipt | None = Non
     if existing is not None:
         if existing.attempt_key != attempt.idempotency_key:
             raise ValueError("existing receipt belongs to another attempt")
-        if (existing.actor_id, existing.candidate_ref, existing.recipe_ref) != (
-            attempt.actor_id, attempt.candidate_ref, attempt.offer.recipe.ref
+        if (existing.actor_id, existing.candidate_ref, existing.recipe_ref,
+            existing.recipe_version, existing.station_ref, existing.fruit_refs) != (
+            attempt.actor_id, attempt.candidate_ref, attempt.offer.recipe.ref,
+            attempt.offer.recipe.version, attempt.offer.recipe.station_ref,
+            tuple(f.ref for f in attempt.offer.fruit)
         ):
             raise ValueError("duplicate key with different output")
         return existing
