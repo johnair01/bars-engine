@@ -6,6 +6,7 @@ const dbm = vi.hoisted(() => ({ player: { findUnique: vi.fn() }, councilMember: 
 vi.mock('@/lib/db', () => ({ db: dbm }))
 
 import { POST } from '@/app/api/mcp/route'
+import { MOVE_RECORD_FIELDS } from '@/lib/board/move-log'
 import { callsFor } from '@/lib/mcp/loop-tools'
 import { allTools, boardTools } from '@/lib/mcp/tool-catalog'
 import { toolCategory } from '@/lib/mcp/work-gate'
@@ -76,6 +77,13 @@ describe('the catalog stays known and small', () => {
   // shorten a description or retire a tool first. Measured 2026-12-21: 132,144 characters before the lane tools came out, about 113,500 after.
   it('keeps the council token\'s list under 120,000 characters', async () => {
     expect(JSON.stringify(await listed('menu')).length).toBeLessThan(120_000)
+  })
+
+  it('keeps log_move, the largest tool, under 5,000 characters while still naming every field it takes', async () => {
+    const tool = (await listed('menu') as { name: string; inputSchema?: { properties: Record<string, unknown> } }[]).find((t) => t.name === 'log_move')!
+    expect(JSON.stringify(tool).length).toBeLessThan(5_000)
+    expect(Object.keys(tool.inputSchema!.properties)).toEqual(expect.arrayContaining([...MOVE_RECORD_FIELDS]))
+    for (const q of ['q1', 'q2', 'q3', 'q4', 'q5', 'q6']) expect(JSON.stringify(tool.inputSchema!.properties.unpacking)).toContain(q)
   })
 
   // The list leaves out a hint that restates the protocol default, and never a hint that changes what a client does.

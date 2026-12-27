@@ -11,10 +11,31 @@ import { NEXT_MOVE_TOOL, RECONCILE_TERMINAL_TOOL } from '@/lib/mcp/loop-tools'
 import { MoveRecordSchema } from '@/lib/board/move-rules'
 import { MOVE_RECORD_FIELDS } from '@/lib/board/move-log'
 
+/**
+ * The two nested Open Up fields in words. Every chat that loads the tool list pays for each character, and spelled out
+ * these were over 4,000 of log_move's. next_move answers `example` with the shape filled in, schemas/moves/ holds it
+ * whole, and parseMoveRecord still checks every field.
+ */
+const SHORT_FORM: Record<string, { type: string; description: string }> = {
+  unpacking: { type: 'object', description: 'Open Up, all six: q1 {answer, sources: []} what to create; q2 [{feeling, origin}] satisfied feelings '
+    + 'wanted; q3 {answer, sources: []} current reality; q4 [{feeling, origin}] dissatisfied feelings now; q5 [{feeling, logic, simulated}] '
+    + 'one per feeling in q2 and q4; q6 {answer, simulated} reservations. origin is rolled or reported. An agent sets simulated: true. '
+    + 'next_move answers an `example`.' },
+  rolls: { type: 'array', description: 'Open Up, only when not using `roll`: exactly two, [desired, present], each {die, faceId, dieSha, method, result: {grammar: [three words]}}.' },
+}
+
+/** Length limits and closed-object marks are the server's to check; a chat reading the list does not act on them. */
+const CHECKED_HERE = new Set(['minLength', 'maxLength', 'minItems', 'maxItems', 'additionalProperties'])
+function slim(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(slim)
+  if (!node || typeof node !== 'object') return node
+  return Object.fromEntries(Object.entries(node).filter(([k]) => !CHECKED_HERE.has(k)).map(([k, v]) => [k, slim(v)]))
+}
+
 /** log_move's move-record fields, published from the one rule module's Zod schema so the list and the rules agree (NPG-15). */
 const RECORD_PROPS: Record<string, unknown> = (() => {
   const all = (z.toJSONSchema(MoveRecordSchema) as { properties?: Record<string, unknown> }).properties ?? {}
-  return Object.fromEntries(MOVE_RECORD_FIELDS.map(k => [k, all[k]]).filter(([, v]) => v))
+  return Object.fromEntries(MOVE_RECORD_FIELDS.filter(k => all[k]).map(k => [k, SHORT_FORM[k] ?? slim(all[k])]))
 })()
 export const LOG_MOVE_RULES_NOTE = ' Each move carries what the board\'s one rule module asks (next_move names it): Wake Up cites, '
   + 'Open Up all six unpacking questions (an agent\'s q2 and q4 rolled from two die rolls), Clean Up its block, Grow Up what it '

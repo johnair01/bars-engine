@@ -111,6 +111,26 @@ describe('next_move', () => {
     expect(await next()).toMatchObject({ next: 'returned', frames: [{ frame: 'root', status: 'returned', moves: ['wakeUp', 'openUp', 'showUp'] }] })
   })
 
+  it('answers an Open Up example that log_move takes once the two rolled feelings are filled in', async () => {
+    await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO)
+    const { example } = await next()
+    const call = (args: Row, dry: boolean) => logMoveTool({ ticket: TICKET, move: 'openUp', result: 'six', agent: 'claude/t', ...args, dry }, WHO)
+    const said = text(await call(example.args, true))
+    const rolled = JSON.parse(said.slice(said.indexOf('rolled: ') + 8)) as { q2: string; q4: string }
+    const filled = JSON.parse(JSON.stringify(example.args).replace('<q2 rolled>', rolled.q2).replace('<q4 rolled>', rolled.q4))
+    const live = await call(filled, false)
+    expect(live.isError, text(live)).toBe(false)
+    expect((await next()).example).toBeUndefined()
+  })
+
+  it('still refuses an Open Up the short form in the tool list no longer spells out', async () => {
+    await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO)
+    const u = OPEN.unpacking
+    for (const bad of [{ ...u, q6: undefined }, { ...u, q1: { answer: 'no sources' } }, { ...u, q2: [{ feeling: 'Triumph', origin: 'guessed' }] }, { ...u, q1: { answer: 'x'.repeat(4001), sources: ['s'] } }])
+      expect((await logMoveTool({ ticket: TICKET, move: 'openUp', result: 'six', agent: 'claude/t', ...OPEN, unpacking: bad, dry: false }, WHO)).isError).toBe(true)
+    expect(moveSaves()).toHaveLength(1)
+  })
+
   it('marks a Wake Up logged after the building began as late, on the record and in next_move, and refuses nothing', async () => {
     const wake = JSON.parse(text(await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO)))
     expect(wake.late).toBeUndefined()

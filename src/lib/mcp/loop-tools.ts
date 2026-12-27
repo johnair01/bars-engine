@@ -73,6 +73,23 @@ export const RECONCILE_TERMINAL_TOOL = {
  * a client does not search the whole tool list for it. A client keeps the list it read when it connected, so a tool
  * named in the answer reaches a running chat; a list that changed by stage would not.
  */
+/** An agent's Open Up as log_move takes it. The list publishes this shape in words only (move-bar-tools.ts), so the chat gets it here. */
+export const OPEN_UP_EXAMPLE = {
+  how: 'Call log_move with dry: true first. It rolls, and names the q2 and q4 feelings under `rolled` even when it refuses the placeholders. Put those two in q5, then call with dry: false. With roll: true, leave q2 and q4 out.',
+  args: {
+    roll: true,
+    unpacking: {
+      q1: { answer: 'What to create.', sources: ['ticket:<id>'] },
+      q3: { answer: 'What is true now.', sources: ['<file or record>'] },
+      q5: [
+        { feeling: '<q2 rolled>', logic: 'What would have to be true to feel this.', simulated: true },
+        { feeling: '<q4 rolled>', logic: 'What would have to be true to feel this.', simulated: true },
+      ],
+      q6: { answer: 'Reservations.', simulated: true },
+    },
+  },
+}
+
 export function callsFor(ticket: string, answer: NextMove): { tool: string; args: Record<string, string> }[] {
   if (answer.next === 'returned' || answer.next === 'composted') return []
   const frame: Record<string, string> = answer.frame === ROOT_FRAME ? {} : { frame: answer.frame }
@@ -236,7 +253,7 @@ export async function callLoopMcpTool(
     const charges = await readOpenChargeBars(db as unknown as LedgerDb, ticket).catch(() => [])
     const dealt = charges.map(c => ({ chargeBar: c.id, charge: c.charge, hand: handForCharge(c.charge) })).filter(c => c.hand)
     const hand = dealt[0]?.hand ?? null
-    return out({ board: 'council', ticket, ...answer, call: callsFor(ticket, answer), frames: framesOf(ledger), ...(late.length ? { late } : {}),
+    return out({ board: 'council', ticket, ...answer, call: callsFor(ticket, answer), ...(answer.next === 'openUp' ? { example: OPEN_UP_EXAMPLE } : {}), frames: framesOf(ledger), ...(late.length ? { late } : {}),
       ...(hand ? { hand, handMoves: hand.moves, charges: dealt.map(c => ({ chargeBar: c.chargeBar, vector: c.charge.vector, emotion: c.charge.emotion ?? null, element: c.hand!.element })) } : {}),
       workFrame: projectWorkFrame(ticket, frame, witnesses, receipt, native, claim) })
   }
