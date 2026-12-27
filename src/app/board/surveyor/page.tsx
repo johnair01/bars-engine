@@ -44,7 +44,7 @@ export default async function SurveyorPage({ searchParams }: { searchParams: Pro
     <section className="surveyor-overlook ub-panel" aria-label="Farm overlook">
       <div className="surveyor-overlook__heading">
         <div><p className="surveyor-kicker">The farm at a glance</p><h2 className="ub-title">Where work is alive</h2></div>
-        <p className="ub-quiet">A live read of tickets and their move receipts</p>
+        <p className="ub-quiet">Tickets, move receipts, live</p>
       </div>
       <div className="surveyor-overlook__counts" aria-label="Ticket counts">
         <span><strong>{count('claimed')}</strong> tended</span>
