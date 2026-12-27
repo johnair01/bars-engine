@@ -7,10 +7,12 @@ other domain strings; this contract governs new writes, not legacy readback.
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from typing import Annotated
 
 
 InstanceDomainType = Literal["party", "fundraiser", "hackathon", "business", "house", "world"]
+NonEmptyId = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)]
 
 
 class InstanceAdminListInput(BaseModel):
@@ -20,7 +22,7 @@ class InstanceAdminListInput(BaseModel):
 
 class InstanceAdminReadInput(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    id: str = Field(min_length=1, max_length=128)
+    id: NonEmptyId
 
 
 class InstanceIdentityInput(BaseModel):
@@ -35,8 +37,8 @@ class InstanceIdentityInput(BaseModel):
 
 class CampaignDraftInput(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    instanceId: str = Field(min_length=1, max_length=128)
-    name: str = Field(min_length=1, max_length=200)
+    instanceId: NonEmptyId
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
     slug: str = Field(pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$", max_length=128)
-    description: str | None = Field(default=None, max_length=4000)
-    parentCampaignId: str | None = Field(default=None, min_length=1, max_length=128)
+    description: str = Field(default="", max_length=4000)
+    parentCampaignId: NonEmptyId | None = None
