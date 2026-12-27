@@ -120,6 +120,7 @@ export function routeWithAdmission(task, providers, nowMs, snapshot) {
     else if (l.kind!=='unattended' && !pull) reason='pull-only-not-auto-dispatch';
     else if (pull ? h?.eligibility?.claiming?.allowed!==true : h?.eligibility?.routing?.allowed!==true)
       reason=pull?'pull-capacity-not-established':'routing-health-not-established';
+    else if (g?.inheritedReceipt && !inheritedQualification(task,p.lane,g.inheritedReceipt,nowMs).eligible) reason='inherited-qualification-outside-scope';
     else if (!g || g.verified!==true || g.providerId!==p.id || g.lane!==p.lane ||
              !nonnegative(g.expiresAtMs) || g.expiresAtMs<=nowMs ||
              !validId(g.evidenceRef) || !ids(g.operations) || !Array.isArray(task.operations) ||
@@ -132,4 +133,27 @@ export function routeWithAdmission(task, providers, nowMs, snapshot) {
   const result=routeUndertaking(task,eligible,nowMs,snapshot.lanes.map(x=>x.lane));
   return {...result,...(pull && result.status==='recommended'?{status:'pull-offer'}:{}),authority:'none',automaticDispatch:false,
     exclusions:[...exclusions,...(result.exclusions??[])].sort((a,b)=>ordered(a.providerId,b.providerId))};
+}
+
+// A verifier may inherit a previous receipt for the exact operation and artifact.
+// This is an eligibility read, not a grant. The admission caller must authenticate
+// the receipt and its revocation status from the canonical source before calling.
+export function inheritedQualification(task, lane, receipt, nowMs) {
+  const no = reason => ({eligible:false,reason});
+  if (!task || !validId(lane) || !receipt || !nonnegative(nowMs) ||
+      receipt.independentVerified !== true || receipt.revoked !== false ||
+      receipt.lane !== lane || !validId(receipt.id) ||
+      !nonnegative(receipt.expiresAtMs) || receipt.expiresAtMs <= nowMs)
+    return no('unverified-or-expired-receipt');
+  if (!ids(task.operations) || !ids(task.capabilities) ||
+      !ids(receipt.operations) || !ids(receipt.capabilities) ||
+      !task.operations.every(x => receipt.operations.includes(x)) ||
+      !task.capabilities.every(x => receipt.capabilities.includes(x)))
+    return no('operation-outside-demonstrated-scope');
+  if (!validId(task.artifactSha256) || !/^[a-f0-9]{64}$/.test(task.artifactSha256) ||
+      receipt.artifactSha256 !== task.artifactSha256)
+    return no('artifact-version-not-demonstrated');
+  return {eligible:true,receiptId:receipt.id,lane,artifactSha256:task.artifactSha256,
+    operations:[...task.operations],capabilities:[...task.capabilities],
+    expiresAtMs:receipt.expiresAtMs};
 }
