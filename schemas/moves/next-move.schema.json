@@ -1,0 +1,45 @@
+{
+  "$id": "https://bars-engine.vercel.app/schemas/moves/next-move.schema.json",
+  "x-rules-version": "npg-15/1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "frame": {
+      "type": "string"
+    },
+    "next": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "wakeUp",
+            "openUp",
+            "cleanUp",
+            "growUp",
+            "showUp"
+          ]
+        },
+        {
+          "type": "string",
+          "const": "returned"
+        },
+        {
+          "type": "string",
+          "const": "composted"
+        }
+      ]
+    },
+    "needs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "frame",
+    "next",
+    "needs"
+  ],
+  "additionalProperties": false
+}

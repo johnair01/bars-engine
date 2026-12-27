@@ -1,0 +1,17 @@
+{
+  "id": "council",
+  "nodes": [
+    {"kind": "campaign", "id": "council:campaign:art-of-abundant-living-raise-awareness-campaign-003", "title": "30 Days of Visibility — Intersectional Campaign", "owner": "Wendell Britt"},
+    {"kind": "record", "id": "council:record:art-of-abundant-living-raise-awareness-campaign-003", "title": "30 Days of Visibility — Intersectional Campaign", "record_kind": "research", "status": "active", "path": "council/research/art-of-abundant-living-raise-awareness-campaign-003.json"},
+    {"kind": "record", "id": "council:record:art-of-abundant-living-day-002-playable-invitation-001", "title": "Day 2 — Let people touch the value / intersecting campaign move", "record_kind": "research", "status": "candidate"},
+    {"kind": "record", "id": "council:record:raise-awareness-playing-the-game-navigation-001", "title": "Raise Awareness — player navigation from BAR 002", "record_kind": "research", "status": "candidate"},
+    {"kind": "quest", "id": "council:quest:raise-awareness-bar-marketing-intake-wake-001", "title": "The Story That Could Land: BAR-first marketing intake", "campaign": "council:campaign:art-of-abundant-living-raise-awareness-campaign-003"},
+    {"kind": "vibeulon", "id": "council:vibeulon:v-001", "amount": 1}
+  ],
+  "edges": [
+    {"src": "council:record:art-of-abundant-living-day-002-playable-invitation-001", "dst": "council:record:art-of-abundant-living-raise-awareness-campaign-003", "kind": "cites", "source": "record snippet: campaign field", "created_at": "2026-12-16T00:00:00Z"},
+    {"src": "council:record:raise-awareness-playing-the-game-navigation-001", "dst": "council:record:art-of-abundant-living-raise-awareness-campaign-003", "kind": "cites", "source": "record snippet: campaign field", "created_at": "2026-12-16T00:00:00Z"},
+    {"src": "council:record:art-of-abundant-living-raise-awareness-campaign-003", "dst": "council:campaign:art-of-abundant-living-raise-awareness-campaign-003", "kind": "serves", "source": "fixture", "created_at": "2026-12-16T00:00:00Z"},
+    {"src": "council:vibeulon:v-001", "dst": "council:quest:raise-awareness-bar-marketing-intake-wake-001", "kind": "minted_by", "source": "fixture", "created_at": "2026-12-16T00:00:00Z"}
+  ]
+}

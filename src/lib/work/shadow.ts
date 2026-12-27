@@ -10,6 +10,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { contractGaps, contractOf, type ContractField } from './contract'
 import { ticketKind } from './lanes'
+import { contextFinding } from './claude-context'
 import { writeEdges } from '@/lib/board/edges-write'
 import { nodeId, prNode, type Edge } from '@/lib/board/edges'
 
@@ -37,7 +38,17 @@ export interface ShadowEntry {
   /** True when a switched-on gate would have refused this move. */
   wouldRefuse: boolean
 }
-export interface Shadow { claim?: ShadowEntry; done?: ShadowEntry; cites?: string[]; builtBy?: string[] }
+export interface ContextEntry { at: string; receipts: number; cited: string[]; matched: string[]; ok: boolean; wouldRefuse: boolean }
+/**
+ * Design-contract shadow (ticket cmxt8xpb108i7kv9njq7vub8f): at claim, done and close, whether a character or place
+ * ticket is pinned to a design contract (artifactType character, environment or ui-surface; inheritance-requirements.ts)
+ * and, once done, what the conformance tier logged in shadow mode. Never refuses; CONTRACT_GATES=enforce is the switch.
+ */
+export interface ContractEntry { at: string; move: 'claim' | 'done' | 'close'; pinned: boolean; findings: string[]; wouldRefuse: boolean }
+export interface Shadow {
+  claim?: ShadowEntry; done?: ShadowEntry; cites?: string[]; builtBy?: string[]; context?: ContextEntry
+  contract?: { claim?: ContractEntry; done?: ContractEntry; close?: ContractEntry }
+}
 
 const ID = /^[A-Za-z0-9._:\/#@-]{1,200}$/
 /** A list of ids from a list or a comma string: trimmed, shaped like an id, no repeats, at most 50. */
@@ -74,6 +85,46 @@ export function doneFinding(t: T, cites: string[], now = new Date()): ShadowEntr
   return { at: now.toISOString(), kind, missing, noCites, wouldRefuse: missing.length > 0 || noCites }
 }
 
+type PinLike = { requirements?: unknown } | null | undefined
+type ReceiptLike = { shadow?: { tier?: string; requirement?: string; reason?: string }[]; tiers?: { conformance?: unknown[] } } | null | undefined
+
+/** Pure: the design-contract finding for a move, or null when the ticket is neither character/place work nor pinned to a contract. */
+export function contractFinding(t: T, move: ContractEntry['move'], now = new Date()): ContractEntry | null {
+  const basis = (t.basis ?? {}) as { inheritance?: { pin?: PinLike; receipt?: ReceiptLike } }
+  const reqs = Array.isArray(basis.inheritance?.pin?.requirements) ? (basis.inheritance!.pin!.requirements as unknown[]) : []
+  const pinned = reqs.some((r) => typeof r === 'string' && r.endsWith('-design-contract'))
+  const kind = gameKind(t.title, t.brief, basisRows(t.basis))
+  if (!pinned && kind !== 'character' && kind !== 'place') return null
+  const findings: string[] = []
+  if (!pinned) findings.push(`no-contract-pin: ${kind} work without artifactType character, environment or ui-surface, so no design contract is required of it`)
+  if (pinned && move !== 'claim') {
+    const receipt = basis.inheritance?.receipt
+    if (!receipt?.tiers?.conformance) findings.push('no-conformance-tier: the ticket finished with no inheritance receipt carrying the conformance tier')
+    for (const m of receipt?.shadow ?? []) if (m.tier === 'conformance') findings.push(`conformance ${m.requirement}: ${m.reason}`)
+  }
+  return { at: now.toISOString(), move, pinned, findings, wouldRefuse: findings.length > 0 }
+}
+
+/**
+ * True when CONTRACT_GATES=enforce: close_ticket and a look row refuse what the contract finding would refuse. Claim
+ * stays record-only (the claim has happened by the time it is checked). Rollback: unset CONTRACT_GATES.
+ */
+export const contractGatesEnforced = (env: Record<string, string | undefined> = process.env) => env.CONTRACT_GATES === 'enforce'
+
+/** A look names its contract as `contract: "<contract_id>@<sha>"` (the contract's sha256, at least 7 hex). */
+export const CONTRACT_REF = /^[a-z0-9][a-z0-9._-]*@[0-9a-f]{7,64}$/
+
+/** Pure: the finding for a look row about a character or place that names no design contract, or null. */
+export function lookContractFinding(row: Record<string, unknown>): string | null {
+  const text = [row.q, row.name, row.title].filter((v): v is string => typeof v === 'string').join(' ')
+  const kind = gameKind(text, '')
+  if (kind !== 'character' && kind !== 'place') return null
+  const ref = typeof row.contract === 'string' ? row.contract.trim() : ''
+  if (CONTRACT_REF.test(ref)) return null
+  return ref ? `contract-shadow: contract "${ref.slice(0, 80)}" is not <contract_id>@<sha>`
+    : `contract-shadow: a ${kind} look names no design contract (contract: "<contract_id>@<sha>")`
+}
+
 /** The edges a done move names: ticket cites each record, and is built_by each pull request or record. */
 export function shadowEdges(ticketId: string, cites: string[], builtBy: string[]): Edge[] {
   const from = `ticket:${ticketId}`
@@ -84,8 +135,12 @@ export function shadowEdges(ticketId: string, cites: string[], builtBy: string[]
 }
 
 async function save(db: Db, t: T, patch: Partial<Shadow>) {
-  const basis = (t.basis ?? {}) as Record<string, unknown>
-  const shadow = { ...((basis.shadow ?? {}) as Shadow), ...patch }
+  // Read the basis as it is now: the done route writes the inheritance receipt after the move, and a save from the
+  // ticket as it was read before would drop that receipt.
+  const cur = await db.workTicket.findUnique({ where: { id: t.id }, select: { basis: true } }).catch(() => null)
+  const basis = ((cur ? cur.basis : t.basis) ?? {}) as Record<string, unknown>
+  const prior = (basis.shadow ?? {}) as Shadow
+  const shadow = { ...prior, ...patch, ...(patch.contract ? { contract: { ...(prior.contract ?? {}), ...patch.contract } } : {}) }
   await db.workTicket.update({ where: { id: t.id }, data: { basis: { ...basis, shadow } as unknown as Prisma.InputJsonValue } })
 }
 
@@ -93,21 +148,37 @@ async function save(db: Db, t: T, patch: Partial<Shadow>) {
 export async function recordClaimShadow(db: Db, t: T, now = new Date()) {
   try {
     const f = claimFinding(t, now)
-    if (f) await save(db, t, { claim: f })
+    const c = contractFinding(t, 'claim', now)
+    if (f || c) await save(db, t, { ...(f ? { claim: f } : {}), ...(c ? { contract: { claim: c } } : {}) })
   } catch { /* a shadow check never stops work */ }
 }
 
 /** Record a done move's gaps and write its `cites` and `built_by` edges. Never throws and never refuses. */
-export async function recordDoneShadow(db: Db, t: T, body: { cites?: unknown; built_by?: unknown }, now = new Date()) {
+export async function recordDoneShadow(db: Db, t: T, body: { cites?: unknown; built_by?: unknown; context?: unknown }, now = new Date()) {
   try {
+    // Every ticket, not only game work: a done move is checked for the context receipt the server wrote (claude-context.ts).
+    const ctx = contextFinding(t.basis, cleanIds(body.context))
+    const context: ContextEntry = { at: now.toISOString(), receipts: ctx.receipts, cited: ctx.cited, matched: ctx.matched, ok: ctx.ok, wouldRefuse: !ctx.ok }
     const cites = cleanIds(body.cites), builtBy = cleanIds(body.built_by)
     const f = doneFinding(t, cites, now)
     if (cites.length || builtBy.length) await writeEdges(db, shadowEdges(t.id, cites, builtBy), 'ticket')
-    if (f) await save(db, t, { done: f, ...(cites.length ? { cites } : {}), ...(builtBy.length ? { builtBy } : {}) })
+    // The contract finding reads the receipt the done route has just written, so it reads the ticket as it is now.
+    const cur = await db.workTicket.findUnique({ where: { id: t.id }, select: { basis: true } }).catch(() => null)
+    const c = contractFinding({ ...t, basis: cur ? cur.basis : t.basis }, 'done', now)
+    await save(db, t, { context, ...(f ? { done: f } : {}), ...(cites.length ? { cites } : {}), ...(builtBy.length ? { builtBy } : {}),
+      ...(c ? { contract: { done: c } } : {}) })
   } catch { /* a shadow check never stops work */ }
 }
 
-export interface ShadowCount { lane: string; claims: number; claimsWouldRefuse: number; dones: number; donesWouldRefuse: number; noCites: number }
+/** Record a close_ticket move's contract finding. Never throws and never refuses. */
+export async function recordCloseShadow(db: Db, t: T, now = new Date()) {
+  try {
+    const c = contractFinding(t, 'close', now)
+    if (c) await save(db, t, { contract: { close: c } })
+  } catch { /* a shadow check never stops work */ }
+}
+
+export interface ShadowCount { lane: string; claims: number; claimsWouldRefuse: number; dones: number; donesWouldRefuse: number; noCites: number; noContext: number; contract: number; contractWouldRefuse: number }
 
 /** Pure: would-refuse counts per lane from tickets' stored shadows, for entries at or after `since`. */
 export function tallyShadow(rows: { lane: string; basis: unknown }[], since: Date): ShadowCount[] {
@@ -115,13 +186,15 @@ export function tallyShadow(rows: { lane: string; basis: unknown }[], since: Dat
   for (const r of rows) {
     const s = ((r.basis ?? {}) as { shadow?: Shadow }).shadow
     if (!s) continue
-    const c = by.get(r.lane) ?? { lane: r.lane, claims: 0, claimsWouldRefuse: 0, dones: 0, donesWouldRefuse: 0, noCites: 0 }
+    const c = by.get(r.lane) ?? { lane: r.lane, claims: 0, claimsWouldRefuse: 0, dones: 0, donesWouldRefuse: 0, noCites: 0, noContext: 0, contract: 0, contractWouldRefuse: 0 }
     if (s.claim && new Date(s.claim.at) >= since) { c.claims++; if (s.claim.wouldRefuse) c.claimsWouldRefuse++ }
     if (s.done && new Date(s.done.at) >= since) {
       c.dones++
       if (s.done.wouldRefuse) c.donesWouldRefuse++
       if (s.done.noCites) c.noCites++
     }
+    if (s.context && new Date(s.context.at) >= since && !s.context.ok) c.noContext++
+    for (const e of Object.values(s.contract ?? {})) if (e && new Date(e.at) >= since) { c.contract++; if (e.wouldRefuse) c.contractWouldRefuse++ }
     by.set(r.lane, c)
   }
   return [...by.values()].sort((a, b) => a.lane.localeCompare(b.lane))

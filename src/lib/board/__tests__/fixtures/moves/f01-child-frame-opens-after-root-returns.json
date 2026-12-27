@@ -1,0 +1,113 @@
+{
+  "ledger": [
+    {
+      "move": "wakeUp",
+      "cites": [
+        "ticket:t1"
+      ]
+    },
+    {
+      "move": "openUp",
+      "unpacking": {
+        "q1": {
+          "answer": "One rule module decides the next move.",
+          "sources": [
+            "ticket:cmxtgy4et006ubtzqynjmgfwq"
+          ]
+        },
+        "q2": [
+          {
+            "feeling": "Triumph",
+            "origin": "rolled"
+          }
+        ],
+        "q3": {
+          "answer": "log_move checks no order today.",
+          "sources": [
+            "src/lib/mcp/council-route-core-b.ts"
+          ]
+        },
+        "q4": [
+          {
+            "feeling": "Despair",
+            "origin": "rolled"
+          }
+        ],
+        "q5": [
+          {
+            "feeling": "Triumph",
+            "logic": "The board holds the order itself.",
+            "simulated": true
+          },
+          {
+            "feeling": "Despair",
+            "logic": "Every rule can be stepped around.",
+            "simulated": true
+          }
+        ],
+        "q6": {
+          "answer": "Old ledgers may predate the rules.",
+          "simulated": true
+        }
+      },
+      "rolls": [
+        {
+          "die": "d20",
+          "faceId": "aligned-action-001-07",
+          "dieSha": "21beb1168315f999fe8f01557b7ca579de31cd052278869b0a15d2e93f816adb",
+          "method": "mulberry32 seed 5024ad43",
+          "result": {
+            "grammar": [
+              "Poignance",
+              "Bliss",
+              "Triumph"
+            ]
+          }
+        },
+        {
+          "die": "d20",
+          "faceId": "aligned-action-001-03",
+          "dieSha": "21beb1168315f999fe8f01557b7ca579de31cd052278869b0a15d2e93f816adb",
+          "method": "mulberry32 seed 39923da4",
+          "result": {
+            "grammar": [
+              "Poignance",
+              "Bliss",
+              "Triumph"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "move": "showUp",
+      "shows": [
+        "https://example.test/pr/1"
+      ],
+      "skipped": [
+        {
+          "move": "cleanUp",
+          "reason": "none"
+        },
+        {
+          "move": "growUp",
+          "reason": "none"
+        }
+      ]
+    }
+  ],
+  "record": {
+    "move": "wakeUp",
+    "cites": [
+      "bar:bar1"
+    ],
+    "frame": "bar:bar1",
+    "parentFrame": "root"
+  },
+  "ctx": {
+    "actor": "agent"
+  },
+  "expect": {
+    "ok": true
+  }
+}

@@ -93,6 +93,14 @@ export async function latestSource(board: string, collection: string, docId: str
   return row?.source ?? null
 }
 
+/** When a document's latest save arrived, as an ISO time (null when the document holds nothing). */
+export async function latestSavedAt(board: string, collection: string, docId: string) {
+  const row = await db.boardSave.findFirst({
+    where: { board, collection, docId }, orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }], select: { receivedAt: true },
+  })
+  return row?.receivedAt ? row.receivedAt.toISOString() : null
+}
+
 /**
  * Find the latest documents of one collection by words in their id, title, path or body start. Reads only the small
  * fields (never a whole document), so a collection of long records stays far under the 5 MB answer limit.

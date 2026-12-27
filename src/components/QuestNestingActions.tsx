@@ -2,6 +2,7 @@
 
 import { useState, useTransition, useEffect } from 'react'
 import { createSubQuest, appendExistingQuest } from '@/actions/quest-nesting'
+import { BASIC_MOVE_CHOICES } from '@/lib/quest-grammar/nesting-quote'
 import { useRouter } from 'next/navigation'
 
 interface Quest {
@@ -25,6 +26,7 @@ export function QuestNestingActions({ parentQuestId, onNestingComplete }: Props)
     // Form states for creation
     const [title, setTitle] = useState('')
     const [description, setDescription] = useState('')
+    const [moveType, setMoveType] = useState('')
     const [frictionNote, setFrictionNote] = useState('')
     const [isKeyUnblocker, setIsKeyUnblocker] = useState(false)
 
@@ -45,10 +47,12 @@ export function QuestNestingActions({ parentQuestId, onNestingComplete }: Props)
 
     const handleCreateSubQuest = () => {
         if (!title) return setError('Title is required')
+        if (!moveType) return setError('Pick the move this sub-quest makes')
         startTransition(async () => {
             const res = await createSubQuest(parentQuestId, {
                 title,
                 description,
+                moveType,
                 frictionNote: frictionNote || undefined,
                 isKeyUnblocker: isKeyUnblocker || undefined,
             })
@@ -60,6 +64,7 @@ export function QuestNestingActions({ parentQuestId, onNestingComplete }: Props)
                 setTitle('')
                 setDescription('')
                 setFrictionNote('')
+                setMoveType('')
                 setIsKeyUnblocker(false)
                 router.refresh()
                 onNestingComplete?.()
@@ -91,7 +96,7 @@ export function QuestNestingActions({ parentQuestId, onNestingComplete }: Props)
                     <h3 className="text-sm font-bold text-zinc-300 uppercase tracking-widest">Nesting & Layers</h3>
                 </div>
                 <div className="text-[10px] text-yellow-500 font-mono bg-yellow-900/20 px-2 py-0.5 rounded-full">
-                    Cost: 1 ♦
+                    Free with a basic move
                 </div>
             </div>
 
@@ -125,6 +130,20 @@ export function QuestNestingActions({ parentQuestId, onNestingComplete }: Props)
                                     placeholder="e.g., Gather the power crystals"
                                     className="w-full bg-black border border-zinc-800 rounded-lg p-2 text-sm text-white focus:border-purple-500 outline-none"
                                 />
+                            </div>
+                            <div className="space-y-1">
+                                <label htmlFor="nesting-move" className="text-[10px] uppercase text-zinc-500 font-bold">Move</label>
+                                <select
+                                    id="nesting-move"
+                                    value={moveType}
+                                    onChange={e => setMoveType(e.target.value)}
+                                    className="w-full bg-black border border-zinc-800 rounded-lg p-2 text-sm text-white focus:border-purple-500 outline-none"
+                                >
+                                    <option value="">Choose a move...</option>
+                                    {BASIC_MOVE_CHOICES.map(m => (
+                                        <option key={m.id} value={m.id}>{m.label}</option>
+                                    ))}
+                                </select>
                             </div>
                             <div className="space-y-1">
                                 <label className="text-[10px] uppercase text-zinc-500 font-bold">Instructions (Optional)</label>

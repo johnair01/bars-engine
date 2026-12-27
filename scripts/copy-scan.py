@@ -30,6 +30,8 @@ rewritten or cut. The rule and the worked examples: .claude/skills/no-ai-slop/co
     python3 scripts/copy-scan.py              # every file listed in scripts/copy-scan.files, report only
     python3 scripts/copy-scan.py --strict     # same, exit 1 on any hit
     python3 scripts/copy-scan.py --baseline   # record today's hits as known debt in scripts/copy-scan.baseline
+    python3 scripts/copy-scan.py --discover   # which files the default scan reads, and which are exempt or on the debt list
+    python3 scripts/copy-scan.py --write-debt # record today's hit count per discovered file in scripts/copy-scan.debt
     python3 scripts/copy-scan.py FILE...      # these files
     python3 scripts/copy-scan.py --text "A sentence, and another."   # one string, for a look row's copy
     python3 scripts/copy-scan.py --ask FILE...  # the reader pass: every sentence with "what, specifically?"
@@ -44,6 +46,13 @@ whole-file gate never read them. On 2026-12-07 they held 15 trailing ands in 241
 (Wendell, 2026-12-07: "Village Patreon basically all NPCs and cards are Failing on this"). --live reads what a player
 reads today. It is not in check.sh: a live page changes without a build, so a build cannot fail on it. A thread that
 publishes a live page runs it before the publish, the way check.sh runs --strict before a push.
+
+Default coverage (council board voice-gate-coverage-1, answered A 2026-12-19): the default run reads every file that
+matches a glob in scripts/copy-scan.roots, minus the files in scripts/copy-scan.exempt (path or glob | why), plus the
+hand-kept scripts/copy-scan.files. A discovered file that is not hand-kept may hold no more hits than its line in
+scripts/copy-scan.debt (file|count), and a new file has no line, so it must be clean. The debt list only goes down:
+rewrite a file, then run --write-debt. The GitHub check (.github/workflows/copy-scan.yml) runs the default scan on every
+pull request, and put_live_files refuses a live page with hits (src/lib/live/copy-gate.ts).
 
 A string the reader owns (a quoted option they pick, a book reservation) goes in scripts/copy-scan.allow with a reason.
 check.sh runs --strict and fails on any hit (Wendell, 2026-11-17, copy-scan-gate-1: "C, Fail it, and rewrite the 19
@@ -176,6 +185,50 @@ def scan_file(path, allow):
             continue
         for label, s in scan_text(t, allow):
             out.append((lineno, label, s))
+    return out
+
+
+def _lines(name):
+    p = ROOT / "scripts" / name
+    if not p.exists():
+        return []
+    return [ln.strip() for ln in p.read_text(encoding="utf-8").splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
+
+
+def discover():
+    """(held, found, exempt): hand-kept files, files the roots match that are not hand-kept, files the exempt list removed."""
+    import fnmatch
+    held = [ln for ln in _lines("copy-scan.files")]
+    ex = [ln.split("|", 1)[0].strip() for ln in _lines("copy-scan.exempt")]
+    skip = ("/__tests__/", ".test.", ".spec.", "/node_modules/")
+    found, exempt = [], []
+    import subprocess
+    try:  # only files git tracks: a build writes ignored copies of some pages, and those are not the source
+        tracked = set(subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\n"))
+    except Exception:
+        tracked = None
+    for pat in _lines("copy-scan.roots"):
+        for p in sorted(ROOT.glob(pat)):
+            if not p.is_file():
+                continue
+            rel = p.relative_to(ROOT).as_posix()
+            if tracked is not None and rel not in tracked:
+                continue
+            if rel in held or rel in found or rel in exempt or any(k in "/" + rel for k in skip):
+                continue
+            if any(fnmatch.fnmatch(rel, e) for e in ex):
+                exempt.append(rel)
+            else:
+                found.append(rel)
+    return held, found, exempt
+
+
+def load_debt():
+    out = {}
+    for ln in _lines("copy-scan.debt"):
+        f, _, n = ln.partition("|")
+        if n.strip().isdigit():
+            out[f.strip()] = int(n)
     return out
 
 
@@ -320,6 +373,26 @@ def main(argv):
     argv = [a for a in argv if a != "--baseline"]
     argv = [a for a in argv if a != "--strict"]
     allow = load_allow()
+    if argv[:1] == ["--discover"]:
+        held, found, exempt = discover()
+        debt = load_debt()
+        print(f"held by hand: {len(held)}; discovered: {len(found)} ({sum(1 for f in found if f in debt)} on the debt list); exempt: {len(exempt)}")
+        return 0
+    if argv[:1] == ["--write-debt"]:
+        _, found, _ = discover()
+        rows = []
+        for f in found:
+            try:
+                n = len(scan_file(ROOT / f, allow))
+            except Exception:
+                n = 0
+            if n:
+                rows.append(f"{f}|{n}")
+        (ROOT / "scripts/copy-scan.debt").write_text(
+            "# Discovered player-facing files that still hold copy-scan hits (file|count). A file may not exceed its count; a file\n"
+            "# with no line must be clean. Rewrite a file, then `python3 scripts/copy-scan.py --write-debt`. Never raise a count.\n"
+            + "\n".join(rows) + "\n", encoding="utf-8")
+        print(f"copy-scan: debt list of {len(rows)} files written."); return 0
     if argv[:1] == ["--ask"]:
         for f in argv[1:]:
             print(f"\n=== {f}: answer each line, then rewrite or cut any line whose answer is not a word in it ===")
@@ -347,16 +420,34 @@ def main(argv):
         for label, s in hits: print(f"[{label}] {s}")
         print(f"{len(hits)} to look at.")
         return 1 if (strict and hits) else 0
+    held_set = set(_lines("copy-scan.files"))
     files = argv or [ln.strip() for ln in (ROOT / "scripts/copy-scan.files").read_text(encoding="utf-8").splitlines()
                      if ln.strip() and not ln.startswith("#")]
     base = set() if make_baseline else load_baseline()
     total = known = 0
+    debt = {}
+    if not argv:
+        _, found, _ = discover()
+        debt = load_debt()
+        files = files + found
     recorded = []
     for f in files:
         p = ROOT / f
         if not p.is_file():
             print(f"copy-scan: {f} is listed but missing"); total += 1; continue
-        hits = scan_file(p, allow)
+        try:
+            hits = scan_file(p, allow)
+        except UnicodeDecodeError:
+            continue
+        if f in debt or (not argv and f not in held_set):
+            allowed = debt.get(f, 0)
+            if len(hits) <= allowed:
+                known += len(hits); continue
+            print(f"\n=== {f}: {len(hits)} hits, the debt list allows {allowed} ===")
+            for lineno, label, s in hits[:12]:
+                print(f"  {lineno or 'jsx':>4} [{label}] {s[:160]}")
+            total += len(hits) - allowed
+            continue
         recorded += [f"{f}|{s}" for _, _, s in hits]
         known += sum(1 for _, _, s in hits if f"{f}|{s}" in base)
         hits = [h for h in hits if f"{f}|{h[2]}" not in base]

@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@prisma/client'
 import { laneState } from './queue'
-import { LANES, LANE_WORKERS, CAP_LIVE_MS, CALRUNIAN_LANE, FREEBB_LANE, DECK_CEILING, isLane } from './lanes'
+import { tallyShadow } from './shadow'
+import { LANES, LANE_WORKERS, CAP_LIVE_MS, CALRUNIAN_LANE, FREEBB_LANE, DECK_CEILING, isLane, laneKind, type LaneKind } from './lanes'
 
 /**
  * Worker Health 001: read-only, capacity-aware lane preflight (ticket cmxauvc6d02wpi0pd9pps0cci). It extends the lane
@@ -21,7 +22,7 @@ export type Rejection =
   | 'disk-full' | 'inodes-full' | 'memory-low' | 'provider-exhausted'
   | 'occupied' | 'queue-over-ceiling'
   | 'capacity-unreported' | 'capacity-partial'
-  | 'lane-fenced'
+  | 'attended-pull-only'
 
 export interface HostReport {
   diskFreeBytes?: number
@@ -65,6 +66,8 @@ export interface LaneInput {
   live: number
   beatAt: string | null
   beatNote: string | null
+  /** Lane kind; when omitted the lane name decides (`laneKind`). */
+  kind?: LaneKind
 }
 
 /** Whether the lane's host reported enough to measure it: `measured` numbers, `partial` numbers, or `unreported`. */
@@ -77,6 +80,9 @@ export interface Eligibility {
 
 export interface LaneHealth {
   lane: string
+  kind: LaneKind
+  /** True for an attended lane: it is always open and no heartbeat is required. */
+  alwaysOpen: boolean
   verdict: Verdict
   reasons: Rejection[]
   capacity: Capacity
@@ -137,11 +143,15 @@ const CLAIM_BLOCKING: readonly Rejection[] = [
   'lane-dark', 'lane-unlisted',
   'heartbeat-missing', 'heartbeat-unreadable', 'heartbeat-in-future', 'heartbeat-stale',
   'disk-full', 'inodes-full', 'memory-low', 'provider-exhausted',
-  'occupied', 'capacity-partial', 'lane-fenced',
+  'occupied', 'capacity-partial',
 ]
 
-/** Reasons that stop new work being routed to a lane: everything above, plus its deck and an unmeasured host. */
-const ROUTE_BLOCKING: readonly Rejection[] = [...CLAIM_BLOCKING, 'queue-over-ceiling', 'capacity-unreported']
+/**
+ * Reasons that stop new work being routed to a lane: everything above, plus its deck and an unmeasured host. An
+ * attended lane is pull-only (a person starts its work by hand), so new work is never routed to it, but that never
+ * stops a signed-in session claiming the work already in it.
+ */
+const ROUTE_BLOCKING: readonly Rejection[] = [...CLAIM_BLOCKING, 'queue-over-ceiling', 'capacity-unreported', 'attended-pull-only']
 
 function eligibilityOf(reasons: Rejection[]): { routing: Eligibility; claiming: Eligibility } {
   const claiming = reasons.filter(r => CLAIM_BLOCKING.includes(r))
@@ -164,6 +174,8 @@ function verdictOf(lit: boolean, reasons: Rejection[]): Verdict {
  * inside their lease do not read as hands at work.
  */
 export function assessLane(i: LaneInput, now: Date, t: Thresholds = DEFAULT_THRESHOLDS): LaneHealth {
+  const kind = i.kind ?? laneKind(i.lane)
+  const attended = kind === 'attended'
   const host = parseHost(i.beatNote)
   const beat = beatAge(i.beatAt, now, t)
   const capacity = capacityOf(host)
@@ -171,9 +183,14 @@ export function assessLane(i: LaneInput, now: Date, t: Thresholds = DEFAULT_THRE
   const claimedTickets = COUNT(i.held)
   const deck = COUNT(i.deck)
   const reasons: Rejection[] = []
-  if (!i.lit) reasons.push('lane-dark')
-  if (beat.reason) reasons.push(beat.reason)
-  reasons.push(...capacity.reasons)
+  // An attended lane is always open: it has no always-on worker, so a missing or stale heartbeat and an unreported host
+  // are not blockers. It reports its real occupancy and state, and its claims are limited only by slots and occupancy.
+  const lit = attended ? true : i.lit
+  if (!lit) reasons.push('lane-dark')
+  if (!attended) {
+    if (beat.reason) reasons.push(beat.reason)
+    reasons.push(...capacity.reasons)
+  }
   if (host) {
     if (host.diskFreeBytes !== undefined && host.diskFreeBytes < t.minDiskBytes) reasons.push('disk-full')
     if (host.inodesFree !== undefined && host.inodesFree < t.minInodes) reasons.push('inodes-full')
@@ -182,13 +199,15 @@ export function assessLane(i: LaneInput, now: Date, t: Thresholds = DEFAULT_THRE
   }
   if (liveClaims >= t.workers) reasons.push('occupied')
   if (deck + claimedTickets >= t.ceiling) reasons.push('queue-over-ceiling')
-  if (i.lane === FREEBB_LANE) reasons.push('lane-fenced')
+  if (attended) reasons.push('attended-pull-only')
   return {
     lane: i.lane,
-    verdict: verdictOf(i.lit, reasons),
+    kind,
+    alwaysOpen: attended,
+    verdict: verdictOf(lit, reasons),
     reasons,
     capacity: capacity.state,
-    beatAgeMs: beat.ageMs,
+    beatAgeMs: attended ? null : beat.ageMs,
     host,
     occupancy: { liveClaims, claimedTickets, workers: t.workers },
     queueDepth: deck + claimedTickets,
@@ -307,6 +326,41 @@ export function preflight(need: TicketNeed, health: LaneHealth[]): Preflight {
 }
 
 /** The read-only capability: every lane's health from the store's own telemetry, with live-claim occupancy. */
+export const REPEAT_RELEASES = 3
+export interface BounceCount {
+  lane: string
+  /** Releases in the window, by kind (`basis.releases`: steer, split or hold). */
+  steer: number; split: number; hold: number
+  /** Tickets in this lane released three or more times, ever (the log keeps the last 10). */
+  repeated: string[]
+  /** Done moves in the window that cited no context receipt (`tallyShadow` noContext): the evidence for CONTEXT_RECEIPT=require. */
+  noContext: number
+}
+
+/** Pure: per-lane release counts by kind over the window, tickets released three or more times, and the context-receipt misses. */
+export function bounceCounts(rows: { id: string; lane: string; basis: unknown }[], since: Date): BounceCount[] {
+  const by = new Map<string, BounceCount>()
+  const at = (lane: string) => {
+    let c = by.get(lane)
+    if (!c) by.set(lane, c = { lane, steer: 0, split: 0, hold: 0, repeated: [], noContext: 0 })
+    return c
+  }
+  for (const r of rows) {
+    const b = (r.basis ?? {}) as { releases?: unknown }
+    const log = (Array.isArray(b.releases) ? b.releases : []).filter((e): e is Record<string, unknown> => !!e && typeof e === 'object')
+    if (log.length >= REPEAT_RELEASES) at(r.lane).repeated.push(r.id)
+    for (const e of log) {
+      const when = typeof e.at === 'string' ? Date.parse(e.at) : NaN
+      if (!Number.isFinite(when) || when < since.getTime()) continue
+      // A steer moved the ticket, so the lane it left is the lane that bounced it.
+      const lane = e.kind === 'steer' && typeof e.from === 'string' ? e.from : r.lane
+      if (e.kind === 'steer' || e.kind === 'split' || e.kind === 'hold') at(lane)[e.kind]++
+    }
+  }
+  for (const s of tallyShadow(rows, since)) at(s.lane).noContext = s.noContext
+  return [...by.values()].sort((a, b) => a.lane.localeCompare(b.lane))
+}
+
 export async function workerHealth(db: PrismaClient, now = new Date(), t: Thresholds = DEFAULT_THRESHOLDS) {
   const rows = await laneState(db, LANES, now)
   const live = await db.workTicket.groupBy({
@@ -321,5 +375,11 @@ export async function workerHealth(db: PrismaClient, now = new Date(), t: Thresh
     _count: { _all: true },
   })
   const liveBy = new Map(live.map(r => [r.lane, r._count._all] as const))
-  return { at: now.toISOString(), lanes: rows.map(l => assessLane({ ...l, live: liveBy.get(l.lane) ?? 0 }, now, t)) }
+  const since = new Date(now.getTime() - 86_400_000)
+  // Tickets touched in the last day, plus any that carry a release log: a repeat count needs the old ones too.
+  const tickets = await db.workTicket.findMany({
+    where: { lane: { in: [...LANES] }, OR: [{ updatedAt: { gte: since } }, { attempts: { gte: 1 } }] },
+    select: { id: true, lane: true, basis: true },
+  })
+  return { at: now.toISOString(), lanes: rows.map(l => assessLane({ ...l, live: liveBy.get(l.lane) ?? 0 }, now, t)), bounces: { since: since.toISOString(), lanes: bounceCounts(tickets, since) } }
 }

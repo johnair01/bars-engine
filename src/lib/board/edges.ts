@@ -8,8 +8,9 @@
  */
 
 import { inheritsOf, vibeulonsOf } from './charge'
+import { edgesOfAlignment } from './bar-alignment'
 
-export const NODE_TYPES = ['row', 'ticket', 'goal', 'record', 'pr', 'bar', 'quest', 'live', 'vibeulon'] as const
+export const NODE_TYPES = ['row', 'ticket', 'goal', 'record', 'pr', 'bar', 'quest', 'live', 'vibeulon', 'report', 'person', 'milestone', 'move'] as const
 export type NodeType = (typeof NODE_TYPES)[number]
 
 /**
@@ -19,12 +20,23 @@ export type NodeType = (typeof NODE_TYPES)[number]
  * BAR record that published it (BAR provenance, Wendell 2026-12-12: "What a bar gets created how its provenance tracked").
  * A record inherits the records its lineage names; a vibeulon `vibeulon:<id>` is minted_by the BAR whose provenance lists
  * it, and bought the work it paid for (Wendell 2026-12-12: "A vibeulon being an asset is what ties bars together and
- * allows the asset graph to be legible"; src/lib/board/charge.ts).
+ * allows the asset graph to be legible"; src/lib/board/charge.ts). A vibeulon is held_by the `person:<player id>` whose felt
+ * shift minted it, so a person's own graph is walkable (Wendell 2026-12-16: "award vibeulons to my personal sourcecred
+ * graph"; src/lib/board/award.ts). A BAR `bar:<id>` minted its colorless vibeulon `vibeulon:<id>` at birth (NPG-14), so
+ * a move record that cites the BAR walks on to that coin.
  */
-export const EDGE_KINDS = ['blocks', 'serves', 'supersedes', 'answers', 'built_by', 'parent', 'posted_in', 'cites', 'shown_in', 'inherits', 'minted_by', 'bought'] as const
+export const EDGE_KINDS = ['blocks', 'serves', 'supersedes', 'answers', 'built_by', 'parent', 'posted_in', 'cites', 'shown_in', 'inherits', 'minted_by', 'minted', 'bought', 'held_by', 'attempts'] as const
 export type EdgeKind = (typeof EDGE_KINDS)[number]
 
 export interface Edge { from: string; to: string; kind: EdgeKind }
+
+/**
+ * The edge a BAR makes to the colorless vibeulon it minted at birth (NPG-14): `bar:<id>` minted `vibeulon:<id>`. The
+ * move record that cites the BAR reaches the BAR, and the BAR reaches its coin.
+ */
+export function barMintedEdge(barId: string, vibeulonId: string): Edge {
+  return { from: nodeId(barId, 'bar'), to: nodeId(vibeulonId, 'vibeulon'), kind: 'minted' }
+}
 
 const TYPED = new RegExp(`^(${NODE_TYPES.join('|')}):\\S`)
 
@@ -61,6 +73,12 @@ export function liveBuiltBy(path: string, by: unknown): Edge | null {
   const game = path.split('/')[0]
   const m = typeof by === 'string' ? by.trim().match(/^[\w-]+:([a-z0-9][\w.-]*[\w])$/i) : null
   return game && m && m[1].includes('-') ? { from: `live:${game}`, to: `record:${m[1]}`, kind: 'built_by' } : null
+}
+
+/** The ticket a live version was published under (live/ticket-lock.ts), as a link from the game to that work. */
+export function liveUnderTicket(path: string, ticket: unknown): Edge | null {
+  const game = path.split('/')[0]
+  return game && typeof ticket === 'string' && ticket ? { from: `live:${game}`, to: `ticket:${ticket}`, kind: 'built_by' } : null
 }
 
 const PROSE_FIELDS = ['link', 'play', 'research', 'why', 'then', 'body', 'brief', 'result'] as const
@@ -108,14 +126,20 @@ export function edgesOfRow(docId: string, data: Record<string, unknown>): Edge[]
  * The edges a ticket implies: it answers each row it rests on, serves its contract's goal, is built by its PR, cites
  * what its brief names, is shown in the look it brought home (`basis.look`), and builds each live game its result names.
  */
-export function edgesOfTicket(id: string, basis: unknown, goal?: string, text: { brief?: string | null; result?: string | null } = {}): Edge[] {
+export function edgesOfTicket(id: string, basis: unknown, goal?: string, text: { brief?: string | null; result?: string | null; milestone?: string | null } = {}): Edge[] {
   const from = `ticket:${id}`
-  const b = (basis ?? {}) as { rows?: unknown; draft?: { url?: unknown }; look?: unknown }
+  const b = (basis ?? {}) as { rows?: unknown; draft?: { url?: unknown }; parent?: unknown; campaign?: unknown; look?: unknown }
   const out: Edge[] = list(b.rows).filter(r => !r.includes(':') || TYPED.test(r)).map(r => ({ from, to: nodeId(r), kind: 'answers' as const }))
   if (goal) out.push({ from, to: nodeId(goal, 'goal'), kind: 'serves' })
+  if (typeof b.parent === 'string' && b.parent.trim()) out.push({ from, to: nodeId(b.parent, 'ticket'), kind: 'parent' })
+  // Only a campaign amend_ticket checked is stored typed; older basis.campaign values are prose or bare and make no link.
+  if (typeof b.campaign === 'string' && /^record:\S+$/.test(b.campaign)) out.push({ from, to: b.campaign, kind: 'serves' })
   const pr = typeof b.draft?.url === 'string' ? prNode(b.draft.url) : null
   if (pr) out.push({ from, to: pr, kind: 'built_by' })
   if (typeof b.look === 'string' && b.look.trim()) out.push({ from, to: nodeId(b.look), kind: 'shown_in' })
+  const milestone = text.milestone ?? (typeof (basis as { contract?: { milestone?: unknown } } | null)?.contract?.milestone === 'string'
+    ? (basis as { contract: { milestone: string } }).contract.milestone : null)
+  if (milestone && milestone.trim()) out.push({ from, to: nodeId(milestone, 'milestone'), kind: 'attempts' })
   for (const n of mentionsIn(text.brief)) if (n !== from) out.push({ from, to: n, kind: 'cites' })
   for (const n of mentionsIn(text.result)) {
     if (n.startsWith('live:')) out.push({ from: n, to: from, kind: 'built_by' })
@@ -144,6 +168,8 @@ export function edgesOfRecord(docId: string, data: Record<string, unknown>): Edg
   }
   for (const id of inheritsOf(docId, data)) add(nodeId(id, 'record'), 'inherits')
   if (typeof data.campaign === 'string' && data.campaign.trim()) add(nodeId(data.campaign, 'record'), 'serves')
+  // A declared, validated alignment (src/lib/board/bar-alignment.ts): primary campaign serves, parent, secondary and evidence cite.
+  if (data.alignment && typeof data.alignment === 'object') for (const e of edgesOfAlignment(docId, data)) add(e.to, e.kind)
   for (const f of PROSE_FIELDS) for (const n of mentionsIn(data[f])) add(n, 'cites')
   if (Array.isArray(data.links)) {
     for (const l of data.links) {
@@ -155,6 +181,7 @@ export function edgesOfRecord(docId: string, data: Record<string, unknown>): Edg
     const vib = nodeId(v.id, 'vibeulon')
     out.push({ from: vib, to: from, kind: 'minted_by' })
     if (v.bought) out.push({ from: vib, to: nodeId(v.bought), kind: 'bought' })
+    if (v.holder) out.push({ from: vib, to: nodeId(v.holder, 'person'), kind: 'held_by' })
   }
   const seen = new Set<string>()
   return out.filter(e => { const k = `${e.from}|${e.to}|${e.kind}`; return seen.has(k) ? false : (seen.add(k), true) })

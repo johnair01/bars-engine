@@ -244,8 +244,6 @@ export interface NodeEmotional {
   waveStage?: WaveStage
   /** Optional: for translate moves */
   translateCategory?: TranslateCategory
-  /** Optional: energy delta (+2 transcend, +1 generative, -1 control) */
-  energyDelta?: number
 }
 
 export interface Choice {

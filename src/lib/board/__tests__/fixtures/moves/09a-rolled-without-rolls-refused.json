@@ -1,0 +1,62 @@
+{
+  "ledger": [
+    {
+      "move": "wakeUp",
+      "cites": [
+        "ticket:t1"
+      ]
+    }
+  ],
+  "record": {
+    "move": "openUp",
+    "unpacking": {
+      "q1": {
+        "answer": "One rule module decides the next move.",
+        "sources": [
+          "ticket:cmxtgy4et006ubtzqynjmgfwq"
+        ]
+      },
+      "q2": [
+        {
+          "feeling": "Triumph",
+          "origin": "rolled"
+        }
+      ],
+      "q3": {
+        "answer": "log_move checks no order today.",
+        "sources": [
+          "src/lib/mcp/council-route-core-b.ts"
+        ]
+      },
+      "q4": [
+        {
+          "feeling": "Despair",
+          "origin": "rolled"
+        }
+      ],
+      "q5": [
+        {
+          "feeling": "Triumph",
+          "logic": "The board holds the order itself.",
+          "simulated": true
+        },
+        {
+          "feeling": "Despair",
+          "logic": "Every rule can be stepped around.",
+          "simulated": true
+        }
+      ],
+      "q6": {
+        "answer": "Old ledgers may predate the rules.",
+        "simulated": true
+      }
+    }
+  },
+  "ctx": {
+    "actor": "agent"
+  },
+  "expect": {
+    "ok": false,
+    "reason": "exactly two rolls"
+  }
+}

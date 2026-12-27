@@ -244,7 +244,7 @@ export async function completeIntakePhase(
  *      - Wake Up (WAVE move)
  *      - Challenger (GM face)
  *      - Phase: 'action'
- *      - Challenger move metadata (canonicalMoveId, energyDelta)
+ *      - Challenger move metadata (canonicalMoveId)
  *   2. Regulation stays at 'neutral' (action builds capacity, doesn't advance regulation)
  *   3. Moves arcPhase from 'action' → 'reflection'
  *

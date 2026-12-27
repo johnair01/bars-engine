@@ -1,0 +1,337 @@
+{
+  "$defs": {
+    "Edge": {
+      "additionalProperties": false,
+      "description": "What this look unblocks or serves: a graph edge from the look to another node (`council:ticket:<id>`).",
+      "properties": {
+        "kind": {
+          "enum": [
+            "blocks",
+            "serves",
+            "supersedes",
+            "answers",
+            "built_by",
+            "parent",
+            "posted_in",
+            "cites",
+            "inherits"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "to": {
+          "minLength": 1,
+          "title": "To",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "to"
+      ],
+      "title": "Edge",
+      "type": "object"
+    },
+    "Option": {
+      "additionalProperties": false,
+      "properties": {
+        "c": {
+          "default": "",
+          "title": "C",
+          "type": "string"
+        },
+        "label": {
+          "default": "",
+          "title": "Label",
+          "type": "string"
+        },
+        "then": {
+          "default": "",
+          "title": "Then",
+          "type": "string"
+        },
+        "v": {
+          "minLength": 1,
+          "title": "V",
+          "type": "string"
+        }
+      },
+      "required": [
+        "v"
+      ],
+      "title": "Option",
+      "type": "object"
+    },
+    "Subject": {
+      "additionalProperties": false,
+      "description": "The thing the look is about. `href` is the playable ref and comes first; `still` is the picture on the card.",
+      "properties": {
+        "href": {
+          "default": "",
+          "title": "Href",
+          "type": "string"
+        },
+        "more_links": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "More Links",
+          "type": "array"
+        },
+        "picture_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "",
+          "title": "Picture Text"
+        },
+        "still": {
+          "default": "",
+          "title": "Still",
+          "type": "string"
+        },
+        "where": {
+          "default": "",
+          "title": "Where",
+          "type": "string"
+        }
+      },
+      "title": "Subject",
+      "type": "object"
+    },
+    "Timeout": {
+      "additionalProperties": false,
+      "description": "When he must answer by, and what the board does if he does not.",
+      "properties": {
+        "at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "At"
+        },
+        "on_timeout": {
+          "default": "hold",
+          "enum": [
+            "hold",
+            "ask_again",
+            "compost",
+            "apply_recommended"
+          ],
+          "title": "On Timeout",
+          "type": "string"
+        }
+      },
+      "title": "Timeout",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "ask": {
+      "minLength": 1,
+      "title": "Ask",
+      "type": "string"
+    },
+    "deck": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Deck"
+    },
+    "extras": {
+      "additionalProperties": true,
+      "title": "Extras",
+      "type": "object"
+    },
+    "faces": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Faces",
+      "type": "array"
+    },
+    "flagged_look": {
+      "default": true,
+      "title": "Flagged Look",
+      "type": "boolean"
+    },
+    "id": {
+      "minLength": 1,
+      "title": "Id",
+      "type": "string"
+    },
+    "lane": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Lane"
+    },
+    "latency": {
+      "default": "minutes",
+      "enum": [
+        "minutes",
+        "hours",
+        "days"
+      ],
+      "title": "Latency",
+      "type": "string"
+    },
+    "max_choices": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Max Choices",
+      "type": "integer"
+    },
+    "moves": {
+      "items": {
+        "$ref": "#/$defs/Option"
+      },
+      "minItems": 1,
+      "title": "Moves",
+      "type": "array"
+    },
+    "parent": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Parent"
+    },
+    "pass_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Pass Id"
+    },
+    "recommended": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Recommended"
+    },
+    "sensitive": {
+      "default": [],
+      "items": {
+        "enum": [
+          "money",
+          "public_post",
+          "invite",
+          "permission"
+        ],
+        "type": "string"
+      },
+      "title": "Sensitive",
+      "type": "array"
+    },
+    "stakes": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Edge"
+      },
+      "title": "Stakes",
+      "type": "array"
+    },
+    "subject": {
+      "$ref": "#/$defs/Subject"
+    },
+    "supersedes": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Supersedes",
+      "type": "array"
+    },
+    "surface": {
+      "default": "chat",
+      "enum": [
+        "chat",
+        "game_hall",
+        "ledger"
+      ],
+      "title": "Surface",
+      "type": "string"
+    },
+    "then": {
+      "default": "",
+      "title": "Then",
+      "type": "string"
+    },
+    "timeout": {
+      "$ref": "#/$defs/Timeout",
+      "default": {
+        "at": null,
+        "on_timeout": "hold"
+      }
+    },
+    "title": {
+      "default": "",
+      "title": "Title",
+      "type": "string"
+    },
+    "why": {
+      "default": "",
+      "title": "Why",
+      "type": "string"
+    },
+    "why_you": {
+      "default": "",
+      "title": "Why You",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "ask",
+    "subject",
+    "moves"
+  ],
+  "title": "Look",
+  "type": "object"
+}

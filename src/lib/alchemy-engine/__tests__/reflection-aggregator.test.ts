@@ -47,7 +47,6 @@ function makeActionData(overrides: Partial<ActionPhaseData> = {}): ActionPhaseDa
     moveId: 'issue_challenge',
     moveTitle: 'Issue Challenge',
     canonicalMoveId: 'fire_transcend',
-    energyDelta: 2,
     moveNarrative: 'Anger → boundary honored',
     channel: 'anger',
     regulationFrom: 'neutral',
@@ -125,7 +124,6 @@ test('preserves action phase data with move metadata', () => {
   assert.strictEqual(ctx.action.barId, 'action-bar-001')
   assert.strictEqual(ctx.action.moveId, 'issue_challenge')
   assert.strictEqual(ctx.action.moveTitle, 'Issue Challenge')
-  assert.strictEqual(ctx.action.energyDelta, 2)
   assert.strictEqual(ctx.action.moveNarrative, 'Anger → boundary honored')
 })
 
@@ -175,7 +173,6 @@ test('handles propose_move action (second Challenger move)', () => {
       moveId: 'propose_move',
       moveTitle: 'Declare Intention',
       canonicalMoveId: 'wood_fire',
-      energyDelta: 1,
       moveNarrative: 'Momentum into action',
     }),
   })
@@ -271,7 +268,7 @@ test('user prompt includes action content and move selection', () => {
   const { user } = formatReflectionForAI(ctx)
   assert.ok(user.includes('Issue Challenge'))
   assert.ok(user.includes('collaborator this week'))
-  assert.ok(user.includes('+2'))
+  assert.ok(!/[+-]\d/.test(user))
 })
 
 test('user prompt includes emotional arc trajectory', () => {
@@ -352,16 +349,16 @@ test('produces a compact arc summary', () => {
   assert.ok(summary.includes('challenger face'))
   assert.ok(summary.includes('wakeUp wave'))
   assert.ok(summary.includes('Issue Challenge'))
-  assert.ok(summary.includes('+2 energy'))
+  assert.ok(!/energy|[+-]\d/.test(summary))
   assert.ok(summary.includes('dissatisfied → neutral → satisfied'))
 })
 
-test('handles negative energy delta', () => {
+test('gives a Control move no number either', () => {
   const ctx = makeReflectionContext({
-    action: makeActionData({ energyDelta: -1, moveTitle: 'Control Move' }),
+    action: makeActionData({ moveTitle: 'Control Move' }),
   })
   const summary = summarizeEmotionalArc(ctx)
-  assert.ok(summary.includes('-1 energy'))
+  assert.ok(!/energy|[+-]\d/.test(summary))
 })
 
 // ---------------------------------------------------------------------------

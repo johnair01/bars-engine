@@ -1,9 +1,9 @@
 /** The face ships fleet (studio-lot rounds 7 to 9, council #397): the pipeline's eight rooms on six ships, each room
  * named by its machine. During a run a room whose work lands sends up one learning (a cream seed) to the store at the
  * Hearth; nothing on a ship changes mid-run. At the orientation intake the seeds are spent: one deepens a room by a
- * rung, and more can pay for the next hull (boat-grid-learnings-are-seeds). The work is read from the board's own
- * ledger on six-faces-council main, so the seeds are his real answers. Pure apart from `loadFleet`. */
-import { listNames, readText } from '@/lib/board/content-store'
+ * rung, and more can pay for the next hull (boat-grid-learnings-are-seeds). The work is read from the board store
+ * (live.ts), so the seeds are his real answers. Pure apart from `loadFleet`. */
+import { readLive, runOf } from './live'
 
 export type Stage = 'intake' | 'spec' | 'falsify' | 'plan' | 'build' | 'verify' | 'ship' | 'close'
 export type Room = { stage: Stage; machine: string; rung: number }
@@ -39,13 +39,13 @@ export const GROWTH = {
   storeCap: 7,
 }
 
-/** One board answer, as board/pull.py records it in council/ledger/<date>-pull-<time>.json. */
+/** One board answer, as a run's record holds it. */
 export type Answer = { kind?: string; status?: string; choice?: string }
-export type Pull = { at: string; answers: Record<string, Answer>; steps: { id?: string; at?: string; what?: string; note?: string }[] }
+export type Pull = { at: string; answers: Record<string, Answer>; steps: { id?: string; at?: string; what?: string; note?: string; do?: string }[] }
 
 /** Which room an answer of his is the landed work of. A position he lets stand is a spec that held (loom); a pick is a
  * course set (star chart); a look ticked is a verify (mirror pool); an overrule or a look sent back is a falsify
- * (forge); a note on a question is a new ask in his words (bell). Builds (foundry) come from needs-work items done.
+ * (forge); a note on a question is a new ask in his words (bell). Builds (foundry) come from work tickets done.
  * The Shaman's loop adds two (position shaman-loop-ship-close-data): his "yes" note on a step is a release (ship), and
  * a step laid down as deprecated is a close, and so is a thing placed in the Stores' move (stores.ts). */
 export function stagesOf(p: Pull): Stage[] {
@@ -63,7 +63,7 @@ export function stagesOf(p: Pull): Stage[] {
   return out
 }
 
-/** A run is the day of work up to the newest board pull; the six days before it are earlier runs. */
+/** A run is the day of work up to the newest record; the six days before it are earlier runs. */
 export const RUN_MS = 24 * 3_600_000
 export type Seeds = { run: Stage[]; earlier: Stage[][]; runEnds: string }
 
@@ -200,30 +200,10 @@ export const DEMO_SEEDS: Seeds = {
 }
 export function demoFleet(now = new Date()): FleetWorld { return fleetOf(DEMO_SEEDS, DEMO_SHIPS, now) }
 
-/** `2026-10-25-pull-014112.json` -> 2026-10-25T01:41:12Z (board/pull.py names its records in UTC). */
-export function pullTime(name: string): string | null {
-  const m = name.match(/^(\d{4}-\d{2}-\d{2})-pull-(\d{2})(\d{2})(\d{2})\.json$/)
-  return m ? `${m[1]}T${m[2]}:${m[3]}:${m[4]}Z` : null
-}
-
-let cache: { world: FleetWorld; at: number } | null = null
-
-/** The fleet's world as main has it now, cached five minutes like the boards. Null when the ledger can't be read. */
-export async function loadFleet(now = new Date()): Promise<FleetWorld | null> {
-  if (cache && now.getTime() - cache.at < 5 * 60_000) return cache.world
-  const names = await listNames('council/ledger/')
-  if (!names.length) return cache?.world ?? null
-  const timed = names.map(n => ({ n, t: pullTime(n) })).filter((x): x is { n: string; t: string } => !!x.t)
-  const newest = Math.max(0, ...timed.map(x => Date.parse(x.t)))
-  const recent = timed.filter(x => newest - Date.parse(x.t) < 7 * RUN_MS)
-  const pulls = (await Promise.all(recent.map(async x => {
-    const body = await readText('council/ledger/' + x.n)
-    try { const j = body ? JSON.parse(body) : null; return j ? { at: x.t, answers: j.answers ?? {}, steps: j.steps ?? [] } as Pull : null } catch { return null }
-  }))).filter((p): p is Pull => !!p)
-  const done = await readText('council/needs-work-done.json')
-  let builds: string[] = []
-  try { builds = Object.values((done ? JSON.parse(done) : {}).done ?? {}).map(d => (d as { at?: string }).at ?? '').filter(Boolean) } catch { /* none */ }
-  const world = fleetOf(seedsOf(pulls, builds), SHIPS, now)
-  cache = { world, at: now.getTime() }
-  return world
+/** The fleet's world as the store has it now. Throws when the store cannot be read. */
+export async function loadFleet(now = new Date()): Promise<FleetWorld> {
+  const since = new Date(now.getTime() - 7 * RUN_MS)
+  const { saves, tickets } = await readLive(since)
+  const { pulls, builds } = runOf(saves, tickets, since)
+  return fleetOf(seedsOf(pulls, builds), SHIPS, now)
 }

@@ -1,0 +1,122 @@
+{
+  "contract_id": "mountain-passage-homestead-001",
+  "entity_kind": "environment",
+  "inherits": [],
+  "rules": [
+    {
+      "bounds": {
+        "depth": [
+          72.0,
+          72.0
+        ],
+        "entry_x": [
+          38.0,
+          38.0
+        ],
+        "entry_z": [
+          4.0,
+          4.0
+        ],
+        "farm_depth": [
+          32.0,
+          32.0
+        ],
+        "farm_width": [
+          30.0,
+          30.0
+        ],
+        "hearth_court": [
+          10.0,
+          10.0
+        ],
+        "width": [
+          76.0,
+          76.0
+        ]
+      },
+      "key": "plot",
+      "kind": "dimension",
+      "units": "m"
+    },
+    {
+      "bounds": {
+        "columns": [
+          30.0,
+          30.0
+        ],
+        "pitch_x": [
+          1.0,
+          1.0
+        ],
+        "pitch_z": [
+          1.3,
+          1.3
+        ],
+        "player_height": [
+          1.7,
+          1.7
+        ],
+        "rows": [
+          24.0,
+          24.0
+        ]
+      },
+      "key": "slots",
+      "kind": "dimension",
+      "units": "m"
+    },
+    {
+      "delta_e_max": 6.0,
+      "forbidden_hex": [],
+      "key": "greybox",
+      "kind": "palette",
+      "swatches": [
+        {
+          "hex": "#8a9190",
+          "name": "ground",
+          "role": "ground"
+        },
+        {
+          "hex": "#aeb8b2",
+          "name": "floor",
+          "role": "floor"
+        },
+        {
+          "hex": "#d9d9d4",
+          "name": "path",
+          "role": "path"
+        },
+        {
+          "hex": "#777d80",
+          "name": "solid",
+          "role": "solid"
+        },
+        {
+          "hex": "#d5a653",
+          "name": "spot-home",
+          "role": "socket"
+        },
+        {
+          "hex": "#7396a6",
+          "name": "spot-room",
+          "role": "socket"
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "record_id": "live:mountain-passage-homestead-001/homestead.js",
+      "scope": [],
+      "sha256": "d90d94f9799e5ea9b5e982934213f704daf99ac1fe71982528bd87a0f17f1756"
+    },
+    {
+      "record_id": "homestead-farm-contract-001",
+      "scope": []
+    }
+  ],
+  "surfaces": [
+    "web-3d"
+  ],
+  "version": 1
+}

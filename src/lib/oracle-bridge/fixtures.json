@@ -1,0 +1,65 @@
+{
+  "OracleInput": {
+    "valid": {
+      "targetGoalId": "cmwnw8r5100kpubo5frta4h8c",
+      "frontier": { "served": 3, "edgesStored": 2, "edgesDeclared": 0 },
+      "openDecisionIds": [],
+      "activeStuckSignal": { "gmFace": "challenger", "quadrant": "UR", "trigger": "unverified_claim" },
+      "deltaNote": "the check was never run"
+    },
+    "required": ["targetGoalId", "frontier", "openDecisionIds", "activeStuckSignal"],
+    "invalid": {
+      "targetGoalId": ["", 7],
+      "frontier": [{ "served": 3, "edgesStored": 2 }, { "served": -1, "edgesStored": 0, "edgesDeclared": 0 }, { "served": "3", "edgesStored": 0, "edgesDeclared": 0 }],
+      "openDecisionIds": ["row-1", [""]],
+      "activeStuckSignal": [{ "gmFace": "challenger", "quadrant": "UR", "trigger": "role_confusion" }, { "gmFace": "bard", "quadrant": "UR", "trigger": "unverified_claim" }, { "gmFace": "challenger", "quadrant": "UR" }],
+      "deltaNote": ["", null],
+      "chatHistory": ["we talked for an hour"]
+    }
+  },
+  "HexagramBarRef": {
+    "valid": { "hexagramId": 41, "barId": "bar-41", "title": "Decreasing", "transition": "41->4", "seed": "s1", "changingLines": [1], "relatingHexagramId": 4 },
+    "required": ["hexagramId", "barId", "title", "transition"],
+    "invalid": {
+      "hexagramId": [0, 65, 1.5, "41"],
+      "barId": [""],
+      "title": ["   "],
+      "transition": [""],
+      "seed": ["", null],
+      "changingLines": [[0], [7], [1, 1]],
+      "relatingHexagramId": [65, null],
+      "extra": [1]
+    }
+  },
+  "RtcmReceipt": {
+    "valid": { "seed": "t1", "coins": ["heads", "heads", "tails"], "heads": 2, "verdict": "basically_yes", "confirmed": true },
+    "required": ["seed", "coins", "heads", "verdict", "confirmed"],
+    "invalid": {
+      "seed": [""],
+      "coins": [["heads", "heads"], ["heads", "heads", "edge"], ["tails", "tails", "tails"]],
+      "heads": [3, "2"],
+      "verdict": ["definitive_yes", "yes"],
+      "confirmed": [false, "true", 1]
+    }
+  },
+  "OracleRouteOutput": {
+    "valid": {
+      "gmFace": "challenger",
+      "quadrant": "UR",
+      "nextAtomId": "oracle-route-01:challenger:UR:unverified_claim:hex-41",
+      "targetTicketId": "cmy0be4aa0o9h9o99q45jij6d",
+      "hexagram": { "hexagramId": 41, "barId": "bar-41", "title": "Decreasing", "transition": "41" },
+      "rtcm": { "seed": "t1", "coins": ["heads", "heads", "heads"], "heads": 3, "verdict": "definitive_yes", "confirmed": true }
+    },
+    "required": ["gmFace", "quadrant", "nextAtomId", "hexagram", "rtcm"],
+    "invalid": {
+      "gmFace": ["bard"],
+      "quadrant": ["XX"],
+      "nextAtomId": [""],
+      "targetTicketId": ["", null],
+      "hexagram": [{ "hexagramId": 41 }],
+      "rtcm": [{ "seed": "t1", "coins": ["heads", "tails", "tails"], "heads": 1, "verdict": "basically_no", "confirmed": false }],
+      "extra": [1]
+    }
+  }
+}

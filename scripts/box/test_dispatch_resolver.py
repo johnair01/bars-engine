@@ -32,6 +32,13 @@ class T(unittest.TestCase):
             self.assertIn("entitlement-" + word, r["items"][0]["reason"])
             self.assertFalse(r["ok"]); self.assertEqual(p, {})
 
+    def test_lane_name_scope_matches_prefixed_principal(self):
+        self.assertTrue(in_scope("claude: worker", ["chatgpt", "claude"]))
+        self.assertTrue(in_scope("box: agent worker", ["box"]))
+        self.assertTrue(in_scope("claude: worker", ["claude: worker"]))
+        self.assertFalse(in_scope("claude: worker", ["claudette", "box"]))
+        self.assertTrue(in_scope("x", []))
+
     def test_stale_missing_oversized(self):
         r, _ = self.run_([entry()], native=lambda r, p: b"old body")
         self.assertEqual(r["items"][0]["reason"], "stale-digest")

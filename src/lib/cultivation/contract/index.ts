@@ -8,9 +8,9 @@
  */
 import contractJson from './bar-cultivation.json'
 import moveTable from '../../quest-grammar/move-table.json'
-import { getMoveById } from '../../quest-grammar/move-engine'
 
 export type Element = 'wood' | 'fire' | 'earth' | 'metal' | 'water'
+export type SatisfactionState = 'dissatisfied' | 'neutral' | 'satisfied'
 export type Family = 'transcend' | 'generative' | 'control'
 export type ReservationId = 'not_good_enough' | 'not_worthy' | 'dont_belong' | 'insignificant' | 'not_ready' | 'not_capable'
 export type OutcomeId = 'shift_confirmed' | 'partial' | 'no_shift' | 'declined'
@@ -47,8 +47,14 @@ export interface ContractMove {
   family: Family
   from: Element
   to: Element
-  /** Energy, from move-engine.ts (+2 / +1 / -1). Never a vibeulon count. */
-  energyDelta: number
+  /**
+   * The satisfaction state this move's family steps to from each starting state, read from the move table: Transcend is
+   * two steps, and Control raises one state toward satisfaction (Wendell, 2026-12-23). Null when the move is not offered
+   * from that state. This is what the grammar says a step is, never a claim that the player shifted.
+   */
+  steps: Record<SatisfactionState, SatisfactionState | null>
+  /** The family's proposed relative cost from the move table: Control costs more than Generative. */
+  cost: number
 }
 
 export const MOVES: readonly ContractMove[] = moveTable.moves.map((m) => ({
@@ -57,7 +63,8 @@ export const MOVES: readonly ContractMove[] = moveTable.moves.map((m) => ({
   family: m.family as Family,
   from: CHANNEL_ELEMENT[m.from],
   to: CHANNEL_ELEMENT[m.to],
-  energyDelta: getMoveById(m.id)?.energyDelta ?? 0,
+  steps: moveTable.families[m.family as Family].state as ContractMove['steps'],
+  cost: moveTable.families[m.family as Family].cost as number,
 }))
 
 export function moveById(id: string): ContractMove | undefined {
@@ -124,8 +131,8 @@ export interface Derived {
   applicable: string[]
   chosenMove?: string
   outcome?: OutcomeId
-  /** Energy the move gives, applied only on a confirmed shift. */
-  energyApplied: number
+  /** How much changed. Null means unknown: this session asks whether something moved, never how much, and no number is made up. */
+  measuredChange: null
   /** Always false in v0.1: the contract mints nothing (mint.policy 'none'). */
   mintEligible: false
   /** The ids of the events already applied, so a retried event changes nothing. */
@@ -159,7 +166,7 @@ export function seed(barId: string): CultivationSession {
     barId,
     kind: 'inspiration',
     authored: {},
-    derived: { contractVersion: CONTRACT_VERSION, phase: 'seed', answered: [], applicable: [], energyApplied: 0, mintEligible: false, seen: [] },
+    derived: { contractVersion: CONTRACT_VERSION, phase: 'seed', answered: [], applicable: [], measuredChange: null, mintEligible: false, seen: [] },
   }
 }
 
@@ -178,7 +185,7 @@ function allowedObjectKeys(a: Authored): string[] {
 
 /**
  * Apply one event. Pure: returns a new session. An event whose id was already applied returns the session unchanged
- * (a retry never applies energy twice). A refused event leaves the session as it was and says why.
+ * (a retry never counts twice). A refused event leaves the session as it was and says why.
  */
 export function apply(s: CultivationSession, ev: CultivationEvent): Step {
   if (s.derived.seen.includes(ev.id)) return { ok: true, session: s }
@@ -237,8 +244,7 @@ export function apply(s: CultivationSession, ev: CultivationEvent): Step {
       if (d.phase !== 'practiced') return no('Practice the move before saying whether anything shifted.')
       const o = OUTCOMES[ev.outcome]
       if (!o) return no('That outcome is not one of the four.')
-      const energy = o.applies_energy ? (moveById(d.chosenMove!)?.energyDelta ?? 0) : 0
-      return mark({ ...s, derived: { ...d, outcome: ev.outcome, energyApplied: d.energyApplied + energy, phase: 'refined' } })
+      return mark({ ...s, derived: { ...d, outcome: ev.outcome, phase: 'refined' } })
     }
   }
 }
@@ -267,7 +273,7 @@ export function publicView(s: CultivationSession) {
     applicable: s.derived.applicable,
     chosenMove: s.derived.chosenMove ?? null,
     outcome: s.derived.outcome ?? null,
-    energyApplied: s.derived.energyApplied,
+    measuredChange: s.derived.measuredChange,
     mintEligible: s.derived.mintEligible,
   }
 }

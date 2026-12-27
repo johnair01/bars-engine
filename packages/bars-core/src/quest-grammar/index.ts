@@ -40,7 +40,6 @@ export {
   GENERATIVE_MOVES,
   CONTROL_MOVES,
   getMoveById,
-  getEnergyDelta,
 } from './move-engine'
 export type { CanonicalMove } from './move-engine'
 export { getMovesForLens } from './lens-moves'

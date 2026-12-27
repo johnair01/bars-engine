@@ -1,0 +1,13 @@
+{
+  "ledger": [],
+  "record": {
+    "move": "wakeUp"
+  },
+  "ctx": {
+    "actor": "agent"
+  },
+  "expect": {
+    "ok": false,
+    "reason": "cites at least one id"
+  }
+}

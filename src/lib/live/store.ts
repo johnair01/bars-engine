@@ -16,7 +16,7 @@
 import { createHash } from 'node:crypto'
 import { backend } from '@/lib/board/content-store'
 
-export type LiveEntry = { sha: string; type: string; size: number; at: string; by?: string }
+export type LiveEntry = { sha: string; type: string; size: number; at: string; by?: string; ticket?: string }
 export type LiveManifest = { at: string; files: Record<string, LiveEntry>; history: Record<string, LiveEntry[]> }
 
 const HISTORY = 10
@@ -87,7 +87,7 @@ export const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).
 
 function store() {
   const b = backend()
-  if (!b) throw new Error('no content store configured (BOARD_BLOB_READ_WRITE_TOKEN)')
+  if (!b) throw new Error('no content store configured (BOARD_BLOB_READ_WRITE_TOKEN; a local dev server uses .local-dev/content-store)')
   return b
 }
 
@@ -128,7 +128,7 @@ function point(m: LiveManifest, path: string, e: LiveEntry): LiveManifest {
 export type PutResult = { path: string; sha: string; size: number; previous: string | null; same: boolean; url: string }
 
 /** Stores one file's bytes and points its path at them. Writing the same bytes again changes nothing. */
-async function putFile(shelf: Shelf, path: string, bytes: Uint8Array, by?: string): Promise<Omit<PutResult, 'url'>> {
+async function putFile(shelf: Shelf, path: string, bytes: Uint8Array, by?: string, ticket?: string): Promise<Omit<PutResult, 'url'>> {
   const err = pathError(shelf, path)
   if (err) throw new Error(err)
   if (bytes.length > MAX_FILE_BYTES) throw new Error(`${path}: ${bytes.length} bytes is over the ${MAX_FILE_BYTES}-byte limit`)
@@ -137,7 +137,7 @@ async function putFile(shelf: Shelf, path: string, bytes: Uint8Array, by?: strin
   const prev = m.files[path] ?? null
   if (prev?.sha === sha) return { path, sha, size: bytes.length, previous: sha, same: true }
   await store().write('sha/' + sha, bytes, type)
-  await writeManifest(shelf, point(m, path, { sha, type, size: bytes.length, at: new Date().toISOString(), ...(by ? { by } : {}) }))
+  await writeManifest(shelf, point(m, path, { sha, type, size: bytes.length, at: new Date().toISOString(), ...(by ? { by } : {}), ...(ticket ? { ticket } : {}) }))
   return { path, sha, size: bytes.length, previous: prev?.sha ?? null, same: false }
 }
 
@@ -191,8 +191,8 @@ async function listFiles(shelf: Shelf, game?: string): Promise<{ games: string[]
   return { games, files: pick(m.files), history: pick(m.history) }
 }
 
-export const putLiveFile = async (path: string, bytes: Uint8Array, by?: string): Promise<PutResult> =>
-  ({ ...(await putFile(LIVE, path, bytes, by)), url: liveUrl(path) })
+export const putLiveFile = async (path: string, bytes: Uint8Array, by?: string, ticket?: string): Promise<PutResult> =>
+  ({ ...(await putFile(LIVE, path, bytes, by, ticket)), url: liveUrl(path) })
 export const revertLiveFile = async (path: string, sha: string, by?: string): Promise<PutResult> =>
   ({ ...(await revertFile(LIVE, path, sha, by)), url: liveUrl(path) })
 export const removeLiveFile = (path: string) => removeFile(LIVE, path)

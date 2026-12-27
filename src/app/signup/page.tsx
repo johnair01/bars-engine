@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import { db } from '@/lib/db'
 import { MgaAuthForm } from '@/components/auth/MgaAuthForm'
 import { isSafeAppPath } from '@/lib/safe-return-to'
+import { oauthProvidersConfigured } from '@/lib/auth/oauth-providers'
 
 /**
  * @page /signup
@@ -35,7 +36,7 @@ export default async function SignupPage({
 
   return (
     <div className="min-h-screen bg-black text-white p-4 sm:p-8 flex items-center justify-center">
-      <MgaAuthForm mode="signup" returnTo={returnTo} />
+      <MgaAuthForm mode="signup" returnTo={returnTo} providers={oauthProvidersConfigured()} />
     </div>
   )
 }

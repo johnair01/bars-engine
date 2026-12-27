@@ -1,0 +1,113 @@
+{
+  "contract_id": "head-contract-001",
+  "entity_kind": "character",
+  "inherits": [],
+  "rules": [
+    {
+      "bounds": {
+        "band": [
+          10.0,
+          10.0
+        ],
+        "cover": [
+          4.0,
+          4.0
+        ],
+        "hug_out": [
+          0.5,
+          0.5
+        ],
+        "inset": [
+          0.8,
+          0.8
+        ],
+        "pin_lo": [
+          4.0,
+          4.0
+        ],
+        "r_neck": [
+          75.0,
+          75.0
+        ],
+        "rim_below": [
+          8.0,
+          8.0
+        ],
+        "sink": [
+          1.5,
+          1.5
+        ],
+        "socket_under_chin": [
+          4.0,
+          4.0
+        ],
+        "socket_under_collar": [
+          0.0,
+          8.0
+        ],
+        "v_depth": [
+          60.0,
+          60.0
+        ]
+      },
+      "key": "seat",
+      "kind": "dimension",
+      "units": "mm"
+    },
+    {
+      "bounds": {
+        "radius_error": [
+          0.0,
+          1.5
+        ]
+      },
+      "key": "scan",
+      "kind": "dimension",
+      "units": "mm"
+    },
+    {
+      "bounds": {
+        "line": [
+          0.0,
+          14.0
+        ],
+        "spot": [
+          0.0,
+          11.0
+        ]
+      },
+      "key": "scan-px",
+      "kind": "dimension",
+      "units": "px"
+    },
+    {
+      "head_socket": "collar-socket-plane",
+      "key": "seat",
+      "kind": "rig",
+      "required_clips": [],
+      "skeleton": "body-skeleton"
+    },
+    {
+      "key": "neck",
+      "kind": "silhouette",
+      "negative_traits": [
+        "ring line round the neck",
+        "head sunk in the collar",
+        "spikes at the back collar",
+        "FLAME face",
+        "hair drift from the sheet"
+      ],
+      "ratios": {}
+    }
+  ],
+  "sources": [
+    {
+      "record_id": "council/tools/head_contract/CONTRACT.md",
+      "scope": []
+    }
+  ],
+  "surfaces": [
+    "web-3d"
+  ],
+  "version": 1
+}

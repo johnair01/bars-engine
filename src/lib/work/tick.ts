@@ -4,6 +4,7 @@ import { dryLanes, beatLane, returnLapsed, unholdTicket, pushTicket } from './qu
 import { LANE_WORKERS } from './lanes'
 import { openWakeWindow, wakePickup } from './wake'
 import { sweepClaudeWake } from './claude-wake'
+import { sweepContinuations } from './continuation'
 import { fileStall } from './stall'
 import { ROAD_STRANDS, nextStage, stageDraft } from './stage-road'
 import { readText } from '@/lib/board/content-store'
@@ -198,6 +199,8 @@ export async function tick(db: PrismaClient, opts: { now?: Date; dry?: boolean }
       woke = await wakePickup(`${ready} Claude ticket(s) ready more than 20 minutes (tick backstop)`)
     }
   }
+  // Receipt-driven continuation's backstop (Ascension 001B): unsettled receipt events and lifted suspensions.
+  if (!opts.dry) await sweepContinuations(db, { now }).catch(() => undefined)
   // The Claude wake's backstop (2026-12-07): a ready ticket whose ready event fired no worker gets one now, within the
   // wake's own slot and day caps (src/lib/work/claude-wake.ts). Empty when WORKER_ROUTINE_* are unset.
   const swept = ready > 0 && !opts.dry && !out.has(TICK_LANE) ? await sweepClaudeWake(db, { now }) : {}

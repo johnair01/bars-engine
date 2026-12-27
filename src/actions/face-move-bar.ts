@@ -181,14 +181,14 @@ export async function proposeMove(input: {
     ? getMoveById(input.moveId)
     : ALL_CANONICAL_MOVES[Math.floor(Math.random() * ALL_CANONICAL_MOVES.length)]
   if (!move) return { error: 'Move not found' }
-  const energyNote = input.energyNote?.trim() || `Energy: ${move.energyDelta >= 0 ? '+' : ''}${move.energyDelta}`
+  const energyNote = input.energyNote?.trim()
   const title = `Challenger: ${move.name}`
   const description = [move.narrative, energyNote].filter(Boolean).join('\n\n')
   return createFaceMoveBar('challenger', 'propose_move', {
     title,
     description,
     barType: 'vibe',
-    metadata: { moveId: move.id, energyDelta: move.energyDelta },
+    metadata: { moveId: move.id },
   })
 }
 

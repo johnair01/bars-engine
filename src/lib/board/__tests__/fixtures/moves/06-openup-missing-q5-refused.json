@@ -1,0 +1,78 @@
+{
+  "ledger": [
+    {
+      "move": "wakeUp",
+      "cites": [
+        "ticket:t1"
+      ]
+    }
+  ],
+  "record": {
+    "move": "openUp",
+    "unpacking": {
+      "q1": {
+        "answer": "One rule module decides the next move.",
+        "sources": [
+          "ticket:cmxtgy4et006ubtzqynjmgfwq"
+        ]
+      },
+      "q2": [
+        {
+          "feeling": "Triumph",
+          "origin": "rolled"
+        }
+      ],
+      "q3": {
+        "answer": "log_move checks no order today.",
+        "sources": [
+          "src/lib/mcp/council-route-core-b.ts"
+        ]
+      },
+      "q4": [
+        {
+          "feeling": "Despair",
+          "origin": "rolled"
+        }
+      ],
+      "q6": {
+        "answer": "Old ledgers may predate the rules.",
+        "simulated": true
+      }
+    },
+    "rolls": [
+      {
+        "die": "d20",
+        "faceId": "aligned-action-001-07",
+        "dieSha": "21beb1168315f999fe8f01557b7ca579de31cd052278869b0a15d2e93f816adb",
+        "method": "mulberry32 seed 5024ad43",
+        "result": {
+          "grammar": [
+            "Poignance",
+            "Bliss",
+            "Triumph"
+          ]
+        }
+      },
+      {
+        "die": "d20",
+        "faceId": "aligned-action-001-03",
+        "dieSha": "21beb1168315f999fe8f01557b7ca579de31cd052278869b0a15d2e93f816adb",
+        "method": "mulberry32 seed 39923da4",
+        "result": {
+          "grammar": [
+            "Poignance",
+            "Bliss",
+            "Triumph"
+          ]
+        }
+      }
+    ]
+  },
+  "ctx": {
+    "actor": "agent"
+  },
+  "expect": {
+    "ok": false,
+    "reason": "unpacking.q5"
+  }
+}

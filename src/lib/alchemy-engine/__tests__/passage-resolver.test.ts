@@ -407,7 +407,6 @@ describe('resolveReflectionCompletions — static', () => {
         moveId: 'issue_challenge' as import('../types').ChallengerMoveId,
         moveTitle: 'Issue Challenge',
         canonicalMoveId: 'fire_transcend',
-        energyDelta: 2,
         moveNarrative: 'Confront what needs confronting',
         channel: 'Anger',
         regulationFrom: 'neutral',

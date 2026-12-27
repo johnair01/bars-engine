@@ -9,6 +9,7 @@
  * token, and the browser never sees either (FR-004). Only an `active` quest is
  * offered; anything else offers nothing and shows no error (FR-013).
  */
+import { GUIDE_SOURCE, readMove } from './guide'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { mergeSeedMetabolization } from '@/lib/bar-seed-metabolization'
@@ -127,7 +128,9 @@ export async function saveElderQuestNote(
       status: 'active',
       plantSnapshot: { source: ELDER_QUEST_SOURCE, questId: input.questId, elder: input.elder, takenAt },
       seedMetabolization: mergeSeedMetabolization(null, { soilKind: 'campaign', maturity: 'captured' }),
-      inputs: JSON.stringify({ source: ELDER_QUEST_SOURCE, sentence: text, ending: null, whatHappened: null }),
+      // The note lands in the player's hand as a guide BAR, so the Community Garden can plant it and the Mission Board
+      // can turn it into a quest (first-hour loop, 2026-12-11). `from` and plantSnapshot keep where it came from.
+      inputs: JSON.stringify({ source: GUIDE_SOURCE, kind: 'stuck', move: readMove(text), stage: 0, from: ELDER_QUEST_SOURCE, sentence: text }),
     },
     select: { id: true },
   })
@@ -181,16 +184,16 @@ export async function buildElderQuestState(
       select: { id: true },
     })
     accepted = !!claim
-    if (!accepted) {
-      const note = await db.customBar.findFirst({
-        where: {
-          creatorId: who.playerId,
-          inputs: { contains: `"questId":"${offer.questId}"` },
-        },
-        select: { id: true },
-      })
-      noted = !!note
-    }
+    // The note's quest id lives in plantSnapshot (inputs never carried it, so this read used to find nothing and a
+    // returning player saw the empty note box again).
+    const note = await db.customBar.findFirst({
+      where: {
+        creatorId: who.playerId,
+        plantSnapshot: { path: ['questId'], equals: offer.questId },
+      },
+      select: { id: true },
+    })
+    noted = !!note
   }
   return {
     offer,

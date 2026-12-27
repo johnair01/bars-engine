@@ -1,8 +1,9 @@
 import 'server-only'
 import { createHash } from 'node:crypto'
 import { Readable } from 'node:stream'
-import { FoundryInputError } from './foundry-images'
+import { FoundryInputError, sniffMediaType } from './foundry-images'
 import { foundryFileRecord, readFoundryChunk } from './foundry-files'
+import { readPictureBytes, shaFromUrl } from './picture-store'
 
 // ARC-001 native delivery adapter: copy one canonical Foundry file into ONE scoped Drive folder so a client that
 // reads Drive natively (ChatGPT) can fetch the real bytes. Fail closed: with no scoped credential and folder the
@@ -41,13 +42,38 @@ async function googleUploader(credentials: string): Promise<DriveUploader> {
   }
 }
 
-/** Export one canonical Foundry file to the scoped Drive folder. Returns the Drive file id, the whole-file SHA-256,
- * the size and the retention date. Refuses when no scoped credential is set. `uploader` is for tests. */
-export async function exportFoundryFileToDrive(fileId: string, opts: { uploader?: DriveUploader; env?: NodeJS.ProcessEnv; now?: Date } = {}) {
-  const config = driveExportConfig(opts.env)
+type ExportOpts = { uploader?: DriveUploader; env?: NodeJS.ProcessEnv; now?: Date }
+
+function configOrRefuse(env?: NodeJS.ProcessEnv) {
+  const config = driveExportConfig(env)
   if (!config) {
     throw new FoundryInputError('Drive export is off: FOUNDRY_DRIVE_EXPORT_CREDENTIALS_JSON and FOUNDRY_DRIVE_EXPORT_FOLDER_ID are not both set. Nothing was exported.')
   }
+  return config
+}
+
+/** The one upload both exports share. Google's refusal is passed on, so a folder or quota fault can be acted on. */
+async function deliver(config: { credentials: string; folderId: string }, opts: ExportOpts,
+  file: { name: string; mimeType: string; bytes: Buffer; appProperties: Record<string, string> }) {
+  const expiresAt = new Date((opts.now ?? new Date()).getTime() + DRIVE_EXPORT_RETENTION_DAYS * 86_400_000).toISOString()
+  let created: Awaited<ReturnType<DriveUploader>>
+  try {
+    const upload = opts.uploader ?? (await googleUploader(config.credentials))
+    created = await upload({ ...file, folderId: config.folderId, appProperties: { ...file.appProperties, expiresAt } })
+  } catch (error) {
+    const why = error instanceof SyntaxError ? 'the credential is not valid JSON' : error instanceof Error ? error.message.slice(0, 300) : 'no reason given'
+    throw new FoundryInputError(`Drive did not take the file: ${why}. Nothing was exported.`)
+  }
+  return {
+    driveFileId: created.id, link: `https://drive.google.com/file/d/${created.id}/view`, size: file.bytes.length, expiresAt,
+    expiryNote: `Advisory: Drive does not delete by date. The copy carries expiresAt in its appProperties for a sweep; the store copy stays canonical.`,
+  }
+}
+
+/** Export one canonical Foundry file to the scoped Drive folder. Returns the Drive file id, the whole-file SHA-256,
+ * the size and the retention date. Refuses when no scoped credential is set. `uploader` is for tests. */
+export async function exportFoundryFileToDrive(fileId: string, opts: ExportOpts = {}) {
+  const config = configOrRefuse(opts.env)
   const record = await foundryFileRecord(fileId)
   if (!record) throw new FoundryInputError('No Foundry file has that ID.')
   const file = record.file as { name: string; type: string; sha: string; size: number }
@@ -61,15 +87,29 @@ export async function exportFoundryFileToDrive(fileId: string, opts: { uploader?
   const bytes = Buffer.concat(parts)
   const sha = createHash('sha256').update(bytes).digest('hex')
   if (sha !== file.sha || bytes.length !== file.size) throw new FoundryInputError('The stored chunks do not reproduce the file record. Nothing was exported.')
-  const expiresAt = new Date((opts.now ?? new Date()).getTime() + DRIVE_EXPORT_RETENTION_DAYS * 86_400_000).toISOString()
-  const upload = opts.uploader ?? (await googleUploader(config.credentials))
-  const created = await upload({
-    name: file.name, mimeType: file.type, bytes, folderId: config.folderId,
-    appProperties: { foundryFileId: fileId, sha256: sha, expiresAt },
-  })
   return {
-    fileId, driveFileId: created.id, sha256: sha, size: bytes.length, expiresAt,
-    expiryNote: `Advisory: Drive does not delete by date. The copy carries expiresAt in its appProperties for a sweep; the store copy stays canonical.`,
+    fileId, sha256: sha,
+    ...(await deliver(config, opts, { name: file.name, mimeType: file.type, bytes, appProperties: { foundryFileId: fileId, sha256: sha } })),
     verify: 'Download the Drive file, hash it, and compare with sha256 (foundry_file_verify takes the hash).',
+  }
+}
+
+/** Export one board still (a sha256 or a /board/stills/sha/ link) so a chat that drops MCP image blocks can open it
+ * from Drive (2026-12-23). readPictureBytes reads the public sha/ namespace only, so a private reference cannot leave. */
+export async function exportStillToDrive(still: string, opts: ExportOpts = {}) {
+  const config = configOrRefuse(opts.env)
+  const asked = still.trim()
+  const sha = /^[0-9a-f]{64}$/i.test(asked) ? asked.toLowerCase() : shaFromUrl(asked)
+  if (!sha || asked.includes('/refs/')) throw new FoundryInputError('Give a still as its sha256 or its /board/stills/sha/ link.')
+  const got = await readPictureBytes(sha)
+  if (!got) throw new FoundryInputError('The content store holds no still with that hash.')
+  const bytes = Buffer.from(got.bytes)
+  if (createHash('sha256').update(bytes).digest('hex') !== sha) throw new FoundryInputError('The stored bytes do not match that hash. Nothing was exported.')
+  const type = sniffMediaType(bytes)
+  if (!type) throw new FoundryInputError('That hash is not a PNG, JPEG, GIF or WebP picture.')
+  return {
+    still: sha, sha256: sha, type,
+    ...(await deliver(config, opts, { name: `${sha}.${type === 'image/jpeg' ? 'jpg' : type.slice(6)}`, mimeType: type, bytes, appProperties: { sha256: sha } })),
+    verify: 'Open the Drive file and name something visible in the picture.',
   }
 }

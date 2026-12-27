@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Allyship recipe atlas: inspection</title>
+<!-- @ui-bible ui-aesthetic-sheet003-material-b  @ui-bible ui-aesthetic-sheet003-controls-b  @ui-bible ui-aesthetic-sheet003-typography-composition-c  @ui-bible ui-aesthetic-sheet003-coherence-b  @ui-bible global-user-ui-bible-v0-1 -->
+<link rel="stylesheet" href="/ui/tokens.css">
+<link rel="stylesheet" href="/ui/bible.css">
+<style>/* layout only; the look is /ui/bible.css */
+main{max-width:42rem;margin:0 auto;padding:16px}
+#out .ub-card{margin:16px 0;padding:16px;text-align:left}
+</style></head><body class="ub-page"><main>
+<h1 class="ub-title">Allyship recipe atlas</h1>
+<p class="ub-quiet">Inspection only. Nothing here posts, completes or mints. Proposed mappings are held for review.</p>
+<h2 class="ub-title">Replay receipt</h2><pre id="rc" class="ub-code">loading</pre><button id="cp" class="ub-button">Copy receipt</button>
+<h2 class="ub-title">Find a recipe</h2>
+<input id="q" class="ub-field" placeholder="Card id or title" aria-label="Search">
+<select id="d" class="ub-field" aria-label="Domain"><option value="">All domains</option><option>GATHERING_RESOURCES</option><option>RAISE_AWARENESS</option><option>DIRECT_ACTION</option><option>SKILLFUL_ORGANIZING</option></select>
+<div id="out"></div>
+<script>
+fetch('atlas.json').then(r=>r.json()).then(a=>{
+ rc.textContent=a.receiptText;
+ cp.onclick=()=>navigator.clipboard.writeText(a.receiptText).then(()=>{cp.textContent='Copied'});
+ const all=[a.synthetic,...a.recipes];
+ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ function draw(){
+  const t=q.value.toLowerCase(),dm=d.value;
+  const hit=all.filter(r=>(!dm||r.originDomain===dm)&&(!t||(r.originMoveId+' '+r.source.title).toLowerCase().includes(t))).slice(0,40);
+  out.innerHTML=hit.map(r=>`<div class="ub-card"><b>${esc(r.source.title)}</b> <span class="ub-tag">${esc(r.originMoveId)}</span><span class="ub-tag">${esc(r.originDomain)}</span>${r.provenance.synthetic?'<span class="ub-tag">synthetic</span>':''}
+  <div class="ub-quiet">${esc(r.source.sourceWording.campaignQuestion)}</div>
+  ${r.subquests.map(s=>`<div>• ${esc(s.label)} <span class="ub-tag">${esc(s.domain)}</span><span class="ub-tag">${s.mapping}</span><span class="ub-tag">${s.evidenceKind}</span><div class="ub-quiet">${esc(s.moveId||'no card')}: ${esc(s.basis)}</div></div>`).join('')}
+  <div class="ub-quiet">Edges: ${r.dependencies.map(e=>esc(e.from)+' needs '+esc(e.to)+(e.required?' (required)':' (optional)')).join('; ')||'none'}</div></div>`).join('')+(hit.length===40?'<p class="ub-quiet">Showing 40. Narrow the search.</p>':'');
+ }
+ q.oninput=d.onchange=draw;draw();
+});
+</script></main></body></html>

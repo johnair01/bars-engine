@@ -2,17 +2,16 @@
  * council/callsheets/stills/2026-10-30-stores-move/design.md, his yes on stores-move-look-1). The keeper closes a run by
  * putting each thing it left somewhere: a jar on the shelf (a record kept), a seed in the basket (a lesson for the next
  * intake), a thread up the bell line (unfinished work sent on) or anything in the compost ring (let go, words kept).
- * The run is one Pacific day of board pulls, the newest day before today that left anything, so the run does not move
- * while he plays it (each placement is itself a save the next pull records). Its things are the day's ledger records:
+ * The run is one Pacific day of the store's records, the newest day before today that left anything, so the run does not move
+ * while he plays it (each placement is itself a save the next pull records). Its things are the day's records (live.ts):
  *   jar     a step he ticked, or a question he answered whose work is done
  *   seed    a position he let stand
  *   thread  a needs-work line still open
  *   husk    a step he laid down (deprecated or discarded)
- * Each placement is a save to the board store's `stores` collection (docId `<run>~<thing>`), which board-pull records
- * on main (board/pull.py, find_steps). Pure apart from `loadStores`. */
-import { listNames, readText } from '@/lib/board/content-store'
-import { pullTime, RUN_MS } from './fleet'
+ * Each placement is a save to the board store's `stores` collection (docId `<run>~<thing>`). Pure apart from `loadStores`. */
+import { RUN_MS } from './fleet'
 import { callsOf } from './gallery-call'
+import { placedOf, readLive, rowWords, runOf } from './live'
 import type { BoardData } from './shaman'
 
 export type ThingKind = 'jar' | 'seed' | 'thread' | 'husk' | 'crate'
@@ -35,7 +34,7 @@ export const CRATE_RUN = 'gallery'
 export const CRATE_CAP = 3
 /** A saved placement, as the `stores` collection holds it. */
 export type Placement = { run?: string; thing?: string; kind?: string; words?: string; to?: string; savedAt?: string }
-/** A ledger pull as the Stores reads it. */
+/** A run's record as the Stores reads it. */
 export type StoresPull = {
   at: string; stem: string
   answers: Record<string, { kind?: string; status?: string; choice?: string }>
@@ -112,7 +111,7 @@ export function storesWorldOf(input: {
   return { run: crates.length ? 'run-gallery' : '', day: '', things: crates, beads: purseOf(crates.length), at: now.toISOString(), demo: false, hole }
 }
 
-/** The run of the round's mock (ship run 1's still round), for &demo=1 and for a ledger with nothing to close. Nothing
+/** The run of the round's mock (ship run 1's still round), for &demo=1 and for a store with nothing to close. Nothing
  * it does is saved. */
 export function demoStores(now = new Date()): StoresWorld {
   const t = (kind: ThingKind, words: string, i: number): Thing => ({ id: `demo-${i}`, kind, words })
@@ -131,21 +130,15 @@ export function demoStores(now = new Date()): StoresWorld {
     hole: { id: 'demo-hole', title: 'A carried object, not yet made', words: "A sealed bundle in its feeling's colour, for the nook's shelf", price: 'About 20,000 tokens, no dollars' } }
 }
 
-function json<T>(s: string | null): T | null { try { return s ? JSON.parse(s) as T : null } catch { return null } }
-
-/** The Stores' world as main has it now: the last eight days of ledger pulls, the board's words, what is done, and the
- * placements already saved. Null when the ledger can't be read. */
-export async function loadStores(placed: Record<string, Placement>, now = new Date()): Promise<StoresWorld | null> {
-  const names = await listNames('council/ledger/')
-  if (!names.length) return null
-  const timed = names.map(n => ({ n, t: pullTime(n) })).filter((x): x is { n: string; t: string } => !!x.t)
-  const inWindow = timed.filter(x => now.getTime() - Date.parse(x.t) < 8 * RUN_MS)
-  const pulls = (await Promise.all(inWindow.map(async (x): Promise<StoresPull | null> => {
-    const j = json<Partial<StoresPull>>(await readText('council/ledger/' + x.n))
-    return j ? { at: x.t, stem: x.n.replace(/\.json$/, ''), answers: j.answers ?? {}, steps: j.steps ?? [], needs_work: j.needs_work ?? [] } : null
-  }))).filter((p): p is StoresPull => !!p)
-  const doneFile = json<{ done?: Record<string, unknown> }>(await readText('council/needs-work-done.json'))
-  const board = json<BoardData>(await readText('board/board_data.json'))
+/** The Stores' world as the store has it now: the last eight days of records, the cards' words, and the placements
+ * already saved. Throws when the store cannot be read. */
+export async function loadStores(now = new Date()): Promise<StoresWorld> {
+  const since = new Date(now.getTime() - 8 * RUN_MS)
+  const { saves, tickets } = await readLive(since)
+  const placed = placedOf(saves), { pulls } = runOf(saves, tickets, since)
+  const words = await rowWords([...new Set(pulls.flatMap(p => Object.keys(p.answers)))])
+  const board: BoardData = { questions: Object.entries(words).map(([id, q]) => ({ id, q })),
+    positions: Object.entries(words).map(([id, pos]) => ({ id, pos })) }
   const gallery = await import('@/lib/board/gallery')
   const calls = callsOf(placed)
   // a crate that came back down the bell line is returned, not done: it waits on the floor, first, for his keep, steer or compost
@@ -159,5 +152,5 @@ export async function loadStores(placed: Record<string, Placement>, now = new Da
   const first = (await gallery.holes(null).catch(() => null))?.cards.find(h => !calls[h.id])
   const hole: StoresHole | null = first ? { id: first.id, title: first.name, words: first.name,
     price: first.price?.dollars ? `About $${first.price.dollars}` : `About ${(first.price?.tokens ?? 0).toLocaleString('en-US')} tokens, no dollars` } : null
-  return storesWorldOf({ pulls, board, doneKeys: Object.keys(doneFile?.done ?? {}), placed, now, crates, hole })
+  return storesWorldOf({ pulls: pulls as StoresPull[], board, doneKeys: [], placed, now, crates, hole })
 }

@@ -56,6 +56,15 @@ def _try(fn, retries, sleep):
             return None, attempts, "native-unavailable"
 
 
+def in_scope(principal, scope):
+    """True when the recipient scope names this principal, its lane (the text before ':' in 'claude: worker', as the
+    TypeScript gate's RECEIVERS list writes it), or '*'. An empty scope is open."""
+    if not scope or "*" in scope:
+        return True
+    lane = str(principal).split(":", 1)[0].strip()
+    return principal in scope or lane in scope
+
+
 def resolve_one(entry, principal, native, fallback, entitlement, retries, sleep, clock):
     t0 = clock()
     rec = {"ref": entry["ref"], "required": entry.get("required", True), "digest": entry["digest"],
@@ -69,7 +78,7 @@ def resolve_one(entry, principal, native, fallback, entitlement, retries, sleep,
         return rec, (data if rec["status"] != BLOCKED else None)
 
     scope = entry.get("scope") or []
-    if scope and principal not in scope and "*" not in scope:
+    if not in_scope(principal, scope):
         return finish("principal-outside-recipient-scope")
     if budget <= 0:
         return finish("no-byte-budget")
@@ -123,7 +132,7 @@ def resolve(ticket_id, manifest, principal, deployment, native, fallback, entitl
     key = f"{ticket_id}:{md}:{principal}@{deployment}"
     if ledger is not None and key in ledger:
         out_of_scope = [e["ref"] for e in manifest
-                        if (e.get("scope") or []) and principal not in e["scope"] and "*" not in e["scope"]]
+                        if not in_scope(principal, e.get("scope") or [])]
         if not out_of_scope:
             r, p = ledger[key]
             return dict(r, duplicate=True), p

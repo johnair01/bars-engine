@@ -10,6 +10,7 @@
  */
 import { NextRequest, NextResponse } from 'next/server'
 import { liveHeaders, readLiveBlob, readLiveFile, readLiveRevision, withShim } from '@/lib/live/store'
+import { feedbackEnabled, withFeedback } from '@/lib/live/feedback'
 import { registryPins } from '@/lib/live/asset-foundry'
 
 export const dynamic = 'force-dynamic'
@@ -31,7 +32,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ path
     const pinned = (await readLiveRevision(path, v).catch(() => null)) ?? ((await registryPins(path, v)) ? await readLiveBlob(path, v).catch(() => null) : null)
     if (!pinned) return new NextResponse(`${path} holds no revision ${v.slice(0, 12)}`, { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } })
     const headers = { ...liveHeaders(pinned.entry.type, v), 'Cache-Control': 'public, max-age=31536000, immutable' }
-    if (pinned.entry.type.startsWith('text/html')) return new NextResponse(withShim(await new Response(pinned.body).text()), { status: 200, headers })
+    if (pinned.entry.type.startsWith('text/html')) return new NextResponse(withFeedback(withShim(await new Response(pinned.body).text()), feedbackEnabled()), { status: 200, headers })
     return new NextResponse(pinned.body, { status: 200, headers })
   }
   const got = await readLiveFile(path).catch(() => null)
@@ -41,7 +42,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ path
     return new NextResponse(null, { status: 304, headers: liveHeaders(got.entry.type, got.entry.sha) })
   }
   if (got.entry.type.startsWith('text/html')) {
-    const html = withShim(await new Response(got.body).text())
+    const html = withFeedback(withShim(await new Response(got.body).text()), feedbackEnabled())
     return new NextResponse(html, { status: 200, headers: liveHeaders(got.entry.type, got.entry.sha) })
   }
   return new NextResponse(got.body, { status: 200, headers: liveHeaders(got.entry.type, got.entry.sha) })

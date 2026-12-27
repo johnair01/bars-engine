@@ -69,7 +69,6 @@ export {
   isAlchemyBar,
   getActionBarChallengerMove,
   getChallengerMoveElement,
-  getChallengerMoveEnergyDelta,
 } from './bar-production'
 
 export type {

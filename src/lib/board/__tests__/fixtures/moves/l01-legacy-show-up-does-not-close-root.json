@@ -1,0 +1,25 @@
+{
+  "ledger": [
+    {
+      "move": "wakeUp",
+      "frame": "legacy",
+      "legacy": true
+    },
+    {
+      "move": "cleanUp",
+      "frame": "legacy",
+      "legacy": true
+    },
+    {
+      "move": "showUp",
+      "frame": "legacy",
+      "legacy": true
+    }
+  ],
+  "expect": {
+    "next": "wakeUp",
+    "needsInclude": [
+      "cites includes \"frame:legacy\" (the composted moves)"
+    ]
+  }
+}

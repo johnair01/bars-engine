@@ -17,7 +17,9 @@ describe('ticketFromAnswer', () => {
     expect(t.brief).toContain('python3 board/gates.py wq-look-3 --line --live')
     expect(t.brief).toContain('this ticket is the gate\'s claim')
     expect(t.brief).not.toContain('--push')
-    expect(t.title).toBe(row.q)
+    expect(t.title).toBe('Carry out "Yes, build it this way" from wq-look-3')
+    expect(t.basis.contract).toMatchObject({ repo: 'wendell-britt/six-faces-council' })
+    expect(t.basis.contract?.done).toContain('wq-look-3')
   })
   it("uses the chosen option's then, and keys a steer apart from the bare answer", () => {
     const t = ticketFromAnswer('council', 'questions', 'wq-look-3', { choice: 'C', steer: 'bigger worlds' }, row)!
@@ -27,10 +29,36 @@ describe('ticketFromAnswer', () => {
   })
   it('sends nothing for a save with no answer and no steer, and works without a row', () => {
     expect(ticketFromAnswer('council', 'questions', 'x', { choice: '', steer: ' ' }, null)).toBeNull()
-    expect(ticketFromAnswer('council', 'questions', 'x', { steer: 'hold this' }, null)!.title).toBe('His answer on x')
+    expect(ticketFromAnswer('council', 'questions', 'x', { steer: 'hold this' }, null)!.title).toBe('Act on his steer on x')
   })
   it("honours a row's own lanes, known lanes only", () => {
     expect(ticketFromAnswer('council', 'questions', 'x', { choice: 'A' }, { lanes: ['freebuff', 'nonesuch'] })!.lanes).toEqual(['freebuff'])
+  })
+})
+
+describe('answer tickets carry work (R14)', () => {
+  const look = { q: 'Do the poses read right?', look: true, goal: 'career-q1',
+    options: [{ v: 'A', label: 'A. Poses read right (recommended)' },
+              { v: 'B', label: 'B. Close, with a note' },
+              { v: 'C', label: 'C. Redraw', c: 'Claude redraws the four poses from the sheet. Then a new look posts.' }] }
+  it('makes no ticket for a plain yes on a look, a compost, or an option that moves nothing', () => {
+    expect(ticketFromAnswer('council', 'questions', 'lk', { choice: 'A' }, look)).toBeNull()
+    expect(ticketFromAnswer('council', 'questions', 'lk', { steer: 'Compost: Missing context.' }, look)).toBeNull()
+    const quiet = { q: 'Card reads right?', options: [{ v: 'A', label: 'A. Card reads right', c: 'Nothing moves. The text stays as drafted.' }] }
+    expect(ticketFromAnswer('council', 'questions', 'm', { choice: 'A' }, quiet)).toBeNull()
+    expect(ticketFromAnswer('council', 'questions', 'x', { choice: 'A' }, { options: [{ v: 'A', label: 'A. Yes', nowork: true }] })).toBeNull()
+  })
+  it('keeps work: a note on a look, and an option that names work, titled by the work with repo, done and goal', () => {
+    const note = ticketFromAnswer('council', 'questions', 'lk', { choice: 'B', steer: 'bigger hands' }, look)!
+    expect(note.title).toBe('Carry out "Close, with a note" from lk')
+    const redraw = ticketFromAnswer('council', 'questions', 'lk', { choice: 'C' }, look)!
+    expect(redraw.title).toBe('Claude redraws the four poses from the sheet')
+    expect(redraw.basis.contract).toMatchObject({ repo: 'wendell-britt/six-faces-council', goal: 'career-q1' })
+    expect(redraw.title).not.toBe(look.q)
+  })
+  it('lets a row contract win over the defaults', () => {
+    const t = ticketFromAnswer('council', 'questions', 'x', { choice: 'A' }, { options: [{ v: 'A', label: 'A. Build it', contract: { repo: 'johnair01/bars-engine', done: 'It ships.' } }] })!
+    expect(t.basis.contract).toMatchObject({ repo: 'johnair01/bars-engine', done: 'It ships.' })
   })
 })
 

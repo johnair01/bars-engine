@@ -223,7 +223,7 @@ export function CultivatePlay() {
                 <div>
                   <p className="font-serif text-lg text-zinc-100">{m.name}</p>
                   <p className="text-xs text-zinc-400">
-                    {elementDef(m.from).dissatisfied.name} toward {elementDef(m.to).satisfied.name} · {m.family} · energy {m.energyDelta > 0 ? '+' : ''}{m.energyDelta}
+                    {elementDef(m.from).dissatisfied.name} toward {elementDef(m.to).satisfied.name} · {m.family}
                   </p>
                 </div>
                 <div className="flex items-center gap-1"><Sigil el={m.from} size="text-2xl" /><span className="text-zinc-600">→</span><Sigil el={m.to} size="text-2xl" /></div>
@@ -271,7 +271,7 @@ export function CultivatePlay() {
           <p className="text-xs uppercase tracking-widest text-zinc-500">Inspiration BAR · tended</p>
           <p className="mt-2 font-serif text-xl text-zinc-100">{outcome.says}</p>
           <p className="mt-2 text-sm text-zinc-400">
-            {outcome.applies_energy ? `${chosen.name} gave ${chosen.energyDelta} energy.` : 'No energy changed. The seed stays planted; start again to try another move.'}
+            {outcome.shifted ? `You practiced ${chosen.name}, and you said it moved.` : 'The seed stays planted; start again to try another move.'}
             {' '}No vibeulon is minted in this version.
           </p>
           <button type="button" className="mt-4 rounded-lg border border-zinc-600 px-3 py-1.5 text-sm" onClick={() => { setS(seed(WORKSHOP_BAR_ID)); setRefusal(null) }}>Start again</button>

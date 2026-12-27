@@ -206,8 +206,11 @@ export function room(E, R, tag = R.key, court = null, where = null) {
     for (const [, x, y, w, d, col] of R.floor || []) add(x, y, w, d, 0.02, col, { y0: 0.06, collide: false });
   for (const it of R.items) {
     const [k, , x, y, w, d, h, col, y0 = 0] = it;
-    if (k === 'w' || k === 'c' || k === '0') add(x, y, w, d, k === 'w' ? h : R.Ht, col, { y0 });
-    else add(x, y, w, d, h, col, { collide: h > 0.5 || y0 > 0, y0 });
+    if (k === 'w' || k === 'c' || k === '0') {
+      const b = add(x, y, w, d, k === 'w' ? h : R.Ht, col, { y0 });
+      // Round 6: an Elder's perimeter walls are the Blender shell's job when it loads (layout.js BLENDER_ROOMS); the boxes stay for ?blender=0 and as the fallback
+      if (/^elder/.test(tag) && (x + w <= 0.05 || x >= R.Wd - 0.05 || y + d <= 0.05 || y >= R.D - 0.05)) (E.userData.shellParts ||= []).push(b);
+    } else add(x, y, w, d, h, col, { collide: h > 0.5 || y0 > 0, y0 });
   }
   // the people who live here, as plain robed figures; 'you' is the avatar and is not drawn
   for (const [px, py, who, col] of R.people || []) {

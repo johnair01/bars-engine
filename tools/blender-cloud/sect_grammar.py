@@ -40,21 +40,31 @@ def _lin(c):
     return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
 def hexlin(h):
     h = h.lstrip('#'); return [_lin(int(h[i:i + 2], 16) / 255) for i in (0, 2, 4)]
-def _img(png):
-    if png in _I: return _I[png]
+def _img(png, tint=None):
+    if (png, tint) in _I: return _I[(png, tint)]
     fn = {'door_lit': 'doorLit'}.get(png, png); p = os.path.join(TEXDIR, fn + '.png')
-    if not os.path.exists(p): _I[png] = None; return None
-    im = bpy.data.images.load(p); im.name = png; im.pack(); _I[png] = im; return im
-def mat(name):
-    if name in _M: return _M[name]
-    m = bpy.data.materials.new(name); m.use_nodes = True
-    lin = hexlin(COL[name]); nt = m.node_tree; p = nt.nodes.get('Principled BSDF')
+    if not os.path.exists(p): _I[(png, tint)] = None; return None
+    im = bpy.data.images.load(p); im.name = png if not tint else f'{png}~{tint}'
+    if tint:  # recolour: keep the texture's light and dark, move its mean colour to the tint (round 5, per-face dress)
+        import numpy as np
+        px = np.array(im.pixels[:], dtype=np.float32).reshape(-1, 4); lum = px[:, :3].mean(axis=1); k = lum / max(float(lum.mean()), 1e-4)
+        t = np.array(hexlin(tint), dtype=np.float32)  # pixels are linear, so the tint must be too
+        px[:, :3] = np.clip(px[:, :3] * 0.05 + t[None, :] * k[:, None] * 0.95, 0, 1)
+        im2 = bpy.data.images.new(im.name + '.t', im.size[0], im.size[1], alpha=True); im2.pixels = px.ravel().tolist(); im2.file_format = 'PNG'; bpy.data.images.remove(im); im = im2
+    im.pack(); _I[(png, tint)] = im; return im
+DRESS = {}
+def mat(key):
+    if key in _M: return _M[key]
+    name, _, tint = key.partition('~'); tint = tint or None
+    if name.startswith('@'): COL[name] = name[1:]  # '@#c4512f': a flat colour made on the spot
+    m = bpy.data.materials.new(key); m.use_nodes = True
+    lin = hexlin(tint or COL[name]); nt = m.node_tree; p = nt.nodes.get('Principled BSDF')
     p.inputs['Base Color'].default_value = (*lin, 1); p.inputs['Roughness'].default_value = ROUGH.get(name, 0.9)
     if name == 'brass': p.inputs['Metallic'].default_value = 0.65
     if name == 'brkG': p.inputs['Metallic'].default_value = 0.2
     if name == 'rock': # crag: flat-shaded vertex colours, the way crag.js paints facets
         ca = nt.nodes.new('ShaderNodeVertexColor'); ca.layer_name = 'Col'; nt.links.new(ca.outputs['Color'], p.inputs['Base Color']); p.inputs['Roughness'].default_value = 0.95
-    im = _img(TEX[name][0]) if (USE_TEX and name in TEX) else None
+    im = _img(TEX[name][0], tint) if (USE_TEX and name in TEX) else None
     if im:
         tc = nt.nodes.new('ShaderNodeTexCoord'); mp = nt.nodes.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (*TEX[name][1], 1)
         tx = nt.nodes.new('ShaderNodeTexImage'); tx.image = im; tx.interpolation = 'Closest' if name in ('banner',) else 'Linear'
@@ -69,14 +79,14 @@ def mat(name):
         if name in ('tile', 'banner'): m.use_backface_culling = False
     elif name == 'doorLit':
         p.inputs['Emission Color'].default_value = (*lin, 1); p.inputs['Emission Strength'].default_value = 1.1
-    m.diffuse_color = (*lin, 1); _M[name] = m; return m
+    m.diffuse_color = (*lin, 1); _M[key] = m; return m
 
 # ---- a piece is a collection of meshes under one empty, so it can be placed and turned like a three.js Group
 class Piece:
     def __init__(self, name):
         self.root = bpy.data.objects.new(name, None); bpy.context.scene.collection.objects.link(self.root); self.n = 0
     def add(self, me, m, loc=(0, 0, 0), rot=None):
-        self.n += 1; o = bpy.data.objects.new(f'{self.root.name}.{self.n:03d}', me); o.data.materials.append(mat(m))
+        self.n += 1; o = bpy.data.objects.new(f'{self.root.name}.{self.n:03d}', me); o.data.materials.append(mat(DRESS.get(m, m)))
         o.location = B(*loc)
         if rot: o.rotation_euler = rot
         o.parent = self.root; bpy.context.scene.collection.objects.link(o); return o
@@ -187,7 +197,7 @@ def roof(P, w, d, y, ex=0.9, rise=1.35, rows=1, lift=0.42, ridgeIn=0.6, lite=Fal
         tube(P, pts, 0.08, 'tileM')
 
 # ---- the hall (kit.js hall()): plinth, frame, half, full, or open (a pavilion). tiers 2 adds an upper storey.
-def hall(P, w=8, d=5, ph=3.2, stage='full', lit=False, tiers=1, seed=1, openFront=False, lite=False, through=False):
+def _hall(P, w=8, d=5, ph=3.2, stage='full', lit=False, tiers=1, seed=1, openFront=False, lite=False, through=False):
     s = [seed]
     def rnd(): s[0] = (s[0] * 16807) % 2147483647; return s[0] / 2147483647
     base = 0.7; FL = base
@@ -234,6 +244,82 @@ def hall(P, w=8, d=5, ph=3.2, stage='full', lit=False, tiers=1, seed=1, openFron
         roof(P, w2, d2, y2 + h2 + 0.15, ex=0.9, rise=1.6)
     else:
         roof(P, w, d, RY, rise=min(2.4, 0.3 * (w + d) / 2 + 0.6), rows=0.35 if stage == 'half' else 1, lite=lite)
+
+
+# ---- round 6: a house you can walk into. Same dress, but the walls stand on the room's own edge (inner face = the room plan's edge),
+# the floor is the room's floor, and the front wall has a real door. Colonnade and eaves go outside the wall.
+# doors: list of {side: 'S'|'E'|'W', c: centre along that wall in metres from the wall's middle, w: width, h: height}; openSide: -1|1 turns that side wall into a waist-high rail.
+def _house(P, w=13, d=9, ph=3.2, doors=None, openSide=0, lit=False, seed=1, lite=False):
+    FL = 0.06; fw = w / 2 + 0.6; fd = d / 2 + 0.6; cx = w / 2 + 0.75; cz = d / 2 + 0.75; WH = ph - 0.3
+    doors = doors or [{'side': 'S', 'c': 0, 'w': 2, 'h': 2.0}]
+    def gaps(side):  # (lo, hi, h) door intervals on a wall, in the wall's own coordinate (x for S, z for E/W)
+        return sorted((dd['c'] - dd['w'] / 2, dd['c'] + dd['w'] / 2, dd['h']) for dd in doors if dd['side'] == side)
+    def wall(side, length, cen, thick_axis, pos, fixed_h=None):  # a wall line split around its doors; thick_axis 'x' means the wall runs along x
+        H = fixed_h or WH; segs, a = [], -length / 2
+        for lo, hi, dh in gaps(side):
+            segs.append((a, lo, H, 0)); segs.append((lo, hi, H - dh, dh)); a = hi  # (from, to, height, floor offset): the lintel piece sits above the door
+        segs.append((a, length / 2, H, 0))
+        for f, t, h, y0 in segs:
+            if t - f < 0.02: continue
+            c = (f + t) / 2
+            if thick_axis == 'x': box(P, t - f, h, 0.2, 'plaster', cen + c, FL + y0 + h / 2, pos)
+            else: box(P, 0.2, h, t - f, 'plaster', pos, FL + y0 + h / 2, cen + c)
+    wall('N', w + 1.0, 0, 'x', -fd)
+    wall('S', w + 1.0, 0, 'x', fd)
+    for sx, side in ((-1, 'W'), (1, 'E')):
+        if openSide == sx:
+            box(P, 0.2, 1.0, d + 1.2, 'plaster', sx * fw, FL + 0.5, 0)
+            for i in range(9): box(P, 0.1, 1.05, 0.1, 'raw', sx * fw, FL + 0.52, -d / 2 - 0.5 + i * (d + 1.0) / 8)
+            box(P, 0.12, 0.1, d + 1.3, 'raw', sx * fw, FL + 1.08, 0)
+        else: wall(side, d + 1.2, 0, 'z', sx * fw)
+    # door frames: two dark posts and a lintel beam, on the front wall's outer face
+    for lo, hi, dh in gaps('S'):
+        for x in (lo, hi): box(P, 0.16, dh + 0.1, 0.12, 'lacR', x, FL + (dh + 0.1) / 2, fd + 0.16)
+        box(P, hi - lo + 0.4, 0.16, 0.12, 'lacR', (lo + hi) / 2, FL + dh + 0.08, fd + 0.16)
+    # a low stone step ring around the footing, and a threshold through each door
+    for sx in (-1, 1): box(P, 0.7, 0.1, 2 * cz, 'plinth', sx * (cx + 0.35), 0.05, 0)
+    for sz in (-1, 1): box(P, 2 * cx + 1.4, 0.1, 0.7, 'plinth', 0, 0.05, sz * (cz + 0.35))
+    # colonnade outside the wall, drums at the foot, painted bays between
+    bays = max(3, round((2 * cx) / 2.2)); xs = [-cx + i * 2 * cx / bays for i in range(bays + 1)]
+    for x in xs:
+        for z in (-cz, cz):
+            if z > 0 and any(dlo - 0.35 < x < dhi + 0.35 for dlo, dhi, _ in gaps('S')): continue  # the portico leaves the doorway open
+            cyl(P, 0.16, 0.17, ph, 'lacR', x, FL + ph / 2, z, top=False); cyl(P, 0.21, 0.24, 0.16, 'drum', x, FL + 0.08, z)
+    zs_side = [-cz + i * 2 * cz / max(2, round(2 * cz / 2.2)) for i in range(max(2, round(2 * cz / 2.2)) + 1)]
+    for z in zs_side[1:-1]:
+        for x in (-cx, cx):
+            if any(dlo - 0.35 < z < dhi + 0.35 for dlo, dhi, _ in gaps('E' if x > 0 else 'W')): continue
+            cyl(P, 0.16, 0.17, ph, 'lacR', x, FL + ph / 2, z, top=False); cyl(P, 0.21, 0.24, 0.16, 'drum', x, FL + 0.08, z)
+    for z in (-cz, cz): box(P, 2 * cx + 0.2, 0.3, 0.28, 'painted', 0, FL + ph - 0.15, z)
+    for x in (-cx, cx): box(P, 0.28, 0.3, 2 * cz, 'painted', x, FL + ph - 0.15, 0)
+    gl = gaps('S')
+    for i in range(bays):
+        a, b = xs[i] + 0.17, xs[i + 1] - 0.17
+        if any(lo < b - 0.1 and hi > a + 0.1 for lo, hi, _ in gl): continue
+        plane(P, b - a, ph - 0.7, 'doorLit' if lit else 'door', (a + b) / 2, FL + (ph - 0.7) / 2 + 0.05, fd + 0.11)
+    bx = -cx
+    while bx <= cx + 0.01:
+        for t in range(3): box(P, 0.14 + 0.08 * t, 0.07, 0.14, 'brkG' if t % 2 else 'brk', bx, FL + ph + 0.04 + 0.075 * t, cz + 0.1 * t)
+        bx += cx / (bays / 2)
+    RY = FL + ph + 0.22
+    box(P, 2 * cx + 0.1, 0.34, 2 * cz + 0.1, 'plaster', 0, FL + ph + 0.06, 0)  # the lid over the beam line, the room's ceiling
+    roof(P, 2 * cx, 2 * cz, RY, ex=0.55, rise=min(2.4, 0.3 * (2 * cx + 2 * cz) / 2 * 0.93 + 0.6), lite=lite)
+
+def hall(P, dress=None, **kw):
+    # Round 5: per-face dress, all inside the plinth and under the ridge so the size gates stay true.
+    # dress: wall tints the plaster, roof the tile, col the columns, base the plinth, mark hangs a banner in the face's colour, rail (-1 or 1) adds a low rail on that side.
+    global DRESS
+    dr = dress or {}; DRESS = {m: f'{m}~{dr[k]}' for k, m in (('wall', 'plaster'), ('roof', 'tile'), ('col', 'lacR'), ('base', 'plinth')) if dr.get(k)}
+    walk = kw.pop('doors', None); side = kw.pop('openSide', 0)
+    try: _house(P, doors=walk, openSide=side, **{k: v for k, v in kw.items() if k in ('w', 'd', 'ph', 'lit', 'seed', 'lite')}) if walk else _hall(P, **kw)
+    finally: DRESS = {}
+    w, d, ph = kw.get('w', 8), kw.get('d', 5), kw.get('ph', 3.2); FL = 0.06 if walk else 0.7
+    if dr.get('mark') and walk: plane(P, 1.1, ph * 0.6, '@' + dr['mark'], walk[0]['c'] + walk[0]['w'] / 2 + 1.5 if walk[0]['c'] < 0 else walk[0]['c'] - walk[0]['w'] / 2 - 1.5, FL + ph * 0.5, d / 2 + 0.6 + 0.13)
+    elif dr.get('mark'): plane(P, min(1.3, w * 0.12), ph * 0.6, '@' + dr['mark'], 0, FL + ph * 0.5, d / 2 - 0.2 + 0.02)
+    if dr.get('rail') and not walk:
+        sx = dr['rail'] * (w / 2 + 0.38)
+        box(P, 0.08, 0.08, d - 0.2, 'raw', sx, FL + 1.05, 0)
+        for i in range(max(2, round(d / 1.6)) + 1): box(P, 0.08, 0.97, 0.08, 'raw', sx, FL + 0.485, -d / 2 + 0.1 + i * (d - 0.2) / max(2, round(d / 1.6)))
 
 # ---- the paifang (kit.js paifang()): an open ceremonial gateway of three bays
 def paifang(P, w=7, h=4.6, stage='full', **_):
@@ -453,6 +539,21 @@ def main():
     rx, ry = (int(v) for v in res.split('x')); sc.render.resolution_x, sc.render.resolution_y = rx, ry
     sc.view_settings.view_transform = 'AgX'; sc.render.filepath = os.path.join(out, f'{name}.png')
     bpy.ops.render.render(write_still=True)
+    if '--phone' in argv and card.get('phone'):  # a 390 x 844 frame at a 1.6 m eye, 26 mm on a 36 mm sensor; the silhouette box is measured from alpha
+        import numpy as np
+        ph = card['phone']; g.hide_render = True
+        pcam = bpy.data.objects.new('phone', bpy.data.cameras.new('phone')); pcam.data.lens = 26; pcam.data.sensor_fit = 'HORIZONTAL'; pcam.data.sensor_width = 36
+        pcam.location = B(ph.get('x', 0), 1.6, ph['dist'] + ph.get('d', 0) / 2); sc.collection.objects.link(pcam)
+        pl = Vector(B(0, ph.get('look_h', 2.0), 0)); pcam.rotation_euler = (pl - pcam.location).to_track_quat('-Z', 'Y').to_euler()
+        keep = (sc.camera, sc.render.resolution_x, sc.render.resolution_y, sc.render.film_transparent, sc.render.image_settings.color_mode, sc.render.filepath)
+        sc.camera = pcam; sc.render.resolution_x, sc.render.resolution_y = 390, 844; sc.render.film_transparent = True; sc.render.image_settings.color_mode = 'RGBA'
+        sc.render.filepath = os.path.join(out, f'{name}-phone.png'); bpy.ops.render.render(write_still=True)
+        im = bpy.data.images.load(sc.render.filepath); a = np.array(im.pixels[:]).reshape(844, 390, 4)[:, :, 3] > 0.5  # rows run bottom to top
+        ys, xs_ = np.where(a); rgba = np.array(im.pixels[:]).reshape(844, 390, 4); top = int(ys.max() - 0.4 * (ys.max() - ys.min()))  # rows run bottom to top: the roof is the top 40 percent
+        enc = lambda arr: [round(float(v) * 255, 1) for v in (np.where(arr <= 0.0031308, arr * 12.92, 1.055 * np.power(np.clip(arr, 1e-6, 1), 1 / 2.4) - 0.055))]
+        report['phone'] = {'mean_rgb': enc(rgba[:, :, :3][a].mean(axis=0)), 'roof_rgb': enc(rgba[:, :, :3][a & (np.arange(844)[:, None] >= top)].mean(axis=0)), 'frame': [390, 844], 'bbox': [int(xs_.min()), int(844 - 1 - ys.max()), int(xs_.max()), int(844 - 1 - ys.min())], 'dist_m': ph['dist']}
+        bpy.data.images.remove(im); sc.camera, sc.render.resolution_x, sc.render.resolution_y, sc.render.film_transparent, sc.render.image_settings.color_mode, sc.render.filepath = keep
+        g.hide_render = False
     # count and check what was built
     tris, parts, lo, hi = 0, 0, Vector((1e9,) * 3), Vector((-1e9,) * 3)
     dg = bpy.context.evaluated_depsgraph_get()
@@ -461,6 +562,20 @@ def main():
         parts += 1; me = o.evaluated_get(dg).to_mesh(); me.calc_loop_triangles(); tris += len(me.loop_triangles)
         for v in me.vertices: p = o.matrix_world @ v.co; lo = Vector(map(min, lo, p)); hi = Vector(map(max, hi, p))
         o.evaluated_get(dg).to_mesh_clear()
+    pc0 = card['pieces'][0]
+    if pc0.get('doors'):  # round 6 walk-in measures: what stands inside the room box, and whether each door is a clear gap
+        Wd, Dd, Ht = pc0['w'] + 1, pc0['d'] + 1, pc0['ph'] + 0.06; inside = 0; clear = []
+        gaps = [(dd, 0) for dd in pc0['doors']]; hits = {i: 0 for i in range(len(gaps))}
+        for o in sc.objects:
+            if o.type != 'MESH' or o.name == 'ground': continue
+            for v in o.data.vertices:
+                p = o.matrix_world @ v.co; x, y, z = p.x, p.y, p.z
+                if abs(x) < Wd / 2 - 0.02 and abs(y) < Dd / 2 - 0.02 and 0.15 < z < Ht - 0.35: inside += 1
+                for i, (dd, _) in enumerate(gaps):
+                    dlo, dhi = dd['c'] - dd['w'] / 2 + 0.1, dd['c'] + dd['w'] / 2 - 0.1
+                    if dd['side'] == 'S' and dlo < x < dhi and -Dd / 2 - 1.0 < y < -Dd / 2 + 0.25 and 0.1 < z < dd['h'] - 0.05: hits[i] += 1
+                    if dd['side'] in ('E', 'W') and dlo < -y < dhi and abs(x) > Wd / 2 - 0.25 and abs(x) < Wd / 2 + 1.0 and (x > 0) == (dd['side'] == 'E') and 0.1 < z < dd['h'] - 0.05: hits[i] += 1
+        report['walk'] = {'inside_vertices': inside, 'door_hits': list(hits.values()), 'doors': pc0['doors'], 'Ht': Ht}
     report.update({'triangles': tris, 'parts': parts, 'bounds_m': [round(v, 2) for v in (hi - lo)],
                    'png': f'{name}.png', 'glb': f'{name}.glb'})
     g.select_set(False); bpy.data.objects.remove(g)

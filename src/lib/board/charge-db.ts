@@ -7,6 +7,7 @@ import type { Prisma, PrismaClient } from '@prisma/client'
 import { db as defaultDb } from '@/lib/db'
 import { chargeOf, inheritsOf, isBar, simulateCharge, vibeulonsOf, type Charge, type VibeulonEntry } from './charge'
 import { latestDoc } from './store'
+import { projectEntry } from '@/lib/dissatisfaction/report'
 import { recordsServed } from './look-lineage'
 import { matchLooks, ownRecords } from './look-records'
 
@@ -90,6 +91,13 @@ export function proposeCharges(root: string, docs: { docId: string; data: Record
  * a node that isn't a record, or a record the store doesn't hold.
  */
 export async function chargeOfNode(node: string): Promise<{ bar: boolean; charge: Charge | null; vibeulons: VibeulonEntry[] } | null> {
+  const b = /^bar:(dsr_[0-9a-f]{24})$/.exec(node.trim())
+  if (b) {
+    // A dissatisfaction report BAR (src/lib/dissatisfaction): the graph shows it only after the author consented to sharing.
+    const bar = await defaultDb.customBar.findUnique({ where: { id: b[1] }, select: { id: true, type: true, visibility: true, creatorId: true, strandMetadata: true } })
+    const entry = bar ? projectEntry(bar, null) : null
+    return entry ? { bar: true, charge: entry.charge, vibeulons: [] } : null
+  }
   const m = /^record:(.+)$/.exec(node.trim())
   if (!m) return null
   const data = (await latestDoc(BOARD, 'records', m[1])) as Record<string, unknown> | null

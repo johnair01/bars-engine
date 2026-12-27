@@ -107,6 +107,7 @@ export async function signupMga(input: {
       return newPlayer
     })
 
+    // A password signup has no verified email and no invite secret here; /connect/council accepts with the secret.
     // Orientation threads + starter vibeulons (mirrors the guided open-signup path).
     const { assignOrientationThreads } = await import('./quest-thread')
     await assignOrientationThreads(player.id)

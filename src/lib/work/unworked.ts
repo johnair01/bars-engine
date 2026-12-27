@@ -1,6 +1,7 @@
 import { EXECUTION_LANE } from './execution-fence'
 import type { PrismaClient } from '@prisma/client'
 import { AUTO_HELD } from './queue'
+import { carriedTickets } from './carrier'
 import { recentAnswers, type SavedAnswer } from './saves'
 
 /**
@@ -20,6 +21,7 @@ export function unworkedFrom(answers: SavedAnswer[], tickets: UnworkedTicket[], 
   for (const a of answers) {
     if (+a.savedAt > cutoff) continue
     const t = byKey.get(a.draft.sourceKey)
+    if (!t && a.draft.carrierOnly) continue // it asked for no new work and the ticket it was for has closed
     let why: Why | null = null
     if (!t) why = 'no ticket'
     else if (t.state === 'failed') why = 'worker gave up'
@@ -38,7 +40,8 @@ export async function unworkedRead(db: PrismaClient, minutes: number, now = new 
   const answers = await recentAnswers(db, now)
   const tickets = await db.workTicket.findMany({ where: { lane: { not: EXECUTION_LANE }, sourceKey: { in: answers.map(a => a.draft.sourceKey) } },
     select: { sourceKey: true, state: true, lane: true, lanes: true, result: true } })
+  const carried = await carriedTickets(db, answers.map(a => a.draft))
   const lanes = await db.workLane.findMany({ where: { dry: true }, select: { lane: true, dryUntil: true } })
   const dry = new Set(lanes.filter(l => !l.dryUntil || l.dryUntil > now).map(l => l.lane))
-  return { asOf: now.toISOString(), unworked: unworkedFrom(answers, tickets, dry, now, minutes) }
+  return { asOf: now.toISOString(), unworked: unworkedFrom(answers, [...tickets, ...carried.values()], dry, now, minutes) }
 }

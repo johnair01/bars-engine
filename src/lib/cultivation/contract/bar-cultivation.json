@@ -1,6 +1,6 @@
 {
   "id": "bar-cultivation",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "record": "shared-bar-cultivation-contract-v0-1",
   "about": "The shared BAR cultivation contract: unpacking as tending, elemental emotional logic, and Emotional Alchemy move resolution, for every Calrunian surface. Moves, cycles and families are not copied here: index.ts reads them from src/lib/quest-grammar/move-table.json (a copy of six-faces-council schema/move-table.json). Audit: store record shared-bar-cultivation-audit-2026-11-30.",
   "provenance": {
@@ -99,14 +99,14 @@
     "confirm": { "requires": ["practiced"], "note": "Only the player's answer sets the outcome. Nothing is inferred and nothing is forced positive." }
   },
   "outcomes": [
-    { "id": "shift_confirmed", "says": "Yes, something moved toward it.", "attempt_status": "completed", "applies_energy": true },
-    { "id": "partial", "says": "A little, not all the way.", "attempt_status": "needs_followup", "applies_energy": false },
-    { "id": "no_shift", "says": "No, nothing moved.", "attempt_status": "reflected", "applies_energy": false },
-    { "id": "declined", "says": "I'd rather not say.", "attempt_status": "abandoned", "applies_energy": false }
+    { "id": "shift_confirmed", "says": "Yes, something moved toward it.", "attempt_status": "completed", "shifted": true },
+    { "id": "partial", "says": "A little, not all the way.", "attempt_status": "needs_followup", "shifted": false },
+    { "id": "no_shift", "says": "No, nothing moved.", "attempt_status": "reflected", "shifted": false },
+    { "id": "declined", "says": "I'd rather not say.", "attempt_status": "abandoned", "shifted": false }
   ],
   "mint": {
     "policy": "none",
-    "note": "v0.1 issues no vibeulon. energy_delta is energy, never a token count. Mint eligibility, yield and the bar_mint / ember_catch reconcile stay open (record, 'Open')."
+    "note": "This contract issues no vibeulon and carries no energy number: the old +2/+1/-1 were an unvalidated placeholder, removed in 0.2.0. Mint eligibility, yield and the bar_mint / ember_catch reconcile stay open (record, 'Open')."
   },
   "privacy": {
     "player_authored": ["q1", "q3", "q5", "observation"],

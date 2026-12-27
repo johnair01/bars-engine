@@ -47,6 +47,10 @@ jobs:
       - name: Move table (one cell per move on every surface)
         run: npm run test:move-table
 
+      # These three failed on main on 2026-12-24 while this job passed, because the job ran none of them. No database.
+      - name: Board MCP tool list, move rules and move log
+        run: npx vitest run src/lib/mcp/__tests__/tool-catalog.test.ts src/lib/board/__tests__/move-rules.test.ts src/lib/board/__tests__/move-log-bar.test.ts
+
       # Foundry browser-verify: the manifest rules and the receipt fingerprint, with no browser and no database. The
       # operation itself needs Chromium and a local Postgres, which is the box's job (tools/foundry/ops/README.md).
       - name: Foundry browser-verify operation (pure half)

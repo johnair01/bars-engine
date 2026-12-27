@@ -48,6 +48,23 @@ describe('lookPage', () => {
 })
 
 describe('pictures by hash (the seal)', () => {
+  it('serves the bare-hash link with the type its bytes name, and nothing that is not a picture', async () => {
+    const mem = memoryBackend()
+    const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')
+    const put = (bytes: Buffer) => {
+      const sha = createHash('sha256').update(bytes).digest('hex')
+      mem.objects.set('sha/' + sha, { bytes, type: 'application/octet-stream' })
+      return sha
+    }
+    setBackend(mem.backend)
+    const r = await serveArt(['sha', put(png)])
+    expect(r.status).toBe(200)
+    expect(r.headers.get('content-type')).toBe('image/png')
+    expect(Buffer.from(await r.arrayBuffer()).equals(png)).toBe(true)
+    expect((await serveArt(['sha', put(Buffer.from('<html>a board page</html>'))])).status).toBe(404)
+    setBackend(undefined)
+  })
+
   it('serves a stored object by its full hash with no manifest entry, and 404s one the store lacks', async () => {
     const mem = memoryBackend()
     const sha = createHash('sha256').update('png bytes').digest('hex')

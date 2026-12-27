@@ -1,0 +1,9 @@
+{
+ "s1": {
+  "usage": {
+   "cost_usd": 0.5,
+   "output_tokens": 10,
+   "input_tokens": 20
+  }
+ }
+}

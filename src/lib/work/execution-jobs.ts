@@ -6,10 +6,11 @@ type Request = { repository: string; commit: string; profile: string; argv: stri
 const hash = (s: string) => createHash('sha256').update(s).digest('hex')
 function normalize(r: Request): Request {
   if (!r || Object.keys(r).sort().join(',') !== 'argv,commit,cwd,idempotencyKey,profile,repository,timeout') throw new Error('invalid fields')
-  if (r.repository !== 'johnair01/bars-engine' || typeof r.commit !== 'string' || !/^[a-f0-9]{40}$/.test(r.commit) || r.profile !== 'development') throw new Error('invalid target')
-  if (!Array.isArray(r.argv) || r.argv.length < 1 || r.argv.length > 64 || !['python3','node'].includes(r.argv[0]) || r.argv.some(a => typeof a !== 'string' || !a || a.length > 4096 || a.includes('\0'))) throw new Error('invalid argv')
+  if (r.repository !== 'johnair01/bars-engine' || typeof r.commit !== 'string' || !/^[a-f0-9]{40}$/.test(r.commit) || !['development','host-inspect'].includes(r.profile)) throw new Error('invalid target')
+  if (!Array.isArray(r.argv) || r.argv.length < 1 || r.argv.length > 64 || !(r.profile==='host-inspect' ? r.argv.length===1 && r.argv[0]==='host-inspect-v1' : ['python3','node'].includes(r.argv[0])) || r.argv.some(a => typeof a !== 'string' || !a || a.length > 4096 || a.includes('\0'))) throw new Error('invalid argv')
   if (typeof r.cwd !== 'string' || r.cwd.length > 512 || (r.cwd !== '.' && r.cwd.split('/').some(p => !/^[A-Za-z0-9_.-]+$/.test(p) || p === '.' || p === '..'))) throw new Error('invalid cwd')
   if (!Number.isInteger(r.timeout) || r.timeout < 1 || r.timeout > 300 || typeof r.idempotencyKey !== 'string' || !/^[A-Za-z0-9_-]{16,128}$/.test(r.idempotencyKey)) throw new Error('invalid limits')
+  if (r.profile==='host-inspect' && (r.cwd!=='.' || r.timeout>20)) throw new Error('invalid host inspection limits')
   return { repository:r.repository, commit:r.commit, profile:r.profile, argv:[...r.argv], cwd:r.cwd, timeout:r.timeout, idempotencyKey:r.idempotencyKey }
 }
 
@@ -33,23 +34,24 @@ export async function submitExecution(db: PrismaClient, requester: string, input
 }
 
 // Internal only: authenticated broker identity; unique claim token returned as claimedBy.
-export async function claimExecution(db: PrismaClient, broker: string, now = new Date()) {
+export async function claimExecution(db: PrismaClient, broker: string, now = new Date(), hostRevision: string | null = null) {
+  if (hostRevision!==null && !/^[a-f0-9]{40}$/.test(hostRevision)) throw new Error('invalid host revision')
   if (!broker || broker.length > 128) throw new Error('invalid broker')
   await quarantineExpiredExecutions(db,now)
   const claimant = broker + ':' + randomUUID()
   const until = new Date(now.getTime()+60000)
   const rows = await db.$queryRaw<{id:string; basis:Prisma.JsonValue; attempts:number; claimedBy:string; leaseUntil:Date}[]>`
     UPDATE "work_tickets" SET "state"='claimed',"claimed_by"=${claimant},"attempts"="attempts"+1,"lease_until"=${until},"updated_at"=${now}
-    WHERE "id"=(SELECT "id" FROM "work_tickets" WHERE "lane"=${EXECUTION_LANE} AND "state"='ready' AND "attempts"=0 ORDER BY "created_at","id" LIMIT 1 FOR UPDATE SKIP LOCKED)
+    WHERE "id"=(SELECT "id" FROM "work_tickets" WHERE "lane"=${EXECUTION_LANE} AND "state"='ready' AND "attempts"=0 AND ("basis"->'request'->>'profile'='development' OR ("basis"->'request'->>'profile'='host-inspect' AND "basis"->'request'->>'commit'=${hostRevision ?? ''})) ORDER BY "created_at","id" LIMIT 1 FOR UPDATE SKIP LOCKED)
     RETURNING "id","basis","attempts","claimed_by" AS "claimedBy","lease_until" AS "leaseUntil"
   `
   return rows[0] ?? null
 }
 
-type VerifiedReceipt = { outcome: 'succeeded'|'failed'|'timeout'|'cancelled'|'infrastructure_error'; cleanupConfirmed: true; backend: 'podman'; receiptSha256: string; jobId: string; claimant: string; attempt: number }
+type VerifiedReceipt = { outcome: 'succeeded'|'failed'|'timeout'|'cancelled'|'infrastructure_error'; cleanupConfirmed: true; backend: 'podman'|'host-readonly'; receiptSha256: string; jobId: string; claimant: string; attempt: number }
 // Internal only: receipt must already have passed broker authentication, full hash and provenance verification.
 export async function completeExecution(db: PrismaClient, id: string, claimant: string, attempt: number, receipt: VerifiedReceipt, now = new Date()) {
-  if (!receipt || receipt.cleanupConfirmed !== true || receipt.backend !== 'podman' || receipt.jobId !== id || receipt.claimant !== claimant || receipt.attempt !== attempt || !/^[a-f0-9]{64}$/.test(receipt.receiptSha256) || !['succeeded','failed','timeout','cancelled','infrastructure_error'].includes(receipt.outcome)) throw new Error('invalid receipt')
+  if (!receipt || receipt.cleanupConfirmed !== true || !['podman','host-readonly'].includes(receipt.backend) || receipt.jobId !== id || receipt.claimant !== claimant || receipt.attempt !== attempt || !/^[a-f0-9]{64}$/.test(receipt.receiptSha256) || !['succeeded','failed','timeout','cancelled','infrastructure_error'].includes(receipt.outcome)) throw new Error('invalid receipt')
   const result = JSON.stringify(receipt)
   if (Buffer.byteLength(result)>1048576) throw new Error('receipt too large')
   const changed = await db.workTicket.updateMany({

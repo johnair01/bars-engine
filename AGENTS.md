@@ -28,6 +28,16 @@ is consent to publish that branch and no other. When a call meets every conditio
 anyway, retry once, then ask (Wendell, 2026-11-09: "it's going to be important for us to create PRs from this
 environment").
 
+## Pushing When `git push` Has No Credential
+
+A cloud workspace can lack a git push credential. Push through the connected GitHub tools.
+
+1. Rebase the branch on the current `main` locally and run the checks.
+2. Commit through `GITHUB_COMMIT_MULTIPLE_FILES`, with `base_branch: main` when the branch is new. To replace a rebased branch you created, move its ref with `GITHUB_UPDATE_A_REFERENCE` and `force: true`.
+3. Confirm the pull request head matches the new commit.
+
+Keep temporary GitHub Actions workflows out of the push path. If the GitHub tools are unavailable, stop and say push access is missing.
+
 ## Verification Checkpoint
 - Donation wizard route (port from `scripts/local/dev.sh status`):
   - `http://localhost:<port>/event/donate/wizard?ref=bruised-banana`

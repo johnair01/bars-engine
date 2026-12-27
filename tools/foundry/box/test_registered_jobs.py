@@ -15,6 +15,10 @@ class RegisteredJobTests(unittest.TestCase):
         self.assertEqual(r.authorize(request()), "python3")
     def test_registered_node_passes(self):
         self.assertEqual(r.authorize(validate(node_request())), "qualify-mcp-compact")
+    def test_browser_verify_is_registered(self):
+        job = r.load()["browser-verify-qualifying"]
+        self.assertEqual(r.authorize(validate(dict(request(), argv=list(job["argv"]), cwd=job["cwd"], timeout=job["maxTimeout"]))),
+                         "browser-verify-qualifying")
     def test_free_form_node_refused(self):
         for argv in (["node", "-e", "require('fs')"], ["node"], ["node", "node_modules/vitest/vitest.mjs", "run"],
                      r.load()["qualify-mcp-compact"]["argv"] + ["--coverage"]):
@@ -92,6 +96,12 @@ class RegisteredJobTests(unittest.TestCase):
             self.assertIn("--network=none", argv)
             with self.assertRaises(ValueError):
                 container_argv(dict(request(), cwd="."), image=image, workspace=ws, job_id="test-job-00000001", deps=d)
+
+    def test_browser_verify_writes_outside_the_read_only_workspace(self):
+        job = r.load()["browser-verify-qualifying"]
+        out = job["argv"][job["argv"].index("--out") + 1]
+        self.assertTrue(out.startswith("/tmp/"), out)
+        self.assertIn("HEAD", job["note"])
 
 if __name__ == "__main__":
     unittest.main()
