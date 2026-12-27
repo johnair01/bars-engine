@@ -17,11 +17,11 @@ import { MOVE_RECORD_FIELDS } from '@/lib/board/move-log'
  * whole, and parseMoveRecord still checks every field.
  */
 const SHORT_FORM: Record<string, { type: string; description: string }> = {
-  unpacking: { type: 'object', description: 'Open Up, all six: q1 {answer, sources: []} what to create; q2 [{feeling, origin}] satisfied feelings '
-    + 'wanted; q3 {answer, sources: []} current reality; q4 [{feeling, origin}] dissatisfied feelings now; q5 [{feeling, logic, simulated}] '
+  unpacking: { type: 'object', description: 'Open Up, all six: q1 {answer, sources: []} what to create; q2 [{feeling, origin}] feelings '
+    + 'wanted; q3 {answer, sources: []} what is true now; q4 [{feeling, origin}] feelings now; q5 [{feeling, logic, simulated}] '
     + 'one per feeling in q2 and q4; q6 {answer, simulated} reservations. origin is rolled or reported. An agent sets simulated: true. '
     + 'next_move answers an `example`.' },
-  rolls: { type: 'array', description: 'Open Up, only when not using `roll`: exactly two, [desired, present], each {die, faceId, dieSha, method, result: {grammar: [three words]}}.' },
+  rolls: { type: 'array', description: 'Open Up without `roll`: two, [desired, present], each {die, faceId, dieSha, method, result: {grammar: [three words]}}.' },
 }
 
 /** Length limits and closed-object marks are the server's to check; a chat reading the list does not act on them. */
