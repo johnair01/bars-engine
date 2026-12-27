@@ -157,3 +157,30 @@ export function inheritedQualification(task, lane, receipt, nowMs) {
     operations:[...task.operations],capabilities:[...task.capabilities],
     expiresAtMs:receipt.expiresAtMs};
 }
+
+// Diagnose into a reviewable option without turning a model's proposed fix into authority.
+// The native move result and ticket contract are trusted readbacks supplied by the caller.
+export function proposeRepairOption(candidate, ticket, moveState, admission) {
+  const refuse = reason => ({status:'refused',reason});
+  if (!candidate || !ticket || !moveState || !validId(ticket.id) ||
+      candidate.ticketId !== ticket.id || candidate.frame !== moveState.frame ||
+      candidate.move !== moveState.next || !['cleanUp','growUp'].includes(candidate.move))
+    return refuse('wrong-ticket-or-move');
+  if (!ids(candidate.sources) || !candidate.sources.length ||
+      !Array.isArray(candidate.files) || !candidate.files.length ||
+      !candidate.files.every(x => typeof x === 'string' && x.length > 0 && !x.startsWith('/') && !x.split('/').includes('..')) ||
+      !Array.isArray(ticket.files) ||
+      !candidate.files.every(file => ticket.files.some(allowed =>
+        file === allowed || (allowed.endsWith('/') && file.startsWith(allowed)))))
+    return refuse('missing-evidence-or-outside-file-scope');
+  if (!validId(candidate.operation) || !ids(candidate.acceptance) || !candidate.acceptance.length ||
+      !ids(candidate.alternatives) || !candidate.alternatives.length)
+    return refuse('incomplete-option');
+  if (admission?.claimVerified !== true || admission?.operationAuthorized !== true)
+    return {status:'offered',ticketId:ticket.id,frame:candidate.frame,move:candidate.move,
+      sources:[...candidate.sources],alternatives:[...candidate.alternatives],
+      pending:['native-claim','scoped-operation-authorization']};
+  return {status:'admissible-option',ticketId:ticket.id,frame:candidate.frame,move:candidate.move,
+    operation:candidate.operation,files:[...candidate.files],acceptance:[...candidate.acceptance],
+    authority:'none'};
+}
