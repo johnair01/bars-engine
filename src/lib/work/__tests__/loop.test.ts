@@ -20,8 +20,7 @@ function fakeLoopDb(tickets: Row[], lanes: Row[] = []) {
         : v
   const pick = (row: Row, where: Row) => Object.entries(where).every(([k, v]) => row[k] === v)
   const conditions = (row: Row, where: Row) => Object.entries(where).every(([k, v]) => {
-    if (k === 'sessionId' && v && typeof v === 'object' && Array.isArray(v.in)) return v.in.includes(row.sessionId)
-    if (k === 'state' && v && typeof v === 'object' && Array.isArray(v.in)) return v.in.includes(row.state)
+    if (v && typeof v === 'object' && Array.isArray(v.in)) return v.in.includes(row[k])
     if (v && typeof v === 'object' && !Array.isArray(v) && !(v instanceof Date)) {
       if ('gt' in v) return row[k] instanceof Date && row[k] > v.gt
       if ('gte' in v) return row[k] instanceof Date && row[k] >= v.gte
@@ -845,6 +844,72 @@ describe.skipIf(!PG_TEST_URL)('work loop expired-claim recovery on real PostgreS
     expect(await db.workLoopClaim.count({ where: { ticketId: 'pg-recovered', status: 'active' } })).toBe(1)
     const renewed = await beginLoopWork(db, { sessionKey: fresh.sessionKey, who: FB_WHO, now: at, env: {} })
     expect(renewed).toMatchObject({ ok: true, claim: { id: fresh.claim.id, fencingToken: 1 } })
+  })
+
+  // Reproduce the attended Surveyor handoff with real queue operations, not a fabricated claim row.
+  const crossWho: LoopWho = { via: 'oauth', playerId: 'player-1', clientId: 'client-1', scope: 'council' }
+  const crossEnv = { CHATGPT_LANE_PLAYER_ID: 'player-1', CHATGPT_LANE_CLIENT_SHA256: createHash('sha256').update('client-1').digest('hex') }
+  const crossHandoff = async (id: string) => {
+    await seedAt(id, 1)
+    await db.workTicket.update({ where: { id }, data: { lane: 'chatgpt', lanes: ['chatgpt'] } })
+    const old = await beginLoopWork(db, { ticketId: id, who: crossWho, by: 'cross-old', now: T0, env: crossEnv })
+    if (!old.ok) throw new Error(old.error)
+    expect(old.claim.fencingToken).toBe(2)
+    expect(await returnLapsed(db, LATER)).toBe(1)
+    const steerAt = new Date(LATER.getTime() + 60_000)
+    const steered = await steerTicket(db, id, 'freebuff', 'council', steerAt)
+    expect(steered).toMatchObject({ ok: true, ticket: { lane: 'freebuff', state: 'ready', attempts: 2 } })
+    expect(await db.workLoopClaim.findUnique({ where: { id: old.claim.id } })).toMatchObject({ status: 'active', fencingToken: 2 })
+    return { old, steerAt, at: new Date(steerAt.getTime() + 60_000) }
+  }
+
+  it('reconciles an authorized expired ChatGPT-to-Freebuff transfer once under a concurrent named pull', async () => {
+    const id = 'pg-cross-named'
+    const { old, steerAt, at } = await crossHandoff(id)
+    const [a, b] = await Promise.all([
+      beginLoopWork(db, { ticketId: id, who: FB_WHO, by: 'cross-a', now: at, env: {} }),
+      beginLoopWork(db2, { ticketId: id, who: FB_WHO, by: 'cross-b', now: at, env: {} }),
+    ])
+    const winners = [a, b].filter(r => r.ok)
+    expect(winners).toHaveLength(1)
+    const fresh = winners[0]
+    if (!fresh?.ok) throw new Error('no destination claim')
+    expect(fresh.claim.fencingToken).toBe(3)
+    expect(fresh.session.lane).toBe('freebuff')
+    expect(await db.workLoopClaim.findUnique({ where: { id: old.claim.id } })).toMatchObject({ status: 'expired', fencingToken: 2 })
+    expect(await db.workLoopSession.findUnique({ where: { id: old.sessionKey.split('.')[0] } })).toMatchObject({ endReason: 'lease-expired', leaseUntil: null })
+    expect(await db.workLoopMove.findFirst({ where: { claimId: old.claim.id } })).toMatchObject({ status: 'expired' })
+    expect(await db.workLoopReceipt.findUnique({ where: { id: old.receipt.id } })).toMatchObject({ kind: 'begin', claimId: old.claim.id })
+    const receipts = await db.workLoopReceipt.findMany({ where: { ticketId: id, kind: 'reconcile' } })
+    expect(receipts).toHaveLength(1)
+    expect(receipts[0].evidence).toMatchObject({ expiredFencingToken: 2, ticketAttempts: 2, authorizedSteer: { from: 'chatgpt', to: 'freebuff', fromState: 'ready', at: steerAt.toISOString(), by: 'council' } })
+    expect(await db.workTicket.findUnique({ where: { id } })).toMatchObject({ state: 'claimed', lane: 'freebuff', attempts: 3 })
+    expect(await db.workLoopClaim.count({ where: { ticketId: id, status: 'active' } })).toBe(1)
+    expect(await advanceLoopWork(db, { sessionKey: old.sessionKey, claimId: old.claim.id, fencingToken: 2, summary: 'stale', who: crossWho, now: at, env: crossEnv })).toMatchObject({ ok: false, status: 409 })
+    expect(await releaseLoopWork(db, { sessionKey: old.sessionKey, claimId: old.claim.id, fencingToken: 2, who: crossWho, now: at, env: crossEnv })).toMatchObject({ ok: false, status: 409 })
+  })
+
+  it('reconciles transferred work when the destination pulls its oldest ticket without an id', async () => {
+    const id = 'pg-cross-auto'
+    const { old, at } = await crossHandoff(id)
+    const fresh = await beginLoopWork(db, { lane: 'freebuff', who: FB_WHO, by: 'cross-auto', now: at, env: {} })
+    expect(fresh).toMatchObject({ ok: true, claim: { ticketId: id, fencingToken: 3 } })
+    expect(await db.workLoopClaim.findUnique({ where: { id: old.claim.id } })).toMatchObject({ status: 'expired' })
+    expect(await db.workLoopReceipt.count({ where: { ticketId: id, kind: 'reconcile' } })).toBe(1)
+  })
+
+  it('refuses a ready cross-lane record without authorized transfer or with live source session', async () => {
+    const id = 'pg-cross-denied'
+    const { old, at } = await crossHandoff(id)
+    const ticketRow = await db.workTicket.findUniqueOrThrow({ where: { id } })
+    await db.workTicket.update({ where: { id }, data: { basis: fullContract as never } })
+    expect(await beginLoopWork(db, { ticketId: id, who: FB_WHO, now: at, env: {} })).toMatchObject({ ok: false, code: 'claim-lost' })
+    await db.workTicket.update({ where: { id }, data: { basis: ticketRow.basis as never } })
+    await db.workLoopSession.update({ where: { id: old.sessionKey.split('.')[0] }, data: { leaseUntil: new Date(at.getTime() + 60_000) } })
+    expect(await beginLoopWork(db, { ticketId: id, who: FB_WHO, now: at, env: {} })).toMatchObject({ ok: false, code: 'already-claimed' })
+    expect(await db.workLoopClaim.findUnique({ where: { id: old.claim.id } })).toMatchObject({ status: 'active' })
+    expect(await db.workTicket.findUnique({ where: { id } })).toMatchObject({ state: 'ready', attempts: 2 })
+    expect(await db.workLoopReceipt.count({ where: { ticketId: id, kind: 'reconcile' } })).toBe(0)
   })
 
   it('reconciles after a reviewed retry reset, keeping the failure on record', async () => {

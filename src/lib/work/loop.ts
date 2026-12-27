@@ -332,6 +332,19 @@ export function authorizedResetAfter(basis: unknown, claim: { claimedAt: Date; f
   }) ?? null
 }
 
+/** A cross-lane handoff is admissible only with a recorded steer of this already-lapsed claim. */
+export function authorizedSteerAfter(basis: unknown, claim: { lane: string; claimedAt: Date; leaseUntil: Date }, to: string, now: Date) {
+  const raw = (basis && typeof basis === 'object' ? basis : {}) as Record<string, unknown>
+  const s = raw.steered
+  if (!s || typeof s !== 'object' || Array.isArray(s)) return null
+  const e = s as Record<string, unknown>
+  if (e.from !== claim.lane || e.to !== to || e.fromState !== 'ready' ||
+      typeof e.by !== 'string' || !e.by.trim() || typeof e.at !== 'string') return null
+  const at = Date.parse(e.at)
+  if (!Number.isFinite(at) || at <= claim.claimedAt.getTime() || at < claim.leaseUntil.getTime() || at > now.getTime()) return null
+  return { from: claim.lane, to, at: e.at, by: e.by, fromState: 'ready' }
+}
+
 /**
  * Reconcile one lapsed active loop claim before a fresh claim on its ready ticket. This never touches a live claim, a
  * completed or held ticket, or a session whose lease is still live: the claim, its session and its open move are
@@ -344,11 +357,10 @@ async function reconcileExpiredClaim(db: Db, ticketId: string, lane: string, now
   const active = await db.workLoopClaim.findMany({ where: { ticketId, status: 'active' }, orderBy: { claimedAt: 'asc' } }) as ClaimRow[]
   const claim = active[0]
   if (!claim) return { ok: true, reconciled: false }
-  if (claim.lane !== lane) return fail(409, 'already-claimed', `the active claim on ${ticketId} is in the ${claim.lane} lane, not ${lane}`)
   if (claim.leaseUntil.getTime() > now.getTime())
     return fail(409, 'already-claimed', 'another chat holds a live claim on this ticket; wait for it to close, release or lapse')
   const session = await db.workLoopSession.findUnique({ where: { id: claim.sessionId } }) as SessionRow | null
-  if (!session || session.claimId !== claim.id || session.ticketId !== claim.ticketId)
+  if (!session || session.claimId !== claim.id || session.ticketId !== claim.ticketId || session.lane !== claim.lane)
     return fail(409, 'claim-lost', 'the expired claim does not match its chat session; refusing to reconcile it')
   const sessionLapsed = session.endedAt !== null || !session.leaseUntil || session.leaseUntil.getTime() <= now.getTime()
   if (!sessionLapsed)
@@ -358,8 +370,11 @@ async function reconcileExpiredClaim(db: Db, ticketId: string, lane: string, now
   if (!ticket) return fail(404, 'no-ticket', `No ticket ${ticketId}`)
   if (ticket.state !== 'ready' || ticket.claimedBy !== null || ticket.leaseUntil !== null)
     return fail(409, 'claim-lost', `the ticket is ${ticket.state}; only a ready, unowned ticket is reconciled`)
-  if (ticket.lane !== claim.lane)
-    return fail(409, 'claim-lost', 'the ticket fence moved; the active claim is stale for this ticket and was not reconciled')
+  if (ticket.lane !== lane)
+    return fail(409, 'claim-lost', 'the ticket moved again; refusing to reconcile from a different destination lane')
+  const handoff = claim.lane === lane ? null : authorizedSteerAfter(ticket.basis, claim, lane, now)
+  if (claim.lane !== lane && !handoff)
+    return fail(409, 'claim-lost', 'the lapsed claim belongs to a different lane and has no matching authorized steer')
   // An authorized recovery resets attempts, which is also the fence: accept that gap only when the reset is on record.
   const reset = ticket.attempts === claim.fencingToken ? null : authorizedResetAfter(ticket.basis, claim, now)
   if (ticket.attempts !== claim.fencingToken && !reset)
@@ -391,6 +406,7 @@ async function reconcileExpiredClaim(db: Db, ticketId: string, lane: string, now
         expiredClaimId: claim.id, expiredFencingToken: claim.fencingToken, expiredLeaseUntil: claim.leaseUntil.toISOString(),
         ticketAttempts: ticket.attempts, ticketState: ticket.state, priorSessionEndedAt: session.endedAt ? session.endedAt.toISOString() : null,
         ...(reset ? { authorizedReset: reset } : {}),
+        ...(handoff ? { authorizedSteer: handoff } : {}),
       }), createdAt: now,
     },
   })
@@ -538,12 +554,14 @@ export async function beginLoopWork(db: Db, input: BeginInput, deps: LoopDeps = 
         const rec = await reconcileExpiredClaim(tx, ticketId, lane, now)
         if (!rec.ok) throw new Rollback(rec)
       } else {
+        // Find lapsed claims for ready tickets in this destination, including authorized transfers from other lanes.
+        const readyTickets = await tx.workTicket.findMany({ where: { lane, state: 'ready' }, select: { id: true } })
         const expired = await tx.workLoopClaim.findMany({
-          where: { lane, status: 'active', leaseUntil: { lte: now } }, select: { ticketId: true },
+          where: { ticketId: { in: readyTickets.map(t => t.id) }, status: 'active', leaseUntil: { lte: now } }, select: { ticketId: true },
         }) as { ticketId: string }[]
         for (const row of expired) {
-          const ready = await tx.workTicket.findUnique({ where: { id: row.ticketId }, select: { state: true } }) as { state: string } | null
-          if (!ready || ready.state !== 'ready') continue
+          const ready = await tx.workTicket.findUnique({ where: { id: row.ticketId }, select: { state: true, lane: true } }) as { state: string; lane: string } | null
+          if (!ready || ready.state !== 'ready' || ready.lane !== lane) continue
           const rec = await reconcileExpiredClaim(tx, row.ticketId, lane, now)
           if (!rec.ok) throw new Rollback(rec)
         }
