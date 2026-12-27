@@ -55,20 +55,22 @@ export default async function SurveyorPage({ searchParams }: { searchParams: Pro
       {map.plots.filter(p => p.lane === l).map(p => {
         const crop = p.replay?.ending ?? 'unknown'
         const hot = p.state === 'held' || p.blockers.some(b => b.open === true)
+        const soil = crop === 'never planted' ? (p.gaps.length ? 'untilled' : 'tilling unverified') : crop
         return <details key={p.id} className="ub-panel" style={{ overflowWrap: 'anywhere' }}>
           <summary className="cursor-pointer">
-            <span aria-hidden="true">{p.replay ? marks[p.replay.ending] : '?'}</span>{' '}
+            <span aria-hidden="true">{hot ? '◆' : p.replay ? marks[p.replay.ending] : '?'}</span>{' '}
             <strong>{p.title}</strong>
-            <div className="ub-quiet">{crop} · {p.state}{hot ? ' · hotspot' : ''}
+            <div className="ub-quiet">{soil} · {p.state}{hot ? ' · blocked / held hotspot' : ''}
               {p.claim ? ` · ${p.claim.worker?.name ?? 'unnamed worker'}${p.claim.live ? '' : ' (lease expired)'}` : ''}</div>
             <div>{p.frames.find(f => f.frame === 'root') ? `Root: ${moveName(p.frames.find(f => f.frame === 'root')!.next)}` : 'Next move unknown'}</div>
           </summary>
           <div className="mt-3 flex flex-col gap-3">
             <p className="ub-quiet">{p.id}</p>
+            <p>Last move: {p.lastMove ? moveName(p.lastMove) : p.replay ? 'none' : 'unknown'} · Holder: {p.claim?.holder ?? p.claimedBy ?? 'none recorded'}</p>
             {p.incomplete.map(s => <p key={s}>{s}</p>)}
             {p.replay?.broke.map(s => <p key={s}>{s}</p>)}
             {p.replay && <p>{p.replay.moves} current moves · {p.replay.oldMoves} composted · {p.replay.refused.length} refused farm acts</p>}
-            <p>{p.laneEligible ? 'Lane contract permits entry' : 'Lane contract blocks entry'}{p.gaps.length ? ` · missing: ${p.gaps.join(', ')}` : ''}. Not a till receipt.</p>
+            <p>{p.laneEligible ? 'Lane contract permits entry' : 'Lane contract blocks entry'}{p.gaps.length ? ` · missing: ${p.gaps.join(', ')}` : ''}. Not a till receipt; the canonical till rule is still unshipped.</p>
             {p.claim && <p>Work loop: {p.claim.stage ? moveName(p.claim.stage) : 'no open stage'} · {p.claim.lane}
               {p.claim.worker && <> · <Link href={workerHref(p.claim.worker.name)}>{p.claim.worker.name}</Link></>}</p>}
             <div><h3 className="ub-title">Strategy · canonical next moves</h3>
@@ -76,7 +78,7 @@ export default async function SurveyorPage({ searchParams }: { searchParams: Pro
                 <ul className="list-disc pl-5">{f.needs.map(n => <li key={n}>{n}</li>)}</ul></div>)}
             </div>
             <div><h3 className="ub-title">Blockers & opportunities</h3>
-              {p.holdReason && <p>Hold: {p.holdReason}</p>}
+              {p.holdReason && <p>Hold: {p.holdReason}{p.holdReason === 'owner-choice' ? ' · Council owner decision' : ''}</p>}
               {p.state === 'held' && !p.holdReason && <p>Held; reason not established by this read.</p>}
               {p.graphIncomplete.map(s => <p key={s}>Incomplete: {s}</p>)}
               {p.blockers.length === 0 && <p>No incoming dependency in this read.</p>}
