@@ -1,9 +1,0 @@
-# Lets the live board (bars-engine on Vercel, production only) trade its own Vercel sign-in for a one-hour GitHub
-# token from Octo STS, so no token is copied by hand. Does nothing until the Octo STS app is installed on this repo.
-# Ticket cmy4vt7p20vhh9o996jkw1xs8. https://github.com/octo-sts/app
-issuer_pattern: https://oidc\.vercel\.com(/wendells-projects-9c1b16dc)?
-subject: owner:wendells-projects-9c1b16dc:project:bars-engine:environment:production
-audience: https://vercel.com/wendells-projects-9c1b16dc
-
-permissions:
-  pull_requests: read
