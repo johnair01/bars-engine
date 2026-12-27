@@ -179,7 +179,8 @@ export function proposeRepairOption(candidate, ticket, moveState, admission) {
   if (admission?.claimVerified !== true || admission?.operationAuthorized !== true)
     return {status:'offered',ticketId:ticket.id,frame:candidate.frame,move:candidate.move,
       sources:[...candidate.sources],alternatives:[...candidate.alternatives],
-      pending:['native-claim','scoped-operation-authorization']};
+      pending:[...(admission?.claimVerified === true ? [] : ['native-claim']),
+        ...(admission?.operationAuthorized === true ? [] : ['scoped-operation-authorization'])]};
   return {status:'admissible-option',ticketId:ticket.id,frame:candidate.frame,move:candidate.move,
     operation:candidate.operation,files:[...candidate.files],acceptance:[...candidate.acceptance],
     authority:'none'};
