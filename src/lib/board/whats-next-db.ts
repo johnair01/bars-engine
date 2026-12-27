@@ -26,21 +26,19 @@ async function readRates(db: PrismaClient, now = new Date()): Promise<DayRate[]>
   return days.map(day => dayRate(day, moves.map(m => m.docId), rows))
 }
 
-/** His steps that are not done, retired or settled by a `resolved` record. */
+/** His steps that are not done and not settled by a `resolved` record. */
 export async function readSteps(db: PrismaClient) {
-  // Two reads: in one capped read, the thousands of settled questions fill the cap and no step is ever seen.
-  const [heads, done] = await Promise.all([
-    db.boardDocHead.findMany({ where: { board: BOARD, collection: 'steps' }, select: { docId: true, saveId: true }, orderBy: { receivedAt: 'desc' }, take: MAX_READ }),
-    db.boardDocHead.findMany({ where: { board: BOARD, collection: 'resolved', docId: { startsWith: 'steps--' } }, select: { docId: true }, orderBy: { receivedAt: 'desc' }, take: MAX_READ }),
-  ])
-  const settled = new Set(done.map(h => h.docId.slice(7)))
-  const steps = heads.filter(h => !settled.has(h.docId))
+  const heads = await db.boardDocHead.findMany({ where: { board: BOARD, collection: { in: ['steps', 'resolved'] } },
+    select: { collection: true, docId: true, saveId: true }, take: MAX_READ })
+  const settled = new Set(heads.filter(h => h.collection === 'resolved' && h.docId.startsWith('steps--')).map(h => h.docId.slice(7)))
+  const steps = heads.filter(h => h.collection === 'steps' && !settled.has(h.docId))
   const saves = await db.boardSave.findMany({ where: { id: { in: steps.map(h => h.saveId) } }, select: { docId: true, data: true } })
   return saves.flatMap(s => {
     const d = (s.data ?? {}) as { do?: unknown; due?: unknown; done?: unknown; optional?: unknown; retired?: unknown; deprecated?: unknown }
-    // An optional step never crowds out his real ones.
     // A retired or deprecated step is composted, though nothing marks it done.
-    return d.done === true || d.optional === true || d.retired || d.deprecated || typeof d.do !== 'string' ? [] : [{ id: s.docId, do: d.do, due: typeof d.due === 'string' ? d.due : '' }]
+    if (d.retired || d.deprecated) return []
+    // An optional step never crowds out his real ones.
+    return d.done === true || d.optional === true || typeof d.do !== 'string' ? [] : [{ id: s.docId, do: d.do, due: typeof d.due === 'string' ? d.due : '' }]
   })
 }
 
