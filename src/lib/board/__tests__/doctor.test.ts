@@ -46,6 +46,15 @@ describe('graph_doctor', () => {
     expect(r.repaired).toBe(3)
   })
 
+  it('with fix, restores the link a hold names in waits.on and lost', async () => {
+    const lost = { boardEdge: { findMany: async () => [{ fromNode: 'row:old-look', toNode: 'ticket:h3' }] }, workTicket: { findMany: async ({ where }: { where: { state?: unknown; id?: unknown } }) =>
+      where.id || where.state === 'done' ? [] : [t('h3', 'held', { ...goal, waits: { on: ['row:go-ground-look-3'] } })] } } as never
+    links.length = 0
+    const r = await diagnose(lost, { fix: true })
+    expect(links).toEqual([['h3', 'row:go-ground-look-3']])
+    expect(r.faults.find(f => f.kind === 'hold-link-missing')?.detail).toBe('waits on row:go-ground-look-3 with no blocks link')
+  })
+
   it('gives every fault one steward, and every face something to keep', async () => {
     expect(new Set(Object.values(STEWARD))).toEqual(new Set(Object.keys(DOMAINS)))
     const r = await diagnose(db, { fix: true })

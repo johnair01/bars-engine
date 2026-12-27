@@ -2,12 +2,10 @@
  * round the Hearth (shaman-loop-r1/design.md, with his steers of 2026-10-26: eight unlocked rooms, the room where board
  * work waits is the most charged thing in the scene, a blocked spoke until a room's work lands, every ember opens a
  * card). For each stage the world says whether its work landed this run and which rows wait on it, each row in the
- * board's own words so the card can show it. Read from six-faces-council main like the fleet; pure apart from
+ * board's own words so the card can show it. Read from the board store like the fleet; pure apart from
  * `loadShaman`. */
-import { listNames, readText } from '@/lib/board/content-store'
-import { RUN_MS, pullTime, seedsOf, type Pull, type Stage } from './fleet'
-
-const PULL_RUNS_API = 'https://api.github.com/repos/wendell-britt/Six-faces-council/actions/workflows/board-pull.yml/runs?branch=main&status=completed&per_page=1'
+import { RUN_MS, seedsOf, type Pull, type Stage } from './fleet'
+import { readLive, runOf, stepsOf } from './live'
 
 export const STAGES8: Stage[] = ['intake', 'spec', 'falsify', 'plan', 'build', 'verify', 'ship', 'close']
 export const MACHINE8: Record<Stage, string> = {
@@ -30,12 +28,11 @@ export type Row = {
   at?: string
 }
 export type ShamanRoom = { stage: Stage; machine: string; landed: boolean; waiting: Row[]; total: number }
-/** Where a root blocker comes from, in the order the Hearth takes them: the board store cold, the board pull cold,
+/** Where a root blocker comes from, in the order the Hearth takes them: the board store cold,
  * a blocking step of his, a step that holds two or more open rows (fan-in). */
-export type RootSource = 'store' | 'pull' | 'blocking' | 'fan-in'
-export const ROOT_ORDER: RootSource[] = ['store', 'pull', 'blocking', 'fan-in']
-/** A root blocker: a row of its own, with where it came from and the rooms it holds. A pull root's rooms are the ones
- * holding an ember, which only the page knows, so it is sent with none. `kindled`: he has already said go ahead (or the
+export type RootSource = 'store' | 'blocking' | 'fan-in'
+export const ROOT_ORDER: RootSource[] = ['store', 'blocking', 'fan-in']
+/** A root blocker: a row of its own, with where it came from and the rooms it holds. `kindled`: he has already said go ahead (or the
  * step carries aiBack), so the crew is relighting it. */
 export type Root = Row & { source: RootSource; holds: Stage[]; kindled?: boolean }
 /** The Hearth: lit when no root is open, cold while one is, kindling once he has said go ahead on the root. */
@@ -45,18 +42,18 @@ export type ShamanWorld = {
   hearth: ShamanHearth
   /** The room whose waiting work is oldest, board work before crew work: the one the hand points at. */
   focus: Stage | null
-  /** Ids answered in the fetched board pulls, with the save time main records, so an ember can brighten. */
+  /** Ids he saved something on in this run, with the save time the store holds, so an ember can brighten. */
   answered: Record<string, string>
   run: Stage[]; runEnds: string; at: string; demo: boolean
 }
 
-/** The slice of board/board_data.json the loop reads. */
+/** The slice of the board's cards (src/lib/board/data.ts) the loop reads. */
 export type BoardData = {
   questions?: { id: string; q?: string; why_you?: string; not_before?: string; options?: { v: string; label?: string }[] }[]
   positions?: { id: string; pos?: string; why?: string; deferred?: boolean }[]
   resolved?: { questions?: Record<string, unknown>; positions?: Record<string, unknown> }
 }
-/** A ledger pull as the loop reads it: the fleet's Pull, plus its file stem and its needs-work lines. */
+/** A run's record as the loop reads it: the fleet's Pull, plus the stem its thing ids take and its needs-work lines. */
 export type ShamanPull = Pull & { stem: string; needs_work?: string[] }
 /** A step document from the board store (Postgres), by id. */
 export type StepDoc = {
@@ -70,8 +67,6 @@ export type StepDoc = {
 }
 /** The board store could not be read (only where a store is configured). */
 export type StoreCold = { at: string; why: string }
-/** The newest completed board-pull run on main failed. */
-export type PullCold = { at: string; url?: string }
 
 /** Which room a needs-work line is the crew's work for: an overrule still being made good is a falsify; a "yes" on a
  * step is a ship; a step laid down for compost, or anything the Stores' move left, is a close; everything else is a build. */
@@ -95,7 +90,7 @@ const byAt = (a: Row, b: Row) => (a.at ?? '').localeCompare(b.at ?? '')
 
 export function shamanWorldOf(input: {
   board: BoardData | null; pulls: ShamanPull[]; doneKeys: string[]; builds: string[]
-  steps?: Record<string, StepDoc> | null; now?: Date; storeCold?: StoreCold | null; pullCold?: PullCold | null
+  steps?: Record<string, StepDoc> | null; now?: Date; storeCold?: StoreCold | null
 }): ShamanWorld {
   const now = input.now ?? new Date()
   const answered: Record<string, string> = {}
@@ -137,27 +132,24 @@ export function shamanWorldOf(input: {
     const all = wait[stage].sort(byAt)
     return { stage, machine: MACHINE8[stage], landed: seeds.run.includes(stage), waiting: all.slice(0, WAIT_CAP), total: all.length }
   })
-  const roots = rootsOf({ storeCold: input.storeCold, pullCold: input.pullCold, steps: input.steps, waiting: wait })
+  const roots = rootsOf({ storeCold: input.storeCold, steps: input.steps, waiting: wait })
   return { rooms, hearth: hearthOf(roots), focus: focusOf(rooms), answered, run: seeds.run, runEnds: seeds.runEnds, at: now.toISOString(), demo: false }
 }
 
 const closed = (s: StepDoc) => s.done === true || s.retired === true || s.deprecated === true || s.what === 'deprecated'
 const goneAhead = (s: StepDoc) => !!s.aiBack || /^\s*go ahead\b/i.test(s.note ?? '')
 
-/** The root blockers, in the Hearth's order (store, pull, blocking, fan-in; then oldest). `waiting` is every open row
+/** The root blockers, in the Hearth's order (store, blocking, fan-in; then oldest). `waiting` is every open row
  * by room, before the cap. A blocking step holds the rooms its `holds` names (row ids, looked up to their room, or
  * stage names), or with no `holds` every room with waiting work; a fan-in is an open step whose `holds` names two or
  * more open rows. */
 export function rootsOf(input: {
-  storeCold?: StoreCold | null; pullCold?: PullCold | null; steps?: Record<string, StepDoc> | null
+  storeCold?: StoreCold | null; steps?: Record<string, StepDoc> | null
   waiting: Record<Stage, Row[]>
 }): Root[] {
   const out: Root[] = []
   if (input.storeCold) out.push({ id: 'store-cold', kind: 'needs-work', source: 'store', writable: false, at: input.storeCold.at,
     title: 'The board store could not be read, so no card can save.', why: input.storeCold.why, holds: [...STAGES8] })
-  if (input.pullCold) out.push({ id: 'pull-cold', kind: 'needs-work', source: 'pull', writable: false, at: input.pullCold.at,
-    title: 'The board pull on main failed its last run, so the moves given here are not reaching main.',
-    why: 'board-pull.yml' + (input.pullCold.url ? ', ' + input.pullCold.url : ''), holds: [] })
   const roomOf: Record<string, Stage> = {}
   for (const st of STAGES8) for (const r of input.waiting[st]) roomOf[r.id] = st
   const isStage = (x: string): x is Stage => (STAGES8 as string[]).includes(x)
@@ -234,39 +226,25 @@ export function demoShaman(now = new Date(), o: { hearth?: 'cold' } = {}): Shama
   return { rooms, hearth, focus: focusOf(rooms), answered: {}, run: landed, runEnds: '', at: now.toISOString(), demo: true }
 }
 
-async function text(url: string): Promise<string | null> {
-  try { const r = await fetch(url, { cache: 'no-store' }); return r.ok ? await r.text() : null } catch { return null }
-}
-function json<T>(s: string | null): T | null { try { return s ? JSON.parse(s) as T : null } catch { return null } }
-
-let cache: { base: Omit<Parameters<typeof shamanWorldOf>[0], 'steps' | 'now' | 'storeCold'>; at: number } | null = null
-
-/** Whether the newest completed board-pull run on main failed; a failure to fetch means no root. */
-export function pullColdOf(j: { workflow_runs?: { conclusion?: string | null; updated_at?: string; html_url?: string }[] } | null): PullCold | null {
-  const run = j?.workflow_runs?.[0]
-  return run && run.conclusion === 'failure' ? { at: run.updated_at ?? '', ...(run.html_url ? { url: run.html_url } : {}) } : null
+/** A card carrying his answer (the store lays it over the row) is no longer waiting on him. */
+const unanswered = (c: object) => {
+  const a = c as { savedAt?: string; choice?: string; choices?: string[]; status?: string; steer?: string; deferred?: boolean }
+  return !(a.savedAt && (a.choice || a.choices?.length || a.status || a.steer || a.deferred))
 }
 
-/** The Shaman's world as main has it now (five-minute cache, like the fleet), with the steps the board store holds.
- * Null when the ledger can't be read; a missing board file or store only leaves those rooms without rows. `storeCold`
- * is set by the route when a configured store fails, and holds the Hearth. */
-export async function loadShaman(steps: Record<string, StepDoc> | null, now = new Date(), storeCold: StoreCold | null = null): Promise<ShamanWorld | null> {
-  if (!cache || now.getTime() - cache.at >= 5 * 60_000) {
-    const names = await listNames('council/ledger/')
-    if (!names.length) return cache ? shamanWorldOf({ ...cache.base, steps, now, storeCold }) : null
-    const timed = names.map(n => ({ n, t: pullTime(n) })).filter((x): x is { n: string; t: string } => !!x.t)
-    const newest = Math.max(0, ...timed.map(x => Date.parse(x.t)))
-    const recent = timed.filter(x => newest - Date.parse(x.t) < 7 * RUN_MS)
-    const pulls = (await Promise.all(recent.map(async (x): Promise<ShamanPull | null> => {
-      const j = json<{ answers?: Pull['answers']; steps?: Pull['steps']; needs_work?: string[] }>(await readText('council/ledger/' + x.n))
-      return j ? { at: x.t, stem: x.n.replace(/\.json$/, ''), answers: j.answers ?? {}, steps: j.steps ?? [], needs_work: j.needs_work ?? [] } : null
-    }))).filter((p): p is ShamanPull => !!p)
-    const doneFile = json<{ done?: Record<string, { at?: string }> }>(await readText('council/needs-work-done.json'))
-    const board = json<BoardData>(await readText('board/board_data.json'))
-    const pullCold = pullColdOf(json(await text(PULL_RUNS_API)))
-    const doneKeys = Object.keys(doneFile?.done ?? {})
-    const builds = Object.values(doneFile?.done ?? {}).map(d => d?.at ?? '').filter(Boolean)
-    cache = { base: { board, pulls, doneKeys, builds, pullCold }, at: now.getTime() }
-  }
-  return shamanWorldOf({ ...cache!.base, steps, now, storeCold })
+/** The Shaman's world as the board store has it now: the open cards, the steps, and the run's records. Throws when the
+ * store cannot be read; the route then holds the Hearth cold. */
+export async function loadShaman(now = new Date()): Promise<ShamanWorld> {
+  const since = new Date(now.getTime() - 7 * RUN_MS)
+  const { boardData } = await import('@/lib/board/data')
+  const [{ saves, tickets }, data] = await Promise.all([readLive(since), boardData('council')])
+  const b = data as BoardData | null
+  const board = b && { ...b, questions: b.questions?.filter(unanswered), positions: b.positions?.filter(unanswered) }
+  const { pulls, builds } = runOf(saves, tickets, since)
+  return shamanWorldOf({ board, pulls, doneKeys: [], builds, steps: stepsOf(saves), now })
+}
+
+/** The world when the store is down: no room has a row, and the Hearth is cold with what failed and when. */
+export function coldShaman(storeCold: StoreCold | null, now = new Date()): ShamanWorld {
+  return shamanWorldOf({ board: null, pulls: [], doneKeys: [], builds: [], now, storeCold })
 }

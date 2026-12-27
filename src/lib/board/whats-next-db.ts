@@ -7,7 +7,7 @@ import { diagnose, MAX_READ } from './doctor'
 import { decisionQueue } from './look-app/look'
 import { MAX_PULLS, readPulls, type ReadPulls } from './pr-state'
 import { awardRow, dayRate, type DayRate } from './vibeulon-rate'
-import { waitedPulls, whatsNext, type NextAnswer } from './whats-next'
+import { namedPulls, ownPulls, waitedPulls, whatsNext, type NextAnswer } from './whats-next'
 
 const BOARD = 'council'
 type Basis = { hold?: { reason?: unknown } | null; contract?: unknown }
@@ -43,12 +43,23 @@ export async function readWhatsNext(db: PrismaClient, opts: { by?: string; lane?
 
   const held = rows.filter(t => t.state === 'held').map(t => ({ id: t.id, title: t.title,
     why: [String((t.basis as Basis | null)?.hold?.reason ?? ''), t.result ?? ''].join(' ') }))
-  const pulls = await read([...new Set(held.flatMap(t => waitedPulls(t.why)))].slice(0, MAX_PULLS))
-
   const blocks = edges.map(e => ({ from: e.fromNode, to: e.toNode }))
   const ids = [...new Set(blocks.flatMap(e => [e.from, e.to]).filter(n => n.startsWith('ticket:')).map(n => n.slice(7)))]
   const states = new Map((ids.length ? await db.workTicket.findMany({ where: { id: { in: ids } }, select: { id: true, state: true } }) : [])
     .map(t => [`ticket:${t.id}`, t.state !== 'done']))
+
+  const blockersDone = report.faults.filter(f => f.kind === 'blocker-gone').map(f => f.node.slice(7))
+  const feeding = [...new Set(blocks.filter(e => blockersDone.includes(e.to.slice(7)) && e.from.startsWith('ticket:')).map(e => e.from.slice(7)))]
+  const results = Object.fromEntries((feeding.length
+    ? await db.workTicket.findMany({ where: { id: { in: feeding } }, select: { id: true, result: true } }) : [])
+    .map(t => [`ticket:${t.id}`, t.result ?? '']))
+  const own: Record<string, string[]> = {}
+  for (const e of held.length ? await db.boardEdge.findMany({ where: { board: BOARD, kind: 'built_by', retiredAt: null,
+    fromNode: { in: held.map(t => `ticket:${t.id}`) }, toNode: { startsWith: 'pr:' } }, select: { fromNode: true, toNode: true } }) : [])
+    (own[e.fromNode.slice(7)] ??= []).push(e.toNode)
+  // What would clear a hold is read first, so the cap drops the least telling reads.
+  const wanted = [...new Set([...Object.values(results).flatMap(namedPulls), ...held.flatMap(t => ownPulls(t.why, own[t.id])), ...held.flatMap(t => waitedPulls(t.why))])]
+  const pulls = await read(wanted.slice(0, MAX_PULLS))
 
   const decisions = (queue as { structuredContent?: { decisions?: { id: string; title: string; ask: string }[] } }).structuredContent?.decisions ?? []
   return whatsNext({
@@ -60,7 +71,9 @@ export async function readWhatsNext(db: PrismaClient, opts: { by?: string; lane?
     blocks,
     // A record's state is not read here, so it stays unknown and holds its ticket back.
     open: node => states.get(node) ?? null,
-    blockersDone: report.faults.filter(f => f.kind === 'blocker-gone').map(f => f.node.slice(7)),
+    blockersDone,
+    results,
+    own,
     pulls,
     decision: decisions[0] ?? null,
     rates,

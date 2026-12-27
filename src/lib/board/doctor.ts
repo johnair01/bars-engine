@@ -92,10 +92,13 @@ export async function diagnose(db: PrismaClient, opts: { fix?: boolean; days?: n
       if (!cleanContract((basis as { contract?: unknown }).contract).goal) faults.push({ kind: 'ready-without-goal', node, detail: t.title, repairable: false })
       continue
     }
-    const unlinked = strings(basis.blockedOn).filter(id => tickets.has(id) && !into.includes(`ticket:${id}`))
+    // What the hold says it waits on: ticket ids in blockedOn, whole nodes in waits.on.
+    const named = [...strings(basis.blockedOn).filter(id => tickets.has(id)).map(id => `ticket:${id}`),
+      ...strings((basis.waits as { on?: unknown } | null | undefined)?.on)]
+    const unlinked = [...new Set(named)].filter(n => !into.includes(n))
     if (unlinked.length) {
-      const f: Fault = { kind: 'hold-link-missing', node, detail: `blockedOn ${unlinked.join(', ')} has no blocks link`, repairable: true }
-      if (opts.fix) { await linkBlockers(db, t.id, unlinked.map(id => `ticket:${id}`)); f.repaired = 'linked' }
+      const f: Fault = { kind: 'hold-link-missing', node, detail: `waits on ${unlinked.join(', ')} with no blocks link`, repairable: true }
+      if (opts.fix) { await linkBlockers(db, t.id, unlinked); f.repaired = 'linked' }
       faults.push(f)
     } else if (into.length && into.every(n => open(n) === false)) {
       faults.push({ kind: 'blocker-gone', node, detail: `${into.join(', ')} is finished and the ticket is still held`, repairable: false })

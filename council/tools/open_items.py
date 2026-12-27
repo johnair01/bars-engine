@@ -36,6 +36,7 @@ It is a heuristic. Known misses:
     - an item that names a ticket id the board does not hold: the id's shape is checked, the board is not asked
     - "blocked by <name>" passes without a ticket beside it; log_move will be the stricter check
     - a "done" item is taken at its word when it shows a commit, a test, a picture or a log; nothing opens the evidence
+    - a plain lead-in with a comma, a pronoun or "is"/"was" before its colon reads as a sentence
     - a report split across two messages: only the last message is read
 Any error exits 0 with no output (a hook must never break a turn).
 """
@@ -108,6 +109,10 @@ def _plain(line):
     return re.sub(r"[*_`]+", "", line).strip().strip("\"'\u201c\u201d").strip()
 
 
+# Words that make the text before a colon a sentence, such as "Gaps in the boards are fixed: ...", and not a lead-in.
+_SENTENCE = re.compile(r",|\b(?:i|we|you|he|she|it|they|is|are|was|were|because)\b", re.I)
+
+
 def _heading(raw):
     """(title, inline item) when the line opens a list of undone work, else None."""
     plain = _plain(raw)
@@ -116,10 +121,11 @@ def _heading(raw):
         return None
     rest = plain[found.end():]
     title = plain[:found.end()]
+    dressed = bool(re.match(r"^\s*(?:>\s*)*(?:#{1,6}\s|\*\*|__)", raw))
     if ":" in rest[:60]:
         more, _, inline = rest.partition(":")
-        return (title + more).strip(), inline.strip()
-    dressed = bool(re.match(r"^\s*(?:>\s*)*(?:#{1,6}\s|\*\*|__)", raw))
+        if dressed or not _SENTENCE.search(more):
+            return (title + more).strip(), inline.strip()
     if not rest.strip(" .") or (dressed and len(plain) <= 80):
         return plain.rstrip(" ."), ""
     return None  # a sentence that only starts with the words, such as "Did not see a plain phone load."

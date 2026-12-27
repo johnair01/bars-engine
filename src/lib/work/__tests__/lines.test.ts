@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 vi.mock('@/lib/db', () => ({ db: {} }))
 
-import { allTools, boardTools } from '@/lib/mcp/tool-catalog'
+import { boardTools } from '@/lib/mcp/tool-catalog'
+import { toolCategory } from '@/lib/mcp/work-gate'
 import { grownLines, LINES, PERSONS_OWN, placeOf, readGrownLines, SHED, STARTING_TOOLS } from '../lines'
 
 describe('where each tool sits', () => {
@@ -11,9 +12,8 @@ describe('where each tool sits', () => {
     expect(boardTools().map(t => t.name).filter(n => placeOf(n).at === 'unplaced')).toEqual([])
   })
   it('names only real tools, each in one place', () => {
-    const real = new Set(allTools().map(t => t.name))
     const named = [...Object.values(SHED).flat(), ...STARTING_TOOLS, ...PERSONS_OWN]
-    expect(named.filter(n => !real.has(n))).toEqual([])
+    expect(named.filter(n => !toolCategory(n).known)).toEqual([])
     expect(new Set(named).size).toBe(named.length)
   })
   it('says shed, start, person or unplaced', () => {
