@@ -36,13 +36,14 @@ const YES = 'yes'
 /** The answer that remembers a beat was played, e.g. `tea.cleanUp`. */
 export const beatKey = (scene: string, beat: string) => `${scene}.${beat}`
 
-function nodesOf(s: Scene): Node[] {
+/** `heeds` is true when a line asks which question came first. Kept only then, since every kept answer doubles the ways a story can go. */
+function nodesOf(s: Scene, heeds: boolean): Node[] {
   const k = (b: string) => beatKey(s.id, b), ask = (b: 'openUp' | 'cleanUp' | 'growUp') => ({ id: b, label: s[b].ask, to: k(b), do: s[b].do })
   // Each beat node plays the beat and then offers what is still open. `now` is the beat being played.
   const offers = (now: Beat): Node['choices'] => {
     const known: Vars = { [k(now)]: YES }, has = (b: Beat) => now === b
     const out: NonNullable<Node['choices']> = []
-    for (const b of ['openUp', 'cleanUp'] as const) if (!has(b)) out.push({ ...ask(b), set: now === 'wakeUp' ? { [firstKey(s.id)]: b } : undefined, when: { unless: { [k(b)]: YES } } })
+    for (const b of ['openUp', 'cleanUp'] as const) if (!has(b)) out.push({ ...ask(b), set: heeds && now === 'wakeUp' ? { [firstKey(s.id)]: b } : undefined, when: { unless: { [k(b)]: YES } } })
     if (now !== 'growUp') out.push({ ...ask('growUp'), when: { vars: Object.fromEntries([k('cleanUp'), ...(s.growUp.needs || [])].map(x => [x, YES])), unless: { [k('growUp')]: YES } } })
     for (const o of s.showUp) {
       const vars: Vars = {}
@@ -63,7 +64,8 @@ function nodesOf(s: Scene): Node[] {
 /** The quest with every scene written out as nodes. A quest with no scenes, or one already written out, is returned as it is. */
 export function compile(q: Quest): Quest {
   if (!q.scenes?.length || q.nodes.some(n => n.beat)) return q
-  return { ...q, nodes: [...q.scenes.flatMap(nodesOf), ...q.nodes] }
+  const asked = new Set([...q.scenes.flatMap(s => [s.wakeUp, s.openUp, s.cleanUp, s.growUp]), ...q.nodes].flatMap(x => x.lineIf || []).flatMap(x => Object.keys(x.when)))
+  return { ...q, nodes: [...q.scenes.flatMap(s => nodesOf(s, asked.has(firstKey(s.id)))), ...q.nodes] }
 }
 
 /** The words of the map a beat plays, e.g. "keep.downsides.0" or "purpose". A story with no polarity plays its people instead, e.g. "lamp.wants". */
