@@ -1424,4 +1424,19 @@ export const TOOLS = [
     inputSchema: { type: 'object', properties: { id: { type: 'string', minLength: 1, maxLength: 128 } }, required: ['id'], additionalProperties: false },
     annotations: { readOnlyHint: true },
   },
+  {
+    name: 'create_draft_campaign_admin', title: 'Create native draft Campaign (admin)',
+    description: 'Authenticated game admin only. Create a DRAFT under an existing Instance through the UI stewardship guard. Repeating the same slug, name, parent and Instance returns the existing draft; incompatible reuse fails closed.',
+    inputSchema: {
+      type: 'object', additionalProperties: false, required: ['instanceId', 'name', 'slug'],
+      properties: {
+        instanceId: { type: 'string', minLength: 1, maxLength: 128 },
+        name: { type: 'string', minLength: 1, maxLength: 200 },
+        slug: { type: 'string', pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$', maxLength: 128 },
+        description: { type: 'string', maxLength: 4000 },
+        parentCampaignId: { type: ['string', 'null'], minLength: 1, maxLength: 128 },
+      },
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
 ]

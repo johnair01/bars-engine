@@ -31,3 +31,12 @@ class InstanceIdentityInput(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     domainType: InstanceDomainType
     isEventMode: bool = False
+
+
+class CampaignDraftInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    instanceId: str = Field(min_length=1, max_length=128)
+    name: str = Field(min_length=1, max_length=200)
+    slug: str = Field(pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$", max_length=128)
+    description: str | None = Field(default=None, max_length=4000)
+    parentCampaignId: str | None = Field(default=None, min_length=1, max_length=128)

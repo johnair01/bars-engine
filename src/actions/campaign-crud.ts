@@ -157,6 +157,14 @@ export async function createCampaign(
   const playerId = await getPlayerId()
   if (!playerId) return { error: 'Not authenticated' }
 
+  return createCampaignForActor(input, playerId)
+}
+
+/** Shared steward gate for the UI and authenticated MCP administration. */
+export async function createCampaignForActor(
+  input: CreateCampaignInput, playerId: string,
+): Promise<CreateCampaignResult> {
+
   // --- Steward+ guard on the target instance ---
   const allowed = await isStewardPlusForInstance(playerId, input.instanceId)
   if (!allowed) {

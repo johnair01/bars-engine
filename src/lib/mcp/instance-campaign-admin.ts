@@ -1,10 +1,18 @@
 import { z } from 'zod'
 import { db } from '@/lib/db'
+import { createCampaignForActor } from '@/actions/campaign-crud'
 import type { Principal, ToolResult } from '@/lib/mcp/council-route-core'
 
 const identifier = z.string().trim().min(1).max(128)
 const readInput = z.strictObject({ id: identifier })
 const listInput = z.strictObject({ limit: z.number().int().min(1).max(50).optional() })
+const draftInput = z.strictObject({
+  instanceId: identifier,
+  name: z.string().trim().min(1).max(200),
+  slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(128),
+  description: z.string().max(4000).optional(),
+  parentCampaignId: identifier.nullable().optional(),
+})
 
 const reply = (value: unknown, isError = false): ToolResult => ({
   content: [{ type: 'text', text: JSON.stringify(value) }], isError,
@@ -58,6 +66,26 @@ export async function instanceCampaignAdminRead(
         },
       })
       return campaign ? reply({ campaign }) : reply({ error: 'Campaign not found' }, true)
+    }
+    if (name === 'create_draft_campaign_admin') {
+      const parsed = draftInput.safeParse(args)
+      if (!parsed.success) return reply({ error: 'Invalid draft Campaign input' }, true)
+      const input = parsed.data
+      const existing = await db.campaign.findUnique({
+        where: { slug: input.slug },
+        select: { id: true, instanceId: true, name: true, description: true, parentCampaignId: true, createdById: true, status: true },
+      })
+      if (existing) {
+        if (existing.createdById !== who.playerId || existing.instanceId !== input.instanceId || existing.name !== input.name ||
+            existing.description !== (input.description?.trim() || null) ||
+            existing.parentCampaignId !== (input.parentCampaignId ?? null))
+          return reply({ error: 'Campaign slug already belongs to a different identity' }, true)
+        if (existing.status !== 'DRAFT') return reply({ error: 'Campaign already exists outside DRAFT' }, true)
+        return reply({ campaignId: existing.id, slug: input.slug, replayed: true })
+      }
+      const result = await createCampaignForActor(input, who.playerId)
+      return 'error' in result ? reply({ error: result.error }, true)
+        : reply({ campaignId: result.campaignId, slug: result.slug, replayed: false })
     }
     return reply({ error: 'Unknown administration tool' }, true)
   } catch {
