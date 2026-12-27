@@ -1,0 +1,13 @@
+{
+  "ledger": [
+    {
+      "move": "wakeUp",
+      "frame": "legacy",
+      "legacy": true
+    }
+  ],
+  "frame": "legacy",
+  "expect": {
+    "next": "composted"
+  }
+}

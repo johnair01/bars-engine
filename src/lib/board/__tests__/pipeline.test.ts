@@ -1,10 +1,13 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { setBackend } from '../content-store'
 import { memoryBackend } from './memory-backend'
 import {
   assetBrief, canonBlock, evaluateMechanic, faceLens, LINE_CAP, ontologyProfile, pipelineNext, pipelineStatus, readLoop,
-  statusLines, verifyRound,
+  pipelineOrderLines, statusLines, verifyRound,
 } from '../pipeline'
+import { putContent } from '../put-content'
 
 const LOOP = {
   strand: 'hand-grip',
@@ -114,16 +117,9 @@ faces:
         lesson: One place to look beats separating surfaces.
 `
 
-const ONTOLOGY = `package:
-  id: wendell-design-ontology
-  home: ontology/v0.1
-load_profiles:
-  default:
-    - ontology/v0.1/QUICKSTART.md
-  game_design:
-    - ontology/v0.1/QUICKSTART.md
-    - ontology/v0.1/source/design-ontology-v0.1.yaml
-`
+/** The real manifest (six-faces-council ontology/manifest.yaml at a6efc95), because a hand-made fixture with no
+ * current_sources hid the parser reading every two-space key as a profile (council-knowledge-gateway-001). */
+const ONTOLOGY = readFileSync(join(__dirname, 'fixtures/ontology-manifest.yaml'), 'utf8')
 
 const MECHANIC = `# The seal. Proposed by thread "Envision API-first work as a game" (2026-10-31), from his ask:
 # "We don't want GitHub merges to be the way we find and execute on work."
@@ -254,6 +250,31 @@ describe('the standing', () => {
   })
 })
 
+describe('the order and the strand files', () => {
+  it('answers every stage in order from the store, with its gate and where it goes', async () => {
+    const law = readFileSync(join(process.cwd(), 'council/pipeline.yaml'), 'utf8')
+    setBackend(memoryBackend(seed({ 'council/pipeline.yaml': law })).backend)
+    const out = await pipelineOrderLines()
+    expect(out[0]).toBe('stages (council/pipeline.yaml): intake -> spec -> clarify -> falsify -> plan -> analyze -> build -> verify -> ship -> close')
+    expect(out.length).toBeLessThanOrEqual(LINE_CAP)
+    const intake = out.findIndex((l) => l.startsWith('intake (shaman, diplomat)'))
+    expect(out[intake + 1]).toMatch(/^  produces: spec\.md Purpose/)
+    expect(out[intake + 2]).toMatch(/^  gate: The ask is quoted/)
+    expect(out.some((l) => l.startsWith('close (sage)'))).toBe(true)
+  })
+
+  it('takes a new strand\'s game frame through put_content and names it, without signing a stage for it', async () => {
+    const path = 'council/callsheets/pipeline/cyoa-threshold-quests/game-frame.md'
+    const { results } = await putContent([{ path, text: '# Game frame\n\n## Signed\n\n- intake: shaman, diplomat (2026-12-23)\n' }])
+    expect(results[0]).toMatchObject({ path, status: 'written' })
+    const s = await pipelineStatus('cyoa-threshold-quests')
+    expect(s.artifacts).toEqual([path])
+    expect(s.stage).toBeNull()
+    expect(s.next?.stage).toBe('intake')
+    expect(statusLines(s)).toContain('strand files: game-frame.md (council/callsheets/pipeline/cyoa-threshold-quests/)')
+  })
+})
+
 describe('the brief', () => {
   it('carries the node type, existing:, proof: and the emits list', async () => {
     const r = await assetBrief('hand-grip', 'held prop')
@@ -318,7 +339,13 @@ describe('canon, ontology and a mechanic', () => {
 
   it('answers a load profile and the eleven fields a stage owes', async () => {
     const p = await ontologyProfile('game_design')
-    expect(p.loads).toEqual(['ontology/v0.1/QUICKSTART.md', 'ontology/v0.1/source/design-ontology-v0.1.yaml'])
+    expect(p.kinds).toEqual(['default', 'game_design', 'council_deliberation', 'aesthetic_excavation', 'implementation_translation'])
+    expect(p.loads).toEqual([
+      'ontology/v0.1/QUICKSTART.md',
+      'ontology/v0.1/source/design-philosophy-draft-v0.1.md',
+      'ontology/v0.1/source/design-ontology-model-v0.1.md',
+      'ontology/v0.1/source/design-ontology-v0.1.yaml',
+    ])
     expect(p.fields).toHaveLength(11)
     expect(p.fields[0]).toEqual({ field: 'design_intent', owner: 'diplomat' })
     expect((await ontologyProfile('no-such-kind')).error).toContain('game_design')

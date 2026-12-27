@@ -165,6 +165,8 @@ env_lines() {
   echo "export NEXT_PUBLIC_BASE_URL='http://localhost:$port'"
   echo "export BOARD_OWNER_PLAYER_ID='${BOARD_OWNER_PLAYER_ID_LOCAL:-test-admin}'"
   echo "export SKIP_NATION_GATE=1"
+  # Signs local sign-in sessions (src/lib/player-session.ts); shot.mjs signs its AS= cookie with the same value.
+  echo "export PLAYER_SESSION_SECRET='${PLAYER_SESSION_SECRET_LOCAL:-bars-engine-local-session-secret-not-for-production}'"
   [ -n "${BARS_LOCAL_AS:-}" ] && echo "export DEV_PLAYER_ID='$BARS_LOCAL_AS'"
   local council="${COUNCIL_DIR:-}"
   if [ -z "$council" ]; then
@@ -220,6 +222,8 @@ cmd_dev() {
   load_env "$port"
   local url="http://localhost:$port"
   printf '%s\n' "$url" >"$STATE/url"; printf '%s\n' "$port" >"$STATE/port"
+  # public/registry.json is generated, not committed (it backs /api/registry); build it before the dev server reads it.
+  npm run -s build:registry >"$STATE/registry.log" 2>&1 || say "Could not build public/registry.json (see $STATE/registry.log); /api/registry will answer 500."
   if [ "$fg" = 1 ]; then
     say "Starting next dev on $url (Ctrl-C to stop)"
     exec npx next dev --webpack -p "$port"

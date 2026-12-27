@@ -29,35 +29,48 @@ export function PodcastGuestForm() {
     )
   }
 
+  const v = state && !state.ok ? state.values : {}
+
   return (
     <form action={formAction} className="grid gap-5 rounded-2xl border border-zinc-800 bg-black/30 p-6 sm:grid-cols-2">
       <label>
         <Label>Your name, the way you want it said on air</Label>
-        <input className={inputClass} name="name" autoComplete="name" required maxLength={120} />
+        <input className={inputClass} name="name" defaultValue={v.name} autoComplete="name" required maxLength={120} />
       </label>
       <label>
         <Label optional>Pronouns</Label>
-        <input className={inputClass} name="pronouns" autoComplete="off" maxLength={80} />
+        <input className={inputClass} name="pronouns" defaultValue={v.pronouns} autoComplete="off" maxLength={80} />
       </label>
       <label>
         <Label>Email</Label>
-        <input className={inputClass} name="email" type="email" autoComplete="email" required maxLength={254} />
+        <input className={inputClass} name="email" defaultValue={v.email} type="email" autoComplete="email" required maxLength={254} />
       </label>
       <label>
         <Label>Where you work or what you do</Label>
-        <input className={inputClass} name="work" autoComplete="organization-title" required maxLength={300} />
+        <input className={inputClass} name="work" defaultValue={v.work} autoComplete="organization-title" required maxLength={300} />
       </label>
       <label className="sm:col-span-2">
         <Label>What you&apos;d want to talk about</Label>
-        <textarea className={`${inputClass} min-h-36 resize-y`} name="topic" required maxLength={1500} />
+        <textarea className={`${inputClass} min-h-36 resize-y`} name="topic" defaultValue={v.topic} required maxLength={1500} />
+      </label>
+      <label className="sm:col-span-2">
+        <Label>When you are usually free to record (with your time zone)</Label>
+        <textarea className={`${inputClass} min-h-20 resize-y`} name="availability" defaultValue={v.availability} required maxLength={500} />
       </label>
       <label className="sm:col-span-2">
         <Label optional>A situation you&apos;re in right now that the episode could work on</Label>
-        <textarea className={`${inputClass} min-h-28 resize-y`} name="situation" maxLength={1500} />
+        <textarea className={`${inputClass} min-h-28 resize-y`} name="situation" defaultValue={v.situation} maxLength={1500} />
       </label>
       <label className="sm:col-span-2">
         <Label optional>Links: website, socials, or past interviews</Label>
-        <textarea className={`${inputClass} min-h-24 resize-y`} name="links" maxLength={1500} />
+        <textarea className={`${inputClass} min-h-24 resize-y`} name="links" defaultValue={v.links} maxLength={1500} />
+      </label>
+      <label className="flex items-start gap-3 sm:col-span-2">
+        <input type="checkbox" name="consent" required className="mt-1 h-5 w-5 accent-amber-500" />
+        <span className="text-sm leading-6 text-zinc-300">
+          I&apos;m fine with Wendell storing this request privately to review it, and with the conversation being recorded if we book.
+          It is not shared publicly, and nothing is booked until he writes back.
+        </span>
       </label>
       <label className="absolute -left-[10000px]" aria-hidden="true">
         Website

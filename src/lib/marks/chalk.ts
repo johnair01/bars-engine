@@ -17,3 +17,6 @@ export function withChalk(html: string, on = chalkOn()): string {
   }
   return html + '\n' + CHALK_TAG
 }
+
+/** The board chat panel (board-chat-wrapper, 2026-12-13): one script, public/board/chat.js, on the Council Board only. */
+export const CHAT_TAG = '<script src="/board/chat.js" defer></script>'

@@ -137,7 +137,7 @@ async function landRow(stamp: string, meta: Record<string, unknown>, note: strin
   const markMeta = { ...meta }
   delete markMeta.image
   delete markMeta.state
-  const data: Record<string, unknown> = { kind: 'causes', pass: 'preview-marks', desc, mark: markMeta, pr }
+  const data: Record<string, unknown> = { kind: 'causes', ontology: 'mark', pass: 'preview-marks', desc, mark: markMeta, pr }
   if (image) data.image = image
   if (look) data.look = look
   const r = await sessionWrite(db, [{ collection: 'rows', docId: `mark-${stamp}`, mode: 'set', data }])

@@ -12,10 +12,17 @@
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { LANES } from '@/lib/work/lanes'
-import { laneState, tickBeat } from '@/lib/work/queue'
+import { laneState, returnLapsed, tickBeat } from '@/lib/work/queue'
 
 export const dynamic = 'force-dynamic'
 
 export async function GET() {
-  return NextResponse.json({ lanes: await laneState(db, LANES), tick: await tickBeat(db) }, { headers: { 'Cache-Control': 'no-store' } })
+  // A lapsed claim goes back to its deck here as well as inside the tick and a claim: this is the read the board and
+  // the tick both make, so a lane with no tick of its own never keeps a dead worker's ticket for good. Until 2026-12-02
+  // the only sweeps ran in the Claude lane's tick and in a claim from the same lane, and a stranded claim counted
+  // against the lane's ceiling, which could close the lane to new work (docs/WORK_STOPS_WITHOUT_A_DECISION.md hole 5).
+  const now = new Date()
+  await returnLapsed(db, now)
+  return NextResponse.json({ lanes: await laneState(db, LANES, now), tick: await tickBeat(db) },
+    { headers: { 'Cache-Control': 'no-store' } })
 }

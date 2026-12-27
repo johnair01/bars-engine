@@ -29,7 +29,7 @@ export async function GET(req: NextRequest) {
   if (!board) return NextResponse.json({ error: 'board must be nonprofit or council' }, { status: 400 })
   const hours = Number(req.nextUrl.searchParams.get('stale_hours') || 'NaN')
   const pending = await db.boardSave.findMany({
-    where: { board, recordedAt: null }, orderBy: { receivedAt: 'asc' },
+    where: { board, recordedAt: null }, orderBy: { receivedAt: 'asc' }, take: 5000,
     select: { id: true, collection: true, docId: true, receivedAt: true },
   })
   const body: Record<string, unknown> = { board, docs: await latestDocs(board), unrecorded: pending }

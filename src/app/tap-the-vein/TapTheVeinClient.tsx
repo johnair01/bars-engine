@@ -6,6 +6,8 @@ import { commitTask, promoteTaskToBar, saveBrainstorm, updateTaskStatus } from '
 import { getLensDomain, isLensDomainKey } from '@/lib/lenses/domains'
 import { isLensGoalTrace, type LensGoalTrace } from '@/lib/lenses/lineage-types'
 import { MAX_TASKS_PER_DAY } from '@/lib/tap-the-vein/constants'
+import { usePatreonGoal } from '@/lib/patreon-goals/use-goal'
+import { goalTitleOf } from '@/lib/patreon-goals/tally'
 import type { TtvTaskDTO, TtvToday } from '@/lib/tap-the-vein/types'
 
 function sourceLabel(source: string) {
@@ -61,6 +63,8 @@ function TraceLine({ task }: { task: TtvTaskDTO }) {
 
 export function TapTheVeinClient({ initial }: { initial: TtvToday }) {
   const router = useRouter()
+  const patreonGoal = usePatreonGoal()
+  const goalTitle = goalTitleOf(patreonGoal)
   const [rawEntry, setRawEntry] = useState(initial.rawEntry)
   const [taskText, setTaskText] = useState('')
   const [lensGoalId, setLensGoalId] = useState(initial.lensGoals[0]?.id ?? '')
@@ -86,7 +90,7 @@ export function TapTheVeinClient({ initial }: { initial: TtvToday }) {
     setMessage(null)
     setPlantedTrace(null)
     startTransition(async () => {
-      const result = await promoteTaskToBar(taskId)
+      const result = await promoteTaskToBar(taskId, patreonGoal ?? undefined)
       if ('error' in result) {
         setMessage(result.error)
         return
@@ -105,6 +109,9 @@ export function TapTheVeinClient({ initial }: { initial: TtvToday }) {
       <div className="mx-auto max-w-2xl space-y-6">
         <header className="space-y-3">
           <p className="font-mono text-[10px] uppercase tracking-[0.24em] text-[#a855f7]">Tap the Vein - today</p>
+          {goalTitle && (
+            <p className="text-sm font-bold text-[#d8b4fe]">Planting toward: {goalTitle}</p>
+          )}
           <h1 className="text-3xl font-black leading-tight">What&apos;s bubbling up?</h1>
           <p className="text-sm leading-7 text-[#a09e98]">
             Capture the day as it comes. Then let your Lenses show which year-frame goal a task quietly serves.

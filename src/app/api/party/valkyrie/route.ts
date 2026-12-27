@@ -1,7 +1,10 @@
 import { buildPartyPayload } from '@/lib/valkyrie-party/service'
 import { partyParticipantSummary, withPartySession } from '@/lib/valkyrie-party/http'
+import { partyApiSignInRequired } from '@/lib/party-access'
 
 export async function GET() {
+  const signedOut = await partyApiSignInRequired()
+  if (signedOut) return signedOut
   try {
     const [payload, current] = await Promise.all([buildPartyPayload(), partyParticipantSummary()])
     return withPartySession({ ok: true, ...payload, current_participant: current })

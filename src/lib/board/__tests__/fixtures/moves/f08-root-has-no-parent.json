@@ -1,0 +1,17 @@
+{
+  "ledger": [],
+  "record": {
+    "move": "wakeUp",
+    "cites": [
+      "t"
+    ],
+    "parentFrame": "bar:bar1"
+  },
+  "ctx": {
+    "actor": "agent"
+  },
+  "expect": {
+    "ok": false,
+    "reason": "the root frame has no parent"
+  }
+}

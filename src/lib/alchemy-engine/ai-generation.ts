@@ -222,7 +222,6 @@ function buildActionSystemPrompt(
     const move = CHALLENGER_MOVE_META[challengerMoveId]
     lines.push('## Challenger Move')
     lines.push(`Move: ${move.title} (${move.canonicalMoveId})`)
-    lines.push(`Energy: ${move.energyDelta > 0 ? '+' : ''}${move.energyDelta}`)
     lines.push(`Narrative: ${move.narrative}`)
     lines.push('')
   }

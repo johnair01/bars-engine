@@ -116,9 +116,11 @@ describe('Foundry publication', () => {
     expect(baseline.referenceId.startsWith('foundry-model-')).toBe(true)
     expect(baseline.original).toEqual(baseline.published)
     expect(baseline.transformations).toEqual([])
+    // Both meshes draw: the skinned primitive's 900 indices / 3 = 300 triangles, and the second mesh's 300 vertices,
+    // drawn without indices, are 300 / 3 = 100 more. A primitive's triangles come from its indices when it has them.
     expect(baseline.model).toEqual({
       version: 2, byteLength: model.length, generator: 'test foundry', meshes: 2, skinnedMeshes: 1,
-      joints: 4, triangles: 300, materials: 1, animations: ['front_kick_01', 'agree'],
+      joints: 4, triangles: 400, materials: 1, animations: ['front_kick_01', 'agree'],
     })
     expect((await verifiedReference(expectedOriginalSha))?.bytes.equals(model)).toBe(true)
 
@@ -148,6 +150,15 @@ describe('Foundry publication', () => {
     await expect(publishFoundryEvidence(rigged(), { ...fields, role: 'reference', derivedFrom: 'b'.repeat(64) }))
       .rejects.toThrow('is not in the store')
     expect(blobs.size).toBe(0)
+  })
+
+  it('reads a GLB back when the blob host reports a generic type', async () => {
+    const bytes = rigged()
+    const sha = hash(bytes)
+    blobs.set('refs/' + sha, { bytes, type: 'application/octet-stream' })
+    const got = await verifiedReference(sha)
+    expect(got?.type).toBe('model/gltf-binary')
+    expect(got?.bytes.equals(bytes)).toBe(true)
   })
 
   it('optimizes an oversized PNG while verifying the exact original separately', async () => {

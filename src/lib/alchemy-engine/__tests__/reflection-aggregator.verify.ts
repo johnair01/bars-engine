@@ -49,7 +49,6 @@ const mockActionIssueChallenge: ActionPhaseData = {
   moveId: 'issue_challenge',
   moveTitle: 'Issue Challenge',
   canonicalMoveId: 'fire_transcend',
-  energyDelta: 2,
   moveNarrative: 'Anger → boundary honored',
   channel: 'fear',
   regulationFrom: 'neutral',
@@ -64,7 +63,6 @@ const mockActionDeclareIntention: ActionPhaseData = {
   moveId: 'propose_move',
   moveTitle: 'Declare Intention',
   canonicalMoveId: 'wood_fire',
-  energyDelta: 1,
   moveNarrative: 'Momentum into action',
   channel: 'joy',
   regulationFrom: 'neutral',
@@ -106,7 +104,6 @@ assert(ctx.action.barId === 'bar_action_1', 'action barId preserved')
 assert(ctx.action.content.includes('publish one piece'), 'action content preserved')
 assert(ctx.action.moveId === 'issue_challenge', 'action moveId preserved')
 assert(ctx.action.moveTitle === 'Issue Challenge', 'action moveTitle preserved')
-assert(ctx.action.energyDelta === 2, 'action energyDelta preserved')
 assert(ctx.action.canonicalMoveId === 'fire_transcend', 'action canonicalMoveId preserved')
 
 // ---------------------------------------------------------------------------
@@ -195,7 +192,6 @@ const ctx2 = buildReflectionContextFromData({
 assert(ctx2.channel === 'Joy', 'Joy channel preserved')
 assert(ctx2.action.moveId === 'propose_move', 'propose_move moveId')
 assert(ctx2.action.moveTitle === 'Declare Intention', 'Declare Intention title')
-assert(ctx2.action.energyDelta === 1, 'energyDelta is 1 for generative move')
 
 // Declare Intention path: evaluation prompt should mention "commitment"
 const evalPrompt2 = ctx2.reflectionPrompts.find(p => p.key === 'action_evaluation')

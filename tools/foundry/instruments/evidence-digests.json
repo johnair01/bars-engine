@@ -1,0 +1,23 @@
+{
+ "architect/evidence/architect001d1b.json": "6202f437ba8f367560ed8b3876011af82918e12fbddc16602ffa2c5111ba45f3",
+ "architect/evidence/architect001d1c.json": "3086e3c90834f86f42d6ec7741322cc5fd769ed9894cb45d03af77d985be1125",
+ "architect/evidence/architect001d2b.html": "2e9ea401b8984b151d73b20003cc34989f54f986193488bc22b4591d60dd1ab4",
+ "architect/evidence/architect001d2b.json": "d60a74d2814be0bbff950c9292409fce2b8340ae18a86a3f2acf1f25cf245440",
+ "architect/evidence/architect001d3a.html": "31627da7c0eb2ee9cebec28682b6639ecce94fdfbbd6fd7f82ee0e33a0829122",
+ "architect/evidence/architect001d3a.json": "8709625437b1dbf7594e3ef30821f762ffd0623b03570cd40d450b73ee862301",
+ "architect/evidence/architect001d3b.html": "9e4b8abe34749659059e8d19586096109487caf556a441cf435350f5ec5eda19",
+ "architect/sources/bare-mountain-dress.js": "423ac23878f04336e5e8dd635fb66b31588636fda52b377f6ec4aa103853e293",
+ "architect/sources/bare-mountain-map.json": "c9af8c9047ca9d86cf95771c0adec18caa729917c1377e913ea58bf12e9502f7",
+ "architect/sources/bare-mountain-recipe.py.txt": "5130ae0bca47a96f332e2bf6baec1989e6b81366f413383cc660d843f59e90a0",
+ "architect/sources/intimate-sect-dress.js": "f6b22fb086f1196f6000793105d3128c17c18a84f3ef3fdca534f61d3d0bf0d4",
+ "spatial-transformer/evidence/st001ab.html": "29bd10550ddbf78e4f9dea764cc833550a489d77f2c9ca02f9c82fabed32a115",
+ "spatial-transformer/evidence/st001ab.json": "ab7f3a1f1ee715e0bb4007d1b82bf6c5830af78e0bb41bdb94cd894e61944f1e",
+ "spatial-transformer/evidence/st001c.html": "a1a6353baff27a8d7086d4e5258dfee71f35fc42885fe9b77308c1359c71474d",
+ "spatial-transformer/evidence/st001c.json": "e01a2598dab3cda44c2735a3a5e7394a2ac36f104b53f447f0f1750a394711a9",
+ "spatial-transformer/evidence/st001c1.html": "ef78d468e34205de31683837d62d1bbddb175ccedc409a3ee52c4b9ede74eb98",
+ "spatial-transformer/evidence/st001c1.json": "c921d280ca953e706a60df7259ff2aef0d8ffe13eea00daf52fcb15a72fffbec",
+ "spatial-transformer/evidence/st002a1.html": "d651c14494825e8c0af4e328d84689dbfe97583fede19aba17277fd7ac370091",
+ "spatial-transformer/evidence/st002a1.json": "3607ae710fa928c8cf1e8308f6e09f42298cdb23f0b0142afe25cd59847c943b",
+ "stage/source/map.json": "6182b21bd0d2eb52ce9dfe085d4b60f4c1af2e44b5c370f73e59d25285424d72",
+ "stage/source/nav.mjs": "aee9dc12a601f8a73f2db574f335a7c42757d3a4e53114d77642bd1a767468f7"
+}

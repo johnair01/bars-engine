@@ -1,0 +1,2301 @@
+{
+ "id": "intimate-sect-courtyards",
+ "version": "1.4.1",
+ "supersedes": "map 1.4.0 (his note on efx-sect-dressed-look-5): one camera stop added, CAM-10, a seat among the tea drinkers; no solid or anchor changed. Map 1.4.0, after map 1.3.0 (his A on efx-sect-dressed-look-3, upper storeys and gorge): an upper storey over the shrine and a gallery along its east wall, the east hall in the pavilion terrace corner, railed balconies on all three, an arched bridge between them behind the pavilion, and the waterfall gorge beyond the north wall, which opens to a 1 m balustrade behind the pavilion; the shrine tree moves 2.6 m forward. Map 1.3.0, map 1.2.0 (his B on efx-sect-dressed-look-1, pull the courts together): 48 m by 52 m became 25.8 m by 30 m; the practice court is a ring sunk four risers with steps on three sides and a 1:8 ramp; the pavilion stands on the arcade at the ring edge. Map 1.2.0, after 1.1.0: the pavilion kerb gains an unseen fall guard (Bible v1.1); 1.1.0 moved five camera stops and stepped the ramp rails",
+ "bible": "Calrunian Environment Art Bible v1.1",
+ "status": "greybox map; validated by validate.mjs, see report.json",
+ "intent": "a small walled sect of courtyards for social play: arrive, watch, join, decline, withdraw, make, gather, return",
+ "references": {
+  "1E.1D": "inspiration: social richness; circulation and camera clearance need proof (manifest note)",
+  "1E.2C": "study: camera inspiration",
+  "1C.3": "pattern library"
+ },
+ "regional_context": "Heaven Sect within Argyra; canonical placement undecided",
+ "units": {
+  "world": "metres",
+  "axes": "x east, z south, y up; origin at the practice court centre on the ground",
+  "facing_deg": "0 north (-z), 90 east, 180 south, 270 west"
+ },
+ "bounds": {
+  "x0": -12.4,
+  "z0": -12.0,
+  "x1": 13.4,
+  "z1": 18.0
+ },
+ "metrics": {
+  "figure_height_m": {
+   "value": 1.7,
+   "basis": "bible",
+   "source": "Bible v1.0 measured figure"
+  },
+  "capsule_radius_m": {
+   "value": 0.35,
+   "basis": "bible",
+   "source": "Bible v1.0 measured figure"
+  },
+  "step_up_m": {
+   "value": 0.36,
+   "basis": "bible",
+   "source": "Bible v1.0 measured figure"
+  },
+  "step_down_m": {
+   "value": 0.35,
+   "basis": "bible",
+   "source": "Bible v1.0 measured figure"
+  },
+  "jump_apex_m": {
+   "value": 0.74,
+   "basis": "bible",
+   "source": "Bible v1.0 measured figure"
+  },
+  "walk_mps": {
+   "value": 1.3,
+   "basis": "bible",
+   "source": "Bible v1.0 measured figure"
+  },
+  "run_mps": {
+   "value": 3.4,
+   "basis": "bible",
+   "source": "Bible v1.0 measured figure"
+  },
+  "stair_mps": {
+   "value": 0.55,
+   "basis": "bible",
+   "source": "Bible v1.0 measured figure"
+  },
+  "riser_m": {
+   "value": 0.1714,
+   "basis": "bible",
+   "source": "Bible v1.0: 6 m in 35 risers"
+  },
+  "tread_m": {
+   "value": 0.28,
+   "basis": "bible",
+   "source": "his ruling efx-bible-v1-tread-q-2"
+  },
+  "min_clear_width_m": {
+   "value": 2.7,
+   "basis": "bible",
+   "source": "Bible v1.0 narrowest lane"
+  },
+  "accessible_ramp_grade": {
+   "value": "1:8",
+   "basis": "bible",
+   "source": "Bible v1.0 stair-free rule"
+  },
+  "parapet_height_m": {
+   "value": 1.0,
+   "basis": "bible",
+   "source": "his ruling parapet-q-2: 1 m only where no view from below needs the edge open"
+  },
+  "kerb_height_m": {
+   "value": 0.3429,
+   "basis": "bible",
+   "source": "his ruling parapet-q-2: two risers with stone posts"
+  },
+  "eye_height_m": {
+   "value": 1.55,
+   "basis": "bible",
+   "source": "Bible v1.0 measured figure"
+  },
+  "camera_near_clear_m": {
+   "value": 2.0,
+   "basis": "bible",
+   "source": "Bible v1.0 camera stop rule 4"
+  },
+  "opening_m": {
+   "value": 3.2,
+   "basis": "interpreted",
+   "source": "two figures pass in a doorway; over the 2.7 m lane"
+  },
+  "wall_height_m": {
+   "value": 3.2,
+   "basis": "interpreted",
+   "source": "1E.1D arcade walls, read at about two figure heights"
+  },
+  "seat_wall_m": {
+   "value": 0.9,
+   "basis": "interpreted",
+   "source": "1E.1D tea table edge: a watcher sees the sparring over it"
+  }
+ },
+ "levels": [
+  {
+   "id": "L0",
+   "y": 0.0,
+   "basis": "interpreted",
+   "note": "the practice ring floor, sunk four risers under the courts (map 1.3.0)"
+  },
+  {
+   "id": "LC",
+   "y": 0.6857,
+   "basis": "interpreted",
+   "note": "courts: forecourt, gate court, tea, study"
+  },
+  {
+   "id": "L1",
+   "y": 1.5429,
+   "basis": "interpreted",
+   "note": "the shrine nook, five risers over the tea court, as 1E.1D raises its alcove shrine on a short stair"
+  },
+  {
+   "id": "L3",
+   "y": 2.7429,
+   "basis": "interpreted",
+   "note": "the pavilion terrace, the arcade over the ring floor, as 1E.1D sets its pavilion on an arcade over the practice floor"
+  }
+ ],
+ "zones": [
+  {
+   "id": "forecourt",
+   "name": "Forecourt",
+   "pattern": [
+    "Passage"
+   ],
+   "level": "LC",
+   "bounds": [
+    -12.0,
+    14.6,
+    13.0,
+    18.0
+   ],
+   "affordances": [
+    "approach",
+    "return"
+   ],
+   "basis": "interpreted"
+  },
+  {
+   "id": "gate_court",
+   "name": "Gate Court",
+   "pattern": [
+    "Threshold",
+    "Junction"
+   ],
+   "level": "LC",
+   "bounds": [
+    -5.84,
+    5.34,
+    13.0,
+    14.2
+   ],
+   "affordances": [
+    "arrive",
+    "choose a court",
+    "watch from the top of the steps"
+   ],
+   "basis": "interpreted"
+  },
+  {
+   "id": "tea_court",
+   "name": "Tea Court",
+   "pattern": [
+    "Circle"
+   ],
+   "level": "LC",
+   "bounds": [
+    -12.0,
+    -4.5,
+    -5.84,
+    14.2
+   ],
+   "affordances": [
+    "sit together",
+    "watch",
+    "decline"
+   ],
+   "basis": "interpreted",
+   "source": "1E.1D foreground tea tables over the ring steps"
+  },
+  {
+   "id": "practice_court",
+   "name": "Practice Ring",
+   "pattern": [
+    "Arena",
+    "Circle"
+   ],
+   "level": "L0",
+   "bounds": [
+    -5.84,
+    -4.5,
+    5.84,
+    5.34
+   ],
+   "affordances": [
+    "spar",
+    "join",
+    "be watched"
+   ],
+   "basis": "interpreted",
+   "source": "1E.1D sunken sparring circle, steps on three sides"
+  },
+  {
+   "id": "shrine",
+   "name": "Shrine Nook",
+   "pattern": [
+    "Nook"
+   ],
+   "level": "L1",
+   "bounds": [
+    -12.0,
+    -11.6,
+    -6.0,
+    -4.5
+   ],
+   "affordances": [
+    "sit",
+    "withdraw"
+   ],
+   "basis": "interpreted",
+   "source": "1E.1D alcove shrine on steps"
+  },
+  {
+   "id": "study_court",
+   "name": "Study Court",
+   "pattern": [
+    "Workshop"
+   ],
+   "level": "LC",
+   "bounds": [
+    5.84,
+    -4.5,
+    10.3,
+    5.34
+   ],
+   "affordances": [
+    "make",
+    "read",
+    "work side by side"
+   ],
+   "basis": "interpreted",
+   "source": "1E.1D scroll room by the arcade"
+  },
+  {
+   "id": "pavilion",
+   "name": "Pavilion Terrace",
+   "pattern": [
+    "Vista",
+    "Circle"
+   ],
+   "level": "L3",
+   "bounds": [
+    -5.6,
+    -11.6,
+    13.0,
+    -4.5
+   ],
+   "affordances": [
+    "gather",
+    "look out",
+    "watch from above"
+   ],
+   "basis": "interpreted",
+   "source": "1E.1D pavilion on the arcade over the ring"
+  },
+  {
+   "id": "shrine_way",
+   "name": "Shrine Way",
+   "pattern": [
+    "Passage"
+   ],
+   "level": "LC-L1",
+   "bounds": [
+    -12.0,
+    -4.5,
+    -5.84,
+    2.3576
+   ],
+   "affordances": [
+    "climb by stair or ramp"
+   ],
+   "kind": "connector",
+   "basis": "bible"
+  },
+  {
+   "id": "pavilion_stair",
+   "name": "Pavilion Stair",
+   "pattern": [
+    "Passage"
+   ],
+   "level": "LC-L3",
+   "bounds": [
+    6.6,
+    -4.5,
+    9.6,
+    -1.14
+   ],
+   "affordances": [
+    "climb"
+   ],
+   "kind": "connector",
+   "basis": "bible"
+  },
+  {
+   "id": "pavilion_ramp",
+   "name": "Pavilion Ramp",
+   "pattern": [
+    "Passage"
+   ],
+   "level": "LC-L3",
+   "bounds": [
+    10.3,
+    -4.5,
+    13.0,
+    11.9576
+   ],
+   "affordances": [
+    "climb without stairs"
+   ],
+   "kind": "connector",
+   "basis": "bible"
+  },
+  {
+   "id": "ring_ramp",
+   "name": "Ring Ramp",
+   "pattern": [
+    "Passage"
+   ],
+   "level": "LC-L0",
+   "bounds": [
+    2.3,
+    4.5,
+    5.0,
+    9.9856
+   ],
+   "affordances": [
+    "go down without stairs"
+   ],
+   "kind": "connector",
+   "basis": "bible"
+  }
+ ],
+ "graph": {
+  "nodes": [
+   {
+    "id": "forecourt",
+    "zone": "forecourt"
+   },
+   {
+    "id": "gate_court",
+    "zone": "gate_court"
+   },
+   {
+    "id": "tea_court",
+    "zone": "tea_court"
+   },
+   {
+    "id": "practice_court",
+    "zone": "practice_court"
+   },
+   {
+    "id": "shrine",
+    "zone": "shrine"
+   },
+   {
+    "id": "study_court",
+    "zone": "study_court"
+   },
+   {
+    "id": "pavilion",
+    "zone": "pavilion"
+   }
+  ],
+  "edges": [
+   {
+    "id": "e1",
+    "from": "forecourt",
+    "to": "gate_court",
+    "kind": "flat",
+    "route": "primary",
+    "basis": "interpreted",
+    "note": "the moon gate (Threshold)"
+   },
+   {
+    "id": "e2",
+    "from": "gate_court",
+    "to": "practice_court",
+    "kind": "stair",
+    "via": [
+     "S0s"
+    ],
+    "route": "primary",
+    "basis": "interpreted",
+    "note": "the south steps down into the ring"
+   },
+   {
+    "id": "e2r",
+    "from": "gate_court",
+    "to": "practice_court",
+    "kind": "ramp",
+    "via": [
+     "R0"
+    ],
+    "route": "loop",
+    "basis": "bible",
+    "note": "stair-free rule"
+   },
+   {
+    "id": "e3",
+    "from": "gate_court",
+    "to": "tea_court",
+    "kind": "flat",
+    "route": "loop",
+    "basis": "interpreted"
+   },
+   {
+    "id": "e4",
+    "from": "gate_court",
+    "to": "study_court",
+    "kind": "flat",
+    "route": "loop",
+    "basis": "interpreted"
+   },
+   {
+    "id": "e5",
+    "from": "tea_court",
+    "to": "practice_court",
+    "kind": "stair",
+    "via": [
+     "S0w"
+    ],
+    "route": "loop",
+    "basis": "interpreted",
+    "note": "the west steps"
+   },
+   {
+    "id": "e6",
+    "from": "study_court",
+    "to": "practice_court",
+    "kind": "stair",
+    "via": [
+     "S0e"
+    ],
+    "route": "loop",
+    "basis": "interpreted",
+    "note": "the east steps"
+   },
+   {
+    "id": "e7",
+    "from": "tea_court",
+    "to": "shrine",
+    "kind": "ramp",
+    "via": [
+     "R1"
+    ],
+    "route": "loop",
+    "basis": "bible",
+    "note": "stair-free rule"
+   },
+   {
+    "id": "e8",
+    "from": "tea_court",
+    "to": "shrine",
+    "kind": "stair",
+    "via": [
+     "S2"
+    ],
+    "route": "secondary",
+    "basis": "interpreted"
+   },
+   {
+    "id": "e9",
+    "from": "study_court",
+    "to": "pavilion",
+    "kind": "stair",
+    "via": [
+     "S1"
+    ],
+    "route": "primary",
+    "basis": "interpreted"
+   },
+   {
+    "id": "e10",
+    "from": "gate_court",
+    "to": "pavilion",
+    "kind": "ramp",
+    "via": [
+     "R2"
+    ],
+    "route": "loop",
+    "basis": "bible",
+    "note": "stair-free rule"
+   }
+  ],
+  "zone_anchor": {
+   "forecourt": "A-spawn",
+   "gate_court": "A-orient",
+   "tea_court": "A-tea-1",
+   "practice_court": "A-practice",
+   "shrine": "A-shrine-1",
+   "study_court": "A-study-2",
+   "pavilion": "A-pav-1"
+  },
+  "primary_loop": [
+   "A-spawn",
+   "A-orient",
+   "A-tea-watch",
+   "A-shrine-1",
+   "A-practice",
+   "A-pav-vista",
+   "A-pav-1",
+   "A-study-1",
+   "A-orient",
+   "A-spawn"
+  ],
+  "stair_only": []
+ },
+ "solids": [
+  {
+   "id": "ground",
+   "kind": "slab",
+   "x0": -12.4,
+   "z0": -12.0,
+   "x1": 13.4,
+   "z1": 18.0,
+   "y0": 0.0,
+   "top": 0.0,
+   "role": "floor",
+   "level": "L0"
+  },
+  {
+   "id": "practice",
+   "kind": "disc",
+   "x": 0,
+   "z": 0,
+   "r": 4.0,
+   "y0": 0.0,
+   "top": 0.01,
+   "role": "arena_floor"
+  },
+  {
+   "id": "R0",
+   "kind": "ramp",
+   "x0": 2.3,
+   "z0": 4.5,
+   "x1": 5.0,
+   "z1": 9.9856,
+   "axis": "+z",
+   "ya": 0.0,
+   "yb": 0.6857,
+   "y0": 0.0,
+   "role": "ramp"
+  },
+  {
+   "id": "S0-w1",
+   "kind": "slab",
+   "x0": -5.28,
+   "z0": -4.5,
+   "x1": -5.0,
+   "z1": 4.78,
+   "y0": 0.0,
+   "top": 0.1714,
+   "role": "stair",
+   "stair": "S0w"
+  },
+  {
+   "id": "S0-e1",
+   "kind": "slab",
+   "x0": 5.0,
+   "z0": -4.5,
+   "x1": 5.28,
+   "z1": 4.78,
+   "y0": 0.0,
+   "top": 0.1714,
+   "role": "stair",
+   "stair": "S0e"
+  },
+  {
+   "id": "S0-s1a",
+   "kind": "slab",
+   "x0": -5.28,
+   "z0": 4.5,
+   "x1": 2.3,
+   "z1": 4.78,
+   "y0": 0.0,
+   "top": 0.1714,
+   "role": "stair",
+   "stair": "S0s"
+  },
+  {
+   "id": "S0-s1b",
+   "kind": "slab",
+   "x0": 5.0,
+   "z0": 4.5,
+   "x1": 5.28,
+   "z1": 4.78,
+   "y0": 0.0,
+   "top": 0.1714,
+   "role": "stair",
+   "stair": "S0s"
+  },
+  {
+   "id": "S0-w2",
+   "kind": "slab",
+   "x0": -5.56,
+   "z0": -4.5,
+   "x1": -5.28,
+   "z1": 5.06,
+   "y0": 0.0,
+   "top": 0.3429,
+   "role": "stair",
+   "stair": "S0w"
+  },
+  {
+   "id": "S0-e2",
+   "kind": "slab",
+   "x0": 5.28,
+   "z0": -4.5,
+   "x1": 5.56,
+   "z1": 5.06,
+   "y0": 0.0,
+   "top": 0.3429,
+   "role": "stair",
+   "stair": "S0e"
+  },
+  {
+   "id": "S0-s2a",
+   "kind": "slab",
+   "x0": -5.56,
+   "z0": 4.78,
+   "x1": 2.3,
+   "z1": 5.06,
+   "y0": 0.0,
+   "top": 0.3429,
+   "role": "stair",
+   "stair": "S0s"
+  },
+  {
+   "id": "S0-s2b",
+   "kind": "slab",
+   "x0": 5.0,
+   "z0": 4.78,
+   "x1": 5.56,
+   "z1": 5.06,
+   "y0": 0.0,
+   "top": 0.3429,
+   "role": "stair",
+   "stair": "S0s"
+  },
+  {
+   "id": "S0-w3",
+   "kind": "slab",
+   "x0": -5.84,
+   "z0": -4.5,
+   "x1": -5.56,
+   "z1": 5.34,
+   "y0": 0.0,
+   "top": 0.5143,
+   "role": "stair",
+   "stair": "S0w"
+  },
+  {
+   "id": "S0-e3",
+   "kind": "slab",
+   "x0": 5.56,
+   "z0": -4.5,
+   "x1": 5.84,
+   "z1": 5.34,
+   "y0": 0.0,
+   "top": 0.5143,
+   "role": "stair",
+   "stair": "S0e"
+  },
+  {
+   "id": "S0-s3a",
+   "kind": "slab",
+   "x0": -5.84,
+   "z0": 5.06,
+   "x1": 2.3,
+   "z1": 5.34,
+   "y0": 0.0,
+   "top": 0.5143,
+   "role": "stair",
+   "stair": "S0s"
+  },
+  {
+   "id": "S0-s3b",
+   "kind": "slab",
+   "x0": 5.0,
+   "z0": 5.06,
+   "x1": 5.84,
+   "z1": 5.34,
+   "y0": 0.0,
+   "top": 0.5143,
+   "role": "stair",
+   "stair": "S0s"
+  },
+  {
+   "id": "C-west",
+   "kind": "slab",
+   "x0": -12.0,
+   "z0": -4.5,
+   "x1": -5.84,
+   "z1": 18.0,
+   "y0": 0.0,
+   "top": 0.6857,
+   "role": "floor",
+   "level": "LC"
+  },
+  {
+   "id": "C-east",
+   "kind": "slab",
+   "x0": 5.84,
+   "z0": -4.5,
+   "x1": 13.0,
+   "z1": 18.0,
+   "y0": 0.0,
+   "top": 0.6857,
+   "role": "floor",
+   "level": "LC"
+  },
+  {
+   "id": "C-south-a",
+   "kind": "slab",
+   "x0": -5.84,
+   "z0": 5.34,
+   "x1": 2.3,
+   "z1": 9.9856,
+   "y0": 0.0,
+   "top": 0.6857,
+   "role": "floor",
+   "level": "LC"
+  },
+  {
+   "id": "C-south-b",
+   "kind": "slab",
+   "x0": 5.0,
+   "z0": 5.34,
+   "x1": 5.84,
+   "z1": 9.9856,
+   "y0": 0.0,
+   "top": 0.6857,
+   "role": "floor",
+   "level": "LC"
+  },
+  {
+   "id": "C-south",
+   "kind": "slab",
+   "x0": -5.84,
+   "z0": 9.9856,
+   "x1": 5.84,
+   "z1": 18.0,
+   "y0": 0.0,
+   "top": 0.6857,
+   "role": "floor",
+   "level": "LC"
+  },
+  {
+   "id": "T-shrine",
+   "kind": "slab",
+   "x0": -12.0,
+   "z0": -11.6,
+   "x1": -6.0,
+   "z1": -4.5,
+   "y0": 0.0,
+   "top": 1.5429,
+   "role": "terrace",
+   "level": "L1"
+  },
+  {
+   "id": "T-pavilion",
+   "kind": "slab",
+   "x0": -5.6,
+   "z0": -11.6,
+   "x1": 13.0,
+   "z1": -4.5,
+   "y0": 0.0,
+   "top": 2.7429,
+   "role": "terrace",
+   "level": "L3"
+  },
+  {
+   "id": "S1-t00",
+   "kind": "slab",
+   "x0": 6.6,
+   "x1": 9.6,
+   "z0": -1.42,
+   "z1": -1.14,
+   "y0": 0.0,
+   "top": 0.8571,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t01",
+   "kind": "slab",
+   "x0": 6.6,
+   "x1": 9.6,
+   "z0": -1.7,
+   "z1": -1.42,
+   "y0": 0.0,
+   "top": 1.0286,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t02",
+   "kind": "slab",
+   "x0": 6.6,
+   "x1": 9.6,
+   "z0": -1.98,
+   "z1": -1.7,
+   "y0": 0.0,
+   "top": 1.2,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t03",
+   "kind": "slab",
+   "x0": 6.6,
+   "x1": 9.6,
+   "z0": -2.26,
+   "z1": -1.98,
+   "y0": 0.0,
+   "top": 1.3714,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t04",
+   "kind": "slab",
+   "x0": 6.6,
+   "x1": 9.6,
+   "z0": -2.54,
+   "z1": -2.26,
+   "y0": 0.0,
+   "top": 1.5428,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t05",
+   "kind": "slab",
+   "x0": 6.6,
+   "x1": 9.6,
+   "z0": -2.82,
+   "z1": -2.54,
+   "y0": 0.0,
+   "top": 1.7143,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t06",
+   "kind": "slab",
+   "x0": 6.6,
+   "x1": 9.6,
+   "z0": -3.1,
+   "z1": -2.82,
+   "y0": 0.0,
+   "top": 1.8857,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t07",
+   "kind": "slab",
+   "x0": 6.6,
+   "x1": 9.6,
+   "z0": -3.38,
+   "z1": -3.1,
+   "y0": 0.0,
+   "top": 2.0571,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t08",
+   "kind": "slab",
+   "x0": 6.6,
+   "x1": 9.6,
+   "z0": -3.66,
+   "z1": -3.38,
+   "y0": 0.0,
+   "top": 2.2286,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t09",
+   "kind": "slab",
+   "x0": 6.6,
+   "x1": 9.6,
+   "z0": -3.94,
+   "z1": -3.66,
+   "y0": 0.0,
+   "top": 2.4,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t10",
+   "kind": "slab",
+   "x0": 6.6,
+   "x1": 9.6,
+   "z0": -4.22,
+   "z1": -3.94,
+   "y0": 0.0,
+   "top": 2.5714,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "S1-t11",
+   "kind": "slab",
+   "x0": 6.6,
+   "x1": 9.6,
+   "z0": -4.5,
+   "z1": -4.22,
+   "y0": 0.0,
+   "top": 2.7428,
+   "role": "stair",
+   "stair": "S1"
+  },
+  {
+   "id": "R2",
+   "kind": "ramp",
+   "x0": 10.3,
+   "z0": -4.5,
+   "x1": 13.0,
+   "z1": 11.9576,
+   "axis": "-z",
+   "ya": 0.6857,
+   "yb": 2.7429,
+   "y0": 0.0,
+   "role": "ramp"
+  },
+  {
+   "id": "S2-t00",
+   "kind": "slab",
+   "x0": -9.0,
+   "x1": -6.0,
+   "z0": -3.38,
+   "z1": -3.1,
+   "y0": 0.0,
+   "top": 0.8571,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t01",
+   "kind": "slab",
+   "x0": -9.0,
+   "x1": -6.0,
+   "z0": -3.66,
+   "z1": -3.38,
+   "y0": 0.0,
+   "top": 1.0286,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t02",
+   "kind": "slab",
+   "x0": -9.0,
+   "x1": -6.0,
+   "z0": -3.94,
+   "z1": -3.66,
+   "y0": 0.0,
+   "top": 1.2,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t03",
+   "kind": "slab",
+   "x0": -9.0,
+   "x1": -6.0,
+   "z0": -4.22,
+   "z1": -3.94,
+   "y0": 0.0,
+   "top": 1.3714,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "S2-t04",
+   "kind": "slab",
+   "x0": -9.0,
+   "x1": -6.0,
+   "z0": -4.5,
+   "z1": -4.22,
+   "y0": 0.0,
+   "top": 1.5428,
+   "role": "stair",
+   "stair": "S2"
+  },
+  {
+   "id": "R1",
+   "kind": "ramp",
+   "x0": -12.0,
+   "z0": -4.5,
+   "x1": -9.3,
+   "z1": 2.3576,
+   "axis": "-z",
+   "ya": 0.6857,
+   "yb": 1.5429,
+   "y0": 0.0,
+   "role": "ramp"
+  },
+  {
+   "id": "W-west",
+   "kind": "blocker",
+   "x0": -12.4,
+   "z0": -12.0,
+   "x1": -12.0,
+   "z1": 18.0,
+   "y0": 0.0,
+   "y1": 5.0,
+   "role": "wall"
+  },
+  {
+   "id": "W-east",
+   "kind": "blocker",
+   "x0": 13.0,
+   "z0": -12.0,
+   "x1": 13.4,
+   "z1": 18.0,
+   "y0": 0.0,
+   "y1": 5.0,
+   "role": "wall"
+  },
+  {
+   "id": "W-north-w",
+   "kind": "blocker",
+   "x0": -12.4,
+   "z0": -12.0,
+   "x1": -5.6,
+   "z1": -11.6,
+   "y0": 0.0,
+   "y1": 5.9429,
+   "role": "wall"
+  },
+  {
+   "id": "W-north-e",
+   "kind": "blocker",
+   "x0": 9.6,
+   "z0": -12.0,
+   "x1": 13.4,
+   "z1": -11.6,
+   "y0": 0.0,
+   "y1": 5.9429,
+   "role": "wall"
+  },
+  {
+   "id": "W-north-bal",
+   "kind": "blocker",
+   "x0": -5.6,
+   "z0": -12.0,
+   "x1": 9.6,
+   "z1": -11.6,
+   "y0": 0.0,
+   "y1": 3.7429,
+   "role": "balustrade",
+   "note": "the gorge rail: 1 m, the drop beyond is the gorge, seen from no walkable place below"
+  },
+  {
+   "id": "W-north-bal-guard",
+   "kind": "blocker",
+   "x0": -5.6,
+   "z0": -12.0,
+   "x1": 9.6,
+   "z1": -11.6,
+   "y0": 3.7429,
+   "y1": 3.9429,
+   "role": "fall_guard",
+   "draw": false
+  },
+  {
+   "id": "W-gate-0",
+   "kind": "blocker",
+   "x0": -12.0,
+   "z0": 14.2,
+   "x1": -1.6,
+   "z1": 14.6,
+   "y0": 0.0,
+   "y1": 3.8857,
+   "role": "wall"
+  },
+  {
+   "id": "W-gate-1",
+   "kind": "blocker",
+   "x0": 1.6,
+   "z0": 14.2,
+   "x1": 13.0,
+   "z1": 14.6,
+   "y0": 0.0,
+   "y1": 3.8857,
+   "role": "wall"
+  },
+  {
+   "id": "gate-post-w",
+   "kind": "blocker",
+   "x0": -2.4,
+   "z0": 14.0,
+   "x1": -1.6,
+   "z1": 14.8,
+   "y0": 0.0,
+   "y1": 5.0857,
+   "role": "gate_post"
+  },
+  {
+   "id": "gate-post-e",
+   "kind": "blocker",
+   "x0": 1.6,
+   "z0": 14.0,
+   "x1": 2.4,
+   "z1": 14.8,
+   "y0": 0.0,
+   "y1": 5.0857,
+   "role": "gate_post"
+  },
+  {
+   "id": "W-shrine-e",
+   "kind": "blocker",
+   "x0": -6.0,
+   "z0": -11.6,
+   "x1": -5.6,
+   "z1": -4.5,
+   "y0": 0.0,
+   "y1": 3.9429,
+   "role": "wall"
+  },
+  {
+   "id": "W-tea-gate-0",
+   "kind": "blocker",
+   "x0": -12.0,
+   "z0": 11.0,
+   "x1": -9.6,
+   "z1": 11.4,
+   "y0": 0.0,
+   "y1": 1.5857,
+   "role": "seat_wall"
+  },
+  {
+   "id": "W-tea-gate-1",
+   "kind": "blocker",
+   "x0": -6.6,
+   "z0": 11.0,
+   "x1": -5.84,
+   "z1": 11.4,
+   "y0": 0.0,
+   "y1": 1.5857,
+   "role": "seat_wall"
+  },
+  {
+   "id": "U-shrine",
+   "kind": "blocker",
+   "x0": -12.4,
+   "z0": -13.6,
+   "x1": -5.6,
+   "z1": -9.4,
+   "y0": 5.9429,
+   "y1": 8.9429,
+   "role": "upper_storey",
+   "level": "U",
+   "note": "over the shrine alcove; not walkable"
+  },
+  {
+   "id": "U-shrine-pier-1",
+   "kind": "blocker",
+   "x0": -11.9,
+   "z0": -9.8,
+   "x1": -11.5,
+   "z1": -9.4,
+   "y0": 1.5429,
+   "y1": 5.9429,
+   "role": "pier"
+  },
+  {
+   "id": "U-shrine-pier-2",
+   "kind": "blocker",
+   "x0": -6.0,
+   "z0": -9.8,
+   "x1": -5.6,
+   "z1": -9.4,
+   "y0": 0.0,
+   "y1": 5.9429,
+   "role": "pier"
+  },
+  {
+   "id": "U-shrine-bal",
+   "kind": "blocker",
+   "x0": -11.5,
+   "z0": -9.4,
+   "x1": -5.6,
+   "z1": -8.6,
+   "y0": 5.6429,
+   "y1": 5.9429,
+   "role": "balcony",
+   "note": "a balcony with a rail over the shrine"
+  },
+  {
+   "id": "U-shrine-bal-rail",
+   "kind": "blocker",
+   "x0": -11.5,
+   "z0": -8.7,
+   "x1": -5.6,
+   "z1": -8.6,
+   "y0": 5.9429,
+   "y1": 6.9429,
+   "role": "balcony_rail"
+  },
+  {
+   "id": "U-gallery",
+   "kind": "blocker",
+   "x0": -6.4,
+   "z0": -9.4,
+   "x1": -5.2,
+   "z1": -5.2,
+   "y0": 5.9429,
+   "y1": 8.5429,
+   "role": "upper_storey",
+   "level": "U",
+   "note": "over the shrine wall; not walkable"
+  },
+  {
+   "id": "U-gallery-pier",
+   "kind": "blocker",
+   "x0": -6.0,
+   "z0": -5.6,
+   "x1": -5.6,
+   "z1": -5.2,
+   "y0": 0.0,
+   "y1": 5.9429,
+   "role": "pier"
+  },
+  {
+   "id": "U-gallery-bal",
+   "kind": "blocker",
+   "x0": -6.4,
+   "z0": -5.2,
+   "x1": -5.2,
+   "z1": -4.4,
+   "y0": 5.6429,
+   "y1": 5.9429,
+   "role": "balcony"
+  },
+  {
+   "id": "U-gallery-bal-rail",
+   "kind": "blocker",
+   "x0": -6.4,
+   "z0": -4.5,
+   "x1": -5.2,
+   "z1": -4.4,
+   "y0": 5.9429,
+   "y1": 6.9429,
+   "role": "balcony_rail"
+  },
+  {
+   "id": "U-hall-lower",
+   "kind": "blocker",
+   "x0": 9.6,
+   "z0": -11.6,
+   "x1": 13.0,
+   "z1": -9.8,
+   "y0": 2.7429,
+   "y1": 5.9429,
+   "role": "wall",
+   "note": "the east hall, its ground storey on the pavilion terrace"
+  },
+  {
+   "id": "U-hall",
+   "kind": "blocker",
+   "x0": 9.6,
+   "z0": -13.6,
+   "x1": 13.4,
+   "z1": -9.8,
+   "y0": 5.9429,
+   "y1": 8.9429,
+   "role": "upper_storey",
+   "level": "U",
+   "note": "not walkable"
+  },
+  {
+   "id": "U-hall-bal",
+   "kind": "blocker",
+   "x0": 8.8,
+   "z0": -11.6,
+   "x1": 9.6,
+   "z1": -9.8,
+   "y0": 5.6429,
+   "y1": 5.9429,
+   "role": "balcony"
+  },
+  {
+   "id": "U-hall-bal-rail",
+   "kind": "blocker",
+   "x0": 8.8,
+   "z0": -11.6,
+   "x1": 8.9,
+   "z1": -9.8,
+   "y0": 5.9429,
+   "y1": 6.9429,
+   "role": "balcony_rail"
+  },
+  {
+   "id": "B-gorge",
+   "kind": "blocker",
+   "x0": -5.6,
+   "z0": -13.4,
+   "x1": 9.6,
+   "z1": -11.7,
+   "y0": 5.6429,
+   "y1": 5.9429,
+   "role": "bridge",
+   "note": "an arched bridge between upper storeys; not walkable"
+  },
+  {
+   "id": "B-gorge-rail-n",
+   "kind": "blocker",
+   "x0": -5.6,
+   "z0": -13.4,
+   "x1": 9.6,
+   "z1": -13.3,
+   "y0": 5.9429,
+   "y1": 6.9429,
+   "role": "balcony_rail"
+  },
+  {
+   "id": "B-gorge-rail-s",
+   "kind": "blocker",
+   "x0": -5.6,
+   "z0": -11.8,
+   "x1": 9.6,
+   "z1": -11.7,
+   "y0": 5.9429,
+   "y1": 6.9429,
+   "role": "balcony_rail"
+  },
+  {
+   "id": "G-rim",
+   "kind": "blocker",
+   "x0": -12.4,
+   "z0": -14.4,
+   "x1": 30.0,
+   "z1": -12.0,
+   "y0": -14.0,
+   "y1": 0.0,
+   "role": "cliff",
+   "note": "the sect stands on this face; the gorge drops from it"
+  },
+  {
+   "id": "G-river",
+   "kind": "blocker",
+   "x0": -5.6,
+   "z0": -50.0,
+   "x1": 30.0,
+   "z1": -14.4,
+   "y0": -14.4,
+   "y1": -14.0,
+   "role": "water",
+   "note": "the river on the gorge floor"
+  },
+  {
+   "id": "G-west",
+   "kind": "blocker",
+   "x0": -40.0,
+   "z0": -70.0,
+   "x1": -5.6,
+   "z1": -14.4,
+   "y0": -14.0,
+   "y1": 6.0,
+   "role": "cliff",
+   "note": "low behind the shrine, so the upper storey holds the sky line as in 1E.1D"
+  },
+  {
+   "id": "G-east",
+   "kind": "blocker",
+   "x0": 30.0,
+   "z0": -70.0,
+   "x1": 60.0,
+   "z1": -14.4,
+   "y0": -14.0,
+   "y1": 18.0,
+   "role": "cliff"
+  },
+  {
+   "id": "G-back",
+   "kind": "blocker",
+   "x0": -5.6,
+   "z0": -66.0,
+   "x1": 30.0,
+   "z1": -50.0,
+   "y0": -14.0,
+   "y1": 32.0,
+   "role": "cliff",
+   "note": "the gorge head, 38 m behind the north wall, so its falls read tall over the pavilion rail from the tea court"
+  },
+  {
+   "id": "G-falls-1",
+   "kind": "blocker",
+   "x0": 0.0,
+   "z0": -50.0,
+   "x1": 4.0,
+   "z1": -49.6,
+   "y0": -14.0,
+   "y1": 32.0,
+   "role": "falls",
+   "note": "a waterfall down the gorge head"
+  },
+  {
+   "id": "G-falls-2",
+   "kind": "blocker",
+   "x0": 9.4,
+   "z0": -50.0,
+   "x1": 12.6,
+   "z1": -49.6,
+   "y0": -14.0,
+   "y1": 30.0,
+   "role": "falls",
+   "note": "a waterfall down the gorge head"
+  },
+  {
+   "id": "G-falls-3",
+   "kind": "blocker",
+   "x0": 19.2,
+   "z0": -50.0,
+   "x1": 21.8,
+   "z1": -49.6,
+   "y0": -14.0,
+   "y1": 27.0,
+   "role": "falls",
+   "note": "a waterfall down the gorge head"
+  },
+  {
+   "id": "G-falls-4",
+   "kind": "blocker",
+   "x0": 29.6,
+   "z0": -34.0,
+   "x1": 30.0,
+   "z1": -30.0,
+   "y0": -14.0,
+   "y1": 17.0,
+   "role": "falls",
+   "note": "a fall down the east wall of the gorge"
+  },
+  {
+   "id": "k-pav-s1",
+   "kind": "blocker",
+   "x0": -5.6,
+   "z0": -4.8,
+   "x1": 6.3,
+   "z1": -4.5,
+   "y0": 0.0,
+   "y1": 3.0858,
+   "role": "kerb"
+  },
+  {
+   "id": "k-pav-s1-guard",
+   "kind": "blocker",
+   "x0": -5.6,
+   "z0": -4.8,
+   "x1": 6.3,
+   "z1": -4.5,
+   "y0": 3.085757142857143,
+   "y1": 3.9429,
+   "role": "fall_guard",
+   "draw": false
+  },
+  {
+   "id": "k-pav-s1-post0",
+   "kind": "blocker",
+   "x0": -5.6,
+   "z0": -4.8,
+   "x1": -5.4,
+   "z1": -4.5,
+   "y0": 0.0,
+   "y1": 3.7429,
+   "role": "post"
+  },
+  {
+   "id": "k-pav-s1-post1",
+   "kind": "blocker",
+   "x0": -2.825,
+   "z0": -4.8,
+   "x1": -2.425,
+   "z1": -4.5,
+   "y0": 0.0,
+   "y1": 3.7429,
+   "role": "post"
+  },
+  {
+   "id": "k-pav-s1-post2",
+   "kind": "blocker",
+   "x0": 0.15,
+   "z0": -4.8,
+   "x1": 0.55,
+   "z1": -4.5,
+   "y0": 0.0,
+   "y1": 3.7429,
+   "role": "post"
+  },
+  {
+   "id": "k-pav-s1-post3",
+   "kind": "blocker",
+   "x0": 3.125,
+   "z0": -4.8,
+   "x1": 3.525,
+   "z1": -4.5,
+   "y0": 0.0,
+   "y1": 3.7429,
+   "role": "post"
+  },
+  {
+   "id": "k-pav-s1-post4",
+   "kind": "blocker",
+   "x0": 6.1,
+   "z0": -4.8,
+   "x1": 6.3,
+   "z1": -4.5,
+   "y0": 0.0,
+   "y1": 3.7429,
+   "role": "post"
+  },
+  {
+   "id": "p-S1-w0",
+   "kind": "blocker",
+   "x0": 6.3,
+   "z0": -2.82,
+   "x1": 6.6,
+   "z1": -1.14,
+   "y0": 0.0,
+   "y1": 2.7143,
+   "role": "parapet"
+  },
+  {
+   "id": "p-S1-e0",
+   "kind": "blocker",
+   "x0": 9.6,
+   "z0": -2.82,
+   "x1": 9.9,
+   "z1": -1.14,
+   "y0": 0.0,
+   "y1": 2.7143,
+   "role": "parapet"
+  },
+  {
+   "id": "p-S1-w1",
+   "kind": "blocker",
+   "x0": 6.3,
+   "z0": -4.5,
+   "x1": 6.6,
+   "z1": -2.82,
+   "y0": 0.0,
+   "y1": 3.7428,
+   "role": "parapet"
+  },
+  {
+   "id": "p-S1-e1",
+   "kind": "blocker",
+   "x0": 9.6,
+   "z0": -4.5,
+   "x1": 9.9,
+   "z1": -2.82,
+   "y0": 0.0,
+   "y1": 3.7428,
+   "role": "parapet"
+  },
+  {
+   "id": "p-S1-gap",
+   "kind": "blocker",
+   "x0": 9.9,
+   "z0": -4.8,
+   "x1": 10.0,
+   "z1": -4.5,
+   "y0": 0.0,
+   "y1": 3.7429,
+   "role": "parapet"
+  },
+  {
+   "id": "p-R2-w0",
+   "kind": "blocker",
+   "x0": 10.0,
+   "z0": 9.2147,
+   "x1": 10.3,
+   "z1": 11.9576,
+   "y0": 0.0,
+   "y1": 2.0286,
+   "role": "parapet"
+  },
+  {
+   "id": "p-R2-w1",
+   "kind": "blocker",
+   "x0": 10.0,
+   "z0": 6.4717,
+   "x1": 10.3,
+   "z1": 9.2147,
+   "y0": 0.0,
+   "y1": 2.3714,
+   "role": "parapet"
+  },
+  {
+   "id": "p-R2-w2",
+   "kind": "blocker",
+   "x0": 10.0,
+   "z0": 3.7288,
+   "x1": 10.3,
+   "z1": 6.4717,
+   "y0": 0.0,
+   "y1": 2.7143,
+   "role": "parapet"
+  },
+  {
+   "id": "p-R2-w3",
+   "kind": "blocker",
+   "x0": 10.0,
+   "z0": 0.9859,
+   "x1": 10.3,
+   "z1": 3.7288,
+   "y0": 0.0,
+   "y1": 3.0572,
+   "role": "parapet"
+  },
+  {
+   "id": "p-R2-w4",
+   "kind": "blocker",
+   "x0": 10.0,
+   "z0": -1.7571,
+   "x1": 10.3,
+   "z1": 0.9859,
+   "y0": 0.0,
+   "y1": 3.4,
+   "role": "parapet"
+  },
+  {
+   "id": "p-R2-w5",
+   "kind": "blocker",
+   "x0": 10.0,
+   "z0": -4.5,
+   "x1": 10.3,
+   "z1": -1.7571,
+   "y0": 0.0,
+   "y1": 3.7429,
+   "role": "parapet"
+  },
+  {
+   "id": "p-R0-w0",
+   "kind": "blocker",
+   "x0": 2.0,
+   "z0": 4.5,
+   "x1": 2.3,
+   "z1": 7.2428,
+   "y0": 0.0,
+   "y1": 1.3428,
+   "role": "parapet"
+  },
+  {
+   "id": "p-R0-w1",
+   "kind": "blocker",
+   "x0": 2.0,
+   "z0": 7.2428,
+   "x1": 2.3,
+   "z1": 9.9856,
+   "y0": 0.0,
+   "y1": 1.6857,
+   "role": "parapet"
+  },
+  {
+   "id": "p-R0-e0",
+   "kind": "blocker",
+   "x0": 5.0,
+   "z0": 4.5,
+   "x1": 5.3,
+   "z1": 7.2428,
+   "y0": 0.0,
+   "y1": 1.3428,
+   "role": "parapet"
+  },
+  {
+   "id": "p-R0-e1",
+   "kind": "blocker",
+   "x0": 5.0,
+   "z0": 7.2428,
+   "x1": 5.3,
+   "z1": 9.9856,
+   "y0": 0.0,
+   "y1": 1.6857,
+   "role": "parapet"
+  },
+  {
+   "id": "p-R1-e0",
+   "kind": "blocker",
+   "x0": -9.3,
+   "z0": -1.0712,
+   "x1": -9.0,
+   "z1": 2.3576,
+   "y0": 0.0,
+   "y1": 2.1143,
+   "role": "parapet"
+  },
+  {
+   "id": "p-R1-e1",
+   "kind": "blocker",
+   "x0": -9.3,
+   "z0": -4.5,
+   "x1": -9.0,
+   "z1": -1.0712,
+   "y0": 0.0,
+   "y1": 2.5429,
+   "role": "parapet"
+  },
+  {
+   "id": "p-S2-e",
+   "kind": "blocker",
+   "x0": -6.0,
+   "z0": -4.5,
+   "x1": -5.84,
+   "z1": -3.1,
+   "y0": 0.0,
+   "y1": 2.5429,
+   "role": "parapet"
+  },
+  {
+   "id": "tea-table-1",
+   "kind": "blocker",
+   "x0": -8.6,
+   "z0": 2.9,
+   "x1": -7.2,
+   "z1": 4.3,
+   "y0": 0.0,
+   "y1": 1.4357,
+   "role": "table"
+  },
+  {
+   "id": "tea-table-2",
+   "kind": "blocker",
+   "x0": -11.1,
+   "z0": 5.7,
+   "x1": -9.7,
+   "z1": 7.1,
+   "y0": 0.0,
+   "y1": 1.4357,
+   "role": "table"
+  },
+  {
+   "id": "tea-table-3",
+   "kind": "blocker",
+   "x0": -8.6,
+   "z0": 8.1,
+   "x1": -7.2,
+   "z1": 9.5,
+   "y0": 0.0,
+   "y1": 1.4357,
+   "role": "table"
+  },
+  {
+   "id": "study-table",
+   "kind": "blocker",
+   "x0": 6.8,
+   "z0": 3.5,
+   "x1": 9.3,
+   "z1": 4.4,
+   "y0": 0.0,
+   "y1": 1.4357,
+   "role": "table"
+  },
+  {
+   "id": "study-shelf",
+   "kind": "blocker",
+   "x0": 9.4,
+   "z0": 0.4,
+   "x1": 10.0,
+   "z1": 3.0,
+   "y0": 0.0,
+   "y1": 2.8857,
+   "role": "shelf"
+  },
+  {
+   "id": "shrine-altar",
+   "kind": "blocker",
+   "x0": -10.0,
+   "z0": -11.6,
+   "x1": -7.6,
+   "z1": -10.4,
+   "y0": 1.5429,
+   "y1": 2.7429,
+   "role": "altar"
+  },
+  {
+   "id": "pool",
+   "kind": "blocker",
+   "x0": -10.6,
+   "z0": 12.2,
+   "x1": -7.6,
+   "z1": 13.6,
+   "y0": 0.0,
+   "y1": 1.1357,
+   "role": "water",
+   "note": "a pool, never ground (1E.2C)"
+  },
+  {
+   "id": "tree-tea",
+   "kind": "blocker",
+   "x0": -11.8,
+   "z0": 12.6,
+   "x1": -11.0,
+   "z1": 13.4,
+   "y0": 0.6857,
+   "y1": 3.6857,
+   "role": "tree_trunk"
+  },
+  {
+   "id": "tree-shrine",
+   "kind": "blocker",
+   "x0": -11.8,
+   "z0": -8.4,
+   "x1": -11.0,
+   "z1": -7.6,
+   "y0": 1.5429,
+   "y1": 4.5429,
+   "role": "tree_trunk",
+   "note": "map 1.4.0: moved 2.6 m forward, out from under the upper storey"
+  },
+  {
+   "id": "pav-post-1",
+   "kind": "blocker",
+   "x0": 0.5,
+   "z0": -10.7,
+   "x1": 0.9,
+   "z1": -10.3,
+   "y0": 2.7429,
+   "y1": 5.7429,
+   "role": "post"
+  },
+  {
+   "id": "pav-post-2",
+   "kind": "blocker",
+   "x0": 5.9,
+   "z0": -10.7,
+   "x1": 6.3,
+   "z1": -10.3,
+   "y0": 2.7429,
+   "y1": 5.7429,
+   "role": "post"
+  },
+  {
+   "id": "pav-post-3",
+   "kind": "blocker",
+   "x0": 0.5,
+   "z0": -5.3,
+   "x1": 0.9,
+   "z1": -4.9,
+   "y0": 2.7429,
+   "y1": 5.7429,
+   "role": "post"
+  },
+  {
+   "id": "pav-post-4",
+   "kind": "blocker",
+   "x0": 5.9,
+   "z0": -5.3,
+   "x1": 6.3,
+   "z1": -4.9,
+   "y0": 2.7429,
+   "y1": 5.7429,
+   "role": "post"
+  }
+ ],
+ "anchors": [
+  {
+   "id": "A-spawn",
+   "kind": "spawn",
+   "x": 0,
+   "z": 16.3,
+   "facing_deg": 0,
+   "zone": "forecourt",
+   "radius_m": 0.6
+  },
+  {
+   "id": "A-orient",
+   "kind": "orient",
+   "x": 0,
+   "z": 11.6,
+   "facing_deg": 0,
+   "zone": "gate_court",
+   "radius_m": 1.0,
+   "note": "the ring shows below, the pavilion over it"
+  },
+  {
+   "id": "A-tea-1",
+   "kind": "sit",
+   "x": -6.6,
+   "z": 3.6,
+   "facing_deg": 270,
+   "zone": "tea_court",
+   "radius_m": 0.5,
+   "note": "a seat at the table"
+  },
+  {
+   "id": "A-tea-2",
+   "kind": "sit",
+   "x": -9.1,
+   "z": 6.4,
+   "facing_deg": 270,
+   "zone": "tea_court",
+   "radius_m": 0.5,
+   "note": "a seat at the table"
+  },
+  {
+   "id": "A-tea-3",
+   "kind": "sit",
+   "x": -6.6,
+   "z": 8.8,
+   "facing_deg": 270,
+   "zone": "tea_court",
+   "radius_m": 0.5,
+   "note": "a seat at the table"
+  },
+  {
+   "id": "A-tea-watch",
+   "kind": "watch",
+   "x": -6.6,
+   "z": -2.2,
+   "facing_deg": 90,
+   "zone": "tea_court",
+   "radius_m": 0.6,
+   "note": "at the top of the west steps, watching the sparring (decline or wait)"
+  },
+  {
+   "id": "A-practice",
+   "kind": "practice",
+   "x": 0,
+   "z": 0,
+   "facing_deg": 0,
+   "zone": "practice_court",
+   "radius_m": 1.2
+  },
+  {
+   "id": "A-spar-a",
+   "kind": "partner",
+   "x": -1.8,
+   "z": 0,
+   "facing_deg": 90,
+   "zone": "practice_court",
+   "radius_m": 0.6,
+   "pair": "A-spar-b"
+  },
+  {
+   "id": "A-spar-b",
+   "kind": "partner",
+   "x": 1.8,
+   "z": 0,
+   "facing_deg": 270,
+   "zone": "practice_court",
+   "radius_m": 0.6,
+   "pair": "A-spar-a"
+  },
+  {
+   "id": "A-gate-watch",
+   "kind": "watch",
+   "x": -3.5,
+   "z": 6.6,
+   "facing_deg": 0,
+   "zone": "gate_court",
+   "radius_m": 0.6,
+   "note": "at the top of the south steps"
+  },
+  {
+   "id": "A-shrine-1",
+   "kind": "sit",
+   "x": -8.8,
+   "z": -5.6,
+   "facing_deg": 270,
+   "zone": "shrine",
+   "radius_m": 0.6
+  },
+  {
+   "id": "A-shrine-2",
+   "kind": "sit",
+   "x": -10.36,
+   "z": -8.3,
+   "facing_deg": 30,
+   "zone": "shrine",
+   "radius_m": 0.6
+  },
+  {
+   "id": "A-shrine-3",
+   "kind": "sit",
+   "x": -7.24,
+   "z": -8.3,
+   "facing_deg": 150,
+   "zone": "shrine",
+   "radius_m": 0.6
+  },
+  {
+   "id": "A-study-1",
+   "kind": "make",
+   "x": 8.05,
+   "z": 2.6,
+   "facing_deg": 180,
+   "zone": "study_court",
+   "radius_m": 0.6
+  },
+  {
+   "id": "A-study-2",
+   "kind": "make",
+   "x": 8.05,
+   "z": 5.3,
+   "facing_deg": 0,
+   "zone": "study_court",
+   "radius_m": 0.6
+  },
+  {
+   "id": "A-pav-vista",
+   "kind": "vista",
+   "x": -3.0,
+   "z": -6.6,
+   "facing_deg": 180,
+   "zone": "pavilion",
+   "radius_m": 0.8,
+   "note": "over the kerb onto the ring"
+  },
+  {
+   "id": "A-pav-1",
+   "kind": "sit",
+   "x": 3.4,
+   "z": -9.3,
+   "facing_deg": 0,
+   "zone": "pavilion",
+   "radius_m": 0.5
+  },
+  {
+   "id": "A-pav-2",
+   "kind": "sit",
+   "x": 1.9,
+   "z": -6.6,
+   "facing_deg": 0,
+   "zone": "pavilion",
+   "radius_m": 0.5
+  },
+  {
+   "id": "A-pav-3",
+   "kind": "sit",
+   "x": 4.9,
+   "z": -6.6,
+   "facing_deg": 0,
+   "zone": "pavilion",
+   "radius_m": 0.5
+  }
+ ],
+ "cameras": [
+  {
+   "id": "CAM-00",
+   "purpose": "plan: the whole map from above",
+   "ortho": true,
+   "position": [
+    0.5,
+    120,
+    3.01
+   ],
+   "target": [
+    0.5,
+    0,
+    3.0
+   ],
+   "fov": 50
+  },
+  {
+   "id": "CAM-01",
+   "purpose": "arrival: the ring and the pavilion seen through the moon gate",
+   "position": [
+    0,
+    2.2857000000000003,
+    17.4
+   ],
+   "target": [
+    0,
+    0.8,
+    -2.0
+   ],
+   "fov": 60,
+   "must_see": [
+    "A-orient",
+    "practice"
+   ]
+  },
+  {
+   "id": "CAM-02",
+   "purpose": "tea court: the three tables from the shrine edge",
+   "position": [
+    -7.0,
+    3.7429,
+    -6.0
+   ],
+   "target": [
+    -8.8,
+    0.6857,
+    6.5
+   ],
+   "fov": 60,
+   "must_see": [
+    "A-tea-1",
+    "A-tea-2",
+    "A-tea-3"
+   ]
+  },
+  {
+   "id": "CAM-03",
+   "purpose": "practice: the sparring pair from the pavilion",
+   "position": [
+    -4.6,
+    6.1429,
+    -6.4
+   ],
+   "target": [
+    0.3,
+    0.0,
+    0.6
+   ],
+   "fov": 60,
+   "must_see": [
+    "practice",
+    "A-spar-a",
+    "A-spar-b"
+   ]
+  },
+  {
+   "id": "CAM-04",
+   "purpose": "watch: the sparring from the top of the west steps",
+   "position": [
+    -8.3,
+    2.6856999999999998,
+    -2.8
+   ],
+   "target": [
+    0,
+    -1.6,
+    0
+   ],
+   "fov": 60,
+   "must_see": [
+    "A-spar-a",
+    "A-spar-b",
+    "A-tea-watch"
+   ]
+  },
+  {
+   "id": "CAM-05",
+   "purpose": "shrine: the sitting circle from the shrine stair",
+   "position": [
+    -8.8,
+    4.1429,
+    -1.0
+   ],
+   "target": [
+    -8.8,
+    1.7429,
+    -8.0
+   ],
+   "fov": 60,
+   "must_see": [
+    "A-shrine-1",
+    "A-shrine-2",
+    "A-shrine-3"
+   ]
+  },
+  {
+   "id": "CAM-06",
+   "purpose": "study: both sides of the table from above its east end",
+   "position": [
+    9.6,
+    4.0857,
+    8.6
+   ],
+   "target": [
+    8.0,
+    0.9857,
+    3.9
+   ],
+   "fov": 60,
+   "must_see": [
+    "A-study-1",
+    "A-study-2",
+    "study-table"
+   ]
+  },
+  {
+   "id": "CAM-07",
+   "purpose": "pavilion: the gathering under the roof, from beside the ramp head",
+   "position": [
+    10.5,
+    5.1429,
+    -9.0
+   ],
+   "target": [
+    3.4,
+    3.3429,
+    -7.8
+   ],
+   "fov": 60,
+   "must_see": [
+    "A-pav-1",
+    "A-pav-2",
+    "A-pav-3"
+   ]
+  },
+  {
+   "id": "CAM-09",
+   "purpose": "gorge: the bridge and the falls beyond it, from the pavilion terrace",
+   "position": [
+    -3.6,
+    4.3429,
+    -6.0
+   ],
+   "target": [
+    7.0,
+    8.0,
+    -50.0
+   ],
+   "fov": 60,
+   "must_see": [
+    "G-falls-1",
+    "G-falls-2"
+   ],
+   "note": "the bridge deck is seen from below here, so its top-surface points cannot count; the landscape frame sees it"
+  },
+  {
+   "id": "CAM-10",
+   "purpose": "tea drinkers: a seat at the first tea table, among the people drinking",
+   "position": [
+    -7.9,
+    1.8557,
+    6.3
+   ],
+   "target": [
+    -7.3,
+    1.25,
+    1.0
+   ],
+   "fov": 54,
+   "must_see": [
+    "tea-table-1"
+   ]
+  },
+  {
+   "id": "CAM-08",
+   "purpose": "ramp: the pavilion ramp from its foot",
+   "position": [
+    11.65,
+    3.4856999999999996,
+    14.0
+   ],
+   "target": [
+    11.65,
+    2.2,
+    -4.5
+   ],
+   "fov": 60,
+   "must_see": [
+    "R2"
+   ]
+  }
+ ],
+ "kinds": {
+  "slab": "a solid box from y0 to top; its top is ground",
+  "disc": "a solid cylinder from y0 to top; its top is ground",
+  "ramp": "a solid wedge; ground rises from ya to yb along axis",
+  "blocker": "a solid box from y0 to y1 that is never ground (walls, kerbs, posts, tables, water); draw false means collision only"
+ }
+}

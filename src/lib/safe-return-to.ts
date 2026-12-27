@@ -1,8 +1,29 @@
 /**
- * Same-origin path only; blocks protocol-relative `//…` open redirects.
+ * Same-origin path only; blocks protocol-relative `//…`, backslash tricks like `/\evil.example`, control characters,
+ * and any value that the URL parser resolves to another origin.
  */
 export function isSafeAppPath(path: string): boolean {
-  return path.startsWith('/') && !path.startsWith('//')
+  if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//')) return false
+  if (path.includes('\\') || /[\u0000-\u001f\u007f]/.test(path)) return false
+  try {
+    const base = 'https://app.example'
+    const parsed = new URL(path, base)
+    return parsed.origin === base
+  } catch {
+    return false
+  }
+}
+
+/** Resolve a return path against this origin, falling back to `/` unless the parsed URL keeps the same origin. */
+export function safeReturnUrl(path: string, origin: string): URL {
+  const fallback = new URL('/', origin)
+  if (!isSafeAppPath(path)) return fallback
+  try {
+    const parsed = new URL(path, origin)
+    return parsed.origin === origin ? parsed : fallback
+  } catch {
+    return fallback
+  }
 }
 
 /**

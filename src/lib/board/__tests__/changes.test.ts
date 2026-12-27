@@ -15,6 +15,7 @@ describe('the change log fold (live board step 2)', () => {
     expect(out.changes.map((c) => c.seq)).toEqual([5, 6])
     expect(out.next).toBe(6)
     expect(out.more).toBe(false)
+    expect(out.changes[0].at).toBe(new Date(now - 60_000).toISOString())
   })
 
   it('keeps the cursor before a save still settling, so the next ask carries it again', () => {

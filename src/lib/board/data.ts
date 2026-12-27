@@ -1,7 +1,10 @@
 import 'server-only'
+import { db } from '@/lib/db'
 import { latestDocs, type Docs } from './store'
 import { leanDocs } from './pictures'
 import { SINGULAR, listOf } from './settled'
+import { listsForPage } from './blank/lists'
+import { drawnFrom } from './blank/holds'
 
 /**
  * The board's cards and the answers on them, all from bars-engine's own store. `rows` holds one document per card, its
@@ -128,12 +131,35 @@ export function recordedAt(entry: Doc): number {
   return Date.parse(`${String(entry.recorded)}T23:59:59Z`)
 }
 
+const idsNamed = (v: unknown): string[] => (Array.isArray(v) ? v : typeof v === 'string' ? [v] : []).filter((x): x is string => typeof x === 'string')
+
+/**
+ * Which card replaced each older one: `{old: newest of its chain}`, from every question and position that names it in
+ * `supersedes`, whether the newer card is open, answered or settled. This is board/lineage.py rows_superseded_by in the
+ * home repo, and the page's rwFolds. Answering the newer card settles the question, so it never brings the old card back
+ * (2026-12-24: four cards he had already ruled on were open again, because only an open replacement counted).
+ */
+export function replacedBy(cards: Iterable<{ id: string; supersedes?: unknown }>): Map<string, string> {
+  const all = [...cards]
+  const known = new Set(all.map((c) => c.id))
+  const direct = new Map<string, string>()
+  for (const c of all) for (const old of idsNamed(c.supersedes)) if (old !== c.id && known.has(old) && !direct.has(old)) direct.set(old, c.id)
+  const out = new Map<string, string>()
+  for (const [old, first] of direct) {
+    let top = first
+    for (const seen = new Set([old]); direct.has(top) && !seen.has(top); ) { seen.add(top); top = direct.get(top)! }
+    if (top !== old) out.set(old, top)
+  }
+  return out
+}
+
 /**
  * A card the record settled is not a decision to make, so the page does not draw it (Wendell, 2026-11-13: "If its
  * resolved I don't need to see it on the page, so long as it's still in the store"). Its card and its resolved entry
  * both stay in the store; they just do not go out in the page's script. A deferred entry stays (it comes back), a card
  * he answered after the record settled stays, and the ids a battle names keep their resolved entry, since the battle
- * draws its outcome from it.
+ * draws its outcome from it. An unanswered card whose replacement is settled goes with it, unless he brought it back
+ * (`unfolded`) or a battle holds it: the page folds a replaced card under its newer one, and here there is none to draw.
  */
 export function trimSettled(out: Doc): void {
   const resolved = out.resolved as Resolved
@@ -154,6 +180,8 @@ export function trimSettled(out: Doc): void {
     const saved = typeof entry.saved_at === 'string' ? Date.parse(entry.saved_at) : NaN
     return markTimes.some((t) => (saved - t) / 1000 >= 0 && (saved - t) / 1000 <= 120)
   }
+  const both = (['questions', 'positions'] as const).flatMap((k) => (out[k] as Doc[] | undefined) ?? [])
+  const replaced = replacedBy(both.map((c) => ({ id: String(c.id), supersedes: c.supersedes })))
   for (const kind of LISTS) {
     const entries = resolved[kind]
     const cards = out[kind] as Doc[] | undefined
@@ -169,6 +197,14 @@ export function trimSettled(out: Doc): void {
     out[kind] = cards.filter((c) => !settled.has(String(c.id)))
     for (const id of settled) if (!inBattle.has(id)) delete entries[id]
   }
+  const drawn = new Set((['questions', 'positions'] as const).flatMap((k) => ((out[k] as Doc[] | undefined) ?? []).map((c) => String(c.id))))
+  for (const kind of ['questions', 'positions'] as const) {
+    const cards = out[kind] as Doc[] | undefined
+    if (cards) out[kind] = cards.filter((c) => {
+      const top = replaced.get(String(c.id))
+      return !top || drawn.has(top) || !!c.savedAt || !!c.unfolded || !!resolved[kind]?.[String(c.id)] || inBattle.has(String(c.id))
+    })
+  }
   // The page reads the resolved map by the four plural kinds only; the singular ones hold battle turns it never looks up.
   for (const k of ['position', 'question', 'term', 'cause']) delete resolved[k]
 }
@@ -179,7 +215,11 @@ export function merge(docs: Docs): Doc {
   for (const [kind, cards] of Object.entries(foldRows(docs.rows ?? {})))
     out[kind] = overlay(cards, docs[kind] ?? {})
   const resolved = foldRecords(docs.records ?? {})
-  for (const [kind, entries] of Object.entries(foldResolved(docs.resolved ?? {}))) resolved[kind] = { ...(resolved[kind] ?? {}), ...entries }
+  for (const [kind, entries] of Object.entries(foldResolved(docs.resolved ?? {}))) {
+    const was = resolved[kind] ?? {}
+    // A bulk `logged` stamp says a card left the board; the decision under it is still the decision (blank/holds.ts).
+    resolved[kind] = { ...was, ...Object.fromEntries(Object.entries(entries).map(([id, e]) => [id, drawnFrom(was[id], e)])) }
+  }
   // Always present, so the page can look up any kind before anything is settled.
   out.resolved = { positions: {}, questions: {}, terms: {}, causes: {}, ...resolved }
   const morning = docs.morning
@@ -202,6 +242,11 @@ export function merge(docs: Docs): Doc {
   const battles = [...held, ...fromRows.filter((b) => !named.has(String(b.id)))]
   if (battles.length) out.battles = battles
   trimSettled(out)
+  // The lists a build used to bake into the page (projects, the harbour): one store record each. The decks are worked out
+  // here from the open questions, and never saved.
+  const settled = (out.resolved as Resolved).questions ?? {}
+  const open = ((out.questions as Doc[] | undefined) ?? []).filter((q) => q.id && !settled[String(q.id)])
+  Object.assign(out, listsForPage(docs.records ?? {}, open as unknown as { id: string }[]))
   return out
 }
 
@@ -210,10 +255,28 @@ export function merge(docs: Docs): Doc {
  * at all and the fault is named, rather than a copy that hides it.
  */
 export async function boardData(board = 'council', origin?: string): Promise<Doc | null> {
-  const docs = await latestDocs(board).catch(() => ({}) as Docs)
+  // Same store, same answer: while no save has landed since the last build of this data, the folded result is reused,
+  // so a warm server answers a reload without reading the store again. Every save takes the next `seq`, so the
+  // newest `seq` names the store's state.
+  const seq = await newestSeq(board)
+  const key = seq === null ? null : `${board}|${origin ?? ''}|${seq}`
+  if (key && built?.key === key) return built.data
+  // Only the `resolved` and `board-list` records fold into the page (foldRecords, listsForPage); the rest of `records` is the council's files (44 MB of
+  // research alone on 2026-12-07) and made this read take about 14 s.
+  const docs = await latestDocs(board, { recordKinds: ['resolved', 'board-list'] }).catch(() => ({}) as Docs)
   if (!Object.keys(docs).length) return null
   // Pictures go out as links to /api/board/picture, fetched when the page draws them: the question rows held about 7 MB
   // of base64, which kept /board/data.js from loading. Links name the collection each picture lives in, so the overlay
   // of an answer over a card keeps working.
-  return merge(origin ? (leanDocs(docs, origin, board) as Docs) : docs)
+  const data = merge(origin ? (leanDocs(docs, origin, board) as Docs) : docs)
+  if (key) built = { key, data }
+  return data
+}
+
+let built: { key: string; data: Doc } | null = null
+
+/** The newest save number of a board, or null where it cannot be read (the data is then built fresh, never reused). */
+async function newestSeq(board: string): Promise<string | null> {
+  try { return (await db.boardSave.aggregate({ where: { board }, _max: { seq: true } }))._max.seq?.toString() ?? null }
+  catch { return null }
 }

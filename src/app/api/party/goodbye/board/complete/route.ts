@@ -1,5 +1,6 @@
 import { buildGoodbyePayload, completePlay, getGoodbyePartyId } from '@/lib/goodbye-party/service'
 import { errorResponse, requirePartyPlayer } from '@/lib/goodbye-party/http'
+import { partyApiSignInRequired } from '@/lib/party-access'
 
 /**
  * "I did this". Optional and never penalized — a play may stay Active all night.
@@ -7,6 +8,8 @@ import { errorResponse, requirePartyPlayer } from '@/lib/goodbye-party/http'
  * the BAR capture, which is allowed to fail without failing the completion.
  */
 export async function POST(request: Request) {
+  const signedOut = await partyApiSignInRequired()
+  if (signedOut) return signedOut
   try {
     const actor = await requirePartyPlayer()
     const body = await request.json()

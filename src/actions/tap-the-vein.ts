@@ -17,6 +17,7 @@ import { db } from '@/lib/db'
 import { revalidatePath } from 'next/cache'
 import { getCurrentPlayer } from '@/lib/auth'
 import { MAX_TASKS_PER_DAY } from '@/lib/tap-the-vein/constants'
+import { PATREON_REF, goalKeyOf } from '@/lib/patreon-goals/tally'
 import { ttvNextDay } from '@/lib/tap-the-vein/day'
 import { todayKey, todayStart } from '@/lib/tap-the-vein/day-server'
 import { TTV_PATH_SOURCES } from '@/lib/tap-the-vein/paths'
@@ -865,7 +866,7 @@ export async function drawSeed(taskId: string): Promise<TtvResult<{ task: TtvTas
  */
 type PromoteTaskToBarResult = { error: string } | { barId: string; plantSnapshot: unknown | null }
 
-export async function promoteTaskToBar(taskId: string): Promise<PromoteTaskToBarResult> {
+export async function promoteTaskToBar(taskId: string, patreonGoal?: string): Promise<PromoteTaskToBarResult> {
   const player = await getCurrentPlayer()
   if (!player) return { error: 'Not authenticated' }
   try {
@@ -881,6 +882,11 @@ export async function promoteTaskToBar(taskId: string): Promise<PromoteTaskToBar
     const barId = await artifactIdForTask(player.id, task)
     if (!barId) return { error: 'Failed to plant task as a BAR' }
 
+    // A chosen Patreon goal tags the BAR so the goal totals move (same tag writePlantTriadToBar writes).
+    const goalKey = goalKeyOf(patreonGoal)
+    if (goalKey) {
+      await db.customBar.updateMany({ where: { id: barId, creatorId: player.id }, data: { campaignRef: PATREON_REF, campaignGoal: goalKey } })
+    }
     revalidatePath('/tap-the-vein')
     revalidatePath('/vault')
     const bar = await db.customBar.findFirst({ where: { id: barId, creatorId: player.id }, select: { plantSnapshot: true } })
@@ -902,6 +908,7 @@ export async function plantTask(input: {
   experienceIntent: string
   dissatisfaction: string[]
   satisfaction: string[]
+  patreonGoal?: string
 }): Promise<TtvResult<{ barId: string; plantSnapshot: LensGoalTrace | null }>> {
   const player = await getCurrentPlayer()
   if (!player) return { error: 'Not authenticated' }
@@ -928,7 +935,7 @@ export async function plantTask(input: {
       experienceIntent,
       dissatisfaction: input.dissatisfaction,
       satisfaction: input.satisfaction,
-    })
+    }, input.patreonGoal)
 
     revalidatePath('/tap-the-vein')
     revalidatePath('/garden')

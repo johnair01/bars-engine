@@ -5,6 +5,7 @@ import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
 import { getCurrentPlayer } from '@/lib/auth'
 import { isGoodbyePartyAdmin } from './service'
+import { setPlayerSessionCookie } from '@/lib/player-session'
 
 /** Own cookie namespace so a guest at this party is not a guest at Valkyrie's. */
 export const PARTY_SESSION_COOKIE = 'goodbye_party_session'
@@ -53,13 +54,7 @@ export async function requirePartyAdmin(adminToken?: string | null) {
 }
 
 export function setPartyPlayerCookie(response: NextResponse, playerId: string) {
-  response.cookies.set('bars_player_id', playerId, {
-    httpOnly: false,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
-    path: '/',
-    maxAge: 60 * 60 * 24 * 14,
-  })
+  setPlayerSessionCookie(response.cookies, playerId, 60 * 60 * 24 * 14)
 }
 
 export function errorResponse(error: unknown, fallback: string, status = 400) {

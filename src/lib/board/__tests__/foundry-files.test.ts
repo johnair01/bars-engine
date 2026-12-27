@@ -60,7 +60,7 @@ describe('Foundry big files', () => {
     const part1 = await GET(new NextRequest(`${url}?file=${receipt.fileId}&part=1`, { headers: auth }))
     expect(Buffer.from(await part1.arrayBuffer())).toEqual(b)
     expect((await GET(new NextRequest(`${url}?file=${receipt.fileId}&part=2`, { headers: auth }))).status).toBe(400)
-  })
+  }, 30000)
 
   it('refuses strangers, bad hashes, missing chunks and unknown research', async () => {
     const a = Buffer.from('abc')

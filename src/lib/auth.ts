@@ -1,10 +1,11 @@
 import { db } from '@/lib/db'
 import { cookies } from 'next/headers'
 import { cache } from 'react'
+import { PLAYER_SESSION_COOKIE, playerIdFromSessionValue } from '@/lib/player-session'
 
 export const getCurrentPlayer = cache(async () => {
     const cookieStore = await cookies()
-    let playerId = cookieStore.get('bars_player_id')?.value
+    let playerId = playerIdFromSessionValue(cookieStore.get(PLAYER_SESSION_COOKIE)?.value) ?? undefined
 
     // DEV BYPASS: Allow testing auth-protected pages
     // Set DEV_PLAYER_ID in .env to auto-authenticate in development

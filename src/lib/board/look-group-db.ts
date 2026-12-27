@@ -1,4 +1,5 @@
 import 'server-only'
+import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import type { PrismaClient, Prisma } from '@prisma/client'
 import { latestDoc } from './store'
 import { groupKey, groupedBasis, groupedLine, planLookSave, rehomedBasis, rehomeLine, type LookRow, type LookPlan } from './look-group'
@@ -37,10 +38,10 @@ const open = (id: string) => ({ state: { not: 'done' }, basis: { path: ['rows'],
 
 /** Open tickets that name any look in `from` now also rest on `to`. Nothing is deleted or orphaned. */
 export async function rehomeTickets(db: PrismaClient, from: string[], to: string, now = new Date()) {
-  const found = (await db.workTicket.findMany({ where: { OR: from.map(open) } }))
+  const found = (await db.workTicket.findMany({ where: { lane: { not: EXECUTION_LANE }, OR: from.map(open) } }))
     .filter(t => !((t.basis as { rows?: string[] } | null)?.rows ?? []).includes(to))
   for (const t of found) {
-    await db.workTicket.update({ where: { id: t.id }, data: {
+    await db.workTicket.updateMany({ where: { id: t.id, lane: { not: EXECUTION_LANE } }, data: {
       basis: rehomedBasis(t.basis, from, to, now.toISOString()) as Prisma.InputJsonValue, brief: t.brief + rehomeLine(from, to) } })
   }
   return found.length
@@ -49,7 +50,7 @@ export async function rehomeTickets(db: PrismaClient, from: string[], to: string
 /** The ticket this answer made names every look it covers. */
 export async function groupTicket(db: PrismaClient, ticketId: string, covered: string[]) {
   const t = await db.workTicket.findUnique({ where: { id: ticketId } })
-  if (!t || !covered.length) return
-  await db.workTicket.update({ where: { id: t.id }, data: {
+  if (!t || t.lane === EXECUTION_LANE || !covered.length) return
+  await db.workTicket.updateMany({ where: { id: t.id, lane: { not: EXECUTION_LANE } }, data: {
     basis: groupedBasis(t.basis, covered) as Prisma.InputJsonValue, brief: t.brief + groupedLine(covered) } })
 }

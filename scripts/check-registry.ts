@@ -1,32 +1,46 @@
 #!/usr/bin/env tsx
 /**
- * Registry freshness
+ * Registry check
  *
- * Fails when public/registry.json no longer matches the routes in src, so a route added without refreshing the registry
- * is caught by `npm run check` instead of showing up as a changed file after a build. Nothing is written: the check
- * renders the file the build would write and compares the two.
+ * public/registry.json is generated, not committed: `npm run build` runs `npm run build:registry` before `next build`,
+ * and scripts/local/dev.sh runs it before `next dev`. (It used to be committed and compared here; because it records
+ * each route's line number, nearly every pull request that touched a route then conflicted with main on that file.)
+ *
+ * This check builds the registry in memory and fails when it cannot be built or finds no routes, so a broken
+ * generator is still caught by `npm run check` before a build. Nothing is written.
+ *
+ * It also fails when the file is committed again. That happened on 2026-12-19, the day after it was removed, when a branch
+ * that still carried it was merged.
  *
  * Usage:
  *   npm run check:registry
  */
-import * as fs from 'fs'
-import * as path from 'path'
-import { buildRegistry, render } from './build-registry'
+import { execFileSync } from 'node:child_process'
+import { buildRegistry } from './build-registry'
 
-async function main() {
-  const target = path.join(process.cwd(), 'public', 'registry.json')
-  const committed = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : null
-  const wouldWrite = render(await buildRegistry(), committed)
-
-  if (wouldWrite === committed) {
-    console.log('public/registry.json matches the routes in src.')
-    return
+/** Is the generated file in git's index? False outside a git checkout. */
+function isCommitted(): boolean {
+  try {
+    return execFileSync('git', ['ls-files', 'public/registry.json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() !== ''
+  } catch {
+    return false
   }
-  console.error('public/registry.json does not match the routes in src; run npm run build:registry and commit it.')
-  process.exit(1)
 }
 
-main().catch(error => {
+async function main() {
+  if (isCommitted()) {
+    console.error('registry check: public/registry.json is generated and must not be committed. Run: git rm --cached public/registry.json')
+    process.exit(1)
+  }
+  const registry = await buildRegistry()
+  if (!registry.routes.length) {
+    console.error('registry check: no routes were found in src; the generator or the route annotations are broken.')
+    process.exit(1)
+  }
+  console.log(`registry builds: ${registry.routes.length} routes.`)
+}
+
+main().catch((error) => {
   console.error('registry check error:', error)
   process.exit(1)
 })

@@ -1,5 +1,6 @@
 'use server'
 
+import { baseReward as questBaseReward } from '@/lib/quest-grammar/nesting-quote'
 import { db } from '@/lib/db'
 import { cookies } from 'next/headers'
 import { revalidatePath } from 'next/cache'
@@ -885,7 +886,7 @@ export async function autoCompleteQuestFromTwine(questId: string, runId: string,
         })
 
         // Grant vibeulon reward
-        const rewardAmount = quest?.reward || 1
+        const rewardAmount = questBaseReward(quest)
         if (rewardAmount > 0) {
             await db.vibulonEvent.create({
                 data: {

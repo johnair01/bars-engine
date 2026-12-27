@@ -204,7 +204,7 @@ export const STAGE_TOKENS: Record<CardStage, {
 
 export const SURFACE_TOKENS = {
   bgBase:        '#0a0908',   // screen background (imperceptibly warm, not pure black)
-  surfaceCard:   '#1a1a18',   // card body
+  surfaceCard:   '#2b1e16',   // card body: warm dusk brown, = --ui-panel in public/ui/tokens.css (board answer cultivate-cards-look-1: B, 2026-12-01)
   surfaceElevated: '#242420', // modals, bottom sheets
   surfaceInset:  '#111110',   // description wells within cards
   textPrimary:   '#e8e6e0',   // warm white

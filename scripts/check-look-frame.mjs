@@ -206,6 +206,7 @@ const origin = `http://127.0.0.1:${server.address().port}`
 let browser
 try {
   try { browser = await chromium.launch() } catch (e) {
+    if (/Executable doesn't exist/.test(String(e.message))) skip('no Playwright browser is installed here; run `npx playwright install chromium` where downloads are allowed')
     if (!/libnspr4|libnss3|shared libraries/.test(String(e.message))) throw e
     skip('chromium cannot load its shared libraries here; run `npx playwright install-deps chromium` as root, or put the missing libraries on LD_LIBRARY_PATH')
   }

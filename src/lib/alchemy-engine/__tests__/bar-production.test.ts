@@ -24,7 +24,6 @@ import {
   isAlchemyBar,
   getActionBarChallengerMove,
   getChallengerMoveElement,
-  getChallengerMoveEnergyDelta,
   assertWakeUpTyping,
   type ActionBarContext,
   type IntakeBarContext,
@@ -146,7 +145,6 @@ const actionCtx: ActionBarContext = {
     moveId: 'issue_challenge',
     canonicalMoveId: 'fire_transcend',
     title: 'Issue Challenge',
-    energyDelta: 2,
     element: 'fire',
     narrative: 'Anger → boundary honored',
   }, 'issue_challenge carries full fire_transcend metadata')
@@ -161,7 +159,6 @@ const actionCtx: ActionBarContext = {
     moveId: 'propose_move',
     canonicalMoveId: 'wood_fire',
     title: 'Declare Intention',
-    energyDelta: 1,
     element: 'fire',
     narrative: 'Momentum into action',
   }, 'propose_move carries full wood_fire metadata')
@@ -254,7 +251,6 @@ assert.strictEqual(parseBarAlchemyMetadata('not json'), null, 'Invalid JSON retu
       moveId: 'issue_challenge',
       canonicalMoveId: 'fire_transcend',
       title: 'Issue Challenge',
-      energyDelta: 2,
       element: 'fire',
       narrative: 'Anger → boundary honored',
     },
@@ -282,7 +278,6 @@ assert.strictEqual(isAlchemyBar(null), false, 'Null rejected')
       moveId: 'issue_challenge',
       canonicalMoveId: 'fire_transcend',
       title: 'Issue Challenge',
-      energyDelta: 2,
       element: 'fire',
       narrative: 'Anger → boundary honored',
     },
@@ -298,11 +293,9 @@ assert.strictEqual(
 )
 assert.strictEqual(getActionBarChallengerMove(null), null, 'Returns null for null')
 
-// ─── Move element/energy helpers ───────────────────────────────────────────
+// ─── Move element helpers ───────────────────────────────────────────
 assert.strictEqual(getChallengerMoveElement('issue_challenge'), 'fire', 'issue_challenge element is fire')
 assert.strictEqual(getChallengerMoveElement('propose_move'), 'fire', 'propose_move element is fire')
-assert.strictEqual(getChallengerMoveEnergyDelta('issue_challenge'), 2, 'issue_challenge energy +2')
-assert.strictEqual(getChallengerMoveEnergyDelta('propose_move'), 1, 'propose_move energy +1')
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Cross-phase BAR consistency

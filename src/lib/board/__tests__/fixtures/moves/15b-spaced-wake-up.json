@@ -1,0 +1,15 @@
+{
+  "ledger": [],
+  "record": {
+    "move": "Wake Up",
+    "cites": [
+      "ticket:t1"
+    ]
+  },
+  "ctx": {
+    "actor": "agent"
+  },
+  "expect": {
+    "ok": true
+  }
+}

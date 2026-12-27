@@ -20,6 +20,7 @@ import {
   forkDeclinedAidQuest,
 } from '@/actions/gameboard'
 import { createSubQuest } from '@/actions/quest-nesting'
+import { BASIC_MOVE_CHOICES } from '@/lib/quest-grammar/nesting-quote'
 import { createSupportingBarForQuest } from '@/actions/bars'
 import { QuestOutlineReview } from '@/components/admin/QuestOutlineReview'
 import { logPrePublishFeedback } from '@/actions/narrative-quality-feedback'
@@ -150,6 +151,7 @@ export function GameboardClient({
   const [aidType, setAidType] = useState<'direct' | 'quest'>('direct')
   const [aidLinkedQuestId, setAidLinkedQuestId] = useState<string | null>(null)
   const [aidQuestTitle, setAidQuestTitle] = useState('')
+  const [aidQuestMove, setAidQuestMove] = useState('')
   const [aidQuestDesc, setAidQuestDesc] = useState('')
   const [aidQuestLoading, setAidQuestLoading] = useState(false)
   const [aidCampaignQuests, setAidCampaignQuests] = useState<CampaignQuest[]>([])
@@ -162,6 +164,7 @@ export function GameboardClient({
   const [attachLoading, setAttachLoading] = useState(false)
   const [localSlots, setLocalSlots] = useState(slots)
   const [subquestTitle, setSubquestTitle] = useState('')
+  const [subquestMove, setSubquestMove] = useState('')
   const [subquestDesc, setSubquestDesc] = useState('')
   const [subquestLoading, setSubquestLoading] = useState(false)
   const [showBarAddSlotId, setShowBarAddSlotId] = useState<string | null>(null)
@@ -311,6 +314,7 @@ export function GameboardClient({
         setAidType('direct')
         setAidLinkedQuestId(null)
         setAidQuestTitle('')
+        setAidQuestMove('')
         setAidQuestDesc('')
         window.location.reload()
       }
@@ -330,6 +334,7 @@ export function GameboardClient({
       const result = await createSubQuest(slot.quest.id, {
         title: aidQuestTitle.trim(),
         description: aidQuestDesc.trim() || aidQuestTitle.trim(),
+        moveType: aidQuestMove,
       })
       if (result && 'error' in result) {
         alert(result.error)
@@ -469,6 +474,7 @@ export function GameboardClient({
       const result = await createSubQuest(parentId, {
         title: subquestTitle.trim(),
         description: subquestDesc.trim() || subquestTitle.trim(),
+        moveType: subquestMove,
       })
       if (result && 'error' in result) {
         alert(result.error)
@@ -476,6 +482,7 @@ export function GameboardClient({
         setAddQuestSlotId(null)
         setSubquestTitle('')
         setSubquestDesc('')
+        setSubquestMove('')
         window.location.reload()
       }
     } finally {
@@ -668,7 +675,7 @@ export function GameboardClient({
                     onClick={() => setAddQuestSlotId(addQuestSlotId === slot.id ? null : slot.id)}
                     className="w-full py-2 px-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-sm font-medium rounded-lg transition-colors"
                   >
-                    Add quest (1v)
+                    Add quest
                   </button>
                 </div>
               )}
@@ -875,7 +882,7 @@ export function GameboardClient({
                     onClick={() => setAddQuestSlotId(addQuestSlotId === slot.id ? null : slot.id)}
                     className="w-full py-2 px-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-sm font-medium rounded-lg transition-colors"
                   >
-                    Add quest (1v)
+                    Add quest
                   </button>
                 </div>
               )}
@@ -942,6 +949,7 @@ export function GameboardClient({
               setAidType('direct')
               setAidLinkedQuestId(null)
               setAidQuestTitle('')
+              setAidQuestMove('')
               setAidQuestDesc('')
             }}
           />
@@ -951,7 +959,7 @@ export function GameboardClient({
           >
             <h3 className="text-lg font-bold text-white mb-2">Offer AID</h3>
             <p className="text-zinc-500 text-xs mb-3">
-              Send support to the steward. Direct: message only. Quest: create or link a quest to help unblock them (costs 1v).
+              Send support to the steward. Direct: message only. Quest: create or link a quest to help unblock them.
             </p>
 
             <div className="flex gap-2 mb-3">
@@ -979,7 +987,7 @@ export function GameboardClient({
 
             {aidType === 'quest' && (
               <div className="space-y-3 mb-3 p-3 bg-zinc-800/40 rounded-lg border border-zinc-700/50">
-                <p className="text-zinc-400 text-xs font-medium">Create or link a quest (1v to create)</p>
+                <p className="text-zinc-400 text-xs font-medium">Create or link a quest</p>
                 {aidLinkedQuestId ? (
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-amber-400 text-xs">Quest selected. Add a message below and send.</p>
@@ -1007,12 +1015,23 @@ export function GameboardClient({
                         rows={2}
                         className="w-full px-3 py-2 bg-zinc-800 text-zinc-200 text-sm rounded border border-zinc-700 resize-none"
                       />
+                      <select
+                        aria-label="The move this quest makes"
+                        value={aidQuestMove}
+                        onChange={(e) => setAidQuestMove(e.target.value)}
+                        className="w-full px-3 py-2 bg-zinc-800 text-zinc-200 text-sm rounded border border-zinc-700"
+                      >
+                        <option value="">Choose a move...</option>
+                        {BASIC_MOVE_CHOICES.map((m) => (
+                          <option key={m.id} value={m.id}>{m.label}</option>
+                        ))}
+                      </select>
                       <button
                         onClick={() => handleCreateQuestForAid(aidSlotId)}
-                        disabled={aidQuestLoading || !aidQuestTitle.trim()}
+                        disabled={aidQuestLoading || !aidQuestTitle.trim() || !aidQuestMove}
                         className="w-full py-2 px-3 bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white text-xs font-medium rounded"
                       >
-                        {aidQuestLoading ? 'Creating...' : 'Create quest (1v)'}
+                        {aidQuestLoading ? 'Creating...' : 'Create quest'}
                       </button>
                     </div>
                     {aidCampaignQuests.length > 0 && (
@@ -1056,6 +1075,7 @@ export function GameboardClient({
                   setAidType('direct')
                   setAidLinkedQuestId(null)
                   setAidQuestTitle('')
+                  setAidQuestMove('')
                   setAidQuestDesc('')
                 }}
                 className="py-2 px-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-sm rounded-lg"
@@ -1082,7 +1102,7 @@ export function GameboardClient({
               <h2 className="text-lg font-bold text-white">
                 Add quest to &quot;{addQuestSlot.quest.title}&quot;
               </h2>
-              <p className="text-zinc-500 text-xs mt-1">Cost: 1 vibeulon per action</p>
+              <p className="text-zinc-400 text-xs mt-1">Attaching a quest you already have costs 1 vibeulon. A new subquest that makes a move is free.</p>
             </div>
 
             <div className="p-4 space-y-6 max-h-[70vh] overflow-y-auto">
@@ -1130,9 +1150,20 @@ export function GameboardClient({
                         rows={2}
                         className="w-full px-3 py-2 bg-zinc-800 text-zinc-200 text-sm rounded border border-zinc-700 resize-none"
                       />
+                      <select
+                        aria-label="The move this quest makes"
+                        value={subquestMove}
+                        onChange={(e) => setSubquestMove(e.target.value)}
+                        className="w-full px-3 py-2 bg-zinc-800 text-zinc-200 text-sm rounded border border-zinc-700"
+                      >
+                        <option value="">Choose a move...</option>
+                        {BASIC_MOVE_CHOICES.map((m) => (
+                          <option key={m.id} value={m.id}>{m.label}</option>
+                        ))}
+                      </select>
                       <button
                         onClick={() => handleAddSubquest(addQuestSlot.quest!.id)}
-                        disabled={subquestLoading || !subquestTitle.trim()}
+                        disabled={subquestLoading || !subquestTitle.trim() || !subquestMove}
                         className="w-full py-2 px-3 bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white text-xs font-medium rounded"
                       >
                         {subquestLoading ? 'Creating...' : 'Create subquest'}

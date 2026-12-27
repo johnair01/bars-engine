@@ -1,0 +1,17 @@
+{
+  "ledger": [],
+  "record": {
+    "move": "wakeUp",
+    "cites": [
+      "t"
+    ],
+    "legacy": true
+  },
+  "ctx": {
+    "actor": "agent"
+  },
+  "expect": {
+    "ok": false,
+    "reason": "never by a caller"
+  }
+}

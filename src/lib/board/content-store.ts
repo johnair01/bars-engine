@@ -11,6 +11,10 @@
  * new one is one more backend here. Today's backend is a private Vercel Blob store. The old raw fetch stays only behind
  * BOARD_CONTENT_RAW_FALLBACK=1 until every picture serves from the store. */
 import { get, put } from '@vercel/blob'
+import { mkdir, readFile as fsRead, writeFile as fsWrite } from 'node:fs/promises'
+import { dirname, join, resolve, sep } from 'node:path'
+import { Readable } from 'node:stream'
+import { isLocalDatabaseUrl } from '@/lib/local-db-guard'
 
 export type Entry = { sha: string; type: string; size: number }
 export type Manifest = { at: string; files: Record<string, Entry> }
@@ -43,9 +47,20 @@ const ALLOWED = [
   /^ontology\/manifest\.yaml$/,
   /^ontology\/v0\.1\/QUICKSTART\.md$/,
   /^canon\/mechanics\/[A-Za-z0-9._-]+\.yaml$/,
+  /** What a lane inherits through ontology_profile and canon_lookup (council-knowledge-gateway-001, 2026-12-06), by
+   * name and with no wildcard: the game_design profile's source files, the Gameplay Atlas by id, the play canon, and
+   * the revision file the council's push writes over them. Private store, same tokens; to take one back, remove its
+   * line here and in six-faces-council board/push_content.py. */
+  /^ontology\/v0\.1\/source\/(design-philosophy-draft-v0\.1\.md|design-ontology-model-v0\.1\.md|design-ontology-v0\.1\.yaml|atlas-mechanics\.yaml|design-ontology-six-face-council-brief\.md)$/,
+  /^ontology\/v0\.1\/source\/council-phase-a\/sage-canon-reconciliation\.md$/,
+  /^canon\/play-canon\.md$/,
+  /^ontology\/revision\.json$/,
   /** A strand's callsheet (its signed stages and its NEXT steps) and the floors a place owes (pipeline-mcp, 2026-11-13):
    * the pipeline door's brief and status read them. Top-level callsheets only; a round's files are allowed above. */
   /^council\/callsheets\/[A-Za-z0-9._-]+\.md$/i,
+  /** A strand's pipeline artifacts (its game frame, its roles), one folder per strand, at most one folder deeper.
+   * pipeline_status names them. Keep in step with six-faces-council board/push_content.py. */
+  /^council\/callsheets\/pipeline\/[A-Za-z0-9._-]+\/([A-Za-z0-9._-]+\/)?[A-Za-z0-9._-]+\.md$/,
   /^council\/look\/floors\.json$/,
   /** A look's reference frames and the recipe that regenerates them (2026-11-09): the pictures a look was drawn
    * against. Served only to the owner or a council session, never at /board/stills. */
@@ -106,10 +121,49 @@ export function blobBackend(token = boardToken()): ContentBackend | null {
   }
 }
 
+/** A filesystem store for local dev only (scripts/local/dev.sh dev), so the kit shelf, the live files and the Foundry
+ * Ledger work with no Blob token. Same keys as the Blob store, under `<dir>/board-content/`. A sidecar `<key>.type`
+ * holds the content type. */
+export function fileBackend(dir: string): ContentBackend {
+  const root = resolve(dir, ROOT)
+  const at = (key: string) => {
+    const p = resolve(root, key)
+    if (!p.startsWith(root + sep)) throw new Error('content key outside the store: ' + key)
+    return p
+  }
+  return {
+    name: 'local-file',
+    async read(key) {
+      try {
+        const bytes = await fsRead(at(key))
+        const type = await fsRead(at(key) + '.type', 'utf8').catch(() => undefined)
+        return { body: Readable.toWeb(Readable.from([new Uint8Array(bytes)])) as ReadableStream<Uint8Array>, type }
+      } catch { return null }
+    },
+    async write(key, bytes, type) {
+      const p = at(key)
+      await mkdir(dirname(p), { recursive: true })
+      await fsWrite(p, bytes)
+      await fsWrite(p + '.type', type)
+    },
+  }
+}
+
+/** The file store is offered only to a dev server (NODE_ENV=development) outside Vercel, with no database or a local
+ * one: never in production, never beside a remote DATABASE_URL (docs/LOCAL_FIRST_TESTING.md). BOARD_LOCAL_STORE_DIR
+ * moves it from `.local-dev/content-store`. */
+export function localFileBackend(env: Record<string, string | undefined> = process.env): ContentBackend | null {
+  if (env.NODE_ENV !== 'development' || env.VERCEL === '1' || env.VERCEL_ENV) return null
+  if (env.DATABASE_URL && !isLocalDatabaseUrl(env.DATABASE_URL)) return null
+  return fileBackend(env.BOARD_LOCAL_STORE_DIR || join(process.cwd(), '.local-dev', 'content-store'))
+}
+
 let backendOverride: ContentBackend | null | undefined
-/** Tests swap the backend in; production reads the env. */
+/** Tests swap the backend in; production reads the env, and a local dev server with no Blob token falls back to files. */
 export function setBackend(b: ContentBackend | null | undefined) { backendOverride = b; manifestCache = null; texts.clear() }
-export function backend(): ContentBackend | null { return backendOverride !== undefined ? backendOverride : blobBackend() }
+export function backend(): ContentBackend | null {
+  return backendOverride !== undefined ? backendOverride : blobBackend() ?? localFileBackend()
+}
 
 let manifestCache: { m: Manifest; at: number } | null = null
 const MANIFEST_MS = 60_000
@@ -242,6 +296,11 @@ export async function readText(path: string): Promise<string | null> {
   const t = await new Response(f.body).text()
   if (f.sha) { if (texts.size > 200) texts.clear(); texts.set(f.sha, t) }
   return t
+}
+
+/** Every path pushed under a folder, at any depth, sorted. The store only. */
+export async function listPaths(folder: string): Promise<string[]> {
+  return Object.keys((await manifest()).files).filter(p => p.startsWith(folder) && allowedPath(p)).sort()
 }
 
 /** The file names pushed under a folder (`council/ledger/`), as the GitHub contents listing used to give them. */

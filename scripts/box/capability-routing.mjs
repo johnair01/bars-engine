@@ -8,10 +8,10 @@ const ordered = (a,b) => a < b ? -1 : a > b ? 1 : 0;
 const modes = ['deterministic','model'];
 const allowedLanes = ['claude','freebuff','deepai','zo','calrunian'];
 
-export function routeUndertaking(task, providers, nowMs) {
+export function routeUndertaking(task, providers, nowMs, knownLanes = allowedLanes) {
   const blocked = (reason, exclusions = []) => ({status:'blocked',reason,exclusions});
   if (!task || task.version !== 1 || !validId(task.id) || !modes.includes(task.mode) ||
-      !ids(task.lanes) || !task.lanes.length || !task.lanes.every(x=>allowedLanes.includes(x)) ||
+      !ids(task.lanes) || !task.lanes.length || !task.lanes.every(x=>knownLanes.includes(x)) ||
       !ids(task.capabilities) || !task.capabilities.length || !ids(task.operations) || !task.operations.length ||
       !ids(task.dependencies) || !ids(task.verifiedDependencies) || !ids(task.contextRefs) ||
       !ids(task.evidence) || !task.evidence.length || !validId(task.strand) ||
@@ -74,4 +74,62 @@ export function checkEvidence(packet, receipt) {
       !ids(receipt.verifiedEvidence)) return {ok:false,reason:'invalid-or-failed-receipt'};
   const missing=packet.requiredEvidence.filter(x=>!receipt.verifiedEvidence.includes(x));
   return missing.length ? {ok:false,reason:'missing-evidence',missing} : {ok:true};
+}
+
+// Candidate admission projection for the existing pure router. Inputs are trusted server
+// readbacks, NOT model assertions; this returns recommendations, never grants or claims.
+// Reuse lane_availability, worker_health and the actual work-loop claim. A live claim is
+// continuation authority for the frame only, not evidence of any operation qualification.
+export function routeWithAdmission(task, providers, nowMs, snapshot) {
+  const block=(reason,exclusions=[])=>({status:'blocked',reason,exclusions,authority:'none'});
+  if (!snapshot || !nonnegative(nowMs) || !Array.isArray(snapshot.lanes) ||
+      !Array.isArray(snapshot.health) || !ids(snapshot.lanes.map(x=>x?.lane)) ||
+      !ids(snapshot.health.map(x=>x?.lane)) ||
+      !snapshot.lanes.every(x=>['interactive','attended','unattended'].includes(x.kind)) ||
+      !Number.isFinite(Date.parse(snapshot.at)) || Date.parse(snapshot.at)>nowMs ||
+      nowMs-Date.parse(snapshot.at)>60000 ||
+      !Number.isFinite(Date.parse(snapshot.refs?.healthAt)) || Date.parse(snapshot.refs.healthAt)>nowMs ||
+      nowMs-Date.parse(snapshot.refs.healthAt)>60000) return block('missing-or-stale-admission-snapshot');
+  const lane=snapshot.lanes.find(x=>x.lane===task?.lane);
+  const claim=snapshot.claim;
+  if (task?.state==='claimed') {
+    if (!lane || !claim || claim.authenticated!==true || claim.sameSession!==true ||
+        claim.ticketId!==task.id || claim.lane!==task.lane ||
+        !Number.isFinite(Date.parse(claim.leaseUntil)) || Date.parse(claim.leaseUntil)<=nowMs)
+      return block('live-claim-unverified');
+    // Do not apply unattended dispatch health to an already admitted live session.
+    return {status:'continue-current-claim',lane:task.lane,authority:'none',
+      operationQualification:'not-established',automaticDispatch:false};
+  }
+  if (!task || !Array.isArray(task.lanes) || !Array.isArray(providers)) return block('invalid-contract');
+  if (!ids(providers.map(p=>p?.id))) return block('invalid-provider-registry');
+  if (task.lanes.includes('zo') && task.lanes.length!==1) return block('explicit-night-lane-only');
+  const pull=snapshot.requestedPull;
+  if (pull && (pull.authenticated!==true || pull.ticketId!==task.id || !task.lanes.includes(pull.lane) ||
+      !snapshot.lanes.some(l=>l.lane===pull.lane && l.kind!=='unattended' &&
+        (l.requiresOwnIdentity!==true || pull.identityVerified===true))))
+    return block('explicit-pull-authority-unverified');
+  const eligible=[], exclusions=[];
+  for (const p of providers) {
+    const l=snapshot.lanes.find(x=>x.lane===p?.lane);
+    const h=snapshot.health.find(x=>x.lane===p?.lane);
+    const g=p?.operationGrant;
+    let reason;
+    if (!l || l.available!==true) reason='lane-unavailable';
+    else if (pull && p.lane!==pull.lane) reason='outside-explicit-pull';
+    else if (l.kind!=='unattended' && !pull) reason='pull-only-not-auto-dispatch';
+    else if (pull ? h?.eligibility?.claiming?.allowed!==true : h?.eligibility?.routing?.allowed!==true)
+      reason=pull?'pull-capacity-not-established':'routing-health-not-established';
+    else if (!g || g.verified!==true || g.providerId!==p.id || g.lane!==p.lane ||
+             !nonnegative(g.expiresAtMs) || g.expiresAtMs<=nowMs ||
+             !validId(g.evidenceRef) || !ids(g.operations) || !Array.isArray(task.operations) ||
+             !task.operations.every(x=>g.operations.includes(x)) ||
+             !ids(g.capabilities) || !Array.isArray(task.capabilities) ||
+             !task.capabilities.every(x=>g.capabilities.includes(x))) reason='scoped-grant-not-established';
+    if (reason) exclusions.push({providerId:p?.id,reason});
+    else eligible.push(p);
+  }
+  const result=routeUndertaking(task,eligible,nowMs,snapshot.lanes.map(x=>x.lane));
+  return {...result,...(pull && result.status==='recommended'?{status:'pull-offer'}:{}),authority:'none',automaticDispatch:false,
+    exclusions:[...exclusions,...(result.exclusions??[])].sort((a,b)=>ordered(a.providerId,b.providerId))};
 }

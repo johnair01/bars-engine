@@ -4,6 +4,7 @@ import { db } from '@/lib/db'
 import { cookies } from 'next/headers'
 import { revalidatePath } from 'next/cache'
 import { runSeed } from '@/lib/seed-utils'
+import { setPlayerSessionCookie } from '@/lib/player-session'
 
 async function ensureAdmin() {
     const cookieStore = await cookies()
@@ -30,11 +31,7 @@ export async function switchIdentityAdminPulse(targetPlayerId: string) {
     await ensureAdmin()
 
     const cookieStore = await cookies()
-    cookieStore.set('bars_player_id', targetPlayerId, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        path: '/'
-    })
+    setPlayerSessionCookie(cookieStore, targetPlayerId)
 
     revalidatePath('/')
     return { success: true }

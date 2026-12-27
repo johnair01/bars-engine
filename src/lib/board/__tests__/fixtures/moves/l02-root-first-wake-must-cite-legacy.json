@@ -1,0 +1,27 @@
+{
+  "ledger": [
+    {
+      "move": "wakeUp",
+      "frame": "legacy",
+      "legacy": true
+    },
+    {
+      "move": "showUp",
+      "frame": "legacy",
+      "legacy": true
+    }
+  ],
+  "record": {
+    "move": "wakeUp",
+    "cites": [
+      "ticket:t1"
+    ]
+  },
+  "ctx": {
+    "actor": "agent"
+  },
+  "expect": {
+    "ok": false,
+    "reason": "cites: [\"frame:legacy\"]"
+  }
+}

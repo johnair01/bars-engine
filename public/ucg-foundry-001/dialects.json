@@ -1,0 +1,40 @@
+{
+ "schema": "ucg-dialect/1",
+ "dialects": [
+  {
+   "id": "allyship-authored",
+   "label": "Allyship (authored)",
+   "status": "inherited"
+  },
+  {
+   "id": "self-allyship",
+   "label": "Self-Allyship",
+   "status": "candidate"
+  },
+  {
+   "id": "social-justice",
+   "label": "Social justice",
+   "status": "candidate"
+  },
+  {
+   "id": "worldbuilding",
+   "label": "Worldbuilding",
+   "status": "candidate"
+  },
+  {
+   "id": "friendcraft",
+   "label": "Friendcraft",
+   "status": "candidate"
+  },
+  {
+   "id": "entrepreneurship",
+   "label": "Entrepreneurship",
+   "status": "candidate"
+  },
+  {
+   "id": "cultivation",
+   "label": "Cultivation",
+   "status": "candidate"
+  }
+ ]
+}

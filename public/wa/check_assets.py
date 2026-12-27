@@ -169,7 +169,10 @@ def check_elder_quest(map_dir, tmj, tmj_path):
     quest title so this check can hold without importing TypeScript."""
     errs = []
     props = {p["name"]: p.get("value") for p in tmj.get("properties", [])}
-    if props.get("script") != "elder-quest.js":
+    # Since 2026-12-11 the court's own script carries the Elder's offer (WorkAdventure runs one map script), so a map
+    # owes these pieces when it draws a quest mark for an Elder, whatever its script is called.
+    marks = any(str(l.get("name", "")).startswith("quest-elder-") for l in tmj.get("layers", []))
+    if props.get("script") != "elder-quest.js" and not marks:
         return errs
     lines_path = os.path.join(map_dir, "elder-lines.json")
     if not os.path.exists(lines_path):

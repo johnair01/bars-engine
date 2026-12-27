@@ -11,6 +11,8 @@
  * visuals. Cards use the CultivationCard primitive; chrome uses --bars-* tokens.
  */
 
+import { usePatreonGoal } from '@/lib/patreon-goals/use-goal'
+import { goalTitleOf } from '@/lib/patreon-goals/tally'
 import { useMemo, useState, useTransition } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -89,6 +91,7 @@ export function TapTheVeinRunner({ initial, element, nationName, vibulons, campa
   // /tap-the-vein/embed is this same runner inside the Council Board's Morning tab (/board/council), so the board
   // shows Tap the Vein itself, never a copy of it (Wendell, 2026-10-19: "They differ enough as to confuse me an annoy me").
   const embedded = usePathname() === '/tap-the-vein/embed'
+  const patreonGoal = usePatreonGoal()
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
 
@@ -200,6 +203,7 @@ export function TapTheVeinRunner({ initial, element, nationName, vibulons, campa
               experienceIntent: a.experienceIntent,
               dissatisfaction: a.dissatisfaction,
               satisfaction: a.satisfaction,
+              ...(patreonGoal ? { patreonGoal } : {}),
             }).then((res) => {
               if (!('error' in res)) setPlantedTrace(res.plantSnapshot ?? null)
               return res
@@ -246,6 +250,12 @@ export function TapTheVeinRunner({ initial, element, nationName, vibulons, campa
             />
           ))}
         </div>
+
+        {patreonGoal && (
+          <p style={{ fontFamily: mono, fontSize: 10, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--bars-liminal)', margin: '0 0 10px' }}>
+            Planting toward · {goalTitleOf(patreonGoal)}
+          </p>
+        )}
 
         {error && (
           <p style={{ fontFamily: body, fontSize: 13, color: '#e05c2e', marginBottom: 10 }}>{error}</p>

@@ -6,6 +6,7 @@ import {
   unlockNextGmCard,
 } from '@/lib/goodbye-party/service'
 import { errorResponse, requirePartyAdmin } from '@/lib/goodbye-party/http'
+import { partyApiSignInRequired } from '@/lib/party-access'
 
 /**
  * The four host controls the one-shot needs: feature an unlocked GM card,
@@ -13,6 +14,8 @@ import { errorResponse, requirePartyAdmin } from '@/lib/goodbye-party/http'
  * ../card-override. No general permissions system.
  */
 export async function POST(request: Request) {
+  const signedOut = await partyApiSignInRequired()
+  if (signedOut) return signedOut
   try {
     const body = await request.json()
     const actor = await requirePartyAdmin(body.admin_token ? String(body.admin_token) : null)

@@ -52,6 +52,8 @@ import { inFrame } from "./voice.js";
 import { castFromTosses, loadTable, lineOf, tossThree } from "./iching/cast.js";
 import { SUITS, SELF, PLANT, withPlant, INVITE_WORDS, MOVE_LANES, whoChoices, mayAsk, moveOf, keptEntry, faceUpItem, answerOf, cardFor, DEPTHS } from "./iching/connection.js";
 import { SHELLS } from "../calrunia/room-kit.js";
+import { makeRecordBook, PLACEMENTS } from "../foundry/record-book/factory.js";
+import { makeCoin, makeLowTable, makeCushion, woodMaterials, coinGeometry, coinMaterials, NOOK_COIN_LAYOUT, COIN_REST } from "../foundry/coin-table-set/factory.js";
 import { mount as mountTurns } from "./friendcraft/turn-table.js";
 import { twoMovesFor, turnSlip, leanOf, openSlip } from "./iching/two-move.js";
 import { leavesOf, castsOn, openAt, pageKeys, whoOf, lineOn, newPage, tabName, NAME_MAX } from "./iching/book.js";
@@ -109,41 +111,11 @@ export function mount(B, opts = {}) {
   }
 
   /* ---------- the things: a low table, three bronze coins, a cushion, the book ---------- */
-  const wood = new THREE.MeshStandardMaterial({ color: 0x7a5032, roughness: 0.85 }), darkWood = new THREE.MeshStandardMaterial({ color: 0x4f321e, roughness: 0.9 });
-  const bronze = new THREE.MeshStandardMaterial({ color: 0xa8743a, roughness: 0.5, metalness: 0.3, emissive: 0x5a300c, emissiveIntensity: 0.3 });
-  const heads = new THREE.MeshStandardMaterial({ color: 0x5e3a18, roughness: 0.6, metalness: 0.2 });
-  let coinGeo = null;
-  function coinMesh() {
-    if (!coinGeo) {
-      const s = new THREE.Shape(); s.absarc(0, 0, 0.06, 0, Math.PI * 2, false);
-      const h = new THREE.Path(), q = 0.016; h.moveTo(-q, -q); h.lineTo(-q, q); h.lineTo(q, q); h.lineTo(q, -q); h.closePath(); s.holes.push(h);
-      coinGeo = new THREE.ExtrudeGeometry(s, { depth: 0.007, bevelEnabled: true, bevelThickness: 0.0015, bevelSize: 0.0015, bevelSegments: 1, curveSegments: 28 });
-      coinGeo.rotateX(-Math.PI / 2); coinGeo.translate(0, -0.0035, 0);
-    }
-    const g = new THREE.Group(), m = new THREE.Mesh(coinGeo, bronze);
-    // the heads side carries a darker ring, so a coin that lands reads as heads (3) or tails (2) from the cushion
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.028, 0.05, 24), heads); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.0062;
-    g.add(m, ring); return g;
-  }
-  function book(pos, yaw) {
-    const g = new THREE.Group(); g.position.copy(pos); g.rotation.y = yaw;
-    const cloth = new THREE.MeshStandardMaterial({ color: 0x2b4a78, roughness: 0.95 });
-    const tex = (draw) => { const c = document.createElement("canvas"); c.width = 256; c.height = 320; draw(c.getContext("2d"), 256, 320); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
-    const pageL = tex((c, w, h) => { c.fillStyle = "#f2e6cc"; c.fillRect(0, 0, w, h); c.strokeStyle = "rgba(90,60,40,.28)"; c.lineWidth = 5;
-      for (let x = w - 40; x > 30; x -= 34) for (let y = 40; y < h - 40; y += 26) { c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + 12); c.stroke(); } });
-    const pageR = tex((c, w, h) => { c.fillStyle = "#f4e9d0"; c.fillRect(0, 0, w, h); c.fillStyle = "#3a2418";
-      [1, 0, 1, 1, 0, 1].forEach((solid, i) => { const y = 70 + i * 32; if (solid) c.fillRect(56, y, 144, 16); else { c.fillRect(56, y, 60, 16); c.fillRect(140, y, 60, 16); } }); });
-    const half = (t, side) => {
-      const hg = new THREE.Group(); hg.rotation.z = side * 0.16; g.add(hg);
-      const cover = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.012, 0.27), cloth); cover.position.x = side * 0.1; hg.add(cover);
-      const block = new THREE.Mesh(new THREE.BoxGeometry(0.188, 0.018, 0.255), new THREE.MeshStandardMaterial({ color: 0xe8dcc0, roughness: 0.9 })); block.position.set(side * 0.096, 0.014, 0); hg.add(block);
-      const pg = new THREE.Mesh(new THREE.PlaneGeometry(0.186, 0.252), new THREE.MeshStandardMaterial({ map: t, roughness: 0.9, emissive: 0xfff0d0, emissiveMap: t, emissiveIntensity: 0.22 }));
-      pg.rotation.x = -Math.PI / 2; pg.position.set(side * 0.096, 0.0235, 0); hg.add(pg);
-    };
-    half(pageL, -1); half(pageR, 1);
-    const spine = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.27, 8), cloth); spine.rotation.x = Math.PI / 2; spine.position.y = -0.004; g.add(spine);
-    const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.002, 0.16), new THREE.MeshStandardMaterial({ color: 0xa0302a, roughness: 0.7 })); ribbon.position.set(0.01, 0.03, 0.2); g.add(ribbon);
-    g.scale.setScalar(1.35); g.rotation.x = 0.55; // propped toward the room, as on a reading stand
+  const woodMats = woodMaterials(), wood = woodMats.wood, darkWood = woodMats.darkWood; // the Foundry's table woods, shared with the reading stand
+  const coinGeo = coinGeometry(), coinMats = coinMaterials(); // one geometry and one pair of materials across the three coins, as before
+  function coinMesh() { return makeCoin({ geo: coinGeo, mats: coinMats }); } // the coin itself is the Foundry's recovered coin (Nook Asset Decomposition 002)
+  function book(pos, yaw) { // the book itself is the Foundry's recovered Record Book; its placement stays here (Nook Asset Decomposition 001)
+    const g = makeRecordBook({ placement: PLACEMENTS.nook }); g.position.copy(pos); g.rotation.y = yaw; // propped toward the room, as on a reading stand
     return g;
   }
   function build(shell) {
@@ -151,13 +123,11 @@ export function mount(B, opts = {}) {
     place = placeFor(shell); builtFor = shell;
     group = new THREE.Group(); B.scene.add(group);
     const { T } = place;
-    const top = new THREE.Mesh(new THREE.CylinderGeometry(TR, TR + 0.03, 0.06, 28), wood); top.position.copy(T).setY(TY - 0.03); group.add(top);
-    for (let k = 0; k < 3; k++) { const a = k / 3 * Math.PI * 2 + 0.4, leg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, TY - 0.06, 6), darkWood); leg.position.set(T.x + Math.cos(a) * TR * 0.65, (TY - 0.06) / 2, T.z + Math.sin(a) * TR * 0.65); group.add(leg); }
-    table = top;
-    const cushion = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.29, 0.14, 20), new THREE.MeshStandardMaterial({ color: 0x8a3a70, roughness: 0.95 }));
-    cushion.position.copy(place.seat).setY(0.07); cushion.rotation.y = place.seatYaw; group.add(cushion);
+    const lowTable = makeLowTable({ mats: woodMats }); lowTable.position.set(T.x, 0, T.z); group.add(lowTable); // where it stands stays here
+    const top = lowTable.userData.top; table = top;
+    const cushion = makeCushion(); cushion.position.set(place.seat.x, 0, place.seat.z); cushion.rotation.y = place.seatYaw; group.add(cushion);
     coins.length = 0;
-    [[-0.1, 0.05, 0.4], [0.06, 0.12, 1.1], [0.12, -0.06, 2.2]].forEach(([dx, dz, ry]) => { const c = coinMesh(); c.position.copy(T).add(V(dx, TY + 0.005, dz)); c.rotation.y = ry; group.add(c); coins.push({ m: c, rest: c.position.clone(), home: c.position.clone(), ry }); });
+    NOOK_COIN_LAYOUT.forEach(([dx, dz, ry]) => { const c = coinMesh(); c.position.copy(T).add(V(dx, TY + COIN_REST, dz)); c.rotation.y = ry; group.add(c); coins.push({ m: c, rest: c.position.clone(), home: c.position.clone(), ry }); });
     const bk = book(place.book, place.bookYaw); group.add(bk); group.userData.book = bk;
     const hitBox = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.4, 0.55), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })); bk.add(hitBox); // a tap near the book counts
     if (shell !== "nook") { // the reading stand

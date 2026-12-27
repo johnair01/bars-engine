@@ -62,7 +62,6 @@ function makeReflectionContext(channel: EmotionalChannel = 'Anger'): ReflectionC
       moveId: 'issue_challenge',
       moveTitle: 'Issue Challenge',
       canonicalMoveId: 'fire_transcend',
-      energyDelta: 2,
       moveNarrative: 'Anger → boundary honored',
       channel: channel.toLowerCase(),
       regulationFrom: 'neutral',

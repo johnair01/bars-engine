@@ -14,9 +14,10 @@ export const WAVE_STEPS = [
 ];
 export const BREATH = { inMs: 4000, outMs: 6000 };
 export const SIZE_WORDS = ["", "a pebble", "a coin", "a stone", "a fist", "a loaf", "a boulder", "a door", "a wall of bricks", "a hillside", "a wall"];
+// ke (Tempering) raises one rung toward satisfaction like sheng, and costs more (move-table.json, 2026-12-23).
 export const ROUTING = {
   sheng: { dissatisfied: "neutral", neutral: "satisfied", satisfied: "satisfied" },
-  ke: { dissatisfied: "dissatisfied", neutral: "dissatisfied", satisfied: "satisfied" },
+  ke: { dissatisfied: "neutral", neutral: "satisfied", satisfied: "satisfied" },
 };
 /* A copy of move-table.json's cycles; charge-engine.test.ts asserts they are equal. */
 export const CYCLES = {

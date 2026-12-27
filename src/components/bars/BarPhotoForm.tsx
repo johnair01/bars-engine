@@ -139,12 +139,14 @@ export function BarPhotoForm({ customBarId, assets, onUploaded }: BarPhotoFormPr
           <input
             type="file"
             name="file"
+            aria-label="Photo file"
             accept="image/png,image/jpeg,image/webp,image/gif"
             className="text-sm text-zinc-400 file:mr-2 file:py-1 file:px-3 file:rounded file:border-0 file:bg-zinc-700 file:text-white"
           />
           {(canAddFront || canAddBack) && (
             <select
               name="side"
+              aria-label="Which side of the card"
               className="bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white"
             >
               {canAddFront && <option value="front">Front</option>}

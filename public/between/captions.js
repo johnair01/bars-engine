@@ -52,6 +52,9 @@ function showAll(root) {
   root.removeAttribute("data-reading");
 }
 
+/** Show every word of `root` at once (the single instruction line that a newcomer needs whole, as on the Hollow walk). */
+export const showNow = showAll;
+
 /** Read the copy inside `root` in at the player's pace. Safe to call again after root's HTML changes. */
 export function readIn(root) {
   if (!root) return;

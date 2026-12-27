@@ -1,0 +1,24 @@
+{
+  "ledger": [
+    {
+      "move": "wakeUp",
+      "cites": [
+        "ticket:t1"
+      ]
+    }
+  ],
+  "record": {
+    "move": "wakeUp",
+    "cites": [
+      "bar:bar1"
+    ],
+    "frame": "bar:bar1"
+  },
+  "ctx": {
+    "actor": "agent"
+  },
+  "expect": {
+    "ok": false,
+    "reason": "names the frame it nests in"
+  }
+}

@@ -1,0 +1,12 @@
+# Tasks
+- [x] Verify MCP identity and retrieve canonical research
+- [x] Inspect queue, reconstructed worker, registry, installer, MCP route and receipt library
+- [ ] Audit host runtime and exact installed worker fingerprint
+- [ ] Audit queue schema, OAuth permissions and artifact APIs
+- [ ] Implement request validation and tests
+- [ ] Implement fenced lifecycle and scoped authorization
+- [ ] Implement isolated executor and broker
+- [ ] Run security and reliability tests
+- [ ] Obtain bootstrap approval and install pinned revision
+- [ ] Run remote regression and staging proof
+- [ ] Publish and independently retrieve evidence

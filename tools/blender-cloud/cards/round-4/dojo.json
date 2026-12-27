@@ -1,0 +1,38 @@
+{
+ "name": "dojo",
+ "says": "The dojo, the shared commons: 18 m by 14 m, walls 5 m to the eave, doors lit (18 m by 14 m room, closed shell: the door is painted, interiors are not built).",
+ "pieces": [
+  {
+   "kind": "hall",
+   "at": [
+    0,
+    0
+   ],
+   "w": 17,
+   "d": 13,
+   "ph": 4.3,
+   "stage": "full",
+   "through": false,
+   "openFront": false,
+   "lit": true
+  }
+ ],
+ "camera": {
+  "from": [
+   19.299999999999997,
+   26.0,
+   13.799999999999999
+  ],
+  "look": [
+   0,
+   0,
+   2.75
+  ],
+  "lens": 35
+ },
+ "phone": {
+  "dist": 16,
+  "d": 13,
+  "look_h": 2.75
+ }
+}

@@ -56,6 +56,14 @@ This repo historically mixed **`prisma db push`** with a long **`prisma/migratio
 
 ---
 
+## Which test is real (ruling 2026-12-14: no squash yet)
+
+Checked 2026-12-14 on an empty Postgres 16, applying each folder of `prisma/migrations` (158 with SQL) in order, one transaction per folder, continuing past failures. **38 migrations fail on an empty database**. 37 alter a table that legacy `db push` created outside the history. The first failure is `20260313020000_add_character_creator_v2` (`relation "adventures" does not exist`). The 37 name these missing relations: `player_playbooks`, `archetypes`, `shadow_321_sessions`, `daemons`, `bar_decks`, `assets`, `event_artifacts`, `campaign_invitations`, `backlog_items`, `books`, `spoke_sessions`, `adventure_templates`, `alchemy_check_ins`, `alchemy_player_states`, `npc_constitutions`, `map_rooms`, `campaign_milestones`, `milestone_needs`. One more, `20260629124500_add_lenses_goal_onboarding`, is the 38th and fails with `relation "lenses" already exists` (the duplicate-table damage above). So **a from-scratch `migrate deploy` is not a valid test, and a failure there means nothing about your change.**
+
+**The rule until a squash is coordinated:** a local, CI or throwaway database is built from `schema.prisma` and then baselined. `scripts/local/dev.sh` does exactly this: `prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script`, then `node scripts/local/baseline.mjs` marks every existing folder applied. Proven 2026-12-14: on a database built that way, `prisma migrate status` reports "Database schema is up to date" with 158 migrations. After that, `prisma migrate deploy` applies only your branch's new migration folders, which is the real test for an out-of-order or broken new migration.
+
+**Why not squash now:** a squash replaces the history, and production's `_prisma_migrations` table holds a checksum for every applied folder, so an applied folder is never edited or renamed. The squash is Path B above and needs `prisma migrate resolve --applied` on production. That touches the production database, so it is Wendell's step and waits for his go. If he chooses it, the two proofs it needs are a fresh database from the baseline plus later migrations, and a copy of production's applied list, with `migrate status` clean on both.
+
 ## Path A — Empty database (new project, destroyed DB, new branch DB)
 
 **Use when:** You control the database and can start from **zero objects** in `public` (or a new Postgres database).
@@ -167,6 +175,7 @@ For personal scratch (commands, timestamps, which `resolve --applied` names you 
 
 | Date | Change |
 |------|--------|
+| 2026-12-14 | "Which test is real": 38 migrations fail on an empty database; local/CI databases are built from `schema.prisma` and baselined; squash deferred (touches production). |
 | 2026-03-31 | Note: `RoomPresence` has no composite unique; `room-presence.ts` uses findFirst + update/create (see References § Room presence). |
 | 2026-03-30 | Do not commit local migrate-resolve artifacts; `.prisma-migrate-local-notes` gitignored. |
 | 2026-03-30 | Document added; removed duplicate wrong-order `20250306000000_playbook_to_archetype_rename` migration. |

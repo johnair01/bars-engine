@@ -1,0 +1,676 @@
+{
+  "$defs": {
+    "BudgetRule": {
+      "additionalProperties": false,
+      "properties": {
+        "download_bytes_max": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Download Bytes Max"
+        },
+        "draw_calls_max": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Draw Calls Max"
+        },
+        "key": {
+          "default": "main",
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "kind": {
+          "const": "budget",
+          "default": "budget",
+          "title": "Kind",
+          "type": "string"
+        },
+        "surface": {
+          "minLength": 1,
+          "title": "Surface",
+          "type": "string"
+        },
+        "texture_mb_max": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Texture Mb Max"
+        },
+        "triangles_max": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Triangles Max"
+        }
+      },
+      "required": [
+        "surface"
+      ],
+      "title": "BudgetRule",
+      "type": "object"
+    },
+    "ContractRef": {
+      "additionalProperties": false,
+      "properties": {
+        "contract_id": {
+          "minLength": 1,
+          "title": "Contract Id",
+          "type": "string"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sha256"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "contract_id",
+        "version"
+      ],
+      "title": "ContractRef",
+      "type": "object"
+    },
+    "DimensionRule": {
+      "additionalProperties": false,
+      "properties": {
+        "bounds": {
+          "additionalProperties": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "minProperties": 1,
+          "title": "Bounds",
+          "type": "object"
+        },
+        "key": {
+          "default": "main",
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "kind": {
+          "const": "dimension",
+          "default": "dimension",
+          "title": "Kind",
+          "type": "string"
+        },
+        "units": {
+          "enum": [
+            "m",
+            "mm",
+            "px"
+          ],
+          "title": "Units",
+          "type": "string"
+        }
+      },
+      "required": [
+        "units",
+        "bounds"
+      ],
+      "title": "DimensionRule",
+      "type": "object"
+    },
+    "ImageRef": {
+      "additionalProperties": false,
+      "properties": {
+        "approved_by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Approved By"
+        },
+        "authority": {
+          "default": "exploratory",
+          "enum": [
+            "approved",
+            "exploratory",
+            "rejected"
+          ],
+          "title": "Authority",
+          "type": "string"
+        },
+        "picture_id": {
+          "minLength": 1,
+          "title": "Picture Id",
+          "type": "string"
+        },
+        "region": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Region"
+        },
+        "scope": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Scope",
+          "type": "array"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sha256"
+        }
+      },
+      "required": [
+        "picture_id"
+      ],
+      "title": "ImageRef",
+      "type": "object"
+    },
+    "MaterialRule": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "default": "main",
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "kind": {
+          "const": "material",
+          "default": "material",
+          "title": "Kind",
+          "type": "string"
+        },
+        "metalness": {
+          "default": [
+            0.0,
+            1.0
+          ],
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Metalness",
+          "type": "array"
+        },
+        "roughness": {
+          "default": [
+            0.0,
+            1.0
+          ],
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Roughness",
+          "type": "array"
+        },
+        "seam_rule": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Seam Rule"
+        },
+        "shader_families": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Shader Families",
+          "type": "array"
+        },
+        "texture_px_max": {
+          "exclusiveMinimum": 0,
+          "title": "Texture Px Max",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "shader_families",
+        "texture_px_max"
+      ],
+      "title": "MaterialRule",
+      "type": "object"
+    },
+    "PaletteRule": {
+      "additionalProperties": false,
+      "properties": {
+        "delta_e_max": {
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "title": "Delta E Max",
+          "type": "number"
+        },
+        "forbidden_hex": {
+          "default": [],
+          "items": {
+            "pattern": "^#[0-9a-f]{6}$",
+            "type": "string"
+          },
+          "title": "Forbidden Hex",
+          "type": "array"
+        },
+        "key": {
+          "default": "main",
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "kind": {
+          "const": "palette",
+          "default": "palette",
+          "title": "Kind",
+          "type": "string"
+        },
+        "swatches": {
+          "items": {
+            "$ref": "#/$defs/Swatch"
+          },
+          "minItems": 1,
+          "title": "Swatches",
+          "type": "array"
+        }
+      },
+      "required": [
+        "swatches",
+        "delta_e_max"
+      ],
+      "title": "PaletteRule",
+      "type": "object"
+    },
+    "RigRule": {
+      "additionalProperties": false,
+      "properties": {
+        "head_socket": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Head Socket"
+        },
+        "key": {
+          "default": "main",
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "kind": {
+          "const": "rig",
+          "default": "rig",
+          "title": "Kind",
+          "type": "string"
+        },
+        "required_clips": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Required Clips",
+          "type": "array"
+        },
+        "skeleton": {
+          "minLength": 1,
+          "title": "Skeleton",
+          "type": "string"
+        }
+      },
+      "required": [
+        "skeleton"
+      ],
+      "title": "RigRule",
+      "type": "object"
+    },
+    "SilhouetteRule": {
+      "additionalProperties": false,
+      "properties": {
+        "iou_floor": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Iou Floor"
+        },
+        "key": {
+          "default": "main",
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "kind": {
+          "const": "silhouette",
+          "default": "silhouette",
+          "title": "Kind",
+          "type": "string"
+        },
+        "negative_traits": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Negative Traits",
+          "type": "array"
+        },
+        "ratios": {
+          "additionalProperties": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "default": {},
+          "title": "Ratios",
+          "type": "object"
+        },
+        "reference": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ImageRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "SilhouetteRule",
+      "type": "object"
+    },
+    "SourceRef": {
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Profile"
+        },
+        "record_id": {
+          "minLength": 1,
+          "title": "Record Id",
+          "type": "string"
+        },
+        "scope": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Scope",
+          "type": "array"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sha256"
+        }
+      },
+      "required": [
+        "record_id"
+      ],
+      "title": "SourceRef",
+      "type": "object"
+    },
+    "Swatch": {
+      "additionalProperties": false,
+      "properties": {
+        "hex": {
+          "pattern": "^#[0-9a-f]{6}$",
+          "title": "Hex",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "role": {
+          "minLength": 1,
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "role",
+        "hex"
+      ],
+      "title": "Swatch",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "contract_id": {
+      "minLength": 1,
+      "title": "Contract Id",
+      "type": "string"
+    },
+    "entity_kind": {
+      "enum": [
+        "character",
+        "environment",
+        "ui-surface",
+        "object"
+      ],
+      "title": "Entity Kind",
+      "type": "string"
+    },
+    "inherits": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ContractRef"
+      },
+      "title": "Inherits",
+      "type": "array"
+    },
+    "rules": {
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "budget": "#/$defs/BudgetRule",
+            "dimension": "#/$defs/DimensionRule",
+            "material": "#/$defs/MaterialRule",
+            "palette": "#/$defs/PaletteRule",
+            "rig": "#/$defs/RigRule",
+            "silhouette": "#/$defs/SilhouetteRule"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/PaletteRule"
+          },
+          {
+            "$ref": "#/$defs/SilhouetteRule"
+          },
+          {
+            "$ref": "#/$defs/MaterialRule"
+          },
+          {
+            "$ref": "#/$defs/BudgetRule"
+          },
+          {
+            "$ref": "#/$defs/DimensionRule"
+          },
+          {
+            "$ref": "#/$defs/RigRule"
+          }
+        ]
+      },
+      "minItems": 1,
+      "title": "Rules",
+      "type": "array"
+    },
+    "sources": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/SourceRef"
+      },
+      "title": "Sources",
+      "type": "array"
+    },
+    "surfaces": {
+      "items": {
+        "enum": [
+          "web-3d",
+          "sprite-2d",
+          "ui-card",
+          "workadventure",
+          "patreon-phone"
+        ],
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Surfaces",
+      "type": "array"
+    },
+    "version": {
+      "minimum": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "contract_id",
+    "version",
+    "entity_kind",
+    "surfaces",
+    "rules"
+  ],
+  "title": "DesignContract",
+  "type": "object"
+}

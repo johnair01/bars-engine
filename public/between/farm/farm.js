@@ -397,7 +397,7 @@ async function plantSeed(i, seedId) { swing = 1; swingKind = 'tend'; const j = a
 const BASIC_MOVES = [['Wake Up', 'What is happening?'], ['Open Up', 'What energy is trying to get through?'], ['Clean Up', 'What move is missing?'], ['Grow Up', 'Who must I become?'], ['Show Up', 'What shall I create?']];
 function renderCard() {
   if (PSEL != null) { const pc = PARCELS.find(x => x.id === PSEL); if (!pc) PSEL = null; else { card.hidden = false; card.className = 'card';
-    card.innerHTML = `<h2>${esc(pc.label)}</h2>${pc.line ? `<p>${esc(pc.line)}</p>` : ''}<p>The farm heard you.</p><div class="row"><button id="b-take">Put it in the satchel</button><button class="alt" id="b-not">Not yet</button><button class="alt" id="b-comp">Compost</button></div>`;
+    card.innerHTML = `<h2>${esc(pc.label)}</h2>${pc.line ? `<p>${esc(pc.line)}</p>` : ''}<p>The farm heard you.</p><p>Compost lets this one go for good. It gives no seed and cannot be brought back.</p><div class="row"><button id="b-take">Put it in the satchel</button><button class="alt" id="b-not">Not yet</button><button class="alt" id="b-comp">Compost</button></div>`;
     $('b-take').onclick = () => parcelAct('take'); $('b-comp').onclick = () => parcelAct('compost'); $('b-not').onclick = () => { PSEL = null; renderCard(); }; return; } }
   if (SEL == null) { card.hidden = true; return; } const s = FARM.slots[SEL], p = s && s.plant; card.hidden = false; card.className = 'card' + (deep != null ? ' deepen' : '');
   const inp = (id, ph) => `<div class="row"><input id="${id}" maxlength="280" placeholder="${ph}" aria-label="${ph}"></div>`; let h = '';
@@ -451,6 +451,7 @@ function tick() { const dt = Math.min(0.05, clock.getDelta()); const p = avatar.
   if (first) { camPos.set(0, 18, 14); camLook.set(0, 0, 0); say('Your own land, fenced and waiting. Every slot is bare earth until you till it.', 7000); avatar.position.set(0, 0, FZ + 2.2); setTimeout(() => { faceTo = V(0, 0, 0); routeTo(IN); }, 3500); }
   else { avatar.position.set(0, 0, FZ + 3.2); faceTo = V(0, 0, 0); routeTo(IN); }
   $('loading').classList.add('gone'); tick();
+  if (j.shippedNotice) setTimeout(() => say(j.shippedNotice, 8000), first ? 8000 : 1500);   // H-ship-notice: one plain line, no email, no push
   if (Q.get('deepen') != null) openDeepen(+Q.get('deepen'));
 })();
 window.__farm = { drawWorld, setParcels, openParcel: id => { PSEL = id; SEL = null; renderCard(); }, act, api, get farm() { return FARM; }, select: i => { SEL = i; selRing.visible = true; const [x, z] = slotXZ(i); selRing.position.set(x, 0.13, z); walkTo(i); renderCard(); }, openDeepen };

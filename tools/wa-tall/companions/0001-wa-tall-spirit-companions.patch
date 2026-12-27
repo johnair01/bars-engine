@@ -1,0 +1,280 @@
+From b42829f2271195c013bd312b80f92168de202fe9 Mon Sep 17 00:00:00 2001
+From: box <box@localhost>
+Date: Mon, 7 Dec 2026 22:59:36 +0000
+Subject: [PATCH] wa-tall: spirit companions, trailing follow, sheet geometry
+ from url
+
+---
+ play/src/front/Phaser/Companion/Companion.ts  | 76 +++++++++++++++++--
+ .../CompanionTexturesLoadingManager.ts        | 34 +++++++--
+ play/src/pusher/services/AdminApi.ts          | 13 +++-
+ .../pusher/services/LocalCompanionSevice.ts   | 14 +++-
+ 4 files changed, 124 insertions(+), 13 deletions(-)
+
+diff --git a/play/src/front/Phaser/Companion/Companion.ts b/play/src/front/Phaser/Companion/Companion.ts
+index 8c03eae..5acda3c 100644
+--- a/play/src/front/Phaser/Companion/Companion.ts
++++ b/play/src/front/Phaser/Companion/Companion.ts
+@@ -8,6 +8,7 @@ import { TexturesHelper } from "../Helpers/TexturesHelper";
+ import { PlayerAnimationTypes } from "../Player/Animation";
+ import { ProtobufClientUtils } from "../../Network/ProtobufClientUtils";
+ import { debugRepo } from "../../Utils/Debuggers";
++import { getCompanionFootMargin } from "./CompanionTexturesLoadingManager";
+ 
+ import Sprite = Phaser.GameObjects.Sprite;
+ import Container = Phaser.GameObjects.Container;
+@@ -21,6 +22,21 @@ export interface CompanionStatus {
+     direction: PositionMessage_Direction;
+ }
+ 
++// Trailing follow (wa-tall): the companion walks to the point on the player's own path that lies
++// TRAIL_DISTANCE pixels behind the player's current position, so it trails behind on the same route
++// instead of keeping a fixed offset from the player (which read as lockstep). It rests when it has
++// reached that point.
++const TRAIL_DISTANCE = 36;
++const TRAIL_TELEPORT = 220;
++const TRAIL_MIN_STEP = 2;
++const FEET_BELOW_CENTRE = 12;
++
++interface TrailPoint {
++    x: number;
++    y: number;
++    s: number;
++}
++
+ export class Companion extends Container {
+     public sprites: Map<string, Sprite>;
+ 
+@@ -33,11 +49,14 @@ export class Companion extends Container {
+     private animationType: PlayerAnimationTypes;
+     private readonly _pictureStore: Writable<string | undefined>;
+     private texturePromise: CancelablePromise<string | void> | undefined;
++    private trail: TrailPoint[];
++    private walking = false;
+ 
+     constructor(scene: Phaser.Scene, x: number, y: number, texturePromise: CancelablePromise<string>) {
+         super(scene, x + 14, y + 4);
+ 
+         this.sprites = new Map<string, Sprite>();
++        this.trail = [{ x: x + 14, y: y + 4, s: 0 }];
+ 
+         this.delta = 0;
+         this.invisible = true;
+@@ -72,10 +91,42 @@ export class Companion extends Container {
+         this.scene.events.addListener("update", this.updateListener);
+ 
+         this.scene.add.existing(this);
++        const w = globalThis as unknown as { __companions?: Companion[] };
++        (w.__companions ??= []).push(this);
+     }
+ 
+     public setTarget(x: number, y: number, direction: PositionMessage_Direction) {
+-        this.target = { x, y: y + 4, direction };
++        const ty = y + 4;
++        const last = this.trail[this.trail.length - 1];
++        const d = Math.hypot(x - last.x, ty - last.y);
++        if (d >= TRAIL_TELEPORT) {
++            // The player jumped (map change, teleport): the companion goes with them.
++            this.trail = [{ x, y: ty, s: 0 }];
++            this.setPosition(x, ty);
++        } else if (d >= TRAIL_MIN_STEP) {
++            this.trail.push({ x, y: ty, s: last.s + d });
++            const keepFrom = last.s + d - TRAIL_DISTANCE - 96;
++            while (this.trail.length > 2 && this.trail[1].s < keepFrom) {
++                this.trail.shift();
++            }
++        }
++        this.target = { x, y: ty, direction };
++    }
++
++    private trailPoint(): { x: number; y: number } {
++        const head = this.trail[this.trail.length - 1];
++        const want = head.s - TRAIL_DISTANCE;
++        const first = this.trail[0];
++        if (want <= first.s) return { x: first.x, y: first.y };
++        for (let i = 1; i < this.trail.length; i++) {
++            const b = this.trail[i];
++            if (b.s >= want) {
++                const a = this.trail[i - 1];
++                const t = (want - a.s) / Math.max(b.s - a.s, 0.0001);
++                return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
++            }
++        }
++        return { x: head.x, y: head.y };
+     }
+ 
+     public step(time: number, delta: number) {
+@@ -87,17 +138,22 @@ export class Companion extends Container {
+         }
+         this.delta = 0;
+ 
+-        const xDist = this.target.x - this.x;
+-        const yDist = this.target.y - this.y;
++        const goal = this.trailPoint();
++        const xDist = goal.x - this.x;
++        const yDist = goal.y - this.y;
+ 
+         const distance = Math.pow(xDist, 2) + Math.pow(yDist, 2);
+ 
+-        if (distance < 650) {
++        // Hysteresis: start walking beyond 7 px of the trail point, rest inside 3 px.
++        const limit = this.walking ? 9 : 49;
++        if (distance < limit) {
++            this.walking = false;
+             this.animationType = PlayerAnimationTypes.Idle;
+             this.direction = this.target.direction;
+ 
+             this.getBody().stop();
+         } else {
++            this.walking = true;
+             this.animationType = PlayerAnimationTypes.Walk;
+ 
+             const xDir = xDist / Math.max(Math.abs(xDist), 1);
+@@ -105,8 +161,8 @@ export class Companion extends Container {
+ 
+             const speed = 256;
+             this.getBody().setVelocity(
+-                Math.min(Math.abs(xDist * 2.5), speed) * xDir,
+-                Math.min(Math.abs(yDist * 2.5), speed) * yDir,
++                Math.min(Math.abs(xDist * 5), speed) * xDir,
++                Math.min(Math.abs(yDist * 5), speed) * yDir,
+             );
+ 
+             if (Math.abs(xDist) > Math.abs(yDist)) {
+@@ -155,6 +211,12 @@ export class Companion extends Container {
+ 
+     private addResource(resource: string, frame?: string | number): void {
+         const sprite = new Sprite(this.scene, 0, 0, resource, frame);
++        const margin = getCompanionFootMargin(resource);
++        if (margin !== undefined) {
++            // Taller or wider cells: put the sheet's floor line on the player's feet line.
++            const cellHeight = sprite.height;
++            sprite.y = FEET_BELOW_CENTRE - (cellHeight / 2 - margin);
++        }
+ 
+         this.add(sprite);
+ 
+@@ -232,6 +294,8 @@ export class Companion extends Container {
+     }
+ 
+     public destroy(): void {
++        const w = globalThis as unknown as { __companions?: Companion[] };
++        if (w.__companions) w.__companions = w.__companions.filter((c) => c !== this);
+         this.texturePromise?.cancel();
+         for (const sprite of this.sprites.values()) {
+             if (this.scene) {
+diff --git a/play/src/front/Phaser/Companion/CompanionTexturesLoadingManager.ts b/play/src/front/Phaser/Companion/CompanionTexturesLoadingManager.ts
+index 8871b07..7d0fa12 100644
+--- a/play/src/front/Phaser/Companion/CompanionTexturesLoadingManager.ts
++++ b/play/src/front/Phaser/Companion/CompanionTexturesLoadingManager.ts
+@@ -14,14 +14,38 @@ export function companionListMetakey() {
+     return "companion-list" + gameManager.currentStartedRoom.href;
+ }
+ 
++// Sheet geometry rides on the texture url, as ?fw=<cell width>&fh=<cell height>&fm=<floor margin px>
++// (the same device the wa-tall woka loader uses for ?fh=). Without them the sheet is the stock
++// 32x32 cell, 3 columns by 4 rows.
++const footMargins = new Map<string, number>();
++
++export function getCompanionFootMargin(id: string): number | undefined {
++    return footMargins.get(id);
++}
++
++export function companionFrameConfig(texture: { id: string; url?: string }): {
++    frameWidth: number;
++    frameHeight: number;
++} {
++    const num = (key: string): number | undefined => {
++        const m = texture.url?.match(new RegExp("[?&]" + key + "=(\\d+)"));
++        return m ? Number(m[1]) : undefined;
++    };
++    const fw = num("fw");
++    const fh = num("fh");
++    const fm = num("fm");
++    if (fm !== undefined) footMargins.set(texture.id, fm);
++    return {
++        frameWidth: fw && fw >= 16 ? fw : 32,
++        frameHeight: fh && fh >= 16 ? fh : 32,
++    };
++}
++
+ export function lazyLoadPlayerCompanionTexture(
+     superLoaderPlugin: SuperLoaderPlugin,
+     texture: CompanionTextureDescriptionInterface,
+ ): CancelablePromise<string> {
+-    const promise = superLoaderPlugin.spritesheet(texture.id, texture.url, {
+-        frameWidth: 32,
+-        frameHeight: 32,
+-    });
++    const promise = superLoaderPlugin.spritesheet(texture.id, texture.url, companionFrameConfig(texture));
+ 
+     return promise.then(() => {
+         return texture.id;
+@@ -66,7 +90,7 @@ export class CompanionTexturesLoadingManager {
+                 console.warn("Companion resource has no URL", companionResource);
+                 return;
+             }
+-            load.spritesheet(companionResource.id, companionResource.url, { frameWidth: 32, frameHeight: 32 });
++            load.spritesheet(companionResource.id, companionResource.url, companionFrameConfig(companionResource));
+         });
+         return returnArray;
+     }
+diff --git a/play/src/pusher/services/AdminApi.ts b/play/src/pusher/services/AdminApi.ts
+index efe5fc7..eff2339 100644
+--- a/play/src/pusher/services/AdminApi.ts
++++ b/play/src/pusher/services/AdminApi.ts
+@@ -32,6 +32,7 @@ import { jwtTokenManager } from "./JWTTokenManager";
+ import { ShortMapDescriptionList } from "./ShortMapDescription";
+ import { WorldChatMembersData } from "./WorldChatMembersData";
+ import { iceServersService } from "./IceServersService";
++import { localCompanionService } from "./LocalCompanionSevice";
+ 
+ export const isFetchMemberDataByUuidSuccessResponse = z.object({
+     status: extendApi(z.literal("ok"), {
+@@ -413,7 +414,17 @@ class AdminApi implements AdminInterface {
+             const fetchMemberDataByUuidResponse = isFetchMemberDataByUuidResponse.safeParse(res.data);
+ 
+             if (fetchMemberDataByUuidResponse.success) {
+-                return fetchMemberDataByUuidResponse.data;
++                const memberData = fetchMemberDataByUuidResponse.data;
++                // wa-tall: the admin API (bars-engine) does not resolve companions. A companion id the
++                // player carries is looked up in the pusher's own list (stock + mounted spirit sheets).
++                if (memberData.status === "ok" && companionTextureId && !memberData.companionTexture) {
++                    const detail = await localCompanionService.fetchCompanionDetails(companionTextureId);
++                    if (detail) {
++                        memberData.companionTexture = detail;
++                        memberData.isCompanionTextureValid = true;
++                    }
++                }
++                return memberData;
+             }
+             console.error(fetchMemberDataByUuidResponse.error.format());
+             console.error("Message received from /api/room/access is not in the expected format. Message: ", res.data);
+diff --git a/play/src/pusher/services/LocalCompanionSevice.ts b/play/src/pusher/services/LocalCompanionSevice.ts
+index 1c51ae4..6ac803f 100644
+--- a/play/src/pusher/services/LocalCompanionSevice.ts
++++ b/play/src/pusher/services/LocalCompanionSevice.ts
+@@ -10,7 +10,19 @@ class LocalCompanionService implements CompanionServiceInterface {
+         try {
+             const file = new URL("../data/companions.json", import.meta.url);
+             const content = await fs.readFile(file, "utf8");
+-            return JSON.parse(content) as CompanionTextureCollection[];
++            const list = JSON.parse(content) as CompanionTextureCollection[];
++            // wa-tall: collections the operator keeps outside the image (a mounted file), read on
++            // every request so a sheet swap needs no rebuild and no restart.
++            const extra = process.env.COMPANIONS_EXTRA_JSON;
++            if (extra) {
++                try {
++                    const more = JSON.parse(await fs.readFile(extra, "utf8")) as CompanionTextureCollection[];
++                    list.push(...more);
++                } catch (e) {
++                    console.warn("COMPANIONS_EXTRA_JSON unreadable, serving the stock list only", e);
++                }
++            }
++            return list;
+         } catch {
+             throw new Error("Failed to load Companion data");
+         }
+-- 
+2.43.0
+

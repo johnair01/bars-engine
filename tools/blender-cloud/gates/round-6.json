@@ -1,0 +1,71 @@
+{
+ "round": "round-6: the six Elders' houses become walk-in (a door, walls on the room's edge), after his A on bge-elders-dress-look-1",
+ "written": "2026-12-01, before any door or walk-in knob of this round was built",
+ "rules": {
+  "W1 interior kept": "no built piece other than the footing, the floor and the roof/lid lies inside the room plan box (|x| < Wd/2 - 0.02, |z| < D/2 - 0.02) between 0.15 m and Ht - 0.35 m, so every item, person and route in rooms.json keeps its space",
+  "W2 door is open": "every card door is a real gap: a clear box (door width - 0.2 wide, from 0.1 m to door height, front wall depth) holds no built vertex strictly inside it, and the door is at least 1.6 m wide and 2.0 m high",
+  "W3 door matches the room": "each card door's centre and width equal the matching door in rooms.json `doors` within 0.01 m",
+  "W4 floor": "the shell has no floor above 0.12 m inside the room box, so the room's own floor stays the floor you stand on",
+  "W5 size": "built bounds x and y within [Wd + 0.6, Wd + 2.0] (amended after the first build, which measured Wd + 1.9 at an eave 0.45 m past the colonnade: the colonnade moved out to stand against the wall, so round 4's 1.0 upper limit is raised by 1.0), height within [Ht + 1.0, Ht + 3.2], triangles <= 15000, file <= 2.5 MB",
+  "W6 round-5 distinctness D1-D4 still hold": "the six houses still differ by at least 25 in whole-house colour and roof colour on the phone render",
+  "W7 live fit (browser)": "in the live sect, from the court gate, the avatar walks through each house's door and reaches the room's route end without a collider stopping it, and the three.js walls and roof stay hidden while the GLB stands",
+  "W8 eye": "each house is compared side by side with its round-5 reference picture and with its court's colour; adjust until what to adjust next is unclear before any look reaches him",
+  "W9 phone distance": "the colonnade moved out, so the phone frame stands 13.5 m from the door (was 12) and R6's 120 px minimum height is 110 px for these six: a 15.9 m house at 70 degrees cannot be both under 97 percent wide and 120 px tall (measured at 17 m: 74 percent, 91 px)"
+ },
+ "not_covered": [
+  "Whether the doorway reads as inviting to his eye.",
+  "Interiors of rooms beyond what rooms.json already draws."
+ ],
+ "places": {
+  "elder-shaman": {
+   "room": "elder",
+   "Wd": 14,
+   "D": 10,
+   "Ht": 3.2,
+   "phone_dist": 13.5
+  },
+  "elder-challenger": {
+   "room": "elder-challenger",
+   "Wd": 14,
+   "D": 10,
+   "Ht": 3.6,
+   "phone_dist": 13.5
+  },
+  "elder-regent": {
+   "room": "elder-regent",
+   "Wd": 14,
+   "D": 10,
+   "Ht": 3.4,
+   "phone_dist": 13.5
+  },
+  "elder-architect": {
+   "room": "elder-architect",
+   "Wd": 14,
+   "D": 10,
+   "Ht": 4.4,
+   "phone_dist": 13.5
+  },
+  "elder-diplomat": {
+   "room": "elder-diplomat",
+   "Wd": 14,
+   "D": 10,
+   "Ht": 3.2,
+   "phone_dist": 13.5
+  },
+  "elder-sage": {
+   "room": "elder-sage",
+   "Wd": 10,
+   "D": 8,
+   "Ht": 3.0,
+   "phone_dist": 13.5
+  }
+ },
+ "courts": {
+  "elder-shaman": "shaman",
+  "elder-challenger": "challenger",
+  "elder-regent": "regent",
+  "elder-architect": "architect",
+  "elder-diplomat": "diplomat",
+  "elder-sage": "sage"
+ }
+}

@@ -6,22 +6,17 @@
 import { readAll, type ReadAll } from './interpret'
 import { STATE, CHANNELS, type Channel } from './engine'
 import { DISSATISFACTION_OPTIONS, SATISFACTION_OPTIONS } from '../quest-grammar/unpacking-constants'
+import { elementOfFeeling } from '../cultivation/contract'
 
-/** The board's feeling hands, by channel (cua-feelings-sort): the one copy the card back draws. */
-export const FEEL_NOW: Record<Channel, string[]> = {
-  metal: ['scared', 'anxious', 'worried', 'overwhelmed'],
-  fire: ['frustrated', 'stuck'],
-  water: ['disappointed', 'isolated'],
-  earth: ['numb', 'empty'],
-  wood: ['craving'],
-}
-export const FEEL_WANT: Record<Channel, string[]> = {
-  wood: ['delighted', 'energized', 'free'],
-  fire: ['triumphant', 'proud'],
-  earth: ['peaceful', 'fulfilled'],
-  metal: ['excited', 'relieved'],
-  water: ['poignant', 'blissful'],
-}
+/**
+ * The board's feeling hands, by channel (cua-feelings-sort): the one copy the card back draws. Read from the shared
+ * cultivation contract's aliases (src/lib/cultivation/contract), so a feeling belongs to the same element here as in the
+ * Garden and the cultivate page. "blissful" is Bliss, which is Wood's satisfaction (audit drift 1).
+ */
+const hand = (all: readonly string[], state: 'satisfied' | 'dissatisfied'): Record<Channel, string[]> =>
+  Object.fromEntries(CHANNELS.map(c => [c, all.filter(w => elementOfFeeling(w, state) === c)])) as Record<Channel, string[]>
+export const FEEL_NOW: Record<Channel, string[]> = hand(DISSATISFACTION_OPTIONS, 'dissatisfied')
+export const FEEL_WANT: Record<Channel, string[]> = hand(SATISFACTION_OPTIONS, 'satisfied')
 
 export const MAX_TEXT = 2000
 export const MAX_LEXICON_WORDS = 200

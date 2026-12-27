@@ -123,6 +123,8 @@ export interface MintInput {
   code?: string | null
   /** Days the buyer has to claim the code; omitted ⇒ no claim deadline. */
   claimWindowDays?: number
+  /** JSON stored on the code (e.g. a coaching gift's giver and note). */
+  metadata?: string | null
 }
 
 /** Mint an unredeemed code for a purchase (webhook or admin). Idempotent. */
@@ -161,6 +163,7 @@ export async function mintRedemptionCode(input: MintInput) {
           subscriptionId,
           status: 'unredeemed',
           expiresAt,
+          metadata: input.metadata ?? null,
         },
       })
     } catch (err) {

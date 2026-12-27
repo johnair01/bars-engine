@@ -24,17 +24,48 @@ const APPROVALS = ['approved', 'candidate', 'unapproved']
 
 export class FoundryInputError extends Error {}
 
+/** Record kinds a reference may attach to. A Bible lives in the store as a callsheet; a study lives as research. */
+export const SOURCE_KINDS = ['research', 'callsheet'] as const
+export type SourceKind = (typeof SOURCE_KINDS)[number]
+
+/** Resolves the stored record a reference attaches to. The ID must name an existing record of a source kind; a missing
+ * ID, another kind, or a reference/file record is refused. The kind found is returned so the registration records it. */
+export async function resolveSourceRecord(researchId: string) {
+  const record = await latestDoc('council', 'records', researchId)
+  const kind = record?.kind
+  if (!record || !SOURCE_KINDS.includes(kind as SourceKind) ||
+      isReferenceRecord(record.recordType) || record.recordType === 'foundry-file' || record.recordType === 'foundry-replay') {
+    throw new FoundryInputError('The research ID must name an existing Council research or callsheet record.')
+  }
+  return { record, sourceKind: kind as SourceKind }
+}
+
 export const isReferenceRecord = (value: unknown): boolean =>
   typeof value === 'string' && REFERENCE_TYPES.includes(value)
+
+/** The foundry-files store keeps every deposit as application/octet-stream, so the bytes name the image type. */
+export function sniffMediaType(bytes: Buffer): string | null {
+  if (bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return TYPES.png
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return TYPES.jpeg
+  const head = bytes.subarray(0, 6).toString('latin1')
+  if (head === 'GIF87a' || head === 'GIF89a') return TYPES.gif
+  if (bytes.length >= 12 && bytes.subarray(0, 4).toString('latin1') === 'RIFF' && bytes.subarray(8, 12).toString('latin1') === 'WEBP') return TYPES.webp
+  return null
+}
 
 export async function verifiedReference(sha: string) {
   const object = await readRefObject(sha)
   if (!object) return null
   const bytes = Buffer.from(await new Response(object.body).arrayBuffer())
-  if (sha256Of(bytes) !== sha || !MEDIA.has(object.type ?? '')) {
-    throw new Error('The stored reference did not pass hash and media verification.')
+  const hashOk = sha256Of(bytes) === sha
+  // The blob host may hand back a generic type (application/octet-stream). The bytes are the proof: when the hash
+  // matches and they carry the GLB, PNG, JPEG, GIF or WebP magic, the type is that media type.
+  const sniffed = hashOk && !MEDIA.has(object.type ?? '') ? (isGlb(bytes) ? MODEL_TYPE : sniffMediaType(bytes)) : null
+  const type = sniffed ?? object.type ?? ''
+  if (!hashOk || !MEDIA.has(type)) {
+    throw new Error(`The stored reference did not pass hash and media verification (hash ${hashOk ? 'ok' : 'differs'}, stored type ${object.type ?? 'none'}).`)
   }
-  return { bytes, type: object.type! }
+  return { bytes, type }
 }
 
 async function preserve(bytes: Buffer, type: string) {
@@ -88,10 +119,7 @@ export async function publishFoundryEvidence(bytes: Buffer, input: Record<string
   if (expectedOriginalSha && sha256Of(bytes) !== expectedOriginalSha) {
     throw new FoundryInputError('Original SHA-256 mismatch.')
   }
-  const research = await latestDoc('council', 'records', researchId)
-  if (research?.kind !== 'research' || isReferenceRecord(research.recordType)) {
-    throw new FoundryInputError('The research ID must name an existing Council research record.')
-  }
+  const { record: research, sourceKind } = await resolveSourceRecord(researchId)
 
   const model = isGlb(bytes)
   let type: string
@@ -183,6 +211,8 @@ export async function publishFoundryEvidence(bytes: Buffer, input: Record<string
     kind: 'research', recordType: model ? 'model-reference' : 'visual-reference', status: 'reference',
     path: String(research.path), body: source, title, researchId, role, classification, strands, milestones, decisions,
     approval, baseline, derivedFrom,
+    // Stored only when the source is not research, so reference IDs already minted from research stay unchanged.
+    ...(sourceKind === 'research' ? {} : { sourceKind }),
     overviewReferenceId: overviewReferenceId || null, overviewSha,
     original: { sha: original.sha, size: original.size, type: original.type },
     published: { sha: published.sha, size: published.size, type: published.type },
@@ -194,7 +224,7 @@ export async function publishFoundryEvidence(bytes: Buffer, input: Record<string
   const result = await sessionWrite(db, [{ collection: 'records', docId: referenceId, data }])
   if (result.refused.length) throw new Error(result.refused.join(' '))
   return {
-    referenceId, ...data, verified: true, duplicate: original.duplicate,
+    referenceId, ...data, sourceKind, verified: true, duplicate: original.duplicate,
     associationAlreadyStored: result.same > 0,
     originalDownload: `/api/board/foundry-images?sha=${original.sha}`,
   }

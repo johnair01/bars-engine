@@ -18,7 +18,6 @@ export const CHALLENGER_MOVE_META: Record<
   {
     canonicalMoveId: string
     title: string
-    energyDelta: number
     element: string
     narrative: string
   }
@@ -26,14 +25,12 @@ export const CHALLENGER_MOVE_META: Record<
   issue_challenge: {
     canonicalMoveId: 'fire_transcend',
     title: 'Issue Challenge',
-    energyDelta: 2,
     element: 'fire',
     narrative: 'Anger → boundary honored',
   },
   propose_move: {
     canonicalMoveId: 'wood_fire',
     title: 'Propose move',
-    energyDelta: 1,
     element: 'fire',
     narrative: 'Strategic momentum — declare intention.',
   },

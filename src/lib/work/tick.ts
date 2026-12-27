@@ -3,6 +3,9 @@ import type { PrismaClient } from '@prisma/client'
 import { dryLanes, beatLane, returnLapsed, unholdTicket, pushTicket } from './queue'
 import { LANE_WORKERS } from './lanes'
 import { openWakeWindow, wakePickup } from './wake'
+import { sweepClaudeWake } from './claude-wake'
+import { sweepContinuations } from './continuation'
+import { fileStall } from './stall'
 import { ROAD_STRANDS, nextStage, stageDraft } from './stage-road'
 import { readText } from '@/lib/board/content-store'
 
@@ -174,7 +177,7 @@ export async function fileStage(db: PrismaClient, now: Date): Promise<string | n
   return null
 }
 
-export type TickResult = { fired: number; ready: number; live: number; reason: string; woke?: string; unheld?: string; filed?: string }
+export type TickResult = { fired: number; ready: number; live: number; reason: string; woke?: string; unheld?: string; filed?: string; swept?: Record<string, string> }
 
 export async function tick(db: PrismaClient, opts: { now?: Date; dry?: boolean } = {}): Promise<TickResult> {
   const now = opts.now ?? new Date()
@@ -196,8 +199,18 @@ export async function tick(db: PrismaClient, opts: { now?: Date; dry?: boolean }
       woke = await wakePickup(`${ready} Claude ticket(s) ready more than 20 minutes (tick backstop)`)
     }
   }
-  const n = decideFires({ ready, live, dry: out.has(TICK_LANE), cooldownOpen })
-  const base = { ready, live, ...(woke ? { woke } : {}), ...(road ? { filed: road } : {}) }
+  // Receipt-driven continuation's backstop (Ascension 001B): unsettled receipt events and lifted suspensions.
+  if (!opts.dry) await sweepContinuations(db, { now }).catch(() => undefined)
+  // The Claude wake's backstop (2026-12-07): a ready ticket whose ready event fired no worker gets one now, within the
+  // wake's own slot and day caps (src/lib/work/claude-wake.ts). Empty when WORKER_ROUTINE_* are unset.
+  const swept = ready > 0 && !opts.dry && !out.has(TICK_LANE) ? await sweepClaudeWake(db, { now }) : {}
+  const sent = Object.values(swept).filter(r => r === 'sent').length
+  const n = sent > 0 ? 0 : decideFires({ ready, live, dry: out.has(TICK_LANE), cooldownOpen })
+  const base = { ready, live, ...(woke ? { woke } : {}), ...(road ? { filed: road } : {}), ...(Object.keys(swept).length ? { swept } : {}) }
+  if (sent > 0) {
+    await beatLane(db, 'tick', `woke ${sent} Claude worker(s): ${ready} ready, ${live} live`, now)
+    return { ...base, fired: sent, reason: 'woke-workers' }
+  }
   if (road) await beatLane(db, 'tick', `road: filed ${road}`, now)
   if (n === 0) {
     if (ready === 0 && live === 0 && !out.has(TICK_LANE) && !opts.dry) {
@@ -218,6 +231,12 @@ export async function tick(db: PrismaClient, opts: { now?: Date; dry?: boolean }
     await beatLane(db, 'tick', `${reason}: ${ready} ready, ${live} live`, now)
     return { ...base, fired: 0, reason }
   }
+  // A lane that wants workers and starts none is the one stop the tick sees for itself, and it used to say so only on
+  // the `tick` beat, which the next tick overwrote. It files a board row once a day instead (2026-12-02, hole 10).
+  const wanting = await db.workTicket.findMany({ where: { lane: TICK_LANE, state: 'ready' },
+    orderBy: { createdAt: 'asc' }, select: { id: true }, take: 10 })
+  await fileStall(db, 'wants-workers', { ids: wanting.map(t => t.id), lanes: [TICK_LANE],
+    note: `${n} worker(s) wanted, none started by the tick: ${ready} ready, ${live} live` }, now)
   // Workers are started by the hourly :07 scheduled task "Council worker (hourly :07)", not by this tick. The routine API
   // refused every fire from here with 403 "this project is paused" (2026-11-21), so the tick only reports what it sees.
   await beatLane(db, 'tick', `${n} worker(s) wanted, started by the scheduled task: ${ready} ready, ${live} live`, now)

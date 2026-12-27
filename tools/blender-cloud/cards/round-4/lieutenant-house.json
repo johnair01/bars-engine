@@ -1,0 +1,37 @@
+{
+ "name": "lieutenant-house",
+ "says": "A lieutenant's house: one room, 5.5 m by 4.5 m, walls 2.8 m to the eave, thirty of them in the sect (5.5 m by 4.5 m room, closed shell: the door is painted, interiors are not built).",
+ "pieces": [
+  {
+   "kind": "hall",
+   "at": [
+    0,
+    0
+   ],
+   "w": 4.5,
+   "d": 3.5,
+   "ph": 2.1,
+   "stage": "full",
+   "through": false,
+   "openFront": false
+  }
+ ],
+ "camera": {
+  "from": [
+   8.675,
+   13.5,
+   6.3
+  ],
+  "look": [
+   0,
+   0,
+   1.54
+  ],
+  "lens": 35
+ },
+ "phone": {
+  "dist": 9,
+  "d": 3.5,
+  "look_h": 1.54
+ }
+}

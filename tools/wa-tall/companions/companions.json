@@ -1,0 +1,32 @@
+[
+  {
+    "name": "spirits",
+    "position": 10,
+    "textures": [
+      {
+        "id": "basset-earth-creature",
+        "name": "basset-earth-creature",
+        "behavior": "dog",
+        "url": "resources/characters/spirits/basset-earth-creature.png?v=1&fw=64&fh=64&fm=20"
+      },
+      {
+        "id": "basset-water-creature",
+        "name": "basset-water-creature",
+        "behavior": "dog",
+        "url": "resources/characters/spirits/basset-water-creature.png?v=1&fw=64&fh=64&fm=20"
+      },
+      {
+        "id": "basset-earth-ally",
+        "name": "basset-earth-ally",
+        "behavior": "dog",
+        "url": "resources/characters/spirits/basset-earth-ally.png?v=1&fw=32&fh=64&fm=14"
+      },
+      {
+        "id": "basset-water-ally",
+        "name": "basset-water-ally",
+        "behavior": "dog",
+        "url": "resources/characters/spirits/basset-water-ally.png?v=1&fw=32&fh=64&fm=14"
+      }
+    ]
+  }
+]

@@ -1,5 +1,6 @@
 import { buildGoodbyePayload } from '@/lib/goodbye-party/service'
 import { errorResponse, getCurrentPartyActor, withPartySession } from '@/lib/goodbye-party/http'
+import { partyApiSignInRequired } from '@/lib/party-access'
 
 export const dynamic = 'force-dynamic'
 
@@ -9,6 +10,8 @@ export const dynamic = 'force-dynamic'
  * realtime infrastructure.
  */
 export async function GET() {
+  const signedOut = await partyApiSignInRequired()
+  if (signedOut) return signedOut
   try {
     const actor = await getCurrentPartyActor()
     const payload = await buildGoodbyePayload(actor.playerId)

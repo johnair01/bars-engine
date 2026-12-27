@@ -1,0 +1,20 @@
+# path or glob | why a player never reads it. Keep this short; every line needs a reason.
+src/app/admin/**|admin screens for Wendell and sessions
+src/app/**/admin/**|admin screens for Wendell and sessions
+src/app/api/**|route handlers, no page copy
+src/app/**/layout.tsx|metadata and wrappers
+src/components/admin/**|admin components
+content/calrunia/**|waits on the Calrunia rewrite ticket named in scripts/copy-scan.files
+content/stories/**|the book's own prose, edited as a manuscript
+content/test_scenarios/**|test fixtures
+content/twine/**|authoring source
+content/passages/**|book passages, Wendell's words
+content/voice/**|the voice charts, which quote banned phrases
+content/podcast/**|transcripts
+content/campaigns/**|campaign source files edited by their owners
+content/ontology-game/**|ontology game source
+content/coaching-game/**|waits on the coaching rewrite ticket
+content/*index.md|indexes for sessions
+content/narrative-mechanics.md|design notes
+public/foundry/**|prototype pages, published through put_live_files and held by the live gate
+public/**/candidate/**|exploratory pages

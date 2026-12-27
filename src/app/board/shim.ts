@@ -8,7 +8,8 @@
  * The page stays live through the change log, GET /api/board/changes, asked every 5 seconds (live board, 2026-11-03):
  * see LIVE below. Typed words survive a refresh, a re-render and a reload (board-drafts, 2026-10-31): see DRAFTS below.
  * pageSha names the page build this shim rides on, so an open page can tell when it is older than the board
- * (board-reverts, 2026-11-03): see STALE PAGE below.
+ * (board-reverts, 2026-11-03): see STALE PAGE below. The comments inside the script go out with the page, so they name
+ * nobody; the rulings behind them are Wendell's of 2026-10-31 and 2026-11-03.
  */
 export function boardShim(boardHome: string, returnTo = '/board', pageSha: string | null = null): string {
   const board = JSON.stringify(boardHome), back = JSON.stringify(returnTo), built = JSON.stringify(pageSha)
@@ -23,7 +24,7 @@ export function boardShim(boardHome: string, returnTo = '/board', pageSha: strin
   const fire = s => { try { s.fn(s.c && s.id ? snapDoc(s.c, s.id) : snapCol(s.c)); } catch (e) { console.error(e); } };
   const notify = () => subs.forEach(fire);
   // DRAFTS. Every refresh re-renders the page, and a re-render rebuilds its text boxes empty, so words being typed were
-  // lost (Wendell, 2026-10-31). Each text box with an id is kept in localStorage as he types. A refresh that finds
+  // lost (2026-10-31). Each text box with an id is kept in localStorage at every keystroke. A refresh that finds
   // changes waits while a text box has focus. A box that comes back from a re-render or a reload is refilled, and
   // focus and caret return to it. A save whose data carries the words drops their draft; drafts older than 14 days go.
   const DKEY = 'board-drafts:' + BOARD, DAY = 864e5;
@@ -60,11 +61,11 @@ export function boardShim(boardHome: string, returnTo = '/board', pageSha: strin
     for (const id in drafts){ const t = drafts[id].v.trim().replace(/\\s+/g, ' '); if (t && all.includes(t)){ delete drafts[id]; gone = true; } }
     if (gone) keepDrafts();
   }
-  // A refresh that changes the page while he types waits until no text box has focus; a moment's grace lets the tap
+  // A refresh that changes the page during typing waits until no text box has focus; a moment's grace lets the tap
   // that took focus away land on the button it was aimed at before the page is rebuilt.
   const show = () => { if (typing()){ held = true; return; } held = false; notify(); };
   document.addEventListener('focusout', () => { if (held) setTimeout(() => { if (held && !typing()) show(); }, 1500); }, true);
-  // The pull and hold line is retired (Wendell, 2026-11-03: the live database is the truth, and the board is a view of
+  // The pull and hold line is retired (2026-11-03: the live database is the truth, and the board is a view of
   // it). A save is in the database the moment it is made, so the page no longer says how long main has waited, no
   // longer offers Pull now, and no longer counts saves held for a Claude read. Main is a copy; it is not the page's
   // business. This only clears a note a fault left behind when the store loads again.
@@ -85,8 +86,8 @@ export function boardShim(boardHome: string, returnTo = '/board', pageSha: strin
   }
   // STALE PAGE. The page carries the board's cards as it was built; the store only adds rows main has not recorded.
   // A page left open for hours (a phone tab) kept its old build after main recorded new rows, so those rows vanished
-  // from it and it looked like the board had gone back (Wendell, 2026-11-03: "The page keeps refreshing to an earlier
-  // state"). When the store names a newer build, the page reloads itself the next time it comes back into view, or
+  // from it and it looked like the board had gone back to an earlier state
+  // (2026-11-03). When the store names a newer build, the page reloads itself the next time it comes back into view, or
   // says so with a button while it stays open. Typed words survive the reload (DRAFTS).
   let stale = false;
   const reloadNow = () => { if (typing()) staleNote(); else location.reload(); };
@@ -121,7 +122,7 @@ export function boardShim(boardHome: string, returnTo = '/board', pageSha: strin
     const s = JSON.stringify(next);
     if (s !== sig){ sig = s; docs = next; if (ready) show(); }
   }
-  // LIVE. The live database is the board's truth (Wendell, 2026-11-03). Every few seconds the page asks the change log
+  // LIVE. The live database is the board's truth (2026-11-03). Every few seconds the page asks the change log
   // for the saves after the number it holds and patches only those documents, so a row a session posts or an answer
   // saved on another device shows within seconds, without a rebuild or a reload (live board step 3). Saves inside the
   // last few seconds come again on the next ask, in order, so applying one twice changes nothing. Where the log is not

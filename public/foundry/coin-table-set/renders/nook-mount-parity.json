@@ -1,0 +1,1 @@
+{"check":"the real mount() of public/between/coin-table.js at b77d6a99 versus this branch, same stub room, nook shell, 3 cameras","meshesOld":19,"meshesNew":19,"structurallyIdentical":true,"pixelsDifferent":0,"maxChannelDelta":0,"note":"stub Board B; the Nook frame loop errors on stubbed members identically in both; the built group is what is compared"}

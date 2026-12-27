@@ -2414,8 +2414,8 @@ async function seed() {
         {
             name: 'STEP_3',
             pid: '4',
-            text: '### Step 3: Add subquest under container\n\nOn a container quest (e.g. Rally the Urgency), click **Add quest (1v)**. In the modal, use "Quick subquest" to enter a title and description. Click **Create subquest**. Confirm the subquest is created (costs 1 vibeulon).',
-            cleanText: '### Step 3: Add subquest\n\nClick Add quest (1v) on a container; create subquest; confirm it appears.',
+            text: '### Step 3: Add subquest under container\n\nOn a container quest (e.g. Rally the Urgency), click **Add quest**. In the modal, use "Quick subquest" to enter a title and description, and choose a move. Click **Create subquest**. Confirm the subquest is created and your vibeulon count stays the same.',
+            cleanText: '### Step 3: Add subquest\n\nClick Add quest on a container; choose a move; create subquest; confirm it appears.',
             links: [{ label: 'Next', target: 'STEP_4' }, { label: 'Report Issue', target: 'FEEDBACK' }]
         },
         {
@@ -2470,7 +2470,7 @@ async function seed() {
         where: { id: gameboardQuestGenSlug },
         update: {
             title: gameboardQuestGenTitle,
-            description: 'Verify gameboard: period filter (kotterStage), starter subquests, Add quest (1v) flow.',
+            description: 'Verify gameboard: period filter (kotterStage), starter subquests, Add quest flow.',
             reward: 1,
             twineStoryId: gameboardQuestGenStory.id,
             status: 'active',
@@ -2481,7 +2481,7 @@ async function seed() {
         create: {
             id: gameboardQuestGenSlug,
             title: gameboardQuestGenTitle,
-            description: 'Verify gameboard: period filter (kotterStage), starter subquests, Add quest (1v) flow.',
+            description: 'Verify gameboard: period filter (kotterStage), starter subquests, Add quest flow.',
             creatorId: createdById,
             reward: 1,
             twineStoryId: gameboardQuestGenStory.id,

@@ -1,0 +1,68 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Phone meter</title>
+<style>
+html,body{margin:0;height:100%;background:#16130f;color:#f1e6cf;font:16px/1.4 Georgia,serif}
+#start{max-width:460px;margin:0 auto;padding:18px 14px}
+h1{font-size:22px;color:#e0a93b;margin:4px 0}
+input{width:100%;box-sizing:border-box;font:15px monospace;padding:10px;border-radius:8px;border:2px solid #3a2f20;background:#241d14;color:#f1e6cf}
+button{min-height:48px;border:0;border-radius:8px;font:inherit;font-weight:bold;background:#e0a93b;color:#241d14;padding:0 18px;margin-top:10px}
+#frame{position:fixed;inset:0;width:100%;height:100%;border:0;display:none}
+#hud{position:fixed;left:6px;top:calc(6px + env(safe-area-inset-top));z-index:9;background:rgba(22,19,15,.82);border:1px solid #e0a93b;border-radius:8px;padding:6px 8px;font:12px/1.35 monospace;display:none;pointer-events:none}
+#done{position:fixed;left:0;right:0;bottom:0;z-index:10;background:#241d14;border-top:2px solid #e0a93b;padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:none}
+#out{width:100%;box-sizing:border-box;min-height:120px;font:12px monospace;background:#16130f;color:#f1e6cf;border:2px solid #e0a93b;border-radius:8px}
+.small{font-size:13px;opacity:.8}
+</style></head><body>
+<div id="start">
+<h1>Phone meter</h1>
+<p class="small">Open this in Safari on your iPhone. It runs a game page for 30 seconds, walking or standing as you like, and counts how smooth it ran. When it finishes, copy the result and paste it into the thread.</p>
+<input id="url" value="/live/living-village-adventure-008-voice/index.html" aria-label="Page to measure">
+<button id="go">Measure this page</button>
+<p class="small">Measures the frames your phone drew, the triangles and draw calls in each frame, and the texture memory. Nothing is sent anywhere.</p>
+</div>
+<iframe id="frame" title="page being measured" allow="autoplay; fullscreen"></iframe>
+<div id="hud"></div>
+<div id="done"><div class="small">Done. Tap the box, Select All, Copy, and paste it into the thread.</div><textarea id="out" readonly></textarea><button id="again">Measure again</button></div>
+<script>
+const HOOK = "// Phone budget hook: counts what a page asks of the GPU, with no change to the page.\n// It wraps the WebGL draw and texture calls on the prototypes, so it works whether\n// it runs before the page (gate.mjs, the meter) or after it. Results: window.__pb.\n(function () {\n  if (window.__pb) return;\n  const pb = (window.__pb = {\n    frames: [], // per frame: {ms, draws, tris}\n    texBytes: 0, // bytes uploaded to textures since start (approximate GPU memory)\n    texCount: 0,\n    cur: { draws: 0, tris: 0 },\n    last: performance.now(),\n    started: performance.now(),\n  });\n  const triCount = (mode, count, inst) => {\n    // 4 TRIANGLES, 5 TRIANGLE_STRIP, 6 TRIANGLE_FAN\n    const n = mode === 4 ? count / 3 : mode === 5 || mode === 6 ? Math.max(0, count - 2) : 0;\n    return n * (inst || 1);\n  };\n  const bpp = (fmt, type) => {\n    // Rough bytes per pixel; compressed formats are handled by their byte length.\n    if (type === 0x1406) return 16; // FLOAT RGBA\n    if (type === 0x140b) return 8; // HALF_FLOAT\n    if (fmt === 0x1909 || fmt === 0x1903) return 1; // LUMINANCE, RED\n    if (fmt === 0x1907) return 3; // RGB\n    return 4;\n  };\n  function wrap(proto) {\n    if (!proto || proto.__pbWrapped) return;\n    proto.__pbWrapped = true;\n    const de = proto.drawElements, da = proto.drawArrays;\n    proto.drawElements = function (m, c, t, o) { pb.cur.draws++; pb.cur.tris += triCount(m, c); return de.apply(this, arguments); };\n    proto.drawArrays = function (m, f, c) { pb.cur.draws++; pb.cur.tris += triCount(m, c); return da.apply(this, arguments); };\n    if (proto.drawElementsInstanced) {\n      const dei = proto.drawElementsInstanced, dai = proto.drawArraysInstanced;\n      proto.drawElementsInstanced = function (m, c, t, o, n) { pb.cur.draws++; pb.cur.tris += triCount(m, c, n); return dei.apply(this, arguments); };\n      proto.drawArraysInstanced = function (m, f, c, n) { pb.cur.draws++; pb.cur.tris += triCount(m, c, n); return dai.apply(this, arguments); };\n    }\n    const ti = proto.texImage2D;\n    proto.texImage2D = function () {\n      const a = arguments;\n      let w = 0, h = 0, fmt = 0, type = 0;\n      if (a.length >= 8) { w = a[3]; h = a[4]; fmt = a[6]; type = a[7]; }\n      else if (a.length === 6 && a[5]) { const s = a[5]; w = s.naturalWidth || s.videoWidth || s.width || 0; h = s.naturalHeight || s.videoHeight || s.height || 0; fmt = a[3]; type = a[4]; }\n      if (a[1] === 0 && w && h) { pb.texBytes += w * h * bpp(fmt, type) * 1.33; pb.texCount++; }\n      return ti.apply(this, a);\n    };\n    if (proto.texStorage2D) {\n      const ts = proto.texStorage2D;\n      proto.texStorage2D = function (t, levels, ifmt, w, h) { pb.texBytes += w * h * 4 * (levels > 1 ? 1.33 : 1); pb.texCount++; return ts.apply(this, arguments); };\n    }\n    const ct = proto.compressedTexImage2D;\n    proto.compressedTexImage2D = function () { const d = arguments[arguments.length - 1]; if (d && d.byteLength) pb.texBytes += d.byteLength; if (arguments[1] === 0) pb.texCount++; return ct.apply(this, arguments); };\n  }\n  wrap(window.WebGLRenderingContext && WebGLRenderingContext.prototype);\n  wrap(window.WebGL2RenderingContext && WebGL2RenderingContext.prototype);\n  function tick(now) {\n    if (pb.cur.draws > 0) pb.frames.push({ ms: now - pb.last, draws: pb.cur.draws, tris: pb.cur.tris });\n    if (pb.frames.length > 3000) pb.frames.shift();\n    pb.cur = { draws: 0, tris: 0 };\n    pb.last = now;\n    requestAnimationFrame(tick);\n  }\n  requestAnimationFrame(tick);\n  pb.summary = function (skip) {\n    const f = pb.frames.slice(skip == null ? 30 : skip);\n    if (!f.length) return { frames: 0 };\n    const ms = f.map((x) => x.ms).sort((a, b) => a - b);\n    const q = (p) => ms[Math.min(ms.length - 1, Math.floor(p * ms.length))];\n    const max = (k) => Math.max(...f.map((x) => x[k]));\n    return {\n      frames: f.length,\n      fps_median: +(1000 / q(0.5)).toFixed(1),\n      ms_p95: +q(0.95).toFixed(1),\n      slow_frames_pct: +((100 * ms.filter((m) => m > 33.4).length) / ms.length).toFixed(1),\n      draws_max: max('draws'),\n      tris_max: Math.round(max('tris')),\n      tex_mb: +(pb.texBytes / 1048576).toFixed(1),\n      textures: pb.texCount,\n      heap_mb: performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(1) : null,\n    };\n  };\n})();\n";
+const SECS = 30;
+const q = new URLSearchParams(location.search);
+const url = document.getElementById('url');
+if (q.get('page')) url.value = q.get('page');
+const hud = document.getElementById('hud'), frame = document.getElementById('frame');
+async function go() {
+  const target = new URL(url.value, 'https://bars-engine.vercel.app/');
+  const html = await (await fetch(target.href)).text();
+  const base = target.href.replace(/[^/]*$/, '');
+  // The live host sandboxes every page, so the meter cannot reach into the frame;
+  // the hook posts its numbers up instead.
+  const post = 'setInterval(function(){try{parent.postMessage({pb:window.__pb.summary(30)},"*")}catch(e){}},500);';
+  const inject = '<base href="' + base + '"><script>' + HOOK + post + '<\/script>';
+  const doc = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + inject) : inject + html;
+  document.getElementById('start').style.display = 'none';
+  frame.style.display = 'block'; hud.style.display = 'block';
+  frame.srcdoc = doc;
+  let t0 = null, last = null;
+  addEventListener('message', (e) => { if (e.data && e.data.pb) last = e.data.pb; });
+  hud.textContent = 'loading...';
+  const timer = setInterval(() => {
+    if (!last || !last.frames) return;
+    if (t0 === null) t0 = performance.now(); // the 30 seconds start once the page draws
+    const left = Math.max(0, SECS - (performance.now() - t0) / 1000);
+    const s = last;
+    hud.innerHTML = s.frames ? ('fps ' + s.fps_median + '  p95 ' + s.ms_p95 + ' ms<br>slow frames ' + s.slow_frames_pct + '%<br>tris ' + s.tris_max.toLocaleString() + '  draws ' + s.draws_max + '<br>textures ' + s.tex_mb + ' MB<br>' + Math.ceil(left) + ' s left') : 'warming up...';
+    if (left <= 0 && s.frames) { clearInterval(timer); finish(s, target.pathname); }
+  }, 500);
+}
+function finish(s, page) {
+  const r = { meter: 'phone-meter v1', page, at: new Date().toISOString(), seconds: SECS, ...s,
+    screen: screen.width + 'x' + screen.height + ' @' + devicePixelRatio, ua: navigator.userAgent };
+  const out = document.getElementById('out');
+  out.value = 'Phone meter: ' + JSON.stringify(r);
+  document.getElementById('done').style.display = 'block';
+  out.focus(); out.select();
+}
+document.getElementById('go').onclick = go;
+document.getElementById('again').onclick = () => location.reload();
+if (q.get('auto') === '1') go();
+</script></body></html>

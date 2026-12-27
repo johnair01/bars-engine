@@ -1,0 +1,2 @@
+Staged revision: 3e14867adf772e2e3bd9f64eaf5ce0f958713e0a.
+Operator reported BROKER_STAGE_PASS on Box. The staging script gates installation on unittest discovery under bars-exec. Full test transcript and count were not supplied; independent retrieval remains pending. No service activation or credentials provisioned by staging. Next: isolated persistent service lifecycle acceptance.

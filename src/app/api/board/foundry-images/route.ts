@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { isBoardOwner } from '@/lib/board/owner'
+import { councilCaller } from '@/lib/work/lanes'
 import { FoundryInputError, MAX_FOUNDRY_SOURCE_BYTES, MODEL_TYPE, publishFoundryEvidence, verifiedReference }
   from '@/lib/board/foundry-images'
 
@@ -11,10 +12,13 @@ function error(message: string, status: number) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!(await isBoardOwner())) return error('Sign in as the Council Board owner.', 401)
+  // A shell sends COUNCIL_MENU_TOKEN (the bearer header is not sent by a browser on its own, so it needs no
+  // same-origin check); the owner's browser session still has to come from the upload page.
+  const token = councilCaller(req)
+  if (!token && !(await isBoardOwner())) return error('Sign in as the Council Board owner, or send COUNCIL_MENU_TOKEN.', 401)
   const fetchSite = req.headers.get('sec-fetch-site')
   const origin = req.headers.get('origin')
-  if (fetchSite ? fetchSite !== 'same-origin' : origin !== req.nextUrl.origin) {
+  if (!token && (fetchSite ? fetchSite !== 'same-origin' : origin !== req.nextUrl.origin)) {
     return error('Use the Council upload page.', 403)
   }
   const length = Number(req.headers.get('content-length'))
@@ -42,7 +46,7 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-  if (!(await isBoardOwner())) return error('Sign in as the Council Board owner.', 401)
+  if (!councilCaller(req) && !(await isBoardOwner())) return error('Sign in as the Council Board owner, or send COUNCIL_MENU_TOKEN.', 401)
   const sha = req.nextUrl.searchParams.get('sha') ?? ''
   if (!/^[a-f0-9]{64}$/.test(sha)) return error('Provide a SHA-256.', 400)
   const got = await verifiedReference(sha)

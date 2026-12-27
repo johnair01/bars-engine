@@ -15,7 +15,6 @@
  *
  * Action phase specifically adds Challenger move metadata to the BAR:
  *   - canonicalMoveId (e.g. 'fire_transcend')
- *   - energyDelta
  *   - move element (e.g. 'fire')
  *   - move narrative
  *
@@ -82,7 +81,6 @@ export interface ActionBarMetadata {
     moveId: ChallengerMoveId
     canonicalMoveId: string
     title: string
-    energyDelta: number
     element: string
     narrative: string
   }
@@ -175,7 +173,6 @@ export function buildActionBarData(ctx: ActionBarContext): BarCreateData {
       moveId: ctx.moveId,
       canonicalMoveId: moveMeta.canonicalMoveId,
       title: moveMeta.title,
-      energyDelta: moveMeta.energyDelta,
       element: moveMeta.element,
       narrative: moveMeta.narrative,
     },
@@ -412,11 +409,4 @@ export function getActionBarChallengerMove(
  */
 export function getChallengerMoveElement(moveId: ChallengerMoveId): string {
   return CHALLENGER_MOVE_META[moveId].element
-}
-
-/**
- * Derive the energy delta from a Challenger move ID.
- */
-export function getChallengerMoveEnergyDelta(moveId: ChallengerMoveId): number {
-  return CHALLENGER_MOVE_META[moveId].energyDelta
 }

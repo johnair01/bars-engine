@@ -1,0 +1,89 @@
+{
+  "manifestVersion": 1,
+  "operation": "browser-verify",
+  "id": "first-spark-1174",
+  "ticketId": "cmx6czhv901j3i0pd3w5ikgn6",
+  "repo": "johnair01/bars-engine",
+  "commit": "6ddb673487072eedf59ff92ef67141512b2249e3",
+  "title": "First Spark — two-account browser verification of PR #1174",
+  "inherits": {
+    "pullRequest": 1174,
+    "branch": "fix/first-spark-seams-reconciled-20261202",
+    "seams": [
+      "owned active BAR validation before a plant",
+      "Hand insertion with a Vault fallback",
+      "till-and-plant atomic in pure rules"
+    ],
+    "records": [
+      "first-spark-follow-the-bar-004",
+      "first-spark-chapter-one-progression-001",
+      "first-spark-remote-native-verification-010"
+    ],
+    "note": "The three seams are asserted at route level by PR #1174's own scripts/first-spark-route-check.ts. This manifest covers the half that runs in a browser: the pages those seams surface load for two accounts at two viewports, in one isolated browser and one disposable database, and the fonts and the WebGL context both arrive."
+  },
+  "accounts": {
+    "owner": { "playerId": "test-admin", "role": "the seeded admin player" },
+    "partner": { "playerId": "foundry-partner", "role": "a second valid player, made by scripts/local/foundry-fixtures.ts" }
+  },
+  "journeys": [
+    {
+      "name": "owner-farm-desktop",
+      "account": "owner",
+      "viewport": "desktop",
+      "steps": [
+        { "kind": "goto", "path": "/between/farm.html", "expectStatus": 200, "name": "the farm answers" },
+        { "kind": "fonts", "name": "the webfonts are loaded" },
+        { "kind": "selector", "selector": "#stage", "state": "visible", "name": "the farm stage draws" },
+        { "kind": "selector", "selector": "#loading", "state": "hidden", "timeout": 30000, "name": "the portal finished loading" },
+        { "kind": "url", "matches": "/between/farm\\.html$", "name": "a signed-in player stays on the farm" },
+        { "kind": "reload", "name": "a reload" },
+        { "kind": "selector", "selector": "#stage", "state": "visible", "name": "the farm stage draws again after a reload" },
+        { "kind": "selector", "selector": "#cap", "state": "attached", "name": "the caption element is there" },
+        { "kind": "noPageErrors", "name": "no page error on the owner's farm" },
+        { "kind": "noHorizontalScroll", "name": "the desktop farm does not scroll sideways" },
+        { "kind": "shot", "label": "farm-desktop", "name": "a still of the owner's farm" }
+      ]
+    },
+    {
+      "name": "partner-farm-mobile",
+      "account": "partner",
+      "viewport": "mobile",
+      "steps": [
+        { "kind": "goto", "path": "/between/farm.html", "expectStatus": 200, "name": "the second account's farm answers" },
+        { "kind": "fonts", "name": "the webfonts are loaded on a phone" },
+        { "kind": "selector", "selector": "#stage", "state": "visible", "name": "the farm stage draws for the second account" },
+        { "kind": "selector", "selector": "#loading", "state": "hidden", "timeout": 30000, "name": "the portal finished loading on a phone" },
+        { "kind": "url", "matches": "/between/farm\\.html$", "name": "the second account is not sent to sign-in" },
+        { "kind": "noPageErrors", "name": "no page error on the second account's farm" },
+        { "kind": "noHorizontalScroll", "name": "the phone farm does not scroll sideways" },
+        { "kind": "shot", "label": "farm-mobile", "name": "a still of the second account's farm at phone width" }
+      ]
+    },
+    {
+      "name": "owner-land-webgl",
+      "account": "owner",
+      "viewport": "desktop",
+      "steps": [
+        { "kind": "goto", "path": "/between/land.html", "expectStatus": 200, "name": "the land answers" },
+        { "kind": "webgl", "selector": "canvas", "timeout": 30000, "name": "the land gets a live WebGL context" },
+        { "kind": "text", "selector": "body", "excludes": "did not load", "name": "the 3D library arrived" },
+        { "kind": "selector", "selector": "#hud", "state": "visible", "timeout": 30000, "name": "the land finished building" },
+        { "kind": "noPageErrors", "name": "no page error in the land" },
+        { "kind": "shot", "label": "land-desktop", "name": "a still of the land" }
+      ]
+    },
+    {
+      "name": "partner-harness-mobile",
+      "account": "partner",
+      "viewport": "mobile",
+      "steps": [
+        { "kind": "goto", "path": "/foundry/harness/t2/index.html", "expectStatus": 200, "name": "the gate-approach harness answers" },
+        { "kind": "selector", "selector": "#stage canvas", "state": "attached", "timeout": 30000, "name": "the harness makes its canvas" },
+        { "kind": "webgl", "selector": "#stage canvas", "timeout": 30000, "name": "the harness canvas has a live WebGL context" },
+        { "kind": "text", "selector": "#where", "excludes": "Loading", "name": "the harness booted past its loading line" },
+        { "kind": "noPageErrors", "name": "no page error in the harness" },
+        { "kind": "shot", "label": "harness-mobile", "name": "a still of the harness at phone width" }
+      ]
+    }
+  ]
+}

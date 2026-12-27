@@ -1,0 +1,29 @@
+# Every Gameplay Atlas mechanic, by id and name. Written by `python3 ontology/tools/atlas_catalog.py --write`; do not
+# edit by hand. Source: https://gameplayatlas.loopyhop.com/ (no licence stated: ids and names are cited, the rest is
+# the council's wording from council/research/2026-10-24-gameplay-atlas/crosswalk-a.yaml and crosswalk-b.yaml).
+#
+# fit: covered = the ontology's objects already hold it; partial = usable when the `keep` line holds; gap = needed a
+# mechanic type, now named in `types`; conflict = breaks an invariant as usually built, so it is built only in its
+# `reshaped` form (mechanic_types.atlas_reshaping).
+mechanics:
+- id: allocation-area-majority
+  name: Control an area by having more presence
+  system: allocation
+  fit: partial
+  objects: [Rule, Group, Mechanic]
+  types: [TurnsAndSharedPool]
+  keep: Contest object; risks making control proof of worth, keep it local to a game
+- id: allocation-follow-phase
+  name: Choose a phase that others can also use
+  system: allocation
+  fit: gap
+  objects: [CoordinationPattern, Rule, Group]
+  types: [TurnsAndSharedPool]
+- id: allocation-public-goal-race
+  name: Race for a public objective reward
+  system: allocation
+  fit: conflict
+  objects: [Commitment, MotivationMechanism, Rule]
+  types: []
+  breaks: [no_global_developmental_rank_for_person]
+  reshaped: an optional shared goal, with no loss for not racing

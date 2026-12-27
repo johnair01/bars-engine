@@ -77,6 +77,12 @@ const greetLink = () => (NEXT[state.status] ? { href: "/ontology-game/cave", tex
 
 // ---- page --------------------------------------------------------------------------------------------------------------
 const rootEl = document.getElementById("arrive-root"), canvas = document.getElementById("arrive-scene");
+// A visitor with no passport sees a way forward from the first frame, before the greeting bubble opens: one fixed control,
+// 48 px tall, that stays while the scene loads (the bubble's own link follows at 2.5 s and says the same thing).
+if (NEXT[state.status]) {
+  const go = document.createElement("a"); go.className = "arr-go"; go.href = "/ontology-game/cave"; go.textContent = "Start in the WAVE room"; go.id = "arrive-go";
+  document.getElementById("arrive-root").appendChild(go);
+}
 const bubble = document.createElement("div"); bubble.className = "arr-bubble"; bubble.setAttribute("role", "status"); bubble.hidden = true; rootEl.appendChild(bubble);
 const veil = document.createElement("div"); veil.className = "arr-veil"; rootEl.appendChild(veil);
 
@@ -337,16 +343,31 @@ if (START) { player.pos.set(START[0], TOP, START[1]); player.group.position.copy
 // The player is the cultivation figure (Wendell, 2026-11-30 on arr-next-step-look-1: "Still using the dusk model which has been
 // deprecated"). It is built in the page by public/between/cult/walker.js, as the coaching walk does; it follows player.group.
 let cult = null;
+// The body the player picked from Mara in the Patreon guide arrives as ?char=<Foundry body id> (board row pg-body-pick-look-1,
+// answered A 2026-12-06: "a thread wires the body id into the walk in /calrunia/arrive"). When it is there, the walk uses that
+// Foundry body through the same library the Chapter 1 route walks (/live/ch1-route/fig.js, /live/sect-courts/foundry/core.js);
+// when the body or the library is not reachable (a local run has no /live files), the cultivation walker below walks instead.
+const CHAR = (params.get("char") || "").replace(/[^a-z0-9-]/gi, "").slice(0, 40);
+async function foundryWalker(key) {
+  const { makeFigure } = await import("/live/ch1-route/fig.js");
+  const f = await makeFigure(key, 1.75);
+  if (f.key !== key) throw new Error("body " + key + " is not in the library");
+  return { holder: f.holder, update: f.update, who: "foundry:" + f.key };
+}
 (async () => {
-  const { makeWalker } = await import("/between/cult/walker.js");
-  const { cultPick } = await import("/between/cult/pick.js");
-  const w = await makeWalker({ who: cultPick(), outfit: "B2" });
+  let w = null;
+  if (CHAR) w = await foundryWalker(CHAR).catch((e) => { console.warn("picked body " + CHAR + " did not load; the cultivation walker walks", e); return null; });
+  if (!w) {
+    const { makeWalker } = await import("/between/cult/walker.js");
+    const { cultPick } = await import("/between/cult/pick.js");
+    w = await makeWalker({ who: cultPick(), outfit: "B2" });
+  }
   w.holder.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(w.holder), h = box.max.y - box.min.y;
   if (h > 0.5 && Math.abs(h - 1.75) > 0.1) w.holder.scale.setScalar(1.75 / h);
   w.holder.position.copy(player.pos); w.holder.quaternion.copy(player.group.quaternion);
   scene.add(w.holder); cult = w;
-  state.model = "cultivation:" + w.who;
+  state.model = (w.who.startsWith("foundry:") ? "" : "cultivation:") + w.who;
 })().catch((e) => {
   // a figure of light stands in, so the page still works
   add(new THREE.CapsuleGeometry(0.28, 1.1, 4, 8), glow(0xf2ede4, 0.6), 0, 0.85, 0, { parent: player.group });

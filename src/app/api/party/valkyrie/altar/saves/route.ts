@@ -1,7 +1,10 @@
 import { listAltarSaves, saveAltarPost } from '@/lib/valkyrie-party/service'
 import { requirePartyPlayer } from '@/lib/valkyrie-party/http'
+import { partyApiSignInRequired } from '@/lib/party-access'
 
 export async function GET() {
+  const signedOut = await partyApiSignInRequired()
+  if (signedOut) return signedOut
   try {
     const actor = await requirePartyPlayer()
     const saves = await listAltarSaves(actor.playerId!)
@@ -13,6 +16,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const signedOut = await partyApiSignInRequired()
+  if (signedOut) return signedOut
   try {
     const actor = await requirePartyPlayer()
     const body = await request.json()

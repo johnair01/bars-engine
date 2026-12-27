@@ -74,6 +74,8 @@ export async function plantBarToGarden(input: {
   experienceIntent: string
   dissatisfaction: string[]
   satisfaction: string[]
+  /** Optional Patreon goal: '100 Hours of Cultivation' | 'Deliver the Books' | 'Book Tour' (or hours|books|tour). */
+  patreonGoal?: string
 }): Promise<{ barId: string } | { error: string }> {
   const player = await getCurrentPlayer()
   if (!player) return { error: 'Not authenticated' }
@@ -95,7 +97,7 @@ export async function plantBarToGarden(input: {
       experienceIntent,
       dissatisfaction: input.dissatisfaction,
       satisfaction: input.satisfaction,
-    })
+    }, input.patreonGoal)
 
     revalidatePath('/garden')
     revalidatePath('/vault')

@@ -14,6 +14,7 @@ One ticket per run. When the lane's deck is empty it files its own upkeep ticket
 sourceKey) and works it next run. It never opens pull requests: its `done` result is a note for the ticket.
 """
 import datetime, json, os, sys, time, urllib.error, urllib.request
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 BARS = os.environ.get("BARS_URL", "https://bars-engine.vercel.app").rstrip("/")
 GATE = os.environ.get("AI_GATEWAY_URL", "https://ai.masteringallyship.com/v1").rstrip("/")
@@ -68,8 +69,35 @@ def file_self_work():
              "brief": f"self-job:{slug}", "basis": {"selfGenerated": True}, "lanes": [LANE]})
 
 
+def resolve_manifest(ticket):
+    """Communion 002A: if the ticket's basis carries a manifest, resolve it before any work. Native read under this
+    worker's principal; no fallback or entitlement source is configured here, so a null read blocks (fail closed)."""
+    manifest = (ticket.get("basis") or {}).get("manifest")
+    if not manifest:
+        return ""
+    import dispatch_resolver as dr
+    def tool(name, args):
+        body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}}
+        s, out = bars("POST", "/api/mcp", body)
+        if s is None or s >= 500 or s == 429:
+            raise dr.Transient(str(s))
+        if s != 200:
+            raise dr.Unavailable(str(s))
+        txt = "".join(c.get("text", "") for c in ((out or {}).get("result") or {}).get("content") or [])
+        return json.loads(txt)
+    receipt, packet = dr.resolve(ticket["id"], manifest, BY, BARS, dr.mcp_native(tool),
+                                 lambda ref: None, lambda principal, ref: None)
+    if not receipt["ok"]:
+        raise RuntimeError("manifest blocked: " + json.dumps(receipt["items"])[:250])
+    print("manifest receipt " + json.dumps(receipt))
+    return "\n\n".join(f"[{ref}]\n{b.decode()}" for ref, b in packet.items()) + "\n\n"
+
+
 def work(ticket):
     brief = ticket.get("brief", "")
+    packet = resolve_manifest(ticket)
+    if packet:
+        brief = packet + brief
     job = next((j for j in SELF_JOBS if brief == f"self-job:{j[0]}"), None)
     prompt = job[2].format(deck=deck_text()) if job else (
         f"You are a careful assistant on a game-design team. Do this task and answer in plain sentences.\n\n"

@@ -12,9 +12,11 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { PlantTriad } from '@/components/plant/PlantTriad'
 import { plantBarToGarden } from '@/actions/garden'
+import { usePatreonGoal } from '@/lib/patreon-goals/use-goal'
 
 export function PlantBarInGarden({ barId }: { barId: string }) {
   const router = useRouter()
+  const patreonGoal = usePatreonGoal()
   const [open, setOpen] = useState(false)
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
@@ -22,7 +24,7 @@ export function PlantBarInGarden({ barId }: { barId: string }) {
   function submit(triad: { experienceIntent: string; dissatisfaction: string[]; satisfaction: string[] }) {
     setError(null)
     startTransition(async () => {
-      const res = await plantBarToGarden({ barId, ...triad })
+      const res = await plantBarToGarden({ barId, ...triad, ...(patreonGoal ? { patreonGoal } : {}) })
       if ('error' in res) {
         setError(res.error)
         return
