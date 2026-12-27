@@ -34,7 +34,8 @@ import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
 import { memberToolAllowed, oauthConfigured, READ_ONLY_TOOLS, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
 import { MAX_DOCS, MAX_IDS, MAX_LIVE_FILES, MAX_ROWS, ROW_DATA, STRAND, TOOLS } from '@/lib/mcp/council-tools'
-import { serverVersion, toolsFor } from '@/lib/mcp/tool-catalog'
+import { publishedTypesOf, serverVersion, toolsFor } from '@/lib/mcp/tool-catalog'
+import { readOldForm, withOldFormNote } from '@/lib/mcp/stale-args'
 import { laneForWorkToken } from '@/lib/work/lanes'
 import { memberCanReadTicket, memberTicketRefusal, resolveCouncilAccess, type CouncilMemberScope } from '@/lib/council/access'
 import { hexagramPool, type PoolDb } from '@/lib/oracle-bridge/pool'
@@ -646,12 +647,15 @@ async function postRpc(req: NextRequest) {
     case 'tools/call': {
       const rawName = params.name
       const name = typeof rawName === 'string' ? rawName : ''
-      const args = params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments)
+      const sent = params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments)
         ? (params.arguments as Record<string, unknown>)
         : {}
       if (!name) return rpcError(id, -32602, 'tools/call needs the tool name', missing)
       // Enforced before any handler runs, the look card's included: a read-only grant reaches the read tools only.
       const resolvedName = LEGACY_TOOL_NAMES[name] ?? name
+      // A chat holding an older tool list may send an array or object field as text: read it here, for every tool.
+      const old = readOldForm(sent, publishedTypesOf(resolvedName))
+      const args = old.args
       if (!toolAllowedForWho(who, resolvedName))
         return NextResponse.json(
           { jsonrpc: '2.0', id, error: { code: -32003, message: who.via === 'lane-token'
@@ -664,11 +668,11 @@ async function postRpc(req: NextRequest) {
       if (isMember(who) && privateReferenceRefused(resolvedName, args))
         return rpcError(id, -32003, 'Private references and owner-only files are not available to invited members.', 403)
       const gate = await workLoopGate({ name: resolvedName, args, db, actor: who.via === 'lane-token' ? `lane:${who.lane}` : who.via })
-      if (gate) return rpcResult(id, { content: gate.content, isError: gate.isError })
+      if (gate) return rpcResult(id, withOldFormNote({ content: gate.content, isError: gate.isError }, old, serverVersion()))
       const look = await lookTool(name, args, params, who)
       if (look) return rpcResult(id, look)
       const result = await callTool(name, args, who)
-      return rpcResult(id, { content: result.content, isError: result.isError })
+      return rpcResult(id, withOldFormNote({ content: result.content, isError: result.isError }, old, serverVersion()))
     }
     default:
       return rpcError(id, -32601, `Method not found: ${method || '(none)'}`, modern ? 404 : 200)

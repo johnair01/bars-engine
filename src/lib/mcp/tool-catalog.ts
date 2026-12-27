@@ -14,6 +14,7 @@ import { KAGGLE_TOOLS, kaggleGrant } from '@/lib/work/kaggle-mcp'
 import { INVEST_CHARGE_TOOL } from '@/lib/mcp/invest-charge'
 import { SERVER_VERSION } from '@/lib/mcp/council-route-core-a'
 import { createHash } from 'node:crypto'
+import { publishedTypes, type PublishedTypes } from '@/lib/mcp/stale-args'
 
 /** The board's own tools, before a caller's authority narrows them. */
 export const boardTools = (): ToolMeta[] => [...withMoveBarTools(TOOLS), INVEST_CHARGE_TOOL as unknown as ToolMeta]
@@ -62,3 +63,10 @@ export function toolListHash(): string {
 
 /** The version the server reports: the release, then the tool list's hash as semver build metadata (1.11.0+tools.ab12cd34ef56). */
 export const serverVersion = (): string => `${SERVER_VERSION}+tools.${toolListHash()}`
+
+let typesByTool: Map<string, PublishedTypes> | null = null
+/** The argument types a tool publishes, for reading a stale chat's old-form fields (stale-args.ts). Empty for an unknown tool. */
+export function publishedTypesOf(name: string): PublishedTypes {
+  typesByTool ??= new Map(allTools().map(t => [t.name, publishedTypes(t)]))
+  return typesByTool.get(name) ?? {}
+}

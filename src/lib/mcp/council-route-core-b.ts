@@ -55,7 +55,8 @@ import { afterBoardSave, checkChatAnswer } from '@/lib/board/chat-answer'
 import { actorOf, buildMoveLog, moveKey, MOVES, readLedger, recordArgs, resolveReceiptRefs, withParentFrame, type LedgerDb } from '@/lib/board/move-log'
 import { checkMove, frameOf, lateMoves, type LateMove, nextMove, parseMoveRecord, SIMULATED_OPEN_UP, withReceipt } from '@/lib/board/move-rules'
 import { receiptDocs, rollGate, rollOpenUp, rollView, storedReceiptIds, withServerRolls } from '@/lib/board/ea-roll'
-import { STALE_LIST_RECOVERY, unstaleMoveArgs, withStaleHint } from '@/lib/mcp/move-bar-tools'
+import { unstaleMoveArgs, withStaleHint } from '@/lib/mcp/move-bar-tools'
+import { staleNote } from '@/lib/mcp/stale-args'
 import { barMintedEdge, edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
 import { gateRow, type GateStore } from '@/lib/board/row-gate'
@@ -302,7 +303,7 @@ export async function logMoveTool(input: Record<string, unknown>, who: Principal
   if (!stale.readAsJson.length) return result
   let answer: Record<string, unknown>
   try { answer = JSON.parse(textOut) as Record<string, unknown> } catch { return result }
-  return ok({ ...answer, staleToolList: { readAsJson: stale.readAsJson, serverVersion: version, recovery: STALE_LIST_RECOVERY } })
+  return ok({ ...answer, staleToolList: staleNote(stale.readAsJson, version) })
 }
 
 async function logMoveRead(input: Record<string, unknown>, who: Principal): Promise<ToolResult> {

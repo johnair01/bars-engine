@@ -63,3 +63,14 @@ describe('the version the server reports', () => {
   })
 
 })
+
+describe('the shared reader every tool call passes through', () => {
+  it('reads only array and object fields, and lists the text it could not read', async () => {
+    const { readOldForm } = await import('@/lib/mcp/stale-args')
+    const old = readOldForm({ ids: '["a","b"]', spec: '{"k":1}', name: '["not","an","array"]', files: 'a.ts', n: 3 },
+      { ids: 'array', spec: 'object', name: 'string', files: 'array', n: 'number' })
+    expect(old.args).toEqual({ ids: ['a', 'b'], spec: { k: 1 }, name: '["not","an","array"]', files: 'a.ts', n: 3 })
+    expect(old.readAsJson).toEqual(['ids', 'spec'])
+    expect(old.unread).toEqual([{ field: 'files', type: 'array' }])
+  })
+})
