@@ -379,6 +379,134 @@
         "object"
       ]
     },
+    "AestheticCharge": {
+      "additionalProperties": false,
+      "description": "A felt report. Recording it does not award or mint a vibeulon.",
+      "properties": {
+        "feeling": {
+          "enum": [
+            "Bliss",
+            "Triumph",
+            "Peace",
+            "Excitement",
+            "Poignance",
+            "Joy",
+            "Anger",
+            "Neutrality",
+            "Fear",
+            "Sadness"
+          ],
+          "title": "Feeling",
+          "type": "string"
+        },
+        "strength": {
+          "maximum": 5,
+          "minimum": 1,
+          "title": "Strength",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "feeling",
+        "strength"
+      ],
+      "title": "AestheticCharge",
+      "type": "object",
+      "x-order": [
+        "feeling",
+        "strength"
+      ]
+    },
+    "AestheticFeedback": {
+      "additionalProperties": false,
+      "description": "The owner's single answer to a Surveyor look; the server binds its visual source.",
+      "properties": {
+        "charges": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/AestheticCharge"
+          },
+          "maxItems": 10,
+          "title": "Charges",
+          "type": "array"
+        },
+        "marks": {
+          "items": {
+            "$ref": "#/$defs/AestheticMark"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "title": "Marks",
+          "type": "array"
+        },
+        "move": {
+          "const": "aesthetic-feedback",
+          "title": "Move",
+          "type": "string"
+        },
+        "own_words": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Words"
+        }
+      },
+      "required": [
+        "move",
+        "marks"
+      ],
+      "title": "AestheticFeedback",
+      "type": "object",
+      "x-order": [
+        "marks",
+        "charges"
+      ]
+    },
+    "AestheticMark": {
+      "additionalProperties": false,
+      "description": "One part of an exact visual candidate, kept or marked for adjustment.",
+      "properties": {
+        "intent": {
+          "enum": [
+            "keep",
+            "adjust"
+          ],
+          "title": "Intent",
+          "type": "string"
+        },
+        "part": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Part",
+          "type": "string"
+        },
+        "satisfaction": {
+          "maximum": 5,
+          "minimum": 0,
+          "title": "Satisfaction",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "part",
+        "intent",
+        "satisfaction"
+      ],
+      "title": "AestheticMark",
+      "type": "object",
+      "x-order": [
+        "part",
+        "intent",
+        "satisfaction"
+      ]
+    },
     "Blocked": {
       "additionalProperties": false,
       "properties": {
@@ -5278,6 +5406,7 @@
   "discriminator": {
     "mapping": {
       "add-design": "#/$defs/AddDesign",
+      "aesthetic-feedback": "#/$defs/AestheticFeedback",
       "blocked": "#/$defs/Blocked",
       "build-tool": "#/$defs/BuildTool",
       "cant-see": "#/$defs/CantSee",
@@ -5392,6 +5521,9 @@
     },
     {
       "$ref": "#/$defs/SeedCampaign"
+    },
+    {
+      "$ref": "#/$defs/AestheticFeedback"
     }
   ],
   "title": "CardPlay"
