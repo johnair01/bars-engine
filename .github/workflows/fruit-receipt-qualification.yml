@@ -41,7 +41,18 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx prisma generate
-      - name: Apply repository migrations to disposable PostgreSQL
-        run: npx prisma migrate deploy
+      # The repository's fresh-db history currently stops at 20260313020000_add_character_creator_v2
+      # (adventures is not yet present). Build this disposable fixture from the model, then remove the fruit
+      # tables and apply their exact migration SQL. This does not qualify the older migration chain.
+      - name: Build disposable current-schema fixture
+        run: |
+          npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script > "$RUNNER_TEMP/current-schema.sql"
+          npx prisma db execute --file "$RUNNER_TEMP/current-schema.sql" --schema prisma/schema.prisma
+          printf 'DROP TABLE "fruit_move_witnesses"; DROP TABLE "fruit_receipts";\n' > "$RUNNER_TEMP/drop-fruit.sql"
+          npx prisma db execute --file "$RUNNER_TEMP/drop-fruit.sql" --schema prisma/schema.prisma
+      - name: Apply exact fruit migration SQL
+        run: |
+          npx prisma db execute --file prisma/migrations/20261227234500_accepted_fruit_receipts/migration.sql --schema prisma/schema.prisma
+          npx prisma db execute --file prisma/migrations/20261228001000_fruit_move_witness/migration.sql --schema prisma/schema.prisma
       - name: Pick, accept, replay and resolve fruit through real rows
         run: npx vitest run src/lib/fruit/__tests__/receipts-db.test.ts
