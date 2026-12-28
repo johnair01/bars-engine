@@ -11,7 +11,7 @@ describe('requirement source qualification', () => {
     expect(qualifyRequirementClaims(source, [
       { scope: 'move', text: 'shows' },
       { scope: 'ticket', text: 'actual mobile tap counts' },
-      { scope: 'work', text: 'evidence.check' },
+      { scope: 'work', text: 'A check result or an https link' },
     ])).toMatchObject([
       { supported: true, source: 'next_move.needs' },
       { supported: true, source: 'ticket.contract.done' },
@@ -25,7 +25,7 @@ describe('requirement source qualification', () => {
       { scope: 'move', text: 'practiceWitness' },
       { scope: 'move', text: 'actual mobile tap counts' },
       { scope: 'ticket', text: 'shows' },
-      { scope: 'work', text: 'witnessed result' },
+      { scope: 'work', text: 'evidence.check' },
     ])).toEqual(expect.arrayContaining([
       expect.objectContaining({ text: 'witnessed result', supported: false, source: null }),
       expect.objectContaining({ text: 'practiceWitness', supported: false, source: null }),
@@ -33,7 +33,7 @@ describe('requirement source qualification', () => {
     expect(qualifyRequirementClaims(source, [
       { scope: 'move', text: 'actual mobile tap counts' },
       { scope: 'ticket', text: 'shows' },
-      { scope: 'work', text: 'witnessed result' },
+      { scope: 'work', text: 'evidence.check' },
     ]).every(x => !x.supported)).toBe(true)
   })
 
