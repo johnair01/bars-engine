@@ -172,6 +172,7 @@ export const MoveRecordSchema = z.object({
     .describe('Wake Up: findings, each its own BAR naming the source it came from.'),
   outside: z.boolean().optional().describe('Wake Up: true when it read outside the board; sources are then required.'),
   builds: z.array(Text(300)).max(20).optional().describe('Show Up: what it made or did, an artifact or an action.'),
+  outputs: Text(40).optional().describe('Set by log_move: the list of move outputs this record was logged under.'),
   feedings: z.array(FeedingSchema).min(1).max(12).optional()
     .describe('Grow Up: each Game Master face it grew in, the composted weed that face was fed, and the capability that came out.'),
   reached: z.enum(STAGES).optional()
@@ -185,7 +186,6 @@ export const MoveRecordSchema = z.object({
     .describe('The frame this move works in: root (the default), or a BAR as bar:<id>. A Show Up that is picked returns its frame; further work opens a child frame.'),
   parentFrame: z.string().regex(/^(root|bar:[A-Za-z0-9_-]{3,64})$/).optional()
     .describe('The first move in a new frame names the frame it nests in: root, or a frame already open on the ticket.'),
-  outputs: Text(40).optional().describe('Set by log_move: the list of move outputs this record was logged under.'),
   legacy: z.boolean().optional().describe('Set by the ledger reader on a move record written before these rules; never by a caller.'),
 })
 export type MoveRecord = z.infer<typeof MoveRecordSchema>
@@ -383,6 +383,8 @@ function gaveErrors(record: MoveRecord, ctx: MoveContext): string[] {
 /** What log_move and next_move say of an Open Up no person took part in. */
 export const SIMULATED_OPEN_UP = 'No person gave an answer or made the choice in this Open Up. It is stored as simulated.'
 
+const MADE_NOTHING = `Show Up names what it made or did (builds): ${outputOf('showUp').makes}`
+
 export interface ReceiptAudit { move: Move; complete: boolean; gaps: string[] }
 
 /**
@@ -390,12 +392,12 @@ export interface ReceiptAudit { move: Move; complete: boolean; gaps: string[] }
  * from before move-outputs/1 was never asked what it made, so that is no gap; a Grow Up's stored `builds` stay as written.
  */
 export function auditReceipt(record: MoveRecord): ReceiptAudit {
-  const gaps = contentErrors(record, { actor: record.simulated ? 'agent' : 'person' }, record.outputs === MOVE_OUTPUTS_VERSION)
+  const gaps = contentErrors(record, { actor: record.simulated ? 'agent' : 'person' })
+    .filter(g => g !== MADE_NOTHING || record.outputs === MOVE_OUTPUTS_VERSION)
   return { move: record.move, complete: !gaps.length, gaps }
 }
 
-/** `made`: whether a Show Up must name what it made. False only when reading back one logged before that was asked. */
-function contentErrors(record: MoveRecord, ctx: MoveContext, made = true): string[] {
+function contentErrors(record: MoveRecord, ctx: MoveContext): string[] {
   switch (record.move) {
     case 'wakeUp': return [...(record.cites?.length ? [] : ['Wake Up cites at least one id it found (cites): a ticket, record, BAR or contract']), ...wakeUpResearchErrors(record)]
     case 'openUp': return [...unpackingErrors(record, ctx), ...openUpReceiptErrors(record), ...gaveErrors(record, ctx)]
@@ -404,7 +406,7 @@ function contentErrors(record: MoveRecord, ctx: MoveContext, made = true): strin
       ...(record.feedings?.length ? [] : [`Grow Up makes ${outputOf('growUp').makes}, not a build. It names what it fed (feedings: [{ face, compost, capability }]): the Game Master face, the Clean Up record or BAR it was fed, and what can be done now that could not before. With no weed to feed, pass over Grow Up with a reason`]),
     ]
     case 'showUp': return [
-      ...(record.builds?.length || !made ? [] : [`Show Up names what it made or did (builds): ${outputOf('showUp').makes}`]),
+      ...(record.builds?.length ? [] : [MADE_NOTHING]),
       ...(record.shows?.length ? [] : ['Show Up names what it shows (shows): a pull request link, a live page or a check command with its exit status']),
       ...(record.reached ? [] : [`Show Up says how far it reached (reached): ${STAGES.join(', ')}`]),
     ]
