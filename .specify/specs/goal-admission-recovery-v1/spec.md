@@ -135,5 +135,4 @@ Campaign publication, consent, release to workers and any reward remain subject 
 
 ## Signed
 
-- intake: shaman, diplomat (2026-12-28; author's design rulings and Council specimen)
-- design: pending Council qualification
+No stage signed. The Council review must produce its own evidence and dated face signatures; this draft does not infer them from author rulings.
