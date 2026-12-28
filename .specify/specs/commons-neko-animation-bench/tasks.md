@@ -1,7 +1,7 @@
 # Tasks: Neko Animation bench in the Commons
 
 - [x] T001 Recover upstream hosting, formats and MIT terms; inspect live `animation-desk` and Commons exhibit recipe. Open Up spec draft only.
-- [ ] T002 Bind a chosen LensGoal and ticket; record Wake Up and Open Up through the Council's native move contract with provenance and native rolls, if required.
+- [ ] T002 Follow the documented goal path: read `wendell-britt/Six-faces-council/docs/goal-pass.md` and `council/goal_pass.py`; pitch the smallest useful author-chosen Animation exhibit goal per `goal-no-fit-daily-weekly-refinement-001`. Use an authorized `POST /api/lenses/goals` with domain, title, source and an actually fitting parentId if one exists; otherwise use the documented no-parent year-goal route or hold for an explicit cadence/parent choice. Read back its native ID. Never substitute a research record or unrelated founder-support goal. Bind the ticket, call `next_move`, and log native Wake Up/Open Up with provenance and required rolls; reconcile the daily goal at the weekly compost.
 - [ ] T003 Choose and pin one licensed UAF Calrunian rig, source rights and exact Neko commit; identify the hosted static deployment project.
 - [ ] T004 Build pinned Neko with `npm ci`, `npm test`, `npm run build`; retain LICENSE and publish an isolated candidate host.
 - [ ] T005 Test fresh/reload load, static asset paths, WebGL, rig import, two key poses, IK/foot pin, project save, GLB export and independent receiver replay. Record hashes and pictures.
