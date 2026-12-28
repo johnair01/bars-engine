@@ -58,7 +58,8 @@ jobs:
         run: |
           fail=0
           for t in src/app/api/mcp/__tests__/move-receipts-db.test.ts src/lib/board/__tests__/move-charge-db.test.ts src/lib/board/__tests__/ea-roll.test.ts src/lib/work/__tests__/loop.test.ts src/lib/work/__tests__/loop-context.test.ts src/lib/work/__tests__/hero-block-db.test.ts; do
-            code=0; T=$t bash scripts/local/dev.sh run -- sh -c 'GRAPH_TEST_DATABASE_URL=$DATABASE_URL WORK_LOOP_TEST_DATABASE_URL=$DATABASE_URL npx vitest run "$T"' > out.log 2>&1 || code=$?
+            code=0; T=$t bash scripts/local/dev.sh run -- sh -c 'GRAPH_TEST_DATABASE_URL=$DATABASE_URL MOVE_RECEIPT_TEST_DATABASE_URL=$DATABASE_URL CONTEXT_TEST_DATABASE_URL=$DATABASE_URL WORK_LOOP_TEST_DATABASE_URL=$DATABASE_URL npx vitest run "$T"' > out.log 2>&1 || code=$?
+            grep -qE 'Tests .*skipped' out.log && { echo "skipped tests are not a pass"; code=99; }
             echo "== $t exit $code"; grep -E 'Tests  |×|Error:' out.log | head -12; [ $code -eq 0 ] || { fail=1; tail -40 out.log; }
           done
           exit $fail
