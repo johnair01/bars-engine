@@ -10,7 +10,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { currentPlayer, ensureHome } from '@/lib/between/store'
-import { parcelAct, worldAndSeeds } from '@/lib/between/farm-world-store'
+import { parcelAct, worldAndSeeds, worldTransaction } from '@/lib/between/farm-world-store'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,7 +21,7 @@ export async function POST(req: NextRequest) {
   if (!b || typeof b.id !== 'string') return NextResponse.json({ error: 'Name the parcel' }, { status: 400 })
   const { home } = await ensureHome(player.id)
   if (!home) return NextResponse.json({ error: 'No homeroom yet' }, { status: 409 })
-  const r = await parcelAct(fn => db.$transaction(tx => fn(tx)), home.id, player.id, b.id, b.act, new Date().toISOString())
+  const r = await parcelAct(fn => worldTransaction(db, fn), home.id, player.id, b.id, b.act, new Date().toISOString())
   if (!r.ok) return NextResponse.json({ error: r.why ?? 'That did not work' }, { status: r.why === 'No such parcel' ? 404 : 400 })
   return NextResponse.json({ state: r.state, ...(await worldAndSeeds(db, home.id, player.id)) })
 }

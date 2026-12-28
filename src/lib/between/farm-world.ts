@@ -132,6 +132,14 @@ export function change(doc: WorldDoc, input: Input, now: string): Outcome {
 
   const w = clone(doc)
   const live = w.changes.filter(c => c.status === 'applied')
+  // An exact retry of the same active captured object placement is a no-op.
+  // Reverted changes are intentionally excluded so a player can place again.
+  // Distinct slots, objects, captures or labels remain distinct intentions.
+  if (k === 'object') {
+    const prior = live.find(c => c.kind === k && c.captureId === captureId &&
+      c.slot === input.slot && c.object === object && c.text === text)
+    if (prior) return { ok: true, tier: 'data', doc, change: prior }
+  }
   if (live.length >= MAX_CHANGES) return { ok: false, tier: 'invalid', why: 'This farm already holds the most changes it can show' }
   const c: Change = {
     id: `chg-${stamp(Date.parse(now))}-${w.changes.length}`, slot: input.slot, kind: k, text, object, captureId,

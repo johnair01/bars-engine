@@ -31,6 +31,27 @@ jobs:
       - name: Check (generate + verify + lint + tsc)
         run: npm run check
 
+      # Only this repair branch exercises the disposable database; keep the normal
+      # frontend job unchanged for other PRs. No production credentials or schema reset.
+      - name: Farm world concurrent persistence (disposable PostgreSQL)
+        if: github.head_ref == 'agent/chatgpt/farm-world-placement-retry-001'
+        env:
+          DATABASE_URL: postgresql://fixture:fixture@127.0.0.1:5432/farm_world_qualification?schema=public
+          DIRECT_URL: postgresql://fixture:fixture@127.0.0.1:5432/farm_world_qualification?schema=public
+          FARM_WORLD_DISPOSABLE_DB: '1'
+        run: |
+          docker run --rm -d --name farm-world-qualification -p 127.0.0.1:5432:5432 -e POSTGRES_USER=fixture -e POSTGRES_PASSWORD=fixture -e POSTGRES_DB=farm_world_qualification postgres:16
+          trap 'docker stop farm-world-qualification >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 60); do
+            if docker exec farm-world-qualification pg_isready -U fixture -d farm_world_qualification; then break; fi
+            sleep 1
+          done
+          docker exec farm-world-qualification pg_isready -U fixture -d farm_world_qualification
+          npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script > "$RUNNER_TEMP/farm-world-schema.sql"
+          docker exec -i farm-world-qualification psql -v ON_ERROR_STOP=1 -U fixture -d farm_world_qualification < "$RUNNER_TEMP/farm-world-schema.sql"
+          npx vitest run src/lib/between/__tests__/farm-world.test.ts
+          npx tsx scripts/verify-farm-world-concurrency.ts
+
       - name: Council Board API saves
         run: npx vitest run src/app/api/board/saves/__tests__/route.test.ts src/app/api/board/saves/__tests__/route-post.test.ts
 

@@ -29,6 +29,21 @@ describe('farm world: data at once, rules to Wendell', () => {
     expect(r.tier).toBe('rule')
     if (r.tier === 'rule') { expect(r.why).toMatch(/cost/); expect(r.doc.notYet).toHaveLength(1); expect(r.doc.changes).toHaveLength(1) }
   })
+  it('retries an exact active captured object placement without duplicating it', () => {
+    const input = { slot: 9, kind: 'object', object: 'lantern', captureId: 'first-forging', text: 'First Light' }
+    const first = slotted(change(newWorld(), input, t0))
+    const retry = slotted(change(first.doc, input, '2026-11-15T20:00:00.000Z'))
+    expect(retry.change.id).toBe(first.change.id)
+    expect(retry.doc).toEqual(first.doc)
+    expect(slotted(change(first.doc, { ...input, slot: 10 }, t0)).doc.changes).toHaveLength(2)
+    expect(slotted(change(first.doc, { ...input, captureId: 'another' }, t0)).doc.changes).toHaveLength(2)
+    expect(slotted(change(first.doc, { ...input, text: 'Another light' }, t0)).doc.changes).toHaveLength(2)
+    expect(slotted(change(first.doc, { ...input, object: 'bench' }, t0)).doc.changes).toHaveLength(2)
+    const undone = revert(first.doc, first.change.id, 'fixture', t0)
+    const placedAgain = slotted(change(undone.doc, input, t0))
+    expect(placedAgain.doc.changes).toHaveLength(2)
+    expect(forPlayer(placedAgain.doc).changes).toHaveLength(1)
+  })
   it('an unknown object is a rule request, never drawn', () => {
     const r = change(newWorld(), { slot: 1, kind: 'object', object: 'windmill', captureId: 'a' }, t0)
     expect(r.tier).toBe('rule')

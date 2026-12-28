@@ -6,6 +6,18 @@ import { asSeeds, asWorld, attachAfter, change, forPlayer, openParcel, revert, t
  * resolves the homeroom (`ensureHome`), so this file holds only the document move and a test hands it a small db.
  */
 type Db = Pick<PrismaClient, 'betweenPrivate'>
+type WriteDb = Pick<PrismaClient, '$transaction'>
+/** Retry the whole transaction after a serialization conflict, not just its write. */
+export async function worldTransaction<T>(db: WriteDb, fn: (tx: Db) => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await db.$transaction(tx => fn(tx), { isolationLevel: 'Serializable' })
+    } catch (error) {
+      const code = error && typeof error === 'object' && 'code' in error ? error.code : null
+      if (attempt >= 3 || (code !== 'P2034' && code !== 'P2002')) throw error
+    }
+  }
+}
 const KEY = 'farm-world'
 const where = (gardenId: string, playerId: string) => ({ gardenId_playerId_key: { gardenId, playerId, key: KEY } })
 
@@ -24,22 +36,29 @@ export async function worldForPlayer(db: Db, gardenId: string, playerId: string)
 }
 
 /** One agent change: apply a data change at once, or keep a rule request as a not-yet. Invalid calls write nothing. */
-export async function agentChange(db: Db, gardenId: string, playerId: string, input: Input, now: string): Promise<Outcome> {
-  const out = change(await loadWorld(db, gardenId, playerId), input, now)
-  if (out.tier !== 'invalid') await saveWorld(db, gardenId, playerId, out.doc)
-  return out
+export async function agentChange(db: WriteDb, gardenId: string, playerId: string, input: Input, now: string): Promise<Outcome> {
+  return worldTransaction(db, async tx => {
+    const current = await loadWorld(tx, gardenId, playerId)
+    const out = change(current, input, now)
+    if (out.tier !== 'invalid' && out.doc !== current) await saveWorld(tx, gardenId, playerId, out.doc)
+    return out
+  })
 }
 
-export async function agentAfter(db: Db, gardenId: string, playerId: string, id: string, after: unknown, now: string) {
-  const r = attachAfter(await loadWorld(db, gardenId, playerId), id, after, now)
-  if (r.ok) await saveWorld(db, gardenId, playerId, r.doc)
-  return r
+export async function agentAfter(db: WriteDb, gardenId: string, playerId: string, id: string, after: unknown, now: string) {
+  return worldTransaction(db, async tx => {
+    const r = attachAfter(await loadWorld(tx, gardenId, playerId), id, after, now)
+    if (r.ok) await saveWorld(tx, gardenId, playerId, r.doc)
+    return r
+  })
 }
 
-export async function agentRevert(db: Db, gardenId: string, playerId: string, id: string, lane: string, now: string) {
-  const r = revert(await loadWorld(db, gardenId, playerId), id, lane, now)
-  if (r.ok) await saveWorld(db, gardenId, playerId, r.doc)
-  return r
+export async function agentRevert(db: WriteDb, gardenId: string, playerId: string, id: string, lane: string, now: string) {
+  return worldTransaction(db, async tx => {
+    const r = revert(await loadWorld(tx, gardenId, playerId), id, lane, now)
+    if (r.ok) await saveWorld(tx, gardenId, playerId, r.doc)
+    return r
+  })
 }
 
 /** The satchel (BetweenPrivate key "pouch"): only `seeds` is written here; embers and the hollow stay as they are. */
