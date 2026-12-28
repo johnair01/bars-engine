@@ -261,7 +261,7 @@ export async function callLoopMcpTool(
     const answer = nextMove(ledger, frame)
     const done = contractOf(t.basis, t.brief ?? '').done ?? ''
     if (args.claims !== undefined && (!Array.isArray(args.claims) || args.claims.some(c => !c || typeof c !== 'object' || !['move', 'ticket', 'work'].includes((c as { scope?: unknown }).scope as string) || typeof (c as { text?: unknown }).text !== 'string'))) return out({ board: 'council', ok: false, error: 'claims need { scope: move | ticket | work, text: exact source wording }' }, true)
-    const requirementSources = { move: { source: 'next_move.needs', needs: answer.needs }, ticket: { source: 'ticket.contract.done', applies: 'ticket acceptance', done }, work: { source: 'work_finish.evidence', applies: 'claim closure', fields: WORK_FINISH_EVIDENCE } }
+    const requirementSources = { move: { source: 'next_move.needs', needs: answer.needs }, ticket: { source: 'ticket.contract.done', applies: 'ticket acceptance', done }, work: { source: 'work_finish.evidence', applies: 'claim closure', alternative: WORK_FINISH_EVIDENCE[0] } }
     const claimQualification = args.claims === undefined ? undefined : qualifyRequirementClaims({ moveNeeds: answer.needs, ticketDone: done }, args.claims as RequirementClaim[])
     const late = lateMoves(ledger, frame)
     const audit = auditFrame(ledger, frame)
