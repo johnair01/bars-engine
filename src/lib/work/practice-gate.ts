@@ -6,11 +6,14 @@
  *   - false-dependency gate (motion-foundry-chatgpt-false-dependency-strikes-001: name playable proof, qualified
  *     capabilities, actual missing dependency and evidence of necessity; third strike needs a changed approach)
  *   - noninterference (accelerate-practice-003: no repeated unchanged probes)
+ *   - Implementation (implementation-run.ts): bounded production inside a Show Up, checked against the runs stored before it
  *   - evidence shape of chatgpt_complete (revision of 7 to 40 hex, commands that exit 0 or an https link)
  *
  * Scope: this gates what an agent passes THROUGH a governed tool. It cannot see or stop arbitrary chat prose, and an
  * agent that never calls the tool is not gated. See the store record practice-gate-mcp-001 for bypass limits.
  */
+
+import { checkRun, parseRun, type ImplementationRun, type RunContext, type RunRule } from './implementation-run'
 
 export const PRACTICE_MOVES = ['Wake Up', 'Open Up', 'Clean Up', 'Grow Up', 'Show Up'] as const
 export type PracticeMove = (typeof PRACTICE_MOVES)[number]
@@ -50,9 +53,13 @@ export interface PracticeInvocation {
   proposes?: PracticeMove
   receipt?: PracticeReceipt
   blocker?: PracticeBlocker
+  /** Show Up only: an ImplementationRun, kept as it was sent. */
+  implementation?: unknown
 }
 
 export type PracticeRule =
+  | RunRule
+  | 'implementation-misplaced'
   | 'unknown-move'
   | 'unsupported-transition'
   | 'grow-without-wake'
@@ -109,7 +116,16 @@ export function parseInvocation(v: unknown): PracticeInvocation | null {
       ...(typeof b.evidenceOfNecessity === 'string' && b.evidenceOfNecessity.trim() ? { evidenceOfNecessity: b.evidenceOfNecessity.trim() } : {}),
       ...(strs(b.capacitiesChecked).length ? { capacitiesChecked: strs(b.capacitiesChecked) } : {}),
     } } : {}),
+    ...(o.implementation !== undefined ? { implementation: o.implementation } : {}),
   }
+}
+
+/** The Implementation runs in a claim's invocations, oldest first. `receiptOf` names each by where it is stored. */
+export function storedRuns(history: PracticeInvocation[], receiptOf: (index: number) => string = i => `checkpoint:${i + 1}`): { receipt: string; run: ImplementationRun }[] {
+  return history.flatMap((h, i) => {
+    const p = h.implementation === undefined ? null : parseRun(h.implementation)
+    return p?.ok ? [{ receipt: receiptOf(i), run: p.run }] : []
+  })
 }
 
 export interface GateContext {
@@ -119,6 +135,8 @@ export interface GateContext {
   knownRevisions?: string[]
   /** Optional resolver for a receipt ref (store record or ticket). false = the ref does not exist. */
   refExists?: (ref: string) => boolean
+  /** What the server holds about an Implementation run. Left out, the run is checked against the history alone. */
+  implementation?: Omit<RunContext, 'knownRevisions'>
 }
 
 /** Check one invocation against the claim's history. Pure: same inputs, same verdict. */
@@ -167,6 +185,17 @@ export function checkInvocation(inv: PracticeInvocation, ctx: GateContext): Prac
       if (rc.ref && ctx.refExists && !ctx.refExists(rc.ref)) {
         add('fabricated-receipt', 'reject', `Receipt ref ${rc.ref} does not resolve to a record or ticket.`)
       }
+    }
+  }
+
+  // Implementation is production, so it sits in a Show Up that ran. A run stopped before any round may be an observation.
+  if (inv.implementation !== undefined) {
+    const p = parseRun(inv.implementation)
+    if (inv.move !== 'Show Up') add('implementation-misplaced', 'reject', `Implementation is production inside a Show Up, never a ${inv.move}.`)
+    if (!p.ok) add('invalid-implementation', 'reject', p.reasons.join('; '))
+    else {
+      if (p.run.rounds.length && inv.mode !== 'execution') add('implementation-misplaced', 'reject', 'A run with new rounds was executed: mode is execution, with its receipt.')
+      for (const f of checkRun(p.run, { prior: storedRuns(history), ...ctx.implementation, ...(ctx.knownRevisions ? { knownRevisions: ctx.knownRevisions } : {}) })) add(f.rule, f.severity, f.message)
     }
   }
 

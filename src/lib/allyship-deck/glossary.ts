@@ -8,8 +8,9 @@
  *
  * Most definitions are derived verbatim from the canonical arrays in
  * `move-library.ts` so the glossary can never drift from the deck grammar. Only
- * the terms that have no existing prose (output BARs, transcend/translate/
- * neutralize, altitude, stage, charge) are authored here.
+ * the terms that have no existing prose (transcend/translate/neutralize,
+ * altitude, stage, charge) are authored here; the output BARs come from
+ * `move-outputs.ts`.
  *
  * No React, no DB, no fs — safe to import from server and client alike, exactly
  * like `card-visuals.ts` and `assemble.ts`. The `*TermId` helpers are the SINGLE
@@ -21,6 +22,7 @@
  */
 
 import { MOVES, OPERATIONS, DOMAINS, CAPABILITIES } from './move-library'
+import { MOVE_OUTPUTS } from './move-outputs'
 import type {
   BasicMove,
   Operation,
@@ -71,14 +73,10 @@ export const glossaryHref = (id: string): string => `/deck/glossary#${id}`
 
 // ── Authored copy for terms with no existing prose ───────────────────────────
 
-/** Output BARs — one per Basic Move; the move-library has only the type, not prose. */
-const BAR_DEFS: Record<OutputBar, { move: string; definition: string }> = {
-  awareness: { move: 'Wake Up', definition: 'A clear naming of what is actually happening, before you react to it.' },
-  experience: { move: 'Open Up', definition: 'The felt sense of a charge, received rather than fled — the raw material every later move works on.' },
-  insight: { move: 'Clean Up', definition: 'The move or story that was missing, now seen — a charge transformed into understanding.' },
-  wisdom: { move: 'Grow Up', definition: "A capability you've actually developed, not just understood — who you've become." },
-  artifact: { move: 'Show Up', definition: 'The concrete thing you create or do in the world. The move, made real.' },
-}
+/** Output BARs, one per Basic Move, read from the one list of what the moves make (move-outputs.ts). */
+const BAR_DEFS = Object.fromEntries(
+  MOVE_OUTPUTS.map((o) => [o.bar, { move: o.label, definition: o.definition }]),
+) as Record<OutputBar, { move: string; definition: string }>
 
 const ALCHEMY: GlossaryTerm[] = [
   {

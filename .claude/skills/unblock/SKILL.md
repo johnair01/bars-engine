@@ -20,9 +20,9 @@ The stuck step is a fault in the path until shown otherwise. Look for work you c
    2. Do it yourself with a tool you hold (Vercel connector, `gh`, the board).
    3. Put it with his other steps of the same kind, for one sitting.
    4. Shrink it to one action on the device he has, with the exact link.
-4. **Grow Up.** Do the agent's part now: the code, the tickets, the check. Then look through Your steps and the
-   failing jobs for other items a tool can take over, and list each with its evidence.
-5. **Show Up.** Tell him what you took off him, what is left that is his (often nothing), and when you will look
+4. **Grow Up.** Name a capacity only if a tool can now take over a step he used to do. Look through Your steps and the
+   failing jobs for others like it, and list each with its evidence.
+5. **Show Up.** Do the agent's part now: the code, the tickets, the check. Then tell him what you took off him, what is left that is his (often nothing), and when you will look
    again. Schedule that check yourself.
 
 **Secrets.** Never ask him to paste one into chat or a file. Never copy a key into a second place when the caller can

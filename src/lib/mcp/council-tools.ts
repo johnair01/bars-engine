@@ -31,7 +31,7 @@ export const ROW_DATA = {
 }
 
 /** The typed practice invocation (src/lib/work/practice-gate.ts), named in one line: the tool list has a size budget and the gate's parser checks the shape. */
-const PRACTICE_SCHEMA = { type: 'object', description: 'Optional: {move, mode: observation|execution, recovered?, receipt?, blocker?}' }
+const PRACTICE_SCHEMA = { type: 'object', description: 'Optional: {move, mode: observation|execution, recovered?, receipt?, blocker?, implementation?}. implementation, Show Up only: an ImplementationRun.' }
 
 export const TOOLS = [
   {

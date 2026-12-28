@@ -25,8 +25,9 @@ export interface CardMove {
   label: string
   /** The typed object the basic move acts on. */
   object: string
-  /** The field of the move's record that the object fills (docs/move-protocol.md). */
-  field: 'cites' | 'unpacking' | 'block' | 'builds' | 'shows' | null
+  /** The field of the move's record that the object fills (src/lib/allyship-deck/move-outputs.ts). A Grow Up makes a
+   * capability and a build is a Show Up (record basic-moves-outputs-ruling-001), so the buttons that ask for one say so. */
+  field: 'cites' | 'unpacking' | 'block' | 'feedings' | 'builds' | 'shows' | null
   notes: number
 }
 
@@ -46,15 +47,15 @@ export const CARD_MOVES: readonly CardMove[] = [
   { id: 'wrong-place', move: 'cleanUp', label: 'Wrong place', object: 'this card, sent to the right pane', field: 'block', notes: 15 },
   { id: 'words', move: 'cleanUp', label: 'Fix the words', object: 'the voice of a named line', field: 'block', notes: 13 },
   { id: 'blocked', move: 'cleanUp', label: 'I’m blocked', object: 'the step that stopped me', field: 'block', notes: 7 },
-  { id: 'add-design', move: 'growUp', label: 'Add this to the design', object: 'a design truth, as one sentence', field: 'builds', notes: 308 },
-  { id: 'build-tool', move: 'growUp', label: 'Build the tool for this', object: 'a capability or pipeline', field: 'builds', notes: 38 },
-  { id: 'make-rule', move: 'growUp', label: 'Make it a rule', object: 'so the same miss stops coming back', field: 'builds', notes: 16 },
-  { id: 'walk-me', move: 'growUp', label: 'Walk me through it', object: 'steps I can copy and paste', field: 'builds', notes: 6 },
-  { id: 'seed-campaign', move: 'growUp', label: 'Seed a campaign', object: 'a new campaign for this work', field: 'builds', notes: 1 },
+  { id: 'add-design', move: 'growUp', label: 'Add this to the design', object: 'a design truth, as one sentence', field: 'feedings', notes: 308 },
+  { id: 'make-rule', move: 'growUp', label: 'Make it a rule', object: 'so the same miss stops coming back', field: 'feedings', notes: 16 },
+  { id: 'walk-me', move: 'growUp', label: 'Walk me through it', object: 'steps I can copy and paste', field: 'feedings', notes: 6 },
   { id: 'yes', move: 'showUp', label: 'Yes, ship it', object: 'as shown', field: 'shows', notes: 52 },
   { id: 'yes-change', move: 'showUp', label: 'Yes, with this change', object: 'as shown, plus one change', field: 'shows', notes: 47 },
   { id: 'done', move: 'showUp', label: 'Done, here is what happened', object: 'a fact or an act only you have', field: 'shows', notes: 44 },
   { id: 'small-first', move: 'showUp', label: 'Build a small one I can play', object: 'a slice or demo before the whole', field: 'shows', notes: 14 },
+  { id: 'build-tool', move: 'showUp', label: 'Build the tool for this', object: 'a tool or pipeline', field: 'builds', notes: 38 },
+  { id: 'seed-campaign', move: 'showUp', label: 'Seed a campaign', object: 'a new campaign for this work', field: 'builds', notes: 1 },
   { id: 'hand-off', move: 'showUp', label: 'Hand it to an agent', object: 'who does it', field: 'shows', notes: 9 },
   { id: 'when', move: 'showUp', label: 'By this date or budget', object: 'a date, cadence or limit', field: 'shows', notes: 7 },
 ]
