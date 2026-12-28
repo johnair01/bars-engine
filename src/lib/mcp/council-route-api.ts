@@ -299,11 +299,19 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     } catch (e) { return ok({ board: 'council', ...got, native: { status: 'unavailable', error: errText(e) } }) }
   }
   if (name === 'graph_subgraph') {
-    const { subgraph, exportGraph } = await import('@/lib/graph/subgraph')
+    const { subgraph, exportGraph, exportGraphPage } = await import('@/lib/graph/subgraph')
     const { serverSubgraphReader } = await import('@/lib/graph/subgraph-db')
     const reader = serverSubgraphReader()
     try {
+      if (args.export === true && (args.pageSize !== undefined || args.cursor !== undefined)) {
+        if (args.cursor !== undefined && (typeof args.cursor !== 'string' || !args.cursor)) return bad('graph export cursor must be a nonempty string')
+        if (args.pageSize !== undefined && (typeof args.pageSize !== 'number' || !Number.isInteger(args.pageSize))) return bad('graph export pageSize must be an integer')
+        return ok({ board: 'council', ...(await exportGraphPage(reader,
+          typeof args.pageSize === 'number' ? args.pageSize : 100,
+          typeof args.cursor === 'string' ? args.cursor : undefined)) })
+      }
       if (args.export === true) return ok({ board: 'council', ...(await exportGraph(reader, typeof args.limit === 'number' ? args.limit : 5000)) })
+      if (args.pageSize !== undefined || args.cursor !== undefined) return bad('paged graph export requires export: true')
       if (typeof args.root !== 'string' || !args.root.trim()) return bad('graph_subgraph needs root, or export: true')
       const kinds = Array.isArray(args.kinds) ? args.kinds.filter((k): k is string => typeof k === 'string') : undefined
       return ok({ board: 'council', ...(await subgraph(args.root, typeof args.depth === 'number' ? args.depth : 2, reader, kinds)) })
