@@ -12,12 +12,13 @@ import { cleanContract } from './contract'
 import { goalOwners } from '@/lib/board/context-reconcile-db'
 import { checkGoal, goalOptions, goalRefusal, type GoalRemedy } from './alignment-gate'
 import { conceptBrief, IMAGE_LANES, needsImage, NEEDS_IMAGE } from './concept-art'
+import { ADMISSION_PENDING, admissionPending } from './admission-hold'
 
 type Db = PrismaClient | Prisma.TransactionClient
 const clip = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
 
 export async function postChatTicket(db: Db, a: Record<string, unknown>, owners = goalOwners()):
-  Promise<{ ok: true; id: string; lane: string; state: string; build?: { id: string; lane: string; state: string } } | { ok: false; error: string; remedy?: GoalRemedy }> {
+  Promise<{ ok: true; id: string; lane: string; state: string; admission?: { status: typeof ADMISSION_PENDING; remedy: GoalRemedy }; build?: { id: string; lane: string; state: string } } | { ok: false; error: string; remedy?: GoalRemedy }> {
   const title = clip(a.title, 200), brief = clip(a.brief, 20000), ruling = clip(a.ruling, 4000)
   const source = clip(a.source, 300), by = clip(a.by, 120), postedAs = clip(a.postedAs, 200)
   if (!title) return { ok: false, error: 'post_ticket needs title' }
@@ -62,15 +63,30 @@ export async function postChatTicket(db: Db, a: Record<string, unknown>, owners 
     // delivers the exact pinned bytes and proves retrieval by its nonce challenge (body-utf8-v1 is its PROFILE_BODY).
     if (p.inheritance) inherit = { ...(inherit.manifest ? inherit : { manifest: p.inheritance.pin.manifest, manifestDigest: p.inheritance.pin.manifestDigest }), ...inherit, inheritance: p.inheritance }
   }
-  // A goal is admitted only when it resolves the way a claim will resolve it; otherwise he is offered real ones.
-  const goal = await checkGoal(db, contract.goal ?? '', owners)
-  if (goal.status !== 'resolved') {
-    const remedy = await goalOptions(db, `${title} ${brief} ${contract.done ?? ''}`, owners)
-    return { ok: false, error: `post_ticket needs goal, a LensGoal the ticket serves: ${goalRefusal(goal, remedy)}`, remedy }
-  }
   const digest = createHash('sha256').update([ruling, source, title].join('\n')).digest('hex').slice(0, 24)
   const common = { rows: [], answer: ruling, label: 'chat ruling', steer: '', savedAt: at,
     basis: 'chat', ruling, source, at, ...(by ? { by } : {}), ...(postedAs ? { postedAs } : {}), ...(Object.keys(contract).length ? { contract } : {}) }
+  // A goal is admitted only when it resolves the way a claim will resolve it. A genuine no-fit retains the exact
+  // intent as one held ticket so the ordinary move ledger can work its admission, without giving a worker a claim.
+  const goal = await checkGoal(db, contract.goal ?? '', owners)
+  if (goal.status !== 'resolved') {
+    const remedy = await goalOptions(db, `${title} ${brief} ${contract.done ?? ''}`, owners)
+    // Opt in until an authenticated same-ticket release path exists. Default refusal stays safe and unchanged.
+    if (a.admissionRecovery === true && !contract.goal && owners.length && !remedy.suggested && !build) {
+      const intentDigest = createHash('sha256').update(JSON.stringify([ruling, source, title, brief, contract])).digest('hex')
+      const r = await pushTicket(db, { sourceKey: `chat/${digest}`, title, brief,
+        basis: { ...common, ...(needsArg ? { needs: needsArg } : {}), ...inherit,
+          admission: { status: ADMISSION_PENDING, intentDigest, refusal: goalRefusal(goal, remedy),
+            ...(clip(a.campaign, 200) ? { candidateCampaign: clip(a.campaign, 200) } : {}), at } } as never,
+        lanes: lanes.lanes, explicitLanes: lanes.explicit, state: 'held' })
+      const prior = (r.ticket.basis as { admission?: { intentDigest?: string } } | null)?.admission
+      if (!r.created && (!admissionPending(r.ticket.basis) || prior?.intentDigest !== intentDigest))
+        return { ok: false, error: `duplicate: this ruling, source and title already made ticket ${r.ticket.id}` }
+      return { ok: true, id: r.ticket.id, lane: r.ticket.lane, state: r.ticket.state,
+        admission: { status: ADMISSION_PENDING, remedy } }
+    }
+    return { ok: false, error: `post_ticket needs goal, a LensGoal the ticket serves: ${goalRefusal(goal, remedy)}`, remedy }
+  }
   if (build) {
     // The pair: the concept ticket (image lane) first, then the build held behind it. Both share the ruling and source.
     const gate = a.gate === 'auto' ? 'auto' : 'look'

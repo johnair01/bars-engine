@@ -1,8 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ticketFromChat } from '../ticket'
 import { validateSave } from '@/lib/board/save'
 
 const doc = { about: 'q-1', from: 'wendell', text: 'Why is this here?', savedAt: '2026-12-13T19:40:00.000Z' }
+
+vi.mock('../queue', () => ({ pushTicket: vi.fn(async (draft: { basis: unknown; sourceKey: string }) => ({
+  created: true, ticket: { id: 'held-admission', lane: 'claude', state: 'held', basis: draft.basis, sourceKey: draft.sourceKey },
+})) }))
 
 describe('chat ticket', () => {
   it('makes a Claude-lane ticket from his message, keyed by the message id', () => {
@@ -44,9 +48,19 @@ describe('postChatTicket goal rule', () => {
     expect(await post({ goal: 'career-y1' })).toMatchObject({ ok: false, error: expect.stringContaining('career-y1 is unresolved') })
     expect(await post({ goal: 'theirs' })).toMatchObject({ ok: false, error: expect.stringContaining('theirs is unauthorized') })
   })
-  it('suggests nothing when no goal fits, and says so', async () => {
-    const r = await post({ title: 'Repair the clock', brief: 'It ticks.' })
-    expect(r).toMatchObject({ ok: false, remedy: { suggested: null, note: expect.stringContaining('No goal is a clear fit') } })
+  it('keeps one no-fit intent held for legal moves, without admitting executable work', async () => {
+    const r = await post({ title: 'Repair the clock', brief: 'It ticks.', admissionRecovery: true })
+    expect(r).toMatchObject({ ok: true, id: 'held-admission', state: 'held', admission: {
+      status: 'needs_alignment', remedy: { suggested: null, note: expect.stringContaining('No goal is a clear fit') },
+    } })
+    const { pushTicket } = await import('../queue')
+    expect(vi.mocked(pushTicket).mock.lastCall?.[1]).toMatchObject({ state: 'held', basis: {
+      ruling: 'r', source: 's', admission: { status: 'needs_alignment', intentDigest: expect.any(String) },
+    } })
+  })
+  it('keeps the existing refusal when admission recovery is not explicitly requested', async () => {
+    expect(await post({ title: 'Repair the clock', brief: 'It ticks.' })).toMatchObject({ ok: false,
+      remedy: { suggested: null, note: expect.stringContaining('No goal is a clear fit') } })
   })
   it('names the missing setting when no owner is configured', async () => {
     expect(await post({ goal: 'atlas' }, [])).toMatchObject({ ok: false, remedy: { options: [], note: expect.stringContaining('COUNCIL_MENU_PLAYER_ID') } })
