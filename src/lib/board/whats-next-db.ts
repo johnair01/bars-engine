@@ -7,6 +7,7 @@ import { diagnose, MAX_READ } from './doctor'
 import { decisionQueue } from './look-app/look'
 import { MAX_PULLS, readPulls, type ReadPulls } from './pr-state'
 import { awardRow, dayRate, type DayRate } from './vibeulon-rate'
+import { readShipQueue, type ReadQueue } from './ship-queue-read'
 import { namedPulls, ownPulls, waitedPulls, whatsNext, type NextAnswer } from './whats-next'
 
 const BOARD = 'council'
@@ -25,8 +26,40 @@ async function readRates(db: PrismaClient, now = new Date()): Promise<DayRate[]>
   return days.map(day => dayRate(day, moves.map(m => m.docId), rows))
 }
 
-export async function readWhatsNext(db: PrismaClient, opts: { by?: string; lane?: string } = {}, read: ReadPulls = readPulls): Promise<NextAnswer> {
-  const unread = ['His steps list.', 'The ship queue.']
+/** His steps that are not done and not settled by a `resolved` record. */
+export async function readSteps(db: PrismaClient) {
+  // Two reads, each narrowed to steps. One shared, capped read let thousands of `resolved` records push every step out,
+  // and the answer then said he had none (2026-12-27).
+  const select = { docId: true, saveId: true } as const
+  const [all, done] = await Promise.all([
+    db.boardDocHead.findMany({ where: { board: BOARD, collection: 'steps' }, select, take: MAX_READ }),
+    db.boardDocHead.findMany({ where: { board: BOARD, collection: 'resolved', docId: { startsWith: 'steps--' } }, select, take: MAX_READ }),
+  ])
+  // A cut list is not the list, so it is reported as unread.
+  if (all.length >= MAX_READ || done.length >= MAX_READ) throw new Error(`more than ${MAX_READ} step records`)
+  const settled = new Set(done.map(h => h.docId.slice('steps--'.length)))
+  const steps = all.filter(h => !settled.has(h.docId))
+  const saves = await db.boardSave.findMany({ where: { id: { in: steps.map(h => h.saveId) } }, select: { docId: true, data: true } })
+  return saves.flatMap(s => {
+    const d = (s.data ?? {}) as { do?: unknown; due?: unknown; done?: unknown; optional?: unknown; retired?: unknown; deprecated?: unknown }
+    // A retired or deprecated step is composted, though nothing marks it done.
+    if (d.retired || d.deprecated) return []
+    // An optional step never crowds out his real ones.
+    return d.done === true || d.optional === true || typeof d.do !== 'string' ? [] : [{ id: s.docId, do: d.do, due: typeof d.due === 'string' ? d.due : '' }]
+  })
+}
+
+async function readBatch(db: PrismaClient) {
+  const t = await db.workTicket.findFirst({ where: { title: { startsWith: 'Read ship batch ' }, state: { not: 'done' } },
+    select: { id: true, title: true, state: true, basis: true } })
+  if (!t) return null
+  const carried = (t.basis as { carried?: unknown[] } | null)?.carried
+  return { id: t.id, n: Number(t.title.replace(/\D+/g, '')), state: t.state, answered: Boolean(carried?.length) }
+}
+
+export async function readWhatsNext(db: PrismaClient, opts: { by?: string; lane?: string } = {}, read: ReadPulls = readPulls,
+  readQueue: ReadQueue = readShipQueue): Promise<NextAnswer> {
+  const unread: string[] = []
   const lane = opts.lane || 'claude'
   const [loops, rows, edges, report, queue, rates] = await Promise.all([
     opts.by ? openLoops(db, opts.by) : Promise.resolve([]),
@@ -36,6 +69,16 @@ export async function readWhatsNext(db: PrismaClient, opts: { by?: string; lane?
     diagnose(db),
     decisionQueue({ limit: 1 }),
     readRates(db),
+  ])
+  const goalOf = async (ids: string[]) => new Set((ids.length
+    ? await db.workTicket.findMany({ where: { id: { in: ids } }, select: { id: true, basis: true } }) : [])
+    .filter(t => cleanContract((t.basis as Basis | null)?.contract).goal).map(t => t.id))
+  // Each of these may fail alone; a failed read is named and the rest of the answer stands.
+  const failed = (what: string) => (e: unknown) => { unread.push(`${what} (${e instanceof Error ? e.message : String(e)}).`); return undefined }
+  const [steps, shipQueue, batch] = await Promise.all([
+    readSteps(db).catch(failed('His steps list')),
+    readQueue(goalOf).catch(failed('The ship queue')),
+    readBatch(db).catch(failed('The ship batch ticket')),
   ])
   if (!opts.by) unread.push('Your open loops: give `by`, the name you gave work_begin.')
   if (rows.length >= MAX_READ) unread.push(`Tickets past the first ${MAX_READ}.`)
@@ -77,6 +120,10 @@ export async function readWhatsNext(db: PrismaClient, opts: { by?: string; lane?
     pulls,
     decision: decisions[0] ?? null,
     rates,
+    today: new Date().toISOString().slice(0, 10),
+    steps,
+    queue: shipQueue,
+    batch,
     unread,
   })
 }

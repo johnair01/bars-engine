@@ -45,7 +45,7 @@ function shell(title: string, body: string): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${esc(title)}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Caveat:wght@500&family=Marcellus&display=swap"><style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Caveat:wght@500&family=Marcellus&display=swap"><link rel="stylesheet" href="/ui/tokens.css"><style>
 :root{--fc:#2f9e9e;color-scheme:dark}*{box-sizing:border-box}
 body{margin:0;background:#140e0b;color:#f6ecdc;font:16px/1.45 "Atkinson Hyperlegible",system-ui,sans-serif;padding:12px;display:flex;justify-content:center}
 .card{width:min(480px,100%);border-radius:14px;padding:18px 16px 20px;background:#1d140f;box-shadow:inset 0 0 0 3px var(--fc),0 12px 28px rgba(0,0,0,.5)}

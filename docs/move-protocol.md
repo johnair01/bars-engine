@@ -64,8 +64,9 @@ Since NPG-15 the board decides the next move. The rules live in one module, `src
 - **Moves nest in frames** (NPG-15b; records `living-binding-move-as-recursive-creation-wake-001` and
   `living-binding-recursive-turns-wake-001`). A ticket's frames are `root`, any BAR as `bar:<id>`, and `legacy`. A move
   names its `frame` (root when left out); the first move in a new frame names the frame it nests in (`parentFrame`), or
-  a BAR frame nests in its parent BAR's frame when that frame is on the ticket. A Show Up returns its own frame. It never
-  closes the ticket, and a child returning never completes its parent: further work after a Show Up opens a child frame.
+  a BAR frame nests in its parent BAR's frame when that frame is on the ticket. A Show Up that is picked returns its own
+  frame. It never closes the ticket, and a child returning never completes its parent: further work after that opens a child
+  frame.
 - `next_move { ticket, frame? }` (read only) answers what comes next in a frame and what it must carry: `next` is
   `wakeUp`, `openUp`, `cleanUp`, `growUp`, `showUp`, `returned` (open a child frame) or `composted`, `needs` names the
   fields, `call` names the tools that make the move, in order, with the arguments it already knows, and `frames` lists
@@ -75,7 +76,7 @@ Since NPG-15 the board decides the next move. The rules live in one module, `src
   carries its fields beside `result`: Wake Up `cites` (at least one id it found) and, straight after another Wake Up,
   `newFact`; Open Up `unpacking` with all six questions (`q1` and `q3` with `sources`, `q2` and `q4` feelings each with
   `origin`, `q5` the logic for each of those feelings, `q6` reservations); Clean Up `block`; Grow Up `builds`; Show Up
-  `shows`. Moving forward past Clean Up or Grow Up needs `skipped: [{ move, reason }]`, or an exemption Wake Up or Open
+  `shows`. Open Up, Grow Up and Show Up also carry a receipt (next section). Moving forward past Clean Up or Grow Up needs `skipped: [{ move, reason }]`, or an exemption Wake Up or Open
   Up recorded (`exemptions`). Open Up and Wake Up are never passed over. Going back to an earlier move before Show Up is
   allowed. The order is kept within each frame.
 - An agent's `q2` and `q4` are always `origin: "rolled"`, from two rolls of the Emotional Alchemy d20 in `rolls`
@@ -99,6 +100,34 @@ Since NPG-15 the board decides the next move. The rules live in one module, `src
   past a stage still open.
 - The record shapes are published as JSON Schema in `schemas/moves/` (`npx tsx scripts/export-move-schemas.ts`); Python
   tools build their Pydantic models from those files and call `next_move` instead of keeping ordering logic of their own.
+
+## A move leaves a receipt the game can audit
+
+Wendell, 2026-12-26 (records `farm-move-mapping-ruling-002` and `-003`): *"5 options with unpacking is ok that almost
+satisfies but doesn't leave reciepts for the game to audit."* and *"Growing up in a certain game master face means providing
+the compost that that face takes in and outputs capabilities"*. `log_move` refuses these three without their receipt:
+
+- **Open Up** makes space for the seed. `plot: { domain, campaign }` says where: one of the four allyship domains, and a
+  ticket, record, BAR or goal the board holds. `options: [{ option, state, why }]` lists each option as its own entry,
+  `offered`, `chosen`, `folded` or `parked`; a chosen one needs `chosenBy`. `answeredBy` says who gave each of the six
+  answers: `person`, `record` (the code or the store), `roll` or `agent`. An agent names q1 and q3 and the server fills in the
+  rest. An agent that logs a person's answer says where they gave it (`source`). `socratic` and `stillOpen` are optional.
+  When no person gave an answer or made the choice, the record is stored `simulated`, and `next_move` says so.
+- **Grow Up** feeds a weed to a face. `feedings: [{ face, compost, capability, seen? }]` names the Game Master face, the
+  Clean Up record or BAR it was fed, and what can be done now that could not before, beside `builds`. The board looks the
+  compost up and refuses one from another move. With no weed to feed, pass over Grow Up with a reason.
+- **Show Up** says how far it `reached`: `planted`, `watered`, `ripened` or `picked`. The frame stays open until it is
+  picked. Log a further Show Up as it gets further, or go back to a Clean Up when something comes up. The closing read is
+  asked once it is ripened.
+
+The four stages are his (`farm-move-mapping-ruling-002`). What each means for a piece of software is the agent's reading, not
+ruled: planted is built, watered is tested and shown, ripened is live, and picked is used where it lives with how it landed
+known.
+
+`auditReceipt` and `auditFrame` in `src/lib/board/move-rules.ts` read stored moves back with the same rules, and `next_move`
+answers what they find as `audit`. Moves logged before 2026-12-26 are not refused or rewritten: their gaps are listed, and a
+Show Up with no stage still returns its frame. The rules can check that a weed exists and a face is named. They cannot check
+that the growth was real; `seen` is where that is written.
 
 ## The EA d20 rolls inside log_move
 

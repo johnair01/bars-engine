@@ -2,7 +2,8 @@
  * @file "What's next?" as one answer (ticket cmy26y3fo0r9d9o99w6mcv6k5): one act for him, one for whoever asks.
  * @description A fixed ladder, not a score, so anyone can check why a line was picked. For the caller: finish the loop
  * they already hold; check a hold whose named block has cleared, or whose own change has merged; take the ready ticket
- * that makes the most other work ready. A closed ticket clears a hold only when its change is shown to have landed. For him: the top open decision. Whatever was not read is named. It claims, lifts and answers nothing.
+ * that makes the most other work ready. A closed ticket clears a hold only when its change is shown to have landed. A due ship batch comes before the
+ * holds. For him: the ship question, then a step past its date, then the top open decision. Whatever was not read is named. It claims, lifts and answers nothing.
  *
  * Pure: the same snapshot always answers the same words. Reading the store is whats-next-db.ts's job.
  */
@@ -30,6 +31,14 @@ export interface NextSnapshot {
   decision: { id: string; title: string; ask: string } | null
   /** His reports per logged move, yesterday then today. */
   rates?: DayRate[]
+  /** Today, `YYYY-MM-DD` UTC. A step is past due when its date is before this. */
+  today?: string
+  /** His open steps. Absent when the list was not read. */
+  steps?: { id: string; do: string; due: string }[]
+  /** Open ship-next pull requests: how many count, and how many GitHub has not judged yet. Absent when not read. */
+  queue?: { counted: number; waiting: number; unsure: number }
+  /** The one open `Read ship batch <n>` ticket, if there is one. */
+  batch?: { id: string; n: number; state: string; answered: boolean } | null
   /** What this call did not read, in plain words. */
   unread: string[]
 }
@@ -104,9 +113,51 @@ function proof(s: NextSnapshot, id: string, pulls: Map<string, Pull>): { ok: tru
 
 const capped = (list: string[]) => `${list.slice(0, 5).join('; ')}${list.length > 5 ? `, and ${list.length - 5} more` : ''}`
 
+/** The queue is due at this many, the same number scripts/ship-queue.py holds. */
+export const SHIP_THRESHOLD = 5
+
+function ship(s: NextSnapshot): Move | null {
+  const b = s.batch
+  if (b?.state === 'ready') return b.answered
+    ? { do: `Ship batch ${b.n}.`, why: 'He answered its ship question.', blockedBy: null, ref: `ticket:${b.id}` }
+    : { do: `Read ship batch ${b.n}.`, why: 'It is full and nobody holds it.', blockedBy: null, ref: `ticket:${b.id}` }
+  if (b === null && s.queue && s.queue.counted >= SHIP_THRESHOLD)
+    return { do: 'File and read the next ship batch: python3 scripts/ship-queue.py --join.', why: `${s.queue.counted} finished changes wait in the queue.`, blockedBy: null, ref: 'queue' }
+  return null
+}
+
+const pastDue = (s: NextSnapshot) => (s.steps ?? []).filter(t => t.due && s.today && t.due < s.today).sort((a, b) => a.due.localeCompare(b.due))
+
+function his(s: NextSnapshot): Move | null {
+  if (s.batch?.state === 'held')
+    return { do: `Answer the ship question for batch ${s.batch.n}.`, why: 'Finished work waits on it.', blockedBy: null, ref: `row:ship-batch-${s.batch.n}` }
+  const late = pastDue(s)[0]
+  if (late) return { do: `Do your step "${short(late.do)}".`, why: `It was due ${late.due}.`, blockedBy: null, ref: `step:${late.id}` }
+  return s.decision
+    ? { do: `Answer "${short(s.decision.title || s.decision.ask)}".`, why: 'It is the top open decision.', blockedBy: null, ref: `row:${s.decision.id}` }
+    : null
+}
+
+function queueLine(s: NextSnapshot): string[] {
+  if (!s.queue) return []
+  const { counted, waiting, unsure } = s.queue
+  const parts = [`${counted} of ${SHIP_THRESHOLD} count`, waiting ? `${waiting} labelled do not` : '', unsure ? `GitHub has not judged ${unsure}` : '',
+    s.batch ? `batch ${s.batch.n} is ${s.batch.state}` : '']
+  return [`Ship queue: ${parts.filter(Boolean).join(', ')}.`]
+}
+
+function stepsLine(s: NextSnapshot): string[] {
+  if (!s.steps) return []
+  const late = pastDue(s).length
+  const next = s.steps.filter(t => t.due && s.today && t.due >= s.today).sort((a, b) => a.due.localeCompare(b.due))[0]
+  return [`His steps: ${s.steps.length} open, ${late} past due${next ? `; next due ${next.due}: "${short(next.do)}"` : ''}.`]
+}
+
 function mine(s: NextSnapshot, unseen: string[]): Move | null {
   const loop = s.loops[0]
   if (loop) return { do: `Finish "${short(loop.title)}".`, why: `You hold its loop at ${loop.stage}.`, blockedBy: null, ref: `ticket:${loop.ticketId}` }
+  const due = ship(s)
+  if (due) return due
 
   const pulls = new Map(s.pulls.map(p => [p.node, p]))
   const unreadHolds: string[] = []
@@ -157,13 +208,13 @@ function mine(s: NextSnapshot, unseen: string[]): Move | null {
 export function whatsNext(s: NextSnapshot): NextAnswer {
   const unseen = [...s.unread]
   const own = mine(s, unseen)
-  const yours: Move | null = s.decision
-    ? { do: `Answer "${short(s.decision.title || s.decision.ask)}".`, why: 'It is the top open decision.', blockedBy: null, ref: `row:${s.decision.id}` }
-    : null
-  const line = (who: string, m: Move | null, none: string) => m ? `${who}: ${m.do} ${m.why}` : `${who}: ${none}`
+  const yours = his(s)
+  const line = (who: string, m: Move | null, none: string) => m ? `${who}: ${m.do} ${m.why} ${m.blockedBy ? `Blocked by ${m.blockedBy}.` : 'Nothing blocks it.'}` : `${who}: ${none}`
   const text = [
     line('His', yours, 'no open decision was found.'),
     line('Yours', own, 'nothing is ready to take.'),
+    ...queueLine(s),
+    ...stepsLine(s),
     ...(s.rates ?? []).map(rateLine),
     ...(unseen.length ? ['Not read:', ...unseen.map(u => `- ${u}`)] : []),
   ].join('\n')

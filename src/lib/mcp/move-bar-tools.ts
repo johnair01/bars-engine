@@ -8,25 +8,55 @@
 
 import { z } from 'zod'
 import { NEXT_MOVE_TOOL, RECONCILE_TERMINAL_TOOL } from '@/lib/mcp/loop-tools'
-import { MoveRecordSchema } from '@/lib/board/move-rules'
+import { DOMAINS, FACES, MoveRecordSchema } from '@/lib/board/move-rules'
 import { MOVE_RECORD_FIELDS } from '@/lib/board/move-log'
+
+/**
+ * The nested fields in words. Every chat that loads the tool list pays for each character, and spelled out
+ * these were over 4,000 of log_move's. next_move answers `example` with the shape filled in, schemas/moves/ holds it
+ * whole, and parseMoveRecord still checks every field.
+ */
+const SHORT_FORM: Record<string, { type: string; description: string }> = {
+  unpacking: { type: 'object', description: 'Open Up, all six: q1 {answer, sources: []} what to create; q2 [{feeling, origin}] feelings '
+    + 'wanted; q3, as q1, what is true now; q4, as q2, feelings now; q5 [{feeling, logic, simulated}] one per feeling; '
+    + 'q6 {answer, simulated} reservations. origin: rolled or reported. An agent sets simulated: true. next_move answers an `example`.' },
+  rolls: { type: 'array', description: 'Open Up without `roll`: [desired, present], each {die, faceId, dieSha, method, result: {grammar: [three words]}}.' },
+  cites: { type: 'array', description: 'Wake Up: the ids it found (ticket, record, BAR or contract).' },
+  skipped: { type: 'array', description: 'Clean Up or Grow Up passed over: {move, reason}.' },
+  exemptions: { type: 'array', description: 'Wake Up or Open Up: Clean Up or Grow Up exempted ahead, {move, reason}.' },
+  frame: { type: 'string', description: 'root (the default) or bar:<id>. A picked Show Up returns its frame; further work opens a child.' },
+  parentFrame: { type: 'string', description: 'First move in a new frame: the open frame it nests in.' },
+  reached: { type: 'string', description: 'Show Up: planted (built), watered (tested and shown), ripened (live) or picked (used, and how it landed is known).' },
+  shows: { type: 'array', description: 'Show Up: pull request links, live pages or check commands with their exit status.' },
+  proposedVibeulons: { type: 'array', description: 'What a rolled Open Up suggests, each origin: rolled. Mints nothing.' },
+  plot: { type: 'object', description: `Open Up: {domain, campaign}. domain: ${DOMAINS.join(', ')}. campaign: a ticket, record, BAR or goal id.` },
+  options: { type: 'array', description: 'Open Up: every option, each {option, state, why}. state: offered, chosen, folded or parked.' },
+  chosenBy: { type: 'object', description: 'Open Up: {by, source} of who chose. by: person, record, roll or agent. For a person, source is where they said it.' },
+  answeredBy: { type: 'object', description: 'Open Up: {q1: {by, source}, ...}, as chosenBy. An agent names q1 and q3.' },
+  socratic: { type: 'array', description: 'Open Up: each {question, answer, gave: {by, source}}.' },
+  feedings: { type: 'array', description: `Grow Up: each {face, compost, capability, seen}. face: ${FACES.join(', ')}. compost: the Clean Up record or BAR fed. capability: what can be done now.` },
+}
+
+/** Length limits and closed-object marks are the server's to check; a chat reading the list does not act on them. */
+const CHECKED_HERE = new Set(['minLength', 'maxLength', 'minItems', 'maxItems', 'additionalProperties', 'pattern'])
+function slim(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(slim)
+  if (!node || typeof node !== 'object') return node
+  return Object.fromEntries(Object.entries(node).filter(([k]) => !CHECKED_HERE.has(k)).map(([k, v]) => [k, slim(v)]))
+}
 
 /** log_move's move-record fields, published from the one rule module's Zod schema so the list and the rules agree (NPG-15). */
 const RECORD_PROPS: Record<string, unknown> = (() => {
   const all = (z.toJSONSchema(MoveRecordSchema) as { properties?: Record<string, unknown> }).properties ?? {}
-  return Object.fromEntries(MOVE_RECORD_FIELDS.map(k => [k, all[k]]).filter(([, v]) => v))
+  return Object.fromEntries(MOVE_RECORD_FIELDS.filter(k => all[k]).map(k => [k, SHORT_FORM[k] ?? slim(all[k])]))
 })()
-export const LOG_MOVE_RULES_NOTE = ' Each move carries what the board\'s one rule module asks (next_move names it): Wake Up cites, '
-  + 'Open Up all six unpacking questions (an agent\'s q2 and q4 rolled from two die rolls), Clean Up its block, Grow Up what it '
-  + 'builds, Show Up what it shows. A move out of order, or missing what it must carry, is refused before anything is written.'
+export const LOG_MOVE_RULES_NOTE = ' next_move names what each move carries. A move out of order, or missing any of it, is refused before anything is written.'
 
 /** The native EA d20 roll (agent-first-ea-d20-native-roll-author-ruling-001): no separate tool, a field of log_move. */
 export const LOG_MOVE_ROLL_PROPERTY = {
   type: 'boolean',
-  description: 'Open Up only. true: the server rolls the Emotional Alchemy d20 twice (desired, then present), stores a receipt for '
-    + 'each, and fills q2 and q4 with the rolled feelings, marked rolled. Send no rolls of your own. Calling again on the same '
-    + 'ticket and frame replays the same two receipts (a dry call rolls too, so you can write q5 for the rolled feelings '
-    + 'before the live call); there is no third roll. Agents roll first; a player rolls once unlocked. A roll mints nothing.',
+  description: 'Open Up. true: the server rolls the Emotional Alchemy d20 twice (desired, then present) and fills q2 and q4. A dry call '
+    + 'rolls too, so q5 can be written; calling again replays the same two. Agents roll first; a player rolls once unlocked. Mints nothing.',
 }
 
 export type ToolMeta = {
@@ -37,7 +67,7 @@ export type ToolMeta = {
 
 export const LOG_MOVE_BAR_PROPERTY = {
   type: 'string',
-  description: 'Optional id of the BAR the move made with create_custom_bar. The record cites the BAR, and the graph links the move record to the BAR and the BAR to its colorless vibeulon.',
+  description: 'The BAR the move made with create_custom_bar. The graph links the record to it, and it to its colorless vibeulon.',
 }
 
 export const MINTED_KIND_DOC = 'minted (BAR to the colorless vibeulon it minted), '

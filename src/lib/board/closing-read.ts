@@ -8,13 +8,17 @@
  * Pure: the row, the chat words and the reading of an answer. closing-read-db.ts does the writing.
  */
 import { feelingOf } from './award'
+import { MOVE_LABEL, type Move } from './move-rules'
 
 export interface Read { landed: boolean; feeling: string | null; strength: number }
 export interface Proposed { feeling?: unknown; strength?: unknown; why?: unknown }
+/** The one logged move a card asks about: its record on the board, and which of the five it was. */
+export interface AskedMove { docId: string; move: Move }
 export interface ClosingRow {
   kind: 'questions'; cardKind: 'charge'; faces: string[]; q: string; detail: string; options: { v: string; label: string }[]
   eye: 'taste'; ontology: 'decision'; strand: string; pass: 'closing-read'
-  closingRead: { ticket: string; reads: Record<string, Read> }
+  links?: { to: string; kind: 'cites' }[]; supersedes?: string[]
+  closingRead: { ticket: string; move?: string; reads: Record<string, Read> }
 }
 
 const one = (s: string, max: number) => { const t = s.replace(/\s+/g, ' ').trim(); return t.length > max ? `${t.slice(0, max - 1)}…` : t }
@@ -29,7 +33,7 @@ function own(p?: Proposed): (Read & { why: string }) | null {
 
 const said = (r: Read) => (r.landed ? `${r.feeling} ${r.strength} of 5` : 'Not yet')
 
-export function closingRow(ticket: string, title: string, summary: string, proposed?: Proposed): ClosingRow {
+export function closingRow(ticket: string, title: string, summary: string, proposed?: Proposed, about?: AskedMove): ClosingRow {
   const mine = own(proposed)
   const offered: (Read & { label: string })[] = [
     ...(mine ? [{ ...mine, label: `My read: ${said(mine)}${mine.why ? `, because ${mine.why}` : ''}` }] : []),
@@ -40,11 +44,12 @@ export function closingRow(ticket: string, title: string, summary: string, propo
   ]
   const letters = 'ABCDE'
   return {
-    kind: 'questions', cardKind: 'charge', faces: ['sage'], q: `How did "${one(title, 90)}" land?`,
+    kind: 'questions', cardKind: 'charge', faces: ['sage'], q: about ? `How did the ${MOVE_LABEL[about.move]} on "${one(title, 90)}" land?` : `How did "${one(title, 90)}" land?`,
     detail: `${one(summary, 600)}\n\nSay each feeling and a strength from 0 to 5, for example "Triumph 4, Frustration 2".`,
     options: offered.map((o, i) => ({ v: letters[i], label: o.label })),
     eye: 'taste', ontology: 'decision', strand: `closing-read-${ticket}`, pass: 'closing-read',
-    closingRead: { ticket, reads: Object.fromEntries(offered.map((o, i) => [letters[i], { landed: o.landed, feeling: o.feeling, strength: o.strength }])) },
+    ...(about ? { links: [{ to: `record:${about.docId}`, kind: 'cites' as const }] } : {}),
+    closingRead: { ticket, ...(about ? { move: about.docId } : {}), reads: Object.fromEntries(offered.map((o, i) => [letters[i], { landed: o.landed, feeling: o.feeling, strength: o.strength }])) },
   }
 }
 

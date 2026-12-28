@@ -496,7 +496,7 @@ export const TOOLS = [
   {
     name: 'steer_ticket',
     title: 'Steer a ticket to another lane',
-    description: 'The harbour lantern drag, written at once: send a ready or held ticket to `lane`, or pass `hold`; `breakdown` (a campaign of five move quests, each held until the one before is done); `unbounce` (read why an auto-held ticket bounced and make the move that calls for); or `split` (a concept ticket in the image lane, this ticket held as the build). A ticket that needs an image model is refused by other lanes. A claimed ticket and a lane whose lamp is out are refused. A steer or unhold also answers `followup`, an offer only; nothing is claimed or dispatched.',
+    description: 'Send a ready or held ticket to `lane`, or pass `hold`; `breakdown` (a campaign of five move quests, each held until the one before is done); `unbounce` (make the move an auto-held ticket\'s bounce calls for); or `split` (a concept ticket in the image lane, this ticket held as the build). A ticket that needs an image model is refused by other lanes. A claimed ticket and a lane whose lamp is out are refused. A steer or unhold also answers `followup`, an offer only.',
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The ticket id, from list_tickets.' },
@@ -826,7 +826,8 @@ export const TOOLS = [
     title: 'Log the result of a basic move against a ticket',
     description: 'Log one basic move (wakeUp, openUp, cleanUp, growUp, showUp) against its ticket, as a board record that cites it. '
       + 'Only the board owner\'s sign-in writes a felt vibeulon: put a shift in `pendingAward` for them to award with '
-      + 'award_vibeulon. Dry by default. The same move, ticket and result on one day is the same record.',
+      + 'award_vibeulon. Dry by default. The same move, ticket and result on one day is the same record. A live log answers '
+      + '`closingRead`, the move\'s charge card: call show_look with its id.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -834,7 +835,7 @@ export const TOOLS = [
         move: { type: 'string', enum: [...MOVES] },
         result: { type: 'string', description: 'What the move found or did.' },
         agent: { type: 'string', description: 'The agent logging it. Defaults to claude.' },
-        pendingAward: { type: 'object', description: 'Optional felt shift for the owner to award: dissatisfaction or satisfaction as [before, after], and channel or vector.' },
+        pendingAward: { type: 'object', description: 'A felt shift for the owner to award: dissatisfaction or satisfaction [before, after], and channel or vector.' },
         dry: { type: 'boolean', description: 'Defaults to true. False writes the record.' },
         by: { type: 'string' },
       },

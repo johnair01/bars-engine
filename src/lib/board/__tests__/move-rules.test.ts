@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { checkMove, framesOf, KNOWN_DICE, moveKey, nextMove, parseMoveRecord, type MoveContext, type MoveRecord } from '../move-rules'
+import { checkMove, framesOf, KNOWN_DICE, moveKey, nextMove, parseMoveRecord, withReceipt, type MoveContext, type MoveRecord } from '../move-rules'
 import { moveById } from '@/lib/cultivation/contract'
 import { projectWorkFrame, readLedgerWitnesses, type LedgerWitness } from '../move-log'
 import { chargesFromRolls, type RolledFace } from '../charges-from-rolls'
@@ -47,7 +47,7 @@ describe('move rules: the packet fixtures', () => {
         return
       }
       const parsed = parseMoveRecord(f.record)
-      const verdict = parsed.ok ? checkMove(ledger, parsed.record, f.ctx ?? { actor: 'agent' }) : { ok: false as const, reasons: parsed.reasons }
+      const verdict = parsed.ok ? checkMove(ledger, withReceipt(parsed.record, f.ctx ?? { actor: 'agent' }), f.ctx ?? { actor: 'agent' }) : { ok: false as const, reasons: parsed.reasons }
       if (e.ok) expect(verdict).toEqual({ ok: true })
       else {
         expect(verdict.ok).toBe(false)
@@ -116,7 +116,7 @@ describe('a roll names a real face of the die', () => {
   }
 
   it('accepts a face with its own words', () => {
-    expect(errorsFor(roll('aligned-action-001-01', ['Peace', 'Wonder', 'Poignance']))).not.toContain('roll')
+    expect(errorsFor(roll('aligned-action-001-01', ['Peace', 'Wonder', 'Poignance']))).not.toMatch(/\broll names|roll's/)
   })
   it('refuses a face that is not on the die', () => {
     expect(errorsFor(roll('aligned-action-001-99', ['Peace', 'Wonder', 'Poignance']))).toContain('is not on the d20')

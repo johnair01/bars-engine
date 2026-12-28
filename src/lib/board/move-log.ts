@@ -4,7 +4,7 @@
  */
 import { createHash } from 'node:crypto'
 import { LEGACY_FRAME, MOVE_LABEL as LABEL, MOVE_RULES_VERSION, MOVES, ROOT_FRAME, frameOf, moveKey, type LedgerRecord, type Move, type MoveRecord } from '@/lib/board/move-rules'
-import { chargeOf, type Charge } from '@/lib/board/charge'
+import { chargeOf, shiftChange, type Charge } from '@/lib/board/charge'
 import { moveById } from '@/lib/cultivation/contract'
 
 export { MOVES, moveKey, type Move }
@@ -67,11 +67,14 @@ export function buildMoveLog(input: MoveLogInput):
     bar ? `The move made BAR \`${bar}\`.` : '',
     pa ? 'A felt shift is waiting for the board owner to award (provenance.pendingAward).' : ''].join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n'
   const cites = (input.record?.cites ?? input.cites ?? []).filter(c => c.trim() && c !== 'frame:legacy').map(c => citeNode(c, ticket))
+  const named = [...new Set([...(input.record?.plot ? [input.record.plot.campaign] : []), ...(input.record?.feedings ?? []).map(f => f.compost)]
+    .map(c => citeNode(c, ticket)))].filter(to => to !== `ticket:${ticket}`)
   const data: Record<string, unknown> = {
     kind: 'bar', path: `board/moves/${docId}.md`, title: `${LABEL[move]}: ticket ${ticket}`, body,
     links: [{ to: `ticket:${ticket}`, kind: 'cites' }, ...cites.filter(to => to !== `ticket:${ticket}`).map(to => ({ to, kind: 'cites' })), ...(bar ? [{ to: `bar:${bar}`, kind: 'cites' }] : []),
       ...(chargeBar ? [{ to: `bar:${chargeBar}`, kind: 'cites' }] : []),
       ...(card ? [{ to: `move:${card}`, kind: 'cites' }] : []),
+      ...named.map(to => ({ to, kind: 'cites' })),
       ...(input.receipts ?? []).map(id => ({ to: `record:${id}`, kind: 'cites' }))],
     provenance: { source: 'log_move', agent, move, ticket, at: input.at, ...(carriedAgentPlayerId ? { agentPlayerId: carriedAgentPlayerId } : {}), ...(bar ? { bar } : {}), ...(chargeBar ? { chargeBar } : {}), ...(card ? { card } : {}), ...(pa ? { pendingAward: pa } : {}),
       ...(input.receipts?.length ? { rollReceipts: input.receipts } : {}),
@@ -111,6 +114,60 @@ export async function wakeUpCiteErrors(db: LedgerDb & { workTicket?: { findMany:
   }
   for (const o of other) errors.push(`cite ${o} does not resolve to a node the board holds`)
   return errors
+}
+
+type RefDb = LedgerDb & {
+  workTicket: { findUnique: (a: { where: { id: string }; select: { id: true } }) => Promise<unknown> }
+  customBar: { findUnique: (a: { where: { id: string }; select: { id: true; moveType: true } }) => Promise<{ moveType?: string | null } | null> }
+  lensGoal?: { findFirst: (a: { where: { OR: { id?: string; stableKey?: string }[] }; select: { id: true } }) => Promise<unknown> }
+}
+
+/** Split `kind:id`; a bare id has no kind and may be any of them. */
+const refOf = (raw: string): { kind: string | null; id: string } => {
+  const m = raw.trim().match(/^(ticket|record|bar|goal):(.+)$/)
+  return m ? { kind: m[1], id: m[2] } : { kind: null, id: raw.trim() }
+}
+
+async function recordData(db: LedgerDb, id: string): Promise<unknown | undefined> {
+  const [head] = await db.boardDocHead.findMany({ where: { board: 'council', collection: 'records', docId: { in: [id] } }, select: { docId: true, saveId: true }, take: 1 })
+  if (!head) return undefined
+  return (await db.boardSave.findMany({ where: { id: { in: [head.saveId] } }, select: { id: true, data: true } }))[0]?.data ?? null
+}
+
+/**
+ * The ids a receipt names, checked against the store and written out in full (`record:<id>`, `bar:<id>`), so the graph
+ * links to the thing meant: an Open Up's campaign is something the board holds, and what a Grow Up fed is a record or BAR
+ * that no other move made. A record that is not itself a logged move (a weed, or a hand-written Clean Up receipt) is
+ * taken as given.
+ */
+export async function resolveReceiptRefs(db: RefDb, record: MoveRecord): Promise<{ record: MoveRecord; errors: string[] }> {
+  const errors: string[] = []
+  if (record.move === 'openUp' && record.plot) {
+    const { kind, id } = refOf(record.plot.campaign), is = (k: string) => kind === null || kind === k
+    const held = is('ticket') && await db.workTicket.findUnique({ where: { id }, select: { id: true } }) ? 'ticket'
+      : is('record') && await recordData(db, id) !== undefined ? 'record'
+      : is('bar') && await db.customBar.findUnique({ where: { id }, select: { id: true, moveType: true } }) ? 'bar'
+      : is('goal') && await db.lensGoal?.findFirst({ where: { OR: [{ id }, { stableKey: id }] }, select: { id: true } }) ? 'goal' : null
+    if (!held) errors.push(`plot.campaign ${record.plot.campaign} is not a ticket, record, BAR or goal the board holds`)
+    else return { record: { ...record, plot: { ...record.plot, campaign: `${held}:${id}` } }, errors }
+  }
+  if (record.move === 'growUp' && record.feedings) {
+    const feedings = await Promise.all(record.feedings.map(async f => {
+      const { kind, id } = refOf(f.compost)
+      const data = kind === null || kind === 'record' ? await recordData(db, id) : undefined
+      const bar = data === undefined && (kind === null || kind === 'bar')
+        ? await db.customBar.findUnique({ where: { id }, select: { id: true, moveType: true } }) : null
+      if (data === undefined && !bar) {
+        errors.push(`compost ${f.compost} (${f.face}) is not a record or BAR the board holds`)
+        return f
+      }
+      const made = moveKey(bar ? bar.moveType : (data as { provenance?: { move?: unknown } } | null)?.provenance?.move)
+      if (made && made !== 'cleanUp') errors.push(`compost ${f.compost} (${f.face}) is from ${made === 'openUp' ? 'an' : 'a'} ${LABEL[made]}; Grow Up is fed what a Clean Up pulled`)
+      return { ...f, compost: `${bar ? 'bar' : 'record'}:${id}` }
+    }))
+    return { record: { ...record, feedings }, errors }
+  }
+  return { record, errors }
 }
 
 export const ledgerPrefix = (ticket: string) => `move-${ticket.trim().replace(/^ticket:/, '').toLowerCase()}-`
@@ -169,47 +226,39 @@ export async function readLedger(db: LedgerDb, ticket: string): Promise<LedgerRe
 
 export interface OpenChargeBar { id: string; charge: Charge; data: Record<string, unknown> }
 
+/** How big the change was, on whichever side moved most. A simulated charge reports no change, so it counts 0. */
+export function chargeSize(c: Charge): number {
+  const { dissatisfaction, satisfaction } = shiftChange(c)
+  return Math.max(Math.abs(dissatisfaction ?? 0), Math.abs(satisfaction ?? 0))
+}
+
+/**
+ * The charges on this ticket's own work, strongest first and newest first among equals: a record that cites the ticket
+ * or one of its logged moves. A ticket nothing cites has none; another ticket's charge is never lent to it.
+ */
 export async function readOpenChargeBars(db: LedgerDb, ticket: string): Promise<OpenChargeBar[]> {
   const own = ticket.trim().replace(/^ticket:/, '')
-  const ticketNode = `ticket:${own}`
-  let ids: string[] = []
-  try {
-    const edges = await (db as unknown as { boardEdge?: { findMany: (a: unknown) => Promise<{ fromNode: string }[]> } }).boardEdge?.findMany({
-      where: { board: 'council', kind: 'cites', retiredAt: null, toNode: ticketNode, fromNode: { startsWith: 'record:' } },
-      select: { fromNode: true },
-    }) ?? []
-    ids = [...new Set(edges.map(e => e.fromNode.replace(/^record:/, '')).filter(id => !id.startsWith('move-')))]
-  } catch { /* fall back to the latest records */ }
-  if (!ids.length) {
-    const heads = await db.boardDocHead.findMany({
-      where: { board: 'council', collection: 'records' } as never,
-      orderBy: { receivedAt: 'desc' }, select: { docId: true, saveId: true }, take: 300,
-    })
-    ids = [...new Set(heads.map(h => h.docId).filter(id => !id.startsWith('move-')))]
-  }
+  const movePrefix = `record:${ledgerPrefix(own)}`
+  const isOwn = (node: unknown) => typeof node === 'string' && (node === `ticket:${own}` || node.startsWith(movePrefix))
+  const edges = await (db as unknown as { boardEdge: { findMany: (a: unknown) => Promise<{ fromNode: string }[]> } }).boardEdge.findMany({
+    where: { board: 'council', kind: 'cites', retiredAt: null, fromNode: { startsWith: 'record:' },
+      OR: [{ toNode: `ticket:${own}` }, { toNode: { startsWith: movePrefix } }] },
+    select: { fromNode: true },
+  })
+  const ids = [...new Set(edges.map(e => e.fromNode.replace(/^record:/, '')).filter(id => !id.startsWith('move-')))]
   if (!ids.length) return []
   const heads = await db.boardDocHead.findMany({
-    where: { board: 'council', collection: 'records', docId: { in: ids } } as never,
+    where: { board: 'council', collection: 'records', docId: { in: ids } },
     orderBy: { receivedAt: 'desc' }, select: { docId: true, saveId: true }, take: 300,
   })
   const saves = await db.boardSave.findMany({ where: { id: { in: heads.map(h => h.saveId) } }, select: { id: true, data: true } })
   const byId = new Map(saves.map(s => [s.id, s.data]))
-  const out: OpenChargeBar[] = []
-  const seen = new Set<string>()
-  for (const h of heads) {
-    if (seen.has(h.docId)) continue
+  return heads.flatMap(h => {
     const data = byId.get(h.saveId) as Record<string, unknown> | undefined
-    if (!data || typeof data !== 'object') continue
-    const charge = chargeOf(data)
-    if (!charge) continue
-    const links = Array.isArray(data.links) ? data.links as { to?: unknown }[] : []
-    const cites = links.some(l => l && (l.to === ticketNode || l.to === `record:${own}`))
-    const fromEdge = ids.includes(h.docId)
-    if (!cites && !fromEdge) continue
-    seen.add(h.docId)
-    out.push({ id: h.docId, charge, data })
-  }
-  return out
+    const charge = data && typeof data === 'object' ? chargeOf(data) : null
+    const links = Array.isArray(data?.links) ? data.links as { to?: unknown }[] : []
+    return data && charge && links.some(l => isOwn(l?.to)) ? [{ id: h.docId, charge, data }] : []
+  }).sort((a, b) => chargeSize(b.charge) - chargeSize(a.charge))
 }
 
 type ReceiptWitness = { id: string; ticketId: string; claimId: string; sessionId: string; moveId: string | null; kind: string; tool: string; evidence: unknown }
@@ -279,7 +328,8 @@ export async function actorOf(
   return (await creatorTypeOf(who.playerId)) === 'agent' ? 'agent' : 'person'
 }
 
-export const MOVE_RECORD_FIELDS = ['cites', 'newFact', 'unpacking', 'rolls', 'proposedVibeulons', 'block', 'card', 'chargeBar', 'builds', 'shows', 'buildStarted', 'skipped', 'exemptions', 'frame', 'parentFrame'] as const
+export const MOVE_RECORD_FIELDS = ['cites', 'newFact', 'unpacking', 'rolls', 'proposedVibeulons', 'block', 'card', 'chargeBar', 'builds', 'feedings', 'shows', 'reached', 'plot', 'options',
+  'chosenBy', 'answeredBy', 'socratic', 'stillOpen', 'buildStarted', 'skipped', 'exemptions', 'frame', 'parentFrame'] as const
 
 export function recordArgs(move: unknown, args: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = { move }
