@@ -135,4 +135,6 @@ Campaign publication, consent, release to workers and any reward remain subject 
 
 ## Signed
 
-No stage signed. The Council review must produce its own evidence and dated face signatures; this draft does not infer them from author rulings.
+- intake: shaman, diplomat (2026-12-28)
+
+Evidence: Council pass `6FACE_PASS_seedcraft-admission-intake_2026-12-28` at check hash `5eb547ad7de761d4f74d537797c3e243a47fb723245a82909a602d956ce3dccd`; the experience intake callsheet passed the canonical intake checker. This is a proposed experience brief, not live Seedcraft play or authenticated Campaign release. Spec, clarify, falsify, plan and analyze remain unsigned.
