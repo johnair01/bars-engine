@@ -28,7 +28,7 @@
         "sources"
       ],
       "additionalProperties": false,
-      "description": "Desired creation: what experience do you want to create?"
+      "description": "Desired experience?"
     },
     "q2": {
       "minItems": 1,
@@ -48,10 +48,10 @@
               "rolled",
               "reported"
             ],
-            "description": "rolled: from the two dice rolls. reported: a person's own report."
+            "description": "rolled: dice; reported: person."
           },
           "superseded": {
-            "description": "A rolled line a person answered for themselves: kept, struck through, needs no q5 logic and mints nothing.",
+            "description": "Person replaced rolled line: retain struck through; no q5 or mint.",
             "type": "boolean"
           }
         },
@@ -61,7 +61,7 @@
         ],
         "additionalProperties": false
       },
-      "description": "Desired satisfied feelings: how will you feel when you get this?"
+      "description": "Desired satisfied feelings?"
     },
     "q3": {
       "type": "object",
@@ -87,7 +87,7 @@
         "sources"
       ],
       "additionalProperties": false,
-      "description": "Current reality: what is life like right now?"
+      "description": "Current reality?"
     },
     "q4": {
       "minItems": 1,
@@ -107,10 +107,10 @@
               "rolled",
               "reported"
             ],
-            "description": "rolled: from the two dice rolls. reported: a person's own report."
+            "description": "rolled: dice; reported: person."
           },
           "superseded": {
-            "description": "A rolled line a person answered for themselves: kept, struck through, needs no q5 logic and mints nothing.",
+            "description": "Person replaced rolled line: retain struck through; no q5 or mint.",
             "type": "boolean"
           }
         },
@@ -120,7 +120,7 @@
         ],
         "additionalProperties": false
       },
-      "description": "Present dissatisfied feelings: how does it feel to live here?"
+      "description": "Present dissatisfied feelings?"
     },
     "q5": {
       "minItems": 1,
@@ -149,7 +149,7 @@
         ],
         "additionalProperties": false
       },
-      "description": "For each feeling in q2 and q4: what would have to be true for someone to feel this way?"
+      "description": "Logic for every q2/q4 feeling: what must be true?"
     },
     "q6": {
       "type": "object",
@@ -167,7 +167,7 @@
         "answer"
       ],
       "additionalProperties": false,
-      "description": "Reservations: what reservations do you have about your creation?"
+      "description": "Reservations about the creation?"
     }
   },
   "required": [

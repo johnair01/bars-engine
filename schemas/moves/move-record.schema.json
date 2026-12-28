@@ -30,6 +30,163 @@
       "minLength": 1,
       "maxLength": 2000
     },
+    "interview": {
+      "description": "Open Up alternative: verified owner-attested Ouroboros or chat interview.",
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "sessionId": {
+              "type": "string",
+              "pattern": "^interview_[A-Za-z0-9_-]{1,100}$"
+            },
+            "statePath": {
+              "type": "string",
+              "pattern": "^ouroboros-intake\\/[A-Za-z0-9_-]{1,100}\\/state\\.json$"
+            },
+            "stateSha": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "approvalRecord": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{3,200}$"
+            },
+            "approvalBodySha": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "goal": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            },
+            "assent": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            },
+            "decision": {
+              "type": "string",
+              "const": "approve"
+            },
+            "artifactShown": {
+              "type": "boolean",
+              "const": true
+            }
+          },
+          "required": [
+            "sessionId",
+            "statePath",
+            "stateSha",
+            "revision",
+            "approvalRecord",
+            "approvalBodySha",
+            "goal",
+            "assent",
+            "decision",
+            "artifactShown"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "const": "chat"
+            },
+            "sessionId": {
+              "type": "string",
+              "pattern": "^session_[A-Za-z0-9_-]{1,100}$"
+            },
+            "answersRecord": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{3,200}$"
+            },
+            "answersBodySha": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "chargeRow": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{3,200}$"
+            },
+            "reportedFeelings": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "feeling": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  "strength": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 5
+                  }
+                },
+                "required": [
+                  "feeling",
+                  "strength"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "approvalRecord": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{3,200}$"
+            },
+            "approvalBodySha": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "goal": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            },
+            "assent": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            },
+            "decision": {
+              "type": "string",
+              "const": "approve"
+            },
+            "artifactShown": {
+              "type": "boolean",
+              "const": true
+            }
+          },
+          "required": [
+            "source",
+            "sessionId",
+            "answersRecord",
+            "answersBodySha",
+            "chargeRow",
+            "reportedFeelings",
+            "approvalRecord",
+            "approvalBodySha",
+            "goal",
+            "assent",
+            "decision",
+            "artifactShown"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
     "unpacking": {
       "description": "Open Up: all six unpacking questions.",
       "type": "object",
@@ -58,7 +215,7 @@
             "sources"
           ],
           "additionalProperties": false,
-          "description": "Desired creation: what experience do you want to create?"
+          "description": "Desired experience?"
         },
         "q2": {
           "minItems": 1,
@@ -78,10 +235,10 @@
                   "rolled",
                   "reported"
                 ],
-                "description": "rolled: from the two dice rolls. reported: a person's own report."
+                "description": "rolled: dice; reported: person."
               },
               "superseded": {
-                "description": "A rolled line a person answered for themselves: kept, struck through, needs no q5 logic and mints nothing.",
+                "description": "Person replaced rolled line: retain struck through; no q5 or mint.",
                 "type": "boolean"
               }
             },
@@ -91,7 +248,7 @@
             ],
             "additionalProperties": false
           },
-          "description": "Desired satisfied feelings: how will you feel when you get this?"
+          "description": "Desired satisfied feelings?"
         },
         "q3": {
           "type": "object",
@@ -117,7 +274,7 @@
             "sources"
           ],
           "additionalProperties": false,
-          "description": "Current reality: what is life like right now?"
+          "description": "Current reality?"
         },
         "q4": {
           "minItems": 1,
@@ -137,10 +294,10 @@
                   "rolled",
                   "reported"
                 ],
-                "description": "rolled: from the two dice rolls. reported: a person's own report."
+                "description": "rolled: dice; reported: person."
               },
               "superseded": {
-                "description": "A rolled line a person answered for themselves: kept, struck through, needs no q5 logic and mints nothing.",
+                "description": "Person replaced rolled line: retain struck through; no q5 or mint.",
                 "type": "boolean"
               }
             },
@@ -150,7 +307,7 @@
             ],
             "additionalProperties": false
           },
-          "description": "Present dissatisfied feelings: how does it feel to live here?"
+          "description": "Present dissatisfied feelings?"
         },
         "q5": {
           "minItems": 1,
@@ -179,7 +336,7 @@
             ],
             "additionalProperties": false
           },
-          "description": "For each feeling in q2 and q4: what would have to be true for someone to feel this way?"
+          "description": "Logic for every q2/q4 feeling: what must be true?"
         },
         "q6": {
           "type": "object",
@@ -197,7 +354,7 @@
             "answer"
           ],
           "additionalProperties": false,
-          "description": "Reservations: what reservations do you have about your creation?"
+          "description": "Reservations about the creation?"
         }
       },
       "required": [
@@ -514,24 +671,24 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 20,
-            "description": "The die rolled, e.g. d20."
+            "description": "Die, e.g. d20."
           },
           "faceId": {
             "type": "string",
             "minLength": 1,
             "maxLength": 80,
-            "description": "The face the roll landed on, e.g. aligned-action-001-07."
+            "description": "Face ID."
           },
           "dieSha": {
             "type": "string",
             "pattern": "^[a-f0-9]{64}$",
-            "description": "SHA-256 of the die's faces file."
+            "description": "Faces file SHA-256."
           },
           "method": {
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "How the roll was made, so it can be replayed, e.g. \"mulberry32 seed 5024ad43\"."
+            "description": "Replay method, e.g. mulberry32 seed 5024ad43."
           },
           "result": {
             "type": "object",
@@ -570,7 +727,7 @@
                     ]
                   }
                 ],
-                "description": "The face's three words in grammar order: source, mediator, destination."
+                "description": "Grammar: source, mediator, destination."
               }
             },
             "required": [
@@ -590,7 +747,7 @@
       }
     },
     "proposedVibeulons": {
-      "description": "The vibeulon output a rolled Open Up suggests. Kept for the board owner; nothing is minted.",
+      "description": "Rolled award proposal for owner; no mint.",
       "maxItems": 10,
       "type": "array",
       "items": {
@@ -608,25 +765,25 @@
       }
     },
     "block": {
-      "description": "Clean Up: the block it clears.",
+      "description": "Clean Up block.",
       "type": "string",
       "minLength": 1,
       "maxLength": 2000
     },
     "card": {
-      "description": "Clean Up: the Emotional Alchemy move id it played, e.g. fire_earth.",
+      "description": "Clean Up: EA move ID, e.g. fire_earth.",
       "type": "string",
       "minLength": 1,
       "maxLength": 120
     },
     "chargeBar": {
-      "description": "Clean Up: the open charge BAR it works.",
+      "description": "Clean Up: open charge BAR.",
       "type": "string",
       "minLength": 1,
       "maxLength": 120
     },
     "sources": {
-      "description": "Wake Up: outside sources, each with a Living Bibliography record id and a grade against the standards index.",
+      "description": "External Wake Up: bibliography record IDs and standards grades.",
       "maxItems": 30,
       "type": "array",
       "items": {
@@ -726,13 +883,13 @@
       }
     },
     "buildStarted": {
-      "description": "ISO time this round's building began, if it has. Marks a Wake Up or Open Up logged after it as late.",
+      "description": "ISO build start; flags later Wake/Open Up as late.",
       "type": "string",
       "minLength": 1,
       "maxLength": 40
     },
     "skipped": {
-      "description": "Moving forward past Clean Up or Grow Up: a reason for each one passed over.",
+      "description": "Reason per skipped Clean/Grow Up.",
       "maxItems": 5,
       "type": "array",
       "items": {
@@ -757,7 +914,7 @@
       }
     },
     "exemptions": {
-      "description": "Wake Up or Open Up: Clean Up or Grow Up exempted ahead of time.",
+      "description": "Wake/Open Up: advance Clean/Grow Up exemptions.",
       "maxItems": 2,
       "type": "array",
       "items": {
@@ -787,12 +944,12 @@
       "pattern": "^(root|legacy|bar:[A-Za-z0-9_-]{3,64})$"
     },
     "parentFrame": {
-      "description": "The first move in a new frame names the frame it nests in: root, or a frame already open on the ticket.",
+      "description": "New frame: root or existing open parent.",
       "type": "string",
       "pattern": "^(root|bar:[A-Za-z0-9_-]{3,64})$"
     },
     "legacy": {
-      "description": "Set by the ledger reader on a move record written before these rules; never by a caller.",
+      "description": "Reader-only marker for pre-rule moves.",
       "type": "boolean"
     }
   },
