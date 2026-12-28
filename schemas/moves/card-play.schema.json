@@ -390,11 +390,11 @@
             "Peace",
             "Excitement",
             "Poignance",
-            "Joy",
-            "Anger",
-            "Neutrality",
-            "Fear",
-            "Sadness"
+            "Craving",
+            "Frustration",
+            "Apathy",
+            "Anxiety",
+            "Despair"
           ],
           "title": "Feeling",
           "type": "string"

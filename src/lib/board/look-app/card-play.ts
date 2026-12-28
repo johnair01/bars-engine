@@ -60,7 +60,13 @@ export function checkAesthetic(raw: unknown, parts: Choice[]):
   const defs = (schema as unknown as { $defs: Record<string, Json> }).$defs
   const shape = z.fromJSONSchema({ ...defs.AestheticFeedback, $defs: defs } as never)
   const got = shape.safeParse(raw)
-  if (!got.success) return { error: 'The feedback card needs typed parts, Keep/Adjust and satisfaction from 0 to 5.' }
+  if (!got.success) {
+    const allowed = ((defs.AestheticCharge.properties as Json).feeling as Json).enum as string[]
+    const charges = (raw as { charges?: { feeling?: unknown }[] } | null)?.charges
+    const missing = Array.isArray(charges) && charges.find(c => typeof c?.feeling === 'string' && !allowed.includes(c.feeling))
+    if (missing) return { error: `${String(missing.feeling)} is missing from the typed feeling contract. Keep this card open while it is repaired.` }
+    return { error: 'The feedback card needs typed parts, Keep/Adjust and satisfaction from 0 to 5.' }
+  }
   const play = got.data as { move: 'aesthetic-feedback'; marks: { part: string; intent: 'keep' | 'adjust'; satisfaction: number }[];
     charges?: { feeling: string; strength: number }[]; own_words?: string }
   const allowed = new Set(parts.map(p => p.v))

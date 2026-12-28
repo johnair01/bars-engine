@@ -26,6 +26,16 @@ describe('owner aesthetic feedback', () => {
     expect(result.body.charges).toEqual(valid.charges)
     expect(result.body).not.toHaveProperty('award')
   })
+  it('seals the dissatisfied feelings offered by the shared cultivation card', () => {
+    const play = { ...valid, charges: [
+      { feeling: 'Frustration', strength: 3 },
+      { feeling: 'Apathy', strength: 3 },
+      { feeling: 'Craving', strength: 3 },
+    ] }
+    const result = answerBody(view, { play }, 'board-page')
+    expect(result).toHaveProperty('body')
+    if ('body' in result) expect(result.body.charges).toEqual(play.charges)
+  })
   it('refuses an unheld part, duplicate mark, out-of-range score and unknown feeling', () => {
     for (const play of [
       { ...valid, marks: [{ part: 'invented', intent: 'keep', satisfaction: 4 }] },
