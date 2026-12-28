@@ -19,7 +19,7 @@ import { edgesOfRow } from '@/lib/board/edges'
 import {
   BASIC_MOVES, EXITS, cardKindOf, cardMove, cleanCampaign, movesFor, type BasicMove, type CardKind, type CardMove,
 } from './card-moves'
-import { LANE_CHOICES, checkPlay, playLine, playable, type Choice, type Held } from './card-play'
+import { LANE_CHOICES, checkAesthetic, checkPlay, playLine, playable, type Choice, type Held } from './card-play'
 export { BASIC_MOVES, type BasicMove } from './card-moves'
 
 export const LOOK_CARD_URI = 'ui://council-board/look-card.html'
@@ -82,6 +82,8 @@ export interface LookView {
   campaign: string
   /** Present on a charge card, which takes charges and no card moves (charge.ts). */
   charge?: ChargeView
+  /** Owner visual-feedback card; the ticket and immutable source are bound from the look row, not the press. */
+  aesthetic?: { ticket: string; revision: string; before: string; parts: Choice[]; feelings: ChargeView['feelings'] }
   /** True when he pressed Not now: the card is parked, and can still be answered. */
   parked: boolean
 }
@@ -205,6 +207,10 @@ export function lookView(id: string, row: LookRow, answered: Answered | null, ca
     held,
     campaign: cleanCampaign(row.campaign),
     ...(isChargeRow(row) ? { charge: chargeView(row) } : {}),
+    ...(row.cardKind === 'aesthetic' ? { aesthetic: {
+      ticket: s(row.ticket), revision: s(row.candidateRevision), before: wholeUrl(row.before),
+      parts: named(row.parts), feelings: chargeView(row).feelings,
+    } } : {}),
     parked: !!answered?.deferred && !answered.choice && !answered.steer,
   }
 }
@@ -273,6 +279,23 @@ export function answerBody(view: LookView, input: MoveInput, via: string, now = 
 
 /** The document a press on the card saves, or the sentence that refuses it. Every page saves through here. */
 function playBody(view: LookView, raw: unknown, via: string, now: Date): { body: Record<string, unknown> } | { error: string } {
+  if (view.aesthetic) {
+    const { ticket, revision, parts } = view.aesthetic
+    if (!/^c[a-z0-9]{12,}$/.test(ticket) || !/^[a-f0-9]{64}$/.test(revision) ||
+        !view.href || new URL(view.href).searchParams.get('v') !== revision || !parts.length)
+      return { error: 'This visual look lacks a ticket, exact candidate revision, playable subject or named parts.' }
+    const got = checkAesthetic(raw, parts)
+    if ('error' in got) return got
+    const { play } = got
+    const marks = play.marks.map(m => ({ ...m, label: parts.find(p => p.v === m.part)!.label }))
+    const said = marks.map(m => `${m.intent === 'keep' ? 'Keep' : 'Adjust'} ${m.label} ${m.satisfaction}/5`).join('; ')
+    const charge = play.charges.map(c => `${c.feeling} ${c.strength}/5`).join(', ')
+    const words = s(play.own_words)
+    return { body: { choice: '', steer: [said, charge && `Felt: ${charge}`, words && `In his own words: ${words}`].filter(Boolean).join('. '),
+      cardMove: 'aesthetic-feedback', play, marks: play.marks, charges: play.charges,
+      source: { ticket, candidateRevision: revision, href: view.href, look: view.id },
+      ...(words ? { note: words } : {}), savedAt: now.toISOString(), via } }
+  }
   if (view.charge) return chargeBody((raw ?? {}) as Record<string, unknown>, via, now)
   const got = checkPlay(raw, view.held, view.max)
   if ('error' in got) return got
@@ -304,6 +327,7 @@ export function savedLine(view: LookView, body: Record<string, unknown>): string
   const lane = LANE_CHOICES.find((l) => l.v === body.lane)?.label
   const sentTo = [lane && `to ${lane}`, s(body.campaign) && `in the campaign ${s(body.campaign)}`].filter(Boolean).join(', ')
   if (body.cardMove === 'charge') return `Wendell answered the charge card ${view.id}: ${steer}`
+  if (body.cardMove === 'aesthetic-feedback') return `Wendell played aesthetic feedback on ${view.id}: ${steer}`
   const pressed = cardMove(body.cardMove)
   if (pressed) return `Wendell pressed "${pressed.label}" on ${view.id}${label ? `, answering: ${label}` : ''}`
     + `${s(body.said) ? `, choosing: ${s(body.said)}` : ''}${s(body.note) ? `, and in his own words: "${s(body.note)}"` : ''}${sentTo ? `, sent ${sentTo}` : ''}.`
@@ -395,3 +419,4 @@ export function moveFromForm(view: LookView, content: Record<string, unknown>): 
   if (answer === view.recommended && !note) return { move: 'claude_takes_it' }
   return { move: 'steer', choice: answer, note }
 }
+
