@@ -11,15 +11,19 @@ import { NEXT_MOVE_TOOL, RECONCILE_TERMINAL_TOOL } from '@/lib/mcp/loop-tools'
 import { DOMAINS, FACES, MoveRecordSchema } from '@/lib/board/move-rules'
 import { MOVE_RECORD_FIELDS } from '@/lib/board/move-log'
 
-/**
- * The nested fields in words. Every chat that loads the tool list pays for each character, and spelled out
- * these were over 4,000 of log_move's. next_move answers `example` with the shape filled in, schemas/moves/ holds it
- * whole, and parseMoveRecord still checks every field.
+/** Keep the transport shape for required receipts. A description alone is not a callable argument in every MCP client.
+ * The rule module remains the validator; these compact shapes let clients submit what next_move requires.
  */
-const SHORT_FORM: Record<string, { type: string; description: string }> = {
-  unpacking: { type: 'object', description: 'Open Up, all six: q1 {answer, sources: []} what to create; q2 [{feeling, origin}] feelings '
-    + 'wanted; q3, as q1, what is true now; q4, as q2, feelings now; q5 [{feeling, logic, simulated}] one per feeling; '
-    + 'q6 {answer, simulated} reservations. origin: rolled or reported. An agent sets simulated: true. next_move answers an `example`.' },
+const gave = { type: 'object', properties: { by: { type: 'string', enum: ['person', 'record', 'roll', 'agent'] }, source: { type: 'string' } }, required: ['by'] }
+const answer = { type: 'object', properties: { answer: { type: 'string' }, sources: { type: 'array', items: { type: 'string' } } }, required: ['answer', 'sources'] }
+const charge = { type: 'array', items: { type: 'object', properties: { feeling: { type: 'string' }, origin: { type: 'string', enum: ['rolled', 'reported'] }, superseded: { type: 'boolean' } }, required: ['feeling', 'origin'] } }
+const SHORT_FORM: Record<string, Record<string, unknown>> = {
+  unpacking: { type: 'object', description: 'Open Up: six questions. Agents use server rolls for q2/q4 and simulate q5/q6.', properties: {
+    q1: answer, q2: charge, q3: answer, q4: charge,
+    q5: { type: 'array', items: { type: 'object', properties: { feeling: { type: 'string' }, logic: { type: 'string' }, simulated: { type: 'boolean' } }, required: ['feeling', 'logic'] } },
+    q6: { type: 'object', properties: { answer: { type: 'string' }, simulated: { type: 'boolean' } }, required: ['answer'] },
+  // q2/q4 are filled by the server when roll:true; the rule module requires them in the final receipt.
+  }, required: ['q1', 'q3', 'q5', 'q6'] },
   rolls: { type: 'array', description: 'Open Up without `roll`: [desired, present], each {die, faceId, dieSha, method, result: {grammar: [three words]}}.' },
   cites: { type: 'array', description: 'Wake Up: the ids it found (ticket, record, BAR or contract).' },
   skipped: { type: 'array', description: 'Clean Up or Grow Up passed over: {move, reason}.' },
@@ -29,12 +33,21 @@ const SHORT_FORM: Record<string, { type: string; description: string }> = {
   reached: { type: 'string', description: 'Show Up: planted (built), watered (tested and shown), ripened (live) or picked (used, and how it landed is known).' },
   shows: { type: 'array', description: 'Show Up: pull request links, live pages or check commands with their exit status.' },
   proposedVibeulons: { type: 'array', description: 'What a rolled Open Up suggests, each origin: rolled. Mints nothing.' },
-  plot: { type: 'object', description: `Open Up: {domain, campaign}. domain: ${DOMAINS.join(', ')}. campaign: a ticket, record, BAR or goal id.` },
-  options: { type: 'array', description: 'Open Up: every option, each {option, state, why}. state: offered, chosen, folded or parked.' },
-  chosenBy: { type: 'object', description: 'Open Up: {by, source} of who chose. by: person, record, roll or agent. For a person, source is where they said it.' },
-  answeredBy: { type: 'object', description: 'Open Up: {q1: {by, source}, ...}, as chosenBy. An agent names q1 and q3.' },
-  socratic: { type: 'array', description: 'Open Up: each {question, answer, gave: {by, source}}.' },
-  feedings: { type: 'array', description: `Grow Up: each {face, compost, capability, seen}. face: ${FACES.join(', ')}. compost: the Clean Up record or BAR fed. capability: what can be done now.` },
+  plot: { type: 'object', description: 'Open Up: the seed’s domain and campaign.', properties: {
+    domain: { type: 'string', enum: [...DOMAINS] }, campaign: { type: 'string' },
+  }, required: ['domain', 'campaign'] },
+  options: { type: 'array', description: 'Open Up: options and their disposition.', items: { type: 'object', properties: {
+    option: { type: 'string' }, state: { type: 'string', enum: ['offered', 'chosen', 'folded', 'parked'] }, why: { type: 'string' },
+  }, required: ['option', 'state', 'why'] } },
+  chosenBy: { ...gave, description: 'Open Up: who chose an option; name the source for a person.' },
+  answeredBy: { type: 'object', description: 'Open Up: who gave each answer; an agent names q1 and q3.', properties:
+    Object.fromEntries(['q1', 'q2', 'q3', 'q4', 'q5', 'q6'].map(q => [q, gave])) },
+  socratic: { type: 'array', description: 'Open Up: optional questions and answer provenance.', items: { type: 'object', properties: {
+    question: { type: 'string' }, answer: { type: 'string' }, gave,
+  }, required: ['question', 'answer', 'gave'] } },
+  feedings: { type: 'array', description: 'Grow Up: face, composted weed and new capability.', items: { type: 'object', properties: {
+    face: { type: 'string', enum: [...FACES] }, compost: { type: 'string' }, capability: { type: 'string' }, seen: { type: 'string' },
+  }, required: ['face', 'compost', 'capability'] } },
 }
 
 /** Length limits and closed-object marks are the server's to check; a chat reading the list does not act on them. */
