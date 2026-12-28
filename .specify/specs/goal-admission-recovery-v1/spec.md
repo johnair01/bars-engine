@@ -19,7 +19,7 @@ The place is Calrunia's Seedcraft work plot, available through agent chat and la
 
 An agent submits the research-to-seed intention with the author's ruling and source. `career-q1` is unresolved and no personal goal fits. The system explains that refusal, holds one ticket, and returns its root `next_move`. The agent performs Wake Up, Open Up, Clean Up, Grow Up, Show Up in the existing ledger. An authorized actor selects native Campaign `cmy6k64z80z6p9o99y13zfpve` under Instance `cmy6ark0v0xwb9o99g3q5awq1`; Show Up rechecks authority and lifecycle, records one admission receipt, and makes the same ticket ready.
 
-**Independent test**: On a non-production database seeded with the exact native specimen and actor roles, submit the no-fit intent and read the ticket and ledger before and after authenticated release; claim the same ID once. A DRAFT Campaign may hold design work, but cannot authorize a public or claimable action unless its lifecycle contract explicitly allows that action.
+**Independent test**: On a non-production database seeded with the exact native specimen and actor roles, submit the no-fit intent and read the ticket and ledger before and after authenticated release; claim the same ID once. A DRAFT Campaign may hold design work for an authenticated steward. Internal claimable work on that draft is a proposed action-specific permission requiring the existing steward+ role and private visibility; public play and invitations follow the native lifecycle separately. Qualify this policy before release.
 
 **Acceptance scenarios**
 
@@ -29,15 +29,15 @@ An agent submits the research-to-seed intention with the author's ruling and sou
 
 ### User Story 2 — Pitch the smallest personal goal when the work is personal (P2)
 
-A creator with no fitting active goal sees a bounded daily proposal with owner, finish, source, evidence for and against nearby goals, and a weekly parent candidate. They can accept, choose an existing fitting goal, defer, or compost with a reason. The proposal does not itself create a LensGoal.
+A creator with no fitting active goal sees a bounded daily **greenhouse seed** with owner, finish, source, evidence for and against nearby goals, and candidate weekly/Campaign plot. They can sow it in the existing daily TTV or held-ticket intake, choose an existing fitting goal, defer, or compost with a reason. Sowing is a nursery receipt, not a new native daily LensGoal, field occupancy, fruit or Campaign credit.
 
-**Independent test**: Compare a genuinely new daily outcome with an action already served by a goal. Only the former gets a proposal. An accepted goal follows the existing goal authority rules; a declined proposal leaves the ticket held.
+**Independent test**: Compare a genuinely new daily experiment with an action already served by a goal. Only the former gets a greenhouse proposal. A later weekly goal or collective field binding follows its own authority rules; a declined proposal leaves the ticket held.
 
 ### User Story 3 — Reconcile daily cultivation into the longer plot (P3)
 
-At weekly reconciliation, the creator reviews actual daily action and fruit receipts. Repeated work can join an existing weekly goal, propose a new weekly goal or collective milestone for authorized review, or be composted. The greenhouse's daily practice does not masquerade as Seedcraft's collective plot.
+At weekly reconciliation, the creator reviews daily greenhouse seeds, actions and actual accepted fruit. A viable seed can be transplanted into an existing weekly LensGoal, a proposed week child or an authorized native Campaign field plot/milestone, remain in the nursery, or be composted with reason. Tilling prepares the field (Open Up), hoeing clears a weed (Clean Up), watering tends an existing plant, and harvest requires independently accepted fruit. These acts have distinct receipts; sowing never debits field capacity or claims Campaign credit.
 
-**Independent test**: Reconcile two daily outcomes, one repeated and one abandoned, preserving source lineage, distinct contribution attribution and explicit decisions; no automatic Campaign milestone completion or duplicate reward.
+**Independent test**: Reconcile two nursery seeds, one repeated and one abandoned, preserving source lineage, explicit transplant/compost decisions, distinct field capacity and contribution attribution; no automatic Campaign milestone completion or duplicate reward.
 
 ### Edge Cases
 
@@ -51,14 +51,14 @@ At weekly reconciliation, the creator reviews actual daily action and fruit rece
 ### Functional Requirements
 
 - **FR-001 (intent)**: Validate ruling/source or legal parent source, title, brief, contract, principal and requested context before persisting. A no-fit-but-valid request is keyed to one immutable normalized intent and one source key. Invalid, unauthorized or ambiguous identities fail closed.
-- **FR-002 (proposal)**: Return inspect/select/propose/defer choices with fit rationale and owner/steward, altitude, parent, desired result, finish, source and acceptance. Default to the smallest useful daily personal proposal for personal work. Collective-only work may select a native Campaign with no LensGoal.
-- **FR-003 (hold)**: Persist one held WorkTicket with a typed versioned `basis.admission`: status, intent digest, actor/principal, original refusal, candidate exact native Campaign/Instance or personal goal, accepted placement reference, version snapshot and created time. A proposal is not a created goal or a ready ticket.
+- **FR-002 (proposal)**: Return inspect/select/propose/defer choices with fit rationale and owner/steward, altitude, parent, desired result, finish, source and acceptance. Default to the smallest useful daily greenhouse proposal for personal work, using existing TTV/held-ticket intake. Do not persist a `day` LensGoal when native cadence ends at week. Collective-only work may select a native Campaign with no LensGoal.
+- **FR-003 (hold)**: Persist one held WorkTicket with a typed versioned `basis.admission`: status, intent digest, actor/principal, original refusal, candidate exact native Campaign/Instance or personal goal, accepted placement reference, version snapshot and created time. A greenhouse proposal or sowing receipt is not a native LensGoal, field plant or ready ticket.
 - **FR-004 (moves)**: The existing `next_move` and `log_move` enforce root Wake Up → Open Up → Clean Up → Grow Up → Show Up; no fabricated roll or textual bypass. Clean Up names weed, remedy, affected capacity and verification. No new MCP tool or parallel move graph.
-- **FR-005 (authority)**: Resolve native Campaign by exact ID/slug, verify its Instance, actor role and lifecycle action; validate accepted LensGoal by exact ID/stable key and owner, if chosen. A Council research record or lexical suggestion alone never grants authority. Author placement and steward publication/release are distinct decisions.
+- **FR-005 (authority)**: Resolve native Campaign by exact ID/slug, verify its Instance, actor role and action-specific lifecycle/visibility policy. Existing campaign CRUD gives steward+ access to DRAFT content, public read only to LIVE, and invites only to APPROVED/LIVE; internal draft ticket release is a proposed steward+ permission to qualify, never public publication. Validate accepted LensGoal by exact ID/stable key and owner, if chosen. A Council research record or lexical suggestion alone never grants authority. Author placement and steward publication/release are distinct decisions.
 - **FR-006 (release)**: An authenticated Show Up performs a transactional compare-and-set of held state, admission revision, intent and relevant versions; it appends one admission receipt with before/after identity, authority and actor, and changes that same ticket to ready. Claim inherits the prior ledger. A duplicate identical Show Up reads the same receipt; a conflicting one refuses.
 - **FR-007 (guards)**: Claim query, work_begin, unhold, steer, close, recovery and any state-patch path must refuse a pending or malformed admission hold. A client-provided `ready` value cannot release it. No reward, milestone or accepted fruit is minted by admission.
 - **FR-008 (compatibility)**: Existing resolved-goal admission keeps its fast path. Historical WorkTickets and move ledgers read without destructive migration; only the new admission version participates in release. Explicit upcast/refusal handles old pilot holds.
-- **FR-009 (reconciliation)**: Daily proposals and accepted action receipts retain Campaign source linkage; weekly reconciliation requires explicit creator/steward decision and prevents duplicate goal, contribution or reward creation.
+- **FR-009 (reconciliation)**: Greenhouse proposals, sowing and accepted action receipts retain source and candidate Campaign linkage without field capacity debit. Weekly reconciliation requires explicit creator/steward transplant into a week LensGoal or authorized native Campaign plot, continued nursery, or compost; actual planting has its own idempotent receipt and capacity check. No duplicate goal, contribution or reward creation.
 - **FR-010 (visibility)**: MCP and any game UI show held status, exact blocker, legal next move, proposal alternatives and release receipt without exposing private goal or Campaign material to unauthorized readers.
 
 ### Key Entities
@@ -68,7 +68,8 @@ At weekly reconciliation, the creator reviews actual daily action and fruit rece
 | `WorkTicket` | `id`, unique `sourceKey`, `basis`, `state` | One intention and move frame; held until authorized admission. |
 | `basis.admission` | Versioned typed envelope; exact principal, intent digest, candidate/accepted placement, refusal, revision | Admission state and replay boundary. |
 | `Campaign` + `Instance` | Native IDs, slug and `instanceId`, lifecycle/roles | Collective plot; Seedcraft draft is `cmy6k64z80z6p9o99y13zfpve` in Calrunia. |
-| `LensGoal` | Exact id/stable key, `playerId`, cadence, parent, status | Optional personal placement, accepted by its owner. |
+| `LensGoal` | Exact id/stable key, `playerId`, cadence, parent, status | Optional weekly or longer personal placement, accepted by its owner; no native day cadence assumed. |
+| Greenhouse seed | Existing TTV/held-ticket source, owner, day, finish, candidate plot | Daily nursery experiment; distinct from field planting. |
 | Move ledger and admission receipt | Ticket ID, frame/order, actor, revisions, before/after | Independent proof of legal cultivation and release. |
 
 ### API contract (before UI)
@@ -97,14 +98,14 @@ Use existing `post_ticket`, `next_move`, `log_move` and work claim surfaces. Ext
 - **SC-001**: The original Seedcraft no-fit specimen yields exactly one held ticket and a native Wake Up; a repeat yields the same ID, never a second ticket.
 - **SC-002**: Authorized collective-only Show Up produces exactly one receipt and ready transition on the same ID, with no personal LensGoal; a claim inherits all five root moves.
 - **SC-003**: Every refusal in the matrix leaves zero claimable pending tickets and zero admission rewards; concurrent release yields one receipt.
-- **SC-004**: Existing fitting-goal admission and legacy ticket reads pass regression unchanged; daily choice and weekly reconciliation preserve distinct source/fruit lineage.
+- **SC-004**: Existing fitting-goal admission and legacy ticket reads pass regression unchanged; daily greenhouse sowing and weekly transplant preserve distinct source, field plant and fruit lineage.
 - **SC-005**: Independent hosted readback at the deployed revision matches database and test evidence for identity, authority, ledger, state and receipt. A rollback leaves pending holds unclaimable.
 
 ## Council contract (council/pipeline.yaml; python3 council/tools/contract_check.py <this folder>)
 
 ## The ask
 
-> “When there’s no clear fit, we should be able to pitch one.” “Pitch it at the smallest altitude so a daily goal keeps us Gucci.” “Can we integrate ticket admission and the clean up move?” “This needs to be a spec for all those steps but it needs to wait until the seed has matured.” — Wendell, this thread, December 2026.
+> “When there’s no clear fit, we should be able to pitch one.” “Pitch it at the smallest altitude so a daily goal keeps us Gucci.” “Can we integrate ticket admission and the clean up move?” “This needs to be a spec for all those steps but it needs to wait until the seed has matured.” — Wendell, this thread, 2026-12-27 and 2026-12-28.
 
 **Who it is for:** Players and agents tending work in a personal greenhouse or a collective Campaign plot; stewards who accept placement and release.  
 **What they feel now, and what should change:** A valid Seedcraft intention disappears into a personal goal refusal. It should stay inspectable and movable while authority is resolved, then become claimable once.
@@ -113,15 +114,15 @@ Use existing `post_ticket`, `next_move`, `log_move` and work claim surfaces. Ext
 
 - `design_intent`: Preserve the intention and make its placement a playable, authorized choice.
 - `intrinsic_pleasure`: The seed survives the gate; the player can see what tending unlocks next.
-- `ontology_objects`: WorkTicket is the held seed of work; Campaign/Instance is the collective plot; LensGoal is an optional personal greenhouse goal; admission receipt proves transfer, not fruit.
+- `ontology_objects`: WorkTicket is held work; daily TTV/held intake is a greenhouse nursery; Campaign/Instance is a collective field plot; LensGoal is optional weekly or longer personal ancestry; admission and transplant receipts are different from accepted fruit.
 - `mechanical_claims`: One ticket, one ordered root frame, one transaction and one release receipt.
 - `aqal_attention`: Personal agency, shared Campaign stewardship, system authority and visible game experience all remain legible.
 - `agency_and_consent`: No inferred personal goal, auto-created Campaign, silent weekly promotion or public release.
-- `evidence_and_unknowns`: Native Seedcraft Campaign exists as DRAFT; PR #1656 only holds an unexposed opt-in pilot. Exact release operation, lifecycle policy and daily cadence persistence need qualification.
+- `evidence_and_unknowns`: Native Seedcraft Campaign exists as DRAFT; PR #1656 only holds an unexposed opt-in pilot. Campaign CRUD permits steward+ draft read, public LIVE read, and APPROVED/LIVE invites. Internal draft claim permission and exact authenticated release operation remain to qualify; LensGoal has no documented day cadence.
 - `provenance_effects`: Source, actor, chosen placement, revisions and move ledger survive release; admission never claims milestone fruit.
 - `risks_and_tests`: Digest omitting actor/Campaign, raw candidate string, malformed hold, forced ready, stale role and concurrent Show Ups; exercise all with database and hosted readback.
 - `implementation_translation`: Extend existing WorkTicket basis, goal resolver, native Campaign authority, move ledger and queue guards. Commit Prisma migration if schema changes; otherwise document JSON version/upcast.
-- `decision_or_open_authority`: Wendell selected collective-only Seedcraft and same-ticket Clean Up. Authorized steward must qualify Campaign lifecycle and any public release; spec review decides exact continuation surface.
+- `decision_or_open_authority`: Wendell selected collective-only Seedcraft, same-ticket Clean Up and greenhouse-to-field separation. Proposed internal draft work requires steward+ and private scope; authorized steward must accept that action policy. Public release follows native approval/launch; spec review decides exact continuation surface.
 
 ## Reserved items
 
