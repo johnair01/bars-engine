@@ -66,6 +66,7 @@ model DemoOrientationLink {
 
 model Player {
   id                             String                      @id @default(cuid())
+  proofClaims                    ProofClaim[]
   accountId                      String?
   name                           String
   creatorType                    String                      @default("human")
@@ -5945,4 +5946,23 @@ model OAuthIdentity {
   @@unique([accountId, provider])
   @@index([email])
   @@map("oauth_identities")
+}
+
+/// One row for each proof a player has saved from a Commons exhibit (src/lib/commons/player-saves.ts). The unique key is
+/// the idempotency lock: the same proof saves, and mints, once. `kind` is practice_proof (a BAR, plus coins when tried)
+/// or crafted_item (a talisman or other made asset, linked to its source BAR).
+model ProofClaim {
+  id        String   @id @default(cuid())
+  playerId  String
+  proofKey  String
+  kind      String
+  barId     String?
+  assetId   String?
+  coinCount Int      @default(0)
+  createdAt DateTime @default(now())
+  player    Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@unique([playerId, proofKey])
+  @@index([playerId, kind])
+  @@map("proof_claims")
 }
