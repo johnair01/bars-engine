@@ -10,6 +10,7 @@ import { wakeClaudeAfter } from './claude-wake'
 import { AUDIO_LANES, IMAGE_LANES, isAudioLane, isImageLane, needsAudio, needsImage, needsOf, NEEDS_AUDIO, NEEDS_IMAGE, NO_AUDIO_LANE } from './concept-art'
 import { AUTO_HELD, MAX_ATTEMPTS } from './recovery'
 import { dryLanes, laneDepth, NO_ELIGIBLE_LANE, type ClaimedTicket, type Db } from './queue-shared'
+import { ADMISSION_PENDING } from './admission-hold'
 
 /**
  * Put a ticket in the queue: into the first lane of its order that is lit and under the ceiling, else the
@@ -129,6 +130,7 @@ export async function claimTicket(db: Db, lane: string, by: string, now = new Da
       "attempts" = "attempts" + 1, "updated_at" = ${now}
     WHERE "id" = (
       SELECT "id" FROM "work_tickets" WHERE "lane" = ${lane} AND "state" = 'ready'
+        AND ("basis"#>>'{admission,status}') IS DISTINCT FROM ${ADMISSION_PENDING}
         AND (${id ?? null}::text IS NULL OR "id" = ${id ?? null}::text)
         -- A ticket that needs an image model starts only in a lane that has one (concept-art.ts).
         AND (${isImageLane(lane)}::boolean OR NOT COALESCE(jsonb_exists("basis"->'needs', ${NEEDS_IMAGE}), false))

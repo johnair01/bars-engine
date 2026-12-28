@@ -68,6 +68,15 @@ describe('the queue', () => {
     expect((await pushTicket(fakeDb([]), { ...draft, sourceKey: 'fb', lanes: ['freebuff'] })).ticket)
       .toMatchObject({ lane: 'freebuff' })
   })
+  it('keeps an admission hold out of manual unhold, steer and close paths', async () => {
+    const tickets: Record<string, unknown>[] = [{ id: 'pending', lane: 'claude', lanes: ['claude'], state: 'held',
+      attempts: 0, basis: { admission: { status: 'needs_alignment', intentDigest: 'abc' } } }]
+    const db = fakeDb(tickets)
+    expect(await unholdTicket(db, 'pending')).toMatchObject({ ok: false, status: 409 })
+    expect(await steerTicket(db, 'pending', 'freebuff', 'owner')).toMatchObject({ ok: false, status: 409 })
+    expect(await closeTicket(db, 'pending', 'no code needed', 'owner')).toMatchObject({ ok: false, status: 409 })
+    expect(tickets[0]).toMatchObject({ state: 'held', attempts: 0 })
+  })
   it("passes a dry lane's ready tickets to the next lit lane in each ticket's order, never into Freebuff", async () => {
     const tickets = [
       { id: 'a', lane: 'claude', state: 'ready', lanes: ['claude', 'freebuff'] },

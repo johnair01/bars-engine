@@ -13,6 +13,7 @@ import { vestOnCompletion, ticketEvent } from '@/lib/board/vesting'
 import { MAX_ATTEMPTS, invalidLaneBoundary, notFoundBoundary, recoveryRecord, ticketBoundary, withRecovery,
   type BoundaryCause, type RecoveryRecord, type TicketBoundary } from './recovery'
 import { dryLanes, type Db } from './queue-shared'
+import { admissionPending } from './admission-hold'
 
 type BoundaryFailure = { ok: false; status: number; error: string; cause: BoundaryCause; boundary: TicketBoundary }
 const refuse = (status: number, boundary: TicketBoundary, error = boundary.reason): BoundaryFailure =>
@@ -28,6 +29,8 @@ export async function unholdTicket(db: Db, id: string, by = 'council', now = new
     const boundary = ticketBoundary(t, { now, dry })
     return refuse(409, boundary, `The ticket is ${t.state}, not held`)
   }
+  if (admissionPending(t.basis)) return refuse(409, ticketBoundary(t, { now, dry }),
+    'Admission is pending. Complete the ticket move frame and verify its goal or native Campaign before release.')
   const gate = conceptGate(t.basis)
   if (gate) return refuse(409, ticketBoundary(t, { now, dry, targetLane: t.lane }), gate)
   // A hold lifts only into a lit lane: readying a ticket in a dark lane put it back where no claim could reach it
@@ -54,6 +57,8 @@ export async function closeTicket(db: Db, id: string, result: string, by: string
   const t = await db.workTicket.findUnique({ where: { id } })
   if (!t) return { ok: false as const, status: 404, error: 'No such ticket' }
   if (t.lane === EXECUTION_LANE) return { ok: false as const, status: 404, error: 'No such ticket' }
+  if (admissionPending(t.basis)) return { ok: false as const, status: 409,
+    error: 'Admission is pending; a result cannot close an unadmitted ticket.' }
   if (t.state === 'done') return { ok: false as const, status: 409, error: 'The ticket is already done' }
   if ((t.basis as { inheritance?: unknown } | null)?.inheritance) {
     const { closeRefusal } = await import('./inheritance-boundary')
@@ -123,6 +128,8 @@ export async function steerTicket(db: Db, id: string, to: string, by: string, no
   if (t.lane === EXECUTION_LANE) return refuse(404, notFoundBoundary(id), 'No such ticket')
   if (t.state !== 'ready' && t.state !== 'held')
     return refuse(409, ticketBoundary(t, { now, dry, targetLane: to }), `The ticket is ${t.state}; only a ready or held ticket can be steered`)
+  if (admissionPending(t.basis) && to !== 'hold') return refuse(409, ticketBoundary(t, { now, dry, targetLane: to }),
+    'Admission is pending; steering cannot release this ticket.')
   // `unbounce` reads why the ticket bounced and makes the move that reason calls for (bounce.ts): a split behind a concept
   // ticket, a steer to the box lane, or a breakdown into five quests. A wait, a step only he can take, or a stale ticket
   // is reported and left held, since nothing a lane does fixes those.
