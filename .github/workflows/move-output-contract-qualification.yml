@@ -1,0 +1,68 @@
+# Qualification only, on this branch only: never part of a pull request. Runs the repository's own local check against a
+# disposable postgres:16 on the runner, at exact commits (the pattern of #1653's fruit-receipt-qualification.yml).
+# Ticket cmy4wdgo10vmv9o99u5trahg0. No secrets, no production database, no deploy.
+name: Move output contract PostgreSQL qualification
+on:
+  push:
+    branches: [agent/claude/move-output-contract-qualify]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: '1664+1661', sha: 195dc3208fc8914d90c9a7aa376aeccc42bc1d3e, tree: 7729df1c5424917e7f9996fe084254e619a14841, full: true }
+          - { name: '1664+1661+main', sha: 246305f57d2b8166272ac06932f0e2d594f62a1b, tree: 0816587b9e2dae33fe2c7d9fc19e351a043c041d, full: true }
+          - { name: 'main baseline, database tests only', sha: febcdb843dce9b1dbd701206a2dd13516c0ad695, tree: '', full: false }
+    name: ${{ matrix.name }}
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      LOCAL_PG_URL: postgresql://postgres:postgres@127.0.0.1:5432
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ matrix.sha }}', fetch-depth: 0, filter: 'blob:none' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm }
+      - name: Identity
+        run: |
+          echo "commit $(git rev-parse HEAD)"; echo "tree $(git rev-parse 'HEAD^{tree}')"; git log -1 --format='parents %P'
+          test -z "${{ matrix.tree }}" || test "$(git rev-parse 'HEAD^{tree}')" = "${{ matrix.tree }}"
+          psql "$LOCAL_PG_URL/postgres" -Atqc 'select version()'
+      - run: npm ci --no-audit --no-fund
+      - run: python3 -m pip install --quiet --break-system-packages pyyaml
+      - name: dev.sh up (Prisma generate, schema, migrations, seed)
+        id: up
+        run: |
+          npx prisma generate; echo "prisma generate exit $?"
+          bash scripts/local/dev.sh up; echo "dev.sh up exit $?"
+          cat .local-dev/migrate.log
+          bash scripts/local/dev.sh run -- npx prisma migrate status
+      - name: scripts/local/check.sh --build
+        if: matrix.full
+        run: |
+          code=0; bash scripts/local/check.sh --build || code=$?
+          echo "check.sh --build exit $code"; grep -hE 'Test Files|Tests  ' .local-dev/check/vitest.log || true
+          test -z "$(git status --porcelain --untracked-files=no)" && echo "tracked files unchanged"
+          exit $code
+      - name: Move and work-loop tests on PostgreSQL
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: |
+          # A database built from schema.prisma has no board_doc_heads trigger; move-receipts-db.test.ts asks for it first.
+          bash scripts/local/dev.sh run -- bash -c 'psql "${DATABASE_URL%%\?*}" -v ON_ERROR_STOP=1 -qf prisma/migrations/20261207130000_board_doc_heads/migration.sql'
+          fail=0
+          for t in src/app/api/mcp/__tests__/move-receipts-db.test.ts src/lib/board/__tests__/move-charge-db.test.ts src/lib/board/__tests__/ea-roll.test.ts src/lib/work/__tests__/loop.test.ts src/lib/work/__tests__/loop-context.test.ts src/lib/work/__tests__/hero-block-db.test.ts; do
+            code=0; T=$t bash scripts/local/dev.sh run -- sh -c 'GRAPH_TEST_DATABASE_URL=$DATABASE_URL MOVE_RECEIPT_TEST_DATABASE_URL=$DATABASE_URL CONTEXT_TEST_DATABASE_URL=$DATABASE_URL WORK_LOOP_TEST_DATABASE_URL=$DATABASE_URL npx vitest run "$T"' > out.log 2>&1 || code=$?
+            grep -qE 'Tests .*skipped' out.log && { echo "skipped tests are not a pass"; code=99; }
+            echo "== $t exit $code"; grep -E 'Tests  |×|Error:' out.log | head -12; [ $code -eq 0 ] || { fail=1; tail -40 out.log; }
+          done
+          exit $fail
