@@ -2,7 +2,7 @@
 
 **Feature Branch**: `agent/chatgpt/seedcraft-admission-spec-v1`  
 **Created**: 2026-12-28  
-**Status**: Draft for review  
+**Status**: Spec signed; clarification and later stages pending  
 **Input**: Wendell's no-fit goal pitch, smallest daily altitude, same-ticket Clean Up, and seed-maturity rulings. Carrier: [#1652](https://github.com/johnair01/bars-engine/issues/1652).
 
 ## Purpose
@@ -128,6 +128,26 @@ Use existing `post_ticket`, `next_move`, `log_move` and work claim surfaces. Ext
 
 Campaign publication, consent, release to workers and any reward remain subject to authenticated author/steward authority. This draft makes no live approval, money decision, canonical prose change or attribution to a person beyond the cited author rulings. Unknown authority stays on the Council Board as a held decision.
 
+## Decision provenance and evidence gates
+
+| Decision in this spec | Owner and source | Boundary |
+|---|---|---|
+| Keep a valid no-fit intention on one held ticket, offer a smallest daily pitch, and use Clean Up in its five-move frame (FR-001–004) | Wendell's rulings quoted in The ask; `goal-no-fit-admission-cleanup-001`; carrier #1652 | Council translation into typed fields and replay semantics is proposed here, not an issued move receipt. |
+| Use the native Seedcraft Campaign in Calrunia for collective-only work; do not invent a personal goal (FR-002, FR-005) | Wendell's collective Seedcraft ruling; `seedcraft-admission-open-up-001`; native Campaign `cmy6k64z80z6p9o99y13zfpve` and Instance `cmy6ark0v0xwb9o99g3q5awq1` | The native row is DRAFT. The Council record is lineage, not release authority. |
+| Separate daily nursery sowing from field tilling, hoeing, watering, transplant and accepted fruit (FR-009) | Wendell, `daily-greenhouse-weekly-campaign-plots-001`; inherits farm move rulings | Weekly transfer and capacity are future acceptance work; no implied field occupancy or milestone credit. |
+| Hold malformed/stale work; release same ticket once and preserve receipts (FR-003, FR-006–008) | Council design synthesis, `seedcraft-admission-clean-up-001`; pilot PR #1656 and issue #1652 supply the failure specimen | Transaction, replay and queue guard are requirements for build/verify, not existing runtime proof. |
+| Expose choices and receipts without private material (FR-010) | Council experience intake, sealed pass `6FACE_PASS_seedcraft-admission-intake_2026-12-28`; existing Campaign visibility rules | Actual UI, MCP exposure and hosted authorization remain implementation and verification gates. |
+
+| Stage | What its signature attests | Later evidence |
+|---|---|---|
+| Intake | Proposed encounter brief, player choices and Shaman/Diplomat fields | A playable encounter is checked at verify. |
+| Spec | Architect/Regent review of attributed decisions, typed contracts, refusals and acceptance | Code and transaction behavior are checked at build and verify. |
+| Build | Implementation at an identified revision and local contract checks | Hosted readback and a player walkthrough are checked at verify. |
+| Verify | Falsification matrix, authority and ledger readback, and bounded play walkthrough | Publication and consent remain at ship. |
+| Ship | Authorized release with the applicable lifecycle and steward decision | Admission itself never mints accepted fruit. |
+
+**Held authority decision:** Existing steward+ DRAFT read/edit does not by itself prove permission for internal worker claim or public play. FR-005 proposes private steward-scoped draft claim, but this spec does not grant it. During planning, name the existing authenticated operation and action policy; release only after an authorized steward accepts that policy and Show Up rechecks it. If no such authority is established, keep the ticket held with a typed `draft_release_not_authorized` reason. This does not hold the spec review or require a live encounter to sign it.
+
 ## How we will know it failed
 
 - **The cheap test, run before building:** Replay the original `career-q1` refusal against current `post_ticket`; inspect PR #1656's pilot guards and prove that no native release exists. The test must not quietly create a ready ticket.
@@ -136,5 +156,6 @@ Campaign publication, consent, release to workers and any reward remain subject 
 ## Signed
 
 - intake: shaman, diplomat (2026-12-28)
+- spec: architect, regent (2026-12-28)
 
-Evidence: Council pass `6FACE_PASS_seedcraft-admission-intake_2026-12-28` at check hash `5eb547ad7de761d4f74d537797c3e243a47fb723245a82909a602d956ce3dccd`; the experience intake callsheet passed the canonical intake checker. This is a proposed experience brief, not live Seedcraft play or authenticated Campaign release. Spec, clarify, falsify, plan and analyze remain unsigned.
+Evidence: Council pass `6FACE_PASS_seedcraft-admission-intake_2026-12-28` at check hash `5eb547ad7de761d4f74d537797c3e243a47fb723245a82909a602d956ce3dccd`; the experience intake callsheet passed the canonical intake checker. Its Architect section checks exact identity, state and typed refusal; its Regent section preserves actor, source, DRAFT lifecycle and the distinct steward release. The decision provenance table and FR-001–010 make those reviewed boundaries checkable in this spec. These signatures attest the proposed design at their respective stages. Clarify, falsify, plan and analyze remain unsigned; implementation, live encounter and authenticated release require later evidence.
