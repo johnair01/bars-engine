@@ -1,6 +1,6 @@
 import { alreadyTold } from './ticket'
 import { unmergedRefusal } from './merged-gate'
-import { linkBlockers, type HoldCause } from './waits-on'
+import { replaceHoldBlockers, type HoldCause } from './waits-on'
 import type { Prisma } from '@prisma/client'
 import { CALRUNIAN_LANE, CHATGPT_LANE, isLane, LANES } from './lanes'
 import { writeTicketEdges } from '@/lib/board/edges-write'
@@ -175,8 +175,12 @@ export async function steerTicket(db: Db, id: string, to: string, by: string, no
     ? { state: 'held', claimedBy: null, leaseUntil: null, basis: basis as Prisma.InputJsonValue }
     : { state: 'ready', lane: to, lanes: to === CALRUNIAN_LANE || to === CHATGPT_LANE ? [to] : [to, ...t.lanes.filter(l => l !== to)], claimedBy: null, leaseUntil: null,
         basis: basis as Prisma.InputJsonValue, ...(recovery ? { attempts: 0, result: null } : {}) }
-  const ticket = await db.workTicket.update({ where: { id }, data })
-  if (to === 'hold' && cause) await linkBlockers(db, id, cause.nodes)
+  const save = async (tx: Db) => {
+    const ticket = await tx.workTicket.update({ where: { id }, data })
+    if (to === 'hold' && cause) await replaceHoldBlockers(tx, id, cause.nodes, now)
+    return ticket
+  }
+  const ticket = to === 'hold' && cause && '$transaction' in db ? await db.$transaction(save) : await save(db)
   wakeClaudeAfter(db, ticket, `steered to ${to}`)
   return { ok: true as const, ticket, recovery, boundary: ticketBoundary(ticket, { now, dry }) }
 }
