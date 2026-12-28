@@ -89,14 +89,14 @@ describe('the catalog stays known and small', () => {
 
   it('publishes a callable Open Up contract while keeping log_move compact', async () => {
     const tool = (await listed('menu') as { name: string; inputSchema?: { properties: Record<string, { properties?: Record<string, unknown>; items?: unknown; required?: string[] }> } }[]).find((t) => t.name === 'log_move')!
-    expect(JSON.stringify(tool).length).toBeLessThan(8_000)
+    expect(JSON.stringify(tool).length).toBeLessThan(5_000)
     expect(Object.keys(tool.inputSchema!.properties)).toEqual(expect.arrayContaining([...MOVE_RECORD_FIELDS]))
     const fields = tool.inputSchema!.properties
     for (const q of ['q1', 'q2', 'q3', 'q4', 'q5', 'q6']) expect(fields.unpacking.properties).toHaveProperty(q)
     expect(fields.unpacking.required).not.toContain('q2')
     expect(fields.unpacking.required).not.toContain('q4')
     for (const field of ['plot', 'chosenBy', 'answeredBy']) expect(fields[field].properties, field).toBeDefined()
-    for (const field of ['options', 'socratic', 'feedings']) expect(fields[field].items, field).toBeDefined()
+    for (const field of ['options', 'feedings']) expect(fields[field].items, field).toBeDefined()
     expect(fields.plot.properties).toHaveProperty('campaign')
     expect(fields.answeredBy.properties).toHaveProperty('q1')
     expect(fields.answeredBy.properties).toHaveProperty('q3')
