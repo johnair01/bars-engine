@@ -32,6 +32,8 @@ export interface SubgraphReader {
   edgesTouching(nodes: string[], kinds?: string[]): Promise<BoardEdge[]>
   /** Every live edge, at most `limit`, for the full export. */
   allEdges(limit: number): Promise<BoardEdge[]>
+  /** Stable keyset page of edges visible at an edge snapshot. */
+  edgePage?(asOf: Date, after: { createdAt: Date; id: string } | null, take: number): Promise<(BoardEdge & { id: string })[]>
   /** What the store says about each board node it holds (records, rows); absent nodes are left out of the map. */
   docs(nodes: string[]): Promise<Map<string, NodeDoc>>
 }
@@ -157,6 +159,49 @@ export async function exportGraph(reader: SubgraphReader, limit = 5000): Promise
   const nodes = [...new Set(edges.flatMap((e) => [e.from, e.to]))]
   const out = toModelGraph(nodes, edges, await reader.docs(nodes))
   return { ...out, root: null, depth: null, truncated: edges.length >= limit }
+}
+
+/** A bounded page, never itself a claim that the whole world was inspected. */
+export type GraphExportPage = Pick<SubgraphAnswer, 'graph' | 'omitted' | 'redacted'> & {
+  snapshotAt: string
+  cursor: string | null
+  nextCursor: string | null
+  hasMore: boolean
+  coverage: { scope: 'board_edges'; metadata: 'current_at_read'; status: 'partial' | 'terminal_page'; rawEdges: number; includedEdges: number; omitted: number; redacted: number }
+}
+
+type EdgeAfter = { createdAt: string; id: string }
+type PageCursor = { v: 1; snapshotAt: string; after: EdgeAfter }
+
+function parsePageCursor(cursor: string): PageCursor {
+  let value: unknown
+  try { value = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) } catch { throw new Error('invalid graph export cursor') }
+  const c = value as Partial<PageCursor> | null
+  if (!c || c.v !== 1 || typeof c.snapshotAt !== 'string' || typeof c.after?.createdAt !== 'string'
+    || typeof c.after?.id !== 'string' || !c.after.id || !Number.isFinite(Date.parse(c.snapshotAt))
+    || !Number.isFinite(Date.parse(c.after.createdAt)) || Date.parse(c.after.createdAt) > Date.parse(c.snapshotAt)
+    || Date.parse(c.snapshotAt) > Date.now()) throw new Error('invalid graph export cursor')
+  return c as PageCursor
+}
+
+/** Keyset pagination over one edge snapshot. Reconcile every cursor in order before claiming a complete scan. */
+export async function exportGraphPage(reader: SubgraphReader, pageSize = 100, cursor?: string): Promise<GraphExportPage> {
+  if (!reader.edgePage) throw new Error('graph reader does not support paged export')
+  if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) throw new Error('pageSize must be 1..100')
+  const prior = cursor ? parsePageCursor(cursor) : null
+  const snapshotAt = prior?.snapshotAt ?? new Date().toISOString()
+  const rows = await reader.edgePage(new Date(snapshotAt),
+    prior ? { createdAt: new Date(prior.after.createdAt), id: prior.after.id } : null, pageSize + 1)
+  const page = rows.slice(0, pageSize)
+  const hasMore = rows.length > pageSize
+  const nextCursor = hasMore && page.length
+    ? Buffer.from(JSON.stringify({ v: 1, snapshotAt, after: { createdAt: new Date(page[page.length - 1].createdAt).toISOString(), id: page[page.length - 1].id } })).toString('base64url')
+    : null
+  const nodes = [...new Set(page.flatMap(e => [e.from, e.to]))]
+  const out = toModelGraph(nodes, page, await reader.docs(nodes))
+  return { ...out, snapshotAt, cursor: cursor ?? null, nextCursor, hasMore,
+    coverage: { scope: 'board_edges', metadata: 'current_at_read', status: hasMore ? 'partial' : 'terminal_page', rawEdges: page.length,
+      includedEdges: out.graph.edges.length, omitted: out.omitted.length, redacted: out.redacted } }
 }
 
 export const bodySha = (body: unknown) => createHash('sha256').update(typeof body === 'string' ? body : JSON.stringify(body ?? null)).digest('hex')
