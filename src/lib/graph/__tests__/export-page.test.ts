@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { exportGraphPage, type BoardEdge, type SubgraphReader } from '../subgraph'
+import { exportGraphPage, type BoardEdge, type SubgraphReader, type GraphExportPage } from '../subgraph'
 
 type Row = BoardEdge & { id: string; retiredAt?: Date | null }
 const at = new Date('2025-01-01T00:00:00.123Z')
@@ -24,7 +24,7 @@ const reader: SubgraphReader = {
 
 describe('paged graph export coverage', () => {
   it('walks tied timestamps without gaps or repeats and labels each bounded receipt', async () => {
-    const pages = []
+    const pages: GraphExportPage[] = []
     let cursor: string | undefined
     do {
       const page = await exportGraphPage(reader, 2, cursor)
