@@ -24,6 +24,18 @@ export function serverSubgraphReader(): SubgraphReader {
       const rows = await db.boardEdge.findMany({ where: { board: BOARD, retiredAt: null }, select: pick, take: limit, orderBy: { createdAt: 'asc' } })
       return rows.map(asEdge)
     },
+    async edgePage(asOf, after, take) {
+      const rows = await db.boardEdge.findMany({
+        where: { board: BOARD, createdAt: { lte: asOf },
+          AND: [
+            { OR: [{ retiredAt: null }, { retiredAt: { gt: asOf } }] },
+            ...(after ? [{ OR: [{ createdAt: { gt: after.createdAt } },
+              { createdAt: after.createdAt, id: { gt: after.id } }] }] : []),
+          ] },
+        select: { ...pick, id: true }, take, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      })
+      return rows.map(e => ({ ...asEdge(e), id: e.id }))
+    },
     async docs(nodes) {
       const out = new Map<string, NodeDoc>()
       await Promise.all(nodes.slice(0, MAX_NODES).map(async (n) => {
