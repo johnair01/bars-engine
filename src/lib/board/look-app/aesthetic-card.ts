@@ -10,7 +10,7 @@ export const AESTHETIC_CARD_CSS = String.raw`
 .af-head{position:absolute;top:env(safe-area-inset-top);left:8px;right:8px;display:flex;gap:8px;align-items:center;justify-content:space-between}
 .af-head a,.af-open{min-height:44px;padding:10px 12px;border:1px solid var(--ui-brass,#b8914a);border-radius:10px;background:var(--ui-panel,#2b1e16);color:var(--ui-ink,#f6ecdc);text-decoration:none;font:inherit;box-shadow:0 3px 12px #0008}
 .af-open{position:absolute;bottom:calc(16px + env(safe-area-inset-bottom));right:16px;cursor:pointer}
-.af-shade{position:absolute;inset:0;display:grid;place-items:center;padding:16px;background:#080906a8}
+.af-shade{position:absolute;inset:0;display:grid;place-items:center;padding:16px;background:#08090677}
 .af-card{position:relative;width:min(360px,calc(100vw - 32px),calc((100dvh - 32px)*5/7));aspect-ratio:5/7;overflow:hidden;border-radius:14px;background:radial-gradient(120% 70% at 50% 0%,#2a1d15,var(--ui-bg,#140e0b) 70%);padding:12px 14px;color:var(--ui-ink,#f6ecdc);box-shadow:inset 0 0 0 3px var(--ui-brass,#b8914a),inset 0 0 0 6px var(--ui-bg,#140e0b),inset 0 0 0 7px var(--ui-brass-lo,#5e4520),0 12px 35px #000b}
 .af-card::before,.af-card::after{content:"✦";position:absolute;bottom:7px;color:var(--ui-brass,#b8914a);font-size:11px}.af-card::before{left:9px}.af-card::after{right:9px}
 .af-index{position:absolute;top:9px;right:14px;width:22px;height:22px;display:grid;place-items:center;border-radius:50%;background:var(--ui-brass,#b8914a);color:var(--ui-bg,#140e0b);font:14px/1 var(--ui-display,Marcellus,serif)}
@@ -80,12 +80,14 @@ window.aestheticCard = (() => {
         '<p class="af-status" role="status">' + esc(error) + '</p></article></div>';
     }
     function draw(){
-      el.innerHTML = '<div class="af"><iframe class="af-world" title="Surveyor farm candidate" sandbox="allow-scripts" referrerpolicy="no-referrer" src="' + esc(v.href) + '"></iframe>' +
+      if (!el.querySelector('.af')) el.innerHTML = '<div class="af"><iframe class="af-world" title="Surveyor farm candidate" sandbox="allow-scripts" referrerpolicy="no-referrer" src="' + esc(v.href) + '"></iframe>' +
         '<nav class="af-head"><a href="/board/council">Board</a>' +
-        (a.before ? '<a href="' + esc(a.before) + '" target="_blank" rel="noopener">Before / after</a>' : '') + '</nav>' +
-        (stage === 'world' ? button('open',v.answered ? 'Read feedback' : 'Draw feedback card','af-open') : card()) + '</div>';
+        (a.before ? '<a href="' + esc(a.before) + '" target="_blank" rel="noopener">Before / after</a>' : '') + '</nav><div class="af-control"></div></div>';
+      el.querySelector('.af-control').innerHTML = stage === 'world'
+        ? button('open',v.answered ? 'Read feedback' : 'Draw feedback card','af-open') : card();
     }
     el.onclick = async e => {
+      if (e.target.classList.contains('af-shade') && !busy) { stage = 'world'; draw(); return; }
       const t = e.target.closest('button[data-action],button[data-part],button[data-intent],button[data-feeling]');
       if (!t || busy) return;
       error = '';
