@@ -8,6 +8,7 @@
  */
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { WAITS_SOURCE, writeEdges } from '@/lib/board/edges-write'
+import { edgesOfRecord, edgesOfRow } from '@/lib/board/edges'
 
 type Db = PrismaClient | Prisma.TransactionClient
 const BOARD = 'council'
@@ -79,4 +80,41 @@ export async function failCause(db: Db, ticketId: string, raw: unknown): Promise
 /** Store one `blocks` link from each node to the ticket. A closed blocker stops counting in `frontier`; it lifts no hold. */
 export async function linkBlockers(db: Db, ticketId: string, nodes: string[]) {
   if (nodes.length) await writeEdges(db, nodes.map(from => ({ from, to: `ticket:${ticketId}`, kind: 'blocks' as const })), WAITS_SOURCE)
+}
+
+/** An explicit re-hold replaces this ticket's own wait set, never another writer's dependency.
+ * Call in the same transaction as the ticket basis update. Retire rather than delete so a
+ * later hold may revive the edge. A row/record can also name the same pair after a hold
+ * first wrote it; the shared edge's source remains the first writer, so check that claim too.
+ */
+export async function replaceHoldBlockers(db: Db, ticketId: string, nodes: string[], now = new Date()) {
+  await linkBlockers(db, ticketId, nodes)
+  const toNode = `ticket:${ticketId}`
+  const scope = { board: BOARD, toNode, kind: 'blocks', source: WAITS_SOURCE, retiredAt: null }
+  const stale = await db.boardEdge.findMany({
+    where: { ...scope, ...(nodes.length ? { fromNode: { notIn: nodes } } : {}) },
+    select: { id: true, fromNode: true },
+  })
+  const retire: string[] = []
+  for (const edge of stale) {
+    const match = /^(record|row):(.+)$/.exec(edge.fromNode)
+    if (match) {
+      const collection = match[1] === 'record' ? 'records' : 'rows'
+      const latest = await db.boardSave.findFirst({
+        where: { board: BOARD, collection, docId: match[2] },
+        orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }],
+        select: { data: true },
+      })
+      const data = latest?.data
+      if (data && typeof data === 'object' && !Array.isArray(data)) {
+        const declared = (collection === 'records' ? edgesOfRecord : edgesOfRow)(match[2], data as Record<string, unknown>)
+        if (declared.some(e => e.kind === 'blocks' && e.to === toNode)) continue
+      }
+    }
+    retire.push(edge.id)
+  }
+  if (retire.length) await db.boardEdge.updateMany({
+    where: { ...scope, id: { in: retire } },
+    data: { retiredAt: now },
+  })
 }
