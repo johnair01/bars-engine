@@ -1,6 +1,6 @@
 /**
  * Qualifies proposed "must" statements against the three existing authorities.
- * This is a read-only source check, not a new move gate. Exact text prevents an
+ * This is a read-only source check, not a new move gate. Exact text records a source match rather than semantic entailment. It prevents an
  * agent's paraphrase from quietly becoming an additional requirement.
  */
 export type RequirementScope = 'move' | 'ticket' | 'work'
@@ -15,7 +15,7 @@ export type RequirementQualification = RequirementClaim & {
   reason?: string
 }
 
-export const WORK_FINISH_EVIDENCE = ['evidence.check', 'evidence.url'] as const
+export const WORK_FINISH_EVIDENCE = ['A check result or an https link'] as const
 
 /** A supported claim keeps its scope. It does not authorize work or settle a move. */
 export function qualifyRequirementClaims(
