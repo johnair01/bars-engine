@@ -4,7 +4,7 @@
  * Felt charge is a report; this component never calls an award endpoint.
  */
 export const AESTHETIC_CARD_CSS = String.raw`
-.af{position:fixed;inset:0;background:var(--ui-bg,#140e0b);color:var(--ui-ink,#f6ecdc);font:16px/1.35 var(--ui-body,"Atkinson Hyperlegible",system-ui,sans-serif)}
+.af{--ui-bg:#140e0b;--ui-panel:#2b1e16;--ui-ink:#f6ecdc;position:fixed;inset:0;background:var(--ui-bg,#140e0b);color:var(--ui-ink,#f6ecdc);font:16px/1.35 var(--ui-body,"Atkinson Hyperlegible",system-ui,sans-serif)}
 .af *{box-sizing:border-box}
 .af-world{position:absolute;inset:0;width:100%;height:100%;border:0;background:#25372d}
 .af-head{position:absolute;top:env(safe-area-inset-top);left:8px;right:8px;display:flex;gap:8px;align-items:center;justify-content:space-between}
@@ -25,7 +25,7 @@ export const AESTHETIC_CARD_CSS = String.raw`
 .af-feelings .af-chip{font-size:12px!important}
 .af-chip[aria-pressed=true]{border-color:var(--ui-brass-hi,#e6c98a);box-shadow:inset 0 0 0 1px var(--ui-brass,#b8914a)}
 .af-scale{width:100%;accent-color:var(--ui-brass-hi,#e6c98a);height:32px}
-.af-note{width:100%;min-height:64px;max-height:80px;padding:7px;background:var(--ui-panel,#2b1e16);border:1px solid var(--ui-brass,#b8914a);border-radius:8px;color:var(--ui-ink,#f6ecdc)}
+.af-note{width:100%;min-height:64px;max-height:80px;padding:7px;background:var(--ui-panel,#2b1e16);border:1px solid var(--ui-brass,#b8914a);border-radius:8px;color:var(--ui-ink,#f6ecdc);font:20px/1.2 var(--ui-hand,Caveat,cursive)!important}
 .af-steps{display:flex;gap:4px;justify-content:space-between;align-items:center;margin-top:5px}
 .af-go{min-width:64px;max-width:90px;min-height:54px!important;padding:5px 7px;border:2px solid var(--ui-brass-hi,#e6c98a);border-radius:50%;background:radial-gradient(circle at 30% 24%,var(--ui-brass,#b8914a),var(--ui-brass-lo,#5e4520));color:var(--ui-bg,#140e0b)!important;font:700 12px/1.1 var(--ui-body,"Atkinson Hyperlegible",sans-serif)!important;box-shadow:0 3px 0 #0008}
 .af-subtle{padding:4px 7px;border:0;background:transparent;text-decoration:underline}
