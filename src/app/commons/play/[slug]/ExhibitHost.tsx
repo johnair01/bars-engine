@@ -37,7 +37,7 @@ export default function ExhibitHost({ slug }: { slug: string }) {
           cache: 'no-store',
         })
         const json = await res.json().catch(() => ({}))
-        if (!res.ok) return reply({ ok: false, error: json.error ?? 'Could not save.' })
+        if (!res.ok) return reply({ ok: false, error: json.error ?? 'That save failed. Try again.' })
         if (json.inventory) setHeld(json.inventory as Held)
         else if (req.method === 'GET') setHeld(json as Held)
         if (json.minted) setNote(`Saved to your account. ${json.minted} vibeulons earned.`)
@@ -45,7 +45,7 @@ export default function ExhibitHost({ slug }: { slug: string }) {
         else if (req.method === 'POST') setNote('Saved to your account.')
         reply({ ok: true, result: json })
       } catch {
-        reply({ ok: false, error: 'Could not reach your account. Try again.' })
+        reply({ ok: false, error: 'Your account is out of reach right now. Try again.' })
       }
     }
     window.addEventListener('message', onMessage)
