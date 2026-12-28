@@ -1,10 +1,11 @@
 /**
  * @file Proof that the board can sign in to GitHub with no copied token (ticket cmy4vt7p20vhh9o996jkw1xs8): trade the
  * Vercel Function's own OIDC token for a one-hour GitHub token at Octo STS, under the repo's
- * .github/chainguard/board-signin.sts.yaml, and read one pull request list with it. Nothing else reads this token yet.
+ * .github/chainguard/board-signin.sts.yaml (kept in the council repo, the private one that needs a sign-in), and read one
+ * pull request list with it. Nothing else reads this token yet.
  * No token, Vercel's or GitHub's, is ever returned or logged.
  */
-export const STS_REPOS = ['johnair01/bars-engine'] as const
+export const STS_REPOS = ['wendell-britt/six-faces-council'] as const
 export const STS_IDENTITY = 'board-signin'
 
 export interface SignInCheck {

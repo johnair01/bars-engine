@@ -835,7 +835,7 @@ export const TOOLS = [
         move: { type: 'string', enum: [...MOVES] },
         result: { type: 'string', description: 'What the move found or did.' },
         agent: { type: 'string', description: 'The agent logging it. Defaults to claude.' },
-        pendingAward: { type: 'object', description: 'Optional felt shift for the owner to award: dissatisfaction or satisfaction as [before, after], and channel or vector.' },
+        pendingAward: { type: 'object', description: 'A felt shift for the owner to award: dissatisfaction or satisfaction [before, after], and channel or vector.' },
         dry: { type: 'boolean', description: 'Defaults to true. False writes the record.' },
         by: { type: 'string' },
       },

@@ -491,9 +491,40 @@ class NotNow(Exit):
     }) | None = None
 
 
+class AestheticMark(Play):
+    """One part of an exact visual candidate, kept or marked for adjustment."""
+    part: str = Field(min_length=1, max_length=200)
+    intent: Literal["keep", "adjust"]
+    satisfaction: int = Field(ge=0, le=5)
+
+
+class AestheticCharge(Play):
+    """A felt report. Recording it does not award or mint a vibeulon."""
+    feeling: Literal["Bliss", "Triumph", "Peace", "Excitement", "Poignance",
+                     "Joy", "Anger", "Neutrality", "Fear", "Sadness"]
+    strength: int = Field(ge=1, le=5)
+
+
+class AestheticFeedback(Play):
+    """The owner's single answer to a Surveyor look; the server binds its visual source."""
+    move: Literal["aesthetic-feedback"]
+    marks: tuple[AestheticMark, ...] = Field(min_length=1, max_length=8)
+    charges: tuple[AestheticCharge, ...] = Field(default=(), max_length=10)
+    own_words: str | None = Field(default=None, max_length=2000)
+
+    @model_validator(mode="after")
+    def _distinct(self) -> "AestheticFeedback":
+        if len({m.part for m in self.marks}) != len(self.marks):
+            raise ValueError("a visual part is marked only once in this answer")
+        if len({c.feeling for c in self.charges}) != len(self.charges):
+            raise ValueError("a feeling is charged only once in this answer")
+        return self
+
+
 class CardPlay(RootModel[Annotated[Union[
     Research, CheckOurs, Explain, Purpose, WhyFailed, OtherWays, Unpack, Faces, Person, Fix, CantSee, UseApproved,
     WrongPlace, Words, Blocked, AddDesign, BuildTool, MakeRule, WalkMe, Yes, YesChange, Done, SmallFirst, HandOff, When,
-    Compost, NotNow, SeedCampaign,
+    Compost, NotNow, SeedCampaign, AestheticFeedback,
 ], Field(discriminator="move")]]):
     """What one press on a card saves as `play`."""
+

@@ -110,12 +110,55 @@ export const UnpackingSchema = z.object({
 export const SkipSchema = z.object({ move: Text(20), reason: Text(500) })
 export const ExemptionSchema = z.object({ move: Text(20), reason: Text(500) })
 
+// ---- receipts: what a move leaves behind for the game to audit (ticket cmy4pqrjl0ug09o99bssmtcem) ------------------
+
+/** The four allyship domains, as a BAR's allyshipDomain spells them. */
+export const DOMAINS = ['GATHERING_RESOURCES', 'DIRECT_ACTION', 'RAISE_AWARENESS', 'SKILLFUL_ORGANIZING'] as const
+export const FACES = ['shaman', 'challenger', 'regent', 'architect', 'diplomat', 'sage'] as const
+/** How far a Show Up reached, in order. A frame returns at the last one. */
+export const STAGES = ['planted', 'watered', 'ripened', 'picked'] as const
+export type Stage = (typeof STAGES)[number]
+export const QUESTIONS = ['q1', 'q2', 'q3', 'q4', 'q5', 'q6'] as const
+
+/**
+ * Who gave an answer. person: someone's own words, with `source` naming where they said it when an agent logs it for them.
+ * record: the code or the store. roll: the dice. agent: the agent, simulated.
+ */
+export const GaveSchema = z.object({
+  by: z.enum(['person', 'record', 'roll', 'agent']),
+  source: Text(300).optional(),
+})
+export const PlotSchema = z.object({
+  domain: z.enum(DOMAINS),
+  campaign: Text(200).describe('A ticket, record, BAR or goal id the board holds.'),
+})
+export const OptionSchema = z.object({
+  option: Text(500),
+  state: z.enum(['offered', 'chosen', 'folded', 'parked']),
+  why: Text(1000),
+})
+export const SocraticSchema = z.object({ question: Text(1000), answer: Text(4000), gave: GaveSchema })
+export const FeedingSchema = z.object({
+  face: z.enum(FACES),
+  compost: Text(200).describe('The id of a Clean Up record or BAR.'),
+  capability: Text(1000).describe('What can be done now that could not be done before.'),
+  seen: Text(1000).optional().describe('How it worked on a case its maker had not used.'),
+})
+
 /** One move record: the move and what that move must carry. Fields a move does not use are ignored. */
 export const MoveRecordSchema = z.object({
   move: z.enum(MOVES),
   cites: z.array(Text(200)).max(50).optional().describe('Wake Up: the ids it found (ticket, record, BAR or contract).'),
   newFact: Text(2000).optional().describe('A Wake Up straight after a Wake Up: the new fact it names.'),
   unpacking: UnpackingSchema.optional().describe('Open Up: all six unpacking questions.'),
+  plot: PlotSchema.optional().describe('Open Up: where it makes space for the seed.'),
+  options: z.array(OptionSchema).min(1).max(20).optional().describe('Open Up: each option as its own entry, with what became of it and why.'),
+  chosenBy: GaveSchema.optional().describe('Open Up: who chose, when an option is chosen.'),
+  answeredBy: z.object(Object.fromEntries(QUESTIONS.map(q => [q, GaveSchema.optional()])) as Record<(typeof QUESTIONS)[number], z.ZodOptional<typeof GaveSchema>>)
+    .optional().describe('Open Up: who gave each answer. An agent names q1 and q3; log_move fills in the rest. A person\'s answer logged by an agent has its source.'),
+  socratic: z.array(SocraticSchema).max(20).optional().describe('Open Up: any Socratic question asked, its answer and who gave it.'),
+  stillOpen: z.array(Text(1000)).max(20).optional().describe('Open Up: what is still open.'),
+  simulated: z.boolean().optional().describe('Open Up: set by log_move. True when no person gave any answer or made the choice.'),
   rolls: z.array(RollSchema).optional().describe('Open Up with rolled charges: exactly two, [desired, present].'),
   proposedVibeulons: z.array(z.object({ origin: z.literal('rolled') }).passthrough()).max(10).optional()
     .describe('The vibeulon output a rolled Open Up suggests. Kept for the board owner; nothing is minted.'),
@@ -128,13 +171,17 @@ export const MoveRecordSchema = z.object({
     .describe('Wake Up: findings, each its own BAR naming the source it came from.'),
   outside: z.boolean().optional().describe('Wake Up: true when it read outside the board; sources are then required.'),
   builds: z.array(Text(300)).max(20).optional().describe('Grow Up: what it built (a commit, file, test or tool).'),
+  feedings: z.array(FeedingSchema).min(1).max(12).optional()
+    .describe('Grow Up: each Game Master face it grew in, the composted weed that face was fed, and the capability that came out.'),
+  reached: z.enum(STAGES).optional()
+    .describe('Show Up: how far it got. planted: built. watered: tested and shown. ripened: live. picked: used where it lives, and how it landed is known.'),
   shows: z.array(Text(500)).max(20).optional().describe('Show Up: what it shows (a pull request link, a live page or a check command with its exit status).'),
   buildStarted: Text(40).optional().refine(v => v === undefined || !Number.isNaN(Date.parse(v)), 'buildStarted is an ISO date and time')
     .describe('ISO time this round\'s building began, if it has. Marks a Wake Up or Open Up logged after it as late.'),
   skipped: z.array(SkipSchema).max(5).optional().describe('Moving forward past Clean Up or Grow Up: a reason for each one passed over.'),
   exemptions: z.array(ExemptionSchema).max(2).optional().describe('Wake Up or Open Up: Clean Up or Grow Up exempted ahead of time.'),
   frame: z.string().regex(/^(root|legacy|bar:[A-Za-z0-9_-]{3,64})$/).optional()
-    .describe('The frame this move works in: root (the default), or a BAR as bar:<id>. A Show Up returns its frame; further work opens a child frame.'),
+    .describe('The frame this move works in: root (the default), or a BAR as bar:<id>. A Show Up that is picked returns its frame; further work opens a child frame.'),
   parentFrame: z.string().regex(/^(root|bar:[A-Za-z0-9_-]{3,64})$/).optional()
     .describe('The first move in a new frame names the frame it nests in: root, or a frame already open on the ticket.'),
   legacy: z.boolean().optional().describe('Set by the ledger reader on a move record written before these rules; never by a caller.'),
@@ -155,6 +202,7 @@ export const FrameSchema = z.object({
   parent: z.string().nullable(),
   status: z.enum(['open', 'returned', 'composted']),
   moves: z.array(z.enum(MOVES)),
+  reached: z.enum(STAGES).optional().describe('How far the frame\'s latest Show Up got.'),
 })
 export type Frame = z.infer<typeof FrameSchema>
 export type NextMove = z.infer<typeof NextMoveSchema>
@@ -278,25 +326,101 @@ export function wakeUpResearchErrors(record: MoveRecord): string[] {
   return errors
 }
 
+/** Fill in who gave each answer where the record already shows it, and mark an Open Up no person took part in. */
+export function withReceipt(record: MoveRecord, ctx: MoveContext): MoveRecord {
+  const { simulated: _caller, ...rest } = record
+  void _caller
+  if (rest.move !== 'openUp' || !rest.unpacking) return rest
+  const u = rest.unpacking, own: Gave = { by: 'person' }, agent: Gave = { by: 'agent' }
+  const charge = (list: { origin: string; superseded?: boolean }[]): Gave => (list.some(c => c.origin === 'reported') ? own : { by: 'roll' })
+  const plain = ctx.actor === 'person' ? own : undefined
+  const shown: Partial<Record<(typeof QUESTIONS)[number], Gave>> = {
+    q1: plain, q2: charge(u.q2), q3: plain, q4: charge(u.q4),
+    q5: u.q5.every(e => e.simulated) ? agent : own, q6: u.q6.simulated ? agent : own,
+  }
+  const answeredBy = Object.fromEntries(QUESTIONS.flatMap(q => {
+    const gave = rest.answeredBy?.[q] ?? shown[q]
+    return gave ? [[q, gave]] : []
+  }))
+  const filled: MoveRecord = { ...rest, answeredBy }
+  return personIn(filled) ? filled : { ...filled, simulated: true }
+}
+type Gave = z.infer<typeof GaveSchema>
+
+/** Whether a person gave any answer in an Open Up, or made its choice. */
+function personIn(r: MoveRecord): boolean {
+  return [...Object.values(r.answeredBy ?? {}), r.chosenBy, ...(r.socratic ?? []).map(s => s.gave)].some(g => g?.by === 'person')
+}
+
+/** What an Open Up lacks as a receipt: its plot, its options, and who gave each answer. */
+function openUpReceiptErrors(record: MoveRecord): string[] {
+  const errors: string[] = []
+  if (!record.plot) errors.push(`Open Up names its plot (plot: { domain, campaign }): the domain, one of ${DOMAINS.join(', ')}, and the campaign`)
+  if (!record.options?.length) errors.push('Open Up lists its options (options: [{ option, state, why }]), each offered, chosen, folded or parked')
+  if (record.options?.some(o => o.state === 'chosen') && !record.chosenBy) errors.push('a chosen option says who chose it (chosenBy: { by, source })')
+  const u = record.unpacking, by = record.answeredBy ?? {}
+  if (!u) return errors
+  const missing = QUESTIONS.filter(q => !by[q])
+  if (missing.length) errors.push(`Open Up says who gave ${missing.join(', ')} (answeredBy: { ${missing[0]}: { by: "person", "record", "roll" or "agent" } })`)
+  // The record's own marks win: an answer marked simulated or rolled is not also a person's.
+  for (const q of ['q2', 'q4'] as const) if (by[q]?.by === 'person' && !u[q].some(c => c.origin === 'reported')) errors.push(`answeredBy.${q} says person, and no ${q} feeling is reported`)
+  if (by.q5?.by === 'person' && u.q5.every(e => e.simulated)) errors.push('answeredBy.q5 says person, and every q5 answer is marked simulated')
+  if (by.q6?.by === 'person' && u.q6.simulated) errors.push('answeredBy.q6 says person, and q6 is marked simulated')
+  return errors
+}
+
+/** An agent that logs a person's answer says where the person gave it. */
+function gaveErrors(record: MoveRecord, ctx: MoveContext): string[] {
+  if (ctx.actor !== 'agent') return []
+  const all: [string, Gave | undefined][] = [...QUESTIONS.map((q): [string, Gave | undefined] => [`answeredBy.${q}`, record.answeredBy?.[q]]),
+    ['chosenBy', record.chosenBy], ...(record.socratic ?? []).map((s, i): [string, Gave] => [`socratic[${i}].gave`, s.gave])]
+  return all.flatMap(([at, g]) => (g?.by === 'person' && !g.source ? [`${at} says a person gave it: name where (source: a row, record or chat)`] : []))
+}
+
+/** What log_move and next_move say of an Open Up no person took part in. */
+export const SIMULATED_OPEN_UP = 'No person gave an answer or made the choice in this Open Up. It is stored as simulated.'
+
+export interface ReceiptAudit { move: Move; complete: boolean; gaps: string[] }
+
+/** Read a stored move back and name what its receipt lacks. The rules are the ones log_move refuses by. */
+export function auditReceipt(record: MoveRecord): ReceiptAudit {
+  const gaps = contentErrors(record, { actor: record.simulated ? 'agent' : 'person' })
+  return { move: record.move, complete: !gaps.length, gaps }
+}
+
 function contentErrors(record: MoveRecord, ctx: MoveContext): string[] {
   switch (record.move) {
     case 'wakeUp': return [...(record.cites?.length ? [] : ['Wake Up cites at least one id it found (cites): a ticket, record, BAR or contract']), ...wakeUpResearchErrors(record)]
-    case 'openUp': return unpackingErrors(record, ctx)
+    case 'openUp': return [...unpackingErrors(record, ctx), ...openUpReceiptErrors(record), ...gaveErrors(record, ctx)]
     case 'cleanUp': return record.block ? [] : ['Clean Up names the block it clears (block)']
-    case 'growUp': return record.builds?.length ? [] : ['Grow Up names what it built (builds): a commit, file, test or tool']
-    case 'showUp': return record.shows?.length ? [] : ['Show Up names what it shows (shows): a pull request link, a live page or a check command with its exit status']
+    case 'growUp': return [
+      ...(record.builds?.length ? [] : ['Grow Up names what it built (builds): a commit, file, test or tool']),
+      ...(record.feedings?.length ? [] : ['Grow Up names what it fed (feedings: [{ face, compost, capability }]): the Game Master face, the Clean Up record or BAR it was fed, and what can be done now that could not before. With no weed to feed, pass over Grow Up with a reason']),
+    ]
+    case 'showUp': return [
+      ...(record.shows?.length ? [] : ['Show Up names what it shows (shows): a pull request link, a live page or a check command with its exit status']),
+      ...(record.reached ? [] : [`Show Up says how far it reached (reached): ${STAGES.join(', ')}`]),
+    ]
   }
 }
 
+/**
+ * Whether a Show Up closes its frame: only one that is picked. One written before `reached` was asked for closed its
+ * frame when it was logged, and still does.
+ */
+const returns = (r: MoveRecord): boolean => r.move === 'showUp' && (r.reached === undefined || r.reached === 'picked')
+
 function orderErrors(ledger: MoveRecord[], record: MoveRecord, orderOnly = false): string[] {
-  if (ledger.some(r => r.move === 'showUp'))
-    return ['this frame has returned (its Show Up is logged): open a child frame for further work (frame: "bar:<id>", parentFrame)']
+  if (ledger.some(returns))
+    return ['this frame has returned (its Show Up is picked): open a child frame for further work (frame: "bar:<id>", parentFrame)']
   const last = ledger[ledger.length - 1]
   if (!last) return record.move === 'wakeUp' ? [] : [`the first move in a frame is a Wake Up, not ${MOVE_LABEL[record.move]}`]
   const errors: string[] = []
   // newFact and a skip's reason are the move's content: log_move checks them, so an order-only check leaves them out.
   if (!orderOnly && record.move === 'wakeUp' && last.move === 'wakeUp' && !record.newFact)
     errors.push('a Wake Up straight after a Wake Up names its new fact (newFact)')
+  if (!orderOnly && record.move === 'showUp' && last.move === 'showUp' && record.reached && STAGES.indexOf(record.reached) <= STAGES.indexOf(last.reached!))
+    errors.push(`the last Show Up already reached ${last.reached}: the next one goes further (${STAGES.slice(STAGES.indexOf(last.reached!) + 1).join(', ')})`)
   if (record.move !== 'wakeUp' && record.move !== 'openUp' && !ledger.some(r => r.move === 'openUp'))
     errors.push('Open Up cannot be passed over: log the Open Up, with all six questions, first')
   const from = MOVES.indexOf(last.move), to = MOVES.indexOf(record.move)
@@ -368,9 +492,10 @@ export function framesOf(ledger: MoveRecord[]): Frame[] {
   for (const r of ledger) if (!order.includes(frameOf(r))) order.push(frameOf(r))
   return order.map(frame => {
     const own = ledger.filter(r => frameOf(r) === frame)
-    const status = frame === LEGACY_FRAME ? 'composted' : own.some(r => r.move === 'showUp') ? 'returned' : 'open'
+    const status = frame === LEGACY_FRAME ? 'composted' : own.some(returns) ? 'returned' : 'open'
     const parent = frame === ROOT_FRAME ? null : frame === LEGACY_FRAME ? ROOT_FRAME : own.find(r => r.parentFrame)?.parentFrame ?? null
-    return { frame, parent, status, moves: own.map(r => r.move) }
+    const reached = own.filter(r => r.reached).at(-1)?.reached
+    return { frame, parent, status, moves: own.map(r => r.move), ...(reached ? { reached } : {}) }
   })
 }
 
@@ -387,7 +512,8 @@ export function parseMoveRecord(raw: unknown): { ok: true; record: MoveRecord } 
 // ---- nextMove ------------------------------------------------------------------------------------------------------
 
 const SIX = ['unpacking.q1 (answer and sources)', 'unpacking.q2', 'unpacking.q3 (answer and sources)', 'unpacking.q4',
-  'unpacking.q5 (logic for each feeling in q2 and q4)', 'unpacking.q6', 'rolls (two, for an agent)']
+  'unpacking.q5 (logic for each feeling in q2 and q4)', 'unpacking.q6', 'rolls (two, for an agent)',
+  'plot (domain and campaign)', 'options (each with state and why)', 'answeredBy (who gave q1 and q3, for an agent)', 'chosenBy, when an option is chosen']
 
 /** What log_move asks of a Clean Up besides its block, naming the card that runs from the rolled present to the rolled desired. */
 function cardNeed(rolls: Roll[] | undefined): string {
@@ -411,13 +537,28 @@ export function nextMove(ledger: MoveRecord[], frame: string = ROOT_FRAME): Next
     if (frame !== ROOT_FRAME) needs.push('parentFrame (root or an open frame)')
     return { frame, next: 'wakeUp', needs }
   }
-  if (own.some(r => r.move === 'showUp')) return { frame, next: 'returned', needs: ['open a child frame for further work: frame "bar:<id>" and parentFrame'] }
+  if (own.some(returns)) return { frame, next: 'returned', needs: ['open a child frame for further work: frame "bar:<id>" and parentFrame'] }
   const last = own[own.length - 1]
   if (!own.some(r => r.move === 'openUp') || last.move === 'wakeUp') return { frame, next: 'openUp', needs: SIX }
   switch (last.move) {
     case 'openUp': return { frame, next: 'cleanUp', needs: ['block', cardNeed(last.rolls), 'or skipped: [{ move: "cleanUp", reason }] to move past it'] }
-    case 'cleanUp': return { frame, next: 'growUp', needs: ['builds', 'or skipped: [{ move: "growUp", reason }] to move past it'] }
-    default: return { frame, next: 'showUp', needs: ['shows'] }
+    case 'cleanUp': return { frame, next: 'growUp', needs: ['builds', 'feedings (face, compost: the Clean Up record or BAR it was fed, capability)', 'or skipped: [{ move: "growUp", reason }] to move past it'] }
+    default: {
+      const further = last.move === 'showUp' ? STAGES.slice(STAGES.indexOf(last.reached!) + 1) : STAGES
+      return { frame, next: 'showUp', needs: ['shows', `reached (${further.join(', ')})`] }
+    }
+  }
+}
+
+/**
+ * What the game finds when it audits a frame: whether its latest Open Up was simulated, and each move whose receipt has
+ * gaps. A move logged before receipts were asked for shows its gaps here; it is not refused or rewritten.
+ */
+export function auditFrame(ledger: MoveRecord[], frame: string = ROOT_FRAME): { simulated: boolean; gaps: { move: Move; gaps: string[] }[] } {
+  const own = ledger.filter(r => frameOf(r) === frame && !r.legacy)
+  return {
+    simulated: own.filter(r => r.move === 'openUp').at(-1)?.simulated === true,
+    gaps: own.map(auditReceipt).filter(a => !a.complete).map(({ move, gaps }) => ({ move, gaps })),
   }
 }
 
