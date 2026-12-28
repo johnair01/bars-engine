@@ -191,3 +191,33 @@ The ticket's `attempts` is both its retry count and the loop claim's fencing tok
 ## Known holes (tickets)
 - Every claude.ai session signs in as `test-admin` with the same client, so a BAR's `creatorId` is `test-admin`. The `agent` argument (this PR) signs the agent's name into the author stamp; `query_custom_bars {agent}` finds it. Per-agent player accounts are a separate ticket.
 - `award_vibeulon` live writes only on the board owner's sign-in (by rule, `award.ts`).
+
+## Open Up from an interview (alternative)
+
+The six-question and roll practice remains unchanged. When `next_move.alternatives`
+offers `ouroboros` or `chat`, an owner-authorized `log_move` may carry `interview`
+instead of unpacking, rolls or awards. The owner's existing chat-ruling attestation
+(`artifactShown: true` and `decision: approve`) is required, and only his own sign-in
+can save it. Do not submit on behalf of a human or invent an assent. A research record
+alone does not authorize a human decision.
+
+**Ouroboros.** Use the exact completed state's private kit path, SHA256, session id,
+revision, approval record and body SHA256, the exact goal and affirmative assent. The
+receiver hashes the retained bytes and approval, checks the completed state, scope,
+revision and explicit approval, and applies the same native frame rules.
+
+**Chat interview.** Set `source: "chat"`. Carry the chat session id, the answers record
+id and body SHA256 (`bar-to-seed-open-up-answers-001` for the seed interview), the saved
+charge card row id, the reported feelings with their strengths copied from his real
+saved answer (`reportedFeelings: [{ feeling, strength }]`), the approved goal record id
+and body SHA256 (`bar-to-seed-goal-line-ruling-001`), the exact goal line and his
+explicit assent. The receiver hashes both records, reads his saved charge answer, and
+refuses if any feeling or strength differs, if the answers record does not cite the
+ticket, charge card and goal record, or if the goal record does not include the chat
+session, goal, assent and ticket. The move record keeps his reported feelings from his
+answer and cites both records and the charge row; it never invents rolls or awards.
+
+A stable session/frame receipt replays without recording a second move; altered
+witnesses conflict. This alternative neither rolls nor grants a vibeulon.
+The next Clean Up has no inferred elemental pair: qualify its card or BAR
+from real evidence. No private transcript is copied into the move record.

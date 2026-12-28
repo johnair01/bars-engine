@@ -824,10 +824,8 @@ export const TOOLS = [
   {
     name: 'log_move',
     title: 'Log the result of a basic move against a ticket',
-    description: 'Log one basic move (wakeUp, openUp, cleanUp, growUp, showUp) against its ticket, as a board record that cites it. '
-      + 'Only the board owner\'s sign-in writes a felt vibeulon: put a shift in `pendingAward` for them to award with '
-      + 'award_vibeulon. Dry by default. The same move, ticket and result on one day is the same record. A live log answers '
-      + '`closingRead`, the move\'s charge card: call show_look with its id.',
+    description: 'Log a basic move against its ticket. Dry by default; same move, ticket and result on one day is one record. '
+      + 'Only the owner awards a felt vibeulon. A live log returns closingRead; call show_look with its id.',
     inputSchema: {
       type: 'object',
       properties: {
