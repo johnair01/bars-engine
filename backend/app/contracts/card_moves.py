@@ -19,6 +19,8 @@ A value comes from one of two places:
 from __future__ import annotations
 
 from datetime import date
+import json
+from pathlib import Path
 from typing import Annotated, Any, Literal, Union
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel, model_validator
@@ -498,10 +500,20 @@ class AestheticMark(Play):
     satisfaction: int = Field(ge=0, le=5)
 
 
+# The charge card draws these ten names from the shared cultivation contract.
+# Generate the Pydantic enum from that same source so a visible choice can seal.
+_cultivation = json.loads((Path(__file__).resolve().parents[3] /
+    "src/lib/cultivation/contract/bar-cultivation.json").read_text())
+_aesthetic_feelings = tuple(
+    element[side]["name"]
+    for side in ("satisfied", "dissatisfied")
+    for element in _cultivation["elements"]
+)
+
+
 class AestheticCharge(Play):
     """A felt report. Recording it does not award or mint a vibeulon."""
-    feeling: Literal["Bliss", "Triumph", "Peace", "Excitement", "Poignance",
-                     "Joy", "Anger", "Neutrality", "Fear", "Sadness"]
+    feeling: Literal[_aesthetic_feelings]
     strength: int = Field(ge=1, le=5)
 
 
