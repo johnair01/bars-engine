@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { newFarm, till, plant, ripen, pick } from '@/lib/between/farm'
-import { acceptFarmFruit, resolveAcceptedFruit } from '../receipts'
+import { acceptFarmFruit, acceptPickedMoveFruit, resolveAcceptedFruit } from '../receipts'
 
 const day = '2026-12-27'
 const harvestId = '11111111-2222-4333-8444-555555555555'
@@ -14,7 +14,7 @@ function specimen() {
   return picked.farm
 }
 
-function store(farm = specimen(), sourceOwner = 'owner') {
+function store(farm = specimen(), sourceOwner = 'owner', moveWitness = false) {
   const receipts = new Map<string, any>()
   const db = {
     betweenPrivate: { findUnique: async ({ where }: any) =>
@@ -22,6 +22,10 @@ function store(farm = specimen(), sourceOwner = 'owner') {
     customBar: { findUnique: async ({ where }: any) =>
       where.id === 'source-bar-1' ? { id: 'source-bar-1', creatorId: sourceOwner,
         title: 'Useful piece', description: 'A completed practice output' } : null },
+    fruitMoveWitness: { findUnique: async ({ where }: any) => moveWitness && where.moveRecordId === moveRecordId ?
+      { moveRecordId, boardSaveId: 'native-save-1', ticketId: 'ticket-1', sourceBarId: 'source-bar-1', ownerPlayerId: sourceOwner } : null },
+    boardSave: { findUnique: async ({ where }: any) => where.id === 'native-save-1' ?
+      { docId: moveRecordId, data: moveData } : null },
     fruitReceipt: {
       findUnique: async ({ where }: any) => receipts.get(where.id ??
         `${where.sourceKind_sourceKey.sourceKind}/${where.sourceKind_sourceKey.sourceKey}`) ?? null,
@@ -37,6 +41,10 @@ function store(farm = specimen(), sourceOwner = 'owner') {
   } as any
   return { db, farm, receipts }
 }
+
+const moveRecordId = 'move-ticket-showup-2026-12-27-abcdef1234'
+const moveData = { provenance: { source: 'log_move', move: 'showUp', ticket: 'ticket-1', bar: 'source-bar-1',
+  record: { move: 'showUp', reached: 'picked', shows: ['https://example.test/play'] } } }
 
 describe('accepted fruit from a real farm pick', () => {
   it('binds one persisted harvest, source owner, material and idempotent acceptance; a consumer resolves it', async () => {
@@ -84,5 +92,22 @@ describe('accepted fruit from a real farm pick', () => {
     const row = receipts.get(result.receipt.id)
     receipts.set(result.receipt.id, { ...row, material: { ...row.material, line: 'something else' } })
     expect(await resolveAcceptedFruit(db, result.receipt.id, 'owner')).toMatchObject({ ok: false })
+  })
+})
+
+describe('accepted fruit from a native move', () => {
+  it('requires an engine-written witness and reads the same fruit back', async () => {
+    expect(await acceptPickedMoveFruit(store().db, { playerId: 'owner', moveRecordId }))
+      .toMatchObject({ ok: false, reason: 'No owned native picked-move witness exists.' })
+    const { db } = store(specimen(), 'owner', true)
+    const accepted = await acceptPickedMoveFruit(db, { playerId: 'owner', moveRecordId })
+    expect(accepted).toMatchObject({ ok: true, receipt: { sourceKind: 'move-showup-picked',
+      material: { sourceBoardSaveId: 'native-save-1', sourceBarId: 'source-bar-1' } } })
+    if (!accepted.ok) throw new Error(accepted.reason)
+    expect(await acceptPickedMoveFruit(db, { playerId: 'owner', moveRecordId }))
+      .toMatchObject({ ok: true, replayed: true, receipt: { id: accepted.receipt.id } })
+    expect(await resolveAcceptedFruit(db, accepted.receipt.id, 'owner')).toMatchObject({ ok: true })
+    expect(await acceptPickedMoveFruit(store(specimen(), 'other', true).db, { playerId: 'owner', moveRecordId }))
+      .toMatchObject({ ok: false })
   })
 })

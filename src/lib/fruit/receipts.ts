@@ -11,12 +11,23 @@ export type FarmFruitMaterial = {
   notes: Note[]
   crop?: Harvest['crop']
 }
+export type MoveFruitMaterial = {
+  schema: 'move-fruit.v1'
+  moveRecordId: string
+  sourceBoardSaveId: string
+  ticketId: string
+  sourceBarId: string
+  title: string
+  description: string
+  shows: string[]
+}
+export type FruitMaterial = FarmFruitMaterial | MoveFruitMaterial
 type FruitDb = Pick<PrismaClient, '$transaction' | 'fruitReceipt'>
-type FruitTx = Pick<PrismaClient, 'betweenPrivate' | 'customBar' | 'fruitReceipt'>
+type FruitTx = Pick<PrismaClient, 'betweenPrivate' | 'boardSave' | 'fruitMoveWitness' | 'customBar' | 'fruitReceipt'>
 type Refusal = { ok: false; reason: string }
 type Accepted = { ok: true; receipt: {
   id: string; sourceKind: string; sourceKey: string; ownerPlayerId: string
-  sourceBarId: string; material: FarmFruitMaterial; materialSha256: string
+  sourceBarId: string; material: FruitMaterial; materialSha256: string
   acceptedByPlayerId: string; acceptedAt: Date
 }; replayed: boolean }
 
@@ -24,7 +35,7 @@ const refusal = (reason: string): Refusal => ({ ok: false, reason })
 const canonical = (v: unknown): unknown => Array.isArray(v) ? v.map(canonical) :
   v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b))
     .map(([k, x]) => [k, canonical(x)])) : v
-const sha = (material: FarmFruitMaterial) =>
+const sha = (material: FruitMaterial) =>
   createHash('sha256').update(JSON.stringify(canonical(material))).digest('hex')
 
 /** The server assigns the pick's id; a replanted BAR has a different source. */
@@ -53,10 +64,65 @@ function accepted(row: {
   sourceBarId: string; material: Prisma.JsonValue; materialSha256: string
   acceptedByPlayerId: string; acceptedAt: Date
 }, replayed: boolean): Accepted | Refusal {
-  const material = row.material as FarmFruitMaterial
-  if (row.sourceKind !== 'between-farm-pick' || material?.schema !== 'farm-fruit.v1' || material.sourceBarId !== row.sourceBarId ||
+  const material = row.material as FruitMaterial
+  const schema = row.sourceKind === 'between-farm-pick' ? 'farm-fruit.v1' :
+    row.sourceKind === 'move-showup-picked' ? 'move-fruit.v1' : null
+  if (!schema || material?.schema !== schema || material.sourceBarId !== row.sourceBarId ||
       sha(material) !== row.materialSha256) return refusal('Fruit receipt failed its material readback.')
   return { ok: true, receipt: { ...row, material }, replayed }
+}
+
+/** Only an engine-written witness, pinned to one BoardSave row, can offer a native move output. */
+export async function acceptPickedMoveFruit(db: FruitDb, input: {
+  playerId: string; moveRecordId: string
+}): Promise<Accepted | Refusal> {
+  const { playerId, moveRecordId } = input
+  if (!playerId || !/^move-[a-z0-9-]{12,180}$/.test(moveRecordId)) {
+    return refusal('An exact native move record and owner are required.')
+  }
+  const sourceKind = 'move-showup-picked', sourceKey = moveRecordId
+  const where = { sourceKind_sourceKey: { sourceKind, sourceKey } }
+  const prior = await db.fruitReceipt.findUnique({ where })
+  if (prior) return prior.ownerPlayerId === playerId ? accepted(prior, true) : refusal('Fruit is not owned by this player.')
+  try {
+    return await db.$transaction(async (tx: FruitTx) => {
+      const existing = await tx.fruitReceipt.findUnique({ where })
+      if (existing) return existing.ownerPlayerId === playerId ? accepted(existing, true) : refusal('Fruit is not owned by this player.')
+      const witness = await tx.fruitMoveWitness.findUnique({ where: { moveRecordId } })
+      if (!witness || witness.ownerPlayerId !== playerId) return refusal('No owned native picked-move witness exists.')
+      const source = await tx.boardSave.findUnique({ where: { id: witness.boardSaveId }, select: { docId: true, data: true } })
+      const data = source?.data as Record<string, unknown> | undefined
+      const provenance = data?.provenance as Record<string, unknown> | undefined
+      const record = provenance?.record as Record<string, unknown> | undefined
+      if (source?.docId !== moveRecordId || provenance?.source !== 'log_move' ||
+          provenance.move !== 'showUp' || record?.move !== 'showUp' || record.reached !== 'picked' ||
+          provenance.ticket !== witness.ticketId || provenance.bar !== witness.sourceBarId ||
+          !Array.isArray(record.shows) || !record.shows.length || record.shows.some(x => typeof x !== 'string')) {
+        return refusal('The witnessed move no longer matches its source.')
+      }
+      const bar = await tx.customBar.findUnique({
+        where: { id: witness.sourceBarId }, select: { id: true, creatorId: true, title: true, description: true },
+      })
+      if (!bar || bar.creatorId !== playerId) return refusal('The output BAR is not owned by this player.')
+      const material: MoveFruitMaterial = {
+        schema: 'move-fruit.v1', moveRecordId, sourceBoardSaveId: witness.boardSaveId,
+        ticketId: witness.ticketId, sourceBarId: bar.id,
+        title: bar.title, description: bar.description, shows: record.shows as string[],
+      }
+      const row = await tx.fruitReceipt.create({ data: {
+        sourceKind, sourceKey, ownerPlayerId: playerId, sourceBarId: bar.id,
+        material: material as unknown as Prisma.InputJsonValue, materialSha256: sha(material),
+        acceptedByPlayerId: playerId,
+      } })
+      return accepted(row, false)
+    })
+  } catch (error) {
+    if ((error as { code?: string }).code === 'P2002') {
+      const winner = await db.fruitReceipt.findUnique({ where })
+      if (winner) return winner.ownerPlayerId === playerId ? accepted(winner, true) : refusal('Fruit is not owned by this player.')
+    }
+    throw error
+  }
 }
 
 /** Owner acceptance is a separate, idempotent act after the ripe-gated pick was persisted. */
