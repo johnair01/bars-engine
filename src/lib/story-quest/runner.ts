@@ -92,7 +92,7 @@ export type State = {
 export type Clock = { now: string; today: string }
 export type Binding = { places: Record<string, unknown> }
 export { compile } from './scenes'
-export { DYNAMIC, hasHabit, lineFaults, linesOf, VOICES, wasKey } from './voices'
+export { DYNAMIC, lineFaults, linesOf, VOICES, wasKey } from './voices'
 
 /** The player's own calendar day, as the farm counts days. */
 export const clock = (d = new Date()): Clock => ({ now: d.toISOString(), today: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` })

@@ -7,6 +7,7 @@
  * in step. A file under `<game>/candidate/` is exploratory and is not read, the same as the inheritance gate.
  */
 import { isCandidatePath } from '@/lib/work/inheritance-gate'
+import voices from '@/lib/story-quest/voices.json'
 
 export type CopyHit = { label: string; text: string }
 
@@ -47,6 +48,21 @@ export function scanSentence(text: string): CopyHit[] {
   return out
 }
 
+/**
+ * Shapes a villager may use, by the exact line they say. Wendell, card villager-speech-checker-q-1, 2026-12-28: "Yes,
+ * villager by villager. Only the habits heard in lines I passed." Each shape in `pull.speech` names the passed line that
+ * proves it. A line that is not in voices.json gets no leave.
+ */
+const LEAVE = new Map<string, Set<string>>()
+const strings = (x: unknown): string[] => (typeof x === 'string' ? [x] : x && typeof x === 'object' ? Object.values(x).flatMap(strings) : [])
+for (const v of Object.values(voices.voices)) {
+  const shapes = new Set<string>(v.pull.speech.map((s) => s.shape))
+  const { plays, around } = v.pull as { plays: { turns: { line: string }[] }[]; around?: object }
+  for (const l of [...v.passed, ...strings(v.life), ...plays.flatMap((p) => p.turns.map((t) => t.line)), ...strings(around)]) if (l.includes(' ')) LEAVE.set(l, shapes)
+}
+/** The reader below cuts a double-quoted line at its apostrophes too, so a piece of a villager's line counts as the line. */
+const mayUse = (text: string, shape: string) => [...LEAVE].some(([l, shapes]) => shapes.has(shape) && l.includes(text))
+
 function scriptStrings(src: string): string[] {
   const out: string[] = []
   const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
@@ -78,6 +94,7 @@ export function copyHits(path: string, src: string): CopyHit[] {
   for (const line of playerText(path, src)) {
     if (line.split(/\s+/).length < 4 || line.includes('http')) continue
     for (const h of scanSentence(line)) {
+      if (mayUse(line, h.label)) continue
       const k = h.label + '|' + h.text
       if (!seen.has(k)) { seen.add(k); out.push(h) }
     }

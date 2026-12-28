@@ -11,7 +11,7 @@ import trailVillage from '../trail/village.binding.json'
 import trailCommons from '../trail/commons.binding.json'
 import { DAY_ONE_MANA, TILL_COST, WATER_COST, RECLEAR_COST, MIN_DAY_MANA, WEEDS_AFTER, MANA_PER_VIBEULON } from '../../between/farm'
 import { DEEDS } from '../deeds'
-import { act, basket, check, clearPlot, compile, FARM_ACTS, hasHabit, HOMESTEAD_PLOTS, lineFaults, VOICES, VERBS, initial, vibeulons, plotWhy, newPlayer, pack, standing, start, unpack, view, wake, type Clock, type Quest, type State } from '../runner'
+import { act, basket, check, clearPlot, compile, FARM_ACTS, HOMESTEAD_PLOTS, lineFaults, VOICES, VERBS, initial, vibeulons, plotWhy, newPlayer, pack, standing, start, unpack, view, wake, type Clock, type Quest, type State } from '../runner'
 
 const quest = questJson as unknown as Quest
 const q1 = compile(quest)
@@ -348,7 +348,6 @@ describe('the trail and the gate', () => {
     expect(Object.keys(VOICES)).toHaveLength(6)
     for (const v of Object.values(VOICES)) {
       expect(v.passed.flatMap(l => lineFaults(v, l)), v.id).toEqual([])
-      expect(v.passed.filter(l => hasHabit(v, l)).length / v.passed.length, v.id).toBeGreaterThanOrEqual(0.8)
     }
   })
   it('carries what happened in another story into this one', () => {

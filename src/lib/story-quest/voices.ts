@@ -3,7 +3,8 @@
  * contract for how NPCs interface with players in dynamic ways"). A story asks for it by its schema, playable-quest-0.4.
  *
  * 1. Voice. Every person has one from voices.json, and every line they say alone is read against it: how long a sentence
- *    runs, what most of their lines carry, and the words they never use. A line anybody could say fails the count.
+ *    runs and the words they never use. It once asked for a habit word in most lines, and the writing filled up with them, so
+ *    pull.ts now caps those words at what the lines Wendell passed carry.
  * 2. Answers. A meeting must change with the player in three places: how the person greets them, what the person says
  *    when a question is asked in a different order, and how they part from somebody who agreed or who walked off.
  * 3. Memory. A story names the other stories it `remembers`, and somebody must say something about each of them.
@@ -13,13 +14,12 @@
  */
 import type { Quest, Vars } from './runner'
 import type { Life } from './life'
+import type { Pull } from './pull'
 import held from './voices.json'
 
-export type Voice = { id: string; resident: string; name: string; personality: string; diction: string; wants: string; keepsBack: string; longest: number; habit: string; never: string[]; records: string[]; passed: string[]; life: Life }
-export const VOICES = held.voices as Record<string, Voice>
+export type Voice = { id: string; resident: string; name: string; personality: string; diction: string; wants: string; keepsBack: string; longest: number; never: string[]; records: string[]; passed: string[]; pull: Pull; life: Life }
+export const VOICES = held.voices as unknown as Record<string, Voice>
 export const DYNAMIC = 'playable-quest-0.4'
-/** The share of a person's lines that must carry their habit. His passed lines carry it in five of six at the least. */
-export const HABIT_SHARE = 0.8
 /** The answer that holds which question the player asked first, e.g. `gate.first` is `cleanUp`. */
 export const firstKey = (scene: string) => `${scene}.first`
 /** The answer that holds what a player did in another story, e.g. `was.grove` is `up`, `down`, `mended`, `around` or `done`. */
@@ -41,7 +41,6 @@ export function lineFaults(v: Voice, line: string): string[] {
     ...v.never.filter(x => line.toLowerCase().includes(x.toLowerCase())).map(x => `${v.name} never says "${x}": "${line}"`),
   ]
 }
-export const hasHabit = (v: Voice, line: string) => new RegExp(v.habit, 'i').test(line)
 
 /** Where a written-out story breaks the contract. Older stories are not read. */
 export function checkVoices(q: Quest): string[] {
@@ -50,10 +49,7 @@ export function checkVoices(q: Quest): string[] {
   for (const p of cast) {
     const v = VOICES[p.voice || '']
     if (!v) { bad.push(`${p.id} has no voice`); continue }
-    const said = linesOf(q, v.id)
-    for (const s of said) bad.push(...lineFaults(v, s.line).map(f => `${s.node}: ${f}`))
-    const plain = said.filter(s => !hasHabit(v, s.line))
-    if (said.length && 1 - plain.length / said.length < HABIT_SHARE) bad.push(`${plain.length} of ${said.length} lines could be anybody's and not ${v.name}'s, e.g. "${plain[0].line}"`)
+    for (const s of linesOf(q, v.id)) bad.push(...lineFaults(v, s.line).map(f => `${s.node}: ${f}`))
   }
   const reads = (id: string) => (q.nodes.find(n => n.id === id)?.lineIf || []).flatMap(x => Object.keys(x.when))
   for (const s of (q.scenes || []).filter(x => x.kind === 'meet')) {

@@ -143,6 +143,97 @@ class Life(BaseModel):
     ends: LifeEnds
 
 
+MOVES = json.loads((Path(__file__).resolve().parents[3] / "src/lib/quest-grammar/move-table.json").read_text())
+Channel = Literal["fear", "sadness", "joy", "anger", "neutrality"]
+
+
+class PullTurn(BaseModel):
+    """One line that moves the player, and the move in move-table.json it makes."""
+
+    model_config = STRICT
+    move: Literal[tuple(m["id"] for m in MOVES["moves"])]  # type: ignore[valid-type]
+    line: str = Field(min_length=1, max_length=260)
+
+
+class PullPlay(BaseModel):
+    """The player holds something, and the villager takes two turns to move them out of it."""
+
+    model_config = STRICT
+    holds: Channel
+    says: str = Field(min_length=1, max_length=120, description="what the player picks to say")
+    turns: tuple[PullTurn, PullTurn]
+    answers: str = Field(min_length=1, max_length=120, description="what the player says between the two")
+
+    def lands(self) -> tuple[str, str]:
+        channel, state = self.holds, "dissatisfied"
+        for t in self.turns:
+            m = next(x for x in MOVES["moves"] if x["id"] == t.move)
+            after = MOVES["families"][m["family"]]["state"][state]
+            if m["from"] != channel or after is None:
+                raise ValueError(f"{t.move} cannot start from {state} {channel}")
+            channel, state = m["to"], after
+        return channel, state
+
+
+class PullFavors(BaseModel):
+    model_config = STRICT
+    channel: Channel
+    name: str
+
+    @model_validator(mode="after")
+    def _named(self) -> "PullFavors":
+        full = next(c["satisfied_name"] for c in MOVES["channels"] if c["id"] == self.channel)
+        if self.name not in {full, *full.split("-")}:
+            raise ValueError(f"{self.name} is not the satisfied state of {self.channel}")
+        return self
+
+
+class PullFunny(BaseModel):
+    model_config = STRICT
+    how: str = Field(min_length=1)
+    knows: bool = Field(description="whether they know they are funny")
+
+
+class PullSpeech(BaseModel):
+    model_config = STRICT
+    shape: str = Field(min_length=1, description="a label scripts/copy-scan.py prints")
+    proof: str = Field(min_length=1, description="a line Wendell passed that has the shape")
+
+
+class PullAround(BaseModel):
+    model_config = STRICT
+    opens: Line
+    declined: Line
+    landed: Line
+    missed: Line
+
+
+class Pull(BaseModel):
+    """The satisfied state a villager tries to bring out in the player, and how (Wendell, 2026-12-28). pull.ts reads the lines."""
+
+    model_config = STRICT
+    favors: PullFavors
+    notices: str = Field(min_length=1)
+    people: str = Field(min_length=1, description="what they think of people")
+    funny: PullFunny
+    dodges: str = Field(min_length=1)
+    seasoning: str = Field(min_length=1, description="words that are theirs, capped at how often the passed lines use them")
+    speech: tuple[PullSpeech, ...]
+    plays: tuple[PullPlay, ...] = Field(description="empty until the villager is drafted, then one for every channel")
+    around: PullAround | None = None
+
+    @model_validator(mode="after")
+    def _lands(self) -> "Pull":
+        if self.plays and sorted(p.holds for p in self.plays) != sorted(c["id"] for c in MOVES["channels"]):
+            raise ValueError("one play for every channel")
+        if bool(self.plays) != (self.around is not None):
+            raise ValueError("the plays and the lines round them come together")
+        for p in self.plays:
+            if p.lands() != (self.favors.channel, "satisfied"):
+                raise ValueError(f"a player who holds {p.holds} is not left in {self.favors.name}")
+        return self
+
+
 class Voice(BaseModel):
     """How one resident talks (src/lib/story-quest/voices.json). `voices.ts` reads every line they say against it."""
 
@@ -155,10 +246,10 @@ class Voice(BaseModel):
     wants: str = Field(min_length=1)
     keepsBack: str = Field(min_length=1, description="what they do not say at the first ask")
     longest: int = Field(ge=4, le=40, description="the most words one sentence runs")
-    habit: str = Field(min_length=1, description="a pattern most of their lines carry")
     never: tuple[str, ...] = Field(min_length=1, description="words this person does not use")
     records: tuple[str, ...] = Field(min_length=1, description="the voice and diction BARs on the board")
     passed: tuple[str, ...] = Field(min_length=3, description="lines Wendell passed, to put a new one beside")
+    pull: Pull
     life: Life
 
 

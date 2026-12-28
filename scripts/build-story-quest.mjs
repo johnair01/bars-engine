@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url'
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 /** The page checks its story with these. The lines Wendell passed and the notes on each voice are for the writer, so they stay here. */
-const MEASURES = ['id', 'resident', 'name', 'longest', 'habit', 'never']
+const MEASURES = ['id', 'resident', 'name', 'longest', 'never']
 const measuresOnly = life => ({
   name: 'voice-measures',
   setup: b => b.onLoad({ filter: /story-quest\/voices\.json$/ }, ({ path: f }) => {

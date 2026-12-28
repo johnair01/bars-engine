@@ -184,3 +184,33 @@ def test_a_villager_who_cannot_ask_shift_or_change_is_refused(change):
     Voice.model_validate(_gate())
     with pytest.raises(ValidationError):
         Voice.model_validate(_gate(**change))
+
+
+def _pull(change):
+    voice = VOICES["tea"].model_dump(mode="json", exclude_none=True)
+    change(voice["pull"])
+    return voice
+
+
+def test_the_six_favor_the_states_wendell_confirmed():
+    assert {k: v.pull.favors.name for k, v in VOICES.items()} == {
+        "gate": "Poignance", "road": "Excitement", "tea": "Bliss", "joiner": "Triumph", "seed": "Wonder", "lamp": "Peace",
+    }
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda p: p.pop("favors"),
+        lambda p: p["favors"].update(name="Triumph"),
+        lambda p: p["plays"][0]["turns"][0].update(move="cheer_up"),
+        lambda p: p["plays"][0]["turns"][0].pop("move"),
+        lambda p: p["plays"][0]["turns"][1].update(move="water_wood"),
+        lambda p: p["plays"].pop(),
+        lambda p: p.pop("around"),
+    ],
+)
+def test_a_villager_with_no_state_or_a_line_with_no_move_is_refused(change):
+    Voice.model_validate(_pull(lambda p: None))
+    with pytest.raises(ValidationError):
+        Voice.model_validate(_pull(change))

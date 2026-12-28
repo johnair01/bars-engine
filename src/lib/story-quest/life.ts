@@ -7,7 +7,7 @@
  * His: the four things named above. The session's design: the crops, the two rings of who needs what, and every line.
  * Held by voices.json under each voice's `life`. src/lib/keepers/village.ts runs the farms and the bids.
  */
-import { hasHabit, lineFaults, type Voice } from './voices'
+import { lineFaults, type Voice } from './voices'
 
 /** What a good or a poor day at the farm makes a person do. Each one is a rule in village.ts, so work changes acts as well as words. */
 export const EFFECTS = ['gives-more', 'keeps-back', 'asks-sooner', 'works-alone'] as const
@@ -36,7 +36,6 @@ export type Life = {
 export type Said = { line: string; more: string; gives?: boolean }
 /** A no is an answer. These are ways of making somebody pay for one. */
 const BLAME = /\b(you owe|after all i|i thought you|disappointed|shame on|never mind then|some neighbour)\b/i
-const NEEDED = 0.75
 
 export function lifeLines(l: Life): [string, string][] {
   const a = l.asks
@@ -51,8 +50,6 @@ export function checkLife(v: Omit<Voice, 'life'> & { life?: Life }, all: Record<
   if (!l) return [`${n} has no farm and no way of asking for help`]
   const a = l.asks, lines = lifeLines(l)
   for (const [k, line] of lines) bad.push(...lineFaults(v as Voice, line).map(f => `${k}: ${f}`))
-  const plain = lines.filter(([, x]) => !hasHabit(v as Voice, x))
-  if (1 - plain.length / lines.length < NEEDED) bad.push(`${plain.length} of ${lines.length} lines could be anybody's and not ${n}'s, e.g. "${plain[0][1]}"`)
   if (all[l.farm.grower]?.life?.farm.grows !== l.farm.needs) bad.push(`${n} needs ${l.farm.needs} and ${l.farm.grower} does not grow it`)
   if (l.farm.grower === v.id) bad.push(`${n} needs nothing from anybody`)
   if (!a.neighbour === !a.silent) bad.push(`${n} either asks the neighbour or has a reason not to`)
