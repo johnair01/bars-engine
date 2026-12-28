@@ -682,18 +682,22 @@ export const TOOLS = [
     name: 'graph_subgraph',
     title: 'Everything within N hops, as a typed graph',
     description: 'Answer every node and edge within `depth` hops of `root` (both directions; at most 4 hops and 500 nodes), '
-      + 'optionally only along edge `kinds`, or with `export: true` the whole live graph. The answer is the JSON of the typed '
+      + 'optionally only along edge `kinds`, or with `export: true` a bounded graph export. The answer is the JSON of the typed '
       + 'graph models\' Graph (src/lib/graph/models.py): node ids are `council:<kind>:<id>`. What the models cannot hold is '
       + 'listed in `omitted` rather than bent to fit (for example bar or person nodes; shown_in edges; a quest whose campaign '
-      + 'is unnamed). A private node leaves only as a structural receipt: its id, kind, `attrs.redacted` and the sha256 of its body.',
+      + 'is unnamed). A private node leaves only as a structural receipt: its id, kind, `attrs.redacted` and the sha256 of its body. '
+      + 'For a bounded edge snapshot, set export:true with pageSize (1..100), then pass nextCursor as cursor until hasMore is false. '
+      + 'The edge snapshot retains as-of edges; node metadata is current at read. A terminal page is not a complete world census; reconcile every page and move-ledger coverage separately.',
     inputSchema: {
       type: 'object',
       properties: {
         root: { type: 'string', description: 'A board node, e.g. `record:art-of-abundant-living-raise-awareness-campaign-003`, `ticket:cmx...`, or a bare row id.' },
         depth: { type: 'integer', minimum: 0, maximum: 4, description: 'Hops from the root; 2 unless given.' },
         kinds: { type: 'array', items: { type: 'string' }, description: 'Only walk these edge kinds, e.g. [`cites`, `serves`].' },
-        export: { type: 'boolean', description: 'true answers the whole live graph instead (root and depth are ignored).' },
+        export: { type: 'boolean', description: 'true answers a bounded graph export instead (root and depth are ignored).' },
         limit: { type: 'integer', minimum: 1, maximum: 20000, description: 'With export: most edges; 5000 unless given.' },
+        pageSize: { type: 'integer', minimum: 1, maximum: 100, description: 'With export: a snapshot-bound edge page. Use cursor to continue.' },
+        cursor: { type: 'string', description: 'Opaque nextCursor from the previous edge page; requires export:true.' },
       },
     },
     annotations: { readOnlyHint: true },
