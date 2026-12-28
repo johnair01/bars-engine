@@ -1,0 +1,47 @@
+name: Fruit receipt PostgreSQL qualification
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/fruit-receipt-qualification.yml'
+      - 'src/lib/fruit/**'
+      - 'src/lib/between/farm.ts'
+      - 'src/lib/between/farm-store.ts'
+      - 'src/app/api/between/fruit/**'
+      - 'src/lib/mcp/council-route-core-b.ts'
+      - 'prisma/schema.prisma'
+      - 'prisma/migrations/**'
+
+jobs:
+  accepted-fruit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci?schema=public
+      FRUIT_DB_TEST_URL: postgresql://ci:ci@127.0.0.1:5432/ci?schema=public
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      - name: Apply repository migrations to disposable PostgreSQL
+        run: npx prisma migrate deploy
+      - name: Pick, accept, replay and resolve fruit through real rows
+        run: npx vitest run src/lib/fruit/__tests__/receipts-db.test.ts
