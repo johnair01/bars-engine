@@ -47,28 +47,43 @@ const SHORT_FORM: Record<string, Record<string, unknown>> = {
   feedings: { type: 'array', items: { type: 'object', properties: {
     face: { type: 'string', enum: [...FACES] }, compost: { type: 'string' }, capability: { type: 'string' }, seen: { type: 'string' },
   }, required: ['face', 'compost', 'capability'] } },
-  interview: { type: 'object', description: 'Owner-verified Open Up: chat or Ouroboros.' },
+  // Interview uses both canonical provenance variants from MoveRecordSchema.
 }
 
 /** Length limits and closed-object marks are the server's to check; a chat reading the list does not act on them. */
-const CHECKED_HERE = new Set(['minLength', 'maxLength', 'minItems', 'maxItems', 'additionalProperties', 'pattern'])
+const CHECKED_HERE = new Set(['minLength', 'maxLength', 'minItems', 'maxItems', 'additionalProperties', 'pattern', 'description', 'minimum', 'maximum', 'format'])
 function slim(node: unknown): unknown {
   if (Array.isArray(node)) return node.map(slim)
   if (!node || typeof node !== 'object') return node
-  return Object.fromEntries(Object.entries(node).filter(([k]) => !CHECKED_HERE.has(k)).map(([k, v]) => [k, slim(v)]))
+  const obj = node as Record<string, unknown>
+  const implicit = obj.type === 'string' && (typeof obj.const === 'string' || (Array.isArray(obj.enum) && obj.enum.every(v => typeof v === 'string')))
+  return Object.fromEntries(Object.entries(obj).filter(([k]) => !CHECKED_HERE.has(k) && !(k === 'type' && implicit)).map(([k, v]) => [k, slim(v)]))
 }
 
 /** log_move's move-record fields, published from the one rule module's Zod schema so the list and the rules agree (NPG-15). */
 const RECORD_PROPS: Record<string, unknown> = (() => {
   const all = (z.toJSONSchema(MoveRecordSchema) as { properties?: Record<string, unknown> }).properties ?? {}
-  return Object.fromEntries(MOVE_RECORD_FIELDS.filter(k => all[k]).map(k => [k, SHORT_FORM[k] ?? slim(all[k])]))
+  const props = Object.fromEntries(MOVE_RECORD_FIELDS.filter(k => all[k]).map(k => [k, slim(SHORT_FORM[k] ?? all[k])]))
+  // Share common interview properties rather than serializing two full copies.
+  // The canonical strict Zod union remains the receiver's validator.
+  const witness = props.interview as { anyOf?: { properties: Record<string, unknown>; required: string[] }[] }
+  if (witness.anyOf && witness.anyOf.length >= 2) {
+    const variants = witness.anyOf
+    const required = variants[0].required.filter(k => variants.every(v => v.required.includes(k)))
+    const properties: Record<string, unknown> = Object.assign({}, ...variants.map(v => v.properties))
+    properties.source = { enum: ['chat','agent-ouroboros'] }
+    properties.decision = { enum: ['approve','choose'] }
+    props.interview = { type: 'object', properties, required,
+      anyOf: variants.map(v => ({ required: v.required.filter(k => !required.includes(k)) })) }
+  }
+  return props
 })()
-export const LOG_MOVE_RULES_NOTE = ' See next_move; interview or rolled unpacking. Invalid moves refuse.'
+export const LOG_MOVE_RULES_NOTE = ' See next_move for receipts.'
 
 /** The native EA d20 roll (agent-first-ea-d20-native-roll-author-ruling-001): no separate tool, a field of log_move. */
 export const LOG_MOVE_ROLL_PROPERTY = {
   type: 'boolean',
-  description: 'Open Up: server rolls desired/present and fills q2/q4, even dry. Replay reuses receipts; no mint.',
+  description: 'Server rolls q2/q4; replay safe, no mint.',
 }
 
 export type ToolMeta = {
@@ -79,7 +94,7 @@ export type ToolMeta = {
 
 export const LOG_MOVE_BAR_PROPERTY = {
   type: 'string',
-  description: 'BAR id; links move, BAR and minted vibeulon.',
+  description: 'BAR id for provenance.',
 }
 
 export const MINTED_KIND_DOC = 'minted (BAR to the colorless vibeulon it minted), '
@@ -94,6 +109,11 @@ export function withMoveBarTools<T extends ToolMeta>(tools: T[]): ToolMeta[] {
     if (tool.name === 'log_move' && tool.inputSchema?.properties) {
       const properties = tool.inputSchema.properties
       const missing = Object.fromEntries(Object.entries(RECORD_PROPS).filter(([key]) => !(key in properties)))
+      const existingInterview = properties.interview
+      if (existingInterview && typeof existingInterview === 'object' && !JSON.stringify(existingInterview).includes('agent-ouroboros')) {
+        missing.interview = RECORD_PROPS.interview
+      }
+      if (!('workSession' in properties)) missing.workSession = {type:'object',properties:{sessionKey:{type:'string'},claimId:{type:'string'},fencingToken:{type:'integer'}},required:['sessionKey','claimId','fencingToken']}
       if (!('bar' in properties)) missing.bar = LOG_MOVE_BAR_PROPERTY
       if (!('roll' in properties)) missing.roll = LOG_MOVE_ROLL_PROPERTY
       if (!Object.keys(missing).length) return tool
