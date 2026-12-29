@@ -10,8 +10,8 @@ import { canonical, digestOf, newPlay, playRead, playSay, refuse, sessionOf, PLA
 import { createNativeRound, readNativeGame, settleNativeRound, tendNativeRound, validReading, nativeBarId, COMMONS_SEED_ID, ownedCommonsSeedId, readOrdinarySource, ordinarySourceRevision, sourceCustodyOf, type NativePayload } from './native-bar'
 import { settlementEligibility } from './settlement'
 import { ordinarySourceId, isOrdinarySourceGame } from './source-game'
-import { readOwnedSavedSoil, type OwnedPlotStore } from '@/lib/between/farm-store'
-import { SLOTS } from '@/lib/between/farm'
+import { readOwnedSavedSoil, saveOwnedSoilIfCurrent, type OwnedPlotStore } from '@/lib/between/farm-store'
+import { SLOTS, settle, till } from '@/lib/between/farm'
 import { sourceParcelState, parcelAct } from '@/lib/between/farm-world-store'
 
 type Db = Pick<PrismaClient, '$transaction' | 'customBar'> & Partial<Pick<PrismaClient, 'lensGoal' | 'instance' | 'betweenPrivate' | 'betweenGarden'>>
@@ -98,6 +98,13 @@ function withBar(answer: PlayAnswer, held: Held): PlayAnswer {
         text: [answer.refused, 'Your BAR is still in a sealed parcel.', '1. ' + line, 'State ' + digest.slice(0, 12) + '.'].filter(Boolean).join('\n') }
     }
     if (held.parcel?.mode === 'unavailable') return { ...answer, barId: held.source!.id, digest, moves: [], rounds: [], text: 'The parcel custody needs recovery before planting.' }
+    const canTill = held.soil && held.availableSlots.length === 0 &&
+      Array.from({ length: SLOTS }, (_, i) => i).some(slot => !held.soil!.farm.slots[String(slot)])
+    if (canTill) {
+      const line = 'Till an empty plot on your own soil (give its number, 1–' + SLOTS + ')'
+      return { ...answer, barId: held.source!.id, digest, rounds: [], moves: [{ n: 1, id: 'till', line, needs: 'text' }],
+        text: [answer.refused, 'No saved tilled plot available.', '1. ' + line, 'Reply with 1: plot number.', 'State ' + digest.slice(0, 12) + '.'].filter(Boolean).join('\n') }
+    }
     const moves = held.availableSlots.map((slot, i) => ({ n: i + 1, id: 'plant:' + slot, line: 'Plant this existing BAR in saved plot ' + (slot + 1), needs: 'none' as const }))
     return { ...answer, barId: held.source!.id, moves, digest, rounds: [],
       text: [answer.refused, 'Choose your own tilled plot for this existing BAR.', ...moves.map(m => m.n + '. ' + m.line),
@@ -197,6 +204,39 @@ export async function playSayStored(db: Db, playerId: string, game: string, say:
       return withBar(opened ? playRead(held.record) : refuse(held.record, 'The parcel changed. Read it again.'), held)
     }
     if (held.parcel?.mode === 'unavailable') return withBar(refuse(held.record, 'Recover your parcel custody first.'), held)
+    // Same owner-scoped soil action and CAS as the existing farm receiver. No auto-till or auto-plant.
+    const tillPick = /^(?:till|1):\s*([1-9][0-9]*)$/.exec(say.trim())
+    if (tillPick && held.availableSlots.length === 0 && held.soil && held.source) {
+      const slot = Number(tillPick[1]) - 1
+      if (!Number.isSafeInteger(slot) || slot < 0 || slot >= SLOTS || held.soil.farm.slots[String(slot)])
+        return withBar(refuse(held.record, 'Choose an empty plot on your own soil.'), held)
+      if ((ctx.campaignId !== undefined && ctx.campaignId !== held.source.campaignRef) ||
+          (ctx.goalId !== undefined && ctx.goalId !== held.source.lensGoalId))
+        return withBar(refuse(held.record, 'Campaign and goal attachment are separate from tilling your soil.'), held)
+      const observed = held.soil
+      const sourceRevision = ordinarySourceRevision(held.source)
+      const now = new Date().toISOString()
+      let reason: string | undefined
+      let saved = false
+      try {
+        saved = await db.$transaction(async tx => {
+          const source = await readOrdinarySource(tx, playerId, game)
+          const current = await readOwnedSavedSoil(tx, playerId)
+          if (!source || source.gardenId !== null || ordinarySourceRevision(source) !== sourceRevision ||
+              !current || current.homeId !== observed.homeId ||
+              +current.revision !== +observed.revision) return false
+          const parcel = await sourceParcelState(tx, current.homeId, playerId, source.id)
+          if (canonical(parcel) !== canonical(held.parcel)) return false
+          const result = till(settle(current.farm, now.slice(0, 10)), slot, now)
+          if (!result.ok) { reason = result.why; return false }
+          return saveOwnedSoilIfCurrent(tx, playerId, current, result.farm)
+        }, { isolationLevel: 'Serializable' })
+      } catch (error) {
+        if ((error as { code?: string }).code !== 'P2034') throw error
+      }
+      held = await loadPlay(db, playerId, game)
+      return withBar(saved ? playRead(held.record) : refuse(held.record, reason ?? 'Your soil changed. Read it again.'), held)
+    }
     const pick = /^(?:plant:([0-9]+)|([1-9][0-9]*))$/.exec(say.trim())
     const slot = pick?.[1] !== undefined ? Number(pick[1]) : pick?.[2] ? held.availableSlots[Number(pick[2]) - 1] : undefined
     if (slot === undefined || !held.soil || !held.availableSlots.includes(slot)) return withBar(refuse(held.record, 'Choose a tilled plot from the offered list; no automatic planting.'), held)

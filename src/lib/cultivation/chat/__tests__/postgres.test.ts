@@ -2,11 +2,15 @@ import { randomUUID } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 import { playReadStored, playSayStored, recordPlayReading } from '../store'
 import { awardCommonsSeed, readCommonsSeed, type CommonsSeedStore } from '@/lib/live/commons-first-adventure-seed'
-import { newFarm, till, water, pick, settle } from '@/lib/between/farm'
+import { newFarm, water, pick, settle } from '@/lib/between/farm'
 import { agentChange, loadSeeds, loadWorld } from '@/lib/between/farm-world-store'
 import { loadFarm, saveFarm } from '@/lib/between/farm-store'
 import { acceptFarmFruit, resolveAcceptedFruit } from '@/lib/fruit/receipts'
 import { CULTIVATION_SETTLEMENT_SOURCE, readNativeRound } from '../native-bar'
+
+// Only the session boundary is substituted; the HTTP handlers use the migrated local database.
+const session = vi.hoisted(() => ({ player: null as { id: string } | null }))
+vi.mock('@/lib/auth', () => ({ getCurrentPlayer: async () => session.player }))
 
 // Explicit local-only qualification. Never connect this test to production or to a pooled remote URL.
 describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('private play with migrated PostgreSQL', () => {
@@ -200,7 +204,9 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('private play wit
       })) })
       await a.betweenGarden.create({ data: { id: homeId, startedById: ids[0], inviteToken: id + '-home', data: { kind: 'home' } } })
       const now = new Date().toISOString()
-      const soil = till(till(newFarm(), 3, now).farm, 7, now).farm
+      const { GET, POST } = await import('@/app/api/homestead/route')
+      const routeUrl = 'https://example.test/api/homestead'
+      const soil = newFarm()
       await saveFarm(a, homeId, ids[0], soil)
       const gift = await agentChange(a, homeId, ids[0], { kind: 'seed', captureId: seeds[0], text: 'Synthetic original expedition', lane: 'test' }, now)
       expect(gift.ok).toBe(true)
@@ -219,12 +225,46 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('private play wit
           start = await playReadStored(b, ids[0], game)
         }
         expect(start.barId).toBe(seed)
+        // The player tills their selected plot through the same authenticated play receiver,
+        // not through a pre-tilled fixture or a detached farm route.
+        expect(start.moves.map(m => m.id)).toEqual(['till'])
+        expect((await playReadStored(b, ids[1], game)).moves).toEqual([])
+        expect((await playSayStored(b, ids[1], game, '1: 4', start.digest)).refused).toBeTruthy()
+        expect((await playSayStored(a, ids[0], game, '1: 999', start.digest)).refused).toBeTruthy()
+        const chosen = seed === seeds[0] ? 4 : 8
+        const beforeSoil = await loadFarm(a, homeId, ids[0])
+        session.player = { id: ids[0] }
+        const routeOffer = await GET(new Request(routeUrl + '?barId=' + seed))
+        expect(routeOffer.status).toBe(200)
+        expect((await routeOffer.json()).play).toMatchObject({ barId: seed, digest: start.digest, moves: [{ id: 'till' }] })
+        session.player = { id: ids[1] }
+        expect((await POST(new Request(routeUrl, { method: 'POST', body: JSON.stringify({ action: 'say', barId: seed, digest: start.digest, say: 'till: ' + chosen }) }))).status).toBe(404)
+        session.player = { id: ids[0] }
+        const httpTill = async () => {
+          const response = await POST(new Request(routeUrl, { method: 'POST', body: JSON.stringify({ action: 'say', barId: seed, digest: start.digest, say: 'till: ' + chosen }) }))
+          expect(response.status).toBe(200)
+          return (await response.json()).play
+        }
+        const tills = await Promise.all([httpTill(), playSayStored(b, ids[0], game, '1: ' + chosen, start.digest)])
+        expect(tills.filter(t => !t.refused)).toHaveLength(1)
+        const afterSoil = await loadFarm(b, homeId, ids[0])
+        expect(afterSoil.slots[String(chosen - 1)]).toMatchObject({ state: 'tilled', plant: null })
+        expect(afterSoil.mana).toBe(beforeSoil.mana - 5)
+        expect((await playSayStored(a, ids[0], game, '1: ' + chosen, start.digest)).refused).toBeTruthy()
+        expect((await a.customBar.findUniqueOrThrow({ where: { id: seed } })).gardenId).toBeNull()
+        start = await playReadStored(b, ids[0], game)
+        expect(start.moves.map(m => m.id)).toEqual(['plant:' + (chosen - 1)])
         expect((await playSayStored(a, ids[0], game, 'plant', start.digest)).refused).toContain('Choose a tilled plot')
         expect((await playSayStored(a, ids[0], game, 'plant:2', start.digest)).refused).toBeTruthy()
         expect((await playReadStored(b, ids[1], game)).moves).toEqual([])
         expect((await playSayStored(b, ids[1], game, 'plant', start.digest)).refused).toBeTruthy()
         expect((await playSayStored(a, ids[0], game, '1', start.digest, { campaignId: 'wrong' })).refused).toBeTruthy()
-        const plants = await Promise.all([a, b].map(client => playSayStored(client, ids[0], game, '1', start.digest)))
+        const httpPlant = async () => {
+          const response = await POST(new Request(routeUrl, { method: 'POST', body: JSON.stringify({ action: 'say', barId: seed, digest: start.digest, say: '1' }) }))
+          expect(response.status).toBe(200)
+          return (await response.json()).play
+        }
+        const plants = await Promise.all([httpPlant(), playSayStored(b, ids[0], game, '1', start.digest)])
         expect(plants.filter(p => !p.refused)).toHaveLength(1)
         if (seed === seeds[0]) expect(await loadSeeds(b, homeId, ids[0])).toEqual([])
         let read = await playReadStored(b, ids[0], game)
