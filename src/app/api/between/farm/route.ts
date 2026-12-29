@@ -107,7 +107,7 @@ export async function POST(req: NextRequest) {
     case 'till': r = F.till(base, i, now); break
     case 'plant': {
       const barId = str(b.barId)
-      const row = barId && !F.isTypedSeedId(barId) ? await db.customBar.findUnique({ where: { id: barId }, select: { creatorId: true, status: true, archivedAt: true } }) : null
+      const row = barId && !F.isTypedSeedId(barId) ? await db.customBar.findUnique({ where: { id: barId }, select: { creatorId: true, status: true, archivedAt: true, type: true } }) : null
       if (barId && !F.canPlantBar(barId, player.id, row)) return NextResponse.json({ error: 'That BAR is not one you hold', farm: base }, { status: 422 })
       r = F.tillAndPlant(base, i, barId, str(b.line), now, today, b.crop)
       break

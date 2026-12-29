@@ -3,6 +3,8 @@ import { advanceLoopWork, beginLoopWork, finishLoopWork, releaseLoopWork, type L
 import { readLedgerWitnesses, projectWorkFrame, readOpenChargeBars, type LedgerDb } from '@/lib/board/move-log'
 import { auditFrame, framesOf, lateMoves, nextMove, handForCharge, ROOT_FRAME, SIMULATED_OPEN_UP, type NextMove } from '@/lib/board/move-rules'
 import { linkBlockers, resolveWaits } from '@/lib/work/waits-on'
+import { contractOf } from '@/lib/work/contract'
+import { qualifyRequirementClaims, WORK_FINISH_EVIDENCE, type RequirementClaim } from '@/lib/board/requirement-source'
 import { parseLeftovers, withLeftovers } from '@/lib/work/leftovers'
 import { claimPosition, openLoops, velocity } from '@/lib/work/loop-position'
 import { equipFor, EXITS, putDown } from '@/lib/work/equip'
@@ -38,12 +40,13 @@ export const NEXT_MOVE_TOOL = {
     + 'module and the ticket\'s move ledger. Moves nest in frames: root, a BAR as bar:<id>, and legacy (moves logged before the '
     + 'rules, composted). `next` is wakeUp, openUp, cleanUp, growUp, showUp, returned (the frame\'s Show Up is picked: open a '
     + 'child frame) or composted; `needs` names the fields and `call` names the tools to call, in order. `frames` lists every frame with its parent and status. '
-    + '`log_move` and `create_custom_bar` refuse a record out of order. `late` names moves logged after building began, `audit` each move whose receipt has gaps, and `simulated` an Open Up no person took part in. `workFrame` is the latest receipt and grants nothing. Read only. Shapes: schemas/moves/.',
+    + '`log_move` and `create_custom_bar` refuse a record out of order. `late` names moves logged after building began, `audit` each move whose receipt has gaps, and `simulated` an Open Up no person took part in. `workFrame` is the latest receipt and grants nothing. Optional `claims` checks exact proposed must-statements against the move, ticket or work source without making a new gate. Read only. Shapes: schemas/moves/.',
   inputSchema: {
     type: 'object',
     properties: {
       ticket: { type: 'string', description: 'The ticket id.' },
       frame: { type: 'string', description: 'The frame to answer for: root (the default), legacy, or bar:<id>.' },
+      claims: { type: 'array', description: 'Optional proposed must-statements to source-check, each copied exactly from its own scope. Unsupported text is a proposal, never a move gate.', items: { type: 'object', properties: { scope: { type: 'string', enum: ['move', 'ticket', 'work'] }, text: { type: 'string' } }, required: ['scope', 'text'] } },
     },
     required: ['ticket'],
   },
@@ -237,7 +240,7 @@ export async function callLoopMcpTool(
   if (name === 'next_move') {
     const ticket = typeof args.ticket === 'string' ? args.ticket.trim().replace(/^ticket:/, '') : ''
     if (!/^[A-Za-z0-9_-]{3,64}$/.test(ticket)) return out({ board: 'council', ok: false, error: 'next_move needs ticket: the ticket id' }, true)
-    const t = await db.workTicket.findUnique({ where: { id: ticket }, select: { id: true, lane: true } })
+    const t = await db.workTicket.findUnique({ where: { id: ticket }, select: { id: true, lane: true, basis: true, brief: true } })
     if (!t || t.lane === EXECUTION_LANE) return out({ board: 'council', ok: false, error: `next_move: ${ticket} is not a ticket the store holds` }, true)
     const witnesses = await readLedgerWitnesses(db as unknown as LedgerDb, ticket)
     const ledger = witnesses.map(w => w.record)
@@ -256,12 +259,16 @@ export async function callLoopMcpTool(
     }) : null
     const frame = typeof args.frame === 'string' && args.frame.trim() ? args.frame.trim() : ROOT_FRAME
     const answer = nextMove(ledger, frame)
+    const done = contractOf(t.basis, t.brief ?? '').done ?? ''
+    if (args.claims !== undefined && (!Array.isArray(args.claims) || args.claims.some(c => !c || typeof c !== 'object' || !['move', 'ticket', 'work'].includes((c as { scope?: unknown }).scope as string) || typeof (c as { text?: unknown }).text !== 'string'))) return out({ board: 'council', ok: false, error: 'claims need { scope: move | ticket | work, text: exact source wording }' }, true)
+    const requirementSources = { move: { source: 'next_move.needs', needs: answer.needs }, ticket: { source: 'ticket.contract.done', applies: 'ticket acceptance', done }, work: { source: 'work_finish.evidence', applies: 'claim closure', alternative: WORK_FINISH_EVIDENCE[0] } }
+    const claimQualification = args.claims === undefined ? undefined : qualifyRequirementClaims({ moveNeeds: answer.needs, ticketDone: done }, args.claims as RequirementClaim[])
     const late = lateMoves(ledger, frame)
     const audit = auditFrame(ledger, frame)
     const charges = await readOpenChargeBars(db as unknown as LedgerDb, ticket).catch(() => [])
     const dealt = charges.map(c => ({ chargeBar: c.id, charge: c.charge, hand: handForCharge(c.charge) })).filter(c => c.hand)
     const hand = dealt[0]?.hand ?? null
-    return out({ board: 'council', ticket, ...answer, call: callsFor(ticket, answer), ...(answer.next === 'openUp' ? { example: OPEN_UP_EXAMPLE } : {}), frames: framesOf(ledger), ...(late.length ? { late } : {}),
+    return out({ board: 'council', ticket, ...answer, requirementSources, ...(claimQualification ? { claimQualification } : {}), call: callsFor(ticket, answer), ...(answer.next === 'openUp' ? { example: OPEN_UP_EXAMPLE } : {}), frames: framesOf(ledger), ...(late.length ? { late } : {}),
       ...(audit.gaps.length ? { audit: audit.gaps } : {}), ...(audit.simulated ? { simulated: SIMULATED_OPEN_UP } : {}),
       ...(hand ? { hand, handMoves: hand.moves, charges: dealt.map(c => ({ chargeBar: c.chargeBar, vector: c.charge.vector, emotion: c.charge.emotion ?? null, element: c.hand!.element })) } : {}),
       workFrame: projectWorkFrame(ticket, frame, witnesses, receipt, native, claim) })
@@ -333,5 +340,5 @@ export async function callLoopMcpTool(
   const card = called ? await readWorkerCard(db, called.name).catch(() => null) : null
   const earlier = card?.visits.filter(v => v.claimId !== claimId).slice(0, 5)
     .map(v => ({ ticket: v.ticketId, title: v.title, at: v.at.toISOString(), moves: v.moves }))
-  return out({ ...r, ...(called ? { card: workerHref(called.name), earlier: earlier ?? 'could not be read; open his card' } : {}), ...(loop ? { loop } : {}), ...(doctor ? { doctor } : {}), ...(closingRead ? { closingRead } : {}) })
+  return out({ ...r, ...(called ? { card: workerHref(called.name), earlier: earlier ?? 'could not be read; open his card', ...(card ? { lines: card.lines } : {}) } : {}), ...(loop ? { loop } : {}), ...(doctor ? { doctor } : {}), ...(closingRead ? { closingRead } : {}) })
 }

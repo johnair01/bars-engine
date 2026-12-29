@@ -157,10 +157,10 @@ export function tillAndPlant(farm: Farm, i: number, barId: string, line: string,
 /** Ids the field page mints for a seed typed as words (no BAR row behind them). Any other id must be a BAR the player holds. */
 export const isTypedSeedId = (id: string) => /^bar-[a-z0-9-]{1,60}$/.test(id)
 
-/** May this player plant this BAR? A typed seed id passes; a real id needs a row the player created that is active and not archived. */
-export function canPlantBar(barId: string, playerId: string, bar: { creatorId: string; status: string; archivedAt: Date | string | null } | null): boolean {
+/** A typed seed remains compatible. Native BARs must belong to the player, be unarchived, and be active or a Commons BAR seed. */
+export function canPlantBar(barId: string, playerId: string, bar: { creatorId: string; status: string; archivedAt: Date | string | null; type?: string } | null): boolean {
   if (isTypedSeedId(barId)) return true
-  return !!bar && bar.creatorId === playerId && bar.status === 'active' && !bar.archivedAt
+  return !!bar && bar.creatorId === playerId && !bar.archivedAt && (bar.status === 'active' || (bar.status === 'seed' && bar.type === 'bar_seed'))
 }
 
 /** Water once per local day with 1 mana or an aligned action (which mints one vibeulon). Seven tended days bring it to full. */
