@@ -21,7 +21,7 @@ export function CampaignSharedWords({ slug, shared, own, max }: { slug: string; 
   const [busy, start] = useTransition()
 
   const run = (act: () => Promise<{ ok: true } | { error: string }>, done: string, after?: () => void) => start(async () => {
-    const r = await act().catch(() => ({ error: 'That did not go through. Try again.' }))
+    const r = await act().catch(() => ({ error: 'The page lost its connection. Press the button again.' }))
     if ('error' in r) { setSaid(r.error); return }
     after?.()
     setSaid(done)
@@ -36,8 +36,8 @@ export function CampaignSharedWords({ slug, shared, own, max }: { slug: string; 
   return (
     <section className="ub-panel" aria-labelledby="shared-words">
       <h2 id="shared-words" className="ub-title">Shared here</h2>
-      <p className="ub-quiet">Everyone who joins this campaign can read what is shared here. Your BARs and your game answers stay private unless you share them.</p>
-      {shared.length === 0 ? <p style={{ marginTop: 12 }}>Nothing yet. Yours can be the first.</p> : (
+      <p className="ub-quiet">Everyone who joins this campaign can read these cards. Only you can read your BARs and game answers until you press Share.</p>
+      {shared.length === 0 ? <p style={{ marginTop: 12 }}>No one has shared a card here yet. Write the first one below.</p> : (
         <ul className="flex flex-col gap-3 list-none p-0" style={{ margin: '16px 0 0' }}>
           {shared.map((s) => (
             <li key={s.id} className="ub-card" style={{ textAlign: 'left' }}>
@@ -45,7 +45,7 @@ export function CampaignSharedWords({ slug, shared, own, max }: { slug: string; 
               <p className="whitespace-pre-wrap break-words">{s.words}</p>
               {s.mine && (
                 <button type="button" className="ub-button" style={{ marginTop: 12 }} disabled={busy}
-                  onClick={() => run(() => takeBackFromCampaign({ slug, shareId: s.id }), 'Taken back. It is private again.')}>
+                  onClick={() => run(() => takeBackFromCampaign({ slug, shareId: s.id }), 'Taken back. Only you can read those words now.')}>
                   Take it back
                 </button>
               )}
