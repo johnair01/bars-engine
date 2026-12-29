@@ -97,6 +97,7 @@ import { LEDGER_MCP_TOOLS, callLedgerMcpTool } from '@/lib/mcp/ledger-tools'
 import { LOOP_TOOLS, callLoopMcpTool } from '@/lib/mcp/loop-tools'
 import { CUSTOM_BAR_MCP_TOOLS, callCustomBarMcpTool } from '@/lib/mcp/custom-bars'
 import { BAR_QUERY_TOOLS, BAR_QUERY_TOOL_NAMES, callBarQueryTool, type Deps as BarQueryDeps } from '@/lib/mcp/bar-query'
+import { instanceCampaignAdminRead } from '@/lib/mcp/instance-campaign-admin'
 import { workLoopGate } from '@/lib/mcp/work-gate'
 import { postFeedbackTool } from '@/lib/mcp/feedback-tools'
 import { MCP_CORS_HEADERS } from '@/lib/mcp/cors'
@@ -445,6 +446,8 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     return 'error' in r ? bad(r.error as string) : ok(r)
   }
   if (name === 'get_cultivation_fixture') return ok(getFixture())
+  if (name === 'list_instances_admin' || name === 'read_instance_admin' || name === 'read_campaign_admin' || name === 'create_draft_campaign_admin' || name === 'classify_world_instance_admin')
+    return instanceCampaignAdminRead(name, args, who)
   // The character manufacturing's three: the parts a character is built from, one part's own sheet, and one composition.
   if (name === 'list_sprite_parts' || name === 'read_sprite_part' || name === 'compose_sprite')
     return (await callSpriteTool(name, args)) ?? bad(`unknown tool: ${name}`)

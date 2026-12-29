@@ -9,6 +9,7 @@ import { revalidatePath } from 'next/cache'
 import { validateEdit, validateDelete } from '@/lib/campaign-lifecycle'
 import { validateCampaignParentAssignment } from '@/lib/campaign-hierarchy'
 import { stewardInstances } from '@/lib/campaign/steward-instances'
+import { createCampaignForActor, isGlobalAdmin, isStewardPlusForInstance } from '@/lib/campaign/create-draft'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -17,36 +18,6 @@ import { stewardInstances } from '@/lib/campaign/steward-instances'
 async function getPlayerId(): Promise<string | null> {
   const cookieStore = await cookies()
   return cookieStore.get('bars_player_id')?.value ?? null
-}
-
-/** True when the player holds the global `admin` role. */
-async function isGlobalAdmin(playerId: string): Promise<boolean> {
-  const row = await db.playerRole.findFirst({
-    where: { playerId, role: { key: 'admin' } },
-  })
-  return !!row
-}
-
-/**
- * True when the player is an admin, or holds owner/steward membership on the
- * given instance. Used for campaign creation (no campaign exists yet).
- */
-async function isStewardPlusForInstance(
-  playerId: string,
-  instanceId: string
-): Promise<boolean> {
-  if (await isGlobalAdmin(playerId)) return true
-
-  const membership = await db.instanceMembership.findUnique({
-    where: {
-      instanceId_playerId: {
-        instanceId,
-        playerId,
-      },
-    },
-  })
-
-  return membership?.roleKey === 'owner' || membership?.roleKey === 'steward'
 }
 
 /**
@@ -157,77 +128,7 @@ export async function createCampaign(
   const playerId = await getPlayerId()
   if (!playerId) return { error: 'Not authenticated' }
 
-  // --- Steward+ guard on the target instance ---
-  const allowed = await isStewardPlusForInstance(playerId, input.instanceId)
-  if (!allowed) {
-    return { error: 'Not authorized — steward or higher role required on this instance' }
-  }
-
-  // --- Validate required fields ---
-  if (!input.name?.trim()) return { error: 'Campaign name is required' }
-  if (!input.slug?.trim()) return { error: 'Campaign slug is required' }
-
-  // Sanitise slug: lowercase, alphanumeric + hyphens only
-  const slug = input.slug
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9-]/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-|-$/g, '')
-
-  if (!slug) return { error: 'Invalid slug — must contain at least one alphanumeric character' }
-
-  // --- Check instance exists ---
-  const instance = await db.instance.findUnique({
-    where: { id: input.instanceId },
-    select: { id: true },
-  })
-  if (!instance) return { error: 'Instance not found' }
-
-  // --- Check slug uniqueness ---
-  const existing = await db.campaign.findUnique({
-    where: { slug },
-    select: { id: true },
-  })
-  if (existing) return { error: `A campaign with slug "${slug}" already exists` }
-
-  const parentCheck = await validateCampaignParentAssignment(db, {
-    instanceId: input.instanceId,
-    parentCampaignId: input.parentCampaignId,
-  })
-  if ('error' in parentCheck) return { error: parentCheck.error }
-
-  // --- Create the campaign in DRAFT status ---
-  const createData: Prisma.CampaignUncheckedCreateInput = {
-      slug,
-      name: input.name.trim(),
-      description: input.description?.trim() || null,
-      status: 'DRAFT',
-      allyshipDomain: input.allyshipDomain || null,
-      wakeUpContent: input.wakeUpContent?.trim() || null,
-      showUpContent: input.showUpContent?.trim() || null,
-      storyBridgeCopy: input.storyBridgeCopy?.trim() || null,
-      questTemplateConfig: input.questTemplateConfig
-        ? (input.questTemplateConfig as Prisma.InputJsonValue)
-        : undefined,
-      inviteConfig: input.inviteConfig
-        ? (input.inviteConfig as Prisma.InputJsonValue)
-        : undefined,
-      startDate: input.startDate ? new Date(input.startDate) : null,
-      endDate: input.endDate ? new Date(input.endDate) : null,
-      instanceId: input.instanceId,
-      createdById: playerId,
-      parentCampaignId: input.parentCampaignId?.trim() || null,
-  }
-
-  const campaign = await db.campaign.create({
-    data: createData,
-  })
-
-  revalidatePath('/campaigns')
-  revalidatePath(`/campaigns/${slug}`)
-
-  return { success: true, campaignId: campaign.id, slug: campaign.slug }
+  return createCampaignForActor(input, playerId)
 }
 
 // ---------------------------------------------------------------------------

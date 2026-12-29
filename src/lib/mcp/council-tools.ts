@@ -1404,4 +1404,49 @@ export const TOOLS = [
   ...LEDGER_MCP_TOOLS,
   ...CUSTOM_BAR_MCP_TOOLS,
   ...BAR_QUERY_TOOLS,
+  {
+    name: 'list_instances_admin', title: 'List native Instances (admin)',
+    description: 'Authenticated Council admin only. List Instance identities and domain types; no player names or private BARs.',
+    inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 50 } }, additionalProperties: false },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'read_instance_admin', title: 'Read native Instance relationships (admin)',
+    description: 'Authenticated Council admin only. Read one Instance by exact id or slug, its Campaign IDs, map ID and relationship counts.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string', minLength: 1, maxLength: 128 } }, required: ['id'], additionalProperties: false },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'read_campaign_admin', title: 'Read native Campaign binding (admin)',
+    description: 'Authenticated Council admin only. Read one Campaign by exact id or slug, its Instance and parent binding.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string', minLength: 1, maxLength: 128 } }, required: ['id'], additionalProperties: false },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'create_draft_campaign_admin', title: 'Create native draft Campaign (admin)',
+    description: 'Authenticated game admin only. Create a DRAFT under an existing Instance through the UI stewardship guard. Repeating the same slug, name, parent and Instance returns the existing draft; incompatible reuse fails closed.',
+    inputSchema: {
+      type: 'object', additionalProperties: false, required: ['instanceId', 'name', 'slug'],
+      properties: {
+        instanceId: { type: 'string', minLength: 1, maxLength: 128 },
+        name: { type: 'string', minLength: 1, maxLength: 200 },
+        slug: { type: 'string', pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$', maxLength: 128 },
+        description: { type: 'string', maxLength: 4000 },
+        parentCampaignId: { type: ['string', 'null'], minLength: 1, maxLength: 128 },
+      },
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'classify_world_instance_admin', title: 'Classify an existing Instance as a world (admin)',
+    description: 'Authenticated game admin only. Change only domainType to world with an exact updatedAt version from read_instance_admin; stale or missing Instance fails closed. Idempotent when already world.',
+    inputSchema: {
+      type: 'object', additionalProperties: false, required: ['id', 'expectedUpdatedAt'],
+      properties: {
+        id: { type: 'string', minLength: 1, maxLength: 128 },
+        expectedUpdatedAt: { type: 'string', minLength: 1, maxLength: 64 },
+      },
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
 ]

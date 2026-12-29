@@ -54,6 +54,7 @@ export const TOOL_TABLE: Readonly<Record<string, ToolCategory>> = {
   read_ticket: 'read', resolve_asset: 'read', resolve_reference: 'read', search_bars: 'read',
   search_research: 'read', shaman_intake: 'read', show_look: 'read', deal_deck: 'read', ticket_check: 'read', whoami: 'read',
   worker_health: 'read', decision_queue: 'read',
+  list_instances_admin: 'read', read_instance_admin: 'read', read_campaign_admin: 'read',
 
   // Loop control tools: open.
   work_advance: 'loop-control', work_begin: 'loop-control', work_finish: 'loop-control', work_release: 'loop-control',
@@ -82,6 +83,8 @@ export const TOOL_TABLE: Readonly<Record<string, ToolCategory>> = {
   put_picture: 'board-management', register_asset: 'board-management', register_existing_bible_reference: 'board-management',
   remove_kit_file: 'board-management', remove_live_file: 'board-management', revert_kit_file: 'board-management',
   revert_live_file: 'board-management', steer_ticket: 'board-management', reconcile_terminal_attribution: 'board-management',
+  create_draft_campaign_admin: 'board-management',
+  classify_world_instance_admin: 'board-management',
 
   // First gated set: work tools.
   put_live_files: 'work', put_kit_files: 'work', put_content: 'work', post_rows: 'work', post_board_docs: 'work',
