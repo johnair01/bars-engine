@@ -13,6 +13,7 @@ vi.mock('next/cache', () => ({ revalidatePath: () => {} }))
 
 import { generateCampaignInviteLink } from '@/actions/campaign-crud'
 import { joinCampaign as joinByToken } from '@/actions/campaign-join'
+import { submitSuperpowerIntake } from '@/actions/superpower-intake'
 import { joinCampaign as joinByForm } from '@/app/campaign/[ref]/join/actions'
 import { playerCampaignRefs } from '../player-campaigns'
 
@@ -86,5 +87,23 @@ describe.skipIf(!PG)('a campaign invite on a real local database', () => {
       expect(await db.instanceMembership.count({ where: { instanceId, playerId: id(p) } })).toBe(1)
       expect(await playerCampaignRefs(id(p))).toEqual([])
     }
+  })
+
+  it('keeps a quiz result without letting its taker in, then lets them in by invite', async () => {
+    as('ann')
+    const quiz = () => submitSuperpowerIntake({ answers: [{ itemId: 'any', optionId: 'any' }], campaignRef: id('camp') })
+    expect(await quiz()).toMatchObject({ ok: true, persisted: true })
+    expect(await form(null)).toMatchObject({ success: true })
+    expect(await playerCampaignRefs(id('ann'))).toEqual([])
+    // Holding only the quiz result, with no instance membership: the invite still writes both.
+    await db.instanceMembership.deleteMany({ where: { instanceId, playerId: id('ann') } })
+    const { inviteUrl, token } = await link()
+    expect(inviteUrl).toMatch(/^https?:\/\//)
+    as('ann'); expect(await form(token)).toMatchObject({ success: true, alreadyMember: false })
+    expect(await db.instanceMembership.count({ where: { instanceId, playerId: id('ann') } })).toBe(1)
+    expect(await playerCampaignRefs(id('ann'))).toEqual([campaignId, id('camp')])
+    expect(await quiz()).toMatchObject({ persisted: true })
+    expect(await playerCampaignRefs(id('ann'))).toHaveLength(2)
+    expect(await form(token)).toMatchObject({ alreadyMember: true })
   })
 })

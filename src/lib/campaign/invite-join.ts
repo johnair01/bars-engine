@@ -4,6 +4,7 @@
  * exist, a link with no limit (maxUses 0) refused its first person, and nobody who joined became a campaign member.
  */
 import type { Prisma } from '@prisma/client'
+import { JOINED } from './player-campaigns'
 
 type Uses = { uses: number; maxUses: number }
 
@@ -18,7 +19,8 @@ export class InviteFullError extends Error {}
 
 /**
  * Join through an invite: the instance membership and the campaign membership, whichever is missing, and one use of the
- * link. Someone already in the instance still joins the campaign. A second use by the same person writes nothing.
+ * link. Someone already in the instance, or holding only a quiz result, still joins the campaign. A second use by the same
+ * person takes no use.
  * Only an invite made for this campaign grants the campaign membership, because that opens the campaign's board: an invite
  * tied to no campaign (the site-wide PUBLIC one is such an invite) joins the instance alone.
  */
@@ -29,10 +31,9 @@ export async function joinThroughInvite(
   const { playerId, campaignId, instanceId, invite } = a
   const forCampaign = invite.campaignId === campaignId
   const instance = { instanceId_playerId: { instanceId, playerId } }
-  const held = forCampaign
-    ? await tx.campaignMembership.findUnique({ where: { campaignId_playerId: { campaignId, playerId } }, select: { id: true } })
-    : await tx.instanceMembership.findUnique({ where: instance, select: { id: true } })
-  if (held) return { alreadyMember: true }
+  const inInstance = await tx.instanceMembership.findUnique({ where: instance, select: { id: true } })
+  const inCampaign = !forCampaign || await tx.campaignMembership.findFirst({ where: { campaignId, playerId, ...JOINED }, select: { id: true } })
+  if (inInstance && inCampaign) return { alreadyMember: true }
   // One statement takes a use only while there is room, so two people cannot both take the last place.
   const took = await tx.invite.updateMany({
     where: { id: invite.id, status: 'active', ...(invite.maxUses > 0 ? { uses: { lt: invite.maxUses } } : {}) },
@@ -46,6 +47,13 @@ export async function joinThroughInvite(
     create: { instanceId, playerId, roleKey: invite.preassignedRoleKey },
     update: {},
   })
-  if (forCampaign) await tx.campaignMembership.create({ data: { campaignId, playerId, role: 'MEMBER' } })
+  if (forCampaign) {
+    const joinedAt = new Date()
+    await tx.campaignMembership.upsert({
+      where: { campaignId_playerId: { campaignId, playerId } },
+      create: { campaignId, playerId, role: 'MEMBER', joinedAt },
+      update: { joinedAt },
+    })
+  }
   return { alreadyMember: false }
 }
