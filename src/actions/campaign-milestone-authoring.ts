@@ -31,6 +31,7 @@ import { db } from '@/lib/db'
 import { revalidatePath } from 'next/cache'
 import { getCurrentPlayer } from '@/lib/auth'
 import { assertCanEditInstanceDonation } from '@/actions/donation-cta'
+import { resolveInstanceForCampaign } from '@/lib/campaign/instance-for-campaign'
 
 // ============================================================
 // Types
@@ -65,18 +66,9 @@ const MAX_TEXT = 2000
 // Helpers
 // ============================================================
 
-/** Resolve the Instance backing a campaignRef (by campaignRef or slug). */
-async function resolveInstanceId(campaignRef: string): Promise<string | null> {
-  const inst = await db.instance.findFirst({
-    where: { OR: [{ campaignRef: campaignRef.trim() }, { slug: campaignRef.trim() }] },
-    select: { id: true },
-  })
-  return inst?.id ?? null
-}
-
 /** Steward+ (owner/steward of the backing instance, or global admin) for a campaignRef. */
 async function canStewardCampaign(playerId: string, campaignRef: string): Promise<boolean> {
-  const instanceId = await resolveInstanceId(campaignRef)
+  const instanceId = (await resolveInstanceForCampaign(db, campaignRef))?.id
   if (!instanceId) return false
   return assertCanEditInstanceDonation(playerId, instanceId)
 }
@@ -214,7 +206,7 @@ export async function proposeMilestone(input: {
   }
 
   // Validate the campaign exists (any logged-in player may propose).
-  const instanceId = await resolveInstanceId(campaignRef)
+  const instanceId = (await resolveInstanceForCampaign(db, campaignRef))?.id
   if (!instanceId) return { error: 'That campaign could not be found.' }
 
   const description = (input.description ?? '').trim().slice(0, MAX_TEXT)

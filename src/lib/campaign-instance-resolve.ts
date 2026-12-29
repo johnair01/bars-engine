@@ -41,6 +41,14 @@ export async function resolveCampaignInstanceForRef(
     select: CAMPAIGN_INSTANCE_HUB_SELECT,
   })
   if (!inst) {
+    // A campaign opened inside a shared instance: its instance's clock, under its own ref, so what a player makes stays in it.
+    const campaign = await db.campaign.findUnique({
+      where: { slug: ref },
+      select: { instance: { select: CAMPAIGN_INSTANCE_HUB_SELECT } },
+    })
+    if (campaign) return { ...campaign.instance, campaignRef: ref }
+  }
+  if (!inst) {
     const active = await getActiveInstance()
     if (active) {
       inst = await db.instance.findUnique({

@@ -3,6 +3,7 @@ import { notFound, redirect } from 'next/navigation'
 import { getCurrentPlayer } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { assertCanEditInstanceDonation } from '@/actions/donation-cta'
+import { resolveInstanceForCampaign } from '@/lib/campaign/instance-for-campaign'
 import { listCampaignMilestones } from '@/actions/campaign-milestone-authoring'
 import { MilestoneAuthoringPanel } from '@/components/campaign/MilestoneAuthoringPanel'
 
@@ -22,10 +23,7 @@ export default async function CampaignMilestonesPage(props: { params: Promise<{ 
     redirect(`/login?returnTo=${encodeURIComponent(`/campaign/${rawRef}/milestones`)}`)
   }
 
-  const instance = await db.instance.findFirst({
-    where: { OR: [{ campaignRef }, { slug: campaignRef }] },
-    select: { id: true, name: true },
-  })
+  const instance = await resolveInstanceForCampaign(db, campaignRef)
   if (!instance) notFound()
 
   const canManage = await assertCanEditInstanceDonation(player.id, instance.id)

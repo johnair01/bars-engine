@@ -1,6 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { resolveInstanceForCampaign } from '@/lib/campaign/instance-for-campaign'
 import { db } from '@/lib/db'
 import { getCurrentPlayer } from '@/lib/auth'
 import { getCampaignMilestoneGuidance } from '@/actions/campaign-milestone-guidance'
@@ -43,8 +44,9 @@ export async function getGscpWizardData(
   const player = await getCurrentPlayer()
   if (!player) return { error: 'Not logged in' }
 
-  const inst = await db.instance.findFirst({
-    where: { OR: [{ campaignRef }, { slug: campaignRef }] },
+  const held = await resolveInstanceForCampaign(db, campaignRef)
+  const inst = held && await db.instance.findUnique({
+    where: { id: held.id },
     select: {
       name: true,
       kotterStage: true,
