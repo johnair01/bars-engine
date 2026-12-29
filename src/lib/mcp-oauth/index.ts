@@ -77,15 +77,16 @@ export const READ_ONLY_TOOLS: readonly string[] = [
   'play_read',
   'list_bars', 'search_bars', 'get_bar',
   'next_move', 'loop_status', 'loop_velocity', 'oracle_route',
+  'orientation_status',
 ]
 /**
  * Tools a `newcomer` token may call: deny by default, and none of the board's read tools until orientation unlocks them.
  * create_custom_bar writes to the caller's own account only and takes no `agent` (src/lib/mcp/custom-bars.ts).
  * log_move is not here: it writes to any ticket named by id, posts the owner a card and answers the ticket's title, and
- * a newcomer has no ticket of their own yet. NPG-6's orientation_status and orientation_step join this list when they
- * exist, and log_move can come back then, held to the newcomer's own orientation ticket.
+ * a newcomer has no ticket of their own yet. log_move can come back with NPG-6, held to the newcomer's own orientation ticket.
+ * orientation_status reads the newcomer's own steps and orientation_walk records their own walk (src/lib/orientation/checks.ts).
  */
-export const NEWCOMER_TOOLS: readonly string[] = ['whoami', 'create_custom_bar']
+export const NEWCOMER_TOOLS: readonly string[] = ['whoami', 'create_custom_bar', 'orientation_status', 'orientation_walk']
 
 export const toolAllowedFor = (scope: string, tool: string): boolean => {
   if (scope === SCOPE) return true

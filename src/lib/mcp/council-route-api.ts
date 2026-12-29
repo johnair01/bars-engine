@@ -36,6 +36,7 @@ import { memberToolAllowed, oauthConfigured, READ_ONLY_TOOLS, resourceMetadataUr
 import { privatePlayAuthConfigured } from '@/lib/cultivation/chat/auth'
 import { MAX_DOCS, MAX_IDS, MAX_LIVE_FILES, MAX_ROWS, PLAY_TOOL_NAMES, ROW_DATA, STRAND } from '@/lib/mcp/council-tools'
 import { toolsFor } from '@/lib/mcp/tool-catalog'
+import { callOrientationStatus, callOrientationWalk } from '@/lib/orientation/checks'
 import { laneForWorkToken } from '@/lib/work/lanes'
 import { memberCanReadTicket, memberTicketRefusal, resolveCouncilAccess, type CouncilMemberScope } from '@/lib/council/access'
 import { hexagramPool, type PoolDb } from '@/lib/oracle-bridge/pool'
@@ -526,6 +527,8 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   }
   if (name === 'revert_kit_file') return revertKitFileTool(args)
   if (name === 'remove_kit_file') return removeKitFileTool(args)
+  if (name === 'orientation_status') return callOrientationStatus(args, who)
+  if (name === 'orientation_walk') return callOrientationWalk(args, who)
   if (name === 'whoami') {
     return ok({
       board: 'council',

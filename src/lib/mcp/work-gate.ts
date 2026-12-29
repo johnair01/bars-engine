@@ -61,6 +61,9 @@ export const TOOL_TABLE: Readonly<Record<string, ToolCategory>> = {
   // NPG-15: reads the ticket's move ledger; writes nothing.
   next_move: 'read', loop_status: 'read', loop_velocity: 'read',
 
+  // Steven MVP: a signed-in player's own orientation. status reads their BARs; walk writes one BAR in their own account.
+  orientation_status: 'read', orientation_walk: 'board-management',
+
   // oracle-route-01: reads the hexagram BAR pool; writes nothing.
   oracle_route: 'read',
 

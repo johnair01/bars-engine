@@ -41,6 +41,8 @@ export const STARTING_TOOLS: readonly string[] = [
 /** A person's own answers and awards. No worker grows into them. */
 export const PERSONS_OWN: readonly string[] = [
   'answer_row', 'answer_look', 'fold_look', 'award_vibeulon', 'invest_charge', 'close_say', 'play_say', 'play_record_reading',
+  // A newcomer's own walk through the orientation quest (src/lib/orientation/checks.ts).
+  'orientation_walk',
 ]
 
 /** A lane's own way to claim and hand back a ticket. Only that lane sees them, and they are how it does its work. */
