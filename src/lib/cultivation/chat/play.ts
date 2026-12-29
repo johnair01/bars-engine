@@ -17,7 +17,7 @@ import {
 } from '../contract'
 import { feelingName, offersFor, type Offer } from './offers'
 
-export const PLAY_VERSION = 'chat-play-v1'
+export const PLAY_VERSION = 'chat-play-v2'
 export const GAME_ID = /^[a-z0-9][a-z0-9-]{0,47}$/
 
 /** What the store keeps: the ordered events, and who picked each (kept, never shown, never in the digest). */
@@ -25,16 +25,23 @@ export interface PlayRecord {
   v: typeof PLAY_VERSION
   game: string
   events: CultivationEvent[]
+  completed: CultivationEvent[][]
   by: string[]
 }
 
-export const newPlay = (game: string): PlayRecord => ({ v: PLAY_VERSION, game, events: [], by: [] })
+export const newPlay = (game: string): PlayRecord => ({ v: PLAY_VERSION, game, events: [], completed: [], by: [] })
 
 export interface PlayMove { n: number; id: string; line: string; needs: Offer['needs'] }
 
 /** One answer. Key order is fixed and nothing here depends on the client, the principal or the clock. */
 export interface PlayAnswer {
   game: string
+  round: number
+  /** The native BAR identity is attached by the authenticated store, not the pure engine. */
+  barId?: string
+  /** Owner-only data, attached by the authenticated native store. */
+  recorded?: import('./native-bar').NativePayload
+  rounds?: string[]
   phase: CultivationSession['derived']['phase']
   digest: string
   moves: PlayMove[]
@@ -55,11 +62,14 @@ export function canonical(v: unknown): string {
   return JSON.stringify(v)
 }
 
-export const digestOf = (r: Pick<PlayRecord, 'game' | 'events'>) =>
-  createHash('sha256').update(canonical({ v: PLAY_VERSION, game: r.game, contract: CONTRACT_VERSION, events: r.events })).digest('hex')
+export const digestOf = (r: Pick<PlayRecord, 'game' | 'events' | 'completed'>) =>
+  createHash('sha256').update(canonical({ v: PLAY_VERSION, game: r.game, contract: CONTRACT_VERSION, events: r.events, completed: r.completed })).digest('hex')
+
+const barIdOf = (r: PlayRecord) => r.completed.length ? r.game + ':' + (r.completed.length + 1) : r.game
 
 export function sessionOf(r: PlayRecord): CultivationSession {
-  const s: Step = r.events.length ? replay(r.game, r.events) : { ok: true, session: seed(r.game) }
+  const id = barIdOf(r)
+  const s: Step = r.events.length ? replay(id, r.events) : { ok: true, session: seed(id) }
   if (!s.ok) throw new Error(`play ${r.game} no longer replays: ${s.refusal}`)
   return s.session
 }
@@ -78,6 +88,8 @@ const KEEP_TO_RESERVATION: Record<string, ReservationId> = {
 }
 const REPLY_HOW = 'Reply with a number. If the move asks a question, put your answer after the number, like "1: my answer".'
 
+const NEXT_BAR: Offer = { id: 'new_bar', kind: 'plant', line: 'Plant a new BAR in this game (keep completed rounds).', needs: 'none', manufactures: null }
+
 const short = (digest: string) => digest.slice(0, 12)
 
 function listLines(offers: Offer[]): string[] {
@@ -91,7 +103,7 @@ function render(game: string, s: CultivationSession, digest: string, lead: strin
   if (!offers.length) {
     const o = s.derived.outcome ? OUTCOME[s.derived.outcome] : null
     return [head, ...lead, `This BAR is finished.${o ? ` You said: ${o.says}` : ''}`,
-      'To play again, plant a new BAR under a new name.', foot].join('\n')
+      '1. Plant a new BAR in this game (keep completed rounds).', REPLY_HOW, foot].join('\n')
   }
   return [head, ...lead, "What's next:", ...listLines(offers), REPLY_HOW, foot].join('\n')
 }
@@ -99,8 +111,8 @@ function render(game: string, s: CultivationSession, digest: string, lead: strin
 function answer(r: PlayRecord, lead: string[] = [], refused?: string): PlayAnswer {
   const s = sessionOf(r)
   const digest = digestOf(r)
-  const moves = offersFor(s).map((o, i) => ({ n: i + 1, id: o.id, line: o.line, needs: o.needs }))
-  const out: PlayAnswer = { game: r.game, phase: s.derived.phase, digest, moves, text: render(r.game, s, digest, refused ? [refused, ...lead] : lead) }
+  const moves = (s.derived.phase === 'refined' ? [NEXT_BAR] : offersFor(s)).map((o, i) => ({ n: i + 1, id: o.id, line: o.line, needs: o.needs }))
+  const out: PlayAnswer = { game: r.game, round: r.completed.length + 1, phase: s.derived.phase, digest, moves, text: render(r.game, s, digest, refused ? [refused, ...lead] : lead) }
   if (refused) out.refused = refused
   return out
 }
@@ -167,10 +179,6 @@ export function playRead(r: PlayRecord, text?: string): PlayAnswer {
   return answer(r, heard ? [heard] : [])
 }
 
-/**
- * A reply that only asks where the game stands ("what's next?", "ok what can I do now?") is a read, not a pick: it
- * answers the list again with no refusal and saves nothing, whatever digest came with it. Carried over from #1454.
- */
 export const ASKS_NEXT = /^(?:(?:ok(?:ay)?|so|alright|and|hey|hi)[,.!]?\s+)?(?:what'?s next|whats next|what now|what next|now what|next|help|moves|options|choices|where (?:am i|are we)|show (?:me )?(?:the )?(?:moves|options|choices)|what (?:can|do|should) i do(?: now| next)?|\?)[\s?.!]*$/i
 
 /** The pick a reply names: a number on the list or an offer's id, then the player's words. */
@@ -236,7 +244,7 @@ export function playSay(r: PlayRecord, say: string, digest: string, by = ''): { 
     return { answer: answer(r, [], `This BAR changed since you last saw it (state ${short(digest) || 'none'}). Here is where it stands now.`) }
   }
   const s = sessionOf(r)
-  const offers = offersFor(s)
+  const offers = s.derived.phase === 'refined' ? [NEXT_BAR] : offersFor(s)
   const pick = parsePick(say, offers)
   if (!pick) {
     const quoted = say.trim().replace(/\s+/g, ' ').slice(0, 60)
@@ -244,11 +252,19 @@ export function playSay(r: PlayRecord, say: string, digest: string, by = ''): { 
   }
   const gated = gateRefusal(pick.offer)
   if (gated) return { answer: answer(r, [], gated) }
+  if (pick.offer.id === 'new_bar') {
+    const next: PlayRecord = { ...r, completed: [...r.completed, r.events], events: [], by: [] }
+    const event: CultivationEvent = { id: 'e1', type: 'plant', barId: barIdOf(next) }
+    const planted = { ...next, events: [event], by: [by] }
+    const step = replay(barIdOf(planted), planted.events)
+    if (!step.ok) return { answer: answer(r, [], step.refusal) }
+    return { answer: answer(planted, ['Planted a new BAR. Previous rounds preserved.']), next: planted }
+  }
   const made = eventFor(pick, `e${r.events.length + 1}`)
   if ('refusal' in made) return { answer: answer(r, [], made.refusal) }
-  const event = made.event.type === 'plant' ? { ...made.event, barId: r.game } : made.event
+  const event = made.event.type === 'plant' ? { ...made.event, barId: barIdOf(r) } : made.event
   const next: PlayRecord = { ...r, events: [...r.events, event], by: [...r.by, by] }
-  const step = replay(r.game, next.events)
+  const step = replay(barIdOf(next), next.events)
   if (!step.ok) return { answer: answer(r, [], step.refusal) }
   return { answer: answer(next, [made.done]), next }
 }
