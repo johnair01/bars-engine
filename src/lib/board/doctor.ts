@@ -17,6 +17,7 @@ import { recordDocs } from './bottlenecks-db'
 import { closingOf } from './closing'
 import { gatePassed } from './gates-due'
 import { byStewards, STEWARD, type Face } from './stewards'
+import { readTicketPills } from './ticket-pills'
 
 const BOARD = 'council'
 export const MAX_READ = 2000
@@ -52,11 +53,11 @@ export async function diagnose(db: PrismaClient, opts: { fix?: boolean; days?: n
   const days = Math.min(Math.max(Math.floor(opts.days ?? DEFAULT_DAYS), 1), 90)
   const faults: Fault[] = []
   const incomplete: string[] = []
-  const select = { id: true, title: true, state: true, lane: true, result: true, basis: true, sourceKey: true } as const
+  const select = { id: true, state: true } as const
   const [read, resting, done] = await Promise.all([
     db.boardEdge.findMany({ where: { board: BOARD, kind: 'blocks', retiredAt: null }, select: { fromNode: true, toNode: true }, take: MAX_READ }),
-    db.workTicket.findMany({ where: { state: { in: ['ready', 'held'] }, lane: { not: EXECUTION_LANE } }, select, take: MAX_READ }),
-    db.workTicket.findMany({ where: { state: 'done', lane: { not: EXECUTION_LANE }, doneAt: { gte: new Date(now.getTime() - days * 86_400_000) } }, select, take: MAX_READ }),
+    '$queryRaw' in db ? readTicketPills(db, 'resting') : db.workTicket.findMany({ where: { state: { in: ['ready', 'held'] }, lane: { not: EXECUTION_LANE } }, select: { id: true, title: true, state: true, lane: true, result: true, basis: true, sourceKey: true }, take: MAX_READ }),
+    '$queryRaw' in db ? readTicketPills(db, 'done', new Date(now.getTime() - days * 86_400_000)) : db.workTicket.findMany({ where: { state: 'done', lane: { not: EXECUTION_LANE }, doneAt: { gte: new Date(now.getTime() - days * 86_400_000) } }, select: { id: true, title: true, state: true, lane: true, result: true, basis: true, sourceKey: true }, take: MAX_READ }),
   ])
   for (const [name, list] of [['blocks links', read], ['resting tickets', resting], ['done tickets', done]] as const)
     if (list.length >= MAX_READ) incomplete.push(`only ${MAX_READ} ${name} were read`)
@@ -114,7 +115,7 @@ export async function diagnose(db: PrismaClient, opts: { fix?: boolean; days?: n
   const openRecords = sources.filter(n => n.startsWith('record:') && docs.has(n) && open(n) !== false).sort()
   let filing = 0
   const filed = new Map((openRecords.length
-    ? await db.workTicket.findMany({ where: { sourceKey: { in: openRecords.map(closerKey) } }, select }) : []).map(t => [t.sourceKey, t]))
+    ? await db.workTicket.findMany({ where: { sourceKey: { in: openRecords.map(closerKey) } }, select: { id: true, state: true, sourceKey: true } }) : []).map(t => [t.sourceKey, t]))
   const closers = openRecords.flatMap(n => closingOf(docs.get(n)!).map(c => c.closedBy)).filter(c => c.startsWith('ticket:')).map(bare)
   const closerState = new Map((closers.length
     ? await db.workTicket.findMany({ where: { id: { in: [...new Set(closers)] } }, select: { id: true, state: true } }) : []).map(t => [t.id, t.state]))

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PrismaClient } from '@prisma/client'
-import { assessLane, bounceCounts, parseHost, preflight, workerHealth, type LaneInput } from '../worker-health'
+import { assessLane, bounceCounts, parseHost, preflight, workerHealth, readBounceCounts, BOUNCE_PAGE_SIZE, type LaneInput } from '../worker-health'
 
 const now = new Date('2026-12-05T12:00:00Z')
 const GB = 1024 ** 3
@@ -34,6 +34,7 @@ function fakeDb(o: {
     return Object.entries(o.claims24h ?? {}).map(([name, n]) => ({ lane: name, _count: { _all: n } }))
   }
   const db = {
+    $queryRaw: async () => { calls.push('$queryRaw'); return [] },
     workTicket: { groupBy, findMany: async () => { calls.push('workTicket.findMany'); return [] }, count: async () => { calls.push('workTicket.count'); return 0 } },
     workLane: {
       findMany: async (args: { where?: { dry?: boolean } }) => {
@@ -244,7 +245,7 @@ describe('worker health', () => {
     expect(claude.occupancy).toEqual({ liveClaims: 2, claimedTickets: 5, workers: 8 })
     expect(claude.verdict).toBe('healthy')
     expect(claude.eligibility.routing.allowed).toBe(true)
-    expect(calls.every(c => c === 'workTicket.groupBy' || c === 'workTicket.findMany' || c === 'workLane.findMany')).toBe(true)
+    expect(calls.every(c => c === 'workTicket.groupBy' || c === '$queryRaw' || c === 'workLane.findMany')).toBe(true)
     expect(calls.some(c => /create|update|upsert|delete|count/.test(c))).toBe(false)
   })
 })
@@ -265,5 +266,24 @@ describe('bounce counts', () => {
   })
   it('reads a malformed log as empty', () => {
     expect(bounceCounts([{ id: 'x', lane: 'claude', basis: { releases: 'nope' } }], since)).toEqual([])
+  })
+})
+
+
+describe('bounded bounce projection', () => {
+  it('reads only required fields and folds all pages without counting a ticket twice', async () => {
+    const rows = Array.from({ length: BOUNCE_PAGE_SIZE + 1 }, (_, i) => ({ id: String(i).padStart(4, '0'), lane: 'claude', basis: { releases: [{ kind: 'hold', at: now.toISOString() }, { kind: 'steer', at: now.toISOString(), from: 'chatgpt' }, { kind: 'split', at: now.toISOString() }], shadow: { context: { at: now.toISOString(), ok: false } } } }))
+    const seen: { sql: string; values: unknown[] }[] = []
+    const db = { $queryRaw: async (query: { sql: string; values: unknown[] }) => {
+      seen.push(query)
+      return seen.length === 1 ? rows.slice(0, BOUNCE_PAGE_SIZE) : rows.slice(BOUNCE_PAGE_SIZE)
+    } } as unknown as PrismaClient
+    expect(await readBounceCounts(db, now)).toEqual(bounceCounts(rows, now))
+    expect(seen).toHaveLength(2)
+    expect(seen[0].sql).toContain("entry->'kind'")
+    expect(seen[0].sql).toContain("basis->'shadow'->'context'->'ok'")
+    expect(seen[0].sql).not.toMatch(/SELECT id, lane, basis/)
+    expect(seen[1].sql).toContain('AND id > ?')
+    expect(seen[1].values).toContain(rows[BOUNCE_PAGE_SIZE - 1].id)
   })
 })
