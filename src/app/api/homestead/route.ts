@@ -1,8 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getCurrentPlayer } from '@/lib/auth'
 import { db } from '@/lib/db'
-import { readOwnedSavedSoil } from '@/lib/between/farm-store'
-import { settle } from '@/lib/between/farm'
+import { materialSoilFor, materialPick } from './material'
 import { ordinarySourceId } from '@/lib/cultivation/chat/source-game'
 import { readOrdinarySource } from '@/lib/cultivation/chat/native-bar'
 import { playReadStored, playSayStored, recordPlayReading } from '@/lib/cultivation/chat/store'
@@ -20,14 +19,7 @@ function projection(a: PlayAnswer) {
     plot: a.recorded?.sourcePlot?.slot ?? null }
 }
 
-async function soilFor(playerId: string) {
-  const saved = await readOwnedSavedSoil(db, playerId)
-  if (!saved) return null
-  const farm = settle(saved.farm, new Date().toISOString().slice(0, 10))
-  return { mana: farm.mana, plots: Object.fromEntries(Object.entries(farm.slots).map(([k, s]) => [k, {
-    state: s.state, barId: s.plant?.barId ?? null, ripe: s.plant?.ripe ?? false, days: s.plant?.tendedDays ?? 0,
-  }])), harvests: farm.harvests.map(h => ({ id: h.id, fromBarId: h.fromBarId })) }
-}
+const soilFor = (playerId: string) => materialSoilFor(db, playerId)
 
 // The existing native witness/receipt is the only source of usable Development Fruit.
 async function nativeFruitFor(playerId: string, barId: string) {
@@ -66,6 +58,13 @@ export async function POST(req: Request) {
   if (!player) return error('Sign in to tend your Homestead.', 401)
   const b = await req.json().catch(() => null)
   if (!b || typeof b.digest !== 'string' || !/^[a-f0-9]{64}$/.test(b.digest)) return error('A current offer is required.', 400)
+  if (b.action === 'material') {
+    try {
+      const out = await materialPick(db, player.id, { digest:b.digest, offerId:b.offerId, line:b.line })
+      if (!out.ok) return error(out.error, out.status)
+      return json(out)
+    } catch { return error('Your Homestead is unavailable.',503) }
+  }
   const game = gameFor(b.barId)
   try {
     if (!game || !await readOrdinarySource(db, player.id, game)) return error('BAR not found in your custody.', 404)

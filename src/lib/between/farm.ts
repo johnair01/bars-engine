@@ -39,10 +39,11 @@ export type Plant = {
   crop?: Crop
   /** The game master's marks (H-marks): a gift mark when the crop is planted for the player, a shipped mark when the book goes out. */
   marks?: Mark[]
+  fertilizer?: AppliedFertilizer[]
 }
 export type Slot = { state: 'tilled' | 'planted' | 'weeded'; clearedAt: string; plant: Plant | null }
 /** `crop` and `marks` travel with a picked crop (H-harvest-crop), so its family and form survive and a later mark can still land on it. */
-export type Harvest = { id?: string; fromBarId: string; line: string; notes: Note[]; pickedOn: string; vibeulon: 1; quests: string[]; crop?: Crop; marks?: Mark[]; sourcePlot?: { slot: number; plantedAt: string } }
+export type Harvest = { id?: string; fromBarId: string; line: string; notes: Note[]; pickedOn: string; vibeulon: 1; quests: string[]; crop?: Crop; marks?: Mark[]; sourcePlot?: { slot: number; plantedAt: string }; fertilizer?: AppliedFertilizer[] }
 /**
  * The tool box and the satchel (farm-toolbox-look-2 and farm-toolbox-dir-look-2, answered A on 2026-11-22). The box at the
  * gate holds every tool and seed the player has, 24 places, shown only when opened. The satchel is the ring round the hand:
@@ -53,12 +54,28 @@ export const SATCHEL_MAX = 6
 /** One tool for each farm verb the page already has: hoe tills, watering can waters, trowel plants, sickle clears weeds, gloves pick. */
 export const TOOLS = ['hoe', 'watering-can', 'trowel', 'sickle', 'gloves'] as const
 export type Tool = (typeof TOOLS)[number]
-export type Kit = { satchel: string[] }
+// Keep physical material custody in the same owner's existing save and satchel; no separate material writer.
+// satchel is the legacy six-place tool/seed selector, not a prerequisite to own materials.
+export type MaterialSource = { slot: number; barId: string; plantedAt: string; untendedSince: string; recurrence: string }
+export type CompostMaturity = 'fresh' | 'early' | 'active' | 'fertile'
+export type MaterialLot = {
+  id: string; kind: 'biomass' | 'fertilizer'; quantity: number; source: MaterialSource; harvestedOn: string
+  batchId?: string; depositedAt?: number; collectedAt?: number; maturity?: CompostMaturity; humus?: number
+}
+export type CompostBatch = { id: string; source: MaterialSource; biomass: number; depositedAt: number; materialId: string; harvestedOn: string }
+export type AppliedFertilizer = { material: MaterialLot; target: { slot: number; barId: string; plantedAt: string }; appliedAt: number }
+export type MaterialReceipt =
+  | { stage: 'harvest'; materialId: string; source: MaterialSource; quantity: number; harvestedOn: string }
+  | { stage: 'deposit'; materialId: string; source: MaterialSource; quantity: number; batchId: string; depositedAt: number }
+  | { stage: 'collect'; materialId: string; source: MaterialSource; quantity: number; batchId: string; collectedAt: number; depositedAt: number; maturity: CompostMaturity; humus: number; producedIds: string[]; consumedBiomass: number }
+  | { stage: 'apply'; materialId: string; source: MaterialSource; quantity: number; batchId: string; target: AppliedFertilizer['target']; appliedAt: number; remainingQuantity: number }
+
+export type Kit = { satchel: string[]; materials?: MaterialLot[] }
 export const DEFAULT_SATCHEL = ['tool:hoe', 'tool:watering-can']
 /** The day the mana was last refilled, and the vibeulons the farm has minted on that day so far (tomorrow's budget). */
 export type Budget = { day: string; minted: number }
-export type Farm = { firstEntryAt: string | null; mana: number; slots: Record<string, Slot>; harvests: Harvest[]; kit?: Kit; budget?: Budget }
-export type Result = { farm: Farm; ok: boolean; why?: string; mint: number; harvest?: Harvest }
+export type Farm = { firstEntryAt: string | null; mana: number; slots: Record<string, Slot>; harvests: Harvest[]; kit?: Kit; budget?: Budget; compostHeap?: CompostBatch[]; compostHumus?: number }
+export type Result = { farm: Farm; ok: boolean; why?: string; mint: number; harvest?: Harvest; materialReceipt?: MaterialReceipt }
 
 export const newFarm = (): Farm => ({ firstEntryAt: null, mana: STARTING_MANA, slots: {}, harvests: [] })
 
@@ -204,9 +221,17 @@ export function ripen(farm: Farm, i: number, line: string, today: string): Resul
 
 /** Re-clear weeds: 1 mana and one line about what kept you away; the line is a note, waters the plant, mints a vibeulon. */
 export function reclear(farm: Farm, i: number, line: string, today: string): Result {
+  return harvestWeed(farm, i, farm.slots[String(i)]?.plant?.barId ?? '', line, today)
+}
+
+/** Existing player reclear is the actual harvest producer. GM marks never call this. */
+export function harvestWeed(farm: Farm, i: number, expectedBarId: string, line: string, today: string): Result {
   const s0 = inGrid(i) ? farm.slots[String(i)] : undefined
   const l = words(line)
   if (!s0?.plant || s0.state !== 'weeded') return fail(farm, 'No weeds there')
+  if (!expectedBarId || s0.plant.barId !== expectedBarId) return fail(farm, 'That BAR is not in this plot')
+  const since = s0.plant.untendedSince
+  if (!okDate(today) || !since || !okDate(since) || daysBetween(since, today) < WEEDS_AFTER) return fail(farm, 'No settled weed recurrence')
   if (!l) return fail(farm, 'One line about what kept you away')
   if (farm.mana < RECLEAR_COST) return fail(farm, 'Not enough mana')
   const f = clone(farm)
@@ -215,7 +240,12 @@ export function reclear(farm: Farm, i: number, line: string, today: string): Res
   s.state = 'planted'
   s.plant!.notes.push({ on: today, line: l })
   tend(s.plant!, today)
-  return { farm: f, ok: true, mint: 1 }
+  const source: MaterialSource = { slot: i, barId: s0.plant.barId, plantedAt: s0.plant.plantedAt, untendedSince: since,
+    recurrence: encodeURIComponent(JSON.stringify([i, s0.plant.barId, s0.plant.plantedAt, since])) }
+  const lot: MaterialLot = { id: 'material:weed:' + source.recurrence, kind: 'biomass', quantity: 1, source, harvestedOn: today }
+  if (materialSatchelOf(farm).some(x => x.id === lot.id) || compostHeapOf(farm).some(x => x.materialId === lot.id)) return fail(farm, 'That weed is already harvested')
+  writeMaterialSatchel(f, [...materialSatchelOf(f), lot])
+  return { farm: f, ok: true, mint: 1, materialReceipt: { stage: 'harvest', materialId: lot.id, source, quantity: 1, harvestedOn: today } }
 }
 
 /** Pick a full plant: a harvest carrying the seed's id, lines and notes, and one vibeulon. The slot stays soil. */
@@ -224,7 +254,7 @@ export function pick(farm: Farm, i: number, today: string, harvestId?: string): 
   if (!s0?.plant?.ripe) return fail(farm, 'Not full yet')
   const f = clone(farm)
   const p = s0.plant
-  const harvest: Harvest = { ...(harvestId ? { id: harvestId } : {}), fromBarId: p.barId, line: p.line, notes: p.notes, pickedOn: today, vibeulon: 1, quests: [], sourcePlot: { slot: i, plantedAt: p.plantedAt }, ...(p.crop ? { crop: p.crop } : {}), ...(p.marks?.length ? { marks: p.marks } : {}) }
+  const harvest: Harvest = { ...(harvestId ? { id: harvestId } : {}), fromBarId: p.barId, line: p.line, notes: p.notes, pickedOn: today, vibeulon: 1, quests: [], sourcePlot: { slot: i, plantedAt: p.plantedAt }, ...(p.crop ? { crop: p.crop } : {}), ...(p.marks?.length ? { marks: p.marks } : {}), ...(p.fertilizer?.length ? { fertilizer: p.fertilizer } : {}) }
   f.slots[String(i)] = { ...f.slots[String(i)], state: 'tilled', plant: null }
   f.harvests.push(harvest)
   return { farm: f, ok: true, mint: 1, harvest }
@@ -321,6 +351,86 @@ export function setSatchel(farm: Farm, ids: unknown): Result {
   if (!ids.every((x): x is string => typeof x === 'string' && SATCHEL_ENTRY.test(x))) return fail(farm, 'The satchel holds tools and seeds')
   if (new Set(ids).size !== ids.length) return fail(farm, 'One of each in the satchel')
   const f = clone(farm)
-  f.kit = { satchel: ids }
+  f.kit = { ...f.kit, satchel: ids }
   return { farm: f, ok: true, mint: 0 }
+}
+
+// Inherit the donor's provisional physical compost rules, homestead-compost-loop-001/loop.js
+// SHA256 3e8bee0dc612ab02566becafa87d0b566b295d189893ce0a7cc1fdef89e23d43; crop weed biomass per
+// player reclear = 1 from weed-backlog-usable-compost-replay-001 (not wild-patch yield of 3).
+const COMPOST_BIN_CAPACITY = 12
+const COMPOST_PARTS = 3
+const COMPOST_STATES = { early: 10, active: 25, fertile: 40 } as const
+const COMPOST_USABLE = { early: 1, active: 2, fertile: 3 } as const
+const validClock = (nowMs: unknown): nowMs is number => Number.isSafeInteger(nowMs) && (nowMs as number) >= 0
+export const materialSatchelOf = (farm: Farm): MaterialLot[] => Array.isArray(farm.kit?.materials) ? farm.kit.materials : []
+export const compostHeapOf = (farm: Farm): CompostBatch[] => Array.isArray(farm.compostHeap) ? farm.compostHeap : []
+const writeMaterialSatchel = (farm: Farm, materials: MaterialLot[]) => { farm.kit = { satchel: [...satchelOf(farm)], materials } }
+
+/** The receiver supplies an authoritative clock; the player cannot advance a batch. */
+export function compostMaturity(batch: CompostBatch, nowMs: number): CompostMaturity | null {
+  if (!validClock(nowMs) || !validClock(batch.depositedAt) || nowMs < batch.depositedAt) return null
+  const age = (nowMs - batch.depositedAt) / 1000
+  let state: CompostMaturity = 'fresh'
+  for (const key of Object.keys(COMPOST_STATES) as (keyof typeof COMPOST_STATES)[]) if (age >= COMPOST_STATES[key]) state = key
+  return state
+}
+
+/** Deposit only existing owned raw material; a batch retains its original clock and provenance. */
+export function depositCompost(farm: Farm, materialId: string, nowMs: number): Result {
+  if (!validClock(nowMs)) return fail(farm, 'No compost clock')
+  const raw = materialSatchelOf(farm).find(x => x.id === materialId && x.kind === 'biomass')
+  if (!raw || raw.quantity !== 1) return fail(farm, 'No owned weed material')
+  const heap = compostHeapOf(farm)
+  if (heap.reduce((sum, b) => sum + b.biomass, 0) + raw.quantity > COMPOST_BIN_CAPACITY) return fail(farm, 'Compost heap is full')
+  const batch: CompostBatch = { id: 'compost:' + raw.source.recurrence, source: raw.source,
+    biomass: raw.quantity, depositedAt: nowMs, materialId: raw.id, harvestedOn: raw.harvestedOn }
+  if (heap.some(x => x.id === batch.id)) return fail(farm, 'Already deposited')
+  const f = clone(farm)
+  f.compostHeap = [...compostHeapOf(f), { ...batch, source: { ...batch.source } }]
+  writeMaterialSatchel(f, materialSatchelOf(f).filter(x => x.id !== raw.id))
+  return { farm: f, ok: true, mint: 0, materialReceipt: { stage: 'deposit', materialId: raw.id, source: raw.source,
+    quantity: raw.quantity, batchId: batch.id, depositedAt: nowMs } }
+}
+
+/** Fertilizer mode of the existing donor's collect; no extra mint or automatic mana.
+ * Units have distinct IDs so the same apply pick cannot spend a second unit by replay. */
+export function collectCompost(farm: Farm, batchId: string, nowMs: number): Result {
+  const b = compostHeapOf(farm).find(x => x.id === batchId)
+  if (!b || b.biomass !== 1) return fail(farm, 'No owned compost batch')
+  const state = compostMaturity(b, nowMs)
+  if (!state) return fail(farm, 'No compost clock')
+  if (state === 'fresh') return fail(farm, 'Still raw. It needs time.')
+  const quantity = b.biomass * COMPOST_USABLE[state], humus = b.biomass * COMPOST_PARTS - quantity
+  const produced = Array.from({ length: quantity }, (_, i): MaterialLot => ({
+    id: 'material:fertilizer:' + b.source.recurrence + ':' + (i + 1), kind: 'fertilizer', quantity: 1, source: { ...b.source },
+    harvestedOn: b.harvestedOn, batchId: b.id, depositedAt: b.depositedAt, collectedAt: nowMs, maturity: state, humus,
+  }))
+  if (produced.some(x => materialSatchelOf(farm).some(y => y.id === x.id))) return fail(farm, 'Already collected')
+  const f = clone(farm)
+  f.compostHeap = compostHeapOf(f).filter(x => x.id !== batchId)
+  f.compostHumus = (f.compostHumus ?? 0) + humus
+  writeMaterialSatchel(f, [...materialSatchelOf(f), ...produced])
+  return { farm: f, ok: true, mint: 0, materialReceipt: { stage: 'collect', materialId: produced[0].id, source: b.source,
+    quantity, batchId: b.id, depositedAt: b.depositedAt, collectedAt: nowMs, maturity: state,
+    humus, producedIds: produced.map(x => x.id), consumedBiomass: b.biomass } }
+}
+
+/** Feed the exact existing plant. Donor physical time boost has no validated mapping to native tended days,
+ * so retain explicit fertilizer context and its provenance; don't fake extra days, EA progress or bonus fruit. */
+export function fertilize(farm: Farm, i: number, expectedBarId: string, materialId: string, nowMs: number): Result {
+  const slot = inGrid(i) ? farm.slots[String(i)] : undefined
+  if (slot?.state !== 'planted' || !slot.plant || slot.plant.ripe || !expectedBarId || slot.plant.barId !== expectedBarId)
+    return fail(farm, 'Choose your growing BAR in this plot')
+  const unit = materialSatchelOf(farm).find(x => x.id === materialId && x.kind === 'fertilizer')
+  if (!unit || unit.quantity !== 1 || !unit.batchId || !validClock(unit.collectedAt)) return fail(farm, 'No owned fertilizer')
+  if (!validClock(nowMs) || nowMs < unit.collectedAt) return fail(farm, 'No cultivation clock')
+  const f = clone(farm)
+  const target = { slot: i, barId: expectedBarId, plantedAt: slot.plant.plantedAt }
+  const destination = f.slots[String(i)].plant!
+  const material = materialSatchelOf(f).find(x => x.id === materialId)!
+  destination.fertilizer = [...(destination.fertilizer ?? []), { material, target, appliedAt: nowMs }]
+  writeMaterialSatchel(f, materialSatchelOf(f).filter(x => x.id !== materialId))
+  return { farm: f, ok: true, mint: 0, materialReceipt: { stage: 'apply', materialId, source: unit.source, quantity: 1,
+    batchId: unit.batchId, target, appliedAt: nowMs, remainingQuantity: 0 } }
 }
