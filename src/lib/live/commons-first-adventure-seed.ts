@@ -46,7 +46,7 @@ export async function awardCommonsSeed(store: CommonsSeedStore, actor: string, i
     try {
       row = await store.customBar.create({ data: {
         id, creatorId: actor, title: `Seed Keeper: ${answer}`.slice(0, 80), description: answer,
-        type: 'bar_seed', status: 'active', visibility: 'private', reward: 0,
+        type: 'bar_seed', status: 'seed', visibility: 'private', reward: 0,
         inputs: '[]', rootId: id, questSource: QUEST,
         agentMetadata: JSON.stringify({ schema: SCHEMA, npc: 'Seed Keeper', answer, quest: QUEST }),
       } })
