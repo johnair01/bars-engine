@@ -9,23 +9,23 @@ const BOARD = 'council'
 const COLLECTION: Record<string, string> = { record: 'records', row: 'rows' }
 const str = (v: unknown) => (typeof v === 'string' ? v : undefined)
 
-export function serverSubgraphReader(): SubgraphReader {
+export function serverSubgraphReader(database: typeof db = db): SubgraphReader {
   const pick = { fromNode: true, toNode: true, kind: true, source: true, createdAt: true } as const
   const asEdge = (e: { fromNode: string; toNode: string; kind: string; source: string; createdAt: Date }): BoardEdge =>
     ({ from: e.fromNode, to: e.toNode, kind: e.kind, source: e.source, createdAt: e.createdAt })
   return {
     async edgesTouching(nodes, kinds) {
       const kind = kinds?.length ? { in: kinds } : undefined
-      const rows = await db.boardEdge.findMany({ where: { board: BOARD, retiredAt: null, kind,
+      const rows = await database.boardEdge.findMany({ where: { board: BOARD, retiredAt: null, kind,
         OR: [{ fromNode: { in: nodes } }, { toNode: { in: nodes } }] }, select: pick, take: MAX_NODES * 4 })
       return rows.map(asEdge)
     },
     async allEdges(limit) {
-      const rows = await db.boardEdge.findMany({ where: { board: BOARD, retiredAt: null }, select: pick, take: limit, orderBy: { createdAt: 'asc' } })
+      const rows = await database.boardEdge.findMany({ where: { board: BOARD, retiredAt: null }, select: pick, take: limit, orderBy: { createdAt: 'asc' } })
       return rows.map(asEdge)
     },
     async edgePage(asOf, after, take) {
-      const rows = await db.boardEdge.findMany({
+      const rows = await database.boardEdge.findMany({
         where: { board: BOARD, createdAt: { lte: asOf },
           AND: [
             { OR: [{ retiredAt: null }, { retiredAt: { gt: asOf } }] },
