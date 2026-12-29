@@ -1,4 +1,4 @@
-import type { PrismaClient } from '@prisma/client'
+import { Prisma, type PrismaClient } from '@prisma/client'
 import { laneState } from './queue'
 import { tallyShadow } from './shadow'
 import { LANES, LANE_WORKERS, CAP_LIVE_MS, CALRUNIAN_LANE, FREEBB_LANE, DECK_CEILING, isLane, laneKind, type LaneKind } from './lanes'
@@ -361,6 +361,43 @@ export function bounceCounts(rows: { id: string; lane: string; basis: unknown }[
   return [...by.values()].sort((a, b) => a.lane.localeCompare(b.lane))
 }
 
+/** Read only the JSON fields bounceCounts consumes. Keep each response bounded independently of the
+ * ticket history size; no need to send answers, amendments, contracts or artifact data to the reader. */
+export const BOUNCE_PAGE_SIZE = 128
+export async function readBounceCounts(db: PrismaClient, since: Date): Promise<BounceCount[]> {
+  const counts = new Map<string, BounceCount>()
+  let after: string | null = null
+  for (;;) {
+    const cursor = after === null ? Prisma.empty : Prisma.sql`AND id > ${after}`
+    const page: { id: string; lane: string; basis: unknown }[] = await db.$queryRaw(Prisma.sql`
+      SELECT id, lane, jsonb_build_object(
+        'releases', COALESCE((SELECT jsonb_agg(jsonb_build_object(
+          'kind', entry->'kind', 'at', entry->'at', 'from', entry->'from') ORDER BY ord)
+          FROM jsonb_array_elements(CASE WHEN jsonb_typeof(basis->'releases') = 'array'
+            THEN basis->'releases' ELSE '[]'::jsonb END) WITH ORDINALITY AS release(entry, ord)
+          WHERE jsonb_typeof(entry) IN ('object', 'array')), '[]'::jsonb),
+        'shadow', CASE WHEN COALESCE(basis->'shadow', 'null'::jsonb) IN ('null'::jsonb, 'false'::jsonb, '0'::jsonb, '""'::jsonb)
+          THEN NULL ELSE jsonb_build_object('context', jsonb_build_object(
+            'at', basis->'shadow'->'context'->'at', 'ok', basis->'shadow'->'context'->'ok')) END
+      ) AS basis
+      FROM work_tickets
+      WHERE lane IN (${Prisma.join([...LANES])}) AND (updated_at >= ${since} OR attempts >= 1)
+        ${cursor}
+      ORDER BY id LIMIT ${BOUNCE_PAGE_SIZE}`)
+    for (const b of bounceCounts(page, since)) {
+      const old = counts.get(b.lane)
+      if (!old) counts.set(b.lane, b)
+      else {
+        old.steer += b.steer; old.split += b.split; old.hold += b.hold
+        old.noContext += b.noContext; old.repeated.push(...b.repeated)
+      }
+    }
+    if (page.length < BOUNCE_PAGE_SIZE) break
+    after = page[page.length - 1].id
+  }
+  return [...counts.values()].sort((a, b) => a.lane.localeCompare(b.lane))
+}
+
 export async function workerHealth(db: PrismaClient, now = new Date(), t: Thresholds = DEFAULT_THRESHOLDS) {
   const rows = await laneState(db, LANES, now)
   const live = await db.workTicket.groupBy({
@@ -376,10 +413,7 @@ export async function workerHealth(db: PrismaClient, now = new Date(), t: Thresh
   })
   const liveBy = new Map(live.map(r => [r.lane, r._count._all] as const))
   const since = new Date(now.getTime() - 86_400_000)
-  // Tickets touched in the last day, plus any that carry a release log: a repeat count needs the old ones too.
-  const tickets = await db.workTicket.findMany({
-    where: { lane: { in: [...LANES] }, OR: [{ updatedAt: { gte: since } }, { attempts: { gte: 1 } }] },
-    select: { id: true, lane: true, basis: true },
-  })
-  return { at: now.toISOString(), lanes: rows.map(l => assessLane({ ...l, live: liveBy.get(l.lane) ?? 0 }, now, t)), bounces: { since: since.toISOString(), lanes: bounceCounts(tickets, since) } }
+  // Preserve old repeat counts without selecting any ticket's full basis payload.
+  const bounces = await readBounceCounts(db, since)
+  return { at: now.toISOString(), lanes: rows.map(l => assessLane({ ...l, live: liveBy.get(l.lane) ?? 0 }, now, t)), bounces: { since: since.toISOString(), lanes: bounces } }
 }
