@@ -9,7 +9,7 @@ import { CampaignJoinView } from './CampaignJoinView'
  * @entity CAMPAIGN
  * @description Campaign join page — unauthenticated visitors see signup/login,
  *   authenticated non-members see a one-click join confirmation.
- *   Members are redirected to the campaign hub.
+ *   Members are redirected to the campaign's home.
  * @permissions public
  * @params ref:string (path, required) - Campaign slug
  * @searchParams invite:string (invite token, optional)
@@ -65,8 +65,15 @@ export default async function CampaignJoinPage(props: {
       select: { id: true },
     })
 
-    if (membership) {
-      redirect(`/campaign/hub?ref=${encodeURIComponent(campaign.slug)}`)
+    // A member of the instance who holds an invite has not joined this campaign yet: let them use it.
+    const joined = !inviteToken || await db.campaignMembership.findUnique({
+      where: { campaignId_playerId: { campaignId: campaign.id, playerId } },
+      select: { id: true },
+    })
+    if (membership && joined) {
+      // The campaign's own home, where campaign_join sends a new member: joining re-renders this page, so this redirect is
+      // the one they follow. The hub looks a campaign up by its instance's name and can answer with another campaign.
+      redirect(`/campaign/${encodeURIComponent(campaign.slug)}/home${inviteToken ? '?joined=true' : ''}`)
     }
   }
 

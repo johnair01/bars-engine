@@ -182,7 +182,7 @@ export const LOOP_TOOL_NAMES = new Set<string>(LOOP_TOOLS.map((t) => t.name))
 /** A lane token reads the board and calls the four work loop tools for its own lane; it never writes anything else. */
 export const toolAllowedForWho = (who: Principal, tool: string): boolean => {
   if (who.via === 'lane-token') return READ_ONLY_TOOLS.includes(tool) || LOOP_TOOL_NAMES.has(tool)
-  if (who.via === 'oauth' && who.access === 'member') return memberToolAllowed(tool)
+  if (who.via === 'oauth' && who.access === 'member') return memberToolAllowed(tool, who.memberRole)
   return toolAllowedFor(scopeOf(who), tool)
 }
 

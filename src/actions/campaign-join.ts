@@ -3,6 +3,7 @@
 import { db } from '@/lib/db'
 import { getCurrentPlayer } from '@/lib/auth'
 import { revalidatePath } from 'next/cache'
+import { InviteFullError, inviteIsFull, joinThroughInvite } from '@/lib/campaign/invite-join'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -24,8 +25,8 @@ export type JoinCampaignResult =
  *   2. Load the Invite by token — verify it exists, is active, and has capacity.
  *   3. Verify the invite is linked to a Campaign in APPROVED or LIVE status.
  *   4. In a single transaction:
- *      a. Upsert InstanceMembership on the campaign's parent Instance.
- *      b. Increment Invite.uses (mark exhausted when maxUses reached).
+ *      a. Upsert InstanceMembership on the campaign's parent Instance and CampaignMembership on the campaign.
+ *      b. Increment Invite.uses (mark exhausted when maxUses is reached; 0 is no limit).
  *   5. Revalidate relevant paths and return campaign info for redirect.
  */
 export async function joinCampaign(token: string): Promise<JoinCampaignResult> {
@@ -73,7 +74,7 @@ export async function joinCampaign(token: string): Promise<JoinCampaignResult> {
     return { error: 'This invitation is no longer active.' }
   }
 
-  if (invite.uses >= invite.maxUses) {
+  if (inviteIsFull(invite)) {
     return { error: 'This invitation has reached its maximum number of uses.' }
   }
 
@@ -91,50 +92,12 @@ export async function joinCampaign(token: string): Promise<JoinCampaignResult> {
   // Determine the instance to join — campaign's parent Instance
   const instanceId = campaign.instanceId
 
-  // ── 3b. Check if already a member ────────────────────────────────────
-  const existingMembership = await db.instanceMembership.findUnique({
-    where: {
-      instanceId_playerId: { instanceId, playerId },
-    },
-    select: { id: true },
-  })
-
-  if (existingMembership) {
-    // Already a member — still a success (idempotent), but tell the caller
-    return {
-      success: true,
-      campaignSlug: campaign.slug,
-      campaignName: campaign.name,
-      alreadyMember: true,
-    }
-  }
-
-  // ── 4. Transaction: create membership + increment invite uses ────────
-  const now = new Date()
-  const newUses = invite.uses + 1
-  const exhausted = newUses >= invite.maxUses
-
+  // ── 4. Join: both memberships and one use of the invite ──────────────
+  let alreadyMember = false
   try {
-    await db.$transaction(async (tx) => {
-      // 4a. Create instance membership
-      await tx.instanceMembership.create({
-        data: {
-          instanceId,
-          playerId,
-          roleKey: invite.preassignedRoleKey ?? null,
-        },
-      })
-
-      // 4b. Increment invite usage
-      await tx.invite.update({
-        where: { id: invite.id },
-        data: {
-          uses: newUses,
-          ...(exhausted ? { usedAt: now, status: 'used' } : {}),
-        },
-      })
-    })
+    ;({ alreadyMember } = await db.$transaction((tx) => joinThroughInvite(tx, { playerId, campaignId: campaign.id, instanceId, invite })))
   } catch (err) {
+    if (err instanceof InviteFullError) return { error: 'This invitation has reached its maximum number of uses.' }
     // Handle race condition: membership may have been created between the
     // check and the transaction (rare but possible under concurrency).
     if (
@@ -161,7 +124,7 @@ export async function joinCampaign(token: string): Promise<JoinCampaignResult> {
     success: true,
     campaignSlug: campaign.slug,
     campaignName: campaign.name,
-    alreadyMember: false,
+    alreadyMember,
   }
 }
 
@@ -222,7 +185,7 @@ export async function validateCampaignInviteToken(
     return { valid: false, reason: 'This invitation is no longer active.' }
   }
 
-  if (invite.uses >= invite.maxUses) {
+  if (inviteIsFull(invite)) {
     return { valid: false, reason: 'This invitation has been fully used.' }
   }
 
@@ -242,13 +205,8 @@ export async function validateCampaignInviteToken(
 
   let isAlreadyMember = false
   if (player) {
-    const membership = await db.instanceMembership.findUnique({
-      where: {
-        instanceId_playerId: {
-          instanceId: campaign.instanceId,
-          playerId: player.id,
-        },
-      },
+    const membership = await db.campaignMembership.findUnique({
+      where: { campaignId_playerId: { campaignId: campaign.id, playerId: player.id } },
       select: { id: true },
     })
     isAlreadyMember = !!membership

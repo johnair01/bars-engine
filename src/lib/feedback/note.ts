@@ -14,7 +14,7 @@ import { authorStamp, type Author } from '@/lib/board/author'
 import { pushTicket } from '@/lib/work/queue'
 import { parseExplicitLanes } from '@/lib/work/lanes'
 import {
-  FEEDBACK_PASS, feedbackBrief, feedbackSourceKey, feedbackTitle, parseFeedback, type FeedbackNote, type FeedbackPicture,
+  FEEDBACK_PASS, feedbackBrief, feedbackSourceKey, feedbackTitle, helperKeyPrefix, parseFeedback, type FeedbackNote, type FeedbackPicture,
 } from './note-format'
 
 export type PostFeedbackResult =
@@ -27,19 +27,36 @@ export type PostFeedbackResult =
     marks: number
     trail: number
   }
-  | { ok: false; error: string }
+  | { ok: false; error: string; limited?: true }
 
+/** Notes one helper may send in 24 hours. */
+export const HELPER_DAILY_NOTES = 20
+
+/**
+ * `helper` is an invited member's player id. Their note is outside text, so it is stored held, in the default lane, for
+ * the owner to read; no lane can claim it, and a lane or sender name in the payload is ignored.
+ */
 export async function postFeedback(
   raw: Record<string, unknown>,
   who: Author,
   client: Parameters<typeof pushTicket>[0] = db,
+  helper?: string,
 ): Promise<PostFeedbackResult> {
   const parsed = parseFeedback(raw)
   if (!parsed.ok) return parsed
-  const n: FeedbackNote = parsed.note
+  const n: FeedbackNote = helper ? { ...parsed.note, lanes: null, by: undefined } : parsed.note
 
   const lanes = parseExplicitLanes(n.lanes ?? undefined)
   if (!lanes.ok) return { ok: false, error: lanes.error }
+
+  const sourceKey = feedbackSourceKey(n, helper)
+  if (helper && !(await client.workTicket.findUnique({ where: { sourceKey }, select: { id: true } }))) {
+    const sent = await client.workTicket.count({
+      where: { sourceKey: { startsWith: helperKeyPrefix(helper) }, createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) } },
+    })
+    if (sent >= HELPER_DAILY_NOTES)
+      return { ok: false, limited: true, error: `You have sent ${HELPER_DAILY_NOTES} notes in the last day, the most one person can send. Please try again tomorrow.` }
+  }
 
   let picture: FeedbackPicture | null = null
   if (n.screenshot) {
@@ -55,12 +72,11 @@ export async function postFeedback(
     picture = { sha: stored.picture.sha, type: stored.picture.type, size: stored.picture.size, url: stored.picture.url }
   }
 
-  const sourceKey = feedbackSourceKey(n)
   const postedAs = authorStamp(who, n.by)
   const pushed = await pushTicket(client, {
     sourceKey,
     title: feedbackTitle(n),
-    brief: feedbackBrief(n, picture),
+    brief: feedbackBrief(n, picture, helper),
     basis: {
       rows: [],
       answer: n.note,
@@ -79,11 +95,13 @@ export async function postFeedback(
       inputTrail: n.inputTrail,
       screenshot: picture,
       postedAs,
+      ...(helper ? { helper } : {}),
       ...(n.by ? { by: n.by } : {}),
       // Explicit empty list: a feedback note is not a drawing, whatever words the note uses.
       needs: [],
     } as never,
     lanes: lanes.lanes,
+    ...(helper ? { state: 'held' as const } : {}),
     ...(lanes.explicit ? { explicitLanes: true } : {}),
   })
 
