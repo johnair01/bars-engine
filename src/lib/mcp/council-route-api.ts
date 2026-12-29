@@ -690,7 +690,7 @@ async function postRpc(req: NextRequest) {
           { jsonrpc: '2.0', id, error: { code: -32003, message: who.via === 'lane-token'
             ? `${name} is not open to a lane token; a lane token calls the work loop tools for its own lane and read tools only`
             : isNewcomerGrant(who)
-              ? `${name} is not open to a newcomer connection (scope ${SCOPE_NEWCOMER}); it reaches whoami, create_custom_bar and log_move, and reading the board opens after orientation`
+              ? `${name} is not open to a newcomer connection (scope ${SCOPE_NEWCOMER}); it reaches whoami and create_custom_bar, and reading the board opens after orientation`
             : isMember(who)
               ? `${name} is not open to your Council role`
               : `${name} writes to the board; this connection is read-only (scope ${SCOPE_READ})` } },

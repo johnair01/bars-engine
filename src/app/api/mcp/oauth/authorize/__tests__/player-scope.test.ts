@@ -117,7 +117,7 @@ describe('a newcomer connects with the newcomer scope', () => {
 
   it('refuses a newcomer token on list_tickets, and on a write tool, before any handler runs', async () => {
     const { token } = await connect(undefined, 'approve_newcomer')
-    for (const name of ['list_tickets', 'read_ticket', 'post_rows', 'award_vibeulon']) {
+    for (const name of ['list_tickets', 'read_ticket', 'post_rows', 'award_vibeulon', 'log_move']) {
       const res = await rpc(token!.access_token, 'tools/call', { name, arguments: {} })
       expect(res.status, name).toBe(403)
       expect(((await res.json()) as { error: { code: number } }).error.code).toBe(-32003)

@@ -6,7 +6,7 @@
  * members are always read-only, with the smaller member read list (an invite is an admin fast-track).
  *
  * A signed-in newcomer with no invite is offered `newcomer` and nothing else (NPG-3, Wendell 2026-12-18): it reaches
- * whoami, create_custom_bar on their own account and log_move, and reading the board waits for orientation. Such a
+ * whoami and create_custom_bar on their own account, and reading the board waits for orientation. Such a
  * request that asks only for council or council:read is refused with invalid_scope; one that names `newcomer` among
  * other scopes is given `newcomer`.
  */
@@ -77,7 +77,7 @@ export async function GET(req: NextRequest) {
     return page(200, 'Connect to the Council Board',
       `<h1>Let <code>${esc(client.name)}</code> play as you?</h1>`
       + `<p>It will connect as <code>${esc(player.name)}</code> and return to <code>${esc(new URL(redirectUri).host)}</code>. `
-      + `It can make BARs in your own account and log your moves. Reading the whole board opens after orientation.</p>`
+      + `It can make BARs in your own account. Reading the whole board opens after orientation.</p>`
       + `<form method="post" action="/api/mcp/oauth/authorize"><input type="hidden" name="request" value="${esc(signRequest(request, player.id))}">`
       + `<button name="decision" value="approve_newcomer">Connect as a newcomer</button><button class="no" name="decision" value="deny">Cancel</button></form>`)
   }

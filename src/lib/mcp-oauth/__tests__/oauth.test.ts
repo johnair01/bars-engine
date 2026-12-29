@@ -457,7 +457,7 @@ describe('the newcomer grant', () => {
   })
 
   it('lets newcomer reach its own list only: never a board read tool, never a write tool', () => {
-    expect([...NEWCOMER_TOOLS].sort()).toEqual(['create_custom_bar', 'log_move', 'whoami'])
+    expect([...NEWCOMER_TOOLS].sort()).toEqual(['create_custom_bar', 'whoami'])
     for (const t of NEWCOMER_TOOLS) expect(toolAllowedFor('newcomer', t)).toBe(true)
     for (const t of ['list_tickets', 'read_ticket', 'read_rows', 'find_records', 'query_custom_bars', ...WRITE_TOOLS, 'award_vibeulon', 'claude_team_claim'])
       expect(toolAllowedFor('newcomer', t), t).toBe(false)
