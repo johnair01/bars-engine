@@ -52,7 +52,9 @@ export async function POST(req: NextRequest) {
       }
     }
     const agentName = typeof args.agent === 'string' ? args.agent.trim() : ''
-    if (agentName) {
+    // An interview Open Up carries no pendingAward; adding the agent id there would trip the interview route's
+    // no-award check. The agent string still names the mover in the record.
+    if (agentName && args.interview === undefined) {
       try {
         const agentPlayer = await getOrCreateAgentPlayer(agentName, db as never)
         const nextBody = JSON.parse(JSON.stringify(body)) as Record<string, any>

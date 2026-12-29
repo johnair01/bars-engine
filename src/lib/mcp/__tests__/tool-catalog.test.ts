@@ -87,11 +87,19 @@ describe('the catalog stays known and small', () => {
     expect(JSON.stringify(await listed('menu')).length).toBeLessThan(120_000)
   })
 
-  it('keeps log_move, the largest tool, under 5,000 characters while still naming every field it takes', async () => {
-    const tool = (await listed('menu') as { name: string; inputSchema?: { properties: Record<string, unknown> } }[]).find((t) => t.name === 'log_move')!
+  it('publishes a callable Open Up contract while keeping log_move compact', async () => {
+    const tool = (await listed('menu') as { name: string; inputSchema?: { properties: Record<string, { properties?: Record<string, unknown>; items?: unknown; required?: string[] }> } }[]).find((t) => t.name === 'log_move')!
     expect(JSON.stringify(tool).length).toBeLessThan(5_000)
     expect(Object.keys(tool.inputSchema!.properties)).toEqual(expect.arrayContaining([...MOVE_RECORD_FIELDS]))
-    for (const q of ['q1', 'q2', 'q3', 'q4', 'q5', 'q6']) expect(JSON.stringify(tool.inputSchema!.properties.unpacking)).toContain(q)
+    const fields = tool.inputSchema!.properties
+    for (const q of ['q1', 'q2', 'q3', 'q4', 'q5', 'q6']) expect(fields.unpacking.properties).toHaveProperty(q)
+    expect(fields.unpacking.required).not.toContain('q2')
+    expect(fields.unpacking.required).not.toContain('q4')
+    for (const field of ['plot', 'chosenBy', 'answeredBy']) expect(fields[field].properties, field).toBeDefined()
+    for (const field of ['options', 'feedings']) expect(fields[field].items, field).toBeDefined()
+    expect(fields.plot.properties).toHaveProperty('campaign')
+    expect(fields.answeredBy.properties).toHaveProperty('q1')
+    expect(fields.answeredBy.properties).toHaveProperty('q3')
   })
 
   // The list leaves out a hint that restates the protocol default, and never a hint that changes what a client does.

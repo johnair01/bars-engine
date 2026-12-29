@@ -78,34 +78,66 @@ const Text = (max: number) => z.string().trim().min(1).max(max)
 const Sources = z.array(Text(300)).min(1).max(20)
 
 export const RollSchema = z.object({
-  die: Text(20).describe('The die rolled, e.g. d20.'),
-  faceId: Text(80).describe('The face the roll landed on, e.g. aligned-action-001-07.'),
-  dieSha: z.string().regex(/^[a-f0-9]{64}$/).describe('SHA-256 of the die\'s faces file.'),
-  method: Text(200).describe('How the roll was made, so it can be replayed, e.g. "mulberry32 seed 5024ad43".'),
+  die: Text(20).describe('Die, e.g. d20.'),
+  faceId: Text(80).describe('Face ID.'),
+  dieSha: z.string().regex(/^[a-f0-9]{64}$/).describe('Faces file SHA-256.'),
+  method: Text(200).describe('Replay method, e.g. mulberry32 seed 5024ad43.'),
   result: z.object({
     grammar: z.tuple([z.enum(DIE_WORDS), z.enum(DIE_WORDS), z.enum(DIE_WORDS)])
-      .describe('The face\'s three words in grammar order: source, mediator, destination.'),
+      .describe('Grammar: source, mediator, destination.'),
   }),
 })
 export type Roll = z.infer<typeof RollSchema>
 
 export const ChargeSchema = z.object({
   feeling: Text(60),
-  origin: z.enum(['rolled', 'reported']).describe('rolled: from the two dice rolls. reported: a person\'s own report.'),
+  origin: z.enum(['rolled', 'reported']).describe('rolled: dice; reported: person.'),
   superseded: z.boolean().optional()
-    .describe('A rolled line a person answered for themselves: kept, struck through, needs no q5 logic and mints nothing.'),
+    .describe('Person replaced rolled line: retain struck through; no q5 or mint.'),
 })
 
 export const UnpackingSchema = z.object({
-  q1: z.object({ answer: Text(4000), sources: Sources }).describe('Desired creation: what experience do you want to create?'),
-  q2: z.array(ChargeSchema).min(1).max(5).describe('Desired satisfied feelings: how will you feel when you get this?'),
-  q3: z.object({ answer: Text(4000), sources: Sources }).describe('Current reality: what is life like right now?'),
-  q4: z.array(ChargeSchema).min(1).max(5).describe('Present dissatisfied feelings: how does it feel to live here?'),
+  q1: z.object({ answer: Text(4000), sources: Sources }).describe('Desired experience?'),
+  q2: z.array(ChargeSchema).min(1).max(5).describe('Desired satisfied feelings?'),
+  q3: z.object({ answer: Text(4000), sources: Sources }).describe('Current reality?'),
+  q4: z.array(ChargeSchema).min(1).max(5).describe('Present dissatisfied feelings?'),
   q5: z.array(z.object({ feeling: Text(60), logic: Text(2000), simulated: z.boolean().optional() })).min(1).max(10)
-    .describe('For each feeling in q2 and q4: what would have to be true for someone to feel this way?'),
+    .describe('Logic for every q2/q4 feeling: what must be true?'),
   q6: z.object({ answer: Text(4000), simulated: z.boolean().optional() })
-    .describe('Reservations: what reservations do you have about your creation?'),
+    .describe('Reservations about the creation?'),
 })
+
+/** Alternative Open Up witness. The receiver verifies the owner attestation and exact interview provenance. */
+export const OuroborosInterviewSchema = z.strictObject({
+  sessionId: z.string().regex(/^interview_[A-Za-z0-9_-]{1,100}$/),
+  statePath: z.string().regex(/^ouroboros-intake\/[A-Za-z0-9_-]{1,100}\/state\.json$/),
+  stateSha: z.string().regex(/^[a-f0-9]{64}$/),
+  revision: z.number().int().min(1),
+  approvalRecord: z.string().regex(/^[A-Za-z0-9_-]{3,200}$/),
+  approvalBodySha: z.string().regex(/^[a-f0-9]{64}$/),
+  goal: Text(4000),
+  assent: Text(2000),
+  decision: z.literal('approve'),
+  artifactShown: z.literal(true),
+})
+/** A chat interview: his real answers record, saved charge-card feelings and approved goal record. */
+export const ChatInterviewSchema = z.strictObject({
+  source: z.literal('chat'),
+  sessionId: z.string().regex(/^session_[A-Za-z0-9_-]{1,100}$/),
+  answersRecord: z.string().regex(/^[A-Za-z0-9_-]{3,200}$/),
+  answersBodySha: z.string().regex(/^[a-f0-9]{64}$/),
+  chargeRow: z.string().regex(/^[A-Za-z0-9_-]{3,200}$/),
+  reportedFeelings: z.array(z.object({ feeling: Text(60), strength: z.number().int().min(0).max(5) })).min(1).max(100),
+  approvalRecord: z.string().regex(/^[A-Za-z0-9_-]{3,200}$/),
+  approvalBodySha: z.string().regex(/^[a-f0-9]{64}$/),
+  goal: Text(4000),
+  assent: Text(2000),
+  decision: z.literal('approve'),
+  artifactShown: z.literal(true),
+})
+export const InterviewSchema = z.union([OuroborosInterviewSchema, ChatInterviewSchema])
+export type Interview = z.infer<typeof InterviewSchema>
+export const isChatInterview = (w: Interview): w is z.infer<typeof ChatInterviewSchema> => 'source' in w && w.source === 'chat'
 
 export const SkipSchema = z.object({ move: Text(20), reason: Text(500) })
 export const ExemptionSchema = z.object({ move: Text(20), reason: Text(500) })
@@ -150,6 +182,7 @@ export const MoveRecordSchema = z.object({
   move: z.enum(MOVES),
   cites: z.array(Text(200)).max(50).optional().describe('Wake Up: the ids it found (ticket, record, BAR or contract).'),
   newFact: Text(2000).optional().describe('A Wake Up straight after a Wake Up: the new fact it names.'),
+  interview: InterviewSchema.optional().describe('Open Up alternative: verified owner-attested Ouroboros or chat interview.'),
   unpacking: UnpackingSchema.optional().describe('Open Up: all six unpacking questions.'),
   plot: PlotSchema.optional().describe('Open Up: where it makes space for the seed.'),
   options: z.array(OptionSchema).min(1).max(20).optional().describe('Open Up: each option as its own entry, with what became of it and why.'),
@@ -161,12 +194,12 @@ export const MoveRecordSchema = z.object({
   simulated: z.boolean().optional().describe('Open Up: set by log_move. True when no person gave any answer or made the choice.'),
   rolls: z.array(RollSchema).optional().describe('Open Up with rolled charges: exactly two, [desired, present].'),
   proposedVibeulons: z.array(z.object({ origin: z.literal('rolled') }).passthrough()).max(10).optional()
-    .describe('The vibeulon output a rolled Open Up suggests. Kept for the board owner; nothing is minted.'),
-  block: Text(2000).optional().describe('Clean Up: the block it clears.'),
-  card: Text(120).optional().describe('Clean Up: the Emotional Alchemy move id it played, e.g. fire_earth.'),
-  chargeBar: Text(120).optional().describe('Clean Up: the open charge BAR it works.'),
+    .describe('Rolled award proposal for owner; no mint.'),
+  block: Text(2000).optional().describe('Clean Up block.'),
+  card: Text(120).optional().describe('Clean Up: EA move ID, e.g. fire_earth.'),
+  chargeBar: Text(120).optional().describe('Clean Up: open charge BAR.'),
   sources: z.array(z.object({}).passthrough()).max(30).optional()
-    .describe('Wake Up: outside sources, each with a Living Bibliography record id and a grade against the standards index.'),
+    .describe('External Wake Up: bibliography record IDs and standards grades.'),
   findings: z.array(z.object({}).passthrough()).max(30).optional()
     .describe('Wake Up: findings, each its own BAR naming the source it came from.'),
   outside: z.boolean().optional().describe('Wake Up: true when it read outside the board; sources are then required.'),
@@ -177,24 +210,25 @@ export const MoveRecordSchema = z.object({
     .describe('Show Up: how far it got. planted: built. watered: tested and shown. ripened: live. picked: used where it lives, and how it landed is known.'),
   shows: z.array(Text(500)).max(20).optional().describe('Show Up: what it shows (a pull request link, a live page or a check command with its exit status).'),
   buildStarted: Text(40).optional().refine(v => v === undefined || !Number.isNaN(Date.parse(v)), 'buildStarted is an ISO date and time')
-    .describe('ISO time this round\'s building began, if it has. Marks a Wake Up or Open Up logged after it as late.'),
-  skipped: z.array(SkipSchema).max(5).optional().describe('Moving forward past Clean Up or Grow Up: a reason for each one passed over.'),
-  exemptions: z.array(ExemptionSchema).max(2).optional().describe('Wake Up or Open Up: Clean Up or Grow Up exempted ahead of time.'),
+    .describe('ISO build start; flags later Wake/Open Up as late.'),
+  skipped: z.array(SkipSchema).max(5).optional().describe('Reason per skipped Clean/Grow Up.'),
+  exemptions: z.array(ExemptionSchema).max(2).optional().describe('Wake/Open Up: advance Clean/Grow Up exemptions.'),
   frame: z.string().regex(/^(root|legacy|bar:[A-Za-z0-9_-]{3,64})$/).optional()
     .describe('The frame this move works in: root (the default), or a BAR as bar:<id>. A Show Up that is picked returns its frame; further work opens a child frame.'),
   parentFrame: z.string().regex(/^(root|bar:[A-Za-z0-9_-]{3,64})$/).optional()
-    .describe('The first move in a new frame names the frame it nests in: root, or a frame already open on the ticket.'),
-  legacy: z.boolean().optional().describe('Set by the ledger reader on a move record written before these rules; never by a caller.'),
+    .describe('New frame: root or existing open parent.'),
+  legacy: z.boolean().optional().describe('Reader-only marker for pre-rule moves.'),
 })
 export type MoveRecord = z.infer<typeof MoveRecordSchema>
 
 /** Who is moving. An agent's q2 and q4 are always rolled, and its q5 and q6 are simulated. */
-export interface MoveContext { actor: 'agent' | 'person' }
+export interface MoveContext { actor: 'agent' | 'person'; interviewVerified?: boolean }
 
 export const NextMoveSchema = z.object({
   frame: z.string(),
   next: z.union([z.enum(MOVES), z.literal('returned'), z.literal('composted')]),
   needs: z.array(z.string()),
+  alternatives: z.array(z.object({ mode: z.enum(['ouroboros', 'chat']), needs: z.array(z.string()) })).optional(),
 })
 
 export const FrameSchema = z.object({
@@ -389,6 +423,12 @@ export function auditReceipt(record: MoveRecord): ReceiptAudit {
 }
 
 function contentErrors(record: MoveRecord, ctx: MoveContext): string[] {
+  if (record.interview) {
+    if (record.move !== 'openUp') return ['interview is only an Open Up witness']
+    if (record.unpacking || record.rolls || record.proposedVibeulons?.length)
+      return ['interview and six-question/roll Open Up are separate practices']
+    return ctx.interviewVerified === true ? [] : ['interview requires a server-verified owner approval and interview provenance']
+  }
   switch (record.move) {
     case 'wakeUp': return [...(record.cites?.length ? [] : ['Wake Up cites at least one id it found (cites): a ticket, record, BAR or contract']), ...wakeUpResearchErrors(record)]
     case 'openUp': return [...unpackingErrors(record, ctx), ...openUpReceiptErrors(record), ...gaveErrors(record, ctx)]
@@ -539,9 +579,12 @@ export function nextMove(ledger: MoveRecord[], frame: string = ROOT_FRAME): Next
   }
   if (own.some(returns)) return { frame, next: 'returned', needs: ['open a child frame for further work: frame "bar:<id>" and parentFrame'] }
   const last = own[own.length - 1]
-  if (!own.some(r => r.move === 'openUp') || last.move === 'wakeUp') return { frame, next: 'openUp', needs: SIX }
+  if (!own.some(r => r.move === 'openUp') || last.move === 'wakeUp') return { frame, next: 'openUp', needs: SIX, alternatives: [
+    { mode: 'ouroboros', needs: ['interview (retained completed state, exact goal and owner assent, verified by server)'] },
+    { mode: 'chat', needs: ['interview (chat answers record, his reported feelings and approved goal, verified by server; owner sign-in required)'] },
+  ] }
   switch (last.move) {
-    case 'openUp': return { frame, next: 'cleanUp', needs: ['block', cardNeed(last.rolls), 'or skipped: [{ move: "cleanUp", reason }] to move past it'] }
+    case 'openUp': return { frame, next: 'cleanUp', needs: ['block', last.interview ? 'card or BAR; EA pairing unknown without a rolled Open Up, do not infer human charge' : cardNeed(last.rolls), 'or skipped: [{ move: "cleanUp", reason }] to move past it'] }
     case 'cleanUp': return { frame, next: 'growUp', needs: ['builds', 'feedings (face, compost: the Clean Up record or BAR it was fed, capability)', 'or skipped: [{ move: "growUp", reason }] to move past it'] }
     default: {
       const further = last.move === 'showUp' ? STAGES.slice(STAGES.indexOf(last.reached!) + 1) : STAGES
