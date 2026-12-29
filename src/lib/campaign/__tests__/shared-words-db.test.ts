@@ -18,7 +18,7 @@ vi.mock('next/cache', () => ({ revalidatePath: () => {} }))
 import { getCampaignHomeData } from '@/actions/campaign-home'
 import { getMyContributions } from '@/actions/campaign-contributions'
 import { shareWithCampaign, takeBackFromCampaign } from '@/actions/campaign-share'
-import { playReadFor, playSayFor } from '@/lib/cultivation/chat/store'
+import { playReadStored, playSayStored } from '@/lib/cultivation/chat/store'
 import { readNativeCampaign } from '../native-campaign'
 import { readShared, SHARE_MAX } from '../shared-words'
 
@@ -36,16 +36,17 @@ describe.skipIf(!PG)('two people tend one campaign, on a real local database', (
   const shared = async (p: string) => (await home(p))?.shared.map((s) => [s.by, s.words, s.mine])
   const share = (p: string, words: string, barId?: string) => { h.player = id(p); return shareWithCampaign({ slug, words, barId }) }
   const answer = async (p: string, words: string) => {
-    let a = await playReadFor(id(p), game)
+    let a = await playReadStored(db, id(p), game)
     for (const say of ['1', `1: ${words}`]) {
-      if ('error' in a) throw new Error(a.error)
-      a = await playSayFor(id(p), game, say, a.digest, 'test')
+      if (a.refused) throw new Error(a.refused)
+      a = await playSayStored(db, id(p), game, say, a.digest, { by: 'test' })
     }
-    if ('error' in a || a.refused) throw new Error('the game refused the answer')
+    if (a.refused) throw new Error(a.refused)
   }
 
   beforeAll(async () => {
     if (!/@(127\.0\.0\.1|localhost)[:/]/.test(PG!)) throw new Error('this test writes members: a local database only')
+    vi.stubEnv('MCP_PRIVATE_BAR_KEY', 'ab'.repeat(32))
     db = new PrismaClient({ datasources: { db: { url: PG } } }); h.db = db
     const invite = await db.invite.create({ data: { token: id('account'), maxUses: 9 } })
     for (const p of ['maker', 'elliot', 'stranger']) {
@@ -60,8 +61,10 @@ describe.skipIf(!PG)('two people tend one campaign, on a real local database', (
     await db.instanceMembership.create({ data: { instanceId, playerId: id('stranger') } })
   })
   afterAll(async () => {
-    await db.betweenPrivate.deleteMany({ where: { playerId: { endsWith: run } } })
+    vi.unstubAllEnvs()
     await db.contributionAnnotation.deleteMany({ where: { createdById: { endsWith: run } } })
+    for (const t of [db.vibulonMark, db.vibulonEvent] as unknown as (typeof db.vibulonMark)[]) await t.deleteMany({ where: { playerId: { endsWith: run } } })
+    await db.vibulon.deleteMany({ where: { ownerId: { endsWith: run } } })
     await db.customBar.deleteMany({ where: { creatorId: { endsWith: run } } })
     await db.instance.delete({ where: { id: instanceId } })
     await db.player.deleteMany({ where: { id: { endsWith: run } } })
@@ -79,8 +82,9 @@ describe.skipIf(!PG)('two people tend one campaign, on a real local database', (
     expect(await shared('elliot')).toEqual([['elliot', 'I tried it at dinner.', true], ['maker', 'What I separate: my task and yours.', false]])
     for (const [reader, other] of [['maker', 'elliot'], ['elliot', 'maker']] as const) {
       expect(JSON.stringify(await home(reader))).not.toContain(`${other} private answer`)
-      expect(JSON.stringify(await db.betweenPrivate.findMany({ where: { playerId: id(other) } }))).toContain(`${other} private answer`)
-      expect(JSON.stringify(await playReadFor(id(reader), game))).not.toContain(`${other} private answer`)
+      expect(JSON.stringify(await playReadStored(db, id(other), game))).toContain(`${other} private answer`)
+      expect((await home(reader))?.own.filter((b) => b.id.startsWith('cult-'))).toEqual([])
+      expect(JSON.stringify(await playReadStored(db, id(reader), game))).not.toContain(`${other} private answer`)
     }
 
     expect(await home('stranger')).toBeNull()

@@ -2,8 +2,8 @@
  * @file What the people of one campaign share with each other: words one of them chose to share, read by its members only.
  * @description Sharing is its own act. A share holds the exact words the person saw when they pressed Share, so editing the
  * BAR later, or playing on, never sends more. The BAR stays private and carries no campaign mark, so no campaign page that
- * lists BARs by `campaignRef` can show it. A chat-played game's answers live in the player's own private row and nothing
- * here reads that row. A share is a ContributionAnnotation keyed by the campaign's id: many campaigns can sit in one
+ * lists BARs by `campaignRef` can show it. A chat-played game's answers live encrypted in the player's own private BAR
+ * (id `cult-…`, src/lib/cultivation/chat/native-bar.ts); nothing here reads them or offers that BAR. A share is a ContributionAnnotation keyed by the campaign's id: many campaigns can sit in one
  * instance, and an instance's ref would mix them. Members are whoever `playerCampaignRefs` says they are.
  */
 import type { PrismaClient } from '@prisma/client'
@@ -37,7 +37,7 @@ export async function readShared(db: Db, playerId: string, slug: string): Promis
       select: { id: true, actionId: true, gmLabel: true, createdById: true, createdAt: true, createdBy: { select: { name: true } } },
     }),
     db.customBar.findMany({
-      where: { creatorId: playerId, type: { in: ['bar', 'charge_capture'] }, status: 'active', archivedAt: null },
+      where: { creatorId: playerId, type: { in: ['bar', 'charge_capture'] }, status: 'active', archivedAt: null, NOT: { id: { startsWith: 'cult-' } } },
       orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, title: true, description: true },
     }),
   ])
