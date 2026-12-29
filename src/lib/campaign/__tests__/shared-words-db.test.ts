@@ -38,10 +38,10 @@ describe.skipIf(!PG)('two people tend one campaign, on a real local database', (
   const answer = async (p: string, words: string) => {
     let a = await playReadStored(db, id(p), game)
     for (const say of ['1', `1: ${words}`]) {
-      if ('error' in a) throw new Error(a.error)
+      if (a.refused) throw new Error(a.refused)
       a = await playSayStored(db, id(p), game, say, a.digest, { by: 'test' })
     }
-    if ('error' in a || a.refused) throw new Error('the game refused the answer')
+    if (a.refused) throw new Error(a.refused)
   }
 
   beforeAll(async () => {
