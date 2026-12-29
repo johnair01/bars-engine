@@ -5,6 +5,11 @@ describe('Commons account bridge', () => {
   it('relays only the creation and Seed Keeper operations', () => {
     expect(allowedCommonsRequest('POST', '/api/creations/quest-seed')).toBe(true)
     expect(allowedCommonsRequest('GET', '/api/creations')).toBe(true)
+    expect(allowedCommonsRequest('POST', '/api/creations/quest-seed/play')).toBe(true)
+    expect(allowedCommonsRequest('GET', '/api/creations/quest-seed/play?seedId=commons-seed-'+'a'.repeat(32))).toBe(true)
+    expect(allowedCommonsRequest('GET', '/api/creations/quest-seed/play?seedId=commons-seed-'+'a'.repeat(32)+'&steal=id')).toBe(false)
+    expect(allowedCommonsRequest('POST', '/api/creations/quest-seed/play?seedId=commons-seed-'+'a'.repeat(32))).toBe(false)
+    expect(allowedCommonsRequest('GET', '/api/creations/quest-seed/play')).toBe(false)
     expect(allowedCommonsRequest('PATCH', '/api/creations/creation-'+'a'.repeat(32))).toBe(true)
     expect(allowedCommonsRequest('DELETE', '/api/creations')).toBe(false)
     expect(allowedCommonsRequest('POST', '/api/mcp')).toBe(false)
