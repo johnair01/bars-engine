@@ -21,6 +21,7 @@ import { POST as mcpPost } from '@/app/api/mcp/route'
 import { boardTools } from '@/lib/mcp/tool-catalog'
 import { laneOfTool } from '@/lib/work/chatgpt-lane'
 import { resolveClient, registerClient, exchangeCode, createCode, READ_ONLY_TOOLS, MEMBER_READ_TOOLS, grantsOffered } from '@/lib/mcp-oauth'
+import { PLAY_TOOL_NAMES } from '@/lib/mcp/council-tools'
 
 const ORIGIN = 'https://board.test'
 const REDIRECT = 'https://claude.ai/api/mcp/auth_callback'
@@ -303,15 +304,16 @@ describe('the read-only grant', () => {
     expect(r.back.searchParams.get('error')).toBe('access_denied')
   })
 
-  it('lists only the read tools, with their definitions unchanged, and discovers over an authenticated call', async () => {
+  it('lists read tools plus all play tools, with their definitions unchanged, and discovers over an authenticated call', async () => {
     const { token } = await signIn({ redirect: CHATGPT_REDIRECT, scope: 'council:read' })
     expect(token!.scope).toBe('council:read')
     // An interactive lane's tools are shown only to a client that lane admits, and this client is on no lane.
     const readable = READ_ONLY_TOOLS.filter((n) => !laneOfTool(n))
     const full = boardTools()
     const ro = ((await (await rpc(token!.access_token, 'tools/list')).json()) as { result: { tools: { name: string }[] } }).result.tools
-    expect(ro.map((t) => t.name).sort()).toEqual([...readable].sort())
-    expect(ro).toEqual(JSON.parse(JSON.stringify(full.filter((t) => readable.includes(t.name)))))
+    const visible = [...new Set([...readable, ...PLAY_TOOL_NAMES])]
+    expect(ro.map((t) => t.name).sort()).toEqual([...visible].sort())
+    expect(ro).toEqual(JSON.parse(JSON.stringify(full.filter((t) => readable.includes(t.name) || PLAY_TOOL_NAMES.has(t.name)))))
     expect(ro.map((t) => t.name)).toContain('pipeline_status')
     for (const w of WRITE_TOOLS) expect(ro.map((t) => t.name)).not.toContain(w)
   })
@@ -377,7 +379,8 @@ describe('the invite gate for invited members', () => {
     const res = await rpc(r.token!.access_token, 'tools/list')
     expect(res.status).toBe(200)
     const names = ((await res.json()) as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name).sort()
-    expect(names).toEqual([...MEMBER_READ_TOOLS].sort())
+    expect(names).toEqual([...new Set([...MEMBER_READ_TOOLS, ...PLAY_TOOL_NAMES])].sort())
+    expect(names).toContain('play_record_reading')
     expect(names).not.toContain('post_rows')
     expect(names).not.toContain('read_research_model')
   })
