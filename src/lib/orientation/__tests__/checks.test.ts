@@ -82,7 +82,8 @@ const call = async (token: string, name: string, args: Record<string, unknown> =
     body: JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name, arguments: args } }),
   }))
   const body = (await res.json()) as { result?: { content: { text: string }[]; isError: boolean }; error?: { code: number } }
-  return { status: res.status, body, value: body.result ? JSON.parse(body.result.content[0].text) : null }
+  // A refusal answers a plain line, not JSON.
+  return { status: res.status, body, value: body.result && !body.result.isError ? JSON.parse(body.result.content[0].text) : null }
 }
 
 describe('a newcomer reads their own orientation through the MCP', () => {
