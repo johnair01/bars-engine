@@ -7,6 +7,7 @@ import { ordinarySourceId } from '@/lib/cultivation/chat/source-game'
 import { readOrdinarySource } from '@/lib/cultivation/chat/native-bar'
 import { playReadStored, playSayStored, recordPlayReading } from '@/lib/cultivation/chat/store'
 import type { PlayAnswer } from '@/lib/cultivation/chat/play'
+import { acceptPickedMoveFruit, resolveAcceptedFruit } from '@/lib/fruit/receipts'
 
 export const dynamic = 'force-dynamic'
 const json = (data: unknown, status = 200) => NextResponse.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } })
@@ -28,6 +29,17 @@ async function soilFor(playerId: string) {
   }])), harvests: farm.harvests.map(h => ({ id: h.id, fromBarId: h.fromBarId })) }
 }
 
+// The existing native witness/receipt is the only source of usable Development Fruit.
+async function nativeFruitFor(playerId: string, barId: string) {
+  const witnesses = await db.fruitMoveWitness.findMany({ where: { ownerPlayerId: playerId, sourceBarId: barId }, take: 2 })
+  if (witnesses.length !== 1) return null
+  const moveRecordId = witnesses[0].moveRecordId
+  const row = await db.fruitReceipt.findUnique({ where: { sourceKind_sourceKey: { sourceKind: 'move-showup-picked', sourceKey: moveRecordId } }, select: { id: true } })
+  const accepted = row ? await resolveAcceptedFruit(db, row.id, playerId) : null
+  if (row && !accepted?.ok) return null
+  return { moveRecordId, receipt: accepted?.ok ? { id: accepted.receipt.id, fruit: accepted.receipt.fruit, materialSha256: accepted.receipt.materialSha256 } : null }
+}
+
 export async function GET(req: Request) {
   const player = await getCurrentPlayer()
   if (!player) return error('Sign in to enter your Homestead.', 401)
@@ -36,7 +48,7 @@ export async function GET(req: Request) {
     if (id !== null) {
       const game = gameFor(id)
       if (!game || !await readOrdinarySource(db, player.id, game)) return error('BAR not found in your custody.', 404)
-      return json({ ok: true, play: projection(await playReadStored(db, player.id, game)), soil: await soilFor(player.id) })
+      return json({ ok: true, play: projection(await playReadStored(db, player.id, game)), soil: await soilFor(player.id), nativeFruit: await nativeFruitFor(player.id, id) })
     }
     const rows = await db.customBar.findMany({ where: { creatorId: player.id, type: 'insight', status: 'active',
       visibility: { in: ['private', 'campaign'] }, archivedAt: null, isSystem: false, mergedIntoId: null, claimedById: null,
@@ -62,7 +74,14 @@ export async function POST(req: Request) {
       play = await playSayStored(db, player.id, game, b.say, b.digest, { by: 'homestead-account', sourceSeedId: b.barId })
     } else if (b.action === 'reading' && (b.when === 'before' || b.when === 'after')) {
       play = await recordPlayReading(db, player.id, game, b.digest, b.when, b.reading)
+    } else if (b.action === 'accept_fruit' && typeof b.moveRecordId === 'string') {
+      play = await playReadStored(db, player.id, game)
+      if (play.digest !== b.digest) return error('The BAR changed. Read it again.', 409)
+      const offered = await nativeFruitFor(player.id, b.barId)
+      if (!offered || offered.moveRecordId !== b.moveRecordId) return error('No matching owned native fruit is offered.', 422)
+      const accepted = await acceptPickedMoveFruit(db, { playerId: player.id, moveRecordId: offered.moveRecordId })
+      if (!accepted.ok) return error(accepted.reason, 422)
     } else return error('Unsupported cultivation act.', 400)
-    return json({ ok: true, play: projection(play), soil: await soilFor(player.id) })
+    return json({ ok: true, play: projection(play), soil: await soilFor(player.id), nativeFruit: await nativeFruitFor(player.id, b.barId) })
   } catch { return error('Your Homestead is unavailable.', 503) }
 }

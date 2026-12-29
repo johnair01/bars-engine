@@ -3,7 +3,7 @@
  * native BAR persistence in native-bar.ts: the native BARs are the sole durable history and the pure chat renderer is
  * reconstructed from them. Old BetweenPrivate histories remain read-only until an explicit migration; no legacy writes.
  */
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type { PrismaClient } from '@prisma/client'
 import { assertCanCreatePrivateDraft } from '@/lib/vault-limits'
 import { canonical, digestOf, newPlay, playRead, playSay, refuse, sessionOf, PLAY_VERSION, ASKS_NEXT, type PlayAnswer, type PlayRecord } from './play'
@@ -11,7 +11,8 @@ import { createNativeRound, readNativeGame, settleNativeRound, tendNativeRound, 
 import { settlementEligibility } from './settlement'
 import { ordinarySourceId, isOrdinarySourceGame } from './source-game'
 import { readOwnedSavedSoil, saveOwnedSoilIfCurrent, type OwnedPlotStore } from '@/lib/between/farm-store'
-import { SLOTS, settle, till } from '@/lib/between/farm'
+import { SLOTS, settle, till, water, pick, credit, WATER_COST } from '@/lib/between/farm'
+import { markCoins, withCoinIds } from '@/lib/economy/coin-marks'
 import { sourceParcelState, parcelAct } from '@/lib/between/farm-world-store'
 
 type Db = Pick<PrismaClient, '$transaction' | 'customBar'> & Partial<Pick<PrismaClient, 'lensGoal' | 'instance' | 'betweenPrivate' | 'betweenGarden'>>
@@ -27,6 +28,7 @@ export interface PlayContext {
 
 /** The native BARs are the sole durable history. Reconstruct the pure chat renderer from them. */
 async function loadPlay(db: Db, playerId: string, game: string) {
+  const today = new Date().toISOString().slice(0, 10)
   const ordinary = isOrdinarySourceGame(game)
   const source = ordinary ? await readOrdinarySource(db, playerId, game) : null
   const rounds = await readNativeGame(db, playerId, game)
@@ -55,14 +57,14 @@ async function loadPlay(db: Db, playerId: string, game: string) {
           const legacy = { ...newPlay(game), events: old.events, by: Array.isArray(old.by) ? old.by : [] }
           try {
             sessionOf(legacy)
-            return { record: legacy, current, rounds, source, ordinary, soil, parcel, availableSlots, legacy: 'readable' as const }
+            return { record: legacy, current, rounds, source, ordinary, soil, parcel, availableSlots, today, legacy: 'readable' as const }
           } catch { /* Preserve the row; a damaged history requires deliberate recovery. */ }
         }
       }
-      return { record, current, rounds, source, ordinary, soil, parcel, availableSlots, legacy: 'needs-recovery' as const }
+      return { record, current, rounds, source, ordinary, soil, parcel, availableSlots, today, legacy: 'needs-recovery' as const }
     }
   }
-  return { record, current, rounds, source, ordinary, soil, parcel, availableSlots, legacy: undefined }
+  return { record, current, rounds, source, ordinary, soil, parcel, availableSlots, today, legacy: undefined }
 }
 type Held = Awaited<ReturnType<typeof loadPlay>>
 function legacyGuard(held: Held): PlayAnswer | null {
@@ -79,12 +81,24 @@ function legacyGuard(held: Held): PlayAnswer | null {
 }
 function storedDigest(held: Held): string {
   const base = digestOf(held.record)
-  if (held.ordinary) return createHash('sha256').update(canonical([base, held.source ? ordinarySourceRevision(held.source) : null, held.soil?.homeId, held.soil?.revision.toISOString(), held.parcel, held.availableSlots])).digest('hex')
+  if (held.ordinary) return createHash('sha256').update(canonical([base, held.source ? ordinarySourceRevision(held.source) : null, held.soil?.homeId, held.soil?.revision.toISOString(), held.parcel, held.availableSlots, held.today])).digest('hex')
   if (!held.rounds.some(r => r.payload.before || r.payload.after || r.payload.settlement)) return base
   return createHash('sha256')
     .update(canonical([base, held.rounds.map(r => [r.payload.before ?? null, r.payload.after ?? null, r.payload.settlement ?? null])]))
     .digest('hex')
 }
+/** Physical affordances come from the exact owner plot and existing farm reducer, not the chat phase alone. */
+function physicalOffer(held: Held) {
+  const plot = held.current?.payload.sourcePlot
+  if (!held.ordinary || !held.source || !plot || held.soil?.homeId !== plot.homeId) return null
+  const farm = settle(held.soil.farm, held.today)
+  const cell = farm.slots[String(plot.slot)]
+  if (cell?.plant?.barId !== held.source.id || cell.plant.plantedAt !== plot.plantedAt || cell.state !== 'planted') return null
+  if (cell.plant.ripe) return playRead(held.record).phase === 'refined' ? { id: 'pick_fruit', line: 'Pick the ripe fruit from this BAR', needs: 'none' as const } : null
+  if (cell.plant.lastTendedOn !== held.today && farm.mana >= WATER_COST) return { id: 'water_plot', line: 'Water this BAR (1 mana)', needs: 'none' as const }
+  return null
+}
+
 function withBar(answer: PlayAnswer, held: Held): PlayAnswer {
   const digest = storedDigest(held)
   // Owner-only executor provenance (`by`) is persisted but never shown in an answer, so two clients show the same bytes.
@@ -110,9 +124,13 @@ function withBar(answer: PlayAnswer, held: Held): PlayAnswer {
       text: [answer.refused, 'Choose your own tilled plot for this existing BAR.', ...moves.map(m => m.n + '. ' + m.line),
         ...(moves.length ? ['Reply with the number of the plot choice.'] : ['No saved tilled plot available. Till your own soil first.']), 'State ' + digest.slice(0, 12) + '.'].filter(Boolean).join('\n') }
   }
+  const physical = physicalOffer(held)
+  const baseMoves = sourceBound ? answer.moves.filter(m => m.id !== 'new_bar') : answer.moves
+  const moves = physical ? [...baseMoves, { ...physical, n: baseMoves.length + 1 }] : baseMoves
+  let text = (sourceBound ? answer.text.replace(/^1\. Plant a new BAR in this game.*\n?/m, '') : answer.text).replace(/State [0-9a-f]{12}\.$/, 'State ' + digest.slice(0, 12) + '.')
+  if (physical) text = text.replace(/Reply with a number/, `${moves.length}. ${physical.line}\nReply with a number`)
   return {
-    ...answer, ...(sourceBound ? { moves: answer.moves.filter(m => m.id !== 'new_bar') } : {}), digest,
-    text: (sourceBound ? answer.text.replace(/^1\. Plant a new BAR in this game.*\n?/m, '') : answer.text).replace(/State [0-9a-f]{12}\.$/, 'State ' + digest.slice(0, 12) + '.'),
+    ...answer, digest, moves, text,
     ...(held.current && payload ? { barId: held.current.id, recorded: payload } : {}),
     rounds: held.rounds.map(r => r.id),
   }
@@ -123,8 +141,8 @@ function sourceGuard(held: Held): PlayAnswer | null {
   const plot = held.current?.payload.sourcePlot
   if (held.source && !held.current && held.source.gardenId === null) return null
   if (held.source && plot && held.soil?.homeId === plot.homeId &&
-      (held.soil.farm.slots[String(plot.slot)]?.plant?.barId === held.source.id ||
-        (playRead(held.record).phase === 'refined' && held.soil.farm.harvests.some(h => h.fromBarId === held.source!.id)))) return null
+      ((held.soil.farm.slots[String(plot.slot)]?.plant?.barId === held.source.id && held.soil.farm.slots[String(plot.slot)]?.plant?.plantedAt === plot.plantedAt) ||
+        (playRead(held.record).phase === 'refined' && held.soil.farm.harvests.some(h => h.fromBarId === held.source!.id && (!h.sourcePlot || (h.sourcePlot.slot === plot.slot && h.sourcePlot.plantedAt === plot.plantedAt)))))) return null
   const why = 'That existing BAR is not available for planting in your inventory, or it is already planted.'
   return { ...withBar(refuse(held.record, why), held), moves: [], text: why }
 }
@@ -181,6 +199,41 @@ export async function playSayStored(db: Db, playerId: string, game: string, say:
   // A plain "what's next?" is a read, not a pick: it answers the list again whatever digest came with it.
   if (!ASKS_NEXT.test(say.trim()) && digest !== storedDigest(held)) {
     return withBar(refuse(held.record, 'This BAR changed since you last saw it. Here is where it stands now.'), held)
+  }
+  const physical = physicalOffer(held)
+  const physicalNumber = withBar(playRead(held.record), held).moves.find(m => m.id === physical?.id)?.n
+  const requested = say.trim()
+  if (held.ordinary && held.current && (requested === 'water_plot' || requested === 'pick_fruit' || (physicalNumber !== undefined && requested === String(physicalNumber)))) {
+    if (!physical || (requested !== physical.id && requested !== String(physicalNumber)) || !held.soil || !held.source || !held.current.payload.sourcePlot)
+      return withBar(refuse(held.record, 'That physical act is not offered on this plot.'), held)
+    const observed = held.soil, plot = held.current.payload.sourcePlot, sourceRevision = ordinarySourceRevision(held.source)
+    const sourceId = held.source.id, roundRevision = held.current.revision
+    const act = physical.id, harvestId = randomUUID(), today = held.today
+    let why = 'Your soil changed. Read it again.'
+    let saved = false
+    try {
+      saved = await db.$transaction(async tx => {
+        const source = await readOrdinarySource(tx, playerId, game)
+        const current = await readOwnedSavedSoil(tx, playerId)
+        if (!source || ordinarySourceRevision(source) !== sourceRevision || source.inputs !== roundRevision ||
+            !current || current.homeId !== observed.homeId || +current.revision !== +observed.revision) return false
+        const base = settle(current.farm, today)
+        const plant = base.slots[String(plot.slot)]?.plant
+        if (!plant || plant.barId !== sourceId || plant.plantedAt !== plot.plantedAt) return false
+        const result = act === 'water_plot' ? water(base, plot.slot, 'mana', today) : pick(base, plot.slot, today, harvestId)
+        if (!result.ok) { why = result.why ?? why; return false }
+        if (!await saveOwnedSoilIfCurrent(tx, playerId, current, credit(result.farm, result.mint, today))) return false
+        if (result.mint) {
+          // Same farm coin and mark semantics, committed atomically with the persisted pick.
+          const coins = withCoinIds([{ ownerId: playerId, originSource: 'farm', originId: `farm-${plot.slot}-${today}`, originTitle: 'Farm harvest' }])
+          await tx.vibulon.createMany({ data: coins })
+          await markCoins(tx, coins, 'minted', { playerId, place: 'farm' })
+        }
+        return true
+      }, { isolationLevel: 'Serializable' })
+    } catch (error) { if ((error as { code?: string }).code !== 'P2034') throw error }
+    held = await loadPlay(db, playerId, game)
+    return withBar(saved ? playRead(held.record) : refuse(held.record, why), held)
   }
   let sourcePlot = held.current?.payload.sourcePlot
   if (held.ordinary && !held.current && !ASKS_NEXT.test(say.trim())) {

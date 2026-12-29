@@ -42,7 +42,7 @@ export type Plant = {
 }
 export type Slot = { state: 'tilled' | 'planted' | 'weeded'; clearedAt: string; plant: Plant | null }
 /** `crop` and `marks` travel with a picked crop (H-harvest-crop), so its family and form survive and a later mark can still land on it. */
-export type Harvest = { id?: string; fromBarId: string; line: string; notes: Note[]; pickedOn: string; vibeulon: 1; quests: string[]; crop?: Crop; marks?: Mark[] }
+export type Harvest = { id?: string; fromBarId: string; line: string; notes: Note[]; pickedOn: string; vibeulon: 1; quests: string[]; crop?: Crop; marks?: Mark[]; sourcePlot?: { slot: number; plantedAt: string } }
 /**
  * The tool box and the satchel (farm-toolbox-look-2 and farm-toolbox-dir-look-2, answered A on 2026-11-22). The box at the
  * gate holds every tool and seed the player has, 24 places, shown only when opened. The satchel is the ring round the hand:
@@ -224,7 +224,7 @@ export function pick(farm: Farm, i: number, today: string, harvestId?: string): 
   if (!s0?.plant?.ripe) return fail(farm, 'Not full yet')
   const f = clone(farm)
   const p = s0.plant
-  const harvest: Harvest = { ...(harvestId ? { id: harvestId } : {}), fromBarId: p.barId, line: p.line, notes: p.notes, pickedOn: today, vibeulon: 1, quests: [], ...(p.crop ? { crop: p.crop } : {}), ...(p.marks?.length ? { marks: p.marks } : {}) }
+  const harvest: Harvest = { ...(harvestId ? { id: harvestId } : {}), fromBarId: p.barId, line: p.line, notes: p.notes, pickedOn: today, vibeulon: 1, quests: [], sourcePlot: { slot: i, plantedAt: p.plantedAt }, ...(p.crop ? { crop: p.crop } : {}), ...(p.marks?.length ? { marks: p.marks } : {}) }
   f.slots[String(i)] = { ...f.slots[String(i)], state: 'tilled', plant: null }
   f.harvests.push(harvest)
   return { farm: f, ok: true, mint: 1, harvest }

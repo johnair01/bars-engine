@@ -164,7 +164,7 @@ function unwrap(row: Row, playerId: string, game: string): NativePayload {
   validate(payload)
   return payload
 }
-export async function readNativeRound(db: Db, playerId: string, game: string, round: number) {
+export async function readNativeRound(db: Pick<Db, 'customBar'>, playerId: string, game: string, round: number) {
   if (isOrdinarySourceGame(game)) {
     if (round !== 1) return null
     const row = await readOrdinarySource(db, playerId, game)
