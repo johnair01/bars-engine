@@ -129,7 +129,7 @@ export async function joinCampaign(
     return { success: true, campaignSlug: campaign.slug, alreadyMember: true }
   }
 
-  // ── No invite: the instance only. Campaign membership opens the campaign's board, so it takes an invite or play. ──
+  // ── No invite: the instance only. Campaign membership opens the campaign's board, so it takes an invite. ──
   try {
     await db.instanceMembership.create({ data: { instanceId: campaign.instanceId, playerId, roleKey: null } })
   } catch (err: unknown) {

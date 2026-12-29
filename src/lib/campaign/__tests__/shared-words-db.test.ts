@@ -55,9 +55,10 @@ describe.skipIf(!PG)('two people tend one campaign, on a real local database', (
     // The maker has no membership row of any kind, which is what createCampaign leaves for an admin.
     campaignId = (await db.campaign.create({ data: { slug, name: 'The Courage to Be Disliked', status: 'LIVE', instanceId, createdById: id('maker') } })).id
     await db.instanceMembership.create({ data: { instanceId, playerId: id('elliot') } })
-    await db.campaignMembership.create({ data: { campaignId, playerId: id('elliot'), role: 'MEMBER' } })
-    // In the same instance, but never joined this campaign.
+    await db.campaignMembership.create({ data: { campaignId, playerId: id('elliot'), role: 'MEMBER', joinedAt: new Date() } })
+    // In the same instance with a quiz result for this campaign, but never invited to it.
     await db.instanceMembership.create({ data: { instanceId, playerId: id('stranger') } })
+    await db.campaignMembership.create({ data: { campaignId, playerId: id('stranger'), role: 'MEMBER', superpower: 'connector' } })
   })
   afterAll(async () => {
     await db.betweenPrivate.deleteMany({ where: { playerId: { endsWith: run } } })

@@ -4711,6 +4711,8 @@ model CampaignMembership {
   superpower            String?
   /// 'internal' | 'external' (the addendum's orientation polarity).
   superpowerOrientation String?
+  /// When they joined through an invite made for this campaign. Null: the row only holds a quiz result and opens nothing.
+  joinedAt              DateTime?
   createdAt             DateTime       @default(now())
   campaign              Campaign       @relation("CampaignMemberships", fields: [campaignId], references: [id], onDelete: Cascade, map: "campaign_memberships_campaign_id_fkey")
   player                Player         @relation("PlayerMemberships", fields: [playerId], references: [id], onDelete: Cascade, map: "campaign_memberships_player_id_fkey")

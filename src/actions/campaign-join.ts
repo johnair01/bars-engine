@@ -1,5 +1,6 @@
 'use server'
 
+import { JOINED } from '@/lib/campaign/player-campaigns'
 import { db } from '@/lib/db'
 import { getCurrentPlayer } from '@/lib/auth'
 import { revalidatePath } from 'next/cache'
@@ -205,8 +206,8 @@ export async function validateCampaignInviteToken(
 
   let isAlreadyMember = false
   if (player) {
-    const membership = await db.campaignMembership.findUnique({
-      where: { campaignId_playerId: { campaignId: campaign.id, playerId: player.id } },
+    const membership = await db.campaignMembership.findFirst({
+      where: { campaignId: campaign.id, playerId: player.id, ...JOINED },
       select: { id: true },
     })
     isAlreadyMember = !!membership

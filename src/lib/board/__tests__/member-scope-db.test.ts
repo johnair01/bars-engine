@@ -39,9 +39,9 @@ describe.skipIf(!PG)('an invited member on a real local database', () => {
       await db.player.create({ data: { id: slug(p), name: p, contactType: 'email', contactValue: `${slug(p)}@example.com`, inviteId: invite.id } })
       await db.councilMember.create({ data: { playerId: slug(p), role: 'contributor', lanes: ['claude'] } })
     }
-    const join = async (p: string, c: string) => db.campaignMembership.create({
-      data: { playerId: slug(p), role: 'MEMBER', campaignId: (await db.campaign.findUniqueOrThrow({ where: { slug: slug(c) } })).id } })
-    await join('in', 'live'); await join('quiz', 'draft')
+    const join = async (p: string, c: string, joinedAt: Date | null = new Date()) => db.campaignMembership.create({
+      data: { playerId: slug(p), role: 'MEMBER', joinedAt, campaignId: (await db.campaign.findUniqueOrThrow({ where: { slug: slug(c) } })).id } })
+    await join('in', 'live'); await join('quiz', 'draft'); await join('quiz', 'live', null)
     await row('q-live', { goal: slug('live') })
     await row('q-other', { goal: slug('other') })
     await row('q-draft', { goal: slug('draft') })

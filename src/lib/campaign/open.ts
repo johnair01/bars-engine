@@ -12,6 +12,7 @@ import { db } from '@/lib/db'
 import { validateCampaignParentAssignment } from '@/lib/campaign-hierarchy'
 import { fireLifecycleHooks, validateTransition, type RequiredRole } from '@/lib/campaign-lifecycle'
 import '@/lib/campaign-lifecycle-hooks' // registers the share-link hook that approval fires
+import { publicOrigin } from '@/lib/mcp-oauth'
 import { campaignInvitePath } from './invite-join'
 
 export type ActionResult = { success: true; message: string } | { error: string }
@@ -248,10 +249,8 @@ export async function inviteLinkAs(
   })
 
   // --- Build shareable URL ---
-  const baseUrl =
-    typeof process.env.NEXT_PUBLIC_APP_URL === 'string'
-      ? process.env.NEXT_PUBLIC_APP_URL.replace(/\/$/, '')
-      : ''
+  // The same address the MCP sign-in uses, so a link never comes back without a domain.
+  const baseUrl = publicOrigin()
 
   const inviteUrl = `${baseUrl}${campaignInvitePath(campaign.slug, token)}`
 

@@ -1,5 +1,6 @@
 import { notFound, redirect } from 'next/navigation'
 import { cookies } from 'next/headers'
+import { JOINED } from '@/lib/campaign/player-campaigns'
 import { db } from '@/lib/db'
 import { getCampaignSkin } from '@/lib/ui/campaign-skin'
 import { CampaignJoinView } from './CampaignJoinView'
@@ -66,8 +67,8 @@ export default async function CampaignJoinPage(props: {
     })
 
     // A member of the instance who holds an invite has not joined this campaign yet: let them use it.
-    const joined = !inviteToken || await db.campaignMembership.findUnique({
-      where: { campaignId_playerId: { campaignId: campaign.id, playerId } },
+    const joined = !inviteToken || await db.campaignMembership.findFirst({
+      where: { campaignId: campaign.id, playerId, ...JOINED },
       select: { id: true },
     })
     if (membership && joined) {
