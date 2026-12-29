@@ -1,0 +1,25 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>The first walk, in the Commons</title>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<style>
+html,body{margin:0;height:100%;background:#1d2422;color:#f1ead8;font:14px/1.35 Georgia,serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#hud{position:fixed;left:10px;top:max(8px,env(safe-area-inset-top));right:10px;pointer-events:none;text-shadow:0 1px 3px #000}
+#status{font-size:12px;opacity:.85} #journal{font-size:12px;margin-top:4px;max-width:340px}
+#stick{position:fixed;left:22px;bottom:max(22px,env(safe-area-inset-bottom));width:110px;height:110px;border-radius:50%;background:rgba(20,28,26,.35);border:1px solid rgba(241,234,216,.35);touch-action:none}
+#knob{position:absolute;left:35px;top:35px;width:40px;height:40px;border-radius:50%;background:rgba(241,234,216,.6)}
+button{font:13px Georgia,serif;color:#f1ead8;background:rgba(40,52,48,.9);border:1px solid #b89a5a;border-radius:10px;padding:8px 12px;min-height:44px}
+#jump{position:fixed;right:22px;bottom:max(30px,env(safe-area-inset-bottom));width:70px;height:70px;border-radius:50%}
+#talkbtn{position:fixed;right:22px;bottom:calc(max(30px,env(safe-area-inset-bottom)) + 84px)}
+#talk{position:fixed;left:8px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));max-height:46dvh;overflow:auto;background:rgba(24,30,28,.95);border:1px solid #b89a5a;border-radius:12px;padding:10px 12px}
+#talk p{margin:6px 0 8px} .moves{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px} .moves button{text-align:left;min-height:48px} .moves small{color:#e8c77a}
+#labels{position:fixed;inset:0;pointer-events:none;overflow:hidden} .lbl{position:absolute;left:0;top:0;pointer-events:auto;min-height:0;padding:2px 8px;font-size:12px;border-radius:9px;background:rgba(24,30,28,.78);border-color:rgba(232,199,122,.7);white-space:nowrap}
+#barbtn{position:fixed;left:142px;bottom:max(30px,env(safe-area-inset-bottom))} #talk .row{display:flex;flex-wrap:wrap;gap:6px} #talk textarea{width:100%;box-sizing:border-box;font:13px Georgia,serif;background:#121816;color:#f1ead8;border:1px solid #5d5640;border-radius:8px;padding:6px;margin:4px 0}
+#talk button.on{background:#6b5a2e} #talk .hear{float:right;min-height:32px;padding:4px 10px} #talk .tag{border:1px solid #e8c77a;border-radius:8px;padding:0 6px;font-size:11px} #talk .tag.future{border-color:#9fb6c8;color:#9fb6c8} #talk .from{color:#c9bfa3} #talk a.act{color:#ffd98a;font-size:15px}
+@media (min-aspect-ratio:1/1){#talk{left:auto;right:10px;top:10px;bottom:10px;width:min(380px,42vw);max-height:none}}
+</style><style>body.oq-on #hud{display:none}body.oq-near #talkbtn{display:none}body.oq-open :is(#stick,#jump,#barbtn,#talkbtn,#labels){visibility:hidden}</style></head><body><canvas id="c"></canvas>
+<div id="hud"><div id="status">Loading…</div><div id="journal"></div></div>
+<div id="stick"><div id="knob"></div></div><button id="jump" aria-label="Jump">Jump</button><button id="talkbtn" hidden>Talk</button><button id="barbtn">BAR</button>
+<div id="talk" hidden></div>
+<script type="module" src="./host-commons.js"></script>
+</body></html>

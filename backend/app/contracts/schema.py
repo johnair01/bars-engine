@@ -12,6 +12,7 @@ from .contract import DesignContract, EffectiveContract, SurfaceBinding
 from .findings import Finding
 from .go_turns import GoResult, GoTurn
 from .look import Answer, Look
+from .playable_quest import PlayableQuest
 from .stages import StageLog
 
 DIR = Path(__file__).parent / "schema"
@@ -26,6 +27,7 @@ MODELS: dict[str, type[BaseModel]] = {
     "look": Look,
     "look-answer": Answer,
     "card-play": CardPlay,
+    "playable-quest": PlayableQuest,
 }
 # The card's shape sits with the other move shapes the board reads, at the repo root.
 MOVES_DIR = Path(__file__).resolve().parents[3] / "schemas" / "moves"
@@ -40,7 +42,7 @@ def render(model: type[BaseModel]) -> str:
     return json.dumps(model.model_json_schema(), indent=2, sort_keys=True) + "\n"
 
 
-HOME.update({"go-turn": MOVES_DIR, "go-result": MOVES_DIR})
+HOME.update({"go-turn": MOVES_DIR, "go-result": MOVES_DIR, "playable-quest": MOVES_DIR})
 
 
 def main(argv: list[str]) -> int:

@@ -1,0 +1,67 @@
+{
+ "schema": "quest-binding-0.1",
+ "world": "patreon-village-3d",
+ "quest": "grove-workshop",
+ "places": {
+  "grove": {
+   "zone": "forest",
+   "at": [
+    100,
+    0
+   ],
+   "who": "The grove",
+   "name": "The grove",
+   "prop": [
+    0,
+    -0.6
+   ]
+  },
+  "tea": {
+   "person": "tea",
+   "who": "the Tea keeper",
+   "prop": [
+    0.9,
+    0.5
+   ]
+  },
+  "joiner": {
+   "person": "joiner",
+   "who": "the Joiner",
+   "prop": [
+    0.9,
+    0.5
+   ]
+  },
+  "farm": {
+   "page": "home.html",
+   "at": [
+    -12,
+    6
+   ],
+   "act": "Go home",
+   "who": "Your homestead"
+  }
+ },
+ "paths": {
+  "forest": {
+   "at": [
+    13,
+    6
+   ],
+   "label": "Take the path to the forest"
+  },
+  "village": {
+   "label": "Go back to the village",
+   "from": {
+    "forest": [
+     100,
+     8
+    ],
+    "home": [
+     200,
+     8
+    ]
+   }
+  }
+ }
+}

@@ -162,7 +162,29 @@ def load_allow():
             if ln.strip() and not ln.lstrip().startswith("#")]
 
 
+def villager_leave():
+    """Shapes a villager may use, by the exact line they say (Wendell, card villager-speech-checker-q-1, 2026-12-28: "Yes,
+    villager by villager. Only the habits heard in lines I passed."). src/lib/live/copy-gate.ts holds the same rule."""
+    import json
+    def strings(x):
+        return [x] if isinstance(x, str) else [s for y in (x.values() if isinstance(x, dict) else x if isinstance(x, list) else []) for s in strings(y)]
+    out = {}
+    for v in json.loads((ROOT / "src/lib/story-quest/voices.json").read_text(encoding="utf-8"))["voices"].values():
+        shapes_ok = {s["shape"] for s in v["pull"]["speech"]}
+        said = v["passed"] + strings(v["life"]) + [t["line"] for p in v["pull"]["plays"] for t in p["turns"]] + strings(v["pull"].get("around"))
+        out.update({ln: shapes_ok for ln in said if " " in ln})
+    return out
+
+
+LEAVE = villager_leave()
+
+
 def scan_text(text, allow):
+    t = text.strip()  # a reader may cut a line at its apostrophes, so a piece of a villager's line counts as the line
+    return [h for h in _scan_text(text, allow) if not any(h[0] in ok and t in ln for ln, ok in LEAVE.items())]
+
+
+def _scan_text(text, allow):
     low = text.lower()
     if any(a and a in low for a in allow):
         return []

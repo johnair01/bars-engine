@@ -1,0 +1,973 @@
+{
+ "schema": "playable-quest-0.3",
+ "id": "orientation-ch1",
+ "version": "0.4.0",
+ "title": "The first walk",
+ "about": "Chapter 1 as one loop: carry seed out, plant one of your own, meet the people it touches, bring a harvest home and tell the Seed Carrier what you heard. Every button is a deed in backend/app/contracts/player-deeds.json. Nothing here names a world or a coordinate; a world supplies those in its own binding file. Farm numbers live in src/lib/between/farm.ts.",
+ "wording": "Agent drafts for Wendell to correct. What each person wants, hides and owes comes from live/village-inhabitants-002/residents.json, whose residents are provisional. The seven oath lines are Wendell's to write; the list stays empty until he does (board row ch1-oath-words-2).",
+ "source": "live/ch1-route/index.html, stops 1 to 7",
+ "start": "seed",
+ "places": [
+  "field",
+  "court",
+  "farm",
+  "gate",
+  "bell",
+  "hollow",
+  "stone"
+ ],
+ "content": {
+  "oath": [],
+  "feelings": [
+   {
+    "id": "joy",
+    "label": "Joy",
+    "color": "#6ec24a"
+   },
+   {
+    "id": "anger",
+    "label": "Anger",
+    "color": "#d9512c"
+   },
+   {
+    "id": "neutral",
+    "label": "Neutrality",
+    "color": "#d8b25a"
+   },
+   {
+    "id": "fear",
+    "label": "Fear",
+    "color": "#b9c4d6"
+   },
+   {
+    "id": "sadness",
+    "label": "Sadness",
+    "color": "#4f86c6"
+   }
+  ]
+ },
+ "people": [
+  {
+   "id": "seed",
+   "resident": "field",
+   "voice": "Practical, busy hands, tells you where not to stand. Keeps things to herself until you ask.",
+   "wants": "To know who planted the far bed by the well",
+   "blocked": "She cannot leave the beds, and the spring seed has to go out",
+   "helps": "Somebody to carry the sacks to the Road Walker",
+   "tie": "The Lamp Keeper burns her husks and has never told her"
+  },
+  {
+   "id": "road",
+   "resident": "court",
+   "voice": "Dry, easy company, jokes when a question lands near him.",
+   "wants": "To be counted in as a neighbour",
+   "blocked": "In two years he has been paid and never asked to sit down",
+   "helps": "Somebody who stays long enough to grow something",
+   "tie": "The Gate Keeper counts him every day and has never asked where he sleeps"
+  },
+  {
+   "id": "gate",
+   "resident": "gate",
+   "voice": "Exact and fair. Counts out loud. Kinder than the counting sounds.",
+   "wants": "Every name that goes out comes back",
+   "blocked": "There is a number for the Road Walker on the slate and nothing else",
+   "helps": "A player who says where they are going",
+   "tie": "The Gate Keeper shuts the gate on the first stroke of the bell"
+  },
+  {
+   "id": "lamp",
+   "resident": "bell",
+   "voice": "Finishes the job in his hands before he answers. Shy about favours.",
+   "wants": "To ring the bell and have nobody left outside",
+   "blocked": "The gate shuts on the first stroke, and he has never asked for longer",
+   "helps": "Somebody to tell the Seed Carrier where her husks go",
+   "tie": "His lamps burn oil pressed from the Seed Carrier's husks"
+  }
+ ],
+ "stops": [
+  {
+   "id": "field",
+   "name": "The Seed Carrier",
+   "cue": "Talk to {who}"
+  },
+  {
+   "id": "court",
+   "name": "The Road Walker",
+   "cue": "Carry the sacks to {who}",
+   "cueIf": [
+    {
+     "when": {
+      "sacks": "one"
+     },
+     "cue": "Carry the sack to {who}"
+    },
+    {
+     "when": {
+      "sacks": "none"
+     },
+     "cue": "Go and meet {who}"
+    }
+   ]
+  },
+  {
+   "id": "farm",
+   "name": "Your homestead",
+   "cue": "Take the seed home"
+  },
+  {
+   "id": "gate",
+   "name": "The Gate Keeper",
+   "cue": "Go to the gate"
+  },
+  {
+   "id": "bell",
+   "name": "The Lamp Keeper",
+   "cue": "Go to the bell"
+  },
+  {
+   "id": "hollow",
+   "name": "The Hollow",
+   "cue": "Walk to the Hollow"
+  },
+  {
+   "id": "stone",
+   "name": "The heart stone",
+   "cue": "Bring your spirit to the stone"
+  },
+  {
+   "id": "harvest",
+   "name": "Your homestead",
+   "cue": "Go home to your plant",
+   "place": "farm"
+  },
+  {
+   "id": "home",
+   "name": "The Seed Carrier",
+   "cue": "Carry your harvest to {who}",
+   "place": "field"
+  }
+ ],
+ "scenes": [
+  {
+   "id": "seed",
+   "stop": "field",
+   "kind": "meet",
+   "person": "seed",
+   "act": "Talk to {who}",
+   "shift": {
+    "from": "You know nobody here",
+    "to": "You carry something somebody needs"
+   },
+   "wakeUp": {
+    "line": "Step around the beds, not over them. Those two sacks are the spring seed. The Road Walker is waiting for them. I can't leave my beds.",
+    "plays": "seed.blocked"
+   },
+   "openUp": {
+    "ask": "Where does the seed go?",
+    "line": "Over the hill, on his back. They plant it, and I get some home again in autumn. It's how I've still got any after a bad year.",
+    "plays": "seed.helps"
+   },
+   "cleanUp": {
+    "ask": "What are you busy with?",
+    "line": "That far bed by the well. Coming up green, and I never planted it. I'd like a word with whoever did.",
+    "plays": "seed.wants"
+   },
+   "growUp": {
+    "ask": "What's the Road Walker like?",
+    "line": "Good company. Ask him anything but where he slept.",
+    "plays": "road.tie"
+   },
+   "showUp": [
+    {
+     "id": "help",
+     "ask": "I'll take the seed to him",
+     "plays": "seed.helps",
+     "needs": [],
+     "to": "field.load"
+    }
+   ],
+   "leave": {
+    "ask": "I'd rather just look round",
+    "to": "road",
+    "set": {
+     "sacks": "none"
+    }
+   }
+  },
+  {
+   "id": "road",
+   "stop": "court",
+   "kind": "meet",
+   "person": "road",
+   "act": "Talk to {who}",
+   "shift": {
+    "from": "He's the man who takes the seed",
+    "to": "You know nobody here has asked him to sit down"
+   },
+   "wakeUp": {
+    "line": "That's the spring seed! Good, thank you. Four empty beds over the hill, and a man who writes me letters about them.",
+    "lineIf": [
+     {
+      "when": {
+       "sacks": "two"
+      },
+      "line": "Both sacks! You'll feel that tomorrow. Four empty beds over the hill, and a man who writes me letters about them."
+     },
+     {
+      "when": {
+       "sacks": "none"
+      },
+      "line": "New face. The seed's still over with her, is it? No matter. My legs know the way."
+     }
+    ],
+    "plays": "road.helps"
+   },
+   "openUp": {
+    "ask": "What's it like out there?",
+    "line": "Long and quiet. Then you come home, and the Gate Keeper counts you in, and you're a mark on a slate with boots on.",
+    "plays": "road.wants"
+   },
+   "cleanUp": {
+    "ask": "Do you live here?",
+    "line": "Two years I've carried for them. They pay me on the nail. Nobody's ever said sit down.",
+    "plays": "road.blocked"
+   },
+   "growUp": {
+    "ask": "What would change that?",
+    "line": "Something in the ground, I think. People ask after you when you've got a plant. I'm never here long enough to water one.",
+    "plays": "road.helps"
+   },
+   "showUp": [
+    {
+     "id": "plant",
+     "ask": "I could plant something",
+     "plays": "road.helps",
+     "needs": [],
+     "to": "road.part"
+    }
+   ],
+   "leave": {
+    "ask": "I have to go",
+    "to": "road.part"
+   }
+  },
+  {
+   "id": "gate",
+   "stop": "gate",
+   "kind": "meet",
+   "person": "gate",
+   "act": "Talk to {who}",
+   "shift": {
+    "from": "You're a stranger at a small door",
+    "to": "Somebody has written down that you'll be back"
+   },
+   "wakeUp": {
+    "line": "Name or no name, you get counted. It's not an insult. You're nineteen today.",
+    "plays": "gate.wants"
+   },
+   "openUp": {
+    "ask": "Why do you count?",
+    "line": "So everyone who goes out comes back in. A number's quick. I'd rather it were names.",
+    "plays": "gate.wants"
+   },
+   "cleanUp": {
+    "ask": "Who do you worry about?",
+    "line": "The Road Walker. Out every morning, in every night. I've never asked where he sleeps. It would sound like an inspection.",
+    "plays": "gate.blocked"
+   },
+   "growUp": {
+    "ask": "Why is the door so small?",
+    "line": "So you stop at it. People run through a big door. Here you slow down and say where you're going. Then I write it on the slate.",
+    "plays": "gate.helps"
+   },
+   "showUp": [
+    {
+     "id": "errand",
+     "ask": "Say where you're going",
+     "plays": "gate.helps",
+     "needs": [],
+     "to": "gate.part"
+    }
+   ],
+   "leave": {
+    "ask": "I'd rather not say",
+    "to": "gate.part",
+    "set": {
+     "errand": "kept"
+    }
+   }
+  },
+  {
+   "id": "lamp",
+   "stop": "bell",
+   "kind": "meet",
+   "person": "lamp",
+   "act": "Talk to {who}",
+   "shift": {
+    "from": "It's a bell on a frame",
+    "to": "You know who it's for, and what keeps the lamps lit"
+   },
+   "wakeUp": {
+    "line": "Lamps first, then talk. One more wick. There. You'll be the first walk. It's up on the Gate Keeper's slate.",
+    "lineIf": [
+     {
+      "when": {
+       "errand": "kept"
+      },
+      "line": "Lamps first, then talk. One more wick. There. So you wouldn't say where you're off to. The whole gate heard. Good for you."
+     }
+    ],
+    "plays": "lamp.tie"
+   },
+   "openUp": {
+    "ask": "What's the bell for?",
+    "line": "Eleven strokes at dusk, to call everyone in. I'd like to ring it once and know there's nobody left out in the dark.",
+    "plays": "lamp.wants"
+   },
+   "cleanUp": {
+    "ask": "Isn't there always somebody?",
+    "line": "The gate shuts on my first stroke. I've ten more to go. I've never asked for it to be held.",
+    "plays": "lamp.blocked"
+   },
+   "growUp": {
+    "ask": "What do the lamps burn?",
+    "line": "Husks. The Seed Carrier throws them out and I press them for oil. She doesn't know. I should have said, about two years ago.",
+    "plays": "lamp.helps"
+   },
+   "showUp": [
+    {
+     "id": "promise",
+     "ask": "Ask to ring the bell",
+     "plays": "lamp.wants",
+     "needs": [],
+     "to": "bell.oath"
+    }
+   ],
+   "leave": {
+    "ask": "I have to go",
+    "to": "hollow.charge"
+   }
+  }
+ ],
+ "nodes": [
+  {
+   "id": "field.load",
+   "stop": "field",
+   "answers": "seed",
+   "line": "One leaves you a free hand. Two is slow going. Nobody gives you a medal for it.",
+   "choices": [
+    {
+     "id": "one",
+     "label": "Carry one sack",
+     "to": "court.drop",
+     "set": {
+      "sacks": "one"
+     },
+     "do": [
+      {
+       "carry": 1
+      }
+     ]
+    },
+    {
+     "id": "two",
+     "label": "Carry both sacks",
+     "to": "court.drop",
+     "set": {
+      "sacks": "two"
+     },
+     "do": [
+      {
+       "carry": 2
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "court.drop",
+   "stop": "court",
+   "act": "Set the seed down",
+   "do": [
+    {
+     "drop": true
+    }
+   ],
+   "to": "road"
+  },
+  {
+   "id": "road.part",
+   "stop": "court",
+   "answers": "road",
+   "line": "Here. One seed, out of the sack. Call it your first walk. It'll be ripe when you've finished walking. How did you feel, coming over?",
+   "lineIf": [
+    {
+     "when": {
+      "sacks": "none"
+     },
+     "line": "Here. One seed, out of my pocket. Call it your first walk. It'll be ripe when you've finished walking. How did you feel, coming over?"
+    }
+   ],
+   "pick": {
+    "from": "feelings",
+    "set": "feltFirst"
+   },
+   "to": "farm.till"
+  },
+  {
+   "id": "farm.till",
+   "stop": "farm",
+   "act": "Dig a plot",
+   "farm": "till",
+   "move": "wakeUp",
+   "do": [
+    {
+     "till": true
+    }
+   ],
+   "to": "farm.plant"
+  },
+  {
+   "id": "farm.plant",
+   "stop": "farm",
+   "act": "Plant the seed",
+   "farm": "plant",
+   "line": "The Road Walker's seed. It stands for one job: finish your first walk. It ripens when you've done it.",
+   "choices": [
+    {
+     "id": "plant",
+     "label": "Plant the seed",
+     "to": "farm.water",
+     "set": {
+      "planted": "yes"
+     },
+     "do": [
+      {
+       "plant": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "farm.water",
+   "stop": "farm",
+   "act": "Water the seed",
+   "farm": "water",
+   "move": "openUp",
+   "do": [
+    {
+     "water": true
+    }
+   ],
+   "to": "gate"
+  },
+  {
+   "id": "farm.weeds",
+   "stop": "farm",
+   "act": "Pull the weeds",
+   "farm": "reclear",
+   "move": "cleanUp",
+   "line": "Weeds grew while you were away. Your plant is alive under them. What kept you?",
+   "choices": [
+    {
+     "id": "work",
+     "label": "Other work",
+     "to": "@back",
+     "do": [
+      {
+       "weeds": false
+      }
+     ]
+    },
+    {
+     "id": "rest",
+     "label": "I needed rest",
+     "to": "@back",
+     "do": [
+      {
+       "weeds": false
+      }
+     ]
+    },
+    {
+     "id": "forgot",
+     "label": "I forgot",
+     "to": "@back",
+     "do": [
+      {
+       "weeds": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "gate.part",
+   "stop": "gate",
+   "answers": "gate",
+   "line": "No errand, then. I'll put \"walking\". You're still nineteen. I still want you back. Mind your head.",
+   "lineIf": [
+    {
+     "when": {
+      "gate.showUp": "yes"
+     },
+     "line": "First walk, and a seed in the ground. Then you've a reason to come back. It's on the slate. Mind your head."
+    }
+   ],
+   "choices": [
+    {
+     "id": "on",
+     "label": "Go through the small door",
+     "to": "lamp",
+     "do": [
+      {
+       "open": "gate"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "bell.oath",
+   "stop": "bell",
+   "answers": "lamp",
+   "line": "Seven lines are said here. Which one is yours today?",
+   "pick": {
+    "from": "oath",
+    "set": "oath",
+    "ifEmpty": "bell.ring"
+   },
+   "set": {
+    "rang": "yes"
+   },
+   "do": [
+    {
+     "ring": true
+    }
+   ],
+   "to": "hollow.charge"
+  },
+  {
+   "id": "bell.ring",
+   "stop": "bell",
+   "answers": "lamp",
+   "line": "One pull, that's allowed. People make a promise first. Say yours out loud, I'll look at my lamps.",
+   "choices": [
+    {
+     "id": "ring",
+     "label": "Ring the bell",
+     "to": "hollow.charge",
+     "set": {
+      "rang": "yes"
+     },
+     "do": [
+      {
+       "ring": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hollow.charge",
+   "stop": "hollow",
+   "act": "Step into the Hollow",
+   "line": "Your spirit is made from a feeling you carry. Which one is with you now?",
+   "pick": {
+    "from": "feelings",
+    "set": "charge"
+   },
+   "to": "hollow.want"
+  },
+  {
+   "id": "hollow.want",
+   "stop": "hollow",
+   "line": "Your spirit wants to know the rest. Which of these do you want most?",
+   "choices": [
+    {
+     "id": "rest",
+     "label": "To rest",
+     "to": "hollow.wall",
+     "set": {
+      "want": "To rest"
+     }
+    },
+    {
+     "id": "seen",
+     "label": "To be seen",
+     "to": "hollow.wall",
+     "set": {
+      "want": "To be seen"
+     }
+    },
+    {
+     "id": "build",
+     "label": "To build something that lasts",
+     "to": "hollow.wall",
+     "set": {
+      "want": "To build something that lasts"
+     }
+    },
+    {
+     "id": "belong",
+     "label": "To belong",
+     "to": "hollow.wall",
+     "set": {
+      "want": "To belong"
+     }
+    }
+   ]
+  },
+  {
+   "id": "hollow.wall",
+   "stop": "hollow",
+   "line": "Which wall stands between you and that?",
+   "choices": [
+    {
+     "id": "doubt",
+     "label": "My own doubt",
+     "to": "stone.want",
+     "set": {
+      "wall": "My own doubt"
+     },
+     "do": [
+      {
+       "spirit": "charge"
+      }
+     ]
+    },
+    {
+     "id": "time",
+     "label": "Not enough time",
+     "to": "stone.want",
+     "set": {
+      "wall": "Not enough time"
+     },
+     "do": [
+      {
+       "spirit": "charge"
+      }
+     ]
+    },
+    {
+     "id": "fear",
+     "label": "Fear of being seen",
+     "to": "stone.want",
+     "set": {
+      "wall": "Fear of being seen"
+     },
+     "do": [
+      {
+       "spirit": "charge"
+      }
+     ]
+    },
+    {
+     "id": "alone",
+     "label": "No one to ask",
+     "to": "stone.want",
+     "set": {
+      "wall": "No one to ask"
+     },
+     "do": [
+      {
+       "spirit": "charge"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "stone.want",
+   "stop": "stone",
+   "act": "Set your spirit on the stone",
+   "do": [
+    {
+     "rest": true
+    }
+   ],
+   "to": "stone.feel"
+  },
+  {
+   "id": "stone.feel",
+   "stop": "stone",
+   "line": "Your spirit settles on the stone and tells you what you told it: “{want}.” What do you feel now?",
+   "pick": {
+    "from": "feelings",
+    "set": "feltLast"
+   },
+   "to": "harvest.ripen"
+  },
+  {
+   "id": "harvest.ripen",
+   "stop": "harvest",
+   "act": "Kneel by your plant",
+   "farm": "ripen",
+   "move": "growUp",
+   "line": "You finished your walk, so your plant can ripen. Which part will you remember?",
+   "choices": [
+    {
+     "id": "seed",
+     "label": "Carrying the seed",
+     "to": "harvest.pick",
+     "set": {
+      "did": "Carrying the seed"
+     },
+     "do": [
+      {
+       "kneel": true
+      },
+      {
+       "ripen": true
+      }
+     ],
+     "when": {
+      "unless": {
+       "sacks": "none"
+      }
+     }
+    },
+    {
+     "id": "promise",
+     "label": "Making my promise",
+     "to": "harvest.pick",
+     "set": {
+      "did": "Making my promise"
+     },
+     "do": [
+      {
+       "kneel": true
+      },
+      {
+       "ripen": true
+      }
+     ],
+     "when": {
+      "vars": {
+       "rang": "yes"
+      }
+     }
+    },
+    {
+     "id": "people",
+     "label": "The people I met",
+     "to": "harvest.pick",
+     "set": {
+      "did": "The people I met"
+     },
+     "do": [
+      {
+       "kneel": true
+      },
+      {
+       "ripen": true
+      }
+     ]
+    },
+    {
+     "id": "wall",
+     "label": "Naming my wall",
+     "to": "harvest.pick",
+     "set": {
+      "did": "Naming my wall"
+     },
+     "do": [
+      {
+       "kneel": true
+      },
+      {
+       "ripen": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "harvest.pick",
+   "stop": "harvest",
+   "act": "Pick your harvest",
+   "farm": "pick",
+   "set": {
+    "picked": "yes"
+   },
+   "do": [
+    {
+     "pick": true
+    }
+   ],
+   "to": "home.give"
+  },
+  {
+   "id": "home.give",
+   "stop": "home",
+   "act": "Give your harvest to {who}",
+   "farm": "give",
+   "move": "showUp",
+   "do": [
+    {
+     "give": true
+    }
+   ],
+   "to": "home.thanks"
+  },
+  {
+   "id": "home.thanks",
+   "stop": "home",
+   "answers": "seed",
+   "line": "Three pods off one seed. That's next spring sorted. Come round the beds and sit. What did you hear out there?",
+   "choices": [
+    {
+     "id": "husks",
+     "label": "Tell her where her husks go",
+     "to": "home.husks",
+     "set": {
+      "told": "husks"
+     },
+     "when": {
+      "vars": {
+       "lamp.growUp": "yes"
+      }
+     }
+    },
+    {
+     "id": "road",
+     "label": "Tell her nobody asks the Road Walker in",
+     "to": "home.road",
+     "set": {
+      "told": "road"
+     },
+     "when": {
+      "vars": {
+       "road.cleanUp": "yes"
+      }
+     }
+    },
+    {
+     "id": "gate",
+     "label": "Tell her who the Gate Keeper worries about",
+     "to": "home.gate",
+     "set": {
+      "told": "gate"
+     },
+     "when": {
+      "vars": {
+       "gate.cleanUp": "yes"
+      }
+     }
+    },
+    {
+     "id": "nothing",
+     "label": "Say nothing",
+     "to": "end",
+     "set": {
+      "told": "nothing"
+     }
+    }
+   ]
+  },
+  {
+   "id": "home.husks",
+   "stop": "home",
+   "answers": "seed",
+   "line": "My husks? In every lamp? Two years I've walked home by that light. I'll leave him a full basket at the post. He can stop creeping about.",
+   "choices": [
+    {
+     "id": "stay",
+     "label": "Stay a while",
+     "to": "end"
+    }
+   ]
+  },
+  {
+   "id": "home.road",
+   "stop": "home",
+   "answers": "seed",
+   "line": "Nobody's said sit down? I've handed that man seed over a fence for two years. There's a stool here. I'll tell him myself.",
+   "choices": [
+    {
+     "id": "stay",
+     "label": "Stay a while",
+     "to": "end"
+    }
+   ]
+  },
+  {
+   "id": "home.gate",
+   "stop": "home",
+   "answers": "seed",
+   "line": "The Gate Keeper, worrying? All I ever get is numbers. Well! He eats his supper on the gate bench. I'll pass that on.",
+   "choices": [
+    {
+     "id": "stay",
+     "label": "Stay a while",
+     "to": "end"
+    }
+   ]
+  },
+  {
+   "id": "end",
+   "stop": "home",
+   "end": true,
+   "line": "You went out with her seed and came home with your own. The Gate Keeper rubs out nineteen and writes your name. Your first walk is done. Your rank is Initiate.",
+   "lineIf": [
+    {
+     "when": {
+      "sacks": "none"
+     },
+     "line": "You went out to look round and came home with a harvest. The Gate Keeper rubs out nineteen and writes your name. Your first walk is done. Your rank is Initiate."
+    }
+   ],
+   "recap": [
+    [
+     "You carried",
+     "{sacks}",
+     {
+      "sacks": {
+       "one": "One sack of seed",
+       "two": "Two sacks of seed",
+       "none": "Nothing. You looked round"
+      }
+     }
+    ],
+    [
+     "You felt first",
+     "{feltFirst}"
+    ],
+    [
+     "You feel now",
+     "{feltLast}"
+    ],
+    [
+     "You want",
+     "{want}"
+    ],
+    [
+     "Your wall",
+     "{wall}"
+    ],
+    [
+     "You will remember",
+     "{did}"
+    ],
+    [
+     "You passed on",
+     "{told}",
+     {
+      "told": {
+       "husks": "Where her husks go",
+       "road": "Nobody asks the Road Walker in",
+       "gate": "Who the Gate Keeper worries about",
+       "nothing": "Nothing yet"
+      }
+     }
+    ]
+   ]
+  }
+ ],
+ "weeds": "farm.weeds",
+ "seed": {
+  "id": "bar-first-walk",
+  "line": "Finish my first walk"
+ }
+}

@@ -1,0 +1,23 @@
+{
+  "schema": "player-deeds-0.1",
+  "deeds": [
+    { "id": "till", "kind": "hands", "says": ["Dig a plot", "Swing the hoe"], "quest": "till", "place": "homestead", "uses": ["mana"], "makes": ["plot"], "source": "src/lib/between/farm.ts till" },
+    { "id": "plant", "kind": "hands", "says": ["Plant"], "quest": "plant", "place": "homestead", "uses": ["seed", "plot"], "makes": ["plant"], "source": "src/lib/between/farm.ts plant" },
+    { "id": "water", "kind": "hands", "says": ["Water the seed"], "quest": "water", "place": "homestead", "uses": ["mana"], "makes": [], "source": "src/lib/between/farm.ts water" },
+    { "id": "reclear", "kind": "hands", "says": ["Pull the weeds"], "quest": "reclear", "place": "homestead", "uses": ["mana"], "makes": [], "source": "src/lib/between/farm.ts reclear" },
+    { "id": "ripen", "kind": "hands", "says": ["Kneel by your plant"], "quest": "ripen", "place": "homestead", "uses": ["plant"], "makes": [], "source": "src/lib/between/farm.ts ripen" },
+    { "id": "pick", "kind": "hands", "says": ["Pick your harvest"], "quest": "pick", "place": "homestead", "uses": ["plant"], "makes": ["harvest"], "source": "src/lib/between/farm.ts pick" },
+    { "id": "give", "kind": "hands", "says": ["Give", "Share"], "quest": "give", "place": "person", "uses": ["harvest"], "makes": [], "source": "src/lib/story-quest/runner.ts give" },
+    { "id": "carry", "kind": "hands", "says": ["Carry"], "quest": "carry", "place": "any", "uses": [], "makes": ["sack"], "source": "src/lib/story-quest/live/play.js carry" },
+    { "id": "drop", "kind": "hands", "says": ["Set the seed down"], "quest": "drop", "place": "any", "uses": ["sack"], "makes": [], "source": "src/lib/story-quest/live/play.js drop" },
+    { "id": "ring", "kind": "hands", "says": ["Ring the bell"], "quest": "ring", "place": "bell", "uses": [], "makes": [], "source": "src/lib/story-quest/live/play.js ring" },
+    { "id": "rest", "kind": "hands", "says": ["Set your spirit"], "quest": "rest", "place": "stone", "uses": ["spirit"], "makes": [], "source": "src/lib/story-quest/live/play.js rest" },
+    { "id": "gather-resin", "kind": "hands", "says": ["Gather resin"], "quest": "gather", "place": "forest", "uses": [], "makes": ["resin"], "source": "live/patreon-village-3d/adventure.js resin" },
+    { "id": "gather-crystal", "kind": "hands", "says": ["Gather crystals"], "quest": "gather", "place": "forest", "uses": [], "makes": ["crystal"], "source": "live/patreon-village-3d/adventure.js crystal" },
+    { "id": "trade", "kind": "hands", "says": ["Exchange one resin"], "quest": null, "place": "village", "uses": ["resin"], "makes": ["crystal tool"], "source": "live/patreon-village-3d/adventure.js joiner" },
+    { "id": "repair", "kind": "hands", "says": ["Repair the mirror"], "quest": "repair", "place": "village", "uses": ["resin", "crystal"], "makes": [], "source": "live/patreon-village-3d/adventure.js repair" },
+    { "id": "say", "kind": "talk", "says": ["Talk to", "Listen to", "Ask", "Tell", "Say", "Look at", "Look back", "Stand at", "Step between", "Step into"], "quest": null, "place": "any", "uses": [], "makes": [], "source": "src/lib/story-quest/live/play.js show" },
+    { "id": "take", "kind": "talk", "says": ["Take the seed"], "quest": null, "place": "person", "uses": [], "makes": ["seed"], "source": "src/lib/story-quest/runner.ts seedOf" },
+    { "id": "go", "kind": "walk", "says": ["Go", "Walk", "Stay", "Leave"], "quest": null, "place": "any", "uses": [], "makes": [], "source": "src/lib/story-quest/live/play.js target" }
+  ]
+}

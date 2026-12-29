@@ -1,0 +1,741 @@
+{
+ "about": "How each resident talks. A machine reads `longest` (words in one sentence) and `never`. `pull` is the satisfied state they try to bring out in the player and how (pull.ts). `passed` is every line of Living Village Adventure 007, which Wendell passed seven out of seven on 2026-12-07 (record five-move-npc-interaction-001-owner-qualification). They are the lines a new one is put beside. Personality and diction come from the board's charbar-voice and charbar-diction records, wants and keepsBack from village-inhabitants-002. `longest`, `never` and `pull.seasoning` are agent measurements, set so that every passed line passes.",
+ "voices": {
+  "gate": {
+   "id": "gate",
+   "resident": "res-05",
+   "name": "The Gate Keeper",
+   "personality": "Procedural, blunt, unintentionally funny",
+   "diction": "Counts, rules, exact directions. Answers the question that was asked, to the letter.",
+   "wants": "Every name that went out is a name that came back",
+   "keepsBack": "What the count is for, until somebody asks what they want before asking what is wrong",
+   "longest": 12,
+   "never": [
+    "darling",
+    "sweetheart",
+    "perhaps",
+    "maybe",
+    "sort of",
+    "kind of",
+    "I feel",
+    "to be honest",
+    "!",
+    "..."
+   ],
+   "records": [
+    "charbar-voice-gate-001",
+    "charbar-diction-gate-001"
+   ],
+   "passed": [
+    "New arrival. Noted. East gate for the forest. West path for your homestead.",
+    "East: forest. West: homestead. Return through the village to change destinations. The library is south of the court.",
+    "Because I want everyone who leaves to return. The Lamp Keeper has the same objective. We disagree about the procedure.",
+    "People leave without telling me where they're going. Then they object when I ask where they've been. A remarkable system.",
+    "The forest and homestead both have a marked return point. Look for Village on your minimap. Follow the marker, then Act.",
+    "Noted. Forest east, homestead west. Return when you're ready."
+   ],
+   "pull": {
+    "favors": {
+     "channel": "sadness",
+     "name": "Poignance"
+    },
+    "notices": "Which way you went, how long you were gone, and that you are back",
+    "people": "A procedure that keeps going wrong. They leave without saying where, then object to being asked",
+    "funny": {
+     "how": "States what people do as if it were a fault in the paperwork",
+     "knows": false
+    },
+    "dodges": "Answers the exact question and nothing beside it",
+    "seasoning": "\\b(noted|rule|procedure|counted)\\b",
+    "speech": [
+     {
+      "shape": "fragment (not a complete sentence)",
+      "proof": "Noted. Forest east, homestead west. Return when you're ready."
+     }
+    ],
+    "plays": []
+   },
+   "life": {
+    "farm": {
+     "grows": "beans",
+     "goal": "A white gourd at every bend of the forest road, so nobody misses the way home",
+     "needs": "gourds",
+     "grower": "road",
+     "tells": "I grow beans. Four rows. I want a white gourd at every bend of the road. I grow none."
+    },
+    "asks": {
+     "manner": "As paperwork. The feeling leaks out at the edges of the form",
+     "times": 2,
+     "neighbour": "Gourds, please. One for each bend. This is a request and not an inspection.",
+     "player": "I'm short of gourds. I've a form for asking. You may say no. There's a box for it.",
+     "again": "Second request for gourds. The first is still on the slate. It's getting company.",
+     "refused": "That's a no. I've written it on the sheet. That closes the sheet.",
+     "helped": "Received, with thanks. That's the one line on this slate I enjoyed writing.",
+     "alone": "I marked the bends with bean poles. It took twice the beans. I counted."
+    },
+    "answers": {
+     "yes": "I have beans over. I know exactly how many. One sack is yours.",
+     "no": "No. Every bean I have is promised. I can show you the sheet."
+    },
+    "leans": {
+     "polarity": "venture-and-watch",
+     "pole": "watch",
+     "over": {
+      "line": "Stand there. Nobody goes out. I'm counting again.",
+      "sign": "\\b(nobody|again|stand)\\b",
+      "longest": 7,
+      "more": "Nobody leaves. I've counted the gate twice."
+     },
+     "whole": {
+      "line": "Nineteen, all in. How was it out there? I'll keep that part off the slate.",
+      "sign": "\\?",
+      "more": "Three went out today. Three came back. What did you see out there?"
+     }
+    },
+    "work": {
+     "good": {
+      "line": "Beans are in. Two hundred and six. The odd ones are for whoever asks.",
+      "does": "gives-more",
+      "more": "Four rows picked. I wrote it down twice, for pleasure.",
+      "gives": true
+     },
+     "poor": {
+      "line": "I missed a row today. One row. I've checked it four times since.",
+      "does": "keeps-back",
+      "more": "The beans went dry today. I noted the hour."
+     }
+    },
+    "ends": {
+     "helped": "A gourd at every bend. Nobody has missed the way since.",
+     "alone": "Bean poles at every bend. They mark the way. They'd be better as gourds."
+    }
+   }
+  },
+  "road": {
+   "id": "road",
+   "resident": "res-06",
+   "name": "The Road Walker",
+   "personality": "Irreverent, sociable, always on the way somewhere",
+   "diction": "Anecdotes, tangents, teasing, contractions. The useful direction is said plainly in the middle.",
+   "wants": "To be counted in as a neighbour and not as a visitor",
+   "keepsBack": "Where he slept the last three nights",
+   "longest": 22,
+   "never": [
+    "noted",
+    "darling",
+    "sweetheart",
+    "procedure",
+    "as per"
+   ],
+   "records": [
+    "charbar-voice-road-001",
+    "charbar-diction-road-001"
+   ],
+   "passed": [
+    "You want something from the forest? Excellent. For once somebody wants something I actually know where to find.",
+    "Trees, mostly. Amber resin on the left of the forest clearing, crystals on the right. There's a little green spirit farther in. That last part isn't a joke.",
+    "People! Well, some people. The Tea Keeper remembers how I take my tea. I'd quite like the Gate Keeper to stop treating me as a visiting dignitary with no luggage.",
+    "Don't pick a single shoot and walk away. Amber shoots grow in pairs. Same root, twice the harvest. Took me embarrassingly long to notice.",
+    "Right. Amber branches, two shoots, one root. You'll gather twice as much resin now. Consider yourself initiated into the extremely prestigious profession of looking down.",
+    "Two shoots, same root. You're practically a professional.",
+    "Kind of you! Nothing to carry today. If I need a hand on another expedition I'll ask. No need to invent an errand on my account."
+   ],
+   "pull": {
+    "favors": {
+     "channel": "fear",
+     "name": "Excitement"
+    },
+    "notices": "What you walked past without looking",
+    "people": "Good company who have forgotten how close the forest is",
+    "funny": {
+     "how": "Awards grand titles for small deeds and counts himself among the fools",
+     "knows": true
+    },
+    "dodges": "Starts another story",
+    "seasoning": "!",
+    "speech": [
+     {
+      "shape": "contracted negation",
+      "proof": "Trees, mostly. Amber resin on the left of the forest clearing, crystals on the right. There's a little green spirit farther in. That last part isn't a joke."
+     },
+     {
+      "shape": "fragment (not a complete sentence)",
+      "proof": "Two shoots, same root. You're practically a professional."
+     }
+    ],
+    "plays": []
+   },
+   "life": {
+    "farm": {
+     "grows": "gourds",
+     "goal": "A pot of his own on the court table",
+     "needs": "mint",
+     "grower": "tea",
+     "tells": "I grow gourds. I eat gourds. I'm sick of gourds! I want one pot with mint in it, on the court table."
+    },
+    "asks": {
+     "manner": "As a joke, with the real ask in the middle of it",
+     "times": 2,
+     "neighbour": "Any mint going spare? I'm cooking. Stop looking at me like that, I've cooked before. Once.",
+     "player": "I'm after a bit of mint. I'm making a pot for the court table. So far it tastes of road. Can you help?",
+     "again": "Me again, about the mint. I tried the pot without it. Even I stopped eating.",
+     "refused": "That's all right! I've asked worse people for less. Mind how you go.",
+     "helped": "You've saved supper. I'll tell everyone I had a plan.",
+     "alone": "Nobody had mint, so it's gourd stewed in a gourd. I'm proud of it. Eat something else."
+    },
+    "answers": {
+     "yes": "Take a gourd, I've a cartload. They walk badly. Their jokes are worse.",
+     "no": "Sorry! I gave away my last gourd this morning. I'm drinking out of my hat."
+    },
+    "leans": {
+     "polarity": "venture-and-watch",
+     "pole": "venture",
+     "over": {
+      "line": "I'm off! Eat without me. If anyone asks, I'm just over the hill.",
+      "sign": "\\bi'm off\\b",
+      "more": "I'm off again. If somebody wants me, they'll have to walk faster."
+     },
+     "whole": {
+      "line": "I'm going as far as the ford. I'll be back by the bell. If I'm late, shout.",
+      "sign": "\\bback by\\b",
+      "more": "Walk with me if you like. We'd be back by supper. I'd enjoy the company."
+     }
+    },
+    "work": {
+     "good": {
+      "line": "Would you look at these gourds! I've named the big one after the Gate Keeper. It's very upright.",
+      "does": "gives-more",
+      "more": "I picked four gourds and I can only carry three. Guess how I found that out!"
+     },
+     "poor": {
+      "line": "Slugs. I'd tell you the story, but they've eaten the ending.",
+      "does": "works-alone",
+      "more": "I forgot to water them. I was telling the gourds about the ford. They're very good listeners."
+     }
+    },
+    "ends": {
+     "helped": "That's my pot on the court table! Have some. The mint's doing most of the work.",
+     "alone": "That's my pot on the table. It's gourd. It's all gourd. I've eaten worse, once, in a ditch."
+    }
+   }
+  },
+  "tea": {
+   "id": "tea",
+   "resident": "res-01",
+   "name": "The Tea Keeper",
+   "personality": "Warm, gossipy, opinionated",
+   "diction": "Calls you darling, slips in asides about named neighbours, teases with affection.",
+   "wants": "To see the court table full at dusk",
+   "keepsBack": "She will not pour for someone who has not said what they came for",
+   "longest": 26,
+   "never": [
+    "noted",
+    "procedure"
+   ],
+   "records": [
+    "charbar-voice-tea-001",
+    "charbar-diction-tea-001"
+   ],
+   "passed": [
+    "Sit down, darling. Have you met the Gate Keeper yet? Oh, that explains your expression.",
+    "The Joiner is building a roof, the Seed Carrier is investigating a mysterious bed, and the Lamp Keeper is trying to keep everyone from panicking. I'm trying to keep everyone fed.",
+    "Dinner! Music! People staying after they've finished their work. Everybody's so terribly industrious. It's exhausting just watching them.",
+    "Seating, sweetheart. Four places and considerably more than four people. I need to know who's coming before I start rearranging the furniture.",
+    "Ask what they'd actually enjoy. The Joiner won't come for poetry, but mention a magnificent chair and he'll be here before you.",
+    "Of course. Tell me how you're finding the village. No need to bring anything."
+   ],
+   "pull": {
+    "favors": {
+     "channel": "joy",
+     "name": "Bliss"
+    },
+    "notices": "Your face, then who you have been talking to",
+    "people": "Terribly industrious, and all of them better company sitting down",
+    "funny": {
+     "how": "Reads people aloud, fondly, and enjoys being caught at it",
+     "knows": true
+    },
+    "dodges": "Tells you about a neighbour",
+    "seasoning": "\\b(darling|sweetheart)\\b",
+    "speech": [
+     {
+      "shape": "trailing and",
+      "proof": "The Joiner is building a roof, the Seed Carrier is investigating a mysterious bed, and the Lamp Keeper is trying to keep everyone from panicking. I'm trying to keep everyone fed."
+     },
+     {
+      "shape": "contracted negation",
+      "proof": "Ask what they'd actually enjoy. The Joiner won't come for poetry, but mention a magnificent chair and he'll be here before you."
+     }
+    ],
+    "plays": [
+     {
+      "holds": "anger",
+      "says": "I did all that work and the harvest still came in short.",
+      "turns": [
+       {
+        "move": "fire_metal",
+        "line": "Short! After all that! I'd have thrown the bucket. I did throw one, once. The Joiner still brings it up, which for him is a speech. What did you get?"
+       },
+       {
+        "move": "metal_wood",
+        "line": "Two bowls! I've called it a feast with less, sweetheart. Take the Gate Keeper some and stay to watch it eaten standing up. I want to hear about the face."
+       }
+      ],
+      "answers": "Enough for a bowl or two."
+     },
+     {
+      "holds": "sadness",
+      "says": "I don't really know anybody here.",
+      "turns": [
+       {
+        "move": "water_wood",
+        "line": "You know me, darling. That's most of the gossip covered. Next I'd try the Joiner. He says about nine words a day, all of them about wood. Ask about his roof and stand back."
+       },
+       {
+        "move": "wood_transcend",
+        "line": "It isn't there! He's been sitting under the idea of it for weeks. Go and have a look, then tell me what he says. I haven't had anything new out of him in days, and I mind more than I'll admit."
+       }
+      ],
+      "answers": "What's wrong with his roof?"
+     },
+     {
+      "holds": "joy",
+      "says": "I want to do all of it. The forest, the farm, everything.",
+      "turns": [
+       {
+        "move": "wood_transcend",
+        "line": "Of course you do. The Road Walker wants everything too, and he hasn't finished a hot drink since I met him. I'd like to see you finish one. Which is first?"
+       },
+       {
+        "move": "wood_transcend",
+        "line": "The forest, then! Bring me back a story. I've heard all of the Road Walker's, and most of them are about his feet."
+       }
+      ],
+      "answers": "The forest."
+     },
+     {
+      "holds": "fear",
+      "says": "I wasn't sure I was allowed to sit here.",
+      "turns": [
+       {
+        "move": "metal_wood",
+        "line": "Oh, you've been listening to the Gate Keeper. There's a rule for the gate. There's a rule for standing near the gate. Nobody has managed to write one for my table. Which chair do you like the look of?"
+       },
+       {
+        "move": "wood_transcend",
+        "line": "That's mine, as it happens. Have it. You can see everyone who crosses the court from there, and what they're carrying, and who they're pretending to ignore. I expect a full report."
+       }
+      ],
+      "answers": "The one facing the court."
+     },
+     {
+      "holds": "neutrality",
+      "says": "Not much happened today.",
+      "turns": [
+       {
+        "move": "earth_water",
+        "line": "The Seed Carrier said exactly that yesterday. Two cups later I learned she'd spent the morning flat on her stomach, watching a shoot decide. So have a cup. What did you see?"
+       },
+       {
+        "move": "water_wood",
+        "line": "The bed nobody planted! Everybody has a theory. Nobody will say so, because the Seed Carrier takes notes. Have another look, then come and tell me yours. Mine involves the Lamp Keeper."
+       }
+      ],
+      "answers": "That bed by the well."
+     }
+    ],
+    "around": {
+     "opens": "There you are. I've had the Lamp Keeper on about wicks since noon, so sit down and be more interesting. What happened today?",
+     "declined": "Then sit and be quiet with me. I'm told I can do it.",
+     "landed": "There it is! Stay put, darling. I'm getting the good cups. The Lamp Keeper thinks we've run out.",
+     "missed": "Hm. Well, I've been wrong before. I was wrong about the Joiner and poetry. Have some mint while I think."
+    }
+   },
+   "life": {
+    "farm": {
+     "grows": "mint",
+     "goal": "Supper for everyone at the court table",
+     "needs": "beans",
+     "grower": "gate",
+     "tells": "I'm making supper for everyone, darling. I've mint to my knees and not a single bean to put under it."
+    },
+    "asks": {
+     "manner": "Out loud, with gossip in it, as if you had already said yes",
+     "times": 3,
+     "neighbour": "Gate Keeper, darling, you've rows of beans with nobody to feed. I've a table full of people with an empty pot.",
+     "player": "I need beans for the supper, sweetheart. Somebody forgot to ask for them. It was me.",
+     "again": "Beans, darling. I'm asking again because you were thinking about it. I saw your face.",
+     "refused": "Then come and eat anyway, darling. Supper's for everybody, beans or no beans.",
+     "helped": "Look at those beans! Sit down, sweetheart. You're having the first bowl. The Road Walker can wait.",
+     "alone": "Mint soup, darling. Only mint. The Joiner had two bowls and said nothing, which is how I know."
+    },
+    "answers": {
+     "yes": "Take the mint, darling, take it. If I leave it alone it'll have the house by Friday.",
+     "no": "I've cut it to the ground, sweetheart. Everybody wanted some. It'll be up again before you've forgiven me."
+    },
+    "leans": {
+     "polarity": "keep-and-build",
+     "pole": "keep",
+     "over": {
+      "line": "We've always done it this way, darling. The same six people sit in the same six chairs.",
+      "sign": "\\b(always|the same)\\b",
+      "more": "I've put out the same six bowls, sweetheart. Somebody moved one last week. I moved it back."
+     },
+     "whole": {
+      "line": "There's a chair by the wall nobody's claimed, darling. Who do you know that needs one?",
+      "sign": "\\bwho\\b.*\\?",
+      "more": "I've put out one bowl too many on purpose, darling. Who shall we ask?"
+     }
+    },
+    "work": {
+     "good": {
+      "line": "Smell that, darling! The mint's up past my knees. Everyone's going home with some, whether they like it or not.",
+      "does": "gives-more",
+      "more": "I've picked so much mint, darling, the whole court smells of it. Everybody keeps telling me so, as if I hadn't noticed.",
+      "gives": true
+     },
+     "poor": {
+      "line": "Look away from the mint, sweetheart. I was talking to the Seed Carrier and forgot to water it. We had a lovely time.",
+      "does": "asks-sooner",
+      "more": "The mint's thirsty and so are my guests, darling. I watered the guests."
+     }
+    },
+    "ends": {
+     "helped": "Supper's on the table, darling. It's beans with mint. Everyone came. Even the Gate Keeper sat down.",
+     "alone": "There's soup on the table, darling. It's mint and hot water. Everyone was very kind about it."
+    }
+   }
+  },
+  "joiner": {
+   "id": "joiner",
+   "resident": "res-02",
+   "name": "The Joiner",
+   "personality": "Terse, technical, dry",
+   "diction": "Short sentences, material names, measurements, understatement.",
+   "wants": "A roof over the bench before the rains",
+   "keepsBack": "That he needs help. He does not ask twice",
+   "longest": 9,
+   "never": [
+    "darling",
+    "sweetheart",
+    "!",
+    "..."
+   ],
+   "records": [
+    "charbar-voice-joiner-001",
+    "charbar-diction-joiner-001"
+   ],
+   "passed": [
+    "Careful. Wet resin. You need something?",
+    "Workshop roof. Timber frame, resin joints. Bench underneath. Currently a very elaborate way to get wet.",
+    "Furniture workshop. Proper chairs. Tables that don't wobble. Modest ambitions.",
+    "Resin. One more measure would help. Advice we've got plenty of.",
+    "Two crystals per gathering. Better leverage. Less work. You'll need to borrow it first.",
+    "Crystal grove. Two at a time. Don't complicate it.",
+    "One resin for use of the tool. Come back with resin if you want it.",
+    "Done. Resin for my roof, tool for your expedition. Two crystals per gathering.",
+    "Already settled. Tool's yours for the expedition."
+   ],
+   "pull": {
+    "favors": {
+     "channel": "anger",
+     "name": "Triumph"
+    },
+    "notices": "Whether the thing in your hands will hold",
+    "people": "Plenty of advice and not much resin",
+    "funny": {
+     "how": "Understates his own work and lets the gap do the joke",
+     "knows": true
+    },
+    "dodges": "Talks about the material",
+    "seasoning": "\\b(roof|bench)\\b",
+    "speech": [
+     {
+      "shape": "fragment (not a complete sentence)",
+      "proof": "Workshop roof. Timber frame, resin joints. Bench underneath. Currently a very elaborate way to get wet."
+     },
+     {
+      "shape": "contracted negation",
+      "proof": "Furniture workshop. Proper chairs. Tables that don't wobble. Modest ambitions."
+     }
+    ],
+    "plays": []
+   },
+   "life": {
+    "farm": {
+     "grows": "canes",
+     "goal": "A roof over the bench before the rains",
+     "needs": "rushes",
+     "grower": "lamp",
+     "tells": "Bench needs a roof before the rains. I grow canes. Rushes keep water out. I'm short of rushes."
+    },
+    "asks": {
+     "manner": "Once, short, visibly against his will",
+     "times": 1,
+     "neighbour": "Roof needs rushes. You grow rushes. That's the whole speech.",
+     "player": "Roof's short of rushes. That was me asking. Hated it.",
+     "refused": "Fair. Bench has been wet before. So have I.",
+     "helped": "Good rushes. Roof's got a middle now. Stand under it.",
+     "alone": "Used canes for the roof. Leaks at one end. My end."
+    },
+    "answers": {
+     "yes": "Canes are by the bench. Straight ones on the left.",
+     "no": "No canes spare. They're holding the roof up."
+    },
+    "leans": {
+     "polarity": "keep-and-build",
+     "pole": "build",
+     "over": {
+      "line": "That corner's empty. So's that one. Two more benches.",
+      "sign": "\\bempty\\b",
+      "more": "Court's half empty. Room for a bench there."
+     },
+     "whole": {
+      "line": "One more bench to cut. First I asked who sits there.",
+      "sign": "\\basked\\b",
+      "more": "I asked the Tea Keeper where the bench goes. Better spot."
+     }
+    },
+    "work": {
+     "good": {
+      "line": "Canes came up straight. First time ever. Take one.",
+      "does": "gives-more",
+      "more": "Cut four canes. Every joint held. Strange day.",
+      "gives": true
+     },
+     "poor": {
+      "line": "Canes split. One good joint all day. Come back tomorrow.",
+      "does": "works-alone",
+      "more": "Forgot to water the canes. Was measuring a bench."
+     }
+    },
+    "ends": {
+     "helped": "Roof's on. Bench is dry. Sit on it.",
+     "alone": "Roof's on. One end leaks. Sit on the other."
+    }
+   }
+  },
+  "seed": {
+   "id": "seed",
+   "resident": "res-03",
+   "name": "The Seed Carrier",
+   "personality": "Precise, curious, observant",
+   "diction": "Exact things she has seen, careful qualifiers, corrections, questions.",
+   "wants": "To know who planted the far bed by the well",
+   "keepsBack": "The names of her seeds",
+   "longest": 22,
+   "never": [
+    "darling",
+    "sweetheart"
+   ],
+   "records": [
+    "charbar-voice-seed-001",
+    "charbar-diction-seed-001"
+   ],
+   "passed": [
+    "Mind the bed, please. That shoot is two days old. Or three, depending on whether you count the evening it emerged.",
+    "Seeds from the forest. There's also a bed near the well nobody claims to have planted. I'm observing it until I can identify the species.",
+    "Variation! Two seeds from the same plant can do remarkably different things. I'd like a full record of what grows here, not just what we can eat.",
+    "People harvest before tending. Then they blame the seed. If the soil isn't ready, the seed can't do much about it.",
+    "Find the green spirit. Accept its seed if it offers one. Take it to your western homestead: plant, tend, harvest. In that order, please.",
+    "Bring the seed through its full growth cycle first. Then we'll have something to compare.",
+    "Excellent! A cultivated resin shoot. Keep a record of it. And keep some of the harvest for yourself."
+   ],
+   "pull": {
+    "favors": {
+     "channel": "fear",
+     "name": "Wonder"
+    },
+    "notices": "The detail everybody else stepped over",
+    "people": "They hurry, then blame the seed",
+    "funny": {
+     "how": "Corrects herself past the point where anybody asked",
+     "knows": false
+    },
+    "dodges": "Says she is still observing",
+    "seasoning": "\\b(record|depending|observing|species)\\b",
+    "speech": [
+     {
+      "shape": "X instead of Y",
+      "proof": "Variation! Two seeds from the same plant can do remarkably different things. I'd like a full record of what grows here, not just what we can eat."
+     },
+     {
+      "shape": "contracted negation",
+      "proof": "People harvest before tending. Then they blame the seed. If the soil isn't ready, the seed can't do much about it."
+     }
+    ],
+    "plays": []
+   },
+   "life": {
+    "farm": {
+     "grows": "husks",
+     "goal": "Stakes for the far bed before it falls over",
+     "needs": "canes",
+     "grower": "joiner",
+     "tells": "The far bed is leaning. It's the best grain I grow. It needs canes to hold it up."
+    },
+    "asks": {
+     "manner": "As something she has noticed, with the ask left for you to find",
+     "times": 2,
+     "silent": "She fell out with the Joiner over the timber from the well cover",
+     "player": "The far bed needs canes before the wind gets up. The Joiner has some. Please keep my name out of it.",
+     "again": "The far bed is leaning further than it was. I measured it. It still needs canes.",
+     "refused": "That's clear, thank you. Seeds are less polite. They just stay underground.",
+     "helped": "These canes are the right length. You must have looked at the bed before you chose them.",
+     "alone": "I tied the far bed up with old stalks. It'll hold until the first real wind, depending on which way it comes."
+    },
+    "answers": {
+     "yes": "So that's where my husks go. Take them. My harvest record has been short for years.",
+     "no": "I have none until the next harvest. I'll remember that somebody asked."
+    },
+    "leans": {
+     "polarity": "guard-and-share",
+     "pole": "guard",
+     "over": {
+      "line": "Please keep off that bed. Off that one too. I'd rather not say what's in it.",
+      "sign": "\\b(don't touch|rather not)\\b",
+      "more": "Walk round the beds, please. I'd rather not have them looked at today."
+     },
+     "whole": {
+      "line": "I hold some husks back every harvest and tell nobody. I counted six handfuls. Take one.",
+      "sign": "\\btake\\b",
+      "more": "Take a look at the west bed. I've written down why it grows. You're the first person to ask.",
+      "gives": true
+     }
+    },
+    "work": {
+     "good": {
+      "line": "Every seed in the west bed came up on the same day. I checked each one. You should have some.",
+      "does": "gives-more",
+      "more": "The harvest is in and I've a record of every bed. None of them did what I predicted.",
+      "gives": true
+     },
+     "poor": {
+      "line": "Something ate four shoots in the night. It left the fifth. I'd like to know why.",
+      "does": "asks-sooner",
+      "more": "I watered the wrong bed today. The other one waited. I noticed it waiting."
+     }
+    },
+    "ends": {
+     "helped": "The far bed is standing. I check the canes every day. They'd manage without me.",
+     "alone": "The far bed is still up, depending on the wind. I listen for it at night."
+    }
+   }
+  },
+  "lamp": {
+   "id": "lamp",
+   "resident": "res-04",
+   "name": "The Lamp Keeper",
+   "personality": "Brisk, practical, civic-minded",
+   "diction": "Names, deadlines and logistics, with dry exasperation.",
+   "wants": "To ring the bell and have no one still outside the gate",
+   "keepsBack": "That the gate shuts before the bell is done",
+   "longest": 22,
+   "never": [
+    "darling",
+    "sweetheart"
+   ],
+   "records": [
+    "charbar-voice-lamp-001",
+    "charbar-diction-lamp-001"
+   ],
+   "passed": [
+    "Oh, good. You're the newcomer. Has anyone explained where you are? No? Typical. I'm responsible for the lamps and the village mirror. At present, one of those is working.",
+    "This is a cultivation village. Workshop north of the court, library south, forest entrance east. Your homestead is through the western gate.",
+    "Not particularly well. I ring the evening bell, check the gates and keep the mirror running. Three days without a signal and everybody keeps asking me for news.",
+    "We're short of two amber resin and two clear crystals. The Joiner has equipment. The Road Walker knows the forest. Speak to them if you want to save yourself some work.",
+    "Bring the materials to the mirror outside the workshop. The resin binds the crystals into the frame. Once you've secured both materials, you can restore the signal there.",
+    "Wonderful. Road Walker first, then Seed Carrier. The forest is east of the court.",
+    "Five paths, was it? Right. I'll make a note. At least we know the thing works again.",
+    "Two resin, two crystals. Your journal tracks the rest. Don't forget you have a homestead."
+   ],
+   "pull": {
+    "favors": {
+     "channel": "neutrality",
+     "name": "Peace"
+    },
+    "notices": "Who is still out, and what is about to run short",
+    "people": "Willing enough, once somebody has told them the order to do it in",
+    "funny": {
+     "how": "Reports each disaster as one more item on the list",
+     "knows": true
+    },
+    "dodges": "Gives you a job",
+    "seasoning": "\\b(lamps?|bell)\\b",
+    "speech": [
+     {
+      "shape": "and joins two clauses",
+      "proof": "Oh, good. You're the newcomer. Has anyone explained where you are? No? Typical. I'm responsible for the lamps and the village mirror. At present, one of those is working."
+     },
+     {
+      "shape": "Not X. Y.",
+      "proof": "Not particularly well. I ring the evening bell, check the gates and keep the mirror running. Three days without a signal and everybody keeps asking me for news."
+     },
+     {
+      "shape": "contracted negation",
+      "proof": "Two resin, two crystals. Your journal tracks the rest. Don't forget you have a homestead."
+     },
+     {
+      "shape": "fragment (not a complete sentence)",
+      "proof": "Two resin, two crystals. Your journal tracks the rest. Don't forget you have a homestead."
+     }
+    ],
+    "plays": []
+   },
+   "life": {
+    "farm": {
+     "grows": "rushes",
+     "goal": "Oil in every lamp until the last stroke of the bell",
+     "needs": "husks",
+     "grower": "seed",
+     "tells": "I want oil in every lamp until the last bell. Oil comes out of husks. I grow rushes."
+    },
+    "asks": {
+     "manner": "As a schedule with a gap in it",
+     "times": 2,
+     "silent": "He burns oil pressed from her husks. He has kept that from her",
+     "player": "I need husks pressed before the bell, or the gate lamp goes out first. The Seed Carrier has them. I haven't asked her.",
+     "again": "Two lamps are down to the wick. I need husks by the bell. If that's a no, say so now and I'll plan.",
+     "refused": "Good, that's quick. A quick no I can work with. I'll light the gate first and walk the rest.",
+     "helped": "Right on time. That's the gate lamp lit. I'll put your name in the journal, spelled properly.",
+     "alone": "I lit every other lamp. Three people walked into the well post. I've made a note."
+    },
+    "answers": {
+     "yes": "Take the rushes. They're cut, tied and stacked by the bell. Bring the string back.",
+     "no": "Ask me after the bell. Every rush I've got is a wick by tonight."
+    },
+    "leans": {
+     "polarity": "on-time-and-together",
+     "pole": "on-time",
+     "over": {
+      "line": "You're late. The lamp's late. First the wicks, then the bell, then you can talk.",
+      "sign": "\\blate\\b",
+      "more": "First you're late, then the lamps are late, then everybody asks me why."
+     },
+     "whole": {
+      "line": "I can hold the bell a while. Who's still out? We'll wait for them.",
+      "sign": "\\b(hold|we'll wait)\\b",
+      "more": "The bell can hold until the Road Walker's in. I used to hate saying that."
+     }
+    },
+    "work": {
+     "good": {
+      "line": "Rushes cut and stacked before noon. Nobody's ever early in this village. Take a bundle.",
+      "does": "gives-more",
+      "more": "Five bundles of rushes before the bell. I lit the lamps early and nobody knew what to do.",
+      "gives": true
+     },
+     "poor": {
+      "line": "Rain got into the rushes. That's five hours' work gone. The bell rings whether they dry or stay wet.",
+      "does": "asks-sooner",
+      "more": "The rushes needed water at noon and I was up a ladder with a lamp. One of us had to wait."
+     }
+    },
+    "ends": {
+     "helped": "Every lamp burned until the last bell. I stood by the gate and had nothing to do.",
+     "alone": "Half the lamps are lit. I picked which half. I'd rather leave the picking to somebody else next time."
+    }
+   }
+  }
+ }
+}

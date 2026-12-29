@@ -1,0 +1,88 @@
+{
+ "schema": "quest-binding-0.1",
+ "world": "commons-shared-foundation-001",
+ "quest": "trail-gate",
+ "places": {
+  "gate": {
+   "person": "npc-gate",
+   "who": "the Gate Keeper",
+   "prop": [
+    0,
+    2.0
+   ]
+  },
+  "road": {
+   "person": "npc-road",
+   "who": "the Road Walker",
+   "prop": [
+    0.9,
+    0.5
+   ]
+  },
+  "farm": {
+   "page": "home.html",
+   "at": [
+    -2.2,
+    -2.6
+   ],
+   "act": "Go home",
+   "who": "Your homestead"
+  },
+  "trail": {
+   "at": [
+    0,
+    -19
+   ],
+   "who": "the trail",
+   "name": "The trail",
+   "prop": [
+    0,
+    -0.6
+   ]
+  },
+  "hedge": {
+   "at": [
+    3.1,
+    -21
+   ],
+   "who": "the bar",
+   "prop": [
+    0,
+    0
+   ]
+  },
+  "resin": {
+   "at": [
+    -4,
+    -25
+   ],
+   "who": "the grove",
+   "prop": [
+    0,
+    -1.1
+   ]
+  },
+  "crystal": {
+   "at": [
+    4,
+    -26
+   ],
+   "who": "the crystals",
+   "prop": [
+    0,
+    -1.2
+   ]
+  },
+  "mirror": {
+   "at": [
+    -1.7,
+    -12
+   ],
+   "who": "the mirror",
+   "prop": [
+    0,
+    -1.2
+   ]
+  }
+ }
+}
