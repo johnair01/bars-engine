@@ -48,6 +48,8 @@ export interface PlayAnswer {
   moves: PlayMove[]
   text: string
   refused?: string
+  /** Read-only observation returned by an owner-scoped Inspect pick. */
+  observation?: string
 }
 
 /**

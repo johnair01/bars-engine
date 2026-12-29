@@ -15,7 +15,7 @@ const gameFor = (id: unknown) => typeof id === 'string' && ordinarySourceId('bar
 
 // Only the player-facing offer and plot binding cross the sandbox. Never relay the replay or its private inputs.
 function projection(a: PlayAnswer) {
-  return { barId: a.barId, phase: a.phase, digest: a.digest, moves: a.moves, text: a.text, refused: a.refused,
+  return { barId: a.barId, phase: a.phase, digest: a.digest, moves: a.moves, text: a.text, refused: a.refused, observation: a.observation,
     plot: a.recorded?.sourcePlot?.slot ?? null }
 }
 

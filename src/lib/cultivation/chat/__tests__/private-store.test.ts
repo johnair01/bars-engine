@@ -85,6 +85,53 @@ describe('native private BAR persistence and settlement', () => {
     return next
   }
 
+  it('offers read-only Inspect with contextual costs and preserves numbered planting, identity, and budget', async () => {
+    const id = 'c' + 'i'.repeat(24)
+    const row = { id, rootId: id, creatorId: 'a', type: 'insight', status: 'active', archivedAt: null,
+      gardenId: null, claimedById: null, isSystem: false, mergedIntoId: null, questSource: null,
+      lensGoalId: null, visibility: 'private', campaignRef: null, inputs: '[]' }
+    rows.set(id, row)
+    soil.data.mana = 0
+    const game = 'bar-native-' + id
+    const start = await playReadStored(db, 'a', game)
+    expect(start.moves.map(m => m.id)).toEqual(['plant:3', 'plant:7', 'inspect'])
+    expect(start.moves[0].line).toContain('0 mana on tilled soil')
+    const before = structuredClone(soil)
+    const inspected = await playSayStored(db, 'a', game, 'inspect', start.digest)
+    expect(inspected.refused).toBeUndefined()
+    expect(inspected.text).toContain('Available soil mana: ' + before.data.mana)
+    expect(inspected.text).toContain('Available tilled plots: 4, 8.')
+    expect(inspected.digest).toBe(start.digest)
+    expect(soil).toEqual(before)
+    expect(rows.get(id)).toEqual(row)
+    expect((await playSayStored(db, 'a', game, '3', start.digest)).digest).toBe(start.digest)
+    expect((await playSayStored(db, 'b', game, 'inspect', start.digest)).refused).toBeTruthy()
+    expect((await playSayStored(db, 'a', game, 'inspect', '0'.repeat(64))).refused).toBeTruthy()
+    const plant = await playSayStored(db, 'a', game, '1', start.digest)
+    expect(plant.refused).toBeUndefined()
+    expect(plant.barId).toBe(id)
+    expect(soil.data.mana).toBe(before.data.mana)
+    expect(soil.data.slots['3'].plant?.barId).toBe(id)
+  })
+
+  it('allows Inspect when no tilled plot is available, without silently tilling', async () => {
+    const id = 'c' + 'j'.repeat(24)
+    rows.set(id, { id, rootId: id, creatorId: 'a', type: 'insight', status: 'active',
+      visibility: 'campaign', campaignRef: 'seedcraft-campaign-001', inputs: '[]', archivedAt: null, gardenId: null, claimedById: null, isSystem: false, mergedIntoId: null, questSource: null, lensGoalId: null })
+    soil.data = newFarm()
+    soil.data.mana = 0
+    const game = 'bar-native-' + id
+    const start = await playReadStored(db, 'a', game)
+    expect(start.moves.map(m => m.id)).toEqual(['inspect'])
+    expect(start.text).toContain('Not enough mana to till (5 mana required)')
+    const before = structuredClone(soil)
+    const inspected = await playSayStored(db, 'a', game, '1', start.digest)
+    expect(inspected.text).toContain('Available tilled plots: none.')
+    expect(inspected.digest).toBe(start.digest)
+    expect(soil).toEqual(before)
+    expect((await playSayStored(db, 'a', game, 'plant:3', start.digest)).refused).toBeTruthy()
+  })
+
   it('cultivates both original insight shapes in place at full Vault, preserving visibility, attachments and identity', async () => {
     // Synthetic rows with the two observed source shapes; no production data or actual Homestead soil.
     const a = 'c' + 'a'.repeat(24), b = 'c' + 'b'.repeat(24)

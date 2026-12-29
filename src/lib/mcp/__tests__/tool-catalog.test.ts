@@ -11,6 +11,7 @@ import { callsFor } from '@/lib/mcp/loop-tools'
 import { allTools, boardTools } from '@/lib/mcp/tool-catalog'
 import { toolCategory } from '@/lib/mcp/work-gate'
 import { MOVE_RECORD_FIELDS } from '@/lib/board/move-log'
+import { withMoveBarTools } from '@/lib/mcp/move-bar-tools'
 import { laneOfTool } from '@/lib/work/chatgpt-lane'
 import { signJwt } from '@/lib/wa/jwt'
 
@@ -100,6 +101,18 @@ describe('the catalog stays known and small', () => {
     expect(fields.plot.properties).toHaveProperty('campaign')
     expect(fields.answeredBy.properties).toHaveProperty('q1')
     expect(fields.answeredBy.properties).toHaveProperty('q3')
+  })
+
+  it('adds interview when an earlier catalog layer already supplied cites', () => {
+    const originalCites = { type: 'array', description: 'Existing client shape' }
+    const base = [{ name: 'log_move', description: 'Log a move.', inputSchema: {
+      properties: { cites: originalCites }, required: ['ticket', 'move'], additionalProperties: false,
+    } }]
+    const joined = withMoveBarTools(base).find(t => t.name === 'log_move')!
+    expect(joined.inputSchema?.properties?.cites).toBe(originalCites)
+    expect(joined.inputSchema?.properties).toHaveProperty('interview')
+    expect(joined.inputSchema).toMatchObject({ required: ['ticket', 'move'], additionalProperties: false })
+    expect(withMoveBarTools([joined]).find(t => t.name === 'log_move')).toEqual(joined)
   })
 
   // The list leaves out a hint that restates the protocol default, and never a hint that changes what a client does.

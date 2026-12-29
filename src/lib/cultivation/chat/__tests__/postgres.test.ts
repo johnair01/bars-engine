@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 import { playReadStored, playSayStored, recordPlayReading } from '../store'
 import { awardCommonsSeed, readCommonsSeed, type CommonsSeedStore } from '@/lib/live/commons-first-adventure-seed'
-import { newFarm, till, water, pick, settle } from '@/lib/between/farm'
+import { newFarm, water, pick, settle } from '@/lib/between/farm'
 import { agentChange, loadSeeds, loadWorld } from '@/lib/between/farm-world-store'
 import { loadFarm, saveFarm } from '@/lib/between/farm-store'
 import { acceptFarmFruit, resolveAcceptedFruit } from '@/lib/fruit/receipts'
@@ -200,7 +200,7 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('private play wit
       })) })
       await a.betweenGarden.create({ data: { id: homeId, startedById: ids[0], inviteToken: id + '-home', data: { kind: 'home' } } })
       const now = new Date().toISOString()
-      const soil = till(till(newFarm(), 3, now).farm, 7, now).farm
+      const soil = newFarm()
       await saveFarm(a, homeId, ids[0], soil)
       const gift = await agentChange(a, homeId, ids[0], { kind: 'seed', captureId: seeds[0], text: 'Synthetic original expedition', lane: 'test' }, now)
       expect(gift.ok).toBe(true)
@@ -219,6 +219,29 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('private play wit
           start = await playReadStored(b, ids[0], game)
         }
         expect(start.barId).toBe(seed)
+        // The player tills their selected plot through the same authenticated play receiver,
+        // not through a pre-tilled fixture or a detached farm route.
+        expect(start.moves.map(m => m.id)).toEqual(['till', 'inspect'])
+        expect((await playReadStored(b, ids[1], game)).moves).toEqual([])
+        expect((await playSayStored(b, ids[1], game, '1: 4', start.digest)).refused).toBeTruthy()
+        expect((await playSayStored(a, ids[0], game, '1: 999', start.digest)).refused).toBeTruthy()
+        const chosen = seed === seeds[0] ? 4 : 8
+        const beforeSoil = await loadFarm(a, homeId, ids[0])
+        expect(start.moves[0].line).toContain('5 mana')
+        const inspected = await playSayStored(b, ids[0], game, 'inspect', start.digest)
+        expect(inspected.refused).toBeUndefined()
+        expect(inspected.digest).toBe(start.digest)
+        expect(inspected.text).toContain('Available soil mana: ' + beforeSoil.mana)
+        expect(await loadFarm(b, homeId, ids[0])).toEqual(beforeSoil)
+        const tills = await Promise.all([a, b].map(client => playSayStored(client, ids[0], game, '1: ' + chosen, start.digest)))
+        expect(tills.filter(t => !t.refused)).toHaveLength(1)
+        const afterSoil = await loadFarm(b, homeId, ids[0])
+        expect(afterSoil.slots[String(chosen - 1)]).toMatchObject({ state: 'tilled', plant: null })
+        expect(afterSoil.mana).toBe(beforeSoil.mana - 5)
+        expect((await playSayStored(a, ids[0], game, '1: ' + chosen, start.digest)).refused).toBeTruthy()
+        expect((await a.customBar.findUniqueOrThrow({ where: { id: seed } })).gardenId).toBeNull()
+        start = await playReadStored(b, ids[0], game)
+        expect(start.moves.map(m => m.id)).toEqual(['plant:' + (chosen - 1), 'inspect'])
         expect((await playSayStored(a, ids[0], game, 'plant', start.digest)).refused).toContain('Choose a tilled plot')
         expect((await playSayStored(a, ids[0], game, 'plant:2', start.digest)).refused).toBeTruthy()
         expect((await playReadStored(b, ids[1], game)).moves).toEqual([])
