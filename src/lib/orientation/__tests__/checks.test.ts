@@ -129,10 +129,10 @@ describe('a newcomer reads their own orientation through the MCP', () => {
   it('counts the walk from a finished quest link, once, and refuses one that stops short', async () => {
     const token = await newcomerToken()
     const short = packQuestState({ quest: 'orientation-ch1', version: '0.1.0', at: 'farm.till', vars: {}, times: 0, done: ['field', 'court'] })
-    const refused = await call(token.access_token, 'orientation_walk', { link: `${ORIGIN}/live/orientation-quest-001/village.html#oq=${short}` })
+    const refused = await call(token.access_token, 'orientation_walk', { link: `${ORIGIN}/live/orientation-quest-001/commons.html#oq=${short}` })
     expect(refused.body.result!.isError).toBe(true)
     expect(store.bars).toHaveLength(0)
-    const walked = await call(token.access_token, 'orientation_walk', { link: `${ORIGIN}/live/orientation-quest-001/village.html#oq=${finished()}` })
+    const walked = await call(token.access_token, 'orientation_walk', { link: `${ORIGIN}/live/orientation-quest-001/commons.html#oq=${finished()}` })
     expect(walked.value.recorded).toBe(true)
     expect(store.bars).toHaveLength(1)
     expect(store.bars[0].creatorId).toBe('p-steven')
@@ -168,7 +168,7 @@ describe('orientationStatus works each step out from the BARs', () => {
 
 describe('readQuestWalk reads the quest page\'s saved link', () => {
   it('takes a whole address, the #oq= part or the packed state alone', () => {
-    for (const link of [`https://x.test/live/orientation-quest-001/village.html#oq=${finished()}`, `#oq=${finished()}`, finished()])
+    for (const link of [`https://x.test/live/orientation-quest-001/commons.html#oq=${finished()}`, `#oq=${finished()}`, finished()])
       expect(readQuestWalk(link).ok, link).toBe(true)
   })
 

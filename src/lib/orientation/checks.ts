@@ -67,7 +67,7 @@ const HOW: Record<OrientationStepId, string> = {
   'first-bar': 'Make any BAR with create_custom_bar.',
   'own-quest': 'Make a BAR with create_custom_bar and type quest: something you want to do.',
   'own-campaign': 'Make a BAR whose campaignRef is the id of one of your own BARs, so it starts a campaign of yours.',
-  'walk-the-game': `Walk the orientation quest at /live/${ORIENTATION_QUEST.game}/village.html to its end, then give orientation_walk the address the page shows.`,
+  'walk-the-game': `Walk the orientation quest in the Commons at /live/${ORIENTATION_QUEST.game}/commons.html to its end, then give orientation_walk the address the page shows.`,
 }
 
 /** Work out every orientation step from one player's BARs. Pure: the tests call it with plain objects. */
