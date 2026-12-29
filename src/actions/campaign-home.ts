@@ -13,6 +13,7 @@
 
 import { db } from '@/lib/db'
 import { cookies } from 'next/headers'
+import { readShared } from '@/lib/campaign/shared-words'
 
 // ---------------------------------------------------------------------------
 // Auth helper
@@ -77,6 +78,8 @@ export type CampaignHomeData = {
   questTemplateCount: number
   /** Whether the player has Steward+ role */
   isStewardPlus: boolean
+  /** What members shared with each other, and the player's own BARs to share. Null when they have not joined. */
+  words: Awaited<ReturnType<typeof readShared>>
 }
 
 // ---------------------------------------------------------------------------
@@ -114,6 +117,8 @@ export async function getCampaignHomeData(
       showUpContent: true,
       storyBridgeCopy: true,
       questTemplateConfig: true,
+      createdById: true,
+      createdAt: true,
       instanceId: true,
       instance: {
         select: {
@@ -135,7 +140,7 @@ export async function getCampaignHomeData(
   }
 
   // Check membership
-  const membership = await db.instanceMembership.findUnique({
+  const held = await db.instanceMembership.findUnique({
     where: {
       instanceId_playerId: {
         instanceId: campaign.instanceId,
@@ -148,6 +153,8 @@ export async function getCampaignHomeData(
     },
   })
 
+  // The person who made the campaign is in it, whether or not they hold an instance membership (an admin may not).
+  const membership = held ?? (campaign.createdById === playerId ? { roleKey: 'owner', createdAt: campaign.createdAt } : null)
   if (!membership) {
     return { error: 'You are not a member of this campaign' }
   }
@@ -166,6 +173,9 @@ export async function getCampaignHomeData(
     ? (campaign.questTemplateConfig as Record<string, unknown>[])
     : []
   const questTemplateCount = questTemplateConfig.length
+
+  // Null for someone in the instance who has not joined this campaign: they see no shared words.
+  const words = await readShared(db, playerId, campaign.slug)
 
   // Build activity items
   const activityItems = await buildActivityItems({
@@ -219,6 +229,7 @@ export async function getCampaignHomeData(
       activityItems,
       questTemplateCount,
       isStewardPlus,
+      words,
     },
   }
 }

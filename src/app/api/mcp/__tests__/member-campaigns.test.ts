@@ -25,8 +25,8 @@ const TICKETS = [ticket('t-mine', 'courage'), ticket('t-his', 'other')]
 vi.mock('@/lib/db', () => ({ db: {
   player: { findUnique: async ({ where }: { where: { id: string } }) => ({ id: where.id, roles: where.id === 'p-admin' ? [{ role: { key: 'admin' } }] : [] }) },
   councilMember: { findUnique: async () => ({ playerId: 'p-member', role: 'contributor', status: 'active', revokedAt: null, lanes: ['claude'], permissions: [] }) },
-  campaignMembership: { findMany: async ({ where }: { where: { campaign: { status: { in: string[] } } } }) =>
-    memberships.rows.filter((m) => where.campaign.status.in.includes(m.status)).map(({ id, slug }) => ({ campaign: { id, slug } })) },
+  campaign: { findMany: async ({ where }: { where: { status: { in: string[] } } }) =>
+    memberships.rows.filter((m) => where.status.in.includes(m.status)).map(({ id, slug }) => ({ id, slug })) },
   boardEdge: { findMany: async ({ where }: { where: { kind?: string; toNode?: { in: string[] } } }) =>
     (where.kind === 'serves' && where.toNode?.in ? EDGES.filter((e) => where.toNode!.in.includes(e.toNode)) : []) },
   workTicket: { findMany: async () => TICKETS, findUnique: async ({ where }: { where: { id: string } }) => TICKETS.find((t) => t.id === where.id) ?? null },
