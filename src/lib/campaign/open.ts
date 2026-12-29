@@ -13,6 +13,7 @@ import { validateCampaignParentAssignment } from '@/lib/campaign-hierarchy'
 import { fireLifecycleHooks, validateTransition, type RequiredRole } from '@/lib/campaign-lifecycle'
 import '@/lib/campaign-lifecycle-hooks' // registers the share-link hook that approval fires
 import { publicOrigin } from '@/lib/mcp-oauth'
+import { checkHelperInvite, HELPER_TARGET, writeHelperInvite } from '@/lib/council/access'
 import { campaignInvitePath } from './invite-join'
 
 export type ActionResult = { success: true; message: string } | { error: string }
@@ -184,10 +185,12 @@ export type GenerateInviteLinkInput = {
   maxUses?: number
   /** Optional personal message from the inviter */
   message?: string
+  /** Make a helper link: one person, one use, 14 days, and the Council role with the campaign. Needs a Council manager. */
+  helper?: { name?: unknown; role?: unknown }
 }
 
 export type GenerateInviteLinkResult =
-  | { success: true; inviteUrl: string; token: string; inviteId: string }
+  | { success: true; inviteUrl: string; token: string; inviteId: string; helperExpiresAt?: string }
   | { error: string }
 
 /**
@@ -231,21 +234,27 @@ export async function inviteLinkAs(
     }
   }
 
+  const helper = input.helper ? await checkHelperInvite(playerId, input.helper) : null
+  if (helper && !helper.ok) return { error: helper.error }
+
   // --- Generate secure token ---
   const token = randomBytes(24).toString('base64url')
 
   // --- Create the invite record ---
-  const invite = await db.invite.create({
-    data: {
+  const { invite, council } = await db.$transaction(async (tx) => {
+    const council = helper?.ok ? await writeHelperInvite(tx, { actorPlayerId: playerId, label: helper.label, role: helper.role, token }) : null
+    const invite = await tx.invite.create({ data: {
       token,
       status: 'active',
-      maxUses: input.maxUses && input.maxUses > 0 ? input.maxUses : 0, // 0 = unlimited
+      maxUses: council ? 1 : input.maxUses && input.maxUses > 0 ? input.maxUses : 0, // 0 = unlimited
       uses: 0,
       forgerId: playerId,
       instanceId: campaign.instanceId,
       campaignId: campaign.id,
       invitationMessage: input.message?.trim() || null,
-    },
+      ...(council ? { invitationTargetType: HELPER_TARGET, invitationTargetId: council.id } : {}),
+    } })
+    return { invite, council }
   })
 
   // --- Build shareable URL ---
@@ -259,6 +268,7 @@ export async function inviteLinkAs(
     inviteUrl,
     token,
     inviteId: invite.id,
+    ...(council ? { helperExpiresAt: council.expiresAt.toISOString() } : {}),
   }
 }
 

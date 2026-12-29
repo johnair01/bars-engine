@@ -14,6 +14,8 @@ vi.mock('next/cache', () => ({ revalidatePath: () => {} }))
 import { generateCampaignInviteLink } from '@/actions/campaign-crud'
 import { joinCampaign as joinByToken } from '@/actions/campaign-join'
 import { submitSuperpowerIntake } from '@/actions/superpower-intake'
+import { helperLinkState, resolveCouncilAccess, revokeCouncilInvite, acceptCouncilInviteForPlayer } from '@/lib/council/access'
+import { inviteLinkAs } from '../open'
 import { joinCampaign as joinByForm } from '@/app/campaign/[ref]/join/actions'
 import { playerCampaignRefs } from '../player-campaigns'
 
@@ -33,9 +35,15 @@ describe.skipIf(!PG)('a campaign invite on a real local database', () => {
     return r
   }
   const as = (p: string) => { h.player = id(p) }
+  const helperLink = async (role = 'contributor', name = `${randomUUID().slice(0, 6)} ${run}`) => {
+    const r = await inviteLinkAs('test-admin', { campaignId, helper: { name, role } })
+    if ('error' in r) throw new Error(r.error)
+    return r
+  }
 
   beforeAll(async () => {
     if (!/@(127\.0\.0\.1|localhost)[:/]/.test(PG!)) throw new Error('this test writes members: a local database only')
+    process.env.BOARD_OWNER_PLAYER_ID = 'test-admin'
     db = new PrismaClient({ datasources: { db: { url: PG } } }); h.db = db
     instanceId = (await db.instance.create({ data: { slug: id('inst'), name: run, domainType: 'test' } as never })).id
     campaignId = (await db.campaign.create({ data: { slug: id('camp'), name: run, status: 'LIVE', instanceId, createdById: 'test-admin' } })).id
@@ -43,10 +51,13 @@ describe.skipIf(!PG)('a campaign invite on a real local database', () => {
     for (const p of ['ann', 'ben', 'cat']) await db.player.create({ data: { id: id(p), name: p, contactType: 'email', contactValue: `${id(p)}@example.com`, inviteId: invite.id } })
   })
   beforeEach(async () => {
+    await db.councilMember.deleteMany({ where: { playerId: { endsWith: run } } })
     await db.campaignMembership.deleteMany({ where: { campaignId, playerId: { endsWith: run } } })
     await db.instanceMembership.deleteMany({ where: { instanceId, playerId: { endsWith: run } } })
   })
   afterAll(async () => {
+    await db.councilMember.deleteMany({ where: { playerId: { endsWith: run } } })
+    await db.councilInvite.deleteMany({ where: { email: { endsWith: run } } })
     await db.player.deleteMany({ where: { id: { endsWith: run } } })
     await db.invite.deleteMany({ where: { OR: [{ campaignId }, { token: { endsWith: run } }] } })
     await db.instance.delete({ where: { id: instanceId } })
@@ -105,5 +116,80 @@ describe.skipIf(!PG)('a campaign invite on a real local database', () => {
     expect(await quiz()).toMatchObject({ persisted: true })
     expect(await playerCampaignRefs(id('ann'))).toHaveLength(2)
     expect(await form(token)).toMatchObject({ alreadyMember: true })
+  })
+
+  it.each([['the join page', form], ['the token action', joinByToken]] as const)('makes one person a member and a contributor through one helper link, by %s', async (_n, join) => {
+    const { token } = await helperLink()
+    expect(await helperLinkState(token, id('ann'))).toEqual({ role: 'contributor', state: 'open' })
+    as('ann'); expect(await join(token)).toMatchObject({ success: true, alreadyMember: false })
+    expect(await playerCampaignRefs(id('ann'))).toEqual([campaignId, id('camp')])
+    expect(await resolveCouncilAccess(id('ann'))).toMatchObject({ kind: 'member', role: 'contributor', lanes: [], permissions: [], campaigns: [campaignId, id('camp')] })
+    expect(await helperLinkState(token, id('ann'))).toEqual({ role: 'contributor', state: 'mine' })
+    as('ben'); expect(await join(token)).toHaveProperty('error')
+    expect(await playerCampaignRefs(id('ben'))).toEqual([])
+    expect(await resolveCouncilAccess(id('ben'))).toBeNull()
+    expect(await helperLinkState(token, id('ben'))).toEqual({ role: 'contributor', state: 'spent' })
+  })
+
+  it('lets one of two people in when both press at once', async () => {
+    const { token } = await helperLink()
+    const { joinThroughInvite } = await import('../invite-join')
+    const invite = await db.invite.findUniqueOrThrow({ where: { token } })
+    const both = await Promise.allSettled(['ann', 'ben'].map((p) => db.$transaction((tx) => joinThroughInvite(tx, { playerId: id(p), campaignId, instanceId, invite }))))
+    expect(both.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected'])
+    expect(await db.councilMember.count({ where: { playerId: { endsWith: run } } })).toBe(1)
+    expect(await db.campaignMembership.count({ where: { campaignId } })).toBe(1)
+  })
+
+  it('gives no Council role through an ordinary campaign link', async () => {
+    const { token } = await link()
+    expect(await helperLinkState(token, id('ann'))).toBeNull()
+    as('ann'); expect(await form(token)).toMatchObject({ success: true })
+    expect(await resolveCouncilAccess(id('ann'))).toBeNull()
+  })
+
+  it('gives the role to someone already in the campaign, and never lowers one', async () => {
+    as('cat'); await form((await link()).token)
+    as('cat'); expect(await form((await helperLink('observer')).token)).toMatchObject({ success: true })
+    expect(await resolveCouncilAccess(id('cat'))).toMatchObject({ role: 'observer' })
+    as('cat'); await form((await helperLink()).token)
+    expect(await resolveCouncilAccess(id('cat'))).toMatchObject({ role: 'contributor' })
+    as('cat'); await form((await helperLink('observer')).token)
+    expect(await resolveCouncilAccess(id('cat'))).toMatchObject({ role: 'contributor' })
+  })
+
+  it('writes nothing for a revoked, expired or forged link', async () => {
+    const council = async (token: string) => (await db.invite.findUniqueOrThrow({ where: { token } })).invitationTargetId!
+    const revoked = await helperLink(), expired = await helperLink(), real = await helperLink()
+    expect(await revokeCouncilInvite('test-admin', await council(revoked.token))).toEqual({ ok: true })
+    await db.councilInvite.update({ where: { id: await council(expired.token) }, data: { expiresAt: new Date(Date.now() - 1000) } })
+    await db.invite.create({ data: { token: id('forged'), campaignId, instanceId, maxUses: 1, invitationTargetType: 'council_invite', invitationTargetId: await council(real.token) } })
+    for (const token of [revoked.token, expired.token, id('forged')]) {
+      expect(await helperLinkState(token)).toMatchObject({ state: 'spent' })
+      as('ann'); expect(await form(token)).toHaveProperty('error')
+    }
+    expect(await playerCampaignRefs(id('ann'))).toEqual([])
+    expect(await resolveCouncilAccess(id('ann'))).toBeNull()
+    expect(await helperLinkState(real.token)).toMatchObject({ state: 'open' })
+  })
+
+  it('stays unused when the owner opens it, and cannot be accepted by an address', async () => {
+    const { token } = await helperLink('contributor', `dana ${run}`)
+    h.player = 'test-admin'; expect(await form(token)).toMatchObject({ error: expect.stringContaining('still unused') })
+    expect(await acceptCouncilInviteForPlayer(id('ben'), `dana ${run}`, { emailVerified: true })).toBe(false)
+    expect(await helperLinkState(token)).toMatchObject({ state: 'open' })
+  })
+
+  it('is made only by a Council manager, for one named person, without the steward role', async () => {
+    const ask = (who: string, helper: Record<string, unknown>) => inviteLinkAs(who, { campaignId, helper })
+    await helperLink('observer', `eve ${run}`)
+    for (const [who, helper] of [
+      [id('ann'), { name: `x ${run}`, role: 'observer' }], ['test-admin', { name: '', role: 'observer' }],
+      ['test-admin', { name: 'a@b.co', role: 'observer' }], ['test-admin', { name: `x ${run}`, role: 'steward' }],
+      ['test-admin', { name: `Eve ${run}`, role: 'observer' }],
+    ] as const) expect(await ask(who, helper), JSON.stringify(helper)).toHaveProperty('error')
+    process.env.BOARD_OWNER_PLAYER_ID = 'someone-else'
+    expect(await ask('test-admin', { name: `x ${run}`, role: 'observer' })).toHaveProperty('error')
+    process.env.BOARD_OWNER_PLAYER_ID = 'test-admin'
   })
 })

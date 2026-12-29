@@ -4,6 +4,7 @@
  * exist, a link with no limit (maxUses 0) refused its first person, and nobody who joined became a campaign member.
  */
 import type { Prisma } from '@prisma/client'
+import { HelperLinkError, helperLinkOf, resolveCouncilAccess, takeHelperInvite } from '@/lib/council/access'
 import { JOINED } from './player-campaigns'
 
 type Uses = { uses: number; maxUses: number }
@@ -23,6 +24,8 @@ export class InviteFullError extends Error {}
  * person takes no use.
  * Only an invite made for this campaign grants the campaign membership, because that opens the campaign's board: an invite
  * tied to no campaign (the site-wide PUBLIC one is such an invite) joins the instance alone.
+ * A helper link also gives its Council role, all in the one transaction. The invite's own row says whether it is one, so no
+ * caller can forget to ask. The owner or an admin opening it to look is refused and the link stays unused.
  */
 export async function joinThroughInvite(
   tx: Prisma.TransactionClient,
@@ -33,7 +36,16 @@ export async function joinThroughInvite(
   const instance = { instanceId_playerId: { instanceId, playerId } }
   const inInstance = await tx.instanceMembership.findUnique({ where: instance, select: { id: true } })
   const inCampaign = !forCampaign || await tx.campaignMembership.findFirst({ where: { campaignId, playerId, ...JOINED }, select: { id: true } })
-  if (inInstance && inCampaign) return { alreadyMember: true }
+  const row = await tx.invite.findUniqueOrThrow({ where: { id: invite.id }, select: { token: true, invitationTargetType: true, invitationTargetId: true } })
+  const helper = await helperLinkOf(row, tx)
+  const takesRole = !!helper && helper.acceptedByPlayerId !== playerId
+  if (helper && takesRole) {
+    if (!forCampaign) throw new HelperLinkError('This helper link is for a different campaign.')
+    if (!helper.usable) throw new HelperLinkError('This helper link has expired or was already used. Ask for a new one.')
+    const access = await resolveCouncilAccess(playerId, tx)
+    if (access && access.kind !== 'member') throw new HelperLinkError('You already have full access, so this link is still unused. Send it to the person it is for.')
+  }
+  if (inInstance && inCampaign && !takesRole) return { alreadyMember: true }
   // One statement takes a use only while there is room, so two people cannot both take the last place.
   const took = await tx.invite.updateMany({
     where: { id: invite.id, status: 'active', ...(invite.maxUses > 0 ? { uses: { lt: invite.maxUses } } : {}) },
@@ -47,7 +59,8 @@ export async function joinThroughInvite(
     create: { instanceId, playerId, roleKey: invite.preassignedRoleKey },
     update: {},
   })
-  if (forCampaign) {
+  if (helper && takesRole) await takeHelperInvite(tx, playerId, helper)
+  if (forCampaign && !inCampaign) {
     const joinedAt = new Date()
     await tx.campaignMembership.upsert({
       where: { campaignId_playerId: { campaignId, playerId } },
