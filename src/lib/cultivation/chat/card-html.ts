@@ -4,7 +4,7 @@ import { PLAY_CARD_META, PLAY_CARD_URI, PLAY_RESOURCE, type PlayCardView } from 
 /**
  * The play card's two pages: the MCP App page drawn beside the chat (ui://council-board/play-card.html) and the
  * durable authenticated page at /board/play/<game>. Both draw the same PlayCardView and send the same
- * {game, say, digest} to the same stateful play_say/playSayFor guard.
+ * {game, say, digest} to the same stateful play_say and playSayStored guard.
  *
  * The card holds no state of its own and reaches no network directly: the host proxies play_say, and the durable page
  * posts to its own route under the player's board session.

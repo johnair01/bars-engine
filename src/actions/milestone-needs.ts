@@ -183,6 +183,12 @@ export async function completeMilestoneNeed(raw: unknown): Promise<CompleteMiles
   if (need.claimedByPlayerId && need.claimedByPlayerId !== player.id) {
     return { ok: false, error: 'This need is claimed by someone else.' }
   }
+  const milestone = await db.campaignMilestone.findUnique({
+    where: { id: need.milestoneId }, select: { milestoneKind: true, status: true },
+  })
+  if (!milestone || milestone.milestoneKind !== 'numeric' || milestone.status !== 'active') {
+    return { ok: false, error: 'This need requires an active numeric milestone.' }
+  }
 
   const annotation = await db.contributionAnnotation.findUnique({
     where: {
