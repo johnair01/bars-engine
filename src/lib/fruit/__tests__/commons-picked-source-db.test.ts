@@ -62,7 +62,7 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('Commons seed-to-
       const first = (await (await get()).json()).play
       let play = kind === 'commons' ? await say(first.digest, 'plant', campaign) : await say(first.digest, 'till: 4')
       if (kind === 'homestead') {
-        expect(play.moves.map(m => m.id)).toEqual(['plant:3'])
+        expect(play.moves.map(m => m.id)).toEqual(['plant:3', 'inspect'])
         play = await say(play.digest, '1')
       }
       expect(play.refused).toBeUndefined()
@@ -95,8 +95,28 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('Commons seed-to-
         const start = new Date().toISOString().slice(0, 10)
         vi.useFakeTimers({ toFake: ['Date'] })
         try {
-          for (let i = 0; i < 7; i++) {
-            vi.setSystemTime(new Date(Date.parse(start + 'T12:00:00Z') + i * 86400000))
+          const day0 = Date.parse(start + 'T12:00:00Z')
+          const day4 = day0 + 4 * 86400000
+          vi.setSystemTime(new Date(day4))
+          const material = async (action: string, line?: string) => {
+            const { soil } = await (await get()).json()
+            const offer = soil.materialOffers.find((m: { action: string }) => m.action === action)
+            expect(offer, action).toBeDefined()
+            const response = await homeRoute.POST(new Request(homeURL, { method: 'POST', body: JSON.stringify({ action: 'material', digest: soil.materialDigest, offerId: offer.id, line }) }))
+            const result = await response.json()
+            expect(response.status, JSON.stringify(result)).toBe(200)
+            return result
+          }
+          const weed = await material('harvest_weed', 'I cleared the plot to return to this BAR')
+          expect(weed.materialReceipt.source).toMatchObject({ barId: seedId, slot: 3 })
+          await material('deposit_compost')
+          vi.setSystemTime(new Date(day4 + 41000))
+          const compost = await material('collect_compost')
+          expect(compost.materialReceipt.quantity).toBe(3)
+          const fertilizer = await material('fertilize')
+          expect(fertilizer.materialReceipt.target).toMatchObject({ barId: seedId, slot: 3 })
+          for (let i = 1; i < 7; i++) {
+            vi.setSystemTime(new Date(day4 + 41000 + i * 86400000))
             const fresh = (await (await get()).json()).play
             expect(fresh.moves.map((m: { id: string }) => m.id)).toContain('water_plot')
             play = await say(fresh.digest, 'water_plot')
@@ -107,6 +127,7 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('Commons seed-to-
           play = await say(ready.digest, 'pick_fruit')
           expect(play.refused).toBeUndefined()
           const farm = await loadFarm(db, id + '-home', player)
+          expect(farm.harvests[0].fertilizer).toHaveLength(1)
           expect(await acceptFarmFruit(db, { playerId: player, gardenId: id + '-home', harvestId: farm.harvests[0].id! })).toMatchObject({ ok: false, reason: 'Finish the campaign Show Up to receive this native fruit.' })
         } finally { vi.useRealTimers() }
       }

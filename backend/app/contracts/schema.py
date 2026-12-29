@@ -12,6 +12,7 @@ from .contract import DesignContract, EffectiveContract, SurfaceBinding
 from .findings import Finding
 from .go_turns import GoResult, GoTurn
 from .look import Answer, Look
+from .ouroboros_turn import QuestionResult
 from .stages import StageLog
 
 DIR = Path(__file__).parent / "schema"
@@ -26,6 +27,7 @@ MODELS: dict[str, type[BaseModel]] = {
     "look": Look,
     "look-answer": Answer,
     "card-play": CardPlay,
+    "ouroboros-question-result": QuestionResult,
 }
 # The card's shape sits with the other move shapes the board reads, at the repo root.
 MOVES_DIR = Path(__file__).resolve().parents[3] / "schemas" / "moves"

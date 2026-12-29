@@ -11,7 +11,7 @@ import { createNativeRound, readNativeGame, settleNativeRound, tendNativeRound, 
 import { settlementEligibility } from './settlement'
 import { ordinarySourceId, isOrdinarySourceGame } from './source-game'
 import { readOwnedSavedSoil, saveOwnedSoilIfCurrent, type OwnedPlotStore } from '@/lib/between/farm-store'
-import { SLOTS, settle, till, water, pick, credit, WATER_COST } from '@/lib/between/farm'
+import { SLOTS, TILL_COST, settle, till, water, pick, credit, WATER_COST } from '@/lib/between/farm'
 import { markCoins, withCoinIds } from '@/lib/economy/coin-marks'
 import { sourceParcelState, parcelAct } from '@/lib/between/farm-world-store'
 
@@ -36,6 +36,8 @@ async function loadPlay(db: Db, playerId: string, game: string) {
   const soil = ordinary && source && db.betweenGarden && db.betweenPrivate
     ? await readOwnedSavedSoil(db as OwnedPlotStore, playerId) : null
   const parcel = soil && source && !current && db.betweenPrivate ? await sourceParcelState(db as OwnedPlotStore, soil.homeId, playerId, source.id) : null
+  const quoteDay = today
+  const quoteFarm = soil ? settle(soil.farm, quoteDay) : null
   const availableSlots = soil ? Object.entries(soil.farm.slots).filter(([k, slot]) => /^\d+$/.test(k) && Number(k) < SLOTS && slot.state === 'tilled' && !slot.plant).map(([k]) => Number(k)).sort((a, b) => a - b) : []
   const record: PlayRecord = {
     ...newPlay(game),
@@ -57,14 +59,14 @@ async function loadPlay(db: Db, playerId: string, game: string) {
           const legacy = { ...newPlay(game), events: old.events, by: Array.isArray(old.by) ? old.by : [] }
           try {
             sessionOf(legacy)
-            return { record: legacy, current, rounds, source, ordinary, soil, parcel, availableSlots, today, legacy: 'readable' as const }
+            return { record: legacy, current, rounds, source, ordinary, soil, parcel, availableSlots, today, quoteDay, quoteFarm, legacy: 'readable' as const }
           } catch { /* Preserve the row; a damaged history requires deliberate recovery. */ }
         }
       }
-      return { record, current, rounds, source, ordinary, soil, parcel, availableSlots, today, legacy: 'needs-recovery' as const }
+      return { record, current, rounds, source, ordinary, soil, parcel, availableSlots, today, quoteDay, quoteFarm, legacy: 'needs-recovery' as const }
     }
   }
-  return { record, current, rounds, source, ordinary, soil, parcel, availableSlots, today, legacy: undefined }
+  return { record, current, rounds, source, ordinary, soil, parcel, availableSlots, today, quoteDay, quoteFarm, legacy: undefined }
 }
 type Held = Awaited<ReturnType<typeof loadPlay>>
 function legacyGuard(held: Held): PlayAnswer | null {
@@ -81,7 +83,7 @@ function legacyGuard(held: Held): PlayAnswer | null {
 }
 function storedDigest(held: Held): string {
   const base = digestOf(held.record)
-  if (held.ordinary) return createHash('sha256').update(canonical([base, held.source ? ordinarySourceRevision(held.source) : null, held.soil?.homeId, held.soil?.revision.toISOString(), held.parcel, held.availableSlots, held.today])).digest('hex')
+  if (held.ordinary) return createHash('sha256').update(canonical([base, held.source ? ordinarySourceRevision(held.source) : null, held.soil?.homeId, held.soil?.revision.toISOString(), held.parcel, held.availableSlots, held.quoteDay, held.quoteFarm?.mana])).digest('hex')
   if (!held.rounds.some(r => r.payload.before || r.payload.after || r.payload.settlement)) return base
   return createHash('sha256')
     .update(canonical([base, held.rounds.map(r => [r.payload.before ?? null, r.payload.after ?? null, r.payload.settlement ?? null])]))
@@ -99,6 +101,17 @@ function physicalOffer(held: Held) {
   return null
 }
 
+/** Observation is a Wake Up affordance, not a cultivation event or a ledger write.
+ * Preserve existing numbered choices; append Inspect so existing clients never select a different act.
+ */
+function inspectOffer(n: number) {
+  return { n, id: 'inspect', line: 'Inspect this BAR (Wake Up; 0 mana)', needs: 'none' as const }
+}
+function inspectContext(held: Held): string {
+  const mana = held.quoteFarm ? 'Available soil mana: ' + held.quoteFarm.mana + '.' : 'No saved soil budget available.'
+  const custody = held.parcel?.mode === 'sealed' ? 'In a sealed parcel.' : held.parcel?.mode === 'unavailable' ? 'Parcel custody needs recovery.' : 'In your custody.'
+  return [custody, mana, 'Available tilled plots: ' + (held.availableSlots.map(i => i + 1).join(', ') || 'none') + '.'].join(' ')
+}
 function withBar(answer: PlayAnswer, held: Held): PlayAnswer {
   const digest = storedDigest(held)
   // Owner-only executor provenance (`by`) is persisted but never shown in an answer, so two clients show the same bytes.
@@ -107,22 +120,24 @@ function withBar(answer: PlayAnswer, held: Held): PlayAnswer {
   const originalOffer = held.ordinary && held.source && !held.current
   if (originalOffer) {
     if (held.parcel?.mode === 'sealed') {
-      const line = 'Open the parcel containing this BAR into your satchel'
-      return { ...answer, barId: held.source!.id, digest, rounds: [], moves: [{ n: 1, id: 'open_parcel', line, needs: 'none' }],
-        text: [answer.refused, 'Your BAR is still in a sealed parcel.', '1. ' + line, 'State ' + digest.slice(0, 12) + '.'].filter(Boolean).join('\n') }
+      const line = 'Open the parcel containing this BAR into your satchel (0 soil mana)'
+      return { ...answer, barId: held.source!.id, digest, rounds: [], moves: [{ n: 1, id: 'open_parcel', line, needs: 'none' }, inspectOffer(2)],
+        text: [answer.refused, 'Your BAR is still in a sealed parcel.', '1. ' + line, '2. ' + inspectOffer(2).line, 'State ' + digest.slice(0, 12) + '.'].filter(Boolean).join('\n') }
     }
     if (held.parcel?.mode === 'unavailable') return { ...answer, barId: held.source!.id, digest, moves: [], rounds: [], text: 'The parcel custody needs recovery before planting.' }
-    const canTill = held.soil && held.availableSlots.length === 0 &&
-      Array.from({ length: SLOTS }, (_, i) => i).some(slot => !held.soil!.farm.slots[String(slot)])
-    if (canTill) {
-      const line = 'Till an empty plot on your own soil (give its number, 1–' + SLOTS + ')'
-      return { ...answer, barId: held.source!.id, digest, rounds: [], moves: [{ n: 1, id: 'till', line, needs: 'text' }],
-        text: [answer.refused, 'No saved tilled plot available.', '1. ' + line, 'Reply with 1: plot number.', 'State ' + digest.slice(0, 12) + '.'].filter(Boolean).join('\n') }
+    const bare = held.quoteFarm && held.availableSlots.length === 0 &&
+      Array.from({ length: SLOTS }, (_, i) => i).some(slot => !held.quoteFarm!.slots[String(slot)])
+    if (bare && held.quoteFarm!.mana >= TILL_COST) {
+      const line = 'Till an empty plot on your own soil (Open Up; ' + TILL_COST + ' mana; plot number 1–' + SLOTS + ')'
+      return { ...answer, barId: held.source!.id, digest, rounds: [], moves: [{ n: 1, id: 'till', line, needs: 'text' }, inspectOffer(2)],
+        text: [answer.refused, 'No saved tilled plot available. Available soil mana: ' + held.quoteFarm!.mana + '.', '1. ' + line, '2. ' + inspectOffer(2).line, 'Reply with 1: plot number, or 2 to Inspect.', 'State ' + digest.slice(0, 12) + '.'].filter(Boolean).join('\n') }
     }
-    const moves = held.availableSlots.map((slot, i) => ({ n: i + 1, id: 'plant:' + slot, line: 'Plant this existing BAR in saved plot ' + (slot + 1), needs: 'none' as const }))
+    const moves = held.availableSlots.map((slot, i) => ({ n: i + 1, id: 'plant:' + slot, line: 'Plant this existing BAR in saved plot ' + (slot + 1) + ' (0 mana on tilled soil)', needs: 'none' as const }))
+    const hasPlots = moves.length > 0
+    moves.push(inspectOffer(moves.length + 1))
     return { ...answer, barId: held.source!.id, moves, digest, rounds: [],
       text: [answer.refused, 'Choose your own tilled plot for this existing BAR.', ...moves.map(m => m.n + '. ' + m.line),
-        ...(moves.length ? ['Reply with the number of the plot choice.'] : ['No saved tilled plot available. Till your own soil first.']), 'State ' + digest.slice(0, 12) + '.'].filter(Boolean).join('\n') }
+        ...(hasPlots ? ['Reply with the number of your choice.'] : [bare ? 'Not enough mana to till (' + TILL_COST + ' mana required).' : 'No saved tilled plot available.']), 'State ' + digest.slice(0, 12) + '.'].filter(Boolean).join('\n') }
   }
   const physical = physicalOffer(held)
   const baseMoves = sourceBound ? answer.moves.filter(m => m.id !== 'new_bar') : answer.moves
@@ -235,6 +250,16 @@ export async function playSayStored(db: Db, playerId: string, game: string, say:
     held = await loadPlay(db, playerId, game)
     return withBar(saved ? playRead(held.record) : refuse(held.record, why), held)
   }
+  // Honor only the exact current owner-scoped offer, including its existing digest fence.
+  // No new BAR, event, resource spend, or mutation occurs on observation.
+  if (held.ordinary && held.source && !held.current && held.parcel?.mode !== 'unavailable') {
+    const offered = withBar(playRead(held.record), held)
+    const inspect = offered.moves.find(m => m.id === 'inspect')
+    if (inspect && (say.trim().toLowerCase() === inspect.id || say.trim() === String(inspect.n))) {
+      const observation = inspectContext(held)
+      return { ...offered, observation, text: observation + '\n' + offered.text }
+    }
+  }
   let sourcePlot = held.current?.payload.sourcePlot
   if (held.ordinary && !held.current && !ASKS_NEXT.test(say.trim())) {
     if (held.parcel?.mode === 'sealed' && held.soil) {
@@ -260,6 +285,7 @@ export async function playSayStored(db: Db, playerId: string, game: string, say:
     // Same owner-scoped soil action and CAS as the existing farm receiver. No auto-till or auto-plant.
     const tillPick = /^(?:till|1):\s*([1-9][0-9]*)$/.exec(say.trim())
     if (tillPick && held.availableSlots.length === 0 && held.soil && held.source) {
+      if (!withBar(playRead(held.record), held).moves.some(m => m.id === 'till')) return withBar(refuse(held.record, 'Till is not offered in this context.'), held)
       const slot = Number(tillPick[1]) - 1
       if (!Number.isSafeInteger(slot) || slot < 0 || slot >= SLOTS || held.soil.farm.slots[String(slot)])
         return withBar(refuse(held.record, 'Choose an empty plot on your own soil.'), held)
@@ -269,6 +295,7 @@ export async function playSayStored(db: Db, playerId: string, game: string, say:
       const observed = held.soil
       const sourceRevision = ordinarySourceRevision(held.source)
       const now = new Date().toISOString()
+      if (now.slice(0, 10) !== held.quoteDay) return withBar(refuse(held.record, 'Your energy budget changed. Read it again.'), held)
       let reason: string | undefined
       let saved = false
       try {
@@ -280,7 +307,10 @@ export async function playSayStored(db: Db, playerId: string, game: string, say:
               +current.revision !== +observed.revision) return false
           const parcel = await sourceParcelState(tx, current.homeId, playerId, source.id)
           if (canonical(parcel) !== canonical(held.parcel)) return false
-          const result = till(settle(current.farm, now.slice(0, 10)), slot, now)
+          if (new Date().toISOString().slice(0, 10) !== held.quoteDay) return false
+          const projected = settle(current.farm, held.quoteDay)
+          if (projected.mana !== held.quoteFarm?.mana) return false
+          const result = till(projected, slot, now)
           if (!result.ok) { reason = result.why; return false }
           return saveOwnedSoilIfCurrent(tx, playerId, current, result.farm)
         }, { isolationLevel: 'Serializable' })

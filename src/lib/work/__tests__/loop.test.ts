@@ -2,10 +2,13 @@ import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { PrismaClient } from '@prisma/client'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { advanceLoopWork, authorizedResetAfter, beginLoopWork, finishLoopWork, laneSlotState, LOOP_LEASE_MS, recordLoopWork, releaseLoopWork, type LoopDeps, type LoopWho } from '../loop'
+import { advanceLoopWork, authorizedResetAfter, beginLoopWork, resolveNamedWorkActor, finishLoopWork, laneSlotState, LOOP_LEASE_MS, recordLoopWork, releaseLoopWork, type LoopDeps, type LoopWho } from '../loop'
 import { returnLapsed } from '../queue'
 import { retryTicket, steerTicket } from '../queue-recover'
 import { LANE_SLOT_RULE, LANES, laneSlotPolicy } from '../lanes'
+import { AgentOuroborosInterviewSchema, checkMove, nextMove, type MoveRecord } from '@/lib/board/move-rules'
+import { verifyNamedInterviewScope } from '@/lib/mcp/interview-acceptance'
+import { buildMoveLog } from '@/lib/board/move-log'
 import { LOOP_TOOLS } from '@/lib/mcp/loop-tools'
 
 const NOW = new Date('2026-12-18T12:00:00Z')
@@ -1019,4 +1022,50 @@ describe('loop MCP tool definitions', () => {
     expect(descriptions.work_release).toContain('free its lane slot')
     expect(descriptions.work_release).toContain('first receipt')
   })
+})
+
+describe.skipIf(!process.env.BARS_RETAINED_INTERVIEW_DIR)('Integrate and Accelerate: retained Open Up via actual named work-loop scope', () => {
+  const privateDir = process.env.BARS_RETAINED_INTERVIEW_DIR
+  const cases: [string,string,string,string][] = privateDir
+    ? (JSON.parse(readFileSync(privateDir+'/bindings.json','utf8')).bindings as {statePath:string;ticket:string;frame:string;stateSha:string}[])
+      .map(b=>[b.statePath.split('/')[1],b.ticket,b.frame,b.stateSha])
+    : []
+  const who:LoopWho={via:'oauth',scope:'council',playerId:'fixture-operator',access:'admin'}
+  for(const [name,id,frame,sha] of cases) {
+    it.skipIf(!privateDir)(name+' retains original bytes and uses existing claim; rejects foreign/stale actor/frame', async()=>{
+      const {db,deps}=fakeLoopDb([fbTicket(id)])
+      const workerDeps={...deps,workerPlayer:async()=>({id:'fixture-surveyor'})} as LoopDeps
+      const begin=await beginLoopWork(db,{ticketId:id,worker:'Surveyor',who,now:NOW},workerDeps)
+      if(!begin.ok) throw Error(begin.error)
+      const auth={ticket:id,sessionKey:begin.sessionKey,claimId:begin.claim.id,fencingToken:begin.claim.fencingToken,who,now:NOW}
+      const actor=await resolveNamedWorkActor(db,auth)
+      if(!actor.ok) throw Error(actor.reason)
+      expect(actor.actorPlayerId).toBe('fixture-surveyor')
+      expect((await resolveNamedWorkActor(db,{...auth,ticket:'other-ticket'})).ok).toBe(false)
+      expect((await resolveNamedWorkActor(db,{...auth,fencingToken:auth.fencingToken+1})).ok).toBe(false)
+      expect((await resolveNamedWorkActor(db,{...auth,who:{...who,playerId:'other-operator'}})).ok).toBe(false)
+      expect((await resolveNamedWorkActor(db,{...auth,now:new Date(NOW.getTime()+LOOP_LEASE_MS+1)})).ok).toBe(false)
+      const bytes=readFileSync(privateDir+'/'+name+'.json')
+      expect(createHash('sha256').update(bytes).digest('hex')).toBe(sha)
+      const state=JSON.parse(bytes.toString())
+      // Exact answer chosen in this isolated fixture, not a human or live agent confirmation.
+      const binding={ticket:id,frame,sessionId:state.interview_id,statePath:'ouroboros-intake/'+name+'/state.json',stateSha:sha,revision:state.requirement_input_revision,goal:state.rounds.at(-1).user_response.trim()}
+      const doc={body:JSON.stringify({bindings:[binding]})}
+      const witness=AgentOuroborosInterviewSchema.parse({source:'agent-ouroboros',sessionId:binding.sessionId,statePath:binding.statePath,stateSha:sha,revision:binding.revision,sourceRecord:'fixture-binding',actorPlayerId:actor.actorPlayerId,goal:binding.goal,decision:'choose'})
+      const requested={...witness,ticket:id,frame}
+      expect(verifyNamedInterviewScope(requested,bytes,doc,actor)).toBeNull()
+      expect(verifyNamedInterviewScope({...requested,frame:frame==='root'?'bar:wrong':'root'},bytes,doc,actor)).not.toBeNull()
+      expect(verifyNamedInterviewScope({...requested,actorPlayerId:'other-worker'},bytes,doc,actor)).not.toBeNull()
+      expect(verifyNamedInterviewScope(requested,bytes,doc,null)).not.toBeNull()
+      const ledger:MoveRecord[]=[{move:'wakeUp',cites:['ticket:'+id]}]
+      if(frame!=='root') ledger.push({move:'wakeUp',frame,parentFrame:'root',cites:['ticket:'+id]})
+      const rec:MoveRecord={move:'openUp',frame,interview:witness}
+      expect(checkMove(ledger,rec,{actor:'agent'}).ok).toBe(false)
+      expect(checkMove(ledger,rec,{actor:'agent',interviewVerified:true}).ok).toBe(true)
+      const move=buildMoveLog({ticket:id,move:'openUp',result:'Isolated fixture choice',agent:actor.workerName,agentPlayerId:actor.actorPlayerId,record:rec,at:NOW.toISOString()})
+      expect(move.ok).toBe(true)
+      if(move.ok) expect(JSON.stringify(move.data)).not.toContain(begin.sessionKey)
+      expect(nextMove([...ledger,rec],frame).next).toBe('cleanUp')
+    })
+  }
 })

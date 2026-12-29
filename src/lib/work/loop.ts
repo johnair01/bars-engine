@@ -278,6 +278,35 @@ async function activeClaim(
   return { ok: true, claim, ticket }
 }
 
+/** Reuse a live named-player claim for an actual player operation. No display name or
+ * caller supplied player id creates authority. The caller must hold the original
+ * session key and OAuth principal, and the ticket itself must still have its fence. */
+export async function resolveNamedWorkActor(db: Db, input: {
+  sessionKey: string; claimId: string; fencingToken: number; ticket: string;
+  who: LoopWho; now?: Date; env?: Record<string, string | undefined>
+}): Promise<{ok: true; actorPlayerId: string; workerName: string; claimId: string} | {ok: false; reason: string}> {
+  if (input.who.via !== 'oauth' || input.who.scope !== 'council' || !input.who.playerId)
+    return {ok:false, reason:'authenticated work operator required'}
+  const now = input.now ?? new Date()
+  const loaded = await openSession(db, input.sessionKey)
+  if (!loaded.ok) return {ok:false, reason:loaded.code}
+  const session = loaded.session
+  const denied = sessionAccess(session, input.who, input.env ?? process.env)
+  if (denied) return {ok:false, reason:denied.code}
+  if (session.endedAt || session.claimId !== input.claimId || session.ticketId !== input.ticket)
+    return {ok:false, reason:'work session is not bound to this original ticket'}
+  const active = await activeClaim(db, {session,claimId:input.claimId,fencingToken:input.fencingToken,now})
+  if (!active.ok) return {ok:false, reason:active.code}
+  const current = await db.workTicket.findUnique({where:{id:input.ticket},select:{attempts:true}})
+  if (active.claim.ticketId !== input.ticket || current?.attempts !== input.fencingToken)
+    return {ok:false, reason:'stale-fencing-token'}
+  const begin = await db.workLoopReceipt.findFirst({where:{claimId:active.claim.id,kind:'begin'}})
+  const named = calledBy(begin?.evidence)
+  if (!named || named.worker.id !== session.playerId || named.worker.id !== active.claim.playerId)
+    return {ok:false, reason:'named worker identity missing or mismatched'}
+  return {ok:true,actorPlayerId:named.worker.id,workerName:named.worker.name,claimId:active.claim.id}
+}
+
 async function movesOf(db: Db, claimId: string): Promise<MoveRow[]> {
   return await db.workLoopMove.findMany({ where: { claimId }, orderBy: { ordinal: 'asc' } }) as MoveRow[]
 }

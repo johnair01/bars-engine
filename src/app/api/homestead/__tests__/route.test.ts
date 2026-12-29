@@ -37,6 +37,14 @@ describe('signed-in Homestead receiver', () => {
     expect(payload.play.recorded).toBeUndefined()
     expect(payload.play.barId).toBe(id)
   })
+  it('projects read-only owner inspection to the scene without inventing a change', async () => {
+    mocks.say.mockResolvedValueOnce({ ...answer, recorded: undefined, observation:'Available soil mana: 0.' })
+    const res = await POST(request({ barId:id, digest, action:'say', say:'inspect' }))
+    const body = await res.json()
+    expect(body.play.observation).toBe('Available soil mana: 0.')
+    expect(body.play.digest).toBe(digest)
+    expect(body.play.recorded).toBeUndefined()
+  })
   it('lists only session-owned candidate rows and reads without creating soil', async () => {
     mocks.findMany.mockResolvedValue([{ id, title:'Original' }])
     const res = await GET(new Request(url))

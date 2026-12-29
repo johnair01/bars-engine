@@ -227,16 +227,22 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('private play wit
         expect(start.barId).toBe(seed)
         // The player tills their selected plot through the same authenticated play receiver,
         // not through a pre-tilled fixture or a detached farm route.
-        expect(start.moves.map(m => m.id)).toEqual(['till'])
+        expect(start.moves.map(m => m.id)).toEqual(['till', 'inspect'])
         expect((await playReadStored(b, ids[1], game)).moves).toEqual([])
         expect((await playSayStored(b, ids[1], game, '1: 4', start.digest)).refused).toBeTruthy()
         expect((await playSayStored(a, ids[0], game, '1: 999', start.digest)).refused).toBeTruthy()
         const chosen = seed === seeds[0] ? 4 : 8
         const beforeSoil = await loadFarm(a, homeId, ids[0])
+        expect(start.moves[0].line).toContain('5 mana')
+        const inspected = await playSayStored(b, ids[0], game, 'inspect', start.digest)
+        expect(inspected.refused).toBeUndefined()
+        expect(inspected.digest).toBe(start.digest)
+        expect(inspected.text).toContain('Available soil mana: ' + beforeSoil.mana)
+        expect(await loadFarm(b, homeId, ids[0])).toEqual(beforeSoil)
         session.player = { id: ids[0] }
         const routeOffer = await GET(new Request(routeUrl + '?barId=' + seed))
         expect(routeOffer.status).toBe(200)
-        expect((await routeOffer.json()).play).toMatchObject({ barId: seed, digest: start.digest, moves: [{ id: 'till' }] })
+        expect((await routeOffer.json()).play).toMatchObject({ barId: seed, digest: start.digest, moves: [{ id: 'till' }, { id: 'inspect' }] })
         session.player = { id: ids[1] }
         expect((await POST(new Request(routeUrl, { method: 'POST', body: JSON.stringify({ action: 'say', barId: seed, digest: start.digest, say: 'till: ' + chosen }) }))).status).toBe(404)
         session.player = { id: ids[0] }
@@ -253,7 +259,7 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('private play wit
         expect((await playSayStored(a, ids[0], game, '1: ' + chosen, start.digest)).refused).toBeTruthy()
         expect((await a.customBar.findUniqueOrThrow({ where: { id: seed } })).gardenId).toBeNull()
         start = await playReadStored(b, ids[0], game)
-        expect(start.moves.map(m => m.id)).toEqual(['plant:' + (chosen - 1)])
+        expect(start.moves.map(m => m.id)).toEqual(['plant:' + (chosen - 1), 'inspect'])
         expect((await playSayStored(a, ids[0], game, 'plant', start.digest)).refused).toContain('Choose a tilled plot')
         expect((await playSayStored(a, ids[0], game, 'plant:2', start.digest)).refused).toBeTruthy()
         expect((await playReadStored(b, ids[1], game)).moves).toEqual([])
