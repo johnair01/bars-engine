@@ -91,11 +91,17 @@ export function withMoveBarTools<T extends ToolMeta>(tools: T[]): ToolMeta[] {
   const joined = [NEXT_MOVE_TOOL, RECONCILE_TERMINAL_TOOL].filter(t => !tools.some(x => x.name === t.name))
   const withNext: ToolMeta[] = joined.length ? [...tools, ...joined] : tools
   return withNext.map((tool): ToolMeta => {
-    if (tool.name === 'log_move' && tool.inputSchema?.properties && !('cites' in tool.inputSchema.properties)) {
+    if (tool.name === 'log_move' && tool.inputSchema?.properties) {
+      const properties = tool.inputSchema.properties
+      const missing = Object.fromEntries(Object.entries(RECORD_PROPS).filter(([key]) => !(key in properties)))
+      if (!('bar' in properties)) missing.bar = LOG_MOVE_BAR_PROPERTY
+      if (!('roll' in properties)) missing.roll = LOG_MOVE_ROLL_PROPERTY
+      if (!Object.keys(missing).length) return tool
       return {
         ...tool,
-        description: (tool.description ?? '') + LOG_MOVE_RULES_NOTE,
-        inputSchema: { ...tool.inputSchema, properties: { ...tool.inputSchema.properties, bar: LOG_MOVE_BAR_PROPERTY, roll: LOG_MOVE_ROLL_PROPERTY, ...RECORD_PROPS } },
+        description: (tool.description ?? '').includes(LOG_MOVE_RULES_NOTE)
+          ? tool.description : (tool.description ?? '') + LOG_MOVE_RULES_NOTE,
+        inputSchema: { ...tool.inputSchema, properties: { ...properties, ...missing } },
       }
     }
     if (tool.name === 'graph_neighbors' && typeof tool.description === 'string'
