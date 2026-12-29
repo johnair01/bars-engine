@@ -1,5 +1,6 @@
 'use server'
 
+import { HELPER_TARGET } from '@/lib/council/access'
 import { db } from '@/lib/db'
 import { cookies } from 'next/headers'
 import { deriveAvatarConfig } from '@/lib/avatar-utils'
@@ -92,6 +93,10 @@ export async function createCharacter(prevState: any, formData: FormData) {
         })
         if (!invite || invite.status !== 'active') {
             return { error: 'Invalid Invite' }
+        }
+        // A helper link gives its Council role only through its campaign's join page; signing up here would spend half of it.
+        if (invite.invitationTargetType === HELPER_TARGET) {
+            return { error: 'This link opens from its campaign page. Use the link exactly as it was sent to you.' }
         }
         if (invite.uses >= invite.maxUses) {
             return { error: 'This invitation has reached its maximum uses.' }

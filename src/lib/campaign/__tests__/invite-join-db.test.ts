@@ -13,6 +13,8 @@ vi.mock('next/cache', () => ({ revalidatePath: () => {} }))
 
 import { generateCampaignInviteLink } from '@/actions/campaign-crud'
 import { joinCampaign as joinByToken } from '@/actions/campaign-join'
+import { createCharacter } from '@/actions/conclave'
+import { acceptGoldenPathInvitation } from '@/actions/invitations'
 import { submitSuperpowerIntake } from '@/actions/superpower-intake'
 import { helperLinkState, resolveCouncilAccess, revokeCouncilInvite, acceptCouncilInviteForPlayer } from '@/lib/council/access'
 import { inviteLinkAs } from '../open'
@@ -178,6 +180,20 @@ describe.skipIf(!PG)('a campaign invite on a real local database', () => {
     h.player = 'test-admin'; expect(await form(token)).toMatchObject({ error: expect.stringContaining('still unused') })
     expect(await acceptCouncilInviteForPlayer(id('ben'), `dana ${run}`, { emailVerified: true })).toBe(false)
     expect(await helperLinkState(token)).toMatchObject({ state: 'open' })
+  })
+
+  it('cannot be half-spent through the older sign-up and accept paths', async () => {
+    const { token, inviteId } = await helperLink()
+    const f = new FormData()
+    const email = `old-${run}@example.com`
+    f.set('token', token)
+    f.set('identity', JSON.stringify({ name: 'Old Door', pronouns: 'they/them', contact: email, password: 'password1' }))
+    for (const k of ['nationId', 'playbookId']) f.set(k, 'x')
+    expect(await createCharacter(null, f)).toMatchObject({ error: expect.stringContaining('campaign page') })
+    as('ann')
+    expect(await acceptGoldenPathInvitation(inviteId, id('ann'))).toMatchObject({ error: expect.stringContaining('campaign page') })
+    expect(await db.invite.findUnique({ where: { token } })).toMatchObject({ uses: 0, status: 'active' })
+    expect(await db.account.findUnique({ where: { email } })).toBeNull()
   })
 
   it('is made only by a Council manager, for one named person, without the steward role', async () => {
