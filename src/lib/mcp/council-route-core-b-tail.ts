@@ -197,7 +197,7 @@ export async function putContentTool(args: Record<string, unknown>): Promise<Too
 export async function postTicketTool(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   try {
     const r = await postChatTicket(db, { ...args, postedAs: authorStamp(who, byOf(args)) })
-    return r.ok ? ok({ board: 'council', ticket: { id: r.id, lane: r.lane, state: r.state }, ...(r.build ? { build: r.build } : {}) })
+    return r.ok ? ok({ board: 'council', ticket: { id: r.id, lane: r.lane, state: r.state, goal: r.goal }, ...(r.build ? { build: r.build } : {}) })
       : r.remedy ? { content: [text({ error: r.error, ...r.remedy })], isError: true } : bad(r.error)
   } catch (e) { return bad(errText(e)) }
 }

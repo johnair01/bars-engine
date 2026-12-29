@@ -1,7 +1,8 @@
 /**
  * @file The one check a ticket's alignment passes before it is written, shared by post_ticket and amend_ticket (ticket
  * cmxmh95f600mz1lobqt9q9mmy; ruling lensgoal-admission-remediation-author-ruling-001: a refused goal answers with real
- * options, a suggestion and its reason, and nothing is invented or bound without authority).
+ * options, a suggestion and its reason). The worker chooses. Wendell, 2026-12-29: "You need to intelligently choose a goal
+ * OR propose a new one".
  * @description A goal is checked by resolveGoal, the same resolver a claim reads with, so what is admitted here resolves
  * there. A parent or campaign is checked by the store that holds it. Reads only.
  */
@@ -27,13 +28,13 @@ export async function goalOptions(db: Db, about: string, owners = goalOwners()):
     select: { id: true, title: true, cadence: true, status: true, parentGoalId: true }, orderBy: { id: 'asc' }, take: 300,
   }) : []
   const byId = new Map(goals.map(g => [g.id, g])), work = words(about)
-  const ranked = goals.filter(g => g.status === 'active').map(g => {
+  const ranked = goals.filter(g => g.status === 'active' || g.status === 'draft').map(g => {
     const path: string[] = [], seen = new Set([g.id])
     for (let p = g.parentGoalId; p && !seen.has(p) && byId.has(p); p = byId.get(p)!.parentGoalId) { seen.add(p); path.push(byId.get(p)!.title) }
     const own = shared(words(g.title), work), above = shared(words(path.join(' ')), work)
     const fit: GoalOption['fit'] = own.length ? 'direct' : above.length ? 'indirect' : 'none'
-    const why = own.length ? `its title shares ${own.join(', ')} with this work`
-      : above.length ? `a goal above it shares ${above.join(', ')} with this work` : 'no shared words with this work'
+    const why = (g.status === 'draft' ? 'proposed, not yet kept by him; ' : '') + (own.length ? `its title shares ${own.join(', ')} with this work`
+      : above.length ? `a goal above it shares ${above.join(', ')} with this work` : 'no shared words with this work')
     return { score: own.length * 10 + above.length, option: { goal: g.id, title: g.title, path, cadence: g.cadence, fit, why } }
   }).sort((a, b) => b.score - a.score || a.option.goal.localeCompare(b.option.goal))
   // One shared word is a coincidence and a tie is not a pick, so neither is suggested.
@@ -42,7 +43,7 @@ export async function goalOptions(db: Db, about: string, owners = goalOwners()):
     options: ranked.slice(0, MAX_OPTIONS).map(r => r.option), suggested: clear ? top.option.goal : null,
     note: !owners.length ? 'No goal can be checked: neither COUNCIL_MENU_PLAYER_ID nor BOARD_OWNER_PLAYER_ID is set here.'
       : `${clear ? `Suggested: ${top.option.goal} (${top.option.title}), because ${top.option.why}.` : 'No goal is a clear fit, so none is suggested.'}`
-        + ' Nothing was written. Send the same call again with the goal the person chose; if none fits, say so to them and do not pick one.',
+        + ' Nothing was written. Choose the goal this work best serves and send post_ticket again with it. If none fits, propose one with newGoal: { title, why, under or domain }. Either way tell him which goal it is and why.',
   }
 }
 
