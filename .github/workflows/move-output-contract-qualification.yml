@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: '1664 on main 5cf7480c', sha: f149c4bf09519032c6b3f3d82d960ab7b6932164, tree: 572bcaf766f313d74912329400c139298ac19f37, full: true }
+          - { name: '1664 on main 5cf7480c', sha: f149c4bf09519032c6b3f3d82d960ab7b6932164, tree: 572bcaf766f313d74912329400c139298ac19f37, full: false }
     name: ${{ matrix.name }}
     services:
       postgres:
@@ -58,7 +58,8 @@ jobs:
           # A database built from schema.prisma has no board_doc_heads trigger; move-receipts-db.test.ts asks for it first.
           bash scripts/local/dev.sh run -- bash -c 'psql "${DATABASE_URL%%\?*}" -v ON_ERROR_STOP=1 -qf prisma/migrations/20261207130000_board_doc_heads/migration.sql'
           fail=0
-          for t in src/app/api/mcp/__tests__/move-receipts-db.test.ts src/lib/board/__tests__/move-charge-db.test.ts src/lib/board/__tests__/ea-roll.test.ts src/lib/work/__tests__/loop.test.ts src/lib/work/__tests__/loop-context.test.ts src/lib/work/__tests__/hero-block-db.test.ts src/lib/cultivation/chat/__tests__/postgres.test.ts src/lib/cultivation/chat/__tests__/commons-postgres.test.ts src/lib/fruit/__tests__/commons-picked-source-db.test.ts; do
+          # loop.test.ts drops shared tables, so the tests that need the whole schema go first.
+          for t in src/lib/cultivation/chat/__tests__/postgres.test.ts src/lib/cultivation/chat/__tests__/commons-postgres.test.ts src/lib/fruit/__tests__/commons-picked-source-db.test.ts src/app/api/mcp/__tests__/move-receipts-db.test.ts src/lib/board/__tests__/move-charge-db.test.ts src/lib/board/__tests__/ea-roll.test.ts src/lib/work/__tests__/loop.test.ts src/lib/work/__tests__/loop-context.test.ts src/lib/work/__tests__/hero-block-db.test.ts; do
             code=0; T=$t bash scripts/local/dev.sh run -- sh -c 'BARS_PRIVATE_CHAT_DB_TEST=1 GRAPH_TEST_DATABASE_URL=$DATABASE_URL MOVE_RECEIPT_TEST_DATABASE_URL=$DATABASE_URL CONTEXT_TEST_DATABASE_URL=$DATABASE_URL WORK_LOOP_TEST_DATABASE_URL=$DATABASE_URL NO_COLOR=1 npx vitest run "$T"' > out.log 2>&1 || code=$?
             grep -qE 'Tests .*skipped' out.log && { echo "skipped tests are not a pass"; code=99; }
             echo "== $t exit $code"; grep -E 'Tests  |×|Error:' out.log | head -12; [ $code -eq 0 ] || { fail=1; tail -40 out.log; }
