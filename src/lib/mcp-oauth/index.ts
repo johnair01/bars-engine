@@ -21,6 +21,7 @@
  */
 import { createHmac } from 'node:crypto'
 import { signJwt, verifyJwt, verifyPkce, type JwtPayload } from '@/lib/wa/jwt'
+import { roleSendsFeedback } from '@/lib/council/roles'
 
 export const ACCESS_TTL_SECONDS = 60 * 60
 export const REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60
@@ -62,16 +63,21 @@ export const toolAllowedFor = (scope: string, tool: string): boolean => scope ==
 
 /**
  * The safe read list for invited members. It is a deny-by-default list of its own, smaller than READ_ONLY_TOOLS:
- * private references, owner downloads, live files, kits and local research files are not on it.
+ * private references, owner downloads, live files, kits and local research files are not on it, nor are the pipeline and
+ * round tools, which read the owner's strands of work and name no campaign. A tool added here that answers board rows must
+ * hold them to the member's campaigns (src/lib/board/member-scope.ts).
  */
 export const MEMBER_READ_TOOLS: readonly string[] = [
   'whoami', 'read_rows', 'read_picture', 'list_pictures', 'resolve_reference', 'show_look',
   'list_tickets', 'read_ticket', 'ticket_check', 'list_open', 'worker_health', 'lane_availability',
-  'pipeline_status', 'pipeline_next', 'loop_checks', 'asset_brief', 'asset_verify', 'check_visible',
+  'check_visible',
   'canon_lookup', 'ontology_profile', 'mechanic_eval', 'faces_lens', 'shaman_intake',
   'list_books', 'book_quests', 'book_manifest', 'book_read',
 ]
-export const memberToolAllowed = (tool: string): boolean => MEMBER_READ_TOOLS.includes(tool)
+/** The one tool that writes for an invited member, for the roles that may send feedback. Its note arrives held. */
+export const MEMBER_FEEDBACK_TOOL = 'post_feedback'
+export const memberToolAllowed = (tool: string, role?: string): boolean =>
+  MEMBER_READ_TOOLS.includes(tool) || (tool === MEMBER_FEEDBACK_TOOL && roleSendsFeedback(role))
 
 /** The public origin. Fixed by environment so the token's audience does not move with the request's Host header. */
 export function publicOrigin(): string {

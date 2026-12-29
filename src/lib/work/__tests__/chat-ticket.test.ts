@@ -51,4 +51,16 @@ describe('postChatTicket goal rule', () => {
   it('names the missing setting when no owner is configured', async () => {
     expect(await post({ goal: 'atlas' }, [])).toMatchObject({ ok: false, remedy: { options: [], note: expect.stringContaining('COUNCIL_MENU_PLAYER_ID') } })
   })
+  it('tells the worker to choose or propose, and never to leave it to him', async () => {
+    const r = await post({})
+    expect(!r.ok && r.error).toContain('Choose the goal this work best serves')
+    expect(!r.ok && r.error).toContain('newGoal')
+    expect(!r.ok && r.error).not.toContain('do not pick one')
+  })
+  it('refuses a proposal that says too little, before anything is written', async () => {
+    for (const [newGoal, over, words] of [
+      [{ title: 'Three people play' }, {}, 'needs title'], [{ title: 't', why: 'w' }, {}, 'needs under'], [{ title: 't', why: 'w', domain: 'fun' }, {}, 'needs under'],
+      [{ title: 't', why: 'w', under: 'theirs' }, {}, 'not an active goal'], [{ title: 't', why: 'w', under: 'y' }, { goal: 'atlas' }, 'cannot both'], ['x', {}, 'is {'],
+    ] as const) expect(await post({ newGoal, ...over }), words).toMatchObject({ ok: false, error: expect.stringContaining(words) })
+  })
 })

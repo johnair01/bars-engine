@@ -35,6 +35,7 @@ import { givenToken, tokenMatches } from '@/lib/council/token'
 import { memberToolAllowed, oauthConfigured, READ_ONLY_TOOLS, resourceMetadataUrl, SCOPE, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
 import { MAX_DOCS, MAX_IDS, MAX_LIVE_FILES, MAX_ROWS, ROW_DATA, STRAND, TOOLS } from '@/lib/mcp/council-tools'
 import { LANE_SLOT_RULE, laneForWorkToken } from '@/lib/work/lanes'
+import { memberRows, memberRowsOf, rowsShow } from '@/lib/board/member-scope'
 import { memberCanReadTicket, memberTicketRefusal, resolveCouncilAccess, type CouncilMemberScope } from '@/lib/council/access'
 import { getContract, listApplicableMoves, getFixture } from '@/lib/cultivation/contract/gateway'
 import { createHash } from 'node:crypto'
@@ -173,7 +174,7 @@ TOOLS.push(...CHATGPT_LANE_TOOLS.map((t) => JSON.parse(toGemini(JSON.stringify(t
 export type Principal =
   | { via: 'council-token' }
   | { via: 'lane-token'; lane: string }
-  | { via: 'oauth'; playerId: string; clientId: string; scope: typeof SCOPE | typeof SCOPE_READ; access: 'admin' | 'member'; memberRole?: string; memberLanes?: string[]; memberPermissions?: string[] }
+  | { via: 'oauth'; playerId: string; clientId: string; scope: typeof SCOPE | typeof SCOPE_READ; access: 'admin' | 'member'; memberRole?: string; memberLanes?: string[]; memberPermissions?: string[]; memberCampaigns?: string[] }
 
 /** The council token and a `council` grant read and write; a `council:read` grant reads only. */
 export const scopeOf = (who: Principal): string => (who.via === 'oauth' ? who.scope : who.via === 'lane-token' ? SCOPE_READ : SCOPE)
@@ -181,7 +182,7 @@ export const LOOP_TOOL_NAMES = new Set<string>(LOOP_TOOLS.map((t) => t.name))
 /** A lane token reads the board and calls the four work loop tools for its own lane; it never writes anything else. */
 export const toolAllowedForWho = (who: Principal, tool: string): boolean => {
   if (who.via === 'lane-token') return READ_ONLY_TOOLS.includes(tool) || LOOP_TOOL_NAMES.has(tool)
-  if (who.via === 'oauth' && who.access === 'member') return memberToolAllowed(tool)
+  if (who.via === 'oauth' && who.access === 'member') return memberToolAllowed(tool, who.memberRole)
   return toolAllowedFor(scopeOf(who), tool)
 }
 
@@ -219,7 +220,7 @@ export async function authenticate(req: NextRequest): Promise<Principal | NextRe
         via: 'oauth',
         ...who,
         access: access.kind === 'member' ? 'member' : 'admin',
-        ...(access.kind === 'member' ? { memberRole: access.role, memberLanes: access.lanes, memberPermissions: access.permissions } : {}),
+        ...(access.kind === 'member' ? { memberRole: access.role, memberLanes: access.lanes, memberPermissions: access.permissions, memberCampaigns: access.campaigns } : {}),
       }
     }
   }
@@ -232,6 +233,7 @@ export const isMember = (who: Principal) => who.via === 'oauth' && who.access ==
 export const memberScopeOf = (who: Principal): CouncilMemberScope => ({
   lanes: who.via === 'oauth' && Array.isArray(who.memberLanes) ? who.memberLanes : [],
   permissions: who.via === 'oauth' && Array.isArray(who.memberPermissions) ? who.memberPermissions : [],
+  campaigns: who.via === 'oauth' && Array.isArray(who.memberCampaigns) ? who.memberCampaigns : [],
 })
 export const extensionAllowed = (who: Principal) => !isMember(who)
 
@@ -249,6 +251,36 @@ export function privateReferenceRefused(tool: string, args: Record<string, unkno
       || id.includes('/board/refs/')
       || id.includes('/refs/')
   })
+}
+
+/**
+ * The refusal for a member's call that names a row or picture outside their campaigns, or null when it may run. It sits
+ * before every handler. The words do not say whether the thing exists.
+ */
+export async function memberScopeRefusal(tool: string, args: Record<string, unknown>, who: Principal): Promise<string | null> {
+  if (!isMember(who)) return null
+  const { campaigns } = memberScopeOf(who)
+  const said = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
+  if (tool === 'show_look') {
+    const id = said(args.id)
+    if (!id) return 'Name the look by its id. list_open lists the open ones in your campaigns.'
+    return (await memberRowsOf([id], campaigns)).has(id) ? null : `${id}: no row by that id in your campaigns.`
+  }
+  if (tool !== 'read_picture' && tool !== 'resolve_reference') return null
+  const none = 'No picture by that name is shown in your campaigns.'
+  if (tool === 'read_picture' && (said(args.docId) || args.collection !== undefined)) {
+    // One way to name a picture per call, so a readable row cannot carry an unreadable hash past this check.
+    if (said(args.id) || said(args.sha) || (said(args.collection) || 'rows') !== 'rows') return none
+    const id = said(args.docId)
+    return (await memberRowsOf([id], campaigns)).has(id) ? null : none
+  }
+  const asked = [args.id, args.sha].map(said).filter(Boolean)
+  if (asked.length !== 1) return none
+  const sha = /^[0-9a-f]{64}$/i.test(asked[0]) ? asked[0].toLowerCase() : shaFromUrl(asked[0])
+  if (!sha || !campaigns.length) return none
+  const shown = rowsShow(await memberRows(campaigns))
+  if (shown({ sha })) return null
+  return (await listPictures()).some((p) => p.sha === sha && !(p.path ?? '').includes('/refs/') && shown(p)) ? null : none
 }
 
 export function rpcResult(id: RpcId, result: Record<string, unknown>) {
@@ -476,6 +508,13 @@ export async function readRows(args: Record<string, unknown>, who: Principal): P
   if (isMember(who) && collection !== 'rows') {
     return bad('Invited members can read only board rows (collection "rows"). Private-reference records are not available.')
   }
+  // A member reads their own campaigns' rows. Any other id answers as one that does not exist, with no near ids offered.
+  if (isMember(who)) {
+    const mine = await memberRowsOf(ids, memberScopeOf(who).campaigns)
+    const at = await Promise.all(ids.map((id) => (mine.has(id) ? latestSavedAt('council', collection, id) : null)))
+    return ok({ board: 'council', collection, docs: Object.fromEntries(ids.map((id) => [id, mine.get(id) ?? null])),
+      savedAt: Object.fromEntries(ids.map((id, i) => [id, at[i]])) })
+  }
   const found = await Promise.all(ids.map((id) => latestDoc('council', collection, id)))
   const sources = await Promise.all(ids.map((id) => latestSource('council', collection, id)))
   const saved = await Promise.all(ids.map((id) => latestSavedAt('council', collection, id)))
@@ -700,10 +739,12 @@ export async function listPicturesTool(args: Record<string, unknown>, who: Princ
   const round = typeof args.round === 'string' && args.round.trim() ? args.round.trim() : undefined
   const pictures = await listPictures(round)
   if (!isMember(who)) return ok({ pictures })
-  // Private refs live under /refs/ and are not part of the invited-member read path.
+  // Private refs live under /refs/ and are not part of the invited-member read path; a still shows only where a row of
+  // the member's own campaigns shows it.
+  const shown = rowsShow(await memberRows(memberScopeOf(who).campaigns))
   return ok({
     pictures: pictures.filter((p) =>
-      !(p.path ?? '').includes('/refs/') && !p.url.includes('/board/refs/') && p.round !== 'refs'),
+      shown(p) && !(p.path ?? '').includes('/refs/') && !p.url.includes('/board/refs/') && p.round !== 'refs'),
   })
 }
 

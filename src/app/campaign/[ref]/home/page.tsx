@@ -61,10 +61,14 @@ export default async function CampaignHomePage(props: {
   const staticSkin = getCampaignSkin(result.data.campaign.slug)
 
   return (
-    <CampaignHomeView
-      data={result.data}
-      staticSkin={staticSkin}
-      isNewlyJoined={joined === 'true'}
-    />
+    <>
+      <link rel="stylesheet" href="/ui/tokens.css" precedence="default" />
+      <link rel="stylesheet" href="/ui/bible.css" precedence="default" />
+      <CampaignHomeView
+        data={result.data}
+        staticSkin={staticSkin}
+        isNewlyJoined={joined === 'true'}
+      />
+    </>
   )
 }

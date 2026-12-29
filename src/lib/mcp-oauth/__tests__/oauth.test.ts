@@ -369,18 +369,24 @@ describe('the invite gate for invited members', () => {
     expect((await authorizeGet(new NextRequest(authorizeUrl(clientId)))).status).toBe(403)
   })
 
-  it('offers an invited member read-only alone, with the safe read list', async () => {
+  it('offers an invited contributor the safe read list and the one feedback tool, and an observer the read list alone', async () => {
     session.player = member
     access.byPlayer.set('p-member', { kind: 'member', role: 'contributor' })
     const r = await signIn({ redirect: CHATGPT_REDIRECT, scope: 'council', decision: 'approve_read' })
     expect(r.html).not.toContain('Connect (read and write)')
     expect(r.html).toContain('Connect read-only')
+    expect(r.html).toContain('send a feedback note')
     expect(r.token!.scope).toBe('council:read')
-    const res = await rpc(r.token!.access_token, 'tools/list')
-    expect(res.status).toBe(200)
-    const names = ((await res.json()) as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name).sort()
-    expect(names).toEqual([...new Set([...MEMBER_READ_TOOLS, ...PLAY_TOOL_NAMES])].sort())
+    const list = async () => {
+      const res = await rpc(r.token!.access_token, 'tools/list')
+      expect(res.status).toBe(200)
+      return ((await res.json()) as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name).sort()
+    }
+    const names = await list()
+    expect(names).toEqual([...new Set([...MEMBER_READ_TOOLS, ...PLAY_TOOL_NAMES, 'post_feedback'])].sort())
     expect(names).toContain('play_record_reading')
+    access.byPlayer.set('p-member', { kind: 'member', role: 'observer' })
+    expect(await list()).toEqual([...new Set([...MEMBER_READ_TOOLS, ...PLAY_TOOL_NAMES])].sort())
     expect(names).not.toContain('post_rows')
     expect(names).not.toContain('read_research_model')
   })

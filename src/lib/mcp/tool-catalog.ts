@@ -13,6 +13,7 @@ import { laneGrant, laneOfTool } from '@/lib/work/chatgpt-lane'
 import { executionGrant } from '@/lib/work/execution-access'
 import { KAGGLE_TOOLS, kaggleGrant } from '@/lib/work/kaggle-mcp'
 import { INVEST_CHARGE_TOOL } from '@/lib/mcp/invest-charge'
+import { OPEN_CAMPAIGN_TOOL } from '@/lib/mcp/open-campaign'
 
 /** The play card's note for the tool list; the card resource is the same one play_read and play_say answer with. */
 const PLAY_CARD_LIST_NOTE = ' In a client that draws MCP Apps, a card draws beside the chat; every answer also carries a durable '
@@ -23,7 +24,7 @@ const withPlayCardMeta = <T extends { name: string; description?: string; _meta?
     : tool
 
 /** The board's own tools, before a caller's authority narrows them. */
-export const boardTools = (): ToolMeta[] => [...withMoveBarTools(TOOLS).map(withPlayCardMeta), INVEST_CHARGE_TOOL as unknown as ToolMeta]
+export const boardTools = (): ToolMeta[] => [...withMoveBarTools(TOOLS).map(withPlayCardMeta), INVEST_CHARGE_TOOL as unknown as ToolMeta, OPEN_CAMPAIGN_TOOL as unknown as ToolMeta]
 /** Every tool the server can publish to anyone, the granted extensions included. */
 export const allTools = (): ToolMeta[] => [...boardTools(), ...BOX_TOOLS, ...KAGGLE_TOOLS]
 
@@ -50,7 +51,7 @@ function lean<T extends ToolMeta>(tool: T): T {
 
 export function toolsFor(who: Principal): ToolMeta[] {
   return [
-    ...boardTools().filter((t) => (toolAllowedForWho(who, t.name) && laneShown(who, t.name)) || PLAY_TOOL_NAMES.has(t.name)),
+    ...boardTools().filter((t) => ((toolAllowedForWho(who, t.name) && laneShown(who, t.name)) || PLAY_TOOL_NAMES.has(t.name)) && (t.name !== OPEN_CAMPAIGN_TOOL.name || who.via === 'oauth')),
     ...(extensionAllowed(who) && executionGrant(who) ? BOX_TOOLS : []),
     ...(extensionAllowed(who) && kaggleGrant(who) ? KAGGLE_TOOLS : []),
   ].map(lean)
