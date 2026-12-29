@@ -45,7 +45,7 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('Commons seed-to-
       const first = await (await get()).json()
       let play = await say(first.play.digest, 'plant', campaign)
       expect(play.refused).toBeUndefined()
-      const show = { move: 'showUp', result: 'Local route made and used the seed', bar: seedId, frame, shows: [base + '/play?seedId=' + seedId], reached: 'picked', skipped: [{ move: 'cleanUp', reason: 'No block in qualification fixture' }, { move: 'growUp', reason: 'No new capability required in qualification fixture' }] }
+      const show = { move: 'showUp', result: 'Local route made and used the seed', bar: seedId, frame, builds: ['bar:' + seedId], shows: [base + '/play?seedId=' + seedId], reached: 'picked', skipped: [{ move: 'cleanUp', reason: 'No block in qualification fixture' }, { move: 'growUp', reason: 'No new capability required in qualification fixture' }] }
       expect((await log(show)).ok).toBe(false)
       expect(await db.fruitMoveWitness.count({ where: { sourceBarId: seedId } })).toBe(0)
       const wake = await log({ move: 'wakeUp', result: 'Read owned planted seed', frame, parentFrame: 'root', cites: ['bar:' + seedId, 'ticket:' + ticket] })
@@ -69,6 +69,8 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('Commons seed-to-
       expect(await db.fruitMoveWitness.count({ where: { sourceBarId: seedId } })).toBe(0)
       const foreign = await log(show, other)
       expect(foreign.ok, foreign.raw).toBe(false)
+      // Refused for whose seed it is, not for a field the record left out.
+      expect(foreign.raw).not.toContain('(builds)')
       const picked = await log(show)
       expect(picked.ok, picked.raw).toBe(true)
       expect(picked.data.fruitSource).toBe(picked.data.docId)

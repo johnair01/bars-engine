@@ -116,7 +116,7 @@ describe('next_move', () => {
     await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO)
     await logMoveTool({ ticket: TICKET, move: 'openUp', result: 'six', agent: 'claude/t', ...OPEN, dry: false }, WHO)
     const show = JSON.parse(text(await logMoveTool({ ticket: TICKET, move: 'showUp', result: 'used',
-      bar: 'output-bar', shows: ['https://example.test/play'], reached: 'picked', ...SKIPS, dry: false }, WHO)))
+      bar: 'output-bar', builds: ['bar:output-bar'], shows: ['https://example.test/play'], reached: 'picked', ...SKIPS, dry: false }, WHO)))
     expect(show.fruitSource).toBe(show.docId)
     expect(state.witnesses).toMatchObject([{ moveRecordId: show.docId, sourceBarId: 'output-bar',
       ownerPlayerId: 'p-person', boardSaveId: expect.any(String) }])
