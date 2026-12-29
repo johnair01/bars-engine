@@ -136,7 +136,20 @@ export const ChatInterviewSchema = z.strictObject({
   decision: z.literal('approve'),
   artifactShown: z.literal(true),
 })
-export const InterviewSchema = z.union([OuroborosInterviewSchema, ChatInterviewSchema])
+/** The agent chooses its own goal; the receiver verifies its existing authenticated claim. */
+export const AgentOuroborosInterviewSchema = z.strictObject({
+  source: z.literal('agent-ouroboros'),
+  sessionId: z.string().regex(/^interview_[A-Za-z0-9_-]{1,100}$/),
+  statePath: z.string().regex(/^ouroboros-intake\/[A-Za-z0-9_-]{1,100}\/state\.json$/),
+  stateSha: z.string().regex(/^[a-f0-9]{64}$/),
+  revision: z.number().int().min(1),
+  sourceRecord: z.string().regex(/^[A-Za-z0-9_-]{3,200}$/),
+  actorPlayerId: z.string().regex(/^[A-Za-z0-9_-]{3,100}$/),
+  goal: Text(4000),
+  decision: z.literal('choose'),
+})
+export const InterviewSchema = z.union([OuroborosInterviewSchema, ChatInterviewSchema, AgentOuroborosInterviewSchema])
+export const isAgentInterview = (w: z.infer<typeof InterviewSchema>): w is z.infer<typeof AgentOuroborosInterviewSchema> => 'source' in w && w.source === 'agent-ouroboros' 
 export type Interview = z.infer<typeof InterviewSchema>
 export const isChatInterview = (w: Interview): w is z.infer<typeof ChatInterviewSchema> => 'source' in w && w.source === 'chat'
 
@@ -183,7 +196,7 @@ export const MoveRecordSchema = z.object({
   move: z.enum(MOVES),
   cites: z.array(Text(200)).max(50).optional().describe('Wake Up: the ids it found (ticket, record, BAR or contract).'),
   newFact: Text(2000).optional().describe('A Wake Up straight after a Wake Up: the new fact it names.'),
-  interview: InterviewSchema.optional().describe('Open Up alternative: verified owner-attested Ouroboros or chat interview.'),
+  interview: InterviewSchema.optional().describe('Open Up alternative: verified player-owned Ouroboros or owner chat interview.'),
   unpacking: UnpackingSchema.optional().describe('Open Up: all six unpacking questions.'),
   plot: PlotSchema.optional().describe('Open Up: where it makes space for the seed.'),
   options: z.array(OptionSchema).min(1).max(20).optional().describe('Open Up: each option as its own entry, with what became of it and why.'),
@@ -436,7 +449,7 @@ function contentErrors(record: MoveRecord, ctx: MoveContext): string[] {
     if (record.move !== 'openUp') return ['interview is only an Open Up witness']
     if (record.unpacking || record.rolls || record.proposedVibeulons?.length)
       return ['interview and six-question/roll Open Up are separate practices']
-    return ctx.interviewVerified === true ? [] : ['interview requires a server-verified owner approval and interview provenance']
+    return ctx.interviewVerified === true ? [] : ['interview requires verified acting-player decision and retained provenance']
   }
   switch (record.move) {
     case 'wakeUp': return [...(record.cites?.length ? [] : ['Wake Up cites at least one id it found (cites): a ticket, record, BAR or contract']), ...wakeUpResearchErrors(record)]
@@ -589,7 +602,7 @@ export function nextMove(ledger: MoveRecord[], frame: string = ROOT_FRAME): Next
   if (own.some(returns)) return { frame, next: 'returned', needs: ['open a child frame for further work: frame "bar:<id>" and parentFrame'] }
   const last = own[own.length - 1]
   if (!own.some(r => r.move === 'openUp') || last.move === 'wakeUp') return { frame, next: 'openUp', needs: SIX, alternatives: [
-    { mode: 'ouroboros', needs: ['interview (retained completed state, exact goal and owner assent, verified by server)'] },
+    { mode: 'ouroboros', needs: ['interview (retained completed state, exact goal, authenticated player decision; named agent uses its existing work claim)'] },
     { mode: 'chat', needs: ['interview (chat answers record, his reported feelings and approved goal, verified by server; owner sign-in required)'] },
   ] }
   switch (last.move) {

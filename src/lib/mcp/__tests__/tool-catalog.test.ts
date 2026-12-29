@@ -92,6 +92,10 @@ describe('the catalog stays known and small', () => {
     expect(JSON.stringify(tool).length).toBeLessThan(5_000)
     expect(Object.keys(tool.inputSchema!.properties)).toEqual(expect.arrayContaining([...MOVE_RECORD_FIELDS]))
     const fields = tool.inputSchema!.properties
+    expect(fields.workSession.properties).toHaveProperty('sessionKey')
+    expect(fields.workSession.properties).toHaveProperty('claimId')
+    expect(fields.workSession.properties).toHaveProperty('fencingToken')
+    expect(JSON.stringify(fields.interview)).toContain('agent-ouroboros')
     for (const q of ['q1', 'q2', 'q3', 'q4', 'q5', 'q6']) expect(fields.unpacking.properties).toHaveProperty(q)
     expect(fields.unpacking.required).not.toContain('q2')
     expect(fields.unpacking.required).not.toContain('q4')
