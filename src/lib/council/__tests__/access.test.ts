@@ -45,7 +45,7 @@ const db = vi.hoisted(() => {
     (!(where.expiresAt as { gt?: Date; lte?: Date } | undefined)?.gt || i.expiresAt > (where.expiresAt as { gt: Date }).gt) &&
     (!(where.expiresAt as { gt?: Date; lte?: Date } | undefined)?.lte || i.expiresAt <= (where.expiresAt as { lte: Date }).lte)
   const client: any = {
-    campaignMembership: { findMany: async () => [{ campaign: { id: 'camp-1', slug: 'courage' } }] },
+    campaign: { findMany: async () => [{ id: 'camp-1', slug: 'courage' }] },
     councilInvite: {
       findFirst: async ({ where }: { where: Record<string, unknown> }) =>
         store.invites.find((i) => matches(i, where)) ?? null,

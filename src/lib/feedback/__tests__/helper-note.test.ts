@@ -16,7 +16,7 @@ vi.mock('@/lib/db', () => ({ db: {
   player: { findUnique: async ({ where }: { where: { id: string } }) => ({ id: where.id, roles: [] }) },
   councilMember: { findUnique: async ({ where }: { where: { playerId: string } }) => (h.role
     ? { playerId: where.playerId, role: h.role, status: h.status, revokedAt: null, lanes: ['claude'], permissions: [] } : null) },
-  campaignMembership: { findMany: async () => [] },
+  campaign: { findMany: async () => [] },
   workTicket: {
     findUnique: async ({ where }: { where: { sourceKey: string } }) => h.stored.find((s) => s.sourceKey === where.sourceKey) ?? null,
     count: async ({ where }: { where: { sourceKey: { startsWith: string }; createdAt: { gte: Date } } }) => {

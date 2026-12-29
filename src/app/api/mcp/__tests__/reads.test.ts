@@ -7,7 +7,7 @@ const dbm = vi.hoisted(() => ({
   boardEdge: { findMany: vi.fn().mockResolvedValue([]) },
   player: { findUnique: vi.fn() },
   councilMember: { findUnique: vi.fn() },
-  campaignMembership: { findMany: vi.fn() },
+  campaign: { findMany: vi.fn() },
 }))
 const store = vi.hoisted(() => ({ latestDoc: vi.fn(), findDocs: vi.fn(), findDocsPage: vi.fn(), headsAudit: vi.fn(), latestSource: vi.fn().mockResolvedValue(null), latestSavedAt: vi.fn().mockResolvedValue('2026-12-09T12:00:00.000Z') }))
 vi.mock('@/lib/db', () => ({ db: dbm }))
@@ -51,7 +51,7 @@ describe('board MCP read_answers and list_open', () => {
     process.env.MCP_OAUTH_SECRET = 'test-oauth-secret-16-chars'
     process.env.BARS_PUBLIC_URL = ORIGIN // the token names this audience; a local run sets NEXT_PUBLIC_APP_URL to localhost
     dbm.player.findUnique.mockResolvedValue({ id: 'p-member', roles: [] })
-    dbm.campaignMembership.findMany.mockResolvedValue([])
+    dbm.campaign.findMany.mockResolvedValue([])
     dbm.councilMember.findUnique.mockResolvedValue({
       playerId: 'p-member', role: 'contributor', status: 'active', revokedAt: null, lanes: ['claude'], permissions: [],
     })
@@ -152,7 +152,7 @@ describe('invited member private-reference and ticket scope', () => {
     process.env.MCP_OAUTH_SECRET = 'test-oauth-secret-16-chars'
     process.env.BARS_PUBLIC_URL = ORIGIN // the token names this audience; a local run sets NEXT_PUBLIC_APP_URL to localhost
     dbm.player.findUnique.mockResolvedValue({ id: 'p-member', roles: [] })
-    dbm.campaignMembership.findMany.mockResolvedValue([{ campaign: { id: 'camp-1', slug: 'courage' } }])
+    dbm.campaign.findMany.mockResolvedValue([{ id: 'camp-1', slug: 'courage' }])
     dbm.boardEdge.findMany.mockResolvedValue([])
     dbm.councilMember.findUnique.mockResolvedValue({
       playerId: 'p-member', role: 'contributor', status: 'active', revokedAt: null, lanes: ['claude'], permissions: [],
