@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getCurrentPlayer } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { materialSoilFor, materialPick } from './material'
+import { repairAdventureFor, repairAdventureView, repairAdventurePick } from './repair-adventure'
 import { ordinarySourceId } from '@/lib/cultivation/chat/source-game'
 import { readOrdinarySource } from '@/lib/cultivation/chat/native-bar'
 import { playReadStored, playSayStored, recordPlayReading } from '@/lib/cultivation/chat/store'
@@ -40,7 +41,7 @@ export async function GET(req: Request) {
     if (id !== null) {
       const game = gameFor(id)
       if (!game || !await readOrdinarySource(db, player.id, game)) return error('BAR not found in your custody.', 404)
-      return json({ ok: true, play: projection(await playReadStored(db, player.id, game)), soil: await soilFor(player.id), nativeFruit: await nativeFruitFor(player.id, id) })
+      return json({ ok: true, play: projection(await playReadStored(db, player.id, game)), soil: await soilFor(player.id), nativeFruit: await nativeFruitFor(player.id, id), repairAdventure: repairAdventureView(await repairAdventureFor(player.id, id)) })
     }
     const rows = await db.customBar.findMany({ where: { creatorId: player.id, type: 'insight', status: 'active',
       visibility: { in: ['private', 'campaign'] }, archivedAt: null, isSystem: false, mergedIntoId: null, claimedById: null,
@@ -68,6 +69,10 @@ export async function POST(req: Request) {
   const game = gameFor(b.barId)
   try {
     if (!game || !await readOrdinarySource(db, player.id, game)) return error('BAR not found in your custody.', 404)
+    if (b.action === 'enter_repair' || b.action === 'resume_repair' || b.action === 'return_repair') {
+      const repair = await repairAdventurePick(player.id, b.barId, b.digest, b.action)
+      return json(repair, repair.ok ? 200 : repair.status)
+    }
     let play: PlayAnswer
     if (b.action === 'say' && typeof b.say === 'string' && b.say.length <= 4000) {
       play = await playSayStored(db, player.id, game, b.say, b.digest, { by: 'homestead-account', sourceSeedId: b.barId })
