@@ -477,7 +477,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'put_live_files') return putLiveFiles(args)
   if (name === 'put_content') return putContentTool(args)
   if (name === 'post_ticket') return postTicketTool(args, who)
-  if (name === 'post_feedback') return postFeedbackTool(args, who)
+  if (name === 'post_feedback') return postFeedbackTool(args, who, isMember(who) && who.via === 'oauth' ? who.playerId : undefined)
   if (name === 'lane_availability' || name === 'practice_check' || name.startsWith('chatgpt_') || name.startsWith('claude_team_') || name.startsWith('gemini_')) return chatgptTool(name, args, who)
   if (name === 'read_live_file') return readLiveFileTool(args)
   if (name === 'resolve_reference') return resolveReferenceTool(args)
@@ -659,7 +659,7 @@ async function postRpc(req: NextRequest) {
           { jsonrpc: '2.0', id, error: { code: -32003, message: who.via === 'lane-token'
             ? `${name} is not open to a lane token; a lane token calls the work loop tools for its own lane and read tools only`
             : isMember(who)
-              ? `${name} is not on the invited-member read list`
+              ? `${name} is not open to your Council role`
               : `${name} writes to the board; this connection is read-only (scope ${SCOPE_READ})` } },
           { status: 403, headers: { ...NO_STORE, 'WWW-Authenticate': `Bearer error="insufficient_scope", scope="${isMember(who) ? SCOPE_READ : SCOPE}", resource_metadata="${resourceMetadataUrl()}"` } },
         )

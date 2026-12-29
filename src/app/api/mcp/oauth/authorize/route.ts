@@ -9,6 +9,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getCurrentPlayer } from '@/lib/auth'
 import { resolveCouncilAccess } from '@/lib/council/access'
+import { roleSendsFeedback } from '@/lib/council/roles'
 import {
   createCode, grantsOffered, oauthConfigured, pkceChallengeValid, publicOrigin, readRequest, resolveClient, resourceUrl,
   SCOPE, SCOPE_READ, signRequest, type AuthRequest,
@@ -78,7 +79,7 @@ export async function GET(req: NextRequest) {
   return page(200, 'Connect to the Council Board',
     `<h1>Let <code>${esc(client.name)}</code> use the Council Board?</h1>`
     + (offered === 'read'
-      ? `<p>It will only read ${access.kind === 'member' ? 'the board rows, pictures and tickets of your own campaigns, and books,' : 'board rows, pictures, tickets, pipeline status and books'} as ${who}${memberNote} It cannot post, answer, steer, close or change anything.</p>`
+      ? `<p>It will ${access.kind === 'member' && roleSendsFeedback(access.role) ? 'read' : 'only read'} ${access.kind === 'member' ? 'the board rows, pictures and tickets of your own campaigns, and books,' : 'board rows, pictures, tickets, pipeline status and books'} as ${who}${memberNote} ${access.kind === 'member' && roleSendsFeedback(access.role) ? 'It can also send a feedback note on the game, which waits for the owner to read. It cannot answer, steer, close or change anything.' : 'It cannot post, answer, steer, close or change anything.'}</p>`
       : `<p>With read and write it will read and write board rows, pictures, tickets and live game files as ${who} Read-only lets it read and nothing else.</p>`)
     + `<form method="post" action="/api/mcp/oauth/authorize"><input type="hidden" name="request" value="${esc(signRequest(request, player.id))}">`
     + `${buttons}<button class="no" name="decision" value="deny">Cancel</button></form>`)
