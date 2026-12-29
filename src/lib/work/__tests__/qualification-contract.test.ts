@@ -15,10 +15,10 @@ describe('the qualification contract answers as its Pydantic reference does', ()
     expect(createHash('sha256').update(raw).digest('hex')).toBe('cfc5bc18fd4e4d5176e414ad3fc3789488b682ba511e5947109e21b6263e6bad')
     expect([V.route_vectors.length, V.return_vectors.length]).toEqual([16, 11])
   })
-  it.each(V.route_vectors.map((x: any) => [x.name, x]))('route: %s', (_n, x: any) => {
+  it.each<[string, any]>(V.route_vectors.map((x: any): [string, any] => [x.name, x]))('route: %s', (_n, x) => {
     expect(decideQualification(x.obligation, x.snapshot, x.now)).toEqual(x.expected)
   })
-  it.each(V.return_vectors.map((x: any) => [x.name, x]))('return: %s', (_n, x: any) => {
+  it.each<[string, any]>(V.return_vectors.map((x: any): [string, any] => [x.name, x]))('return: %s', (_n, x) => {
     expect(settleQualification({ ...x, route: x.snapshot.routes.find((r: any) => r.route_id === x.route_id), at: x.now })).toEqual(x.expected)
   })
   it('keys the same content the same, whatever the order or spelling of a UTC time', () => {
