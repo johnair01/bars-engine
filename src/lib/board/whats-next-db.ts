@@ -1,6 +1,5 @@
 /** @file Reads the one snapshot whats-next.ts answers from. Read only. */
 import type { PrismaClient } from '@prisma/client'
-import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { openLoops } from '@/lib/work/loop-position'
 import { cleanContract } from '@/lib/work/contract'
 import { diagnose, MAX_READ } from './doctor'
@@ -9,6 +8,7 @@ import { MAX_PULLS, readPulls, type ReadPulls } from './pr-state'
 import { awardRow, dayRate, type DayRate } from './vibeulon-rate'
 import { readShipQueue, type ReadQueue } from './ship-queue-read'
 import { namedPulls, ownPulls, waitedPulls, whatsNext, type NextAnswer } from './whats-next'
+import { readTicketPills } from './ticket-pills'
 
 const BOARD = 'council'
 type Basis = { hold?: { reason?: unknown } | null; contract?: unknown }
@@ -63,8 +63,7 @@ export async function readWhatsNext(db: PrismaClient, opts: { by?: string; lane?
   const lane = opts.lane || 'claude'
   const [loops, rows, edges, report, queue, rates] = await Promise.all([
     opts.by ? openLoops(db, opts.by) : Promise.resolve([]),
-    db.workTicket.findMany({ where: { state: { in: ['ready', 'held'] }, lane: { not: EXECUTION_LANE } },
-      select: { id: true, title: true, state: true, lane: true, result: true, basis: true }, orderBy: { createdAt: 'asc' }, take: MAX_READ }),
+    readTicketPills(db, 'resting'),
     db.boardEdge.findMany({ where: { board: BOARD, kind: 'blocks', retiredAt: null }, select: { fromNode: true, toNode: true }, take: MAX_READ }),
     diagnose(db),
     decisionQueue({ limit: 1 }),
