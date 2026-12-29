@@ -18,7 +18,7 @@ describe('Seed Keeper award', () => {
     const second = await awardCommonsSeed(store, 'a', 'A different answer')
     expect(second).toEqual(first)
     expect(rows.size).toBe(1)
-    expect([...rows.values()][0]).toMatchObject({ creatorId: 'a', visibility: 'private', type: 'bar_seed', reward: 0, questSource: 'commons-first-forging' })
+    expect([...rows.values()][0]).toMatchObject({ creatorId: 'a', visibility: 'private', type: 'bar_seed', status: 'seed', reward: 0, questSource: 'commons-first-forging' })
     expect(await readCommonsSeed(store, 'a')).toEqual(first)
     expect(await readCommonsSeed(store, 'b')).toMatchObject({ ok: false, status: 404 })
   })
