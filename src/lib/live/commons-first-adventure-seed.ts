@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
 
-const QUEST = 'commons-first-forging'
+export const COMMONS_SEED_QUEST = 'commons-first-forging'
+export const COMMONS_SEED_ID = /^commons-seed-[a-f0-9]{32}$/
+const QUEST = COMMONS_SEED_QUEST
 const SCHEMA = 'commons-first-adventure-seed-1'
 
 type SeedRow = {
@@ -8,6 +10,8 @@ type SeedRow = {
   creatorId: string
   title: string
   description: string
+  status?: string
+  archivedAt?: Date | null
   questSource: string | null
   agentMetadata: string | null
 }
@@ -24,15 +28,15 @@ export type CommonsSeedStore = {
 }
 
 const fail = (status: number, error: string) => ({ ok: false as const, status, error })
-const seedId = (actor: string) => `commons-seed-${createHash('sha256').update(`${actor}:${QUEST}`).digest('hex').slice(0, 32)}`
+export const ownedCommonsSeedId = (actor: string) => `commons-seed-${createHash('sha256').update(`${actor}:${QUEST}`).digest('hex').slice(0, 32)}`
 
 function project(row: SeedRow) {
-  return { id: row.id, title: row.title, description: row.description, quest: QUEST, source: 'Seed Keeper', status: 'seed' as const }
+  return { id: row.id, title: row.title, description: row.description, quest: QUEST, source: 'Seed Keeper', status: row.status === 'active' ? 'planted' as const : 'seed' as const }
 }
 
 export async function readCommonsSeed(store: CommonsSeedStore, actor: string) {
-  const row = await store.customBar.findUnique({ where: { id: seedId(actor) } })
-  if (!row || row.creatorId !== actor || row.questSource !== QUEST) return fail(404, 'Quest seed not found')
+  const row = await store.customBar.findUnique({ where: { id: ownedCommonsSeedId(actor) } })
+  if (!row || row.archivedAt || row.creatorId !== actor || row.questSource !== QUEST) return fail(404, 'Quest seed not found')
   return { ok: true as const, seed: project(row) }
 }
 
@@ -40,7 +44,7 @@ export async function readCommonsSeed(store: CommonsSeedStore, actor: string) {
 export async function awardCommonsSeed(store: CommonsSeedStore, actor: string, intention: string) {
   const answer = intention.trim()
   if (answer.length < 3 || answer.length > 140) return fail(422, 'Name what you want to cultivate')
-  const id = seedId(actor)
+  const id = ownedCommonsSeedId(actor)
   let row = await store.customBar.findUnique({ where: { id } })
   if (!row) {
     try {
@@ -55,6 +59,6 @@ export async function awardCommonsSeed(store: CommonsSeedStore, actor: string, i
       if (!row) throw error
     }
   }
-  if (row.creatorId !== actor || row.questSource !== QUEST) return fail(409, 'Quest seed identity conflict')
+  if (row.archivedAt || row.creatorId !== actor || row.questSource !== QUEST) return fail(409, 'Quest seed identity conflict')
   return { ok: true as const, seed: project(row) }
 }

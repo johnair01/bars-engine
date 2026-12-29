@@ -26,6 +26,9 @@ import { registerReviewedStoredReference } from '@/lib/board/foundry-stored-regi
  */
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { witnessPickedMove } from '@/lib/fruit/move-source'
+import { verifyCommonsPickedSource } from '@/lib/fruit/commons-picked-source'
+import { COMMONS_SEED_ID } from '@/lib/cultivation/chat/native-bar'
 import { characterRigRefusal } from '@/lib/board/character-rig'
 import { GPU_TOOL_NAMES } from '@/lib/work/remote-gpu/gateway'
 import { executionGrant, executionTool, laneForToken } from '@/lib/work/execution-access'
@@ -329,6 +332,20 @@ export async function logMoveTool(input: Record<string, unknown>, who: Principal
     })
   }
 
+  // The carried Commons seed's picked move and trusted witness land together.
+  const seedId = typeof input.bar === 'string' ? input.bar.trim().replace(/^bar:/, '') : ''
+  if (moveKey(input.move) === 'showUp' && input.reached === 'picked' && COMMONS_SEED_ID.test(seedId)) {
+    if (input.roll !== undefined || input.rolls !== undefined) return bad('log_move: rolls belong to Open Up')
+    try {
+      return await db.$transaction(async tx => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'commons-picked:' + seedId}, 0))`
+        return logMoveChecked(input, who, [], false, tx as unknown as typeof db)
+      }, { timeout: 30000 })
+    } catch {
+      return bad('log_move: native seed pick and fruit witness did not land together; no pick was written')
+    }
+  }
+
   // The EA d20 rolls live here, in the native move operation (agent-first-ea-d20-native-roll-author-ruling-001):
   // `roll: true` on an Open Up rolls (or replays) the two server rolls before the record is checked (src/lib/board/ea-roll.ts).
   let args = input
@@ -396,15 +413,21 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
   if (signature) Object.assign(provenance, signature)
 
   let barEdge: ReturnType<typeof barMintedEdge> | null = null
+  let barOwnerId: string | null = null
+  let barIsShowUp = false
   if (built.bar) {
-    const bar = await store.customBar.findUnique({ where: { id: built.bar }, select: { id: true } })
+    const bar = await store.customBar.findUnique({ where: { id: built.bar }, select: { id: true, creatorId: true, moveType: true } })
     if (!bar) return bad(`log_move: ${built.bar} is not a BAR the store holds`)
+    barOwnerId = bar.creatorId
+    barIsShowUp = bar.moveType === 'showUp'
     const vib = await store.vibulon.findFirst({ where: { originSource: COLORLESS_ORIGIN_SOURCE, originId: built.bar },
       orderBy: { createdAt: 'asc' }, select: { id: true, createdAt: true } })
     if (vib) barEdge = barMintedEdge(built.bar, vib.id)
   }
   const barInfo = built.bar ? { bar: built.bar, ...(barEdge?.to ? { vibeulon: barEdge.to.slice('vibeulon:'.length) } : {}) } : {}
   const prior = await store.boardDocHead.findFirst({ where: { board: 'council', collection: 'records', docId: built.docId }, select: { docId: true, saveId: true } })
+  const carriedSeedPick = built.move === 'showUp' && parsed.record.reached === 'picked' && !!built.bar && COMMONS_SEED_ID.test(built.bar)
+  let commonsOwner: string | null = null
   const already = !!prior
   if (prior && parsed.record.interview) {
     const saved = await store.boardSave.findUnique({ where: { id: prior.saveId }, select: { data: true } })
@@ -414,6 +437,12 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
         || (provenance?.bar ?? null) !== built.bar)
       return bad('log_move: conflicting interview replay')
   }
+  if (already && carriedSeedPick) {
+    const existing = await store.fruitMoveWitness.findUnique({ where: { moveRecordId: built.docId } })
+    if (!existing || existing.sourceBarId !== built.bar || who.via !== 'oauth' || existing.ownerPlayerId !== who.playerId)
+      return bad('log_move: an existing seed pick lacks an owned trusted witness; no witness is reconstructed from a BoardSave')
+    return ok({ board: 'council', docId: built.docId, move: built.move, ticket: built.ticket, already: true, dry: true, fruitSource: existing.moveRecordId })
+  }
   let late: LateMove[] = []
   // The same record logged twice is the same record; anything new is checked against the ledger, dry or live.
   if (!already) {
@@ -422,6 +451,12 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
     const verdict = checkMove(ledger, record, { actor, interviewVerified })
     const reasons = [...(verdict.ok ? [] : verdict.reasons), ...(refs?.errors ?? [])]
     if (reasons.length) return bad(`log_move refused, nothing written: ${reasons.join('; ')}. next_move says: ${JSON.stringify(nextMove(ledger, frameOf(record)))}`)
+    if (carriedSeedPick && built.bar) {
+      const admission = await verifyCommonsPickedSource(store, { sourceBarId: built.bar,
+        actorPlayerId: who.via === 'oauth' ? who.playerId : null, ticketId: built.ticket, record, ledger })
+      if (!admission.ok) return bad('log_move: ' + admission.reason)
+      commonsOwner = admission.ownerPlayerId
+    }
     if (record !== parsed.record) Object.assign(built.data.provenance as Record<string, unknown>, { record })
     // A Wake Up or Open Up written after the building began says so on this record and in the answer; it is never refused.
     late = lateMoves([...ledger, { ...record, loggedAt: String((built.data.provenance as { at?: unknown }).at) }], frameOf(record))
@@ -439,6 +474,25 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
     catch (e) { edgeErrors.push(`${barEdge.from} ${barEdge.kind} ${barEdge.to}: edge not written (${e instanceof Error ? e.message : String(e)})`) }
   }
   const head = await store.boardDocHead.findFirst({ where: { board: 'council', collection: 'records', docId: built.docId }, select: { docId: true } })
+  let fruitSource: string | undefined
+  if (carriedSeedPick && commonsOwner && built.bar) {
+    if (!head || result.refused.length) throw new Error('The seed move was not read back.')
+    const witness = await witnessPickedMove(store, { moveRecordId: built.docId,
+      expectedData: built.data as Record<string, unknown>, ticketId: built.ticket,
+      sourceBarId: built.bar, ownerPlayerId: commonsOwner })
+    if (!witness.ok) throw new Error(witness.reason)
+    fruitSource = witness.id
+  } else if (head && !result.refused.length && built.move === 'showUp' && parsed.record.reached === 'picked' && built.bar && barOwnerId && barIsShowUp) {
+    try {
+      const witness = await witnessPickedMove(store, { moveRecordId: built.docId,
+        expectedData: built.data as Record<string, unknown>, ticketId: built.ticket,
+        sourceBarId: built.bar, ownerPlayerId: barOwnerId })
+      if (witness.ok) fruitSource = witness.id
+      else edgeErrors.push(`fruit source witness held: ${witness.reason}`)
+    } catch (error) {
+      edgeErrors.push(`fruit source witness not written: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
   // Every move asks him what he felt, on its own card. A Show Up that is live ends the loop, so it asks through the loop's
   // closing read; one that is only built or tested asks as any other move does.
   const { askClosingRead, askMoveCharge } = await import('@/lib/board/closing-read-db')
@@ -447,7 +501,7 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
   const closingRead = result.refused.length ? null : answer.move === 'showUp' && live
     ? await askClosingRead(store, answer.ticket, String(args.result ?? ''), source, undefined, about)
     : await askMoveCharge(store, answer.ticket, about, String(args.result ?? ''), source)
-  return ok({ ...answer, dry: false, ...result, readBack: !!head, postedAs: source, ...(closingRead ? { closingRead } : {}), ...(barEdge ? { barEdge } : {}), ...(edgeErrors.length ? { edgeErrors } : {}) })
+  return ok({ ...answer, dry: false, ...result, readBack: !!head, postedAs: source, ...(closingRead ? { closingRead } : {}), ...(barEdge ? { barEdge } : {}), ...(fruitSource ? { fruitSource } : {}), ...(edgeErrors.length ? { edgeErrors } : {}) })
 }
 
 export async function listTickets(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
@@ -597,3 +651,4 @@ export async function chatgptTool(name: string, args: Record<string, unknown>, w
 }
 
 export { closeTool, pipelineStatusTool, pipelineNextTool, loopChecks, assetBriefTool, assetVerify, canonLookup, ontologyProfileTool, mechanicEval, facesLens, shamanIntake, type DoubtTheme, putContentTool, postTicketTool, putLiveFiles, readLiveFileTool, revertLiveFileTool, removeLiveFileTool, putKitFiles, readKitFileTool, revertKitFileTool, removeKitFileTool, DOUBT_THEMES, DOUBT_OTHER } from './council-route-core-b-tail'
+
