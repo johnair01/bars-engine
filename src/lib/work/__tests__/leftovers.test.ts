@@ -7,6 +7,7 @@ import { postChatTicket } from '../chat-ticket'
 const db = {
   workTicket: { findUnique: async ({ where }: { where: { id: string } }) =>
     where.id === 'src' ? { id: 'src', basis: { contract: { goal: 'g1', repo: 'o/r' } } } : where.id === 'nogoal' ? { id: 'nogoal', basis: {} } : where.id === 'other' ? { id: 'other' } : null },
+  lensGoal: { findMany: async () => [] },
   boardDocHead: { findFirst: async ({ where }: { where: { docId: string } }) => (where.docId === 'q1' ? { docId: 'q1' } : null) },
 } as never
 
@@ -38,10 +39,10 @@ describe('found work is filed without his words', () => {
     expect(await error({ ...base, from: 'missing' })).toContain('not in the store')
   })
 
-  it('keeps the source goal and repo, and never picks a lane', async () => {
-    expect(await error({ ...base, from: 'src', goal: 'g2' })).toContain('board question')
+  it('keeps the source repo, checks a goal of its own, and never picks a lane', async () => {
+    expect(await error({ ...base, from: 'src', goal: 'g2' })).toContain('g2 is unresolved')
     expect(await error({ ...base, from: 'src', repo: 'x/y' })).toContain('keeps its source\'s repo')
     expect(await error({ ...base, from: 'src', lanes: ['calrunian'] })).toContain('takes no lanes')
-    expect(await error({ ...base, from: 'nogoal' })).toContain('serves no goal')
+    expect(await error({ ...base, from: 'nogoal' })).toContain('names no goal')
   })
 })
