@@ -76,6 +76,39 @@ beforeEach(() => {
 })
 
 describe('inheritance boundaries', () => {
+  it('governs every new Commons exhibit submission and refuses invisible game logic', async () => {
+    mem.records['commons-exhibit-development-recipe-001'] = 'Exhibit recipe'
+    mem.records['weed-commons-hermes-exhibit-game-design-001'] = 'Player verdict REFINE'
+    mem.records['global-user-ui-bible-v0-1'] = 'UI Bible'
+    mem.records['global-user-ui-bible-sheet-003-author-harvest-001'] = 'Sheet 003'
+    mem.records['global-user-ui-bible-living-grammar-010-mobile-author-refine-001'] = 'Living Grammar'
+    const pin = await B.pinForTicket({ artifactType: 'exhibit' })
+    expect(pin.ok && pin.inheritance?.pin.requirements).toContain('exhibit-game-design')
+    expect(pin.ok && pin.inheritance?.pin.requirements).toContain('ui-bible')
+    const candidate = await B.gatePublication([{ path: 'commons-shared-foundation-001/candidate/rough.html', text: '<button>Borrow</button>' }], undefined)
+    expect(candidate.ok).toBe(true)
+    const canonical = await B.gatePublication([{ path: 'commons-shared-foundation-001/exhibit.html', text: '<button>Borrow</button>' }], undefined)
+    expect(canonical.ok).toBe(false)
+    const compiled = await G.compileForGame('commons-shared-foundation-001', B.serverReader())
+    if (!compiled.ok || !compiled.pin) throw new Error('no exhibit pin')
+    const sub = { receiver: 'claude', manifestDigest: compiled.pin.manifestDigest,
+      sources: compiled.pin.manifest.map((e) => ({ ref: e.ref, digest: e.digest })),
+      artDirection: 'gm-encounter-002-art-direction', runtime: [{ requirement: 'exhibit-art-direction', kind: 'browser-preflight' as const, pictures: [PICS[0]] }] }
+    const tested = await B.gatePublication([{ path: 'commons-shared-foundation-001/exhibit.html', text: '<button>Borrow</button>' }], sub)
+    expect(!tested.ok && tested.error).toMatch(/exhibit-game-design: missing or invalid exhibit-game.json/)
+    expect(!tested.ok && tested.error).toMatch(/ui-bible: .*controls without a UI Bible citation/)
+    const spec = JSON.stringify({ stateEngine: 'hermesEngine', states: ['invited', 'inspecting', 'returned'],
+      transitions: [{ from: 'invited', to: 'inspecting', action: 'Inspect axe', object: 'Joiner axe', visibleConsequence: 'Maker mark revealed' },
+        { from: 'inspecting', to: 'returned', action: 'Return to cabinet', object: 'Hermes cabinet', visibleConsequence: 'Joiner repairs tool' }],
+      invitation: 'Help the Joiner', joyHypothesis: 'Recognition', recovery: 'Retry at bench',
+      persistence: 'Restore private satchel on return', completion: 'Fit the original',
+      gameDesignerReview: 'record:game-design', artDirectionRevision: 'record:art', conceptPOV: 'picture:concept' })
+    const accepted = await B.gatePublication([
+      { path: 'commons-shared-foundation-001/exhibit-game.json', text: spec },
+      { path: 'commons-shared-foundation-001/exhibit.html', text: '<!-- @ui-bible global-user-ui-bible-v0-1 --><button class="ub-button" onclick="hermesEngine()">Inspect</button>' },
+    ], sub)
+    expect(accepted.ok).toBe(true)
+  })
   it('canonical publication of the failed specimen is refused; a candidate path is not', async () => {
     const files = ['index.html', 'interview.js', 'portrait.js'].map((f) => ({ path: `wendell-gm-encounter-001/${f}`, text: mem.live[`wendell-gm-encounter-001/${f}`].text }))
     const none = await B.gatePublication(files, undefined)
