@@ -45,6 +45,7 @@ const db = vi.hoisted(() => {
     (!(where.expiresAt as { gt?: Date; lte?: Date } | undefined)?.gt || i.expiresAt > (where.expiresAt as { gt: Date }).gt) &&
     (!(where.expiresAt as { gt?: Date; lte?: Date } | undefined)?.lte || i.expiresAt <= (where.expiresAt as { lte: Date }).lte)
   const client: any = {
+    campaignMembership: { findMany: async () => [{ campaign: { id: 'camp-1', slug: 'courage' } }] },
     councilInvite: {
       findFirst: async ({ where }: { where: Record<string, unknown> }) =>
         store.invites.find((i) => matches(i, where)) ?? null,
@@ -208,7 +209,7 @@ describe('Council invite and membership rules', () => {
     await createCouncilInvite('p-owner', { email: 'invited@example.com', role: 'contributor', lanes: ['claude'], permissions: [PERSONAL_TICKETS_PERMISSION] })
     expect(await acceptCouncilInviteForPlayer('p-player', 'INVITED@example.com', { emailVerified: true })).toBe(true)
     const access = await resolveCouncilAccess('p-player')
-    expect(access).toEqual({ kind: 'member', role: 'contributor', lanes: ['claude'], permissions: [PERSONAL_TICKETS_PERMISSION] })
+    expect(access).toEqual({ kind: 'member', role: 'contributor', lanes: ['claude'], permissions: [PERSONAL_TICKETS_PERMISSION], campaigns: ['camp-1', 'courage'] })
     expect(store.invites[0].acceptedByPlayerId).toBe('p-player')
     expect(await acceptCouncilInviteForPlayer('p-player', 'invited@example.com', { emailVerified: true })).toBe(true)
     expect(store.members).toHaveLength(1)
@@ -283,26 +284,35 @@ describe('Council invite and membership rules', () => {
 })
 
 describe('Council member ticket scope', () => {
-  const scope = { lanes: ['claude', 'freebuff'], permissions: [] as string[] }
+  const mine = { contract: { goal: 'courage' } }
+  const scope = { lanes: ['claude', 'freebuff'], permissions: [] as string[], campaigns: ['camp-1', 'courage'] }
 
   it('allows a scoped, non-personal ticket in a granted lane', () => {
-    expect(memberCanReadTicket(scope, { lane: 'claude', lanes: ['claude', 'deepai'], basis: {} })).toBe(true)
-    expect(memberTicketRefusal(scope, { lane: 'claude', lanes: ['claude'], basis: {} })).toBeNull()
+    expect(memberCanReadTicket(scope, { lane: 'claude', lanes: ['claude', 'deepai'], basis: mine })).toBe(true)
+    expect(memberTicketRefusal(scope, { lane: 'claude', lanes: ['claude'], basis: mine })).toBeNull()
   })
 
   it('refuses a ticket outside the granted lanes', () => {
-    expect(memberCanReadTicket(scope, { lane: 'deepai', lanes: ['deepai'], basis: {} })).toBe(false)
-    expect(memberTicketRefusal(scope, { lane: 'deepai', lanes: ['deepai'], basis: {} })).toMatch(/outside the lanes/)
+    expect(memberCanReadTicket(scope, { lane: 'deepai', lanes: ['deepai'], basis: mine })).toBe(false)
+    expect(memberTicketRefusal(scope, { lane: 'deepai', lanes: ['deepai'], basis: mine })).toMatch(/outside the lanes/)
   })
 
   it('refuses a personal ticket without the permission, and allows it with the permission', () => {
-    const personal = { lane: 'claude', lanes: ['claude'], basis: { personal: true } }
+    const personal = { lane: 'claude', lanes: ['claude'], basis: { personal: true, ...mine } }
     expect(memberCanReadTicket(scope, personal)).toBe(false)
     expect(memberTicketRefusal(scope, personal)).toMatch(/personal/)
-    expect(memberCanReadTicket({ lanes: ['claude'], permissions: [PERSONAL_TICKETS_PERMISSION] }, personal)).toBe(true)
+    expect(memberCanReadTicket({ lanes: ['claude'], permissions: [PERSONAL_TICKETS_PERMISSION], campaigns: ['courage'] }, personal)).toBe(true)
   })
 
   it('gives a member with no granted lanes no tickets', () => {
-    expect(memberCanReadTicket({ lanes: [], permissions: [PERSONAL_TICKETS_PERMISSION] }, { lane: 'claude', lanes: ['claude'], basis: {} })).toBe(false)
+    expect(memberCanReadTicket({ lanes: [], permissions: [PERSONAL_TICKETS_PERMISSION], campaigns: ['courage'] }, { lane: 'claude', lanes: ['claude'], basis: mine })).toBe(false)
+  })
+
+  it('refuses a ticket in a granted lane that serves none of the member\'s campaigns', () => {
+    const lane = { lane: 'claude', lanes: ['claude'] }
+    expect(memberCanReadTicket(scope, { ...lane, basis: {} })).toBe(false)
+    expect(memberCanReadTicket(scope, { ...lane, basis: { contract: { goal: 'someone-else' } } })).toBe(false)
+    expect(memberCanReadTicket({ ...scope, campaigns: [] }, { ...lane, basis: mine })).toBe(false)
+    expect(memberCanReadTicket(scope, { ...lane, basis: { campaign: 'record:courage' } })).toBe(true)
   })
 })

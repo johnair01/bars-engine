@@ -7,6 +7,7 @@ const dbm = vi.hoisted(() => ({
   boardEdge: { findMany: vi.fn().mockResolvedValue([]) },
   player: { findUnique: vi.fn() },
   councilMember: { findUnique: vi.fn() },
+  campaignMembership: { findMany: vi.fn() },
 }))
 const store = vi.hoisted(() => ({ latestDoc: vi.fn(), findDocs: vi.fn(), findDocsPage: vi.fn(), headsAudit: vi.fn(), latestSource: vi.fn().mockResolvedValue(null), latestSavedAt: vi.fn().mockResolvedValue('2026-12-09T12:00:00.000Z') }))
 vi.mock('@/lib/db', () => ({ db: dbm }))
@@ -50,6 +51,7 @@ describe('board MCP read_answers and list_open', () => {
     process.env.MCP_OAUTH_SECRET = 'test-oauth-secret-16-chars'
     process.env.BARS_PUBLIC_URL = ORIGIN // the token names this audience; a local run sets NEXT_PUBLIC_APP_URL to localhost
     dbm.player.findUnique.mockResolvedValue({ id: 'p-member', roles: [] })
+    dbm.campaignMembership.findMany.mockResolvedValue([])
     dbm.councilMember.findUnique.mockResolvedValue({
       playerId: 'p-member', role: 'contributor', status: 'active', revokedAt: null, lanes: ['claude'], permissions: [],
     })
@@ -150,26 +152,30 @@ describe('invited member private-reference and ticket scope', () => {
     process.env.MCP_OAUTH_SECRET = 'test-oauth-secret-16-chars'
     process.env.BARS_PUBLIC_URL = ORIGIN // the token names this audience; a local run sets NEXT_PUBLIC_APP_URL to localhost
     dbm.player.findUnique.mockResolvedValue({ id: 'p-member', roles: [] })
+    dbm.campaignMembership.findMany.mockResolvedValue([{ campaign: { id: 'camp-1', slug: 'courage' } }])
+    dbm.boardEdge.findMany.mockResolvedValue([])
     dbm.councilMember.findUnique.mockResolvedValue({
       playerId: 'p-member', role: 'contributor', status: 'active', revokedAt: null, lanes: ['claude'], permissions: [],
     })
   })
 
-  it('refuses read_rows on records for an invited member, but allows board rows', async () => {
+  it('refuses read_rows on records for an invited member, but allows the board rows of their campaign', async () => {
     const id = memberToken()
     const body = await (await call('read_rows', { ids: ['foundry-image-001'], collection: 'records' }, `Bearer ${id}`)).json()
     expect(body.result.isError).toBe(true)
     expect(body.result.content[0].text).toMatch(/collection "rows"/)
 
-    store.latestDoc.mockResolvedValue({ kind: 'positions' })
+    store.latestDoc.mockResolvedValue({ kind: 'positions', goal: 'courage' })
     store.latestSavedAt.mockResolvedValue('2026-12-18T12:00:00.000Z')
     const rows = await payload(await call('read_rows', { ids: ['row-1'] }, `Bearer ${id}`))
     expect(rows.isError).toBe(false)
-    expect(rows.data.docs).toEqual({ 'row-1': { kind: 'positions' } })
+    expect(rows.data.docs).toEqual({ 'row-1': { kind: 'positions', goal: 'courage' } })
   })
 
   it('filters private /refs/ pictures from list_pictures for an invited member', async () => {
     const ps = await import('@/lib/board/picture-store')
+    dbm.boardEdge.findMany.mockResolvedValue([{ fromNode: 'row:mine' }])
+    store.latestDoc.mockResolvedValue({ kind: 'questions', goal: 'courage', stills: ['a', 'b', 'c'].map((c) => c.repeat(64)) })
     ;(ps.listPictures as ReturnType<typeof vi.fn>).mockResolvedValue([
       { sha: 'a'.repeat(64), type: 'image/png', size: 10, url: 'https://bars-engine.vercel.app/board/stills/sha/' + 'a'.repeat(64) + '.png', round: 'round-1' },
       { sha: 'b'.repeat(64), type: 'image/png', size: 11, url: 'https://bars-engine.vercel.app/board/refs/council/callsheets/stills/round-1/refs/x.png', path: 'council/callsheets/stills/round-1/refs/x.png', round: 'round-1' },
@@ -182,9 +188,9 @@ describe('invited member private-reference and ticket scope', () => {
 
   it('lists only tickets in the member granted lanes and hides personal tickets by default', async () => {
     dbm.workTicket.findMany.mockResolvedValue([
-      { id: 't-claude', title: 'Scoped lane', brief: 'b', basis: {}, lane: 'claude', lanes: ['claude'], state: 'ready', claimedBy: null, attempts: 0, result: null, createdAt: new Date() },
-      { id: 't-free', title: 'Other lane', brief: 'b', basis: {}, lane: 'freebuff', lanes: ['freebuff'], state: 'ready', claimedBy: null, attempts: 0, result: null, createdAt: new Date() },
-      { id: 't-personal', title: 'Personal', brief: 'b', basis: { personal: true }, lane: 'claude', lanes: ['claude'], state: 'ready', claimedBy: null, attempts: 0, result: null, createdAt: new Date() },
+      { id: 't-claude', title: 'Scoped lane', brief: 'b', basis: { contract: { goal: 'courage' } }, lane: 'claude', lanes: ['claude'], state: 'ready', claimedBy: null, attempts: 0, result: null, createdAt: new Date() },
+      { id: 't-free', title: 'Other lane', brief: 'b', basis: { contract: { goal: 'courage' } }, lane: 'freebuff', lanes: ['freebuff'], state: 'ready', claimedBy: null, attempts: 0, result: null, createdAt: new Date() },
+      { id: 't-personal', title: 'Personal', brief: 'b', basis: { personal: true, contract: { goal: 'courage' } }, lane: 'claude', lanes: ['claude'], state: 'ready', claimedBy: null, attempts: 0, result: null, createdAt: new Date() },
     ])
     const res = await payload(await call('list_tickets', {}, `Bearer ${memberToken()}`))
     expect(res.isError).toBe(false)
@@ -199,8 +205,8 @@ describe('invited member private-reference and ticket scope', () => {
       claimedBy: null, attempts: 0, result: null, createdAt: new Date(),
     })
     dbm.workTicket.findMany
-      .mockResolvedValueOnce([ticket('t-personal', { personal: true }), ticket('t-newer', {})])
-      .mockResolvedValueOnce([ticket('t-older', {})])
+      .mockResolvedValueOnce([ticket('t-personal', { personal: true }), ticket('t-newer', { contract: { goal: 'courage' } })])
+      .mockResolvedValueOnce([ticket('t-older', { contract: { goal: 'courage' } })])
 
     const res = await payload(await call('list_tickets', { limit: 1 }, `Bearer ${memberToken()}`))
 
@@ -213,9 +219,9 @@ describe('invited member private-reference and ticket scope', () => {
 
   it('allows read_ticket and ticket_check in scope and refuses personal or out-of-scope tickets', async () => {
     const tickets: Record<string, Record<string, unknown>> = {
-      't-claude': { id: 't-claude', title: 'Scoped', brief: 'b', basis: {}, lane: 'claude', lanes: ['claude'], state: 'ready', result: null, doneAt: null, claimedBy: null, attempts: 0, createdAt: new Date() },
-      't-free': { id: 't-free', title: 'Other', brief: 'b', basis: {}, lane: 'freebuff', lanes: ['freebuff'], state: 'ready', result: null, doneAt: null, claimedBy: null, attempts: 0, createdAt: new Date() },
-      't-personal': { id: 't-personal', title: 'Personal', brief: 'b', basis: { personal: true }, lane: 'claude', lanes: ['claude'], state: 'ready', result: null, doneAt: null, claimedBy: null, attempts: 0, createdAt: new Date() },
+      't-claude': { id: 't-claude', title: 'Scoped', brief: 'b', basis: { contract: { goal: 'courage' } }, lane: 'claude', lanes: ['claude'], state: 'ready', result: null, doneAt: null, claimedBy: null, attempts: 0, createdAt: new Date() },
+      't-free': { id: 't-free', title: 'Other', brief: 'b', basis: { contract: { goal: 'courage' } }, lane: 'freebuff', lanes: ['freebuff'], state: 'ready', result: null, doneAt: null, claimedBy: null, attempts: 0, createdAt: new Date() },
+      't-personal': { id: 't-personal', title: 'Personal', brief: 'b', basis: { personal: true, contract: { goal: 'courage' } }, lane: 'claude', lanes: ['claude'], state: 'ready', result: null, doneAt: null, claimedBy: null, attempts: 0, createdAt: new Date() },
     }
     dbm.workTicket.findUnique.mockImplementation(async ({ where }: { where: { id: string } }) => tickets[where.id] ?? null)
     const token = `Bearer ${memberToken()}`
@@ -240,7 +246,7 @@ describe('invited member private-reference and ticket scope', () => {
       playerId: 'p-member', role: 'contributor', status: 'active', revokedAt: null, lanes: ['claude'], permissions: ['personal_tickets'],
     })
     dbm.workTicket.findUnique.mockResolvedValue({
-      id: 't-personal', title: 'Personal', brief: 'b', basis: { personal: true }, lane: 'claude', lanes: ['claude'], state: 'ready', result: null, doneAt: null, claimedBy: null, attempts: 0, createdAt: new Date(),
+      id: 't-personal', title: 'Personal', brief: 'b', basis: { personal: true, contract: { goal: 'courage' } }, lane: 'claude', lanes: ['claude'], state: 'ready', result: null, doneAt: null, claimedBy: null, attempts: 0, createdAt: new Date(),
     })
     const res = await payload(await call('read_ticket', { id: 't-personal' }, `Bearer ${memberToken()}`))
     expect(res.isError).toBe(false)
