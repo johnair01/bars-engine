@@ -770,6 +770,39 @@
       "minLength": 1,
       "maxLength": 2000
     },
+    "clearance": {
+      "description": "Clean Up: exact blocked action, successful retry, usable owned compost and recurrence receipts. Server verification required.",
+      "type": "object",
+      "properties": {
+        "blocked": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "cleared": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "compost": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "recurrence": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "blocked",
+        "cleared",
+        "compost",
+        "recurrence"
+      ],
+      "additionalProperties": false
+    },
     "card": {
       "description": "Clean Up: EA move ID, e.g. fire_earth.",
       "type": "string",
