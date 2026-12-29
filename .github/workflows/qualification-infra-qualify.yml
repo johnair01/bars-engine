@@ -43,6 +43,14 @@ jobs:
         id: up
         run: |
           code=0; bash scripts/local/dev.sh up || code=$?; echo "dev.sh up exit $code"; exit $code
+      - name: scripts/local/check.sh --build
+        if: ${{ !cancelled() && steps.up.outcome == 'success' && matrix.kind != 'baseline' }}
+        run: |
+          code=0
+          bash scripts/local/check.sh --build || code=$?
+          echo "check.sh --build exit $code"; grep -hE 'Test Files|Tests  ' .local-dev/check/vitest.log || true
+          test -z "$(git status --porcelain --untracked-files=no)" && echo "tracked files unchanged"
+          exit $code
       - name: PostgreSQL regression
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: |
@@ -51,7 +59,7 @@ jobs:
             git fetch -q origin "$GITHUB_SHA"; T=src/lib/work/__tests__/hold-edges-db.test.ts; git show "$GITHUB_SHA:qualification/tests/hold-edges-db.test.ts" > $T; sha256sum $T; fi
           fail=0
           for t in $T; do code=0
-            T=$t bash scripts/local/dev.sh run -- sh -c 'QUALIFICATION_TEST_DATABASE_URL=$DATABASE_URL HOLD_EDGES_TEST_DATABASE_URL=$DATABASE_URL WORK_LOOP_TEST_DATABASE_URL=$DATABASE_URL npx vitest run --reporter=verbose "$T"' > out.log 2>&1 || code=$?
+            T=$t bash scripts/local/dev.sh run -- sh -c 'QUALIFICATION_TEST_DATABASE_URL=$DATABASE_URL HOLD_EDGES_TEST_DATABASE_URL=$DATABASE_URL WORK_LOOP_TEST_DATABASE_URL=$DATABASE_URL NO_COLOR=1 npx vitest run --reporter=verbose "$T"' > out.log 2>&1 || code=$?
             grep -qE 'Tests .*skipped' out.log && { echo "skipped tests are not a pass"; code=99; }
             echo "== $t exit $code"; grep -E '✓|×|Tests  |Error:' out.log | head -80; [ $code -eq 0 ] || { fail=$code; tail -60 out.log; }
           done
@@ -63,13 +71,3 @@ jobs:
         run: |
           node scripts/box/capability-routing.test.mjs | tail -1; node scripts/box/capability-admission.test.mjs | grep -c PASS
           node scripts/box/capability-routing.test.mjs >/dev/null && node scripts/box/capability-admission.test.mjs >/dev/null
-      - name: scripts/local/check.sh --build
-        if: ${{ !cancelled() && steps.up.outcome == 'success' && matrix.kind != 'baseline' }}
-        run: |
-          # loop.test.ts drops shared tables; build against a fresh database.
-          code=0; bash scripts/local/dev.sh stop >/dev/null 2>&1 || true
-          bash scripts/local/dev.sh run -- bash -c 'psql "${DATABASE_URL%%\?*}" -qc "drop schema public cascade; create schema public"'; bash scripts/local/dev.sh up > up2.log 2>&1 || tail -40 up2.log; rm -f up2.log
-          bash scripts/local/check.sh --build || code=$?
-          echo "check.sh --build exit $code"; grep -hE 'Test Files|Tests  ' .local-dev/check/vitest.log || true
-          test -z "$(git status --porcelain --untracked-files=no)" && echo "tracked files unchanged"
-          exit $code
