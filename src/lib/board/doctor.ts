@@ -5,7 +5,7 @@
  * A fault with a choice in it (lifting a hold, naming a goal) is reported and left alone.
  */
 import { createHash } from 'node:crypto'
-import type { PrismaClient } from '@prisma/client'
+import { Prisma, type PrismaClient } from '@prisma/client'
 import { cleanContract } from '@/lib/work/contract'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { LEFTOVERS_MARK } from '@/lib/work/leftovers'
@@ -42,32 +42,63 @@ export interface Fault {
   steward?: Face
 }
 
-type Basis = { blockedOn?: unknown; waits?: unknown; hold?: unknown; releases?: unknown; contract?: unknown }
 const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
 const bare = (n: string) => n.slice(n.indexOf(':') + 1)
 const closerKey = (record: string) => `doctor/close/${createHash('sha256').update(record).digest('hex').slice(0, 24)}`
+
+// The diagnostic needs these five JSON paths, never the retained move/worker history.
+// Read JSON truthiness as JS does (empty arrays/objects are true; null, 0, false, '' are false).
+const truthy = (key: 'waits' | 'hold') => Prisma.sql`COALESCE((basis -> ${key}::text) NOT IN ('null'::jsonb, 'false'::jsonb, '0'::jsonb, '""'::jsonb), false)`
+type RestingRow = { id: string; title: string; state: string; createdAt: Date; blockedOn: unknown; waitsOn: unknown;
+  hasWaits: boolean; hasHold: boolean; hasReleases: boolean; contract: unknown }
+type DoneRow = { id: string; title: string; hasLeftovers: boolean }
+async function readResting(db: PrismaClient) {
+  const out: RestingRow[] = []
+  while (out.length < MAX_READ) {
+    const last = out.at(-1)
+    const limit = Math.min(128, MAX_READ - out.length)
+    const page = await db.$queryRaw<RestingRow[]>(Prisma.sql`
+    SELECT id, title, state, created_at AS "createdAt", basis -> 'blockedOn' AS "blockedOn", basis #> '{waits,on}' AS "waitsOn",
+      ${truthy('waits')} AS "hasWaits", ${truthy('hold')} AS "hasHold",
+      CASE WHEN jsonb_typeof(basis -> 'releases') = 'array' THEN jsonb_array_length(basis -> 'releases') > 0 ELSE false END AS "hasReleases",
+      jsonb_build_object('goal', basis #> '{contract,goal}', 'repo', basis #> '{contract,repo}') AS contract
+    FROM work_tickets WHERE state IN ('ready', 'held') AND lane <> ${EXECUTION_LANE}
+    ${last ? Prisma.sql`AND (created_at, id) > (${last.createdAt}, ${last.id})` : Prisma.empty}
+    ORDER BY created_at, id LIMIT ${limit}`)
+    out.push(...page)
+    if (page.length < limit) break
+  }
+  return out
+}
+async function readDone(db: PrismaClient, since: Date) {
+  return db.$queryRaw<DoneRow[]>(Prisma.sql`
+    SELECT id, title, COALESCE(strpos(result, ${LEFTOVERS_MARK}) > 0, false) AS "hasLeftovers"
+    FROM work_tickets WHERE state = 'done' AND lane <> ${EXECUTION_LANE} AND done_at >= ${since}
+    ORDER BY created_at, id LIMIT ${MAX_READ}`)
+}
+
 
 export async function diagnose(db: PrismaClient, opts: { fix?: boolean; days?: number; now?: Date; cards?: string[] } = {}) {
   const now = opts.now ?? new Date()
   const days = Math.min(Math.max(Math.floor(opts.days ?? DEFAULT_DAYS), 1), 90)
   const faults: Fault[] = []
   const incomplete: string[] = []
-  const select = { id: true, title: true, state: true, lane: true, result: true, basis: true, sourceKey: true } as const
+  const stateSelect = { id: true, state: true } as const
   const [read, resting, done] = await Promise.all([
     db.boardEdge.findMany({ where: { board: BOARD, kind: 'blocks', retiredAt: null }, select: { fromNode: true, toNode: true }, take: MAX_READ }),
-    db.workTicket.findMany({ where: { state: { in: ['ready', 'held'] }, lane: { not: EXECUTION_LANE } }, select, take: MAX_READ }),
-    db.workTicket.findMany({ where: { state: 'done', lane: { not: EXECUTION_LANE }, doneAt: { gte: new Date(now.getTime() - days * 86_400_000) } }, select, take: MAX_READ }),
+    readResting(db),
+    readDone(db, new Date(now.getTime() - days * 86_400_000)),
   ])
   for (const [name, list] of [['blocks links', read], ['resting tickets', resting], ['done tickets', done]] as const)
     if (list.length >= MAX_READ) incomplete.push(`only ${MAX_READ} ${name} were read`)
 
-  for (const t of done) if (!(t.result ?? '').includes(LEFTOVERS_MARK))
+  for (const t of done) if (!t.hasLeftovers)
     faults.push({ kind: 'closed-without-leftovers', node: `ticket:${t.id}`, detail: t.title, repairable: false })
 
   // Whether each blocker still needs work: a ticket by its state, a record by its status or passed gate.
   const sources = [...new Set(read.map(e => e.fromNode))]
-  const named = [...sources.filter(n => n.startsWith('ticket:')).map(bare), ...resting.flatMap(t => strings((t.basis as Basis | null)?.blockedOn))]
-  const tickets = new Map((named.length ? await db.workTicket.findMany({ where: { id: { in: [...new Set(named)] } }, select }) : []).map(t => [t.id, t]))
+  const named = [...sources.filter(n => n.startsWith('ticket:')).map(bare), ...resting.flatMap(t => strings(t.blockedOn))]
+  const tickets = new Map((named.length ? await db.workTicket.findMany({ where: { id: { in: [...new Set(named)] } }, select: stateSelect }) : []).map(t => [t.id, t]))
   const docs = await recordDocs(db, sources.filter(n => n.startsWith('record:')).map(bare))
   // A link its record stopped naming is stale: it is reported, repaired with fix, and counted by no rule below.
   const dropped = await droppedBlocks(db, docs)
@@ -84,17 +115,16 @@ export async function diagnose(db: PrismaClient, opts: { fix?: boolean; days?: n
 
   for (const t of resting) {
     const node = `ticket:${t.id}`
-    const basis = (t.basis ?? {}) as Basis
     const into = edges.filter(e => e.toNode === node).map(e => e.fromNode)
     if (t.state === 'ready') {
       const blockers = into.filter(n => open(n) === true)
       if (blockers.length) faults.push({ kind: 'ready-but-blocked', node, detail: `waits on ${blockers.join(', ')}`, repairable: false })
-      if (!cleanContract((basis as { contract?: unknown }).contract).goal) faults.push({ kind: 'ready-without-goal', node, detail: t.title, repairable: false })
+      if (!cleanContract(t.contract).goal) faults.push({ kind: 'ready-without-goal', node, detail: t.title, repairable: false })
       continue
     }
     // What the hold says it waits on: ticket ids in blockedOn, whole nodes in waits.on.
-    const named = [...strings(basis.blockedOn).filter(id => tickets.has(id)).map(id => `ticket:${id}`),
-      ...strings((basis.waits as { on?: unknown } | null | undefined)?.on)]
+    const named = [...strings(t.blockedOn).filter(id => tickets.has(id)).map(id => `ticket:${id}`),
+      ...strings(t.waitsOn)]
     const unlinked = [...new Set(named)].filter(n => !into.includes(n))
     if (unlinked.length) {
       const f: Fault = { kind: 'hold-link-missing', node, detail: `waits on ${unlinked.join(', ')} with no blocks link`, repairable: true }
@@ -102,8 +132,8 @@ export async function diagnose(db: PrismaClient, opts: { fix?: boolean; days?: n
       faults.push(f)
     } else if (into.length && into.every(n => open(n) === false)) {
       faults.push({ kind: 'blocker-gone', node, detail: `${into.join(', ')} is finished and the ticket is still held`, repairable: false })
-    } else if (!into.length && !basis.waits && !basis.hold && !strings(basis.blockedOn).length
-      && !(Array.isArray(basis.releases) && basis.releases.length)) {
+    } else if (!into.length && !t.hasWaits && !t.hasHold && !strings(t.blockedOn).length
+      && !t.hasReleases) {
       faults.push({ kind: 'hold-unexplained', node, detail: t.title, repairable: false })
     }
   }
@@ -114,7 +144,7 @@ export async function diagnose(db: PrismaClient, opts: { fix?: boolean; days?: n
   const openRecords = sources.filter(n => n.startsWith('record:') && docs.has(n) && open(n) !== false).sort()
   let filing = 0
   const filed = new Map((openRecords.length
-    ? await db.workTicket.findMany({ where: { sourceKey: { in: openRecords.map(closerKey) } }, select }) : []).map(t => [t.sourceKey, t]))
+    ? await db.workTicket.findMany({ where: { sourceKey: { in: openRecords.map(closerKey) } }, select: { ...stateSelect, sourceKey: true } }) : []).map(t => [t.sourceKey, t]))
   const closers = openRecords.flatMap(n => closingOf(docs.get(n)!).map(c => c.closedBy)).filter(c => c.startsWith('ticket:')).map(bare)
   const closerState = new Map((closers.length
     ? await db.workTicket.findMany({ where: { id: { in: [...new Set(closers)] } }, select: { id: true, state: true } }) : []).map(t => [t.id, t.state]))
@@ -133,13 +163,13 @@ export async function diagnose(db: PrismaClient, opts: { fix?: boolean; days?: n
     // A link into another record, or into a ticket that is done, holds no work back, so no ticket is owed for it.
     const waiting = resting.filter(t => blocked.includes(t.id))
     if (!waiting.length) continue
-    const from = waiting.find(t => cleanContract((t.basis as Basis | null)?.contract).goal)
+    const from = waiting.find(t => cleanContract(t.contract).goal)
     const closes = conditions[0]?.closes
     const f: Fault = { kind: 'blocker-without-ticket', node, repairable: !!from && !!closes,
       detail: !closes ? 'its blocks link says no closing condition' : from ? `blocks ticket:${from.id}` : 'no held or ready ticket with a goal to file under' }
     if (opts.fix && from && closes && filing < MAX_FILED) {
       filing++
-      const kept = cleanContract((from.basis as Basis).contract)
+      const kept = cleanContract(from.contract)
       const record = bare(node)
       const at = now.toISOString()
       const r = await pushTicket(db, {
