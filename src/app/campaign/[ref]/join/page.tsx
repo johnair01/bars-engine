@@ -65,7 +65,12 @@ export default async function CampaignJoinPage(props: {
       select: { id: true },
     })
 
-    if (membership) {
+    // A member of the instance who holds an invite has not joined this campaign yet: let them use it.
+    const joined = !inviteToken || await db.campaignMembership.findUnique({
+      where: { campaignId_playerId: { campaignId: campaign.id, playerId } },
+      select: { id: true },
+    })
+    if (membership && joined) {
       redirect(`/campaign/hub?ref=${encodeURIComponent(campaign.slug)}`)
     }
   }

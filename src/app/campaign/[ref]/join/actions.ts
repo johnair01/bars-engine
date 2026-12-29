@@ -3,6 +3,7 @@
 import { db } from '@/lib/db'
 import { cookies } from 'next/headers'
 import { revalidatePath } from 'next/cache'
+import { InviteFullError, inviteIsFull, joinThroughInvite } from '@/lib/campaign/invite-join'
 
 export type JoinFormResult =
   | { success: true; campaignSlug: string; alreadyMember: boolean }
@@ -50,6 +51,7 @@ export async function joinCampaign(
     id: string
     uses: number
     maxUses: number
+    campaignId: string | null
     preassignedRoleKey: string | null
   } | null = null
 
@@ -69,7 +71,7 @@ export async function joinCampaign(
     if (!found || found.status !== 'active') {
       return { error: 'This invitation is no longer active.' }
     }
-    if (found.uses >= found.maxUses) {
+    if (inviteIsFull(found)) {
       return { error: 'This invitation has reached its maximum number of uses.' }
     }
     // Invite must belong to this campaign (or be unlinked)
@@ -94,6 +96,23 @@ export async function joinCampaign(
     return { error: 'This campaign is not currently accepting new members.' }
   }
 
+  // ── With an invite: join the instance and the campaign ─────────────────
+  if (invite) {
+    const used = invite
+    try {
+      const { alreadyMember } = await db.$transaction((tx) =>
+        joinThroughInvite(tx, { playerId, campaignId: campaign.id, instanceId: campaign.instanceId, invite: used }))
+      revalidateJoin(campaign.slug)
+      return { success: true, campaignSlug: campaign.slug, alreadyMember }
+    } catch (err: unknown) {
+      if (err instanceof InviteFullError) return { error: 'This invitation has reached its maximum number of uses.' }
+      if (err instanceof Error && err.message.includes('Unique constraint'))
+        return { success: true, campaignSlug: campaign.slug, alreadyMember: true }
+      console.error('[joinCampaign] Invite join failed:', err)
+      return { error: 'Failed to join campaign. Please try again.' }
+    }
+  }
+
   // ── Check if already a member ───────────────────────────────────────────
   const existing = await db.instanceMembership.findUnique({
     where: {
@@ -110,33 +129,9 @@ export async function joinCampaign(
     return { success: true, campaignSlug: campaign.slug, alreadyMember: true }
   }
 
-  // ── Transaction: create membership + (optionally) increment invite ──────
-  const roleKey = invite?.preassignedRoleKey ?? null
-
+  // ── No invite: the instance only. Campaign membership opens the campaign's board, so it takes an invite or play. ──
   try {
-    await db.$transaction(async (tx) => {
-      // Create instance membership
-      await tx.instanceMembership.create({
-        data: {
-          instanceId: campaign.instanceId,
-          playerId,
-          roleKey,
-        },
-      })
-
-      // Increment invite usage if token-based join
-      if (invite) {
-        const newUses = invite.uses + 1
-        const exhausted = newUses >= invite.maxUses
-        await tx.invite.update({
-          where: { id: invite.id },
-          data: {
-            uses: newUses,
-            ...(exhausted ? { usedAt: new Date(), status: 'used' } : {}),
-          },
-        })
-      }
-    })
+    await db.instanceMembership.create({ data: { instanceId: campaign.instanceId, playerId, roleKey: null } })
   } catch (err: unknown) {
     // Handle race condition (duplicate membership)
     if (
@@ -149,10 +144,13 @@ export async function joinCampaign(
     return { error: 'Failed to join campaign. Please try again.' }
   }
 
-  revalidatePath(`/campaign/${encodeURIComponent(campaign.slug)}`)
-  revalidatePath(`/campaign/${encodeURIComponent(campaign.slug)}/join`)
+  revalidateJoin(campaign.slug)
+  return { success: true, campaignSlug: campaign.slug, alreadyMember: false }
+}
+
+function revalidateJoin(slug: string) {
+  revalidatePath(`/campaign/${encodeURIComponent(slug)}`)
+  revalidatePath(`/campaign/${encodeURIComponent(slug)}/join`)
   revalidatePath('/campaign/hub')
   revalidatePath('/', 'layout')
-
-  return { success: true, campaignSlug: campaign.slug, alreadyMember: false }
 }

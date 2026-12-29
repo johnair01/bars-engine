@@ -1,5 +1,6 @@
 'use server'
 
+import { campaignInvitePath } from '@/lib/campaign/invite-join'
 import { db } from '@/lib/db'
 import { Prisma } from '@prisma/client'
 import type { CampaignStatus } from '@prisma/client'
@@ -543,7 +544,7 @@ export async function generateCampaignInviteLink(
       ? process.env.NEXT_PUBLIC_APP_URL.replace(/\/$/, '')
       : ''
 
-  const inviteUrl = `${baseUrl}/campaigns/join/${campaign.slug}?invite=${encodeURIComponent(token)}`
+  const inviteUrl = `${baseUrl}${campaignInvitePath(campaign.slug, token)}`
 
   return {
     success: true,
