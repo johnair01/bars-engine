@@ -14,9 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: 'PR 1175 candidate', sha: c3b03e0c39bc10c0506adda0f196727d6a644964, tree: 50b635403c2c89676334a09239f12b3c0148d8eb, kind: router }
-          - { name: 'Pilot A: PR 1665 exact head', sha: 21fbf5682ab094cce2fa62b8a34b8aa1b65b3b9b, tree: a6ad6291eaf43e4b0a02c0199e2b317f88d570c7, kind: pilot }
-          - { name: 'Pilot A baseline: main must fail', sha: febcdb843dce9b1dbd701206a2dd13516c0ad695, tree: 3c3dc29c7b14e91140155efce7c81a56dac27876, kind: baseline }
+          - { name: 'PR 1175 candidate', sha: 41a1e47ebed52afbf69bfe117b3fbfef910574ea, tree: f188cd33acefef19229adc5a6886b2f5fc5251fa, kind: router }
     name: ${{ matrix.name }}
     services:
       postgres:
