@@ -80,9 +80,10 @@ export async function maybeCompleteMilestoneAndAdvanceKotter(milestoneId: string
         targetValue: true,
         currentValue: true,
         campaignRef: true,
+        milestoneKind: true,
       },
     })
-    if (!m || m.status !== 'active') return
+    if (!m || m.status !== 'active' || m.milestoneKind !== 'numeric') return
     if (m.targetValue == null) return
     if (m.currentValue < m.targetValue) return
     await tx.campaignMilestone.update({
@@ -588,6 +589,12 @@ export async function approveMilestone(
   if (!playerId) return { error: 'Not authenticated' }
 
   try {
+    const target = await db.campaignMilestone.findUnique({
+      where: { id: milestoneId }, select: { milestoneKind: true, status: true },
+    })
+    if (!target || target.milestoneKind !== 'numeric' || target.status !== 'proposed') {
+      return { error: 'Only a proposed numeric milestone uses legacy approval.' }
+    }
     await db.campaignMilestone.update({
       where: { id: milestoneId },
       data: {
@@ -615,6 +622,13 @@ export async function recordContribution(
   if (!playerId) return { error: 'Not authenticated' }
 
   const { milestoneId, barId, donationRef, value, note } = input
+
+  const target = await db.campaignMilestone.findUnique({
+    where: { id: milestoneId }, select: { milestoneKind: true, status: true },
+  })
+  if (!target || target.milestoneKind !== 'numeric' || target.status !== 'active') {
+    return { error: 'Only an active numeric milestone accepts value contributions.' }
+  }
 
   try {
     const [contribution, milestone] = await db.$transaction([
@@ -668,10 +682,13 @@ export async function adminCompleteCampaignMilestone(
     await db.$transaction(async (tx) => {
       const m = await tx.campaignMilestone.findUnique({
         where: { id: milestoneId },
-        select: { id: true, status: true, campaignRef: true },
+        select: { id: true, status: true, campaignRef: true, milestoneKind: true },
       })
       if (!m) throw new Error('Milestone not found')
       if (m.status === 'complete') return
+      if (m.milestoneKind !== 'numeric') {
+        throw new Error('Evidence milestone completion requires its custody review.')
+      }
       await tx.campaignMilestone.update({
         where: { id: milestoneId },
         data: { status: 'complete' },
@@ -696,7 +713,7 @@ export async function getMilestones(
 ): Promise<MilestoneView[] | { error: string }> {
   try {
     const milestones = await db.campaignMilestone.findMany({
-      where: { campaignRef, status },
+      where: { campaignRef, status, milestoneKind: 'numeric' },
       orderBy: { currentValue: 'desc' },
       select: {
         id: true,

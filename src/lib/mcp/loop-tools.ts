@@ -340,5 +340,5 @@ export async function callLoopMcpTool(
   const card = called ? await readWorkerCard(db, called.name).catch(() => null) : null
   const earlier = card?.visits.filter(v => v.claimId !== claimId).slice(0, 5)
     .map(v => ({ ticket: v.ticketId, title: v.title, at: v.at.toISOString(), moves: v.moves }))
-  return out({ ...r, ...(called ? { card: workerHref(called.name), earlier: earlier ?? 'could not be read; open his card' } : {}), ...(loop ? { loop } : {}), ...(doctor ? { doctor } : {}), ...(closingRead ? { closingRead } : {}) })
+  return out({ ...r, ...(called ? { card: workerHref(called.name), earlier: earlier ?? 'could not be read; open his card', ...(card ? { lines: card.lines } : {}) } : {}), ...(loop ? { loop } : {}), ...(doctor ? { doctor } : {}), ...(closingRead ? { closingRead } : {}) })
 }

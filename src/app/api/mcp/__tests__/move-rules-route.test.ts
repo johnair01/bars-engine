@@ -12,7 +12,7 @@ type Row = Record<string, any>
 const { state, fakeDb } = vi.hoisted(() => {
   const state = {
     saves: [] as Row[], heads: [] as Row[], edges: [] as Row[], bars: [] as Row[], vibulons: [] as Row[],
-    receipts: [] as Row[], nativeMoves: [] as Row[], claims: [] as Row[],
+    receipts: [] as Row[], nativeMoves: [] as Row[], claims: [] as Row[], witnesses: [] as Row[],
     tickets: new Map<string, Row>(), players: new Map<string, Row>(), seq: 0,
   }
   const now = () => new Date(Date.UTC(2026, 11, 20, 12, 0, state.seq))
@@ -53,6 +53,10 @@ const { state, fakeDb } = vi.hoisted(() => {
           : Array.isArray(where?.docId?.in) ? where.docId.in.includes(h.docId) : true)
         .sort((a, b) => a.receivedAt.getTime() - b.receivedAt.getTime()),
       upsert: async () => ({}),
+    },
+    fruitMoveWitness: {
+      create: async ({ data }: Row) => { state.witnesses.push(data); return data },
+      findUnique: async ({ where }: Row) => state.witnesses.find(w => w.moveRecordId === where.moveRecordId) ?? null,
     },
     boardEdge: {
       upsert: async ({ create }: Row) => { state.edges.push(create); return create },
@@ -99,7 +103,7 @@ const seedRecord = (docId: string, data: Row) => fakeDb.boardSave.create({ data:
 const moveSaves = () => state.saves.filter(s => s.docId.startsWith(`move-${TICKET}-`))
 
 beforeEach(() => {
-  for (const k of ['saves', 'heads', 'edges', 'bars', 'vibulons', 'receipts', 'nativeMoves', 'claims'] as const) state[k].length = 0
+  for (const k of ['saves', 'heads', 'edges', 'bars', 'vibulons', 'receipts', 'nativeMoves', 'claims', 'witnesses'] as const) state[k].length = 0
   state.seq = 0
   state.tickets.clear()
   state.tickets.set(TICKET, { id: TICKET, title: 'NPG-15', lane: 'claude-team' })
@@ -107,6 +111,19 @@ beforeEach(() => {
 })
 
 describe('next_move', () => {
+  it('writes a trusted source witness only for a native picked Show Up with an output BAR', async () => {
+    state.bars.push({ id: 'output-bar', creatorId: 'p-person', moveType: 'showUp' })
+    await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO)
+    await logMoveTool({ ticket: TICKET, move: 'openUp', result: 'six', agent: 'claude/t', ...OPEN, dry: false }, WHO)
+    const show = JSON.parse(text(await logMoveTool({ ticket: TICKET, move: 'showUp', result: 'used',
+      bar: 'output-bar', builds: ['bar:output-bar'], shows: ['https://example.test/play'], reached: 'picked', ...SKIPS, dry: false }, WHO)))
+    expect(show.fruitSource).toBe(show.docId)
+    expect(state.witnesses).toMatchObject([{ moveRecordId: show.docId, sourceBarId: 'output-bar',
+      ownerPlayerId: 'p-person', boardSaveId: expect.any(String) }])
+    await seedRecord('move-fake-showup-2026-12-27-abcdef1234', { provenance: {
+      source: 'log_move', move: 'showUp', bar: 'output-bar', record: { move: 'showUp', reached: 'picked' } } })
+    expect(state.witnesses).toHaveLength(1)
+  })
   it('answers wakeUp on an empty ledger, follows the logged moves, and returned after the frame\'s Show Up', async () => {
     expect(await next()).toMatchObject({ ticket: TICKET, frame: 'root', next: 'wakeUp', needs: ['cites'], frames: [] })
     expect((await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO)).isError).toBe(false)

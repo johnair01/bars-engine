@@ -69,6 +69,9 @@ A move names three parties: the **worker** answers for it, the **lane** carried 
 - What a move hands over goes in `work_advance`'s `evidence.made: [{ title, href }]`. It shows on his page,
   `/board/workers/<name>`.
 - The claim's lock stays random per chat, so one worker called in two chats holds two claims and shares neither.
+- A worker grows in the fifteen development lines (`src/lib/work/lines.ts`; record `tool-shed-lines-grain-ruling-001`).
+  His Grow Up names the tool it used, `builds: ["tool:compose_sprite"]`. When a person charges that move or its BAR, he has
+  grown in that tool's line. `work_begin` answers his `lines`, and his page shows them. Nothing is refused by line yet.
 - A claim with no worker works as before. Old moves are not given a worker afterwards.
 
 ## The server enforces the order (NPG-15)

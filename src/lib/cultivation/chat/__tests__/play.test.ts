@@ -7,11 +7,13 @@ import { PLAY_CARD_URI, PLAY_RESOURCE, playCardView, playLink } from '../card'
 import { playCardHtml, playPageHtml, playPageMessage, readPlayResource } from '../card-html'
 import { UNPACKING_QUESTIONS } from '@/lib/quest-grammar/unpacking-constants'
 
-// The durable page's route: the player's own board session, the same playReadFor/playSayFor engine and digest guard.
+// The durable page's route: the player's own board session, the same playReadStored/playSayStored engine and digest guard.
 const pageAuth = vi.hoisted(() => ({ player: { id: 'player-a' } as { id: string } | null }))
 vi.mock('@/lib/auth', () => ({ getCurrentPlayer: async () => pageAuth.player }))
+const pageDb = vi.hoisted(() => ({ marker: 'native-db' }))
+vi.mock('@/lib/db', () => ({ db: pageDb }))
 const pageStore = vi.hoisted(() => ({ read: vi.fn(), say: vi.fn() }))
-vi.mock('@/lib/cultivation/chat/store', () => ({ playReadFor: pageStore.read, playSayFor: pageStore.say }))
+vi.mock('@/lib/cultivation/chat/store', () => ({ playReadStored: pageStore.read, playSayStored: pageStore.say }))
 vi.mock('server-only', () => ({}))
 import { GET as pageGet, POST as pagePost } from '@/app/board/play/[game]/route'
 
@@ -52,7 +54,7 @@ describe('the chat-played core loop', () => {
     r = pick(chose.next!, '1: my shoulders dropped').next!
     const done = pick(r, '1')
     expect(done.answer.phase).toBe('refined')
-    expect(done.answer.moves).toEqual([])
+    expect(done.answer.moves.map((m) => m.id)).toEqual(['new_bar'])
     expect(done.answer.text).toContain('This BAR is finished. You said: Yes, something moved toward it.')
     expect(done.answer.text).not.toMatch(/energy|[+-]\d/i)
   })
@@ -217,16 +219,16 @@ describe('the durable BAR play page', () => {
     const html = await res.text()
     expect(html).toContain('Plant this BAR')
     expect(html).toContain('dinner')
-    expect(pageStore.read).toHaveBeenCalledWith('player-a', 'dinner')
+    expect(pageStore.read).toHaveBeenCalledWith(pageDb, 'player-a', 'dinner')
   })
 
-  it('posts a pick through playSayFor and refuses a stale digest with the refreshed card', async () => {
+  it('posts a pick through playSayStored and refuses a stale digest with the refreshed card', async () => {
     pageStore.say.mockResolvedValue({
       ...answer, refused: 'This BAR changed since you last saw it (state aaaaaaaaaaaa). Here is where it stands now.',
     })
     const res = await pagePost(req({ say: '1', digest: 'old-digest' }), ctx())
     expect(res.status).toBe(200)
-    expect(pageStore.say).toHaveBeenCalledWith('player-a', 'dinner', '1', 'old-digest', 'board-play-page')
+    expect(pageStore.say).toHaveBeenCalledWith(pageDb, 'player-a', 'dinner', '1', 'old-digest', { by: 'board-play-page' })
     const body = await res.json()
     expect(body.isError).toBe(true)
     expect(body.view.refused).toContain('This BAR changed since you last saw it')
