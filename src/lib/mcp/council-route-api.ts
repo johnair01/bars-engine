@@ -33,10 +33,13 @@ import { CapabilityRefusal } from '@/lib/work/capability-profile'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
 import { memberToolAllowed, oauthConfigured, READ_ONLY_TOOLS, resourceMetadataUrl, SCOPE, SCOPE_NEWCOMER, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
-import { MAX_DOCS, MAX_IDS, MAX_LIVE_FILES, MAX_ROWS, ROW_DATA, STRAND, TOOLS } from '@/lib/mcp/council-tools'
+import { privatePlayAuthConfigured } from '@/lib/cultivation/chat/auth'
+import { MAX_DOCS, MAX_IDS, MAX_LIVE_FILES, MAX_ROWS, PLAY_TOOL_NAMES, ROW_DATA, STRAND } from '@/lib/mcp/council-tools'
 import { toolsFor } from '@/lib/mcp/tool-catalog'
 import { laneForWorkToken } from '@/lib/work/lanes'
 import { memberCanReadTicket, memberTicketRefusal, resolveCouncilAccess, type CouncilMemberScope } from '@/lib/council/access'
+import { hexagramPool, type PoolDb } from '@/lib/oracle-bridge/pool'
+import { oracleRoute } from '@/lib/oracle-bridge/route'
 import { getContract, listApplicableMoves, getFixture } from '@/lib/cultivation/contract/gateway'
 import { createHash } from 'node:crypto'
 import { type SessionDoc } from '@/lib/board/session-write'
@@ -70,8 +73,9 @@ import { checkVisible, listOpen, readAnswers } from '@/lib/board/mcp-reads'
 import { lookUrl } from '@/lib/board/look-app/link'
 import { carryForwardNote, impliedPredecessors, inheritRecordLinks, lookStrand, normaliseSupersedes, recordsServed, type Predecessor } from '@/lib/board/look-lineage'
 import { closeRead, closeSay } from '@/lib/close/chat'
-import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, dealDeck, decisionQueue, readLookResource, showLook, type AppResult }
+import { LOOK_RESOURCE, LOOK_TOOLS, answerLook, askLook, confirmRemove, dealDeck, decisionQueue, foldLook, readLookResource, showLook, type AppResult }
   from '@/lib/board/look-app/look'
+import { PLAY_CARD_URI, playCardView } from '@/lib/cultivation/chat/card'
 import {
   isKitText, isText, kitPathError, listKitFiles, listLiveFiles, livePathError, liveUrl, putKitFile, putLiveFile, readKitFile, readLiveFile,
   removeKitFile, removeLiveFile, revertKitFile, revertLiveFile, type KitPutResult, type PutResult,
@@ -151,6 +155,7 @@ import {
   loopChecks,
   mechanicEval,
   memberScopeOf,
+  memberScopeRefusal,
   modelContent,
   namesDesignFace,
   notInvited,
@@ -317,7 +322,14 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     // Only the council's own goals are named here; another player's goal keeps its title to itself.
     const { playerId: owner, ...goalFacts } = found ?? { playerId: null }
     const goal = owner && owner === process.env.COUNCIL_MENU_PLAYER_ID ? goalFacts : null
-    return ok({ board: 'council', node: args.node, ...(goal ? { goal } : {}), links, ...(charge ? { charge } : {}) })
+    // A pull request node also answers what GitHub says of it now.
+    const node = args.node.trim()
+    const [pull] = node.startsWith('pr:') ? await (await import('@/lib/board/pr-state')).readPulls([node]) : []
+    return ok({ board: 'council', node: args.node, ...(goal ? { goal } : {}), links, ...(charge ? { charge } : {}), ...(pull ? { pull } : {}) })
+  }
+  if (name === 'oracle_route') {
+    const r = await oracleRoute(args, hexagramPool(db as unknown as PoolDb))
+    return r.status === 'refused' ? bad(JSON.stringify(r)) : ok(r)
   }
   if (name === 'frontier') {
     try {
@@ -325,11 +337,26 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       return ok({ board: 'council', ...(await goalFrontier(args.goal, typeof args.limit === 'number' ? args.limit : 15)) })
     } catch (e) { return bad(errText(e)) }
   }
+  if (name === 'whats_next') {
+    try {
+      const { readWhatsNext } = await import('@/lib/board/whats-next-db')
+      const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
+      return ok({ board: 'council', ...(await readWhatsNext(db, { by: text(args.by), lane: text(args.lane) })) })
+    } catch (e) { return bad(errText(e)) }
+  }
+  if (name === 'graph_doctor') {
+    try {
+      const { diagnose } = await import('@/lib/board/doctor')
+      const pile = await listOpen(500)
+      const report = await diagnose(db, { fix: args.fix === true, days: typeof args.days === 'number' ? args.days : undefined, cards: pile.questions.map((q) => q.id) })
+      return ok({ board: 'council', ...report })
+    } catch (e) { return bad(errText(e)) }
+  }
   if (name === 'graph_backfill') {
     try {
       return ok({ board: 'council', ...(await backfillEdges(db, { after: typeof args.after === 'string' ? args.after : undefined,
         take: typeof args.take === 'number' ? args.take : undefined,
-        pass: args.pass === 'tickets' || args.pass === 'live' ? args.pass : 'docs' })) })
+        pass: args.pass === 'tickets' || args.pass === 'live' || args.pass === 'depends' ? args.pass : 'docs' })) })
     } catch (e) { return bad(errText(e)) }
   }
   if (name === 'look_record_dry_run') {
@@ -346,7 +373,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     } catch (e) { return bad(errText(e)) }
   }
   if (name === 'steer_ticket') return steerTool(args)
-  if (name === 'amend_ticket') return amendTool(args)
+  if (name === 'amend_ticket') return amendTool(args, who)
   if (name === 'farm_world_change' || name === 'farm_world_read') return farmWorldTool(name, args)
   if (name === 'close_ticket') return closeTool(args)
   if (name === 'answer_row') return answerRowTool(args, who)
@@ -362,7 +389,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       ? args.ids.filter((v): v is string => typeof v === 'string' && v.trim() !== '').slice(0, MAX_IDS)
       : []
     if (ids.length === 0) return bad('check_visible needs ids: the row ids just posted')
-    return ok({ board: 'council', rows: await checkVisible(ids) })
+    return ok({ board: 'council', rows: await checkVisible(ids, isMember(who) ? memberScopeOf(who).campaigns : undefined) })
   }
   if (name === 'list_open') {
     const n = Number(args.limit)
@@ -389,22 +416,50 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     if (typeof args.say !== 'string' || !args.say.trim()) return bad('close_say needs say: what he replies at this step')
     return ok(await closeSay(db, args.say, typeof args.date === 'string' ? args.date : undefined))
   }
-  if (name === 'play_read' || name === 'play_say') {
-    // A BAR is the player's own: it plays only under a signed-in player's own grant, and its state is theirs alone.
-    if (who.via !== 'oauth' || !who.playerId) return bad(`${name} needs a signed-in player: connect with your own account, so your BAR stays private to you`)
+  if (PLAY_TOOL_NAMES.has(name)) {
+    // A native BAR is the owner's own. Only a full-scope player OAuth grant may reach it; shared Council tokens,
+    // read-only grants and lane tokens are refused before anything is read or written.
+    if (who.via !== 'oauth' || !who.playerId || who.scope !== SCOPE || isMember(who))
+      return bad(`${name} needs a signed-in player with full player OAuth; shared Council tokens and read-only tokens cannot access private player state.`)
+    if (!privatePlayAuthConfigured())
+      return bad('Private play is unavailable until independent OAuth and player-session signing settings are configured.')
+    if (!/^[a-fA-F0-9]{64}$/.test(process.env.MCP_PRIVATE_BAR_KEY ?? ''))
+      return bad('Private BAR encryption is not configured.')
     const game = typeof args.game === 'string' ? args.game.trim() : ''
     const { GAME_ID } = await import('@/lib/cultivation/chat/play')
     if (!GAME_ID.test(game)) return bad('game needs a name of lowercase letters, digits and dashes, up to 48, e.g. `dinner`')
     const play = await import('@/lib/cultivation/chat/store')
+    const card = (a: Parameters<typeof playCardView>[0]): ToolResult => {
+      const view = playCardView(a)
+      return {
+        content: [text(a), { type: 'text', text: `Open this card on the board: ${view.link}` }],
+        isError: !!a.refused,
+        structuredContent: view as unknown as Record<string, unknown>,
+        _meta: { ui: { resourceUri: PLAY_CARD_URI } },
+      }
+    }
     if (name === 'play_read') {
-      const a = await play.playReadFor(who.playerId, game, typeof args.text === 'string' ? args.text : undefined)
-      return 'error' in a ? bad(a.error) : ok(a)
+      if (args.round !== undefined && (typeof args.round !== 'number' || !Number.isSafeInteger(args.round) || args.round < 1))
+        return bad('round needs a positive integer native BAR round.')
+      const a = await play.playReadStored(db, who.playerId, game, typeof args.text === 'string' ? args.text : undefined,
+        typeof args.round === 'number' ? args.round : undefined)
+      return card(a)
+    }
+    if (name === 'play_record_reading') {
+      if (typeof args.digest !== 'string' || (args.when !== 'before' && args.when !== 'after'))
+        return bad('play_record_reading needs digest and when: before or after')
+      const a = await play.recordPlayReading(db, who.playerId, game, args.digest.trim(), args.when, args.reading)
+      return { content: [text(a)], isError: !!a.refused }
     }
     if (typeof args.say !== 'string') return bad('play_say needs say: the number of a move play_read offered')
     if (typeof args.digest !== 'string') return bad('play_say needs digest: the state the player saw, from play_read')
-    const a = await play.playSayFor(who.playerId, game, args.say, args.digest.trim(), authorStamp(who, byOf(args)))
-    if ('error' in a) return bad(a.error)
-    return { content: [text(a)], isError: !!a.refused }
+    const a = await play.playSayStored(db, who.playerId, game, args.say, args.digest.trim(), {
+      by: authorStamp(who, byOf(args)),
+      ...(typeof args.sourceSeedId === 'string' ? { sourceSeedId: args.sourceSeedId } : {}),
+      ...(typeof args.goalId === 'string' && args.goalId.trim() ? { goalId: args.goalId.trim() } : {}),
+      ...(typeof args.campaignId === 'string' && args.campaignId.trim() ? { campaignId: args.campaignId.trim() } : {}),
+    })
+    return card(a)
   }
   if (name === 'pipeline_status') return pipelineStatusTool(args)
   if (name === 'pipeline_next') return pipelineNextTool(args)
@@ -414,7 +469,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'canon_lookup') return canonLookup(args)
   if (name === 'ontology_profile') return ontologyProfileTool(args)
   if (name === 'mechanic_eval') return mechanicEval(args)
-  if (name === 'faces_lens') return facesLens(args)
+  if (name === 'faces_lens') return facesLens(args, who)
   if (name === 'shaman_intake') return shamanIntake(args)
   if (name === 'get_bar_cultivation_contract') return ok(getContract())
   if (name === 'list_applicable_bar_moves') {
@@ -453,8 +508,8 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'put_live_files') return putLiveFiles(args)
   if (name === 'put_content') return putContentTool(args)
   if (name === 'post_ticket') return postTicketTool(args, who)
-  if (name === 'post_feedback') return postFeedbackTool(args, who)
-  if (name === 'lane_availability' || name.startsWith('chatgpt_') || name.startsWith('claude_team_') || name.startsWith('gemini_')) return chatgptTool(name, args, who)
+  if (name === 'post_feedback') return postFeedbackTool(args, who, isMember(who) && who.via === 'oauth' ? who.playerId : undefined)
+  if (name === 'lane_availability' || name === 'practice_check' || name.startsWith('chatgpt_') || name.startsWith('claude_team_') || name.startsWith('gemini_')) return chatgptTool(name, args, who)
   if (name === 'read_live_file') return readLiveFileTool(args)
   if (name === 'resolve_reference') return resolveReferenceTool(args)
   if (name === 'list_live_files') {
@@ -483,7 +538,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
         player: who.playerId, client: who.clientId, scope: who.scope, access: who.access,
         ...(who.memberRole ? { councilRole: who.memberRole } : {}),
       } : {}),
-      // The client's hash is what CHATGPT_LANE_CLIENT_SHA256 / CLAUDE_TEAM_LANE_CLIENT_SHA256 / GEMINI_LANE_CLIENT_SHA256 hold, so a session can read the
+      // The client's hash is what CHATGPT_LANE_CLIENT_SHA256 / CLAUDE_TEAM_LANE_CLIENT_SHA256 / GEMINI_LANE_CLIENT_SHA256 holds, so a session can read the
       // values that would allowlist it. The client id itself is shown above only to the caller that holds it.
       ...(who.via === 'oauth' ? { clientSha256: (await import('@/lib/work/chatgpt-lane')).clientSha256(who.clientId) } : {}),
       // Lane authority is the allowlist, not the client's own name: an OAuth connector that is on no lane's list reads null.
@@ -507,12 +562,13 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
  * results: structuredContent and _meta for the card, or a 2026-07-28 input_required result for an elicitation.
  * The request state is signed with the council key, which refused() has already checked is set.
  */
-async function lookTool(name: string, args: Record<string, unknown>, params: Record<string, unknown>): Promise<AppResult | null> {
+async function lookTool(name: string, args: Record<string, unknown>, params: Record<string, unknown>, who: Principal): Promise<AppResult | null> {
   const secret = process.env.COUNCIL_MENU_TOKEN ?? ''
-  if (name === 'show_look') return showLook(args)
-  if (name === 'answer_look') return answerLook(args)
+  if (name === 'show_look') return showLook(args, who, secret, { alone: isMember(who) })
+  if (name === 'answer_look') return answerLook(args, who, secret)
+  if (name === 'fold_look') return foldLook(args)
   if (name === 'decision_queue') return decisionQueue(args)
-  if (name === 'deal_deck') return dealDeck(args)
+  if (name === 'deal_deck') return dealDeck(args, who, secret)
   if (name === 'ask_look') return askLook(args, params, secret)
   if (name === 'remove_live_file') return confirmRemove(args, params, secret)
   return null
@@ -538,7 +594,7 @@ export async function POST(req: NextRequest) {
  * @entity SYSTEM
  * @description The Council Board's MCP server, Streamable HTTP with JSON answers: post_rows, read_rows, put_picture,
  *   find_records, read_picture, list_pictures, post_board_docs, read_answers, list_open, check_visible, list_tickets, post_ticket, steer_ticket, amend_ticket, close_ticket, put_content,
- *   close_read, close_say, play_read, play_say (the core loop played in chat), farm_world_change, farm_world_read, whoami, the look card (show_look, answer_look, ask_look; resources/read draws it), the live game files (put_live_files, read_live_file,
+ *   close_read, close_say, play_read, play_say, play_record_reading (the private native BAR core loop played in chat), farm_world_change, farm_world_read, whoami, the look card (show_look, answer_look, ask_look; resources/read draws it), the live game files (put_live_files, read_live_file,
  *   list_live_files, revert_live_file, remove_live_file), and the pipeline door's nine (pipeline_status, pipeline_next, loop_checks,
  *   asset_brief, asset_verify, canon_lookup, ontology_profile, mechanic_eval, faces_lens), shaman_intake, and the
  *   library's quests and books, read only (list_books, book_quests, book_manifest, book_read), and the character manufacturing's three (list_sprite_parts,
@@ -572,7 +628,7 @@ async function postRpc(req: NextRequest) {
     ? (message.params as Record<string, unknown>)
     : {}
 
-  // A 2026-07-28 request names its version in params._meta and the MCP-Protocol-Version header; an older client
+  // A 2026-07-28 request names its version in params._meta and the MCP-Protocol-Version header; a newer client
   // opened with `initialize` and sends neither in the body. One endpoint serves both eras.
   const meta = params._meta && typeof params._meta === 'object' ? (params._meta as Record<string, unknown>) : {}
   const bodyVersion = typeof meta[META_VERSION] === 'string' ? (meta[META_VERSION] as string) : ''
@@ -636,18 +692,25 @@ async function postRpc(req: NextRequest) {
             : isNewcomerGrant(who)
               ? `${name} is not open to a newcomer connection (scope ${SCOPE_NEWCOMER}); it reaches whoami, create_custom_bar and log_move, and reading the board opens after orientation`
             : isMember(who)
-              ? `${name} is not on the invited-member read list`
+              ? `${name} is not open to your Council role`
               : `${name} writes to the board; this connection is read-only (scope ${SCOPE_READ})` } },
           { status: 403, headers: { ...NO_STORE, 'WWW-Authenticate': `Bearer error="insufficient_scope", scope="${isMember(who) ? SCOPE_READ : SCOPE}", resource_metadata="${resourceMetadataUrl()}"` } },
         )
       if (isMember(who) && privateReferenceRefused(resolvedName, args))
         return rpcError(id, -32003, 'Private references and owner-only files are not available to invited members.', 403)
+      const outside = await memberScopeRefusal(resolvedName, args, who)
+      if (outside) return rpcResult(id, { ...bad(outside) })
       const gate = await workLoopGate({ name: resolvedName, args, db, actor: who.via === 'lane-token' ? `lane:${who.lane}` : who.via })
       if (gate) return rpcResult(id, { content: gate.content, isError: gate.isError })
-      const look = await lookTool(name, args, params)
+      const look = await lookTool(name, args, params, who)
       if (look) return rpcResult(id, look)
       const result = await callTool(name, args, who)
-      return rpcResult(id, { content: result.content, isError: result.isError })
+      return rpcResult(id, {
+        content: result.content,
+        isError: result.isError,
+        ...(result.structuredContent ? { structuredContent: result.structuredContent } : {}),
+        ...(result._meta ? { _meta: result._meta } : {}),
+      })
     }
     default:
       return rpcError(id, -32601, `Method not found: ${method || '(none)'}`, modern ? 404 : 200)
@@ -659,7 +722,7 @@ async function postRpc(req: NextRequest) {
  * @entity SYSTEM
  * @description The MCP transport's GET, answered 405: this server answers a POST with JSON and opens no SSE stream
  * @permissions COUNCIL_MENU_TOKEN
- * @energyCost 0
+ * @energyCost 0 (the board's store, no model call)
  * @dimensions WHO:agent, WHAT:SYSTEM, WHERE:council board, ENERGY:0
  * @relationships SYSTEM (board store)
  * @example GET /api/mcp
@@ -677,9 +740,9 @@ export function GET() {
  * @entity SYSTEM
  * @description Answered 405: the server keeps no session to end (MCP 2026-07-28 removed sessions)
  * @permissions COUNCIL_MENU_TOKEN
- * @energyCost 0
+ * @energyCost 0 (the board's store, no model call)
  * @dimensions WHO:agent, WHAT:SYSTEM, WHERE:council board, ENERGY:0
- * @relationships SYSTEM (board store)
+ * @relationships SYSTEM (board store), BAR (a row is a unit of the council's record)
  * @example DELETE /api/mcp
  * @agentDiscoverable false
  */

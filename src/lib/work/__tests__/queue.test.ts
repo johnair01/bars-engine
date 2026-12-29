@@ -2,6 +2,12 @@ import { describe, expect, it, vi } from 'vitest'
 import { HEARTBEAT_LANES, MAX_ATTEMPTS, claimTicket, returnLapsed, laneStatus, moveTicket, pushTicket, closeTicket, retryTicket, setLaneDry, steerTicket, unholdTicket } from '../queue'
 import { FREEBB_LEASE_MS, LEASE_MS, parseExplicitLanes, routeLane, ticketKind } from '../lanes'
 
+// Done means merged: these tickets name pull requests, so GitHub's answer is stood in for as merged.
+vi.mock('@/lib/board/pr-state', async original => ({
+  ...await original<typeof import('@/lib/board/pr-state')>(),
+  readPullsKeyless: async (nodes: string[]) => nodes.map(node => ({ node, readAt: '', state: 'closed', merged: true })),
+}))
+
 type LaneRow = { lane: string; dry: boolean; dryUntil: Date | null; note?: string | null; updatedAt?: Date }
 
 // A standing-worker lane (DeepAI) is lit only while a worker has beaten; these tests are about routing, so it beats now

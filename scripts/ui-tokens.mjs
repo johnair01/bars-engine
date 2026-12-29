@@ -67,6 +67,9 @@ ${scheme('dusk', 'color-scheme: dark;')}
   --ui-ease: cubic-bezier(.2, .8, .2, 1);
   /* the brass of a card's rim */
   --ui-brass: #b8914a; --ui-brass-hi: #e6c98a; --ui-brass-lo: #5e4520;
+  /* the UI Bible's lacquer ground and light reading field (Sheet 003, panels B and C); the pieces are in /ui/bible.css */
+  --ui-lacquer: #15161c; --ui-lacquer-hi: #20212a; --ui-lacquer-ink: #f6ecdc; --ui-lacquer-muted: #b9ab97;
+  --ui-control: #353029; --ui-control-line: #857a69; --ui-field: #fbf3e7; --ui-field-ink: #2b1e16;
   /* his dials */
   --ui-paper: ${DIALS.paper}; --ui-loud: ${DIALS.loud}; --ui-daylight: ${DIALS.daylight};
   --ui-glow: ${(0.12 + 0.6 * DIALS.loud).toFixed(2)};

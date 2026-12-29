@@ -321,7 +321,7 @@ async function createDonationAndPacks(
       const msRow =
         dsw?.milestoneId && campaignRef
           ? await tx.campaignMilestone.findFirst({
-              where: { id: dsw.milestoneId, campaignRef, status: 'active' },
+              where: { id: dsw.milestoneId, campaignRef, status: 'active', milestoneKind: 'numeric' },
               select: { id: true, title: true, wallKey: true },
             })
           : null

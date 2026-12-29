@@ -3,7 +3,7 @@
  *
  * Maps the Five Elements to emotional channels and encodes the two cycles:
  *   生 shēng (generation) — the nourishing/produce cycle → translate upward
- *   克 kè (control/destruction) — the overcoming cycle → never raises; depends on the start
+ *   克 kè (control/destruction) — the overcoming cycle → raises one state toward satisfaction (2026-12-23) and costs more
  *
  * Element mapping (canonical — matches src/lib/quest-grammar/elements.ts):
  *   Wood  (木) = joy / delight ("love of the game"; vitality; jouissance)
@@ -47,7 +47,7 @@ export interface MoveResolution {
  *
  * Transcend: same channel, two steps (dissatisfied → neutral → satisfied); from satisfied there is no step
  * Generate:  shēng target channel, +1 (satisfied is the ceiling)
- * Control:   kè target channel; depends on the start: satisfied holds, neutral pulls back, dissatisfied holds
+ * Control:   kè target channel; raises one state toward satisfaction like generate, and costs more; satisfied holds
  */
 export function resolveMoveDestination(
   channel: EmotionChannel,

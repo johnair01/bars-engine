@@ -63,6 +63,19 @@ const instanceHubSelect = {
   donationButtonLabel: true,
 } satisfies Prisma.InstanceSelect
 
+/**
+ * The instance a campaign's hub draws: the one that carries this ref, else the parent of the campaign with this slug, else
+ * the active one. Without the middle step a new member of a campaign named unlike its instance met another campaign's hub.
+ */
+async function hubInstance(campaignRef: string) {
+  const named = await db.instance.findFirst({ where: { OR: [{ campaignRef }, { slug: campaignRef }] }, select: instanceHubSelect })
+  if (named) return named
+  const campaign = await db.campaign.findUnique({ where: { slug: campaignRef }, select: { instance: { select: instanceHubSelect } } })
+  if (campaign) return campaign.instance
+  const active = await getActiveInstance()
+  return active ? db.instance.findUnique({ where: { id: active.id }, select: instanceHubSelect }) : null
+}
+
 async function ensurePersistedHubDraw(inst: {
   id: string
   kotterStage: number
@@ -109,23 +122,7 @@ export async function get8PortalsForCampaign(
   | { error: string }
 > {
   try {
-    let inst = await db.instance.findFirst({
-      where: {
-        OR: [{ campaignRef }, { slug: campaignRef }],
-      },
-      select: instanceHubSelect,
-    })
-
-    if (!inst) {
-      const active = await getActiveInstance()
-      if (active) {
-        inst = await db.instance.findUnique({
-          where: { id: active.id },
-          select: instanceHubSelect,
-        })
-      }
-    }
-
+    const inst = await hubInstance(campaignRef)
     if (!inst) {
       return { error: 'No campaign instance found. Create an instance with this campaign ref.' }
     }
@@ -261,19 +258,7 @@ export async function getSpokeLandingContext(
     return { error: 'Invalid spoke index (use 0–7).' }
   }
   try {
-    let inst = await db.instance.findFirst({
-      where: { OR: [{ campaignRef }, { slug: campaignRef }] },
-      select: instanceHubSelect,
-    })
-    if (!inst) {
-      const active = await getActiveInstance()
-      if (active) {
-        inst = await db.instance.findUnique({
-          where: { id: active.id },
-          select: instanceHubSelect,
-        })
-      }
-    }
+    const inst = await hubInstance(campaignRef)
     if (!inst) {
       return { error: 'No campaign instance found.' }
     }

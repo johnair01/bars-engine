@@ -74,7 +74,7 @@ export async function creditBarnWallAnon(
 ): Promise<string | null> {
   if (!(dollars > 0)) return null
   const wall = await db.campaignMilestone.findFirst({
-    where: { campaignRef, wallKey, status: 'active' },
+    where: { campaignRef, wallKey, status: 'active', milestoneKind: 'numeric' },
     select: { id: true },
   })
   if (!wall) return null

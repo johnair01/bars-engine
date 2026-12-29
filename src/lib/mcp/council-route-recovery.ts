@@ -1,15 +1,24 @@
+import { holdCause } from '@/lib/work/waits-on'
 import { db } from '@/lib/db'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { memberCanReadTicket, memberTicketRefusal } from '@/lib/council/access'
 import { contractGaps, contractLine, contractOf } from '@/lib/work/contract'
+import { correctionsOf } from '@/lib/work/amend'
 import { claimRefusal, dryLanes, steerTicket } from '@/lib/work/queue'
 import { ticketBoundary } from '@/lib/work/recovery'
 import { neighbours } from '@/lib/board/edges-db'
+import { campaignNodes, memberRowsOf } from '@/lib/board/member-scope'
 import { heroBlockFor } from '@/lib/work/hero-block-db'
 import { bad, isMember, memberScopeOf, ok, type Principal, type ToolResult } from './council-route-core-a'
 
 // Older partial test doubles may not stub the lane table; production always has it.
 const dryFor = async () => (typeof (db as { workLane?: { findMany?: unknown } }).workLane?.findMany === 'function' ? dryLanes(db) : new Set<string>())
+
+async function linksWithin<T extends { node: string }>(links: T[], campaigns: string[]): Promise<T[]> {
+  const own = new Set(campaignNodes(campaigns))
+  const rows = await memberRowsOf(links.filter((l) => l.node.startsWith('row:')).map((l) => l.node.slice('row:'.length)), campaigns)
+  return links.filter((l) => own.has(l.node) || (l.node.startsWith('row:') && rows.has(l.node.slice('row:'.length))))
+}
 
 export async function listTickets(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const lane = typeof args.lane === 'string' && args.lane ? args.lane : undefined
@@ -18,7 +27,7 @@ export async function listTickets(args: Record<string, unknown>, who: Principal)
   const take = typeof args.limit === 'number' ? Math.max(1, Math.min(Math.floor(args.limit), 100)) : 100
   const cursor = typeof args.cursor === 'string' && args.cursor.trim() ? args.cursor.trim() : undefined
   const memberScope = isMember(who) ? memberScopeOf(who) : null
-  if (memberScope && memberScope.lanes.length === 0) return ok({ board: 'council', tickets: [], next: null })
+  if (memberScope && (memberScope.lanes.length === 0 || memberScope.campaigns.length === 0)) return ok({ board: 'council', tickets: [], next: null })
   const laneScope = memberScope
     ? [{ OR: [{ lane: { in: memberScope.lanes } }, { lanes: { hasSome: memberScope.lanes } }] }]
     : []
@@ -57,11 +66,13 @@ export async function readTicket(args: Record<string, unknown>, who: Principal):
   }
   const contract = contractOf(t.basis, t.brief)
   const links = await neighbours(`ticket:${t.id}`, { direction: 'both', limit: 40 }).catch(() => [])
+  // A link names another node, so a member is shown only the campaign itself and rows of their own campaigns.
+  const near = isMember(who) ? await linksWithin(links, memberScopeOf(who).campaigns) : links
   // The offer names other tickets, which a member may not be allowed to read.
   const followup = isMember(who) ? null : await heroBlockFor(db, t)
-  return ok({ board: 'council', ticket: { id: t.id, title: t.title, state: t.state, lane: t.lane, lanes: t.lanes,
+  return ok({ board: 'council', corrections: correctionsOf(t.basis), ticket: { id: t.id, title: t.title, state: t.state, lane: t.lane, lanes: t.lanes,
     claimedBy: t.claimedBy, attempts: t.attempts, createdAt: t.createdAt, doneAt: t.doneAt, brief: t.brief, result: t.result,
-    basis: t.basis }, contract, lacks: contractGaps(contract), line: contractLine(contract), links, ...(followup ? { followup } : {}), boundary: ticketBoundary(t, { dry: await dryFor() }) })
+    basis: t.basis }, contract, lacks: contractGaps(contract), line: contractLine(contract), links: near, ...(followup ? { followup } : {}), boundary: ticketBoundary(t, { dry: await dryFor() }) })
 }
 
 export async function ticketCheck(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
@@ -79,7 +90,10 @@ export async function ticketCheck(args: Record<string, unknown>, who: Principal)
 
 export async function steerTool(args: Record<string, unknown>): Promise<ToolResult> {
   if (typeof args.id !== 'string' || typeof args.lane !== 'string') return bad('steer_ticket needs id and lane')
-  const r = await steerTicket(db, args.id, args.lane, 'mcp')
+  // A hold says what the ticket waits on, or why it rests without waiting (waits-on.ts).
+  const cause = args.lane === 'hold' ? await holdCause(db, args.id, args) : null
+  if (cause && 'error' in cause) return bad(cause.error)
+  const r = await steerTicket(db, args.id, args.lane, 'mcp', new Date(), cause)
   if (!r.ok) return bad(JSON.stringify({ error: r.error, cause: r.cause, boundary: r.boundary }))
   const followup = await heroBlockFor(db, r.ticket)
   return ok({ board: 'council', ticket: { id: r.ticket.id, state: r.ticket.state, lane: r.ticket.lane, lanes: r.ticket.lanes, attempts: r.ticket.attempts }, recovered: r.recovery !== null, recovery: r.recovery, boundary: r.boundary, ...(followup ? { followup } : {}), ...('split' in r && r.split ? { split: r.split } : {}), ...('quests' in r && r.quests ? { quests: r.quests } : {}), ...('bounce' in r && r.bounce ? { bounce: r.bounce } : {}) })
@@ -88,6 +102,15 @@ export async function steerTool(args: Record<string, unknown>): Promise<ToolResu
 export async function chatgptTool(name: string, args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const L = await import('@/lib/work/chatgpt-lane')
   if (name === 'lane_availability') return ok({ board: 'council', ...(await L.laneAvailability(db)) })
+  if (name === 'practice_check') {
+    const P = await import('@/lib/work/practice-gate')
+    const inv = P.parseInvocation(args.practice)
+    if (!inv) return bad('practice needs move (Wake Up, Open Up, Clean Up, Grow Up or Show Up) and mode (observation or execution)')
+    const history = (Array.isArray(args.history) ? args.history : []).map(h => P.parseInvocation(h))
+    if (history.some(h => !h)) return bad('history holds an invocation that is not shaped like one')
+    const known = Array.isArray(args.knownRevisions) ? args.knownRevisions.filter((r): r is string => typeof r === 'string') : undefined
+    return ok({ board: 'council', ...P.checkInvocation(inv, { history: history as import('@/lib/work/practice-gate').PracticeInvocation[], knownRevisions: known }) })
+  }
   const lane = L.laneOfTool(name)
   if (!lane) return bad(`unknown tool: ${name}`)
   const verb = name.slice(L.LANE_SPECS[lane].toolPrefix.length)
@@ -100,7 +123,8 @@ export async function chatgptTool(name: string, args: Record<string, unknown>, w
       by: typeof args.by === 'string' ? args.by : undefined })
     if (verb === 'checkpoint') return L.checkpointChatgptWork(db, { ...fence, summary: String(args.summary ?? ''),
       revision: typeof args.revision === 'string' ? args.revision : undefined,
-      next: typeof args.next === 'string' ? args.next : undefined, private: args.private === true })
+      next: typeof args.next === 'string' ? args.next : undefined, private: args.private === true,
+      ...(args.practice !== undefined ? { practice: args.practice } : {}) })
     if (verb === 'context') return L.inheritChatgptContext(db, { lane, who, ticketId: String(args.ticketId ?? '') })
     if (verb === 'renew') return L.renewChatgptWork(db, fence)
     if (verb === 'release') return L.releaseChatgptWork(db, { ...fence, reason: typeof args.reason === 'string' ? args.reason : undefined })

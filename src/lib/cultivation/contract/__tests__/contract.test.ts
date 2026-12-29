@@ -28,13 +28,21 @@ describe('the contract stays in step with what is live', () => {
   it('keeps the six reservations of the live forms', () => {
     expect(CONTRACT.reservations.map((r) => r.says).sort()).toEqual([...SHADOW_VOICE_OPTIONS].sort())
   })
-  it('reads all fifteen moves from the move table, with its state steps and no number of any kind', () => {
+  it('reads all fifteen moves from the move table, with its state steps and proposed family costs', () => {
     expect(MOVES).toHaveLength(15)
     expect(MOVES.find((m) => m.id === 'water_wood')).toMatchObject({ family: 'generative', from: 'water', to: 'wood' })
     for (const m of MOVES) {
-      for (const v of Object.values(m)) expect(typeof v, m.id).not.toBe('number')
-      const table = (moveTable.families as Record<string, { state?: unknown }>)[m.family].state
-      expect(m.steps, m.id).toEqual(table)
+      for (const [k, v] of Object.entries(m)) if (k !== 'cost') expect(typeof v, m.id + '.' + k).not.toBe('number')
+      const family = (moveTable.families as Record<string, { state?: unknown; cost?: number }>)[m.family]
+      expect(m.steps, m.id).toEqual(family.state)
+      expect(m.cost, m.id).toBe(family.cost)
+    }
+    const generativeCosts = MOVES.filter((m) => m.family === 'generative').map((m) => m.cost)
+    const controlCosts = MOVES.filter((m) => m.family === 'control').map((m) => m.cost)
+    expect(Math.min(...controlCosts)).toBeGreaterThan(Math.max(...generativeCosts))
+    for (const m of MOVES.filter((m) => m.family === 'control')) {
+      expect(m.steps.dissatisfied, m.id).not.toBeNull()
+      expect(m.steps.dissatisfied, m.id).not.toBe('dissatisfied')
     }
   })
 })
@@ -123,10 +131,30 @@ describe('the Council Gateway view', async () => {
     expect(getContract().version).toBe(CONTRACT.version)
     expect(getContract().moves).toHaveLength(15)
   })
-  it('lists the Workshop moves and refuses an unknown element', () => {
-    const r = listApplicableMoves({ current: ['metal', 'water', 'fire'], desired: ['fire', 'wood'] }) as { moves: { id: string }[] }
+  it('lists the Workshop moves, with control steps and costs, and refuses an unknown element', () => {
+    const r = listApplicableMoves({ current: ['metal', 'water', 'fire'], desired: ['fire', 'wood'] }) as { moves: { id: string; family: string; steps: Record<string, string | null>; cost: number }[] }
     expect(r.moves.map((m) => m.id)).toEqual(['fire_transcend', 'water_fire', 'water_wood', 'metal_wood'])
+    const control = r.moves.filter((m) => m.family === 'control')
+    const generative = r.moves.filter((m) => m.family === 'generative')
+    expect(control.length).toBeGreaterThan(0)
+    for (const m of control) {
+      expect(m.steps.dissatisfied).not.toBe('dissatisfied')
+      expect(m.steps.dissatisfied).not.toBeNull()
+      for (const g of generative) expect(m.cost).toBeGreaterThan(g.cost)
+    }
     expect(listApplicableMoves({ current: ['air'], desired: ['wood'] })).toHaveProperty('error')
+  })
+  it('answers every control move with a better dissatisfied step and a cost above every generative move', () => {
+    type Listed = { moves: { id: string; family: string; steps: Record<string, string | null>; cost: number }[] }
+    const generativeCost = Math.max(...MOVES.filter((m) => m.family === 'generative').map((m) => m.cost))
+    for (const control of MOVES.filter((m) => m.family === 'control')) {
+      const r = listApplicableMoves({ current: [control.from], desired: [control.to] }) as Listed
+      const listed = r.moves.find((m) => m.id === control.id)
+      expect(listed, control.id).toBeDefined()
+      expect(listed!.steps.dissatisfied, control.id).not.toBe('dissatisfied')
+      expect(listed!.steps.dissatisfied, control.id).not.toBeNull()
+      expect(listed!.cost, control.id).toBeGreaterThan(generativeCost)
+    }
   })
   it('serves the fixture with no player words in any outcome', () => {
     const f = getFixture()

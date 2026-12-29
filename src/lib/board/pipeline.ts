@@ -10,7 +10,7 @@
  * line; this module reads that receipt and refuses a round whose receipt is missing, belongs to another strand, or
  * predates a check the loop now runs. A check's sentence is his, quoted from the loop, never rewritten.
  */
-import { manifest, readText } from './content-store'
+import { listPaths, manifest, readText } from './content-store'
 import { verifyConformance } from './conformance'
 import {
   ATLAS, atlasEntries, findAtlas, pushedFrom, readPart, readRevision, REVISION, sealOf, type PartRead, type Revision, type Seal,
@@ -193,46 +193,34 @@ export async function readLoop(strand: string): Promise<{ path: string; loop: Lo
 
 // ------------------------------------------------------------ the pipeline
 
-export type Stage = { id: string; owners: string[]; gate: string; line: number }
+export type Stage = { id: string; owners: string[]; gate: string; line: number; produces: string; next: string; onFail: string }
 
 function stagesIn(text: string): Stage[] {
   const ls = lines(text)
   const out: Stage[] = []
   let inside = false
   let cur: Stage | null = null
-  let gate: string[] | null = null
-  const flush = () => {
-    if (cur) {
-      if (gate) cur.gate = gate.join(' ').replace(/\s+/g, ' ').trim()
-      out.push(cur)
-    }
-    gate = null
-  }
+  const flush = () => { if (cur) out.push(cur) }
   for (let i = 0; i < ls.length; i++) {
     const l = ls[i]
     if (/^stages:\s*$/.test(l)) { inside = true; continue }
     if (!inside) continue
     if (/^\S/.test(l)) { flush(); cur = null; inside = false; continue }
     const id = /^ {2}- id:\s*(\S+)/.exec(l)
-    if (id) { flush(); cur = { id: id[1], owners: [], gate: '', line: i + 1 }; continue }
+    if (id) { flush(); cur = { id: id[1], owners: [], gate: '', line: i + 1, produces: '', next: '', onFail: '' }; continue }
     if (!cur) continue
     const owners = /^ {4}owners:\s*(.+)$/.exec(l)
     if (owners) { cur.owners = inlineList(owners[1]); continue }
-    const g = /^ {4}gate:\s*(.*)$/.exec(l)
-    if (!g) continue
-    const rest = g[1].trim()
-    const body: string[] = []
-    let j = i + 1
-    if (rest && rest !== '>' && rest !== '|') body.push(rest)
-    else
-      for (; j < ls.length; j++) {
-        const b = ls[j]
-        if (!b.trim()) { body.push(''); continue }
-        if (!/^\s{6,}/.test(b)) break
-        body.push(b.trim())
-      }
-    gate = body
-    i = Math.max(i, j - 1)
+    const edge = /^ {4}(next|on_fail):\s*(\S+)/.exec(l)
+    if (edge) { cur[edge[1] === 'next' ? 'next' : 'onFail'] = edge[2]; continue }
+    const field = /^ {4}(gate|produces):\s*(.*)$/.exec(l)
+    if (!field) continue
+    const rest = field[2].trim()
+    const key = field[1] as 'gate' | 'produces'
+    if (rest && rest !== '>' && rest !== '|') { cur[key] = rest.replace(/\s+/g, ' '); continue }
+    const folded = foldFrom(ls, i, 4)
+    cur[key] = folded.value
+    i = folded.next - 1
   }
   flush()
   return out
@@ -243,6 +231,21 @@ export async function readPipeline(): Promise<{ stages: Stage[]; check: string |
   const text = await readText(PIPELINE)
   if (!text) return { stages: [], check: null, error: `${PIPELINE} is not in the store; push it with board/push_content.py` }
   return { stages: stagesIn(text), check: scalarAt(text, 'check', 2)?.value ?? null, error: null }
+}
+
+/** The whole pipeline as lines: each stage in order, who signs it, its edges, what it leaves and its gate. */
+export async function pipelineOrderLines(): Promise<string[]> {
+  const { stages, check, error } = await readPipeline()
+  if (error) return [error]
+  const out = [`stages (${PIPELINE}): ${stages.map((s) => s.id).join(' -> ')}`]
+  if (check) out.push(`contract check: ${check}`)
+  for (const s of stages) {
+    const edges = [s.next && `next ${s.next}`, s.onFail && `on fail ${s.onFail}`].filter(Boolean).join(', ')
+    out.push(`${s.id} (${s.owners.join(', ')})${edges ? `; ${edges}` : ''} (${PIPELINE}:${s.line})`)
+    if (s.produces) out.push(`  produces: ${s.produces}`)
+    out.push(`  gate: ${s.gate}`)
+  }
+  return cap(out)
 }
 
 /** The first script a stage's gate names, so a session has something to run. */
@@ -262,6 +265,8 @@ export type Standing = {
   /** The strand's spec kit in the store: the folder, which of spec.md, plan.md and tasks.md it holds, and the handoff
    * an agent picks the work up from when the kit carries one. */
   spec: { folder: string; found: string[]; handoff: string | null }
+  /** The strand's files under council/callsheets/pipeline/<strand>/, named only: they sign no stage. */
+  artifacts: string[]
   stage: { id: string; source: string } | null
   signed: SignedLine[]
   gaps: Gap[]
@@ -381,12 +386,15 @@ async function standingOf(strand: string): Promise<{ status: Standing; deft: Loo
   for (const c of deft?.checks ?? [])
     if (c.holds === 'no') gaps.push({ check: c.id, sentence: c.note ?? '', source: loops })
 
+  const artifactFolder = `council/callsheets/pipeline/${strand}/`
+  const artifacts = await listPaths(artifactFolder)
   const files = [loops, sheetPath, ...specFiles, PIPELINE]
   return {
     status: {
       strand,
       sheet: { path: sheetPath, found: Boolean(sheetText) },
       spec: { folder: specFolder, found: specFound, handoff: handoffFound ? handoffPath : null },
+      artifacts,
       stage,
       signed,
       gaps,
@@ -426,6 +434,10 @@ export function statusLines(s: Standing): string[] {
   out.push(s.spec.handoff
     ? `handoff: ${s.spec.handoff}`
     : `handoff: none (${s.spec.folder}/handoff.md not in the store)`)
+  if (s.artifacts.length) {
+    const folder = `council/callsheets/pipeline/${s.strand}/`
+    out.push(`strand files: ${s.artifacts.map((p) => p.slice(folder.length)).join(', ')} (${folder})`)
+  }
   out.push(s.stage
     ? `stage: ${s.stage.id} (signed, ${s.stage.source})`
     : `stage: none signed (${s.sheet.path})`)

@@ -1,5 +1,6 @@
 import { createHash } from 'crypto'
-import { cleanLanes, DEFAULT_LANES, type Lane } from './lanes'
+import { cardMove, cleanCampaign } from '@/lib/board/look-app/card-moves'
+import { cleanLanes, DEFAULT_LANES, isLane, type Lane } from './lanes'
 import { cleanContract, type TicketContract } from './contract'
 
 /** The brief an answer runs: text, a list of steps, or a mapping keyed by answer. A mapping used to be stringified, so
@@ -20,6 +21,8 @@ export interface RowDoc {
    * contract wins over the row's. */
   contract?: TicketContract
   lanes?: string[]
+  /** The ticket that carries out whatever he answers (carrier.ts): his answer wakes it and files no other. */
+  carrier?: string
   /** The Council Board card riding on the row (Board v2); only its hold and face matter to a ticket. */
   card?: { project?: string; wildcard?: { branch?: string } | null; hold?: { text?: string; at?: string } | null; front?: { next_step?: string } } | null
 }
@@ -30,6 +33,16 @@ export interface AnswerDoc {
   choices?: string[]
   steer?: string
   savedAt?: string
+  /** The button he pressed (src/lib/board/look-app/card-moves.ts), his typed choices, the same choices as one line
+   * (card-play.ts), his own words if he added any, and where he sent it. */
+  cardMove?: string
+  play?: Record<string, unknown>
+  said?: string
+  note?: string
+  lane?: string
+  campaign?: string
+  /** Not now: the card is parked, and nothing is worked. */
+  deferred?: boolean
 }
 
 export interface TicketDraft {
@@ -40,12 +53,39 @@ export interface TicketDraft {
     /** A child ticket from a split release: its parent ticket, basic move, parent quest and place (src/lib/work/disposition.ts). */
     parent?: string; move?: string; quest?: string; part?: number; of?: number
     /** A sent lane ticket (POST /api/work/lane-sign-in): its goal, the card it came from, its lane, files and receipt. */
-    goal?: string; card?: string; lane?: string; files?: string[]; receipt?: string }
+    goal?: string; card?: string; lane?: string; files?: string[]; receipt?: string
+    /** The card button he pressed, and the campaign he sent the work to (src/lib/work/loop.ts reads `campaign`). */
+    cardMove?: string; campaign?: string
+    /** The typed choices he played (schemas/moves/card-play.schema.json). */
+    play?: Record<string, unknown> }
   lanes: Lane[]
   /** True when the poster named the lanes: the ticket stays in one of them (no ceiling overflow). */
   explicitLanes?: boolean
   /** 'held' makes the ticket rest until an unhold move; default ready. */
   state?: 'ready' | 'held'
+  /** The open ticket the question names to carry this answer out (carrier.ts). */
+  carrier?: string
+  /** The answer asks for no new work, so it goes to its carrier or nowhere. */
+  carrierOnly?: boolean
+}
+
+
+/** A row's `carrier` as a ticket id, written `<id>` or `ticket:<id>`; null when it is missing or no ticket id. */
+export function carrierId(v: unknown): string | null {
+  const m = typeof v === 'string' ? /^(?:ticket:)?([a-z0-9]{8,40})$/.exec(v.trim()) : null
+  return m ? m[1] : null
+}
+
+/** The answers a ticket already carries, by the source key each would have filed under. */
+export function carriedKeys(basis: unknown): string[] {
+  const c = (basis as { carried?: unknown } | null)?.carried
+  return Array.isArray(c) ? c.map(x => (x as { key?: unknown } | null)?.key).filter((k): k is string => typeof k === 'string') : []
+}
+
+/** Is every node a question whose answer the ticket already carries? Then a hold on them would wait for good. */
+export function alreadyTold(basis: unknown, nodes: string[]): boolean {
+  const told = new Set(carriedKeys(basis).map(k => `row:${k.split('/').pop()!.split('@')[0]}`))
+  return nodes.length > 0 && nodes.every(n => told.has(n))
 }
 
 const COUNCIL = 'wendell-britt/six-faces-council'
@@ -80,12 +120,25 @@ export function ticketFromAnswer(board: string, collection: string, docId: strin
                                  row: RowDoc | null): TicketDraft | null {
   const answer = answerOf(doc)
   const steer = (doc.steer ?? '').trim()
-  if (!answer && !steer) return null
+  if (!answer && (!steer || doc.deferred)) return null
+  const pressed = cardMove(doc.cardMove)
+  const note = (doc.note ?? '').trim()
+  const chose = (doc.said ?? '').trim()
+  const lane = isLane(doc.lane) ? doc.lane : null
+  const campaign = cleanCampaign(doc.campaign)
   const label = answer ? labelOf(row, answer) : 'Steer only'
   const picked = (row?.options ?? []).find(o => o.v && o.v === answer)
   const carried = thenText(picked?.then, answer) || thenText(row?.then, answer)
-  if (answersNeedNoWork(row, picked, answer, steer, carried)) return null
-  const said = `Wendell answered ${docId} on the Council Board: ${label}` + (steer ? `, with the note: "${steer}"` : '') + '.'
+  // Naming a lane is asking for work there, so a plain yes he sent somewhere still makes its ticket.
+  const carrier = carrierId(row?.carrier)
+  const noWork = !(lane && pressed?.move) && answersNeedNoWork(row, picked, answer, steer, carried)
+  // A carrier hears every answer, a no included: it is waiting to be told to ship or to close.
+  if (noWork && !carrier) return null
+  const said = (pressed?.move
+    ? `Wendell pressed "${pressed.label}" on ${docId} on the Council Board (${pressed.object})` + (answer ? `, answering: ${label}` : '')
+      + (chose ? `, choosing: ${chose}` : '') + (note ? `, and in his own words: "${note}"` : '')
+    : `Wendell answered ${docId} on the Council Board: ${label}` + (steer ? `, with the note: "${steer}"` : ''))
+    + '.' + (campaign ? ` It belongs to the campaign "${campaign}".` : '')
   const brief = carried
     ? `${said}\n\n${carried}`
     : `${said}\n\nIn ${COUNCIL}, this ticket is the gate's claim: no other thread takes ${docId} while you hold it, `
@@ -103,10 +156,14 @@ export function ticketFromAnswer(board: string, collection: string, docId: strin
   })
   return {
     sourceKey: `${board}/${collection}/${docId}@${key}`,
-    title: answerTitle(docId, label, steer, picked?.c),
+    title: pressed?.move && !answer ? clip(`${pressed.label}: ${chose || note || docId}`) : answerTitle(docId, label, steer, picked?.c),
     brief,
-    basis: { rows: [docId], answer, label, steer, savedAt: doc.savedAt ?? '', contract },
-    lanes: row?.lanes ? cleanLanes(row.lanes) : [...DEFAULT_LANES],
+    basis: { rows: [docId], answer, label, steer, savedAt: doc.savedAt ?? '', contract,
+      ...(pressed ? { cardMove: pressed.id } : {}), ...(doc.play ? { play: doc.play } : {}), ...(campaign ? { campaign } : {}) },
+    lanes: lane ? [lane] : row?.lanes ? cleanLanes(row.lanes) : [...DEFAULT_LANES],
+    ...(lane ? { explicitLanes: true } : {}),
+    ...(carrier ? { carrier } : {}),
+    ...(noWork ? { carrierOnly: true } : {}),
   }
 }
 

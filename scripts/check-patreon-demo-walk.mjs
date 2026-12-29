@@ -61,8 +61,8 @@ try {
   const step = async (what, fn) => { try { await fn() } catch (e) { fail(`could not ${what}: ${String(e.message).split('\n')[0]}`) } }
   await step('press Start', () => page.click('#start', { timeout: 15000 }))
   const door = page.frameLocator('#frames iframe[data-k=door]')
-  await step('open the character step (I have contributed)', () => door.locator('#cont2').click({ timeout: 30000 }))
-  await step(`pick body ${BODY_INDEX}`, () => door.locator('#bodies button').nth(BODY_INDEX).click({ timeout: 15000 }))
+  /* Start opens the character screen itself: nothing may ask for a payment claim on the way (Wendell, 2026-12-25). */
+  await step(`pick body ${BODY_INDEX}`, () => door.locator('#bodies button').nth(BODY_INDEX).click({ timeout: 30000 }))
   await step('type a name', () => door.locator('#nm').fill(NAME, { timeout: 15000 }))
   await step('press Walk into the village', () => door.locator('#go').click({ timeout: 15000 }))
   await step('reach the village frame', () => page.waitForSelector('#frames iframe[data-k=village].show', { timeout: 30000 }))

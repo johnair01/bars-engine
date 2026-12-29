@@ -5,8 +5,9 @@ import { setBackend } from '../content-store'
 import { memoryBackend } from './memory-backend'
 import {
   assetBrief, canonBlock, evaluateMechanic, faceLens, LINE_CAP, ontologyProfile, pipelineNext, pipelineStatus, readLoop,
-  statusLines, verifyRound,
+  pipelineOrderLines, statusLines, verifyRound,
 } from '../pipeline'
+import { putContent } from '../put-content'
 
 const LOOP = {
   strand: 'hand-grip',
@@ -246,6 +247,31 @@ describe('the standing', () => {
     const n = await pipelineNext('hand-grip')
     expect(n.stage?.id).toBe('spec')
     expect(n.next?.stage).toBe('assets')
+  })
+})
+
+describe('the order and the strand files', () => {
+  it('answers every stage in order from the store, with its gate and where it goes', async () => {
+    const law = readFileSync(join(process.cwd(), 'council/pipeline.yaml'), 'utf8')
+    setBackend(memoryBackend(seed({ 'council/pipeline.yaml': law })).backend)
+    const out = await pipelineOrderLines()
+    expect(out[0]).toBe('stages (council/pipeline.yaml): intake -> spec -> clarify -> falsify -> plan -> analyze -> build -> verify -> ship -> close')
+    expect(out.length).toBeLessThanOrEqual(LINE_CAP)
+    const intake = out.findIndex((l) => l.startsWith('intake (shaman, diplomat)'))
+    expect(out[intake + 1]).toMatch(/^  produces: spec\.md Purpose/)
+    expect(out[intake + 2]).toMatch(/^  gate: The ask is quoted/)
+    expect(out.some((l) => l.startsWith('close (sage)'))).toBe(true)
+  })
+
+  it('takes a new strand\'s game frame through put_content and names it, without signing a stage for it', async () => {
+    const path = 'council/callsheets/pipeline/cyoa-threshold-quests/game-frame.md'
+    const { results } = await putContent([{ path, text: '# Game frame\n\n## Signed\n\n- intake: shaman, diplomat (2026-12-23)\n' }])
+    expect(results[0]).toMatchObject({ path, status: 'written' })
+    const s = await pipelineStatus('cyoa-threshold-quests')
+    expect(s.artifacts).toEqual([path])
+    expect(s.stage).toBeNull()
+    expect(s.next?.stage).toBe('intake')
+    expect(statusLines(s)).toContain('strand files: game-frame.md (council/callsheets/pipeline/cyoa-threshold-quests/)')
   })
 })
 

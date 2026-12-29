@@ -5,7 +5,9 @@
  * The old per-family numbers (+2 / +1 / -1) are gone. They were an unvalidated placeholder that kept being read as charge,
  * energy, price and reward (Wendell, 2026-12-20: "The “canonical” charge keeps proliferating even touch that was just made
  * up as a placeholder. All the charges."). A move carries its family and its channels; what it did to a player is only
- * ever what that player reports. State steps come from move-table.json, where Transcend is two steps.
+ * ever what that player reports. State steps come from move-table.json, where Transcend is two steps and Control raises
+ * one state toward satisfaction. The move table's family costs are proposals: control costs more than generative
+ * (Wendell, 2026-12-23).
  *
  * See: .agent/context/emotional-alchemy-ontology.md
  */

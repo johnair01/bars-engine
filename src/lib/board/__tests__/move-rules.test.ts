@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { checkMove, framesOf, moveKey, nextMove, parseMoveRecord, type MoveContext, type MoveRecord } from '../move-rules'
+import { checkMove, framesOf, KNOWN_DICE, moveKey, nextMove, parseMoveRecord, withReceipt, type MoveContext, type MoveRecord } from '../move-rules'
+import { moveById } from '@/lib/cultivation/contract'
 import { projectWorkFrame, readLedgerWitnesses, type LedgerWitness } from '../move-log'
 import { chargesFromRolls, type RolledFace } from '../charges-from-rolls'
 import { MOVE_SCHEMAS } from '../../../../scripts/export-move-schemas'
@@ -46,7 +47,7 @@ describe('move rules: the packet fixtures', () => {
         return
       }
       const parsed = parseMoveRecord(f.record)
-      const verdict = parsed.ok ? checkMove(ledger, parsed.record, f.ctx ?? { actor: 'agent' }) : { ok: false as const, reasons: parsed.reasons }
+      const verdict = parsed.ok ? checkMove(ledger, withReceipt(parsed.record, f.ctx ?? { actor: 'agent' }), f.ctx ?? { actor: 'agent' }) : { ok: false as const, reasons: parsed.reasons }
       if (e.ok) expect(verdict).toEqual({ ok: true })
       else {
         expect(verdict.ok).toBe(false)
@@ -101,6 +102,30 @@ describe('frames (NPG-15b)', () => {
   })
 })
 
+describe('a roll names a real face of the die', () => {
+  const roll = (faceId: string, grammar: ['Peace' | 'Triumph', 'Wonder' | 'Bliss', 'Poignance' | 'Bliss']) =>
+    ({ die: 'd20', faceId, dieSha: KNOWN_DICE.d20, method: 'test', result: { grammar } })
+  const errorsFor = (r: ReturnType<typeof roll>) => {
+    const out = checkMove([], { move: 'openUp', rolls: [r, r], unpacking: {
+      q1: { answer: 'a', sources: ['s'] }, q2: [{ feeling: r.result.grammar[2], origin: 'rolled' }],
+      q3: { answer: 'a', sources: ['s'] }, q4: [{ feeling: 'Apathy', origin: 'rolled' }],
+      q5: [{ feeling: r.result.grammar[2], logic: 'l', simulated: true }, { feeling: 'Apathy', logic: 'l', simulated: true }],
+      q6: { answer: 'a', simulated: true },
+    } }, { actor: 'agent' })
+    return out.ok ? '' : out.reasons.join('; ')
+  }
+
+  it('accepts a face with its own words', () => {
+    expect(errorsFor(roll('aligned-action-001-01', ['Peace', 'Wonder', 'Poignance']))).not.toMatch(/\broll names|roll's/)
+  })
+  it('refuses a face that is not on the die', () => {
+    expect(errorsFor(roll('aligned-action-001-99', ['Peace', 'Wonder', 'Poignance']))).toContain('is not on the d20')
+  })
+  it('refuses a face given other words', () => {
+    expect(errorsFor(roll('aligned-action-001-01', ['Triumph', 'Bliss', 'Bliss']))).toContain("are not face aligned-action-001-01's")
+  })
+})
+
 describe('the published move schemas', () => {
   it('match a fresh export from the Zod schemas', () => {
     for (const [file, schema] of Object.entries(MOVE_SCHEMAS)) {
@@ -144,4 +169,32 @@ describe('receipt witness / work-frame-cleanup-001', () => {
   it('another frame never inherits a root witness by stage alone',()=>{const f=fixture();f.bind();expect(projectWorkFrame(ticket,'bar:child',f.ledger,f.receipt,f.native,f.claim)).toMatchObject({status:'unbound',reason:'different_practice_frame'})})
   it('finish without practice binding is historical and does not return practice root',()=>{const f=fixture();f.receipt.kind='finish';f.receipt.tool='work_finish';f.native.move='showUp';expect(projectWorkFrame(ticket,'root',[],f.receipt,f.native,f.claim)).toMatchObject({status:'unbound',completedMove:'showUp',nativeNextAtReceipt:null,authority:'none'});expect(nextMove([],'root').next).toBe('wakeUp')})
   it('no native receipt still grants no authority',()=>{expect(projectWorkFrame(ticket,'root',[],null,null,null)).toMatchObject({status:'unbound',reason:'no_native_completion',authority:'none'})})
+})
+
+describe('next_move names everything log_move asks of a Clean Up', () => {
+  const roll = (a: string, b: string, c: string) => ({ die: 'd20', faceId: 'x', dieSha: 'a'.repeat(64), method: 'test', result: { grammar: [a, b, c] } })
+  const after = (rolls?: unknown[]) => nextMove([{ move: 'wakeUp' }, { move: 'openUp', ...(rolls ? { rolls } : {}) }] as MoveRecord[])
+
+  it('lists block and card, and suggests the card from the rolled present to the rolled desired', () => {
+    const answer = after([roll('Peace', 'Peace', 'Bliss'), roll('Poignance', 'Peace', 'Peace')])
+    expect(answer.next).toBe('cleanUp')
+    expect(answer.needs[0]).toBe('block')
+    expect(answer.needs[1]).toContain('card (')
+    const card = answer.needs[1].match(/points to (\w+)/)?.[1]
+    expect(card).toBeTruthy()
+    expect(moveById(card!)).toBeTruthy()
+    expect(card!.startsWith('water')).toBe(true)
+  })
+
+  it('suggests a real card for every pair of die words', () => {
+    const words = ['Bliss', 'Triumph', 'Peace', 'Wonder', 'Poignance']
+    for (const desired of words) for (const present of words) {
+      const card = after([roll(desired, desired, desired), roll(present, present, present)]).needs[1].match(/points to (\w+)/)?.[1]
+      expect(card && moveById(card), `${present} to ${desired}`).toBeTruthy()
+    }
+  })
+
+  it('asks for a card without suggesting one when nothing was rolled', () => {
+    expect(after().needs[1]).toBe('card (an Emotional Alchemy move id such as fire_earth), or bar (the BAR this move made)')
+  })
 })

@@ -10,7 +10,7 @@
 import { inheritsOf, vibeulonsOf } from './charge'
 import { edgesOfAlignment } from './bar-alignment'
 
-export const NODE_TYPES = ['row', 'ticket', 'goal', 'record', 'pr', 'bar', 'quest', 'live', 'vibeulon', 'report', 'person'] as const
+export const NODE_TYPES = ['row', 'ticket', 'goal', 'record', 'pr', 'bar', 'quest', 'live', 'vibeulon', 'report', 'person', 'milestone', 'move'] as const
 export type NodeType = (typeof NODE_TYPES)[number]
 
 /**
@@ -25,7 +25,7 @@ export type NodeType = (typeof NODE_TYPES)[number]
  * graph"; src/lib/board/award.ts). A BAR `bar:<id>` minted its colorless vibeulon `vibeulon:<id>` at birth (NPG-14), so
  * a move record that cites the BAR walks on to that coin.
  */
-export const EDGE_KINDS = ['blocks', 'serves', 'supersedes', 'answers', 'built_by', 'parent', 'posted_in', 'cites', 'shown_in', 'inherits', 'minted_by', 'minted', 'bought', 'held_by'] as const
+export const EDGE_KINDS = ['blocks', 'serves', 'supersedes', 'answers', 'built_by', 'parent', 'posted_in', 'cites', 'shown_in', 'inherits', 'minted_by', 'minted', 'bought', 'held_by', 'attempts'] as const
 export type EdgeKind = (typeof EDGE_KINDS)[number]
 
 export interface Edge { from: string; to: string; kind: EdgeKind }
@@ -75,6 +75,12 @@ export function liveBuiltBy(path: string, by: unknown): Edge | null {
   return game && m && m[1].includes('-') ? { from: `live:${game}`, to: `record:${m[1]}`, kind: 'built_by' } : null
 }
 
+/** The ticket a live version was published under (live/ticket-lock.ts), as a link from the game to that work. */
+export function liveUnderTicket(path: string, ticket: unknown): Edge | null {
+  const game = path.split('/')[0]
+  return game && typeof ticket === 'string' && ticket ? { from: `live:${game}`, to: `ticket:${ticket}`, kind: 'built_by' } : null
+}
+
 const PROSE_FIELDS = ['link', 'play', 'research', 'why', 'then', 'body', 'brief', 'result'] as const
 
 const list = (v: unknown): string[] =>
@@ -120,15 +126,20 @@ export function edgesOfRow(docId: string, data: Record<string, unknown>): Edge[]
  * The edges a ticket implies: it answers each row it rests on, serves its contract's goal, is built by its PR, cites
  * what its brief names, is shown in the look it brought home (`basis.look`), and builds each live game its result names.
  */
-export function edgesOfTicket(id: string, basis: unknown, goal?: string, text: { brief?: string | null; result?: string | null } = {}): Edge[] {
+export function edgesOfTicket(id: string, basis: unknown, goal?: string, text: { brief?: string | null; result?: string | null; milestone?: string | null } = {}): Edge[] {
   const from = `ticket:${id}`
-  const b = (basis ?? {}) as { rows?: unknown; draft?: { url?: unknown }; parent?: unknown; look?: unknown }
+  const b = (basis ?? {}) as { rows?: unknown; draft?: { url?: unknown }; parent?: unknown; campaign?: unknown; look?: unknown }
   const out: Edge[] = list(b.rows).filter(r => !r.includes(':') || TYPED.test(r)).map(r => ({ from, to: nodeId(r), kind: 'answers' as const }))
   if (goal) out.push({ from, to: nodeId(goal, 'goal'), kind: 'serves' })
   if (typeof b.parent === 'string' && b.parent.trim()) out.push({ from, to: nodeId(b.parent, 'ticket'), kind: 'parent' })
+  // Only a campaign amend_ticket checked is stored typed; older basis.campaign values are prose or bare and make no link.
+  if (typeof b.campaign === 'string' && /^record:\S+$/.test(b.campaign)) out.push({ from, to: b.campaign, kind: 'serves' })
   const pr = typeof b.draft?.url === 'string' ? prNode(b.draft.url) : null
   if (pr) out.push({ from, to: pr, kind: 'built_by' })
   if (typeof b.look === 'string' && b.look.trim()) out.push({ from, to: nodeId(b.look), kind: 'shown_in' })
+  const milestone = text.milestone ?? (typeof (basis as { contract?: { milestone?: unknown } } | null)?.contract?.milestone === 'string'
+    ? (basis as { contract: { milestone: string } }).contract.milestone : null)
+  if (milestone && milestone.trim()) out.push({ from, to: nodeId(milestone, 'milestone'), kind: 'attempts' })
   for (const n of mentionsIn(text.brief)) if (n !== from) out.push({ from, to: n, kind: 'cites' })
   for (const n of mentionsIn(text.result)) {
     if (n.startsWith('live:')) out.push({ from: n, to: from, kind: 'built_by' })

@@ -12,7 +12,7 @@ type Row = Record<string, any>
 const { state, fakeDb } = vi.hoisted(() => {
   const state = {
     saves: [] as Row[], heads: [] as Row[], edges: [] as Row[], bars: [] as Row[], vibulons: [] as Row[],
-    receipts: [] as Row[], nativeMoves: [] as Row[], claims: [] as Row[],
+    receipts: [] as Row[], nativeMoves: [] as Row[], claims: [] as Row[], witnesses: [] as Row[],
     tickets: new Map<string, Row>(), players: new Map<string, Row>(), seq: 0,
   }
   const now = () => new Date(Date.UTC(2026, 11, 20, 12, 0, state.seq))
@@ -54,6 +54,10 @@ const { state, fakeDb } = vi.hoisted(() => {
         .sort((a, b) => a.receivedAt.getTime() - b.receivedAt.getTime()),
       upsert: async () => ({}),
     },
+    fruitMoveWitness: {
+      create: async ({ data }: Row) => { state.witnesses.push(data); return data },
+      findUnique: async ({ where }: Row) => state.witnesses.find(w => w.moveRecordId === where.moveRecordId) ?? null,
+    },
     boardEdge: {
       upsert: async ({ create }: Row) => { state.edges.push(create); return create },
       findMany: async () => [],
@@ -77,7 +81,13 @@ const TICKET = 'cmxticketnpg15'
 const WHO: Principal = { via: 'council-token' }
 const SHA = '21beb1168315f999fe8f01557b7ca579de31cd052278869b0a15d2e93f816adb'
 const roll = (faceId: string, grammar: string[]) => ({ die: 'd20', faceId, dieSha: SHA, method: 'mulberry32 seed 0', result: { grammar } })
+const RECEIPT = {
+  plot: { domain: 'SKILLFUL_ORGANIZING', campaign: TICKET },
+  options: [{ option: 'one rule module', state: 'chosen', why: 'one place' }, { option: 'a second document', state: 'parked', why: 'it drifts' }],
+  chosenBy: { by: 'agent' }, answeredBy: { q1: { by: 'record' }, q3: { by: 'record' } },
+}
 const OPEN = {
+  ...RECEIPT,
   unpacking: {
     q1: { answer: 'One rule module.', sources: ['ticket:t'] }, q2: [{ feeling: 'Triumph', origin: 'rolled' }],
     q3: { answer: 'No order checked.', sources: ['file'] }, q4: [{ feeling: 'Despair', origin: 'rolled' }],
@@ -89,10 +99,11 @@ const OPEN = {
 const text = (r: { content: unknown[] }) => ((r.content[0] as { text?: string }).text ?? '')
 const next = async (frame?: string) => JSON.parse(text((await callLoopMcpTool('next_move', { ticket: TICKET, ...(frame ? { frame } : {}) }, WHO as never, fakeDb as never))!))
 const SKIPS = { skipped: [{ move: 'cleanUp', reason: 'none' }, { move: 'growUp', reason: 'none' }] }
+const seedRecord = (docId: string, data: Row) => fakeDb.boardSave.create({ data: { board: 'council', collection: 'records', docId, data } })
 const moveSaves = () => state.saves.filter(s => s.docId.startsWith(`move-${TICKET}-`))
 
 beforeEach(() => {
-  for (const k of ['saves', 'heads', 'edges', 'bars', 'vibulons', 'receipts', 'nativeMoves', 'claims'] as const) state[k].length = 0
+  for (const k of ['saves', 'heads', 'edges', 'bars', 'vibulons', 'receipts', 'nativeMoves', 'claims', 'witnesses'] as const) state[k].length = 0
   state.seq = 0
   state.tickets.clear()
   state.tickets.set(TICKET, { id: TICKET, title: 'NPG-15', lane: 'claude-team' })
@@ -100,22 +111,80 @@ beforeEach(() => {
 })
 
 describe('next_move', () => {
+  it('writes a trusted source witness only for a native picked Show Up with an output BAR', async () => {
+    state.bars.push({ id: 'output-bar', creatorId: 'p-person', moveType: 'showUp' })
+    await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO)
+    await logMoveTool({ ticket: TICKET, move: 'openUp', result: 'six', agent: 'claude/t', ...OPEN, dry: false }, WHO)
+    const show = JSON.parse(text(await logMoveTool({ ticket: TICKET, move: 'showUp', result: 'used',
+      bar: 'output-bar', shows: ['https://example.test/play'], reached: 'picked', ...SKIPS, dry: false }, WHO)))
+    expect(show.fruitSource).toBe(show.docId)
+    expect(state.witnesses).toMatchObject([{ moveRecordId: show.docId, sourceBarId: 'output-bar',
+      ownerPlayerId: 'p-person', boardSaveId: expect.any(String) }])
+    await seedRecord('move-fake-showup-2026-12-27-abcdef1234', { provenance: {
+      source: 'log_move', move: 'showUp', bar: 'output-bar', record: { move: 'showUp', reached: 'picked' } } })
+    expect(state.witnesses).toHaveLength(1)
+  })
   it('answers wakeUp on an empty ledger, follows the logged moves, and returned after the frame\'s Show Up', async () => {
     expect(await next()).toMatchObject({ ticket: TICKET, frame: 'root', next: 'wakeUp', needs: ['cites'], frames: [] })
     expect((await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO)).isError).toBe(false)
     expect(await next()).toMatchObject({ next: 'openUp', frames: [{ frame: 'root', status: 'open', moves: ['wakeUp'] }] })
     expect((await logMoveTool({ ticket: TICKET, move: 'openUp', result: 'six', agent: 'claude/t', ...OPEN, dry: false }, WHO)).isError).toBe(false)
     expect(await next()).toMatchObject({ next: 'cleanUp' })
-    const show = await logMoveTool({ ticket: TICKET, move: 'showUp', result: 'pr', shows: ['https://example.test/pr/1'], ...SKIPS, dry: false }, WHO)
+    const show = await logMoveTool({ ticket: TICKET, move: 'showUp', result: 'pr', shows: ['https://example.test/pr/1'], reached: 'picked', ...SKIPS, dry: false }, WHO)
     expect(show.isError).toBe(false)
     expect(await next()).toMatchObject({ next: 'returned', frames: [{ frame: 'root', status: 'returned', moves: ['wakeUp', 'openUp', 'showUp'] }] })
+  })
+
+  it('answers an Open Up example that log_move takes once the two rolled feelings are filled in', async () => {
+    await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO)
+    const { example } = await next()
+    const call = (args: Row, dry: boolean) => logMoveTool({ ticket: TICKET, move: 'openUp', result: 'six', agent: 'claude/t', ...args, dry }, WHO)
+    example.args.plot.campaign = TICKET
+    const said = text(await call(example.args, true))
+    const rolled = JSON.parse(said.slice(said.indexOf('rolled: ') + 8)) as { q2: string; q4: string }
+    const filled = JSON.parse(JSON.stringify(example.args).replace('<q2 rolled>', rolled.q2).replace('<q4 rolled>', rolled.q4))
+    const live = await call(filled, false)
+    expect(live.isError, text(live)).toBe(false)
+    expect((await next()).example).toBeUndefined()
+  })
+
+  it('still refuses an Open Up the short form in the tool list no longer spells out', async () => {
+    await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO)
+    const u = OPEN.unpacking
+    for (const bad of [{ ...u, q6: undefined }, { ...u, q1: { answer: 'no sources' } }, { ...u, q2: [{ feeling: 'Triumph', origin: 'guessed' }] }, { ...u, q1: { answer: 'x'.repeat(4001), sources: ['s'] } }])
+      expect((await logMoveTool({ ticket: TICKET, move: 'openUp', result: 'six', agent: 'claude/t', ...OPEN, unpacking: bad, dry: false }, WHO)).isError).toBe(true)
+    expect(moveSaves()).toHaveLength(1)
+  })
+
+  it('marks a Wake Up logged after the building began as late, on the record and in next_move, and refuses nothing', async () => {
+    const wake = JSON.parse(text(await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO)))
+    // Every move, not only Show Up, answers with its own charge card, and the card cites the move record.
+    expect(wake.closingRead.id).toBe(`move-charge-${wake.docId.replace(/^move-/, '')}`)
+    expect(state.saves.find(s => s.docId === wake.closingRead.id)?.data).toMatchObject({ cardKind: 'charge', links: [{ to: `record:${wake.docId}`, kind: 'cites' }] })
+    expect(wake.late).toBeUndefined()
+    await logMoveTool({ ticket: TICKET, move: 'openUp', result: 'six', agent: 'claude/t', ...OPEN, dry: false }, WHO)
+    expect((await next()).late).toBeUndefined()
+    await seedRecord('weed-1', { status: 'weed' })
+    const built = '2020-01-01T00:00:00Z'
+    const grow = JSON.parse(text(await logMoveTool({ ticket: TICKET, move: 'growUp', result: 'built', builds: ['a.ts'], feedings: [{ face: 'regent', compost: 'weed-1', capability: 'c' }], buildStarted: built, skipped: [{ move: 'cleanUp', reason: 'none' }], dry: false }, WHO)))
+    expect(grow.late.map((l: Row) => l.move)).toEqual(['wakeUp', 'openUp'])
+    expect(moveSaves().at(-1)!.data.provenance.late[0]).toMatchObject({ move: 'wakeUp', buildStarted: '2020-01-01T00:00:00.000Z' })
+    expect((await next()).late).toHaveLength(2)
+    const show = JSON.parse(text(await logMoveTool({ ticket: TICKET, move: 'showUp', result: 'pr', shows: ['https://example.test/pr/1'], reached: 'picked', dry: false }, WHO)))
+    expect(show.late).toHaveLength(2)
+  })
+
+  it('marks a Wake Up late in its own record when it says the building had begun', async () => {
+    await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], buildStarted: '2020-01-01T00:00:00Z', dry: false }, WHO)
+    expect(moveSaves().at(-1)!.data.provenance.late).toHaveLength(1)
+    expect((await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'x', cites: [TICKET], buildStarted: 'soon' }, WHO)).isError).toBe(true)
   })
 
   it('opens a child frame after the root returns, nesting a BAR frame in its parent BAR\'s frame (NPG-15b)', async () => {
     state.bars.push({ id: 'barparent', parentId: null }, { id: 'barchild', parentId: 'barparent' })
     await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO)
     await logMoveTool({ ticket: TICKET, move: 'openUp', result: 'six', agent: 'claude/t', ...OPEN, dry: false }, WHO)
-    await logMoveTool({ ticket: TICKET, move: 'showUp', result: 'pr', shows: ['https://example.test/pr/1'], ...SKIPS, dry: false }, WHO)
+    await logMoveTool({ ticket: TICKET, move: 'showUp', result: 'pr', shows: ['https://example.test/pr/1'], reached: 'picked', ...SKIPS, dry: false }, WHO)
     expect(text(await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'more', cites: [TICKET], dry: false }, WHO))).toContain('this frame has returned')
     const child = await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'follow-up', cites: ['bar:barparent'], frame: 'bar:barparent', dry: false }, WHO)
     expect(child.isError).toBe(false)
@@ -123,7 +192,7 @@ describe('next_move', () => {
     expect(grandchild.isError).toBe(false)
     const frames = (await next()).frames
     expect(frames).toEqual([
-      { frame: 'root', parent: null, status: 'returned', moves: ['wakeUp', 'openUp', 'showUp'] },
+      { frame: 'root', parent: null, status: 'returned', moves: ['wakeUp', 'openUp', 'showUp'], reached: 'picked' },
       { frame: 'bar:barparent', parent: 'root', status: 'open', moves: ['wakeUp'] },
       { frame: 'bar:barchild', parent: 'bar:barparent', status: 'open', moves: ['wakeUp'] },
     ])
@@ -156,7 +225,7 @@ describe('next_move', () => {
 describe('log_move refuses a move out of order (packet case 17)', () => {
   for (const dry of [true, false]) {
     it(`writes nothing for an out-of-order record (dry: ${dry})`, async () => {
-      const r = await logMoveTool({ ticket: TICKET, move: 'showUp', result: 'done', shows: ['https://example.test/pr/1'], dry }, WHO)
+      const r = await logMoveTool({ ticket: TICKET, move: 'showUp', result: 'done', shows: ['https://example.test/pr/1'], reached: 'picked', dry }, WHO)
       expect(r.isError).toBe(true)
       expect(text(r)).toContain('nothing written')
       expect(text(r)).toContain('first move in a frame is a Wake Up')
@@ -249,7 +318,7 @@ describe('work-frame-cleanup-001: receipt projection', () => {
 describe('log_move roll: true (the native EA d20 roll)', () => {
   const rollSaves = () => state.saves.filter(s => s.docId.startsWith(`ea-roll-${TICKET}-`))
   const body = (r: { content: unknown[] }) => JSON.parse(text(r))
-  const AGENT = { ticket: TICKET, move: 'openUp', result: 'six', agent: 'claude/t', roll: true }
+  const AGENT = { ticket: TICKET, move: 'openUp', result: 'six', agent: 'claude/t', roll: true, ...RECEIPT }
   const base = (q5: unknown[]) => ({ ...OPEN.unpacking, q2: undefined, q4: undefined, q5 })
 
   it('rolls on the dry call, replays on the live one, writes one Open Up that cites its rolls, and mints nothing', async () => {
@@ -316,7 +385,7 @@ describe('log_move roll: true (the native EA d20 roll)', () => {
 
     const before = JSON.stringify(open)
     const person: Principal = { via: 'oauth', playerId: 'p-person', scope: 'council' } as Principal
-    const own = await logMoveTool({ ticket: TICKET, move: 'openUp', result: 'my own answer', roll: true, dry: false, unpacking: {
+    const own = await logMoveTool({ ticket: TICKET, move: 'openUp', result: 'my own answer', roll: true, dry: false, plot: RECEIPT.plot, options: RECEIPT.options, chosenBy: { by: 'person' }, unpacking: {
       ...OPEN.unpacking, q2: [{ feeling: 'Calm', origin: 'reported' }], q4: [{ feeling: 'Tired', origin: 'reported' }],
       q5: [{ feeling: 'Calm', logic: 'a' }, { feeling: 'Tired', logic: 'b' }] } }, person)
     expect(own.isError).toBe(false)
@@ -341,11 +410,79 @@ describe('log_move roll: true (the native EA d20 roll)', () => {
     const q5 = [{ feeling: rolled.q2, logic: 'a', simulated: true }, { feeling: rolled.q4, logic: 'b', simulated: true }]
     const call = { ...AGENT, unpacking: base(q5), dry: false }
     await logMoveTool(call, WHO)
-    await logMoveTool({ ticket: TICKET, move: 'showUp', result: 'done', shows: ['x'], dry: false,
+    await logMoveTool({ ticket: TICKET, move: 'showUp', result: 'done', shows: ['x'], reached: 'picked', dry: false,
       skipped: [{ move: 'cleanUp', reason: 'r' }, { move: 'growUp', reason: 'r' }] }, WHO)
     expect(await next()).toMatchObject({ next: 'returned' })
     const again = body(await logMoveTool(call, WHO))
     expect(again).toMatchObject({ already: true, rolled: { replayed: true, q2: rolled.q2, q4: rolled.q4 } })
     expect(rollSaves()).toHaveLength(2)
+  })
+})
+
+describe('a move leaves a receipt the game can audit (ticket cmy4pqrjl0ug09o99bssmtcem)', () => {
+  const log = (args: Row) => logMoveTool({ ticket: TICKET, result: 'r', agent: 'claude/t', dry: false, ...args }, WHO)
+  const wake = () => log({ move: 'wakeUp', cites: [TICKET] })
+  const record = () => moveSaves().at(-1)!.data.provenance.record
+
+  it('refuses an Open Up with no plot, options or answerers, and one whose campaign the board does not hold', async () => {
+    await wake()
+    const bare = text(await log({ move: 'openUp', unpacking: OPEN.unpacking, rolls: OPEN.rolls }))
+    for (const word of ['plot: { domain, campaign }', 'options: [', 'who gave q1, q3']) expect(bare).toContain(word)
+    expect(text(await log({ move: 'openUp', ...OPEN, plot: { ...RECEIPT.plot, campaign: 'nowhere' } }))).toContain('plot.campaign nowhere is not')
+    expect(text(await log({ move: 'openUp', ...OPEN, chosenBy: undefined }))).toContain('says who chose it')
+    expect(moveSaves()).toHaveLength(1)
+  })
+
+  it('stores who gave each answer, links the campaign, and calls an Open Up no person took part in simulated', async () => {
+    await seedRecord('camp-1', {})
+    await wake()
+    const r = JSON.parse(text(await log({ move: 'openUp', ...OPEN, simulated: false, plot: { ...RECEIPT.plot, campaign: 'camp-1' } })))
+    expect(r.simulated).toContain('No person')
+    expect(record()).toMatchObject({ simulated: true, plot: { campaign: 'record:camp-1' }, answeredBy: {
+      q1: { by: 'record' }, q2: { by: 'roll' }, q3: { by: 'record' }, q4: { by: 'roll' }, q5: { by: 'agent' }, q6: { by: 'agent' } } })
+    expect(moveSaves().at(-1)!.data.links).toContainEqual({ to: 'record:camp-1', kind: 'cites' })
+    expect((await next()).simulated).toContain('No person')
+    expect((await next()).audit).toBeUndefined()
+  })
+
+  it('takes a person\'s answer from an agent only with where it was given, and then is not simulated', async () => {
+    await wake()
+    const his = (source?: string) => ({ ...OPEN, answeredBy: { ...RECEIPT.answeredBy, q1: { by: 'person', ...(source ? { source } : {}) } } })
+    expect(text(await log({ move: 'openUp', ...his() }))).toContain('answeredBy.q1 says a person gave it: name where')
+    expect((await log({ move: 'openUp', ...his('chat 2026-12-26') })).isError).toBe(false)
+    expect(record().simulated).toBeUndefined()
+    expect((await next()).simulated).toBeUndefined()
+  })
+
+  it('refuses a Grow Up fed nothing, something missing or another move\'s record, and links what it was fed', async () => {
+    await wake()
+    await log({ move: 'openUp', ...OPEN })
+    const cleaned = JSON.parse(text(await log({ move: 'cleanUp', block: 'b', card: 'fire_earth' })))
+    const grow = (compost?: string) => log({ move: 'growUp', builds: ['a.ts'], ...(compost ? { feedings: [{ face: 'regent', compost, capability: 'say which holds' }] } : {}) })
+    expect(text(await grow())).toContain('names what it fed')
+    expect(text(await grow('gone'))).toContain('compost gone (regent) is not a record or BAR')
+    expect(text(await grow(moveSaves()[1].docId))).toContain('is from an Open Up')
+    state.bars.push({ id: 'bar-clean', moveType: 'cleanUp' }, { id: 'bar-wake', moveType: 'wakeUp' })
+    expect(text(await grow('bar-wake'))).toContain('is from a Wake Up')
+    expect((await log({ move: 'growUp', builds: ['a.ts'], feedings: [
+      { face: 'regent', compost: cleaned.docId, capability: 'x' }, { face: 'sage', compost: 'bar-clean', capability: 'y' }] })).isError).toBe(false)
+    const links = moveSaves().at(-1)!.data.links
+    expect(links).toContainEqual({ to: `record:${cleaned.docId}`, kind: 'cites' })
+    expect(links).toContainEqual({ to: 'bar:bar-clean', kind: 'cites' })
+  })
+
+  it('keeps a frame open from planted to picked, refuses to stand still, and returns it when picked', async () => {
+    await wake()
+    await log({ move: 'openUp', ...OPEN })
+    const show = (reached?: string, extra: Row = {}) => log({ move: 'showUp', shows: ['x'], ...(reached ? { reached } : {}), result: `to ${reached}`, ...extra })
+    expect(text(await show(undefined, SKIPS))).toContain('how far it reached')
+    // Before it is live it asks the move's own charge card; how it landed is asked once it is live.
+    expect(JSON.parse(text(await show('watered', SKIPS))).closingRead.id).toMatch(/^move-charge-/)
+    expect(await next()).toMatchObject({ next: 'showUp', needs: ['shows', 'reached (ripened, picked)'], frames: [{ status: 'open', reached: 'watered' }] })
+    expect(text(await show('planted'))).toContain('the next one goes further (ripened, picked)')
+    expect((await show('ripened')).isError).toBe(false)
+    expect((await show('picked')).isError).toBe(false)
+    expect(await next()).toMatchObject({ next: 'returned', frames: [{ status: 'returned', reached: 'picked' }] })
+    expect(text(await show('picked', { result: 'again' }))).toContain('this frame has returned')
   })
 })

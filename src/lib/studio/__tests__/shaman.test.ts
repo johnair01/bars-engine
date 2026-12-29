@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { STAGES8, demoShaman, focusOf, hearthOf, needsWorkStage, pullColdOf, rootsOf, shamanWorldOf, type BoardData, type Row, type ShamanPull } from '../shaman'
+import { STAGES8, demoShaman, focusOf, hearthOf, needsWorkStage, rootsOf, shamanWorldOf, type BoardData, type Row, type ShamanPull } from '../shaman'
 import type { Stage } from '../fleet'
 
 const now = new Date('2026-10-26T08:00:00Z')
@@ -104,15 +104,7 @@ describe('the cold Hearth: root blockers', () => {
     expect(hearthOf([root]).state).toBe('cold')
   })
 
-  it('pull cold reads the newest completed run, holds no room server side, and is not writable', () => {
-    expect(pullColdOf({ workflow_runs: [{ conclusion: 'failure', updated_at: '2026-10-26T06:00:00Z', html_url: 'https://x/run/1' }] }))
-      .toEqual({ at: '2026-10-26T06:00:00Z', url: 'https://x/run/1' })
-    expect(pullColdOf({ workflow_runs: [{ conclusion: 'success' }] })).toBeNull()
-    expect(pullColdOf(null)).toBeNull()
-    expect(pullColdOf({ workflow_runs: [] })).toBeNull()
-    const [root] = rootsOf({ pullCold: { at: '2026-10-26T06:00:00Z' }, waiting })
-    expect(root).toMatchObject({ id: 'pull-cold', source: 'pull', writable: false, holds: [] })
-  })
+
 
   it('a blocking step holds the rooms its holds names, by row id or stage, or every room with work', () => {
     const roots = rootsOf({ waiting, steps: {
@@ -135,11 +127,11 @@ describe('the cold Hearth: root blockers', () => {
   })
 
   it('orders store, pull, blocking, fan-in; the first open root wins and the rest are banked', () => {
-    const roots = rootsOf({ storeCold: { at: '2026-10-26T07:00:00Z', why: 'x' }, pullCold: { at: '2026-10-26T01:00:00Z' }, waiting, steps: {
+    const roots = rootsOf({ storeCold: { at: '2026-10-26T07:00:00Z', why: 'x' }, waiting, steps: {
       'fan': { do: 'f', holds: ['row-build-1', 'row-ship'], at: '2026-10-25T00:00:00Z' }, 'blk': { blocking: true, do: 'b' } } })
-    expect(roots.map(x => x.source)).toEqual(['store', 'pull', 'blocking', 'fan-in'])
+    expect(roots.map(x => x.source)).toEqual(['store', 'blocking', 'fan-in'])
     const h = hearthOf(roots)
-    expect(h.state).toBe('cold'); expect(h.root?.id).toBe('store-cold'); expect(h.queue.map(x => x.id)).toEqual(['pull-cold', 'blk', 'fan'])
+    expect(h.state).toBe('cold'); expect(h.root?.id).toBe('store-cold'); expect(h.queue.map(x => x.id)).toEqual(['blk', 'fan'])
   })
 
   it('a writable root he has said go ahead on (aiBack or the note) is kindling, not cold', () => {
@@ -152,9 +144,9 @@ describe('the cold Hearth: root blockers', () => {
     expect(k3.state).toBe('cold'); expect(k3.root?.id).toBe('fan')
   })
 
-  it('the world takes the store and pull roots; the demo goes cold with &hearth=cold', () => {
-    const w = shamanWorldOf({ board, pulls, doneKeys: [], builds: [], now, pullCold: { at: '2026-10-26T06:00:00Z' } })
-    expect(w.hearth.state).toBe('cold'); expect(w.hearth.root?.source).toBe('pull')
+  it('the world takes the store root; the demo goes cold with &hearth=cold', () => {
+    const w = shamanWorldOf({ board, pulls, doneKeys: [], builds: [], now, storeCold: { at: '2026-10-26T06:00:00Z', why: 'x' } })
+    expect(w.hearth.state).toBe('cold'); expect(w.hearth.root?.source).toBe('store')
     expect(demoShaman(now).hearth.state).toBe('lit')
     const d = demoShaman(now, { hearth: 'cold' })
     expect(d.hearth.state).toBe('cold')
