@@ -1070,6 +1070,21 @@ export const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
+    name: 'steward_world',
+    description: 'Owner only: name or remove a world\'s steward, by player id or Google/GitHub email. They edit `<world>/` live files only.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        world: { type: 'string' },
+        player: { type: 'string' },
+        email: { type: 'string' },
+        remove: { type: 'boolean' },
+      },
+      required: ['world'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
     name: 'read_live_file',
     title: 'Read a live game file',
     description: 'Read one live game file as it is served now: text for text files, base64 otherwise, with its sha.',
