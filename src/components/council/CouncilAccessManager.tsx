@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import type { CouncilOverview } from '@/lib/council/access'
 
-/** @ui-bible global-user-ui-bible-v0-1 (the helper form: 44px targets, a label on every field, plain words, results read aloud) */
+/** @ui-bible global-user-ui-bible-v0-1 (the helper form, from the shared ub- pieces: 44px targets, a label on every field, plain words, results read aloud) */
 type Props = {
   initial: CouncilOverview
   actorRole: 'owner' | 'steward'
@@ -64,15 +64,15 @@ export function CouncilAccessManager({ initial, actorRole, origin, campaigns = [
 
       {campaigns.length > 0 && (
         <form
-          className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5 space-y-4"
+          className="ub-panel space-y-4"
           onSubmit={(e) => {
             e.preventDefault()
             void post({ action: 'helperLink', name: helperName, role: helperRole, campaignId })
           }}
         >
-          <h2 className="font-semibold">Invite a helper to a campaign</h2>
+          <h2 className="ub-title">Invite a helper to a campaign</h2>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="space-y-1 text-sm text-zinc-300">
+            <label className="block">
               <span>Who is it for?</span>
               <input
                 type="text"
@@ -80,25 +80,25 @@ export function CouncilAccessManager({ initial, actorRole, origin, campaigns = [
                 maxLength={80}
                 value={helperName}
                 onChange={(e) => setHelperName(e.target.value)}
-                className="min-h-11 w-full rounded-lg border border-zinc-700 bg-black px-3 py-2 text-white outline-none focus:border-purple-500"
+                className="ub-field"
               />
             </label>
-            <label className="space-y-1 text-sm text-zinc-300">
+            <label className="block">
               <span>Campaign</span>
               <select
                 value={campaignId}
                 onChange={(e) => setCampaignId(e.target.value)}
-                className="min-h-11 w-full rounded-lg border border-zinc-700 bg-black px-3 py-2 text-white"
+                className="ub-field"
               >
                 {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
             </label>
-            <label className="space-y-1 text-sm text-zinc-300">
+            <label className="block">
               <span>What they can do</span>
               <select
                 value={helperRole}
                 onChange={(e) => setHelperRole(e.target.value)}
-                className="min-h-11 w-full rounded-lg border border-zinc-700 bg-black px-3 py-2 text-white"
+                className="ub-field"
               >
                 <option value="contributor">Contributor: play and send feedback</option>
                 <option value="observer">Observer: play and look</option>
@@ -108,11 +108,11 @@ export function CouncilAccessManager({ initial, actorRole, origin, campaigns = [
           <button
             type="submit"
             disabled={busy}
-            className="min-h-11 rounded-lg bg-purple-600 px-4 py-2 font-semibold hover:bg-purple-500 disabled:opacity-50"
+            className="ub-button primary"
           >
             Make their link
           </button>
-          <p className="text-xs text-zinc-400">One link joins them to the campaign and makes them a helper. Nothing is sent until you send it.</p>
+          <p className="ub-quiet text-sm">One link joins them to the campaign and makes them a helper. Nothing is sent until you send it.</p>
         </form>
       )}
 
