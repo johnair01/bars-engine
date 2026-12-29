@@ -22,6 +22,7 @@ import { db } from '@/lib/db'
 
 export const STEWARD_COLLECTION = 'world-stewards'
 const BOARD = 'council'
+const MAX_WORLDS = 500
 
 export type StewardEntry = { player?: string; email?: string; grantedBy: string; at: string }
 export type WorldStewardDoc = { world: string; stewards: StewardEntry[] }
@@ -38,6 +39,8 @@ async function allGrants(): Promise<WorldStewardDoc[]> {
     where: { board: BOARD, collection: STEWARD_COLLECTION },
     orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }],
     distinct: ['docId'],
+    // One document per world: a few hundred worlds is far more than will ever hold a steward.
+    take: MAX_WORLDS,
     select: { docId: true, data: true },
   })
   return rows.map((r) => {
