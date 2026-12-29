@@ -1,0 +1,64 @@
+name: Fruit and milestone PostgreSQL qualification
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/fruit-receipt-qualification.yml'
+      - 'src/lib/fruit/**'
+      - 'src/lib/between/farm.ts'
+      - 'src/lib/between/farm-store.ts'
+      - 'src/app/api/between/fruit/**'
+      - 'src/lib/mcp/council-route-core-b.ts'
+      - 'src/actions/**'
+      - 'prisma/schema.prisma'
+      - 'prisma/migrations/**'
+
+jobs:
+  accepted-fruit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci?schema=public
+      FRUIT_DB_TEST_URL: postgresql://ci:ci@127.0.0.1:5432/ci?schema=public
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      # The historic from-empty migration chain fails before these migrations (see
+      # docs/PRISMA_MIGRATE_STRATEGY.md). Build a disposable fixture from the current
+      # datamodel, remove the new objects, then apply their exact committed SQL.
+      - name: Build disposable current-schema fixture
+        run: |
+          npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script > "$RUNNER_TEMP/current-schema.sql"
+          npx prisma db execute --file "$RUNNER_TEMP/current-schema.sql" --schema prisma/schema.prisma
+      - name: Apply exact evidence milestone migration SQL
+        run: |
+          printf '%s\n' 'DROP INDEX "campaign_milestones_campaignRef_conditionKey_key";' 'ALTER TABLE "campaign_milestones" DROP COLUMN "milestoneKind", DROP COLUMN "conditionKey", DROP COLUMN "custody", DROP COLUMN "linkedMilestoneId", DROP COLUMN "sourceBarId", DROP COLUMN "lastFruitReceiptId", DROP COLUMN "refusalReason";' > "$RUNNER_TEMP/drop-evidence.sql"
+          npx prisma db execute --file "$RUNNER_TEMP/drop-evidence.sql" --schema prisma/schema.prisma
+          npx prisma db execute --file prisma/migrations/20261227223000_milestone_evidence_contract/migration.sql --schema prisma/schema.prisma
+      - name: Apply exact fruit migration SQL
+        run: |
+          printf 'DROP TABLE "fruit_move_witnesses"; DROP TABLE "fruit_receipts";\n' > "$RUNNER_TEMP/drop-fruit.sql"
+          npx prisma db execute --file "$RUNNER_TEMP/drop-fruit.sql" --schema prisma/schema.prisma
+          npx prisma db execute --file prisma/migrations/20261227234500_accepted_fruit_receipts/migration.sql --schema prisma/schema.prisma
+          npx prisma db execute --file prisma/migrations/20261228001000_fruit_move_witness/migration.sql --schema prisma/schema.prisma
+      - name: Qualify evidence custody and accepted fruit through real rows
+        run: npx vitest run src/actions/__tests__/evidence-milestones-db.test.ts src/lib/fruit/__tests__/receipts-db.test.ts

@@ -26,6 +26,7 @@ import { registerReviewedStoredReference } from '@/lib/board/foundry-stored-regi
  */
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { witnessPickedMove } from '@/lib/fruit/move-source'
 import { characterRigRefusal } from '@/lib/board/character-rig'
 import { GPU_TOOL_NAMES } from '@/lib/work/remote-gpu/gateway'
 import { executionGrant, executionTool, laneForToken } from '@/lib/work/execution-access'
@@ -396,9 +397,13 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
   if (signature) Object.assign(provenance, signature)
 
   let barEdge: ReturnType<typeof barMintedEdge> | null = null
+  let barOwnerId: string | null = null
+  let barIsShowUp = false
   if (built.bar) {
-    const bar = await store.customBar.findUnique({ where: { id: built.bar }, select: { id: true } })
+    const bar = await store.customBar.findUnique({ where: { id: built.bar }, select: { id: true, creatorId: true, moveType: true } })
     if (!bar) return bad(`log_move: ${built.bar} is not a BAR the store holds`)
+    barOwnerId = bar.creatorId
+    barIsShowUp = bar.moveType === 'showUp'
     const vib = await store.vibulon.findFirst({ where: { originSource: COLORLESS_ORIGIN_SOURCE, originId: built.bar },
       orderBy: { createdAt: 'asc' }, select: { id: true, createdAt: true } })
     if (vib) barEdge = barMintedEdge(built.bar, vib.id)
@@ -439,6 +444,18 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
     catch (e) { edgeErrors.push(`${barEdge.from} ${barEdge.kind} ${barEdge.to}: edge not written (${e instanceof Error ? e.message : String(e)})`) }
   }
   const head = await store.boardDocHead.findFirst({ where: { board: 'council', collection: 'records', docId: built.docId }, select: { docId: true } })
+  let fruitSource: string | undefined
+  if (head && !result.refused.length && built.move === 'showUp' && parsed.record.reached === 'picked' && built.bar && barOwnerId && barIsShowUp) {
+    try {
+      const witness = await witnessPickedMove(store, { moveRecordId: built.docId,
+        expectedData: built.data as Record<string, unknown>, ticketId: built.ticket,
+        sourceBarId: built.bar, ownerPlayerId: barOwnerId })
+      if (witness.ok) fruitSource = witness.id
+      else edgeErrors.push(`fruit source witness held: ${witness.reason}`)
+    } catch (error) {
+      edgeErrors.push(`fruit source witness not written: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
   // Every move asks him what he felt, on its own card. A Show Up that is live ends the loop, so it asks through the loop's
   // closing read; one that is only built or tested asks as any other move does.
   const { askClosingRead, askMoveCharge } = await import('@/lib/board/closing-read-db')
@@ -447,7 +464,7 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
   const closingRead = result.refused.length ? null : answer.move === 'showUp' && live
     ? await askClosingRead(store, answer.ticket, String(args.result ?? ''), source, undefined, about)
     : await askMoveCharge(store, answer.ticket, about, String(args.result ?? ''), source)
-  return ok({ ...answer, dry: false, ...result, readBack: !!head, postedAs: source, ...(closingRead ? { closingRead } : {}), ...(barEdge ? { barEdge } : {}), ...(edgeErrors.length ? { edgeErrors } : {}) })
+  return ok({ ...answer, dry: false, ...result, readBack: !!head, postedAs: source, ...(closingRead ? { closingRead } : {}), ...(barEdge ? { barEdge } : {}), ...(fruitSource ? { fruitSource } : {}), ...(edgeErrors.length ? { edgeErrors } : {}) })
 }
 
 export async function listTickets(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
@@ -597,3 +614,4 @@ export async function chatgptTool(name: string, args: Record<string, unknown>, w
 }
 
 export { closeTool, pipelineStatusTool, pipelineNextTool, loopChecks, assetBriefTool, assetVerify, canonLookup, ontologyProfileTool, mechanicEval, facesLens, shamanIntake, type DoubtTheme, putContentTool, postTicketTool, putLiveFiles, readLiveFileTool, revertLiveFileTool, removeLiveFileTool, putKitFiles, readKitFileTool, revertKitFileTool, removeKitFileTool, DOUBT_THEMES, DOUBT_OTHER } from './council-route-core-b-tail'
+
