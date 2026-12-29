@@ -12,30 +12,43 @@ import { DOMAINS, FACES, MoveRecordSchema } from '@/lib/board/move-rules'
 import { MOVE_RECORD_FIELDS } from '@/lib/board/move-log'
 import { readOldForm, staleLine, STALE_LIST_RECOVERY, type PublishedTypes } from '@/lib/mcp/stale-args'
 
-/**
- * The nested fields in words. Every chat that loads the tool list pays for each character, and spelled out
- * these were over 4,000 of log_move's. next_move answers `example` with the shape filled in, schemas/moves/ holds it
- * whole, and parseMoveRecord still checks every field.
+/** Keep the transport shape for required receipts. A description alone is not a callable argument in every MCP client.
+ * The rule module remains the validator; these compact shapes let clients submit what next_move requires.
  */
-const SHORT_FORM: Record<string, { type: string; description: string }> = {
-  unpacking: { type: 'object', description: 'Open Up, all six: q1 {answer, sources: []} what to create; q2 [{feeling, origin}] feelings '
-    + 'wanted; q3, as q1, what is true now; q4, as q2, feelings now; q5 [{feeling, logic, simulated}] one per feeling; '
-    + 'q6 {answer, simulated} reservations. origin: rolled or reported. An agent sets simulated: true. next_move answers an `example`.' },
-  rolls: { type: 'array', description: 'Open Up without `roll`: [desired, present], each {die, faceId, dieSha, method, result: {grammar: [three words]}}.' },
-  cites: { type: 'array', description: 'Wake Up: the ids it found (ticket, record, BAR or contract).' },
-  skipped: { type: 'array', description: 'Clean Up or Grow Up passed over: {move, reason}.' },
-  exemptions: { type: 'array', description: 'Wake Up or Open Up: Clean Up or Grow Up exempted ahead, {move, reason}.' },
-  frame: { type: 'string', description: 'root (the default) or bar:<id>. A picked Show Up returns its frame; further work opens a child.' },
-  parentFrame: { type: 'string', description: 'First move in a new frame: the open frame it nests in.' },
-  reached: { type: 'string', description: 'Show Up: planted (built), watered (tested and shown), ripened (live) or picked (used, and how it landed is known).' },
-  shows: { type: 'array', description: 'Show Up: pull request links, live pages or check commands with their exit status.' },
-  proposedVibeulons: { type: 'array', description: 'What a rolled Open Up suggests, each origin: rolled. Mints nothing.' },
-  plot: { type: 'object', description: `Open Up: {domain, campaign}. domain: ${DOMAINS.join(', ')}. campaign: a ticket, record, BAR or goal id.` },
-  options: { type: 'array', description: 'Open Up: every option, each {option, state, why}. state: offered, chosen, folded or parked.' },
-  chosenBy: { type: 'object', description: 'Open Up: {by, source} of who chose. by: person, record, roll or agent. For a person, source is where they said it.' },
-  answeredBy: { type: 'object', description: 'Open Up: {q1: {by, source}, ...}, as chosenBy. An agent names q1 and q3.' },
-  socratic: { type: 'array', description: 'Open Up: each {question, answer, gave: {by, source}}.' },
-  feedings: { type: 'array', description: `Grow Up: each {face, compost, capability, seen}. face: ${FACES.join(', ')}. compost: the Clean Up record or BAR fed. capability: what can be done now.` },
+
+const gave = { type: 'object', properties: { by: { type: 'string', enum: ['person', 'record', 'roll', 'agent'] }, source: { type: 'string' } }, required: ['by'] }
+const answer = { type: 'object', properties: { answer: { type: 'string' }, sources: { type: 'array', items: { type: 'string' } } }, required: ['answer', 'sources'] }
+const charge = { type: 'array', items: { type: 'object', properties: { feeling: { type: 'string' }, origin: { type: 'string', enum: ['rolled', 'reported'] }, superseded: { type: 'boolean' } }, required: ['feeling', 'origin'] } }
+const SHORT_FORM: Record<string, Record<string, unknown>> = {
+  unpacking: { type: 'object', properties: {
+    q1: answer, q2: charge, q3: answer, q4: charge,
+    q5: { type: 'array', items: { type: 'object', properties: { feeling: { type: 'string' }, logic: { type: 'string' }, simulated: { type: 'boolean' } }, required: ['feeling', 'logic'] } },
+    q6: { type: 'object', properties: { answer: { type: 'string' }, simulated: { type: 'boolean' } }, required: ['answer'] },
+  // q2/q4 are filled by the server when roll:true; the rule module requires them in the final receipt.
+  }, required: ['q1', 'q3', 'q5', 'q6'] },
+  rolls: { type: 'array' },
+  cites: { type: 'array', description: 'Wake Up source ids.' },
+  skipped: { type: 'array', description: 'Passed stages: {move, reason}.' },
+  exemptions: { type: 'array', description: 'Early exemptions: {move, reason}.' },
+  frame: { type: 'string', description: 'root or bar:<id>.' },
+  parentFrame: { type: 'string', description: 'Parent of a new frame.' },
+  reached: { type: 'string', enum: ['planted', 'watered', 'ripened', 'picked'] },
+  shows: { type: 'array', description: 'Show Up evidence.' },
+  proposedVibeulons: { type: 'array' },
+  plot: { type: 'object', properties: {
+    domain: { type: 'string', enum: [...DOMAINS] }, campaign: { type: 'string' },
+  }, required: ['domain', 'campaign'] },
+  options: { type: 'array', items: { type: 'object', properties: {
+    option: { type: 'string' }, state: { type: 'string', enum: ['offered', 'chosen', 'folded', 'parked'] }, why: { type: 'string' },
+  }, required: ['option', 'state', 'why'] } },
+  chosenBy: gave,
+  // log_move derives q2/q4 from rolls and q5/q6 from simulated marks. An agent must name q1 and q3.
+  answeredBy: { type: 'object', properties: { q1: gave, q3: gave } },
+  socratic: { type: 'array' },
+  feedings: { type: 'array', items: { type: 'object', properties: {
+    face: { type: 'string', enum: [...FACES] }, compost: { type: 'string' }, capability: { type: 'string' }, seen: { type: 'string' },
+  }, required: ['face', 'compost', 'capability'] } },
+  interview: { type: 'object', description: 'Owner-verified Open Up: chat or Ouroboros.' },
 }
 
 /** Length limits and closed-object marks are the server's to check; a chat reading the list does not act on them. */
@@ -51,13 +64,12 @@ const RECORD_PROPS: Record<string, unknown> = (() => {
   const all = (z.toJSONSchema(MoveRecordSchema) as { properties?: Record<string, unknown> }).properties ?? {}
   return Object.fromEntries(MOVE_RECORD_FIELDS.filter(k => all[k]).map(k => [k, SHORT_FORM[k] ?? slim(all[k])]))
 })()
-export const LOG_MOVE_RULES_NOTE = ' next_move names what each move carries. A move out of order, or missing any of it, is refused before anything is written.'
+export const LOG_MOVE_RULES_NOTE = ' See next_move; interview or rolled unpacking. Invalid moves refuse.'
 
 /** The native EA d20 roll (agent-first-ea-d20-native-roll-author-ruling-001): no separate tool, a field of log_move. */
 export const LOG_MOVE_ROLL_PROPERTY = {
   type: 'boolean',
-  description: 'Open Up. true: the server rolls the Emotional Alchemy d20 twice (desired, then present) and fills q2 and q4. A dry call '
-    + 'rolls too, so q5 can be written; calling again replays the same two. Agents roll first; a player rolls once unlocked. Mints nothing.',
+  description: 'Open Up: server rolls desired/present and fills q2/q4, even dry. Replay reuses receipts; no mint.',
 }
 
 export type ToolMeta = {
@@ -68,7 +80,7 @@ export type ToolMeta = {
 
 export const LOG_MOVE_BAR_PROPERTY = {
   type: 'string',
-  description: 'The BAR the move made with create_custom_bar. The graph links the record to it, and it to its colorless vibeulon.',
+  description: 'BAR id; links move, BAR and minted vibeulon.',
 }
 
 export const MINTED_KIND_DOC = 'minted (BAR to the colorless vibeulon it minted), '

@@ -2,16 +2,7 @@
 
 import { db } from '@/lib/db'
 import { cookies } from 'next/headers'
-import { revalidatePath } from 'next/cache'
-import {
-  validateTransition,
-  fireLifecycleHooks,
-  type RequiredRole,
-} from '@/lib/campaign-lifecycle'
-import type { CampaignStatus } from '@prisma/client'
-
-// Register lifecycle hooks (side-effect import — hooks register at module load)
-import '@/lib/campaign-lifecycle-hooks'
+import { approveCampaignAs, executeTransition, isGlobalAdmin, submitForReviewAs, type ActionResult } from '@/lib/campaign/open'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -20,117 +11,6 @@ import '@/lib/campaign-lifecycle-hooks'
 async function getPlayerId(): Promise<string | null> {
   const cookieStore = await cookies()
   return cookieStore.get('bars_player_id')?.value ?? null
-}
-
-/** True when the player holds the global `admin` role. */
-async function isGlobalAdmin(playerId: string): Promise<boolean> {
-  const row = await db.playerRole.findFirst({
-    where: { playerId, role: { key: 'admin' } },
-  })
-  return !!row
-}
-
-/**
- * True when the player is an admin, or holds owner/steward membership on the
- * instance that owns the given campaign.
- */
-async function isStewardPlusForCampaign(
-  playerId: string,
-  campaignId: string
-): Promise<boolean> {
-  // Global admin always passes
-  if (await isGlobalAdmin(playerId)) return true
-
-  const campaign = await db.campaign.findUnique({
-    where: { id: campaignId },
-    select: { instanceId: true, createdById: true },
-  })
-  if (!campaign) return false
-
-  const membership = await db.instanceMembership.findUnique({
-    where: {
-      instanceId_playerId: {
-        instanceId: campaign.instanceId,
-        playerId,
-      },
-    },
-  })
-
-  return membership?.roleKey === 'owner' || membership?.roleKey === 'steward'
-}
-
-/**
- * Shared transition executor — validates transition, checks role, updates DB,
- * fires lifecycle hooks. Prevents any bypass of the state machine.
- */
-async function executeTransition(
-  campaignId: string,
-  targetStatus: CampaignStatus,
-  playerId: string,
-  extraData?: Record<string, unknown>
-): Promise<ActionResult> {
-  const campaign = await db.campaign.findUnique({
-    where: { id: campaignId },
-    select: { status: true, slug: true, instanceId: true },
-  })
-  if (!campaign) return { error: 'Campaign not found' }
-
-  // --- State machine guard ---
-  const validation = validateTransition(
-    campaign.status as CampaignStatus,
-    targetStatus
-  )
-  if (!validation.valid) return { error: validation.reason }
-
-  // --- Role guard ---
-  const roleOk = await checkRole(
-    playerId,
-    campaignId,
-    validation.requiredRole
-  )
-  if (!roleOk) {
-    return {
-      error: validation.requiredRole === 'admin'
-        ? 'Not authorized — admin role required'
-        : 'Not authorized — steward or higher role required',
-    }
-  }
-
-  // --- Execute the transition ---
-  await db.campaign.update({
-    where: { id: campaignId },
-    data: {
-      status: targetStatus,
-      ...extraData,
-    },
-  })
-
-  // --- Fire lifecycle hooks (non-blocking to the caller) ---
-  await fireLifecycleHooks({
-    campaignId,
-    from: campaign.status as CampaignStatus,
-    to: targetStatus,
-    actorId: playerId,
-    metadata: extraData as Record<string, unknown> | undefined,
-    timestamp: new Date(),
-  })
-
-  revalidatePath(`/campaigns/${campaign.slug}`)
-  revalidatePath('/admin/campaigns')
-
-  return { success: true, message: `Campaign status changed to ${targetStatus}` }
-}
-
-/**
- * Check whether a player satisfies the required role for a transition.
- */
-async function checkRole(
-  playerId: string,
-  campaignId: string,
-  required: RequiredRole
-): Promise<boolean> {
-  if (required === 'admin') return isGlobalAdmin(playerId)
-  return isStewardPlusForCampaign(playerId, campaignId)
 }
 
 // ---------------------------------------------------------------------------
@@ -181,14 +61,6 @@ export async function listCampaignsForReview(
 export type ReviewQueueCampaign = Awaited<ReturnType<typeof listCampaignsForReview>>[number]
 
 // ---------------------------------------------------------------------------
-// Result type
-// ---------------------------------------------------------------------------
-
-type ActionResult =
-  | { success: true; message: string }
-  | { error: string }
-
-// ---------------------------------------------------------------------------
 // submitForReview  —  Steward+ submits a DRAFT campaign for admin review
 // ---------------------------------------------------------------------------
 
@@ -198,13 +70,7 @@ export async function submitForReview(
   const playerId = await getPlayerId()
   if (!playerId) return { error: 'Not authenticated' }
 
-  return executeTransition(campaignId, 'PENDING_REVIEW', playerId, {
-    submittedAt: new Date(),
-    // Clear any previous rejection metadata on re-submission
-    rejectionReason: null,
-    reviewedById: null,
-    reviewedAt: null,
-  })
+  return submitForReviewAs(playerId, campaignId)
 }
 
 // ---------------------------------------------------------------------------
@@ -217,11 +83,7 @@ export async function approveCampaign(
   const playerId = await getPlayerId()
   if (!playerId) return { error: 'Not authenticated' }
 
-  return executeTransition(campaignId, 'APPROVED', playerId, {
-    reviewedById: playerId,
-    reviewedAt: new Date(),
-    rejectionReason: null,
-  })
+  return approveCampaignAs(playerId, campaignId)
 }
 
 // ---------------------------------------------------------------------------

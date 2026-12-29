@@ -11,6 +11,7 @@ import { getAlchemyStateMeta } from '@/lib/alchemy/alchemy-graph'
 import type { AlchemyState } from '@/lib/alchemy/alchemy-graph'
 import { ELEMENT_TOKENS } from '@/lib/ui/card-tokens'
 import schema from '../../../../schemas/moves/card-play.schema.json'
+import { FEELINGS } from './charge'
 
 type Json = Record<string, unknown>
 export interface Choice { v: string; label: string; tint?: string }
@@ -46,8 +47,37 @@ const tintOf = (v: string) => {
 export type Play = { move: string; lane?: string; campaign?: string; own_words?: string } & Record<string, unknown>
 
 const DEFS: Record<string, Json> = Object.fromEntries(
-  Object.values((schema as unknown as { $defs: Record<string, Json> }).$defs).map((d) => [((d.properties as Json).move as Json).const as string, d]))
+  Object.values((schema as unknown as { $defs: Record<string, Json> }).$defs)
+    .filter((d) => (d.properties as Json)?.move && ((d.properties as Json).move as Json).const !== 'aesthetic-feedback')
+    .map((d) => [((d.properties as Json).move as Json).const as string, d]))
 export const PLAY_IDS = Object.keys(DEFS)
+
+/** The visual card is a dedicated two-face interaction. Its shape comes from the same
+ * Pydantic CardPlay schema, while named parts come only from the look actually shown. */
+export function checkAesthetic(raw: unknown, parts: Choice[]):
+  { play: { move: 'aesthetic-feedback'; marks: { part: string; intent: 'keep' | 'adjust'; satisfaction: number }[];
+    charges: { feeling: string; strength: number }[]; own_words?: string } } | { error: string } {
+  const defs = (schema as unknown as { $defs: Record<string, Json> }).$defs
+  const shape = z.fromJSONSchema({ ...defs.AestheticFeedback, $defs: defs } as never)
+  const got = shape.safeParse(raw)
+  if (!got.success) {
+    const allowed = ((defs.AestheticCharge.properties as Json).feeling as Json).enum as string[]
+    const charges = (raw as { charges?: { feeling?: unknown }[] } | null)?.charges
+    const missing = Array.isArray(charges) && charges.find(c => typeof c?.feeling === 'string' && !allowed.includes(c.feeling))
+    if (missing) return { error: `${String(missing.feeling)} is missing from the typed feeling contract. Keep this card open while it is repaired.` }
+    return { error: 'The feedback card needs typed parts, Keep/Adjust and satisfaction from 0 to 5.' }
+  }
+  const play = got.data as { move: 'aesthetic-feedback'; marks: { part: string; intent: 'keep' | 'adjust'; satisfaction: number }[];
+    charges?: { feeling: string; strength: number }[]; own_words?: string }
+  const allowed = new Set(parts.map(p => p.v))
+  if (play.marks.some(m => !allowed.has(m.part))) return { error: 'This look does not hold that visual part.' }
+  if (new Set(play.marks.map(m => m.part)).size !== play.marks.length) return { error: 'Mark each visual part once.' }
+  const feelings = new Set(FEELINGS.map(f => f.name))
+  if ((play.charges ?? []).some(c => !feelings.has(c.feeling))) return { error: 'Choose a canonical felt charge.' }
+  if (new Set((play.charges ?? []).map(c => c.feeling)).size !== (play.charges ?? []).length)
+    return { error: 'Charge each feeling once.' }
+  return { play: { ...play, charges: play.charges ?? [] } }
+}
 
 /** An optional field is `anyOf [the shape, null]` in Pydantic's JSON Schema. */
 const inner = (p: Json): Json => (Array.isArray(p.anyOf) ? (p.anyOf as Json[]).find((x) => x.type !== 'null')! : p)
@@ -133,3 +163,4 @@ export function playLine(play: Play, held: Held): string {
   if (play.move === 'other-ways') { const [a, b, ...rest] = said; return [`${a} ${small(b)}`, ...rest].filter(Boolean).join('; ') }
   return said.filter(Boolean).join('; ')
 }
+

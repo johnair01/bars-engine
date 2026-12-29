@@ -19,11 +19,11 @@ the newer text. Wendell, 2026-12-25: "It's something I want to be able to call r
 3. **Clean Up.** Before proposing anything, search the board, the open pull requests and the tickets for each item
    (CLAUDE.md, "Fail-Fix Workflow"). Mark each as already ticketed with the id, already fixed with the fix, or new
    with the words searched.
-4. **Grow Up.** Fix the pick at its source: the rule module, the tool, the skill or the contract. When the fix is
+4. **Grow Up.** Name a capacity only if someone can now catch a signal they could not. Leave it out otherwise.
+5. **Show Up.** Fix the pick at its source: the rule module, the tool, the skill or the contract. When the fix is
    larger than the session, post a ticket for it (`post_ticket`). Every other new item gets its own fix or ticket
    in the same call; none is left for a later call. A workaround is written down where the next worker will find
-   it, or it is removed.
-5. **Show Up.** Give the ranked list. Each item carries the wrong signal, who it misleads, the fix at source and its
+   it, or it is removed. Then give the ranked list. Each item carries the wrong signal, who it misleads, the fix at source and its
    state: fixed here with the pull request or record, ticketed here with the id, or already fixed or ticketed. If
    every item was already ticketed or fixed, say so in `nothing_new`.
 

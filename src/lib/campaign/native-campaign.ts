@@ -4,8 +4,8 @@
  * `serves` edge to a LensGoal is neither. This file reads the native side for `bar_alignment` (tickets
  * cmxur6oz102119o993ngup4ns and cmxxubfpw040e9o99urdqaqi6). Rules:
  *   - The binding is exact: the row's id or slug is the record's id. A near match by name is not a binding.
- *   - Nothing is written. A campaign is opened by `createCampaign` behind /admin/campaigns/create, by a signed-in admin
- *     or steward, and no key or agent stands in for that sign-in.
+ *   - Nothing is written. A campaign is opened behind /admin/campaigns/create, or by the MCP tool open_campaign, as a signed-in
+ *     admin or steward. An agent on a person's own OAuth sign-in acts as that person; a shared key has no person behind it.
  *   - A campaign that is not LIVE, and the instances open to a steward, are shown only to a council caller. A member reads
  *     the same answer for a hidden campaign as for one that does not exist, as `getCampaign` does.
  */
@@ -31,7 +31,7 @@ export async function readNativeCampaign(db: Db, recordId: string, reader: Nativ
     return {
       status: 'missing' as const,
       admission: {
-        by: 'a signed-in admin, or an owner or steward of the instance', at: ADMISSION_PATH, slug: recordId,
+        by: 'a signed-in admin, or an owner or steward of the instance', at: ADMISSION_PATH, tool: 'open_campaign', slug: recordId,
         authority: offer.authority,
         instances: offer.instances.slice(0, MAX_LISTED).map(i => ({ id: i.id, slug: i.slug, name: i.name, campaigns: i.campaigns.map(c => ({ id: c.id, slug: c.slug, name: c.name, status: c.status })) })),
         ...(offer.instances.length > MAX_LISTED ? { more: offer.instances.length - MAX_LISTED } : {}),

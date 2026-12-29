@@ -6,6 +6,7 @@
  * The 30 submoves (move × operation) are transcribed verbatim from the core rules.
  */
 
+import { deckOutputBar } from './move-outputs'
 import type {
   BasicMove,
   Operation,
@@ -28,11 +29,11 @@ export interface MoveDef {
 }
 
 export const MOVES: MoveDef[] = [
-  { key: 'wake_up', label: 'Wake Up', abbr: 'WAKE', purpose: 'Detect charge', question: 'What is happening?', outputBar: 'awareness', campaignStem: 'What needs to be seen in this campaign' },
-  { key: 'open_up', label: 'Open Up', abbr: 'OPEN', purpose: 'Receive charge', question: 'What energy is trying to get through?', outputBar: 'experience', campaignStem: 'What energy or need is trying to get through in this campaign' },
-  { key: 'clean_up', label: 'Clean Up', abbr: 'CLEAN', purpose: 'Transform charge', question: 'What move is missing?', outputBar: 'insight', campaignStem: 'What move is missing for this campaign' },
-  { key: 'grow_up', label: 'Grow Up', abbr: 'GROW', purpose: 'Develop capability', question: 'Who must I become?', outputBar: 'wisdom', campaignStem: 'What capacity must we build for this campaign' },
-  { key: 'show_up', label: 'Show Up', abbr: 'SHOW', purpose: 'Invest capacity', question: 'What shall I create?', outputBar: 'artifact', campaignStem: 'What must we create or do for this campaign' },
+  { key: 'wake_up', label: 'Wake Up', abbr: 'WAKE', purpose: 'Detect charge', question: 'What is happening?', outputBar: deckOutputBar('wake_up'), campaignStem: 'What needs to be seen in this campaign' },
+  { key: 'open_up', label: 'Open Up', abbr: 'OPEN', purpose: 'Receive charge', question: 'What energy is trying to get through?', outputBar: deckOutputBar('open_up'), campaignStem: 'What energy or need is trying to get through in this campaign' },
+  { key: 'clean_up', label: 'Clean Up', abbr: 'CLEAN', purpose: 'Transform charge', question: 'What move is missing?', outputBar: deckOutputBar('clean_up'), campaignStem: 'What move is missing for this campaign' },
+  { key: 'grow_up', label: 'Grow Up', abbr: 'GROW', purpose: 'Develop capability', question: 'Who must I become?', outputBar: deckOutputBar('grow_up'), campaignStem: 'What capacity must we build for this campaign' },
+  { key: 'show_up', label: 'Show Up', abbr: 'SHOW', purpose: 'Invest capacity', question: 'What shall I create?', outputBar: deckOutputBar('show_up'), campaignStem: 'What must we create or do for this campaign' },
 ]
 
 export interface OperationDef {

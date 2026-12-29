@@ -21,8 +21,8 @@ const OPEN = withReceipt(parse({
   options: [{ option: 'a board of their own', state: 'folded', why: 'inside the third' }, { option: 'their board plus their campaigns', state: 'offered', why: 'holds both' }],
   stillOpen: ['whose board a visitor sees'],
 }), { actor: 'agent' })
-const GROW = parse({ move: 'growUp', builds: ['a.ts'], feedings: [{ face: 'regent', compost: 'record:clean-up-receipt-1', capability: 'Say which record holds' }] })
-const SHOW = parse({ move: 'showUp', shows: ['https://example.test'], reached: 'picked' })
+const GROW = parse({ move: 'growUp', feedings: [{ face: 'regent', compost: 'record:clean-up-receipt-1', capability: 'Say which record holds' }] })
+const SHOW = parse({ move: 'showUp', builds: ['a.ts'], shows: ['https://example.test'], reached: 'picked' })
 const without = (r: MoveRecord, k: keyof MoveRecord): MoveRecord => { const c = { ...r }; delete c[k]; return c }
 
 describe('the audit reads a stored receipt back', () => {
@@ -36,7 +36,6 @@ describe('the audit reads a stored receipt back', () => {
     expect(gaps(without(OPEN, 'options'))).toContain('options')
     expect(gaps(without(OPEN, 'answeredBy'))).toContain('q1, q2, q3, q4, q5, q6')
     expect(gaps(without(GROW, 'feedings'))).toContain('feedings')
-    expect(gaps(without(GROW, 'builds'))).toContain('builds')
     expect(gaps(without(SHOW, 'reached'))).toContain('reached')
   })
 
@@ -84,5 +83,41 @@ describe('the farm replay reads how far a Show Up reached', () => {
     const picked = (r: Parameters<typeof play>[0]) => play(r, 'bar:child').log.some(l => l.includes('picked bar:child'))
     expect(picked(['ripened'])).toBe(false)
     expect(picked(['ripened', 'picked'])).toBe(true)
+  })
+})
+
+describe('what each move makes (basic-moves-outputs-ruling-001)', () => {
+  const CLEAN = parse({ move: 'cleanUp', block: 'two records disagree' })
+  const START = [parse({ move: 'wakeUp', cites: ['t'] }), OPEN, CLEAN]
+  const agent = { actor: 'agent' as const }
+  const stamped = (r: MoveRecord) => withReceipt(r, agent)
+
+  it('walks the five moves: a Grow Up that names a capability and no build, then a Show Up that names what it built', () => {
+    expect(nextMove(START)).toMatchObject({ next: 'growUp' })
+    expect(nextMove(START).needs.join(' ')).not.toContain('builds')
+    expect(checkMove(START, stamped(GROW), agent)).toEqual({ ok: true })
+    const grown = [...START, stamped(GROW)]
+    expect(nextMove(grown)).toMatchObject({ next: 'showUp', needs: ['builds (what it made or did)', 'shows', 'reached (planted, watered, ripened, picked)'] })
+    expect(checkMove(grown, stamped(SHOW), agent)).toEqual({ ok: true })
+    expect(framesOf([...grown, SHOW])[0]).toMatchObject({ status: 'returned', moves: ['wakeUp', 'openUp', 'cleanUp', 'growUp', 'showUp'] })
+  })
+
+  it('refuses a build offered as growth, and a Show Up that names nothing it made', () => {
+    const built = checkMove(START, parse({ move: 'growUp', builds: ['a.ts'] }), agent)
+    expect(built).toMatchObject({ ok: false, reasons: [expect.stringContaining('makes a capability, not a build')] })
+    const empty = checkMove([...START, GROW], without(SHOW, 'builds'), agent)
+    expect(empty).toMatchObject({ ok: false, reasons: [expect.stringContaining('names what it made or did (builds)')] })
+  })
+
+  it('reads old records back as written: builds kept on a Grow Up, and no gap for a Show Up never asked', () => {
+    const oldGrow = parse({ ...GROW, builds: ['commit abc1234'] }), oldShow = without(SHOW, 'builds')
+    expect(oldGrow.builds).toEqual(['commit abc1234'])
+    expect(auditFrame([...START, oldGrow, oldShow]).gaps).toEqual([])
+    expect(auditReceipt(stamped(oldShow)).gaps.join(' ')).toContain('builds')
+  })
+
+  it('stamps the record itself, whatever a caller sends', () => {
+    expect(stamped(parse({ ...SHOW, outputs: 'mine' })).outputs).toBe('move-outputs/1')
+    expect(stamped(parse({ move: 'wakeUp', cites: ['t'] })).outputs).toBeUndefined()
   })
 })

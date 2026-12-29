@@ -5,14 +5,15 @@
  * @permissions signed-in player (the BAR belongs to that player's own private row); a visitor with no sign-in is sent to /login and back
  * @energyCost 0 (the BAR's own state, no model call)
  * @dimensions WHO:playerId, WHAT:SYSTEM, WHERE:board play card, ENERGY:0
- * @relationships SYSTEM (player BetweenPrivate play row), BAR (the private BAR being played)
+ * @relationships SYSTEM (native owner-scoped private CustomBar rounds), BAR (the private BAR being played)
  * @example GET /board/play/dinner
  * @agentDiscoverable false
  */
 import { NextRequest, NextResponse } from 'next/server'
 import { getCurrentPlayer } from '@/lib/auth'
 import { GAME_ID } from '@/lib/cultivation/chat/play'
-import { playReadFor, playSayFor } from '@/lib/cultivation/chat/store'
+import { db } from '@/lib/db'
+import { playReadStored, playSayStored } from '@/lib/cultivation/chat/store'
 import { playCardView } from '@/lib/cultivation/chat/card'
 import { playPageHtml, playPageMessage } from '@/lib/cultivation/chat/card-html'
 
@@ -29,13 +30,11 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ game: strin
   const player = await getCurrentPlayer()
   if (!player)
     return NextResponse.redirect(new URL(`/login?returnTo=${encodeURIComponent(`/board/play/${game}`)}`, req.url))
-  const a = await playReadFor(player.id, game)
-  if ('error' in a)
-    return new NextResponse(playPageMessage('This BAR could not be opened', a.error), { status: 200, headers: HTML })
+  const a = await playReadStored(db, player.id, game)
   return new NextResponse(playPageHtml(playCardView(a)), { headers: HTML })
 }
 
-/** One pick from the durable page: same playSayFor and digest guard as play_say. A refusal saves nothing. */
+/** One pick from the durable page: same native Stored say and digest guard as play_say. A refusal saves nothing. */
 export async function POST(req: NextRequest, ctx: { params: Promise<{ game: string }> }) {
   const { game } = await ctx.params
   if (!GAME_ID.test(game))
@@ -52,8 +51,6 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ game: stri
     return NextResponse.json({ error: 'say needs the move number, with your words after it if the move asks.' }, { status: 400, headers: JSON_HEADERS })
   if (typeof b.digest !== 'string')
     return NextResponse.json({ error: 'digest needs the state the card showed.' }, { status: 400, headers: JSON_HEADERS })
-  const a = await playSayFor(player.id, game, b.say, b.digest.trim(), 'board-play-page')
-  if ('error' in a)
-    return NextResponse.json({ error: a.error }, { status: 400, headers: JSON_HEADERS })
+  const a = await playSayStored(db, player.id, game, b.say, b.digest.trim(), { by: 'board-play-page' })
   return NextResponse.json({ view: playCardView(a), isError: !!a.refused }, { headers: JSON_HEADERS })
 }

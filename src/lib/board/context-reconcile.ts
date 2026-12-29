@@ -112,7 +112,7 @@ export type GoalPurpose = 'future' | 'historical'
 export interface GoalResolutionOptions { purpose?: GoalPurpose }
 
 /** Goals a ticket can no longer serve: what goalFrontier leaves out, and a goal already completed. A draft or parked goal
- * is not closed, so a ticket that already names one keeps it; goalOptions offers active goals only. */
+ * is not closed, so a ticket that already names one keeps it; goalOptions offers active goals and proposed ones (draft). */
 export const CLOSED_GOALS = ['archived', 'superseded', 'skipped', 'complete']
 
 /**

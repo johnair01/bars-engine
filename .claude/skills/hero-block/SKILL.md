@@ -21,9 +21,9 @@ offer as `followup` (`src/lib/work/hero-block.ts`); start from it when it is the
    their acceptance and their direction to them, and it starts no further handoff without authorization. If no
    useful action exists, make deliberate space and record that choice. Unrelated work goes under its own name.
 3. **Clean Up.** Before acting, write the benefit someone could observe and what stays the recipient's.
-4. **Grow Up.** Execute within authorized capacity and deliver the contribution where the recipient can reach it.
-   A proposal or an undelivered draft counts as nothing delivered.
-5. **Show Up.** Record support delivered and effect observed as two separate things. The effect is pass, fail,
+4. **Grow Up.** Name a capacity only if this block grew one. Leave it out otherwise.
+5. **Show Up.** Do it within authorized capacity, and deliver it where the recipient can reach it (`delivered_at`).
+   A proposal or an undelivered draft counts as nothing delivered. Record support delivered and effect observed as two separate things. The effect is pass, fail,
    unclear or untested, and pass or fail names its evidence. An effect still waiting to be seen is untested with
    `pending_until`. Say when the block is released: integrated, no longer useful, or withdrawn.
 

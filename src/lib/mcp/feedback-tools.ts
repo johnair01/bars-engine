@@ -86,9 +86,10 @@ TOOLS.push(...(FEEDBACK_TOOLS as unknown as (typeof TOOLS)[number][]))
 export async function postFeedbackTool(
   args: Record<string, unknown>,
   who: Author,
+  helper?: string,
 ): Promise<{ content: { type: 'text'; text: string }[]; isError: boolean }> {
   try {
-    const r = await postFeedback(args, who)
+    const r = await postFeedback(args, who, undefined, helper)
     return r.ok
       ? { content: [{ type: 'text', text: JSON.stringify(r, null, 2) }], isError: false }
       : { content: [{ type: 'text', text: r.error }], isError: true }

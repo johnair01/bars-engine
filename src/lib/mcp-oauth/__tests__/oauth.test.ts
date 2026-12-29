@@ -21,6 +21,7 @@ import { POST as mcpPost } from '@/app/api/mcp/route'
 import { boardTools } from '@/lib/mcp/tool-catalog'
 import { laneOfTool } from '@/lib/work/chatgpt-lane'
 import { resolveClient, registerClient, exchangeCode, createCode, READ_ONLY_TOOLS, MEMBER_READ_TOOLS, grantsOffered } from '@/lib/mcp-oauth'
+import { PLAY_TOOL_NAMES } from '@/lib/mcp/council-tools'
 
 const ORIGIN = 'https://board.test'
 const REDIRECT = 'https://claude.ai/api/mcp/auth_callback'
@@ -303,15 +304,16 @@ describe('the read-only grant', () => {
     expect(r.back.searchParams.get('error')).toBe('access_denied')
   })
 
-  it('lists only the read tools, with their definitions unchanged, and discovers over an authenticated call', async () => {
+  it('lists read tools plus all play tools, with their definitions unchanged, and discovers over an authenticated call', async () => {
     const { token } = await signIn({ redirect: CHATGPT_REDIRECT, scope: 'council:read' })
     expect(token!.scope).toBe('council:read')
     // An interactive lane's tools are shown only to a client that lane admits, and this client is on no lane.
     const readable = READ_ONLY_TOOLS.filter((n) => !laneOfTool(n))
     const full = boardTools()
     const ro = ((await (await rpc(token!.access_token, 'tools/list')).json()) as { result: { tools: { name: string }[] } }).result.tools
-    expect(ro.map((t) => t.name).sort()).toEqual([...readable].sort())
-    expect(ro).toEqual(JSON.parse(JSON.stringify(full.filter((t) => readable.includes(t.name)))))
+    const visible = [...new Set([...readable, ...PLAY_TOOL_NAMES])]
+    expect(ro.map((t) => t.name).sort()).toEqual([...visible].sort())
+    expect(ro).toEqual(JSON.parse(JSON.stringify(full.filter((t) => readable.includes(t.name) || PLAY_TOOL_NAMES.has(t.name)))))
     expect(ro.map((t) => t.name)).toContain('pipeline_status')
     for (const w of WRITE_TOOLS) expect(ro.map((t) => t.name)).not.toContain(w)
   })
@@ -367,17 +369,24 @@ describe('the invite gate for invited members', () => {
     expect((await authorizeGet(new NextRequest(authorizeUrl(clientId)))).status).toBe(403)
   })
 
-  it('offers an invited member read-only alone, with the safe read list', async () => {
+  it('offers an invited contributor the safe read list and the one feedback tool, and an observer the read list alone', async () => {
     session.player = member
     access.byPlayer.set('p-member', { kind: 'member', role: 'contributor' })
     const r = await signIn({ redirect: CHATGPT_REDIRECT, scope: 'council', decision: 'approve_read' })
     expect(r.html).not.toContain('Connect (read and write)')
     expect(r.html).toContain('Connect read-only')
+    expect(r.html).toContain('send a feedback note')
     expect(r.token!.scope).toBe('council:read')
-    const res = await rpc(r.token!.access_token, 'tools/list')
-    expect(res.status).toBe(200)
-    const names = ((await res.json()) as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name).sort()
-    expect(names).toEqual([...MEMBER_READ_TOOLS].sort())
+    const list = async () => {
+      const res = await rpc(r.token!.access_token, 'tools/list')
+      expect(res.status).toBe(200)
+      return ((await res.json()) as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name).sort()
+    }
+    const names = await list()
+    expect(names).toEqual([...new Set([...MEMBER_READ_TOOLS, ...PLAY_TOOL_NAMES, 'post_feedback'])].sort())
+    expect(names).toContain('play_record_reading')
+    access.byPlayer.set('p-member', { kind: 'member', role: 'observer' })
+    expect(await list()).toEqual([...new Set([...MEMBER_READ_TOOLS, ...PLAY_TOOL_NAMES])].sort())
     expect(names).not.toContain('post_rows')
     expect(names).not.toContain('read_research_model')
   })

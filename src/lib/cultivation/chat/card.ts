@@ -4,7 +4,7 @@
  * living-binding-cardless-host-fallback-ruling-001).
  *
  * One engine, one state: the card is a view of PlayAnswer from play.ts, and every pick still goes through
- * play_say / playSayFor with the digest of the state the player saw. The MCP App page draws it beside the chat;
+ * play_say / playSayStored with the digest of the state the player saw. The MCP App page draws it beside the chat;
  * the durable /board/play/<game> page draws the same view from the same private row for a client that prints no card.
  */
 import { BOARD_ORIGIN } from '@/lib/board/look-app/view'
