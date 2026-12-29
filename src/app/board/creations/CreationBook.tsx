@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 type Creation = { id: string; label: string; barId?: string; recipe: Record<string, unknown>; recipeSha: string; collective: boolean; events?: { id: string }[] }
 type Reply = { ok: boolean; creation?: Creation; creations?: Creation[]; error?: string }
@@ -10,7 +10,7 @@ export default function CreationBook({ bars }: { bars: { id: string; title: stri
   const [items, setItems] = useState<Creation[]>([]), [collective, setCollective] = useState<Creation[]>([]), [selected, select] = useState<Creation | null>(null)
   const [barId, setBarId] = useState(bars[0]?.id ?? ''), [open, setOpen] = useState(false), [status, setStatus] = useState('')
   const frame = useRef<HTMLIFrameElement>(null), selectedRef = useRef<Creation | null>(null), barRef = useRef(barId)
-  selectedRef.current = selected; barRef.current = barId
+  useLayoutEffect(() => { selectedRef.current = selected; barRef.current = barId }, [selected, barId])
   const refresh = async () => {
     const [own, shared] = await Promise.all([fetch('/api/creations', { cache: 'no-store' }), fetch('/api/creations?scope=collective', { cache: 'no-store' })])
     const [a, b] = await Promise.all([own.json() as Promise<Reply>, shared.json() as Promise<Reply>])
@@ -27,7 +27,7 @@ export default function CreationBook({ bars }: { bars: { id: string; title: stri
         if (!barRef.current || !event.data.recipe) { setStatus('Choose one of your BARs first.'); return }
         const r = await fetch('/api/creations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ barId: barRef.current, label: String(event.data.recipe.shape || 'Creation'), recipe: event.data.recipe }) })
         const d = await r.json() as Reply
-        if (!d.ok || !d.creation) { setStatus(d.error || 'Could not keep creation.'); return }
+        if (!d.ok || !d.creation) { setStatus(d.error || 'Try keeping your creation again.'); return }
         select(d.creation); setStatus('Kept in your inventory.'); await refresh()
       }
       if (event.data.kind === 'act' && selectedRef.current && typeof event.data.eventId === 'string') {
@@ -55,7 +55,7 @@ export default function CreationBook({ bars }: { bars: { id: string; title: stri
   `}</style><div className="book">
     <header><small>THE COMMONS · CARRIED ATLAS</small><h1>Your creations</h1><p>The objects you keep stay yours. You choose what enters the collective inventory.</p></header>
     <section><h2>Personal inventory</h2>{items.length ? <div className="shelf">{items.map(item => <article className="leaf" key={item.id}><strong>{item.label}</strong><small>{item.id}</small><small>{item.collective ? 'In collective inventory' : 'Private'}</small><div className="controls"><button onClick={() => reopen(item)}>Open and use</button><button className="secondary" onClick={() => toggleShare(item)}>{item.collective ? 'Remove from collective' : 'Add to collective'}</button></div></article>)}</div> : <p>No creation kept yet. The workbench can make your first one.</p>}</section>
-    <section><h2>Collective inventory</h2>{collective.length ? <div className="shelf">{collective.map(item => <article className="leaf" key={item.id}><strong>{item.label}</strong><small>{item.id}</small><p>Shared by its maker. This is not in your personal inventory.</p><small>{String(item.recipe.shape)} · {String(item.recipe.material)}</small></article>)}</div> : <p>No one has added a creation yet.</p>}</section>
+    <section><h2>Collective inventory</h2>{collective.length ? <div className="shelf">{collective.map(item => <article className="leaf" key={item.id}><strong>{item.label}</strong><small>{item.id}</small><p>Shared by its maker · collective inventory.</p><small>{String(item.recipe.shape)} · {String(item.recipe.material)}</small></article>)}</div> : <p>No one has added a creation yet.</p>}</section>
     <section><h2>Sigil workbench</h2>{bars.length ? <label>BAR to carry with this object <select value={barId} onChange={e => setBarId(e.target.value)}>{bars.map(b => <option key={b.id} value={b.id}>{b.title}</option>)}</select></label> : <p>A BAR is needed before you can keep a new object. You can still explore a sample on the bench.</p>}
       <div className="controls"><button onClick={() => { select(null); setOpen(true) }}>Make an object</button>{open && <button className="secondary" onClick={() => { setOpen(false); select(null); void refresh() }}>Return to inventory</button>}</div>
       <p className="status" role="status">{status}</p>{open && <iframe ref={frame} title="Sigil Foundry workbench" src={workshop} />}
