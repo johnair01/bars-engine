@@ -28,6 +28,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { witnessPickedMove } from '@/lib/fruit/move-source'
 import { verifyCommonsPickedSource } from '@/lib/fruit/commons-picked-source'
+import { ordinarySourceId } from '@/lib/cultivation/chat/source-game'
 import { COMMONS_SEED_ID } from '@/lib/cultivation/chat/native-bar'
 import { characterRigRefusal } from '@/lib/board/character-rig'
 import { GPU_TOOL_NAMES } from '@/lib/work/remote-gpu/gateway'
@@ -363,7 +364,10 @@ export async function logMoveTool(input: Record<string, unknown>, who: Principal
 
   // The carried Commons seed's picked move and trusted witness land together.
   const seedId = typeof input.bar === 'string' ? input.bar.trim().replace(/^bar:/, '') : ''
-  if (moveKey(input.move) === 'showUp' && input.reached === 'picked' && COMMONS_SEED_ID.test(seedId)) {
+  const picked = moveKey(input.move) === 'showUp' && input.reached === 'picked'
+  const ordinary = picked && ordinarySourceId('bar-native-' + seedId) === seedId
+    ? await db.customBar.findUnique({ where: { id: seedId }, select: { type: true, moveType: true } }) : null
+  if (picked && (COMMONS_SEED_ID.test(seedId) || (ordinary?.type === 'insight' && ordinary.moveType !== 'showUp'))) {
     if (input.roll !== undefined || input.rolls !== undefined) return bad('log_move: rolls belong to Open Up')
     try {
       return await db.$transaction(async tx => {
@@ -445,18 +449,20 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
   let barEdge: ReturnType<typeof barMintedEdge> | null = null
   let barOwnerId: string | null = null
   let barIsShowUp = false
+  let barIsOrdinarySeed = false
   if (built.bar) {
-    const bar = await store.customBar.findUnique({ where: { id: built.bar }, select: { id: true, creatorId: true, moveType: true } })
+    const bar = await store.customBar.findUnique({ where: { id: built.bar }, select: { id: true, creatorId: true, moveType: true, type: true } })
     if (!bar) return bad(`log_move: ${built.bar} is not a BAR the store holds`)
     barOwnerId = bar.creatorId
     barIsShowUp = bar.moveType === 'showUp'
+    barIsOrdinarySeed = ordinarySourceId('bar-native-' + built.bar) === built.bar && bar.type === 'insight' && !barIsShowUp
     const vib = await store.vibulon.findFirst({ where: { originSource: COLORLESS_ORIGIN_SOURCE, originId: built.bar },
       orderBy: { createdAt: 'asc' }, select: { id: true, createdAt: true } })
     if (vib) barEdge = barMintedEdge(built.bar, vib.id)
   }
   const barInfo = built.bar ? { bar: built.bar, ...(barEdge?.to ? { vibeulon: barEdge.to.slice('vibeulon:'.length) } : {}) } : {}
   const prior = await store.boardDocHead.findFirst({ where: { board: 'council', collection: 'records', docId: built.docId }, select: { docId: true, saveId: true } })
-  const carriedSeedPick = built.move === 'showUp' && parsed.record.reached === 'picked' && !!built.bar && COMMONS_SEED_ID.test(built.bar)
+  const carriedSeedPick = built.move === 'showUp' && parsed.record.reached === 'picked' && !!built.bar && (COMMONS_SEED_ID.test(built.bar) || barIsOrdinarySeed)
   let commonsOwner: string | null = null
   const already = !!prior
   if (prior && parsed.record.interview) {
@@ -482,6 +488,8 @@ async function logMoveChecked(args: Record<string, unknown>, who: Principal, rec
     const reasons = [...(verdict.ok ? [] : verdict.reasons), ...(refs?.errors ?? [])]
     if (reasons.length) return bad(`log_move refused, nothing written: ${reasons.join('; ')}. next_move says: ${JSON.stringify(nextMove(ledger, frameOf(record)))}`)
     if (carriedSeedPick && built.bar) {
+      if (barIsOrdinarySeed && await store.fruitMoveWitness.findFirst({ where: { sourceBarId: built.bar } }))
+        return bad('log_move: this original harvest already has a native picked witness')
       const admission = await verifyCommonsPickedSource(store, { sourceBarId: built.bar,
         actorPlayerId: who.via === 'oauth' ? who.playerId : null, ticketId: built.ticket, record, ledger })
       if (!admission.ok) return bad('log_move: ' + admission.reason)

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({ player: vi.fn(), source: vi.fn(), soil: vi.fn(), read: vi.fn(), say: vi.fn(), record: vi.fn(), findMany: vi.fn() }))
 vi.mock('@/lib/auth', () => ({ getCurrentPlayer: mocks.player }))
-vi.mock('@/lib/db', () => ({ db: { customBar: { findMany: mocks.findMany } } }))
+vi.mock('@/lib/db', () => ({ db: { customBar: { findMany: mocks.findMany }, fruitMoveWitness: { findMany: async () => [] }, fruitReceipt: { findUnique: async () => null } } }))
 vi.mock('@/lib/between/farm-store', () => ({ readOwnedSavedSoil: mocks.soil }))
 vi.mock('@/lib/cultivation/chat/native-bar', () => ({ readOrdinarySource: mocks.source }))
 vi.mock('@/lib/cultivation/chat/store', () => ({ playReadStored: mocks.read, playSayStored: mocks.say, recordPlayReading: mocks.record }))

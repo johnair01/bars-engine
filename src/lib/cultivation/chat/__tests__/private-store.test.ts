@@ -167,7 +167,7 @@ describe('native private BAR persistence and settlement', () => {
         expect(current.barId).toBe(id)
       }
       expect(current.phase).toBe('refined')
-      expect(current.moves).toEqual([])
+      expect(current.moves.map(m => m.id)).toEqual(['water_plot'])
       expect((await playSayStored(db, 'a', game, 'new_bar', current.digest)).refused).toBeTruthy()
       expect(rows.get(id)).toMatchObject({ ...original, inputs: expect.any(String), gardenId: 'personal:a' })
       expect(JSON.parse(rows.get(id)!.inputs)[0]).toEqual(JSON.parse(attachments)[0])

@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 import type { PlayAnswer } from '@/lib/cultivation/chat/play'
+import { newFarm } from '@/lib/between/farm'
+import { saveFarm, loadFarm } from '@/lib/between/farm-store'
+import { acceptFarmFruit } from '@/lib/fruit/receipts'
 
 const session = vi.hoisted(() => ({ playerId: null as string | null }))
 vi.mock('@/lib/auth', () => ({ getCurrentPlayer: async () => session.playerId ? { id: session.playerId } : null }))
@@ -8,12 +11,13 @@ vi.mock('next/headers', () => ({ cookies: async () => ({ get: (key: string) => k
 vi.mock('server-only', () => ({}))
 
 describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('Commons seed-to-pick-and-accept seam on disposable PostgreSQL', () => {
-  it('plays the real owned seed route, binds the existing test campaign frame, and accepts only the native picked witness', async () => {
+  it.each(['commons', 'homestead'] as const)('plays the real owned %s route, binds the existing campaign frame and accepts only the native picked witness', async (kind) => {
     if (!['localhost', '127.0.0.1', '[::1]'].includes(new URL(process.env.DATABASE_URL ?? '').hostname)) throw new Error('Local database required')
     vi.stubEnv('MCP_PRIVATE_BAR_KEY', 'ab'.repeat(32))
     const { db } = await import('@/lib/db')
     const seedRoute = await import('@/app/api/creations/quest-seed/route')
     const playRoute = await import('@/app/api/creations/quest-seed/play/route')
+    const homeRoute = await import('@/app/api/homestead/route')
     const { logMoveTool } = await import('@/lib/mcp/council-route-core-b')
     const fruitRoute = await import('@/app/api/between/fruit/route')
     const { NextRequest } = await import('next/server')
@@ -36,16 +40,33 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('Commons seed-to-
       await db.workTicket.create({ data: { id: ticket, sourceKey: 'test:' + id, title: 'Local native quest', brief: 'Play actual carried seed',
         basis: { campaign: 'record:' + campaign }, lanes: ['chatgpt'], lane: 'chatgpt' } })
       session.playerId = player
-      const award = await seedRoute.POST(post('', { quest: 'commons-first-forging', intention: 'A life with poignance' }))
-      expect(award.status).toBe(201)
-      const seedId: string = (await award.json()).seed.id
+      let seedId: string
+      if (kind === 'commons') {
+        const award = await seedRoute.POST(post('', { quest: 'commons-first-forging', intention: 'A life with poignance' }))
+        expect(award.status).toBe(201)
+        seedId = (await award.json()).seed.id
+      } else {
+        seedId = 'c' + randomUUID().replace(/-/g, '').slice(0, 24)
+        await db.customBar.create({ data: { id: seedId, rootId: seedId, creatorId: player, title: 'Original development BAR', description: 'A test source', type: 'insight', status: 'active', visibility: 'campaign', campaignRef: campaign } })
+        const home = id + '-home'
+        await db.betweenGarden.create({ data: { id: home, startedById: player, inviteToken: home, data: { kind: 'home' } } })
+        await saveFarm(db, home, player, newFarm())
+      }
       const frame = 'bar:' + seedId
-      const get = () => playRoute.GET(new Request(base + '/play?seedId=' + seedId))
-      const say = async (digest: string, pick: string, campaignId?: string) => (await (await playRoute.POST(post('/play', { seedId, action: 'say', say: pick, digest, campaignId }))).json()).play as PlayAnswer
-      const first = await (await get()).json()
-      let play = await say(first.play.digest, 'plant', campaign)
+      const homeURL = 'https://local.invalid/api/homestead'
+      const get = () => kind === 'commons' ? playRoute.GET(new Request(base + '/play?seedId=' + seedId)) : homeRoute.GET(new Request(homeURL + '?barId=' + seedId))
+      const say = async (digest: string, pick: string, campaignId?: string) => {
+        const req = kind === 'commons' ? post('/play', { seedId, action: 'say', say: pick, digest, campaignId }) : new Request(homeURL, { method: 'POST', body: JSON.stringify({ barId: seedId, action: 'say', say: pick, digest }) })
+        return (await (await (kind === 'commons' ? playRoute.POST(req) : homeRoute.POST(req))).json()).play as PlayAnswer
+      }
+      const first = (await (await get()).json()).play
+      let play = kind === 'commons' ? await say(first.digest, 'plant', campaign) : await say(first.digest, 'till: 4')
+      if (kind === 'homestead') {
+        expect(play.moves.map(m => m.id)).toEqual(['plant:3', 'inspect'])
+        play = await say(play.digest, '1')
+      }
       expect(play.refused).toBeUndefined()
-      const show = { move: 'showUp', result: 'Local route made and used the seed', bar: seedId, frame, builds: ['bar:' + seedId], shows: [base + '/play?seedId=' + seedId], reached: 'picked', skipped: [{ move: 'cleanUp', reason: 'No block in qualification fixture' }, { move: 'growUp', reason: 'No new capability required in qualification fixture' }] }
+      const show = { move: 'showUp', result: 'Local route made and used the seed', bar: seedId, frame, builds: ['bar:' + seedId], shows: [kind === 'commons' ? base + '/play?seedId=' + seedId : homeURL + '?barId=' + seedId], reached: 'picked', skipped: [{ move: 'cleanUp', reason: 'No block in qualification fixture' }, { move: 'growUp', reason: 'No new capability required in qualification fixture' }] }
       expect((await log(show)).ok).toBe(false)
       expect(await db.fruitMoveWitness.count({ where: { sourceBarId: seedId } })).toBe(0)
       const wake = await log({ move: 'wakeUp', result: 'Read owned planted seed', frame, parentFrame: 'root', cites: ['bar:' + seedId, 'ticket:' + ticket] })
@@ -67,6 +88,28 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('Commons seed-to-
       }
       expect(play.phase).toBe('refined')
       expect(await db.fruitMoveWitness.count({ where: { sourceBarId: seedId } })).toBe(0)
+      if (kind === 'homestead') {
+        const premature = await log(show)
+        expect(premature.ok, premature.raw).toBe(false)
+        expect(premature.raw).toContain('Pick the actual ripe plant')
+        const start = new Date().toISOString().slice(0, 10)
+        vi.useFakeTimers({ toFake: ['Date'] })
+        try {
+          for (let i = 0; i < 7; i++) {
+            vi.setSystemTime(new Date(Date.parse(start + 'T12:00:00Z') + i * 86400000))
+            const fresh = (await (await get()).json()).play
+            expect(fresh.moves.map((m: { id: string }) => m.id)).toContain('water_plot')
+            play = await say(fresh.digest, 'water_plot')
+            expect(play.refused).toBeUndefined()
+          }
+          const ready = (await (await get()).json()).play
+          expect(ready.moves.map((m: { id: string }) => m.id)).toEqual(['pick_fruit'])
+          play = await say(ready.digest, 'pick_fruit')
+          expect(play.refused).toBeUndefined()
+          const farm = await loadFarm(db, id + '-home', player)
+          expect(await acceptFarmFruit(db, { playerId: player, gardenId: id + '-home', harvestId: farm.harvests[0].id! })).toMatchObject({ ok: false, reason: 'Finish the campaign Show Up to receive this native fruit.' })
+        } finally { vi.useRealTimers() }
+      }
       const foreign = await log(show, other)
       expect(foreign.ok, foreign.raw).toBe(false)
       // Refused for whose seed it is, not for a field the record left out.
@@ -81,14 +124,25 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('Commons seed-to-
       session.playerId = other
       expect((await accept()).status).toBe(422)
       session.playerId = player
+      if (kind === 'homestead') {
+        const offered = (await (await get()).json())
+        expect(offered.nativeFruit).toMatchObject({ moveRecordId, receipt: null })
+        const acceptHome = () => homeRoute.POST(new Request(homeURL, { method: 'POST', body: JSON.stringify({ barId: seedId, action: 'accept_fruit', digest: offered.play.digest, moveRecordId }) }))
+        session.playerId = other
+        expect((await acceptHome()).status).toBe(404)
+        session.playerId = player
+        const result = await acceptHome()
+        expect(result.status).toBe(200)
+        expect((await result.json()).nativeFruit.receipt).toMatchObject({ fruit: { type: 'development-fruit', appearance: 'generic-pod' } })
+      }
       const firstFruit = await accept()
-      expect(firstFruit.status).toBe(201)
+      expect(firstFruit.status).toBe(kind === 'homestead' ? 200 : 201)
       const accepted = await firstFruit.json()
-      expect(accepted).toMatchObject({ replayed: false, receipt: { sourceBarId: seedId, ownerPlayerId: player } })
+      expect(accepted).toMatchObject({ replayed: kind === 'homestead', receipt: { sourceBarId: seedId, ownerPlayerId: player, fruit: { type: 'development-fruit', appearance: 'generic-pod' } } })
       const readFruit = () => fruitRoute.GET(new NextRequest(fruitURL + '?id=' + accepted.receipt.id))
       const stored = await readFruit()
       expect(stored.status).toBe(200)
-      expect(await stored.json()).toMatchObject({ id: accepted.receipt.id, sourceBarId: seedId, ownerPlayerId: player })
+      expect(await stored.json()).toMatchObject({ id: accepted.receipt.id, sourceBarId: seedId, ownerPlayerId: player, materialSha256: accepted.receipt.materialSha256, fruit: { type: 'development-fruit', appearance: 'generic-pod' } })
       session.playerId = other
       expect((await readFruit()).status).toBe(404)
       session.playerId = player
@@ -102,5 +156,5 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('Commons seed-to-
       session.playerId = null
       vi.unstubAllEnvs()
     }
-  }, 30_000)
+  }, 60_000)
 })

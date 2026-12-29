@@ -2,11 +2,15 @@ import { randomUUID } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 import { playReadStored, playSayStored, recordPlayReading } from '../store'
 import { awardCommonsSeed, readCommonsSeed, type CommonsSeedStore } from '@/lib/live/commons-first-adventure-seed'
-import { newFarm, water, pick, settle } from '@/lib/between/farm'
+import { newFarm } from '@/lib/between/farm'
 import { agentChange, loadSeeds, loadWorld } from '@/lib/between/farm-world-store'
 import { loadFarm, saveFarm } from '@/lib/between/farm-store'
 import { acceptFarmFruit, resolveAcceptedFruit } from '@/lib/fruit/receipts'
 import { CULTIVATION_SETTLEMENT_SOURCE, readNativeRound } from '../native-bar'
+
+// Only the session boundary is substituted; the HTTP handlers use the migrated local database.
+const session = vi.hoisted(() => ({ player: null as { id: string } | null }))
+vi.mock('@/lib/auth', () => ({ getCurrentPlayer: async () => session.player }))
 
 // Explicit local-only qualification. Never connect this test to production or to a pooled remote URL.
 describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('private play with migrated PostgreSQL', () => {
@@ -200,6 +204,8 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('private play wit
       })) })
       await a.betweenGarden.create({ data: { id: homeId, startedById: ids[0], inviteToken: id + '-home', data: { kind: 'home' } } })
       const now = new Date().toISOString()
+      const { GET, POST } = await import('@/app/api/homestead/route')
+      const routeUrl = 'https://example.test/api/homestead'
       const soil = newFarm()
       await saveFarm(a, homeId, ids[0], soil)
       const gift = await agentChange(a, homeId, ids[0], { kind: 'seed', captureId: seeds[0], text: 'Synthetic original expedition', lane: 'test' }, now)
@@ -233,7 +239,19 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('private play wit
         expect(inspected.digest).toBe(start.digest)
         expect(inspected.text).toContain('Available soil mana: ' + beforeSoil.mana)
         expect(await loadFarm(b, homeId, ids[0])).toEqual(beforeSoil)
-        const tills = await Promise.all([a, b].map(client => playSayStored(client, ids[0], game, '1: ' + chosen, start.digest)))
+        session.player = { id: ids[0] }
+        const routeOffer = await GET(new Request(routeUrl + '?barId=' + seed))
+        expect(routeOffer.status).toBe(200)
+        expect((await routeOffer.json()).play).toMatchObject({ barId: seed, digest: start.digest, moves: [{ id: 'till' }, { id: 'inspect' }] })
+        session.player = { id: ids[1] }
+        expect((await POST(new Request(routeUrl, { method: 'POST', body: JSON.stringify({ action: 'say', barId: seed, digest: start.digest, say: 'till: ' + chosen }) }))).status).toBe(404)
+        session.player = { id: ids[0] }
+        const httpTill = async () => {
+          const response = await POST(new Request(routeUrl, { method: 'POST', body: JSON.stringify({ action: 'say', barId: seed, digest: start.digest, say: 'till: ' + chosen }) }))
+          expect(response.status).toBe(200)
+          return (await response.json()).play
+        }
+        const tills = await Promise.all([httpTill(), playSayStored(b, ids[0], game, '1: ' + chosen, start.digest)])
         expect(tills.filter(t => !t.refused)).toHaveLength(1)
         const afterSoil = await loadFarm(b, homeId, ids[0])
         expect(afterSoil.slots[String(chosen - 1)]).toMatchObject({ state: 'tilled', plant: null })
@@ -247,7 +265,12 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('private play wit
         expect((await playReadStored(b, ids[1], game)).moves).toEqual([])
         expect((await playSayStored(b, ids[1], game, 'plant', start.digest)).refused).toBeTruthy()
         expect((await playSayStored(a, ids[0], game, '1', start.digest, { campaignId: 'wrong' })).refused).toBeTruthy()
-        const plants = await Promise.all([a, b].map(client => playSayStored(client, ids[0], game, '1', start.digest)))
+        const httpPlant = async () => {
+          const response = await POST(new Request(routeUrl, { method: 'POST', body: JSON.stringify({ action: 'say', barId: seed, digest: start.digest, say: '1' }) }))
+          expect(response.status).toBe(200)
+          return (await response.json()).play
+        }
+        const plants = await Promise.all([httpPlant(), playSayStored(b, ids[0], game, '1', start.digest)])
         expect(plants.filter(p => !p.refused)).toHaveLength(1)
         if (seed === seeds[0]) expect(await loadSeeds(b, homeId, ids[0])).toEqual([])
         let read = await playReadStored(b, ids[0], game)
@@ -271,38 +294,59 @@ describe.skipIf(process.env.BARS_PRIVATE_CHAT_DB_TEST !== '1')('private play wit
         expect(JSON.parse(row.inputs)[0]).toEqual(JSON.parse(attachments)[0])
         expect(row.inputs).not.toContain('test cultivation')
       }
-      // Exercise the existing physical reducer and accepted-material resolver on a disposable
-      // deterministic seven-day clock. This is not a hosted Homestead or five-basic-move witness.
-      let farm = await loadFarm(b, homeId, ids[0])
-      expect(Object.values(farm.slots).map(s => s.plant?.barId).sort()).toEqual([...seeds].sort())
+      // Exercise real authenticated Homestead HTTP actions, advancing only the disposable test clock.
       const startDay = now.slice(0, 10)
-      expect(pick(farm, 3, startDay, randomUUID()).ok).toBe(false)
-      for (let i = 0; i < 7; i++) {
-        const day = new Date(Date.parse(startDay + 'T00:00:00Z') + i * 86400000).toISOString().slice(0, 10)
-        farm = settle(farm, day)
-        for (const slot of [3, 7]) {
-          const result = water(farm, slot, 'mana', day)
-          expect(result.ok).toBe(true)
-          farm = result.farm
+      session.player = { id: ids[0] }
+      const getPlay = async (seed: string) => (await (await GET(new Request(routeUrl + '?barId=' + seed))).json()).play
+      const say = async (seed: string, digest: string, move: string) => POST(new Request(routeUrl, { method: 'POST', body: JSON.stringify({ action: 'say', barId: seed, digest, say: move }) }))
+      vi.useFakeTimers({ toFake: ['Date'] })
+      try {
+        for (let i = 0; i < 7; i++) {
+          const day = new Date(Date.parse(startDay + 'T00:00:00Z') + i * 86400000 + 43200000)
+          vi.setSystemTime(day)
+          for (const seed of seeds) {
+            const current = await getPlay(seed)
+            expect(current.moves.map((m: { id: string }) => m.id)).toContain('water_plot')
+            if (i === 0) {
+              const early = await say(seed, current.digest, 'pick_fruit')
+              expect((await early.json()).play.refused).toBeTruthy()
+              session.player = { id: ids[1] }
+              expect((await say(seed, current.digest, 'water_plot')).status).toBe(404)
+              session.player = { id: ids[0] }
+            }
+            const watered = await say(seed, current.digest, 'water_plot')
+            expect(watered.status).toBe(200)
+            expect((await watered.json()).play.refused).toBeUndefined()
+            expect((await (await say(seed, current.digest, 'water_plot')).json()).play.refused).toBeTruthy()
+          }
         }
-        await saveFarm(a, homeId, ids[0], farm)
-        farm = await loadFarm(b, homeId, ids[0])
-      }
-      for (const slot of [3, 7]) {
-        const harvestId = randomUUID()
-        const result = pick(farm, slot, new Date(Date.parse(startDay + 'T00:00:00Z') + 6 * 86400000).toISOString().slice(0, 10), harvestId)
-        expect(result.ok).toBe(true)
-        farm = result.farm
-        await saveFarm(a, homeId, ids[0], farm)
-        expect((await acceptFarmFruit(b, { gardenId: homeId, playerId: ids[1], harvestId })).ok).toBe(false)
-        const accepted = await acceptFarmFruit(b, { gardenId: homeId, playerId: ids[0], harvestId })
-        expect(accepted.ok).toBe(true)
-        if (!accepted.ok) throw new Error(accepted.reason)
-        expect(accepted.receipt.sourceBarId).toBe(result.harvest!.fromBarId)
-        expect(await resolveAcceptedFruit(a, accepted.receipt.id, ids[0])).toMatchObject({ ok: true })
-        expect(await acceptFarmFruit(a, { gardenId: homeId, playerId: ids[0], harvestId })).toMatchObject({ ok: true, replayed: true })
-      }
-      expect(await a.fruitReceipt.count({ where: { ownerPlayerId: ids[0] } })).toBe(2)
+        for (const seed of seeds) {
+          const ready = await getPlay(seed)
+          expect(ready.moves.map((m: { id: string }) => m.id)).toEqual(['pick_fruit'])
+          const results = await Promise.all([say(seed, ready.digest, 'pick_fruit'), say(seed, ready.digest, 'pick_fruit')])
+          const replies = await Promise.all(results.map(r => r.json()))
+          expect(replies.filter(r => r.ok && !r.play.refused)).toHaveLength(1)
+          const farm = await loadFarm(b, homeId, ids[0])
+          const harvests = farm.harvests.filter(h => h.fromBarId === seed)
+          expect(harvests).toHaveLength(1)
+          const harvestId = harvests[0].id!
+          expect(harvests[0].sourcePlot?.slot).toBe(seed === seeds[0] ? 3 : 7)
+          expect((await getPlay(seed)).moves).toEqual([])
+          expect((await acceptFarmFruit(b, { gardenId: homeId, playerId: ids[1], harvestId })).ok).toBe(false)
+          const accepted = await acceptFarmFruit(b, { gardenId: homeId, playerId: ids[0], harvestId })
+          if (seed === seeds[0]) {
+            expect(accepted).toMatchObject({ ok: false, reason: 'Finish the campaign Show Up to receive this native fruit.' })
+            continue
+          }
+          expect(accepted.ok).toBe(true)
+          if (!accepted.ok) throw new Error(accepted.reason)
+          expect(accepted.receipt.sourceBarId).toBe(seed)
+          expect(await resolveAcceptedFruit(a, accepted.receipt.id, ids[0])).toMatchObject({ ok: true })
+          expect(await acceptFarmFruit(a, { gardenId: homeId, playerId: ids[0], harvestId })).toMatchObject({ ok: true, replayed: true })
+        }
+      } finally { vi.useRealTimers() }
+      expect(await a.vibulon.count({ where: { ownerId: ids[0], originSource: 'farm' } })).toBe(2)
+      expect(await a.fruitReceipt.count({ where: { ownerPlayerId: ids[0] } })).toBe(1)
       expect(await a.customBar.count({ where: { creatorId: ids[0] } })).toBe(2)
       expect(await a.vibulon.count({ where: { ownerId: ids[0], originSource: 'bar_mint' } })).toBe(0)
     } finally {
