@@ -303,15 +303,17 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     const { serverSubgraphReader } = await import('@/lib/graph/subgraph-db')
     const reader = serverSubgraphReader()
     try {
-      if (args.export === true && (args.pageSize !== undefined || args.cursor !== undefined)) {
+      if (args.export === true && (args.pageSize !== undefined || args.cursor !== undefined || args.snapshotAt !== undefined)) {
         if (args.cursor !== undefined && (typeof args.cursor !== 'string' || !args.cursor)) return bad('graph export cursor must be a nonempty string')
         if (args.pageSize !== undefined && (typeof args.pageSize !== 'number' || !Number.isInteger(args.pageSize))) return bad('graph export pageSize must be an integer')
+        if (args.snapshotAt !== undefined && (typeof args.snapshotAt !== 'string' || !Number.isFinite(Date.parse(args.snapshotAt)))) return bad('graph export snapshotAt must be an ISO timestamp')
         return ok({ board: 'council', ...(await exportGraphPage(reader,
           typeof args.pageSize === 'number' ? args.pageSize : 100,
-          typeof args.cursor === 'string' ? args.cursor : undefined)) })
+          typeof args.cursor === 'string' ? args.cursor : undefined,
+          typeof args.snapshotAt === 'string' ? new Date(args.snapshotAt) : undefined)) })
       }
       if (args.export === true) return ok({ board: 'council', ...(await exportGraph(reader, typeof args.limit === 'number' ? args.limit : 5000)) })
-      if (args.pageSize !== undefined || args.cursor !== undefined) return bad('paged graph export requires export: true')
+      if (args.pageSize !== undefined || args.cursor !== undefined || args.snapshotAt !== undefined) return bad('paged graph export requires export: true')
       if (typeof args.root !== 'string' || !args.root.trim()) return bad('graph_subgraph needs root, or export: true')
       const kinds = Array.isArray(args.kinds) ? args.kinds.filter((k): k is string => typeof k === 'string') : undefined
       return ok({ board: 'council', ...(await subgraph(args.root, typeof args.depth === 'number' ? args.depth : 2, reader, kinds)) })
@@ -343,6 +345,10 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   }
   if (name === 'whats_next') {
     try {
+      if (args.surveyorFixture === true) {
+        const { fixtureSurveyorRun } = await import('@/lib/board/surveyor-fixture')
+        return ok({ board: 'council', surveyor: await fixtureSurveyorRun() })
+      }
       const { readWhatsNext } = await import('@/lib/board/whats-next-db')
       const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
       return ok({ board: 'council', ...(await readWhatsNext(db, { by: text(args.by), lane: text(args.lane) })) })
