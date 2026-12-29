@@ -82,6 +82,9 @@
   ],
   "record": {
     "move": "showUp",
+    "builds": [
+      "src/lib/board/move-rules.ts"
+    ],
     "shows": [
       "npx vitest run (exit 0)"
     ],

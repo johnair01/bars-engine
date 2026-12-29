@@ -4,6 +4,7 @@ import { db } from '@/lib/db'
 import { cookies } from 'next/headers'
 import { revalidatePath } from 'next/cache'
 import { InviteFullError, inviteIsFull, joinThroughInvite } from '@/lib/campaign/invite-join'
+import { HelperLinkError } from '@/lib/council/access'
 
 export type JoinFormResult =
   | { success: true; campaignSlug: string; alreadyMember: boolean }
@@ -106,6 +107,7 @@ export async function joinCampaign(
       return { success: true, campaignSlug: campaign.slug, alreadyMember }
     } catch (err: unknown) {
       if (err instanceof InviteFullError) return { error: 'This invitation has reached its maximum number of uses.' }
+      if (err instanceof HelperLinkError) return { error: err.message }
       if (err instanceof Error && err.message.includes('Unique constraint'))
         return { success: true, campaignSlug: campaign.slug, alreadyMember: true }
       console.error('[joinCampaign] Invite join failed:', err)

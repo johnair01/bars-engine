@@ -5,7 +5,7 @@ import { allowedCommonsRequest } from '@/lib/live/commons-account-bridge'
 
 const scene = '/live/commons-shared-foundation-001/candidate/first-adventure.html?native=1'
 
-export default function CommonsAdventureHost() {
+export default function CommonsAdventureHost({ playtest = false }: { playtest?: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null)
   useEffect(() => {
     const receive = async (event: MessageEvent) => {
@@ -28,6 +28,6 @@ export default function CommonsAdventureHost() {
     return () => window.removeEventListener('message', receive)
   }, [])
   return <main style={{ position: 'fixed', inset: 0, background: '#1d2422' }}>
-    <iframe ref={frame} src={scene} title="Your Commons adventure" style={{ width: '100%', height: '100%', border: 0 }} />
+    <iframe ref={frame} src={playtest ? `${scene}&playtest=1` : scene} title="Your Commons adventure" style={{ width: '100%', height: '100%', border: 0 }} />
   </main>
 }

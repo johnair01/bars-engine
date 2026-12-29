@@ -59,6 +59,8 @@ import { actorOf, buildMoveLog, moveKey, MOVES, readLedger, recordArgs, resolveR
 import { checkMove, frameOf, isChatInterview, lateMoves, type LateMove, nextMove, parseMoveRecord, InterviewSchema, SIMULATED_OPEN_UP, withReceipt } from '@/lib/board/move-rules'
 import { verifyInterview } from '@/lib/mcp/interview-acceptance'
 import { receiptDocs, rollGate, rollOpenUp, rollView, storedReceiptIds, withServerRolls } from '@/lib/board/ea-roll'
+import { unstaleMoveArgs, withStaleHint } from '@/lib/mcp/move-bar-tools'
+import { staleNote } from '@/lib/mcp/stale-args'
 import { barMintedEdge, edgesOfRow } from '@/lib/board/edges'
 import { isLook } from '@/lib/board/session-write'
 import { gateRow, type GateStore } from '@/lib/board/row-gate'
@@ -293,6 +295,22 @@ export const creatorTypeOf = async (playerId: string): Promise<string | null> =>
   (await db.player.findUnique({ where: { id: playerId }, select: { creatorType: true } }))?.creatorType ?? null
 
 export async function logMoveTool(input: Record<string, unknown>, who: Principal): Promise<ToolResult> {
+  // A chat that read the tool list before a move-rule change sends a field it does not know as text (move-bar-tools.ts).
+  // The server's version names its tool list, so a refusal can say which list is current.
+  const version = (await import('@/lib/mcp/tool-catalog')).serverVersion()
+  const stale = unstaleMoveArgs(input, version)
+  if (!stale.ok) return bad(stale.error)
+  const result = await logMoveRead(stale.args, who)
+  const first = result.content[0]
+  const textOut = first && first.type === 'text' ? first.text : ''
+  if (result.isError) return bad(withStaleHint(textOut, version, Object.keys(input)))
+  if (!stale.readAsJson.length) return result
+  let answer: Record<string, unknown>
+  try { answer = JSON.parse(textOut) as Record<string, unknown> } catch { return result }
+  return ok({ ...answer, staleToolList: staleNote(stale.readAsJson, version) })
+}
+
+async function logMoveRead(input: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   if (input.interview !== undefined) {
     if (moveKey(input.move) !== 'openUp' || input.roll !== undefined || input.rolls !== undefined
         || input.unpacking !== undefined || input.proposedVibeulons !== undefined || input.pendingAward !== undefined)

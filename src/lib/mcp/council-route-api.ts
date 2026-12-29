@@ -35,7 +35,8 @@ import { givenToken, tokenMatches } from '@/lib/council/token'
 import { memberToolAllowed, oauthConfigured, READ_ONLY_TOOLS, resourceMetadataUrl, SCOPE, SCOPE_NEWCOMER, SCOPE_READ, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
 import { privatePlayAuthConfigured } from '@/lib/cultivation/chat/auth'
 import { MAX_DOCS, MAX_IDS, MAX_LIVE_FILES, MAX_ROWS, PLAY_TOOL_NAMES, ROW_DATA, STRAND } from '@/lib/mcp/council-tools'
-import { toolsFor } from '@/lib/mcp/tool-catalog'
+import { publishedTypesOf, serverVersion, toolsFor } from '@/lib/mcp/tool-catalog'
+import { readOldForm, withOldFormNote } from '@/lib/mcp/stale-args'
 import { callOrientationStatus, callOrientationWalk } from '@/lib/orientation/checks'
 import { laneForWorkToken } from '@/lib/work/lanes'
 import { memberCanReadTicket, memberTicketRefusal, resolveCouncilAccess, type CouncilMemberScope } from '@/lib/council/access'
@@ -123,7 +124,6 @@ import {
   Principal,
   RpcId,
   SERVER_NAME,
-  SERVER_VERSION,
   SKILLS_EXT,
   ToolContent,
   ToolResult,
@@ -533,7 +533,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
     return ok({
       board: 'council',
       server: SERVER_NAME,
-      version: SERVER_VERSION,
+      version: serverVersion(),
       endpoint: '/api/mcp',
       store: 'bars-engine',
       signedInVia: who.via,
@@ -658,7 +658,7 @@ async function postRpc(req: NextRequest) {
       return rpcResult(id, {
         supportedVersions: [...MODERN_VERSIONS, ...PROTOCOL_VERSIONS],
         capabilities: CAPABILITIES,
-        _meta: { 'io.modelcontextprotocol/serverInfo': { name: SERVER_NAME, title: 'Council Board', version: SERVER_VERSION } },
+        _meta: { 'io.modelcontextprotocol/serverInfo': { name: SERVER_NAME, title: 'Council Board', version: serverVersion() } },
         instructions: INSTRUCTIONS,
         ...CACHE,
       })
@@ -668,7 +668,7 @@ async function postRpc(req: NextRequest) {
       return rpcResult(id, {
         protocolVersion,
         capabilities: CAPABILITIES,
-        serverInfo: { name: SERVER_NAME, title: 'Council Board', version: SERVER_VERSION },
+        serverInfo: { name: SERVER_NAME, title: 'Council Board', version: serverVersion() },
         instructions: INSTRUCTIONS,
       })
     }
@@ -682,12 +682,15 @@ async function postRpc(req: NextRequest) {
     case 'tools/call': {
       const rawName = params.name
       const name = typeof rawName === 'string' ? rawName : ''
-      const args = params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments)
+      const sent = params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments)
         ? (params.arguments as Record<string, unknown>)
         : {}
       if (!name) return rpcError(id, -32602, 'tools/call needs the tool name', missing)
       // Enforced before any handler runs, the look card's included: a read-only grant reaches the read tools only.
       const resolvedName = LEGACY_TOOL_NAMES[name] ?? name
+      // A chat holding an older tool list may send an array or object field as text: read it here, for every tool.
+      const old = readOldForm(sent, publishedTypesOf(resolvedName))
+      const args = old.args
       if (!toolAllowedForWho(who, resolvedName))
         return NextResponse.json(
           { jsonrpc: '2.0', id, error: { code: -32003, message: who.via === 'lane-token'
@@ -704,16 +707,16 @@ async function postRpc(req: NextRequest) {
       const outside = await memberScopeRefusal(resolvedName, args, who)
       if (outside) return rpcResult(id, { ...bad(outside) })
       const gate = await workLoopGate({ name: resolvedName, args, db, actor: who.via === 'lane-token' ? `lane:${who.lane}` : who.via })
-      if (gate) return rpcResult(id, { content: gate.content, isError: gate.isError })
+      if (gate) return rpcResult(id, withOldFormNote({ content: gate.content, isError: gate.isError }, old, serverVersion()))
       const look = await lookTool(name, args, params, who)
       if (look) return rpcResult(id, look)
       const result = await callTool(name, args, who)
-      return rpcResult(id, {
+      return rpcResult(id, withOldFormNote({
         content: result.content,
         isError: result.isError,
         ...(result.structuredContent ? { structuredContent: result.structuredContent } : {}),
         ...(result._meta ? { _meta: result._meta } : {}),
-      })
+      }, old, serverVersion()))
     }
     default:
       return rpcError(id, -32601, `Method not found: ${method || '(none)'}`, modern ? 404 : 200)

@@ -62,14 +62,14 @@ describe.skipIf(!local)('a move and its receipt on real PostgreSQL', () => {
 
     const cleaned = JSON.parse(await log({ move: 'cleanUp', block: 'b', card: 'fire_earth' })).docId
     const fed = (compost: string) => ({ face: 'regent', compost, capability: 'c' })
-    expect(await log({ move: 'growUp', builds: ['x'], feedings: [fed('gone')] })).toContain('compost gone (regent) is not')
-    const grown = JSON.parse(await log({ move: 'growUp', builds: ['x'], feedings: [fed(cleaned), fed(bar)] }))
+    expect(await log({ move: 'growUp', feedings: [fed('gone')] })).toContain('compost gone (regent) is not')
+    const grown = JSON.parse(await log({ move: 'growUp', feedings: [fed(cleaned), fed(bar)] }))
     const edges = (await db.boardEdge.findMany({ where: { board: 'council', fromNode: `record:${grown.docId}` } })).map(e => e.toNode)
     expect(edges).toEqual(expect.arrayContaining([`record:${cleaned}`, `bar:${bar}`]))
 
-    await log({ move: 'showUp', shows: ['x'], reached: 'watered' })
+    await log({ move: 'showUp', builds: ['x'], shows: ['x'], reached: 'watered' })
     expect(await next()).toMatchObject({ next: 'showUp', frames: [{ status: 'open', reached: 'watered' }] })
-    await log({ move: 'showUp', shows: ['x'], reached: 'picked', result: 'landed' })
+    await log({ move: 'showUp', builds: ['x'], shows: ['x'], reached: 'picked', result: 'landed' })
     const end = await next()
     expect(end).toMatchObject({ next: 'returned', frames: [{ status: 'returned', reached: 'picked' }] })
     expect(end.audit).toBeUndefined()

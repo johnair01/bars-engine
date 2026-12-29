@@ -31,7 +31,7 @@ export const ROW_DATA = {
 }
 
 /** The typed practice invocation (src/lib/work/practice-gate.ts), named in one line: the tool list has a size budget and the gate's parser checks the shape. */
-const PRACTICE_SCHEMA = { type: 'object', description: 'Optional: {move, mode: observation|execution, recovered?, receipt?, blocker?}' }
+const PRACTICE_SCHEMA = { type: 'object', description: 'Optional: {move, mode: observation|execution, recovered?, receipt?, blocker?, implementation?}. implementation, Show Up only: an ImplementationRun.' }
 
 export const TOOLS = [
   {
@@ -631,7 +631,7 @@ export const TOOLS = [
   {
     name: 'post_ticket',
     title: 'Make a work ticket from a chat ruling',
-    description: 'Write one ready work ticket. Give `ruling`, his words from a chat or thread, or for found work `from`, the ticket whose work turned it up (it keeps that goal and repo, claude lane). A repeat of ruling, source and title is refused. Without repo, files and done it stays out of the Freebuff and DeepAI lanes.',
+    description: 'Write one ready work ticket. Give `ruling`, his words from a chat or thread, or for found work `from`, the ticket whose work turned it up (it keeps that repo, and that goal unless you send a closer one; claude lane). Choose the goal the work best serves, or propose one with `newGoal`, and tell him which and why. A repeat of ruling, source and title is refused. Without repo, files and done it stays out of the Freebuff and DeepAI lanes.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -652,7 +652,8 @@ export const TOOLS = [
         repo: { type: 'string', description: 'The repo a lane works in, owner/name, e.g. `johnair01/bars-engine`.' },
         files: { type: 'array', items: { type: 'string' }, description: 'The paths a lane may change.' },
         done: { type: 'string', description: 'One sentence a check can test, saying when the work is done.' },
-        goal: { type: 'string', description: 'The goal it serves, a LensGoal id such as `career-q1`.' },
+        goal: { type: 'string', description: 'The open goal it best serves, by LensGoal id. A call without one lists them.' },
+        newGoal: { type: 'object', description: 'When no open goal fits: propose one. It waits as a draft until he keeps it.', properties: { title: { type: 'string', description: 'The outcome, one sentence.' }, why: { type: 'string', description: 'Why no open goal fits.' }, under: { type: 'string', description: 'The active goal it sits under.' }, domain: { type: 'string', description: 'Without under: relationships, career, money, health or allyship.' } }, required: ['title', 'why'] },
         needs: { type: 'array', items: { type: 'string' }, description: 'What a lane must hold to start it. `["image"]` means the work is a drawing: it goes to the image lane (chatgpt) whatever `lanes` says, and Claude lanes cannot claim it. Left out, a title naming concept art, key art, a character sheet or style frames counts the same; `[]` says not.' },
         build: { type: 'string', description: 'With concept art: the Claude build that follows, as a `then` line. The ticket becomes two: the concept ticket (image lane) and the build, held until the concept finishes with pictures.' },
         gate: { type: 'string', description: 'With build: `look` (default) holds the build for his approval of the pictures (unhold lifts it); `auto` readies it the moment the pictures exist.' },

@@ -3,18 +3,24 @@
 import { useState } from 'react'
 import type { CouncilOverview } from '@/lib/council/access'
 
+/** @ui-bible global-user-ui-bible-v0-1 (the helper form, from the shared ub- pieces: 44px targets, a label on every field, plain words, results read aloud) */
 type Props = {
   initial: CouncilOverview
   actorRole: 'owner' | 'steward'
   origin: string
+  /** Open campaigns this person may invite helpers to. */
+  campaigns?: Array<{ id: string; name: string }>
 }
 
-export function CouncilAccessManager({ initial, actorRole, origin }: Props) {
+export function CouncilAccessManager({ initial, actorRole, origin, campaigns = [] }: Props) {
   const [overview, setOverview] = useState(initial)
   const [email, setEmail] = useState('')
   const [role, setRole] = useState(actorRole === 'owner' ? 'contributor' : 'observer')
   const [lanes, setLanes] = useState('')
   const [personalTickets, setPersonalTickets] = useState(false)
+  const [helperName, setHelperName] = useState('')
+  const [helperRole, setHelperRole] = useState('contributor')
+  const [campaignId, setCampaignId] = useState(campaigns[0]?.id ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -38,6 +44,9 @@ export function CouncilAccessManager({ initial, actorRole, origin }: Props) {
       if (body.action === 'invite') {
         setEmail('')
         setNotice(`Invite created. Send this link to the invited address: ${data.inviteUrl ?? `${origin}/connect/council`}`)
+      } else if (body.action === 'helperLink') {
+        setHelperName('')
+        setNotice(`Send this link to ${String(body.name)} yourself. It works once, for 14 days: ${data.inviteUrl}`)
       } else {
         setNotice('Access updated.')
       }
@@ -50,6 +59,63 @@ export function CouncilAccessManager({ initial, actorRole, origin }: Props) {
 
   return (
     <div className="space-y-8">
+      {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+      {notice && <p role="status" className="text-sm text-emerald-300 break-all">{notice}</p>}
+
+      {campaigns.length > 0 && (
+        <form
+          className="ub-panel space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void post({ action: 'helperLink', name: helperName, role: helperRole, campaignId })
+          }}
+        >
+          <h2 className="ub-title">Invite a helper to a campaign</h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block">
+              <span>Who is it for?</span>
+              <input
+                type="text"
+                required
+                maxLength={80}
+                value={helperName}
+                onChange={(e) => setHelperName(e.target.value)}
+                className="ub-field"
+              />
+            </label>
+            <label className="block">
+              <span>Campaign</span>
+              <select
+                value={campaignId}
+                onChange={(e) => setCampaignId(e.target.value)}
+                className="ub-field"
+              >
+                {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </label>
+            <label className="block">
+              <span>What they can do</span>
+              <select
+                value={helperRole}
+                onChange={(e) => setHelperRole(e.target.value)}
+                className="ub-field"
+              >
+                <option value="contributor">Contributor: play and send feedback</option>
+                <option value="observer">Observer: play and look</option>
+              </select>
+            </label>
+          </div>
+          <button
+            type="submit"
+            disabled={busy}
+            className="ub-button primary"
+          >
+            Make their link
+          </button>
+          <p className="ub-quiet text-sm">One link joins them to the campaign and makes them a helper. Nothing is sent until you send it.</p>
+        </form>
+      )}
+
       <form
         className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5 space-y-4"
         onSubmit={(e) => {
@@ -63,7 +129,7 @@ export function CouncilAccessManager({ initial, actorRole, origin }: Props) {
           })
         }}
       >
-        <h2 className="font-semibold">Invite someone</h2>
+        <h2 className="font-semibold">Invite by email, to the Council Board only</h2>
         <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto]">
           <input
             type="email"
@@ -111,8 +177,6 @@ export function CouncilAccessManager({ initial, actorRole, origin }: Props) {
           The invite link carries a secret sent to this address. A verified Google or GitHub email also accepts the
           invite on sign-in.
         </p>
-        {error && <p className="text-sm text-red-300">{error}</p>}
-        {notice && <p className="text-sm text-emerald-300 break-all">{notice}</p>}
       </form>
 
       <section className="space-y-3">

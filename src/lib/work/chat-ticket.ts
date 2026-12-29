@@ -11,22 +11,23 @@ import { validateManifest } from './manifest'
 import { cleanContract } from './contract'
 import { goalOwners } from '@/lib/board/context-reconcile-db'
 import { checkGoal, goalOptions, goalRefusal, type GoalRemedy } from './alignment-gate'
+import { proposeGoal, readNewGoal, type ServedGoal } from './ticket-goal'
 import { conceptBrief, IMAGE_LANES, needsImage, NEEDS_IMAGE } from './concept-art'
 
 type Db = PrismaClient | Prisma.TransactionClient
 const clip = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
 
 export async function postChatTicket(db: Db, a: Record<string, unknown>, owners = goalOwners()):
-  Promise<{ ok: true; id: string; lane: string; state: string; build?: { id: string; lane: string; state: string } } | { ok: false; error: string; remedy?: GoalRemedy }> {
+  Promise<{ ok: true; id: string; lane: string; state: string; goal: ServedGoal; build?: { id: string; lane: string; state: string } } | { ok: false; error: string; remedy?: GoalRemedy }> {
   const title = clip(a.title, 200), brief = clip(a.brief, 20000), ruling = clip(a.ruling, 4000)
   const source = clip(a.source, 300), by = clip(a.by, 120), postedAs = clip(a.postedAs, 200)
   if (!title) return { ok: false, error: 'post_ticket needs title' }
   if (!brief) return { ok: false, error: 'post_ticket needs brief: what the worker does, written as a `then` line is' }
   // Work a worker found while on another ticket needs no words of his: it names that ticket in `from` and takes its
-  // goal. Anything wider than that goal is a question for him, not a ticket.
+  // goal, unless the worker chooses a closer one or proposes one.
   const from = ruling ? '' : clip(a.from, 80).replace(/^ticket:/, '')
   if (!ruling && !from) return { ok: false, error: 'post_ticket needs ruling (his words, quoted exactly) or from (the ticket whose work turned this up). A ticket with neither is refused.' }
-  if (!ruling) return postFound(db, a, { title, brief, from, by, postedAs })
+  if (!ruling) return postFound(db, a, { title, brief, from, by, postedAs }, owners)
   if (!source) return { ok: false, error: 'post_ticket needs source: the thread or chat and the message id where he said it' }
   const lanes = parseExplicitLanes(a.lanes)
   if (!lanes.ok) return { ok: false, error: lanes.error }
@@ -62,12 +63,9 @@ export async function postChatTicket(db: Db, a: Record<string, unknown>, owners 
     // delivers the exact pinned bytes and proves retrieval by its nonce challenge (body-utf8-v1 is its PROFILE_BODY).
     if (p.inheritance) inherit = { ...(inherit.manifest ? inherit : { manifest: p.inheritance.pin.manifest, manifestDigest: p.inheritance.pin.manifestDigest }), ...inherit, inheritance: p.inheritance }
   }
-  // A goal is admitted only when it resolves the way a claim will resolve it; otherwise he is offered real ones.
-  const goal = await checkGoal(db, contract.goal ?? '', owners)
-  if (goal.status !== 'resolved') {
-    const remedy = await goalOptions(db, `${title} ${brief} ${contract.done ?? ''}`, owners)
-    return { ok: false, error: `post_ticket needs goal, a LensGoal the ticket serves: ${goalRefusal(goal, remedy)}`, remedy }
-  }
+  const goal = await servedGoal(db, a, contract.goal, `${title} ${brief} ${contract.done ?? ''}`, by, owners)
+  if (!goal.ok) return goal
+  contract.goal = goal.proposed ? goal.served.id : contract.goal
   const digest = createHash('sha256').update([ruling, source, title].join('\n')).digest('hex').slice(0, 24)
   const common = { rows: [], answer: ruling, label: 'chat ruling', steer: '', savedAt: at,
     basis: 'chat', ruling, source, at, ...(by ? { by } : {}), ...(postedAs ? { postedAs } : {}), ...(Object.keys(contract).length ? { contract } : {}) }
@@ -81,7 +79,7 @@ export async function postChatTicket(db: Db, a: Record<string, unknown>, owners 
       basis: { ...common, needs: [], conceptRequired: true, blockedOn: [c.ticket.id], gate } as never,
       lanes: lanes.lanes, explicitLanes: lanes.explicit, state: 'held' })
     await db.workTicket.update({ where: { id: c.ticket.id }, data: { basis: { ...((c.ticket.basis ?? {}) as object), unblocks: [b.ticket.id] } as Prisma.InputJsonValue } })
-    return { ok: true, id: c.ticket.id, lane: c.ticket.lane, state: c.ticket.state, build: { id: b.ticket.id, lane: b.ticket.lane, state: b.ticket.state } }
+    return { ok: true, id: c.ticket.id, lane: c.ticket.lane, state: c.ticket.state, goal: goal.served, build: { id: b.ticket.id, lane: b.ticket.lane, state: b.ticket.state } }
   }
   const r = await pushTicket(db, {
     sourceKey: `chat/${digest}`, title, brief,
@@ -89,15 +87,27 @@ export async function postChatTicket(db: Db, a: Record<string, unknown>, owners 
     lanes: lanes.lanes, explicitLanes: lanes.explicit,
   })
   if (!r.created) return { ok: false, error: `duplicate: this ruling, source and title already made ticket ${r.ticket.id}` }
-  return { ok: true, id: r.ticket.id, lane: r.ticket.lane, state: r.ticket.state }
+  return { ok: true, id: r.ticket.id, lane: r.ticket.lane, state: r.ticket.state, goal: goal.served }
+}
+
+/** The goal the worker chose, admitted only when it resolves the way a claim will resolve it, or the new one it proposes. */
+async function servedGoal(db: Db, a: Record<string, unknown>, chosen: string | undefined, about: string, by: string, owners: string[]):
+  Promise<{ ok: true; served: ServedGoal; proposed: boolean } | { ok: false; error: string; remedy?: GoalRemedy }> {
+  const n = await readNewGoal(db, a.newGoal, a.goal, owners)
+  if (!n.ok) return n
+  if (n.asked) return { ok: true, served: await proposeGoal(db, n.asked, by, owners), proposed: true }
+  const goal = await checkGoal(db, chosen ?? '', owners)
+  if (goal.status === 'resolved') return { ok: true, served: { id: goal.goal!, title: goal.title ?? null }, proposed: false }
+  const remedy = await goalOptions(db, about, owners)
+  return { ok: false, error: `post_ticket needs goal, a LensGoal the ticket serves: ${goalRefusal(goal, remedy)}`, remedy }
 }
 
 /**
- * A ticket filed from another ticket. It takes that ticket's goal and repo, goes to the claude lane only (the Box starts
+ * A ticket filed from another ticket. It takes that ticket's goal unless the worker names a closer one, takes its repo, goes to the claude lane only (the Box starts
  * other lanes unattended, so a found ticket never starts itself), and carries no ruling, so nothing reads it as his yes.
  */
-async function postFound(db: Db, a: Record<string, unknown>, t: { title: string; brief: string; from: string; by: string; postedAs: string }):
-  Promise<{ ok: true; id: string; lane: string; state: string } | { ok: false; error: string }> {
+async function postFound(db: Db, a: Record<string, unknown>, t: { title: string; brief: string; from: string; by: string; postedAs: string }, owners: string[]):
+  Promise<{ ok: true; id: string; lane: string; state: string; goal: ServedGoal } | { ok: false; error: string; remedy?: GoalRemedy }> {
   if (!t.by) return { ok: false, error: 'a found ticket needs by: the session filing it' }
   if (a.lanes !== undefined || a.build !== undefined || a.gate !== undefined || a.manifest !== undefined || a.artifactType !== undefined)
     return { ok: false, error: 'a found ticket takes no lanes, build, gate, manifest or artifactType; it goes to the claude lane' }
@@ -105,12 +115,19 @@ async function postFound(db: Db, a: Record<string, unknown>, t: { title: string;
   if (!source) return { ok: false, error: `from: ticket ${t.from} is not in the store` }
   const kept = cleanContract((source.basis as { contract?: unknown } | null)?.contract)
   const asked = cleanContract({ repo: a.repo, files: a.files, done: a.done, goal: a.goal })
-  if (!kept.goal) return { ok: false, error: `from: ticket ${t.from} serves no goal, so it cannot pass one on. Ask him on the board, or file with his ruling.` }
-  if (asked.goal && asked.goal !== kept.goal) return { ok: false, error: `a found ticket keeps its source's goal (${kept.goal}). Work for another goal is a board question.` }
   if (asked.repo && kept.repo && asked.repo !== kept.repo) return { ok: false, error: `a found ticket keeps its source's repo (${kept.repo})` }
   if (!asked.done) return { ok: false, error: 'a found ticket needs done: one sentence a check can test' }
+  // The source's goal passes on as it stands; one the worker chooses or proposes is checked first.
+  const own = !!asked.goal && asked.goal !== kept.goal
+  let goal: ServedGoal
+  if (kept.goal && !own && a.newGoal === undefined) goal = { id: kept.goal, title: (await checkGoal(db, kept.goal, owners)).title ?? null }
+  else {
+    const g = await servedGoal(db, a, asked.goal, `${t.title} ${t.brief} ${asked.done}`, t.by, owners)
+    if (!g.ok) return g
+    goal = g.served
+  }
   const at = new Date().toISOString()
-  const contract = { ...asked, goal: kept.goal, ...(kept.repo ? { repo: kept.repo } : {}) }
+  const contract = { ...asked, goal: goal.id, ...(kept.repo ? { repo: kept.repo } : {}) }
   const digest = createHash('sha256').update([t.from, t.title].join('\n')).digest('hex').slice(0, 24)
   const r = await pushTicket(db, {
     sourceKey: `found/${digest}`, title: t.title, brief: t.brief, lanes: ['claude'] as never, explicitLanes: true,
@@ -118,5 +135,5 @@ async function postFound(db: Db, a: Record<string, unknown>, t: { title: string;
       source: `ticket:${t.from}`, at, by: t.by, ...(t.postedAs ? { postedAs: t.postedAs } : {}), contract } as never,
   })
   if (!r.created) return { ok: false, error: `duplicate: ticket ${t.from} already made ticket ${r.ticket.id} with this title` }
-  return { ok: true, id: r.ticket.id, lane: r.ticket.lane, state: r.ticket.state }
+  return { ok: true, id: r.ticket.id, lane: r.ticket.lane, state: r.ticket.state, goal }
 }
