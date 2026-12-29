@@ -217,7 +217,10 @@ export async function putLiveFiles(args: Record<string, unknown>): Promise<ToolR
   const { gatePublication } = await import('@/lib/work/inheritance-boundary')
   const gate = await gatePublication(files.map((raw) => {
     const f = (raw ?? {}) as Record<string, unknown>
-    return { path: typeof f.path === 'string' ? f.path.trim() : '', ...(typeof f.text === 'string' ? { text: f.text } : {}) }
+    const path = typeof f.path === 'string' ? f.path.trim() : ''
+    const text = typeof f.text === 'string' ? f.text : typeof f.base64 === 'string' && /[.]html?$/i.test(path)
+      ? Buffer.from(f.base64, 'base64').toString('utf8') : undefined
+    return { path, text }
   }), args.inheritance as never)
   if (!gate.ok) return bad(gate.error)
   // The voice gate (live/copy-gate.ts, voice-gate-coverage-1): a page whose player copy hits the scan is refused whole.

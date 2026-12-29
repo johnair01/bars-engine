@@ -173,6 +173,9 @@ function loads(texts: string[], needles: string[]): boolean {
 export async function checkInheritance(pin: Pin, sub: Submission, produced: { path: string; text: string }[],
   reader: InheritanceReader, now = new Date()): Promise<Receipt> {
   const missing: Missing[] = []
+  if (produced.some(f => isCandidatePath(f.path)))
+    missing.push({ requirement: 'publication', tier: 'produced', reason: 'candidate page is exploratory',
+      fix: 'Submit the canonical path for qualification. Candidate publication remains available for practice.' })
   const receiver = typeof sub.receiver === 'string' ? sub.receiver : null
   const { reqs, unknown } = pinnedRequirements(pin)
   const reqOfRef = (ref: string) => reqs.find((r) => r.sources.includes(ref))?.id ?? 'source'

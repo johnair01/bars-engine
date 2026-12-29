@@ -164,8 +164,8 @@ export const PROFILES: Profile[] = [
   ...(['character', 'environment', 'ui-surface'] as const).map((kind): Profile => ({
     id: `${kind}-contract-v1`,
     match: { artifactType: [kind] },
-    // Pinned at the ticket only. No live game is governed by name yet, so publication and looks are unchanged.
-    games: /(?!)/,
+    // This known exhibit also needs a preflight before its first file exists.
+    games: kind === 'ui-surface' ? /^living-bibliography-[0-9]+$/ : /(?!)/,
     requirements: [
       {
         id: `${kind}-design-contract`,
@@ -191,4 +191,11 @@ export function profilesFor(sel: Selectors): Profile[] {
 
 export function profileForGame(game: string): Profile | null {
   return PROFILES.find((p) => p.games.test(game)) ?? null
+}
+
+export function declaresUI(brief: unknown, done: unknown) {
+  return [brief, done].some(s => typeof s === 'string' &&
+    (/\bartifactType[\s:=]+['"]?ui-surface\b/i.test(s)
+      || /\bplay\s+(?:https?:\/\/[^/\s]+)?\/live\/[\w.-]+\/[\w./-]+\.html?\b/i.test(s)
+      || /\bsigned-in Commons\b/i.test(s) && /\b(?:approved models|in-world interaction)\b/i.test(s)))
 }

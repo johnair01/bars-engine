@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allowedCommonsRequest } from '@/lib/live/commons-account-bridge'
+import { allowedCommonsRequest, commonsReport } from '@/lib/live/commons-account-bridge'
 
 describe('Commons account bridge', () => {
   it('relays only the creation and Seed Keeper operations', () => {
@@ -16,4 +16,16 @@ describe('Commons account bridge', () => {
     expect(allowedCommonsRequest('PATCH', '/api/creations/../../admin')).toBe(false)
     expect(allowedCommonsRequest('GET', 'https://example.com')).toBe(false)
   })
+})
+
+it('keeps repair notes explicit and restricts reads to the four modeled targets', () => {
+  const at = new Date().toISOString()
+  const body = { target: 'mcp-desk', note: '  Recheck the axe ', at, lanes: ['claude'], by: 'owner', screenshot: {} }
+  expect(commonsReport(body, 'https://game.test')).toEqual({ surface: 'commons-mcp-desk',
+    pageTitle: 'Commons · mcp-desk', at, note: 'Recheck the axe', pageUrl: 'https://game.test/board/creations/commons' })
+  expect(commonsReport({ ...body, target: 'not-a-target' }, '')).toBeNull()
+  expect(commonsReport({ ...body, note: '  ' }, '')).toBeNull()
+  expect(allowedCommonsRequest('GET', '/api/feedback/commons?target=mcp-desk')).toBe(true)
+  expect(allowedCommonsRequest('GET', '/api/feedback/commons?target=mcp-desk&player=other')).toBe(false)
+  expect(allowedCommonsRequest('POST', '/api/feedback/note')).toBe(false)
 })

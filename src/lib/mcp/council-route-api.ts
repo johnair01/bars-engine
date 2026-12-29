@@ -280,10 +280,10 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'claude_context') return claudeContextTool(args, who)
   if (name === 'ticket_check') return ticketCheck(args, who)
   if (name === 'inheritance_check') {
-    const t = typeof args.ticketId === 'string' ? await db.workTicket.findUnique({ where: { id: args.ticketId }, select: { basis: true } }) : null
+    const t = typeof args.ticketId === 'string' ? await db.workTicket.findUnique({ where: { id: args.ticketId }, select: { basis: true, brief: true } }) : null
     if (typeof args.ticketId === 'string' && !t) return bad(`No ticket ${args.ticketId}`)
     const { inheritanceCheck } = await import('@/lib/work/inheritance-boundary')
-    const r = await inheritanceCheck(args, t?.basis ?? null)
+    const r = await inheritanceCheck(args, t?.basis ?? null, undefined, t?.brief)
     return 'error' in r ? bad(String(r.error)) : ok(r)
   }
   if (name === 'read_ticket') return readTicket(args, who)
