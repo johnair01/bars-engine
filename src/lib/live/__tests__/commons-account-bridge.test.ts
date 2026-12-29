@@ -1,0 +1,14 @@
+import { describe, expect, it } from 'vitest'
+import { allowedCommonsRequest } from '@/lib/live/commons-account-bridge'
+
+describe('Commons account bridge', () => {
+  it('relays only the creation and Seed Keeper operations', () => {
+    expect(allowedCommonsRequest('POST', '/api/creations/quest-seed')).toBe(true)
+    expect(allowedCommonsRequest('GET', '/api/creations')).toBe(true)
+    expect(allowedCommonsRequest('PATCH', '/api/creations/creation-'+'a'.repeat(32))).toBe(true)
+    expect(allowedCommonsRequest('DELETE', '/api/creations')).toBe(false)
+    expect(allowedCommonsRequest('POST', '/api/mcp')).toBe(false)
+    expect(allowedCommonsRequest('PATCH', '/api/creations/../../admin')).toBe(false)
+    expect(allowedCommonsRequest('GET', 'https://example.com')).toBe(false)
+  })
+})
