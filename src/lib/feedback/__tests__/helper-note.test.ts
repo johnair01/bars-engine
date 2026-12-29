@@ -47,7 +47,7 @@ const rpc = async (method: string, params: Record<string, unknown>, sub: string 
 const tool = (args: unknown, sub?: string | null) => rpc('tools/call', { name: 'post_feedback', arguments: args }, sub)
 
 beforeEach(() => {
-  vi.stubEnv('MCP_OAUTH_SECRET', 'x'.repeat(40)); vi.stubEnv('COUNCIL_MENU_TOKEN', 'council-key'); vi.stubEnv('BOARD_OWNER_PLAYER_ID', 'p-owner')
+  vi.stubEnv('MCP_OAUTH_SECRET', 'x'.repeat(40)); vi.stubEnv('COUNCIL_MENU_TOKEN', 'council-key'); vi.stubEnv('BARS_PUBLIC_URL', ORIGIN); vi.stubEnv('BOARD_OWNER_PLAYER_ID', 'p-owner')
   Object.assign(h, { role: 'contributor', status: 'active', session: 'p-ann', stored: [], pictures: 0 })
 })
 
