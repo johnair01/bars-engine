@@ -6,6 +6,24 @@ Sources (read through the Council Board MCP, 2026-12-18):
 - Instruction to play them: Wendell 2026-12-18, "all Claude threads moving forward must use the basic moves and log their results in the council board as well as any BARs they may create or develop while doing the work as well as being able to metabolize vibeulon counts."
 - These five are not the 15 Emotional Alchemy moves in `get_bar_cultivation_contract`. EA moves are practices a player does on a felt shift, and that contract mints nothing.
 
+## What each move makes
+
+One list, `src/lib/allyship-deck/move-outputs.ts`. The deck's glossary, `log_move`, `next_move` and this table read it or are
+tested against it; Python reads `schemas/moves/move-outputs.json`. Rulings: `basic-moves-outputs-ruling-001` and `-002`,
+`farm-move-mapping-ruling-002` and `-003`, `plant-seed-full-cycle-ruling-001`.
+
+| Move | What it does | What it makes | On the farm (PLANT SEED) | `log_move` fields |
+| --- | --- | --- | --- | --- |
+| Wake Up | Find the seed and do the research. | awareness | A seed is in the inventory. | `cites` |
+| Open Up | Receive the charge and till toward the desired experience. | the desired experience | The ground is tilled, in a domain and a campaign. | `unpacking`, `plot`, `options` |
+| Clean Up | Clear the weeds and stones. | insight or compost | Weeds and stones are cleared, and a weed may become compost. | `block` |
+| Grow Up | Feed compost to a named Game Master face. | a capability | A face is fed, and it gives back a capability. | `feedings` |
+| Show Up | Apply the capacity: plant, build, do and show. | an artifact or an action | The seed is planted. | `builds`, `shows`, `reached` |
+
+Wendell, 2026-12-26: *"Grow up isn't a build but a capability"* and *"Show up is where builds happen"*. A move can hold all
+five inside it: PLANT SEED ends when its Show Up plants, and WATER is a move of its own (`water-is-its-own-move-ruling-001`).
+The deck's stored words (awareness, experience, insight, wisdom, artifact) stay as they are.
+
 ## The protocol (paste into server instructions, the worker routine prompt, or a project hook)
 
 Every thread plays the game to do the work. Before and during any ticket:
@@ -13,8 +31,8 @@ Every thread plays the game to do the work. Before and during any ticket:
 1. Wake Up. Find context: `read_ticket`, `list_open`, `find_records`, `query_custom_bars` (pass `agent`), `canon_lookup`. Then make the BAR first: `create_custom_bar` with `moveType: "wakeUp"`, `agent: "claude/<thread>"`, `parentId` the BAR it grows from if any. Cite the ids you found. A record is evidence behind the BAR, never in place of it.
 2. Open Up. Open the options or the context to the person or the work (the unpacking, alternatives, who it touches). `create_custom_bar` with `moveType: "openUp"`.
 3. Clean Up. Name and clear what blocks it (a refused call, a failing check, a stale assumption). `moveType: "cleanUp"`.
-4. Grow Up. Build the capacity that overcomes the block (the fix, the tool, the test). `moveType: "growUp"`.
-5. Show Up. Take the aligned action and show it (merged or ready PR, live page, answer in chat). `moveType: "showUp"`.
+4. Grow Up. Feed what Clean Up pulled to a named Game Master face, and name the capability it gives back. No build is asked for. `moveType: "growUp"`.
+5. Show Up. Use the capacity: build the fix, the tool or the test, or take the action, and show it (merged or ready PR, live page, answer in chat). `moveType: "showUp"`.
 
 Rules:
 - Skip Clean Up or Grow Up only with a reason (`skipped`); never skip Wake Up, Open Up or Show Up. Do not Wake twice in a row without a named new fact. The board enforces these (below).
@@ -75,8 +93,8 @@ Since NPG-15 the board decides the next move. The rules live in one module, `src
 - `log_move` refuses a move out of order, or missing what it must carry, before it writes anything, dry or live. The move
   carries its fields beside `result`: Wake Up `cites` (at least one id it found) and, straight after another Wake Up,
   `newFact`; Open Up `unpacking` with all six questions (`q1` and `q3` with `sources`, `q2` and `q4` feelings each with
-  `origin`, `q5` the logic for each of those feelings, `q6` reservations); Clean Up `block`; Grow Up `builds`; Show Up
-  `shows`. Open Up, Grow Up and Show Up also carry a receipt (next section). Moving forward past Clean Up or Grow Up needs `skipped: [{ move, reason }]`, or an exemption Wake Up or Open
+  `origin`, `q5` the logic for each of those feelings, `q6` reservations); Clean Up `block`; Grow Up `feedings`; Show Up
+  `builds` and `shows`. Open Up, Grow Up and Show Up also carry a receipt (next section). Moving forward past Clean Up or Grow Up needs `skipped: [{ move, reason }]`, or an exemption Wake Up or Open
   Up recorded (`exemptions`). Open Up and Wake Up are never passed over. Going back to an earlier move before Show Up is
   allowed. The order is kept within each frame.
 - An agent's `q2` and `q4` are always `origin: "rolled"`, from two rolls of the Emotional Alchemy d20 in `rolls`
@@ -114,9 +132,10 @@ the compost that that face takes in and outputs capabilities"*. `log_move` refus
   rest. An agent that logs a person's answer says where they gave it (`source`). `socratic` and `stillOpen` are optional.
   When no person gave an answer or made the choice, the record is stored `simulated`, and `next_move` says so.
 - **Grow Up** feeds a weed to a face. `feedings: [{ face, compost, capability, seen? }]` names the Game Master face, the
-  Clean Up record or BAR it was fed, and what can be done now that could not before, beside `builds`. The board looks the
+  Clean Up record or BAR it was fed, and what can be done now that could not before. A build is not asked for. `seen`, how it
+  worked on a case its maker had not used, is what qualifies the capability. The board looks the
   compost up and refuses one from another move. With no weed to feed, pass over Grow Up with a reason.
-- **Show Up** says how far it `reached`: `planted`, `watered`, `ripened` or `picked`. The frame stays open until it is
+- **Show Up** names what it made or did (`builds`), shows it (`shows`) and says how far it `reached`: `planted`, `watered`, `ripened` or `picked`. The frame stays open until it is
   picked. Log a further Show Up as it gets further, or go back to a Clean Up when something comes up. The closing read is
   asked once it is ripened.
 
@@ -124,10 +143,33 @@ The four stages are his (`farm-move-mapping-ruling-002`). What each means for a 
 ruled: planted is built, watered is tested and shown, ripened is live, and picked is used where it lives with how it landed
 known.
 
+Moves logged before `move-outputs/1` keep their words. A Grow Up that lists `builds` reads back with them, and a Show Up from
+then is not marked as missing `builds`, because nobody asked it. New records carry `outputs: "move-outputs/1"`, set by the server.
+
 `auditReceipt` and `auditFrame` in `src/lib/board/move-rules.ts` read stored moves back with the same rules, and `next_move`
 answers what they find as `audit`. Moves logged before 2026-12-26 are not refused or rewritten: their gaps are listed, and a
 Show Up with no stage still returns its frame. The rules can check that a weed exists and a face is named. They cannot check
 that the growth was real; `seen` is where that is written.
+
+## Implementation is a Show Up
+
+Implement, or Implementation, is bounded production inside a Show Up (records `rhizomia-implementation-practice-002` and
+`implement-show-up-placement-ratchet-001`). It is not a sixth move, a card or a scheduler, and it is never a Grow Up. The recipe
+is `.claude/skills/implement/SKILL.md`. The type is `ImplementationRun` in `backend/app/contracts/practice_moves.py`, with its
+twin in `src/lib/work/implementation-run.ts`; one set of cases tests both.
+
+- **Where it is checked.** A lane checkpoint (`claude_team_checkpoint`, `chatgpt_checkpoint`, `gemini_checkpoint`) takes the run
+  as `practice.implementation`, beside `move: "Show Up"`. `practice_check` runs the same rules dry and says what it could not see.
+- **What the server holds it to.** The claimed ticket is its parent and its authority. Its target stays inside the repository
+  and files the ticket's contract names. Every round starts where the last one ended, ends at a checkpointed revision, and
+  names child moves that `log_move` wrote on this ticket.
+- **The budget is spent once.** Rounds, time, compute and cost are bound by the first run and travel with the ticket through
+  every later claim. A run that drops earlier rounds, changes the budget or renames the work is refused. Usage is what the
+  worker reports; nothing meters it.
+- **How it ends.** `ready-for-qualification`, `obstructed`, `scope-changed` or `budget-exhausted`. It returns to its parent
+  ticket and accepts nothing. A lane completion is refused while the last run ended any way but ready.
+- **Not covered.** `work_begin`, `work_advance` and `work_finish` carry no Implementation run. A worker there can check one with
+  `practice_check`, which stores nothing.
 
 ## The EA d20 rolls inside log_move
 

@@ -1,0 +1,898 @@
+{
+ "about": "Cases for ImplementationRun, read by backend/tests/test_contracts/test_practice_moves.py and src/lib/work/__tests__/implementation-run.test.ts. Each case sets paths on `base` (\"__drop__\" removes one). `refused` is text its error holds; null means it validates.",
+ "base": {
+  "parent_move": "showUp",
+  "parent_ticket": "t1",
+  "parent_target": "milestone-1",
+  "desired_creation": "a working receiver",
+  "acceptance": [
+   "a replay reads the same receipt"
+  ],
+  "residual": "the replay is missing",
+  "trigger": "implementation-request",
+  "authority": [
+   "ticket:t1"
+  ],
+  "target": {
+   "repo": "johnair01/bars-engine",
+   "paths": [
+    "src/lib/work/"
+   ]
+  },
+  "initial_checkpoint": "a000001",
+  "budget": {
+   "max_rounds": 2,
+   "seconds": 120,
+   "compute_units": 10,
+   "cost_minor": 0,
+   "compute_unit": "cpu-second",
+   "currency": "USD"
+  },
+  "rounds": [
+   {
+    "before": "a000001",
+    "after": "b0f820d",
+    "touched": [
+     "src/lib/work/a.ts"
+    ],
+    "actions": [
+     {
+      "move": "showUp",
+      "receipt_id": "move-t1-showup-1",
+      "receipt": {
+       "outcome": "success",
+       "result": "receiver changed",
+       "refs": [
+        "b0f820d"
+       ]
+      }
+     }
+    ],
+    "usage": {
+     "seconds": 20,
+     "compute_units": 3,
+     "cost_minor": 0
+    }
+   }
+  ],
+  "exit": "ready-for-qualification",
+  "exit_detail": "send it to the receiver",
+  "exit_evidence": [
+   "b0f820d"
+  ]
+ },
+ "cases": [
+  {
+   "name": "a bounded round, ready for qualification",
+   "set": [],
+   "refused": null
+  },
+  {
+   "name": "a child Clean Up before the child Show Up",
+   "set": [
+    [
+     [
+      "rounds",
+      0,
+      "actions"
+     ],
+     [
+      {
+       "move": "cleanUp",
+       "receipt_id": "move-t1-cleanup-1",
+       "receipt": {
+        "outcome": "success",
+        "result": "receiver changed",
+        "refs": [
+         "b0f820d"
+        ]
+       }
+      },
+      {
+       "move": "showUp",
+       "receipt_id": "move-t1-showup-1",
+       "receipt": {
+        "outcome": "success",
+        "result": "receiver changed",
+        "refs": [
+         "b0f820d"
+        ]
+       }
+      }
+     ]
+    ]
+   ],
+   "refused": null
+  },
+  {
+   "name": "one named file as the target",
+   "set": [
+    [
+     [
+      "target",
+      "paths"
+     ],
+     [
+      "src/lib/work/a.ts"
+     ]
+    ]
+   ],
+   "refused": null
+  },
+  {
+   "name": "inherited rounds within the same budget",
+   "set": [
+    [
+     [
+      "prior_rounds"
+     ],
+     [
+      {
+       "before": "a000001",
+       "after": "b0f820d",
+       "touched": [
+        "src/lib/work/a.ts"
+       ],
+       "actions": [
+        {
+         "move": "showUp",
+         "receipt_id": "move-t1-showup-1",
+         "receipt": {
+          "outcome": "success",
+          "result": "receiver changed",
+          "refs": [
+           "b0f820d"
+          ]
+         }
+        }
+       ],
+       "usage": {
+        "seconds": 20,
+        "compute_units": 3,
+        "cost_minor": 0
+       }
+      }
+     ]
+    ],
+    [
+     [
+      "previous_run_receipt"
+     ],
+     "checkpoint:1"
+    ],
+    [
+     [
+      "rounds"
+     ],
+     [
+      {
+       "before": "b0f820d",
+       "after": "c0f820d",
+       "touched": [
+        "src/lib/work/a.ts"
+       ],
+       "actions": [
+        {
+         "move": "showUp",
+         "receipt_id": "move-t1-showup-2",
+         "receipt": {
+          "outcome": "success",
+          "result": "receiver changed",
+          "refs": [
+           "b0f820d"
+          ]
+         }
+        }
+       ],
+       "usage": {
+        "seconds": 20,
+        "compute_units": 3,
+        "cost_minor": 0
+       }
+      }
+     ]
+    ]
+   ],
+   "refused": null
+  },
+  {
+   "name": "a residual that Qualifying returned",
+   "set": [
+    [
+     [
+      "trigger"
+     ],
+     "qualification-residual"
+    ],
+    [
+     [
+      "qualification_receipt"
+     ],
+     "record:q-1"
+    ]
+   ],
+   "refused": null
+  },
+  {
+   "name": "obstructed before any production",
+   "set": [
+    [
+     [
+      "rounds"
+     ],
+     []
+    ],
+    [
+     [
+      "exit"
+     ],
+     "obstructed"
+    ],
+    [
+     [
+      "exit_detail"
+     ],
+     "no authority to write"
+    ]
+   ],
+   "refused": null
+  },
+  {
+   "name": "the next round would overrun",
+   "set": [
+    [
+     [
+      "exit"
+     ],
+     "budget-exhausted"
+    ],
+    [
+     [
+      "next_round_estimate"
+     ],
+     {
+      "seconds": 101,
+      "compute_units": 0,
+      "cost_minor": 0
+     }
+    ]
+   ],
+   "refused": null
+  },
+  {
+   "name": "the rounds are used up",
+   "set": [
+    [
+     [
+      "budget",
+      "max_rounds"
+     ],
+     1
+    ],
+    [
+     [
+      "exit"
+     ],
+     "budget-exhausted"
+    ]
+   ],
+   "refused": null
+  },
+  {
+   "name": "placed under Grow Up",
+   "set": [
+    [
+     [
+      "parent_move"
+     ],
+     "growUp"
+    ]
+   ],
+   "refused": "parent_move"
+  },
+  {
+   "name": "no budget",
+   "set": [
+    [
+     [
+      "budget"
+     ],
+     "__drop__"
+    ]
+   ],
+   "refused": "budget"
+  },
+  {
+   "name": "a budget of no rounds",
+   "set": [
+    [
+     [
+      "budget",
+      "max_rounds"
+     ],
+     0
+    ]
+   ],
+   "refused": "max_rounds"
+  },
+  {
+   "name": "a budget written as text",
+   "set": [
+    [
+     [
+      "budget",
+      "seconds"
+     ],
+     "120"
+    ]
+   ],
+   "refused": "seconds"
+  },
+  {
+   "name": "time over budget",
+   "set": [
+    [
+     [
+      "budget",
+      "seconds"
+     ],
+     10
+    ]
+   ],
+   "refused": "resource budget exceeded"
+  },
+  {
+   "name": "cost over budget",
+   "set": [
+    [
+     [
+      "rounds",
+      0,
+      "usage",
+      "cost_minor"
+     ],
+     1
+    ]
+   ],
+   "refused": "resource budget exceeded"
+  },
+  {
+   "name": "one round too many",
+   "set": [
+    [
+     [
+      "prior_rounds"
+     ],
+     [
+      {
+       "before": "a000001",
+       "after": "b0f820d",
+       "touched": [
+        "src/lib/work/a.ts"
+       ],
+       "actions": [
+        {
+         "move": "showUp",
+         "receipt_id": "move-t1-showup-1",
+         "receipt": {
+          "outcome": "success",
+          "result": "receiver changed",
+          "refs": [
+           "b0f820d"
+          ]
+         }
+        }
+       ],
+       "usage": {
+        "seconds": 20,
+        "compute_units": 3,
+        "cost_minor": 0
+       }
+      }
+     ]
+    ],
+    [
+     [
+      "previous_run_receipt"
+     ],
+     "checkpoint:1"
+    ],
+    [
+     [
+      "rounds"
+     ],
+     [
+      {
+       "before": "b0f820d",
+       "after": "c0f820d",
+       "touched": [
+        "src/lib/work/a.ts"
+       ],
+       "actions": [
+        {
+         "move": "showUp",
+         "receipt_id": "move-t1-showup-2",
+         "receipt": {
+          "outcome": "success",
+          "result": "receiver changed",
+          "refs": [
+           "b0f820d"
+          ]
+         }
+        }
+       ],
+       "usage": {
+        "seconds": 20,
+        "compute_units": 3,
+        "cost_minor": 0
+       }
+      }
+     ]
+    ],
+    [
+     [
+      "budget",
+      "max_rounds"
+     ],
+     1
+    ]
+   ],
+   "refused": "round budget exceeded"
+  },
+  {
+   "name": "a round that starts somewhere else",
+   "set": [
+    [
+     [
+      "rounds",
+      0,
+      "before"
+     ],
+     "deadbee"
+    ]
+   ],
+   "refused": "discontinuous"
+  },
+  {
+   "name": "a round that changed nothing",
+   "set": [
+    [
+     [
+      "rounds",
+      0,
+      "after"
+     ],
+     "a000001"
+    ]
+   ],
+   "refused": "left the artifact as it was"
+  },
+  {
+   "name": "a round that only thought about it",
+   "set": [
+    [
+     [
+      "rounds",
+      0,
+      "actions"
+     ],
+     [
+      {
+       "move": "wakeUp",
+       "receipt_id": "move-t1-wakeup-1",
+       "receipt": {
+        "outcome": "success",
+        "result": "receiver changed",
+        "refs": [
+         "b0f820d"
+        ]
+       }
+      }
+     ]
+    ]
+   ],
+   "refused": "production is a Show Up"
+  },
+  {
+   "name": "a build logged under a child Grow Up alone",
+   "set": [
+    [
+     [
+      "rounds",
+      0,
+      "actions"
+     ],
+     [
+      {
+       "move": "growUp",
+       "receipt_id": "move-t1-growup-1",
+       "receipt": {
+        "outcome": "success",
+        "result": "receiver changed",
+        "refs": [
+         "b0f820d"
+        ]
+       }
+      }
+     ]
+    ]
+   ],
+   "refused": "production is a Show Up"
+  },
+  {
+   "name": "an action with no evidence",
+   "set": [
+    [
+     [
+      "rounds",
+      0,
+      "actions",
+      0,
+      "receipt"
+     ],
+     {
+      "outcome": "partial",
+      "result": "trust me",
+      "refs": []
+     }
+    ]
+   ],
+   "refused": "needs evidence"
+  },
+  {
+   "name": "a receipt counted twice",
+   "set": [
+    [
+     [
+      "prior_rounds"
+     ],
+     [
+      {
+       "before": "a000001",
+       "after": "b0f820d",
+       "touched": [
+        "src/lib/work/a.ts"
+       ],
+       "actions": [
+        {
+         "move": "showUp",
+         "receipt_id": "move-t1-showup-1",
+         "receipt": {
+          "outcome": "success",
+          "result": "receiver changed",
+          "refs": [
+           "b0f820d"
+          ]
+         }
+        }
+       ],
+       "usage": {
+        "seconds": 20,
+        "compute_units": 3,
+        "cost_minor": 0
+       }
+      }
+     ]
+    ],
+    [
+     [
+      "previous_run_receipt"
+     ],
+     "checkpoint:1"
+    ],
+    [
+     [
+      "rounds"
+     ],
+     [
+      {
+       "before": "b0f820d",
+       "after": "c0f820d",
+       "touched": [
+        "src/lib/work/a.ts"
+       ],
+       "actions": [
+        {
+         "move": "showUp",
+         "receipt_id": "move-t1-showup-1",
+         "receipt": {
+          "outcome": "success",
+          "result": "receiver changed",
+          "refs": [
+           "b0f820d"
+          ]
+         }
+        }
+       ],
+       "usage": {
+        "seconds": 20,
+        "compute_units": 3,
+        "cost_minor": 0
+       }
+      }
+     ]
+    ]
+   ],
+   "refused": "receipt repeated"
+  },
+  {
+   "name": "ready with nothing produced",
+   "set": [
+    [
+     [
+      "rounds"
+     ],
+     []
+    ]
+   ],
+   "refused": "requires a new executed round"
+  },
+  {
+   "name": "ready after the last Show Up failed",
+   "set": [
+    [
+     [
+      "rounds",
+      0,
+      "actions",
+      0,
+      "receipt",
+      "outcome"
+     ],
+     "fail"
+    ]
+   ],
+   "refused": "to have succeeded"
+  },
+  {
+   "name": "accepting itself",
+   "set": [
+    [
+     [
+      "exit"
+     ],
+     "accepted"
+    ]
+   ],
+   "refused": "exit"
+  },
+  {
+   "name": "exhausted with budget left",
+   "set": [
+    [
+     [
+      "exit"
+     ],
+     "budget-exhausted"
+    ]
+   ],
+   "refused": "reached cap"
+  },
+  {
+   "name": "no exit evidence",
+   "set": [
+    [
+     [
+      "exit_evidence"
+     ],
+     []
+    ]
+   ],
+   "refused": "exit_evidence"
+  },
+  {
+   "name": "no authority",
+   "set": [
+    [
+     [
+      "authority"
+     ],
+     []
+    ]
+   ],
+   "refused": "authority"
+  },
+  {
+   "name": "no acceptance",
+   "set": [
+    [
+     [
+      "acceptance"
+     ],
+     []
+    ]
+   ],
+   "refused": "acceptance"
+  },
+  {
+   "name": "no parent ticket",
+   "set": [
+    [
+     [
+      "parent_ticket"
+     ],
+     ""
+    ]
+   ],
+   "refused": "parent_ticket"
+  },
+  {
+   "name": "an unknown trigger",
+   "set": [
+    [
+     [
+      "trigger"
+     ],
+     "felt-like-it"
+    ]
+   ],
+   "refused": "trigger"
+  },
+  {
+   "name": "a qualification residual with no receipt",
+   "set": [
+    [
+     [
+      "trigger"
+     ],
+     "qualification-residual"
+    ]
+   ],
+   "refused": "qualification_receipt"
+  },
+  {
+   "name": "a path outside the target",
+   "set": [
+    [
+     [
+      "rounds",
+      0,
+      "touched"
+     ],
+     [
+      "src/lib/pay/charge.ts"
+     ]
+    ]
+   ],
+   "refused": "outside the target"
+  },
+  {
+   "name": "a path that climbs out of the target",
+   "set": [
+    [
+     [
+      "rounds",
+      0,
+      "touched"
+     ],
+     [
+      "src/lib/work/../pay/charge.ts"
+     ]
+    ]
+   ],
+   "refused": "outside the target"
+  },
+  {
+   "name": "a folder whose name only starts like the target",
+   "set": [
+    [
+     [
+      "target",
+      "paths"
+     ],
+     [
+      "src/lib/work"
+     ]
+    ],
+    [
+     [
+      "rounds",
+      0,
+      "touched"
+     ],
+     [
+      "src/lib/workshop/a.ts"
+     ]
+    ]
+   ],
+   "refused": "outside the target"
+  },
+  {
+   "name": "a target that climbs",
+   "set": [
+    [
+     [
+      "target",
+      "paths"
+     ],
+     [
+      "../other/"
+     ]
+    ]
+   ],
+   "refused": "relative to the repository"
+  },
+  {
+   "name": "inherited rounds from nowhere",
+   "set": [
+    [
+     [
+      "prior_rounds"
+     ],
+     [
+      {
+       "before": "a000001",
+       "after": "b0f820d",
+       "touched": [
+        "src/lib/work/a.ts"
+       ],
+       "actions": [
+        {
+         "move": "showUp",
+         "receipt_id": "move-t1-showup-1",
+         "receipt": {
+          "outcome": "success",
+          "result": "receiver changed",
+          "refs": [
+           "b0f820d"
+          ]
+         }
+        }
+       ],
+       "usage": {
+        "seconds": 20,
+        "compute_units": 3,
+        "cost_minor": 0
+       }
+      }
+     ]
+    ],
+    [
+     [
+      "rounds"
+     ],
+     [
+      {
+       "before": "b0f820d",
+       "after": "c0f820d",
+       "touched": [
+        "src/lib/work/a.ts"
+       ],
+       "actions": [
+        {
+         "move": "showUp",
+         "receipt_id": "move-t1-showup-2",
+         "receipt": {
+          "outcome": "success",
+          "result": "receiver changed",
+          "refs": [
+           "b0f820d"
+          ]
+         }
+        }
+       ],
+       "usage": {
+        "seconds": 20,
+        "compute_units": 3,
+        "cost_minor": 0
+       }
+      }
+     ]
+    ]
+   ],
+   "refused": "previous_run_receipt"
+  },
+  {
+   "name": "a field nobody asked for",
+   "set": [
+    [
+     [
+      "accepted_by"
+     ],
+     "me"
+    ]
+   ],
+   "refused": "accepted_by"
+  }
+ ]
+}

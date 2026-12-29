@@ -38,8 +38,9 @@ A bounce is `auto-held: claimed 3 times and released without a result (last: <wh
 
 `steer_ticket` with `breakdown` makes the five quests; with `unbounce` it reads the reason and makes the move above.
 The quests are the basic moves in order: Wake Up (cheapest research, name the holes), Open Up (the done line, the repo and
-files, the one slice), Clean Up (clear the named blocker), Grow Up (build the slice, test it locally), Show Up (a look, a
-draft pull request, the live page; say what was not checked). The first is ready, each next is held until the one before is
+files, the one slice), Clean Up (clear the named blocker), Grow Up (name the capability the slice needs and
+show it on a small case; nothing is built), Show Up (build the slice, test it locally, then a look, a draft pull request or
+the live page; say what was not checked). The first is ready, each next is held until the one before is
 done, and Show Up done closes the parent. Each brief says: consult the MCP first, a hole is a ticket, not-done is a ticket
 with a remediation plan, a picture needed goes to the image lane.
 

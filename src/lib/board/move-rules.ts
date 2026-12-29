@@ -32,6 +32,7 @@ import { D20_FACES_JSON } from '@/lib/board/dice/ea-d20-faces'
 import { chargesFromRolls, CHANNEL_OF_WORD, type DieWord } from '@/lib/board/charges-from-rolls'
 import { ELEMENTS as EA_ELEMENTS, MOVES as EA_MOVES, elementOfFeeling, type Element as EAElement } from '@/lib/cultivation/contract'
 import moveTable from '@/lib/quest-grammar/move-table.json'
+import { MOVE_OUTPUTS_VERSION, outputOf } from '@/lib/allyship-deck/move-outputs'
 
 export const MOVES = ['wakeUp', 'openUp', 'cleanUp', 'growUp', 'showUp'] as const
 export type Move = (typeof MOVES)[number]
@@ -203,7 +204,8 @@ export const MoveRecordSchema = z.object({
   findings: z.array(z.object({}).passthrough()).max(30).optional()
     .describe('Wake Up: findings, each its own BAR naming the source it came from.'),
   outside: z.boolean().optional().describe('Wake Up: true when it read outside the board; sources are then required.'),
-  builds: z.array(Text(300)).max(20).optional().describe('Grow Up: what it built (a commit, file, test or tool).'),
+  builds: z.array(Text(300)).max(20).optional().describe('Show Up: what it made or did, an artifact or an action.'),
+  outputs: Text(40).optional().describe('Set by log_move: the list of move outputs this record was logged under.'),
   feedings: z.array(FeedingSchema).min(1).max(12).optional()
     .describe('Grow Up: each Game Master face it grew in, the composted weed that face was fed, and the capability that came out.'),
   reached: z.enum(STAGES).optional()
@@ -360,10 +362,11 @@ export function wakeUpResearchErrors(record: MoveRecord): string[] {
   return errors
 }
 
-/** Fill in who gave each answer where the record already shows it, and mark an Open Up no person took part in. */
+/** Fill in who gave each answer where the record already shows it, mark an Open Up no person took part in, and stamp a Grow Up or Show Up with the outputs list it was logged under. */
 export function withReceipt(record: MoveRecord, ctx: MoveContext): MoveRecord {
   const { simulated: _caller, ...rest } = record
   void _caller
+  if (rest.move === 'growUp' || rest.move === 'showUp') return { ...rest, outputs: MOVE_OUTPUTS_VERSION }
   if (rest.move !== 'openUp' || !rest.unpacking) return rest
   const u = rest.unpacking, own: Gave = { by: 'person' }, agent: Gave = { by: 'agent' }
   const charge = (list: { origin: string; superseded?: boolean }[]): Gave => (list.some(c => c.origin === 'reported') ? own : { by: 'roll' })
@@ -414,11 +417,17 @@ function gaveErrors(record: MoveRecord, ctx: MoveContext): string[] {
 /** What log_move and next_move say of an Open Up no person took part in. */
 export const SIMULATED_OPEN_UP = 'No person gave an answer or made the choice in this Open Up. It is stored as simulated.'
 
+const MADE_NOTHING = `Show Up names what it made or did (builds): ${outputOf('showUp').makes}`
+
 export interface ReceiptAudit { move: Move; complete: boolean; gaps: string[] }
 
-/** Read a stored move back and name what its receipt lacks. The rules are the ones log_move refuses by. */
+/**
+ * Read a stored move back and name what its receipt lacks, by the rules log_move refused by when it was logged. A Show Up
+ * from before move-outputs/1 was never asked what it made, so that is no gap; a Grow Up's stored `builds` stay as written.
+ */
 export function auditReceipt(record: MoveRecord): ReceiptAudit {
   const gaps = contentErrors(record, { actor: record.simulated ? 'agent' : 'person' })
+    .filter(g => g !== MADE_NOTHING || record.outputs === MOVE_OUTPUTS_VERSION)
   return { move: record.move, complete: !gaps.length, gaps }
 }
 
@@ -434,10 +443,10 @@ function contentErrors(record: MoveRecord, ctx: MoveContext): string[] {
     case 'openUp': return [...unpackingErrors(record, ctx), ...openUpReceiptErrors(record), ...gaveErrors(record, ctx)]
     case 'cleanUp': return record.block ? [] : ['Clean Up names the block it clears (block)']
     case 'growUp': return [
-      ...(record.builds?.length ? [] : ['Grow Up names what it built (builds): a commit, file, test or tool']),
-      ...(record.feedings?.length ? [] : ['Grow Up names what it fed (feedings: [{ face, compost, capability }]): the Game Master face, the Clean Up record or BAR it was fed, and what can be done now that could not before. With no weed to feed, pass over Grow Up with a reason']),
+      ...(record.feedings?.length ? [] : [`Grow Up makes ${outputOf('growUp').makes}, not a build. It names what it fed (feedings: [{ face, compost, capability }]): the Game Master face, the Clean Up record or BAR it was fed, and what can be done now that could not before. With no weed to feed, pass over Grow Up with a reason`]),
     ]
     case 'showUp': return [
+      ...(record.builds?.length ? [] : [MADE_NOTHING]),
       ...(record.shows?.length ? [] : ['Show Up names what it shows (shows): a pull request link, a live page or a check command with its exit status']),
       ...(record.reached ? [] : [`Show Up says how far it reached (reached): ${STAGES.join(', ')}`]),
     ]
@@ -585,10 +594,10 @@ export function nextMove(ledger: MoveRecord[], frame: string = ROOT_FRAME): Next
   ] }
   switch (last.move) {
     case 'openUp': return { frame, next: 'cleanUp', needs: ['block', last.interview ? 'card or BAR; EA pairing unknown without a rolled Open Up, do not infer human charge' : cardNeed(last.rolls), 'or skipped: [{ move: "cleanUp", reason }] to move past it'] }
-    case 'cleanUp': return { frame, next: 'growUp', needs: ['builds', 'feedings (face, compost: the Clean Up record or BAR it was fed, capability)', 'or skipped: [{ move: "growUp", reason }] to move past it'] }
+    case 'cleanUp': return { frame, next: 'growUp', needs: ['feedings (face, compost: the Clean Up record or BAR it was fed, capability; seen, how it worked on a case its maker had not used, is what qualifies it)', 'or skipped: [{ move: "growUp", reason }] to move past it'] }
     default: {
       const further = last.move === 'showUp' ? STAGES.slice(STAGES.indexOf(last.reached!) + 1) : STAGES
-      return { frame, next: 'showUp', needs: ['shows', `reached (${further.join(', ')})`] }
+      return { frame, next: 'showUp', needs: ['builds (what it made or did)', 'shows', `reached (${further.join(', ')})`] }
     }
   }
 }

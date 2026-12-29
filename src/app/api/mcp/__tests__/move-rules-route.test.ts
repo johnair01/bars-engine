@@ -116,7 +116,7 @@ describe('next_move', () => {
     await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO)
     await logMoveTool({ ticket: TICKET, move: 'openUp', result: 'six', agent: 'claude/t', ...OPEN, dry: false }, WHO)
     const show = JSON.parse(text(await logMoveTool({ ticket: TICKET, move: 'showUp', result: 'used',
-      bar: 'output-bar', shows: ['https://example.test/play'], reached: 'picked', ...SKIPS, dry: false }, WHO)))
+      bar: 'output-bar', builds: ['bar:output-bar'], shows: ['https://example.test/play'], reached: 'picked', ...SKIPS, dry: false }, WHO)))
     expect(show.fruitSource).toBe(show.docId)
     expect(state.witnesses).toMatchObject([{ moveRecordId: show.docId, sourceBarId: 'output-bar',
       ownerPlayerId: 'p-person', boardSaveId: expect.any(String) }])
@@ -130,7 +130,7 @@ describe('next_move', () => {
     expect(await next()).toMatchObject({ next: 'openUp', frames: [{ frame: 'root', status: 'open', moves: ['wakeUp'] }] })
     expect((await logMoveTool({ ticket: TICKET, move: 'openUp', result: 'six', agent: 'claude/t', ...OPEN, dry: false }, WHO)).isError).toBe(false)
     expect(await next()).toMatchObject({ next: 'cleanUp' })
-    const show = await logMoveTool({ ticket: TICKET, move: 'showUp', result: 'pr', shows: ['https://example.test/pr/1'], reached: 'picked', ...SKIPS, dry: false }, WHO)
+    const show = await logMoveTool({ ticket: TICKET, move: 'showUp', result: 'pr', builds: ['a.ts'], shows: ['https://example.test/pr/1'], reached: 'picked', ...SKIPS, dry: false }, WHO)
     expect(show.isError).toBe(false)
     expect(await next()).toMatchObject({ next: 'returned', frames: [{ frame: 'root', status: 'returned', moves: ['wakeUp', 'openUp', 'showUp'] }] })
   })
@@ -166,11 +166,11 @@ describe('next_move', () => {
     expect((await next()).late).toBeUndefined()
     await seedRecord('weed-1', { status: 'weed' })
     const built = '2020-01-01T00:00:00Z'
-    const grow = JSON.parse(text(await logMoveTool({ ticket: TICKET, move: 'growUp', result: 'built', builds: ['a.ts'], feedings: [{ face: 'regent', compost: 'weed-1', capability: 'c' }], buildStarted: built, skipped: [{ move: 'cleanUp', reason: 'none' }], dry: false }, WHO)))
+    const grow = JSON.parse(text(await logMoveTool({ ticket: TICKET, move: 'growUp', result: 'grown', feedings: [{ face: 'regent', compost: 'weed-1', capability: 'c' }], buildStarted: built, skipped: [{ move: 'cleanUp', reason: 'none' }], dry: false }, WHO)))
     expect(grow.late.map((l: Row) => l.move)).toEqual(['wakeUp', 'openUp'])
     expect(moveSaves().at(-1)!.data.provenance.late[0]).toMatchObject({ move: 'wakeUp', buildStarted: '2020-01-01T00:00:00.000Z' })
     expect((await next()).late).toHaveLength(2)
-    const show = JSON.parse(text(await logMoveTool({ ticket: TICKET, move: 'showUp', result: 'pr', shows: ['https://example.test/pr/1'], reached: 'picked', dry: false }, WHO)))
+    const show = JSON.parse(text(await logMoveTool({ ticket: TICKET, move: 'showUp', result: 'pr', builds: ['a.ts'], shows: ['https://example.test/pr/1'], reached: 'picked', dry: false }, WHO)))
     expect(show.late).toHaveLength(2)
   })
 
@@ -184,7 +184,7 @@ describe('next_move', () => {
     state.bars.push({ id: 'barparent', parentId: null }, { id: 'barchild', parentId: 'barparent' })
     await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'read', cites: [TICKET], dry: false }, WHO)
     await logMoveTool({ ticket: TICKET, move: 'openUp', result: 'six', agent: 'claude/t', ...OPEN, dry: false }, WHO)
-    await logMoveTool({ ticket: TICKET, move: 'showUp', result: 'pr', shows: ['https://example.test/pr/1'], reached: 'picked', ...SKIPS, dry: false }, WHO)
+    await logMoveTool({ ticket: TICKET, move: 'showUp', result: 'pr', builds: ['a.ts'], shows: ['https://example.test/pr/1'], reached: 'picked', ...SKIPS, dry: false }, WHO)
     expect(text(await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'more', cites: [TICKET], dry: false }, WHO))).toContain('this frame has returned')
     const child = await logMoveTool({ ticket: TICKET, move: 'wakeUp', result: 'follow-up', cites: ['bar:barparent'], frame: 'bar:barparent', dry: false }, WHO)
     expect(child.isError).toBe(false)
@@ -225,7 +225,7 @@ describe('next_move', () => {
 describe('log_move refuses a move out of order (packet case 17)', () => {
   for (const dry of [true, false]) {
     it(`writes nothing for an out-of-order record (dry: ${dry})`, async () => {
-      const r = await logMoveTool({ ticket: TICKET, move: 'showUp', result: 'done', shows: ['https://example.test/pr/1'], reached: 'picked', dry }, WHO)
+      const r = await logMoveTool({ ticket: TICKET, move: 'showUp', result: 'done', builds: ['a.ts'], shows: ['https://example.test/pr/1'], reached: 'picked', dry }, WHO)
       expect(r.isError).toBe(true)
       expect(text(r)).toContain('nothing written')
       expect(text(r)).toContain('first move in a frame is a Wake Up')
@@ -410,7 +410,7 @@ describe('log_move roll: true (the native EA d20 roll)', () => {
     const q5 = [{ feeling: rolled.q2, logic: 'a', simulated: true }, { feeling: rolled.q4, logic: 'b', simulated: true }]
     const call = { ...AGENT, unpacking: base(q5), dry: false }
     await logMoveTool(call, WHO)
-    await logMoveTool({ ticket: TICKET, move: 'showUp', result: 'done', shows: ['x'], reached: 'picked', dry: false,
+    await logMoveTool({ ticket: TICKET, move: 'showUp', result: 'done', builds: ['a.ts'], shows: ['x'], reached: 'picked', dry: false,
       skipped: [{ move: 'cleanUp', reason: 'r' }, { move: 'growUp', reason: 'r' }] }, WHO)
     expect(await next()).toMatchObject({ next: 'returned' })
     const again = body(await logMoveTool(call, WHO))
@@ -458,13 +458,13 @@ describe('a move leaves a receipt the game can audit (ticket cmy4pqrjl0ug09o99bs
     await wake()
     await log({ move: 'openUp', ...OPEN })
     const cleaned = JSON.parse(text(await log({ move: 'cleanUp', block: 'b', card: 'fire_earth' })))
-    const grow = (compost?: string) => log({ move: 'growUp', builds: ['a.ts'], ...(compost ? { feedings: [{ face: 'regent', compost, capability: 'say which holds' }] } : {}) })
+    const grow = (compost?: string) => log({ move: 'growUp', ...(compost ? { feedings: [{ face: 'regent', compost, capability: 'say which holds' }] } : {}) })
     expect(text(await grow())).toContain('names what it fed')
     expect(text(await grow('gone'))).toContain('compost gone (regent) is not a record or BAR')
     expect(text(await grow(moveSaves()[1].docId))).toContain('is from an Open Up')
     state.bars.push({ id: 'bar-clean', moveType: 'cleanUp' }, { id: 'bar-wake', moveType: 'wakeUp' })
     expect(text(await grow('bar-wake'))).toContain('is from a Wake Up')
-    expect((await log({ move: 'growUp', builds: ['a.ts'], feedings: [
+    expect((await log({ move: 'growUp', feedings: [
       { face: 'regent', compost: cleaned.docId, capability: 'x' }, { face: 'sage', compost: 'bar-clean', capability: 'y' }] })).isError).toBe(false)
     const links = moveSaves().at(-1)!.data.links
     expect(links).toContainEqual({ to: `record:${cleaned.docId}`, kind: 'cites' })
@@ -474,11 +474,11 @@ describe('a move leaves a receipt the game can audit (ticket cmy4pqrjl0ug09o99bs
   it('keeps a frame open from planted to picked, refuses to stand still, and returns it when picked', async () => {
     await wake()
     await log({ move: 'openUp', ...OPEN })
-    const show = (reached?: string, extra: Row = {}) => log({ move: 'showUp', shows: ['x'], ...(reached ? { reached } : {}), result: `to ${reached}`, ...extra })
+    const show = (reached?: string, extra: Row = {}) => log({ move: 'showUp', builds: ['a.ts'], shows: ['x'], ...(reached ? { reached } : {}), result: `to ${reached}`, ...extra })
     expect(text(await show(undefined, SKIPS))).toContain('how far it reached')
     // Before it is live it asks the move's own charge card; how it landed is asked once it is live.
     expect(JSON.parse(text(await show('watered', SKIPS))).closingRead.id).toMatch(/^move-charge-/)
-    expect(await next()).toMatchObject({ next: 'showUp', needs: ['shows', 'reached (ripened, picked)'], frames: [{ status: 'open', reached: 'watered' }] })
+    expect(await next()).toMatchObject({ next: 'showUp', needs: ['builds (what it made or did)', 'shows', 'reached (ripened, picked)'], frames: [{ status: 'open', reached: 'watered' }] })
     expect(text(await show('planted'))).toContain('the next one goes further (ripened, picked)')
     expect((await show('ripened')).isError).toBe(false)
     expect((await show('picked')).isError).toBe(false)
