@@ -185,11 +185,13 @@ function parsePageCursor(cursor: string): PageCursor {
 }
 
 /** Keyset pagination over one edge snapshot. Reconcile every cursor in order before claiming a complete scan. */
-export async function exportGraphPage(reader: SubgraphReader, pageSize = 100, cursor?: string): Promise<GraphExportPage> {
+export async function exportGraphPage(reader: SubgraphReader, pageSize = 100, cursor?: string, asOf?: Date): Promise<GraphExportPage> {
   if (!reader.edgePage) throw new Error('graph reader does not support paged export')
   if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) throw new Error('pageSize must be 1..100')
   const prior = cursor ? parsePageCursor(cursor) : null
-  const snapshotAt = prior?.snapshotAt ?? new Date().toISOString()
+  if (asOf && (!Number.isFinite(asOf.getTime()) || asOf.getTime() > Date.now())) throw new Error('invalid graph export snapshot')
+  if (prior && asOf && prior.snapshotAt !== asOf.toISOString()) throw new Error('graph export snapshot changed across cursor chain')
+  const snapshotAt = prior?.snapshotAt ?? (asOf ?? new Date()).toISOString()
   const rows = await reader.edgePage(new Date(snapshotAt),
     prior ? { createdAt: new Date(prior.after.createdAt), id: prior.after.id } : null, pageSize + 1)
   const page = rows.slice(0, pageSize)
