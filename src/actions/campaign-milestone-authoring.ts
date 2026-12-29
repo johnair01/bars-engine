@@ -153,7 +153,7 @@ export async function listCampaignMilestones(campaignRef: string): Promise<Autho
     const ref = campaignRef.trim()
     const [milestones, markers, isSteward] = await Promise.all([
       db.campaignMilestone.findMany({
-        where: { campaignRef: ref },
+        where: { campaignRef: ref, milestoneKind: 'numeric' },
         orderBy: { createdAt: 'desc' },
       }),
       db.campaignMilestoneMarker.findMany({
@@ -271,9 +271,11 @@ export async function updateMilestoneCraft(input: {
       title: true,
       targetValue: true,
       proposedByPlayerId: true,
+      milestoneKind: true,
     },
   })
   if (!milestone) return { error: 'That milestone no longer exists.' }
+  if (milestone.milestoneKind !== 'numeric') return { error: 'Use evidence milestone admission.' }
 
   // Proposer or steward+ may edit the craft.
   const allowed =
@@ -340,9 +342,10 @@ export async function approveMilestone(input: {
 
   const milestone = await db.campaignMilestone.findUnique({
     where: { id: milestoneId },
-    select: { id: true, campaignRef: true, status: true },
+    select: { id: true, campaignRef: true, status: true, milestoneKind: true },
   })
   if (!milestone) return { error: 'That milestone no longer exists.' }
+  if (milestone.milestoneKind !== 'numeric') return { error: 'Use evidence milestone admission.' }
 
   if (!(await canStewardCampaign(player.id, milestone.campaignRef))) {
     return { error: 'Only a steward can approve a milestone.' }
