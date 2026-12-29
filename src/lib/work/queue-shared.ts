@@ -4,7 +4,7 @@ import { EXECUTION_LANE } from './execution-fence'
 import { isAttendedLane, isInteractiveLane, LANES } from './lanes'
 import { needsLocalPg, obligationOf } from './concept-art'
 import { contractOf } from './contract'
-import { canonicalJson, decideQualification, obligationKey, QUALIFICATION_RECIPES, readQualification } from '../../../scripts/box/capability-routing.mjs'
+import { browserProbeFault, canonicalJson, decideQualification, obligationKey, QUALIFICATION_RECIPES, readQualification } from '../../../scripts/box/capability-routing.mjs'
 
 export type Db = PrismaClient | Prisma.TransactionClient
 
@@ -62,7 +62,7 @@ type Env = Record<string, string | undefined>
 type Json = Record<string, unknown>
 type Recipe = { operation: string; isolation: string; commands: string[]; digest: string }
 export type Obligation = { origin: { campaign_ref: string; ticket_ref: string; goal_ref: string; native_offer_ref: string };
-  operation: string; recipe: string; recipe_digest: string; isolation: string; privacy: string }
+  operation: string; recipe: string; recipe_digest: string; isolation: string; privacy: string; phase?: string; target?: unknown }
 type Loop = { id: string; sessionId: string; claimId: string; ticketId: string; evidence: unknown; createdAt: Date }
 const asJson = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? v as Json : {})
 export const evidenceOf = (r: { evidence: unknown }, key: string): Json | null => {
@@ -105,8 +105,14 @@ export async function verdictOn(db: Db, receipt: Loop, payload: string): Promise
 /** What is wrong with a probe, or null: every command of the recipe exited 0, against a database on this machine only. */
 export function probeFault(probe: Json, o: Obligation, recipe: Recipe): string | null {
   if (probe.recipe !== o.recipe || probe.recipe_digest !== recipe.digest) return 'probe-of-another-recipe'
-  const at = asJson(probe.db)
-  if (probe.isolation !== recipe.isolation || !LOCAL_HOSTS.includes(String(at.host)) || typeof at.name !== 'string' || !at.name) return 'probe-not-on-a-disposable-local-database'
+  if (probe.isolation !== recipe.isolation) return 'probe-isolation-mismatch'
+  if (recipe.isolation === 'disposable_db') {
+    const at = asJson(probe.db)
+    if (!LOCAL_HOSTS.includes(String(at.host)) || typeof at.name !== 'string' || !at.name) return 'probe-not-on-a-disposable-local-database'
+  } else if (recipe.operation === 'browser/offline-webgl@1') {
+    const fault = browserProbeFault(probe, o, recipe)
+    if (fault) return fault
+  } else return 'probe-recipe-isolation-unimplemented'
   if (typeof probe.environment !== 'string' || !probe.environment || !/^[0-9a-f]{40}$/.test(String(probe.revision)) || !/^[0-9a-f]{40}$/.test(String(probe.tree))) return 'probe-names-no-exact-build'
   const ran = Array.isArray(probe.commands) ? probe.commands.map(asJson) : []
   // A recipe that runs a named check is proved with any one check, so only the words before the blank must match.
@@ -176,7 +182,7 @@ export async function qualificationSnapshot(db: Db, o: Obligation, opts: { now?:
     }
   }
   const snapshot = { at: now.toISOString(), expires_at: new Date(now.getTime() + 60_000).toISOString(), requester_session: 'server',
-    coverage_complete: true, source_refs: ['work_loop_receipts', 'env:QUALIFICATION_GRANTS'], routes, authorized_request_keys: origin ? [] : [key], ship_authorities: [] }
+    coverage_complete: recipe?.operation === 'browser/offline-webgl@1' ? routes.length > 0 && gaps.length === 0 : true, source_refs: ['work_loop_receipts', 'env:QUALIFICATION_GRANTS'], routes, authorized_request_keys: origin ? [] : [key], ship_authorities: [] }
   return { key, snapshot, gaps }
 }
 /** The digest a verdict must name for a probe. */
@@ -203,7 +209,7 @@ export async function qualificationFit(db: Db, t: { basis: unknown; brief?: stri
   const offers = routes.filter(r => ask([r]).route_id).map(r => r.lane as string)
   const lane = best.route_id ? best.route_id.replace(/^lane:/, '') : null
   if (lane) return { key, obligation: o, lane, offers, reason: '' }
-  return unfit(`${best.state}: ${[...gaps, ...best.reasons.filter(r => r !== 'no_routes_observed')].join('; ')}. Prove a lane with a disposable probe, then lift the hold.`, key, o)
+  return unfit(`${best.state}: ${[...gaps, ...best.reasons.filter(r => r !== 'no_routes_observed')].join('; ')}. Prove a lane with the registered scoped probe, then lift the hold.`, key, o)
 }
 /** Why a ticket may not rest ready in this lane, or null when it may. */
 export async function qualificationRefusal(db: Db, t: { basis: unknown; brief?: string | null }, lane: string, now = new Date()): Promise<string | null> {
@@ -211,3 +217,4 @@ export async function qualificationRefusal(db: Db, t: { basis: unknown; brief?: 
   if (!fit || fit.offers.includes(lane)) return null
   return fit.lane ? `${NEEDS_QUALIFIED_LANE}: ${lane} is not proven for this check. Steer it to ${fit.offers.join(' or ')}.` : fit.reason
 }
+

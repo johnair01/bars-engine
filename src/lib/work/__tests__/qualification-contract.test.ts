@@ -64,3 +64,20 @@ describe('proof and permission are read apart', () => {
     expect(await qualificationFit({} as never, { basis: {}, brief: '```qualification\nnot json\n```' })).toMatchObject({ lane: null })
   })
 })
+
+
+describe('offline browser transport is a scoped probe, not live gameplay', () => {
+  const recipe = (QUALIFICATION_RECIPES as Record<string, any>)['browser/verify-qualifying@1']
+  const target = {kind:'git',repo:'johnair01/bars-engine',revision:'a'.repeat(40),tree:'b'.repeat(40)}
+  const o = { ...V.return_vectors[0].obligation, recipe:'browser/verify-qualifying@1',
+    recipe_digest:recipe.digest, operation:recipe.operation, isolation:recipe.isolation, phase:'integration_tree',target }
+  const probe = {recipe:o.recipe,recipe_digest:recipe.digest,isolation:'no_db',environment:'box-browser',revision:target.revision,tree:target.tree,
+    commands:recipe.commands.map((command:string)=>({command,exit:0})),browser:{transport:'ready',network:'none',webgl:true,rendered:true,witness_ref:'foundry:file',witness_sha256:'c'.repeat(64)}}
+  it('accepts the exact witnessed offline browser operation without a fake local PG',()=>expect(probeFault(probe,o,recipe)).toBeNull())
+  it('never treats a transport timeout as game-play evidence',()=>expect(probeFault({...probe,browser:{...probe.browser,transport:'timeout'}},o,recipe)).toBe('browser-transport-timeout'))
+  it('rejects another exact revision, missing render and live scope',()=>{
+    expect(probeFault({...probe,revision:'d'.repeat(40)},o,recipe)).toBe('browser-probe-target-mismatch')
+    expect(probeFault({...probe,browser:{...probe.browser,rendered:false}},o,recipe)).toBe('browser-render-witness-missing')
+    expect(probeFault(probe,{...o,phase:'hosted_readback'},recipe)).toBe('browser-probe-wrong-scope')
+  })
+})

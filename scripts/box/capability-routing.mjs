@@ -363,8 +363,31 @@ export function settleQualification(input) {
 }
 
 // The recipes a qualification may name. An obligation carries a recipe's id and digest, never a command of its own.
-const recipe=(operation,commands)=>{const body={operation,isolation:'disposable_db',commands};return Object.freeze({...body,digest:digestOf(body)})};
+const recipe=(operation,commands,isolation='disposable_db')=>{const body={operation,isolation,commands};return Object.freeze({...body,digest:digestOf(body)})};
 export const QUALIFICATION_RECIPES=Object.freeze({
   'postgres/local-build@1':recipe('postgres/verify@1',['scripts/local/dev.sh up','scripts/local/check.sh --build']),
   'postgres/regression@1':recipe('postgres/verify@1',['scripts/local/dev.sh up','scripts/local/dev.sh run npx vitest run <check_id>']),
+  // Existing Box registered job; its isolation is offline, never authenticated hosted gameplay.
+  'browser/verify-qualifying@1':recipe('browser/offline-webgl@1',['browser-verify-qualifying'],'no_db'),
 });
+
+
+/** Scope of the existing offline browser probe; a successful attempt must carry rendered evidence.
+ *  Called only on an existing fenced receipt, then independently verified by the queue.
+ *  A CDP timeout is explicit missing transport, not a failed world check or a grant.
+ */
+export function browserProbeFault(probe, obligation, recipe) {
+  if (!probe || !obligation || recipe?.operation !== 'browser/offline-webgl@1' ||
+      obligation.phase === 'hosted_readback' || obligation.isolation !== 'no_db') return 'browser-probe-wrong-scope';
+  const browser=probe.browser;
+  if (!browser || browser.transport !== 'ready') return browser?.transport === 'timeout' ? 'browser-transport-timeout' : 'browser-transport-unverified';
+  if (browser.network !== 'none' || browser.webgl !== true || browser.rendered !== true ||
+      typeof browser.witness_ref !== 'string' || !browser.witness_ref || !HEX64.test(browser.witness_sha256 ?? '')) return 'browser-render-witness-missing';
+  const t=obligation.target;
+  if (t?.kind === 'git') {
+    if (probe.revision !== t.revision || (t.tree && probe.tree !== t.tree)) return 'browser-probe-target-mismatch';
+  } else if (t?.kind === 'artifact') {
+    if (browser.artifact_ref !== t.artifact_ref || browser.artifact_sha256 !== t.digest) return 'browser-probe-target-mismatch';
+  } else return 'browser-probe-target-mismatch';
+  return null;
+}
