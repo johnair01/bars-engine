@@ -2,7 +2,7 @@
 import type { PrismaClient } from '@prisma/client'
 import type { EdgeCoverageReceipt } from '@/lib/graph/surveyor-coverage'
 import { nextMove } from './move-rules'
-import type { ProvenanceReceipt } from './surveyor-provenance'
+import { projectMoveAwards, type ProvenanceReceipt } from './surveyor-provenance'
 
 export interface SurveyorRunReceipt {
   version: 'surveyor-run-v1'
@@ -39,8 +39,10 @@ export async function readSurveyorRun(db: PrismaClient, args: { ticket: string; 
   ])
   const [graph, provenance, ledger, queue] = await Promise.all([
     runGraphCoverage(serverSubgraphReader(db), { maxPages: args.graphMaxPages, snapshotAt: args.until }),
-    readMoveAwards(db, args.since, args.until, args.recordMaxPages),
-    readLedger(db, args.ticket).then(records => nextMove(records)),
+    readMoveAwards(db, args.since, args.until, args.recordMaxPages).catch(error =>
+      projectMoveAwards([], { since: args.since.toISOString(), until: args.until.toISOString(), highwaterSeq: '0' },
+        '0', [`source read failed: ${error instanceof Error ? error.message : String(error)}`])),
+    readLedger(db, args.ticket).then(records => nextMove(records)).catch(() => null),
     readWhatsNext(db, { lane: args.lane ?? 'chatgpt' }).catch(() => null),
   ])
   return assembleSurveyorRun({ ticket: args.ticket, at: new Date().toISOString(), graph, provenance,
