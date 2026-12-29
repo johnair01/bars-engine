@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { createHash } from 'node:crypto'
-import { checkMove, InterviewSchema, OuroborosInterviewSchema, nextMove, parseMoveRecord, type MoveRecord } from '@/lib/board/move-rules'
+import { checkMove, ChatInterviewSchema, OuroborosInterviewSchema, nextMove, parseMoveRecord, type MoveRecord } from '@/lib/board/move-rules'
 import { buildMoveLog } from '@/lib/board/move-log'
 import { verifyInterview } from '../interview-acceptance'
 
@@ -52,7 +52,7 @@ Open Up on ticket:cmy4otwcr0u5z9o99v0ww3tqb.`
 const seedAnswers = { body: seedAnswersBody }
 const seedGoal = { body: seedGoalBody }
 const seedCharge = { charges: SEED_FEELINGS }
-const seedChat = InterviewSchema.parse({ source: 'chat', sessionId: SEED_SESSION,
+const seedChat = ChatInterviewSchema.parse({ source: 'chat', sessionId: SEED_SESSION,
   answersRecord: 'bar-to-seed-open-up-answers-001', answersBodySha: hash(seedAnswersBody),
   chargeRow: 'bar-to-seed-open-up-charge-1', reportedFeelings: SEED_FEELINGS,
   approvalRecord: 'bar-to-seed-goal-line-ruling-001', approvalBodySha: hash(seedGoalBody),
