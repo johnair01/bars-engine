@@ -1,0 +1,4215 @@
+{
+  "checks": {
+    "return_vectors": 11,
+    "route_vectors": 16,
+    "schema_instances_validated": 114
+  },
+  "classification": "SYNTHETIC GOLDEN VECTORS ONLY; no grants, live claims, executions, receipts or deployment",
+  "consumer_requirements": [
+    "Use existing PR1175 admission policy, not a parallel router.",
+    "Validate shapes and independently enforce model-level cross-field invariants.",
+    "Compare exact expected decisions; fixture IDs are never production proof.",
+    "Canonical key uses sorted object keys, sort checks by check_id, ASCII JSON compact separators.",
+    "Persist verified receipt and original ticket link through native authorized transaction; dedup across claims and retries."
+  ],
+  "integration_record": "great-cultivation-qualification-cleanup-integration-009",
+  "return_vectors": [
+    {
+      "expected": {
+        "continuation": "call_native_next_move",
+        "origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "persisted_receipt_ref": "fixture:saved",
+        "reasons": [],
+        "receipt_key": "8ca9d40dc78c6674e029e0b0bb0eb741edaf5228544f891648d4c17baeab56ed",
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "state": "qualified"
+      },
+      "name": "public-return",
+      "now": "2026-12-28T21:14:00+00:00",
+      "obligation": {
+        "checks": [
+          {
+            "check_id": "hold-replacement",
+            "min_assertions": 2
+          }
+        ],
+        "isolation": "disposable_db",
+        "operation": "postgres/verify@1",
+        "origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "phase": "component",
+        "privacy": "public_fixture",
+        "recipe": "postgres/disposable-check@1",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ship_authority_ref": null,
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "21fbf5682ab094cce2fa62b8a34b8aa1b65b3b9b",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        },
+        "version": "qualification/v1"
+      },
+      "receipt": {
+        "actual_environment_ref": "fixture:db",
+        "checks": [
+          {
+            "check_id": "hold-replacement",
+            "evidence_ref": "fixture:test-log",
+            "exit_code": 0,
+            "failed": 0,
+            "passed": 2,
+            "skipped": 0
+          }
+        ],
+        "ended_at": "2026-12-28T21:13:50Z",
+        "evidence_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "isolation": "disposable_db",
+        "isolation_evidence_ref": "fixture:isolated",
+        "principal": "fixture:ci-executor",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "route_id": "fixture:ci",
+        "start_receipt_ref": "fixture:start",
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "21fbf5682ab094cce2fa62b8a34b8aa1b65b3b9b",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        }
+      },
+      "route_id": "fixture:ci",
+      "snapshot": {
+        "at": "2026-12-28T21:13:00Z",
+        "authorized_request_keys": [
+          "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179"
+        ],
+        "coverage_complete": true,
+        "expires_at": "2026-12-28T21:24:00Z",
+        "requester_session": "fixture:requester",
+        "routes": [
+          {
+            "allowed_isolation": "disposable_db",
+            "allowed_recipe": "postgres/disposable-check@1",
+            "authorization_readback_ref": "fixture:authority",
+            "automatic_dispatch_allowed": true,
+            "available": true,
+            "can_access_private": true,
+            "capability_receipt_ref": "fixture:capability",
+            "expires_at": "2026-12-28T22:14:00Z",
+            "grant_ref": "fixture:grant",
+            "instrument_id": "fixture:instrument",
+            "kind": "ci",
+            "lane": null,
+            "observed_at": "2026-12-28T21:09:00Z",
+            "principal": "fixture:ci-executor",
+            "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+            "revoked": false,
+            "route_id": "fixture:ci",
+            "session_ref": null,
+            "ship_authority_ref": null,
+            "verifier": "fixture:independent-reviewer"
+          }
+        ],
+        "ship_authorities": [],
+        "source_refs": [
+          "fixture:registry-readback"
+        ]
+      },
+      "start": {
+        "claim_id": null,
+        "fencing_token": null,
+        "grant_ref": "fixture:grant",
+        "instrument_id": "fixture:instrument",
+        "job_id": "fixture:job",
+        "kind": "ci",
+        "principal": "fixture:ci-executor",
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "route_id": "fixture:ci",
+        "start_receipt_ref": "fixture:start",
+        "started_at": "2026-12-28T21:13:30Z"
+      },
+      "verification": {
+        "authority_readback_ref": "fixture:auth",
+        "checked_at": "2026-12-28T21:13:55Z",
+        "evidence_readback_ref": "fixture:readback",
+        "evidence_verified": true,
+        "expires_at": "2026-12-28T21:19:00Z",
+        "grant_not_revoked": true,
+        "origin_link_ref": "fixture:linked",
+        "persisted_receipt_ref": "fixture:saved",
+        "receipt_key": "8ca9d40dc78c6674e029e0b0bb0eb741edaf5228544f891648d4c17baeab56ed",
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "start_fence_or_job_verified": true,
+        "verified_origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "verifier": "fixture:reviewer"
+      }
+    },
+    {
+      "expected": {
+        "continuation": "call_native_next_move",
+        "origin": {
+          "campaign_ref": "record:surveyor-desire-to-movement-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy4oi4j30u419o99ikb9l9wp"
+        },
+        "persisted_receipt_ref": "fixture:saved",
+        "reasons": [],
+        "receipt_key": "dafa55537aa94502f178ae3d21c9653af89be74a74ea78919735525b5fc4634f",
+        "request_key": "e7355186b0d5301891a4b653c84c72bbfcab15522b66577f09bf23a2fd1ce726",
+        "state": "qualified"
+      },
+      "name": "private-return",
+      "now": "2026-12-28T21:14:00+00:00",
+      "obligation": {
+        "checks": [
+          {
+            "check_id": "retained-interview",
+            "min_assertions": 2
+          }
+        ],
+        "isolation": "disposable_db",
+        "operation": "postgres/verify@1",
+        "origin": {
+          "campaign_ref": "record:surveyor-desire-to-movement-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy4oi4j30u419o99ikb9l9wp"
+        },
+        "phase": "component",
+        "privacy": "private",
+        "recipe": "postgres/disposable-check@1",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ship_authority_ref": null,
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "06a3fb2385c568bc9def8d39757ebee2bf4945bd",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        },
+        "version": "qualification/v1"
+      },
+      "receipt": {
+        "actual_environment_ref": "fixture:db",
+        "checks": [
+          {
+            "check_id": "retained-interview",
+            "evidence_ref": "fixture:test-log",
+            "exit_code": 0,
+            "failed": 0,
+            "passed": 2,
+            "skipped": 0
+          }
+        ],
+        "ended_at": "2026-12-28T21:13:50Z",
+        "evidence_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "isolation": "disposable_db",
+        "isolation_evidence_ref": "fixture:isolated",
+        "principal": "fixture:attended-executor",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "request_key": "e7355186b0d5301891a4b653c84c72bbfcab15522b66577f09bf23a2fd1ce726",
+        "route_id": "fixture:attended",
+        "start_receipt_ref": "fixture:start",
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "06a3fb2385c568bc9def8d39757ebee2bf4945bd",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        }
+      },
+      "route_id": "fixture:attended",
+      "snapshot": {
+        "at": "2026-12-28T21:13:00Z",
+        "authorized_request_keys": [
+          "e7355186b0d5301891a4b653c84c72bbfcab15522b66577f09bf23a2fd1ce726"
+        ],
+        "coverage_complete": true,
+        "expires_at": "2026-12-28T21:24:00Z",
+        "requester_session": "fixture:requester",
+        "routes": [
+          {
+            "allowed_isolation": "disposable_db",
+            "allowed_recipe": "postgres/disposable-check@1",
+            "authorization_readback_ref": "fixture:authority",
+            "automatic_dispatch_allowed": false,
+            "available": true,
+            "can_access_private": true,
+            "capability_receipt_ref": "fixture:capability",
+            "expires_at": "2026-12-28T22:14:00Z",
+            "grant_ref": "fixture:grant",
+            "instrument_id": "fixture:instrument",
+            "kind": "attended",
+            "lane": "fixture:freebuff",
+            "observed_at": "2026-12-28T21:09:00Z",
+            "principal": "fixture:attended-executor",
+            "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request_key": "e7355186b0d5301891a4b653c84c72bbfcab15522b66577f09bf23a2fd1ce726",
+            "revoked": false,
+            "route_id": "fixture:attended",
+            "session_ref": null,
+            "ship_authority_ref": null,
+            "verifier": "fixture:independent-reviewer"
+          }
+        ],
+        "ship_authorities": [],
+        "source_refs": [
+          "fixture:registry-readback"
+        ]
+      },
+      "start": {
+        "claim_id": "fixture:claim",
+        "fencing_token": 1,
+        "grant_ref": "fixture:grant",
+        "instrument_id": "fixture:instrument",
+        "job_id": null,
+        "kind": "attended",
+        "principal": "fixture:attended-executor",
+        "request_key": "e7355186b0d5301891a4b653c84c72bbfcab15522b66577f09bf23a2fd1ce726",
+        "route_id": "fixture:attended",
+        "start_receipt_ref": "fixture:start",
+        "started_at": "2026-12-28T21:13:30Z"
+      },
+      "verification": {
+        "authority_readback_ref": "fixture:auth",
+        "checked_at": "2026-12-28T21:13:55Z",
+        "evidence_readback_ref": "fixture:readback",
+        "evidence_verified": true,
+        "expires_at": "2026-12-28T21:19:00Z",
+        "grant_not_revoked": true,
+        "origin_link_ref": "fixture:linked",
+        "persisted_receipt_ref": "fixture:saved",
+        "receipt_key": "dafa55537aa94502f178ae3d21c9653af89be74a74ea78919735525b5fc4634f",
+        "request_key": "e7355186b0d5301891a4b653c84c72bbfcab15522b66577f09bf23a2fd1ce726",
+        "start_fence_or_job_verified": true,
+        "verified_origin": {
+          "campaign_ref": "record:surveyor-desire-to-movement-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy4oi4j30u419o99ikb9l9wp"
+        },
+        "verifier": "fixture:reviewer"
+      }
+    },
+    {
+      "expected": {
+        "continuation": "reconcile_existing_receipt",
+        "origin": {
+          "campaign_ref": "record:surveyor-desire-to-movement-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy4oi4j30u419o99ikb9l9wp"
+        },
+        "persisted_receipt_ref": null,
+        "reasons": [
+          "unverified_evidence_or_authority"
+        ],
+        "receipt_key": "dafa55537aa94502f178ae3d21c9653af89be74a74ea78919735525b5fc4634f",
+        "request_key": "e7355186b0d5301891a4b653c84c72bbfcab15522b66577f09bf23a2fd1ce726",
+        "state": "unverified"
+      },
+      "name": "revoked-on-return",
+      "now": "2026-12-28T21:14:00+00:00",
+      "obligation": {
+        "checks": [
+          {
+            "check_id": "retained-interview",
+            "min_assertions": 2
+          }
+        ],
+        "isolation": "disposable_db",
+        "operation": "postgres/verify@1",
+        "origin": {
+          "campaign_ref": "record:surveyor-desire-to-movement-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy4oi4j30u419o99ikb9l9wp"
+        },
+        "phase": "component",
+        "privacy": "private",
+        "recipe": "postgres/disposable-check@1",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ship_authority_ref": null,
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "06a3fb2385c568bc9def8d39757ebee2bf4945bd",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        },
+        "version": "qualification/v1"
+      },
+      "receipt": {
+        "actual_environment_ref": "fixture:db",
+        "checks": [
+          {
+            "check_id": "retained-interview",
+            "evidence_ref": "fixture:test-log",
+            "exit_code": 0,
+            "failed": 0,
+            "passed": 2,
+            "skipped": 0
+          }
+        ],
+        "ended_at": "2026-12-28T21:13:50Z",
+        "evidence_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "isolation": "disposable_db",
+        "isolation_evidence_ref": "fixture:isolated",
+        "principal": "fixture:attended-executor",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "request_key": "e7355186b0d5301891a4b653c84c72bbfcab15522b66577f09bf23a2fd1ce726",
+        "route_id": "fixture:attended",
+        "start_receipt_ref": "fixture:start",
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "06a3fb2385c568bc9def8d39757ebee2bf4945bd",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        }
+      },
+      "route_id": "fixture:attended",
+      "snapshot": {
+        "at": "2026-12-28T21:13:00Z",
+        "authorized_request_keys": [
+          "e7355186b0d5301891a4b653c84c72bbfcab15522b66577f09bf23a2fd1ce726"
+        ],
+        "coverage_complete": true,
+        "expires_at": "2026-12-28T21:24:00Z",
+        "requester_session": "fixture:requester",
+        "routes": [
+          {
+            "allowed_isolation": "disposable_db",
+            "allowed_recipe": "postgres/disposable-check@1",
+            "authorization_readback_ref": "fixture:authority",
+            "automatic_dispatch_allowed": false,
+            "available": true,
+            "can_access_private": true,
+            "capability_receipt_ref": "fixture:capability",
+            "expires_at": "2026-12-28T22:14:00Z",
+            "grant_ref": "fixture:grant",
+            "instrument_id": "fixture:instrument",
+            "kind": "attended",
+            "lane": "fixture:freebuff",
+            "observed_at": "2026-12-28T21:09:00Z",
+            "principal": "fixture:attended-executor",
+            "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request_key": "e7355186b0d5301891a4b653c84c72bbfcab15522b66577f09bf23a2fd1ce726",
+            "revoked": false,
+            "route_id": "fixture:attended",
+            "session_ref": null,
+            "ship_authority_ref": null,
+            "verifier": "fixture:independent-reviewer"
+          }
+        ],
+        "ship_authorities": [],
+        "source_refs": [
+          "fixture:registry-readback"
+        ]
+      },
+      "start": {
+        "claim_id": "fixture:claim",
+        "fencing_token": 1,
+        "grant_ref": "fixture:grant",
+        "instrument_id": "fixture:instrument",
+        "job_id": null,
+        "kind": "attended",
+        "principal": "fixture:attended-executor",
+        "request_key": "e7355186b0d5301891a4b653c84c72bbfcab15522b66577f09bf23a2fd1ce726",
+        "route_id": "fixture:attended",
+        "start_receipt_ref": "fixture:start",
+        "started_at": "2026-12-28T21:13:30Z"
+      },
+      "verification": {
+        "authority_readback_ref": "fixture:auth",
+        "checked_at": "2026-12-28T21:13:55Z",
+        "evidence_readback_ref": "fixture:readback",
+        "evidence_verified": true,
+        "expires_at": "2026-12-28T21:19:00Z",
+        "grant_not_revoked": false,
+        "origin_link_ref": "fixture:linked",
+        "persisted_receipt_ref": "fixture:saved",
+        "receipt_key": "dafa55537aa94502f178ae3d21c9653af89be74a74ea78919735525b5fc4634f",
+        "request_key": "e7355186b0d5301891a4b653c84c72bbfcab15522b66577f09bf23a2fd1ce726",
+        "start_fence_or_job_verified": true,
+        "verified_origin": {
+          "campaign_ref": "record:surveyor-desire-to-movement-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy4oi4j30u419o99ikb9l9wp"
+        },
+        "verifier": "fixture:reviewer"
+      }
+    },
+    {
+      "expected": {
+        "continuation": "reconcile_existing_receipt",
+        "origin": {
+          "campaign_ref": "record:surveyor-desire-to-movement-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy4oi4j30u419o99ikb9l9wp"
+        },
+        "persisted_receipt_ref": null,
+        "reasons": [
+          "unverified_evidence_or_authority"
+        ],
+        "receipt_key": "dafa55537aa94502f178ae3d21c9653af89be74a74ea78919735525b5fc4634f",
+        "request_key": "e7355186b0d5301891a4b653c84c72bbfcab15522b66577f09bf23a2fd1ce726",
+        "state": "unverified"
+      },
+      "name": "bad-fence",
+      "now": "2026-12-28T21:14:00+00:00",
+      "obligation": {
+        "checks": [
+          {
+            "check_id": "retained-interview",
+            "min_assertions": 2
+          }
+        ],
+        "isolation": "disposable_db",
+        "operation": "postgres/verify@1",
+        "origin": {
+          "campaign_ref": "record:surveyor-desire-to-movement-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy4oi4j30u419o99ikb9l9wp"
+        },
+        "phase": "component",
+        "privacy": "private",
+        "recipe": "postgres/disposable-check@1",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ship_authority_ref": null,
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "06a3fb2385c568bc9def8d39757ebee2bf4945bd",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        },
+        "version": "qualification/v1"
+      },
+      "receipt": {
+        "actual_environment_ref": "fixture:db",
+        "checks": [
+          {
+            "check_id": "retained-interview",
+            "evidence_ref": "fixture:test-log",
+            "exit_code": 0,
+            "failed": 0,
+            "passed": 2,
+            "skipped": 0
+          }
+        ],
+        "ended_at": "2026-12-28T21:13:50Z",
+        "evidence_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "isolation": "disposable_db",
+        "isolation_evidence_ref": "fixture:isolated",
+        "principal": "fixture:attended-executor",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "request_key": "e7355186b0d5301891a4b653c84c72bbfcab15522b66577f09bf23a2fd1ce726",
+        "route_id": "fixture:attended",
+        "start_receipt_ref": "fixture:start",
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "06a3fb2385c568bc9def8d39757ebee2bf4945bd",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        }
+      },
+      "route_id": "fixture:attended",
+      "snapshot": {
+        "at": "2026-12-28T21:13:00Z",
+        "authorized_request_keys": [
+          "e7355186b0d5301891a4b653c84c72bbfcab15522b66577f09bf23a2fd1ce726"
+        ],
+        "coverage_complete": true,
+        "expires_at": "2026-12-28T21:24:00Z",
+        "requester_session": "fixture:requester",
+        "routes": [
+          {
+            "allowed_isolation": "disposable_db",
+            "allowed_recipe": "postgres/disposable-check@1",
+            "authorization_readback_ref": "fixture:authority",
+            "automatic_dispatch_allowed": false,
+            "available": true,
+            "can_access_private": true,
+            "capability_receipt_ref": "fixture:capability",
+            "expires_at": "2026-12-28T22:14:00Z",
+            "grant_ref": "fixture:grant",
+            "instrument_id": "fixture:instrument",
+            "kind": "attended",
+            "lane": "fixture:freebuff",
+            "observed_at": "2026-12-28T21:09:00Z",
+            "principal": "fixture:attended-executor",
+            "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request_key": "e7355186b0d5301891a4b653c84c72bbfcab15522b66577f09bf23a2fd1ce726",
+            "revoked": false,
+            "route_id": "fixture:attended",
+            "session_ref": null,
+            "ship_authority_ref": null,
+            "verifier": "fixture:independent-reviewer"
+          }
+        ],
+        "ship_authorities": [],
+        "source_refs": [
+          "fixture:registry-readback"
+        ]
+      },
+      "start": {
+        "claim_id": "fixture:claim",
+        "fencing_token": 1,
+        "grant_ref": "fixture:grant",
+        "instrument_id": "fixture:instrument",
+        "job_id": null,
+        "kind": "attended",
+        "principal": "fixture:attended-executor",
+        "request_key": "e7355186b0d5301891a4b653c84c72bbfcab15522b66577f09bf23a2fd1ce726",
+        "route_id": "fixture:attended",
+        "start_receipt_ref": "fixture:start",
+        "started_at": "2026-12-28T21:13:30Z"
+      },
+      "verification": {
+        "authority_readback_ref": "fixture:auth",
+        "checked_at": "2026-12-28T21:13:55Z",
+        "evidence_readback_ref": "fixture:readback",
+        "evidence_verified": true,
+        "expires_at": "2026-12-28T21:19:00Z",
+        "grant_not_revoked": true,
+        "origin_link_ref": "fixture:linked",
+        "persisted_receipt_ref": "fixture:saved",
+        "receipt_key": "dafa55537aa94502f178ae3d21c9653af89be74a74ea78919735525b5fc4634f",
+        "request_key": "e7355186b0d5301891a4b653c84c72bbfcab15522b66577f09bf23a2fd1ce726",
+        "start_fence_or_job_verified": false,
+        "verified_origin": {
+          "campaign_ref": "record:surveyor-desire-to-movement-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy4oi4j30u419o99ikb9l9wp"
+        },
+        "verifier": "fixture:reviewer"
+      }
+    },
+    {
+      "expected": {
+        "continuation": "reconcile_existing_receipt",
+        "origin": {
+          "campaign_ref": "record:surveyor-desire-to-movement-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy4oi4j30u419o99ikb9l9wp"
+        },
+        "persisted_receipt_ref": null,
+        "reasons": [
+          "unverified_evidence_or_authority"
+        ],
+        "receipt_key": "dafa55537aa94502f178ae3d21c9653af89be74a74ea78919735525b5fc4634f",
+        "request_key": "e7355186b0d5301891a4b653c84c72bbfcab15522b66577f09bf23a2fd1ce726",
+        "state": "unverified"
+      },
+      "name": "unverified-evidence",
+      "now": "2026-12-28T21:14:00+00:00",
+      "obligation": {
+        "checks": [
+          {
+            "check_id": "retained-interview",
+            "min_assertions": 2
+          }
+        ],
+        "isolation": "disposable_db",
+        "operation": "postgres/verify@1",
+        "origin": {
+          "campaign_ref": "record:surveyor-desire-to-movement-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy4oi4j30u419o99ikb9l9wp"
+        },
+        "phase": "component",
+        "privacy": "private",
+        "recipe": "postgres/disposable-check@1",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ship_authority_ref": null,
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "06a3fb2385c568bc9def8d39757ebee2bf4945bd",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        },
+        "version": "qualification/v1"
+      },
+      "receipt": {
+        "actual_environment_ref": "fixture:db",
+        "checks": [
+          {
+            "check_id": "retained-interview",
+            "evidence_ref": "fixture:test-log",
+            "exit_code": 0,
+            "failed": 0,
+            "passed": 2,
+            "skipped": 0
+          }
+        ],
+        "ended_at": "2026-12-28T21:13:50Z",
+        "evidence_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "isolation": "disposable_db",
+        "isolation_evidence_ref": "fixture:isolated",
+        "principal": "fixture:attended-executor",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "request_key": "e7355186b0d5301891a4b653c84c72bbfcab15522b66577f09bf23a2fd1ce726",
+        "route_id": "fixture:attended",
+        "start_receipt_ref": "fixture:start",
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "06a3fb2385c568bc9def8d39757ebee2bf4945bd",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        }
+      },
+      "route_id": "fixture:attended",
+      "snapshot": {
+        "at": "2026-12-28T21:13:00Z",
+        "authorized_request_keys": [
+          "e7355186b0d5301891a4b653c84c72bbfcab15522b66577f09bf23a2fd1ce726"
+        ],
+        "coverage_complete": true,
+        "expires_at": "2026-12-28T21:24:00Z",
+        "requester_session": "fixture:requester",
+        "routes": [
+          {
+            "allowed_isolation": "disposable_db",
+            "allowed_recipe": "postgres/disposable-check@1",
+            "authorization_readback_ref": "fixture:authority",
+            "automatic_dispatch_allowed": false,
+            "available": true,
+            "can_access_private": true,
+            "capability_receipt_ref": "fixture:capability",
+            "expires_at": "2026-12-28T22:14:00Z",
+            "grant_ref": "fixture:grant",
+            "instrument_id": "fixture:instrument",
+            "kind": "attended",
+            "lane": "fixture:freebuff",
+            "observed_at": "2026-12-28T21:09:00Z",
+            "principal": "fixture:attended-executor",
+            "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request_key": "e7355186b0d5301891a4b653c84c72bbfcab15522b66577f09bf23a2fd1ce726",
+            "revoked": false,
+            "route_id": "fixture:attended",
+            "session_ref": null,
+            "ship_authority_ref": null,
+            "verifier": "fixture:independent-reviewer"
+          }
+        ],
+        "ship_authorities": [],
+        "source_refs": [
+          "fixture:registry-readback"
+        ]
+      },
+      "start": {
+        "claim_id": "fixture:claim",
+        "fencing_token": 1,
+        "grant_ref": "fixture:grant",
+        "instrument_id": "fixture:instrument",
+        "job_id": null,
+        "kind": "attended",
+        "principal": "fixture:attended-executor",
+        "request_key": "e7355186b0d5301891a4b653c84c72bbfcab15522b66577f09bf23a2fd1ce726",
+        "route_id": "fixture:attended",
+        "start_receipt_ref": "fixture:start",
+        "started_at": "2026-12-28T21:13:30Z"
+      },
+      "verification": {
+        "authority_readback_ref": "fixture:auth",
+        "checked_at": "2026-12-28T21:13:55Z",
+        "evidence_readback_ref": "fixture:readback",
+        "evidence_verified": false,
+        "expires_at": "2026-12-28T21:19:00Z",
+        "grant_not_revoked": true,
+        "origin_link_ref": "fixture:linked",
+        "persisted_receipt_ref": "fixture:saved",
+        "receipt_key": "dafa55537aa94502f178ae3d21c9653af89be74a74ea78919735525b5fc4634f",
+        "request_key": "e7355186b0d5301891a4b653c84c72bbfcab15522b66577f09bf23a2fd1ce726",
+        "start_fence_or_job_verified": true,
+        "verified_origin": {
+          "campaign_ref": "record:surveyor-desire-to-movement-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy4oi4j30u419o99ikb9l9wp"
+        },
+        "verifier": "fixture:reviewer"
+      }
+    },
+    {
+      "expected": {
+        "continuation": "reconcile_existing_receipt",
+        "origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "persisted_receipt_ref": null,
+        "reasons": [
+          "wrong_origin_link"
+        ],
+        "receipt_key": "8ca9d40dc78c6674e029e0b0bb0eb741edaf5228544f891648d4c17baeab56ed",
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "state": "unverified"
+      },
+      "name": "wrong-origin",
+      "now": "2026-12-28T21:14:00+00:00",
+      "obligation": {
+        "checks": [
+          {
+            "check_id": "hold-replacement",
+            "min_assertions": 2
+          }
+        ],
+        "isolation": "disposable_db",
+        "operation": "postgres/verify@1",
+        "origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "phase": "component",
+        "privacy": "public_fixture",
+        "recipe": "postgres/disposable-check@1",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ship_authority_ref": null,
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "21fbf5682ab094cce2fa62b8a34b8aa1b65b3b9b",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        },
+        "version": "qualification/v1"
+      },
+      "receipt": {
+        "actual_environment_ref": "fixture:db",
+        "checks": [
+          {
+            "check_id": "hold-replacement",
+            "evidence_ref": "fixture:test-log",
+            "exit_code": 0,
+            "failed": 0,
+            "passed": 2,
+            "skipped": 0
+          }
+        ],
+        "ended_at": "2026-12-28T21:13:50Z",
+        "evidence_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "isolation": "disposable_db",
+        "isolation_evidence_ref": "fixture:isolated",
+        "principal": "fixture:ci-executor",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "route_id": "fixture:ci",
+        "start_receipt_ref": "fixture:start",
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "21fbf5682ab094cce2fa62b8a34b8aa1b65b3b9b",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        }
+      },
+      "route_id": "fixture:ci",
+      "snapshot": {
+        "at": "2026-12-28T21:13:00Z",
+        "authorized_request_keys": [
+          "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179"
+        ],
+        "coverage_complete": true,
+        "expires_at": "2026-12-28T21:24:00Z",
+        "requester_session": "fixture:requester",
+        "routes": [
+          {
+            "allowed_isolation": "disposable_db",
+            "allowed_recipe": "postgres/disposable-check@1",
+            "authorization_readback_ref": "fixture:authority",
+            "automatic_dispatch_allowed": true,
+            "available": true,
+            "can_access_private": true,
+            "capability_receipt_ref": "fixture:capability",
+            "expires_at": "2026-12-28T22:14:00Z",
+            "grant_ref": "fixture:grant",
+            "instrument_id": "fixture:instrument",
+            "kind": "ci",
+            "lane": null,
+            "observed_at": "2026-12-28T21:09:00Z",
+            "principal": "fixture:ci-executor",
+            "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+            "revoked": false,
+            "route_id": "fixture:ci",
+            "session_ref": null,
+            "ship_authority_ref": null,
+            "verifier": "fixture:independent-reviewer"
+          }
+        ],
+        "ship_authorities": [],
+        "source_refs": [
+          "fixture:registry-readback"
+        ]
+      },
+      "start": {
+        "claim_id": null,
+        "fencing_token": null,
+        "grant_ref": "fixture:grant",
+        "instrument_id": "fixture:instrument",
+        "job_id": "fixture:job",
+        "kind": "ci",
+        "principal": "fixture:ci-executor",
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "route_id": "fixture:ci",
+        "start_receipt_ref": "fixture:start",
+        "started_at": "2026-12-28T21:13:30Z"
+      },
+      "verification": {
+        "authority_readback_ref": "fixture:auth",
+        "checked_at": "2026-12-28T21:13:55Z",
+        "evidence_readback_ref": "fixture:readback",
+        "evidence_verified": true,
+        "expires_at": "2026-12-28T21:19:00Z",
+        "grant_not_revoked": true,
+        "origin_link_ref": "fixture:linked",
+        "persisted_receipt_ref": "fixture:saved",
+        "receipt_key": "8ca9d40dc78c6674e029e0b0bb0eb741edaf5228544f891648d4c17baeab56ed",
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "start_fence_or_job_verified": true,
+        "verified_origin": {
+          "campaign_ref": "record:surveyor-desire-to-movement-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy4oi4j30u419o99ikb9l9wp"
+        },
+        "verifier": "fixture:reviewer"
+      }
+    },
+    {
+      "expected": {
+        "continuation": "reconcile_existing_receipt",
+        "origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "persisted_receipt_ref": null,
+        "reasons": [
+          "wrong_verified_content"
+        ],
+        "receipt_key": "8ca9d40dc78c6674e029e0b0bb0eb741edaf5228544f891648d4c17baeab56ed",
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "state": "unverified"
+      },
+      "name": "wrong-receipt-digest",
+      "now": "2026-12-28T21:14:00+00:00",
+      "obligation": {
+        "checks": [
+          {
+            "check_id": "hold-replacement",
+            "min_assertions": 2
+          }
+        ],
+        "isolation": "disposable_db",
+        "operation": "postgres/verify@1",
+        "origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "phase": "component",
+        "privacy": "public_fixture",
+        "recipe": "postgres/disposable-check@1",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ship_authority_ref": null,
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "21fbf5682ab094cce2fa62b8a34b8aa1b65b3b9b",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        },
+        "version": "qualification/v1"
+      },
+      "receipt": {
+        "actual_environment_ref": "fixture:db",
+        "checks": [
+          {
+            "check_id": "hold-replacement",
+            "evidence_ref": "fixture:test-log",
+            "exit_code": 0,
+            "failed": 0,
+            "passed": 2,
+            "skipped": 0
+          }
+        ],
+        "ended_at": "2026-12-28T21:13:50Z",
+        "evidence_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "isolation": "disposable_db",
+        "isolation_evidence_ref": "fixture:isolated",
+        "principal": "fixture:ci-executor",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "route_id": "fixture:ci",
+        "start_receipt_ref": "fixture:start",
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "21fbf5682ab094cce2fa62b8a34b8aa1b65b3b9b",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        }
+      },
+      "route_id": "fixture:ci",
+      "snapshot": {
+        "at": "2026-12-28T21:13:00Z",
+        "authorized_request_keys": [
+          "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179"
+        ],
+        "coverage_complete": true,
+        "expires_at": "2026-12-28T21:24:00Z",
+        "requester_session": "fixture:requester",
+        "routes": [
+          {
+            "allowed_isolation": "disposable_db",
+            "allowed_recipe": "postgres/disposable-check@1",
+            "authorization_readback_ref": "fixture:authority",
+            "automatic_dispatch_allowed": true,
+            "available": true,
+            "can_access_private": true,
+            "capability_receipt_ref": "fixture:capability",
+            "expires_at": "2026-12-28T22:14:00Z",
+            "grant_ref": "fixture:grant",
+            "instrument_id": "fixture:instrument",
+            "kind": "ci",
+            "lane": null,
+            "observed_at": "2026-12-28T21:09:00Z",
+            "principal": "fixture:ci-executor",
+            "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+            "revoked": false,
+            "route_id": "fixture:ci",
+            "session_ref": null,
+            "ship_authority_ref": null,
+            "verifier": "fixture:independent-reviewer"
+          }
+        ],
+        "ship_authorities": [],
+        "source_refs": [
+          "fixture:registry-readback"
+        ]
+      },
+      "start": {
+        "claim_id": null,
+        "fencing_token": null,
+        "grant_ref": "fixture:grant",
+        "instrument_id": "fixture:instrument",
+        "job_id": "fixture:job",
+        "kind": "ci",
+        "principal": "fixture:ci-executor",
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "route_id": "fixture:ci",
+        "start_receipt_ref": "fixture:start",
+        "started_at": "2026-12-28T21:13:30Z"
+      },
+      "verification": {
+        "authority_readback_ref": "fixture:auth",
+        "checked_at": "2026-12-28T21:13:55Z",
+        "evidence_readback_ref": "fixture:readback",
+        "evidence_verified": true,
+        "expires_at": "2026-12-28T21:19:00Z",
+        "grant_not_revoked": true,
+        "origin_link_ref": "fixture:linked",
+        "persisted_receipt_ref": "fixture:saved",
+        "receipt_key": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "start_fence_or_job_verified": true,
+        "verified_origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "verifier": "fixture:reviewer"
+      }
+    },
+    {
+      "expected": {
+        "continuation": "reconcile_existing_receipt",
+        "origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "persisted_receipt_ref": null,
+        "reasons": [
+          "wrong_start_scope"
+        ],
+        "receipt_key": "8ca9d40dc78c6674e029e0b0bb0eb741edaf5228544f891648d4c17baeab56ed",
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "state": "unverified"
+      },
+      "name": "wrong-start",
+      "now": "2026-12-28T21:14:00+00:00",
+      "obligation": {
+        "checks": [
+          {
+            "check_id": "hold-replacement",
+            "min_assertions": 2
+          }
+        ],
+        "isolation": "disposable_db",
+        "operation": "postgres/verify@1",
+        "origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "phase": "component",
+        "privacy": "public_fixture",
+        "recipe": "postgres/disposable-check@1",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ship_authority_ref": null,
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "21fbf5682ab094cce2fa62b8a34b8aa1b65b3b9b",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        },
+        "version": "qualification/v1"
+      },
+      "receipt": {
+        "actual_environment_ref": "fixture:db",
+        "checks": [
+          {
+            "check_id": "hold-replacement",
+            "evidence_ref": "fixture:test-log",
+            "exit_code": 0,
+            "failed": 0,
+            "passed": 2,
+            "skipped": 0
+          }
+        ],
+        "ended_at": "2026-12-28T21:13:50Z",
+        "evidence_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "isolation": "disposable_db",
+        "isolation_evidence_ref": "fixture:isolated",
+        "principal": "fixture:ci-executor",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "route_id": "fixture:ci",
+        "start_receipt_ref": "fixture:start",
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "21fbf5682ab094cce2fa62b8a34b8aa1b65b3b9b",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        }
+      },
+      "route_id": "fixture:ci",
+      "snapshot": {
+        "at": "2026-12-28T21:13:00Z",
+        "authorized_request_keys": [
+          "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179"
+        ],
+        "coverage_complete": true,
+        "expires_at": "2026-12-28T21:24:00Z",
+        "requester_session": "fixture:requester",
+        "routes": [
+          {
+            "allowed_isolation": "disposable_db",
+            "allowed_recipe": "postgres/disposable-check@1",
+            "authorization_readback_ref": "fixture:authority",
+            "automatic_dispatch_allowed": true,
+            "available": true,
+            "can_access_private": true,
+            "capability_receipt_ref": "fixture:capability",
+            "expires_at": "2026-12-28T22:14:00Z",
+            "grant_ref": "fixture:grant",
+            "instrument_id": "fixture:instrument",
+            "kind": "ci",
+            "lane": null,
+            "observed_at": "2026-12-28T21:09:00Z",
+            "principal": "fixture:ci-executor",
+            "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+            "revoked": false,
+            "route_id": "fixture:ci",
+            "session_ref": null,
+            "ship_authority_ref": null,
+            "verifier": "fixture:independent-reviewer"
+          }
+        ],
+        "ship_authorities": [],
+        "source_refs": [
+          "fixture:registry-readback"
+        ]
+      },
+      "start": {
+        "claim_id": null,
+        "fencing_token": null,
+        "grant_ref": "fixture:wrong",
+        "instrument_id": "fixture:instrument",
+        "job_id": "fixture:job",
+        "kind": "ci",
+        "principal": "fixture:ci-executor",
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "route_id": "fixture:ci",
+        "start_receipt_ref": "fixture:start",
+        "started_at": "2026-12-28T21:13:30Z"
+      },
+      "verification": {
+        "authority_readback_ref": "fixture:auth",
+        "checked_at": "2026-12-28T21:13:55Z",
+        "evidence_readback_ref": "fixture:readback",
+        "evidence_verified": true,
+        "expires_at": "2026-12-28T21:19:00Z",
+        "grant_not_revoked": true,
+        "origin_link_ref": "fixture:linked",
+        "persisted_receipt_ref": "fixture:saved",
+        "receipt_key": "8ca9d40dc78c6674e029e0b0bb0eb741edaf5228544f891648d4c17baeab56ed",
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "start_fence_or_job_verified": true,
+        "verified_origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "verifier": "fixture:reviewer"
+      }
+    },
+    {
+      "expected": {
+        "continuation": "retain_obligation",
+        "origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "persisted_receipt_ref": "fixture:saved",
+        "reasons": [
+          "hold-replacement"
+        ],
+        "receipt_key": "b0a1acde782ed9ade6c494587bfe6472a90fc1b80d40afeb66312ea79c60a774",
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "state": "failed_checks"
+      },
+      "name": "skipped",
+      "now": "2026-12-28T21:14:00+00:00",
+      "obligation": {
+        "checks": [
+          {
+            "check_id": "hold-replacement",
+            "min_assertions": 2
+          }
+        ],
+        "isolation": "disposable_db",
+        "operation": "postgres/verify@1",
+        "origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "phase": "component",
+        "privacy": "public_fixture",
+        "recipe": "postgres/disposable-check@1",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ship_authority_ref": null,
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "21fbf5682ab094cce2fa62b8a34b8aa1b65b3b9b",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        },
+        "version": "qualification/v1"
+      },
+      "receipt": {
+        "actual_environment_ref": "fixture:db",
+        "checks": [
+          {
+            "check_id": "hold-replacement",
+            "evidence_ref": "fixture:test-log",
+            "exit_code": 0,
+            "failed": 0,
+            "passed": 2,
+            "skipped": 1
+          }
+        ],
+        "ended_at": "2026-12-28T21:13:50Z",
+        "evidence_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "isolation": "disposable_db",
+        "isolation_evidence_ref": "fixture:isolated",
+        "principal": "fixture:ci-executor",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "route_id": "fixture:ci",
+        "start_receipt_ref": "fixture:start",
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "21fbf5682ab094cce2fa62b8a34b8aa1b65b3b9b",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        }
+      },
+      "route_id": "fixture:ci",
+      "snapshot": {
+        "at": "2026-12-28T21:13:00Z",
+        "authorized_request_keys": [
+          "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179"
+        ],
+        "coverage_complete": true,
+        "expires_at": "2026-12-28T21:24:00Z",
+        "requester_session": "fixture:requester",
+        "routes": [
+          {
+            "allowed_isolation": "disposable_db",
+            "allowed_recipe": "postgres/disposable-check@1",
+            "authorization_readback_ref": "fixture:authority",
+            "automatic_dispatch_allowed": true,
+            "available": true,
+            "can_access_private": true,
+            "capability_receipt_ref": "fixture:capability",
+            "expires_at": "2026-12-28T22:14:00Z",
+            "grant_ref": "fixture:grant",
+            "instrument_id": "fixture:instrument",
+            "kind": "ci",
+            "lane": null,
+            "observed_at": "2026-12-28T21:09:00Z",
+            "principal": "fixture:ci-executor",
+            "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+            "revoked": false,
+            "route_id": "fixture:ci",
+            "session_ref": null,
+            "ship_authority_ref": null,
+            "verifier": "fixture:independent-reviewer"
+          }
+        ],
+        "ship_authorities": [],
+        "source_refs": [
+          "fixture:registry-readback"
+        ]
+      },
+      "start": {
+        "claim_id": null,
+        "fencing_token": null,
+        "grant_ref": "fixture:grant",
+        "instrument_id": "fixture:instrument",
+        "job_id": "fixture:job",
+        "kind": "ci",
+        "principal": "fixture:ci-executor",
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "route_id": "fixture:ci",
+        "start_receipt_ref": "fixture:start",
+        "started_at": "2026-12-28T21:13:30Z"
+      },
+      "verification": {
+        "authority_readback_ref": "fixture:auth",
+        "checked_at": "2026-12-28T21:13:55Z",
+        "evidence_readback_ref": "fixture:readback",
+        "evidence_verified": true,
+        "expires_at": "2026-12-28T21:19:00Z",
+        "grant_not_revoked": true,
+        "origin_link_ref": "fixture:linked",
+        "persisted_receipt_ref": "fixture:saved",
+        "receipt_key": "b0a1acde782ed9ade6c494587bfe6472a90fc1b80d40afeb66312ea79c60a774",
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "start_fence_or_job_verified": true,
+        "verified_origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "verifier": "fixture:reviewer"
+      }
+    },
+    {
+      "expected": {
+        "continuation": "retain_obligation",
+        "origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "persisted_receipt_ref": "fixture:saved",
+        "reasons": [
+          "hold-replacement"
+        ],
+        "receipt_key": "2b473f2a5e9781691b4df110b0fc131af3e6443d2c62e5e3f19efe9a37e85c69",
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "state": "failed_checks"
+      },
+      "name": "failed",
+      "now": "2026-12-28T21:14:00+00:00",
+      "obligation": {
+        "checks": [
+          {
+            "check_id": "hold-replacement",
+            "min_assertions": 2
+          }
+        ],
+        "isolation": "disposable_db",
+        "operation": "postgres/verify@1",
+        "origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "phase": "component",
+        "privacy": "public_fixture",
+        "recipe": "postgres/disposable-check@1",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ship_authority_ref": null,
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "21fbf5682ab094cce2fa62b8a34b8aa1b65b3b9b",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        },
+        "version": "qualification/v1"
+      },
+      "receipt": {
+        "actual_environment_ref": "fixture:db",
+        "checks": [
+          {
+            "check_id": "hold-replacement",
+            "evidence_ref": "fixture:test-log",
+            "exit_code": 1,
+            "failed": 1,
+            "passed": 2,
+            "skipped": 0
+          }
+        ],
+        "ended_at": "2026-12-28T21:13:50Z",
+        "evidence_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "isolation": "disposable_db",
+        "isolation_evidence_ref": "fixture:isolated",
+        "principal": "fixture:ci-executor",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "route_id": "fixture:ci",
+        "start_receipt_ref": "fixture:start",
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "21fbf5682ab094cce2fa62b8a34b8aa1b65b3b9b",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        }
+      },
+      "route_id": "fixture:ci",
+      "snapshot": {
+        "at": "2026-12-28T21:13:00Z",
+        "authorized_request_keys": [
+          "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179"
+        ],
+        "coverage_complete": true,
+        "expires_at": "2026-12-28T21:24:00Z",
+        "requester_session": "fixture:requester",
+        "routes": [
+          {
+            "allowed_isolation": "disposable_db",
+            "allowed_recipe": "postgres/disposable-check@1",
+            "authorization_readback_ref": "fixture:authority",
+            "automatic_dispatch_allowed": true,
+            "available": true,
+            "can_access_private": true,
+            "capability_receipt_ref": "fixture:capability",
+            "expires_at": "2026-12-28T22:14:00Z",
+            "grant_ref": "fixture:grant",
+            "instrument_id": "fixture:instrument",
+            "kind": "ci",
+            "lane": null,
+            "observed_at": "2026-12-28T21:09:00Z",
+            "principal": "fixture:ci-executor",
+            "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+            "revoked": false,
+            "route_id": "fixture:ci",
+            "session_ref": null,
+            "ship_authority_ref": null,
+            "verifier": "fixture:independent-reviewer"
+          }
+        ],
+        "ship_authorities": [],
+        "source_refs": [
+          "fixture:registry-readback"
+        ]
+      },
+      "start": {
+        "claim_id": null,
+        "fencing_token": null,
+        "grant_ref": "fixture:grant",
+        "instrument_id": "fixture:instrument",
+        "job_id": "fixture:job",
+        "kind": "ci",
+        "principal": "fixture:ci-executor",
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "route_id": "fixture:ci",
+        "start_receipt_ref": "fixture:start",
+        "started_at": "2026-12-28T21:13:30Z"
+      },
+      "verification": {
+        "authority_readback_ref": "fixture:auth",
+        "checked_at": "2026-12-28T21:13:55Z",
+        "evidence_readback_ref": "fixture:readback",
+        "evidence_verified": true,
+        "expires_at": "2026-12-28T21:19:00Z",
+        "grant_not_revoked": true,
+        "origin_link_ref": "fixture:linked",
+        "persisted_receipt_ref": "fixture:saved",
+        "receipt_key": "2b473f2a5e9781691b4df110b0fc131af3e6443d2c62e5e3f19efe9a37e85c69",
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "start_fence_or_job_verified": true,
+        "verified_origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "verifier": "fixture:reviewer"
+      }
+    },
+    {
+      "expected": {
+        "continuation": "reconcile_existing_receipt",
+        "origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "persisted_receipt_ref": null,
+        "reasons": [
+          "missing_or_unrequested_checks"
+        ],
+        "receipt_key": "ecb09a0f20a07e7f707d521cb4eedb4d99eb701f58e5f1986f239852a181e3c0",
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "state": "unverified"
+      },
+      "name": "missing-check",
+      "now": "2026-12-28T21:14:00+00:00",
+      "obligation": {
+        "checks": [
+          {
+            "check_id": "hold-replacement",
+            "min_assertions": 2
+          }
+        ],
+        "isolation": "disposable_db",
+        "operation": "postgres/verify@1",
+        "origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "phase": "component",
+        "privacy": "public_fixture",
+        "recipe": "postgres/disposable-check@1",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ship_authority_ref": null,
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "21fbf5682ab094cce2fa62b8a34b8aa1b65b3b9b",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        },
+        "version": "qualification/v1"
+      },
+      "receipt": {
+        "actual_environment_ref": "fixture:db",
+        "checks": [
+          {
+            "check_id": "generic-ci-green",
+            "evidence_ref": "fixture:test-log",
+            "exit_code": 0,
+            "failed": 0,
+            "passed": 2,
+            "skipped": 0
+          }
+        ],
+        "ended_at": "2026-12-28T21:13:50Z",
+        "evidence_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "isolation": "disposable_db",
+        "isolation_evidence_ref": "fixture:isolated",
+        "principal": "fixture:ci-executor",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "route_id": "fixture:ci",
+        "start_receipt_ref": "fixture:start",
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "21fbf5682ab094cce2fa62b8a34b8aa1b65b3b9b",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        }
+      },
+      "route_id": "fixture:ci",
+      "snapshot": {
+        "at": "2026-12-28T21:13:00Z",
+        "authorized_request_keys": [
+          "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179"
+        ],
+        "coverage_complete": true,
+        "expires_at": "2026-12-28T21:24:00Z",
+        "requester_session": "fixture:requester",
+        "routes": [
+          {
+            "allowed_isolation": "disposable_db",
+            "allowed_recipe": "postgres/disposable-check@1",
+            "authorization_readback_ref": "fixture:authority",
+            "automatic_dispatch_allowed": true,
+            "available": true,
+            "can_access_private": true,
+            "capability_receipt_ref": "fixture:capability",
+            "expires_at": "2026-12-28T22:14:00Z",
+            "grant_ref": "fixture:grant",
+            "instrument_id": "fixture:instrument",
+            "kind": "ci",
+            "lane": null,
+            "observed_at": "2026-12-28T21:09:00Z",
+            "principal": "fixture:ci-executor",
+            "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+            "revoked": false,
+            "route_id": "fixture:ci",
+            "session_ref": null,
+            "ship_authority_ref": null,
+            "verifier": "fixture:independent-reviewer"
+          }
+        ],
+        "ship_authorities": [],
+        "source_refs": [
+          "fixture:registry-readback"
+        ]
+      },
+      "start": {
+        "claim_id": null,
+        "fencing_token": null,
+        "grant_ref": "fixture:grant",
+        "instrument_id": "fixture:instrument",
+        "job_id": "fixture:job",
+        "kind": "ci",
+        "principal": "fixture:ci-executor",
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "route_id": "fixture:ci",
+        "start_receipt_ref": "fixture:start",
+        "started_at": "2026-12-28T21:13:30Z"
+      },
+      "verification": {
+        "authority_readback_ref": "fixture:auth",
+        "checked_at": "2026-12-28T21:13:55Z",
+        "evidence_readback_ref": "fixture:readback",
+        "evidence_verified": true,
+        "expires_at": "2026-12-28T21:19:00Z",
+        "grant_not_revoked": true,
+        "origin_link_ref": "fixture:linked",
+        "persisted_receipt_ref": "fixture:saved",
+        "receipt_key": "ecb09a0f20a07e7f707d521cb4eedb4d99eb701f58e5f1986f239852a181e3c0",
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "start_fence_or_job_verified": true,
+        "verified_origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "verifier": "fixture:reviewer"
+      }
+    }
+  ],
+  "route_vectors": [
+    {
+      "expected": {
+        "reasons": [],
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "route_id": "fixture:ci",
+        "source_refs": [
+          "fixture:registry-readback"
+        ],
+        "state": "dispatch_offer"
+      },
+      "name": "public-ci",
+      "now": "2026-12-28T21:14:00+00:00",
+      "obligation": {
+        "checks": [
+          {
+            "check_id": "hold-replacement",
+            "min_assertions": 2
+          }
+        ],
+        "isolation": "disposable_db",
+        "operation": "postgres/verify@1",
+        "origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "phase": "component",
+        "privacy": "public_fixture",
+        "recipe": "postgres/disposable-check@1",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ship_authority_ref": null,
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "21fbf5682ab094cce2fa62b8a34b8aa1b65b3b9b",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        },
+        "version": "qualification/v1"
+      },
+      "snapshot": {
+        "at": "2026-12-28T21:13:00Z",
+        "authorized_request_keys": [
+          "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179"
+        ],
+        "coverage_complete": true,
+        "expires_at": "2026-12-28T21:24:00Z",
+        "requester_session": "fixture:requester",
+        "routes": [
+          {
+            "allowed_isolation": "disposable_db",
+            "allowed_recipe": "postgres/disposable-check@1",
+            "authorization_readback_ref": "fixture:authority",
+            "automatic_dispatch_allowed": true,
+            "available": true,
+            "can_access_private": true,
+            "capability_receipt_ref": "fixture:capability",
+            "expires_at": "2026-12-28T22:14:00Z",
+            "grant_ref": "fixture:grant",
+            "instrument_id": "fixture:instrument",
+            "kind": "ci",
+            "lane": null,
+            "observed_at": "2026-12-28T21:09:00Z",
+            "principal": "fixture:ci-executor",
+            "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+            "revoked": false,
+            "route_id": "fixture:ci",
+            "session_ref": null,
+            "ship_authority_ref": null,
+            "verifier": "fixture:independent-reviewer"
+          }
+        ],
+        "ship_authorities": [],
+        "source_refs": [
+          "fixture:registry-readback"
+        ]
+      }
+    },
+    {
+      "expected": {
+        "reasons": [],
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "route_id": "fixture:local",
+        "source_refs": [
+          "fixture:registry-readback"
+        ],
+        "state": "local_ready"
+      },
+      "name": "local-first",
+      "now": "2026-12-28T21:14:00+00:00",
+      "obligation": {
+        "checks": [
+          {
+            "check_id": "hold-replacement",
+            "min_assertions": 2
+          }
+        ],
+        "isolation": "disposable_db",
+        "operation": "postgres/verify@1",
+        "origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "phase": "component",
+        "privacy": "public_fixture",
+        "recipe": "postgres/disposable-check@1",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ship_authority_ref": null,
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "21fbf5682ab094cce2fa62b8a34b8aa1b65b3b9b",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        },
+        "version": "qualification/v1"
+      },
+      "snapshot": {
+        "at": "2026-12-28T21:13:00Z",
+        "authorized_request_keys": [
+          "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179"
+        ],
+        "coverage_complete": true,
+        "expires_at": "2026-12-28T21:24:00Z",
+        "requester_session": "fixture:requester",
+        "routes": [
+          {
+            "allowed_isolation": "disposable_db",
+            "allowed_recipe": "postgres/disposable-check@1",
+            "authorization_readback_ref": "fixture:authority",
+            "automatic_dispatch_allowed": true,
+            "available": true,
+            "can_access_private": true,
+            "capability_receipt_ref": "fixture:capability",
+            "expires_at": "2026-12-28T22:14:00Z",
+            "grant_ref": "fixture:grant",
+            "instrument_id": "fixture:instrument",
+            "kind": "ci",
+            "lane": null,
+            "observed_at": "2026-12-28T21:09:00Z",
+            "principal": "fixture:ci-executor",
+            "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+            "revoked": false,
+            "route_id": "fixture:ci",
+            "session_ref": null,
+            "ship_authority_ref": null,
+            "verifier": "fixture:independent-reviewer"
+          },
+          {
+            "allowed_isolation": "disposable_db",
+            "allowed_recipe": "postgres/disposable-check@1",
+            "authorization_readback_ref": "fixture:authority",
+            "automatic_dispatch_allowed": false,
+            "available": true,
+            "can_access_private": true,
+            "capability_receipt_ref": "fixture:capability",
+            "expires_at": "2026-12-28T22:14:00Z",
+            "grant_ref": "fixture:grant",
+            "instrument_id": "fixture:instrument",
+            "kind": "local",
+            "lane": null,
+            "observed_at": "2026-12-28T21:09:00Z",
+            "principal": "fixture:local-executor",
+            "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+            "revoked": false,
+            "route_id": "fixture:local",
+            "session_ref": "fixture:requester",
+            "ship_authority_ref": null,
+            "verifier": "fixture:independent-reviewer"
+          }
+        ],
+        "ship_authorities": [],
+        "source_refs": [
+          "fixture:registry-readback"
+        ]
+      }
+    },
+    {
+      "expected": {
+        "reasons": [],
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "route_id": "fixture:unattended",
+        "source_refs": [
+          "fixture:registry-readback"
+        ],
+        "state": "dispatch_offer"
+      },
+      "name": "unattended",
+      "now": "2026-12-28T21:14:00+00:00",
+      "obligation": {
+        "checks": [
+          {
+            "check_id": "hold-replacement",
+            "min_assertions": 2
+          }
+        ],
+        "isolation": "disposable_db",
+        "operation": "postgres/verify@1",
+        "origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "phase": "component",
+        "privacy": "public_fixture",
+        "recipe": "postgres/disposable-check@1",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ship_authority_ref": null,
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "21fbf5682ab094cce2fa62b8a34b8aa1b65b3b9b",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        },
+        "version": "qualification/v1"
+      },
+      "snapshot": {
+        "at": "2026-12-28T21:13:00Z",
+        "authorized_request_keys": [
+          "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179"
+        ],
+        "coverage_complete": true,
+        "expires_at": "2026-12-28T21:24:00Z",
+        "requester_session": "fixture:requester",
+        "routes": [
+          {
+            "allowed_isolation": "disposable_db",
+            "allowed_recipe": "postgres/disposable-check@1",
+            "authorization_readback_ref": "fixture:authority",
+            "automatic_dispatch_allowed": true,
+            "available": true,
+            "can_access_private": true,
+            "capability_receipt_ref": "fixture:capability",
+            "expires_at": "2026-12-28T22:14:00Z",
+            "grant_ref": "fixture:grant",
+            "instrument_id": "fixture:instrument",
+            "kind": "unattended",
+            "lane": "fixture:freebuff",
+            "observed_at": "2026-12-28T21:09:00Z",
+            "principal": "fixture:unattended-executor",
+            "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+            "revoked": false,
+            "route_id": "fixture:unattended",
+            "session_ref": null,
+            "ship_authority_ref": null,
+            "verifier": "fixture:independent-reviewer"
+          }
+        ],
+        "ship_authorities": [],
+        "source_refs": [
+          "fixture:registry-readback"
+        ]
+      }
+    },
+    {
+      "expected": {
+        "reasons": [
+          "fixture:ci:private_access_denied"
+        ],
+        "request_key": "e7355186b0d5301891a4b653c84c72bbfcab15522b66577f09bf23a2fd1ce726",
+        "route_id": "fixture:attended",
+        "source_refs": [
+          "fixture:registry-readback"
+        ],
+        "state": "attended_offer"
+      },
+      "name": "private-attended-only",
+      "now": "2026-12-28T21:14:00+00:00",
+      "obligation": {
+        "checks": [
+          {
+            "check_id": "retained-interview",
+            "min_assertions": 2
+          }
+        ],
+        "isolation": "disposable_db",
+        "operation": "postgres/verify@1",
+        "origin": {
+          "campaign_ref": "record:surveyor-desire-to-movement-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy4oi4j30u419o99ikb9l9wp"
+        },
+        "phase": "component",
+        "privacy": "private",
+        "recipe": "postgres/disposable-check@1",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ship_authority_ref": null,
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "06a3fb2385c568bc9def8d39757ebee2bf4945bd",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        },
+        "version": "qualification/v1"
+      },
+      "snapshot": {
+        "at": "2026-12-28T21:13:00Z",
+        "authorized_request_keys": [
+          "e7355186b0d5301891a4b653c84c72bbfcab15522b66577f09bf23a2fd1ce726"
+        ],
+        "coverage_complete": true,
+        "expires_at": "2026-12-28T21:24:00Z",
+        "requester_session": "fixture:requester",
+        "routes": [
+          {
+            "allowed_isolation": "disposable_db",
+            "allowed_recipe": "postgres/disposable-check@1",
+            "authorization_readback_ref": "fixture:authority",
+            "automatic_dispatch_allowed": true,
+            "available": true,
+            "can_access_private": true,
+            "capability_receipt_ref": "fixture:capability",
+            "expires_at": "2026-12-28T22:14:00Z",
+            "grant_ref": "fixture:grant",
+            "instrument_id": "fixture:instrument",
+            "kind": "ci",
+            "lane": null,
+            "observed_at": "2026-12-28T21:09:00Z",
+            "principal": "fixture:ci-executor",
+            "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request_key": "e7355186b0d5301891a4b653c84c72bbfcab15522b66577f09bf23a2fd1ce726",
+            "revoked": false,
+            "route_id": "fixture:ci",
+            "session_ref": null,
+            "ship_authority_ref": null,
+            "verifier": "fixture:independent-reviewer"
+          },
+          {
+            "allowed_isolation": "disposable_db",
+            "allowed_recipe": "postgres/disposable-check@1",
+            "authorization_readback_ref": "fixture:authority",
+            "automatic_dispatch_allowed": false,
+            "available": true,
+            "can_access_private": true,
+            "capability_receipt_ref": "fixture:capability",
+            "expires_at": "2026-12-28T22:14:00Z",
+            "grant_ref": "fixture:grant",
+            "instrument_id": "fixture:instrument",
+            "kind": "attended",
+            "lane": "fixture:freebuff",
+            "observed_at": "2026-12-28T21:09:00Z",
+            "principal": "fixture:attended-executor",
+            "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request_key": "e7355186b0d5301891a4b653c84c72bbfcab15522b66577f09bf23a2fd1ce726",
+            "revoked": false,
+            "route_id": "fixture:attended",
+            "session_ref": null,
+            "ship_authority_ref": null,
+            "verifier": "fixture:independent-reviewer"
+          }
+        ],
+        "ship_authorities": [],
+        "source_refs": [
+          "fixture:registry-readback"
+        ]
+      }
+    },
+    {
+      "expected": {
+        "reasons": [
+          "fixture:ci:private_access_denied"
+        ],
+        "request_key": "e7355186b0d5301891a4b653c84c72bbfcab15522b66577f09bf23a2fd1ce726",
+        "route_id": null,
+        "source_refs": [
+          "fixture:registry-readback"
+        ],
+        "state": "no_fit"
+      },
+      "name": "private-no-ci",
+      "now": "2026-12-28T21:14:00+00:00",
+      "obligation": {
+        "checks": [
+          {
+            "check_id": "retained-interview",
+            "min_assertions": 2
+          }
+        ],
+        "isolation": "disposable_db",
+        "operation": "postgres/verify@1",
+        "origin": {
+          "campaign_ref": "record:surveyor-desire-to-movement-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy4oi4j30u419o99ikb9l9wp"
+        },
+        "phase": "component",
+        "privacy": "private",
+        "recipe": "postgres/disposable-check@1",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ship_authority_ref": null,
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "06a3fb2385c568bc9def8d39757ebee2bf4945bd",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        },
+        "version": "qualification/v1"
+      },
+      "snapshot": {
+        "at": "2026-12-28T21:13:00Z",
+        "authorized_request_keys": [
+          "e7355186b0d5301891a4b653c84c72bbfcab15522b66577f09bf23a2fd1ce726"
+        ],
+        "coverage_complete": true,
+        "expires_at": "2026-12-28T21:24:00Z",
+        "requester_session": "fixture:requester",
+        "routes": [
+          {
+            "allowed_isolation": "disposable_db",
+            "allowed_recipe": "postgres/disposable-check@1",
+            "authorization_readback_ref": "fixture:authority",
+            "automatic_dispatch_allowed": true,
+            "available": true,
+            "can_access_private": true,
+            "capability_receipt_ref": "fixture:capability",
+            "expires_at": "2026-12-28T22:14:00Z",
+            "grant_ref": "fixture:grant",
+            "instrument_id": "fixture:instrument",
+            "kind": "ci",
+            "lane": null,
+            "observed_at": "2026-12-28T21:09:00Z",
+            "principal": "fixture:ci-executor",
+            "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request_key": "e7355186b0d5301891a4b653c84c72bbfcab15522b66577f09bf23a2fd1ce726",
+            "revoked": false,
+            "route_id": "fixture:ci",
+            "session_ref": null,
+            "ship_authority_ref": null,
+            "verifier": "fixture:independent-reviewer"
+          }
+        ],
+        "ship_authorities": [],
+        "source_refs": [
+          "fixture:registry-readback"
+        ]
+      }
+    },
+    {
+      "expected": {
+        "reasons": [
+          "fixture:ci:native_offer_not_authorized"
+        ],
+        "request_key": "e7355186b0d5301891a4b653c84c72bbfcab15522b66577f09bf23a2fd1ce726",
+        "route_id": null,
+        "source_refs": [
+          "fixture:registry-readback"
+        ],
+        "state": "no_fit"
+      },
+      "name": "cross-campaign-reject",
+      "now": "2026-12-28T21:14:00+00:00",
+      "obligation": {
+        "checks": [
+          {
+            "check_id": "retained-interview",
+            "min_assertions": 2
+          }
+        ],
+        "isolation": "disposable_db",
+        "operation": "postgres/verify@1",
+        "origin": {
+          "campaign_ref": "record:surveyor-desire-to-movement-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy4oi4j30u419o99ikb9l9wp"
+        },
+        "phase": "component",
+        "privacy": "private",
+        "recipe": "postgres/disposable-check@1",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ship_authority_ref": null,
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "06a3fb2385c568bc9def8d39757ebee2bf4945bd",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        },
+        "version": "qualification/v1"
+      },
+      "snapshot": {
+        "at": "2026-12-28T21:13:00Z",
+        "authorized_request_keys": [
+          "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179"
+        ],
+        "coverage_complete": true,
+        "expires_at": "2026-12-28T21:24:00Z",
+        "requester_session": "fixture:requester",
+        "routes": [
+          {
+            "allowed_isolation": "disposable_db",
+            "allowed_recipe": "postgres/disposable-check@1",
+            "authorization_readback_ref": "fixture:authority",
+            "automatic_dispatch_allowed": true,
+            "available": true,
+            "can_access_private": true,
+            "capability_receipt_ref": "fixture:capability",
+            "expires_at": "2026-12-28T22:14:00Z",
+            "grant_ref": "fixture:grant",
+            "instrument_id": "fixture:instrument",
+            "kind": "ci",
+            "lane": null,
+            "observed_at": "2026-12-28T21:09:00Z",
+            "principal": "fixture:ci-executor",
+            "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+            "revoked": false,
+            "route_id": "fixture:ci",
+            "session_ref": null,
+            "ship_authority_ref": null,
+            "verifier": "fixture:independent-reviewer"
+          }
+        ],
+        "ship_authorities": [],
+        "source_refs": [
+          "fixture:registry-readback"
+        ]
+      }
+    },
+    {
+      "expected": {
+        "reasons": [
+          "no_routes_observed"
+        ],
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "route_id": null,
+        "source_refs": [
+          "fixture:registry-readback"
+        ],
+        "state": "unknown"
+      },
+      "name": "unknown-coverage",
+      "now": "2026-12-28T21:14:00+00:00",
+      "obligation": {
+        "checks": [
+          {
+            "check_id": "hold-replacement",
+            "min_assertions": 2
+          }
+        ],
+        "isolation": "disposable_db",
+        "operation": "postgres/verify@1",
+        "origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "phase": "component",
+        "privacy": "public_fixture",
+        "recipe": "postgres/disposable-check@1",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ship_authority_ref": null,
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "21fbf5682ab094cce2fa62b8a34b8aa1b65b3b9b",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        },
+        "version": "qualification/v1"
+      },
+      "snapshot": {
+        "at": "2026-12-28T21:13:00Z",
+        "authorized_request_keys": [],
+        "coverage_complete": false,
+        "expires_at": "2026-12-28T21:24:00Z",
+        "requester_session": "fixture:requester",
+        "routes": [],
+        "ship_authorities": [],
+        "source_refs": [
+          "fixture:registry-readback"
+        ]
+      }
+    },
+    {
+      "expected": {
+        "reasons": [
+          "no_routes_observed"
+        ],
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "route_id": null,
+        "source_refs": [
+          "fixture:registry-readback"
+        ],
+        "state": "no_fit"
+      },
+      "name": "empty-complete",
+      "now": "2026-12-28T21:14:00+00:00",
+      "obligation": {
+        "checks": [
+          {
+            "check_id": "hold-replacement",
+            "min_assertions": 2
+          }
+        ],
+        "isolation": "disposable_db",
+        "operation": "postgres/verify@1",
+        "origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "phase": "component",
+        "privacy": "public_fixture",
+        "recipe": "postgres/disposable-check@1",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ship_authority_ref": null,
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "21fbf5682ab094cce2fa62b8a34b8aa1b65b3b9b",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        },
+        "version": "qualification/v1"
+      },
+      "snapshot": {
+        "at": "2026-12-28T21:13:00Z",
+        "authorized_request_keys": [],
+        "coverage_complete": true,
+        "expires_at": "2026-12-28T21:24:00Z",
+        "requester_session": "fixture:requester",
+        "routes": [],
+        "ship_authorities": [],
+        "source_refs": [
+          "fixture:registry-readback"
+        ]
+      }
+    },
+    {
+      "expected": {
+        "reasons": [
+          "stale_snapshot"
+        ],
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "route_id": null,
+        "source_refs": [
+          "fixture:registry-readback"
+        ],
+        "state": "unknown"
+      },
+      "name": "stale-snapshot",
+      "now": "2026-12-28T22:14:00+00:00",
+      "obligation": {
+        "checks": [
+          {
+            "check_id": "hold-replacement",
+            "min_assertions": 2
+          }
+        ],
+        "isolation": "disposable_db",
+        "operation": "postgres/verify@1",
+        "origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "phase": "component",
+        "privacy": "public_fixture",
+        "recipe": "postgres/disposable-check@1",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ship_authority_ref": null,
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "21fbf5682ab094cce2fa62b8a34b8aa1b65b3b9b",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        },
+        "version": "qualification/v1"
+      },
+      "snapshot": {
+        "at": "2026-12-28T21:13:00Z",
+        "authorized_request_keys": [
+          "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179"
+        ],
+        "coverage_complete": true,
+        "expires_at": "2026-12-28T21:24:00Z",
+        "requester_session": "fixture:requester",
+        "routes": [
+          {
+            "allowed_isolation": "disposable_db",
+            "allowed_recipe": "postgres/disposable-check@1",
+            "authorization_readback_ref": "fixture:authority",
+            "automatic_dispatch_allowed": true,
+            "available": true,
+            "can_access_private": true,
+            "capability_receipt_ref": "fixture:capability",
+            "expires_at": "2026-12-28T22:14:00Z",
+            "grant_ref": "fixture:grant",
+            "instrument_id": "fixture:instrument",
+            "kind": "ci",
+            "lane": null,
+            "observed_at": "2026-12-28T21:09:00Z",
+            "principal": "fixture:ci-executor",
+            "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+            "revoked": false,
+            "route_id": "fixture:ci",
+            "session_ref": null,
+            "ship_authority_ref": null,
+            "verifier": "fixture:independent-reviewer"
+          }
+        ],
+        "ship_authorities": [],
+        "source_refs": [
+          "fixture:registry-readback"
+        ]
+      }
+    },
+    {
+      "expected": {
+        "reasons": [
+          "fixture:ci:stale_or_revoked"
+        ],
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "route_id": null,
+        "source_refs": [
+          "fixture:registry-readback"
+        ],
+        "state": "no_fit"
+      },
+      "name": "revoked",
+      "now": "2026-12-28T21:14:00+00:00",
+      "obligation": {
+        "checks": [
+          {
+            "check_id": "hold-replacement",
+            "min_assertions": 2
+          }
+        ],
+        "isolation": "disposable_db",
+        "operation": "postgres/verify@1",
+        "origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "phase": "component",
+        "privacy": "public_fixture",
+        "recipe": "postgres/disposable-check@1",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ship_authority_ref": null,
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "21fbf5682ab094cce2fa62b8a34b8aa1b65b3b9b",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        },
+        "version": "qualification/v1"
+      },
+      "snapshot": {
+        "at": "2026-12-28T21:13:00Z",
+        "authorized_request_keys": [
+          "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179"
+        ],
+        "coverage_complete": true,
+        "expires_at": "2026-12-28T21:24:00Z",
+        "requester_session": "fixture:requester",
+        "routes": [
+          {
+            "allowed_isolation": "disposable_db",
+            "allowed_recipe": "postgres/disposable-check@1",
+            "authorization_readback_ref": "fixture:authority",
+            "automatic_dispatch_allowed": true,
+            "available": true,
+            "can_access_private": true,
+            "capability_receipt_ref": "fixture:capability",
+            "expires_at": "2026-12-28T22:14:00Z",
+            "grant_ref": "fixture:grant",
+            "instrument_id": "fixture:instrument",
+            "kind": "ci",
+            "lane": null,
+            "observed_at": "2026-12-28T21:09:00Z",
+            "principal": "fixture:ci-executor",
+            "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+            "revoked": true,
+            "route_id": "fixture:ci",
+            "session_ref": null,
+            "ship_authority_ref": null,
+            "verifier": "fixture:independent-reviewer"
+          }
+        ],
+        "ship_authorities": [],
+        "source_refs": [
+          "fixture:registry-readback"
+        ]
+      }
+    },
+    {
+      "expected": {
+        "reasons": [
+          "fixture:ci:stale_or_revoked"
+        ],
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "route_id": null,
+        "source_refs": [
+          "fixture:registry-readback"
+        ],
+        "state": "no_fit"
+      },
+      "name": "expired",
+      "now": "2026-12-28T21:14:00+00:00",
+      "obligation": {
+        "checks": [
+          {
+            "check_id": "hold-replacement",
+            "min_assertions": 2
+          }
+        ],
+        "isolation": "disposable_db",
+        "operation": "postgres/verify@1",
+        "origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "phase": "component",
+        "privacy": "public_fixture",
+        "recipe": "postgres/disposable-check@1",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ship_authority_ref": null,
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "21fbf5682ab094cce2fa62b8a34b8aa1b65b3b9b",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        },
+        "version": "qualification/v1"
+      },
+      "snapshot": {
+        "at": "2026-12-28T21:13:00Z",
+        "authorized_request_keys": [
+          "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179"
+        ],
+        "coverage_complete": true,
+        "expires_at": "2026-12-28T21:24:00Z",
+        "requester_session": "fixture:requester",
+        "routes": [
+          {
+            "allowed_isolation": "disposable_db",
+            "allowed_recipe": "postgres/disposable-check@1",
+            "authorization_readback_ref": "fixture:authority",
+            "automatic_dispatch_allowed": true,
+            "available": true,
+            "can_access_private": true,
+            "capability_receipt_ref": "fixture:capability",
+            "expires_at": "2026-12-28T21:14:00Z",
+            "grant_ref": "fixture:grant",
+            "instrument_id": "fixture:instrument",
+            "kind": "ci",
+            "lane": null,
+            "observed_at": "2026-12-28T21:09:00Z",
+            "principal": "fixture:ci-executor",
+            "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+            "revoked": false,
+            "route_id": "fixture:ci",
+            "session_ref": null,
+            "ship_authority_ref": null,
+            "verifier": "fixture:independent-reviewer"
+          }
+        ],
+        "ship_authorities": [],
+        "source_refs": [
+          "fixture:registry-readback"
+        ]
+      }
+    },
+    {
+      "expected": {
+        "reasons": [
+          "fixture:ci:wrong_scope"
+        ],
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "route_id": null,
+        "source_refs": [
+          "fixture:registry-readback"
+        ],
+        "state": "no_fit"
+      },
+      "name": "wrong-recipe",
+      "now": "2026-12-28T21:14:00+00:00",
+      "obligation": {
+        "checks": [
+          {
+            "check_id": "hold-replacement",
+            "min_assertions": 2
+          }
+        ],
+        "isolation": "disposable_db",
+        "operation": "postgres/verify@1",
+        "origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "phase": "component",
+        "privacy": "public_fixture",
+        "recipe": "postgres/disposable-check@1",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ship_authority_ref": null,
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "21fbf5682ab094cce2fa62b8a34b8aa1b65b3b9b",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        },
+        "version": "qualification/v1"
+      },
+      "snapshot": {
+        "at": "2026-12-28T21:13:00Z",
+        "authorized_request_keys": [
+          "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179"
+        ],
+        "coverage_complete": true,
+        "expires_at": "2026-12-28T21:24:00Z",
+        "requester_session": "fixture:requester",
+        "routes": [
+          {
+            "allowed_isolation": "disposable_db",
+            "allowed_recipe": "postgres/disposable-check@1",
+            "authorization_readback_ref": "fixture:authority",
+            "automatic_dispatch_allowed": true,
+            "available": true,
+            "can_access_private": true,
+            "capability_receipt_ref": "fixture:capability",
+            "expires_at": "2026-12-28T22:14:00Z",
+            "grant_ref": "fixture:grant",
+            "instrument_id": "fixture:instrument",
+            "kind": "ci",
+            "lane": null,
+            "observed_at": "2026-12-28T21:09:00Z",
+            "principal": "fixture:ci-executor",
+            "recipe_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+            "revoked": false,
+            "route_id": "fixture:ci",
+            "session_ref": null,
+            "ship_authority_ref": null,
+            "verifier": "fixture:independent-reviewer"
+          }
+        ],
+        "ship_authorities": [],
+        "source_refs": [
+          "fixture:registry-readback"
+        ]
+      }
+    },
+    {
+      "expected": {
+        "reasons": [
+          "fixture:ci:unavailable"
+        ],
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "route_id": null,
+        "source_refs": [
+          "fixture:registry-readback"
+        ],
+        "state": "no_fit"
+      },
+      "name": "unavailable",
+      "now": "2026-12-28T21:14:00+00:00",
+      "obligation": {
+        "checks": [
+          {
+            "check_id": "hold-replacement",
+            "min_assertions": 2
+          }
+        ],
+        "isolation": "disposable_db",
+        "operation": "postgres/verify@1",
+        "origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "phase": "component",
+        "privacy": "public_fixture",
+        "recipe": "postgres/disposable-check@1",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ship_authority_ref": null,
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "21fbf5682ab094cce2fa62b8a34b8aa1b65b3b9b",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        },
+        "version": "qualification/v1"
+      },
+      "snapshot": {
+        "at": "2026-12-28T21:13:00Z",
+        "authorized_request_keys": [
+          "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179"
+        ],
+        "coverage_complete": true,
+        "expires_at": "2026-12-28T21:24:00Z",
+        "requester_session": "fixture:requester",
+        "routes": [
+          {
+            "allowed_isolation": "disposable_db",
+            "allowed_recipe": "postgres/disposable-check@1",
+            "authorization_readback_ref": "fixture:authority",
+            "automatic_dispatch_allowed": true,
+            "available": false,
+            "can_access_private": true,
+            "capability_receipt_ref": "fixture:capability",
+            "expires_at": "2026-12-28T22:14:00Z",
+            "grant_ref": "fixture:grant",
+            "instrument_id": "fixture:instrument",
+            "kind": "ci",
+            "lane": null,
+            "observed_at": "2026-12-28T21:09:00Z",
+            "principal": "fixture:ci-executor",
+            "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+            "revoked": false,
+            "route_id": "fixture:ci",
+            "session_ref": null,
+            "ship_authority_ref": null,
+            "verifier": "fixture:independent-reviewer"
+          }
+        ],
+        "ship_authorities": [],
+        "source_refs": [
+          "fixture:registry-readback"
+        ]
+      }
+    },
+    {
+      "expected": {
+        "reasons": [
+          "fixture:ci:isolation_mismatch"
+        ],
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "route_id": null,
+        "source_refs": [
+          "fixture:registry-readback"
+        ],
+        "state": "no_fit"
+      },
+      "name": "wrong-isolation",
+      "now": "2026-12-28T21:14:00+00:00",
+      "obligation": {
+        "checks": [
+          {
+            "check_id": "hold-replacement",
+            "min_assertions": 2
+          }
+        ],
+        "isolation": "disposable_db",
+        "operation": "postgres/verify@1",
+        "origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "phase": "component",
+        "privacy": "public_fixture",
+        "recipe": "postgres/disposable-check@1",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ship_authority_ref": null,
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "21fbf5682ab094cce2fa62b8a34b8aa1b65b3b9b",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        },
+        "version": "qualification/v1"
+      },
+      "snapshot": {
+        "at": "2026-12-28T21:13:00Z",
+        "authorized_request_keys": [
+          "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179"
+        ],
+        "coverage_complete": true,
+        "expires_at": "2026-12-28T21:24:00Z",
+        "requester_session": "fixture:requester",
+        "routes": [
+          {
+            "allowed_isolation": "no_db",
+            "allowed_recipe": "postgres/disposable-check@1",
+            "authorization_readback_ref": "fixture:authority",
+            "automatic_dispatch_allowed": true,
+            "available": true,
+            "can_access_private": true,
+            "capability_receipt_ref": "fixture:capability",
+            "expires_at": "2026-12-28T22:14:00Z",
+            "grant_ref": "fixture:grant",
+            "instrument_id": "fixture:instrument",
+            "kind": "ci",
+            "lane": null,
+            "observed_at": "2026-12-28T21:09:00Z",
+            "principal": "fixture:ci-executor",
+            "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+            "revoked": false,
+            "route_id": "fixture:ci",
+            "session_ref": null,
+            "ship_authority_ref": null,
+            "verifier": "fixture:independent-reviewer"
+          }
+        ],
+        "ship_authorities": [],
+        "source_refs": [
+          "fixture:registry-readback"
+        ]
+      }
+    },
+    {
+      "expected": {
+        "reasons": [
+          "fixture:ci:dispatch_not_authorized"
+        ],
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "route_id": null,
+        "source_refs": [
+          "fixture:registry-readback"
+        ],
+        "state": "no_fit"
+      },
+      "name": "unapproved-dispatch",
+      "now": "2026-12-28T21:14:00+00:00",
+      "obligation": {
+        "checks": [
+          {
+            "check_id": "hold-replacement",
+            "min_assertions": 2
+          }
+        ],
+        "isolation": "disposable_db",
+        "operation": "postgres/verify@1",
+        "origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "phase": "component",
+        "privacy": "public_fixture",
+        "recipe": "postgres/disposable-check@1",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ship_authority_ref": null,
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "21fbf5682ab094cce2fa62b8a34b8aa1b65b3b9b",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        },
+        "version": "qualification/v1"
+      },
+      "snapshot": {
+        "at": "2026-12-28T21:13:00Z",
+        "authorized_request_keys": [
+          "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179"
+        ],
+        "coverage_complete": true,
+        "expires_at": "2026-12-28T21:24:00Z",
+        "requester_session": "fixture:requester",
+        "routes": [
+          {
+            "allowed_isolation": "disposable_db",
+            "allowed_recipe": "postgres/disposable-check@1",
+            "authorization_readback_ref": "fixture:authority",
+            "automatic_dispatch_allowed": false,
+            "available": true,
+            "can_access_private": true,
+            "capability_receipt_ref": "fixture:capability",
+            "expires_at": "2026-12-28T22:14:00Z",
+            "grant_ref": "fixture:grant",
+            "instrument_id": "fixture:instrument",
+            "kind": "ci",
+            "lane": null,
+            "observed_at": "2026-12-28T21:09:00Z",
+            "principal": "fixture:ci-executor",
+            "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+            "revoked": false,
+            "route_id": "fixture:ci",
+            "session_ref": null,
+            "ship_authority_ref": null,
+            "verifier": "fixture:independent-reviewer"
+          }
+        ],
+        "ship_authorities": [],
+        "source_refs": [
+          "fixture:registry-readback"
+        ]
+      }
+    },
+    {
+      "expected": {
+        "reasons": [
+          "fixture:ci:native_offer_not_authorized"
+        ],
+        "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+        "route_id": null,
+        "source_refs": [
+          "fixture:registry-readback"
+        ],
+        "state": "no_fit"
+      },
+      "name": "unapproved-native-offer",
+      "now": "2026-12-28T21:14:00+00:00",
+      "obligation": {
+        "checks": [
+          {
+            "check_id": "hold-replacement",
+            "min_assertions": 2
+          }
+        ],
+        "isolation": "disposable_db",
+        "operation": "postgres/verify@1",
+        "origin": {
+          "campaign_ref": "record:great-cultivation-campaign-001",
+          "goal_ref": "fixture:goal",
+          "native_offer_ref": "fixture:native-offer",
+          "quest_ref": null,
+          "ticket_ref": "cmy7mqdvi0zx09o9973lwojus"
+        },
+        "phase": "component",
+        "privacy": "public_fixture",
+        "recipe": "postgres/disposable-check@1",
+        "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ship_authority_ref": null,
+        "target": {
+          "kind": "git",
+          "repo": "johnair01/bars-engine",
+          "revision": "21fbf5682ab094cce2fa62b8a34b8aa1b65b3b9b",
+          "schema_baseline": "fixture:current-schema",
+          "tree": null
+        },
+        "version": "qualification/v1"
+      },
+      "snapshot": {
+        "at": "2026-12-28T21:13:00Z",
+        "authorized_request_keys": [],
+        "coverage_complete": true,
+        "expires_at": "2026-12-28T21:24:00Z",
+        "requester_session": "fixture:requester",
+        "routes": [
+          {
+            "allowed_isolation": "disposable_db",
+            "allowed_recipe": "postgres/disposable-check@1",
+            "authorization_readback_ref": "fixture:authority",
+            "automatic_dispatch_allowed": true,
+            "available": true,
+            "can_access_private": true,
+            "capability_receipt_ref": "fixture:capability",
+            "expires_at": "2026-12-28T22:14:00Z",
+            "grant_ref": "fixture:grant",
+            "instrument_id": "fixture:instrument",
+            "kind": "ci",
+            "lane": null,
+            "observed_at": "2026-12-28T21:09:00Z",
+            "principal": "fixture:ci-executor",
+            "recipe_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request_key": "a633c705a71a246447a31935e5e5394e002d23aae4a7264697eef65989982179",
+            "revoked": false,
+            "route_id": "fixture:ci",
+            "session_ref": null,
+            "ship_authority_ref": null,
+            "verifier": "fixture:independent-reviewer"
+          }
+        ],
+        "ship_authorities": [],
+        "source_refs": [
+          "fixture:registry-readback"
+        ]
+      }
+    }
+  ],
+  "schema": {
+    "ExecutionReceipt": {
+      "$defs": {
+        "ArtifactTarget": {
+          "additionalProperties": false,
+          "properties": {
+            "artifact_ref": {
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Artifact Ref",
+              "type": "string"
+            },
+            "digest": {
+              "pattern": "^[0-9a-f]{64}$",
+              "title": "Digest",
+              "type": "string"
+            },
+            "kind": {
+              "const": "artifact",
+              "default": "artifact",
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          "required": [
+            "artifact_ref",
+            "digest"
+          ],
+          "title": "ArtifactTarget",
+          "type": "object"
+        },
+        "CheckResult": {
+          "additionalProperties": false,
+          "properties": {
+            "check_id": {
+              "pattern": "^[a-z][a-z0-9_./-]*$",
+              "title": "Check Id",
+              "type": "string"
+            },
+            "evidence_ref": {
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Evidence Ref",
+              "type": "string"
+            },
+            "exit_code": {
+              "minimum": 0,
+              "title": "Exit Code",
+              "type": "integer"
+            },
+            "failed": {
+              "minimum": 0,
+              "title": "Failed",
+              "type": "integer"
+            },
+            "passed": {
+              "minimum": 0,
+              "title": "Passed",
+              "type": "integer"
+            },
+            "skipped": {
+              "minimum": 0,
+              "title": "Skipped",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "check_id",
+            "passed",
+            "failed",
+            "skipped",
+            "exit_code",
+            "evidence_ref"
+          ],
+          "title": "CheckResult",
+          "type": "object"
+        },
+        "GitTarget": {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "git",
+              "default": "git",
+              "title": "Kind",
+              "type": "string"
+            },
+            "repo": {
+              "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+              "title": "Repo",
+              "type": "string"
+            },
+            "revision": {
+              "pattern": "^[0-9a-f]{40}$",
+              "title": "Revision",
+              "type": "string"
+            },
+            "schema_baseline": {
+              "anyOf": [
+                {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Schema Baseline"
+            },
+            "tree": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9a-f]{40}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Tree"
+            }
+          },
+          "required": [
+            "repo",
+            "revision"
+          ],
+          "title": "GitTarget",
+          "type": "object"
+        },
+        "Isolation": {
+          "enum": [
+            "no_db",
+            "disposable_db",
+            "readonly_hosted"
+          ],
+          "title": "Isolation",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "actual_environment_ref": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Actual Environment Ref",
+          "type": "string"
+        },
+        "checks": {
+          "items": {
+            "$ref": "#/$defs/CheckResult"
+          },
+          "minItems": 1,
+          "title": "Checks",
+          "type": "array"
+        },
+        "ended_at": {
+          "format": "date-time",
+          "title": "Ended At",
+          "type": "string"
+        },
+        "evidence_digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Evidence Digest",
+          "type": "string"
+        },
+        "isolation": {
+          "$ref": "#/$defs/Isolation"
+        },
+        "isolation_evidence_ref": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Isolation Evidence Ref",
+          "type": "string"
+        },
+        "principal": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Principal",
+          "type": "string"
+        },
+        "recipe_digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Recipe Digest",
+          "type": "string"
+        },
+        "request_key": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Request Key",
+          "type": "string"
+        },
+        "route_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Route Id",
+          "type": "string"
+        },
+        "start_receipt_ref": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Start Receipt Ref",
+          "type": "string"
+        },
+        "target": {
+          "discriminator": {
+            "mapping": {
+              "artifact": "#/$defs/ArtifactTarget",
+              "git": "#/$defs/GitTarget"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/GitTarget"
+            },
+            {
+              "$ref": "#/$defs/ArtifactTarget"
+            }
+          ],
+          "title": "Target"
+        }
+      },
+      "required": [
+        "request_key",
+        "start_receipt_ref",
+        "route_id",
+        "principal",
+        "target",
+        "recipe_digest",
+        "isolation",
+        "actual_environment_ref",
+        "isolation_evidence_ref",
+        "ended_at",
+        "checks",
+        "evidence_digest"
+      ],
+      "title": "ExecutionReceipt",
+      "type": "object"
+    },
+    "Obligation": {
+      "$defs": {
+        "ArtifactTarget": {
+          "additionalProperties": false,
+          "properties": {
+            "artifact_ref": {
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Artifact Ref",
+              "type": "string"
+            },
+            "digest": {
+              "pattern": "^[0-9a-f]{64}$",
+              "title": "Digest",
+              "type": "string"
+            },
+            "kind": {
+              "const": "artifact",
+              "default": "artifact",
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          "required": [
+            "artifact_ref",
+            "digest"
+          ],
+          "title": "ArtifactTarget",
+          "type": "object"
+        },
+        "Check": {
+          "additionalProperties": false,
+          "properties": {
+            "check_id": {
+              "pattern": "^[a-z][a-z0-9_./-]*$",
+              "title": "Check Id",
+              "type": "string"
+            },
+            "min_assertions": {
+              "minimum": 1,
+              "title": "Min Assertions",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "check_id",
+            "min_assertions"
+          ],
+          "title": "Check",
+          "type": "object"
+        },
+        "GitTarget": {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "git",
+              "default": "git",
+              "title": "Kind",
+              "type": "string"
+            },
+            "repo": {
+              "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+              "title": "Repo",
+              "type": "string"
+            },
+            "revision": {
+              "pattern": "^[0-9a-f]{40}$",
+              "title": "Revision",
+              "type": "string"
+            },
+            "schema_baseline": {
+              "anyOf": [
+                {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Schema Baseline"
+            },
+            "tree": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9a-f]{40}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Tree"
+            }
+          },
+          "required": [
+            "repo",
+            "revision"
+          ],
+          "title": "GitTarget",
+          "type": "object"
+        },
+        "Isolation": {
+          "enum": [
+            "no_db",
+            "disposable_db",
+            "readonly_hosted"
+          ],
+          "title": "Isolation",
+          "type": "string"
+        },
+        "Phase": {
+          "enum": [
+            "component",
+            "integration_tree",
+            "hosted_readback"
+          ],
+          "title": "Phase",
+          "type": "string"
+        },
+        "Privacy": {
+          "enum": [
+            "public_fixture",
+            "private"
+          ],
+          "title": "Privacy",
+          "type": "string"
+        },
+        "QuestLink": {
+          "additionalProperties": false,
+          "properties": {
+            "campaign_ref": {
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Campaign Ref",
+              "type": "string"
+            },
+            "goal_ref": {
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Goal Ref",
+              "type": "string"
+            },
+            "native_offer_ref": {
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Native Offer Ref",
+              "type": "string"
+            },
+            "quest_ref": {
+              "anyOf": [
+                {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Quest Ref"
+            },
+            "ticket_ref": {
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Ticket Ref",
+              "type": "string"
+            }
+          },
+          "required": [
+            "campaign_ref",
+            "ticket_ref",
+            "goal_ref",
+            "native_offer_ref"
+          ],
+          "title": "QuestLink",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "checks": {
+          "items": {
+            "$ref": "#/$defs/Check"
+          },
+          "minItems": 1,
+          "title": "Checks",
+          "type": "array"
+        },
+        "isolation": {
+          "$ref": "#/$defs/Isolation"
+        },
+        "operation": {
+          "pattern": "^[a-z][a-z0-9_./-]*@[1-9][0-9]*$",
+          "title": "Operation",
+          "type": "string"
+        },
+        "origin": {
+          "$ref": "#/$defs/QuestLink"
+        },
+        "phase": {
+          "$ref": "#/$defs/Phase"
+        },
+        "privacy": {
+          "$ref": "#/$defs/Privacy"
+        },
+        "recipe": {
+          "pattern": "^[a-z][a-z0-9_./-]*@[1-9][0-9]*$",
+          "title": "Recipe",
+          "type": "string"
+        },
+        "recipe_digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Recipe Digest",
+          "type": "string"
+        },
+        "ship_authority_ref": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ship Authority Ref"
+        },
+        "target": {
+          "discriminator": {
+            "mapping": {
+              "artifact": "#/$defs/ArtifactTarget",
+              "git": "#/$defs/GitTarget"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/GitTarget"
+            },
+            {
+              "$ref": "#/$defs/ArtifactTarget"
+            }
+          ],
+          "title": "Target"
+        },
+        "version": {
+          "const": "qualification/v1",
+          "default": "qualification/v1",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "origin",
+        "operation",
+        "recipe",
+        "recipe_digest",
+        "target",
+        "phase",
+        "privacy",
+        "isolation",
+        "checks"
+      ],
+      "title": "Obligation",
+      "type": "object"
+    },
+    "ReturnDecision": {
+      "$defs": {
+        "QuestLink": {
+          "additionalProperties": false,
+          "properties": {
+            "campaign_ref": {
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Campaign Ref",
+              "type": "string"
+            },
+            "goal_ref": {
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Goal Ref",
+              "type": "string"
+            },
+            "native_offer_ref": {
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Native Offer Ref",
+              "type": "string"
+            },
+            "quest_ref": {
+              "anyOf": [
+                {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Quest Ref"
+            },
+            "ticket_ref": {
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Ticket Ref",
+              "type": "string"
+            }
+          },
+          "required": [
+            "campaign_ref",
+            "ticket_ref",
+            "goal_ref",
+            "native_offer_ref"
+          ],
+          "title": "QuestLink",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "continuation": {
+          "enum": [
+            "call_native_next_move",
+            "reconcile_existing_receipt",
+            "retain_obligation"
+          ],
+          "title": "Continuation",
+          "type": "string"
+        },
+        "origin": {
+          "$ref": "#/$defs/QuestLink"
+        },
+        "persisted_receipt_ref": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Persisted Receipt Ref"
+        },
+        "reasons": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Reasons",
+          "type": "array"
+        },
+        "receipt_key": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Receipt Key",
+          "type": "string"
+        },
+        "request_key": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Request Key",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "qualified",
+            "failed_checks",
+            "unverified"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "request_key",
+        "origin",
+        "receipt_key",
+        "reasons",
+        "continuation"
+      ],
+      "title": "ReturnDecision",
+      "type": "object"
+    },
+    "RouteDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "reasons": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Reasons",
+          "type": "array"
+        },
+        "request_key": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Request Key",
+          "type": "string"
+        },
+        "route_id": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Route Id"
+        },
+        "source_refs": {
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Source Refs",
+          "type": "array"
+        },
+        "state": {
+          "enum": [
+            "local_ready",
+            "dispatch_offer",
+            "attended_offer",
+            "no_fit",
+            "unknown"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_key",
+        "state",
+        "source_refs",
+        "reasons"
+      ],
+      "title": "RouteDecision",
+      "type": "object"
+    },
+    "TrustedSettlement": {
+      "$defs": {
+        "QuestLink": {
+          "additionalProperties": false,
+          "properties": {
+            "campaign_ref": {
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Campaign Ref",
+              "type": "string"
+            },
+            "goal_ref": {
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Goal Ref",
+              "type": "string"
+            },
+            "native_offer_ref": {
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Native Offer Ref",
+              "type": "string"
+            },
+            "quest_ref": {
+              "anyOf": [
+                {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Quest Ref"
+            },
+            "ticket_ref": {
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Ticket Ref",
+              "type": "string"
+            }
+          },
+          "required": [
+            "campaign_ref",
+            "ticket_ref",
+            "goal_ref",
+            "native_offer_ref"
+          ],
+          "title": "QuestLink",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "Produced by server verifying actual evidence, start/session fence, and current grant.",
+      "properties": {
+        "authority_readback_ref": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Authority Readback Ref",
+          "type": "string"
+        },
+        "checked_at": {
+          "format": "date-time",
+          "title": "Checked At",
+          "type": "string"
+        },
+        "evidence_readback_ref": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Evidence Readback Ref",
+          "type": "string"
+        },
+        "evidence_verified": {
+          "title": "Evidence Verified",
+          "type": "boolean"
+        },
+        "expires_at": {
+          "format": "date-time",
+          "title": "Expires At",
+          "type": "string"
+        },
+        "grant_not_revoked": {
+          "title": "Grant Not Revoked",
+          "type": "boolean"
+        },
+        "origin_link_ref": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Origin Link Ref",
+          "type": "string"
+        },
+        "persisted_receipt_ref": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Persisted Receipt Ref",
+          "type": "string"
+        },
+        "receipt_key": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Receipt Key",
+          "type": "string"
+        },
+        "request_key": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Request Key",
+          "type": "string"
+        },
+        "start_fence_or_job_verified": {
+          "title": "Start Fence Or Job Verified",
+          "type": "boolean"
+        },
+        "verified_origin": {
+          "$ref": "#/$defs/QuestLink"
+        },
+        "verifier": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Verifier",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_key",
+        "receipt_key",
+        "verifier",
+        "evidence_readback_ref",
+        "authority_readback_ref",
+        "checked_at",
+        "expires_at",
+        "evidence_verified",
+        "grant_not_revoked",
+        "start_fence_or_job_verified",
+        "persisted_receipt_ref",
+        "origin_link_ref",
+        "verified_origin"
+      ],
+      "title": "TrustedSettlement",
+      "type": "object"
+    },
+    "TrustedSnapshot": {
+      "$defs": {
+        "Isolation": {
+          "enum": [
+            "no_db",
+            "disposable_db",
+            "readonly_hosted"
+          ],
+          "title": "Isolation",
+          "type": "string"
+        },
+        "RouteKind": {
+          "enum": [
+            "local",
+            "ci",
+            "unattended",
+            "attended"
+          ],
+          "title": "RouteKind",
+          "type": "string"
+        },
+        "TrustedRoute": {
+          "additionalProperties": false,
+          "description": "Projection from trusted registry/readback, never a grant from a caller.",
+          "properties": {
+            "allowed_isolation": {
+              "$ref": "#/$defs/Isolation"
+            },
+            "allowed_recipe": {
+              "pattern": "^[a-z][a-z0-9_./-]*@[1-9][0-9]*$",
+              "title": "Allowed Recipe",
+              "type": "string"
+            },
+            "authorization_readback_ref": {
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Authorization Readback Ref",
+              "type": "string"
+            },
+            "automatic_dispatch_allowed": {
+              "title": "Automatic Dispatch Allowed",
+              "type": "boolean"
+            },
+            "available": {
+              "title": "Available",
+              "type": "boolean"
+            },
+            "can_access_private": {
+              "title": "Can Access Private",
+              "type": "boolean"
+            },
+            "capability_receipt_ref": {
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Capability Receipt Ref",
+              "type": "string"
+            },
+            "expires_at": {
+              "format": "date-time",
+              "title": "Expires At",
+              "type": "string"
+            },
+            "grant_ref": {
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Grant Ref",
+              "type": "string"
+            },
+            "instrument_id": {
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Instrument Id",
+              "type": "string"
+            },
+            "kind": {
+              "$ref": "#/$defs/RouteKind"
+            },
+            "lane": {
+              "anyOf": [
+                {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Lane"
+            },
+            "observed_at": {
+              "format": "date-time",
+              "title": "Observed At",
+              "type": "string"
+            },
+            "principal": {
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Principal",
+              "type": "string"
+            },
+            "recipe_digest": {
+              "pattern": "^[0-9a-f]{64}$",
+              "title": "Recipe Digest",
+              "type": "string"
+            },
+            "request_key": {
+              "pattern": "^[0-9a-f]{64}$",
+              "title": "Request Key",
+              "type": "string"
+            },
+            "revoked": {
+              "title": "Revoked",
+              "type": "boolean"
+            },
+            "route_id": {
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Route Id",
+              "type": "string"
+            },
+            "session_ref": {
+              "anyOf": [
+                {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Session Ref"
+            },
+            "ship_authority_ref": {
+              "anyOf": [
+                {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Ship Authority Ref"
+            },
+            "verifier": {
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Verifier",
+              "type": "string"
+            }
+          },
+          "required": [
+            "route_id",
+            "kind",
+            "instrument_id",
+            "principal",
+            "request_key",
+            "allowed_recipe",
+            "recipe_digest",
+            "grant_ref",
+            "capability_receipt_ref",
+            "authorization_readback_ref",
+            "verifier",
+            "observed_at",
+            "expires_at",
+            "revoked",
+            "available",
+            "can_access_private",
+            "allowed_isolation",
+            "automatic_dispatch_allowed"
+          ],
+          "title": "TrustedRoute",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "authorized_request_keys": {
+          "items": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "title": "Authorized Request Keys",
+          "type": "array"
+        },
+        "coverage_complete": {
+          "title": "Coverage Complete",
+          "type": "boolean"
+        },
+        "expires_at": {
+          "format": "date-time",
+          "title": "Expires At",
+          "type": "string"
+        },
+        "requester_session": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Requester Session",
+          "type": "string"
+        },
+        "routes": {
+          "items": {
+            "$ref": "#/$defs/TrustedRoute"
+          },
+          "title": "Routes",
+          "type": "array"
+        },
+        "ship_authorities": {
+          "default": [],
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Ship Authorities",
+          "type": "array"
+        },
+        "source_refs": {
+          "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Source Refs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "at",
+        "expires_at",
+        "requester_session",
+        "coverage_complete",
+        "source_refs",
+        "routes",
+        "authorized_request_keys"
+      ],
+      "title": "TrustedSnapshot",
+      "type": "object"
+    },
+    "TrustedStart": {
+      "$defs": {
+        "RouteKind": {
+          "enum": [
+            "local",
+            "ci",
+            "unattended",
+            "attended"
+          ],
+          "title": "RouteKind",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "description": "Read from native claim or registered deterministic job, never inferred from queued state.",
+      "properties": {
+        "claim_id": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Claim Id"
+        },
+        "fencing_token": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fencing Token"
+        },
+        "grant_ref": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Grant Ref",
+          "type": "string"
+        },
+        "instrument_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Instrument Id",
+          "type": "string"
+        },
+        "job_id": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Job Id"
+        },
+        "kind": {
+          "$ref": "#/$defs/RouteKind"
+        },
+        "principal": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Principal",
+          "type": "string"
+        },
+        "request_key": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Request Key",
+          "type": "string"
+        },
+        "route_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Route Id",
+          "type": "string"
+        },
+        "start_receipt_ref": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Start Receipt Ref",
+          "type": "string"
+        },
+        "started_at": {
+          "format": "date-time",
+          "title": "Started At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_key",
+        "route_id",
+        "instrument_id",
+        "principal",
+        "grant_ref",
+        "kind",
+        "started_at",
+        "start_receipt_ref"
+      ],
+      "title": "TrustedStart",
+      "type": "object"
+    }
+  },
+  "source_record": "great-cultivation-qualification-contract-v1-candidate-008",
+  "source_sha256": "33583bad10ff04fd5a17d60f07af6c6e7f960e33f402324f013090c298b3807f",
+  "version": "qualification-parity/v1"
+}

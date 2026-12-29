@@ -200,6 +200,39 @@ says so at the top and again when a step fails, so a phantom lint failure cannot
 Vercel runs Node 24; the cloud sandbox has Node 22. A difference between them is rare; if a build passes locally and
 fails on Vercel, that is the first thing to check.
 
+### No PostgreSQL in this session
+
+A lane name says nothing about the session in front of you, so a check that needs a database is filed as an obligation and
+goes to a lane that has proved it can run it. File it with `post_ticket`: the exact commit, the recipe and the checks sit
+in a `qualification` block in the brief. The recipes and their digests are `QUALIFICATION_RECIPES` in
+`scripts/box/capability-routing.mjs`; the shape is the contract beside it. A command of your own is refused.
+
+````
+```qualification
+{"origin": {"campaign_ref": "record:<campaign>", "ticket_ref": "ticket:<the ticket that asked>", "goal_ref": "goal:<its goal>",
+  "native_offer_ref": "next_move:<that ticket>#root#<the move next_move named>"},
+ "operation": "postgres/verify@1", "recipe": "postgres/local-build@1", "recipe_digest": "<its digest>",
+ "target": {"kind": "git", "repo": "johnair01/bars-engine", "revision": "<40 hex>", "tree": "<40 hex>", "schema_baseline": "prisma/schema.prisma"},
+ "phase": "integration_tree", "privacy": "public_fixture", "isolation": "disposable_db", "checks": [{"check_id": "check.sh", "min_assertions": 1}]}
+```
+````
+
+A lane may take it when four things hold, asked at filing, at each claim, and when a hold lifts, a ticket is steered or a
+failure is retried. When none does, the ticket rests held and its result names what is missing.
+
+1. The steward granted the lane the recipe: `QUALIFICATION_GRANTS` on the server, `claude=postgres/local-build@1`, with
+   `+private` for a lane that may hold a private fixture. Unset, no lane is granted. Taking a pair out revokes it.
+2. A chat in that lane ran the recipe on a disposable local database in the last six hours, under its own claim, and put
+   the probe on its receipt: `work_advance` with `evidence.qualificationProbe` = `{recipe, recipe_digest, isolation,
+   environment, db: {host, name}, revision, tree, commands: [{command, exit}]}`. A host that is not this machine is refused.
+3. Another chat read the evidence and said so under its own claim: `evidence.qualificationVerdict` = `{receipt, payload,
+   verified, evidence_ref}`, where `payload` is the SHA-256 of the probe as canonical JSON. A later `verified: false` takes it back.
+4. The lane's lamp is lit.
+
+The worker puts its result on its receipt as `evidence.qualification` (an `ExecutionReceipt`), and another chat gives a
+verdict on that, with the receipt's key as `payload`. The queue's own pass then writes the result once to
+`basis.qualificationReturns` on the ticket that asked, with the move the engine names next. It changes no state, attempt or hold there.
+
 ### The look check
 
 `scripts/local/look-check.mjs` renders the Between's hollow headless (chromium with software WebGL, three.js from the CDN) at

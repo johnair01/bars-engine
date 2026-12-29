@@ -67,3 +67,9 @@ test('wrong native move cannot advance',()=>assert.equal(proposeRepairOption({..
 test('file outside ticket contract cannot be proposed here',()=>assert.equal(proposeRepairOption({...option,files:['public/sect/heaven.html']},contract,state).reason,'missing-evidence-or-outside-file-scope'));
 test('missing source cannot become work',()=>assert.equal(proposeRepairOption({...option,sources:[]},contract,state).reason,'missing-evidence-or-outside-file-scope'));
 test('native claim and operation authorization permit bounded option only',()=>{const x=proposeRepairOption(option,contract,state,{claimVerified:true,operationAuthorized:true});assert.equal(x.status,'admissible-option');assert.equal(x.authority,'none')});
+
+// The qualification contract lives in this router, so its golden vectors run here too, without vitest or a database.
+const {decideQualification,settleQualification}=await import('./capability-routing.mjs');
+const vectors=JSON.parse(fs.readFileSync(new URL('../../src/lib/work/__tests__/fixtures/qualification/parity-vectors.json',import.meta.url)));
+for (const v of vectors.route_vectors) test('qualification route '+v.name,()=>assert.deepEqual(decideQualification(v.obligation,v.snapshot,v.now),v.expected));
+for (const v of vectors.return_vectors) test('qualification return '+v.name,()=>assert.deepEqual(settleQualification({...v,route:v.snapshot.routes.find(r=>r.route_id===v.route_id),at:v.now}),v.expected));
