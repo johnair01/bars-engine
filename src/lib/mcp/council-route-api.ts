@@ -154,6 +154,7 @@ import {
   loopChecks,
   mechanicEval,
   memberScopeOf,
+  memberScopeRefusal,
   modelContent,
   namesDesignFace,
   notInvited,
@@ -387,7 +388,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
       ? args.ids.filter((v): v is string => typeof v === 'string' && v.trim() !== '').slice(0, MAX_IDS)
       : []
     if (ids.length === 0) return bad('check_visible needs ids: the row ids just posted')
-    return ok({ board: 'council', rows: await checkVisible(ids) })
+    return ok({ board: 'council', rows: await checkVisible(ids, isMember(who) ? memberScopeOf(who).campaigns : undefined) })
   }
   if (name === 'list_open') {
     const n = Number(args.limit)
@@ -467,7 +468,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'canon_lookup') return canonLookup(args)
   if (name === 'ontology_profile') return ontologyProfileTool(args)
   if (name === 'mechanic_eval') return mechanicEval(args)
-  if (name === 'faces_lens') return facesLens(args)
+  if (name === 'faces_lens') return facesLens(args, who)
   if (name === 'shaman_intake') return shamanIntake(args)
   if (name === 'get_bar_cultivation_contract') return ok(getContract())
   if (name === 'list_applicable_bar_moves') {
@@ -562,7 +563,7 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
  */
 async function lookTool(name: string, args: Record<string, unknown>, params: Record<string, unknown>, who: Principal): Promise<AppResult | null> {
   const secret = process.env.COUNCIL_MENU_TOKEN ?? ''
-  if (name === 'show_look') return showLook(args, who, secret)
+  if (name === 'show_look') return showLook(args, who, secret, { alone: isMember(who) })
   if (name === 'answer_look') return answerLook(args, who, secret)
   if (name === 'fold_look') return foldLook(args)
   if (name === 'decision_queue') return decisionQueue(args)
@@ -694,6 +695,8 @@ async function postRpc(req: NextRequest) {
         )
       if (isMember(who) && privateReferenceRefused(resolvedName, args))
         return rpcError(id, -32003, 'Private references and owner-only files are not available to invited members.', 403)
+      const outside = await memberScopeRefusal(resolvedName, args, who)
+      if (outside) return rpcResult(id, { ...bad(outside) })
       const gate = await workLoopGate({ name: resolvedName, args, db, actor: who.via === 'lane-token' ? `lane:${who.lane}` : who.via })
       if (gate) return rpcResult(id, { content: gate.content, isError: gate.isError })
       const look = await lookTool(name, args, params, who)

@@ -16,7 +16,7 @@ import { viewablePicture } from '@/lib/board/reference-resolver'
 import { pipelineOrderLines, pipelineNext, pipelineStatus, nextLines, refusalLines, statusLines, readLoop, assetBrief, verifyRound, canonBlock, ontologyProfile, evaluateMechanic, faceLens } from '@/lib/board/pipeline'
 import { ATLAS_IDS_MAX } from '@/lib/board/ontology-seal'
 import { db } from '@/lib/db'
-import { bad, byOf, errText, ok, pictureContent, strandOf, text, type Principal, type ToolResult } from './council-route-core-a'
+import { bad, byOf, errText, isMember, ok, pictureContent, strandOf, text, type Principal, type ToolResult } from './council-route-core-a'
 
 export async function closeTool(args: Record<string, unknown>): Promise<ToolResult> {
   if (typeof args.id !== 'string' || typeof args.result !== 'string') return bad('close_ticket needs id and result')
@@ -133,13 +133,14 @@ export async function mechanicEval(args: Record<string, unknown>): Promise<ToolR
   return ok(r.result)
 }
 
-export async function facesLens(args: Record<string, unknown>): Promise<ToolResult> {
+export async function facesLens(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const s = strandOf(args)
   if ('error' in s) return bad(s.error)
   const l = await faceLens(s.strand)
   if (!l.faces.length)
     return bad(l.notes[0] ?? `${s.strand}: no face lens could be read from council/faces.yaml`)
-  return ok(l)
+  // A lesson quotes the owner on a named strand of work, so an invited member reads the lens without it.
+  return ok(isMember(who) ? { ...l, faces: l.faces.map((f) => ({ ...f, lessons: [] })) } : l)
 }
 
 export type DoubtTheme = 'capable' | 'worthy' | 'enough' | 'belong' | 'other'

@@ -1,6 +1,8 @@
 import 'server-only'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { db } from '@/lib/db'
+import { ticketServes } from '@/lib/board/member-scope'
+import { playerCampaignRefs } from '@/lib/campaign/player-campaigns'
 
 export const COUNCIL_ROLES = ['observer', 'contributor', 'steward'] as const
 export type CouncilRole = (typeof COUNCIL_ROLES)[number]
@@ -10,7 +12,8 @@ export type CouncilManagerRole = 'owner' | 'steward'
 export const PERSONAL_TICKETS_PERMISSION = 'personal_tickets'
 export const COUNCIL_PERMISSIONS = [PERSONAL_TICKETS_PERMISSION] as const
 
-export type CouncilMemberScope = { lanes: string[]; permissions: string[] }
+/** `campaigns` holds the id and slug of each campaign the member belongs to. None means no board rows and no tickets. */
+export type CouncilMemberScope = { lanes: string[]; permissions: string[]; campaigns: string[] }
 
 export type CouncilAccess =
   | { kind: 'owner' }
@@ -97,6 +100,7 @@ export async function resolveCouncilAccess(playerId: string): Promise<CouncilAcc
       role: member.role,
       lanes: Array.isArray(member.lanes) ? member.lanes : [],
       permissions: Array.isArray(member.permissions) ? member.permissions : [],
+      campaigns: await playerCampaignRefs(playerId),
     }
   }
   return null
@@ -198,15 +202,15 @@ export function ticketIsPersonal(basis: unknown): boolean {
 export type TicketScopeFacts = { lane: string; lanes?: string[] | null; basis?: unknown }
 
 /**
- * Ticket scope for an invited member: the ticket must use a lane granted on the membership, and a personal ticket
- * needs the personal_tickets permission. No granted lanes means no tickets.
+ * Ticket scope for an invited member: the ticket must use a lane granted on the membership and serve one of the member's
+ * campaigns, and a personal ticket needs the personal_tickets permission. No granted lanes or no campaign means no tickets.
  */
 export function memberCanReadTicket(scope: CouncilMemberScope, ticket: TicketScopeFacts): boolean {
   if (ticketIsPersonal(ticket.basis) && !scope.permissions.includes(PERSONAL_TICKETS_PERMISSION)) return false
   const granted = new Set(scope.lanes ?? [])
   if (granted.size === 0) return false
   const ticketLanes = [ticket.lane, ...(Array.isArray(ticket.lanes) ? ticket.lanes : [])].filter(Boolean)
-  return ticketLanes.some((lane) => granted.has(lane))
+  return ticketLanes.some((lane) => granted.has(lane)) && ticketServes(ticket.basis, scope.campaigns)
 }
 
 /** The refusal sentence for a ticket outside a member's scope, or null when the member may read it. */
@@ -215,7 +219,7 @@ export function memberTicketRefusal(scope: CouncilMemberScope, ticket: TicketSco
   if (ticketIsPersonal(ticket.basis) && !scope.permissions.includes(PERSONAL_TICKETS_PERMISSION)) {
     return 'This ticket is personal and your Council membership does not grant personal tickets.'
   }
-  return 'This ticket is outside the lanes granted to your Council membership.'
+  return 'This ticket is outside the lanes and campaigns of your Council membership.'
 }
 
 export type CouncilOverview = {

@@ -7,11 +7,18 @@ import { correctionsOf } from '@/lib/work/amend'
 import { claimRefusal, dryLanes, steerTicket } from '@/lib/work/queue'
 import { ticketBoundary } from '@/lib/work/recovery'
 import { neighbours } from '@/lib/board/edges-db'
+import { campaignNodes, memberRowsOf } from '@/lib/board/member-scope'
 import { heroBlockFor } from '@/lib/work/hero-block-db'
 import { bad, isMember, memberScopeOf, ok, type Principal, type ToolResult } from './council-route-core-a'
 
 // Older partial test doubles may not stub the lane table; production always has it.
 const dryFor = async () => (typeof (db as { workLane?: { findMany?: unknown } }).workLane?.findMany === 'function' ? dryLanes(db) : new Set<string>())
+
+async function linksWithin<T extends { node: string }>(links: T[], campaigns: string[]): Promise<T[]> {
+  const own = new Set(campaignNodes(campaigns))
+  const rows = await memberRowsOf(links.filter((l) => l.node.startsWith('row:')).map((l) => l.node.slice('row:'.length)), campaigns)
+  return links.filter((l) => own.has(l.node) || (l.node.startsWith('row:') && rows.has(l.node.slice('row:'.length))))
+}
 
 export async function listTickets(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {
   const lane = typeof args.lane === 'string' && args.lane ? args.lane : undefined
@@ -20,7 +27,7 @@ export async function listTickets(args: Record<string, unknown>, who: Principal)
   const take = typeof args.limit === 'number' ? Math.max(1, Math.min(Math.floor(args.limit), 100)) : 100
   const cursor = typeof args.cursor === 'string' && args.cursor.trim() ? args.cursor.trim() : undefined
   const memberScope = isMember(who) ? memberScopeOf(who) : null
-  if (memberScope && memberScope.lanes.length === 0) return ok({ board: 'council', tickets: [], next: null })
+  if (memberScope && (memberScope.lanes.length === 0 || memberScope.campaigns.length === 0)) return ok({ board: 'council', tickets: [], next: null })
   const laneScope = memberScope
     ? [{ OR: [{ lane: { in: memberScope.lanes } }, { lanes: { hasSome: memberScope.lanes } }] }]
     : []
@@ -59,11 +66,13 @@ export async function readTicket(args: Record<string, unknown>, who: Principal):
   }
   const contract = contractOf(t.basis, t.brief)
   const links = await neighbours(`ticket:${t.id}`, { direction: 'both', limit: 40 }).catch(() => [])
+  // A link names another node, so a member is shown only the campaign itself and rows of their own campaigns.
+  const near = isMember(who) ? await linksWithin(links, memberScopeOf(who).campaigns) : links
   // The offer names other tickets, which a member may not be allowed to read.
   const followup = isMember(who) ? null : await heroBlockFor(db, t)
   return ok({ board: 'council', corrections: correctionsOf(t.basis), ticket: { id: t.id, title: t.title, state: t.state, lane: t.lane, lanes: t.lanes,
     claimedBy: t.claimedBy, attempts: t.attempts, createdAt: t.createdAt, doneAt: t.doneAt, brief: t.brief, result: t.result,
-    basis: t.basis }, contract, lacks: contractGaps(contract), line: contractLine(contract), links, ...(followup ? { followup } : {}), boundary: ticketBoundary(t, { dry: await dryFor() }) })
+    basis: t.basis }, contract, lacks: contractGaps(contract), line: contractLine(contract), links: near, ...(followup ? { followup } : {}), boundary: ticketBoundary(t, { dry: await dryFor() }) })
 }
 
 export async function ticketCheck(args: Record<string, unknown>, who: Principal): Promise<ToolResult> {

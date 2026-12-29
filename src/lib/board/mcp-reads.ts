@@ -5,6 +5,7 @@ import { merge, recordedAt, replacedBy, LISTS, type Resolved } from '@/lib/board
 import { lookUrl } from '@/lib/board/look-app/link'
 import { whichHolds, type Entry } from '@/lib/board/blank/holds'
 import { answerOf, type AnswerDoc, type RowDoc } from '@/lib/work/ticket'
+import { memberRows, memberRowsOf } from './member-scope'
 import { memberCanReadTicket, type CouncilMemberScope } from '@/lib/council/access'
 
 /**
@@ -197,7 +198,17 @@ export function openFrom(heads: Head[], limit: number) {
   return { totalQuestions: questions.length, questions: questions.slice(0, limit), ...(folded.length ? { folded } : {}), battleTurns: turns.slice(0, limit) }
 }
 
-export async function listOpen(limit: number, ticketScope?: CouncilMemberScope) {
+/** Pure: the part of an open list that names only rows the reader may see. */
+export function openWithin(open: ReturnType<typeof openFrom>, mine: Set<string>, limit: number): ReturnType<typeof openFrom> {
+  const questions = open.questions.filter((q) => mine.has(q.id))
+  const folded = (open.folded ?? []).filter((f) => mine.has(f.id) && mine.has(f.into))
+  const battleTurns = open.battleTurns.filter((t) => mine.has(t.battle))
+    .map((t) => ({ ...t, open: t.open.filter((q) => mine.has(q)) })).filter((t) => t.open.length)
+  return { totalQuestions: questions.length, questions: questions.slice(0, limit), ...(folded.length ? { folded } : {}), battleTurns: battleTurns.slice(0, limit) }
+}
+
+/** `scope` is an invited member's: tickets, questions and battle turns are then those of their own campaigns. */
+export async function listOpen(limit: number, scope?: CouncilMemberScope) {
   const failed: ReadFail[] = []
   // The rows and battles the page draws. Small per row, many rows.
   //
@@ -257,8 +268,8 @@ export async function listOpen(limit: number, ticketScope?: CouncilMemberScope) 
     failed.push({ read: 'work_tickets', detail: why(e) })
     return [] as { sourceKey: string; title: string; brief: string | null; lane: string; lanes: string[] | null; basis?: unknown; createdAt: Date }[]
   })
-  const ready = ticketScope
-    ? readyAll.filter((t) => memberCanReadTicket(ticketScope, { lane: t.lane, lanes: t.lanes, basis: t.basis }))
+  const ready = scope
+    ? readyAll.filter((t) => memberCanReadTicket(scope, { lane: t.lane, lanes: t.lanes, basis: t.basis }))
     : readyAll
   const lanes: Record<string, { count: number; tickets: ReadyTicket[] }> = {}
   for (const t of ready) {
@@ -274,7 +285,11 @@ export async function listOpen(limit: number, ticketScope?: CouncilMemberScope) 
   }
   let open: ReturnType<typeof openFrom> = { totalQuestions: 0, questions: [], battleTurns: [] }
   if (heads.length || settledRecords.length) {
-    try { open = openFrom(heads, limit) } catch (e) { failed.push({ read: 'open_from', detail: why(e) }) }
+    try {
+      open = scope
+        ? openWithin(openFrom(heads, Infinity), new Set((await memberRows(scope.campaigns)).keys()), limit)
+        : openFrom(heads, limit)
+    } catch (e) { failed.push({ read: 'open_from', detail: why(e) }) }
   }
   // Stakes: what each open row blocks (graph edges) and what silence does to it. A failed edge read leaves the order as is.
   if (open.questions.length) {
@@ -338,6 +353,10 @@ export function visibleFrom(docs: Parameters<typeof merge>[0], ids: string[]): V
   })
 }
 
-export async function checkVisible(ids: string[]): Promise<VisibleRead[]> {
-  return visibleFrom(await latestDocs('council'), ids)
+/** `campaigns` is an invited member's: a row outside them reads as one that was never posted. */
+export async function checkVisible(ids: string[], campaigns?: string[]): Promise<VisibleRead[]> {
+  if (!campaigns) return visibleFrom(await latestDocs('council'), ids)
+  const mine = await memberRowsOf(ids, campaigns)
+  const seen = mine.size ? visibleFrom(await latestDocs('council'), [...mine.keys()]) : []
+  return ids.map((id) => seen.find((r) => r.id === id) ?? { id, visible: false, where: 'nowhere', why: 'No row by that id in your campaigns.' })
 }

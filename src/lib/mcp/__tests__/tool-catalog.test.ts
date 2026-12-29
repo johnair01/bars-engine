@@ -2,7 +2,7 @@ import { createHash, createHmac } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
-const dbm = vi.hoisted(() => ({ player: { findUnique: vi.fn() }, councilMember: { findUnique: vi.fn() } }))
+const dbm = vi.hoisted(() => ({ player: { findUnique: vi.fn() }, councilMember: { findUnique: vi.fn() }, campaignMembership: { findMany: async () => [] } }))
 vi.mock('@/lib/db', () => ({ db: dbm }))
 
 import { POST } from '@/app/api/mcp/route'
