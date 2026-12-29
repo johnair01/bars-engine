@@ -3,6 +3,7 @@ import { POST as postHandler, GET as getHandler, DELETE as deleteHandler, OPTION
 import { postWithPlayCard } from '@/lib/mcp/play-card-server'
 import { authenticate } from '@/lib/mcp/council-route-core-a'
 import { callInvestChargeTool } from '@/lib/mcp/invest-charge'
+import { callOpenCampaignTool } from '@/lib/mcp/open-campaign'
 import { db } from '@/lib/db'
 import { recordArgs, wakeUpCiteErrors } from '@/lib/board/move-log'
 import { parseMoveRecord } from '@/lib/board/move-rules'
@@ -28,13 +29,13 @@ export async function POST(req: NextRequest) {
     body = typeof req.clone === 'function' ? await req.clone().json() : await req.json()
   } catch { body = null }
   const params = body && typeof body.params === 'object' && body.params !== null ? body.params as Record<string, unknown> : null
-  if (body && body.method === 'tools/call' && params && params.name === 'invest_charge') {
+  if (body && body.method === 'tools/call' && params && (params.name === 'invest_charge' || params.name === 'open_campaign')) {
     const id = typeof body.id === 'string' || typeof body.id === 'number' ? body.id : null
     const who = await authenticate(req)
     if (who instanceof NextResponse) return who
     const args = params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments)
       ? params.arguments as Record<string, unknown> : {}
-    const result = await callInvestChargeTool(args, who)
+    const result = await (params.name === 'open_campaign' ? callOpenCampaignTool : callInvestChargeTool)(args, who)
     return NextResponse.json({ jsonrpc: '2.0', id, result: { content: result.content, isError: result.isError } })
   }
   if (body && body.method === 'tools/call' && params && params.name === 'log_move') {
