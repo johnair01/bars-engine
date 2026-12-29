@@ -64,16 +64,26 @@ const instanceHubSelect = {
 } satisfies Prisma.InstanceSelect
 
 /**
- * The instance a campaign's hub draws: the one that carries this ref, else the parent of the campaign with this slug, else
- * the active one. Without the middle step a new member of a campaign named unlike its instance met another campaign's hub.
+ * The instance a campaign's hub draws: the one that carries this ref, else the parent of the campaign with this slug or id,
+ * else the active one. `ref` is what a quest made from this hub is filed under. It is never another campaign's: the shared
+ * instance's slug and the active instance's ref both sent a player's quest elsewhere.
  */
 async function hubInstance(campaignRef: string) {
   const named = await db.instance.findFirst({ where: { OR: [{ campaignRef }, { slug: campaignRef }] }, select: instanceHubSelect })
-  if (named) return named
-  const campaign = await db.campaign.findUnique({ where: { slug: campaignRef }, select: { instance: { select: instanceHubSelect } } })
-  if (campaign) return campaign.instance
+  if (named) return { ...named, ref: named.campaignRef ?? named.slug }
+  const campaign = await db.campaign.findFirst({
+    where: { OR: [{ slug: campaignRef }, { id: campaignRef }] },
+    select: { slug: true, name: true, status: true, allyshipDomain: true, instance: { select: instanceHubSelect } },
+  })
+  if (campaign) {
+    const { instance } = campaign
+    // A draft's name is not public: until it is approved these pages show the place's name.
+    const open = campaign.status === 'APPROVED' || campaign.status === 'LIVE'
+    return { ...instance, name: open ? campaign.name : instance.name, allyshipDomain: campaign.allyshipDomain ?? instance.allyshipDomain, ref: campaign.slug }
+  }
   const active = await getActiveInstance()
-  return active ? db.instance.findUnique({ where: { id: active.id }, select: instanceHubSelect }) : null
+  const drawn = active && await db.instance.findUnique({ where: { id: active.id }, select: instanceHubSelect })
+  return drawn ? { ...drawn, ref: campaignRef } : null
 }
 
 async function ensurePersistedHubDraw(inst: {
@@ -184,7 +194,7 @@ export async function get8PortalsForCampaign(
       }
     })
 
-    const refResolved = inst.campaignRef ?? inst.slug ?? campaignRef
+    const refResolved = inst.ref
     const faceMoves = getAvailableFaceMovesForStage(kotterStage)
 
     return {
@@ -295,7 +305,7 @@ export async function getSpokeLandingContext(
       cast.changingLines,
       cast.primaryFace
     )
-    const refResolved = inst.campaignRef ?? inst.slug ?? campaignRef
+    const refResolved = inst.ref
     return {
       campaignName: inst.name ?? campaignRef,
       kotterStage,
