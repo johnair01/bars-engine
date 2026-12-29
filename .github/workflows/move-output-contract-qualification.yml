@@ -15,8 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: '1664+1661', sha: 031d7ef4e802ba392f0de9d1dd50e150498eb17a, tree: e46747a218304124e385f136fae50726836b1e9a, full: true }
-          - { name: '1664+1661+main', sha: fdf50efbe3d9f43685f462037e057d27d2012d2f, tree: f24544df847e5feca5cc7ea6028bac908da65fc6, full: true }
+          - { name: '1664 on main 5cf7480c', sha: 4b1f3aeeaf22bb7da95cffa095ac80660f21680f, tree: 9142263d5cd8728eb75d7568315acb0e18f5749b, full: true }
     name: ${{ matrix.name }}
     services:
       postgres:
