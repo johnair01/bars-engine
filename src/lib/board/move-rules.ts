@@ -179,6 +179,26 @@ export const FeedingSchema = z.object({
 })
 
 /** One move record: the move and what that move must carry. Fields a move does not use are ignored. */
+/** A Clean Up clearance is evidence, never the obstruction's name. The trusted native receiver must attest the exact
+ * four receipt IDs; caller-provided strings are only requests to verify, not authority. */
+export const ClearanceSchema = z.object({
+  blocked: Text(200),
+  cleared: Text(200),
+  compost: Text(200),
+  recurrence: Text(200),
+}).strict()
+export type Clearance = z.infer<typeof ClearanceSchema>
+export function clearanceErrors(record: Pick<MoveRecord, 'block' | 'clearance'>, verified?: Clearance): string[] {
+  const proof = record.clearance
+  if (!proof) return ['Clean Up requires clearance: the blocked action, its successful retry, owned usable compost, and recurrence check']
+  if (new Set([proof.blocked, proof.cleared, proof.compost, proof.recurrence]).size !== 4)
+    return ['Clean Up clearance references must be distinct']
+  if (!verified || proof.blocked !== verified.blocked || proof.cleared !== verified.cleared ||
+      proof.compost !== verified.compost || proof.recurrence !== verified.recurrence)
+    return ['Clean Up clearance is not verified by the native action receiver; keep the move open']
+  return []
+}
+
 export const MoveRecordSchema = z.object({
   move: z.enum(MOVES),
   cites: z.array(Text(200)).max(50).optional().describe('Wake Up: the ids it found (ticket, record, BAR or contract).'),
@@ -197,6 +217,7 @@ export const MoveRecordSchema = z.object({
   proposedVibeulons: z.array(z.object({ origin: z.literal('rolled') }).passthrough()).max(10).optional()
     .describe('Rolled award proposal for owner; no mint.'),
   block: Text(2000).optional().describe('Clean Up block.'),
+  clearance: ClearanceSchema.optional().describe('Clean Up: exact blocked action, successful retry, usable owned compost and recurrence receipts. Server verification required.'),
   card: Text(120).optional().describe('Clean Up: EA move ID, e.g. fire_earth.'),
   chargeBar: Text(120).optional().describe('Clean Up: open charge BAR.'),
   sources: z.array(z.object({}).passthrough()).max(30).optional()
@@ -224,7 +245,13 @@ export const MoveRecordSchema = z.object({
 export type MoveRecord = z.infer<typeof MoveRecordSchema>
 
 /** Who is moving. An agent's q2 and q4 are always rolled, and its q5 and q6 are simulated. */
-export interface MoveContext { actor: 'agent' | 'person'; interviewVerified?: boolean }
+export interface MoveContext {
+  actor: 'agent' | 'person'; interviewVerified?: boolean
+  /** Native write boundary sets this; historical readback remains unchanged. */
+  requireClearance?: boolean
+  /** Only set by a trusted native action receiver; never copied from MCP arguments. */
+  verifiedClearance?: Clearance
+}
 
 export const NextMoveSchema = z.object({
   frame: z.string(),
@@ -441,7 +468,10 @@ function contentErrors(record: MoveRecord, ctx: MoveContext): string[] {
   switch (record.move) {
     case 'wakeUp': return [...(record.cites?.length ? [] : ['Wake Up cites at least one id it found (cites): a ticket, record, BAR or contract']), ...wakeUpResearchErrors(record)]
     case 'openUp': return [...unpackingErrors(record, ctx), ...openUpReceiptErrors(record), ...gaveErrors(record, ctx)]
-    case 'cleanUp': return record.block ? [] : ['Clean Up names the block it clears (block)']
+    case 'cleanUp': return [
+      ...(record.block ? [] : ['Clean Up names the block it clears (block)']),
+      ...(ctx.requireClearance ? clearanceErrors(record, ctx.verifiedClearance) : []),
+    ]
     case 'growUp': return [
       ...(record.feedings?.length ? [] : [`Grow Up makes ${outputOf('growUp').makes}, not a build. It names what it fed (feedings: [{ face, compost, capability }]): the Game Master face, the Clean Up record or BAR it was fed, and what can be done now that could not before. With no weed to feed, pass over Grow Up with a reason`]),
     ]
@@ -593,7 +623,7 @@ export function nextMove(ledger: MoveRecord[], frame: string = ROOT_FRAME): Next
     { mode: 'chat', needs: ['interview (chat answers record, his reported feelings and approved goal, verified by server; owner sign-in required)'] },
   ] }
   switch (last.move) {
-    case 'openUp': return { frame, next: 'cleanUp', needs: ['block', last.interview ? 'card or BAR; EA pairing unknown without a rolled Open Up, do not infer human charge' : cardNeed(last.rolls), 'or skipped: [{ move: "cleanUp", reason }] to move past it'] }
+    case 'openUp': return { frame, next: 'cleanUp', needs: ['block', last.interview ? 'card or BAR; EA pairing unknown without a rolled Open Up, do not infer human charge' : cardNeed(last.rolls), 'clearance (blocked, cleared, compost, recurrence: verified native receipts)', 'or skipped: [{ move: "cleanUp", reason }] to move past it'] }
     case 'cleanUp': return { frame, next: 'growUp', needs: ['feedings (face, compost: the Clean Up record or BAR it was fed, capability; seen, how it worked on a case its maker had not used, is what qualifies it)', 'or skipped: [{ move: "growUp", reason }] to move past it'] }
     default: {
       const further = last.move === 'showUp' ? STAGES.slice(STAGES.indexOf(last.reached!) + 1) : STAGES
