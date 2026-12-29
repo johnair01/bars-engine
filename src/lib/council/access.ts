@@ -1,5 +1,6 @@
 import 'server-only'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import type { Prisma } from '@prisma/client'
 import { db } from '@/lib/db'
 import { ticketServes } from '@/lib/board/member-scope'
 import { playerCampaignRefs } from '@/lib/campaign/player-campaigns'
@@ -84,23 +85,23 @@ export function isCouncilOwner(playerId: string): boolean {
 }
 
 /** Full Board MCP access: the owner and site admins, or an active invited member. Null means no access. */
-export async function resolveCouncilAccess(playerId: string): Promise<CouncilAccess | null> {
+export async function resolveCouncilAccess(playerId: string, client: Pick<Prisma.TransactionClient, 'player' | 'councilMember' | 'campaign'> = db): Promise<CouncilAccess | null> {
   if (!playerId) return null
   if (isCouncilOwner(playerId)) return { kind: 'owner' }
-  const player = await db.player.findUnique({
+  const player = await client.player.findUnique({
     where: { id: playerId },
     select: { id: true, roles: { select: { role: { select: { key: true } } } } },
   })
   if (!player) return null
   if ((player.roles ?? []).some((r) => r.role.key === 'admin')) return { kind: 'admin' }
-  const member = await db.councilMember.findUnique({ where: { playerId } })
+  const member = await client.councilMember.findUnique({ where: { playerId } })
   if (member && member.status === 'active' && !member.revokedAt && isCouncilRole(member.role)) {
     return {
       kind: 'member',
       role: member.role,
       lanes: Array.isArray(member.lanes) ? member.lanes : [],
       permissions: Array.isArray(member.permissions) ? member.permissions : [],
-      campaigns: await playerCampaignRefs(playerId),
+      campaigns: await playerCampaignRefs(playerId, client),
     }
   }
   return null
@@ -429,4 +430,113 @@ export async function revokeCouncilMember(
     data: { status: 'revoked', revokedAt: new Date(), revokedByPlayerId: actorPlayerId },
   })
   return { ok: true }
+}
+
+/**
+ * Helper links: one campaign Invite that also carries a Council role, so one person joins a campaign and becomes a helper
+ * through one link (ticket cmy95rr4x00b62jy8odkc5x52). The CouncilInvite holds the role, the expiry and the revocation, and
+ * the campaign Invite points at it. Both carry the same secret, so an Invite row pointed at a CouncilInvite by any other
+ * code opens nothing. In place of an email the CouncilInvite is labelled with the person's name, which never matches an
+ * account's address, so it cannot be accepted by sign-in.
+ */
+export const HELPER_TARGET = 'council_invite'
+export const HELPER_ROLES = ['observer', 'contributor'] as const
+export type HelperRole = (typeof HELPER_ROLES)[number]
+
+/** A helper link that cannot be used. The message is for the person holding it. */
+export class HelperLinkError extends Error {}
+
+const helperLabel = (name: string) => `one link: ${name.trim().replace(/\s+/g, ' ').toLowerCase()}`
+const RANK: Record<CouncilRole, number> = { observer: 0, contributor: 1, steward: 2 }
+
+/** Check a request for a helper link. Writes nothing. */
+export async function checkHelperInvite(
+  actorPlayerId: string,
+  input: { name?: unknown; role?: unknown },
+): Promise<{ ok: true; label: string; role: HelperRole } | { ok: false; status: number; error: string }> {
+  const auth = await requireManager(actorPlayerId)
+  if (!auth.ok) return auth
+  const name = typeof input.name === 'string' ? input.name.trim() : ''
+  if (!name || name.length > 80 || name.includes('@')) return { ok: false, status: 400, error: 'Name the one person this link is for, up to 80 letters and without an email address.' }
+  const role = HELPER_ROLES.find((r) => r === input.role)
+  if (!role) return { ok: false, status: 400, error: 'A helper link gives the observer or contributor role.' }
+  const label = helperLabel(name)
+  const pending = await db.councilInvite.findFirst({ where: { email: label, acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } } })
+  if (pending) return { ok: false, status: 409, error: `${name} already has a helper link waiting. Revoke it to make another.` }
+  return { ok: true, label, role }
+}
+
+/** Write the Council half of a helper link, inside the transaction that writes its campaign Invite. */
+export async function writeHelperInvite(
+  tx: Prisma.TransactionClient,
+  a: { actorPlayerId: string; label: string; role: HelperRole; token: string },
+): Promise<{ id: string; expiresAt: Date }> {
+  const now = new Date()
+  await tx.councilInvite.updateMany({
+    where: { email: a.label, acceptedAt: null, revokedAt: null, expiresAt: { lte: now } },
+    data: { revokedAt: now, revokedByPlayerId: a.actorPlayerId },
+  })
+  return tx.councilInvite.create({
+    data: {
+      email: a.label, role: a.role, secretHash: hashSecret(a.token), lanes: [], permissions: [],
+      invitedByPlayerId: a.actorPlayerId, expiresAt: new Date(now.getTime() + INVITE_DAYS * 24 * 60 * 60 * 1000),
+    },
+    select: { id: true, expiresAt: true },
+  })
+}
+
+type HelperLink = { role: HelperRole; usable: boolean; acceptedByPlayerId: string | null; id: string }
+
+/** The Council half of a campaign Invite, or null for an ordinary link. A pointer whose secret differs is never usable. */
+export async function helperLinkOf(
+  invite: { token: string; invitationTargetType: string | null; invitationTargetId: string | null },
+  client: Pick<Prisma.TransactionClient, 'councilInvite'> = db,
+): Promise<HelperLink | null> {
+  if (invite.invitationTargetType !== HELPER_TARGET) return null
+  const held = invite.invitationTargetId ? await client.councilInvite.findUnique({ where: { id: invite.invitationTargetId } }) : null
+  const role = HELPER_ROLES.find((r) => r === held?.role)
+  if (!held || !role || !secretMatches(invite.token, held.secretHash)) throw new HelperLinkError('This helper link is not valid. Ask for a new one.')
+  return { id: held.id, role, acceptedByPlayerId: held.acceptedByPlayerId, usable: !held.acceptedAt && !held.revokedAt && held.expiresAt > new Date() }
+}
+
+/**
+ * Give the player the link's role, once. Someone who already holds a higher role keeps it, with their lanes and
+ * permissions. A person whose access was revoked gets it back, because a manager made this link for them.
+ */
+export async function takeHelperInvite(tx: Prisma.TransactionClient, playerId: string, link: HelperLink): Promise<void> {
+  const now = new Date()
+  const took = await tx.councilInvite.updateMany({
+    where: { id: link.id, acceptedAt: null, revokedAt: null, expiresAt: { gt: now } },
+    data: { acceptedAt: now, acceptedByPlayerId: playerId },
+  })
+  if (!took.count) throw new HelperLinkError('This helper link has expired or was already used. Ask for a new one.')
+  const { invitedByPlayerId } = await tx.councilInvite.findUniqueOrThrow({ where: { id: link.id }, select: { invitedByPlayerId: true } })
+  const member = await tx.councilMember.findUnique({ where: { playerId } })
+  const active = member && member.status === 'active' && !member.revokedAt
+  if (active) {
+    if (isCouncilRole(member.role) && RANK[member.role] >= RANK[link.role]) return
+    await tx.councilMember.update({ where: { playerId }, data: { role: link.role } })
+    return
+  }
+  const fresh = { role: link.role, status: 'active', lanes: [], permissions: [], invitedByPlayerId, acceptedAt: now }
+  await tx.councilMember.upsert({
+    where: { playerId },
+    create: { playerId, ...fresh },
+    update: { ...fresh, revokedAt: null, revokedByPlayerId: null },
+  })
+}
+
+/** What the join page says about a link before anyone presses: null for an ordinary link. Writes nothing. */
+export async function helperLinkState(token: string, playerId?: string): Promise<{ role: HelperRole | null; state: 'open' | 'mine' | 'spent' } | null> {
+  const invite = await db.invite.findUnique({ where: { token }, select: { token: true, invitationTargetType: true, invitationTargetId: true } })
+  if (!invite) return null
+  try {
+    const link = await helperLinkOf(invite)
+    if (!link) return null
+    if (playerId && link.acceptedByPlayerId === playerId) return { role: link.role, state: 'mine' }
+    return { role: link.role, state: link.usable ? 'open' : 'spent' }
+  } catch (err) {
+    if (err instanceof HelperLinkError) return { role: null, state: 'spent' }
+    throw err
+  }
 }

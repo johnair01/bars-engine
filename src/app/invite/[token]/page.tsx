@@ -1,10 +1,12 @@
 import { db } from '@/lib/db'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { Metadata } from 'next'
 import Link from 'next/link'
 import { InviteSignupForm } from './InviteSignupForm'
 import { CampaignInviteLanding } from './CampaignInviteLanding'
 import { getCampaignInviteData } from '@/actions/campaign-invite'
+import { HELPER_TARGET } from '@/lib/council/access'
+import { campaignInvitePath } from '@/lib/campaign/invite-join'
 import { getCampaignSkin } from '@/lib/ui/campaign-skin'
 
 /**
@@ -46,11 +48,14 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
         include: {
             forger: { select: { id: true, name: true, nationId: true, archetypeId: true } },
             invitationBar: { select: { id: true, title: true, description: true } },
+            campaign: { select: { slug: true } },
         },
     })
     if (!invite) {
         notFound()
     }
+    // A helper link is used on its campaign's join page, where the campaign and the Council role are given together.
+    if (invite.invitationTargetType === HELPER_TARGET && invite.campaign) redirect(campaignInvitePath(invite.campaign.slug, token))
 
     if (invite.status !== 'active') {
         return (

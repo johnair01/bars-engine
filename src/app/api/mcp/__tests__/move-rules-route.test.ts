@@ -471,6 +471,44 @@ describe('a move leaves a receipt the game can audit (ticket cmy4pqrjl0ug09o99bs
     expect(links).toContainEqual({ to: 'bar:bar-clean', kind: 'cites' })
   })
 
+  it('logs a Grow Up from a chat holding the pre-batch-9 tool list, whose client sends feedings as text', async () => {
+    await wake()
+    await log({ move: 'openUp', ...OPEN })
+    const cleaned = JSON.parse(text(await log({ move: 'cleanUp', block: 'b', card: 'fire_earth' })))
+    // The pre-#1628 log_move schema has no feedings field, so the client serialized the array it was given.
+    const feedings = JSON.stringify([{ face: 'regent', compost: cleaned.docId, capability: 'say which holds' }])
+    const out = await log({ move: 'growUp', builds: ['a.ts'], feedings })
+    expect(out.isError).toBe(false)
+    const answer = JSON.parse(text(out))
+    expect(answer.staleToolList.readAsJson).toEqual(['feedings'])
+    expect(answer.staleToolList.serverVersion).toMatch(/^\d+\.\d+\.\d+\+tools\.[0-9a-f]{12}$/)
+    expect(answer.staleToolList.recovery).toContain('Reconnect')
+    expect(moveSaves().at(-1)!.data.links).toContainEqual({ to: `record:${cleaned.docId}`, kind: 'cites' })
+  })
+
+  it('refuses feedings sent as text that is not an array, naming the stale tool list and how to recover, and writes nothing', async () => {
+    await wake()
+    await log({ move: 'openUp', ...OPEN })
+    await log({ move: 'cleanUp', block: 'b', card: 'fire_earth' })
+    const before = state.saves.length
+    const out = await log({ move: 'growUp', builds: ['a.ts'], feedings: 'regent fed the clean up' })
+    expect(out.isError).toBe(true)
+    expect(text(out)).toContain('feedings came as text, and the server takes an array')
+    expect(text(out)).toContain("This chat's tool list is older than the server's (version ")
+    expect(text(out)).toContain('Reconnect the Council Board connector')
+    expect(state.saves.length).toBe(before)
+  })
+
+  it('adds the stale-list recovery line to a refusal that names a field the chat may not know', async () => {
+    await wake()
+    await log({ move: 'openUp', ...OPEN })
+    await log({ move: 'cleanUp', block: 'b', card: 'fire_earth' })
+    const out = text(await log({ move: 'growUp', builds: ['a.ts'] }))
+    expect(out).toContain('names what it fed')
+    expect(out).toContain("If this chat's tool list has no feedings or skipped field")
+    expect(out.match(/Reconnect the Council Board connector/g)).toHaveLength(1)
+  })
+
   it('keeps a frame open from planted to picked, refuses to stand still, and returns it when picked', async () => {
     await wake()
     await log({ move: 'openUp', ...OPEN })

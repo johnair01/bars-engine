@@ -5,6 +5,7 @@ import { db } from '@/lib/db'
 import { getCurrentPlayer } from '@/lib/auth'
 import { revalidatePath } from 'next/cache'
 import { InviteFullError, inviteIsFull, joinThroughInvite } from '@/lib/campaign/invite-join'
+import { HelperLinkError } from '@/lib/council/access'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -99,6 +100,7 @@ export async function joinCampaign(token: string): Promise<JoinCampaignResult> {
     ;({ alreadyMember } = await db.$transaction((tx) => joinThroughInvite(tx, { playerId, campaignId: campaign.id, instanceId, invite })))
   } catch (err) {
     if (err instanceof InviteFullError) return { error: 'This invitation has reached its maximum number of uses.' }
+    if (err instanceof HelperLinkError) return { error: err.message }
     // Handle race condition: membership may have been created between the
     // check and the transaction (rare but possible under concurrency).
     if (

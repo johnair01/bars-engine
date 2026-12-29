@@ -1,6 +1,8 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getCurrentPlayer } from '@/lib/auth'
+import { db } from '@/lib/db'
+import { isStewardPlusForCampaign } from '@/lib/campaign/open'
 import { councilManagerRole, listCouncilAccess } from '@/lib/council/access'
 import { publicOrigin } from '@/lib/mcp-oauth'
 import { CouncilAccessManager } from '@/components/council/CouncilAccessManager'
@@ -23,9 +25,17 @@ export default async function CouncilAccessPage() {
       </main>
     )
   }
-  const overview = await listCouncilAccess()
+  const [overview, open] = await Promise.all([
+    listCouncilAccess(),
+    db.campaign.findMany({ where: { status: { in: ['APPROVED', 'LIVE'] } }, select: { id: true, name: true }, orderBy: { updatedAt: 'desc' }, take: 100 }),
+  ])
+  // Only campaigns this person may invite to: the same rule the link maker applies.
+  const may = await Promise.all(open.map((c) => isStewardPlusForCampaign(player.id, c.id)))
+  const campaigns = open.filter((_, i) => may[i])
   return (
     <main className="min-h-screen bg-black text-white p-6">
+      <link rel="stylesheet" href="/ui/tokens.css" precedence="default" />
+      <link rel="stylesheet" href="/ui/bible.css" precedence="default" />
       <div className="mx-auto max-w-4xl space-y-6">
         <div className="space-y-1">
           <h1 className="text-2xl font-bold">Council Board access</h1>
@@ -34,7 +44,7 @@ export default async function CouncilAccessPage() {
           </p>
           <Link href="/connect/council" className="text-sm text-purple-300">Open the invite landing page</Link>
         </div>
-        <CouncilAccessManager initial={overview} actorRole={role} origin={publicOrigin()} />
+        <CouncilAccessManager initial={overview} actorRole={role} origin={publicOrigin()} campaigns={campaigns} />
       </div>
     </main>
   )
