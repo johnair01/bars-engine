@@ -40,7 +40,7 @@ export type Requirement = {
   bind?: BindRule
   runtime?: RuntimeKind[]
   /** A record the manufacturing must produce before publication (not inherit). */
-  produced?: 'art-direction'
+  produced?: 'art-direction' | 'exhibit-game'
   /**
    * A design contract (backend/app/contracts) the artifact must declare and a box conformance receipt must clear: the
    * conformance tier. The contract's shape is read from the generated JSON Schema; the receipt is the signed
@@ -155,6 +155,31 @@ const UI_BIBLE: Requirement = {
 
 export const PROFILES: Profile[] = [
   PLAYER_ENCOUNTER,
+  {
+    id: 'commons-exhibit-game-v1',
+    match: { artifactType: ['exhibit', 'commons-exhibit'] },
+    games: /^(?:commons-shared-foundation-001|[a-z0-9._-]*exhibit[a-z0-9._-]*)$/,
+    requirements: [
+      {
+        id: 'exhibit-game-design',
+        why: 'An exhibit can pass a technical walk while its choices and consequences remain invisible to the player.',
+        sources: ['records/commons-exhibit-development-recipe-001', 'records/weed-commons-hermes-exhibit-game-design-001'],
+        produced: 'exhibit-game',
+        authorJudges: 'Whether the player understands the invitation and enjoys making the discovery in character.',
+        fix: 'Publish an exhibit-game.json beside the encounter. Define states, legal actions, visible consequences, recovery, completion and continuity. Demonstrate each in uncoached play.',
+      },
+      UI_BIBLE,
+      {
+        id: 'exhibit-art-direction',
+        why: 'The exhibit skipped art direction and character point of view review.',
+        sources: ['records/commons-exhibit-development-recipe-001', 'records/global-user-ui-bible-v0-1'],
+        produced: 'art-direction',
+        runtime: ['browser-preflight'],
+        authorJudges: 'Appearance and joy in the Commons at phone and desktop sizes.',
+        fix: 'Record art direction with aesthetic-contract and a visual precedent. Capture the encounter from the character point of view.',
+      },
+    ],
+  },
   {
     id: 'gm-encounter-v1',
     match: { artifactType: ['gm-encounter'] },
