@@ -698,6 +698,7 @@ export const TOOLS = [
         limit: { type: 'integer', minimum: 1, maximum: 20000, description: 'With export: most edges; 5000 unless given.' },
         pageSize: { type: 'integer', minimum: 1, maximum: 100, description: 'With export: a snapshot-bound edge page. Use cursor to continue.' },
         cursor: { type: 'string', description: 'Opaque nextCursor from the previous edge page; requires export:true.' },
+        snapshotAt: { type: 'string', description: 'Optional shared ISO snapshot for page one; subsequent pages use the same timestamp and cursor.' },
       },
     },
     annotations: { readOnlyHint: true },
@@ -761,6 +762,7 @@ export const TOOLS = [
       properties: {
         by: { type: 'string', description: 'The name you gave work_begin, so your own open loop comes first.' },
         lane: { type: 'string', description: 'The lane whose ready tickets you can claim; claude unless given.' },
+        surveyorFixture: { type: 'boolean', description: 'Replay the fixed, read-only Surveyor coverage and provenance fixture through this existing capability.' },
       },
     },
     annotations: { readOnlyHint: true },
