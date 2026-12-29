@@ -1,5 +1,5 @@
 /**
- * Resolve `Instance` for campaign hub / Kotter flows (ref or slug + active fallback).
+ * Resolve `Instance` for campaign hub / Kotter flows (ref or slug; the active instance answers only for the unnamed default campaign).
  */
 
 import { db } from '@/lib/db'
@@ -42,15 +42,16 @@ export async function resolveCampaignInstanceForRef(
   })
   if (!inst) {
     // A campaign opened inside a shared instance: its instance's clock, under its own ref, so what a player makes stays in it.
-    const campaign = await db.campaign.findUnique({
-      where: { slug: ref },
-      select: { instance: { select: CAMPAIGN_INSTANCE_HUB_SELECT } },
+    const campaign = await db.campaign.findFirst({
+      where: { OR: [{ slug: ref }, { id: ref }] },
+      select: { slug: true, instance: { select: CAMPAIGN_INSTANCE_HUB_SELECT } },
     })
-    if (campaign) return { ...campaign.instance, campaignRef: ref }
+    if (campaign) return { ...campaign.instance, campaignRef: campaign.slug }
   }
-  if (!inst) {
+  // An unknown ref answers nothing: the active instance would file this player's work under another campaign.
+  if (!inst && ref === 'bruised-banana') {
     const active = await getActiveInstance()
-    if (active) {
+    if (active && !active.campaignRef) {
       inst = await db.instance.findUnique({
         where: { id: active.id },
         select: CAMPAIGN_INSTANCE_HUB_SELECT,

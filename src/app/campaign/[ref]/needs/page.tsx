@@ -46,10 +46,12 @@ export default async function CampaignNeedsPage({ params, searchParams }: Props)
   // Mobility Quest wrote this page first; every other campaign says its own name and description.
   const own = campaignRef.startsWith('mobility-quest')
     ? null
-    : await db.campaign.findUnique({ where: { slug: campaignRef }, select: { name: true, description: true } })
-  const title = own?.name ?? 'Mobility Quest'
+    : await db.campaign.findUnique({ where: { slug: campaignRef }, select: { name: true, description: true, status: true } })
+  // Anyone may open this page, so a campaign that is not open yet is not named here.
+  const isOpen = own && (own.status === 'APPROVED' || own.status === 'LIVE')
+  const title = !own ? 'Mobility Quest' : isOpen ? own.name : 'This campaign'
   const blurb = own
-    ? own.description ?? ''
+    ? (isOpen && own.description) || ''
     : 'Gathering resources for an accessible vehicle — so the book tour can actually reach the people it’s for.'
 
   if (!result.ok) {

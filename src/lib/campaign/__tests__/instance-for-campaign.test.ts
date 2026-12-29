@@ -13,11 +13,11 @@ const db = { campaign: { findFirst: first(campaigns) }, instance: { findFirst: f
 
 describe('resolveInstanceForCampaign', () => {
   it('finds the shared instance that holds a campaign, by slug or id', async () => {
-    expect(await resolveInstanceForCampaign(db, 'courage')).toEqual({ id: 'calrunia-id', name: 'Courage' })
-    expect((await resolveInstanceForCampaign(db, ' c1 '))?.id).toBe('calrunia-id')
+    expect(await resolveInstanceForCampaign(db, 'courage')).toEqual({ id: 'calrunia-id', name: 'Courage', ref: 'courage', shared: true })
+    expect(await resolveInstanceForCampaign(db, ' c1 ')).toMatchObject({ id: 'calrunia-id', ref: 'courage' })
   })
   it('still finds an older campaign by its instance', async () => {
-    expect((await resolveInstanceForCampaign(db, 'old-ref'))?.id).toBe('old-id')
+    expect(await resolveInstanceForCampaign(db, 'old-ref')).toMatchObject({ id: 'old-id', ref: 'old-ref', shared: false })
     expect((await resolveInstanceForCampaign(db, 'old'))?.id).toBe('old-id')
   })
   it('answers nothing for a ref nobody holds', async () => {

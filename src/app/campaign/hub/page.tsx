@@ -81,7 +81,9 @@ export default async function CampaignHubPage(props: {
         },
       })
     : null
-  const showFundraisingSettings = isAdmin || !!stewardship
+  const showStewardLinks = isAdmin || !!stewardship
+  // Pay links belong to the instance. For a campaign inside a shared one, that page would be every campaign's money, and it 404s.
+  const showFundraisingSettings = showStewardLinks && !!instanceForSteward && !instanceForSteward.shared
 
   const bookRef = BOOK_HUB_MAP[campaignRef]
 
@@ -139,6 +141,7 @@ export default async function CampaignHubPage(props: {
       recentCapture={recentCapture ?? undefined}
       intakeAdventureId={intakeAdventure?.id ?? null}
       showFundraisingSettings={showFundraisingSettings}
+      showMilestones={showStewardLinks}
       isNewlyJoined={isNewlyJoined}
       bookMilestoneRollup={bookMilestoneRollup}
     />

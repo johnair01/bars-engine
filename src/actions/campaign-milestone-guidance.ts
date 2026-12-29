@@ -7,6 +7,7 @@
 
 import { db } from '@/lib/db'
 import { getActiveInstance } from '@/actions/instance'
+import { resolveInstanceForCampaign } from '@/lib/campaign/instance-for-campaign'
 import { getOnboardingStatus } from '@/actions/onboarding'
 import {
   countPrivateDraftBars,
@@ -55,6 +56,9 @@ export async function getCampaignMilestoneGuidance(
   try {
     const instance = await getActiveInstance()
     if (!instance) return null
+    // The snapshot below is the active instance's stage and money. Say nothing for a campaign that is not that instance.
+    const held = options?.campaignRef ? await resolveInstanceForCampaign(db, options.campaignRef) : null
+    if (held && (held.shared || held.id !== instance.id)) return null
 
     const resolvedRef = options?.campaignRef ?? instance.campaignRef ?? 'bruised-banana'
     const isBb =

@@ -16,15 +16,16 @@ import { MilestoneAuthoringPanel } from '@/components/campaign/MilestoneAuthorin
  */
 export default async function CampaignMilestonesPage(props: { params: Promise<{ ref: string }> }) {
   const { ref: rawRef } = await props.params
-  const campaignRef = decodeURIComponent(rawRef)
+  const asked = decodeURIComponent(rawRef)
 
   const player = await getCurrentPlayer()
   if (!player) {
     redirect(`/login?returnTo=${encodeURIComponent(`/campaign/${rawRef}/milestones`)}`)
   }
 
-  const instance = await resolveInstanceForCampaign(db, campaignRef)
+  const instance = await resolveInstanceForCampaign(db, asked)
   if (!instance) notFound()
+  const campaignRef = instance.ref
 
   const canManage = await assertCanEditInstanceDonation(player.id, instance.id)
   if (!canManage) {

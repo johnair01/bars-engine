@@ -195,9 +195,9 @@ export async function proposeMilestone(input: {
   const player = await getCurrentPlayer()
   if (!player) return { needsLogin: true }
 
-  const campaignRef = input.campaignRef?.trim()
+  const asked = input.campaignRef?.trim()
   const title = input.title?.trim()
-  if (!campaignRef || !title) return { error: 'A title and campaign are required.' }
+  if (!asked || !title) return { error: 'A title and campaign are required.' }
   if (title.length > MAX_TITLE) return { error: 'Title is too long.' }
 
   const targetValue = Number(input.targetValue)
@@ -206,8 +206,9 @@ export async function proposeMilestone(input: {
   }
 
   // Validate the campaign exists (any logged-in player may propose).
-  const instanceId = (await resolveInstanceForCampaign(db, campaignRef))?.id
-  if (!instanceId) return { error: 'That campaign could not be found.' }
+  const held = await resolveInstanceForCampaign(db, asked)
+  if (!held) return { error: 'That campaign could not be found.' }
+  const campaignRef = held.ref
 
   const description = (input.description ?? '').trim().slice(0, MAX_TEXT)
   const celebration = (input.celebration ?? '').trim().slice(0, MAX_TEXT) || null

@@ -48,7 +48,6 @@ export async function getGscpWizardData(
   const inst = held && await db.instance.findUnique({
     where: { id: held.id },
     select: {
-      name: true,
       kotterStage: true,
       allyshipDomain: true,
       campaignHubState: true,
@@ -58,7 +57,7 @@ export async function getGscpWizardData(
       cashappUrl: true,
     },
   })
-  if (!inst) return { error: 'Campaign instance not found' }
+  if (!held || !inst) return { error: 'Campaign instance not found' }
 
   const ks = inst.kotterStage ?? 1
   let hexagramId: number | undefined
@@ -87,11 +86,12 @@ export async function getGscpWizardData(
     /* honest omission */
   }
   if (!milestoneSummary) {
-    milestoneSummary = `Collective stage ${ks} · ${inst.name?.trim() ?? campaignRef}`
+    milestoneSummary = `Collective stage ${ks} · ${held.name.trim() || campaignRef}`
   }
 
+  // A shared instance's pay links are not this campaign's.
   const hasPay =
-    !!(inst.stripeOneTimeUrl || inst.venmoUrl || inst.paypalUrl || inst.cashappUrl)
+    !held.shared && !!(inst.stripeOneTimeUrl || inst.venmoUrl || inst.paypalUrl || inst.cashappUrl)
   const fundraisingNote = hasPay
     ? 'This residency accepts contributions — use the campaign donate flow when you are ready.'
     : null
@@ -99,7 +99,7 @@ export async function getGscpWizardData(
   return {
     campaignRef,
     spokeIndex,
-    instanceName: inst.name?.trim() || campaignRef,
+    instanceName: held.name.trim() || campaignRef,
     kotterStage: ks,
     allyshipDomain: inst.allyshipDomain ?? null,
     hexagramId,
