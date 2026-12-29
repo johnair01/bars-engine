@@ -21,6 +21,8 @@ vi.mock('@/lib/db', () => ({ db: {
   },
   player: { findUnique: async ({ where }: { where: { id: string } }) => (store.players.has(where.id) ? { id: where.id, ...store.players.get(where.id) } : null) },
 } }))
+const session = vi.hoisted(() => ({ player: null as null | { id: string; name: string } }))
+vi.mock('@/lib/auth', () => ({ getCurrentPlayer: async () => session.player }))
 vi.mock('@/lib/council/access', async (orig) => ({
   ...(await orig<typeof import('@/lib/council/access')>()),
   resolveCouncilAccess: async () => null,
@@ -29,7 +31,8 @@ vi.mock('@/lib/council/access', async (orig) => ({
 import { setBackend, type ContentBackend } from '@/lib/board/content-store'
 import { POST } from '@/app/api/mcp/route'
 import { createCode, exchangeCode, NEWCOMER_TOOLS, STEWARD_TOOLS } from '@/lib/mcp-oauth'
-import { nextGrant, stewardRefusal, worldsFrom } from '@/lib/live/world-stewards'
+import { nextGrant, openInvite, stewardRefusal, worldsFrom } from '@/lib/live/world-stewards'
+import { GET as claimGet, POST as claimPost } from '@/app/steward/claim/[world]/route'
 
 const ORIGIN = 'http://localhost'
 const KEY = 'council-key'
@@ -72,6 +75,7 @@ beforeEach(() => {
     ['p-pragya', { account: { email: 'pragya@example.test', emailVerifiedAt: new Date() } }],
     ['p-other', { account: { email: 'other@example.test', emailVerifiedAt: null } }],
   ])
+  session.player = null
   files = new Map()
   setBackend({
     name: 'memory',
@@ -183,5 +187,99 @@ describe('a world steward on a newcomer connection', () => {
     await grant({ world: 'gift-world', player: 'p-pragya', remove: true })
     const r = await rpc(newcomerToken('p-pragya'), 'tools/call', { name: 'put_live_files', arguments: { files: [{ path: 'gift-world/a.json', text: '{}' }] } })
     expect(r.status).toBe(403)
+  })
+})
+
+describe('a claim link', () => {
+  async function seedWorld(world = 'gift-world') {
+    expect((await call(KEY, 'put_live_files', { files: [{ path: `${world}/candidate/index.html`, text: '<p>A world.</p>' }] })).isError).toBe(false)
+  }
+  async function makeLink(args: Record<string, unknown> = {}) {
+    const r = await call(KEY, 'steward_world', { world: 'gift-world', invite: true, ...args })
+    expect(r.isError, r.text).toBe(false)
+    const link = new URL(String(r.out.link))
+    return { link, token: link.searchParams.get('t')!, id: (r.out.invite as { id: string }).id }
+  }
+  const ctx = (world: string) => ({ params: Promise.resolve({ world }) })
+  const open = (world: string, token: string) => claimGet(new NextRequest(`${ORIGIN}/steward/claim/${world}?t=${token}`), ctx(world))
+  const claim = (world: string, token: string) => claimPost(new NextRequest(`${ORIGIN}/steward/claim/${world}?t=${token}`, {
+    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', origin: ORIGIN }, body: new URLSearchParams({ t: token }).toString(),
+  }), ctx(world))
+
+  it('keeps only the hash, shows the token once, and never shows the hash to the owner', async () => {
+    await seedWorld()
+    const { link, token } = await makeLink()
+    expect(link.pathname).toBe('/steward/claim/gift-world')
+    expect(token.length).toBeGreaterThanOrEqual(43)
+    expect(JSON.stringify(store.saved)).not.toContain(token)
+    const view = await call(KEY, 'steward_world', { world: 'gift-world' })
+    expect(view.text).not.toContain('"hash"')
+    expect((view.out.invites as { state: string }[])[0].state).toBe('open')
+  })
+
+  it('sends a signed-out visitor to sign up and back, and a GET never claims', async () => {
+    await seedWorld()
+    const { token } = await makeLink()
+    const html = await (await open('gift-world', token)).text()
+    expect(html).toContain(`/signup?returnTo=${encodeURIComponent(`/steward/claim/gift-world?t=${token}`)}`)
+    session.player = { id: 'p-pragya', name: 'Pragya' }
+    expect(await (await open('gift-world', token)).text()).toContain('Take my world')
+    expect((await rpc(newcomerToken('p-pragya'), 'tools/list')).body.result!.tools!.map((t) => t.name)).not.toContain('put_live_files')
+  })
+
+  it('makes the first person to claim it the steward, lands them in the world, and then stops working', async () => {
+    await seedWorld()
+    const { token } = await makeLink()
+    session.player = { id: 'p-pragya', name: 'Pragya' }
+    const res = await claim('gift-world', token)
+    expect(res.status).toBe(303)
+    expect(res.headers.get('location')).toBe(`${ORIGIN}/live/gift-world/candidate/index.html?steward=1`)
+    expect((await rpc(newcomerToken('p-pragya'), 'tools/list')).body.result!.tools!.map((t) => t.name)).toContain('put_live_files')
+    const view = await call(KEY, 'steward_world', { world: 'gift-world' })
+    expect(view.out.invites).toMatchObject([{ state: 'claimed', claimedBy: 'p-pragya' }])
+    // Used twice: someone else with the same link gets nothing.
+    session.player = { id: 'p-other', name: 'Other' }
+    const again = await claim('gift-world', token)
+    expect(again.status).toBe(410)
+    expect(await again.text()).toContain('already been used')
+    expect((await rpc(newcomerToken('p-other'), 'tools/list')).body.result!.tools!.map((t) => t.name)).not.toContain('put_live_files')
+  })
+
+  it('refuses a cancelled link, an expired link, a link for another world and a made-up one', async () => {
+    await seedWorld()
+    await seedWorld('other-world')
+    session.player = { id: 'p-pragya', name: 'Pragya' }
+    const cancelled = await makeLink()
+    expect((await call(KEY, 'steward_world', { world: 'gift-world', cancel: cancelled.id })).isError).toBe(false)
+    expect(await (await claim('gift-world', cancelled.token)).text()).toContain('took it back')
+    expect(await (await open('gift-world', cancelled.token)).text()).toContain('took it back')
+
+    const fresh = await makeLink()
+    expect(await (await claim('other-world', fresh.token)).text()).toContain('does not open this world')
+    expect(await (await claim('gift-world', 'x'.repeat(43))).text()).toContain('does not open this world')
+    expect((await rpc(newcomerToken('p-pragya'), 'tools/list')).body.result!.tools!.map((t) => t.name)).not.toContain('put_live_files')
+
+    const doc = { world: 'gift-world', stewards: [], invites: (store.grants[0].data as { invites: never[] }).invites }
+    const later = Date.now() + 73 * 3_600_000
+    expect(openInvite(doc, fresh.token, later)).toEqual({ ok: false, why: 'expired' })
+    vi.useFakeTimers({ now: later, toFake: ['Date'] })
+    try { expect(await (await claim('gift-world', fresh.token)).text()).toContain('expired') } finally { vi.useRealTimers() }
+  })
+
+  it('is the owner\'s alone to make or cancel', async () => {
+    await seedWorld()
+    const token = newcomerToken('p-pragya')
+    expect((await rpc(token, 'tools/call', { name: 'steward_world', arguments: { world: 'gift-world', invite: true } })).status).toBe(403)
+  })
+
+  it('refuses a claim that a signed-out visitor posts, or a form from another site', async () => {
+    await seedWorld()
+    const { token } = await makeLink()
+    expect((await claim('gift-world', token)).status).toBe(403)
+    session.player = { id: 'p-pragya', name: 'Pragya' }
+    const foreign = await claimPost(new NextRequest(`${ORIGIN}/steward/claim/gift-world`, {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'https://evil.test' }, body: new URLSearchParams({ t: token }).toString(),
+    }), ctx('gift-world'))
+    expect(foreign.status).toBe(403)
   })
 })

@@ -32,8 +32,8 @@ import { KAGGLE_TOOLS, kaggleGrant, kaggleTool } from '@/lib/work/kaggle-mcp'
 import { CapabilityRefusal } from '@/lib/work/capability-profile'
 import { EXECUTION_LANE } from '@/lib/work/execution-fence'
 import { givenToken, tokenMatches } from '@/lib/council/token'
-import { memberToolAllowed, oauthConfigured, READ_ONLY_TOOLS, resourceMetadataUrl, SCOPE, SCOPE_NEWCOMER, SCOPE_READ, STEWARD_TOOLS, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
-import { stewardRefusal, stewardWorld } from '@/lib/live/world-stewards'
+import { memberToolAllowed, oauthConfigured, publicOrigin, READ_ONLY_TOOLS, resourceMetadataUrl, SCOPE, SCOPE_NEWCOMER, SCOPE_READ, STEWARD_TOOLS, toolAllowedFor, verifyAccessToken } from '@/lib/mcp-oauth'
+import { cancelInvite, createInvite, inviteView, stewardRefusal, stewardWorld, worldGrantView } from '@/lib/live/world-stewards'
 import { privatePlayAuthConfigured } from '@/lib/cultivation/chat/auth'
 import { MAX_DOCS, MAX_IDS, MAX_LIVE_FILES, MAX_ROWS, PLAY_TOOL_NAMES, ROW_DATA, STRAND } from '@/lib/mcp/council-tools'
 import { publishedTypesOf, serverVersion, toolsFor } from '@/lib/mcp/tool-catalog'
@@ -514,9 +514,22 @@ async function callTool(rawName: string, args: Record<string, unknown>, who: Pri
   if (name === 'steward_world') {
     // Only the owner's connection reaches this tool (toolAllowedForWho: not on any read, member, newcomer or lane list).
     const grantedBy = who.via === 'oauth' ? `player:${who.playerId}` : who.via
-    const r = await stewardWorld(args, grantedBy, async (world) => Object.keys((await listLiveFiles(world)).files ?? {}).length > 0)
+    const exists = async (world: string) => Object.keys((await listLiveFiles(world)).files ?? {}).length > 0
+    const world = typeof args.world === 'string' ? args.world.trim() : ''
+    if (args.invite === true) {
+      const r = await createInvite(args, grantedBy, exists)
+      if (!r.ok) return bad(r.error)
+      return ok({ board: 'council', world, link: `${publicOrigin()}/steward/claim/${world}?t=${r.token}`, invite: r.invite,
+        note: 'This link is shown once. The first person who signs in through it becomes the steward of this world, then it stops working.' })
+    }
+    if (typeof args.cancel === 'string' && args.cancel.trim()) {
+      const r = await cancelInvite(world, args.cancel.trim(), grantedBy)
+      return r.ok ? ok({ board: 'council', world, invite: r.invite }) : bad(r.error)
+    }
+    if (args.player === undefined && args.email === undefined) return ok({ board: 'council', ...(await worldGrantView(world)) })
+    const r = await stewardWorld(args, grantedBy, exists)
     if (!r.ok) return bad(r.error)
-    return ok({ board: 'council', world: r.doc.world, changed: r.changed, stewards: r.doc.stewards,
+    return ok({ board: 'council', world: r.doc.world, changed: r.changed, stewards: r.doc.stewards, invites: (r.doc.invites ?? []).map(inviteView),
       reaches: 'list_live_files, read_live_file, put_live_files, revert_live_file and remove_live_file, for paths under '
         + `${r.doc.world}/ only, on the steward's own newcomer or member connection. Nothing else opens.` })
   }
