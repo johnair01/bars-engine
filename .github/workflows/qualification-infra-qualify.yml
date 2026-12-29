@@ -1,0 +1,75 @@
+# Qualification only, on this branch only: never part of a pull request. Pattern of #1653's fruit-receipt-qualification.yml.
+# Ticket cmy7hqa7q0ziv9o99n4mopwxk. Disposable postgres:16 on the runner; no secrets, no private fixture, no deploy.
+name: Qualification routing on PostgreSQL
+on:
+  push:
+    branches: [agent/claude/qualification-infra-qualify]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: 'PR 1175 candidate', sha: c3b03e0c39bc10c0506adda0f196727d6a644964, tree: 50b635403c2c89676334a09239f12b3c0148d8eb, kind: router }
+          - { name: 'Pilot A: PR 1665 exact head', sha: 21fbf5682ab094cce2fa62b8a34b8aa1b65b3b9b, tree: a6ad6291eaf43e4b0a02c0199e2b317f88d570c7, kind: pilot }
+          - { name: 'Pilot A baseline: main must fail', sha: febcdb843dce9b1dbd701206a2dd13516c0ad695, tree: 3c3dc29c7b14e91140155efce7c81a56dac27876, kind: baseline }
+    name: ${{ matrix.name }}
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      LOCAL_PG_URL: postgresql://postgres:postgres@127.0.0.1:5432
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ matrix.sha }}', fetch-depth: 0, filter: 'blob:none' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm }
+      - name: Identity
+        run: |
+          echo "commit $(git rev-parse HEAD)"; echo "tree $(git rev-parse 'HEAD^{tree}')"
+          test "$(git rev-parse 'HEAD^{tree}')" = "${{ matrix.tree }}"
+          psql "$LOCAL_PG_URL/postgres" -Atqc 'select version()'
+      - run: npm ci --no-audit --no-fund
+      - run: python3 -m pip install --quiet --break-system-packages pyyaml
+      - name: scripts/local/dev.sh up
+        id: up
+        run: |
+          code=0; bash scripts/local/dev.sh up || code=$?; echo "dev.sh up exit $code"; exit $code
+      - name: PostgreSQL regression
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: |
+          bash scripts/local/dev.sh run -- bash -c 'psql "${DATABASE_URL%%\?*}" -v ON_ERROR_STOP=1 -qf prisma/migrations/20261207130000_board_doc_heads/migration.sql'
+          if [ "${{ matrix.kind }}" = router ]; then T="src/lib/work/__tests__/qualification-db.test.ts src/lib/work/__tests__/loop.test.ts"; else
+            git fetch -q origin "$GITHUB_SHA"; T=src/lib/work/__tests__/hold-edges-db.test.ts; git show "$GITHUB_SHA:qualification/tests/hold-edges-db.test.ts" > $T; sha256sum $T; fi
+          fail=0
+          for t in $T; do code=0
+            T=$t bash scripts/local/dev.sh run -- sh -c 'QUALIFICATION_TEST_DATABASE_URL=$DATABASE_URL HOLD_EDGES_TEST_DATABASE_URL=$DATABASE_URL WORK_LOOP_TEST_DATABASE_URL=$DATABASE_URL npx vitest run --reporter=verbose "$T"' > out.log 2>&1 || code=$?
+            grep -qE 'Tests .*skipped' out.log && { echo "skipped tests are not a pass"; code=99; }
+            echo "== $t exit $code"; grep -E '✓|×|Tests  |Error:' out.log | head -80; [ $code -eq 0 ] || { fail=$code; tail -60 out.log; }
+          done
+          if [ "${{ matrix.kind }}" = baseline ]; then grep -q 'Tests .*failed' out.log && echo "the fault is present on main, as the ticket says" && exit 0; exit 1; fi
+          rm -f src/lib/work/__tests__/hold-edges-db.test.ts out.log
+          exit $fail
+      - name: Router and admission assertions
+        if: matrix.kind == 'router'
+        run: |
+          node scripts/box/capability-routing.test.mjs | tail -1; node scripts/box/capability-admission.test.mjs | grep -c PASS
+          node scripts/box/capability-routing.test.mjs >/dev/null && node scripts/box/capability-admission.test.mjs >/dev/null
+      - name: scripts/local/check.sh --build
+        if: ${{ !cancelled() && steps.up.outcome == 'success' && matrix.kind != 'baseline' }}
+        run: |
+          # loop.test.ts drops shared tables; build against a fresh database.
+          code=0; bash scripts/local/dev.sh stop >/dev/null 2>&1 || true
+          bash scripts/local/dev.sh run -- bash -c 'psql "${DATABASE_URL%%\?*}" -qc "drop schema public cascade; create schema public"'; bash scripts/local/dev.sh up > up2.log 2>&1 || tail -40 up2.log; rm -f up2.log
+          bash scripts/local/check.sh --build || code=$?
+          echo "check.sh --build exit $code"; grep -hE 'Test Files|Tests  ' .local-dev/check/vitest.log || true
+          test -z "$(git status --porcelain --untracked-files=no)" && echo "tracked files unchanged"
+          exit $code
