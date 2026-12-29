@@ -1024,7 +1024,7 @@ describe('loop MCP tool definitions', () => {
   })
 })
 
-describe('Integrate and Accelerate: retained Open Up via actual named work-loop scope', () => {
+describe.skipIf(!process.env.BARS_RETAINED_INTERVIEW_DIR)('Integrate and Accelerate: retained Open Up via actual named work-loop scope', () => {
   const privateDir = process.env.BARS_RETAINED_INTERVIEW_DIR
   const cases: [string,string,string,string][] = privateDir
     ? (JSON.parse(readFileSync(privateDir+'/bindings.json','utf8')).bindings as {statePath:string;ticket:string;frame:string;stateSha:string}[])
